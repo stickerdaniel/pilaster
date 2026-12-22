@@ -1,0 +1,97 @@
+{
+	"$schema": "https://docs.renovatebot.com/renovate-schema.json",
+	"extends": [
+		"config:best-practices",
+		"github>stickerdaniel/pr-guardrails#f89a28de67e4fd7c643f3913d2b0e4252336e02b"
+	],
+	"description": "pr-guardrails v1.4.0",
+	"schedule": ["before 6am on Monday"],
+	"updateNotScheduled": false,
+	"lockFileMaintenance": {
+		"enabled": false
+	},
+	"osvVulnerabilityAlerts": true,
+	"dependencyDashboard": {
+		"osvVulnerabilitySummary": "all",
+		"header": "This issue lists Renovate updates and detected dependencies. Read the [Dependency Dashboard](https://docs.renovatebot.com/key-concepts/dashboard/) docs to learn more.\n\nAn advisory listed without a pull request has no fixed release Renovate can reach, and this list carries no severity for it. Open its OSV record before ranking it against the others."
+	},
+	"vulnerabilityAlerts": {
+		"description": "GitHub advisories supplement OSV independently of the regular update schedule. Dependabot alerts must be enabled for the repository. This second feed does not guarantee coverage of OSV gaps: a package in the dependency graph and a matching advisory version range do not prove that GitHub actually creates an alert.",
+		"enabled": true,
+		"labels": ["security"],
+		"updateNotScheduled": true,
+		"schedule": ["at any time"]
+	},
+	"packageRules": [
+		{
+			"description": "Direct dependencies are pinned because Renovate's Bun manager does not read the versions actually installed in bun.lock. A version range can allow a fixed release while the lockfile still contains a vulnerable one.",
+			"matchDepTypes": ["dependencies"],
+			"rangeStrategy": "pin"
+		},
+		{
+			"description": "Group all safe non-major updates together",
+			"matchUpdateTypes": ["minor", "patch", "pin", "digest"],
+			"groupName": "all non-major dependencies",
+			"groupSlug": "all-minor-patch",
+			"matchPackageNames": [
+				"!stickerdaniel/pr-guardrails",
+				"!effect",
+				"!/^@effect//",
+				"!eslint",
+				"!@eslint/js"
+			]
+		},
+		{
+			"description": "Lint and type check tooling moves together, apart from the other non-major updates. These updates change no shipped bytes, so the lint and type checks of their branch are the whole review.",
+			"matchUpdateTypes": ["minor", "patch", "digest"],
+			"matchPackageNames": ["typescript-eslint", "eslint-plugin-saas-starter", "oxlint", "knip"],
+			"groupName": "lint toolchain",
+			"groupSlug": "lint-toolchain"
+		},
+		{
+			"description": "Group all safe major updates together",
+			"matchUpdateTypes": ["major"],
+			"groupName": "all major dependencies",
+			"groupSlug": "all-major",
+			"matchPackageNames": [
+				"!stickerdaniel/pr-guardrails",
+				"!effect",
+				"!/^@effect//",
+				"!typescript",
+				"!eslint",
+				"!@eslint/js"
+			]
+		},
+		{
+			"description": "Disable TypeScript major updates until typescript-eslint accepts the next major in its peer range",
+			"matchPackageNames": ["typescript"],
+			"matchUpdateTypes": ["major"],
+			"enabled": false
+		},
+		{
+			"description": "Group ESLint non-major updates for manual review",
+			"matchPackageNames": ["eslint", "@eslint/js"],
+			"matchUpdateTypes": ["minor", "patch", "pin", "digest"],
+			"groupName": "eslint toolchain",
+			"groupSlug": "eslint-toolchain"
+		},
+		{
+			"description": "Disable ESLint major updates until eslint-plugin-saas-starter accepts the next major in its peer range",
+			"matchPackageNames": ["eslint", "@eslint/js"],
+			"matchUpdateTypes": ["major"],
+			"enabled": false
+		},
+		{
+			"description": "Effect packages share one exact version in every manifest: @effect/* peers on the matching effect release, and an unpinned range resolves a newer @effect/* than the effect it runs with. Every update, major or minor, lands as one reviewed branch.",
+			"matchPackageNames": ["effect", "/^@effect//"],
+			"rangeStrategy": "pin",
+			"groupName": "effect",
+			"groupSlug": "effect"
+		},
+		{
+			"description": "Suppress the abandonment warning for husky, which is stable and feature-complete.",
+			"matchPackageNames": ["husky"],
+			"abandonmentThreshold": "10 years"
+		}
+	]
+}

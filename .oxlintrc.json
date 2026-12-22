@@ -1,0 +1,17 @@
+{
+	"$schema": "./node_modules/oxlint/configuration_schema.json",
+	"rules": {
+		"typescript/array-type": [
+			"error",
+			{
+				"default": "array-simple"
+			}
+		],
+		"typescript/consistent-type-imports": [
+			"error",
+			{
+				"disallowTypeAnnotations": true
+			}
+		]
+	}
+}

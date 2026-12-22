@@ -1,0 +1,36 @@
+{
+	"name": "admin-panel",
+	"private": true,
+	"type": "module",
+	"workspaces": [
+		"apps/*",
+		"packages/*"
+	],
+	"scripts": {
+		"prepare": "husky",
+		"format": "prettier --write .",
+		"format:check": "prettier --check .",
+		"lint": "eslint . && oxlint",
+		"types": "tsc -p tsconfig.json && bun run --filter './apps/*' --filter './packages/*' types",
+		"knip": "knip",
+		"test": "vitest --run --exclude 'scratch/**'",
+		"check": "bun run format:check && bun run lint && bun run types && bun run knip && bun run test"
+	},
+	"packageManager": "bun@1.4.5",
+	"engines": {
+		"bun": ">=1.4.0"
+	},
+	"devDependencies": {
+		"@eslint/js": "10.0.1",
+		"@types/node": "26.6.12",
+		"eslint": "10.16.0",
+		"eslint-plugin-saas-starter": "0.1.1",
+		"husky": "9.1.7",
+		"knip": "6.42.1",
+		"oxlint": "1.96.0",
+		"prettier": "3.9.10",
+		"typescript": "6.0.3",
+		"typescript-eslint": "8.74.0",
+		"vitest": "5.1.2"
+	}
+}
