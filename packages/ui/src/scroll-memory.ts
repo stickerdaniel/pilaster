@@ -5,6 +5,9 @@ import { Router } from 'effect/ui';
 
 type Offsets = Readonly<Record<string, readonly [left: number, top: number]>>;
 
+const page = () => document.querySelector('[data-scroll=content]')?.firstElementChild;
+const pathOf = (url: string) => url.split('?')[0];
+
 const boxes = () => [...document.querySelectorAll<HTMLElement>('[data-scroll]')];
 const nameOf = ({ dataset }: HTMLElement) => dataset['scroll'] ?? '';
 
@@ -23,17 +26,20 @@ export const rememberScroll = Layer.effectDiscard(
 		const router = yield* Router.Router;
 		const entries = new Map<number, Offsets>();
 		let entry = router.location().index;
+		let shown = page();
 		const remember = () => entries.set(entry, offsetsNow());
 		yield* Effect.acquireRelease(
 			Effect.sync(() => document.addEventListener('scroll', remember, true)),
 			() => Effect.sync(() => document.removeEventListener('scroll', remember, true))
 		);
 		yield* router.settled.pipe(
-			Stream.runForEach(({ location: { action }, index, quiet }) =>
+			Stream.runForEach(({ location: { action, url }, from, index, quiet }) =>
 				Effect.sync(() => {
+					const opensOverPage = page() === shown && pathOf(url) !== from;
+					shown = page();
 					entry = index;
 					if (action === 'pop') scrollAll(entries.get(index));
-					else if (!quiet) scrollAll();
+					else if (!quiet && !opensOverPage) scrollAll();
 					remember();
 				})
 			),
