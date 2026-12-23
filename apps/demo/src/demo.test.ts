@@ -40,6 +40,7 @@ const submission = {
 	personId,
 	teamId: teamIds[0] ?? '',
 	reason: 'Quarterly review',
+	code: '',
 	start,
 	end
 };
@@ -201,21 +202,43 @@ test('a booking moves to free time and stays put when the time is taken', () =>
 		Effect.gen(function* () {
 			const { client } = yield* startDemo(inRoom(bookingOf(manifest.B6.bookingId).roomId));
 			const { id, ...booking } = bookingOf(manifest.B6.bookingId);
-			const change = (period: { readonly start: number; readonly end: number }) =>
-				client.ChangeBooking({ ...booking, bookingId: id, ...period });
+			const change = (
+				revision: number,
+				changes: { readonly start?: number; readonly end: number }
+			) => client.ChangeBooking({ bookingId: id, roomId: booking.roomId, revision, changes });
 			const next = set.bookings.find(
 				(other) => other.roomId === booking.roomId && other.start > booking.start
 			) as Booking;
 
-			const receipt = yield* change({ start: booking.start, end: manifest.B6.end });
-			expect(yield* client.BookingDetail.get(id, { atLeast: receipt })).toMatchObject({
+			const { commits: atLeast } = yield* change(1, { end: manifest.B6.end });
+			expect(yield* client.BookingDetail.get(id, { atLeast })).toMatchObject({
 				end: manifest.B6.end,
 				status: 'confirmed'
 			});
-			const refused = yield* Effect.flip(change({ start: next.start, end: next.end }));
+			const refused = yield* Effect.flip(change(2, { start: next.start, end: next.end }));
 			expect(refused).toMatchObject({ _tag: 'RoomOccupied', start: next.start });
-			const list = yield* client.BookingList(everything, { atLeast: receipt });
+			const list = yield* client.BookingList(everything, { atLeast });
 			expect(list.entries.find((row) => row.id === id)?.end).toBe(manifest.B6.end);
+		})
+	));
+
+test('an empty code gets the next free one, and a taken code is refused', () =>
+	run(
+		Effect.gen(function* () {
+			const { client } = yield* startDemo(three);
+			const free = { ...submission, roomId: '9' };
+			const taken = yield* Effect.flip(client.SubmitBooking({ ...free, code: 'BK-2' }));
+			expect(taken._tag).toBe('CodeTaken');
+			yield* client.SubmitBooking({ ...free, bookingId: 'a', code: 'BK-4' });
+			const { reply } = yield* client.SubmitBooking({ ...free, bookingId: 'b', roomId: '10' });
+			expect(reply.booking?.code).toBe('BK-5');
+			const edit = { bookingId: 'b', roomId: '10', revision: 1 };
+			const refused = yield* Effect.flip(
+				client.ChangeBooking({ ...edit, changes: { code: 'BK-4' } })
+			);
+			expect(refused._tag).toBe('CodeTaken');
+			const own = yield* client.ChangeBooking({ ...edit, changes: { code: 'EVENT-7' } });
+			expect(own.reply.booking).toMatchObject({ code: 'EVENT-7', revision: 2 });
 		})
 	));
 
@@ -277,14 +300,12 @@ test('a list with waitsFor waits for a held projection, one without answers the 
 		Effect.gen(function* () {
 			const { client, bookingIndex } = yield* startDemo(three);
 			yield* Latch.close(bookingIndex);
-			const receipt = yield* client.SubmitBooking(submission);
-			const waiting = yield* client
-				.BookingList(everything, { atLeast: receipt })
-				.pipe(Effect.forkScoped);
+			const { commits: atLeast } = yield* client.SubmitBooking(submission);
+			const waiting = yield* client.BookingList(everything, { atLeast }).pipe(Effect.forkScoped);
 
 			const control = yield* client.BookingPageWithoutWait(
 				{ ...everything, after: null, take: 25 },
-				{ atLeast: receipt }
+				{ atLeast }
 			);
 			expect(idsOf(control)).toEqual(['1', '2', '3']);
 
@@ -304,7 +325,7 @@ test('a dropped reply leaves one commit, and a resend returns its receipt', () =
 			const seeded = bookingHistory(three).get(roomId)?.length ?? 0;
 			const committed = { stream: `RoomCalendar/${roomId}`, version: seeded + 1 };
 			expect(yield* client.BookingCount(everything, { atLeast: committed })).toBe(4);
-			expect(yield* submit).toMatchObject(committed);
+			expect((yield* submit).commits).toContainEqual(committed);
 			expect(yield* client.BookingCount(everything)).toBe(4);
 		})
 	));

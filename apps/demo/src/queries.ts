@@ -81,10 +81,19 @@ const HISTORY = {
 	BookingRemoved: 'removed'
 } as const;
 
+const CHANGEABLE = ['person', 'team', 'start', 'end', 'code', 'reason'] as const;
+const Value = Schema.Union([Schema.String, Schema.Int]);
+const ValueChange = Schema.Struct({
+	field: Schema.Literals(CHANGEABLE),
+	before: Value,
+	after: Value
+});
+
 const HistoryEntry = Schema.Struct({
 	event: Schema.Literals(Object.values(HISTORY)),
 	person: Schema.String,
 	message: Schema.NullOr(Schema.String),
+	changes: Schema.Array(ValueChange),
 	at: Schema.Number
 });
 export type HistoryEntry = typeof HistoryEntry.Type;
@@ -133,6 +142,13 @@ const named = ({ rooms, persons, teams }: Tables['Service'], booking: Booking) =
 	person: nameIn(persons, booking.personId),
 	team: nameIn(teams, booking.teamId)
 });
+
+const changesBetween = (tables: Tables['Service'], earlier: Booking, later: Booking) => {
+	const [before, after] = [named(tables, earlier), named(tables, later)];
+	return CHANGEABLE.flatMap((field) =>
+		before[field] === after[field] ? [] : [{ field, before: before[field], after: after[field] }]
+	);
+};
 
 const matching = (tables: Tables['Service'], { search, status }: Filter): BookingRow[] => {
 	const term = search.trim().toLowerCase();
@@ -227,10 +243,15 @@ export const QueriesLive = Layer.mergeAll(
 					? {
 							...named(tables, latest.event.booking),
 							removed: latest.event._tag === 'BookingRemoved',
-							history: entries.map(({ event, envelope }) => ({
+							history: entries.map(({ event, envelope }, index) => ({
 								event: HISTORY[event._tag],
 								person: nameIn(tables.persons, event.by),
 								message: event._tag === 'BookingDeclined' ? event.message : null,
+								changes: changesBetween(
+									tables,
+									entries[index + 1]?.event.booking ?? event.booking,
+									event.booking
+								),
 								at: DateTime.toEpochMillis(envelope.at)
 							}))
 						}
