@@ -5,7 +5,7 @@ import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import { Query } from 'effect/ui';
 import { DemoApi } from '../demo.ts';
 
-const demo = make(DemoApi);
+export const demo = make(DemoApi);
 
 const untilReachable = (result: AsyncResult.AsyncResult<unknown, { readonly _tag: string }>) =>
 	AsyncResult.isFailure(result) &&
@@ -41,8 +41,23 @@ export class FindLastBookingPage extends Query.Service<FindLastBookingPage>()(
 	}
 ) {}
 
+export class ReadBooking extends Query.Service<ReadBooking>()('bookings/ReadBooking', {
+	args: demo.BookingRecord.args,
+	success: demo.BookingRecord.success,
+	error: demo.BookingRecord.error,
+	...options
+}) {}
+
+export const bookingReads = [
+	ReadBookingPage,
+	CountBookings,
+	FindLastBookingPage,
+	ReadBooking
+] as const;
+
 export const BookingReads = Layer.mergeAll(
 	ReadBookingPage.toLayer(demo.BookingPage),
 	CountBookings.toLayer(demo.BookingCount),
-	FindLastBookingPage.toLayer(demo.BookingLastPage)
-).pipe(Layer.provide(demo.layer));
+	FindLastBookingPage.toLayer(demo.BookingLastPage),
+	ReadBooking.toLayer(demo.BookingRecord)
+);

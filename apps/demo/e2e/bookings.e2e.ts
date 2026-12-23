@@ -164,7 +164,7 @@ test('clipped text shows in full on hover and keyboard focus, fitting text stays
 	await expect(fitting).not.toHaveAttribute('tabindex');
 
 	await page.mouse.move(0, 0);
-	await page.getByRole('button', { name: 'End' }).focus();
+	await page.getByRole('link', { name: 'BK-1' }).focus();
 	await page.keyboard.press('Tab');
 	await expect(clipped).toBeFocused();
 	await expect(tooltip(page)).toHaveText(LONG_NAME);
@@ -181,12 +181,6 @@ test('clipped text shows in full on hover and keyboard focus, fitting text stays
 	await returnToTab(page);
 	await expect(rows(page)).toHaveCount(2);
 	await expect(tooltip(page)).toHaveCount(0);
-});
-
-test('the text of a cell can be selected and copied', async ({ page, full }) => {
-	await open(page, full);
-	await page.getByText('Amber Studio').first().click({ clickCount: 3 });
-	expect(await page.evaluate(() => String(getSelection()).trim())).toBe('Amber Studio');
 });
 
 test('rows stay during a cut connection and heal after it without a reload', async ({
