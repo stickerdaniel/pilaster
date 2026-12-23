@@ -1,6 +1,8 @@
 import * as Domain from '@alchemy.run/domain';
+import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
+import { ActingPersonLive } from './acting.ts';
 import {
 	BookingCanceled,
 	BookingConfirmed,
@@ -23,9 +25,10 @@ import {
 	BookingCount,
 	BookingLastPage,
 	BookingList,
-	BookingListWithoutWait,
 	BookingOptions,
 	BookingPage,
+	BookingPageWithoutWait,
+	BookingRecord,
 	QueriesLive
 } from './queries.ts';
 import {
@@ -43,10 +46,11 @@ export class Demo extends Domain.Model('Demo', {
 	projections: [BookingIndex, DirectoryIndex],
 	queries: [
 		BookingList,
-		BookingListWithoutWait,
 		BookingPage,
+		BookingPageWithoutWait,
 		BookingCount,
 		BookingLastPage,
+		BookingRecord,
 		BookingOptions
 	]
 }) {}
@@ -55,17 +59,36 @@ export class DemoApi extends Domain.Api('DemoApi', { model: Demo }) {}
 
 export const DemoHandlers = Layer.mergeAll(BookingIndexLive, DirectoryIndexLive, QueriesLive);
 
-const recorded = {
-	requested: BookingSubmitted,
-	confirmed: BookingConfirmed,
-	declined: BookingDeclined,
-	canceled: BookingCanceled
+const DAY = 24 * 3_600_000;
+
+const eventsOf = (booking: Booking, by: string) => {
+	const requested = { ...booking, status: 'requested' } as const;
+	const confirmed = { ...booking, status: 'confirmed' } as const;
+	return [
+		new BookingSubmitted({ booking: requested, by: booking.personId }),
+		...{
+			requested: [],
+			confirmed: [new BookingConfirmed({ booking, by })],
+			declined: [
+				new BookingDeclined({ booking, by, message: 'The room is closed for repairs that day.' })
+			],
+			canceled: [
+				new BookingConfirmed({ booking: confirmed, by }),
+				new BookingCanceled({ booking, by: booking.personId })
+			]
+		}[booking.status]
+	].map((event, step) => ({
+		event,
+		at: DateTime.makeUnsafe(booking.start - 60 * DAY + step * (DAY / 4))
+	}));
 };
 
-export const bookingHistory = (bookings: readonly Booking[]) =>
+export const bookingHistory = ({ bookings, persons }: Pick<FixtureSet, 'bookings' | 'persons'>) =>
 	Map.groupBy(
-		bookings.map((booking) => new recorded[booking.status]({ booking })),
-		({ booking }) => booking.roomId
+		bookings.flatMap((booking, index) =>
+			eventsOf(booking, persons[(index * 7) % persons.length]?.id ?? '')
+		),
+		({ event }) => event.booking.roomId
 	);
 
 const seed = (set: FixtureSet) =>
@@ -84,11 +107,11 @@ const seed = (set: FixtureSet) =>
 		]);
 		yield* Effect.forEach(directory, (receipt) => DirectoryIndex.caughtUp(receipt));
 		const details = yield* BookingDetail;
-		for (const [roomId, events] of bookingHistory(set.bookings)) {
+		for (const [roomId, events] of bookingHistory(set)) {
 			const receipt = yield* calendars.import(roomId, events, once);
 			yield* BookingIndex.caughtUp(receipt);
-			yield* Effect.forEach(events, ({ booking }, index) =>
-				details.get(booking.id, { atLeast: { stream: receipt.stream, version: index + 1 } })
+			yield* Effect.forEach(events, ({ event }, index) =>
+				details.get(event.booking.id, { atLeast: { stream: receipt.stream, version: index + 1 } })
 			);
 		}
 	});
@@ -97,5 +120,5 @@ export const layerDemo = (set: FixtureSet) =>
 	Layer.effectDiscard(seed(set)).pipe(
 		Layer.provideMerge(Demo.layer(DemoHandlers)),
 		Layer.provide(Domain.InMemory),
-		Layer.provideMerge(Layer.merge(Tables.layer, BookingIndexGate.layer))
+		Layer.provideMerge(Layer.mergeAll(Tables.layer, BookingIndexGate.layer, ActingPersonLive))
 	);
