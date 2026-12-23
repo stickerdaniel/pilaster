@@ -501,6 +501,44 @@ test('leaving a form with input asks first, and one without closes at once', () 
 		})
 	));
 
+test('a form that opens again reads the options anew and holds no earlier value', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const session = yield* visit(url);
+			yield* session.answered;
+			const read = () => session.inputs('BookingOptions').length;
+			yield* fillNew(session, free, free + HOUR);
+			expect(read()).toBe(1);
+			yield* session.click(button('Cancel'));
+			yield* session.click(button('Discard'));
+			yield* session.answered;
+
+			yield* session.click(button('New booking'));
+			yield* session.answered;
+			expect(read()).toBe(1);
+			yield* session
+				.expect(HtmlLocator.role('combobox', { name: 'Person' }))
+				.toHaveText('Choose a person');
+			for (const label of ['Start', 'End', 'Reason (optional)'])
+				yield* session.expect(input(label)).toHaveValue('');
+			yield* session.expect(shown('3 teams to choose from')).toBeAbsent();
+			yield* session.click(button('Cancel'));
+			yield* session.answered;
+
+			yield* session.pick(target.id, 'Edit');
+			yield* session.answered;
+			yield* session.type(input('End'), toInput(target.end + HOUR));
+			yield* save(session);
+			yield* session.pick(target.id, 'Edit');
+			yield* session.answered;
+			expect(read()).toBe(2);
+			yield* session.expect(input('End')).toHaveValue(toInput(target.end + HOUR));
+			yield* session.expect(shown('No unsaved changes')).toExist();
+			expect(session.root.all(surface).map(Locator.textOf)[0]).not.toContain('Was ');
+		})
+	));
+
 test('Save without a change closes the form and sends nothing', () =>
 	run(
 		Effect.gen(function* () {

@@ -35,6 +35,7 @@ import {
 
 const FormMessage = UiSchema.TaggedEnum({
 	ChangedProps: {},
+	LoadedOptions: {},
 	Typed: { input: Input, value: Schema.String },
 	PickedPerson: { personId: Schema.String, teamIds: Schema.Array(Schema.String) },
 	ToggledAgain: { again: Schema.Boolean },
@@ -58,11 +59,15 @@ const FormProps = Schema.Struct({
 	booking: Schema.NullOr(BookingDetails),
 	docks: Schema.Boolean
 });
+type FormProps = typeof FormProps.Type;
 
 const FormModel = Schema.Struct({
 	open: Schema.Boolean,
+	seen: FormProps,
+	options: Schema.UndefinedOr(ReadBookingOptions.success),
 	base: Schema.NullOr(Booking),
 	values: Values,
+	notes: Schema.Record(Schema.String, Schema.Array(Schema.String)),
 	problems: Schema.Array(Problem),
 	again: Schema.Boolean,
 	saved: Schema.Boolean,
@@ -70,42 +75,6 @@ const FormModel = Schema.Struct({
 	run: Run
 });
 type FormModel = typeof FormModel.Type;
-
-const startWith = (base: Booking | null): FormModel => ({
-	open: true,
-	base,
-	values: valuesOf(base),
-	problems: [],
-	again: false,
-	saved: false,
-	commandId: null,
-	run: Run.Idle()
-});
-
-const isDirty = ({ saved, values, base }: FormModel) =>
-	!saved && changedInputs(values, base).length > 0;
-
-const follow = (model: FormModel, { open, booking }: typeof FormProps.Type): FormModel => {
-	if (!open) return { ...model, open };
-	const isNewer = (booking?.revision ?? 0) > (model.base?.revision ?? 0);
-	const starts = !model.open || (isNewer && !isDirty(model) && model.run._tag === 'Idle');
-	return starts && !booking?.removed ? startWith(booking) : model;
-};
-
-const edit = (model: FormModel, values: Partial<Values>): FormModel => ({
-	...model,
-	values: { ...model.values, ...values },
-	problems: model.problems.filter(({ inputs }) => !inputs.some((input) => input in values)),
-	commandId: null,
-	run: Run.Idle()
-});
-
-const INPUTS: Readonly<Record<BookingField, readonly Input[]>> = {
-	people: ['personId', 'teamId'],
-	period: ['start', 'end'],
-	code: ['code'],
-	reason: ['reason']
-};
 
 const nameOf = (
 	records: BookingOptions['persons'] | BookingOptions['rooms'] | undefined,
@@ -119,6 +88,87 @@ const namesOf = (options: BookingOptions | undefined, { roomId, personId, teamId
 		person: person?.name ?? '',
 		team: person?.teams.find(({ id }) => id === teamId)?.name ?? ''
 	};
+};
+
+const namesIn = ({ base, options, seen }: FormModel) =>
+	base && (options ? namesOf(options, base) : seen.booking);
+
+const teamsIn = ({ options, values }: FormModel) =>
+	options?.persons.find(({ id }) => id === values.personId)?.teams ?? [];
+
+const noteUnder = (model: FormModel, input: Input) => {
+	const { base, values } = model;
+	if (base !== null && values[input] !== valuesOf(base)[input]) {
+		const names = namesIn(model);
+		const was = {
+			roomId: names?.room,
+			personId: names?.person,
+			teamId: names?.team,
+			start: fullTime(base.start),
+			end: fullTime(base.end),
+			code: base.code,
+			reason: base.reason
+		}[input];
+		return `Was ${was || 'empty'}`;
+	}
+	if (input === 'code') return 'Leave empty to get the next free code.';
+	const teams = teamsIn(model).length;
+	return input === 'teamId' && teams > 1 ? `${teams} teams to choose from` : undefined;
+};
+
+const withNotes = (model: FormModel): FormModel => ({
+	...model,
+	notes: Object.fromEntries(
+		Input.literals.map((input) => {
+			const note = noteUnder(model, input);
+			const shown = model.notes[input] ?? [];
+			return [input, note === undefined || shown.includes(note) ? shown : [...shown, note]];
+		})
+	)
+});
+
+const startWith = (seen: FormProps, options?: BookingOptions) =>
+	withNotes({
+		open: seen.open,
+		seen,
+		options,
+		base: seen.booking,
+		values: valuesOf(seen.booking),
+		notes: {},
+		problems: [],
+		again: false,
+		saved: false,
+		commandId: null,
+		run: Run.Idle()
+	});
+
+const isDirty = ({ saved, values, base }: FormModel) =>
+	!saved && changedInputs(values, base).length > 0;
+
+const follow = (model: FormModel, props: FormProps): FormModel => {
+	const { open, booking } = props;
+	if (!open) return { ...model, open };
+	const isNewer = (booking?.revision ?? 0) > (model.base?.revision ?? 0);
+	const starts = !model.open || (isNewer && !isDirty(model) && model.run._tag === 'Idle');
+	return starts && !booking?.removed
+		? startWith(props, model.open ? model.options : undefined)
+		: { ...model, seen: props };
+};
+
+const edit = (model: FormModel, values: Partial<Values>) =>
+	withNotes({
+		...model,
+		values: { ...model.values, ...values },
+		problems: model.problems.filter(({ inputs }) => !inputs.some((input) => input in values)),
+		commandId: null,
+		run: Run.Idle()
+	});
+
+const INPUTS: Readonly<Record<BookingField, readonly Input[]>> = {
+	people: ['personId', 'teamId'],
+	period: ['start', 'end'],
+	code: ['code'],
+	reason: ['reason']
 };
 
 const theirs = (field: BookingField, booking: Booking, options: BookingOptions | undefined) => {
@@ -143,14 +193,19 @@ export const BookingForm = Html.component({
 	queries: {
 		options: {
 			query: ReadBookingOptions,
-			args: ({ model: { open } }) => (open ? { input: {} } : undefined)
+			args: ({ model: { open } }) => (open ? { input: {} } : undefined),
+			onChange: () => FormMessage.LoadedOptions()
 		}
 	}
 }).make({
-	init: ({ props }) => follow({ ...startWith(null), open: false }, props),
+	init: ({ props }) => follow({ ...startWith(props), open: false }, props),
 	onPropsChange: () => FormMessage.ChangedProps(),
 	update: {
 		ChangedProps: ($) => follow($.model, $.props),
+		LoadedOptions: ($) => {
+			const options = Option.getOrUndefined(AsyncResult.value($.queries.options));
+			return withNotes({ ...$.model, options });
+		},
 		Typed: ($, { input, value }) => edit($.model, { [input]: value }),
 		PickedPerson: ($, { personId, teamIds }) => {
 			const { teamId } = $.model.values;
@@ -176,8 +231,7 @@ export const BookingForm = Html.component({
 		},
 		Answered: ($, { answer }) => {
 			const { model } = $;
-			const { base, again } = model;
-			const options = Option.getOrUndefined(AsyncResult.value($.queries.options));
+			const { base, again, seen, options } = model;
 			const idle = { ...model, run: Run.Idle() };
 			return SaveAnswer.match(answer, {
 				Saved: ({ booking, at }) => {
@@ -185,7 +239,7 @@ export const BookingForm = Html.component({
 					if (!saved) return idle;
 					const stays = again && base === null;
 					const next = $.set(
-						stays ? { ...startWith(null), again } : { ...idle, base: saved, saved: true }
+						stays ? { ...startWith(seen, options), again } : { ...model, saved: true }
 					)
 						.send(
 							ToastProvider,
@@ -211,9 +265,10 @@ export const BookingForm = Html.component({
 					const kept = Object.values(INPUTS)
 						.filter((inputs) => inputs.some((input) => mine.includes(input)))
 						.flat();
-					return $.set({
+					return withNotes({
 						...idle,
 						base: booking,
+						notes: {},
 						values: {
 							...valuesOf(booking),
 							...Object.fromEntries(kept.map((input) => [input, model.values[input]]))
@@ -237,35 +292,25 @@ export const BookingForm = Html.component({
 		Settled: ($) => $.emit(FormEvents.Settled())
 	},
 	view: (h, model) => {
-		const { docks } = h.props;
-		const { open, base, values, problems, again, run } = model;
-		const options = Option.getOrUndefined(AsyncResult.value(h.queries.options));
+		const { open, seen, options, base, values, notes, problems, again, run } = model;
 		const readonly = run._tag !== 'Idle';
-		const before = valuesOf(base);
-		const names = base && (options ? namesOf(options, base) : h.props.booking);
-		const person = options?.persons.find(({ id }) => id === values.personId);
-		const teams = person?.teams ?? [];
+		const names = namesIn(model);
+		const teams = teamsIn(model);
 		const changes = changedInputs(values, base).length;
 
-		const field = (
-			input: Input,
-			label: string,
-			details: { readonly was: string | null | undefined; readonly help?: string | undefined }
-		) => {
+		const field = (input: Input, label: string) => {
 			const id = h.id(input);
 			const problem = problems.find(({ inputs }) => inputs.includes(input));
 			const noted = problem?.inputs[0] === input;
-			const help =
-				base !== null && values[input] !== before[input]
-					? `Was ${details.was || 'empty'}`
-					: details.help;
+			const help = noteUnder(model, input);
 			return {
 				options: {
 					id,
 					label,
 					optional: input === 'code' || input === 'reason',
 					error: noted ? problem.message : undefined,
-					help
+					help,
+					reserved: notes[input]
 				},
 				control: {
 					id,
@@ -275,13 +320,8 @@ export const BookingForm = Html.component({
 			};
 		};
 
-		const text = (
-			input: Input,
-			label: string,
-			details: Parameters<typeof field>[2],
-			type = 'text'
-		) => {
-			const { options, control } = field(input, label, details);
+		const text = (input: Input, label: string, type = 'text') => {
+			const { options, control } = field(input, label);
 			return Field(
 				h,
 				options,
@@ -304,10 +344,9 @@ export const BookingForm = Html.component({
 			label: string,
 			placeholder: string,
 			items: Parameters<typeof Combobox>[1]['props']['items'],
-			was: string | null | undefined,
 			picked: (value: string) => FormMessage
 		) => {
-			const { options: about, control } = field(input, label, { was });
+			const { options: about, control } = field(input, label);
 			return Field(
 				h,
 				about,
@@ -328,11 +367,8 @@ export const BookingForm = Html.component({
 			);
 		};
 
-		const team = field('teamId', 'Team', {
-			was: names?.team,
-			help: teams.length > 1 ? `${teams.length} teams to choose from` : undefined
-		});
-		const reason = field('reason', 'Reason', { was: base?.reason });
+		const team = field('teamId', 'Team');
+		const reason = field('reason', 'Reason');
 
 		const body: View.Children<FormMessage, never> = [
 			h.div
@@ -345,7 +381,6 @@ export const BookingForm = Html.component({
 								'Room',
 								'Choose a room',
 								(options?.rooms ?? []).map(({ id, name }) => ({ value: id, label: name })),
-								undefined,
 								(value) => FormMessage.Typed({ input: 'roomId', value })
 							)
 						: Field(
@@ -363,7 +398,6 @@ export const BookingForm = Html.component({
 						(
 							options?.persons ?? (base && names ? [{ id: base.personId, name: names.person }] : [])
 						).map(({ id, name }) => ({ value: id, label: name, initials: initialsOf(name) })),
-						names?.person,
 						(personId) =>
 							FormMessage.PickedPerson({
 								personId,
@@ -395,12 +429,9 @@ export const BookingForm = Html.component({
 							}
 						})
 					),
-					text('start', 'Start', { was: base && fullTime(base.start) }, 'datetime-local'),
-					text('end', 'End', { was: base && fullTime(base.end) }, 'datetime-local'),
-					text('code', 'Code', {
-						was: base?.code,
-						help: 'Leave empty to get the next free code.'
-					}),
+					text('start', 'Start', 'datetime-local'),
+					text('end', 'End', 'datetime-local'),
+					text('code', 'Code'),
 					Field(
 						h,
 						reason.options,
@@ -418,7 +449,7 @@ export const BookingForm = Html.component({
 			props: {
 				open,
 				shape: 'panel',
-				docks,
+				docks: seen.docks,
 				framed: true,
 				title: base === null ? 'New booking' : `Edit ${base.code}`,
 				text: '',
