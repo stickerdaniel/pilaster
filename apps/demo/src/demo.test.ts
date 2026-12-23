@@ -1,0 +1,304 @@
+import { Story } from '@alchemy.run/domain/Story';
+import * as Effect from 'effect/Effect';
+import * as Fiber from 'effect/Fiber';
+import * as Latch from 'effect/Latch';
+import * as Layer from 'effect/Layer';
+import type * as Scope from 'effect/Scope';
+import * as Stream from 'effect/Stream';
+import { expect, test } from 'vitest';
+import { RoomCalendar, type Booking } from './booking.ts';
+import { bookingHistory, Demo, DemoHandlers } from './demo.ts';
+import { generateFixtures, threeBookings } from './fixtures.ts';
+import { BookingList } from './queries.ts';
+import { BookingIndexGate, Tables } from './tables.ts';
+import { startDemo } from './testing/server.ts';
+
+const { set, manifest } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
+const three = threeBookings(set);
+const inRoom = (id: string) => ({
+	...set,
+	bookings: set.bookings.filter((booking) => booking.roomId === id)
+});
+const FULL_SET_TIMEOUT = 30_000;
+const bookingOf = (id: string) => set.bookings.find((booking) => booking.id === id) as Booking;
+
+const everything = {
+	search: '',
+	status: null,
+	sortBy: 'start',
+	descending: false
+} as const;
+const idsOf = ({ entries }: { readonly entries: ReadonlyArray<{ readonly id: string }> }) =>
+	entries.map(({ id }) => id);
+const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
+	Effect.runPromise(Effect.scoped(scenario));
+
+const { roomId, personId, teamIds, start, end } = manifest.B7;
+const submission = {
+	bookingId: 'new-booking',
+	roomId,
+	personId,
+	teamId: teamIds[0] ?? '',
+	reason: 'Quarterly review',
+	start,
+	end
+};
+
+test('a story reads page 6 of the bookings', { timeout: FULL_SET_TIMEOUT }, () => {
+	const story = Story.make(Demo, {
+		layer: DemoHandlers.pipe(Layer.provide(Layer.merge(Tables.layer, BookingIndexGate.layer)))
+	});
+	const lastOfPage5 = bookingOf(manifest.B2.pages[3]?.at(-1) ?? '');
+
+	return Effect.runPromise(
+		story(
+			...[...bookingHistory(set.bookings)].map(([room, events]) =>
+				Story.given(RoomCalendar.ref(room), ...events)
+			),
+			Story.query(BookingList, everything, manifest.B2.pages[4]?.map((id) => ({ id })) ?? [], {
+				take: 25,
+				after: `${lastOfPage5.start}:${lastOfPage5.id}`
+			})
+		)
+	);
+});
+
+test(
+	'the list pages, searches, filters, sorts and counts over HTTP',
+	{ timeout: FULL_SET_TIMEOUT },
+	() =>
+		run(
+			Effect.gen(function* () {
+				const { client } = yield* startDemo(set);
+				const pages = yield* client.BookingList.pages(everything, { take: 25 }).pipe(
+					Stream.runCollect
+				);
+				expect(pages.map(idsOf).slice(0, 6)).toEqual([
+					manifest.B1.bookingIds,
+					...manifest.B2.pages
+				]);
+				expect(pages.flatMap(idsOf)).toHaveLength(1000);
+				expect(yield* client.BookingCount(everything)).toBe(1000);
+
+				const term = { ...everything, search: ` ${manifest.B3.term.toUpperCase()} ` };
+				expect(idsOf(yield* client.BookingList(term))).toEqual(manifest.B3.bookingIds);
+				expect(yield* client.BookingCount(term)).toBe(3);
+
+				const latest = yield* client.BookingList({ ...everything, descending: true });
+				expect(idsOf(latest)[0]).toBe(manifest.B4.bookingId);
+				const byEnd = yield* client.BookingList({ ...everything, sortBy: 'end' });
+				expect(idsOf(byEnd)).toEqual(
+					set.bookings
+						.toSorted((a, b) => a.end - b.end || (a.id < b.id ? -1 : 1))
+						.slice(0, 25)
+						.map(({ id }) => id)
+				);
+
+				const confirmed = { ...everything, status: 'confirmed' } as const;
+				expect(idsOf(yield* client.BookingList(confirmed))).toEqual(manifest.B8.bookingIds);
+
+				const refused = yield* client.BookingList(everything, { after: 'x' }).pipe(Effect.flip);
+				expect(refused._tag).toBe('CursorRefused');
+			})
+		)
+);
+
+test(
+	'the last page holds the remainder, or a full page when the size divides the count',
+	{ timeout: FULL_SET_TIMEOUT },
+	() =>
+		run(
+			Effect.gen(function* () {
+				const { client } = yield* startDemo(set);
+				const lastPage = Effect.fn(function* (filter: object) {
+					const listing = { ...everything, ...filter };
+					const after = yield* client.BookingLastPage({ ...listing, take: 25 });
+					const page = yield* client.BookingList(listing, {
+						take: 25,
+						...(after ? { after } : {})
+					});
+					const total = yield* client.BookingCount(listing);
+					return { after, total, size: page.entries.length, next: page.cursor };
+				});
+
+				expect(yield* lastPage({ search: 'amber studio' })).toMatchObject({
+					total: 29,
+					size: 4,
+					next: null
+				});
+				expect(yield* lastPage({ status: 'confirmed', descending: true })).toMatchObject({
+					total: 500,
+					size: 25,
+					next: null
+				});
+				expect(yield* lastPage({ search: manifest.B3.term })).toEqual({
+					after: null,
+					total: 3,
+					size: 3,
+					next: null
+				});
+			})
+		)
+);
+
+test('a cut connection fails the read and a restored one answers it', () =>
+	run(
+		Effect.gen(function* () {
+			const { client, cut, restore } = yield* startDemo(three);
+			const read = client.BookingList(everything);
+			expect(idsOf(yield* read)).toEqual(['1', '2', '3']);
+
+			yield* cut;
+			expect((yield* Effect.flip(read))._tag).toBe('RpcClientError');
+
+			yield* restore;
+			expect(idsOf(yield* read)).toEqual(['1', '2', '3']);
+		})
+	));
+
+test('a booking is refused while another one holds the room', () =>
+	run(
+		Effect.gen(function* () {
+			const { client } = yield* startDemo(inRoom(roomId));
+			const submit = (overrides: object) =>
+				client.SubmitBooking({ ...submission, ...overrides }).pipe(Effect.result);
+			const occupied = { failure: { _tag: 'RoomOccupied', start, end } };
+
+			expect(yield* submit({ start: start + 60_000, end: end + 60_000 })).toMatchObject(occupied);
+			expect(yield* submit({ end: start })).toMatchObject({
+				failure: { _tag: 'EndNotAfterStart' }
+			});
+			expect(yield* submit({ start: end, end: end + 60_000 })).toMatchObject({
+				_tag: 'Success'
+			});
+			expect(yield* submit({ bookingId: 'late', start: end, end: end + 1 })).toMatchObject({
+				failure: { _tag: 'RoomOccupied', start: end }
+			});
+
+			const occupant = set.bookings.find((booking) => booking.start === start) as Booking;
+			yield* client.CancelBooking({ bookingId: occupant.id, roomId });
+			expect(yield* submit({ bookingId: 'freed' })).toMatchObject({ _tag: 'Success' });
+		})
+	));
+
+test('a booking moves to free time and stays put when the time is taken', () =>
+	run(
+		Effect.gen(function* () {
+			const { client } = yield* startDemo(inRoom(bookingOf(manifest.B6.bookingId).roomId));
+			const { id, ...booking } = bookingOf(manifest.B6.bookingId);
+			const change = (period: { readonly start: number; readonly end: number }) =>
+				client.ChangeBooking({ ...booking, bookingId: id, ...period });
+			const next = set.bookings.find(
+				(other) => other.roomId === booking.roomId && other.start > booking.start
+			) as Booking;
+
+			const receipt = yield* change({ start: booking.start, end: manifest.B6.end });
+			expect(yield* client.BookingDetail.get(id, { atLeast: receipt })).toMatchObject({
+				end: manifest.B6.end,
+				status: 'confirmed'
+			});
+			const refused = yield* Effect.flip(change({ start: next.start, end: next.end }));
+			expect(refused).toMatchObject({ _tag: 'RoomOccupied', start: next.start });
+			const list = yield* client.BookingList(everything, { atLeast: receipt });
+			expect(list.entries.find((row) => row.id === id)?.end).toBe(manifest.B6.end);
+		})
+	));
+
+test('a status change is refused once another session has made it', () =>
+	run(
+		Effect.gen(function* () {
+			const { client } = yield* startDemo(inRoom(roomId));
+			const requested = inRoom(roomId).bookings.filter(({ status }) => status === 'requested');
+			const [first, second] = requested.map((booking) => ({
+				bookingId: booking.id,
+				roomId: booking.roomId
+			}));
+			if (!first || !second) throw new Error('the set holds no two requested bookings');
+
+			const confirmed = yield* client.ConfirmBooking(first);
+			expect(
+				yield* client.BookingDetail.get(first.bookingId, { atLeast: confirmed })
+			).toMatchObject({ status: 'confirmed' });
+			expect(yield* Effect.flip(client.ConfirmBooking(first))).toMatchObject({
+				_tag: 'StatusRefused',
+				status: 'confirmed'
+			});
+
+			yield* client.DeclineBooking(second);
+			expect(yield* Effect.flip(client.CancelBooking(second))).toMatchObject({
+				_tag: 'StatusRefused',
+				status: 'declined'
+			});
+		})
+	));
+
+test('a removed booking leaves the list and its open detail', () =>
+	run(
+		Effect.gen(function* () {
+			const { client } = yield* startDemo(three);
+			const target = { bookingId: '2', roomId: bookingOf('2').roomId };
+			const opened = yield* Latch.make();
+			const detail = yield* client.BookingDetail.watch('2').pipe(
+				Stream.tap(() => Latch.open(opened)),
+				Stream.map(({ state }) => state?.id ?? null),
+				Stream.takeUntil((id) => id === null),
+				Stream.runCollect,
+				Effect.forkScoped
+			);
+			yield* Latch.await(opened);
+
+			const receipt = yield* client.RemoveBooking(target);
+			expect(idsOf(yield* client.BookingList(everything, { atLeast: receipt }))).toEqual([
+				'1',
+				'3'
+			]);
+			expect(yield* Fiber.join(detail)).toEqual(['2', null]);
+			expect((yield* Effect.flip(client.RemoveBooking(target)))._tag).toBe('BookingMissing');
+		})
+	));
+
+test('a list with waitsFor waits for a held projection, one without answers the old state', () =>
+	run(
+		Effect.gen(function* () {
+			const { client, bookingIndex } = yield* startDemo(three);
+			yield* Latch.close(bookingIndex);
+			const receipt = yield* client.SubmitBooking(submission);
+			const waiting = yield* client
+				.BookingList(everything, { atLeast: receipt })
+				.pipe(Effect.forkScoped);
+
+			const control = yield* client.BookingListWithoutWait(everything, { atLeast: receipt });
+			expect(idsOf(control)).toEqual(['1', '2', '3']);
+
+			yield* Latch.open(bookingIndex);
+			expect(idsOf(yield* Fiber.join(waiting))).toEqual(['1', '2', '3', 'new-booking']);
+		})
+	));
+
+test('a dropped reply leaves one commit, and a resend returns its receipt', () =>
+	run(
+		Effect.gen(function* () {
+			const { client, dropReplyTo } = yield* startDemo(three);
+			const submit = client.SubmitBooking(submission, { commandId: 'once' });
+			yield* dropReplyTo('SubmitBooking');
+
+			expect((yield* Effect.flip(submit))._tag).toBe('RpcClientError');
+			const committed = { stream: `RoomCalendar/${roomId}`, version: 2 };
+			expect(yield* client.BookingCount(everything, { atLeast: committed })).toBe(4);
+			expect(yield* submit).toMatchObject(committed);
+			expect(yield* client.BookingCount(everything)).toBe(4);
+		})
+	));
+
+test('the form options list the teams of each person', () =>
+	run(
+		Effect.gen(function* () {
+			const { client } = yield* startDemo(three);
+			const { rooms, persons } = yield* client.BookingOptions({});
+			const teamsOf = (id: string) => persons.find((person) => person.id === id)?.teams;
+
+			expect(rooms).toHaveLength(35);
+			expect(teamsOf('1')?.map(({ name }) => name)).toEqual(['Team Heron']);
+			expect(teamsOf(personId)?.map(({ id }) => id)).toEqual(teamIds);
+		})
+	));

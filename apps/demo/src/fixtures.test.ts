@@ -1,0 +1,48 @@
+import * as Effect from 'effect/Effect';
+import { expect, test } from 'vitest';
+import { generateFixtures } from './fixtures.ts';
+
+const REFERENCE = Date.UTC(2027, 0, 4, 12);
+const DAY = 86_400_000;
+const generate = (reference: number, bookings: number) =>
+	Effect.runSync(generateFixtures(reference, bookings));
+
+test('set S holds the agreed numbers', () => {
+	const { rooms, persons, teams, bookings } = generate(REFERENCE, 1000).set;
+
+	expect([rooms, persons, teams, bookings].map(({ length }) => length)).toEqual([35, 50, 8, 1000]);
+	expect(rooms.filter(({ icom }) => icom)).toHaveLength(5);
+	expect(new Set(bookings.map(({ status }) => status)).size).toBe(4);
+});
+
+test('a later reference instant moves the times and keeps ids, order and relations', () => {
+	const now = generate(REFERENCE, 1000).set;
+	const later = generate(REFERENCE + DAY, 1000).set;
+
+	expect(later).toEqual({
+		...now,
+		bookings: now.bookings.map((booking) => ({
+			...booking,
+			start: booking.start + DAY,
+			end: booking.end + DAY
+		}))
+	});
+});
+
+test('set L comes from the same generator with a complete manifest', () => {
+	const { set, manifest } = generate(REFERENCE, 37_000);
+
+	expect(set.bookings).toHaveLength(37_000);
+	expect(manifest.B3.bookingIds).toHaveLength(3);
+	expect(manifest.R4.bookingIds).toHaveLength(25);
+});
+
+test.each([
+	[100, 'B2'],
+	[300, 'B3'],
+	[800, 'R4']
+])('%i bookings break the manifest at task %s', (bookings, task) => {
+	const failure = Effect.runSync(Effect.flip(generateFixtures(REFERENCE, bookings)));
+
+	expect(failure).toMatchObject({ _tag: 'ManifestBroken', task });
+});

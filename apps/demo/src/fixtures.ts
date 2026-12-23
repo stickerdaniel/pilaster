@@ -1,0 +1,215 @@
+import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
+import { occupies, type Booking, type BookingStatus } from './booking.ts';
+import type { Person, Room, Team } from './directory.ts';
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const PAGE = 25;
+
+const ROOM_WORDS = ['Amber', 'Birch', 'Cobalt', 'Dune', 'Ember', 'Fjord', 'Grove', 'Heath'];
+const ROOM_KINDS = ['Studio', 'Workshop', 'Lounge', 'Lab'];
+const ROOM_TERM = 'Lantern';
+const TEAM_WORDS = ['Heron', 'Otter', 'Lynx', 'Marten', 'Plover', 'Stoat', 'Wren', 'Ibex'];
+const FIRST_NAMES = [
+	'Arlo',
+	'Brisa',
+	'Caspian',
+	'Delphine',
+	'Eskil',
+	'Fenna',
+	'Galen',
+	'Hollis',
+	'Ilse',
+	'Jorun'
+];
+const LAST_NAMES = ['Ashdown', 'Brackwater', 'Cindervale', 'Dunmere', 'Elderfen'];
+const BOOKING_TERM = 'Quillfeather';
+const REASONS = ['Planning session', 'Customer interview', 'Prototype review', 'Pitch rehearsal'];
+
+const ONE_TEAM = '1';
+const THREE_TEAMS = '2';
+const RARE_PERSON = '3';
+const RARE_BOOKINGS = [10, 200, 400];
+const STATUSES: BookingStatus[] = [
+	'confirmed',
+	'requested',
+	'confirmed',
+	'canceled',
+	'confirmed',
+	'declined',
+	'confirmed',
+	'requested'
+];
+const DURATIONS = [30, 45, 60, 30, 180, 45, 60].map((minutes) => minutes * MINUTE);
+
+export interface FixtureSet {
+	readonly rooms: readonly Room[];
+	readonly teams: readonly Team[];
+	readonly persons: readonly Person[];
+	readonly bookings: readonly Booking[];
+}
+
+class ManifestBroken extends Schema.TaggedError<ManifestBroken>()('ManifestBroken', {
+	task: Schema.String,
+	expected: Schema.String
+}) {}
+
+const cycle = <A>(values: readonly A[], index: number) => values.at(index % values.length) as A;
+
+const rooms: readonly Room[] = [
+	...ROOM_WORDS.flatMap((word) => ROOM_KINDS.map((kind) => `${word} ${kind}`)),
+	...ROOM_KINDS.slice(1).map((kind) => `${ROOM_TERM} ${kind}`)
+].map((name, index) => ({
+	id: String(index + 1),
+	name,
+	capacity: 4 + (index % 6) * 2,
+	icom: index % 7 === 0
+}));
+
+const teams: readonly Team[] = TEAM_WORDS.map((word, index) => ({
+	id: String(index + 1),
+	name: `Team ${word}`
+}));
+
+const teamIdsOf = (id: string, index: number) => {
+	if (id === ONE_TEAM) return ['1'];
+	if (id === THREE_TEAMS) return ['2', '3', '4'];
+	const first = index % teams.length;
+	const second = (first + 3) % teams.length;
+	return (index % 2 ? [first, second] : [first]).map((team) => String(team + 1));
+};
+
+const persons: readonly Person[] = LAST_NAMES.flatMap((last) =>
+	FIRST_NAMES.map((first) => ({ first, last }))
+).map(({ first, last }, index) => {
+	const id = String(index + 1);
+	return {
+		id,
+		name: `${first} ${id === RARE_PERSON ? BOOKING_TERM : last}`,
+		teamIds: teamIdsOf(id, index)
+	};
+});
+
+const frequentPersons = persons.filter(({ id }) => id !== RARE_PERSON);
+
+const bookingAt = (reference: number, index: number, count: number): Booking => {
+	const offset = index - Math.floor(count / 2);
+	const id = String(index + 1);
+	const start = reference + offset * HOUR - 15 * MINUTE;
+	const person = RARE_BOOKINGS.includes(index)
+		? cycle(persons, Number(RARE_PERSON) - 1)
+		: cycle(frequentPersons, index);
+	return {
+		id,
+		code: `BK-${id}`,
+		roomId: cycle(rooms, index).id,
+		personId: person.id,
+		teamId: cycle(person.teamIds, index),
+		reason: cycle(REASONS, index),
+		status: cycle(STATUSES, offset),
+		start,
+		end: start + cycle(DURATIONS, offset)
+	};
+};
+
+const ids = (records: ReadonlyArray<{ readonly id: string }>) => records.map(({ id }) => id);
+
+const manifestOf = Effect.fn(function* (reference: number, set: FixtureSet) {
+	const broken = (task: string, expected: string) => new ManifestBroken({ task, expected });
+	const byStart = set.bookings.toSorted((a, b) => a.start - b.start);
+	const confirmed = byStart.filter(({ status }) => status === 'confirmed');
+	const byName = set.rooms.toSorted((a, b) => (a.name < b.name ? -1 : 1));
+	if (new Set(byStart.map(({ start }) => start)).size !== byStart.length)
+		return yield* broken('set', 'distinct start times');
+
+	const [running, ...alsoRunning] = confirmed.filter(
+		({ start, end }) => start < reference && reference < end
+	);
+	if (!running || alsoRunning.length > 0)
+		return yield* broken('set', 'one confirmed booking across the reference instant');
+
+	const pages = [0, 1, 2, 3, 4, 5].map((page) =>
+		ids(byStart.slice(page * PAGE, (page + 1) * PAGE))
+	);
+	if (pages.at(-1)?.length !== PAGE) return yield* broken('B2', 'six full pages of bookings');
+
+	const hitIds = (records: ReadonlyArray<Room | Person | Team>) =>
+		new Set(ids(records.filter(({ name }) => name.includes(BOOKING_TERM))));
+	const [hitRooms, hitPersons, hitTeams] = [set.rooms, set.persons, set.teams].map(hitIds);
+	const hits = byStart.filter(
+		({ roomId, personId, teamId }) =>
+			hitRooms?.has(roomId) || hitPersons?.has(personId) || hitTeams?.has(teamId)
+	);
+	if (hits.length !== 3) return yield* broken('B3', '3 bookings for the search term');
+
+	const [opened, changed] = confirmed.filter(({ id }) => pages[0]?.includes(id));
+	if (!opened || !changed) return yield* broken('B6', 'two confirmed bookings on the first page');
+	const laterEnd = changed.end + HOUR;
+	const blocked = byStart.some(
+		(other) =>
+			other.id !== changed.id &&
+			other.roomId === changed.roomId &&
+			occupies(other) &&
+			other.start < laterEnd &&
+			changed.start < other.end
+	);
+	if (blocked) return yield* broken('B6', 'free time after the booking');
+
+	const occupant = confirmed.find(({ start }) => start > reference + 24 * HOUR);
+	if (!occupant) return yield* broken('B7', 'a confirmed booking after the reference instant');
+	const teamsOf = (person: string) => set.persons.find(({ id }) => id === person)?.teamIds ?? [];
+	if (teamsOf(ONE_TEAM).length !== 1 || teamsOf(THREE_TEAMS).length !== 3)
+		return yield* broken('B7', 'person 1 in 1 team and person 2 in 3 teams');
+
+	if (confirmed.length <= PAGE) return yield* broken('B8', 'more than one page of the status');
+
+	const lanterns = byName.filter(({ name }) => name.includes(ROOM_TERM));
+	if (lanterns.length !== 3) return yield* broken('R3', '3 rooms for the search term');
+	const [room] = byName;
+	const roomBookings = byStart.filter(({ roomId }) => roomId === room?.id).slice(0, PAGE);
+	if (!room || roomBookings.length !== PAGE)
+		return yield* broken('R4', 'a full page of bookings of the room');
+
+	return {
+		reference,
+		runningBookingId: running.id,
+		B1: { bookingIds: pages[0] },
+		B2: { pages: pages.slice(1) },
+		B3: { term: BOOKING_TERM, bookingIds: ids(hits) },
+		B4: { bookingId: byStart.at(-1)?.id },
+		B5: { bookingId: opened.id, code: opened.code, roomId: opened.roomId },
+		B6: { bookingId: changed.id, end: laterEnd },
+		B7: {
+			roomId: occupant.roomId,
+			start: occupant.start,
+			end: occupant.end,
+			personId: THREE_TEAMS,
+			teamIds: teamsOf(THREE_TEAMS)
+		},
+		B8: { status: 'confirmed', bookingIds: ids(confirmed.slice(0, PAGE)) },
+		R1: { roomIds: ids(byName.slice(0, PAGE)) },
+		R2: { roomIds: ids(byName.slice(PAGE)) },
+		R3: { term: ROOM_TERM, roomIds: ids(lanterns) },
+		R4: { roomId: room.id, name: room.name, bookingIds: ids(roomBookings) },
+		R5: { roomId: room.id, capacity: room.capacity + 2 },
+		R6: { roomId: room.id }
+	};
+});
+
+export const generateFixtures = Effect.fn(function* (reference: number, bookingCount: number) {
+	const set: FixtureSet = {
+		rooms,
+		teams,
+		persons,
+		bookings: Array.from({ length: bookingCount }, (_, index) =>
+			bookingAt(reference, index, bookingCount)
+		)
+	};
+	return { set, manifest: yield* manifestOf(reference, set) };
+});
+
+export const threeBookings = (set: FixtureSet): FixtureSet => ({
+	...set,
+	bookings: set.bookings.slice(0, 3)
+});
