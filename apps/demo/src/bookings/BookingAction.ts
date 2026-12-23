@@ -1,7 +1,7 @@
 import * as Schema from 'effect/Schema';
 import { Command, UiSchema, type View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { Run, Surface, Textarea } from '#repo/ui';
+import { Field, noteOf, Run, successToast, Surface, Textarea, ToastProvider } from '#repo/ui';
 import { BookingRow } from '../queries.ts';
 import {
 	ACTIONS,
@@ -81,11 +81,16 @@ export const BookingActionSurface = Html.component({
 			const { action, booking } = asked;
 			return Answer.match(answer, {
 				Saved: ({ at }) =>
-					$.set(EMPTY).emit(
-						BookingActionEvents.Saved({
-							booking: { id: booking.id, status: ACTIONS[action].status, at }
-						})
-					),
+					$.set(EMPTY)
+						.send(
+							ToastProvider,
+							successToast(booking.id, `${booking.code} ${ACTIONS[action].status}`)
+						)
+						.emit(
+							BookingActionEvents.Saved({
+								booking: { id: booking.id, at, change: { status: ACTIONS[action].status } }
+							})
+						),
 				Refused: ({ status, reason }) => {
 					const wanted = ACTIONS[action].status;
 					const title = `${booking.code} ${status === wanted ? 'is already' : 'was not'} ${wanted}`;
@@ -104,22 +109,15 @@ export const BookingActionSurface = Html.component({
 		const badge: Contents = [asked && StatusBadge(h, status ?? asked.booking.status)];
 		const body: Contents = [
 			asked?.action === 'decline' &&
-				h.div.class('flex flex-col gap-3').children(
-					h.label.class('w-fit text-sm font-medium').attr('for', field).children('Reason'),
+				Field(
+					h,
+					{ id: field, label: 'Reason', error: missing ? 'Enter a reason.' : undefined },
 					Textarea(h, {
 						value: message,
 						readonly: run._tag === 'Sending' || run._tag === 'Refused',
+						invalid: missing,
 						onUpdate: ({ value }) => ActionMessage.Typed({ text: value })
-					}).attrs({
-						id: field,
-						'aria-invalid': missing ? 'true' : undefined,
-						'aria-describedby': missing ? `${field}-error` : undefined
-					}),
-					missing &&
-						h.p
-							.class('text-sm text-destructive')
-							.attrs({ id: `${field}-error`, role: 'alert' })
-							.children('Enter a reason.')
+					}).attrs({ id: field, 'aria-describedby': missing ? noteOf(field) : undefined })
 				)
 		];
 		return Surface(h, {
@@ -127,6 +125,7 @@ export const BookingActionSurface = Html.component({
 				open: asked?.open ?? false,
 				shape,
 				docks,
+				framed: false,
 				title: asked ? `${label.split(' ')[0]} ${asked.booking.code}` : '',
 				text: asked ? text(asked.booking) : '',
 				submit,

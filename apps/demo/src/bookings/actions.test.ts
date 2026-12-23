@@ -81,9 +81,9 @@ test('the page and the menu of the row offer the actions of the status', () =>
 		Effect.gen(function* () {
 			const { url } = yield* startDemo(few);
 			for (const [booking, offered] of [
-				[requested, ['Confirm', 'Decline', 'Remove']],
-				[confirmed, ['Cancel booking', 'Remove']],
-				[declined, ['Remove']]
+				[requested, ['Confirm', 'Decline', 'Edit', 'Remove']],
+				[confirmed, ['Cancel booking', 'Edit', 'Remove']],
+				[declined, ['Edit', 'Remove']]
 			] as const) {
 				const session = yield* visit(url);
 				yield* session.answered;

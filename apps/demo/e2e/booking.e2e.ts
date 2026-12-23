@@ -13,7 +13,8 @@ const CODE = `BK-${requested?.id}`;
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 const firstCode = (page: Page) => page.locator('tbody td').first();
 const decline = (page: Page) => page.getByRole('button', { name: 'Decline', exact: true });
-const surface = (page: Page) => page.getByRole('dialog', { name: /BK-/ });
+const surface = (page: Page) =>
+	page.getByRole('dialog', { name: /^(Confirm|Decline|Cancel|Remove) BK-/ });
 const reason = (page: Page) => page.getByLabel('Reason');
 const question = (page: Page) => page.getByRole('alertdialog');
 const boxes = (page: Page) => page.locator('[data-scroll]');

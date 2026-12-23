@@ -16,13 +16,18 @@ import { AppRoute } from '../routes.ts';
 
 export const button = (name: string) => HtmlLocator.role('button', { name });
 export const searchField = HtmlLocator.label('Search bookings');
-export const surface = HtmlLocator.role('dialog');
+export const surface = Locator.and(
+	HtmlLocator.role('dialog'),
+	Locator.not(Locator.attr('data-slot', 'toast'))
+);
 const READS: readonly string[] = [
 	'BookingPage',
 	'BookingCount',
 	'BookingLastPage',
 	'BookingRecord'
 ];
+
+const TOAST_TIMER = 'WaitBeforeDismissal';
 
 const HttpClientWithTime = Layer.effect(
 	HttpClient.HttpClient,
@@ -99,6 +104,9 @@ export const visit = Effect.fn(function* (
 				rounds = isQuiet() ? rounds + 1 : 0;
 			}
 		});
+	const isAnswered = () =>
+		running === 0 &&
+		play.root.pending().every((task) => 'name' in task && task.name === TOAST_TIMER);
 	return {
 		...play,
 		history,
@@ -108,7 +116,7 @@ export const visit = Effect.fn(function* (
 		answered: Effect.suspend(() => {
 			held = undefined;
 			gate.resolve();
-			return quiet(() => running === 0 && play.root.pending().length === 0);
+			return quiet(isAnswered);
 		}),
 		hold: (tags = READS) =>
 			Effect.sync(() => {

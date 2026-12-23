@@ -2,10 +2,11 @@ import { NewCommandId } from '@alchemy.run/domain/EffectUI';
 import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
+import * as Struct from 'effect/Struct';
 import { Command, UiSchema } from 'effect/ui';
 import { untilAnswered } from '#repo/ui';
 import { BookingStatus } from '../booking.ts';
-import type { BookingRow } from '../queries.ts';
+import { BookingRow, type BookingDetails } from '../queries.ts';
 import { momentOf, period } from './format.ts';
 import { bookingReads, demo, ReadBooking } from './reads.ts';
 
@@ -84,10 +85,21 @@ export const mainActionsOf = ({ status }: Pick<BookingRow, 'status'>) => OFFERED
 
 export const SavedBooking = Schema.Struct({
 	id: Schema.String,
-	status: BookingState,
-	at: Schema.Number
+	at: Schema.Number,
+	change: Schema.Struct(
+		Struct.map(
+			{ ...BookingRow.fields, status: BookingState, reason: Schema.String },
+			Schema.optionalKey
+		)
+	)
 });
 export type SavedBooking = typeof SavedBooking.Type;
+
+export const applySaved = <B extends BookingRow>(booking: B, saved: readonly SavedBooking[]) =>
+	saved.reduce<Omit<B, 'status'> & { readonly status: BookingState }>(
+		(earlier, { id, change }) => (id === booking.id ? { ...earlier, ...change } : earlier),
+		booking
+	);
 
 const RULES: Readonly<Record<BookingState, string>> = {
 	requested: 'A requested booking can be confirmed or declined.',
@@ -95,6 +107,16 @@ const RULES: Readonly<Record<BookingState, string>> = {
 	declined: 'A declined booking stays declined.',
 	canceled: 'A canceled booking stays canceled.',
 	removed: 'A removed booking cannot be changed.'
+};
+
+export const refusalOf = (
+	status: BookingState,
+	record: BookingDetails | null | undefined,
+	now: number
+) => {
+	const entry = record?.history.find(({ event }) => event === status);
+	const cause = entry && `${entry.person} ${status} it ${momentOf(entry.at, now)}. `;
+	return `${cause ?? ''}${RULES[status]}`;
 };
 
 export const Answer = UiSchema.TaggedEnum({
@@ -144,9 +166,7 @@ export class RunBookingAction extends Command.Service<RunBookingAction>()(
 					Effect.timeout(read({ input: { bookingId } }), '5 seconds'),
 					() => null
 				);
-				const entry = record?.history.find(({ event }) => event === status);
-				const cause = entry && `${entry.person} ${status} it ${momentOf(entry.at, now)}. `;
-				return Answer.Refused({ status, reason: `${cause ?? ''}${RULES[status]}` });
+				return Answer.Refused({ status, reason: refusalOf(status, record, now) });
 			});
 		})
 	);

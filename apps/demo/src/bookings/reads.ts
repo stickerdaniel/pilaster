@@ -48,6 +48,18 @@ export class ReadBooking extends Query.Service<ReadBooking>()('bookings/ReadBook
 	...options
 }) {}
 
+export class ReadBookingOptions extends Query.Service<ReadBookingOptions>()(
+	'bookings/ReadBookingOptions',
+	{
+		args: demo.BookingOptions.args,
+		success: demo.BookingOptions.success,
+		error: demo.BookingOptions.error,
+		...options
+	}
+) {}
+
+export type BookingOptions = typeof ReadBookingOptions.success.Type;
+
 export const bookingReads = [
 	ReadBookingPage,
 	CountBookings,
@@ -59,5 +71,6 @@ export const BookingReads = Layer.mergeAll(
 	ReadBookingPage.toLayer(demo.BookingPage),
 	CountBookings.toLayer(demo.BookingCount),
 	FindLastBookingPage.toLayer(demo.BookingLastPage),
-	ReadBooking.toLayer(demo.BookingRecord)
+	ReadBooking.toLayer(demo.BookingRecord),
+	ReadBookingOptions.toLayer(demo.BookingOptions)
 );

@@ -5,7 +5,9 @@ import { defineConfig, type Plugin } from 'vite';
 import { generateFixtures } from './src/fixtures.ts';
 import { startDemo } from './src/testing/server.ts';
 
-const startApi = generateFixtures(Date.now(), 1000).pipe(
+const HOUR = 3_600_000;
+
+const startApi = generateFixtures(Math.floor(Date.now() / HOUR) * HOUR, 1000).pipe(
 	Effect.flatMap(({ set }) => startDemo(set)),
 	Effect.provideService(Scope.Scope, Scope.makeUnsafe())
 );

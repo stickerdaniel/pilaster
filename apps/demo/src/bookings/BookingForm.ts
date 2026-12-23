@@ -1,0 +1,456 @@
+import * as Option from 'effect/Option';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
+import * as Schema from 'effect/Schema';
+import { Command, UiSchema, type View } from 'effect/ui';
+import { Html } from 'effect/ui/html';
+import {
+	Checkbox,
+	Combobox,
+	Field,
+	FocusFirstInput,
+	Input as TextInput,
+	noteOf,
+	Run,
+	Select,
+	successToast,
+	Surface,
+	Textarea,
+	ToastProvider
+} from '#repo/ui';
+import { Booking, type BookingField } from '../booking.ts';
+import { BookingDetails } from '../queries.ts';
+import { SavedBooking } from './actions.ts';
+import { fullTime, initialsOf, period } from './format.ts';
+import { ReadBookingOptions, type BookingOptions } from './reads.ts';
+import {
+	changedInputs,
+	Input,
+	Problem,
+	problemsIn,
+	SaveAnswer,
+	SaveBooking,
+	Values,
+	valuesOf
+} from './save.ts';
+
+const FormMessage = UiSchema.TaggedEnum({
+	ChangedProps: {},
+	Typed: { input: Input, value: Schema.String },
+	PickedPerson: { personId: Schema.String, teamIds: Schema.Array(Schema.String) },
+	ToggledAgain: { again: Schema.Boolean },
+	Submitted: {},
+	Answered: { answer: SaveAnswer },
+	Closed: { leaving: Schema.Boolean },
+	Settled: {}
+});
+type FormMessage = typeof FormMessage.Type;
+
+const FormEvents = UiSchema.TaggedEnum({
+	Saved: { booking: SavedBooking, stays: Schema.Boolean },
+	Closed: {},
+	Settled: {}
+});
+
+const FormProps = Schema.Struct({
+	open: Schema.Boolean,
+	booking: Schema.NullOr(BookingDetails),
+	docks: Schema.Boolean
+});
+
+const FormModel = Schema.Struct({
+	open: Schema.Boolean,
+	base: Schema.NullOr(Booking),
+	values: Values,
+	problems: Schema.Array(Problem),
+	again: Schema.Boolean,
+	saved: Schema.Boolean,
+	commandId: Schema.NullOr(Schema.String),
+	run: Run
+});
+type FormModel = typeof FormModel.Type;
+
+const startWith = (base: Booking | null): FormModel => ({
+	open: true,
+	base,
+	values: valuesOf(base),
+	problems: [],
+	again: false,
+	saved: false,
+	commandId: null,
+	run: Run.Idle()
+});
+
+const isDirty = ({ saved, values, base }: FormModel) =>
+	!saved && changedInputs(values, base).length > 0;
+
+const follow = (model: FormModel, { open, booking }: typeof FormProps.Type): FormModel => {
+	if (!open) return { ...model, open };
+	const isNewer = (booking?.revision ?? 0) > (model.base?.revision ?? 0);
+	const starts = !model.open || (isNewer && !isDirty(model) && model.run._tag === 'Idle');
+	return starts && !booking?.removed ? startWith(booking) : model;
+};
+
+const edit = (model: FormModel, values: Partial<Values>): FormModel => ({
+	...model,
+	values: { ...model.values, ...values },
+	problems: model.problems.filter(({ inputs }) => !inputs.some((input) => input in values)),
+	commandId: null,
+	run: Run.Idle()
+});
+
+const INPUTS: Readonly<Record<BookingField, readonly Input[]>> = {
+	people: ['personId', 'teamId'],
+	period: ['start', 'end'],
+	code: ['code'],
+	reason: ['reason']
+};
+
+const nameOf = (
+	records: BookingOptions['persons'] | BookingOptions['rooms'] | undefined,
+	id: string
+) => records?.find((record) => record.id === id)?.name ?? '';
+
+const namesOf = (options: BookingOptions | undefined, { roomId, personId, teamId }: Booking) => {
+	const person = options?.persons.find(({ id }) => id === personId);
+	return {
+		room: nameOf(options?.rooms, roomId),
+		person: person?.name ?? '',
+		team: person?.teams.find(({ id }) => id === teamId)?.name ?? ''
+	};
+};
+
+const theirs = (field: BookingField, booking: Booking, options: BookingOptions | undefined) => {
+	const { person, team } = namesOf(options, booking);
+	return {
+		people: `the person to ${person}, ${team}`,
+		period: `the time to ${period(booking.start, booking.end)}`,
+		code: `the code to ${booking.code}`,
+		reason: booking.reason ? `the reason to "${booking.reason}"` : 'the reason to nothing'
+	}[field];
+};
+
+const Fields = Html.ref('Fields', 'div');
+
+export const BookingForm = Html.component({
+	name: 'BookingForm',
+	props: FormProps,
+	model: FormModel,
+	message: FormMessage,
+	events: FormEvents,
+	restore: false,
+	queries: {
+		options: {
+			query: ReadBookingOptions,
+			args: ({ model: { open } }) => (open ? { input: {} } : undefined)
+		}
+	}
+}).make({
+	init: ({ props }) => follow({ ...startWith(null), open: false }, props),
+	onPropsChange: () => FormMessage.ChangedProps(),
+	update: {
+		ChangedProps: ($) => follow($.model, $.props),
+		Typed: ($, { input, value }) => edit($.model, { [input]: value }),
+		PickedPerson: ($, { personId, teamIds }) => {
+			const { teamId } = $.model.values;
+			const only = teamIds.length === 1 ? teamIds[0] : undefined;
+			return edit($.model, {
+				personId,
+				teamId: teamIds.includes(teamId) ? teamId : (only ?? '')
+			});
+		},
+		ToggledAgain: ($, { again }) => $.evolve({ again: () => again }),
+		Submitted: ($) => {
+			const { model } = $;
+			const problems = problemsIn(model.values);
+			if (problems.length > 0) return $.set({ ...model, problems });
+			if (!isDirty(model)) return $.emit(FormEvents.Closed());
+			return $.set({ ...model, problems, run: Run.Sending() }).run(
+				SaveBooking.make({
+					base: model.base,
+					values: model.values,
+					commandId: model.commandId
+				}).pipe(Command.map((answer) => FormMessage.Answered({ answer })))
+			);
+		},
+		Answered: ($, { answer }) => {
+			const { model } = $;
+			const { base, again } = model;
+			const options = Option.getOrUndefined(AsyncResult.value($.queries.options));
+			const idle = { ...model, run: Run.Idle() };
+			return SaveAnswer.match(answer, {
+				Saved: ({ booking, at }) => {
+					const saved = booking ?? base;
+					if (!saved) return idle;
+					const stays = again && base === null;
+					const next = $.set(
+						stays ? { ...startWith(null), again } : { ...idle, base: saved, saved: true }
+					)
+						.send(
+							ToastProvider,
+							successToast(saved.id, `${saved.code} ${base === null ? 'created' : 'saved'}`)
+						)
+						.emit(
+							FormEvents.Saved({
+								booking: {
+									id: saved.id,
+									at,
+									change: booking ? { ...booking, ...namesOf(options, booking) } : {}
+								},
+								stays
+							})
+						);
+					return stays
+						? next.run(FocusFirstInput.make({ ref: Fields }).pipe(Command.asNoop))
+						: next;
+				},
+				Refused: ({ problem }) => $.set({ ...idle, problems: [problem] }),
+				ChangedMeanwhile: ({ booking, changes }) => {
+					const mine = changedInputs(model.values, base);
+					const kept = Object.values(INPUTS)
+						.filter((inputs) => inputs.some((input) => mine.includes(input)))
+						.flat();
+					return $.set({
+						...idle,
+						base: booking,
+						values: {
+							...valuesOf(booking),
+							...Object.fromEntries(kept.map((input) => [input, model.values[input]]))
+						},
+						problems: changes.map(({ field, by }) => ({
+							inputs: INPUTS[field],
+							message: `${nameOf(options?.persons, by) || 'Someone else'} changed ${theirs(field, booking, options)}. Save again to replace it with yours.`
+						}))
+					});
+				},
+				Removed: ({ reason }) =>
+					$.set({
+						...model,
+						run: Run.Refused({ title: `${base?.code ?? ''} was not saved`, reason })
+					}),
+				Unanswered: ({ commandId }) => $.set({ ...model, commandId, run: Run.Unanswered() })
+			});
+		},
+		Closed: ($, { leaving }) => (leaving ? $.model : $.emit(FormEvents.Closed())),
+		Settled: ($) => $.emit(FormEvents.Settled())
+	},
+	view: (h, model) => {
+		const { docks } = h.props;
+		const { open, base, values, problems, again, run } = model;
+		const options = Option.getOrUndefined(AsyncResult.value(h.queries.options));
+		const readonly = run._tag !== 'Idle';
+		const before = valuesOf(base);
+		const names = base && (options ? namesOf(options, base) : h.props.booking);
+		const person = options?.persons.find(({ id }) => id === values.personId);
+		const teams = person?.teams ?? [];
+		const changes = changedInputs(values, base).length;
+
+		const field = (
+			input: Input,
+			label: string,
+			details: { readonly was: string | null | undefined; readonly help?: string | undefined }
+		) => {
+			const id = h.id(input);
+			const problem = problems.find(({ inputs }) => inputs.includes(input));
+			const noted = problem?.inputs[0] === input;
+			const help =
+				base !== null && values[input] !== before[input]
+					? `Was ${details.was || 'empty'}`
+					: details.help;
+			return {
+				options: {
+					id,
+					label,
+					optional: input === 'code' || input === 'reason',
+					error: noted ? problem.message : undefined,
+					help
+				},
+				control: {
+					id,
+					invalid: problem !== undefined,
+					describedBy: problem ? noteOf(h.id(problem.inputs[0] ?? input)) : help && noteOf(id)
+				}
+			};
+		};
+
+		const text = (
+			input: Input,
+			label: string,
+			details: Parameters<typeof field>[2],
+			type = 'text'
+		) => {
+			const { options, control } = field(input, label, details);
+			return Field(
+				h,
+				options,
+				TextInput(h, {
+					class: values[input] === '' ? 'text-muted-foreground' : '',
+					props: { value: values[input] },
+					onUpdate: ({ value }) => FormMessage.Typed({ input, value })
+				}).attrs({
+					id: control.id,
+					type,
+					readonly: readonly ? '' : undefined,
+					'aria-invalid': control.invalid ? 'true' : undefined,
+					'aria-describedby': control.describedBy
+				})
+			);
+		};
+
+		const picker = (
+			input: 'roomId' | 'personId',
+			label: string,
+			placeholder: string,
+			items: Parameters<typeof Combobox>[1]['props']['items'],
+			was: string | null | undefined,
+			picked: (value: string) => FormMessage
+		) => {
+			const { options: about, control } = field(input, label, { was });
+			return Field(
+				h,
+				about,
+				Combobox(h, {
+					key: input,
+					props: {
+						...control,
+						label,
+						placeholder,
+						items,
+						value: values[input] || null,
+						empty: options ? 'No matches.' : 'Loading...',
+						readonly,
+						autofocus: base !== null && input === 'personId'
+					},
+					onEmit: { Picked: ({ value }) => picked(value) }
+				})
+			);
+		};
+
+		const team = field('teamId', 'Team', {
+			was: names?.team,
+			help: teams.length > 1 ? `${teams.length} teams to choose from` : undefined
+		});
+		const reason = field('reason', 'Reason', { was: base?.reason });
+
+		const body: View.Children<FormMessage, never> = [
+			h.div
+				.ref(Fields)
+				.class('flex flex-col gap-6')
+				.children(
+					base === null
+						? picker(
+								'roomId',
+								'Room',
+								'Choose a room',
+								(options?.rooms ?? []).map(({ id, name }) => ({ value: id, label: name })),
+								undefined,
+								(value) => FormMessage.Typed({ input: 'roomId', value })
+							)
+						: Field(
+								h,
+								{ id: h.id('roomId'), label: 'Room' },
+								TextInput(h, {
+									class: 'bg-muted/50 read-only:opacity-100 dark:bg-muted/50',
+									props: { value: names?.room ?? '' }
+								}).attrs({ id: h.id('roomId'), readonly: '' })
+							),
+					picker(
+						'personId',
+						'Person',
+						'Choose a person',
+						(
+							options?.persons ?? (base && names ? [{ id: base.personId, name: names.person }] : [])
+						).map(({ id, name }) => ({ value: id, label: name, initials: initialsOf(name) })),
+						names?.person,
+						(personId) =>
+							FormMessage.PickedPerson({
+								personId,
+								teamIds:
+									options?.persons.find(({ id }) => id === personId)?.teams.map(({ id }) => id) ??
+									[]
+							})
+					),
+					Field(
+						h,
+						team.options,
+						Select(h, {
+							key: 'teamId',
+							props: {
+								...team.control,
+								placeholder: values.personId === '' ? 'Choose a person first' : 'Choose a team',
+								items: (options || !base || !names
+									? teams
+									: [{ id: base.teamId, name: names.team }]
+								).map(({ id, name }) => ({ value: id, label: name })),
+								value: values.teamId || null,
+								disabled: values.personId === '',
+								readonly,
+								size: 'default',
+								side: 'bottom'
+							},
+							onEmit: {
+								Picked: ({ value }) => FormMessage.Typed({ input: 'teamId', value })
+							}
+						})
+					),
+					text('start', 'Start', { was: base && fullTime(base.start) }, 'datetime-local'),
+					text('end', 'End', { was: base && fullTime(base.end) }, 'datetime-local'),
+					text('code', 'Code', {
+						was: base?.code,
+						help: 'Leave empty to get the next free code.'
+					}),
+					Field(
+						h,
+						reason.options,
+						Textarea(h, {
+							value: values.reason,
+							readonly,
+							invalid: reason.control.invalid,
+							onUpdate: ({ value }) => FormMessage.Typed({ input: 'reason', value })
+						}).attrs({ id: reason.control.id, 'aria-describedby': reason.control.describedBy })
+					)
+				)
+		];
+
+		return Surface(h, {
+			props: {
+				open,
+				shape: 'panel',
+				docks,
+				framed: true,
+				title: base === null ? 'New booking' : `Edit ${base.code}`,
+				text: '',
+				submit: base === null ? 'Create booking' : 'Save',
+				dismiss: 'Cancel',
+				danger: false,
+				dirty: isDirty(model),
+				run
+			},
+			onEmit: {
+				Submitted: () => FormMessage.Submitted(),
+				Closed: ({ leaving }) => FormMessage.Closed({ leaving }),
+				Settled: () => FormMessage.Settled()
+			},
+			slots: {
+				status: [],
+				body,
+				aside: [
+					base === null
+						? Checkbox(h, {
+								label: 'Create another',
+								checked: again,
+								readonly,
+								onToggle: ({ checked }) => FormMessage.ToggledAgain({ again: checked })
+							})
+						: h.p
+								.class('text-muted-foreground tabular-nums')
+								.attr('role', 'status')
+								.children(
+									changes === 0
+										? 'No unsaved changes'
+										: `${changes} unsaved ${changes === 1 ? 'change' : 'changes'}`
+								)
+				]
+			}
+		});
+	}
+});

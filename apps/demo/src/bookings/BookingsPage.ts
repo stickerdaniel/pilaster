@@ -10,10 +10,13 @@ import {
 	changesAfter,
 	DropdownMenu,
 	FIRST_PAGE,
+	FocusIfLost,
 	Icon,
 	isBehind,
 	pageBefore,
 	PagedTable,
+	PlusIcon,
+	RowLink,
 	Select,
 	XIcon,
 	Position
@@ -21,8 +24,8 @@ import {
 import { BookingStatus } from '../booking.ts';
 import { BookingRow, PageSize } from '../queries.ts';
 import { AppRoute, BookingSort } from '../routes.ts';
-import { ACTIONS, BookingAction, mainActionsOf, SavedBooking } from './actions.ts';
-import { BookingEvents } from './BookingPage.ts';
+import { ACTIONS, applySaved, BookingAction, mainActionsOf, SavedBooking } from './actions.ts';
+import { BookingEvents, HEADING } from './BookingPage.ts';
 import { bookingColumns, STATUSES } from './columns.ts';
 import { CountBookings, FindLastBookingPage, ReadBookingPage } from './reads.ts';
 
@@ -38,8 +41,13 @@ const BookingsMessage = UiSchema.TaggedEnum({
 	MovedPage: { page: Schema.Int, cursor: Schema.NullOr(Schema.String) },
 	RefusedCursor: {},
 	EmptiedPage: { position: Position },
-	PickedAction: { action: Schema.String, booking: BookingRow }
+	PickedAction: { action: Schema.String, booking: BookingRow, row: Schema.Int },
+	ClickedNew: {},
+	LostRow: { next: Schema.UndefinedOr(Schema.String) },
+	Landed: {}
 });
+
+const Heading = Html.ref('BookingsHeading', 'h1');
 
 const filterOf = ({ search, status }: Search) => ({
 	search: search.trim(),
@@ -60,27 +68,40 @@ const pageArgs = (search: Search, after: string | null) => ({
 	input: { ...listingOf(search), after }
 });
 
+const itemOf = (action: BookingAction) => ({
+	value: action,
+	label: ACTIONS[action].label,
+	danger: ACTIONS[action].danger
+});
+
 const pageAfter = (
 	result: Query.Result<typeof ReadBookingPage>,
 	saved: readonly SavedBooking[]
 ) => {
-	const changes = new Map(changesAfter(saved, result).map((change) => [change.id, change]));
+	const changes = changesAfter(saved, result);
 	return AsyncResult.map(result, (page) => ({
 		...page,
 		entries: page.entries.flatMap((booking) => {
-			const { status = booking.status } = changes.get(booking.id) ?? {};
-			return status === 'removed' ? [] : [{ ...booking, status }];
+			const { status, ...changed } = applySaved(booking, changes);
+			return status === 'removed' ? [] : [{ ...changed, status }];
 		})
 	}));
 };
 
 export const BookingsPage = Html.component({
 	name: 'BookingsPage',
-	props: Schema.Struct({ route: BookingsRoute, saved: Schema.Array(SavedBooking) }),
-	model: Schema.Struct({ typing: Schema.NullOr(Schema.String) }),
+	props: Schema.Struct({
+		route: BookingsRoute,
+		saved: Schema.Array(SavedBooking),
+		landings: Schema.Int
+	}),
+	model: Schema.Struct({
+		typing: Schema.NullOr(Schema.String),
+		acted: Schema.NullOr(Schema.Struct({ id: Schema.String, row: Schema.Int }))
+	}),
 	message: BookingsMessage,
 	events: BookingEvents,
-	restore: () => ({ typing: null }),
+	restore: () => ({ typing: null, acted: null }),
 	queries: {
 		page: {
 			query: ReadBookingPage,
@@ -121,7 +142,9 @@ export const BookingsPage = Html.component({
 		}
 	}
 }).make({
-	init: () => ({ typing: null }),
+	init: () => ({ typing: null, acted: null }),
+	onPropsChange: ({ landings }, previous) =>
+		landings === previous.landings ? undefined : BookingsMessage.Landed(),
 	update: ($, message) => {
 		const { route } = $.props;
 		const patch = (
@@ -148,13 +171,23 @@ export const BookingsPage = Html.component({
 			RefusedCursor: () => $.run(patch({}, 'replace')),
 			EmptiedPage: ({ position: { page, cursor } }) =>
 				$.run(patch({ page, cursor: cursor ?? undefined }, 'replace')),
-			PickedAction: ({ action, booking }) =>
+			PickedAction: ({ action, booking, row }) =>
 				Schema.is(BookingAction)(action)
-					? $.emit(BookingEvents.Asked({ action, booking }))
-					: $.model
+					? $.evolve({ acted: () => ({ id: booking.id, row }) }).emit(
+							BookingEvents.Asked({ action, booking })
+						)
+					: $.emit(BookingEvents.OpenedForm({ bookingId: booking.id })),
+			ClickedNew: () => $.emit(BookingEvents.OpenedForm({ bookingId: null })),
+			LostRow: ({ next }) =>
+				$.evolve({ acted: () => null }).run(
+					FocusIfLost.make({ ref: next === undefined ? Heading : RowLink.at(next) }).pipe(
+						Command.asNoop
+					)
+				),
+			Landed: () => $.run(FocusIfLost.make({ ref: Heading }).pipe(Command.asNoop))
 		});
 	},
-	subscriptions: ({ model: { typing }, props: { route, saved }, queries }) => {
+	subscriptions: ({ model: { typing, acted }, props: { route, saved }, queries }) => {
 		const position = positionOf(route.search);
 		const page = Option.getOrUndefined(AsyncResult.value(pageAfter(queries.page, saved)));
 		return [
@@ -168,6 +201,15 @@ export const BookingsPage = Html.component({
 				page?.entries.length === 0 &&
 				Subscription.make('emptied', position.page, () =>
 					Stream.succeed(BookingsMessage.EmptiedPage({ position: pageBefore(position, page) }))
+				),
+			acted &&
+				page &&
+				saved.some(({ id }) => id === acted.id) &&
+				!page.entries.some(({ id }) => id === acted.id) &&
+				Subscription.make('lost', acted.id, () =>
+					Stream.succeed(
+						BookingsMessage.LostRow({ next: (page.entries[acted.row] ?? page.entries.at(-1))?.id })
+					)
 				)
 		];
 	},
@@ -175,7 +217,7 @@ export const BookingsPage = Html.component({
 	view: (h, { typing }) => {
 		const { search } = h.props.route;
 		return h.div.class('flex flex-col gap-6 px-4 py-4 md:py-6 lg:px-6 xl:px-8 2xl:px-16').children(
-			h.h1.class('text-2xl font-bold').children('Bookings'),
+			h.h1.ref(Heading).class(HEADING).attr('tabindex', '-1').children('Bookings'),
 			PagedTable(h, {
 				noun: { one: 'booking', other: 'bookings' },
 				columns: bookingColumns,
@@ -226,21 +268,26 @@ export const BookingsPage = Html.component({
 					? 'Saved. The list is not up to date yet.'
 					: '',
 				href: ({ id }) => AppRoute.Booking.href({ params: { id } }),
-				actions: (booking) =>
+				toolbar: Button(h, {
+					variant: 'default',
+					size: 'default',
+					onPress: BookingsMessage.ClickedNew()
+				}).children(Icon(h, PlusIcon), 'New booking'),
+				actions: (booking, row) =>
 					DropdownMenu(h, {
 						key: `actions-${booking.id}`,
 						props: {
 							label: `Actions for ${booking.code}`,
 							variant: 'ghost',
 							size: 'icon-sm',
-							items: [...mainActionsOf(booking), 'remove' as const].map((action) => ({
-								value: action,
-								label: ACTIONS[action].label,
-								danger: ACTIONS[action].danger
-							}))
+							items: [
+								...mainActionsOf(booking).map(itemOf),
+								{ value: 'edit', label: 'Edit', danger: false },
+								itemOf('remove')
+							]
 						},
 						onEmit: {
-							Picked: ({ value }) => BookingsMessage.PickedAction({ action: value, booking })
+							Picked: ({ value }) => BookingsMessage.PickedAction({ action: value, booking, row })
 						}
 					}),
 				onSearch: (text) => BookingsMessage.Typed({ text }),
