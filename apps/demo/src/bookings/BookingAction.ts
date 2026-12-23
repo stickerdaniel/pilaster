@@ -137,6 +137,7 @@ export const BookingActionSurface = Html.component({
 			onEmit: {
 				Submitted: () => ActionMessage.Submitted(),
 				Closed: () => ActionMessage.Closed(),
+				Released: () => undefined,
 				Settled: () => ActionMessage.Settled()
 			},
 			slots: { status: badge, body }

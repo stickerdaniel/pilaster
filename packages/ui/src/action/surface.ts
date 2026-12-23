@@ -22,6 +22,8 @@ const SurfaceMessage = UiSchema.TaggedEnum({
 	ClickedSubmit: {},
 	WaitedForAnswer: {},
 	ReceivedAnswer: {},
+	StartedToClose: {},
+	Released: {},
 	SettledClosed: {}
 });
 type SurfaceMessage = typeof SurfaceMessage.Type;
@@ -30,6 +32,7 @@ type Contents = View.Children<SurfaceMessage, never>;
 const SurfaceEvents = UiSchema.TaggedEnum({
 	Submitted: {},
 	Closed: { leaving: Schema.Boolean },
+	Released: {},
 	Settled: {}
 });
 
@@ -54,7 +57,8 @@ const SurfaceModel = Schema.Struct({
 	wide: Schema.Boolean,
 	late: Schema.Boolean,
 	leaving: Schema.NullOr(Schema.Struct({ attempt: Schema.NullOr(Router.Attempt) })),
-	released: Schema.Boolean
+	released: Schema.Boolean,
+	closing: Schema.Boolean
 });
 
 const leave = (
@@ -110,15 +114,23 @@ export const Surface = Html.component({
 	slots: ['status', 'body', 'aside'],
 	restore: false
 }).make({
-	init: () => ({ phone: false, wide: true, late: false, leaving: null, released: false }),
+	init: () => ({
+		phone: false,
+		wide: true,
+		late: false,
+		leaving: null,
+		released: false,
+		closing: false
+	}),
 	onPropsChange: ({ open, run }, previous) => {
-		if (open && !previous.open) return SurfaceMessage.Opened();
+		if (open !== previous.open)
+			return open ? SurfaceMessage.Opened() : SurfaceMessage.StartedToClose();
 		return previous.run._tag === 'Sending' && run._tag === 'Idle'
 			? SurfaceMessage.ReceivedAnswer()
 			: undefined;
 	},
 	update: {
-		Opened: ($) => $.set({ ...$.model, leaving: null, released: false }),
+		Opened: ($) => $.set({ ...$.model, leaving: null, released: false, closing: false }),
 		ChangedPhone: ($, { phone }) => $.set({ ...$.model, phone }),
 		ChangedWide: ($, { wide }) => $.set({ ...$.model, wide }),
 		RequestedLeave: ($, { attempt }) => {
@@ -135,9 +147,11 @@ export const Surface = Html.component({
 		},
 		WaitedForAnswer: ($) => $.set({ ...$.model, late: true }),
 		ReceivedAnswer: ($) => $.run(FormFocusInvalid.make({ ref: SurfaceForm })),
+		StartedToClose: ($) => $.set({ ...$.model, closing: true }),
+		Released: ($) => $.set({ ...$.model, closing: false }).emit(SurfaceEvents.Released()),
 		SettledClosed: ($) => $.emit(SurfaceEvents.Settled())
 	},
-	subscriptions: ({ props: { open, dirty, run }, model: { released } }) => [
+	subscriptions: ({ props: { open, dirty, run }, model: { released, closing } }) => [
 		HtmlSubscription.onMediaQuery('(width < 48rem)', (phone) =>
 			SurfaceMessage.ChangedPhone({ phone })
 		),
@@ -148,6 +162,17 @@ export const Surface = Html.component({
 			!released &&
 			(dirty || run._tag === 'Sending') &&
 			Router.blocked('surface', (attempt) => SurfaceMessage.RequestedLeave({ attempt })),
+		closing &&
+			Subscription.make('release', [], () =>
+				Stream.fromEffect(
+					Router.Router.use((router) =>
+						Effect.yieldNow.pipe(
+							Effect.repeat({ while: router.blocked }),
+							Effect.as(SurfaceMessage.Released())
+						)
+					)
+				)
+			),
 		run._tag === 'Sending' &&
 			Subscription.make('late', [], () =>
 				Stream.fromEffect(Effect.as(Effect.sleep('2 seconds'), SurfaceMessage.WaitedForAnswer()))

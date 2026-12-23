@@ -43,7 +43,7 @@ const BookingsMessage = UiSchema.TaggedEnum({
 	EmptiedPage: { position: Position },
 	PickedAction: { action: Schema.String, booking: BookingRow, row: Schema.Int },
 	ClickedNew: {},
-	LostRow: { next: Schema.UndefinedOr(Schema.String) }
+	Landed: {}
 });
 
 const Heading = Html.ref('BookingsHeading', 'h1');
@@ -87,15 +87,30 @@ const pageAfter = (
 	}));
 };
 
+const Acted = Schema.Struct({ id: Schema.String, row: Schema.Int, landed: Schema.Boolean });
+
+const rowAfter = (
+	acted: typeof Acted.Type | null,
+	result: Query.Result<typeof ReadBookingPage>,
+	saved: readonly SavedBooking[]
+) => {
+	if (!acted || !saved.some(({ id }) => id === acted.id)) return undefined;
+	const entries = Option.getOrUndefined(AsyncResult.value(pageAfter(result, saved)))?.entries;
+	return entries?.some(({ id }) => id === acted.id)
+		? undefined
+		: (entries?.[acted.row] ?? entries?.at(-1));
+};
+
 export const BookingsPage = Html.component({
 	name: 'BookingsPage',
 	props: Schema.Struct({
 		route: BookingsRoute,
-		saved: Schema.Array(SavedBooking)
+		saved: Schema.Array(SavedBooking),
+		landings: Schema.Int
 	}),
 	model: Schema.Struct({
 		typing: Schema.NullOr(Schema.String),
-		acted: Schema.NullOr(Schema.Struct({ id: Schema.String, row: Schema.Int }))
+		acted: Schema.NullOr(Acted)
 	}),
 	message: BookingsMessage,
 	events: BookingEvents,
@@ -141,6 +156,8 @@ export const BookingsPage = Html.component({
 	}
 }).make({
 	init: () => ({ typing: null, acted: null }),
+	onPropsChange: ({ landings }, previous) =>
+		landings === previous.landings ? undefined : BookingsMessage.Landed(),
 	update: ($, message) => {
 		const { route } = $.props;
 		const patch = (
@@ -168,18 +185,20 @@ export const BookingsPage = Html.component({
 			EmptiedPage: ({ position: { page, cursor } }) =>
 				$.run(patch({ page, cursor: cursor ?? undefined }, 'replace')),
 			PickedAction: ({ action, booking, row }) =>
-				Schema.is(BookingAction)(action)
-					? $.evolve({ acted: () => ({ id: booking.id, row }) }).emit(
-							BookingEvents.Asked({ action, booking })
-						)
-					: $.emit(BookingEvents.OpenedForm({ bookingId: booking.id })),
+				$.evolve({ acted: () => ({ id: booking.id, row, landed: false }) }).emit(
+					Schema.is(BookingAction)(action)
+						? BookingEvents.Asked({ action, booking })
+						: BookingEvents.OpenedForm({ bookingId: booking.id })
+				),
 			ClickedNew: () => $.emit(BookingEvents.OpenedForm({ bookingId: null })),
-			LostRow: ({ next }) =>
-				$.evolve({ acted: () => null }).run(
-					FocusIfLost.make({ ref: next === undefined ? Heading : RowLink.at(next) }).pipe(
-						Command.asNoop
-					)
-				)
+			Landed: () => {
+				const next = rowAfter($.model.acted, $.queries.page, $.props.saved);
+				return $.evolve({
+					acted: (acted) => (next ? null : acted && { ...acted, landed: true })
+				}).run(
+					FocusIfLost.make({ ref: next ? RowLink.at(next.id) : Heading }).pipe(Command.asNoop)
+				);
+			}
 		});
 	},
 	subscriptions: ({ model: { typing, acted }, props: { route, saved }, queries }) => {
@@ -197,15 +216,9 @@ export const BookingsPage = Html.component({
 				Subscription.make('emptied', position.page, () =>
 					Stream.succeed(BookingsMessage.EmptiedPage({ position: pageBefore(position, page) }))
 				),
-			acted &&
-				page &&
-				saved.some(({ id }) => id === acted.id) &&
-				!page.entries.some(({ id }) => id === acted.id) &&
-				Subscription.make('lost', acted.id, () =>
-					Stream.succeed(
-						BookingsMessage.LostRow({ next: (page.entries[acted.row] ?? page.entries.at(-1))?.id })
-					)
-				)
+			acted?.landed &&
+				rowAfter(acted, queries.page, saved) &&
+				Subscription.make('lost', acted.id, () => Stream.succeed(BookingsMessage.Landed()))
 		];
 	},
 	head: () => [Head.title('Bookings')],

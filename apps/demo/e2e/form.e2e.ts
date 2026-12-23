@@ -143,6 +143,29 @@ test('after an action whose button is gone, the focus stands on the heading', as
 	await expect(heading(page)).toBeFocused();
 });
 
+test('an answer leaves the focus where the person has moved it meanwhile', async ({
+	page,
+	start: serve
+}) => {
+	await page.setViewportSize(DESKTOP);
+	await open(page, await serve(few), { path: `/bookings/${requested.id}` });
+	const answer = Promise.withResolvers<void>();
+	await page.route('**/api/', async (route) => {
+		if (route.request().postData()?.includes('"tag":"DeclineBooking"')) await answer.promise;
+		await route.fallback();
+	});
+	await button(page, 'Decline').click();
+	await reason(page).fill('The heating is broken.');
+	await button(page, 'Decline booking').click();
+	const toggle = button(page, 'Toggle sidebar');
+	await toggle.focus();
+	answer.resolve();
+	await expect(button(page, 'Edit')).toBeVisible();
+	await expect(shape(page)).toHaveCount(0);
+	await page.waitForTimeout(300);
+	await expect(toggle).toBeFocused();
+});
+
 test('after Remove in the list, the focus stands on the row that took its place', async ({
 	page,
 	start: serve
@@ -165,6 +188,27 @@ test('after Remove in the list, the focus stands on the row that took its place'
 	await expect(page.getByRole('link', { name: 'BK-4', exact: true })).toBeFocused();
 	await remove('BK-8');
 	await expect(page.getByRole('link', { name: 'BK-7', exact: true })).toBeFocused();
+});
+
+test('a row that leaves the filter after its change passes the focus on', async ({
+	page,
+	start: serve
+}) => {
+	await open(page, await serve(few), { path: '/bookings?status=requested' });
+	const menu = button(page, 'Actions for BK-4');
+	await menu.click();
+	await page.getByRole('menuitem', { name: 'Confirm' }).click();
+	const reload = Promise.withResolvers<void>();
+	await page.route('**/api/', async (route) => {
+		if (route.request().postData()?.includes('"tag":"BookingPage"')) await reload.promise;
+		await route.fallback();
+	});
+	await button(page, 'Confirm booking').click();
+	await expect(shape(page)).toHaveCount(0);
+	await expect(menu).toBeFocused();
+	reload.resolve();
+	await expect(page.getByRole('link', { name: 'BK-4', exact: true })).toHaveCount(0);
+	await expect(page.getByRole('link', { name: 'BK-6', exact: true })).toBeFocused();
 });
 
 test('after a failed check, the focus stands on the first input with an error', async ({
@@ -274,6 +318,36 @@ test('a link to the form opens it over its booking, and Back asks before input i
 	await expect(page).toHaveURL(new RegExp(`/bookings/${confirmed.id}$`));
 	await expect(button(page, 'Edit')).toBeFocused();
 	await expect(heading(page)).toHaveText(confirmed.code);
+});
+
+test('every way out of a form leaves its address, also while the browser draws slowly', async ({
+	page,
+	full
+}) => {
+	await page.addInitScript(() => {
+		window.requestAnimationFrame = (draw) => window.setTimeout(() => draw(performance.now()), 100);
+	});
+	await open(page, full);
+	const leave = async (how: string) => {
+		await button(page, how).last().click();
+		await expect(form(page)).toHaveCount(0);
+		await expect(page).toHaveURL(/\/bookings$/);
+	};
+	await button(page, 'New booking').click();
+	await leave('Cancel');
+	await button(page, 'New booking').click();
+	await reason(page).fill('Quarterly review');
+	await page.goBack();
+	await expect(question(page)).toBeVisible();
+	await leave('Discard');
+	await button(page, 'New booking').click();
+	await fill(page, free + 24 * HOUR);
+	await leave('Create booking');
+	await page.goto(`http://localhost/bookings/${target.id}/edit`);
+	await reason(page).fill('Quarterly review');
+	await button(page, 'Save').click();
+	await expect(page).toHaveURL(new RegExp(`/bookings/${target.id}$`));
+	await expect(heading(page)).toBeFocused();
 });
 
 test('a form over the list keeps its filter and both scroll offsets', async ({ page, full }) => {

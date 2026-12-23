@@ -51,8 +51,8 @@ const AppMessage = UiSchema.TaggedEnum({
 	SavedForm: { booking: SavedBooking, stays: Schema.Boolean },
 	ClosedAction: {},
 	ClosedForm: {},
-	LeftForm: {},
-	SettledAction: {}
+	ReleasedForm: {},
+	Settled: {}
 });
 
 const AppNavigation = Router.navigable(AppRoute);
@@ -172,35 +172,35 @@ export const App = Html.component({
 				$.set({
 					...$.model,
 					saved: [...$.model.saved, booking],
-					asked: closed($.model.asked),
-					landings: $.model.landings + 1
+					asked: closed($.model.asked)
 				}),
 			SavedForm: ($, { booking, stays }) =>
 				$.set({ ...$.model, saved: [...$.model.saved, booking], closing: !stays }),
 			ClosedAction: ($) => $.set({ ...$.model, asked: closed($.model.asked) }),
 			ClosedForm: ($) => $.set({ ...$.model, closing: true }),
-			LeftForm: ($) => {
-				const { pageIsBefore, page } = $.model;
+			ReleasedForm: ($) => {
+				const { closing, pageIsBefore, page } = $.model;
+				if (!closing) return $.model;
 				const leave = pageIsBefore ? Router.Back.make({}) : Router.replace(AppRoute, page);
 				return $.run(leave.pipe(Command.asNoop));
 			},
-			SettledAction: ($) => {
-				const { page, listIsBefore, saved } = $.model;
+			Settled: ($) => {
+				const { page, listIsBefore, saved, landings } = $.model;
 				const gone =
 					page._tag === 'Booking' &&
 					saved.some(({ id, change }) => id === page.params.id && change.status === 'removed');
-				if (!gone) return $.model;
+				if (!gone) return $.set({ ...$.model, landings: landings + 1 });
 				return listIsBefore
 					? $.run(Router.Back.make({}).pipe(Command.asNoop))
 					: $.run(AppNavigation.Bookings.replace().pipe(Command.asNoop));
 			}
 		},
-		subscriptions: ({ model: { place, next, slow, closing } }) => [
+		subscriptions: ({ model: { place, next, slow } }) => [
 			Router.subscription(AppRoute, (next ?? place).route, (route, { action, index }) =>
 				AppMessage.ChangedRoute({ place: { route, index }, popped: action === 'pop' })
 			),
 			Router.prefetch(AppRoute, {
-				Bookings: (route) => [Router.page(BookingsPage, { route, saved: [] })],
+				Bookings: (route) => [Router.page(BookingsPage, { route, saved: [], landings: 0 })],
 				Booking: ({ params: { id } }) => [
 					Router.page(BookingPage, { id, saved: [], covered: false, landings: 0 })
 				],
@@ -208,8 +208,6 @@ export const App = Html.component({
 				EditBooking: () => [],
 				NotFound: () => []
 			}),
-			closing &&
-				Subscription.make('closing', place.index, () => Stream.succeed(AppMessage.LeftForm())),
 			next && Router.unsettled,
 			next &&
 				!slow &&
@@ -262,7 +260,7 @@ export const App = Html.component({
 							page._tag === 'Bookings' &&
 								BookingsPage(h, {
 									key: AppRoute.printPath(page),
-									props: { route: page, saved },
+									props: { route: page, saved, landings },
 									onEmit
 								}),
 							page._tag === 'Booking' &&
@@ -286,7 +284,7 @@ export const App = Html.component({
 								onEmit: {
 									Saved: ({ booking }) => AppMessage.SavedAction({ booking }),
 									Closed: () => AppMessage.ClosedAction(),
-									Settled: () => AppMessage.SettledAction()
+									Settled: () => AppMessage.Settled()
 								}
 							}),
 							BookingForm(h, {
@@ -294,7 +292,9 @@ export const App = Html.component({
 								props: { open: editing, booking: edited, docks },
 								onEmit: {
 									Saved: ({ booking, stays }) => AppMessage.SavedForm({ booking, stays }),
-									Closed: () => AppMessage.ClosedForm()
+									Closed: () => AppMessage.ClosedForm(),
+									Released: () => AppMessage.ReleasedForm(),
+									Settled: () => AppMessage.Settled()
 								}
 							})
 						]
