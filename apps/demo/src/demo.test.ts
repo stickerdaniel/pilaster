@@ -229,12 +229,12 @@ test('an empty code gets the next free one, and a taken code is refused', () =>
 			const free = { ...submission, roomId: '9' };
 			const taken = yield* Effect.flip(client.SubmitBooking({ ...free, code: 'BK-2' }));
 			expect(taken._tag).toBe('CodeTaken');
-			yield* client.SubmitBooking({ ...free, bookingId: 'a', code: 'BK-4' });
+			yield* client.SubmitBooking({ ...free, bookingId: 'a', code: 'BK-5' });
 			const { reply } = yield* client.SubmitBooking({ ...free, bookingId: 'b', roomId: '10' });
-			expect(reply.booking?.code).toBe('BK-5');
+			expect(reply.booking?.code).toBe('BK-6');
 			const edit = { bookingId: 'b', roomId: '10', revision: 1 };
 			const refused = yield* Effect.flip(
-				client.ChangeBooking({ ...edit, changes: { code: 'BK-4' } })
+				client.ChangeBooking({ ...edit, changes: { code: 'BK-5' } })
 			);
 			expect(refused._tag).toBe('CodeTaken');
 			const own = yield* client.ChangeBooking({ ...edit, changes: { code: 'EVENT-7' } });

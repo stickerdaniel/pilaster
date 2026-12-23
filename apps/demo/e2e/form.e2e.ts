@@ -88,7 +88,13 @@ test('the keyboard alone creates a booking', async ({ page, start: serve }) => {
 	await keyboard.press('Enter');
 	await expect(form(page)).toBeInViewport({ ratio: 1 });
 	await expect(picker(page, 'Room')).toBeFocused();
+	await keyboard.press('Enter');
+	await keyboard.type('zzz');
+	await expect(page.getByText('No matches.')).toBeVisible();
+	await keyboard.press('Enter');
+	await keyboard.press('Escape');
 	await pick('Room', 'amber stu');
+	await expect(page.getByRole('alert')).toHaveCount(0);
 	await pick('Person', 'brisa ash');
 	await tabTo(picker(page, 'Team'));
 	await keyboard.press('Enter');
@@ -283,6 +289,7 @@ test('a form over the list keeps its filter and both scroll offsets', async ({ p
 	await page.keyboard.press('Enter');
 	await page.getByRole('menuitem', { name: 'Edit' }).click();
 	await expect(form(page)).toBeVisible();
+	await expect(page.locator('[data-slot=select-value]').first()).toHaveText('Confirmed');
 	expect(await offsets(page)).toEqual(before);
 	await page.keyboard.press('Escape');
 	await expect(form(page)).toHaveCount(0);
