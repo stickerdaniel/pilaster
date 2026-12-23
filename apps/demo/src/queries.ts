@@ -13,12 +13,14 @@ const BookingRow = Schema.Struct({
 	person: Schema.String,
 	team: Schema.String
 });
-type BookingRow = typeof BookingRow.Type;
+export type BookingRow = typeof BookingRow.Type;
 
 const filter = { search: Schema.String, status: Schema.NullOr(BookingStatus) };
 const sort = { sortBy: Schema.Literals(['start', 'end']), descending: Schema.Boolean };
 
-const PageSize = Schema.Literals([25, 50, 100]);
+export const PageSize = Schema.Literals([25, 50, 100]);
+
+const Cursor = Schema.NullOr(Schema.String);
 
 class CursorRefused extends Domain.Rejection('CursorRefused') {}
 
@@ -36,6 +38,17 @@ export class BookingList extends Domain.Query('BookingList', {
 
 export class BookingListWithoutWait extends Domain.Query('BookingListWithoutWait', list) {}
 
+export class BookingPage extends Domain.Query('BookingPage', {
+	input: { ...filter, ...sort, after: Cursor, take: PageSize },
+	success: Schema.Struct({
+		entries: Schema.Array(BookingRow),
+		previous: Cursor,
+		next: Cursor
+	}),
+	rejects: [CursorRefused],
+	waitsFor: [BookingIndex]
+}) {}
+
 export class BookingCount extends Domain.Query('BookingCount', {
 	input: filter,
 	success: Schema.Int,
@@ -44,7 +57,7 @@ export class BookingCount extends Domain.Query('BookingCount', {
 
 export class BookingLastPage extends Domain.Query('BookingLastPage', {
 	input: { ...filter, ...sort, take: PageSize },
-	success: Schema.NullOr(Schema.String),
+	success: Cursor,
 	waitsFor: [BookingIndex]
 }) {}
 
@@ -104,21 +117,39 @@ const ordered = (tables: Tables['Service'], listing: Listing) => {
 	);
 };
 
-const readPage = Effect.map(Tables, (tables) =>
-	Effect.fn(function* (listing: Listing, { after, take }: Domain.Query.PageRequest) {
-		const position = after === undefined ? undefined : parseCursor(after);
-		if (after !== undefined && !position) return yield* new CursorRefused();
-		const rows = ordered(tables, listing);
-		const rest = position
-			? rows.filter((row) => compare(listing)(positionOf(row, listing), position) > 0)
-			: rows;
-		const entries = rest.slice(0, take);
-		const last = entries.at(-1);
-		return {
-			entries,
-			cursor: last && rest.length > take ? cursorOf(positionOf(last, listing)) : null
-		};
-	})
+const cursorAt = (rows: readonly BookingRow[], index: number, listing: Listing) => {
+	const row = rows[index];
+	return row ? cursorOf(positionOf(row, listing)) : null;
+};
+
+const readPage = Effect.fn(function* (
+	tables: Tables['Service'],
+	listing: Listing,
+	after: string | null,
+	take: number
+) {
+	const position = after === null ? undefined : parseCursor(after);
+	if (after !== null && !position) return yield* new CursorRefused();
+	const rows = ordered(tables, listing);
+	const start = position
+		? rows.filter((row) => compare(listing)(positionOf(row, listing), position) <= 0).length
+		: 0;
+	const end = start + take;
+	return {
+		entries: rows.slice(start, end),
+		previous: cursorAt(rows, start - take - 1, listing),
+		next: end < rows.length ? cursorAt(rows, end - 1, listing) : null
+	};
+});
+
+const readList = Effect.map(
+	Tables,
+	(tables) =>
+		(listing: Listing, { after, take }: Domain.Query.PageRequest) =>
+			Effect.map(readPage(tables, listing, after ?? null, take), ({ entries, next }) => ({
+				entries,
+				cursor: next
+			}))
 );
 
 const pageSizes = { take: { default: 25, max: 100 } };
@@ -127,8 +158,16 @@ const byName = (a: { readonly name: string }, b: { readonly name: string }) =>
 	a.name < b.name ? -1 : 1;
 
 export const QueriesLive = Layer.mergeAll(
-	BookingList.toLayer(readPage, pageSizes),
-	BookingListWithoutWait.toLayer(readPage, pageSizes),
+	BookingList.toLayer(readList, pageSizes),
+	BookingListWithoutWait.toLayer(readList, pageSizes),
+	BookingPage.toLayer(
+		Effect.map(
+			Tables,
+			(tables) =>
+				({ after, take, ...listing }) =>
+					readPage(tables, listing, after, take)
+		)
+	),
 	BookingCount.toLayer(
 		Effect.map(Tables, (tables) => (filter) => Effect.sync(() => matching(tables, filter).length))
 	),
@@ -139,8 +178,7 @@ export const QueriesLive = Layer.mergeAll(
 				({ take, ...listing }) =>
 					Effect.sync(() => {
 						const rows = ordered(tables, listing);
-						const before = rows[Math.floor((rows.length - 1) / take) * take - 1];
-						return before ? cursorOf(positionOf(before, listing)) : null;
+						return cursorAt(rows, Math.floor((rows.length - 1) / take) * take - 1, listing);
 					})
 		)
 	),
