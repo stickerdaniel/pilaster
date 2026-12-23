@@ -4,15 +4,16 @@ import { defineConfig } from 'eslint/config';
 import ts from 'typescript-eslint';
 
 const sources = { files: ['{apps,packages}/*/src/**'] };
-const production = { ...sources, allow: ['**/*.test.ts'] };
+const production = { ...sources, allow: ['**/*.test.ts', 'apps/demo/src/main.ts'] };
 
 export default defineConfig(
-	{ ignores: ['scratch/**'] },
+	{ ignores: ['scratch/**', '**/dist/**'] },
 	js.configs.recommended,
 	ts.configs.recommended,
 	{
 		plugins: { local: saasStarter },
 		rules: {
+			'no-empty-pattern': ['error', { allowObjectPatternsAsParameters: true }],
 			'local/no-literal-control-char': 'error',
 			'local/effect-subpath-import': ['error', sources],
 			'local/effect-run-boundary': ['error', production],
