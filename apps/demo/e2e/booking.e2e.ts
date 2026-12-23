@@ -111,7 +111,7 @@ test('Back between two pages of the list returns the offsets of each', async ({ 
 	await expect.poll(() => offsets(page)).toEqual([20, 100]);
 });
 
-test('a booking removed from its page returns to the list, which leaves an empty page', async ({
+test('a booking removed from its page returns to the list and leaves no entry behind', async ({
 	page,
 	start
 }) => {
@@ -130,10 +130,18 @@ test('a booking removed from its page returns to the list, which leaves an empty
 	await expect(page.locator('tbody tr')).toHaveCount(25);
 	await expect(page).toHaveURL(/\/bookings$/);
 
+	await page.goto('http://localhost/bookings?status=confirmed');
+	await page.getByRole('link', { name: 'BK-1', exact: true }).click();
+	await remove();
+	await expect(page.getByRole('link', { name: 'BK-3', exact: true })).toBeVisible();
+	await expect(page).toHaveURL(/\/bookings\?status=confirmed$/);
+
 	await page.goto('http://localhost/bookings/3');
 	await remove();
-	await expect(page.locator('tbody tr')).toHaveCount(24);
+	await expect(page.locator('tbody tr')).toHaveCount(23);
 	await expect(page).toHaveURL(/\/bookings$/);
+	await page.goBack();
+	await expect(page).toHaveURL(/\/bookings\?status=confirmed$/);
 });
 
 test('a booking loads while the pointer rests on its row and paints on the click', async ({

@@ -316,7 +316,8 @@ test('removing the only booking of the last page leads to the page before it', (
 	run(
 		Effect.gen(function* () {
 			const { url } = yield* startDemo({ ...set, bookings: set.bookings.slice(0, 26) });
-			const session = yield* visit(url);
+			const session = yield* visit(url, { url: pageOf(requested) });
+			yield* session.follow('/bookings');
 			yield* session.answered;
 			yield* session.click(button('Go to next page'));
 			yield* session.answered;
@@ -331,7 +332,9 @@ test('removing the only booking of the last page leads to the page before it', (
 			session.history.go(-1);
 			yield* session.answered;
 			expect(session.codes()).toHaveLength(25);
-			expect(session.history.current().url).toBe('/bookings');
+			session.history.go(-1);
+			yield* session.answered;
+			yield* session.expect(heading).toHaveText(requested.code);
 		})
 	));
 
