@@ -48,6 +48,10 @@ export const test = base.extend<
 	{ few: Demo; start: (bookings: FixtureSet) => Promise<Demo> },
 	{ full: Demo }
 >({
+	page: async ({ page }, use) => {
+		await use(page);
+		await page.unrouteAll({ behavior: 'ignoreErrors' });
+	},
 	full: [({}, use) => serve(set, use), { scope: 'worker', timeout: 60_000 }],
 	few: ({}, use) => serve(three, use),
 	start: async ({}, use) => {
