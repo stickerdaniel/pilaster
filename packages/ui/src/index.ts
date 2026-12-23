@@ -1,14 +1,16 @@
+export { changesAfter, isBehind, readAt } from './action/changes.ts';
+export { Run, untilAnswered } from './action/run.ts';
+export { Surface } from './action/surface.ts';
+export { rememberScroll } from './scroll-memory.ts';
 export { Avatar } from './shadcn/avatar.ts';
 export { Badge, type BadgeVariant } from './shadcn/badge.ts';
 export { Button } from './shadcn/button.ts';
-export { Icon, XIcon } from './shadcn/icon.ts';
+export { DropdownMenu } from './shadcn/dropdown-menu.ts';
+export { CircleAlertIcon, Icon, Trash2Icon, XIcon } from './shadcn/icon.ts';
 export { Select } from './shadcn/select.ts';
+export { Skeleton } from './shadcn/skeleton.ts';
+export { Textarea } from './shadcn/textarea.ts';
 export { Shell } from './shell.ts';
 export { ClippedText } from './table/clipped-text.ts';
-export {
-	FIRST_PAGE,
-	pageBefore,
-	PagedTable,
-	type Column,
-	type Position
-} from './table/paged-table.ts';
+export { FIRST_PAGE, pageBefore, PagedTable, Position, type Column } from './table/paged-table.ts';
+export { openRows } from './table/row-links.ts';

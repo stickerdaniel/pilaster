@@ -1,5 +1,6 @@
 import * as Option from 'effect/Option';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
+import * as Schema from 'effect/Schema';
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { Button } from '../shadcn/button.ts';
@@ -11,6 +12,7 @@ import {
 	ChevronRightIcon,
 	ChevronsLeftIcon,
 	ChevronsRightIcon,
+	CircleAlertIcon,
 	Icon,
 	SearchIcon
 } from '../shadcn/icon.ts';
@@ -19,13 +21,14 @@ import { Select } from '../shadcn/select.ts';
 import { Skeleton } from '../shadcn/skeleton.ts';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../shadcn/table.ts';
 import { RevealClippedText } from './clipped-text.ts';
+import { ROW_ACTIONS, ROW_LINK } from './row-links.ts';
 
 export interface Column<Row, Field extends string> {
 	readonly id: string;
 	readonly title: string;
 	readonly width: number;
 	readonly sort?: Field;
-	readonly skeleton: 'text' | 'badge' | 'avatar';
+	readonly skeleton: 'text' | 'badge' | 'avatar' | 'action';
 	readonly cell: <Msg>(h: Html.H<Msg>, row: Row) => View.Content<Msg>;
 }
 
@@ -35,10 +38,11 @@ export interface Page<Row> {
 	readonly next: string | null;
 }
 
-export interface Position {
-	readonly page: number;
-	readonly cursor: string | null;
-}
+export const Position = Schema.Struct({
+	page: Schema.Int,
+	cursor: Schema.NullOr(Schema.String)
+});
+export type Position = typeof Position.Type;
 
 export type Sort<Field extends string> = `${Field}.${'asc' | 'desc'}`;
 
@@ -58,6 +62,7 @@ const SkeletonCell = <Msg>(
 	const bar = Skeleton(h, { class: 'h-4' }).style({
 		width: TEXT_SHARES[(row + column * 3) % TEXT_SHARES.length]
 	});
+	if (kind === 'action') return Skeleton(h, { class: 'size-8' });
 	if (kind === 'badge') return Skeleton(h, { class: 'h-5 w-20 rounded-4xl' });
 	if (kind === 'text') return h.div.class('flex h-5 items-center').children(bar);
 	return h.div
@@ -90,6 +95,9 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 		readonly expectedTotal: Option.Option<number>;
 		readonly lastCursor: Option.Option<string | null>;
 		readonly filters: View.Content<Msg>;
+		readonly notice: string;
+		readonly href: (row: Row) => string;
+		readonly actions: (row: Row) => View.Content<Msg>;
 		readonly onSearch: (text: string) => Msg;
 		readonly onSort: (sort: Sort<Field>) => Msg;
 		readonly onPageSize: (size: number) => Msg;
@@ -140,7 +148,7 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 			.key('message')
 			.children(
 				TableCell(h, { class: `h-24 p-0 ${tone}` })
-					.attr('colspan', String(columns.length))
+					.attr('colspan', String(columns.length + 1))
 					.children(
 						h.div
 							.class('sticky left-0 w-[100cqw] px-2 text-center whitespace-normal')
@@ -159,17 +167,33 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 							TableCell(h)
 								.key(column.id)
 								.children(SkeletonCell(h, column.skeleton, row, index))
-						)
+						),
+						TableCell(h).children(SkeletonCell(h, 'action', row, columns.length))
 					)
 			);
 		if (!loading && !loaded)
 			return [message(`Failed to load ${other}. Trying again.`, 'text-destructive')];
 		if (!loaded?.entries.length) return [message('No results.', 'text-muted-foreground')];
 		return loaded.entries.map((row) =>
-			TableRow(h)
+			TableRow(h, { class: 'cursor-pointer has-data-popup-open:bg-muted/50' })
 				.key(row.id)
 				.children(
-					columns.map((column) => TableCell(h).key(column.id).children(column.cell(h, row)))
+					columns.map((column, index) => {
+						const cell = column.cell(h, row);
+						return TableCell(h)
+							.key(column.id)
+							.children(
+								index === 0
+									? h.a
+											.class(
+												'block rounded-sm font-medium outline-hidden hover:underline focus-visible:ring-3 focus-visible:ring-ring/50'
+											)
+											.attrs({ href: options.href(row), [ROW_LINK]: '' })
+											.children(cell)
+									: cell
+							);
+					}),
+					TableCell(h).attr(ROW_ACTIONS, '').children(options.actions(row))
 				)
 		);
 	};
@@ -214,7 +238,12 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 				'aria-label': `Search ${other}`
 			})
 		),
-		options.filters
+		options.filters,
+		options.notice !== '' &&
+			h.p
+				.class('flex items-center gap-2 text-sm text-pretty sm:ml-auto')
+				.attr('role', 'status')
+				.children(Icon(h, CircleAlertIcon, 'size-4 shrink-0'), options.notice)
 	);
 
 	const content: View.Content<Msg> = Table(h, {
@@ -225,7 +254,12 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 		TableHeader(h, { class: 'sticky top-0 z-10 bg-muted dark:bg-background' }).children(
 			TableRow(h, {
 				class: 'hover:[&>th]:bg-muted dark:hover:[&>th]:bg-background'
-			}).children(columns.map(header))
+			}).children(
+				columns.map(header),
+				TableHead(h)
+					.style({ width: '52px', minWidth: '52px' })
+					.children(h.span.class('sr-only').children('Actions'))
+			)
 		),
 		TableBody(h).children(body())
 	);

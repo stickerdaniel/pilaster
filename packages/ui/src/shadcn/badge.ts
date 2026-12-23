@@ -3,9 +3,9 @@ import { cn } from './utils.ts';
 
 const variants = {
 	secondary: 'bg-secondary text-secondary-foreground',
-	destructive: 'bg-destructive/10 text-destructive dark:bg-destructive/20',
-	success: 'bg-success/10 text-success dark:bg-success/20',
-	warning: 'bg-warning/10 text-warning dark:bg-warning/20'
+	destructive: 'bg-destructive/10 text-destructive-text dark:bg-destructive/20',
+	success: 'bg-success/10 text-success-text dark:bg-success/20',
+	warning: 'bg-warning/10 text-warning-text dark:bg-warning/20'
 };
 
 export type BadgeVariant = keyof typeof variants;

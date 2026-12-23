@@ -1,0 +1,43 @@
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
+import * as Stream from 'effect/Stream';
+import { Router } from 'effect/ui';
+
+type Offsets = Readonly<Record<string, readonly [left: number, top: number]>>;
+
+const boxes = () => [...document.querySelectorAll<HTMLElement>('[data-scroll]')];
+const nameOf = ({ dataset }: HTMLElement) => dataset['scroll'] ?? '';
+
+const offsetsNow = (): Offsets =>
+	Object.fromEntries(boxes().map((box) => [nameOf(box), [box.scrollLeft, box.scrollTop]]));
+
+const scrollAll = (offsets: Offsets = {}) => {
+	for (const box of boxes()) {
+		const [left, top] = offsets[nameOf(box)] ?? [0, 0];
+		box.scrollTo({ left, top, behavior: 'instant' });
+	}
+};
+
+export const rememberScroll = Layer.effectDiscard(
+	Effect.gen(function* () {
+		const router = yield* Router.Router;
+		const entries = new Map<number, Offsets>();
+		let entry = router.location().index;
+		const remember = () => entries.set(entry, offsetsNow());
+		yield* Effect.acquireRelease(
+			Effect.sync(() => document.addEventListener('scroll', remember, true)),
+			() => Effect.sync(() => document.removeEventListener('scroll', remember, true))
+		);
+		yield* router.settled.pipe(
+			Stream.runForEach(({ location: { action }, index, quiet }) =>
+				Effect.sync(() => {
+					entry = index;
+					if (action === 'pop') scrollAll(entries.get(index));
+					else if (!quiet) scrollAll();
+					remember();
+				})
+			),
+			Effect.forkScoped
+		);
+	})
+);
