@@ -12,7 +12,7 @@ const BOX =
 
 const SHAPES = {
 	dialog:
-		'fixed top-1/2 left-1/2 max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] -translate-1/2 overflow-hidden rounded-xl ring-1 ring-foreground/10 transition-[opacity,scale] duration-100 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-safe:data-ending-style:scale-95 motion-safe:data-starting-style:scale-95 sm:max-w-[425px]',
+		'fixed top-1/2 left-1/2 w-full max-h-[calc(100dvh-2rem)] max-w-[calc(100%-2rem)] -translate-1/2 overflow-hidden rounded-xl ring-1 ring-foreground/10 transition-[opacity,scale] duration-100 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-safe:data-ending-style:scale-95 motion-safe:data-starting-style:scale-95 sm:max-w-[425px]',
 	panel:
 		'fixed inset-y-0 right-0 w-full max-w-lg border-l shadow-lg transition-[opacity,translate] data-ending-style:opacity-0 data-starting-style:opacity-0 motion-safe:data-ending-style:translate-x-10 motion-safe:data-starting-style:translate-x-10',
 	docked:
