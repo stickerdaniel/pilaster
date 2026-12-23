@@ -346,7 +346,7 @@ export const BookingForm = Html.component({
 								h,
 								{ id: h.id('roomId'), label: 'Room' },
 								TextInput(h, {
-									class: 'bg-muted/50 read-only:opacity-100 dark:bg-muted/50',
+									class: `bg-muted/50 dark:bg-muted/50 ${readonly ? '' : 'read-only:opacity-100'}`,
 									props: { value: names?.room ?? '' }
 								}).attrs({ id: h.id('roomId'), readonly: '' })
 							),
