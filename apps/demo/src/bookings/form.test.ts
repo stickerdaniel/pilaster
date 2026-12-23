@@ -223,6 +223,10 @@ for (const { kind, command, save, open, start, toast, count } of KINDS) {
 				yield* session.expect(input('Start')).toHaveValue(start);
 				yield* session.expect(input('Start')).toHaveAttribute('readonly', '');
 
+				yield* session.click(button('Cancel'));
+				yield* session.expect(question).toHaveText(/It may or may not be saved/);
+				yield* session.click(button('Keep editing'));
+
 				yield* demo.restore;
 				yield* session.click(button('Send again'));
 				yield* session.answered;
@@ -494,6 +498,19 @@ test('leaving a form with input asks first, and one without closes at once', () 
 			yield* session.answered;
 			yield* session.expect(surface).toBeAbsent();
 			expect(session.history.current().url).toBe('/bookings');
+		})
+	));
+
+test('Save without a change closes the form and sends nothing', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const session = yield* visit(url, { url: formOf(target) });
+			yield* session.answered;
+			yield* session.expect(shown('No unsaved changes')).toExist();
+			yield* save(session);
+			yield* session.expect(surface).toBeAbsent();
+			expect(session.commandIds('ChangeBooking')).toEqual([]);
 		})
 	));
 
