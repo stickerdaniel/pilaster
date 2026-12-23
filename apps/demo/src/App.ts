@@ -52,8 +52,7 @@ const AppMessage = UiSchema.TaggedEnum({
 	ClosedAction: {},
 	ClosedForm: {},
 	LeftForm: {},
-	SettledAction: {},
-	SettledForm: {}
+	SettledAction: {}
 });
 
 const AppNavigation = Router.navigable(AppRoute);
@@ -174,7 +173,7 @@ export const App = Html.component({
 					...$.model,
 					saved: [...$.model.saved, booking],
 					asked: closed($.model.asked),
-					landings: $.model.landings + ($.model.page._tag === 'Booking' ? 1 : 0)
+					landings: $.model.landings + 1
 				}),
 			SavedForm: ($, { booking, stays }) =>
 				$.set({ ...$.model, saved: [...$.model.saved, booking], closing: !stays }),
@@ -185,7 +184,6 @@ export const App = Html.component({
 				const leave = pageIsBefore ? Router.Back.make({}) : Router.replace(AppRoute, page);
 				return $.run(leave.pipe(Command.asNoop));
 			},
-			SettledForm: ($) => $.set({ ...$.model, landings: $.model.landings + 1 }),
 			SettledAction: ($) => {
 				const { page, listIsBefore, saved } = $.model;
 				const gone =
@@ -202,7 +200,7 @@ export const App = Html.component({
 				AppMessage.ChangedRoute({ place: { route, index }, popped: action === 'pop' })
 			),
 			Router.prefetch(AppRoute, {
-				Bookings: (route) => [Router.page(BookingsPage, { route, saved: [], landings: 0 })],
+				Bookings: (route) => [Router.page(BookingsPage, { route, saved: [] })],
 				Booking: ({ params: { id } }) => [
 					Router.page(BookingPage, { id, saved: [], covered: false, landings: 0 })
 				],
@@ -264,7 +262,7 @@ export const App = Html.component({
 							page._tag === 'Bookings' &&
 								BookingsPage(h, {
 									key: AppRoute.printPath(page),
-									props: { route: page, saved, landings },
+									props: { route: page, saved },
 									onEmit
 								}),
 							page._tag === 'Booking' &&
@@ -296,8 +294,7 @@ export const App = Html.component({
 								props: { open: editing, booking: edited, docks },
 								onEmit: {
 									Saved: ({ booking, stays }) => AppMessage.SavedForm({ booking, stays }),
-									Closed: () => AppMessage.ClosedForm(),
-									Settled: () => AppMessage.SettledForm()
+									Closed: () => AppMessage.ClosedForm()
 								}
 							})
 						]

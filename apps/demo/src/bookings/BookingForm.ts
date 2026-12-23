@@ -40,15 +40,13 @@ const FormMessage = UiSchema.TaggedEnum({
 	ToggledAgain: { again: Schema.Boolean },
 	Submitted: {},
 	Answered: { answer: SaveAnswer },
-	Closed: { leaving: Schema.Boolean },
-	Settled: {}
+	Closed: { leaving: Schema.Boolean }
 });
 type FormMessage = typeof FormMessage.Type;
 
 const FormEvents = UiSchema.TaggedEnum({
 	Saved: { booking: SavedBooking, stays: Schema.Boolean },
-	Closed: {},
-	Settled: {}
+	Closed: {}
 });
 
 const FormProps = Schema.Struct({
@@ -230,8 +228,7 @@ export const BookingForm = Html.component({
 				Unanswered: ({ commandId }) => $.set({ ...model, commandId, run: Run.Unanswered() })
 			});
 		},
-		Closed: ($, { leaving }) => (leaving ? $.model : $.emit(FormEvents.Closed())),
-		Settled: ($) => $.emit(FormEvents.Settled())
+		Closed: ($, { leaving }) => (leaving ? $.model : $.emit(FormEvents.Closed()))
 	},
 	view: (h, model) => {
 		const { docks } = h.props;
@@ -428,7 +425,7 @@ export const BookingForm = Html.component({
 			onEmit: {
 				Submitted: () => FormMessage.Submitted(),
 				Closed: ({ leaving }) => FormMessage.Closed({ leaving }),
-				Settled: () => FormMessage.Settled()
+				Settled: () => undefined
 			},
 			slots: {
 				status: [],

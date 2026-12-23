@@ -43,8 +43,7 @@ const BookingsMessage = UiSchema.TaggedEnum({
 	EmptiedPage: { position: Position },
 	PickedAction: { action: Schema.String, booking: BookingRow, row: Schema.Int },
 	ClickedNew: {},
-	LostRow: { next: Schema.UndefinedOr(Schema.String) },
-	Landed: {}
+	LostRow: { next: Schema.UndefinedOr(Schema.String) }
 });
 
 const Heading = Html.ref('BookingsHeading', 'h1');
@@ -92,8 +91,7 @@ export const BookingsPage = Html.component({
 	name: 'BookingsPage',
 	props: Schema.Struct({
 		route: BookingsRoute,
-		saved: Schema.Array(SavedBooking),
-		landings: Schema.Int
+		saved: Schema.Array(SavedBooking)
 	}),
 	model: Schema.Struct({
 		typing: Schema.NullOr(Schema.String),
@@ -143,8 +141,6 @@ export const BookingsPage = Html.component({
 	}
 }).make({
 	init: () => ({ typing: null, acted: null }),
-	onPropsChange: ({ landings }, previous) =>
-		landings === previous.landings ? undefined : BookingsMessage.Landed(),
 	update: ($, message) => {
 		const { route } = $.props;
 		const patch = (
@@ -183,8 +179,7 @@ export const BookingsPage = Html.component({
 					FocusIfLost.make({ ref: next === undefined ? Heading : RowLink.at(next) }).pipe(
 						Command.asNoop
 					)
-				),
-			Landed: () => $.run(FocusIfLost.make({ ref: Heading }).pipe(Command.asNoop))
+				)
 		});
 	},
 	subscriptions: ({ model: { typing, acted }, props: { route, saved }, queries }) => {
