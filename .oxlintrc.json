@@ -12,6 +12,12 @@
 			{
 				"disallowTypeAnnotations": true
 			}
+		],
+		"eslint/no-empty-pattern": [
+			"error",
+			{
+				"allowObjectPatternsAsParameters": true
+			}
 		]
 	}
 }

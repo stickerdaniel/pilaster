@@ -25,6 +25,7 @@ import {
 	BookingList,
 	BookingListWithoutWait,
 	BookingOptions,
+	BookingPage,
 	QueriesLive
 } from './queries.ts';
 import {
@@ -40,7 +41,14 @@ export class Demo extends Domain.Model('Demo', {
 	aggregates: [RoomCalendar, RoomRecord, TeamRecord, PersonRecord],
 	views: [BookingDetail],
 	projections: [BookingIndex, DirectoryIndex],
-	queries: [BookingList, BookingListWithoutWait, BookingCount, BookingLastPage, BookingOptions]
+	queries: [
+		BookingList,
+		BookingListWithoutWait,
+		BookingPage,
+		BookingCount,
+		BookingLastPage,
+		BookingOptions
+	]
 }) {}
 
 export class DemoApi extends Domain.Api('DemoApi', { model: Demo }) {}

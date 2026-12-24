@@ -2,11 +2,19 @@
 	"name": "@admin-panel/ui",
 	"private": true,
 	"type": "module",
-	"exports": "./src/index.ts",
+	"exports": {
+		".": "./src/index.ts",
+		"./theme.css": "./src/theme.css"
+	},
 	"imports": {
 		"#repo/*": "@admin-panel/*"
 	},
 	"scripts": {
 		"types": "tsc -p tsconfig.json"
+	},
+	"dependencies": {
+		"clsx": "2.1.1",
+		"effect": "4.2.1",
+		"tailwind-merge": "3.7.3"
 	}
 }

@@ -1,0 +1,85 @@
+import type { Html } from 'effect/ui/html';
+
+type IconData = ReadonlyArray<readonly [string, Readonly<Record<string, string>>]>;
+
+export const ArrowDownIcon: IconData = [
+	['path', { d: 'M12 5v14' }],
+	['path', { d: 'm19 12-7 7-7-7' }]
+];
+export const ArrowUpIcon: IconData = [
+	['path', { d: 'm5 12 7-7 7 7' }],
+	['path', { d: 'M12 19V5' }]
+];
+export const ArrowUpDownIcon: IconData = [
+	['path', { d: 'm21 16-4 4-4-4' }],
+	['path', { d: 'M17 20V4' }],
+	['path', { d: 'm3 8 4-4 4 4' }],
+	['path', { d: 'M7 4v16' }]
+];
+export const CalendarDaysIcon: IconData = [
+	['path', { d: 'M8 2v3' }],
+	['path', { d: 'M16 2v3' }],
+	['rect', { x: '3', y: '3', width: '18', height: '18', rx: '2' }],
+	['path', { d: 'M3 9h18' }],
+	['path', { d: 'M8 13h.01' }],
+	['path', { d: 'M12 13h.01' }],
+	['path', { d: 'M16 13h.01' }],
+	['path', { d: 'M8 17h.01' }],
+	['path', { d: 'M12 17h.01' }],
+	['path', { d: 'M16 17h.01' }]
+];
+export const CheckIcon: IconData = [['path', { d: 'M20 6 9 17l-5-5' }]];
+export const ChevronDownIcon: IconData = [['path', { d: 'm6 9 6 6 6-6' }]];
+export const ChevronLeftIcon: IconData = [['path', { d: 'm15 18-6-6 6-6' }]];
+export const ChevronRightIcon: IconData = [['path', { d: 'm9 18 6-6-6-6' }]];
+export const ChevronsLeftIcon: IconData = [
+	['path', { d: 'm11 17-5-5 5-5' }],
+	['path', { d: 'm18 17-5-5 5-5' }]
+];
+export const ChevronsRightIcon: IconData = [
+	['path', { d: 'm6 17 5-5-5-5' }],
+	['path', { d: 'm13 17 5-5-5-5' }]
+];
+export const PanelLeftIcon: IconData = [
+	['rect', { width: '18', height: '18', x: '3', y: '3', rx: '2' }],
+	['path', { d: 'M9 3v18' }]
+];
+export const SearchIcon: IconData = [
+	['path', { d: 'm21 21-4.34-4.34' }],
+	['circle', { cx: '11', cy: '11', r: '8' }]
+];
+export const ServerCogIcon: IconData = [
+	['path', { d: 'm10.852 14.772-.383.923' }],
+	['path', { d: 'M13.148 14.772a3 3 0 1 0-2.296-5.544l-.383-.923' }],
+	['path', { d: 'm13.148 9.228.383-.923' }],
+	['path', { d: 'm13.53 15.696-.382-.924a3 3 0 1 1-2.296-5.544' }],
+	['path', { d: 'm14.772 10.852.923-.383' }],
+	['path', { d: 'm14.772 13.148.923.383' }],
+	['path', { d: 'M4.5 10H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-.5' }],
+	['path', { d: 'M4.5 14H4a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-4a2 2 0 0 0-2-2h-.5' }],
+	['path', { d: 'M6 18h.01' }],
+	['path', { d: 'M6 6h.01' }],
+	['path', { d: 'm9.228 10.852-.923-.383' }],
+	['path', { d: 'm9.228 13.148-.923.383' }]
+];
+export const XIcon: IconData = [
+	['path', { d: 'M18 6 6 18' }],
+	['path', { d: 'm6 6 12 12' }]
+];
+
+export const Icon = <Msg>(h: Html.H<Msg>, icon: IconData, className?: string) =>
+	h.svg
+		.class(className ?? '')
+		.attrs({
+			xmlns: 'http://www.w3.org/2000/svg',
+			viewBox: '0 0 24 24',
+			width: '24',
+			height: '24',
+			fill: 'none',
+			stroke: 'currentColor',
+			'stroke-width': '2',
+			'stroke-linecap': 'round',
+			'stroke-linejoin': 'round',
+			'aria-hidden': 'true'
+		})
+		.children(icon.map(([tag, attrs], index) => h.el(tag).key(String(index)).attrs(attrs)));

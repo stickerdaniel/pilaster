@@ -7,10 +7,19 @@
 		"#repo/*": "@admin-panel/*"
 	},
 	"scripts": {
+		"dev": "vite",
+		"e2e": "playwright test",
 		"types": "tsc -p tsconfig.json"
 	},
 	"dependencies": {
 		"@alchemy.run/domain": "2.0.0-beta.88",
+		"@admin-panel/ui": "workspace:*",
 		"effect": "4.2.1"
+	},
+	"devDependencies": {
+		"@playwright/test": "1.66.0",
+		"@tailwindcss/vite": "4.3.5",
+		"tailwindcss": "4.3.5",
+		"vite": "8.4.4"
 	}
 }

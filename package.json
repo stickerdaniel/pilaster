@@ -8,13 +8,15 @@
 	],
 	"scripts": {
 		"prepare": "husky",
+		"dev": "bun run --cwd apps/demo dev",
 		"format": "prettier --write .",
 		"format:check": "prettier --check .",
 		"lint": "eslint . && oxlint",
 		"types": "tsc -p tsconfig.json && bun run --filter './apps/*' --filter './packages/*' types",
 		"knip": "knip",
 		"test": "vitest --run --exclude 'scratch/**'",
-		"check": "bun run format:check && bun run lint && bun run types && bun run knip && bun run test"
+		"e2e": "bun run --cwd apps/demo e2e",
+		"check": "bun run --parallel format:check lint types knip test e2e"
 	},
 	"packageManager": "bun@1.4.5",
 	"engines": {

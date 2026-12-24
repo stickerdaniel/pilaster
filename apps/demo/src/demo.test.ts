@@ -141,6 +141,21 @@ test(
 		)
 );
 
+test('a page names the pages on both sides', () =>
+	run(
+		Effect.gen(function* () {
+			const { client } = yield* startDemo({ ...set, bookings: set.bookings.slice(0, 75) });
+			const read = (after: string | null) => client.BookingPage({ ...everything, after, take: 25 });
+			const first = yield* read(null);
+			const second = yield* read(first.next);
+			const third = yield* read(second.next);
+
+			expect(third).toMatchObject({ previous: first.next, next: null });
+			expect(third.entries).toHaveLength(25);
+			expect([first.previous, second.previous]).toEqual([null, null]);
+		})
+	));
+
 test('a cut connection fails the read and a restored one answers it', () =>
 	run(
 		Effect.gen(function* () {
