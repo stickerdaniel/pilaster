@@ -5,7 +5,7 @@ import * as SchemaIssue from 'effect/SchemaIssue';
 import * as Struct from 'effect/Struct';
 import type { UnionToIntersection } from 'effect/Types';
 import { declare, refuse, repeatedIn } from './declare.ts';
-import { fieldOf, wordsOf, type Field } from './field.ts';
+import { fieldOf, isEmpty, wordsOf, type Field } from './field.ts';
 import type { FieldOf, Label, RecordOf, RecordSchema } from './record.ts';
 import { checkCarries, type Carries, type Command, type Right } from './right.ts';
 import type { Shape } from './shape.ts';
@@ -19,24 +19,38 @@ export type RejectionOf<C extends Command> = C['rejects'][number]['Type'];
 
 type ChangeOf<S> = S extends RecordSchema ? Partial<S['Type']> : Record<never, never>;
 
-type FieldWith<S, Value> = {
-	[F in FieldOf<S>]: RecordOf<S> extends { readonly [K in F]: Value } ? F : never;
+type FieldWith<S, Value, MayLack> = {
+	[F in FieldOf<S>]: RecordOf<S> extends
+		{ readonly [K in F]: Value } | (MayLack extends true ? { readonly [K in F]?: Value } : never)
+		? F
+		: never;
 }[FieldOf<S>];
+
+type MayLack<Type, K extends keyof Type> =
+	Record<never, never> extends Pick<Type, K> ? true : false;
 
 type GivenFor<C extends Command, S> = {
 	readonly [K in InputName<C>]?:
-		CommandId | (K extends keyof C['Type'] ? FieldWith<S, C['Type'][K]> : never);
+		| CommandId
+		| (K extends keyof C['Type'] ? FieldWith<S, C['Type'][K], MayLack<C['Type'], K>> : never);
 };
 
 type AskedName<C extends Command, G> = Exclude<InputName<C>, keyof G>;
+type GroupIn<T> = T extends { readonly fields: Schema.Struct.Fields }
+	? T
+	: T extends { readonly schema: infer Inner }
+		? GroupIn<Inner>
+		: T extends { readonly members: readonly [infer Only, ...infer Others] }
+			? Others[number] extends Schema.Null | Schema.Undefined
+				? GroupIn<Only>
+				: never
+			: never;
 type GroupName<C extends Command, G> = {
-	[K in AskedName<C, G>]: C['fields'][K] extends { readonly fields: Schema.Struct.Fields }
-		? K
-		: never;
+	[K in AskedName<C, G>]: [GroupIn<C['fields'][K]>] extends [never] ? never : K;
 }[AskedName<C, G>];
 type ValuesOf<C extends Command, K> = Pick<C['Type'], Extract<K, keyof C['Type']>>;
 type Grouped<C extends Command, G> = UnionToIntersection<
-	ValuesOf<C, GroupName<C, G>>[keyof ValuesOf<C, GroupName<C, G>>]
+	NonNullable<ValuesOf<C, GroupName<C, G>>[keyof ValuesOf<C, GroupName<C, G>>]>
 >;
 
 export type Asked<C extends Command, G> = Partial<
@@ -168,9 +182,18 @@ export const Action = <
 	return action;
 };
 
-const isGroup = (
-	schema: Schema.Constraint
-): schema is Schema.Constraint & { readonly fields: Schema.Struct.Fields } => 'fields' in schema;
+interface Holding extends Schema.Constraint {
+	readonly fields?: Schema.Struct.Fields;
+	readonly schema?: Schema.Constraint;
+	readonly members?: readonly Schema.Constraint[];
+}
+
+const groupIn = ({ fields, schema, members = [] }: Holding): Schema.Struct.Fields | undefined => {
+	const [only, ...others] = schema ? [schema] : members.filter(({ ast }) => !isEmpty(ast));
+	return fields ?? (only && others.length === 0 ? groupIn(only) : undefined);
+};
+
+const acceptsNull = (schema: Schema.Constraint) => Schema.is(Schema.toType(schema))(null);
 
 const askedOf = ({ command, given }: AnyAction) =>
 	Object.entries(command.fields).filter(([name]) => name !== '_tag' && !(name in given));
@@ -179,19 +202,33 @@ export const checkAction = (action: AnyAction) => {
 	const { command, right } = action;
 	checkCarries(command, right);
 	const twice = repeatedIn(
-		askedOf(action).flatMap(([id, schema]) => (isGroup(schema) ? Object.keys(schema.fields) : [id]))
+		askedOf(action).flatMap(([id, schema]) => Object.keys(groupIn(schema) ?? { [id]: schema }))
 	);
 	if (twice) refuse(`Two inputs of ${command.tag} are named ${twice}`);
 };
 
 export const inputsOf = (action: AnyAction, record: RecordSchema): readonly Field[] => {
-	const input = (id: string, schema: Schema.Constraint) =>
-		fieldOf(id, ...[schema, record.fields[id]].filter((found) => found !== undefined));
+	const input = (id: string, schema: Schema.Constraint, mayLack: boolean) => {
+		const asked = fieldOf(
+			id,
+			...[schema, record.fields[id]].filter((found) => found !== undefined)
+		);
+		return { ...asked, optional: asked.optional || mayLack };
+	};
 	return askedOf(action).flatMap(([id, schema]) => {
-		if (isGroup(schema))
-			return Object.entries(schema.fields).map(([inner, field]) => input(inner, field));
-		const asked = input(id, schema);
-		return [{ ...asked, optional: asked.optional || SchemaAST.isOptional(schema.ast) }];
+		const group = groupIn(schema);
+		const mayLack = SchemaAST.isOptional(schema.ast);
+		return group
+			? Object.entries(group).map(([inner, field]) =>
+					input(
+						inner,
+						field,
+						mayLack ||
+							acceptsNull(schema) ||
+							SchemaAST.isOptional((record.fields[inner] ?? field).ast)
+					)
+				)
+			: [input(id, schema, mayLack)];
 	});
 };
 
@@ -207,12 +244,21 @@ export const inputOf = <A extends AnyAction>(
 	const typedIn = (names: readonly string[]) =>
 		Object.fromEntries(Object.entries(from.typed).filter(([id]) => names.includes(id)));
 	const entries: ReadonlyArray<readonly [string, unknown]> = [
-		...askedOf(action).flatMap(([id, schema]): ReadonlyArray<readonly [string, unknown]> =>
-			isGroup(schema) ? [[id, typedIn(Object.keys(schema.fields))]] : Object.entries(typedIn([id]))
-		),
-		...Object.entries(action.given).map(
-			([id, source]) =>
-				[id, typeof source === 'string' ? record.get(source) : from.commandId] as const
+		...askedOf(action).flatMap(([id, schema]): ReadonlyArray<readonly [string, unknown]> => {
+			const group = groupIn(schema);
+			if (!group) return Object.entries(typedIn([id]));
+			const typed = typedIn(Object.keys(group));
+			if (Object.keys(typed).length > 0) return [[id, typed]];
+			if (SchemaAST.isOptional(schema.ast)) return [];
+			return [[id, acceptsNull(schema) ? null : typed]];
+		}),
+		...Object.entries(action.given).flatMap(
+			([id, source]): ReadonlyArray<readonly [string, unknown]> =>
+				typeof source !== 'string'
+					? [[id, from.commandId]]
+					: record.get(source) === undefined
+						? []
+						: [[id, record.get(source)]]
 		)
 	];
 	const schema = Schema.toType(Schema.Struct(Struct.omit(action.command.fields, ['_tag'])));
@@ -230,8 +276,9 @@ export const refusedInputs = (action: AnyAction, { issue }: Schema.SchemaError) 
 			String(typeof step === 'object' ? step.key : step)
 		);
 		const schema = asked.get(id);
-		if (!schema || !isGroup(schema)) return schema ? [id] : [];
-		return inner in schema.fields ? [inner] : Object.keys(schema.fields);
+		const group = schema && groupIn(schema);
+		if (!group) return schema ? [id] : [];
+		return inner in group ? [inner] : Object.keys(group);
 	});
 	return [...new Set(refused)];
 };
