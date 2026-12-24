@@ -31,12 +31,28 @@ export class MayCreate extends RpcMiddleware.Service<MayCreate, { requires: Curr
 	{ error: NotAllowed }
 ) {}
 
-const isOffice = ({ role }: Current) => role === 'office';
+export class MayOpenRooms extends RpcMiddleware.Service<
+	MayOpenRooms,
+	{ requires: CurrentPerson }
+>()('Demo/MayOpenRooms', { error: NotAllowed }) {}
 
-export const holds = (person: Current) => (right: Right) => right !== MayCreate || isOffice(person);
+export class MayChangeRooms extends RpcMiddleware.Service<
+	MayChangeRooms,
+	{ requires: CurrentPerson }
+>()('Demo/MayChangeRooms', { error: NotAllowed }) {}
+
+const RIGHTS: Readonly<Record<Current['role'], readonly Right[]>> = {
+	office: [ActingPerson, MayCreate, MayOpenRooms, MayChangeRooms],
+	reception: [ActingPerson, MayCreate, MayOpenRooms],
+	member: [ActingPerson]
+};
+
+export const holds = (person: Current) => (right: Right) => RIGHTS[person.role].includes(right);
 
 export const sees = (person: Current, booking: { readonly personId: string } | null) =>
-	isOffice(person) || booking?.personId === person.id;
+	person.role !== 'member' || booking?.personId === person.id;
+
+export const acting = Effect.map(CurrentPerson, ({ id, name }) => ({ id, name }));
 
 export const tokenOf = (personId: string, id: string) => `${personId}:${id}`;
 

@@ -22,12 +22,14 @@ import {
 	PersonAdded,
 	PersonRecord,
 	RoomAdded,
-	RoomRecord,
 	TeamAdded,
 	TeamRecord,
 	type Person
 } from './directory.ts';
 import type { FixtureSet } from './fixtures.ts';
+import { RoomDetail, RoomDetailLive, RoomRecord } from './room.ts';
+import { RoomActions, RoomCount, RoomDetails, RoomLastPage, RoomPage } from './rooms/queries.ts';
+import { RoomQueriesLive } from './rooms/queries-live.ts';
 import {
 	BookingActions,
 	BookingCount,
@@ -51,7 +53,7 @@ import {
 export class Demo extends Domain.Model('Demo', {
 	aggregates: [RoomCalendar, BookingCodes, RoomRecord, TeamRecord, PersonRecord],
 	decisions: [BookingSubmission, BookingEdit],
-	views: [BookingDetail],
+	views: [BookingDetail, RoomDetail],
 	projections: [BookingIndex, DirectoryIndex],
 	queries: [
 		BookingList,
@@ -61,7 +63,12 @@ export class Demo extends Domain.Model('Demo', {
 		BookingLastPage,
 		BookingRecord,
 		BookingActions,
-		BookingOptions
+		BookingOptions,
+		RoomPage,
+		RoomCount,
+		RoomLastPage,
+		RoomDetails,
+		RoomActions
 	]
 }) {}
 
@@ -71,7 +78,9 @@ export const DemoHandlers = Layer.mergeAll(
 	BookingDetailLive,
 	BookingIndexLive,
 	DirectoryIndexLive,
-	QueriesLive
+	QueriesLive,
+	RoomDetailLive,
+	RoomQueriesLive
 );
 
 const DAY = 24 * 3_600_000;
@@ -125,8 +134,12 @@ const seed = (set: FixtureSet) =>
 			PersonRecord
 		]);
 		const once = { commandId: 'seed' };
+		const { id = '', name = '' } = set.persons[0] ?? {};
+		const founder = { id, name };
 		const directory = yield* Effect.all([
-			...set.rooms.map((room) => rooms.import(room.id, [new RoomAdded({ room })], once)),
+			...set.rooms.map((room) =>
+				rooms.import(room.id, [new RoomAdded({ room, by: founder })], once)
+			),
 			...set.teams.map((team) => teams.import(team.id, [new TeamAdded({ team })], once)),
 			...set.persons.map((person) => persons.import(person.id, [new PersonAdded({ person })], once))
 		]);

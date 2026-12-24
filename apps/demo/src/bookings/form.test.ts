@@ -493,6 +493,30 @@ test('the teams follow the person, and a team that no longer fits leaves the inp
 		})
 	));
 
+test('a save waits for the choices that follow a field, and then goes on by itself', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const session = yield* visit(url);
+			yield* session.answered;
+			yield* fillNew(session, free, free + HOUR);
+			yield* session.hold(['BookingOptions']);
+			yield* session.setVisible(false);
+			yield* session.setVisible(true);
+			yield* session.progressed;
+			yield* choose(session, 'Person', recordOf(set.persons, '1').name);
+			yield* session.click(button('Create booking'));
+			yield* session.progressed;
+			expect(session.commandIds('SubmitBooking')).toEqual([]);
+			yield* session.expect(alerts).toBeAbsent();
+			yield* session.expect(surface).toExist();
+			yield* session.answered;
+			expect(session.commandIds('SubmitBooking')).toHaveLength(1);
+			yield* session.expect(surface).toBeAbsent();
+			expect(session.rowOf('9')).toContain(teamNameOf('1'));
+		})
+	));
+
 test('the person picker finds a person by a part of the name', () =>
 	run(
 		Effect.gen(function* () {

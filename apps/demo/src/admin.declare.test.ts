@@ -7,8 +7,9 @@ import { connect } from '#repo/source-domain';
 import { ActingPerson } from './acting.ts';
 import { Booking, RemoveBooking } from './booking.ts';
 import { Bookings, Cancel, Confirm, Create, Decline, Edit, Remove } from './bookings/Bookings.ts';
-import { Demo, DemoApi } from './demo.ts';
+import { Demo } from './demo.ts';
 import { Room } from './directory.ts';
+import { BookingApi as DemoApi } from './testing/booking-api.ts';
 
 class MayManage extends RpcMiddleware.Service<MayManage>()('Demo/MayManage') {}
 class MayList extends RpcMiddleware.Service<MayList>()('Demo/MayList') {}
@@ -326,6 +327,20 @@ test.each<[string, () => unknown, string]>([
 				resources: [Bookings, Admin.Resource('Bookings', rooms)]
 			}),
 		'Two resources are named Bookings'
+	],
+	[
+		'a filter with the name of a part of the address whose type is lost',
+		() => {
+			const filters: string[] = ['size', 'cursor'];
+			const Paged = Schema.Struct({ id: Schema.String, size: Schema.Int, cursor: Schema.Int });
+			return Admin.Resource('Paged', {
+				...rooms,
+				schema: Paged,
+				title: 'id',
+				filters: filters as Array<'size'>
+			});
+		},
+		'The filter cursor has the name of a part of the address, so give the field another name'
 	],
 	[
 		'two groups with one inner name',

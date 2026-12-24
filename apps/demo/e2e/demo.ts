@@ -26,7 +26,12 @@ const serve = async (bookings: FixtureSet, use: (demo: Demo) => Promise<void>) =
 export const open = async (
 	page: Page,
 	{ url }: Pick<Demo, 'url'>,
-	options: { readonly path?: string; readonly held?: boolean; readonly person?: string } = {}
+	options: {
+		readonly path?: string;
+		readonly held?: boolean;
+		readonly person?: string;
+		readonly live?: boolean;
+	} = {}
 ) => {
 	const person = options.person ?? '1';
 	const session = JSON.stringify({ person, token: tokenOf(person, crypto.randomUUID()) });
@@ -35,11 +40,14 @@ export const open = async (
 		sessionStorage.setItem('opened', 'once');
 		sessionStorage.setItem('session', session);
 	}, session);
+	if (options.live) await page.context().grantPermissions(['local-network-access']);
 	const gate = Promise.withResolvers<void>();
 	if (!options.held) gate.resolve();
 	await page.route(`${ORIGIN}/**`, async (route) => {
 		const { pathname } = new URL(route.request().url());
 		if (pathname === '/api/') {
+			if (/"tag":"\w+\.watch"/.test(route.request().postData() ?? ''))
+				return options.live ? route.continue({ url: `${url}/api/` }) : route.abort();
 			await gate.promise;
 			const response = await route.fetch({ url: `${url}/api/` }).catch(() => undefined);
 			return response ? route.fulfill({ response }) : route.abort('connectionrefused');

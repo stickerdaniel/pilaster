@@ -9,13 +9,15 @@ import {
 	PersonAdded,
 	PersonRecord,
 	RoomAdded,
-	RoomRecord,
+	RoomChanged,
+	RoomClosed,
 	TeamAdded,
 	TeamRecord,
 	type Person,
 	type Room,
 	type Team
 } from './directory.ts';
+import { RoomRecord } from './room.ts';
 
 export class Tables extends Context.Service<
 	Tables,
@@ -69,7 +71,7 @@ export class DirectoryIndex extends Domain.Projection('DirectoryIndex', {
 		Team: ({ source }) => `team/${source.id}`,
 		Person: ({ source }) => `person/${source.id}`
 	},
-	on: [RoomAdded, TeamAdded, PersonAdded]
+	on: [RoomAdded, RoomChanged, RoomClosed, TeamAdded, PersonAdded]
 }) {}
 
 export const DirectoryIndexLive = DirectoryIndex.toLayer(
@@ -79,9 +81,9 @@ export const DirectoryIndexLive = DirectoryIndex.toLayer(
 			(batch) =>
 				Effect.sync(() => {
 					for (const { event } of batch) {
-						if (event._tag === 'RoomAdded') rooms.set(event.room.id, event.room);
-						else if (event._tag === 'TeamAdded') teams.set(event.team.id, event.team);
-						else persons.set(event.person.id, event.person);
+						if (event._tag === 'TeamAdded') teams.set(event.team.id, event.team);
+						else if (event._tag === 'PersonAdded') persons.set(event.person.id, event.person);
+						else rooms.set(event.room.id, event.room);
 					}
 				})
 	)

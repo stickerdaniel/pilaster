@@ -30,6 +30,14 @@ const ended = Locator.inside(signIn, Locator.text('Your session has ended'));
 const reason = HtmlLocator.label('Reason (optional)');
 const newBooking = button('New booking');
 const everything = { search: '', status: null } as const;
+const heading = HtmlLocator.role('heading', { level: 1 });
+const badge = Locator.attr('data-slot', 'badge');
+
+const returnToTab = Effect.fn(function* (session: Session) {
+	yield* session.setVisible(false);
+	yield* session.setVisible(true);
+	yield* session.answered;
+});
 
 const chooseAndEnter = Effect.fn(function* (session: Session, person: string) {
 	const picker = Locator.inside(signIn, HtmlLocator.role('combobox', { name: 'Person' }));
@@ -449,6 +457,202 @@ test('signing out of a form with input asks first', () =>
 			yield* session.settled;
 			yield* session.expect(Locator.inside(signIn, Locator.text('Sign in'))).toExist();
 			yield* session.expect(searchField).toBeAbsent();
+		})
+	));
+
+test('after a new sign-in, a closed form leaves no entry for Back', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const session = yield* visit(url, { url: `/bookings/${target.id}` });
+			yield* session.answered;
+			yield* session.follow('/bookings?status=confirmed');
+			yield* session.answered;
+			yield* session.follow('/sign-out');
+			yield* session.settled;
+			yield* chooseAndEnter(session, '4');
+			const before = session.history.index();
+			yield* session.click(newBooking);
+			yield* session.answered;
+			expect(session.history.index()).toBe(before + 1);
+			yield* session.click(button('Cancel'));
+			yield* session.answered;
+			yield* session.expect(surface).toBeAbsent();
+			expect(session.history.current().url).toBe('/bookings');
+			expect(session.history.index()).toBe(before);
+		})
+	));
+
+test('a form with input stays when a read takes the right away, and only the person closes it', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, makeMember } = yield* startDemo(few);
+			const session = yield* visit(url, { person: '4', url: '/bookings/new' });
+			yield* session.answered;
+			yield* session.type(reason, 'Pitch rehearsal');
+			yield* makeMember('4');
+			yield* returnToTab(session);
+			yield* session.expect(surface).toExist();
+			yield* session.expect(reason).toHaveValue('Pitch rehearsal');
+			expect(session.history.current().url).toBe('/bookings/new');
+			yield* session.click(button('Cancel'));
+			yield* session.click(button('Discard'));
+			yield* session.answered;
+			yield* session.expect(surface).toBeAbsent();
+			expect(session.history.current().url).toBe('/bookings');
+			yield* session.expect(newBooking).toBeAbsent();
+			yield* session.follow('/bookings/new');
+			yield* session.answered;
+			yield* session.expect(surface).toBeAbsent();
+		})
+	));
+
+test('a form with input stays when its booking is gone, also after a new sign-in', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client, endSessionsOf } = yield* startDemo(few);
+			const session = yield* visit(url, { person: '4', url: `/bookings/${target.id}/edit` });
+			yield* session.answered;
+			yield* session.type(reason, 'Pitch rehearsal');
+			const { id: bookingId, roomId } = target;
+			yield* client.RemoveBooking({ bookingId, roomId });
+			yield* returnToTab(session);
+			yield* session.expect(reason).toHaveValue('Pitch rehearsal');
+			yield* endSessionsOf('4');
+			yield* session.setVisible(false);
+			yield* session.setVisible(true);
+			yield* session.progressed;
+			yield* session.expect(ended).toExist();
+			yield* session.click(button(`Sign in as ${nameOf('4')}`));
+			yield* session.answered;
+			yield* session.expect(reason).toHaveValue('Pitch rehearsal');
+			yield* session.click(button('Save'));
+			yield* session.answered;
+			yield* session.expect(HtmlLocator.role('alert')).toHaveText(/was not saved/);
+			yield* session.expect(reason).toHaveValue('Pitch rehearsal');
+		})
+	));
+
+test('a value that no date can hold is told at its input, and the form goes on', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client } = yield* startDemo(few);
+			const session = yield* visit(url, { person: '4', url: `/bookings/${target.id}/edit` });
+			yield* session.answered;
+			const end = HtmlLocator.label('End');
+			yield* session.type(reason, 'Pitch rehearsal');
+			yield* session.type(end, `2${toInput(target.end)}`);
+			yield* session.click(button('Save'));
+			yield* session.answered;
+			yield* session.expect(HtmlLocator.role('alert')).toHaveText('Enter a valid end.');
+			yield* session.expect(end).toHaveAttribute('aria-invalid', 'true');
+			yield* session.expect(reason).toHaveValue('Pitch rehearsal');
+			yield* session.type(end, toInput(target.end + HOUR));
+			yield* session.expect(HtmlLocator.role('alert')).toBeAbsent();
+			yield* session.click(button('Save'));
+			yield* session.answered;
+			yield* session.expect(surface).toBeAbsent();
+			expect(yield* client.BookingRecord({ bookingId: target.id })).toMatchObject({
+				end: target.end + HOUR,
+				reason: 'Pitch rehearsal'
+			});
+		})
+	));
+
+test('a refused save takes the actions without a right from the list', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, makeMember } = yield* startDemo(few);
+			const session = yield* visit(url, { person: '4', url: '/rooms/new' });
+			yield* session.answered;
+			yield* session.type(HtmlLocator.label('Name'), 'Attic');
+			yield* session.type(HtmlLocator.label('Capacity'), '2');
+			yield* makeMember('4');
+			yield* session.click(button('Create room'));
+			yield* session.answered;
+			yield* session
+				.expect(HtmlLocator.role('alert'))
+				.toHaveText(/was not saved.*You do not have the right to do this\./);
+			expect(session.inputs('RoomActions').length).toBeGreaterThan(1);
+			yield* session.click(Locator.inside(surface, Locator.text('Close')));
+			yield* session.click(button('Discard'));
+			yield* session.answered;
+			yield* session.expect(button('New room')).toBeAbsent();
+		})
+	));
+
+test('an open booking follows what somebody else does, without a second read of the start', () =>
+	run(
+		Effect.gen(function* () {
+			const requested = few.bookings.find(({ status }) => status === 'requested') as Booking;
+			const { url, client } = yield* startDemo(few);
+			const session = yield* visit(url, { url: `/bookings/${requested.id}` });
+			yield* session.answered;
+			yield* session.streamed;
+			expect(session.watched).toEqual([requested.id]);
+			expect(session.inputs('BookingRecord')).toHaveLength(1);
+			yield* session.expect(badge).toHaveText('Requested');
+			const { id: bookingId, roomId } = requested;
+			yield* client.ConfirmBooking({ bookingId, roomId });
+			yield* session.streamed;
+			yield* session.expect(badge).toHaveText('Confirmed');
+			yield* session.expect(button('Confirm')).toBeAbsent();
+			expect(session.inputs('BookingRecord')).toHaveLength(1);
+
+			yield* session.follow('/bookings');
+			yield* session.answered;
+			yield* client.CancelBooking({ bookingId, roomId });
+			yield* session.streamed;
+			expect(session.inputs('BookingRecord')).toEqual([]);
+		})
+	));
+
+test('a change of their own is read once, also while the booking is followed', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const session = yield* visit(url, { url: `/bookings/${target.id}/edit` });
+			yield* session.answered;
+			yield* session.streamed;
+			session.inputs('BookingRecord');
+			yield* session.type(reason, 'Pitch rehearsal');
+			yield* session.click(button('Save'));
+			yield* session.answered;
+			yield* session.streamed;
+			expect(session.inputs('BookingRecord')).toHaveLength(1);
+			yield* session.expect(surface).toBeAbsent();
+			yield* session.expect(Locator.text('Pitch rehearsal')).toExist();
+		})
+	));
+
+test('a session that ends while a booking is followed asks once, and then follows again', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client, endSessionsOf, cut, restore } = yield* startDemo(few);
+			const session = yield* visit(url, { person: '4', url: `/bookings/${target.id}` });
+			yield* session.answered;
+			yield* session.streamed;
+			yield* cut;
+			yield* endSessionsOf('4');
+			yield* restore;
+			yield* session.streamed;
+			yield* session.wait('2 seconds');
+			yield* session.streamed;
+			yield* session.expect(ended).toExist();
+			const tries = session.watched.length;
+			yield* session.wait('2 seconds');
+			yield* session.streamed;
+			expect(session.watched).toHaveLength(tries);
+
+			yield* session.click(button(`Sign in as ${nameOf('4')}`));
+			yield* session.answered;
+			yield* session.streamed;
+			yield* session.expect(signIn).toBeAbsent();
+			yield* session.expect(heading).toHaveText(target.code);
+			const { id: bookingId, roomId } = target;
+			yield* client.CancelBooking({ bookingId, roomId });
+			yield* session.streamed;
+			yield* session.expect(badge).toHaveText('Canceled');
 		})
 	));
 

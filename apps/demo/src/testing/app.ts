@@ -11,11 +11,11 @@ import * as TestClock from 'effect/testing/TestClock';
 import { Query, Router } from 'effect/ui';
 import { HtmlLocator, HtmlPlay } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
-import { SessionGate, sessionNow } from '#repo/ui';
-import { tokenOf } from '../acting.ts';
-import { ApiUrl } from '../bookings/reads.ts';
-import { DemoPages, DemoSessions } from '../pages.ts';
-import { AppRoute } from '../routes.ts';
+import { SessionGate, sessionNow, Sessions, SignIn, type SignInTexts } from '#repo/ui';
+import { SessionEnded, tokenOf } from '../acting.ts';
+import { ChoosePerson } from '../ChoosePerson.ts';
+import { ApiUrl } from '../connection.ts';
+import { AppRoute, DemoPages, DemoSessions, HOME, type pagesWith } from '../pages.ts';
 
 export const button = (name: string) => HtmlLocator.role('button', { name });
 export const searchField = HtmlLocator.label('Search bookings');
@@ -75,16 +75,23 @@ export const visit = Effect.fn(function* (
 		readonly held?: boolean;
 		readonly person?: string | null;
 		readonly renamed?: Readonly<Record<string, string>>;
+		readonly views?: ReturnType<typeof pagesWith>;
+		readonly texts?: Partial<SignInTexts>;
 	} = {}
 ) {
 	const history = Router.memoryHistory(options.url ?? '/bookings');
 	const sent: Sent[] = [];
+	const watched: string[] = [];
 	let held: readonly string[] | undefined = options.held ? READS : undefined;
 	let gate = Promise.withResolvers<void>();
 	let running = 0;
 	const recordingFetch = async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
 		const message = JSON.parse(new TextDecoder().decode(init?.body as Uint8Array));
 		const { tag, payload } = message;
+		if (tag.endsWith('.watch')) {
+			watched.push(payload.key);
+			return fetch(input, init);
+		}
 		sent.push({ tag, input: payload.input, commandId: payload.commandId });
 		if (held?.includes(tag)) await gate.promise;
 		running += 1;
@@ -104,25 +111,30 @@ export const visit = Effect.fn(function* (
 			: [['session', JSON.stringify({ person, token: tokenOf(person, crypto.randomUUID()) })]]
 	);
 	const context = yield* Layer.build(
-		DemoPages.pipe(
-			Layer.provideMerge(
-				DemoSessions.pipe(Layer.provide(KeyValueStore.layerStorage(() => storageOver(tab))))
-			),
-			Layer.provideMerge(
-				Layer.mergeAll(
-					Router.memory({ routes: AppRoute, history }),
-					Layer.succeed(ApiUrl, api),
-					observedHttpClient((used) => {
-						cache = used;
-					}).pipe(
-						Layer.provide(Layer.succeed(FetchHttpClient.Fetch, recordingFetch as typeof fetch))
-					),
-					options.store
-						? Layer.succeed(KeyValueStore.KeyValueStore, options.store)
-						: KeyValueStore.layerMemory
+		(options.views ? Layer.merge(options.views.layer, SignIn.toLayer(ChoosePerson)) : DemoPages)
+			.pipe(
+				Layer.provideMerge(
+					(options.texts
+						? Sessions.layer({ ended: SessionEnded, home: HOME, texts: options.texts })
+						: DemoSessions
+					).pipe(Layer.provide(KeyValueStore.layerStorage(() => storageOver(tab))))
+				),
+				Layer.provideMerge(
+					Layer.mergeAll(
+						Router.memory({ routes: AppRoute, history }),
+						Layer.succeed(ApiUrl, api),
+						observedHttpClient((used) => {
+							cache = used;
+						}).pipe(
+							Layer.provide(Layer.succeed(FetchHttpClient.Fetch, recordingFetch as typeof fetch))
+						),
+						options.store
+							? Layer.succeed(KeyValueStore.KeyValueStore, options.store)
+							: KeyValueStore.layerMemory
+					)
 				)
 			)
-		).pipe(Layer.provideMerge(TestHost.layer()), Layer.provideMerge(TestClock.layer()))
+			.pipe(Layer.provideMerge(TestHost.layer()), Layer.provideMerge(TestClock.layer()))
 	);
 	const inApp = Effect.provideContext(context);
 	const router = Context.get(context, Router.Router);
@@ -154,6 +166,7 @@ export const visit = Effect.fn(function* (
 	return {
 		...play,
 		history,
+		watched,
 		cached: <Args, A, E>(query: Stored<Args, A, E>, args: Args) =>
 			Effect.suspend(() =>
 				cache
@@ -166,6 +179,10 @@ export const visit = Effect.fn(function* (
 		progressed: quiet(() => running === 0),
 		release,
 		answered: Effect.andThen(release, quiet(isAnswered)),
+		streamed: Effect.andThen(
+			Effect.promise(() => pause(200)),
+			quiet(isAnswered)
+		),
 		hold: (tags = READS) =>
 			Effect.sync(() => {
 				held = tags;

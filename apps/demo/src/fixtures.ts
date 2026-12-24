@@ -10,6 +10,12 @@ const PAGE = 25;
 const ROOM_WORDS = ['Amber', 'Birch', 'Cobalt', 'Dune', 'Ember', 'Fjord', 'Grove', 'Heath'];
 const ROOM_KINDS = ['Studio', 'Workshop', 'Lounge', 'Lab'];
 const ROOM_TERM = 'Lantern';
+const ROOM_NOTES = [
+	'Projector and whiteboard. The key hangs at the reception.',
+	'',
+	'Workbenches along the window. Please clear them after use.',
+	'Quiet room, no phone calls.'
+];
 const TEAM_WORDS = ['Heron', 'Otter', 'Lynx', 'Marten', 'Plover', 'Stoat', 'Wren', 'Ibex'];
 const FIRST_NAMES = [
 	'Arlo',
@@ -32,6 +38,7 @@ const THREE_TEAMS = '2';
 const RARE_PERSON = '3';
 const RARE_BOOKINGS = [10, 200, 400];
 const MEMBERS = 3;
+const RECEPTION = 10;
 const STATUSES: BookingStatus[] = [
 	'confirmed',
 	'requested',
@@ -65,7 +72,10 @@ const rooms: readonly Room[] = [
 	id: String(index + 1),
 	name,
 	capacity: 4 + (index % 6) * 2,
-	icom: index % 7 === 0
+	icom: index % 7 === 0,
+	rate: index % 5 === 4 ? null : 6 + (index % 6) * 3,
+	notes: cycle(ROOM_NOTES, index),
+	status: 'open'
 }));
 
 const teams: readonly Team[] = TEAM_WORDS.map((word, index) => ({
@@ -81,6 +91,11 @@ const teamIdsOf = (id: string, index: number) => {
 	return (index % 2 ? [first, second] : [first]).map((team) => String(team + 1));
 };
 
+const roleOf = (number: number) => {
+	if (number % MEMBERS === 0) return 'member';
+	return number % RECEPTION === 0 ? 'reception' : 'office';
+};
+
 export const persons: readonly Person[] = LAST_NAMES.flatMap((last) =>
 	FIRST_NAMES.map((first) => ({ first, last }))
 ).map(({ first, last }, index) => {
@@ -88,7 +103,7 @@ export const persons: readonly Person[] = LAST_NAMES.flatMap((last) =>
 	return {
 		id,
 		name: `${first} ${id === RARE_PERSON ? BOOKING_TERM : last}`,
-		role: (index + 1) % MEMBERS === 0 ? 'member' : 'office',
+		role: roleOf(index + 1),
 		teamIds: teamIdsOf(id, index)
 	};
 });

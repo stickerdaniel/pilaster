@@ -9,12 +9,19 @@ import { bindField, fieldTypes, ReadChoices } from '#repo/fields';
 import { Button, Sessions, SignIn } from '#repo/ui';
 import { tokenOf } from './acting.ts';
 import { Booking } from './booking.ts';
+import type { Person } from './directory.ts';
 import { persons } from './fixtures.ts';
 
-export const personWith = (id: string) => persons.find((person) => person.id === id);
+const NOBODY: Person = { id: '', name: '', role: 'member', teamIds: [] };
+
+export const personWith = (id: string) => persons.find((person) => person.id === id) ?? NOBODY;
 
 export const ROLES = {
 	office: { name: 'Office', text: 'Sees every booking and can create one.' },
+	reception: {
+		name: 'Reception',
+		text: 'Sees every booking and room, but no prices, and changes no room.'
+	},
 	member: { name: 'Member', text: 'Sees their own bookings, creates none.' }
 };
 
