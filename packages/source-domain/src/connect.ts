@@ -2,11 +2,13 @@ import * as Domain from '@alchemy.run/domain';
 import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
+import * as Fiber from 'effect/Fiber';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as Ref from 'effect/Ref';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
+import * as SubscriptionRef from 'effect/SubscriptionRef';
 import {
 	refuse,
 	type AnyResource,
@@ -42,9 +44,12 @@ type SendFailure<C extends Domain.Command.Any> =
 	Denied<C> | Rejected<C['rejects'][number]['Type']> | { readonly _tag: 'Unknown' };
 
 type Call = (input: unknown, options: object) => Effect.Effect<unknown, unknown>;
-type Watch = (
-	key: string
-) => Stream.Stream<{ readonly position: Domain.Read.Position | null }, unknown>;
+type Watch = (key: string) => Stream.Stream<Domain.Read.ViewSnapshot<unknown>, unknown>;
+
+export interface Seen {
+	readonly state: unknown;
+	readonly receipt: Receipt | null;
+}
 
 const HELD_STREAMS = 32;
 
@@ -80,7 +85,10 @@ const named = <A, E, R>(call: Effect.Effect<A, E, R>, guards: Guards) =>
 const open = <A extends Domain.Api.Any>(api: A) =>
 	Effect.gen(function* () {
 		const client = (yield* api.Client) as Readonly<Record<string, Call & { watch: Watch }>>;
+		const scope = yield* Effect.scope;
 		const held = yield* Ref.make<readonly Receipt[]>([]);
+		const sending = yield* SubscriptionRef.make(0);
+		let shared = { form: '', answers: new Map<string, Fiber.Fiber<unknown, unknown>>() };
 		const callOf = (name: string) => client[name] as Call & { watch: Watch };
 
 		const ask = <Q extends Domain.Query.Any>(
@@ -98,6 +106,25 @@ const open = <A extends Domain.Api.Any>(api: A) =>
 			>;
 		};
 
+		const askOnce = <Q extends Domain.Query.Any>(
+			form: string,
+			query: Q,
+			input: Domain.Query.InputOf<Q>
+		): ReturnType<typeof ask<Q>> =>
+			Effect.gen(function* () {
+				if (shared.form !== form) shared = { form, answers: new Map() };
+				const { answers } = shared;
+				const question = `${query.queryName} ${JSON.stringify(input)}`;
+				const asking =
+					answers.get(question) ??
+					(yield* ask(query, input).pipe(
+						Effect.onError(() => Effect.sync(() => answers.delete(question))),
+						Effect.forkIn(scope)
+					));
+				answers.set(question, asking);
+				return yield* Fiber.join(asking);
+			}) as ReturnType<typeof ask<Q>>;
+
 		const send = <C extends Domain.Command.Any>(
 			command: C,
 			input: Omit<C['Type'], '_tag'>,
@@ -109,7 +136,12 @@ const open = <A extends Domain.Api.Any>(api: A) =>
 				),
 				Effect.tap(({ commits }) => Ref.update(held, (own) => newest(own, commits))),
 				Effect.map(({ reply }) => reply),
-				(sent) => named(sent, command)
+				(sent) =>
+					Effect.acquireUseRelease(
+						SubscriptionRef.update(sending, (count) => count + 1),
+						() => named(sent, command),
+						() => SubscriptionRef.update(sending, (count) => count - 1)
+					)
 			) as Effect.Effect<
 				C['reply'] extends Schema.Constraint ? C['reply']['Type'] : void,
 				SendFailure<C>
@@ -118,15 +150,27 @@ const open = <A extends Domain.Api.Any>(api: A) =>
 		const watch = (view: Domain.View.Any, key: string) => {
 			const { rejects = [], middleware = [] } = view.definition;
 			return Stream.catchCause(
-				Stream.map(
-					callOf(view.viewName).watch(key),
-					({ position }) => position && { stream: position.stream, version: position.seq }
-				),
+				Stream.map(callOf(view.viewName).watch(key), ({ state, position }): Seen => ({
+					state,
+					receipt: position && { stream: position.stream, version: position.seq }
+				})),
 				(cause) => Stream.fromEffect(named(Effect.failCause(cause), { rejects, middleware }))
-			) as Stream.Stream<Receipt | null, AnyFailure>;
+			) as Stream.Stream<Seen, AnyFailure>;
 		};
 
-		return { ask, send, watch };
+		const isOwn = ({ receipt }: Seen) =>
+			SubscriptionRef.changes(sending).pipe(
+				Stream.filter((count) => count === 0),
+				Stream.runHead,
+				Effect.andThen(Ref.get(held)),
+				Effect.map((own) =>
+					own.some(
+						({ stream, version }) => stream === receipt?.stream && version >= receipt.version
+					)
+				)
+			);
+
+		return { ask, askOnce, send, watch, isOwn };
 	});
 
 export type Connection = Effect.Success<ReturnType<typeof open>>;

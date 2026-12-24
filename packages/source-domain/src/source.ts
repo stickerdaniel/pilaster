@@ -1,5 +1,6 @@
 import type * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
+import * as Equal from 'effect/Equal';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
@@ -19,7 +20,7 @@ import type {
 	Row,
 	Source
 } from '#repo/core';
-import type { AnyFailure, Connection } from './connect.ts';
+import type { AnyFailure, Connection, Seen } from './connect.ts';
 
 type Reads<R extends AnyResource> = R['reads'];
 type ReadName = keyof AnyResource['reads'];
@@ -155,17 +156,29 @@ export const sourceOf = <R extends AnyResource>(
 		lastPage: (listing) => ask('lastPage', lastPage(listing)),
 		get: (id) => find(id),
 		...(watch && {
-			watch: (id: string) =>
+			watch: (id: string, known?: object) =>
 				connection.watch(watch, id).pipe(
-					Stream.catchTag('Rejected', () => Stream.succeed(null)),
-					Stream.mapEffect((position) => find(id, position ? [position] : []))
+					Stream.catchTag('Rejected', () =>
+						Stream.succeed<Seen>({ state: undefined, receipt: null })
+					),
+					Stream.zipWithIndex,
+					Stream.filter(([{ state }, index]) => index > 0 || !known || !Equal.equals(state, known)),
+					Stream.filterEffect(([seen]) => Effect.map(connection.isOwn(seen), (own) => !own)),
+					Stream.mapEffect(([{ receipt }]) => find(id, receipt ? [receipt] : []))
 				)
 		}),
 		available: available ? Effect.map(ask('available', {}), available) : Effect.succeed({}),
 		choices: (field, asked) =>
 			choices
-				? Effect.map(ask('choices', choices.input(field, asked)), (answer) =>
-						choices.entries(answer, field, asked)
+				? Effect.map(
+						asked.form === undefined
+							? ask('choices', choices.input(field, asked))
+							: connection.askOnce(
+									asked.form,
+									reads.choices as ReadOf<R, 'choices'>,
+									choices.input(field, asked)
+								),
+						(answer) => choices.entries(answer, field, asked)
 					)
 				: Effect.succeed({ entries: [], complete: true }),
 		run: (action: AnyAction, input: object, { commandId }: { readonly commandId: string }) =>
