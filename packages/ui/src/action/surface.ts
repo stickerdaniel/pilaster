@@ -10,6 +10,7 @@ import { AlertDialog, Dialog, DialogContent, type DialogParts } from '../shadcn/
 import { Drawer, DrawerContent, DrawerHandle } from '../shadcn/drawer.ts';
 import { CircleAlertIcon, Icon, XIcon } from '../shadcn/icon.ts';
 import { cn } from '../shadcn/utils.ts';
+import { blockLeaving } from './block-leaving.ts';
 import { Run } from './run.ts';
 
 const SurfaceMessage = UiSchema.TaggedEnum({
@@ -161,7 +162,7 @@ export const Surface = Html.component({
 		open &&
 			!released &&
 			(dirty || run._tag === 'Sending') &&
-			Router.blocked('surface', (attempt) => SurfaceMessage.RequestedLeave({ attempt })),
+			blockLeaving((attempt) => SurfaceMessage.RequestedLeave({ attempt })),
 		closing &&
 			Subscription.make('release', [], () =>
 				Stream.fromEffect(

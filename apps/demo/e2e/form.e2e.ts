@@ -462,6 +462,62 @@ test('a link to the form opens it over its booking, and Back asks before input i
 	await expect(heading(page)).toHaveText(confirmed.code);
 });
 
+const EXITS = {
+	Back: (page: Page) => page.goBack(),
+	'a link': (page: Page) => page.getByRole('link', { name: 'Bookings' }).first().click(),
+	'a reload': (page: Page) => page.evaluate(() => location.reload()),
+	'a click beside it': (page: Page) => page.mouse.click(200, 400)
+};
+
+for (const [way, leave] of Object.entries(EXITS))
+	test(`${way} right after typing asks first, also while the app has not run its next task`, async ({
+		page,
+		full
+	}) => {
+		await page.addInitScript(() => {
+			const { scheduler } = window as unknown as {
+				scheduler: { postTask: (task: () => void, options: object) => Promise<void> };
+			};
+			const post = scheduler.postTask.bind(scheduler);
+			let gate = Promise.withResolvers<void>();
+			gate.resolve();
+			scheduler.postTask = (task, options) => gate.promise.then(() => post(task, options));
+			Object.assign(window, {
+				holdTasks: () => (gate = Promise.withResolvers()),
+				runTasks: () => gate.resolve()
+			});
+		});
+		for (const [booking, name] of [
+			[confirmed, 'Edit'],
+			[requested, 'Decline']
+		] as const) {
+			await page.setViewportSize(DESKTOP);
+			await open(page, full);
+			await page.getByRole('link', { name: booking.code, exact: true }).click();
+			await button(page, name).click();
+			if (way === 'a click beside it') await page.setViewportSize(TABLET);
+			await expect(page.locator(PANEL)).toBeInViewport({ ratio: 1 });
+			await reason(page).focus();
+			const address = page.url();
+			await page.evaluate(() => void Reflect.get(window, 'holdTasks')());
+			await page.keyboard.press('x');
+			const typed = await reason(page).inputValue();
+			if (way === 'a reload') {
+				const warning = page.waitForEvent('dialog');
+				const left = leave(page);
+				expect((await warning).type()).toBe('beforeunload');
+				await (await warning).dismiss();
+				await left;
+			} else {
+				await leave(page);
+				await page.evaluate(() => Reflect.get(window, 'runTasks')());
+				await expect(question(page)).toBeVisible();
+			}
+			await expect(reason(page)).toHaveValue(typed);
+			await expect(page).toHaveURL(address);
+		}
+	});
+
 test('every way out of a form leaves its address, also while the browser draws slowly', async ({
 	page,
 	full
