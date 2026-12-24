@@ -125,7 +125,7 @@ export const sourceOf = <R extends AnyResource>(
 	) => connection.ask(reads[read] as ReadOf<R, Read>, input, atLeast);
 
 	const idOf = Schema.decodeUnknownOption(
-		schema.fields['id'] as Schema.Codec<RecordOf<R['schema']>['id']>
+		Schema.toType(schema.fields['id'] as Schema.Codec<RecordOf<R['schema']>['id']>)
 	);
 
 	const find = (address: string, atLeast?: Parameters<Connection['ask']>[2]) =>

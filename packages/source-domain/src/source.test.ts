@@ -8,10 +8,14 @@ import { expect, test } from 'vitest';
 import * as Admin from '#repo/core';
 import { connect } from './connect.ts';
 
-const RoomId = Schema.String.check(Schema.isUUID()).pipe(Schema.brand('RoomId'));
+const RoomId = Schema.StringFromUriComponent.check(Schema.isMaxLength(5)).pipe(
+	Schema.brand('RoomId')
+);
 const Room = Schema.Struct({ id: RoomId, name: Schema.String });
-const KNOWN = RoomId.make('0192f4a4-7c5e-7cc3-98c5-3a1f0a6f7a01');
-const UNKNOWN = '0192f4a4-7c5e-7cc3-98c5-3a1f0a6f7a02';
+const stored = ['a b', 'a%20b', '100%'].map((id) => ({
+	id: RoomId.make(id),
+	name: `Room <${id}>`
+}));
 
 class MayRead extends RpcMiddleware.Service<MayRead>()('MayRead') {}
 const Cursor = Schema.NullOr(Schema.String);
@@ -50,14 +54,15 @@ const rooms = house.source(Rooms, {
 	found: (record) => ({ ...rowOf(record), removed: false, history: [] })
 });
 
-const room = { id: KNOWN, name: 'Amber Studio' };
 const handlers = Layer.mergeAll(
 	RoomPage.toLayer(
-		Effect.succeed(() => Effect.succeed({ entries: [room], previous: null, next: null }))
+		Effect.succeed(() => Effect.succeed({ entries: stored, previous: null, next: null }))
 	),
-	RoomCount.toLayer(Effect.succeed(() => Effect.succeed(1))),
+	RoomCount.toLayer(Effect.succeed(() => Effect.succeed(stored.length))),
 	RoomLastPage.toLayer(Effect.succeed(() => Effect.succeed(null))),
-	RoomRecord.toLayer(Effect.succeed(({ roomId }) => Effect.succeed(roomId === KNOWN ? room : null)))
+	RoomRecord.toLayer(
+		Effect.succeed(({ roomId }) => Effect.succeed(stored.find(({ id }) => id === roomId) ?? null))
+	)
 );
 const connected = house.layer.pipe(
 	Layer.provide(HouseApi.layerClientInProcess),
@@ -65,12 +70,19 @@ const connected = house.layer.pipe(
 	Layer.provide([Domain.InMemory, Layer.succeed(MayRead, (effect) => effect)])
 );
 
-test('an id the schema of the resource refuses answers like one nobody has', async () => {
-	const names = await Effect.forEach([KNOWN, UNKNOWN, 'abc'], (id) =>
-		Effect.map(
-			Effect.flatMap(rooms, (source) => source.get(id)),
-			(found) => Option.getOrNull(Option.map(found, ({ record }) => record.name))
+const opened = (ids: readonly string[]) =>
+	Effect.flatMap(rooms, (source) =>
+		Effect.forEach(ids, (id) =>
+			Effect.map(source.get(id), (found) =>
+				Option.getOrNull(Option.map(found, ({ record }) => record.name))
+			)
 		)
 	).pipe(Effect.provide(connected), Effect.runPromise);
-	expect(names).toEqual(['Amber Studio', null, null]);
+
+test('the id of a listed record opens that record, also when it looks encoded', async () => {
+	expect(await opened(stored.map(({ id }) => id))).toEqual(stored.map(({ name }) => name));
+});
+
+test('an id the schema of the resource refuses answers like one nobody has', async () => {
+	expect(await opened(['none', 'too long'])).toEqual([null, null]);
 });
