@@ -457,6 +457,39 @@ test('a person with one team gets it at once, and an empty form names each missi
 		})
 	));
 
+test('the teams follow the person, and a team that no longer fits leaves the input', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const session = yield* visit(url, { url: '/bookings/new' });
+			yield* session.answered;
+			const team = HtmlLocator.role('combobox', { name: 'Team' });
+			yield* session.expect(team).toBeDisabled();
+			yield* choose(session, 'Person', person.name);
+			const [kept = '', lost = ''] = person.teamIds;
+			const others = set.persons.filter(({ id }) => id !== person.id);
+			const sharing = others.find(
+				({ teamIds }) => teamIds.length > 1 && teamIds.includes(kept) && !teamIds.includes(lost)
+			);
+			if (!sharing) throw new Error('no other person shares a team');
+
+			yield* choose(session, 'Team', recordOf(set.teams, kept).name);
+			yield* choose(session, 'Person', sharing.name);
+			yield* session.expect(team).toHaveText(recordOf(set.teams, kept).name);
+			yield* session.click(team);
+			expect(choices(session)).toEqual(sharing.teamIds.map((id) => recordOf(set.teams, id).name));
+			yield* session.click(HtmlLocator.role('option', { name: recordOf(set.teams, kept).name }));
+
+			yield* choose(session, 'Person', person.name);
+			yield* choose(session, 'Team', recordOf(set.teams, lost).name);
+			yield* choose(session, 'Person', sharing.name);
+			yield* session.expect(team).toHaveText('Choose a team');
+			yield* session.click(button('Create booking'));
+			expect(session.root.all(alerts).map(Locator.textOf)).toContain('Choose a team.');
+			expect(session.inputs('BookingOptions')).toHaveLength(1);
+		})
+	));
+
 test('the person picker finds a person by a part of the name', () =>
 	run(
 		Effect.gen(function* () {

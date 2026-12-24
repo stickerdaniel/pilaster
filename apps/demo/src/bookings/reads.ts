@@ -4,8 +4,17 @@ import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
+import * as Stream from 'effect/Stream';
 import { Query } from 'effect/ui';
-import { HistoryEntry, type Filtered, type Found, type Listing, type Row } from '#repo/core';
+import {
+	HistoryEntry,
+	type Choices,
+	type Filtered,
+	type Found,
+	type Listing,
+	type Row
+} from '#repo/core';
+import { ChoicesUnread, ReadChoices } from '#repo/fields';
 import { connect } from '#repo/source-domain';
 import { Caller, fresh, queriesOf } from '#repo/ui';
 import { carry } from '../acting.ts';
@@ -69,8 +78,20 @@ const foundOf = ({ removed, history, ...row }: BookingDetails) => ({
 	}))
 });
 
-const labelled = (records: ReadonlyArray<{ readonly id: string; readonly name: string }>) =>
-	records.map(({ id, name }) => ({ id, label: name }));
+export const choicesIn = (
+	{ rooms, persons }: Directory,
+	field: string,
+	{ search, values }: { readonly search: string; readonly values: { readonly personId?: unknown } }
+): Choices => {
+	const person = persons.find(({ id }) => id === values.personId);
+	const records =
+		field === 'roomId' ? rooms : field === 'personId' ? persons : (person?.teams ?? []);
+	const term = search.trim().toLowerCase();
+	const entries = records
+		.map(({ id, name }) => ({ id, label: name }))
+		.filter(({ label }) => label.toLowerCase().includes(term));
+	return { entries, complete: term === '' };
+};
 
 export const bookings = queriesOf(Bookings);
 
@@ -86,17 +107,7 @@ export const BookingSource = Layer.effect(
 		refusedCursor: 'CursorRefused',
 		watch: BookingDetail,
 		available: (available) => available,
-		choices: {
-			input: () => ({}),
-			entries: ({ rooms, persons }, field, { search, values }) => {
-				const person = persons.find(({ id }) => id === values.personId);
-				const records =
-					field === 'roomId' ? rooms : field === 'personId' ? persons : (person?.teams ?? []);
-				const term = search.trim().toLowerCase();
-				const entries = labelled(records).filter(({ label }) => label.toLowerCase().includes(term));
-				return { entries, complete: term === '' };
-			}
-		}
+		choices: { input: () => ({}), entries: choicesIn }
 	})
 ).pipe(Layer.provide(demo.layer));
 
@@ -114,6 +125,20 @@ export class ReadBookingOptions extends Query.Service<ReadBookingOptions>()(
 	);
 }
 
+const BookingChoices = ReadChoices.toLayer(({ field, search, follows }) =>
+	ReadBookingOptions.changes({}).pipe(
+		Stream.filter((result) => !AsyncResult.isInitial(result) && !result.waiting),
+		Stream.runHead,
+		Effect.map(Option.flatMap(AsyncResult.value)),
+		Effect.flatMap(
+			Option.match({
+				onNone: () => Effect.fail(new ChoicesUnread()),
+				onSome: (options) => Effect.succeed(choicesIn(options, field, { search, values: follows }))
+			})
+		)
+	)
+);
+
 export class ApiUrl extends Context.Service<ApiUrl, string>()('demo/ApiUrl') {}
 
 const DemoClient = Layer.unwrap(
@@ -124,7 +149,8 @@ const DemoClient = Layer.unwrap(
 );
 
 export const readsFor = (person: string) =>
-	Layer.merge(bookings.layer, ReadBookingOptions.layer).pipe(
+	Layer.merge(bookings.layer, BookingChoices).pipe(
+		Layer.provideMerge(ReadBookingOptions.layer),
 		Layer.provide(BookingSource),
 		Layer.provide(demo.layer),
 		Layer.provide(DemoClient),

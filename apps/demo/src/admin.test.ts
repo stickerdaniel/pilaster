@@ -4,6 +4,7 @@ import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import { expect, test } from 'vitest';
 import * as Admin from '#repo/core';
+import { fieldTypes } from '#repo/fields';
 import { DemoAdmin } from './admin.ts';
 import type { Booking } from './booking.ts';
 import { Bookings, Cancel, Confirm, Create, Decline, Edit, Remove } from './bookings/Bookings.ts';
@@ -64,10 +65,10 @@ test.each([
 
 test('an action asks in a dialog, and one with a long text or a form in the side panel', () => {
 	const shapes = [Confirm, Decline, Cancel, Remove, Create, Edit].map((action) =>
-		Admin.shapeFor(DemoAdmin, Bookings, action)
+		Admin.shapeFor(DemoAdmin, Bookings, action, fieldTypes)
 	);
 	expect(shapes).toEqual(['dialog', 'panel', 'dialog', 'dialog', 'panel', 'panel']);
-	expect(Admin.shapeLines(DemoAdmin)).toEqual([]);
+	expect(Admin.shapeLines(DemoAdmin, fieldTypes)).toEqual([]);
 });
 
 test('a form shows its fields, and an edited booking keeps its room', () => {

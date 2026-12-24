@@ -7,12 +7,14 @@ import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import type * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import * as Admin from '#repo/core';
+import { bindFields, fieldTypes, type FieldType } from '#repo/fields';
 import { connect, type MappingOf } from '#repo/source-domain';
 import { ActingPerson } from './acting.ts';
 import { Booking, BookingCodes, ConfirmBooking, RemoveBooking } from './booking.ts';
 import { Bookings, Cancel, Confirm, Create, Decline, Edit, Remove } from './bookings/Bookings.ts';
+import { DemoAdmin } from './admin.ts';
 import { Demo, DemoApi } from './demo.ts';
-import { Room } from './directory.ts';
+import { Person, Room } from './directory.ts';
 
 class MayManage extends RpcMiddleware.Service<MayManage>()('Demo/MayManage') {}
 class CloseRoom extends Domain.Command('CloseRoom', {
@@ -234,6 +236,53 @@ const ALONE = ANSWERING.replace(
 	.replace('RowRecord]', 'RowRecord, RowActions]')
 	.replace("'Listed', {\n", "'Listed', {\n	create: Create,\n")
 	.replace('record: RowRecord }', 'record: RowRecord, available: RowActions }');
+
+const STARS = `export const stars: FieldType<number> = {
+	size: 'short',
+	skeleton: (h, share) => fieldTypes.number.skeleton(h, share),
+	cell: (h, { value }) => h.span.children('*'.repeat(value)),
+	display: (h, { value }) => h.span.children('*'.repeat(value)),
+	text: ({ value }) => value + ' of 5',
+	input: (h, entered) => fieldTypes.number.input(h, entered),
+	draft: String,
+	parse: Number
+};
+export const fields = bindFields(DemoAdmin, { ...fieldTypes, stars });
+`;
+
+const REGISTRY = `const { text, dateTime } = fieldTypes;
+export const fields = bindFields(DemoAdmin, { text, dateTime });
+export const start = fields.of(Bookings).start.draft(1);
+`;
+
+const PEOPLE = `const People = Admin.Resource('People', {
+	schema: Person,
+	right: ActingPerson,
+	reads,
+	title: 'name',
+	list: ['name'],
+	detail: ['name']
+});
+const panel = Admin.Panel('Demo', { serves: { commands: [] }, resources: [People] });
+export const fields = bindFields(panel, fieldTypes);
+`;
+
+const MOVE = `const Tool = Schema.Struct({
+	id: Schema.String,
+	shelf: Schema.optionalKey(Schema.String)
+});
+class MoveTool extends Domain.Command('MoveTool', {
+	middleware: [ActingPerson],
+	input: { toolId: Schema.String, shelf: Schema.optionalKey(Schema.String) }
+}) {}
+export const action = Admin.Action('Move', {
+	command: MoveTool,
+	right: ActingPerson,
+	on: Tool,
+	title: 'Move',
+	given: { toolId: 'id', shelf: 'shelf' }
+});
+`;
 
 interface Case {
 	readonly name: string;
@@ -476,6 +525,45 @@ const CASES: readonly Case[] = [
 		),
 		change: ["'declined'", "'lost'"],
 		message: '\'"lost"\' have no overlap'
+	},
+	{
+		name: 'a field type without a skeleton',
+		valid: STARS,
+		change: ['	skeleton: (h, share) => fieldTypes.number.skeleton(h, share),\n', ''],
+		line: 'const stars: FieldType<number>',
+		message: "Property 'skeleton' is missing"
+	},
+	{
+		name: 'a field type without a size',
+		valid: STARS,
+		change: ["	size: 'short',\n", ''],
+		line: 'const stars: FieldType<number>',
+		message: "Property 'size' is missing"
+	},
+	{
+		name: 'a registry that draws no number, for a list with times',
+		valid: REGISTRY,
+		change: ['{ text, dateTime });', '{ text });'],
+		message: 'The registry has no field type for start'
+	},
+	{
+		name: 'a list of ids that no field type draws',
+		valid: PEOPLE,
+		change: ["	list: ['name'],\n", ''],
+		line: 'bindFields(panel, fieldTypes)',
+		message: 'The registry has no field type for teamIds'
+	},
+	{
+		name: 'an optional field for a required input',
+		valid: MOVE,
+		change: ["toolId: 'id'", "toolId: 'shelf'"],
+		message: '"shelf"'
+	},
+	{
+		name: 'a value of another type',
+		valid: REGISTRY,
+		change: ['draft(1)', "draft('1')"],
+		message: "'string' is not assignable to parameter of type 'number'"
 	},
 	{
 		name: 'a source gets an input the command lacks',

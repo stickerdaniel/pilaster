@@ -75,7 +75,10 @@ test('a nested input is optional when the record may lack it', () => {
 });
 
 test.each([
-	['two groups that may be missing', { from: Schema.optionalKey(Contact), to: Schema.NullOr(Contact) }],
+	[
+		'two groups that may be missing',
+		{ from: Schema.optionalKey(Contact), to: Schema.NullOr(Contact) }
+	],
 	['an input and a nullable group', { email: Schema.String, contact: Schema.NullOr(Contact) }]
 ])('%s refuse one name for two inputs', (_, input) => {
 	expect(() => askFor(input)).toThrow('Two inputs of AskForTool are named email');

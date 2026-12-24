@@ -3,6 +3,8 @@ import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
 import { Command, Head, UiSchema, type View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
+import * as Admin from '#repo/core';
+import { bindField, fieldTypes, initialsOf, pastTime } from '#repo/fields';
 import {
 	Avatar,
 	Button,
@@ -17,7 +19,6 @@ import {
 	Skeleton,
 	Trash2Icon
 } from '#repo/ui';
-import type { HistoryEntry } from '#repo/core';
 import { BookingRow } from '../queries.ts';
 import {
 	ACTIONS,
@@ -28,8 +29,8 @@ import {
 	SavedBooking,
 	type BookingState
 } from './actions.ts';
-import { StatusBadge } from './columns.ts';
-import { ago, changedTime, fullTime, initialsOf, pastTime } from './format.ts';
+import { bookingFields } from './fields.ts';
+import { changedTime } from './format.ts';
 import { bookings, shownIn, type ShownBooking } from './reads.ts';
 
 const BookingMessage = UiSchema.TaggedEnum({
@@ -49,53 +50,57 @@ export const BookingEvents = UiSchema.TaggedEnum({
 const Heading = Html.ref('BookingHeading', 'h1');
 export const HEADING = 'text-2xl font-bold outline-hidden';
 
-const field = (h: H, label: string, wide: boolean, ...value: Contents) =>
+const { roomId, teamId, personId, start, end, reason, id, status } = bookingFields;
+const Moment = Schema.Number.annotate({ admin: { kind: 'dateTime', as: 'ago' } });
+const created = bindField<number>(fieldTypes, Admin.fieldOf('created', Moment));
+const updated = bindField<number>(fieldTypes, Admin.fieldOf('updated', Moment));
+
+const ROWS: readonly Admin.Field[] = [
+	roomId,
+	teamId,
+	personId,
+	start,
+	end,
+	reason,
+	created,
+	updated,
+	id
+];
+const WIDE: readonly Admin.Field[] = [personId, reason, id];
+
+const field = (h: H, shown: Admin.Field, value: Contents[number]) =>
 	h.div
 		.class(
-			`-mt-px grid grid-cols-[6rem_minmax(0,1fr)] gap-x-3 border-t px-2 pt-2 pb-2.25 md:grid-cols-[5.5rem_minmax(0,1fr)]${wide ? ' col-span-full' : ''}`
+			`-mt-px grid grid-cols-[6rem_minmax(0,1fr)] gap-x-3 border-t px-2 pt-2 pb-2.25 md:grid-cols-[5.5rem_minmax(0,1fr)]${WIDE.includes(shown) ? ' col-span-full' : ''}`
 		)
 		.children(
-			h.dt.class('text-muted-foreground').children(label),
-			h.dd.class('min-w-0 text-pretty wrap-anywhere').children(...value)
+			h.dt.class('text-muted-foreground').children(shown.title),
+			h.dd.class('min-w-0 text-pretty wrap-anywhere').children(value)
 		);
-
-const past = (h: H, at: number, now: number) => [
-	h.span.class('mr-2').children(pastTime(at, now)),
-	h.span.class('inline-block text-muted-foreground').children(ago(at, now))
-];
 
 const FIELDS = 'grid overflow-hidden rounded-md border md:grid-cols-2';
 
 type Shown = Omit<ShownBooking, 'status'> & { readonly status: BookingState };
 
 const fields = (h: H, booking: Shown, now: number) => {
-	const name = (text: string) => h.span.class('font-medium').children(text);
+	const { history } = booking;
+	const values: ReadonlyArray<readonly [Admin.Field, Contents[number]]> = [
+		[roomId, roomId.display(h, { value: booking.roomId, label: booking.room })],
+		[teamId, teamId.display(h, { value: booking.teamId, label: booking.team })],
+		[personId, personId.display(h, { value: booking.personId, label: booking.person })],
+		[start, start.display(h, { value: booking.start })],
+		[end, end.display(h, { value: booking.end })],
+		[reason, reason.display(h, { value: booking.reason })],
+		[created, created.display(h, { value: history.at(-1)?.at ?? now, now })],
+		[updated, updated.display(h, { value: history[0]?.at ?? now, now })],
+		[id, id.display(h, { value: booking.id })]
+	];
 	return h.dl
 		.class(FIELDS)
-		.children(
-			field(h, 'Room', false, name(booking.room)),
-			field(h, 'Team', false, name(booking.team)),
-			field(
-				h,
-				'Person',
-				true,
-				h.div
-					.class('flex items-start gap-2')
-					.children(
-						Avatar(h, { fallback: initialsOf(booking.person), class: '-my-0.5 size-6' }),
-						name(booking.person)
-					)
-			),
-			field(h, 'Start', false, fullTime(booking.start)),
-			field(h, 'End', false, fullTime(booking.end)),
-			field(h, 'Reason', true, booking.reason || '-'),
-			field(h, 'Created', false, ...past(h, booking.history.at(-1)?.at ?? now, now)),
-			field(h, 'Updated', false, ...past(h, booking.history[0]?.at ?? now, now)),
-			field(h, 'ID', true, h.span.class('font-mono text-xs').children(booking.id))
-		);
+		.children(values.map(([shown, value]) => field(h, shown, value).key(shown.id)));
 };
 
-const change = (h: H, { title, before, after }: HistoryEntry['changes'][number]) => {
+const change = (h: H, { title, before, after }: Admin.HistoryEntry['changes'][number]) => {
 	const [from, to] =
 		typeof before === 'number' && typeof after === 'number'
 			? changedTime(before, after)
@@ -112,7 +117,7 @@ const change = (h: H, { title, before, after }: HistoryEntry['changes'][number])
 		);
 };
 
-const history = (h: H, entries: readonly HistoryEntry[], now: number) =>
+const history = (h: H, entries: readonly Admin.HistoryEntry[], now: number) =>
 	h.section
 		.class('flex min-w-0 flex-col gap-3')
 		.attr('aria-labelledby', h.id('history'))
@@ -233,13 +238,7 @@ const loading = (h: H) => {
 			.attr('aria-hidden', 'true')
 			.children(
 				Skeleton(h, { class: 'order-first -mb-2 h-9 md:w-52 min-[1100px]:hidden' }),
-				h.dl
-					.class(FIELDS)
-					.children(
-						['Room', 'Team', 'Person', 'Start', 'End', 'Reason', 'Created', 'Updated', 'ID'].map(
-							(label) => field(h, label, ['Person', 'Reason', 'ID'].includes(label), bar)
-						)
-					),
+				h.dl.class(FIELDS).children(ROWS.map((shown) => field(h, shown, bar).key(shown.id))),
 				h.div
 					.class('flex flex-col gap-3 max-[1099px]:hidden')
 					.children([1, 2, 3].map((row) => Skeleton(h, { class: 'h-9' }).key(String(row))))
@@ -299,12 +298,12 @@ export const BookingPage = Html.component({
 		const saved = h.props.saved.filter((change) => change.id === id);
 		const { removed } = found;
 		const booking = applySaved(found, changesAfter(saved, result));
-		const status = removed ? 'removed' : booking.status;
+		const state = removed ? 'removed' : booking.status;
 		const now = readAt(result);
 		return h.div.class(PAGE).children(
 			h.div.class('flex flex-wrap items-center gap-x-3 gap-y-2').children(
 				h.h1.ref(Heading).class(HEADING).attr('tabindex', '-1').children(booking.code),
-				StatusBadge(h, status),
+				status.display(h, { value: state }),
 				isBehind(saved, result) &&
 					h.p
 						.class('flex items-center gap-2 md:ml-auto')
@@ -322,7 +321,7 @@ export const BookingPage = Html.component({
 					)
 					.attr('inert', covered ? '' : undefined)
 					.children(
-						status !== 'removed' && actions(h, { ...booking, status }),
+						state !== 'removed' && actions(h, { ...booking, status: state }),
 						history(h, booking.history, now)
 					)
 			)
