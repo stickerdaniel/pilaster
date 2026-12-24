@@ -19,6 +19,7 @@ const nameOf = (
 	id: string
 ) => records.find((record) => record.id === id)?.name ?? '';
 const free = target.end + HOUR;
+const grouped = few.bookings[1] as Booking;
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
@@ -261,6 +262,147 @@ test('a toast names what happened inside a live region that was there before', a
 	expect(await region.evaluate((node) => node.closest('[inert], [aria-hidden=true]'))).toBeNull();
 	await expect(picker(page, 'Room')).toBeFocused();
 	await expect(picker(page, 'Room')).toHaveText('Choose a room');
+});
+
+const PANEL = '[data-slot$=-content]:has(form)';
+
+const drawnIn = (page: Page) =>
+	page.locator(PANEL).evaluate((panel) => {
+		for (const fade of panel.getAnimations()) fade.currentTime = 0;
+		const { top } = panel.getBoundingClientRect();
+		const parts = [...panel.querySelectorAll('form :is(h2, label, button, input, textarea, p)')]
+			.filter((part) => part.checkVisibility({ visibilityProperty: true }))
+			.map((part) => {
+				const box = part.getBoundingClientRect();
+				const text = 'value' in part && part.value ? part.value : part.textContent;
+				return `${text} at ${(box.top - top).toFixed(2)}, ${box.height.toFixed(2)} high`;
+			});
+		return [`${(panel as HTMLElement).offsetHeight} high`, ...parts];
+	});
+
+const longer = (page: Page) => end(page).fill(toInput(grouped.end + HOUR));
+const reworded = (page: Page) => reason(page).fill('Quarterly review');
+const EDIT = `/bookings/${grouped.id}/edit`;
+const NEW = '/bookings/new';
+const CLOSINGS = [
+	{ shape: 'docked panel', viewport: DESKTOP, path: EDIT, change: longer, click: 'Save' },
+	{ shape: 'docked panel', viewport: DESKTOP, path: EDIT, change: reworded, click: 'Discard' },
+	{ shape: 'docked panel', viewport: DESKTOP, path: EDIT, click: 'Cancel', waits: true },
+	{ shape: 'side panel', viewport: DESKTOP, path: NEW, change: fill, click: 'Create booking' },
+	{ shape: 'side panel', viewport: TABLET, path: EDIT, change: longer, click: 'Save' },
+	{ shape: 'side panel', viewport: TABLET, path: EDIT, change: reworded, click: 'Discard' },
+	{ shape: 'bottom sheet', viewport: PHONE, path: NEW, change: fill, click: 'Create booking' },
+	{ shape: 'bottom sheet', viewport: PHONE, path: EDIT, change: longer, click: 'Save' },
+	{ shape: 'bottom sheet', viewport: PHONE, path: EDIT, click: 'Escape' }
+];
+
+for (const shape of ['docked panel', 'side panel', 'bottom sheet'])
+	test(`until the ${shape} is gone, a closing form keeps its texts and places`, async ({
+		page,
+		start: serve
+	}) => {
+		await page.setViewportSize(DESKTOP);
+		await open(page, await serve(few));
+		let answer = Promise.withResolvers<void>();
+		let held = /^$/;
+		await page.route('**/api/', async (route) => {
+			if (held.test(route.request().postData() ?? '')) await answer.promise;
+			await route.fallback();
+		});
+		for (const closing of CLOSINGS.filter((closing) => closing.shape === shape)) {
+			const { viewport, path, change, click, waits } = closing;
+			answer = Promise.withResolvers();
+			held = waits ? /"BookingOptions"/ : /"(Submit|Change)Booking"/;
+			await page.setViewportSize(viewport);
+			await page.goto(`http://localhost${path}`);
+			if (path === EDIT) await expect(picker(page, 'Person')).toContainText('Brisa Ashdown');
+			if (path === EDIT && !waits)
+				await expect(page.getByText('3 teams to choose from')).toBeVisible();
+			await change?.(page, free);
+			await expect(page.locator(`${PANEL}[data-starting-style]`)).toHaveCount(0);
+			await page.locator(PANEL).evaluate(async (panel) => {
+				await Promise.all(panel.getAnimations().map(({ finished }) => finished));
+				(panel as HTMLElement).style.transitionDuration = '600s';
+			});
+			const last = () =>
+				click === 'Escape' ? page.keyboard.press(click) : button(page, click).click();
+			const sends = click === 'Save' || click === 'Create booking';
+			if (click === 'Discard' && shape === 'docked panel')
+				await page.getByRole('link', { name: 'Bookings' }).first().click();
+			else if (click === 'Discard') await page.keyboard.press('Escape');
+			if (sends) await last();
+			const before = await drawnIn(page);
+			if (!sends) await last();
+			answer.resolve();
+
+			await expect(page.locator(`${PANEL}[data-ending-style]`)).toHaveCount(1);
+			expect(await drawnIn(page), `${click}, at once`).toEqual(before);
+			await expect(page).not.toHaveURL(/\/(new|edit)$/);
+			await page.waitForLoadState('networkidle');
+			expect(await drawnIn(page), `${click}, with the new data behind it`).toEqual(before);
+		}
+	});
+
+test('while a field is edited, the fields below move once at most', async ({
+	page,
+	start: serve
+}) => {
+	const long = { ...grouped, code: `EVENT-7 ${'with a long name '.repeat(4)}` };
+	await page.setViewportSize(DESKTOP);
+	await open(page, await serve({ ...few, bookings: [long] }), { path: EDIT });
+	await expect(page.getByText('3 teams to choose from')).toBeVisible();
+	const note = page.getByText(/^Was /);
+	const placeOf = (below: Locator) =>
+		below.evaluate(async (node) => {
+			await new Promise(requestAnimationFrame);
+			await new Promise(requestAnimationFrame);
+			const first = node.closest('form')?.querySelector('label');
+			return node.getBoundingClientRect().top - (first?.getBoundingClientRect().top ?? 0);
+		});
+	const places = async (
+		below: Locator,
+		steps: ReadonlyArray<{ readonly step: () => Promise<void>; readonly notes: number }>
+	) => {
+		const all = [await placeOf(below)];
+		for (const { step, notes } of steps) {
+			await step();
+			await expect(note.filter({ visible: true })).toHaveCount(notes);
+			all.push(await placeOf(below));
+		}
+		return all;
+	};
+	const once = ([before, first, ...later]: number[]) => {
+		expect(first).toBeGreaterThan(before ?? 0);
+		expect(new Set(later)).toEqual(new Set([first]));
+	};
+	const press = (key: string) => () => page.keyboard.press(key);
+
+	await end(page).focus();
+	once(
+		await places(code(page), [
+			{ step: press('ArrowUp'), notes: 1 },
+			{ step: press('ArrowDown'), notes: 0 },
+			{ step: press('Backspace'), notes: 1 },
+			{ step: press('ArrowUp'), notes: 1 },
+			{ step: () => end(page).fill(toInput(grouped.end)), notes: 0 }
+		])
+	);
+	once(
+		await places(reason(page), [
+			{ step: () => code(page).fill('EVENT-8'), notes: 1 },
+			{ step: () => code(page).fill(long.code), notes: 0 }
+		])
+	);
+	const pick = (person: string) => () => choose(page, 'Person', nameOf(set.persons, person));
+	once(
+		await places(start(page), [
+			{ step: pick('1'), notes: 2 },
+			{ step: pick(grouped.personId), notes: 1 },
+			{ step: () => choose(page, 'Team', nameOf(set.teams, grouped.teamId)), notes: 0 },
+			{ step: pick('3'), notes: 1 },
+			{ step: pick('1'), notes: 2 }
+		])
+	);
 });
 
 test('one part of a time is typed anew without losing the others', async ({ page, full }) => {

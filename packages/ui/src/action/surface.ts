@@ -173,7 +173,8 @@ export const Surface = Html.component({
 					)
 				)
 			),
-		run._tag === 'Sending' &&
+		open &&
+			run._tag === 'Sending' &&
 			Subscription.make('late', [], () =>
 				Stream.fromEffect(Effect.as(Effect.sleep('2 seconds'), SurfaceMessage.WaitedForAnswer()))
 			)
