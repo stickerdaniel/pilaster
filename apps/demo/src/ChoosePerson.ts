@@ -1,11 +1,14 @@
 import * as SecureRandom from 'effect/crypto/SecureRandom';
 import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
 import * as Schema from 'effect/Schema';
 import { Command, Component, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { Button, Combobox, Field, noteOf, Sessions, SignIn } from '#repo/ui';
+import { fieldOf } from '#repo/core';
+import { bindField, fieldTypes, ReadChoices } from '#repo/fields';
+import { Button, Sessions, SignIn } from '#repo/ui';
 import { tokenOf } from './acting.ts';
-import { initialsOf } from './bookings/format.ts';
+import { Booking } from './booking.ts';
 import { persons } from './fixtures.ts';
 
 export const personWith = (id: string) => persons.find((person) => person.id === id);
@@ -14,6 +17,12 @@ export const ROLES = {
 	office: { name: 'Office', text: 'Sees every booking and can create one.' },
 	member: { name: 'Member', text: 'Sees their own bookings, creates none.' }
 };
+
+const personField = bindField<string>(fieldTypes, fieldOf('person', Booking.fields.personId));
+
+const AllPersons = ReadChoices.toLayer(() =>
+	Effect.succeed({ entries: persons.map(({ id, name }) => ({ id, label: name })), complete: true })
+);
 
 const ChooseMessage = UiSchema.TaggedEnum({ Picked: { person: Schema.String }, Submitted: {} });
 
@@ -51,41 +60,19 @@ export const ChoosePerson = Html.component({
 			}
 		},
 		view: (h, { person, missing }) => {
-			const id = h.id('person');
 			const chosen = person === null ? undefined : personWith(person);
 			return h.form
 				.class('flex flex-col gap-6')
 				.on('submit', ChooseMessage.Submitted())
 				.children(
-					Field(
-						h,
-						{
-							id,
-							label: 'Person',
-							error: missing ? 'Choose a person.' : undefined,
-							help: chosen ? ROLES[chosen.role].text : 'The demo asks for no password.'
-						},
-						Combobox(h, {
-							key: 'person',
-							props: {
-								id,
-								label: 'Person',
-								placeholder: 'Choose a person',
-								empty: 'No matches.',
-								items: persons.map(({ id, name }) => ({
-									value: id,
-									label: name,
-									initials: initialsOf(name)
-								})),
-								value: person,
-								readonly: false,
-								invalid: missing,
-								describedBy: noteOf(id),
-								autofocus: person === null
-							},
-							onEmit: { Picked: ({ value }) => ChooseMessage.Picked({ person: value }) }
-						})
-					),
+					personField.input(h, {
+						id: h.id('person'),
+						drafts: { person: person ?? '' },
+						label: chosen?.name,
+						error: missing ? 'Choose a person.' : undefined,
+						help: chosen ? ROLES[chosen.role].text : 'The demo asks for no password.',
+						onChange: (value) => ChooseMessage.Picked({ person: value })
+					}),
 					h.div.class('flex justify-end max-md:*:flex-1').children(
 						Button(h, {
 							variant: 'default',
@@ -98,4 +85,4 @@ export const ChoosePerson = Html.component({
 				);
 		}
 	})
-	.pipe(Component.provide(OpenSession.layer));
+	.pipe(Component.provide(Layer.merge(OpenSession.layer, AllPersons)));
