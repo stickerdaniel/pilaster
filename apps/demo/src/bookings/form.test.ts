@@ -486,6 +486,9 @@ test('the teams follow the person, and a team that no longer fits leaves the inp
 			yield* session.expect(team).toHaveText('Choose a team');
 			yield* session.click(button('Create booking'));
 			expect(session.root.all(alerts).map(Locator.textOf)).toContain('Choose a team.');
+			yield* choose(session, 'Person', recordOf(set.persons, '1').name);
+			yield* session.expect(team).toHaveText(teamNameOf('1'));
+			expect(session.root.all(alerts).map(Locator.textOf)).not.toContain('Choose a team.');
 			expect(session.inputs('BookingOptions')).toHaveLength(1);
 		})
 	));
@@ -595,7 +598,7 @@ test('Edit on a booking that another person has removed opens its page', () =>
 			yield* session.pick(target.id, 'Edit');
 			yield* session.answered;
 			yield* session.expect(HtmlLocator.role('heading', { level: 1 })).toHaveText(target.code);
-			yield* session.expect(shown('Removed')).toExist();
+			yield* session.expect(Locator.attr('data-slot', 'badge')).toHaveText('Removed');
 			yield* session.expect(surface).toBeAbsent();
 		})
 	));

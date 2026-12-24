@@ -32,8 +32,10 @@ const newBooking = button('New booking');
 const everything = { search: '', status: null } as const;
 
 const chooseAndEnter = Effect.fn(function* (session: Session, person: string) {
-	yield* session.click(Locator.inside(signIn, HtmlLocator.role('combobox', { name: 'Person' })));
+	const picker = Locator.inside(signIn, HtmlLocator.role('combobox', { name: 'Person' }));
+	yield* session.click(picker);
 	yield* session.click(HtmlLocator.role('option', { name: nameOf(person) }));
+	yield* session.expect(picker).toHaveText(new RegExp(nameOf(person)));
 	yield* session.click(button(`Sign in as ${nameOf(person)}`));
 	yield* session.answered;
 });
