@@ -38,9 +38,9 @@ interface PanelClass<Name extends string, Rs extends readonly AnyResource[]> ext
 
 const checkPanel = ({ panelName, resources, leftOut }: AnyPanel, { commands }: Served) => {
 	for (const resource of resources) {
-		if (!resource.resourceName || !resource.reads)
+		if (resource.kind !== 'Resource')
 			refuse(
-				`A resource of ${panelName} has no name or no reads. A spread copies nothing from a class, so declare it with Admin.Resource.`
+				`A resource of ${panelName} is no resource. A spread copies nothing from a class, so declare it with Admin.Resource.`
 			);
 		checkResource(resource);
 	}

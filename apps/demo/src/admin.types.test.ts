@@ -173,6 +173,12 @@ const CASES: readonly Case[] = [
 		message: 'RoomCount does not carry the right Demo/MayOpen'
 	},
 	{
+		name: 'a misspelled read',
+		valid: ROOMS,
+		change: ['choices: RoomChoices', 'choises: RoomChoices'],
+		message: 'A resource has no read named choises'
+	},
+	{
 		name: 'a refused list names a right it does not need',
 		valid: DENIED,
 		change: ["'list'> = 'Demo/MayList'", "'list'> = 'Demo/MayManage'"],

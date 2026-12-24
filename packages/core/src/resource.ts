@@ -56,9 +56,11 @@ const NEEDS = {
 type NeededFor<Read> = (typeof NEEDS)[Read & keyof Reads][number];
 
 type EachCarries<Q, R> = {
-	readonly [Read in keyof Q]: [Extract<Q[Read], Query>] extends [never]
-		? unknown
-		: Carries<Extract<Q[Read], Query>, RightsOf<R>[NeededFor<Read>]>;
+	readonly [Read in keyof Q]: Read extends keyof Reads
+		? [Extract<Q[Read], Query>] extends [never]
+			? unknown
+			: Carries<Extract<Q[Read], Query>, RightsOf<R>[NeededFor<Read>]>
+		: Mistake<`A resource has no read named ${Read & string}`>;
 };
 
 interface Link<S> {
@@ -182,24 +184,26 @@ export const actionsOf = ({ create, update, actions }: AnyResource): readonly An
 
 export const checkResource = (resource: AnyResource) => {
 	const { resourceName, reads, right, metrics } = resource;
+	const unknown = Object.keys(reads).find((read) => !(read in NEEDS));
+	if (unknown) refuse(`A resource has no read named ${unknown}`);
 	for (const read of Struct.keys(NEEDS)) {
 		const query = reads[read];
 		if (query) for (const needed of NEEDS[read]) checkCarries(query, right[needed]);
 	}
 	const actions = actionsOf(resource);
 	for (const action of actions) {
-		if (!action.actionName || !action.command)
+		if (action.kind !== 'Action')
 			refuse(
-				`An action of ${resourceName} has no name or no command. A spread copies nothing from a class, so declare it with Admin.Action.`
+				`An action of ${resourceName} is no action. A spread copies nothing from a class, so declare it with Admin.Action.`
 			);
 		checkAction(action);
 	}
 	const twice = repeatedIn(actions.map(({ actionName }) => actionName));
 	if (twice) refuse(`Two actions are named ${twice}`);
-	for (const { metricName, read, right } of metrics) {
-		if (!metricName || !read)
+	for (const { kind, read, right } of metrics) {
+		if (kind !== 'Metric')
 			refuse(
-				`A metric of ${resourceName} has no name or no read. A spread copies nothing from a class, so declare it with Admin.Metric.`
+				`A metric of ${resourceName} is no metric. A spread copies nothing from a class, so declare it with Admin.Metric.`
 			);
 		checkCarries(read, right);
 	}

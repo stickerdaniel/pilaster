@@ -32,6 +32,7 @@ const roomReads = {
 	lastPage: RoomLastPage,
 	record: RoomRecord
 };
+const misspelled: typeof roomReads = Object.assign({ choises: Unguarded }, roomReads);
 const rooms = {
 	schema: Room,
 	title: 'name',
@@ -174,12 +175,38 @@ test.each<[string, () => unknown, string]>([
 	[
 		'the spread of an action class',
 		() => Admin.Resource('Rooms', { ...rooms, actions: [{ ...CloseClass, title: 'Shut' }] }),
-		'An action of Rooms has no name or no command. A spread copies nothing from a class, so declare it with Admin.Action.'
+		'An action of Rooms is no action. A spread copies nothing from a class, so declare it with Admin.Action.'
+	],
+	[
+		'the spread of an action class with a new name, command and right',
+		() =>
+			Admin.Resource('Rooms', {
+				...rooms,
+				actions: [
+					Close,
+					{ ...CloseClass, actionName: 'Shut', command: CloseRoom, right: MayManage, given: {} }
+				]
+			}),
+		'An action of Rooms is no action. A spread copies nothing from a class, so declare it with Admin.Action.'
 	],
 	[
 		'the spread of a metric class',
 		() => Admin.Resource('Rooms', { ...rooms, metrics: [{ ...TotalClass, title: 'All' }] }),
-		'A metric of Rooms has no name or no read. A spread copies nothing from a class, so declare it with Admin.Metric.'
+		'A metric of Rooms is no metric. A spread copies nothing from a class, so declare it with Admin.Metric.'
+	],
+	[
+		'the spread of a metric class with a new name, read and right',
+		() =>
+			Admin.Resource('Rooms', {
+				...rooms,
+				metrics: [{ ...TotalClass, metricName: 'All', read: RoomCount, right: MayList }]
+			}),
+		'A metric of Rooms is no metric. A spread copies nothing from a class, so declare it with Admin.Metric.'
+	],
+	[
+		'a misspelled read whose type is lost',
+		() => Admin.Resource('Rooms', { ...rooms, reads: misspelled }),
+		'A resource has no read named choises'
 	],
 	[
 		'a name chosen from two that is taken',
@@ -241,7 +268,16 @@ test.each<[string, () => unknown, string]>([
 	[
 		'the spread of a resource class',
 		() => panelOf([{ ...Bookings }]),
-		'A resource of Demo has no name or no reads. A spread copies nothing from a class, so declare it with Admin.Resource.'
+		'A resource of Demo is no resource. A spread copies nothing from a class, so declare it with Admin.Resource.'
+	],
+	[
+		'the spread of a resource class with a new name and reads',
+		() =>
+			panelOf([
+				Bookings,
+				{ ...Bookings, resourceName: 'Archive', reads: Bookings.reads, actions: [] }
+			]),
+		'A resource of Demo is no resource. A spread copies nothing from a class, so declare it with Admin.Resource.'
 	],
 	[
 		'an action whose command the Api does not serve',
