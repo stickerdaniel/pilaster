@@ -140,6 +140,14 @@ export const appOf = (
 		return result && { result, found: Option.getOrNull(AsyncResult.value(result)) };
 	};
 
+	const listBefore = (resource: string, lists: AppModel['lists']) =>
+		lists[resource] ?? navigation.listOf(resource);
+
+	const isGone = (results: Results, route: RouteValue) => {
+		const row = foundAt(results, route);
+		return row !== undefined && Option.contains(AsyncResult.value(row.result), null);
+	};
+
 	const aloneAt = (results: Results, route: RouteValue) =>
 		Option.getOrNull(
 			AsyncResult.value(results[`available ${resourceIn(route)}`] as AvailableResult)
@@ -166,8 +174,9 @@ export const appOf = (
 		return offer && offer.reason === undefined ? 'allowed' : 'refused';
 	};
 
-	const showsForm = ({ place: { route }, form }: AppModel, results: Results) =>
+	const showsForm = ({ place: { route }, next, form }: AppModel, results: Results) =>
 		opensForm(route) &&
+		next === null &&
 		!form.closing &&
 		(form.held || (!form.restored && verdictOn(results, route, form) === 'allowed'));
 
@@ -304,29 +313,33 @@ export const appOf = (
 			ClosedAction: ($) => $.set({ ...$.model, asked: closed($.model.asked) }),
 			ClosedForm: ($) => $.set({ ...$.model, form: { ...$.model.form, closing: true } }),
 			ReleasedForm: ($) => {
-				const { form, pageIsBefore, page } = $.model;
+				const { form, pageIsBefore, page, lists } = $.model;
 				if (!form.closing) return $.model;
+				if (isGone($.queries, page))
+					return $.run(replaceWith(listBefore(resourceIn(page) ?? '', lists)));
 				return pageIsBefore
 					? $.run(Router.Back.make({}).pipe(Command.asNoop))
 					: $.run(replaceWith(page));
 			},
 			Settled: ($) => {
-				const { page, lists, listIsBefore, saved, landings } = $.model;
+				const { place, page, lists, listIsBefore, saved, landings } = $.model;
 				const shown = recordIn(page);
 				const gone =
 					shown &&
-					saved.some(
-						({ resource, id, record }) =>
-							record === null && resource === shown.resource && id === shown.id
-					);
+					samePage(place.route, page) &&
+					(isGone($.queries, page) ||
+						saved.some(
+							({ resource, id, record }) =>
+								record === null && resource === shown.resource && id === shown.id
+						));
 				if (!gone) return $.set({ ...$.model, landings: landings + 1 });
 				return listIsBefore
 					? $.run(Router.Back.make({}).pipe(Command.asNoop))
-					: $.run(replaceWith(lists[shown.resource] ?? navigation.listOf(shown.resource)));
+					: $.run(replaceWith(listBefore(shown.resource, lists)));
 			}
 		},
 		subscriptions: ({ model: { place, next, slow, form }, queries, props: { person } }) => {
-			const verdict = !form.held && !form.closing && verdictOn(queries, place.route, form);
+			const verdict = !next && !form.held && !form.closing && verdictOn(queries, place.route, form);
 			const found = foundAt(queries, place.route)?.found;
 			const spot = recordIn(place.route);
 			return [
@@ -464,8 +477,7 @@ export const appOf = (
 				];
 			};
 
-			const listHref = (resource: string) =>
-				routes.print(lists[resource] ?? navigation.listOf(resource));
+			const listHref = (resource: string) => routes.print(listBefore(resource, lists));
 			const surfaced = new Set([resourceIn(place.route), behind]);
 			const shell = () =>
 				Shell(h, {

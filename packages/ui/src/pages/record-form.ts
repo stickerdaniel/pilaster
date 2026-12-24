@@ -15,7 +15,6 @@ import {
 	changedIn,
 	draftsOf,
 	entriesOf,
-	invalid,
 	openIn,
 	problemsIn,
 	typedIn,
@@ -403,7 +402,7 @@ export const recordFormOf = (kit: Kit) => {
 			Invalid: ({ inputs }) => {
 				const problems = open.flatMap(({ field }) => {
 					const wrong = inputs.find(({ input }) => input === field.id);
-					return wrong ? [{ inputs: [field.id], message: wrong.message ?? invalid(field) }] : [];
+					return wrong ? [{ inputs: [field.id], message: wrong.message ?? field.invalid }] : [];
 				});
 				return $.set(
 					problems.length > 0

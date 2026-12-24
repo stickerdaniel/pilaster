@@ -153,7 +153,9 @@ export const kitOf = (setup: Setup, resource: AnyResource) => {
 		createOffer: (available: object) => offers(create ? [create] : [], available)[0],
 		updateOffer: (available: object) => offers(update ? [update] : [], available)[0],
 		follow: (id: string, known: AnyRow['record']) =>
-			Stream.unwrap(Effect.map(queries.Follow, ({ record }) => record(id, known))),
+			Stream.fromEffect(Effect.delay(queries.Follow, '500 millis')).pipe(
+				Stream.flatMap(({ record }) => record(id, known))
+			),
 		mayAct: (person: string) => onRows.some(({ right }) => holds(person)(right)),
 		mayOpen: (person: string, read: 'list' | 'record') => mayRead(resource, read, holds(person)),
 		listHref: routes.print(routeTo(resourceName, 'list')),

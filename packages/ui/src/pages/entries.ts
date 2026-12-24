@@ -73,8 +73,6 @@ const missing = ({ kind, title }: AnyBoundField) =>
 		? `${chooseOne(title)}.`
 		: `Enter ${withArticle(title.toLowerCase())}.`;
 
-export const invalid = ({ title }: AnyBoundField) => `Enter a valid ${title.toLowerCase()}.`;
-
 export const problemsIn = (
 	action: AnyAction,
 	open: readonly Entry[],
@@ -84,7 +82,7 @@ export const problemsIn = (
 	const own = open.flatMap(({ field }): readonly Problem[] => {
 		const { id, optional } = field;
 		const isEmpty = (drafts[id] ?? '').trim() === '';
-		if (!isEmpty) return typed[id] === undefined ? [{ inputs: [id], message: invalid(field) }] : [];
+		if (!isEmpty) return typed[id] === undefined ? [{ inputs: [id], message: field.invalid }] : [];
 		const waits = field.followed(drafts).waitsFor !== undefined;
 		return optional || waits ? [] : [{ inputs: [id], message: missing(field) }];
 	});
