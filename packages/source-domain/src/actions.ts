@@ -44,7 +44,8 @@ const refusalsFor = ({ one }: Admin.Noun): Refusals => ({
 		text: () => 'You do not have the right to set this.'
 	},
 	RecordOutOfSight: {
-		text: () => `You could not open this ${one} any more. Change it so that you still see it.`
+		at: ({ fields }: { readonly fields: readonly string[] }) => fields,
+		text: () => `With this, you could not open the ${one} yourself any more.`
 	},
 	ChangedMeanwhile: {
 		current: ({ record }: Conflict) => record,

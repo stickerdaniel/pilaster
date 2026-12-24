@@ -23,6 +23,13 @@ export const rowsFor = ({ sees }: AnySighted, person: unknown) =>
 export const isInSight = (sighted: AnySighted, person: unknown, record: AnyRecord) =>
 	matches<{ readonly id: string }>(rowsFor(sighted, person), record);
 
+export const outOfSightBy = (sighted: AnySighted, person: unknown, record: AnyRecord) =>
+	Object.entries(rowsFor(sighted, person)).flatMap(([field, wanted]) =>
+		field in record && !matches<{ readonly id: string }>({ [field]: wanted } as Where, record)
+			? [field]
+			: []
+	);
+
 const accessTo = (
 	{ schema, access = {} }: AnySighted,
 	field: string,

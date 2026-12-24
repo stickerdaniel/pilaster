@@ -172,10 +172,11 @@ test('the reception finds no trace of an internal repair, and an open one leaves
 			yield* save(session);
 			yield* session
 				.expect(alert)
-				.toHaveText(/was not saved.*You could not open this repair any more\./);
-			yield* session.click(Locator.inside(surface, shown('Close')));
-			yield* session.click(button('Discard'));
-			yield* session.answered;
+				.toHaveText('With this, you could not open the repair yourself any more.');
+			yield* session.click(internal);
+			yield* session.expect(alert).toBeAbsent();
+			yield* save(session);
+			yield* session.expect(surface).toBeAbsent();
 
 			yield* client.UpdateRepair({ id: target.id, revision: 1, changes: { cost: 35 } });
 			yield* session.streamed;

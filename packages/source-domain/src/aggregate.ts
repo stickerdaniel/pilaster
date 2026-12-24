@@ -21,7 +21,14 @@ import {
 	RecordOutOfSight,
 	Touch
 } from './refusals.ts';
-import { closedAmong, isInSight, seenPartOf, type AnyRecord, type Rules } from './sight.ts';
+import {
+	closedAmong,
+	isInSight,
+	outOfSightBy,
+	seenPartOf,
+	type AnyRecord,
+	type Rules
+} from './sight.ts';
 
 export interface Setup<Session extends Right, Person extends Actor> {
 	readonly session: Session;
@@ -183,16 +190,18 @@ const buildAggregate = <
 	};
 
 	const checkSight = (person: Person, record: AnyRecord) =>
-		isInSight(guarded, person, record) ? Effect.void : new RecordOutOfSight();
+		isInSight(guarded, person, record)
+			? Effect.void
+			: new RecordOutOfSight({ fields: outOfSightBy(guarded, person, record) });
 
 	const create = Effect.fn(function* (held: Held | null, input: AnyRecord) {
-		if (held) return yield* new RecordExists();
 		const person = yield* asking;
 		const given = Object.fromEntries(editable.map((field) => [field, input[field] ?? null]));
 		const record = { ...given, id: input.id, revision: 1, archived: false };
 		const filled = editable.filter((field) => given[field] !== null);
 		yield* checkOpen(filled, person, record);
 		yield* checkSight(person, record);
+		if (held) return yield* new RecordExists();
 		return signed(Created, record, person);
 	});
 

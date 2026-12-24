@@ -125,6 +125,24 @@ test('a name the rule of another resource hides is no label and no search hit', 
 		})
 	));
 
+test('without the right to a resource its names are no label, no search hit and no choice', () =>
+	run(
+		Effect.gen(function* () {
+			const { as } = yield* stocked();
+			const pia = yield* as('pia');
+			const { entries } = yield* pia.tools.list(listing, null);
+			expect(entries.map(({ record, labels }) => [record.name, labels])).toEqual([
+				['Drill', {}],
+				['Saw', {}]
+			]);
+			expect(yield* pia.tools.total({ ...everything, search: 'wall' })).toBe(0);
+			expect(yield* pia.tools.choices('shelfId', { search: '', values: {} })).toEqual({
+				entries: [],
+				complete: true
+			});
+		})
+	));
+
 test('a call sent by hand learns nothing of a hidden row, not even that it exists', () =>
 	run(
 		Effect.gen(function* () {
@@ -210,6 +228,29 @@ test('a hidden field leaves the server on no way', () =>
 		})
 	));
 
+test('the history holds no value from a time when the reader could not open the record', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, gil, after } = yield* stocked();
+			const change = (revision: number, changes: object) =>
+				after(ada.client.UpdateTool({ id: 'laser', revision, changes }));
+			yield* change(1, { note: 'costs a fortune' });
+			yield* change(2, { note: 'on loan', secret: false });
+			yield* change(3, { note: 'back again' });
+			const changesFor = (session: Session) =>
+				Effect.map(session.tools.get('laser'), (found) =>
+					Option.getOrThrow(found).history.map(({ title, changes }) => [title, changes])
+				);
+			expect(yield* changesFor(gil)).toEqual([
+				['Updated', [{ field: 'note', before: 'on loan', after: 'back again' }]],
+				['Updated', []],
+				['Updated', []],
+				['Created', []]
+			]);
+			expect(JSON.stringify(yield* changesFor(ada))).toContain('costs a fortune');
+		})
+	));
+
 test('a create with an id that exists is refused and leaves the record alone', () =>
 	run(
 		Effect.gen(function* () {
@@ -219,9 +260,10 @@ test('a create with an id that exists is refused and leaves the record alone', (
 			yield* after(ada.client.ArchiveTool({ id: 'drill' }));
 			expect(yield* tagOf(ada.client.CreateTool(again))).toBe('RecordExists');
 			expect(Option.getOrThrow(yield* ada.tools.get('drill')).record.name).toBe('Drill');
-			expect(
-				yield* tagOf(gil.client.CreateTool({ ...again, id: 'new', price: null, supplier: '' }))
-			).toBe('FieldClosed');
+			for (const id of ['drill', 'laser', 'new'])
+				expect(
+					yield* tagOf(gil.client.CreateTool({ ...again, id, price: null, supplier: '' }))
+				).toBe('FieldClosed');
 		})
 	));
 
@@ -246,7 +288,10 @@ test('nobody saves a record that they could not open afterwards', () =>
 		Effect.gen(function* () {
 			const { gil } = yield* stocked();
 			const hides = { id: 'drill', revision: 1, changes: { secret: true } };
-			expect(yield* tagOf(gil.client.UpdateTool(hides))).toBe('RecordOutOfSight');
+			expect(yield* Effect.flip(gil.client.UpdateTool(hides))).toMatchObject({
+				_tag: 'RecordOutOfSight',
+				fields: ['secret']
+			});
 			expect(yield* tagOf(gil.client.CreateShelf({ id: 'mine', name: 'Mine', locked: true }))).toBe(
 				'RecordOutOfSight'
 			);

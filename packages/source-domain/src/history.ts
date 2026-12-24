@@ -16,6 +16,7 @@ const changesBetween = (
 	after: Readonly<Record<string, Cell>>
 ): HistoryEntry['changes'] =>
 	Object.keys(after).flatMap((field) => {
+		if (!(field in before)) return [];
 		const [from = null, to = null] = [before[field], after[field]];
 		return from === to ? [] : [{ field, before: from, after: to }];
 	});

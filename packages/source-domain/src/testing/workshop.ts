@@ -18,14 +18,15 @@ const People = {
 	ada: { id: 'ada', name: 'Ada', role: 'staff' },
 	bo: { id: 'bo', name: 'Bo', role: 'staff' },
 	gil: { id: 'gil', name: 'Gil', role: 'guest' },
-	kim: { id: 'kim', name: 'Kim', role: 'nobody' }
+	kim: { id: 'kim', name: 'Kim', role: 'nobody' },
+	pia: { id: 'pia', name: 'Pia', role: 'visitor' }
 } as const;
 export type PersonId = keyof typeof People;
 
 const Someone = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
-	role: Schema.Literals(['staff', 'guest', 'nobody'])
+	role: Schema.Literals(['staff', 'guest', 'nobody', 'visitor'])
 });
 
 class Asker extends Domain.RequestContext<Asker>()('Workshop/Asker', Someone) {}
@@ -39,10 +40,17 @@ class MayBorrow extends RpcMiddleware.Service<MayBorrow, { requires: Asker }>()(
 	{ error: NotAllowed }
 ) {}
 
+class MaySeeShelves extends RpcMiddleware.Service<MaySeeShelves, { requires: Asker }>()(
+	'Workshop/MaySeeShelves',
+	{ error: NotAllowed }
+) {}
+
 const holds =
 	({ role }: typeof Someone.Type) =>
 	(right: Admin.Right) =>
-		role !== 'nobody' || right !== MayBorrow;
+		right === MayBorrow
+			? role !== 'nobody'
+			: right !== MaySeeShelves || role === 'staff' || role === 'guest';
 
 const Records = recordsOf({ session: SignedIn, person: Asker, holds });
 
@@ -60,7 +68,7 @@ class ShelfRecord extends Records.Aggregate('Shelf', {
 
 class Shelves extends Records.Resource('Shelves', {
 	from: ShelfRecord,
-	right: MayBorrow,
+	right: MaySeeShelves,
 	title: 'name',
 	search: ['name'],
 	sorts: ['name']
@@ -191,14 +199,19 @@ class WorkshopApi extends Domain.Api('WorkshopApi', { model: Workshop }) {}
 
 const workshop = connect(WorkshopApi);
 
+const allow = (right: Admin.Right) =>
+	Effect.fn(function* <A, E, R>(effect: Effect.Effect<A, E, R>) {
+		const person = yield* Asker;
+		return yield* holds(person)(right) ? effect : new NotAllowed();
+	});
+
 const guardsLive = Layer.mergeAll(
 	Layer.succeed(SignedIn, (effect, { headers }) => {
 		const person = People[headers['person'] as PersonId];
 		return Effect.provideService(effect, Asker, person);
 	}),
-	Layer.succeed(MayBorrow, (effect) =>
-		Effect.flatMap(Asker, (person) => (holds(person)(MayBorrow) ? effect : new NotAllowed()))
-	)
+	Layer.succeed(MayBorrow, allow(MayBorrow)),
+	Layer.succeed(MaySeeShelves, allow(MaySeeShelves))
 );
 
 const carry = (person: PersonId) =>

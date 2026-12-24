@@ -95,6 +95,10 @@ export const liveOf = <N extends string>(
 		never,
 		ViewKey<`${N}Log`>
 	>;
+	const isOpen = ({ resource }: Listed, person: Person) =>
+		holds(person as never)(resource().right.record);
+	const isNamed = (target: Listed, person: Person) =>
+		isOpen(target, person) && !mayHide(target.resource(), target.title, person);
 	const latestIn = (host: Effect.Success<typeof log>, id: string) =>
 		Effect.map(Effect.orDie(host.get(id)), (found) => Option.getOrUndefined(found));
 
@@ -119,8 +123,7 @@ export const liveOf = <N extends string>(
 			const names = new Map(
 				yield* Effect.forEach(references, ({ field, target, table }) =>
 					Effect.gen(function* () {
-						if (mayHide(target.resource(), target.title, person))
-							return [field, new Map<string, string>()] as const;
+						if (!isNamed(target, person)) return [field, new Map<string, string>()] as const;
 						const ids = [...new Set(records.map((record) => textOf(record, field)))];
 						const found = yield* table.all({
 							where: { AND: [rowsFor(target.origin.sighted, person), { id: { in: ids } }] }
@@ -154,10 +157,7 @@ export const liveOf = <N extends string>(
 
 		const refersTo = Effect.fn(function* (person: Person, term: string, fields: readonly string[]) {
 			const found = yield* Effect.forEach(
-				references.filter(
-					({ field, target }) =>
-						fields.includes(field) && !mayHide(target.resource(), target.title, person)
-				),
+				references.filter(({ field, target }) => fields.includes(field) && isNamed(target, person)),
 				({ field, target, table }) =>
 					Effect.map(
 						table.all({
@@ -229,9 +229,11 @@ export const liveOf = <N extends string>(
 				asker,
 				entries.map(({ event }) => recordOf(event))
 			);
+			const withheldNow = withheldFrom(sighted, asker, recordOf(latest.event));
 			const shownIn = (event: AnyEvent) => {
 				const record = recordOf(event);
-				const withheld = withheldFrom(sighted, asker, record);
+				if (!isInSight(sighted, asker, record)) return {};
+				const withheld = [...withheldNow, ...withheldFrom(sighted, asker, record)];
 				return Object.fromEntries(
 					compared.flatMap((field) =>
 						withheld.includes(field)
@@ -246,7 +248,7 @@ export const liveOf = <N extends string>(
 				history: historyOf(entries, shownIn).map(({ event, ...entry }) => ({
 					...entry,
 					title: titleOf(event),
-					message: origin.messageOf(event)
+					message: isInSight(sighted, asker, recordOf(event)) ? origin.messageOf(event) : null
 				}))
 			};
 		});
@@ -263,15 +265,16 @@ export const liveOf = <N extends string>(
 			if (!reference || mayHide(resource, field, asker)) return yield* new FieldUnseen({ field });
 			const { target, table } = reference;
 			const { sighted: chosen, choosable } = target.origin;
-			const isNamed = !mayHide(target.resource(), target.title, asker);
+			if (!isOpen(target, asker)) return { entries: [], complete: true };
+			const named = isNamed(target, asker);
 			const term = termIn(search);
 			const { entries, next } = yield* Effect.orDie(
 				table.page(
 					{
 						where: { AND: [rowsFor(chosen, asker), choosable] },
-						...byTitle(isNamed ? target.title : 'id', term)
+						...byTitle(named ? target.title : 'id', term)
 					},
-					{ by: isNamed ? target.title : 'id', descending: false },
+					{ by: named ? target.title : 'id', descending: false },
 					null,
 					FIRST_CHOICES
 				)
@@ -279,7 +282,7 @@ export const liveOf = <N extends string>(
 			return {
 				entries: entries.map((record) => ({
 					id: record.id,
-					label: (isNamed && textOf(record, target.title)) || record.id
+					label: (named && textOf(record, target.title)) || record.id
 				})),
 				complete: term === '' && next === null
 			};
