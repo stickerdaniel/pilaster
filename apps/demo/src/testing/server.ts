@@ -7,6 +7,7 @@ import * as FetchHttpClient from 'effect/http/FetchHttpClient';
 import * as HttpEffect from 'effect/http/HttpEffect';
 import * as Layer from 'effect/Layer';
 import * as References from 'effect/References';
+import { actAs } from '../acting.ts';
 import { DemoApi, layerDemo } from '../demo.ts';
 import type { FixtureSet } from '../fixtures.ts';
 import { BookingIndexGate } from '../tables.ts';
@@ -66,7 +67,7 @@ export const startDemo = Effect.fn(function* (set: FixtureSet) {
 	const { fetch } = yield* Effect.provide(DemoApi, services);
 	const connection = yield* listenOnLoopback(HttpEffect.toWebHandler(fetch));
 	const client = yield* DemoApi.clientHttp(connection.url).pipe(
-		Effect.provide(FetchHttpClient.layer)
+		Effect.provide([FetchHttpClient.layer, actAs('1')])
 	);
 	const bookingIndex = yield* Effect.provide(BookingIndexGate, services);
 	return { ...connection, client, bookingIndex };

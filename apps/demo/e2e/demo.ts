@@ -25,8 +25,11 @@ const serve = async (bookings: FixtureSet, use: (demo: Demo) => Promise<void>) =
 export const open = async (
 	page: Page,
 	{ url }: Pick<Demo, 'url'>,
-	options: { readonly path?: string; readonly held?: boolean } = {}
+	options: { readonly path?: string; readonly held?: boolean; readonly person?: string } = {}
 ) => {
+	await page.addInitScript((person) => {
+		sessionStorage['person'] = person;
+	}, options.person ?? '1');
 	const gate = Promise.withResolvers<void>();
 	if (!options.held) gate.resolve();
 	await page.route(`${ORIGIN}/**`, async (route) => {

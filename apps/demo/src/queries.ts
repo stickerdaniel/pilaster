@@ -1,13 +1,14 @@
 import * as Domain from '@alchemy.run/domain';
+import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
-import { Booking, BookingStatus } from './booking.ts';
+import { Booking, BookingDetail, BookingStatus } from './booking.ts';
 import { Room, Team } from './directory.ts';
 import { BookingIndex, DirectoryIndex, Tables } from './tables.ts';
 
-const BookingRow = Schema.Struct({
+export const BookingRow = Schema.Struct({
 	...Struct.omit(Booking.fields, ['reason']),
 	room: Schema.String,
 	person: Schema.String,
@@ -24,30 +25,30 @@ const Cursor = Schema.NullOr(Schema.String);
 
 class CursorRefused extends Domain.Rejection('CursorRefused') {}
 
-const list = {
+export class BookingList extends Domain.Query('BookingList', {
 	input: { ...filter, ...sort },
 	success: BookingRow,
 	paged: true,
-	rejects: [CursorRefused]
-} as const;
-
-export class BookingList extends Domain.Query('BookingList', {
-	...list,
+	rejects: [CursorRefused],
 	waitsFor: [BookingIndex]
 }) {}
 
-export class BookingListWithoutWait extends Domain.Query('BookingListWithoutWait', list) {}
-
-export class BookingPage extends Domain.Query('BookingPage', {
+const page = {
 	input: { ...filter, ...sort, after: Cursor, take: PageSize },
 	success: Schema.Struct({
 		entries: Schema.Array(BookingRow),
 		previous: Cursor,
 		next: Cursor
 	}),
-	rejects: [CursorRefused],
+	rejects: [CursorRefused]
+} as const;
+
+export class BookingPage extends Domain.Query('BookingPage', {
+	...page,
 	waitsFor: [BookingIndex]
 }) {}
+
+export class BookingPageWithoutWait extends Domain.Query('BookingPageWithoutWait', page) {}
 
 export class BookingCount extends Domain.Query('BookingCount', {
 	input: filter,
@@ -69,6 +70,37 @@ export class BookingOptions extends Domain.Query('BookingOptions', {
 		)
 	}),
 	waitsFor: [DirectoryIndex]
+}) {}
+
+const HISTORY = {
+	BookingSubmitted: 'requested',
+	BookingChanged: 'changed',
+	BookingConfirmed: 'confirmed',
+	BookingDeclined: 'declined',
+	BookingCanceled: 'canceled',
+	BookingRemoved: 'removed'
+} as const;
+
+const HistoryEntry = Schema.Struct({
+	event: Schema.Literals(Object.values(HISTORY)),
+	person: Schema.String,
+	message: Schema.NullOr(Schema.String),
+	at: Schema.Number
+});
+export type HistoryEntry = typeof HistoryEntry.Type;
+
+export const BookingDetails = Schema.Struct({
+	...BookingRow.fields,
+	reason: Schema.String,
+	removed: Schema.Boolean,
+	history: Schema.Array(HistoryEntry)
+});
+export type BookingDetails = typeof BookingDetails.Type;
+
+export class BookingRecord extends Domain.Query('BookingRecord', {
+	input: { bookingId: Schema.String },
+	success: Schema.NullOr(BookingDetails),
+	waitsFor: [BookingDetail]
 }) {}
 
 type Filter = (typeof BookingCount)['~input'];
@@ -95,16 +127,18 @@ const compare =
 const nameIn = (table: ReadonlyMap<string, { readonly name: string }>, id: string) =>
 	table.get(id)?.name ?? '';
 
+const named = ({ rooms, persons, teams }: Tables['Service'], booking: Booking) => ({
+	...booking,
+	room: nameIn(rooms, booking.roomId),
+	person: nameIn(persons, booking.personId),
+	team: nameIn(teams, booking.teamId)
+});
+
 const matching = (tables: Tables['Service'], { search, status }: Filter): BookingRow[] => {
 	const term = search.trim().toLowerCase();
 	return [...tables.bookings.values()]
 		.filter((booking) => status === null || booking.status === status)
-		.map((booking) => ({
-			...Struct.omit(booking, ['reason']),
-			room: nameIn(tables.rooms, booking.roomId),
-			person: nameIn(tables.persons, booking.personId),
-			team: nameIn(tables.teams, booking.teamId)
-		}))
+		.map((booking) => Struct.omit(named(tables, booking), ['reason']))
 		.filter(({ room, person, team }) =>
 			[room, person, team].some((name) => name.toLowerCase().includes(term))
 		);
@@ -152,6 +186,13 @@ const readList = Effect.map(
 			}))
 );
 
+const readBookingPage = Effect.map(
+	Tables,
+	(tables) =>
+		({ after, take, ...listing }: (typeof BookingPage)['~input']) =>
+			readPage(tables, listing, after, take)
+);
+
 const pageSizes = { take: { default: 25, max: 100 } };
 
 const byName = (a: { readonly name: string }, b: { readonly name: string }) =>
@@ -159,15 +200,8 @@ const byName = (a: { readonly name: string }, b: { readonly name: string }) =>
 
 export const QueriesLive = Layer.mergeAll(
 	BookingList.toLayer(readList, pageSizes),
-	BookingListWithoutWait.toLayer(readList, pageSizes),
-	BookingPage.toLayer(
-		Effect.map(
-			Tables,
-			(tables) =>
-				({ after, take, ...listing }) =>
-					readPage(tables, listing, after, take)
-		)
-	),
+	BookingPage.toLayer(readBookingPage),
+	BookingPageWithoutWait.toLayer(readBookingPage),
 	BookingCount.toLayer(
 		Effect.map(Tables, (tables) => (filter) => Effect.sync(() => matching(tables, filter).length))
 	),
@@ -181,6 +215,28 @@ export const QueriesLive = Layer.mergeAll(
 						return cursorAt(rows, Math.floor((rows.length - 1) / take) * take - 1, listing);
 					})
 		)
+	),
+	BookingRecord.toLayer(
+		Effect.gen(function* () {
+			const tables = yield* Tables;
+			const details = yield* BookingDetail;
+			return Effect.fn(function* ({ bookingId }) {
+				const { entries } = yield* details.list(bookingId, { order: 'desc' });
+				const [latest] = entries;
+				return latest
+					? {
+							...named(tables, latest.event.booking),
+							removed: latest.event._tag === 'BookingRemoved',
+							history: entries.map(({ event, envelope }) => ({
+								event: HISTORY[event._tag],
+								person: nameIn(tables.persons, event.by),
+								message: event._tag === 'BookingDeclined' ? event.message : null,
+								at: DateTime.toEpochMillis(envelope.at)
+							}))
+						}
+					: null;
+			});
+		})
 	),
 	BookingOptions.toLayer(
 		Effect.map(

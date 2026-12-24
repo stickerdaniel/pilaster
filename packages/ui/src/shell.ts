@@ -13,6 +13,7 @@ import { Sheet, SheetContent } from './shadcn/sheet.ts';
 import { cn } from './shadcn/utils.ts';
 
 const Link = Schema.Struct({ label: Schema.String, href: Schema.String, active: Schema.Boolean });
+const Crumb = Schema.Struct({ label: Schema.String, href: Schema.String });
 
 const ShellMessage = UiSchema.TaggedEnum({
 	ToggledSidebar: {},
@@ -26,12 +27,14 @@ export const Shell = Html.component({
 		title: Schema.String,
 		home: Schema.String,
 		root: Schema.String,
+		parents: Schema.Array(Crumb),
 		page: Schema.String,
+		slow: Schema.Boolean,
 		links: Schema.Array(Link)
 	}),
 	model: Schema.Struct({ sidebar: Schema.Boolean, sheet: Schema.Boolean }),
 	message: ShellMessage,
-	slots: ['content'],
+	slots: ['content', 'panel'],
 	restore: ({ sidebar }) => ({ sidebar, sheet: false })
 }).make({
 	init: () => ({ sidebar: true, sheet: false }),
@@ -136,6 +139,22 @@ export const Shell = Html.component({
 														.class('hidden md:block')
 														.attr('aria-hidden', 'true')
 														.children(Icon(h, ChevronRightIcon, 'size-3.5')),
+													h.props.parents.flatMap(({ label, href }) => [
+														h.li
+															.key(href)
+															.children(
+																h.a
+																	.class(
+																		'rounded-sm outline-hidden transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50'
+																	)
+																	.attr('href', href)
+																	.children(label)
+															),
+														h.li
+															.key(`${href} separator`)
+															.attr('aria-hidden', 'true')
+															.children(Icon(h, ChevronRightIcon, 'size-3.5'))
+													]),
 													h.li
 														.class('truncate text-foreground')
 														.attr('aria-current', 'page')
@@ -145,8 +164,15 @@ export const Shell = Html.component({
 									),
 								h.div
 									.class('min-h-0 flex-1 overflow-y-auto scrollbar-stable select-text')
-									.attr('data-slot', 'content')
-									.children(h.slots.content)
+									.attrs({ 'data-slot': 'content', 'data-scroll': 'content' })
+									.children(h.slots.content),
+								h.slots.panel,
+								h.props.slow &&
+									h.div
+										.class(
+											'page-progress pointer-events-none absolute inset-x-0 top-0 z-50 h-0.5 bg-primary'
+										)
+										.attrs({ role: 'progressbar', 'aria-label': 'Loading page' })
 							)
 					)
 		});

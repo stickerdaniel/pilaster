@@ -16,8 +16,8 @@ const sevenPages = { ...set, bookings: set.bookings.slice(0, 175) };
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 const everything = { search: '', status: null, sortBy: 'start', descending: false } as const;
-const idsOnPage = (page: number, size = 25) =>
-	set.bookings.slice((page - 1) * size, page * size).map(({ id }) => id);
+const ofPage = (page: number, size = 25) => set.bookings.slice((page - 1) * size, page * size);
+const idsOnPage = (page: number, size?: number) => ofPage(page, size).map(({ id }) => id);
 const cursorOfPage = (page: number, size = 25) => {
 	const before = set.bookings[(page - 1) * size - 1];
 	return before ? `${before.start}:${before.id}` : null;
@@ -104,7 +104,7 @@ test('each step of a walk paints the next page before the answer and loads its w
 			yield* list.answered;
 			expect(cursors(list.inputs('BookingPage'))).toEqual([cursorOfPage(2), null].sort());
 			for (const page of [2, 3, 4, 5, 6]) {
-				yield* list.hold;
+				yield* list.hold();
 				yield* list.click(button('Go to next page'));
 				expect(list.codes()).toEqual(idsOnPage(page));
 				yield* list.answered;
@@ -140,14 +140,16 @@ test('focus and a command reload the window of page 6, and a neighbour shows its
 			yield* list.answered;
 			expect(cursors(list.inputs('BookingPage'))).toEqual(windowOf(6));
 
-			yield* list.click('Save');
+			const { id = '' } = ofPage(6).find(({ status }) => status === 'confirmed') ?? {};
+			yield* list.pick(id, 'Cancel booking');
+			yield* list.click(button('Cancel booking'));
 			yield* list.answered;
 			expect(cursors(list.inputs('BookingPage'))).toEqual(windowOf(6));
 
-			yield* list.hold;
+			yield* list.hold();
 			yield* list.click(button('Go to next page'));
 			const row = list.rows()[list.codes().indexOf(bookingId)];
-			expect(row).toMatch(/Canceled$/);
+			expect(row).toContain('Canceled');
 			yield* list.answered;
 		})
 	));
@@ -355,10 +357,10 @@ test('a failed list keeps the frame with one error row and heals after the conne
 			const list = yield* visit(demo.url);
 			yield* list.answered;
 			expect(list.rows()).toEqual(['Failed to load bookings. Trying again.']);
-			yield* list.expect(HtmlLocator.role('columnheader')).toHaveCount(7);
+			yield* list.expect(HtmlLocator.role('columnheader')).toHaveCount(8);
 			yield* list
 				.expect(Locator.inside(Locator.tag('tbody'), Locator.tag('td')))
-				.toHaveAttribute('colspan', '7');
+				.toHaveAttribute('colspan', '8');
 
 			yield* demo.restore;
 			yield* list.wait('2 seconds');

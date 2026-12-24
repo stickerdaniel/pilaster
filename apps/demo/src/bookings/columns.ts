@@ -1,38 +1,34 @@
+import type { Html } from 'effect/ui/html';
 import { Avatar, Badge, ClippedText, type BadgeVariant, type Column } from '#repo/ui';
-import type { BookingStatus } from '../booking.ts';
 import type { BookingRow } from '../queries.ts';
+import type { BookingState } from './actions.ts';
+import { dayAndTime, initialsOf } from './format.ts';
 
 export const STATUSES: Readonly<
-	Record<BookingStatus, { readonly label: string; readonly variant: BadgeVariant }>
+	Record<BookingState, { readonly label: string; readonly variant: BadgeVariant }>
 > = {
 	requested: { label: 'Requested', variant: 'warning' },
 	confirmed: { label: 'Confirmed', variant: 'success' },
 	declined: { label: 'Declined', variant: 'destructive' },
-	canceled: { label: 'Canceled', variant: 'secondary' }
+	canceled: { label: 'Canceled', variant: 'secondary' },
+	removed: { label: 'Removed', variant: 'secondary' }
 };
 
-const time = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' });
-
-const initialsOf = (name: string) => {
-	const words = name.trim().split(/\s+/);
-	return [words[0], words.length > 1 ? words.at(-1) : undefined]
-		.map((word) => Array.from(word ?? '')[0] ?? '')
-		.join('')
-		.toUpperCase();
-};
+export const StatusBadge = <Msg>(h: Html.H<Msg>, status: BookingState) =>
+	Badge(h, { variant: STATUSES[status].variant }).children(STATUSES[status].label);
 
 export const bookingColumns: ReadonlyArray<Column<BookingRow, 'start' | 'end'>> = [
 	{
 		id: 'code',
 		title: 'Code',
-		width: 90,
+		width: 80,
 		skeleton: 'text',
 		cell: (h, { code }) => ClippedText(h, code)
 	},
 	{
 		id: 'room',
 		title: 'Room',
-		width: 160,
+		width: 150,
 		skeleton: 'text',
 		cell: (h, { room }) => ClippedText(h, room)
 	},
@@ -59,25 +55,24 @@ export const bookingColumns: ReadonlyArray<Column<BookingRow, 'start' | 'end'>> 
 	{
 		id: 'start',
 		title: 'Start',
-		width: 180,
+		width: 170,
 		sort: 'start',
 		skeleton: 'text',
-		cell: (h, { start }) => ClippedText(h, time.format(start))
+		cell: (h, { start }) => ClippedText(h, dayAndTime(start))
 	},
 	{
 		id: 'end',
 		title: 'End',
-		width: 180,
+		width: 170,
 		sort: 'end',
 		skeleton: 'text',
-		cell: (h, { end }) => ClippedText(h, time.format(end))
+		cell: (h, { end }) => ClippedText(h, dayAndTime(end))
 	},
 	{
 		id: 'status',
 		title: 'Status',
 		width: 110,
 		skeleton: 'badge',
-		cell: (h, { status }) =>
-			Badge(h, { variant: STATUSES[status].variant }).children(STATUSES[status].label)
+		cell: (h, { status }) => StatusBadge(h, status)
 	}
 ];

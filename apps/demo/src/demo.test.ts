@@ -52,8 +52,8 @@ test('a story reads page 6 of the bookings', { timeout: FULL_SET_TIMEOUT }, () =
 
 	return Effect.runPromise(
 		story(
-			...[...bookingHistory(set.bookings)].map(([room, events]) =>
-				Story.given(RoomCalendar.ref(room), ...events)
+			...[...bookingHistory(set)].map(([room, events]) =>
+				Story.given(RoomCalendar.ref(room), ...events.map(({ event }) => event))
 			),
 			Story.query(BookingList, everything, manifest.B2.pages[4]?.map((id) => ({ id })) ?? [], {
 				take: 25,
@@ -239,7 +239,7 @@ test('a status change is refused once another session has made it', () =>
 				status: 'confirmed'
 			});
 
-			yield* client.DeclineBooking(second);
+			yield* client.DeclineBooking({ ...second, message: 'The room is closed.' });
 			expect(yield* Effect.flip(client.CancelBooking(second))).toMatchObject({
 				_tag: 'StatusRefused',
 				status: 'declined'
@@ -282,7 +282,10 @@ test('a list with waitsFor waits for a held projection, one without answers the 
 				.BookingList(everything, { atLeast: receipt })
 				.pipe(Effect.forkScoped);
 
-			const control = yield* client.BookingListWithoutWait(everything, { atLeast: receipt });
+			const control = yield* client.BookingPageWithoutWait(
+				{ ...everything, after: null, take: 25 },
+				{ atLeast: receipt }
+			);
 			expect(idsOf(control)).toEqual(['1', '2', '3']);
 
 			yield* Latch.open(bookingIndex);
@@ -298,7 +301,8 @@ test('a dropped reply leaves one commit, and a resend returns its receipt', () =
 			yield* dropReplyTo('SubmitBooking');
 
 			expect((yield* Effect.flip(submit))._tag).toBe('RpcClientError');
-			const committed = { stream: `RoomCalendar/${roomId}`, version: 2 };
+			const seeded = bookingHistory(three).get(roomId)?.length ?? 0;
+			const committed = { stream: `RoomCalendar/${roomId}`, version: seeded + 1 };
 			expect(yield* client.BookingCount(everything, { atLeast: committed })).toBe(4);
 			expect(yield* submit).toMatchObject(committed);
 			expect(yield* client.BookingCount(everything)).toBe(4);

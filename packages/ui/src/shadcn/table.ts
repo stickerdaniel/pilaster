@@ -12,7 +12,7 @@ export const Table = <Msg>(h: Html.H<Msg>, options: ClassOption & { readonly con
 		.forward((table) =>
 			h.div
 				.class(cn('relative w-full overflow-x-auto', options.container))
-				.attr('data-slot', 'table-container')
+				.attrs({ 'data-slot': 'table-container', 'data-scroll': 'table' })
 				.children(table)
 		);
 

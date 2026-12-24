@@ -19,6 +19,7 @@ const routes = {
 			cursor: Schema.optional(Schema.String)
 		}
 	}),
+	Booking: Route.make('/bookings/:id', { params: { id: Schema.String } }),
 	NotFound: Route.make('/*')
 };
 
