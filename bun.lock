@@ -29,6 +29,7 @@
         "effect": "4.2.1",
       },
       "devDependencies": {
+        "@admin-panel/harness": "workspace:*",
         "@playwright/test": "1.66.0",
         "@tailwindcss/vite": "4.3.5",
         "tailwindcss": "4.3.5",
@@ -59,6 +60,10 @@
     },
     "packages/harness": {
       "name": "@admin-panel/harness",
+      "dependencies": {
+        "@admin-panel/core": "workspace:*",
+        "effect": "4.2.1",
+      },
     },
     "packages/source-domain": {
       "name": "@admin-panel/source-domain",

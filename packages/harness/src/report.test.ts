@@ -1,0 +1,111 @@
+import { readFileSync } from 'node:fs';
+import { expect, test } from 'vitest';
+import { compare } from './compare.ts';
+import { htmlReport } from './html.ts';
+import { terminalReport } from './terminal.ts';
+import { action, caseOf, described, field, refused, screen } from './testing/desk.ts';
+
+const HOSTILE = '<img src=x onerror=alert(1)>';
+
+const run = compare({
+	old: [
+		described(screen(), { state: 'open' }),
+		described(screen({ fields: [field('fee')] }), { person: 'Guest' }),
+		described(refused(), { person: 'Nobody' }),
+		described(screen(), { person: 'Alone' }),
+		{ case: null }
+	],
+	new: [
+		described(screen({ actions: [action('Lend')] }), { state: 'open' }),
+		described(screen({ fields: [field('fee', { title: HOSTILE })] }), { person: 'Guest' }),
+		described(refused(), { person: 'Nobody' })
+	],
+	explanations: [
+		{
+			cause: 'The fee has a new name.',
+			cases: {},
+			place: 'field fee, title',
+			old: 'fee',
+			new: HOSTILE
+		},
+		{ cause: 'Nobody closes loans.', cases: {}, place: 'action Close', old: 'runs', new: 'absent' }
+	]
+});
+
+const partsOf = (report: string) =>
+	[
+		'1 open difference, 1 case not compared, 1 unreadable entry, 1 explanation without a difference.',
+		'Open differences',
+		'action Lend',
+		'Cases not compared',
+		'the new admin lacks this case',
+		'Entries that cannot be read',
+		'entry 5 of the old admin',
+		'Explanations without a difference',
+		'Nobody closes loans.',
+		'Intended differences',
+		'The fee has a new name.'
+	].map((part) => report.lastIndexOf(part));
+
+test('both reports say everything a run has found, counts first and open differences on top', () => {
+	for (const report of [terminalReport(run), htmlReport(run)]) {
+		const places = partsOf(report);
+		expect(places).not.toContain(-1);
+		expect(places).toEqual(places.toSorted((a, b) => a - b));
+	}
+});
+
+test('a line in the terminal names effect, case, place and both values', () => {
+	const line = terminalReport(run)
+		.split('\n')
+		.find((text) => text.includes('action Lend'));
+	expect(line?.split(/\s{2,}/)).toEqual([
+		'Opens',
+		'Loans',
+		'Clerk',
+		'List',
+		'open',
+		'action Lend',
+		'absent',
+		'runs'
+	]);
+});
+
+test('a long value stays whole in the terminal, and no value can steer it', () => {
+	const names = Array.from({ length: 40 }, (_, index) => `item-${index}`);
+	const report = terminalReport(
+		compare({
+			old: [described(screen({ fields: [field('item')] }))],
+			new: [described(screen({ fields: [field('item', { choices: [...names, '\u001b[2J'] })] }))]
+		})
+	);
+	for (const name of names) expect(report).toMatch(new RegExp(`${name}(,|$)`, 'm'));
+	expect(report).not.toContain('\u001b');
+});
+
+test('the page runs no script, asks for nothing and shows a value as text', () => {
+	const page = htmlReport(run);
+	expect(page).toContain('&lt;img src=x onerror=alert(1)&gt;');
+	expect(page).not.toMatch(/<(script|img|link|iframe)/);
+	expect(page).not.toMatch(/(src|href)="|url\(|@import/);
+});
+
+test('an empty run and an equal one do not read alike', () => {
+	const equal = compare({
+		old: [{ case: caseOf(), description: screen() }],
+		new: [described(screen())]
+	});
+	expect(terminalReport(equal)).toContain('Both admins show the same in every case.');
+	expect(terminalReport(compare({ old: [], new: [] }))).toContain('No case was compared.');
+});
+
+test('the page wears the colours of the panel', () => {
+	const themeUrl = new URL('../../ui/src/theme.css', import.meta.url);
+	const theme = readFileSync(themeUrl, 'utf8');
+	const page = htmlReport(run);
+	const colours = [...page.matchAll(/^\s*(--[\w-]+: (?:oklch|color-mix)\(.*;)$/gm)].map(
+		([, line]) => line ?? ''
+	);
+	expect(colours.length).toBeGreaterThan(15);
+	expect(colours.filter((line) => !theme.includes(line))).toEqual([]);
+});
