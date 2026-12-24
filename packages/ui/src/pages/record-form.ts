@@ -16,7 +16,7 @@ import {
 import { fitted, followersOf, ReadChoices, type Choices } from '#repo/fields';
 import { Run } from '../action/run.ts';
 import { Surface } from '../action/surface.ts';
-import { FocusFirstInput } from '../focus.ts';
+import { FocusFirstInput, FocusInput } from '../focus.ts';
 import {
 	accessIn,
 	changedIn,
@@ -71,7 +71,13 @@ const FormModel = Schema.Struct({
 	labels: Texts,
 	help: Texts,
 	notes: Schema.Record(Schema.String, Names),
-	problems: Schema.Array(Schema.Struct({ inputs: Names, message: Schema.String })),
+	problems: Schema.Array(
+		Schema.Struct({
+			inputs: Names,
+			message: Schema.String,
+			theirs: Schema.optional(Schema.Boolean)
+		})
+	),
 	writable: Names,
 	told: Names,
 	waiting: Names,
@@ -105,6 +111,7 @@ export const recordFormOf = (kit: Kit) => {
 		ChangedProps: {},
 		LoadedChoices: {},
 		Typed: { input: Schema.String, draft: Schema.String, label: Schema.String },
+		TookTheirs: { inputs: Names, focus: Schema.String },
 		ToggledAgain: { again: Schema.Boolean },
 		Submitted: {},
 		Answered: { answer: Answer },
@@ -129,8 +136,7 @@ export const recordFormOf = (kit: Kit) => {
 		const action = actionIn(model);
 		const entries = action ? entriesOf(kit, action) : [];
 		const record = model.row?.record ?? null;
-		const newest = model.newest?.record ?? null;
-		const found = accessIn(kit, entries, model.drafts, model.seen.person, record, newest);
+		const found = accessIn(kit, entries, model.drafts, model.seen.person, model.row, model.newest);
 		const access = found.now;
 		const open = openIn(entries, access);
 		const before = draftsOf(entries, record);
@@ -333,6 +339,26 @@ export const recordFormOf = (kit: Kit) => {
 		return settle({ ...typed, writable: writableIn(typed, viewOf(model).lost) }, results);
 	};
 
+	const takeTheirs = (
+		model: FormModel,
+		results: Component.KeyedResults<typeof ReadChoices>,
+		taken: readonly string[]
+	) => {
+		const action = actionIn(model);
+		const { before, lost } = viewOf(model);
+		const labels = model.row ? labelsOf(model.row) : {};
+		const pick = (from: Labels) => Object.fromEntries(taken.map((id) => [id, from[id] ?? '']));
+		const followers = action ? taken.flatMap((id) => followersOf(kit.inputs(action), id)) : [];
+		const next = {
+			...model,
+			drafts: { ...model.drafts, ...pick(before) },
+			labels: { ...model.labels, ...pick(labels) },
+			waiting: [...new Set([...model.waiting, ...followers])].filter((id) => !taken.includes(id)),
+			problems: model.problems.filter(({ inputs }) => !inputs.some((id) => taken.includes(id)))
+		};
+		return settle({ ...next, writable: writableIn(next, lost) }, results);
+	};
+
 	const nameOf = ({ row, seen }: FormModel) =>
 		row ? kit.titleOf(row, seen.person) : `The ${noun.one}`;
 
@@ -379,7 +405,7 @@ export const recordFormOf = (kit: Kit) => {
 		const action = actionIn(model);
 		const idle = follow({ ...model, run: Run.Idle() }, $.props);
 		if (!action) return $.set(idle);
-		const { open, changed } = viewOf(idle);
+		const { open, changed, before } = viewOf(idle);
 		const { row, newest } = idle;
 		const isOpen = (input: string) => open.some(({ field: { id } }) => id === input);
 		return Answer.match(answer, {
@@ -389,7 +415,7 @@ export const recordFormOf = (kit: Kit) => {
 				const record = action.removes ? null : { ...action.sets, ...reported };
 				const labels = isForm(action) ? model.labels : {};
 				const title = reported
-					? kit.titleOf({ record: { ...row?.record, ...reported }, labels }, model.seen.person)
+					? kit.titleOf({ ...row, record: { ...row?.record, ...reported }, labels }, model.seen.person)
 					: nameOf(model);
 				const done =
 					action === kit.create ? 'created' : action === kit.update ? 'saved' : doneWith(action);
@@ -414,7 +440,7 @@ export const recordFormOf = (kit: Kit) => {
 				const now = current ? { ...newest?.record, ...current } : null;
 				const veil = kit.veilOf(
 					model.seen.person,
-					[row?.record, newest?.record, now].filter((state) => state != null),
+					[row, newest, newest && now && { ...newest, record: now }].flatMap((state) => state ?? []),
 					refused
 				);
 				const label = (field: string, id: string) =>
@@ -426,7 +452,10 @@ export const recordFormOf = (kit: Kit) => {
 								: undefined) ??
 							id
 					);
-				const problems = problemsOf(action, veil.over(refused), { label }).map(({ at, text }) => ({
+				const shown = (field: string, value: unknown) =>
+					kit.field(field).text({ value: value as never, label: label(field, String(value)) });
+				const about = { label, shown };
+				const problems = problemsOf(action, veil.over(refused), about).map(({ at, text }) => ({
 					inputs: at.filter(isOpen),
 					message: veil.told(
 						text,
@@ -456,7 +485,10 @@ export const recordFormOf = (kit: Kit) => {
 							writable: idle.writable,
 							drafts: { ...fresh.drafts, ...Object.fromEntries(mine(model.drafts)) },
 							labels: { ...fresh.labels, ...Object.fromEntries(mine(model.labels)) },
-							problems
+							problems: problems.map((problem) => ({
+								...problem,
+								theirs: problem.inputs.some((id) => fresh.drafts[id] !== before[id])
+							}))
 						},
 						$.queries.choices
 					)
@@ -507,6 +539,10 @@ export const recordFormOf = (kit: Kit) => {
 			},
 			Typed: ($, typed) =>
 				type(follow({ ...$.model, run: Run.Idle() }, $.props), $.queries.choices, typed),
+			TookTheirs: ($, { inputs, focus }) =>
+				$.set(takeTheirs($.model, $.queries.choices, inputs)).run(
+					FocusInput.make({ ref: Fields, id: focus }).pipe(Command.asNoop)
+				),
 			ToggledAgain: ($, { again }) => $.evolve({ again: () => again }),
 			Submitted: ($) => submit($, $.model),
 			Answered: ($, { answer }) => answered($, answer),
@@ -552,6 +588,14 @@ export const recordFormOf = (kit: Kit) => {
 					help: isLost ? undefined : help[id],
 					reserved: isLost ? undefined : notes[id],
 					error: noted === id ? problem?.message : undefined,
+					remedy:
+						noted === id && problem?.theirs && !busy
+							? {
+									label: 'Use their value',
+									name: `Use their value for ${field.title.toLowerCase()}`,
+									onPress: FormMessage.TookTheirs({ inputs: problem.inputs, focus: h.id(id) })
+								}
+							: undefined,
 					invalid: problem !== undefined,
 					describedBy: noted && noteOf(h.id(noted)),
 					onChange: (draft, label = '') => FormMessage.Typed({ input: id, draft, label })
@@ -566,7 +610,10 @@ export const recordFormOf = (kit: Kit) => {
 					row !== null &&
 					(removed
 						? Badge(h, { variant: 'secondary' }).children('Removed')
-						: kit.badgeOf(h, { ...newest?.record, ...now }, seen.person))
+						: kit.isArchived({ ...newest?.record, ...now })
+							? Badge(h, { variant: 'secondary' }).children('Archived')
+							: newest &&
+								kit.badgeOf(h, { ...newest, record: { ...newest.record, ...now } }, seen.person))
 			];
 			const shape = action ? kit.shapeOf(action) : 'dialog';
 			const text = framed || !row || !action ? '' : kit.textOf(action, row, seen.person);

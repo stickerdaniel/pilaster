@@ -9,6 +9,7 @@ import * as Result from 'effect/Result';
 import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
+import * as Struct from 'effect/Struct';
 import { Command, Query, UiSchema } from 'effect/ui';
 import * as Admin from '#repo/core';
 import { untilAnswered } from '../action/run.ts';
@@ -68,12 +69,10 @@ const filteredFields = ({ schema, filters }: Admin.AnyResource) => ({
 const rowFields = (resource: Admin.AnyResource) => {
 	const actions = Admin.actionsOf(resource).filter(({ on }) => on);
 	return {
-		record: resource.schema,
+		record: Schema.Struct(Struct.map(resource.schema.fields, Schema.optionalKey)),
+		withheld: Schema.optional(Schema.Array(Schema.String)),
 		labels: Schema.Record(Schema.String, Schema.String),
-		available: Admin.Available(
-			actions.map(({ actionName }) => actionName),
-			Schema.Union(actions.flatMap(({ command }) => command.rejects))
-		)
+		available: Admin.AvailableIn(actions)
 	};
 };
 
@@ -228,7 +227,7 @@ const buildQueries = <R extends Admin.AnyResource>(resource: R) => {
 
 	class Follow extends Context.Service<
 		Follow,
-		{ readonly record: (id: string, known: Admin.RecordOf<R['schema']>) => Stream.Stream<never> }
+		{ readonly record: (id: string, known: Admin.Found<R>) => Stream.Stream<never> }
 	>()(`${name}/Follow`) {}
 
 	const relations = relationsOf(resource);
@@ -251,7 +250,7 @@ const buildQueries = <R extends Admin.AnyResource>(resource: R) => {
 					return found ? Effect.succeed(found) : whileSignedIn(source.get(id));
 				});
 			const follow: Follow['Service']['record'] = (id, known) => {
-				let shown: Admin.RecordOf<R['schema']> | undefined = known;
+				let shown: Admin.Found<R> | undefined = known;
 				const changes = Stream.suspend(() => {
 					const first = shown;
 					shown = undefined;
