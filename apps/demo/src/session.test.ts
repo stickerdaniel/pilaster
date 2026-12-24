@@ -69,6 +69,8 @@ test('a member has no way to create a booking, and one sent by hand changes noth
 			const linked = yield* visit(url, { person: '6', url: '/bookings/new' });
 			yield* linked.answered;
 			yield* linked.expect(surface).toBeAbsent();
+			const opened = linked.root.frames().filter((frame) => frame.includes('Create another'));
+			expect(opened).toEqual([]);
 			expect(linked.history.current().url).toBe('/bookings');
 
 			const office = yield* visit(url, { url: '/bookings/new' });
@@ -158,6 +160,9 @@ test('a session that ends at the save keeps the input, and the same person saves
 			yield* session.expect(reason).toHaveValue('Pitch rehearsal');
 			const record = client.BookingRecord({ bookingId: target.id });
 			expect((yield* record)?.revision).toBe(1);
+			yield* Effect.repeat(session.wait('2 seconds'), { times: 15 });
+			yield* session.expect(Locator.text('No answer yet')).toBeAbsent();
+			yield* session.expect(Locator.text('No answer from the server')).toBeAbsent();
 
 			yield* session.click(button(`Sign in as ${nameOf('4')}`));
 			yield* session.answered;
