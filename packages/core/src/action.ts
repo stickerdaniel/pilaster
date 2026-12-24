@@ -1,0 +1,224 @@
+import type * as Result from 'effect/Result';
+import * as Schema from 'effect/Schema';
+import * as SchemaAST from 'effect/SchemaAST';
+import * as Struct from 'effect/Struct';
+import type { UnionToIntersection } from 'effect/Types';
+import { declare, refuse, repeatedIn } from './declare.ts';
+import { fieldOf, wordsOf, type Field } from './field.ts';
+import type { FieldOf, Label, RecordOf, RecordSchema } from './record.ts';
+import { checkCarries, type Carries, type Command, type Right } from './right.ts';
+import type { Shape } from './shape.ts';
+
+export const CommandId = { _tag: 'CommandId' } as const;
+type CommandId = typeof CommandId;
+
+export type InputOf<C extends Command> = Omit<C['Type'], '_tag'>;
+type InputName<C extends Command> = Extract<Exclude<keyof C['fields'], '_tag'>, string>;
+export type RejectionOf<C extends Command> = C['rejects'][number]['Type'];
+
+type ChangeOf<S> = S extends RecordSchema ? Partial<S['Type']> : Record<never, never>;
+
+type FieldWith<S, Value> = {
+	[F in FieldOf<S>]: RecordOf<S> extends { readonly [K in F]: Value } ? F : never;
+}[FieldOf<S>];
+
+type GivenFor<C extends Command, S> = {
+	readonly [K in InputName<C>]?:
+		CommandId | (K extends keyof C['Type'] ? FieldWith<S, C['Type'][K]> : never);
+};
+
+type AskedName<C extends Command, G> = Exclude<InputName<C>, keyof G>;
+type GroupName<C extends Command, G> = {
+	[K in AskedName<C, G>]: C['fields'][K] extends { readonly fields: Schema.Struct.Fields }
+		? K
+		: never;
+}[AskedName<C, G>];
+type ValuesOf<C extends Command, K> = Pick<C['Type'], Extract<K, keyof C['Type']>>;
+type Grouped<C extends Command, G> = UnionToIntersection<
+	ValuesOf<C, GroupName<C, G>>[keyof ValuesOf<C, GroupName<C, G>>]
+>;
+
+export type Asked<C extends Command, G> = Partial<
+	ValuesOf<C, Exclude<AskedName<C, G>, GroupName<C, G>>> &
+		([GroupName<C, G>] extends [never] ? unknown : Grouped<C, G>)
+>;
+type AskedField<C extends Command, G> = Extract<keyof Asked<C, G>, string>;
+
+interface Refusal<Rejection, Input extends string> {
+	readonly at?: readonly Input[];
+	readonly text: { text(rejection: Rejection): string }['text'];
+}
+
+interface ActionOptions<
+	C extends Command,
+	R extends Right,
+	S extends RecordSchema | undefined,
+	G,
+	B extends string
+> {
+	readonly command: C;
+	readonly right: R & Carries<C, R>;
+	readonly title: string;
+	readonly submit?: string;
+	readonly dismiss?: string;
+	readonly danger?: boolean;
+	readonly on?: S;
+	readonly selection?: S extends RecordSchema ? boolean : never;
+	readonly given?: G & { readonly [K in Exclude<keyof G, InputName<C>>]: never };
+	readonly shows?: ReadonlyArray<FieldOf<S>>;
+	readonly sections?: Readonly<Record<string, ReadonlyArray<AskedField<C, G>>>>;
+	readonly shape?: Shape | 'auto';
+	readonly when?: {
+		readonly [F in FieldOf<S>]?: ReadonlyArray<RecordOf<S>[F & keyof RecordOf<S>]>;
+	};
+	readonly blockedBy?: readonly B[];
+	readonly sets?: ChangeOf<S>;
+	readonly removes?: boolean;
+	readonly text?: { text(record: RecordOf<S>, label: Label<S>): string }['text'];
+	readonly refusals?: {
+		readonly [Tag in C['rejects'][number]['Type']['_tag']]?: Refusal<
+			Extract<RejectionOf<C>, { readonly _tag: Tag }>,
+			AskedField<C, G>
+		>;
+	};
+}
+
+export interface AnyAction {
+	readonly kind: 'Action';
+	readonly actionName: string;
+	readonly command: Command;
+	readonly right: Right;
+	readonly title: string;
+	readonly submit: string;
+	readonly dismiss: string;
+	readonly danger: boolean;
+	readonly on: RecordSchema | undefined;
+	readonly selection: boolean;
+	readonly given: { readonly [input in string]?: string | CommandId };
+	readonly shows: readonly string[];
+	readonly sections: Readonly<Record<string, readonly string[]>>;
+	readonly shape: Shape | 'auto' | undefined;
+	readonly when: { readonly [field in string]?: readonly unknown[] };
+	readonly blockedBy: readonly string[];
+	readonly sets: object;
+	readonly removes: boolean;
+	readonly text: ((record: never, label: never) => string) | undefined;
+	readonly refusals: { readonly [tag in string]?: Refusal<never, string> };
+}
+
+interface ActionClass<
+	Name extends string,
+	C extends Command,
+	R extends Right,
+	S extends RecordSchema | undefined,
+	G extends AnyAction['given'],
+	B extends string
+> extends AnyAction {
+	new (_: never): object;
+	readonly actionName: Name;
+	readonly command: C;
+	readonly right: R;
+	readonly on: S;
+	readonly given: G;
+	readonly blockedBy: readonly B[];
+	readonly sets: ChangeOf<S>;
+	readonly text: ((record: RecordOf<S>, label: Label<S>) => string) | undefined;
+}
+
+export const Action = <
+	const Name extends string,
+	C extends Command,
+	R extends Right = never,
+	S extends RecordSchema | undefined = undefined,
+	const G extends GivenFor<C, S> = Record<never, never>,
+	const B extends RejectionOf<C>['_tag'] = never
+>(
+	actionName: Name,
+	options: ActionOptions<C, R, S, G, B>
+): ActionClass<Name, C, R, S, G, B> => {
+	const action = declare({
+		kind: 'Action' as const,
+		actionName,
+		command: options.command,
+		right: options.right,
+		title: options.title,
+		submit: options.submit ?? options.title,
+		dismiss: options.dismiss ?? 'Cancel',
+		danger: options.danger ?? false,
+		on: options.on as S,
+		selection: options.selection ?? false,
+		given: (options.given ?? {}) as G,
+		shows: options.shows ?? [],
+		sections: options.sections ?? {},
+		shape: options.shape,
+		when: options.when ?? {},
+		blockedBy: options.blockedBy ?? [],
+		sets: (options.sets ?? {}) as ChangeOf<S>,
+		removes: options.removes ?? false,
+		text: options.text,
+		refusals: options.refusals ?? {}
+	});
+	checkAction(action);
+	return action;
+};
+
+const isGroup = (
+	schema: Schema.Constraint
+): schema is Schema.Constraint & { readonly fields: Schema.Struct.Fields } => 'fields' in schema;
+
+const askedOf = ({ command, given }: AnyAction) =>
+	Object.entries(command.fields).filter(([name]) => name !== '_tag' && !(name in given));
+
+export const checkAction = (action: AnyAction) => {
+	const { command, right } = action;
+	checkCarries(command, right);
+	const twice = repeatedIn(
+		askedOf(action).flatMap(([id, schema]) => (isGroup(schema) ? Object.keys(schema.fields) : [id]))
+	);
+	if (twice) refuse(`Two inputs of ${command.tag} are named ${twice}`);
+};
+
+export const inputsOf = (action: AnyAction, record: RecordSchema): readonly Field[] => {
+	const input = (id: string, schema: Schema.Constraint) =>
+		fieldOf(id, ...[schema, record.fields[id]].filter((found) => found !== undefined));
+	return askedOf(action).flatMap(([id, schema]) => {
+		if (isGroup(schema))
+			return Object.entries(schema.fields).map(([inner, field]) => input(inner, field));
+		const asked = input(id, schema);
+		return [{ ...asked, optional: asked.optional || SchemaAST.isOptional(schema.ast) }];
+	});
+};
+
+export const inputOf = <A extends AnyAction>(
+	action: A,
+	from: {
+		readonly record: RecordOf<A['on']>;
+		readonly typed: Asked<A['command'], A['given']>;
+		readonly commandId: string;
+	}
+) => {
+	const record = new Map<string, unknown>(Object.entries(from.record ?? {}));
+	const typedIn = (names: readonly string[]) =>
+		Object.fromEntries(Object.entries(from.typed).filter(([id]) => names.includes(id)));
+	const entries: ReadonlyArray<readonly [string, unknown]> = [
+		...askedOf(action).flatMap(([id, schema]): ReadonlyArray<readonly [string, unknown]> =>
+			isGroup(schema) ? [[id, typedIn(Object.keys(schema.fields))]] : Object.entries(typedIn([id]))
+		),
+		...Object.entries(action.given).map(
+			([id, source]) =>
+				[id, typeof source === 'string' ? record.get(source) : from.commandId] as const
+		)
+	];
+	const schema = Schema.toType(Schema.Struct(Struct.omit(action.command.fields, ['_tag'])));
+	return Schema.decodeUnknownResult(schema)(Object.fromEntries(entries), {
+		errors: 'all'
+	}) as Result.Result<InputOf<A['command']>, Schema.SchemaError>;
+};
+
+export const refusalText = (action: AnyAction, rejection: { readonly _tag: string }) => {
+	const refusal: Refusal<never, string> | undefined = action.refusals[rejection._tag];
+	return {
+		at: refusal?.at ?? [],
+		text: refusal?.text(rejection as never) ?? wordsOf(rejection._tag)
+	};
+};

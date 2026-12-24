@@ -1,0 +1,62 @@
+import { expect, test } from 'vitest';
+import * as Admin from './index.ts';
+import { Lending, Loans } from './testing/loans.ts';
+
+const staff = { staff: true };
+const guest = { staff: false };
+
+test.each([
+	['a guest', guest, 'open', 'hidden'],
+	['a guest', guest, 'returned', 'hidden'],
+	['a member of staff', staff, 'open', 'open'],
+	['a member of staff', staff, 'returned', 'readOnly']
+] as const)('for %s the fee of a loan is right by its state', (_, person, state, access) => {
+	expect(Admin.accessOf(Loans, 'fee', { person, values: { state } })).toBe(access);
+});
+
+test('a field without a rule is open', () => {
+	expect(Admin.accessOf(Loans, 'note', { person: guest, values: {} })).toBe('open');
+});
+
+const form = (person: typeof staff, state: 'open' | 'returned', choices = {}) => {
+	const screen = Admin.screenOf(Lending, Loans, {
+		on: Loans.create,
+		person,
+		values: { state },
+		choices
+	});
+	return screen._tag === 'Screen' ? screen.fields : [];
+};
+
+test('a form shows its inputs with what the schema says about them', () => {
+	const input = { placement: 'main', access: 'open', optional: false, sortable: false };
+	const plain = { ...input, relation: null, choices: [] };
+	expect(form(staff, 'open', { itemId: ['1', '2'] })).toEqual([
+		{
+			...input,
+			id: 'itemId',
+			title: 'Item',
+			kind: 'relation',
+			relation: 'Items',
+			choices: ['1', '2']
+		},
+		{ ...plain, id: 'copies', title: 'Copies', kind: 'number' },
+		{ ...plain, id: 'fee', title: 'Late fee', kind: 'money', placement: 'Costs', optional: true },
+		{ ...plain, id: 'note', title: 'Note', kind: 'text' }
+	]);
+});
+
+test('a form follows the person and the typed values', () => {
+	const fee = (person: typeof staff, state: 'open' | 'returned') =>
+		form(person, state).find(({ id }) => id === 'fee')?.access;
+	expect([fee(guest, 'open'), fee(staff, 'open'), fee(staff, 'returned')]).toEqual([
+		undefined,
+		'open',
+		'readOnly'
+	]);
+});
+
+test('an action the source says nothing about is absent', () => {
+	const screen = Admin.screenOf(Lending, Loans, { on: 'list', person: staff, values: {} });
+	expect(screen).toMatchObject({ actions: [{ name: 'Lend', availability: 'absent' }] });
+});

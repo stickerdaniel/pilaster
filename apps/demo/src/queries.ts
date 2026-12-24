@@ -4,6 +4,7 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
+import { ActingPerson } from './acting.ts';
 import { Booking, BookingDetail, BookingStatus } from './booking.ts';
 import { Room, Team } from './directory.ts';
 import { BookingIndex, DirectoryIndex, Tables } from './tables.ts';
@@ -26,6 +27,7 @@ const Cursor = Schema.NullOr(Schema.String);
 class CursorRefused extends Domain.Rejection('CursorRefused') {}
 
 export class BookingList extends Domain.Query('BookingList', {
+	middleware: [ActingPerson],
 	input: { ...filter, ...sort },
 	success: BookingRow,
 	paged: true,
@@ -34,6 +36,7 @@ export class BookingList extends Domain.Query('BookingList', {
 }) {}
 
 const page = {
+	middleware: [ActingPerson],
 	input: { ...filter, ...sort, after: Cursor, take: PageSize },
 	success: Schema.Struct({
 		entries: Schema.Array(BookingRow),
@@ -51,18 +54,21 @@ export class BookingPage extends Domain.Query('BookingPage', {
 export class BookingPageWithoutWait extends Domain.Query('BookingPageWithoutWait', page) {}
 
 export class BookingCount extends Domain.Query('BookingCount', {
+	middleware: [ActingPerson],
 	input: filter,
 	success: Schema.Int,
 	waitsFor: [BookingIndex]
 }) {}
 
 export class BookingLastPage extends Domain.Query('BookingLastPage', {
+	middleware: [ActingPerson],
 	input: { ...filter, ...sort, take: PageSize },
 	success: Cursor,
 	waitsFor: [BookingIndex]
 }) {}
 
 export class BookingOptions extends Domain.Query('BookingOptions', {
+	middleware: [ActingPerson],
 	success: Schema.Struct({
 		rooms: Schema.Array(Room),
 		persons: Schema.Array(
@@ -107,6 +113,7 @@ export const BookingDetails = Schema.Struct({
 export type BookingDetails = typeof BookingDetails.Type;
 
 export class BookingRecord extends Domain.Query('BookingRecord', {
+	middleware: [ActingPerson],
 	input: { bookingId: Schema.String },
 	success: Schema.NullOr(BookingDetails),
 	waitsFor: [BookingDetail]

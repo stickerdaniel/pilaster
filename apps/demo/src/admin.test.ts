@@ -1,0 +1,156 @@
+import * as Equal from 'effect/Equal';
+import * as Option from 'effect/Option';
+import * as Result from 'effect/Result';
+import * as Schema from 'effect/Schema';
+import { expect, test } from 'vitest';
+import * as Admin from '#repo/core';
+import { DemoAdmin } from './admin.ts';
+import type { Booking } from './booking.ts';
+import { ACTIONS, mainActionsOf } from './bookings/actions.ts';
+import { Bookings, Cancel, Confirm, Create, Decline, Edit, Remove } from './bookings/Bookings.ts';
+import { AppRoute } from './routes.ts';
+
+const booking: Booking = {
+	id: 'b1',
+	code: 'BK-1',
+	roomId: 'r1',
+	personId: 'p1',
+	teamId: 't1',
+	reason: 'Planning',
+	status: 'requested',
+	start: 1_000,
+	end: 2_000,
+	revision: 3
+};
+
+const availableFor = (record: Booking) =>
+	Object.fromEntries(
+		Admin.actionsOf(Bookings).map((action) => [
+			action.actionName,
+			Admin.stateAvailability(action, record)
+		])
+	);
+
+const pageOf = (record: Booking) =>
+	Admin.screenOf(DemoAdmin, Bookings, {
+		on: 'detail',
+		person: { id: 'p1' },
+		values: record,
+		available: availableFor(record)
+	});
+
+test('two states of one booking yield different screens, and one state yields equal ones', () => {
+	const requested = pageOf(booking);
+	expect(Equal.equals(requested, pageOf({ ...booking }))).toBe(true);
+	expect(Equal.equals(requested, pageOf({ ...booking, status: 'confirmed' }))).toBe(false);
+});
+
+test('a screen survives as JSON', () => {
+	const codec = Schema.fromJsonString(Admin.Description);
+	const page = pageOf(booking);
+	const restored = Schema.decodeUnknownSync(codec)(Schema.encodeSync(codec)(page));
+	expect(Equal.equals(restored, page)).toBe(true);
+});
+
+test('each state offers the actions of the hand-written page', () => {
+	const main = { Confirm: 'confirm', Decline: 'decline', Cancel: 'cancel' };
+	for (const status of ['requested', 'confirmed', 'declined', 'canceled'] as const) {
+		const available = availableFor({ ...booking, status });
+		const offered = Object.entries(main).flatMap(([name, action]) =>
+			available[name]?._tag === 'Open' ? [action] : []
+		);
+		expect(offered).toEqual(mainActionsOf({ status }));
+		expect([available.Remove?._tag, available.Edit?._tag]).toEqual(['Open', 'Open']);
+	}
+});
+
+test('each action opens in the shape of the hand-written page', () => {
+	const shapes = [Confirm, Decline, Cancel, Remove, Create, Edit].map((action) =>
+		Admin.shapeFor(DemoAdmin, Bookings, action)
+	);
+	const { confirm, decline, cancel, remove } = ACTIONS;
+	expect(shapes).toEqual([
+		...[confirm, decline, cancel, remove].map(({ shape }) => shape),
+		'panel',
+		'panel'
+	]);
+	expect(Admin.shapeLines(DemoAdmin)).toEqual([]);
+});
+
+test('the form shows the fields of the hand-written form', () => {
+	const fieldsOf = (on: Admin.AnyAction) => {
+		const screen = Admin.screenOf(DemoAdmin, Bookings, {
+			on,
+			person: { id: 'p1' },
+			values: booking
+		});
+		return screen._tag === 'Screen'
+			? screen.fields.map(({ title, access, optional }) => [title, access, optional])
+			: [];
+	};
+	const others = [
+		['Person', 'open', false],
+		['Team', 'open', false],
+		['Start', 'open', false],
+		['End', 'open', false],
+		['Code', 'open', true],
+		['Reason', 'open', true]
+	];
+	expect(fieldsOf(Create)).toEqual([['Room', 'open', false], ...others]);
+	expect(fieldsOf(Edit)).toEqual([['Room', 'readOnly', false], ...others]);
+	expect(fieldsOf(Decline)).toEqual([['Reason', 'open', false]]);
+});
+
+test('the command gets what the record gives and what the person typed', () => {
+	const { roomId, personId, teamId, start, end } = booking;
+	const typed = { personId, teamId, start, end, code: '', reason: '' };
+	const inputs = [
+		Result.getOrThrow(
+			Admin.inputOf(Create, { record: undefined, typed: { roomId, ...typed }, commandId: 'c1' })
+		),
+		Result.getOrThrow(
+			Admin.inputOf(Edit, { record: booking, typed: { end: 3_000 }, commandId: 'c1' })
+		),
+		Result.getOrThrow(
+			Admin.inputOf(Decline, { record: booking, typed: { message: 'Closed' }, commandId: 'c1' })
+		)
+	];
+	expect(inputs).toEqual([
+		{ bookingId: 'c1', roomId, ...typed },
+		{ bookingId: 'b1', roomId, revision: 3, changes: { end: 3_000 } },
+		{ bookingId: 'b1', roomId, message: 'Closed' }
+	]);
+	const refused = Admin.inputOf(Decline, {
+		record: booking,
+		typed: { message: '' },
+		commandId: 'c1'
+	});
+	expect(Result.isFailure(refused)).toBe(true);
+});
+
+test('a refusal stands at the inputs it is about, and one without a text still says what happened', () => {
+	expect(Admin.refusalText(Create, { _tag: 'CodeTaken' })).toEqual({
+		at: ['code'],
+		text: 'Another booking has this code.'
+	});
+	expect(Admin.refusalText(Confirm, { _tag: 'StatusRefused' })).toEqual({
+		at: [],
+		text: 'Status refused'
+	});
+});
+
+test.each([
+	'',
+	'search=amber+studio',
+	'status=confirmed&page_size=50',
+	'sort=end.desc',
+	'page=3&cursor=1800000000000%3Ab7',
+	'page=abc&page_size=7&sort=name.up&status=x&color=red'
+])('the address "%s" means what it means today', (query) => {
+	const route = Option.getOrThrow(AppRoute.parse(`/bookings?${query}`));
+	if (route._tag !== 'Bookings') throw new Error(route._tag);
+	const address = Admin.decodeAddress(Bookings, query);
+	expect(address).toEqual(route.search);
+	const [, printed = ''] = AppRoute.print(route).split('?');
+	expect(Admin.encodeAddress(Bookings, address)).toBe(printed);
+});

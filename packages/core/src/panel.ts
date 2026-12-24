@@ -1,0 +1,86 @@
+import type { AnyAction } from './action.ts';
+import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
+import { actionsOf, checkResource, type AnyResource } from './resource.ts';
+import type { Command } from './right.ts';
+import type { Shape } from './shape.ts';
+
+export interface AnyPanel {
+	readonly kind: 'Panel';
+	readonly panelName: string;
+	readonly resources: readonly AnyResource[];
+	readonly leftOut: readonly Command[];
+	readonly shape: Shape | 'auto';
+}
+
+interface Served {
+	readonly commands: readonly Command[];
+}
+
+type CommandsIn<R extends AnyResource> = Extract<
+	R['create'] | R['update'] | R['actions'][number],
+	AnyAction
+>['command'];
+
+type Forgotten<Api extends Served, Rs extends readonly AnyResource[], L extends Command> = Exclude<
+	Api['commands'][number]['tag'],
+	CommandsIn<Rs[number]>['tag'] | L['tag']
+>;
+
+type NamesAll<Tag extends string> = [Tag] extends [never]
+	? unknown
+	: Mistake<`${Tag} is served, but no resource names it and leftOut does not list it`>;
+
+interface PanelClass<Name extends string, Rs extends readonly AnyResource[]> extends AnyPanel {
+	new (_: never): object;
+	readonly panelName: Name;
+	readonly resources: Rs;
+}
+
+const checkPanel = ({ panelName, resources, leftOut }: AnyPanel, { commands }: Served) => {
+	for (const resource of resources) {
+		if (resource.kind !== 'Resource')
+			refuse(
+				`A resource of ${panelName} is no resource. A spread copies nothing from a class, so declare it with Admin.Resource.`
+			);
+		checkResource(resource);
+	}
+	const twice = repeatedIn(resources.map(({ resourceName }) => resourceName));
+	if (twice) refuse(`Two resources are named ${twice}`);
+	const actions = resources.flatMap(actionsOf);
+	const unserved = actions.find(({ command }) => !commands.includes(command));
+	if (unserved)
+		refuse(`${unserved.actionName} runs ${unserved.command.tag}, which the Api does not serve`);
+	const named = [...actions.map(({ command }) => command), ...leftOut];
+	const forgotten = commands.filter((command) => !named.includes(command));
+	if (forgotten.length > 0)
+		refuse(
+			forgotten
+				.map(({ tag }) => `${tag} is served, but no resource names it and leftOut does not list it`)
+				.join('\n')
+		);
+};
+
+export const Panel = <
+	const Name extends string,
+	Api extends Served,
+	const Rs extends readonly AnyResource[],
+	L extends Command = never
+>(
+	panelName: Name,
+	options: {
+		readonly serves: Api;
+		readonly resources: Rs & NamesAll<Forgotten<Api, Rs, L>>;
+		readonly leftOut?: readonly L[];
+		readonly shape?: Shape | 'auto';
+	}
+): PanelClass<Name, Rs> => {
+	const panel = declare({
+		kind: 'Panel' as const,
+		panelName,
+		resources: options.resources,
+		leftOut: options.leftOut ?? [],
+		shape: options.shape ?? 'auto'
+	});
+	checkPanel(panel, options.serves);
+	return panel;
+};

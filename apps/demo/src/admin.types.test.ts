@@ -1,0 +1,363 @@
+import { beforeAll, expect, test } from 'vitest';
+import { compile } from './testing/compile.ts';
+
+const HEAD = `
+import * as Domain from '@alchemy.run/domain';
+import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
+import type * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
+import * as Admin from '#repo/core';
+import { ActingPerson } from './acting.ts';
+import { Booking, ConfirmBooking, RemoveBooking } from './booking.ts';
+import { Bookings, Cancel, Confirm, Create, Decline, Edit, Remove } from './bookings/Bookings.ts';
+import { DemoApi } from './demo.ts';
+import { Room } from './directory.ts';
+
+class MayManage extends RpcMiddleware.Service<MayManage>()('Demo/MayManage') {}
+class CloseRoom extends Domain.Command('CloseRoom', {
+	middleware: [ActingPerson, MayManage],
+	input: { roomId: Schema.String }
+}) {}
+class MayList extends RpcMiddleware.Service<MayList>()('Demo/MayList') {}
+class MayOpen extends RpcMiddleware.Service<MayOpen>()('Demo/MayOpen') {}
+class RoomPage extends Domain.Query('RoomPage', { middleware: [MayList, MayOpen] }) {}
+class RoomCount extends Domain.Query('RoomCount', { middleware: [MayList] }) {}
+class RoomLastPage extends Domain.Query('RoomLastPage', { middleware: [MayList] }) {}
+class RoomRecord extends Domain.Query('RoomRecord', { middleware: [MayOpen] }) {}
+class RoomChoices extends Domain.Query('RoomChoices', { middleware: [MayOpen] }) {}
+const { reads } = Bookings;
+const pair = [Confirm, Decline];
+const fixed = [Confirm, Decline] as const;
+const names: string[] = ['Confirm'];
+const flag = names.length > 1;
+
+`;
+
+const ACTION = `export const action = Admin.Action('Confirm', {
+	command: ConfirmBooking,
+	right: ActingPerson,
+	on: Booking,
+	title: 'Confirm',
+	when: { status: ['requested'] },
+	given: { bookingId: 'id', roomId: 'roomId' }
+});
+`;
+
+const RESOURCE = `export const resource = Admin.Resource('Bookings', {
+	schema: Booking,
+	right: ActingPerson,
+	reads,
+	title: 'code',
+	search: ['personId'],
+	filters: ['status'],
+	sorts: ['start'],
+	list: ['code'],
+	detail: ['code'],
+	create: Create,
+	update: Edit,
+	actions: [
+		Confirm,
+		Decline
+	]
+});
+`;
+
+const ROOMS = `export const Rooms = Admin.Resource('Rooms', {
+	schema: Room,
+	title: 'name',
+	right: { list: MayList, record: MayOpen },
+	reads: {
+		list: RoomPage,
+		total: RoomCount,
+		lastPage: RoomLastPage,
+		record: RoomRecord,
+		choices: RoomChoices
+	}
+});
+`;
+
+const DENIED = `${ROOMS}
+type Calls = Admin.Source<typeof Rooms, string>;
+type Denied<Call extends 'list' | 'total' | 'lastPage' | 'get' | 'choices'> = Extract<
+	Effect.Error<ReturnType<Calls[Call]>>,
+	{ readonly _tag: 'Denied' }
+>['right'];
+export const list: Denied<'list'> = 'Demo/MayList';
+export const total: Denied<'total'> = 'Demo/MayList';
+export const lastPage: Denied<'lastPage'> = 'Demo/MayList';
+export const get: Denied<'get'> = 'Demo/MayOpen';
+export const choices: Denied<'choices'> = 'Demo/MayOpen';
+`;
+
+const RIGHT = `export const action = Admin.Action('Close', {
+	command: CloseRoom,
+	right: MayManage,
+	title: 'Close room'
+});
+`;
+
+const METRIC = `export const metric = Admin.Metric('Bookings', {
+	title: 'Bookings',
+	read: reads.total,
+	right: ActingPerson
+});
+`;
+
+const PANEL = `const Some = Admin.Resource('Bookings', {
+	schema: Booking,
+	right: ActingPerson,
+	reads,
+	title: 'code',
+	create: Create,
+	update: Edit,
+	actions: [Confirm, Decline, Cancel]
+});
+export const panel = Admin.Panel('Demo', {
+	serves: DemoApi,
+	resources: [Some],
+	leftOut: [RemoveBooking]
+});
+`;
+
+const SOURCE = `type Source = Admin.Source<typeof Bookings, string>;
+export const decline = (source: Source) =>
+	source.run(Decline, { bookingId: 'b1', roomId: 'r1', message: 'Closed' }, { commandId: 'c1' });
+export const list = (source: Source) =>
+	source.list(
+		{ search: '', filters: { status: 'requested' }, sort: { by: 'start', descending: false }, take: 25 },
+		{ cursor: null }
+	);
+`;
+
+interface Case {
+	readonly name: string;
+	readonly valid: string;
+	readonly change: readonly [from: string, to: string];
+	readonly line?: string;
+	readonly message: string;
+}
+
+const lacking = (valid: string, change: Case['change'], line = change[1]): Case => ({
+	name: `a field the schema lacks: ${change[1]}`,
+	valid,
+	change,
+	line,
+	message: '"room"'
+});
+
+const unguarded = (read: string, own: string, other: string, right: string): Case => ({
+	name: `the ${read} lacks the right ${right}`,
+	valid: ROOMS,
+	change: [`${read}: ${own}`, `${read}: ${other}`],
+	message: `${other} does not carry the right Demo/${right}`
+});
+
+const misnamed = (call: string, own: string, other: string): Case => ({
+	name: `a refused ${call} names the other right`,
+	valid: DENIED,
+	change: [`${call}: Denied<'${call}'> = '${own}'`, `${call}: Denied<'${call}'> = '${other}'`],
+	message: `'"${other}"' is not assignable to type '"${own}"'`
+});
+
+const CASES: readonly Case[] = [
+	unguarded('list', 'RoomPage', 'RoomRecord', 'MayList'),
+	unguarded('list', 'RoomPage', 'RoomCount', 'MayOpen'),
+	unguarded('total', 'RoomCount', 'RoomRecord', 'MayList'),
+	unguarded('lastPage', 'RoomLastPage', 'RoomRecord', 'MayList'),
+	unguarded('record', 'RoomRecord', 'RoomCount', 'MayOpen'),
+	unguarded('choices', 'RoomChoices', 'RoomCount', 'MayOpen'),
+	{
+		name: 'choices that may be missing lack the right',
+		valid: ROOMS.replace('choices: RoomChoices', 'choices: flag ? RoomChoices : undefined'),
+		change: ['flag ? RoomChoices', 'flag ? RoomCount'],
+		message: 'RoomCount does not carry the right Demo/MayOpen'
+	},
+	{
+		name: 'a misspelled read',
+		valid: ROOMS,
+		change: ['choices: RoomChoices', 'choises: RoomChoices'],
+		message: 'A resource has no read named choises'
+	},
+	{
+		name: 'a refused list names a right it does not need',
+		valid: DENIED,
+		change: ["'list'> = 'Demo/MayList'", "'list'> = 'Demo/MayManage'"],
+		message: `'"Demo/MayManage"' is not assignable to type '"Demo/MayList" | "Demo/MayOpen"'`
+	},
+	misnamed('total', 'Demo/MayList', 'Demo/MayOpen'),
+	misnamed('lastPage', 'Demo/MayList', 'Demo/MayOpen'),
+	misnamed('get', 'Demo/MayOpen', 'Demo/MayList'),
+	misnamed('choices', 'Demo/MayOpen', 'Demo/MayList'),
+	{
+		name: 'two rights of which one is missing',
+		valid: ROOMS,
+		change: ['right: { list: MayList, record: MayOpen }', 'right: { list: MayList }'],
+		message: "Property 'record' is missing"
+	},
+	lacking(RESOURCE, ["title: 'code'", "title: 'room'"]),
+	lacking(RESOURCE, ["search: ['personId']", "search: ['room']"]),
+	lacking(RESOURCE, ["filters: ['status']", "filters: ['room']"]),
+	lacking(RESOURCE, ["sorts: ['start']", "sorts: ['room']"]),
+	lacking(RESOURCE, ["list: ['code']", "list: ['code', 'room']"]),
+	lacking(RESOURCE, ["detail: ['code']", "detail: ['room']"]),
+	lacking(ACTION, ["bookingId: 'id'", "bookingId: 'room'"]),
+	{
+		name: 'a state the schema lacks',
+		valid: ACTION,
+		change: ["['requested']", "['asked']"],
+		message: '"asked"'
+	},
+	{
+		name: 'an input the command lacks',
+		valid: ACTION,
+		change: ["bookingId: 'id'", "bookingId: 'id', booking: 'id'"],
+		message: "'string' is not assignable to type 'never'"
+	},
+	{
+		name: 'an action without a right',
+		valid: ACTION,
+		change: ['	right: ActingPerson,\n', ''],
+		line: "Admin.Action('Confirm'",
+		message: "Property 'right' is missing"
+	},
+	{
+		name: 'a resource without a right',
+		valid: RESOURCE,
+		change: ['	right: ActingPerson,\n', ''],
+		line: "Admin.Resource('Bookings'",
+		message: "Property 'right' is missing"
+	},
+	{
+		name: 'a command without the named right',
+		valid: RIGHT,
+		change: ['command: CloseRoom', 'command: ConfirmBooking'],
+		line: 'right: MayManage',
+		message: 'ConfirmBooking does not carry the right Demo/MayManage'
+	},
+	{
+		name: 'a right whose name is lost',
+		valid: ACTION,
+		change: ['right: ActingPerson', 'right: ActingPerson as Admin.Right'],
+		message: 'ConfirmBooking does not carry the right'
+	},
+	{
+		name: 'a read without the named right',
+		valid: RESOURCE,
+		change: ['right: ActingPerson,\n	reads', 'right: MayManage,\n	reads'],
+		line: '	reads,',
+		message: 'BookingPage does not carry the right Demo/MayManage'
+	},
+	{
+		name: 'a metric without the named right',
+		valid: METRIC,
+		change: ['right: ActingPerson', 'right: MayManage'],
+		message: 'BookingCount does not carry the right Demo/MayManage'
+	},
+	{
+		name: 'a served command nobody names',
+		valid: PANEL,
+		change: [',\n	leftOut: [RemoveBooking]', ''],
+		line: 'resources: [Some]',
+		message: 'RemoveBooking is served, but no resource names it and leftOut does not list it'
+	},
+	{
+		name: 'two actions with one name',
+		valid: RESOURCE,
+		change: ['Decline\n', 'Confirm\n'],
+		line: '		Confirm',
+		message: 'Two actions are named Confirm'
+	},
+	{
+		name: 'an action with the name of the form',
+		valid: RESOURCE,
+		change: [
+			'update: Edit',
+			"update: Admin.Action('Create', { command: ConfirmBooking, right: ActingPerson, on: Booking, title: '' })"
+		],
+		message: 'Two actions are named Create'
+	},
+	{
+		name: 'a list whose names are lost',
+		valid: RESOURCE.replace('actions: [\n		Confirm,\n		Decline\n	]', 'actions: [...fixed, Cancel]'),
+		change: ['...fixed', '...pair'],
+		message: 'The types have lost the names of these actions'
+	},
+	{
+		name: 'an action whose name is lost',
+		valid: RESOURCE.replace(
+			'Decline\n',
+			"Admin.Action('Other', { command: ConfirmBooking, right: ActingPerson, title: '' })\n"
+		),
+		change: ["Action('Other'", 'Action(names.join()'],
+		message: 'The types have lost the name of this action'
+	},
+	{
+		name: 'an action on a record of another resource',
+		valid: RESOURCE.replace(
+			'Decline\n',
+			"Admin.Action('Other', { command: ConfirmBooking, right: ActingPerson, title: '', on: Booking })\n"
+		),
+		change: ['on: Booking })', 'on: Room })'],
+		message: 'is not assignable to type'
+	},
+	{
+		name: 'a reason reads what the rejection lacks',
+		valid: ACTION.replace(
+			"title: 'Confirm',",
+			"title: 'Confirm',\n	refusals: { StatusRefused: { text: ({ status }) => status } },"
+		),
+		change: ['({ status }) => status', '({ state }) => state'],
+		message: "'state' does not exist"
+	},
+	{
+		name: 'a rule reads a state the schema lacks',
+		valid: RESOURCE.replace(
+			'	create: Create,',
+			"	access: { code: ({ values }) => (values.status === 'declined' ? 'hidden' : 'open') },\n	create: Create,"
+		),
+		change: ["'declined'", "'lost'"],
+		message: '\'"lost"\' have no overlap'
+	},
+	{
+		name: 'a source gets an input the command lacks',
+		valid: SOURCE,
+		change: ["message: 'Closed'", "reason: 'Closed'"],
+		message: "'reason' does not exist"
+	},
+	{
+		name: 'a source gets a filter the list does not offer',
+		valid: SOURCE,
+		change: ["status: 'requested'", "status: 'lost'"],
+		message: '"lost"'
+	}
+];
+
+const wrongOf = ({ valid, change: [from, to] }: Case) => valid.replace(from, () => to);
+
+let found: ReturnType<typeof compile>;
+
+beforeAll(() => {
+	found = compile(
+		Object.fromEntries(
+			CASES.flatMap((each, index) => [
+				[`valid${index}`, HEAD + each.valid],
+				[`wrong${index}`, HEAD + wrongOf(each)]
+			])
+		)
+	);
+}, 120_000);
+
+test.each(CASES.map((each, index) => [each.name, each, index] as const))('%s', (_, each, index) => {
+	expect(found.get(`valid${index}`)).toEqual([]);
+	const lines = (HEAD + wrongOf(each)).split('\n');
+	const errors = (found.get(`wrong${index}`) ?? []).map(({ line, message }) => ({
+		line: lines[line - 1],
+		message
+	}));
+	expect(errors).toEqual([
+		{
+			line: expect.stringContaining(each.line ?? each.change[1]),
+			message: expect.stringContaining(each.message)
+		}
+	]);
+});

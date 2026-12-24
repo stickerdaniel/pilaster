@@ -1,0 +1,150 @@
+import * as Schema from 'effect/Schema';
+import { Access, accessOf, type Viewed } from './access.ts';
+import { inputsOf, type AnyAction } from './action.ts';
+import type { Availability } from './availability.ts';
+import { fieldOf, type Field } from './field.ts';
+import { Kind } from './kind.ts';
+import type { AnyPanel } from './panel.ts';
+import type { FieldOf, RecordOf } from './record.ts';
+import { actionsOf, type AnyResource } from './resource.ts';
+
+const Name = Schema.String;
+const Names = Schema.Array(Name);
+
+const Operation = Schema.Literals(['list', 'detail', 'create', 'update', 'action', 'lens']);
+
+const Shown = Schema.Struct({
+	id: Name,
+	title: Schema.String,
+	kind: Kind,
+	placement: Schema.String,
+	access: Access,
+	optional: Schema.Boolean,
+	sortable: Schema.Boolean,
+	relation: Schema.NullOr(Name),
+	choices: Names
+});
+
+const Offered = Schema.Struct({
+	name: Name,
+	context: Schema.Literals(['none', 'record', 'selection']),
+	availability: Schema.Literals(['open', 'blocked', 'absent']),
+	reason: Schema.NullOr(Name),
+	lens: Schema.NullOr(Name)
+});
+
+const Refers = Schema.Struct({ resource: Name, id: Schema.String });
+
+export const Response = Schema.Struct({
+	kind: Schema.Literals(['message', 'danger', 'redirect', 'download', 'modal']),
+	refers: Schema.Array(Refers)
+});
+export type Response = typeof Response.Type;
+
+const place = { resource: Name, operation: Operation, name: Schema.NullOr(Name) };
+
+export const Description = Schema.TaggedUnion({
+	Screen: {
+		...place,
+		fields: Schema.Array(Shown),
+		actions: Schema.Array(Offered),
+		filters: Names,
+		lenses: Names,
+		metrics: Names
+	},
+	Answered: {
+		...place,
+		response: Response,
+		changed: Schema.Array(
+			Schema.Struct({ ...Refers.fields, values: Schema.Record(Schema.String, Schema.Json) })
+		)
+	},
+	Refused: { ...place, reason: Name }
+});
+export type Description = typeof Description.Type;
+
+export interface ScreenCase<R extends AnyResource> extends Viewed<
+	Parameters<NonNullable<R['access'][string]>>[0]['person'],
+	RecordOf<R['schema']>
+> {
+	readonly on: 'list' | 'detail' | AnyAction;
+	readonly available?: { readonly [action in string]?: Availability };
+	readonly choices?: { readonly [field in string]?: readonly string[] };
+}
+
+const placedIn = ({ sections }: AnyAction, id: string) =>
+	Object.entries(sections).find(([, inputs]) => inputs.includes(id))?.[0] ?? 'main';
+
+export const screenOf = <R extends AnyResource>(
+	panel: AnyPanel,
+	resource: R,
+	{ on, person, values, available = {}, choices = {} }: ScreenCase<R>
+): Description => {
+	const read = (id: string) => fieldOf(id, resource.schema.fields[id] ?? Schema.Never);
+
+	const show = (field: Field, placement: string, open: boolean) => {
+		const access = accessOf(resource, field.id as FieldOf<R['schema']>, { person, values });
+		const { id, title, kind, relation } = field;
+		return access === 'hidden'
+			? []
+			: [
+					{
+						id,
+						title,
+						kind,
+						placement,
+						access: open ? access : ('readOnly' as const),
+						optional: open && field.optional,
+						sortable: on === 'list' && resource.sorts.includes(id),
+						relation:
+							panel.resources.find(({ schema }) => schema === relation)?.resourceName ?? null,
+						choices: open ? (choices[id] ?? field.choices) : []
+					}
+				];
+	};
+
+	const offered = (action: AnyAction) => {
+		const answer = available[action.actionName] ?? { _tag: 'Absent' };
+		return {
+			name: action.actionName,
+			context: action.on ? (action.selection ? 'selection' : 'record') : 'none',
+			availability: ({ Open: 'open', Blocked: 'blocked', Absent: 'absent' } as const)[answer._tag],
+			reason: answer._tag === 'Blocked' ? answer.reason._tag : null,
+			lens: null
+		} as const;
+	};
+
+	const place = { resource: resource.resourceName, name: null, lenses: [] };
+	if (on === 'list')
+		return Description.cases.Screen.make({
+			...place,
+			operation: on,
+			fields: resource.list.flatMap((id) => show(read(id), 'column', false)),
+			actions: actionsOf(resource).map(offered),
+			filters: resource.filters,
+			metrics: resource.metrics.map(({ metricName }) => metricName)
+		});
+	if (on === 'detail')
+		return Description.cases.Screen.make({
+			...place,
+			operation: on,
+			fields: resource.detail.flatMap((id) => show(read(id), 'main', false)),
+			actions: actionsOf(resource)
+				.filter((action) => action.on)
+				.map(offered),
+			filters: [],
+			metrics: []
+		});
+	return Description.cases.Screen.make({
+		...place,
+		operation: on === resource.create ? 'create' : on === resource.update ? 'update' : 'action',
+		name: on.actionName,
+		fields: [
+			...on.shows.flatMap((id) => show(read(id), 'main', false)),
+			...inputsOf(on, resource.schema).flatMap((input) => show(input, placedIn(on, input.id), true))
+		],
+		actions: [],
+		filters: [],
+		metrics: []
+	});
+};
