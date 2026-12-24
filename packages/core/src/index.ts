@@ -31,7 +31,7 @@ export {
 	type AvailableAlone,
 	type AvailableOn
 } from './availability.ts';
-export type { Mistake } from './declare.ts';
+export { refuse, type Mistake } from './declare.ts';
 export { Description, Response, screenOf, type ScreenCase } from './description.ts';
 export { fieldOf, type Field } from './field.ts';
 export { SIZES, type Kind, type Size } from './kind.ts';

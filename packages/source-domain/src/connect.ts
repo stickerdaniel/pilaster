@@ -7,7 +7,14 @@ import * as Option from 'effect/Option';
 import * as Ref from 'effect/Ref';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
-import type { AnyResource, Denied, Rejected, RejectionsOf, Right } from '#repo/core';
+import {
+	refuse,
+	type AnyResource,
+	type Denied,
+	type Rejected,
+	type RejectionsOf,
+	type Right
+} from '#repo/core';
 import { sourceOf, type Fits, type MappingOf } from './source.ts';
 
 interface Receipt {
@@ -124,6 +131,13 @@ const open = <A extends Domain.Api.Any>(api: A) =>
 
 export type Connection = Effect.Success<ReturnType<typeof open>>;
 
+const checkServed = ({ apiName, serves }: Domain.Api.Any, { reads }: AnyResource) => {
+	const served: readonly unknown[] = serves;
+	const unserved = Object.values(reads).filter((query) => query && !served.includes(query));
+	if (unserved.length > 0)
+		refuse(unserved.map(({ queryName }) => `${apiName} does not serve ${queryName}`).join('\n'));
+};
+
 interface ConnectionTo<Name extends string> {
 	readonly '~source-domain/Connection': Name;
 }
@@ -142,7 +156,9 @@ export const connect = <A extends Domain.Api.Any>(api: A) => {
 			query: Q,
 			input: Domain.Query.InputOf<Q>
 		) => Effect.flatMap(Connected, ({ ask }) => ask(query, input)),
-		source: <R extends AnyResource>(resource: R & Fits<A, R>, mapping: MappingOf<R>) =>
-			Effect.map(Connected, (connection) => sourceOf<R>(connection, resource, mapping))
+		source: <R extends AnyResource>(resource: R & Fits<A, R>, mapping: MappingOf<R>) => {
+			checkServed(api, resource);
+			return Effect.map(Connected, (connection) => sourceOf<R>(connection, resource, mapping));
+		}
 	};
 };

@@ -3,6 +3,7 @@ import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import * as Schema from 'effect/Schema';
 import { expect, test } from 'vitest';
 import * as Admin from '#repo/core';
+import { connect } from '#repo/source-domain';
 import { ActingPerson } from './acting.ts';
 import { Booking, RemoveBooking } from './booking.ts';
 import { Bookings, Cancel, Confirm, Create, Decline, Edit, Remove } from './bookings/Bookings.ts';
@@ -107,6 +108,11 @@ const servedTags = (...tags: readonly string[]) =>
 class TwoCommands extends Domain.Api('TwoCommands', {
 	model: Demo,
 	commands: ['ConfirmBooking', 'CancelBooking']
+}) {}
+
+class TwoQueries extends Domain.Api('TwoQueries', {
+	model: Demo,
+	queries: ['BookingPage', 'BookingRecord']
 }) {}
 
 const forgotten = (tag: string) =>
@@ -304,6 +310,13 @@ test.each<[string, () => unknown, string]>([
 				]
 			}),
 		'Decline runs DeclineBooking, which the Api does not serve'
+	],
+	[
+		'a source whose Api does not serve every query',
+		() => connect(yes ? TwoQueries : DemoApi).source(Bookings, {} as never),
+		['BookingCount', 'BookingLastPage', 'BookingActions', 'BookingOptions']
+			.map((query) => `TwoQueries does not serve ${query}`)
+			.join('\n')
 	],
 	[
 		'two resources with one name',
