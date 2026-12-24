@@ -1,4 +1,4 @@
-export { accessOf, hiddenIn, seenBy, type Access } from './access.ts';
+export { accessOf, hiddenIn, mayHide, seenBy, type Access } from './access.ts';
 export {
 	acceptsNull,
 	Action,
@@ -48,7 +48,7 @@ export { Metric } from './metric.ts';
 export { Panel, type AnyPanel } from './panel.ts';
 export { PRODUCT_NAME } from './product-name.ts';
 export type { FieldOf, RecordOf, RecordSchema } from './record.ts';
-export { actionsOf, Resource, type AnyResource } from './resource.ts';
+export { actionsOf, mayRead, Resource, type AnyResource } from './resource.ts';
 export type { Command, Denied, Query, Rejected, RejectionsOf, Right } from './right.ts';
 export { printShapeLines, shapeFor, shapeLines, shapeOf, type Shape } from './shape.ts';
 export {

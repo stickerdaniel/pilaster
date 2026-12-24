@@ -104,3 +104,75 @@ test('a person who may not see a field has no column, filter or sort for it', ()
 	expect(Admin.hiddenIn(Secret, guest, asked('copies', { fee: null, copies: 1 }))).toBeUndefined();
 	expect(Admin.hiddenIn(Secret, staff, asked('fee', { fee: 3 }))).toBeUndefined();
 });
+
+interface Viewed {
+	readonly person: { readonly staff: boolean };
+	readonly values: Partial<typeof Loans.schema.Type>;
+}
+
+const ruled = (rule: (viewed: Viewed) => 'hidden' | 'readOnly' | 'open') =>
+	Admin.Resource('Loans', {
+		schema: Loans.schema,
+		right: MayEnter,
+		reads,
+		title: 'itemId',
+		list: ['itemId', 'note'],
+		search: ['itemId', 'note'],
+		sorts: ['id', 'note'],
+		person: Asking,
+		access: { note: rule }
+	});
+
+test.each<[string, Parameters<typeof ruled>[0], boolean, boolean]>([
+	[
+		'asks for the person first',
+		({ person, values }) => (!person.staff && values.state === 'returned' ? 'hidden' : 'open'),
+		true,
+		false
+	],
+	[
+		'asks for a choice first',
+		({ person, values }) => (values.state === 'returned' && !person.staff ? 'hidden' : 'open'),
+		true,
+		false
+	],
+	[
+		'goes through two choices',
+		({ values: { state, urgent } }) => (state === 'open' && urgent ? 'hidden' : 'open'),
+		false,
+		false
+	],
+	['never hides', ({ values }) => (values.state === 'open' ? 'readOnly' : 'open'), true, true],
+	['depends on a text', ({ values }) => (values.id === 'l1' ? 'hidden' : 'open'), false, false],
+	[
+		'goes over the whole record',
+		({ values }) => (Object.keys(values).length > 3 ? 'open' : 'readOnly'),
+		false,
+		false
+	],
+	[
+		'catches its own failure',
+		({ values }) => {
+			try {
+				return values.id === 'l1' ? 'hidden' : 'open';
+			} catch {
+				return 'open';
+			}
+		},
+		false,
+		false
+	]
+])('a rule that %s decides for whom the field sorts and searches', (_, rule, staff, guest) => {
+	const Ruled = ruled(rule);
+	for (const [person, may] of [
+		[{ staff: true }, staff],
+		[{ staff: false }, guest]
+	] as const) {
+		const seen = Admin.seenBy(Ruled, person);
+		expect(seen.list).toEqual(['itemId', 'note']);
+		expect(seen.sorts).toEqual(may ? ['id', 'note'] : ['id']);
+		expect(seen.search).toEqual(may ? ['itemId', 'note'] : ['itemId']);
+		const asked = Admin.hiddenIn(Ruled, person, { filters: {}, sort: { by: 'note' } });
+		expect(asked).toBe(may ? undefined : 'note');
+	}
+});

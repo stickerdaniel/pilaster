@@ -43,7 +43,8 @@ export const reads = {
 	list: query('LoanPage'),
 	total: query('LoanCount'),
 	lastPage: query('LoanLastPage'),
-	record: query('LoanRecord')
+	record: query('LoanRecord'),
+	choices: query('LoanChoices')
 };
 
 export const Loans = Admin.Resource('Loans', {

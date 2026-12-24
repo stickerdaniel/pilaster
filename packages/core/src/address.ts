@@ -102,13 +102,13 @@ export const encodeAddress = <R extends AnyResource>(resource: R, address: Addre
 };
 
 export const listingOf = <R extends AnyResource>(
-	{ filters, sorts }: R,
+	{ search, filters, sorts }: R,
 	address: Address<R>
 ): Listing<R> => {
 	const [by, order] = address.sort.split('.');
 	const known = sorts.find((field) => field === by);
 	return {
-		search: address.search.trim(),
+		search: search.length > 0 ? address.search.trim() : '',
 		filters: Object.fromEntries(
 			Object.entries(address).filter(([key, value]) => filters.includes(key) && value !== undefined)
 		) as Listing<R>['filters'],

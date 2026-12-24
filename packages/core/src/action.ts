@@ -72,7 +72,7 @@ interface Refusal<Rejection, Input extends string, S, Typed> {
 	readonly at?: readonly Input[] | { at(rejection: Rejection): readonly Input[] }['at'];
 	readonly text: { text(rejection: Rejection, about: About): string }['text'];
 	readonly each?: { each(rejection: Rejection): readonly Rejection[] }['each'];
-	readonly current?: { current(rejection: Rejection): ChangeOf<S> | null }['current'];
+	readonly current?: { current(rejection: Rejection): ChangeOf<S> | null | undefined }['current'];
 	readonly foreseen?: [Details<Rejection>] extends [never]
 		? { foreseen(typed: Typed): boolean }['foreseen']
 		: never;
@@ -82,7 +82,7 @@ interface AnyRefusal {
 	readonly at?: readonly string[] | ((rejection: never) => readonly string[]);
 	readonly text: (rejection: never, about: About) => string;
 	readonly each?: ((rejection: never) => readonly object[]) | undefined;
-	readonly current?: ((rejection: never) => object | null) | undefined;
+	readonly current?: ((rejection: never) => object | null | undefined) | undefined;
 	readonly foreseen?: ((typed: never) => boolean) | undefined;
 }
 

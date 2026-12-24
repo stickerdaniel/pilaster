@@ -1,4 +1,5 @@
 import * as Schema from 'effect/Schema';
+import { everyValueOf } from './field.ts';
 import type { FieldOf, RecordOf, RecordSchema } from './record.ts';
 import type { AnyResource } from './resource.ts';
 
@@ -25,28 +26,83 @@ export const accessOf = <Person, S extends RecordSchema>(
 	viewed: Viewed<Person, RecordOf<S>>
 ): Access => access[field]?.(viewed) ?? 'open';
 
-const isHiddenFrom = (resource: AnyResource, person: unknown) => (field: string) =>
-	accessOf(resource as never, field as never, { person, values: {} } as never) === 'hidden';
+interface Answers {
+	readonly hides: boolean;
+	readonly shows: boolean;
+}
+
+const answersOver = (
+	{ schema, access }: AnyResource,
+	field: string,
+	person: unknown,
+	known: ReadonlyMap<string, unknown> = new Map()
+): Answers => {
+	const rule = access[field] as Rule<unknown, object> | undefined;
+	const asked: string[] = [];
+	const stopAt = (name: string | symbol): never => {
+		asked.push(String(name));
+		throw new Error('the rule asks for a value of the record');
+	};
+	const values = new Proxy(
+		{},
+		{
+			get: (_, name) => (known.has(String(name)) ? known.get(String(name)) : stopAt(name)),
+			has: (_, name) => stopAt(name),
+			getOwnPropertyDescriptor: (_, name) => stopAt(name),
+			ownKeys: () => stopAt('')
+		}
+	);
+	let hides = false;
+	try {
+		hides = rule?.({ person, values }) === 'hidden';
+	} catch (failure) {
+		if (asked.length === 0) throw failure;
+	}
+	const [name] = asked;
+	if (name === undefined) return { hides, shows: !hides };
+	const possible = known.has(name) ? undefined : everyValueOf(schema.fields[name]);
+	if (!possible) return { hides: true, shows: true };
+	const answers = possible.map((value) =>
+		answersOver(
+			{ schema, access } as AnyResource,
+			field,
+			person,
+			new Map([...known, [name, value]])
+		)
+	);
+	return {
+		hides: answers.some(({ hides }) => hides),
+		shows: answers.some(({ shows }) => shows)
+	};
+};
+
+export const mayHide = (resource: AnyResource, person: unknown) => (field: string) =>
+	answersOver(resource, field, person).hides;
 
 export const seenBy = <R extends AnyResource>(resource: R, person: unknown): R => {
-	const isHidden = isHiddenFrom(resource, person);
-	const [list, filters, sorts] = [resource.list, resource.filters, resource.sorts].map((fields) =>
-		fields.filter((field) => !isHidden(field))
-	);
+	const mayAskBy = (field: string) => !mayHide(resource, person)(field);
+	const { list, search, filters, sorts } = resource;
 	return Object.assign(Object.create(resource), {
-		list,
-		filters,
-		sorts: sorts?.length ? sorts : ['id']
+		list: list.filter((field) => answersOver(resource, field, person).shows),
+		search: search.filter(mayAskBy),
+		filters: filters.filter(mayAskBy),
+		sorts: sorts.filter(mayAskBy)
 	});
 };
 
 export const hiddenIn = (
 	resource: AnyResource,
 	person: unknown,
-	asked: { readonly filters: object; readonly sort?: { readonly by: string } }
+	asked: {
+		readonly search?: string;
+		readonly filters: object;
+		readonly sort?: { readonly by: string };
+	}
 ) => {
+	const isHidden = mayHide(resource, person);
 	const filtered = Object.entries(asked.filters).flatMap(([field, value]) =>
 		value === undefined || value === null ? [] : [field]
 	);
-	return [...filtered, ...(asked.sort ? [asked.sort.by] : [])].find(isHiddenFrom(resource, person));
+	const searched = asked.search?.trim() && resource.search.every(isHidden) ? resource.search : [];
+	return [...filtered, ...(asked.sort ? [asked.sort.by] : []), ...searched].find(isHidden);
 };

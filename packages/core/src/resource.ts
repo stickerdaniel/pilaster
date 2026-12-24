@@ -1,7 +1,7 @@
 import type * as Context from 'effect/Context';
 import * as Struct from 'effect/Struct';
 import type { Rule } from './access.ts';
-import { checkAction, type AnyAction } from './action.ts';
+import { checkAction, inputsOf, type AnyAction } from './action.ts';
 import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
 import type { AnyMetric } from './metric.ts';
 import { singularOf, wordsOf } from './words.ts';
@@ -218,10 +218,20 @@ export const Resource = <
 export const actionsOf = ({ create, update, actions }: AnyResource): readonly AnyAction[] =>
 	[create, update, ...actions].filter((action) => action !== undefined);
 
+export const mayRead = (
+	{ right }: AnyResource,
+	read: keyof Reads,
+	holds: (right: Right) => boolean
+) => NEEDS[read].every((needed) => holds(right[needed]));
+
 export const checkResource = (resource: AnyResource) => {
-	const { resourceName, reads, right, metrics, filters } = resource;
+	const { resourceName, schema, reads, right, metrics, filters, sorts, access } = resource;
 	const taken = filters.find((field) => ADDRESS_PARTS.some((part) => part === field));
 	if (taken) refuse(filterMistake(taken));
+	if (sorts.every((field) => access[field]))
+		refuse(
+			`Every sort of ${resourceName} has an access rule, so a person may be left without an order. Add a sort that everybody may see, such as id.`
+		);
 	const unknown = Object.keys(reads).find((read) => !(read in NEEDS));
 	if (unknown) refuse(`A resource has no read named ${unknown}`);
 	for (const read of Struct.keys(NEEDS)) {
@@ -235,6 +245,13 @@ export const checkResource = (resource: AnyResource) => {
 				`An action of ${resourceName} is no action. A spread copies nothing from a class, so declare it with Admin.Action.`
 			);
 		checkAction(action);
+		const picked = reads.choices
+			? undefined
+			: inputsOf(action, schema).find(({ relation }) => relation);
+		if (picked)
+			refuse(
+				`The input ${picked.id} of ${action.actionName} is chosen from other records, so the reads of ${resourceName} need the query choices`
+			);
 	}
 	const twice = repeatedIn(actions.map(({ actionName }) => actionName));
 	if (twice) refuse(`Two actions are named ${twice}`);

@@ -73,9 +73,11 @@ const present = (ast: SchemaAST.AST): SchemaAST.AST => {
 	return only && others.length === 0 ? present(only) : ast;
 };
 
+const checksOf = (ast: SchemaAST.AST) => (ast.checks ?? []).map(({ annotations }) => annotations);
+
 const annotationsOf = ({ ast }: Schema.Constraint) =>
 	[ast, present(ast)].flatMap((node) => [
-		...(node.checks ?? []).map(({ annotations }) => annotations).reverse(),
+		...checksOf(node).reverse(),
 		node.annotations,
 		node.context?.annotations
 	]);
@@ -106,6 +108,23 @@ const literalsOf = (ast: SchemaAST.AST): readonly string[] =>
 			? [String(ast.literal)]
 			: [];
 
+const valuesOf = (ast: SchemaAST.AST): readonly unknown[] | undefined => {
+	if (SchemaAST.isUnion(ast)) {
+		const values = ast.types.map(valuesOf);
+		return values.includes(undefined) ? undefined : values.flatMap((each) => each ?? []);
+	}
+	if (SchemaAST.isLiteral(ast)) return [ast.literal];
+	if (SchemaAST.isBoolean(ast)) return [true, false];
+	if (SchemaAST.isNull(ast)) return [null];
+	return SchemaAST.isUndefined(ast) ? [undefined] : undefined;
+};
+
+export const everyValueOf = (schema: Schema.Constraint | undefined) => {
+	if (!schema) return undefined;
+	const values = valuesOf(Schema.toType(schema).ast);
+	return values && SchemaAST.isOptional(schema.ast) ? [...values, undefined] : values;
+};
+
 const kindOf = (ast: SchemaAST.AST): Kind | undefined => {
 	if (SchemaAST.isString(ast)) return 'text';
 	if (SchemaAST.isNumber(ast)) return 'number';
@@ -124,7 +143,7 @@ export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): F
 		{}
 	);
 	const relation = admin.relation?.();
-	const limits = annotations.flatMap(limitIn);
+	const limits = schemas.flatMap(({ ast }) => checksOf(present(ast)).flatMap(limitIn));
 	const [title] = annotations.flatMap((found) =>
 		typeof found?.title === 'string' ? [found.title] : []
 	);
