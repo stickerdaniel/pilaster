@@ -246,6 +246,20 @@ test('an empty code gets the next free one, and a taken code is refused', () =>
 		})
 	));
 
+test('a booking with an id that exists is refused, in every room and also after its removal', () =>
+	run(
+		Effect.gen(function* () {
+			const { client } = yield* startDemo(three);
+			const [known] = three.bookings as [Booking];
+			const again = { ...submission, bookingId: known.id };
+			const inPlace = { ...again, roomId: known.roomId };
+			expect((yield* Effect.flip(client.SubmitBooking(again)))._tag).toBe('BookingExists');
+			expect((yield* Effect.flip(client.SubmitBooking(inPlace)))._tag).toBe('BookingExists');
+			yield* client.RemoveBooking({ bookingId: known.id, roomId: known.roomId });
+			expect((yield* Effect.flip(client.SubmitBooking(inPlace)))._tag).toBe('BookingExists');
+		})
+	));
+
 test('a status change is refused once another session has made it', () =>
 	run(
 		Effect.gen(function* () {

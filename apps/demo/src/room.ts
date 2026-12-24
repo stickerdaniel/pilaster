@@ -5,9 +5,10 @@ import * as Struct from 'effect/Struct';
 import { acting, ActingPerson, MayChangeRooms } from './acting.ts';
 import { Room, RoomAdded, RoomChanged, RoomClosed } from './directory.ts';
 
+class RoomExists extends Domain.Rejection('RoomExists') {}
 class RoomMissing extends Domain.Rejection('RoomMissing') {}
 class RoomIsClosed extends Domain.Rejection('RoomIsClosed') {}
-export class IntercomRings extends Domain.Rejection('IntercomRings') {}
+class IntercomRings extends Domain.Rejection('IntercomRings') {}
 
 const editable = Struct.pick(Room.fields, ['name', 'capacity', 'icom', 'rate', 'notes']);
 const written = { ...editable, name: editable.name.check(Schema.isTrimmed(), Schema.isNonEmpty()) };
@@ -17,6 +18,7 @@ export class AddRoom extends Domain.Command('AddRoom', {
 	middleware: [ActingPerson, MayChangeRooms],
 	input: { roomId: Schema.String, ...written },
 	events: [RoomAdded],
+	rejects: [RoomExists],
 	...answer
 }) {}
 
@@ -47,7 +49,8 @@ export class RoomRecord extends Domain.Aggregate('Room', {
 	commands: [AddRoom, ChangeRoom, CloseRoom],
 	keyOf: ({ roomId }) => roomId,
 	decide: {
-		AddRoom: Effect.fn(function* (_, { roomId, name, capacity, icom, rate, notes }) {
+		AddRoom: Effect.fn(function* (known, { roomId, name, capacity, icom, rate, notes }) {
+			if (known) return yield* new RoomExists();
 			const room = { id: roomId, name, capacity, icom, rate, notes, status: 'open' } as const;
 			return [new RoomAdded({ room, by: yield* acting })];
 		}),
@@ -73,15 +76,3 @@ export class RoomRecord extends Domain.Aggregate('Room', {
 		ChangeRoom: (room) => ({ room })
 	}
 }) {}
-
-export class RoomDetail extends Domain.View('RoomDetail', {
-	from: [RoomRecord],
-	middleware: [ActingPerson, MayChangeRooms],
-	key: Schema.String,
-	keyOf: { Room: ({ event }) => event.room.id },
-	state: Schema.NullOr(Room),
-	initial: null,
-	evolve: { Room: (_, { room }) => room }
-}) {}
-
-export const RoomDetailLive = RoomDetail.toLayer(Effect.succeed(() => Effect.void));

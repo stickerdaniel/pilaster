@@ -91,7 +91,12 @@ export class Create extends Admin.Action('Create', {
 	title: 'Create booking',
 	given: { bookingId: Admin.CommandId },
 	saves: ({ booking }) => booking,
-	refusals: { RoomOccupied: occupied, EndNotAfterStart: endsTooEarly, CodeTaken: codeTaken }
+	refusals: {
+		BookingExists: { text: () => 'Another booking has this ID already.' },
+		RoomOccupied: occupied,
+		EndNotAfterStart: endsTooEarly,
+		CodeTaken: codeTaken
+	}
 }) {}
 
 export class Edit extends Admin.Action('Edit', {

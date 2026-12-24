@@ -266,18 +266,19 @@ test('a hidden field has no column, no sort and no row on the page, and its addr
 			yield* session.expect(actionsOnPage).toBeAbsent();
 
 			const reception = yield* clientOf(RECEPTION);
-			const listing = { search: '', icom: null, status: null, descending: false } as const;
-			const page = { ...listing, after: null, take: 25 } as const;
+			const listing = { search: '', filters: {}, take: 25 } as const;
+			const sorted = (by: 'name' | 'rate') => ({ ...listing, sort: { by, descending: false } });
 			const refused = [
-				yield* Effect.flip(reception.RoomPage({ ...page, sortBy: 'rate' })),
-				yield* Effect.flip(reception.RoomLastPage({ ...listing, sortBy: 'rate', take: 25 }))
+				yield* Effect.flip(reception.RoomPage({ ...sorted('rate'), after: null })),
+				yield* Effect.flip(reception.RoomLastPage(sorted('rate')))
 			];
 			expect(refused).toMatchObject([
 				{ _tag: 'FieldUnseen', field: 'rate' },
 				{ _tag: 'FieldUnseen', field: 'rate' }
 			]);
-			const { entries } = yield* reception.RoomPage({ ...page, sortBy: 'name' });
-			expect(new Set(entries.map(({ rate }) => rate))).toEqual(new Set([null]));
+			const { entries } = yield* reception.RoomPage({ ...sorted('name'), after: null });
+			expect(entries.filter(({ record }) => 'rate' in record)).toEqual([]);
+			expect(entries.map(({ withheld }) => withheld)).toEqual(entries.map(() => ['rate']));
 		})
 	));
 

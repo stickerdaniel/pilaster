@@ -2,9 +2,11 @@ import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import { occupies, type Booking, type BookingStatus } from './booking.ts';
 import type { Person, Room, Team } from './directory.ts';
+import type { RepairRecord } from './repairs/Repairs.ts';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 const PAGE = 25;
 
 const ROOM_WORDS = ['Amber', 'Birch', 'Cobalt', 'Dune', 'Ember', 'Fjord', 'Grove', 'Heath'];
@@ -16,6 +18,21 @@ const ROOM_NOTES = [
 	'Workbenches along the window. Please clear them after use.',
 	'Quiet room, no phone calls.'
 ];
+const REPAIRS = [
+	'Heating stays cold',
+	'Door handle loose',
+	'Projector flickers',
+	'Window does not close',
+	'Lamp above the table broken',
+	'Lock sticks',
+	'Whiteboard scratched'
+];
+const REPAIR_NOTES = [
+	'The technician needs the room for two hours. Please move the tables away from the wall before.',
+	'',
+	'Reported by three teams this week.'
+];
+const FIRST_DUE = Date.UTC(2027, 0, 6);
 const TEAM_WORDS = ['Heron', 'Otter', 'Lynx', 'Marten', 'Plover', 'Stoat', 'Wren', 'Ibex'];
 const FIRST_NAMES = [
 	'Arlo',
@@ -51,8 +68,11 @@ const STATUSES: BookingStatus[] = [
 ];
 const DURATIONS = [30, 45, 60, 30, 180, 45, 60].map((minutes) => minutes * MINUTE);
 
+type Repair = (typeof RepairRecord)['schema']['Type'];
+
 export interface FixtureSet {
 	readonly rooms: readonly Room[];
+	readonly repairs: readonly Repair[];
 	readonly teams: readonly Team[];
 	readonly persons: readonly Person[];
 	readonly bookings: readonly Booking[];
@@ -77,6 +97,23 @@ const rooms: readonly Room[] = [
 	notes: cycle(ROOM_NOTES, index),
 	status: 'open'
 }));
+
+const repairs: readonly Repair[] = Array.from({ length: 90 }, (_, index) => {
+	const room = cycle(rooms, index * 4);
+	const archived = index % 15 === 14;
+	return {
+		id: String(index + 1),
+		title: cycle(REPAIRS, index),
+		roomId: room.id,
+		description: cycle(REPAIR_NOTES, index),
+		cost: index % 4 === 3 ? null : 20 * (1 + (index % 6)),
+		due:
+			index % 10 === 9 ? null : new Date(FIRST_DUE + (index % 40) * DAY).toISOString().slice(0, 10),
+		internal: index % 6 === 5,
+		revision: archived ? 2 : 1,
+		archived
+	};
+});
 
 const teams: readonly Team[] = TEAM_WORDS.map((word, index) => ({
 	id: String(index + 1),
@@ -218,6 +255,7 @@ const manifestOf = Effect.fn(function* (reference: number, set: FixtureSet) {
 export const generateFixtures = Effect.fn(function* (reference: number, bookingCount: number) {
 	const set: FixtureSet = {
 		rooms,
+		repairs,
 		teams,
 		persons,
 		bookings: Array.from({ length: bookingCount }, (_, index) =>

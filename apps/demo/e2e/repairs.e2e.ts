@@ -1,0 +1,72 @@
+import { expect, type Page } from '@playwright/test';
+import * as Effect from 'effect/Effect';
+import { open, set, test } from './demo.ts';
+
+const few = { ...set, bookings: set.bookings.slice(0, 8) };
+const [target] = set.repairs as [(typeof set.repairs)[number]];
+const FORM = `/repairs/${target.id}/edit`;
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const form = (page: Page) => page.getByRole('dialog', { name: `Edit ${target.title}` });
+const cost = (page: Page) => page.getByRole('spinbutton', { name: 'Cost in coins' });
+const topOf = (page: Page, label: string) =>
+	page.getByLabel(label).evaluate((node) => Math.round(node.getBoundingClientRect().top));
+
+for (const width of [1440, 390])
+	test(`one click takes the value of the other person at ${width} px, and the focus stands in its input`, async ({
+		page,
+		start
+	}) => {
+		await page.setViewportSize({ width, height: 900 });
+		const demo = await start(few);
+		await open(page, demo, { path: FORM });
+		await cost(page).fill('400');
+		const changes = { cost: 300 };
+		await Effect.runPromise(demo.client.UpdateRepair({ id: target.id, revision: 1, changes }));
+		await button(page, 'Save').click();
+		await expect(page.getByRole('alert')).toHaveText(
+			/ changed it to 300\. Save again to replace it with yours\.$/
+		);
+		await expect(cost(page)).toHaveValue('400');
+		await expect(cost(page)).toBeFocused();
+		await page.keyboard.press('Tab');
+		await expect(button(page, 'Use their value for cost in coins')).toBeFocused();
+		await page.keyboard.press('Enter');
+		await expect(cost(page)).toHaveValue('300');
+		await expect(cost(page)).toBeFocused();
+		await expect(page.getByRole('alert')).toHaveCount(0);
+		await button(page, 'Save').click();
+		await expect(form(page)).toHaveCount(0);
+	});
+
+test('the fields below an edited one move at most once, and a closing form keeps its text', async ({
+	page,
+	start
+}) => {
+	await open(page, await start(few), { path: FORM });
+	await expect(page.getByText('No unsaved changes')).toBeVisible();
+	const below = async () => [await topOf(page, 'Due on'), await topOf(page, 'Description')];
+	const places = new Set([JSON.stringify(await below())]);
+	for (const text of ['1', '12', '', '34']) {
+		await cost(page).fill(text);
+		places.add(JSON.stringify(await below()));
+	}
+	expect(places.size).toBeLessThanOrEqual(2);
+
+	const shown = await page.evaluateHandle((name) => {
+		const seen: string[] = [];
+		const watch = () => {
+			const dialog = [...document.querySelectorAll('[role=dialog]')].find((node) =>
+				node.textContent?.includes(name)
+			);
+			const input = dialog?.querySelector<HTMLInputElement>('input[type=number]');
+			if (input) seen.push(input.value);
+			requestAnimationFrame(watch);
+		};
+		watch();
+		return seen;
+	}, `Edit ${target.title}`);
+	await button(page, 'Save').click();
+	await expect(form(page)).toHaveCount(0);
+	expect(new Set(await shown.jsonValue())).toEqual(new Set(['34']));
+});

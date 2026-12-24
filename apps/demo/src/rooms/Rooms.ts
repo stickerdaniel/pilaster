@@ -1,8 +1,8 @@
 import * as Admin from '#repo/core';
-import { CurrentPerson, MayChangeRooms, MayOpenRooms } from '../acting.ts';
+import { MayChangeRooms, MayOpenRooms } from '../acting.ts';
 import { Room } from '../directory.ts';
-import { AddRoom, ChangeRoom, CloseRoom } from '../room.ts';
-import { RoomActions, RoomCount, RoomDetails, RoomLastPage, RoomPage } from './queries.ts';
+import { Records } from '../records.ts';
+import { AddRoom, blocksClosing, ChangeRoom, CloseRoom, RoomRecord } from '../room.ts';
 
 const missing = { text: () => 'This room is no longer available to you.' };
 
@@ -11,7 +11,8 @@ class Create extends Admin.Action('Create', {
 	right: MayChangeRooms,
 	title: 'Create room',
 	given: { roomId: Admin.CommandId },
-	saves: ({ room }) => room
+	saves: ({ room }) => room,
+	refusals: { RoomExists: { text: () => 'Another room has this ID already.' } }
 }) {}
 
 class Edit extends Admin.Action('Edit', {
@@ -32,7 +33,7 @@ class Close extends Admin.Action('Close', {
 	title: 'Close room',
 	dismiss: 'Keep open',
 	when: { status: ['open'] },
-	blockedBy: ['IntercomRings'],
+	blockedBy: blocksClosing,
 	given: { roomId: 'id' },
 	sets: { status: 'closed' },
 	text: ({ name }) => `New bookings can no longer choose ${name}. Its bookings stay.`,
@@ -48,24 +49,21 @@ class Close extends Admin.Action('Close', {
 	}
 }) {}
 
-export class Rooms extends Admin.Resource('Rooms', {
-	schema: Room,
+export class Rooms extends Records.Resource('Rooms', {
+	from: Records.ByHand({
+		aggregate: RoomRecord,
+		schema: Room,
+		record: ({ room }) => room,
+		choosable: { status: 'open' },
+		access: { rate: ({ person }) => (person.role === 'reception' ? 'hidden' : 'open') }
+	}),
 	right: MayOpenRooms,
-	reads: {
-		list: RoomPage,
-		total: RoomCount,
-		lastPage: RoomLastPage,
-		record: RoomDetails,
-		available: RoomActions
-	},
 	title: 'name',
 	search: ['name'],
 	filters: ['icom', 'status'],
 	sorts: ['name', 'capacity', 'rate'],
 	list: ['name', 'capacity', 'icom', 'rate', 'status'],
 	detail: ['name', 'status', 'capacity', 'icom', 'rate', 'notes', 'id'],
-	person: CurrentPerson,
-	access: { rate: ({ person }) => (person.role === 'reception' ? 'hidden' : 'open') },
 	create: Create,
 	update: Edit,
 	actions: [Close]

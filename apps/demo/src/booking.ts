@@ -69,6 +69,7 @@ export const bookingEvents = [
 	BookingRemoved
 ] as const;
 
+class BookingExists extends Domain.Rejection('BookingExists') {}
 class BookingMissing extends Domain.Rejection('BookingMissing', {
 	removed: Schema.NullOr(Moment)
 }) {}
@@ -112,7 +113,7 @@ export class SubmitBooking extends Domain.Command('SubmitBooking', {
 	middleware: [ActingPerson, MayCreate],
 	input: { ...address, ...editable },
 	events: [BookingSubmitted, CodeClaimed],
-	rejects: [EndNotAfterStart, RoomOccupied, CodeTaken],
+	rejects: [BookingExists, EndNotAfterStart, RoomOccupied, CodeTaken],
 	reply: { booking: Schema.NullOr(Booking) }
 }) {}
 
@@ -317,6 +318,7 @@ export class BookingSubmission extends Domain.Decision(SubmitBooking, {
 		{ calendar, codes },
 		{ bookingId: id, roomId, personId, teamId, reason, start, end, code: wanted }
 	) {
+		if (Object.values(codes.state).includes(id)) return yield* new BookingExists();
 		yield* checkPeriod(calendar.state, { id, start, end });
 		const { code, claims } = yield* claimCode(codes, wanted, id);
 		const by = yield* acting;

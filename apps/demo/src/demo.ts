@@ -2,6 +2,7 @@ import * as Domain from '@alchemy.run/domain';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
+import { RecordStore } from '#repo/source-domain';
 import { GuardsLive, Sessions } from './acting-live.ts';
 import {
 	BookingCanceled,
@@ -27,9 +28,9 @@ import {
 	type Person
 } from './directory.ts';
 import type { FixtureSet } from './fixtures.ts';
-import { RoomDetail, RoomDetailLive, RoomRecord } from './room.ts';
-import { RoomActions, RoomCount, RoomDetails, RoomLastPage, RoomPage } from './rooms/queries.ts';
-import { RoomQueriesLive } from './rooms/queries-live.ts';
+import { RepairRecord, Repairs } from './repairs/Repairs.ts';
+import { RoomRecord } from './room.ts';
+import { Rooms } from './rooms/Rooms.ts';
 import {
 	BookingActions,
 	BookingCount,
@@ -51,10 +52,10 @@ import {
 } from './tables.ts';
 
 export class Demo extends Domain.Model('Demo', {
-	aggregates: [RoomCalendar, BookingCodes, RoomRecord, TeamRecord, PersonRecord],
+	aggregates: [RoomCalendar, BookingCodes, RoomRecord, RepairRecord, TeamRecord, PersonRecord],
 	decisions: [BookingSubmission, BookingEdit],
-	views: [BookingDetail, RoomDetail],
-	projections: [BookingIndex, DirectoryIndex],
+	views: [BookingDetail, ...Rooms.views, ...Repairs.views],
+	projections: [BookingIndex, DirectoryIndex, Rooms.projection, Repairs.projection],
 	queries: [
 		BookingList,
 		BookingPage,
@@ -64,11 +65,8 @@ export class Demo extends Domain.Model('Demo', {
 		BookingRecord,
 		BookingActions,
 		BookingOptions,
-		RoomPage,
-		RoomCount,
-		RoomLastPage,
-		RoomDetails,
-		RoomActions
+		...Rooms.queries,
+		...Repairs.queries
 	]
 }) {}
 
@@ -79,9 +77,9 @@ export const DemoHandlers = Layer.mergeAll(
 	BookingIndexLive,
 	DirectoryIndexLive,
 	QueriesLive,
-	RoomDetailLive,
-	RoomQueriesLive
-);
+	Rooms.layer,
+	Repairs.layer
+).pipe(Layer.provide(RecordStore.layerMemory));
 
 const DAY = 24 * 3_600_000;
 
@@ -126,10 +124,11 @@ export const bookingHistory = ({ bookings, persons }: Pick<FixtureSet, 'bookings
 
 const seed = (set: FixtureSet) =>
 	Effect.gen(function* () {
-		const [calendars, codes, rooms, teams, persons] = yield* Effect.all([
+		const [calendars, codes, rooms, repairs, teams, persons] = yield* Effect.all([
 			RoomCalendar,
 			BookingCodes,
 			RoomRecord,
+			RepairRecord,
 			TeamRecord,
 			PersonRecord
 		]);
@@ -144,6 +143,16 @@ const seed = (set: FixtureSet) =>
 			...set.persons.map((person) => persons.import(person.id, [new PersonAdded({ person })], once))
 		]);
 		yield* Effect.forEach(directory, (receipt) => DirectoryIndex.caughtUp(receipt));
+		yield* Effect.forEach(directory, (receipt) => Rooms.projection.caughtUp(receipt));
+		for (const record of set.repairs) {
+			const created = new RepairRecord.Created({
+				record: { ...record, revision: 1, archived: false },
+				by: founder
+			});
+			const archived = new RepairRecord.Archived({ record, by: founder });
+			const events = record.archived ? [created, archived] : [created];
+			yield* Repairs.projection.caughtUp(yield* repairs.import(record.id, events, once));
+		}
 		yield* codes.import(
 			EVERY_CODE,
 			set.bookings.map(({ id, code }) => new CodeClaimed({ code, bookingId: id })),
