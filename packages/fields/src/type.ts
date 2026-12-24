@@ -2,7 +2,7 @@ import type * as Schema from 'effect/Schema';
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import type { Field, Size } from '#repo/core';
-import type { ReadChoices } from './choices.ts';
+import type { Choices, ReadChoices } from './choices.ts';
 
 export interface Shown<Value> {
 	readonly field: Field;
@@ -27,6 +27,7 @@ export interface Entered<Msg> extends Note {
 	readonly draft: string;
 	readonly text: string;
 	readonly label: string;
+	readonly kept: Choices['entries'];
 	readonly follows: Readonly<Record<string, Schema.Json>>;
 	readonly waitsFor: string | undefined;
 	readonly readOnly: boolean;

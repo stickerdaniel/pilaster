@@ -30,6 +30,7 @@ export const Picker = Html.component({
 		avatars: Schema.Boolean,
 		value: Schema.String,
 		label: Schema.String,
+		kept: Schema.Array(Choice),
 		disabled: Schema.Boolean,
 		readonly: Schema.Boolean,
 		invalid: Schema.Boolean,
@@ -64,13 +65,14 @@ export const Picker = Html.component({
 			$.evolve({ picked: () => choice }).emit(PickerEvents.Picked({ value: choice.id }))
 	},
 	view: (h, { term, picked }) => {
-		const { title, optional, avatars, value, label, ...control } = h.props;
+		const { title, optional, avatars, value, label, kept, ...control } = h.props;
 		const first = Option.getOrUndefined(AsyncResult.value(h.queries.first));
 		const asks = term !== '' && first?.complete === false;
 		const answer = asks ? h.queries.found : h.queries.first;
 		const settled = AsyncResult.isSuccess(answer) && !(asks && answer.waiting);
-		const entries = Option.getOrUndefined(AsyncResult.value(answer))?.entries ?? first?.entries;
-		const choices = entries ?? [];
+		const found = Option.getOrUndefined(AsyncResult.value(answer))?.entries ?? first?.entries ?? [];
+		const lost = kept.filter(({ id }) => !found.some((choice) => choice.id === id));
+		const choices = asks ? found : [...found, ...lost];
 		const itemOf = ({ id, label }: typeof Choice.Type) => ({
 			value: id,
 			label,

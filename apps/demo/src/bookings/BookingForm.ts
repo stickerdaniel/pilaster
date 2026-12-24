@@ -119,16 +119,16 @@ const withNotes = (model: FormModel): FormModel => ({
 	)
 });
 
+const lostFrom = <Entry extends { readonly id: string }>(
+	entries: readonly Entry[],
+	earlier: readonly Entry[] = []
+) => earlier.filter(({ id }) => !entries.some((entry) => entry.id === id));
+
 const withChosen = <Entry extends { readonly id: string }>(
 	entries: readonly Entry[],
 	earlier: readonly Entry[] | undefined,
 	chosen: ReadonlyArray<string | undefined>
-) => [
-	...entries,
-	...(earlier ?? []).filter(
-		({ id }) => chosen.includes(id) && !entries.some((entry) => entry.id === id)
-	)
-];
+) => [...entries, ...lostFrom(entries, earlier).filter(({ id }) => chosen.includes(id))];
 
 const optionsFor = ({ options, values, base }: FormModel, read: Directory): Directory => ({
 	rooms: withChosen(read.rooms, options?.rooms, [values.roomId, base?.roomId]),
@@ -314,6 +314,11 @@ export const BookingForm = Html.component({
 		const busy = run._tag !== 'Idle';
 		const changes = changedInputs(values, base).length;
 		const labels = labelsOf(options ? namesOf(options, values) : namesIn(model));
+		const read = Option.getOrUndefined(AsyncResult.value(h.queries.options));
+		const kept = read && {
+			rooms: lostFrom(read.rooms, options?.rooms),
+			persons: lostFrom(read.persons, options?.persons)
+		};
 
 		const inputs = Input.literals.map((input) => {
 			const problem = problems.find(({ inputs }) => inputs.includes(input));
@@ -322,6 +327,7 @@ export const BookingForm = Html.component({
 				id: h.id(input),
 				drafts: values,
 				label: labels[input],
+				kept: choicesFor(kept, input, values).entries,
 				readOnly: base !== null && input === 'roomId',
 				busy,
 				autofocus: base !== null && input === 'personId',

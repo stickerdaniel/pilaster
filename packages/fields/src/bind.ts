@@ -15,7 +15,7 @@ import {
 	type Mistake,
 	type RecordOf
 } from '#repo/core';
-import type { ReadChoices } from './choices.ts';
+import type { Choices, ReadChoices } from './choices.ts';
 import type { FieldType, Filtered, Note } from './type.ts';
 
 interface FieldTypes {
@@ -41,6 +41,7 @@ interface Entry<Msg> extends Note {
 	readonly id: string;
 	readonly drafts: Readonly<Record<string, string>>;
 	readonly label?: string | undefined;
+	readonly kept?: Choices['entries'];
 	readonly readOnly?: boolean;
 	readonly busy?: boolean;
 	readonly autofocus?: boolean;
@@ -133,7 +134,7 @@ export const bindField = <Value>(
 		textOf,
 		input: (
 			h,
-			{ drafts, label = '', readOnly = false, busy = false, autofocus = false, ...entry }
+			{ drafts, label = '', kept = [], readOnly = false, busy = false, autofocus = false, ...entry }
 		) => {
 			const draft = drafts[field.id] ?? '';
 			const missing = field.follows.find((id) => !drafts[id]);
@@ -144,6 +145,7 @@ export const bindField = <Value>(
 				draft,
 				text: textOf(draft, label),
 				label,
+				kept,
 				readOnly,
 				busy,
 				autofocus,
