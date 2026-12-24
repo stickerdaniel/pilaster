@@ -8,7 +8,7 @@ import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import type * as Scope from 'effect/Scope';
 import * as Stream from 'effect/Stream';
 import { expect, test } from 'vitest';
-import { ActingPerson } from './acting.ts';
+import { ActingPerson, CurrentPerson } from './acting.ts';
 import { RoomCalendar, type Booking } from './booking.ts';
 import { bookingHistory, Demo, DemoApi, DemoHandlers } from './demo.ts';
 import { generateFixtures, threeBookings } from './fixtures.ts';
@@ -59,6 +59,7 @@ test('a story reads page 6 of the bookings', { timeout: FULL_SET_TIMEOUT }, () =
 			...[...bookingHistory(set)].map(([room, events]) =>
 				Story.given(RoomCalendar.ref(room), ...events.map(({ event }) => event))
 			),
+			Story.provide(CurrentPerson, { id: '1', name: '', role: 'office' }),
 			Story.query(BookingList, everything, manifest.B2.pages[4]?.map((id) => ({ id })) ?? [], {
 				take: 25,
 				after: `${lastOfPage5.start}:${lastOfPage5.id}`

@@ -1,17 +1,14 @@
 import * as Schema from 'effect/Schema';
+import { refusalText, shapeFor } from '#repo/core';
 import { Command, UiSchema, type View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Field, noteOf, Run, successToast, Surface, Textarea, ToastProvider } from '#repo/ui';
+import { DemoAdmin } from '../admin.ts';
 import { BookingRow } from '../queries.ts';
-import {
-	ACTIONS,
-	Answer,
-	BookingAction,
-	BookingState,
-	RunBookingAction,
-	SavedBooking
-} from './actions.ts';
+import { ACTIONS, BookingAction, BookingState, SavedBooking, stateAfter } from './actions.ts';
+import { Bookings } from './Bookings.ts';
 import { StatusBadge } from './columns.ts';
+import { bookings, labelIn } from './reads.ts';
 
 export const Asked = Schema.Struct({
 	action: BookingAction,
@@ -24,7 +21,7 @@ const ActionMessage = UiSchema.TaggedEnum({
 	Asked: {},
 	Typed: { text: Schema.String },
 	Submitted: {},
-	Answered: { answer: Answer },
+	Answered: { answer: bookings.Answer },
 	Closed: {},
 	Settled: {}
 });
@@ -37,6 +34,9 @@ const BookingActionEvents = UiSchema.TaggedEnum({
 	Closed: {},
 	Settled: {}
 });
+
+const questionOf = (action: (typeof ACTIONS)[BookingAction], booking: BookingRow) =>
+	action.text?.(booking, labelIn(booking)) ?? '';
 
 const EMPTY = { message: '', missing: false, commandId: null, status: null, run: Run.Idle() };
 
@@ -64,13 +64,12 @@ export const BookingActionSurface = Html.component({
 			const { asked } = $.props;
 			if (!asked) return $.model;
 			const message = $.model.message.trim();
-			if (asked.action === 'decline' && message === '') return $.set({ ...$.model, missing: true });
+			if (asked.action === 'Decline' && message === '') return $.set({ ...$.model, missing: true });
 			return $.set({ ...$.model, run: Run.Sending() }).run(
-				RunBookingAction.make({
+				bookings.RunAction.make({
 					action: asked.action,
-					bookingId: asked.booking.id,
-					roomId: asked.booking.roomId,
-					message,
+					record: asked.booking,
+					typed: asked.action === 'Decline' ? { message } : {},
 					commandId: $.model.commandId
 				}).pipe(Command.map((answer) => ActionMessage.Answered({ answer })))
 			);
@@ -79,23 +78,26 @@ export const BookingActionSurface = Html.component({
 			const { asked } = $.props;
 			if (!asked) return $.model;
 			const { action, booking } = asked;
-			return Answer.match(answer, {
+			const wanted = stateAfter(action);
+			const refuse = (status: BookingState | null, reason: string) => {
+				const title = `${booking.code} ${status === wanted ? 'is already' : 'was not'} ${wanted}`;
+				return $.set({ ...$.model, status, run: Run.Refused({ title, reason }) });
+			};
+			return bookings.Answer.match(answer, {
 				Saved: ({ at }) =>
 					$.set(EMPTY)
-						.send(
-							ToastProvider,
-							successToast(booking.id, `${booking.code} ${ACTIONS[action].status}`)
-						)
+						.send(ToastProvider, successToast(booking.id, `${booking.code} ${wanted}`))
 						.emit(
 							BookingActionEvents.Saved({
-								booking: { id: booking.id, at, change: { status: ACTIONS[action].status } }
+								booking: { id: booking.id, at, change: { status: wanted } }
 							})
 						),
-				Refused: ({ status, reason }) => {
-					const wanted = ACTIONS[action].status;
-					const title = `${booking.code} ${status === wanted ? 'is already' : 'was not'} ${wanted}`;
-					return $.set({ ...$.model, status, run: Run.Refused({ title, reason }) });
-				},
+				Refused: ({ rejection }) =>
+					refuse(
+						rejection._tag === 'StatusRefused' ? rejection.status : 'removed',
+						refusalText(ACTIONS[action], rejection).text
+					),
+				Denied: () => refuse(null, 'You do not have the right to do this.'),
 				Unanswered: ({ commandId }) => $.set({ ...$.model, commandId, run: Run.Unanswered() })
 			});
 		},
@@ -104,11 +106,13 @@ export const BookingActionSurface = Html.component({
 	},
 	view: (h, { message, missing, status, run }) => {
 		const { asked, docks } = h.props;
-		const { label, submit, dismiss, shape, danger, text } = ACTIONS[asked?.action ?? 'confirm'];
+		const action = ACTIONS[asked?.action ?? 'Confirm'];
+		const { title, submit, dismiss, danger } = action;
+		const shape = shapeFor(DemoAdmin, Bookings, action);
 		const field = h.id('reason');
 		const badge: Contents = [asked && StatusBadge(h, status ?? asked.booking.status)];
 		const body: Contents = [
-			asked?.action === 'decline' &&
+			asked?.action === 'Decline' &&
 				Field(
 					h,
 					{ id: field, label: 'Reason', error: missing ? 'Enter a reason.' : undefined },
@@ -123,11 +127,11 @@ export const BookingActionSurface = Html.component({
 		return Surface(h, {
 			props: {
 				open: asked?.open ?? false,
-				shape,
+				shape: shape === 'page' ? 'panel' : shape,
 				docks,
 				framed: false,
-				title: asked ? `${label.split(' ')[0]} ${asked.booking.code}` : '',
-				text: asked ? text(asked.booking) : '',
+				title: asked ? `${title.split(' ')[0]} ${asked.booking.code}` : '',
+				text: asked ? questionOf(action, asked.booking) : '',
 				submit,
 				dismiss,
 				danger,

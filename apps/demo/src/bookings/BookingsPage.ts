@@ -3,6 +3,7 @@ import * as Option from 'effect/Option';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
+import { listingOf } from '#repo/core';
 import { Command, Head, type Query, Router, Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import {
@@ -24,10 +25,18 @@ import {
 import { BookingStatus } from '../booking.ts';
 import { BookingRow, PageSize } from '../queries.ts';
 import { AppRoute, BookingSort } from '../routes.ts';
-import { ACTIONS, applySaved, BookingAction, mainActionsOf, SavedBooking } from './actions.ts';
+import {
+	ACTIONS,
+	applySaved,
+	BookingAction,
+	isOpen,
+	mainActionsOf,
+	SavedBooking
+} from './actions.ts';
 import { BookingEvents, HEADING } from './BookingPage.ts';
+import { Bookings } from './Bookings.ts';
 import { bookingColumns, STATUSES } from './columns.ts';
-import { CountBookings, FindLastBookingPage, ReadBookingPage } from './reads.ts';
+import { bookingOf, bookings } from './reads.ts';
 
 const BookingsRoute = AppRoute.subset(['Bookings']);
 type Search = (typeof BookingsRoute.Type)['search'];
@@ -48,40 +57,34 @@ const BookingsMessage = UiSchema.TaggedEnum({
 
 const Heading = Html.ref('BookingsHeading', 'h1');
 
-const filterOf = ({ search, status }: Search) => ({
-	search: search.trim(),
-	status: status ?? null
-});
-
-const listingOf = (search: Search) => ({
-	...filterOf(search),
-	sortBy: search.sort.startsWith('start') ? ('start' as const) : ('end' as const),
-	descending: search.sort.endsWith('desc'),
-	take: search.page_size
-});
-
 const positionOf = ({ page, cursor }: Search): Position =>
 	page > 1 && cursor !== undefined ? { page, cursor } : FIRST_PAGE;
 
-const pageArgs = (search: Search, after: string | null) => ({
-	input: { ...listingOf(search), after }
+const pageArgs = (search: Search, cursor: string | null) => ({
+	listing: listingOf(Bookings, search),
+	cursor
 });
+
+const filteredBy = (search: Search) => {
+	const { search: term, filters } = listingOf(Bookings, search);
+	return { filtered: { search: term, filters } };
+};
 
 const itemOf = (action: BookingAction) => ({
 	value: action,
-	label: ACTIONS[action].label,
+	label: ACTIONS[action].title,
 	danger: ACTIONS[action].danger
 });
 
 const pageAfter = (
-	result: Query.Result<typeof ReadBookingPage>,
+	result: Query.Result<typeof bookings.ReadPage>,
 	saved: readonly SavedBooking[]
 ) => {
 	const changes = changesAfter(saved, result);
 	return AsyncResult.map(result, (page) => ({
 		...page,
-		entries: page.entries.flatMap((booking) => {
-			const { status, ...changed } = applySaved(booking, changes);
+		entries: page.entries.flatMap((row) => {
+			const { status, ...changed } = applySaved(bookingOf(row), changes);
 			return status === 'removed' ? [] : [{ ...changed, status }];
 		})
 	}));
@@ -91,7 +94,7 @@ const Acted = Schema.Struct({ id: Schema.String, row: Schema.Int, landed: Schema
 
 const rowAfter = (
 	acted: typeof Acted.Type | null,
-	result: Query.Result<typeof ReadBookingPage>,
+	result: Query.Result<typeof bookings.ReadPage>,
 	saved: readonly SavedBooking[]
 ) => {
 	if (!acted || !saved.some(({ id }) => id === acted.id)) return undefined;
@@ -117,16 +120,16 @@ export const BookingsPage = Html.component({
 	restore: () => ({ typing: null, acted: null }),
 	queries: {
 		page: {
-			query: ReadBookingPage,
+			query: bookings.ReadPage,
 			args: ({ props: { route } }) => pageArgs(route.search, positionOf(route.search).cursor),
 			dropPrevious: true,
 			onChange: (result) =>
-				Option.exists(AsyncResult.error(result), ({ _tag }) => _tag === 'Rejected')
+				Option.exists(AsyncResult.error(result), ({ _tag }) => _tag === 'CursorRefused')
 					? BookingsMessage.RefusedCursor()
 					: undefined
 		},
 		neighbours: {
-			queryMany: ReadBookingPage,
+			queryMany: bookings.ReadPage,
 			args: ({ props: { route }, queries }) =>
 				Option.match(AsyncResult.value(queries.page), {
 					onNone: () => [],
@@ -140,19 +143,20 @@ export const BookingsPage = Html.component({
 				})
 		},
 		total: {
-			query: CountBookings,
-			args: ({ props: { route } }) => ({ input: filterOf(route.search) })
+			query: bookings.CountRecords,
+			args: ({ props: { route } }) => filteredBy(route.search)
 		},
 		expectedTotal: {
-			query: CountBookings,
-			args: ({ props: { route } }) => ({ input: filterOf(route.search) }),
+			query: bookings.CountRecords,
+			args: ({ props: { route } }) => filteredBy(route.search),
 			dropPrevious: true
 		},
 		lastPage: {
-			query: FindLastBookingPage,
-			args: ({ props: { route } }) => ({ input: listingOf(route.search) }),
+			query: bookings.FindLastPage,
+			args: ({ props: { route } }) => ({ listing: listingOf(Bookings, route.search) }),
 			dropPrevious: true
-		}
+		},
+		available: { query: bookings.ReadAvailable, args: () => ({}) }
 	}
 }).make({
 	init: () => ({ typing: null, acted: null }),
@@ -224,6 +228,7 @@ export const BookingsPage = Html.component({
 	head: () => [Head.title('Bookings')],
 	view: (h, { typing }) => {
 		const { search } = h.props.route;
+		const create = Option.getOrUndefined(AsyncResult.value(h.queries.available))?.Create;
 		return h.div.class('flex flex-col gap-6 px-4 py-4 md:py-6 lg:px-6 xl:px-8 2xl:px-16').children(
 			h.h1.ref(Heading).class(HEADING).attr('tabindex', '-1').children('Bookings'),
 			PagedTable(h, {
@@ -276,11 +281,14 @@ export const BookingsPage = Html.component({
 					? 'Saved. The list is not up to date yet.'
 					: '',
 				href: ({ id }) => AppRoute.Booking.href({ params: { id } }),
-				toolbar: Button(h, {
-					variant: 'default',
-					size: 'default',
-					onPress: BookingsMessage.ClickedNew()
-				}).children(Icon(h, PlusIcon), 'New booking'),
+				toolbar:
+					create?._tag !== 'Absent' &&
+					Button(h, {
+						variant: 'default',
+						size: 'default',
+						class: create ? '' : 'invisible',
+						onPress: BookingsMessage.ClickedNew()
+					}).children(Icon(h, PlusIcon), 'New booking'),
 				actions: (booking, row) =>
 					DropdownMenu(h, {
 						key: `actions-${booking.id}`,
@@ -290,8 +298,10 @@ export const BookingsPage = Html.component({
 							size: 'icon-sm',
 							items: [
 								...mainActionsOf(booking).map(itemOf),
-								{ value: 'edit', label: 'Edit', danger: false },
-								itemOf('remove')
+								...(isOpen(booking, 'Edit')
+									? [{ value: 'Edit', label: 'Edit', danger: false }]
+									: []),
+								...(isOpen(booking, 'Remove') ? [itemOf('Remove')] : [])
 							]
 						},
 						onEmit: {

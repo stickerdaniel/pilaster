@@ -1,5 +1,5 @@
 import * as Admin from '#repo/core';
-import { ActingPerson } from '../acting.ts';
+import { ActingPerson, MayCreate } from '../acting.ts';
 import {
 	Booking,
 	CancelBooking,
@@ -7,20 +7,43 @@ import {
 	ConfirmBooking,
 	DeclineBooking,
 	RemoveBooking,
-	SubmitBooking
+	SubmitBooking,
+	type BookingField,
+	type BookingStatus
 } from '../booking.ts';
 import {
+	BookingActions,
 	BookingCount,
 	BookingLastPage,
 	BookingOptions,
 	BookingPage,
 	BookingRecord
 } from '../queries.ts';
-import { period } from './format.ts';
+import { momentOf, period } from './format.ts';
 
 const place = { bookingId: 'id', roomId: 'roomId' } as const;
 
-const missing = { text: () => 'A removed booking cannot be changed.' };
+interface Moment {
+	readonly by: string;
+	readonly at: number;
+}
+
+const missing = {
+	text: ({ removed }: { readonly removed: Moment | null }, { now }: Admin.About) =>
+		`${removed ? `${removed.by} removed it ${momentOf(removed.at, now)}. ` : ''}A removed booking cannot be changed.`
+};
+
+const RULES: Readonly<Record<BookingStatus, string>> = {
+	requested: 'A requested booking can be confirmed or declined.',
+	confirmed: 'A confirmed booking can only be canceled.',
+	declined: 'A declined booking stays declined.',
+	canceled: 'A canceled booking stays canceled.'
+};
+
+const moved = {
+	text: ({ status, by, at }: Moment & { readonly status: BookingStatus }, { now }: Admin.About) =>
+		`${by} ${status} it ${momentOf(at, now)}. ${RULES[status]}`
+};
 
 const occupied = {
 	at: ['start', 'end'],
@@ -32,9 +55,26 @@ const endsTooEarly = { at: ['end'], text: () => 'The end must be after the start
 
 const codeTaken = { at: ['code'], text: () => 'Another booking has this code.' } as const;
 
+export const INPUTS = {
+	people: ['personId', 'teamId'],
+	period: ['start', 'end'],
+	code: ['code'],
+	reason: ['reason']
+} as const satisfies Readonly<Record<BookingField, ReadonlyArray<keyof Booking>>>;
+
+const theirs = (field: BookingField, booking: Booking, { label }: Admin.About) => {
+	const { personId, teamId, start, end, code, reason } = booking;
+	return {
+		people: `the person to ${label('personId', personId)}, ${label('teamId', teamId)}`,
+		period: `the time to ${period(start, end)}`,
+		code: `the code to ${code}`,
+		reason: reason ? `the reason to "${reason}"` : 'the reason to nothing'
+	}[field];
+};
+
 export class Create extends Admin.Action('Create', {
 	command: SubmitBooking,
-	right: ActingPerson,
+	right: MayCreate,
 	title: 'Create booking',
 	given: { bookingId: Admin.CommandId },
 	refusals: { RoomOccupied: occupied, EndNotAfterStart: endsTooEarly, CodeTaken: codeTaken }
@@ -52,7 +92,16 @@ export class Edit extends Admin.Action('Edit', {
 		RoomOccupied: occupied,
 		EndNotAfterStart: endsTooEarly,
 		CodeTaken: codeTaken,
-		BookingMissing: missing
+		BookingMissing: missing,
+		ChangedMeanwhile: {
+			at: ({ changes }) => changes.flatMap(({ field }) => INPUTS[field]),
+			text: ({ booking, changes }, about) => {
+				const made = changes.map(
+					({ by, field }) => `${by} changed ${theirs(field, booking, about)}.`
+				);
+				return `${made.join(' ')} Save again to replace it with yours.`;
+			}
+		}
 	}
 }) {}
 
@@ -67,7 +116,7 @@ export class Confirm extends Admin.Action('Confirm', {
 	sets: { status: 'confirmed' },
 	text: ({ start, end }, label) =>
 		`${label('roomId')} is then booked for ${label('teamId')} on ${period(start, end)}.`,
-	refusals: { BookingMissing: missing }
+	refusals: { BookingMissing: missing, StatusRefused: moved }
 }) {}
 
 export class Decline extends Admin.Action('Decline', {
@@ -81,7 +130,7 @@ export class Decline extends Admin.Action('Decline', {
 	sets: { status: 'declined' },
 	text: ({ start, end }, label) =>
 		`Declining frees ${label('roomId')} on ${period(start, end)}. The reason appears in the history of the booking.`,
-	refusals: { BookingMissing: missing }
+	refusals: { BookingMissing: missing, StatusRefused: moved }
 }) {}
 
 export class Cancel extends Admin.Action('Cancel', {
@@ -96,7 +145,7 @@ export class Cancel extends Admin.Action('Cancel', {
 	sets: { status: 'canceled' },
 	text: ({ start, end }, label) =>
 		`${label('personId')} loses ${label('roomId')} on ${period(start, end)}. Others can book that time again.`,
-	refusals: { BookingMissing: missing }
+	refusals: { BookingMissing: missing, StatusRefused: moved }
 }) {}
 
 export class Remove extends Admin.Action('Remove', {
@@ -122,6 +171,7 @@ export class Bookings extends Admin.Resource('Bookings', {
 		total: BookingCount,
 		lastPage: BookingLastPage,
 		record: BookingRecord,
+		available: BookingActions,
 		choices: BookingOptions
 	},
 	title: 'code',

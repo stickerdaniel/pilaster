@@ -31,6 +31,7 @@ const ONE_TEAM = '1';
 const THREE_TEAMS = '2';
 const RARE_PERSON = '3';
 const RARE_BOOKINGS = [10, 200, 400];
+const MEMBERS = 3;
 const STATUSES: BookingStatus[] = [
 	'confirmed',
 	'requested',
@@ -80,13 +81,14 @@ const teamIdsOf = (id: string, index: number) => {
 	return (index % 2 ? [first, second] : [first]).map((team) => String(team + 1));
 };
 
-const persons: readonly Person[] = LAST_NAMES.flatMap((last) =>
+export const persons: readonly Person[] = LAST_NAMES.flatMap((last) =>
 	FIRST_NAMES.map((first) => ({ first, last }))
 ).map(({ first, last }, index) => {
 	const id = String(index + 1);
 	return {
 		id,
 		name: `${first} ${id === RARE_PERSON ? BOOKING_TERM : last}`,
+		role: (index + 1) % MEMBERS === 0 ? 'member' : 'office',
 		teamIds: teamIdsOf(id, index)
 	};
 });

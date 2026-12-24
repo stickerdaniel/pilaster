@@ -4,14 +4,17 @@ import * as Effect from 'effect/Effect';
 import * as FetchHttpClient from 'effect/http/FetchHttpClient';
 import * as HttpClient from 'effect/http/HttpClient';
 import * as Layer from 'effect/Layer';
+import * as Option from 'effect/Option';
 import * as KeyValueStore from 'effect/persistence/KeyValueStore';
+import type * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as TestClock from 'effect/testing/TestClock';
-import { QueryPersistence, Router } from 'effect/ui';
+import { Query, Router } from 'effect/ui';
 import { HtmlLocator, HtmlPlay } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
-import { actAs } from '../acting.ts';
-import { App } from '../App.ts';
-import { DemoApi } from '../demo.ts';
+import { SessionGate, sessionNow } from '#repo/ui';
+import { tokenOf } from '../acting.ts';
+import { ApiUrl } from '../bookings/reads.ts';
+import { DemoPages, DemoSessions } from '../pages.ts';
 import { AppRoute } from '../routes.ts';
 
 export const button = (name: string) => HtmlLocator.role('button', { name });
@@ -29,13 +32,34 @@ const READS: readonly string[] = [
 
 const TOAST_TIMER = 'WaitBeforeDismissal';
 
-const HttpClientWithTime = Layer.effect(
-	HttpClient.HttpClient,
-	Effect.map(
+const observedHttpClient = (observe: (cache: Query.Cache['Service']) => void) =>
+	Layer.effect(
 		HttpClient.HttpClient,
-		HttpClient.tap(() => TestClock.adjust('1 millis'))
-	)
-).pipe(Layer.provide(FetchHttpClient.layer));
+		Effect.map(
+			HttpClient.HttpClient,
+			HttpClient.tap(() =>
+				Effect.andThen(
+					Effect.map(Effect.serviceOption(Query.Cache), Option.map(observe)),
+					TestClock.adjust('1 millis')
+				)
+			)
+		)
+	).pipe(Layer.provide(FetchHttpClient.layer));
+
+interface Peekable<Args, A, E> {
+	readonly peek: (args: Args) => Effect.Effect<AsyncResult.AsyncResult<A, E>, never, Query.Cache>;
+}
+
+const storageOver = (entries: Map<string, string>): Storage => ({
+	get length() {
+		return entries.size;
+	},
+	clear: () => entries.clear(),
+	getItem: (key) => entries.get(key) ?? null,
+	key: (index) => [...entries.keys()][index] ?? null,
+	removeItem: (key) => void entries.delete(key),
+	setItem: (key, value) => void entries.set(key, value)
+});
 
 interface Sent {
 	readonly tag: string;
@@ -49,7 +73,7 @@ export const visit = Effect.fn(function* (
 		readonly url?: string;
 		readonly store?: KeyValueStore.KeyValueStore;
 		readonly held?: boolean;
-		readonly person?: string;
+		readonly person?: string | null;
 		readonly renamed?: Readonly<Record<string, string>>;
 	} = {}
 ) {
@@ -72,15 +96,27 @@ export const visit = Effect.fn(function* (
 			running -= 1;
 		}
 	};
+	const { person = '1' } = options;
+	let cache: Query.Cache['Service'] | undefined;
+	const tab = new Map<string, string>(
+		person === null
+			? []
+			: [['session', JSON.stringify({ person, token: tokenOf(person, crypto.randomUUID()) })]]
+	);
 	const context = yield* Layer.build(
-		Layer.mergeAll(
-			Router.memory({ routes: AppRoute, history }),
-			DemoApi.layerClientHttp(api).pipe(
-				Layer.provide([HttpClientWithTime, actAs(options.person ?? '1')]),
-				Layer.provide(Layer.succeed(FetchHttpClient.Fetch, recordingFetch as typeof fetch))
+		DemoPages.pipe(
+			Layer.provideMerge(
+				DemoSessions.pipe(Layer.provide(KeyValueStore.layerStorage(() => storageOver(tab))))
 			),
-			QueryPersistence.layerKvs({ prefix: 'demo', maxAge: '30 days' }).pipe(
-				Layer.provide(
+			Layer.provideMerge(
+				Layer.mergeAll(
+					Router.memory({ routes: AppRoute, history }),
+					Layer.succeed(ApiUrl, api),
+					observedHttpClient((used) => {
+						cache = used;
+					}).pipe(
+						Layer.provide(Layer.succeed(FetchHttpClient.Fetch, recordingFetch as typeof fetch))
+					),
 					options.store
 						? Layer.succeed(KeyValueStore.KeyValueStore, options.store)
 						: KeyValueStore.layerMemory
@@ -91,8 +127,9 @@ export const visit = Effect.fn(function* (
 	const inApp = Effect.provideContext(context);
 	const router = Context.get(context, Router.Router);
 	yield* inApp(TestClock.setTime(Date.now()));
-	const play = yield* inApp(HtmlPlay.make(App, Router.props(AppRoute)));
+	const play = yield* inApp(HtmlPlay.make(SessionGate, sessionNow));
 	const settled = inApp(TestHost.settle);
+	yield* settled;
 	const rows = () =>
 		play.root.all(Locator.inside(Locator.tag('tbody'), Locator.tag('tr'))).map(Locator.textOf);
 	const quiet = (isQuiet: () => boolean) =>
@@ -104,20 +141,27 @@ export const visit = Effect.fn(function* (
 				rounds = isQuiet() ? rounds + 1 : 0;
 			}
 		});
+	const release = Effect.sync(() => {
+		held = undefined;
+		gate.resolve();
+	});
 	const isAnswered = () =>
 		running === 0 &&
 		play.root.pending().every((task) => 'name' in task && task.name === TOAST_TIMER);
 	return {
 		...play,
 		history,
+		cached: <Args, A, E>(query: Peekable<Args, A, E>, args: Args) =>
+			Effect.suspend(() =>
+				cache
+					? Effect.provideService(query.peek(args), Query.Cache, cache)
+					: Effect.die(new Error('nothing was read yet'))
+			),
 		settled,
 		rows,
 		progressed: quiet(() => running === 0),
-		answered: Effect.suspend(() => {
-			held = undefined;
-			gate.resolve();
-			return quiet(isAnswered);
-		}),
+		release,
+		answered: Effect.andThen(release, quiet(isAnswered)),
 		hold: (tags = READS) =>
 			Effect.sync(() => {
 				held = tags;

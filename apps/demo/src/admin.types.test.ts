@@ -7,10 +7,11 @@ import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import type * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import * as Admin from '#repo/core';
+import { connect, type MappingOf } from '#repo/source-domain';
 import { ActingPerson } from './acting.ts';
-import { Booking, ConfirmBooking, RemoveBooking } from './booking.ts';
+import { Booking, BookingCodes, ConfirmBooking, RemoveBooking } from './booking.ts';
 import { Bookings, Cancel, Confirm, Create, Decline, Edit, Remove } from './bookings/Bookings.ts';
-import { DemoApi } from './demo.ts';
+import { Demo, DemoApi } from './demo.ts';
 import { Room } from './directory.ts';
 
 class MayManage extends RpcMiddleware.Service<MayManage>()('Demo/MayManage') {}
@@ -77,7 +78,7 @@ const ROOMS = `export const Rooms = Admin.Resource('Rooms', {
 `;
 
 const DENIED = `${ROOMS}
-type Calls = Admin.Source<typeof Rooms, string>;
+type Calls = Admin.Source<typeof Rooms>;
 type Denied<Call extends 'list' | 'total' | 'lastPage' | 'get' | 'choices'> = Extract<
 	Effect.Error<ReturnType<Calls[Call]>>,
 	{ readonly _tag: 'Denied' }
@@ -119,15 +120,107 @@ export const panel = Admin.Panel('Demo', {
 });
 `;
 
-const SOURCE = `type Source = Admin.Source<typeof Bookings, string>;
+const SOURCE = `type Source = Admin.Source<typeof Bookings>;
 export const decline = (source: Source) =>
 	source.run(Decline, { bookingId: 'b1', roomId: 'r1', message: 'Closed' }, { commandId: 'c1' });
 export const list = (source: Source) =>
 	source.list(
 		{ search: '', filters: { status: 'requested' }, sort: { by: 'start', descending: false }, take: 25 },
-		{ cursor: null }
+		null
 	);
 `;
+
+const FAILURE = `type Failure = Extract<Admin.RunFailure<typeof Create>, { readonly _tag: 'Denied' }>;
+export const rights: ReadonlyArray<Failure['right']> = ['Demo/ActingPerson', 'Demo/MayCreate'];
+export const isEnded = ({ error }: Failure) => error._tag === 'SessionEnded';
+export const isRefused = ({ error }: Failure) => error._tag === 'NotAllowed';
+type Unread = Extract<Admin.ReadFailure<typeof Bookings, 'list'>, { readonly _tag: 'Denied' }>;
+export const isOver = ({ error }: Unread) => error._tag === 'SessionEnded';
+`;
+
+const PARTS = [
+	'list',
+	'total',
+	'lastPage',
+	'record',
+	'row',
+	'found',
+	'available',
+	'choices',
+	'refusedCursor'
+] as const;
+
+const SOURCE_OF = `declare const mapping: MappingOf<typeof Bookings>;
+const { ${PARTS.join(', ')} } = mapping;
+export const source = connect(DemoApi).source(Bookings, {
+${PARTS.map((part) => `	${part}: ${part},\n`).join('')}});
+`;
+
+const READS = ['list', 'total', 'lastPage', 'record'] as const;
+
+const READ_BY = RESOURCE.replace(
+	'	reads,\n',
+	`	reads: {
+${READS.map((read) => `		${read}: reads.${read},\n`).join('')}	},
+`
+);
+
+const SERVED = `declare const mapping: MappingOf<typeof Bookings>;
+class SmallApi extends Domain.Api('SmallApi', {
+	model: Demo,
+	queries: ['BookingPage', 'BookingCount', 'BookingLastPage', 'BookingRecord', 'BookingActions', 'BookingOptions']
+}) {}
+export const source = connect(SmallApi).source(
+	Bookings,
+	mapping
+);
+`;
+
+const ANSWERING = `class Rows extends Domain.Query('Rows', {
+	middleware: [ActingPerson],
+	success: Schema.Struct({
+		entries: Schema.Array(Booking),
+		previous: Schema.NullOr(Schema.String),
+		next: Schema.NullOr(Schema.String)
+	})
+}) {}
+class RowTotal extends Domain.Query('RowTotal', {
+	middleware: [ActingPerson],
+	success: Schema.Int
+}) {}
+class RowEnd extends Domain.Query('RowEnd', {
+	middleware: [ActingPerson],
+	success: Schema.NullOr(Schema.String)
+}) {}
+class RowRecord extends Domain.Query('RowRecord', {
+	middleware: [ActingPerson],
+	success: Schema.NullOr(Booking)
+}) {}
+const Listed = Admin.Resource('Listed', {
+	schema: Booking,
+	title: 'code',
+	right: ActingPerson,
+	reads: { list: Rows, total: RowTotal, lastPage: RowEnd, record: RowRecord }
+});
+class Rowed extends Domain.Model('Rowed', {
+	aggregates: [BookingCodes],
+	queries: [Rows, RowTotal, RowEnd, RowRecord]
+}) {}
+class RowsApi extends Domain.Api('RowsApi', { model: Rowed }) {}
+declare const mapping: MappingOf<typeof Listed>;
+export const source = connect(RowsApi).source(
+	Listed,
+	mapping
+);
+`;
+
+const ALONE = ANSWERING.replace(
+	'const Listed',
+	"class RowActions extends Domain.Query('RowActions', {\n	middleware: [ActingPerson],\n	success: Admin.Available(['Create'])\n}) {}\nconst Listed"
+)
+	.replace('RowRecord]', 'RowRecord, RowActions]')
+	.replace("'Listed', {\n", "'Listed', {\n	create: Create,\n")
+	.replace('record: RowRecord }', 'record: RowRecord, available: RowActions }');
 
 interface Case {
 	readonly name: string;
@@ -159,7 +252,53 @@ const misnamed = (call: string, own: string, other: string): Case => ({
 	message: `'"${other}"' is not assignable to type '"${own}"'`
 });
 
+const missing = (valid: string, name: string, line: string, part: string): Case => ({
+	name,
+	valid,
+	change: [part, ''],
+	line,
+	message: 'is missing'
+});
+
 const CASES: readonly Case[] = [
+	...PARTS.map((part) =>
+		missing(SOURCE_OF, `a source without ${part}`, 'source(Bookings, {', `	${part}: ${part},\n`)
+	),
+	...READS.map((read) =>
+		missing(
+			READ_BY,
+			`a definition without the query ${read}`,
+			'reads: {',
+			`		${read}: reads.${read},\n`
+		)
+	),
+	{
+		name: 'an api that does not serve a query of the definition',
+		valid: SERVED,
+		change: ["'BookingCount', ", ''],
+		line: '	Bookings,',
+		message: 'SmallApi does not serve BookingCount'
+	},
+	{
+		name: 'an action without a record and no query that tells who may run it',
+		valid: ALONE,
+		change: [', available: RowActions', ''],
+		line: '	Listed,',
+		message: 'Create runs without a record, so reads needs the query available'
+	},
+	{
+		name: 'a list that answers no page',
+		valid: ANSWERING,
+		change: ['		previous: Schema.NullOr(Schema.String),\n', ''],
+		line: '	Listed,',
+		message: 'Rows does not answer a page with entries, previous and next'
+	},
+	{
+		name: 'a refused command names the error of every middleware',
+		valid: FAILURE,
+		change: ["'NotAllowed'", "'Elsewhere'"],
+		message: 'have no overlap'
+	},
 	unguarded('list', 'RoomPage', 'RoomRecord', 'MayList'),
 	unguarded('list', 'RoomPage', 'RoomCount', 'MayOpen'),
 	unguarded('total', 'RoomCount', 'RoomRecord', 'MayList'),

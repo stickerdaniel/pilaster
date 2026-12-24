@@ -4,18 +4,19 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
-import { Command, Component, Head, Router, Subscription, UiSchema } from 'effect/ui';
+import { Command, Component, Head, type Query, Router, Subscription, UiSchema } from 'effect/ui';
 import { Html, HtmlHead } from 'effect/ui/html';
-import { Shell, Toaster, ToastProvider } from '#repo/ui';
-import { BookingAction, RunBookingAction, SavedBooking } from './bookings/actions.ts';
+import { Shell, SignedInApp, SignOut, Toaster, ToastProvider } from '#repo/ui';
+import { BookingAction, isOpen, SavedBooking } from './bookings/actions.ts';
 import { Asked, BookingActionSurface } from './bookings/BookingAction.ts';
 import { BookingForm } from './bookings/BookingForm.ts';
 import { BookingPage } from './bookings/BookingPage.ts';
 import { BookingsPage } from './bookings/BookingsPage.ts';
-import { BookingReads, demo, ReadBooking } from './bookings/reads.ts';
-import { SaveBooking } from './bookings/save.ts';
-import { BookingRow, type BookingDetails } from './queries.ts';
-import { AppRoute } from './routes.ts';
+import { bookings, readsFor, shownIn, type ShownBooking } from './bookings/reads.ts';
+import { initialsOf } from './bookings/format.ts';
+import { personWith, ROLES } from './ChoosePerson.ts';
+import { BookingRow } from './queries.ts';
+import { AppRoute, HOME } from './routes.ts';
 
 const TITLE = 'Admin Panel';
 const titled = (title: string) => `${title} - ${TITLE}`;
@@ -52,10 +53,15 @@ const AppMessage = UiSchema.TaggedEnum({
 	ClosedAction: {},
 	ClosedForm: {},
 	ReleasedForm: {},
+	RefusedForm: {},
 	Settled: {}
 });
 
+const createIn = (available: Query.Result<typeof bookings.ReadAvailable>) =>
+	Option.getOrUndefined(AsyncResult.value(available))?.Create._tag;
+
 const AppNavigation = Router.navigable(AppRoute);
+const leaveSession = SignOut.make();
 
 const pageFor = (
 	route: Place['route'],
@@ -66,6 +72,7 @@ const pageFor = (
 		Booking: (route) => route,
 		NotFound: (route) => route,
 		NewBooking: () => list,
+		SignOut: () => page ?? list,
 		EditBooking: ({ params }) => (page?._tag === 'Bookings' ? page : AppRoute.Booking({ params }))
 	});
 
@@ -96,33 +103,34 @@ const arrive = (model: AppModel, place: Place, behind: Page | null = model.page)
 	};
 };
 
-const formTitle = ({ _tag }: Place['route'], booking: BookingDetails | null) => {
+const formTitle = ({ _tag }: Place['route'], booking: ShownBooking | null) => {
 	if (_tag === 'NewBooking') return 'New booking';
 	return _tag === 'EditBooking' && booking && !booking.removed ? `Edit ${booking.code}` : null;
 };
 
 export const App = Html.component({
 	name: 'App',
-	props: Schema.Struct({ route: AppRoute }),
+	props: SignedInApp.props,
 	model: AppModel,
 	message: AppMessage,
 	queries: {
 		booking: {
-			query: ReadBooking,
+			query: bookings.ReadRecord,
 			args: ({ model: { place, next } }) => {
 				const bookingId = bookingIn((next ?? place).route);
-				return bookingId === undefined ? undefined : { input: { bookingId } };
+				return bookingId === undefined ? undefined : { id: bookingId };
 			},
 			dropPrevious: true,
 			onChange: (result) => (AsyncResult.isInitial(result) ? undefined : AppMessage.LoadedNext())
-		}
+		},
+		available: { query: bookings.ReadAvailable, args: () => ({}) }
 	}
 })
 	.make({
 		init: ($) => {
-			const { route } = $.props;
+			const route = Option.getOrElse(AppRoute.parse($.props.url), () => AppRoute.Bookings());
 			const list = AppRoute.Bookings();
-			return {
+			const model = {
 				place: { route, index: 0 },
 				page: pageFor(route, { page: null, list }),
 				next: null,
@@ -135,10 +143,12 @@ export const App = Html.component({
 				saved: [],
 				landings: 0
 			};
+			return route._tag === 'SignOut' ? $.set(model).run(leaveSession) : model;
 		},
 		update: {
 			ChangedRoute: ($, { place, popped }) => {
 				const { model } = $;
+				if (place.route._tag === 'SignOut') return $.run(leaveSession);
 				const bookingId = bookingIn(place.route);
 				const waits =
 					!popped && bookingId !== undefined && bookingId !== bookingIn(model.place.route);
@@ -149,7 +159,7 @@ export const App = Html.component({
 			LoadedNext: ($) => {
 				const { model } = $;
 				if (!model.next) return model;
-				const found = Option.getOrNull(AsyncResult.value($.queries.booking));
+				const found = shownIn($.queries.booking);
 				const arrived = arrive(model, model.next, found && !found.removed ? model.page : null);
 				return model.slow || samePage(arrived.page, model.page)
 					? arrived
@@ -184,6 +194,7 @@ export const App = Html.component({
 				const leave = pageIsBefore ? Router.Back.make({}) : Router.replace(AppRoute, page);
 				return $.run(leave.pipe(Command.asNoop));
 			},
+			RefusedForm: ($) => $.run(Router.replace(AppRoute, $.model.page).pipe(Command.asNoop)),
 			Settled: ($) => {
 				const { page, listIsBefore, saved, landings } = $.model;
 				const gone =
@@ -195,7 +206,7 @@ export const App = Html.component({
 					: $.run(AppNavigation.Bookings.replace().pipe(Command.asNoop));
 			}
 		},
-		subscriptions: ({ model: { place, next, slow } }) => [
+		subscriptions: ({ model: { place, next, slow }, queries }) => [
 			Router.subscription(AppRoute, (next ?? place).route, (route, { action, index }) =>
 				AppMessage.ChangedRoute({ place: { route, index }, popped: action === 'pop' })
 			),
@@ -206,8 +217,12 @@ export const App = Html.component({
 				],
 				NewBooking: () => [],
 				EditBooking: () => [],
+				SignOut: () => [],
 				NotFound: () => []
 			}),
+			place.route._tag === 'NewBooking' &&
+				createIn(queries.available) === 'Absent' &&
+				Subscription.make('refused', [], () => Stream.succeed(AppMessage.RefusedForm())),
 			next && Router.unsettled,
 			next &&
 				!slow &&
@@ -216,7 +231,7 @@ export const App = Html.component({
 				)
 		],
 		head: ({ model: { place }, queries: { booking } }) => {
-			const form = formTitle(place.route, Option.getOrNull(AsyncResult.value(booking)));
+			const form = formTitle(place.route, shownIn(booking));
 			return [
 				Head.titleTemplate(titled),
 				HtmlHead.lang('en'),
@@ -224,10 +239,14 @@ export const App = Html.component({
 			];
 		},
 		view: (h, { place, page, slow, list, asked, saved, landings, closing }) => {
-			const bookings = AppRoute.Bookings.href();
-			const found = Option.getOrNull(AsyncResult.value(h.queries.booking));
+			const found = shownIn(h.queries.booking);
 			const edited = place.route._tag === 'EditBooking' ? found : null;
-			const editing = !closing && (place.route._tag === 'NewBooking' || edited !== null);
+			const editing =
+				!closing &&
+				(edited
+					? edited.removed || isOpen(edited, 'Edit')
+					: place.route._tag === 'NewBooking' && createIn(h.queries.available) === 'Open');
+			const person = personWith(h.props.person);
 			const onEmit = {
 				Asked: ({
 					action,
@@ -244,7 +263,7 @@ export const App = Html.component({
 				Shell(h, {
 					props: {
 						title: TITLE,
-						home: bookings,
+						home: HOME,
 						root: 'Admin',
 						parents: docks ? [{ label: 'Bookings', href: AppRoute.print(list) }] : [],
 						page: Page.match(page, {
@@ -253,7 +272,13 @@ export const App = Html.component({
 							NotFound: () => 'Page not found'
 						}),
 						slow,
-						links: [{ label: 'Bookings', href: bookings, active: page._tag !== 'NotFound' }]
+						links: [{ label: 'Bookings', href: HOME, active: page._tag !== 'NotFound' }],
+						account: {
+							name: person?.name ?? h.props.person,
+							detail: person ? ROLES[person.role].name : '',
+							initials: initialsOf(person?.name ?? ''),
+							signOut: AppRoute.SignOut.href()
+						}
 					},
 					slots: {
 						content: [
@@ -269,7 +294,7 @@ export const App = Html.component({
 									props: {
 										id: page.params.id,
 										saved,
-										covered: editing || (asked?.open === true && asked.action === 'decline'),
+										covered: editing || (asked?.open === true && asked.action === 'Decline'),
 										landings
 									},
 									onEmit
@@ -306,10 +331,7 @@ export const App = Html.component({
 		}
 	})
 	.pipe(
-		Component.provide(
-			Layer.merge(RunBookingAction.layer, SaveBooking.layer).pipe(
-				Layer.provideMerge(BookingReads),
-				Layer.provide(demo.layer)
-			)
+		Component.provide(({ person }: typeof SignedInApp.props.Type) =>
+			Layer.merge(readsFor(person), SignOut.layer)
 		)
 	);

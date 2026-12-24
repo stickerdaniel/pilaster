@@ -8,7 +8,7 @@ import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { generateFixtures, threeBookings } from '../fixtures.ts';
 import { button, searchField, visit } from '../testing/app.ts';
 import { startDemo } from '../testing/server.ts';
-import { ReadBookingPage } from './reads.ts';
+import { bookings } from './reads.ts';
 
 const { set, manifest } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
 const three = threeBookings(set);
@@ -165,10 +165,17 @@ test('a long walk keeps only the pages around the current one', () =>
 			}
 			yield* list.answered;
 			yield* list.wait('1 second');
-			const kept = [1, 2, 3, 4, 5, 6, 7, 8].filter((page) =>
-				list.root.entry(ReadBookingPage, {
-					input: { ...everything, take: 25, after: cursorOfPage(page) }
-				})
+			const listing = {
+				search: '',
+				filters: {},
+				sort: { by: 'start', descending: false },
+				take: 25
+			} as const;
+			const kept = yield* Effect.filter([1, 2, 3, 4, 5, 6, 7, 8], (page) =>
+				Effect.map(
+					list.cached(bookings.ReadPage, { listing, cursor: cursorOfPage(page) }),
+					({ _tag }) => _tag === 'Success'
+				)
 			);
 			expect(kept).toEqual([5, 6, 7]);
 		})
