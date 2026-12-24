@@ -11,8 +11,8 @@ import {
 } from '../../../packages/fields/src/testing/books.ts';
 import '../src/app.css';
 
-if (window.matchMedia('(prefers-color-scheme: dark)').matches)
-	document.documentElement.classList.add('dark');
+const { matches: isDark } = window.matchMedia('(prefers-color-scheme: dark)');
+document.documentElement.classList.toggle('dark', isDark);
 await Promise.allSettled([document.fonts.load('1em Geist')]);
 
 const HOUR = 3_600_000;

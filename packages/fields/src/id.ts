@@ -24,6 +24,6 @@ export const id: FieldType<string> = {
 			),
 	display: (h, shown) =>
 		h.span
-			.class('flex items-center gap-1 font-mono text-xs/5')
-			.children(h.span.class('min-w-0').children(shown.value), CopyButton(h, copyOf(shown)))
+			.class('font-mono text-xs')
+			.children(shown.value, CopyButton(h, copyOf(shown, 'ml-1 -my-2 align-middle')))
 };
