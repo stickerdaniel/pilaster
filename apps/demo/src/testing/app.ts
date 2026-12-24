@@ -46,7 +46,7 @@ const observedHttpClient = (observe: (cache: Query.Cache['Service']) => void) =>
 		)
 	).pipe(Layer.provide(FetchHttpClient.layer));
 
-interface Peekable<Args, A, E> {
+interface Stored<Args, A, E> {
 	readonly peek: (args: Args) => Effect.Effect<AsyncResult.AsyncResult<A, E>, never, Query.Cache>;
 }
 
@@ -151,7 +151,7 @@ export const visit = Effect.fn(function* (
 	return {
 		...play,
 		history,
-		cached: <Args, A, E>(query: Peekable<Args, A, E>, args: Args) =>
+		cached: <Args, A, E>(query: Stored<Args, A, E>, args: Args) =>
 			Effect.suspend(() =>
 				cache
 					? Effect.provideService(query.peek(args), Query.Cache, cache)
