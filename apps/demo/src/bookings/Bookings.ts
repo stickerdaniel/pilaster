@@ -93,6 +93,10 @@ export class Edit extends Admin.Action('Edit', {
 		EndNotAfterStart: endsTooEarly,
 		CodeTaken: codeTaken,
 		BookingMissing: missing,
+		PersonRefused: {
+			at: ['personId'],
+			text: () => 'You can only keep this booking in your own name.'
+		},
 		ChangedMeanwhile: {
 			at: ({ changes }) => changes.flatMap(({ field }) => INPUTS[field]),
 			text: ({ booking, changes }, about) => {

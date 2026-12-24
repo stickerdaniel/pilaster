@@ -78,6 +78,7 @@ class ChangedMeanwhile extends Domain.Rejection('ChangedMeanwhile', {
 	booking: Booking,
 	changes: Schema.Array(FieldChange)
 }) {}
+class PersonRefused extends Domain.Rejection('PersonRefused') {}
 class CodeTaken extends Domain.Rejection('CodeTaken') {}
 class EndNotAfterStart extends Domain.Rejection('EndNotAfterStart') {}
 class RoomOccupied extends Domain.Rejection('RoomOccupied', {
@@ -116,7 +117,14 @@ export class ChangeBooking extends Domain.Command('ChangeBooking', {
 		changes: Schema.Struct(Struct.map(editable, Schema.optionalKey))
 	},
 	events: [BookingChanged, CodeClaimed],
-	rejects: [BookingMissing, ChangedMeanwhile, EndNotAfterStart, RoomOccupied, CodeTaken],
+	rejects: [
+		BookingMissing,
+		PersonRefused,
+		ChangedMeanwhile,
+		EndNotAfterStart,
+		RoomOccupied,
+		CodeTaken
+	],
 	reply: { booking: Schema.NullOr(Booking) }
 }) {}
 
@@ -325,6 +333,7 @@ export class BookingEdit extends Domain.Decision(ChangeBooking, {
 	decide: Effect.fn(function* ({ calendar, codes }, { bookingId, revision, changes }) {
 		const found = yield* find(calendar.state, bookingId);
 		const { booking } = found;
+		if (!sees(yield* CurrentPerson, { ...booking, ...changes })) return yield* new PersonRefused();
 		const { code, claims } =
 			changes.code === undefined
 				? { code: booking.code, claims: [] }
