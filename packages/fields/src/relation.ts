@@ -11,19 +11,8 @@ export const RelationInput = <Msg>(
 	entered: Entered<Msg>,
 	options: { readonly avatars: boolean }
 ) => {
-	const {
-		field,
-		draft,
-		label,
-		kept,
-		waitsFor,
-		resource,
-		form,
-		follows,
-		busy,
-		autofocus,
-		onChange
-	} = entered;
+	const { field, draft, label, waitsFor, resource, form, follows, busy, autofocus, onChange } =
+		entered;
 	if (entered.readOnly) return LockedInput(h, entered);
 	const { options: about, invalid, describedBy } = controlOf(entered);
 	return Field(
@@ -44,7 +33,6 @@ export const RelationInput = <Msg>(
 				avatars: options.avatars,
 				value: draft,
 				label,
-				kept,
 				disabled: waitsFor !== undefined,
 				readonly: busy,
 				invalid,

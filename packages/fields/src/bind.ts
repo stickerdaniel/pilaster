@@ -15,7 +15,7 @@ import {
 	type Mistake,
 	type RecordOf
 } from '#repo/core';
-import type { Choices, ReadChoices } from './choices.ts';
+import type { ReadChoices } from './choices.ts';
 import type { FieldType, Filtered, Note } from './type.ts';
 
 export interface FieldTypes {
@@ -43,7 +43,6 @@ interface Entry<Msg> extends Note {
 	readonly form?: string;
 	readonly drafts: Drafts;
 	readonly label?: string | undefined;
-	readonly kept?: Choices['entries'];
 	readonly readOnly?: boolean;
 	readonly busy?: boolean;
 	readonly autofocus?: boolean;
@@ -56,6 +55,7 @@ interface BoundField<Value> extends Field {
 	readonly width: number;
 	readonly wholeRow: boolean;
 	readonly empty: string;
+	readonly invalid: string;
 	readonly followed: (drafts: Drafts) => {
 		readonly follows: Readonly<Record<string, Schema.Json>>;
 		readonly waitsFor: string | undefined;
@@ -164,6 +164,7 @@ export const bindField = <Value>(
 		width: type.width ?? USUAL_WIDTH,
 		wholeRow: type.wholeRow ?? type.size !== 'short',
 		empty: type.empty ?? '',
+		invalid: type.invalid ?? `Enter a valid ${field.title.toLowerCase()}.`,
 		followed,
 		changeOf: (before, after) => {
 			const known = !isEmpty(before) && !isEmpty(after);
@@ -180,16 +181,7 @@ export const bindField = <Value>(
 		textOf,
 		input: (
 			h,
-			{
-				drafts,
-				label = '',
-				kept = [],
-				readOnly = false,
-				busy = false,
-				autofocus = false,
-				form = '',
-				...entry
-			}
+			{ drafts, label = '', readOnly = false, busy = false, autofocus = false, form = '', ...entry }
 		) => {
 			const draft = drafts[field.id] ?? '';
 			return type.input(h, {
@@ -201,7 +193,6 @@ export const bindField = <Value>(
 				draft,
 				text: textOf(draft, label),
 				label,
-				kept,
 				readOnly,
 				busy,
 				autofocus

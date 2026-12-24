@@ -6,6 +6,7 @@ import type { FieldType } from './type.ts';
 export const dateTime: FieldType<number> = {
 	size: 'short',
 	width: 170,
+	invalid: 'Enter a date with a four-digit year.',
 	skeleton: (h) => TextSkeleton(h, '75%'),
 	cell: (h, { value }) => ClippedText(h, dayAndTime(value)),
 	display: (h, { value }) => h.span.children(fullTime(value)),

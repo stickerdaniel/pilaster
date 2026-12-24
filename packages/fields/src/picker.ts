@@ -1,3 +1,4 @@
+import * as Equal from 'effect/Equal';
 import * as Option from 'effect/Option';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
@@ -15,6 +16,8 @@ const PickerMessage = UiSchema.TaggedEnum({
 	Picked: { choice: Choice }
 });
 
+const Taken = Schema.Struct({ form: Schema.String, follows: Follows, choice: Choice });
+
 const PickerEvents = UiSchema.TaggedEnum({ Picked: { choice: Choice } });
 
 export const Picker = Html.component({
@@ -31,14 +34,13 @@ export const Picker = Html.component({
 		avatars: Schema.Boolean,
 		value: Schema.String,
 		label: Schema.String,
-		kept: Schema.Array(Choice),
 		disabled: Schema.Boolean,
 		readonly: Schema.Boolean,
 		invalid: Schema.Boolean,
 		describedBy: Schema.UndefinedOr(Schema.String),
 		autofocus: Schema.Boolean
 	}),
-	model: Schema.Struct({ term: Schema.String, picked: Schema.NullOr(Choice) }),
+	model: Schema.Struct({ term: Schema.String, taken: Schema.Array(Taken) }),
 	message: PickerMessage,
 	events: PickerEvents,
 	restore: false,
@@ -59,30 +61,39 @@ export const Picker = Html.component({
 		}
 	}
 }).make({
-	init: () => ({ term: '', picked: null }),
+	init: () => ({ term: '', taken: [] }),
 	update: {
 		Typed: ($, { text }) => $.evolve({ term: () => text.trim() }),
-		Picked: ($, { choice }) =>
-			$.evolve({ picked: () => choice }).emit(PickerEvents.Picked({ choice }))
+		Picked: ($, { choice }) => {
+			const { form, follows, value, label } = $.props;
+			const now = [{ id: value, label }, choice].map((choice) => ({ form, follows, choice }));
+			return $.evolve({ taken: (taken) => [...taken, ...now] }).emit(
+				PickerEvents.Picked({ choice })
+			);
+		}
 	},
-	view: (h, { term, picked }) => {
-		const { title, optional, avatars, value, label, kept, ...control } = h.props;
+	view: (h, { term, taken }) => {
+		const { title, optional, avatars, form, follows, value, label, ...control } = h.props;
 		const first = Option.getOrUndefined(AsyncResult.value(h.queries.first));
 		const asks = term !== '' && first?.complete === false;
 		const answer = asks ? h.queries.found : h.queries.first;
 		const settled = AsyncResult.isSuccess(answer) && !(asks && answer.waiting);
 		const found = Option.getOrUndefined(AsyncResult.value(answer))?.entries ?? first?.entries ?? [];
-		const lost = kept.filter(({ id }) => !found.some((choice) => choice.id === id));
-		const choices = asks ? found : [...found, ...lost];
+		const own = taken.flatMap((each) =>
+			each.form === form && Equal.equals(each.follows, follows) ? [each.choice] : []
+		);
+		const known = [...found, ...own, { id: value, label }];
+		const offered = known.filter(
+			({ id, label }, index) =>
+				id !== '' && label !== '' && known.findIndex((each) => each.id === id) === index
+		);
+		const choices = asks || !first ? found : offered;
 		const itemOf = ({ id, label }: typeof Choice.Type) => ({
 			value: id,
 			label,
 			...(avatars && { initials: initialsOf(label) })
 		});
-		const chosen =
-			value === ''
-				? null
-				: ([...choices, picked].find((choice) => choice?.id === value) ?? { id: value, label });
+		const chosen = value === '' ? null : (known.find(({ id }) => id === value) ?? null);
 		return Combobox(h, {
 			key: 'choices',
 			props: {
