@@ -109,9 +109,11 @@ const BOOKING_STATES: Readonly<Record<string, string>> = {
 export const demoCases = ({
 	persons = PERSONS,
 	bookingStates = BOOKING_STATES,
+	commands = true,
 	server = Effect.map(startDemo(set), ({ url }) => url)
-} = {}) =>
-	Effect.scoped(
+} = {}) => {
+	const sent = <Input>(...inputs: readonly Input[]) => (commands ? inputs : []);
+	return Effect.scoped(
 		collect(DemoAdmin, {
 			clock: new Date(NOON).toISOString(),
 			persons,
@@ -128,31 +130,34 @@ export const demoCases = ({
 					inputs: {
 						Create: {
 							opened: [{}, { personId: office.id }, { personId: manager.id }],
-							sent: [
-								{
-									roomId: '1',
-									personId: manager.id,
-									teamId: '3',
-									start: NOON,
-									end: NOON + HOUR,
-									code: '',
-									reason: 'Quarterly review'
-								}
-							]
+							sent: sent({
+								roomId: '1',
+								personId: manager.id,
+								teamId: '3',
+								start: NOON,
+								end: NOON + HOUR,
+								code: '',
+								reason: 'Quarterly review'
+							})
 						},
-						Edit: { sent: [{ teamId: '1', reason: 'Pitch rehearsal' }] },
-						Decline: { sent: [{ message: 'The room is closed that day.' }] }
+						Edit: { sent: sent({ teamId: '1', reason: 'Pitch rehearsal' }) },
+						Confirm: { sent: sent({}) },
+						Decline: { sent: sent({ message: 'The room is closed that day.' }) },
+						Cancel: { sent: sent({}) },
+						Remove: { sent: sent({}) }
 					}
 				},
 				Rooms: {
 					states: { open: '1', 'open, intercom rings': '2', closed: '3' },
 					inputs: {
 						Create: {
-							sent: [{ name: 'Dune Workshop', capacity: 4, icom: false, rate: null, notes: '' }]
+							sent: sent({ name: 'Dune Workshop', capacity: 4, icom: false, rate: null, notes: '' })
 						},
-						Edit: { sent: [{ capacity: 10 }] }
+						Edit: { sent: sent({ capacity: 10 }) },
+						Close: { sent: sent({}) }
 					}
 				}
 			}
 		})
 	);
+};
