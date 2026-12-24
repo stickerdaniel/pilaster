@@ -28,7 +28,11 @@ test('a copy button in a wide list does not widen the page of a phone', async ({
 	await page.setViewportSize({ width: 390, height: 844 });
 	await openGallery(page);
 	await expect(page.locator('[data-part=id-display-0]')).toHaveCount(1);
-	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+	const { scrollWidth, clientWidth } = await page.evaluate(() => {
+		const { scrollWidth, clientWidth } = document.documentElement;
+		return { scrollWidth, clientWidth };
+	});
+	expect(scrollWidth).toBe(clientWidth);
 });
 
 test('at the limit no further letter enters', async ({ page }) => {
