@@ -35,6 +35,7 @@ const AppModel = Schema.Struct({
 	list: AppRoute.subset(['Bookings']),
 	listIsBefore: Schema.Boolean,
 	pageIsBefore: Schema.Boolean,
+	formOpen: Schema.Boolean,
 	closing: Schema.Boolean,
 	asked: Schema.NullOr(Asked),
 	saved: Schema.Array(SavedBooking),
@@ -48,6 +49,7 @@ const AppMessage = UiSchema.TaggedEnum({
 	WaitedForNext: {},
 	AskedForAction: { action: BookingAction, booking: BookingRow },
 	OpenedForm: { bookingId: Schema.NullOr(Schema.String) },
+	ShownForm: {},
 	SavedAction: { booking: SavedBooking },
 	SavedForm: { booking: SavedBooking, stays: Schema.Boolean },
 	ClosedAction: {},
@@ -59,6 +61,21 @@ const AppMessage = UiSchema.TaggedEnum({
 
 const createIn = (available: Query.Result<typeof bookings.ReadAvailable>) =>
 	Option.getOrUndefined(AsyncResult.value(available))?.Create._tag;
+
+const mayOpen = (
+	{ route, next }: { readonly route: Place['route']; readonly next: Place | null },
+	booking: ShownBooking | null,
+	available: Query.Result<typeof bookings.ReadAvailable>
+) => {
+	if (next) return false;
+	if (route._tag === 'NewBooking') return createIn(available) === 'Open';
+	return (
+		route._tag === 'EditBooking' && booking !== null && !booking.removed && isOpen(booking, 'Edit')
+	);
+};
+
+const isGone = (result: Query.Result<typeof bookings.ReadRecord>) =>
+	Option.contains(AsyncResult.value(result), null);
 
 const AppNavigation = Router.navigable(AppRoute);
 const leaveSession = SignOut.make();
@@ -81,13 +98,14 @@ const bookingIn = (route: Place['route']) =>
 
 const isForm = ({ _tag }: Place['route']) => _tag === 'NewBooking' || _tag === 'EditBooking';
 
-const samePage = (a: Page, b: Page) => AppRoute.printPath(a) === AppRoute.printPath(b);
+const samePlace = (a: Place['route'], b: Place['route']) =>
+	AppRoute.printPath(a) === AppRoute.printPath(b);
 
 const closed = (asked: AppModel['asked']) => asked && { ...asked, open: false };
 
 const arrive = (model: AppModel, place: Place, behind: Page | null = model.page): AppModel => {
 	const page = pageFor(place.route, { page: behind, list: model.list });
-	const stays = samePage(page, model.page);
+	const stays = samePlace(page, model.page);
 	const follows = place.index === model.place.index + 1;
 	return {
 		...model,
@@ -98,6 +116,7 @@ const arrive = (model: AppModel, place: Place, behind: Page | null = model.page)
 		list: page._tag === 'Bookings' ? page : model.list,
 		listIsBefore: stays ? model.listIsBefore : model.page._tag === 'Bookings' && follows,
 		pageIsBefore: isForm(place.route) && stays && follows,
+		formOpen: model.formOpen && samePlace(place.route, model.place.route),
 		closing: false,
 		asked: stays && !isForm(place.route) ? model.asked : closed(model.asked)
 	};
@@ -138,6 +157,7 @@ export const App = Html.component({
 				list,
 				listIsBefore: false,
 				pageIsBefore: false,
+				formOpen: false,
 				closing: false,
 				asked: null,
 				saved: [],
@@ -154,14 +174,14 @@ export const App = Html.component({
 					!popped && bookingId !== undefined && bookingId !== bookingIn(model.place.route);
 				if (waits) return $.set({ ...model, next: place, slow: false });
 				const arrived = arrive(model, place);
-				return samePage(arrived.page, model.page) ? arrived : $.set(arrived).viewTransition();
+				return samePlace(arrived.page, model.page) ? arrived : $.set(arrived).viewTransition();
 			},
 			LoadedNext: ($) => {
 				const { model } = $;
 				if (!model.next) return model;
 				const found = shownIn($.queries.booking);
 				const arrived = arrive(model, model.next, found && !found.removed ? model.page : null);
-				return model.slow || samePage(arrived.page, model.page)
+				return model.slow || samePlace(arrived.page, model.page)
 					? arrived
 					: $.set(arrived).viewTransition();
 			},
@@ -178,6 +198,7 @@ export const App = Html.component({
 						: AppNavigation.EditBooking.push({ params: { id: bookingId } })
 					).pipe(Command.asNoop)
 				),
+			ShownForm: ($) => $.set({ ...$.model, formOpen: true }),
 			SavedAction: ($, { booking }) =>
 				$.set({
 					...$.model,
@@ -189,24 +210,30 @@ export const App = Html.component({
 			ClosedAction: ($) => $.set({ ...$.model, asked: closed($.model.asked) }),
 			ClosedForm: ($) => $.set({ ...$.model, closing: true }),
 			ReleasedForm: ($) => {
-				const { closing, pageIsBefore, page } = $.model;
+				const { closing, pageIsBefore, page, list } = $.model;
 				if (!closing) return $.model;
-				const leave = pageIsBefore ? Router.Back.make({}) : Router.replace(AppRoute, page);
+				const gone = page._tag === 'Booking' && isGone($.queries.booking);
+				const leave =
+					pageIsBefore && !gone
+						? Router.Back.make({})
+						: Router.replace(AppRoute, gone ? list : page);
 				return $.run(leave.pipe(Command.asNoop));
 			},
 			RefusedForm: ($) => $.run(Router.replace(AppRoute, $.model.page).pipe(Command.asNoop)),
 			Settled: ($) => {
-				const { page, listIsBefore, saved, landings } = $.model;
+				const { place, page, listIsBefore, saved, landings } = $.model;
 				const gone =
+					place.route._tag === 'Booking' &&
 					page._tag === 'Booking' &&
-					saved.some(({ id, change }) => id === page.params.id && change.status === 'removed');
+					(isGone($.queries.booking) ||
+						saved.some(({ id, change }) => id === page.params.id && change.status === 'removed'));
 				if (!gone) return $.set({ ...$.model, landings: landings + 1 });
 				return listIsBefore
 					? $.run(Router.Back.make({}).pipe(Command.asNoop))
 					: $.run(AppNavigation.Bookings.replace().pipe(Command.asNoop));
 			}
 		},
-		subscriptions: ({ model: { place, next, slow }, queries }) => [
+		subscriptions: ({ model: { place, next, slow, formOpen, closing }, queries }) => [
 			Router.subscription(AppRoute, (next ?? place).route, (route, { action, index }) =>
 				AppMessage.ChangedRoute({ place: { route, index }, popped: action === 'pop' })
 			),
@@ -220,7 +247,13 @@ export const App = Html.component({
 				SignOut: () => [],
 				NotFound: () => []
 			}),
+			!formOpen &&
+				!closing &&
+				mayOpen({ route: place.route, next }, shownIn(queries.booking), queries.available) &&
+				Subscription.make('shown', [], () => Stream.succeed(AppMessage.ShownForm())),
 			place.route._tag === 'NewBooking' &&
+				!formOpen &&
+				!closing &&
 				createIn(queries.available) === 'Absent' &&
 				Subscription.make('refused', [], () => Stream.succeed(AppMessage.RefusedForm())),
 			next && Router.unsettled,
@@ -238,14 +271,13 @@ export const App = Html.component({
 				...(form === null ? [] : [Head.reduce(() => ({ title: titled(form) }))])
 			];
 		},
-		view: (h, { place, page, slow, list, asked, saved, landings, closing }) => {
+		view: (h, { place, page, next, slow, list, asked, saved, landings, formOpen, closing }) => {
 			const found = shownIn(h.queries.booking);
 			const edited = place.route._tag === 'EditBooking' ? found : null;
 			const editing =
 				!closing &&
-				(edited
-					? edited.removed || isOpen(edited, 'Edit')
-					: place.route._tag === 'NewBooking' && createIn(h.queries.available) === 'Open');
+				next === null &&
+				(formOpen || mayOpen({ route: place.route, next }, found, h.queries.available));
 			const person = personWith(h.props.person);
 			const onEmit = {
 				Asked: ({

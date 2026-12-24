@@ -121,6 +121,22 @@ const withNotes = (model: FormModel): FormModel => ({
 	)
 });
 
+const withChosen = <Entry extends { readonly id: string }>(
+	entries: readonly Entry[],
+	earlier: readonly Entry[] | undefined,
+	chosen: ReadonlyArray<string | undefined>
+) => [
+	...entries,
+	...(earlier ?? []).filter(
+		({ id }) => chosen.includes(id) && !entries.some((entry) => entry.id === id)
+	)
+];
+
+const optionsFor = ({ options, values, base }: FormModel, read: Directory): Directory => ({
+	rooms: withChosen(read.rooms, options?.rooms, [values.roomId, base?.roomId]),
+	persons: withChosen(read.persons, options?.persons, [values.personId, base?.personId])
+});
+
 const startWith = (seen: FormProps, options?: Directory) =>
 	withNotes({
 		open: seen.open,
@@ -181,7 +197,7 @@ export const BookingForm = Html.component({
 		ChangedProps: ($) => follow($.model, $.props),
 		LoadedOptions: ($) => {
 			const options = Option.getOrUndefined(AsyncResult.value($.queries.options));
-			return withNotes({ ...$.model, options });
+			return withNotes({ ...$.model, options: options && optionsFor($.model, options) });
 		},
 		Typed: ($, { input, value }) => edit($.model, { [input]: value }),
 		PickedPerson: ($, { personId, teamIds }) => {

@@ -16,6 +16,14 @@ const signIn = (page: Page) => page.getByRole('alertdialog', { name: 'Your sessi
 const reason = (page: Page) => page.getByLabel('Reason');
 const form = (page: Page) => page.getByRole('dialog', { name: /^(New booking|Edit BK-)/ });
 
+const returnToTab = (page: Page) =>
+	page.evaluate(() => {
+		for (const state of ['hidden', 'visible']) {
+			Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+			document.dispatchEvent(new Event('visibilitychange'));
+		}
+	});
+
 for (const [shape, viewport] of [
 	['docked panel', DESKTOP],
 	['side panel', TABLET],
@@ -32,12 +40,7 @@ for (const [shape, viewport] of [
 		await reason(page).fill('Pitch rehearsal');
 		await reason(page).press('ArrowLeft');
 		await Effect.runPromise(demo.endSessionsOf('4'));
-		await page.evaluate(() => {
-			for (const state of ['hidden', 'visible']) {
-				Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
-				document.dispatchEvent(new Event('visibilitychange'));
-			}
-		});
+		await returnToTab(page);
 		await expect(signIn(page)).toBeInViewport({ ratio: 1 });
 		await expect(button(page, `Sign in as ${nameOf('4')}`)).toBeFocused();
 		await page.keyboard.press('Escape');
@@ -98,3 +101,61 @@ test('a reload and Back show the second person of a tab nothing of the first', a
 	await page.reload();
 	await expect(codes).toHaveText(codesOf('9'));
 });
+
+test('a role withdrawn meanwhile leaves the typed input in the form after a return to the tab', async ({
+	page,
+	start
+}) => {
+	const demo = await start(few);
+	await open(page, demo, { path: '/bookings/new', person: '4' });
+	await expect(page.getByRole('combobox', { name: 'Room', exact: true })).toBeVisible();
+	await reason(page).fill('Pitch rehearsal');
+	await Effect.runPromise(demo.makeMember('4'));
+	await returnToTab(page);
+	await expect(page.locator('tbody tr')).toHaveCount(1);
+	await expect(reason(page)).toHaveValue('Pitch rehearsal');
+	await expect(page).toHaveURL(/\/bookings\/new$/);
+	await button(page, 'Cancel').click();
+	await button(page, 'Discard').click();
+	await expect(form(page)).toHaveCount(0);
+	await expect(page).toHaveURL(/\/bookings$/);
+	await expect(button(page, 'New booking')).toHaveCount(0);
+});
+
+for (const [action, submit] of [
+	['Edit', 'Save'],
+	['Decline', 'Decline booking']
+] as const)
+	test(`${action} on a booking that another person has now keeps the input, and closing opens the list`, async ({
+		page,
+		start
+	}) => {
+		const some = { ...set, bookings: set.bookings.slice(0, 200) };
+		const own = some.bookings.find(
+			({ personId, status }) => Number(personId) % 3 === 0 && status === 'requested'
+		) as Booking;
+		const demo = await start(some);
+		await open(page, demo, { path: `/bookings/${own.id}`, person: own.personId });
+		await button(page, action).click();
+		await reason(page).fill('Pitch rehearsal');
+		const teamId = set.persons.find(({ id }) => id === '1')?.teamIds[0] ?? '';
+		await Effect.runPromise(
+			demo.client.ChangeBooking({
+				bookingId: own.id,
+				roomId: own.roomId,
+				revision: 1,
+				changes: { personId: '1', teamId }
+			})
+		);
+		await returnToTab(page);
+		await expect(page.getByText('Booking not found')).toBeVisible();
+		await expect(reason(page)).toHaveValue('Pitch rehearsal');
+		await button(page, submit).click();
+		await expect(page.getByRole('alert')).toContainText('A removed booking cannot be changed.');
+		await expect(reason(page)).toHaveValue('Pitch rehearsal');
+		await page.getByRole('button', { name: 'Close' }).last().click();
+		await button(page, 'Discard').click();
+		await expect(page).toHaveURL(/\/bookings$/);
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bookings');
+		await expect(page.getByText('Booking not found')).toHaveCount(0);
+	});
