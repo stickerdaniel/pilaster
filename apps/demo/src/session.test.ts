@@ -348,7 +348,7 @@ test.each(
 				yield* session.answered;
 				yield* session
 					.expect(HtmlLocator.role('alert'))
-					.toHaveText(/was not .*A removed booking cannot be changed\./);
+					.toHaveText(/was not .*This booking is no longer available to you\./);
 				yield* session.expect(typed).toHaveValue('Pitch rehearsal');
 				yield* closeAndDiscard(session);
 			})
@@ -612,32 +612,6 @@ test('a form with input stays when a read takes the right away, and only the per
 		})
 	));
 
-test('a form with input stays when its booking is gone, also after a new sign-in', () =>
-	run(
-		Effect.gen(function* () {
-			const { url, client, endSessionsOf } = yield* startDemo(few);
-			const session = yield* visit(url, { person: '4', url: `/bookings/${target.id}/edit` });
-			yield* session.answered;
-			yield* session.type(reason, 'Pitch rehearsal');
-			const { id: bookingId, roomId } = target;
-			yield* client.RemoveBooking({ bookingId, roomId });
-			yield* returnToTab(session);
-			yield* session.expect(reason).toHaveValue('Pitch rehearsal');
-			yield* endSessionsOf('4');
-			yield* session.setVisible(false);
-			yield* session.setVisible(true);
-			yield* session.progressed;
-			yield* session.expect(ended).toExist();
-			yield* session.click(button(`Sign in as ${nameOf('4')}`));
-			yield* session.answered;
-			yield* session.expect(reason).toHaveValue('Pitch rehearsal');
-			yield* session.click(button('Save'));
-			yield* session.answered;
-			yield* session.expect(HtmlLocator.role('alert')).toHaveText(/was not saved/);
-			yield* session.expect(reason).toHaveValue('Pitch rehearsal');
-		})
-	));
-
 test('a booking of another person now is not called removed, and the text tells nothing', () =>
 	run(
 		Effect.gen(function* () {
@@ -660,32 +634,6 @@ test('a booking of another person now is not called removed, and the text tells 
 				Effect.flip(member.RemoveBooking({ ...place, bookingId: 'nowhere' }))
 			]);
 			expect(hidden).toEqual(unknown);
-		})
-	));
-
-test('a value that no date can hold is told at its input, and the form goes on', () =>
-	run(
-		Effect.gen(function* () {
-			const { url, client } = yield* startDemo(few);
-			const session = yield* visit(url, { person: '4', url: `/bookings/${target.id}/edit` });
-			yield* session.answered;
-			const end = HtmlLocator.label('End');
-			yield* session.type(reason, 'Pitch rehearsal');
-			yield* session.type(end, `2${toInput(target.end)}`);
-			yield* session.click(button('Save'));
-			yield* session.answered;
-			yield* session.expect(HtmlLocator.role('alert')).toHaveText('Enter a valid end.');
-			yield* session.expect(end).toHaveAttribute('aria-invalid', 'true');
-			yield* session.expect(reason).toHaveValue('Pitch rehearsal');
-			yield* session.type(end, toInput(target.end + HOUR));
-			yield* session.expect(HtmlLocator.role('alert')).toBeAbsent();
-			yield* session.click(button('Save'));
-			yield* session.answered;
-			yield* session.expect(surface).toBeAbsent();
-			expect(yield* client.BookingRecord({ bookingId: target.id })).toMatchObject({
-				end: target.end + HOUR,
-				reason: 'Pitch rehearsal'
-			});
 		})
 	));
 

@@ -282,10 +282,11 @@ test.each([
 						revision: 1,
 						changes: { code: 'BK-777' }
 					});
-			yield* session.until(late.isCaught);
+			yield* session.until(late.caught);
 			yield* session.click(button('Save'));
 			const mine = Locator.text('Typed by me');
-			yield* session.until(() => session.root.all(surface).length === 0);
+			yield* session.answered;
+			yield* session.expect(surface).toBeAbsent();
 			yield* session.expect(mine).toExist();
 			yield* late.release;
 			yield* session.answered;

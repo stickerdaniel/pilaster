@@ -152,7 +152,9 @@ for (const [action, submit] of [
 		await expect(page.getByText('Booking not found')).toBeVisible();
 		await expect(reason(page)).toHaveValue('Pitch rehearsal');
 		await button(page, submit).click();
-		await expect(page.getByRole('alert')).toContainText('A removed booking cannot be changed.');
+		await expect(page.getByRole('alert')).toContainText(
+			'This booking is no longer available to you.'
+		);
 		await expect(reason(page)).toHaveValue('Pitch rehearsal');
 		await page.getByRole('button', { name: 'Close' }).last().click();
 		await button(page, 'Discard').click();
