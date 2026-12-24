@@ -20,6 +20,7 @@ export {
 	ChevronsLeftIcon,
 	ChevronsRightIcon,
 	CircleAlertIcon,
+	DoorOpenIcon,
 	Icon,
 	LogOutIcon,
 	PanelLeftIcon,
@@ -27,8 +28,10 @@ export {
 	PlusIcon,
 	SearchIcon,
 	ServerCogIcon,
+	Table2Icon,
 	Trash2Icon,
-	XIcon
+	XIcon,
+	type IconData
 } from './shadcn/icon.ts';
 export { Input } from './shadcn/input.ts';
 export { Select } from './shadcn/select.ts';

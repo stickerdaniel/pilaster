@@ -1,10 +1,7 @@
 import { ClippedText, Field, Select } from '#repo/components';
-import { wordsOf } from '#repo/core';
+import { pluralOf, wordsOf } from '#repo/core';
 import { ANY, chooseOne, controlOf, LockedInput, NONE, TextSkeleton } from './parts.ts';
 import type { FieldType } from './type.ts';
-
-const pluralOf = (title: string) =>
-	title.toLowerCase().replace(/$/, /(s|x|z|ch|sh)$/i.test(title) ? 'es' : 's');
 
 const itemsOf = (choices: readonly string[]) =>
 	choices.map((value) => ({ value, label: wordsOf(value) }));
@@ -44,7 +41,10 @@ export const choice: FieldType<string> = {
 			key: field.id,
 			props: {
 				label: field.title,
-				items: [{ value: ANY, label: `All ${pluralOf(field.title)}` }, ...itemsOf(field.choices)],
+				items: [
+					{ value: ANY, label: `All ${pluralOf(field.title.toLowerCase())}` },
+					...itemsOf(field.choices)
+				],
 				value: value ?? ANY,
 				size: 'default',
 				side: 'bottom'

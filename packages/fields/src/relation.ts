@@ -11,8 +11,19 @@ export const RelationInput = <Msg>(
 	entered: Entered<Msg>,
 	options: { readonly avatars: boolean }
 ) => {
-	const { field, draft, label, kept, waitsFor, resource, follows, busy, autofocus, onChange } =
-		entered;
+	const {
+		field,
+		draft,
+		label,
+		kept,
+		waitsFor,
+		resource,
+		form,
+		follows,
+		busy,
+		autofocus,
+		onChange
+	} = entered;
 	if (entered.readOnly) return LockedInput(h, entered);
 	const { options: about, invalid, describedBy } = controlOf(entered);
 	return Field(
@@ -23,6 +34,7 @@ export const RelationInput = <Msg>(
 			props: {
 				id: entered.id,
 				resource,
+				form,
 				field: field.id,
 				follows,
 				title: field.title,
@@ -39,7 +51,7 @@ export const RelationInput = <Msg>(
 				describedBy,
 				autofocus
 			},
-			onEmit: { Picked: ({ value }) => onChange(value) }
+			onEmit: { Picked: ({ choice }) => onChange(choice.id, choice.label) }
 		})
 	);
 };

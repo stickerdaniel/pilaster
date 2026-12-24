@@ -19,6 +19,7 @@ const fill = Effect.fn(function* (
 		readonly look?: 'open' | 'readOnly' | 'busy' | 'error';
 		readonly fails?: () => boolean;
 		readonly slow?: boolean;
+		readonly refused?: boolean;
 	} = {}
 ) {
 	const asked: string[] = [];
@@ -120,6 +121,17 @@ test('a source that fails is asked again, and the picker says so meanwhile', () 
 			fails = false;
 			yield* form.wait('2 seconds');
 			expect(form.offered()).toHaveLength(3);
+		})
+	));
+
+test('a source that refuses for good is asked once, and the picker names the right', () =>
+	run(
+		Effect.gen(function* () {
+			const form = yield* fill('shelfId', { refused: true });
+			yield* form.click(trigger('Shelf'));
+			yield* form.expect(shown('You do not have the right to see these.')).toExist();
+			yield* Effect.repeat(form.wait('2 seconds'), { times: 3 });
+			expect(form.asked).toEqual(['shelfId']);
 		})
 	));
 

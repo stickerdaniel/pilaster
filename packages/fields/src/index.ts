@@ -1,7 +1,13 @@
-export { bindField, bindFields } from './bind.ts';
-export { ChoicesUnread, followed, ReadChoices } from './choices.ts';
+export {
+	bindField,
+	bindFields,
+	type AnyBoundField,
+	type DrawsAll,
+	type FieldTypes
+} from './bind.ts';
+export { ChoicesUnread, fitted, followersOf, ReadChoices, type Choices } from './choices.ts';
 export { initialsOf } from './initials.ts';
-export { controlOf, TextSkeleton } from './parts.ts';
+export { chooseOne, controlOf, TextSkeleton } from './parts.ts';
 export { fieldTypes } from './registry.ts';
 export {
 	clockTime,

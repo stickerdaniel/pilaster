@@ -9,18 +9,20 @@ const copyOf = ({ field, value, record }: Shown<string>, className = '') => ({
 
 export const id: FieldType<string> = {
 	...text,
+	wholeRow: true,
 	cell: (h, shown) =>
 		h.span
 			.class('group/copy flex min-w-0 items-center gap-1 font-mono text-xs/5')
 			.children(
 				ClippedText(h, shown.value),
-				CopyButton(
-					h,
-					copyOf(
-						shown,
-						'opacity-0 group-hover/copy:opacity-100 has-focus-visible:opacity-100 pointer-coarse:opacity-100'
+				!shown.linked &&
+					CopyButton(
+						h,
+						copyOf(
+							shown,
+							'opacity-0 group-hover/copy:opacity-100 has-focus-visible:opacity-100 pointer-coarse:opacity-100'
+						)
 					)
-				)
 			),
 	display: (h, shown) =>
 		h.span

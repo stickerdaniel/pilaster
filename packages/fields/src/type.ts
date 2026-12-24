@@ -10,6 +10,7 @@ export interface Shown<Value> {
 	readonly label: string;
 	readonly now: number | undefined;
 	readonly record: string;
+	readonly linked: boolean;
 }
 
 export interface Note {
@@ -23,6 +24,7 @@ export interface Note {
 export interface Entered<Msg> extends Note {
 	readonly field: Field;
 	readonly resource: string;
+	readonly form: string;
 	readonly id: string;
 	readonly draft: string;
 	readonly text: string;
@@ -33,7 +35,7 @@ export interface Entered<Msg> extends Note {
 	readonly readOnly: boolean;
 	readonly busy: boolean;
 	readonly autofocus: boolean;
-	readonly onChange: (draft: string) => Msg;
+	readonly onChange: (draft: string, label?: string) => Msg;
 }
 
 export interface Filtered<Msg, Value> {
@@ -44,10 +46,14 @@ export interface Filtered<Msg, Value> {
 
 export interface FieldType<Value> {
 	readonly size: Size;
+	readonly width?: number;
+	readonly wholeRow?: boolean;
+	readonly empty?: string;
 	skeleton<Msg>(h: Html.H<Msg>, share: string): View.Content<Msg>;
 	cell<Msg>(h: Html.H<Msg>, shown: Shown<Value>): View.Content<Msg>;
 	display<Msg>(h: Html.H<Msg>, shown: Shown<Value>): View.Content<Msg>;
 	text(shown: Shown<Value>): string;
+	change?(before: Shown<Value>, after: Shown<Value>): readonly [before: string, after: string];
 	input<Msg>(h: Html.H<Msg>, entered: Entered<Msg>): View.Content<Msg, ReadChoices>;
 	filter?<Msg>(h: Html.H<Msg>, filtered: Filtered<Msg, Value>): View.Content<Msg>;
 	draft(value: Value): string;

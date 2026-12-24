@@ -6,6 +6,7 @@ const shown = (value: number) => value.toLocaleString('en', { maximumFractionDig
 
 export const number: FieldType<number> = {
 	size: 'short',
+	width: 120,
 	skeleton: TextSkeleton,
 	cell: (h, { value }) => ClippedText(h, shown(value)).class('tabular-nums'),
 	display: (h, { value }) => h.span.class('tabular-nums').children(shown(value)),

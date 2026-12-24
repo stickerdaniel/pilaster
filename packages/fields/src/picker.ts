@@ -4,7 +4,7 @@ import * as Schema from 'effect/Schema';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Combobox } from '#repo/components';
-import { Choice, Follows, ReadChoices } from './choices.ts';
+import { Choice, Follows, isRefused, ReadChoices } from './choices.ts';
 import { initialsOf } from './initials.ts';
 import { NONE } from './parts.ts';
 
@@ -15,13 +15,14 @@ const PickerMessage = UiSchema.TaggedEnum({
 	Picked: { choice: Choice }
 });
 
-const PickerEvents = UiSchema.TaggedEnum({ Picked: { value: Schema.String } });
+const PickerEvents = UiSchema.TaggedEnum({ Picked: { choice: Choice } });
 
 export const Picker = Html.component({
 	name: 'Picker',
 	props: Schema.Struct({
 		id: Schema.String,
 		resource: Schema.String,
+		form: Schema.String,
 		field: Schema.String,
 		follows: Follows,
 		title: Schema.String,
@@ -44,16 +45,16 @@ export const Picker = Html.component({
 	queries: {
 		first: {
 			query: ReadChoices,
-			args: ({ props: { resource, field, follows, disabled } }) =>
-				disabled ? undefined : { resource, field, follows, search: '' },
+			args: ({ props: { resource, form, field, follows, disabled } }) =>
+				disabled ? undefined : { resource, form, field, follows, search: '' },
 			dropPrevious: true
 		},
 		found: {
 			query: ReadChoices,
 			debounce: '300 millis',
-			args: ({ props: { resource, field, follows }, model: { term }, queries: { first } }) =>
+			args: ({ props: { resource, form, field, follows }, model: { term }, queries: { first } }) =>
 				term !== '' && Option.exists(AsyncResult.value(first), ({ complete }) => !complete)
-					? { resource, field, follows, search: term }
+					? { resource, form, field, follows, search: term }
 					: undefined
 		}
 	}
@@ -62,7 +63,7 @@ export const Picker = Html.component({
 	update: {
 		Typed: ($, { text }) => $.evolve({ term: () => text.trim() }),
 		Picked: ($, { choice }) =>
-			$.evolve({ picked: () => choice }).emit(PickerEvents.Picked({ value: choice.id }))
+			$.evolve({ picked: () => choice }).emit(PickerEvents.Picked({ choice }))
 	},
 	view: (h, { term, picked }) => {
 		const { title, optional, avatars, value, label, kept, ...control } = h.props;
@@ -88,11 +89,13 @@ export const Picker = Html.component({
 				id: control.id,
 				label: title,
 				placeholder: control.placeholder,
-				empty: AsyncResult.isFailure(answer)
-					? 'Failed to load. Trying again.'
-					: settled
-						? 'No matches.'
-						: 'Loading...',
+				empty: isRefused(answer)
+					? 'You do not have the right to see these.'
+					: AsyncResult.isFailure(answer)
+						? 'Failed to load. Trying again.'
+						: settled
+							? 'No matches.'
+							: 'Loading...',
 				items: [...(optional && chosen && !asks ? [NONE] : []), ...choices.map(itemOf)],
 				chosen: chosen && itemOf(chosen),
 				filtered: asks && settled,
