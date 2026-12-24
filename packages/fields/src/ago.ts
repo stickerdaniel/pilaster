@@ -1,0 +1,17 @@
+import { ClippedText } from '#repo/components';
+import { dateTime } from './date-time.ts';
+import { dayAndTime, pastTime, timeSince } from './time.ts';
+import type { FieldType, Shown } from './type.ts';
+
+const since = ({ value, now = value }: Shown<number>) =>
+	value > now ? dayAndTime(value) : timeSince(value, now);
+
+export const ago: FieldType<number> = {
+	...dateTime,
+	cell: (h, shown) => ClippedText(h, since(shown)),
+	display: (h, { value, now = value }) =>
+		h.span.children(
+			h.span.class('mr-2').children(pastTime(value, now)),
+			h.span.class('inline-block text-muted-foreground').children(timeSince(value, now))
+		)
+};

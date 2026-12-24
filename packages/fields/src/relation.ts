@@ -1,0 +1,54 @@
+import type { Html } from 'effect/ui/html';
+import { ClippedText, Field } from '#repo/components';
+import { chooseOne, controlOf, LockedInput, TextSkeleton } from './parts.ts';
+import { Picker } from './picker.ts';
+import type { Entered, FieldType, Shown } from './type.ts';
+
+export const nameOf = ({ value, label }: Pick<Shown<string>, 'value' | 'label'>) => label || value;
+
+export const RelationInput = <Msg>(
+	h: Html.H<Msg>,
+	entered: Entered<Msg>,
+	options: { readonly avatars: boolean }
+) => {
+	const { field, draft, label, waitsFor, resource, follows, busy, autofocus, onChange } = entered;
+	if (entered.readOnly) return LockedInput(h, entered);
+	const { options: about, invalid, describedBy } = controlOf(entered);
+	return Field(
+		h,
+		about,
+		Picker(h, {
+			key: field.id,
+			props: {
+				id: entered.id,
+				resource,
+				field: field.id,
+				follows,
+				title: field.title,
+				placeholder:
+					waitsFor === undefined ? chooseOne(field.title) : `${chooseOne(waitsFor)} first`,
+				optional: field.optional,
+				avatars: options.avatars,
+				value: draft,
+				label,
+				disabled: waitsFor !== undefined,
+				readonly: busy,
+				invalid,
+				describedBy,
+				autofocus
+			},
+			onEmit: { Picked: ({ value }) => onChange(value) }
+		})
+	);
+};
+
+export const relation: FieldType<string> = {
+	size: 'short',
+	skeleton: TextSkeleton,
+	cell: (h, shown) => ClippedText(h, nameOf(shown)),
+	display: (h, shown) => h.span.class('font-medium').children(nameOf(shown)),
+	text: nameOf,
+	input: (h, entered) => RelationInput(h, entered, { avatars: false }),
+	draft: (value) => value,
+	parse: (draft) => draft || undefined
+};
