@@ -292,9 +292,12 @@ test('nobody saves a record that they could not open afterwards', () =>
 				_tag: 'RecordOutOfSight',
 				fields: ['secret']
 			});
-			expect(yield* tagOf(gil.client.CreateShelf({ id: 'mine', name: 'Mine', locked: true }))).toBe(
-				'RecordOutOfSight'
-			);
+			const mine = { id: 'mine', name: 'Mine', locked: true };
+			expect(yield* Effect.flip(gil.client.CreateShelf(mine))).toMatchObject({
+				_tag: 'RecordOutOfSight',
+				fields: ['locked', 'name']
+			});
+			yield* gil.client.CreateShelf({ ...mine, name: 'Lobby' });
 			expect(yield* gil.tools.total(everything)).toBe(2);
 		})
 	));

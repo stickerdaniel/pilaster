@@ -23,12 +23,27 @@ export const rowsFor = ({ sees }: AnySighted, person: unknown) =>
 export const isInSight = (sighted: AnySighted, person: unknown, record: AnyRecord) =>
 	matches<{ readonly id: string }>(rowsFor(sighted, person), record);
 
-export const outOfSightBy = (sighted: AnySighted, person: unknown, record: AnyRecord) =>
-	Object.entries(rowsFor(sighted, person)).flatMap(([field, wanted]) =>
-		field in record && !matches<{ readonly id: string }>({ [field]: wanted } as Where, record)
-			? [field]
-			: []
-	);
+interface Demand {
+	readonly field: string;
+	readonly where: Where;
+}
+
+const demandsIn = ({ AND = [], OR = [], NOT, ...fields }: Where): readonly Demand[] => [
+	...Object.entries(fields).map(([field, wanted]) => ({
+		field,
+		where: { [field]: wanted } as Where
+	})),
+	...[...AND, ...OR].flatMap(demandsIn),
+	...(NOT ? demandsIn(NOT) : []).map(({ field, where }) => ({ field, where: { NOT: where } }))
+];
+
+export const outOfSightBy = (sighted: AnySighted, person: unknown, record: AnyRecord) => [
+	...new Set(
+		demandsIn(rowsFor(sighted, person)).flatMap(({ field, where }) =>
+			matches(where, record) ? [] : [field]
+		)
+	)
+];
 
 const accessTo = (
 	{ schema, access = {} }: AnySighted,

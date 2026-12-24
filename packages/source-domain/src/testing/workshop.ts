@@ -63,7 +63,7 @@ const Shelf = Schema.Struct({
 class ShelfRecord extends Records.Aggregate('Shelf', {
 	schema: Shelf,
 	right: MayBorrow,
-	sees: ({ role }) => (role === 'staff' ? {} : { locked: false })
+	sees: ({ role }) => (role === 'staff' ? {} : { OR: [{ locked: false }, { name: 'Lobby' }] })
 }) {}
 
 class Shelves extends Records.Resource('Shelves', {
