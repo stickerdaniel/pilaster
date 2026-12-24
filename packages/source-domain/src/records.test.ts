@@ -205,7 +205,12 @@ test('a hidden field leaves the server on no way', () =>
 			expect(watched.map(({ state }) => state)).toEqual([2]);
 			const lines = yield* client.ToolChanges.list('drill');
 			const told = JSON.stringify([entries, details, conflict, watched, lines]);
-			expect(told).not.toMatch(/Hartwell|Zoller|45|40,/);
+			expect(told).not.toMatch(/Hartwell|Zoller/);
+			const values: unknown[] = [];
+			JSON.parse(told, (_, value: unknown) => values.push(value));
+			expect(values).toContain('sharp');
+			expect(values).not.toContain(40);
+			expect(values).not.toContain(45);
 
 			const refused = [
 				client.ToolPage({ ...listing, sort: { by: 'price', descending: false }, after: null }),
