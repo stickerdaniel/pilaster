@@ -14,6 +14,7 @@ export default defineConfig(
 		plugins: { local: saasStarter },
 		rules: {
 			'no-empty-pattern': ['error', { allowObjectPatternsAsParameters: true }],
+			'@typescript-eslint/no-namespace': ['error', { allowDeclarations: true }],
 			'local/no-literal-control-char': 'error',
 			'local/effect-subpath-import': ['error', sources],
 			'local/effect-run-boundary': [

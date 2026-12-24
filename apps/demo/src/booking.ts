@@ -3,20 +3,21 @@ import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import { ActingPerson, CurrentPerson } from './acting.ts';
+import { Person, Room, Team } from './directory.ts';
 
 export const BookingStatus = Schema.Literals(['requested', 'confirmed', 'declined', 'canceled']);
 export type BookingStatus = typeof BookingStatus.Type;
 
 export const Booking = Schema.Struct({
-	id: Schema.String,
+	id: Schema.String.annotate({ title: 'ID' }),
 	code: Schema.String,
-	roomId: Schema.String,
-	personId: Schema.String,
-	teamId: Schema.String,
-	reason: Schema.String,
+	roomId: Schema.String.annotate({ admin: { relation: () => Room } }),
+	personId: Schema.String.annotate({ admin: { relation: () => Person } }),
+	teamId: Schema.String.annotate({ admin: { relation: () => Team } }),
+	reason: Schema.String.annotate({ admin: { kind: 'longText' } }),
 	status: BookingStatus,
-	start: Schema.Int,
-	end: Schema.Int,
+	start: Schema.Int.annotate({ admin: { kind: 'dateTime' } }),
+	end: Schema.Int.annotate({ admin: { kind: 'dateTime' } }),
 	revision: Schema.Int
 });
 export type Booking = typeof Booking.Type;
@@ -88,7 +89,7 @@ export class CodeClaimed extends Domain.Event('CodeClaimed', {
 	bookingId: Schema.String
 }) {}
 
-class SubmitBooking extends Domain.Command('SubmitBooking', {
+export class SubmitBooking extends Domain.Command('SubmitBooking', {
 	middleware: [ActingPerson],
 	input: { ...address, ...editable },
 	events: [BookingSubmitted, CodeClaimed],
@@ -96,7 +97,7 @@ class SubmitBooking extends Domain.Command('SubmitBooking', {
 	reply: { booking: Schema.NullOr(Booking) }
 }) {}
 
-class ChangeBooking extends Domain.Command('ChangeBooking', {
+export class ChangeBooking extends Domain.Command('ChangeBooking', {
 	middleware: [ActingPerson],
 	input: {
 		...address,
@@ -108,28 +109,34 @@ class ChangeBooking extends Domain.Command('ChangeBooking', {
 	reply: { booking: Schema.NullOr(Booking) }
 }) {}
 
-class ConfirmBooking extends Domain.Command('ConfirmBooking', {
+export class ConfirmBooking extends Domain.Command('ConfirmBooking', {
 	middleware: [ActingPerson],
 	input: address,
 	events: [BookingConfirmed],
 	rejects: [BookingMissing, StatusRefused]
 }) {}
 
-class DeclineBooking extends Domain.Command('DeclineBooking', {
+export class DeclineBooking extends Domain.Command('DeclineBooking', {
 	middleware: [ActingPerson],
-	input: { ...address, message: Schema.String.check(Schema.isTrimmed(), Schema.isNonEmpty()) },
+	input: {
+		...address,
+		message: Schema.String.check(Schema.isTrimmed(), Schema.isNonEmpty()).annotate({
+			title: 'Reason',
+			admin: { kind: 'longText' }
+		})
+	},
 	events: [BookingDeclined],
 	rejects: [BookingMissing, StatusRefused]
 }) {}
 
-class CancelBooking extends Domain.Command('CancelBooking', {
+export class CancelBooking extends Domain.Command('CancelBooking', {
 	middleware: [ActingPerson],
 	input: address,
 	events: [BookingCanceled],
 	rejects: [BookingMissing, StatusRefused]
 }) {}
 
-class RemoveBooking extends Domain.Command('RemoveBooking', {
+export class RemoveBooking extends Domain.Command('RemoveBooking', {
 	middleware: [ActingPerson],
 	input: address,
 	events: [BookingRemoved],

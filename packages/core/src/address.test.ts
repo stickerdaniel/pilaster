@@ -1,0 +1,60 @@
+import { expect, test } from 'vitest';
+import * as Admin from './index.ts';
+import { Items, Loans } from './testing/loans.ts';
+
+const usual = Admin.decodeAddress(Loans, '');
+
+test('an empty address is the default list, and the default list has an empty address', () => {
+	expect(usual).toEqual({ search: '', sort: 'copies.asc', page: 1, page_size: 25 });
+	expect(Admin.encodeAddress(Loans, usual)).toBe('');
+});
+
+test.each<[string, Partial<Admin.Address<typeof Loans>>, string]>([
+	['search', { search: 'saw & drill +1' }, 'search=saw+%26+drill+%2B1'],
+	['a choice', { state: 'returned' }, 'state=returned'],
+	['a number', { copies: 0 }, 'copies=0'],
+	['yes or no', { urgent: false }, 'urgent=false'],
+	['sort', { sort: 'fee.desc' }, 'sort=fee.desc'],
+	['page and cursor', { page: 3, cursor: '12:a b' }, 'page=3&cursor=12%3Aa+b'],
+	['page size', { page_size: 100 }, 'page_size=100']
+])('%s survives the address', (_, part, query) => {
+	const address = { ...usual, ...part };
+	expect(Admin.encodeAddress(Loans, address)).toBe(query);
+	expect(Admin.decodeAddress(Loans, query)).toEqual(address);
+});
+
+test.each([
+	'state=lost',
+	'copies=many',
+	'urgent=perhaps',
+	'sort=note.asc',
+	'sort=copies.up',
+	'page=0',
+	'page=abc',
+	'page_size=7',
+	'state=open&state=returned',
+	'note=x'
+])('%s falls back to the default', (query) => {
+	expect(Admin.decodeAddress(Loans, query)).toEqual(usual);
+});
+
+test('one broken value leaves the others alone', () => {
+	expect(Admin.decodeAddress(Loans, 'state=lost&page_size=50')).toEqual({
+		...usual,
+		page_size: 50
+	});
+});
+
+test('a list without searchable fields has no search', () => {
+	expect(Admin.decodeAddress(Items, 'search=saw').search).toBe('');
+});
+
+test('the source gets search, filters and sort apart', () => {
+	const address = Admin.decodeAddress(Loans, 'search=+saw+&state=open&sort=fee.desc&page=2');
+	expect(Admin.listingOf(Loans, address)).toEqual({
+		search: 'saw',
+		filters: { state: 'open' },
+		sort: { by: 'fee', descending: true },
+		take: 25
+	});
+});

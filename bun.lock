@@ -21,6 +21,7 @@
     "apps/demo": {
       "name": "@admin-panel/demo",
       "dependencies": {
+        "@admin-panel/core": "workspace:*",
         "@admin-panel/ui": "workspace:*",
         "@alchemy.run/domain": "2.0.0-beta.88",
         "effect": "4.2.1",
@@ -34,6 +35,9 @@
     },
     "packages/core": {
       "name": "@admin-panel/core",
+      "dependencies": {
+        "effect": "4.2.1",
+      },
     },
     "packages/fields": {
       "name": "@admin-panel/fields",

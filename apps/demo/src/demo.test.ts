@@ -2,12 +2,15 @@ import { Story } from '@alchemy.run/domain/Story';
 import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
 import * as Latch from 'effect/Latch';
+import * as FetchHttpClient from 'effect/http/FetchHttpClient';
 import * as Layer from 'effect/Layer';
+import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import type * as Scope from 'effect/Scope';
 import * as Stream from 'effect/Stream';
 import { expect, test } from 'vitest';
+import { ActingPerson } from './acting.ts';
 import { RoomCalendar, type Booking } from './booking.ts';
-import { bookingHistory, Demo, DemoHandlers } from './demo.ts';
+import { bookingHistory, Demo, DemoApi, DemoHandlers } from './demo.ts';
 import { generateFixtures, threeBookings } from './fixtures.ts';
 import { BookingList } from './queries.ts';
 import { BookingIndexGate, Tables } from './tables.ts';
@@ -340,5 +343,37 @@ test('the form options list the teams of each person', () =>
 			expect(rooms).toHaveLength(35);
 			expect(teamsOf('1')?.map(({ name }) => name)).toEqual(['Team Heron']);
 			expect(teamsOf(personId)?.map(({ id }) => id)).toEqual(teamIds);
+		})
+	));
+
+test('no read of bookings answers a caller who does not say who they are', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client } = yield* startDemo(three);
+			const nobody = yield* DemoApi.clientHttp(url).pipe(
+				Effect.provide([
+					FetchHttpClient.layer,
+					RpcMiddleware.layerClient(ActingPerson, ({ request, next }) => next(request))
+				])
+			);
+			const answered = (from: typeof client) => {
+				const page = { ...everything, after: null, take: 25 } as const;
+				const reads: Readonly<Record<string, Effect.Effect<unknown, unknown>>> = {
+					BookingList: from.BookingList(everything),
+					BookingPage: from.BookingPage(page),
+					BookingPageWithoutWait: from.BookingPageWithoutWait(page),
+					BookingCount: from.BookingCount(everything),
+					BookingLastPage: from.BookingLastPage({ ...everything, take: 25 }),
+					BookingRecord: from.BookingRecord({ bookingId: three.bookings[0]?.id ?? '' }),
+					BookingOptions: from.BookingOptions({})
+				};
+				return Effect.all(
+					Object.entries(reads).map(([name, read]) =>
+						Effect.map(Effect.exit(read), ({ _tag }) => (_tag === 'Success' ? [name] : []))
+					)
+				).pipe(Effect.map((names) => names.flat()));
+			};
+			expect(yield* answered(client)).toHaveLength(7);
+			expect(yield* answered(nobody)).toEqual([]);
 		})
 	));

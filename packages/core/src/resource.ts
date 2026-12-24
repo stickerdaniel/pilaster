@@ -1,0 +1,160 @@
+import type * as Context from 'effect/Context';
+import type { Rule } from './access.ts';
+import type { AnyAction } from './action.ts';
+import { declare, type Mistake } from './declare.ts';
+import type { AnyMetric } from './metric.ts';
+import type { FieldOf, RecordOf, RecordSchema } from './record.ts';
+import type { Carries, OneRightOrTwo, Query, Right, RightPair, RightsOf } from './right.ts';
+
+type AddressKey = 'search' | 'sort' | 'page' | 'page_size' | 'cursor';
+type FilterField<S> = Exclude<FieldOf<S>, AddressKey>;
+
+type NameOf<A> = A extends AnyAction ? A['actionName'] : never;
+
+type Named<A extends AnyAction, Taken> = string extends A['actionName']
+	? Mistake<'The types have lost the name of this action'>
+	: A['actionName'] extends Taken
+		? Mistake<`Two actions are named ${A['actionName']}`>
+		: unknown;
+
+type EachNamedOnce<A extends readonly unknown[], Taken> = A extends readonly [
+	infer First extends AnyAction,
+	...infer Others
+]
+	? readonly [Named<First, Taken>, ...EachNamedOnce<Others, Taken | First['actionName']>]
+	: readonly [];
+
+type NamedOnce<A extends readonly AnyAction[], Taken> = number extends A['length']
+	? Mistake<'The types have lost the names of these actions, so declare the list as const'>
+	: EachNamedOnce<A, Taken>;
+
+interface Reads {
+	readonly list: Query;
+	readonly total: Query;
+	readonly lastPage: Query;
+	readonly record: Query;
+	readonly choices?: Query;
+}
+
+type EachCarries<Q, R> = {
+	readonly [Read in keyof Q]: Q[Read] extends Query
+		? Carries<Q[Read], RightsOf<R>[Read extends 'record' | 'choices' ? 'record' : 'list']>
+		: unknown;
+};
+
+interface Link<S> {
+	readonly title: string;
+	readonly href: { href(record: RecordOf<S>): string }['href'];
+}
+
+type RunsOn<S extends RecordSchema> = AnyAction & { readonly on: S | undefined };
+type RunsOnOne<S extends RecordSchema> = AnyAction & { readonly on: S };
+type RunsAlone = AnyAction & { readonly on: undefined };
+
+export interface AnyResource {
+	readonly kind: 'Resource';
+	readonly resourceName: string;
+	readonly schema: RecordSchema;
+	readonly right: RightPair;
+	readonly reads: Reads;
+	readonly title: string;
+	readonly search: readonly string[];
+	readonly filters: readonly string[];
+	readonly sorts: readonly string[];
+	readonly list: readonly string[];
+	readonly detail: readonly string[];
+	readonly group: string | undefined;
+	readonly create: AnyAction | undefined;
+	readonly update: AnyAction | undefined;
+	readonly actions: readonly AnyAction[];
+	readonly metrics: readonly AnyMetric[];
+	readonly links: ReadonlyArray<Link<never>>;
+	readonly access: { readonly [field in string]?: Rule<never, never> };
+}
+
+interface ResourceClass<
+	Name extends string,
+	S extends RecordSchema,
+	R,
+	Q extends Reads,
+	F extends string,
+	O extends string,
+	C extends AnyAction | undefined,
+	U extends AnyAction | undefined,
+	A extends readonly AnyAction[],
+	Person
+> extends AnyResource {
+	new (_: never): object;
+	readonly resourceName: Name;
+	readonly schema: S;
+	readonly right: RightsOf<R>;
+	readonly reads: Q;
+	readonly title: FieldOf<S>;
+	readonly filters: readonly F[];
+	readonly sorts: readonly O[];
+	readonly create: C;
+	readonly update: U;
+	readonly actions: A;
+	readonly links: ReadonlyArray<Link<S>>;
+	readonly access: { readonly [Field in string]?: Rule<Person, RecordOf<S>> };
+}
+
+export const Resource = <
+	const Name extends string,
+	S extends RecordSchema,
+	Q extends Reads,
+	R = never,
+	F extends FilterField<S> = never,
+	O extends FieldOf<S> = 'id' & FieldOf<S>,
+	C extends RunsAlone | undefined = undefined,
+	U extends RunsOnOne<S> | undefined = undefined,
+	const A extends ReadonlyArray<RunsOn<S>> = readonly [],
+	Person = unknown
+>(
+	resourceName: Name,
+	options: {
+		readonly schema: S;
+		readonly right: R & OneRightOrTwo<R>;
+		readonly reads: Q & EachCarries<Q, R>;
+		readonly title: FieldOf<S>;
+		readonly search?: ReadonlyArray<FieldOf<S>>;
+		readonly filters?: readonly F[];
+		readonly sorts?: readonly O[];
+		readonly list?: ReadonlyArray<FieldOf<S>>;
+		readonly detail?: ReadonlyArray<FieldOf<S>>;
+		readonly group?: string;
+		readonly create?: C;
+		readonly update?: U & (U extends AnyAction ? Named<U, NameOf<C>> : unknown);
+		readonly actions?: A & NamedOnce<A, NameOf<C> | NameOf<U>>;
+		readonly metrics?: readonly AnyMetric[];
+		readonly links?: ReadonlyArray<Link<S>>;
+		readonly person?: Context.Key<unknown, Person>;
+		readonly access?: { readonly [Field in keyof S['fields']]?: Rule<Person, RecordOf<S>> };
+	}
+): ResourceClass<Name, S, R, Q, F, O, C, U, A, Person> => {
+	const fields = Object.keys(options.schema.fields);
+	const right = options.right as Right | RightPair;
+	return declare({
+		kind: 'Resource' as const,
+		resourceName,
+		schema: options.schema,
+		right: ('list' in right ? right : { list: right, record: right }) as RightsOf<R>,
+		reads: options.reads,
+		title: options.title,
+		search: options.search ?? [],
+		filters: options.filters ?? [],
+		sorts: options.sorts ?? (['id'] as readonly string[] as readonly O[]),
+		list: options.list ?? fields,
+		detail: options.detail ?? fields,
+		group: options.group,
+		create: options.create as C,
+		update: options.update as U,
+		actions: options.actions ?? ([] as readonly AnyAction[] as A),
+		metrics: options.metrics ?? [],
+		links: options.links ?? [],
+		access: options.access ?? {}
+	});
+};
+
+export const actionsOf = ({ create, update, actions }: AnyResource): readonly AnyAction[] =>
+	[create, update, ...actions].filter((action) => action !== undefined);
