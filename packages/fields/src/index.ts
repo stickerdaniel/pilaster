@@ -1,6 +1,7 @@
 export { bindField, bindFields } from './bind.ts';
 export { ChoicesUnread, followed, ReadChoices } from './choices.ts';
 export { initialsOf } from './initials.ts';
+export { controlOf, TextSkeleton } from './parts.ts';
 export { fieldTypes } from './registry.ts';
 export {
 	clockTime,

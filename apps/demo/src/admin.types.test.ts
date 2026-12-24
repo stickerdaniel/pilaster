@@ -7,8 +7,9 @@ import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import type * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import * as Admin from '#repo/core';
-import { bindFields, fieldTypes, type FieldType } from '#repo/fields';
+import { bindFields, controlOf, fieldTypes, TextSkeleton, type FieldType } from '#repo/fields';
 import { connect, type MappingOf } from '#repo/source-domain';
+import { ClippedText, Field } from '#repo/ui';
 import { ActingPerson } from './acting.ts';
 import { Booking, BookingCodes, ConfirmBooking, RemoveBooking } from './booking.ts';
 import { Bookings, Cancel, Confirm, Create, Decline, Edit, Remove } from './bookings/Bookings.ts';
@@ -237,15 +238,28 @@ const ALONE = ANSWERING.replace(
 	.replace("'Listed', {\n", "'Listed', {\n	create: Create,\n")
 	.replace('record: RowRecord }', 'record: RowRecord, available: RowActions }');
 
-const STARS = `export const stars: FieldType<number> = {
+const STARS = `const wordsFor = (value: number) => value + ' of 5 stars';
+
+export const stars: FieldType<number> = {
 	size: 'short',
-	skeleton: (h, share) => fieldTypes.number.skeleton(h, share),
-	cell: (h, { value }) => h.span.children('*'.repeat(value)),
-	display: (h, { value }) => h.span.children('*'.repeat(value)),
-	text: ({ value }) => value + ' of 5',
-	input: (h, entered) => fieldTypes.number.input(h, entered),
+	skeleton: TextSkeleton,
+	cell: (h, { value }) => ClippedText(h, wordsFor(value)),
+	display: (h, { value }) => h.span.children(wordsFor(value)),
+	text: ({ value }) => wordsFor(value),
+	input: (h, entered) => {
+		const { options, describedBy } = controlOf(entered);
+		return Field(
+			h,
+			options,
+			h.input
+				.attrs({ id: entered.id, type: 'range', min: '0', max: '5', 'aria-describedby': describedBy })
+				.disabled(entered.readOnly || entered.busy)
+				.value(entered.draft)
+				.on('input', ({ value }) => entered.onChange(value))
+		);
+	},
 	draft: String,
-	parse: Number
+	parse: (draft) => (draft === '' ? undefined : Number(draft))
 };
 export const fields = bindFields(DemoAdmin, { ...fieldTypes, stars });
 `;
@@ -529,7 +543,7 @@ const CASES: readonly Case[] = [
 	{
 		name: 'a field type without a skeleton',
 		valid: STARS,
-		change: ['	skeleton: (h, share) => fieldTypes.number.skeleton(h, share),\n', ''],
+		change: ['	skeleton: TextSkeleton,\n', ''],
 		line: 'const stars: FieldType<number>',
 		message: "Property 'skeleton' is missing"
 	},
