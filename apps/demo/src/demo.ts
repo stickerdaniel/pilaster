@@ -144,15 +144,19 @@ const seed = (set: FixtureSet) =>
 		]);
 		yield* Effect.forEach(directory, (receipt) => DirectoryIndex.caughtUp(receipt));
 		yield* Effect.forEach(directory, (receipt) => Rooms.projection.caughtUp(receipt));
-		for (const record of set.repairs) {
-			const created = new RepairRecord.Created({
-				record: { ...record, revision: 1, archived: false },
-				by: founder
-			});
-			const archived = new RepairRecord.Archived({ record, by: founder });
-			const events = record.archived ? [created, archived] : [created];
-			yield* Repairs.projection.caughtUp(yield* repairs.import(record.id, events, once));
-		}
+		const reported = yield* Effect.forEach(
+			set.repairs,
+			(record) => {
+				const created = new RepairRecord.Created({
+					record: { ...record, revision: 1, archived: false },
+					by: founder
+				});
+				const archived = new RepairRecord.Archived({ record, by: founder });
+				return repairs.import(record.id, record.archived ? [created, archived] : [created], once);
+			},
+			{ concurrency: 'unbounded' }
+		);
+		yield* Effect.forEach(reported, (receipt) => Repairs.projection.caughtUp(receipt));
 		yield* codes.import(
 			EVERY_CODE,
 			set.bookings.map(({ id, code }) => new CodeClaimed({ code, bookingId: id })),

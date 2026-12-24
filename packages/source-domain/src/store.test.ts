@@ -74,6 +74,12 @@ test.each([
 	}
 );
 
+test.each([1, 2, 5, 6, 7])('the last page of %i rows is the last one that holds a row', (count) => {
+	const { pages, read, last } = walk(PARTS.slice(0, count), 'name', false);
+	expect(pages).toHaveLength(Math.ceil(count / 2));
+	expect(read(last)).toEqual(pages.at(-1));
+});
+
 test.each(['zzz', 'x:a', ':'])('the cursor %s is refused by a list of numbers', (cursor) => {
 	const table = tableWith(PARTS);
 	const refused = Effect.runSync(
