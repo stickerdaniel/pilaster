@@ -5,8 +5,10 @@ export {
 	inputOf,
 	inputsOf,
 	refusalText,
+	type About,
 	type AnyAction,
-	type InputOf
+	type InputOf,
+	type RejectionOf
 } from './action.ts';
 export {
 	addressFields,
@@ -18,7 +20,18 @@ export {
 	type Filtered,
 	type Listing
 } from './address.ts';
-export { stateAvailability, type Availability } from './availability.ts';
+export {
+	Available,
+	availableAfter,
+	availableAlone,
+	availableOn,
+	stateAvailability,
+	type ActionOf,
+	type Availability,
+	type AvailableAlone,
+	type AvailableOn
+} from './availability.ts';
+export type { Mistake } from './declare.ts';
 export { Description, Response, screenOf, type ScreenCase } from './description.ts';
 export { fieldOf, type Field } from './field.ts';
 export { SIZES, type Kind, type Size } from './kind.ts';
@@ -27,15 +40,18 @@ export { Panel, type AnyPanel } from './panel.ts';
 export { PRODUCT_NAME } from './product-name.ts';
 export type { FieldOf, RecordOf, RecordSchema } from './record.ts';
 export { actionsOf, Resource, type AnyResource } from './resource.ts';
-export type { Right } from './right.ts';
+export type { Command, Denied, Query, Rejected, RejectionsOf, Right } from './right.ts';
 export { printShapeLines, shapeFor, shapeLines, shapeOf, type Shape } from './shape.ts';
-export type {
-	Answer,
-	Choices,
-	ListFailure,
-	Page,
-	ReadFailure,
-	Row,
-	RunFailure,
-	Source
+export {
+	HistoryEntry,
+	type Answer,
+	type Asking,
+	type Choices,
+	type Found,
+	type ListFailure,
+	type Page,
+	type ReadFailure,
+	type Row,
+	type RunFailure,
+	type Source
 } from './source.ts';

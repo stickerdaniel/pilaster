@@ -44,9 +44,14 @@ export type Asked<C extends Command, G> = Partial<
 >;
 type AskedField<C extends Command, G> = Extract<keyof Asked<C, G>, string>;
 
+export interface About {
+	readonly label: (field: string, id: string) => string;
+	readonly now: number;
+}
+
 interface Refusal<Rejection, Input extends string> {
-	readonly at?: readonly Input[];
-	readonly text: { text(rejection: Rejection): string }['text'];
+	readonly at?: readonly Input[] | { at(rejection: Rejection): readonly Input[] }['at'];
+	readonly text: { text(rejection: Rejection, about: About): string }['text'];
 }
 
 interface ActionOptions<
@@ -215,10 +220,16 @@ export const inputOf = <A extends AnyAction>(
 	}) as Result.Result<InputOf<A['command']>, Schema.SchemaError>;
 };
 
-export const refusalText = (action: AnyAction, rejection: { readonly _tag: string }) => {
+export const refusalText = (
+	action: AnyAction,
+	rejection: { readonly _tag: string },
+	about: Partial<About> = {}
+) => {
 	const refusal: Refusal<never, string> | undefined = action.refusals[rejection._tag];
+	const { label = (_, id) => id, now = Date.now() } = about;
+	const at = refusal?.at ?? [];
 	return {
-		at: refusal?.at ?? [],
-		text: refusal?.text(rejection as never) ?? wordsOf(rejection._tag)
+		at: typeof at === 'function' ? at(rejection as never) : at,
+		text: refusal?.text(rejection as never, { label, now }) ?? wordsOf(rejection._tag)
 	};
 };

@@ -45,7 +45,7 @@ type NameOf<G extends Command | Query> = G extends Command
 		? G['queryName']
 		: never;
 
-export type KeyOf<R extends Right> = R['Identifier'] extends {
+type KeyOf<R extends Right> = R['Identifier'] extends {
 	readonly key: infer Key extends string;
 }
 	? Key
@@ -61,3 +61,19 @@ export const checkCarries = (guarded: Command | Query, right: Right) => {
 	const name = guarded.kind === 'Command' ? guarded.tag : guarded.queryName;
 	if (!guarded.middleware.includes(right)) refuse(`${name} does not carry the right ${right.key}`);
 };
+
+type RefusedBy<M> = M extends Right
+	? { readonly _tag: 'Denied'; readonly right: KeyOf<M>; readonly error: M['error']['Type'] }
+	: never;
+
+export type Denied<G extends Guarded> = RefusedBy<G['middleware'][number]>;
+
+export type RejectionsOf<Q> = Q extends {
+	readonly definition: { readonly rejects?: ReadonlyArray<infer R extends Rejection> };
+}
+	? R['Type']
+	: never;
+
+export type Rejected<Rejection> = [Rejection] extends [never]
+	? never
+	: { readonly _tag: 'Rejected'; readonly rejection: Rejection };

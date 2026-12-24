@@ -1,35 +1,35 @@
 import type * as Effect from 'effect/Effect';
 import type * as Option from 'effect/Option';
-import type * as Schema from 'effect/Schema';
+import * as Schema from 'effect/Schema';
 import type * as Stream from 'effect/Stream';
 import type { AnyAction, InputOf, RejectionOf } from './action.ts';
 import type { Filtered, Listing } from './address.ts';
-import type { Availability } from './availability.ts';
+import type { ActionOf, AvailableAlone, AvailableOn } from './availability.ts';
 import type { Response } from './description.ts';
 import type { FieldOf, RecordOf } from './record.ts';
 import type { AnyResource } from './resource.ts';
-import type { Command, KeyOf, Right } from './right.ts';
-
-type ActionOf<R extends AnyResource> = Extract<
-	R['create'] | R['update'] | R['actions'][number],
-	AnyAction
->;
-
-type Blocks<A extends AnyAction> = Extract<
-	RejectionOf<A['command']>,
-	{ readonly _tag: A['blockedBy'][number] }
->;
-
-type AvailabilityOf<A extends AnyAction> = {
-	readonly [Each in A as Each['actionName']]: Availability<Blocks<Each>>;
-};
-
-type OnRecord<A extends AnyAction> = A extends { readonly on: undefined } ? never : A;
+import type { Command, Denied, Rejected, RejectionsOf } from './right.ts';
 
 export interface Row<R extends AnyResource> {
 	readonly record: RecordOf<R['schema']>;
 	readonly labels: { readonly [Field in FieldOf<R['schema']>]?: string };
-	readonly available: AvailabilityOf<OnRecord<ActionOf<R>>>;
+	readonly available: AvailableOn<R>;
+}
+
+const Value = Schema.Union([Schema.String, Schema.Number]);
+
+export const HistoryEntry = Schema.Struct({
+	title: Schema.String,
+	person: Schema.String,
+	message: Schema.NullOr(Schema.String),
+	changes: Schema.Array(Schema.Struct({ title: Schema.String, before: Value, after: Value })),
+	at: Schema.Number
+});
+export type HistoryEntry = typeof HistoryEntry.Type;
+
+export interface Found<R extends AnyResource> extends Row<R> {
+	readonly removed: boolean;
+	readonly history: readonly HistoryEntry[];
 }
 
 export interface Page<R extends AnyResource> {
@@ -43,64 +43,51 @@ export interface Choices {
 	readonly complete: boolean;
 }
 
-type Denied<R extends Right> = R extends Right
-	? { readonly _tag: 'Denied'; readonly right: KeyOf<R>; readonly error: R['error']['Type'] }
-	: never;
+export interface Asking<R extends AnyResource> {
+	readonly search: string;
+	readonly values: Partial<RecordOf<R['schema']>>;
+}
 
 interface Unknown {
 	readonly _tag: 'Unknown';
 }
 
-export type ReadFailure<R extends AnyResource, Of extends 'list' | 'record'> =
-	Denied<R['right'][Of]> | Unknown | { readonly _tag: 'TimedOut' };
+export type ReadFailure<R extends AnyResource, Read extends keyof AnyResource['reads']> =
+	| Denied<NonNullable<R['reads'][Read]>>
+	| Rejected<RejectionsOf<R['reads'][Read]>>
+	| Unknown
+	| { readonly _tag: 'TimedOut' };
 
 export type ListFailure<R extends AnyResource> =
-	ReadFailure<R, 'list' | 'record'> | { readonly _tag: 'CursorRefused' };
+	ReadFailure<R, 'list'> | { readonly _tag: 'CursorRefused' };
 
 export type RunFailure<A extends AnyAction> =
-	| Denied<A['right']>
-	| Unknown
-	| { readonly _tag: 'Rejected'; readonly rejection: RejectionOf<A['command']> };
+	Denied<A['command']> | Rejected<RejectionOf<A['command']>> | Unknown;
 
-export interface Answer<C extends Command, Receipt> {
+export interface Answer<C extends Command> {
 	readonly reply: C['reply'] extends Schema.Constraint ? C['reply']['Type'] : void;
 	readonly response: Response;
-	readonly receipt: Receipt;
 }
 
-interface After<Receipt> {
-	readonly atLeast?: Receipt;
-}
-
-export interface Source<R extends AnyResource, Receipt> {
+export interface Source<R extends AnyResource> {
 	readonly list: (
 		listing: Listing<R>,
-		options: After<Receipt> & { readonly cursor: string | null }
+		cursor: string | null
 	) => Effect.Effect<Page<R>, ListFailure<R>>;
-	readonly total: (
-		filtered: Filtered<R>,
-		options: After<Receipt>
-	) => Effect.Effect<number, ReadFailure<R, 'list'>>;
+	readonly total: (filtered: Filtered<R>) => Effect.Effect<number, ReadFailure<R, 'total'>>;
 	readonly lastPage: (
-		listing: Listing<R>,
-		options: After<Receipt>
-	) => Effect.Effect<string | null, ReadFailure<R, 'list'>>;
-	readonly get: (
-		id: string,
-		options: After<Receipt>
-	) => Effect.Effect<Option.Option<Row<R>>, ReadFailure<R, 'record'>>;
-	readonly watch?: (id: string) => Stream.Stream<Option.Option<Row<R>>, ReadFailure<R, 'record'>>;
-	readonly available: Effect.Effect<
-		AvailabilityOf<Exclude<ActionOf<R>, OnRecord<ActionOf<R>>>>,
-		ReadFailure<R, 'list'>
-	>;
+		listing: Listing<R>
+	) => Effect.Effect<string | null, ReadFailure<R, 'lastPage'>>;
+	readonly get: (id: string) => Effect.Effect<Option.Option<Found<R>>, ReadFailure<R, 'record'>>;
+	readonly watch?: (id: string) => Stream.Stream<Option.Option<Found<R>>, ReadFailure<R, 'record'>>;
+	readonly available: Effect.Effect<AvailableAlone<R>, ReadFailure<R, 'available'>>;
 	readonly choices: (
 		field: FieldOf<R['schema']>,
-		asked: { readonly search: string; readonly values: Partial<RecordOf<R['schema']>> }
-	) => Effect.Effect<Choices, ReadFailure<R, 'record'>>;
+		asked: Asking<R>
+	) => Effect.Effect<Choices, ReadFailure<R, 'choices'>>;
 	readonly run: <A extends ActionOf<R>>(
 		action: A,
 		input: InputOf<A['command']>,
 		options: { readonly commandId: string }
-	) => Effect.Effect<Answer<A['command'], Receipt>, RunFailure<A>>;
+	) => Effect.Effect<Answer<A['command']>, RunFailure<A>>;
 }
