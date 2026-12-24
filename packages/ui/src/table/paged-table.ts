@@ -79,17 +79,18 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 		readonly position: Position;
 		readonly pageSize: number;
 		readonly pageSizes: readonly number[];
-		readonly search: string;
+		readonly search: string | undefined;
 		readonly sort: Sort<Field>;
 		readonly defaultSort: Sort<Field>;
 		readonly total: Option.Option<number>;
 		readonly expectedTotal: Option.Option<number>;
 		readonly lastCursor: Option.Option<string | null>;
-		readonly filters: View.Content<Msg>;
+		readonly filters: View.Children<Msg, never>[number];
 		readonly notice: string;
+		readonly failure?: string | undefined;
 		readonly href: (row: Row) => string;
-		readonly toolbar: View.Content<Msg> | false;
-		readonly actions: (row: Row, index: number) => View.Content<Msg>;
+		readonly toolbar: View.Children<Msg, never>;
+		readonly actions: (row: Row, index: number) => View.Children<Msg, never>[number];
 		readonly onSearch: (text: string) => Msg;
 		readonly onSort: (sort: Sort<Field>) => Msg;
 		readonly onPageSize: (size: number) => Msg;
@@ -165,7 +166,9 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 					)
 			);
 		if (!loading && !loaded)
-			return [message(`Failed to load ${other}. Trying again.`, 'text-destructive')];
+			return [
+				message(options.failure ?? `Failed to load ${other}. Trying again.`, 'text-destructive')
+			];
 		if (!loaded?.entries.length) return [message('No results.', 'text-muted-foreground')];
 		return loaded.entries.map((row, position) =>
 			TableRow(h, { class: 'cursor-pointer has-data-popup-open:bg-muted/50' })
@@ -216,22 +219,23 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 			: undefined;
 
 	const toolbar = h.div.class('flex shrink-0 flex-wrap items-center gap-4').children(
-		h.div.class('relative w-full max-w-sm sm:w-64').children(
-			Icon(
-				h,
-				SearchIcon,
-				'pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground'
+		options.search !== undefined &&
+			h.div.class('relative w-full max-w-sm sm:w-64').children(
+				Icon(
+					h,
+					SearchIcon,
+					'pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground'
+				),
+				Input(h, {
+					class: 'pl-10',
+					props: { value: options.search },
+					onUpdate: ({ value }) => options.onSearch(value)
+				}).attrs({
+					type: 'search',
+					placeholder: `Search ${other}...`,
+					'aria-label': `Search ${other}`
+				})
 			),
-			Input(h, {
-				class: 'pl-10',
-				props: { value: options.search },
-				onUpdate: ({ value }) => options.onSearch(value)
-			}).attrs({
-				type: 'search',
-				placeholder: `Search ${other}...`,
-				'aria-label': `Search ${other}`
-			})
-		),
 		options.filters,
 		h.div.class('ml-auto flex flex-wrap items-center justify-end gap-4').children(
 			options.notice !== '' &&

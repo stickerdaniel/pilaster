@@ -4,7 +4,6 @@ import { Html } from 'effect/ui/html';
 import {
 	Avatar,
 	Button,
-	CalendarDaysIcon,
 	ChevronRightIcon,
 	cn,
 	Icon,
@@ -15,14 +14,24 @@ import {
 	SheetContent
 } from '#repo/components';
 
-const Link = Schema.Struct({ label: Schema.String, href: Schema.String, active: Schema.Boolean });
+const IconShapes = Schema.Array(
+	Schema.Tuple([Schema.String, Schema.Record(Schema.String, Schema.String)])
+);
+const Link = Schema.Struct({
+	label: Schema.String,
+	href: Schema.String,
+	active: Schema.Boolean,
+	icon: IconShapes,
+	group: Schema.String
+});
+type Link = typeof Link.Type;
 const Account = Schema.Struct({
 	name: Schema.String,
 	detail: Schema.String,
 	initials: Schema.String,
 	signOut: Schema.String
 });
-const Crumb = Schema.Struct({ label: Schema.String, href: Schema.String });
+const Crumb = Schema.Struct({ label: Schema.String, href: Schema.NullOr(Schema.String) });
 
 const ShellMessage = UiSchema.TaggedEnum({
 	ToggledSidebar: {},
@@ -54,6 +63,20 @@ export const Shell = Html.component({
 		RequestedCloseSheet: ($) => $.evolve({ sheet: false })
 	},
 	view: (h, { sidebar, sheet }) => {
+		const entry = ({ label, href, active, icon }: Link) =>
+			h.li.key(href).children(
+				h.a
+					.class(
+						'flex h-8 items-center gap-2 rounded-md p-2 text-sm outline-hidden hover:bg-sidebar-accent/65 focus-visible:ring-2 focus-visible:ring-sidebar-ring aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground'
+					)
+					.attrs({ href, 'aria-current': active ? 'page' : undefined })
+					.on('click', ShellMessage.RequestedCloseSheet())
+					.children(
+						Icon(h, icon, 'size-4 shrink-0'),
+						h.span.class('min-w-0 truncate').children(label)
+					)
+			);
+		const groups = Map.groupBy(h.props.links, ({ group }) => group);
 		const menu = () => [
 			h.a
 				.class(
@@ -65,20 +88,16 @@ export const Shell = Html.component({
 				.class('flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2')
 				.attr('aria-label', 'Menu')
 				.children(
-					h.ul.class('flex flex-col gap-1').children(
-						h.props.links.map(({ label, href, active }) =>
-							h.li.key(href).children(
-								h.a
-									.class(
-										'flex h-8 items-center gap-2 rounded-md p-2 text-sm outline-hidden hover:bg-sidebar-accent/65 focus-visible:ring-2 focus-visible:ring-sidebar-ring aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground'
-									)
-									.attrs({ href, 'aria-current': active ? 'page' : undefined })
-									.on('click', ShellMessage.RequestedCloseSheet())
-									.children(
-										Icon(h, CalendarDaysIcon, 'size-4 shrink-0'),
-										h.span.class('min-w-0 truncate').children(label)
-									)
-							)
+					[...groups].map(([group, links]) =>
+						h.div.key(group).children(
+							group !== '' &&
+								h.p
+									.class('px-2 pt-2 pb-1.5 text-xs font-medium text-sidebar-foreground/70')
+									.children(group),
+							h.ul
+								.class('flex flex-col gap-1')
+								.attr('aria-label', group === '' ? undefined : group)
+								.children(links.map(entry))
 						)
 					)
 				),
@@ -170,17 +189,19 @@ export const Shell = Html.component({
 														.children(Icon(h, ChevronRightIcon, 'size-3.5')),
 													h.props.parents.flatMap(({ label, href }) => [
 														h.li
-															.key(href)
+															.key(label)
 															.children(
-																h.a
-																	.class(
-																		'rounded-sm outline-hidden transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50'
-																	)
-																	.attr('href', href)
-																	.children(label)
+																href === null
+																	? label
+																	: h.a
+																			.class(
+																				'rounded-sm outline-hidden transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50'
+																			)
+																			.attr('href', href)
+																			.children(label)
 															),
 														h.li
-															.key(`${href} separator`)
+															.key(`${label} separator`)
 															.attr('aria-hidden', 'true')
 															.children(Icon(h, ChevronRightIcon, 'size-3.5'))
 													]),

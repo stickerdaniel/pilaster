@@ -1,0 +1,168 @@
+import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
+import * as Stream from 'effect/Stream';
+import { UiSchema, type View } from 'effect/ui';
+import type { Html } from 'effect/ui/html';
+import {
+	accessOf,
+	fieldOf,
+	refusalText,
+	seenBy,
+	shapeFor,
+	wordsOf,
+	type AnyAction,
+	type AnyPanel,
+	type AnyResource,
+	type Availability,
+	type Found,
+	type Right,
+	type Row,
+	type Shape
+} from '#repo/core';
+import { bindField, type AnyBoundField, type bindFields, type FieldTypes } from '#repo/fields';
+import { queriesOf } from '../resource/resource-queries.ts';
+import { routeTo, type AnyRoutes } from './routes.ts';
+
+export type AnyRow = Row<AnyResource>;
+export type AnyFound = Found<AnyResource>;
+export type Values = Readonly<Record<string, unknown>>;
+export type Labels = Readonly<Record<string, string | undefined>>;
+
+export const AnyRow = Schema.Json as unknown as Schema.Codec<AnyRow, unknown>;
+
+export const PageEvents = UiSchema.TaggedEnum({
+	Asked: { action: Schema.String, row: Schema.NullOr(AnyRow) },
+	OpenedForm: { id: Schema.NullOr(Schema.String) }
+});
+export type PageEvents = typeof PageEvents.Type;
+
+type Cell = <Msg>(
+	h: Html.H<Msg>,
+	shown: {
+		readonly value: unknown;
+		readonly label: string | undefined;
+		readonly record: Values;
+		readonly now: number;
+	}
+) => View.Content<Msg>;
+
+export interface Setup {
+	readonly panel: AnyPanel;
+	readonly fieldTypes: FieldTypes;
+	readonly bound: ReturnType<typeof bindFields<AnyPanel, FieldTypes>>;
+	readonly routes: AnyRoutes;
+	readonly personOf: (id: string) => unknown;
+	readonly holds: (person: string) => (right: Right) => boolean;
+	readonly cellsOf: (resourceName: string) => { readonly [field in string]?: Cell };
+}
+
+interface Offer {
+	readonly action: AnyAction;
+	readonly reason: string | undefined;
+}
+
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+export const valuesOf = (record: object) => record as Values;
+export const labelsOf = ({ labels }: Pick<AnyRow, 'labels'>) => labels as Labels;
+
+export const kitOf = (setup: Setup, resource: AnyResource) => {
+	const { panel, fieldTypes, bound, routes, personOf, holds } = setup;
+	const { resourceName, noun, schema, create, update, actions } = resource;
+	const fields = { ...(bound.of(resource) as Readonly<Record<string, AnyBoundField>>) };
+	const shapes = new Map(
+		[create, update, ...actions].flatMap((action): ReadonlyArray<[AnyAction, Shape]> =>
+			action ? [[action, shapeFor(panel, resource, action, fieldTypes)]] : []
+		)
+	);
+	const seen = new Map<string, AnyResource>();
+
+	const field = (id: string): AnyBoundField =>
+		(fields[id] ??= bindField(fieldTypes, fieldOf(id, schema.fields[id] ?? Schema.Never)));
+
+	const offers = (among: readonly AnyAction[], available: object): readonly Offer[] => {
+		const answers = new Map(Object.entries<Availability>({ ...available }));
+		return among.flatMap((action) => {
+			const answer = answers.get(action.actionName);
+			if (!answer || answer._tag === 'Absent') return [];
+			const reason =
+				answer._tag === 'Blocked' ? refusalText(action, answer.reason).text : undefined;
+			return [{ action, reason }];
+		});
+	};
+
+	const onRecord = actions.filter(({ on }) => on);
+	const queries = queriesOf<AnyResource>(resource);
+
+	return {
+		resource,
+		noun,
+		title: capital(noun.other),
+		one: capital(noun.one),
+		create,
+		update,
+		queries,
+		field,
+		inputs: (action: AnyAction) =>
+			bound.inputs(action) as unknown as Readonly<Record<string, AnyBoundField>>,
+		cells: setup.cellsOf(resourceName),
+		shapeOf: (action: AnyAction) => shapes.get(action) ?? 'dialog',
+		actionNamed: (name: string) =>
+			[create, update, ...actions].find((action) => action?.actionName === name),
+		seenBy: (person: string) => {
+			const known = seen.get(person) ?? seenBy(resource, personOf(person));
+			seen.set(person, known);
+			return known;
+		},
+		accessOf: (id: string, person: string, values: Values) =>
+			accessOf(resource as never, id as never, { person: personOf(person), values } as never),
+		titleOf: ({ record, labels }: Pick<AnyRow, 'record' | 'labels'>) =>
+			field(resource.title).text({
+				value: valuesOf(record)[resource.title] as never,
+				label: labelsOf({ labels })[resource.title]
+			}) || record.id,
+		mainOffers: (available: object) =>
+			offers(
+				onRecord.filter(({ removes }) => !removes),
+				available
+			),
+		otherOffers: (available: object) =>
+			offers(
+				[...(update ? [update] : []), ...onRecord.filter(({ removes }) => removes)],
+				available
+			),
+		aloneOffers: (available: object) =>
+			offers(
+				actions.filter(({ on }) => !on),
+				available
+			),
+		createOffer: (available: object) => offers(create ? [create] : [], available)[0],
+		updateOffer: (available: object) => offers(update ? [update] : [], available)[0],
+		follow: (id: string, known: AnyRow['record']) =>
+			Stream.unwrap(Effect.map(queries.Follow, ({ record }) => record(id, known))),
+		mayOpen: (person: string, right: 'list' | 'record') => holds(person)(resource.right[right]),
+		listHref: routes.print(routeTo(resourceName, 'list')),
+		recordHref: (id: string) => routes.print(routeTo(resourceName, 'record', { id })),
+		hrefOf: (relation: unknown, id: unknown, person: string) => {
+			const target = panel.resources.find(({ schema }) => schema === relation);
+			return target && typeof id === 'string' && id !== '' && holds(person)(target.right.record)
+				? routes.print(routeTo(target.resourceName, 'record', { id }))
+				: undefined;
+		}
+	};
+};
+export type Kit = ReturnType<typeof kitOf>;
+
+export const surfaceTitle = ({ title }: AnyAction, { noun }: Kit, name: string) => {
+	if (name === '') return title;
+	const ending = ` ${noun.one}`;
+	const bare = title.toLowerCase().endsWith(ending) ? title.slice(0, -ending.length) : title;
+	return `${bare} ${name}`;
+};
+
+export const doneWith = ({ done, sets, removes }: AnyAction) => {
+	const [state] = Object.values(sets).filter((value) => typeof value === 'string');
+	if (done !== undefined) return done;
+	if (removes) return 'removed';
+	return state === undefined ? 'updated' : wordsOf(state).toLowerCase();
+};

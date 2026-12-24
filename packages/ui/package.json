@@ -15,6 +15,7 @@
 	"dependencies": {
 		"@admin-panel/components": "workspace:*",
 		"@admin-panel/core": "workspace:*",
+		"@admin-panel/fields": "workspace:*",
 		"effect": "4.2.1"
 	}
 }

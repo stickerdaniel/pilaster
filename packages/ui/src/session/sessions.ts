@@ -16,6 +16,19 @@ type Session = typeof Session.Type;
 
 const codec = Schema.fromJsonString(Session);
 
+const Text = Schema.Struct({ title: Schema.String, text: Schema.String });
+
+export const SignInTexts = Schema.Struct({ first: Text, ended: Text });
+export type SignInTexts = typeof SignInTexts.Type;
+
+const USUAL_TEXTS: SignInTexts = {
+	first: { title: 'Sign in', text: 'Sign in to open the admin.' },
+	ended: {
+		title: 'Your session has ended',
+		text: 'Sign in again to go on where you left off. If somebody else signs in, what you typed is discarded.'
+	}
+};
+
 interface SessionState {
 	readonly session: Session | null;
 	readonly ended: boolean;
@@ -29,9 +42,14 @@ export class Sessions extends Context.Service<
 		readonly isEnded: (failure: unknown) => boolean;
 		readonly signIn: (session: Session) => Effect.Effect<void>;
 		readonly signOut: Effect.Effect<void>;
+		readonly texts: SignInTexts;
 	}
 >()('ui/Sessions') {
-	static readonly layer = (options: { readonly ended: Schema.Constraint; readonly home: string }) =>
+	static readonly layer = (options: {
+		readonly ended: Schema.Constraint;
+		readonly home: string;
+		readonly texts?: Partial<SignInTexts>;
+	}) =>
 		Layer.effect(
 			Sessions,
 			Effect.gen(function* () {
@@ -66,6 +84,7 @@ export class Sessions extends Context.Service<
 				return {
 					state,
 					isEnded,
+					texts: { ...USUAL_TEXTS, ...options.texts },
 					signIn: (session) => toTheEnd(enter(session)),
 					signOut: toTheEnd(leave)
 				};
@@ -78,6 +97,7 @@ export class Caller extends Context.Service<
 	{
 		readonly token: Effect.Effect<string>;
 		readonly whileSignedIn: <A, E, R>(call: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
+		readonly followSignedIn: <A, E, R>(changes: Stream.Stream<A, E, R>) => Stream.Stream<A, E, R>;
 	}
 >()('ui/Caller') {
 	static readonly layer = (person: string) => {
@@ -93,15 +113,24 @@ export class Caller extends Context.Service<
 					SubscriptionRef.update(state, (now) =>
 						now.turn === used ? { ...now, ended: true } : now
 					);
+				const endWith = (turn: number) => (failure: unknown) =>
+					isEnded(failure) ? end(turn) : Effect.void;
+				const followSignedIn = <A, E, R>(changes: Stream.Stream<A, E, R>): Stream.Stream<A, E, R> =>
+					Stream.unwrap(
+						Effect.map(signedIn, ({ turn }) => Stream.tapError(changes, endWith(turn)))
+					).pipe(
+						Stream.catch((failure) =>
+							isEnded(failure) ? followSignedIn(changes) : Stream.fail(failure)
+						)
+					);
 				return {
+					followSignedIn,
 					token: Effect.flatMap(SubscriptionRef.get(state), ({ session }) =>
 						session?.person === person ? Effect.succeed(session.token) : Effect.never
 					),
 					whileSignedIn: (call) =>
 						signedIn.pipe(
-							Effect.flatMap(({ turn }) =>
-								Effect.tapError(call, (failure) => (isEnded(failure) ? end(turn) : Effect.void))
-							),
+							Effect.flatMap(({ turn }) => Effect.tapError(call, endWith(turn))),
 							Effect.retry({ while: isEnded })
 						)
 				};
