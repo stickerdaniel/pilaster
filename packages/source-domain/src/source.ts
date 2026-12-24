@@ -164,7 +164,9 @@ export const sourceOf = <R extends AnyResource>(
 					Stream.zipWithIndex,
 					Stream.filter(([{ state }, index]) => index > 0 || !known || !Equal.equals(state, known)),
 					Stream.filterEffect(([seen]) => Effect.map(connection.isOwn(seen), (own) => !own)),
-					Stream.mapEffect(([{ receipt }]) => find(id, receipt ? [receipt] : []))
+					Stream.mapEffect(([{ receipt }]) =>
+						connection.afterOwn(find(id, receipt ? [receipt] : []))
+					)
 				)
 		}),
 		available: available ? Effect.map(ask('available', {}), available) : Effect.succeed({}),

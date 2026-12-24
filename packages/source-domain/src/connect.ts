@@ -170,7 +170,14 @@ const open = <A extends Domain.Api.Any>(api: A) =>
 				)
 			);
 
-		return { ask, askOnce, send, watch, isOwn };
+		const afterOwn = <A, E>(read: Effect.Effect<A, E>): Effect.Effect<A, E> =>
+			Effect.gen(function* () {
+				const before = yield* Ref.get(held);
+				const answer = yield* read;
+				return (yield* Ref.get(held)) === before ? answer : yield* afterOwn(read);
+			});
+
+		return { ask, askOnce, send, watch, isOwn, afterOwn };
 	});
 
 export type Connection = Effect.Success<ReturnType<typeof open>>;
