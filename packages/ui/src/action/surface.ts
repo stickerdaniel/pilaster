@@ -5,13 +5,24 @@ import * as SubscriptionRef from 'effect/SubscriptionRef';
 import { Command, Router, Subscription, UiSchema, type Component, type View } from 'effect/ui';
 import { Html, HtmlSubscription } from 'effect/ui/html';
 import { Form, FormFocusInvalid } from 'effect/ui/kit';
+import {
+	Alert,
+	AlertDescription,
+	AlertDialog,
+	AlertTitle,
+	Button,
+	CircleAlertIcon,
+	cn,
+	Dialog,
+	DialogContent,
+	Drawer,
+	DrawerContent,
+	DrawerHandle,
+	Icon,
+	XIcon,
+	type DialogParts
+} from '#repo/components';
 import { Sessions } from '../session/sessions.ts';
-import { Alert, AlertDescription, AlertTitle } from '../shadcn/alert.ts';
-import { Button } from '../shadcn/button.ts';
-import { AlertDialog, Dialog, DialogContent, type DialogParts } from '../shadcn/dialog.ts';
-import { Drawer, DrawerContent, DrawerHandle } from '../shadcn/drawer.ts';
-import { CircleAlertIcon, Icon, XIcon } from '../shadcn/icon.ts';
-import { cn } from '../shadcn/utils.ts';
 import { blockLeaving } from './block-leaving.ts';
 import { Run } from './run.ts';
 

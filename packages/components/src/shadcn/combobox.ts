@@ -13,14 +13,16 @@ const ComboboxMessage = UiSchema.TaggedEnum({
 	Chose: { value: Schema.String }
 });
 
-const ComboboxEvents = UiSchema.TaggedEnum({ Picked: { value: Schema.String } });
+const ComboboxEvents = UiSchema.TaggedEnum({
+	Typed: { text: Schema.String },
+	Picked: { value: Schema.String }
+});
 
 const ComboboxItem = Schema.Struct({
 	value: Schema.String,
 	label: Schema.String,
 	initials: Schema.optionalKey(Schema.String)
 });
-export type ComboboxItem = typeof ComboboxItem.Type;
 
 export const Combobox = Html.component({
 	name: 'Combobox',
@@ -30,7 +32,10 @@ export const Combobox = Html.component({
 		placeholder: Schema.String,
 		empty: Schema.String,
 		items: Schema.Array(ComboboxItem),
-		value: Schema.NullOr(Schema.String),
+		chosen: Schema.NullOr(ComboboxItem),
+		filtered: Schema.Boolean,
+		searchable: Schema.Boolean,
+		disabled: Schema.Boolean,
 		readonly: Schema.Boolean,
 		invalid: Schema.Boolean,
 		describedBy: Schema.UndefinedOr(Schema.String),
@@ -45,12 +50,11 @@ export const Combobox = Html.component({
 	update: {
 		RequestedOpen: ($) => $.evolve({ open: true }),
 		RequestedClose: ($) => $.evolve({ open: false }),
-		Typed: ($, { text }) => $.evolve({ text }),
+		Typed: ($, { text }) => $.evolve({ text }).emit(ComboboxEvents.Typed({ text })),
 		Chose: ($, { value }) => $.emit(ComboboxEvents.Picked({ value }))
 	},
 	view: (h, { open, text }) => {
-		const { id, label, items, value, invalid, describedBy } = h.props;
-		const chosen = items.find((item) => item.value === value);
+		const { id, label, items, chosen, invalid, describedBy, searchable } = h.props;
 		const avatar = (initials: string | undefined) =>
 			initials !== undefined && Avatar(h, { fallback: initials, class: '-my-0.5 size-6' });
 		return ComboboxPrimitive(h, {
@@ -61,8 +65,10 @@ export const Combobox = Html.component({
 				value: chosen?.value ?? null,
 				inputValue: text,
 				inputInPopup: true,
+				filter: h.props.filtered ? 'none' : 'contains',
 				autoHighlight: true,
 				placeholder: h.props.placeholder,
+				disabled: h.props.disabled,
 				readOnly: h.props.readonly,
 				sideOffset: 4
 			},
@@ -92,7 +98,9 @@ export const Combobox = Html.component({
 								.class('flex min-w-0 flex-1 items-center gap-2')
 								.children(
 									avatar(chosen?.initials),
-									combobox.value(h.span.class('truncate data-placeholder:text-muted-foreground'))
+									h.span
+										.class(chosen ? 'truncate' : 'truncate text-muted-foreground')
+										.children(chosen?.label ?? h.props.placeholder)
 								),
 							Icon(h, ChevronsUpDownIcon, 'text-muted-foreground')
 						),
@@ -109,7 +117,9 @@ export const Combobox = Html.component({
 								.children(
 									h.div
 										.class(
-											'm-1 mb-0 flex h-9 shrink-0 items-center gap-2 rounded-lg border border-input/30 bg-input/30 px-2 md:h-8'
+											searchable
+												? 'm-1 mb-0 flex h-9 shrink-0 items-center gap-2 rounded-lg border border-input/30 bg-input/30 px-2 md:h-8'
+												: 'sr-only'
 										)
 										.children(
 											Icon(h, SearchIcon, 'size-4 shrink-0 opacity-50'),
@@ -121,6 +131,7 @@ export const Combobox = Html.component({
 												)
 												.attrs({
 													form: 'none',
+													inputmode: searchable ? undefined : 'none',
 													'aria-label': `Search ${label.toLowerCase()}`,
 													placeholder: 'Search...'
 												})

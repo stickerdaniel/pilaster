@@ -1,0 +1,215 @@
+import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
+import { UiSchema } from 'effect/ui';
+import { Html } from 'effect/ui/html';
+import { RevealClippedText } from '#repo/components';
+import { fieldOf } from '#repo/core';
+import { bindField } from '../bind.ts';
+import { ChoicesUnread, followed, ReadChoices, type Choices } from '../choices.ts';
+import { fieldTypes } from '../registry.ts';
+
+const Named = Schema.Struct({ id: Schema.String, name: Schema.String });
+const Time = Schema.NullOr(Schema.Int.annotate({ admin: { kind: 'dateTime' } }));
+
+const Book = {
+	title: Schema.String.check(Schema.isMaxLength(40)),
+	summary: Schema.String.check(Schema.isBetweenLength(0, 200)).annotate({
+		admin: { kind: 'longText' }
+	}),
+	pages: Schema.NullOr(Schema.Int),
+	reserved: Schema.Boolean,
+	cover: Schema.Literals(['hardcover', 'paperback']),
+	state: Schema.NullOr(Schema.Literals(['available', 'lent', 'lost'])).annotate({
+		admin: { as: 'badge', variants: { available: 'success', lent: 'warning', lost: 'destructive' } }
+	}),
+	dueAt: Time,
+	shelfId: Schema.String.annotate({ admin: { relation: () => Named } }),
+	authorId: Schema.String.annotate({ admin: { relation: () => Named, as: 'person' } }),
+	seriesId: Schema.NullOr(Schema.String).annotate({
+		admin: { relation: () => Named, follows: ['authorId'] }
+	}),
+	changedAt: Time.annotate({ admin: { as: 'ago' } }),
+	id: Schema.String.annotate({ title: 'ID', admin: { as: 'id' } })
+};
+
+type Bound = ReturnType<typeof bindField<unknown>>;
+
+export const fields: Record<string, Bound> = {};
+for (const [id, schema] of Object.entries(Book))
+	fields[id] = bindField(fieldTypes, fieldOf(id, schema), 'Books', fields);
+
+const FIRST = ['Ada', 'Bela', 'Cleo', 'Dora', 'Emil', 'Finn', 'Gita', 'Hugo'];
+const LAST = ['Ashdown', 'Birch', 'Calder', 'Dunmore', 'Ellery', 'Fairfax'];
+export const AUTHORS = LAST.flatMap((last, group) =>
+	FIRST.map((first, index) => ({
+		id: String(group * FIRST.length + index + 1),
+		label: `${first} ${last}`
+	}))
+);
+const SHELVES = ['North wall', 'Reading room', 'Archive'].map((label, index) => ({
+	id: String(index + 1),
+	label
+}));
+const SHOWN_FIRST = 20;
+
+const SERIES: Readonly<Record<string, readonly string[]>> = {
+	1: ['Harbour nights', 'Field notes', 'Letters home'],
+	2: ['Field notes'],
+	3: ['Tide tables', 'Long roads']
+};
+
+const choicesIn = (
+	field: string,
+	follows: { readonly [id in string]?: unknown },
+	search = ''
+): Choices => {
+	const series = SERIES[String(follows['authorId'])] ?? [];
+	const all =
+		{
+			shelfId: SHELVES,
+			authorId: AUTHORS,
+			seriesId: series.map((label) => ({ id: label, label }))
+		}[field] ?? [];
+	const found = all.filter(({ label }) => label.toLowerCase().includes(search.toLowerCase()));
+	return { entries: found.slice(0, SHOWN_FIRST), complete: found.length <= SHOWN_FIRST };
+};
+
+export const bookChoices = (
+	options: {
+		readonly asked?: string[];
+		readonly fails?: () => boolean;
+		readonly slow?: boolean;
+	} = {}
+) =>
+	ReadChoices.toLayer(({ field, follows, search }) =>
+		Effect.gen(function* () {
+			options.asked?.push(`${field} ${search}`.trim());
+			if (options.slow) yield* Effect.sleep('1 second');
+			if (options.fails?.()) return yield* new ChoicesUnread();
+			return choicesIn(field, follows, search);
+		})
+	);
+
+const Drafts = Schema.Record(Schema.String, Schema.String);
+const Labels = Schema.Record(Schema.String, Schema.String);
+const Look = Schema.Literals(['open', 'readOnly', 'busy', 'error']);
+
+const FormMessage = UiSchema.TaggedEnum({
+	Typed: { id: Schema.String, draft: Schema.String }
+});
+
+export const BookForm = Html.component({
+	name: 'BookForm',
+	props: Schema.Struct({
+		ids: Schema.Array(Schema.String),
+		drafts: Drafts,
+		labels: Labels,
+		look: Look
+	}),
+	model: Schema.Struct({ drafts: Drafts }),
+	message: FormMessage,
+	restore: false
+}).make({
+	init: ({ props }) => ({ drafts: props.drafts }),
+	update: {
+		Typed: ($, { id, draft }) => ({
+			drafts: followed(fields, id, { ...$.model.drafts, [id]: draft }, choicesIn)
+		})
+	},
+	view: (h, { drafts }) => {
+		const { ids, labels, look } = h.props;
+		return h.form.class('flex flex-col gap-6').children(
+			ids.map((id) =>
+				h.div.key(id).children(
+					fields[id]?.input(h, {
+						id: h.id(id),
+						drafts,
+						label: labels[id],
+						readOnly: look === 'readOnly',
+						busy: look === 'busy',
+						error: look === 'error' ? `Check the ${fields[id].title.toLowerCase()}.` : undefined,
+						onChange: (draft) => FormMessage.Typed({ id, draft })
+					})
+				)
+			)
+		);
+	}
+});
+
+const Value = Schema.Union([Schema.String, Schema.Number, Schema.Boolean, Schema.Null]);
+
+const FilterMessage = UiSchema.TaggedEnum({ Filtered: { value: Schema.UndefinedOr(Value) } });
+
+export const BookFilter = Html.component({
+	name: 'BookFilter',
+	props: Schema.Struct({ id: Schema.String }),
+	model: Schema.Struct({ value: Schema.UndefinedOr(Value) }),
+	message: FilterMessage
+}).make({
+	init: () => ({ value: undefined }),
+	update: { Filtered: (_, { value }) => ({ value }) },
+	view: (h, { value }) =>
+		h.div.children(
+			fields[h.props.id]?.filter(h, {
+				value: value ?? undefined,
+				onPick: (picked) => FilterMessage.Filtered({ value: picked as typeof value })
+			}),
+			h.output.children(JSON.stringify(value) ?? 'everything')
+		)
+});
+
+export const BookTable = Html.component({
+	name: 'BookTable',
+	props: Schema.Struct({
+		books: Schema.Array(Schema.Record(Schema.String, Value)),
+		labels: Labels,
+		now: Schema.Number
+	}),
+	model: Schema.Null,
+	message: Schema.Never
+}).make({
+	init: () => null,
+	update: {},
+	view: (h) => {
+		const { books, labels, now } = h.props;
+		const given = (id: string, value: unknown, record: string) => ({
+			value,
+			label: labels[id],
+			now,
+			record
+		});
+		return h.div.children(
+			h.table.class('w-full table-fixed text-sm').children(
+				h.tbody(
+					Object.values(fields).map((field) =>
+						h.tr
+							.key(field.id)
+							.class('border-b')
+							.children(
+								h.th
+									.class('w-28 p-2 text-left font-normal text-muted-foreground')
+									.children(field.title),
+								h.td
+									.class('w-40 p-2')
+									.attr('aria-hidden', 'true')
+									.children(field.skeleton(h, '50%')),
+								books.flatMap((book, index) => [
+									h.td
+										.key(`cell-${index}`)
+										.class('p-2')
+										.attr('data-part', `${field.id}-cell-${index}`)
+										.children(field.cell(h, given(field.id, book[field.id], `cell-${index}`))),
+									h.td
+										.key(`display-${index}`)
+										.class('p-2')
+										.attr('data-part', `${field.id}-display-${index}`)
+										.children(field.display(h, given(field.id, book[field.id], `display-${index}`)))
+								])
+							)
+					)
+				)
+			),
+			RevealClippedText(h, {})
+		);
+	}
+});

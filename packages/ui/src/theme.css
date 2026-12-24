@@ -1,4 +1,6 @@
 @source './';
+@source '../../components/src';
+@source '../../fields/src';
 
 @custom-variant dark (&:is(.dark *));
 

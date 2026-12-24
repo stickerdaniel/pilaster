@@ -14,6 +14,7 @@
 	"dependencies": {
 		"@alchemy.run/domain": "2.0.0-beta.88",
 		"@admin-panel/core": "workspace:*",
+		"@admin-panel/fields": "workspace:*",
 		"@admin-panel/source-domain": "workspace:*",
 		"@admin-panel/ui": "workspace:*",
 		"effect": "4.2.1"

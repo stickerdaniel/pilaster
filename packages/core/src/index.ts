@@ -8,6 +8,7 @@ export {
 	refusedInputs,
 	type About,
 	type AnyAction,
+	type Asked,
 	type InputOf,
 	type RejectionOf
 } from './action.ts';
@@ -34,8 +35,8 @@ export {
 } from './availability.ts';
 export { refuse, type Mistake } from './declare.ts';
 export { Description, Response, screenOf, type ScreenCase } from './description.ts';
-export { fieldOf, type Field } from './field.ts';
-export { SIZES, type Kind, type Size } from './kind.ts';
+export { fieldOf, typeFor, wordsOf, type Field } from './field.ts';
+export type { Kind, Size, Variant } from './kind.ts';
 export { Metric } from './metric.ts';
 export { Panel, type AnyPanel } from './panel.ts';
 export { PRODUCT_NAME } from './product-name.ts';

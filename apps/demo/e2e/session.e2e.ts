@@ -78,6 +78,7 @@ test('a reload and Back show the second person of a tab nothing of the first', a
 	const first = page.getByRole('alertdialog', { name: 'Sign in' });
 	await expect(first).toBeVisible();
 	await expect(codes).toHaveCount(0);
+	await expect(first.getByRole('combobox', { name: 'Person' })).toBeFocused();
 	await first.getByRole('combobox', { name: 'Person' }).click();
 	await page.getByRole('option', { name: nameOf('9') }).click();
 	await page.evaluate((foreign) => {

@@ -4,7 +4,7 @@ import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { Tooltip, TooltipContent } from '../shadcn/tooltip.ts';
+import { Tooltip, TooltipContent } from './shadcn/tooltip.ts';
 
 const SELECTOR = '[data-slot=clipped-text]';
 

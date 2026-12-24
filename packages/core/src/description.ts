@@ -3,7 +3,6 @@ import { Access, accessOf, type Viewed } from './access.ts';
 import { inputsOf, type AnyAction } from './action.ts';
 import type { Availability } from './availability.ts';
 import { fieldOf, type Field } from './field.ts';
-import { Kind } from './kind.ts';
 import type { AnyPanel } from './panel.ts';
 import type { FieldOf, RecordOf } from './record.ts';
 import { actionsOf, type AnyResource } from './resource.ts';
@@ -16,7 +15,7 @@ const Operation = Schema.Literals(['list', 'detail', 'create', 'update', 'action
 const Shown = Schema.Struct({
 	id: Name,
 	title: Schema.String,
-	kind: Kind,
+	kind: Name,
 	placement: Schema.String,
 	access: Access,
 	optional: Schema.Boolean,

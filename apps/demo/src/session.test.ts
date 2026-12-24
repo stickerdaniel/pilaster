@@ -32,8 +32,10 @@ const newBooking = button('New booking');
 const everything = { search: '', status: null } as const;
 
 const chooseAndEnter = Effect.fn(function* (session: Session, person: string) {
-	yield* session.click(Locator.inside(signIn, HtmlLocator.role('combobox', { name: 'Person' })));
+	const picker = Locator.inside(signIn, HtmlLocator.role('combobox', { name: 'Person' }));
+	yield* session.click(picker);
 	yield* session.click(HtmlLocator.role('option', { name: nameOf(person) }));
+	yield* session.expect(picker).toHaveText(new RegExp(nameOf(person)));
 	yield* session.click(button(`Sign in as ${nameOf(person)}`));
 	yield* session.answered;
 });
@@ -447,5 +449,51 @@ test('signing out of a form with input asks first', () =>
 			yield* session.settled;
 			yield* session.expect(Locator.inside(signIn, Locator.text('Sign in'))).toExist();
 			yield* session.expect(searchField).toBeAbsent();
+		})
+	));
+
+test('after a withdrawn right the chosen person and their teams stay on offer, and the save says why', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, makeMember } = yield* startDemo(few);
+			const session = yield* visit(url, { person: '4', url: '/bookings/new' });
+			yield* session.answered;
+			const picker = (name: string) => HtmlLocator.role('combobox', { name });
+			const pick = (label: string, option: string) =>
+				Effect.andThen(
+					session.click(picker(label)),
+					session.click(HtmlLocator.role('option', { name: option }))
+				);
+			const offered = () => session.root.all(HtmlLocator.role('option')).map(Locator.textOf);
+			const chosen = set.persons.find(
+				({ teamIds }) => teamIds.length > 2
+			) as (typeof set.persons)[0];
+			const teams = chosen.teamIds.map(
+				(id) => set.teams.find((team) => team.id === id)?.name ?? ''
+			);
+			yield* pick('Room', set.rooms[0]?.name ?? '');
+			yield* pick('Person', chosen.name);
+			yield* session.type(HtmlLocator.label('Start'), toInput(target.end + HOUR));
+			yield* session.type(HtmlLocator.label('End'), toInput(target.end + 2 * HOUR));
+			yield* makeMember('4');
+			yield* comeBack(session);
+			yield* session.answered;
+
+			yield* session.click(picker('Person'));
+			expect(offered()).toEqual([
+				expect.stringContaining(nameOf('4')),
+				expect.stringContaining(chosen.name)
+			]);
+			yield* session.click(HtmlLocator.role('option', { name: chosen.name }));
+			yield* session.click(picker('Team'));
+			expect(offered()).toEqual(teams);
+			yield* session.click(HtmlLocator.role('option', { name: teams[1] ?? '' }));
+			yield* session.click(button('Create booking'));
+			yield* session.answered;
+			yield* session
+				.expect(HtmlLocator.role('alert'))
+				.toHaveText(/was not saved.*You do not have the right to do this\./);
+			yield* session.expect(picker('Person')).toHaveText(new RegExp(chosen.name));
+			yield* session.expect(picker('Team')).toHaveText(teams[1] ?? '');
 		})
 	));

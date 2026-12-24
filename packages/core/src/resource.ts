@@ -105,7 +105,9 @@ interface ResourceClass<
 	C extends AnyAction | undefined,
 	U extends AnyAction | undefined,
 	A extends readonly AnyAction[],
-	Person
+	Person,
+	L extends string,
+	D extends string
 > extends AnyResource {
 	new (_: never): object;
 	readonly resourceName: Name;
@@ -115,6 +117,8 @@ interface ResourceClass<
 	readonly title: FieldOf<S>;
 	readonly filters: readonly F[];
 	readonly sorts: readonly O[];
+	readonly list: readonly L[];
+	readonly detail: readonly D[];
 	readonly create: C;
 	readonly update: U;
 	readonly actions: A;
@@ -132,7 +136,9 @@ export const Resource = <
 	C extends RunsAlone | undefined = undefined,
 	U extends RunsOnOne<S> | undefined = undefined,
 	const A extends ReadonlyArray<RunsOn<S>> = readonly [],
-	Person = unknown
+	Person = unknown,
+	L extends FieldOf<S> = FieldOf<S>,
+	D extends FieldOf<S> = FieldOf<S>
 >(
 	resourceName: Name,
 	options: {
@@ -143,8 +149,8 @@ export const Resource = <
 		readonly search?: ReadonlyArray<FieldOf<S>>;
 		readonly filters?: readonly F[];
 		readonly sorts?: readonly O[];
-		readonly list?: ReadonlyArray<FieldOf<S>>;
-		readonly detail?: ReadonlyArray<FieldOf<S>>;
+		readonly list?: readonly L[];
+		readonly detail?: readonly D[];
 		readonly group?: string;
 		readonly create?: C;
 		readonly update?: U & (U extends AnyAction ? Named<U, NameOf<C>> : unknown);
@@ -154,8 +160,8 @@ export const Resource = <
 		readonly person?: Context.Key<unknown, Person>;
 		readonly access?: { readonly [Field in keyof S['fields']]?: Rule<Person, RecordOf<S>> };
 	}
-): ResourceClass<Name, S, R, Q, F, O, C, U, A, Person> => {
-	const fields = Object.keys(options.schema.fields);
+): ResourceClass<Name, S, R, Q, F, O, C, U, A, Person, L, D> => {
+	const fields: readonly string[] = Object.keys(options.schema.fields);
 	const right = options.right as Right | RightPair;
 	const resource = declare({
 		kind: 'Resource' as const,
@@ -167,8 +173,8 @@ export const Resource = <
 		search: options.search ?? [],
 		filters: options.filters ?? [],
 		sorts: options.sorts?.length ? options.sorts : (['id'] as readonly string[] as readonly O[]),
-		list: options.list ?? fields,
-		detail: options.detail ?? fields,
+		list: options.list ?? (fields as readonly L[]),
+		detail: options.detail ?? (fields as readonly D[]),
 		group: options.group,
 		create: options.create as C,
 		update: options.update as U,

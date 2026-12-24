@@ -18,7 +18,6 @@ import {
 	PagedTable,
 	PlusIcon,
 	RowLink,
-	Select,
 	XIcon,
 	Position
 } from '#repo/ui';
@@ -35,7 +34,8 @@ import {
 } from './actions.ts';
 import { BookingEvents, HEADING } from './BookingPage.ts';
 import { Bookings } from './Bookings.ts';
-import { bookingColumns, STATUSES } from './columns.ts';
+import { bookingColumns } from './columns.ts';
+import { bookingFields } from './fields.ts';
 import { bookingOf, bookings } from './reads.ts';
 
 const BookingsRoute = AppRoute.subset(['Bookings']);
@@ -246,27 +246,9 @@ export const BookingsPage = Html.component({
 				lastCursor: AsyncResult.value(h.queries.lastPage),
 				filters: h.div.class('flex items-center gap-2').children(
 					h.div.class('w-32.5').children(
-						Select(h, {
-							key: 'status',
-							props: {
-								label: 'Status',
-								items: [
-									{ value: 'all', label: 'All statuses' },
-									...BookingStatus.literals.map((value) => ({
-										value,
-										label: STATUSES[value].label
-									}))
-								],
-								value: search.status ?? 'all',
-								size: 'default',
-								side: 'bottom'
-							},
-							onEmit: {
-								Picked: ({ value }) =>
-									BookingsMessage.PickedStatus({
-										status: Schema.is(BookingStatus)(value) ? value : undefined
-									})
-							}
+						bookingFields.status.filter(h, {
+							value: search.status,
+							onPick: (status) => BookingsMessage.PickedStatus({ status })
 						})
 					),
 					search.status &&

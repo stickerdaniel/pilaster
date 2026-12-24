@@ -1,23 +1,37 @@
 import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
-import type { Kind } from './kind.ts';
+import type { Kind, Look, Variant } from './kind.ts';
 import type { RecordSchema } from './record.ts';
 
 declare module 'effect/Schema' {
 	namespace Annotations {
 		interface Annotations {
-			readonly admin?: { readonly kind?: Kind; readonly relation?: () => RecordSchema } | undefined;
+			readonly admin?:
+				| {
+						readonly kind?: Kind;
+						readonly as?: Look;
+						readonly variants?: Readonly<Record<string, Variant>>;
+						readonly relation?: () => RecordSchema;
+						readonly follows?: readonly string[];
+				  }
+				| undefined;
 		}
 	}
 }
+
+type Admin = NonNullable<Schema.Annotations.Annotations['admin']>;
 
 export interface Field {
 	readonly id: string;
 	readonly title: string;
 	readonly kind: Kind;
+	readonly as: Look | undefined;
 	readonly optional: boolean;
+	readonly maxLength: number | undefined;
 	readonly relation: RecordSchema | undefined;
+	readonly follows: readonly string[];
 	readonly choices: readonly string[];
+	readonly variants: Readonly<Record<string, Variant>>;
 	readonly schema: Schema.Constraint;
 }
 
@@ -29,7 +43,26 @@ class KindUnknown extends Schema.TaggedError<KindUnknown>()('KindUnknown', {
 	}
 }
 
-const isEmpty = (ast: SchemaAST.AST) => SchemaAST.isNull(ast) || SchemaAST.isUndefined(ast);
+class TypeMissing extends Schema.TaggedError<TypeMissing>()('TypeMissing', {
+	field: Schema.String,
+	type: Schema.String
+}) {
+	override get message() {
+		return `The field ${this.field} needs the field type ${this.type}, and the registry has none with that name.`;
+	}
+}
+
+export const typeFor = <T>(
+	types: { readonly [type in string]?: T },
+	{ id, as, kind }: Field
+): T => {
+	const name = as ?? kind;
+	const type = types[name];
+	if (!type) throw new TypeMissing({ field: id, type: name });
+	return type;
+};
+
+export const isEmpty = (ast: SchemaAST.AST) => SchemaAST.isNull(ast) || SchemaAST.isUndefined(ast);
 
 const present = (ast: SchemaAST.AST): SchemaAST.AST => {
 	if (!SchemaAST.isUnion(ast)) return ast;
@@ -43,6 +76,25 @@ const annotationsOf = ({ ast }: Schema.Constraint) =>
 		node.annotations,
 		node.context?.annotations
 	]);
+
+const Limit = Schema.Struct({
+	representation: Schema.Union([
+		Schema.Struct({
+			id: Schema.Literal('effect/schema/isMaxLength'),
+			payload: Schema.Struct({ maxLength: Schema.Int })
+		}),
+		Schema.Struct({
+			id: Schema.Literal('effect/schema/isBetweenLength'),
+			payload: Schema.Struct({ maximum: Schema.Int })
+		})
+	])
+});
+
+const limitIn = (annotations: unknown) => {
+	if (!Schema.is(Limit)(annotations)) return [];
+	const { payload } = annotations.representation;
+	return ['maxLength' in payload ? payload.maxLength : payload.maximum];
+};
 
 const literalsOf = (ast: SchemaAST.AST): readonly string[] =>
 	SchemaAST.isUnion(ast)
@@ -69,23 +121,30 @@ const TYPED: readonly Kind[] = ['text', 'longText', 'markdown', 'code', 'address
 
 export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): Field => {
 	const annotations = schemas.flatMap(annotationsOf);
-	const relation = annotations.find((found) => found?.admin?.relation)?.admin?.relation?.();
+	const admin = annotations.reduceRight<Admin>(
+		(merged, found) => ({ ...merged, ...found?.admin }),
+		{}
+	);
+	const relation = admin.relation?.();
+	const limits = annotations.flatMap(limitIn);
 	const [title] = annotations.flatMap((found) =>
 		typeof found?.title === 'string' ? [found.title] : []
 	);
 	const [schema] = schemas;
-	const kind =
-		annotations.find((found) => found?.admin?.kind)?.admin?.kind ??
-		(relation ? 'relation' : schema && kindOf(present(schema.ast)));
+	const kind = admin.kind ?? (relation ? 'relation' : schema && kindOf(present(schema.ast)));
 	if (!schema || !kind) throw new KindUnknown({ field: id });
 	const accepts = Schema.is(Schema.toType(schema));
 	return {
 		id,
 		title: title ?? wordsOf(relation ? id.replace(/Id$/, '') : id),
 		kind,
+		as: admin.as,
 		optional: accepts(null) || accepts(undefined) || (TYPED.includes(kind) && accepts('')),
+		maxLength: limits.length > 0 ? Math.min(...limits) : undefined,
 		relation,
+		follows: admin.follows ?? [],
 		choices: literalsOf(present(schema.ast)),
+		variants: admin.variants ?? {},
 		schema
 	};
 };

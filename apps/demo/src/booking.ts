@@ -9,14 +9,21 @@ import { Person, Room, Team } from './directory.ts';
 export const BookingStatus = Schema.Literals(['requested', 'confirmed', 'declined', 'canceled']);
 export type BookingStatus = typeof BookingStatus.Type;
 
+const Reason = Schema.String.check(Schema.isMaxLength(500));
+
 export const Booking = Schema.Struct({
-	id: Schema.String.annotate({ title: 'ID' }),
+	id: Schema.String.annotate({ title: 'ID', admin: { as: 'id' } }),
 	code: Schema.String,
 	roomId: Schema.String.annotate({ admin: { relation: () => Room } }),
-	personId: Schema.String.annotate({ admin: { relation: () => Person } }),
-	teamId: Schema.String.annotate({ admin: { relation: () => Team } }),
-	reason: Schema.String.annotate({ admin: { kind: 'longText' } }),
-	status: BookingStatus,
+	personId: Schema.String.annotate({ admin: { relation: () => Person, as: 'person' } }),
+	teamId: Schema.String.annotate({ admin: { relation: () => Team, follows: ['personId'] } }),
+	reason: Reason.annotate({ admin: { kind: 'longText' } }),
+	status: BookingStatus.annotate({
+		admin: {
+			as: 'badge',
+			variants: { requested: 'warning', confirmed: 'success', declined: 'destructive' }
+		}
+	}),
 	start: Schema.Int.annotate({ admin: { kind: 'dateTime' } }),
 	end: Schema.Int.annotate({ admin: { kind: 'dateTime' } }),
 	revision: Schema.Int
@@ -93,7 +100,7 @@ const editable = {
 	start: Schema.Int,
 	end: Schema.Int,
 	code: Schema.String.check(Schema.isTrimmed()),
-	reason: Schema.String
+	reason: Reason
 };
 
 export class CodeClaimed extends Domain.Event('CodeClaimed', {
@@ -139,7 +146,7 @@ export class DeclineBooking extends Domain.Command('DeclineBooking', {
 	middleware: [ActingPerson],
 	input: {
 		...address,
-		message: Schema.String.check(Schema.isTrimmed(), Schema.isNonEmpty()).annotate({
+		message: Reason.check(Schema.isTrimmed(), Schema.isNonEmpty()).annotate({
 			title: 'Reason',
 			admin: { kind: 'longText' }
 		})

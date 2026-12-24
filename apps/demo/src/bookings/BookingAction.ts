@@ -2,12 +2,13 @@ import * as Schema from 'effect/Schema';
 import { refusalText, shapeFor } from '#repo/core';
 import { Command, UiSchema, type View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { Field, noteOf, Run, successToast, Surface, Textarea, ToastProvider } from '#repo/ui';
+import { fieldTypes, type ReadChoices } from '#repo/fields';
+import { Run, successToast, Surface, ToastProvider } from '#repo/ui';
 import { DemoAdmin } from '../admin.ts';
 import { BookingRow } from '../queries.ts';
 import { ACTIONS, BookingAction, BookingState, SavedBooking, stateAfter } from './actions.ts';
 import { Bookings } from './Bookings.ts';
-import { StatusBadge } from './columns.ts';
+import { bookingFields, declineInputs } from './fields.ts';
 import { bookings, labelIn } from './reads.ts';
 
 export const Asked = Schema.Struct({
@@ -27,7 +28,7 @@ const ActionMessage = UiSchema.TaggedEnum({
 });
 
 type ActionMessage = typeof ActionMessage.Type;
-type Contents = View.Children<ActionMessage, never>;
+type Contents<R = never> = View.Children<ActionMessage, R>;
 
 const BookingActionEvents = UiSchema.TaggedEnum({
 	Saved: { booking: SavedBooking },
@@ -111,21 +112,19 @@ export const BookingActionSurface = Html.component({
 		const { asked, docks } = h.props;
 		const action = ACTIONS[asked?.action ?? 'Confirm'];
 		const { title, submit, dismiss, danger } = action;
-		const shape = shapeFor(DemoAdmin, Bookings, action);
-		const field = h.id('reason');
-		const badge: Contents = [asked && StatusBadge(h, status ?? asked.booking.status)];
-		const body: Contents = [
+		const shape = shapeFor(DemoAdmin, Bookings, action, fieldTypes);
+		const badge: Contents = [
+			asked && bookingFields.status.display(h, { value: status ?? asked.booking.status })
+		];
+		const body: Contents<ReadChoices> = [
 			asked?.action === 'Decline' &&
-				Field(
-					h,
-					{ id: field, label: 'Reason', error: problem ?? undefined },
-					Textarea(h, {
-						value: message,
-						readonly: run._tag === 'Sending' || run._tag === 'Refused',
-						invalid: problem !== null,
-						onUpdate: ({ value }) => ActionMessage.Typed({ text: value })
-					}).attrs({ id: field, 'aria-describedby': problem ? noteOf(field) : undefined })
-				)
+				declineInputs.message.input(h, {
+					id: h.id('reason'),
+					drafts: { message },
+					busy: run._tag === 'Sending' || run._tag === 'Refused',
+					error: problem ?? undefined,
+					onChange: (text) => ActionMessage.Typed({ text })
+				})
 		];
 		return Surface(h, {
 			props: {

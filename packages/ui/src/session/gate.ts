@@ -4,7 +4,7 @@ import * as Stream from 'effect/Stream';
 import * as SubscriptionRef from 'effect/SubscriptionRef';
 import { Command, Feature, Head, Router, Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { AlertDialog, DialogContent } from '../shadcn/dialog.ts';
+import { AlertDialog, DialogContent } from '#repo/components';
 import { Sessions } from './sessions.ts';
 
 export class SignIn extends Feature.Service<SignIn>()('SignIn', {

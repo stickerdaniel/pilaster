@@ -6,11 +6,10 @@ import { command, Item, MayEnter, reads } from './testing/loans.ts';
 
 afterEach(() => vi.restoreAllMocks());
 
-const short = (count: number) => Array.from({ length: count }, (): Admin.Kind => 'text');
-const kinds = (size: Admin.Size) =>
-	Object.entries(Admin.SIZES).flatMap(([kind, of]) => (of === size ? [kind as Admin.Kind] : []));
+const short = (count: number) => Array.from({ length: count }, (): Admin.Size => 'short');
+const types = { text: { size: 'short' }, markdown: { size: 'wide' } } as const;
 
-type Row = [name: string, inputs: readonly Admin.Kind[], sections: number, shape: Admin.Shape];
+type Row = [name: string, inputs: readonly Admin.Size[], sections: number, shape: Admin.Shape];
 
 test.each<Row>([
 	['nothing', [], 0, 'dialog'],
@@ -20,9 +19,9 @@ test.each<Row>([
 	['eight short inputs', short(8), 0, 'panel'],
 	['nine short inputs', short(9), 0, 'page'],
 	['two sections', short(2), 2, 'page'],
-	...kinds('short').map((kind): Row => [kind, [kind], 0, 'dialog']),
-	...kinds('long').map((kind): Row => [kind, [kind], 0, 'panel']),
-	...kinds('wide').map((kind): Row => [`${kind} and more`, ['longText', kind], 0, 'page'])
+	['one long input', ['long'], 0, 'panel'],
+	['one wide input', ['wide'], 0, 'page'],
+	['a wide input beside a long one', ['long', 'wide'], 0, 'page']
 ])('%s opens in the right shape', (_, inputs, sections, shape) => {
 	expect(Admin.shapeOf({ inputs, sections })).toBe(shape);
 });
@@ -62,9 +61,9 @@ const itemsWith = (
 		shape
 	});
 	const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-	Effect.runSync(Admin.printShapeLines(panel));
+	Effect.runSync(Admin.printShapeLines(panel, types));
 	return {
-		shapes: [Items.create, Items.update].map((form) => Admin.shapeFor(panel, Items, form)),
+		shapes: [Items.create, Items.update].map((form) => Admin.shapeFor(panel, Items, form, types)),
 		printed: warned.mock.calls.map(([line]) => line)
 	};
 };
