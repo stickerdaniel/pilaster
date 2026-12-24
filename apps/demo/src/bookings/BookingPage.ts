@@ -1,7 +1,7 @@
 import * as Option from 'effect/Option';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
-import { Head, UiSchema, type View } from 'effect/ui';
+import { Command, Head, UiSchema, type View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import {
 	Avatar,
@@ -9,28 +9,43 @@ import {
 	changesAfter,
 	CircleAlertIcon,
 	DropdownMenu,
+	FocusIfLost,
 	Icon,
 	isBehind,
+	PencilIcon,
 	readAt,
 	Skeleton,
 	Trash2Icon
 } from '#repo/ui';
 import { BookingRow, type BookingDetails, type HistoryEntry } from '../queries.ts';
-import { ACTIONS, BookingAction, mainActionsOf, SavedBooking } from './actions.ts';
+import {
+	ACTIONS,
+	applySaved,
+	BookingAction,
+	mainActionsOf,
+	SavedBooking,
+	type BookingState
+} from './actions.ts';
 import { StatusBadge } from './columns.ts';
-import { ago, fullTime, initialsOf, pastTime } from './format.ts';
+import { ago, changedTime, fullTime, initialsOf, pastTime } from './format.ts';
 import { ReadBooking } from './reads.ts';
 
 const BookingMessage = UiSchema.TaggedEnum({
-	ClickedAction: { action: BookingAction, booking: BookingRow }
+	ClickedAction: { action: BookingAction, booking: BookingRow },
+	ClickedEdit: { bookingId: Schema.String },
+	Landed: {}
 });
 type BookingMessage = typeof BookingMessage.Type;
 type H = Html.H<BookingMessage>;
 type Contents = View.Children<BookingMessage, never>;
 
 export const BookingEvents = UiSchema.TaggedEnum({
-	Asked: { action: BookingAction, booking: BookingRow }
+	Asked: { action: BookingAction, booking: BookingRow },
+	OpenedForm: { bookingId: Schema.NullOr(Schema.String) }
 });
+
+const Heading = Html.ref('BookingHeading', 'h1');
+export const HEADING = 'text-2xl font-bold outline-hidden';
 
 const EVENTS: Readonly<Record<HistoryEntry['event'], string>> = {
 	requested: 'Requested',
@@ -58,7 +73,9 @@ const past = (h: H, at: number, now: number) => [
 
 const FIELDS = 'grid overflow-hidden rounded-md border md:grid-cols-2';
 
-const fields = (h: H, booking: BookingDetails, now: number) => {
+type Shown = Omit<BookingDetails, 'status'> & { readonly status: BookingState };
+
+const fields = (h: H, booking: Shown, now: number) => {
 	const name = (text: string) => h.span.class('font-medium').children(text);
 	return h.dl
 		.class(FIELDS)
@@ -78,10 +95,36 @@ const fields = (h: H, booking: BookingDetails, now: number) => {
 			),
 			field(h, 'Start', false, fullTime(booking.start)),
 			field(h, 'End', false, fullTime(booking.end)),
-			field(h, 'Reason', true, booking.reason),
+			field(h, 'Reason', true, booking.reason || '-'),
 			field(h, 'Created', false, ...past(h, booking.history.at(-1)?.at ?? now, now)),
 			field(h, 'Updated', false, ...past(h, booking.history[0]?.at ?? now, now)),
 			field(h, 'ID', true, h.span.class('font-mono text-xs').children(booking.id))
+		);
+};
+
+const CHANGED: Readonly<Record<HistoryEntry['changes'][number]['field'], string>> = {
+	person: 'Person',
+	team: 'Team',
+	start: 'Start',
+	end: 'End',
+	code: 'Code',
+	reason: 'Reason'
+};
+
+const change = (h: H, { field, before, after }: HistoryEntry['changes'][number]) => {
+	const [from, to] =
+		typeof before === 'number' && typeof after === 'number'
+			? changedTime(before, after)
+			: [before || '-', after || '-'];
+	return h.p
+		.key(field)
+		.class('text-pretty wrap-anywhere')
+		.children(
+			h.span.class('text-muted-foreground').children(CHANGED[field]),
+			` ${from} `,
+			h.span.attr('aria-hidden', 'true').children('\u2192'),
+			h.span.class('sr-only').children('changed to'),
+			` ${to}`
 		);
 };
 
@@ -100,7 +143,7 @@ const history = (h: H, entries: readonly HistoryEntry[], now: number) =>
 						.children(String(entries.length))
 				),
 			h.ol.class('flex flex-col').children(
-				entries.map(({ event, person, message, at }, index) =>
+				entries.map(({ event, person, message, changes, at }, index) =>
 					h.li
 						.key(String(entries.length - index))
 						.class(
@@ -112,7 +155,9 @@ const history = (h: H, entries: readonly HistoryEntry[], now: number) =>
 								.class('min-w-0 flex-1 pt-0.5')
 								.children(
 									h.p.class('truncate font-medium').attr('title', person).children(person),
-									h.p.children(EVENTS[event]),
+									changes.length > 0
+										? changes.map((entry) => change(h, entry))
+										: h.p.children(EVENTS[event]),
 									message !== null &&
 										h.p.class('text-pretty wrap-anywhere text-muted-foreground').children(message),
 									h.p.class('mt-0.5 text-xs text-muted-foreground').children(pastTime(at, now))
@@ -125,8 +170,12 @@ const history = (h: H, entries: readonly HistoryEntry[], now: number) =>
 const RAIL =
 	'order-first -mb-2 flex flex-row-reverse justify-end gap-2 min-[1100px]:order-none min-[1100px]:mb-0 min-[1100px]:justify-start min-[1100px]:flex-col min-[1100px]:rounded-md min-[1100px]:border min-[1100px]:p-3';
 
+const RAIL_ITEM =
+	'w-full gap-2 min-[1100px]:h-8 min-[1100px]:justify-start min-[1100px]:border-transparent min-[1100px]:bg-transparent min-[1100px]:px-1.75 min-[1100px]:font-normal min-[1100px]:shadow-none';
+
 const actions = (h: H, booking: BookingDetails): Contents[number] => {
 	const click = (action: BookingAction) => BookingMessage.ClickedAction({ action, booking });
+	const edit = BookingMessage.ClickedEdit({ bookingId: booking.id });
 	const main = mainActionsOf(booking);
 	const { label, danger } = ACTIONS.remove;
 	return h.div
@@ -140,21 +189,26 @@ const actions = (h: H, booking: BookingDetails): Contents[number] => {
 					class: 'max-md:flex-1',
 					onPress: click(action)
 				})
-					.key(String(index))
+					.key(action)
 					.children(ACTIONS[action].label)
 			),
 			h.div
 				.class(
 					main.length > 0
 						? 'hidden min-[1100px]:-mx-3 min-[1100px]:mt-1 min-[1100px]:-mb-1 min-[1100px]:block min-[1100px]:border-t min-[1100px]:px-2 min-[1100px]:pt-2'
-						: 'max-md:flex-1 min-[1100px]:-m-1'
+						: 'flex flex-row-reverse gap-2 max-md:flex-1 max-md:*:flex-1 min-[1100px]:-m-1 min-[1100px]:flex-col min-[1100px]:gap-0'
 				)
 				.children(
 					Button(h, {
 						variant: main.length > 0 ? 'ghost' : 'outline',
 						size: 'default',
-						class:
-							'w-full gap-2 min-[1100px]:h-8 min-[1100px]:justify-start min-[1100px]:border-transparent min-[1100px]:bg-transparent min-[1100px]:px-1.75 min-[1100px]:font-normal min-[1100px]:shadow-none',
+						class: RAIL_ITEM,
+						onPress: edit
+					}).children(Icon(h, PencilIcon), 'Edit'),
+					Button(h, {
+						variant: main.length > 0 ? 'ghost' : 'outline',
+						size: 'default',
+						class: RAIL_ITEM,
 						onPress: click('remove')
 					}).children(Icon(h, Trash2Icon), label)
 				),
@@ -166,9 +220,12 @@ const actions = (h: H, booking: BookingDetails): Contents[number] => {
 							label: 'More actions',
 							variant: 'outline',
 							size: 'icon',
-							items: [{ value: 'remove', label, danger }]
+							items: [
+								{ value: 'edit', label: 'Edit', danger: false },
+								{ value: 'remove', label, danger }
+							]
 						},
-						onEmit: { Picked: () => click('remove') }
+						onEmit: { Picked: ({ value }) => (value === 'edit' ? edit : click('remove')) }
 					})
 				)
 		);
@@ -206,7 +263,7 @@ const message = (h: H, title: string, text: string) =>
 	h.div
 		.class(PAGE)
 		.children(
-			h.h1.class('text-2xl font-bold').children(title),
+			h.h1.class(HEADING).attr('tabindex', '-1').children(title),
 			h.p.class('text-muted-foreground').children(text)
 		);
 
@@ -215,7 +272,8 @@ export const BookingPage = Html.component({
 	props: Schema.Struct({
 		id: Schema.String,
 		saved: Schema.Array(SavedBooking),
-		covered: Schema.Boolean
+		covered: Schema.Boolean,
+		landings: Schema.Int
 	}),
 	model: Schema.Null,
 	message: BookingMessage,
@@ -228,8 +286,12 @@ export const BookingPage = Html.component({
 	}
 }).make({
 	init: () => null,
+	onPropsChange: ({ landings }, previous) =>
+		landings === previous.landings ? undefined : BookingMessage.Landed(),
 	update: {
-		ClickedAction: ($, asked) => $.emit(BookingEvents.Asked(asked))
+		ClickedAction: ($, asked) => $.emit(BookingEvents.Asked(asked)),
+		ClickedEdit: ($, { bookingId }) => $.emit(BookingEvents.OpenedForm({ bookingId })),
+		Landed: ($) => $.run(FocusIfLost.make({ ref: Heading }).pipe(Command.asNoop))
 	},
 	head: ({ queries: { booking } }) => [
 		Head.title(
@@ -248,13 +310,13 @@ export const BookingPage = Html.component({
 			return message(h, 'Booking not found', 'There is no booking at this address.');
 
 		const saved = h.props.saved.filter((change) => change.id === id);
-		const [change] = changesAfter(saved, result);
-		const booking = found.value;
-		const status = change?.status ?? (booking.removed ? 'removed' : booking.status);
+		const { removed } = found.value;
+		const booking = applySaved(found.value, changesAfter(saved, result));
+		const status = removed ? 'removed' : booking.status;
 		const now = readAt(result);
 		return h.div.class(PAGE).children(
 			h.div.class('flex flex-wrap items-center gap-x-3 gap-y-2').children(
-				h.h1.class('text-2xl font-bold').children(booking.code),
+				h.h1.ref(Heading).class(HEADING).attr('tabindex', '-1').children(booking.code),
 				StatusBadge(h, status),
 				isBehind(saved, result) &&
 					h.p

@@ -40,10 +40,18 @@ export const ChevronsRightIcon: IconData = [
 	['path', { d: 'm6 17 5-5-5-5' }],
 	['path', { d: 'm13 17 5-5-5-5' }]
 ];
+export const ChevronsUpDownIcon: IconData = [
+	['path', { d: 'm7 15 5 5 5-5' }],
+	['path', { d: 'm7 9 5-5 5 5' }]
+];
 export const CircleAlertIcon: IconData = [
 	['circle', { cx: '12', cy: '12', r: '10' }],
 	['path', { d: 'M12 8v4' }],
 	['path', { d: 'M12 16h.01' }]
+];
+export const CircleCheckIcon: IconData = [
+	['circle', { cx: '12', cy: '12', r: '10' }],
+	['path', { d: 'm9 12 2 2 4-4' }]
 ];
 export const EllipsisVerticalIcon: IconData = [
 	['circle', { cx: '12', cy: '12', r: '1' }],
@@ -53,6 +61,19 @@ export const EllipsisVerticalIcon: IconData = [
 export const PanelLeftIcon: IconData = [
 	['rect', { width: '18', height: '18', x: '3', y: '3', rx: '2' }],
 	['path', { d: 'M9 3v18' }]
+];
+export const PencilIcon: IconData = [
+	[
+		'path',
+		{
+			d: 'M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z'
+		}
+	],
+	['path', { d: 'm15 5 4 4' }]
+];
+export const PlusIcon: IconData = [
+	['path', { d: 'M5 12h14' }],
+	['path', { d: 'M12 5v14' }]
 ];
 export const SearchIcon: IconData = [
 	['path', { d: 'm21 21-4.34-4.34' }],

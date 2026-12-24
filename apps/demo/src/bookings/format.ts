@@ -25,7 +25,17 @@ export const momentOf = (at: number, now: number) =>
 export const period = (start: number, end: number) =>
 	unbroken(`${fullTime(start)} to ${day(start) === day(end) ? clockTime(end) : fullTime(end)}`);
 
+export const changedTime = (before: number, after: number) => {
+	const show = day(before) === day(after) ? clockTime : dayAndTime;
+	return [show(before), show(after)] as const;
+};
+
 const MINUTE = 60_000;
+
+export const toInput = (at: number) =>
+	new Date(at - new Date(at).getTimezoneOffset() * MINUTE).toISOString().slice(0, 16);
+export const fromInput = (text: string) => new Date(text).getTime();
+
 const UNITS = [
 	['year', 365 * 24 * 60 * MINUTE],
 	['month', 30 * 24 * 60 * MINUTE],

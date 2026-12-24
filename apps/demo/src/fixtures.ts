@@ -109,7 +109,8 @@ const bookingAt = (reference: number, index: number, count: number): Booking => 
 		reason: cycle(REASONS, index),
 		status: cycle(STATUSES, offset),
 		start,
-		end: start + cycle(DURATIONS, offset)
+		end: start + cycle(DURATIONS, offset),
+		revision: 1
 	};
 };
 

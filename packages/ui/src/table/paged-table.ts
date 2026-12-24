@@ -2,7 +2,7 @@ import * as Option from 'effect/Option';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
 import type { View } from 'effect/ui';
-import type { Html } from 'effect/ui/html';
+import { Html } from 'effect/ui/html';
 import { Button } from '../shadcn/button.ts';
 import {
 	ArrowDownIcon,
@@ -45,6 +45,8 @@ export const Position = Schema.Struct({
 export type Position = typeof Position.Type;
 
 export type Sort<Field extends string> = `${Field}.${'asc' | 'desc'}`;
+
+export const RowLink = Html.ref('RowLink', 'a');
 
 export const FIRST_PAGE: Position = { page: 1, cursor: null };
 
@@ -97,7 +99,8 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 		readonly filters: View.Content<Msg>;
 		readonly notice: string;
 		readonly href: (row: Row) => string;
-		readonly actions: (row: Row) => View.Content<Msg>;
+		readonly toolbar: View.Content<Msg>;
+		readonly actions: (row: Row, index: number) => View.Content<Msg>;
 		readonly onSearch: (text: string) => Msg;
 		readonly onSort: (sort: Sort<Field>) => Msg;
 		readonly onPageSize: (size: number) => Msg;
@@ -174,7 +177,7 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 		if (!loading && !loaded)
 			return [message(`Failed to load ${other}. Trying again.`, 'text-destructive')];
 		if (!loaded?.entries.length) return [message('No results.', 'text-muted-foreground')];
-		return loaded.entries.map((row) =>
+		return loaded.entries.map((row, position) =>
 			TableRow(h, { class: 'cursor-pointer has-data-popup-open:bg-muted/50' })
 				.key(row.id)
 				.children(
@@ -185,6 +188,7 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 							.children(
 								index === 0
 									? h.a
+											.ref(RowLink.at(row.id))
 											.class(
 												'block rounded-sm font-medium outline-hidden hover:underline focus-visible:ring-3 focus-visible:ring-ring/50'
 											)
@@ -193,7 +197,7 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 									: cell
 							);
 					}),
-					TableCell(h).attr(ROW_ACTIONS, '').children(options.actions(row))
+					TableCell(h).attr(ROW_ACTIONS, '').children(options.actions(row, position))
 				)
 		);
 	};
@@ -239,11 +243,14 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 			})
 		),
 		options.filters,
-		options.notice !== '' &&
-			h.p
-				.class('flex items-center gap-2 text-sm text-pretty sm:ml-auto')
-				.attr('role', 'status')
-				.children(Icon(h, CircleAlertIcon, 'size-4 shrink-0'), options.notice)
+		h.div.class('ml-auto flex flex-wrap items-center justify-end gap-4').children(
+			options.notice !== '' &&
+				h.p
+					.class('flex items-center gap-2 text-sm text-pretty')
+					.attr('role', 'status')
+					.children(Icon(h, CircleAlertIcon, 'size-4 shrink-0'), options.notice),
+			options.toolbar
+		)
 	);
 
 	const content: View.Content<Msg> = Table(h, {

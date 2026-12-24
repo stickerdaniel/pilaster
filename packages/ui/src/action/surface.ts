@@ -3,6 +3,7 @@ import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import { Command, Router, Subscription, UiSchema, type Component, type View } from 'effect/ui';
 import { Html, HtmlSubscription } from 'effect/ui/html';
+import { Form, FormFocusInvalid } from 'effect/ui/kit';
 import { Alert, AlertDescription, AlertTitle } from '../shadcn/alert.ts';
 import { Button } from '../shadcn/button.ts';
 import { AlertDialog, Dialog, DialogContent, type DialogParts } from '../shadcn/dialog.ts';
@@ -20,17 +21,28 @@ const SurfaceMessage = UiSchema.TaggedEnum({
 	ClickedDiscard: {},
 	ClickedSubmit: {},
 	WaitedForAnswer: {},
+	ReceivedAnswer: {},
+	StartedToClose: {},
+	Released: {},
 	SettledClosed: {}
 });
 type SurfaceMessage = typeof SurfaceMessage.Type;
 type Contents = View.Children<SurfaceMessage, never>;
 
-const SurfaceEvents = UiSchema.TaggedEnum({ Submitted: {}, Closed: {}, Settled: {} });
+const SurfaceEvents = UiSchema.TaggedEnum({
+	Submitted: {},
+	Closed: { leaving: Schema.Boolean },
+	Released: {},
+	Settled: {}
+});
+
+const SurfaceForm = Html.ref('SurfaceForm', 'form');
 
 const SurfaceProps = Schema.Struct({
 	open: Schema.Boolean,
 	shape: Schema.Literals(['dialog', 'panel']),
 	docks: Schema.Boolean,
+	framed: Schema.Boolean,
 	title: Schema.String,
 	text: Schema.String,
 	submit: Schema.String,
@@ -45,7 +57,8 @@ const SurfaceModel = Schema.Struct({
 	wide: Schema.Boolean,
 	late: Schema.Boolean,
 	leaving: Schema.NullOr(Schema.Struct({ attempt: Schema.NullOr(Router.Attempt) })),
-	released: Schema.Boolean
+	released: Schema.Boolean,
+	closing: Schema.Boolean
 });
 
 const leave = (
@@ -57,14 +70,21 @@ const leave = (
 	>,
 	attempt: Router.Attempt | null
 ) => {
-	const left = $.set({ ...$.model, leaving: null, released: true }).emit(SurfaceEvents.Closed());
+	const left = $.set({ ...$.model, leaving: null, released: true }).emit(
+		SurfaceEvents.Closed({ leaving: attempt !== null })
+	);
 	return attempt ? left.run(Router.Retry.make({ attempt }).pipe(Command.asNoop)) : left;
 };
 
-const noticeOf = (h: Html.H<SurfaceMessage>, run: Run, late: boolean): Contents[number] => {
+const noticeOf = (
+	h: Html.H<SurfaceMessage>,
+	run: Run,
+	late: boolean,
+	framed: boolean
+): Contents[number] => {
 	const alert = (variant: 'default' | 'destructive', title: string, text: string) =>
 		h.div
-			.class('shrink-0 px-4 pb-4')
+			.class(framed ? 'basis-full' : 'shrink-0 px-4 pb-4')
 			.children(
 				Alert(h, { variant }).children(
 					Icon(h, CircleAlertIcon),
@@ -91,14 +111,26 @@ export const Surface = Html.component({
 	model: SurfaceModel,
 	message: SurfaceMessage,
 	events: SurfaceEvents,
-	slots: ['status', 'body'],
+	slots: ['status', 'body', 'aside'],
 	restore: false
 }).make({
-	init: () => ({ phone: false, wide: true, late: false, leaving: null, released: false }),
-	onPropsChange: ({ open }, previous) =>
-		open && !previous.open ? SurfaceMessage.Opened() : undefined,
+	init: () => ({
+		phone: false,
+		wide: true,
+		late: false,
+		leaving: null,
+		released: false,
+		closing: false
+	}),
+	onPropsChange: ({ open, run }, previous) => {
+		if (open !== previous.open)
+			return open ? SurfaceMessage.Opened() : SurfaceMessage.StartedToClose();
+		return previous.run._tag === 'Sending' && run._tag === 'Idle'
+			? SurfaceMessage.ReceivedAnswer()
+			: undefined;
+	},
 	update: {
-		Opened: ($) => $.set({ ...$.model, leaving: null, released: false }),
+		Opened: ($) => $.set({ ...$.model, leaving: null, released: false, closing: false }),
 		ChangedPhone: ($, { phone }) => $.set({ ...$.model, phone }),
 		ChangedWide: ($, { wide }) => $.set({ ...$.model, wide }),
 		RequestedLeave: ($, { attempt }) => {
@@ -108,11 +140,18 @@ export const Surface = Html.component({
 		},
 		ClickedKeep: ($) => $.set({ ...$.model, leaving: null }),
 		ClickedDiscard: ($) => leave($, $.model.leaving?.attempt ?? null),
-		ClickedSubmit: ($) => $.set({ ...$.model, late: false }).emit(SurfaceEvents.Submitted()),
+		ClickedSubmit: ($) => {
+			const { _tag: run } = $.props.run;
+			if (run === 'Sending' || run === 'Refused') return $.model;
+			return $.set({ ...$.model, late: false }).emit(SurfaceEvents.Submitted());
+		},
 		WaitedForAnswer: ($) => $.set({ ...$.model, late: true }),
+		ReceivedAnswer: ($) => $.run(FormFocusInvalid.make({ ref: SurfaceForm })),
+		StartedToClose: ($) => $.set({ ...$.model, closing: true }),
+		Released: ($) => $.set({ ...$.model, closing: false }).emit(SurfaceEvents.Released()),
 		SettledClosed: ($) => $.emit(SurfaceEvents.Settled())
 	},
-	subscriptions: ({ props: { open, dirty, run }, model: { released } }) => [
+	subscriptions: ({ props: { open, dirty, run }, model: { released, closing } }) => [
 		HtmlSubscription.onMediaQuery('(width < 48rem)', (phone) =>
 			SurfaceMessage.ChangedPhone({ phone })
 		),
@@ -123,17 +162,29 @@ export const Surface = Html.component({
 			!released &&
 			(dirty || run._tag === 'Sending') &&
 			Router.blocked('surface', (attempt) => SurfaceMessage.RequestedLeave({ attempt })),
+		closing &&
+			Subscription.make('release', [], () =>
+				Stream.fromEffect(
+					Router.Router.use((router) =>
+						Effect.yieldNow.pipe(
+							Effect.repeat({ while: router.blocked }),
+							Effect.as(SurfaceMessage.Released())
+						)
+					)
+				)
+			),
 		run._tag === 'Sending' &&
 			Subscription.make('late', [], () =>
 				Stream.fromEffect(Effect.as(Effect.sleep('2 seconds'), SurfaceMessage.WaitedForAnswer()))
 			)
 	],
 	view: (h, { phone, wide, late, leaving }) => {
-		const { open, shape, docks, title, text, run } = h.props;
+		const { open, shape, docks, framed, title, text, run } = h.props;
 		const sending = run._tag === 'Sending';
 		const refused = run._tag === 'Refused';
 		const frame = phone ? 'sheet' : shape === 'panel' && docks && wide ? 'docked' : shape;
 		const panel = frame === 'panel' || frame === 'docked';
+		const barred = frame === 'dialog' || frame === 'sheet' || framed;
 		const events = {
 			RequestedOpen: () => undefined,
 			RequestedClose: () => SurfaceMessage.RequestedLeave({ attempt: null }),
@@ -159,7 +210,11 @@ export const Surface = Html.component({
 								.children('Discard what you typed?'),
 							question
 								.description(h.p.class('text-pretty text-muted-foreground'))
-								.children('It is not saved and cannot be restored.')
+								.children(
+									run._tag === 'Unanswered'
+										? 'It may or may not be saved, and it cannot be restored here.'
+										: 'It is not saved and cannot be restored.'
+								)
 						),
 					h.div.class('flex flex-wrap-reverse justify-end gap-2 max-md:*:flex-1').children(
 						Button(h, {
@@ -176,51 +231,94 @@ export const Surface = Html.component({
 				)
 		});
 
-		const content = (parts: Pick<DialogParts, 'title' | 'description' | 'close'>): Contents => [
-			frame === 'sheet' && DrawerHandle(h),
-			h.div
-				.class(cn('flex shrink-0 flex-col gap-2 p-4', frame === 'sheet' && 'gap-1.5 text-center'))
-				.children(
-					h.div
-						.class(
-							cn(
-								'flex flex-wrap items-center gap-x-2 gap-y-1',
-								frame === 'sheet' ? 'justify-center' : 'pr-8'
-							)
+		const form = (parts: Pick<DialogParts, 'title' | 'description' | 'close'>) => {
+			const heading = parts.title(h.h2.class('text-sm font-medium')).children(title);
+			const description =
+				text !== '' &&
+				parts.description(h.p.class('text-pretty text-muted-foreground')).children(text);
+			const dismiss = Button(h, {
+				variant: 'outline',
+				size: 'default',
+				element: parts.close(h.button),
+				props: { disabled: sending }
+			}).children(refused ? 'Close' : h.props.dismiss);
+			const notice = noticeOf(h, run, late, framed);
+			return Form(h, {
+				key: 'form',
+				onEmit: { Submitted: () => SurfaceMessage.ClickedSubmit() },
+				view: (form) =>
+					form
+						.root(
+							h.form.ref(SurfaceForm).class('@container flex min-h-0 w-full flex-auto flex-col')
 						)
 						.children(
-							parts.title(h.h2.class('text-sm font-medium')).children(title),
-							h.slots.status
-						),
-					parts.description(h.p.class('text-pretty text-muted-foreground')).children(text)
-				),
-			h.div.class('min-h-0 overflow-y-auto px-4 pt-1 pb-5 empty:hidden').children(h.slots.body),
-			noticeOf(h, run, late),
-			h.div
-				.class(
-					cn(
-						'flex shrink-0 flex-wrap-reverse gap-2 p-4',
-						panel ? 'pt-0' : 'border-t bg-muted/50',
-						frame === 'dialog' ? 'justify-end' : '*:flex-1'
-					)
-				)
-				.children(
-					Button(h, {
-						variant: 'outline',
-						size: 'default',
-						element: parts.close(h.button),
-						props: { disabled: sending }
-					}).children(refused ? 'Close' : h.props.dismiss),
-					!refused &&
-						Button(h, {
-							variant: h.props.danger ? 'destructive' : 'default',
-							size: 'default',
-							props: { disabled: sending, focusableWhenDisabled: true },
-							onPress: SurfaceMessage.ClickedSubmit()
-						})
-							.attr('aria-busy', sending ? 'true' : undefined)
-							.children(run._tag === 'Unanswered' ? 'Send again' : h.props.submit)
-				),
+							h.div
+								.class(
+									cn(
+										'flex shrink-0 flex-col gap-2 p-4',
+										frame === 'sheet' && 'gap-1.5 text-center',
+										framed && panel && 'border-b py-4.5'
+									)
+								)
+								.children(
+									h.div
+										.class(
+											cn(
+												'flex flex-wrap items-center gap-x-2 gap-y-1',
+												frame === 'sheet' ? 'justify-center' : 'pr-8'
+											)
+										)
+										.children(heading, h.slots.status),
+									description
+								),
+							h.div
+								.class(
+									cn(
+										'min-h-0 overflow-y-auto overscroll-contain pt-1 pb-5 pl-4 *:w-[calc(100cqw-2rem)] empty:hidden',
+										framed && 'pb-6',
+										framed && panel && 'flex-1 pt-5'
+									)
+								)
+								.children(h.slots.body),
+							!framed && notice,
+							h.div
+								.class(
+									cn(
+										'flex shrink-0 flex-wrap items-center gap-x-6 gap-y-3 p-4',
+										barred ? 'border-t bg-muted/50' : 'pt-0'
+									)
+								)
+								.children(
+									framed && notice,
+									!refused && h.slots.aside,
+									h.div
+										.class(
+											cn(
+												'flex flex-1 flex-wrap-reverse gap-2',
+												frame === 'dialog' || (framed && frame === 'panel')
+													? 'justify-end'
+													: 'basis-full *:flex-1'
+											)
+										)
+										.children(
+											dismiss,
+											!refused &&
+												Button(h, {
+													variant: h.props.danger ? 'destructive' : 'default',
+													size: 'default',
+													props: { type: 'submit', disabled: sending, focusableWhenDisabled: true }
+												})
+													.attr('aria-busy', sending ? 'true' : undefined)
+													.children(run._tag === 'Unanswered' ? 'Send again' : h.props.submit)
+										)
+								)
+						)
+			});
+		};
+
+		const content = (parts: Pick<DialogParts, 'title' | 'description' | 'close'>): Contents => [
+			frame === 'sheet' && DrawerHandle(h),
+			form(parts),
 			frame !== 'sheet' &&
 				Button(h, {
 					variant: 'ghost',

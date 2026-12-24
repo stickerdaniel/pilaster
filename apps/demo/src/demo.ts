@@ -5,10 +5,15 @@ import * as Layer from 'effect/Layer';
 import { ActingPersonLive } from './acting.ts';
 import {
 	BookingCanceled,
+	BookingCodes,
 	BookingConfirmed,
 	BookingDeclined,
 	BookingDetail,
+	BookingEdit,
+	BookingSubmission,
 	BookingSubmitted,
+	CodeClaimed,
+	EVERY_CODE,
 	RoomCalendar,
 	type Booking
 } from './booking.ts';
@@ -41,7 +46,8 @@ import {
 } from './tables.ts';
 
 export class Demo extends Domain.Model('Demo', {
-	aggregates: [RoomCalendar, RoomRecord, TeamRecord, PersonRecord],
+	aggregates: [RoomCalendar, BookingCodes, RoomRecord, TeamRecord, PersonRecord],
+	decisions: [BookingSubmission, BookingEdit],
 	views: [BookingDetail],
 	projections: [BookingIndex, DirectoryIndex],
 	queries: [
@@ -93,8 +99,9 @@ export const bookingHistory = ({ bookings, persons }: Pick<FixtureSet, 'bookings
 
 const seed = (set: FixtureSet) =>
 	Effect.gen(function* () {
-		const [calendars, rooms, teams, persons] = yield* Effect.all([
+		const [calendars, codes, rooms, teams, persons] = yield* Effect.all([
 			RoomCalendar,
+			BookingCodes,
 			RoomRecord,
 			TeamRecord,
 			PersonRecord
@@ -106,6 +113,11 @@ const seed = (set: FixtureSet) =>
 			...set.persons.map((person) => persons.import(person.id, [new PersonAdded({ person })], once))
 		]);
 		yield* Effect.forEach(directory, (receipt) => DirectoryIndex.caughtUp(receipt));
+		yield* codes.import(
+			EVERY_CODE,
+			set.bookings.map(({ id, code }) => new CodeClaimed({ code, bookingId: id })),
+			once
+		);
 		const details = yield* BookingDetail;
 		for (const [roomId, events] of bookingHistory(set)) {
 			const receipt = yield* calendars.import(roomId, events, once);

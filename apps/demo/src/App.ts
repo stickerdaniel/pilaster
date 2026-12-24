@@ -6,51 +6,100 @@ import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import { Command, Component, Head, Router, Subscription, UiSchema } from 'effect/ui';
 import { Html, HtmlHead } from 'effect/ui/html';
-import { Shell } from '#repo/ui';
+import { Shell, Toaster, ToastProvider } from '#repo/ui';
 import { BookingAction, RunBookingAction, SavedBooking } from './bookings/actions.ts';
 import { Asked, BookingActionSurface } from './bookings/BookingAction.ts';
+import { BookingForm } from './bookings/BookingForm.ts';
 import { BookingPage } from './bookings/BookingPage.ts';
 import { BookingsPage } from './bookings/BookingsPage.ts';
 import { BookingReads, demo, ReadBooking } from './bookings/reads.ts';
-import { BookingRow } from './queries.ts';
+import { SaveBooking } from './bookings/save.ts';
+import { BookingRow, type BookingDetails } from './queries.ts';
 import { AppRoute } from './routes.ts';
 
 const TITLE = 'Admin Panel';
+const titled = (title: string) => `${title} - ${TITLE}`;
 
 const Place = Schema.Struct({ route: AppRoute, index: Schema.Int });
 type Place = typeof Place.Type;
 
+const Page = AppRoute.subset(['Bookings', 'Booking', 'NotFound']);
+type Page = typeof Page.Type;
+
 const AppModel = Schema.Struct({
 	place: Place,
+	page: Page,
 	next: Schema.NullOr(Place),
 	slow: Schema.Boolean,
 	list: AppRoute.subset(['Bookings']),
 	listIsBefore: Schema.Boolean,
+	pageIsBefore: Schema.Boolean,
+	closing: Schema.Boolean,
 	asked: Schema.NullOr(Asked),
-	saved: Schema.Array(SavedBooking)
+	saved: Schema.Array(SavedBooking),
+	landings: Schema.Int
 });
+type AppModel = typeof AppModel.Type;
 
 const AppMessage = UiSchema.TaggedEnum({
 	ChangedRoute: { place: Place, popped: Schema.Boolean },
 	LoadedNext: {},
 	WaitedForNext: {},
 	AskedForAction: { action: BookingAction, booking: BookingRow },
+	OpenedForm: { bookingId: Schema.NullOr(Schema.String) },
 	SavedAction: { booking: SavedBooking },
+	SavedForm: { booking: SavedBooking, stays: Schema.Boolean },
 	ClosedAction: {},
-	SettledAction: {}
+	ClosedForm: {},
+	ReleasedForm: {},
+	Settled: {}
 });
 
 const AppNavigation = Router.navigable(AppRoute);
 
-const arrive = (model: typeof AppModel.Type, place: Place): typeof AppModel.Type => ({
-	...model,
-	place,
-	next: null,
-	slow: false,
-	list: place.route._tag === 'Bookings' ? place.route : model.list,
-	listIsBefore: model.place.route._tag === 'Bookings' && place.index === model.place.index + 1,
-	asked: model.asked && { ...model.asked, open: false }
-});
+const pageFor = (
+	route: Place['route'],
+	{ page, list }: { readonly page: Page | null; readonly list: AppModel['list'] }
+): Page =>
+	AppRoute.match(route, {
+		Bookings: (route) => route,
+		Booking: (route) => route,
+		NotFound: (route) => route,
+		NewBooking: () => list,
+		EditBooking: ({ params }) => (page?._tag === 'Bookings' ? page : AppRoute.Booking({ params }))
+	});
+
+const bookingIn = (route: Place['route']) =>
+	route._tag === 'Booking' || route._tag === 'EditBooking' ? route.params.id : undefined;
+
+const isForm = ({ _tag }: Place['route']) => _tag === 'NewBooking' || _tag === 'EditBooking';
+
+const samePage = (a: Page, b: Page) => AppRoute.printPath(a) === AppRoute.printPath(b);
+
+const closed = (asked: AppModel['asked']) => asked && { ...asked, open: false };
+
+const arrive = (model: AppModel, place: Place, behind: Page | null = model.page): AppModel => {
+	const page = pageFor(place.route, { page: behind, list: model.list });
+	const stays = samePage(page, model.page);
+	const follows = place.index === model.place.index + 1;
+	return {
+		...model,
+		place,
+		page,
+		next: null,
+		slow: false,
+		list: page._tag === 'Bookings' ? page : model.list,
+		listIsBefore: stays ? model.listIsBefore : model.page._tag === 'Bookings' && follows,
+		pageIsBefore: isForm(place.route) && stays && follows,
+		closing: false,
+		asked: stays && !isForm(place.route) ? model.asked : closed(model.asked)
+	};
+};
+
+const formTitle = ({ _tag }: Place['route'], booking: BookingDetails | null) => {
+	if (_tag === 'NewBooking') return 'New booking';
+	return _tag === 'EditBooking' && booking && !booking.removed ? `Edit ${booking.code}` : null;
+};
 
 export const App = Html.component({
 	name: 'App',
@@ -61,8 +110,8 @@ export const App = Html.component({
 		booking: {
 			query: ReadBooking,
 			args: ({ model: { place, next } }) => {
-				const { route } = next ?? place;
-				return route._tag === 'Booking' ? { input: { bookingId: route.params.id } } : undefined;
+				const bookingId = bookingIn((next ?? place).route);
+				return bookingId === undefined ? undefined : { input: { bookingId } };
 			},
 			dropPrevious: true,
 			onChange: (result) => (AsyncResult.isInitial(result) ? undefined : AppMessage.LoadedNext())
@@ -70,34 +119,41 @@ export const App = Html.component({
 	}
 })
 	.make({
-		init: ($) => ({
-			place: { route: $.props.route, index: 0 },
-			next: null,
-			slow: false,
-			list: AppRoute.Bookings(),
-			listIsBefore: false,
-			asked: null,
-			saved: []
-		}),
+		init: ($) => {
+			const { route } = $.props;
+			const list = AppRoute.Bookings();
+			return {
+				place: { route, index: 0 },
+				page: pageFor(route, { page: null, list }),
+				next: null,
+				slow: false,
+				list,
+				listIsBefore: false,
+				pageIsBefore: false,
+				closing: false,
+				asked: null,
+				saved: [],
+				landings: 0
+			};
+		},
 		update: {
 			ChangedRoute: ($, { place, popped }) => {
 				const { model } = $;
-				const samePath = AppRoute.printPath(place.route) === AppRoute.printPath(model.place.route);
-				if (samePath)
-					return $.set({
-						...arrive(model, place),
-						listIsBefore: model.listIsBefore,
-						asked: model.asked
-					});
-				if (popped || place.route._tag !== 'Booking')
-					return $.set(arrive(model, place)).viewTransition();
-				return $.set({ ...model, next: place, slow: false });
+				const bookingId = bookingIn(place.route);
+				const waits =
+					!popped && bookingId !== undefined && bookingId !== bookingIn(model.place.route);
+				if (waits) return $.set({ ...model, next: place, slow: false });
+				const arrived = arrive(model, place);
+				return samePage(arrived.page, model.page) ? arrived : $.set(arrived).viewTransition();
 			},
 			LoadedNext: ($) => {
 				const { model } = $;
 				if (!model.next) return model;
-				const arrived = $.set(arrive(model, model.next));
-				return model.slow ? arrived : arrived.viewTransition();
+				const found = Option.getOrNull(AsyncResult.value($.queries.booking));
+				const arrived = arrive(model, model.next, found && !found.removed ? model.page : null);
+				return model.slow || samePage(arrived.page, model.page)
+					? arrived
+					: $.set(arrived).viewTransition();
 			},
 			WaitedForNext: ($) => $.set({ ...$.model, slow: true }),
 			AskedForAction: ($, { action, booking }) =>
@@ -105,21 +161,35 @@ export const App = Html.component({
 					...$.model,
 					asked: { action, booking, turn: ($.model.asked?.turn ?? 0) + 1, open: true }
 				}),
+			OpenedForm: ($, { bookingId }) =>
+				$.run(
+					(bookingId === null
+						? AppNavigation.NewBooking.push()
+						: AppNavigation.EditBooking.push({ params: { id: bookingId } })
+					).pipe(Command.asNoop)
+				),
 			SavedAction: ($, { booking }) =>
 				$.set({
 					...$.model,
-					saved: [...$.model.saved.filter(({ id }) => id !== booking.id), booking],
-					asked: $.model.asked && { ...$.model.asked, open: false }
+					saved: [...$.model.saved, booking],
+					asked: closed($.model.asked)
 				}),
-			ClosedAction: ($) =>
-				$.set({ ...$.model, asked: $.model.asked && { ...$.model.asked, open: false } }),
-			SettledAction: ($) => {
-				const { place, listIsBefore, saved } = $.model;
-				const { route } = place;
+			SavedForm: ($, { booking, stays }) =>
+				$.set({ ...$.model, saved: [...$.model.saved, booking], closing: !stays }),
+			ClosedAction: ($) => $.set({ ...$.model, asked: closed($.model.asked) }),
+			ClosedForm: ($) => $.set({ ...$.model, closing: true }),
+			ReleasedForm: ($) => {
+				const { closing, pageIsBefore, page } = $.model;
+				if (!closing) return $.model;
+				const leave = pageIsBefore ? Router.Back.make({}) : Router.replace(AppRoute, page);
+				return $.run(leave.pipe(Command.asNoop));
+			},
+			Settled: ($) => {
+				const { page, listIsBefore, saved, landings } = $.model;
 				const gone =
-					route._tag === 'Booking' &&
-					saved.some(({ id, status }) => id === route.params.id && status === 'removed');
-				if (!gone) return $.model;
+					page._tag === 'Booking' &&
+					saved.some(({ id, change }) => id === page.params.id && change.status === 'removed');
+				if (!gone) return $.set({ ...$.model, landings: landings + 1 });
 				return listIsBefore
 					? $.run(Router.Back.make({}).pipe(Command.asNoop))
 					: $.run(AppNavigation.Bookings.replace().pipe(Command.asNoop));
@@ -130,10 +200,12 @@ export const App = Html.component({
 				AppMessage.ChangedRoute({ place: { route, index }, popped: action === 'pop' })
 			),
 			Router.prefetch(AppRoute, {
-				Bookings: (route) => [Router.page(BookingsPage, { route, saved: [] })],
+				Bookings: (route) => [Router.page(BookingsPage, { route, saved: [], landings: 0 })],
 				Booking: ({ params: { id } }) => [
-					Router.page(BookingPage, { id, saved: [], covered: false })
+					Router.page(BookingPage, { id, saved: [], covered: false, landings: 0 })
 				],
+				NewBooking: () => [],
+				EditBooking: () => [],
 				NotFound: () => []
 			}),
 			next && Router.unsettled,
@@ -143,10 +215,19 @@ export const App = Html.component({
 					Stream.fromEffect(Effect.as(Effect.sleep('250 millis'), AppMessage.WaitedForNext()))
 				)
 		],
-		head: () => [Head.titleTemplate((title) => `${title} - ${TITLE}`), HtmlHead.lang('en')],
-		view: (h, { place: { route }, slow, list, asked, saved }) => {
+		head: ({ model: { place }, queries: { booking } }) => {
+			const form = formTitle(place.route, Option.getOrNull(AsyncResult.value(booking)));
+			return [
+				Head.titleTemplate(titled),
+				HtmlHead.lang('en'),
+				...(form === null ? [] : [Head.reduce(() => ({ title: titled(form) }))])
+			];
+		},
+		view: (h, { place, page, slow, list, asked, saved, landings, closing }) => {
 			const bookings = AppRoute.Bookings.href();
 			const found = Option.getOrNull(AsyncResult.value(h.queries.booking));
+			const edited = place.route._tag === 'EditBooking' ? found : null;
+			const editing = !closing && (place.route._tag === 'NewBooking' || edited !== null);
 			const onEmit = {
 				Asked: ({
 					action,
@@ -154,54 +235,81 @@ export const App = Html.component({
 				}: {
 					readonly action: BookingAction;
 					readonly booking: BookingRow;
-				}) => AppMessage.AskedForAction({ action, booking })
+				}) => AppMessage.AskedForAction({ action, booking }),
+				OpenedForm: ({ bookingId }: { readonly bookingId: string | null }) =>
+					AppMessage.OpenedForm({ bookingId })
 			};
-			return Shell(h, {
-				props: {
-					title: TITLE,
-					home: bookings,
-					root: 'Admin',
-					parents:
-						route._tag === 'Booking' ? [{ label: 'Bookings', href: AppRoute.print(list) }] : [],
-					page: AppRoute.match(route, {
-						Bookings: () => 'Bookings',
-						Booking: () => found?.code ?? 'Booking',
-						NotFound: () => 'Page not found'
-					}),
-					slow,
-					links: [{ label: 'Bookings', href: bookings, active: route._tag !== 'NotFound' }]
-				},
-				slots: {
-					content: [
-						route._tag === 'Bookings' &&
-							BookingsPage(h, { key: AppRoute.printPath(route), props: { route, saved }, onEmit }),
-						route._tag === 'Booking' &&
-							BookingPage(h, {
-								key: AppRoute.printPath(route),
-								props: {
-									id: route.params.id,
-									saved,
-									covered: asked?.open === true && asked.action === 'decline'
-								},
-								onEmit
+			const docks = page._tag === 'Booking';
+			const shell = () =>
+				Shell(h, {
+					props: {
+						title: TITLE,
+						home: bookings,
+						root: 'Admin',
+						parents: docks ? [{ label: 'Bookings', href: AppRoute.print(list) }] : [],
+						page: Page.match(page, {
+							Bookings: () => 'Bookings',
+							Booking: () => found?.code ?? 'Booking',
+							NotFound: () => 'Page not found'
+						}),
+						slow,
+						links: [{ label: 'Bookings', href: bookings, active: page._tag !== 'NotFound' }]
+					},
+					slots: {
+						content: [
+							page._tag === 'Bookings' &&
+								BookingsPage(h, {
+									key: AppRoute.printPath(page),
+									props: { route: page, saved, landings },
+									onEmit
+								}),
+							page._tag === 'Booking' &&
+								BookingPage(h, {
+									key: AppRoute.printPath(page),
+									props: {
+										id: page.params.id,
+										saved,
+										covered: editing || (asked?.open === true && asked.action === 'decline'),
+										landings
+									},
+									onEmit
+								}),
+							page._tag === 'NotFound' &&
+								h.p.class('p-4 text-muted-foreground lg:p-6').children('This page does not exist.')
+						],
+						panel: [
+							BookingActionSurface(h, {
+								key: 'action',
+								props: { asked, docks },
+								onEmit: {
+									Saved: ({ booking }) => AppMessage.SavedAction({ booking }),
+									Closed: () => AppMessage.ClosedAction(),
+									Settled: () => AppMessage.Settled()
+								}
 							}),
-						route._tag === 'NotFound' &&
-							h.p.class('p-4 text-muted-foreground lg:p-6').children('This page does not exist.')
-					],
-					panel: BookingActionSurface(h, {
-						props: { asked, docks: route._tag === 'Booking' },
-						onEmit: {
-							Saved: ({ booking }) => AppMessage.SavedAction({ booking }),
-							Closed: () => AppMessage.ClosedAction(),
-							Settled: () => AppMessage.SettledAction()
-						}
-					})
-				}
+							BookingForm(h, {
+								key: 'form',
+								props: { open: editing, booking: edited, docks },
+								onEmit: {
+									Saved: ({ booking, stays }) => AppMessage.SavedForm({ booking, stays }),
+									Closed: () => AppMessage.ClosedForm(),
+									Released: () => AppMessage.ReleasedForm(),
+									Settled: () => AppMessage.Settled()
+								}
+							})
+						]
+					}
+				});
+			return ToastProvider(h, {
+				view: (toaster) => h.div.class('contents').children(shell(), Toaster(h, toaster))
 			});
 		}
 	})
 	.pipe(
 		Component.provide(
-			RunBookingAction.layer.pipe(Layer.provideMerge(BookingReads), Layer.provide(demo.layer))
+			Layer.merge(RunBookingAction.layer, SaveBooking.layer).pipe(
+				Layer.provideMerge(BookingReads),
+				Layer.provide(demo.layer)
+			)
 		)
 	);
