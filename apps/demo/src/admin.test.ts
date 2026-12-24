@@ -126,7 +126,10 @@ test('typed values the command refuses are named by their input, also inside a g
 	const refusedIn = (
 		result: Result.Result<unknown, Schema.SchemaError>,
 		action: Admin.AnyAction
-	) => (Result.isFailure(result) ? Admin.refusedInputs(action, result.failure) : []);
+	) =>
+		Result.isFailure(result)
+			? Admin.refusedInputs(action, result.failure).map(({ input }) => input)
+			: [];
 	const from = { record: booking, commandId: 'c1' };
 	const { roomId, personId, teamId, end } = booking;
 	const typed = { roomId, personId, teamId, start: Number.NaN, end, code: ' x' };

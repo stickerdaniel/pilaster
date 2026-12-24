@@ -57,7 +57,8 @@ test.each([
 	expect(Result.getOrThrow(inputFor({}))).toEqual(nothing);
 	const refusedIn = (typed: Parameters<typeof inputFor>[0]) => {
 		const result = inputFor(typed);
-		return Result.isFailure(result) ? Admin.refusedInputs(action, result.failure) : [];
+		if (Result.isSuccess(result)) return [];
+		return Admin.refusedInputs(action, result.failure).map(({ input }) => input);
 	};
 	expect(refusedIn({ phone: 1 })).toEqual(['email']);
 	expect(refusedIn({ email: '', phone: 0.5 })).toEqual(['email', 'phone']);
@@ -82,4 +83,27 @@ test.each([
 	['an input and a nullable group', { email: Schema.String, contact: Schema.NullOr(Contact) }]
 ])('%s refuse one name for two inputs', (_, input) => {
 	expect(() => askFor(input)).toThrow('Two inputs of AskForTool are named email');
+});
+
+test('a value the command refuses is told at its input, in the words of the schema', () => {
+	const short = Schema.isMaxLength(3, { message: 'At most 3 letters.' });
+	const action = askFor({
+		code: Schema.String.check(short),
+		weight: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 9 })),
+		size: Schema.Int
+	});
+	const typed = { code: 'abcd', weight: 20, size: 2.5 };
+	const input = Admin.inputOf(action, { record: { id: '1', name: 'Saw' }, typed, commandId: 'c1' });
+	expect(Admin.refusedInputs(action, Result.getOrThrow(Result.flip(input)))).toEqual([
+		{ input: 'code', message: 'At most 3 letters.' },
+		{ input: 'weight', message: 'Enter a value between 1 and 9.' },
+		{ input: 'size', message: 'Enter a whole number.' }
+	]);
+});
+
+test('the button of an action follows its title, also when a copy changes the title', () => {
+	const Lift = Admin.Action('Lift', { command: Move.command, right: MayEnter, title: 'Lift' });
+	expect(Admin.submitOf(Lift)).toBe('Lift');
+	expect(Admin.submitOf({ ...Lift, title: 'Lift tool' })).toBe('Lift tool');
+	expect(Admin.submitOf({ ...Lift, title: 'Lift tool', submit: 'Go' })).toBe('Go');
 });

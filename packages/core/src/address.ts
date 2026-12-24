@@ -15,7 +15,7 @@ type Defaulted<Value extends string | number> = Schema.withDecodingDefaultKey<
 	Schema.Literals<readonly Value[]>
 >;
 
-type AddressFields<R extends AnyResource> = {
+export type AddressFields<R extends AnyResource> = {
 	readonly search: Schema.withDecodingDefaultKey<Schema.String>;
 	readonly sort: Defaulted<Order<R>>;
 	readonly page: Schema.withDecodingDefaultKey<Schema.Int>;
@@ -106,14 +106,15 @@ export const listingOf = <R extends AnyResource>(
 	address: Address<R>
 ): Listing<R> => {
 	const [by, order] = address.sort.split('.');
+	const known = sorts.find((field) => field === by);
 	return {
 		search: address.search.trim(),
 		filters: Object.fromEntries(
 			Object.entries(address).filter(([key, value]) => filters.includes(key) && value !== undefined)
 		) as Listing<R>['filters'],
 		sort: {
-			by: sorts.find((field) => field === by) as SortOf<R>,
-			descending: order === 'desc'
+			by: (known ?? sorts[0]) as SortOf<R>,
+			descending: known !== undefined && order === 'desc'
 		},
 		take: address.page_size
 	};

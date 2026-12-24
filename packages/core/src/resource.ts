@@ -4,6 +4,7 @@ import type { Rule } from './access.ts';
 import { checkAction, type AnyAction } from './action.ts';
 import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
 import type { AnyMetric } from './metric.ts';
+import { singularOf, wordsOf } from './words.ts';
 import type { FieldOf, RecordOf, RecordSchema } from './record.ts';
 import {
 	checkCarries,
@@ -15,8 +16,22 @@ import {
 	type RightsOf
 } from './right.ts';
 
-type AddressKey = 'search' | 'sort' | 'page' | 'page_size' | 'cursor';
-type FilterField<S> = Exclude<FieldOf<S>, AddressKey>;
+const ADDRESS_PARTS = ['search', 'sort', 'page', 'page_size', 'cursor'] as const;
+type AddressPart = (typeof ADDRESS_PARTS)[number];
+
+const filterMistake = <F extends string>(field: F) =>
+	`The filter ${field} has the name of a part of the address, so give the field another name` as const;
+
+type FreeInAddress<F extends string> = [Extract<F, AddressPart>] extends [never]
+	? unknown
+	: string extends F
+		? unknown
+		: Mistake<ReturnType<typeof filterMistake<Extract<F, AddressPart>>>>;
+
+export interface Noun {
+	readonly one: string;
+	readonly other: string;
+}
 
 type NameOf<A> = A extends AnyAction ? A['actionName'] : never;
 
@@ -77,6 +92,7 @@ type RunsAlone = AnyAction & { readonly on: undefined };
 export interface AnyResource {
 	readonly kind: 'Resource';
 	readonly resourceName: string;
+	readonly noun: Noun;
 	readonly schema: RecordSchema;
 	readonly right: RightPair;
 	readonly reads: Reads;
@@ -85,6 +101,7 @@ export interface AnyResource {
 	readonly filters: readonly string[];
 	readonly sorts: readonly string[];
 	readonly list: readonly string[];
+	readonly widths: { readonly [field in string]?: number };
 	readonly detail: readonly string[];
 	readonly group: string | undefined;
 	readonly create: AnyAction | undefined;
@@ -126,12 +143,19 @@ interface ResourceClass<
 	readonly access: { readonly [Field in string]?: Rule<Person, RecordOf<S>> };
 }
 
+type SortedBy<S, O> = [O] extends [never] ? 'id' & FieldOf<S> : O;
+
+const nounOf = (resourceName: string): Noun => {
+	const other = wordsOf(resourceName).toLowerCase();
+	return { one: singularOf(other), other };
+};
+
 export const Resource = <
 	const Name extends string,
 	S extends RecordSchema,
 	Q extends Reads,
 	R = never,
-	F extends FilterField<S> = never,
+	F extends FieldOf<S> = never,
 	O extends FieldOf<S> = 'id' & FieldOf<S>,
 	C extends RunsAlone | undefined = undefined,
 	U extends RunsOnOne<S> | undefined = undefined,
@@ -142,14 +166,16 @@ export const Resource = <
 >(
 	resourceName: Name,
 	options: {
+		readonly noun?: Noun;
 		readonly schema: S;
 		readonly right: R & OneRightOrTwo<R>;
 		readonly reads: Q & EachCarries<Q, R>;
 		readonly title: FieldOf<S>;
 		readonly search?: ReadonlyArray<FieldOf<S>>;
-		readonly filters?: readonly F[];
+		readonly filters?: readonly F[] & FreeInAddress<F>;
 		readonly sorts?: readonly O[];
 		readonly list?: readonly L[];
+		readonly widths?: { readonly [Field in FieldOf<S>]?: number };
 		readonly detail?: readonly D[];
 		readonly group?: string;
 		readonly create?: C;
@@ -160,20 +186,22 @@ export const Resource = <
 		readonly person?: Context.Key<unknown, Person>;
 		readonly access?: { readonly [Field in keyof S['fields']]?: Rule<Person, RecordOf<S>> };
 	}
-): ResourceClass<Name, S, R, Q, F, O, C, U, A, Person, L, D> => {
+): ResourceClass<Name, S, R, Q, F, SortedBy<S, O>, C, U, A, Person, L, D> => {
 	const fields: readonly string[] = Object.keys(options.schema.fields);
 	const right = options.right as Right | RightPair;
 	const resource = declare({
 		kind: 'Resource' as const,
 		resourceName,
+		noun: options.noun ?? nounOf(resourceName),
 		schema: options.schema,
 		right: ('list' in right ? right : { list: right, record: right }) as RightsOf<R>,
 		reads: options.reads,
 		title: options.title,
 		search: options.search ?? [],
 		filters: options.filters ?? [],
-		sorts: options.sorts?.length ? options.sorts : (['id'] as readonly string[] as readonly O[]),
+		sorts: (options.sorts?.length ? options.sorts : ['id']) as ReadonlyArray<SortedBy<S, O>>,
 		list: options.list ?? (fields as readonly L[]),
+		widths: options.widths ?? {},
 		detail: options.detail ?? (fields as readonly D[]),
 		group: options.group,
 		create: options.create as C,
@@ -191,7 +219,9 @@ export const actionsOf = ({ create, update, actions }: AnyResource): readonly An
 	[create, update, ...actions].filter((action) => action !== undefined);
 
 export const checkResource = (resource: AnyResource) => {
-	const { resourceName, reads, right, metrics } = resource;
+	const { resourceName, reads, right, metrics, filters } = resource;
+	const taken = filters.find((field) => ADDRESS_PARTS.some((part) => part === field));
+	if (taken) refuse(filterMistake(taken));
 	const unknown = Object.keys(reads).find((read) => !(read in NEEDS));
 	if (unknown) refuse(`A resource has no read named ${unknown}`);
 	for (const read of Struct.keys(NEEDS)) {

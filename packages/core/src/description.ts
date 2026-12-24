@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { Access, accessOf, type Viewed } from './access.ts';
+import { Access, accessOf, seenBy, type Viewed } from './access.ts';
 import { inputsOf, type AnyAction } from './action.ts';
 import type { Availability } from './availability.ts';
 import { fieldOf, type Field } from './field.ts';
@@ -120,7 +120,7 @@ export const screenOf = <R extends AnyResource>(
 			operation: on,
 			fields: resource.list.flatMap((id) => show(read(id), 'column', false)),
 			actions: actionsOf(resource).map(offered),
-			filters: resource.filters,
+			filters: seenBy(resource, person).filters,
 			metrics: resource.metrics.map(({ metricName }) => metricName)
 		});
 	if (on === 'detail')

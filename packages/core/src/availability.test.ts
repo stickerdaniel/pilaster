@@ -98,3 +98,16 @@ test('a blocked action keeps its reason on the way through JSON', () => {
 	const read = Schema.decodeUnknownSync(codec)(Schema.encodeSync(codec)(available));
 	expect(read).toEqual(available);
 });
+
+test('the server tells why an action does not run, and only for one that would be open', () => {
+	const reason = { _tag: 'Overdue' } as const;
+	const blocks = { Return: () => reason, Reopen: () => reason };
+	expect(Admin.availableOn(Desk, loan, () => true, blocks)).toEqual({
+		Return: { _tag: 'Blocked', reason },
+		Reopen: Absent,
+		Waive: Absent
+	});
+	expect(Admin.availableOn(Desk, loan, () => true, { Return: () => undefined })).toMatchObject({
+		Return: Open
+	});
+});

@@ -1,14 +1,20 @@
-export { accessOf, type Access } from './access.ts';
+export { accessOf, hiddenIn, seenBy, type Access } from './access.ts';
 export {
+	acceptsNull,
 	Action,
 	CommandId,
+	currentAfter,
+	foreseenIn,
 	inputOf,
 	inputsOf,
+	problemsOf,
 	refusalText,
 	refusedInputs,
+	submitOf,
 	type About,
 	type AnyAction,
 	type Asked,
+	type Input,
 	type InputOf,
 	type RejectionOf
 } from './action.ts';
@@ -19,6 +25,7 @@ export {
 	listingOf,
 	PageSize,
 	type Address,
+	type AddressFields,
 	type Filtered,
 	type Listing
 } from './address.ts';
@@ -35,7 +42,7 @@ export {
 } from './availability.ts';
 export { refuse, type Mistake } from './declare.ts';
 export { Description, Response, screenOf, type ScreenCase } from './description.ts';
-export { fieldOf, typeFor, wordsOf, type Field } from './field.ts';
+export { fieldOf, typeFor, type Field } from './field.ts';
 export type { Kind, Size, Variant } from './kind.ts';
 export { Metric } from './metric.ts';
 export { Panel, type AnyPanel } from './panel.ts';
@@ -57,3 +64,4 @@ export {
 	type RunFailure,
 	type Source
 } from './source.ts';
+export { pluralOf, withArticle, wordsOf } from './words.ts';

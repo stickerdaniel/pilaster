@@ -2,6 +2,7 @@ import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
 import type { Kind, Look, Variant } from './kind.ts';
 import type { RecordSchema } from './record.ts';
+import { wordsOf } from './words.ts';
 
 declare module 'effect/Schema' {
 	namespace Annotations {
@@ -13,6 +14,7 @@ declare module 'effect/Schema' {
 						readonly variants?: Readonly<Record<string, Variant>>;
 						readonly relation?: () => RecordSchema;
 						readonly follows?: readonly string[];
+						readonly help?: string;
 				  }
 				| undefined;
 		}
@@ -24,6 +26,7 @@ type Admin = NonNullable<Schema.Annotations.Annotations['admin']>;
 export interface Field {
 	readonly id: string;
 	readonly title: string;
+	readonly help: string | undefined;
 	readonly kind: Kind;
 	readonly as: Look | undefined;
 	readonly optional: boolean;
@@ -112,11 +115,6 @@ const kindOf = (ast: SchemaAST.AST): Kind | undefined => {
 	return isChoice ? 'choice' : undefined;
 };
 
-export const wordsOf = (name: string) => {
-	const words = name.replace(/(?<=[a-z\d])(?=[A-Z])/g, ' ').toLowerCase();
-	return words.charAt(0).toUpperCase() + words.slice(1);
-};
-
 const TYPED: readonly Kind[] = ['text', 'longText', 'markdown', 'code', 'address', 'email', 'slug'];
 
 export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): Field => {
@@ -130,6 +128,7 @@ export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): F
 	const [title] = annotations.flatMap((found) =>
 		typeof found?.title === 'string' ? [found.title] : []
 	);
+	const [help] = annotations.flatMap((found) => found?.admin?.help ?? []);
 	const [schema] = schemas;
 	const kind = admin.kind ?? (relation ? 'relation' : schema && kindOf(present(schema.ast)));
 	if (!schema || !kind) throw new KindUnknown({ field: id });
@@ -137,6 +136,7 @@ export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): F
 	return {
 		id,
 		title: title ?? wordsOf(relation ? id.replace(/Id$/, '') : id),
+		help,
 		kind,
 		as: admin.as,
 		optional: accepts(null) || accepts(undefined) || (TYPED.includes(kind) && accepts('')),

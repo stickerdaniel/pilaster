@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import * as Admin from './index.ts';
-import { Item, Items, Loans, MayEnter, reads } from './testing/loans.ts';
+import { Asking, Item, Items, Loans, MayEnter, reads } from './testing/loans.ts';
 
 const usual = Admin.decodeAddress(Loans, '');
 
@@ -70,4 +70,37 @@ test('the source gets search, filters and sort apart', () => {
 		sort: { by: 'fee', descending: true },
 		take: 25
 	});
+});
+
+test('a person who may not see a field has no column, filter or sort for it', () => {
+	const Secret = Admin.Resource('Loans', {
+		schema: Loans.schema,
+		right: MayEnter,
+		reads,
+		title: 'itemId',
+		list: ['itemId', 'fee', 'copies'],
+		filters: ['copies', 'fee'],
+		sorts: ['fee', 'copies'],
+		person: Asking,
+		access: Loans.access
+	});
+	const address = Admin.decodeAddress(Secret, 'sort=fee.desc');
+	const [staff, guest] = [{ staff: true }, { staff: false }];
+
+	const forGuest = Admin.seenBy(Secret, guest);
+	expect(forGuest).toMatchObject({
+		list: ['itemId', 'copies'],
+		filters: ['copies'],
+		sorts: ['copies']
+	});
+	expect(Admin.listingOf(forGuest, address).sort).toEqual({ by: 'copies', descending: false });
+	const forStaff = Admin.seenBy(Secret, staff);
+	expect(forStaff).toMatchObject({ list: Secret.list, filters: Secret.filters });
+	expect(Admin.listingOf(forStaff, address).sort).toEqual({ by: 'fee', descending: true });
+
+	const asked = (by: string, filters = {}) => ({ filters, sort: { by } });
+	expect(Admin.hiddenIn(Secret, guest, asked('fee'))).toBe('fee');
+	expect(Admin.hiddenIn(Secret, guest, asked('copies', { fee: 3 }))).toBe('fee');
+	expect(Admin.hiddenIn(Secret, guest, asked('copies', { fee: null, copies: 1 }))).toBeUndefined();
+	expect(Admin.hiddenIn(Secret, staff, asked('fee', { fee: 3 }))).toBeUndefined();
 });
