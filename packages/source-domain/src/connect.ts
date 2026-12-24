@@ -193,6 +193,14 @@ interface ConnectionTo<Name extends string> {
 	readonly '~source-domain/Connection': Name;
 }
 
+interface Mapped<R extends AnyResource> {
+	readonly mapping: MappingOf<R>;
+}
+
+type MappingFor<R extends AnyResource> = R extends { readonly mapping: unknown }
+	? readonly [mapping?: MappingOf<R>]
+	: readonly [mapping: MappingOf<R>];
+
 export const connect = <A extends Domain.Api.Any>(api: A) => {
 	const Connected = Context.Service<ConnectionTo<A['apiName']>, Connection>()(
 		`source-domain/${api.apiName}`
@@ -207,9 +215,10 @@ export const connect = <A extends Domain.Api.Any>(api: A) => {
 			query: Q,
 			input: Domain.Query.InputOf<Q>
 		) => Effect.flatMap(Connected, ({ ask }) => ask(query, input)),
-		source: <R extends AnyResource>(resource: R & Fits<A, R>, mapping: MappingOf<R>) => {
+		source: <R extends AnyResource>(resource: R & Fits<A, R>, ...[mapping]: MappingFor<R>) => {
 			checkServed(api, resource);
-			return Effect.map(Connected, (connection) => sourceOf<R>(connection, resource, mapping));
+			const own = (mapping ?? (resource as unknown as Mapped<R>).mapping) as MappingOf<R>;
+			return Effect.map(Connected, (connection) => sourceOf<R>(connection, resource, own));
 		}
 	};
 };

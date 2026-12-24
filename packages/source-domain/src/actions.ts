@@ -1,0 +1,133 @@
+import * as Admin from '#repo/core';
+
+type Refusals = Admin.AnyAction['refusals'];
+
+export interface Written {
+	readonly schema: Admin.RecordSchema;
+	readonly writes: Admin.Right;
+	readonly Create: Admin.Command;
+	readonly Update: Admin.Command;
+	readonly Archive: Admin.Command;
+}
+
+interface Conflict {
+	readonly record: object;
+	readonly changes: ReadonlyArray<{ readonly field: string; readonly by: string }>;
+}
+
+const LONG = 80;
+
+const shortened = (text: string) =>
+	text.length > LONG ? `${text.slice(0, LONG).trim()}...` : text;
+
+const changedText = ({ record, changes }: Conflict, { shown }: Admin.About) =>
+	changes
+		.map(({ field, by }) => {
+			if (!(field in record)) return `${by} changed it.`;
+			const value = shown(field, (record as Readonly<Record<string, unknown>>)[field]);
+			return value === '' ? `${by} emptied it.` : `${by} changed it to ${shortened(value)}.`;
+		})
+		.join(' ');
+
+const refusalsFor = ({ one }: Admin.Noun): Refusals => ({
+	RecordExists: {
+		text: () => `Another ${one} has this ID already. Close this form and create the ${one} again.`
+	},
+	RecordMissing: { current: () => null, text: () => `This ${one} is gone.` },
+	RecordArchived: {
+		current: () => ({ archived: true }),
+		text: ({ by }: { readonly by: string }) =>
+			`${by} archived it. Nobody can change an archived ${one}.`
+	},
+	FieldClosed: {
+		at: ({ field }: { readonly field: string }) => [field],
+		text: () => 'You do not have the right to set this.'
+	},
+	RecordOutOfSight: {
+		text: () => `You could not open this ${one} any more. Change it so that you still see it.`
+	},
+	ChangedMeanwhile: {
+		current: ({ record }: Conflict) => record,
+		each: (conflict: Conflict) =>
+			conflict.changes.map((change) => ({ ...conflict, changes: [change] })),
+		at: ({ changes }: Conflict) => changes.map(({ field }) => field),
+		text: (conflict: Conflict, about: Admin.About) =>
+			`${changedText(conflict, about)} Save again to replace it with yours.`
+	}
+});
+
+const refusalsOf = ({ rejects }: Admin.Command, noun: Admin.Noun) => {
+	const texts = Object.entries(refusalsFor(noun));
+	const named = rejects.map((rejection) => (rejection as unknown as { tag: string }).tag);
+	return Object.fromEntries(texts.filter(([tag]) => named.includes(tag)));
+};
+
+const saves = ({ record }: { readonly record: { readonly id: string } | null }) => record;
+
+const WHILE_KEPT = { archived: [false] };
+
+const createWith = <C extends Admin.Command, W extends Admin.Right>(
+	command: C,
+	right: W,
+	noun: Admin.Noun
+) =>
+	Admin.Action<'Create', C, W, undefined, { readonly id: typeof Admin.CommandId } & object, never>(
+		'Create',
+		{
+			command,
+			right,
+			title: `Create ${noun.one}`,
+			given: { id: Admin.CommandId },
+			saves,
+			refusals: refusalsOf(command, noun)
+		} as never
+	);
+
+const updateWith = <C extends Admin.Command, W extends Admin.Right, S extends Admin.RecordSchema>(
+	command: C,
+	right: W,
+	on: S,
+	noun: Admin.Noun
+) =>
+	Admin.Action<'Edit', C, W, S, never, never>('Edit', {
+		command,
+		right,
+		on,
+		title: 'Edit',
+		submit: 'Save',
+		when: WHILE_KEPT,
+		given: { id: 'id', revision: 'revision' },
+		saves,
+		refusals: refusalsOf(command, noun)
+	} as never);
+
+const archiveWith = <C extends Admin.Command, W extends Admin.Right, S extends Admin.RecordSchema>(
+	command: C,
+	right: W,
+	on: S,
+	noun: Admin.Noun
+) =>
+	Admin.Action<'Archive', C, W, S, never, never>('Archive', {
+		command,
+		right,
+		on,
+		title: 'Archive',
+		submit: `Archive ${noun.one}`,
+		dismiss: `Keep ${noun.one}`,
+		when: WHILE_KEPT,
+		given: { id: 'id' },
+		sets: { archived: true },
+		archives: true,
+		text: () =>
+			`It leaves the list, and nobody can change it any more. The filter "Archived" still shows it.`,
+		refusals: refusalsOf(command, noun)
+	} as never);
+
+export const actionsFor = <const O extends Written>(
+	{ schema, writes, Create, Update, Archive }: O,
+	noun: Admin.Noun
+) => ({
+	create: createWith<O['Create'], O['writes']>(Create, writes, noun),
+	update: updateWith<O['Update'], O['writes'], O['schema']>(Update, writes, schema, noun),
+	archive: archiveWith<O['Archive'], O['writes'], O['schema']>(Archive, writes, schema, noun)
+});

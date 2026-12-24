@@ -1,0 +1,231 @@
+import * as Domain from '@alchemy.run/domain';
+import type { Waitable } from '@alchemy.run/domain/Query';
+import * as Schema from 'effect/Schema';
+import {
+	Available,
+	AvailableIn,
+	HistoryEntry,
+	PageSize,
+	type AnyAction,
+	type AnyResource,
+	type AvailableAlone,
+	type Choices,
+	type Filtered,
+	type Found,
+	type Listing,
+	type Page,
+	type RecordSchema,
+	type Right,
+	type RightPair,
+	type RightsOf
+} from '#repo/core';
+import { CursorRefused } from './paging.ts';
+import { FieldUnseen, RecordHidden } from './refusals.ts';
+import type { AnyEvent, Listed, Origin } from './origin.ts';
+
+const Cursor = Schema.NullOr(Schema.String);
+
+class RecordTouched extends Domain.Event('RecordTouched') {}
+
+const guards = <Rights extends readonly Right[]>(...rights: Rights) =>
+	[...new Set(rights)] as unknown as Rights;
+
+export const viewsOf = <const N extends string, Session extends Right, R extends Right | RightPair>(
+	name: N,
+	session: Session,
+	rights: RightsOf<R>,
+	{ aggregate, recordOf, sighted }: Origin
+) => {
+	const { aggregateName } = aggregate;
+	const from = [aggregate] as const;
+	const keyOf = {
+		[aggregateName]: ({ event }: { readonly event: AnyEvent }) => recordOf(event).id
+	} as never;
+	const Log = Domain.View(`${name}Log` as `${N}Log`, {
+		from,
+		rejects: [RecordHidden],
+		key: Schema.String,
+		keyOf,
+		state: Schema.NullOr(sighted.schema as unknown as Schema.Codec<object>),
+		initial: null,
+		evolve: { [aggregateName]: (_: unknown, event: AnyEvent) => recordOf(event) } as never
+	});
+	const Changes = Domain.View(`${name}Changes` as `${N}Changes`, {
+		from,
+		middleware: guards(session, (rights as RightPair).record as RightsOf<R>['record']),
+		rejects: [RecordHidden],
+		key: Schema.String,
+		keyOf,
+		state: Schema.Int,
+		initial: 0,
+		evolve: { [aggregateName]: (count: number) => count + 1 } as never,
+		events: [RecordTouched],
+		emit: { [aggregateName]: () => new RecordTouched() } as never
+	});
+	const Rows = Domain.Projection(`${name}Rows` as `${N}Rows`, {
+		from,
+		key: Schema.String,
+		keyOf,
+		on: aggregate.definition.events
+	});
+	return { Log, Changes, Rows };
+};
+
+const rowOf = ({ sighted: { schema, access = {} } }: Origin, actions: readonly AnyAction[]) => {
+	const ruled = new Set(Object.keys(access));
+	return {
+		record: Schema.Struct(
+			Object.fromEntries(
+				Object.entries(schema.fields).map(([field, cell]) => [
+					field,
+					ruled.has(field) ? Schema.optionalKey(cell) : cell
+				])
+			)
+		),
+		withheld: Schema.Array(Schema.String),
+		labels: Schema.Record(Schema.String, Schema.String),
+		available: AvailableIn(actions.filter(({ on }) => on))
+	};
+};
+
+const filtersOf = ({ fields }: RecordSchema, filters: readonly string[]) =>
+	Schema.Struct(
+		Object.fromEntries(
+			filters.map((field) => [field, Schema.optional(Schema.NullOr(fields[field] ?? Schema.Never))])
+		)
+	);
+
+export const queriesOf = <
+	R extends AnyResource,
+	const N extends string,
+	Session extends Right,
+	Rights extends RightPair
+>(
+	name: N,
+	session: Session,
+	rights: Rights,
+	{
+		listed,
+		views,
+		actions,
+		references
+	}: {
+		readonly listed: Listed;
+		readonly views: { readonly Log: Domain.View.Any; readonly Rows: Domain.Projection.Any };
+		readonly actions: readonly AnyAction[];
+		readonly references: () => readonly Domain.Projection.Any[];
+	}
+) => {
+	const { origin, shape } = listed;
+	const { schema } = origin.sighted;
+	const row = rowOf(origin, actions);
+	const filters = {
+		search: Schema.String,
+		filters: filtersOf(schema, shape.filters) as unknown as Schema.Codec<Filtered<R>['filters']>
+	};
+	const sorted = {
+		...filters,
+		sort: Schema.Struct({
+			by: Schema.Literals(shape.sorts),
+			descending: Schema.Boolean
+		}) as unknown as Schema.Codec<Listing<R>['sort']>,
+		take: PageSize
+	};
+	const [listRight, recordRight]: readonly [Rights['list'], Rights['record']] = [
+		rights.list,
+		rights.record
+	];
+	const forList = guards(session, listRight, recordRight);
+	const forTotals = guards(session, listRight);
+	const forRecord = guards(session, recordRight);
+	const waitingFor = (...own: readonly Waitable[]) => ({
+		get waitsFor(): readonly Waitable[] {
+			return [...own, ...references()];
+		}
+	});
+	const listWaits = waitingFor(views.Rows);
+	const define = <D extends object>(definition: D, waits: ReturnType<typeof waitingFor>) =>
+		Object.defineProperties(definition, Object.getOwnPropertyDescriptors(waits)) as D &
+			typeof waits;
+
+	return {
+		list: Domain.Query(
+			`${name}Page` as `${N}Page`,
+			define(
+				{
+					middleware: forList,
+					input: { ...sorted, after: Cursor },
+					success: Schema.Struct({
+						entries: Schema.Array(Schema.Struct(row)),
+						previous: Cursor,
+						next: Cursor
+					}) as unknown as Schema.Codec<Page<R>, unknown>,
+					rejects: [CursorRefused, FieldUnseen] as const
+				},
+				listWaits
+			)
+		),
+		total: Domain.Query(
+			`${name}Count` as `${N}Count`,
+			define(
+				{
+					middleware: forTotals,
+					input: filters,
+					success: Schema.Int,
+					rejects: [FieldUnseen] as const
+				},
+				listWaits
+			)
+		),
+		lastPage: Domain.Query(
+			`${name}LastPage` as `${N}LastPage`,
+			define(
+				{
+					middleware: forTotals,
+					input: sorted,
+					success: Cursor,
+					rejects: [FieldUnseen] as const
+				},
+				listWaits
+			)
+		),
+		record: Domain.Query(
+			`${name}Details` as `${N}Details`,
+			define(
+				{
+					middleware: forRecord,
+					input: { id: Schema.String },
+					success: Schema.NullOr(
+						Schema.Struct({
+							...row,
+							removed: Schema.Boolean,
+							history: Schema.Array(HistoryEntry)
+						})
+					) as unknown as Schema.Codec<Found<R> | null, unknown>
+				},
+				waitingFor(views.Log)
+			)
+		),
+		available: Domain.Query(`${name}Actions` as `${N}Actions`, {
+			middleware: forTotals,
+			success: Available(
+				actions.filter(({ on }) => !on).map(({ actionName }) => actionName)
+			) as unknown as Schema.Codec<AvailableAlone<R>, unknown>
+		}),
+		choices: Domain.Query(
+			`${name}Choices` as `${N}Choices`,
+			define(
+				{
+					middleware: forRecord,
+					input: { field: Schema.String, search: Schema.String },
+					success: Schema.Struct({
+						entries: Schema.Array(Schema.Struct({ id: Schema.String, label: Schema.String })),
+						complete: Schema.Boolean
+					}) as unknown as Schema.Codec<Choices, unknown>,
+					rejects: [FieldUnseen] as const
+				},
+				waitingFor()
+			)
+		)
+	};
+};

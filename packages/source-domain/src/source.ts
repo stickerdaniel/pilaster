@@ -74,7 +74,10 @@ interface Mapping<R extends AnyResource> {
 	readonly record: (id: RecordOf<R['schema']>['id']) => Input<R, 'record'>;
 	readonly row: (entry: EntryOf<R>) => Row<R>;
 	readonly found: (answer: NonNullable<Result<R, 'record'>>) => Found<R>;
-	readonly watch?: Domain.View.Any;
+	readonly watch?: {
+		readonly view: Domain.View.Any;
+		readonly state: { state(known: Found<R>): unknown }['state'];
+	};
 }
 
 interface CursorMapping<R extends AnyResource> {
@@ -156,13 +159,15 @@ export const sourceOf = <R extends AnyResource>(
 		lastPage: (listing) => ask('lastPage', lastPage(listing)),
 		get: (id) => find(id),
 		...(watch && {
-			watch: (id: string, known?: object) =>
-				connection.watch(watch, id).pipe(
+			watch: (id: string, known?: Found<R>) =>
+				connection.watch(watch.view, id).pipe(
 					Stream.catchTag('Rejected', () =>
 						Stream.succeed<Seen>({ state: undefined, receipt: null })
 					),
 					Stream.zipWithIndex,
-					Stream.filter(([{ state }, index]) => index > 0 || !known || !Equal.equals(state, known)),
+					Stream.filter(
+						([{ state }, index]) => index > 0 || !known || !Equal.equals(state, watch.state(known))
+					),
 					Stream.filterEffect(([seen]) => Effect.map(connection.isOwn(seen), (own) => !own)),
 					Stream.mapEffect(([{ receipt }]) =>
 						connection.afterOwn(find(id, receipt ? [receipt] : []))
