@@ -26,8 +26,10 @@ type Shown = Screen['fields'][number];
 const HIDDEN: Value = { text: 'hidden', level: 0 };
 const ABSENT: Value = { text: 'absent', level: 0 };
 const UNTOUCHED: Value = { text: 'untouched', level: 0 };
-const onlyHere = (names: readonly string[]) =>
-	names.length > 0 ? `only here: ${names.join(', ')}` : 'no others';
+const onlyHere = (names: readonly string[], otherIsWhole: boolean) =>
+	names.length > 0
+		? `${otherIsWhole ? 'only here' : 'only named here'}: ${names.join(', ')}`
+		: 'no others';
 
 const ACCESS = {
 	hidden: HIDDEN,
@@ -88,11 +90,16 @@ const orderOf = (place: string, old: readonly string[], now: readonly string[]) 
 
 const listed = (names: readonly string[]) => [...numbered(names, (name) => name).keys()];
 
-const among = (place: string, oldNames: readonly string[], newNames: readonly string[]) => {
+const among = (
+	place: string,
+	oldNames: readonly string[],
+	newNames: readonly string[],
+	whole = { old: true, new: true }
+) => {
 	const [old, now] = [listed(oldNames), listed(newNames)];
 	const gone = old.filter((name) => !now.includes(name));
 	const added = now.filter((name) => !old.includes(name));
-	return changed(place, onlyHere(gone), onlyHere(added), [
+	return changed(place, onlyHere(gone, whole.new), onlyHere(added, whole.old), [
 		...(added.length > 0 ? (['opens'] as const) : []),
 		...(gone.length > 0 ? (['closes'] as const) : [])
 	]);
@@ -109,6 +116,10 @@ const offered = (kind: string, all: string, old: readonly string[], now: readonl
 		...orderOf(all, [...before.keys()], [...after.keys()])
 	];
 };
+
+const cutShort = (place: string, old: string, now: string): readonly Difference[] => [
+	{ place, old, new: now, right: null, breaches: {}, effects: ['unknown'] }
+];
 
 const recordsOf = (description: Description) =>
 	description._tag === 'Screen' ? description.records : null;
@@ -144,18 +155,12 @@ const listDifferences = (old: Screen, now: Screen): readonly Difference[] => {
 		records?.sort
 			? `${records.sort.by} ${records.sort.descending ? 'descending' : 'ascending'}`
 			: 'its own';
-	const cut = {
-		place: 'records named by the list',
-		old: wholeness(before),
-		new: wholeness(after),
-		right: null,
-		breaches: {},
-		effects: ['unknown']
-	} as const;
 	const sorted =
 		before && after ? changed('sorting of the records', sorting(before), sorting(after)) : [];
 	return [
-		...(before?.all === false || after?.all === false ? [cut] : []),
+		...(before?.all === false || after?.all === false
+			? cutShort('records named by the list', wholeness(before), wholeness(after))
+			: []),
 		...sorted,
 		...(sorted.length > 0 ? [] : orderOf('records', recordNamesIn(old), recordNamesIn(now)))
 	];
@@ -199,9 +204,14 @@ const inputDifferences = (place: string, old: Shown, now: Shown) => {
 	const whole = ({ allChoices }: Shown) => (allChoices ? 'all listed' : 'cut short');
 	return [
 		...changed(`${place}, needed`, needed(old), needed(now)),
-		...among(`${place}, choices`, old.choices, now.choices),
+		...among(`${place}, choices`, old.choices, now.choices, {
+			old: old.allChoices,
+			new: now.allChoices
+		}),
 		...orderOf(`choices of ${place}`, listed(old.choices), listed(now.choices)),
-		...changed(`${place}, list of choices`, whole(old), whole(now))
+		...(old.allChoices && now.allChoices
+			? []
+			: cutShort(`${place}, list of choices`, whole(old), whole(now)))
 	];
 };
 

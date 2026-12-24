@@ -90,6 +90,62 @@ test('the page runs no script, asks for nothing and shows a value as text', () =
 	expect(page).not.toMatch(/(src|href)="|url\(|@import/);
 });
 
+const cut = [
+	['Clerk', 'Lend', null],
+	['Guest', 'Lend', null],
+	...['Clerk', 'Guest'].flatMap((person) =>
+		['Extend', 'Return'].flatMap((name) =>
+			['late', 'open'].map((state) => [person, name, state] as const)
+		)
+	),
+	['Clerk', 'Close', 'open']
+] as const;
+
+const cutSide = cut.map(([person, name, state]) =>
+	described(
+		screen({
+			operation: 'action',
+			name,
+			fields: [field('item', { choices: ['1'], allChoices: false })]
+		}),
+		{ person, state }
+	)
+);
+
+test('a long list in many forms takes one line per set of persons, forms and states', () => {
+	const run = compare({ old: cutSide, new: cutSide });
+	expect(run.counts).toMatchObject({ same: 0, open: 11, unknown: 11, opens: 0 });
+	const page = htmlReport(run);
+	expect(page).toContain('Open differences&nbsp;<span>11</span>');
+	const rows = page
+		.split('<tr>')
+		.slice(2)
+		.map((row) => [...row.matchAll(/<span[^>]*>([^<]+)<\/span>/g)].map(([, text]) => text));
+	const place = ['field item, list of choices', 'cut short', 'cut short'];
+	expect(rows).toEqual([
+		['Unknown', 'Loans', 'Clerk', 'Close, opened', 'open', ...place],
+		[
+			'Unknown',
+			'8 times',
+			'Loans',
+			'Clerk\nGuest',
+			'Extend, opened\nReturn, opened',
+			'late\nopen',
+			...place
+		],
+		['Unknown', '2 times', 'Loans', 'Clerk\nGuest', 'Lend, opened', '-', ...place]
+	]);
+});
+
+test('one explanation covers a long list in every form', () => {
+	const cause = 'Both sides search the items by name.';
+	const values = { place: 'field item, list of choices', old: 'cut short', new: 'cut short' };
+	const explanations = [{ cause, cases: { resource: 'Loans' }, ...values }];
+	const run = compare({ old: cutSide, new: cutSide, explanations });
+	expect(run).toMatchObject({ clean: true, counts: { open: 0, unknown: 0, intended: 11 } });
+	expect(htmlReport(run).split(cause)).toHaveLength(4);
+});
+
 test('the clock reads as a date with its time zone, and two clocks never look alike', () => {
 	const reportAt = (...clocks: readonly string[]) => {
 		const side = clocks.map((clock) => described(screen(), { clock }));

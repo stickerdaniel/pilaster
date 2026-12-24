@@ -44,6 +44,7 @@ interface Counts {
 	readonly opens: number;
 	readonly closes: number;
 	readonly beyond: number;
+	readonly unknown: number;
 	readonly intended: number;
 	readonly stale: number;
 	readonly unread: number;
@@ -172,6 +173,7 @@ const countsOf = ({
 		opens: open.filter(({ effects }) => effects.includes('opens')).length,
 		closes: open.filter(({ effects }) => effects.includes('closes')).length,
 		beyond: open.filter(({ breaches }) => breaches.new === 'beyond').length,
+		unknown: open.filter(({ effects }) => effects.includes('unknown')).length,
 		intended: differences.length - open.length,
 		stale: stale.length,
 		unread: unread.length

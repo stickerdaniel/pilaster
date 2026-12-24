@@ -15,7 +15,39 @@ export interface Table {
 	readonly about: string;
 	readonly columns: readonly string[];
 	readonly rows: ReadonlyArray<readonly Cell[]>;
+	readonly count: number;
 }
+
+interface Row {
+	readonly resource: string;
+	readonly persons: readonly string[];
+	readonly operations: readonly string[];
+	readonly states: readonly string[];
+	readonly difference: Judged;
+	readonly count: number;
+}
+
+const joined = (rows: readonly Row[], by: 'persons' | 'operations' | 'states') => {
+	const alike = Map.groupBy(rows, (row) => textOf({ ...row, [by]: null, count: null }));
+	return [...alike.values()].flatMap(([first, ...others]): readonly Row[] =>
+		first
+			? [
+					{
+						...first,
+						[by]: [first, ...others].flatMap((row) => row[by]),
+						count: others.reduce((sum, { count }) => sum + count, first.count)
+					}
+				]
+			: []
+	);
+};
+
+const isUnknown = ({ difference }: Row) => difference.effects.includes('unknown');
+
+const readable = (rows: readonly Row[]) => [
+	...rows.filter((row) => !isUnknown(row)),
+	...joined(joined(joined(rows.filter(isUnknown), 'persons'), 'states'), 'operations')
+];
 
 const counted = (count: number, one: string, other = `${one}s`) =>
 	`${count} ${count === 1 ? one : other}`;
@@ -76,21 +108,31 @@ const casesOf = ({ cases }: Explanation) =>
 		)
 		.join(', ') || 'every case';
 
-export const tablesOf = ({ results, unread, stale }: Run): readonly Table[] => {
+export const tablesOf = ({ results, unread, stale, counts }: Run): readonly Table[] => {
 	const clocks = new Set(results.map((result) => instantOf(result.case)));
-	const caseCells = ({ case: asked }: CaseResult) => [
-		asked.resource,
-		asked.person,
-		clocks.size > 1 ? `${operationOf(asked)}, at ${instantOf(asked)}` : operationOf(asked),
-		asked.state ?? '-'
-	];
-	const differences = results.flatMap((result) =>
-		result.differences.map((difference) => ({ result, difference }))
-	);
+	const caseCells = ({ case: asked }: CaseResult) =>
+		[
+			asked.resource,
+			asked.person,
+			clocks.size > 1 ? `${operationOf(asked)}, at ${instantOf(asked)}` : operationOf(asked),
+			asked.state ?? '-'
+		] as const;
+	const differences = results.flatMap((result) => {
+		const [resource, person, operation, state] = caseCells(result);
+		return result.differences.map((difference) => ({
+			resource,
+			persons: [person],
+			operations: [operation],
+			states: [state],
+			difference,
+			count: 1
+		}));
+	});
 	const differenceTable = (title: string, about: string, isOpen: boolean): Table => {
-		const shown = differences
-			.filter(({ difference }) => difference.open === isOpen)
-			.toSorted((a, b) => weightOf(a.difference) - weightOf(b.difference));
+		const found = differences.filter(({ difference }) => difference.open === isOpen);
+		const shown = readable(found).toSorted(
+			(a, b) => weightOf(a.difference) - weightOf(b.difference)
+		);
 		const extra = [
 			{
 				column: 'Written right',
@@ -114,9 +156,16 @@ export const tablesOf = ({ results, unread, stale }: Run): readonly Table[] => {
 				'New admin',
 				...extra.map(({ column }) => column)
 			],
-			rows: shown.map(({ result, difference }) => [
-				badgesOf(difference),
-				...caseCells(result),
+			count: found.length,
+			rows: shown.map(({ resource, persons, operations, states, difference, count }) => [
+				[
+					...badgesOf(difference),
+					...(count > 1 ? [{ text: `${count} times`, tone: 'plain' } as const] : [])
+				],
+				resource,
+				persons.join('\n'),
+				operations.join('\n'),
+				states.join('\n'),
 				difference.place,
 				difference.old,
 				difference.new,
@@ -127,11 +176,12 @@ export const tablesOf = ({ results, unread, stale }: Run): readonly Table[] => {
 	return [
 		differenceTable(
 			'Open differences',
-			'Opens: a person sees or may do more than before. Closes: less. Unknown: a list is cut short. Nobody has explained these, or the new admin breaks the written right.',
+			'Opens: a person sees or may do more than before. Closes: less. Unknown: a list is cut short, and nobody sees what it leaves out. Nobody has explained these, or the new admin breaks the written right.',
 			true
 		),
 		{
 			title: 'Cases not compared',
+			count: counts.notCompared,
 			about:
 				'A description is missing, stands there twice or does not fit. Whatever differs there is unknown.',
 			columns: [...CASE, 'Problem'],
@@ -141,12 +191,14 @@ export const tablesOf = ({ results, unread, stale }: Run): readonly Table[] => {
 		},
 		{
 			title: 'Entries that cannot be read',
+			count: unread.length,
 			about: 'These name no readable case, so they belong to none of the cases above.',
 			columns: ['Entry', 'Found', 'Problem'],
 			rows: unread.map(({ entry, found, problems }) => [entry, found, problems.join('\n')])
 		},
 		{
 			title: 'Explanations without a difference',
+			count: stale.length,
 			about:
 				'No difference has this place and these two values any more. Remove the explanation or correct it.',
 			columns: ['Cause', 'Cases', 'Place', 'Old admin', 'New admin'],
@@ -193,6 +245,7 @@ export const countsIn = ({ counts, results }: Run) => {
 			{ title: 'Open something', count: counts.opens, tone: 'opens' },
 			{ title: 'Close something', count: counts.closes, tone: 'closes' },
 			{ title: 'Beyond the written right', count: counts.beyond, tone: 'opens' },
+			{ title: 'Unknown', count: counts.unknown, tone: 'closes' },
 			{ title: 'Not compared', count: counts.notCompared, tone: 'closes' },
 			{ title: 'Intended', count: counts.intended, tone: 'plain' }
 		] as const,

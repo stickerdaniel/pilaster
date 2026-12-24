@@ -75,10 +75,16 @@ test.each<[string, Description, Description, string[][]]>([
 		screen({ fields: [field('item', { choices: ['1', '2', '3', '4'] })] }),
 		screen({ fields: [field('item', { choices: ['1', '3', '2', '5'], allChoices: false })] }),
 		[
-			['field item, choices', 'only here: 4', 'only here: 5', 'opens', 'closes'],
+			['field item, choices', 'only named here: 4', 'only here: 5', 'opens', 'closes'],
 			['order of the choices of field item', '2, 3', '3, 2'],
-			['field item, list of choices', 'all listed', 'cut short']
+			['field item, list of choices', 'all listed', 'cut short', 'unknown']
 		]
+	],
+	[
+		'choices that are cut short on both sides, also where they name the same',
+		screen({ fields: [field('item', { choices: ['1'], allChoices: false })] }),
+		screen({ fields: [field('item', { choices: ['1'], allChoices: false })] }),
+		[['field item, list of choices', 'cut short', 'cut short', 'unknown']]
 	],
 	[
 		'one choice with a comma in its name and two without',

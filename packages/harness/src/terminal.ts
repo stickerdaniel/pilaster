@@ -20,7 +20,7 @@ const wrapped = (text: string) =>
 			return [...lines, rest];
 		});
 
-const printed = ({ title, about, columns, rows }: Table) => {
+const printed = ({ title, about, columns, rows, count }: Table) => {
 	const cells = [
 		columns,
 		...rows.map((row) =>
@@ -41,7 +41,7 @@ const printed = ({ title, about, columns, rows }: Table) => {
 		)
 	);
 	const rule = lineOf(widths.map((width) => '-'.repeat(width)));
-	return [`${title} (${rows.length})`, about, '', ...head, rule, ...body.flat()].join('\n');
+	return [`${title} (${count})`, about, '', ...head, rule, ...body.flat()].join('\n');
 };
 
 export const terminalReport = (run: Run) => {

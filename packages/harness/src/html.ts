@@ -48,7 +48,7 @@ h2 { font-size: 18px; line-height: 28px; font-weight: 600; }
 h2 span { margin-left: 4px; font-size: 14px; font-weight: 400; color: var(--muted-foreground); }
 .headline { font-size: 16px; line-height: 24px; text-wrap: pretty; }
 .about { color: var(--muted-foreground); text-wrap: pretty; }
-dl { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+dl { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; }
 dl div { display: flex; flex-direction: column-reverse; justify-content: flex-end; border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
 dt { color: var(--muted-foreground); }
 dd { font-size: 24px; line-height: 32px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -67,6 +67,7 @@ tbody tr { border-top: 1px solid var(--border); }
 @media (max-width: 1023px) {
 	main { gap: 32px; padding: 24px 16px; }
 	dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	dl div:first-child { grid-column: 1 / -1; }
 	table, tbody, tr, td { display: block; }
 	thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 	tr { padding: 12px; }
@@ -87,7 +88,7 @@ const ESCAPES: Readonly<Record<string, string>> = {
 
 const escaped = (text: string) => text.replace(/[&<>"]/g, (letter) => ESCAPES[letter] ?? letter);
 
-const section = ({ title, about, columns, rows }: Table) => {
+const section = ({ title, about, columns, rows, count }: Table) => {
 	const heads = columns.map((column) => `<th scope="col">${escaped(column)}</th>`).join('');
 	const body = rows.map((row) => {
 		const cells = row.map((cell, column) => {
@@ -103,7 +104,7 @@ const section = ({ title, about, columns, rows }: Table) => {
 		return `<tr>${cells.join('')}</tr>`;
 	});
 	return `<section>
-<div><h2>${escaped(title)}&nbsp;<span>${rows.length}</span></h2><p class="about">${escaped(about)}</p></div>
+<div><h2>${escaped(title)}&nbsp;<span>${count}</span></h2><p class="about">${escaped(about)}</p></div>
 <div class="frame"><table><thead><tr>${heads}</tr></thead><tbody>
 ${body.join('\n')}
 </tbody></table></div>
