@@ -56,7 +56,7 @@ export const problemsIn = (values: Values): readonly Problem[] => {
 		...Struct.keys(missing).flatMap((input) =>
 			values[input] === '' ? [{ inputs: [input], message: missing[input] ?? '' }] : []
 		),
-		...(values.start !== '' && values.end !== '' && values.end <= values.start
+		...(values.start !== '' && values.end !== '' && fromInput(values.end) <= fromInput(values.start)
 			? [{ inputs: ['end' as const], message: 'The end must be after the start.' }]
 			: [])
 	];

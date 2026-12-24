@@ -566,3 +566,25 @@ test('Edit on a booking that another person has removed opens its page', () =>
 			yield* session.expect(surface).toBeAbsent();
 		})
 	));
+
+test('a year with five digits gets a message at its input, and nothing is sent before it is corrected', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const session = yield* visit(url, { url: formOf(target) });
+			yield* session.answered;
+			yield* session.type(input('Reason (optional)'), 'Pitch rehearsal');
+			yield* session.type(input('End'), `1${toInput(target.end)}`);
+			yield* save(session);
+			yield* session.expect(alerts).toHaveText('Enter a date with a four-digit year.');
+			yield* session.expect(input('End')).toHaveAttribute('aria-invalid', 'true');
+			yield* session.expect(input('Reason (optional)')).toHaveValue('Pitch rehearsal');
+			expect(session.commandIds('ChangeBooking')).toEqual([]);
+
+			yield* session.type(input('End'), toInput(target.end + HOUR));
+			yield* session.expect(alerts).toBeAbsent();
+			yield* save(session);
+			yield* session.expect(surface).toBeAbsent();
+			yield* session.expect(shown(`${target.code} saved`)).toExist();
+		})
+	));

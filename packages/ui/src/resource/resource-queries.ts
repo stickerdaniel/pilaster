@@ -4,6 +4,7 @@ import * as SecureRandom from 'effect/crypto/SecureRandom';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
+import * as Result from 'effect/Result';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
 import { Command, Query, UiSchema } from 'effect/ui';
@@ -159,6 +160,7 @@ export const queriesOf = <R extends Admin.AnyResource>(resource: R) => {
 		Saved: { reply, at: Schema.Number },
 		Refused: { rejection },
 		Denied: {},
+		Invalid: { inputs: Schema.Array(Schema.String) },
 		Unanswered: { commandId: Schema.String }
 	});
 
@@ -189,17 +191,21 @@ export const queriesOf = <R extends Admin.AnyResource>(resource: R) => {
 							({ actionName }) => actionName === name
 						) as Admin.ActionOf<R>;
 						const commandId = earlier ?? (yield* Effect.sync(() => SecureRandom.uuidV4Unsafe()));
-						const input = yield* Effect.orDie(
-							Effect.fromResult(
-								Admin.inputOf<Admin.AnyAction>(action, {
-									record: record as never,
-									typed,
-									commandId
-								})
-							)
-						);
+						const input = Admin.inputOf<Admin.AnyAction>(action, {
+							record: record as never,
+							typed,
+							commandId
+						});
+						if (Result.isFailure(input)) {
+							const inputs = Admin.refusedInputs(action, input.failure);
+							return inputs.length > 0
+								? Answer.Invalid({ inputs })
+								: yield* Effect.die(input.failure);
+						}
 						const sent = yield* Effect.result(
-							whileSignedIn(untilAnswered(source.run(action, input as never, { commandId })))
+							whileSignedIn(
+								untilAnswered(source.run(action, input.success as never, { commandId }))
+							)
 						);
 						if (sent._tag === 'Success') {
 							const at = yield* Clock.currentTimeMillis;

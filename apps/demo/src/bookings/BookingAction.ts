@@ -38,14 +38,14 @@ const BookingActionEvents = UiSchema.TaggedEnum({
 const questionOf = (action: (typeof ACTIONS)[BookingAction], booking: BookingRow) =>
 	action.text?.(booking, labelIn(booking)) ?? '';
 
-const EMPTY = { message: '', missing: false, commandId: null, status: null, run: Run.Idle() };
+const EMPTY = { message: '', problem: null, commandId: null, status: null, run: Run.Idle() };
 
 export const BookingActionSurface = Html.component({
 	name: 'BookingActionSurface',
 	props: Schema.Struct({ asked: Schema.NullOr(Asked), docks: Schema.Boolean }),
 	model: Schema.Struct({
 		message: Schema.String,
-		missing: Schema.Boolean,
+		problem: Schema.NullOr(Schema.String),
 		commandId: Schema.NullOr(Schema.String),
 		status: Schema.NullOr(BookingState),
 		run: Run
@@ -64,7 +64,8 @@ export const BookingActionSurface = Html.component({
 			const { asked } = $.props;
 			if (!asked) return $.model;
 			const message = $.model.message.trim();
-			if (asked.action === 'Decline' && message === '') return $.set({ ...$.model, missing: true });
+			if (asked.action === 'Decline' && message === '')
+				return $.set({ ...$.model, problem: 'Enter a reason.' });
 			return $.set({ ...$.model, run: Run.Sending() }).run(
 				bookings.RunAction.make({
 					action: asked.action,
@@ -98,13 +99,15 @@ export const BookingActionSurface = Html.component({
 						refusalText(ACTIONS[action], rejection).text
 					),
 				Denied: () => refuse(null, 'You do not have the right to do this.'),
+				Invalid: () =>
+					$.set({ ...$.model, run: Run.Idle(), problem: 'This reason cannot be saved.' }),
 				Unanswered: ({ commandId }) => $.set({ ...$.model, commandId, run: Run.Unanswered() })
 			});
 		},
 		Closed: ($) => $.emit(BookingActionEvents.Closed()),
 		Settled: ($) => $.emit(BookingActionEvents.Settled())
 	},
-	view: (h, { message, missing, status, run }) => {
+	view: (h, { message, problem, status, run }) => {
 		const { asked, docks } = h.props;
 		const action = ACTIONS[asked?.action ?? 'Confirm'];
 		const { title, submit, dismiss, danger } = action;
@@ -115,13 +118,13 @@ export const BookingActionSurface = Html.component({
 			asked?.action === 'Decline' &&
 				Field(
 					h,
-					{ id: field, label: 'Reason', error: missing ? 'Enter a reason.' : undefined },
+					{ id: field, label: 'Reason', error: problem ?? undefined },
 					Textarea(h, {
 						value: message,
 						readonly: run._tag === 'Sending' || run._tag === 'Refused',
-						invalid: missing,
+						invalid: problem !== null,
 						onUpdate: ({ value }) => ActionMessage.Typed({ text: value })
-					}).attrs({ id: field, 'aria-describedby': missing ? noteOf(field) : undefined })
+					}).attrs({ id: field, 'aria-describedby': problem ? noteOf(field) : undefined })
 				)
 		];
 		return Surface(h, {

@@ -121,6 +121,24 @@ test('the command gets what the record gives and what the person typed', () => {
 	expect(Result.isFailure(refused)).toBe(true);
 });
 
+test('typed values the command refuses are named by their input, also inside a group', () => {
+	const refusedIn = (
+		result: Result.Result<unknown, Schema.SchemaError>,
+		action: Admin.AnyAction
+	) => (Result.isFailure(result) ? Admin.refusedInputs(action, result.failure) : []);
+	const from = { record: booking, commandId: 'c1' };
+	const { roomId, personId, teamId, end } = booking;
+	const typed = { roomId, personId, teamId, start: Number.NaN, end, code: ' x' };
+	const create = Admin.inputOf(Create, { ...from, record: undefined, typed });
+	expect(refusedIn(create, Create)).toEqual(['start', 'code', 'reason']);
+	const edit = Admin.inputOf(Edit, { ...from, typed: { start: 1_000, end: Number.NaN } });
+	expect(refusedIn(edit, Edit)).toEqual(['end']);
+	const odd = { ...booking, revision: 0.5 };
+	const given = Admin.inputOf(Edit, { ...from, record: odd, typed: { end: 3_000 } });
+	expect(Result.isFailure(given)).toBe(true);
+	expect(refusedIn(given, Edit)).toEqual([]);
+});
+
 test('a refusal stands at the inputs it is about, and one without a text still says what happened', () => {
 	expect(Admin.refusalText(Create, { _tag: 'CodeTaken' })).toEqual({
 		at: ['code'],

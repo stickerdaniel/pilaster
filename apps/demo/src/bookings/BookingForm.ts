@@ -69,6 +69,9 @@ const FormModel = Schema.Struct({
 });
 type FormModel = typeof FormModel.Type;
 
+const DATE = 'Enter a date with a four-digit year.';
+const REFUSED: Partial<Record<Input, string>> = { start: DATE, end: DATE };
+
 const nameOf = (records: Directory['persons'] | Directory['rooms'] | undefined, id: string) =>
 	records?.find((record) => record.id === id)?.name ?? '';
 
@@ -279,6 +282,16 @@ export const BookingForm = Html.component({
 					});
 				},
 				Denied: () => refuse('You do not have the right to do this.'),
+				Invalid: ({ inputs }) =>
+					$.set({
+						...idle,
+						problems: Input.literals
+							.filter((input) => inputs.includes(input))
+							.map((input) => ({
+								inputs: [input],
+								message: REFUSED[input] ?? 'This value cannot be saved.'
+							}))
+					}),
 				Unanswered: ({ commandId }) => $.set({ ...model, commandId, run: Run.Unanswered() })
 			});
 		},

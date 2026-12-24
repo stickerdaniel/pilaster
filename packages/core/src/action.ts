@@ -1,6 +1,7 @@
 import type * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
+import * as SchemaIssue from 'effect/SchemaIssue';
 import * as Struct from 'effect/Struct';
 import type { UnionToIntersection } from 'effect/Types';
 import { declare, refuse, repeatedIn } from './declare.ts';
@@ -218,6 +219,21 @@ export const inputOf = <A extends AnyAction>(
 	return Schema.decodeUnknownResult(schema)(Object.fromEntries(entries), {
 		errors: 'all'
 	}) as Result.Result<InputOf<A['command']>, Schema.SchemaError>;
+};
+
+const issuesIn = SchemaIssue.makeFormatterStandardSchemaV1();
+
+export const refusedInputs = (action: AnyAction, { issue }: Schema.SchemaError) => {
+	const asked = new Map(askedOf(action));
+	const refused = issuesIn(issue).issues.flatMap(({ path = [] }): readonly string[] => {
+		const [id = '', inner = ''] = path.map((step) =>
+			String(typeof step === 'object' ? step.key : step)
+		);
+		const schema = asked.get(id);
+		if (!schema || !isGroup(schema)) return schema ? [id] : [];
+		return inner in schema.fields ? [inner] : Object.keys(schema.fields);
+	});
+	return [...new Set(refused)];
 };
 
 export const refusalText = (

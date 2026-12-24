@@ -5,6 +5,7 @@ export {
 	inputOf,
 	inputsOf,
 	refusalText,
+	refusedInputs,
 	type About,
 	type AnyAction,
 	type InputOf,
