@@ -6,6 +6,7 @@ import { fieldOf, type Field } from './field.ts';
 import type { AnyPanel } from './panel.ts';
 import type { FieldOf, RecordOf } from './record.ts';
 import { actionsOf, type AnyResource } from './resource.ts';
+import type { Choices } from './source.ts';
 
 const Name = Schema.String;
 const Names = Schema.Array(Name);
@@ -21,7 +22,8 @@ const Shown = Schema.Struct({
 	optional: Schema.Boolean,
 	sortable: Schema.Boolean,
 	relation: Schema.NullOr(Name),
-	choices: Names
+	choices: Names,
+	allChoices: Schema.Boolean
 });
 
 const Offered = Schema.Struct({
@@ -41,6 +43,7 @@ export const Response = Schema.Struct({
 export type Response = typeof Response.Type;
 
 const place = { resource: Name, operation: Operation, name: Schema.NullOr(Name) };
+export const Place = Schema.Struct(place);
 
 export const Description = Schema.TaggedUnion({
 	Screen: {
@@ -55,7 +58,11 @@ export const Description = Schema.TaggedUnion({
 		...place,
 		response: Response,
 		changed: Schema.Array(
-			Schema.Struct({ ...Refers.fields, values: Schema.Record(Schema.String, Schema.Json) })
+			Schema.Struct({
+				...Refers.fields,
+				how: Schema.Literals(['created', 'changed', 'removed']),
+				values: Schema.Record(Schema.String, Schema.Json)
+			})
 		)
 	},
 	Refused: { ...place, reason: Name }
@@ -68,7 +75,7 @@ export interface ScreenCase<R extends AnyResource> extends Viewed<
 > {
 	readonly on: 'list' | 'detail' | AnyAction;
 	readonly available?: { readonly [action in string]?: Availability };
-	readonly choices?: { readonly [field in string]?: readonly string[] };
+	readonly choices?: { readonly [field in string]?: Choices };
 }
 
 const placedIn = ({ sections }: AnyAction, id: string) =>
@@ -85,6 +92,7 @@ export const screenOf = <R extends AnyResource>(
 	const show = (field: Field, placement: string, open: boolean) => {
 		const access = accessOf(resource, field.id as FieldOf<R['schema']>, { person, values });
 		const { id, title, kind, relation } = field;
+		const asked = open ? choices[id] : undefined;
 		return access === 'hidden'
 			? []
 			: [
@@ -98,7 +106,8 @@ export const screenOf = <R extends AnyResource>(
 						sortable: on === 'list' && seen.sorts.includes(id),
 						relation:
 							panel.resources.find(({ schema }) => schema === relation)?.resourceName ?? null,
-						choices: open ? (choices[id] ?? field.choices) : []
+						choices: open ? (asked?.entries.map(({ id }) => id) ?? field.choices) : [],
+						allChoices: asked?.complete ?? true
 					}
 				];
 	};

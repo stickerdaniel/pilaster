@@ -30,15 +30,23 @@ const form = (person: typeof staff, state: 'open' | 'returned', choices = {}) =>
 
 test('a form shows its inputs with what the schema says about them', () => {
 	const input = { placement: 'main', access: 'open', optional: false, sortable: false };
-	const plain = { ...input, relation: null, choices: [] };
-	expect(form(staff, 'open', { itemId: ['1', '2'] })).toEqual([
+	const plain = { ...input, relation: null, choices: [], allChoices: true };
+	const itemId = {
+		entries: [
+			{ id: '1', label: 'Drill' },
+			{ id: '2', label: 'Ladder' }
+		],
+		complete: false
+	};
+	expect(form(staff, 'open', { itemId })).toEqual([
 		{
 			...input,
 			id: 'itemId',
 			title: 'Item',
 			kind: 'relation',
 			relation: 'Items',
-			choices: ['1', '2']
+			choices: ['1', '2'],
+			allChoices: false
 		},
 		{ ...plain, id: 'copies', title: 'Copies', kind: 'number' },
 		{ ...plain, id: 'fee', title: 'Late fee', kind: 'money', placement: 'Costs', optional: true },
