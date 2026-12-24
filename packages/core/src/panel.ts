@@ -1,6 +1,6 @@
 import type { AnyAction } from './action.ts';
-import { declare, type Mistake } from './declare.ts';
-import type { AnyResource } from './resource.ts';
+import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
+import { actionsOf, checkResource, type AnyResource } from './resource.ts';
 import type { Command } from './right.ts';
 import type { Shape } from './shape.ts';
 
@@ -36,6 +36,30 @@ interface PanelClass<Name extends string, Rs extends readonly AnyResource[]> ext
 	readonly resources: Rs;
 }
 
+const checkPanel = ({ panelName, resources, leftOut }: AnyPanel, { commands }: Served) => {
+	for (const resource of resources) {
+		if (!resource.resourceName || !resource.reads)
+			refuse(
+				`A resource of ${panelName} has no name or no reads. A spread copies nothing from a class, so declare it with Admin.Resource.`
+			);
+		checkResource(resource);
+	}
+	const twice = repeatedIn(resources.map(({ resourceName }) => resourceName));
+	if (twice) refuse(`Two resources are named ${twice}`);
+	const actions = resources.flatMap(actionsOf);
+	const unserved = actions.find(({ command }) => !commands.includes(command));
+	if (unserved)
+		refuse(`${unserved.actionName} runs ${unserved.command.tag}, which the Api does not serve`);
+	const named = [...actions.map(({ command }) => command), ...leftOut];
+	const forgotten = commands.filter((command) => !named.includes(command));
+	if (forgotten.length > 0)
+		refuse(
+			forgotten
+				.map(({ tag }) => `${tag} is served, but no resource names it and leftOut does not list it`)
+				.join('\n')
+		);
+};
+
 export const Panel = <
 	const Name extends string,
 	Api extends Served,
@@ -49,11 +73,14 @@ export const Panel = <
 		readonly leftOut?: readonly L[];
 		readonly shape?: Shape | 'auto';
 	}
-): PanelClass<Name, Rs> =>
-	declare({
+): PanelClass<Name, Rs> => {
+	const panel = declare({
 		kind: 'Panel' as const,
 		panelName,
 		resources: options.resources,
 		leftOut: options.leftOut ?? [],
 		shape: options.shape ?? 'auto'
 	});
+	checkPanel(panel, options.serves);
+	return panel;
+};

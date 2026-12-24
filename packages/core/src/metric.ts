@@ -1,5 +1,5 @@
 import { declare } from './declare.ts';
-import type { Carries, Query, Right } from './right.ts';
+import { checkCarries, type Carries, type Query, type Right } from './right.ts';
 
 export interface AnyMetric {
 	readonly kind: 'Metric';
@@ -23,4 +23,7 @@ export const Metric = <const Name extends string, Q extends Query, R extends Rig
 		read,
 		right
 	}: { readonly title: string; readonly read: Q; readonly right: R & Carries<Q, R> }
-): MetricClass<Name, Q, R> => declare({ kind: 'Metric' as const, metricName, title, read, right });
+): MetricClass<Name, Q, R> => {
+	checkCarries(read, right);
+	return declare({ kind: 'Metric' as const, metricName, title, read, right });
+};

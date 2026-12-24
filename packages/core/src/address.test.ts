@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import * as Admin from './index.ts';
-import { Items, Loans } from './testing/loans.ts';
+import { Item, Items, Loans, MayEnter, reads } from './testing/loans.ts';
 
 const usual = Admin.decodeAddress(Loans, '');
 
@@ -47,6 +47,19 @@ test('one broken value leaves the others alone', () => {
 
 test('a list without searchable fields has no search', () => {
 	expect(Admin.decodeAddress(Items, 'search=saw').search).toBe('');
+});
+
+test('a list that nobody can sort opens and is sorted by its id', () => {
+	const Unsorted = Admin.Resource('Items', {
+		schema: Item,
+		right: MayEnter,
+		reads,
+		title: 'name',
+		sorts: []
+	});
+	const address = Admin.decodeAddress(Unsorted, '');
+	expect(address).toEqual(Admin.decodeAddress(Items, ''));
+	expect(Admin.listingOf(Unsorted, address).sort).toEqual({ by: 'id', descending: false });
 });
 
 test('the source gets search, filters and sort apart', () => {

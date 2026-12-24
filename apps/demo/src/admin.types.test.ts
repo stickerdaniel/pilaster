@@ -20,7 +20,7 @@ class CloseRoom extends Domain.Command('CloseRoom', {
 }) {}
 class MayList extends RpcMiddleware.Service<MayList>()('Demo/MayList') {}
 class MayOpen extends RpcMiddleware.Service<MayOpen>()('Demo/MayOpen') {}
-class RoomPage extends Domain.Query('RoomPage', { middleware: [MayList] }) {}
+class RoomPage extends Domain.Query('RoomPage', { middleware: [MayList, MayOpen] }) {}
 class RoomCount extends Domain.Query('RoomCount', { middleware: [MayList] }) {}
 class RoomLastPage extends Domain.Query('RoomLastPage', { middleware: [MayList] }) {}
 class RoomRecord extends Domain.Query('RoomRecord', { middleware: [MayOpen] }) {}
@@ -29,6 +29,7 @@ const { reads } = Bookings;
 const pair = [Confirm, Decline];
 const fixed = [Confirm, Decline] as const;
 const names: string[] = ['Confirm'];
+const flag = names.length > 1;
 
 `;
 
@@ -145,7 +146,7 @@ const lacking = (valid: string, change: Case['change'], line = change[1]): Case 
 });
 
 const unguarded = (read: string, own: string, other: string, right: string): Case => ({
-	name: `the ${read} carries only the other right`,
+	name: `the ${read} lacks the right ${right}`,
 	valid: ROOMS,
 	change: [`${read}: ${own}`, `${read}: ${other}`],
 	message: `${other} does not carry the right Demo/${right}`
@@ -160,11 +161,23 @@ const misnamed = (call: string, own: string, other: string): Case => ({
 
 const CASES: readonly Case[] = [
 	unguarded('list', 'RoomPage', 'RoomRecord', 'MayList'),
+	unguarded('list', 'RoomPage', 'RoomCount', 'MayOpen'),
 	unguarded('total', 'RoomCount', 'RoomRecord', 'MayList'),
 	unguarded('lastPage', 'RoomLastPage', 'RoomRecord', 'MayList'),
-	unguarded('record', 'RoomRecord', 'RoomPage', 'MayOpen'),
-	unguarded('choices', 'RoomChoices', 'RoomPage', 'MayOpen'),
-	misnamed('list', 'Demo/MayList', 'Demo/MayOpen'),
+	unguarded('record', 'RoomRecord', 'RoomCount', 'MayOpen'),
+	unguarded('choices', 'RoomChoices', 'RoomCount', 'MayOpen'),
+	{
+		name: 'choices that may be missing lack the right',
+		valid: ROOMS.replace('choices: RoomChoices', 'choices: flag ? RoomChoices : undefined'),
+		change: ['flag ? RoomChoices', 'flag ? RoomCount'],
+		message: 'RoomCount does not carry the right Demo/MayOpen'
+	},
+	{
+		name: 'a refused list names a right it does not need',
+		valid: DENIED,
+		change: ["'list'> = 'Demo/MayList'", "'list'> = 'Demo/MayManage'"],
+		message: `'"Demo/MayManage"' is not assignable to type '"Demo/MayList" | "Demo/MayOpen"'`
+	},
 	misnamed('total', 'Demo/MayList', 'Demo/MayOpen'),
 	misnamed('lastPage', 'Demo/MayList', 'Demo/MayOpen'),
 	misnamed('get', 'Demo/MayOpen', 'Demo/MayList'),

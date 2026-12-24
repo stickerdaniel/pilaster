@@ -43,11 +43,9 @@ export interface Choices {
 	readonly complete: boolean;
 }
 
-interface Denied<R extends Right> {
-	readonly _tag: 'Denied';
-	readonly right: KeyOf<R>;
-	readonly error: R['error']['Type'];
-}
+type Denied<R extends Right> = R extends Right
+	? { readonly _tag: 'Denied'; readonly right: KeyOf<R>; readonly error: R['error']['Type'] }
+	: never;
 
 interface Unknown {
 	readonly _tag: 'Unknown';
@@ -57,7 +55,7 @@ export type ReadFailure<R extends AnyResource, Of extends 'list' | 'record'> =
 	Denied<R['right'][Of]> | Unknown | { readonly _tag: 'TimedOut' };
 
 export type ListFailure<R extends AnyResource> =
-	ReadFailure<R, 'list'> | { readonly _tag: 'CursorRefused' };
+	ReadFailure<R, 'list' | 'record'> | { readonly _tag: 'CursorRefused' };
 
 export type RunFailure<A extends AnyAction> =
 	| Denied<A['right']>

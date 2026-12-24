@@ -1,10 +1,19 @@
 import type * as Context from 'effect/Context';
+import * as Struct from 'effect/Struct';
 import type { Rule } from './access.ts';
-import type { AnyAction } from './action.ts';
-import { declare, type Mistake } from './declare.ts';
+import { checkAction, type AnyAction } from './action.ts';
+import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
 import type { AnyMetric } from './metric.ts';
 import type { FieldOf, RecordOf, RecordSchema } from './record.ts';
-import type { Carries, OneRightOrTwo, Query, Right, RightPair, RightsOf } from './right.ts';
+import {
+	checkCarries,
+	type Carries,
+	type OneRightOrTwo,
+	type Query,
+	type Right,
+	type RightPair,
+	type RightsOf
+} from './right.ts';
 
 type AddressKey = 'search' | 'sort' | 'page' | 'page_size' | 'cursor';
 type FilterField<S> = Exclude<FieldOf<S>, AddressKey>;
@@ -36,10 +45,20 @@ interface Reads {
 	readonly choices?: Query;
 }
 
+const NEEDS = {
+	list: ['list', 'record'],
+	total: ['list'],
+	lastPage: ['list'],
+	record: ['record'],
+	choices: ['record']
+} as const satisfies Readonly<Record<keyof Reads, ReadonlyArray<keyof RightPair>>>;
+
+type NeededFor<Read> = (typeof NEEDS)[Read & keyof Reads][number];
+
 type EachCarries<Q, R> = {
-	readonly [Read in keyof Q]: Q[Read] extends Query
-		? Carries<Q[Read], RightsOf<R>[Read extends 'record' | 'choices' ? 'record' : 'list']>
-		: unknown;
+	readonly [Read in keyof Q]: [Extract<Q[Read], Query>] extends [never]
+		? unknown
+		: Carries<Extract<Q[Read], Query>, RightsOf<R>[NeededFor<Read>]>;
 };
 
 interface Link<S> {
@@ -134,7 +153,7 @@ export const Resource = <
 ): ResourceClass<Name, S, R, Q, F, O, C, U, A, Person> => {
 	const fields = Object.keys(options.schema.fields);
 	const right = options.right as Right | RightPair;
-	return declare({
+	const resource = declare({
 		kind: 'Resource' as const,
 		resourceName,
 		schema: options.schema,
@@ -143,7 +162,7 @@ export const Resource = <
 		title: options.title,
 		search: options.search ?? [],
 		filters: options.filters ?? [],
-		sorts: options.sorts ?? (['id'] as readonly string[] as readonly O[]),
+		sorts: options.sorts?.length ? options.sorts : (['id'] as readonly string[] as readonly O[]),
 		list: options.list ?? fields,
 		detail: options.detail ?? fields,
 		group: options.group,
@@ -154,7 +173,34 @@ export const Resource = <
 		links: options.links ?? [],
 		access: options.access ?? {}
 	});
+	checkResource(resource);
+	return resource;
 };
 
 export const actionsOf = ({ create, update, actions }: AnyResource): readonly AnyAction[] =>
 	[create, update, ...actions].filter((action) => action !== undefined);
+
+export const checkResource = (resource: AnyResource) => {
+	const { resourceName, reads, right, metrics } = resource;
+	for (const read of Struct.keys(NEEDS)) {
+		const query = reads[read];
+		if (query) for (const needed of NEEDS[read]) checkCarries(query, right[needed]);
+	}
+	const actions = actionsOf(resource);
+	for (const action of actions) {
+		if (!action.actionName || !action.command)
+			refuse(
+				`An action of ${resourceName} has no name or no command. A spread copies nothing from a class, so declare it with Admin.Action.`
+			);
+		checkAction(action);
+	}
+	const twice = repeatedIn(actions.map(({ actionName }) => actionName));
+	if (twice) refuse(`Two actions are named ${twice}`);
+	for (const { metricName, read, right } of metrics) {
+		if (!metricName || !read)
+			refuse(
+				`A metric of ${resourceName} has no name or no read. A spread copies nothing from a class, so declare it with Admin.Metric.`
+			);
+		checkCarries(read, right);
+	}
+};

@@ -1,6 +1,6 @@
 import type * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import type * as Schema from 'effect/Schema';
-import type { Mistake } from './declare.ts';
+import { refuse, type Mistake } from './declare.ts';
 
 export type Right = RpcMiddleware.AnyService;
 
@@ -51,8 +51,13 @@ export type KeyOf<R extends Right> = R['Identifier'] extends {
 	? Key
 	: string;
 
-export type Carries<G extends Command | Query, R extends Right> = [R] extends [
-	G['middleware'][number]
-]
+type Lacking<G extends Command | Query, R extends Right> = Exclude<R, G['middleware'][number]>;
+
+export type Carries<G extends Command | Query, R extends Right> = [Lacking<G, R>] extends [never]
 	? unknown
-	: Mistake<`${NameOf<G>} does not carry the right ${KeyOf<R>}`>;
+	: Mistake<`${NameOf<G>} does not carry the right ${KeyOf<Lacking<G, R>>}`>;
+
+export const checkCarries = (guarded: Command | Query, right: Right) => {
+	const name = guarded.kind === 'Command' ? guarded.tag : guarded.queryName;
+	if (!guarded.middleware.includes(right)) refuse(`${name} does not carry the right ${right.key}`);
+};

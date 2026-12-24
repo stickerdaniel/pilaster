@@ -3,10 +3,10 @@ import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
 import * as Struct from 'effect/Struct';
 import type { UnionToIntersection } from 'effect/Types';
-import { declare } from './declare.ts';
+import { declare, refuse, repeatedIn } from './declare.ts';
 import { fieldOf, wordsOf, type Field } from './field.ts';
 import type { FieldOf, Label, RecordOf, RecordSchema } from './record.ts';
-import type { Carries, Command, Right } from './right.ts';
+import { checkCarries, type Carries, type Command, type Right } from './right.ts';
 import type { Shape } from './shape.ts';
 
 export const CommandId = { _tag: 'CommandId' } as const;
@@ -135,8 +135,8 @@ export const Action = <
 >(
 	actionName: Name,
 	options: ActionOptions<C, R, S, G, B>
-): ActionClass<Name, C, R, S, G, B> =>
-	declare({
+): ActionClass<Name, C, R, S, G, B> => {
+	const action = declare({
 		kind: 'Action' as const,
 		actionName,
 		command: options.command,
@@ -158,6 +158,9 @@ export const Action = <
 		text: options.text,
 		refusals: options.refusals ?? {}
 	});
+	checkAction(action);
+	return action;
+};
 
 const isGroup = (
 	schema: Schema.Constraint
@@ -165,6 +168,15 @@ const isGroup = (
 
 const askedOf = ({ command, given }: AnyAction) =>
 	Object.entries(command.fields).filter(([name]) => name !== '_tag' && !(name in given));
+
+export const checkAction = (action: AnyAction) => {
+	const { command, right } = action;
+	checkCarries(command, right);
+	const twice = repeatedIn(
+		askedOf(action).flatMap(([id, schema]) => (isGroup(schema) ? Object.keys(schema.fields) : [id]))
+	);
+	if (twice) refuse(`Two inputs of ${command.tag} are named ${twice}`);
+};
 
 export const inputsOf = (action: AnyAction, record: RecordSchema): readonly Field[] => {
 	const input = (id: string, schema: Schema.Constraint) =>
