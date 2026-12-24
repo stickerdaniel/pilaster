@@ -18,7 +18,7 @@ export const id: FieldType<string> = {
 					h,
 					copyOf(
 						shown,
-						'opacity-0 group-hover/copy:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100'
+						'opacity-0 group-hover/copy:opacity-100 has-focus-visible:opacity-100 pointer-coarse:opacity-100'
 					)
 				)
 			),

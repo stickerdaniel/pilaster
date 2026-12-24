@@ -24,6 +24,13 @@ test('Copy on an id cell fills the clipboard', async ({ page, context }) => {
 	expect((await cell.boundingBox())?.height).toBe(height);
 });
 
+test('a copy button in a wide list does not widen the page of a phone', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await openGallery(page);
+	await expect(page.locator('[data-part=id-display-0]')).toHaveCount(1);
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
 test('at the limit no further letter enters', async ({ page }) => {
 	const form = await openGallery(page);
 	const title = form.getByLabel('Title');

@@ -6,7 +6,7 @@ import { Component } from 'effect/ui';
 import { HtmlLocator, HtmlPlay } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
 import { expect, test } from 'vitest';
-import { AUTHORS, bookChoices, BookForm, fields } from './testing/books.ts';
+import { AUTHORS, bookChoices, BookFilter, BookForm, fields } from './testing/books.ts';
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
@@ -217,3 +217,24 @@ test('an error stands at its input and names it for a screen reader', () =>
 			}
 		})
 	));
+
+test.each([
+	['cover', 'Cover', 'All covers', 'Paperback', '"paperback"'],
+	['reserved', 'Reserved', 'Reserved: any', 'Reserved: no', 'false']
+])('a filter on %s starts with everything and returns to it', (id, label, all, one, value) =>
+	run(
+		Effect.gen(function* () {
+			const context = yield* Layer.build(TestHost.layer());
+			const filter = yield* Effect.provideContext(HtmlPlay.make(BookFilter, { id }), context);
+			const kept = Locator.tag('output');
+			yield* filter.expect(trigger(label)).toHaveText(all);
+			yield* filter.click(trigger(label));
+			yield* filter.click(HtmlLocator.role('option', { name: one }));
+			yield* filter.expect(trigger(label)).toHaveText(one);
+			yield* filter.expect(kept).toHaveText(value);
+			yield* filter.click(trigger(label));
+			yield* filter.click(HtmlLocator.role('option', { name: all }));
+			yield* filter.expect(kept).toHaveText('everything');
+		})
+	)
+);

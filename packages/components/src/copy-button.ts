@@ -5,6 +5,7 @@ import { Command, Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Button } from './shadcn/button.ts';
 import { CheckIcon, CopyIcon, Icon, XIcon } from './shadcn/icon.ts';
+import { cn } from './shadcn/utils.ts';
 
 const CopyMessage = UiSchema.TaggedEnum({
 	Clicked: {},
@@ -58,11 +59,11 @@ export const CopyButton = Html.component({
 	],
 	view: (h, { answer }) => {
 		const { icon, text } = ANSWERS[answer];
-		return h.span.class('contents').children(
+		return h.span.class(cn('relative -my-1.5 inline-flex shrink-0', h.props.class)).children(
 			Button(h, {
 				variant: 'ghost',
 				size: 'icon-sm',
-				class: `-my-1.5 text-muted-foreground ${h.props.class}`,
+				class: 'text-muted-foreground',
 				onPress: CopyMessage.Clicked()
 			})
 				.attr('aria-label', h.props.label)

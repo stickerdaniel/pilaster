@@ -138,6 +138,26 @@ export const BookForm = Html.component({
 
 const Value = Schema.Union([Schema.String, Schema.Number, Schema.Boolean, Schema.Null]);
 
+const FilterMessage = UiSchema.TaggedEnum({ Filtered: { value: Schema.UndefinedOr(Value) } });
+
+export const BookFilter = Html.component({
+	name: 'BookFilter',
+	props: Schema.Struct({ id: Schema.String }),
+	model: Schema.Struct({ value: Schema.UndefinedOr(Value) }),
+	message: FilterMessage
+}).make({
+	init: () => ({ value: undefined }),
+	update: { Filtered: (_, { value }) => ({ value }) },
+	view: (h, { value }) =>
+		h.div.children(
+			fields[h.props.id]?.filter(h, {
+				value: value ?? undefined,
+				onPick: (picked) => FilterMessage.Filtered({ value: picked as typeof value })
+			}),
+			h.output.children(JSON.stringify(value) ?? 'everything')
+		)
+});
+
 export const BookTable = Html.component({
 	name: 'BookTable',
 	props: Schema.Struct({
