@@ -53,6 +53,11 @@ export const CircleCheckIcon: IconData = [
 	['circle', { cx: '12', cy: '12', r: '10' }],
 	['path', { d: 'm9 12 2 2 4-4' }]
 ];
+export const LogOutIcon: IconData = [
+	['path', { d: 'm16 17 5-5-5-5' }],
+	['path', { d: 'M21 12H9' }],
+	['path', { d: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4' }]
+];
 export const EllipsisVerticalIcon: IconData = [
 	['circle', { cx: '12', cy: '12', r: '1' }],
 	['circle', { cx: '12', cy: '5', r: '1' }],

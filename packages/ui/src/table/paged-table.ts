@@ -99,7 +99,7 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 		readonly filters: View.Content<Msg>;
 		readonly notice: string;
 		readonly href: (row: Row) => string;
-		readonly toolbar: View.Content<Msg>;
+		readonly toolbar: View.Content<Msg> | false;
 		readonly actions: (row: Row, index: number) => View.Content<Msg>;
 		readonly onSearch: (text: string) => Msg;
 		readonly onSort: (sort: Sort<Field>) => Msg;

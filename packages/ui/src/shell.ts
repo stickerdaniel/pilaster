@@ -1,11 +1,13 @@
 import * as Schema from 'effect/Schema';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
+import { Avatar } from './shadcn/avatar.ts';
 import { Button } from './shadcn/button.ts';
 import {
 	CalendarDaysIcon,
 	ChevronRightIcon,
 	Icon,
+	LogOutIcon,
 	PanelLeftIcon,
 	ServerCogIcon
 } from './shadcn/icon.ts';
@@ -13,6 +15,12 @@ import { Sheet, SheetContent } from './shadcn/sheet.ts';
 import { cn } from './shadcn/utils.ts';
 
 const Link = Schema.Struct({ label: Schema.String, href: Schema.String, active: Schema.Boolean });
+const Account = Schema.Struct({
+	name: Schema.String,
+	detail: Schema.String,
+	initials: Schema.String,
+	signOut: Schema.String
+});
 const Crumb = Schema.Struct({ label: Schema.String, href: Schema.String });
 
 const ShellMessage = UiSchema.TaggedEnum({
@@ -30,7 +38,8 @@ export const Shell = Html.component({
 		parents: Schema.Array(Crumb),
 		page: Schema.String,
 		slow: Schema.Boolean,
-		links: Schema.Array(Link)
+		links: Schema.Array(Link),
+		account: Account
 	}),
 	model: Schema.Struct({ sidebar: Schema.Boolean, sheet: Schema.Boolean }),
 	message: ShellMessage,
@@ -71,7 +80,26 @@ export const Shell = Html.component({
 							)
 						)
 					)
-				)
+				),
+			h.div.class('flex items-center gap-2 p-2').children(
+				Avatar(h, { fallback: h.props.account.initials }),
+				h.div
+					.class('grid min-w-0 flex-1 text-sm leading-tight')
+					.children(
+						h.span
+							.class('truncate font-medium')
+							.attr('title', h.props.account.name)
+							.children(h.props.account.name),
+						h.span.class('truncate text-xs text-muted-foreground').children(h.props.account.detail)
+					),
+				h.a
+					.class(
+						'flex size-8 shrink-0 items-center justify-center rounded-md outline-hidden hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring'
+					)
+					.attrs({ href: h.props.account.signOut, 'aria-label': 'Sign out', title: 'Sign out' })
+					.on('click', ShellMessage.RequestedCloseSheet())
+					.children(Icon(h, LogOutIcon, 'size-4'))
+			)
 		];
 		return Sheet(h, {
 			props: { open: sheet },
