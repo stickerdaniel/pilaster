@@ -1,0 +1,148 @@
+import * as Context from 'effect/Context';
+import * as Effect from 'effect/Effect';
+import * as FetchHttpClient from 'effect/http/FetchHttpClient';
+import * as Layer from 'effect/Layer';
+import { collect, type SourcesOf } from '#repo/harness';
+import { Caller, queriesOf } from '#repo/ui';
+import { tokenOf } from '../acting.ts';
+import { DemoAdmin } from '../admin.ts';
+import type { Booking, BookingStatus } from '../booking.ts';
+import { Bookings } from '../bookings/Bookings.ts';
+import { BookingSource } from '../bookings/reads.ts';
+import { personWith } from '../ChoosePerson.ts';
+import { ApiUrl, DemoClient } from '../connection.ts';
+import type { Room } from '../directory.ts';
+import type { FixtureSet } from '../fixtures.ts';
+import { RoomSource } from '../rooms/reads.ts';
+import { Rooms } from '../rooms/Rooms.ts';
+import { startDemo } from './server.ts';
+
+const HOUR = 3_600_000;
+const NOON = Date.UTC(2027, 0, 4, 12);
+
+const [office, manager, member, reception] = ['1', '2', '6', '10'].map(personWith) as [
+	ReturnType<typeof personWith>,
+	ReturnType<typeof personWith>,
+	ReturnType<typeof personWith>,
+	ReturnType<typeof personWith>
+];
+
+const room = (id: string, name: string, differs: Partial<Room> = {}): Room => ({
+	id,
+	name,
+	capacity: 8,
+	icom: false,
+	rate: 12,
+	notes: '',
+	status: 'open',
+	...differs
+});
+
+const booking = (id: string, status: BookingStatus, { id: personId, teamIds } = member) => {
+	const start = NOON + Number(id) * 24 * HOUR;
+	return {
+		id,
+		code: `BK-${id}`,
+		roomId: '1',
+		personId,
+		teamId: teamIds[0] ?? '',
+		reason: 'Planning session',
+		status,
+		start,
+		end: start + HOUR,
+		revision: 1
+	} satisfies Booking;
+};
+
+const set: FixtureSet = {
+	rooms: [
+		room('1', 'Amber Studio'),
+		room('2', 'Birch Lounge', { icom: true }),
+		room('3', 'Cobalt Lab', { status: 'closed' })
+	],
+	teams: ['1', '2', '3', '4', '6'].map((id) => ({ id, name: `Team ${id}` })),
+	persons: [office, manager, member, reception],
+	bookings: [
+		booking('1', 'requested'),
+		booking('2', 'confirmed'),
+		booking('3', 'declined'),
+		booking('4', 'canceled'),
+		booking('5', 'requested', office)
+	]
+};
+
+const sourcesOver = Effect.fn(function* (url: string, person: string) {
+	const caller = Layer.succeed(Caller, {
+		token: Effect.succeed(tokenOf(person, 'cases')),
+		whileSignedIn: (call) => call,
+		followSignedIn: (changes) => changes
+	});
+	const context = yield* Layer.build(
+		Layer.merge(BookingSource, RoomSource).pipe(
+			Layer.provide(DemoClient),
+			Layer.provide([Layer.succeed(ApiUrl, url), caller, FetchHttpClient.layer])
+		)
+	);
+	return {
+		Bookings: Context.get(context, queriesOf(Bookings).Source),
+		Rooms: Context.get(context, queriesOf(Rooms).Source)
+	} satisfies SourcesOf<typeof DemoAdmin>;
+});
+
+const BOOKING_STATES: Readonly<Record<string, string>> = {
+	requested: '1',
+	confirmed: '2',
+	declined: '3',
+	canceled: '4',
+	"requested, somebody else's": '5'
+};
+
+export const demoCases = ({
+	bookingStates = BOOKING_STATES,
+	server = Effect.map(startDemo(set), ({ url }) => url)
+} = {}) =>
+	Effect.scoped(
+		collect(DemoAdmin, {
+			clock: new Date(NOON).toISOString(),
+			persons: { Office: office, Reception: reception, Member: member },
+			seesAll: office,
+			start: Effect.map(
+				server,
+				(url) =>
+					({ id }) =>
+						sourcesOver(url, id)
+			),
+			resources: {
+				Bookings: {
+					states: bookingStates,
+					inputs: {
+						Create: {
+							opened: [{}, { personId: office.id }, { personId: manager.id }],
+							sent: [
+								{
+									roomId: '1',
+									personId: manager.id,
+									teamId: '3',
+									start: NOON,
+									end: NOON + HOUR,
+									code: '',
+									reason: 'Quarterly review'
+								}
+							]
+						},
+						Edit: { sent: [{ teamId: '1', reason: 'Pitch rehearsal' }] },
+						Decline: { sent: [{ message: 'The room is closed that day.' }] }
+					}
+				},
+				Rooms: {
+					states: { open: '1', 'open, intercom rings': '2', closed: '3' },
+					inputs: {
+						Create: {
+							sent: [{ name: 'Dune Workshop', capacity: 4, icom: false, rate: null, notes: '' }]
+						},
+						Edit: { sent: [{ capacity: 10 }] }
+					}
+				}
+			}
+		})
+	);

@@ -1,0 +1,277 @@
+import * as Effect from 'effect/Effect';
+import { expect, test } from 'vitest';
+import type { Description } from '#repo/core';
+import { compare, type Described } from '#repo/harness';
+import { demoCases } from './testing/cases.ts';
+
+const cases = await Effect.runPromise(demoCases());
+
+type Screen = Extract<Description, { readonly _tag: 'Screen' }>;
+type Answered = Extract<Description, { readonly _tag: 'Answered' }>;
+
+const caseWith = (wanted: Partial<Described['case']>) => {
+	const found = cases.filter(({ case: asked }) =>
+		Object.entries({ state: null, sent: false, name: null, ...wanted }).every(
+			([key, value]) => JSON.stringify(asked[key as keyof typeof asked]) === JSON.stringify(value)
+		)
+	);
+	expect(found).toHaveLength(1);
+	return found[0] as Described;
+};
+const screenOf = ({ description }: Described) => {
+	if (description._tag !== 'Screen') throw new Error(description._tag);
+	return description;
+};
+const answerOf = ({ description }: Described) => {
+	if (description._tag !== 'Answered') throw new Error(description._tag);
+	return description;
+};
+const runningIn = (one: Described) =>
+	screenOf(one).actions.flatMap(({ name, availability }) =>
+		availability === 'open' ? [name] : []
+	);
+
+const asJson = (side: readonly unknown[]): readonly unknown[] => JSON.parse(JSON.stringify(side));
+
+const planted = (one: Described, description: Description) =>
+	cases.map((each) => (each === one ? { case: one.case, description } : each));
+
+const foundIn = (
+	old: readonly Described[],
+	now: readonly Described[],
+	rights: readonly unknown[] = []
+) => {
+	const run = compare({ old: asJson(old), new: asJson(now), cases: rights });
+	expect(run.counts).toMatchObject({ cases: cases.length, notCompared: 0, unread: 0 });
+	return run.results.flatMap(({ case: { resource, person, operation, state }, differences }) =>
+		differences.map(({ place, old, new: now, effects, breaches }) => ({
+			at: [resource, person, operation, state],
+			place,
+			values: [old, now],
+			effects,
+			breaches
+		}))
+	);
+};
+
+const withAction = (screen: Screen, name: string, differs: object): Screen => ({
+	...screen,
+	actions: screen.actions.map((each) => (each.name === name ? { ...each, ...differs } : each))
+});
+
+test('every person has every screen of both resources in every state', () => {
+	const count = (resource: string) =>
+		cases.filter(({ case: asked }) => asked.resource === resource).length / 3;
+	expect(count('Bookings')).toBe(1 + 4 + 5 * (2 + 5 * 2));
+	expect(count('Rooms')).toBe(1 + 2 + 3 * (2 + 2 * 2));
+	const { clean, counts } = compare({ old: asJson(cases), new: asJson(cases.toReversed()) });
+	expect({ clean, counts }).toMatchObject({
+		clean: true,
+		counts: { cases: cases.length, same: cases.length }
+	});
+	expect(counts.refused).toBeLessThan(cases.length / 2);
+});
+
+test('a requested and a confirmed booking offer different actions', () => {
+	const page = { resource: 'Bookings', operation: 'detail', person: 'Office' } as const;
+	const [requested, confirmed] = ['requested', 'confirmed'].map((state) =>
+		runningIn(caseWith({ ...page, state }))
+	);
+	expect(requested).toEqual(['Edit', 'Confirm', 'Decline', 'Remove']);
+	expect(confirmed).toEqual(['Edit', 'Cancel', 'Remove']);
+});
+
+test('another person in the form brings other teams', () => {
+	const teamsOf = (personId: string) =>
+		screenOf(
+			caseWith({
+				resource: 'Bookings',
+				operation: 'create',
+				name: 'Create',
+				person: 'Office',
+				inputs: { personId }
+			})
+		).fields.find(({ id }) => id === 'teamId')?.choices;
+	expect(teamsOf('1')).toEqual(['1']);
+	expect(teamsOf('2')).toEqual(['2', '3', '4']);
+});
+
+test('refusals, blocked actions and saved rows are the ones of the server', () => {
+	const reasonIn = (wanted: Partial<Described['case']>) => {
+		const { description } = caseWith(wanted);
+		return description._tag === 'Refused' ? description.reason : description._tag;
+	};
+	const other = { resource: 'Bookings', person: 'Member', state: "requested, somebody else's" };
+	expect(reasonIn({ ...other, operation: 'list' })).toBe('NotListed');
+	expect(reasonIn({ ...other, operation: 'detail' })).toBe('NotFound');
+	expect(reasonIn({ ...other, operation: 'action', name: 'Confirm', sent: true })).toBe(
+		'BookingMissing'
+	);
+	expect(reasonIn({ resource: 'Rooms', person: 'Member', operation: 'list' })).toBe('NotAllowed');
+	const close = {
+		resource: 'Rooms',
+		person: 'Office',
+		operation: 'action',
+		name: 'Close'
+	} as const;
+	const rings = { ...close, state: 'open, intercom rings' };
+	expect(reasonIn(rings)).toBe('IntercomRings');
+	expect(reasonIn({ ...rings, sent: true })).toBe('IntercomRings');
+	expect(reasonIn({ ...close, person: 'Reception', state: 'open', sent: true })).toBe('NotAllowed');
+	expect(answerOf(caseWith({ ...close, state: 'open', sent: true })).changed).toEqual([
+		{ resource: 'Rooms', id: '1', how: 'changed', values: { status: 'closed' } }
+	]);
+	const booking = { resource: 'Bookings', person: 'Office', sent: true } as const;
+	const remove = { ...booking, operation: 'action', name: 'Remove', state: 'canceled' } as const;
+	expect(answerOf(caseWith(remove)).changed).toEqual([
+		{ resource: 'Bookings', id: '4', how: 'removed', values: {} }
+	]);
+	const create = { ...booking, operation: 'create', name: 'Create' } as const;
+	const created = cases.find(
+		({ case: asked }) => asked.sent && asked.name === create.name && asked.person === 'Office'
+	);
+	expect(created && answerOf(created).changed).toMatchObject([
+		{
+			resource: 'Bookings',
+			id: 'new',
+			how: 'created',
+			values: { teamId: '3', status: 'requested' }
+		}
+	]);
+});
+
+test.each([
+	[
+		'a state of an action without a record',
+		{ bookingStates: { requested: '1', confirmed: '2', canceled: '4' } },
+		'Bookings: an action depends on status, and no state has a record with "declined"'
+	],
+	[
+		'a record that is not there',
+		{ bookingStates: { requested: '99' } },
+		'Bookings: the state "requested" names the record 99, which is missing'
+	],
+	[
+		'a server that does not answer',
+		{ server: Effect.succeed('http://127.0.0.1:1') },
+		'Every record of Bookings: the source answers Unknown'
+	]
+])('%s stops the collection instead of leaving a gap', async (_, options, message) => {
+	await expect(Effect.runPromise(demoCases(options))).rejects.toThrow(message);
+});
+
+const list = caseWith({ resource: 'Bookings', operation: 'list', person: 'Member' });
+const confirmed = caseWith({
+	resource: 'Bookings',
+	operation: 'detail',
+	person: 'Reception',
+	state: 'confirmed'
+});
+
+test('fault 1: an action without a record is open to a person without the right, on both sides', () => {
+	const open = planted(list, withAction(screenOf(list), 'Create', { availability: 'open' }));
+	const right = { allows: true, actions: [{ name: 'Create', lens: null, runs: false }] };
+	expect(foundIn(open, open, [{ case: list.case, right }])).toEqual([
+		{
+			at: ['Bookings', 'Member', 'list', null],
+			place: 'action Create',
+			values: ['runs', 'runs'],
+			effects: [],
+			breaches: { old: 'beyond', new: 'beyond' }
+		}
+	]);
+});
+
+test('fault 2: one action has the wrong permission', () => {
+	const wrong = withAction(screenOf(confirmed), 'Cancel', { availability: 'absent' });
+	expect(foundIn(cases, planted(confirmed, wrong))).toEqual([
+		{
+			at: ['Bookings', 'Reception', 'detail', 'confirmed'],
+			place: 'action Cancel',
+			values: ['runs', 'absent'],
+			effects: ['closes'],
+			breaches: {}
+		}
+	]);
+});
+
+test('fault 3: the new side shows what the old one refuses', () => {
+	const rooms = { resource: 'Rooms', operation: 'list' } as const;
+	const refused = caseWith({ ...rooms, person: 'Member' });
+	const shown = screenOf(caseWith({ ...rooms, person: 'Office' }));
+	expect(foundIn(cases, planted(refused, shown))).toEqual([
+		{
+			at: ['Rooms', 'Member', 'list', null],
+			place: 'access',
+			values: ['refused: NotAllowed', 'shown'],
+			effects: ['opens'],
+			breaches: {}
+		}
+	]);
+});
+
+test('fault 4: an action that only a lens registers is granted', () => {
+	const inLens = (availability: 'open' | 'absent'): Screen => ({
+		...screenOf(list),
+		lenses: ['Waiting'],
+		actions: [
+			...screenOf(list).actions,
+			{ name: 'Remind', context: 'selection', availability, reason: null, lens: 'Waiting' }
+		]
+	});
+	expect(foundIn(planted(list, inLens('absent')), planted(list, inLens('open')))).toEqual([
+		{
+			at: ['Bookings', 'Member', 'list', null],
+			place: 'lens Waiting: action Remind',
+			values: ['absent', 'runs'],
+			effects: ['opens'],
+			breaches: {}
+		}
+	]);
+});
+
+test('fault 5: a modal refers to another record', () => {
+	const sent = caseWith({
+		resource: 'Bookings',
+		operation: 'action',
+		name: 'Confirm',
+		person: 'Office',
+		state: 'requested',
+		sent: true
+	});
+	const modal = (id: string): Answered => ({
+		...answerOf(sent),
+		response: { kind: 'modal', refers: [{ resource: 'Bookings', id }] }
+	});
+	expect(foundIn(planted(sent, modal('1')), planted(sent, modal('5')))).toEqual([
+		{
+			at: ['Bookings', 'Office', 'action', 'requested'],
+			place: 'answer refers to',
+			values: ['only here: Bookings 1', 'only here: Bookings 5'],
+			effects: ['opens', 'closes'],
+			breaches: {}
+		}
+	]);
+});
+
+test('fault 6: a save writes the wrong team, and every field looks the same', () => {
+	const sent = cases.find(
+		({ case: { name, person, state, sent } }) =>
+			name === 'Edit' && person === 'Member' && state === 'requested' && sent
+	) as Described;
+	const answer = answerOf(sent);
+	expect(answer.changed).toMatchObject([{ values: { teamId: '1', reason: 'Pitch rehearsal' } }]);
+	const wrong = {
+		...answer,
+		changed: answer.changed.map((row) => ({ ...row, values: { ...row.values, teamId: '2' } }))
+	};
+	expect(foundIn(cases, planted(sent, wrong))).toEqual([
+		{
+			at: ['Bookings', 'Member', 'update', 'requested'],
+			place: 'saved Bookings 1, teamId',
+			values: ['"1"', '"2"'],
+			effects: [],
+			breaches: {}
+		}
+	]);
+});
