@@ -1,0 +1,167 @@
+import type * as Domain from '@alchemy.run/domain';
+import * as Effect from 'effect/Effect';
+import * as Option from 'effect/Option';
+import * as Stream from 'effect/Stream';
+import type {
+	AnyAction,
+	AnyResource,
+	Asking,
+	AvailableAlone,
+	Choices,
+	FieldOf,
+	Filtered,
+	Found,
+	Listing,
+	Mistake,
+	RejectionsOf,
+	Row,
+	Source
+} from '#repo/core';
+import type { AnyFailure, Connection } from './connect.ts';
+
+type Reads<R extends AnyResource> = R['reads'];
+type ReadName = keyof AnyResource['reads'];
+type ReadOf<R extends AnyResource, Read extends ReadName> = Extract<
+	Reads<R>[Read],
+	Domain.Query.Any
+>;
+type Input<R extends AnyResource, Read extends ReadName> = Domain.Query.InputOf<ReadOf<R, Read>>;
+type Result<R extends AnyResource, Read extends ReadName> = Domain.Query.ResultOf<ReadOf<R, Read>>;
+
+interface PageOf<Entry> {
+	readonly entries: readonly Entry[];
+	readonly previous: string | null;
+	readonly next: string | null;
+}
+
+type EntryOf<R extends AnyResource> = Result<R, 'list'> extends PageOf<infer Entry> ? Entry : never;
+
+type QueryNames<Q> = Q extends { readonly queryName: infer Name extends string } ? Name : never;
+
+type Unserved<A extends Domain.Api.Any, R extends AnyResource> = Exclude<
+	QueryNames<Reads<R>[keyof Reads<R>]>,
+	QueryNames<A['serves'][number]>
+>;
+
+type Answers<R extends AnyResource, Read extends ReadName, Wanted, Text extends string> =
+	Result<R, Read> extends Wanted
+		? unknown
+		: Mistake<`${ReadOf<R, Read>['queryName']} does not answer ${Text}`>;
+
+type TellsAlone<R extends AnyResource> = [keyof AvailableAlone<R>] extends [never]
+	? unknown
+	: Reads<R>['available'] extends Domain.Query.Any
+		? unknown
+		: Mistake<`${Extract<keyof AvailableAlone<R>, string>} runs without a record, so reads needs the query available`>;
+
+export type Fits<A extends Domain.Api.Any, R extends AnyResource> = ([Unserved<A, R>] extends [
+	never
+]
+	? unknown
+	: Mistake<`${A['apiName']} does not serve ${Unserved<A, R>}`>) &
+	TellsAlone<R> &
+	Answers<R, 'list', PageOf<unknown>, 'a page with entries, previous and next'> &
+	Answers<R, 'total', number, 'a number'> &
+	Answers<R, 'lastPage', string | null, 'a cursor or null'>;
+
+interface Mapping<R extends AnyResource> {
+	readonly list: (listing: Listing<R>, cursor: string | null) => Input<R, 'list'>;
+	readonly total: (filtered: Filtered<R>) => Input<R, 'total'>;
+	readonly lastPage: (listing: Listing<R>) => Input<R, 'lastPage'>;
+	readonly record: (id: string) => Input<R, 'record'>;
+	readonly row: (entry: EntryOf<R>) => Row<R>;
+	readonly found: (answer: NonNullable<Result<R, 'record'>>) => Found<R>;
+	readonly watch?: Domain.View.Any;
+}
+
+interface CursorMapping<R extends AnyResource> {
+	readonly refusedCursor: RejectionsOf<Reads<R>['list']>['_tag'];
+}
+
+interface AloneMapping<R extends AnyResource> {
+	readonly available: (answer: Result<R, 'available'>) => AvailableAlone<R>;
+}
+
+interface ChoicesMapping<R extends AnyResource> {
+	readonly choices: {
+		readonly input: (field: FieldOf<R['schema']>, asked: Asking<R>) => Input<R, 'choices'>;
+		readonly entries: (
+			answer: Result<R, 'choices'>,
+			field: FieldOf<R['schema']>,
+			asked: Asking<R>
+		) => Choices;
+	};
+}
+
+type Has<
+	R extends AnyResource,
+	Read extends ReadName,
+	Needed
+> = Reads<R>[Read] extends Domain.Query.Any ? Needed : unknown;
+
+export type MappingOf<R extends AnyResource> = Mapping<R> &
+	([RejectionsOf<Reads<R>['list']>] extends [never] ? unknown : CursorMapping<R>) &
+	Has<R, 'available', AloneMapping<R>> &
+	Has<R, 'choices', ChoicesMapping<R>>;
+
+export const sourceOf = <R extends AnyResource>(
+	connection: Connection,
+	{ reads }: R,
+	mapping: MappingOf<R>
+): Source<R> => {
+	const { list, total, lastPage, record, row, found, watch, ...rest }: Mapping<R> = mapping;
+	const {
+		refusedCursor,
+		available,
+		choices
+	}: Partial<CursorMapping<R> & AloneMapping<R> & ChoicesMapping<R>> = rest;
+
+	const ask = <Read extends ReadName>(
+		read: Read,
+		input: Input<R, Read>,
+		atLeast?: Parameters<Connection['ask']>[2]
+	) => connection.ask(reads[read] as ReadOf<R, Read>, input, atLeast);
+
+	const find = (id: string, atLeast?: Parameters<Connection['ask']>[2]) =>
+		Effect.map(ask('record', record(id), atLeast), (answer) =>
+			Option.map(Option.fromNullishOr(answer), found)
+		);
+
+	return {
+		list: (listing, cursor) =>
+			ask('list', list(listing, cursor)).pipe(
+				Effect.map((page) => {
+					const { entries, previous, next } = page as PageOf<EntryOf<R>>;
+					return { entries: entries.map(row), previous, next };
+				}),
+				Effect.mapError((failed) => {
+					const refused = failed as AnyFailure;
+					return refused._tag === 'Rejected' && refused.rejection._tag === refusedCursor
+						? { _tag: 'CursorRefused' }
+						: failed;
+				})
+			),
+		total: (filtered) => ask('total', total(filtered)),
+		lastPage: (listing) => ask('lastPage', lastPage(listing)),
+		get: (id) => find(id),
+		...(watch && {
+			watch: (id: string) =>
+				connection.watch(watch, id).pipe(
+					Stream.catchTag('Rejected', () => Stream.succeed(null)),
+					Stream.mapEffect((position) => find(id, position ? [position] : []))
+				)
+		}),
+		available: available ? Effect.map(ask('available', {}), available) : Effect.succeed({}),
+		choices: (field, asked) =>
+			choices
+				? Effect.map(ask('choices', choices.input(field, asked)), (answer) =>
+						choices.entries(answer, field, asked)
+					)
+				: Effect.succeed({ entries: [], complete: true }),
+		run: (action: AnyAction, input: object, { commandId }: { readonly commandId: string }) =>
+			Effect.map(
+				connection.send(action.command as unknown as Domain.Command.Any, input, commandId),
+				(reply) => ({ reply, response: { kind: 'message', refers: [] } })
+			)
+	} as Source<R>;
+};
