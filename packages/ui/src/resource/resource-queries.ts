@@ -29,7 +29,10 @@ const failureSchema = <R extends Admin.AnyResource, Read extends keyof Reads>(
 ) => {
 	const refused = reads[read]?.middleware.map(({ error }) => error) ?? [];
 	return Schema.Union([
-		Schema.TaggedStruct('Denied', { right: Schema.String, error: Schema.Union(refused) }),
+		Schema.TaggedStruct('Denied', {
+			rights: Schema.Array(Schema.String),
+			error: Schema.Union(refused)
+		}),
 		Schema.TaggedStruct('Rejected', { rejection: Schema.Unknown }),
 		Schema.TaggedStruct('Unknown', {}),
 		Schema.TaggedStruct('TimedOut', {}),

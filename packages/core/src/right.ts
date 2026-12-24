@@ -62,11 +62,21 @@ export const checkCarries = (guarded: Command | Query, right: Right) => {
 	if (!guarded.middleware.includes(right)) refuse(`${name} does not carry the right ${right.key}`);
 };
 
-type RefusedBy<M> = M extends Right
-	? { readonly _tag: 'Denied'; readonly right: KeyOf<M>; readonly error: M['error']['Type'] }
+type RefusingWith<M, Failure> = M extends Right
+	? [Extract<M['error']['Type'], Failure>] extends [never]
+		? never
+		: M
 	: never;
 
-export type Denied<G extends Guarded> = RefusedBy<G['middleware'][number]>;
+type RefusedBy<M, Every extends Right> = M extends Right
+	? {
+			readonly _tag: 'Denied';
+			readonly rights: ReadonlyArray<KeyOf<M | RefusingWith<Every, M['error']['Type']>>>;
+			readonly error: M['error']['Type'];
+		}
+	: never;
+
+export type Denied<G extends Guarded> = RefusedBy<G['middleware'][number], G['middleware'][number]>;
 
 export type RejectionsOf<Q> = Q extends {
 	readonly definition: { readonly rejects?: ReadonlyArray<infer R extends Rejection> };

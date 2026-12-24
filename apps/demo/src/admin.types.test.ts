@@ -25,6 +25,7 @@ class RoomPage extends Domain.Query('RoomPage', { middleware: [MayList, MayOpen]
 class RoomCount extends Domain.Query('RoomCount', { middleware: [MayList] }) {}
 class RoomLastPage extends Domain.Query('RoomLastPage', { middleware: [MayList] }) {}
 class RoomRecord extends Domain.Query('RoomRecord', { middleware: [MayOpen] }) {}
+class RoomActions extends Domain.Query('RoomActions', { middleware: [MayList] }) {}
 class RoomChoices extends Domain.Query('RoomChoices', { middleware: [MayOpen] }) {}
 const { reads } = Bookings;
 const pair = [Confirm, Decline];
@@ -72,6 +73,7 @@ const ROOMS = `export const Rooms = Admin.Resource('Rooms', {
 		total: RoomCount,
 		lastPage: RoomLastPage,
 		record: RoomRecord,
+		available: RoomActions,
 		choices: RoomChoices
 	}
 });
@@ -82,7 +84,7 @@ type Calls = Admin.Source<typeof Rooms>;
 type Denied<Call extends 'list' | 'total' | 'lastPage' | 'get' | 'choices'> = Extract<
 	Effect.Error<ReturnType<Calls[Call]>>,
 	{ readonly _tag: 'Denied' }
->['right'];
+>['rights'][number];
 export const list: Denied<'list'> = 'Demo/MayList';
 export const total: Denied<'total'> = 'Demo/MayList';
 export const lastPage: Denied<'lastPage'> = 'Demo/MayList';
@@ -131,11 +133,22 @@ export const list = (source: Source) =>
 `;
 
 const FAILURE = `type Failure = Extract<Admin.RunFailure<typeof Create>, { readonly _tag: 'Denied' }>;
-export const rights: ReadonlyArray<Failure['right']> = ['Demo/ActingPerson', 'Demo/MayCreate'];
+export const rights: ReadonlyArray<Failure['rights'][number]> = ['Demo/ActingPerson', 'Demo/MayCreate'];
 export const isEnded = ({ error }: Failure) => error._tag === 'SessionEnded';
 export const isRefused = ({ error }: Failure) => error._tag === 'NotAllowed';
 type Unread = Extract<Admin.ReadFailure<typeof Bookings, 'list'>, { readonly _tag: 'Denied' }>;
 export const isOver = ({ error }: Unread) => error._tag === 'SessionEnded';
+`;
+
+const SHARED = `class Refused extends Schema.TaggedError<Refused>()('Refused', {}) {}
+class Reader extends RpcMiddleware.Service<Reader>()('Demo/Reader', { error: Refused }) {}
+class Opener extends RpcMiddleware.Service<Opener>()('Demo/Opener', { error: Refused }) {}
+class Shared extends Domain.Query('Shared', { middleware: [ActingPerson, Reader, Opener] }) {}
+export const denied: Admin.Denied<typeof Shared> = {
+	_tag: 'Denied',
+	rights: ['Demo/Reader', 'Demo/Opener'],
+	error: new Refused()
+};
 `;
 
 const PARTS = [
@@ -299,11 +312,18 @@ const CASES: readonly Case[] = [
 		change: ["'NotAllowed'", "'Elsewhere'"],
 		message: 'have no overlap'
 	},
+	{
+		name: 'a refusal names a right that has another error',
+		valid: SHARED,
+		change: ["'Demo/Opener']", "'Demo/ActingPerson']"],
+		message: `'"Demo/ActingPerson"' is not assignable to type '"Demo/Reader" | "Demo/Opener"'`
+	},
 	unguarded('list', 'RoomPage', 'RoomRecord', 'MayList'),
 	unguarded('list', 'RoomPage', 'RoomCount', 'MayOpen'),
 	unguarded('total', 'RoomCount', 'RoomRecord', 'MayList'),
 	unguarded('lastPage', 'RoomLastPage', 'RoomRecord', 'MayList'),
 	unguarded('record', 'RoomRecord', 'RoomCount', 'MayOpen'),
+	unguarded('available', 'RoomActions', 'RoomRecord', 'MayList'),
 	unguarded('choices', 'RoomChoices', 'RoomCount', 'MayOpen'),
 	{
 		name: 'choices that may be missing lack the right',

@@ -146,7 +146,7 @@ test('a failure says whether the cursor, the rule, the right or the connection i
 			const input = { bookingId: 'new', roomId, personId, teamId, start, end, code, reason };
 			expect(yield* Effect.flip(member.run(Create, input, once('b')))).toMatchObject({
 				_tag: 'Denied',
-				right: 'Demo/MayCreate',
+				rights: ['Demo/MayCreate'],
 				error: { _tag: 'NotAllowed' }
 			});
 
@@ -154,11 +154,11 @@ test('a failure says whether the cursor, the rule, the right or the connection i
 			const ended = { _tag: 'Denied', error: { _tag: 'SessionEnded' } };
 			expect(yield* Effect.flip(member.total(everything))).toMatchObject({
 				...ended,
-				right: 'Demo/ActingPerson'
+				rights: ['Demo/ActingPerson']
 			});
 			expect(yield* Effect.flip(member.run(Create, input, once('c')))).toMatchObject({
 				...ended,
-				right: 'Demo/ActingPerson'
+				rights: ['Demo/ActingPerson']
 			});
 
 			yield* cut;

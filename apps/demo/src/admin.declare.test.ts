@@ -143,6 +143,15 @@ test.each<[string, () => unknown, string]>([
 		'RoomCount does not carry the right Demo/MayOpen'
 	],
 	[
+		'a query for the actions without a record that the list right does not guard',
+		() =>
+			Admin.Resource('Rooms', {
+				...rooms,
+				reads: { ...roomReads, available: yes ? RoomRecord : RoomCount }
+			}),
+		'RoomRecord does not carry the right Demo/MayList'
+	],
+	[
 		'a metric that reads one of two',
 		() => roomMetric(Unguarded),
 		'Unguarded does not carry the right Demo/MayList'

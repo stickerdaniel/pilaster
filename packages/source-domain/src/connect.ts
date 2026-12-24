@@ -58,8 +58,8 @@ const failureOf = ({ rejects, middleware }: Guards, cause: Cause.Cause<unknown>)
 		: Option.getOrUndefined(Cause.findErrorOption(cause));
 	if (rejects.some((rejection) => Schema.is(rejection)(error)))
 		return { _tag: 'Rejected', rejection: error };
-	const guard = middleware.find((guard) => Schema.is(guard.error)(error));
-	if (guard) return { _tag: 'Denied', right: guard.key, error };
+	const refusing = middleware.filter((guard) => Schema.is(guard.error)(error));
+	if (refusing.length > 0) return { _tag: 'Denied', rights: refusing.map(({ key }) => key), error };
 	return { _tag: Schema.is(Domain.ConsistencyTimeout)(error) ? 'TimedOut' : 'Unknown' };
 };
 
