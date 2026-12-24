@@ -1,4 +1,3 @@
-import { setTimeout as pause } from 'node:timers/promises';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { manifest, open, set, test } from './demo.ts';
 
@@ -33,11 +32,14 @@ const scrollTo = (box: Locator, top: number) =>
 		top
 	);
 
-const slowDown = (page: Page, tag: string, milliseconds: number) =>
-	page.route('**/api/', async (route) => {
-		if (route.request().postData()?.includes(`"tag":"${tag}"`)) await pause(milliseconds);
+const holdAnswers = async (page: Page, tag: string) => {
+	const { promise, resolve } = Promise.withResolvers<void>();
+	await page.route('**/api/', async (route) => {
+		if (route.request().postData()?.includes(`"tag":"${tag}"`)) await promise;
 		await route.fallback();
 	});
+	return resolve;
+};
 
 const countFades = (page: Page) =>
 	page.addInitScript(() => {
@@ -156,11 +158,10 @@ test('a booking loads while the pointer rests on its row and paints on the click
 	);
 	await page.getByRole('row').nth(3).hover();
 	await loaded;
-	await slowDown(page, 'BookingRecord', 3_000);
-	const start = Date.now();
+	const answer = await holdAnswers(page, 'BookingRecord');
 	await page.getByRole('row').nth(3).click();
 	await expect(heading(page)).toHaveText('BK-3');
-	expect(Date.now() - start).toBeLessThan(2_000);
+	answer();
 });
 
 test('a page change fades, and paging and reduced motion stay instant', async ({ page, full }) => {
@@ -187,11 +188,12 @@ test('a slow page change shows the progress bar instead of the fade', async ({ p
 	await countFades(page);
 	await open(page, full);
 	await expect(firstCode(page)).toHaveText('BK-1');
-	await slowDown(page, 'BookingRecord', 900);
+	const answer = await holdAnswers(page, 'BookingRecord');
 	await page.getByRole('link', { name: 'BK-2', exact: true }).click();
 	const bar = page.getByRole('progressbar', { name: 'Loading page' });
 	await expect(bar).toBeVisible();
 	await expect(firstCode(page)).toHaveText('BK-1');
+	answer();
 	await expect(heading(page)).toHaveText('BK-2');
 	await expect(bar).toHaveCount(0);
 	expect(await fades(page)).toBe(0);

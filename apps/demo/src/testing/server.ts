@@ -6,7 +6,9 @@ import * as Effect from 'effect/Effect';
 import * as FetchHttpClient from 'effect/http/FetchHttpClient';
 import * as HttpEffect from 'effect/http/HttpEffect';
 import * as Layer from 'effect/Layer';
+import * as Option from 'effect/Option';
 import * as References from 'effect/References';
+import * as Tracer from 'effect/Tracer';
 import { actAs } from '../acting.ts';
 import { endSessionsOf } from '../acting-live.ts';
 import { DemoApi, layerDemo } from '../demo.ts';
@@ -61,12 +63,45 @@ const listenOnLoopback = Effect.fn(function* (handle: (request: Request) => Prom
 	};
 });
 
+const observeReads = () => {
+	const next = new Map<string, () => void>();
+	const reached = (span: string) => {
+		next.get(span)?.();
+		next.delete(span);
+	};
+	class ReadSpan extends Tracer.NativeSpan {
+		override end(...ended: Parameters<Tracer.Span['end']>) {
+			super.end(...ended);
+			reached(this.name);
+		}
+	}
+	return {
+		tracer: Tracer.make({
+			span: (options) => {
+				const parent = Option.getOrUndefined(options.parent);
+				if (options.name.startsWith('Domain.caughtUp ') && parent?._tag === 'Span')
+					reached(parent.name);
+				return new ReadSpan(options);
+			}
+		}),
+		nextRead: (query: string) =>
+			Effect.sync(() => {
+				const { promise, resolve } = Promise.withResolvers<void>();
+				next.set(`Domain.query ${query}`, resolve);
+				return { waitsOrAnswered: Effect.promise(() => promise) };
+			})
+	};
+};
+
 export const startDemo = Effect.fn(function* (set: FixtureSet) {
 	const services = yield* Layer.build(layerDemo(set)).pipe(
 		Effect.provideService(References.MinimumLogLevel, 'Warn')
 	);
 	const { fetch } = yield* Effect.provide(DemoApi, services);
-	const connection = yield* listenOnLoopback(HttpEffect.toWebHandler(fetch));
+	const { tracer, nextRead } = observeReads();
+	const connection = yield* listenOnLoopback(
+		HttpEffect.toWebHandler(Effect.provideService(fetch, Tracer.Tracer, tracer))
+	);
 	const client = yield* DemoApi.clientHttp(connection.url).pipe(
 		Effect.provide([FetchHttpClient.layer, actAs('1')])
 	);
@@ -78,6 +113,7 @@ export const startDemo = Effect.fn(function* (set: FixtureSet) {
 		client,
 		clientOf,
 		bookingIndex,
+		nextRead,
 		endSessionsOf: (person: string) => Effect.provide(endSessionsOf(person), services),
 		makeMember: (id: string) =>
 			Effect.map(Effect.provide(Tables, services), ({ persons }) => {

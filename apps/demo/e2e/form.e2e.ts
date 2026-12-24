@@ -148,6 +148,7 @@ test('an answer leaves the focus where the person has moved it meanwhile', async
 	page,
 	start: serve
 }) => {
+	await page.clock.install();
 	await page.setViewportSize(DESKTOP);
 	await open(page, await serve(few), { path: `/bookings/${requested.id}` });
 	const answer = Promise.withResolvers<void>();
@@ -163,7 +164,7 @@ test('an answer leaves the focus where the person has moved it meanwhile', async
 	answer.resolve();
 	await expect(button(page, 'Edit')).toBeVisible();
 	await expect(shape(page)).toHaveCount(0);
-	await page.waitForTimeout(300);
+	await page.clock.runFor(10_000);
 	await expect(toggle).toBeFocused();
 });
 
@@ -338,6 +339,10 @@ for (const shape of ['docked panel', 'side panel', 'bottom sheet'])
 			await expect(page.locator(`${PANEL}[data-ending-style]`)).toHaveCount(1);
 			expect(await drawnIn(page), `${click}, at once`).toEqual(before);
 			await expect(page).not.toHaveURL(/\/(new|edit)$/);
+			if (click === 'Create booking')
+				await expect(page.locator('tbody tr')).toHaveCount(few.bookings.length + 1);
+			if (click === 'Save')
+				await expect(page.locator('ol li', { hasText: 'changed to' })).toHaveCount(1);
 			await page.waitForLoadState('networkidle');
 			expect(await drawnIn(page), `${click}, with the new data behind it`).toEqual(before);
 		}

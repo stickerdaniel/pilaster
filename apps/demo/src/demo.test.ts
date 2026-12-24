@@ -302,9 +302,10 @@ test('a removed booking leaves the list and its open detail', () =>
 test('a list with waitsFor waits for a held projection, one without answers the old state', () =>
 	run(
 		Effect.gen(function* () {
-			const { client, bookingIndex } = yield* startDemo(three);
+			const { client, bookingIndex, nextRead } = yield* startDemo(three);
 			yield* Latch.close(bookingIndex);
 			const { commits: atLeast } = yield* client.SubmitBooking(submission);
+			const read = yield* nextRead('BookingList');
 			const waiting = yield* client.BookingList(everything, { atLeast }).pipe(Effect.forkScoped);
 
 			const control = yield* client.BookingPageWithoutWait(
@@ -313,6 +314,7 @@ test('a list with waitsFor waits for a held projection, one without answers the 
 			);
 			expect(idsOf(control)).toEqual(['1', '2', '3']);
 
+			yield* read.waitsOrAnswered;
 			yield* Latch.open(bookingIndex);
 			expect(idsOf(yield* Fiber.join(waiting))).toEqual(['1', '2', '3', 'new-booking']);
 		})
