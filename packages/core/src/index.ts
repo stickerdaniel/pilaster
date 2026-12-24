@@ -5,7 +5,8 @@ export {
 	mayHide,
 	seenBy,
 	strictest,
-	type Access
+	type Access,
+	type Rule
 } from './access.ts';
 export {
 	acceptsNull,
@@ -41,6 +42,7 @@ export {
 	Available,
 	availableAfter,
 	availableAlone,
+	AvailableIn,
 	availableOn,
 	stateAvailability,
 	type ActionOf,
@@ -56,8 +58,25 @@ export { Metric } from './metric.ts';
 export { Panel, type AnyPanel } from './panel.ts';
 export { PRODUCT_NAME } from './product-name.ts';
 export type { FieldOf, RecordOf, RecordSchema } from './record.ts';
-export { actionsOf, mayRead, Resource, type AnyResource } from './resource.ts';
-export type { Command, Denied, Query, Rejected, RejectionsOf, Right } from './right.ts';
+export {
+	actionsOf,
+	mayRead,
+	nounOf,
+	Resource,
+	type AnyResource,
+	type Noun,
+	type ResourceClass
+} from './resource.ts';
+export type {
+	Command,
+	Denied,
+	Query,
+	Rejected,
+	RejectionsOf,
+	Right,
+	RightPair,
+	RightsOf
+} from './right.ts';
 export { printShapeLines, shapeFor, shapeLines, shapeOf, type Shape } from './shape.ts';
 export {
 	HistoryEntry,

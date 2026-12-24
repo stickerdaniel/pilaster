@@ -15,6 +15,22 @@ const thisYear = format({ ...DAY, ...CLOCK });
 const day = format({ dateStyle: 'short' });
 const year = format({ year: 'numeric' });
 
+const dayIn = (options: Intl.DateTimeFormatOptions) => {
+	const formatter = new Intl.DateTimeFormat('en', { ...options, timeZone: 'UTC' });
+	return (value: string) => {
+		const at = Date.parse(`${value}T00:00:00Z`);
+		return Number.isNaN(at) ? value : formatter.format(at);
+	};
+};
+
+export const mediumDay = dayIn({ dateStyle: 'medium' });
+export const fullDay = dayIn({ weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+
+export const dayOf = (text: string) => {
+	const at = Date.parse(`${text}T00:00:00Z`);
+	return /^\d{4}-\d\d-\d\d$/.test(text) && !Number.isNaN(at) ? text : undefined;
+};
+
 export const isSameDay = (one: number, other: number) => day(one) === day(other);
 
 export const pastTime = (at: number, now: number) =>

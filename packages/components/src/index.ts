@@ -9,8 +9,9 @@ export { Combobox } from './shadcn/combobox.ts';
 export { AlertDialog, Dialog, DialogContent, type DialogParts } from './shadcn/dialog.ts';
 export { Drawer, DrawerContent, DrawerHandle } from './shadcn/drawer.ts';
 export { DropdownMenu } from './shadcn/dropdown-menu.ts';
-export { Field, FieldNotes, leftOf, noteOf } from './shadcn/field.ts';
+export { Field, FieldNotes, leftOf, noteOf, type Remedy } from './shadcn/field.ts';
 export {
+	ArchiveIcon,
 	ArrowDownIcon,
 	ArrowUpDownIcon,
 	ArrowUpIcon,
@@ -30,6 +31,7 @@ export {
 	ServerCogIcon,
 	Table2Icon,
 	Trash2Icon,
+	WrenchIcon,
 	XIcon,
 	type IconData
 } from './shadcn/icon.ts';

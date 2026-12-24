@@ -2,6 +2,11 @@ import type { Html } from 'effect/ui/html';
 
 export type IconData = ReadonlyArray<readonly [string, Readonly<Record<string, string>>]>;
 
+export const ArchiveIcon: IconData = [
+	['rect', { x: '2', y: '3', width: '20', height: '5', rx: '1' }],
+	['path', { d: 'M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8' }],
+	['path', { d: 'M10 12h4' }]
+];
 export const ArrowDownIcon: IconData = [
 	['path', { d: 'M12 5v14' }],
 	['path', { d: 'm19 12-7 7-7-7' }]
@@ -120,6 +125,14 @@ export const Trash2Icon: IconData = [
 	['path', { d: 'M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6' }],
 	['path', { d: 'M3 6h18' }],
 	['path', { d: 'M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2' }]
+];
+export const WrenchIcon: IconData = [
+	[
+		'path',
+		{
+			d: 'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z'
+		}
+	]
 ];
 export const XIcon: IconData = [
 	['path', { d: 'M18 6 6 18' }],

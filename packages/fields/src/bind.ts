@@ -15,6 +15,7 @@ import {
 	type Mistake,
 	type RecordOf
 } from '#repo/core';
+import type { Remedy } from '#repo/components';
 import type { ReadChoices } from './choices.ts';
 import type { FieldType, Filtered, Note } from './type.ts';
 
@@ -46,6 +47,7 @@ interface Entry<Msg> extends Note {
 	readonly readOnly?: boolean;
 	readonly busy?: boolean;
 	readonly autofocus?: boolean;
+	readonly remedy?: Remedy<Msg> | undefined;
 	readonly onChange: (draft: string, label?: string) => Msg;
 }
 

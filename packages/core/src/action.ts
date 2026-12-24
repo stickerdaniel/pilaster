@@ -61,9 +61,14 @@ export type Asked<C extends Command, G> = Partial<
 >;
 type AskedField<C extends Command, G> = Extract<keyof Asked<C, G>, string>;
 
+interface Rejected {
+	readonly _tag: string;
+}
+
 export interface About {
 	readonly label: (field: string, id: string) => string;
 	readonly now: number;
+	readonly shown: (field: string, value: unknown) => string;
 }
 
 type Details<Rejection> = Exclude<keyof Rejection, '_tag' | keyof Cause.YieldableError>;
@@ -94,7 +99,7 @@ interface ActionOptions<
 	R extends Right,
 	S extends RecordSchema | undefined,
 	G,
-	B extends string
+	B extends Rejected
 > {
 	readonly command: C;
 	readonly right: R & Carries<C, R>;
@@ -111,9 +116,10 @@ interface ActionOptions<
 	readonly when?: {
 		readonly [F in FieldOf<S>]?: ReadonlyArray<RecordOf<S>[F & keyof RecordOf<S>]>;
 	};
-	readonly blockedBy?: readonly B[];
+	readonly blockedBy?: { blockedBy(record: RecordOf<S>): B | undefined }['blockedBy'];
 	readonly sets?: ChangeOf<S>;
 	readonly removes?: boolean;
+	readonly archives?: boolean;
 	readonly saves?: { saves(reply: ReplyOf<C>): SavedOf<S> | null }['saves'];
 	readonly done?: string;
 	readonly text?: { text(record: RecordOf<S>, label: Label<S>): string }['text'];
@@ -143,9 +149,10 @@ export interface AnyAction {
 	readonly sections: Readonly<Record<string, readonly string[]>>;
 	readonly shape: Shape | 'auto' | undefined;
 	readonly when: { readonly [field in string]?: readonly unknown[] };
-	readonly blockedBy: readonly string[];
+	readonly blockedBy: ((record: never) => Rejected | undefined) | undefined;
 	readonly sets: object;
 	readonly removes: boolean;
+	readonly archives: boolean;
 	readonly saves: ((reply: never) => { readonly id: string } | null) | undefined;
 	readonly done: string | undefined;
 	readonly text: ((record: never, label: never) => string) | undefined;
@@ -158,7 +165,7 @@ interface ActionClass<
 	R extends Right,
 	S extends RecordSchema | undefined,
 	G extends AnyAction['given'],
-	B extends string
+	B extends Rejected
 > extends AnyAction {
 	new (_: never): object;
 	readonly actionName: Name;
@@ -166,7 +173,7 @@ interface ActionClass<
 	readonly right: R;
 	readonly on: S;
 	readonly given: G;
-	readonly blockedBy: readonly B[];
+	readonly blockedBy: ((record: RecordOf<S>) => B | undefined) | undefined;
 	readonly sets: ChangeOf<S>;
 	readonly text: ((record: RecordOf<S>, label: Label<S>) => string) | undefined;
 }
@@ -177,7 +184,7 @@ export const Action = <
 	R extends Right = never,
 	S extends RecordSchema | undefined = undefined,
 	const G extends GivenFor<C, S> = Record<never, never>,
-	const B extends RejectionOf<C>['_tag'] = never
+	B extends RejectionOf<C> = never
 >(
 	actionName: Name,
 	options: ActionOptions<C, R, S, G, B>
@@ -198,9 +205,10 @@ export const Action = <
 		sections: options.sections ?? {},
 		shape: options.shape,
 		when: options.when ?? {},
-		blockedBy: options.blockedBy ?? [],
+		blockedBy: options.blockedBy,
 		sets: (options.sets ?? {}) as ChangeOf<S>,
 		removes: options.removes ?? false,
+		archives: options.archives ?? false,
 		saves: options.saves,
 		done: options.done,
 		text: options.text,
@@ -346,18 +354,14 @@ export const refusedInputs = (action: AnyAction, { issue }: Schema.SchemaError) 
 	);
 };
 
-interface Rejected {
-	readonly _tag: string;
-}
-
 const refusedAt = (action: AnyAction, rejection: Rejected) => {
 	const at = action.refusals[rejection._tag]?.at ?? [];
 	return typeof at === 'function' ? at(rejection as never) : at;
 };
 
 export const refusalText = (action: AnyAction, rejection: Rejected, about: Partial<About> = {}) => {
-	const { label = (_, id) => id, now = Date.now() } = about;
-	const text = action.refusals[rejection._tag]?.text(rejection as never, { label, now });
+	const { label = (_, id) => id, now = Date.now(), shown = (_, value) => String(value) } = about;
+	const text = action.refusals[rejection._tag]?.text(rejection as never, { label, now, shown });
 	return { at: refusedAt(action, rejection), text: text ?? wordsOf(rejection._tag) };
 };
 

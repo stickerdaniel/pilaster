@@ -10,8 +10,11 @@ import type { FieldOf, RecordOf } from './record.ts';
 import type { AnyResource } from './resource.ts';
 import type { Command, Denied, Rejected, RejectionsOf } from './right.ts';
 
+type Shown<Values extends { readonly id: string }> = Pick<Values, 'id'> & Partial<Values>;
+
 export interface Row<R extends AnyResource> {
-	readonly record: RecordOf<R['schema']>;
+	readonly record: Shown<RecordOf<R['schema']>>;
+	readonly withheld?: ReadonlyArray<FieldOf<R['schema']>>;
 	readonly labels: { readonly [Field in FieldOf<R['schema']>]?: string };
 	readonly available: AvailableOn<R>;
 }
@@ -82,7 +85,7 @@ export interface Source<R extends AnyResource> {
 	readonly get: (id: string) => Effect.Effect<Option.Option<Found<R>>, ReadFailure<R, 'record'>>;
 	readonly watch?: (
 		id: string,
-		known?: RecordOf<R['schema']>
+		known?: Found<R>
 	) => Stream.Stream<Option.Option<Found<R>>, ReadFailure<R, 'record'>>;
 	readonly available: Effect.Effect<AvailableAlone<R>, ReadFailure<R, 'available'>>;
 	readonly choices: (

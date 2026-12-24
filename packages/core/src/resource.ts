@@ -112,7 +112,7 @@ export interface AnyResource {
 	readonly access: { readonly [field in string]?: Rule<never, never> };
 }
 
-interface ResourceClass<
+export interface ResourceClass<
 	Name extends string,
 	S extends RecordSchema,
 	R,
@@ -145,7 +145,7 @@ interface ResourceClass<
 
 type SortedBy<S, O> = [O] extends [never] ? 'id' & FieldOf<S> : O;
 
-const nounOf = (resourceName: string): Noun => {
+export const nounOf = (resourceName: string): Noun => {
 	const other = wordsOf(resourceName).toLowerCase();
 	return { one: singularOf(other), other };
 };
