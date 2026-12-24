@@ -20,6 +20,7 @@ import {
 	type Availability,
 	type Choices,
 	type RecordOf,
+	type ScreenCase,
 	type Source
 } from '#repo/core';
 import type { Case, Described } from './case.ts';
@@ -205,8 +206,8 @@ const collectAll = Effect.fn(function* <E, R>(panel: AnyPanel, collecting: AnyCo
 				on: 'list' | 'detail' | AnyAction,
 				values: object,
 				available: Offers,
-				choices: Readonly<Record<string, Choices>> = {}
-			) => screenOf(panel, resource, { on, person, values, available, choices } as never);
+				more: Pick<ScreenCase<AnyResource>, 'choices' | 'records'> = {}
+			) => screenOf(panel, resource, { on, person, values, available, ...more } as never);
 
 			const [sort = 'id'] = seenBy(resource, person).sorts;
 			const rows = yield* answered(`The list of ${resourceName}`, everyRow(source, sort));
@@ -215,7 +216,11 @@ const collectAll = Effect.fn(function* <E, R>(panel: AnyPanel, collecting: AnyCo
 			const list = { operation: 'list', name: null } as const;
 			add(
 				{ ...list, state: null },
-				Result.map(rows, () => screen('list', {}, aloneOffers))
+				Result.map(rows, (rows) => {
+					const by = { by: sort, descending: false };
+					const records = { ids: [...rows.keys()], all: true, sort: by };
+					return screen('list', {}, aloneOffers, { records });
+				})
 			);
 
 			const actions = actionsOf(resource);
@@ -243,7 +248,7 @@ const collectAll = Effect.fn(function* <E, R>(panel: AnyPanel, collecting: AnyCo
 						: {};
 					add(
 						{ ...at, inputs: typed as Case['inputs'] },
-						Result.map(values, (values) => screen(action, values, {}, choices))
+						Result.map(values, (values) => screen(action, values, {}, { choices }))
 					);
 				}
 				for (const typed of sent) {

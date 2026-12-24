@@ -7,6 +7,7 @@ import {
 	caseOf,
 	described,
 	field,
+	records,
 	refused,
 	saved,
 	screen,
@@ -129,6 +130,42 @@ test.each<[string, Description, Description, string[][]]>([
 		[
 			['lens Late: action Close', 'runs', 'absent', 'closes'],
 			['action Close', 'absent', 'runs', 'opens']
+		]
+	],
+	[
+		'records that only one side lists',
+		screen({ records: records(['1', '2', '3']) }),
+		screen({ records: records(['1', '3', '4']) }),
+		[
+			['record 2', 'listed', 'not listed', 'closes'],
+			['record 4', 'not listed', 'listed', 'opens']
+		]
+	],
+	[
+		'records in another order under one sorting',
+		screen({ records: records(['1', '2', '3', '4']) }),
+		screen({ records: records(['1', '3', '2', '4']) }),
+		[['order of the records', '2, 3', '3, 2']]
+	],
+	[
+		'another sorting, which explains the order',
+		screen({ records: records(['1', '2']) }),
+		screen({ records: records(['2', '1'], { sort: { by: 'fee', descending: true } }) }),
+		[['sorting of the records', 'copies ascending', 'fee descending']]
+	],
+	[
+		'two lists that are cut short, also where they name the same',
+		screen({ records: records(['1', '2'], { all: false }) }),
+		screen({ records: records(['1', '2'], { all: false }) }),
+		[['records named by the list', 'only the first 2', 'only the first 2', 'unknown']]
+	],
+	[
+		'a record that a list cut short leaves out',
+		screen({ records: records(['1'], { all: false }) }),
+		screen({ records: records(['1', '2']) }),
+		[
+			['record 2', 'not named', 'listed', 'opens'],
+			['records named by the list', 'only the first 1', 'all', 'unknown']
 		]
 	],
 	[
@@ -263,6 +300,20 @@ test('both sides are held against the written right, also where they agree', () 
 		{ place: 'field note', right: 'open', old: 'below', new: 'below' },
 		{ place: 'lens Late: action Close', right: 'does not run', old: 'beyond' }
 	]);
+	const lists = (...ids: readonly string[]) => screen({ records: records(ids) });
+	const own = { allows: true, records: ['1', '2'] };
+	expect(breaches(lists('1', '2'), lists('2', '1'), own)).toMatchObject([
+		{ place: 'order of the records' }
+	]);
+	expect(breaches(lists('1', '3'), lists('1', '3'), own)).toEqual([
+		{ place: 'record 3', right: 'not listed', old: 'beyond', new: 'beyond' },
+		{ place: 'record 2', right: 'listed', old: 'below', new: 'below' }
+	]);
+	expect(breaches(refused(), lists('1', '2', '3'), own)).toEqual([
+		{ place: 'access', right: 'allowed', old: 'below' },
+		{ place: 'record 3', right: 'not listed', new: 'beyond' }
+	]);
+	expect(breaches(lists('1'), lists('1'), { allows: true, records: [] })).toHaveLength(1);
 	expect(
 		breaches(refused(), screen({ actions: [close] }), {
 			allows: true,
@@ -362,6 +413,9 @@ test('a description that does not fit names its case and the place', () => {
 	const problemOf = (now: unknown) => problemsIn({ old: [good], new: [now] }).at(-1);
 	expect(problemOf(entry({ right: { allows: true } }))).toMatch(/^the new admin, right: /);
 	expect(problemOf({ case: caseOf() })).toMatch(/^the new admin, description: /);
+	expect(problemOf(entry({ description: { ...lend, records: null } }))).toBe(
+		'the new admin, description.records: a list without a state names the records it holds'
+	);
 	expect(problemOf(entry({ description: saved() }))).toBe(
 		'the new admin, description: says Loans create Lend, the case says Loans list'
 	);

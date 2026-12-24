@@ -33,7 +33,25 @@ const operationOf = ({ operation, name, sent, inputs }: Case) => {
 	return typed.length > 0 ? `${base} with ${typed.join(', ')}` : base;
 };
 
-const instantOf = ({ clock }: Case) => new Date(clock).toISOString();
+const instantOf = ({ clock }: Pick<Case, 'clock'>) => {
+	const at = new Date(clock);
+	const precision: Intl.DateTimeFormatOptions = {
+		...(at.getTime() % 60_000 !== 0 && { second: '2-digit' }),
+		...(at.getTime() % 1000 !== 0 && { fractionalSecondDigits: 3 })
+	};
+	return new Intl.DateTimeFormat('en-US', {
+		year: 'numeric',
+		month: 'short',
+		day: 'numeric',
+		hour: 'numeric',
+		minute: '2-digit',
+		...precision,
+		timeZone: 'UTC',
+		timeZoneName: 'short'
+	})
+		.format(at)
+		.replaceAll('\u202f', ' ');
+};
 
 const badgesOf = ({ effects, breaches }: Judged): readonly Badge[] => {
 	const badges: Badge[] = [];
@@ -41,18 +59,21 @@ const badgesOf = ({ effects, breaches }: Judged): readonly Badge[] => {
 	if (breaches.new === 'below') badges.push({ text: 'Below the right', tone: 'closes' });
 	if (effects.includes('opens')) badges.push({ text: 'Opens', tone: 'opens' });
 	if (effects.includes('closes')) badges.push({ text: 'Closes', tone: 'closes' });
+	if (effects.includes('unknown')) badges.push({ text: 'Unknown', tone: 'closes' });
 	return badges.length > 0 ? badges : [{ text: 'Changes', tone: 'plain' }];
 };
 
 const weightOf = ({ effects, breaches }: Judged) => {
 	if (breaches.new === 'beyond') return 0;
 	if (effects.includes('opens')) return 1;
-	return effects.includes('closes') || breaches.new ? 2 : 3;
+	return effects.length > 0 || breaches.new ? 2 : 3;
 };
 
 const casesOf = ({ cases }: Explanation) =>
 	Object.entries(cases)
-		.map(([key, value]) => `${key} ${textOf(value)}`)
+		.map(([key, value]) =>
+			key === 'clock' ? `clock ${instantOf({ clock: String(value) })}` : `${key} ${textOf(value)}`
+		)
 		.join(', ') || 'every case';
 
 export const tablesOf = ({ results, unread, stale }: Run): readonly Table[] => {
@@ -106,7 +127,7 @@ export const tablesOf = ({ results, unread, stale }: Run): readonly Table[] => {
 	return [
 		differenceTable(
 			'Open differences',
-			'Opens: a person sees or may do more than before. Closes: less. Nobody has explained these, or the new admin breaks the written right.',
+			'Opens: a person sees or may do more than before. Closes: less. Unknown: a list is cut short. Nobody has explained these, or the new admin breaks the written right.',
 			true
 		),
 		{
@@ -179,7 +200,7 @@ export const countsIn = ({ counts, results }: Run) => {
 			counted(counts.cases, 'case'),
 			`${counts.same} the same, ${counts.refused} of them refused on both sides`,
 			`${counts.withRight} with a written right`,
-			...(clock && others.length === 0 ? [`Clock at ${clock}`] : [])
+			...(clock && others.length === 0 ? [`Clock set to ${clock}`] : [])
 		]
 	};
 };

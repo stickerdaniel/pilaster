@@ -67,7 +67,8 @@ const set: FixtureSet = {
 		booking('2', 'confirmed'),
 		booking('3', 'declined'),
 		booking('4', 'canceled'),
-		booking('5', 'requested', office)
+		booking('5', 'requested', office),
+		booking('6', 'confirmed', manager)
 	]
 };
 
@@ -89,6 +90,14 @@ const sourcesOver = Effect.fn(function* (url: string, person: string) {
 	} satisfies SourcesOf<typeof DemoAdmin>;
 });
 
+const PERSONS: Readonly<Record<string, typeof office>> = {
+	Office: office,
+	Reception: reception,
+	Member: member
+};
+
+export const justMember = { Member: member };
+
 const BOOKING_STATES: Readonly<Record<string, string>> = {
 	requested: '1',
 	confirmed: '2',
@@ -98,13 +107,14 @@ const BOOKING_STATES: Readonly<Record<string, string>> = {
 };
 
 export const demoCases = ({
+	persons = PERSONS,
 	bookingStates = BOOKING_STATES,
 	server = Effect.map(startDemo(set), ({ url }) => url)
 } = {}) =>
 	Effect.scoped(
 		collect(DemoAdmin, {
 			clock: new Date(NOON).toISOString(),
-			persons: { Office: office, Reception: reception, Member: member },
+			persons,
 			seesAll: office,
 			start: Effect.map(
 				server,

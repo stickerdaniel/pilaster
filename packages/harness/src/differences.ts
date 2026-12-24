@@ -10,7 +10,7 @@ export interface Difference {
 	readonly new: string;
 	readonly right: string | null;
 	readonly breaches: { readonly [side in Side]?: Breach };
-	readonly effects: ReadonlyArray<'opens' | 'closes'>;
+	readonly effects: ReadonlyArray<'opens' | 'closes' | 'unknown'>;
 }
 
 interface Value {
@@ -110,6 +110,57 @@ const offered = (kind: string, all: string, old: readonly string[], now: readonl
 	];
 };
 
+const recordsOf = (description: Description) =>
+	description._tag === 'Screen' ? description.records : null;
+
+const recordNamesIn = (description: Description) => listed(recordsOf(description)?.ids ?? []);
+
+const LISTED: Value = { text: 'listed', level: 1 };
+const UNLISTED: Value = { text: 'not listed', level: 0 };
+
+const listedIn = (description: Description, id: string): Value => {
+	if (recordNamesIn(description).includes(id)) return LISTED;
+	return recordsOf(description)?.all === false ? { text: 'not named', level: 0 } : UNLISTED;
+};
+
+const recordDifferences = (old: Description, now: Description, right: Right) => {
+	const allowed = right.records && listed(right.records);
+	const ids = new Set([...recordNamesIn(old), ...recordNamesIn(now), ...(allowed ?? [])]);
+	return [...ids].flatMap((id) =>
+		weigh(
+			`record ${id}`,
+			listedIn(old, id),
+			listedIn(now, id),
+			allowed && (allowed.includes(id) ? LISTED : UNLISTED)
+		)
+	);
+};
+
+const listDifferences = (old: Screen, now: Screen): readonly Difference[] => {
+	const [before, after] = [old.records, now.records];
+	const wholeness = (records: Screen['records']) =>
+		records?.all === false ? `only the first ${records.ids.length}` : 'all';
+	const sorting = (records: Screen['records']) =>
+		records?.sort
+			? `${records.sort.by} ${records.sort.descending ? 'descending' : 'ascending'}`
+			: 'its own';
+	const cut = {
+		place: 'records named by the list',
+		old: wholeness(before),
+		new: wholeness(after),
+		right: null,
+		breaches: {},
+		effects: ['unknown']
+	} as const;
+	const sorted =
+		before && after ? changed('sorting of the records', sorting(before), sorting(after)) : [];
+	return [
+		...(before?.all === false || after?.all === false ? [cut] : []),
+		...sorted,
+		...(sorted.length > 0 ? [] : orderOf('records', recordNamesIn(old), recordNamesIn(now)))
+	];
+};
+
 const fieldsOf = (description: Description) =>
 	numbered(
 		description._tag === 'Screen'
@@ -203,6 +254,8 @@ const actionDifferences = (old: Screen, now: Screen, rights: Values) => {
 };
 
 const screenDifferences = (old: Screen, now: Screen, right: Right) => [
+	...recordDifferences(old, now, right),
+	...listDifferences(old, now),
 	...fieldDifferences(old, now, fieldRights(right)),
 	...actionDifferences(old, now, actionRights(right)),
 	...offered('filter', 'filters', old.filters, now.filters),
@@ -266,7 +319,8 @@ const breachesOfTheShown = (old: Description, now: Description, right: Right) =>
 		),
 		...namesIn(actions).flatMap((place) =>
 			weigh(place, action(old, place), action(now, place), actions.get(place))
-		)
+		),
+		...(right.records ? recordDifferences(old, now, right) : [])
 	].filter(({ breaches }) => breaches[shown]);
 };
 

@@ -90,6 +90,9 @@ const misplaced = (asked: Case, { _tag, ...described }: Description) => {
 		[resource, operation, name].filter((part) => part !== null).join(' ');
 	if (placeOf(asked) !== placeOf(described))
 		return [`description: says ${placeOf(described)}, the case says ${placeOf(asked)}`];
+	const isList = asked.operation === 'list' || asked.operation === 'lens';
+	if (isList && asked.state === null && 'records' in described && described.records === null)
+		return ['description.records: a list without a state names the records it holds'];
 	if (_tag === 'Refused' || (_tag === 'Answered') === asked.sent) return [];
 	return [
 		asked.sent

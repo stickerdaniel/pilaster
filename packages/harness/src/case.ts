@@ -26,6 +26,7 @@ export type Described = typeof Described.Type;
 export const Right = Schema.Struct({
 	allows: Schema.Boolean,
 	fields: Schema.optionalKey(Schema.Record(Schema.String, Access)),
+	records: Schema.optionalKey(Schema.Array(Schema.String)),
 	actions: Schema.optionalKey(
 		Schema.Array(
 			Schema.Struct({

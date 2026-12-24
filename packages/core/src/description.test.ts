@@ -64,6 +64,15 @@ test('a form follows the person and the typed values', () => {
 	]);
 });
 
+test('a list says which records it holds, and a form holds none', () => {
+	const records = { ids: ['2', '1'], all: true, sort: { by: 'copies', descending: true } };
+	const asked = { person: staff, values: {}, records };
+	const screens = ['list' as const, Loans.create].map((on) =>
+		Admin.screenOf(Lending, Loans, { ...asked, on })
+	);
+	expect(screens).toMatchObject([{ records }, { records: null }]);
+});
+
 test('an action the source says nothing about is absent', () => {
 	const screen = Admin.screenOf(Lending, Loans, { on: 'list', person: staff, values: {} });
 	expect(screen).toMatchObject({ actions: [{ name: 'Lend', availability: 'absent' }] });

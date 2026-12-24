@@ -1,8 +1,15 @@
 import * as Effect from 'effect/Effect';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import type { Description } from '#repo/core';
 import { compare, type Described } from '#repo/harness';
-import { demoCases } from './testing/cases.ts';
+import { demoCases, justMember } from './testing/cases.ts';
+
+const rule = vi.hoisted(() => ({ dropped: false }));
+
+vi.mock(import('./acting.ts'), async (original) => {
+	const acting = await original();
+	return { ...acting, sees: (...asked) => rule.dropped || acting.sees(...asked) };
+});
 
 const cases = await Effect.runPromise(demoCases());
 
@@ -166,6 +173,46 @@ const confirmed = caseWith({
 	operation: 'detail',
 	person: 'Reception',
 	state: 'confirmed'
+});
+
+test('a list names the records of the person, and the ones of others open when the rule is dropped', async () => {
+	const ids = ['Office', 'Reception', 'Member'].map(
+		(person) => screenOf(caseWith({ resource: 'Bookings', operation: 'list', person })).records?.ids
+	);
+	const [own, every] = [
+		['1', '2', '3', '4'],
+		['1', '2', '3', '4', '5', '6']
+	];
+	expect(ids).toEqual([every, every, own]);
+
+	rule.dropped = true;
+	const open = await Effect.runPromise(demoCases({ persons: justMember })).finally(() => {
+		rule.dropped = false;
+	});
+	const before = cases.filter(({ case: { person } }) => person === 'Member');
+	const inLists = (run: ReturnType<typeof compare>) =>
+		run.results.flatMap(({ case: { resource, operation, state }, differences }) =>
+			operation === 'list' && state === null
+				? differences.map(({ place, old, new: now, effects, breaches }) => [
+						resource,
+						place,
+						old,
+						now,
+						...effects,
+						breaches.new
+					])
+				: []
+		);
+	const right = { allows: true, records: own };
+	const rights = [{ case: list.case, right }];
+	expect(inLists(compare({ old: before, new: open, cases: rights }))).toEqual([
+		['Bookings', 'record 5', 'not listed', 'listed', 'opens', 'beyond'],
+		['Bookings', 'record 6', 'not listed', 'listed', 'opens', 'beyond']
+	]);
+	expect(inLists(compare({ old: open, new: open, cases: rights }))).toEqual([
+		['Bookings', 'record 5', 'listed', 'listed', 'beyond'],
+		['Bookings', 'record 6', 'listed', 'listed', 'beyond']
+	]);
 });
 
 test('fault 1: an action without a record is open to a person without the right, on both sides', () => {

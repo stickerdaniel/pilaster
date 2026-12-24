@@ -34,6 +34,12 @@ const Offered = Schema.Struct({
 	lens: Schema.NullOr(Name)
 });
 
+const Listed = Schema.Struct({
+	ids: Names,
+	all: Schema.Boolean,
+	sort: Schema.NullOr(Schema.Struct({ by: Name, descending: Schema.Boolean }))
+});
+
 const Refers = Schema.Struct({ resource: Name, id: Schema.String });
 
 export const Response = Schema.Struct({
@@ -52,7 +58,8 @@ export const Description = Schema.TaggedUnion({
 		actions: Schema.Array(Offered),
 		filters: Names,
 		lenses: Names,
-		metrics: Names
+		metrics: Names,
+		records: Schema.NullOr(Listed)
 	},
 	Answered: {
 		...place,
@@ -76,6 +83,7 @@ export interface ScreenCase<R extends AnyResource> extends Viewed<
 	readonly on: 'list' | 'detail' | AnyAction;
 	readonly available?: { readonly [action in string]?: Availability };
 	readonly choices?: { readonly [field in string]?: Choices };
+	readonly records?: typeof Listed.Type;
 }
 
 const placedIn = ({ sections }: AnyAction, id: string) =>
@@ -84,7 +92,7 @@ const placedIn = ({ sections }: AnyAction, id: string) =>
 export const screenOf = <R extends AnyResource>(
 	panel: AnyPanel,
 	resource: R,
-	{ on, person, values, available = {}, choices = {} }: ScreenCase<R>
+	{ on, person, values, available = {}, choices = {}, records }: ScreenCase<R>
 ): Description => {
 	const seen = seenBy(resource, person);
 	const read = (id: string) => fieldOf(id, resource.schema.fields[id] ?? Schema.Never);
@@ -123,7 +131,7 @@ export const screenOf = <R extends AnyResource>(
 		} as const;
 	};
 
-	const place = { resource: resource.resourceName, name: null, lenses: [] };
+	const place = { resource: resource.resourceName, name: null, lenses: [], records: null };
 	if (on === 'list')
 		return Description.cases.Screen.make({
 			...place,
@@ -131,7 +139,8 @@ export const screenOf = <R extends AnyResource>(
 			fields: resource.list.flatMap((id) => show(read(id), 'column', false)),
 			actions: actionsOf(resource).map(offered),
 			filters: seen.filters,
-			metrics: resource.metrics.map(({ metricName }) => metricName)
+			metrics: resource.metrics.map(({ metricName }) => metricName),
+			records: records ?? null
 		});
 	if (on === 'detail')
 		return Description.cases.Screen.make({
