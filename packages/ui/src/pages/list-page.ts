@@ -6,7 +6,13 @@ import * as Stream from 'effect/Stream';
 import { Command, Head, type Query, Router, Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Button, ClippedText, DropdownMenu, Icon, PlusIcon, XIcon } from '#repo/components';
-import { listingOf, PageSize, type Address, type AnyResource } from '#repo/core';
+import {
+	listingOf,
+	PageSize,
+	type Address,
+	type AnyResource,
+	type AvailableAlone
+} from '#repo/core';
 import { changesAfter, isBehind } from '../action/changes.ts';
 import { FocusIfLost } from '../focus.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
@@ -25,12 +31,17 @@ import { BLOCKED, HEADING, itemOf, message } from './parts.ts';
 import { RouteValue, type AnyRoutes } from './routes.ts';
 import { applySaved, SavedChange } from './saved.ts';
 
+const Alone = Schema.Json as unknown as Schema.Codec<AvailableAlone<AnyResource>, unknown>;
+
 export const ListProps = Schema.Struct({
 	route: RouteValue,
 	saved: Schema.Array(SavedChange),
 	landings: Schema.Int,
-	person: Schema.String
+	person: Schema.String,
+	available: Schema.NullOr(Alone)
 });
+
+type ListProps = typeof ListProps.Type;
 
 const ListMessage = UiSchema.TaggedEnum({
 	Typed: { text: Schema.String },
@@ -119,7 +130,8 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				cell: (h, row, now) => {
 					const { record, labels } = row;
 					const values = valuesOf(record);
-					if (kit.accessOf(id, person, values) === 'hidden') return ClippedText(h, '');
+					if (kit.accessOf(id, person, values) === 'hidden')
+						return ClippedText(h, index === 0 ? record.id : '');
 					const [value, label] = [values[id], labelsOf({ labels })[id]];
 					return own
 						? own(h, { value, label, record: values, now })
@@ -135,7 +147,39 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		});
 	};
 
-	return Html.component({
+	const pageAt = ({ route, person }: ListProps) =>
+		kit.mayOpen(person, 'list')
+			? { listing: listingIn(route, person), cursor: positionIn(route).cursor }
+			: undefined;
+
+	const neighboursOf = ({ route, person }: ListProps, shown: PageResult) =>
+		Option.match(AsyncResult.value(shown), {
+			onNone: () => [],
+			onSome: (page) => {
+				const position = positionIn(route);
+				const listing = listingIn(route, person);
+				return [
+					...(position.page > 1 ? [pageBefore(position, page).cursor] : []),
+					...(page.next ? [page.next] : [])
+				].map((cursor) => ({ listing, cursor }));
+			}
+		});
+
+	const ListAhead = Html.component({
+		name: `${resourceName}List`,
+		props: ListProps,
+		model: Schema.Null,
+		message: Schema.Never,
+		queries: {
+			page: { query: queries.ReadPage, args: ({ props }) => pageAt(props) },
+			neighbours: {
+				queryMany: queries.ReadPage,
+				args: ({ props, queries }) => neighboursOf(props, queries.page)
+			}
+		}
+	}).make({ init: () => null, update: {}, view: (h) => h.el('template') });
+
+	const ListPage = Html.component({
 		name: `${resourceName}List`,
 		props: ListProps,
 		model: Schema.Struct({
@@ -148,10 +192,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		queries: {
 			page: {
 				query: queries.ReadPage,
-				args: ({ props: { route, person } }) =>
-					kit.mayOpen(person, 'list')
-						? { listing: listingIn(route, person), cursor: positionIn(route).cursor }
-						: undefined,
+				args: ({ props }) => pageAt(props),
 				dropPrevious: true,
 				onChange: (result) =>
 					Option.exists(AsyncResult.error(result), ({ _tag }) => _tag === 'CursorRefused')
@@ -160,18 +201,8 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			},
 			neighbours: {
 				queryMany: queries.ReadPage,
-				args: ({ props: { route, person }, queries }) =>
-					Option.match(AsyncResult.value(queries.page), {
-						onNone: () => [],
-						onSome: (page) => {
-							const position = positionIn(route);
-							const listing = listingIn(route, person);
-							return [
-								...(position.page > 1 ? [pageBefore(position, page).cursor] : []),
-								...(page.next ? [page.next] : [])
-							].map((cursor) => ({ listing, cursor }));
-						}
-					})
+				args: ({ props, queries }) => neighboursOf(props, queries.page),
+				restore: false
 			},
 			total: {
 				query: queries.CountRecords,
@@ -187,10 +218,6 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				args: ({ props: { route, person } }) =>
 					kit.mayOpen(person, 'list') ? { listing: listingIn(route, person) } : undefined,
 				dropPrevious: true
-			},
-			available: {
-				query: queries.ReadAvailable,
-				args: ({ props: { person } }) => (kit.mayOpen(person, 'list') ? {} : undefined)
 			}
 		}
 	}).make({
@@ -262,7 +289,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		},
 		head: () => [Head.title(kit.title)],
 		view: (h, { typing }) => {
-			const { route, person, saved } = h.props;
+			const { route, person, saved, available } = h.props;
 			const address = addressOf(route);
 			const refusal = refusalIn(h.queries.page);
 			if (refusal === 'Denied' || !kit.mayOpen(person, 'list'))
@@ -271,7 +298,6 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			const seen = kit.seenBy(person);
 			const { filters, sort } = listingOf(seen, address);
 			const chosen = new Map<string, unknown>(Object.entries(filters));
-			const available = Option.getOrUndefined(AsyncResult.value(h.queries.available));
 			const create = available && kit.createOffer(available);
 			const alone = available ? kit.aloneOffers(available) : [];
 			const failed = AsyncResult.fail<unknown, Page<TableRow>>(refusal);
@@ -286,7 +312,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						position: positionIn(route),
 						pageSize: address.page_size,
 						pageSizes: PageSize.literals,
-						search: resource.search.length === 0 ? undefined : (typing ?? address.search),
+						search: seen.search.length === 0 ? undefined : (typing ?? address.search),
 						sort: `${sort.by}.${sort.descending ? 'desc' : 'asc'}`,
 						defaultSort: `${seen.sorts[0] ?? 'id'}.asc` as Sort<string>,
 						total: AsyncResult.value(h.queries.total),
@@ -341,33 +367,35 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 									.attr('title', create?.reason)
 									.children(Icon(h, PlusIcon), `New ${noun.one}`)
 						],
-						actions: (row, index) => {
-							const items = [
-								...kit.mainOffers(row.available),
-								...kit.otherOffers(row.available)
-							].map(itemOf);
-							const { id, record, labels, available } = row;
-							return (
-								items.length > 0 &&
-								DropdownMenu(h, {
-									key: `actions-${id}`,
-									props: {
-										label: `Actions for ${kit.titleOf(row)}`,
-										variant: 'ghost',
-										size: 'icon-sm',
-										items
-									},
-									onEmit: {
-										Picked: ({ value }) =>
-											ListMessage.PickedAction({
-												action: value,
-												row: { record, labels, available },
-												index
-											})
-									}
-								})
-							);
-						},
+						actions:
+							kit.mayAct(person) &&
+							((row, index) => {
+								const items = [
+									...kit.mainOffers(row.available),
+									...kit.otherOffers(row.available)
+								].map(itemOf);
+								const { id, record, labels, available } = row;
+								return (
+									items.length > 0 &&
+									DropdownMenu(h, {
+										key: `actions-${id}`,
+										props: {
+											label: `Actions for ${kit.titleOf(row, person)}`,
+											variant: 'ghost',
+											size: 'icon-sm',
+											items
+										},
+										onEmit: {
+											Picked: ({ value }) =>
+												ListMessage.PickedAction({
+													action: value,
+													row: { record, labels, available },
+													index
+												})
+										}
+									})
+								);
+							}),
 						onSearch: (text) => ListMessage.Typed({ text }),
 						onSort: (sort) => ListMessage.PickedSort({ sort }),
 						onPageSize: (size) => ListMessage.PickedPageSize({ size }),
@@ -376,4 +404,6 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				);
 		}
 	});
+
+	return { ListPage, ListAhead };
 };

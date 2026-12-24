@@ -24,6 +24,8 @@ interface PagesOptions<P extends AnyPanel, T extends FieldTypes, Person, RIn> {
 	readonly views?: ViewsOf<P>;
 }
 
+const listInPlace = (page: unknown) => ({ ListPage: page, ListAhead: page }) as Partial<Desk>;
+
 export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 	panel: P,
 	{ title, fieldTypes, sources, person, holds, account, views }: PagesOptions<P, T, Person, RIn>
@@ -50,7 +52,8 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 				{
 					kit,
 					icon: own?.icon,
-					ListPage: (own?.list as Desk['ListPage'] | undefined) ?? listPageOf(kit, anyRoutes),
+					...listPageOf(kit, anyRoutes),
+					...(own?.list && listInPlace(own.list)),
 					RecordPage: (own?.record as Desk['RecordPage'] | undefined) ?? recordPageOf(kit),
 					Form: recordFormOf(kit)
 				}

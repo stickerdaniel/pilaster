@@ -21,7 +21,8 @@ import { SavedChange } from './saved.ts';
 export interface Desk {
 	readonly kit: Kit;
 	readonly icon: IconData | undefined;
-	readonly ListPage: ReturnType<typeof listPageOf>;
+	readonly ListPage: ReturnType<typeof listPageOf>['ListPage'];
+	readonly ListAhead: ReturnType<typeof listPageOf>['ListAhead'];
 	readonly RecordPage: ReturnType<typeof recordPageOf>;
 	readonly Form: ReturnType<typeof recordFormOf>;
 }
@@ -50,8 +51,6 @@ const NOTHING_ASKED = { open: false, turn: 0, action: null, row: null };
 
 const closed = (asked: typeof Asked.Type | null) => asked && { ...asked, open: false };
 
-const leaveSession = SignOut.make();
-
 export const appOf = (
 	{ title, account }: { readonly title: string; readonly account: (person: string) => Account },
 	routes: AnyRoutes,
@@ -74,7 +73,13 @@ export const appOf = (
 		listIsBefore: Schema.Boolean,
 		pageIsBefore: Schema.Boolean,
 		behind: Schema.NullOr(Schema.String),
-		form: Schema.Struct({ turn: Schema.Int, held: Schema.Boolean, closing: Schema.Boolean }),
+		form: Schema.Struct({
+			turn: Schema.Int,
+			jumps: Schema.Int,
+			held: Schema.Boolean,
+			closing: Schema.Boolean,
+			restored: Schema.Boolean
+		}),
 		asked: Schema.NullOr(Asked),
 		saved: Schema.Array(SavedChange),
 		landings: Schema.Int,
@@ -117,7 +122,13 @@ export const appOf = (
 			next: null,
 			slow: false,
 			form: isNewForm
-				? { turn: model.form.turn + 1, held: false, closing: false }
+				? {
+						turn: model.form.turn + 1,
+						jumps: model.form.jumps + (opensForm(model.place.route) ? 1 : 0),
+						held: false,
+						closing: false,
+						restored: false
+					}
 				: { ...model.form, closing: false },
 			asked: samePage(trail.page, model.page) && !isForm ? model.asked : closed(model.asked)
 		};
@@ -129,15 +140,26 @@ export const appOf = (
 		return result && { result, found: Option.getOrNull(AsyncResult.value(result)) };
 	};
 
-	const verdictOn = (results: Results, route: RouteValue): 'allowed' | 'refused' | undefined => {
+	const aloneAt = (results: Results, route: RouteValue) =>
+		Option.getOrNull(
+			AsyncResult.value(results[`available ${resourceIn(route)}`] as AvailableResult)
+		);
+
+	const verdictOn = (
+		results: Results,
+		route: RouteValue,
+		{ restored }: AppModel['form']
+	): 'allowed' | 'refused' | undefined => {
 		const kit = deskAt(route)?.kit;
 		if (!kit || !opensForm(route)) return undefined;
 		const row = foundAt(results, route);
 		const alone = results[`available ${kit.resource.resourceName}`] as AvailableResult;
-		if (refusalIn(row ? row.result : alone)) return 'refused';
-		const answer = Option.getOrUndefined<object | null>(
-			AsyncResult.value<object | null, unknown>(row ? row.result : alone)
-		);
+		const result: AsyncResult.AsyncResult<object | null, { readonly _tag: string }> = row
+			? row.result
+			: alone;
+		if (restored && result.waiting) return undefined;
+		if (refusalIn(result)) return 'refused';
+		const answer = Option.getOrUndefined(AsyncResult.value(result));
 		if (answer === undefined) return undefined;
 		const editable = row?.found?.removed ? undefined : row?.found?.available;
 		const offer = row ? editable && kit.updateOffer(editable) : answer && kit.createOffer(answer);
@@ -145,24 +167,26 @@ export const appOf = (
 	};
 
 	const showsForm = ({ place: { route }, form }: AppModel, results: Results) =>
-		opensForm(route) && !form.closing && (form.held || verdictOn(results, route) === 'allowed');
+		opensForm(route) &&
+		!form.closing &&
+		(form.held || (!form.restored && verdictOn(results, route, form) === 'allowed'));
 
-	const formTitle = (route: RouteValue, results: Results) => {
+	const formTitle = (route: RouteValue, results: Results, person: string) => {
 		const kit = deskAt(route)?.kit;
 		if (!kit || !opensForm(route)) return null;
 		if (spotOf(route)?.screen === 'new') return `New ${kit.noun.one}`;
 		const found = foundAt(results, route)?.found;
 		return found && kit.update && !found.removed
-			? surfaceTitle(kit.update, kit, kit.titleOf(found))
+			? surfaceTitle(kit.update, kit, kit.titleOf(found, person))
 			: null;
 	};
 
-	const pageTitle = ({ page, place: { route } }: AppModel, results: Results) => {
+	const pageTitle = ({ page, place: { route } }: AppModel, results: Results, person: string) => {
 		const kit = deskAt(page)?.kit;
 		if (!kit) return 'Page not found';
 		if (recordIn(page) === undefined) return kit.title;
 		const found = foundAt(results, route)?.found;
-		return found ? kit.titleOf(found) : kit.one;
+		return found ? kit.titleOf(found, person) : kit.one;
 	};
 
 	interface Current {
@@ -202,6 +226,7 @@ export const appOf = (
 		props: SignedInApp.props,
 		model: AppModel,
 		message: AppMessage,
+		restore: (model) => ({ ...model, form: { ...model.form, held: false, restored: true } }),
 		queries
 	}).make({
 		init: ($) => {
@@ -211,13 +236,13 @@ export const appOf = (
 				...navigation.start({ route, index }, person),
 				next: null,
 				slow: false,
-				form: { turn: 1, held: false, closing: false },
+				form: { turn: 1, jumps: 0, held: false, closing: false, restored: false },
 				asked: null,
 				saved: [],
 				landings: 0,
 				leaving: ''
 			};
-			if (route._tag === SIGN_OUT) return $.set(model).run(leaveSession);
+			if (route._tag === SIGN_OUT) return $.set(model).run(SignOut.make({ person }));
 			const visible = navigation.visible(route, person);
 			return sameRoute(visible, route) ? model : $.set(model).run(replaceWith(visible));
 		},
@@ -226,7 +251,7 @@ export const appOf = (
 				const { model } = $;
 				const { person } = $.props;
 				const { route } = place;
-				if (route._tag === SIGN_OUT) return $.run(leaveSession);
+				if (route._tag === SIGN_OUT) return $.run(SignOut.make({ person }));
 				const visible = navigation.visible(route, person);
 				if (!sameRoute(visible, route)) return $.set({ ...model, place }).run(replaceWith(visible));
 				if (!popped && navigation.waitsFor(route, model.place.route, person))
@@ -234,7 +259,7 @@ export const appOf = (
 						...model,
 						next: place,
 						slow: false,
-						leaving: model.next ? model.leaving : pageTitle(model, $.queries)
+						leaving: model.next ? model.leaving : pageTitle(model, $.queries, person)
 					});
 				const arrived = arrive(model, place, person);
 				return samePage(arrived.page, model.page) ? arrived : $.set(arrived).viewTransition();
@@ -301,7 +326,7 @@ export const appOf = (
 			}
 		},
 		subscriptions: ({ model: { place, next, slow, form }, queries, props: { person } }) => {
-			const verdict = !form.held && !form.closing && verdictOn(queries, place.route);
+			const verdict = !form.held && !form.closing && verdictOn(queries, place.route, form);
 			const found = foundAt(queries, place.route)?.found;
 			const spot = recordIn(place.route);
 			return [
@@ -317,7 +342,7 @@ export const appOf = (
 								const [desk, spot] = [deskAt(route), spotOf(route)];
 								const blank = { saved: [], landings: 0, person };
 								if (desk && spot?.screen === 'list')
-									return [Router.page(desk.ListPage, { ...blank, route })];
+									return [Router.page(desk.ListAhead, { ...blank, route, available: null })];
 								return desk && spot?.screen === 'record' && spot.id !== undefined
 									? [Router.page(desk.RecordPage, { ...blank, id: spot.id, covered: false })]
 									: [];
@@ -344,8 +369,8 @@ export const appOf = (
 					)
 			];
 		},
-		head: ({ model: { place }, queries }) => {
-			const form = formTitle(place.route, queries);
+		head: ({ model: { place }, queries, props: { person } }) => {
+			const form = formTitle(place.route, queries, person);
 			return [
 				Head.titleTemplate(titled),
 				HtmlHead.lang('en'),
@@ -381,7 +406,7 @@ export const appOf = (
 				if (spot.id === undefined)
 					return desk.ListPage(h, {
 						key,
-						props: { ...props, route: page },
+						props: { ...props, route: page, available: aloneAt(h.queries, page) },
 						onEmit: onEmit(spot.resource)
 					});
 				const action = asked?.open ? desk.kit.actionNamed(asked.action) : undefined;
@@ -417,7 +442,7 @@ export const appOf = (
 						}
 					}),
 					Form(h, {
-						key: `form ${resourceName}`,
+						key: `form ${resourceName} ${form.jumps}`,
 						props: {
 							open: isHere && editing,
 							turn: form.turn,
@@ -457,7 +482,7 @@ export const appOf = (
 										}
 									]
 								: [],
-						page: next ? leaving : pageTitle(model, h.queries),
+						page: next ? leaving : pageTitle(model, h.queries, person),
 						slow,
 						links: [...desks].flatMap(([resource, { kit, icon = Table2Icon }]) =>
 							kit.mayOpen(person, 'list')

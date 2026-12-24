@@ -26,6 +26,7 @@ import { applySaved, SavedChange } from './saved.ts';
 
 const RecordMessage = UiSchema.TaggedEnum({
 	ClickedAction: { action: Schema.String, row: AnyRow },
+	ToggledEntry: { entry: Schema.Int },
 	Landed: {}
 });
 type RecordMessage = typeof RecordMessage.Type;
@@ -59,6 +60,14 @@ const fieldRow = (h: H, title: string, wide: boolean, value: Contents[number]) =
 			h.dt.class('text-muted-foreground').children(title),
 			h.dd.class('min-w-0 text-pretty wrap-anywhere').children(value)
 		);
+
+const SHOWN = 60;
+
+const shortened = (text: string) => {
+	if (text.length <= SHOWN + 20) return text;
+	const end = text.lastIndexOf(' ', SHOWN);
+	return `${text.slice(0, end < SHOWN / 2 ? SHOWN : end)}...`;
+};
 
 const wideAmong = (fields: readonly AnyBoundField[]) => {
 	const wide = new Set<string>();
@@ -95,8 +104,7 @@ export const recordPageOf = (kit: Kit) => {
 	const Heading = Html.ref(`${resourceName}RecordHeading`, 'h1');
 
 	const shown = resource.detail.filter((id) => id !== resource.title).map(kit.field);
-	const badge = shown.find(({ as }) => as === 'badge');
-	const listed = shown.filter((field) => field !== badge);
+	const listed = shown.filter((field) => field !== kit.badge);
 	const lastIds = listed.length - listed.findLastIndex(({ as }) => as !== 'id') - 1;
 	const rows = [...listed];
 	rows.splice(listed.length - lastIds, 0, created, updated);
@@ -131,23 +139,73 @@ export const recordPageOf = (kit: Kit) => {
 		);
 	};
 
-	const change = (h: H, { field, before, after }: HistoryEntry['changes'][number]) => {
+	const changeIn = ({ field, before, after }: HistoryEntry['changes'][number]) => {
 		const { title, changeOf } = kit.field(field);
 		const [from, to] = changeOf(before, after);
-		return h.p
-			.key(field)
-			.class('text-pretty wrap-anywhere')
-			.children(
-				h.span.class('text-muted-foreground').children(title),
-				` ${from} `,
-				h.span.attr('aria-hidden', 'true').children('→'),
-				h.span.class('sr-only').children('changed to'),
-				` ${to}`
-			);
+		return { field, title, from, to };
 	};
 
-	const historyOf = (h: H, { record, history }: AnyFound, viewer: string, now: number) =>
-		h.section
+	const entryOf = (
+		h: H,
+		{ title, person, message, changes, at }: HistoryEntry,
+		{
+			entry,
+			opened,
+			now
+		}: { readonly entry: number; readonly opened: boolean; readonly now: number }
+	) => {
+		const made = changes.map(changeIn);
+		const isLong = [message ?? '', ...made.flatMap(({ from, to }) => [from, to])].some(
+			(text) => shortened(text) !== text
+		);
+		const shown = opened ? (text: string) => text : shortened;
+		const text = cn('text-pretty wrap-anywhere', opened && 'whitespace-pre-line');
+		const time = (space = '') =>
+			h.p.class(cn('text-xs text-muted-foreground', space)).children(pastTime(at, now));
+		return h.div.class('min-w-0 flex-1 pt-0.5').children(
+			h.p.class('truncate font-medium').attr('title', person).children(person),
+			made.length === 0 && h.p.children(title),
+			made.map(({ field, title, from, to }) =>
+				h.p
+					.key(field)
+					.class(text)
+					.children(
+						h.span.class('text-muted-foreground').children(title),
+						` ${shown(from)} `,
+						h.span.attr('aria-hidden', 'true').children('→'),
+						h.span.class('sr-only').children('changed to'),
+						` ${shown(to)}`
+					)
+			),
+			message !== null && h.p.class(cn(text, 'text-muted-foreground')).children(shown(message)),
+			isLong
+				? h.div.class('mt-0.5 flex items-center gap-1').children(
+						time(),
+						Button(h, {
+							variant: 'ghost',
+							size: 'sm',
+							class: 'h-6 px-1.5 text-xs text-muted-foreground max-md:h-8',
+							onPress: RecordMessage.ToggledEntry({ entry })
+						})
+							.attr('aria-expanded', opened ? 'true' : 'false')
+							.children(
+								opened ? 'Show less' : 'Show all',
+								h.span.class('sr-only').children(` of the change by ${person}`)
+							)
+					)
+				: time('mt-0.5')
+		);
+	};
+
+	const historyOf = (
+		h: H,
+		{ history }: AnyFound,
+		viewer: string,
+		now: number,
+		opened: readonly number[]
+	) => {
+		const mayHide = kit.mayHide(viewer);
+		return h.section
 			.class('flex min-w-0 flex-col gap-3')
 			.attr('aria-labelledby', h.id('history'))
 			.children(
@@ -161,34 +219,22 @@ export const recordPageOf = (kit: Kit) => {
 							.children(String(history.length))
 					),
 				h.ol.class('flex flex-col').children(
-					history.map(({ title, person, message, changes, at }, index) => {
-						const visible = changes.filter(
-							({ field }) => kit.accessOf(field, viewer, valuesOf(record)) !== 'hidden'
-						);
+					history.map((each, index) => {
+						const entry = history.length - index;
+						const changes = each.changes.filter(({ field }) => !mayHide(field));
 						return h.li
-							.key(String(history.length - index))
+							.key(String(entry))
 							.class(
 								'relative flex gap-3 pb-5 not-last:before:absolute not-last:before:top-7 not-last:before:bottom-1 not-last:before:left-[11.5px] not-last:before:w-px not-last:before:bg-border last:pb-0'
 							)
 							.children(
-								Avatar(h, { fallback: initialsOf(person), class: 'size-6' }),
-								h.div
-									.class('min-w-0 flex-1 pt-0.5')
-									.children(
-										h.p.class('truncate font-medium').attr('title', person).children(person),
-										visible.length > 0
-											? visible.map((entry) => change(h, entry))
-											: h.p.children(title),
-										message !== null &&
-											h.p
-												.class('text-pretty wrap-anywhere text-muted-foreground')
-												.children(message),
-										h.p.class('mt-0.5 text-xs text-muted-foreground').children(pastTime(at, now))
-									)
+								Avatar(h, { fallback: initialsOf(each.person), class: 'size-6' }),
+								entryOf(h, { ...each, changes }, { entry, opened: opened.includes(entry), now })
 							);
 					})
 				)
 			);
+	};
 
 	const actionsOf = (h: H, row: AnyRow): Contents[number] => {
 		const { record, labels, available } = row;
@@ -272,7 +318,8 @@ export const recordPageOf = (kit: Kit) => {
 				.class(SPLIT)
 				.attr('aria-hidden', 'true')
 				.children(
-					Skeleton(h, { class: 'order-first -mb-2 h-9 md:w-52 min-[1100px]:hidden' }),
+					kit.mayAct(person) &&
+						Skeleton(h, { class: 'order-first -mb-2 h-9 md:w-52 min-[1100px]:hidden' }),
 					h.dl
 						.class(FIELDS)
 						.children(
@@ -285,15 +332,15 @@ export const recordPageOf = (kit: Kit) => {
 		);
 	};
 
-	const nameIn = (result: Query.Result<typeof queries.ReadRecord>) => {
+	const nameIn = (result: Query.Result<typeof queries.ReadRecord>, person: string) => {
 		const found = refusalIn(result) ? null : Option.getOrNull(AsyncResult.value(result));
-		return found && kit.titleOf(found);
+		return found && kit.titleOf(found, person);
 	};
 
 	return Html.component({
 		name: `${resourceName}Record`,
 		props: RecordProps,
-		model: Schema.Null,
+		model: Schema.Struct({ opened: Schema.Array(Schema.Int) }),
 		message: RecordMessage,
 		events: PageEvents,
 		queries: {
@@ -303,7 +350,7 @@ export const recordPageOf = (kit: Kit) => {
 			}
 		}
 	}).make({
-		init: () => null,
+		init: () => ({ opened: [] }),
 		onPropsChange: ({ landings }, previous) =>
 			landings === previous.landings ? undefined : RecordMessage.Landed(),
 		update: {
@@ -313,17 +360,22 @@ export const recordPageOf = (kit: Kit) => {
 						? PageEvents.OpenedForm({ id: row.record.id })
 						: PageEvents.Asked({ action, row })
 				),
+			ToggledEntry: ($, { entry }) =>
+				$.evolve({
+					opened: (opened) =>
+						opened.includes(entry) ? opened.filter((each) => each !== entry) : [...opened, entry]
+				}),
 			Landed: ($) => $.run(FocusIfLost.make({ ref: Heading }).pipe(Command.asNoop))
 		},
 		head: ({ props: { person }, queries: { found } }) => [
 			Head.title(
-				nameIn(found) ??
+				nameIn(found, person) ??
 					(AsyncResult.isInitial(found) && kit.mayOpen(person, 'record')
 						? `Loading ${noun.one}`
 						: kit.one)
 			)
 		],
-		view: (h) => {
+		view: (h, { opened }) => {
 			const { id, covered, person } = h.props;
 			const result = h.queries.found;
 			const refusal = refusalIn(result);
@@ -349,13 +401,16 @@ export const recordPageOf = (kit: Kit) => {
 			const now = readAt(result);
 			const current = changed ?? found;
 			const removed = found.removed || changed === null;
-			const status = badge && valuesOf(current.record)[badge.id];
 			return h.div.class(PAGE).children(
 				h.div.class('flex flex-wrap items-center gap-x-3 gap-y-2').children(
-					h.h1.ref(Heading).class(HEADING).attr('tabindex', '-1').children(kit.titleOf(current)),
+					h.h1
+						.ref(Heading)
+						.class(HEADING)
+						.attr('tabindex', '-1')
+						.children(kit.titleOf(current, person)),
 					removed
 						? Badge(h, { variant: 'secondary' }).children('Removed')
-						: badge?.display(h, { value: status as never }),
+						: kit.badgeOf(h, valuesOf(current.record), person),
 					isBehind(saved, result) &&
 						h.p
 							.class('flex items-center gap-2 md:ml-auto')
@@ -372,7 +427,7 @@ export const recordPageOf = (kit: Kit) => {
 							'contents min-[1100px]:sticky min-[1100px]:top-6 min-[1100px]:flex min-[1100px]:min-w-0 min-[1100px]:flex-col min-[1100px]:gap-8'
 						)
 						.attr('inert', covered ? '' : undefined)
-						.children(!removed && actionsOf(h, current), historyOf(h, current, person, now))
+						.children(!removed && actionsOf(h, current), historyOf(h, current, person, now, opened))
 				)
 			);
 		}

@@ -7,6 +7,8 @@ import {
 	accessOf,
 	fieldOf,
 	refusalText,
+	mayHide,
+	mayRead,
 	seenBy,
 	shapeFor,
 	wordsOf,
@@ -75,10 +77,19 @@ export const kitOf = (setup: Setup, resource: AnyResource) => {
 			action ? [[action, shapeFor(panel, resource, action, fieldTypes)]] : []
 		)
 	);
-	const seen = new Map<string, AnyResource>();
 
 	const field = (id: string): AnyBoundField =>
 		(fields[id] ??= bindField(fieldTypes, fieldOf(id, schema.fields[id] ?? Schema.Never)));
+
+	const badge = resource.detail
+		.filter((id) => id !== resource.title)
+		.map(field)
+		.find(({ as }) => as === 'badge');
+
+	const access = (id: string, person: string, values: Values) =>
+		id in resource.access
+			? accessOf(resource as never, id as never, { person: personOf(person), values } as never)
+			: 'open';
 
 	const offers = (among: readonly AnyAction[], available: object): readonly Offer[] => {
 		const answers = new Map(Object.entries<Availability>({ ...available }));
@@ -92,6 +103,7 @@ export const kitOf = (setup: Setup, resource: AnyResource) => {
 	};
 
 	const onRecord = actions.filter(({ on }) => on);
+	const onRows = [...(update ? [update] : []), ...onRecord];
 	const queries = queriesOf<AnyResource>(resource);
 
 	return {
@@ -105,22 +117,24 @@ export const kitOf = (setup: Setup, resource: AnyResource) => {
 		field,
 		inputs: (action: AnyAction) =>
 			bound.inputs(action) as unknown as Readonly<Record<string, AnyBoundField>>,
+		badge,
 		cells: setup.cellsOf(resourceName),
 		shapeOf: (action: AnyAction) => shapes.get(action) ?? 'dialog',
 		actionNamed: (name: string) =>
 			[create, update, ...actions].find((action) => action?.actionName === name),
-		seenBy: (person: string) => {
-			const known = seen.get(person) ?? seenBy(resource, personOf(person));
-			seen.set(person, known);
-			return known;
+		seenBy: (person: string) => seenBy(resource, personOf(person)),
+		mayHide: (person: string) => mayHide(resource, personOf(person)),
+		accessOf: access,
+		titleOf: ({ record, labels }: Pick<AnyRow, 'record' | 'labels'>, person: string) => {
+			const { title } = resource;
+			if (access(title, person, valuesOf(record)) === 'hidden') return record.id;
+			const [value, label] = [valuesOf(record)[title], labelsOf({ labels })[title]];
+			return field(title).text({ value: value as never, label }) || record.id;
 		},
-		accessOf: (id: string, person: string, values: Values) =>
-			accessOf(resource as never, id as never, { person: personOf(person), values } as never),
-		titleOf: ({ record, labels }: Pick<AnyRow, 'record' | 'labels'>) =>
-			field(resource.title).text({
-				value: valuesOf(record)[resource.title] as never,
-				label: labelsOf({ labels })[resource.title]
-			}) || record.id,
+		badgeOf: <Msg>(h: Html.H<Msg>, record: Values, person: string) =>
+			badge &&
+			access(badge.id, person, record) !== 'hidden' &&
+			badge.display(h, { value: record[badge.id] as never }),
 		mainOffers: (available: object) =>
 			offers(
 				onRecord.filter(({ removes }) => !removes),
@@ -140,12 +154,16 @@ export const kitOf = (setup: Setup, resource: AnyResource) => {
 		updateOffer: (available: object) => offers(update ? [update] : [], available)[0],
 		follow: (id: string, known: AnyRow['record']) =>
 			Stream.unwrap(Effect.map(queries.Follow, ({ record }) => record(id, known))),
-		mayOpen: (person: string, right: 'list' | 'record') => holds(person)(resource.right[right]),
+		mayAct: (person: string) => onRows.some(({ right }) => holds(person)(right)),
+		mayOpen: (person: string, read: 'list' | 'record') => mayRead(resource, read, holds(person)),
 		listHref: routes.print(routeTo(resourceName, 'list')),
 		recordHref: (id: string) => routes.print(routeTo(resourceName, 'record', { id })),
 		hrefOf: (relation: unknown, id: unknown, person: string) => {
 			const target = panel.resources.find(({ schema }) => schema === relation);
-			return target && typeof id === 'string' && id !== '' && holds(person)(target.right.record)
+			return target &&
+				typeof id === 'string' &&
+				id !== '' &&
+				mayRead(target, 'record', holds(person))
 				? routes.print(routeTo(target.resourceName, 'record', { id }))
 				: undefined;
 		}

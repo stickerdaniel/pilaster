@@ -33,13 +33,15 @@ export const sessionNow = Effect.gen(function* () {
 	return { person: session?.person ?? null, ended, turn, url, index, texts };
 });
 
-export class SignOut extends Command.Service<SignOut>()('ui/SignOut', {}) {
+export class SignOut extends Command.Service<SignOut>()('ui/SignOut', {
+	args: { person: Schema.String }
+}) {
 	static readonly layer = this.toLayer(
 		Effect.map(
 			Sessions,
 			({ signOut }) =>
-				() =>
-					signOut
+				({ person }) =>
+					signOut(person)
 		)
 	);
 }

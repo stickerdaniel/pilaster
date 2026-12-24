@@ -5,11 +5,14 @@ import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as KeyValueStore from 'effect/persistence/KeyValueStore';
 import * as Schema from 'effect/Schema';
+import * as Semaphore from 'effect/Semaphore';
 import * as Stream from 'effect/Stream';
 import * as SubscriptionRef from 'effect/SubscriptionRef';
 import { Query, QueryPersistence, Router } from 'effect/ui';
 
 const STORED = 'session';
+const KEPT = 'signed-in/';
+const LEAVING = '/sign-out';
 
 const Session = Schema.Struct({ person: Schema.String, token: Schema.String });
 type Session = typeof Session.Type;
@@ -41,7 +44,7 @@ export class Sessions extends Context.Service<
 		readonly state: SubscriptionRef.SubscriptionRef<SessionState>;
 		readonly isEnded: (failure: unknown) => boolean;
 		readonly signIn: (session: Session) => Effect.Effect<void>;
-		readonly signOut: Effect.Effect<void>;
+		readonly signOut: (person: string) => Effect.Effect<void>;
 		readonly texts: SignInTexts;
 	}
 >()('ui/Sessions') {
@@ -67,11 +70,32 @@ export class Sessions extends Context.Service<
 				const isEnded = Schema.is(
 					Schema.TaggedStruct('Denied', { error: Schema.toType(options.ended) })
 				);
+				const pathNow = () => router.location().url.split('?')[0] ?? options.home;
+				const moveTo = (index: number) =>
+					Effect.andThen(
+						router.retry({ _tag: 'Go', index }),
+						router.changes.pipe(
+							Stream.filter((location) => location.index === index),
+							Stream.runHead
+						)
+					);
+				const forgetEntries = Effect.gen(function* () {
+					if (pathNow() !== LEAVING) yield* router.navigate(LEAVING);
+					const { index: last } = router.location();
+					for (let index = 0; index < last; index += 1) {
+						yield* moveTo(index);
+						const path = pathNow();
+						yield* router.navigate(LEAVING, { replace: true });
+						yield* router.navigate(path, { replace: true });
+					}
+					yield* moveTo(last);
+					yield* router.navigate(options.home, { replace: true });
+				});
 				const leave = Effect.gen(function* () {
 					yield* Effect.ignore(store.remove(STORED));
 					yield* become(null);
 					yield* Effect.repeat(Effect.yieldNow, { while: router.blocked });
-					yield* router.navigate(options.home, { replace: true });
+					yield* forgetEntries;
 				});
 				const enter = Effect.fn(function* (session: Session) {
 					const { session: before } = yield* SubscriptionRef.get(state);
@@ -79,18 +103,43 @@ export class Sessions extends Context.Service<
 					yield* Effect.ignore(store.set(STORED, Schema.encodeSync(codec)(session)));
 					yield* become(session);
 				});
+				const oneAtATime = yield* Semaphore.make(1);
 				const toTheEnd = (step: Effect.Effect<void>) =>
-					Effect.flatMap(Effect.forkIn(step, scope), Fiber.join);
+					Effect.flatMap(Effect.forkIn(oneAtATime.withPermits(1)(step), scope), Fiber.join);
 				return {
 					state,
 					isEnded,
 					texts: { ...USUAL_TEXTS, ...options.texts },
 					signIn: (session) => toTheEnd(enter(session)),
-					signOut: toTheEnd(leave)
+					signOut: (person) =>
+						toTheEnd(
+							Effect.flatMap(SubscriptionRef.get(state), ({ session }) =>
+								session?.person === person ? leave : Effect.void
+							)
+						)
 				};
 			})
 		);
 }
+
+const keptFor = (person: string) =>
+	Layer.effect(
+		KeyValueStore.KeyValueStore,
+		Effect.gen(function* () {
+			const store = yield* KeyValueStore.KeyValueStore;
+			const { state } = yield* Sessions;
+			const own = `${KEPT}${encodeURIComponent(person)}/`;
+			const keys = yield* Effect.orElseSucceed(store.keys, () => []);
+			const foreign = keys.filter((key) => key.startsWith(KEPT) && !key.startsWith(own));
+			yield* Effect.ignore(Effect.forEach(foreign, store.remove));
+			yield* Effect.addFinalizer(() =>
+				Effect.flatMap(SubscriptionRef.get(state), ({ session }) =>
+					session?.person === person ? Effect.void : Effect.ignore(store.clearPrefix(own))
+				)
+			);
+			return KeyValueStore.prefix(store, own);
+		})
+	);
 
 export class Caller extends Context.Service<
 	Caller,
@@ -137,7 +186,8 @@ export class Caller extends Context.Service<
 			})
 		);
 		const cache = Query.layer().pipe(
-			Layer.provide(QueryPersistence.layerKvs({ prefix: person, maxAge: '30 days' }))
+			Layer.provide(QueryPersistence.layerKvs({ prefix: 'counts', maxAge: '30 days' })),
+			Layer.provide(keptFor(person))
 		);
 		return Layer.merge(caller, cache);
 	};

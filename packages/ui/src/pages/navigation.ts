@@ -1,3 +1,5 @@
+import * as Equal from 'effect/Equal';
+import * as Struct from 'effect/Struct';
 import type { Kit } from './kit.ts';
 import {
 	HOME,
@@ -52,16 +54,16 @@ export const navigationOf = (routes: AnyRoutes, kits: ReadonlyMap<string, Kit>) 
 		if (route._tag === HOME) return homeOf(person);
 		const kit = kits.get(resourceIn(route) ?? '');
 		if (!kit || !isList(route)) return route;
-		const { filters, sorts } = kit.seenBy(person);
-		const hidden = kit.resource.filters.filter((field) => !filters.includes(field));
-		const search = Object.fromEntries(
-			Object.entries(route.search).filter(([key]) => !hidden.includes(key))
-		);
-		const [by = ''] = String(search['sort']).split('.');
-		return {
-			...route,
-			search: sorts.includes(by) ? search : { ...search, sort: `${sorts[0]}.asc` }
+		const { search, filters, sorts } = kit.seenBy(person);
+		const asked = Struct.omit(route.search, ['cursor']);
+		const [by = ''] = String(asked['sort']).split('.');
+		const isSeen = (key: string) => filters.includes(key) || !kit.resource.filters.includes(key);
+		const kept = {
+			...Object.fromEntries(Object.entries(asked).filter(([key]) => isSeen(key))),
+			...(search.length === 0 && { search: '' }),
+			...(!sorts.includes(by) && { sort: `${sorts[0]}.asc` })
 		};
+		return Equal.equals(kept, asked) ? route : { ...route, search: { ...kept, page: 1 } };
 	};
 
 	const pageFor = (
