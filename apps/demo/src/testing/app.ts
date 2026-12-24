@@ -132,12 +132,15 @@ export const visit = Effect.fn(function* (
 	yield* settled;
 	const rows = () =>
 		play.root.all(Locator.inside(Locator.tag('tbody'), Locator.tag('tr'))).map(Locator.textOf);
+	const turn = Effect.andThen(
+		Effect.promise(() => pause(1)),
+		settled
+	);
 	const quiet = (isQuiet: () => boolean) =>
 		Effect.gen(function* () {
 			let rounds = 0;
 			while (rounds < 3) {
-				yield* Effect.promise(() => pause(1));
-				yield* settled;
+				yield* turn;
 				rounds = isQuiet() ? rounds + 1 : 0;
 			}
 		});
@@ -159,6 +162,7 @@ export const visit = Effect.fn(function* (
 			),
 		settled,
 		rows,
+		until: (reached: Effect.Effect<void>) => Effect.raceFirst(reached, Effect.forever(turn)),
 		progressed: quiet(() => running === 0),
 		release,
 		answered: Effect.andThen(release, quiet(isAnswered)),

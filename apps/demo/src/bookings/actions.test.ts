@@ -177,17 +177,18 @@ test('Decline asks for a reason, and the history shows it with the person', () =
 		})
 	));
 
-const confirmBehindTheList = (renamed: Readonly<Record<string, string>> = {}) =>
+const confirmBehindTheList = (query: 'BookingPage' | 'BookingPageWithoutWait') =>
 	run(
 		Effect.gen(function* () {
-			const { url, bookingIndex } = yield* startDemo(few);
-			const session = yield* visit(url, { renamed });
+			const { url, bookingIndex, nextRead } = yield* startDemo(few);
+			const session = yield* visit(url, { renamed: { BookingPage: query } });
 			yield* session.answered;
 			const from = session.root.frames().length;
 			yield* Latch.close(bookingIndex);
 			yield* session.pick(requested.id, 'Confirm');
+			const read = yield* nextRead(query);
 			yield* session.click(button('Confirm booking'));
-			yield* Effect.sleep('200 millis');
+			yield* session.until(read.waitsOrAnswered);
 			yield* session.settled;
 			yield* Latch.open(bookingIndex);
 			yield* session.answered;
@@ -196,11 +197,11 @@ const confirmBehindTheList = (renamed: Readonly<Record<string, string>> = {}) =>
 	);
 
 test('with the projection held, the changed row never shows its earlier value', async () => {
-	expect(await confirmBehindTheList()).toEqual(['Requested', 'Confirmed']);
+	expect(await confirmBehindTheList('BookingPage')).toEqual(['Requested', 'Confirmed']);
 });
 
 test('the same run with a query that lacks waitsFor shows the earlier value', async () => {
-	const shown = await confirmBehindTheList({ BookingPage: 'BookingPageWithoutWait' });
+	const shown = await confirmBehindTheList('BookingPageWithoutWait');
 	expect(shown.slice(0, 3)).toEqual(['Requested', 'Confirmed', 'Requested']);
 });
 
