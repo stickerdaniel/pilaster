@@ -139,6 +139,38 @@ test('a room is created, changed and closed, and page, list and history follow',
 		})
 	));
 
+test('a long text in the history is shortened, and one button shows it in full and back', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client } = yield* startDemo(few);
+			const before = quiet.notes;
+			const notes = `The heating is broken until Friday. ${'Please take another room. '.repeat(12)}The end.`;
+			yield* client.ChangeRoom({ roomId: quiet.id, changes: { notes, capacity: 24 } });
+			yield* client.ChangeRoom({ roomId: quiet.id, changes: { capacity: 25 } });
+			const session = yield* visit(url, { url: pageOf(quiet) });
+			yield* session.answered;
+			const entries = () =>
+				session.root
+					.all(Locator.inside(Locator.tag('section'), Locator.tag('li')))
+					.map(Locator.textOf);
+			const all = HtmlLocator.role('button', { name: /^Show all/ });
+			const [latest = '', long = ''] = entries();
+			expect(latest).toContain('Capacity 24 →changed to 25');
+			expect(latest).not.toContain('Show all');
+			expect(long).toContain(`Notes ${before || '-'}`);
+			expect(long).toContain('The heating is broken until Friday. Please take another...');
+			expect(long).not.toContain('The end.');
+			yield* session.expect(all).toHaveCount(1);
+			yield* session.expect(all).toHaveAttribute('aria-expanded', 'false');
+			yield* session.click(all);
+			expect(entries()[1]).toContain(notes);
+			const less = HtmlLocator.role('button', { name: /^Show less/ });
+			yield* session.expect(less).toHaveAttribute('aria-expanded', 'true');
+			yield* session.click(less);
+			expect(entries()[1]).toBe(long);
+		})
+	));
+
 test('a blocked action stays in menu and page with its reason, and does not open', () =>
 	run(
 		Effect.gen(function* () {
@@ -222,7 +254,7 @@ test('a hidden field has no column, no sort and no row on the page, and its addr
 				url: '/rooms?sort=rate.desc&page_size=50'
 			});
 			yield* session.answered;
-			expect(headers(session)).toEqual(['Name', 'Capacity', 'Intercom', 'Status', 'Actions']);
+			expect(headers(session)).toEqual(['Name', 'Capacity', 'Intercom', 'Status']);
 			expect(session.history.current().url).toBe('/rooms?page_size=50');
 			expect(session.rows()[0]).toContain(byName[0]?.name);
 			yield* session.expect(button('New room')).toBeAbsent();

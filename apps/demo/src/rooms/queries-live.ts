@@ -2,7 +2,7 @@ import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Struct from 'effect/Struct';
-import { accessOf, availableAlone, availableOn, hiddenIn } from '#repo/core';
+import { accessOf, availableAlone, availableOn, hiddenIn, seenBy } from '#repo/core';
 import { CurrentPerson, holds } from '../acting.ts';
 import type { Room } from '../directory.ts';
 import { pagesIn } from '../paging.ts';
@@ -38,12 +38,14 @@ const matching = Effect.fn(function* (
 	{ search, icom, status }: Filter,
 	sort?: { readonly by: string }
 ) {
-	const field = hiddenIn(Rooms, yield* CurrentPerson, { filters: { icom, status }, sort });
+	const asker = yield* CurrentPerson;
+	const field = hiddenIn(Rooms, asker, { search, filters: { icom, status }, sort });
 	if (field) return yield* new FieldUnseen({ field });
 	const term = search.trim().toLowerCase();
+	const searched = seenBy(Rooms, asker).search as ReadonlyArray<keyof Room>;
 	return [...rooms.values()].filter(
 		(room) =>
-			room.name.toLowerCase().includes(term) &&
+			(term === '' || searched.some((field) => String(room[field]).toLowerCase().includes(term))) &&
 			(icom === null || room.icom === icom) &&
 			(status === null || room.status === status)
 	);
@@ -56,7 +58,8 @@ const pagesOf = (tables: Tables['Service'], { sortBy, descending, ...filter }: L
 
 const changesBetween = (asker: Asker, before: Room, after: Room) =>
 	Struct.keys(after).flatMap((field) =>
-		before[field] === after[field] || (field === 'rate' && !seesRate(asker, after))
+		before[field] === after[field] ||
+		(field === 'rate' && ![before, after].every((room) => seesRate(asker, room)))
 			? []
 			: [{ field, before: before[field], after: after[field] }]
 	);

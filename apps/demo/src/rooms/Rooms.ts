@@ -4,7 +4,7 @@ import { Room } from '../directory.ts';
 import { AddRoom, ChangeRoom, CloseRoom } from '../room.ts';
 import { RoomActions, RoomCount, RoomDetails, RoomLastPage, RoomPage } from './queries.ts';
 
-const missing = { current: () => null, text: () => 'This room is gone.' } as const;
+const missing = { text: () => 'This room is no longer available to you.' };
 
 class Create extends Admin.Action('Create', {
 	command: AddRoom,

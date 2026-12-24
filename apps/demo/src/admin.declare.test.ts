@@ -1,6 +1,7 @@
 import * as Domain from '@alchemy.run/domain';
 import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import * as Schema from 'effect/Schema';
+import * as Struct from 'effect/Struct';
 import { expect, test } from 'vitest';
 import * as Admin from '#repo/core';
 import { connect } from '#repo/source-domain';
@@ -341,6 +342,25 @@ test.each<[string, () => unknown, string]>([
 			});
 		},
 		'The filter cursor has the name of a part of the address, so give the field another name'
+	],
+	[
+		'a list whose every sort may be hidden',
+		() =>
+			Admin.Resource('Rooms', {
+				...rooms,
+				sorts: ['rate'],
+				access: { rate: () => 'open' as const }
+			}),
+		'Every sort of Rooms has an access rule, so a person may be left without an order. Add a sort that everybody may see, such as id.'
+	],
+	[
+		'a form with a picker and no query for its choices',
+		() =>
+			Admin.Resource('Bookings', {
+				...bookings,
+				reads: Struct.omit(Bookings.reads, ['choices'])
+			}),
+		'The input roomId of Create is chosen from other records, so the reads of Bookings need the query choices'
 	],
 	[
 		'two groups with one inner name',

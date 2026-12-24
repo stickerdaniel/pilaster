@@ -29,9 +29,11 @@ interface Moment {
 }
 
 const missing = {
-	current: () => null,
+	current: ({ removed }: { readonly removed: Moment | null }) => (removed ? null : undefined),
 	text: ({ removed }: { readonly removed: Moment | null }, { now }: Admin.About) =>
-		`${removed ? `${removed.by} removed it ${momentOf(removed.at, now)}. ` : ''}A removed booking cannot be changed.`
+		removed
+			? `${removed.by} removed it ${momentOf(removed.at, now)}. A removed booking cannot be changed.`
+			: 'This booking is no longer available to you.'
 };
 
 const RULES: Readonly<Record<BookingStatus, string>> = {

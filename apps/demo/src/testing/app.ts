@@ -85,6 +85,9 @@ export const visit = Effect.fn(function* (
 	let held: readonly string[] | undefined = options.held ? READS : undefined;
 	let gate = Promise.withResolvers<void>();
 	let running = 0;
+	let delayed:
+		| { readonly tag: string; readonly caught: () => boolean; readonly late: Promise<void> }
+		| undefined;
 	const recordingFetch = async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
 		const message = JSON.parse(new TextDecoder().decode(init?.body as Uint8Array));
 		const { tag, payload } = message;
@@ -98,7 +101,16 @@ export const visit = Effect.fn(function* (
 		try {
 			const renamed = { ...message, tag: options.renamed?.[tag] ?? tag };
 			const response = await fetch(input, { ...init, body: `${JSON.stringify(renamed)}\n` });
-			return new Response(await response.text(), response);
+			const body = await response.text();
+			if (delayed && delayed.tag === tag) {
+				const { caught, late } = delayed;
+				delayed = undefined;
+				running -= 1;
+				caught();
+				await late;
+				running += 1;
+			}
+			return new Response(body, response);
 		} finally {
 			running -= 1;
 		}
@@ -174,6 +186,20 @@ export const visit = Effect.fn(function* (
 					: Effect.die(new Error('nothing was read yet'))
 			),
 		settled,
+		until: (isReached: () => boolean) =>
+			Effect.gen(function* () {
+				while (!isReached()) {
+					yield* Effect.promise(() => pause(5));
+					yield* settled;
+				}
+			}),
+		delayNext: (tag: string) =>
+			Effect.sync(() => {
+				const late = Promise.withResolvers<void>();
+				let isCaught = false;
+				delayed = { tag, caught: () => (isCaught = true), late: late.promise };
+				return { isCaught: () => isCaught, release: Effect.sync(() => late.resolve()) };
+			}),
 		rows,
 		until: (reached: Effect.Effect<void>) => Effect.raceFirst(reached, Effect.forever(turn)),
 		progressed: quiet(() => running === 0),

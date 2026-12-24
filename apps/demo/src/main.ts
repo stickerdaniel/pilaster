@@ -28,7 +28,7 @@ Layer.mergeAll(
 	Layer.provide(DemoPages),
 	Layer.provide(DemoSessions.pipe(Layer.provide(KeyValueStore.layerStorage(() => sessionStorage)))),
 	Layer.provide([
-		BrowserRouter.layer({ routes: AppRoute }),
+		BrowserRouter.layer({ routes: AppRoute, scroll: false }),
 		FetchHttpClient.layer,
 		KeyValueStore.layerStorage(() => localStorage),
 		Layer.succeed(ApiUrl, `${location.origin}/api`)

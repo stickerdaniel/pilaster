@@ -1,12 +1,17 @@
 import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
 import * as KeyValueStore from 'effect/persistence/KeyValueStore';
 import type * as Scope from 'effect/Scope';
+import * as SubscriptionRef from 'effect/SubscriptionRef';
+import { Router } from 'effect/ui';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { expect, test, vi } from 'vitest';
+import { Sessions } from '#repo/ui';
 import type { Booking } from './booking.ts';
 import { toInput } from './bookings/format.ts';
 import { generateFixtures } from './fixtures.ts';
+import { AppRoute, DemoSessions } from './pages.ts';
 import { button, searchField, surface, visit } from './testing/app.ts';
 import { startDemo } from './testing/server.ts';
 
@@ -441,6 +446,106 @@ test('a session that ends between the save and its read leaves nothing for anoth
 		})
 	));
 
+test('a sign-out leaves nothing of the person in the store and the history', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, endSessionsOf } = yield* startDemo(some);
+			const store = yield* KeyValueStore.KeyValueStore;
+			const search = '/bookings?search=quillfeather';
+			const session = yield* visit(url, { store, person: '12', url: search });
+			const walk = Effect.fn(function* () {
+				yield* session.answered;
+				yield* session.follow(`/bookings/${idsOf('12')[0]}`);
+				yield* session.answered;
+				yield* session.follow('/bookings?search=ashdown&status=confirmed');
+				yield* session.answered;
+				yield* session.wait('1 second');
+				yield* session.answered;
+			});
+			yield* walk();
+			const kept = Effect.map(store.keys, (keys) => keys.join(' '));
+			expect(yield* kept).toContain('quillfeather');
+
+			yield* endSessionsOf('12');
+			yield* session.setVisible(false);
+			yield* session.setVisible(true);
+			yield* session.progressed;
+			yield* session.click(button(`Sign in as ${nameOf('12')}`));
+			yield* session.answered;
+			expect(yield* kept).toContain('quillfeather');
+			expect(session.history.entries()[0]).toBe(search);
+
+			yield* endSessionsOf('12');
+			yield* session.setVisible(false);
+			yield* session.setVisible(true);
+			yield* session.progressed;
+			yield* chooseAndEnter(session, '9');
+			yield* session.wait('1 second');
+			yield* session.answered;
+			expect(yield* kept).not.toMatch(/quillfeather|ashdown|signed-in\/12/);
+			const page = `/bookings/${idsOf('12')[0]}`;
+			expect(session.history.entries()).toEqual(['/bookings', page, '/bookings', '/bookings']);
+
+			yield* session.follow('/bookings?search=ashdown');
+			yield* session.answered;
+			yield* session.wait('1 second');
+			yield* session.follow('/sign-out');
+			yield* session.answered;
+			yield* session.expect(signIn).toExist();
+			expect(yield* store.keys).toEqual([]);
+			expect(session.history.entries().join(' ')).not.toContain('search');
+		}).pipe(Effect.provide(KeyValueStore.layerMemory))
+	));
+
+test('a sign-out that comes late leaves the next person signed in', () =>
+	run(
+		Effect.gen(function* () {
+			const sessions = yield* Sessions;
+			const personNow = Effect.map(
+				SubscriptionRef.get(sessions.state),
+				({ session }) => session?.person
+			);
+			yield* sessions.signIn({ person: '12', token: 'first' });
+			yield* Effect.all(
+				[sessions.signIn({ person: '9', token: 'second' }), sessions.signOut('12')],
+				{ concurrency: 2 }
+			);
+			expect(yield* personNow).toBe('9');
+			yield* sessions.signOut('9');
+			expect(yield* personNow).toBeUndefined();
+		}).pipe(
+			Effect.provide(
+				DemoSessions.pipe(
+					Layer.provide([
+						KeyValueStore.layerMemory,
+						Router.memory({ routes: AppRoute, history: Router.memoryHistory('/bookings') })
+					])
+				)
+			)
+		)
+	));
+
+test('a person who signs in removes what others of this browser have kept', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(some);
+			const store = yield* KeyValueStore.KeyValueStore;
+			const left = Effect.fn(function* (person: string) {
+				const session = yield* visit(url, { store, person, url: '/bookings?search=ashdown' });
+				yield* session.answered;
+			}, Effect.scoped);
+			yield* store.set('theme', 'dark');
+			yield* left('12');
+			yield* left('12');
+			expect((yield* store.keys).filter((key) => key.includes('signed-in/12'))).toHaveLength(1);
+			yield* left('9');
+			const keys = yield* store.keys;
+			expect(keys.filter((key) => key.includes('signed-in/9'))).toHaveLength(1);
+			expect(keys.filter((key) => key.includes('signed-in/12'))).toEqual([]);
+			expect(keys).toContain('theme');
+		}).pipe(Effect.provide(KeyValueStore.layerMemory))
+	));
+
 test('signing out of a form with input asks first', () =>
 	run(
 		Effect.gen(function* () {
@@ -530,6 +635,31 @@ test('a form with input stays when its booking is gone, also after a new sign-in
 			yield* session.answered;
 			yield* session.expect(HtmlLocator.role('alert')).toHaveText(/was not saved/);
 			yield* session.expect(reason).toHaveValue('Pitch rehearsal');
+		})
+	));
+
+test('a booking of another person now is not called removed, and the text tells nothing', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client, clientOf } = yield* startDemo(few);
+			const own = few.bookings.find(({ personId }) => personId === '6') as Booking;
+			const session = yield* visit(url, { person: '6', url: `/bookings/${own.id}` });
+			yield* session.answered;
+			yield* session.click(button('Remove'));
+			const place = { bookingId: own.id, roomId: own.roomId };
+			yield* client.ChangeBooking({ ...place, revision: 1, changes: { personId: '1' } });
+			yield* session.click(Locator.inside(surface, button('Remove booking')));
+			yield* session.answered;
+			yield* session
+				.expect(HtmlLocator.role('alert'))
+				.toHaveText(/was not removed.*This booking is no longer available to you\./);
+			yield* session.expect(Locator.inside(surface, badge)).toHaveText(new RegExp(own.status, 'i'));
+			const member = yield* clientOf('6');
+			const [hidden, unknown] = yield* Effect.all([
+				Effect.flip(member.RemoveBooking(place)),
+				Effect.flip(member.RemoveBooking({ ...place, bookingId: 'nowhere' }))
+			]);
+			expect(hidden).toEqual(unknown);
 		})
 	));
 
