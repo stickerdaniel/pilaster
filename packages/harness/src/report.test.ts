@@ -90,6 +90,19 @@ test('the page runs no script, asks for nothing and shows a value as text', () =
 	expect(page).not.toMatch(/(src|href)="|url\(|@import/);
 });
 
+test('the clock reads as a date with its time zone, and two clocks never look alike', () => {
+	const reportAt = (...clocks: readonly string[]) => {
+		const side = clocks.map((clock) => described(screen(), { clock }));
+		return htmlReport(compare({ old: side, new: [] }));
+	};
+	expect(reportAt('2027-01-04T13:00:00+01:00')).toContain(
+		'Clock set to Jan 4, 2027, 12:00 PM UTC.'
+	);
+	const both = reportAt('2027-01-04T12:00:00Z', '2027-01-04T12:00:00.250Z');
+	expect(both).toContain('at Jan 4, 2027, 12:00 PM UTC');
+	expect(both).toContain('12:00:00.250 PM UTC');
+});
+
 test('an empty run and an equal one do not read alike', () => {
 	const equal = compare({
 		old: [{ case: caseOf(), description: screen() }],

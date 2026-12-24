@@ -103,7 +103,7 @@ const section = ({ title, about, columns, rows }: Table) => {
 		return `<tr>${cells.join('')}</tr>`;
 	});
 	return `<section>
-<div><h2>${escaped(title)} <span>${rows.length}</span></h2><p class="about">${escaped(about)}</p></div>
+<div><h2>${escaped(title)}&nbsp;<span>${rows.length}</span></h2><p class="about">${escaped(about)}</p></div>
 <div class="frame"><table><thead><tr>${heads}</tr></thead><tbody>
 ${body.join('\n')}
 </tbody></table></div>
