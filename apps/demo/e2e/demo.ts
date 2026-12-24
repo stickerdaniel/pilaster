@@ -3,6 +3,7 @@ import { test as base, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Scope from 'effect/Scope';
+import { tokenOf } from '../src/acting.ts';
 import { generateFixtures, threeBookings, type FixtureSet } from '../src/fixtures.ts';
 import { startDemo } from '../src/testing/server.ts';
 
@@ -27,9 +28,13 @@ export const open = async (
 	{ url }: Pick<Demo, 'url'>,
 	options: { readonly path?: string; readonly held?: boolean; readonly person?: string } = {}
 ) => {
-	await page.addInitScript((person) => {
-		sessionStorage['person'] = person;
-	}, options.person ?? '1');
+	const person = options.person ?? '1';
+	const session = JSON.stringify({ person, token: tokenOf(person, crypto.randomUUID()) });
+	await page.addInitScript((session) => {
+		if (sessionStorage.getItem('opened')) return;
+		sessionStorage.setItem('opened', 'once');
+		sessionStorage.setItem('session', session);
+	}, session);
 	const gate = Promise.withResolvers<void>();
 	if (!options.held) gate.resolve();
 	await page.route(`${ORIGIN}/**`, async (route) => {

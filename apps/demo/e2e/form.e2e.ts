@@ -592,3 +592,21 @@ test('on a phone the sheet scrolls its inputs alone, and the pickers work by tou
 		expect(await control.evaluate((node) => getComputedStyle(node).fontSize)).toBe('16px');
 	await context.close();
 });
+
+test('one digit too many in the year keeps the form, and the corrected date is saved', async ({
+	page,
+	start: serve
+}) => {
+	await open(page, await serve(few), { path: `/bookings/${target.id}/edit` });
+	await reason(page).fill('Pitch rehearsal');
+	await end(page).click({ position: { x: 20, y: 10 } });
+	await page.keyboard.type('010420277');
+	await button(page, 'Save').click();
+	await expect(page.getByRole('alert')).toHaveText('Enter a date with a four-digit year.');
+	await expect(end(page)).toBeFocused();
+	await expect(reason(page)).toHaveValue('Pitch rehearsal');
+	await end(page).fill(toInput(free));
+	await button(page, 'Save').click();
+	await expect(form(page)).toHaveCount(0);
+	await expect(page.getByText(`${target.code} saved`)).toBeVisible();
+});

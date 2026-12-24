@@ -1,33 +1,50 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
 import * as Headers from 'effect/http/Headers';
-import * as Layer from 'effect/Layer';
 import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import * as Schema from 'effect/Schema';
+import * as Struct from 'effect/Struct';
+import type { Right } from '#repo/core';
+import { Person } from './directory.ts';
 
-const HEADER = 'acting-person';
+export const SESSION = 'session';
+
+const Current = Schema.Struct(Struct.pick(Person.fields, ['id', 'name', 'role']));
+type Current = typeof Current.Type;
 
 export class CurrentPerson extends Domain.RequestContext<CurrentPerson>()(
 	'Demo/CurrentPerson',
-	Schema.Struct({ id: Schema.String })
+	Current
 ) {}
+
+export class SessionEnded extends Schema.TaggedError<SessionEnded>()('SessionEnded', {}) {}
 
 export class ActingPerson extends RpcMiddleware.Service<
 	ActingPerson,
 	{ provides: CurrentPerson }
->()('Demo/ActingPerson', { requiredForClient: true }) {}
+>()('Demo/ActingPerson', { error: SessionEnded, requiredForClient: true }) {}
 
-const personOf = Schema.decodeUnknownEffect(Schema.Struct({ [HEADER]: Schema.String }));
+export class NotAllowed extends Schema.TaggedError<NotAllowed>()('NotAllowed', {}) {}
 
-export const ActingPersonLive = Layer.succeed(
-	ActingPerson,
-	Effect.fn(function* (effect, { headers }) {
-		const { [HEADER]: id } = yield* Effect.orDie(personOf(headers));
-		return yield* Effect.provideService(effect, CurrentPerson, { id });
-	})
-);
+export class MayCreate extends RpcMiddleware.Service<MayCreate, { requires: CurrentPerson }>()(
+	'Demo/MayCreate',
+	{ error: NotAllowed }
+) {}
 
-export const actAs = (personId: string) =>
+const isOffice = ({ role }: Current) => role === 'office';
+
+export const holds = (person: Current) => (right: Right) => right !== MayCreate || isOffice(person);
+
+export const sees = (person: Current, booking: { readonly personId: string } | null) =>
+	isOffice(person) || booking?.personId === person.id;
+
+export const tokenOf = (personId: string, id: string) => `${personId}:${id}`;
+
+export const carry = (token: Effect.Effect<string>) =>
 	RpcMiddleware.layerClient(ActingPerson, ({ request, next }) =>
-		next({ ...request, headers: Headers.set(request.headers, HEADER, personId) })
+		Effect.flatMap(token, (token) =>
+			next({ ...request, headers: Headers.set(request.headers, SESSION, token) })
+		)
 	);
+
+export const actAs = (personId: string) => carry(Effect.succeed(tokenOf(personId, 'script')));

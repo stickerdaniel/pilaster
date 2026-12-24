@@ -284,6 +284,26 @@ test('a connection cut after the receipt shows the change as saved and the list 
 		})
 	));
 
+test('a confirmed booking offers its next action before the list answers', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const session = yield* visit(url);
+			yield* session.answered;
+			yield* session.hold();
+			yield* session.pick(requested.id, 'Confirm');
+			yield* session.click(button('Confirm booking'));
+			yield* session.progressed;
+			yield* session.click(button(`Actions for ${requested.code}`));
+			expect(session.root.all(HtmlLocator.role('menuitem')).map(Locator.textOf)).toEqual([
+				'Cancel booking',
+				'Edit',
+				'Remove'
+			]);
+			yield* session.answered;
+		})
+	));
+
 test('a booking removed by one session leaves the list of another that returns to its tab', () =>
 	run(
 		Effect.gen(function* () {

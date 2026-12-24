@@ -1,6 +1,7 @@
 import * as Option from 'effect/Option';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
+import { refusalText } from '#repo/core';
 import { Command, UiSchema, type View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import {
@@ -17,21 +18,13 @@ import {
 	Textarea,
 	ToastProvider
 } from '#repo/ui';
-import { Booking, type BookingField } from '../booking.ts';
-import { BookingDetails } from '../queries.ts';
+import { Booking } from '../booking.ts';
+import type { Directory } from '../queries.ts';
 import { SavedBooking } from './actions.ts';
-import { fullTime, initialsOf, period } from './format.ts';
-import { ReadBookingOptions, type BookingOptions } from './reads.ts';
-import {
-	changedInputs,
-	Input,
-	Problem,
-	problemsIn,
-	SaveAnswer,
-	SaveBooking,
-	Values,
-	valuesOf
-} from './save.ts';
+import { Create, Edit, INPUTS } from './Bookings.ts';
+import { fullTime, initialsOf } from './format.ts';
+import { bookings, ReadBookingOptions, ShownBooking } from './reads.ts';
+import { changedInputs, Input, Problem, problemsIn, typedIn, Values, valuesOf } from './save.ts';
 
 const FormMessage = UiSchema.TaggedEnum({
 	ChangedProps: {},
@@ -40,7 +33,7 @@ const FormMessage = UiSchema.TaggedEnum({
 	PickedPerson: { personId: Schema.String, teamIds: Schema.Array(Schema.String) },
 	ToggledAgain: { again: Schema.Boolean },
 	Submitted: {},
-	Answered: { answer: SaveAnswer },
+	Answered: { answer: bookings.Answer },
 	Closed: { leaving: Schema.Boolean },
 	Released: {},
 	Settled: {}
@@ -56,7 +49,7 @@ const FormEvents = UiSchema.TaggedEnum({
 
 const FormProps = Schema.Struct({
 	open: Schema.Boolean,
-	booking: Schema.NullOr(BookingDetails),
+	booking: Schema.NullOr(ShownBooking),
 	docks: Schema.Boolean
 });
 type FormProps = typeof FormProps.Type;
@@ -76,12 +69,13 @@ const FormModel = Schema.Struct({
 });
 type FormModel = typeof FormModel.Type;
 
-const nameOf = (
-	records: BookingOptions['persons'] | BookingOptions['rooms'] | undefined,
-	id: string
-) => records?.find((record) => record.id === id)?.name ?? '';
+const DATE = 'Enter a date with a four-digit year.';
+const REFUSED: Partial<Record<Input, string>> = { start: DATE, end: DATE };
 
-const namesOf = (options: BookingOptions | undefined, { roomId, personId, teamId }: Booking) => {
+const nameOf = (records: Directory['persons'] | Directory['rooms'] | undefined, id: string) =>
+	records?.find((record) => record.id === id)?.name ?? '';
+
+const namesOf = (options: Directory | undefined, { roomId, personId, teamId }: Booking) => {
 	const person = options?.persons.find(({ id }) => id === personId);
 	return {
 		room: nameOf(options?.rooms, roomId),
@@ -127,7 +121,23 @@ const withNotes = (model: FormModel): FormModel => ({
 	)
 });
 
-const startWith = (seen: FormProps, options?: BookingOptions) =>
+const withChosen = <Entry extends { readonly id: string }>(
+	entries: readonly Entry[],
+	earlier: readonly Entry[] | undefined,
+	chosen: ReadonlyArray<string | undefined>
+) => [
+	...entries,
+	...(earlier ?? []).filter(
+		({ id }) => chosen.includes(id) && !entries.some((entry) => entry.id === id)
+	)
+];
+
+const optionsFor = ({ options, values, base }: FormModel, read: Directory): Directory => ({
+	rooms: withChosen(read.rooms, options?.rooms, [values.roomId, base?.roomId]),
+	persons: withChosen(read.persons, options?.persons, [values.personId, base?.personId])
+});
+
+const startWith = (seen: FormProps, options?: Directory) =>
 	withNotes({
 		open: seen.open,
 		seen,
@@ -164,23 +174,6 @@ const edit = (model: FormModel, values: Partial<Values>) =>
 		run: Run.Idle()
 	});
 
-const INPUTS: Readonly<Record<BookingField, readonly Input[]>> = {
-	people: ['personId', 'teamId'],
-	period: ['start', 'end'],
-	code: ['code'],
-	reason: ['reason']
-};
-
-const theirs = (field: BookingField, booking: Booking, options: BookingOptions | undefined) => {
-	const { person, team } = namesOf(options, booking);
-	return {
-		people: `the person to ${person}, ${team}`,
-		period: `the time to ${period(booking.start, booking.end)}`,
-		code: `the code to ${booking.code}`,
-		reason: booking.reason ? `the reason to "${booking.reason}"` : 'the reason to nothing'
-	}[field];
-};
-
 const Fields = Html.ref('Fields', 'div');
 
 export const BookingForm = Html.component({
@@ -204,7 +197,7 @@ export const BookingForm = Html.component({
 		ChangedProps: ($) => follow($.model, $.props),
 		LoadedOptions: ($) => {
 			const options = Option.getOrUndefined(AsyncResult.value($.queries.options));
-			return withNotes({ ...$.model, options });
+			return withNotes({ ...$.model, options: options && optionsFor($.model, options) });
 		},
 		Typed: ($, { input, value }) => edit($.model, { [input]: value }),
 		PickedPerson: ($, { personId, teamIds }) => {
@@ -222,9 +215,10 @@ export const BookingForm = Html.component({
 			if (problems.length > 0) return $.set({ ...model, problems });
 			if (!isDirty(model)) return $.emit(FormEvents.Closed());
 			return $.set({ ...model, problems, run: Run.Sending() }).run(
-				SaveBooking.make({
-					base: model.base,
-					values: model.values,
+				bookings.RunAction.make({
+					action: (model.base === null ? Create : Edit).actionName,
+					record: model.base,
+					typed: typedIn(model.values, model.base),
 					commandId: model.commandId
 				}).pipe(Command.map((answer) => FormMessage.Answered({ answer })))
 			);
@@ -233,8 +227,14 @@ export const BookingForm = Html.component({
 			const { model } = $;
 			const { base, again, seen, options } = model;
 			const idle = { ...model, run: Run.Idle() };
-			return SaveAnswer.match(answer, {
-				Saved: ({ booking, at }) => {
+			const refuse = (reason: string) =>
+				$.set({
+					...model,
+					run: Run.Refused({ title: `${base?.code ?? 'The booking'} was not saved`, reason })
+				});
+			return bookings.Answer.match(answer, {
+				Saved: ({ reply, at }) => {
+					const booking = reply?.booking ?? null;
 					const saved = booking ?? base;
 					if (!saved) return idle;
 					const stays = again && base === null;
@@ -259,10 +259,24 @@ export const BookingForm = Html.component({
 						? next.run(FocusFirstInput.make({ ref: Fields }).pipe(Command.asNoop))
 						: next;
 				},
-				Refused: ({ problem }) => $.set({ ...idle, problems: [problem] }),
-				ChangedMeanwhile: ({ booking, changes }) => {
+				Refused: ({ rejection }) => {
+					const about = {
+						label: (field: string, id: string) =>
+							(field === 'teamId'
+								? options?.persons.flatMap(({ teams }) => teams).find((team) => team.id === id)
+										?.name
+								: nameOf(options?.persons, id)) ?? ''
+					};
+					if (rejection._tag !== 'ChangedMeanwhile') {
+						const { at, text } = refusalText(base === null ? Create : Edit, rejection, about);
+						const inputs = Input.literals.filter((input) => at.includes(input));
+						return inputs.length === 0
+							? refuse(text)
+							: $.set({ ...idle, problems: [{ inputs, message: text }] });
+					}
+					const { booking, changes } = rejection;
 					const mine = changedInputs(model.values, base);
-					const kept = Object.values(INPUTS)
+					const kept = Object.values<readonly Input[]>(INPUTS)
 						.filter((inputs) => inputs.some((input) => mine.includes(input)))
 						.flat();
 					return withNotes({
@@ -273,16 +287,26 @@ export const BookingForm = Html.component({
 							...valuesOf(booking),
 							...Object.fromEntries(kept.map((input) => [input, model.values[input]]))
 						},
-						problems: changes.map(({ field, by }) => ({
-							inputs: INPUTS[field],
-							message: `${nameOf(options?.persons, by) || 'Someone else'} changed ${theirs(field, booking, options)}. Save again to replace it with yours.`
-						}))
+						problems: changes.map((change) => {
+							const alone = { ...rejection, changes: [change] };
+							const { at, text } = refusalText(Edit, alone, about);
+							return {
+								inputs: Input.literals.filter((input) => at.includes(input)),
+								message: text
+							};
+						})
 					});
 				},
-				Removed: ({ reason }) =>
+				Denied: () => refuse('You do not have the right to do this.'),
+				Invalid: ({ inputs }) =>
 					$.set({
-						...model,
-						run: Run.Refused({ title: `${base?.code ?? ''} was not saved`, reason })
+						...idle,
+						problems: Input.literals
+							.filter((input) => inputs.includes(input))
+							.map((input) => ({
+								inputs: [input],
+								message: REFUSED[input] ?? 'This value cannot be saved.'
+							}))
 					}),
 				Unanswered: ({ commandId }) => $.set({ ...model, commandId, run: Run.Unanswered() })
 			});

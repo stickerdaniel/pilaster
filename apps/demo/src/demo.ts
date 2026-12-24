@@ -2,13 +2,14 @@ import * as Domain from '@alchemy.run/domain';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import { ActingPersonLive } from './acting.ts';
+import { GuardsLive, Sessions } from './acting-live.ts';
 import {
 	BookingCanceled,
 	BookingCodes,
 	BookingConfirmed,
 	BookingDeclined,
 	BookingDetail,
+	BookingDetailLive,
 	BookingEdit,
 	BookingSubmission,
 	BookingSubmitted,
@@ -23,19 +24,21 @@ import {
 	RoomAdded,
 	RoomRecord,
 	TeamAdded,
-	TeamRecord
+	TeamRecord,
+	type Person
 } from './directory.ts';
 import type { FixtureSet } from './fixtures.ts';
 import {
+	BookingActions,
 	BookingCount,
 	BookingLastPage,
 	BookingList,
 	BookingOptions,
 	BookingPage,
 	BookingPageWithoutWait,
-	BookingRecord,
-	QueriesLive
+	BookingRecord
 } from './queries.ts';
+import { QueriesLive } from './queries-live.ts';
 import {
 	BookingIndex,
 	BookingIndexGate,
@@ -57,21 +60,29 @@ export class Demo extends Domain.Model('Demo', {
 		BookingCount,
 		BookingLastPage,
 		BookingRecord,
+		BookingActions,
 		BookingOptions
 	]
 }) {}
 
 export class DemoApi extends Domain.Api('DemoApi', { model: Demo }) {}
 
-export const DemoHandlers = Layer.mergeAll(BookingIndexLive, DirectoryIndexLive, QueriesLive);
+export const DemoHandlers = Layer.mergeAll(
+	BookingDetailLive,
+	BookingIndexLive,
+	DirectoryIndexLive,
+	QueriesLive
+);
 
 const DAY = 24 * 3_600_000;
 
-const eventsOf = (booking: Booking, by: string) => {
+type Actor = Pick<Person, 'id' | 'name'>;
+
+const eventsOf = (booking: Booking, requester: Actor, by: Actor) => {
 	const requested = { ...booking, status: 'requested' } as const;
 	const confirmed = { ...booking, status: 'confirmed' } as const;
 	return [
-		new BookingSubmitted({ booking: requested, by: booking.personId }),
+		new BookingSubmitted({ booking: requested, by: requester }),
 		...{
 			requested: [],
 			confirmed: [new BookingConfirmed({ booking, by })],
@@ -80,7 +91,7 @@ const eventsOf = (booking: Booking, by: string) => {
 			],
 			canceled: [
 				new BookingConfirmed({ booking: confirmed, by }),
-				new BookingCanceled({ booking, by: booking.personId })
+				new BookingCanceled({ booking, by: requester })
 			]
 		}[booking.status]
 	].map((event, step) => ({
@@ -89,13 +100,20 @@ const eventsOf = (booking: Booking, by: string) => {
 	}));
 };
 
-export const bookingHistory = ({ bookings, persons }: Pick<FixtureSet, 'bookings' | 'persons'>) =>
-	Map.groupBy(
+export const bookingHistory = ({ bookings, persons }: Pick<FixtureSet, 'bookings' | 'persons'>) => {
+	const actors = persons.map(({ id, name }) => ({ id, name }));
+	const nobody = { id: '', name: '' };
+	return Map.groupBy(
 		bookings.flatMap((booking, index) =>
-			eventsOf(booking, persons[(index * 7) % persons.length]?.id ?? '')
+			eventsOf(
+				booking,
+				actors.find(({ id }) => id === booking.personId) ?? nobody,
+				actors[(index * 7) % actors.length] ?? nobody
+			)
 		),
 		({ event }) => event.booking.roomId
 	);
+};
 
 const seed = (set: FixtureSet) =>
 	Effect.gen(function* () {
@@ -132,5 +150,6 @@ export const layerDemo = (set: FixtureSet) =>
 	Layer.effectDiscard(seed(set)).pipe(
 		Layer.provideMerge(Demo.layer(DemoHandlers)),
 		Layer.provide(Domain.InMemory),
-		Layer.provideMerge(Layer.mergeAll(Tables.layer, BookingIndexGate.layer, ActingPersonLive))
+		Layer.provideMerge(GuardsLive),
+		Layer.provideMerge(Layer.mergeAll(Tables.layer, BookingIndexGate.layer, Sessions.layer))
 	);

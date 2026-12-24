@@ -8,9 +8,10 @@ import * as HttpEffect from 'effect/http/HttpEffect';
 import * as Layer from 'effect/Layer';
 import * as References from 'effect/References';
 import { actAs } from '../acting.ts';
+import { endSessionsOf } from '../acting-live.ts';
 import { DemoApi, layerDemo } from '../demo.ts';
 import type { FixtureSet } from '../fixtures.ts';
-import { BookingIndexGate } from '../tables.ts';
+import { BookingIndexGate, Tables } from '../tables.ts';
 
 const LOOPBACK = '127.0.0.1';
 
@@ -70,5 +71,18 @@ export const startDemo = Effect.fn(function* (set: FixtureSet) {
 		Effect.provide([FetchHttpClient.layer, actAs('1')])
 	);
 	const bookingIndex = yield* Effect.provide(BookingIndexGate, services);
-	return { ...connection, client, bookingIndex };
+	const clientOf = (person: string) =>
+		DemoApi.clientHttp(connection.url).pipe(Effect.provide([FetchHttpClient.layer, actAs(person)]));
+	return {
+		...connection,
+		client,
+		clientOf,
+		bookingIndex,
+		endSessionsOf: (person: string) => Effect.provide(endSessionsOf(person), services),
+		makeMember: (id: string) =>
+			Effect.map(Effect.provide(Tables, services), ({ persons }) => {
+				const person = persons.get(id);
+				if (person) persons.set(id, { ...person, role: 'member' });
+			})
+	};
 });

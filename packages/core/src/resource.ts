@@ -42,6 +42,7 @@ interface Reads {
 	readonly total: Query;
 	readonly lastPage: Query;
 	readonly record: Query;
+	readonly available?: Query;
 	readonly choices?: Query;
 }
 
@@ -50,6 +51,7 @@ const NEEDS = {
 	total: ['list'],
 	lastPage: ['list'],
 	record: ['record'],
+	available: ['list'],
 	choices: ['record']
 } as const satisfies Readonly<Record<keyof Reads, ReadonlyArray<keyof RightPair>>>;
 

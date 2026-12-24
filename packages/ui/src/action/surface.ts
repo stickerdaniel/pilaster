@@ -1,9 +1,11 @@
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
+import * as SubscriptionRef from 'effect/SubscriptionRef';
 import { Command, Router, Subscription, UiSchema, type Component, type View } from 'effect/ui';
 import { Html, HtmlSubscription } from 'effect/ui/html';
 import { Form, FormFocusInvalid } from 'effect/ui/kit';
+import { Sessions } from '../session/sessions.ts';
 import { Alert, AlertDescription, AlertTitle } from '../shadcn/alert.ts';
 import { Button } from '../shadcn/button.ts';
 import { AlertDialog, Dialog, DialogContent, type DialogParts } from '../shadcn/dialog.ts';
@@ -21,7 +23,7 @@ const SurfaceMessage = UiSchema.TaggedEnum({
 	ClickedKeep: {},
 	ClickedDiscard: {},
 	ClickedSubmit: {},
-	WaitedForAnswer: {},
+	WaitedForAnswer: { late: Schema.Boolean },
 	ReceivedAnswer: {},
 	StartedToClose: {},
 	Released: {},
@@ -146,7 +148,7 @@ export const Surface = Html.component({
 			if (run === 'Sending' || run === 'Refused') return $.model;
 			return $.set({ ...$.model, late: false }).emit(SurfaceEvents.Submitted());
 		},
-		WaitedForAnswer: ($) => $.set({ ...$.model, late: true }),
+		WaitedForAnswer: ($, { late }) => $.set({ ...$.model, late }),
 		ReceivedAnswer: ($) => $.run(FormFocusInvalid.make({ ref: SurfaceForm })),
 		StartedToClose: ($) => $.set({ ...$.model, closing: true }),
 		Released: ($) => $.set({ ...$.model, closing: false }).emit(SurfaceEvents.Released()),
@@ -177,7 +179,16 @@ export const Surface = Html.component({
 		open &&
 			run._tag === 'Sending' &&
 			Subscription.make('late', [], () =>
-				Stream.fromEffect(Effect.as(Effect.sleep('2 seconds'), SurfaceMessage.WaitedForAnswer()))
+				Stream.unwrap(Effect.map(Sessions, ({ state }) => SubscriptionRef.changes(state))).pipe(
+					Stream.switchMap(({ ended }) =>
+						Stream.fromEffect(
+							Effect.as(
+								Effect.sleep(ended ? 0 : '2 seconds'),
+								SurfaceMessage.WaitedForAnswer({ late: !ended })
+							)
+						)
+					)
+				)
 			)
 	],
 	view: (h, { phone, wide, late, leaving }) => {

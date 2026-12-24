@@ -1,0 +1,164 @@
+import * as Domain from '@alchemy.run/domain';
+import * as Cause from 'effect/Cause';
+import * as Context from 'effect/Context';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
+import * as Option from 'effect/Option';
+import * as Ref from 'effect/Ref';
+import * as Schema from 'effect/Schema';
+import * as Stream from 'effect/Stream';
+import {
+	refuse,
+	type AnyResource,
+	type Denied,
+	type Rejected,
+	type RejectionsOf,
+	type Right
+} from '#repo/core';
+import { sourceOf, type Fits, type MappingOf } from './source.ts';
+
+interface Receipt {
+	readonly stream: string;
+	readonly version: number;
+	readonly sig?: string;
+}
+
+interface Guards {
+	readonly rejects: readonly Schema.Constraint[];
+	readonly middleware: readonly Right[];
+}
+
+type AskFailure<Q extends Domain.Query.Any> =
+	| Denied<Q>
+	| Rejected<RejectionsOf<Q>>
+	| { readonly _tag: 'Unknown' }
+	| { readonly _tag: 'TimedOut' };
+
+export type AnyFailure =
+	| { readonly _tag: 'Rejected'; readonly rejection: { readonly _tag: string } }
+	| { readonly _tag: 'Denied' | 'Unknown' | 'TimedOut' };
+
+type SendFailure<C extends Domain.Command.Any> =
+	Denied<C> | Rejected<C['rejects'][number]['Type']> | { readonly _tag: 'Unknown' };
+
+type Call = (input: unknown, options: object) => Effect.Effect<unknown, unknown>;
+type Watch = (
+	key: string
+) => Stream.Stream<{ readonly position: Domain.Read.Position | null }, unknown>;
+
+const HELD_STREAMS = 32;
+
+const newest = (held: readonly Receipt[], receipts: readonly Receipt[]) =>
+	receipts
+		.reduce(
+			(kept, receipt) =>
+				kept.some(({ stream, version }) => stream === receipt.stream && version >= receipt.version)
+					? kept
+					: [...kept.filter(({ stream }) => stream !== receipt.stream), receipt],
+			held
+		)
+		.slice(-HELD_STREAMS);
+
+const failureOf = ({ rejects, middleware }: Guards, cause: Cause.Cause<unknown>) => {
+	const error = Cause.hasDies(cause)
+		? undefined
+		: Option.getOrUndefined(Cause.findErrorOption(cause));
+	if (rejects.some((rejection) => Schema.is(rejection)(error)))
+		return { _tag: 'Rejected', rejection: error };
+	const refusing = middleware.filter((guard) => Schema.is(guard.error)(error));
+	if (refusing.length > 0) return { _tag: 'Denied', rights: refusing.map(({ key }) => key), error };
+	return { _tag: Schema.is(Domain.ConsistencyTimeout)(error) ? 'TimedOut' : 'Unknown' };
+};
+
+const named = <A, E, R>(call: Effect.Effect<A, E, R>, guards: Guards) =>
+	Effect.catchCause(call, (cause) =>
+		Cause.hasFails(cause) || Cause.hasDies(cause)
+			? Effect.fail(failureOf(guards, cause))
+			: Effect.failCause(cause as Cause.Cause<never>)
+	);
+
+const open = <A extends Domain.Api.Any>(api: A) =>
+	Effect.gen(function* () {
+		const client = (yield* api.Client) as Readonly<Record<string, Call & { watch: Watch }>>;
+		const held = yield* Ref.make<readonly Receipt[]>([]);
+		const callOf = (name: string) => client[name] as Call & { watch: Watch };
+
+		const ask = <Q extends Domain.Query.Any>(
+			query: Q,
+			input: Domain.Query.InputOf<Q>,
+			atLeast: readonly Receipt[] = []
+		) => {
+			const { rejects = [], waitsFor = [] } = query.definition;
+			const asked = Effect.flatMap(Ref.get(held), (own) =>
+				callOf(query.queryName)(input, waitsFor.length > 0 ? { atLeast: newest(own, atLeast) } : {})
+			);
+			return named(asked, { rejects, middleware: query.middleware }) as Effect.Effect<
+				Domain.Query.ResultOf<Q>,
+				AskFailure<Q>
+			>;
+		};
+
+		const send = <C extends Domain.Command.Any>(
+			command: C,
+			input: Omit<C['Type'], '_tag'>,
+			commandId: string
+		) =>
+			callOf(command.tag)(input, { commandId }).pipe(
+				Effect.map(
+					(receipt) => receipt as { readonly reply: unknown; readonly commits: readonly Receipt[] }
+				),
+				Effect.tap(({ commits }) => Ref.update(held, (own) => newest(own, commits))),
+				Effect.map(({ reply }) => reply),
+				(sent) => named(sent, command)
+			) as Effect.Effect<
+				C['reply'] extends Schema.Constraint ? C['reply']['Type'] : void,
+				SendFailure<C>
+			>;
+
+		const watch = (view: Domain.View.Any, key: string) => {
+			const { rejects = [], middleware = [] } = view.definition;
+			return Stream.catchCause(
+				Stream.map(
+					callOf(view.viewName).watch(key),
+					({ position }) => position && { stream: position.stream, version: position.seq }
+				),
+				(cause) => Stream.fromEffect(named(Effect.failCause(cause), { rejects, middleware }))
+			) as Stream.Stream<Receipt | null, AnyFailure>;
+		};
+
+		return { ask, send, watch };
+	});
+
+export type Connection = Effect.Success<ReturnType<typeof open>>;
+
+const checkServed = ({ apiName, serves }: Domain.Api.Any, { reads }: AnyResource) => {
+	const served: readonly unknown[] = serves;
+	const unserved = Object.values(reads).filter((query) => query && !served.includes(query));
+	if (unserved.length > 0)
+		refuse(unserved.map(({ queryName }) => `${apiName} does not serve ${queryName}`).join('\n'));
+};
+
+interface ConnectionTo<Name extends string> {
+	readonly '~source-domain/Connection': Name;
+}
+
+export const connect = <A extends Domain.Api.Any>(api: A) => {
+	const Connected = Context.Service<ConnectionTo<A['apiName']>, Connection>()(
+		`source-domain/${api.apiName}`
+	);
+	return {
+		layer: Layer.effect(Connected, open(api)) as Layer.Layer<
+			ConnectionTo<A['apiName']>,
+			never,
+			A['Client']['Identifier']
+		>,
+		ask: <Q extends Extract<A['serves'][number], Domain.Query.Any>>(
+			query: Q,
+			input: Domain.Query.InputOf<Q>
+		) => Effect.flatMap(Connected, ({ ask }) => ask(query, input)),
+		source: <R extends AnyResource>(resource: R & Fits<A, R>, mapping: MappingOf<R>) => {
+			checkServed(api, resource);
+			return Effect.map(Connected, (connection) => sourceOf<R>(connection, resource, mapping));
+		}
+	};
+};

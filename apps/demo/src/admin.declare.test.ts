@@ -3,6 +3,7 @@ import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import * as Schema from 'effect/Schema';
 import { expect, test } from 'vitest';
 import * as Admin from '#repo/core';
+import { connect } from '#repo/source-domain';
 import { ActingPerson } from './acting.ts';
 import { Booking, RemoveBooking } from './booking.ts';
 import { Bookings, Cancel, Confirm, Create, Decline, Edit, Remove } from './bookings/Bookings.ts';
@@ -109,6 +110,11 @@ class TwoCommands extends Domain.Api('TwoCommands', {
 	commands: ['ConfirmBooking', 'CancelBooking']
 }) {}
 
+class TwoQueries extends Domain.Api('TwoQueries', {
+	model: Demo,
+	queries: ['BookingPage', 'BookingRecord']
+}) {}
+
 const forgotten = (tag: string) =>
 	`${tag} is served, but no resource names it and leftOut does not list it`;
 
@@ -141,6 +147,15 @@ test.each<[string, () => unknown, string]>([
 				reads: { ...roomReads, list: yes ? RoomCount : RoomPage }
 			}),
 		'RoomCount does not carry the right Demo/MayOpen'
+	],
+	[
+		'a query for the actions without a record that the list right does not guard',
+		() =>
+			Admin.Resource('Rooms', {
+				...rooms,
+				reads: { ...roomReads, available: yes ? RoomRecord : RoomCount }
+			}),
+		'RoomRecord does not carry the right Demo/MayList'
 	],
 	[
 		'a metric that reads one of two',
@@ -295,6 +310,13 @@ test.each<[string, () => unknown, string]>([
 				]
 			}),
 		'Decline runs DeclineBooking, which the Api does not serve'
+	],
+	[
+		'a source whose Api does not serve every query',
+		() => connect(yes ? TwoQueries : DemoApi).source(Bookings, {} as never),
+		['BookingCount', 'BookingLastPage', 'BookingActions', 'BookingOptions']
+			.map((query) => `TwoQueries does not serve ${query}`)
+			.join('\n')
 	],
 	[
 		'two resources with one name',

@@ -1,8 +1,9 @@
 import * as Domain from '@alchemy.run/domain';
+import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
-import { ActingPerson, CurrentPerson } from './acting.ts';
+import { ActingPerson, CurrentPerson, MayCreate, sees } from './acting.ts';
 import { Person, Room, Team } from './directory.ts';
 
 export const BookingStatus = Schema.Literals(['requested', 'confirmed', 'declined', 'canceled']);
@@ -35,7 +36,12 @@ const KEYS = {
 const changedFields = (before: Booking, after: Booking) =>
 	BookingField.literals.filter((field) => KEYS[field].some((key) => before[key] !== after[key]));
 
-const snapshot = { booking: Booking, by: Schema.String };
+const Actor = Schema.Struct({ id: Schema.String, name: Schema.String });
+
+const Moment = Schema.Struct({ by: Schema.String, at: Schema.Number });
+type Moment = typeof Moment.Type;
+
+const snapshot = { booking: Booking, by: Actor };
 
 export class BookingSubmitted extends Domain.Event('BookingSubmitted', snapshot) {}
 class BookingChanged extends Domain.Event('BookingChanged', snapshot) {}
@@ -56,8 +62,13 @@ export const bookingEvents = [
 	BookingRemoved
 ] as const;
 
-class BookingMissing extends Domain.Rejection('BookingMissing') {}
-class StatusRefused extends Domain.Rejection('StatusRefused', { status: BookingStatus }) {}
+class BookingMissing extends Domain.Rejection('BookingMissing', {
+	removed: Schema.NullOr(Moment)
+}) {}
+class StatusRefused extends Domain.Rejection('StatusRefused', {
+	status: BookingStatus,
+	...Moment.fields
+}) {}
 const FieldChange = Schema.Struct({
 	field: BookingField,
 	by: Schema.String,
@@ -67,6 +78,7 @@ class ChangedMeanwhile extends Domain.Rejection('ChangedMeanwhile', {
 	booking: Booking,
 	changes: Schema.Array(FieldChange)
 }) {}
+class PersonRefused extends Domain.Rejection('PersonRefused') {}
 class CodeTaken extends Domain.Rejection('CodeTaken') {}
 class EndNotAfterStart extends Domain.Rejection('EndNotAfterStart') {}
 class RoomOccupied extends Domain.Rejection('RoomOccupied', {
@@ -90,7 +102,7 @@ export class CodeClaimed extends Domain.Event('CodeClaimed', {
 }) {}
 
 export class SubmitBooking extends Domain.Command('SubmitBooking', {
-	middleware: [ActingPerson],
+	middleware: [ActingPerson, MayCreate],
 	input: { ...address, ...editable },
 	events: [BookingSubmitted, CodeClaimed],
 	rejects: [EndNotAfterStart, RoomOccupied, CodeTaken],
@@ -105,7 +117,14 @@ export class ChangeBooking extends Domain.Command('ChangeBooking', {
 		changes: Schema.Struct(Struct.map(editable, Schema.optionalKey))
 	},
 	events: [BookingChanged, CodeClaimed],
-	rejects: [BookingMissing, ChangedMeanwhile, EndNotAfterStart, RoomOccupied, CodeTaken],
+	rejects: [
+		BookingMissing,
+		PersonRefused,
+		ChangedMeanwhile,
+		EndNotAfterStart,
+		RoomOccupied,
+		CodeTaken
+	],
 	reply: { booking: Schema.NullOr(Booking) }
 }) {}
 
@@ -145,11 +164,25 @@ export class RemoveBooking extends Domain.Command('RemoveBooking', {
 
 const Bookings = Schema.Record(
 	Schema.String,
-	Schema.Struct({ booking: Booking, changes: Schema.Array(FieldChange) })
+	Schema.Struct({
+		booking: Booking,
+		moved: Moment,
+		removed: Schema.Boolean,
+		changes: Schema.Array(FieldChange)
+	})
 );
 type Bookings = typeof Bookings.Type;
 
 export const occupies = ({ status }: Booking) => status === 'requested' || status === 'confirmed';
+
+const find = Effect.fn(function* (bookings: Bookings, bookingId: string) {
+	const found = bookings[bookingId];
+	const seen = found && sees(yield* CurrentPerson, found.booking) ? found : undefined;
+	if (!seen || seen.removed) return yield* new BookingMissing({ removed: seen?.moved ?? null });
+	return seen;
+});
+
+const acting = Effect.map(CurrentPerson, ({ id, name }) => ({ id, name }));
 
 const checkPeriod = Effect.fn(function* (
 	bookings: Bookings,
@@ -157,8 +190,12 @@ const checkPeriod = Effect.fn(function* (
 ) {
 	if (end <= start) return yield* new EndNotAfterStart();
 	const occupant = Object.values(bookings).find(
-		({ booking }) =>
-			booking.id !== id && occupies(booking) && booking.start < end && start < booking.end
+		({ booking, removed }) =>
+			!removed &&
+			booking.id !== id &&
+			occupies(booking) &&
+			booking.start < end &&
+			start < booking.end
 	);
 	if (occupant)
 		return yield* new RoomOccupied({ start: occupant.booking.start, end: occupant.booking.end });
@@ -170,17 +207,23 @@ const move = Effect.fn(function* (
 	from: BookingStatus,
 	status: BookingStatus
 ) {
-	const booking = bookings[bookingId]?.booking;
-	if (!booking) return yield* new BookingMissing();
-	if (booking.status !== from) return yield* new StatusRefused({ status: booking.status });
-	const { id: by } = yield* CurrentPerson;
-	return { booking: { ...booking, status }, by };
+	const { booking, moved } = yield* find(bookings, bookingId);
+	if (booking.status !== from)
+		return yield* new StatusRefused({ status: booking.status, ...moved });
+	return { booking: { ...booking, status }, by: yield* acting };
 });
 
-const put = (bookings: Bookings, { booking }: { readonly booking: Booking }) => ({
-	...bookings,
-	[booking.id]: { changes: [], ...bookings[booking.id], booking }
-});
+const put =
+	(removed: boolean) =>
+	(
+		bookings: Bookings,
+		{ booking, by }: { readonly booking: Booking; readonly by: typeof Actor.Type },
+		{ at }: Pick<Domain.Aggregate.Envelope, 'at'>
+	): Bookings => {
+		const moved: Moment = { by: by.name, at: DateTime.toEpochMillis(at) };
+		const { changes = [] } = bookings[booking.id] ?? {};
+		return { ...bookings, [booking.id]: { booking, moved, removed, changes } };
+	};
 
 export class RoomCalendar extends Domain.Aggregate('RoomCalendar', {
 	id: Schema.String,
@@ -203,33 +246,32 @@ export class RoomCalendar extends Domain.Aggregate('RoomCalendar', {
 				new BookingCanceled(moved)
 			]),
 		RemoveBooking: Effect.fn(function* (bookings, { bookingId }) {
-			const booking = bookings[bookingId]?.booking;
-			if (!booking) return yield* new BookingMissing();
-			const { id: by } = yield* CurrentPerson;
-			return [new BookingRemoved({ booking, by })];
+			const { booking } = yield* find(bookings, bookingId);
+			return [new BookingRemoved({ booking, by: yield* acting })];
 		})
 	},
 	evolve: {
-		BookingSubmitted: put,
+		BookingSubmitted: put(false),
 		BookingChanged: (bookings, { booking, by }) => {
-			const { booking: before = booking, changes = [] } = bookings[booking.id] ?? {};
-			const fields = changedFields(before, booking);
+			const found = bookings[booking.id];
+			if (!found) return bookings;
+			const fields = changedFields(found.booking, booking);
 			return {
 				...bookings,
 				[booking.id]: {
+					...found,
 					booking,
 					changes: [
-						...changes.filter(({ field }) => !fields.includes(field)),
-						...fields.map((field) => ({ field, by, revision: booking.revision }))
+						...found.changes.filter(({ field }) => !fields.includes(field)),
+						...fields.map((field) => ({ field, by: by.name, revision: booking.revision }))
 					]
 				}
 			};
 		},
-		BookingConfirmed: put,
-		BookingDeclined: put,
-		BookingCanceled: put,
-		BookingRemoved: (bookings, { booking }) =>
-			Object.fromEntries(Object.entries(bookings).filter(([id]) => id !== booking.id))
+		BookingConfirmed: put(false),
+		BookingDeclined: put(false),
+		BookingCanceled: put(false),
+		BookingRemoved: put(true)
 	}
 }) {}
 
@@ -272,7 +314,7 @@ export class BookingSubmission extends Domain.Decision(SubmitBooking, {
 	) {
 		yield* checkPeriod(calendar.state, { id, start, end });
 		const { code, claims } = yield* claimCode(codes, wanted, id);
-		const { id: by } = yield* CurrentPerson;
+		const by = yield* acting;
 		const booking = { id, code, roomId, personId, teamId, reason, start, end };
 		return [
 			calendar.record(
@@ -289,9 +331,9 @@ export class BookingSubmission extends Domain.Decision(SubmitBooking, {
 export class BookingEdit extends Domain.Decision(ChangeBooking, {
 	...calendarAndCodes,
 	decide: Effect.fn(function* ({ calendar, codes }, { bookingId, revision, changes }) {
-		const found = calendar.state[bookingId];
-		if (!found) return yield* new BookingMissing();
+		const found = yield* find(calendar.state, bookingId);
 		const { booking } = found;
+		if (!sees(yield* CurrentPerson, { ...booking, ...changes })) return yield* new PersonRefused();
 		const { code, claims } =
 			changes.code === undefined
 				? { code: booking.code, claims: [] }
@@ -304,7 +346,7 @@ export class BookingEdit extends Domain.Decision(ChangeBooking, {
 		if (meanwhile.length > 0) return yield* new ChangedMeanwhile({ booking, changes: meanwhile });
 		if (fields.length === 0) return [];
 		yield* checkPeriod(occupies(booking) ? calendar.state : {}, edited);
-		const { id: by } = yield* CurrentPerson;
+		const by = yield* acting;
 		return [calendar.record(new BookingChanged({ booking: edited, by })), ...claims];
 	}),
 	reply: (_, [changed]) => ({
@@ -312,8 +354,12 @@ export class BookingEdit extends Domain.Decision(ChangeBooking, {
 	})
 }) {}
 
+class BookingHidden extends Domain.Rejection('BookingHidden') {}
+
 export class BookingDetail extends Domain.View('BookingDetail', {
 	from: [RoomCalendar],
+	middleware: [ActingPerson],
+	rejects: [BookingHidden],
 	key: Schema.String,
 	keyOf: { RoomCalendar: ({ event }) => event.booking.id },
 	state: Schema.NullOr(Booking),
@@ -322,3 +368,11 @@ export class BookingDetail extends Domain.View('BookingDetail', {
 		RoomCalendar: (_, event) => (event._tag === 'BookingRemoved' ? null : event.booking)
 	}
 }) {}
+
+export const BookingDetailLive = BookingDetail.toLayer(
+	Effect.succeed(
+		Effect.fn(function* (_, booking) {
+			if (!sees(yield* CurrentPerson, booking)) return yield* new BookingHidden();
+		})
+	)
+);

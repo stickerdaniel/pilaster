@@ -22,6 +22,7 @@ const routes = {
 	NewBooking: Route.make('/bookings/new'),
 	Booking: Route.make('/bookings/:id', { params: { id: Schema.String } }),
 	EditBooking: Route.make('/bookings/:id/edit', { params: { id: Schema.String } }),
+	SignOut: Route.make('/sign-out'),
 	NotFound: Route.make('/*')
 };
 
@@ -29,3 +30,5 @@ export const AppRoute = Route.union(
 	routes,
 	Route.redirect('/', () => Route.union(routes).Bookings())
 );
+
+export const HOME = AppRoute.Bookings.href();

@@ -6,7 +6,6 @@ import { expect, test } from 'vitest';
 import * as Admin from '#repo/core';
 import { DemoAdmin } from './admin.ts';
 import type { Booking } from './booking.ts';
-import { ACTIONS, mainActionsOf } from './bookings/actions.ts';
 import { Bookings, Cancel, Confirm, Create, Decline, Edit, Remove } from './bookings/Bookings.ts';
 import { AppRoute } from './routes.ts';
 
@@ -52,32 +51,26 @@ test('a screen survives as JSON', () => {
 	expect(Equal.equals(restored, page)).toBe(true);
 });
 
-test('each state offers the actions of the hand-written page', () => {
-	const main = { Confirm: 'confirm', Decline: 'decline', Cancel: 'cancel' };
-	for (const status of ['requested', 'confirmed', 'declined', 'canceled'] as const) {
-		const available = availableFor({ ...booking, status });
-		const offered = Object.entries(main).flatMap(([name, action]) =>
-			available[name]?._tag === 'Open' ? [action] : []
-		);
-		expect(offered).toEqual(mainActionsOf({ status }));
-		expect([available.Remove?._tag, available.Edit?._tag]).toEqual(['Open', 'Open']);
-	}
+test.each([
+	['requested', ['Confirm', 'Decline']],
+	['confirmed', ['Cancel']],
+	['declined', []],
+	['canceled', []]
+] as const)('a %s booking offers its actions, Edit and Remove', (status, main) => {
+	const available = availableFor({ ...booking, status });
+	const open = Object.keys(available).filter((name) => available[name]?._tag === 'Open');
+	expect(open.toSorted()).toEqual(['Create', 'Edit', 'Remove', ...main].toSorted());
 });
 
-test('each action opens in the shape of the hand-written page', () => {
+test('an action asks in a dialog, and one with a long text or a form in the side panel', () => {
 	const shapes = [Confirm, Decline, Cancel, Remove, Create, Edit].map((action) =>
 		Admin.shapeFor(DemoAdmin, Bookings, action)
 	);
-	const { confirm, decline, cancel, remove } = ACTIONS;
-	expect(shapes).toEqual([
-		...[confirm, decline, cancel, remove].map(({ shape }) => shape),
-		'panel',
-		'panel'
-	]);
+	expect(shapes).toEqual(['dialog', 'panel', 'dialog', 'dialog', 'panel', 'panel']);
 	expect(Admin.shapeLines(DemoAdmin)).toEqual([]);
 });
 
-test('the form shows the fields of the hand-written form', () => {
+test('a form shows its fields, and an edited booking keeps its room', () => {
 	const fieldsOf = (on: Admin.AnyAction) => {
 		const screen = Admin.screenOf(DemoAdmin, Bookings, {
 			on,
@@ -128,12 +121,30 @@ test('the command gets what the record gives and what the person typed', () => {
 	expect(Result.isFailure(refused)).toBe(true);
 });
 
+test('typed values the command refuses are named by their input, also inside a group', () => {
+	const refusedIn = (
+		result: Result.Result<unknown, Schema.SchemaError>,
+		action: Admin.AnyAction
+	) => (Result.isFailure(result) ? Admin.refusedInputs(action, result.failure) : []);
+	const from = { record: booking, commandId: 'c1' };
+	const { roomId, personId, teamId, end } = booking;
+	const typed = { roomId, personId, teamId, start: Number.NaN, end, code: ' x' };
+	const create = Admin.inputOf(Create, { ...from, record: undefined, typed });
+	expect(refusedIn(create, Create)).toEqual(['start', 'code', 'reason']);
+	const edit = Admin.inputOf(Edit, { ...from, typed: { start: 1_000, end: Number.NaN } });
+	expect(refusedIn(edit, Edit)).toEqual(['end']);
+	const odd = { ...booking, revision: 0.5 };
+	const given = Admin.inputOf(Edit, { ...from, record: odd, typed: { end: 3_000 } });
+	expect(Result.isFailure(given)).toBe(true);
+	expect(refusedIn(given, Edit)).toEqual([]);
+});
+
 test('a refusal stands at the inputs it is about, and one without a text still says what happened', () => {
 	expect(Admin.refusalText(Create, { _tag: 'CodeTaken' })).toEqual({
 		at: ['code'],
 		text: 'Another booking has this code.'
 	});
-	expect(Admin.refusalText(Confirm, { _tag: 'StatusRefused' })).toEqual({
+	expect(Admin.refusalText(Remove, { _tag: 'StatusRefused' })).toEqual({
 		at: [],
 		text: 'Status refused'
 	});

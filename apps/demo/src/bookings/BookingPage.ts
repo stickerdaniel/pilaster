@@ -17,18 +17,20 @@ import {
 	Skeleton,
 	Trash2Icon
 } from '#repo/ui';
-import { BookingRow, type BookingDetails, type HistoryEntry } from '../queries.ts';
+import type { HistoryEntry } from '#repo/core';
+import { BookingRow } from '../queries.ts';
 import {
 	ACTIONS,
 	applySaved,
 	BookingAction,
+	isOpen,
 	mainActionsOf,
 	SavedBooking,
 	type BookingState
 } from './actions.ts';
 import { StatusBadge } from './columns.ts';
 import { ago, changedTime, fullTime, initialsOf, pastTime } from './format.ts';
-import { ReadBooking } from './reads.ts';
+import { bookings, shownIn, type ShownBooking } from './reads.ts';
 
 const BookingMessage = UiSchema.TaggedEnum({
 	ClickedAction: { action: BookingAction, booking: BookingRow },
@@ -47,15 +49,6 @@ export const BookingEvents = UiSchema.TaggedEnum({
 const Heading = Html.ref('BookingHeading', 'h1');
 export const HEADING = 'text-2xl font-bold outline-hidden';
 
-const EVENTS: Readonly<Record<HistoryEntry['event'], string>> = {
-	requested: 'Requested',
-	changed: 'Changed',
-	confirmed: 'Confirmed',
-	declined: 'Declined',
-	canceled: 'Canceled',
-	removed: 'Removed'
-};
-
 const field = (h: H, label: string, wide: boolean, ...value: Contents) =>
 	h.div
 		.class(
@@ -73,7 +66,7 @@ const past = (h: H, at: number, now: number) => [
 
 const FIELDS = 'grid overflow-hidden rounded-md border md:grid-cols-2';
 
-type Shown = Omit<BookingDetails, 'status'> & { readonly status: BookingState };
+type Shown = Omit<ShownBooking, 'status'> & { readonly status: BookingState };
 
 const fields = (h: H, booking: Shown, now: number) => {
 	const name = (text: string) => h.span.class('font-medium').children(text);
@@ -102,25 +95,16 @@ const fields = (h: H, booking: Shown, now: number) => {
 		);
 };
 
-const CHANGED: Readonly<Record<HistoryEntry['changes'][number]['field'], string>> = {
-	person: 'Person',
-	team: 'Team',
-	start: 'Start',
-	end: 'End',
-	code: 'Code',
-	reason: 'Reason'
-};
-
-const change = (h: H, { field, before, after }: HistoryEntry['changes'][number]) => {
+const change = (h: H, { title, before, after }: HistoryEntry['changes'][number]) => {
 	const [from, to] =
 		typeof before === 'number' && typeof after === 'number'
 			? changedTime(before, after)
 			: [before || '-', after || '-'];
 	return h.p
-		.key(field)
+		.key(title)
 		.class('text-pretty wrap-anywhere')
 		.children(
-			h.span.class('text-muted-foreground').children(CHANGED[field]),
+			h.span.class('text-muted-foreground').children(title),
 			` ${from} `,
 			h.span.attr('aria-hidden', 'true').children('\u2192'),
 			h.span.class('sr-only').children('changed to'),
@@ -143,7 +127,7 @@ const history = (h: H, entries: readonly HistoryEntry[], now: number) =>
 						.children(String(entries.length))
 				),
 			h.ol.class('flex flex-col').children(
-				entries.map(({ event, person, message, changes, at }, index) =>
+				entries.map(({ title, person, message, changes, at }, index) =>
 					h.li
 						.key(String(entries.length - index))
 						.class(
@@ -157,7 +141,7 @@ const history = (h: H, entries: readonly HistoryEntry[], now: number) =>
 									h.p.class('truncate font-medium').attr('title', person).children(person),
 									changes.length > 0
 										? changes.map((entry) => change(h, entry))
-										: h.p.children(EVENTS[event]),
+										: h.p.children(title),
 									message !== null &&
 										h.p.class('text-pretty wrap-anywhere text-muted-foreground').children(message),
 									h.p.class('mt-0.5 text-xs text-muted-foreground').children(pastTime(at, now))
@@ -173,11 +157,19 @@ const RAIL =
 const RAIL_ITEM =
 	'w-full gap-2 min-[1100px]:h-8 min-[1100px]:justify-start min-[1100px]:border-transparent min-[1100px]:bg-transparent min-[1100px]:px-1.75 min-[1100px]:font-normal min-[1100px]:shadow-none';
 
-const actions = (h: H, booking: BookingDetails): Contents[number] => {
+const actions = (h: H, booking: ShownBooking): Contents[number] => {
 	const click = (action: BookingAction) => BookingMessage.ClickedAction({ action, booking });
 	const edit = BookingMessage.ClickedEdit({ bookingId: booking.id });
 	const main = mainActionsOf(booking);
-	const { label, danger } = ACTIONS.remove;
+	const { title: label, danger } = ACTIONS.Remove;
+	const others = [
+		...(isOpen(booking, 'Edit')
+			? [{ value: 'Edit', label: 'Edit', danger: false, icon: PencilIcon, message: edit }]
+			: []),
+		...(isOpen(booking, 'Remove')
+			? [{ value: 'Remove', label, danger, icon: Trash2Icon, message: click('Remove') }]
+			: [])
+	];
 	return h.div
 		.class(RAIL)
 		.attrs({ role: 'group', 'aria-label': 'Actions' })
@@ -190,7 +182,7 @@ const actions = (h: H, booking: BookingDetails): Contents[number] => {
 					onPress: click(action)
 				})
 					.key(action)
-					.children(ACTIONS[action].label)
+					.children(ACTIONS[action].title)
 			),
 			h.div
 				.class(
@@ -199,20 +191,19 @@ const actions = (h: H, booking: BookingDetails): Contents[number] => {
 						: 'flex flex-row-reverse gap-2 max-md:flex-1 max-md:*:flex-1 min-[1100px]:-m-1 min-[1100px]:flex-col min-[1100px]:gap-0'
 				)
 				.children(
-					Button(h, {
-						variant: main.length > 0 ? 'ghost' : 'outline',
-						size: 'default',
-						class: RAIL_ITEM,
-						onPress: edit
-					}).children(Icon(h, PencilIcon), 'Edit'),
-					Button(h, {
-						variant: main.length > 0 ? 'ghost' : 'outline',
-						size: 'default',
-						class: RAIL_ITEM,
-						onPress: click('remove')
-					}).children(Icon(h, Trash2Icon), label)
+					others.map(({ value, label, icon, message }) =>
+						Button(h, {
+							variant: main.length > 0 ? 'ghost' : 'outline',
+							size: 'default',
+							class: RAIL_ITEM,
+							onPress: message
+						})
+							.key(value)
+							.children(Icon(h, icon), label)
+					)
 				),
 			main.length > 0 &&
+				others.length > 0 &&
 				h.div.class('min-[1100px]:hidden').children(
 					DropdownMenu(h, {
 						key: 'more',
@@ -220,12 +211,9 @@ const actions = (h: H, booking: BookingDetails): Contents[number] => {
 							label: 'More actions',
 							variant: 'outline',
 							size: 'icon',
-							items: [
-								{ value: 'edit', label: 'Edit', danger: false },
-								{ value: 'remove', label, danger }
-							]
+							items: others.map(({ value, label, danger }) => ({ value, label, danger }))
 						},
-						onEmit: { Picked: ({ value }) => (value === 'edit' ? edit : click('remove')) }
+						onEmit: { Picked: ({ value }) => (value === 'Edit' ? edit : click('Remove')) }
 					})
 				)
 		);
@@ -280,8 +268,8 @@ export const BookingPage = Html.component({
 	events: BookingEvents,
 	queries: {
 		booking: {
-			query: ReadBooking,
-			args: ({ props: { id } }) => ({ input: { bookingId: id } })
+			query: bookings.ReadRecord,
+			args: ({ props: { id } }) => ({ id })
 		}
 	}
 }).make({
@@ -295,23 +283,22 @@ export const BookingPage = Html.component({
 	},
 	head: ({ queries: { booking } }) => [
 		Head.title(
-			Option.getOrUndefined(AsyncResult.value(booking))?.code ??
-				(AsyncResult.isInitial(booking) ? 'Loading booking' : 'Booking')
+			shownIn(booking)?.code ?? (AsyncResult.isInitial(booking) ? 'Loading booking' : 'Booking')
 		)
 	],
 	view: (h) => {
 		const { id, covered } = h.props;
 		const result = h.queries.booking;
 		if (AsyncResult.isInitial(result)) return loading(h);
-		const found = AsyncResult.value(result);
-		if (Option.isNone(found))
+		const found = shownIn(result);
+		if (Option.isNone(AsyncResult.value(result)))
 			return message(h, 'Booking', 'Failed to load this booking. Trying again.');
-		if (found.value === null)
+		if (found === null)
 			return message(h, 'Booking not found', 'There is no booking at this address.');
 
 		const saved = h.props.saved.filter((change) => change.id === id);
-		const { removed } = found.value;
-		const booking = applySaved(found.value, changesAfter(saved, result));
+		const { removed } = found;
+		const booking = applySaved(found, changesAfter(saved, result));
 		const status = removed ? 'removed' : booking.status;
 		const now = readAt(result);
 		return h.div.class(PAGE).children(
