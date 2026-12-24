@@ -1,6 +1,7 @@
 import type * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
+import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import type {
 	AnyAction,
@@ -13,6 +14,7 @@ import type {
 	Found,
 	Listing,
 	Mistake,
+	RecordOf,
 	RejectionsOf,
 	Row,
 	Source
@@ -68,7 +70,7 @@ interface Mapping<R extends AnyResource> {
 	readonly list: (listing: Listing<R>, cursor: string | null) => Input<R, 'list'>;
 	readonly total: (filtered: Filtered<R>) => Input<R, 'total'>;
 	readonly lastPage: (listing: Listing<R>) => Input<R, 'lastPage'>;
-	readonly record: (id: string) => Input<R, 'record'>;
+	readonly record: (id: RecordOf<R['schema']>['id']) => Input<R, 'record'>;
 	readonly row: (entry: EntryOf<R>) => Row<R>;
 	readonly found: (answer: NonNullable<Result<R, 'record'>>) => Found<R>;
 	readonly watch?: Domain.View.Any;
@@ -106,7 +108,7 @@ export type MappingOf<R extends AnyResource> = Mapping<R> &
 
 export const sourceOf = <R extends AnyResource>(
 	connection: Connection,
-	{ reads }: R,
+	{ reads, schema }: R,
 	mapping: MappingOf<R>
 ): Source<R> => {
 	const { list, total, lastPage, record, row, found, watch, ...rest }: Mapping<R> = mapping;
@@ -122,10 +124,18 @@ export const sourceOf = <R extends AnyResource>(
 		atLeast?: Parameters<Connection['ask']>[2]
 	) => connection.ask(reads[read] as ReadOf<R, Read>, input, atLeast);
 
-	const find = (id: string, atLeast?: Parameters<Connection['ask']>[2]) =>
-		Effect.map(ask('record', record(id), atLeast), (answer) =>
-			Option.map(Option.fromNullishOr(answer), found)
-		);
+	const idOf = Schema.decodeUnknownOption(
+		schema.fields['id'] as Schema.Codec<RecordOf<R['schema']>['id']>
+	);
+
+	const find = (address: string, atLeast?: Parameters<Connection['ask']>[2]) =>
+		Option.match(idOf(address), {
+			onNone: () => Effect.succeedNone,
+			onSome: (id) =>
+				Effect.map(ask('record', record(id), atLeast), (answer) =>
+					Option.map(Option.fromNullishOr(answer), found)
+				)
+		});
 
 	return {
 		list: (listing, cursor) =>
