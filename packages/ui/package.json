@@ -13,9 +13,8 @@
 		"types": "tsc -p tsconfig.json"
 	},
 	"dependencies": {
+		"@admin-panel/components": "workspace:*",
 		"@admin-panel/core": "workspace:*",
-		"clsx": "2.1.1",
-		"effect": "4.2.1",
-		"tailwind-merge": "3.7.3"
+		"effect": "4.2.1"
 	}
 }

@@ -1,18 +1,19 @@
 import * as Schema from 'effect/Schema';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { Avatar } from './shadcn/avatar.ts';
-import { Button } from './shadcn/button.ts';
 import {
+	Avatar,
+	Button,
 	CalendarDaysIcon,
 	ChevronRightIcon,
+	cn,
 	Icon,
 	LogOutIcon,
 	PanelLeftIcon,
-	ServerCogIcon
-} from './shadcn/icon.ts';
-import { Sheet, SheetContent } from './shadcn/sheet.ts';
-import { cn } from './shadcn/utils.ts';
+	ServerCogIcon,
+	Sheet,
+	SheetContent
+} from '#repo/components';
 
 const Link = Schema.Struct({ label: Schema.String, href: Schema.String, active: Schema.Boolean });
 const Account = Schema.Struct({

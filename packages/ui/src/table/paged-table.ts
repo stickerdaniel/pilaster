@@ -3,24 +3,30 @@ import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
 import type { View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { Button } from '../shadcn/button.ts';
 import {
 	ArrowDownIcon,
 	ArrowUpDownIcon,
 	ArrowUpIcon,
+	Button,
 	ChevronLeftIcon,
 	ChevronRightIcon,
 	ChevronsLeftIcon,
 	ChevronsRightIcon,
 	CircleAlertIcon,
 	Icon,
-	SearchIcon
-} from '../shadcn/icon.ts';
-import { Input } from '../shadcn/input.ts';
-import { Select } from '../shadcn/select.ts';
-import { Skeleton } from '../shadcn/skeleton.ts';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../shadcn/table.ts';
-import { RevealClippedText } from './clipped-text.ts';
+	Input,
+	RevealClippedText,
+	SearchIcon,
+	Select,
+	Skeleton,
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow
+} from '#repo/components';
+import { readAt } from '../action/changes.ts';
 import { ROW_ACTIONS, ROW_LINK } from './row-links.ts';
 
 export interface Column<Row, Field extends string> {
@@ -28,8 +34,8 @@ export interface Column<Row, Field extends string> {
 	readonly title: string;
 	readonly width: number;
 	readonly sort?: Field;
-	readonly skeleton: 'text' | 'badge' | 'avatar' | 'action';
-	readonly cell: <Msg>(h: Html.H<Msg>, row: Row) => View.Content<Msg>;
+	readonly skeleton: <Msg>(h: Html.H<Msg>, share: string) => View.Content<Msg>;
+	readonly cell: <Msg>(h: Html.H<Msg>, row: Row, now: number) => View.Content<Msg>;
 }
 
 export interface Page<Row> {
@@ -55,25 +61,8 @@ export const pageBefore = <Row>({ page }: Position, { previous }: Page<Row>): Po
 
 const TEXT_SHARES = ['52%', '41%', '58%', '46%', '55%', '43%', '50%'];
 
-const SkeletonCell = <Msg>(
-	h: Html.H<Msg>,
-	kind: Column<never, never>['skeleton'],
-	row: number,
-	column: number
-) => {
-	const bar = Skeleton(h, { class: 'h-4' }).style({
-		width: TEXT_SHARES[(row + column * 3) % TEXT_SHARES.length]
-	});
-	if (kind === 'action') return Skeleton(h, { class: 'size-8' });
-	if (kind === 'badge') return Skeleton(h, { class: 'h-5 w-20 rounded-4xl' });
-	if (kind === 'text') return h.div.class('flex h-5 items-center').children(bar);
-	return h.div
-		.class('flex items-center gap-2')
-		.children(
-			Skeleton(h, { class: 'size-8 shrink-0 rounded-full' }),
-			h.div.class('min-w-0 flex-1').children(bar)
-		);
-};
+const shareOf = (row: number, column: number) =>
+	TEXT_SHARES[(row + column * 3) % TEXT_SHARES.length] ?? '50%';
 
 const SORT_ICONS = {
 	ascending: ArrowUpIcon,
@@ -111,6 +100,7 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 	const { one, other } = options.noun;
 	const loaded = Option.getOrUndefined(AsyncResult.value(options.page));
 	const loading = AsyncResult.isInitial(options.page);
+	const now = readAt(options.page);
 	const skeletonRows = Option.match(options.expectedTotal, {
 		onNone: () => pageSize,
 		onSome: (count) => Math.min(Math.max(count - (position.page - 1) * pageSize, 0), pageSize)
@@ -169,9 +159,9 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 						columns.map((column, index) =>
 							TableCell(h)
 								.key(column.id)
-								.children(SkeletonCell(h, column.skeleton, row, index))
+								.children(column.skeleton(h, shareOf(row, index)))
 						),
-						TableCell(h).children(SkeletonCell(h, 'action', row, columns.length))
+						TableCell(h).children(Skeleton(h, { class: 'size-8' }))
 					)
 			);
 		if (!loading && !loaded)
@@ -182,7 +172,7 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 				.key(row.id)
 				.children(
 					columns.map((column, index) => {
-						const cell = column.cell(h, row);
+						const cell = column.cell(h, row, now);
 						return TableCell(h)
 							.key(column.id)
 							.children(

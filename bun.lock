@@ -22,6 +22,7 @@
       "name": "@admin-panel/demo",
       "dependencies": {
         "@admin-panel/core": "workspace:*",
+        "@admin-panel/fields": "workspace:*",
         "@admin-panel/source-domain": "workspace:*",
         "@admin-panel/ui": "workspace:*",
         "@alchemy.run/domain": "2.0.0-beta.88",
@@ -34,6 +35,14 @@
         "vite": "8.4.4",
       },
     },
+    "packages/components": {
+      "name": "@admin-panel/components",
+      "dependencies": {
+        "clsx": "2.1.1",
+        "effect": "4.2.1",
+        "tailwind-merge": "3.7.3",
+      },
+    },
     "packages/core": {
       "name": "@admin-panel/core",
       "dependencies": {
@@ -42,6 +51,11 @@
     },
     "packages/fields": {
       "name": "@admin-panel/fields",
+      "dependencies": {
+        "@admin-panel/components": "workspace:*",
+        "@admin-panel/core": "workspace:*",
+        "effect": "4.2.1",
+      },
     },
     "packages/harness": {
       "name": "@admin-panel/harness",
@@ -57,14 +71,15 @@
     "packages/ui": {
       "name": "@admin-panel/ui",
       "dependencies": {
+        "@admin-panel/components": "workspace:*",
         "@admin-panel/core": "workspace:*",
-        "clsx": "2.1.1",
         "effect": "4.2.1",
-        "tailwind-merge": "3.7.3",
       },
     },
   },
   "packages": {
+    "@admin-panel/components": ["@admin-panel/components@workspace:packages/components"],
+
     "@admin-panel/core": ["@admin-panel/core@workspace:packages/core"],
 
     "@admin-panel/demo": ["@admin-panel/demo@workspace:apps/demo"],
