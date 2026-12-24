@@ -61,7 +61,7 @@ test('a picker with few records shows no search and works with the arrow keys', 
 	page
 }) => {
 	const form = await openGallery(page);
-	const shelf = form.getByRole('combobox', { name: 'Shelf' });
+	const shelf = form.getByRole('combobox', { name: 'Shelf', exact: true });
 	await shelf.press('Enter');
 	await expect(page.getByRole('option')).toHaveCount(3);
 	await expect(page.getByRole('combobox', { name: 'Search shelf' })).toHaveAttribute(
