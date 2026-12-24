@@ -292,6 +292,17 @@ const requested = some.bookings.find(
 	({ personId, status }) => Number(personId) % 3 === 0 && status === 'requested'
 ) as Booking;
 
+const giveAway = (client: Effect.Success<ReturnType<typeof startDemo>>['client']) => {
+	const teamId = set.persons.find(({ id }) => id === '1')?.teamIds[0] ?? '';
+	const { id: bookingId, roomId } = requested;
+	return client.ChangeBooking({
+		bookingId,
+		roomId,
+		revision: 1,
+		changes: { personId: '1', teamId }
+	});
+};
+
 test.each(
 	RETURNS.flatMap((each) => [
 		{ ...each, action: 'Edit', label: 'Reason (optional)', submit: 'Save' },
@@ -303,16 +314,14 @@ test.each(
 		run(
 			Effect.gen(function* () {
 				const { url, client, endSessionsOf } = yield* startDemo(some);
-				const { id, roomId, personId } = requested;
+				const { id, personId } = requested;
 				const session = yield* visit(url, { person: personId, url: `/bookings/${id}` });
 				yield* session.answered;
 				yield* session.click(button(action));
 				yield* session.answered;
 				const typed = HtmlLocator.label(label);
 				yield* session.type(typed, 'Pitch rehearsal');
-				const teamId = set.persons.find((person) => person.id === '1')?.teamIds[0] ?? '';
-				const changes = { personId: '1', teamId };
-				yield* client.ChangeBooking({ bookingId: id, roomId, revision: 1, changes });
+				yield* giveAway(client);
 				if (ends) yield* endSessionsOf(personId);
 				yield* comeBack(session);
 				if (ends) yield* session.click(button(`Sign in as ${nameOf(personId)}`));
@@ -330,6 +339,24 @@ test.each(
 			})
 		)
 );
+
+test('a form without input over a booking that is gone closes to the list', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client } = yield* startDemo(some);
+			const { id, personId } = requested;
+			const session = yield* visit(url, { person: personId, url: `/bookings/${id}/edit` });
+			yield* session.answered;
+			yield* giveAway(client);
+			yield* comeBack(session);
+			yield* session.answered;
+			yield* session.click(button('Cancel'));
+			yield* session.answered;
+			yield* session.expect(surface).toBeAbsent();
+			expect(session.history.current().url).toBe('/bookings');
+			expect(session.codes()).not.toContain(id);
+		})
+	));
 
 test('another person finds none of the input, and nothing is saved', () =>
 	run(
