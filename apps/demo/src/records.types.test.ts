@@ -314,10 +314,13 @@ test.each(RULED)(
 );
 
 test('a check on the whole record is refused, because the aggregate would not ask it', () => {
-	const Trip = Schema.Struct({ id: Schema.String, from: Schema.Int, to: Schema.Int }).check(
-		Schema.makeFilter(({ from, to }) => from < to)
-	);
-	expect(() => Records.Aggregate('Trip', { schema: Trip, right: MayOpenRooms })).toThrow(
-		'The schema has a check on the whole record'
-	);
+	const Trip = Schema.Struct({ id: Schema.String, from: Schema.Int, to: Schema.Int });
+	const Checked = Trip.check(Schema.makeFilter(({ from, to }) => from < to));
+	class OfTrip extends Schema.Class<OfTrip>('OfTrip')(Trip) {}
+	class OfChecked extends Schema.Class<OfChecked>('OfChecked')(Checked) {}
+	const declared = (schema: typeof Trip | typeof OfTrip) => () =>
+		Records.Aggregate('Trip', { schema, right: MayOpenRooms });
+	for (const schema of [Checked, OfChecked])
+		expect(declared(schema)).toThrow('The schema has a check on the whole record');
+	expect(declared(OfTrip)).not.toThrow();
 });

@@ -133,6 +133,28 @@ test('a new record starts with the default of its schema', () =>
 		yield* session.expect(HtmlLocator.role('combobox', { name: 'Stage' })).toHaveText('Open');
 	}).pipe(Effect.scoped, Effect.runPromise));
 
+test.each([
+	['open', '1', 'Code (optional)'],
+	['read-only', GUEST, 'Code']
+])('a default that the server makes is in no form with the field %s', (_, person, label) =>
+	Effect.gen(function* () {
+		const { client, open } = yield* openBoard;
+		for (const title of ['A lamp', 'A chair']) {
+			const session = yield* open('/wishes/new', person);
+			yield* session.answered;
+			yield* session.expect(HtmlLocator.label(label)).toHaveValue('');
+			yield* session.type(HtmlLocator.label('Title (optional)'), title);
+			yield* session.click(button('Create wish'));
+			yield* session.answered;
+			yield* session.expect(surface).toBeAbsent();
+		}
+		const { entries } = yield* client.WishPage({ ...everyWish, take: 25, after: null });
+		const codes = new Set(entries.map(({ record: { code } }) => code));
+		expect(codes.size).toBe(2);
+		expect([...codes].map((code) => code?.length)).toEqual([36, 36]);
+	}).pipe(Effect.scoped, Effect.runPromise)
+);
+
 test('a resource that names the filter for archived records has it once', () =>
 	Effect.gen(function* () {
 		const { open } = yield* openBoard;

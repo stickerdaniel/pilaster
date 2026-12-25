@@ -52,7 +52,8 @@ const Wish = Schema.Struct({
 	remark: Schema.String,
 	stage: Schema.Literals(['open', 'done']).pipe(
 		Schema.withDecodingDefaultKey(Effect.succeed('open'))
-	)
+	),
+	code: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.sync(() => crypto.randomUUID())))
 });
 
 const officeOr =
@@ -63,7 +64,12 @@ const officeOr =
 class WishRecord extends Records.Aggregate('Wish', {
 	schema: Wish,
 	right: MayOpenRooms,
-	access: { urgent: officeOr('readOnly'), remark: officeOr('hidden'), stage: officeOr('hidden') }
+	access: {
+		urgent: officeOr('readOnly'),
+		remark: officeOr('hidden'),
+		stage: officeOr('hidden'),
+		code: officeOr('readOnly')
+	}
 }) {}
 
 class Wishes extends Records.Resource('Wishes', {

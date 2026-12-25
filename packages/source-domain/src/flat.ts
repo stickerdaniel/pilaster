@@ -107,8 +107,11 @@ const isText = (schema: Schema.Constraint) => {
 	return kinds.every((kind) => kind === 'string') && !acceptsNull(schema);
 };
 
+const isChecked = (ast: SchemaAST.AST): boolean =>
+	ast.checks !== undefined || (SchemaAST.isDeclaration(ast) && ast.typeParameters.some(isChecked));
+
 const checkFlat = ({ ast, fields }: RecordSchema) => {
-	if (ast.checks) refuse(CHECK_MISTAKE);
+	if (isChecked(ast)) refuse(CHECK_MISTAKE);
 	if (!fields['id'] || !isText(fields['id'])) refuse(ID_MISTAKE);
 	for (const [field, schema] of Object.entries(fields)) {
 		if (Object.hasOwn(KEPT, field)) refuse(keptMistake(field));
@@ -188,9 +191,14 @@ const mapFields = <A>({ fields }: RecordSchema, change: (schema: Schema.Constrai
 		)
 	);
 
+const isFilledIn = (field: Schema.Constraint) => acceptsNull(field) || hasDefault(field);
+
+export const filledIn = ({ fields }: RecordSchema): readonly string[] =>
+	Object.entries(fields).flatMap(([field, schema]) => (isFilledIn(schema) ? [field] : []));
+
 export const inputsOf = <S extends RecordSchema>(schema: S) =>
 	mapFields(schema, (field) =>
-		acceptsNull(field) || hasDefault(field) ? mayLack(field) : field
+		isFilledIn(field) ? mayLack(field) : field
 	) as unknown as Inputs<S>;
 
 export const initialsOf = (schema: RecordSchema): Readonly<Record<string, unknown>> =>

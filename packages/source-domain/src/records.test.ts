@@ -329,6 +329,7 @@ test('a new record takes the default of a field that is closed for its author', 
 			const atLeast = yield* gil.client.CreatePlan({ id: 'P-3', ...mine });
 			const found = yield* ada.client.PlanDetails({ id: 'P-3' }, { atLeast });
 			expect(found?.record.stage).toBe('draft');
+			expect(atLeast.reply.record).toEqual({ id: 'P-3', ...mine, revision: 1, archived: false });
 			expect(yield* tagOf(gil.client.CreatePlan({ id: 'P-4', ...mine, stage }))).toBe(
 				'FieldClosed'
 			);

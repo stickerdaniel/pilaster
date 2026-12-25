@@ -15,6 +15,7 @@ import {
 } from '#repo/core';
 import {
 	changesOf,
+	filledIn,
 	initialsOf,
 	inputsOf,
 	isSnapshotOf,
@@ -235,6 +236,7 @@ const buildAggregate = <
 		checkOwn(command as OwnCommand & Command, name, options, session);
 	const ruled = Object.keys(access ?? {}).find((field) => !editable.includes(field));
 	if (ruled !== undefined) refuse(ruleMistake(ruled));
+	const untold = filledIn(schema).filter((field) => field in (access ?? {}));
 	const readId = Schema.decodeUnknownResult(Schema.toType(schema.fields['id'] ?? Schema.String));
 
 	const ChangedMeanwhile = Domain.Rejection('ChangedMeanwhile', {
@@ -377,7 +379,7 @@ const buildAggregate = <
 		return {
 			record:
 				event._tag === Created.tag
-					? record
+					? Struct.omit(record as Readonly<Record<string, unknown>>, untold)
 					: Struct.pick(record as Readonly<Record<string, unknown>>, ['id', 'revision', ...sent])
 		};
 	};

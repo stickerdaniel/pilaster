@@ -1,3 +1,4 @@
+import * as Exit from 'effect/Exit';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
@@ -141,11 +142,16 @@ const kindOf = (ast: SchemaAST.AST): Kind | undefined => {
 export const hasDefault = (schema: Schema.Constraint) =>
 	SchemaAST.isOptional(Schema.toEncoded(schema).ast) && !SchemaAST.isOptional(schema.ast);
 
-const defaultOf = (schema: Schema.Constraint): unknown => {
-	if (!hasDefault(schema)) return undefined;
-	const filled = Schema.Struct({ value: schema }) as unknown as Schema.Codec<{ value: unknown }>;
-	return Option.getOrUndefined(Schema.decodeUnknownOption(filled)({}))?.value;
-};
+const filledBy = (schema: Schema.Constraint) =>
+	Schema.Struct({ value: schema }) as unknown as Schema.Codec<{ readonly value: unknown }>;
+
+const defaultOf = (schema: Schema.Constraint): unknown =>
+	hasDefault(schema)
+		? Option.getOrUndefined(Schema.decodeUnknownOption(filledBy(schema))({}))?.value
+		: undefined;
+
+const isFixed = (schema: Schema.Constraint) =>
+	Exit.isExit(Schema.decodeUnknownEffect(filledBy(schema))({}));
 
 export const initialOf = (schema: Schema.Constraint): unknown =>
 	defaultOf(schema) ?? [null, false, ''].find(Schema.is(Schema.toType(schema)));
@@ -181,6 +187,9 @@ export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): F
 		choices: literalsOf(present(schema.ast)),
 		variants: admin.variants ?? {},
 		schema,
-		initial: schemas.map(defaultOf).find((found) => found !== undefined)
+		initial: schemas
+			.filter(isFixed)
+			.map(defaultOf)
+			.find((found) => found !== undefined)
 	};
 };
