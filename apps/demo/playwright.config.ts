@@ -11,11 +11,19 @@ export default defineConfig({
 	timeout: 60_000,
 	expect: { timeout: 15_000 },
 	reporter: 'list',
-	use: {
-		viewport: { width: 1440, height: 900 },
-		launchOptions: {
-			args: ['--font-render-hinting=none'],
-			ignoreDefaultArgs: ['--hide-scrollbars']
-		}
-	}
+	use: { viewport: { width: 1440, height: 900 } },
+	projects: [
+		{
+			name: 'chromium',
+			use: {
+				browserName: 'chromium',
+				launchOptions: {
+					args: ['--font-render-hinting=none'],
+					ignoreDefaultArgs: ['--hide-scrollbars']
+				}
+			}
+		},
+		{ name: 'firefox', use: { browserName: 'firefox' } },
+		{ name: 'webkit', use: { browserName: 'webkit' } }
+	]
 });

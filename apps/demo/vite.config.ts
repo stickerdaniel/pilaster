@@ -14,7 +14,7 @@ const startApi = generateFixtures(Math.floor(Date.now() / HOUR) * HOUR, 1000).pi
 
 const demoApi: Plugin = {
 	name: 'demo-api',
-	apply: (_, { command, isPreview }) => command === 'serve' && !isPreview,
+	apply: (_, { command, mode, isPreview }) => command === 'serve' && mode !== 'test' && !isPreview,
 	config: async () => {
 		const { url } = await Effect.runPromise(startApi);
 		return { server: { proxy: { '/api': url } } };
