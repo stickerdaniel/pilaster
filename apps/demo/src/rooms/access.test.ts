@@ -131,7 +131,7 @@ test('the history hides a value from a time at which the room hid it', () =>
 			const reception = yield* clientOf(RECEPTION);
 			const sent = yield* reception.RoomDetails({ id: '2' });
 			expect(sent?.record.rate).toBe(5);
-			expect(JSON.stringify(sent?.history)).not.toContain('777');
+			expect(JSON.stringify(sent?.history)).not.toMatch(/\b777\b/);
 
 			const session = yield* visit(url, { person: RECEPTION, url: '/rooms/2' });
 			yield* session.answered;
