@@ -251,7 +251,7 @@ export interface Input extends Field {
 	readonly mayBeLeftOut: boolean;
 }
 
-export const inputsOf = (action: AnyAction, record: RecordSchema): readonly Input[] => {
+const describeInputs = (action: AnyAction, record: RecordSchema): readonly Input[] => {
 	const input = (id: string, schema: Schema.Constraint, mayLack: boolean) => {
 		const asked = fieldOf(
 			id,
@@ -278,6 +278,15 @@ export const inputsOf = (action: AnyAction, record: RecordSchema): readonly Inpu
 				)
 			: [input(id, schema, mayLack)];
 	});
+};
+
+const described = new WeakMap<AnyAction, WeakMap<RecordSchema, readonly Input[]>>();
+
+export const inputsOf = (action: AnyAction, record: RecordSchema): readonly Input[] => {
+	const known = described.get(action) ?? new WeakMap<RecordSchema, readonly Input[]>();
+	const inputs = known.get(record) ?? describeInputs(action, record);
+	described.set(action, known.set(record, inputs));
+	return inputs;
 };
 
 export const inputOf = <A extends AnyAction>(

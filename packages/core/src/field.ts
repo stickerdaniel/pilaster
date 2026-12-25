@@ -95,8 +95,10 @@ const Limit = Schema.Struct({
 	])
 });
 
+const isLimit = Schema.is(Limit);
+
 const limitIn = (annotations: unknown) => {
-	if (!Schema.is(Limit)(annotations)) return [];
+	if (!isLimit(annotations)) return [];
 	const { payload } = annotations.representation;
 	return ['maxLength' in payload ? payload.maxLength : payload.maximum];
 };
