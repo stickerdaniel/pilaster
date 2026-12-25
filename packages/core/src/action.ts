@@ -6,7 +6,7 @@ import * as SchemaIssue from 'effect/SchemaIssue';
 import * as Struct from 'effect/Struct';
 import type { UnionToIntersection } from 'effect/Types';
 import { declare, refuse, repeatedIn } from './declare.ts';
-import { fieldOf, isEmpty, type Field } from './field.ts';
+import { fieldOf, isEmpty, isMadeAtEachCall, type Field } from './field.ts';
 import type { FieldOf, Label, RecordOf, RecordSchema } from './record.ts';
 import { checkCarries, type Carries, type Command, type Right } from './right.ts';
 import type { Shape } from './shape.ts';
@@ -248,10 +248,16 @@ const askedOf = ({ command, given }: AnyAction) =>
 export const checkAction = (action: AnyAction) => {
 	const { command, right } = action;
 	checkCarries(command, right);
-	const twice = repeatedIn(
-		askedOf(action).flatMap(([id, schema]) => Object.keys(groupIn(schema) ?? { [id]: schema }))
+	const inputs = askedOf(action).flatMap(([id, schema]) =>
+		Object.entries(groupIn(schema) ?? { [id]: schema })
 	);
+	const twice = repeatedIn(inputs.map(([id]) => id));
 	if (twice) refuse(`Two inputs of ${command.tag} are named ${twice}`);
+	const [made] = inputs.flatMap(([id, schema]) => (isMadeAtEachCall(schema) ? [id] : []));
+	if (made)
+		refuse(
+			`The input ${made} of ${command.tag} has a default that is made at each call, and a form would send it empty. Use Effect.succeed for a fixed value, or Schema.optionalKey and make the value in decide`
+		);
 };
 
 export interface Input extends Field {

@@ -1,3 +1,4 @@
+import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import { expect, test } from 'vitest';
@@ -106,4 +107,18 @@ test('the button of an action follows its title, also when a copy changes the ti
 	expect(Admin.submitOf(Lift)).toBe('Lift');
 	expect(Admin.submitOf({ ...Lift, title: 'Lift tool' })).toBe('Lift tool');
 	expect(Admin.submitOf({ ...Lift, title: 'Lift tool', submit: 'Go' })).toBe('Go');
+});
+
+test('an input that a form could only send empty is refused', () => {
+	const code = (made: Effect.Effect<string>) =>
+		Schema.String.pipe(Schema.withDecodingDefaultKey(made));
+	const generated = code(Effect.sync(() => 'K-1'));
+	const refused: readonly Schema.Struct.Fields[] = [
+		{ code: generated },
+		{ tool: Schema.Struct({ code: generated }) }
+	];
+	for (const input of refused)
+		expect(() => askFor(input)).toThrow('The input code of AskForTool has a default');
+	expect(() => askFor({ code: code(Effect.succeed('K-1')) })).not.toThrow();
+	expect(() => askFor({ code: Schema.optionalKey(Schema.String) })).not.toThrow();
 });

@@ -6,6 +6,7 @@ import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import {
 	checkCarries,
+	hasDefault,
 	type Command,
 	refuse,
 	type Mistake,
@@ -236,6 +237,7 @@ const buildAggregate = <
 		checkOwn(command as OwnCommand & Command, name, options, session);
 	const ruled = Object.keys(access ?? {}).find((field) => !editable.includes(field));
 	if (ruled !== undefined) refuse(ruleMistake(ruled));
+	const withDefault = editable.filter((field) => hasDefault(schema.fields[field] ?? Schema.Never));
 	const untold = filledIn(schema).filter((field) => field in (access ?? {}));
 	const readId = Schema.decodeUnknownResult(Schema.toType(schema.fields['id'] ?? Schema.String));
 
@@ -318,7 +320,9 @@ const buildAggregate = <
 		const sent = editable.filter((field) => input[field] !== undefined);
 		const given = { ...untouched, ...Struct.pick(input, sent) };
 		const record = { ...given, id: input.id, revision: 1, archived: false };
-		const filled = sent.filter((field) => given[field] !== untouched[field]);
+		const filled = sent.filter(
+			(field) => withDefault.includes(field) || given[field] !== untouched[field]
+		);
 		yield* checkOpen(filled, person, (field) => ({ ...given, [field]: untouched[field] }));
 		yield* checkSight(person, record);
 		if (held) return yield* new RecordExists();

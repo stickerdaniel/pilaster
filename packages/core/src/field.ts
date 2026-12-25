@@ -150,8 +150,8 @@ const defaultOf = (schema: Schema.Constraint): unknown =>
 		? Option.getOrUndefined(Schema.decodeUnknownOption(filledBy(schema))({}))?.value
 		: undefined;
 
-const isFixed = (schema: Schema.Constraint) =>
-	Exit.isExit(Schema.decodeUnknownEffect(filledBy(schema))({}));
+export const isMadeAtEachCall = (schema: Schema.Constraint) =>
+	hasDefault(schema) && !Exit.isExit(Schema.decodeUnknownEffect(filledBy(schema))({}));
 
 export const initialOf = (schema: Schema.Constraint): unknown =>
 	defaultOf(schema) ?? [null, false, ''].find(Schema.is(Schema.toType(schema)));
@@ -188,7 +188,7 @@ export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): F
 		variants: admin.variants ?? {},
 		schema,
 		initial: schemas
-			.filter(isFixed)
+			.filter((each) => !isMadeAtEachCall(each))
 			.map(defaultOf)
 			.find((found) => found !== undefined)
 	};
