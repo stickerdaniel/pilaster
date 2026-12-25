@@ -344,20 +344,24 @@ interface Rejected {
 	readonly _tag: string;
 }
 
+const refusedAt = (action: AnyAction, rejection: Rejected) => {
+	const at = action.refusals[rejection._tag]?.at ?? [];
+	return typeof at === 'function' ? at(rejection as never) : at;
+};
+
 export const refusalText = (action: AnyAction, rejection: Rejected, about: Partial<About> = {}) => {
-	const refusal = action.refusals[rejection._tag];
 	const { label = (_, id) => id, now = Date.now() } = about;
-	const at = refusal?.at ?? [];
-	return {
-		at: typeof at === 'function' ? at(rejection as never) : at,
-		text: refusal?.text(rejection as never, { label, now }) ?? wordsOf(rejection._tag)
-	};
+	const text = action.refusals[rejection._tag]?.text(rejection as never, { label, now });
+	return { at: refusedAt(action, rejection), text: text ?? wordsOf(rejection._tag) };
 };
 
 export const problemsOf = (action: AnyAction, rejection: Rejected, about: Partial<About>) => {
 	const each = action.refusals[rejection._tag]?.each?.(rejection as never) as
 		readonly Rejected[] | undefined;
-	return (each ?? [rejection]).map((one) => refusalText(action, one, about));
+	return (each ?? [rejection]).map((one) => ({
+		at: refusedAt(action, one),
+		text: () => refusalText(action, one, about).text
+	}));
 };
 
 export const currentAfter = (action: AnyAction, rejection: Rejected) =>

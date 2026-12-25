@@ -386,19 +386,32 @@ export const recordFormOf = (kit: Kit) => {
 			},
 			Refused: ({ rejection, labels }) => {
 				const refused = rejection as { readonly _tag: string };
-				const label = (field: string, id: string) =>
-					(row && kit.hides(field, model.seen.person, row.record)
-						? kit.unnamed(field)
-						: labels[field]) ??
-					(String(valuesOf(row?.record ?? {})[field]) === id && row
-						? labelsOf(row)[field]
-						: undefined) ??
-					id;
 				const current = currentAfter(action, refused);
 				const now = current ? { ...row?.record, ...current } : null;
-				const problems = problemsOf(action, refused, { label }).map(({ at, text }) => ({
+				const veil = kit.veilOf(
+					model.seen.person,
+					[row?.record, now].filter((state) => state != null)
+				);
+				const label = (field: string, id: string) =>
+					veil.label(
+						field,
+						labels[field] ??
+							(String(valuesOf(row?.record ?? {})[field]) === id && row
+								? labelsOf(row)[field]
+								: undefined) ??
+							id
+					);
+				const seen = Object.entries(valuesOf(refused)).map(([key, value]) => [
+					key,
+					current && value === current ? veil.over(current) : value
+				]);
+				const told = current ? { ...refused, ...Object.fromEntries(seen) } : refused;
+				const problems = problemsOf(action, told, { label }).map(({ at, text }) => ({
 					inputs: at.filter(isOpen),
-					message: text
+					message: veil.told(
+						text,
+						`This ${noun.one} has changed, and some of its details are hidden from you.`
+					)
 				}));
 				const [first] = problems;
 				if (!first || problems.some(({ inputs }) => inputs.length === 0)) {

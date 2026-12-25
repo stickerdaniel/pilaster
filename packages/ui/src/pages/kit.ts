@@ -92,10 +92,41 @@ export const kitOf = (setup: Setup, resource: AnyResource) => {
 			? accessOf(resource as never, id as never, { person: personOf(person), values } as never)
 			: 'open';
 
-	const hides = (id: string, person: string, record: object) =>
-		access(id, person, valuesOf(record)) === 'hidden';
-
-	const unnamed = (id: string) => withArticle(field(id).title.toLowerCase());
+	const veilOf = (person: string, states: readonly object[]) => {
+		const words = new Map(
+			Object.keys(resource.access)
+				.filter((id) => states.some((record) => access(id, person, valuesOf(record)) === 'hidden'))
+				.map((id) => [id, withArticle(field(id).title.toLowerCase())])
+		);
+		let lacks = false;
+		return {
+			label: (id: string, label: string) => words.get(id) ?? label,
+			over: (record: object) => {
+				const seen = { ...record };
+				for (const [id, word] of words) {
+					const fits = Schema.is(Schema.toType(field(id).schema))(word);
+					Object.defineProperty(seen, id, {
+						get: () => {
+							if (!fits) lacks = true;
+							return fits ? word : undefined;
+						}
+					});
+				}
+				return seen;
+			},
+			told: (write: () => string, otherwise: string) => {
+				lacks = false;
+				let text = '';
+				try {
+					text = write();
+				} catch (failure) {
+					if (!lacks) throw failure;
+				}
+				if (lacks) return otherwise;
+				return [...words.values()].some((word) => text.startsWith(word)) ? capital(text) : text;
+			}
+		};
+	};
 
 	const offers = (among: readonly AnyAction[], available: object): readonly Offer[] => {
 		const answers = new Map(Object.entries<Availability>({ ...available }));
@@ -137,30 +168,14 @@ export const kitOf = (setup: Setup, resource: AnyResource) => {
 			const [value, label] = [valuesOf(record)[title], labelsOf({ labels })[title]];
 			return field(title).text({ value: value as never, label }) || record.id;
 		},
-		hides,
-		unnamed,
+		veilOf,
 		textOf: (action: AnyAction, row: AnyRow, person: string) => {
-			let lacks = false;
-			const seen = { ...row.record };
-			for (const id of Object.keys(resource.access)) {
-				if (!hides(id, person, row.record)) continue;
-				const fits = Schema.is(Schema.toType(field(id).schema))(unnamed(id));
-				Object.defineProperty(seen, id, {
-					get: () => {
-						if (!fits) lacks = true;
-						return fits ? unnamed(id) : undefined;
-					}
-				});
-			}
-			const label = (id: string) =>
-				hides(id, person, row.record) ? unnamed(id) : (labelsOf(row)[id] ?? '');
-			let text = '';
-			try {
-				text = action.text?.(seen as never, label as never) ?? '';
-			} catch (failure) {
-				if (!lacks) throw failure;
-			}
-			return lacks ? `Some details of this ${noun.one} are hidden from you.` : capital(text);
+			const veil = veilOf(person, [row.record]);
+			const label = (id: string) => veil.label(id, labelsOf(row)[id] ?? '');
+			return veil.told(
+				() => action.text?.(veil.over(row.record) as never, label as never) ?? '',
+				`Some details of this ${noun.one} are hidden from you.`
+			);
 		},
 		badgeOf: <Msg>(h: Html.H<Msg>, record: Values, person: string) =>
 			badge &&
