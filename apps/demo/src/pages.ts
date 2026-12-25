@@ -18,7 +18,7 @@ import { demo, DemoClient } from './connection.ts';
 import { Repairs } from './repairs/Repairs.ts';
 import { Rooms } from './rooms/Rooms.ts';
 
-const sources = Layer.mergeAll(
+export const DemoSources = Layer.mergeAll(
 	BookingSource,
 	Layer.effect(queriesOf(Rooms).Source, demo.source(Rooms)),
 	Layer.effect(queriesOf(Repairs).Source, demo.source(Repairs))
@@ -28,7 +28,7 @@ export const pagesWith = (views: ViewsOf<typeof DemoAdmin>) =>
 	pagesOf(DemoAdmin, {
 		title: 'Admin Panel',
 		fieldTypes,
-		sources,
+		sources: DemoSources,
 		person: personWith,
 		holds,
 		account: ({ name, role }) => ({ name, detail: ROLES[role].name }),

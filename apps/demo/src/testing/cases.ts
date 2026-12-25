@@ -8,12 +8,12 @@ import { tokenOf } from '../acting.ts';
 import { DemoAdmin } from '../admin.ts';
 import type { Booking, BookingStatus } from '../booking.ts';
 import { Bookings } from '../bookings/Bookings.ts';
-import { BookingSource } from '../bookings/reads.ts';
 import { personWith } from '../ChoosePerson.ts';
-import { ApiUrl, DemoClient } from '../connection.ts';
+import { ApiUrl } from '../connection.ts';
 import type { Room } from '../directory.ts';
 import type { FixtureSet } from '../fixtures.ts';
-import { RoomSource } from '../rooms/reads.ts';
+import { DemoSources } from '../pages.ts';
+import { Repairs } from '../repairs/Repairs.ts';
 import { Rooms } from '../rooms/Rooms.ts';
 import { startDemo } from './server.ts';
 
@@ -38,6 +38,18 @@ const room = (id: string, name: string, differs: Partial<Room> = {}): Room => ({
 	...differs
 });
 
+const repair = (id: string, internal: boolean): FixtureSet['repairs'][number] => ({
+	id,
+	title: `Repair ${id}`,
+	roomId: '1',
+	description: '',
+	cost: null,
+	due: null,
+	internal,
+	revision: 1,
+	archived: false
+});
+
 const booking = (id: string, status: BookingStatus, { id: personId, teamIds } = member) => {
 	const start = NOON + Number(id) * 24 * HOUR;
 	return {
@@ -60,6 +72,7 @@ const set: FixtureSet = {
 		room('2', 'Birch Lounge', { icom: true }),
 		room('3', 'Cobalt Lab', { status: 'closed' })
 	],
+	repairs: [repair('1', false), repair('2', true)],
 	teams: ['1', '2', '3', '4', '6'].map((id) => ({ id, name: `Team ${id}` })),
 	persons: [office, manager, member, reception],
 	bookings: [
@@ -79,14 +92,12 @@ const sourcesOver = Effect.fn(function* (url: string, person: string) {
 		followSignedIn: (changes) => changes
 	});
 	const context = yield* Layer.build(
-		Layer.merge(BookingSource, RoomSource).pipe(
-			Layer.provide(DemoClient),
-			Layer.provide([Layer.succeed(ApiUrl, url), caller, FetchHttpClient.layer])
-		)
+		DemoSources.pipe(Layer.provide([Layer.succeed(ApiUrl, url), caller, FetchHttpClient.layer]))
 	);
 	return {
 		Bookings: Context.get(context, queriesOf(Bookings).Source),
-		Rooms: Context.get(context, queriesOf(Rooms).Source)
+		Rooms: Context.get(context, queriesOf(Rooms).Source),
+		Repairs: Context.get(context, queriesOf(Repairs).Source)
 	} satisfies SourcesOf<typeof DemoAdmin>;
 });
 
@@ -155,6 +166,23 @@ export const demoCases = ({
 						},
 						Edit: { sent: sent({ capacity: 10 }) },
 						Close: { sent: sent({}) }
+					}
+				},
+				Repairs: {
+					states: { 'for everybody': '1', internal: '2' },
+					inputs: {
+						Create: {
+							sent: sent({
+								title: 'Lamp flickers',
+								roomId: '2',
+								description: '',
+								cost: null,
+								due: null,
+								internal: false
+							})
+						},
+						Edit: { sent: sent({ cost: 40 }) },
+						Archive: { sent: sent({}) }
 					}
 				}
 			}

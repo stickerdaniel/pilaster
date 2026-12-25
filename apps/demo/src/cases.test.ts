@@ -66,11 +66,12 @@ const withAction = (screen: Screen, name: string, differs: object): Screen => ({
 	actions: screen.actions.map((each) => (each.name === name ? { ...each, ...differs } : each))
 });
 
-test('every person has every screen of both resources in every state', () => {
+test('every person has every screen of each resource in every state', () => {
 	const count = (resource: string) =>
 		cases.filter(({ case: asked }) => asked.resource === resource).length / 3;
 	expect(count('Bookings')).toBe(1 + 4 + 5 * (2 + 5 * 2));
 	expect(count('Rooms')).toBe(1 + 2 + 3 * (2 + 2 * 2));
+	expect(count('Repairs')).toBe(1 + 2 + 2 * (2 + 2 * 2));
 	const { clean, counts } = compare({ old: asJson(cases), new: asJson(cases.toReversed()) });
 	expect({ clean, counts }).toMatchObject({
 		clean: true,
@@ -86,6 +87,26 @@ test('a requested and a confirmed booking offer different actions', () => {
 	);
 	expect(requested).toEqual(['Edit', 'Confirm', 'Decline', 'Remove']);
 	expect(confirmed).toEqual(['Edit', 'Cancel', 'Remove']);
+});
+
+test('rules for rows and fields decide what a person gets of a record', () => {
+	const seen = (wanted: Partial<Described['case']>) => {
+		const { description } = caseWith({ operation: 'detail', ...wanted });
+		return description._tag === 'Screen'
+			? description.fields.map(({ id }) => id)
+			: description._tag === 'Refused' && description.reason;
+	};
+	const room = { resource: 'Rooms', state: 'open' };
+	expect(seen({ ...room, person: 'Office' })).toContain('rate');
+	expect(seen({ ...room, person: 'Reception' })).not.toContain('rate');
+	const repair = { resource: 'Repairs', state: 'internal' };
+	expect(seen({ ...repair, person: 'Office' })).toContain('cost');
+	expect(seen({ ...repair, person: 'Reception' })).toBe('NotFound');
+	const edit = { ...repair, operation: 'update', name: 'Edit', sent: true } as const;
+	expect(seen({ ...edit, person: 'Reception' })).toBe('RecordMissing');
+	expect(answerOf(caseWith({ ...edit, person: 'Office' })).changed).toEqual([
+		{ resource: 'Repairs', id: '2', how: 'changed', values: { cost: 40, revision: 2 } }
+	]);
 });
 
 test('another person in the form brings other teams', () => {

@@ -147,11 +147,10 @@ const send = <E, R>(
 		const found =
 			id === null ? undefined : yield* answered(what, (all[resourceName] as AnySource).get(id));
 		const record = found && Option.getOrUndefined(Result.getOrElse(found, Option.none));
-		const commandId = SecureRandom.uuidV4Unsafe();
 		const input = inputOf<AnyAction>(action, {
 			record: record?.record as never,
 			typed,
-			commandId
+			newId: SecureRandom.uuidV4Unsafe()
 		});
 		if (Result.isFailure(input)) return Result.fail('InputInvalid');
 		const before = yield* everyRecord(resources, all);
@@ -160,7 +159,7 @@ const send = <E, R>(
 			(own[resourceName] as AnySource).run(
 				action as ActionOf<AnyResource>,
 				input.success as never,
-				{ commandId }
+				{ commandId: SecureRandom.uuidV4Unsafe() }
 			)
 		);
 		if (Result.isFailure(answer)) return Result.fail(answer.failure);
