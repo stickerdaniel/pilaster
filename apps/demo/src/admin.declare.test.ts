@@ -1,14 +1,16 @@
 import * as Domain from '@alchemy.run/domain';
 import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import * as Schema from 'effect/Schema';
+import * as Struct from 'effect/Struct';
 import { expect, test } from 'vitest';
 import * as Admin from '#repo/core';
 import { connect } from '#repo/source-domain';
 import { ActingPerson } from './acting.ts';
 import { Booking, RemoveBooking } from './booking.ts';
 import { Bookings, Cancel, Confirm, Create, Decline, Edit, Remove } from './bookings/Bookings.ts';
-import { Demo, DemoApi } from './demo.ts';
+import { Demo } from './demo.ts';
 import { Room } from './directory.ts';
+import { BookingApi as DemoApi } from './testing/booking-api.ts';
 
 class MayManage extends RpcMiddleware.Service<MayManage>()('Demo/MayManage') {}
 class MayList extends RpcMiddleware.Service<MayList>()('Demo/MayList') {}
@@ -98,6 +100,17 @@ class OwnRoom extends Domain.Command('OwnRoom', {
 	middleware: [MayManage],
 	input: { name: Schema.String, contact: Schema.Struct({ name: Schema.String }) }
 }) {}
+
+class WriteRoom extends Domain.Command('WriteRoom', {
+	middleware: [MayManage],
+	input: { roomId: Schema.String, capacity: Room.fields.capacity, rate: Room.fields.rate }
+}) {}
+const Write = Admin.Action('Write', {
+	command: WriteRoom,
+	right: MayManage,
+	title: 'Write',
+	given: { roomId: Admin.CommandId }
+});
 
 const panelOf = (resources: readonly Admin.AnyResource[]) =>
 	Admin.Panel('Demo', { serves: DemoApi, resources });
@@ -328,6 +341,39 @@ test.each<[string, () => unknown, string]>([
 		'Two resources are named Bookings'
 	],
 	[
+		'a filter with the name of a part of the address whose type is lost',
+		() => {
+			const filters: string[] = ['size', 'cursor'];
+			const Paged = Schema.Struct({ id: Schema.String, size: Schema.Int, cursor: Schema.Int });
+			return Admin.Resource('Paged', {
+				...rooms,
+				schema: Paged,
+				title: 'id',
+				filters: filters as Array<'size'>
+			});
+		},
+		'The filter cursor has the name of a part of the address, so give the field another name'
+	],
+	[
+		'a list whose every sort may be hidden',
+		() =>
+			Admin.Resource('Rooms', {
+				...rooms,
+				sorts: ['rate'],
+				access: { rate: () => 'open' as const }
+			}),
+		'Every sort of Rooms has an access rule, so a person may be left without an order. Add a sort that everybody may see, such as id.'
+	],
+	[
+		'a form with a picker and no query for its choices',
+		() =>
+			Admin.Resource('Bookings', {
+				...bookings,
+				reads: Struct.omit(Bookings.reads, ['choices'])
+			}),
+		'The input roomId of Create is chosen from other records, so the reads of Bookings need the query choices'
+	],
+	[
 		'two groups with one inner name',
 		() => Admin.Action('Move', { command: MoveRoom, right: MayManage, title: '' }),
 		'Two inputs of MoveRoom are named street'
@@ -382,7 +428,16 @@ test.each<[string, () => unknown]>([
 				given: { from: 'place' }
 			})
 	],
-	['a resource without choices', () => Admin.Resource('Rooms', { ...rooms, reads: roomReads })]
+	['a resource without choices', () => Admin.Resource('Rooms', { ...rooms, reads: roomReads })],
+	[
+		'a form for a new record with a field that a rule hides once the record has a status',
+		() =>
+			Admin.Resource('Rooms', {
+				...rooms,
+				create: Write,
+				access: { capacity: ({ values }) => (values.status ? 'hidden' : 'open') }
+			})
+	]
 ])('%s is accepted', (_, declared) => {
 	expect(declared).not.toThrow();
 });

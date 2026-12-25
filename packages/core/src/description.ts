@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { Access, accessOf, type Viewed } from './access.ts';
+import { Access, accessOf, seenBy, type Viewed } from './access.ts';
 import { inputsOf, type AnyAction } from './action.ts';
 import type { Availability } from './availability.ts';
 import { fieldOf, type Field } from './field.ts';
@@ -79,6 +79,7 @@ export const screenOf = <R extends AnyResource>(
 	resource: R,
 	{ on, person, values, available = {}, choices = {} }: ScreenCase<R>
 ): Description => {
+	const seen = seenBy(resource, person);
 	const read = (id: string) => fieldOf(id, resource.schema.fields[id] ?? Schema.Never);
 
 	const show = (field: Field, placement: string, open: boolean) => {
@@ -94,7 +95,7 @@ export const screenOf = <R extends AnyResource>(
 						placement,
 						access: open ? access : ('readOnly' as const),
 						optional: open && field.optional,
-						sortable: on === 'list' && resource.sorts.includes(id),
+						sortable: on === 'list' && seen.sorts.includes(id),
 						relation:
 							panel.resources.find(({ schema }) => schema === relation)?.resourceName ?? null,
 						choices: open ? (choices[id] ?? field.choices) : []
@@ -120,7 +121,7 @@ export const screenOf = <R extends AnyResource>(
 			operation: on,
 			fields: resource.list.flatMap((id) => show(read(id), 'column', false)),
 			actions: actionsOf(resource).map(offered),
-			filters: resource.filters,
+			filters: seen.filters,
 			metrics: resource.metrics.map(({ metricName }) => metricName)
 		});
 	if (on === 'detail')

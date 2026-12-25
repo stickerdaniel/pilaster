@@ -2,10 +2,12 @@ import type * as Domain from '@alchemy.run/domain';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
+import * as Struct from 'effect/Struct';
 import { availableAlone, availableOn } from '#repo/core';
 import { CurrentPerson, holds, sees } from './acting.ts';
 import { BookingDetail, type Booking } from './booking.ts';
 import { Bookings } from './bookings/Bookings.ts';
+import { pagesIn } from './paging.ts';
 import {
 	BookingActions,
 	BookingCount,
@@ -15,33 +17,12 @@ import {
 	BookingPage,
 	BookingPageWithoutWait,
 	BookingRecord,
-	CHANGEABLE,
-	CursorRefused,
 	HISTORY
 } from './queries.ts';
 import { Tables } from './tables.ts';
 
 type Filter = (typeof BookingCount)['~input'];
 type Listing = (typeof BookingList)['~input'];
-type Position = { readonly value: number; readonly id: string };
-
-const positionOf = (row: Booking, { sortBy }: Listing): Position => ({
-	value: row[sortBy],
-	id: row.id
-});
-
-const cursorOf = ({ value, id }: Position) => `${value}:${id}`;
-
-const parseCursor = (cursor: string): Position | undefined => {
-	const [, value, id] = /^(-?\d+):(.+)$/.exec(cursor) ?? [];
-	return value && id ? { value: Number(value), id } : undefined;
-};
-
-const compare =
-	({ descending }: Listing) =>
-	(a: Position, b: Position) =>
-		(a.value - b.value || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) * (descending ? -1 : 1);
-
 const nameIn = (table: ReadonlyMap<string, { readonly name: string }>, id: string) =>
 	table.get(id)?.name ?? '';
 
@@ -54,11 +35,23 @@ const named = ({ rooms, persons, teams }: Tables['Service'], booking: Booking) =
 	team: nameIn(teams, booking.teamId)
 });
 
+const SHOWN_AS = {
+	personId: 'person',
+	teamId: 'team',
+	start: 'start',
+	end: 'end',
+	code: 'code',
+	reason: 'reason'
+} as const;
+
 const changesBetween = (tables: Tables['Service'], earlier: Booking, later: Booking) => {
 	const [before, after] = [named(tables, earlier), named(tables, later)];
-	return CHANGEABLE.flatMap((field) =>
-		before[field] === after[field] ? [] : [{ field, before: before[field], after: after[field] }]
-	);
+	return Struct.keys(SHOWN_AS).flatMap((field) => {
+		const name = SHOWN_AS[field];
+		return before[name] === after[name]
+			? []
+			: [{ field, before: before[name], after: after[name] }];
+	});
 };
 
 const matching = (tables: Tables['Service'], asker: Asker, { search, status }: Filter) => {
@@ -71,17 +64,8 @@ const matching = (tables: Tables['Service'], asker: Asker, { search, status }: F
 		);
 };
 
-const ordered = (tables: Tables['Service'], asker: Asker, listing: Listing) => {
-	const order = compare(listing);
-	return matching(tables, asker, listing).sort((a, b) =>
-		order(positionOf(a, listing), positionOf(b, listing))
-	);
-};
-
-const cursorAt = (rows: readonly Booking[], index: number, listing: Listing) => {
-	const row = rows[index];
-	return row ? cursorOf(positionOf(row, listing)) : null;
-};
+const pagesOf = (tables: Tables['Service'], asker: Asker, listing: Listing) =>
+	pagesIn(matching(tables, asker, listing), (row) => row[listing.sortBy], listing.descending);
 
 const readPage = Effect.fn(function* (
 	tables: Tables['Service'],
@@ -89,20 +73,14 @@ const readPage = Effect.fn(function* (
 	after: string | null,
 	take: number
 ) {
-	const position = after === null ? undefined : parseCursor(after);
-	if (after !== null && !position) return yield* new CursorRefused();
 	const asker = yield* CurrentPerson;
-	const rows = ordered(tables, asker, listing);
-	const start = position
-		? rows.filter((row) => compare(listing)(positionOf(row, listing), position) <= 0).length
-		: 0;
-	const end = start + take;
+	const { entries, ...cursors } = yield* pagesOf(tables, asker, listing).page(after, take);
 	return {
-		entries: rows
-			.slice(start, end)
-			.map((row) => ({ ...row, available: availableOn(Bookings, row, holds(asker)) })),
-		previous: cursorAt(rows, start - take - 1, listing),
-		next: end < rows.length ? cursorAt(rows, end - 1, listing) : null
+		entries: entries.map((row) => ({
+			...row,
+			available: availableOn(Bookings, row, holds(asker))
+		})),
+		...cursors
 	};
 });
 
@@ -144,10 +122,7 @@ export const QueriesLive = Layer.mergeAll(
 			Tables,
 			(tables) =>
 				({ take, ...listing }) =>
-					Effect.map(CurrentPerson, (asker) => {
-						const rows = ordered(tables, asker, listing);
-						return cursorAt(rows, Math.floor((rows.length - 1) / take) * take - 1, listing);
-					})
+					Effect.map(CurrentPerson, (asker) => pagesOf(tables, asker, listing).lastCursor(take))
 		)
 	),
 	BookingRecord.toLayer(
@@ -190,7 +165,10 @@ export const QueriesLive = Layer.mergeAll(
 			({ rooms, persons, teams }) =>
 				() =>
 					Effect.map(CurrentPerson, (asker) => ({
-						rooms: [...rooms.values()].sort(byName),
+						rooms: [...rooms.values()]
+							.filter(({ status }) => status === 'open')
+							.sort(byName)
+							.map(({ id, name }) => ({ id, name })),
 						persons: [...persons.values()]
 							.filter(({ id }) => sees(asker, { personId: id }))
 							.sort(byName)

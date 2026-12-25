@@ -6,6 +6,8 @@ import type { FieldType } from './type.ts';
 
 export const person: FieldType<string> = {
 	...relation,
+	width: 200,
+	wholeRow: true,
 	skeleton: (h, share) =>
 		h.div
 			.class('flex items-center gap-2')

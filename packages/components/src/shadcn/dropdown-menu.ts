@@ -4,6 +4,7 @@ import { Html } from 'effect/ui/html';
 import { Menu } from 'effect/ui/kit';
 import { Button } from './button.ts';
 import { EllipsisVerticalIcon, Icon } from './icon.ts';
+import { cn } from './utils.ts';
 
 const MenuMessage = UiSchema.TaggedEnum({
 	RequestedOpen: {},
@@ -16,7 +17,8 @@ const MenuEvents = UiSchema.TaggedEnum({ Picked: { value: Schema.String } });
 const MenuItem = Schema.Struct({
 	value: Schema.String,
 	label: Schema.String,
-	danger: Schema.Boolean
+	danger: Schema.Boolean,
+	note: Schema.optionalKey(Schema.String)
 });
 
 export const DropdownMenu = Html.component({
@@ -40,7 +42,16 @@ export const DropdownMenu = Html.component({
 	},
 	view: (h, { open }) =>
 		Menu(h, {
-			props: { open, items: h.props.items, align: 'end', sideOffset: 4 },
+			props: {
+				open,
+				items: h.props.items.map(({ value, label, note }) => ({
+					value,
+					label,
+					...(note !== undefined && { disabled: true })
+				})),
+				align: 'end',
+				sideOffset: 4
+			},
 			onEmit: {
 				RequestedOpen: () => MenuMessage.RequestedOpen(),
 				RequestedClose: () => MenuMessage.RequestedClose(),
@@ -71,16 +82,29 @@ export const DropdownMenu = Html.component({
 								)
 								.attr('data-slot', 'dropdown-menu-content')
 								.children(
-									h.props.items.map(({ value, label, danger }) =>
+									h.props.items.map(({ value, label, danger, note }) =>
 										menu
 											.item({
 												element: h.div.class(
-													'flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm whitespace-nowrap outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[variant=destructive]:text-destructive-text data-[variant=destructive]:data-highlighted:bg-destructive/10 dark:data-[variant=destructive]:data-highlighted:bg-destructive/20'
+													cn(
+														'flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm whitespace-nowrap outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[variant=destructive]:text-destructive-text data-[variant=destructive]:data-highlighted:bg-destructive/10 dark:data-[variant=destructive]:data-highlighted:bg-destructive/20',
+														note !== undefined &&
+															'max-w-64 flex-col items-start gap-0.5 whitespace-normal'
+													)
 												),
 												value
 											})
 											.attr('data-variant', danger ? 'destructive' : 'default')
-											.children(label)
+											.children(
+												note === undefined
+													? label
+													: [
+															h.span.class('opacity-50').children(label),
+															h.span
+																.class('text-xs text-pretty text-muted-foreground')
+																.children(note)
+														]
+											)
 									)
 								)
 						)

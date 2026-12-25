@@ -8,6 +8,7 @@ const draw: FieldType<string>['cell'] = (h, { field, value }) =>
 
 export const badge: FieldType<string> = {
 	...choice,
+	width: 110,
 	skeleton: (h) => Skeleton(h, { class: 'h-5 w-20 rounded-4xl' }),
 	cell: draw,
 	display: draw

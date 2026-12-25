@@ -1,3 +1,4 @@
+import type * as Cause from 'effect/Cause';
 import type * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
@@ -5,10 +6,11 @@ import * as SchemaIssue from 'effect/SchemaIssue';
 import * as Struct from 'effect/Struct';
 import type { UnionToIntersection } from 'effect/Types';
 import { declare, refuse, repeatedIn } from './declare.ts';
-import { fieldOf, isEmpty, wordsOf, type Field } from './field.ts';
+import { fieldOf, isEmpty, type Field } from './field.ts';
 import type { FieldOf, Label, RecordOf, RecordSchema } from './record.ts';
 import { checkCarries, type Carries, type Command, type Right } from './right.ts';
 import type { Shape } from './shape.ts';
+import { wordsOf } from './words.ts';
 
 export const CommandId = { _tag: 'CommandId' } as const;
 type CommandId = typeof CommandId;
@@ -64,10 +66,28 @@ export interface About {
 	readonly now: number;
 }
 
-interface Refusal<Rejection, Input extends string> {
+type Details<Rejection> = Exclude<keyof Rejection, '_tag' | keyof Cause.YieldableError>;
+
+interface Refusal<Rejection, Input extends string, S, Typed> {
 	readonly at?: readonly Input[] | { at(rejection: Rejection): readonly Input[] }['at'];
 	readonly text: { text(rejection: Rejection, about: About): string }['text'];
+	readonly each?: { each(rejection: Rejection): readonly Rejection[] }['each'];
+	readonly current?: { current(rejection: Rejection): ChangeOf<S> | null | undefined }['current'];
+	readonly foreseen?: [Details<Rejection>] extends [never]
+		? { foreseen(typed: Typed): boolean }['foreseen']
+		: never;
 }
+
+interface AnyRefusal {
+	readonly at?: readonly string[] | ((rejection: never) => readonly string[]);
+	readonly text: (rejection: never, about: About) => string;
+	readonly each?: ((rejection: never) => readonly object[]) | undefined;
+	readonly current?: ((rejection: never) => object | null | undefined) | undefined;
+	readonly foreseen?: ((typed: never) => boolean) | undefined;
+}
+
+type ReplyOf<C extends Command> = C['reply'] extends Schema.Constraint ? C['reply']['Type'] : void;
+type SavedOf<S> = S extends RecordSchema ? RecordOf<S> : { readonly id: string };
 
 interface ActionOptions<
 	C extends Command,
@@ -94,11 +114,15 @@ interface ActionOptions<
 	readonly blockedBy?: readonly B[];
 	readonly sets?: ChangeOf<S>;
 	readonly removes?: boolean;
+	readonly saves?: { saves(reply: ReplyOf<C>): SavedOf<S> | null }['saves'];
+	readonly done?: string;
 	readonly text?: { text(record: RecordOf<S>, label: Label<S>): string }['text'];
 	readonly refusals?: {
 		readonly [Tag in C['rejects'][number]['Type']['_tag']]?: Refusal<
 			Extract<RejectionOf<C>, { readonly _tag: Tag }>,
-			AskedField<C, G>
+			AskedField<C, G>,
+			S,
+			Asked<C, G>
 		>;
 	};
 }
@@ -109,7 +133,7 @@ export interface AnyAction {
 	readonly command: Command;
 	readonly right: Right;
 	readonly title: string;
-	readonly submit: string;
+	readonly submit: string | undefined;
 	readonly dismiss: string;
 	readonly danger: boolean;
 	readonly on: RecordSchema | undefined;
@@ -122,8 +146,10 @@ export interface AnyAction {
 	readonly blockedBy: readonly string[];
 	readonly sets: object;
 	readonly removes: boolean;
+	readonly saves: ((reply: never) => { readonly id: string } | null) | undefined;
+	readonly done: string | undefined;
 	readonly text: ((record: never, label: never) => string) | undefined;
-	readonly refusals: { readonly [tag in string]?: Refusal<never, string> };
+	readonly refusals: { readonly [tag in string]?: AnyRefusal };
 }
 
 interface ActionClass<
@@ -162,7 +188,7 @@ export const Action = <
 		command: options.command,
 		right: options.right,
 		title: options.title,
-		submit: options.submit ?? options.title,
+		submit: options.submit,
 		dismiss: options.dismiss ?? 'Cancel',
 		danger: options.danger ?? false,
 		on: options.on as S,
@@ -175,12 +201,16 @@ export const Action = <
 		blockedBy: options.blockedBy ?? [],
 		sets: (options.sets ?? {}) as ChangeOf<S>,
 		removes: options.removes ?? false,
+		saves: options.saves,
+		done: options.done,
 		text: options.text,
-		refusals: options.refusals ?? {}
+		refusals: (options.refusals ?? {}) as AnyAction['refusals']
 	});
 	checkAction(action);
 	return action;
 };
+
+export const submitOf = ({ submit, title }: Pick<AnyAction, 'submit' | 'title'>) => submit ?? title;
 
 interface Holding extends Schema.Constraint {
 	readonly fields?: Schema.Struct.Fields;
@@ -193,7 +223,17 @@ const groupIn = ({ fields, schema, members = [] }: Holding): Schema.Struct.Field
 	return fields ?? (only && others.length === 0 ? groupIn(only) : undefined);
 };
 
-const acceptsNull = (schema: Schema.Constraint) => Schema.is(Schema.toType(schema))(null);
+export const acceptsNull = (schema: Schema.Constraint) => Schema.is(Schema.toType(schema))(null);
+
+const readIssues = SchemaIssue.makeFormatterStandardSchemaV1({
+	leafHook: () => '',
+	checkHook: ({ filter: { annotations } }) => {
+		if (typeof annotations?.message === 'string') return annotations.message;
+		const { expected } = annotations ?? {};
+		if (typeof expected !== 'string') return '';
+		return `Enter ${expected === 'an integer' ? 'a whole number' : expected}.`;
+	}
+});
 
 const askedOf = ({ command, given }: AnyAction) =>
 	Object.entries(command.fields).filter(([name]) => name !== '_tag' && !(name in given));
@@ -207,29 +247,52 @@ export const checkAction = (action: AnyAction) => {
 	if (twice) refuse(`Two inputs of ${command.tag} are named ${twice}`);
 };
 
-export const inputsOf = (action: AnyAction, record: RecordSchema): readonly Field[] => {
-	const input = (id: string, schema: Schema.Constraint, mayLack: boolean) => {
+export interface Input extends Field {
+	readonly mayBeLeftOut: boolean;
+	readonly group: { readonly id: string; readonly mayBeLeftOut: boolean } | undefined;
+}
+
+const describeInputs = (action: AnyAction, record: RecordSchema): readonly Input[] => {
+	const input = (
+		id: string,
+		schema: Schema.Constraint,
+		mayLack: boolean,
+		group?: Input['group']
+	): Input => {
 		const asked = fieldOf(
 			id,
 			...[schema, record.fields[id]].filter((found) => found !== undefined)
 		);
-		return { ...asked, optional: asked.optional || mayLack };
+		return {
+			...asked,
+			optional: asked.optional || mayLack,
+			mayBeLeftOut: SchemaAST.isOptional(schema.ast),
+			group
+		};
 	};
 	return askedOf(action).flatMap(([id, schema]) => {
 		const group = groupIn(schema);
-		const mayLack = SchemaAST.isOptional(schema.ast);
-		return group
-			? Object.entries(group).map(([inner, field]) =>
-					input(
-						inner,
-						field,
-						mayLack ||
-							acceptsNull(schema) ||
-							SchemaAST.isOptional((record.fields[inner] ?? field).ast)
-					)
-				)
-			: [input(id, schema, mayLack)];
+		const mayBeLeftOut = SchemaAST.isOptional(schema.ast);
+		if (!group) return [input(id, schema, mayBeLeftOut)];
+		const mayLack = mayBeLeftOut || acceptsNull(schema);
+		return Object.entries(group).map(([inner, field]) =>
+			input(
+				inner,
+				field,
+				mayLack || SchemaAST.isOptional((record.fields[inner] ?? field).ast),
+				mayLack ? { id, mayBeLeftOut } : undefined
+			)
+		);
 	});
+};
+
+const described = new WeakMap<AnyAction, WeakMap<RecordSchema, readonly Input[]>>();
+
+export const inputsOf = (action: AnyAction, record: RecordSchema): readonly Input[] => {
+	const known = described.get(action) ?? new WeakMap<RecordSchema, readonly Input[]>();
+	const inputs = known.get(record) ?? describeInputs(action, record);
+	described.set(action, known.set(record, inputs));
+	return inputs;
 };
 
 export const inputOf = <A extends AnyAction>(
@@ -267,32 +330,50 @@ export const inputOf = <A extends AnyAction>(
 	}) as Result.Result<InputOf<A['command']>, Schema.SchemaError>;
 };
 
-const issuesIn = SchemaIssue.makeFormatterStandardSchemaV1();
-
 export const refusedInputs = (action: AnyAction, { issue }: Schema.SchemaError) => {
 	const asked = new Map(askedOf(action));
-	const refused = issuesIn(issue).issues.flatMap(({ path = [] }): readonly string[] => {
+	const refused = readIssues(issue).issues.flatMap(({ path = [], message }) => {
 		const [id = '', inner = ''] = path.map((step) =>
 			String(typeof step === 'object' ? step.key : step)
 		);
 		const schema = asked.get(id);
 		const group = schema && groupIn(schema);
-		if (!group) return schema ? [id] : [];
-		return inner in group ? [inner] : Object.keys(group);
+		const inputs = !group ? (schema ? [id] : []) : inner in group ? [inner] : Object.keys(group);
+		return inputs.map((input) => ({ input, message: message || undefined }));
 	});
-	return [...new Set(refused)];
+	return refused.filter(
+		({ input }, index) => refused.findIndex((each) => each.input === input) === index
+	);
 };
 
-export const refusalText = (
-	action: AnyAction,
-	rejection: { readonly _tag: string },
-	about: Partial<About> = {}
-) => {
-	const refusal: Refusal<never, string> | undefined = action.refusals[rejection._tag];
-	const { label = (_, id) => id, now = Date.now() } = about;
-	const at = refusal?.at ?? [];
-	return {
-		at: typeof at === 'function' ? at(rejection as never) : at,
-		text: refusal?.text(rejection as never, { label, now }) ?? wordsOf(rejection._tag)
-	};
+interface Rejected {
+	readonly _tag: string;
+}
+
+const refusedAt = (action: AnyAction, rejection: Rejected) => {
+	const at = action.refusals[rejection._tag]?.at ?? [];
+	return typeof at === 'function' ? at(rejection as never) : at;
 };
+
+export const refusalText = (action: AnyAction, rejection: Rejected, about: Partial<About> = {}) => {
+	const { label = (_, id) => id, now = Date.now() } = about;
+	const text = action.refusals[rejection._tag]?.text(rejection as never, { label, now });
+	return { at: refusedAt(action, rejection), text: text ?? wordsOf(rejection._tag) };
+};
+
+export const problemsOf = (action: AnyAction, rejection: Rejected, about: Partial<About>) => {
+	const each = action.refusals[rejection._tag]?.each?.(rejection as never) as
+		readonly Rejected[] | undefined;
+	return (each ?? [rejection]).map((one) => ({
+		at: refusedAt(action, one),
+		text: () => refusalText(action, one, about).text
+	}));
+};
+
+export const currentAfter = (action: AnyAction, rejection: Rejected) =>
+	action.refusals[rejection._tag]?.current?.(rejection as never);
+
+export const foreseenIn = (action: AnyAction, typed: object) =>
+	Object.entries(action.refusals)
+		.filter(([, refusal]) => refusal?.foreseen?.(typed as never))
+		.map(([_tag]) => refusalText(action, { _tag }));

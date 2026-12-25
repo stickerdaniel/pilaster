@@ -109,6 +109,7 @@ const noticeOf = (
 	return Run.match(run, {
 		Idle: () => null,
 		Sending: () => late && alert('default', 'No answer yet', 'Sending it again.'),
+		Lacking: ({ title, reason }) => alert('destructive', title, reason),
 		Refused: ({ title, reason }) => alert('destructive', title, reason),
 		Unanswered: () =>
 			alert(

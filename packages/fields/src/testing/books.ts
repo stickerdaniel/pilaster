@@ -5,7 +5,7 @@ import { Html } from 'effect/ui/html';
 import { RevealClippedText } from '#repo/components';
 import { fieldOf } from '#repo/core';
 import { bindField } from '../bind.ts';
-import { ChoicesUnread, followed, ReadChoices, type Choices } from '../choices.ts';
+import { ChoicesUnread, fitted, followersOf, ReadChoices, type Choices } from '../choices.ts';
 import { fieldTypes } from '../registry.ts';
 
 const Named = Schema.Struct({ id: Schema.String, name: Schema.String });
@@ -79,13 +79,15 @@ export const bookChoices = (
 		readonly asked?: string[];
 		readonly fails?: () => boolean;
 		readonly slow?: boolean;
+		readonly refused?: boolean;
 	} = {}
 ) =>
 	ReadChoices.toLayer(({ field, follows, search }) =>
 		Effect.gen(function* () {
 			options.asked?.push(`${field} ${search}`.trim());
 			if (options.slow) yield* Effect.sleep('1 second');
-			if (options.fails?.()) return yield* new ChoicesUnread();
+			const { refused = false, fails = () => refused } = options;
+			if (fails()) return yield* new ChoicesUnread({ refused });
 			return choicesIn(field, follows, search);
 		})
 	);
@@ -113,7 +115,15 @@ export const BookForm = Html.component({
 	init: ({ props }) => ({ drafts: props.drafts }),
 	update: {
 		Typed: ($, { id, draft }) => ({
-			drafts: followed(fields, id, { ...$.model.drafts, [id]: draft }, choicesIn)
+			drafts: fitted(
+				fields,
+				{
+					drafts: { ...$.model.drafts, [id]: draft },
+					labels: {},
+					waiting: followersOf(fields, id)
+				},
+				choicesIn
+			).drafts
 		})
 	},
 	view: (h, { drafts }) => {

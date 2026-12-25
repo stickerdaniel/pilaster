@@ -6,9 +6,10 @@ import type { FieldType } from './type.ts';
 export const longText: FieldType<string> = {
 	...text,
 	size: 'long',
+	width: 260,
 	display: (h, { value }) => h.span.class('whitespace-pre-line').children(value),
 	input: (h, entered) => {
-		const { field, id, draft, readOnly, busy, onChange } = entered;
+		const { field, id, draft, readOnly, busy, autofocus, onChange } = entered;
 		const { options, invalid, describedBy } = controlOf(entered);
 		return Field(
 			h,
@@ -21,6 +22,7 @@ export const longText: FieldType<string> = {
 				onUpdate: ({ value }) => onChange(value)
 			}).attrs({
 				id,
+				autofocus: autofocus ? '' : undefined,
 				maxlength: field.maxLength === undefined ? undefined : String(field.maxLength),
 				'aria-describedby': describedBy
 			})

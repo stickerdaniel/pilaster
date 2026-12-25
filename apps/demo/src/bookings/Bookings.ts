@@ -29,8 +29,11 @@ interface Moment {
 }
 
 const missing = {
+	current: ({ removed }: { readonly removed: Moment | null }) => (removed ? null : undefined),
 	text: ({ removed }: { readonly removed: Moment | null }, { now }: Admin.About) =>
-		`${removed ? `${removed.by} removed it ${momentOf(removed.at, now)}. ` : ''}A removed booking cannot be changed.`
+		removed
+			? `${removed.by} removed it ${momentOf(removed.at, now)}. A removed booking cannot be changed.`
+			: 'This booking is no longer available to you.'
 };
 
 const RULES: Readonly<Record<BookingStatus, string>> = {
@@ -41,6 +44,7 @@ const RULES: Readonly<Record<BookingStatus, string>> = {
 };
 
 const moved = {
+	current: ({ status }: { readonly status: BookingStatus }) => ({ status }),
 	text: ({ status, by, at }: Moment & { readonly status: BookingStatus }, { now }: Admin.About) =>
 		`${by} ${status} it ${momentOf(at, now)}. ${RULES[status]}`
 };
@@ -51,11 +55,20 @@ const occupied = {
 		`The room is occupied on ${period(start, end)}.`
 } as const;
 
-const endsTooEarly = { at: ['end'], text: () => 'The end must be after the start.' } as const;
+interface Period {
+	readonly start?: number;
+	readonly end?: number;
+}
+
+const endsTooEarly = {
+	at: ['end'],
+	text: () => 'The end must be after the start.',
+	foreseen: ({ start, end }: Period) => start !== undefined && end !== undefined && end <= start
+} as const;
 
 const codeTaken = { at: ['code'], text: () => 'Another booking has this code.' } as const;
 
-export const INPUTS = {
+const INPUTS = {
 	people: ['personId', 'teamId'],
 	period: ['start', 'end'],
 	code: ['code'],
@@ -77,6 +90,7 @@ export class Create extends Admin.Action('Create', {
 	right: MayCreate,
 	title: 'Create booking',
 	given: { bookingId: Admin.CommandId },
+	saves: ({ booking }) => booking,
 	refusals: { RoomOccupied: occupied, EndNotAfterStart: endsTooEarly, CodeTaken: codeTaken }
 }) {}
 
@@ -88,6 +102,7 @@ export class Edit extends Admin.Action('Edit', {
 	submit: 'Save',
 	given: { ...place, revision: 'revision' },
 	shows: ['roomId'],
+	saves: ({ booking }) => booking,
 	refusals: {
 		RoomOccupied: occupied,
 		EndNotAfterStart: endsTooEarly,
@@ -98,6 +113,8 @@ export class Edit extends Admin.Action('Edit', {
 			text: () => 'You can only keep this booking in your own name.'
 		},
 		ChangedMeanwhile: {
+			current: ({ booking }) => booking,
+			each: (rejection) => rejection.changes.map((change) => ({ ...rejection, changes: [change] })),
 			at: ({ changes }) => changes.flatMap(({ field }) => INPUTS[field]),
 			text: ({ booking, changes }, about) => {
 				const made = changes.map(
@@ -183,6 +200,7 @@ export class Bookings extends Admin.Resource('Bookings', {
 	filters: ['status'],
 	sorts: ['start', 'end'],
 	list: ['code', 'roomId', 'personId', 'teamId', 'start', 'end', 'status'],
+	widths: { code: 80, teamId: 120 },
 	detail: ['code', 'status', 'roomId', 'teamId', 'personId', 'start', 'end', 'reason', 'id'],
 	create: Create,
 	update: Edit,

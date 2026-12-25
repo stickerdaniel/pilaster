@@ -1,6 +1,6 @@
 import type { Html } from 'effect/ui/html';
 
-type IconData = ReadonlyArray<readonly [string, Readonly<Record<string, string>>]>;
+export type IconData = ReadonlyArray<readonly [string, Readonly<Record<string, string>>]>;
 
 export const ArrowDownIcon: IconData = [
 	['path', { d: 'M12 5v14' }],
@@ -53,6 +53,13 @@ export const CircleCheckIcon: IconData = [
 	['circle', { cx: '12', cy: '12', r: '10' }],
 	['path', { d: 'm9 12 2 2 4-4' }]
 ];
+export const DoorOpenIcon: IconData = [
+	['path', { d: 'M10 21H2' }],
+	['path', { d: 'M10 3H7a2 2 0 00-2 2v16' }],
+	['path', { d: 'M14 12h.01' }],
+	['path', { d: 'M19 21V5a2 2 0 00-1.675-1.974l-6.163-1.013A1 1 0 0010 3v18a1 1 0 001.124.992z' }],
+	['path', { d: 'M22 21h-3' }]
+];
 export const LogOutIcon: IconData = [
 	['path', { d: 'm16 17 5-5-5-5' }],
 	['path', { d: 'M21 12H9' }],
@@ -101,6 +108,11 @@ export const ServerCogIcon: IconData = [
 	['path', { d: 'M6 6h.01' }],
 	['path', { d: 'm9.228 10.852-.923-.383' }],
 	['path', { d: 'm9.228 13.148-.923.383' }]
+];
+export const Table2Icon: IconData = [
+	['path', { d: 'M3 9h18' }],
+	['path', { d: 'M9 3v18' }],
+	['rect', { x: '3', y: '3', width: '18', height: '18', rx: '2' }]
 ];
 export const Trash2Icon: IconData = [
 	['path', { d: 'M10 11v6' }],

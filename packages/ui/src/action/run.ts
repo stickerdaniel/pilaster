@@ -6,6 +6,7 @@ import { UiSchema } from 'effect/ui';
 export const Run = UiSchema.TaggedEnum({
 	Idle: {},
 	Sending: {},
+	Lacking: { title: Schema.String, reason: Schema.String },
 	Refused: { title: Schema.String, reason: Schema.String },
 	Unanswered: {}
 });

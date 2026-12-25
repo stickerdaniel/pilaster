@@ -11,11 +11,11 @@ import * as TestClock from 'effect/testing/TestClock';
 import { Query, Router } from 'effect/ui';
 import { HtmlLocator, HtmlPlay } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
-import { SessionGate, sessionNow } from '#repo/ui';
-import { tokenOf } from '../acting.ts';
-import { ApiUrl } from '../bookings/reads.ts';
-import { DemoPages, DemoSessions } from '../pages.ts';
-import { AppRoute } from '../routes.ts';
+import { SessionGate, sessionNow, Sessions, SignIn, type SignInTexts } from '#repo/ui';
+import { SessionEnded, tokenOf } from '../acting.ts';
+import { ChoosePerson } from '../ChoosePerson.ts';
+import { ApiUrl } from '../connection.ts';
+import { AppRoute, DemoPages, DemoSessions, HOME, type pagesWith } from '../pages.ts';
 
 export const button = (name: string) => HtmlLocator.role('button', { name });
 export const searchField = HtmlLocator.label('Search bookings');
@@ -75,23 +75,41 @@ export const visit = Effect.fn(function* (
 		readonly held?: boolean;
 		readonly person?: string | null;
 		readonly renamed?: Readonly<Record<string, string>>;
+		readonly views?: ReturnType<typeof pagesWith>;
+		readonly texts?: Partial<SignInTexts>;
 	} = {}
 ) {
 	const history = Router.memoryHistory(options.url ?? '/bookings');
 	const sent: Sent[] = [];
+	const watched: string[] = [];
 	let held: readonly string[] | undefined = options.held ? READS : undefined;
 	let gate = Promise.withResolvers<void>();
 	let running = 0;
+	let delayed:
+		{ readonly tag: string; readonly caught: () => void; readonly late: Promise<void> } | undefined;
 	const recordingFetch = async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
 		const message = JSON.parse(new TextDecoder().decode(init?.body as Uint8Array));
 		const { tag, payload } = message;
+		if (tag.endsWith('.watch')) {
+			watched.push(payload.key);
+			return fetch(input, init);
+		}
 		sent.push({ tag, input: payload.input, commandId: payload.commandId });
 		if (held?.includes(tag)) await gate.promise;
 		running += 1;
 		try {
 			const renamed = { ...message, tag: options.renamed?.[tag] ?? tag };
 			const response = await fetch(input, { ...init, body: `${JSON.stringify(renamed)}\n` });
-			return new Response(await response.text(), response);
+			const body = await response.text();
+			if (delayed && delayed.tag === tag) {
+				const { caught, late } = delayed;
+				delayed = undefined;
+				running -= 1;
+				caught();
+				await late;
+				running += 1;
+			}
+			return new Response(body, response);
 		} finally {
 			running -= 1;
 		}
@@ -104,25 +122,30 @@ export const visit = Effect.fn(function* (
 			: [['session', JSON.stringify({ person, token: tokenOf(person, crypto.randomUUID()) })]]
 	);
 	const context = yield* Layer.build(
-		DemoPages.pipe(
-			Layer.provideMerge(
-				DemoSessions.pipe(Layer.provide(KeyValueStore.layerStorage(() => storageOver(tab))))
-			),
-			Layer.provideMerge(
-				Layer.mergeAll(
-					Router.memory({ routes: AppRoute, history }),
-					Layer.succeed(ApiUrl, api),
-					observedHttpClient((used) => {
-						cache = used;
-					}).pipe(
-						Layer.provide(Layer.succeed(FetchHttpClient.Fetch, recordingFetch as typeof fetch))
-					),
-					options.store
-						? Layer.succeed(KeyValueStore.KeyValueStore, options.store)
-						: KeyValueStore.layerMemory
+		(options.views ? Layer.merge(options.views.layer, SignIn.toLayer(ChoosePerson)) : DemoPages)
+			.pipe(
+				Layer.provideMerge(
+					(options.texts
+						? Sessions.layer({ ended: SessionEnded, home: HOME, texts: options.texts })
+						: DemoSessions
+					).pipe(Layer.provide(KeyValueStore.layerStorage(() => storageOver(tab))))
+				),
+				Layer.provideMerge(
+					Layer.mergeAll(
+						Router.memory({ routes: AppRoute, history, restore: false }),
+						Layer.succeed(ApiUrl, api),
+						observedHttpClient((used) => {
+							cache = used;
+						}).pipe(
+							Layer.provide(Layer.succeed(FetchHttpClient.Fetch, recordingFetch as typeof fetch))
+						),
+						options.store
+							? Layer.succeed(KeyValueStore.KeyValueStore, options.store)
+							: KeyValueStore.layerMemory
+					)
 				)
 			)
-		).pipe(Layer.provideMerge(TestHost.layer()), Layer.provideMerge(TestClock.layer()))
+			.pipe(Layer.provideMerge(TestHost.layer()), Layer.provideMerge(TestClock.layer()))
 	);
 	const inApp = Effect.provideContext(context);
 	const router = Context.get(context, Router.Router);
@@ -154,6 +177,7 @@ export const visit = Effect.fn(function* (
 	return {
 		...play,
 		history,
+		watched,
 		cached: <Args, A, E>(query: Stored<Args, A, E>, args: Args) =>
 			Effect.suspend(() =>
 				cache
@@ -161,11 +185,25 @@ export const visit = Effect.fn(function* (
 					: Effect.die(new Error('nothing was read yet'))
 			),
 		settled,
+		delayNext: (tag: string) =>
+			Effect.sync(() => {
+				const [caught, late] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+				delayed = { tag, caught: caught.resolve, late: late.promise };
+				return {
+					caught: Effect.promise(() => caught.promise),
+					release: Effect.sync(() => late.resolve())
+				};
+			}),
 		rows,
 		until: (reached: Effect.Effect<void>) => Effect.raceFirst(reached, Effect.forever(turn)),
 		progressed: quiet(() => running === 0),
 		release,
 		answered: Effect.andThen(release, quiet(isAnswered)),
+		streamed: Effect.gen(function* () {
+			yield* inApp(TestClock.adjust('500 millis'));
+			yield* Effect.promise(() => pause(200));
+			yield* quiet(isAnswered);
+		}),
 		hold: (tags = READS) =>
 			Effect.sync(() => {
 				held = tags;
@@ -189,7 +227,15 @@ export const visit = Effect.fn(function* (
 			sent.filter((request) => request.tag === tag).map(({ commandId }) => commandId),
 		setVisible: (visible: boolean) => inApp(TestHost.setVisible(visible)),
 		wait: (
-			duration: '1 millis' | '250 millis' | '299 millis' | '300 millis' | '1 second' | '2 seconds'
+			duration:
+				| '1 millis'
+				| '250 millis'
+				| '299 millis'
+				| '300 millis'
+				| '1 second'
+				| '2 seconds'
+				| '10 minutes'
+				| '1 hour'
 		) => Effect.andThen(inApp(TestClock.adjust(duration)), settled)
 	};
 });

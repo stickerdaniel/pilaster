@@ -1,0 +1,346 @@
+import * as Effect from 'effect/Effect';
+import * as Struct from 'effect/Struct';
+import { HtmlLocator } from 'effect/ui/html/testing';
+import { Locator } from 'effect/ui/testing';
+import { afterEach, beforeAll, expect, test, vi } from 'vitest';
+import * as Admin from '#repo/core';
+import { ActingPerson, MayChangeRooms } from '../acting.ts';
+import { Booking, ChangeBooking } from '../booking.ts';
+import { Bookings, Edit } from '../bookings/Bookings.ts';
+import { Room } from '../directory.ts';
+import { generateFixtures } from '../fixtures.ts';
+import { AddRoom, ChangeRoom, CloseRoom } from '../room.ts';
+import type * as App from '../testing/app.ts';
+import { startDemo } from '../testing/server.ts';
+import { Rooms } from './Rooms.ts';
+
+const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
+const few = { ...set, bookings: set.bookings.slice(0, 8) };
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
+
+const Whole = Admin.Action('Edit', {
+	command: AddRoom,
+	right: MayChangeRooms,
+	on: Room,
+	title: 'Edit',
+	submit: 'Save',
+	given: { roomId: 'id' },
+	saves: ({ room }) => room
+});
+const Rewrite = Admin.Action('Close', {
+	command: AddRoom,
+	right: MayChangeRooms,
+	on: Room,
+	title: 'Rewrite',
+	submit: 'Rewrite room',
+	given: { roomId: 'id' }
+});
+const Close = Admin.Action('Shut', {
+	command: CloseRoom,
+	right: MayChangeRooms,
+	on: Room,
+	title: 'Shut',
+	given: { roomId: 'id' }
+});
+const Change = Admin.Action('Change', {
+	command: ChangeRoom,
+	right: MayChangeRooms,
+	on: Room,
+	title: 'Change',
+	given: { roomId: 'id' }
+});
+const Revise = Admin.Action('Edit', {
+	command: ChangeBooking,
+	right: ActingPerson,
+	on: Booking,
+	title: 'Edit',
+	submit: 'Save',
+	given: { bookingId: 'id', roomId: 'roomId' },
+	refusals: Edit.refusals
+});
+
+let app: typeof App;
+beforeAll(async () => {
+	Object.assign(Rooms, { update: Whole, actions: [Rewrite, Change, Close] });
+	Object.assign(Bookings, { update: Revise, access: { revision: () => 'readOnly' } });
+	app = await import('../testing/app.ts');
+});
+
+const { access } = Rooms;
+afterEach(() => void Object.assign(Rooms, { access }));
+
+const room = set.rooms.find(({ id }) => id === '2') as Room;
+const notes = HtmlLocator.label('Notes (optional)');
+const alert = HtmlLocator.role('alert');
+const name = HtmlLocator.label('Name');
+const capacity = HtmlLocator.label('Capacity');
+const intercom = HtmlLocator.role('checkbox', { name: 'Intercom' });
+const setsRoom = (access: object) => void Object.assign(Rooms, { access });
+
+interface Seen {
+	readonly person: { readonly id: string };
+	readonly values: Partial<Room>;
+}
+
+test('a command that takes the whole room gets the stored value of a locked field', () =>
+	Effect.gen(function* () {
+		Object.assign(Rooms, { access: { capacity: () => 'readOnly', rate: () => 'readOnly' } });
+		const { url } = yield* startDemo(few);
+		const session = yield* app.visit(url, { person: '4', url: '/rooms/2/edit' });
+		yield* session.answered;
+		yield* session.type(notes, 'Mind your head.');
+		yield* session.click(app.button('Save'));
+		yield* session.answered;
+		yield* session.expect(app.surface).toBeAbsent();
+		expect(session.inputs('AddRoom')).toEqual([
+			{ roomId: '2', ...Struct.omit(room, ['id', 'status']), notes: 'Mind your head.' }
+		]);
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test.each([
+	['/rooms/2/edit', 'everybody', () => 'hidden'],
+	['/rooms/2/edit', 'this person', ({ person }: Seen) => (person.id === '4' ? 'hidden' : 'open')],
+	['/rooms/2/edit', 'this room', ({ values }: Seen) => (values.icom ? 'open' : 'hidden')],
+	['/rooms/new', 'everybody', () => 'hidden'],
+	['/rooms/new', 'this person', ({ person }: Seen) => (person.id === '4' ? 'hidden' : 'open')]
+])('a form at %s that needs a value hidden from %s says so before any typing', (path, _, rule) =>
+	Effect.gen(function* () {
+		setsRoom({ capacity: rule });
+		const { url } = yield* startDemo(few);
+		const session = yield* app.visit(url, { person: '4', url: path });
+		yield* session.answered;
+		const title = path === '/rooms/new' ? 'You cannot create a room' : 'You cannot save this room';
+		yield* session
+			.expect(alert)
+			.toHaveText(
+				`${title}This needs the value of "Capacity", and you may not see or change it. Ask somebody who may.`
+			);
+		yield* session.expect(app.button('Save')).toBeAbsent();
+		yield* session.expect(app.button('Create room')).toBeAbsent();
+		yield* session.expect(notes).toHaveAttribute('readonly', '');
+		yield* session.click(Locator.and(app.button('Close'), Locator.text('Close')));
+		yield* session.answered;
+		yield* session.expect(app.surface).toBeAbsent();
+		expect(session.commandIds('AddRoom')).toEqual([]);
+	}).pipe(Effect.scoped, Effect.runPromise)
+);
+
+test('a new room whose name nobody may set says so before any typing', () =>
+	Effect.gen(function* () {
+		setsRoom({ name: () => 'readOnly' });
+		const { url } = yield* startDemo(few);
+		const session = yield* app.visit(url, { person: '4', url: '/rooms/new' });
+		yield* session.answered;
+		yield* session
+			.expect(alert)
+			.toHaveText(
+				'You cannot create a roomThis needs the value of "Name", and you may not see or change it. Ask somebody who may.'
+			);
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+const lacks = (title: string) =>
+	`You cannot create a room yetThis needs the value of "${title}", and with these inputs you may not see or change it. Change another input.`;
+
+test.each([
+	['capacity', 'hidden', 'Capacity', '4'],
+	['capacity', 'readOnly', 'Capacity', '4'],
+	['name', 'readOnly', 'Name', 'Attic']
+])(
+	'a new room whose %s is %s until Intercom is ticked names it on submit and goes out',
+	(field, access, title, value) =>
+		Effect.gen(function* () {
+			setsRoom({ [field]: ({ values }: Seen) => (values.icom ? 'open' : access) });
+			const { url } = yield* startDemo(few);
+			const session = yield* app.visit(url, { person: '4', url: '/rooms/new' });
+			yield* session.answered;
+			yield* session.expect(alert).toBeAbsent();
+			yield* field === 'name' ? session.type(capacity, '4') : session.type(name, 'Attic');
+			yield* session.click(app.button('Create room'));
+			yield* session.answered;
+			yield* session.expect(alert).toHaveText(lacks(title));
+			expect(session.commandIds('AddRoom')).toEqual([]);
+			yield* session.click(intercom);
+			yield* session.answered;
+			yield* session.expect(alert).toBeAbsent();
+			yield* session.type(HtmlLocator.label(title), value);
+			yield* session.click(app.button('Create room'));
+			yield* session.answered;
+			yield* session.expect(app.surface).toBeAbsent();
+			expect(session.inputs('AddRoom')).toMatchObject([{ name: 'Attic', capacity: 4, icom: true }]);
+		}).pipe(Effect.scoped, Effect.runPromise)
+);
+
+test('a tick that locks a needed value of a new room can be taken back', () =>
+	Effect.gen(function* () {
+		setsRoom({ capacity: ({ values }: Seen) => (values.icom ? 'hidden' : 'open') });
+		const { url } = yield* startDemo(few);
+		const session = yield* app.visit(url, { person: '4', url: '/rooms/new' });
+		yield* session.answered;
+		yield* session.type(name, 'Attic');
+		yield* session.type(capacity, '4');
+		yield* session.click(intercom);
+		yield* session.click(app.button('Create room'));
+		yield* session.answered;
+		yield* session.expect(Locator.text('You cannot create a room yet')).toExist();
+		yield* session.click(intercom);
+		yield* session.click(app.button('Create room'));
+		yield* session.answered;
+		expect(session.inputs('AddRoom')).toMatchObject([{ name: 'Attic', capacity: 4, icom: false }]);
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('an untouched form opens as soon as somebody else opens the value it needs', () =>
+	Effect.gen(function* () {
+		setsRoom({ capacity: ({ values }: Seen) => (values.icom ? 'hidden' : 'open') });
+		const rooms = set.rooms.map((each) => (each.id === '2' ? { ...each, icom: true } : each));
+		const { url, client } = yield* startDemo({ ...few, rooms });
+		const session = yield* app.visit(url, { person: '4', url: '/rooms/2/edit' });
+		yield* session.answered;
+		yield* session.streamed;
+		yield* session.expect(alert).toExist();
+		yield* client.ChangeRoom({ roomId: '2', changes: { icom: false } });
+		yield* session.streamed;
+		yield* session.streamed;
+		yield* session.expect(alert).toBeAbsent();
+		yield* session.expect(capacity).toHaveValue(`${room.capacity}`);
+		yield* session.type(notes, 'Mind your head.');
+		yield* session.click(app.button('Save'));
+		yield* session.answered;
+		expect(session.inputs('AddRoom')).toMatchObject([
+			{ capacity: room.capacity, icom: false, notes: 'Mind your head.' }
+		]);
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('a locked field shows and sends the value that somebody else has saved since', () =>
+	Effect.gen(function* () {
+		setsRoom({ capacity: () => 'readOnly' });
+		const { url, client } = yield* startDemo(few);
+		const session = yield* app.visit(url, { person: '4', url: '/rooms/2/edit' });
+		yield* session.answered;
+		yield* session.streamed;
+		yield* session.type(notes, 'Mind your head.');
+		yield* client.ChangeRoom({ roomId: '2', changes: { capacity: 333 } });
+		yield* session.streamed;
+		yield* session.streamed;
+		yield* session.expect(capacity).toHaveValue('333');
+		yield* session.click(app.button('Save'));
+		yield* session.answered;
+		expect(session.inputs('AddRoom')).toMatchObject([{ capacity: 333, notes: 'Mind your head.' }]);
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('the dialog of an action sends the value of a locked field that somebody else has saved since', () =>
+	Effect.gen(function* () {
+		setsRoom({ capacity: () => 'readOnly' });
+		const { url, client } = yield* startDemo(few);
+		const session = yield* app.visit(url, { person: '4', url: '/rooms/2' });
+		yield* session.answered;
+		yield* session.streamed;
+		yield* session.click(app.button('Rewrite'));
+		yield* session.answered;
+		yield* session.type(notes, 'Mind your head.');
+		yield* client.ChangeRoom({ roomId: '2', changes: { capacity: 333 } });
+		yield* session.streamed;
+		yield* session.streamed;
+		yield* session.expect(capacity).toHaveValue('333');
+		yield* session.click(app.button('Rewrite room'));
+		yield* session.answered;
+		expect(session.inputs('AddRoom')).toMatchObject([{ capacity: 333, notes: 'Mind your head.' }]);
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('typing after a save without an answer sends the value of a locked field that is saved by now', () =>
+	Effect.gen(function* () {
+		setsRoom({ capacity: () => 'readOnly' });
+		const { url, client, cut, restore } = yield* startDemo(few);
+		const session = yield* app.visit(url, { person: '4', url: '/rooms/2/edit' });
+		yield* session.answered;
+		yield* session.streamed;
+		yield* session.type(notes, 'Mind your head.');
+		yield* cut;
+		yield* session.click(app.button('Save'));
+		yield* session.progressed;
+		yield* Effect.andThen(session.progressed, session.wait('2 seconds')).pipe(
+			Effect.repeat({ times: 4 })
+		);
+		yield* session.progressed;
+		yield* session.expect(Locator.text('No answer from the server')).toExist();
+		yield* restore;
+		yield* client.ChangeRoom({ roomId: '2', changes: { capacity: 333 } });
+		yield* session.wait('2 seconds');
+		yield* session.streamed;
+		yield* session.streamed;
+		yield* session.type(notes, 'Mind your head. Really.');
+		yield* session.expect(capacity).toHaveValue('333');
+		yield* session.click(app.button('Save'));
+		yield* session.answered;
+		expect(session.inputs('AddRoom').at(-1)).toMatchObject({
+			capacity: 333,
+			notes: 'Mind your head. Really.'
+		});
+		expect(yield* client.RoomDetails({ roomId: '2' })).toMatchObject({ capacity: 333 });
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('a locked field goes out with the value of a refusal that is newer than the page', () =>
+	Effect.gen(function* () {
+		const [booking] = few.bookings;
+		const { id: bookingId = '', roomId = '' } = booking ?? {};
+		const { url, client } = yield* startDemo(few);
+		const session = yield* app.visit(url, { url: `/bookings/${bookingId}/edit` });
+		yield* session.answered;
+		yield* session.type(HtmlLocator.label('Code (optional)'), 'BK-901');
+		yield* session.hold();
+		const saved = yield* client.ChangeBooking({
+			bookingId,
+			roomId,
+			revision: 1,
+			changes: { code: 'BK-900' }
+		});
+		yield* session.click(app.button('Save'));
+		yield* session.progressed;
+		yield* session.expect(alert).toExist();
+		yield* session.click(app.button('Save'));
+		yield* session.progressed;
+		expect(session.inputs('ChangeBooking')).toMatchObject([
+			{ revision: 1, changes: { code: 'BK-901' } },
+			{ revision: saved.reply.booking?.revision, changes: { code: 'BK-901' } }
+		]);
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('a save without an answer goes out again as it was, also once the page has the new record', () =>
+	Effect.gen(function* () {
+		const [booking] = few.bookings;
+		const { url, cut, restore, dropReplyTo } = yield* startDemo(few);
+		const session = yield* app.visit(url, { url: `/bookings/${booking?.id}/edit` });
+		yield* session.answered;
+		yield* session.type(HtmlLocator.label('Code (optional)'), 'BK-901');
+		yield* dropReplyTo('ChangeBooking');
+		yield* session.click(app.button('Save'));
+		yield* session.progressed;
+		yield* cut;
+		yield* Effect.andThen(session.progressed, session.wait('2 seconds')).pipe(
+			Effect.repeat({ times: 4 })
+		);
+		yield* session.progressed;
+		yield* session.expect(Locator.text('No answer from the server')).toExist();
+		yield* restore;
+		yield* session.wait('2 seconds');
+		yield* session.streamed;
+		yield* session.expect(HtmlLocator.role('heading', { level: 1 })).toHaveText('BK-901');
+		yield* session.click(app.button('Send again'));
+		yield* session.answered;
+		yield* session.expect(app.surface).toBeAbsent();
+		const sent = session.inputs('ChangeBooking').map((input) => JSON.stringify(input));
+		expect(sent.length).toBeGreaterThan(1);
+		expect(new Set(sent).size).toBe(1);
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('a new room goes out without a hidden value that may stay empty', () =>
+	Effect.gen(function* () {
+		Object.assign(Rooms, { access: { rate: () => 'hidden' } });
+		const { url } = yield* startDemo(few);
+		const session = yield* app.visit(url, { person: '4', url: '/rooms/new' });
+		yield* session.answered;
+		yield* session.type(HtmlLocator.label('Name'), 'Attic');
+		yield* session.type(HtmlLocator.label('Capacity'), '4');
+		yield* session.click(app.button('Create room'));
+		yield* session.answered;
+		expect(session.inputs('AddRoom')).toMatchObject([{ name: 'Attic', capacity: 4, rate: null }]);
+	}).pipe(Effect.scoped, Effect.runPromise));

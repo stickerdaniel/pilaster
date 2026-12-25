@@ -85,14 +85,30 @@ export const availableAlone = <R extends AnyResource>(resource: R, holds: Holds)
 
 const actionsOn = (resource: AnyResource) => actionsOf(resource).filter(({ on }) => on);
 
+type BlocksOf<R extends AnyResource> = {
+	readonly [
+		A in ActionOf<R> as [A['blockedBy'][number]] extends [never] ? never : A['actionName']
+	]?: (record: RecordOf<R['schema']>) => Blocks<A> | undefined;
+};
+
 export const availableOn = <R extends AnyResource>(
 	resource: R,
 	record: RecordOf<R['schema']>,
-	holds: Holds
-) =>
-	answer(actionsOn(resource), (action) =>
-		holds(action.right) ? stateAvailability(action, record) : { _tag: 'Absent' }
-	) as AvailableOn<R>;
+	holds: Holds,
+	blocks: BlocksOf<R> = {}
+) => {
+	const reasons = new Map<string, (record: never) => { readonly _tag: string } | undefined>(
+		Object.entries(blocks)
+	);
+	return answer(actionsOn(resource), (action) => {
+		const state = holds(action.right)
+			? stateAvailability(action, record)
+			: ({ _tag: 'Absent' } as const);
+		const reason =
+			state._tag === 'Open' ? reasons.get(action.actionName)?.(record as never) : undefined;
+		return reason ? { _tag: 'Blocked', reason } : state;
+	}) as AvailableOn<R>;
+};
 
 export const availableAfter = <R extends AnyResource>(
 	resource: R,

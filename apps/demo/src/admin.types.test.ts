@@ -13,8 +13,8 @@ import { ClippedText, Field } from '#repo/ui';
 import { ActingPerson } from './acting.ts';
 import { Booking, BookingCodes, ConfirmBooking, RemoveBooking } from './booking.ts';
 import { Bookings, Cancel, Confirm, Create, Decline, Edit, Remove } from './bookings/Bookings.ts';
-import { DemoAdmin } from './admin.ts';
-import { Demo, DemoApi } from './demo.ts';
+import { Demo } from './demo.ts';
+import { BookingApi as DemoApi } from './testing/booking-api.ts';
 import { Person, Room } from './directory.ts';
 
 class MayManage extends RpcMiddleware.Service<MayManage>()('Demo/MayManage') {}
@@ -30,6 +30,7 @@ class RoomLastPage extends Domain.Query('RoomLastPage', { middleware: [MayList] 
 class RoomRecord extends Domain.Query('RoomRecord', { middleware: [MayOpen] }) {}
 class RoomActions extends Domain.Query('RoomActions', { middleware: [MayList] }) {}
 class RoomChoices extends Domain.Query('RoomChoices', { middleware: [MayOpen] }) {}
+const DemoAdmin = Admin.Panel('Demo', { serves: DemoApi, resources: [Bookings] });
 const { reads } = Bookings;
 const pair = [Confirm, Decline];
 const fixed = [Confirm, Decline] as const;
@@ -267,6 +268,29 @@ export const fields = bindFields(DemoAdmin, { ...fieldTypes, stars });
 const REGISTRY = `const { text, dateTime } = fieldTypes;
 export const fields = bindFields(DemoAdmin, { text, dateTime });
 export const start = fields.of(Bookings).start.draft(1);
+`;
+
+const PAGES = `const Paged = Schema.Struct({ id: Schema.String, page: Schema.Int, sheet: Schema.Int });
+export const resource = Admin.Resource('Paged', {
+	schema: Paged,
+	right: ActingPerson,
+	reads,
+	title: 'id',
+	filters: ['sheet']
+});
+`;
+
+const UNSORTED = `const usual = {
+	schema: Room,
+	right: ActingPerson,
+	reads,
+	title: 'name'
+} as const;
+const Nothing = Admin.Resource('Nothing', usual);
+const Empty = Admin.Resource('Empty', { ...usual, sorts: [] });
+export const same: typeof Nothing.sorts = Empty.sorts;
+export const back: typeof Empty.sorts = Nothing.sorts;
+export const order: Admin.Address<typeof Empty>['sort'] = 'id.asc';
 `;
 
 const PEOPLE = `const People = Admin.Resource('People', {
@@ -566,6 +590,18 @@ const CASES: readonly Case[] = [
 		change: ["	list: ['name'],\n", ''],
 		line: 'bindFields(panel, fieldTypes)',
 		message: 'The registry has no field type for teamIds'
+	},
+	{
+		name: 'a filter with the name of a part of the address',
+		valid: PAGES,
+		change: ["filters: ['sheet']", "filters: ['page']"],
+		message: 'The filter page has the name of a part of the address, so give the field another name'
+	},
+	{
+		name: 'a list that nobody can sort has the order of its id, with sorts: [] and without sorts',
+		valid: UNSORTED,
+		change: ["'id.asc'", "'name.asc'"],
+		message: `'"name.asc"' is not assignable to type '"id.asc" | "id.desc"'`
 	},
 	{
 		name: 'an optional field for a required input',

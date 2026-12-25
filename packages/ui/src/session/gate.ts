@@ -1,45 +1,72 @@
 import * as Effect from 'effect/Effect';
+import * as Queue from 'effect/Queue';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import * as SubscriptionRef from 'effect/SubscriptionRef';
-import { Command, Feature, Head, Router, Subscription, UiSchema } from 'effect/ui';
+import { Command, Feature, Head, Query, Router, Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { AlertDialog, DialogContent } from '#repo/components';
-import { Sessions } from './sessions.ts';
+import { keptSidebar } from '../shell.ts';
+import { Sessions, SignInTexts } from './sessions.ts';
 
 export class SignIn extends Feature.Service<SignIn>()('SignIn', {
 	props: Schema.Struct({ person: Schema.NullOr(Schema.String) })
 }) {}
 
 export class SignedInApp extends Feature.Service<SignedInApp>()('SignedInApp', {
-	props: Schema.Struct({ person: Schema.String, url: Schema.String })
+	props: Schema.Struct({
+		person: Schema.String,
+		url: Schema.String,
+		index: Schema.Int,
+		sidebar: Schema.Boolean
+	})
 }) {}
 
 const Now = Schema.Struct({
 	person: Schema.NullOr(Schema.String),
 	ended: Schema.Boolean,
 	turn: Schema.Int,
-	url: Schema.String
+	url: Schema.String,
+	index: Schema.Int,
+	sidebar: Schema.Boolean,
+	texts: SignInTexts
 });
 type Now = typeof Now.Type;
 
 export const sessionNow = Effect.gen(function* () {
 	const { location } = yield* Router.Router;
-	const { state } = yield* Sessions;
+	const { state, texts } = yield* Sessions;
 	const { session, ended, turn } = yield* SubscriptionRef.get(state);
-	return { person: session?.person ?? null, ended, turn, url: location().url };
+	const { url, index } = location();
+	const sidebar = yield* keptSidebar;
+	return { person: session?.person ?? null, ended, turn, url, index, sidebar, texts };
 });
 
-export class SignOut extends Command.Service<SignOut>()('ui/SignOut', {}) {
+export class SignOut extends Command.Service<SignOut>()('ui/SignOut', {
+	args: { person: Schema.String }
+}) {
 	static readonly layer = this.toLayer(
 		Effect.map(
 			Sessions,
 			({ signOut }) =>
-				() =>
-					signOut
+				({ person }) =>
+					signOut(person)
 		)
 	);
 }
+
+const returns = Stream.callback<void>((queue) =>
+	Effect.flatMap(Query.Visibility, ({ subscribe }) =>
+		Effect.acquireRelease(
+			Effect.sync(() =>
+				subscribe((visible) => {
+					if (visible) Queue.offerUnsafe(queue, undefined);
+				})
+			),
+			(release) => Effect.sync(release)
+		)
+	)
+);
 
 const GateMessage = UiSchema.TaggedEnum({ Changed: { now: Now } });
 
@@ -64,6 +91,13 @@ export const SessionGate = Html.component({
 		})
 	},
 	subscriptions: () => [
+		Subscription.make('store', [], () =>
+			Stream.unwrap(
+				Effect.map(Sessions, ({ followStore }) =>
+					Stream.drain(Stream.mapEffect(returns, () => followStore))
+				)
+			)
+		),
 		Subscription.make('session', [], () =>
 			Stream.unwrap(
 				Effect.map(Sessions, ({ state }) =>
@@ -74,14 +108,15 @@ export const SessionGate = Html.component({
 			)
 		)
 	],
-	head: ({ model: { now } }) => (now.person !== null ? [] : [Head.title('Sign in')]),
+	head: ({ model: { now } }) => (now.person !== null ? [] : [Head.title(now.texts.first.title)]),
 	view: (h, { now, asked }) => {
-		const { person, url } = now;
+		const { person, url, index, sidebar, texts } = now;
+		const { title, text } = asked.person === null ? texts.first : texts.ended;
 		return h.div.class('contents').children(
 			person !== null &&
 				SignedInApp.render(h, {
 					key: person,
-					props: { person, url },
+					props: { person, url, index, sidebar },
 					fallback: () => h.el('template')
 				}),
 			AlertDialog(h, {
@@ -97,16 +132,8 @@ export const SessionGate = Html.component({
 						h.div
 							.class('flex flex-col gap-2')
 							.children(
-								dialog
-									.title(h.h2.class('text-base font-medium'))
-									.children(asked.person === null ? 'Sign in' : 'Your session has ended'),
-								dialog
-									.description(h.p.class('text-pretty text-muted-foreground'))
-									.children(
-										asked.person === null
-											? 'Sign in to open the admin.'
-											: 'Sign in again to go on where you left off. If somebody else signs in, what you typed is discarded.'
-									)
+								dialog.title(h.h2.class('text-base font-medium')).children(title),
+								dialog.description(h.p.class('text-pretty text-muted-foreground')).children(text)
 							),
 						SignIn.render(h, {
 							key: `sign-in-${asked.turn}`,

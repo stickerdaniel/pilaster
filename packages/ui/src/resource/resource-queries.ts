@@ -4,9 +4,11 @@ import * as SecureRandom from 'effect/crypto/SecureRandom';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
-import * as Result from 'effect/Result';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
+import * as Result from 'effect/Result';
+import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
+import * as Stream from 'effect/Stream';
 import { Command, Query, UiSchema } from 'effect/ui';
 import * as Admin from '#repo/core';
 import { untilAnswered } from '../action/run.ts';
@@ -16,13 +18,26 @@ type Reads = Admin.AnyResource['reads'];
 
 type ReplyOf<C extends Admin.Command> = C extends Admin.Command ? Admin.Answer<C>['reply'] : never;
 
+export const isFinal = ({ _tag }: { readonly _tag: string }) =>
+	_tag === 'Denied' || _tag === 'Rejected';
+
+export const refusalIn = (
+	result: AsyncResult.AsyncResult<unknown, { readonly _tag: string }>
+): 'Denied' | 'Rejected' | undefined => {
+	const failure = Option.getOrUndefined(AsyncResult.error(result));
+	if (!failure || !isFinal(failure)) return undefined;
+	return failure._tag === 'Denied' ? 'Denied' : 'Rejected';
+};
+
+const RETRY = '2 seconds';
+
 const untilReachable = (result: AsyncResult.AsyncResult<unknown, { readonly _tag: string }>) =>
 	AsyncResult.isFailure(result) &&
 	Option.exists(AsyncResult.error(result), ({ _tag }) => _tag === 'Unknown' || _tag === 'TimedOut')
-		? '2 seconds'
+		? RETRY
 		: undefined;
 
-export const fresh = { staleTime: 0, refetchInterval: untilReachable } as const;
+const fresh = { staleTime: 0, refetchInterval: untilReachable } as const;
 
 const failureSchema = <R extends Admin.AnyResource, Read extends keyof Reads>(
 	{ reads }: R,
@@ -76,6 +91,7 @@ const schemasOf = <R extends Admin.AnyResource>(resource: R) => {
 			sort: Schema.Struct({ by: Schema.String, descending: Schema.Boolean }),
 			take: Admin.PageSize
 		}) as unknown as Schema.Codec<Admin.Listing<R>, unknown>,
+		row: Schema.Struct(row) as unknown as Schema.Codec<Admin.Row<R>, unknown>,
 		page: Schema.Struct({
 			entries: Schema.Array(Schema.Struct(row)),
 			previous: Cursor,
@@ -106,13 +122,44 @@ const schemasOf = <R extends Admin.AnyResource>(resource: R) => {
 	};
 };
 
-interface SourceOf<Name extends string> {
+export interface SourceOf<Name extends string> {
 	readonly '~ui/Source': Name;
 }
 
-export const queriesOf = <R extends Admin.AnyResource>(resource: R) => {
+type Values = Readonly<Record<string, unknown>>;
+
+const relationsOf = ({ schema, list, detail }: Admin.AnyResource) =>
+	[...new Set([...list, ...detail])].filter(
+		(field) => Admin.fieldOf(field, schema.fields[field] ?? Schema.Never).relation
+	);
+
+const labelsOf = Effect.fn(function* (
+	{ choices, get }: Admin.Source<Admin.AnyResource>,
+	relations: readonly string[],
+	id: string,
+	current: Values,
+	form: string
+) {
+	const changed = relations.filter((field) => field in current);
+	const labels = yield* Effect.forEach(
+		changed,
+		(field) =>
+			choices(field as never, { search: '', values: current as never, form }).pipe(
+				Effect.map(({ entries }) => entries.find(({ id }) => id === current[field])),
+				Effect.orElseSucceed(() => undefined),
+				Effect.map((choice) => (choice ? { [field]: choice.label } : {}))
+			),
+		{ concurrency: 'unbounded' }
+	);
+	const known: Record<string, string | undefined> = Object.assign({}, ...labels);
+	if (Object.keys(known).length === changed.length) return known;
+	const found = yield* Effect.orElseSucceed(get(id), Option.none);
+	return Option.match(found, { onNone: () => known, onSome: ({ labels }) => labels });
+});
+
+const buildQueries = <R extends Admin.AnyResource>(resource: R) => {
 	const name = resource.resourceName as R['resourceName'];
-	const { filtered, listing, page, found, available, record, reply, rejection } =
+	const { filtered, listing, row, page, found, available, record, reply, rejection } =
 		schemasOf(resource);
 
 	const Source = Context.Service<SourceOf<R['resourceName']>, Admin.Source<R>>()(`${name}/Source`);
@@ -124,8 +171,7 @@ export const queriesOf = <R extends Admin.AnyResource>(resource: R) => {
 			Admin.ListFailure<R>,
 			unknown
 		>,
-		...fresh,
-		idleTimeToLive: '1 second'
+		...fresh
 	}) {}
 
 	class CountRecords extends Query.Service<CountRecords>()(`${name}/CountRecords`, {
@@ -158,9 +204,13 @@ export const queriesOf = <R extends Admin.AnyResource>(resource: R) => {
 
 	const Answer = UiSchema.TaggedEnum({
 		Saved: { reply, at: Schema.Number },
-		Refused: { rejection },
+		Refused: { rejection, labels: Schema.Record(Schema.String, Schema.UndefinedOr(Schema.String)) },
+		Invalid: {
+			inputs: Schema.Array(
+				Schema.Struct({ input: Schema.String, message: Schema.UndefinedOr(Schema.String) })
+			)
+		},
 		Denied: {},
-		Invalid: { inputs: Schema.Array(Schema.String) },
 		Unanswered: { commandId: Schema.String }
 	});
 
@@ -169,24 +219,63 @@ export const queriesOf = <R extends Admin.AnyResource>(resource: R) => {
 			action: Schema.String,
 			record,
 			typed: Schema.Record(Schema.String, Schema.Unknown),
-			commandId: Schema.NullOr(Schema.String)
+			commandId: Schema.NullOr(Schema.String),
+			form: Schema.String
 		},
 		success: Answer,
 		invalidates: () => [ReadPage, CountRecords, FindLastPage, ReadRecord]
 	}) {}
 
+	class Follow extends Context.Service<
+		Follow,
+		{ readonly record: (id: string, known: Admin.RecordOf<R['schema']>) => Stream.Stream<never> }
+	>()(`${name}/Follow`) {}
+
+	const relations = relationsOf(resource);
+
 	const layer = Layer.unwrap(
 		Effect.gen(function* () {
 			const source = yield* Source;
-			const { whileSignedIn } = yield* Caller;
+			const cache = yield* Query.Cache;
+			const { whileSignedIn, followSignedIn } = yield* Caller;
+			const told = new Map<string, Option.Option<Admin.Found<R>>>();
+			const tell = (id: string, found: Option.Option<Admin.Found<R>>) =>
+				Effect.andThen(
+					Effect.sync(() => told.set(id, found)),
+					ReadRecord.invalidate({ id })
+				).pipe(Effect.provideService(Query.Cache, cache));
+			const read = (id: string) =>
+				Effect.suspend(() => {
+					const found = told.get(id);
+					told.delete(id);
+					return found ? Effect.succeed(found) : whileSignedIn(source.get(id));
+				});
+			const follow: Follow['Service']['record'] = (id, known) => {
+				let shown: Admin.RecordOf<R['schema']> | undefined = known;
+				const changes = Stream.suspend(() => {
+					const first = shown;
+					shown = undefined;
+					return source.watch?.(id, first) ?? Stream.never;
+				});
+				return followSignedIn(changes).pipe(
+					Stream.tap((found) => tell(id, found)),
+					Stream.catch((failure) => (isFinal(failure) ? Stream.never : Stream.fail(failure))),
+					Stream.concat(Stream.fail({ _tag: 'Unknown' as const })),
+					Stream.retry(Schedule.spaced(RETRY)),
+					Stream.drain,
+					Stream.ensuring(Effect.sync(() => told.delete(id))),
+					Stream.orDie
+				);
+			};
 			return Layer.mergeAll(
+				Layer.succeed(Follow, { record: follow }),
 				ReadPage.toLayer(({ listing, cursor }) => whileSignedIn(source.list(listing, cursor))),
 				CountRecords.toLayer(({ filtered }) => whileSignedIn(source.total(filtered))),
 				FindLastPage.toLayer(({ listing }) => whileSignedIn(source.lastPage(listing))),
-				ReadRecord.toLayer(({ id }) => Effect.map(whileSignedIn(source.get(id)), Option.getOrNull)),
+				ReadRecord.toLayer(({ id }) => Effect.map(read(id), Option.getOrNull)),
 				ReadAvailable.toLayer(() => whileSignedIn(source.available)),
 				RunAction.toLayer(
-					Effect.fn(function* ({ action: name, record, typed, commandId: earlier }) {
+					Effect.fn(function* ({ action: name, record, typed, commandId: earlier, form }) {
 						const action = Admin.actionsOf(resource).find(
 							({ actionName }) => actionName === name
 						) as Admin.ActionOf<R>;
@@ -196,12 +285,8 @@ export const queriesOf = <R extends Admin.AnyResource>(resource: R) => {
 							typed,
 							commandId
 						});
-						if (Result.isFailure(input)) {
-							const inputs = Admin.refusedInputs(action, input.failure);
-							return inputs.length > 0
-								? Answer.Invalid({ inputs })
-								: yield* Effect.die(input.failure);
-						}
+						if (Result.isFailure(input))
+							return Answer.Invalid({ inputs: Admin.refusedInputs(action, input.failure) });
 						const sent = yield* Effect.result(
 							whileSignedIn(
 								untilAnswered(source.run(action, input.success as never, { commandId }))
@@ -211,11 +296,20 @@ export const queriesOf = <R extends Admin.AnyResource>(resource: R) => {
 							const at = yield* Clock.currentTimeMillis;
 							return Answer.Saved({ reply: sent.success.reply as never, at });
 						}
-						if (sent.failure._tag === 'Rejected')
-							return Answer.Refused({ rejection: sent.failure.rejection });
-						return sent.failure._tag === 'Denied'
-							? Answer.Denied()
-							: Answer.Unanswered({ commandId });
+						if (sent.failure._tag === 'Rejected') {
+							const { rejection } = sent.failure;
+							const labels = yield* labelsOf(
+								source as unknown as Admin.Source<Admin.AnyResource>,
+								relations,
+								record?.id ?? '',
+								(Admin.currentAfter(action, rejection) ?? {}) as Values,
+								form
+							);
+							return Answer.Refused({ rejection, labels });
+						}
+						if (sent.failure._tag !== 'Denied') return Answer.Unanswered({ commandId });
+						yield* Effect.provideService(ReadAvailable.invalidate(), Query.Cache, cache);
+						return Answer.Denied();
 					})
 				)
 			);
@@ -224,6 +318,8 @@ export const queriesOf = <R extends Admin.AnyResource>(resource: R) => {
 
 	return {
 		Source,
+		Row: row,
+		Found: found,
 		ReadPage,
 		CountRecords,
 		FindLastPage,
@@ -231,6 +327,17 @@ export const queriesOf = <R extends Admin.AnyResource>(resource: R) => {
 		ReadAvailable,
 		RunAction,
 		Answer,
+		Follow,
 		layer
 	};
+};
+
+type Queries<R extends Admin.AnyResource> = ReturnType<typeof buildQueries<R>>;
+
+const built = new WeakMap<Admin.AnyResource, unknown>();
+
+export const queriesOf = <R extends Admin.AnyResource>(resource: R): Queries<R> => {
+	const queries = (built.get(resource) as Queries<R> | undefined) ?? buildQueries(resource);
+	built.set(resource, queries);
+	return queries;
 };

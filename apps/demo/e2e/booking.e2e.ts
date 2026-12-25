@@ -41,6 +41,14 @@ const holdAnswers = async (page: Page, tag: string) => {
 	return resolve;
 };
 
+const loadFrom = async (page: Page, target: Locator) => {
+	const loaded = page.waitForResponse(
+		(response) => response.request().postData()?.includes('"tag":"BookingRecord"') ?? false
+	);
+	await target.hover();
+	await loaded;
+};
+
 const countFades = (page: Page) =>
 	page.addInitScript(() => {
 		const start = document.startViewTransition.bind(document);
@@ -92,7 +100,7 @@ test('going back returns the filter, the page and both scroll offsets', async ({
 	await expect(firstCode(page)).toHaveText(first ?? '');
 	expect(page.url()).toBe(url);
 	await expect.poll(() => offsets(page)).toEqual(before);
-	expect(await page.evaluate(() => Reflect.get(window, 'seen')[0])).toBe(600);
+	await expect.poll(() => page.evaluate(() => Reflect.get(window, 'seen')[0])).toBe(600);
 });
 
 test('Back between two pages of the list returns the offsets of each', async ({ page, full }) => {
@@ -153,11 +161,7 @@ test('a booking loads while the pointer rests on its row and paints on the click
 }) => {
 	await open(page, full);
 	await expect(firstCode(page)).toHaveText('BK-1');
-	const loaded = page.waitForResponse(
-		(response) => response.request().postData()?.includes('"tag":"BookingRecord"') ?? false
-	);
-	await page.getByRole('row').nth(3).hover();
-	await loaded;
+	await loadFrom(page, page.getByRole('row').nth(3));
 	const answer = await holdAnswers(page, 'BookingRecord');
 	await page.getByRole('row').nth(3).click();
 	await expect(heading(page)).toHaveText('BK-3');
@@ -171,6 +175,7 @@ test('a page change fades, and paging and reduced motion stay instant', async ({
 	await page.getByRole('button', { name: 'Go to next page' }).click();
 	await expect(firstCode(page)).toHaveText('BK-26');
 	expect(await fades(page)).toBe(0);
+	await loadFrom(page, page.getByRole('link', { name: 'BK-26' }));
 	await page.getByRole('link', { name: 'BK-26' }).click();
 	await expect(heading(page)).toHaveText('BK-26');
 	expect(await fades(page)).toBe(1);

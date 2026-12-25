@@ -9,6 +9,8 @@ const draw: FieldType<boolean>['cell'] = (h, { value }) =>
 
 export const boolean: FieldType<boolean> = {
 	size: 'short',
+	width: 100,
+	empty: 'false',
 	skeleton: (h) => TextSkeleton(h, '2rem'),
 	cell: draw,
 	display: draw,

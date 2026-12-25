@@ -16,13 +16,13 @@ export interface Row<R extends AnyResource> {
 	readonly available: AvailableOn<R>;
 }
 
-const Value = Schema.Union([Schema.String, Schema.Number]);
+const Value = Schema.NullOr(Schema.Union([Schema.String, Schema.Number, Schema.Boolean]));
 
 export const HistoryEntry = Schema.Struct({
 	title: Schema.String,
 	person: Schema.String,
 	message: Schema.NullOr(Schema.String),
-	changes: Schema.Array(Schema.Struct({ title: Schema.String, before: Value, after: Value })),
+	changes: Schema.Array(Schema.Struct({ field: Schema.String, before: Value, after: Value })),
 	at: Schema.Number
 });
 export type HistoryEntry = typeof HistoryEntry.Type;
@@ -46,6 +46,7 @@ export interface Choices {
 export interface Asking<R extends AnyResource> {
 	readonly search: string;
 	readonly values: Partial<RecordOf<R['schema']>>;
+	readonly form?: string;
 }
 
 interface Unknown {
@@ -79,7 +80,10 @@ export interface Source<R extends AnyResource> {
 		listing: Listing<R>
 	) => Effect.Effect<string | null, ReadFailure<R, 'lastPage'>>;
 	readonly get: (id: string) => Effect.Effect<Option.Option<Found<R>>, ReadFailure<R, 'record'>>;
-	readonly watch?: (id: string) => Stream.Stream<Option.Option<Found<R>>, ReadFailure<R, 'record'>>;
+	readonly watch?: (
+		id: string,
+		known?: RecordOf<R['schema']>
+	) => Stream.Stream<Option.Option<Found<R>>, ReadFailure<R, 'record'>>;
 	readonly available: Effect.Effect<AvailableAlone<R>, ReadFailure<R, 'available'>>;
 	readonly choices: (
 		field: FieldOf<R['schema']>,

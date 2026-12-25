@@ -15,10 +15,10 @@ import {
 	type Mistake,
 	type RecordOf
 } from '#repo/core';
-import type { Choices, ReadChoices } from './choices.ts';
+import type { ReadChoices } from './choices.ts';
 import type { FieldType, Filtered, Note } from './type.ts';
 
-interface FieldTypes {
+export interface FieldTypes {
 	readonly [name: string]: FieldType<unknown>;
 }
 
@@ -35,23 +35,36 @@ interface Given<Value> {
 	readonly label?: string | undefined;
 	readonly now?: number | undefined;
 	readonly record?: string;
+	readonly linked?: boolean;
 }
 
 interface Entry<Msg> extends Note {
 	readonly id: string;
-	readonly drafts: Readonly<Record<string, string>>;
+	readonly form?: string;
+	readonly drafts: Drafts;
 	readonly label?: string | undefined;
-	readonly kept?: Choices['entries'];
 	readonly readOnly?: boolean;
 	readonly busy?: boolean;
 	readonly autofocus?: boolean;
-	readonly onChange: (draft: string) => Msg;
+	readonly onChange: (draft: string, label?: string) => Msg;
 }
 
+type Drafts = Readonly<Record<string, string>>;
+
 interface BoundField<Value> extends Field {
+	readonly width: number;
+	readonly wholeRow: boolean;
+	readonly empty: string;
+	readonly invalid: string;
+	readonly followed: (drafts: Drafts) => {
+		readonly follows: Readonly<Record<string, Schema.Json>>;
+		readonly waitsFor: string | undefined;
+	};
+	readonly changeOf: (before: unknown, after: unknown) => readonly [before: string, after: string];
 	readonly skeleton: FieldType<Value>['skeleton'];
 	readonly cell: <Msg>(h: Html.H<Msg>, given: Given<Value>) => View.Content<Msg>;
 	readonly display: <Msg>(h: Html.H<Msg>, given: Given<Value>) => View.Content<Msg>;
+	readonly text: (given: Given<Value>) => string;
 	readonly textOf: (draft: string, label?: string) => string;
 	readonly input: <Msg>(h: Html.H<Msg>, entry: Entry<Msg>) => View.Content<Msg, ReadChoices>;
 	readonly filter: <Msg>(
@@ -84,7 +97,9 @@ type InResource<R, All> = R extends AnyResource
 	? Lacking<Pick<RecordOf<R['schema']>, Listed<R>>, All> | InInputs<ActionOf<R>, All>
 	: never;
 
-type DrawsAll<P extends AnyPanel, T> = [InResource<ResourceOf<P>, Drawable<T>>] extends [never]
+export type DrawsAll<P extends AnyPanel, T> = [InResource<ResourceOf<P>, Drawable<T>>] extends [
+	never
+]
 	? unknown
 	: Mistake<`The registry has no field type for ${Extract<InResource<ResourceOf<P>, Drawable<T>>, string>}`>;
 
@@ -98,7 +113,10 @@ class FieldUnfit extends Schema.TaggedError<FieldUnfit>()('FieldUnfit', {
 	}
 }
 
-type Bound = Record<string, BoundField<unknown>>;
+export type AnyBoundField = BoundField<unknown>;
+type Bound = Record<string, AnyBoundField>;
+
+const USUAL_WIDTH = 150;
 
 const isEmpty = (value: unknown) => value === null || value === undefined || value === '';
 
@@ -109,12 +127,13 @@ export const bindField = <Value>(
 	others: Bound = {}
 ): BoundField<Value> => {
 	const type = typeFor(types, field);
-	const shownOf = ({ value, label = '', now, record = '' }: Given<Value>) => ({
+	const shownOf = ({ value, label = '', now, record = '', linked = false }: Given<Value>) => ({
 		field,
 		value,
 		label,
 		now,
-		record
+		record,
+		linked
 	});
 	const draw =
 		(how: 'cell' | 'display') =>
@@ -124,38 +143,59 @@ export const bindField = <Value>(
 				: type[how](h, shownOf(given));
 	const textOf = (draft: string, label = '') => {
 		const value = type.parse(draft);
-		return isEmpty(value) ? '' : type.text({ field, value, label, now: undefined, record: '' });
+		return isEmpty(value) ? '' : type.text(shownOf({ value: value as Plain<Value>, label }));
 	};
+	const followed: BoundField<Value>['followed'] = (drafts) => {
+		const missing = field.follows.find((id) => !drafts[id]);
+		return {
+			follows: Object.fromEntries(
+				field.follows.map((id) => {
+					const draft = drafts[id] ?? '';
+					return [id, (others[id]?.parse(draft) ?? draft) as Schema.Json];
+				})
+			),
+			waitsFor: missing === undefined ? undefined : (others[missing]?.title ?? missing)
+		};
+	};
+	const changed = (value: unknown) =>
+		shownOf({ value: value as Plain<Value>, label: field.relation ? String(value) : '' });
 	return {
 		...field,
+		width: type.width ?? USUAL_WIDTH,
+		wholeRow: type.wholeRow ?? type.size !== 'short',
+		empty: type.empty ?? '',
+		invalid: type.invalid ?? `Enter a valid ${field.title.toLowerCase()}.`,
+		followed,
+		changeOf: (before, after) => {
+			const known = !isEmpty(before) && !isEmpty(after);
+			if (known && type.change) return type.change(changed(before), changed(after));
+			const [from = '-', to = '-'] = [before, after].map((value) =>
+				isEmpty(value) ? '-' : type.text(changed(value))
+			);
+			return [from, to];
+		},
 		skeleton: type.skeleton,
+		text: (given) => (isEmpty(given.value) ? '' : type.text(shownOf(given))),
 		cell: draw('cell'),
 		display: draw('display'),
 		textOf,
 		input: (
 			h,
-			{ drafts, label = '', kept = [], readOnly = false, busy = false, autofocus = false, ...entry }
+			{ drafts, label = '', readOnly = false, busy = false, autofocus = false, form = '', ...entry }
 		) => {
 			const draft = drafts[field.id] ?? '';
-			const missing = field.follows.find((id) => !drafts[id]);
 			return type.input(h, {
 				...entry,
+				...followed(drafts),
 				field,
 				resource,
+				form,
 				draft,
 				text: textOf(draft, label),
 				label,
-				kept,
 				readOnly,
 				busy,
-				autofocus,
-				follows: Object.fromEntries(
-					field.follows.map((id) => {
-						const draft = drafts[id] ?? '';
-						return [id, (others[id]?.parse(draft) ?? draft) as Schema.Json];
-					})
-				),
-				waitsFor: missing === undefined ? undefined : (others[missing]?.title ?? missing)
+				autofocus
 			});
 		},
 		filter: (h, filtered) =>
@@ -192,9 +232,10 @@ export const bindFields = <P extends AnyPanel, T extends FieldTypes>(
 	const shown = new Map<AnyResource, Bound>();
 	const asked = new Map<AnyAction, Bound>();
 	for (const resource of panel.resources) {
-		const { schema, list, detail, filters } = resource;
+		const { schema, title, list, detail, filters } = resource;
 		const actions = actionsOf(resource);
-		const ids = new Set([...list, ...detail, ...filters, ...actions.flatMap(({ shows }) => shows)]);
+		const shows = actions.flatMap((action) => action.shows);
+		const ids = new Set([title, ...list, ...detail, ...filters, ...shows]);
 		const fields = [...ids].map((id) => fieldOf(id, schema.fields[id] ?? Schema.Never));
 		shown.set(resource, bindAll(types, resource, fields));
 		for (const action of actions)

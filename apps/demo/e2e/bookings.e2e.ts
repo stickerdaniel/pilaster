@@ -232,6 +232,9 @@ test('the sidebar closes on a wide page and opens as a sheet on a phone', async 
 	await expect(link).toBeInViewport();
 	await page.getByRole('button', { name: 'Toggle sidebar' }).click();
 	await expect(link).not.toBeInViewport();
+	await page.reload();
+	await expect(rows(page)).not.toHaveCount(0);
+	await expect(link).not.toBeInViewport();
 
 	await page.setViewportSize({ width: 390, height: 844 });
 	const trigger = page.getByRole('button', { name: 'Open sidebar' });

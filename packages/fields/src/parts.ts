@@ -1,5 +1,6 @@
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
+import { withArticle } from '#repo/core';
 import { cn, Field, Input, leftOf, noteOf, Skeleton } from '#repo/components';
 import type { Entered } from './type.ts';
 
@@ -36,7 +37,7 @@ export const LineInput = <Msg>(
 	entered: Entered<Msg>,
 	attrs: Readonly<Record<string, string>> = {}
 ) => {
-	const { field, id, draft, readOnly, busy, onChange } = entered;
+	const { field, id, draft, readOnly, busy, autofocus, onChange } = entered;
 	const { options, invalid, describedBy } = controlOf(entered);
 	return Field(
 		h,
@@ -51,6 +52,7 @@ export const LineInput = <Msg>(
 			onUpdate: ({ value }) => onChange(value)
 		}).attrs({
 			id,
+			autofocus: autofocus ? '' : undefined,
 			readonly: readOnly || busy ? '' : undefined,
 			maxlength: field.maxLength === undefined ? undefined : String(field.maxLength),
 			'aria-invalid': invalid ? 'true' : undefined,
@@ -63,8 +65,7 @@ export const LineInput = <Msg>(
 export const LockedInput = <Msg>(h: Html.H<Msg>, entered: Entered<Msg>) =>
 	LineInput(h, { ...entered, draft: entered.text });
 
-export const chooseOne = (title: string) =>
-	`Choose ${/^[aeiou]/i.test(title) ? 'an' : 'a'} ${title.toLowerCase()}`;
+export const chooseOne = (title: string) => `Choose ${withArticle(title.toLowerCase())}`;
 
 export const NONE = { value: '', label: 'None' };
 export const ANY = '*';

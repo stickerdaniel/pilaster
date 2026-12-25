@@ -2,6 +2,7 @@ import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
 import type { Kind, Look, Variant } from './kind.ts';
 import type { RecordSchema } from './record.ts';
+import { wordsOf } from './words.ts';
 
 declare module 'effect/Schema' {
 	namespace Annotations {
@@ -13,6 +14,7 @@ declare module 'effect/Schema' {
 						readonly variants?: Readonly<Record<string, Variant>>;
 						readonly relation?: () => RecordSchema;
 						readonly follows?: readonly string[];
+						readonly help?: string;
 				  }
 				| undefined;
 		}
@@ -24,6 +26,7 @@ type Admin = NonNullable<Schema.Annotations.Annotations['admin']>;
 export interface Field {
 	readonly id: string;
 	readonly title: string;
+	readonly help: string | undefined;
 	readonly kind: Kind;
 	readonly as: Look | undefined;
 	readonly optional: boolean;
@@ -70,9 +73,11 @@ const present = (ast: SchemaAST.AST): SchemaAST.AST => {
 	return only && others.length === 0 ? present(only) : ast;
 };
 
+const checksOf = (ast: SchemaAST.AST) => (ast.checks ?? []).map(({ annotations }) => annotations);
+
 const annotationsOf = ({ ast }: Schema.Constraint) =>
 	[ast, present(ast)].flatMap((node) => [
-		...(node.checks ?? []).map(({ annotations }) => annotations).reverse(),
+		...checksOf(node).reverse(),
 		node.annotations,
 		node.context?.annotations
 	]);
@@ -90,8 +95,10 @@ const Limit = Schema.Struct({
 	])
 });
 
+const isLimit = Schema.is(Limit);
+
 const limitIn = (annotations: unknown) => {
-	if (!Schema.is(Limit)(annotations)) return [];
+	if (!isLimit(annotations)) return [];
 	const { payload } = annotations.representation;
 	return ['maxLength' in payload ? payload.maxLength : payload.maximum];
 };
@@ -103,6 +110,23 @@ const literalsOf = (ast: SchemaAST.AST): readonly string[] =>
 			? [String(ast.literal)]
 			: [];
 
+const valuesOf = (ast: SchemaAST.AST): readonly unknown[] | undefined => {
+	if (SchemaAST.isUnion(ast)) {
+		const values = ast.types.map(valuesOf);
+		return values.includes(undefined) ? undefined : values.flatMap((each) => each ?? []);
+	}
+	if (SchemaAST.isLiteral(ast)) return [ast.literal];
+	if (SchemaAST.isBoolean(ast)) return [true, false];
+	if (SchemaAST.isNull(ast)) return [null];
+	return SchemaAST.isUndefined(ast) ? [undefined] : undefined;
+};
+
+export const everyValueOf = (schema: Schema.Constraint | undefined) => {
+	if (!schema) return undefined;
+	const values = valuesOf(Schema.toType(schema).ast);
+	return values && SchemaAST.isOptional(schema.ast) ? [...values, undefined] : values;
+};
+
 const kindOf = (ast: SchemaAST.AST): Kind | undefined => {
 	if (SchemaAST.isString(ast)) return 'text';
 	if (SchemaAST.isNumber(ast)) return 'number';
@@ -110,11 +134,6 @@ const kindOf = (ast: SchemaAST.AST): Kind | undefined => {
 	const isChoice =
 		SchemaAST.isLiteral(ast) || (SchemaAST.isUnion(ast) && ast.types.every(SchemaAST.isLiteral));
 	return isChoice ? 'choice' : undefined;
-};
-
-export const wordsOf = (name: string) => {
-	const words = name.replace(/(?<=[a-z\d])(?=[A-Z])/g, ' ').toLowerCase();
-	return words.charAt(0).toUpperCase() + words.slice(1);
 };
 
 const TYPED: readonly Kind[] = ['text', 'longText', 'markdown', 'code', 'address', 'email', 'slug'];
@@ -126,10 +145,11 @@ export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): F
 		{}
 	);
 	const relation = admin.relation?.();
-	const limits = annotations.flatMap(limitIn);
+	const limits = schemas.flatMap(({ ast }) => checksOf(present(ast)).flatMap(limitIn));
 	const [title] = annotations.flatMap((found) =>
 		typeof found?.title === 'string' ? [found.title] : []
 	);
+	const [help] = annotations.flatMap((found) => found?.admin?.help ?? []);
 	const [schema] = schemas;
 	const kind = admin.kind ?? (relation ? 'relation' : schema && kindOf(present(schema.ast)));
 	if (!schema || !kind) throw new KindUnknown({ field: id });
@@ -137,6 +157,7 @@ export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): F
 	return {
 		id,
 		title: title ?? wordsOf(relation ? id.replace(/Id$/, '') : id),
+		help,
 		kind,
 		as: admin.as,
 		optional: accepts(null) || accepts(undefined) || (TYPED.includes(kind) && accepts('')),

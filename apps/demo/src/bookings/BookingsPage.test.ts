@@ -154,7 +154,7 @@ test('focus and a command reload the window of page 6, and a neighbour shows its
 		})
 	));
 
-test('a long walk keeps only the pages around the current one', () =>
+test('a long walk keeps every page for an hour, then only the ones around the current page', () =>
 	run(
 		Effect.gen(function* () {
 			const list = yield* visit(shared.url);
@@ -164,20 +164,22 @@ test('a long walk keeps only the pages around the current one', () =>
 				expect(list.codes()).toEqual(idsOnPage(page));
 			}
 			yield* list.answered;
-			yield* list.wait('1 second');
 			const listing = {
 				search: '',
 				filters: {},
 				sort: { by: 'start', descending: false },
 				take: 25
 			} as const;
-			const kept = yield* Effect.filter([1, 2, 3, 4, 5, 6, 7, 8], (page) =>
+			const kept = Effect.filter([1, 2, 3, 4, 5, 6, 7, 8], (page) =>
 				Effect.map(
 					list.cached(bookings.ReadPage, { listing, cursor: cursorOfPage(page) }),
 					({ _tag }) => _tag === 'Success'
 				)
 			);
-			expect(kept).toEqual([5, 6, 7]);
+			yield* list.wait('10 minutes');
+			expect(yield* kept).toEqual([1, 2, 3, 4, 5, 6, 7]);
+			yield* list.wait('1 hour');
+			expect(yield* kept).toEqual([5, 6, 7]);
 		})
 	));
 
@@ -196,6 +198,26 @@ test('a page change writes one history entry and Back returns to the page before
 			expect(list.codes()).toEqual(idsOnPage(2));
 			yield* list.answered;
 			yield* list.expect(Locator.text('Page 2 of 40')).toExist();
+		})
+	));
+
+test('Back after ten minutes on a record shows the rows and their menus before any answer', () =>
+	run(
+		Effect.gen(function* () {
+			const list = yield* visit(shared.url, { url: urlOfPage(3) });
+			const menus = () => list.root.all(HtmlLocator.role('button', { name: /^Actions for BK-/ }));
+			yield* list.answered;
+			expect(menus()).toHaveLength(25);
+			yield* list.follow(`/bookings/${idsOnPage(3)[0]}`);
+			yield* list.answered;
+			yield* list.wait('10 minutes');
+			yield* list.answered;
+			yield* list.hold();
+			list.history.go(-1);
+			yield* list.settled;
+			expect(list.codes()).toEqual(idsOnPage(3));
+			expect(menus()).toHaveLength(25);
+			yield* list.expect(Locator.text('Page 3 of 40')).toExist();
 		})
 	));
 

@@ -159,6 +159,19 @@ test('a refused Decline keeps the typed reason', () =>
 		})
 	));
 
+test('an action does not compare what is typed with the record', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const session = yield* visit(url, { url: pageOf(requested) });
+			yield* session.answered;
+			yield* session.click(button('Decline'));
+			yield* session.type(reason, 'The heating is broken.');
+			yield* session.expect(surface).toExist();
+			yield* session.expect(Locator.text('Was empty')).toBeAbsent();
+		})
+	));
+
 test('Decline asks for a reason, and the history shows it with the person', () =>
 	run(
 		Effect.gen(function* () {

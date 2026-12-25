@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
+import { tokenOf } from '../src/acting.ts';
 import type { Booking } from '../src/booking.ts';
 import { open, set, test } from './demo.ts';
 
@@ -103,6 +104,23 @@ test('a reload and Back show the second person of a tab nothing of the first', a
 	await expect(codes).toHaveText(codesOf('9'));
 });
 
+test('a page that comes back shows the person who is signed in by now', async ({ page, start }) => {
+	const codesOf = (person: string) =>
+		few.bookings.filter(({ personId }) => personId === person).map(({ code }) => code);
+	await open(page, await start(few), { person: '4' });
+	const codes = page.locator('tbody tr td:first-child');
+	await expect(codes).toHaveCount(8);
+	await page.evaluate(() => sessionStorage.removeItem('session'));
+	await returnToTab(page);
+	await expect(page.getByRole('alertdialog', { name: 'Sign in' })).toBeVisible();
+	await expect(codes).toHaveCount(0);
+	const session = JSON.stringify({ person: '9', token: tokenOf('9', crypto.randomUUID()) });
+	await page.evaluate((session) => sessionStorage.setItem('session', session), session);
+	await returnToTab(page);
+	await expect(codes).toHaveText(codesOf('9'));
+	await expect(page.getByRole('alertdialog')).toHaveCount(0);
+});
+
 test('a role withdrawn meanwhile leaves the typed input in the form after a return to the tab', async ({
 	page,
 	start
@@ -152,7 +170,9 @@ for (const [action, submit] of [
 		await expect(page.getByText('Booking not found')).toBeVisible();
 		await expect(reason(page)).toHaveValue('Pitch rehearsal');
 		await button(page, submit).click();
-		await expect(page.getByRole('alert')).toContainText('A removed booking cannot be changed.');
+		await expect(page.getByRole('alert')).toContainText(
+			'This booking is no longer available to you.'
+		);
 		await expect(reason(page)).toHaveValue('Pitch rehearsal');
 		await page.getByRole('button', { name: 'Close' }).last().click();
 		await button(page, 'Discard').click();

@@ -1,12 +1,17 @@
 import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
 import * as KeyValueStore from 'effect/persistence/KeyValueStore';
 import type * as Scope from 'effect/Scope';
+import * as SubscriptionRef from 'effect/SubscriptionRef';
+import { Router } from 'effect/ui';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { expect, test, vi } from 'vitest';
+import { Sessions } from '#repo/ui';
 import type { Booking } from './booking.ts';
 import { toInput } from './bookings/format.ts';
 import { generateFixtures } from './fixtures.ts';
+import { AppRoute, DemoSessions } from './pages.ts';
 import { button, searchField, surface, visit } from './testing/app.ts';
 import { startDemo } from './testing/server.ts';
 
@@ -30,6 +35,14 @@ const ended = Locator.inside(signIn, Locator.text('Your session has ended'));
 const reason = HtmlLocator.label('Reason (optional)');
 const newBooking = button('New booking');
 const everything = { search: '', status: null } as const;
+const heading = HtmlLocator.role('heading', { level: 1 });
+const badge = Locator.attr('data-slot', 'badge');
+
+const returnToTab = Effect.fn(function* (session: Session) {
+	yield* session.setVisible(false);
+	yield* session.setVisible(true);
+	yield* session.answered;
+});
 
 const chooseAndEnter = Effect.fn(function* (session: Session, person: string) {
 	const picker = Locator.inside(signIn, HtmlLocator.role('combobox', { name: 'Person' }));
@@ -335,7 +348,7 @@ test.each(
 				yield* session.answered;
 				yield* session
 					.expect(HtmlLocator.role('alert'))
-					.toHaveText(/was not .*A removed booking cannot be changed\./);
+					.toHaveText(/was not .*This booking is no longer available to you\./);
 				yield* session.expect(typed).toHaveValue('Pitch rehearsal');
 				yield* closeAndDiscard(session);
 			})
@@ -433,6 +446,180 @@ test('a session that ends between the save and its read leaves nothing for anoth
 		})
 	));
 
+test('a sign-out leaves nothing of the person in the store, and the history keeps bare addresses', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, endSessionsOf } = yield* startDemo(some);
+			const store = yield* KeyValueStore.KeyValueStore;
+			const search = '/bookings?search=quillfeather';
+			const session = yield* visit(url, { store, person: '12', url: search });
+			const walk = Effect.fn(function* () {
+				yield* session.answered;
+				yield* session.follow(`/bookings/${idsOf('12')[0]}`);
+				yield* session.answered;
+				yield* session.follow('/bookings?search=ashdown&status=confirmed');
+				yield* session.answered;
+				yield* session.wait('1 second');
+				yield* session.answered;
+			});
+			yield* walk();
+			const kept = Effect.map(store.keys, (keys) => keys.join(' '));
+			expect(yield* kept).toContain('quillfeather');
+
+			yield* endSessionsOf('12');
+			yield* session.setVisible(false);
+			yield* session.setVisible(true);
+			yield* session.progressed;
+			yield* session.click(button(`Sign in as ${nameOf('12')}`));
+			yield* session.answered;
+			expect(yield* kept).toContain('quillfeather');
+			expect(session.history.entries()[0]).toBe(search);
+
+			yield* endSessionsOf('12');
+			yield* session.setVisible(false);
+			yield* session.setVisible(true);
+			yield* session.progressed;
+			yield* chooseAndEnter(session, '9');
+			yield* session.wait('1 second');
+			yield* session.answered;
+			expect(yield* kept).not.toMatch(/quillfeather|ashdown|signed-in\/12/);
+			const page = `/bookings/${idsOf('12')[0]}`;
+			expect(session.history.entries()).toEqual([search, page, '/bookings']);
+			for (const back of [0, -1, -1]) {
+				session.history.go(back);
+				yield* session.answered;
+				const { state } = session.history.current();
+				expect(state).toEqual({ 'effect/ui': { index: session.history.index() } });
+			}
+
+			yield* session.follow('/bookings?search=ashdown');
+			yield* session.answered;
+			yield* session.wait('1 second');
+			yield* session.follow('/sign-out');
+			yield* session.answered;
+			yield* session.expect(signIn).toExist();
+			expect(yield* store.keys).toEqual([]);
+			expect(session.history.current().url).toBe('/bookings');
+		}).pipe(Effect.provide(KeyValueStore.layerMemory))
+	));
+
+test('a sign-in at the address of the sign-out holds and opens the start page', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const reloaded = yield* visit(url, { person: null, url: '/sign-out' });
+			yield* reloaded.expect(signIn).toExist();
+			expect(reloaded.history.current().url).toBe('/bookings');
+
+			const session = yield* visit(url, { person: null, url: '/bookings/2' });
+			yield* session.follow('/sign-out');
+			yield* chooseAndEnter(session, '4');
+			yield* session.expect(signIn).toBeAbsent();
+			expect(session.history.current().url).toBe('/bookings');
+			expect(session.codes()).toHaveLength(8);
+		})
+	));
+
+test('a sign-out that comes late leaves the next person signed in', () =>
+	run(
+		Effect.gen(function* () {
+			const sessions = yield* Sessions;
+			const personNow = Effect.map(
+				SubscriptionRef.get(sessions.state),
+				({ session }) => session?.person
+			);
+			yield* sessions.signIn({ person: '12', token: 'first' });
+			yield* Effect.all(
+				[sessions.signIn({ person: '9', token: 'second' }), sessions.signOut('12')],
+				{ concurrency: 2 }
+			);
+			expect(yield* personNow).toBe('9');
+			yield* sessions.signOut('9');
+			expect(yield* personNow).toBeUndefined();
+		}).pipe(
+			Effect.provide(
+				DemoSessions.pipe(
+					Layer.provide([
+						KeyValueStore.layerMemory,
+						Router.memory({ routes: AppRoute, history: Router.memoryHistory('/bookings') })
+					])
+				)
+			)
+		)
+	));
+
+test('a page that never lets go holds the next sign-in for a second at most', () => {
+	const stuck = Layer.effect(
+		Router.Router,
+		Effect.map(Router.Router, (router) => ({ ...router, blocked: () => true }))
+	);
+	return run(
+		Effect.gen(function* () {
+			const sessions = yield* Sessions;
+			yield* sessions.signIn({ person: '12', token: 'first' });
+			yield* sessions.signIn({ person: '9', token: 'second' }).pipe(Effect.timeout('5 seconds'));
+			const { session } = yield* SubscriptionRef.get(sessions.state);
+			expect(session?.person).toBe('9');
+		}).pipe(
+			Effect.provide(
+				DemoSessions.pipe(
+					Layer.provide([
+						KeyValueStore.layerMemory,
+						stuck.pipe(
+							Layer.provide(
+								Router.memory({ routes: AppRoute, history: Router.memoryHistory('/bookings') })
+							)
+						)
+					])
+				)
+			)
+		)
+	);
+});
+
+test('a person who signs in removes what others of this browser have kept', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(some);
+			const store = yield* KeyValueStore.KeyValueStore;
+			const left = Effect.fn(function* (person: string) {
+				const session = yield* visit(url, { store, person, url: '/bookings?search=ashdown' });
+				yield* session.answered;
+			}, Effect.scoped);
+			yield* store.set('theme', 'dark');
+			yield* left('12');
+			yield* left('12');
+			expect((yield* store.keys).filter((key) => key.includes('signed-in/12'))).toHaveLength(1);
+			yield* left('9');
+			const keys = yield* store.keys;
+			expect(keys.filter((key) => key.includes('signed-in/9'))).toHaveLength(1);
+			expect(keys.filter((key) => key.includes('signed-in/12'))).toEqual([]);
+			expect(keys).toContain('theme');
+		}).pipe(Effect.provide(KeyValueStore.layerMemory))
+	));
+
+test('a collapsed sidebar stays collapsed in this browser, whoever signs in', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const store = yield* KeyValueStore.KeyValueStore;
+			const toggle = button('Toggle sidebar');
+			const first = yield* visit(url, { store, person: '12' });
+			yield* first.expect(toggle).toHaveAttribute('aria-expanded', 'true');
+			yield* first.click(toggle);
+			yield* first.follow('/sign-out');
+			yield* first.settled;
+			yield* chooseAndEnter(first, '9');
+			yield* first.expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+			const second = yield* visit(url, { store, person: '4' });
+			yield* second.expect(toggle).toHaveAttribute('aria-expanded', 'false');
+			yield* second.click(toggle);
+			const third = yield* visit(url, { store, person: '4' });
+			yield* third.expect(toggle).toHaveAttribute('aria-expanded', 'true');
+		}).pipe(Effect.provide(KeyValueStore.layerMemory))
+	));
+
 test('signing out of a form with input asks first', () =>
 	run(
 		Effect.gen(function* () {
@@ -449,6 +636,175 @@ test('signing out of a form with input asks first', () =>
 			yield* session.settled;
 			yield* session.expect(Locator.inside(signIn, Locator.text('Sign in'))).toExist();
 			yield* session.expect(searchField).toBeAbsent();
+		})
+	));
+
+test('after a new sign-in, a closed form leaves no entry for Back', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const session = yield* visit(url, { url: `/bookings/${target.id}` });
+			yield* session.answered;
+			yield* session.follow('/bookings?status=confirmed');
+			yield* session.answered;
+			yield* session.follow('/sign-out');
+			yield* session.settled;
+			yield* chooseAndEnter(session, '4');
+			const before = session.history.index();
+			yield* session.click(newBooking);
+			yield* session.answered;
+			expect(session.history.index()).toBe(before + 1);
+			yield* session.click(button('Cancel'));
+			yield* session.answered;
+			yield* session.expect(surface).toBeAbsent();
+			expect(session.history.current().url).toBe('/bookings');
+			expect(session.history.index()).toBe(before);
+		})
+	));
+
+test('a form with input stays when a read takes the right away, and only the person closes it', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, makeMember } = yield* startDemo(few);
+			const session = yield* visit(url, { person: '4', url: '/bookings/new' });
+			yield* session.answered;
+			yield* session.type(reason, 'Pitch rehearsal');
+			yield* makeMember('4');
+			yield* returnToTab(session);
+			yield* session.expect(surface).toExist();
+			yield* session.expect(reason).toHaveValue('Pitch rehearsal');
+			expect(session.history.current().url).toBe('/bookings/new');
+			yield* session.click(button('Cancel'));
+			yield* session.click(button('Discard'));
+			yield* session.answered;
+			yield* session.expect(surface).toBeAbsent();
+			expect(session.history.current().url).toBe('/bookings');
+			yield* session.expect(newBooking).toBeAbsent();
+			yield* session.follow('/bookings/new');
+			yield* session.answered;
+			yield* session.expect(surface).toBeAbsent();
+		})
+	));
+
+test('a booking of another person now is not called removed, and the text tells nothing', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client, clientOf } = yield* startDemo(few);
+			const own = few.bookings.find(({ personId }) => personId === '6') as Booking;
+			const session = yield* visit(url, { person: '6', url: `/bookings/${own.id}` });
+			yield* session.answered;
+			yield* session.click(button('Remove'));
+			const place = { bookingId: own.id, roomId: own.roomId };
+			yield* client.ChangeBooking({ ...place, revision: 1, changes: { personId: '1' } });
+			yield* session.click(Locator.inside(surface, button('Remove booking')));
+			yield* session.answered;
+			yield* session
+				.expect(HtmlLocator.role('alert'))
+				.toHaveText(/was not removed.*This booking is no longer available to you\./);
+			yield* session.expect(Locator.inside(surface, badge)).toHaveText(new RegExp(own.status, 'i'));
+			const member = yield* clientOf('6');
+			const [hidden, unknown] = yield* Effect.all([
+				Effect.flip(member.RemoveBooking(place)),
+				Effect.flip(member.RemoveBooking({ ...place, bookingId: 'nowhere' }))
+			]);
+			expect(hidden).toEqual(unknown);
+		})
+	));
+
+test('a refused save takes the actions without a right from the list', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, makeMember } = yield* startDemo(few);
+			const session = yield* visit(url, { person: '4', url: '/rooms/new' });
+			yield* session.answered;
+			yield* session.type(HtmlLocator.label('Name'), 'Attic');
+			yield* session.type(HtmlLocator.label('Capacity'), '2');
+			yield* makeMember('4');
+			yield* session.click(button('Create room'));
+			yield* session.answered;
+			yield* session
+				.expect(HtmlLocator.role('alert'))
+				.toHaveText(/was not saved.*You do not have the right to do this\./);
+			expect(session.inputs('RoomActions').length).toBeGreaterThan(1);
+			yield* session.click(Locator.inside(surface, Locator.text('Close')));
+			yield* session.click(button('Discard'));
+			yield* session.answered;
+			yield* session.expect(button('New room')).toBeAbsent();
+		})
+	));
+
+test('an open booking follows what somebody else does, without a second read of the start', () =>
+	run(
+		Effect.gen(function* () {
+			const requested = few.bookings.find(({ status }) => status === 'requested') as Booking;
+			const { url, client } = yield* startDemo(few);
+			const session = yield* visit(url, { url: `/bookings/${requested.id}` });
+			yield* session.answered;
+			yield* session.streamed;
+			expect(session.watched).toEqual([requested.id]);
+			expect(session.inputs('BookingRecord')).toHaveLength(1);
+			yield* session.expect(badge).toHaveText('Requested');
+			const { id: bookingId, roomId } = requested;
+			yield* client.ConfirmBooking({ bookingId, roomId });
+			yield* session.streamed;
+			yield* session.expect(badge).toHaveText('Confirmed');
+			yield* session.expect(button('Confirm')).toBeAbsent();
+			expect(session.inputs('BookingRecord')).toHaveLength(1);
+
+			yield* session.follow('/bookings');
+			yield* session.answered;
+			yield* client.CancelBooking({ bookingId, roomId });
+			yield* session.streamed;
+			expect(session.inputs('BookingRecord')).toEqual([]);
+		})
+	));
+
+test('a change of their own is read once, also while the booking is followed', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const session = yield* visit(url, { url: `/bookings/${target.id}/edit` });
+			yield* session.answered;
+			yield* session.streamed;
+			session.inputs('BookingRecord');
+			yield* session.type(reason, 'Pitch rehearsal');
+			yield* session.click(button('Save'));
+			yield* session.answered;
+			yield* session.streamed;
+			expect(session.inputs('BookingRecord')).toHaveLength(1);
+			yield* session.expect(surface).toBeAbsent();
+			yield* session.expect(Locator.text('Pitch rehearsal')).toExist();
+		})
+	));
+
+test('a session that ends while a booking is followed asks once, and then follows again', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client, endSessionsOf, cut, restore } = yield* startDemo(few);
+			const session = yield* visit(url, { person: '4', url: `/bookings/${target.id}` });
+			yield* session.answered;
+			yield* session.streamed;
+			yield* cut;
+			yield* endSessionsOf('4');
+			yield* restore;
+			yield* session.streamed;
+			yield* session.wait('2 seconds');
+			yield* session.streamed;
+			yield* session.expect(ended).toExist();
+			const tries = session.watched.length;
+			yield* session.wait('2 seconds');
+			yield* session.streamed;
+			expect(session.watched).toHaveLength(tries);
+
+			yield* session.click(button(`Sign in as ${nameOf('4')}`));
+			yield* session.answered;
+			yield* session.streamed;
+			yield* session.expect(signIn).toBeAbsent();
+			yield* session.expect(heading).toHaveText(target.code);
+			const { id: bookingId, roomId } = target;
+			yield* client.CancelBooking({ bookingId, roomId });
+			yield* session.streamed;
+			yield* session.expect(badge).toHaveText('Canceled');
 		})
 	));
 
@@ -495,5 +851,92 @@ test('after a withdrawn right the chosen person and their teams stay on offer, a
 				.toHaveText(/was not saved.*You do not have the right to do this\./);
 			yield* session.expect(picker('Person')).toHaveText(new RegExp(chosen.name));
 			yield* session.expect(picker('Team')).toHaveText(teams[1] ?? '');
+		})
+	));
+
+test.each([
+	['removed', 'answered'],
+	['changed', 'answered'],
+	['changed', 'cut off']
+])('the form of a booking that somebody %s waits for a current answer, here %s', (what, server) =>
+	run(
+		Effect.gen(function* () {
+			const { url, client, cut, restore } = yield* startDemo(few);
+			const { id: bookingId, roomId, revision } = target;
+			const session = yield* visit(url, { url: `/bookings/${bookingId}` });
+			yield* session.answered;
+			yield* session.follow('/bookings');
+			yield* session.answered;
+			const changes = { code: 'BK-900' };
+			yield* what === 'removed'
+				? client.RemoveBooking({ bookingId, roomId })
+				: client.ChangeBooking({ bookingId, roomId, revision, changes });
+			yield* session.wait('10 minutes');
+			yield* session.answered;
+			if (server === 'cut off') yield* cut;
+			yield* session.hold();
+			yield* session.follow(`/bookings/${bookingId}/edit`);
+			yield* session.wait('1 second');
+			yield* session.expect(surface).toBeAbsent();
+			yield* session.release;
+			yield* session.progressed;
+			if (server === 'cut off') {
+				yield* session.expect(surface).toBeAbsent();
+				yield* restore;
+				yield* session.wait('2 seconds');
+			}
+			yield* session.answered;
+			if (what === 'removed') {
+				yield* session.expect(surface).toBeAbsent();
+				expect(session.history.current().url).toBe(`/bookings/${bookingId}`);
+			} else yield* session.expect(HtmlLocator.label('Code (optional)')).toHaveValue('BK-900');
+		})
+	)
+);
+
+test('Back to the form of a booking that somebody removed opens no form, also before the answer', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client } = yield* startDemo(few);
+			const session = yield* visit(url, { url: `/bookings/${target.id}/edit` });
+			yield* session.answered;
+			yield* session.expect(surface).toExist();
+			yield* session.follow('/bookings');
+			yield* session.answered;
+			yield* client.RemoveBooking({ bookingId: target.id, roomId: target.roomId });
+			yield* session.wait('10 minutes');
+			yield* session.answered;
+			yield* session.hold();
+			session.history.go(-1);
+			yield* session.settled;
+			yield* session.expect(surface).toBeAbsent();
+			yield* session.answered;
+			yield* session.expect(surface).toBeAbsent();
+			expect(session.history.current().url).toBe('/bookings');
+		})
+	));
+
+test('a kept list says that it may be old while the server does not answer', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client, cut, restore } = yield* startDemo(few);
+			const notice = Locator.text('The list may not be up to date. Trying again.');
+			const session = yield* visit(url);
+			yield* session.answered;
+			yield* session.follow('/rooms');
+			yield* session.answered;
+			yield* client.RemoveBooking({ bookingId: target.id, roomId: target.roomId });
+			yield* session.wait('10 minutes');
+			yield* session.answered;
+			yield* cut;
+			yield* session.follow('/bookings');
+			yield* session.progressed;
+			expect(session.codes()).toContain(target.id);
+			yield* session.expect(notice).toExist();
+			yield* restore;
+			yield* session.wait('2 seconds');
+			yield* session.answered;
+			yield* session.expect(notice).toBeAbsent();
+			expect(session.codes()).not.toContain(target.id);
 		})
 	));

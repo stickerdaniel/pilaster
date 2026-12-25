@@ -3,8 +3,8 @@ import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
-import { ActingPerson, CurrentPerson, MayCreate, sees } from './acting.ts';
-import { Person, Room, Team } from './directory.ts';
+import { acting, ActingPerson, CurrentPerson, MayCreate, sees } from './acting.ts';
+import { Actor, Person, Room, Team } from './directory.ts';
 
 export const BookingStatus = Schema.Literals(['requested', 'confirmed', 'declined', 'canceled']);
 export type BookingStatus = typeof BookingStatus.Type;
@@ -13,7 +13,9 @@ const Reason = Schema.String.check(Schema.isMaxLength(500));
 
 export const Booking = Schema.Struct({
 	id: Schema.String.annotate({ title: 'ID', admin: { as: 'id' } }),
-	code: Schema.String,
+	code: Schema.String.annotate({
+		admin: { help: 'Leave empty to get the next free code.' }
+	}),
 	roomId: Schema.String.annotate({ admin: { relation: () => Room } }),
 	personId: Schema.String.annotate({ admin: { relation: () => Person, as: 'person' } }),
 	teamId: Schema.String.annotate({ admin: { relation: () => Team, follows: ['personId'] } }),
@@ -42,8 +44,6 @@ const KEYS = {
 
 const changedFields = (before: Booking, after: Booking) =>
 	BookingField.literals.filter((field) => KEYS[field].some((key) => before[key] !== after[key]));
-
-const Actor = Schema.Struct({ id: Schema.String, name: Schema.String });
 
 const Moment = Schema.Struct({ by: Schema.String, at: Schema.Number });
 type Moment = typeof Moment.Type;
@@ -188,8 +188,6 @@ const find = Effect.fn(function* (bookings: Bookings, bookingId: string) {
 	if (!seen || seen.removed) return yield* new BookingMissing({ removed: seen?.moved ?? null });
 	return seen;
 });
-
-const acting = Effect.map(CurrentPerson, ({ id, name }) => ({ id, name }));
 
 const checkPeriod = Effect.fn(function* (
 	bookings: Bookings,

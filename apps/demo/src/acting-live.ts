@@ -1,11 +1,14 @@
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
+import type { Right } from '#repo/core';
 import {
 	ActingPerson,
 	CurrentPerson,
 	holds,
+	MayChangeRooms,
 	MayCreate,
+	MayOpenRooms,
 	NotAllowed,
 	SESSION,
 	SessionEnded,
@@ -43,12 +46,14 @@ const ActingPersonLive = Layer.effect(
 	})
 );
 
-const MayCreateLive = Layer.succeed(
-	MayCreate,
-	Effect.fn(function* (effect) {
-		if (!holds(yield* CurrentPerson)(MayCreate)) return yield* new NotAllowed();
-		return yield* effect;
-	})
-);
+const guarded = <A, E, R>(right: Right, effect: Effect.Effect<A, E, R>) =>
+	Effect.flatMap(CurrentPerson, (person) =>
+		Effect.flatMap(holds(person)(right) ? Effect.void : new NotAllowed(), () => effect)
+	);
 
-export const GuardsLive = Layer.merge(ActingPersonLive, MayCreateLive);
+export const GuardsLive = Layer.mergeAll(
+	ActingPersonLive,
+	Layer.succeed(MayCreate, (effect) => guarded(MayCreate, effect)),
+	Layer.succeed(MayOpenRooms, (effect) => guarded(MayOpenRooms, effect)),
+	Layer.succeed(MayChangeRooms, (effect) => guarded(MayChangeRooms, effect))
+);

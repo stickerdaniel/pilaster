@@ -1,9 +1,10 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Schema from 'effect/Schema';
-import { Available } from '#repo/core';
+import * as Struct from 'effect/Struct';
+import { Available, HistoryEntry } from '#repo/core';
 import { ActingPerson } from './acting.ts';
 import { Booking, BookingDetail, BookingStatus } from './booking.ts';
-import { Room, Team } from './directory.ts';
+import { Team } from './directory.ts';
 import { BookingIndex, DirectoryIndex } from './tables.ts';
 
 export const BookingRow = Schema.Struct({
@@ -71,7 +72,7 @@ export class BookingActions extends Domain.Query('BookingActions', {
 }) {}
 
 export const Directory = Schema.Struct({
-	rooms: Schema.Array(Room),
+	rooms: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
 	persons: Schema.Array(
 		Schema.Struct({ id: Schema.String, name: Schema.String, teams: Schema.Array(Team) })
 	)
@@ -93,26 +94,15 @@ export const HISTORY = {
 	BookingRemoved: 'removed'
 } as const;
 
-export const CHANGEABLE = ['person', 'team', 'start', 'end', 'code', 'reason'] as const;
-const Value = Schema.Union([Schema.String, Schema.Int]);
-const ValueChange = Schema.Struct({
-	field: Schema.Literals(CHANGEABLE),
-	before: Value,
-	after: Value
-});
-
-const HistoryEntry = Schema.Struct({
-	event: Schema.Literals(Object.values(HISTORY)),
-	person: Schema.String,
-	message: Schema.NullOr(Schema.String),
-	changes: Schema.Array(ValueChange),
-	at: Schema.Number
-});
-
 const BookingDetails = Schema.Struct({
 	...BookingRow.fields,
 	removed: Schema.Boolean,
-	history: Schema.Array(HistoryEntry)
+	history: Schema.Array(
+		Schema.Struct({
+			...Struct.omit(HistoryEntry.fields, ['title']),
+			event: Schema.Literals(Object.values(HISTORY))
+		})
+	)
 });
 export type BookingDetails = typeof BookingDetails.Type;
 

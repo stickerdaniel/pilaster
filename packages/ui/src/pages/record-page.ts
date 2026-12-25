@@ -1,0 +1,435 @@
+import * as Option from 'effect/Option';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
+import * as Schema from 'effect/Schema';
+import { Command, Head, UiSchema, type Query, type View } from 'effect/ui';
+import { Html } from 'effect/ui/html';
+import {
+	Avatar,
+	Badge,
+	Button,
+	CircleAlertIcon,
+	cn,
+	DropdownMenu,
+	Icon,
+	PencilIcon,
+	Skeleton,
+	Trash2Icon
+} from '#repo/components';
+import { fieldOf, type HistoryEntry } from '#repo/core';
+import { bindField, fieldTypes, initialsOf, pastTime, type AnyBoundField } from '#repo/fields';
+import { changesAfter, isBehind, readAt } from '../action/changes.ts';
+import { FocusIfLost } from '../focus.ts';
+import { refusalIn } from '../resource/resource-queries.ts';
+import { AnyRow, labelsOf, PageEvents, valuesOf, type AnyFound, type Kit } from './kit.ts';
+import { BLOCKED, HEADING, itemOf, message, PAGE } from './parts.ts';
+import { applySaved, SavedChange } from './saved.ts';
+
+const RecordMessage = UiSchema.TaggedEnum({
+	ClickedAction: { action: Schema.String, row: AnyRow },
+	ToggledEntry: { entry: Schema.Int },
+	Landed: {}
+});
+type RecordMessage = typeof RecordMessage.Type;
+type H = Html.H<RecordMessage>;
+type Contents = View.Children<RecordMessage, never>;
+
+export const RecordProps = Schema.Struct({
+	id: Schema.String,
+	saved: Schema.Array(SavedChange),
+	covered: Schema.Boolean,
+	landings: Schema.Int,
+	person: Schema.String
+});
+
+const Moment = Schema.Number.annotate({ admin: { kind: 'dateTime', as: 'ago' } });
+const [created, updated] = (['created', 'updated'] as const).map((id) =>
+	bindField<unknown>(fieldTypes, fieldOf(id, Moment))
+) as [AnyBoundField, AnyBoundField];
+
+const FIELDS = 'grid overflow-hidden rounded-md border md:grid-cols-2';
+
+const fieldRow = (h: H, title: string, wide: boolean, value: Contents[number]) =>
+	h.div
+		.class(
+			cn(
+				'-mt-px grid grid-cols-[6rem_minmax(0,1fr)] gap-x-3 border-t px-2 pt-2 pb-2.25',
+				wide && 'col-span-full'
+			)
+		)
+		.children(
+			h.dt.class('text-muted-foreground').children(title),
+			h.dd.class('min-w-0 text-pretty wrap-anywhere').children(value)
+		);
+
+const SHOWN = 60;
+
+const shortened = (text: string) => {
+	if (text.length <= SHOWN + 20) return text;
+	const end = text.lastIndexOf(' ', SHOWN);
+	return `${text.slice(0, end < SHOWN / 2 ? SHOWN : end)}...`;
+};
+
+const wideAmong = (fields: readonly AnyBoundField[]) => {
+	const wide = new Set<string>();
+	let open: string | undefined;
+	for (const { id, wholeRow } of fields) {
+		if (wholeRow) {
+			if (open !== undefined) wide.add(open);
+			wide.add(id);
+			open = undefined;
+		} else open = open === undefined ? id : undefined;
+	}
+	if (open !== undefined) wide.add(open);
+	return wide;
+};
+
+const LINK =
+	'block w-fit rounded-sm underline decoration-foreground/25 underline-offset-4 outline-hidden hover:decoration-foreground focus-visible:ring-3 focus-visible:ring-ring/50';
+
+const RAIL =
+	'order-first -mb-2 flex flex-row-reverse flex-wrap justify-end gap-2 min-[1100px]:order-none min-[1100px]:mb-0 min-[1100px]:flex-nowrap min-[1100px]:justify-start min-[1100px]:flex-col min-[1100px]:rounded-md min-[1100px]:border min-[1100px]:p-3';
+
+const RAIL_ITEM =
+	'w-full gap-2 min-[1100px]:h-8 min-[1100px]:justify-start min-[1100px]:border-transparent min-[1100px]:bg-transparent min-[1100px]:px-1.75 min-[1100px]:font-normal min-[1100px]:shadow-none min-[1100px]:dark:border-transparent min-[1100px]:dark:not-hover:bg-transparent';
+
+const REASON =
+	'order-1 basis-full text-xs text-pretty text-muted-foreground min-[1100px]:order-none min-[1100px]:-mt-1 min-[1100px]:basis-auto';
+
+const SPLIT =
+	'flex flex-col gap-8 min-[1100px]:grid min-[1100px]:grid-cols-[minmax(0,1fr)_18rem] min-[1100px]:items-start';
+
+export const recordPageOf = (kit: Kit) => {
+	const { resource, queries, noun } = kit;
+	const { resourceName } = resource;
+	const Heading = Html.ref(`${resourceName}RecordHeading`, 'h1');
+
+	const shown = resource.detail.filter((id) => id !== resource.title).map(kit.field);
+	const listed = shown.filter((field) => field !== kit.badge);
+	const lastIds = listed.length - listed.findLastIndex(({ as }) => as !== 'id') - 1;
+	const rows = [...listed];
+	rows.splice(listed.length - lastIds, 0, created, updated);
+
+	const visibleTo = (person: string, values: object) =>
+		rows.filter(({ id }) => kit.accessOf(id, person, valuesOf(values)) !== 'hidden');
+
+	const fieldList = (h: H, { record, labels, history }: AnyFound, person: string, now: number) => {
+		const values: Readonly<Record<string, unknown>> = {
+			...record,
+			[created.id]: history.at(-1)?.at,
+			[updated.id]: history[0]?.at
+		};
+		const visible = visibleTo(person, record);
+		const wide = wideAmong(visible);
+		return h.dl.class(FIELDS).children(
+			visible.map((field) => {
+				const { id, title, relation } = field;
+				const [value, label] = [values[id], labelsOf({ labels })[id]];
+				const own = kit.cells[id];
+				const drawn = own
+					? own(h, { value, label, record: valuesOf(record), now })
+					: field.display(h, { value: value as never, label, now });
+				const href = relation && kit.hrefOf(relation, value, person);
+				return fieldRow(
+					h,
+					title,
+					wide.has(id),
+					href ? h.a.class(LINK).attr('href', href).children(drawn) : drawn
+				).key(id);
+			})
+		);
+	};
+
+	const changeIn = ({ field, before, after }: HistoryEntry['changes'][number]) => {
+		const { title, changeOf } = kit.field(field);
+		const [from, to] = changeOf(before, after);
+		return { field, title, from, to };
+	};
+
+	const entryOf = (
+		h: H,
+		{ title, person, message, changes, at }: HistoryEntry,
+		{
+			entry,
+			opened,
+			now
+		}: { readonly entry: number; readonly opened: boolean; readonly now: number }
+	) => {
+		const made = changes.map(changeIn);
+		const isLong = [message ?? '', ...made.flatMap(({ from, to }) => [from, to])].some(
+			(text) => shortened(text) !== text
+		);
+		const shown = opened ? (text: string) => text : shortened;
+		const text = cn('text-pretty wrap-anywhere', opened && 'whitespace-pre-line');
+		const time = (space = '') =>
+			h.p.class(cn('text-xs text-muted-foreground', space)).children(pastTime(at, now));
+		return h.div.class('min-w-0 flex-1 pt-0.5').children(
+			h.p.class('truncate font-medium').attr('title', person).children(person),
+			made.length === 0 && h.p.children(title),
+			made.map(({ field, title, from, to }) =>
+				h.p
+					.key(field)
+					.class(text)
+					.children(
+						h.span.class('text-muted-foreground').children(title),
+						` ${shown(from)} `,
+						h.span.attr('aria-hidden', 'true').children('→'),
+						h.span.class('sr-only').children('changed to'),
+						` ${shown(to)}`
+					)
+			),
+			message !== null && h.p.class(cn(text, 'text-muted-foreground')).children(shown(message)),
+			isLong
+				? h.div.class('mt-0.5 flex items-center gap-1').children(
+						time(),
+						Button(h, {
+							variant: 'ghost',
+							size: 'sm',
+							class: 'h-6 px-1.5 text-xs text-muted-foreground max-md:h-8',
+							onPress: RecordMessage.ToggledEntry({ entry })
+						})
+							.attr('aria-expanded', opened ? 'true' : 'false')
+							.children(
+								opened ? 'Show less' : 'Show all',
+								h.span.class('sr-only').children(` of the change by ${person}`)
+							)
+					)
+				: time('mt-0.5')
+		);
+	};
+
+	const historyOf = (
+		h: H,
+		{ history }: AnyFound,
+		viewer: string,
+		now: number,
+		opened: readonly number[]
+	) => {
+		const mayHide = kit.mayHide(viewer);
+		return h.section
+			.class('flex min-w-0 flex-col gap-3')
+			.attr('aria-labelledby', h.id('history'))
+			.children(
+				h.h2
+					.class('flex min-h-8 items-center gap-2 text-lg font-semibold')
+					.id(h.id('history'))
+					.children(
+						'History',
+						h.span
+							.class('text-sm font-normal text-muted-foreground tabular-nums')
+							.children(String(history.length))
+					),
+				h.ol.class('flex flex-col').children(
+					history.map((each, index) => {
+						const entry = history.length - index;
+						const changes = each.changes.filter(({ field }) => !mayHide(field));
+						return h.li
+							.key(String(entry))
+							.class(
+								'relative flex gap-3 pb-5 not-last:before:absolute not-last:before:top-7 not-last:before:bottom-1 not-last:before:left-[11.5px] not-last:before:w-px not-last:before:bg-border last:pb-0'
+							)
+							.children(
+								Avatar(h, { fallback: initialsOf(each.person), class: 'size-6' }),
+								entryOf(h, { ...each, changes }, { entry, opened: opened.includes(entry), now })
+							);
+					})
+				)
+			);
+	};
+
+	const actionsOf = (h: H, row: AnyRow): Contents[number] => {
+		const { record, labels, available } = row;
+		const click = (action: string) =>
+			RecordMessage.ClickedAction({ action, row: { record, labels, available } });
+		const [main, others] = [kit.mainOffers(available), kit.otherOffers(available)];
+		if (main.length + others.length === 0) return null;
+		const reasonOf = (action: string, reason: string | undefined) =>
+			reason !== undefined &&
+			h.p
+				.key(`why ${action}`)
+				.id(h.id(`why ${action}`))
+				.class(REASON)
+				.children(reason);
+		const describe = (action: string, reason: string | undefined) =>
+			reason === undefined ? undefined : h.id(`why ${action}`);
+		return h.div
+			.class(RAIL)
+			.attrs({ role: 'group', 'aria-label': 'Actions' })
+			.children(
+				main.flatMap(({ action: { actionName, title, danger }, reason }, index) => [
+					Button(h, {
+						variant: index === 0 && !danger && reason === undefined ? 'default' : 'outline',
+						size: 'default',
+						class: 'max-md:flex-1',
+						...(reason !== undefined && { props: BLOCKED }),
+						onPress: click(actionName)
+					})
+						.key(actionName)
+						.attr('aria-describedby', describe(actionName, reason))
+						.children(title),
+					reasonOf(actionName, reason)
+				]),
+				others.length > 0 &&
+					h.div
+						.class(
+							main.length > 0
+								? 'hidden min-[1100px]:-mx-3 min-[1100px]:mt-1 min-[1100px]:-mb-1 min-[1100px]:block min-[1100px]:border-t min-[1100px]:px-2 min-[1100px]:pt-2'
+								: 'flex flex-row-reverse gap-2 max-md:flex-1 max-md:*:flex-1 min-[1100px]:-m-1 min-[1100px]:flex-col min-[1100px]:gap-0'
+						)
+						.children(
+							others.flatMap(({ action, reason }) => [
+								Button(h, {
+									variant: main.length > 0 ? 'ghost' : 'outline',
+									size: 'default',
+									class: RAIL_ITEM,
+									...(reason !== undefined && { props: BLOCKED }),
+									onPress: click(action.actionName)
+								})
+									.key(action.actionName)
+									.attr('aria-describedby', describe(action.actionName, reason))
+									.children(Icon(h, action.removes ? Trash2Icon : PencilIcon), action.title),
+								reasonOf(action.actionName, reason)
+							])
+						),
+				main.length > 0 &&
+					others.length > 0 &&
+					h.div.class('min-[1100px]:hidden').children(
+						DropdownMenu(h, {
+							key: 'more',
+							props: {
+								label: 'More actions',
+								variant: 'outline',
+								size: 'icon',
+								items: others.map(itemOf)
+							},
+							onEmit: { Picked: ({ value }) => click(value) }
+						})
+					)
+			);
+	};
+
+	const loading = (h: H, person: string) => {
+		const bar = Skeleton(h, { class: 'my-0.5 h-4 w-3/5' });
+		const visible = visibleTo(person, {});
+		const wide = wideAmong(visible);
+		return h.div.class(PAGE).children(
+			h.div.class('sr-only').attr('role', 'status').children(`Loading ${noun.one}...`),
+			h.div.class('flex h-8 items-center').children(Skeleton(h, { class: 'h-6 w-28' })),
+			h.div
+				.class(SPLIT)
+				.attr('aria-hidden', 'true')
+				.children(
+					kit.mayAct(person) &&
+						Skeleton(h, { class: 'order-first -mb-2 h-9 md:w-52 min-[1100px]:hidden' }),
+					h.dl
+						.class(FIELDS)
+						.children(
+							visible.map(({ id, title }) => fieldRow(h, title, wide.has(id), bar).key(id))
+						),
+					h.div
+						.class('flex flex-col gap-3 max-[1099px]:hidden')
+						.children([1, 2, 3].map((row) => Skeleton(h, { class: 'h-9' }).key(String(row))))
+				)
+		);
+	};
+
+	const nameIn = (result: Query.Result<typeof queries.ReadRecord>, person: string) => {
+		const found = refusalIn(result) ? null : Option.getOrNull(AsyncResult.value(result));
+		return found && kit.titleOf(found, person);
+	};
+
+	return Html.component({
+		name: `${resourceName}Record`,
+		props: RecordProps,
+		model: Schema.Struct({ opened: Schema.Array(Schema.Int) }),
+		message: RecordMessage,
+		events: PageEvents,
+		queries: {
+			found: {
+				query: queries.ReadRecord,
+				args: ({ props: { id, person } }) => (kit.mayOpen(person, 'record') ? { id } : undefined)
+			}
+		}
+	}).make({
+		init: () => ({ opened: [] }),
+		onPropsChange: ({ landings }, previous) =>
+			landings === previous.landings ? undefined : RecordMessage.Landed(),
+		update: {
+			ClickedAction: ($, { action, row }) =>
+				$.emit(
+					action === kit.update?.actionName
+						? PageEvents.OpenedForm({ id: row.record.id })
+						: PageEvents.Asked({ action, row })
+				),
+			ToggledEntry: ($, { entry }) =>
+				$.evolve({
+					opened: (opened) =>
+						opened.includes(entry) ? opened.filter((each) => each !== entry) : [...opened, entry]
+				}),
+			Landed: ($) => $.run(FocusIfLost.make({ ref: Heading }).pipe(Command.asNoop))
+		},
+		head: ({ props: { person }, queries: { found } }) => [
+			Head.title(
+				nameIn(found, person) ??
+					(AsyncResult.isInitial(found) && kit.mayOpen(person, 'record')
+						? `Loading ${noun.one}`
+						: kit.one)
+			)
+		],
+		view: (h, { opened }) => {
+			const { id, covered, person } = h.props;
+			const result = h.queries.found;
+			const refusal = refusalIn(result);
+			if (refusal === 'Denied' || !kit.mayOpen(person, 'record'))
+				return message(h, Heading, kit.one, `You do not have the right to see this ${noun.one}.`);
+			if (refusal)
+				return message(h, Heading, kit.one, `The server refuses to show this ${noun.one}.`);
+			if (AsyncResult.isInitial(result)) return loading(h, person);
+			const answer = AsyncResult.value(result);
+			if (Option.isNone(answer))
+				return message(h, Heading, kit.one, `Failed to load this ${noun.one}. Trying again.`);
+			const found = answer.value;
+			if (found === null)
+				return message(
+					h,
+					Heading,
+					`${kit.one} not found`,
+					`There is no ${noun.one} at this address.`
+				);
+
+			const saved = h.props.saved.filter((change) => change.id === id);
+			const changed = applySaved(resource, found, changesAfter(saved, result));
+			const now = readAt(result);
+			const current = changed ?? found;
+			const removed = found.removed || changed === null;
+			return h.div.class(PAGE).children(
+				h.div.class('flex flex-wrap items-center gap-x-3 gap-y-2').children(
+					h.h1
+						.ref(Heading)
+						.class(HEADING)
+						.attr('tabindex', '-1')
+						.children(kit.titleOf(current, person)),
+					removed
+						? Badge(h, { variant: 'secondary' }).children('Removed')
+						: kit.badgeOf(h, valuesOf(current.record), person),
+					isBehind(saved, result) &&
+						h.p
+							.class('flex items-center gap-2 md:ml-auto')
+							.attr('role', 'status')
+							.children(
+								Icon(h, CircleAlertIcon, 'size-4 shrink-0'),
+								'Saved. This page is not up to date yet.'
+							)
+				),
+				h.div.class(SPLIT).children(
+					h.div.class('contents min-[1100px]:block').children(fieldList(h, current, person, now)),
+					h.aside
+						.class(
+							'contents min-[1100px]:sticky min-[1100px]:top-6 min-[1100px]:flex min-[1100px]:min-w-0 min-[1100px]:flex-col min-[1100px]:gap-8'
+						)
+						.attr('inert', covered ? '' : undefined)
+						.children(!removed && actionsOf(h, current), historyOf(h, current, person, now, opened))
+				)
+			);
+		}
+	});
+};
