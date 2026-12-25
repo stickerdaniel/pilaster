@@ -250,32 +250,38 @@ const askedFields = memoize((action: AnyAction) =>
 	askedOf(action).flatMap(([id, schema]) => Object.entries(groupIn(schema) ?? { [id]: schema }))
 );
 
-const namesWithin = (
+const takesWithin = (
 	ast: SchemaAST.AST,
-	seen: ReadonlySet<SchemaAST.AST> = new Set()
-): readonly string[] => {
-	if (seen.has(ast)) return [];
-	const within = (each: SchemaAST.AST) => namesWithin(each, new Set([...seen, ast]));
+	name: string,
+	seen = new Set<SchemaAST.AST>()
+): boolean => {
+	if (seen.has(ast)) return false;
+	seen.add(ast);
+	const within = (each: SchemaAST.AST) => takesWithin(each, name, seen);
 	if (SchemaAST.isSuspend(ast)) return within(ast.thunk());
-	if (SchemaAST.isUnion(ast)) return ast.types.flatMap(within);
-	if (SchemaAST.isArrays(ast)) return [...ast.elements, ...ast.rest].flatMap(within);
-	if (SchemaAST.isDeclaration(ast)) return ast.typeParameters.flatMap(within);
-	if (!SchemaAST.isObjects(ast)) return [];
-	return [
-		...ast.propertySignatures.flatMap(({ name, type }) => [String(name), ...within(type)]),
-		...ast.indexSignatures.flatMap(({ type }) => within(type))
-	];
+	if (SchemaAST.isUnion(ast)) return ast.types.some(within);
+	if (SchemaAST.isArrays(ast)) return [...ast.elements, ...ast.rest].some(within);
+	if (SchemaAST.isDeclaration(ast)) return ast.typeParameters.some(within);
+	if (!SchemaAST.isObjects(ast)) return false;
+	return (
+		ast.indexSignatures.length > 0 ||
+		ast.propertySignatures.some((each) => each.name === name || within(each.type))
+	);
 };
 
-export const inputNamesOf = ({ fields }: Command) => {
-	const inputs = Object.entries(fields).flatMap(([id, schema]) =>
-		Object.entries(groupIn(schema) ?? { [id]: schema })
+export const inputNamesOf = ({ fields }: Command): readonly string[] =>
+	Object.entries(fields).flatMap(([id, schema]) =>
+		Object.keys(groupIn(schema) ?? { [id]: schema })
 	);
-	return {
-		names: inputs.map(([id]) => id),
-		nested: inputs.flatMap(([, schema]) => namesWithin(Schema.toType(schema).ast))
-	};
-};
+
+export const takesUnread = ({ fields }: Command, name: string) =>
+	Object.entries(fields).some(([id, schema]) => {
+		const group = groupIn(schema);
+		return (
+			(group && id === name) ||
+			Object.values(group ?? { schema }).some((each) => takesWithin(Schema.toType(each).ast, name))
+		);
+	});
 
 export const inputValuesOf = (
 	{ fields }: Command,

@@ -384,15 +384,17 @@ test('an own command that takes a field with an access rule needs the rejection 
 
 	const Named = Schema.Struct({ name: Schema.String });
 	const unread = expect.stringContaining(
-		'StampThing takes name in a place where nobody asks its access rule'
+		'StampThing may take name in a place where nobody asks its access rule'
 	);
-	for (const changes of [
-		Named.pipe(Schema.withDecodingDefaultKey(Effect.succeed({ name: '' }))),
-		Schema.Union([Named, Schema.Struct({ label: Schema.String })]),
-		Schema.Struct({ deep: Named }),
-		Schema.Array(Named)
+	for (const input of [
+		{ changes: Named.pipe(Schema.withDecodingDefaultKey(Effect.succeed({ name: '' }))) },
+		{ changes: Schema.Union([Named, Schema.Struct({ label: Schema.String })]) },
+		{ changes: Schema.Struct({ deep: Named }) },
+		{ changes: Schema.Array(Named) },
+		{ changes: Schema.Record(Schema.String, Schema.String) },
+		{ name: Schema.Struct({ label: Schema.String }) }
 	])
-		expect(declared([RecordMissing, FieldClosed], { changes })).toThrow(
+		expect(declared([RecordMissing, FieldClosed], input)).toThrow(
 			expect.objectContaining({ message: unread })
 		);
 });

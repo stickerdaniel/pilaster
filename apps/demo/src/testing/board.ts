@@ -51,6 +51,8 @@ const Wish = Schema.Struct({
 	title: Schema.String,
 	urgent: Schema.Boolean,
 	remark: Schema.String,
+	link: Schema.NullOr(Schema.String),
+	why: Schema.String,
 	stage: Schema.Literals(['open', 'done']).pipe(
 		Schema.withDecodingDefaultKey(Effect.succeed('open'))
 	),
@@ -66,6 +68,7 @@ class WishRecord extends Records.Aggregate('Wish', {
 	access: {
 		urgent: { readOnly: outsideOffice },
 		remark: { hidden: outsideOffice },
+		why: { readOnly: ({ values }) => values.link === null },
 		stage: { hidden: outsideOffice },
 		code: { readOnly: outsideOffice }
 	}

@@ -159,6 +159,33 @@ test('a new record takes the empty value or the default of each field that is cl
 		]);
 	}).pipe(Effect.scoped, Effect.runPromise));
 
+test('a rule reads an untouched text of a new record as the server stores it', () =>
+	Effect.gen(function* () {
+		const { client, open } = yield* openBoard;
+		const session = yield* open('/wishes/new');
+		const link = HtmlLocator.label('Link (optional)');
+		const why = HtmlLocator.label('Why (optional)');
+		yield* session.answered;
+		yield* session.expect(HtmlLocator.label('Why')).toHaveAttribute('readonly', '');
+		const alone = { id: 'lamp', title: 'A lamp', urgent: false, remark: '', why: 'It is dark.' };
+		expect(yield* Effect.flip(client.CreateWish(alone))).toMatchObject({
+			_tag: 'FieldClosed',
+			field: 'why'
+		});
+		yield* session.type(link, 'lamps.example');
+		yield* session.type(why, 'It is dark.');
+		yield* session.type(link, '');
+		yield* session.expect(HtmlLocator.label('Why')).toHaveAttribute('readonly', '');
+		yield* session.type(link, 'lamps.example');
+		yield* session.click(button('Create wish'));
+		yield* session.answered;
+		yield* session.expect(surface).toBeAbsent();
+		const { entries } = yield* client.WishPage({ ...everyWish, take: 25, after: null });
+		expect(entries.map(({ record }) => record)).toMatchObject([
+			{ link: 'lamps.example', why: 'It is dark.' }
+		]);
+	}).pipe(Effect.scoped, Effect.runPromise));
+
 test('a new record starts with the default of its schema', () =>
 	Effect.gen(function* () {
 		const { open } = yield* openBoard;
