@@ -319,7 +319,10 @@ export const recordFormOf = (kit: Kit) => {
 			!model.waiting.includes(id) && [before[id], stored[id]].includes(model.drafts[id]) ? [id] : []
 		);
 		const next = { ...model, newest };
-		return { ...next, ...storedFor(next, settled) };
+		const compared = Object.keys(stored).filter(
+			(id) => before[id] !== undefined || settled.includes(id)
+		);
+		return { ...next, ...storedFor(next, settled), base: storedFor(next, compared).base };
 	};
 
 	const follow = (model: FormModel, props: FormProps): FormModel => {
@@ -434,7 +437,7 @@ export const recordFormOf = (kit: Kit) => {
 		const action = actionIn(model);
 		const idle = follow({ ...model, run: Run.Idle() }, $.props);
 		if (!action) return $.set(idle);
-		const { entries, open, changed } = viewOf(idle);
+		const { entries, open, changed, lost } = viewOf(idle);
 		const { row, newest } = idle;
 		const isOpen = (input: string) => open.some(({ field: { id } }) => id === input);
 		return Answer.match(answer, {
@@ -502,7 +505,7 @@ export const recordFormOf = (kit: Kit) => {
 					return $.set(refuse(known, problems.map(({ message }) => message).join(' ')));
 				}
 				if (!now || !newest) return $.set({ ...idle, problems });
-				const kept = new Set([...changed, ...problems.flatMap(({ inputs }) => inputs)]);
+				const kept = new Set([...changed, ...lost, ...problems.flatMap(({ inputs }) => inputs)]);
 				const stillNamed = Object.entries(labelsOf(newest)).filter(([id]) =>
 					Equal.equals(valuesOf(now)[id], valuesOf(newest.record)[id])
 				);
@@ -521,6 +524,7 @@ export const recordFormOf = (kit: Kit) => {
 							...fresh,
 							seen: idle.seen,
 							writable: idle.writable,
+							told: idle.told,
 							drafts: { ...fresh.drafts, ...Object.fromEntries(mine(model.drafts)) },
 							labels: { ...fresh.labels, ...Object.fromEntries(mine(model.labels)) },
 							problems: problems.map((problem) => ({
