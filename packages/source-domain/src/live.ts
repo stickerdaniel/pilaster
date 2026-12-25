@@ -23,6 +23,7 @@ import type { Cell } from './paging.ts';
 import { FieldUnseen, RecordHidden } from './refusals.ts';
 import {
 	isInSight,
+	lockedFor,
 	rowsFor,
 	seenPartOf,
 	withheldFrom,
@@ -156,6 +157,7 @@ export const liveOf = <N extends string>(
 			return {
 				record: seenPartOf(sighted, person, record),
 				withheld,
+				locked: lockedFor(sighted, person, record),
 				labels: Object.fromEntries(
 					references.flatMap(({ field }) => {
 						const name = withheld.includes(field) ? undefined : nameOf(record, field);

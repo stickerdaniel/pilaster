@@ -100,6 +100,12 @@ const knownLabels = (labels: Labels) =>
 		)
 	);
 
+const isSame = (one: AnyRow, other: AnyRow | null) =>
+	Equal.equals(
+		[one.record, one.withheld, one.locked],
+		[other?.record, other?.withheld, other?.locked]
+	);
+
 const NO_RIGHT = 'You do not have the right to do this.';
 const NO_LONGER = 'You can no longer change this. It will not be saved.';
 
@@ -139,6 +145,7 @@ export const recordFormOf = (kit: Kit) => {
 		const action = actionIn(model);
 		const entries = action ? entriesOf(kit, action) : [];
 		const record = model.row?.record ?? null;
+		const states = [model.newest, model.row].flatMap((state) => state ?? []);
 		const found = accessIn(kit, entries, model.drafts, model.seen.person, model.row, model.newest);
 		const access = found.now;
 		const open = openIn(entries, access);
@@ -152,7 +159,7 @@ export const recordFormOf = (kit: Kit) => {
 			access,
 			open,
 			missing: entries.filter(({ field: { id } }) => id in locked && locked[id] === undefined),
-			typed: { ...locked, ...typedIn(openIn(sent, access), model.drafts, changed) },
+			typed: { ...locked, ...typedIn(openIn(sent, access), model.drafts, changed, states) },
 			before,
 			changed,
 			lost: changedIn(
@@ -264,7 +271,7 @@ export const recordFormOf = (kit: Kit) => {
 		const { row } = seen;
 		const action = actionIn({ seen });
 		const base = {
-			drafts: draftsOf(action ? entriesOf(kit, action) : [], row?.record ?? null),
+			drafts: draftsOf(action ? entriesOf(kit, action) : [], row),
 			labels: row ? knownLabels(labelsOf(row)) : {}
 		};
 		const started: FormModel = {
@@ -298,7 +305,7 @@ export const recordFormOf = (kit: Kit) => {
 
 	const storedFor = (model: FormModel, among: readonly string[]) => {
 		const { entries } = viewOf(model);
-		const drafts = draftsOf(entries, model.newest?.record ?? null);
+		const drafts = draftsOf(entries, model.newest);
 		const labels = model.newest ? labelsOf(model.newest) : {};
 		const pick = (from: Labels) => Object.fromEntries(among.map((id) => [id, from[id] ?? '']));
 		const stored = { drafts: pick(drafts), labels: pick(labels) };
@@ -314,7 +321,7 @@ export const recordFormOf = (kit: Kit) => {
 
 	const withNewest = (model: FormModel, newest: AnyRow): FormModel => {
 		const { entries, before } = viewOf(model);
-		const stored = draftsOf(entries, newest.record);
+		const stored = draftsOf(entries, newest);
 		const settled = entries.flatMap(({ field: { id } }) =>
 			!model.waiting.includes(id) && [before[id], stored[id]].includes(model.drafts[id]) ? [id] : []
 		);
@@ -329,10 +336,9 @@ export const recordFormOf = (kit: Kit) => {
 		if (!props.open) return { ...model, open: false };
 		if (!model.open || model.seen.turn !== props.turn) return startWith(props);
 		const isResting = !model.saved && model.run._tag === 'Idle';
-		if (!isResting || !props.row || Equal.equals(props.row.record, model.seen.row?.record))
+		if (!isResting || !props.row || isSame(props.row, model.seen.row))
 			return { ...model, seen: { ...props, row: model.seen.row } };
-		const isNewer =
-			props.action === kit.update?.actionName && !Equal.equals(props.row.record, model.row?.record);
+		const isNewer = props.action === kit.update?.actionName && !isSame(props.row, model.row);
 		const next = withNewest({ ...model, seen: props }, props.row);
 		return isNewer && !isDirty(next) ? startWith(props) : next;
 	};
@@ -446,12 +452,14 @@ export const recordFormOf = (kit: Kit) => {
 				const id = reported?.id ?? row?.record.id;
 				const record = action.removes ? null : { ...action.sets, ...reported };
 				const labels = isForm(action) ? model.labels : {};
-				const title = reported
+				const { typed } = viewOf(model);
+				const named = reported
 					? kit.titleOf(
-							{ ...row, record: { ...row?.record, ...reported }, labels },
+							{ ...row, record: { ...(row ? row.record : typed), ...reported }, labels },
 							model.seen.person
 						)
 					: nameOf(model);
+				const title = !row && !('id' in typed) && named === id ? nameOf(model) : named;
 				const done =
 					action === kit.create ? 'created' : action === kit.update ? 'saved' : doneWith(action);
 				const stays = model.again && action === kit.create;
@@ -512,9 +520,10 @@ export const recordFormOf = (kit: Kit) => {
 				const merged = {
 					...newest,
 					record: now as AnyRow['record'],
+					locked: undefined,
 					labels: { ...Object.fromEntries(stillNamed), ...labels } as AnyRow['labels']
 				};
-				const opened = draftsOf(entries, row?.record ?? null);
+				const opened = draftsOf(entries, row);
 				const fresh = startWith({ ...idle.seen, row: merged });
 				const mine = (values: Readonly<Record<string, string>>) =>
 					Object.entries(values).filter(([id]) => kept.has(id));
@@ -614,7 +623,7 @@ export const recordFormOf = (kit: Kit) => {
 			const locked = visible.filter(
 				({ field: { id } }) => access.get(id) !== 'open' && !lost.includes(id)
 			);
-			const drafts = { ...model.drafts, ...draftsOf(locked, newest?.record ?? null) };
+			const drafts = { ...model.drafts, ...draftsOf(locked, newest) };
 			const stored = newest ? labelsOf(newest) : {};
 			const labels = {
 				...model.labels,

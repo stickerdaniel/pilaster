@@ -3,9 +3,12 @@ import * as SchemaAST from 'effect/SchemaAST';
 import type { UnionToIntersection } from 'effect/Types';
 import {
 	acceptsNull,
+	type CONSTRUCTED,
+	defaultMistake,
 	hasDefault,
 	initialOf,
 	refuse,
+	unsetOf,
 	type Mistake,
 	type RecordSchema
 } from '#repo/core';
@@ -71,11 +74,19 @@ type Changing<Fields> = {
 	[F in keyof Fields]: IsChanging<Fields[F]> extends true ? F & string : never;
 }[keyof Fields];
 
+type Constructed<Fields> = {
+	[F in keyof Fields]: Fields[F] extends { readonly '~type.constructor.default': 'with-default' }
+		? F & string
+		: never;
+}[keyof Fields];
+
 export type Flat<S extends RecordSchema> = [Extract<keyof S['fields'], keyof Kept>] extends [never]
 	? [Extract<keyof S['fields'], Reserved>] extends [never]
 		? [Nested<S['Type']>] extends [never]
 			? [Changing<S['fields']>] extends [never]
-				? unknown
+				? [Constructed<S['fields']>] extends [never]
+					? unknown
+					: Mistake<`The field ${Constructed<S['fields']>} ${typeof CONSTRUCTED}`>
 				: Mistake<ReturnType<typeof changingMistake<Changing<S['fields']>>>>
 			: Mistake<ReturnType<typeof nestedMistake<Nested<S['Type']>>>>
 		: Mistake<ReturnType<typeof reservedMistake<Extract<keyof S['fields'], Reserved>>>>
@@ -119,6 +130,8 @@ const checkFlat = ({ ast, fields }: RecordSchema) => {
 			refuse(reservedMistake(field));
 		if (!isPlain(schema)) refuse(nestedMistake(field));
 		if (isChanging(schema)) refuse(changingMistake(field));
+		const mistake = defaultMistake(schema);
+		if (mistake) refuse(`The field ${field} ${mistake}`);
 	}
 };
 
@@ -171,11 +184,8 @@ export type Changes<S extends RecordSchema> = {
 	readonly [F in Exclude<keyof S['fields'], 'id'>]: Schema.optionalKey<S['fields'][F]>;
 };
 
-const withoutDefault = (field: Schema.Constraint) => {
-	const { ast } = field;
-	const kept = hasDefault(field) ? Schema.toType(field) : field;
-	return ast.context?.constructorDefault ? Schema.Union([kept]) : kept;
-};
+const withoutDefault = (field: Schema.Constraint) =>
+	hasDefault(field) ? Schema.toType(field) : field;
 
 const mayLack = (field: Schema.Constraint) => Schema.optionalKey(withoutDefault(field));
 
@@ -203,6 +213,9 @@ export const inputsOf = <S extends RecordSchema>(schema: S) =>
 
 export const initialsOf = (schema: RecordSchema): Readonly<Record<string, unknown>> =>
 	mapFields(schema, initialOf);
+
+export const unsetIn = (schema: RecordSchema): Readonly<Record<string, unknown>> =>
+	mapFields(schema, unsetOf);
 
 export const changesOf = <S extends RecordSchema>(schema: S) =>
 	mapFields(schema, mayLack) as unknown as Changes<S>;

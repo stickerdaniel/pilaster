@@ -4,7 +4,7 @@ import * as Stream from 'effect/Stream';
 import { UiSchema, type View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import {
-	accessOf,
+	accessAfter,
 	answersAfter,
 	fieldOf,
 	hides,
@@ -32,7 +32,11 @@ import { pathOf, routeTo, type AnyRoutes } from './routes.ts';
 export type AnyRow = Row<AnyResource>;
 export type AnyFound = Found<AnyResource>;
 export type Values = Readonly<Record<string, unknown>>;
-export type State = { readonly record: object } & Pick<AnyRow, 'withheld'>;
+export interface State {
+	readonly record: object;
+	readonly withheld?: readonly string[] | undefined;
+	readonly locked?: readonly string[] | undefined;
+}
 export type Labels = Readonly<Record<string, string | undefined>>;
 
 export const AnyRow = Schema.Json as unknown as Schema.Codec<AnyRow, unknown>;
@@ -231,11 +235,8 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			id: string,
 			person: string,
 			values: Values,
-			withheld: readonly string[] = []
-		): Access =>
-			withheld.includes(id)
-				? 'hidden'
-				: accessOf(resource as never, id as never, { person: personOf(person), values } as never),
+			state: State = { record: values }
+		): Access => accessAfter(resource, id, { person: personOf(person), values }, state),
 		answersAfter: (id: string, person: string, values: Values, typed: readonly string[]) =>
 			answersAfter(resource, id, { person: personOf(person), values }, typed),
 		titleOf: (

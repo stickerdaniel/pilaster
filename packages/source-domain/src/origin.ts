@@ -1,4 +1,6 @@
 import type * as Domain from '@alchemy.run/domain';
+import type * as Context from 'effect/Context';
+import * as Effect from 'effect/Effect';
 import {
 	actionsOf,
 	inputOutlinesOf,
@@ -7,6 +9,7 @@ import {
 	type AnyResource,
 	type RecordSchema
 } from '#repo/core';
+import { guardOf } from './guard.ts';
 import type { TableShape } from './store.ts';
 import type { AnyRecord, AnySighted, Rules, Where } from './sight.ts';
 
@@ -26,6 +29,21 @@ export const byHandWith =
 	<Person>() =>
 	<A extends Domain.Aggregate.Any, S extends RecordSchema>(origin: ByHand<A, S, Person>) =>
 		origin;
+
+interface Ruled<S extends RecordSchema, Person> extends Rules<S, Person> {
+	readonly schema: S;
+}
+
+export const rulesWith =
+	<Id, Person>(asker: Context.Key<Id, Person>) =>
+	<S extends RecordSchema>(ruled: Ruled<S, Person>) => {
+		const { sets } = guardOf(ruled as unknown as AnySighted);
+		return {
+			...ruled,
+			checkOpen: (stored: S['Type'] | null, sent: Partial<S['Type']>) =>
+				Effect.flatMap(asker, (person) => sets(person, stored as AnyRecord | null, sent))
+		};
+	};
 
 export interface AnyEvent {
 	readonly _tag: string;
@@ -84,6 +102,8 @@ export const list = (resource: Listed) => {
 	listed.set(resource.origin.sighted.schema, resource);
 	return resource;
 };
+
+export const resourceOf = (schema: RecordSchema) => listed.get(schema)?.resource();
 
 export interface Reference {
 	readonly field: string;

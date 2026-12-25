@@ -21,5 +21,11 @@ export const applySaved = <Each extends AnyRow>(
 	if (own.some(({ record }) => record === null)) return null;
 	const record = Object.assign({}, row.record, ...own.map(({ record }) => record));
 	const labels = Object.assign({}, row.labels, ...own.map(({ labels }) => labels));
-	return { ...row, record, labels, available: availableAfter(resource, row.available, record) };
+	return {
+		...row,
+		record,
+		labels,
+		locked: undefined,
+		available: availableAfter(resource, row.available, record)
+	};
 };

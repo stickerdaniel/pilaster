@@ -1,8 +1,10 @@
 import { Checkbox, FieldNotes, Select } from '#repo/components';
-import { ANY, controlOf, TextSkeleton } from './parts.ts';
+import { ANY, controlOf, SelectInput, TextSkeleton } from './parts.ts';
 import type { FieldType } from './type.ts';
 
 const wordOf = (value: boolean) => (value ? 'Yes' : 'No');
+
+const WORDS = [true, false].map((value) => ({ value: String(value), label: wordOf(value) }));
 
 const draw: FieldType<boolean>['cell'] = (h, { value }) =>
 	h.span.class(value ? '' : 'text-muted-foreground').children(wordOf(value));
@@ -16,6 +18,8 @@ export const boolean: FieldType<boolean> = {
 	display: draw,
 	text: ({ value }) => wordOf(value),
 	input: (h, entered) => {
+		const { nullable, madeOnSave } = entered.field;
+		if (nullable || madeOnSave) return SelectInput(h, entered, WORDS);
 		const { options, invalid, describedBy } = controlOf(entered);
 		return h.div
 			.class('flex min-w-0 flex-col')
@@ -52,5 +56,5 @@ export const boolean: FieldType<boolean> = {
 			}
 		}),
 	draft: String,
-	parse: (draft) => draft === 'true'
+	parse: (draft) => (draft === '' ? undefined : draft === 'true')
 };

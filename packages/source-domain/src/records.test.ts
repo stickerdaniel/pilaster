@@ -562,6 +562,54 @@ test('of two changes of one field the second is refused with the first, other fi
 		})
 	));
 
+test('the refusal for an old revision tells no more than the keyed read tells the same person', () =>
+	run(
+		Effect.gen(function* () {
+			const { as } = yield* openWorkshop();
+			const [ada, pia] = yield* Effect.all((['ada', 'pia'] satisfies PersonId[]).map(as));
+			const { client } = ada as Session;
+			const visitor = (pia as Session).client;
+			yield* client.CreateLabel({ id: 'red', name: 'Red' });
+			yield* client.UpdateLabel({ id: 'red', revision: 1, changes: { name: 'Crimson' } });
+			expect(yield* tagOf(visitor.LabelDetails({ id: 'red' }))).toBe('NotAllowed');
+			const old = { id: 'red', revision: 1, changes: { name: 'Pink' } };
+			expect({ ...(yield* Effect.flip(visitor.UpdateLabel(old))) }).toEqual({
+				_tag: 'ChangedMeanwhile',
+				record: {},
+				changes: [{ field: 'name' }]
+			});
+			expect(yield* Effect.flip(client.UpdateLabel(old))).toMatchObject({
+				record: { name: 'Crimson', revision: 2 },
+				changes: [{ field: 'name', by: 'Ada', revision: 2 }]
+			});
+			yield* client.ArchiveLabel({ id: 'red' });
+			expect(yield* Effect.flip(visitor.UpdateLabel(old))).toMatchObject({ by: '' });
+			expect(yield* Effect.flip(client.UpdateLabel(old))).toMatchObject({ by: 'Ada' });
+		})
+	));
+
+test('an aggregate by hand refuses a locked value with one call', () =>
+	run(
+		Effect.gen(function* () {
+			const { as } = yield* openWorkshop();
+			const { client, keys } = yield* as('ada');
+			const label = (text: string) => client.LabelKey({ ringId: 'r', id: 'front', label: text });
+			const atLeast = yield* label('Front door');
+			yield* label('Front door');
+			expect(yield* Effect.flip(label('Back door'))).toMatchObject({
+				_tag: 'FieldClosed',
+				field: 'label'
+			});
+			yield* client.KeyPage(
+				{ ...everything, sort: { by: 'label', descending: false }, take: 25, after: null },
+				{ atLeast }
+			);
+			const { record, locked } = Option.getOrThrow(yield* keys.get('front'));
+			expect(record).toMatchObject({ label: 'Front door' });
+			expect(locked).toEqual(['label']);
+		})
+	));
+
 test('an archived record leaves the list, stays under the filter and takes no change', () =>
 	run(
 		Effect.gen(function* () {

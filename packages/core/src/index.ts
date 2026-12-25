@@ -1,5 +1,6 @@
 export {
 	Access,
+	accessAfter,
 	accessOf,
 	answersAfter,
 	hiddenIn,
@@ -12,7 +13,6 @@ export {
 	type Rule
 } from './access.ts';
 export {
-	acceptsNull,
 	Action,
 	currentAfter,
 	foreseenIn,
@@ -60,11 +60,16 @@ export {
 export { refuse, type Mistake } from './declare.ts';
 export { Description, Place, Response, screenOf, type ScreenCase } from './description.ts';
 export {
+	acceptsNull,
+	CONSTRUCTED,
+	defaultMistake,
+	everyValueOf,
 	fieldOf,
 	hasDefault,
 	initialOf,
 	outlineOf,
 	typeFor,
+	unsetOf,
 	type Field,
 	type FieldOutline
 } from './field.ts';

@@ -20,3 +20,9 @@ export const Touch = Schema.Struct({
 	revision: Schema.Int
 });
 export type Touch = typeof Touch.Type;
+
+export const Told = Schema.Struct({
+	field: Schema.String,
+	by: Schema.optionalKey(Schema.String),
+	revision: Schema.optionalKey(Schema.Int)
+});

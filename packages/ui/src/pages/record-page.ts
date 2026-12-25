@@ -246,9 +246,12 @@ export const recordPageOf = (kit: Kit) => {
 	};
 
 	const actionsOf = (h: H, row: AnyRow): Contents[number] => {
-		const { record, withheld, labels, available } = row;
+		const { record, withheld, locked, labels, available } = row;
 		const click = (action: string) =>
-			RecordMessage.ClickedAction({ action, row: { record, withheld, labels, available } });
+			RecordMessage.ClickedAction({
+				action,
+				row: { record, withheld, locked, labels, available }
+			});
 		const [main, others] = [kit.mainOffers(available), kit.otherOffers(available)];
 		if (main.length + others.length === 0) return null;
 		const reasonOf = (action: string, reason: string | undefined) =>

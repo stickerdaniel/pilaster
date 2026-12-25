@@ -7,7 +7,15 @@ import * as SchemaIssue from 'effect/SchemaIssue';
 import * as Struct from 'effect/Struct';
 import type { UnionToIntersection } from 'effect/Types';
 import { declare, refuse, repeatedIn } from './declare.ts';
-import { fieldOf, isEmpty, isMadeAtEachCall, outlineOf, type Field } from './field.ts';
+import {
+	acceptsNull,
+	defaultMistake,
+	fieldOf,
+	isEmpty,
+	isMadeAtEachCall,
+	outlineOf,
+	type Field
+} from './field.ts';
 import type { FieldOf, Label, RecordOf, RecordSchema } from './record.ts';
 import { checkCarries, type Carries, type Command, type Right } from './right.ts';
 import type { Shape } from './shape.ts';
@@ -231,8 +239,6 @@ const groupIn = ({ fields, schema, members = [] }: Holding): Schema.Struct.Field
 	return fields ?? (only && others.length === 0 ? groupIn(only) : undefined);
 };
 
-export const acceptsNull = (schema: Schema.Constraint) => Schema.is(Schema.toType(schema))(null);
-
 const readIssues = SchemaIssue.makeFormatterStandardSchemaV1({
 	leafHook: () => '',
 	checkHook: ({ filter: { annotations } }) => {
@@ -304,6 +310,10 @@ export const checkAction = memoize((action: AnyAction) => {
 	const inputs = askedFields(action);
 	const twice = repeatedIn(inputs.map(([id]) => id));
 	if (twice) refuse(`Two inputs of ${command.tag} are named ${twice}`);
+	for (const [id, schema] of inputs) {
+		const mistake = defaultMistake(schema);
+		if (mistake) refuse(`The input ${id} of ${command.tag} ${mistake}`);
+	}
 	const [made] = inputs.flatMap(([id, schema]) => (isMadeAtEachCall(schema) ? [id] : []));
 	if (made)
 		refuse(
@@ -317,6 +327,9 @@ export interface Input extends Field {
 	readonly group: { readonly id: string; readonly mayBeLeftOut: boolean } | undefined;
 }
 
+const isMadeOnSave = (schema: Schema.Constraint | undefined) =>
+	schema !== undefined && isMadeAtEachCall(schema);
+
 const describeInputs = (action: AnyAction, record: RecordSchema): readonly Input[] => {
 	const input = (
 		id: string,
@@ -327,6 +340,7 @@ const describeInputs = (action: AnyAction, record: RecordSchema): readonly Input
 		const asked = fieldOf(id, ...schemasOf(id, schema, record));
 		return {
 			...asked,
+			madeOnSave: action.on === undefined && mayLack && isMadeOnSave(record.fields[id]),
 			optional: asked.optional || (mayLack && asked.initial === undefined),
 			mayBeLeftOut: SchemaAST.isOptional(schema.ast),
 			group

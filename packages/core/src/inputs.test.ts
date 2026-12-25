@@ -109,6 +109,25 @@ test('the button of an action follows its title, also when a copy changes the ti
 	expect(Admin.submitOf({ ...Lift, title: 'Lift tool', submit: 'Go' })).toBe('Go');
 });
 
+test.each([
+	[
+		'from its constructor',
+		Schema.String.pipe(Schema.withConstructorDefault(Effect.succeed('K-1'))),
+		'has a default from Schema.withConstructorDefault'
+	],
+	[
+		'that comes later',
+		Schema.String.pipe(
+			Schema.withDecodingDefaultKey(Effect.delay(Effect.succeed('K-1'), '1 millis'))
+		),
+		'has a default that gives no value at once'
+	]
+])('an input with a default %s is refused', (_, code, reason) => {
+	const inputs: readonly Schema.Struct.Fields[] = [{ code }, { tool: Schema.Struct({ code }) }];
+	for (const input of inputs)
+		expect(() => askFor(input)).toThrow(`The input code of AskForTool ${reason}`);
+});
+
 test('an input that a form could only send empty is refused', () => {
 	const code = (made: Effect.Effect<string>) =>
 		Schema.String.pipe(Schema.withDecodingDefaultKey(made));

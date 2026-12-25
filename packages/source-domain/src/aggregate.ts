@@ -9,6 +9,7 @@ import {
 	hasDefault,
 	inputNamesOf,
 	inputValuesOf,
+	mayRead,
 	type Command,
 	refuse,
 	takesUnread,
@@ -31,6 +32,8 @@ import {
 	type Kept,
 	type Recorded
 } from './flat.ts';
+import { guardOf } from './guard.ts';
+import { resourceOf } from './origin.ts';
 import {
 	FieldClosed,
 	RecordArchived,
@@ -38,16 +41,10 @@ import {
 	RecordIdRefused,
 	RecordMissing,
 	RecordOutOfSight,
+	Told,
 	Touch
 } from './refusals.ts';
-import {
-	closedAmong,
-	isInSight,
-	outOfSightBy,
-	seenPartOf,
-	withheldFrom,
-	type AnyRecord
-} from './sight.ts';
+import { isInSight, outOfSightBy, seenPartOf, type AnyRecord } from './sight.ts';
 
 export interface Setup<Session extends Right, Person extends Actor> {
 	readonly session: Session;
@@ -237,7 +234,7 @@ const buildAggregate = <
 	Person extends Actor,
 	const Cs extends readonly OwnCommand[]
 >(
-	{ session, person: asker }: Setup<Session, Person>,
+	{ session, person: asker, holds }: Setup<Session, Person>,
 	name: N,
 	options: Options<N, S, Session, W, Person, Cs>
 ) => {
@@ -251,6 +248,7 @@ const buildAggregate = <
 	const editable = Object.keys(changes);
 	const reply = { record: Schema.NullOr(partOf(record)) };
 	const guarded = { schema: record, sees, access } as never;
+	const guard = guardOf({ schema, access } as never);
 	for (const command of commands as readonly unknown[])
 		checkOwn(command as OwnCommand & Command, name, options, session);
 	const ruled = Object.keys(access ?? {}).find((field) => !editable.includes(field));
@@ -261,7 +259,7 @@ const buildAggregate = <
 
 	const ChangedMeanwhile = Domain.Rejection('ChangedMeanwhile', {
 		record: partOf(record),
-		changes: Schema.Array(Touch)
+		changes: Schema.Array(Told)
 	});
 	const Created = Domain.Event(`${name}Created` as `${N}Created`, snapshot);
 	const Updated = Domain.Event(`${name}Updated` as `${N}Updated`, snapshot);
@@ -292,11 +290,16 @@ const buildAggregate = <
 		rejects: [RecordMissing, RecordArchived]
 	});
 
+	const mayOpen = (person: Person) => {
+		const resource = resourceOf(record);
+		return resource !== undefined && mayRead(resource, 'record', holds(person));
+	};
+
 	const open = Effect.fn(function* (held: Held | null, rejects: readonly unknown[]) {
 		const person = yield* asking;
 		if (!held || !isInSight(guarded, person, held.record)) return yield* new RecordMissing();
 		if (held.record.archived && rejects.includes(RecordArchived))
-			return yield* new RecordArchived({ by: held.archivedBy ?? '' });
+			return yield* new RecordArchived({ by: (mayOpen(person) && held.archivedBy) || '' });
 		return { ...held, person };
 	});
 
@@ -309,15 +312,6 @@ const buildAggregate = <
 		...changed,
 		revision: record.revision + 1
 	});
-
-	const checkOpen = (
-		fields: readonly string[],
-		person: Person,
-		valuesFor: (field: string) => object
-	) => {
-		const field = closedAmong(guarded, fields, person, valuesFor);
-		return field === undefined ? Effect.void : new FieldClosed({ field });
-	};
 
 	const checkSight = (person: Person, record: AnyRecord) =>
 		isInSight(guarded, person, record)
@@ -341,7 +335,7 @@ const buildAggregate = <
 		const filled = sent.filter(
 			(field) => withDefault.includes(field) || given[field] !== untouched[field]
 		);
-		yield* checkOpen(filled, person, (field) => ({ ...given, [field]: untouched[field] }));
+		yield* guard.creates(person, given, filled);
 		yield* checkSight(person, record);
 		if (held) return yield* new RecordExists();
 		return signed(Created, record, person);
@@ -354,17 +348,17 @@ const buildAggregate = <
 		const { person, ...found } = yield* open(held, Update.rejects);
 		const edited = next(found, input.changes);
 		const sent = Object.keys(input.changes);
-		yield* checkOpen(sent, person, () => found.record);
-		yield* checkOpen(sent, person, (field) => ({ ...edited, [field]: found.record[field] }));
+		yield* guard.changes(person, found.record, edited, sent);
 		const fields = sent.filter((field) => input.changes[field] !== found.record[field]);
 		const meanwhile = found.touched.filter(
 			({ field, revision }) => revision > input.revision && fields.includes(field)
 		);
 		if (meanwhile.length > 0)
-			return yield* new ChangedMeanwhile({
-				record: seenPartOf(guarded, person, found.record) as never,
-				changes: meanwhile
-			});
+			return yield* new ChangedMeanwhile(
+				mayOpen(person)
+					? { record: seenPartOf(guarded, person, found.record) as never, changes: meanwhile }
+					: { record: {}, changes: meanwhile.map(({ field }) => ({ field })) }
+			);
 		if (fields.length === 0) return [];
 		yield* checkSight(person, edited);
 		return signed(Updated, edited, person);
@@ -378,16 +372,8 @@ const buildAggregate = <
 	const own = (command: Domain.Command.Any) =>
 		Effect.fn(function* (held: Held | null, input: never) {
 			const { person, ...found } = yield* open(held, command.rejects);
-			const sent = inputValuesOf(command as unknown as Command, input).filter(
-				([, value]) => value !== undefined
-			);
-			const withheld = withheldFrom(guarded, person, found.record);
-			const set = sent.flatMap(([field, value]) =>
-				value !== found.record[field] || withheld.includes(field) ? [field] : []
-			);
-			const edited = { ...found.record, ...Object.fromEntries(sent) };
-			yield* checkOpen(set, person, () => found.record);
-			yield* checkOpen(set, person, (field) => ({ ...edited, [field]: found.record[field] }));
+			const sent = inputValuesOf(command as unknown as Command, input);
+			yield* guard.sets(person, found.record, Object.fromEntries(sent));
 			const answer = (decide as Readonly<Record<string, (record: never, input: never) => unknown>>)[
 				command.tag
 			]?.(found.record as never, input);

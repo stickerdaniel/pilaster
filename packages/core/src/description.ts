@@ -1,10 +1,10 @@
 import * as Schema from 'effect/Schema';
-import { Access, accessOf, seenBy, type PersonOf, type Viewed } from './access.ts';
+import { Access, accessAfter, seenBy, type PersonOf, type Viewed } from './access.ts';
 import { inputsOf, type AnyAction } from './action.ts';
 import type { Availability } from './availability.ts';
 import { fieldOf, type Field } from './field.ts';
 import type { AnyPanel } from './panel.ts';
-import type { FieldOf, RecordOf } from './record.ts';
+import type { RecordOf } from './record.ts';
 import { actionsOf, type AnyResource } from './resource.ts';
 import type { Choices } from './source.ts';
 
@@ -85,6 +85,7 @@ export interface ScreenCase<R extends AnyResource> extends Viewed<
 	readonly choices?: { readonly [field in string]?: Choices };
 	readonly records?: typeof Listed.Type;
 	readonly withheld?: readonly string[];
+	readonly locked?: readonly string[];
 }
 
 const placedIn = ({ sections }: AnyAction, id: string) =>
@@ -93,16 +94,19 @@ const placedIn = ({ sections }: AnyAction, id: string) =>
 export const screenOf = <R extends AnyResource>(
 	panel: AnyPanel,
 	resource: R,
-	{ on, person, values, available = {}, choices = {}, records, withheld = [] }: ScreenCase<R>
+	{ on, person, values, available = {}, choices = {}, records, withheld, locked }: ScreenCase<R>
 ): Description => {
 	const seen = seenBy(resource, person);
 	const read = (id: string) => fieldOf(id, resource.schema.fields[id] ?? Schema.Never);
 
 	const show = (field: Field, placement: string, open: boolean) => {
 		const { id, title, kind, relation } = field;
-		const access = withheld.includes(id)
-			? 'hidden'
-			: accessOf(resource, id as FieldOf<R['schema']>, { person, values });
+		const access = accessAfter(
+			resource,
+			id,
+			{ person, values },
+			{ record: values, withheld, locked }
+		);
 		const asked = open ? choices[id] : undefined;
 		return access === 'hidden'
 			? []

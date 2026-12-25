@@ -282,11 +282,34 @@ const cut = { made: Key, by: Schema.Struct({ id: Schema.String, name: Schema.Str
 export class KeyCut extends Domain.Event('KeyCut', cut) {}
 export class KeyMelted extends Domain.Event('KeyMelted', cut) {}
 
+const KeyRules = Records.Rules({
+	schema: Key,
+	sees: ({ role }) => (role === 'staff' ? {} : { spare: false }),
+	access: { label: { readOnly: ({ values }) => (values.label ?? '') !== '' } }
+});
+
+class LabelKey extends Domain.Command('LabelKey', {
+	middleware: guards,
+	input: { ringId: Schema.String, id: Schema.String, label: Schema.String },
+	events: [KeyCut],
+	rejects: [FieldClosed]
+}) {}
+
 export class KeyRing extends Domain.Aggregate('Key', {
 	id: Schema.String,
 	state: Schema.Record(Schema.String, Key),
 	initial: {},
-	events: [KeyCut, KeyMelted],
+	events: [KeyMelted],
+	commands: [LabelKey],
+	keyOf: ({ ringId }) => ringId,
+	decide: {
+		LabelKey: Effect.fn(function* (keys, { id, label }) {
+			const stored = keys[id] ?? null;
+			yield* KeyRules.checkOpen(stored, { label });
+			const { name, id: by } = yield* Asker;
+			return [new KeyCut({ made: { id, spare: false, ...stored, label }, by: { id: by, name } })];
+		})
+	},
 	evolve: {
 		KeyCut: (keys, { made }) => ({ ...keys, [made.id]: made }),
 		KeyMelted: (keys) => keys
@@ -295,12 +318,11 @@ export class KeyRing extends Domain.Aggregate('Key', {
 
 class Keys extends Records.Resource('Keys', {
 	from: Records.ByHand({
+		...KeyRules,
 		aggregate: KeyRing,
-		schema: Key,
 		record: ({ made }) => made,
 		removedBy: ['KeyMelted'],
-		message: ({ _tag }) => (_tag === 'KeyMelted' ? 'Melted down' : null),
-		sees: ({ role }) => (role === 'staff' ? {} : { spare: false })
+		message: ({ _tag }) => (_tag === 'KeyMelted' ? 'Melted down' : null)
 	}),
 	right: MayBorrow,
 	title: 'label',

@@ -1,13 +1,15 @@
+import type * as Context from 'effect/Context';
 import type { Right } from '#repo/core';
 import { aggregateWith, type Setup } from './aggregate.ts';
 import type { Actor } from './flat.ts';
-import { byHandWith } from './origin.ts';
+import { byHandWith, rulesWith } from './origin.ts';
 import { resourceWith } from './resource.ts';
 
-export const recordsOf = <Session extends Right, Person extends Actor>(
-	setup: Setup<Session, Person>
+export const recordsOf = <Session extends Right, Person extends Actor, Id>(
+	setup: Setup<Session, Person> & { readonly person: Context.Key<Id, Person> }
 ) => ({
 	Aggregate: aggregateWith(setup),
+	Rules: rulesWith(setup.person),
 	ByHand: byHandWith<Person>(),
 	Resource: resourceWith(setup)
 });

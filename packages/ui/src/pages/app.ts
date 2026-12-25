@@ -454,6 +454,7 @@ export const appOf = (
 						? {
 								record: found.record,
 								withheld: found.withheld,
+								locked: found.locked,
 								labels: found.labels,
 								available: found.available
 							}

@@ -90,6 +90,7 @@ interface Read {
 	readonly values: object;
 	readonly offers: Offers;
 	readonly withheld?: readonly string[];
+	readonly locked?: readonly string[];
 }
 
 type Answer = Result.Result<Description, string>;
@@ -211,7 +212,7 @@ const collectAll = Effect.fn(function* <E, R>(panel: AnyPanel, collecting: AnyCo
 				on: 'list' | 'detail' | AnyAction,
 				values: object,
 				available: Offers,
-				more: Pick<ScreenCase<AnyResource>, 'choices' | 'records' | 'withheld'> = {}
+				more: Pick<ScreenCase<AnyResource>, 'choices' | 'records' | 'withheld' | 'locked'> = {}
 			) => screenOf(panel, resource, { on, person, values, available, ...more } as never);
 
 			const [sort = 'id'] = seenBy(resource, person).sorts;
@@ -247,17 +248,18 @@ const collectAll = Effect.fn(function* <E, R>(panel: AnyPanel, collecting: AnyCo
 						: Result.fail(offer?._tag === 'Blocked' ? offer.reason._tag : 'NotOffered');
 				});
 				for (const typed of opened) {
-					const asked = Result.map(offered, ({ values, withheld }) => ({
+					const asked = Result.map(offered, ({ values, withheld, locked }) => ({
 						values: { ...values, ...typed },
-						withheld
+						withheld,
+						locked
 					}));
 					const choices = Result.isSuccess(asked)
 						? yield* choicesFor(resource, source, action, asked.success.values)
 						: {};
 					add(
 						{ ...at, inputs: typed as Case['inputs'] },
-						Result.map(asked, ({ values, withheld }) =>
-							screen(action, values, {}, { choices, withheld })
+						Result.map(asked, ({ values, withheld, locked }) =>
+							screen(action, values, {}, { choices, withheld, locked })
 						)
 					);
 				}
@@ -293,24 +295,25 @@ const collectAll = Effect.fn(function* <E, R>(panel: AnyPanel, collecting: AnyCo
 				);
 				add(
 					{ ...list, state },
-					Result.map(row, ({ record, available, withheld }) =>
-						screen('list', record, { ...aloneOffers, ...available }, { withheld })
+					Result.map(row, ({ record, available, withheld, locked }) =>
+						screen('list', record, { ...aloneOffers, ...available }, { withheld, locked })
 					)
 				);
 				const read = yield* answered(`The record ${id} of ${resourceName}`, source.get(id));
 				const page = Result.flatMap(read, (found) =>
 					Result.fromOption(found, () => 'NotFound')
 				).pipe(
-					Result.map(({ record, available, removed, withheld }) => ({
+					Result.map(({ record, available, removed, withheld, locked }) => ({
 						values: record as RecordOf<AnyResource['schema']>,
 						offers: (removed ? {} : available) as Offers,
-						withheld
+						withheld,
+						locked
 					}))
 				);
 				add(
 					{ operation: 'detail', name: null, state },
-					Result.map(page, ({ values, offers, withheld }) =>
-						screen('detail', values, offers, { withheld })
+					Result.map(page, ({ values, offers, withheld, locked }) =>
+						screen('detail', values, offers, { withheld, locked })
 					)
 				);
 				for (const action of actions.filter(({ on }) => on))
