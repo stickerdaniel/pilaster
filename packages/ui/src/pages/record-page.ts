@@ -282,7 +282,7 @@ export const recordPageOf = (kit: Kit) => {
 						.class(
 							main.length > 0
 								? 'hidden min-[1100px]:-mx-3 min-[1100px]:mt-1 min-[1100px]:-mb-1 min-[1100px]:block min-[1100px]:border-t min-[1100px]:px-2 min-[1100px]:pt-2'
-								: 'flex flex-row-reverse gap-2 max-md:flex-1 max-md:*:flex-1 min-[1100px]:-m-1 min-[1100px]:flex-col min-[1100px]:gap-0'
+								: 'flex gap-2 max-md:flex-1 max-md:*:flex-1 min-[1100px]:-m-1 min-[1100px]:flex-col min-[1100px]:gap-0'
 						)
 						.children(
 							others.flatMap(({ action, reason }) => [

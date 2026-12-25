@@ -142,7 +142,7 @@ export const recordFormOf = (kit: Kit) => {
 		const before = draftsOf(entries, record);
 		const changed = changedIn(open, model.drafts, before);
 		const sent = sentIn(entries, changed, record);
-		const locked = lockedIn(sent, found, newest);
+		const locked = lockedIn(sent, found, model.newest?.record ?? null);
 		return {
 			action,
 			entries,
@@ -415,7 +415,10 @@ export const recordFormOf = (kit: Kit) => {
 				const record = action.removes ? null : { ...action.sets, ...reported };
 				const labels = isForm(action) ? model.labels : {};
 				const title = reported
-					? kit.titleOf({ ...row, record: { ...row?.record, ...reported }, labels }, model.seen.person)
+					? kit.titleOf(
+							{ ...row, record: { ...row?.record, ...reported }, labels },
+							model.seen.person
+						)
 					: nameOf(model);
 				const done =
 					action === kit.create ? 'created' : action === kit.update ? 'saved' : doneWith(action);
@@ -440,7 +443,9 @@ export const recordFormOf = (kit: Kit) => {
 				const now = current ? { ...newest?.record, ...current } : null;
 				const veil = kit.veilOf(
 					model.seen.person,
-					[row, newest, newest && now && { ...newest, record: now }].flatMap((state) => state ?? []),
+					[row, newest, newest && now && { ...newest, record: now }].flatMap(
+						(state) => state ?? []
+					),
 					refused
 				);
 				const label = (field: string, id: string) =>
