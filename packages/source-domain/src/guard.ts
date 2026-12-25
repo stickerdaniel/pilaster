@@ -1,4 +1,5 @@
 import * as Effect from 'effect/Effect';
+import * as Equal from 'effect/Equal';
 import * as Struct from 'effect/Struct';
 import { initialsOf, unsetIn } from './flat.ts';
 import { FieldClosed } from './refusals.ts';
@@ -21,7 +22,7 @@ export const guardOf = (sighted: AnySighted) => {
 		const unset = unsetIn(schema);
 		const given = { ...untouched, ...sent };
 		return check(
-			set ?? Object.keys(sent).filter((field) => sent[field] !== untouched[field]),
+			set ?? Object.keys(sent).filter((field) => !Equal.equals(sent[field], untouched[field])),
 			person,
 			(field) => ({ ...given, [field]: unset[field] })
 		);
@@ -31,7 +32,7 @@ export const guardOf = (sighted: AnySighted) => {
 		const fields =
 			set ??
 			Object.keys(sent).filter(
-				(field) => sent[field] !== stored[field] || withheld.includes(field)
+				(field) => !Equal.equals(sent[field], stored[field]) || withheld.includes(field)
 			);
 		return Effect.andThen(
 			check(fields, person, () => stored),

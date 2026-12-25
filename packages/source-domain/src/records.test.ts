@@ -3,17 +3,21 @@ import * as Fiber from 'effect/Fiber';
 import * as Latch from 'effect/Latch';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
+import * as Schema from 'effect/Schema';
 import type * as Scope from 'effect/Scope';
 import * as Stream from 'effect/Stream';
 import { expect, test } from 'vitest';
 import type { RecordSchema } from '#repo/core';
 import { RecordStore, type Table, type TableShape, type Write } from './store.ts';
 import {
+	Asker,
 	KeyCut,
 	KeyMelted,
 	KeyRing,
 	openWorkshop,
+	People,
 	planRule,
+	Records,
 	shelfNameRule,
 	Tools,
 	type PersonId
@@ -608,6 +612,22 @@ test('an aggregate by hand refuses a locked value with one call', () =>
 			expect(record).toMatchObject({ label: 'Front door' });
 			expect(locked).toEqual(['label']);
 		})
+	));
+
+test('a command by hand may send the stored list of a locked field again', () =>
+	run(
+		Effect.gen(function* () {
+			const { checkOpen } = Records.Rules({
+				schema: Schema.Struct({ id: Schema.String, marks: Schema.Array(Schema.String) }),
+				access: { marks: { readOnly: () => true } }
+			});
+			const stored = { id: 'front', marks: ['A', 'B'] };
+			yield* checkOpen(stored, { marks: ['A', 'B'] });
+			expect(yield* Effect.flip(checkOpen(stored, { marks: ['B', 'A'] }))).toMatchObject({
+				_tag: 'FieldClosed',
+				field: 'marks'
+			});
+		}).pipe(Effect.provideService(Asker, People.ada))
 	));
 
 test('an archived record leaves the list, stays under the filter and takes no change', () =>

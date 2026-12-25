@@ -416,6 +416,9 @@ test('an own command that takes a field with an access rule needs the rejection 
 		expect(declared([RecordMissing, FieldClosed], input)).toThrow(
 			expect.objectContaining({ message: unread })
 		);
+
+	const twice = { name: Schema.String, changes: Schema.optionalKey(Named) };
+	expect(declared([RecordMissing, FieldClosed], twice)).toThrow('StampThing takes name twice');
 });
 
 test('a check on the whole record is refused, because the aggregate would not ask it', () => {

@@ -12,6 +12,7 @@ import {
 	mayRead,
 	type Command,
 	refuse,
+	repeatedIn,
 	takesUnread,
 	type Mistake,
 	type RecordSchema,
@@ -86,6 +87,8 @@ const closedMistake = (tag: string, field: string) =>
 	`${tag} takes ${field}, which has an access rule, so it needs the rejection FieldClosed for a person who may not set it`;
 const unreadMistake = (tag: string, field: string) =>
 	`${tag} may take ${field} in a place where nobody asks its access rule. Take each field of the record as an input of its own or in a plain Schema.Struct, and give other inputs other names`;
+const twiceMistake = (tag: string, field: string) =>
+	`${tag} takes ${field} twice, and it has an access rule. Take it once, and give the other input another name`;
 const ruleMistake = <F extends string>(field: F) =>
 	`Nobody asks an access rule for ${field}. A rule belongs to a field of the schema, except the id` as const;
 
@@ -217,7 +220,10 @@ const checkOwn = (
 	if (!rejects.includes(RecordMissing)) refuse(missingMistake(tag));
 	const unread = Object.keys(access).find((field) => takesUnread(command, field));
 	if (unread !== undefined) refuse(unreadMistake(tag, unread));
-	const ruled = inputNamesOf(command).find((field) => field in access);
+	const taken = inputNamesOf(command).filter((field) => field in access);
+	const twice = repeatedIn(taken);
+	if (twice) refuse(twiceMistake(tag, twice));
+	const [ruled] = taken;
 	if (ruled !== undefined && !rejects.includes(FieldClosed)) refuse(closedMistake(tag, ruled));
 	if (reply) refuse(replyMistake(tag));
 	checkCarries(command, session);

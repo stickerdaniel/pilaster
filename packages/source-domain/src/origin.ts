@@ -30,7 +30,7 @@ export const byHandWith =
 	<A extends Domain.Aggregate.Any, S extends RecordSchema>(origin: ByHand<A, S, Person>) =>
 		origin;
 
-interface Ruled<S extends RecordSchema, Person> extends Rules<S, Person> {
+interface Ruled<S extends RecordSchema, Person> extends Pick<Rules<S, Person>, 'access'> {
 	readonly schema: S;
 }
 

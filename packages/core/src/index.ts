@@ -57,7 +57,7 @@ export {
 	type AvailableAlone,
 	type AvailableOn
 } from './availability.ts';
-export { refuse, type Mistake } from './declare.ts';
+export { refuse, repeatedIn, type Mistake } from './declare.ts';
 export { Description, Place, Response, screenOf, type ScreenCase } from './description.ts';
 export {
 	acceptsNull,

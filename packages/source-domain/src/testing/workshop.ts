@@ -16,7 +16,7 @@ import {
 	snapshotOf
 } from '../index.ts';
 
-const People = {
+export const People = {
 	ada: { id: 'ada', name: 'Ada', role: 'staff', team: 'red' },
 	bo: { id: 'bo', name: 'Bo', role: 'staff' },
 	gil: { id: 'gil', name: 'Gil', role: 'guest' },
@@ -33,7 +33,7 @@ const Someone = Schema.Struct({
 });
 type Someone = typeof Someone.Type;
 
-class Asker extends Domain.RequestContext<Asker>()('Workshop/Asker', Someone) {}
+export class Asker extends Domain.RequestContext<Asker>()('Workshop/Asker', Someone) {}
 class NotAllowed extends Schema.TaggedError<NotAllowed>()('NotAllowed', {}) {}
 class SignedIn extends RpcMiddleware.Service<SignedIn, { provides: Asker }>()('Workshop/SignedIn', {
 	error: NotAllowed,
@@ -56,7 +56,7 @@ const holds =
 			? role !== 'nobody'
 			: right !== MaySeeShelves || role === 'staff' || role === 'guest';
 
-const Records = recordsOf({ session: SignedIn, person: Asker, holds });
+export const Records = recordsOf({ session: SignedIn, person: Asker, holds });
 
 const Shelf = Schema.Struct({
 	id: Schema.String,
@@ -284,7 +284,6 @@ export class KeyMelted extends Domain.Event('KeyMelted', cut) {}
 
 const KeyRules = Records.Rules({
 	schema: Key,
-	sees: ({ role }) => (role === 'staff' ? {} : { spare: false }),
 	access: { label: { readOnly: ({ values }) => (values.label ?? '') !== '' } }
 });
 
@@ -319,6 +318,7 @@ export class KeyRing extends Domain.Aggregate('Key', {
 class Keys extends Records.Resource('Keys', {
 	from: Records.ByHand({
 		...KeyRules,
+		sees: ({ role }) => (role === 'staff' ? {} : { spare: false }),
 		aggregate: KeyRing,
 		record: ({ made }) => made,
 		removedBy: ['KeyMelted'],
