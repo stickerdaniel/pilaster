@@ -126,6 +126,20 @@ test('a name the rule of another resource hides is no label and no search hit', 
 		})
 	));
 
+test('the right to the list alone tells the number of records and nothing from one', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, as } = yield* stocked();
+			const label = yield* ada.client.CreateLabel({ id: 'l', name: 'urgent' });
+			const { client } = yield* as('pia');
+			expect(yield* client.LabelCount(everything, { atLeast: label })).toBe(1);
+			const labels = { ...everything, sort: { by: 'id', descending: false }, take: 25 } as const;
+			expect(yield* tagOf(client.LabelPage({ ...labels, after: null }))).toBe('NotAllowed');
+			expect(yield* tagOf(client.LabelLastPage(labels))).toBe('NotAllowed');
+			expect(yield* tagOf(client.LabelDetails({ id: 'l' }))).toBe('NotAllowed');
+		})
+	));
+
 test('without the right to a resource its names are no label, no search hit and no choice', () =>
 	run(
 		Effect.gen(function* () {
