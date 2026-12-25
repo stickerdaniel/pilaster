@@ -93,37 +93,62 @@ export const kitOf = (setup: Setup, resource: AnyResource) => {
 			? accessOf(resource as never, id as never, { person: personOf(person), values } as never)
 			: 'open';
 
-	const veilOf = (person: string, states: readonly object[]) => {
+	const isWhole = Schema.is(Schema.toType(schema));
+	const isRecord = (value: object) => {
+		const keys = Object.keys(value);
+		return isWhole(value) || (keys.length > 0 && keys.every((key) => key in schema.fields));
+	};
+	const recordsIn = (value: unknown, above: readonly unknown[] = []): readonly object[] => {
+		if (typeof value !== 'object' || value === null || above.includes(value)) return [];
+		const inner = Object.values(value).flatMap((each) => recordsIn(each, [...above, value]));
+		return isRecord(value) ? [value, ...inner] : inner;
+	};
+
+	const veilOf = (person: string, states: readonly object[], refusal?: object) => {
+		const told = recordsIn(refusal).map((record) => ({ ...states.at(-1), ...record }));
+		const known = [...states, ...told];
 		const words = new Map(
 			Object.keys(resource.access)
-				.filter((id) => states.some((record) => access(id, person, valuesOf(record)) === 'hidden'))
+				.filter((id) => known.some((record) => access(id, person, valuesOf(record)) === 'hidden'))
 				.map((id) => [id, withArticle(field(id).title.toLowerCase())])
 		);
 		let lacks = false;
+		const over = <Value>(value: Value): Value => {
+			if (recordsIn(value).length === 0) return value;
+			if (Array.isArray(value)) return value.map(over) as Value;
+			const seen = Object.create(Object.getPrototypeOf(value));
+			for (const [key, inner] of Object.entries(value as object))
+				Object.defineProperty(seen, key, {
+					value: over(inner),
+					enumerable: true,
+					configurable: true
+				});
+			if (!isRecord(value as object)) return seen;
+			for (const [id, word] of words) {
+				const fits = Schema.is(Schema.toType(field(id).schema))(word);
+				Object.defineProperty(seen, id, {
+					get: () => {
+						if (!fits) lacks = true;
+						return fits ? word : undefined;
+					}
+				});
+			}
+			return seen;
+		};
 		return {
 			label: (id: string, label: string) => words.get(id) ?? label,
-			over: (record: object) => {
-				const seen = { ...record };
-				for (const [id, word] of words) {
-					const fits = Schema.is(Schema.toType(field(id).schema))(word);
-					Object.defineProperty(seen, id, {
-						get: () => {
-							if (!fits) lacks = true;
-							return fits ? word : undefined;
-						}
-					});
-				}
-				return seen;
-			},
+			over,
 			told: (write: () => string, otherwise: string) => {
-				lacks = false;
+				const lacked = lacks;
 				let text = '';
 				try {
 					text = write();
 				} catch (failure) {
 					if (!lacks) throw failure;
 				}
-				if (lacks) return otherwise;
+				const isOtherwise = lacks;
+				lacks = lacked;
+				if (isOtherwise) return otherwise;
 				return [...words.values()].some((word) => text.startsWith(word)) ? capital(text) : text;
 			}
 		};

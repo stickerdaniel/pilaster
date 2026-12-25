@@ -414,7 +414,8 @@ export const recordFormOf = (kit: Kit) => {
 				const now = current ? { ...newest?.record, ...current } : null;
 				const veil = kit.veilOf(
 					model.seen.person,
-					[row?.record, newest?.record, now].filter((state) => state != null)
+					[row?.record, newest?.record, now].filter((state) => state != null),
+					refused
 				);
 				const label = (field: string, id: string) =>
 					veil.label(
@@ -425,12 +426,7 @@ export const recordFormOf = (kit: Kit) => {
 								: undefined) ??
 							id
 					);
-				const seen = Object.entries(valuesOf(refused)).map(([key, value]) => [
-					key,
-					current && value === current ? veil.over(current) : value
-				]);
-				const told = current ? { ...refused, ...Object.fromEntries(seen) } : refused;
-				const problems = problemsOf(action, told, { label }).map(({ at, text }) => ({
+				const problems = problemsOf(action, veil.over(refused), { label }).map(({ at, text }) => ({
 					inputs: at.filter(isOpen),
 					message: veil.told(
 						text,

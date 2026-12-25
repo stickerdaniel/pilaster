@@ -7,7 +7,7 @@ import type { Person } from '../directory.ts';
 import { generateFixtures } from '../fixtures.ts';
 import { button, surface, visit } from '../testing/app.ts';
 import { startDemo } from '../testing/server.ts';
-import { Bookings } from './Bookings.ts';
+import { Bookings, Edit } from './Bookings.ts';
 import { period, toInput } from './format.ts';
 
 const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
@@ -15,7 +15,12 @@ const few = { ...set, bookings: set.bookings.slice(0, 8) };
 vi.setConfig({ testTimeout: 60_000 });
 
 const { access } = Bookings;
-afterEach(() => void Object.assign(Bookings, { access }));
+const changedMeanwhile: { readonly current?: unknown } = Edit.refusals['ChangedMeanwhile'] ?? {};
+const { current } = changedMeanwhile;
+afterEach(() => {
+	Object.assign(Bookings, { access });
+	Object.assign(changedMeanwhile, { current });
+});
 
 const booking = few.bookings.find(({ status }) => status === 'confirmed') as Booking;
 const nameIn = (all: ReadonlyArray<{ readonly id: string; readonly name: string }>, id = '') =>
@@ -112,5 +117,29 @@ test.each([
 		yield* session.answered;
 		const alerts = session.root.all(HtmlLocator.role('alert')).map(Locator.textOf);
 		expect(alerts[0]).toBe(sentence);
+	}).pipe(Effect.scoped, Effect.runPromise)
+);
+
+test.each([
+	['the whole booking again', ({ booking }: { booking: Booking }) => ({ ...booking })],
+	['a part of it', ({ booking }: { booking: Booking }) => ({ end: booking.end })],
+	['nothing', () => undefined]
+])('a refusal tells no hidden start when its rule gives %s as the current state', (_, current) =>
+	Effect.gen(function* () {
+		Object.assign(Bookings, { access: { start: asViewer } });
+		Object.assign(changedMeanwhile, { current });
+		const { url, client } = yield* startDemo(few);
+		const session = yield* visit(url, { person: '5', url: `/bookings/${shared.id}/edit` });
+		yield* session.answered;
+		yield* typesEnd(session);
+		const { id: bookingId, roomId, revision } = shared;
+		const changes = { end: shared.end + 60_000 };
+		yield* client.ChangeBooking({ bookingId, roomId, revision, changes });
+		yield* session.click(button('Save'));
+		yield* session.answered;
+		const alerts = session.root.all(HtmlLocator.role('alert')).map(Locator.textOf);
+		expect(alerts).toEqual([
+			'This booking has changed, and some of its details are hidden from you.'
+		]);
 	}).pipe(Effect.scoped, Effect.runPromise)
 );
