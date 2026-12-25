@@ -192,6 +192,7 @@ class PackOrder extends Domain.Command('PackOrder', {
 		id: Schema.String,
 		title: Schema.NullOr(Schema.String),
 		wrap: Schema.String,
+		cost: Schema.optionalKey(Schema.Int),
 		boxes: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(3)))
 	},
 	events: [OrderPacked],
@@ -210,7 +211,7 @@ class OrderRecord extends Records.Aggregate('Order', {
 		note: { readOnly: ({ values }) => (values.cost ?? 0) > 100 }
 	},
 	commands: [PackOrder],
-	decide: { PackOrder: (_, { title, wrap, boxes }) => ({ title, wrap, boxes }) }
+	decide: { PackOrder: (_, packed) => Struct.omit(packed, ['id']) }
 }) {}
 
 const Pack = Admin.Action('Pack', {

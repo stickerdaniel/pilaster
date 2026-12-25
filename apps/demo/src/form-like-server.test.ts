@@ -149,6 +149,24 @@ test('an own action starts with the defaults of its inputs, and leaves an untouc
 		yield* session.expect(input('Boxes')).toHaveValue('5');
 	}).pipe(Effect.scoped, Effect.runPromise));
 
+test('an own action asks again for a stored value that its input cannot empty', () =>
+	Effect.gen(function* () {
+		const { client, visit, order, stocked } = yield* opened;
+		yield* stocked({ cost: 50 });
+		const session = yield* visit('/orders/bread');
+		yield* session.press('Pack');
+		yield* session.type(input('Cost'), '');
+		yield* session.submit('Pack order');
+		yield* session.expect(within(Locator.text('Enter a cost.'))).toExist();
+		expect(yield* order).toMatchObject({ cost: 50, revision: 1 });
+		yield* client.CreateOrder({ ...plain, id: 'cake' });
+		const other = yield* visit('/orders/cake');
+		yield* other.press('Pack');
+		yield* other.type(input('Cost (optional)'), '');
+		yield* other.submit('Pack order');
+		yield* other.expect(surface).toBeAbsent();
+	}).pipe(Effect.scoped, Effect.runPromise));
+
 test('the answer for a record names a field that a hidden value locks, and the form locks it', () =>
 	Effect.gen(function* () {
 		const { client, visit, stocked } = yield* opened;

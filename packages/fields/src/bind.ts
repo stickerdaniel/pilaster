@@ -48,6 +48,7 @@ interface Entry<Msg> extends Note {
 	readonly form?: string;
 	readonly drafts: Drafts;
 	readonly label?: string | undefined;
+	readonly optional?: boolean;
 	readonly readOnly?: boolean;
 	readonly busy?: boolean;
 	readonly autofocus?: boolean;
@@ -191,13 +192,22 @@ export const bindField = <Value>(
 		textOf,
 		input: (
 			h,
-			{ drafts, label = '', readOnly = false, busy = false, autofocus = false, form = '', ...entry }
+			{
+				drafts,
+				label = '',
+				optional = field.optional,
+				readOnly = false,
+				busy = false,
+				autofocus = false,
+				form = '',
+				...entry
+			}
 		) => {
 			const draft = drafts[field.id] ?? '';
 			return type.input(h, {
 				...entry,
 				...followed(drafts),
-				field,
+				field: { ...field, optional },
 				resource,
 				form,
 				draft,

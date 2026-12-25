@@ -143,9 +143,9 @@ export const recordFormOf = (kit: Kit) => {
 
 	const viewOf = (model: FormModel) => {
 		const action = actionIn(model);
-		const entries = action ? entriesOf(kit, action) : [];
 		const record = model.row?.record ?? null;
 		const states = [model.newest, model.row].flatMap((state) => state ?? []);
+		const entries = action ? entriesOf(kit, action, states[0]?.record) : [];
 		const found = accessIn(kit, entries, model.drafts, model.seen.person, model.row, model.newest);
 		const access = found.now;
 		const open = openIn(entries, access);
@@ -630,7 +630,7 @@ export const recordFormOf = (kit: Kit) => {
 				...Object.fromEntries(locked.map(({ field: { id } }) => [id, stored[id]]))
 			};
 
-			const inputs = visible.map(({ field }, index) => {
+			const inputs = visible.map(({ field, optional }, index) => {
 				const { id } = field;
 				const isLost = lost.includes(id);
 				const problem = isLost
@@ -642,6 +642,7 @@ export const recordFormOf = (kit: Kit) => {
 					form: `${seen.action} ${seen.turn}`,
 					drafts,
 					label: labels[id],
+					optional,
 					readOnly: access.get(id) !== 'open',
 					busy,
 					autofocus: firstOpen > 0 && index === firstOpen,

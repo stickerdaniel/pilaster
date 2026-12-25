@@ -1,5 +1,6 @@
 import * as Schema from 'effect/Schema';
 import {
+	acceptsNull,
 	foreseenIn,
 	initialOf,
 	strictest,
@@ -22,23 +23,33 @@ export interface Problem {
 export interface Entry {
 	readonly field: AnyBoundField;
 	readonly asked: boolean;
+	readonly optional: boolean;
 	readonly mayBeLeftOut: boolean;
 	readonly group: Input['group'];
 }
 
-export const entriesOf = (kit: Kit, action: AnyAction): readonly Entry[] => {
+export const entriesOf = (
+	kit: Kit,
+	action: AnyAction,
+	record: object | null = null
+): readonly Entry[] => {
 	const inputs = kit.inputs(action);
+	const stored = valuesOf(record ?? {});
+	const isKept = ({ id, draft, parse, schema }: AnyBoundField) =>
+		draft(stored[id] as never) !== '' && parse('') === undefined && !acceptsNull(schema);
 	const shown = action.shows.filter((id) => !(id in inputs));
 	return [
 		...shown.map((id) => ({
 			field: kit.field(id),
 			asked: false,
+			optional: false,
 			mayBeLeftOut: true,
 			group: undefined
 		})),
 		...Object.values(inputs).map((field) => {
 			const { mayBeLeftOut, group } = field as unknown as Input;
-			return { field, asked: true, mayBeLeftOut, group };
+			const optional = field.optional && !(mayBeLeftOut && isKept(field));
+			return { field, asked: true, optional, mayBeLeftOut, group };
 		})
 	];
 };
@@ -205,8 +216,8 @@ export const problemsIn = (
 ): readonly Problem[] => {
 	const typed = Object.fromEntries(open.map((entry) => [entry.field.id, parsed(entry, drafts)]));
 	const own = open.flatMap((entry): readonly Problem[] => {
-		const { field } = entry;
-		const { id, optional } = field;
+		const { field, optional } = entry;
+		const { id } = field;
 		if (!isEmpty(entry, drafts))
 			return typed[id] === undefined ? [{ inputs: [id], message: field.invalid }] : [];
 		const waits = field.followed(drafts).waitsFor !== undefined;
