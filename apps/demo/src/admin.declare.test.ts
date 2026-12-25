@@ -23,7 +23,7 @@ class CloseRoom extends Domain.Command('CloseRoom', {
 class OpenRoom extends Domain.Command('OpenRoom', { middleware: [ActingPerson], ...roomInput }) {}
 class RoomPage extends Domain.Query('RoomPage', { middleware: [MayList, MayOpen] }) {}
 class RoomCount extends Domain.Query('RoomCount', { middleware: [MayList] }) {}
-class RoomLastPage extends Domain.Query('RoomLastPage', { middleware: [MayList] }) {}
+class RoomLastPage extends Domain.Query('RoomLastPage', { middleware: [MayList, MayOpen] }) {}
 class RoomRecord extends Domain.Query('RoomRecord', { middleware: [MayOpen] }) {}
 class Unguarded extends Domain.Query('Unguarded', {}) {}
 
@@ -158,6 +158,15 @@ test.each<[string, () => unknown, string]>([
 			Admin.Resource('Rooms', {
 				...rooms,
 				reads: { ...roomReads, list: yes ? RoomCount : RoomPage }
+			}),
+		'RoomCount does not carry the right Demo/MayOpen'
+	],
+	[
+		'a last page that the record right does not guard',
+		() =>
+			Admin.Resource('Rooms', {
+				...rooms,
+				reads: { ...roomReads, lastPage: yes ? RoomCount : RoomPage }
 			}),
 		'RoomCount does not carry the right Demo/MayOpen'
 	],

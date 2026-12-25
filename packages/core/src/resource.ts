@@ -64,7 +64,7 @@ interface Reads {
 const NEEDS = {
 	list: ['list', 'record'],
 	total: ['list'],
-	lastPage: ['list'],
+	lastPage: ['list', 'record'],
 	record: ['record'],
 	available: ['list'],
 	choices: ['record']

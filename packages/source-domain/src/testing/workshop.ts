@@ -96,7 +96,7 @@ class Brands extends Records.Resource('Brands', {
 }) {}
 class Labels extends Records.Resource('Labels', {
 	from: LabelRecord,
-	right: MayBorrow,
+	right: { list: MayBorrow, record: MaySeeShelves },
 	title: 'name'
 }) {}
 

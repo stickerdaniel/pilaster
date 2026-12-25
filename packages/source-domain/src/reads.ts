@@ -174,7 +174,7 @@ export const queriesOf = <
 			`${name}LastPage` as `${N}LastPage`,
 			define(
 				{
-					middleware: forTotals,
+					middleware: forList,
 					input: sorted,
 					success: Cursor,
 					rejects: [FieldUnseen] as const

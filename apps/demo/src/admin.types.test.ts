@@ -26,7 +26,7 @@ class MayList extends RpcMiddleware.Service<MayList>()('Demo/MayList') {}
 class MayOpen extends RpcMiddleware.Service<MayOpen>()('Demo/MayOpen') {}
 class RoomPage extends Domain.Query('RoomPage', { middleware: [MayList, MayOpen] }) {}
 class RoomCount extends Domain.Query('RoomCount', { middleware: [MayList] }) {}
-class RoomLastPage extends Domain.Query('RoomLastPage', { middleware: [MayList] }) {}
+class RoomLastPage extends Domain.Query('RoomLastPage', { middleware: [MayList, MayOpen] }) {}
 class RoomRecord extends Domain.Query('RoomRecord', { middleware: [MayOpen] }) {}
 class RoomActions extends Domain.Query('RoomActions', { middleware: [MayList] }) {}
 class RoomChoices extends Domain.Query('RoomChoices', { middleware: [MayOpen] }) {}
@@ -409,6 +409,7 @@ const CASES: readonly Case[] = [
 	unguarded('list', 'RoomPage', 'RoomCount', 'MayOpen'),
 	unguarded('total', 'RoomCount', 'RoomRecord', 'MayList'),
 	unguarded('lastPage', 'RoomLastPage', 'RoomRecord', 'MayList'),
+	unguarded('lastPage', 'RoomLastPage', 'RoomCount', 'MayOpen'),
 	unguarded('record', 'RoomRecord', 'RoomCount', 'MayOpen'),
 	unguarded('available', 'RoomActions', 'RoomRecord', 'MayList'),
 	unguarded('choices', 'RoomChoices', 'RoomCount', 'MayOpen'),
@@ -424,14 +425,13 @@ const CASES: readonly Case[] = [
 		change: ['choices: RoomChoices', 'choises: RoomChoices'],
 		message: 'A resource has no read named choises'
 	},
-	{
-		name: 'a refused list names a right it does not need',
+	...['list', 'lastPage'].map((call) => ({
+		name: `a refused ${call} names a right it does not need`,
 		valid: DENIED,
-		change: ["'list'> = 'Demo/MayList'", "'list'> = 'Demo/MayManage'"],
+		change: [`'${call}'> = 'Demo/MayList'`, `'${call}'> = 'Demo/MayManage'`] as const,
 		message: `'"Demo/MayManage"' is not assignable to type '"Demo/MayList" | "Demo/MayOpen"'`
-	},
+	})),
 	misnamed('total', 'Demo/MayList', 'Demo/MayOpen'),
-	misnamed('lastPage', 'Demo/MayList', 'Demo/MayOpen'),
 	misnamed('get', 'Demo/MayOpen', 'Demo/MayList'),
 	misnamed('choices', 'Demo/MayOpen', 'Demo/MayList'),
 	{
