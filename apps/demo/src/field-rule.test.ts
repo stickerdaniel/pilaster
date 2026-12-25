@@ -46,27 +46,34 @@ test('an edit opens a field only when the stored and the typed values both do', 
 
 const task = { id: 'paint', title: 'Paint', done: false, note: 'White', hours: 10 };
 
-test('their value for a reference that the person may not see brings no name of the old one', () =>
-	Effect.gen(function* () {
-		const { client, open } = yield* openBoard;
-		yield* client.CreatePlace({ id: 'lab', name: 'The lab', secret: false });
-		yield* client.CreatePlace({ id: 'attic', name: 'The attic', secret: false });
-		yield* client.CreatePlace({ id: 'vault', name: 'The vault', secret: true });
-		const made = yield* client.CreateTask({ ...task, placeId: 'lab' });
-		yield* client.TaskDetails({ id: 'paint' }, { atLeast: made });
-		const session = yield* open('/repairs/paint/edit', GUEST);
-		const place = HtmlLocator.role('combobox', { name: 'Place (optional)' });
-		yield* session.answered;
-		yield* session.expect(place).toHaveText('The lab');
-		yield* session.click(place);
-		yield* session.click(HtmlLocator.role('option', { name: 'The attic' }));
-		yield* client.UpdateTask({ id: 'paint', revision: 1, changes: { placeId: 'vault' } });
-		yield* session.click(button('Save'));
-		yield* session.answered;
-		yield* session.click(button('Use their value for place'));
-		yield* session.answered;
-		yield* session.expect(place).toHaveText('vault');
-	}).pipe(Effect.scoped, Effect.runPromise));
+test.each([
+	['reads the record again', false],
+	['cannot read the record again', true]
+])(
+	'their value for a reference that the person may not see brings no old name to a page that %s',
+	(_, isCut) =>
+		Effect.gen(function* () {
+			const { client, cutReads, open } = yield* openBoard;
+			yield* client.CreatePlace({ id: 'lab', name: 'The lab', secret: false });
+			yield* client.CreatePlace({ id: 'attic', name: 'The attic', secret: false });
+			yield* client.CreatePlace({ id: 'vault', name: 'The vault', secret: true });
+			const made = yield* client.CreateTask({ ...task, placeId: 'lab' });
+			yield* client.TaskDetails({ id: 'paint' }, { atLeast: made });
+			const session = yield* open('/repairs/paint/edit', GUEST);
+			const place = HtmlLocator.role('combobox', { name: 'Place (optional)' });
+			yield* session.answered;
+			yield* session.expect(place).toHaveText('The lab');
+			yield* session.click(place);
+			yield* session.click(HtmlLocator.role('option', { name: 'The attic' }));
+			yield* client.UpdateTask({ id: 'paint', revision: 1, changes: { placeId: 'vault' } });
+			if (isCut) yield* cutReads;
+			yield* session.click(button('Save'));
+			yield* session.progressed;
+			yield* session.click(button('Use their value for place'));
+			yield* session.progressed;
+			yield* session.expect(place).toHaveText('vault');
+		}).pipe(Effect.scoped, Effect.runPromise)
+);
 
 test.each([
 	['a message beside a record', refusals.stuck, 'It waits for paint.'],

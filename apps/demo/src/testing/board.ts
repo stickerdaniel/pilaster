@@ -2,6 +2,7 @@ import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Schema from 'effect/Schema';
+import * as Struct from 'effect/Struct';
 import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
 import { connect, RecordMissing, RecordStore, snapshotOf } from '#repo/source-domain';
@@ -144,16 +145,32 @@ export const openBoard = Effect.gen(function* () {
 		board.layer,
 		Layer.unwrap(Effect.map(Caller, ({ token }) => inProcess.pipe(Layer.provide(carry(token)))))
 	);
+	let isCut = false;
 	const views = pagesOf(BoardAdmin, {
 		title: 'Board',
 		fieldTypes,
 		sources: Layer.mergeAll(
-			Layer.effect(queriesOf(Tasks).Source, board.source(Tasks)),
+			Layer.effect(
+				queriesOf(Tasks).Source,
+				Effect.map(board.source(Tasks), (source) => ({
+					...Struct.omit(source, ['watch']),
+					get: (id: string) =>
+						Effect.suspend(() =>
+							isCut ? Effect.fail({ _tag: 'Unknown' as const }) : source.get(id)
+						)
+				}))
+			),
 			Layer.effect(queriesOf(Places).Source, board.source(Places))
 		).pipe(Layer.provide(connected)),
 		person: personWith,
 		holds,
 		account: ({ name }) => ({ name, detail: '' })
 	});
-	return { client, open: (url: string, person = OFFICE) => visit('', { url, person, views }) };
+	return {
+		client,
+		cutReads: Effect.sync(() => {
+			isCut = true;
+		}),
+		open: (url: string, person = OFFICE) => visit('', { url, person, views })
+	};
 });
