@@ -167,7 +167,8 @@ export const resourceWith =
 			update,
 			actions,
 			person: setup.person,
-			access: origin.sighted.access
+			access: origin.sighted.access,
+			checks: origin.checks
 		} as never) as unknown as ResourceClass<
 			Name,
 			S,

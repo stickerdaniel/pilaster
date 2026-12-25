@@ -26,6 +26,7 @@ import {
 	entriesOf,
 	lockedIn,
 	mayComeIn,
+	misfitsIn,
 	openIn,
 	problemsIn,
 	sentIn,
@@ -156,6 +157,7 @@ export const recordFormOf = (kit: Kit) => {
 		return {
 			action,
 			entries,
+			found,
 			access,
 			open,
 			missing: entries.filter(({ field: { id } }) => id in locked && locked[id] === undefined),
@@ -417,7 +419,7 @@ export const recordFormOf = (kit: Kit) => {
 
 	const submit = ($: Step, model: FormModel) => {
 		if (model.waiting.length > 0) return $.set({ ...model, submits: true });
-		const { action, open, missing, typed, changed, lost } = viewOf(model);
+		const { action, entries, found, open, missing, typed, changed, lost } = viewOf(model);
 		if (!action) return $.set(model);
 		const problems = problemsIn(action, open, model.drafts);
 		if (missing.length > 0) return $.set({ ...model, submits: false, named: true, problems });
@@ -427,6 +429,15 @@ export const recordFormOf = (kit: Kit) => {
 			return $.set({ ...model, submits: false, told: lost });
 		if (problems.length > 0) return $.set({ ...model, submits: false, problems });
 		if (isEmpty) return $.set({ ...model, submits: false }).emit(FormEvents.Closed());
+		const misfits = isForm(action)
+			? misfitsIn(kit, entries, model.drafts, found, model.newest?.record ?? null)
+			: [];
+		const named = misfits.filter(({ inputs }) => inputs.length > 0);
+		if (named.length > 0) return $.set({ ...model, submits: false, problems: named });
+		if (misfits.length > 0) {
+			const reasons = misfits.map(({ message }) => message).join(' ');
+			return $.set(refuse({ ...model, submits: false }, reasons));
+		}
 		return $.set({ ...model, submits: false, problems, run: Run.Sending() }).run(
 			queries.RunAction.make({
 				action: action.actionName,

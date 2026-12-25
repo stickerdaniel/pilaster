@@ -2,7 +2,7 @@ import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import { beforeAll, describe, expect, test } from 'vitest';
-import { FieldClosed, RecordMissing, snapshotOf } from '#repo/source-domain';
+import { FieldClosed, RecordMissing, RecordUnfit, snapshotOf } from '#repo/source-domain';
 import { ActingPerson, MayChangeRooms, MayOpenRooms } from './acting.ts';
 import { Room } from './directory.ts';
 import { Records } from './records.ts';
@@ -421,14 +421,23 @@ test('an own command that takes a field with an access rule needs the rejection 
 	expect(declared([RecordMissing, FieldClosed], twice)).toThrow('StampThing takes name twice');
 });
 
-test('a check on the whole record is refused, because the aggregate would not ask it', () => {
-	const Trip = Schema.Struct({ id: Schema.String, from: Schema.Int, to: Schema.Int });
-	const Checked = Trip.check(Schema.makeFilter(({ from, to }) => from < to));
-	class OfTrip extends Schema.Class<OfTrip>('OfTrip')(Trip) {}
-	class OfChecked extends Schema.Class<OfChecked>('OfChecked')(Checked) {}
-	const declared = (schema: typeof Trip | typeof OfTrip) => () =>
-		Records.Aggregate('Trip', { schema, right: MayOpenRooms });
-	for (const schema of [Checked, OfChecked])
-		expect(declared(schema)).toThrow('The schema has a check on the whole record');
-	expect(declared(OfTrip)).not.toThrow();
-});
+test.each(['a struct', 'a class'])(
+	'an own command needs the rejection for the check on the whole record of %s',
+	(kind) => {
+		const Trip = Schema.Struct({ id: Schema.String, from: Schema.Int, to: Schema.Int });
+		const Checked = Trip.check(Schema.makeFilter(({ from, to }) => from < to));
+		class OfChecked extends Schema.Class<OfChecked>('OfChecked')(Checked) {}
+		const schema: typeof Trip | typeof OfChecked = kind === 'a class' ? OfChecked : Checked;
+		const declared = (rejects: readonly Schema.Constraint[]) => () =>
+			Records.Aggregate('Trip', {
+				schema,
+				right: MayOpenRooms,
+				commands: [stamping({ rejects }, stamped('TripStamped', snapshotOf(schema)))],
+				decide: rules
+			} as never);
+		expect(declared([RecordMissing])).toThrow(
+			'StampThing may store values that the check on the whole record refuses, so it needs the rejection RecordUnfit'
+		);
+		expect(declared([RecordMissing, RecordUnfit])).not.toThrow();
+	}
+);

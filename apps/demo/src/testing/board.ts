@@ -12,6 +12,7 @@ import {
 	RecordArchived,
 	RecordMissing,
 	RecordStore,
+	RecordUnfit,
 	snapshotOf
 } from '#repo/source-domain';
 import { Caller, pagesOf, queriesOf } from '#repo/ui';
@@ -230,22 +231,91 @@ export class Orders extends Records.Resource('Orders', {
 	actions: [Pack]
 }) {}
 
+export const tripChecks = { current: true };
+
+const Trip = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	note: Schema.String,
+	from: Schema.Int,
+	to: Schema.Int,
+	budget: Schema.NullOr(Schema.Int),
+	spent: Schema.Int
+}).check(
+	Schema.makeFilter(
+		({ from, to }) =>
+			!tripChecks.current || from < to || { path: ['to'], issue: 'A trip ends after it starts.' }
+	),
+	Schema.makeFilter(
+		({ name, note }) => name === '' || name !== note || 'The note says more than the name.'
+	),
+	Schema.makeFilter(
+		({ budget, spent }) =>
+			budget === null ||
+			spent <= budget || { path: ['spent'], issue: `The budget is ${budget} coins.` }
+	)
+);
+
+class TripExtended extends Domain.Event('TripExtended', snapshotOf(Trip)) {}
+class ExtendTrip extends Domain.Command('ExtendTrip', {
+	middleware: [ActingPerson, MayOpenRooms],
+	input: { id: Schema.String, days: Schema.Int },
+	events: [TripExtended],
+	rejects: [RecordMissing, RecordUnfit]
+}) {}
+
+class TripRecord extends Records.Aggregate('Trip', {
+	schema: Trip,
+	right: MayOpenRooms,
+	access: { budget: { hidden: outsideOffice }, from: { readOnly: outsideOffice } },
+	commands: [ExtendTrip],
+	decide: { ExtendTrip: ({ to }, { days }) => ({ to: to + days }) }
+}) {}
+
+const Extend = Admin.Action('Extend', {
+	command: ExtendTrip,
+	right: MayOpenRooms,
+	on: TripRecord.schema,
+	title: 'Extend',
+	submit: 'Extend trip',
+	given: { id: 'id' }
+});
+
+class Trips extends Records.Resource('Trips', {
+	from: TripRecord,
+	right: MayOpenRooms,
+	title: 'name',
+	actions: [Extend]
+}) {}
+
 class Board extends Domain.Model('Board', {
-	aggregates: [TaskRecord, PlaceRecord, WishRecord, OrderRecord],
-	views: [...Tasks.views, ...Places.views, ...Wishes.views, ...Orders.views],
-	projections: [Tasks.projection, Places.projection, Wishes.projection, Orders.projection],
-	queries: [...Tasks.queries, ...Places.queries, ...Wishes.queries, ...Orders.queries]
+	aggregates: [TaskRecord, PlaceRecord, WishRecord, OrderRecord, TripRecord],
+	views: [...Tasks.views, ...Places.views, ...Wishes.views, ...Orders.views, ...Trips.views],
+	projections: [
+		Tasks.projection,
+		Places.projection,
+		Wishes.projection,
+		Orders.projection,
+		Trips.projection
+	],
+	queries: [
+		...Tasks.queries,
+		...Places.queries,
+		...Wishes.queries,
+		...Orders.queries,
+		...Trips.queries
+	]
 }) {}
 class BoardApi extends Domain.Api('BoardApi', { model: Board }) {}
 class BoardAdmin extends Admin.Panel('BoardAdmin', {
 	serves: BoardApi,
-	resources: [Tasks, Places, Wishes, Orders]
+	resources: [Tasks, Places, Wishes, Orders, Trips]
 }) {}
 
 const board = connect(BoardApi);
 
 const server = Board.layer(
-	Layer.mergeAll(Tasks.layer, Places.layer, Wishes.layer, Orders.layer)
+	Layer.mergeAll(Tasks.layer, Places.layer, Wishes.layer, Orders.layer, Trips.layer)
 ).pipe(
 	Layer.provide(Domain.InMemory),
 	Layer.provideMerge(GuardsLive),
@@ -274,6 +344,7 @@ export const openBoard = Effect.gen(function* () {
 		Layer.unwrap(Effect.map(Caller, ({ token }) => inProcess.pipe(Layer.provide(carry(token)))))
 	);
 	let isCut = false;
+	const sent: string[] = [];
 	const views = pagesOf(BoardAdmin, {
 		title: 'Board',
 		fieldTypes,
@@ -293,6 +364,17 @@ export const openBoard = Effect.gen(function* () {
 			Layer.effect(
 				queriesOf(Orders).Source,
 				Effect.map(board.source(Orders), Struct.omit(['watch']))
+			),
+			Layer.effect(
+				queriesOf(Trips).Source,
+				Effect.map(board.source(Trips), (source): Admin.Source<typeof Trips> => ({
+					...source,
+					run: (action, input, options) =>
+						Effect.suspend(() => {
+							sent.push(action.actionName);
+							return source.run(action, input, options);
+						})
+				}))
 			)
 		).pipe(Layer.provide(connected)),
 		person: personWith,
@@ -301,6 +383,7 @@ export const openBoard = Effect.gen(function* () {
 	});
 	return {
 		client,
+		sent,
 		cutReads: Effect.sync(() => {
 			isCut = true;
 		}),

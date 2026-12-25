@@ -11,6 +11,11 @@ export class RecordOutOfSight extends Domain.Rejection('RecordOutOfSight', {
 	fields: Schema.Array(Schema.String)
 }) {}
 export class FieldClosed extends Domain.Rejection('FieldClosed', { field: Schema.String }) {}
+export class RecordUnfit extends Domain.Rejection('RecordUnfit', {
+	problems: Schema.Array(
+		Schema.Struct({ fields: Schema.Array(Schema.String), text: Schema.NullOr(Schema.String) })
+	)
+}) {}
 export class FieldUnseen extends Domain.Rejection('FieldUnseen', { field: Schema.String }) {}
 export class RecordHidden extends Domain.Rejection('RecordHidden') {}
 

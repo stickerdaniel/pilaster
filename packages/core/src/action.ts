@@ -3,7 +3,6 @@ import { memoize } from 'effect/Function';
 import type * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
-import * as SchemaIssue from 'effect/SchemaIssue';
 import * as Struct from 'effect/Struct';
 import type { UnionToIntersection } from 'effect/Types';
 import { declare, refuse, repeatedIn } from './declare.ts';
@@ -16,6 +15,7 @@ import {
 	outlineOf,
 	type Field
 } from './field.ts';
+import { readIssues } from './check.ts';
 import type { FieldOf, Label, RecordOf, RecordSchema } from './record.ts';
 import { checkCarries, type Carries, type Command, type Right } from './right.ts';
 import type { Shape } from './shape.ts';
@@ -238,16 +238,6 @@ const groupIn = ({ fields, schema, members = [] }: Holding): Schema.Struct.Field
 	const [only, ...others] = schema ? [schema] : members.filter(({ ast }) => !isEmpty(ast));
 	return fields ?? (only && others.length === 0 ? groupIn(only) : undefined);
 };
-
-const readIssues = SchemaIssue.makeFormatterStandardSchemaV1({
-	leafHook: () => '',
-	checkHook: ({ filter: { annotations } }) => {
-		if (typeof annotations?.message === 'string') return annotations.message;
-		const { expected } = annotations ?? {};
-		if (typeof expected !== 'string') return '';
-		return `Enter ${expected === 'an integer' ? 'a whole number' : expected}.`;
-	}
-});
 
 const askedOf = ({ command, given }: AnyAction) =>
 	Object.entries(command.fields).filter(([name]) => name !== '_tag' && !(name in given));

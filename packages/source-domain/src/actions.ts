@@ -5,7 +5,8 @@ import {
 	RecordExists,
 	RecordIdRefused,
 	RecordMissing,
-	RecordOutOfSight
+	RecordOutOfSight,
+	RecordUnfit
 } from './refusals.ts';
 
 type Refusals = Admin.AnyAction['refusals'];
@@ -18,12 +19,20 @@ export interface Written {
 	readonly Archive: Admin.Command;
 }
 
+interface Unfit {
+	readonly problems: ReadonlyArray<{
+		readonly fields: readonly string[];
+		readonly text: string | null;
+	}>;
+}
+
 interface Conflict {
 	readonly record: object;
 	readonly changes: ReadonlyArray<{ readonly field: string; readonly by?: string }>;
 }
 
 const SOMEBODY = 'Somebody';
+const UNSEEN = 'This does not fit with a value that you may not see.';
 const LONG = 80;
 
 const shortened = (text: string) =>
@@ -60,6 +69,11 @@ const refusalsFor = ({ one }: Admin.Noun): Refusals => ({
 		at: ({ fields }: { readonly fields: readonly string[] }) => fields,
 		text: () => `With this, you could not open the ${one} yourself any more.`
 	},
+	RecordUnfit: {
+		each: (unfit: Unfit) => unfit.problems.map((problem) => ({ ...unfit, problems: [problem] })),
+		at: ({ problems }: Unfit) => problems.flatMap(({ fields }) => fields),
+		text: ({ problems }: Unfit) => problems.map(({ text }) => text ?? UNSEEN).join(' ')
+	},
 	ChangedMeanwhile: {
 		current: ({ record }: Conflict) => record,
 		each: (conflict: Conflict) =>
@@ -86,7 +100,8 @@ const OURS: readonly unknown[] = [
 	RecordExists,
 	RecordIdRefused,
 	RecordMissing,
-	RecordOutOfSight
+	RecordOutOfSight,
+	RecordUnfit
 ];
 
 export const withTexts = <A extends Admin.AnyAction | undefined>(

@@ -100,7 +100,10 @@ const Tool = Schema.Struct({
 
 const Named = Schema.Struct({ id: Schema.String, name: Schema.String });
 class BrandRecord extends Records.Aggregate('Brand', { schema: Named, right: MayBorrow }) {}
-class LabelRecord extends Records.Aggregate('Label', { schema: Named, right: MayBorrow }) {}
+const Labelled = Named.check(
+	Schema.makeFilter(({ id, name }) => id !== name || 'The name says more than the ID.')
+);
+class LabelRecord extends Records.Aggregate('Label', { schema: Labelled, right: MayBorrow }) {}
 class Brands extends Records.Resource('Brands', {
 	from: BrandRecord,
 	right: MayBorrow,

@@ -9,6 +9,7 @@ import {
 	initialOf,
 	refuse,
 	unsetOf,
+	type Check,
 	type Mistake,
 	type RecordSchema
 } from '#repo/core';
@@ -33,9 +34,6 @@ const reservedMistake = <F extends string>(field: F) =>
 
 const changingMistake = <F extends string>(field: F) =>
 	`The field ${field} has a schema that changes its value on the way. Use the schema of the value that you keep, such as Schema.Trimmed for Schema.Trim` as const;
-
-const CHECK_MISTAKE =
-	'The schema has a check on the whole record, and the aggregate cannot ask it. Check each field on its own, or declare the aggregate by hand';
 
 const ID_MISTAKE = 'The field id is the key of the record, so the schema needs it as a text';
 
@@ -118,11 +116,7 @@ const isText = (schema: Schema.Constraint) => {
 	return kinds.every((kind) => kind === 'string') && !acceptsNull(schema);
 };
 
-const isChecked = (ast: SchemaAST.AST): boolean =>
-	ast.checks !== undefined || (SchemaAST.isDeclaration(ast) && ast.typeParameters.some(isChecked));
-
-const checkFlat = ({ ast, fields }: RecordSchema) => {
-	if (isChecked(ast)) refuse(CHECK_MISTAKE);
+const checkFlat = ({ fields }: RecordSchema) => {
 	if (!fields['id'] || !isText(fields['id'])) refuse(ID_MISTAKE);
 	for (const [field, schema] of Object.entries(fields)) {
 		if (Object.hasOwn(KEPT, field)) refuse(keptMistake(field));
@@ -134,6 +128,13 @@ const checkFlat = ({ ast, fields }: RecordSchema) => {
 		if (mistake) refuse(`The field ${field} ${mistake}`);
 	}
 };
+
+const checksIn = (ast: SchemaAST.AST): readonly Check[] => [
+	...(ast.checks ?? []),
+	...(SchemaAST.isDeclaration(ast) ? ast.typeParameters.flatMap(checksIn) : [])
+];
+
+export const checksOf = ({ ast }: RecordSchema) => checksIn(ast);
 
 export type Recorded<S extends RecordSchema> = Schema.Struct<
 	{ readonly [F in Exclude<keyof S['fields'], keyof Kept>]: S['fields'][F] } & Kept
