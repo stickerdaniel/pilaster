@@ -89,7 +89,11 @@ const open = <A extends Domain.Api.Any>(api: A) =>
 		const held = yield* Ref.make<readonly Receipt[]>([]);
 		const sending = yield* SubscriptionRef.make(0);
 		let shared = { form: '', answers: new Map<string, Fiber.Fiber<unknown, unknown>>() };
-		const callOf = (name: string) => client[name] as Call & { watch: Watch };
+		const callOf = (name: string) =>
+			client[name] ??
+			refuse(
+				`${api.apiName} does not serve ${name}. Add it to the model of ${api.apiName}, and to the names that this Api serves if it lists them.`
+			);
 
 		const ask = <Q extends Domain.Query.Any>(
 			query: Q,
@@ -97,8 +101,9 @@ const open = <A extends Domain.Api.Any>(api: A) =>
 			atLeast: readonly Receipt[] = []
 		) => {
 			const { rejects = [], waitsFor = [] } = query.definition;
+			const call = callOf(query.queryName);
 			const asked = Effect.flatMap(Ref.get(held), (own) =>
-				callOf(query.queryName)(input, waitsFor.length > 0 ? { atLeast: newest(own, atLeast) } : {})
+				call(input, waitsFor.length > 0 ? { atLeast: newest(own, atLeast) } : {})
 			);
 			return named(asked, { rejects, middleware: query.middleware }) as Effect.Effect<
 				Domain.Query.ResultOf<Q>,

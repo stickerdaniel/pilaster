@@ -4,9 +4,11 @@ import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import * as Schema from 'effect/Schema';
+import * as Stream from 'effect/Stream';
 import { expect, test } from 'vitest';
 import * as Admin from '#repo/core';
 import { connect } from './connect.ts';
+import type { MappingOf } from './source.ts';
 
 const RoomId = Schema.StringFromUriComponent.check(Schema.isMaxLength(5)).pipe(
 	Schema.brand('RoomId')
@@ -45,14 +47,15 @@ const Rooms = Admin.Resource('Rooms', {
 
 const house = connect(HouseApi);
 const rowOf = (record: typeof Room.Type) => ({ record, labels: {}, available: {} });
-const rooms = house.source(Rooms, {
+const mapping: MappingOf<typeof Rooms> = {
 	list: () => ({}),
 	total: () => ({}),
 	lastPage: () => ({}),
 	record: (roomId) => ({ roomId }),
 	row: rowOf,
 	found: (record) => ({ ...rowOf(record), removed: false, history: [] })
-});
+};
+const rooms = house.source(Rooms, mapping);
 
 const handlers = Layer.mergeAll(
 	RoomPage.toLayer(
@@ -85,4 +88,45 @@ test('the id of a listed record opens that record, also when it looks encoded', 
 
 test('an id the schema of the resource refuses answers like one nobody has', async () => {
 	expect(await opened(['none', 'too long'])).toEqual([null, null]);
+});
+
+class Painted extends Domain.Event('Painted') {}
+class PaintRoom extends Domain.Command('PaintRoom', { events: [Painted] }) {}
+class Painting extends Domain.Aggregate('Painting', {
+	id: Schema.String,
+	state: Schema.Null,
+	initial: null,
+	commands: [PaintRoom],
+	keyOf: () => 'one',
+	decide: { PaintRoom: () => [new Painted()] },
+	evolve: { Painted: () => null }
+}) {}
+class PaintLog extends Domain.View('PaintLog', {
+	from: [Painting],
+	key: Schema.String,
+	keyOf: { Painting: () => 'one' },
+	state: Schema.Null,
+	initial: null,
+	evolve: { Painting: () => null }
+}) {}
+class PaintCount extends Domain.Query('PaintCount', { success: Schema.Int }) {}
+
+const watched = house.source(Rooms, { ...mapping, watch: { view: PaintLog, state: () => null } });
+
+test.each<[string, Effect.Effect<unknown, unknown, Effect.Services<typeof rooms>>]>([
+	['PaintCount', house.ask(PaintCount as never, {} as never)],
+	[
+		'PaintRoom',
+		Effect.flatMap(rooms, ({ run }) =>
+			run({ command: PaintRoom } as never, {} as never, { commandId: 'one' })
+		)
+	],
+	[
+		'PaintLog',
+		Effect.flatMap(watched, ({ watch }) => (watch ? Stream.runDrain(watch('a b')) : Effect.void))
+	]
+])('a call of %s, which the Api does not serve, fails with what to do', async (name, call) => {
+	await expect(Effect.runPromise(Effect.provide(call, connected))).rejects.toThrow(
+		`HouseApi does not serve ${name}. Add it to the model of HouseApi, and to the names that this Api serves if it lists them.`
+	);
 });
