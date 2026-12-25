@@ -14,10 +14,12 @@ const linkOf = ({ target }: Event) =>
 
 const follow = (event: MouseEvent) => {
 	const link = linkOf(event);
-	if (!link || String(getSelection()) !== '') return;
-	if (event.ctrlKey || event.metaKey || event.shiftKey)
-		window.open(link.href, '_blank', 'noopener');
-	else link.click();
+	const selection = getSelection();
+	const wantsTab = event.ctrlKey || event.metaKey;
+	if (!link || (!wantsTab && String(selection) !== '')) return;
+	if (!wantsTab && !event.shiftKey) return link.click();
+	selection?.empty();
+	window.open(link.href, '_blank', 'noopener');
 };
 
 const pointed = Stream.callback<string | null>((queue) =>

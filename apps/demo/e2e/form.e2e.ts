@@ -50,6 +50,15 @@ const fill = async (page: Page, from: number) => {
 	await reason(page).fill('Quarterly review');
 };
 
+const typeParts = async (page: Page, browser: string, parts: readonly string[]) => {
+	const movesOnAfter = (part: string) =>
+		browser === 'firefox' || (browser === 'chromium' && part.length < 4);
+	for (const part of parts) {
+		await page.keyboard.type(part);
+		if (!movesOnAfter(part)) await page.keyboard.press('ArrowRight');
+	}
+};
+
 const expectFilled = async (page: Page, from: number) => {
 	await expect(picker(page, 'Room')).toHaveText(nameOf(set.rooms, target.roomId));
 	await expect(picker(page, 'Person')).toContainText(nameOf(set.persons, '2'));
@@ -80,14 +89,9 @@ test('the keyboard alone creates a booking', async ({ page, start: serve, browse
 		await expect(page.getByRole('option')).toHaveCount(0);
 		await expect(picker(page, name)).toBeFocused();
 	};
-	const movesOnAfter = (part: string) =>
-		browserName === 'firefox' || (browserName === 'chromium' && part.length < 4);
 	const typeTime = async (control: Locator, parts: readonly string[]) => {
 		await tabTo(control);
-		for (const part of parts) {
-			await keyboard.type(part);
-			if (!movesOnAfter(part)) await keyboard.press('ArrowRight');
-		}
+		await typeParts(page, browserName, parts);
 	};
 
 	await tabTo(button(page, 'New booking'));
@@ -606,11 +610,11 @@ test('one digit too many in the year keeps the form, and the corrected date is s
 	start: serve,
 	browserName
 }) => {
-	test.skip(browserName !== 'chromium', 'Only Chromium takes a fifth digit in the year');
+	test.skip(browserName === 'firefox', 'Firefox takes no fifth digit in the year');
 	await open(page, await serve(few), { path: `/bookings/${target.id}/edit` });
 	await reason(page).fill('Pitch rehearsal');
 	await end(page).click({ position: { x: 20, y: 10 } });
-	await page.keyboard.type('010420277');
+	await typeParts(page, browserName, ['01', '04', '20277']);
 	await button(page, 'Save').click();
 	await expect(page.getByRole('alert')).toHaveText('Enter a date with a four-digit year.');
 	await expect(end(page)).toBeFocused();

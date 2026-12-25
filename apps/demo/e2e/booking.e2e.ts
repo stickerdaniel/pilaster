@@ -316,6 +316,7 @@ for (const { way, viewport, close } of CLOSINGS)
 		await expect(question(page)).toHaveCount(0);
 
 		await openDecline(page);
+		await expect(reason(page)).toBeFocused();
 		await page.keyboard.type('The heating is broken.');
 		await close(page);
 		await expect(question(page)).toBeVisible();
