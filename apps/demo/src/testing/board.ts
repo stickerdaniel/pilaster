@@ -1,6 +1,7 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
+import * as References from 'effect/References';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import * as Admin from '#repo/core';
@@ -166,7 +167,9 @@ const OFFICE = '1';
 export const GUEST = '10';
 
 export const openBoard = Effect.gen(function* () {
-	const services = yield* Layer.build(server);
+	const services = yield* Layer.build(server).pipe(
+		Effect.provideService(References.MinimumLogLevel, 'Warn')
+	);
 	const { persons } = yield* Effect.provide(Tables, services);
 	persons.set(OFFICE, { id: OFFICE, name: 'Arlo Ashdown', role: 'office', teamIds: [] });
 	persons.set(GUEST, { id: GUEST, name: 'Bea Birch', role: 'reception', teamIds: [] });

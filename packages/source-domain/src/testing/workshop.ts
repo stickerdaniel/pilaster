@@ -3,6 +3,7 @@ import * as Effect from 'effect/Effect';
 import * as Headers from 'effect/http/Headers';
 import * as Layer from 'effect/Layer';
 import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
+import * as References from 'effect/References';
 import * as Schema from 'effect/Schema';
 import * as Admin from '#repo/core';
 import {
@@ -347,7 +348,7 @@ export const openWorkshop = Effect.fn(function* (
 				Plans.layer
 			)
 		).pipe(Layer.provide(Domain.InMemory), Layer.provideMerge(Layer.merge(store, guardsLive)))
-	);
+	).pipe(Effect.provideService(References.MinimumLogLevel, 'Warn'));
 	return {
 		context,
 		as: (person: PersonId) =>
