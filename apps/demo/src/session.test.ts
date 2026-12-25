@@ -831,3 +831,68 @@ test('after a withdrawn right the chosen person and their teams stay on offer, a
 			yield* session.expect(picker('Team')).toHaveText(teams[1] ?? '');
 		})
 	));
+
+test.each([
+	['removed', 'answered'],
+	['changed', 'answered'],
+	['changed', 'cut off']
+])('the form of a booking that somebody %s waits for a current answer, here %s', (what, server) =>
+	run(
+		Effect.gen(function* () {
+			const { url, client, cut, restore } = yield* startDemo(few);
+			const { id: bookingId, roomId, revision } = target;
+			const session = yield* visit(url, { url: `/bookings/${bookingId}` });
+			yield* session.answered;
+			yield* session.follow('/bookings');
+			yield* session.answered;
+			const changes = { code: 'BK-900' };
+			yield* what === 'removed'
+				? client.RemoveBooking({ bookingId, roomId })
+				: client.ChangeBooking({ bookingId, roomId, revision, changes });
+			yield* session.wait('10 minutes');
+			yield* session.answered;
+			if (server === 'cut off') yield* cut;
+			yield* session.hold();
+			yield* session.follow(`/bookings/${bookingId}/edit`);
+			yield* session.wait('1 second');
+			yield* session.expect(surface).toBeAbsent();
+			yield* session.release;
+			yield* session.progressed;
+			if (server === 'cut off') {
+				yield* session.expect(surface).toBeAbsent();
+				yield* restore;
+				yield* session.wait('2 seconds');
+			}
+			yield* session.answered;
+			if (what === 'removed') {
+				yield* session.expect(surface).toBeAbsent();
+				expect(session.history.current().url).toBe(`/bookings/${bookingId}`);
+			} else yield* session.expect(HtmlLocator.label('Code (optional)')).toHaveValue('BK-900');
+		})
+	)
+);
+
+test('a kept list says that it may be old while the server does not answer', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client, cut, restore } = yield* startDemo(few);
+			const notice = Locator.text('The list may not be up to date. Trying again.');
+			const session = yield* visit(url);
+			yield* session.answered;
+			yield* session.follow('/rooms');
+			yield* session.answered;
+			yield* client.RemoveBooking({ bookingId: target.id, roomId: target.roomId });
+			yield* session.wait('10 minutes');
+			yield* session.answered;
+			yield* cut;
+			yield* session.follow('/bookings');
+			yield* session.progressed;
+			expect(session.codes()).toContain(target.id);
+			yield* session.expect(notice).toExist();
+			yield* restore;
+			yield* session.wait('2 seconds');
+			yield* session.answered;
+			yield* session.expect(notice).toBeAbsent();
+			expect(session.codes()).not.toContain(target.id);
+		})
+	));

@@ -159,9 +159,10 @@ export const appOf = (
 		const result: AsyncResult.AsyncResult<object | null, { readonly _tag: string }> = row
 			? row.result
 			: alone;
+		if (result.waiting) return undefined;
 		if (refusalIn(result)) return 'refused';
-		const answer = Option.getOrUndefined(AsyncResult.value(result));
-		if (answer === undefined) return undefined;
+		if (!AsyncResult.isSuccess(result)) return undefined;
+		const answer = result.value;
 		const editable = row?.found?.removed ? undefined : row?.found?.available;
 		const offer = row ? editable && kit.updateOffer(editable) : answer && kit.createOffer(answer);
 		return offer && offer.reason === undefined ? 'allowed' : 'refused';
@@ -268,7 +269,9 @@ export const appOf = (
 			LoadedNext: ($) => {
 				const { model } = $;
 				if (!model.next) return model;
-				const found = foundAt($.queries, model.next.route)?.found;
+				const row = foundAt($.queries, model.next.route);
+				if (opensForm(model.next.route) && row?.result.waiting) return model;
+				const found = row && AsyncResult.isSuccess(row.result) ? row.found : null;
 				const behind = found && !found.removed ? model.page : null;
 				const arrived = arrive(model, model.next, $.props.person, behind);
 				return model.slow || samePage(arrived.page, model.page)

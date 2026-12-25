@@ -104,6 +104,12 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		}));
 	};
 
+	const noticeOn = (result: PageResult, saved: readonly SavedChange[]) => {
+		if (isBehind(saved, result)) return 'Saved. The list is not up to date yet.';
+		const isOld = AsyncResult.isFailure(result) && Option.isSome(AsyncResult.value(result));
+		return isOld && !refusalIn(result) ? 'The list may not be up to date. Trying again.' : '';
+	};
+
 	const rowAfter = (
 		acted: typeof Acted.Type | null,
 		result: PageResult,
@@ -338,7 +344,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 										onPress: ListMessage.ClearedFilters()
 									}).children(Icon(h, XIcon), 'Clear')
 							),
-						notice: isBehind(saved, h.queries.page) ? 'Saved. The list is not up to date yet.' : '',
+						notice: noticeOn(h.queries.page, saved),
 						failure: refusal && `The server refuses this list of ${noun.other}.`,
 						href: ({ id }) => kit.recordHref(id),
 						toolbar: [
