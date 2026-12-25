@@ -2,6 +2,8 @@ import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as FetchHttpClient from 'effect/http/FetchHttpClient';
 import * as Layer from 'effect/Layer';
+import * as Option from 'effect/Option';
+import type { Source } from '#repo/core';
 import { collect, type SourcesOf } from '#repo/harness';
 import { Caller, queriesOf } from '#repo/ui';
 import { tokenOf } from '../acting.ts';
@@ -85,7 +87,32 @@ const set: FixtureSet = {
 	]
 };
 
-const sourcesOver = Effect.fn(function* (url: string, person: string) {
+type RoomField = keyof Room;
+
+const holdingBack = (
+	source: Source<typeof Rooms>,
+	withheld: readonly RoomField[]
+): Source<typeof Rooms> => {
+	const held = <Each extends { readonly withheld?: readonly RoomField[] }>(row: Each) => ({
+		...row,
+		withheld: [...(row.withheld ?? []), ...withheld]
+	});
+	return {
+		...source,
+		list: (listing, cursor) =>
+			Effect.map(source.list(listing, cursor), (page) => ({
+				...page,
+				entries: page.entries.map(held)
+			})),
+		get: (id) => Effect.map(source.get(id), Option.map(held))
+	};
+};
+
+const sourcesOver = Effect.fn(function* (
+	url: string,
+	person: string,
+	withheld: readonly RoomField[]
+) {
 	const caller = Layer.succeed(Caller, {
 		token: Effect.succeed(tokenOf(person, 'cases')),
 		whileSignedIn: (call) => call,
@@ -96,7 +123,7 @@ const sourcesOver = Effect.fn(function* (url: string, person: string) {
 	);
 	return {
 		Bookings: Context.get(context, queriesOf(Bookings).Source),
-		Rooms: Context.get(context, queriesOf(Rooms).Source),
+		Rooms: holdingBack(Context.get(context, queriesOf(Rooms).Source), withheld),
 		Repairs: Context.get(context, queriesOf(Repairs).Source)
 	} satisfies SourcesOf<typeof DemoAdmin>;
 });
@@ -108,6 +135,7 @@ const PERSONS: Readonly<Record<string, typeof office>> = {
 };
 
 export const justMember = { Member: member };
+export const justOffice = { Office: office };
 
 const BOOKING_STATES: Readonly<Record<string, string>> = {
 	requested: '1',
@@ -121,6 +149,7 @@ export const demoCases = ({
 	persons = PERSONS,
 	bookingStates = BOOKING_STATES,
 	commands = true,
+	withheld = [] as readonly RoomField[],
 	server = Effect.map(startDemo(set), ({ url }) => url)
 } = {}) => {
 	const sent = <Input>(...inputs: readonly Input[]) => (commands ? inputs : []);
@@ -133,7 +162,7 @@ export const demoCases = ({
 				server,
 				(url) =>
 					({ id }) =>
-						sourcesOver(url, id)
+						sourcesOver(url, id, withheld)
 			),
 			resources: {
 				Bookings: {

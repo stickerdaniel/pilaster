@@ -86,6 +86,13 @@ type AnyCollecting<E, R> = Collecting<
 >;
 
 type Offers = Readonly<Record<string, Availability>>;
+
+interface Read {
+	readonly values: object;
+	readonly offers: Offers;
+	readonly withheld?: readonly string[];
+}
+
 type Answer = Result.Result<Description, string>;
 
 const checkSampled = (resource: AnyResource, { states }: AnySamples, records: Records) => {
@@ -205,7 +212,7 @@ const collectAll = Effect.fn(function* <E, R>(panel: AnyPanel, collecting: AnyCo
 				on: 'list' | 'detail' | AnyAction,
 				values: object,
 				available: Offers,
-				more: Pick<ScreenCase<AnyResource>, 'choices' | 'records'> = {}
+				more: Pick<ScreenCase<AnyResource>, 'choices' | 'records' | 'withheld'> = {}
 			) => screenOf(panel, resource, { on, person, values, available, ...more } as never);
 
 			const [sort = 'id'] = seenBy(resource, person).sorts;
@@ -227,27 +234,32 @@ const collectAll = Effect.fn(function* <E, R>(panel: AnyPanel, collecting: AnyCo
 				action: AnyAction,
 				state: string | null,
 				id: string | null,
-				record: Result.Result<{ readonly values: object; readonly offers: Offers }, string>
+				record: Result.Result<Read, string>
 			) {
 				const { actionName } = action;
 				const operation =
 					action === resource.create ? 'create' : action === resource.update ? 'update' : 'action';
 				const at = { operation, name: actionName, state } as const;
 				const { opened = [{}], sent = [{}] } = inputs[actionName] ?? {};
-				const offered = Result.flatMap(record, ({ values, offers }) => {
-					const offer = offers[actionName];
+				const offered = Result.flatMap(record, (read) => {
+					const offer = read.offers[actionName];
 					return offer?._tag === 'Open'
-						? Result.succeed(values)
+						? Result.succeed(read)
 						: Result.fail(offer?._tag === 'Blocked' ? offer.reason._tag : 'NotOffered');
 				});
 				for (const typed of opened) {
-					const values = Result.map(offered, (record) => ({ ...record, ...typed }));
-					const choices = Result.isSuccess(values)
-						? yield* choicesFor(resource, source, action, values.success)
+					const asked = Result.map(offered, ({ values, withheld }) => ({
+						values: { ...values, ...typed },
+						withheld
+					}));
+					const choices = Result.isSuccess(asked)
+						? yield* choicesFor(resource, source, action, asked.success.values)
 						: {};
 					add(
 						{ ...at, inputs: typed as Case['inputs'] },
-						Result.map(values, (values) => screen(action, values, {}, { choices }))
+						Result.map(asked, ({ values, withheld }) =>
+							screen(action, values, {}, { choices, withheld })
+						)
 					);
 				}
 				for (const typed of sent) {
@@ -282,22 +294,25 @@ const collectAll = Effect.fn(function* <E, R>(panel: AnyPanel, collecting: AnyCo
 				);
 				add(
 					{ ...list, state },
-					Result.map(row, ({ record, available }) =>
-						screen('list', record, { ...aloneOffers, ...available })
+					Result.map(row, ({ record, available, withheld }) =>
+						screen('list', record, { ...aloneOffers, ...available }, { withheld })
 					)
 				);
 				const read = yield* answered(`The record ${id} of ${resourceName}`, source.get(id));
 				const page = Result.flatMap(read, (found) =>
 					Result.fromOption(found, () => 'NotFound')
 				).pipe(
-					Result.map(({ record, available, removed }) => ({
+					Result.map(({ record, available, removed, withheld }) => ({
 						values: record as RecordOf<AnyResource['schema']>,
-						offers: (removed ? {} : available) as Offers
+						offers: (removed ? {} : available) as Offers,
+						withheld
 					}))
 				);
 				add(
 					{ operation: 'detail', name: null, state },
-					Result.map(page, ({ values, offers }) => screen('detail', values, offers))
+					Result.map(page, ({ values, offers, withheld }) =>
+						screen('detail', values, offers, { withheld })
+					)
 				);
 				for (const action of actions.filter(({ on }) => on))
 					yield* addAction(action, state, id, page);

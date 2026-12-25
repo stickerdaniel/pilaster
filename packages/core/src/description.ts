@@ -84,6 +84,7 @@ export interface ScreenCase<R extends AnyResource> extends Viewed<
 	readonly available?: { readonly [action in string]?: Availability };
 	readonly choices?: { readonly [field in string]?: Choices };
 	readonly records?: typeof Listed.Type;
+	readonly withheld?: readonly string[];
 }
 
 const placedIn = ({ sections }: AnyAction, id: string) =>
@@ -92,14 +93,16 @@ const placedIn = ({ sections }: AnyAction, id: string) =>
 export const screenOf = <R extends AnyResource>(
 	panel: AnyPanel,
 	resource: R,
-	{ on, person, values, available = {}, choices = {}, records }: ScreenCase<R>
+	{ on, person, values, available = {}, choices = {}, records, withheld = [] }: ScreenCase<R>
 ): Description => {
 	const seen = seenBy(resource, person);
 	const read = (id: string) => fieldOf(id, resource.schema.fields[id] ?? Schema.Never);
 
 	const show = (field: Field, placement: string, open: boolean) => {
-		const access = accessOf(resource, field.id as FieldOf<R['schema']>, { person, values });
 		const { id, title, kind, relation } = field;
+		const access = withheld.includes(id)
+			? 'hidden'
+			: accessOf(resource, id as FieldOf<R['schema']>, { person, values });
 		const asked = open ? choices[id] : undefined;
 		return access === 'hidden'
 			? []

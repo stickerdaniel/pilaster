@@ -2,7 +2,7 @@ import * as Effect from 'effect/Effect';
 import { expect, test, vi } from 'vitest';
 import type { Description } from '#repo/core';
 import { compare, type Described } from '#repo/harness';
-import { demoCases, justMember } from './testing/cases.ts';
+import { demoCases, justMember, justOffice } from './testing/cases.ts';
 
 const rule = vi.hoisted(() => ({ dropped: false }));
 
@@ -107,6 +107,26 @@ test('rules for rows and fields decide what a person gets of a record', () => {
 	expect(answerOf(caseWith({ ...edit, person: 'Office' })).changed).toEqual([
 		{ resource: 'Repairs', id: '2', how: 'changed', values: { cost: 40, revision: 2 } }
 	]);
+});
+
+test('a field that the server holds back is on no screen of the record', async () => {
+	const held = await Effect.runPromise(
+		demoCases({ persons: justOffice, commands: false, withheld: ['capacity'] })
+	);
+	const rooms = held.filter(
+		({ case: { resource, state } }) => resource === 'Rooms' && state === 'open'
+	);
+	const shown = rooms.filter(
+		({ description }) =>
+			description._tag === 'Screen' && description.fields.some(({ id }) => id === 'capacity')
+	);
+	expect(rooms.map(({ case: { operation } }) => operation)).toEqual([
+		'list',
+		'detail',
+		'update',
+		'action'
+	]);
+	expect(shown).toEqual([]);
 });
 
 test('another person in the form brings other teams', () => {
