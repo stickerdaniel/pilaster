@@ -462,6 +462,21 @@ test.each<[string, () => unknown]>([
 			})
 	],
 	[
+		'a form that needs a field hidden from whoever has no role',
+		() =>
+			ruled(
+				'capacity',
+				({ person }) => {
+					try {
+						return person.role === 'office' ? 'open' : 'hidden';
+					} catch {
+						return 'hidden';
+					}
+				},
+				{ update: Rewrite }
+			)
+	],
+	[
 		'a form that needs a field hidden in some records',
 		() =>
 			ruled('capacity', ({ values }) => (values.status === 'open' ? 'open' : 'hidden'), {
