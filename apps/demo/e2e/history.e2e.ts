@@ -66,7 +66,7 @@ test('a jump asks before typed text is lost, in the first form and in the next',
 	await expect(reason(page)).toHaveValue('Second text');
 });
 
-test('a jump from an edit form to the form for a new booking opens an empty one', async ({
+test('a jump from an edit form to a new booking opens an empty form that asks as well', async ({
 	page,
 	start
 }) => {
@@ -83,6 +83,9 @@ test('a jump from an edit form to the form for a new booking opens an empty one'
 	await expect(forms(page)).toHaveAccessibleName('New booking');
 	await expect(reason(page)).toHaveValue('');
 	await expect(button(page, 'Create booking')).toBeVisible();
+	await reason(page).fill('Meant for the new one');
+	await page.goBack();
+	await expect(page.getByRole('alertdialog')).toBeVisible();
 });
 
 test('a jump from the form of a room to the one of a booking changes the booking', async ({
