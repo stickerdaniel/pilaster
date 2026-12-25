@@ -11,6 +11,7 @@ import {
 	mayRead,
 	seenBy,
 	shapeFor,
+	withArticle,
 	wordsOf,
 	type AnyAction,
 	type AnyPanel,
@@ -91,6 +92,11 @@ export const kitOf = (setup: Setup, resource: AnyResource) => {
 			? accessOf(resource as never, id as never, { person: personOf(person), values } as never)
 			: 'open';
 
+	const hides = (id: string, person: string, record: object) =>
+		access(id, person, valuesOf(record)) === 'hidden';
+
+	const unnamed = (id: string) => withArticle(field(id).title.toLowerCase());
+
 	const offers = (among: readonly AnyAction[], available: object): readonly Offer[] => {
 		const answers = new Map(Object.entries<Availability>({ ...available }));
 		return among.flatMap((action) => {
@@ -130,6 +136,31 @@ export const kitOf = (setup: Setup, resource: AnyResource) => {
 			if (access(title, person, valuesOf(record)) === 'hidden') return record.id;
 			const [value, label] = [valuesOf(record)[title], labelsOf({ labels })[title]];
 			return field(title).text({ value: value as never, label }) || record.id;
+		},
+		hides,
+		unnamed,
+		textOf: (action: AnyAction, row: AnyRow, person: string) => {
+			let lacks = false;
+			const seen = { ...row.record };
+			for (const id of Object.keys(resource.access)) {
+				if (!hides(id, person, row.record)) continue;
+				const fits = Schema.is(Schema.toType(field(id).schema))(unnamed(id));
+				Object.defineProperty(seen, id, {
+					get: () => {
+						if (!fits) lacks = true;
+						return fits ? unnamed(id) : undefined;
+					}
+				});
+			}
+			const label = (id: string) =>
+				hides(id, person, row.record) ? unnamed(id) : (labelsOf(row)[id] ?? '');
+			let text = '';
+			try {
+				text = action.text?.(seen as never, label as never) ?? '';
+			} catch (failure) {
+				if (!lacks) throw failure;
+			}
+			return lacks ? `Some details of this ${noun.one} are hidden from you.` : capital(text);
 		},
 		badgeOf: <Msg>(h: Html.H<Msg>, record: Values, person: string) =>
 			badge &&

@@ -357,7 +357,9 @@ export const recordFormOf = (kit: Kit) => {
 			Refused: ({ rejection, labels }) => {
 				const refused = rejection as { readonly _tag: string };
 				const label = (field: string, id: string) =>
-					labels[field] ??
+					(row && kit.hides(field, model.seen.person, row.record)
+						? kit.unnamed(field)
+						: labels[field]) ??
 					(String(valuesOf(row?.record ?? {})[field]) === id && row
 						? labelsOf(row)[field]
 						: undefined) ??
@@ -495,9 +497,7 @@ export const recordFormOf = (kit: Kit) => {
 						: kit.badgeOf(h, { ...row?.record, ...now }, seen.person))
 			];
 			const shape = action ? kit.shapeOf(action) : 'dialog';
-			const label = (field: string) => (row && labelsOf(row)[field]) ?? '';
-			const text =
-				framed || !row ? '' : (action?.text?.(row.record as never, label as never) ?? '');
+			const text = framed || !row || !action ? '' : kit.textOf(action, row, seen.person);
 
 			return Surface(h, {
 				props: {
