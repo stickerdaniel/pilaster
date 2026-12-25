@@ -116,7 +116,8 @@ export const routesOf = <P extends AnyPanel>({ resources }: P) => {
 	const byTag = new Map<PropertyKey, AnyResource>();
 	const routes: AnyRoutes['routes'] = { ...frame.routes };
 	for (const resource of resources) {
-		const { resourceName } = resource;
+		const { resourceName, schema, filters } = resource;
+		for (const field of filters) Schema.toCodecStringTree(schema.fields[field] ?? Schema.Never);
 		if (resourceName in frame || resourceName === 'then')
 			refuse(`The routes have a member ${resourceName}, so give the resource another name`);
 		const { path } = Route.make(pathOf(resourceName));

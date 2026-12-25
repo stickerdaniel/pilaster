@@ -1,6 +1,7 @@
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
+import * as Schema from 'effect/Schema';
 import type * as Ui from 'effect/ui';
 import type * as UiHtml from 'effect/ui/html';
 import { expect, test, vi } from 'vitest';
@@ -135,21 +136,31 @@ test.each(['/desk', '#', ''])(
 	}
 );
 
-test('a resource whose name the routes need stops the start', () => {
-	const panelWith = (resourceName: string) => ({
-		...DemoAdmin,
-		resources: [Object.assign(class extends Rooms {}, { resourceName })]
-	});
-	const start = (resourceName: string) => () =>
-		pagesOf(panelWith(resourceName) as never, {
+const startWith = (changes: object) => () =>
+	pagesOf(
+		{
+			...DemoAdmin,
+			resources: [Object.assign(class extends Rooms {}, changes)]
+		} as never,
+		{
 			title: 'Test',
 			fieldTypes: fieldTypes as never,
 			sources: Layer.empty as never,
 			person: String,
 			holds: () => () => true,
 			account: () => ({ name: '', detail: '' })
-		});
-	expect(start('Halls')).not.toThrow();
-	expect(start('print')).toThrow(/^The routes have a member print/);
-	expect(start('then')).toThrow(/^The routes have a member then/);
+		}
+	);
+
+test('a resource whose name the routes need stops the start', () => {
+	expect(startWith({ resourceName: 'Halls' })).not.toThrow();
+	expect(startWith({ resourceName: 'print' })).toThrow(/^The routes have a member print/);
+	expect(startWith({ resourceName: 'then' })).toThrow(/^The routes have a member then/);
+});
+
+test('a filter that no address can hold stops the start', () => {
+	const icom = Schema.instanceOf(Map).annotate({ admin: { kind: 'boolean' } });
+	const schema = Schema.Struct({ ...Rooms.schema.fields, icom });
+	expect(startWith({ schema, filters: [] })).not.toThrow();
+	expect(startWith({ schema, filters: ['icom'] })).toThrow(/codec/);
 });
