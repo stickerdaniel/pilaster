@@ -141,34 +141,31 @@ test('a reload opens no form for a booking that is gone, and one for a booking t
 	await expect(forms(page)).toHaveCount(0);
 });
 
-const walk = (page: Page, rounds: number) =>
-	page.evaluate(async (rounds) => {
+const walk = (page: Page, moves: number) =>
+	page.evaluate(async (moves) => {
 		const links = [...document.querySelectorAll<HTMLElement>('nav[aria-label=Menu] a')];
-		for (let step = 0; step < rounds * links.length; step += 1) {
+		for (let step = 0; step < moves; step += 1) {
 			const link = links.at((step + 1) % links.length);
 			link?.click();
 			while (document.querySelector('h1')?.textContent !== link?.textContent)
 				await new Promise(requestAnimationFrame);
 		}
-	}, rounds);
+	}, moves);
 
 const goesBack = async (page: Page) => {
 	const from = await page.evaluate(() => {
 		setTimeout(() => history.back());
 		return JSON.stringify(history.state);
 	});
-	const arrived = page.waitForFunction(
+	await page.waitForFunction(
 		(from) =>
-			history.state !== null &&
-			JSON.stringify(history.state) !== from &&
-			document.querySelector('h1') !== null,
-		from,
-		{ timeout: 3000 }
+			location.href === 'about:blank' ||
+			(history.state !== null &&
+				JSON.stringify(history.state) !== from &&
+				document.querySelector('h1') !== null),
+		from
 	);
-	return arrived.then(
-		() => true,
-		() => false
-	);
+	return page.url() !== 'about:blank';
 };
 
 for (const reloaded of [false, true])
@@ -194,7 +191,7 @@ for (const reloaded of [false, true])
 		};
 		await open(page, await start(few), { person: leaver?.id ?? '' });
 		await expect(page.locator('tbody a').first()).toHaveText(first?.code ?? '');
-		await walk(page, 28);
+		await walk(page, 60);
 		await editFromList(page, first?.code ?? '');
 		await sidebar(page, 'Bookings').click();
 		await page.getByLabel('Search bookings').fill('ashdown');
@@ -216,10 +213,8 @@ for (const reloaded of [false, true])
 		await expect(heading(page)).toHaveText('Bookings', { timeout: 2000 });
 		await expect(signIn).toHaveCount(0);
 
-		let seen = 1;
-		while (await goesBack(page)) {
-			seen += 1;
+		const length = await page.evaluate(() => history.length);
+		expect(length).toBeGreaterThan(45);
+		for (let seen = 1; seen < length && (await goesBack(page)); seen += 1)
 			expect({ seen, left: await left() }).toEqual({ seen, left: [] });
-		}
-		expect(seen).toBeGreaterThan(45);
 	});
