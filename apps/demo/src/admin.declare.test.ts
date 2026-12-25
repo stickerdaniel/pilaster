@@ -369,7 +369,7 @@ test.each<[string, () => unknown, string]>([
 			Admin.Resource('Rooms', {
 				...rooms,
 				sorts: ['rate'],
-				access: { rate: () => 'open' as const }
+				access: { rate: { hidden: () => false } }
 			}),
 		'Every sort of Rooms has an access rule, so a person may be left without an order. Add a sort that everybody may see, such as id.'
 	],
@@ -439,12 +439,21 @@ test.each<[string, () => unknown]>([
 	],
 	['a resource without choices', () => Admin.Resource('Rooms', { ...rooms, reads: roomReads })],
 	[
+		'a list whose only sort is locked',
+		() =>
+			Admin.Resource('Rooms', {
+				...rooms,
+				sorts: ['rate'],
+				access: { rate: { readOnly: ({ values }) => values.id !== undefined } }
+			})
+	],
+	[
 		'a form for a new record with a field that a rule hides once the record has a status',
 		() =>
 			Admin.Resource('Rooms', {
 				...rooms,
 				create: Write,
-				access: { capacity: ({ values }) => (values.status ? 'hidden' : 'open') }
+				access: { capacity: { hidden: ({ values }) => values.status !== undefined } }
 			})
 	]
 ])('%s is accepted', (_, declared) => {

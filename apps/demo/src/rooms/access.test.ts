@@ -53,8 +53,9 @@ const page = {
 	take: 25
 } as const;
 
-const closedRate = ({ person, values }: Seen) =>
-	values.status === 'closed' && person.role === 'reception' ? 'hidden' : 'open';
+const closedRate = {
+	hidden: ({ person, values }: Seen) => values.status === 'closed' && person.role === 'reception'
+};
 
 test('nobody sorts by a field that some room hides from them, and everybody else does', () =>
 	run(
@@ -92,6 +93,91 @@ test('nobody sorts by a field that some room hides from them, and everybody else
 		})
 	));
 
+const named = HtmlLocator.label('Name');
+const intercoms = (rooms: readonly Room[]) => rooms.filter(({ icom }) => icom).length;
+
+test.each<[string, (values: Partial<Room>) => boolean]>([
+	['the ID', ({ id }) => id !== undefined],
+	['a text', ({ notes }) => notes !== 'x'],
+	['a number', ({ capacity = 0 }) => capacity >= 0],
+	['the whole room', (values) => 'status' in values]
+])('a field that a rule locks by %s keeps its sort, its filter and its search', (_, isLocked) =>
+	run(
+		Effect.gen(function* () {
+			const lock = { readOnly: ({ values }: Seen) => isLocked(values) };
+			define({ access: { name: lock, rate: lock, icom: lock } });
+			const { url } = yield* startDemo(few);
+			const session = yield* visit(url, { person: OFFICE, url: '/rooms?sort=rate.desc' });
+			yield* session.answered;
+			expect(session.history.current().url).toBe('/rooms?sort=rate.desc');
+			expect(session.rows()[0]).toContain(`${Math.max(...set.rooms.map(({ rate }) => rate ?? 0))}`);
+			yield* session.expect(button('Name')).toExist();
+			yield* session.expect(HtmlLocator.role('combobox', { name: 'Intercom' })).toExist();
+			yield* session.follow('/rooms?icom=true');
+			yield* session.answered;
+			expect(session.history.current().url).toBe('/rooms?icom=true');
+			expect(session.rows()).toHaveLength(Math.min(25, intercoms(set.rooms)));
+			const { name = '' } = set.rooms.find(({ id }) => id === '2') ?? {};
+			yield* session.follow(`/rooms?search=${encodeURIComponent(name)}`);
+			yield* session.answered;
+			yield* session.expect(HtmlLocator.label('Search rooms')).toHaveValue(name);
+			expect(session.rows().every((row) => row.includes(name))).toBe(true);
+			expect(session.rows().length).toBeGreaterThan(0);
+			yield* session.follow('/rooms/2/edit');
+			yield* session.answered;
+			yield* session.expect(named).toHaveAttribute('readonly', '');
+		})
+	)
+);
+
+test('a name that is locked once the room has an ID is open for a new room alone', () =>
+	run(
+		Effect.gen(function* () {
+			define({ access: { name: { readOnly: ({ values }: Seen) => values.id !== undefined } } });
+			const { url } = yield* startDemo(few);
+			const session = yield* visit(url, { person: OFFICE, url: '/rooms/new' });
+			yield* session.answered;
+			yield* session.type(named, 'Attic');
+			yield* session.type(HtmlLocator.label('Capacity'), '4');
+			yield* session.click(button('Create room'));
+			yield* session.answered;
+			yield* session.expect(surface).toBeAbsent();
+			expect(session.inputs('AddRoom')).toMatchObject([{ name: 'Attic', capacity: 4 }]);
+			yield* session.follow('/rooms/2/edit');
+			yield* session.answered;
+			yield* session.expect(named).toHaveAttribute('readonly', '');
+		})
+	));
+
+test('a field that a rule both hides and locks is hidden on every page and in every answer', () =>
+	run(
+		Effect.gen(function* () {
+			define({ access: { rate: { hidden: () => true, readOnly: () => true } } });
+			const { url, clientOf } = yield* startDemo(few);
+			const session = yield* visit(url, { person: OFFICE, url: '/rooms?sort=rate.asc' });
+			yield* session.answered;
+			expect(session.history.current().url).toBe('/rooms');
+			expect(headers(session)).not.toContain('Coins per hour');
+			yield* session.follow('/rooms/2');
+			yield* session.answered;
+			yield* session.expect(heading).toExist();
+			yield* session.expect(Locator.text('Coins per hour')).toBeAbsent();
+			for (const path of ['/rooms/2/edit', '/rooms/new']) {
+				yield* session.follow(path);
+				yield* session.answered;
+				yield* session.expect(named).toExist();
+				yield* session.expect(Locator.text('Coins per hour')).toBeAbsent();
+				yield* session.expect(locked).toBeAbsent();
+			}
+			const client = yield* clientOf(OFFICE);
+			const sent = yield* client.RoomDetails({ id: '2' });
+			expect(sent?.withheld).toEqual(['rate']);
+			expect(sent?.record).not.toHaveProperty('rate');
+			const byRate = { ...page, sort: { by: 'rate', descending: false } } as const;
+			expect(yield* Effect.flip(client.RoomPage(byRate))).toMatchObject({ _tag: 'FieldUnseen' });
+		})
+	));
+
 test('a search leaves out a field that some room hides, and nothing to search has no input', () =>
 	run(
 		Effect.gen(function* () {
@@ -120,8 +206,10 @@ test('a search leaves out a field that some room hides, and nothing to search ha
 test('the history hides a value from a time at which the room hid it', () =>
 	run(
 		Effect.gen(function* () {
-			const inLargeRooms = ({ person, values }: Seen) =>
-				person.role === 'reception' && (values.capacity ?? 0) > 20 ? 'hidden' : 'open';
+			const inLargeRooms = {
+				hidden: ({ person, values }: Seen) =>
+					person.role === 'reception' && (values.capacity ?? 0) > 20
+			};
 			define({ access: { rate: inLargeRooms, notes: inLargeRooms } });
 			const { url, client, clientOf } = yield* startDemo(few);
 			const change = (changes: Partial<Room>) => client.ChangeRoom({ roomId: '2', changes });
@@ -148,7 +236,7 @@ test('the history hides a value from a time at which the room hid it', () =>
 test('a hidden status has no badge, and a hidden name gives way to the id', () =>
 	run(
 		Effect.gen(function* () {
-			define({ access: { status: () => 'hidden', name: () => 'hidden' } });
+			define({ access: { status: { hidden: () => true }, name: { hidden: () => true } } });
 			const { url } = yield* startDemo(few);
 			const session = yield* visit(url, { url: '/rooms/2' });
 			yield* session.answered;
@@ -231,9 +319,9 @@ test('a typed change shows and unlocks nothing that the stored room keeps from t
 			);
 			define({
 				access: {
-					notes: ({ values }: Seen) => (values.icom ? 'hidden' : 'open'),
-					rate: ({ values }: Seen) => (values.icom ? 'readOnly' : 'open'),
-					capacity: ({ values }: Seen) => (values.icom ? 'open' : 'hidden')
+					notes: { hidden: ({ values }: Seen) => values.icom },
+					rate: { readOnly: ({ values }: Seen) => values.icom },
+					capacity: { hidden: ({ values }: Seen) => !values.icom }
 				}
 			});
 			const { url, client } = yield* startDemo({ ...few, rooms });
@@ -269,7 +357,7 @@ test('the rest of a form is saved once the person has seen what stays behind', (
 			yield* session.answered;
 			yield* session.type(rate, '7');
 			yield* session.type(HtmlLocator.label('Notes (optional)'), 'Mind your head.');
-			define({ access: { rate: () => 'readOnly' } });
+			define({ access: { rate: { readOnly: () => true } } });
 			yield* session.click(button('Save'));
 			yield* session.answered;
 			expect(session.commandIds('ChangeRoom')).toEqual([]);

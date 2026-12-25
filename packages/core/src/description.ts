@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { Access, accessOf, seenBy, type Viewed } from './access.ts';
+import { Access, accessOf, seenBy, type PersonOf, type Viewed } from './access.ts';
 import { inputsOf, type AnyAction } from './action.ts';
 import type { Availability } from './availability.ts';
 import { fieldOf, type Field } from './field.ts';
@@ -77,7 +77,7 @@ export const Description = Schema.TaggedUnion({
 export type Description = typeof Description.Type;
 
 export interface ScreenCase<R extends AnyResource> extends Viewed<
-	Parameters<NonNullable<R['access'][string]>>[0]['person'],
+	PersonOf<R>,
 	RecordOf<R['schema']>
 > {
 	readonly on: 'list' | 'detail' | AnyAction;

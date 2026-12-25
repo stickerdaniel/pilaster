@@ -11,9 +11,18 @@ export interface Viewed<Person, Values> {
 	readonly values: Partial<Values>;
 }
 
-export type Rule<Person, Values> = {
-	rule(viewed: Viewed<Person, Values>): Access;
-}['rule'];
+export type Condition<Person, Values> = {
+	condition(viewed: Viewed<Person, Values>): boolean;
+}['condition'];
+
+export interface Rule<Person, Values> {
+	readonly hidden?: Condition<Person, Values>;
+	readonly readOnly?: Condition<Person, Values>;
+}
+
+export type PersonOf<R extends AnyResource> = Parameters<
+	NonNullable<NonNullable<R['access'][string]>['hidden']>
+>[0]['person'];
 
 interface WithRules<Person, S extends RecordSchema> {
 	readonly schema: S;
@@ -23,21 +32,30 @@ interface WithRules<Person, S extends RecordSchema> {
 export const strictest = (among: readonly Access[]): Access =>
 	Access.literals.find((access) => among.includes(access)) ?? 'open';
 
-export const accessOf = <Person, S extends RecordSchema>(
+export const hides = <Person, S extends RecordSchema>(
 	{ access }: WithRules<Person, S>,
 	field: FieldOf<S>,
 	viewed: Viewed<Person, RecordOf<S>>
-): Access => access[field]?.(viewed) ?? 'open';
+): boolean => Boolean(access[field]?.hidden?.(viewed));
 
-const answersOver = (
+export const accessOf = <Person, S extends RecordSchema>(
+	ruled: WithRules<Person, S>,
+	field: FieldOf<S>,
+	viewed: Viewed<Person, RecordOf<S>>
+): Access => {
+	if (hides(ruled, field, viewed)) return 'hidden';
+	return ruled.access[field]?.readOnly?.(viewed) ? 'readOnly' : 'open';
+};
+
+const answersOver = <Answer>(
 	resource: AnyResource,
-	field: string,
 	person: unknown,
+	ask: (viewed: Viewed<never, never>) => Answer,
+	every: readonly Answer[],
 	possibleFor: (name: string) => readonly unknown[] | undefined = (name) =>
 		everyValueOf(resource.schema.fields[name]),
 	known: ReadonlyMap<string, unknown> = new Map()
-): readonly Access[] => {
-	const rule = resource.access[field] as Rule<unknown, object> | undefined;
+): readonly Answer[] => {
 	const asked: string[] = [];
 	const stopAt = (name: string | symbol): never => {
 		asked.push(String(name));
@@ -52,19 +70,26 @@ const answersOver = (
 			ownKeys: () => stopAt('')
 		}
 	);
-	let answer: Access = 'open';
+	let answers: readonly Answer[] = [];
 	try {
-		answer = rule?.({ person, values }) ?? answer;
+		answers = [ask({ person, values } as Viewed<never, never>)];
 	} catch (failure) {
 		if (asked.length === 0) throw failure;
 	}
 	const [name] = asked;
-	if (name === undefined) return [answer];
+	if (name === undefined) return answers;
 	const possible = known.has(name) ? undefined : possibleFor(name);
-	if (!possible) return Access.literals;
+	if (!possible) return every;
 	return possible.flatMap((value) =>
-		answersOver(resource, field, person, possibleFor, new Map([...known, [name, value]]))
+		answersOver(resource, person, ask, every, possibleFor, new Map([...known, [name, value]]))
 	);
+};
+
+const hidingOver = (resource: AnyResource, person: unknown, field: string) => {
+	const hidden = resource.access[field]?.hidden;
+	return hidden
+		? answersOver(resource, person, (viewed) => Boolean(hidden(viewed)), [true, false])
+		: [false];
 };
 
 export const answersAfter = (
@@ -73,22 +98,26 @@ export const answersAfter = (
 	{ person, values }: Viewed<unknown, Readonly<Record<string, unknown>>>,
 	typed: readonly string[]
 ) =>
-	answersOver(resource, field, person, (name) => {
-		if (!typed.includes(name)) return [values[name]];
-		const possible = everyValueOf(resource.schema.fields[name]);
-		return possible && [...possible, values[name]];
-	});
+	answersOver(
+		resource,
+		person,
+		(viewed) => accessOf(resource, field as FieldOf<RecordSchema>, viewed),
+		Access.literals,
+		(name) => {
+			if (!typed.includes(name)) return [values[name]];
+			const possible = everyValueOf(resource.schema.fields[name]);
+			return possible && [...possible, values[name]];
+		}
+	);
 
 export const mayHide = (resource: AnyResource, person: unknown) => (field: string) =>
-	answersOver(resource, field, person).includes('hidden');
+	hidingOver(resource, person, field).includes(true);
 
 export const seenBy = <R extends AnyResource>(resource: R, person: unknown): R => {
 	const mayAskBy = (field: string) => !mayHide(resource, person)(field);
 	const { list, search, filters, sorts } = resource;
 	return Object.assign(Object.create(resource), {
-		list: list.filter((field) =>
-			answersOver(resource, field, person).some((answer) => answer !== 'hidden')
-		),
+		list: list.filter((field) => hidingOver(resource, person, field).includes(false)),
 		search: search.filter(mayAskBy),
 		filters: filters.filter(mayAskBy),
 		sorts: sorts.filter(mayAskBy)

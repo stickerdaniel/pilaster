@@ -68,6 +68,22 @@ const RESOURCE = `export const resource = Admin.Resource('Bookings', {
 });
 `;
 
+const RULED = RESOURCE.replace(
+	'	create: Create,',
+	`	access: {
+		code: {
+			hidden: ({ values }) => values.status === 'declined',
+			readOnly: ({ values }) => values.id !== undefined
+		}
+	},
+	create: Create,`
+);
+
+const ALWAYS = RESOURCE.replace(
+	'	create: Create,',
+	'	access: {\n		code: { hidden: () => false }\n	},\n	create: Create,'
+);
+
 const ROOMS = `export const Rooms = Admin.Resource('Rooms', {
 	schema: Room,
 	title: 'name',
@@ -557,12 +573,39 @@ const CASES: readonly Case[] = [
 	},
 	{
 		name: 'a rule reads a state the schema lacks',
-		valid: RESOURCE.replace(
-			'	create: Create,',
-			"	access: { code: ({ values }) => (values.status === 'declined' ? 'hidden' : 'open') },\n	create: Create,"
-		),
+		valid: RULED,
 		change: ["'declined'", "'lost'"],
 		message: '\'"lost"\' have no overlap'
+	},
+	{
+		name: 'a rule reads a field the schema lacks',
+		valid: RULED,
+		change: ['values.status', 'values.state'],
+		message: "Property 'state' does not exist"
+	},
+	{
+		name: 'a rule for a field the schema lacks',
+		valid: ALWAYS,
+		change: ['		code: {', '		kode: {'],
+		message: "'kode' does not exist"
+	},
+	{
+		name: 'a condition with another name',
+		valid: ALWAYS,
+		change: ['hidden:', 'concealed:'],
+		message: "'concealed' does not exist"
+	},
+	{
+		name: 'a condition that answers with a text',
+		valid: RULED,
+		change: ['values.id !== undefined', 'values.id'],
+		message: "Type 'string | undefined' is not assignable to type 'boolean'"
+	},
+	{
+		name: 'a condition that forgets to answer',
+		valid: RULED,
+		change: ["values.status === 'declined'", "{ values.status === 'declined'; }"],
+		message: "Type 'void' is not assignable to type 'boolean'"
 	},
 	{
 		name: 'a field type without a skeleton',

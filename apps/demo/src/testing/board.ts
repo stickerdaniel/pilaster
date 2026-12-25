@@ -6,7 +6,7 @@ import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
-import { connect, RecordMissing, RecordStore, snapshotOf } from '#repo/source-domain';
+import { connect, FieldClosed, RecordMissing, RecordStore, snapshotOf } from '#repo/source-domain';
 import { Caller, pagesOf, queriesOf } from '#repo/ui';
 import { ActingPerson, carry, holds, MayOpenRooms } from '../acting.ts';
 import { GuardsLive, Sessions } from '../acting-live.ts';
@@ -57,19 +57,17 @@ const Wish = Schema.Struct({
 	code: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.sync(() => crypto.randomUUID())))
 });
 
-const officeOr =
-	(access: Admin.Access) =>
-	({ person }: { readonly person: Pick<Person, 'role'> }) =>
-		person.role === 'office' ? 'open' : access;
+const outsideOffice = ({ person }: { readonly person: Pick<Person, 'role'> }) =>
+	person.role !== 'office';
 
 class WishRecord extends Records.Aggregate('Wish', {
 	schema: Wish,
 	right: MayOpenRooms,
 	access: {
-		urgent: officeOr('readOnly'),
-		remark: officeOr('hidden'),
-		stage: officeOr('hidden'),
-		code: officeOr('readOnly')
+		urgent: { readOnly: outsideOffice },
+		remark: { hidden: outsideOffice },
+		stage: { hidden: outsideOffice },
+		code: { readOnly: outsideOffice }
 	}
 }) {}
 
@@ -109,16 +107,28 @@ class FinishTask extends Domain.Command('FinishTask', {
 	rejects: [RecordMissing, TaskStuck, TooLong, Misspelled]
 }) {}
 
+class TaskReworked extends Domain.Event('TaskReworked', snapshotOf(Task)) {}
+class ReworkTask extends Domain.Command('ReworkTask', {
+	middleware: [ActingPerson, MayOpenRooms],
+	input: { id: Schema.String, title: Schema.String, done: Schema.Boolean, note: Schema.String },
+	events: [TaskReworked],
+	rejects: [RecordMissing, FieldClosed]
+}) {}
+
 class TaskRecord extends Records.Aggregate('Task', {
 	schema: Task,
 	right: MayOpenRooms,
 	access: {
-		note: ({ values }) => (values.done ? 'readOnly' : 'open'),
-		hours: ({ values }) =>
-			values.title?.startsWith('VIP') || (values.hours ?? 0) > 20 ? 'hidden' : 'open'
+		note: { readOnly: ({ values }) => values.done === true },
+		hours: {
+			hidden: ({ values }) => values.title?.startsWith('VIP') === true || (values.hours ?? 0) > 20
+		}
 	},
-	commands: [FinishTask],
-	decide: { FinishTask: () => refusal.current }
+	commands: [FinishTask, ReworkTask],
+	decide: {
+		FinishTask: () => refusal.current,
+		ReworkTask: (_, { title, done, note }) => ({ title, done, note })
+	}
 }) {}
 
 const Finish = Admin.Action('Finish', {
@@ -135,12 +145,21 @@ const Finish = Admin.Action('Finish', {
 	}
 });
 
+const Rework = Admin.Action('Rework', {
+	command: ReworkTask,
+	right: MayOpenRooms,
+	on: TaskRecord.schema,
+	title: 'Rework',
+	submit: 'Save rework',
+	given: { id: 'id' }
+});
+
 class Tasks extends Records.Resource('Repairs', {
 	from: TaskRecord,
 	right: MayOpenRooms,
 	noun: { one: 'task', other: 'tasks' },
 	title: 'title',
-	actions: [Finish]
+	actions: [Finish, Rework]
 }) {}
 
 class Board extends Domain.Model('Board', {

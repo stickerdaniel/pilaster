@@ -7,6 +7,7 @@ import {
 	accessOf,
 	answersAfter,
 	fieldOf,
+	hides,
 	refusalText,
 	mayHide,
 	mayRead,
@@ -102,17 +103,14 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		.map(field)
 		.find(({ as }) => as === 'badge');
 
-	const access = (
+	const isHidden = (
 		id: string,
 		person: string,
 		values: Values,
 		withheld: readonly string[] = []
-	): Access => {
-		if (withheld.includes(id)) return 'hidden';
-		return id in resource.access
-			? accessOf(resource as never, id as never, { person: personOf(person), values } as never)
-			: 'open';
-	};
+	): boolean =>
+		withheld.includes(id) ||
+		hides(resource as never, id as never, { person: personOf(person), values } as never);
 
 	const isWhole = Schema.is(Schema.toType(schema));
 	const hasFieldsOnly = (value: object) => {
@@ -148,9 +146,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		const words = new Map(
 			Object.keys(resource.access)
 				.filter((id) =>
-					known.some(
-						({ record, withheld }) => access(id, person, valuesOf(record), withheld) === 'hidden'
-					)
+					known.some(({ record, withheld }) => isHidden(id, person, valuesOf(record), withheld))
 				)
 				.map((id) => [id, withArticle(field(id).title.toLowerCase())])
 		);
@@ -230,7 +226,16 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		actionNamed: (name: string) =>
 			[create, update, ...actions].find((action) => action?.actionName === name),
 		mayHide: (person: string) => mayHide(resource, personOf(person)),
-		accessOf: access,
+		isHidden,
+		accessOf: (
+			id: string,
+			person: string,
+			values: Values,
+			withheld: readonly string[] = []
+		): Access =>
+			withheld.includes(id)
+				? 'hidden'
+				: accessOf(resource as never, id as never, { person: personOf(person), values } as never),
 		answersAfter: (id: string, person: string, values: Values, typed: readonly string[]) =>
 			answersAfter(resource, id, { person: personOf(person), values }, typed),
 		titleOf: (
@@ -238,7 +243,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			person: string
 		) => {
 			const { title } = resource;
-			if (access(title, person, valuesOf(record), withheld) === 'hidden') return record.id;
+			if (isHidden(title, person, valuesOf(record), withheld)) return record.id;
 			const [value, label] = [valuesOf(record)[title], labelsOf({ labels })[title]];
 			return field(title).text({ value: value as never, label }) || record.id;
 		},
@@ -253,7 +258,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		},
 		badgeOf: <Msg>(h: Html.H<Msg>, { record, withheld }: State, person: string) =>
 			badge &&
-			access(badge.id, person, valuesOf(record), withheld) !== 'hidden' &&
+			!isHidden(badge.id, person, valuesOf(record), withheld) &&
 			badge.display(h, { value: valuesOf(record)[badge.id] as never }),
 		isArchived: (values: Values) =>
 			archive !== undefined &&

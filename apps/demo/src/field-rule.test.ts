@@ -10,6 +10,7 @@ vi.setConfig({ testTimeout: 60_000 });
 const alert = HtmlLocator.role('alert');
 const note = HtmlLocator.label('Note');
 const openNote = HtmlLocator.label('Note (optional)');
+const title = HtmlLocator.label('Title (optional)');
 const done = HtmlLocator.role('checkbox', { name: 'Done' });
 
 test('an edit opens a field only when the stored and the typed values both do', () =>
@@ -42,6 +43,39 @@ test('an edit opens a field only when the stored and the typed values both do', 
 		yield* save;
 		const found = yield* client.TaskDetails({ id: 'paint' });
 		expect(found?.record).toMatchObject({ done: false, note: 'Blue' });
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('an own action sends the stored value of a field that its form locks, and takes no other', () =>
+	Effect.gen(function* () {
+		const { client, open } = yield* openBoard;
+		yield* client.CreateTask({ id: 'paint', title: 'Paint', done: false, note: 'White' });
+		const session = yield* open('/repairs/paint');
+		const within = (locator: Parameters<typeof session.type>[0]) =>
+			Locator.inside(surface, locator);
+		const rework = Effect.andThen(session.click(button('Rework')), session.answered);
+		const save = Effect.andThen(session.click(within(button('Save rework'))), session.answered);
+		const record = Effect.map(client.TaskDetails({ id: 'paint' }), (found) => found?.record);
+		yield* session.answered;
+		yield* rework;
+		yield* session.type(within(openNote), 'Blue');
+		yield* session.expect(within(openNote)).toHaveAttribute('readonly', false);
+		yield* session.click(within(done));
+		yield* session.expect(within(note)).toHaveAttribute('readonly', '');
+		yield* session.click(within(done));
+		yield* session.expect(within(openNote)).toHaveAttribute('readonly', false);
+		yield* session.type(within(openNote), 'White');
+		yield* session.click(within(done));
+		yield* session.type(within(title), 'Paint it');
+		yield* save;
+		yield* session.expect(surface).toBeAbsent();
+		expect(yield* record).toMatchObject({ title: 'Paint it', done: true, note: 'White' });
+
+		const other = { id: 'paint', title: 'Paint it', done: false, note: 'Blue' };
+		expect(yield* Effect.flip(client.ReworkTask(other))).toMatchObject({
+			_tag: 'FieldClosed',
+			field: 'note'
+		});
+		expect(yield* record).toMatchObject({ done: true, note: 'White' });
 	}).pipe(Effect.scoped, Effect.runPromise));
 
 const task = { id: 'paint', title: 'Paint', done: false, note: 'White', hours: 10 };
@@ -163,8 +197,6 @@ test('a resource that names the filter for archived records has it once', () =>
 		const filters = HtmlLocator.role('combobox', { name: 'Archived' });
 		expect(session.root.all(filters)).toHaveLength(1);
 	}).pipe(Effect.scoped, Effect.runPromise));
-
-const title = HtmlLocator.label('Title (optional)');
 
 test.each([
 	['takes their title', { title: 'Walls', hours: 12 }],

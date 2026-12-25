@@ -250,6 +250,20 @@ const askedFields = memoize((action: AnyAction) =>
 	askedOf(action).flatMap(([id, schema]) => Object.entries(groupIn(schema) ?? { [id]: schema }))
 );
 
+export const inputNamesOf = ({ fields }: Command): readonly string[] =>
+	Object.entries(fields).flatMap(([id, schema]) =>
+		Object.keys(groupIn(schema) ?? { [id]: schema })
+	);
+
+export const inputValuesOf = (
+	{ fields }: Command,
+	input: object
+): ReadonlyArray<readonly [string, unknown]> =>
+	Object.entries(input).flatMap(([id, value]) => {
+		const schema = fields[id];
+		return schema && groupIn(schema) ? Object.entries(value ?? {}) : [[id, value] as const];
+	});
+
 const schemasOf = (id: string, schema: Schema.Constraint, record: RecordSchema) =>
 	[schema, record.fields[id]].filter((found) => found !== undefined);
 

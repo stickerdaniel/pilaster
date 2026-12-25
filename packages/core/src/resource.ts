@@ -228,7 +228,7 @@ export const checkResource = (resource: AnyResource) => {
 	const { resourceName, schema, reads, right, metrics, filters, sorts, access } = resource;
 	const taken = filters.find((field) => ADDRESS_PARTS.some((part) => part === field));
 	if (taken) refuse(filterMistake(taken));
-	if (sorts.every((field) => access[field]))
+	if (sorts.every((field) => access[field]?.hidden))
 		refuse(
 			`Every sort of ${resourceName} has an access rule, so a person may be left without an order. Add a sort that everybody may see, such as id.`
 		);
