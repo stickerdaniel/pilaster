@@ -5,6 +5,7 @@ import { UiSchema, type View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import {
 	accessOf,
+	answersAfter,
 	fieldOf,
 	refusalText,
 	mayHide,
@@ -162,6 +163,8 @@ export const kitOf = (setup: Setup, resource: AnyResource) => {
 		seenBy: (person: string) => seenBy(resource, personOf(person)),
 		mayHide: (person: string) => mayHide(resource, personOf(person)),
 		accessOf: access,
+		answersAfter: (id: string, person: string, values: Values, typed: readonly string[]) =>
+			answersAfter(resource, id, { person: personOf(person), values }, typed),
 		titleOf: ({ record, labels }: Pick<AnyRow, 'record' | 'labels'>, person: string) => {
 			const { title } = resource;
 			if (access(title, person, valuesOf(record)) === 'hidden') return record.id;

@@ -33,6 +33,8 @@ const answersOver = (
 	resource: AnyResource,
 	field: string,
 	person: unknown,
+	possibleFor: (name: string) => readonly unknown[] | undefined = (name) =>
+		everyValueOf(resource.schema.fields[name]),
 	known: ReadonlyMap<string, unknown> = new Map()
 ): readonly Access[] => {
 	const rule = resource.access[field] as Rule<unknown, object> | undefined;
@@ -58,12 +60,24 @@ const answersOver = (
 	}
 	const [name] = asked;
 	if (name === undefined) return [answer];
-	const possible = known.has(name) ? undefined : everyValueOf(resource.schema.fields[name]);
+	const possible = known.has(name) ? undefined : possibleFor(name);
 	if (!possible) return Access.literals;
 	return possible.flatMap((value) =>
-		answersOver(resource, field, person, new Map([...known, [name, value]]))
+		answersOver(resource, field, person, possibleFor, new Map([...known, [name, value]]))
 	);
 };
+
+export const answersAfter = (
+	resource: AnyResource,
+	field: string,
+	{ person, values }: Viewed<unknown, Readonly<Record<string, unknown>>>,
+	typed: readonly string[]
+) =>
+	answersOver(resource, field, person, (name) => {
+		if (!typed.includes(name)) return [values[name]];
+		const possible = everyValueOf(resource.schema.fields[name]);
+		return possible && [...possible, values[name]];
+	});
 
 export const mayHide = (resource: AnyResource, person: unknown) => (field: string) =>
 	answersOver(resource, field, person).includes('hidden');

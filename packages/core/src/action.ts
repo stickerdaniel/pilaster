@@ -249,10 +249,16 @@ export const checkAction = (action: AnyAction) => {
 
 export interface Input extends Field {
 	readonly mayBeLeftOut: boolean;
+	readonly group: { readonly id: string; readonly mayBeLeftOut: boolean } | undefined;
 }
 
 const describeInputs = (action: AnyAction, record: RecordSchema): readonly Input[] => {
-	const input = (id: string, schema: Schema.Constraint, mayLack: boolean) => {
+	const input = (
+		id: string,
+		schema: Schema.Constraint,
+		mayLack: boolean,
+		group?: Input['group']
+	): Input => {
 		const asked = fieldOf(
 			id,
 			...[schema, record.fields[id]].filter((found) => found !== undefined)
@@ -260,23 +266,23 @@ const describeInputs = (action: AnyAction, record: RecordSchema): readonly Input
 		return {
 			...asked,
 			optional: asked.optional || mayLack,
-			mayBeLeftOut: SchemaAST.isOptional(schema.ast)
+			mayBeLeftOut: SchemaAST.isOptional(schema.ast),
+			group
 		};
 	};
 	return askedOf(action).flatMap(([id, schema]) => {
 		const group = groupIn(schema);
-		const mayLack = SchemaAST.isOptional(schema.ast);
-		return group
-			? Object.entries(group).map(([inner, field]) =>
-					input(
-						inner,
-						field,
-						mayLack ||
-							acceptsNull(schema) ||
-							SchemaAST.isOptional((record.fields[inner] ?? field).ast)
-					)
-				)
-			: [input(id, schema, mayLack)];
+		const mayBeLeftOut = SchemaAST.isOptional(schema.ast);
+		if (!group) return [input(id, schema, mayBeLeftOut)];
+		const mayLack = mayBeLeftOut || acceptsNull(schema);
+		return Object.entries(group).map(([inner, field]) =>
+			input(
+				inner,
+				field,
+				mayLack || SchemaAST.isOptional((record.fields[inner] ?? field).ast),
+				mayLack ? { id, mayBeLeftOut } : undefined
+			)
+		);
 	});
 };
 

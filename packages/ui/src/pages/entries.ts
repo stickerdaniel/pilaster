@@ -4,6 +4,7 @@ import {
 	strictest,
 	withArticle,
 	type AnyAction,
+	type Access as AccessTo,
 	type Input
 } from '#repo/core';
 import { chooseOne, type AnyBoundField } from '#repo/fields';
@@ -20,18 +21,23 @@ export interface Entry {
 	readonly field: AnyBoundField;
 	readonly asked: boolean;
 	readonly mayBeLeftOut: boolean;
+	readonly group: Input['group'];
 }
 
 export const entriesOf = (kit: Kit, action: AnyAction): readonly Entry[] => {
 	const inputs = kit.inputs(action);
 	const shown = action.shows.filter((id) => !(id in inputs));
 	return [
-		...shown.map((id) => ({ field: kit.field(id), asked: false, mayBeLeftOut: true })),
-		...Object.values(inputs).map((field) => ({
-			field,
-			asked: true,
-			mayBeLeftOut: (field as unknown as Input).mayBeLeftOut
-		}))
+		...shown.map((id) => ({
+			field: kit.field(id),
+			asked: false,
+			mayBeLeftOut: true,
+			group: undefined
+		})),
+		...Object.values(inputs).map((field) => {
+			const { mayBeLeftOut, group } = field as unknown as Input;
+			return { field, asked: true, mayBeLeftOut, group };
+		})
 	];
 };
 
@@ -65,14 +71,15 @@ export const accessIn = (
 	kit: Kit,
 	entries: readonly Entry[],
 	drafts: Drafts,
+	person: string,
 	record: object | null,
-	person: string
+	newest: object | null
 ) => {
 	const typed = valuesIn(entries, drafts, record);
-	const stored = record === null ? typed : (record as Values);
+	const stored = [record, newest].flatMap((state) => (state ? [state as Values] : []));
 	return {
-		before: accessTo(kit, entries, person, [stored]),
-		now: accessTo(kit, entries, person, [stored, typed])
+		newest: accessTo(kit, entries, person, newest ? [newest as Values] : [typed]),
+		now: accessTo(kit, entries, person, [...stored, typed])
 	};
 };
 
@@ -110,21 +117,58 @@ export const problemsIn = (
 const orNull = ({ field: { schema } }: Entry, value: unknown) =>
 	value ?? (acceptsNull(schema) ? null : undefined);
 
+export const sentIn = (
+	entries: readonly Entry[],
+	changed: readonly string[],
+	record: object | null
+) => {
+	const touched = entries.flatMap(({ field: { id }, group }) =>
+		group && changed.includes(id) ? [group.id] : []
+	);
+	return entries.filter(
+		({ group }) => !group || touched.includes(group.id) || (record !== null && !group.mayBeLeftOut)
+	);
+};
+
+const storedIn = (entry: Entry, access: AccessTo | undefined, record: object | null) => {
+	const { id, optional, empty } = entry.field;
+	if (access === 'hidden' && (record !== null || !optional)) return undefined;
+	return orNull(entry, record === null ? entry.field.parse(empty) : (record as Values)[id]);
+};
+
 export const lockedIn = (
 	entries: readonly Entry[],
-	{ before, now }: ReturnType<typeof accessIn>,
-	untouched: Drafts,
+	{ newest, now }: ReturnType<typeof accessIn>,
 	record: object | null
 ): Values =>
 	Object.fromEntries(
 		entries.flatMap((entry) => {
-			const { id, optional } = entry.field;
-			if (!entry.asked || entry.mayBeLeftOut || now.get(id) === 'open') return [];
-			const isUnknown = before.get(id) === 'hidden' && (record !== null || !optional);
-			const value = record === null ? parsed(entry, untouched) : (record as Values)[id];
-			return [[id, isUnknown ? undefined : orNull(entry, value)]];
+			const { id } = entry.field;
+			return !entry.asked || entry.mayBeLeftOut || now.get(id) === 'open'
+				? []
+				: [[id, storedIn(entry, newest.get(id), record)]];
 		})
 	);
+
+export const mayComeIn = (kit: Kit, entries: readonly Entry[], person: string) => {
+	const values = valuesIn(entries, draftsOf(entries, null), null);
+	const asked = entries.filter(({ asked }) => asked);
+	const after = (typed: readonly string[]): readonly string[] => {
+		const answers = new Map(
+			asked.map(({ field: { id } }) => [id, kit.answersAfter(id, person, values, typed)])
+		);
+		const open = [...answers].flatMap(([id, found]) => (found.includes('open') ? [id] : []));
+		if (open.length > typed.length) return after(open);
+		return asked.flatMap((entry) => {
+			const { id } = entry.field;
+			const comes = answers
+				.get(id)
+				?.some((access) => access === 'open' || storedIn(entry, access, null) !== undefined);
+			return comes ? [id] : [];
+		});
+	};
+	return after([]);
+};
 
 export const typedIn = (
 	open: readonly Entry[],

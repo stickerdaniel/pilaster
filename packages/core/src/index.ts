@@ -1,4 +1,12 @@
-export { accessOf, hiddenIn, mayHide, seenBy, strictest, type Access } from './access.ts';
+export {
+	accessOf,
+	answersAfter,
+	hiddenIn,
+	mayHide,
+	seenBy,
+	strictest,
+	type Access
+} from './access.ts';
 export {
 	acceptsNull,
 	Action,
