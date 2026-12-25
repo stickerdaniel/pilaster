@@ -50,8 +50,7 @@ export const open = async (
 	await page.route(`${ORIGIN}/**`, async (route) => {
 		const { pathname } = new URL(route.request().url());
 		if (pathname === '/api/') {
-			if (/"tag":"\w+\.watch"/.test(route.request().postData() ?? ''))
-				return route.abort();
+			if (/"tag":"\w+\.watch"/.test(route.request().postData() ?? '')) return route.abort();
 			await gate.promise;
 			const response = await route.fetch({ url: `${url}/api/` }).catch(() => undefined);
 			return response ? route.fulfill({ response }) : route.abort('connectionrefused');

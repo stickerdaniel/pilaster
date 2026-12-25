@@ -1,7 +1,7 @@
 import { createReadStream } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { extname, join } from 'node:path';
+import { basename, extname, join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { pipeline } from 'node:stream/promises';
 import * as Effect from 'effect/Effect';
@@ -32,7 +32,7 @@ const listenOnLoopback = Effect.fn(function* (handle: (request: Request) => Prom
 		try {
 			const path = incoming.url ?? '/';
 			if (incoming.method === 'GET') {
-				const file = path.startsWith('/assets/') ? path : 'index.html';
+				const file = path.startsWith('/assets/') ? join('assets', basename(path)) : 'index.html';
 				outgoing.setHeader('content-type', TYPES[extname(file)] ?? 'application/octet-stream');
 				await pipeline(createReadStream(join(DIST, file)), outgoing);
 				return;
