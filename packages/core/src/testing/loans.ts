@@ -70,7 +70,7 @@ export const Loans = Admin.Resource('Loans', {
 		}),
 		right: MayEnter,
 		title: 'Lend item',
-		given: { loanId: Admin.CommandId },
+		given: { loanId: Admin.NewId },
 		sections: { Costs: ['fee'] }
 	})
 });

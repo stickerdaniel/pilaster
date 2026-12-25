@@ -32,7 +32,7 @@ export const RelationInput = <Msg>(
 				optional: field.optional,
 				avatars: options.avatars,
 				value: draft,
-				label,
+				label: nameOf({ value: draft, label }),
 				disabled: waitsFor !== undefined,
 				readonly: busy,
 				invalid,

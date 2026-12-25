@@ -1,0 +1,218 @@
+import type * as Domain from '@alchemy.run/domain';
+import {
+	nounOf,
+	Resource,
+	type AnyAction,
+	type AnyResource,
+	type FieldOf,
+	type Found,
+	type Noun,
+	type RecordSchema,
+	type ResourceClass,
+	type Right,
+	type RightPair,
+	type RightsOf
+} from '#repo/core';
+import { actionsFor, type Written } from './actions.ts';
+import type { Setup } from './aggregate.ts';
+import type { Actor } from './flat.ts';
+import { liveOf } from './live.ts';
+import { list, offersOf, originOf, referencesOf, type From } from './origin.ts';
+import { queriesOf, viewsOf } from './reads.ts';
+import type { MappingOf } from './source.ts';
+
+type NameIn<O extends From> = O extends { readonly aggregateName: infer N extends string }
+	? N
+	: O extends { readonly aggregate: { readonly aggregateName: infer N extends string } }
+		? N
+		: never;
+
+type MadeOf<O> = O extends Written ? ReturnType<typeof actionsFor<O>> : undefined;
+type Made<O, Part extends 'create' | 'update'> =
+	MadeOf<O> extends { readonly [P in Part]: infer A } ? Extract<A, AnyAction> : undefined;
+type ActionsIn<O, A extends readonly AnyAction[]> =
+	MadeOf<O> extends {
+		readonly archive: infer Archive;
+	}
+		? readonly [...A, Extract<Archive, AnyAction>]
+		: A;
+type FiltersIn<O extends From, F extends string> = O extends Written
+	? F | ('archived' & FieldOf<O['schema']>)
+	: F;
+
+interface Options<
+	O extends From,
+	R extends Right | RightPair,
+	F extends FieldOf<O['schema']>,
+	B extends FieldOf<O['schema']>,
+	C extends AnyAction | undefined,
+	U extends AnyAction | undefined,
+	A extends readonly AnyAction[],
+	L extends FieldOf<O['schema']>,
+	D extends FieldOf<O['schema']>
+> {
+	readonly from: O;
+	readonly right: R;
+	readonly noun?: Noun;
+	readonly title: FieldOf<O['schema']>;
+	readonly search?: ReadonlyArray<FieldOf<O['schema']>>;
+	readonly filters?: readonly F[];
+	readonly sorts?: readonly B[];
+	readonly list?: readonly L[];
+	readonly detail?: readonly D[];
+	readonly widths?: { readonly [Field in FieldOf<O['schema']>]?: number };
+	readonly group?: string;
+	readonly metrics?: AnyResource['metrics'];
+	readonly links?: AnyResource['links'];
+	readonly create?: C;
+	readonly update?: U;
+	readonly actions?: A;
+}
+
+const shownFields = ({ fields }: RecordSchema) => {
+	const own = Object.keys(fields).filter(
+		(field) => !['id', 'revision', 'archived'].includes(field)
+	);
+	return { list: own, detail: [...own, 'id'] };
+};
+
+export const resourceWith =
+	<Session extends Right, Asker extends Actor>(setup: Setup<Session, Asker>) =>
+	<
+		const Name extends string,
+		const O extends From,
+		R extends Right | RightPair,
+		F extends FieldOf<O['schema']> = never,
+		B extends FieldOf<O['schema']> = 'id' & FieldOf<O['schema']>,
+		C extends AnyAction | undefined = Made<O, 'create'>,
+		U extends AnyAction | undefined = Made<O, 'update'>,
+		const A extends readonly AnyAction[] = readonly [],
+		L extends FieldOf<O['schema']> = FieldOf<O['schema']>,
+		D extends FieldOf<O['schema']> = FieldOf<O['schema']>
+	>(
+		resourceName: Name,
+		options: Options<O, R, F, B, C, U, A, L, D>
+	) => {
+		type S = O['schema'];
+		type Shown = Pick<
+			ResourceClass<
+				Name,
+				S,
+				R,
+				AnyResource['reads'],
+				FiltersIn<O, F>,
+				B,
+				C,
+				U,
+				ActionsIn<O, A>,
+				Asker,
+				L,
+				D
+			>,
+			keyof AnyResource
+		>;
+		const { from, right, title, search = [], sorts = [] } = options;
+		const { schema } = from;
+		const noun = options.noun ?? nounOf(resourceName);
+		const origin = originOf(from);
+		const made = origin.archives ? actionsFor(from as unknown as Written, noun) : undefined;
+		const create = options.create ?? made?.create;
+		const update = options.update ?? made?.update;
+		const actions = [...(options.actions ?? []), ...(made ? [made.archive] : [])];
+		const filters = [...new Set([...(options.filters ?? []), ...(made ? ['archived'] : [])])];
+		const name = origin.aggregate.aggregateName as NameIn<O>;
+		const rights = ('list' in right ? right : { list: right, record: right }) as unknown as Extract<
+			RightsOf<R>,
+			RightPair
+		>;
+		const shown = made ? shownFields(schema) : undefined;
+
+		const views = viewsOf<NameIn<O>, Session, R>(name, setup.session, rights, origin);
+		const listed = list({
+			resourceName,
+			origin,
+			resource: () => resource as unknown as AnyResource,
+			title,
+			shape: {
+				name: resourceName,
+				schema,
+				search,
+				filters,
+				sorts: sorts.length > 0 ? sorts : ['id']
+			},
+			rows: views.Rows as unknown as Domain.Projection.Any
+		});
+		const reads = queriesOf<Shown, NameIn<O>, Session, Extract<RightsOf<R>, RightPair>>(
+			name,
+			setup.session,
+			rights,
+			{
+				listed,
+				views,
+				actions: [create, update, ...actions].filter((action) => action !== undefined),
+				references: () => referencesOf(listed).map(({ target }) => target.rows),
+				offers: () => offersOf(listed).map(({ target }) => target.rows)
+			}
+		);
+		const resource = Resource(resourceName, {
+			...options,
+			noun,
+			schema,
+			reads,
+			filters,
+			list: options.list ?? shown?.list,
+			detail: options.detail ?? shown?.detail,
+			create,
+			update,
+			actions,
+			person: setup.person,
+			access: origin.sighted.access
+		} as never) as unknown as ResourceClass<
+			Name,
+			S,
+			R,
+			typeof reads,
+			FiltersIn<O, F>,
+			B,
+			C,
+			U,
+			ActionsIn<O, A>,
+			Asker,
+			L,
+			D
+		>;
+
+		const mapping = {
+			list: (listing: object, after: string | null) => ({ ...listing, after }),
+			total: (filtered: object) => filtered,
+			lastPage: (listing: object) => listing,
+			record: (id: string) => ({ id }),
+			row: (entry: object) => entry,
+			found: (answer: object) => answer,
+			refusedCursor: 'CursorRefused',
+			watch: {
+				view: views.Changes,
+				state: ({ history }: Found<AnyResource>) => history.length
+			},
+			available: (available: object) => available,
+			choices: {
+				input: (field: string, { search }: { readonly search: string }) => ({ field, search }),
+				entries: (choices: object) => choices
+			}
+		} as unknown as MappingOf<typeof resource>;
+
+		return Object.assign(resource, {
+			mapping,
+			views: [views.Log, views.Changes] as const,
+			projection: views.Rows,
+			queries: [
+				reads.list,
+				reads.total,
+				reads.lastPage,
+				reads.record,
+				reads.available,
+				reads.choices
+			] as const,
+			layer: liveOf<NameIn<O>>(setup as never, listed, { ...views, reads }, resource)
+		});
+	};

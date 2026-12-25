@@ -1,6 +1,7 @@
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
+import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import { Command, Renderer, Router } from 'effect/ui';
 
@@ -29,6 +30,19 @@ export const FocusIfLost = focusOn('FocusIfLost', (element) => isLost() && eleme
 
 export const FocusFirstInput = focusOn('FocusFirstInput', (element) =>
 	element.querySelector<HTMLElement>('button, input, textarea')
+);
+
+export const FocusInput = Command.make(
+	'FocusInput',
+	{ args: { ref: Renderer.Ref, id: Schema.String } },
+	({ ref, id }) =>
+		Renderer.Refs.use((refs) => refs.lookup(ref)).pipe(
+			Effect.map(Option.filter(isInPage)),
+			Effect.map((element) => {
+				if (Option.isSome(element))
+					element.value.querySelector<HTMLElement>(`#${CSS.escape(id)}`)?.focus();
+			})
+		)
 );
 
 const nextFrame = Effect.callback<void>((resume) => {

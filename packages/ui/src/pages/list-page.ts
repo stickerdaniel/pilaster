@@ -13,7 +13,7 @@ import {
 	type AnyResource,
 	type AvailableAlone
 } from '#repo/core';
-import { changesAfter, isBehind } from '../action/changes.ts';
+import { changesAfter } from '../action/changes.ts';
 import { FocusIfLost } from '../focus.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 import {
@@ -27,7 +27,7 @@ import {
 	type Sort
 } from '../table/paged-table.ts';
 import { AnyRow, labelsOf, PageEvents, valuesOf, type Kit } from './kit.ts';
-import { BLOCKED, HEADING, itemOf, message } from './parts.ts';
+import { BLOCKED, HEADING, itemOf, message, noticeOn } from './parts.ts';
 import { RouteValue, type AnyRoutes } from './routes.ts';
 import { applySaved, SavedChange } from './saved.ts';
 
@@ -104,12 +104,6 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		}));
 	};
 
-	const noticeOn = (result: PageResult, saved: readonly SavedChange[]) => {
-		if (isBehind(saved, result)) return 'Saved. The list is not up to date yet.';
-		const isOld = AsyncResult.isFailure(result) && Option.isSome(AsyncResult.value(result));
-		return isOld && !refusalIn(result) ? 'The list may not be up to date. Trying again.' : '';
-	};
-
 	const rowAfter = (
 		acted: typeof Acted.Type | null,
 		result: PageResult,
@@ -134,9 +128,9 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				skeleton,
 				...(sorts.includes(id) && { sort: id }),
 				cell: (h, row, now) => {
-					const { record, labels } = row;
+					const { record, labels, withheld } = row;
 					const values = valuesOf(record);
-					if (kit.accessOf(id, person, values) === 'hidden')
+					if (kit.accessOf(id, person, values, withheld) === 'hidden')
 						return ClippedText(h, index === 0 ? record.id : '');
 					const [value, label] = [values[id], labelsOf({ labels })[id]];
 					return own
@@ -344,7 +338,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 										onPress: ListMessage.ClearedFilters()
 									}).children(Icon(h, XIcon), 'Clear')
 							),
-						notice: noticeOn(h.queries.page, saved),
+						notice: noticeOn('The list', h.queries.page, saved),
 						failure: refusal && `The server refuses this list of ${noun.other}.`,
 						href: ({ id }) => kit.recordHref(id),
 						toolbar: [
@@ -378,7 +372,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 									...kit.mainOffers(row.available),
 									...kit.otherOffers(row.available)
 								].map(itemOf);
-								const { id, record, labels, available } = row;
+								const { id, record, withheld, labels, available } = row;
 								return (
 									items.length > 0 &&
 									DropdownMenu(h, {
@@ -393,7 +387,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 											Picked: ({ value }) =>
 												ListMessage.PickedAction({
 													action: value,
-													row: { record, labels, available },
+													row: { record, withheld, labels, available },
 													index
 												})
 										}

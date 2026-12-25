@@ -4,6 +4,7 @@ import * as Schema from 'effect/Schema';
 import { Command, Head, UiSchema, type Query, type View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import {
+	ArchiveIcon,
 	Avatar,
 	Badge,
 	Button,
@@ -15,13 +16,13 @@ import {
 	Skeleton,
 	Trash2Icon
 } from '#repo/components';
-import { fieldOf, type HistoryEntry } from '#repo/core';
+import { fieldOf, type AnyAction, type HistoryEntry } from '#repo/core';
 import { bindField, fieldTypes, initialsOf, pastTime, type AnyBoundField } from '#repo/fields';
-import { changesAfter, isBehind, readAt } from '../action/changes.ts';
+import { changesAfter, readAt } from '../action/changes.ts';
 import { FocusIfLost } from '../focus.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 import { AnyRow, labelsOf, PageEvents, valuesOf, type AnyFound, type Kit } from './kit.ts';
-import { BLOCKED, HEADING, itemOf, message, PAGE } from './parts.ts';
+import { BLOCKED, HEADING, itemOf, message, noticeOn, PAGE } from './parts.ts';
 import { applySaved, SavedChange } from './saved.ts';
 
 const RecordMessage = UiSchema.TaggedEnum({
@@ -45,6 +46,9 @@ const Moment = Schema.Number.annotate({ admin: { kind: 'dateTime', as: 'ago' } }
 const [created, updated] = (['created', 'updated'] as const).map((id) =>
 	bindField<unknown>(fieldTypes, fieldOf(id, Moment))
 ) as [AnyBoundField, AnyBoundField];
+
+const iconOf = ({ removes, archives }: AnyAction) =>
+	removes ? Trash2Icon : archives ? ArchiveIcon : PencilIcon;
 
 const FIELDS = 'grid overflow-hidden rounded-md border md:grid-cols-2';
 
@@ -109,16 +113,21 @@ export const recordPageOf = (kit: Kit) => {
 	const rows = [...listed];
 	rows.splice(listed.length - lastIds, 0, created, updated);
 
-	const visibleTo = (person: string, values: object) =>
-		rows.filter(({ id }) => kit.accessOf(id, person, valuesOf(values)) !== 'hidden');
+	const visibleTo = (person: string, values: object, withheld?: readonly string[]) =>
+		rows.filter(({ id }) => kit.accessOf(id, person, valuesOf(values), withheld) !== 'hidden');
 
-	const fieldList = (h: H, { record, labels, history }: AnyFound, person: string, now: number) => {
+	const fieldList = (
+		h: H,
+		{ record, withheld, labels, history }: AnyFound,
+		person: string,
+		now: number
+	) => {
 		const values: Readonly<Record<string, unknown>> = {
 			...record,
 			[created.id]: history.at(-1)?.at,
 			[updated.id]: history[0]?.at
 		};
-		const visible = visibleTo(person, record);
+		const visible = visibleTo(person, record, withheld);
 		const wide = wideAmong(visible);
 		return h.dl.class(FIELDS).children(
 			visible.map((field) => {
@@ -237,9 +246,9 @@ export const recordPageOf = (kit: Kit) => {
 	};
 
 	const actionsOf = (h: H, row: AnyRow): Contents[number] => {
-		const { record, labels, available } = row;
+		const { record, withheld, labels, available } = row;
 		const click = (action: string) =>
-			RecordMessage.ClickedAction({ action, row: { record, labels, available } });
+			RecordMessage.ClickedAction({ action, row: { record, withheld, labels, available } });
 		const [main, others] = [kit.mainOffers(available), kit.otherOffers(available)];
 		if (main.length + others.length === 0) return null;
 		const reasonOf = (action: string, reason: string | undefined) =>
@@ -273,7 +282,7 @@ export const recordPageOf = (kit: Kit) => {
 						.class(
 							main.length > 0
 								? 'hidden min-[1100px]:-mx-3 min-[1100px]:mt-1 min-[1100px]:-mb-1 min-[1100px]:block min-[1100px]:border-t min-[1100px]:px-2 min-[1100px]:pt-2'
-								: 'flex flex-row-reverse gap-2 max-md:flex-1 max-md:*:flex-1 min-[1100px]:-m-1 min-[1100px]:flex-col min-[1100px]:gap-0'
+								: 'flex gap-2 max-md:flex-1 max-md:*:flex-1 min-[1100px]:-m-1 min-[1100px]:flex-col min-[1100px]:gap-0'
 						)
 						.children(
 							others.flatMap(({ action, reason }) => [
@@ -286,7 +295,7 @@ export const recordPageOf = (kit: Kit) => {
 								})
 									.key(action.actionName)
 									.attr('aria-describedby', describe(action.actionName, reason))
-									.children(Icon(h, action.removes ? Trash2Icon : PencilIcon), action.title),
+									.children(Icon(h, iconOf(action)), action.title),
 								reasonOf(action.actionName, reason)
 							])
 						),
@@ -399,6 +408,7 @@ export const recordPageOf = (kit: Kit) => {
 			const saved = h.props.saved.filter((change) => change.id === id);
 			const changed = applySaved(resource, found, changesAfter(saved, result));
 			const now = readAt(result);
+			const notice = noticeOn('This page', result, saved);
 			const current = changed ?? found;
 			const removed = found.removed || changed === null;
 			return h.div.class(PAGE).children(
@@ -410,15 +420,15 @@ export const recordPageOf = (kit: Kit) => {
 						.children(kit.titleOf(current, person)),
 					removed
 						? Badge(h, { variant: 'secondary' }).children('Removed')
-						: kit.badgeOf(h, valuesOf(current.record), person),
-					isBehind(saved, result) &&
+						: kit.badgeOf(h, current, person),
+					!removed &&
+						kit.isArchived(valuesOf(current.record)) &&
+						Badge(h, { variant: 'secondary' }).children('Archived'),
+					notice !== '' &&
 						h.p
 							.class('flex items-center gap-2 md:ml-auto')
 							.attr('role', 'status')
-							.children(
-								Icon(h, CircleAlertIcon, 'size-4 shrink-0'),
-								'Saved. This page is not up to date yet.'
-							)
+							.children(Icon(h, CircleAlertIcon, 'size-4 shrink-0'), notice)
 				),
 				h.div.class(SPLIT).children(
 					h.div.class('contents min-[1100px]:block').children(fieldList(h, current, person, now)),

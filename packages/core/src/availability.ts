@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import type { AnyAction, RejectionOf } from './action.ts';
+import type { AnyAction } from './action.ts';
 import type { RecordOf } from './record.ts';
 import { actionsOf, type AnyResource } from './resource.ts';
 import type { Right } from './right.ts';
@@ -31,10 +31,7 @@ export type ActionOf<R extends AnyResource> = Extract<
 
 type Alone<A extends AnyAction> = A extends { readonly on: undefined } ? A : never;
 
-type Blocks<A extends AnyAction> = Extract<
-	RejectionOf<A['command']>,
-	{ readonly _tag: A['blockedBy'][number] }
->;
+type Blocks<A extends AnyAction> = NonNullable<ReturnType<NonNullable<A['blockedBy']>>>;
 
 type AvailabilityOf<A extends AnyAction> = {
 	readonly [Each in A as Each['actionName']]: Availability<Blocks<Each>>;
@@ -57,6 +54,12 @@ export const Available = <
 		Object.fromEntries(names.map((name) => [name, answer])) as Record<Name, typeof answer>
 	);
 };
+
+export const AvailableIn = (actions: readonly AnyAction[]) =>
+	Available(
+		actions.map(({ actionName }) => actionName),
+		Schema.Union(actions.flatMap(({ command }) => command.rejects))
+	);
 
 export const stateAvailability = (
 	{ when }: Pick<AnyAction, 'when'>,
@@ -86,9 +89,9 @@ export const availableAlone = <R extends AnyResource>(resource: R, holds: Holds)
 const actionsOn = (resource: AnyResource) => actionsOf(resource).filter(({ on }) => on);
 
 type BlocksOf<R extends AnyResource> = {
-	readonly [
-		A in ActionOf<R> as [A['blockedBy'][number]] extends [never] ? never : A['actionName']
-	]?: (record: RecordOf<R['schema']>) => Blocks<A> | undefined;
+	readonly [A in ActionOf<R> as [Blocks<A>] extends [never] ? never : A['actionName']]?: (
+		record: RecordOf<R['schema']>
+	) => Blocks<A> | undefined;
 };
 
 export const availableOn = <R extends AnyResource>(
@@ -105,7 +108,9 @@ export const availableOn = <R extends AnyResource>(
 			? stateAvailability(action, record)
 			: ({ _tag: 'Absent' } as const);
 		const reason =
-			state._tag === 'Open' ? reasons.get(action.actionName)?.(record as never) : undefined;
+			state._tag === 'Open'
+				? (reasons.get(action.actionName) ?? action.blockedBy)?.(record as never)
+				: undefined;
 		return reason ? { _tag: 'Blocked', reason } : state;
 	}) as AvailableOn<R>;
 };
@@ -126,6 +131,6 @@ export const availableAfter = <R extends AnyResource>(
 		const now = stateAvailability(action, record);
 		if (now._tag === 'Absent' || before(action)._tag !== 'Absent')
 			return now._tag === 'Absent' ? now : before(action);
-		return held.has(action.right) && action.blockedBy.length === 0 ? now : { _tag: 'Absent' };
+		return held.has(action.right) && !action.blockedBy ? now : { _tag: 'Absent' };
 	}) as AvailableOn<R>;
 };

@@ -5,16 +5,17 @@ export {
 	mayHide,
 	seenBy,
 	strictest,
-	type Access
+	type Access,
+	type Rule
 } from './access.ts';
 export {
 	acceptsNull,
 	Action,
-	CommandId,
 	currentAfter,
 	foreseenIn,
 	inputOf,
 	inputsOf,
+	NewId,
 	problemsOf,
 	refusalText,
 	refusedInputs,
@@ -41,6 +42,7 @@ export {
 	Available,
 	availableAfter,
 	availableAlone,
+	AvailableIn,
 	availableOn,
 	stateAvailability,
 	type ActionOf,
@@ -50,14 +52,32 @@ export {
 } from './availability.ts';
 export { refuse, type Mistake } from './declare.ts';
 export { Description, Response, screenOf, type ScreenCase } from './description.ts';
-export { fieldOf, typeFor, type Field } from './field.ts';
+export { fieldOf, hasDefault, initialOf, typeFor, type Field } from './field.ts';
 export type { Kind, Size, Variant } from './kind.ts';
 export { Metric } from './metric.ts';
 export { Panel, type AnyPanel } from './panel.ts';
 export { PRODUCT_NAME } from './product-name.ts';
 export type { FieldOf, RecordOf, RecordSchema } from './record.ts';
-export { actionsOf, mayRead, Resource, type AnyResource } from './resource.ts';
-export type { Command, Denied, Query, Rejected, RejectionsOf, Right } from './right.ts';
+export {
+	actionsOf,
+	mayRead,
+	nounOf,
+	Resource,
+	type AnyResource,
+	type Noun,
+	type ResourceClass
+} from './resource.ts';
+export {
+	checkCarries,
+	type Command,
+	type Denied,
+	type Query,
+	type Rejected,
+	type RejectionsOf,
+	type Right,
+	type RightPair,
+	type RightsOf
+} from './right.ts';
 export { printShapeLines, shapeFor, shapeLines, shapeOf, type Shape } from './shape.ts';
 export {
 	HistoryEntry,

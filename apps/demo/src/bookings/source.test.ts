@@ -233,8 +233,10 @@ test('a member reads only their own bookings on every way, and may change no oth
 			};
 			expect((yield* Effect.flip(member.ChangeBooking(handOver)))._tag).toBe('PersonRefused');
 			expect(yield* source.total(everything)).toBe(own.length);
-			const ownDetail = yield* member.BookingDetail.get(own[0]?.id ?? '');
-			expect(ownDetail?.id).toBe(own[0]?.id);
+			const ownDetail = yield* member.BookingDetail.get(mine.id);
+			expect(ownDetail?.id).toBe(mine.id);
+			const events = Stream.runHead(member.BookingDetail.events(mine.id));
+			expect(yield* Effect.flip(events)).toMatchObject({ _tag: 'BookingHidden' });
 			expect(tokenOf('6', 'x')).not.toBe(tokenOf('9', 'x'));
 		})
 	));
@@ -256,5 +258,43 @@ test('the server says per person which actions are absent, and gives no reason',
 				Cancel: { _tag: 'Absent' },
 				Remove: { _tag: 'Open' }
 			});
+		})
+	));
+
+test('a new owner reads no value and no message from the time before the booking was theirs', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client, clientOf } = yield* startDemo(few);
+			const change = (revision: number, changes: { reason?: string; personId?: string }) =>
+				client.ChangeBooking({ ...place, revision, changes });
+			const before = target.personId === '9' ? '8' : '9';
+			yield* change(1, { personId: before, reason: 'Talk about the raise' });
+			yield* client.DeclineBooking({ ...place, message: 'Not with this raise' });
+			const { record } = Option.getOrThrow(yield* (yield* sourceFor(url, '1')).get(target.id));
+			const { revision } = record as Booking;
+			yield* change(revision, { personId: '6', reason: 'Handed over' });
+			const atLeast = yield* change(revision + 1, { reason: 'Mine now' });
+			const member = yield* clientOf('6');
+			yield* member.BookingDetail.get(target.id, { atLeast });
+
+			const historyFor = (person: string) =>
+				Effect.map(
+					Effect.flatMap(sourceFor(url, person), (source) => source.get(target.id)),
+					(found) => Option.getOrThrow(found).history
+				);
+			const reason = { field: 'reason', before: 'Handed over', after: 'Mine now' };
+			const own = yield* historyFor('6');
+			expect(own.map(({ title, message, changes }) => [title, message, changes])).toEqual([
+				['Changed', null, [reason]],
+				['Changed', null, []],
+				['Declined', null, []],
+				['Changed', null, []],
+				['Requested', null, []]
+			]);
+			expect(own.map(({ person }) => person)).toEqual(
+				(yield* historyFor('1')).map(({ person }) => person)
+			);
+			expect(JSON.stringify(yield* historyFor('1'))).toMatch(/about the raise.*with this raise/i);
+			expect((yield* Effect.flip(member.BookingDetail.list(target.id)))._tag).toBe('BookingHidden');
 		})
 	));

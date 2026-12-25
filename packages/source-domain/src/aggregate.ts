@@ -1,0 +1,449 @@
+import * as Domain from '@alchemy.run/domain';
+import type * as Context from 'effect/Context';
+import * as Effect from 'effect/Effect';
+import * as Result from 'effect/Result';
+import * as Schema from 'effect/Schema';
+import * as Struct from 'effect/Struct';
+import {
+	checkCarries,
+	hasDefault,
+	type Command,
+	refuse,
+	type Mistake,
+	type RecordSchema,
+	type Right,
+	type Rule
+} from '#repo/core';
+import {
+	changesOf,
+	filledIn,
+	initialsOf,
+	inputsOf,
+	isSnapshotOf,
+	partOf,
+	recordOf,
+	snapshotOf,
+	type Actor,
+	type Flat,
+	type Recorded
+} from './flat.ts';
+import {
+	FieldClosed,
+	RecordArchived,
+	RecordExists,
+	RecordIdRefused,
+	RecordMissing,
+	RecordOutOfSight,
+	Touch
+} from './refusals.ts';
+import {
+	closedAmong,
+	isInSight,
+	outOfSightBy,
+	seenPartOf,
+	type AnyRecord,
+	type Rules
+} from './sight.ts';
+
+export interface Setup<Session extends Right, Person extends Actor> {
+	readonly session: Session;
+	readonly person: Context.Key<unknown, Person>;
+	readonly holds: (person: Person) => (right: Right) => boolean;
+}
+
+type OwnCommand = Domain.Command.Any & { readonly Type: { readonly id: string } };
+
+type Answer<S extends RecordSchema, C extends OwnCommand> =
+	Partial<Omit<Recorded<S>['Type'], 'id' | 'revision'>> | C['rejects'][number]['Type'];
+
+type DecideOne<S extends RecordSchema, C extends OwnCommand> = (
+	record: Recorded<S>['Type'],
+	command: C['Type']
+) =>
+	| Answer<S, C>
+	| Effect.Effect<Answer<S, C>, C['rejects'][number]['Type'], Domain.Command.ContextOf<C>>;
+
+type Decide<S extends RecordSchema, Cs extends readonly OwnCommand[]> = {
+	readonly [Tag in Cs[number]['tag']]: DecideOne<S, Extract<Cs[number], { readonly tag: Tag }>>;
+};
+
+const PARTS = ['Create', 'Update', 'Archive'] as const;
+const PASTS = ['Created', 'Updated', 'Archived'] as const;
+
+const takenMistake = <Tag extends string>(tag: Tag) =>
+	`The aggregate makes ${tag} itself, so give yours another name` as const;
+const eventMistake = <Tag extends string>(tag: Tag) =>
+	`${tag} needs one event, made with snapshotOf and the schema of the aggregate` as const;
+const replyMistake = <Tag extends string>(tag: Tag) =>
+	`${tag} has a reply, and the aggregate gives none for an own command. Leave the reply out` as const;
+const missingMistake = <Tag extends string>(tag: Tag) =>
+	`${tag} needs the rejection RecordMissing for a record that the person may not see` as const;
+const rightMistake = <Tag extends string>(tag: Tag) =>
+	`${tag} carries no right besides the session, so everybody who is signed in could send it. Add the right to its middleware` as const;
+const decideMistake = <Tag extends string>(tag: Tag) => `${tag} needs its rule in decide` as const;
+const ruleMistake = <F extends string>(field: F) =>
+	`Nobody asks an access rule for ${field}. A rule belongs to a field of the schema, except the id` as const;
+
+interface Snapped<S extends RecordSchema> {
+	readonly record: Recorded<S>['Type'];
+	readonly by: Actor;
+}
+
+type IsSnapshot<S extends RecordSchema, Event> = [
+	Exclude<keyof Event, '_tag' | keyof Snapped<S>>
+] extends [never]
+	? Event extends Snapped<S>
+		? true
+		: false
+	: false;
+
+interface Missing {
+	readonly _tag: 'RecordMissing';
+}
+
+type Fits<
+	N extends string,
+	S extends RecordSchema,
+	Session extends Right,
+	W extends Right,
+	C extends OwnCommand
+> = C['tag'] extends `${(typeof PARTS)[number]}${N}`
+	? Mistake<ReturnType<typeof takenMistake<C['tag']>>>
+	: C['events'] extends readonly [infer E extends Domain.Event.Any]
+		? E['tag'] extends `${N}${(typeof PASTS)[number]}`
+			? Mistake<ReturnType<typeof takenMistake<E['tag']>>>
+			: IsSnapshot<S, E['Type']> extends true
+				? [Extract<C['rejects'][number]['Type'], Missing>] extends [never]
+					? Mistake<ReturnType<typeof missingMistake<C['tag']>>>
+					: [C['reply']] extends [undefined]
+						? [Exclude<C['middleware'][number], Session>] extends [never]
+							? [W] extends [Session]
+								? unknown
+								: Mistake<ReturnType<typeof rightMistake<C['tag']>>>
+							: unknown
+						: Mistake<ReturnType<typeof replyMistake<C['tag']>>>
+				: Mistake<ReturnType<typeof eventMistake<C['tag']>>>
+		: Mistake<ReturnType<typeof eventMistake<C['tag']>>>;
+
+type EachFits<
+	N extends string,
+	S extends RecordSchema,
+	Session extends Right,
+	W extends Right,
+	Cs extends readonly OwnCommand[]
+> = { readonly [I in keyof Cs]: Fits<N, S, Session, W, Cs[I]> };
+
+interface Options<
+	N extends string,
+	S extends RecordSchema,
+	Session extends Right,
+	W extends Right,
+	Person,
+	Cs extends readonly OwnCommand[]
+> {
+	readonly schema: S & Flat<S>;
+	readonly right: W;
+	readonly sees?: Rules<Recorded<S>, Person>['sees'];
+	readonly access?: {
+		readonly [F in Exclude<keyof S['fields'], 'id'>]?: Rule<Person, Recorded<S>['Type']>;
+	};
+	readonly commands?: Cs & EachFits<N, S, Session, W, Cs>;
+	readonly decide?: Decide<S, Cs>;
+}
+
+type WithDecide<S extends RecordSchema, Cs extends readonly OwnCommand[]> = Cs extends readonly []
+	? unknown
+	: { readonly decide: Decide<S, Cs> };
+
+interface Held {
+	readonly record: AnyRecord & { readonly revision: number; readonly archived: boolean };
+	readonly touched: readonly Touch[];
+	readonly archivedBy: string | null;
+}
+
+interface Snapshot {
+	readonly record: Held['record'];
+	readonly by: Actor;
+}
+
+type Known<C> = Extract<C, Domain.Command.Any>;
+
+type EventClass = new (snapshot: Snapshot) => object;
+
+const evolveWith =
+	(fields: readonly string[]) =>
+	(held: Held | null, { record, by }: Snapshot): Held => {
+		const touched = held ? fields.filter((field) => held.record[field] !== record[field]) : [];
+		return {
+			record,
+			touched: [
+				...(held?.touched ?? []).filter(({ field }) => !touched.includes(field)),
+				...touched.map((field) => ({ field, by: by.name, revision: record.revision }))
+			],
+			archivedBy: record.archived ? (held?.archivedBy ?? by.name) : null
+		};
+	};
+
+const checkOwn = (
+	command: OwnCommand & Command,
+	name: string,
+	{
+		schema,
+		right,
+		decide = {}
+	}: { readonly schema: RecordSchema; readonly right: Right; readonly decide?: object },
+	session: Right
+) => {
+	const { tag, events, rejects, reply, middleware } = command;
+	const [event, ...others] = events as ReadonlyArray<
+		Domain.Event.Any & { readonly fields: Schema.Struct.Fields }
+	>;
+	if (PARTS.some((part) => tag === `${part}${name}`)) refuse(takenMistake(tag));
+	if (!('id' in command.fields)) refuse(`${tag} needs the input id`);
+	if (!event || others.length > 0) return refuse(eventMistake(tag));
+	if (PASTS.some((past) => event.tag === `${name}${past}`)) refuse(takenMistake(event.tag));
+	if (!isSnapshotOf(schema, event.fields)) refuse(eventMistake(tag));
+	if (!rejects.includes(RecordMissing)) refuse(missingMistake(tag));
+	if (reply) refuse(replyMistake(tag));
+	checkCarries(command, session);
+	if (right !== session && middleware.every((each) => each === session)) refuse(rightMistake(tag));
+	if (typeof (decide as Readonly<Record<string, unknown>>)[tag] !== 'function')
+		refuse(decideMistake(tag));
+};
+
+const buildAggregate = <
+	const N extends string,
+	S extends RecordSchema,
+	Session extends Right,
+	W extends Right,
+	Person extends Actor,
+	const Cs extends readonly OwnCommand[]
+>(
+	{ session, person: asker }: Setup<Session, Person>,
+	name: N,
+	options: Options<N, S, Session, W, Person, Cs>
+) => {
+	const { right, sees, access, commands = [], decide = {} } = options;
+	const asking = asker as Context.Key<never, Person>;
+	const schema: S = options.schema;
+	const record = recordOf<S>(options.schema);
+	const snapshot = snapshotOf<S>(options.schema);
+	const middleware = [...new Set<Right>([session, right])] as unknown as readonly [Session, W];
+	const changes = changesOf(schema);
+	const editable = Object.keys(changes);
+	const reply = { record: Schema.NullOr(partOf(record)) };
+	const guarded = { schema: record, sees, access } as never;
+	for (const command of commands as readonly unknown[])
+		checkOwn(command as OwnCommand & Command, name, options, session);
+	const ruled = Object.keys(access ?? {}).find((field) => !editable.includes(field));
+	if (ruled !== undefined) refuse(ruleMistake(ruled));
+	const withDefault = editable.filter((field) => hasDefault(schema.fields[field] ?? Schema.Never));
+	const untold = filledIn(schema).filter((field) => field in (access ?? {}));
+	const readId = Schema.decodeUnknownResult(Schema.toType(schema.fields['id'] ?? Schema.String));
+
+	const ChangedMeanwhile = Domain.Rejection('ChangedMeanwhile', {
+		record: partOf(record),
+		changes: Schema.Array(Touch)
+	});
+	const Created = Domain.Event(`${name}Created` as `${N}Created`, snapshot);
+	const Updated = Domain.Event(`${name}Updated` as `${N}Updated`, snapshot);
+	const Archived = Domain.Event(`${name}Archived` as `${N}Archived`, snapshot);
+
+	const Create = Domain.Command(`Create${name}` as `Create${N}`, {
+		middleware,
+		input: { id: Schema.String, ...inputsOf(schema) },
+		events: [Created],
+		rejects: [RecordIdRefused, RecordExists, FieldClosed, RecordOutOfSight],
+		reply
+	});
+	const Update = Domain.Command(`Update${name}` as `Update${N}`, {
+		middleware,
+		input: {
+			id: Schema.String,
+			revision: Schema.Int,
+			changes: Schema.Struct(changes)
+		},
+		events: [Updated],
+		rejects: [RecordMissing, RecordArchived, ChangedMeanwhile, FieldClosed, RecordOutOfSight],
+		reply
+	});
+	const Archive = Domain.Command(`Archive${name}` as `Archive${N}`, {
+		middleware,
+		input: { id: Schema.String },
+		events: [Archived],
+		rejects: [RecordMissing, RecordArchived]
+	});
+
+	const open = Effect.fn(function* (held: Held | null, rejects: readonly unknown[]) {
+		const person = yield* asking;
+		if (!held || !isInSight(guarded, person, held.record)) return yield* new RecordMissing();
+		if (held.record.archived && rejects.includes(RecordArchived))
+			return yield* new RecordArchived({ by: held.archivedBy ?? '' });
+		return { ...held, person };
+	});
+
+	const signed = (Event: unknown, record: Held['record'], { id, name }: Person) => [
+		new (Event as EventClass)({ record, by: { id, name } })
+	];
+
+	const next = ({ record }: Held, changed: object) => ({
+		...record,
+		...changed,
+		revision: record.revision + 1
+	});
+
+	const checkOpen = (
+		fields: readonly string[],
+		person: Person,
+		valuesFor: (field: string) => object
+	) => {
+		const field = closedAmong(guarded, fields, person, valuesFor);
+		return field === undefined ? Effect.void : new FieldClosed({ field });
+	};
+
+	const checkSight = (person: Person, record: AnyRecord) =>
+		isInSight(guarded, person, record)
+			? Effect.void
+			: new RecordOutOfSight({ fields: outOfSightBy(guarded, person, record) });
+
+	const refusalOf = (id: string) => {
+		if (id === '') return 'Expected a text that is not empty';
+		const read = readId(id);
+		return Result.isFailure(read) ? read.failure.message : undefined;
+	};
+
+	const create = Effect.fn(function* (held: Held | null, input: AnyRecord) {
+		const refused = refusalOf(input.id);
+		if (refused !== undefined) return yield* new RecordIdRefused({ reason: refused });
+		const person = yield* asking;
+		const untouched = initialsOf(schema);
+		const sent = editable.filter((field) => input[field] !== undefined);
+		const given = { ...untouched, ...Struct.pick(input, sent) };
+		const record = { ...given, id: input.id, revision: 1, archived: false };
+		const filled = sent.filter(
+			(field) => withDefault.includes(field) || given[field] !== untouched[field]
+		);
+		yield* checkOpen(filled, person, (field) => ({ ...given, [field]: untouched[field] }));
+		yield* checkSight(person, record);
+		if (held) return yield* new RecordExists();
+		return signed(Created, record, person);
+	});
+
+	const update = Effect.fn(function* (
+		held: Held | null,
+		input: { readonly revision: number; readonly changes: Readonly<Record<string, unknown>> }
+	) {
+		const { person, ...found } = yield* open(held, Update.rejects);
+		const edited = next(found, input.changes);
+		const sent = Object.keys(input.changes);
+		yield* checkOpen(sent, person, () => found.record);
+		yield* checkOpen(sent, person, (field) => ({ ...edited, [field]: found.record[field] }));
+		const fields = sent.filter((field) => input.changes[field] !== found.record[field]);
+		const meanwhile = found.touched.filter(
+			({ field, revision }) => revision > input.revision && fields.includes(field)
+		);
+		if (meanwhile.length > 0)
+			return yield* new ChangedMeanwhile({
+				record: seenPartOf(guarded, person, found.record) as never,
+				changes: meanwhile
+			});
+		if (fields.length === 0) return [];
+		yield* checkSight(person, edited);
+		return signed(Updated, edited, person);
+	});
+
+	const archive = Effect.fn(function* (held: Held | null) {
+		const { person, ...found } = yield* open(held, Archive.rejects);
+		return signed(Archived, next(found, { archived: true }), person);
+	});
+
+	const own = (command: Domain.Command.Any) =>
+		Effect.fn(function* (held: Held | null, input: never) {
+			const { person, ...found } = yield* open(held, command.rejects);
+			const answer = (decide as Readonly<Record<string, (record: never, input: never) => unknown>>)[
+				command.tag
+			]?.(found.record as never, input);
+			const changed = (
+				Effect.isEffect(answer) ? yield* answer as Effect.Effect<object> : answer
+			) as object;
+			if (command.rejects.some((rejection) => Schema.is(rejection)(changed)))
+				return yield* Effect.fail(changed);
+			return signed(command.events[0], next(found, changed), person);
+		});
+
+	const replyTo = (
+		held: Held | null,
+		[event]: ReadonlyArray<{ readonly _tag: string }>
+	): { readonly record: object | null } => {
+		if (!held || !event) return { record: null };
+		const { record, touched } = held;
+		const sent = touched.flatMap(({ field, revision }) =>
+			revision === record.revision ? [field] : []
+		);
+		return {
+			record:
+				event._tag === Created.tag
+					? Struct.omit(record as Readonly<Record<string, unknown>>, untold)
+					: Struct.pick(record as Readonly<Record<string, unknown>>, ['id', 'revision', ...sent])
+		};
+	};
+
+	const evolve = evolveWith(editable);
+	const events = commands.flatMap(({ events }) => events);
+	const state = Schema.NullOr(
+		Schema.Struct({
+			record,
+			touched: Schema.Array(Touch),
+			archivedBy: Schema.NullOr(Schema.String)
+		})
+	);
+	type Commands = readonly [
+		Known<typeof Create>,
+		Known<typeof Update>,
+		Known<typeof Archive>,
+		...Cs
+	];
+	const aggregate = Domain.Aggregate<N, typeof Schema.String, typeof state, Commands>(name, {
+		id: Schema.String,
+		state,
+		initial: null,
+		commands: [Create, Update, Archive, ...commands],
+		keyOf: ({ id }: { readonly id: string }) => id,
+		decide: Object.fromEntries([
+			[Create.tag, create],
+			[Update.tag, update],
+			[Archive.tag, archive],
+			...commands.map((command) => [command.tag, own(command)])
+		]),
+		evolve: Object.fromEntries(
+			[Created, Updated, Archived, ...events].map(({ tag }) => [tag, evolve])
+		),
+		reply: { [Create.tag]: replyTo, [Update.tag]: replyTo }
+	} as never);
+	return Object.assign(aggregate, {
+		schema: record,
+		sees,
+		access,
+		writes: right,
+		editable,
+		Created,
+		Updated,
+		Archived,
+		Create,
+		Update,
+		Archive
+	});
+};
+
+export const aggregateWith =
+	<Session extends Right, Person extends Actor>(setup: Setup<Session, Person>) =>
+	<
+		const N extends string,
+		S extends RecordSchema,
+		W extends Right,
+		const Cs extends readonly OwnCommand[] = readonly []
+	>(
+		name: N,
+		options: Options<N, S, Session, W, Person, Cs> & WithDecide<S, Cs>
+	) =>
+		buildAggregate(setup, name, options);

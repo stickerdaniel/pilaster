@@ -1,3 +1,4 @@
+import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import { expect, test } from 'vitest';
@@ -36,7 +37,7 @@ const optionalIn = (action: Admin.AnyAction) =>
 
 test('an optional field of the record feeds an optional input, and a missing one leaves the key out', () => {
 	const inputFrom = (record: typeof Tool.Type) =>
-		Result.getOrThrow(Admin.inputOf(Move, { record, typed: {}, commandId: 'c1' }));
+		Result.getOrThrow(Admin.inputOf(Move, { record, typed: {}, newId: 'n1' }));
 	expect(inputFrom({ id: '1', name: 'Saw', shelf: 'A' })).toEqual({ toolId: '1', shelf: 'A' });
 	expect(Object.keys(inputFrom({ id: '1', name: 'Saw' }))).toEqual(['toolId']);
 });
@@ -51,7 +52,7 @@ test.each([
 		['phone', true]
 	]);
 	const inputFor = (typed: { readonly email?: string; readonly phone?: number }) =>
-		Admin.inputOf(action, { record: { id: '1', name: 'Saw' }, typed, commandId: 'c1' });
+		Admin.inputOf(action, { record: { id: '1', name: 'Saw' }, typed, newId: 'n1' });
 	const contact = { email: 'ada@example.com', phone: 1 };
 	expect(Result.getOrThrow(inputFor(contact))).toEqual({ contact });
 	expect(Result.getOrThrow(inputFor({}))).toEqual(nothing);
@@ -93,7 +94,7 @@ test('a value the command refuses is told at its input, in the words of the sche
 		size: Schema.Int
 	});
 	const typed = { code: 'abcd', weight: 20, size: 2.5 };
-	const input = Admin.inputOf(action, { record: { id: '1', name: 'Saw' }, typed, commandId: 'c1' });
+	const input = Admin.inputOf(action, { record: { id: '1', name: 'Saw' }, typed, newId: 'n1' });
 	expect(Admin.refusedInputs(action, Result.getOrThrow(Result.flip(input)))).toEqual([
 		{ input: 'code', message: 'At most 3 letters.' },
 		{ input: 'weight', message: 'Enter a value between 1 and 9.' },
@@ -106,4 +107,18 @@ test('the button of an action follows its title, also when a copy changes the ti
 	expect(Admin.submitOf(Lift)).toBe('Lift');
 	expect(Admin.submitOf({ ...Lift, title: 'Lift tool' })).toBe('Lift tool');
 	expect(Admin.submitOf({ ...Lift, title: 'Lift tool', submit: 'Go' })).toBe('Go');
+});
+
+test('an input that a form could only send empty is refused', () => {
+	const code = (made: Effect.Effect<string>) =>
+		Schema.String.pipe(Schema.withDecodingDefaultKey(made));
+	const generated = code(Effect.sync(() => 'K-1'));
+	const refused: readonly Schema.Struct.Fields[] = [
+		{ code: generated },
+		{ tool: Schema.Struct({ code: generated }) }
+	];
+	for (const input of refused)
+		expect(() => askFor(input)).toThrow('The input code of AskForTool has a default');
+	expect(() => askFor({ code: code(Effect.succeed('K-1')) })).not.toThrow();
+	expect(() => askFor({ code: Schema.optionalKey(Schema.String) })).not.toThrow();
 });

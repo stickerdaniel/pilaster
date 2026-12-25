@@ -1,3 +1,5 @@
+import * as Exit from 'effect/Exit';
+import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
 import type { Kind, Look, Variant } from './kind.ts';
@@ -36,6 +38,7 @@ export interface Field {
 	readonly choices: readonly string[];
 	readonly variants: Readonly<Record<string, Variant>>;
 	readonly schema: Schema.Constraint;
+	readonly initial: unknown;
 }
 
 class KindUnknown extends Schema.TaggedError<KindUnknown>()('KindUnknown', {
@@ -136,6 +139,23 @@ const kindOf = (ast: SchemaAST.AST): Kind | undefined => {
 	return isChoice ? 'choice' : undefined;
 };
 
+export const hasDefault = (schema: Schema.Constraint) =>
+	SchemaAST.isOptional(Schema.toEncoded(schema).ast) && !SchemaAST.isOptional(schema.ast);
+
+const filledBy = (schema: Schema.Constraint) =>
+	Schema.Struct({ value: schema }) as unknown as Schema.Codec<{ readonly value: unknown }>;
+
+const defaultOf = (schema: Schema.Constraint): unknown =>
+	hasDefault(schema)
+		? Option.getOrUndefined(Schema.decodeUnknownOption(filledBy(schema))({}))?.value
+		: undefined;
+
+export const isMadeAtEachCall = (schema: Schema.Constraint) =>
+	hasDefault(schema) && !Exit.isExit(Schema.decodeUnknownEffect(filledBy(schema))({}));
+
+export const initialOf = (schema: Schema.Constraint): unknown =>
+	defaultOf(schema) ?? [null, false, ''].find(Schema.is(Schema.toType(schema)));
+
 const TYPED: readonly Kind[] = ['text', 'longText', 'markdown', 'code', 'address', 'email', 'slug'];
 
 export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): Field => {
@@ -166,6 +186,10 @@ export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): F
 		follows: admin.follows ?? [],
 		choices: literalsOf(present(schema.ast)),
 		variants: admin.variants ?? {},
-		schema
+		schema,
+		initial: schemas
+			.filter((each) => !isMadeAtEachCall(each))
+			.map(defaultOf)
+			.find((found) => found !== undefined)
 	};
 };

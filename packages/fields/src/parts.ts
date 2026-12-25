@@ -10,7 +10,7 @@ export const TextSkeleton = <Msg>(h: Html.H<Msg>, share: string): View.Content<M
 		.children(Skeleton(h, { class: 'h-4' }).style({ width: share }));
 
 export const controlOf = <Msg>(entered: Entered<Msg>) => {
-	const { field, id, draft, readOnly, help, error, reserved } = entered;
+	const { field, id, draft, readOnly, help, error, reserved, remedy } = entered;
 	const left =
 		readOnly || field.maxLength === undefined ? undefined : field.maxLength - draft.length;
 	const note = entered.describedBy ?? ((error ?? help) ? noteOf(id) : undefined);
@@ -22,6 +22,7 @@ export const controlOf = <Msg>(entered: Entered<Msg>) => {
 			help,
 			error,
 			reserved,
+			remedy,
 			left
 		},
 		invalid: entered.invalid === true || error !== undefined,

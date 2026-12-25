@@ -1,6 +1,10 @@
+import * as Option from 'effect/Option';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import type { Renderer, View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import type { AnyAction } from '#repo/core';
+import { isBehind, type Change } from '../action/changes.ts';
+import { refusalIn } from '../resource/resource-queries.ts';
 
 export const HEADING = 'text-2xl font-bold outline-hidden';
 export const PAGE = 'flex flex-col gap-6 px-4 py-4 text-sm md:py-6 lg:px-6 xl:px-8 2xl:px-16';
@@ -19,6 +23,16 @@ export const itemOf = ({
 	danger,
 	...(reason !== undefined && { note: reason })
 });
+
+export const noticeOn = (
+	what: string,
+	result: AsyncResult.AsyncResult<unknown, { readonly _tag: string }>,
+	saved: readonly Change[]
+) => {
+	if (isBehind(saved, result)) return `Saved. ${what} is not up to date yet.`;
+	const isOld = AsyncResult.isFailure(result) && Option.isSome(AsyncResult.value(result));
+	return isOld && !refusalIn(result) ? `${what} may not be up to date. Trying again.` : '';
+};
 
 export const message = <Msg>(
 	h: Html.H<Msg>,

@@ -2,6 +2,7 @@ import * as Equal from 'effect/Equal';
 import * as Option from 'effect/Option';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
+import * as Struct from 'effect/Struct';
 import { Command, UiSchema, type Component, type View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Badge, Checkbox, noteOf, successToast, ToastProvider } from '#repo/components';
@@ -16,7 +17,8 @@ import {
 import { fitted, followersOf, ReadChoices, type Choices } from '#repo/fields';
 import { Run } from '../action/run.ts';
 import { Surface } from '../action/surface.ts';
-import { FocusFirstInput } from '../focus.ts';
+import { FocusFirstInput, FocusInput } from '../focus.ts';
+import { Attempt } from '../resource/resource-queries.ts';
 import {
 	accessIn,
 	changedIn,
@@ -69,9 +71,16 @@ const FormModel = Schema.Struct({
 	now: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)),
 	drafts: Texts,
 	labels: Texts,
+	base: Schema.Struct({ drafts: Texts, labels: Texts }),
 	help: Texts,
 	notes: Schema.Record(Schema.String, Names),
-	problems: Schema.Array(Schema.Struct({ inputs: Names, message: Schema.String })),
+	problems: Schema.Array(
+		Schema.Struct({
+			inputs: Names,
+			message: Schema.String,
+			theirs: Schema.optional(Schema.Boolean)
+		})
+	),
 	writable: Names,
 	told: Names,
 	waiting: Names,
@@ -79,7 +88,7 @@ const FormModel = Schema.Struct({
 	named: Schema.Boolean,
 	again: Schema.Boolean,
 	saved: Schema.Boolean,
-	commandId: Schema.NullOr(Schema.String),
+	attempt: Schema.NullOr(Attempt),
 	run: Run
 });
 type FormModel = typeof FormModel.Type;
@@ -105,6 +114,7 @@ export const recordFormOf = (kit: Kit) => {
 		ChangedProps: {},
 		LoadedChoices: {},
 		Typed: { input: Schema.String, draft: Schema.String, label: Schema.String },
+		TookTheirs: { inputs: Names, focus: Schema.String },
 		ToggledAgain: { again: Schema.Boolean },
 		Submitted: {},
 		Answered: { answer: Answer },
@@ -129,14 +139,13 @@ export const recordFormOf = (kit: Kit) => {
 		const action = actionIn(model);
 		const entries = action ? entriesOf(kit, action) : [];
 		const record = model.row?.record ?? null;
-		const newest = model.newest?.record ?? null;
-		const found = accessIn(kit, entries, model.drafts, model.seen.person, record, newest);
+		const found = accessIn(kit, entries, model.drafts, model.seen.person, model.row, model.newest);
 		const access = found.now;
 		const open = openIn(entries, access);
-		const before = draftsOf(entries, record);
+		const before: Readonly<Record<string, string | undefined>> = model.base.drafts;
 		const changed = changedIn(open, model.drafts, before);
 		const sent = sentIn(entries, changed, record);
-		const locked = lockedIn(sent, found, newest);
+		const locked = lockedIn(sent, found, model.newest?.record ?? null);
 		return {
 			action,
 			entries,
@@ -186,12 +195,13 @@ export const recordFormOf = (kit: Kit) => {
 	const helpFor = (
 		model: FormModel,
 		{ field }: Entry,
-		before: string,
+		before: string | undefined,
 		results: Component.KeyedResults<typeof ReadChoices>
 	) => {
 		const { id, title, help, follows, textOf } = field;
-		if (model.row && actionIn(model) === kit.update && model.drafts[id] !== before)
-			return `Was ${textOf(before, labelsOf(model.row)[id]) || 'empty'}`;
+		const isEdited = before !== undefined && model.drafts[id] !== before;
+		if (model.row && actionIn(model) === kit.update && isEdited)
+			return `Was ${textOf(before, model.base.labels[id]) || 'empty'}`;
 		if (help !== undefined) return help;
 		const choices = follows.length > 0 ? choicesIn(model, results, id) : undefined;
 		const count = choices?.complete ? choices.entries.length : 0;
@@ -206,7 +216,7 @@ export const recordFormOf = (kit: Kit) => {
 		const help = Object.fromEntries(
 			entries.flatMap((entry) => {
 				const { id } = entry.field;
-				const text = helpFor(model, entry, before[id] ?? '', results);
+				const text = helpFor(model, entry, before[id], results);
 				return text === undefined ? [] : [[id, text]];
 			})
 		);
@@ -221,10 +231,10 @@ export const recordFormOf = (kit: Kit) => {
 	};
 
 	const runOf = (model: FormModel) => {
-		const { action, entries, before, missing } = viewOf(model);
+		const { action, entries, missing } = viewOf(model);
 		if (!action || model.run._tag !== 'Idle' || missing.length === 0) return model.run;
 		const mayCome = model.row ? [] : mayComeIn(kit, entries, model.seen.person);
-		const never = viewOf({ ...model, drafts: before }).missing.filter(
+		const never = viewOf({ ...model, drafts: model.base.drafts }).missing.filter(
 			({ field: { id } }) => !mayCome.includes(id)
 		);
 		const isStuck = never.length > 0;
@@ -252,14 +262,19 @@ export const recordFormOf = (kit: Kit) => {
 
 	const startWith = (seen: FormProps): FormModel => {
 		const { row } = seen;
-		const empty: FormModel = {
+		const action = actionIn({ seen });
+		const base = {
+			drafts: draftsOf(action ? entriesOf(kit, action) : [], row?.record ?? null),
+			labels: row ? knownLabels(labelsOf(row)) : {}
+		};
+		const started: FormModel = {
 			open: seen.open,
 			seen,
 			row,
 			newest: row,
 			now: null,
-			drafts: {},
-			labels: row ? knownLabels(labelsOf(row)) : {},
+			...base,
+			base,
 			help: {},
 			notes: {},
 			problems: [],
@@ -270,16 +285,41 @@ export const recordFormOf = (kit: Kit) => {
 			named: false,
 			again: false,
 			saved: false,
-			commandId: null,
+			attempt: null,
 			run: Run.Idle()
 		};
-		const filled = { ...empty, drafts: viewOf(empty).before };
-		return { ...filled, writable: writableIn(filled) };
+		return { ...started, writable: writableIn(started) };
 	};
 
 	const isDirty = (model: FormModel) => {
 		const { changed, lost } = viewOf(model);
 		return !model.saved && changed.length + lost.length > 0;
+	};
+
+	const storedFor = (model: FormModel, among: readonly string[]) => {
+		const { entries } = viewOf(model);
+		const drafts = draftsOf(entries, model.newest?.record ?? null);
+		const labels = model.newest ? labelsOf(model.newest) : {};
+		const pick = (from: Labels) => Object.fromEntries(among.map((id) => [id, from[id] ?? '']));
+		const stored = { drafts: pick(drafts), labels: pick(labels) };
+		return {
+			drafts: { ...model.drafts, ...stored.drafts },
+			labels: { ...model.labels, ...stored.labels },
+			base: {
+				drafts: { ...model.base.drafts, ...stored.drafts },
+				labels: { ...model.base.labels, ...stored.labels }
+			}
+		};
+	};
+
+	const withNewest = (model: FormModel, newest: AnyRow): FormModel => {
+		const { entries, before } = viewOf(model);
+		const stored = draftsOf(entries, newest.record);
+		const settled = entries.flatMap(({ field: { id } }) =>
+			!model.waiting.includes(id) && [before[id], stored[id]].includes(model.drafts[id]) ? [id] : []
+		);
+		const next = { ...model, newest };
+		return { ...next, ...storedFor(next, settled) };
 	};
 
 	const follow = (model: FormModel, props: FormProps): FormModel => {
@@ -290,9 +330,8 @@ export const recordFormOf = (kit: Kit) => {
 			return { ...model, seen: { ...props, row: model.seen.row } };
 		const isNewer =
 			props.action === kit.update?.actionName && !Equal.equals(props.row.record, model.row?.record);
-		return isNewer && !isDirty(model)
-			? startWith(props)
-			: { ...model, seen: props, newest: props.row };
+		const next = withNewest({ ...model, seen: props }, props.row);
+		return isNewer && !isDirty(next) ? startWith(props) : next;
 	};
 
 	const settle = (
@@ -305,7 +344,7 @@ export const recordFormOf = (kit: Kit) => {
 			choicesIn({ ...model, drafts }, results, id)
 		);
 		const next = { ...model, drafts, labels, waiting };
-		return withHelp({ ...next, writable: writableIn(next, viewOf(model).lost) }, results);
+		return withHelp({ ...next, writable: writableIn(next, viewOf(next).lost) }, results);
 	};
 
 	const type = (
@@ -327,10 +366,26 @@ export const recordFormOf = (kit: Kit) => {
 			waiting: [...new Set([...model.waiting.filter((id) => id !== input), ...followers])],
 			problems: model.problems.filter(({ inputs }) => !inputs.some((id) => touched.includes(id))),
 			submits: false,
-			commandId: null,
+			attempt: null,
 			run: Run.Idle()
 		};
-		return settle({ ...typed, writable: writableIn(typed, viewOf(model).lost) }, results);
+		return settle({ ...typed, writable: writableIn(typed, viewOf(typed).lost) }, results);
+	};
+
+	const takeTheirs = (
+		model: FormModel,
+		results: Component.KeyedResults<typeof ReadChoices>,
+		taken: readonly string[]
+	) => {
+		const action = actionIn(model);
+		const followers = action ? taken.flatMap((id) => followersOf(kit.inputs(action), id)) : [];
+		const next = {
+			...model,
+			...storedFor(model, taken),
+			waiting: [...new Set([...model.waiting, ...followers])].filter((id) => !taken.includes(id)),
+			problems: model.problems.filter(({ inputs }) => !inputs.some((id) => taken.includes(id)))
+		};
+		return settle({ ...next, writable: writableIn(next, viewOf(next).lost) }, results);
 	};
 
 	const nameOf = ({ row, seen }: FormModel) =>
@@ -368,7 +423,7 @@ export const recordFormOf = (kit: Kit) => {
 				action: action.actionName,
 				record: model.row?.record ?? null,
 				typed,
-				commandId: model.commandId,
+				attempt: model.attempt,
 				form: `${model.seen.action} ${model.seen.turn}`
 			}).pipe(Command.map((answer) => FormMessage.Answered({ answer })))
 		);
@@ -379,7 +434,7 @@ export const recordFormOf = (kit: Kit) => {
 		const action = actionIn(model);
 		const idle = follow({ ...model, run: Run.Idle() }, $.props);
 		if (!action) return $.set(idle);
-		const { open, changed } = viewOf(idle);
+		const { entries, open, changed } = viewOf(idle);
 		const { row, newest } = idle;
 		const isOpen = (input: string) => open.some(({ field: { id } }) => id === input);
 		return Answer.match(answer, {
@@ -389,7 +444,10 @@ export const recordFormOf = (kit: Kit) => {
 				const record = action.removes ? null : { ...action.sets, ...reported };
 				const labels = isForm(action) ? model.labels : {};
 				const title = reported
-					? kit.titleOf({ record: { ...row?.record, ...reported }, labels }, model.seen.person)
+					? kit.titleOf(
+							{ ...row, record: { ...row?.record, ...reported }, labels },
+							model.seen.person
+						)
 					: nameOf(model);
 				const done =
 					action === kit.create ? 'created' : action === kit.update ? 'saved' : doneWith(action);
@@ -414,7 +472,9 @@ export const recordFormOf = (kit: Kit) => {
 				const now = current ? { ...newest?.record, ...current } : null;
 				const veil = kit.veilOf(
 					model.seen.person,
-					[row?.record, newest?.record, now].filter((state) => state != null),
+					[row, newest, newest && now && { ...newest, record: now }].flatMap(
+						(state) => state ?? []
+					),
 					refused
 				);
 				const label = (field: string, id: string) =>
@@ -426,7 +486,10 @@ export const recordFormOf = (kit: Kit) => {
 								: undefined) ??
 							id
 					);
-				const problems = problemsOf(action, veil.over(refused), { label }).map(({ at, text }) => ({
+				const shown = (field: string, value: unknown) =>
+					kit.field(field).text({ value: value as never, label: label(field, String(value)) });
+				const about = { label, shown };
+				const problems = problemsOf(action, veil.over(refused), about).map(({ at, text }) => ({
 					inputs: at.filter(isOpen),
 					message: veil.told(
 						text,
@@ -440,11 +503,15 @@ export const recordFormOf = (kit: Kit) => {
 				}
 				if (!now || !newest) return $.set({ ...idle, problems });
 				const kept = new Set([...changed, ...problems.flatMap(({ inputs }) => inputs)]);
+				const stillNamed = Object.entries(labelsOf(newest)).filter(([id]) =>
+					Equal.equals(valuesOf(now)[id], valuesOf(newest.record)[id])
+				);
 				const merged = {
 					...newest,
 					record: now as AnyRow['record'],
-					labels: { ...newest.labels, ...labels }
+					labels: { ...Object.fromEntries(stillNamed), ...labels } as AnyRow['labels']
 				};
+				const opened = draftsOf(entries, row?.record ?? null);
 				const fresh = startWith({ ...idle.seen, row: merged });
 				const mine = (values: Readonly<Record<string, string>>) =>
 					Object.entries(values).filter(([id]) => kept.has(id));
@@ -456,7 +523,10 @@ export const recordFormOf = (kit: Kit) => {
 							writable: idle.writable,
 							drafts: { ...fresh.drafts, ...Object.fromEntries(mine(model.drafts)) },
 							labels: { ...fresh.labels, ...Object.fromEntries(mine(model.labels)) },
-							problems
+							problems: problems.map((problem) => ({
+								...problem,
+								theirs: problem.inputs.some((id) => fresh.drafts[id] !== opened[id])
+							}))
 						},
 						$.queries.choices
 					)
@@ -474,7 +544,16 @@ export const recordFormOf = (kit: Kit) => {
 				);
 			},
 			Denied: () => $.set(refuse({ ...idle, now: { ...newest?.record } }, NO_RIGHT)),
-			Unanswered: ({ commandId }) => $.set({ ...model, commandId, run: Run.Unanswered() })
+			Unanswered: ({ attempt }) => {
+				const { changed } = viewOf(model);
+				const drafts = row ? Struct.omit(model.base.drafts, changed) : model.base.drafts;
+				return $.set({
+					...model,
+					base: { ...model.base, drafts },
+					attempt,
+					run: Run.Unanswered()
+				});
+			}
 		});
 	};
 
@@ -507,6 +586,10 @@ export const recordFormOf = (kit: Kit) => {
 			},
 			Typed: ($, typed) =>
 				type(follow({ ...$.model, run: Run.Idle() }, $.props), $.queries.choices, typed),
+			TookTheirs: ($, { inputs, focus }) =>
+				$.set(takeTheirs($.model, $.queries.choices, inputs)).run(
+					FocusInput.make({ ref: Fields, id: focus }).pipe(Command.asNoop)
+				),
 			ToggledAgain: ($, { again }) => $.evolve({ again: () => again }),
 			Submitted: ($) => submit($, $.model),
 			Answered: ($, { answer }) => answered($, answer),
@@ -552,6 +635,14 @@ export const recordFormOf = (kit: Kit) => {
 					help: isLost ? undefined : help[id],
 					reserved: isLost ? undefined : notes[id],
 					error: noted === id ? problem?.message : undefined,
+					remedy:
+						noted === id && problem?.theirs && !busy
+							? {
+									label: 'Use their value',
+									name: `Use their value for ${field.title.toLowerCase()}`,
+									onPress: FormMessage.TookTheirs({ inputs: problem.inputs, focus: h.id(id) })
+								}
+							: undefined,
 					invalid: problem !== undefined,
 					describedBy: noted && noteOf(h.id(noted)),
 					onChange: (draft, label = '') => FormMessage.Typed({ input: id, draft, label })
@@ -566,7 +657,10 @@ export const recordFormOf = (kit: Kit) => {
 					row !== null &&
 					(removed
 						? Badge(h, { variant: 'secondary' }).children('Removed')
-						: kit.badgeOf(h, { ...newest?.record, ...now }, seen.person))
+						: kit.isArchived({ ...newest?.record, ...now })
+							? Badge(h, { variant: 'secondary' }).children('Archived')
+							: newest &&
+								kit.badgeOf(h, { ...newest, record: { ...newest.record, ...now } }, seen.person))
 			];
 			const shape = action ? kit.shapeOf(action) : 'dialog';
 			const text = framed || !row || !action ? '' : kit.textOf(action, row, seen.person);

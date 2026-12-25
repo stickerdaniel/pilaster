@@ -17,10 +17,10 @@ const NOBODY: Person = { id: '', name: '', role: 'member', teamIds: [] };
 export const personWith = (id: string) => persons.find((person) => person.id === id) ?? NOBODY;
 
 export const ROLES = {
-	office: { name: 'Office', text: 'Sees every booking and can create one.' },
+	office: { name: 'Office', text: 'Sees every booking, room and repair, and can create them.' },
 	reception: {
 		name: 'Reception',
-		text: 'Sees every booking and room, but no prices, and changes no room.'
+		text: 'Sees every booking and room, but no prices, no internal repairs, and changes no room.'
 	},
 	member: { name: 'Member', text: 'Sees their own bookings, creates none.' }
 };

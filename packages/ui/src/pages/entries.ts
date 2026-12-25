@@ -9,7 +9,7 @@ import {
 	type Input
 } from '#repo/core';
 import { chooseOne, type AnyBoundField } from '#repo/fields';
-import type { Kit, Values } from './kit.ts';
+import { valuesOf, type Kit, type State, type Values } from './kit.ts';
 
 export type Drafts = Readonly<Record<string, string>>;
 
@@ -59,10 +59,21 @@ const valuesIn = (entries: readonly Entry[], drafts: Drafts, record: object | nu
 	...Object.fromEntries(entries.map((entry) => [entry.field.id, parsed(entry, drafts)]))
 });
 
-const accessTo = (kit: Kit, entries: readonly Entry[], person: string, states: readonly Values[]) =>
+const accessTo = (
+	kit: Kit,
+	entries: readonly Entry[],
+	person: string,
+	statesFor: (entry: Entry) => readonly State[]
+) =>
 	new Map(
-		entries.map(({ field: { id }, asked }) => {
-			const access = strictest(states.map((values) => kit.accessOf(id, person, values)));
+		entries.map((entry) => {
+			const { asked, field } = entry;
+			const { id } = field;
+			const access = strictest(
+				statesFor(entry).map(({ record, withheld }) =>
+					kit.accessOf(id, person, valuesOf(record), withheld)
+				)
+			);
 			return [id, access === 'open' && !asked ? 'readOnly' : access];
 		})
 	);
@@ -73,22 +84,31 @@ export const accessIn = (
 	entries: readonly Entry[],
 	drafts: Drafts,
 	person: string,
-	record: object | null,
-	newest: object | null
+	row: State | null,
+	newest: State | null
 ) => {
-	const typed = valuesIn(entries, drafts, record);
-	const stored = [record, newest].flatMap((state) => (state ? [state as Values] : []));
+	const typed = valuesIn(entries, drafts, row?.record ?? null);
+	const typedElsewhere = ({ field }: Entry): State => ({
+		record: {
+			...typed,
+			[field.id]: row ? valuesOf(row.record)[field.id] : field.parse(field.empty)
+		}
+	});
+	const stored = [row, newest].flatMap((state) => state ?? []);
 	return {
-		newest: accessTo(kit, entries, person, newest ? [newest as Values] : [typed]),
-		now: accessTo(kit, entries, person, [...stored, typed])
+		newest: accessTo(kit, entries, person, (entry) => [newest ?? typedElsewhere(entry)]),
+		now: accessTo(kit, entries, person, (entry) => [...stored, typedElsewhere(entry)])
 	};
 };
 
 export const openIn = (entries: readonly Entry[], access: Access) =>
 	entries.filter(({ field: { id } }) => access.get(id) === 'open');
 
-export const changedIn = (entries: readonly Entry[], drafts: Drafts, before: Drafts) =>
-	entries.flatMap(({ field: { id } }) => (drafts[id] === before[id] ? [] : [id]));
+export const changedIn = (
+	entries: readonly Entry[],
+	drafts: Drafts,
+	before: Readonly<Record<string, string | undefined>>
+) => entries.flatMap(({ field: { id } }) => (drafts[id] === before[id] ? [] : [id]));
 
 const missing = ({ kind, title }: AnyBoundField) =>
 	kind === 'choice' || kind === 'relation'
@@ -132,8 +152,8 @@ export const sentIn = (
 };
 
 const storedIn = (entry: Entry, access: AccessTo | undefined, record: object | null) => {
-	const { id, optional, empty, schema } = entry.field;
-	if (access === 'hidden' && (record !== null || !optional)) return undefined;
+	const { id, empty, schema } = entry.field;
+	if (access === 'hidden' && record !== null) return undefined;
 	const value = orNull(entry, record === null ? entry.field.parse(empty) : (record as Values)[id]);
 	return Schema.is(Schema.toType(schema))(value) ? value : undefined;
 };
@@ -157,7 +177,15 @@ export const mayComeIn = (kit: Kit, entries: readonly Entry[], person: string) =
 	const asked = entries.filter(({ asked }) => asked);
 	const after = (typed: readonly string[]): readonly string[] => {
 		const answers = new Map(
-			asked.map(({ field: { id } }) => [id, kit.answersAfter(id, person, values, typed)])
+			asked.map(({ field: { id } }) => [
+				id,
+				kit.answersAfter(
+					id,
+					person,
+					values,
+					typed.filter((other) => other !== id)
+				)
+			])
 		);
 		const open = [...answers].flatMap(([id, found]) => (found.includes('open') ? [id] : []));
 		if (open.length > typed.length) return after(open);

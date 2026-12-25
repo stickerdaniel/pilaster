@@ -1,0 +1,337 @@
+import * as Effect from 'effect/Effect';
+import type * as Scope from 'effect/Scope';
+import { HtmlLocator } from 'effect/ui/html/testing';
+import { Locator } from 'effect/ui/testing';
+import { expect, test, vi } from 'vitest';
+import { generateFixtures } from '../fixtures.ts';
+import { button, surface, visit } from '../testing/app.ts';
+import { startDemo } from '../testing/server.ts';
+
+const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
+const few = { ...set, bookings: set.bookings.slice(0, 8) };
+vi.setConfig({ testTimeout: 60_000 });
+
+const RECEPTION = '10';
+const nameOf = (id: string) => set.persons.find((person) => person.id === id)?.name ?? '';
+const roomOf = (id: string) => set.rooms.find((room) => room.id === id)?.name ?? '';
+const active = set.repairs.filter(({ archived }) => !archived);
+const [target] = active as [(typeof active)[number]];
+const secret = active.find(({ internal }) => internal) as (typeof active)[number];
+const pageOf = ({ id }: { readonly id: string }) => `/repairs/${id}`;
+
+const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
+	Effect.runPromise(Effect.scoped(scenario));
+
+type Session = Effect.Success<ReturnType<typeof visit>>;
+
+const heading = HtmlLocator.role('heading', { level: 1 });
+const badge = Locator.attr('data-slot', 'badge');
+const actionsOnPage = HtmlLocator.role('group', { name: 'Actions' });
+const alert = HtmlLocator.role('alert');
+const input = (label: string) => HtmlLocator.label(label);
+const cost = input('Cost in coins (optional)');
+const due = input('Due on (optional)');
+const internal = HtmlLocator.role('checkbox', { name: 'Internal' });
+const shown = (text: string) => Locator.text(text);
+const choose = (session: Session, label: string, option: string) =>
+	Effect.andThen(
+		session.click(HtmlLocator.role('combobox', { name: label })),
+		session.click(HtmlLocator.role('option', { name: option }))
+	);
+const save = (session: Session) => Effect.andThen(session.click(button('Save')), session.answered);
+const hrefs = (session: Session) =>
+	session.root
+		.all(Locator.inside(Locator.tag('tbody'), HtmlLocator.role('link')))
+		.flatMap((node) => ('attrs' in node ? [String(node.attrs?.['href'])] : []));
+
+test('one flat schema gives a list, a form, a page with its history and an archive', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const session = yield* visit(url, { url: '/repairs' });
+			yield* session.answered;
+			yield* session.expect(heading).toHaveText('Repairs');
+			yield* session.expect(shown(`${active.length} repairs`)).toExist();
+			expect(session.root.all(HtmlLocator.role('columnheader')).map(Locator.textOf)).toEqual([
+				'Title',
+				'Room',
+				'Due on',
+				'Cost in coins',
+				'Internal',
+				'Actions'
+			]);
+			yield* session.click(button('New repair'));
+			yield* session.answered;
+			yield* session.click(button('Create repair'));
+			expect(session.root.all(alert).map(Locator.textOf)).toEqual([
+				'Enter a title.',
+				'Choose a room.'
+			]);
+			yield* session.type(input('Title'), 'Blinds torn');
+			yield* choose(session, 'Room', 'Amber Lab');
+			yield* session.type(due, '2027-01-05');
+			yield* session.type(input('Description (optional)'), 'The left one.');
+			yield* session.click(button('Create repair'));
+			yield* session.answered;
+			yield* session.expect(surface).toBeAbsent();
+			yield* session.expect(shown('Blinds torn created')).toExist();
+			expect(session.rows()[0]).toMatch(/^Blinds tornAmber LabJan 5, 2027-No/);
+
+			yield* session.follow(hrefs(session)[0] ?? '');
+			yield* session.answered;
+			yield* session.expect(heading).toHaveText('Blinds torn');
+			yield* session.expect(HtmlLocator.role('link', { name: 'Amber Lab' })).toExist();
+			yield* session.click(button('Edit'));
+			yield* session.answered;
+			yield* session.type(cost, '80');
+			yield* choose(session, 'Room', 'Birch Studio');
+			yield* save(session);
+			yield* session.expect(shown('Blinds torn saved')).toExist();
+			yield* session.expect(shown('Room Amber Lab →changed to Birch Studio')).toExist();
+			yield* session.expect(shown('Cost in coins - →changed to 80')).toExist();
+
+			yield* session.click(button('Archive'));
+			yield* session.expect(shown('Archive Blinds torn')).toExist();
+			yield* session.click(Locator.inside(surface, button('Archive repair')));
+			yield* session.answered;
+			yield* session.expect(shown('Blinds torn archived')).toExist();
+			yield* session.expect(badge).toHaveText('Archived');
+			yield* session.expect(actionsOnPage).toBeAbsent();
+
+			yield* session.follow('/repairs');
+			yield* session.answered;
+			expect(session.rows().filter((text) => text.includes('Blinds torn'))).toEqual([]);
+			yield* choose(session, 'Archived', 'Archived');
+			yield* session.answered;
+			expect(session.history.current().url).toBe('/repairs?archived=true');
+			yield* session.expect(shown(`${set.repairs.length - active.length + 1} repairs`)).toExist();
+			expect(session.rows()[0]).toContain('Blinds torn');
+			yield* session.click(button('Clear'));
+			yield* session.answered;
+			yield* session.expect(shown(`${active.length} repairs`)).toExist();
+		})
+	));
+
+test('equal costs, the last filtered page and Previous after a reload on page 3 are right', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const priced = active.toSorted(
+				(a, b) => (a.cost ?? Infinity) - (b.cost ?? Infinity) || (a.id < b.id ? -1 : 1)
+			);
+			const expected = (page: number) => priced.slice((page - 1) * 25, page * 25).map(pageOf);
+			const first = yield* visit(url, { url: '/repairs?sort=cost.asc' });
+			yield* first.answered;
+			expect(hrefs(first)).toEqual(expected(1));
+			for (const page of [2, 3]) {
+				yield* first.click(button('Go to next page'));
+				yield* first.answered;
+				expect(hrefs(first)).toEqual(expected(page));
+			}
+			const reloaded = yield* visit(url, { url: first.history.current().url });
+			yield* reloaded.answered;
+			expect(hrefs(reloaded)).toEqual(expected(3));
+			for (const page of [2, 1]) {
+				yield* reloaded.click(button('Go to previous page'));
+				yield* reloaded.answered;
+				expect(hrefs(reloaded)).toEqual(expected(page));
+			}
+
+			const open = priced.filter(({ internal }) => !internal);
+			yield* reloaded.follow('/repairs?sort=cost.asc&internal=false');
+			yield* reloaded.answered;
+			yield* reloaded.click(button('Go to last page'));
+			yield* reloaded.answered;
+			expect(hrefs(reloaded)).toEqual(
+				open.slice(Math.floor((open.length - 1) / 25) * 25).map(pageOf)
+			);
+			yield* reloaded.expect(button('Go to next page')).toHaveAttribute('aria-disabled', 'true');
+		})
+	));
+
+test('the reception finds no trace of an internal repair, and an open one leaves when it turns internal', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client } = yield* startDemo(few);
+			const session = yield* visit(url, { person: RECEPTION, url: '/repairs?page_size=100' });
+			yield* session.answered;
+			const visible = active.filter(({ internal }) => !internal);
+			expect(hrefs(session).toSorted()).toEqual(visible.map(pageOf).toSorted());
+			yield* session.expect(shown(`${visible.length} repairs`)).toExist();
+			yield* session.follow(pageOf(secret));
+			yield* session.answered;
+			yield* session.expect(heading).toHaveText('Repair not found');
+
+			yield* session.follow(pageOf(target));
+			yield* session.answered;
+			yield* session.streamed;
+			yield* session.expect(heading).toHaveText(target.title);
+			yield* session.click(button('Edit'));
+			yield* session.answered;
+			yield* session.click(internal);
+			yield* save(session);
+			yield* session
+				.expect(alert)
+				.toHaveText('With this, you could not open the repair yourself any more.');
+			yield* session.click(internal);
+			yield* session.expect(alert).toBeAbsent();
+			yield* save(session);
+			yield* session.expect(surface).toBeAbsent();
+
+			yield* client.UpdateRepair({ id: target.id, revision: 1, changes: { cost: 35 } });
+			yield* session.streamed;
+			yield* session.expect(shown('35')).toExist();
+			yield* client.UpdateRepair({ id: target.id, revision: 2, changes: { internal: true } });
+			yield* session.streamed;
+			yield* session.expect(heading).toHaveText('Repair not found');
+		})
+	));
+
+test('the page of a room is live for the reception, and its price stays on the server', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client, clientOf } = yield* startDemo(few);
+			const room = set.rooms[0] as (typeof set.rooms)[number];
+			const session = yield* visit(url, { person: RECEPTION, url: `/rooms/${room.id}` });
+			yield* session.answered;
+			yield* session.streamed;
+			yield* client.ChangeRoom({ roomId: room.id, changes: { name: 'Attic', rate: 777 } });
+			yield* session.streamed;
+			yield* session.expect(heading).toHaveText('Attic');
+			const reception = yield* clientOf(RECEPTION);
+			const answers = [
+				yield* reception.RoomDetails({ id: room.id }),
+				yield* reception.RoomChanges.get(room.id),
+				yield* Effect.flip(reception.RoomLog.get(room.id))
+			];
+			expect(JSON.stringify(answers)).not.toMatch(/\b777\b/);
+			expect(answers[2]).toMatchObject({ _tag: 'RecordHidden' });
+		})
+	));
+
+const twoEdits = Effect.fn(function* (url: string) {
+	const a = yield* visit(url, { person: '4', url: `${pageOf(target)}/edit` });
+	const b = yield* visit(url, { person: '5', url: `${pageOf(target)}/edit` });
+	yield* a.answered;
+	yield* b.answered;
+	return { a, b };
+});
+
+test('a second save of the same fields is refused, keeps the input, and one click takes theirs', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client } = yield* startDemo(few);
+			const { a, b } = yield* twoEdits(url);
+			yield* a.type(cost, '300');
+			yield* choose(a, 'Room', 'Birch Lab');
+			yield* a.type(due, '');
+			yield* b.type(cost, '400');
+			yield* choose(b, 'Room', 'Dune Lab');
+			yield* b.type(due, '2027-03-01');
+			yield* b.type(input('Description (optional)'), 'Bring a ladder.');
+			yield* save(a);
+			yield* save(b);
+			const by = nameOf('4');
+			const again = 'Save again to replace it with yours.';
+			expect(b.root.all(alert).map(Locator.textOf)).toEqual([
+				`${by} changed it to Birch Lab. ${again}`,
+				`${by} changed it to 300. ${again}`,
+				`${by} emptied it. ${again}`
+			]);
+			yield* b.expect(cost).toHaveValue('400');
+			yield* b.expect(due).toHaveValue('2027-03-01');
+
+			const theirs = (field: string) => button(`Use their value for ${field}`);
+			const room = HtmlLocator.role('combobox', { name: 'Room' });
+			yield* b.click(theirs('room'));
+			yield* b.expect(room).toHaveText('Birch Lab');
+			yield* b.click(theirs('due on'));
+			yield* b.expect(due).toHaveValue('');
+			expect(b.root.all(alert).map(Locator.textOf)).toEqual([`${by} changed it to 300. ${again}`]);
+			yield* b.expect(theirs('due on')).toBeAbsent();
+			yield* b.expect(cost).toHaveValue('400');
+			yield* b.expect(shown('2 unsaved changes')).toExist();
+			yield* save(b);
+			yield* b.expect(surface).toBeAbsent();
+			const details = yield* client.RepairDetails({ id: target.id });
+			expect(details?.record).toMatchObject({
+				cost: 400,
+				due: null,
+				description: 'Bring a ladder.',
+				roomId: set.rooms.find(({ name }) => name === 'Birch Lab')?.id
+			});
+		})
+	));
+
+test('changes of two people in different fields both stay', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client } = yield* startDemo(few);
+			const { a, b } = yield* twoEdits(url);
+			yield* a.type(cost, '300');
+			yield* b.type(input('Title'), 'Heating is out');
+			yield* save(a);
+			yield* save(b);
+			yield* b.expect(surface).toBeAbsent();
+			const details = yield* client.RepairDetails({ id: target.id });
+			expect(details?.record).toMatchObject({ cost: 300, title: 'Heating is out', revision: 3 });
+			expect(details?.labels).toEqual({ roomId: roomOf(target.roomId) });
+		})
+	));
+
+test('a repair that somebody else has archived refuses both the save and a second archive', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client } = yield* startDemo(few);
+			const { a, b } = yield* twoEdits(url);
+			yield* a.type(cost, '300');
+			yield* b.click(button('Cancel'));
+			yield* b.answered;
+			yield* b.click(button('Archive'));
+			yield* client.ArchiveRepair({ id: target.id });
+			yield* save(a);
+			yield* a
+				.expect(alert)
+				.toHaveText(
+					`${target.title} was not saved${nameOf('1')} archived it. Nobody can change an archived repair.`
+				);
+			yield* a.expect(cost).toHaveValue('300');
+			yield* b.click(Locator.inside(surface, button('Archive repair')));
+			yield* b.answered;
+			yield* b.expect(alert).toHaveText(new RegExp(`^${target.title} is already archived`));
+		})
+	));
+
+test('a new room can be chosen at once, a closed one cannot, and its name stays on its repairs', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client } = yield* startDemo(few);
+			yield* client.AddRoom({
+				roomId: 'attic',
+				name: 'Attic',
+				capacity: 2,
+				icom: false,
+				rate: null,
+				notes: ''
+			});
+			const session = yield* visit(url, { url: `${pageOf(target)}/edit` });
+			yield* session.answered;
+			yield* choose(session, 'Room', 'Attic');
+			yield* save(session);
+			yield* client.CloseRoom({ roomId: 'attic' });
+			yield* session.follow(`${pageOf(target)}/edit`);
+			yield* session.answered;
+			const room = HtmlLocator.role('combobox', { name: 'Room' });
+			yield* session.expect(room).toHaveText('Attic');
+			yield* session.click(room);
+			const options = () => session.root.all(HtmlLocator.role('option')).map(Locator.textOf);
+			expect(options()).toHaveLength(set.rooms.length + 1);
+			yield* session.follow(`${pageOf(active[1] ?? target)}/edit`);
+			yield* session.answered;
+			yield* session.click(room);
+			expect(options()).toHaveLength(set.rooms.length);
+			expect(options()).not.toContain('Attic');
+			const again = { roomId: 'attic', name: 'Loft', capacity: 9, icom: false, rate: 1, notes: '' };
+			expect((yield* Effect.flip(client.AddRoom(again)))._tag).toBe('RoomExists');
+		})
+	));

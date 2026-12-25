@@ -2,6 +2,7 @@ import * as Domain from '@alchemy.run/domain';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import { Available, HistoryEntry } from '#repo/core';
+import { CursorRefused } from '#repo/source-domain';
 import { ActingPerson } from './acting.ts';
 import { Booking, BookingDetail, BookingStatus } from './booking.ts';
 import { Team } from './directory.ts';
@@ -19,11 +20,9 @@ export type BookingRow = typeof BookingRow.Type;
 const filter = { search: Schema.String, status: Schema.NullOr(BookingStatus) };
 const sort = { sortBy: Schema.Literals(['start', 'end']), descending: Schema.Boolean };
 
-export const PageSize = Schema.Literals([25, 50, 100]);
+const PageSize = Schema.Literals([25, 50, 100]);
 
 const Cursor = Schema.NullOr(Schema.String);
-
-export class CursorRefused extends Domain.Rejection('CursorRefused') {}
 
 export class BookingList extends Domain.Query('BookingList', {
 	middleware: [ActingPerson],

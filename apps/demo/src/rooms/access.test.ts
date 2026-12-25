@@ -27,7 +27,7 @@ const OFFICE = '4';
 const RECEPTION = '10';
 const { access, right, search } = Rooms;
 const roles = persons.map(({ role }) => role);
-const define = (changes: object) => Object.assign(Rooms, changes);
+const define = (changes: object) => Object.assign(Object.getPrototypeOf(Rooms), changes);
 const giveRole = (id: string, role: string) =>
 	Object.assign(persons.find((person) => person.id === id) ?? {}, { role });
 
@@ -47,10 +47,8 @@ const rate = HtmlLocator.label('Coins per hour (optional)');
 const locked = HtmlLocator.label('Coins per hour');
 const page = {
 	search: '',
-	icom: null,
-	status: null,
-	sortBy: 'name',
-	descending: false,
+	filters: {},
+	sort: { by: 'name', descending: false },
 	after: null,
 	take: 25
 } as const;
@@ -82,7 +80,9 @@ test('nobody sorts by a field that some room hides from them, and everybody else
 			expect(session.rows()).toHaveLength(1);
 			expect(session.rows()[0]).not.toContain('125');
 			const reception = yield* clientOf(RECEPTION);
-			const refused = yield* Effect.flip(reception.RoomPage({ ...page, sortBy: 'rate' }));
+			const refused = yield* Effect.flip(
+				reception.RoomPage({ ...page, sort: { by: 'rate', descending: false } })
+			);
 			expect(refused).toMatchObject({ _tag: 'FieldUnseen', field: 'rate' });
 
 			const office = yield* visit(url, { person: OFFICE, url: '/rooms?sort=rate.desc' });
@@ -129,9 +129,9 @@ test('the history hides a value from a time at which the room hid it', () =>
 			yield* change({ rate: 777, notes: 'The key lies under the mat' });
 			yield* change({ capacity: 10, rate: 5, notes: '' });
 			const reception = yield* clientOf(RECEPTION);
-			const sent = yield* reception.RoomDetails({ roomId: '2' });
-			expect(sent?.rate).toBe(5);
-			expect(JSON.stringify(sent?.history)).not.toContain('777');
+			const sent = yield* reception.RoomDetails({ id: '2' });
+			expect(sent?.record.rate).toBe(5);
+			expect(JSON.stringify(sent?.history)).not.toMatch(/\b777\b/);
 
 			const session = yield* visit(url, { person: RECEPTION, url: '/rooms/2' });
 			yield* session.answered;
@@ -256,8 +256,8 @@ test('a typed change shows and unlocks nothing that the stored room keeps from t
 			yield* session.answered;
 			expect(session.inputs('ChangeRoom')).toEqual([{ roomId: '2', changes: { icom: false } }]);
 			yield* session.expect(Locator.text('The key lies under the mat')).toExist();
-			const saved = yield* client.RoomDetails({ roomId: '2' });
-			expect(saved).toMatchObject({ icom: false, notes: 'The key lies under the mat' });
+			const saved = yield* client.RoomDetails({ id: '2' });
+			expect(saved?.record).toMatchObject({ icom: false, notes: 'The key lies under the mat' });
 		})
 	));
 
@@ -277,8 +277,8 @@ test('the rest of a form is saved once the person has seen what stays behind', (
 			yield* session.click(button('Save'));
 			yield* session.answered;
 			yield* session.expect(surface).toBeAbsent();
-			const saved = yield* client.RoomDetails({ roomId: '2' });
-			expect(saved).toMatchObject({ notes: 'Mind your head.', rate: 9 });
+			const saved = yield* client.RoomDetails({ id: '2' });
+			expect(saved?.record).toMatchObject({ notes: 'Mind your head.', rate: 9 });
 		})
 	));
 

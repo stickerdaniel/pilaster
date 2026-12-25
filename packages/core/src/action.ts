@@ -6,14 +6,14 @@ import * as SchemaIssue from 'effect/SchemaIssue';
 import * as Struct from 'effect/Struct';
 import type { UnionToIntersection } from 'effect/Types';
 import { declare, refuse, repeatedIn } from './declare.ts';
-import { fieldOf, isEmpty, type Field } from './field.ts';
+import { fieldOf, isEmpty, isMadeAtEachCall, type Field } from './field.ts';
 import type { FieldOf, Label, RecordOf, RecordSchema } from './record.ts';
 import { checkCarries, type Carries, type Command, type Right } from './right.ts';
 import type { Shape } from './shape.ts';
 import { wordsOf } from './words.ts';
 
-export const CommandId = { _tag: 'CommandId' } as const;
-type CommandId = typeof CommandId;
+export const NewId = { _tag: 'NewId' } as const;
+type NewId = typeof NewId;
 
 export type InputOf<C extends Command> = Omit<C['Type'], '_tag'>;
 type InputName<C extends Command> = Extract<Exclude<keyof C['fields'], '_tag'>, string>;
@@ -33,8 +33,7 @@ type MayLack<Type, K extends keyof Type> =
 
 type GivenFor<C extends Command, S> = {
 	readonly [K in InputName<C>]?:
-		| CommandId
-		| (K extends keyof C['Type'] ? FieldWith<S, C['Type'][K], MayLack<C['Type'], K>> : never);
+		NewId | (K extends keyof C['Type'] ? FieldWith<S, C['Type'][K], MayLack<C['Type'], K>> : never);
 };
 
 type AskedName<C extends Command, G> = Exclude<InputName<C>, keyof G>;
@@ -61,9 +60,14 @@ export type Asked<C extends Command, G> = Partial<
 >;
 type AskedField<C extends Command, G> = Extract<keyof Asked<C, G>, string>;
 
+interface Rejected {
+	readonly _tag: string;
+}
+
 export interface About {
 	readonly label: (field: string, id: string) => string;
 	readonly now: number;
+	readonly shown: (field: string, value: unknown) => string;
 }
 
 type Details<Rejection> = Exclude<keyof Rejection, '_tag' | keyof Cause.YieldableError>;
@@ -94,7 +98,7 @@ interface ActionOptions<
 	R extends Right,
 	S extends RecordSchema | undefined,
 	G,
-	B extends string
+	B extends Rejected
 > {
 	readonly command: C;
 	readonly right: R & Carries<C, R>;
@@ -111,9 +115,10 @@ interface ActionOptions<
 	readonly when?: {
 		readonly [F in FieldOf<S>]?: ReadonlyArray<RecordOf<S>[F & keyof RecordOf<S>]>;
 	};
-	readonly blockedBy?: readonly B[];
+	readonly blockedBy?: { blockedBy(record: RecordOf<S>): B | undefined }['blockedBy'];
 	readonly sets?: ChangeOf<S>;
 	readonly removes?: boolean;
+	readonly archives?: boolean;
 	readonly saves?: { saves(reply: ReplyOf<C>): SavedOf<S> | null }['saves'];
 	readonly done?: string;
 	readonly text?: { text(record: RecordOf<S>, label: Label<S>): string }['text'];
@@ -138,14 +143,15 @@ export interface AnyAction {
 	readonly danger: boolean;
 	readonly on: RecordSchema | undefined;
 	readonly selection: boolean;
-	readonly given: { readonly [input in string]?: string | CommandId };
+	readonly given: { readonly [input in string]?: string | NewId };
 	readonly shows: readonly string[];
 	readonly sections: Readonly<Record<string, readonly string[]>>;
 	readonly shape: Shape | 'auto' | undefined;
 	readonly when: { readonly [field in string]?: readonly unknown[] };
-	readonly blockedBy: readonly string[];
+	readonly blockedBy: ((record: never) => Rejected | undefined) | undefined;
 	readonly sets: object;
 	readonly removes: boolean;
+	readonly archives: boolean;
 	readonly saves: ((reply: never) => { readonly id: string } | null) | undefined;
 	readonly done: string | undefined;
 	readonly text: ((record: never, label: never) => string) | undefined;
@@ -158,7 +164,7 @@ interface ActionClass<
 	R extends Right,
 	S extends RecordSchema | undefined,
 	G extends AnyAction['given'],
-	B extends string
+	B extends Rejected
 > extends AnyAction {
 	new (_: never): object;
 	readonly actionName: Name;
@@ -166,7 +172,7 @@ interface ActionClass<
 	readonly right: R;
 	readonly on: S;
 	readonly given: G;
-	readonly blockedBy: readonly B[];
+	readonly blockedBy: ((record: RecordOf<S>) => B | undefined) | undefined;
 	readonly sets: ChangeOf<S>;
 	readonly text: ((record: RecordOf<S>, label: Label<S>) => string) | undefined;
 }
@@ -177,7 +183,7 @@ export const Action = <
 	R extends Right = never,
 	S extends RecordSchema | undefined = undefined,
 	const G extends GivenFor<C, S> = Record<never, never>,
-	const B extends RejectionOf<C>['_tag'] = never
+	B extends RejectionOf<C> = never
 >(
 	actionName: Name,
 	options: ActionOptions<C, R, S, G, B>
@@ -198,9 +204,10 @@ export const Action = <
 		sections: options.sections ?? {},
 		shape: options.shape,
 		when: options.when ?? {},
-		blockedBy: options.blockedBy ?? [],
+		blockedBy: options.blockedBy,
 		sets: (options.sets ?? {}) as ChangeOf<S>,
 		removes: options.removes ?? false,
+		archives: options.archives ?? false,
 		saves: options.saves,
 		done: options.done,
 		text: options.text,
@@ -241,10 +248,16 @@ const askedOf = ({ command, given }: AnyAction) =>
 export const checkAction = (action: AnyAction) => {
 	const { command, right } = action;
 	checkCarries(command, right);
-	const twice = repeatedIn(
-		askedOf(action).flatMap(([id, schema]) => Object.keys(groupIn(schema) ?? { [id]: schema }))
+	const inputs = askedOf(action).flatMap(([id, schema]) =>
+		Object.entries(groupIn(schema) ?? { [id]: schema })
 	);
+	const twice = repeatedIn(inputs.map(([id]) => id));
 	if (twice) refuse(`Two inputs of ${command.tag} are named ${twice}`);
+	const [made] = inputs.flatMap(([id, schema]) => (isMadeAtEachCall(schema) ? [id] : []));
+	if (made)
+		refuse(
+			`The input ${made} of ${command.tag} has a default that is made at each call, and a form would send it empty. Use Effect.succeed for a fixed value, or Schema.optionalKey and make the value in decide`
+		);
 };
 
 export interface Input extends Field {
@@ -265,7 +278,7 @@ const describeInputs = (action: AnyAction, record: RecordSchema): readonly Input
 		);
 		return {
 			...asked,
-			optional: asked.optional || mayLack,
+			optional: asked.optional || (mayLack && asked.initial === undefined),
 			mayBeLeftOut: SchemaAST.isOptional(schema.ast),
 			group
 		};
@@ -300,7 +313,7 @@ export const inputOf = <A extends AnyAction>(
 	from: {
 		readonly record: RecordOf<A['on']>;
 		readonly typed: Asked<A['command'], A['given']>;
-		readonly commandId: string;
+		readonly newId: string;
 	}
 ) => {
 	const record = new Map<string, unknown>(Object.entries(from.record ?? {}));
@@ -318,7 +331,7 @@ export const inputOf = <A extends AnyAction>(
 		...Object.entries(action.given).flatMap(
 			([id, source]): ReadonlyArray<readonly [string, unknown]> =>
 				typeof source !== 'string'
-					? [[id, from.commandId]]
+					? [[id, from.newId]]
 					: record.get(source) === undefined
 						? []
 						: [[id, record.get(source)]]
@@ -346,18 +359,14 @@ export const refusedInputs = (action: AnyAction, { issue }: Schema.SchemaError) 
 	);
 };
 
-interface Rejected {
-	readonly _tag: string;
-}
-
 const refusedAt = (action: AnyAction, rejection: Rejected) => {
 	const at = action.refusals[rejection._tag]?.at ?? [];
 	return typeof at === 'function' ? at(rejection as never) : at;
 };
 
 export const refusalText = (action: AnyAction, rejection: Rejected, about: Partial<About> = {}) => {
-	const { label = (_, id) => id, now = Date.now() } = about;
-	const text = action.refusals[rejection._tag]?.text(rejection as never, { label, now });
+	const { label = (_, id) => id, now = Date.now(), shown = (_, value) => String(value) } = about;
+	const text = action.refusals[rejection._tag]?.text(rejection as never, { label, now, shown });
 	return { at: refusedAt(action, rejection), text: text ?? wordsOf(rejection._tag) };
 };
 

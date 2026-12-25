@@ -1,2 +1,8 @@
 export { connect } from './connect.ts';
+export { snapshotOf } from './flat.ts';
+export { historyOf } from './history.ts';
+export { CursorRefused, pagesIn } from './paging.ts';
+export { recordsOf } from './records.ts';
+export { FieldUnseen, RecordArchived, RecordMissing } from './refusals.ts';
 export type { MappingOf } from './source.ts';
+export { RecordStore, type Selection, type Table, type TableShape, type Write } from './store.ts';

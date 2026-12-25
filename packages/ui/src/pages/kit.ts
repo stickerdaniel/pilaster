@@ -14,6 +14,7 @@ import {
 	shapeFor,
 	withArticle,
 	wordsOf,
+	type Access,
 	type AnyAction,
 	type AnyPanel,
 	type AnyResource,
@@ -30,6 +31,7 @@ import { routeTo, type AnyRoutes } from './routes.ts';
 export type AnyRow = Row<AnyResource>;
 export type AnyFound = Found<AnyResource>;
 export type Values = Readonly<Record<string, unknown>>;
+export type State = { readonly record: object } & Pick<AnyRow, 'withheld'>;
 export type Labels = Readonly<Record<string, string | undefined>>;
 
 export const AnyRow = Schema.Json as unknown as Schema.Codec<AnyRow, unknown>;
@@ -65,6 +67,8 @@ interface Offer {
 	readonly reason: string | undefined;
 }
 
+const leaves = ({ removes, archives }: AnyAction) => removes || archives;
+
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export const valuesOf = (record: object) => record as Values;
@@ -88,48 +92,78 @@ export const kitOf = (setup: Setup, resource: AnyResource) => {
 		.map(field)
 		.find(({ as }) => as === 'badge');
 
-	const access = (id: string, person: string, values: Values) =>
-		id in resource.access
+	const access = (
+		id: string,
+		person: string,
+		values: Values,
+		withheld: readonly string[] = []
+	): Access => {
+		if (withheld.includes(id)) return 'hidden';
+		return id in resource.access
 			? accessOf(resource as never, id as never, { person: personOf(person), values } as never)
 			: 'open';
+	};
 
 	const isWhole = Schema.is(Schema.toType(schema));
-	const isRecord = (value: object) => {
+	const hasFieldsOnly = (value: object) => {
 		const keys = Object.keys(value);
 		return isWhole(value) || (keys.length > 0 && keys.every((key) => key in schema.fields));
 	};
-	const recordsIn = (value: unknown, above: readonly unknown[] = []): readonly object[] => {
+	const fits = (id: string, value: unknown) =>
+		Schema.is(Schema.toType(schema.fields[id] ?? Schema.Never))(value);
+	const isRecord = (value: object) =>
+		isWhole(value) ||
+		('id' in value &&
+			hasFieldsOnly(value) &&
+			Object.entries(value).every(([id, each]) => fits(id, each)));
+	const objectsIn = (
+		value: unknown,
+		isWanted: (value: object) => boolean,
+		above: readonly unknown[] = []
+	): readonly object[] => {
 		if (typeof value !== 'object' || value === null || above.includes(value)) return [];
-		const inner = Object.values(value).flatMap((each) => recordsIn(each, [...above, value]));
-		return isRecord(value) ? [value, ...inner] : inner;
+		const inner = Object.values(value).flatMap((each) =>
+			objectsIn(each, isWanted, [...above, value])
+		);
+		return isWanted(value) ? [value, ...inner] : inner;
 	};
 
-	const veilOf = (person: string, states: readonly object[], refusal?: object) => {
-		const told = recordsIn(refusal).map((record) => ({ ...states.at(-1), ...record }));
+	const veilOf = (person: string, states: readonly State[], refusal?: object) => {
+		const last = states.at(-1);
+		const told = objectsIn(refusal, isRecord).map((record) => ({
+			record: { ...last?.record, ...record },
+			withheld: last?.withheld
+		}));
 		const known = [...states, ...told];
 		const words = new Map(
 			Object.keys(resource.access)
-				.filter((id) => known.some((record) => access(id, person, valuesOf(record)) === 'hidden'))
+				.filter((id) =>
+					known.some(
+						({ record, withheld }) => access(id, person, valuesOf(record), withheld) === 'hidden'
+					)
+				)
 				.map((id) => [id, withArticle(field(id).title.toLowerCase())])
 		);
 		let lacks = false;
 		const over = <Value>(value: Value): Value => {
-			if (recordsIn(value).length === 0) return value;
+			if (objectsIn(value, hasFieldsOnly).length === 0) return value;
 			if (Array.isArray(value)) return value.map(over) as Value;
 			const seen = Object.create(Object.getPrototypeOf(value));
+			for (const [key, own] of Object.entries(Object.getOwnPropertyDescriptors(value)))
+				Object.defineProperty(seen, key, { ...own, configurable: true });
 			for (const [key, inner] of Object.entries(value as object))
 				Object.defineProperty(seen, key, {
 					value: over(inner),
 					enumerable: true,
 					configurable: true
 				});
-			if (!isRecord(value as object)) return seen;
+			if (!hasFieldsOnly(value as object)) return seen;
 			for (const [id, word] of words) {
-				const fits = Schema.is(Schema.toType(field(id).schema))(word);
+				const isText = fits(id, word);
 				Object.defineProperty(seen, id, {
 					get: () => {
-						if (!fits) lacks = true;
-						return fits ? word : undefined;
+						if (!isText) lacks = true;
+						return isText ? word : undefined;
 					}
 				});
 			}
@@ -167,6 +201,7 @@ export const kitOf = (setup: Setup, resource: AnyResource) => {
 
 	const onRecord = actions.filter(({ on }) => on);
 	const onRows = [...(update ? [update] : []), ...onRecord];
+	const archive = actions.find(({ archives }) => archives);
 	const queries = queriesOf<AnyResource>(resource);
 
 	return {
@@ -190,35 +225,38 @@ export const kitOf = (setup: Setup, resource: AnyResource) => {
 		accessOf: access,
 		answersAfter: (id: string, person: string, values: Values, typed: readonly string[]) =>
 			answersAfter(resource, id, { person: personOf(person), values }, typed),
-		titleOf: ({ record, labels }: Pick<AnyRow, 'record' | 'labels'>, person: string) => {
+		titleOf: (
+			{ record, withheld, labels }: Pick<AnyRow, 'record' | 'withheld' | 'labels'>,
+			person: string
+		) => {
 			const { title } = resource;
-			if (access(title, person, valuesOf(record)) === 'hidden') return record.id;
+			if (access(title, person, valuesOf(record), withheld) === 'hidden') return record.id;
 			const [value, label] = [valuesOf(record)[title], labelsOf({ labels })[title]];
 			return field(title).text({ value: value as never, label }) || record.id;
 		},
 		veilOf,
 		textOf: (action: AnyAction, row: AnyRow, person: string) => {
-			const veil = veilOf(person, [row.record]);
+			const veil = veilOf(person, [row]);
 			const label = (id: string) => veil.label(id, labelsOf(row)[id] ?? '');
 			return veil.told(
 				() => action.text?.(veil.over(row.record) as never, label as never) ?? '',
 				`Some details of this ${noun.one} are hidden from you.`
 			);
 		},
-		badgeOf: <Msg>(h: Html.H<Msg>, record: Values, person: string) =>
+		badgeOf: <Msg>(h: Html.H<Msg>, { record, withheld }: State, person: string) =>
 			badge &&
-			access(badge.id, person, record) !== 'hidden' &&
-			badge.display(h, { value: record[badge.id] as never }),
+			access(badge.id, person, valuesOf(record), withheld) !== 'hidden' &&
+			badge.display(h, { value: valuesOf(record)[badge.id] as never }),
+		isArchived: (values: Values) =>
+			archive !== undefined &&
+			Object.entries(archive.sets).every(([field, value]) => values[field] === value),
 		mainOffers: (available: object) =>
 			offers(
-				onRecord.filter(({ removes }) => !removes),
+				onRecord.filter((action) => !leaves(action)),
 				available
 			),
 		otherOffers: (available: object) =>
-			offers(
-				[...(update ? [update] : []), ...onRecord.filter(({ removes }) => removes)],
-				available
-			),
+			offers([...(update ? [update] : []), ...onRecord.filter(leaves)], available),
 		aloneOffers: (available: object) =>
 			offers(
 				actions.filter(({ on }) => !on),
@@ -226,7 +264,7 @@ export const kitOf = (setup: Setup, resource: AnyResource) => {
 			),
 		createOffer: (available: object) => offers(create ? [create] : [], available)[0],
 		updateOffer: (available: object) => offers(update ? [update] : [], available)[0],
-		follow: (id: string, known: AnyRow['record']) =>
+		follow: (id: string, known: AnyFound) =>
 			Stream.fromEffect(Effect.delay(queries.Follow, '500 millis')).pipe(
 				Stream.flatMap(({ record }) => record(id, known))
 			),
@@ -255,9 +293,10 @@ export const surfaceTitle = ({ title }: AnyAction, { noun }: Kit, name: string) 
 	return `${bare} ${name}`;
 };
 
-export const doneWith = ({ done, sets, removes }: AnyAction) => {
+export const doneWith = ({ done, sets, removes, archives }: AnyAction) => {
 	const [state] = Object.values(sets).filter((value) => typeof value === 'string');
 	if (done !== undefined) return done;
 	if (removes) return 'removed';
+	if (archives) return 'archived';
 	return state === undefined ? 'updated' : wordsOf(state).toLowerCase();
 };

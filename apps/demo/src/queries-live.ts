@@ -1,13 +1,11 @@
 import type * as Domain from '@alchemy.run/domain';
-import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import * as Struct from 'effect/Struct';
 import { availableAlone, availableOn } from '#repo/core';
+import { historyOf, pagesIn } from '#repo/source-domain';
 import { CurrentPerson, holds, sees } from './acting.ts';
 import { BookingDetail, type Booking } from './booking.ts';
 import { Bookings } from './bookings/Bookings.ts';
-import { pagesIn } from './paging.ts';
 import {
 	BookingActions,
 	BookingCount,
@@ -35,23 +33,21 @@ const named = ({ rooms, persons, teams }: Tables['Service'], booking: Booking) =
 	team: nameIn(teams, booking.teamId)
 });
 
-const SHOWN_AS = {
-	personId: 'person',
-	teamId: 'team',
-	start: 'start',
-	end: 'end',
-	code: 'code',
-	reason: 'reason'
-} as const;
+const editedIn = ({ personId, teamId, start, end, code, reason }: Booking) => ({
+	personId,
+	teamId,
+	start,
+	end,
+	code,
+	reason
+});
 
-const changesBetween = (tables: Tables['Service'], earlier: Booking, later: Booking) => {
-	const [before, after] = [named(tables, earlier), named(tables, later)];
-	return Struct.keys(SHOWN_AS).flatMap((field) => {
-		const name = SHOWN_AS[field];
-		return before[name] === after[name]
-			? []
-			: [{ field, before: before[name], after: after[name] }];
-	});
+const namesIn = (tables: Tables['Service'], booking: Booking) => {
+	const { person, team } = named(tables, booking);
+	return new Map([
+		['personId', person],
+		['teamId', team]
+	]);
 };
 
 const matching = (tables: Tables['Service'], asker: Asker, { search, status }: Filter) => {
@@ -138,17 +134,12 @@ export const QueriesLive = Layer.mergeAll(
 							...named(tables, latest.event.booking),
 							available: availableOn(Bookings, latest.event.booking, holds(asker)),
 							removed: latest.event._tag === 'BookingRemoved',
-							history: entries.map(({ event, envelope }, index) => ({
-								event: HISTORY[event._tag],
-								person: event.by.name,
-								message: event._tag === 'BookingDeclined' ? event.message : null,
-								changes: changesBetween(
-									tables,
-									entries[index + 1]?.event.booking ?? event.booking,
-									event.booking
-								),
-								at: DateTime.toEpochMillis(envelope.at)
-							}))
+							history: historyOf(entries, {
+								sees: ({ booking }) => sees(asker, booking),
+								valuesOf: ({ booking }) => editedIn(booking),
+								nameIn: ({ booking }, field) => namesIn(tables, booking).get(field),
+								messageOf: (event) => (event._tag === 'BookingDeclined' ? event.message : null)
+							}).map(({ event, ...entry }) => ({ ...entry, event: HISTORY[event._tag] }))
 						}
 					: null;
 			});

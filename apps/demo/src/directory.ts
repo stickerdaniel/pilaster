@@ -1,7 +1,7 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Schema from 'effect/Schema';
 
-export const RoomStatus = Schema.Literals(['open', 'closed']);
+const RoomStatus = Schema.Literals(['open', 'closed']);
 
 const between = (minimum: number, maximum: number) =>
 	Schema.Int.check(

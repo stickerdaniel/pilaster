@@ -57,7 +57,7 @@ export const BookingSource = Layer.effect(
 		row: rowOf,
 		found: foundOf,
 		refusedCursor: 'CursorRefused',
-		watch: BookingDetail,
+		watch: { view: BookingDetail, state: ({ record }) => record },
 		available: (available) => available,
 		choices: { input: () => ({}), entries: choicesIn }
 	})

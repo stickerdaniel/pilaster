@@ -2,6 +2,7 @@ import type * as Schema from 'effect/Schema';
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import type { Field, Size } from '#repo/core';
+import type { Remedy } from '#repo/components';
 import type { ReadChoices } from './choices.ts';
 
 export interface Shown<Value> {
@@ -34,6 +35,7 @@ export interface Entered<Msg> extends Note {
 	readonly readOnly: boolean;
 	readonly busy: boolean;
 	readonly autofocus: boolean;
+	readonly remedy?: Remedy<Msg> | undefined;
 	readonly onChange: (draft: string, label?: string) => Msg;
 }
 

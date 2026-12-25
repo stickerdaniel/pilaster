@@ -1,0 +1,165 @@
+import * as Effect from 'effect/Effect';
+import { HtmlLocator } from 'effect/ui/html/testing';
+import { Locator } from 'effect/ui/testing';
+import { expect, test, vi } from 'vitest';
+import { button, surface } from './testing/app.ts';
+import { GUEST, openBoard, refusal, refusals } from './testing/board.ts';
+
+vi.setConfig({ testTimeout: 60_000 });
+
+const alert = HtmlLocator.role('alert');
+const note = HtmlLocator.label('Note');
+const openNote = HtmlLocator.label('Note (optional)');
+const done = HtmlLocator.role('checkbox', { name: 'Done' });
+
+test('an edit opens a field only when the stored and the typed values both do', () =>
+	Effect.gen(function* () {
+		const { client, open } = yield* openBoard;
+		yield* client.CreateTask({ id: 'paint', title: 'Paint', done: false, note: 'White' });
+		const stored = yield* client.UpdateTask({ id: 'paint', revision: 1, changes: { done: true } });
+		yield* client.TaskDetails({ id: 'paint' }, { atLeast: stored });
+
+		const session = yield* open('/repairs/paint');
+		const edit = Effect.andThen(session.click(button('Edit')), session.answered);
+		const save = Effect.andThen(session.click(button('Save')), session.answered);
+		yield* session.answered;
+		yield* edit;
+		yield* session.expect(note).toHaveAttribute('readonly', '');
+		yield* session.click(done);
+		yield* session.expect(note).toHaveAttribute('readonly', '');
+		const both = { id: 'paint', revision: 2, changes: { done: false, note: 'Blue' } };
+		expect(yield* Effect.flip(client.UpdateTask(both))).toMatchObject({
+			_tag: 'FieldClosed',
+			field: 'note'
+		});
+		yield* save;
+		yield* edit;
+		yield* session.expect(openNote).toHaveAttribute('readonly', false);
+		yield* session.click(done);
+		yield* session.expect(note).toHaveAttribute('readonly', '');
+		yield* session.click(done);
+		yield* session.type(openNote, 'Blue');
+		yield* save;
+		const found = yield* client.TaskDetails({ id: 'paint' });
+		expect(found?.record).toMatchObject({ done: false, note: 'Blue' });
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+const task = { id: 'paint', title: 'Paint', done: false, note: 'White', hours: 10 };
+
+test.each([
+	['reads the record again', false],
+	['cannot read the record again', true]
+])(
+	'their value for a reference that the person may not see brings no old name to a page that %s',
+	(_, isCut) =>
+		Effect.gen(function* () {
+			const { client, cutReads, open } = yield* openBoard;
+			yield* client.CreatePlace({ id: 'lab', name: 'The lab', secret: false });
+			yield* client.CreatePlace({ id: 'attic', name: 'The attic', secret: false });
+			yield* client.CreatePlace({ id: 'vault', name: 'The vault', secret: true });
+			const made = yield* client.CreateTask({ ...task, placeId: 'lab' });
+			yield* client.TaskDetails({ id: 'paint' }, { atLeast: made });
+			const session = yield* open('/repairs/paint/edit', GUEST);
+			const place = HtmlLocator.role('combobox', { name: 'Place (optional)' });
+			yield* session.answered;
+			yield* session.expect(place).toHaveText('The lab');
+			yield* session.click(place);
+			yield* session.click(HtmlLocator.role('option', { name: 'The attic' }));
+			yield* client.UpdateTask({ id: 'paint', revision: 1, changes: { placeId: 'vault' } });
+			if (isCut) yield* cutReads;
+			yield* session.click(button('Save'));
+			yield* session.progressed;
+			yield* session.click(button('Use their value for place'));
+			yield* session.progressed;
+			yield* session.expect(place).toHaveText('vault');
+		}).pipe(Effect.scoped, Effect.runPromise)
+);
+
+test.each([
+	['a message beside a record', refusals.stuck, 'It waits for paint.'],
+	['a limit under the name of a field', refusals.tooLong, 'At most 500 hours.'],
+	['texts under the name of a field', refusals.misspelled, 'Two words are wrong.']
+])('a refusal with %s says its reason', (_, rejection, reason) =>
+	Effect.gen(function* () {
+		refusal.current = rejection;
+		const { client, open } = yield* openBoard;
+		yield* client.CreateTask({ ...task, placeId: null });
+		const session = yield* open('/repairs/paint');
+		yield* session.answered;
+		yield* session.click(button('Finish'));
+		yield* session.click(Locator.inside(surface, button('Finish task')));
+		yield* session.answered;
+		yield* session.expect(alert).toHaveText(`Paint was not updated${reason}`);
+	}).pipe(Effect.scoped, Effect.runPromise)
+);
+
+test('an id that the schema refuses is named in the form', () =>
+	Effect.gen(function* () {
+		const { open } = yield* openBoard;
+		const session = yield* open('/rooms/new');
+		yield* session.answered;
+		yield* session.type(HtmlLocator.label('Name (optional)'), 'The attic');
+		yield* session.click(button('Create place'));
+		yield* session.answered;
+		yield* session
+			.expect(alert)
+			.toHaveText(
+				'The place was not savedA place cannot have this ID: Expected a string matching the RegExp ^[a-z]+$.'
+			);
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+const everyWish = { search: '', filters: {}, sort: { by: 'id', descending: false } } as const;
+
+test('a new record takes the empty value or the default of each field that is closed', () =>
+	Effect.gen(function* () {
+		const { client, open } = yield* openBoard;
+		const session = yield* open('/wishes/new', GUEST);
+		yield* session.answered;
+		yield* session.type(HtmlLocator.label('Title (optional)'), 'A lamp');
+		yield* session.click(button('Create wish'));
+		yield* session.answered;
+		yield* session.expect(surface).toBeAbsent();
+		const { entries } = yield* client.WishPage({ ...everyWish, take: 25, after: null });
+		expect(entries.map(({ record }) => record)).toEqual([
+			expect.objectContaining({ title: 'A lamp', urgent: false, remark: '', stage: 'open' })
+		]);
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('a new record starts with the default of its schema', () =>
+	Effect.gen(function* () {
+		const { open } = yield* openBoard;
+		const session = yield* open('/wishes/new');
+		yield* session.answered;
+		yield* session.expect(HtmlLocator.role('combobox', { name: 'Stage' })).toHaveText('Open');
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test.each([
+	['open', '1', 'Code (optional)'],
+	['read-only', GUEST, 'Code']
+])('a default that the server makes is in no form with the field %s', (_, person, label) =>
+	Effect.gen(function* () {
+		const { client, open } = yield* openBoard;
+		for (const title of ['A lamp', 'A chair']) {
+			const session = yield* open('/wishes/new', person);
+			yield* session.answered;
+			yield* session.expect(HtmlLocator.label(label)).toHaveValue('');
+			yield* session.type(HtmlLocator.label('Title (optional)'), title);
+			yield* session.click(button('Create wish'));
+			yield* session.answered;
+			yield* session.expect(surface).toBeAbsent();
+		}
+		const { entries } = yield* client.WishPage({ ...everyWish, take: 25, after: null });
+		const codes = new Set(entries.map(({ record: { code } }) => code));
+		expect(codes.size).toBe(2);
+		expect([...codes].map((code) => code?.length)).toEqual([36, 36]);
+	}).pipe(Effect.scoped, Effect.runPromise)
+);
+
+test('a resource that names the filter for archived records has it once', () =>
+	Effect.gen(function* () {
+		const { open } = yield* openBoard;
+		const session = yield* open('/wishes');
+		yield* session.answered;
+		const filters = HtmlLocator.role('combobox', { name: 'Archived' });
+		expect(session.root.all(filters)).toHaveLength(1);
+	}).pipe(Effect.scoped, Effect.runPromise));

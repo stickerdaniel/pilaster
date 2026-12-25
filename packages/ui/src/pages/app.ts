@@ -363,7 +363,7 @@ export const appOf = (
 					Subscription.make(
 						'live',
 						`${spot.resource} ${spot.id}`,
-						() => deskAt(place.route)?.kit.follow(spot.id, found.record) ?? Stream.never
+						() => deskAt(place.route)?.kit.follow(spot.id, found) ?? Stream.never
 					),
 				verdict === 'allowed' &&
 					Subscription.make('allowed', form.turn, () => Stream.succeed(AppMessage.AllowedForm())),
@@ -435,7 +435,12 @@ export const appOf = (
 				const action = spotOf(place.route)?.screen === 'new' ? kit.create : kit.update;
 				const live =
 					isHere && found
-						? { record: found.record, labels: found.labels, available: found.available }
+						? {
+								record: found.record,
+								withheld: found.withheld,
+								labels: found.labels,
+								available: found.available
+							}
 						: null;
 				const question = asked?.resource === resourceName ? asked : NOTHING_ASKED;
 				const { open, turn } = question;

@@ -1,0 +1,127 @@
+import type * as Domain from '@alchemy.run/domain';
+import {
+	actionsOf,
+	fieldOf,
+	inputsOf,
+	refuse,
+	type AnyResource,
+	type RecordSchema
+} from '#repo/core';
+import type { TableShape } from './store.ts';
+import type { AnyRecord, AnySighted, Rules, Where } from './sight.ts';
+
+interface ByHand<A extends Domain.Aggregate.Any, S extends RecordSchema, Person> extends Rules<
+	S,
+	Person
+> {
+	readonly aggregate: A;
+	readonly schema: S;
+	readonly record: (event: Domain.Aggregate.EventOf<A>) => S['Type'];
+	readonly choosable?: Domain.Filter<S['Type']>;
+	readonly removedBy?: readonly string[];
+	readonly message?: (event: Domain.Aggregate.EventOf<A>) => string | null;
+}
+
+export const byHandWith =
+	<Person>() =>
+	<A extends Domain.Aggregate.Any, S extends RecordSchema>(origin: ByHand<A, S, Person>) =>
+		origin;
+
+export interface AnyEvent {
+	readonly _tag: string;
+	readonly by: { readonly name: string };
+}
+
+export interface Origin {
+	readonly aggregate: Domain.Aggregate.Any;
+	readonly sighted: AnySighted;
+	readonly archives: boolean;
+	readonly choosable: Where;
+	readonly removedBy: readonly string[];
+	readonly recordOf: (event: AnyEvent) => AnyRecord;
+	readonly messageOf: (event: AnyEvent) => string | null;
+}
+
+export type From = { readonly schema: RecordSchema } & (
+	{ readonly aggregateName: string } | { readonly aggregate: { readonly aggregateName: string } }
+);
+
+export const originOf = (from: From): Origin => {
+	if ('aggregateName' in from)
+		return {
+			aggregate: from as unknown as Domain.Aggregate.Any,
+			sighted: from as unknown as AnySighted,
+			archives: true,
+			choosable: { archived: false } as Where,
+			removedBy: [],
+			recordOf: (event) => (event as unknown as { readonly record: AnyRecord }).record,
+			messageOf: () => null
+		};
+	const origin = from as unknown as ByHand<Domain.Aggregate.Any, RecordSchema, never>;
+	return {
+		aggregate: origin.aggregate,
+		sighted: origin,
+		archives: false,
+		choosable: origin.choosable ?? {},
+		removedBy: origin.removedBy ?? [],
+		recordOf: (event) => origin.record(event as never) as AnyRecord,
+		messageOf: (event) => origin.message?.(event as never) ?? null
+	};
+};
+
+export interface Listed {
+	readonly resourceName: string;
+	readonly origin: Origin;
+	readonly resource: () => AnyResource;
+	readonly title: string;
+	readonly shape: TableShape;
+	readonly rows: Domain.Projection.Any;
+}
+
+const listed = new WeakMap<RecordSchema, Listed>();
+
+export const list = (resource: Listed) => {
+	listed.set(resource.origin.sighted.schema, resource);
+	return resource;
+};
+
+export interface Reference {
+	readonly field: string;
+	readonly target: Listed;
+}
+
+const targetOf = (relation: RecordSchema, field: string, resourceName: string) =>
+	listed.get(relation) ??
+	refuse(
+		`The field ${field} of ${resourceName} refers to a schema that no resource made with Records.Resource shows. Refer to the schema of its aggregate`
+	);
+
+const known = new WeakMap<Listed, readonly Reference[]>();
+
+export const referencesOf = (resource: Listed): readonly Reference[] => {
+	const { origin, resourceName, shape } = resource;
+	const references =
+		known.get(resource) ??
+		Object.entries(origin.sighted.schema.fields).flatMap(([field, schema]) => {
+			const { relation } = fieldOf(field, schema);
+			if (!relation) return [];
+			const target = targetOf(relation, field, resourceName);
+			if (shape.sorts.includes(field))
+				refuse(
+					`${resourceName} cannot sort by ${field}, because the table holds the id of the reference and not its name`
+				);
+			return [{ field, target }];
+		});
+	known.set(resource, references);
+	return references;
+};
+
+export const offersOf = (resource: Listed): readonly Reference[] => {
+	const { resourceName, origin } = resource;
+	const references = referencesOf(resource);
+	const named = new Map(references.map(({ field, target }) => [field, target]));
+	for (const action of actionsOf(resource.resource()))
+		for (const { id, relation } of inputsOf(action, origin.sighted.schema))
+			if (relation && !named.has(id)) named.set(id, targetOf(relation, id, resourceName));
+	return [...named].map(([field, target]) => ({ field, target }));
+};

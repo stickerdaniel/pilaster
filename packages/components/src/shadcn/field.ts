@@ -1,14 +1,22 @@
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
+import { Button } from './button.ts';
 
-interface Notes {
+export interface Remedy<Msg> {
+	readonly label: string;
+	readonly name: string;
+	readonly onPress: Msg;
+}
+
+interface Notes<Msg> {
 	readonly id: string;
 	readonly help?: string | undefined;
 	readonly error?: string | undefined;
 	readonly reserved?: readonly string[] | undefined;
+	readonly remedy?: Remedy<Msg> | undefined;
 }
 
-interface FieldOptions extends Notes {
+interface FieldOptions<Msg> extends Notes<Msg> {
 	readonly label: string;
 	readonly optional?: boolean;
 	readonly left?: number | undefined;
@@ -19,7 +27,10 @@ export const leftOf = (id: string) => `${id}-left`;
 
 const NOTE = 'col-start-1 row-start-1 text-sm text-pretty wrap-anywhere';
 
-export const FieldNotes = <Msg>(h: Html.H<Msg>, { id, help, error, reserved = [] }: Notes) =>
+export const FieldNotes = <Msg>(
+	h: Html.H<Msg>,
+	{ id, help, error, reserved = [], remedy }: Notes<Msg>
+) =>
 	(error !== undefined || help !== undefined || reserved.length > 0) &&
 	h.div.class('grid grid-cols-1').children(
 		error !== undefined
@@ -31,12 +42,23 @@ export const FieldNotes = <Msg>(h: Html.H<Msg>, { id, help, error, reserved = []
 					h.p.class(`${NOTE} text-muted-foreground`).id(noteOf(id)).children(help),
 		reserved
 			.filter((note) => error !== undefined || note !== help)
-			.map((note) => h.p.class(`${NOTE} invisible`).children(note))
+			.map((note) => h.p.class(`${NOTE} invisible`).children(note)),
+		error !== undefined &&
+			remedy &&
+			Button(h, {
+				variant: 'outline',
+				size: 'sm',
+				class: 'col-start-1 row-start-2 mt-2 w-fit',
+				props: { type: 'button' },
+				onPress: remedy.onPress
+			})
+				.attr('aria-label', remedy.name)
+				.children(remedy.label)
 	);
 
 export const Field = <Msg, R = never>(
 	h: Html.H<Msg>,
-	{ label, optional, left, ...notes }: FieldOptions,
+	{ label, optional, left, ...notes }: FieldOptions<Msg>,
 	...control: View.Children<Msg, R>
 ) =>
 	h.div

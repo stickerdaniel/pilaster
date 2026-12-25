@@ -267,6 +267,23 @@ for (const { kind, command, save, open, start, toast, count } of KINDS) {
 		));
 }
 
+test('the id of a new booking does not tell the id of the command that made it', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const session = yield* visit(url);
+			yield* session.answered;
+			yield* fillNew(session, free, free + HOUR);
+			yield* session.click(button('Create booking'));
+			yield* session.answered;
+			const commandIds = session.commandIds('SubmitBooking');
+			expect(commandIds).toHaveLength(1);
+			expect(session.inputs('SubmitBooking')).toEqual([
+				expect.objectContaining({ bookingId: expect.not.stringMatching(String(commandIds[0])) })
+			]);
+		})
+	));
+
 const twoEdits = Effect.fn(function* (url: string) {
 	const a = yield* visit(url, { person: '4', url: formOf(target) });
 	const b = yield* visit(url, { person: '5', url: formOf(target) });
@@ -648,3 +665,54 @@ test('a year with five digits gets a message at its input, and nothing is sent b
 			yield* session.expect(shown(`${target.code} saved`)).toExist();
 		})
 	));
+
+test.each([
+	['before the page has the new record', false],
+	['once the page has the new record', true]
+])('after a save whose answer got lost the old value is a change, %s', (_, isShown) =>
+	run(
+		Effect.gen(function* () {
+			const { url, client, cut, restore, dropReplyTo } = yield* startDemo(few);
+			const session = yield* visit(url, { url: `/bookings/${target.id}/edit` });
+			const code = input('Code (optional)');
+			yield* session.answered;
+			yield* session.type(code, 'BK-901');
+			yield* dropReplyTo('ChangeBooking');
+			yield* session.click(button('Save'));
+			yield* session.progressed;
+			yield* cut;
+			yield* Effect.andThen(session.progressed, session.wait('2 seconds')).pipe(
+				Effect.repeat({ times: 4 })
+			);
+			yield* session.progressed;
+			yield* session.expect(shown('No answer from the server')).toExist();
+			if (!isShown) yield* session.hold();
+			yield* restore;
+			if (isShown) {
+				yield* session.wait('2 seconds');
+				yield* session.streamed;
+				yield* session.streamed;
+			}
+			const heading = HtmlLocator.role('heading', { level: 1 });
+			yield* session.expect(heading).toHaveText(isShown ? 'BK-901' : target.code);
+			session.inputs('ChangeBooking');
+			yield* session.type(code, target.code);
+			yield* session.expect(shown('No unsaved changes')).toBeAbsent();
+			yield* session.expect(shown('1 unsaved change')).toExist();
+			yield* session.click(button('Save'));
+			yield* session.progressed;
+			if (!isShown) {
+				yield* session.expect(shown('changed the code to BK-901')).toExist();
+				yield* session.click(button('Save'));
+				yield* session.progressed;
+			}
+			expect(session.inputs('ChangeBooking').at(-1)).toMatchObject({
+				changes: { code: target.code }
+			});
+			yield* session.answered;
+			yield* session.expect(surface).toBeAbsent();
+			const saved = yield* client.BookingRecord({ bookingId: target.id });
+			expect(saved?.code).toBe(target.code);
+		})
+	)
+);

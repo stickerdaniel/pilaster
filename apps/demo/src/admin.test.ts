@@ -100,24 +100,22 @@ test('the command gets what the record gives and what the person typed', () => {
 	const typed = { personId, teamId, start, end, code: '', reason: '' };
 	const inputs = [
 		Result.getOrThrow(
-			Admin.inputOf(Create, { record: undefined, typed: { roomId, ...typed }, commandId: 'c1' })
+			Admin.inputOf(Create, { record: undefined, typed: { roomId, ...typed }, newId: 'n1' })
 		),
+		Result.getOrThrow(Admin.inputOf(Edit, { record: booking, typed: { end: 3_000 }, newId: 'n1' })),
 		Result.getOrThrow(
-			Admin.inputOf(Edit, { record: booking, typed: { end: 3_000 }, commandId: 'c1' })
-		),
-		Result.getOrThrow(
-			Admin.inputOf(Decline, { record: booking, typed: { message: 'Closed' }, commandId: 'c1' })
+			Admin.inputOf(Decline, { record: booking, typed: { message: 'Closed' }, newId: 'n1' })
 		)
 	];
 	expect(inputs).toEqual([
-		{ bookingId: 'c1', roomId, ...typed },
+		{ bookingId: 'n1', roomId, ...typed },
 		{ bookingId: 'b1', roomId, revision: 3, changes: { end: 3_000 } },
 		{ bookingId: 'b1', roomId, message: 'Closed' }
 	]);
 	const refused = Admin.inputOf(Decline, {
 		record: booking,
 		typed: { message: '' },
-		commandId: 'c1'
+		newId: 'n1'
 	});
 	expect(Result.isFailure(refused)).toBe(true);
 });
@@ -130,7 +128,7 @@ test('typed values the command refuses are named by their input, also inside a g
 		Result.isFailure(result)
 			? Admin.refusedInputs(action, result.failure).map(({ input }) => input)
 			: [];
-	const from = { record: booking, commandId: 'c1' };
+	const from = { record: booking, newId: 'n1' };
 	const { roomId, personId, teamId, end } = booking;
 	const typed = { roomId, personId, teamId, start: Number.NaN, end, code: ' x' };
 	const create = Admin.inputOf(Create, { ...from, record: undefined, typed });

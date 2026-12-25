@@ -1,0 +1,326 @@
+import * as Domain from '@alchemy.run/domain';
+import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
+import { beforeAll, expect, test } from 'vitest';
+import { RecordMissing, snapshotOf } from '#repo/source-domain';
+import { ActingPerson, MayChangeRooms, MayOpenRooms } from './acting.ts';
+import { Room } from './directory.ts';
+import { Records } from './records.ts';
+import { compile } from './testing/compile.ts';
+
+const nested = (field: string) =>
+	`The field ${field} holds more than one plain value. Records.Aggregate takes texts, numbers, booleans, choices and references, each also as NullOr. Declare an aggregate with other fields by hand`;
+const kept = (field: string) =>
+	`The aggregate keeps the field ${field} itself, so leave it out of the schema or give yours another name`;
+
+const reserved = (field: string) =>
+	`The name ${field} already has a meaning in events, filters or JavaScript, so give the field another name`;
+const changing = (field: string) =>
+	`The field ${field} has a schema that changes its value on the way. Use the schema of the value that you keep, such as Schema.Trimmed for Schema.Trim`;
+
+const Size = Schema.Struct({ width: Schema.Int, height: Schema.Int });
+
+const REFUSED = {
+	struct: ['size: Size', { size: Size }, nested('size')],
+	union: [
+		'price: Schema.Union([Schema.Int, Schema.Literal("free")])',
+		{ price: Schema.Union([Schema.Int, Schema.Literal('free')]) },
+		nested('price')
+	],
+	structs: [
+		'target: Schema.Union([Size, Schema.Null, Schema.Struct({ url: Schema.String })])',
+		{ target: Schema.Union([Size, Schema.Null, Schema.Struct({ url: Schema.String })]) },
+		nested('target')
+	],
+	array: ['parts: Schema.Array(Size)', { parts: Schema.Array(Size) }, nested('parts')],
+	optional: [
+		'note: Schema.optionalKey(Schema.String)',
+		{ note: Schema.optionalKey(Schema.String) },
+		nested('note')
+	],
+	revision: ['revision: Schema.Int', { revision: Schema.Int }, kept('revision')],
+	archived: ['archived: Schema.Boolean', { archived: Schema.Boolean }, kept('archived')],
+	tag: ['_tag: Schema.String', { _tag: Schema.String }, reserved('_tag')],
+	and: ['AND: Schema.String', { AND: Schema.String }, reserved('AND')],
+	or: ['OR: Schema.Boolean', { OR: Schema.Boolean }, reserved('OR')],
+	not: ['NOT: Schema.String', { NOT: Schema.String }, reserved('NOT')],
+	constructor: [
+		'constructor: Schema.String',
+		{ constructor: Schema.String },
+		reserved('constructor')
+	],
+	trim: ['label: Schema.Trim', { label: Schema.Trim }, changing('label')],
+	numberFromString: [
+		'size: Schema.NumberFromString',
+		{ size: Schema.NumberFromString },
+		changing('size')
+	],
+	trimWithDefault: [
+		'label: Schema.Trim.pipe(Schema.withDecodingDefaultKey(Effect.succeed("a")))',
+		{ label: Schema.Trim.pipe(Schema.withDecodingDefaultKey(Effect.succeed('a'))) },
+		changing('label')
+	]
+} as const;
+
+const HEAD = `import * as Domain from '@alchemy.run/domain';
+import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
+import { RecordMissing, snapshotOf } from '#repo/source-domain';
+import { ActingPerson, MayChangeRooms, MayOpenRooms } from './acting.ts';
+import { Room } from './directory.ts';
+import { Records } from './records.ts';
+const Size = Schema.Struct({ width: Schema.Int, height: Schema.Int });
+`;
+
+const declaring = (field: string) => `${HEAD}export const Declared = Records.Aggregate('Thing', {
+	schema: Schema.Struct({ id: Schema.String, ${field} }),
+	right: MayOpenRooms
+});
+`;
+
+const FLAT = `
+		name: Schema.String.check(Schema.isMaxLength(10)),
+		size: Schema.Int,
+		wide: Schema.Boolean,
+		color: Schema.NullOr(Schema.Literals(['red', 'blue'])),
+		letter: Schema.Union([Schema.Literal('a'), Schema.Literal('b')]),
+		brand: Schema.String.pipe(Schema.brand('Brand')),
+		stage: Schema.Literals(['open', 'done']).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed('open'))
+		),
+		rank: Schema.Int.pipe(Schema.withConstructorDefault(Effect.succeed(7))),
+		roomId: Schema.NullOr(Schema.String).annotate({ admin: { relation: () => Room } })
+	`;
+
+const NO_ID = 'The field id is the key of the record, so the schema needs it as a text';
+const KEYLESS = {
+	missing: ['{ name: Schema.String }', { name: Schema.String }],
+	nullable: ['{ id: Schema.NullOr(Schema.String) }', { id: Schema.NullOr(Schema.String) }],
+	number: ['{ id: Schema.Int }', { id: Schema.Int }]
+} as const;
+
+const Thing = Schema.Struct({ id: Schema.String, name: Schema.String });
+const Other = Schema.Struct({ id: Schema.String, label: Schema.String });
+const rules = { StampThing: () => ({}) };
+const stamping = (options: object = {}, event: Domain.Event.Any = stamped()) =>
+	Domain.Command('StampThing', {
+		middleware: [ActingPerson, MayChangeRooms],
+		input: { id: Schema.String },
+		events: [event],
+		rejects: [RecordMissing],
+		...options
+	});
+const stamped = (tag = 'ThingStamped', fields: Schema.Struct.Fields = snapshotOf(Thing)) =>
+	Domain.Event(tag, fields);
+
+const COMMAND = `middleware: [ActingPerson, MayChangeRooms] as const,
+	input: { id: Schema.String },
+	events: [Stamped],
+	rejects: [RecordMissing]`;
+const owning = ({
+	event = `'ThingStamped', snapshotOf(Thing)`,
+	tag = 'StampThing',
+	command = COMMAND,
+	decide = `decide: { ${tag}: () => ({}) }`
+}: { readonly [part in 'event' | 'tag' | 'command' | 'decide']?: string }) => `${HEAD}
+const Thing = Schema.Struct({ id: Schema.String, name: Schema.String });
+const Other = Schema.Struct({ id: Schema.String, label: Schema.String });
+class Stamped extends Domain.Event(${event}) {}
+class Stamp extends Domain.Command('${tag}', { ${command} }) {}
+export const Declared = Records.Aggregate('Thing', {
+	schema: Thing,
+	right: MayOpenRooms,
+	commands: [Stamp],
+	${decide}
+});
+`;
+
+const taken = (tag: string) => `The aggregate makes ${tag} itself, so give yours another name`;
+const NEEDS_SNAPSHOT =
+	'StampThing needs one event, made with snapshotOf and the schema of the aggregate';
+
+const OWN: Readonly<
+	Record<string, readonly [Parameters<typeof owning>[0], object, string, string?]>
+> = {
+	'the name of a command of the helper': [
+		{ tag: 'UpdateThing' },
+		{
+			commands: [
+				Domain.Command('UpdateThing', {
+					input: { id: Schema.String },
+					events: [stamped()],
+					rejects: [RecordMissing]
+				})
+			],
+			decide: { UpdateThing: () => ({}) }
+		},
+		taken('UpdateThing')
+	],
+	'an event with a name of the helper': [
+		{ event: `'ThingUpdated', snapshotOf(Thing)` },
+		{ commands: [stamping({}, stamped('ThingUpdated'))], decide: rules },
+		taken('ThingUpdated')
+	],
+	'an event without a snapshot': [
+		{ event: `'ThingStamped'` },
+		{ commands: [stamping({}, stamped('ThingStamped', {}))], decide: rules },
+		NEEDS_SNAPSHOT
+	],
+	'an event with the snapshot of another schema': [
+		{ event: `'ThingStamped', snapshotOf(Other)` },
+		{ commands: [stamping({}, stamped('ThingStamped', snapshotOf(Other)))], decide: rules },
+		NEEDS_SNAPSHOT
+	],
+	'an event with a value beside the snapshot': [
+		{ event: `'ThingStamped', { ...snapshotOf(Thing), to: Schema.String }` },
+		{
+			commands: [
+				stamping({}, stamped('ThingStamped', { ...snapshotOf(Thing), to: Schema.String }))
+			],
+			decide: rules
+		},
+		NEEDS_SNAPSHOT
+	],
+	'a reply of its own': [
+		{ command: `${COMMAND}, reply: { name: Schema.String }` },
+		{ commands: [stamping({ reply: { name: Schema.String } })], decide: rules },
+		'StampThing has a reply, and the aggregate gives none for an own command. Leave the reply out'
+	],
+	'no answer for a hidden record': [
+		{ command: COMMAND.replace('[RecordMissing]', '[]') },
+		{ commands: [stamping({ rejects: [] })], decide: rules },
+		'StampThing needs the rejection RecordMissing for a record that the person may not see'
+	],
+	'no right': [
+		{ command: COMMAND.replace(', MayChangeRooms', '') },
+		{ commands: [stamping({ middleware: [ActingPerson] })], decide: rules },
+		'StampThing carries no right besides the session, so everybody who is signed in could send it. Add the right to its middleware'
+	],
+	'no entry in decide': [
+		{ decide: 'decide: {}' },
+		{ commands: [stamping()], decide: {} },
+		'StampThing needs its rule in decide',
+		"Property 'StampThing' is missing"
+	],
+	'no decide': [
+		{ decide: '' },
+		{ commands: [stamping()] },
+		'StampThing needs its rule in decide',
+		"Property 'decide' is missing"
+	]
+};
+
+const RULED = ['nope', 'archived', 'revision', 'id'] as const;
+const ruling = (field: string) => `${HEAD}export const Declared = Records.Aggregate('Thing', {
+	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	right: MayOpenRooms,
+	access: { name: () => 'open', ${field}: () => 'hidden' }
+});
+`;
+
+let mistakes: ReturnType<typeof compile>;
+beforeAll(() => {
+	mistakes = compile({
+		...Object.fromEntries(
+			Object.entries(REFUSED).map(([name, [field]]) => [`refused-${name}`, declaring(field)])
+		),
+		...Object.fromEntries(
+			Object.entries(KEYLESS).map(([name, [fields]]) => [
+				`keyless-${name}`,
+				`${HEAD}export const Declared = Records.Aggregate('Thing', {
+	schema: Schema.Struct(${fields}),
+	right: MayOpenRooms
+});
+`
+			])
+		),
+		...Object.fromEntries(
+			Object.entries(OWN).map(([name, [parts]]) => [`own-${name}`, owning(parts)])
+		),
+		...Object.fromEntries(RULED.map((field) => [`rule-${field}`, ruling(field)])),
+		flat: declaring(FLAT),
+		own: owning({})
+	});
+}, 120_000);
+
+test.each(Object.entries(REFUSED))(
+	'a schema with a field %s is a type error that names it, and declaring it throws the same text',
+	(name, [, field, message]) => {
+		const found = mistakes.get(`refused-${name}`) ?? [];
+		expect(found.map((each) => each.message).join('\n')).toContain(message);
+		const schema = Schema.Struct({ id: Schema.String, ...field });
+		expect(() =>
+			Records.Aggregate('Thing', { schema: schema as never, right: MayOpenRooms })
+		).toThrow(expect.objectContaining({ message }));
+	}
+);
+
+test('a schema of texts, numbers, booleans, choices and references is accepted', () => {
+	expect(mistakes.get('flat')).toEqual([]);
+	const Flat = Schema.Struct({
+		id: Schema.String,
+		color: Schema.NullOr(Schema.Literals(['red', 'blue'])),
+		letter: Schema.Union([Schema.Literal('a'), Schema.Literal('b')]),
+		brand: Schema.String.pipe(Schema.brand('Brand')),
+		stage: Schema.Literals(['open', 'done']).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed('open' as const))
+		),
+		rank: Schema.Int.pipe(Schema.withConstructorDefault(Effect.succeed(7))),
+		roomId: Schema.NullOr(Schema.String).annotate({ admin: { relation: () => Room } })
+	});
+	expect(() => Records.Aggregate('Thing', { schema: Flat, right: MayOpenRooms })).not.toThrow();
+});
+
+const told = (name: string) => (mistakes.get(name) ?? []).map(({ message }) => message).join('\n');
+
+test.each(Object.entries(KEYLESS))(
+	'a schema whose id is %s is a type error, and declaring it names the id',
+	(name, [, fields]) => {
+		expect(told(`keyless-${name}`)).toMatch(/\bid\b/);
+		const schema = Schema.Struct(fields) as never;
+		expect(() => Records.Aggregate('Thing', { schema, right: MayOpenRooms })).toThrow(
+			expect.objectContaining({ message: NO_ID })
+		);
+	}
+);
+
+test.each(Object.entries(OWN))(
+	'an own command with %s is a type error, and declaring it throws a reason',
+	(name, [, options, message, typed = message]) => {
+		expect(told(`own-${name}`)).toContain(typed);
+		expect(() =>
+			Records.Aggregate('Thing', { schema: Thing, right: MayOpenRooms, ...options } as never)
+		).toThrow(expect.objectContaining({ message }));
+	}
+);
+
+test('an own command with a right, a snapshot and its rule is accepted', () => {
+	expect(mistakes.get('own')).toEqual([]);
+	const options = { commands: [stamping()], decide: rules };
+	expect(() =>
+		Records.Aggregate('Thing', { schema: Thing, right: MayOpenRooms, ...options } as never)
+	).not.toThrow();
+});
+
+test.each(RULED)(
+	'an access rule for %s, which nobody asks, is a type error, and declaring it names the field',
+	(field) => {
+		expect(told(`rule-${field}`)).toContain(`'${field}' does not exist`);
+		const access = { [field]: () => 'hidden' };
+		expect(() =>
+			Records.Aggregate('Thing', { schema: Thing, right: MayOpenRooms, access } as never)
+		).toThrow(expect.objectContaining({ message: expect.stringContaining(`rule for ${field}`) }));
+	}
+);
+
+test('a check on the whole record is refused, because the aggregate would not ask it', () => {
+	const Trip = Schema.Struct({ id: Schema.String, from: Schema.Int, to: Schema.Int });
+	const Checked = Trip.check(Schema.makeFilter(({ from, to }) => from < to));
+	class OfTrip extends Schema.Class<OfTrip>('OfTrip')(Trip) {}
+	class OfChecked extends Schema.Class<OfChecked>('OfChecked')(Checked) {}
+	const declared = (schema: typeof Trip | typeof OfTrip) => () =>
+		Records.Aggregate('Trip', { schema, right: MayOpenRooms });
+	for (const schema of [Checked, OfChecked])
+		expect(declared(schema)).toThrow('The schema has a check on the whole record');
+	expect(declared(OfTrip)).not.toThrow();
+});
