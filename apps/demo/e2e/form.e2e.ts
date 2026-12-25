@@ -60,7 +60,7 @@ const expectFilled = async (page: Page, from: number) => {
 	await expect(reason(page)).toHaveValue('Quarterly review');
 };
 
-test('the keyboard alone creates a booking', async ({ page, start: serve }) => {
+test('the keyboard alone creates a booking', async ({ page, start: serve, browserName }) => {
 	await open(page, await serve(few));
 	await expect(heading(page)).toHaveText('Bookings');
 	const { keyboard } = page;
@@ -80,9 +80,14 @@ test('the keyboard alone creates a booking', async ({ page, start: serve }) => {
 		await expect(page.getByRole('option')).toHaveCount(0);
 		await expect(picker(page, name)).toBeFocused();
 	};
-	const typeTime = async (control: Locator, keys: readonly string[]) => {
+	const movesOnAfter = (part: string) =>
+		browserName === 'firefox' || (browserName === 'chromium' && part.length < 4);
+	const typeTime = async (control: Locator, parts: readonly string[]) => {
 		await tabTo(control);
-		for (const key of keys) await keyboard.type(key);
+		for (const part of parts) {
+			await keyboard.type(part);
+			if (!movesOnAfter(part)) await keyboard.press('ArrowRight');
+		}
 	};
 
 	await tabTo(button(page, 'New booking'));
@@ -102,12 +107,8 @@ test('the keyboard alone creates a booking', async ({ page, start: serve }) => {
 	await expect(page.getByRole('option').first()).toBeVisible();
 	await keyboard.press('ArrowDown');
 	await keyboard.press('Enter');
-	await typeTime(start(page), ['03', '05', '2027']);
-	await keyboard.press('ArrowRight');
-	for (const key of ['02', '30', 'P']) await keyboard.type(key);
-	await typeTime(end(page), ['03', '05', '2027']);
-	await keyboard.press('ArrowRight');
-	for (const key of ['04', '00', 'P']) await keyboard.type(key);
+	await typeTime(start(page), ['03', '05', '2027', '02', '30', 'P']);
+	await typeTime(end(page), ['03', '05', '2027', '04', '00', 'P']);
 	await tabTo(reason(page));
 	await keyboard.type('Quarterly review');
 	await tabTo(button(page, 'Create booking'));
@@ -481,12 +482,14 @@ for (const [way, leave] of Object.entries(EXITS))
 	}) => {
 		await page.addInitScript(() => {
 			const { scheduler } = window as unknown as {
-				scheduler: { postTask: (task: () => void, options: object) => Promise<void> };
+				scheduler?: { postTask: (task: () => void, options: object) => Promise<void> };
 			};
-			const post = scheduler.postTask.bind(scheduler);
 			let gate = Promise.withResolvers<void>();
 			gate.resolve();
-			scheduler.postTask = (task, options) => gate.promise.then(() => post(task, options));
+			if (scheduler) {
+				const post = scheduler.postTask.bind(scheduler);
+				scheduler.postTask = (task, options) => gate.promise.then(() => post(task, options));
+			}
 			Object.assign(window, {
 				holdTasks: () => (gate = Promise.withResolvers()),
 				runTasks: () => gate.resolve()
@@ -600,8 +603,10 @@ test('on a phone the sheet scrolls its inputs alone, and the pickers work by tou
 
 test('one digit too many in the year keeps the form, and the corrected date is saved', async ({
 	page,
-	start: serve
+	start: serve,
+	browserName
 }) => {
+	test.skip(browserName !== 'chromium', 'Only Chromium takes a fifth digit in the year');
 	await open(page, await serve(few), { path: `/bookings/${target.id}/edit` });
 	await reason(page).fill('Pitch rehearsal');
 	await end(page).click({ position: { x: 20, y: 10 } });

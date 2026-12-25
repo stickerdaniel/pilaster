@@ -12,16 +12,17 @@ const openGallery = async (page: Page) => {
 	return page.getByRole('region', { name: 'Empty' });
 };
 
-test('Copy on an id cell fills the clipboard', async ({ page, context }) => {
-	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-	await openGallery(page);
+test('Copy on an id cell fills the clipboard', async ({ page }) => {
+	const form = await openGallery(page);
 	const cell = page.locator('[data-part=id-cell-0]');
 	const height = (await cell.boundingBox())?.height;
 	await cell.hover();
 	await cell.getByRole('button', { name: 'Copy ID' }).click();
 	await expect(cell.getByRole('status')).toHaveText('Copied');
-	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('b-4711-08e2-44c1');
 	expect((await cell.boundingBox())?.height).toBe(height);
+	await form.getByLabel('Title').focus();
+	await page.keyboard.press('ControlOrMeta+V');
+	await expect(form.getByLabel('Title')).toHaveValue('b-4711-08e2-44c1');
 });
 
 test('a copy button in a wide list does not widen the page of a phone', async ({ page }) => {

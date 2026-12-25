@@ -153,10 +153,6 @@
 	}
 }
 
-@utility scrollbar-stable {
-	scrollbar-gutter: stable;
-}
-
 @utility table-header-gutter {
 	--gutter: var(--muted);
 	background: linear-gradient(
@@ -221,6 +217,10 @@
 
 	html {
 		@apply font-sans;
+
+		&:has([data-scroll='content']) {
+			overflow: hidden;
+		}
 	}
 
 	body {

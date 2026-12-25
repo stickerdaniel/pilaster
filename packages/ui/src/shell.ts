@@ -239,7 +239,7 @@ export const Shell = Html.component({
 										)
 									),
 								h.div
-									.class('min-h-0 flex-1 overflow-y-auto scrollbar-stable select-text')
+									.class('min-h-0 flex-1 overflow-y-scroll select-text')
 									.attrs({ 'data-slot': 'content', 'data-scroll': 'content' })
 									.children(h.slots.content),
 								h.slots.panel,

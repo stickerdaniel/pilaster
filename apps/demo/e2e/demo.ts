@@ -40,7 +40,9 @@ export const open = async (
 		sessionStorage.setItem('opened', 'once');
 		sessionStorage.setItem('session', session);
 	}, session);
-	if (options.live) await page.context().grantPermissions(['local-network-access']);
+	const isWebKit = page.context().browser()?.browserType().name() === 'webkit';
+	if (options.live && !isWebKit)
+		await page.context().grantPermissions(['local-network-access']);
 	const gate = Promise.withResolvers<void>();
 	if (!options.held) gate.resolve();
 	await page.route(`${ORIGIN}/**`, async (route) => {
