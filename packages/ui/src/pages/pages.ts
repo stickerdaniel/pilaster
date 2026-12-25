@@ -2,13 +2,15 @@ import * as Layer from 'effect/Layer';
 import { Component } from 'effect/ui';
 import { printShapeLines, type AnyPanel, type AnyResource, type Right } from '#repo/core';
 import { bindFields, type DrawsAll, type FieldTypes } from '#repo/fields';
-import type { SourceOf } from '../resource/resource-queries.ts';
+import { once } from '../on-demand.ts';
+import { servicesOf, type SourceOf } from '../resource/resource-queries.ts';
 import { SignedInApp, SignOut } from '../session/gate.ts';
 import { Caller } from '../session/sessions.ts';
 import { KeepSidebar } from '../shell.ts';
-import { appOf, type Account, type Desk } from './app.ts';
+import { appOf, type Account, type Desk, type Pages } from './app.ts';
 import { choicesFrom } from './choices.ts';
-import { kitOf, type Setup } from './kit.ts';
+import { currentOf } from './current.ts';
+import { entryOf, kitOf, type Setup } from './kit.ts';
 import { listPageOf } from './list-page.ts';
 import { recordFormOf } from './record-form.ts';
 import { recordPageOf } from './record-page.ts';
@@ -25,7 +27,7 @@ interface PagesOptions<P extends AnyPanel, T extends FieldTypes, Person, RIn> {
 	readonly views?: ViewsOf<P>;
 }
 
-const listInPlace = (page: unknown) => ({ ListPage: page, ListAhead: page }) as Partial<Desk>;
+const listInPlace = (page: unknown) => ({ ListPage: page, ListAhead: page }) as Partial<Pages>;
 
 export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 	panel: P,
@@ -33,8 +35,7 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 ) => {
 	const routes = routesOf(panel);
 	const anyRoutes = routes as unknown as AnyRoutes;
-	const viewsFor = (name: string) =>
-		new Map(Object.entries<ResourceViews<AnyResource> | undefined>({ ...views })).get(name);
+	const viewsOf = new Map(Object.entries<ResourceViews<AnyResource> | undefined>({ ...views }));
 	const setup: Setup = {
 		panel,
 		fieldTypes,
@@ -42,31 +43,34 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 		routes: anyRoutes,
 		personOf: person,
 		holds: (id) => holds(person(id)),
-		cellsOf: (name) => (viewsFor(name)?.cells ?? {}) as ReturnType<Setup['cellsOf']>
+		cellsOf: (name) => (viewsOf.get(name)?.cells ?? {}) as ReturnType<Setup['cellsOf']>
+	};
+	const deskOf = (resource: AnyResource): Desk => {
+		const entry = entryOf(setup, resource);
+		const own = viewsOf.get(resource.resourceName);
+		const pages = (): Pages => {
+			const kit = kitOf(setup, entry);
+			return {
+				kit,
+				Current: currentOf(kit),
+				...listPageOf(kit, anyRoutes),
+				...(own?.list && listInPlace(own.list)),
+				RecordPage: (own?.record as Pages['RecordPage'] | undefined) ?? recordPageOf(kit),
+				Form: recordFormOf(kit)
+			};
+		};
+		return { entry, icon: own?.icon, pages: once(pages) };
 	};
 	const desks = new Map(
-		panel.resources.map((resource): [string, Desk] => {
-			const kit = kitOf(setup, resource);
-			const own = viewsFor(resource.resourceName);
-			return [
-				resource.resourceName,
-				{
-					kit,
-					icon: own?.icon,
-					...listPageOf(kit, anyRoutes),
-					...(own?.list && listInPlace(own.list)),
-					RecordPage: (own?.record as Desk['RecordPage'] | undefined) ?? recordPageOf(kit),
-					Form: recordFormOf(kit)
-				}
-			];
-		})
+		panel.resources.map((resource) => [resource.resourceName, deskOf(resource)])
 	);
-	const kits = [...desks.values()].map(({ kit }) => kit);
-	const reads = kits
-		.map(({ queries }) => queries.layer)
-		.reduce((all, layer) => Layer.merge(all, layer));
 	const servicesFor = (id: string) =>
-		Layer.mergeAll(reads, choicesFrom(kits), SignOut.layer, KeepSidebar.layer).pipe(
+		Layer.mergeAll(
+			servicesOf(panel.resources),
+			choicesFrom(panel.resources),
+			SignOut.layer,
+			KeepSidebar.layer
+		).pipe(
 			Layer.provide(sources as unknown as Layer.Layer<SourceOf<string>, never, RIn>),
 			Layer.provideMerge(Caller.layer(id))
 		);
@@ -75,7 +79,7 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 	);
 	return {
 		routes,
-		home: kits[0]?.listHref ?? '/',
+		home: desks.values().next().value?.entry.listHref ?? '/',
 		layer: SignedInApp.toLayer(App),
 		printShapes: printShapeLines(panel, fieldTypes)
 	};

@@ -63,8 +63,11 @@ export const open = async (
 	return { answer: () => gate.resolve() };
 };
 
+export const firstFocus = (page: Page) =>
+	expect(page.locator('[role=dialog] :focus')).toHaveCount(1);
+
 export const write = async (field: Locator, text: string) => {
-	await expect(field.page().locator('[role=dialog] :focus')).toHaveCount(1);
+	await firstFocus(field.page());
 	await field.fill(text);
 };
 

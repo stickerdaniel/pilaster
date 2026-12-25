@@ -1,10 +1,13 @@
+import { memoize } from 'effect/Function';
 import * as Schema from 'effect/Schema';
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import {
 	actionsOf,
 	fieldOf,
+	inputOutlinesOf,
 	inputsOf,
+	outlineOf,
 	typeFor,
 	type AnyAction,
 	type AnyPanel,
@@ -12,6 +15,7 @@ import {
 	type Asked,
 	type Field,
 	type FieldOf,
+	type FieldOutline,
 	type Mistake,
 	type RecordOf
 } from '#repo/core';
@@ -207,49 +211,71 @@ export const bindField = <Value>(
 	};
 };
 
-const bindAll = (
+const checkAll = (
 	types: FieldTypes,
 	{ resourceName, schema, filters }: AnyResource,
-	fields: readonly Field[]
+	fields: readonly FieldOutline[]
 ) => {
-	const bound: Bound = {};
 	const refuse = (field: string, reason: string) => {
 		throw new FieldUnfit({ resource: resourceName, field, reason });
 	};
 	for (const field of fields) {
-		bound[field.id] = bindField(types, field, resourceName, bound);
-		if (filters.includes(field.id) && !typeFor(types, field).filter)
+		const type = typeFor(types, field);
+		if (filters.includes(field.id) && !type.filter)
 			refuse(field.id, 'is a filter, and its field type has none');
 		for (const followed of field.follows)
 			if (!(followed in schema.fields) && !fields.some(({ id }) => id === followed))
 				refuse(field.id, `follows ${followed}, which is no field`);
 	}
+};
+
+const bindAll = (
+	types: FieldTypes,
+	{ resourceName }: AnyResource,
+	fields: readonly Field[]
+): Bound => {
+	const bound: Bound = {};
+	for (const field of fields) bound[field.id] = bindField(types, field, resourceName, bound);
 	return bound;
+};
+
+const shownIn = (resource: AnyResource) => {
+	const { schema, title, list, detail, filters } = resource;
+	const shows = actionsOf(resource).flatMap((action) => action.shows);
+	const ids = new Set([title, ...list, ...detail, ...filters, ...shows]);
+	return [...ids].map((id) => [id, schema.fields[id] ?? Schema.Never] as const);
 };
 
 export const bindFields = <P extends AnyPanel, T extends FieldTypes>(
 	panel: P,
 	types: T & DrawsAll<P, T>
 ) => {
-	const shown = new Map<AnyResource, Bound>();
-	const asked = new Map<AnyAction, Bound>();
 	for (const resource of panel.resources) {
-		const { schema, title, list, detail, filters } = resource;
-		const actions = actionsOf(resource);
-		const shows = actions.flatMap((action) => action.shows);
-		const ids = new Set([title, ...list, ...detail, ...filters, ...shows]);
-		const fields = [...ids].map((id) => fieldOf(id, schema.fields[id] ?? Schema.Never));
-		shown.set(resource, bindAll(types, resource, fields));
-		for (const action of actions)
-			asked.set(action, bindAll(types, resource, inputsOf(action, schema)));
+		checkAll(
+			types,
+			resource,
+			shownIn(resource).map((field) => outlineOf(...field))
+		);
+		for (const action of actionsOf(resource))
+			checkAll(types, resource, inputOutlinesOf(action, resource.schema));
 	}
+	const shown = memoize((resource: AnyResource) =>
+		bindAll(
+			types,
+			resource,
+			shownIn(resource).map((field) => fieldOf(...field))
+		)
+	);
+	const asked = memoize((resource: AnyResource) =>
+		memoize((action: AnyAction) => bindAll(types, resource, inputsOf(action, resource.schema)))
+	);
 	return {
 		of: <R extends ResourceOf<P>>(resource: R) =>
-			shown.get(resource) as {
+			shown(resource) as {
 				readonly [Id in Listed<R>]: BoundField<RecordOf<R['schema']>[Id]>;
 			},
-		inputs: <A extends ActionOf<ResourceOf<P>>>(action: A) =>
-			asked.get(action) as {
+		inputs: <R extends ResourceOf<P>, A extends ActionOf<R>>(resource: R, action: A) =>
+			asked(resource)(action) as {
 				readonly [Id in keyof InputsOf<A>]: BoundField<InputsOf<A>[Id]>;
 			}
 	};

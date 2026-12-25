@@ -19,9 +19,13 @@ const Visit = Schema.Struct({
 });
 
 const starts = (
-	options: {
+	{
+		create,
+		...options
+	}: {
 		readonly list: ReadonlyArray<Admin.FieldOf<typeof Visit>>;
 		readonly filters?: ReadonlyArray<'at'>;
+		readonly create?: Admin.AnyAction;
 	},
 	types: Parameters<typeof bindFields>[1] = fieldTypes
 ) => {
@@ -34,8 +38,8 @@ const starts = (
 		...options
 	});
 	const panel: Admin.AnyPanel = Admin.Panel('Test', {
-		serves: { commands: [] },
-		resources: [Visits]
+		serves: { commands: create ? [create.command] : [] },
+		resources: [{ ...Visits, create }]
 	});
 	return () => bindFields(panel, types);
 };
@@ -54,4 +58,23 @@ test('a kind the registry lacks stops the start with the name of the field', () 
 test('a filter on a field without one, and choices that follow nothing, stop the start', () => {
 	expect(starts({ list: ['at'], filters: ['at'] })).toThrow(/^The field at of Visits is a filter/);
 	expect(starts({ list: ['hostId'] })).toThrow(/^The field hostId of Visits follows guest/);
+});
+
+test('an input that needs a missing kind stops the start, before a form is open', () => {
+	const Greet = Admin.Action('Greet', {
+		command: Object.assign(Schema.TaggedStruct('GreetGuest', { mood: Visit.fields.mood }), {
+			kind: 'Command' as const,
+			tag: 'GreetGuest',
+			middleware: [MayRead] as const,
+			rejects: [] as const,
+			reply: undefined
+		}),
+		right: MayRead,
+		title: 'Greet a guest'
+	});
+	const { emoji, ...types } = { ...fieldTypes, emoji: fieldTypes.text };
+	expect(starts({ list: ['id'], create: Greet }, types)).toThrow(
+		/^The field mood needs the field type emoji/
+	);
+	expect(starts({ list: ['id'], create: Greet }, { ...types, emoji })).not.toThrow();
 });

@@ -1,4 +1,5 @@
 import type * as Cause from 'effect/Cause';
+import { memoize } from 'effect/Function';
 import type * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
@@ -6,7 +7,7 @@ import * as SchemaIssue from 'effect/SchemaIssue';
 import * as Struct from 'effect/Struct';
 import type { UnionToIntersection } from 'effect/Types';
 import { declare, refuse, repeatedIn } from './declare.ts';
-import { fieldOf, isEmpty, isMadeAtEachCall, type Field } from './field.ts';
+import { fieldOf, isEmpty, isMadeAtEachCall, outlineOf, type Field } from './field.ts';
 import type { FieldOf, Label, RecordOf, RecordSchema } from './record.ts';
 import { checkCarries, type Carries, type Command, type Right } from './right.ts';
 import type { Shape } from './shape.ts';
@@ -245,12 +246,20 @@ const readIssues = SchemaIssue.makeFormatterStandardSchemaV1({
 const askedOf = ({ command, given }: AnyAction) =>
 	Object.entries(command.fields).filter(([name]) => name !== '_tag' && !(name in given));
 
-export const checkAction = (action: AnyAction) => {
+const askedFields = memoize((action: AnyAction) =>
+	askedOf(action).flatMap(([id, schema]) => Object.entries(groupIn(schema) ?? { [id]: schema }))
+);
+
+const schemasOf = (id: string, schema: Schema.Constraint, record: RecordSchema) =>
+	[schema, record.fields[id]].filter((found) => found !== undefined);
+
+export const inputOutlinesOf = (action: AnyAction, record: RecordSchema) =>
+	askedFields(action).map(([id, schema]) => outlineOf(id, ...schemasOf(id, schema, record)));
+
+export const checkAction = memoize((action: AnyAction) => {
 	const { command, right } = action;
 	checkCarries(command, right);
-	const inputs = askedOf(action).flatMap(([id, schema]) =>
-		Object.entries(groupIn(schema) ?? { [id]: schema })
-	);
+	const inputs = askedFields(action);
 	const twice = repeatedIn(inputs.map(([id]) => id));
 	if (twice) refuse(`Two inputs of ${command.tag} are named ${twice}`);
 	const [made] = inputs.flatMap(([id, schema]) => (isMadeAtEachCall(schema) ? [id] : []));
@@ -258,7 +267,8 @@ export const checkAction = (action: AnyAction) => {
 		refuse(
 			`The input ${made} of ${command.tag} has a default that is made at each call, and a form would send it empty. Use Effect.succeed for a fixed value, or Schema.optionalKey and make the value in decide`
 		);
-};
+	return action;
+});
 
 export interface Input extends Field {
 	readonly mayBeLeftOut: boolean;
@@ -272,10 +282,7 @@ const describeInputs = (action: AnyAction, record: RecordSchema): readonly Input
 		mayLack: boolean,
 		group?: Input['group']
 	): Input => {
-		const asked = fieldOf(
-			id,
-			...[schema, record.fields[id]].filter((found) => found !== undefined)
-		);
+		const asked = fieldOf(id, ...schemasOf(id, schema, record));
 		return {
 			...asked,
 			optional: asked.optional || (mayLack && asked.initial === undefined),

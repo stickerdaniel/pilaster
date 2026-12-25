@@ -1,7 +1,7 @@
 import type * as Context from 'effect/Context';
 import * as Struct from 'effect/Struct';
 import type { Rule } from './access.ts';
-import { checkAction, inputsOf, type AnyAction } from './action.ts';
+import { checkAction, inputOutlinesOf, type AnyAction } from './action.ts';
 import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
 import type { AnyMetric } from './metric.ts';
 import { singularOf, wordsOf } from './words.ts';
@@ -247,7 +247,7 @@ export const checkResource = (resource: AnyResource) => {
 		checkAction(action);
 		const picked = reads.choices
 			? undefined
-			: inputsOf(action, schema).find(({ relation }) => relation);
+			: inputOutlinesOf(action, schema).find(({ relation }) => relation);
 		if (picked)
 			refuse(
 				`The input ${picked.id} of ${action.actionName} is chosen from other records, so the reads of ${resourceName} need the query choices`

@@ -1,9 +1,10 @@
+import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import { Query } from 'effect/ui';
+import type { AnyResource } from '#repo/core';
 import { ChoicesUnread, ReadChoices, type Choices } from '#repo/fields';
-import { isFinal } from '../resource/resource-queries.ts';
+import { isFinal, queriesOf, type SourceOf } from '../resource/resource-queries.ts';
 import { Caller } from '../session/sessions.ts';
-import type { Kit } from './kit.ts';
 
 const timesLeft = Effect.gen(function* () {
 	const signals = [yield* Query.Visibility, yield* Query.Connectivity];
@@ -21,21 +22,18 @@ const timesLeft = Effect.gen(function* () {
 	return () => count;
 });
 
-export const choicesFrom = (kits: readonly Kit[]) =>
+export const choicesFrom = (resources: readonly AnyResource[]) =>
 	ReadChoices.toLayer(
 		Effect.gen(function* () {
 			const { whileSignedIn } = yield* Caller;
 			const left = yield* timesLeft;
-			const sources = new Map(
-				yield* Effect.forEach(kits, ({ resource: { resourceName }, queries: { Source } }) =>
-					Effect.map(Source, (source) => [resourceName, source] as const)
-				)
-			);
+			const sources = yield* Effect.context<SourceOf<string>>();
 			const earlier = new Map<string, Choices>();
 			let current = '';
 			return ({ resource, form, field, search, follows }) => {
-				const source = sources.get(resource);
-				if (!source) return Effect.fail(new ChoicesUnread({ refused: true }));
+				const asker = resources.find(({ resourceName }) => resourceName === resource);
+				if (!asker) return Effect.fail(new ChoicesUnread({ refused: true }));
+				const source = Context.get(sources, queriesOf(asker).Source);
 				if (current !== `${resource} ${form}`) earlier.clear();
 				current = `${resource} ${form}`;
 				const asked = JSON.stringify([field, follows]);

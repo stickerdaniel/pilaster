@@ -1,7 +1,15 @@
+import { memoize } from 'effect/Function';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import { Route } from 'effect/ui';
-import { addressFields, type AnyPanel, type AnyResource, type AddressFields } from '#repo/core';
+import {
+	addressFields,
+	refuse,
+	type AddressFields,
+	type AnyPanel,
+	type AnyResource
+} from '#repo/core';
+import { once, onDemand } from '../on-demand.ts';
 
 type ListRoutes<Rs extends readonly AnyResource[]> = {
 	readonly [R in Rs[number] as R['resourceName']]: Route.Route<
@@ -24,33 +32,26 @@ export interface Spot {
 const tagOf = (resourceName: string, screen: Screen) =>
 	screen === 'list' ? resourceName : `${resourceName}/${screen}`;
 
-const pathOf = (resourceName: string) =>
+export const pathOf = (resourceName: string) =>
 	`/${resourceName.replace(/(?<=[a-z\d])(?=[A-Z])/g, '-').toLowerCase()}`;
 
 const id = { params: { id: Schema.String } };
 
-export const routesOf = <P extends AnyPanel>(panel: P) => {
-	const pages: Readonly<Record<string, Route.Any>> = Object.fromEntries(
-		panel.resources.flatMap((resource) => {
-			const { resourceName, create, update } = resource;
-			const path = pathOf(resourceName);
-			return [
-				[tagOf(resourceName, 'list'), Route.make(path, { search: addressFields(resource) })],
-				...(create ? [[tagOf(resourceName, 'new'), Route.make(`${path}/new`)] as const] : []),
-				[tagOf(resourceName, 'record'), Route.make(`${path}/:id`, id)],
-				...(update
-					? [[tagOf(resourceName, 'edit'), Route.make(`${path}/:id/edit`, id)] as const]
-					: [])
-			];
-		})
-	);
-	return Route.union({
-		...pages,
-		'/home': Route.make('/'),
-		'/sign-out': Route.make('/sign-out'),
-		'/not-found': Route.make('/*')
-	}) as unknown as Route.Union<ListRoutes<P['resources']>>;
+const routesIn = (resource: AnyResource): Readonly<Record<string, Route.Any>> => {
+	const { resourceName, create, update } = resource;
+	const path = pathOf(resourceName);
+	return {
+		[tagOf(resourceName, 'list')]: Route.make(path, { search: addressFields(resource) }),
+		...(create && { [tagOf(resourceName, 'new')]: Route.make(`${path}/new`) }),
+		[tagOf(resourceName, 'record')]: Route.make(`${path}/:id`, id),
+		...(update && { [tagOf(resourceName, 'edit')]: Route.make(`${path}/:id/edit`, id) })
+	};
 };
+
+const tagsIn = ({ resourceName, create, update }: AnyResource) =>
+	SCREENS.filter((screen) => (screen === 'new' ? create : screen !== 'edit' || update)).map(
+		(screen) => tagOf(resourceName, screen)
+	);
 
 export const RouteValue = Schema.Struct({
 	_tag: Schema.String,
@@ -62,7 +63,11 @@ export type RouteValue = typeof RouteValue.Type;
 export interface AnyRoutes extends Route.AnyUnion {
 	readonly Type: RouteValue;
 	readonly routes: Readonly<Record<string, Route.Any>>;
+	readonly make: (route: RouteValue) => RouteValue;
 }
+
+const unionOf = (routes: Readonly<Record<string, Route.Any>>) =>
+	Route.union(routes) as unknown as AnyRoutes;
 
 export const routeTo = (
 	resource: string,
@@ -91,3 +96,69 @@ export const NOT_FOUND: RouteValue = { _tag: '/not-found', params: {}, search: {
 
 export const parseRoute = (routes: AnyRoutes, url: string) =>
 	Option.getOrElse(routes.parse(url), () => NOT_FOUND) as RouteValue;
+
+export const routesOf = <P extends AnyPanel>({ resources }: P) => {
+	const frame = unionOf({
+		[HOME]: Route.make('/'),
+		[SIGN_OUT]: Route.make(SIGN_OUT),
+		[NOT_FOUND._tag]: Route.make('/*')
+	});
+	const unions = [frame];
+	const build = (routes: Readonly<Record<string, Route.Any>>) => {
+		const union = unionOf(routes);
+		union.setBase(frame.base());
+		unions.push(union);
+		return union;
+	};
+	const unionFor = memoize((resource: AnyResource) => build(routesIn(resource)));
+
+	const byPath = new Map<string, AnyResource>();
+	const byTag = new Map<PropertyKey, AnyResource>();
+	const routes: AnyRoutes['routes'] = { ...frame.routes };
+	for (const resource of resources) {
+		const { resourceName, schema, filters } = resource;
+		for (const field of filters) Schema.toCodecStringTree(schema.fields[field] ?? Schema.Never);
+		if (resourceName in frame || resourceName === 'then')
+			refuse(`The routes have a member ${resourceName}, so give the resource another name`);
+		const { path } = Route.make(pathOf(resourceName));
+		if (!byPath.has(path)) byPath.set(path, resource);
+		for (const tag of tagsIn(resource)) {
+			byTag.set(tag, resource);
+			Object.defineProperty(routes, tag, {
+				enumerable: true,
+				get: () => unionFor(resource).routes[tag]
+			});
+		}
+	}
+	const unionWith = (tag: PropertyKey) => {
+		const resource = byTag.get(tag);
+		return resource && unionFor(resource);
+	};
+	const unionAt = ({ _tag }: RouteValue) => unionWith(_tag) ?? frame;
+
+	const resolve = (url: string) =>
+		Option.map(frame.resolve(url), (found) => {
+			if (!found.notFound) return found;
+			const { params } = found.route as RouteValue & { readonly params: { readonly '*': string } };
+			const resource = byPath.get(`/${params['*'].split('/')[0]}`);
+			return Option.getOrElse(
+				resource ? unionFor(resource).resolve(url) : Option.none(),
+				() => found
+			);
+		});
+	const whole = once(() => build({ ...routes }));
+	return onDemand(
+		{
+			routes,
+			resolve,
+			parse: (url: string) => Option.map(resolve(url), ({ route }) => route),
+			print: (route: RouteValue) => unionAt(route).print(route),
+			printPath: (route: RouteValue) => unionAt(route).printPath(route),
+			make: (route: RouteValue) => unionAt(route).make(route),
+			catchAll: frame.catchAll,
+			base: frame.base,
+			setBase: (base: string) => unions.forEach((union) => union.setBase(base))
+		},
+		(tag) => unionWith(tag) ?? whole()
+	) as unknown as Route.Union<ListRoutes<P['resources']>>;
+};

@@ -1,6 +1,6 @@
 import * as Equal from 'effect/Equal';
 import * as Struct from 'effect/Struct';
-import type { Kit } from './kit.ts';
+import type { Entry } from './kit.ts';
 import {
 	HOME,
 	isForm,
@@ -37,27 +37,28 @@ export const opensForm = (route: RouteValue) => isForm(spotOf(route));
 
 const isList = (route: RouteValue) => spotOf(route)?.screen === 'list';
 
-export const navigationOf = (routes: AnyRoutes, kits: ReadonlyMap<string, Kit>) => {
+export const navigationOf = (routes: AnyRoutes, entries: ReadonlyMap<string, Entry>) => {
 	const samePage = (a: RouteValue, b: RouteValue) => routes.printPath(a) === routes.printPath(b);
 	const sameRoute = (a: RouteValue, b: RouteValue) => routes.print(a) === routes.print(b);
 
 	const listOf = (resource: string) =>
-		parseRoute(routes, kits.get(resource)?.listHref ?? NOT_FOUND._tag);
+		parseRoute(routes, entries.get(resource)?.listHref ?? NOT_FOUND._tag);
 
-	const homeOf = (person: string) => {
-		const [first] = kits.keys();
-		const open = [...kits].find(([, kit]) => kit.mayOpen(person, 'list'))?.[0] ?? first;
-		return open === undefined ? NOT_FOUND : listOf(open);
+	const homeHref = (person: string) => {
+		const [first] = entries.values();
+		const open = [...entries.values()].find(({ mayOpen }) => mayOpen(person, 'list')) ?? first;
+		return open?.listHref ?? routes.print(NOT_FOUND);
 	};
+	const homeOf = (person: string) => parseRoute(routes, homeHref(person));
 
 	const visible = (route: RouteValue, person: string): RouteValue => {
 		if (route._tag === HOME) return homeOf(person);
-		const kit = kits.get(resourceIn(route) ?? '');
-		if (!kit || !isList(route)) return route;
-		const { search, filters, sorts } = kit.seenBy(person);
+		const entry = entries.get(resourceIn(route) ?? '');
+		if (!entry || !isList(route)) return route;
+		const { search, filters, sorts } = entry.seenBy(person);
 		const asked = Struct.omit(route.search, ['cursor']);
 		const [by = ''] = String(asked['sort']).split('.');
-		const isSeen = (key: string) => filters.includes(key) || !kit.resource.filters.includes(key);
+		const isSeen = (key: string) => filters.includes(key) || !entry.resource.filters.includes(key);
 		const kept = {
 			...Object.fromEntries(Object.entries(asked).filter(([key]) => isSeen(key))),
 			...(search.length === 0 && { search: '' }),
@@ -122,7 +123,7 @@ export const navigationOf = (routes: AnyRoutes, kits: ReadonlyMap<string, Kit>) 
 		return (
 			target !== undefined &&
 			(target.id !== shown?.id || target.resource !== shown.resource) &&
-			kits.get(target.resource)?.mayOpen(person, 'record') === true
+			entries.get(target.resource)?.mayOpen(person, 'record') === true
 		);
 	};
 
@@ -131,7 +132,7 @@ export const navigationOf = (routes: AnyRoutes, kits: ReadonlyMap<string, Kit>) 
 		samePage,
 		sameRoute,
 		listOf,
-		homeOf,
+		homeHref,
 		visible,
 		start,
 		arrive,

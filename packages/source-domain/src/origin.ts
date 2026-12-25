@@ -1,8 +1,8 @@
 import type * as Domain from '@alchemy.run/domain';
 import {
 	actionsOf,
-	fieldOf,
-	inputsOf,
+	inputOutlinesOf,
+	outlineOf,
 	refuse,
 	type AnyResource,
 	type RecordSchema
@@ -103,7 +103,7 @@ export const referencesOf = (resource: Listed): readonly Reference[] => {
 	const references =
 		known.get(resource) ??
 		Object.entries(origin.sighted.schema.fields).flatMap(([field, schema]) => {
-			const { relation } = fieldOf(field, schema);
+			const { relation } = outlineOf(field, schema);
 			if (!relation) return [];
 			const target = targetOf(relation, field, resourceName);
 			if (shape.sorts.includes(field))
@@ -121,7 +121,7 @@ export const offersOf = (resource: Listed): readonly Reference[] => {
 	const references = referencesOf(resource);
 	const named = new Map(references.map(({ field, target }) => [field, target]));
 	for (const action of actionsOf(resource.resource()))
-		for (const { id, relation } of inputsOf(action, origin.sighted.schema))
+		for (const { id, relation } of inputOutlinesOf(action, origin.sighted.schema))
 			if (relation && !named.has(id)) named.set(id, targetOf(relation, id, resourceName));
 	return [...named].map(([field, target]) => ({ field, target }));
 };

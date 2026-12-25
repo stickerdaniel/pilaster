@@ -1,4 +1,5 @@
 import * as Exit from 'effect/Exit';
+import { memoize } from 'effect/Function';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
@@ -25,19 +26,22 @@ declare module 'effect/Schema' {
 
 type Admin = NonNullable<Schema.Annotations.Annotations['admin']>;
 
-export interface Field {
+export interface FieldOutline {
 	readonly id: string;
-	readonly title: string;
-	readonly help: string | undefined;
 	readonly kind: Kind;
 	readonly as: Look | undefined;
-	readonly optional: boolean;
-	readonly maxLength: number | undefined;
 	readonly relation: RecordSchema | undefined;
 	readonly follows: readonly string[];
-	readonly choices: readonly string[];
-	readonly variants: Readonly<Record<string, Variant>>;
 	readonly schema: Schema.Constraint;
+}
+
+export interface Field extends FieldOutline {
+	readonly title: string;
+	readonly help: string | undefined;
+	readonly variants: Readonly<Record<string, Variant>>;
+	readonly optional: boolean;
+	readonly maxLength: number | undefined;
+	readonly choices: readonly string[];
 	readonly initial: unknown;
 }
 
@@ -60,7 +64,7 @@ class TypeMissing extends Schema.TaggedError<TypeMissing>()('TypeMissing', {
 
 export const typeFor = <T>(
 	types: { readonly [type in string]?: T },
-	{ id, as, kind }: Field
+	{ id, as, kind }: FieldOutline
 ): T => {
 	const name = as ?? kind;
 	const type = types[name];
@@ -78,12 +82,13 @@ const present = (ast: SchemaAST.AST): SchemaAST.AST => {
 
 const checksOf = (ast: SchemaAST.AST) => (ast.checks ?? []).map(({ annotations }) => annotations);
 
-const annotationsOf = ({ ast }: Schema.Constraint) =>
+const annotationsOf = memoize(({ ast }: Schema.Constraint) =>
 	[ast, present(ast)].flatMap((node) => [
 		...checksOf(node).reverse(),
 		node.annotations,
 		node.context?.annotations
-	]);
+	])
+);
 
 const Limit = Schema.Struct({
 	representation: Schema.Union([
@@ -150,43 +155,55 @@ const defaultOf = (schema: Schema.Constraint): unknown =>
 		? Option.getOrUndefined(Schema.decodeUnknownOption(filledBy(schema))({}))?.value
 		: undefined;
 
-export const isMadeAtEachCall = (schema: Schema.Constraint) =>
-	hasDefault(schema) && !Exit.isExit(Schema.decodeUnknownEffect(filledBy(schema))({}));
+export const isMadeAtEachCall = memoize(
+	(schema: Schema.Constraint) =>
+		hasDefault(schema) && !Exit.isExit(Schema.decodeUnknownEffect(filledBy(schema))({}))
+);
 
 export const initialOf = (schema: Schema.Constraint): unknown =>
 	defaultOf(schema) ?? [null, false, ''].find(Schema.is(Schema.toType(schema)));
 
 const TYPED: readonly Kind[] = ['text', 'longText', 'markdown', 'code', 'address', 'email', 'slug'];
 
-export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): Field => {
-	const annotations = schemas.flatMap(annotationsOf);
-	const admin = annotations.reduceRight<Admin>(
-		(merged, found) => ({ ...merged, ...found?.admin }),
-		{}
-	);
+const adminOf = memoize((schema: Schema.Constraint): Admin =>
+	Object.assign(
+		{},
+		...annotationsOf(schema)
+			.map((found) => found?.admin)
+			.reverse()
+	)
+);
+
+const adminIn = (schemas: readonly Schema.Constraint[]): Admin =>
+	Object.assign({}, ...schemas.map((schema) => adminOf(schema)).reverse());
+
+export const outlineOf = (id: string, ...schemas: readonly Schema.Constraint[]): FieldOutline => {
+	const admin = adminIn(schemas);
 	const relation = admin.relation?.();
+	const [schema] = schemas;
+	const kind = admin.kind ?? (relation ? 'relation' : schema && kindOf(present(schema.ast)));
+	if (!schema || !kind) throw new KindUnknown({ field: id });
+	return { id, kind, as: admin.as, relation, follows: admin.follows ?? [], schema };
+};
+
+export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): Field => {
+	const outline = outlineOf(id, ...schemas);
+	const { kind, relation, schema } = outline;
+	const annotations = schemas.flatMap((schema) => annotationsOf(schema));
 	const limits = schemas.flatMap(({ ast }) => checksOf(present(ast)).flatMap(limitIn));
 	const [title] = annotations.flatMap((found) =>
 		typeof found?.title === 'string' ? [found.title] : []
 	);
 	const [help] = annotations.flatMap((found) => found?.admin?.help ?? []);
-	const [schema] = schemas;
-	const kind = admin.kind ?? (relation ? 'relation' : schema && kindOf(present(schema.ast)));
-	if (!schema || !kind) throw new KindUnknown({ field: id });
 	const accepts = Schema.is(Schema.toType(schema));
 	return {
-		id,
+		...outline,
 		title: title ?? wordsOf(relation ? id.replace(/Id$/, '') : id),
 		help,
-		kind,
-		as: admin.as,
 		optional: accepts(null) || accepts(undefined) || (TYPED.includes(kind) && accepts('')),
 		maxLength: limits.length > 0 ? Math.min(...limits) : undefined,
-		relation,
-		follows: admin.follows ?? [],
 		choices: literalsOf(present(schema.ast)),
-		variants: admin.variants ?? {},
-		schema,
+		variants: adminIn(schemas).variants ?? {},
 		initial: schemas
 			.filter((each) => !isMadeAtEachCall(each))
 			.map(defaultOf)
