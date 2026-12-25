@@ -598,6 +598,28 @@ test('a person who signs in removes what others of this browser have kept', () =
 		}).pipe(Effect.provide(KeyValueStore.layerMemory))
 	));
 
+test('a collapsed sidebar stays collapsed in this browser, whoever signs in', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const store = yield* KeyValueStore.KeyValueStore;
+			const toggle = button('Toggle sidebar');
+			const first = yield* visit(url, { store, person: '12' });
+			yield* first.expect(toggle).toHaveAttribute('aria-expanded', 'true');
+			yield* first.click(toggle);
+			yield* first.follow('/sign-out');
+			yield* first.settled;
+			yield* chooseAndEnter(first, '9');
+			yield* first.expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+			const second = yield* visit(url, { store, person: '4' });
+			yield* second.expect(toggle).toHaveAttribute('aria-expanded', 'false');
+			yield* second.click(toggle);
+			const third = yield* visit(url, { store, person: '4' });
+			yield* third.expect(toggle).toHaveAttribute('aria-expanded', 'true');
+		}).pipe(Effect.provide(KeyValueStore.layerMemory))
+	));
+
 test('signing out of a form with input asks first', () =>
 	run(
 		Effect.gen(function* () {

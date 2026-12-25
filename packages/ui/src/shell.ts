@@ -1,5 +1,7 @@
+import * as Effect from 'effect/Effect';
+import * as KeyValueStore from 'effect/persistence/KeyValueStore';
 import * as Schema from 'effect/Schema';
-import { UiSchema } from 'effect/ui';
+import { Command, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import {
 	Avatar,
@@ -39,6 +41,27 @@ const ShellMessage = UiSchema.TaggedEnum({
 	RequestedCloseSheet: {}
 });
 
+const SIDEBAR = 'sidebar';
+const COLLAPSED = 'collapsed';
+
+export const keptSidebar = Effect.gen(function* () {
+	const store = yield* KeyValueStore.KeyValueStore;
+	return (yield* store.get(SIDEBAR)) !== COLLAPSED;
+}).pipe(Effect.orElseSucceed(() => true));
+
+export class KeepSidebar extends Command.Service<KeepSidebar>()('ui/KeepSidebar', {
+	args: { open: Schema.Boolean }
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			KeyValueStore.KeyValueStore,
+			(store) =>
+				({ open }) =>
+					Effect.ignore(open ? store.remove(SIDEBAR) : store.set(SIDEBAR, COLLAPSED))
+		)
+	);
+}
+
 export const Shell = Html.component({
 	name: 'Shell',
 	props: Schema.Struct({
@@ -48,6 +71,7 @@ export const Shell = Html.component({
 		parents: Schema.Array(Crumb),
 		page: Schema.String,
 		slow: Schema.Boolean,
+		sidebar: Schema.Boolean,
 		links: Schema.Array(Link),
 		account: Account
 	}),
@@ -55,9 +79,12 @@ export const Shell = Html.component({
 	message: ShellMessage,
 	slots: ['content', 'panel']
 }).make({
-	init: () => ({ sidebar: true, sheet: false }),
+	init: ({ props }) => ({ sidebar: props.sidebar, sheet: false }),
 	update: {
-		ToggledSidebar: ($) => $.evolve({ sidebar: (open) => !open }),
+		ToggledSidebar: ($) => {
+			const open = !$.model.sidebar;
+			return $.evolve({ sidebar: () => open }).run(KeepSidebar.make({ open }).pipe(Command.asNoop));
+		},
 		RequestedOpenSheet: ($) => $.evolve({ sheet: true }),
 		RequestedCloseSheet: ($) => $.evolve({ sheet: false })
 	},

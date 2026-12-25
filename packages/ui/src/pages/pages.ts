@@ -5,6 +5,7 @@ import { bindFields, type DrawsAll, type FieldTypes } from '#repo/fields';
 import type { SourceOf } from '../resource/resource-queries.ts';
 import { SignedInApp, SignOut } from '../session/gate.ts';
 import { Caller } from '../session/sessions.ts';
+import { KeepSidebar } from '../shell.ts';
 import { appOf, type Account, type Desk } from './app.ts';
 import { choicesFrom } from './choices.ts';
 import { kitOf, type Setup } from './kit.ts';
@@ -65,7 +66,7 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 		.map(({ queries }) => queries.layer)
 		.reduce((all, layer) => Layer.merge(all, layer));
 	const servicesFor = (id: string) =>
-		Layer.mergeAll(reads, choicesFrom(kits), SignOut.layer).pipe(
+		Layer.mergeAll(reads, choicesFrom(kits), SignOut.layer, KeepSidebar.layer).pipe(
 			Layer.provide(sources as unknown as Layer.Layer<SourceOf<string>, never, RIn>),
 			Layer.provideMerge(Caller.layer(id))
 		);

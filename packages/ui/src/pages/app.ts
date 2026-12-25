@@ -386,7 +386,7 @@ export const appOf = (
 			];
 		},
 		view: (h, model) => {
-			const { person } = h.props;
+			const { person, sidebar } = h.props;
 			const { place, page, next, slow, lists, behind, form, asked, saved, landings, leaving } =
 				model;
 			const spot = spotOf(page);
@@ -491,6 +491,7 @@ export const appOf = (
 								: [],
 						page: next ? leaving : pageTitle(model, h.queries, person),
 						slow,
+						sidebar,
 						links: [...desks].flatMap(([resource, { kit, icon = Table2Icon }]) =>
 							kit.mayOpen(person, 'list')
 								? [
