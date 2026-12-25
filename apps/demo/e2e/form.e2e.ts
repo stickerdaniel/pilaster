@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { toInput } from '../src/bookings/format.ts';
 import type { Booking } from '../src/booking.ts';
-import { open, set, test, write } from './demo.ts';
+import { firstFocus, open, set, test, write } from './demo.ts';
 
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 1024, height: 800 };
@@ -418,6 +418,7 @@ test('while a field is edited, the fields below move once at most', async ({
 test('one part of a time is typed anew without losing the others', async ({ page, full }) => {
 	await open(page, full, { path: `/bookings/${target.id}/edit` });
 	await expect(end(page)).toHaveValue(toInput(target.end));
+	await firstFocus(page);
 	await end(page).focus();
 	await page.keyboard.press('Backspace');
 	await expect(end(page)).toHaveValue('');
