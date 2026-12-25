@@ -505,7 +505,8 @@ export const recordFormOf = (kit: Kit) => {
 				const model = settle($.model, $.queries.choices);
 				return model.submits && model.waiting.length === 0 ? submit($, model) : model;
 			},
-			Typed: ($, typed) => type($.model, $.queries.choices, typed),
+			Typed: ($, typed) =>
+				type(follow({ ...$.model, run: Run.Idle() }, $.props), $.queries.choices, typed),
 			ToggledAgain: ($, { again }) => $.evolve({ again: () => again }),
 			Submitted: ($) => submit($, $.model),
 			Answered: ($, { answer }) => answered($, answer),

@@ -433,12 +433,21 @@ export const appOf = (
 				const { resourceName } = kit.resource;
 				const isHere = resourceIn(place.route) === resourceName;
 				const action = spotOf(place.route)?.screen === 'new' ? kit.create : kit.update;
-				const { resource, ...question } = asked ?? { ...NOTHING_ASKED, resource: '' };
+				const live =
+					isHere && found
+						? { record: found.record, labels: found.labels, available: found.available }
+						: null;
+				const question = asked?.resource === resourceName ? asked : NOTHING_ASKED;
+				const { open, turn } = question;
+				const isLive = live !== null && live.record.id === question.row?.record.id;
 				return [
 					Form(h, {
 						key: `action ${resourceName}`,
 						props: {
-							...(resource === resourceName ? question : NOTHING_ASKED),
+							open,
+							turn,
+							action: question.action,
+							row: isLive ? live : question.row,
 							docks,
 							person
 						},
@@ -455,10 +464,7 @@ export const appOf = (
 							open: isHere && editing,
 							turn: form.turn,
 							action: action?.actionName ?? null,
-							row:
-								isHere && found
-									? { record: found.record, labels: found.labels, available: found.available }
-									: null,
+							row: live,
 							docks,
 							person
 						},

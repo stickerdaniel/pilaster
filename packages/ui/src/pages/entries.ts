@@ -1,3 +1,4 @@
+import * as Schema from 'effect/Schema';
 import {
 	acceptsNull,
 	foreseenIn,
@@ -131,9 +132,10 @@ export const sentIn = (
 };
 
 const storedIn = (entry: Entry, access: AccessTo | undefined, record: object | null) => {
-	const { id, optional, empty } = entry.field;
+	const { id, optional, empty, schema } = entry.field;
 	if (access === 'hidden' && (record !== null || !optional)) return undefined;
-	return orNull(entry, record === null ? entry.field.parse(empty) : (record as Values)[id]);
+	const value = orNull(entry, record === null ? entry.field.parse(empty) : (record as Values)[id]);
+	return Schema.is(Schema.toType(schema))(value) ? value : undefined;
 };
 
 export const lockedIn = (
