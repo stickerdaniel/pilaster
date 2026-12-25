@@ -521,8 +521,8 @@ export const recordFormOf = (kit: Kit) => {
 				const [first] = problems;
 				if (!first || problems.some(({ inputs }) => inputs.length === 0)) {
 					const reasons = problems.map(({ message }) => message).join(' ');
-					if (current === undefined && action.refusals[refused._tag]?.at !== undefined)
-						return $.set(refuse(idle, reasons, 'Lacking'));
+					const mayRepair = open.length > 0 && action.refusals[refused._tag]?.at !== undefined;
+					if (current === undefined && mayRepair) return $.set(refuse(idle, reasons, 'Lacking'));
 					const known = { ...idle, now: current === undefined ? { ...newest?.record } : now };
 					return $.set(refuse(known, reasons));
 				}

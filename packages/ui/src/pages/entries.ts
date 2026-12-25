@@ -156,7 +156,7 @@ export const accessIn = (
 	row: State | null,
 	newest: State | null
 ) => {
-	const stored = [row, newest].flatMap((state) => state ?? []);
+	const stored = [newest, row].flatMap((state) => state ?? []);
 	const known = stored.map((state) => [state.record, state] as const);
 	const typed = valuesIn(kit, entries, drafts, stored);
 	const state = newest ?? row ?? undefined;

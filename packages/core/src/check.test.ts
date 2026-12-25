@@ -84,6 +84,19 @@ test('a check that aborts stops the ones after it', () => {
 	expect(asked('Mon')).toEqual(['Write the day out.']);
 });
 
+test('a check that aborts on an old value leaves a change to the ones after it', () => {
+	const Slot = Schema.Struct({ ...Span.fields, day: Schema.NullOr(Schema.String) }).check(
+		Schema.makeFilter(({ day }) => day !== null || 'Choose a day.', undefined, true),
+		Schema.makeFilter(({ day }) => (day as string).length > 3 || 'Write the day out.'),
+		Schema.makeFilter(({ from, to }) => from < to || 'Too early.')
+	);
+	const stored = { day: null, from: 1, to: 5 };
+	const changed = (record: object) =>
+		unfitIn(checksOf(Slot), { ...stored, ...record }, stored).map(({ text }) => text);
+	expect(changed({ to: 9 })).toEqual([]);
+	expect(changed({ to: 0 })).toEqual(['Too early.']);
+});
+
 test('a part of a group that was broken before takes a change to the other part', () => {
 	const group = Schema.makeFilterGroup<typeof values>([
 		Schema.makeFilter(({ from }) => from < 5 || 'Too late.'),

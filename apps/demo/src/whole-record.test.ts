@@ -1,7 +1,7 @@
 import * as Effect from 'effect/Effect';
 import { Locator } from 'effect/ui/testing';
 import { beforeEach, expect, test, vi } from 'vitest';
-import { surface } from './testing/app.ts';
+import { button, surface } from './testing/app.ts';
 import { GUEST, tripChecks } from './testing/board.ts';
 import { alert, input, openForms, within } from './testing/forms.ts';
 
@@ -79,6 +79,17 @@ test('the answer of an own command that breaks the check is refused', () =>
 		yield* session.type(input('Days'), '2');
 		yield* session.submit('Extend trip');
 		expect(yield* record).toMatchObject({ to: 11 });
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('an own action without an input offers only to close after a refusal', () =>
+	Effect.gen(function* () {
+		const { visit } = yield* stored;
+		const session = yield* visit('/trips/sea');
+		yield* session.press('Shorten');
+		yield* session.submit('Shorten trip');
+		yield* session.expect(alert).toHaveText(`Sea was not updated${ENDS}`);
+		yield* session.expect(within(button('Shorten trip'))).toBeAbsent();
+		yield* session.expect(within(button('Close'))).toExist();
 	}).pipe(Effect.scoped, Effect.runPromise));
 
 test('a check that reads a hidden value is refused without that value, and a locked one with the text', () =>

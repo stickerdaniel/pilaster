@@ -208,6 +208,7 @@ class OrderRecord extends Records.Aggregate('Order', {
 		code: { readOnly: ({ values }) => values.code !== '' },
 		wrap: { readOnly: ({ values }) => values.gift === false },
 		seal: { readOnly: ({ values }) => values.wrap !== '' },
+		boxes: { readOnly: ({ values }) => values.express === true && values.wrap === 'Crate' },
 		cost: { hidden: outsideOffice },
 		note: { readOnly: ({ values }) => (values.cost ?? 0) > 100 }
 	},
@@ -264,12 +265,23 @@ class ExtendTrip extends Domain.Command('ExtendTrip', {
 	rejects: [RecordMissing, RecordUnfit]
 }) {}
 
+class TripShortened extends Domain.Event('TripShortened', snapshotOf(Trip)) {}
+class ShortenTrip extends Domain.Command('ShortenTrip', {
+	middleware: [ActingPerson, MayOpenRooms],
+	input: { id: Schema.String },
+	events: [TripShortened],
+	rejects: [RecordMissing, RecordUnfit]
+}) {}
+
 class TripRecord extends Records.Aggregate('Trip', {
 	schema: Trip,
 	right: MayOpenRooms,
 	access: { budget: { hidden: outsideOffice }, from: { readOnly: outsideOffice } },
-	commands: [ExtendTrip],
-	decide: { ExtendTrip: ({ to }, { days }) => ({ to: to + days }) }
+	commands: [ExtendTrip, ShortenTrip],
+	decide: {
+		ExtendTrip: ({ to }, { days }) => ({ to: to + days }),
+		ShortenTrip: ({ to }) => ({ to: to - 7 })
+	}
 }) {}
 
 const Extend = Admin.Action('Extend', {
@@ -281,11 +293,20 @@ const Extend = Admin.Action('Extend', {
 	given: { id: 'id' }
 });
 
+const Shorten = Admin.Action('Shorten', {
+	command: ShortenTrip,
+	right: MayOpenRooms,
+	on: TripRecord.schema,
+	title: 'Shorten',
+	submit: 'Shorten trip',
+	given: { id: 'id' }
+});
+
 class Trips extends Records.Resource('Trips', {
 	from: TripRecord,
 	right: MayOpenRooms,
 	title: 'name',
-	actions: [Extend]
+	actions: [Extend, Shorten]
 }) {}
 
 class Board extends Domain.Model('Board', {
@@ -361,10 +382,7 @@ export const openBoard = Effect.gen(function* () {
 			),
 			Layer.effect(queriesOf(Places).Source, board.source(Places)),
 			Layer.effect(queriesOf(Wishes).Source, board.source(Wishes)),
-			Layer.effect(
-				queriesOf(Orders).Source,
-				Effect.map(board.source(Orders), Struct.omit(['watch']))
-			),
+			Layer.effect(queriesOf(Orders).Source, board.source(Orders)),
 			Layer.effect(
 				queriesOf(Trips).Source,
 				Effect.map(board.source(Trips), (source): Admin.Source<typeof Trips> => ({

@@ -124,6 +124,21 @@ test('an own action starts with the defaults of its inputs, and leaves an untouc
 		yield* session.expect(input('Boxes')).toHaveValue('5');
 	}).pipe(Effect.scoped, Effect.runPromise));
 
+test('a rule reads the newest value of a field that an own action does not ask for', () =>
+	Effect.gen(function* () {
+		const { client, visit, stocked } = yield* opened;
+		yield* stocked({ express: false });
+		const session = yield* visit('/orders/bread');
+		yield* session.streamed;
+		yield* session.press('Pack');
+		const changes = { express: true };
+		const atLeast = yield* client.UpdateOrder({ id: 'bread', revision: 1, changes });
+		yield* client.OrderDetails({ id: 'bread' }, { atLeast });
+		yield* session.streamed;
+		yield* session.type(input('Wrap (optional)'), 'Crate');
+		yield* session.expect(input('Boxes')).toHaveAttribute('readonly', '');
+	}).pipe(Effect.scoped, Effect.runPromise));
+
 test('an own action asks again for a stored value that its input cannot empty', () =>
 	Effect.gen(function* () {
 		const { client, visit, order, stocked } = yield* opened;

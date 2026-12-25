@@ -60,7 +60,8 @@ const answerOf = (
 	filter: Filter,
 	values: Values,
 	fields: readonly string[],
-	knows: (field: string) => boolean
+	knows: (field: string) => boolean,
+	mayThrow: boolean
 ) => {
 	const reads = new Set<string>();
 	let lacks = false;
@@ -95,7 +96,7 @@ const answerOf = (
 		const answer = asked(watched, { errors: 'all' });
 		return lacks ? undefined : { reads: [...reads], answer };
 	} catch (failure) {
-		if (lacks) return undefined;
+		if (lacks || mayThrow) return undefined;
 		throw failure;
 	}
 };
@@ -123,16 +124,19 @@ export const unfitIn = (
 		fields.flatMap((field) => (field in record ? [[field, record[field]]] : []))
 	);
 	const found: Unfit[] = [];
+	let isBroken = false;
 	for (const filter of filters) {
-		const asked = answerOf(filter, values, fields, knows);
+		const asked = answerOf(filter, values, fields, knows, isBroken);
 		if (asked && Result.isSuccess(asked.answer)) continue;
 		if (asked && Result.isFailure(asked.answer)) {
 			const { reads, answer } = asked;
 			const isOld = stored !== null && reads.every((field) => values[field] === stored[field]);
-			if (!isOld)
+			if (!isOld) {
 				found.push(...problemsIn(answer.failure, fields).map((each) => ({ ...each, reads })));
+				if (filter.aborted) break;
+			}
 		}
-		if (filter.aborted) break;
+		isBroken ||= filter.aborted;
 	}
 	return found;
 };
