@@ -12,7 +12,8 @@ const openGallery = async (page: Page) => {
 	return page.getByRole('region', { name: 'Empty' });
 };
 
-test('Copy on an id cell fills the clipboard', async ({ page }) => {
+test('Copy on an id cell fills the clipboard', async ({ page, context, browserName }) => {
+	if (browserName === 'chromium') await context.grantPermissions(['clipboard-write']);
 	const form = await openGallery(page);
 	const cell = page.locator('[data-part=id-cell-0]');
 	const height = (await cell.boundingBox())?.height;
