@@ -387,6 +387,7 @@ test('while a field is edited, the fields below move once at most', async ({
 	};
 	const press = (key: string) => () => page.keyboard.press(key);
 
+	await firstFocus(page);
 	await end(page).focus();
 	once(
 		await places(code(page), [
