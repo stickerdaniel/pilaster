@@ -31,7 +31,7 @@ const listenOnLoopback = Effect.fn(function* (handle: (request: Request) => Prom
 	const server = createServer(async (incoming, outgoing) => {
 		try {
 			const path = incoming.url ?? '/';
-			if (!path.startsWith('/api/')) {
+			if (incoming.method === 'GET') {
 				const file = path.startsWith('/assets/') ? path : 'index.html';
 				outgoing.setHeader('content-type', TYPES[extname(file)] ?? 'application/octet-stream');
 				await pipeline(createReadStream(join(DIST, file)), outgoing);
