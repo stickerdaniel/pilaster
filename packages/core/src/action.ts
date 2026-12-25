@@ -250,10 +250,32 @@ const askedFields = memoize((action: AnyAction) =>
 	askedOf(action).flatMap(([id, schema]) => Object.entries(groupIn(schema) ?? { [id]: schema }))
 );
 
-export const inputNamesOf = ({ fields }: Command): readonly string[] =>
-	Object.entries(fields).flatMap(([id, schema]) =>
-		Object.keys(groupIn(schema) ?? { [id]: schema })
+const namesWithin = (
+	ast: SchemaAST.AST,
+	seen: ReadonlySet<SchemaAST.AST> = new Set()
+): readonly string[] => {
+	if (seen.has(ast)) return [];
+	const within = (each: SchemaAST.AST) => namesWithin(each, new Set([...seen, ast]));
+	if (SchemaAST.isSuspend(ast)) return within(ast.thunk());
+	if (SchemaAST.isUnion(ast)) return ast.types.flatMap(within);
+	if (SchemaAST.isArrays(ast)) return [...ast.elements, ...ast.rest].flatMap(within);
+	if (SchemaAST.isDeclaration(ast)) return ast.typeParameters.flatMap(within);
+	if (!SchemaAST.isObjects(ast)) return [];
+	return [
+		...ast.propertySignatures.flatMap(({ name, type }) => [String(name), ...within(type)]),
+		...ast.indexSignatures.flatMap(({ type }) => within(type))
+	];
+};
+
+export const inputNamesOf = ({ fields }: Command) => {
+	const inputs = Object.entries(fields).flatMap(([id, schema]) =>
+		Object.entries(groupIn(schema) ?? { [id]: schema })
 	);
+	return {
+		names: inputs.map(([id]) => id),
+		nested: inputs.flatMap(([, schema]) => namesWithin(Schema.toType(schema).ast))
+	};
+};
 
 export const inputValuesOf = (
 	{ fields }: Command,

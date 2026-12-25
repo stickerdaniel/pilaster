@@ -54,9 +54,21 @@ export const draftsOf = (entries: readonly Entry[], record: object | null): Draf
 
 const parsed = ({ field }: Entry, drafts: Drafts) => field.parse(drafts[field.id] ?? '');
 
+const orNull = ({ field: { schema } }: Entry, value: unknown) =>
+	value ?? (acceptsNull(schema) ? null : undefined);
+
+const isEmpty = ({ field: { id } }: Entry, drafts: Drafts) => (drafts[id] ?? '').trim() === '';
+
 const valuesIn = (entries: readonly Entry[], drafts: Drafts, record: object | null): Values => ({
 	...record,
-	...Object.fromEntries(entries.map((entry) => [entry.field.id, parsed(entry, drafts)]))
+	...Object.fromEntries(
+		entries.map((entry) => {
+			const { id } = entry.field;
+			const value = parsed(entry, drafts);
+			const isSeen = record === null || id in record;
+			return [id, isSeen && isEmpty(entry, drafts) ? orNull(entry, value) : value];
+		})
+	)
 });
 
 const accessTo = (
@@ -88,11 +100,9 @@ export const accessIn = (
 	newest: State | null
 ) => {
 	const typed = valuesIn(entries, drafts, row?.record ?? null);
-	const typedElsewhere = ({ field }: Entry): State => ({
-		record: {
-			...typed,
-			[field.id]: row ? valuesOf(row.record)[field.id] : field.parse(field.empty)
-		}
+	const before = row ? valuesOf(row.record) : valuesIn(entries, draftsOf(entries, null), null);
+	const typedElsewhere = ({ field: { id } }: Entry): State => ({
+		record: { ...typed, [id]: before[id] }
 	});
 	const stored = [row, newest].flatMap((state) => state ?? []);
 	return {
@@ -121,10 +131,11 @@ export const problemsIn = (
 	drafts: Drafts
 ): readonly Problem[] => {
 	const typed = Object.fromEntries(open.map((entry) => [entry.field.id, parsed(entry, drafts)]));
-	const own = open.flatMap(({ field }): readonly Problem[] => {
+	const own = open.flatMap((entry): readonly Problem[] => {
+		const { field } = entry;
 		const { id, optional } = field;
-		const isEmpty = (drafts[id] ?? '').trim() === '';
-		if (!isEmpty) return typed[id] === undefined ? [{ inputs: [id], message: field.invalid }] : [];
+		if (!isEmpty(entry, drafts))
+			return typed[id] === undefined ? [{ inputs: [id], message: field.invalid }] : [];
 		const waits = field.followed(drafts).waitsFor !== undefined;
 		return optional || waits ? [] : [{ inputs: [id], message: missing(field) }];
 	});
@@ -134,9 +145,6 @@ export const problemsIn = (
 		.map(({ at, text }) => ({ inputs: at, message: text }));
 	return [...own, ...foreseen];
 };
-
-const orNull = ({ field: { schema } }: Entry, value: unknown) =>
-	value ?? (acceptsNull(schema) ? null : undefined);
 
 export const sentIn = (
 	entries: readonly Entry[],

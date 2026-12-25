@@ -349,6 +349,35 @@ test('a typed change shows and unlocks nothing that the stored room keeps from t
 		})
 	));
 
+test('a rule reads an empty field as nothing, and a field that is hidden as unknown', () =>
+	run(
+		Effect.gen(function* () {
+			const notes = HtmlLocator.label('Notes (optional)');
+			const closedNotes = HtmlLocator.label('Notes');
+			const free = { notes: { readOnly: ({ values }: Seen) => values.rate === null } };
+			define({ access: free });
+			const { url } = yield* startDemo(few);
+			const session = yield* visit(url, { person: OFFICE, url: '/rooms/2/edit' });
+			yield* session.answered;
+			yield* session.expect(notes).toHaveAttribute('readonly', false);
+			yield* session.type(rate, '');
+			yield* session.expect(closedNotes).toHaveAttribute('readonly', '');
+			yield* session.type(rate, '7');
+			yield* session.expect(notes).toHaveAttribute('readonly', false);
+			const fresh = yield* visit(url, { person: OFFICE, url: '/rooms/new' });
+			yield* fresh.answered;
+			yield* fresh.expect(closedNotes).toHaveAttribute('readonly', '');
+			yield* fresh.type(rate, '7');
+			yield* fresh.expect(notes).toHaveAttribute('readonly', false);
+
+			define({ access: { ...free, rate: { hidden: () => true } } });
+			const other = yield* visit(url, { person: OFFICE, url: '/rooms/2/edit' });
+			yield* other.answered;
+			yield* other.expect(locked).toBeAbsent();
+			yield* other.expect(notes).toHaveAttribute('readonly', false);
+		})
+	));
+
 test('the rest of a form is saved once the person has seen what stays behind', () =>
 	run(
 		Effect.gen(function* () {

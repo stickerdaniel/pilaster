@@ -86,6 +86,8 @@ const rightMistake = <Tag extends string>(tag: Tag) =>
 const decideMistake = <Tag extends string>(tag: Tag) => `${tag} needs its rule in decide` as const;
 const closedMistake = (tag: string, field: string) =>
 	`${tag} takes ${field}, which has an access rule, so it needs the rejection FieldClosed for a person who may not set it`;
+const nestedMistake = (tag: string, field: string) =>
+	`${tag} takes ${field} in a place where nobody asks its access rule. Make it an input of its own or a field of a plain Schema.Struct, or give it another name if it is not the field of the record`;
 const ruleMistake = <F extends string>(field: F) =>
 	`Nobody asks an access rule for ${field}. A rule belongs to a field of the schema, except the id` as const;
 
@@ -215,7 +217,11 @@ const checkOwn = (
 	if (PASTS.some((past) => event.tag === `${name}${past}`)) refuse(takenMistake(event.tag));
 	if (!isSnapshotOf(schema, event.fields)) refuse(eventMistake(tag));
 	if (!rejects.includes(RecordMissing)) refuse(missingMistake(tag));
-	const ruled = inputNamesOf(command).find((field) => field in access);
+	const { names, nested } = inputNamesOf(command);
+	const isRuled = (field: string) => field in access;
+	const unread = nested.find(isRuled);
+	if (unread !== undefined) refuse(nestedMistake(tag, unread));
+	const ruled = names.find(isRuled);
 	if (ruled !== undefined && !rejects.includes(FieldClosed)) refuse(closedMistake(tag, ruled));
 	if (reply) refuse(replyMistake(tag));
 	checkCarries(command, session);

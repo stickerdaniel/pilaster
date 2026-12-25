@@ -381,6 +381,20 @@ test('an own command that takes a field with an access rule needs the rejection 
 		expect(declared([RecordMissing, FieldClosed], input)).not.toThrow();
 	}
 	expect(declared([RecordMissing], { label: Schema.String })).not.toThrow();
+
+	const Named = Schema.Struct({ name: Schema.String });
+	const unread = expect.stringContaining(
+		'StampThing takes name in a place where nobody asks its access rule'
+	);
+	for (const changes of [
+		Named.pipe(Schema.withDecodingDefaultKey(Effect.succeed({ name: '' }))),
+		Schema.Union([Named, Schema.Struct({ label: Schema.String })]),
+		Schema.Struct({ deep: Named }),
+		Schema.Array(Named)
+	])
+		expect(declared([RecordMissing, FieldClosed], { changes })).toThrow(
+			expect.objectContaining({ message: unread })
+		);
 });
 
 test('a check on the whole record is refused, because the aggregate would not ask it', () => {
