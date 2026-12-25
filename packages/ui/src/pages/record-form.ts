@@ -5,7 +5,14 @@ import * as Schema from 'effect/Schema';
 import { Command, UiSchema, type Component, type View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Badge, Checkbox, noteOf, successToast, ToastProvider } from '#repo/components';
-import { currentAfter, pluralOf, problemsOf, submitOf, type AnyAction } from '#repo/core';
+import {
+	currentAfter,
+	pluralOf,
+	problemsOf,
+	submitOf,
+	withArticle,
+	type AnyAction
+} from '#repo/core';
 import { fitted, followersOf, ReadChoices, type Choices } from '#repo/fields';
 import { Run } from '../action/run.ts';
 import { Surface } from '../action/surface.ts';
@@ -15,6 +22,7 @@ import {
 	changedIn,
 	draftsOf,
 	entriesOf,
+	lockedIn,
 	openIn,
 	problemsIn,
 	typedIn,
@@ -117,7 +125,8 @@ export const recordFormOf = (kit: Kit) => {
 		const action = actionIn(model);
 		const entries = action ? entriesOf(kit, action) : [];
 		const record = model.row?.record ?? null;
-		const access = accessIn(kit, entries, model.drafts, record, model.seen.person);
+		const found = accessIn(kit, entries, model.drafts, record, model.seen.person);
+		const access = found.now;
 		const open = openIn(entries, access);
 		const before = draftsOf(entries, record);
 		return {
@@ -125,6 +134,7 @@ export const recordFormOf = (kit: Kit) => {
 			entries,
 			access,
 			open,
+			locked: lockedIn(entries, found, before, record),
 			before,
 			changed: changedIn(open, model.drafts, before),
 			lost: changedIn(
@@ -201,6 +211,24 @@ export const recordFormOf = (kit: Kit) => {
 		return { ...model, help, notes };
 	};
 
+	const unsendable = (model: FormModel) => {
+		const { action, entries, locked } = viewOf(model);
+		const missing = entries.filter(({ field: { id } }) => id in locked && locked[id] === undefined);
+		if (!action || missing.length === 0) return undefined;
+		const titles = missing.map(({ field: { title } }) => `"${title}"`).join(' and ');
+		const [value, them] = missing.length === 1 ? ['value', 'it'] : ['values', 'them'];
+		const task =
+			action === kit.create
+				? `create ${withArticle(noun.one)}`
+				: action === kit.update
+					? `save this ${noun.one}`
+					: 'do this';
+		return Run.Refused({
+			title: `You cannot ${task}`,
+			reason: `This needs the ${value} of ${titles}, and you may not see or change ${them}. Ask somebody who may.`
+		});
+	};
+
 	const startWith = (seen: FormProps): FormModel => {
 		const { row } = seen;
 		const empty: FormModel = {
@@ -223,7 +251,7 @@ export const recordFormOf = (kit: Kit) => {
 			run: Run.Idle()
 		};
 		const filled = { ...empty, drafts: viewOf(empty).before };
-		return { ...filled, writable: writableIn(filled) };
+		return { ...filled, writable: writableIn(filled), run: unsendable(filled) ?? filled.run };
 	};
 
 	const isDirty = (model: FormModel) => {
@@ -300,8 +328,10 @@ export const recordFormOf = (kit: Kit) => {
 
 	const submit = ($: Step, model: FormModel) => {
 		if (model.waiting.length > 0) return $.set({ ...model, submits: true });
-		const { action, open, changed, lost } = viewOf(model);
+		const { action, open, locked, changed, lost } = viewOf(model);
 		if (!action) return $.set(model);
+		const refused = unsendable(model);
+		if (refused) return $.set({ ...model, submits: false, run: refused });
 		const isEmpty = action === kit.update && changed.length === 0;
 		const isTold = lost.every((id) => model.told.includes(id));
 		if (!isTold || (isEmpty && lost.length > 0))
@@ -313,7 +343,7 @@ export const recordFormOf = (kit: Kit) => {
 			queries.RunAction.make({
 				action: action.actionName,
 				record: model.row?.record ?? null,
-				typed: typedIn(open, model.drafts, changed),
+				typed: { ...locked, ...typedIn(open, model.drafts, changed) },
 				commandId: model.commandId,
 				form: `${model.seen.action} ${model.seen.turn}`
 			}).pipe(Command.map((answer) => FormMessage.Answered({ answer })))

@@ -79,6 +79,23 @@ const answersOver = (
 	};
 };
 
+export const hidesFromAll = (resource: AnyResource, field: string) => {
+	let asksForPerson = false;
+	const stop = () => {
+		asksForPerson = true;
+		throw new Error('the rule asks for the person');
+	};
+	const person = new Proxy(
+		{},
+		{ get: stop, has: stop, getOwnPropertyDescriptor: stop, ownKeys: stop }
+	);
+	try {
+		return !answersOver(resource, field, person).shows && !asksForPerson;
+	} catch {
+		return false;
+	}
+};
+
 export const mayHide = (resource: AnyResource, person: unknown) => (field: string) =>
 	answersOver(resource, field, person).hides;
 

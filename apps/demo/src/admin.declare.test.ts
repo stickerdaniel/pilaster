@@ -101,6 +101,22 @@ class OwnRoom extends Domain.Command('OwnRoom', {
 	input: { name: Schema.String, contact: Schema.Struct({ name: Schema.String }) }
 }) {}
 
+class WriteRoom extends Domain.Command('WriteRoom', {
+	middleware: [MayManage],
+	input: { roomId: Schema.String, capacity: Room.fields.capacity, rate: Room.fields.rate }
+}) {}
+const written = { command: WriteRoom, right: MayManage, title: 'Write' } as const;
+const Rewrite = Admin.Action('Rewrite', { ...written, on: Room, given: { roomId: 'id' } });
+const Write = Admin.Action('Write', { ...written, given: { roomId: Admin.CommandId } });
+type RoomRule = (viewed: {
+	readonly person: { readonly role: string };
+	readonly values: Partial<Room>;
+}) => Admin.Access;
+const ruled = (field: 'capacity' | 'rate', rule: RoomRule, form: object) =>
+	Admin.Resource('Rooms', { ...rooms, ...form, access: { [field]: rule } });
+const nobodySends = (action: string, field: string) =>
+	`${action} needs the input ${field}, and the access rule of Rooms hides it from everybody, so nobody could send it. Make the input optional in WriteRoom, or change the rule.`;
+
 const panelOf = (resources: readonly Admin.AnyResource[]) =>
 	Admin.Panel('Demo', { serves: DemoApi, resources });
 const everything: readonly Admin.AnyResource[] = [Bookings, Rooms];
@@ -363,6 +379,26 @@ test.each<[string, () => unknown, string]>([
 		'The input roomId of Create is chosen from other records, so the reads of Bookings need the query choices'
 	],
 	[
+		'a form that needs a field hidden from everybody',
+		() => ruled('capacity', () => 'hidden', { update: Rewrite }),
+		nobodySends('Rewrite', 'capacity')
+	],
+	[
+		'a form that would empty a field hidden from everybody',
+		() => ruled('rate', () => 'hidden', { update: Rewrite }),
+		nobodySends('Rewrite', 'rate')
+	],
+	[
+		'a form that needs a field hidden in every state of the record',
+		() =>
+			ruled(
+				'capacity',
+				({ values: { status } }) => (status === 'open' || status === 'closed' ? 'hidden' : 'open'),
+				{ create: Write }
+			),
+		nobodySends('Write', 'capacity')
+	],
+	[
 		'two groups with one inner name',
 		() => Admin.Action('Move', { command: MoveRoom, right: MayManage, title: '' }),
 		'Two inputs of MoveRoom are named street'
@@ -417,7 +453,25 @@ test.each<[string, () => unknown]>([
 				given: { from: 'place' }
 			})
 	],
-	['a resource without choices', () => Admin.Resource('Rooms', { ...rooms, reads: roomReads })]
+	['a resource without choices', () => Admin.Resource('Rooms', { ...rooms, reads: roomReads })],
+	[
+		'a form that needs a field hidden from some persons',
+		() =>
+			ruled('capacity', ({ person }) => (person.role === 'office' ? 'open' : 'hidden'), {
+				update: Rewrite
+			})
+	],
+	[
+		'a form that needs a field hidden in some records',
+		() =>
+			ruled('capacity', ({ values }) => (values.status === 'open' ? 'open' : 'hidden'), {
+				update: Rewrite
+			})
+	],
+	[
+		'a form for a new record that may leave a hidden field empty',
+		() => ruled('rate', () => 'hidden', { create: Write })
+	]
 ])('%s is accepted', (_, declared) => {
 	expect(declared).not.toThrow();
 });

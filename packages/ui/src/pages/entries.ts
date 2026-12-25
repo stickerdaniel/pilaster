@@ -52,6 +52,15 @@ const valuesIn = (entries: readonly Entry[], drafts: Drafts, record: object | nu
 	...Object.fromEntries(entries.map((entry) => [entry.field.id, parsed(entry, drafts)]))
 });
 
+const accessTo = (kit: Kit, entries: readonly Entry[], person: string, states: readonly Values[]) =>
+	new Map(
+		entries.map(({ field: { id }, asked }) => {
+			const access = strictest(states.map((values) => kit.accessOf(id, person, values)));
+			return [id, access === 'open' && !asked ? 'readOnly' : access];
+		})
+	);
+export type Access = ReturnType<typeof accessTo>;
+
 export const accessIn = (
 	kit: Kit,
 	entries: readonly Entry[],
@@ -60,15 +69,12 @@ export const accessIn = (
 	person: string
 ) => {
 	const typed = valuesIn(entries, drafts, record);
-	const states = record === null ? [typed] : [record as Values, typed];
-	return new Map(
-		entries.map(({ field: { id }, asked }) => {
-			const access = strictest(states.map((values) => kit.accessOf(id, person, values)));
-			return [id, access === 'open' && !asked ? 'readOnly' : access];
-		})
-	);
+	const stored = record === null ? typed : (record as Values);
+	return {
+		before: accessTo(kit, entries, person, [stored]),
+		now: accessTo(kit, entries, person, [stored, typed])
+	};
 };
-export type Access = ReturnType<typeof accessIn>;
 
 export const openIn = (entries: readonly Entry[], access: Access) =>
 	entries.filter(({ field: { id } }) => access.get(id) === 'open');
@@ -101,6 +107,25 @@ export const problemsIn = (
 	return [...own, ...foreseen];
 };
 
+const orNull = ({ field: { schema } }: Entry, value: unknown) =>
+	value ?? (acceptsNull(schema) ? null : undefined);
+
+export const lockedIn = (
+	entries: readonly Entry[],
+	{ before, now }: ReturnType<typeof accessIn>,
+	untouched: Drafts,
+	record: object | null
+): Values =>
+	Object.fromEntries(
+		entries.flatMap((entry) => {
+			const { id, optional } = entry.field;
+			if (!entry.asked || entry.mayBeLeftOut || now.get(id) === 'open') return [];
+			const isUnknown = before.get(id) === 'hidden' && (record !== null || !optional);
+			const value = record === null ? parsed(entry, untouched) : (record as Values)[id];
+			return [[id, isUnknown ? undefined : orNull(entry, value)]];
+		})
+	);
+
 export const typedIn = (
 	open: readonly Entry[],
 	drafts: Drafts,
@@ -108,9 +133,9 @@ export const typedIn = (
 ): Values =>
 	Object.fromEntries(
 		open.flatMap((entry) => {
-			const { id, schema } = entry.field;
+			const { id } = entry.field;
 			if (entry.mayBeLeftOut && !changed.includes(id)) return [];
-			const value = parsed(entry, drafts) ?? (acceptsNull(schema) ? null : undefined);
+			const value = orNull(entry, parsed(entry, drafts));
 			return value === undefined ? [] : [[id, value]];
 		})
 	);

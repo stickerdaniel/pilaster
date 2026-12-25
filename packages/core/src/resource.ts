@@ -1,6 +1,6 @@
 import type * as Context from 'effect/Context';
 import * as Struct from 'effect/Struct';
-import type { Rule } from './access.ts';
+import { hidesFromAll, type Rule } from './access.ts';
 import { checkAction, inputsOf, type AnyAction } from './action.ts';
 import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
 import type { AnyMetric } from './metric.ts';
@@ -251,6 +251,16 @@ export const checkResource = (resource: AnyResource) => {
 		if (picked)
 			refuse(
 				`The input ${picked.id} of ${action.actionName} is chosen from other records, so the reads of ${resourceName} need the query choices`
+			);
+	}
+	for (const action of actions) {
+		const unseen = inputsOf(action, schema).find(
+			({ id, mayBeLeftOut, optional }) =>
+				!mayBeLeftOut && (action.on || !optional) && hidesFromAll(resource, id)
+		);
+		if (unseen)
+			refuse(
+				`${action.actionName} needs the input ${unseen.id}, and the access rule of ${resourceName} hides it from everybody, so nobody could send it. Make the input optional in ${action.command.tag}, or change the rule.`
 			);
 	}
 	const twice = repeatedIn(actions.map(({ actionName }) => actionName));
