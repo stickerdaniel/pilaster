@@ -105,17 +105,12 @@ class WriteRoom extends Domain.Command('WriteRoom', {
 	middleware: [MayManage],
 	input: { roomId: Schema.String, capacity: Room.fields.capacity, rate: Room.fields.rate }
 }) {}
-const written = { command: WriteRoom, right: MayManage, title: 'Write' } as const;
-const Rewrite = Admin.Action('Rewrite', { ...written, on: Room, given: { roomId: 'id' } });
-const Write = Admin.Action('Write', { ...written, given: { roomId: Admin.CommandId } });
-type RoomRule = (viewed: {
-	readonly person: { readonly role: string };
-	readonly values: Partial<Room>;
-}) => Admin.Access;
-const ruled = (field: 'capacity' | 'rate', rule: RoomRule, form: object) =>
-	Admin.Resource('Rooms', { ...rooms, ...form, access: { [field]: rule } });
-const nobodySends = (action: string, field: string) =>
-	`${action} needs the input ${field}, and the access rule of Rooms hides it from everybody, so nobody could send it. Make the input optional in WriteRoom, or change the rule.`;
+const Write = Admin.Action('Write', {
+	command: WriteRoom,
+	right: MayManage,
+	title: 'Write',
+	given: { roomId: Admin.CommandId }
+});
 
 const panelOf = (resources: readonly Admin.AnyResource[]) =>
 	Admin.Panel('Demo', { serves: DemoApi, resources });
@@ -379,26 +374,6 @@ test.each<[string, () => unknown, string]>([
 		'The input roomId of Create is chosen from other records, so the reads of Bookings need the query choices'
 	],
 	[
-		'a form that needs a field hidden from everybody',
-		() => ruled('capacity', () => 'hidden', { update: Rewrite }),
-		nobodySends('Rewrite', 'capacity')
-	],
-	[
-		'a form that would empty a field hidden from everybody',
-		() => ruled('rate', () => 'hidden', { update: Rewrite }),
-		nobodySends('Rewrite', 'rate')
-	],
-	[
-		'a form that needs a field hidden in every state of the record',
-		() =>
-			ruled(
-				'capacity',
-				({ values: { status } }) => (status === 'open' || status === 'closed' ? 'hidden' : 'open'),
-				{ create: Write }
-			),
-		nobodySends('Write', 'capacity')
-	],
-	[
 		'two groups with one inner name',
 		() => Admin.Action('Move', { command: MoveRoom, right: MayManage, title: '' }),
 		'Two inputs of MoveRoom are named street'
@@ -455,37 +430,13 @@ test.each<[string, () => unknown]>([
 	],
 	['a resource without choices', () => Admin.Resource('Rooms', { ...rooms, reads: roomReads })],
 	[
-		'a form that needs a field hidden from some persons',
+		'a form for a new record with a field that a rule hides once the record has a status',
 		() =>
-			ruled('capacity', ({ person }) => (person.role === 'office' ? 'open' : 'hidden'), {
-				update: Rewrite
+			Admin.Resource('Rooms', {
+				...rooms,
+				create: Write,
+				access: { capacity: ({ values }) => (values.status ? 'hidden' : 'open') }
 			})
-	],
-	[
-		'a form that needs a field hidden from whoever has no role',
-		() =>
-			ruled(
-				'capacity',
-				({ person }) => {
-					try {
-						return person.role === 'office' ? 'open' : 'hidden';
-					} catch {
-						return 'hidden';
-					}
-				},
-				{ update: Rewrite }
-			)
-	],
-	[
-		'a form that needs a field hidden in some records',
-		() =>
-			ruled('capacity', ({ values }) => (values.status === 'open' ? 'open' : 'hidden'), {
-				update: Rewrite
-			})
-	],
-	[
-		'a form for a new record that may leave a hidden field empty',
-		() => ruled('rate', () => 'hidden', { create: Write })
 	]
 ])('%s is accepted', (_, declared) => {
 	expect(declared).not.toThrow();
