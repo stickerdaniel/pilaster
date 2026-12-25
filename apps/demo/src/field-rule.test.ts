@@ -163,3 +163,67 @@ test('a resource that names the filter for archived records has it once', () =>
 		const filters = HtmlLocator.role('combobox', { name: 'Archived' });
 		expect(session.root.all(filters)).toHaveLength(1);
 	}).pipe(Effect.scoped, Effect.runPromise));
+
+const title = HtmlLocator.label('Title (optional)');
+
+test.each([
+	['takes their title', { title: 'Walls', hours: 12 }],
+	['saves its own title', { title: 'VIP paint' }]
+])('a text that another input locks stays through a refusal, and the person %s', (choice, saved) =>
+	Effect.gen(function* () {
+		const { client, open } = yield* openBoard;
+		const made = yield* client.CreateTask(task);
+		yield* client.TaskDetails({ id: 'paint' }, { atLeast: made });
+		const session = yield* open('/repairs/paint/edit');
+		const hours = HtmlLocator.label('Hours (optional)');
+		const save = Effect.andThen(session.click(button('Save')), session.answered);
+		const kept = Locator.text('You can no longer change this. It will not be saved.');
+		const theirs = button('Use their value for title');
+		yield* session.answered;
+		yield* session.type(hours, '12');
+		yield* session.type(title, 'VIP paint');
+		yield* session.expect(kept).toExist();
+		yield* client.UpdateTask({ id: 'paint', revision: 1, changes: { title: 'Walls' } });
+		yield* save;
+		yield* save;
+		yield* session.expect(theirs).toExist();
+		yield* session.expect(kept).toExist();
+		if (choice === 'takes their title') {
+			yield* session.click(theirs);
+			yield* session.expect(kept).toBeAbsent();
+			yield* session.expect(hours).toHaveValue('12');
+		}
+		yield* save;
+		yield* session.expect(surface).toBeAbsent();
+		const found = yield* client.TaskDetails({ id: 'paint' });
+		expect(found?.record).toMatchObject(saved);
+	}).pipe(Effect.scoped, Effect.runPromise)
+);
+
+test('the old text typed again after somebody else saved is a change of theirs', () =>
+	Effect.gen(function* () {
+		const { client, open } = yield* openBoard;
+		const made = yield* client.CreateTask(task);
+		yield* client.TaskDetails({ id: 'paint' }, { atLeast: made });
+		const session = yield* open('/repairs/paint/edit');
+		const save = Effect.andThen(session.click(button('Save')), session.answered);
+		yield* session.answered;
+		yield* session.type(title, 'Floor');
+		const atLeast = yield* client.UpdateTask({
+			id: 'paint',
+			revision: 1,
+			changes: { title: 'Walls' }
+		});
+		yield* client.TaskDetails({ id: 'paint' }, { atLeast });
+		yield* session.setVisible(false);
+		yield* session.setVisible(true);
+		yield* session.answered;
+		yield* session.type(title, 'Paint');
+		yield* session.expect(Locator.text('Was Walls')).toExist();
+		yield* save;
+		yield* session.expect(alert).toHaveText(/changed it to Walls/);
+		yield* save;
+		yield* session.expect(surface).toBeAbsent();
+		const found = yield* client.TaskDetails({ id: 'paint' });
+		expect(found?.record.title).toBe('Paint');
+	}).pipe(Effect.scoped, Effect.runPromise));
