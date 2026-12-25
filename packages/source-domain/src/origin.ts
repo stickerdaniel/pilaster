@@ -1,5 +1,12 @@
 import type * as Domain from '@alchemy.run/domain';
-import { fieldOf, refuse, type AnyResource, type RecordSchema } from '#repo/core';
+import {
+	actionsOf,
+	fieldOf,
+	inputsOf,
+	refuse,
+	type AnyResource,
+	type RecordSchema
+} from '#repo/core';
 import type { TableShape } from './store.ts';
 import type { AnyRecord, AnySighted, Rules, Where } from './sight.ts';
 
@@ -83,6 +90,12 @@ export interface Reference {
 	readonly target: Listed;
 }
 
+const targetOf = (relation: RecordSchema, field: string, resourceName: string) =>
+	listed.get(relation) ??
+	refuse(
+		`The field ${field} of ${resourceName} refers to a schema that no resource made with Records.Resource shows. Refer to the schema of its aggregate`
+	);
+
 const known = new WeakMap<Listed, readonly Reference[]>();
 
 export const referencesOf = (resource: Listed): readonly Reference[] => {
@@ -92,11 +105,7 @@ export const referencesOf = (resource: Listed): readonly Reference[] => {
 		Object.entries(origin.sighted.schema.fields).flatMap(([field, schema]) => {
 			const { relation } = fieldOf(field, schema);
 			if (!relation) return [];
-			const target = listed.get(relation);
-			if (!target)
-				return refuse(
-					`The field ${field} of ${resourceName} refers to a schema that no resource made with Records.Resource shows. Refer to the schema of its aggregate`
-				);
+			const target = targetOf(relation, field, resourceName);
 			if (shape.sorts.includes(field))
 				refuse(
 					`${resourceName} cannot sort by ${field}, because the table holds the id of the reference and not its name`
@@ -105,4 +114,14 @@ export const referencesOf = (resource: Listed): readonly Reference[] => {
 		});
 	known.set(resource, references);
 	return references;
+};
+
+export const offersOf = (resource: Listed): readonly Reference[] => {
+	const { resourceName, origin } = resource;
+	const references = referencesOf(resource);
+	const named = new Map(references.map(({ field, target }) => [field, target]));
+	for (const action of actionsOf(resource.resource()))
+		for (const { id, relation } of inputsOf(action, origin.sighted.schema))
+			if (relation && !named.has(id)) named.set(id, targetOf(relation, id, resourceName));
+	return [...named].map(([field, target]) => ({ field, target }));
 };

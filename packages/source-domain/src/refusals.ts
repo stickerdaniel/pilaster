@@ -2,6 +2,9 @@ import * as Domain from '@alchemy.run/domain';
 import * as Schema from 'effect/Schema';
 
 export class RecordExists extends Domain.Rejection('RecordExists') {}
+export class RecordIdRefused extends Domain.Rejection('RecordIdRefused', {
+	reason: Schema.String
+}) {}
 export class RecordMissing extends Domain.Rejection('RecordMissing') {}
 export class RecordArchived extends Domain.Rejection('RecordArchived', { by: Schema.String }) {}
 export class RecordOutOfSight extends Domain.Rejection('RecordOutOfSight', {

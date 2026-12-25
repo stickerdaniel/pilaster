@@ -9,11 +9,22 @@ const KEPT = {
 };
 type Kept = typeof KEPT;
 
+const RESERVED = ['_tag', 'AND', 'OR', 'NOT'] as const;
+type Reserved = (typeof RESERVED)[number] | keyof ObjectConstructor['prototype'];
+
 const keptMistake = <F extends string>(field: F) =>
 	`The aggregate keeps the field ${field} itself, so leave it out of the schema or give yours another name` as const;
 
 const nestedMistake = <F extends string>(field: F) =>
 	`The field ${field} holds more than one plain value. Records.Aggregate takes texts, numbers, booleans, choices and references, each also as NullOr. Declare an aggregate with other fields by hand` as const;
+
+const reservedMistake = <F extends string>(field: F) =>
+	`The name ${field} already has a meaning in events, filters or JavaScript, so give the field another name` as const;
+
+const changingMistake = <F extends string>(field: F) =>
+	`The field ${field} has a schema that changes its value on the way. Use the schema of the value that you keep, such as Schema.Trimmed for Schema.Trim` as const;
+
+const ID_MISTAKE = 'The field id is the key of the record, so the schema needs it as a text';
 
 type KindOf<Value> = Value extends string
 	? 'text'
@@ -37,10 +48,27 @@ type Nested<Type> = {
 	[F in keyof Type]-?: IsPlain<KindOf<Type[F]>> extends true ? never : F & string;
 }[keyof Type];
 
+type IsChanging<Field> = Field extends {
+	readonly from: { readonly '~encoded.optionality': infer Optionality };
+	readonly to: infer To;
+}
+	? Optionality extends 'required'
+		? true
+		: IsChanging<To>
+	: false;
+
+type Changing<Fields> = {
+	[F in keyof Fields]: IsChanging<Fields[F]> extends true ? F & string : never;
+}[keyof Fields];
+
 export type Flat<S extends RecordSchema> = [Extract<keyof S['fields'], keyof Kept>] extends [never]
-	? [Nested<S['Type']>] extends [never]
-		? unknown
-		: Mistake<ReturnType<typeof nestedMistake<Nested<S['Type']>>>>
+	? [Extract<keyof S['fields'], Reserved>] extends [never]
+		? [Nested<S['Type']>] extends [never]
+			? [Changing<S['fields']>] extends [never]
+				? unknown
+				: Mistake<ReturnType<typeof changingMistake<Changing<S['fields']>>>>
+			: Mistake<ReturnType<typeof nestedMistake<Nested<S['Type']>>>>
+		: Mistake<ReturnType<typeof reservedMistake<Extract<keyof S['fields'], Reserved>>>>
 	: Mistake<ReturnType<typeof keptMistake<Extract<keyof S['fields'], keyof Kept>>>>;
 
 const kindsIn = (ast: SchemaAST.AST): readonly string[] => {
@@ -61,10 +89,22 @@ const isPlain = (schema: Schema.Constraint) => {
 	);
 };
 
+const isChanging = ({ ast }: Schema.Constraint) =>
+	ast.encoding?.some(({ to }) => !SchemaAST.isOptional(to)) ?? false;
+
+const isText = (schema: Schema.Constraint) => {
+	const kinds = kindsIn(Schema.toType(schema).ast);
+	return kinds.every((kind) => kind === 'string') && !acceptsNull(schema);
+};
+
 const checkFlat = ({ fields }: RecordSchema) => {
+	if (!fields['id'] || !isText(fields['id'])) refuse(ID_MISTAKE);
 	for (const [field, schema] of Object.entries(fields)) {
-		if (field in KEPT) refuse(keptMistake(field));
+		if (Object.hasOwn(KEPT, field)) refuse(keptMistake(field));
+		if (field in Object.prototype || RESERVED.some((name) => name === field))
+			refuse(reservedMistake(field));
 		if (!isPlain(schema)) refuse(nestedMistake(field));
+		if (isChanging(schema)) refuse(changingMistake(field));
 	}
 };
 
@@ -73,16 +113,25 @@ export type Recorded<S extends RecordSchema> = Schema.Struct<
 > &
 	RecordSchema;
 
-const recorded = new WeakMap<RecordSchema, RecordSchema>();
+const flatOf = new WeakMap<Schema.Constraint, RecordSchema>();
 
 export const recordOf = <S extends RecordSchema>(schema: S & Flat<S>): Recorded<S> => {
-	const known = recorded.get(schema);
-	if (known) return known as Recorded<S>;
 	checkFlat(schema);
 	const record = Schema.Struct({ ...schema.fields, ...KEPT }) as unknown as Recorded<S>;
-	recorded.set(schema, record);
+	flatOf.set(record, schema);
 	return record;
 };
+
+const SNAPSHOT = ['_tag', 'record', 'by'];
+
+export const isSnapshotOf = (
+	schema: RecordSchema,
+	fields: { readonly [field in string]?: Schema.Constraint }
+) =>
+	fields['record'] !== undefined &&
+	flatOf.get(fields['record']) === schema &&
+	fields['by'] === Actor &&
+	Object.keys(fields).every((field) => SNAPSHOT.includes(field));
 
 export const Actor = Schema.Struct({ id: Schema.String, name: Schema.String });
 export type Actor = typeof Actor.Type;
@@ -102,6 +151,21 @@ export type Changes<S extends RecordSchema> = {
 	readonly [F in Exclude<keyof S['fields'], 'id'>]: Schema.optionalKey<S['fields'][F]>;
 };
 
+const withoutDefault = (field: Schema.Constraint) => {
+	const { ast } = field;
+	const isFilledIn =
+		SchemaAST.isOptional(Schema.toEncoded(field).ast) && !SchemaAST.isOptional(ast);
+	const kept = isFilledIn ? Schema.toType(field) : field;
+	return ast.context?.constructorDefault ? Schema.Union([kept]) : kept;
+};
+
+const mayLack = (field: Schema.Constraint) => Schema.optionalKey(withoutDefault(field));
+
+export const partOf = <S extends RecordSchema>({ fields }: S) =>
+	Schema.Struct(
+		Object.fromEntries(Object.entries(fields).map(([field, schema]) => [field, mayLack(schema)]))
+	) as unknown as Schema.Codec<Partial<S['Type']>>;
+
 const mapFields = (
 	{ fields }: RecordSchema,
 	change: (schema: Schema.Constraint) => Schema.Constraint
@@ -118,4 +182,4 @@ export const inputsOf = <S extends RecordSchema>(schema: S) =>
 	) as unknown as Inputs<S>;
 
 export const changesOf = <S extends RecordSchema>(schema: S) =>
-	mapFields(schema, Schema.optionalKey) as unknown as Changes<S>;
+	mapFields(schema, mayLack) as unknown as Changes<S>;

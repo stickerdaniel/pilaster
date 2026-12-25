@@ -15,7 +15,7 @@ import {
 } from '../index.ts';
 
 const People = {
-	ada: { id: 'ada', name: 'Ada', role: 'staff' },
+	ada: { id: 'ada', name: 'Ada', role: 'staff', team: 'red' },
 	bo: { id: 'bo', name: 'Bo', role: 'staff' },
 	gil: { id: 'gil', name: 'Gil', role: 'guest' },
 	kim: { id: 'kim', name: 'Kim', role: 'nobody' },
@@ -26,8 +26,10 @@ export type PersonId = keyof typeof People;
 const Someone = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
-	role: Schema.Literals(['staff', 'guest', 'nobody', 'visitor'])
+	role: Schema.Literals(['staff', 'guest', 'nobody', 'visitor']),
+	team: Schema.optional(Schema.String)
 });
+type Someone = typeof Someone.Type;
 
 class Asker extends Domain.RequestContext<Asker>()('Workshop/Asker', Someone) {}
 class NotAllowed extends Schema.TaggedError<NotAllowed>()('NotAllowed', {}) {}
@@ -46,7 +48,7 @@ class MaySeeShelves extends RpcMiddleware.Service<MaySeeShelves, { requires: Ask
 ) {}
 
 const holds =
-	({ role }: typeof Someone.Type) =>
+	({ role }: Someone) =>
 	(right: Admin.Right) =>
 		right === MayBorrow
 			? role !== 'nobody'
@@ -84,6 +86,58 @@ const Tool = Schema.Struct({
 	secret: Schema.Boolean
 });
 
+const Named = Schema.Struct({ id: Schema.String, name: Schema.String });
+class BrandRecord extends Records.Aggregate('Brand', { schema: Named, right: MayBorrow }) {}
+class LabelRecord extends Records.Aggregate('Label', { schema: Named, right: MayBorrow }) {}
+class Brands extends Records.Resource('Brands', {
+	from: BrandRecord,
+	right: MayBorrow,
+	title: 'name'
+}) {}
+class Labels extends Records.Resource('Labels', {
+	from: LabelRecord,
+	right: MayBorrow,
+	title: 'name'
+}) {}
+
+const Plan = Schema.Struct({
+	id: Schema.String.check(Schema.isPattern(/^P-/)),
+	name: Schema.String,
+	team: Schema.String,
+	brandId: Schema.NullOr(Schema.String).annotate({
+		admin: { relation: () => BrandRecord.schema }
+	}),
+	stage: Schema.Literals(['draft', 'final']).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed('draft'))
+	),
+	budget: Schema.Int,
+	code: Schema.String
+});
+const ofTheRedTeam: Admin.Rule<Someone, typeof Plan.Type> = ({ person, values }) =>
+	person.role === 'staff' || values.team === 'red' ? 'open' : 'hidden';
+
+type PlanRule = (person: Someone) => Domain.Filter<typeof Plan.Type>;
+export const planRule: { current: PlanRule } = { current: () => ({}) };
+
+class PlanRecord extends Records.Aggregate('Plan', {
+	schema: Plan,
+	right: MayBorrow,
+	sees: (person) => planRule.current(person),
+	access: {
+		stage: ({ person }) => (person.role === 'guest' ? 'hidden' : 'open'),
+		budget: ofTheRedTeam,
+		code: ofTheRedTeam
+	}
+}) {}
+class Plans extends Records.Resource('Plans', {
+	from: PlanRecord,
+	right: MayBorrow,
+	title: 'name',
+	search: ['name', 'code'],
+	sorts: ['name', 'budget'],
+	filters: ['stage', 'budget']
+}) {}
+
 class ToolRestored extends Domain.Event('ToolRestored', snapshotOf(Tool)) {}
 class ToolLent extends Domain.Event('ToolLent', snapshotOf(Tool)) {}
 class NothingToLend extends Domain.Rejection('NothingToLend') {}
@@ -104,7 +158,18 @@ class LendTool extends Domain.Command('LendTool', {
 	rejects: [RecordMissing, RecordArchived, NothingToLend]
 }) {}
 
-const staffOnly = ({ person }: { readonly person: typeof Someone.Type }) =>
+class ToolMoved extends Domain.Event('ToolMoved', snapshotOf(Tool)) {}
+class MoveTool extends Domain.Command('MoveTool', {
+	middleware: guards,
+	input: {
+		id: Schema.String,
+		to: Schema.String.annotate({ admin: { relation: () => ShelfRecord.schema } })
+	},
+	events: [ToolMoved],
+	rejects: [RecordMissing, RecordArchived]
+}) {}
+
+const staffOnly = ({ person }: { readonly person: Someone }) =>
 	person.role === 'staff' ? 'open' : 'hidden';
 
 class ToolRecord extends Records.Aggregate('Tool', {
@@ -116,14 +181,15 @@ class ToolRecord extends Records.Aggregate('Tool', {
 		supplier: staffOnly,
 		note: ({ values }) => (values.note?.startsWith('lent to the museum') ? 'readOnly' : 'open')
 	},
-	commands: [RestoreTool, LendTool],
+	commands: [RestoreTool, LendTool, MoveTool],
 	decide: {
 		RestoreTool: () => ({ archived: false }),
 		LendTool: Effect.fn(function* ({ note }, { to }) {
 			if (note === 'broken') return yield* new NothingToLend();
 			const { name } = yield* Asker;
 			return { note: `lent to ${to} by ${name}` };
-		})
+		}),
+		MoveTool: (_, { to }) => ({ shelfId: to })
 	}
 }) {}
 
@@ -147,6 +213,15 @@ class Lend extends Admin.Action('Lend', {
 	given: { id: 'id' }
 }) {}
 
+class Move extends Admin.Action('Move', {
+	command: MoveTool,
+	right: MayBorrow,
+	on: ToolRecord.schema,
+	title: 'Move',
+	when: { archived: [false] },
+	given: { id: 'id' }
+}) {}
+
 export class Tools extends Records.Resource('Tools', {
 	from: ToolRecord,
 	right: MayBorrow,
@@ -154,7 +229,7 @@ export class Tools extends Records.Resource('Tools', {
 	search: ['name', 'shelfId', 'supplier'],
 	filters: ['secret', 'price'],
 	sorts: ['name', 'price', 'note'],
-	actions: [Lend, Restore]
+	actions: [Lend, Restore, Move]
 }) {}
 
 const Key = Schema.Struct({ id: Schema.String, label: Schema.String, spare: Schema.Boolean });
@@ -189,10 +264,31 @@ class Keys extends Records.Resource('Keys', {
 }) {}
 
 class Workshop extends Domain.Model('Workshop', {
-	aggregates: [ShelfRecord, ToolRecord, KeyRing],
-	views: [...Shelves.views, ...Tools.views, ...Keys.views],
-	projections: [Shelves.projection, Tools.projection, Keys.projection],
-	queries: [...Shelves.queries, ...Tools.queries, ...Keys.queries]
+	aggregates: [ShelfRecord, ToolRecord, KeyRing, BrandRecord, LabelRecord, PlanRecord],
+	views: [
+		...Shelves.views,
+		...Tools.views,
+		...Keys.views,
+		...Brands.views,
+		...Labels.views,
+		...Plans.views
+	],
+	projections: [
+		Shelves.projection,
+		Tools.projection,
+		Keys.projection,
+		Brands.projection,
+		Labels.projection,
+		Plans.projection
+	],
+	queries: [
+		...Shelves.queries,
+		...Tools.queries,
+		...Keys.queries,
+		...Brands.queries,
+		...Labels.queries,
+		...Plans.queries
+	]
 }) {}
 
 class WorkshopApi extends Domain.Api('WorkshopApi', { model: Workshop }) {}
@@ -223,10 +319,16 @@ export const openWorkshop = Effect.fn(function* (
 	store: Layer.Layer<RecordStore> = RecordStore.layerMemory
 ) {
 	const context = yield* Layer.build(
-		Workshop.layer(Layer.mergeAll(Shelves.layer, Tools.layer, Keys.layer)).pipe(
-			Layer.provide(Domain.InMemory),
-			Layer.provideMerge(Layer.merge(store, guardsLive))
-		)
+		Workshop.layer(
+			Layer.mergeAll(
+				Shelves.layer,
+				Tools.layer,
+				Keys.layer,
+				Brands.layer,
+				Labels.layer,
+				Plans.layer
+			)
+		).pipe(Layer.provide(Domain.InMemory), Layer.provideMerge(Layer.merge(store, guardsLive)))
 	);
 	return {
 		context,
@@ -236,7 +338,8 @@ export const openWorkshop = Effect.fn(function* (
 				const sources = yield* Effect.all({
 					shelves: workshop.source(Shelves),
 					tools: workshop.source(Tools),
-					keys: workshop.source(Keys)
+					keys: workshop.source(Keys),
+					plans: workshop.source(Plans)
 				}).pipe(
 					Effect.provide(
 						yield* Layer.build(

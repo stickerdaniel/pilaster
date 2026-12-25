@@ -33,9 +33,21 @@ const named = ({ rooms, persons, teams }: Tables['Service'], booking: Booking) =
 	team: nameIn(teams, booking.teamId)
 });
 
-const editedIn = (tables: Tables['Service'], booking: Booking) => {
-	const { person, team, start, end, code, reason } = named(tables, booking);
-	return { personId: person, teamId: team, start, end, code, reason };
+const editedIn = ({ personId, teamId, start, end, code, reason }: Booking) => ({
+	personId,
+	teamId,
+	start,
+	end,
+	code,
+	reason
+});
+
+const namesIn = (tables: Tables['Service'], booking: Booking) => {
+	const { person, team } = named(tables, booking);
+	return new Map([
+		['personId', person],
+		['teamId', team]
+	]);
 };
 
 const matching = (tables: Tables['Service'], asker: Asker, { search, status }: Filter) => {
@@ -124,7 +136,8 @@ export const QueriesLive = Layer.mergeAll(
 							removed: latest.event._tag === 'BookingRemoved',
 							history: historyOf(entries, {
 								sees: ({ booking }) => sees(asker, booking),
-								valuesOf: ({ booking }) => editedIn(tables, booking),
+								valuesOf: ({ booking }) => editedIn(booking),
+								nameIn: ({ booking }, field) => namesIn(tables, booking).get(field),
 								messageOf: (event) => (event._tag === 'BookingDeclined' ? event.message : null)
 							}).map(({ event, ...entry }) => ({ ...entry, event: HISTORY[event._tag] }))
 						}

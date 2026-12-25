@@ -11,32 +11,38 @@ interface Signed {
 	readonly by: { readonly name: string };
 }
 
-const changesBetween = (
-	before: Readonly<Record<string, Cell>>,
-	after: Readonly<Record<string, Cell>>
-): HistoryEntry['changes'] =>
-	Object.keys(after).flatMap((field) => {
-		if (!(field in before)) return [];
-		const [from = null, to = null] = [before[field], after[field]];
-		return from === to ? [] : [{ field, before: from, after: to }];
-	});
-
 interface Reader<Event> {
 	readonly sees: (event: Event) => boolean;
 	readonly valuesOf: (event: Event) => Readonly<Record<string, Cell>>;
+	readonly nameIn: (event: Event, field: string) => string | undefined;
 	readonly messageOf: (event: Event) => string | null;
 }
 
 export const historyOf = <Event extends Signed>(
 	newestFirst: ReadonlyArray<Recorded<Event>>,
-	{ sees, valuesOf, messageOf }: Reader<Event>
+	{ sees, valuesOf, nameIn, messageOf }: Reader<Event>
 ) => {
 	const shownIn = (event: Event) => (sees(event) ? valuesOf(event) : {});
+	const changesBetween = (before: Event, after: Event): HistoryEntry['changes'] => {
+		const earlier = shownIn(before);
+		return Object.entries(shownIn(after)).flatMap(([field, value]) => {
+			const former = earlier[field];
+			return former === undefined || former === value
+				? []
+				: [
+						{
+							field,
+							before: nameIn(before, field) ?? former,
+							after: nameIn(after, field) ?? value
+						}
+					];
+		});
+	};
 	return newestFirst.map(({ event, envelope }, index) => ({
 		event,
 		person: event.by.name,
 		message: sees(event) ? messageOf(event) : null,
-		changes: changesBetween(shownIn(newestFirst[index + 1]?.event ?? event), shownIn(event)),
+		changes: changesBetween(newestFirst[index + 1]?.event ?? event, event),
 		at: DateTime.toEpochMillis(envelope.at)
 	}));
 };

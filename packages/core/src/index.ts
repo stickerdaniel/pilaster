@@ -67,15 +67,16 @@ export {
 	type Noun,
 	type ResourceClass
 } from './resource.ts';
-export type {
-	Command,
-	Denied,
-	Query,
-	Rejected,
-	RejectionsOf,
-	Right,
-	RightPair,
-	RightsOf
+export {
+	checkCarries,
+	type Command,
+	type Denied,
+	type Query,
+	type Rejected,
+	type RejectionsOf,
+	type Right,
+	type RightPair,
+	type RightsOf
 } from './right.ts';
 export { printShapeLines, shapeFor, shapeLines, shapeOf, type Shape } from './shape.ts';
 export {

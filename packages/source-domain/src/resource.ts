@@ -17,7 +17,7 @@ import { actionsFor, type Written } from './actions.ts';
 import type { Setup } from './aggregate.ts';
 import type { Actor } from './flat.ts';
 import { liveOf } from './live.ts';
-import { list, originOf, referencesOf, type From } from './origin.ts';
+import { list, offersOf, originOf, referencesOf, type From } from './origin.ts';
 import { queriesOf, viewsOf } from './reads.ts';
 import type { MappingOf } from './source.ts';
 
@@ -150,7 +150,8 @@ export const resourceWith =
 				listed,
 				views,
 				actions: [create, update, ...actions].filter((action) => action !== undefined),
-				references: () => referencesOf(listed).map(({ target }) => target.rows)
+				references: () => referencesOf(listed).map(({ target }) => target.rows),
+				offers: () => offersOf(listed).map(({ target }) => target.rows)
 			}
 		);
 		const resource = Resource(resourceName, {

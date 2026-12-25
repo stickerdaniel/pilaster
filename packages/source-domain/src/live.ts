@@ -18,7 +18,7 @@ import {
 } from '#repo/core';
 import type { Setup } from './aggregate.ts';
 import { historyOf } from './history.ts';
-import { referencesOf, type AnyEvent, type Listed } from './origin.ts';
+import { offersOf, referencesOf, type AnyEvent, type Listed } from './origin.ts';
 import type { Cell } from './paging.ts';
 import { FieldUnseen, RecordHidden } from './refusals.ts';
 import {
@@ -119,13 +119,15 @@ export const liveOf = <N extends string>(
 		const store = yield* RecordStore;
 		const own = (yield* store.table(shape)) as unknown as Rows;
 		const history = yield* log;
-		const references = yield* Effect.forEach(referencesOf(listed), ({ field, target }) =>
+		const offers = yield* Effect.forEach(offersOf(listed), ({ field, target }) =>
 			Effect.map(store.table(target.shape), (table) => ({
 				field,
 				target,
 				table: table as unknown as Rows
 			}))
 		);
+		const shown = referencesOf(listed).map(({ field }) => field);
+		const references = offers.filter(({ field }) => shown.includes(field));
 
 		const namesFor = Effect.fn(function* (person: Person, records: readonly AnyRecord[]) {
 			const names = new Map(
@@ -243,9 +245,7 @@ export const liveOf = <N extends string>(
 				const withheld = [...withheldNow, ...withheldFrom(sighted, asker, record)];
 				return Object.fromEntries(
 					compared.flatMap((field) =>
-						withheld.includes(field)
-							? []
-							: [[field, nameOf(record, field) ?? ((record[field] ?? null) as Cell)]]
+						withheld.includes(field) ? [] : [[field, (record[field] ?? null) as Cell]]
 					)
 				);
 			};
@@ -255,6 +255,7 @@ export const liveOf = <N extends string>(
 				history: historyOf(entries, {
 					sees: (event) => isInSight(sighted, asker, recordOf(event)),
 					valuesOf,
+					nameIn: (event, field) => nameOf(recordOf(event), field),
 					messageOf: origin.messageOf
 				}).map(({ event, ...entry }) => ({ ...entry, title: titleOf(event) }))
 			};
@@ -268,7 +269,7 @@ export const liveOf = <N extends string>(
 			readonly search: string;
 		}) {
 			const asker = yield* person;
-			const reference = references.find((each) => each.field === field);
+			const reference = offers.find((each) => each.field === field);
 			if (!reference || mayHide(resource, asker)(field)) return yield* new FieldUnseen({ field });
 			const { target, table } = reference;
 			const { sighted: chosen, choosable } = target.origin;

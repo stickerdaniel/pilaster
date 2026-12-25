@@ -13,6 +13,7 @@ import {
 	KeyMelted,
 	KeyRing,
 	openWorkshop,
+	planRule,
 	Tools,
 	type PersonId
 } from './testing/workshop.ts';
@@ -396,6 +397,7 @@ test('an own command joins rule, revision, history and availability, with its re
 			expect(Tools.actions.map(({ actionName }) => actionName)).toEqual([
 				'Lend',
 				'Restore',
+				'Move',
 				'Archive'
 			]);
 		})
@@ -569,5 +571,190 @@ test('a person without the right gets no answer from any part', () =>
 				expect(yield* Effect.flip(Effect.asVoid<unknown, unknown, never>(call))).toMatchObject({
 					_tag: 'NotAllowed'
 				});
+		})
+	));
+
+const plan = { team: 'red', brandId: null, stage: 'final', budget: 71, code: 'heron' } as const;
+const byName = { ...everything, sort: { by: 'name', descending: false }, take: 25 } as const;
+
+const planned = Effect.fn(function* () {
+	const { as } = yield* openWorkshop();
+	const [ada, bo, gil] = yield* Effect.all((['ada', 'bo', 'gil'] satisfies PersonId[]).map(as));
+	const { client } = ada as Session;
+	planRule.current = () => ({});
+	yield* client.CreateBrand({ id: 'b', name: 'Hartwell' });
+	yield* client.CreateLabel({ id: 'l', name: 'urgent' });
+	yield* client.CreatePlan({ id: 'P-1', name: 'Red plan', ...plan });
+	const atLeast = yield* client.CreatePlan({
+		id: 'P-2',
+		name: 'Blue plan',
+		...plan,
+		team: 'blue',
+		brandId: 'b'
+	});
+	yield* client.PlanPage({ ...byName, after: null }, { atLeast });
+	return { ada, bo, gil } as {
+		readonly ada: Session;
+		readonly bo: Session;
+		readonly gil: Session;
+	};
+});
+
+type Rule = typeof planRule.current;
+const RULES: Readonly<Record<string, readonly [Rule, readonly string[]]>> = {
+	alone: [({ team }) => ({ team }), []],
+	'in an operator': [({ team }) => ({ team: { not: team as string } }), []],
+	'in a list': [({ team }) => ({ team: { notIn: [team as string] } }), []],
+	'in AND': [({ team }) => ({ AND: [{ stage: 'final' }, { team }] }), []],
+	'in one half of OR': [({ team }) => ({ OR: [{ team }, { name: 'Blue plan' }] }), ['Blue plan']],
+	'in NOT': [({ team }) => ({ NOT: { team } }), []],
+	'in OR under NOT': [({ team }) => ({ NOT: { OR: [{ team }, { name: 'Blue plan' }] } }), []],
+	'in AND under NOT': [
+		({ team }) => ({ NOT: { AND: [{ team }, { name: 'Blue plan' }] } }),
+		['Red plan']
+	],
+	'in NOT under NOT': [({ team }) => ({ NOT: { NOT: { team } } }), []],
+	'as the whole of NOT': [() => ({ NOT: undefined }), []],
+	'as the whole of AND': [() => ({ AND: undefined }), []],
+	'as the whole rule': [() => undefined as never, []]
+};
+
+test.each(Object.entries(RULES))(
+	'a rule with a value that the person lacks, %s, opens no row',
+	(_, [rule, seen]) =>
+		run(
+			Effect.gen(function* () {
+				const { bo } = yield* planned();
+				planRule.current = rule;
+				expect(namesIn(yield* bo.plans.list(byName, null))).toEqual(seen);
+				expect(yield* bo.plans.total(everything)).toBe(seen.length);
+				for (const [id, name] of [
+					['P-1', 'Red plan'],
+					['P-2', 'Blue plan']
+				] as const) {
+					const found = Option.getOrNull(yield* bo.plans.get(id));
+					expect(found ? [found.record.name] : []).toEqual(seen.filter((each) => each === name));
+					if (!found) expect(yield* tagOf(bo.client.ArchivePlan({ id }))).toBe('RecordMissing');
+				}
+			})
+		)
+);
+
+test('a rule with a value that the person has opens the rows with it', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada } = yield* planned();
+			planRule.current = ({ team }) => ({ team });
+			expect(namesIn(yield* ada.plans.list(byName, null))).toEqual(['Red plan']);
+		})
+	));
+
+test('a field with a default keeps its value when a change leaves it out', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, gil } = yield* planned();
+			const receipt = yield* ada.client.UpdatePlan({
+				id: 'P-1',
+				revision: 1,
+				changes: { name: 'Red draft' }
+			});
+			const { reply } = receipt;
+			yield* ada.client.PlanDetails({ id: 'P-1' }, { atLeast: receipt });
+			expect(reply).toEqual({ record: { id: 'P-1', name: 'Red draft', revision: 2 } });
+			const { record, history } = Option.getOrThrow(yield* ada.plans.get('P-1'));
+			expect(record.stage).toBe('final');
+			expect(history[0]?.changes).toEqual([
+				{ field: 'name', before: 'Red plan', after: 'Red draft' }
+			]);
+			const { entries } = yield* gil.plans.list(byName, null);
+			expect(entries.map(({ record }) => 'stage' in record)).toEqual([false, false]);
+			const conflict = yield* Effect.flip(
+				gil.client.UpdatePlan({ id: 'P-1', revision: 1, changes: { name: 'Mine' } })
+			);
+			expect(conflict).toMatchObject({ _tag: 'ChangedMeanwhile' });
+			expect('record' in conflict && 'stage' in conflict.record).toBe(false);
+		})
+	));
+
+test('a field that a record can hide is neither sorted, filtered nor searched', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, gil } = yield* planned();
+			const { entries } = yield* gil.plans.list(byName, null);
+			expect(entries.map(({ record }) => record.budget)).toEqual([undefined, 71]);
+			const byBudget = { ...byName, sort: { by: 'budget', descending: false } } as const;
+			const ofBudget = { ...byName, filters: { budget: 71 } };
+			const calls = ({ client }: Session) => [
+				client.PlanPage({ ...byBudget, after: null }),
+				client.PlanPage({ ...byBudget, after: '71:P-1' }),
+				client.PlanLastPage(byBudget),
+				client.PlanPage({ ...ofBudget, after: null }),
+				client.PlanCount({ search: '', filters: ofBudget.filters }),
+				client.PlanLastPage(ofBudget)
+			];
+			for (const call of calls(gil))
+				expect(yield* Effect.flip(Effect.asVoid<unknown, unknown, never>(call))).toMatchObject({
+					_tag: 'FieldUnseen',
+					field: 'budget'
+				});
+			for (const call of calls(ada)) yield* Effect.asVoid<unknown, unknown, never>(call);
+			const hits = { search: 'heron', filters: {} };
+			expect(yield* ada.client.PlanCount(hits)).toBe(2);
+			expect(yield* gil.client.PlanCount(hits)).toBe(0);
+			expect(yield* gil.client.PlanCount({ ...hits, search: 'plan' })).toBe(2);
+		})
+	));
+
+test('of two aggregates with one schema a reference gets the names and choices of its own', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada } = yield* planned();
+			const { labels } = Option.getOrThrow(yield* ada.plans.get('P-2'));
+			expect(labels).toEqual({ brandId: 'Hartwell' });
+			expect(yield* ada.plans.choices('brandId', { search: '', values: {} })).toEqual({
+				entries: [{ id: 'b', label: 'Hartwell' }],
+				complete: true
+			});
+		})
+	));
+
+test('an id that the schema refuses, or an empty one, is refused with its reason', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada } = yield* planned();
+			const { client } = ada;
+			expect(
+				yield* Effect.flip(client.CreatePlan({ id: 'wrong', name: 'New', ...plan }))
+			).toMatchObject({ _tag: 'RecordIdRefused', reason: expect.stringContaining('^P-') });
+			expect(yield* tagOf(client.CreateBrand({ id: '', name: 'Nobody' }))).toBe('RecordIdRefused');
+		})
+	));
+
+test('a move between two records of one name stands in the history', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, after } = yield* stocked();
+			yield* after(ada.client.CreateShelf({ id: 'other', name: 'Wall', locked: false }));
+			yield* after(
+				ada.client.UpdateTool({ id: 'drill', revision: 1, changes: { shelfId: 'other' } })
+			);
+			const { history } = Option.getOrThrow(yield* ada.tools.get('drill'));
+			expect(history[0]?.changes).toEqual([{ field: 'shelfId', before: 'Wall', after: 'Wall' }]);
+		})
+	));
+
+test('an own command offers records under a name that is no field of the schema', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, gil, after } = yield* stocked();
+			const offered = (session: Session) =>
+				Effect.map(session.client.ToolChoices({ field: 'to', search: '' }), ({ entries }) =>
+					entries.map(({ label }) => label)
+				);
+			expect(yield* offered(ada)).toEqual(['Safe', 'Wall']);
+			expect(yield* offered(gil)).toEqual(['Wall']);
+			yield* after(ada.client.MoveTool({ id: 'drill', to: 'locked' }));
+			const { record } = Option.getOrThrow(yield* ada.tools.get('drill'));
+			expect(record.shelfId).toBe('locked');
 		})
 	));

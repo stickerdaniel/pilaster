@@ -33,6 +33,10 @@ const refusalsFor = ({ one }: Admin.Noun): Refusals => ({
 	RecordExists: {
 		text: () => `Another ${one} has this ID already. Close this form and create the ${one} again.`
 	},
+	RecordIdRefused: {
+		at: ['id'],
+		text: ({ reason }: { readonly reason: string }) => `A ${one} cannot have this ID: ${reason}.`
+	},
 	RecordMissing: { current: () => null, text: () => `This ${one} is gone.` },
 	RecordArchived: {
 		current: () => ({ archived: true }),

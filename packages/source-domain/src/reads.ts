@@ -1,7 +1,6 @@
 import * as Domain from '@alchemy.run/domain';
 import type { Waitable } from '@alchemy.run/domain/Query';
 import * as Schema from 'effect/Schema';
-import * as Struct from 'effect/Struct';
 import {
 	Available,
 	AvailableIn,
@@ -20,6 +19,7 @@ import {
 	type RightPair,
 	type RightsOf
 } from '#repo/core';
+import { partOf } from './flat.ts';
 import { CursorRefused } from './paging.ts';
 import { FieldUnseen, RecordHidden } from './refusals.ts';
 import type { AnyEvent, Listed, Origin } from './origin.ts';
@@ -73,7 +73,7 @@ export const viewsOf = <const N extends string, Session extends Right, R extends
 };
 
 const rowOf = ({ sighted: { schema } }: Origin, actions: readonly AnyAction[]) => ({
-	record: Schema.Struct(Struct.map(schema.fields, Schema.optionalKey)),
+	record: partOf(schema),
 	withheld: Schema.Array(Schema.String),
 	labels: Schema.Record(Schema.String, Schema.String),
 	available: AvailableIn(actions.filter(({ on }) => on))
@@ -99,12 +99,14 @@ export const queriesOf = <
 		listed,
 		views,
 		actions,
-		references
+		references,
+		offers
 	}: {
 		readonly listed: Listed;
 		readonly views: { readonly Log: Domain.View.Any; readonly Rows: Domain.Projection.Any };
 		readonly actions: readonly AnyAction[];
 		readonly references: () => readonly Domain.Projection.Any[];
+		readonly offers: () => readonly Domain.Projection.Any[];
 	}
 ) => {
 	const { origin, shape } = listed;
@@ -129,12 +131,12 @@ export const queriesOf = <
 	const forList = guards(session, listRight, recordRight);
 	const forTotals = guards(session, listRight);
 	const forRecord = guards(session, recordRight);
-	const waitingFor = (...own: readonly Waitable[]) => ({
+	const waitingFor = (shown: () => readonly Waitable[], ...own: readonly Waitable[]) => ({
 		get waitsFor(): readonly Waitable[] {
-			return [...own, ...references()];
+			return [...new Set([...own, ...shown()])];
 		}
 	});
-	const listWaits = waitingFor(views.Rows);
+	const listWaits = waitingFor(references, views.Rows);
 	const define = <D extends object>(definition: D, waits: ReturnType<typeof waitingFor>) =>
 		Object.defineProperties(definition, Object.getOwnPropertyDescriptors(waits)) as D &
 			typeof waits;
@@ -194,7 +196,7 @@ export const queriesOf = <
 						})
 					) as unknown as Schema.Codec<Found<R> | null, unknown>
 				},
-				waitingFor(views.Log)
+				waitingFor(references, views.Log)
 			)
 		),
 		available: Domain.Query(`${name}Actions` as `${N}Actions`, {
@@ -215,7 +217,7 @@ export const queriesOf = <
 					}) as unknown as Schema.Codec<Choices, unknown>,
 					rejects: [FieldUnseen] as const
 				},
-				waitingFor()
+				waitingFor(offers)
 			)
 		)
 	};
