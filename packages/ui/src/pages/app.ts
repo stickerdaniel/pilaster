@@ -215,6 +215,19 @@ export const appOf = (
 		return found ? kit.titleOf(found, person) : kit.one;
 	};
 
+	const prefetched = [...desks.keys()].flatMap((resource) => [
+		routeTo(resource, 'list')._tag,
+		routeTo(resource, 'record')._tag
+	]);
+	const pagesAhead = (person: string) => (route: RouteValue) => {
+		const [pages, id] = [pagesAt(route), recordIn(route)?.id];
+		const blank = { saved: [], landings: 0, person };
+		if (!pages) return [];
+		return id === undefined
+			? [Router.page(pages.ListAhead, { ...blank, route, available: null })]
+			: [Router.page(pages.RecordPage, { ...blank, id, covered: false })];
+	};
+
 	return Html.component({
 		name: 'App',
 		props: SignedInApp.props,
@@ -340,20 +353,7 @@ export const appOf = (
 				),
 				Router.prefetch(
 					routes,
-					Object.fromEntries(
-						Object.keys(routes.routes).map((tag) => [
-							tag,
-							(route: RouteValue) => {
-								const [pages, spot] = [pagesAt(route), spotOf(route)];
-								const blank = { saved: [], landings: 0, person };
-								if (pages && spot?.screen === 'list')
-									return [Router.page(pages.ListAhead, { ...blank, route, available: null })];
-								return pages && spot?.screen === 'record' && spot.id !== undefined
-									? [Router.page(pages.RecordPage, { ...blank, id: spot.id, covered: false })]
-									: [];
-							}
-						])
-					)
+					Object.fromEntries(prefetched.map((tag) => [tag, pagesAhead(person)]))
 				),
 				spot &&
 					found &&

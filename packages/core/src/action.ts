@@ -246,8 +246,9 @@ const readIssues = SchemaIssue.makeFormatterStandardSchemaV1({
 const askedOf = ({ command, given }: AnyAction) =>
 	Object.entries(command.fields).filter(([name]) => name !== '_tag' && !(name in given));
 
-const askedFields = (action: AnyAction) =>
-	askedOf(action).flatMap(([id, schema]) => Object.entries(groupIn(schema) ?? { [id]: schema }));
+const askedFields = memoize((action: AnyAction) =>
+	askedOf(action).flatMap(([id, schema]) => Object.entries(groupIn(schema) ?? { [id]: schema }))
+);
 
 const schemasOf = (id: string, schema: Schema.Constraint, record: RecordSchema) =>
 	[schema, record.fields[id]].filter((found) => found !== undefined);
