@@ -14,6 +14,7 @@ import {
 	KeyRing,
 	openWorkshop,
 	planRule,
+	shelfNameRule,
 	Tools,
 	type PersonId
 } from './testing/workshop.ts';
@@ -388,6 +389,115 @@ test('a field that is open without an ID is set by the create and by no change',
 			yield* client.CreateTicket({ id: 'first', code: '', series: 'A' });
 			const change = { id: 'first', revision: 1, changes: { series: 'B' } };
 			expect(yield* tagOf(client.UpdateTicket(change))).toBe('FieldClosed');
+		})
+	));
+
+const locks = shelfNameRule.current;
+
+test.each<[string, typeof locks, boolean]>([
+	['is locked by the ID', locks, true],
+	['is locked by a text', { readOnly: ({ values }) => Boolean(values.name) }, true],
+	['may be hidden by a text', { hidden: ({ values }) => values.name === 'Cellar' }, false]
+])(
+	'a title that %s keeps its name, sort, filter and search only when nothing hides it',
+	(_, rule, isNamed) =>
+		run(
+			Effect.gen(function* () {
+				yield* Effect.acquireRelease(
+					Effect.sync(() => {
+						shelfNameRule.current = rule;
+					}),
+					() =>
+						Effect.sync(() => {
+							shelfNameRule.current = locks;
+						})
+				);
+				const { ada } = yield* stocked();
+				const saw = Option.getOrThrow(yield* ada.tools.get('saw'));
+				expect(saw.labels).toEqual(isNamed ? { shelfId: 'Safe' } : {});
+				expect(yield* ada.tools.total({ ...everything, search: 'safe' })).toBe(isNamed ? 1 : 0);
+				const choices = yield* ada.tools.choices('shelfId', { search: '', values: {} });
+				expect(choices.entries.map(({ label }) => label)).toEqual(
+					isNamed ? ['Safe', 'Wall'] : ['locked', 'open']
+				);
+
+				const { client } = ada;
+				const byId = { ...listing, sort: { by: 'name', descending: true } } as const;
+				const calls = [
+					Effect.map(client.ShelfPage({ ...byId, after: null }), namesIn),
+					client.ShelfLastPage(byId),
+					client.ShelfCount({ ...everything, filters: { name: 'Safe' } }),
+					client.ShelfCount({ ...everything, search: 'safe' })
+				];
+				const answers = yield* Effect.forEach(calls, (call) =>
+					Effect.catch(Effect.asSome<unknown, unknown, never>(call), (failure) =>
+						Effect.succeed(failure)
+					)
+				);
+				const unseen = { _tag: 'FieldUnseen', field: 'name' };
+				expect(answers).toMatchObject(
+					isNamed
+						? [['Wall', 'Safe'], null, 1, 1].map((value) => ({ value }))
+						: [unseen, unseen, unseen, unseen]
+				);
+			})
+		)
+);
+
+test('a value for a locked field is refused from a create, a save and an own command', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, after } = yield* stocked();
+			const { client } = ada;
+			const closed = { _tag: 'FieldClosed', field: 'note' };
+			const sealed = { ...tool, name: 'Sealed' };
+			const drill = Effect.map(ada.tools.get('drill'), (found) => Option.getOrThrow(found).record);
+			expect(
+				yield* Effect.flip(client.CreateTool({ id: 'new', ...sealed, note: 'mine' }))
+			).toMatchObject(closed);
+			yield* client.CreateTool({ id: 'new', ...sealed });
+
+			yield* after(client.UpdateTool({ id: 'drill', revision: 1, changes: { note: 'sharp' } }));
+			const both = { note: 'mine', name: 'Sealed' };
+			expect(
+				yield* Effect.flip(client.UpdateTool({ id: 'drill', revision: 2, changes: both }))
+			).toMatchObject(closed);
+			expect(
+				yield* Effect.flip(
+					client.RefitTool({ id: 'drill', note: 'mine', more: { name: 'Sealed' } })
+				)
+			).toMatchObject(closed);
+			expect(yield* drill).toMatchObject({ name: 'Drill', note: 'sharp', revision: 2 });
+
+			yield* after(client.RefitTool({ id: 'drill', note: 'sharp', more: { name: 'Sealed' } }));
+			expect(yield* drill).toMatchObject({ name: 'Sealed', note: 'sharp', revision: 3 });
+			expect(
+				yield* Effect.flip(client.RefitTool({ id: 'drill', note: 'mine', more: { name: 'Drill' } }))
+			).toMatchObject(closed);
+			expect(yield* drill).toMatchObject({ name: 'Sealed', note: 'sharp', revision: 3 });
+		})
+	));
+
+test('an own command takes no value for a hidden field and does not tell whether it is the stored one', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, gil } = yield* stocked();
+			for (const price of [tool.price, tool.price + 1, null])
+				expect(
+					yield* Effect.flip(gil.client.RefitTool({ id: 'drill', note: null, more: { price } }))
+				).toMatchObject({ _tag: 'FieldClosed', field: 'price' });
+			yield* ada.client.RefitTool({ id: 'drill', note: null, more: { price: 41 } });
+		})
+	));
+
+test('the answer to a create holds what the server filled in, except for a field that may be hidden', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada } = yield* stocked();
+			const { note, price, ...given } = tool;
+			const { reply } = yield* ada.client.CreateTool({ id: 'new', ...given });
+			expect(reply.record).toEqual({ id: 'new', ...given, note, revision: 1, archived: false });
+			expect(price).not.toBeNull();
 		})
 	));
 

@@ -3,9 +3,12 @@ export {
 	accessOf,
 	answersAfter,
 	hiddenIn,
+	hides,
 	mayHide,
 	seenBy,
 	strictest,
+	type Condition,
+	type PersonOf,
 	type Rule
 } from './access.ts';
 export {
@@ -13,12 +16,15 @@ export {
 	Action,
 	currentAfter,
 	foreseenIn,
+	inputNamesOf,
 	inputOf,
 	inputOutlinesOf,
 	inputsOf,
+	inputValuesOf,
 	NewId,
 	problemsOf,
 	refusalText,
+	takesUnread,
 	refusedInputs,
 	submitOf,
 	type About,

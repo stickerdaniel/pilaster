@@ -8,6 +8,7 @@ import * as Schema from 'effect/Schema';
 import * as Admin from '#repo/core';
 import {
 	connect,
+	FieldClosed,
 	RecordArchived,
 	RecordMissing,
 	recordsOf,
@@ -63,10 +64,19 @@ const Shelf = Schema.Struct({
 	locked: Schema.Boolean
 });
 
+export const shelfNameRule: { current: Admin.Rule<Someone, typeof Shelf.Type> } = {
+	current: { readOnly: ({ values }) => values.id !== undefined }
+};
+
 class ShelfRecord extends Records.Aggregate('Shelf', {
 	schema: Shelf,
 	right: MayBorrow,
-	sees: ({ role }) => (role === 'staff' ? {} : { OR: [{ locked: false }, { name: 'Lobby' }] })
+	sees: ({ role }) => (role === 'staff' ? {} : { OR: [{ locked: false }, { name: 'Lobby' }] }),
+	access: {
+		get name() {
+			return shelfNameRule.current;
+		}
+	}
 }) {}
 
 class Shelves extends Records.Resource('Shelves', {
@@ -74,6 +84,7 @@ class Shelves extends Records.Resource('Shelves', {
 	right: MaySeeShelves,
 	title: 'name',
 	search: ['name'],
+	filters: ['name'],
 	sorts: ['name']
 }) {}
 
@@ -106,8 +117,8 @@ class TicketRecord extends Records.Aggregate('Ticket', {
 	schema: Ticket,
 	right: MayBorrow,
 	access: {
-		code: ({ values }) => (values.code ? 'readOnly' : 'open'),
-		series: ({ values }) => (values.id ? 'readOnly' : 'open')
+		code: { readOnly: ({ values }) => values.code !== '' },
+		series: { readOnly: ({ values }) => values.id !== undefined }
 	}
 }) {}
 
@@ -124,8 +135,9 @@ const Plan = Schema.Struct({
 	budget: Schema.Int,
 	code: Schema.String
 });
-const ofTheRedTeam: Admin.Rule<Someone, typeof Plan.Type> = ({ person, values }) =>
-	person.role === 'staff' || values.team === 'red' ? 'open' : 'hidden';
+const ofTheRedTeam: Admin.Rule<Someone, typeof Plan.Type> = {
+	hidden: ({ person, values }) => person.role !== 'staff' && values.team !== 'red'
+};
 
 type PlanRule = (person: Someone) => Domain.Filter<typeof Plan.Type>;
 export const planRule: { current: PlanRule } = { current: () => ({}) };
@@ -135,7 +147,7 @@ class PlanRecord extends Records.Aggregate('Plan', {
 	right: MayBorrow,
 	sees: (person) => planRule.current(person),
 	access: {
-		stage: ({ person }) => (person.role === 'guest' ? 'hidden' : 'open'),
+		stage: { hidden: ({ person }) => person.role === 'guest' },
 		budget: ofTheRedTeam,
 		code: ofTheRedTeam
 	}
@@ -180,8 +192,26 @@ class MoveTool extends Domain.Command('MoveTool', {
 	rejects: [RecordMissing, RecordArchived]
 }) {}
 
-const staffOnly = ({ person }: { readonly person: Someone }) =>
-	person.role === 'staff' ? 'open' : 'hidden';
+class ToolRefitted extends Domain.Event('ToolRefitted', snapshotOf(Tool)) {}
+class RefitTool extends Domain.Command('RefitTool', {
+	middleware: guards,
+	input: {
+		id: Schema.String,
+		note: Schema.NullOr(Schema.String),
+		more: Schema.optionalKey(
+			Schema.Struct({
+				name: Schema.optionalKey(Schema.String),
+				price: Schema.optionalKey(Schema.NullOr(Schema.Int))
+			})
+		)
+	},
+	events: [ToolRefitted],
+	rejects: [RecordMissing, RecordArchived, FieldClosed]
+}) {}
+
+const staffOnly = {
+	hidden: ({ person }: { readonly person: Someone }) => person.role !== 'staff'
+};
 
 class ToolRecord extends Records.Aggregate('Tool', {
 	schema: Tool,
@@ -190,9 +220,12 @@ class ToolRecord extends Records.Aggregate('Tool', {
 	access: {
 		price: staffOnly,
 		supplier: staffOnly,
-		note: ({ values }) => (values.note?.startsWith('lent to the museum') ? 'readOnly' : 'open')
+		note: {
+			readOnly: ({ values }) =>
+				values.name === 'Sealed' || values.note?.startsWith('lent to the museum') === true
+		}
 	},
-	commands: [RestoreTool, LendTool, MoveTool],
+	commands: [RestoreTool, LendTool, MoveTool, RefitTool],
 	decide: {
 		RestoreTool: () => ({ archived: false }),
 		LendTool: Effect.fn(function* ({ note }, { to }) {
@@ -200,7 +233,8 @@ class ToolRecord extends Records.Aggregate('Tool', {
 			const { name } = yield* Asker;
 			return { note: `lent to ${to} by ${name}` };
 		}),
-		MoveTool: (_, { to }) => ({ shelfId: to })
+		MoveTool: (_, { to }) => ({ shelfId: to }),
+		RefitTool: (_, { note, more }) => ({ note, ...more })
 	}
 }) {}
 

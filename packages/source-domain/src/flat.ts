@@ -14,7 +14,7 @@ const KEPT = {
 	revision: Schema.Int,
 	archived: Schema.Boolean.annotate({ admin: { as: 'archived' } })
 };
-type Kept = typeof KEPT;
+export type Kept = typeof KEPT;
 
 const RESERVED = ['_tag', 'AND', 'OR', 'NOT'] as const;
 type Reserved = (typeof RESERVED)[number] | keyof ObjectConstructor['prototype'];

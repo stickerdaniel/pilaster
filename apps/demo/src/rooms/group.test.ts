@@ -34,7 +34,7 @@ const Resize = Admin.Action('Edit', {
 });
 
 test('a hidden input of an optional group is missing only once the group is sent', async () => {
-	Object.assign(Rooms, { update: Resize, access: { capacity: () => 'hidden' } });
+	Object.assign(Rooms, { update: Resize, access: { capacity: { hidden: () => true } } });
 	const { button, visit } = await import('../testing/app.ts');
 	await Effect.gen(function* () {
 		const { url } = yield* startDemo({ ...set, bookings: set.bookings.slice(0, 8) });

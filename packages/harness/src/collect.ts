@@ -19,6 +19,7 @@ import {
 	type Asked,
 	type Availability,
 	type Choices,
+	type PersonOf,
 	type RecordOf,
 	type ScreenCase,
 	type Source
@@ -45,8 +46,6 @@ type ResourceIn<P extends AnyPanel, Name> = Extract<
 export type SourcesOf<P extends AnyPanel> = {
 	readonly [Name in NameIn<P>]: Source<ResourceIn<P, Name>>;
 };
-
-type PersonOf<R extends AnyResource> = Parameters<NonNullable<R['access'][string]>>[0]['person'];
 
 type PersonIn<P extends AnyPanel> = {
 	[Name in NameIn<P>]: (person: PersonOf<ResourceIn<P, Name>>) => void;

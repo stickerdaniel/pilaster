@@ -2,6 +2,7 @@ import * as Schema from 'effect/Schema';
 import {
 	acceptsNull,
 	foreseenIn,
+	initialOf,
 	strictest,
 	withArticle,
 	type AnyAction,
@@ -54,9 +55,41 @@ export const draftsOf = (entries: readonly Entry[], record: object | null): Draf
 
 const parsed = ({ field }: Entry, drafts: Drafts) => field.parse(drafts[field.id] ?? '');
 
-const valuesIn = (entries: readonly Entry[], drafts: Drafts, record: object | null): Values => ({
-	...record,
-	...Object.fromEntries(entries.map((entry) => [entry.field.id, parsed(entry, drafts)]))
+const orNull = ({ field: { schema } }: Entry, value: unknown) =>
+	value ?? (acceptsNull(schema) ? null : undefined);
+
+const isEmpty = ({ field: { id } }: Entry, drafts: Drafts) => (drafts[id] ?? '').trim() === '';
+
+type Drawn = readonly [draft: string, value: unknown];
+
+const drawnFrom = (kit: Kit, { field }: Entry, states: readonly State[]): readonly Drawn[] => {
+	const { id, empty, schema } = field;
+	if (states.length === 0) return [[empty, initialOf(kit.resource.schema.fields[id] ?? schema)]];
+	return states.flatMap(({ record }) => {
+		const { [id]: value } = valuesOf(record);
+		return id in record ? [[field.draft(value as never), value] as const] : [];
+	});
+};
+
+const valuesIn = (
+	kit: Kit,
+	entries: readonly Entry[],
+	drafts: Drafts,
+	states: readonly State[] = []
+): Values => ({
+	...states[0]?.record,
+	...Object.fromEntries(
+		entries.map((entry) => {
+			const { id } = entry.field;
+			const drawn = drawnFrom(kit, entry, states);
+			if (drawn.length === 0 && isEmpty(entry, drafts)) return [id, undefined];
+			const value = parsed(entry, drafts);
+			const typed = isEmpty(entry, drafts) ? orNull(entry, value) : value;
+			const untouched = drawn.find(([draft]) => draft === (drafts[id] ?? ''));
+			const isSent = !entry.mayBeLeftOut && typed !== undefined;
+			return [id, untouched && !isSent ? untouched[1] : typed];
+		})
+	)
 });
 
 const accessTo = (
@@ -87,14 +120,12 @@ export const accessIn = (
 	row: State | null,
 	newest: State | null
 ) => {
-	const typed = valuesIn(entries, drafts, row?.record ?? null);
-	const typedElsewhere = ({ field }: Entry): State => ({
-		record: {
-			...typed,
-			[field.id]: row ? valuesOf(row.record)[field.id] : field.parse(field.empty)
-		}
-	});
 	const stored = [row, newest].flatMap((state) => state ?? []);
+	const typed = valuesIn(kit, entries, drafts, stored);
+	const before = row ? valuesOf(row.record) : valuesIn(kit, entries, draftsOf(entries, null));
+	const typedElsewhere = ({ field: { id } }: Entry): State => ({
+		record: { ...typed, [id]: before[id] }
+	});
 	return {
 		newest: accessTo(kit, entries, person, (entry) => [newest ?? typedElsewhere(entry)]),
 		now: accessTo(kit, entries, person, (entry) => [...stored, typedElsewhere(entry)])
@@ -121,10 +152,11 @@ export const problemsIn = (
 	drafts: Drafts
 ): readonly Problem[] => {
 	const typed = Object.fromEntries(open.map((entry) => [entry.field.id, parsed(entry, drafts)]));
-	const own = open.flatMap(({ field }): readonly Problem[] => {
+	const own = open.flatMap((entry): readonly Problem[] => {
+		const { field } = entry;
 		const { id, optional } = field;
-		const isEmpty = (drafts[id] ?? '').trim() === '';
-		if (!isEmpty) return typed[id] === undefined ? [{ inputs: [id], message: field.invalid }] : [];
+		if (!isEmpty(entry, drafts))
+			return typed[id] === undefined ? [{ inputs: [id], message: field.invalid }] : [];
 		const waits = field.followed(drafts).waitsFor !== undefined;
 		return optional || waits ? [] : [{ inputs: [id], message: missing(field) }];
 	});
@@ -134,9 +166,6 @@ export const problemsIn = (
 		.map(({ at, text }) => ({ inputs: at, message: text }));
 	return [...own, ...foreseen];
 };
-
-const orNull = ({ field: { schema } }: Entry, value: unknown) =>
-	value ?? (acceptsNull(schema) ? null : undefined);
 
 export const sentIn = (
 	entries: readonly Entry[],
@@ -173,7 +202,7 @@ export const lockedIn = (
 	);
 
 export const mayComeIn = (kit: Kit, entries: readonly Entry[], person: string) => {
-	const values = valuesIn(entries, draftsOf(entries, null), null);
+	const values = valuesIn(kit, entries, draftsOf(entries, null));
 	const asked = entries.filter(({ asked }) => asked);
 	const after = (typed: readonly string[]): readonly string[] => {
 		const answers = new Map(

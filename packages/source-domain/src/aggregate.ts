@@ -7,8 +7,11 @@ import * as Struct from 'effect/Struct';
 import {
 	checkCarries,
 	hasDefault,
+	inputNamesOf,
+	inputValuesOf,
 	type Command,
 	refuse,
+	takesUnread,
 	type Mistake,
 	type RecordSchema,
 	type Right,
@@ -25,6 +28,7 @@ import {
 	snapshotOf,
 	type Actor,
 	type Flat,
+	type Kept,
 	type Recorded
 } from './flat.ts';
 import {
@@ -41,8 +45,8 @@ import {
 	isInSight,
 	outOfSightBy,
 	seenPartOf,
-	type AnyRecord,
-	type Rules
+	withheldFrom,
+	type AnyRecord
 } from './sight.ts';
 
 export interface Setup<Session extends Right, Person extends Actor> {
@@ -81,6 +85,10 @@ const missingMistake = <Tag extends string>(tag: Tag) =>
 const rightMistake = <Tag extends string>(tag: Tag) =>
 	`${tag} carries no right besides the session, so everybody who is signed in could send it. Add the right to its middleware` as const;
 const decideMistake = <Tag extends string>(tag: Tag) => `${tag} needs its rule in decide` as const;
+const closedMistake = (tag: string, field: string) =>
+	`${tag} takes ${field}, which has an access rule, so it needs the rejection FieldClosed for a person who may not set it`;
+const unreadMistake = (tag: string, field: string) =>
+	`${tag} may take ${field} in a place where nobody asks its access rule. Take each field of the record as an input of its own or in a plain Schema.Struct, and give other inputs other names`;
 const ruleMistake = <F extends string>(field: F) =>
 	`Nobody asks an access rule for ${field}. A rule belongs to a field of the schema, except the id` as const;
 
@@ -143,7 +151,7 @@ interface Options<
 > {
 	readonly schema: S & Flat<S>;
 	readonly right: W;
-	readonly sees?: Rules<Recorded<S>, Person>['sees'];
+	readonly sees?: (person: Person) => Domain.Filter<S['Type'] & Schema.Struct.Type<Kept>>;
 	readonly access?: {
 		readonly [F in Exclude<keyof S['fields'], 'id'>]?: Rule<Person, Recorded<S>['Type']>;
 	};
@@ -190,8 +198,14 @@ const checkOwn = (
 	{
 		schema,
 		right,
+		access = {},
 		decide = {}
-	}: { readonly schema: RecordSchema; readonly right: Right; readonly decide?: object },
+	}: {
+		readonly schema: RecordSchema;
+		readonly right: Right;
+		readonly access?: object;
+		readonly decide?: object;
+	},
 	session: Right
 ) => {
 	const { tag, events, rejects, reply, middleware } = command;
@@ -204,6 +218,10 @@ const checkOwn = (
 	if (PASTS.some((past) => event.tag === `${name}${past}`)) refuse(takenMistake(event.tag));
 	if (!isSnapshotOf(schema, event.fields)) refuse(eventMistake(tag));
 	if (!rejects.includes(RecordMissing)) refuse(missingMistake(tag));
+	const unread = Object.keys(access).find((field) => takesUnread(command, field));
+	if (unread !== undefined) refuse(unreadMistake(tag, unread));
+	const ruled = inputNamesOf(command).find((field) => field in access);
+	if (ruled !== undefined && !rejects.includes(FieldClosed)) refuse(closedMistake(tag, ruled));
 	if (reply) refuse(replyMistake(tag));
 	checkCarries(command, session);
 	if (right !== session && middleware.every((each) => each === session)) refuse(rightMistake(tag));
@@ -238,7 +256,7 @@ const buildAggregate = <
 	const ruled = Object.keys(access ?? {}).find((field) => !editable.includes(field));
 	if (ruled !== undefined) refuse(ruleMistake(ruled));
 	const withDefault = editable.filter((field) => hasDefault(schema.fields[field] ?? Schema.Never));
-	const untold = filledIn(schema).filter((field) => field in (access ?? {}));
+	const untold = filledIn(schema).filter((field) => access?.[field as keyof typeof access]?.hidden);
 	const readId = Schema.decodeUnknownResult(Schema.toType(schema.fields['id'] ?? Schema.String));
 
 	const ChangedMeanwhile = Domain.Rejection('ChangedMeanwhile', {
@@ -360,6 +378,16 @@ const buildAggregate = <
 	const own = (command: Domain.Command.Any) =>
 		Effect.fn(function* (held: Held | null, input: never) {
 			const { person, ...found } = yield* open(held, command.rejects);
+			const sent = inputValuesOf(command as unknown as Command, input).filter(
+				([, value]) => value !== undefined
+			);
+			const withheld = withheldFrom(guarded, person, found.record);
+			const set = sent.flatMap(([field, value]) =>
+				value !== found.record[field] || withheld.includes(field) ? [field] : []
+			);
+			const edited = { ...found.record, ...Object.fromEntries(sent) };
+			yield* checkOpen(set, person, () => found.record);
+			yield* checkOpen(set, person, (field) => ({ ...edited, [field]: found.record[field] }));
 			const answer = (decide as Readonly<Record<string, (record: never, input: never) => unknown>>)[
 				command.tag
 			]?.(found.record as never, input);

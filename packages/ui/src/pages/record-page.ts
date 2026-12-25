@@ -114,7 +114,7 @@ export const recordPageOf = (kit: Kit) => {
 	rows.splice(listed.length - lastIds, 0, created, updated);
 
 	const visibleTo = (person: string, values: object, withheld?: readonly string[]) =>
-		rows.filter(({ id }) => kit.accessOf(id, person, valuesOf(values), withheld) !== 'hidden');
+		rows.filter(({ id }) => !kit.isHidden(id, person, valuesOf(values), withheld));
 
 	const fieldList = (
 		h: H,

@@ -57,8 +57,10 @@ export const Loans = Admin.Resource('Loans', {
 	sorts: ['copies', 'fee'],
 	person: Asking,
 	access: {
-		fee: ({ person, values }) =>
-			!person.staff ? 'hidden' : values.state === 'returned' ? 'readOnly' : 'open'
+		fee: {
+			hidden: ({ person }) => !person.staff,
+			readOnly: ({ values }) => values.state === 'returned'
+		}
 	},
 	create: Admin.Action('Lend', {
 		command: command('LendItem', {

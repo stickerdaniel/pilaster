@@ -1,8 +1,8 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
-import { beforeAll, expect, test } from 'vitest';
-import { RecordMissing, snapshotOf } from '#repo/source-domain';
+import { beforeAll, describe, expect, test } from 'vitest';
+import { FieldClosed, RecordMissing, snapshotOf } from '#repo/source-domain';
 import { ActingPerson, MayChangeRooms, MayOpenRooms } from './acting.ts';
 import { Room } from './directory.ts';
 import { Records } from './records.ts';
@@ -214,9 +214,38 @@ const RULED = ['nope', 'archived', 'revision', 'id'] as const;
 const ruling = (field: string) => `${HEAD}export const Declared = Records.Aggregate('Thing', {
 	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
 	right: MayOpenRooms,
-	access: { name: () => 'open', ${field}: () => 'hidden' }
+	access: { name: { hidden: () => false }, ${field}: { hidden: () => true } }
 });
 `;
+
+const SEEN = {
+	aggregate: `Records.Aggregate('Thing', {
+	schema: Staged,
+	right: MayOpenRooms,
+	sees: RULE
+})`,
+	'origin by hand': `Records.ByHand({
+	aggregate: RoomRecord,
+	schema: Staged,
+	record: ({ room }) => ({ id: room.id, stage: 'live' as const }),
+	sees: RULE
+})`
+};
+const seeing = (declared: string, rule: string) => `${HEAD}import { RoomRecord } from './room.ts';
+const Staged = Schema.Struct({ id: Schema.String, stage: Schema.Literals(['live', 'gone']) });
+export const Declared = ${declared.replace('RULE', () => rule)};
+`;
+const SEES = [
+	['a choice', "() => ({ stage: 'live' })", undefined],
+	['a choice for some', "({ role }) => (role === 'office' ? {} : { stage: 'live' })", undefined],
+	['two choices', "() => ({ OR: [{ stage: 'live' }, { stage: { in: ['gone'] } }] })", undefined],
+	[
+		'a wrong choice',
+		"() => ({ stage: 'lost' })",
+		`Type '"lost"' is not assignable to type '"live" |`
+	],
+	['an unknown field', "() => ({ state: 'live' })", 'has no properties in common']
+] as const;
 
 let mistakes: ReturnType<typeof compile>;
 beforeAll(() => {
@@ -238,6 +267,11 @@ beforeAll(() => {
 			Object.entries(OWN).map(([name, [parts]]) => [`own-${name}`, owning(parts)])
 		),
 		...Object.fromEntries(RULED.map((field) => [`rule-${field}`, ruling(field)])),
+		...Object.fromEntries(
+			Object.entries(SEEN).flatMap(([kind, declared]) =>
+				SEES.map(([name, rule]) => [`sees-${kind}-${name}`, seeing(declared, rule)])
+			)
+		),
 		flat: declaring(FLAT),
 		own: owning({})
 	});
@@ -306,12 +340,64 @@ test.each(RULED)(
 	'an access rule for %s, which nobody asks, is a type error, and declaring it names the field',
 	(field) => {
 		expect(told(`rule-${field}`)).toContain(`'${field}' does not exist`);
-		const access = { [field]: () => 'hidden' };
+		const access = { [field]: { hidden: () => true } };
 		expect(() =>
 			Records.Aggregate('Thing', { schema: Thing, right: MayOpenRooms, access } as never)
 		).toThrow(expect.objectContaining({ message: expect.stringContaining(`rule for ${field}`) }));
 	}
 );
+
+describe.each(Object.keys(SEEN))('a rule for the rows of an %s', (kind) => {
+	test.each(SEES)(
+		'with %s is written without a cast, or names the mistake',
+		(name, rule, message) => {
+			const found = mistakes.get(`sees-${kind}-${name}`) ?? [];
+			if (message === undefined) return expect(found).toEqual([]);
+			const line = seeing(SEEN[kind as keyof typeof SEEN], rule)
+				.split('\n')
+				.indexOf(`	sees: ${rule}`);
+			expect(found).toEqual([{ line: line + 1, message: expect.stringContaining(message) }]);
+		}
+	);
+});
+
+test('an own command that takes a field with an access rule needs the rejection for it', () => {
+	const declared = (rejects: readonly unknown[], input: object) => () =>
+		Records.Aggregate('Thing', {
+			schema: Thing,
+			right: MayOpenRooms,
+			access: { name: { readOnly: () => true } },
+			commands: [stamping({ rejects, input: { id: Schema.String, ...input } })],
+			decide: rules
+		} as never);
+	const message = expect.stringContaining(
+		'StampThing takes name, which has an access rule, so it needs the rejection FieldClosed'
+	);
+	for (const input of [
+		{ name: Schema.String },
+		{ changes: Schema.Struct({ name: Schema.optionalKey(Schema.String) }) }
+	]) {
+		expect(declared([RecordMissing], input)).toThrow(expect.objectContaining({ message }));
+		expect(declared([RecordMissing, FieldClosed], input)).not.toThrow();
+	}
+	expect(declared([RecordMissing], { label: Schema.String })).not.toThrow();
+
+	const Named = Schema.Struct({ name: Schema.String });
+	const unread = expect.stringContaining(
+		'StampThing may take name in a place where nobody asks its access rule'
+	);
+	for (const input of [
+		{ changes: Named.pipe(Schema.withDecodingDefaultKey(Effect.succeed({ name: '' }))) },
+		{ changes: Schema.Union([Named, Schema.Struct({ label: Schema.String })]) },
+		{ changes: Schema.Struct({ deep: Named }) },
+		{ changes: Schema.Array(Named) },
+		{ changes: Schema.Record(Schema.String, Schema.String) },
+		{ name: Schema.Struct({ label: Schema.String }) }
+	])
+		expect(declared([RecordMissing, FieldClosed], input)).toThrow(
+			expect.objectContaining({ message: unread })
+		);
+});
 
 test('a check on the whole record is refused, because the aggregate would not ask it', () => {
 	const Trip = Schema.Struct({ id: Schema.String, from: Schema.Int, to: Schema.Int });

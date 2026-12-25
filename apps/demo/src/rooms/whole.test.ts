@@ -62,7 +62,7 @@ const Revise = Admin.Action('Edit', {
 let app: typeof App;
 beforeAll(async () => {
 	Object.assign(Rooms, { update: Whole, actions: [Rewrite, Change, Close] });
-	Object.assign(Bookings, { update: Revise, access: { revision: () => 'readOnly' } });
+	Object.assign(Bookings, { update: Revise, access: { revision: { readOnly: () => true } } });
 	app = await import('../testing/app.ts');
 });
 
@@ -84,7 +84,9 @@ interface Seen {
 
 test('a command that takes the whole room gets the stored value of a locked field', () =>
 	Effect.gen(function* () {
-		Object.assign(Rooms, { access: { capacity: () => 'readOnly', rate: () => 'readOnly' } });
+		Object.assign(Rooms, {
+			access: { capacity: { readOnly: () => true }, rate: { readOnly: () => true } }
+		});
 		const { url } = yield* startDemo(few);
 		const session = yield* app.visit(url, { person: '4', url: '/rooms/2/edit' });
 		yield* session.answered;
@@ -97,14 +99,14 @@ test('a command that takes the whole room gets the stored value of a locked fiel
 	}).pipe(Effect.scoped, Effect.runPromise));
 
 test.each([
-	['/rooms/2/edit', 'everybody', () => 'hidden'],
-	['/rooms/2/edit', 'this person', ({ person }: Seen) => (person.id === '4' ? 'hidden' : 'open')],
-	['/rooms/2/edit', 'this room', ({ values }: Seen) => (values.icom ? 'open' : 'hidden')],
-	['/rooms/new', 'everybody', () => 'hidden'],
-	['/rooms/new', 'this person', ({ person }: Seen) => (person.id === '4' ? 'hidden' : 'open')]
-])('a form at %s that needs a value hidden from %s says so before any typing', (path, _, rule) =>
+	['/rooms/2/edit', 'everybody', () => true],
+	['/rooms/2/edit', 'this person', ({ person }: Seen) => person.id === '4'],
+	['/rooms/2/edit', 'this room', ({ values }: Seen) => !values.icom],
+	['/rooms/new', 'everybody', () => true],
+	['/rooms/new', 'this person', ({ person }: Seen) => person.id === '4']
+])('a form at %s that needs a value hidden from %s says so before any typing', (path, _, hidden) =>
 	Effect.gen(function* () {
-		setsRoom({ capacity: rule });
+		setsRoom({ capacity: { hidden } });
 		const { url } = yield* startDemo(few);
 		const session = yield* app.visit(url, { person: '4', url: path });
 		yield* session.answered;
@@ -126,7 +128,7 @@ test.each([
 
 test('a new room whose name nobody may set says so before any typing', () =>
 	Effect.gen(function* () {
-		setsRoom({ name: () => 'readOnly' });
+		setsRoom({ name: { readOnly: () => true } });
 		const { url } = yield* startDemo(few);
 		const session = yield* app.visit(url, { person: '4', url: '/rooms/new' });
 		yield* session.answered;
@@ -148,7 +150,7 @@ test.each([
 	'a new room whose %s is %s until Intercom is ticked names it on submit and goes out',
 	(field, access, title, value) =>
 		Effect.gen(function* () {
-			setsRoom({ [field]: ({ values }: Seen) => (values.icom ? 'open' : access) });
+			setsRoom({ [field]: { [access]: ({ values }: Seen) => !values.icom } });
 			const { url } = yield* startDemo(few);
 			const session = yield* app.visit(url, { person: '4', url: '/rooms/new' });
 			yield* session.answered;
@@ -171,7 +173,7 @@ test.each([
 
 test('a tick that locks a needed value of a new room can be taken back', () =>
 	Effect.gen(function* () {
-		setsRoom({ capacity: ({ values }: Seen) => (values.icom ? 'hidden' : 'open') });
+		setsRoom({ capacity: { hidden: ({ values }: Seen) => values.icom } });
 		const { url } = yield* startDemo(few);
 		const session = yield* app.visit(url, { person: '4', url: '/rooms/new' });
 		yield* session.answered;
@@ -189,7 +191,7 @@ test('a tick that locks a needed value of a new room can be taken back', () =>
 
 test('an untouched form opens as soon as somebody else opens the value it needs', () =>
 	Effect.gen(function* () {
-		setsRoom({ capacity: ({ values }: Seen) => (values.icom ? 'hidden' : 'open') });
+		setsRoom({ capacity: { hidden: ({ values }: Seen) => values.icom } });
 		const rooms = set.rooms.map((each) => (each.id === '2' ? { ...each, icom: true } : each));
 		const { url, client } = yield* startDemo({ ...few, rooms });
 		const session = yield* app.visit(url, { person: '4', url: '/rooms/2/edit' });
@@ -211,7 +213,7 @@ test('an untouched form opens as soon as somebody else opens the value it needs'
 
 test('a locked field shows and sends the value that somebody else has saved since', () =>
 	Effect.gen(function* () {
-		setsRoom({ capacity: () => 'readOnly' });
+		setsRoom({ capacity: { readOnly: () => true } });
 		const { url, client } = yield* startDemo(few);
 		const session = yield* app.visit(url, { person: '4', url: '/rooms/2/edit' });
 		yield* session.answered;
@@ -228,7 +230,7 @@ test('a locked field shows and sends the value that somebody else has saved sinc
 
 test('the dialog of an action sends the value of a locked field that somebody else has saved since', () =>
 	Effect.gen(function* () {
-		setsRoom({ capacity: () => 'readOnly' });
+		setsRoom({ capacity: { readOnly: () => true } });
 		const { url, client } = yield* startDemo(few);
 		const session = yield* app.visit(url, { person: '4', url: '/rooms/2' });
 		yield* session.answered;
@@ -247,7 +249,7 @@ test('the dialog of an action sends the value of a locked field that somebody el
 
 test('typing after a save without an answer sends the value of a locked field that is saved by now', () =>
 	Effect.gen(function* () {
-		setsRoom({ capacity: () => 'readOnly' });
+		setsRoom({ capacity: { readOnly: () => true } });
 		const { url, client, cut, restore } = yield* startDemo(few);
 		const session = yield* app.visit(url, { person: '4', url: '/rooms/2/edit' });
 		yield* session.answered;
@@ -333,7 +335,7 @@ test('a save without an answer goes out again as it was, also once the page has 
 
 test('a new room goes out without a hidden value that may stay empty', () =>
 	Effect.gen(function* () {
-		Object.assign(Rooms, { access: { rate: () => 'hidden' } });
+		Object.assign(Rooms, { access: { rate: { hidden: () => true } } });
 		const { url } = yield* startDemo(few);
 		const session = yield* app.visit(url, { person: '4', url: '/rooms/new' });
 		yield* session.answered;
@@ -373,7 +375,7 @@ test.each([
 	['Notes', 'notes', notes]
 ])('a %s that can be set once is open while the person types it', (_, field, input) =>
 	Effect.gen(function* () {
-		setsRoom({ [field]: ({ values }: Seen) => (values[field as 'name'] ? 'readOnly' : 'open') });
+		setsRoom({ [field]: { readOnly: ({ values }: Seen) => Boolean(values[field as 'name']) } });
 		const { url } = yield* startDemo(few);
 		const session = yield* app.visit(url, { person: '4', url: '/rooms/new' });
 		yield* session.answered;
@@ -393,7 +395,7 @@ test.each([
 
 test('a text that another input locks stays, and the form says that it will not be saved', () =>
 	Effect.gen(function* () {
-		setsRoom({ notes: ({ values }: Seen) => (values.icom ? 'readOnly' : 'open') });
+		setsRoom({ notes: { readOnly: ({ values }: Seen) => values.icom } });
 		const { url } = yield* startDemo(few);
 		const session = yield* app.visit(url, { person: '4', url: '/rooms/new' });
 		const lockedNotes = HtmlLocator.label('Notes');

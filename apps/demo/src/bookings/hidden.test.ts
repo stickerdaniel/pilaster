@@ -36,7 +36,7 @@ interface Viewed {
 	readonly values: Booking;
 }
 
-const hidden = () => 'hidden';
+const hidden = { hidden: () => true };
 
 test.each([
 	[
@@ -70,7 +70,7 @@ const otherTeam = teamsOf(shared.personId).find((id) => id !== shared.teamId);
 const next = set.persons.find(({ teamIds: [id] }) => id && id !== otherTeam) as Person;
 const [teamId = ''] = next.teamIds;
 
-const asViewer = ({ person: { id } }: Viewed) => (id === '5' ? 'hidden' : 'open');
+const asViewer = { hidden: ({ person: { id } }: Viewed) => id === '5' };
 const chooses = (label: string, name: string) =>
 	Effect.fn(function* (session: Session) {
 		yield* session.click(HtmlLocator.role('combobox', { name: label }));
@@ -90,7 +90,7 @@ test.each([
 	{
 		hides: 'the team of the new person',
 		access: {
-			teamId: ({ values }: Viewed) => (values.personId === next.id ? 'hidden' : 'open')
+			teamId: { hidden: ({ values }: Viewed) => values.personId === next.id }
 		},
 		changes: { personId: next.id, teamId },
 		mine: chooses('Person', nameIn(set.persons, '7')),

@@ -1,7 +1,7 @@
 import type * as Domain from '@alchemy.run/domain';
 import { matches } from '@alchemy.run/domain/Filter';
 import * as DateTime from 'effect/DateTime';
-import { accessOf, type RecordSchema, type Rule } from '#repo/core';
+import { accessOf, hides, type RecordSchema, type Rule } from '#repo/core';
 
 export interface Rules<S extends RecordSchema, Person> {
 	readonly sees?: ((person: Person) => Domain.Filter<S['Type']>) | undefined;
@@ -71,17 +71,16 @@ export const outOfSightBy = (sighted: AnySighted, person: unknown, record: AnyRe
 	)
 ];
 
-const accessTo = (
-	{ schema, access = {} }: AnySighted,
-	field: string,
-	person: unknown,
-	values: object
-) => accessOf({ schema, access } as never, field as never, { person, values } as never);
+const asking =
+	<Answer>(ask: (ruled: never, field: never, viewed: never) => Answer) =>
+	({ schema, access = {} }: AnySighted, field: string, person: unknown, values: object) =>
+		ask({ schema, access } as never, field as never, { person, values } as never);
+
+const accessTo = asking(accessOf);
+const isHidden = asking(hides);
 
 export const withheldFrom = (sighted: AnySighted, person: unknown, record: AnyRecord) =>
-	Object.keys(sighted.access ?? {}).filter(
-		(field) => accessTo(sighted, field, person, record) === 'hidden'
-	);
+	Object.keys(sighted.access ?? {}).filter((field) => isHidden(sighted, field, person, record));
 
 export const closedAmong = (
 	sighted: AnySighted,

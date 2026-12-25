@@ -55,7 +55,7 @@ export class Rooms extends Records.Resource('Rooms', {
 		schema: Room,
 		record: ({ room }) => room,
 		choosable: { status: 'open' },
-		access: { rate: ({ person }) => (person.role === 'reception' ? 'hidden' : 'open') }
+		access: { rate: { hidden: ({ person }) => person.role === 'reception' } }
 	}),
 	right: MayOpenRooms,
 	title: 'name',

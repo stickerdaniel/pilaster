@@ -110,7 +110,7 @@ interface Viewed {
 	readonly values: Partial<typeof Loans.schema.Type>;
 }
 
-const ruled = (rule: (viewed: Viewed) => 'hidden' | 'readOnly' | 'open') =>
+const ruled = (rule: Admin.Rule<Viewed['person'], typeof Loans.schema.Type>) =>
 	Admin.Resource('Loans', {
 		schema: Loans.schema,
 		right: MayEnter,
@@ -126,37 +126,48 @@ const ruled = (rule: (viewed: Viewed) => 'hidden' | 'readOnly' | 'open') =>
 test.each<[string, Parameters<typeof ruled>[0], boolean, boolean]>([
 	[
 		'asks for the person first',
-		({ person, values }) => (!person.staff && values.state === 'returned' ? 'hidden' : 'open'),
+		{ hidden: ({ person, values }) => !person.staff && values.state === 'returned' },
 		true,
 		false
 	],
 	[
 		'asks for a choice first',
-		({ person, values }) => (values.state === 'returned' && !person.staff ? 'hidden' : 'open'),
+		{ hidden: ({ person, values }) => values.state === 'returned' && !person.staff },
 		true,
 		false
 	],
 	[
 		'goes through two choices',
-		({ values: { state, urgent } }) => (state === 'open' && urgent ? 'hidden' : 'open'),
+		{ hidden: ({ values: { state, urgent } }) => state === 'open' && urgent === true },
 		false,
 		false
 	],
-	['never hides', ({ values }) => (values.state === 'open' ? 'readOnly' : 'open'), true, true],
-	['depends on a text', ({ values }) => (values.id === 'l1' ? 'hidden' : 'open'), false, false],
+	['never hides', { readOnly: ({ values }) => values.state === 'open' }, true, true],
+	['locks by the ID', { readOnly: ({ values }) => values.id !== undefined }, true, true],
+	['locks by a number', { readOnly: ({ values }) => (values.copies ?? 0) > 3 }, true, true],
+	['locks by the whole record', { readOnly: ({ values }) => 'fee' in values }, true, true],
+	[
+		'locks by one text and hides by another',
+		{ hidden: ({ values }) => values.note === '', readOnly: ({ values }) => values.id === 'l1' },
+		false,
+		false
+	],
+	['depends on a text', { hidden: ({ values }) => values.id === 'l1' }, false, false],
 	[
 		'goes over the whole record',
-		({ values }) => (Object.keys(values).length > 3 ? 'open' : 'readOnly'),
+		{ hidden: ({ values }) => Object.keys(values).length < 3 },
 		false,
 		false
 	],
 	[
 		'catches its own failure',
-		({ values }) => {
-			try {
-				return values.id === 'l1' ? 'hidden' : 'open';
-			} catch {
-				return 'open';
+		{
+			hidden: ({ values }) => {
+				try {
+					return values.id === 'l1';
+				} catch {
+					return false;
+				}
 			}
 		},
 		false,

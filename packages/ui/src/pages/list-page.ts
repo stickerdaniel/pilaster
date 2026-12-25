@@ -130,7 +130,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				cell: (h, row, now) => {
 					const { record, labels, withheld } = row;
 					const values = valuesOf(record);
-					if (kit.accessOf(id, person, values, withheld) === 'hidden')
+					if (kit.isHidden(id, person, values, withheld))
 						return ClippedText(h, index === 0 ? record.id : '');
 					const [value, label] = [values[id], labelsOf({ labels })[id]];
 					return own

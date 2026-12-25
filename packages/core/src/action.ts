@@ -250,6 +250,48 @@ const askedFields = memoize((action: AnyAction) =>
 	askedOf(action).flatMap(([id, schema]) => Object.entries(groupIn(schema) ?? { [id]: schema }))
 );
 
+const takesWithin = (
+	ast: SchemaAST.AST,
+	name: string,
+	seen = new Set<SchemaAST.AST>()
+): boolean => {
+	if (seen.has(ast)) return false;
+	seen.add(ast);
+	const within = (each: SchemaAST.AST) => takesWithin(each, name, seen);
+	if (SchemaAST.isSuspend(ast)) return within(ast.thunk());
+	if (SchemaAST.isUnion(ast)) return ast.types.some(within);
+	if (SchemaAST.isArrays(ast)) return [...ast.elements, ...ast.rest].some(within);
+	if (SchemaAST.isDeclaration(ast)) return ast.typeParameters.some(within);
+	if (!SchemaAST.isObjects(ast)) return false;
+	return (
+		ast.indexSignatures.length > 0 ||
+		ast.propertySignatures.some((each) => each.name === name || within(each.type))
+	);
+};
+
+export const inputNamesOf = ({ fields }: Command): readonly string[] =>
+	Object.entries(fields).flatMap(([id, schema]) =>
+		Object.keys(groupIn(schema) ?? { [id]: schema })
+	);
+
+export const takesUnread = ({ fields }: Command, name: string) =>
+	Object.entries(fields).some(([id, schema]) => {
+		const group = groupIn(schema);
+		return (
+			(group && id === name) ||
+			Object.values(group ?? { schema }).some((each) => takesWithin(Schema.toType(each).ast, name))
+		);
+	});
+
+export const inputValuesOf = (
+	{ fields }: Command,
+	input: object
+): ReadonlyArray<readonly [string, unknown]> =>
+	Object.entries(input).flatMap(([id, value]) => {
+		const schema = fields[id];
+		return schema && groupIn(schema) ? Object.entries(value ?? {}) : [[id, value] as const];
+	});
+
 const schemasOf = (id: string, schema: Schema.Constraint, record: RecordSchema) =>
 	[schema, record.fields[id]].filter((found) => found !== undefined);
 
