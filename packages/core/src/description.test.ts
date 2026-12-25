@@ -30,15 +30,23 @@ const form = (person: typeof staff, state: 'open' | 'returned', choices = {}) =>
 
 test('a form shows its inputs with what the schema says about them', () => {
 	const input = { placement: 'main', access: 'open', optional: false, sortable: false };
-	const plain = { ...input, relation: null, choices: [] };
-	expect(form(staff, 'open', { itemId: ['1', '2'] })).toEqual([
+	const plain = { ...input, relation: null, choices: [], allChoices: true };
+	const itemId = {
+		entries: [
+			{ id: '1', label: 'Drill' },
+			{ id: '2', label: 'Ladder' }
+		],
+		complete: false
+	};
+	expect(form(staff, 'open', { itemId })).toEqual([
 		{
 			...input,
 			id: 'itemId',
 			title: 'Item',
 			kind: 'relation',
 			relation: 'Items',
-			choices: ['1', '2']
+			choices: ['1', '2'],
+			allChoices: false
 		},
 		{ ...plain, id: 'copies', title: 'Copies', kind: 'number' },
 		{ ...plain, id: 'fee', title: 'Late fee', kind: 'money', placement: 'Costs', optional: true },
@@ -54,6 +62,26 @@ test('a form follows the person and the typed values', () => {
 		'open',
 		'readOnly'
 	]);
+});
+
+test('a field that the source holds back is on no screen, whatever its rule says', () => {
+	const asked = { person: staff, values: { state: 'open' } } as const;
+	const idsOn = (on: 'list' | 'detail' | typeof Loans.create, withheld?: readonly string[]) => {
+		const screen = Admin.screenOf(Lending, Loans, { ...asked, on, withheld });
+		return screen._tag === 'Screen' ? screen.fields.map(({ id }) => id) : [];
+	};
+	for (const on of ['list', 'detail', Loans.create] as const)
+		expect(idsOn(on, ['fee'])).toEqual(idsOn(on).filter((id) => id !== 'fee'));
+	expect(idsOn('detail')).toContain('fee');
+});
+
+test('a list says which records it holds, and a form holds none', () => {
+	const records = { ids: ['2', '1'], all: true, sort: { by: 'copies', descending: true } };
+	const asked = { person: staff, values: {}, records };
+	const screens = ['list' as const, Loans.create].map((on) =>
+		Admin.screenOf(Lending, Loans, { ...asked, on })
+	);
+	expect(screens).toMatchObject([{ records }, { records: null }]);
 });
 
 test('an action the source says nothing about is absent', () => {

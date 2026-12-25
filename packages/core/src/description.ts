@@ -6,6 +6,7 @@ import { fieldOf, type Field } from './field.ts';
 import type { AnyPanel } from './panel.ts';
 import type { FieldOf, RecordOf } from './record.ts';
 import { actionsOf, type AnyResource } from './resource.ts';
+import type { Choices } from './source.ts';
 
 const Name = Schema.String;
 const Names = Schema.Array(Name);
@@ -21,7 +22,8 @@ const Shown = Schema.Struct({
 	optional: Schema.Boolean,
 	sortable: Schema.Boolean,
 	relation: Schema.NullOr(Name),
-	choices: Names
+	choices: Names,
+	allChoices: Schema.Boolean
 });
 
 const Offered = Schema.Struct({
@@ -30,6 +32,12 @@ const Offered = Schema.Struct({
 	availability: Schema.Literals(['open', 'blocked', 'absent']),
 	reason: Schema.NullOr(Name),
 	lens: Schema.NullOr(Name)
+});
+
+const Listed = Schema.Struct({
+	ids: Names,
+	all: Schema.Boolean,
+	sort: Schema.NullOr(Schema.Struct({ by: Name, descending: Schema.Boolean }))
 });
 
 const Refers = Schema.Struct({ resource: Name, id: Schema.String });
@@ -41,6 +49,7 @@ export const Response = Schema.Struct({
 export type Response = typeof Response.Type;
 
 const place = { resource: Name, operation: Operation, name: Schema.NullOr(Name) };
+export const Place = Schema.Struct(place);
 
 export const Description = Schema.TaggedUnion({
 	Screen: {
@@ -49,13 +58,18 @@ export const Description = Schema.TaggedUnion({
 		actions: Schema.Array(Offered),
 		filters: Names,
 		lenses: Names,
-		metrics: Names
+		metrics: Names,
+		records: Schema.NullOr(Listed)
 	},
 	Answered: {
 		...place,
 		response: Response,
 		changed: Schema.Array(
-			Schema.Struct({ ...Refers.fields, values: Schema.Record(Schema.String, Schema.Json) })
+			Schema.Struct({
+				...Refers.fields,
+				how: Schema.Literals(['created', 'changed', 'removed']),
+				values: Schema.Record(Schema.String, Schema.Json)
+			})
 		)
 	},
 	Refused: { ...place, reason: Name }
@@ -68,7 +82,9 @@ export interface ScreenCase<R extends AnyResource> extends Viewed<
 > {
 	readonly on: 'list' | 'detail' | AnyAction;
 	readonly available?: { readonly [action in string]?: Availability };
-	readonly choices?: { readonly [field in string]?: readonly string[] };
+	readonly choices?: { readonly [field in string]?: Choices };
+	readonly records?: typeof Listed.Type;
+	readonly withheld?: readonly string[];
 }
 
 const placedIn = ({ sections }: AnyAction, id: string) =>
@@ -77,14 +93,17 @@ const placedIn = ({ sections }: AnyAction, id: string) =>
 export const screenOf = <R extends AnyResource>(
 	panel: AnyPanel,
 	resource: R,
-	{ on, person, values, available = {}, choices = {} }: ScreenCase<R>
+	{ on, person, values, available = {}, choices = {}, records, withheld = [] }: ScreenCase<R>
 ): Description => {
 	const seen = seenBy(resource, person);
 	const read = (id: string) => fieldOf(id, resource.schema.fields[id] ?? Schema.Never);
 
 	const show = (field: Field, placement: string, open: boolean) => {
-		const access = accessOf(resource, field.id as FieldOf<R['schema']>, { person, values });
 		const { id, title, kind, relation } = field;
+		const access = withheld.includes(id)
+			? 'hidden'
+			: accessOf(resource, id as FieldOf<R['schema']>, { person, values });
+		const asked = open ? choices[id] : undefined;
 		return access === 'hidden'
 			? []
 			: [
@@ -98,7 +117,8 @@ export const screenOf = <R extends AnyResource>(
 						sortable: on === 'list' && seen.sorts.includes(id),
 						relation:
 							panel.resources.find(({ schema }) => schema === relation)?.resourceName ?? null,
-						choices: open ? (choices[id] ?? field.choices) : []
+						choices: open ? (asked?.entries.map(({ id }) => id) ?? field.choices) : [],
+						allChoices: asked?.complete ?? true
 					}
 				];
 	};
@@ -114,7 +134,7 @@ export const screenOf = <R extends AnyResource>(
 		} as const;
 	};
 
-	const place = { resource: resource.resourceName, name: null, lenses: [] };
+	const place = { resource: resource.resourceName, name: null, lenses: [], records: null };
 	if (on === 'list')
 		return Description.cases.Screen.make({
 			...place,
@@ -122,7 +142,8 @@ export const screenOf = <R extends AnyResource>(
 			fields: resource.list.flatMap((id) => show(read(id), 'column', false)),
 			actions: actionsOf(resource).map(offered),
 			filters: seen.filters,
-			metrics: resource.metrics.map(({ metricName }) => metricName)
+			metrics: resource.metrics.map(({ metricName }) => metricName),
+			records: records ?? null
 		});
 	if (on === 'detail')
 		return Description.cases.Screen.make({

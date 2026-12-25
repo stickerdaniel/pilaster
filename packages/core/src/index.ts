@@ -1,11 +1,11 @@
 export {
+	Access,
 	accessOf,
 	answersAfter,
 	hiddenIn,
 	mayHide,
 	seenBy,
 	strictest,
-	type Access,
 	type Rule
 } from './access.ts';
 export {
@@ -51,7 +51,7 @@ export {
 	type AvailableOn
 } from './availability.ts';
 export { refuse, type Mistake } from './declare.ts';
-export { Description, Response, screenOf, type ScreenCase } from './description.ts';
+export { Description, Place, Response, screenOf, type ScreenCase } from './description.ts';
 export { fieldOf, hasDefault, initialOf, typeFor, type Field } from './field.ts';
 export type { Kind, Size, Variant } from './kind.ts';
 export { Metric } from './metric.ts';

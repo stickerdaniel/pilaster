@@ -8,5 +8,9 @@
 	},
 	"scripts": {
 		"types": "tsc -p tsconfig.json"
+	},
+	"dependencies": {
+		"@admin-panel/core": "workspace:*",
+		"effect": "4.2.1"
 	}
 }
