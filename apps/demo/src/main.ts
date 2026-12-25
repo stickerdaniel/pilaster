@@ -2,8 +2,15 @@ import * as Effect from 'effect/Effect';
 import * as FetchHttpClient from 'effect/http/FetchHttpClient';
 import * as Layer from 'effect/Layer';
 import * as KeyValueStore from 'effect/persistence/KeyValueStore';
-import { BrowserHost, BrowserRouter } from 'effect/ui/html';
-import { focusHeadings, openRows, rememberScroll, SessionGate, sessionNow } from '#repo/ui';
+import { BrowserHost } from 'effect/ui/html';
+import {
+	browserRouter,
+	focusHeadings,
+	openRows,
+	rememberScroll,
+	SessionGate,
+	sessionNow
+} from '#repo/ui';
 import './app.css';
 import { ApiUrl } from './connection.ts';
 import { AppRoute, DemoPages, DemoSessions, printShapes } from './pages.ts';
@@ -28,7 +35,7 @@ Layer.mergeAll(
 	Layer.provide(DemoPages),
 	Layer.provide(DemoSessions.pipe(Layer.provide(KeyValueStore.layerStorage(() => sessionStorage)))),
 	Layer.provide([
-		BrowserRouter.layer({ routes: AppRoute, scroll: false }),
+		browserRouter({ routes: AppRoute }),
 		FetchHttpClient.layer,
 		KeyValueStore.layerStorage(() => localStorage),
 		Layer.succeed(ApiUrl, `${location.origin}/api`)

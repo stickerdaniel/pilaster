@@ -171,8 +171,7 @@ const buildQueries = <R extends Admin.AnyResource>(resource: R) => {
 			Admin.ListFailure<R>,
 			unknown
 		>,
-		...fresh,
-		idleTimeToLive: '1 second'
+		...fresh
 	}) {}
 
 	class CountRecords extends Query.Service<CountRecords>()(`${name}/CountRecords`, {

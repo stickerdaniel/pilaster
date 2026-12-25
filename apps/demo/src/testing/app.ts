@@ -132,7 +132,7 @@ export const visit = Effect.fn(function* (
 				),
 				Layer.provideMerge(
 					Layer.mergeAll(
-						Router.memory({ routes: AppRoute, history }),
+						Router.memory({ routes: AppRoute, history, restore: false }),
 						Layer.succeed(ApiUrl, api),
 						observedHttpClient((used) => {
 							cache = used;
@@ -227,7 +227,15 @@ export const visit = Effect.fn(function* (
 			sent.filter((request) => request.tag === tag).map(({ commandId }) => commandId),
 		setVisible: (visible: boolean) => inApp(TestHost.setVisible(visible)),
 		wait: (
-			duration: '1 millis' | '250 millis' | '299 millis' | '300 millis' | '1 second' | '2 seconds'
+			duration:
+				| '1 millis'
+				| '250 millis'
+				| '299 millis'
+				| '300 millis'
+				| '1 second'
+				| '2 seconds'
+				| '10 minutes'
+				| '1 hour'
 		) => Effect.andThen(inApp(TestClock.adjust(duration)), settled)
 	};
 });

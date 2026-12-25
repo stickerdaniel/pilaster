@@ -77,8 +77,7 @@ export const appOf = (
 			turn: Schema.Int,
 			jumps: Schema.Int,
 			held: Schema.Boolean,
-			closing: Schema.Boolean,
-			restored: Schema.Boolean
+			closing: Schema.Boolean
 		}),
 		asked: Schema.NullOr(Asked),
 		saved: Schema.Array(SavedChange),
@@ -126,8 +125,7 @@ export const appOf = (
 						turn: model.form.turn + 1,
 						jumps: model.form.jumps + (opensForm(model.place.route) ? 1 : 0),
 						held: false,
-						closing: false,
-						restored: false
+						closing: false
 					}
 				: { ...model.form, closing: false },
 			asked: samePage(trail.page, model.page) && !isForm ? model.asked : closed(model.asked)
@@ -153,11 +151,7 @@ export const appOf = (
 			AsyncResult.value(results[`available ${resourceIn(route)}`] as AvailableResult)
 		);
 
-	const verdictOn = (
-		results: Results,
-		route: RouteValue,
-		{ restored }: AppModel['form']
-	): 'allowed' | 'refused' | undefined => {
+	const verdictOn = (results: Results, route: RouteValue): 'allowed' | 'refused' | undefined => {
 		const kit = deskAt(route)?.kit;
 		if (!kit || !opensForm(route)) return undefined;
 		const row = foundAt(results, route);
@@ -165,7 +159,6 @@ export const appOf = (
 		const result: AsyncResult.AsyncResult<object | null, { readonly _tag: string }> = row
 			? row.result
 			: alone;
-		if (restored && result.waiting) return undefined;
 		if (refusalIn(result)) return 'refused';
 		const answer = Option.getOrUndefined(AsyncResult.value(result));
 		if (answer === undefined) return undefined;
@@ -178,7 +171,7 @@ export const appOf = (
 		opensForm(route) &&
 		next === null &&
 		!form.closing &&
-		(form.held || (!form.restored && verdictOn(results, route, form) === 'allowed'));
+		(form.held || verdictOn(results, route) === 'allowed');
 
 	const formTitle = (route: RouteValue, results: Results, person: string) => {
 		const kit = deskAt(route)?.kit;
@@ -235,7 +228,6 @@ export const appOf = (
 		props: SignedInApp.props,
 		model: AppModel,
 		message: AppMessage,
-		restore: (model) => ({ ...model, form: { ...model.form, held: false, restored: true } }),
 		queries
 	}).make({
 		init: ($) => {
@@ -245,7 +237,7 @@ export const appOf = (
 				...navigation.start({ route, index }, person),
 				next: null,
 				slow: false,
-				form: { turn: 1, jumps: 0, held: false, closing: false, restored: false },
+				form: { turn: 1, jumps: 0, held: false, closing: false },
 				asked: null,
 				saved: [],
 				landings: 0,
@@ -339,7 +331,7 @@ export const appOf = (
 			}
 		},
 		subscriptions: ({ model: { place, next, slow, form }, queries, props: { person } }) => {
-			const verdict = !next && !form.held && !form.closing && verdictOn(queries, place.route, form);
+			const verdict = !next && !form.held && !form.closing && verdictOn(queries, place.route);
 			const found = foundAt(queries, place.route)?.found;
 			const spot = recordIn(place.route);
 			return [

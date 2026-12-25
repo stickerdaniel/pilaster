@@ -188,7 +188,6 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		}),
 		message: ListMessage,
 		events: PageEvents,
-		restore: () => ({ typing: null, acted: null }),
 		queries: {
 			page: {
 				query: queries.ReadPage,
@@ -201,8 +200,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			},
 			neighbours: {
 				queryMany: queries.ReadPage,
-				args: ({ props, queries }) => neighboursOf(props, queries.page),
-				restore: false
+				args: ({ props, queries }) => neighboursOf(props, queries.page)
 			},
 			total: {
 				query: queries.CountRecords,

@@ -446,7 +446,7 @@ test('a session that ends between the save and its read leaves nothing for anoth
 		})
 	));
 
-test('a sign-out leaves nothing of the person in the store and the history', () =>
+test('a sign-out leaves nothing of the person in the store, and the history keeps bare addresses', () =>
 	run(
 		Effect.gen(function* () {
 			const { url, endSessionsOf } = yield* startDemo(some);
@@ -484,7 +484,13 @@ test('a sign-out leaves nothing of the person in the store and the history', () 
 			yield* session.answered;
 			expect(yield* kept).not.toMatch(/quillfeather|ashdown|signed-in\/12/);
 			const page = `/bookings/${idsOf('12')[0]}`;
-			expect(session.history.entries()).toEqual(['/bookings', page, '/bookings', '/bookings']);
+			expect(session.history.entries()).toEqual([search, page, '/bookings']);
+			for (const back of [0, -1, -1]) {
+				session.history.go(back);
+				yield* session.answered;
+				const { state } = session.history.current();
+				expect(state).toEqual({ 'effect/ui': { index: session.history.index() } });
+			}
 
 			yield* session.follow('/bookings?search=ashdown');
 			yield* session.answered;
@@ -493,8 +499,25 @@ test('a sign-out leaves nothing of the person in the store and the history', () 
 			yield* session.answered;
 			yield* session.expect(signIn).toExist();
 			expect(yield* store.keys).toEqual([]);
-			expect(session.history.entries().join(' ')).not.toContain('search');
+			expect(session.history.current().url).toBe('/bookings');
 		}).pipe(Effect.provide(KeyValueStore.layerMemory))
+	));
+
+test('a sign-in at the address of the sign-out holds and opens the start page', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const reloaded = yield* visit(url, { person: null, url: '/sign-out' });
+			yield* reloaded.expect(signIn).toExist();
+			expect(reloaded.history.current().url).toBe('/bookings');
+
+			const session = yield* visit(url, { person: null, url: '/bookings/2' });
+			yield* session.follow('/sign-out');
+			yield* chooseAndEnter(session, '4');
+			yield* session.expect(signIn).toBeAbsent();
+			expect(session.history.current().url).toBe('/bookings');
+			expect(session.codes()).toHaveLength(8);
+		})
 	));
 
 test('a sign-out that comes late leaves the next person signed in', () =>
@@ -524,6 +547,35 @@ test('a sign-out that comes late leaves the next person signed in', () =>
 			)
 		)
 	));
+
+test('a page that never lets go holds the next sign-in for a second at most', () => {
+	const stuck = Layer.effect(
+		Router.Router,
+		Effect.map(Router.Router, (router) => ({ ...router, blocked: () => true }))
+	);
+	return run(
+		Effect.gen(function* () {
+			const sessions = yield* Sessions;
+			yield* sessions.signIn({ person: '12', token: 'first' });
+			yield* sessions.signIn({ person: '9', token: 'second' }).pipe(Effect.timeout('5 seconds'));
+			const { session } = yield* SubscriptionRef.get(sessions.state);
+			expect(session?.person).toBe('9');
+		}).pipe(
+			Effect.provide(
+				DemoSessions.pipe(
+					Layer.provide([
+						KeyValueStore.layerMemory,
+						stuck.pipe(
+							Layer.provide(
+								Router.memory({ routes: AppRoute, history: Router.memoryHistory('/bookings') })
+							)
+						)
+					])
+				)
+			)
+		)
+	);
+});
 
 test('a person who signs in removes what others of this browser have kept', () =>
 	run(

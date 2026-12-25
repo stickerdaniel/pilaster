@@ -1,8 +1,9 @@
 import * as Effect from 'effect/Effect';
+import * as Queue from 'effect/Queue';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import * as SubscriptionRef from 'effect/SubscriptionRef';
-import { Command, Feature, Head, Router, Subscription, UiSchema } from 'effect/ui';
+import { Command, Feature, Head, Query, Router, Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { AlertDialog, DialogContent } from '#repo/components';
 import { Sessions, SignInTexts } from './sessions.ts';
@@ -46,6 +47,19 @@ export class SignOut extends Command.Service<SignOut>()('ui/SignOut', {
 	);
 }
 
+const returns = Stream.callback<void>((queue) =>
+	Effect.flatMap(Query.Visibility, ({ subscribe }) =>
+		Effect.acquireRelease(
+			Effect.sync(() =>
+				subscribe((visible) => {
+					if (visible) Queue.offerUnsafe(queue, undefined);
+				})
+			),
+			(release) => Effect.sync(release)
+		)
+	)
+);
+
 const GateMessage = UiSchema.TaggedEnum({ Changed: { now: Now } });
 
 const Asked = Schema.Struct({ person: Schema.NullOr(Schema.String), turn: Schema.Int });
@@ -69,6 +83,13 @@ export const SessionGate = Html.component({
 		})
 	},
 	subscriptions: () => [
+		Subscription.make('store', [], () =>
+			Stream.unwrap(
+				Effect.map(Sessions, ({ followStore }) =>
+					Stream.drain(Stream.mapEffect(returns, () => followStore))
+				)
+			)
+		),
 		Subscription.make('session', [], () =>
 			Stream.unwrap(
 				Effect.map(Sessions, ({ state }) =>

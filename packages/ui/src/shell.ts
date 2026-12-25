@@ -53,8 +53,7 @@ export const Shell = Html.component({
 	}),
 	model: Schema.Struct({ sidebar: Schema.Boolean, sheet: Schema.Boolean }),
 	message: ShellMessage,
-	slots: ['content', 'panel'],
-	restore: ({ sidebar }) => ({ sidebar, sheet: false })
+	slots: ['content', 'panel']
 }).make({
 	init: () => ({ sidebar: true, sheet: false }),
 	update: {

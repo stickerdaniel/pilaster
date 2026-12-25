@@ -1,5 +1,6 @@
 export * from '#repo/components';
 export { Run } from './action/run.ts';
+export { browserRouter } from './browser-router.ts';
 export { focusHeadings } from './focus.ts';
 export { PageEvents } from './pages/kit.ts';
 export { ListProps } from './pages/list-page.ts';

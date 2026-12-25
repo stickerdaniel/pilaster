@@ -119,56 +119,85 @@ test('a reload opens no form for a booking that is gone, and one for a booking t
 	await expect(forms(page)).toHaveCount(0);
 });
 
-test('an entry of the history stores the rows of its page and none of the next', async ({
-	page,
-	start
-}) => {
-	await open(page, await start(set));
-	const [shown, ahead] = [set.bookings[0]?.code ?? '', set.bookings[25]?.code ?? ''];
-	await page.getByRole('link', { name: shown, exact: true }).click();
-	await expect(heading(page)).toHaveText(shown);
-	await page.goBack();
-	await expect(page.getByRole('link', { name: shown, exact: true })).toBeVisible();
-	const stored = await page.evaluate(() => JSON.stringify(history.state));
-	expect(stored).toContain(`"${shown}"`);
-	expect(stored).not.toContain(`"${ahead}"`);
-});
+const walk = (page: Page, rounds: number) =>
+	page.evaluate(async (rounds) => {
+		const links = [...document.querySelectorAll<HTMLElement>('nav[aria-label=Menu] a')];
+		for (let step = 0; step < rounds * links.length; step += 1) {
+			const link = links.at((step + 1) % links.length);
+			link?.click();
+			while (document.querySelector('h1')?.textContent !== link?.textContent)
+				await new Promise(requestAnimationFrame);
+		}
+	}, rounds);
 
-test('after a sign-out the browser stores nothing of the person', async ({ page, start }) => {
-	const stored = () =>
-		page.evaluate(() =>
-			JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state, location.href])
-		);
-	await open(page, await start(few), { path: '/bookings?search=ashdown' });
-	await expect(page.locator('tbody a').first()).toHaveText(first?.code ?? '');
-	await editFromList(page, first?.code ?? '');
-	await sidebar(page, 'Bookings').click();
-	await expect(heading(page)).toHaveText('Bookings');
-	await page.waitForTimeout(1500);
-	expect(await stored()).toContain('ashdown');
-	await page.goBack();
-	expect(await stored()).toContain(first?.code);
-	await page.goForward();
-	await page.getByRole('link', { name: 'Sign out' }).click();
-	const signIn = page.getByRole('alertdialog', { name: 'Sign in' });
-	const index = () => page.evaluate(() => history.state['effect/ui'].index);
-	await expect(signIn.getByRole('combobox', { name: 'Person' })).toBeFocused();
-	await expect(page).toHaveURL(/\/bookings$/);
-	await expect.poll(index).toBe(4);
-	await page.reload();
-	await expect(signIn).toBeVisible();
-	const entries = [await stored()];
-	for (const left of [3, 2, 1, 0]) {
-		await page.goBack();
-		await expect.poll(index).toBe(left);
+const goesBack = async (page: Page) => {
+	const from = await page.evaluate(() => {
+		setTimeout(() => history.back());
+		return JSON.stringify(history.state);
+	});
+	const arrived = page.waitForFunction(
+		(from) =>
+			history.state !== null &&
+			JSON.stringify(history.state) !== from &&
+			document.querySelector('h1') !== null,
+		from,
+		{ timeout: 3000 }
+	);
+	return arrived.then(
+		() => true,
+		() => false
+	);
+};
+
+for (const reloaded of [false, true])
+	test(`after 60 moves and a sign-out${reloaded ? ' that a reload cuts short' : ''}, the next person starts at once and finds nothing of the first`, async ({
+		page,
+		start
+	}) => {
+		test.setTimeout(120_000);
+		const [leaver, next] = ['4', '9'].map((id) => set.persons.find((person) => person.id === id));
+		const others = few.bookings.filter(({ personId }) => personId !== next?.id);
+		const secrets = [leaver?.name ?? '', ...others.flatMap(({ code, reason }) => [code, reason])];
+		const left = async () => {
+			const kept = await page.evaluate(() =>
+				JSON.stringify([
+					history.state,
+					{ ...localStorage },
+					{ ...sessionStorage },
+					document.body.innerText,
+					document.title
+				])
+			);
+			return secrets.filter((secret) => secret !== '' && kept.includes(secret));
+		};
+		await open(page, await start(few), { person: leaver?.id ?? '' });
+		await expect(page.locator('tbody a').first()).toHaveText(first?.code ?? '');
+		await walk(page, 28);
+		await editFromList(page, first?.code ?? '');
+		await sidebar(page, 'Bookings').click();
+		await page.getByLabel('Search bookings').fill('ashdown');
+		await expect(page).toHaveURL(/search=ashdown/);
+		await expect(page.locator('tbody a').first()).toBeVisible();
+		expect(await left()).toContain(leaver?.name);
+
+		await page.evaluate((reloaded) => {
+			document.querySelector<HTMLElement>('a[href="/sign-out"]')?.click();
+			if (reloaded) location.reload();
+		}, reloaded);
+		const signIn = page.getByRole('alertdialog', { name: 'Sign in' });
 		await expect(signIn).toBeVisible();
-		entries.push(await stored());
-	}
-	for (const entry of entries) {
-		const [local, session, state, href] = JSON.parse(entry);
-		expect([local, state['effect/ui'].snapshot ?? {}]).toEqual([{}, {}]);
-		expect(Object.keys(session)).toEqual(['opened']);
-		expect(new URL(href).search).toBe('');
-	}
-	expect(entries.map((entry) => JSON.parse(entry)[2]['effect/ui'].index)).toEqual([4, 3, 2, 1, 0]);
-});
+		await expect(page).toHaveURL(/\/bookings$/);
+		expect(await left()).toEqual([]);
+		await signIn.getByRole('combobox', { name: 'Person' }).click();
+		await page.getByRole('option', { name: next?.name ?? '' }).click();
+		await button(page, `Sign in as ${next?.name}`).click();
+		await expect(heading(page)).toHaveText('Bookings', { timeout: 2000 });
+		await expect(signIn).toHaveCount(0);
+
+		let seen = 1;
+		while (await goesBack(page)) {
+			seen += 1;
+			expect({ seen, left: await left() }).toEqual({ seen, left: [] });
+		}
+		expect(seen).toBeGreaterThan(45);
+	});
