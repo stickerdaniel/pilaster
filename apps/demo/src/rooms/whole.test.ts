@@ -343,3 +343,77 @@ test('a new room goes out without a hidden value that may stay empty', () =>
 		yield* session.answered;
 		expect(session.inputs('AddRoom')).toMatchObject([{ name: 'Attic', capacity: 4, rate: null }]);
 	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('an open field that nobody touched shows and sends the newest value', () =>
+	Effect.gen(function* () {
+		const { url, client } = yield* startDemo(few);
+		const session = yield* app.visit(url, { person: '4', url: '/rooms/2/edit' });
+		yield* session.answered;
+		yield* session.streamed;
+		yield* session.type(notes, 'Mind your head.');
+		yield* client.ChangeRoom({ roomId: '2', changes: { capacity: 33 } });
+		yield* session.streamed;
+		yield* session.streamed;
+		yield* session.expect(capacity).toHaveValue('33');
+		yield* session.expect(notes).toHaveValue('Mind your head.');
+		yield* session.click(app.button('Save'));
+		yield* session.answered;
+		expect(session.inputs('AddRoom')).toEqual([
+			{
+				roomId: '2',
+				...Struct.omit(room, ['id', 'status']),
+				capacity: 33,
+				notes: 'Mind your head.'
+			}
+		]);
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test.each([
+	['Name', 'name', name],
+	['Notes', 'notes', notes]
+])('a %s that can be set once is open while the person types it', (_, field, input) =>
+	Effect.gen(function* () {
+		setsRoom({ [field]: ({ values }: Seen) => (values[field as 'name'] ? 'readOnly' : 'open') });
+		const { url } = yield* startDemo(few);
+		const session = yield* app.visit(url, { person: '4', url: '/rooms/new' });
+		yield* session.answered;
+		yield* session.type(name, 'A');
+		yield* session.type(name, 'Attic');
+		yield* session.type(capacity, '4');
+		yield* session.type(notes, 'A');
+		yield* session.type(notes, 'A long text');
+		yield* session.expect(input).toHaveAttribute('readonly', false);
+		yield* session.click(app.button('Create room'));
+		yield* session.answered;
+		expect(session.inputs('AddRoom')).toMatchObject([
+			{ name: 'Attic', capacity: 4, notes: 'A long text' }
+		]);
+	}).pipe(Effect.scoped, Effect.runPromise)
+);
+
+test('a text that another input locks stays, and the form says that it will not be saved', () =>
+	Effect.gen(function* () {
+		setsRoom({ notes: ({ values }: Seen) => (values.icom ? 'readOnly' : 'open') });
+		const { url } = yield* startDemo(few);
+		const session = yield* app.visit(url, { person: '4', url: '/rooms/new' });
+		const lockedNotes = HtmlLocator.label('Notes');
+		const warning = Locator.text('You can no longer change this. It will not be saved.');
+		yield* session.answered;
+		yield* session.type(name, 'Attic');
+		yield* session.type(capacity, '4');
+		yield* session.type(notes, 'A long text');
+		yield* session.click(intercom);
+		yield* session.expect(lockedNotes).toHaveValue('A long text');
+		yield* session.expect(lockedNotes).toHaveAttribute('readonly', '');
+		yield* session.expect(warning).toExist();
+		yield* session.click(intercom);
+		yield* session.expect(notes).toHaveValue('A long text');
+		yield* session.expect(warning).toBeAbsent();
+		yield* session.click(intercom);
+		yield* session.click(app.button('Create room'));
+		yield* session.answered;
+		expect(session.inputs('AddRoom')).toEqual([]);
+		yield* session.click(app.button('Create room'));
+		yield* session.answered;
+		expect(session.inputs('AddRoom')).toMatchObject([{ name: 'Attic', icom: true, notes: '' }]);
+	}).pipe(Effect.scoped, Effect.runPromise));

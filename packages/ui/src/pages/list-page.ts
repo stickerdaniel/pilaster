@@ -13,7 +13,7 @@ import {
 	type AnyResource,
 	type AvailableAlone
 } from '#repo/core';
-import { changesAfter, isBehind } from '../action/changes.ts';
+import { changesAfter } from '../action/changes.ts';
 import { FocusIfLost } from '../focus.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 import {
@@ -27,7 +27,7 @@ import {
 	type Sort
 } from '../table/paged-table.ts';
 import { AnyRow, labelsOf, PageEvents, valuesOf, type Kit } from './kit.ts';
-import { BLOCKED, HEADING, itemOf, message } from './parts.ts';
+import { BLOCKED, HEADING, itemOf, message, noticeOn } from './parts.ts';
 import { RouteValue, type AnyRoutes } from './routes.ts';
 import { applySaved, SavedChange } from './saved.ts';
 
@@ -102,12 +102,6 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				return now ? [{ ...now, id: now.record.id }] : [];
 			})
 		}));
-	};
-
-	const noticeOn = (result: PageResult, saved: readonly SavedChange[]) => {
-		if (isBehind(saved, result)) return 'Saved. The list is not up to date yet.';
-		const isOld = AsyncResult.isFailure(result) && Option.isSome(AsyncResult.value(result));
-		return isOld && !refusalIn(result) ? 'The list may not be up to date. Trying again.' : '';
 	};
 
 	const rowAfter = (
@@ -344,7 +338,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 										onPress: ListMessage.ClearedFilters()
 									}).children(Icon(h, XIcon), 'Clear')
 							),
-						notice: noticeOn(h.queries.page, saved),
+						notice: noticeOn('The list', h.queries.page, saved),
 						failure: refusal && `The server refuses this list of ${noun.other}.`,
 						href: ({ id }) => kit.recordHref(id),
 						toolbar: [

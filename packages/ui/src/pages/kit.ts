@@ -105,48 +105,65 @@ export const kitOf = (setup: Setup, resource: AnyResource) => {
 	};
 
 	const isWhole = Schema.is(Schema.toType(schema));
-	const isRecord = (value: object) => {
+	const hasFieldsOnly = (value: object) => {
 		const keys = Object.keys(value);
 		return isWhole(value) || (keys.length > 0 && keys.every((key) => key in schema.fields));
 	};
-	const recordsIn = (value: unknown, above: readonly unknown[] = []): readonly object[] => {
+	const fits = (id: string, value: unknown) =>
+		Schema.is(Schema.toType(schema.fields[id] ?? Schema.Never))(value);
+	const isRecord = (value: object) =>
+		isWhole(value) ||
+		('id' in value &&
+			hasFieldsOnly(value) &&
+			Object.entries(value).every(([id, each]) => fits(id, each)));
+	const objectsIn = (
+		value: unknown,
+		isWanted: (value: object) => boolean,
+		above: readonly unknown[] = []
+	): readonly object[] => {
 		if (typeof value !== 'object' || value === null || above.includes(value)) return [];
-		const inner = Object.values(value).flatMap((each) => recordsIn(each, [...above, value]));
-		return isRecord(value) ? [value, ...inner] : inner;
+		const inner = Object.values(value).flatMap((each) =>
+			objectsIn(each, isWanted, [...above, value])
+		);
+		return isWanted(value) ? [value, ...inner] : inner;
 	};
 
 	const veilOf = (person: string, states: readonly State[], refusal?: object) => {
 		const last = states.at(-1);
-		const told = recordsIn(refusal).map((record) => ({
+		const told = objectsIn(refusal, isRecord).map((record) => ({
 			record: { ...last?.record, ...record },
 			withheld: last?.withheld
 		}));
 		const known = [...states, ...told];
 		const words = new Map(
 			Object.keys(resource.access)
-				.filter((id) => known.some(
+				.filter((id) =>
+					known.some(
 						({ record, withheld }) => access(id, person, valuesOf(record), withheld) === 'hidden'
-					))
+					)
+				)
 				.map((id) => [id, withArticle(field(id).title.toLowerCase())])
 		);
 		let lacks = false;
 		const over = <Value>(value: Value): Value => {
-			if (recordsIn(value).length === 0) return value;
+			if (objectsIn(value, hasFieldsOnly).length === 0) return value;
 			if (Array.isArray(value)) return value.map(over) as Value;
 			const seen = Object.create(Object.getPrototypeOf(value));
+			for (const [key, own] of Object.entries(Object.getOwnPropertyDescriptors(value)))
+				Object.defineProperty(seen, key, { ...own, configurable: true });
 			for (const [key, inner] of Object.entries(value as object))
 				Object.defineProperty(seen, key, {
 					value: over(inner),
 					enumerable: true,
 					configurable: true
 				});
-			if (!isRecord(value as object)) return seen;
+			if (!hasFieldsOnly(value as object)) return seen;
 			for (const [id, word] of words) {
-				const fits = Schema.is(Schema.toType(field(id).schema))(word);
+				const isText = fits(id, word);
 				Object.defineProperty(seen, id, {
 					get: () => {
-						if (!fits) lacks = true;
-						return fits ? word : undefined;
+						if (!isText) lacks = true;
+						return isText ? word : undefined;
 					}
 				});
 			}

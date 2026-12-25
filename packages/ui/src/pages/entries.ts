@@ -59,11 +59,20 @@ const valuesIn = (entries: readonly Entry[], drafts: Drafts, record: object | nu
 	...Object.fromEntries(entries.map((entry) => [entry.field.id, parsed(entry, drafts)]))
 });
 
-const accessTo = (kit: Kit, entries: readonly Entry[], person: string, states: readonly State[]) =>
+const accessTo = (
+	kit: Kit,
+	entries: readonly Entry[],
+	person: string,
+	statesFor: (entry: Entry) => readonly State[]
+) =>
 	new Map(
-		entries.map(({ field: { id }, asked }) => {
+		entries.map((entry) => {
+			const { asked, field } = entry;
+			const { id } = field;
 			const access = strictest(
-				states.map(({ record, withheld }) => kit.accessOf(id, person, valuesOf(record), withheld))
+				statesFor(entry).map(({ record, withheld }) =>
+					kit.accessOf(id, person, valuesOf(record), withheld)
+				)
 			);
 			return [id, access === 'open' && !asked ? 'readOnly' : access];
 		})
@@ -78,19 +87,28 @@ export const accessIn = (
 	row: State | null,
 	newest: State | null
 ) => {
-	const typed = { record: valuesIn(entries, drafts, row?.record ?? null) };
+	const typed = valuesIn(entries, drafts, row?.record ?? null);
+	const typedElsewhere = ({ field }: Entry): State => ({
+		record: {
+			...typed,
+			[field.id]: row ? valuesOf(row.record)[field.id] : field.parse(field.empty)
+		}
+	});
 	const stored = [row, newest].flatMap((state) => state ?? []);
 	return {
-		newest: accessTo(kit, entries, person, [newest ?? typed]),
-		now: accessTo(kit, entries, person, [...stored, typed])
+		newest: accessTo(kit, entries, person, (entry) => [newest ?? typedElsewhere(entry)]),
+		now: accessTo(kit, entries, person, (entry) => [...stored, typedElsewhere(entry)])
 	};
 };
 
 export const openIn = (entries: readonly Entry[], access: Access) =>
 	entries.filter(({ field: { id } }) => access.get(id) === 'open');
 
-export const changedIn = (entries: readonly Entry[], drafts: Drafts, before: Drafts) =>
-	entries.flatMap(({ field: { id } }) => (drafts[id] === before[id] ? [] : [id]));
+export const changedIn = (
+	entries: readonly Entry[],
+	drafts: Drafts,
+	before: Readonly<Record<string, string | undefined>>
+) => entries.flatMap(({ field: { id } }) => (drafts[id] === before[id] ? [] : [id]));
 
 const missing = ({ kind, title }: AnyBoundField) =>
 	kind === 'choice' || kind === 'relation'
@@ -159,7 +177,15 @@ export const mayComeIn = (kit: Kit, entries: readonly Entry[], person: string) =
 	const asked = entries.filter(({ asked }) => asked);
 	const after = (typed: readonly string[]): readonly string[] => {
 		const answers = new Map(
-			asked.map(({ field: { id } }) => [id, kit.answersAfter(id, person, values, typed)])
+			asked.map(({ field: { id } }) => [
+				id,
+				kit.answersAfter(
+					id,
+					person,
+					values,
+					typed.filter((other) => other !== id)
+				)
+			])
 		);
 		const open = [...answers].flatMap(([id, found]) => (found.includes('open') ? [id] : []));
 		if (open.length > typed.length) return after(open);

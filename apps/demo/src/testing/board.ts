@@ -1,0 +1,159 @@
+import * as Domain from '@alchemy.run/domain';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
+import * as Schema from 'effect/Schema';
+import * as Admin from '#repo/core';
+import { fieldTypes } from '#repo/fields';
+import { connect, RecordMissing, RecordStore, snapshotOf } from '#repo/source-domain';
+import { Caller, pagesOf, queriesOf } from '#repo/ui';
+import { ActingPerson, carry, holds, MayOpenRooms } from '../acting.ts';
+import { GuardsLive, Sessions } from '../acting-live.ts';
+import { personWith } from '../ChoosePerson.ts';
+import { Records } from '../records.ts';
+import { Tables } from '../tables.ts';
+import { visit } from './app.ts';
+
+const Place = Schema.Struct({
+	id: Schema.String.check(Schema.isPattern(/^[a-z]+$/)),
+	name: Schema.String,
+	secret: Schema.Boolean
+});
+
+class PlaceRecord extends Records.Aggregate('Place', {
+	schema: Place,
+	right: MayOpenRooms,
+	sees: ({ role }) => (role === 'office' ? {} : { secret: false })
+}) {}
+
+class Places extends Records.Resource('Rooms', {
+	from: PlaceRecord,
+	right: MayOpenRooms,
+	noun: { one: 'place', other: 'places' },
+	title: 'name'
+}) {}
+
+const Task = Schema.Struct({
+	id: Schema.String,
+	title: Schema.String,
+	done: Schema.Boolean,
+	note: Schema.String,
+	hours: Schema.NullOr(Schema.Int),
+	placeId: Schema.NullOr(Schema.String).annotate({
+		admin: { relation: () => PlaceRecord.schema }
+	})
+});
+
+class TaskFinished extends Domain.Event('TaskFinished', snapshotOf(Task)) {}
+class TaskStuck extends Domain.Rejection('TaskStuck', {
+	message: Schema.String,
+	task: Schema.Struct({ id: Schema.String, title: Schema.String })
+}) {}
+class TooLong extends Domain.Rejection('TooLong', {
+	limits: Schema.Struct({ hours: Schema.Int })
+}) {}
+class Misspelled extends Domain.Rejection('Misspelled', {
+	errors: Schema.Struct({ title: Schema.Array(Schema.String) })
+}) {}
+
+export const refusal: { current: TaskStuck | TooLong | Misspelled } = {
+	current: new TooLong({ limits: { hours: 500 } })
+};
+export const refusals = {
+	stuck: new TaskStuck({ message: 'It waits for paint.', task: { id: 'paint', title: 'Paint' } }),
+	tooLong: new TooLong({ limits: { hours: 500 } }),
+	misspelled: new Misspelled({ errors: { title: ['Two words are wrong.'] } })
+};
+
+class FinishTask extends Domain.Command('FinishTask', {
+	middleware: [ActingPerson, MayOpenRooms],
+	input: { id: Schema.String },
+	events: [TaskFinished],
+	rejects: [RecordMissing, TaskStuck, TooLong, Misspelled]
+}) {}
+
+class TaskRecord extends Records.Aggregate('Task', {
+	schema: Task,
+	right: MayOpenRooms,
+	access: {
+		note: ({ values }) => (values.done ? 'readOnly' : 'open'),
+		hours: ({ values }) =>
+			values.title?.startsWith('VIP') || (values.hours ?? 0) > 20 ? 'hidden' : 'open'
+	},
+	commands: [FinishTask],
+	decide: { FinishTask: () => refusal.current }
+}) {}
+
+const Finish = Admin.Action('Finish', {
+	command: FinishTask,
+	right: MayOpenRooms,
+	on: TaskRecord.schema,
+	title: 'Finish',
+	submit: 'Finish task',
+	given: { id: 'id' },
+	refusals: {
+		TaskStuck: { text: ({ message }) => message },
+		TooLong: { text: ({ limits }) => `At most ${limits.hours} hours.` },
+		Misspelled: { text: ({ errors }) => errors.title.join(' ') }
+	}
+});
+
+class Tasks extends Records.Resource('Repairs', {
+	from: TaskRecord,
+	right: MayOpenRooms,
+	noun: { one: 'task', other: 'tasks' },
+	title: 'title',
+	actions: [Finish]
+}) {}
+
+class Board extends Domain.Model('Board', {
+	aggregates: [TaskRecord, PlaceRecord],
+	views: [...Tasks.views, ...Places.views],
+	projections: [Tasks.projection, Places.projection],
+	queries: [...Tasks.queries, ...Places.queries]
+}) {}
+class BoardApi extends Domain.Api('BoardApi', { model: Board }) {}
+class BoardAdmin extends Admin.Panel('BoardAdmin', {
+	serves: BoardApi,
+	resources: [Tasks, Places]
+}) {}
+
+const board = connect(BoardApi);
+
+const server = Board.layer(Layer.merge(Tasks.layer, Places.layer)).pipe(
+	Layer.provide(Domain.InMemory),
+	Layer.provideMerge(GuardsLive),
+	Layer.provideMerge(Layer.mergeAll(Tables.layer, Sessions.layer, RecordStore.layerMemory))
+);
+
+const OFFICE = '1';
+export const GUEST = '2';
+
+export const openBoard = Effect.gen(function* () {
+	const services = yield* Layer.build(server);
+	const { persons } = yield* Effect.provide(Tables, services);
+	persons.set(OFFICE, { id: OFFICE, name: 'Arlo Ashdown', role: 'office', teamIds: [] });
+	persons.set(GUEST, { id: GUEST, name: 'Bea Birch', role: 'reception', teamIds: [] });
+	const inProcess = BoardApi.layerClientInProcess.pipe(
+		Layer.provide(Layer.succeedContext(services))
+	);
+	const client = yield* Effect.provide(
+		BoardApi.clientInProcess,
+		Layer.merge(Layer.succeedContext(services), carry(Effect.succeed(`${OFFICE}:script`)))
+	);
+	const connected = Layer.provide(
+		board.layer,
+		Layer.unwrap(Effect.map(Caller, ({ token }) => inProcess.pipe(Layer.provide(carry(token)))))
+	);
+	const views = pagesOf(BoardAdmin, {
+		title: 'Board',
+		fieldTypes,
+		sources: Layer.mergeAll(
+			Layer.effect(queriesOf(Tasks).Source, board.source(Tasks)),
+			Layer.effect(queriesOf(Places).Source, board.source(Places))
+		).pipe(Layer.provide(connected)),
+		person: personWith,
+		holds,
+		account: ({ name }) => ({ name, detail: '' })
+	});
+	return { client, open: (url: string, person = OFFICE) => visit('', { url, person, views }) };
+});

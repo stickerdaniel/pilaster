@@ -1,94 +1,25 @@
-import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
-import * as Layer from 'effect/Layer';
-import * as Schema from 'effect/Schema';
 import { HtmlLocator } from 'effect/ui/html/testing';
+import { Locator } from 'effect/ui/testing';
 import { expect, test, vi } from 'vitest';
-import * as Admin from '#repo/core';
-import { fieldTypes } from '#repo/fields';
-import { connect, RecordStore } from '#repo/source-domain';
-import { Caller, pagesOf, queriesOf } from '#repo/ui';
-import { carry, holds, MayOpenRooms } from './acting.ts';
-import { GuardsLive, Sessions } from './acting-live.ts';
-import { personWith } from './ChoosePerson.ts';
-import { Records } from './records.ts';
-import { Tables } from './tables.ts';
-import { button, visit } from './testing/app.ts';
+import { button, surface } from './testing/app.ts';
+import { GUEST, openBoard, refusal, refusals } from './testing/board.ts';
 
 vi.setConfig({ testTimeout: 60_000 });
 
-const Task = Schema.Struct({
-	id: Schema.String,
-	title: Schema.String,
-	done: Schema.Boolean,
-	note: Schema.String
-});
-
-class TaskRecord extends Records.Aggregate('Task', {
-	schema: Task,
-	right: MayOpenRooms,
-	access: { note: ({ values }) => (values.done ? 'readOnly' : 'open') }
-}) {}
-
-class Tasks extends Records.Resource('Repairs', {
-	from: TaskRecord,
-	right: MayOpenRooms,
-	title: 'title'
-}) {}
-
-class Board extends Domain.Model('Board', {
-	aggregates: [TaskRecord],
-	views: Tasks.views,
-	projections: [Tasks.projection],
-	queries: Tasks.queries
-}) {}
-class BoardApi extends Domain.Api('BoardApi', { model: Board }) {}
-class BoardAdmin extends Admin.Panel('BoardAdmin', { serves: BoardApi, resources: [Tasks] }) {}
-
-const board = connect(BoardApi);
-
-const server = Board.layer(Tasks.layer).pipe(
-	Layer.provide(Domain.InMemory),
-	Layer.provideMerge(GuardsLive),
-	Layer.provideMerge(Layer.mergeAll(Tables.layer, Sessions.layer, RecordStore.layerMemory))
-);
-
+const alert = HtmlLocator.role('alert');
 const note = HtmlLocator.label('Note');
 const openNote = HtmlLocator.label('Note (optional)');
 const done = HtmlLocator.role('checkbox', { name: 'Done' });
 
 test('an edit opens a field only when the stored and the typed values both do', () =>
 	Effect.gen(function* () {
-		const services = yield* Layer.build(server);
-		const { persons } = yield* Effect.provide(Tables, services);
-		persons.set('1', { id: '1', name: 'Arlo Ashdown', role: 'office', teamIds: [] });
-		const inProcess = BoardApi.layerClientInProcess.pipe(
-			Layer.provide(Layer.succeedContext(services))
-		);
-		const client = yield* Effect.provide(
-			BoardApi.clientInProcess,
-			Layer.merge(Layer.succeedContext(services), carry(Effect.succeed('1:script')))
-		);
+		const { client, open } = yield* openBoard;
 		yield* client.CreateTask({ id: 'paint', title: 'Paint', done: false, note: 'White' });
 		const stored = yield* client.UpdateTask({ id: 'paint', revision: 1, changes: { done: true } });
 		yield* client.TaskDetails({ id: 'paint' }, { atLeast: stored });
 
-		const views = pagesOf(BoardAdmin, {
-			title: 'Board',
-			fieldTypes,
-			sources: Layer.effect(queriesOf(Tasks).Source, board.source(Tasks)).pipe(
-				Layer.provide(board.layer),
-				Layer.provide(
-					Layer.unwrap(
-						Effect.map(Caller, ({ token }) => inProcess.pipe(Layer.provide(carry(token))))
-					)
-				)
-			),
-			person: personWith,
-			holds,
-			account: ({ name }) => ({ name, detail: '' })
-		});
-		const session = yield* visit('', { url: '/repairs/paint', views });
+		const session = yield* open('/repairs/paint');
 		const edit = Effect.andThen(session.click(button('Edit')), session.answered);
 		const save = Effect.andThen(session.click(button('Save')), session.answered);
 		yield* session.answered;
@@ -111,4 +42,61 @@ test('an edit opens a field only when the stored and the typed values both do', 
 		yield* save;
 		const found = yield* client.TaskDetails({ id: 'paint' });
 		expect(found?.record).toMatchObject({ done: false, note: 'Blue' });
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+const task = { id: 'paint', title: 'Paint', done: false, note: 'White', hours: 10 };
+
+test('their value for a reference that the person may not see brings no name of the old one', () =>
+	Effect.gen(function* () {
+		const { client, open } = yield* openBoard;
+		yield* client.CreatePlace({ id: 'lab', name: 'The lab', secret: false });
+		yield* client.CreatePlace({ id: 'attic', name: 'The attic', secret: false });
+		yield* client.CreatePlace({ id: 'vault', name: 'The vault', secret: true });
+		const made = yield* client.CreateTask({ ...task, placeId: 'lab' });
+		yield* client.TaskDetails({ id: 'paint' }, { atLeast: made });
+		const session = yield* open('/repairs/paint/edit', GUEST);
+		const place = HtmlLocator.role('combobox', { name: 'Place (optional)' });
+		yield* session.answered;
+		yield* session.expect(place).toHaveText('The lab');
+		yield* session.click(place);
+		yield* session.click(HtmlLocator.role('option', { name: 'The attic' }));
+		yield* client.UpdateTask({ id: 'paint', revision: 1, changes: { placeId: 'vault' } });
+		yield* session.click(button('Save'));
+		yield* session.answered;
+		yield* session.click(button('Use their value for place'));
+		yield* session.answered;
+		yield* session.expect(place).toHaveText('vault');
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test.each([
+	['a message beside a record', refusals.stuck, 'It waits for paint.'],
+	['a limit under the name of a field', refusals.tooLong, 'At most 500 hours.'],
+	['texts under the name of a field', refusals.misspelled, 'Two words are wrong.']
+])('a refusal with %s says its reason', (_, rejection, reason) =>
+	Effect.gen(function* () {
+		refusal.current = rejection;
+		const { client, open } = yield* openBoard;
+		yield* client.CreateTask({ ...task, placeId: null });
+		const session = yield* open('/repairs/paint');
+		yield* session.answered;
+		yield* session.click(button('Finish'));
+		yield* session.click(Locator.inside(surface, button('Finish task')));
+		yield* session.answered;
+		yield* session.expect(alert).toHaveText(`Paint was not updated${reason}`);
+	}).pipe(Effect.scoped, Effect.runPromise)
+);
+
+test('an id that the schema refuses is named in the form', () =>
+	Effect.gen(function* () {
+		const { open } = yield* openBoard;
+		const session = yield* open('/rooms/new');
+		yield* session.answered;
+		yield* session.type(HtmlLocator.label('Name (optional)'), 'The attic');
+		yield* session.click(button('Create place'));
+		yield* session.answered;
+		yield* session
+			.expect(alert)
+			.toHaveText(
+				'The place was not savedA place cannot have this ID: Expected a string matching the RegExp ^[a-z]+$.'
+			);
 	}).pipe(Effect.scoped, Effect.runPromise));

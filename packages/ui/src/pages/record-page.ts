@@ -18,11 +18,11 @@ import {
 } from '#repo/components';
 import { fieldOf, type AnyAction, type HistoryEntry } from '#repo/core';
 import { bindField, fieldTypes, initialsOf, pastTime, type AnyBoundField } from '#repo/fields';
-import { changesAfter, isBehind, readAt } from '../action/changes.ts';
+import { changesAfter, readAt } from '../action/changes.ts';
 import { FocusIfLost } from '../focus.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 import { AnyRow, labelsOf, PageEvents, valuesOf, type AnyFound, type Kit } from './kit.ts';
-import { BLOCKED, HEADING, itemOf, message, PAGE } from './parts.ts';
+import { BLOCKED, HEADING, itemOf, message, noticeOn, PAGE } from './parts.ts';
 import { applySaved, SavedChange } from './saved.ts';
 
 const RecordMessage = UiSchema.TaggedEnum({
@@ -408,6 +408,7 @@ export const recordPageOf = (kit: Kit) => {
 			const saved = h.props.saved.filter((change) => change.id === id);
 			const changed = applySaved(resource, found, changesAfter(saved, result));
 			const now = readAt(result);
+			const notice = noticeOn('This page', result, saved);
 			const current = changed ?? found;
 			const removed = found.removed || changed === null;
 			return h.div.class(PAGE).children(
@@ -423,14 +424,11 @@ export const recordPageOf = (kit: Kit) => {
 					!removed &&
 						kit.isArchived(valuesOf(current.record)) &&
 						Badge(h, { variant: 'secondary' }).children('Archived'),
-					isBehind(saved, result) &&
+					notice !== '' &&
 						h.p
 							.class('flex items-center gap-2 md:ml-auto')
 							.attr('role', 'status')
-							.children(
-								Icon(h, CircleAlertIcon, 'size-4 shrink-0'),
-								'Saved. This page is not up to date yet.'
-							)
+							.children(Icon(h, CircleAlertIcon, 'size-4 shrink-0'), notice)
 				),
 				h.div.class(SPLIT).children(
 					h.div.class('contents min-[1100px]:block').children(fieldList(h, current, person, now)),

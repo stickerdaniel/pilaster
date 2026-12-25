@@ -940,3 +940,29 @@ test('a kept list says that it may be old while the server does not answer', () 
 			expect(session.codes()).not.toContain(target.id);
 		})
 	));
+
+test('a kept page of a record says that it may be old while the server does not answer', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client, cut, restore } = yield* startDemo(few);
+			const notice = Locator.text('This page may not be up to date. Trying again.');
+			const session = yield* visit(url, { url: `/bookings/${target.id}` });
+			yield* session.answered;
+			yield* session.expect(notice).toBeAbsent();
+			yield* session.follow('/rooms');
+			yield* session.answered;
+			yield* client.RemoveBooking({ bookingId: target.id, roomId: target.roomId });
+			yield* session.wait('10 minutes');
+			yield* session.answered;
+			yield* cut;
+			yield* session.follow(`/bookings/${target.id}`);
+			yield* session.progressed;
+			yield* session.expect(HtmlLocator.role('heading', { level: 1 })).toHaveText(target.code);
+			yield* session.expect(notice).toExist();
+			yield* restore;
+			yield* session.wait('2 seconds');
+			yield* session.answered;
+			yield* session.expect(notice).toBeAbsent();
+			yield* session.expect(Locator.text('Removed')).toExist();
+		})
+	));
