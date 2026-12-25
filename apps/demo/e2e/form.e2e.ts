@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { toInput } from '../src/bookings/format.ts';
 import type { Booking } from '../src/booking.ts';
-import { open, set, test } from './demo.ts';
+import { open, set, test, write } from './demo.ts';
 
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 1024, height: 800 };
@@ -47,7 +47,16 @@ const fill = async (page: Page, from: number) => {
 	await choose(page, 'Team', nameOf(set.teams, '3'));
 	await start(page).fill(toInput(from));
 	await end(page).fill(toInput(from + HOUR));
-	await reason(page).fill('Quarterly review');
+	await write(reason(page), 'Quarterly review');
+};
+
+const typeParts = async (page: Page, browser: string, parts: readonly string[]) => {
+	const movesOnAfter = (part: string) =>
+		browser === 'firefox' || (browser === 'chromium' && part.length < 4);
+	for (const part of parts) {
+		await page.keyboard.type(part);
+		if (!movesOnAfter(part)) await page.keyboard.press('ArrowRight');
+	}
 };
 
 const expectFilled = async (page: Page, from: number) => {
@@ -60,7 +69,7 @@ const expectFilled = async (page: Page, from: number) => {
 	await expect(reason(page)).toHaveValue('Quarterly review');
 };
 
-test('the keyboard alone creates a booking', async ({ page, start: serve }) => {
+test('the keyboard alone creates a booking', async ({ page, start: serve, browserName }) => {
 	await open(page, await serve(few));
 	await expect(heading(page)).toHaveText('Bookings');
 	const { keyboard } = page;
@@ -80,9 +89,9 @@ test('the keyboard alone creates a booking', async ({ page, start: serve }) => {
 		await expect(page.getByRole('option')).toHaveCount(0);
 		await expect(picker(page, name)).toBeFocused();
 	};
-	const typeTime = async (control: Locator, keys: readonly string[]) => {
+	const typeTime = async (control: Locator, parts: readonly string[]) => {
 		await tabTo(control);
-		for (const key of keys) await keyboard.type(key);
+		await typeParts(page, browserName, parts);
 	};
 
 	await tabTo(button(page, 'New booking'));
@@ -102,12 +111,8 @@ test('the keyboard alone creates a booking', async ({ page, start: serve }) => {
 	await expect(page.getByRole('option').first()).toBeVisible();
 	await keyboard.press('ArrowDown');
 	await keyboard.press('Enter');
-	await typeTime(start(page), ['03', '05', '2027']);
-	await keyboard.press('ArrowRight');
-	for (const key of ['02', '30', 'P']) await keyboard.type(key);
-	await typeTime(end(page), ['03', '05', '2027']);
-	await keyboard.press('ArrowRight');
-	for (const key of ['04', '00', 'P']) await keyboard.type(key);
+	await typeTime(start(page), ['03', '05', '2027', '02', '30', 'P']);
+	await typeTime(end(page), ['03', '05', '2027', '04', '00', 'P']);
 	await tabTo(reason(page));
 	await keyboard.type('Quarterly review');
 	await tabTo(button(page, 'Create booking'));
@@ -128,7 +133,7 @@ test('after an action whose button is gone, the focus stands on the heading', as
 	const act = async (name: string, submit: string) => {
 		await button(page, name).focus();
 		await page.keyboard.press('Enter');
-		if (name === 'Decline') await reason(page).fill('The heating is broken.');
+		if (name === 'Decline') await write(reason(page), 'The heating is broken.');
 		await button(page, submit).last().click();
 		await expect(shape(page)).toHaveCount(0);
 		await expect(heading(page)).toBeFocused();
@@ -157,7 +162,7 @@ test('an answer leaves the focus where the person has moved it meanwhile', async
 		await route.fallback();
 	});
 	await button(page, 'Decline').click();
-	await reason(page).fill('The heating is broken.');
+	await write(reason(page), 'The heating is broken.');
 	await button(page, 'Decline booking').click();
 	const toggle = button(page, 'Toggle sidebar');
 	await toggle.focus();
@@ -282,7 +287,7 @@ const drawnIn = (page: Page) =>
 	});
 
 const longer = (page: Page) => end(page).fill(toInput(grouped.end + HOUR));
-const reworded = (page: Page) => reason(page).fill('Quarterly review');
+const reworded = (page: Page) => write(reason(page), 'Quarterly review');
 const EDIT = `/bookings/${grouped.id}/edit`;
 const NEW = '/bookings/new';
 const CLOSINGS = [
@@ -454,7 +459,7 @@ test('a link to the form opens it over its booking, and Back asks before input i
 	await expect(heading(page)).toBeFocused();
 
 	await button(page, 'Edit').click();
-	await reason(page).fill('Another reason');
+	await write(reason(page), 'Another reason');
 	await page.goBack();
 	await expect(question(page)).toBeVisible();
 	await button(page, 'Keep editing').click();
@@ -481,12 +486,14 @@ for (const [way, leave] of Object.entries(EXITS))
 	}) => {
 		await page.addInitScript(() => {
 			const { scheduler } = window as unknown as {
-				scheduler: { postTask: (task: () => void, options: object) => Promise<void> };
+				scheduler?: { postTask: (task: () => void, options: object) => Promise<void> };
 			};
-			const post = scheduler.postTask.bind(scheduler);
 			let gate = Promise.withResolvers<void>();
 			gate.resolve();
-			scheduler.postTask = (task, options) => gate.promise.then(() => post(task, options));
+			if (scheduler) {
+				const post = scheduler.postTask.bind(scheduler);
+				scheduler.postTask = (task, options) => gate.promise.then(() => post(task, options));
+			}
 			Object.assign(window, {
 				holdTasks: () => (gate = Promise.withResolvers()),
 				runTasks: () => gate.resolve()
@@ -539,7 +546,7 @@ test('every way out of a form leaves its address, also while the browser draws s
 	await button(page, 'New booking').click();
 	await leave('Cancel');
 	await button(page, 'New booking').click();
-	await reason(page).fill('Quarterly review');
+	await write(reason(page), 'Quarterly review');
 	await page.goBack();
 	await expect(question(page)).toBeVisible();
 	await leave('Discard');
@@ -547,7 +554,7 @@ test('every way out of a form leaves its address, also while the browser draws s
 	await fill(page, free + 24 * HOUR);
 	await leave('Create booking');
 	await page.goto(`http://localhost/bookings/${target.id}/edit`);
-	await reason(page).fill('Quarterly review');
+	await write(reason(page), 'Quarterly review');
 	await button(page, 'Save').click();
 	await expect(page).toHaveURL(new RegExp(`/bookings/${target.id}$`));
 	await expect(heading(page)).toBeFocused();
@@ -600,12 +607,14 @@ test('on a phone the sheet scrolls its inputs alone, and the pickers work by tou
 
 test('one digit too many in the year keeps the form, and the corrected date is saved', async ({
 	page,
-	start: serve
+	start: serve,
+	browserName
 }) => {
+	test.skip(browserName === 'firefox', 'Firefox takes no fifth digit in the year');
 	await open(page, await serve(few), { path: `/bookings/${target.id}/edit` });
-	await reason(page).fill('Pitch rehearsal');
+	await write(reason(page), 'Pitch rehearsal');
 	await end(page).click({ position: { x: 20, y: 10 } });
-	await page.keyboard.type('010420277');
+	await typeParts(page, browserName, ['01', '04', '20277']);
 	await button(page, 'Save').click();
 	await expect(page.getByRole('alert')).toHaveText('Enter a date with a four-digit year.');
 	await expect(end(page)).toBeFocused();

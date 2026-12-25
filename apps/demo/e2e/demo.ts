@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { test as base, type Page } from '@playwright/test';
+import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Scope from 'effect/Scope';
@@ -40,14 +40,17 @@ export const open = async (
 		sessionStorage.setItem('opened', 'once');
 		sessionStorage.setItem('session', session);
 	}, session);
-	if (options.live) await page.context().grantPermissions(['local-network-access']);
+	const path = options.path ?? '/bookings';
 	const gate = Promise.withResolvers<void>();
+	if (options.live) {
+		await page.goto(`${url}${path}`);
+		return { answer: () => gate.resolve() };
+	}
 	if (!options.held) gate.resolve();
 	await page.route(`${ORIGIN}/**`, async (route) => {
 		const { pathname } = new URL(route.request().url());
 		if (pathname === '/api/') {
-			if (/"tag":"\w+\.watch"/.test(route.request().postData() ?? ''))
-				return options.live ? route.continue({ url: `${url}/api/` }) : route.abort();
+			if (/"tag":"\w+\.watch"/.test(route.request().postData() ?? '')) return route.abort();
 			await gate.promise;
 			const response = await route.fetch({ url: `${url}/api/` }).catch(() => undefined);
 			return response ? route.fulfill({ response }) : route.abort('connectionrefused');
@@ -56,8 +59,13 @@ export const open = async (
 			path: join(DIST, pathname.startsWith('/assets/') ? pathname : 'index.html')
 		});
 	});
-	await page.goto(`${ORIGIN}${options.path ?? '/bookings'}`);
+	await page.goto(`${ORIGIN}${path}`);
 	return { answer: () => gate.resolve() };
+};
+
+export const write = async (field: Locator, text: string) => {
+	await expect(field.page().locator('[role=dialog] :focus')).toHaveCount(1);
+	await field.fill(text);
 };
 
 export const test = base.extend<

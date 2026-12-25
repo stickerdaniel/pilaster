@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import { tokenOf } from '../src/acting.ts';
 import type { Booking } from '../src/booking.ts';
-import { open, set, test } from './demo.ts';
+import { open, set, test, write } from './demo.ts';
 
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 1024, height: 800 };
@@ -38,7 +38,7 @@ for (const [shape, viewport] of [
 		await page.setViewportSize(viewport);
 		await open(page, demo, { path: `/bookings/${target.id}/edit`, person: '4' });
 		await expect(page.getByText('No unsaved changes')).toBeVisible();
-		await reason(page).fill('Pitch rehearsal');
+		await write(reason(page), 'Pitch rehearsal');
 		await reason(page).press('ArrowLeft');
 		await Effect.runPromise(demo.endSessionsOf('4'));
 		await returnToTab(page);
@@ -128,7 +128,7 @@ test('a role withdrawn meanwhile leaves the typed input in the form after a retu
 	const demo = await start(few);
 	await open(page, demo, { path: '/bookings/new', person: '4' });
 	await expect(page.getByRole('combobox', { name: 'Room', exact: true })).toBeVisible();
-	await reason(page).fill('Pitch rehearsal');
+	await write(reason(page), 'Pitch rehearsal');
 	await Effect.runPromise(demo.makeMember('4'));
 	await returnToTab(page);
 	await expect(page.locator('tbody tr')).toHaveCount(1);
@@ -156,7 +156,7 @@ for (const [action, submit] of [
 		const demo = await start(some);
 		await open(page, demo, { path: `/bookings/${own.id}`, person: own.personId });
 		await button(page, action).click();
-		await reason(page).fill('Pitch rehearsal');
+		await write(reason(page), 'Pitch rehearsal');
 		const teamId = set.persons.find(({ id }) => id === '1')?.teamIds[0] ?? '';
 		await Effect.runPromise(
 			demo.client.ChangeBooking({

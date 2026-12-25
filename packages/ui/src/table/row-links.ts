@@ -13,11 +13,13 @@ const linkOf = ({ target }: Event) =>
 		: undefined;
 
 const follow = (event: MouseEvent) => {
-	if (String(getSelection()) !== '') return;
-	const { ctrlKey, metaKey, shiftKey } = event;
-	linkOf(event)?.dispatchEvent(
-		new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey, metaKey, shiftKey })
-	);
+	const link = linkOf(event);
+	const selection = getSelection();
+	const wantsTab = event.ctrlKey || event.metaKey;
+	if (!link || (!wantsTab && String(selection) !== '')) return;
+	if (!wantsTab && !event.shiftKey) return link.click();
+	selection?.empty();
+	window.open(link.href, '_blank', 'noopener');
 };
 
 const pointed = Stream.callback<string | null>((queue) =>

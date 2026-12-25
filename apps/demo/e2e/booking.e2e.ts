@@ -301,8 +301,13 @@ const CLOSINGS: ReadonlyArray<{
 for (const { way, viewport, close } of CLOSINGS)
 	test(`closing Decline by ${way} asks with typed text and closes at once without`, async ({
 		page,
-		full
+		full,
+		browserName
 	}) => {
+		test.skip(
+			way === 'a swipe' && browserName !== 'chromium',
+			'Only Chromium has newCDPSession, which moves a finger'
+		);
 		await page.setViewportSize(viewport);
 		await open(page, full, { path: PATH });
 		await openDecline(page);
@@ -310,7 +315,9 @@ for (const { way, viewport, close } of CLOSINGS)
 		await expect(surface(page)).toHaveCount(0);
 		await expect(question(page)).toHaveCount(0);
 
-		await openDecline(page, 'The heating is broken.');
+		await openDecline(page);
+		await expect(reason(page)).toBeFocused();
+		await page.keyboard.type('The heating is broken.');
 		await close(page);
 		await expect(question(page)).toBeVisible();
 		await page.getByRole('button', { name: 'Keep editing' }).click();
@@ -353,7 +360,8 @@ test('the docked panel leaves the fields in place and usable', async ({ page, fu
 	await openDecline(page, 'The heating');
 	expect(await fields.boundingBox()).toEqual(before);
 	await page.getByText(requested?.reason ?? '', { exact: true }).click({ clickCount: 3 });
-	expect(await page.evaluate(() => String(getSelection()).trim())).toBe(requested?.reason);
+	const selected = await page.evaluate(() => String(getSelection()?.getRangeAt(0)));
+	expect(selected.trim()).toBe(requested?.reason);
 	await expect(question(page)).toHaveCount(0);
 	await expect(surface(page)).toBeVisible();
 });

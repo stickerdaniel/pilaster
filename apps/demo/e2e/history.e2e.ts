@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
-import { open, set, test } from './demo.ts';
+import { open, set, test, write } from './demo.ts';
 
 const few = { ...set, bookings: set.bookings.slice(0, 8) };
 const [first, second] = few.bookings;
@@ -35,7 +35,7 @@ test('a jump from one edit form to another opens the form of the address and sav
 	await expect(heading(page)).toHaveText(first?.code ?? '');
 	await expect(forms(page)).toHaveAccessibleName(`Edit ${first?.code}`);
 	await expect(reason(page)).toHaveValue(first?.reason ?? '');
-	await reason(page).fill('Meant for the first');
+	await write(reason(page), 'Meant for the first');
 	await button(page, 'Save').click();
 	await expect(page.getByText(`${first?.code} saved`)).toBeVisible();
 	const saved = await Effect.runPromise(
@@ -54,12 +54,12 @@ test('a jump asks before typed text is lost, in the first form and in the next',
 	await editFromList(page, first?.code ?? '');
 	await sidebar(page, 'Bookings').click();
 	await editFromList(page, second?.code ?? '');
-	await reason(page).fill('First text');
+	await write(reason(page), 'First text');
 	await jump(page, -3);
 	await button(page, 'Discard').click();
 	await expect(forms(page)).toHaveAccessibleName(`Edit ${first?.code}`);
 	await expect(reason(page)).toHaveValue(first?.reason ?? '');
-	await reason(page).fill('Second text');
+	await write(reason(page), 'Second text');
 	await page.goBack();
 	await expect(page.getByRole('alertdialog')).toBeVisible();
 	await button(page, 'Keep editing').click();
@@ -77,13 +77,13 @@ test('a jump from an edit form to a new booking opens an empty form that asks as
 	await expect(forms(page)).toHaveAccessibleName('New booking');
 	await jump(page, -2);
 	await expect(forms(page)).toHaveAccessibleName(`Edit ${first?.code}`);
-	await reason(page).fill('Meant for the first');
+	await write(reason(page), 'Meant for the first');
 	await jump(page, 2);
 	await button(page, 'Discard').click();
 	await expect(forms(page)).toHaveAccessibleName('New booking');
 	await expect(reason(page)).toHaveValue('');
 	await expect(button(page, 'Create booking')).toBeVisible();
-	await reason(page).fill('Meant for the new one');
+	await write(reason(page), 'Meant for the new one');
 	await page.goBack();
 	await expect(page.getByRole('alertdialog')).toBeVisible();
 });

@@ -252,7 +252,7 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 	const content: View.Content<Msg> = Table(h, {
 		class: 'table-fixed',
 		container:
-			'@container max-h-[min(32rem,60dvh)] min-h-0 flex-auto scroll-p-1 scroll-pt-11 overflow-auto scrollbar-stable table-header-gutter'
+			'@container max-h-[min(32rem,60dvh)] min-h-0 flex-auto scroll-p-1 scroll-pt-11 overflow-x-auto overflow-y-scroll table-header-gutter'
 	}).children(
 		TableHeader(h, { class: 'sticky top-0 z-10 bg-muted dark:bg-background' }).children(
 			TableRow(h, {
