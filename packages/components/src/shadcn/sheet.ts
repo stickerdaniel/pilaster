@@ -1,4 +1,4 @@
-import type { Component } from 'effect/ui';
+import type { Component, View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { Dialog } from 'effect/ui/kit';
 import { cn } from './utils.ts';
@@ -10,7 +10,7 @@ export type SheetParts = Component.Headless.Parts<typeof Dialog>;
 export const SheetContent = <Msg>(
 	h: Html.H<Msg>,
 	sheet: SheetParts,
-	options: { readonly class: string }
+	options: { readonly class: string; readonly children: () => View.Children<Msg, never> }
 ) =>
 	sheet
 		.popup(
@@ -35,6 +35,6 @@ export const SheetContent = <Msg>(
 							)
 						)
 						?.attr('data-slot', 'sheet-overlay'),
-					popup
+					popup.children(options.children())
 				);
 		});

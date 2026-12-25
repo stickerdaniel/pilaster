@@ -1,4 +1,5 @@
 import type * as Cause from 'effect/Cause';
+import { memoize } from 'effect/Function';
 import type * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
@@ -254,7 +255,7 @@ const schemasOf = (id: string, schema: Schema.Constraint, record: RecordSchema) 
 export const inputOutlinesOf = (action: AnyAction, record: RecordSchema) =>
 	askedFields(action).map(([id, schema]) => outlineOf(id, ...schemasOf(id, schema, record)));
 
-export const checkAction = (action: AnyAction) => {
+export const checkAction = memoize((action: AnyAction) => {
 	const { command, right } = action;
 	checkCarries(command, right);
 	const inputs = askedFields(action);
@@ -265,7 +266,8 @@ export const checkAction = (action: AnyAction) => {
 		refuse(
 			`The input ${made} of ${command.tag} has a default that is made at each call, and a form would send it empty. Use Effect.succeed for a fixed value, or Schema.optionalKey and make the value in decide`
 		);
-};
+	return action;
+});
 
 export interface Input extends Field {
 	readonly mayBeLeftOut: boolean;

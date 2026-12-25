@@ -14,7 +14,7 @@ import * as Struct from 'effect/Struct';
 import { Command, Query, UiSchema } from 'effect/ui';
 import * as Admin from '#repo/core';
 import { untilAnswered } from '../action/run.ts';
-import { onDemand } from '../on-demand.ts';
+import { once, onDemand } from '../on-demand.ts';
 import { Caller } from '../session/sessions.ts';
 
 export const Attempt = Schema.Struct({ commandId: Schema.String, newId: Schema.String });
@@ -350,7 +350,10 @@ type Queries<R extends Admin.AnyResource> = {
 
 const built = memoize((resource: Admin.AnyResource) => {
 	const Source = sourceOf(resource);
-	return onDemand({ Source }, () => buildQueries(resource, Source));
+	return onDemand(
+		{ Source },
+		once(() => buildQueries(resource, Source))
+	);
 });
 
 export const queriesOf = <R extends Admin.AnyResource>(resource: R) =>
@@ -358,17 +361,16 @@ export const queriesOf = <R extends Admin.AnyResource>(resource: R) =>
 
 type AnyQueries = Queries<Admin.AnyResource>;
 
-const READS = [
+const ASKED = [
 	'ReadPage',
 	'CountRecords',
 	'FindLastPage',
 	'ReadRecord',
-	'ReadAvailable'
+	'ReadAvailable',
+	'RunAction'
 ] as const satisfies ReadonlyArray<keyof AnyQueries>;
 
 type Ask = (args: unknown) => Effect.Effect<unknown>;
-
-class Read extends Query.Service<Read>()('Read', { success: Schema.Unknown, staleTime: 0 }) {}
 
 const servicesFor = Effect.fnUntraced(function* (resource: Admin.AnyResource) {
 	const scope = yield* Effect.scope;
@@ -380,28 +382,27 @@ const servicesFor = Effect.fnUntraced(function* (resource: Admin.AnyResource) {
 		)
 	);
 	const ask =
-		(name: (typeof READS)[number] | 'RunAction'): Ask =>
+		(name: (typeof ASKED)[number]): Ask =>
 		(args) =>
 			Effect.flatMap(services, (all) =>
 				Context.get(all, queries[name] as unknown as Context.Key<never, Ask>)(args)
 			);
-	const reads = yield* Effect.forEach(READS, (name) =>
-		Effect.map(Layer.build(Read.toLayer(ask(name))), (read) => [name, Context.get(read, Read)])
-	);
 	const follow: AnyQueries['Follow']['Service'] = {
 		record: (id, known) =>
 			Stream.unwrap(
 				Effect.map(services, (all) => Context.get(all, queries.Follow).record(id, known))
 			)
 	};
-	return [...reads, ['RunAction', ask('RunAction')], ['Follow', follow]].map(
-		([name, service]) => [`${resource.resourceName}/${String(name)}`, service] as const
+	return [...ASKED.map((name) => [name, ask(name)] as const), ['Follow', follow] as const].map(
+		([name, service]) => [`${resource.resourceName}/${name}`, service] as const
 	);
 });
 
 export const servicesOf = (resources: readonly Admin.AnyResource[]) =>
 	Layer.effectContext(
 		Effect.map(Effect.forEach(resources, servicesFor), (entries) =>
-			Context.makeUnsafe<Layer.Success<AnyQueries['layer']>>(new Map(entries.flat()))
+			Context.makeUnsafe<Layer.Success<AnyQueries['layer']>>(
+				new Map<string, unknown>(entries.flat())
+			)
 		)
 	);

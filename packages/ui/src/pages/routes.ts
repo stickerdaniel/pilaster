@@ -9,7 +9,7 @@ import {
 	type AnyPanel,
 	type AnyResource
 } from '#repo/core';
-import { onDemand } from '../on-demand.ts';
+import { once, onDemand } from '../on-demand.ts';
 
 type ListRoutes<Rs extends readonly AnyResource[]> = {
 	readonly [R in Rs[number] as R['resourceName']]: Route.Route<
@@ -32,7 +32,7 @@ export interface Spot {
 const tagOf = (resourceName: string, screen: Screen) =>
 	screen === 'list' ? resourceName : `${resourceName}/${screen}`;
 
-const pathOf = (resourceName: string) =>
+export const pathOf = (resourceName: string) =>
 	`/${resourceName.replace(/(?<=[a-z\d])(?=[A-Z])/g, '-').toLowerCase()}`;
 
 const id = { params: { id: Schema.String } };
@@ -103,68 +103,61 @@ export const routesOf = <P extends AnyPanel>({ resources }: P) => {
 		[SIGN_OUT]: Route.make(SIGN_OUT),
 		[NOT_FOUND._tag]: Route.make('/*')
 	});
-	for (const { resourceName } of resources) {
-		Route.make(pathOf(resourceName));
-		if (resourceName in frame || resourceName === 'then')
-			refuse(`The routes have a member ${resourceName}, so give the resource another name`);
-	}
-
 	const unions = [frame];
-	const based = (routes: Readonly<Record<string, Route.Any>>) => {
+	const build = (routes: Readonly<Record<string, Route.Any>>) => {
 		const union = unionOf(routes);
 		union.setBase(frame.base());
 		unions.push(union);
 		return union;
 	};
-	const unionFor = memoize((resource: AnyResource) => based(routesIn(resource)));
-	const unionAt = ({ _tag }: RouteValue) => {
-		const resource = resources.find(({ resourceName }) => resourceName === _tag.split('/')[0]);
-		return resource ? unionFor(resource) : frame;
-	};
-	const each = (read: (union: AnyRoutes, tag: string) => unknown) =>
-		Object.fromEntries(
-			resources.flatMap((resource) =>
-				tagsIn(resource).map((tag) => [
-					tag,
-					{ enumerable: true, get: () => read(unionFor(resource), tag) }
-				])
-			)
-		);
+	const unionFor = memoize((resource: AnyResource) => build(routesIn(resource)));
 
-	const routes: AnyRoutes['routes'] = Object.create(null, {
-		...each((union, tag) => union.routes[tag]),
-		...Object.getOwnPropertyDescriptors(frame.routes)
-	});
+	const byPath = new Map<string, AnyResource>();
+	const byTag = new Map<PropertyKey, AnyResource>();
+	const routes: AnyRoutes['routes'] = { ...frame.routes };
+	for (const resource of resources) {
+		const { resourceName } = resource;
+		if (resourceName in frame || resourceName === 'then')
+			refuse(`The routes have a member ${resourceName}, so give the resource another name`);
+		const { path } = Route.make(pathOf(resourceName));
+		if (!byPath.has(path)) byPath.set(path, resource);
+		for (const tag of tagsIn(resource)) {
+			byTag.set(tag, resource);
+			Object.defineProperty(routes, tag, {
+				enumerable: true,
+				get: () => unionFor(resource).routes[tag]
+			});
+		}
+	}
+	const unionWith = (tag: PropertyKey) => {
+		const resource = byTag.get(tag);
+		return resource && unionFor(resource);
+	};
+	const unionAt = ({ _tag }: RouteValue) => unionWith(_tag) ?? frame;
+
 	const resolve = (url: string) =>
 		Option.map(frame.resolve(url), (found) => {
 			if (!found.notFound) return found;
 			const { params } = found.route as RouteValue & { readonly params: { readonly '*': string } };
-			const path = `/${params['*'].split('/')[0]}`;
-			const resource = resources.find(({ resourceName }) => pathOf(resourceName) === path);
+			const resource = byPath.get(`/${params['*'].split('/')[0]}`);
 			return Option.getOrElse(
 				resource ? unionFor(resource).resolve(url) : Option.none(),
 				() => found
 			);
 		});
-	const own = {
-		routes,
-		resolve,
-		parse: (url: string) => Option.map(resolve(url), ({ route }) => route),
-		print: (route: RouteValue) => unionAt(route).print(route),
-		printPath: (route: RouteValue) => unionAt(route).printPath(route),
-		make: (route: RouteValue) => unionAt(route).make(route),
-		catchAll: frame.catchAll,
-		base: frame.base,
-		setBase: (base: string) => unions.forEach((union) => union.setBase(base))
-	};
+	const whole = once(() => build({ ...routes }));
 	return onDemand(
-		Object.defineProperties(
-			own,
-			each((union, tag) => Reflect.get(union, tag))
-		),
-		() => based({ ...routes })
+		{
+			routes,
+			resolve,
+			parse: (url: string) => Option.map(resolve(url), ({ route }) => route),
+			print: (route: RouteValue) => unionAt(route).print(route),
+			printPath: (route: RouteValue) => unionAt(route).printPath(route),
+			make: (route: RouteValue) => unionAt(route).make(route),
+			catchAll: frame.catchAll,
+			base: frame.base,
+			setBase: (base: string) => unions.forEach((union) => union.setBase(base))
+		},
+		(tag) => unionWith(tag) ?? whole()
 	) as unknown as Route.Union<ListRoutes<P['resources']>>;
 };
-
-export const listHrefOf = (routes: AnyRoutes, resourceName: string) =>
-	routes.print({ ...NOT_FOUND, params: { '*': pathOf(resourceName).slice(1) } });

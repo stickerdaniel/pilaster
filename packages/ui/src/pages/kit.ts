@@ -26,7 +26,7 @@ import {
 } from '#repo/core';
 import { bindField, type AnyBoundField, type bindFields, type FieldTypes } from '#repo/fields';
 import { queriesOf } from '../resource/resource-queries.ts';
-import { listHrefOf, routeTo, type AnyRoutes } from './routes.ts';
+import { pathOf, routeTo, type AnyRoutes } from './routes.ts';
 
 export type AnyRow = Row<AnyResource>;
 export type AnyFound = Found<AnyResource>;
@@ -74,10 +74,10 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 export const valuesOf = (record: object) => record as Values;
 export const labelsOf = ({ labels }: Pick<AnyRow, 'labels'>) => labels as Labels;
 
-export const entryOf = ({ routes, personOf, holds }: Setup, resource: AnyResource) => ({
+export const entryOf = ({ personOf, holds }: Setup, resource: AnyResource) => ({
 	resource,
 	title: capital(resource.noun.other),
-	listHref: listHrefOf(routes, resource.resourceName),
+	listHref: pathOf(resource.resourceName),
 	seenBy: (person: string) => seenBy(resource, personOf(person)),
 	mayOpen: (person: string, read: 'list' | 'record') => mayRead(resource, read, holds(person))
 });

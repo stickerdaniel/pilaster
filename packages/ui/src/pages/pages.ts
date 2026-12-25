@@ -35,8 +35,7 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 ) => {
 	const routes = routesOf(panel);
 	const anyRoutes = routes as unknown as AnyRoutes;
-	const viewsFor = (name: string) =>
-		new Map(Object.entries<ResourceViews<AnyResource> | undefined>({ ...views })).get(name);
+	const viewsOf = new Map(Object.entries<ResourceViews<AnyResource> | undefined>({ ...views }));
 	const setup: Setup = {
 		panel,
 		fieldTypes,
@@ -44,11 +43,11 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 		routes: anyRoutes,
 		personOf: person,
 		holds: (id) => holds(person(id)),
-		cellsOf: (name) => (viewsFor(name)?.cells ?? {}) as ReturnType<Setup['cellsOf']>
+		cellsOf: (name) => (viewsOf.get(name)?.cells ?? {}) as ReturnType<Setup['cellsOf']>
 	};
 	const deskOf = (resource: AnyResource): Desk => {
 		const entry = entryOf(setup, resource);
-		const own = viewsFor(resource.resourceName);
+		const own = viewsOf.get(resource.resourceName);
 		const pages = (): Pages => {
 			const kit = kitOf(setup, entry);
 			return {

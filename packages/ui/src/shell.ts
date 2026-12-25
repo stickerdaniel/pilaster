@@ -168,10 +168,9 @@ export const Shell = Html.component({
 							.attrs({ id: 'sidebar', inert: sidebar ? undefined : '' })
 							.children(menu()),
 						SheetContent(h, parts, {
-							class: 'w-72 bg-sidebar p-2 text-sidebar-foreground md:hidden'
-						})
-							.attr('aria-label', 'Sidebar')
-							.children(menu()),
+							class: 'w-72 bg-sidebar p-2 text-sidebar-foreground md:hidden',
+							children: menu
+						}).attr('aria-label', 'Sidebar'),
 						h.main
 							.class(
 								cn(

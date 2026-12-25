@@ -1,8 +1,9 @@
+import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import { Query } from 'effect/ui';
 import type { AnyResource } from '#repo/core';
 import { ChoicesUnread, ReadChoices, type Choices } from '#repo/fields';
-import { isFinal, queriesOf } from '../resource/resource-queries.ts';
+import { isFinal, queriesOf, type SourceOf } from '../resource/resource-queries.ts';
 import { Caller } from '../session/sessions.ts';
 
 const timesLeft = Effect.gen(function* () {
@@ -26,19 +27,13 @@ export const choicesFrom = (resources: readonly AnyResource[]) =>
 		Effect.gen(function* () {
 			const { whileSignedIn } = yield* Caller;
 			const left = yield* timesLeft;
-			const sources = new Map(
-				yield* Effect.forEach(resources, (resource) =>
-					Effect.map(
-						queriesOf(resource).Source,
-						(source) => [resource.resourceName, source] as const
-					)
-				)
-			);
+			const sources = yield* Effect.context<SourceOf<string>>();
 			const earlier = new Map<string, Choices>();
 			let current = '';
 			return ({ resource, form, field, search, follows }) => {
-				const source = sources.get(resource);
-				if (!source) return Effect.fail(new ChoicesUnread({ refused: true }));
+				const asker = resources.find(({ resourceName }) => resourceName === resource);
+				if (!asker) return Effect.fail(new ChoicesUnread({ refused: true }));
+				const source = Context.get(sources, queriesOf(asker).Source);
 				if (current !== `${resource} ${form}`) earlier.clear();
 				current = `${resource} ${form}`;
 				const asked = JSON.stringify([field, follows]);
