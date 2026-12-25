@@ -204,8 +204,7 @@ test('a hidden field leaves the server on no way', () =>
 				Stream.runCollect
 			);
 			expect(watched.map(({ state }) => state)).toEqual([2]);
-			const lines = yield* client.ToolChanges.list('drill');
-			const told = JSON.stringify([entries, details, conflict, watched, lines]);
+			const told = JSON.stringify([entries, details, conflict, watched]);
 			expect(told).not.toMatch(/Hartwell|Zoller/);
 			const values: unknown[] = [];
 			JSON.parse(told, (_, value: unknown) => values.push(value));
@@ -268,8 +267,71 @@ test('a create with an id that exists is refused and leaves the record alone', (
 			expect(Option.getOrThrow(yield* ada.tools.get('drill')).record.name).toBe('Drill');
 			for (const id of ['drill', 'laser', 'new'])
 				expect(
-					yield* tagOf(gil.client.CreateTool({ ...again, id, price: null, supplier: '' }))
+					yield* tagOf(gil.client.CreateTool({ ...again, id, price: null, supplier: 'Mine' }))
 				).toBe('FieldClosed');
+		})
+	));
+
+test('no read tells the id of a command, so nobody can repeat the command of another person', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, gil, after } = yield* stocked();
+			const { client } = gil;
+			const changes = { price: 45 };
+			yield* after(
+				ada.client.UpdateTool({ id: 'drill', revision: 1, changes }, { commandId: 'of-ada' })
+			);
+			const seen = yield* client.ToolChanges.watch('drill').pipe(Stream.take(1), Stream.runCollect);
+			const answers = [
+				seen,
+				yield* client.ToolPage({ ...listing, after: null }),
+				yield* client.ToolDetails({ id: 'drill' }),
+				yield* client.ToolChanges.get('drill'),
+				yield* client.ToolChanges.snapshot('drill')
+			];
+			expect(JSON.stringify(answers)).not.toContain('of-ada');
+			for (const session of [ada, gil])
+				expect([
+					yield* tagOf(session.client.ToolChanges.list('drill')),
+					yield* tagOf(Stream.runDrain(session.client.ToolChanges.events('drill')))
+				]).toEqual(['RecordHidden', 'RecordHidden']);
+		})
+	));
+
+test('a new record takes the empty value of a field that is closed for its author', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, gil, after } = yield* stocked();
+			const { name, shelfId, secret } = tool;
+			const mine = { name, shelfId, secret, supplier: '' };
+			yield* after(gil.client.CreateTool({ id: 'mine', ...mine }));
+			expect(Option.getOrThrow(yield* ada.tools.get('mine')).record).toMatchObject({
+				price: null,
+				supplier: ''
+			});
+			for (const [field, value] of [
+				['price', 0],
+				['supplier', 'Mine']
+			])
+				expect(
+					yield* Effect.flip(
+						gil.client.CreateTool({ id: 'other', ...mine, [field as string]: value })
+					)
+				).toMatchObject({ _tag: 'FieldClosed', field });
+		})
+	));
+
+test('a new record takes the default of a field that is closed for its author', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, gil } = yield* planned();
+			const { stage, ...mine } = { ...plan, name: 'Green plan' };
+			const atLeast = yield* gil.client.CreatePlan({ id: 'P-3', ...mine });
+			const found = yield* ada.client.PlanDetails({ id: 'P-3' }, { atLeast });
+			expect(found?.record.stage).toBe('draft');
+			expect(yield* tagOf(gil.client.CreatePlan({ id: 'P-4', ...mine, stage }))).toBe(
+				'FieldClosed'
+			);
 		})
 	));
 

@@ -202,11 +202,10 @@ test('the page of a room is live for the reception, and its price stays on the s
 			const answers = [
 				yield* reception.RoomDetails({ id: room.id }),
 				yield* reception.RoomChanges.get(room.id),
-				yield* reception.RoomChanges.list(room.id),
 				yield* Effect.flip(reception.RoomLog.get(room.id))
 			];
 			expect(JSON.stringify(answers)).not.toMatch(/\b777\b/);
-			expect(answers[3]).toMatchObject({ _tag: 'RecordHidden' });
+			expect(answers[2]).toMatchObject({ _tag: 'RecordHidden' });
 		})
 	));
 

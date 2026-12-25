@@ -36,7 +36,7 @@ const optionalIn = (action: Admin.AnyAction) =>
 
 test('an optional field of the record feeds an optional input, and a missing one leaves the key out', () => {
 	const inputFrom = (record: typeof Tool.Type) =>
-		Result.getOrThrow(Admin.inputOf(Move, { record, typed: {}, commandId: 'c1' }));
+		Result.getOrThrow(Admin.inputOf(Move, { record, typed: {}, newId: 'n1' }));
 	expect(inputFrom({ id: '1', name: 'Saw', shelf: 'A' })).toEqual({ toolId: '1', shelf: 'A' });
 	expect(Object.keys(inputFrom({ id: '1', name: 'Saw' }))).toEqual(['toolId']);
 });
@@ -51,7 +51,7 @@ test.each([
 		['phone', true]
 	]);
 	const inputFor = (typed: { readonly email?: string; readonly phone?: number }) =>
-		Admin.inputOf(action, { record: { id: '1', name: 'Saw' }, typed, commandId: 'c1' });
+		Admin.inputOf(action, { record: { id: '1', name: 'Saw' }, typed, newId: 'n1' });
 	const contact = { email: 'ada@example.com', phone: 1 };
 	expect(Result.getOrThrow(inputFor(contact))).toEqual({ contact });
 	expect(Result.getOrThrow(inputFor({}))).toEqual(nothing);
@@ -93,7 +93,7 @@ test('a value the command refuses is told at its input, in the words of the sche
 		size: Schema.Int
 	});
 	const typed = { code: 'abcd', weight: 20, size: 2.5 };
-	const input = Admin.inputOf(action, { record: { id: '1', name: 'Saw' }, typed, commandId: 'c1' });
+	const input = Admin.inputOf(action, { record: { id: '1', name: 'Saw' }, typed, newId: 'n1' });
 	expect(Admin.refusedInputs(action, Result.getOrThrow(Result.flip(input)))).toEqual([
 		{ input: 'code', message: 'At most 3 letters.' },
 		{ input: 'weight', message: 'Enter a value between 1 and 9.' },

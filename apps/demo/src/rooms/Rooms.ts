@@ -10,7 +10,7 @@ class Create extends Admin.Action('Create', {
 	command: AddRoom,
 	right: MayChangeRooms,
 	title: 'Create room',
-	given: { roomId: Admin.CommandId },
+	given: { roomId: Admin.NewId },
 	saves: ({ room }) => room,
 	refusals: { RoomExists: { text: () => 'Another room has this ID already.' } }
 }) {}

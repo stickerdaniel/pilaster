@@ -267,6 +267,23 @@ for (const { kind, command, save, open, start, toast, count } of KINDS) {
 		));
 }
 
+test('the id of a new booking does not tell the id of the command that made it', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const session = yield* visit(url);
+			yield* session.answered;
+			yield* fillNew(session, free, free + HOUR);
+			yield* session.click(button('Create booking'));
+			yield* session.answered;
+			const commandIds = session.commandIds('SubmitBooking');
+			expect(commandIds).toHaveLength(1);
+			expect(session.inputs('SubmitBooking')).toEqual([
+				expect.objectContaining({ bookingId: expect.not.stringMatching(String(commandIds[0])) })
+			]);
+		})
+	));
+
 const twoEdits = Effect.fn(function* (url: string) {
 	const a = yield* visit(url, { person: '4', url: formOf(target) });
 	const b = yield* visit(url, { person: '5', url: formOf(target) });

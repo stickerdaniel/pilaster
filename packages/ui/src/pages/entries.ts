@@ -152,8 +152,8 @@ export const sentIn = (
 };
 
 const storedIn = (entry: Entry, access: AccessTo | undefined, record: object | null) => {
-	const { id, optional, empty, schema } = entry.field;
-	if (access === 'hidden' && (record !== null || !optional)) return undefined;
+	const { id, empty, schema } = entry.field;
+	if (access === 'hidden' && record !== null) return undefined;
 	const value = orNull(entry, record === null ? entry.field.parse(empty) : (record as Values)[id]);
 	return Schema.is(Schema.toType(schema))(value) ? value : undefined;
 };

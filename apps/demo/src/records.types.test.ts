@@ -312,3 +312,12 @@ test.each(RULED)(
 		).toThrow(expect.objectContaining({ message: expect.stringContaining(`rule for ${field}`) }));
 	}
 );
+
+test('a check on the whole record is refused, because the aggregate would not ask it', () => {
+	const Trip = Schema.Struct({ id: Schema.String, from: Schema.Int, to: Schema.Int }).check(
+		Schema.makeFilter(({ from, to }) => from < to)
+	);
+	expect(() => Records.Aggregate('Trip', { schema: Trip, right: MayOpenRooms })).toThrow(
+		'The schema has a check on the whole record'
+	);
+});

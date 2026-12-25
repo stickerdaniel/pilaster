@@ -109,7 +109,7 @@ const Write = Admin.Action('Write', {
 	command: WriteRoom,
 	right: MayManage,
 	title: 'Write',
-	given: { roomId: Admin.CommandId }
+	given: { roomId: Admin.NewId }
 });
 
 const panelOf = (resources: readonly Admin.AnyResource[]) =>

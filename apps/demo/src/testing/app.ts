@@ -8,7 +8,7 @@ import * as Option from 'effect/Option';
 import * as KeyValueStore from 'effect/persistence/KeyValueStore';
 import type * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as TestClock from 'effect/testing/TestClock';
-import { Query, Router } from 'effect/ui';
+import { Query, Router, type Route } from 'effect/ui';
 import { HtmlLocator, HtmlPlay } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
 import { SessionGate, sessionNow, Sessions, SignIn, type SignInTexts } from '#repo/ui';
@@ -75,7 +75,9 @@ export const visit = Effect.fn(function* (
 		readonly held?: boolean;
 		readonly person?: string | null;
 		readonly renamed?: Readonly<Record<string, string>>;
-		readonly views?: Pick<ReturnType<typeof pagesWith>, 'layer'>;
+		readonly views?: Pick<ReturnType<typeof pagesWith>, 'layer'> & {
+			readonly routes: Route.AnyUnion;
+		};
 		readonly texts?: Partial<SignInTexts>;
 	} = {}
 ) {
@@ -132,7 +134,7 @@ export const visit = Effect.fn(function* (
 				),
 				Layer.provideMerge(
 					Layer.mergeAll(
-						Router.memory({ routes: AppRoute, history, restore: false }),
+						Router.memory({ routes: options.views?.routes ?? AppRoute, history, restore: false }),
 						Layer.succeed(ApiUrl, api),
 						observedHttpClient((used) => {
 							cache = used;

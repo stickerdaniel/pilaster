@@ -15,6 +15,7 @@ import {
 } from '#repo/core';
 import {
 	changesOf,
+	initialsOf,
 	inputsOf,
 	isSnapshotOf,
 	partOf,
@@ -311,10 +312,12 @@ const buildAggregate = <
 		const refused = refusalOf(input.id);
 		if (refused !== undefined) return yield* new RecordIdRefused({ reason: refused });
 		const person = yield* asking;
-		const given = Object.fromEntries(editable.map((field) => [field, input[field] ?? null]));
+		const untouched = initialsOf(schema);
+		const sent = editable.filter((field) => input[field] !== undefined);
+		const given = { ...untouched, ...Struct.pick(input, sent) };
 		const record = { ...given, id: input.id, revision: 1, archived: false };
-		const filled = editable.filter((field) => given[field] !== null);
-		yield* checkOpen(filled, person, (field) => ({ ...given, [field]: null }));
+		const filled = sent.filter((field) => given[field] !== untouched[field]);
+		yield* checkOpen(filled, person, (field) => ({ ...given, [field]: untouched[field] }));
 		yield* checkSight(person, record);
 		if (held) return yield* new RecordExists();
 		return signed(Created, record, person);

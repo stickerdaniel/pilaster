@@ -18,6 +18,7 @@ import { fitted, followersOf, ReadChoices, type Choices } from '#repo/fields';
 import { Run } from '../action/run.ts';
 import { Surface } from '../action/surface.ts';
 import { FocusFirstInput, FocusInput } from '../focus.ts';
+import { Attempt } from '../resource/resource-queries.ts';
 import {
 	accessIn,
 	changedIn,
@@ -87,7 +88,7 @@ const FormModel = Schema.Struct({
 	named: Schema.Boolean,
 	again: Schema.Boolean,
 	saved: Schema.Boolean,
-	commandId: Schema.NullOr(Schema.String),
+	attempt: Schema.NullOr(Attempt),
 	run: Run
 });
 type FormModel = typeof FormModel.Type;
@@ -284,7 +285,7 @@ export const recordFormOf = (kit: Kit) => {
 			named: false,
 			again: false,
 			saved: false,
-			commandId: null,
+			attempt: null,
 			run: Run.Idle()
 		};
 		return { ...started, writable: writableIn(started) };
@@ -365,7 +366,7 @@ export const recordFormOf = (kit: Kit) => {
 			waiting: [...new Set([...model.waiting.filter((id) => id !== input), ...followers])],
 			problems: model.problems.filter(({ inputs }) => !inputs.some((id) => touched.includes(id))),
 			submits: false,
-			commandId: null,
+			attempt: null,
 			run: Run.Idle()
 		};
 		return settle({ ...typed, writable: writableIn(typed, viewOf(typed).lost) }, results);
@@ -422,7 +423,7 @@ export const recordFormOf = (kit: Kit) => {
 				action: action.actionName,
 				record: model.row?.record ?? null,
 				typed,
-				commandId: model.commandId,
+				attempt: model.attempt,
 				form: `${model.seen.action} ${model.seen.turn}`
 			}).pipe(Command.map((answer) => FormMessage.Answered({ answer })))
 		);
@@ -543,13 +544,13 @@ export const recordFormOf = (kit: Kit) => {
 				);
 			},
 			Denied: () => $.set(refuse({ ...idle, now: { ...newest?.record } }, NO_RIGHT)),
-			Unanswered: ({ commandId }) => {
+			Unanswered: ({ attempt }) => {
 				const { changed } = viewOf(model);
 				const drafts = row ? Struct.omit(model.base.drafts, changed) : model.base.drafts;
 				return $.set({
 					...model,
 					base: { ...model.base, drafts },
-					commandId,
+					attempt,
 					run: Run.Unanswered()
 				});
 			}

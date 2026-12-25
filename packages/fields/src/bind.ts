@@ -165,7 +165,7 @@ export const bindField = <Value>(
 		...field,
 		width: type.width ?? USUAL_WIDTH,
 		wholeRow: type.wholeRow ?? type.size !== 'short',
-		empty: type.empty ?? '',
+		empty: isEmpty(field.initial) ? (type.empty ?? '') : type.draft(field.initial),
 		invalid: type.invalid ?? `Enter a valid ${field.title.toLowerCase()}.`,
 		followed,
 		changeOf: (before, after) => {

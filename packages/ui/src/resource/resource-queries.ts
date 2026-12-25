@@ -15,6 +15,12 @@ import * as Admin from '#repo/core';
 import { untilAnswered } from '../action/run.ts';
 import { Caller } from '../session/sessions.ts';
 
+export const Attempt = Schema.Struct({ commandId: Schema.String, newId: Schema.String });
+const newAttempt = Effect.sync(() => ({
+	commandId: SecureRandom.uuidV4Unsafe(),
+	newId: SecureRandom.uuidV4Unsafe()
+}));
+
 type Reads = Admin.AnyResource['reads'];
 
 type ReplyOf<C extends Admin.Command> = C extends Admin.Command ? Admin.Answer<C>['reply'] : never;
@@ -210,7 +216,7 @@ const buildQueries = <R extends Admin.AnyResource>(resource: R) => {
 			)
 		},
 		Denied: {},
-		Unanswered: { commandId: Schema.String }
+		Unanswered: { attempt: Attempt }
 	});
 
 	class RunAction extends Command.Service<RunAction>()(`${name}/RunAction`, {
@@ -218,7 +224,7 @@ const buildQueries = <R extends Admin.AnyResource>(resource: R) => {
 			action: Schema.String,
 			record,
 			typed: Schema.Record(Schema.String, Schema.Unknown),
-			commandId: Schema.NullOr(Schema.String),
+			attempt: Schema.NullOr(Attempt),
 			form: Schema.String
 		},
 		success: Answer,
@@ -274,21 +280,23 @@ const buildQueries = <R extends Admin.AnyResource>(resource: R) => {
 				ReadRecord.toLayer(({ id }) => Effect.map(read(id), Option.getOrNull)),
 				ReadAvailable.toLayer(() => whileSignedIn(source.available)),
 				RunAction.toLayer(
-					Effect.fn(function* ({ action: name, record, typed, commandId: earlier, form }) {
+					Effect.fn(function* ({ action: name, record, typed, attempt: earlier, form }) {
 						const action = Admin.actionsOf(resource).find(
 							({ actionName }) => actionName === name
 						) as Admin.ActionOf<R>;
-						const commandId = earlier ?? (yield* Effect.sync(() => SecureRandom.uuidV4Unsafe()));
+						const attempt = earlier ?? (yield* newAttempt);
 						const input = Admin.inputOf<Admin.AnyAction>(action, {
 							record: record as never,
 							typed,
-							commandId
+							newId: attempt.newId
 						});
 						if (Result.isFailure(input))
 							return Answer.Invalid({ inputs: Admin.refusedInputs(action, input.failure) });
 						const sent = yield* Effect.result(
 							whileSignedIn(
-								untilAnswered(source.run(action, input.success as never, { commandId }))
+								untilAnswered(
+									source.run(action, input.success as never, { commandId: attempt.commandId })
+								)
 							)
 						);
 						if (sent._tag === 'Success') {
@@ -306,7 +314,7 @@ const buildQueries = <R extends Admin.AnyResource>(resource: R) => {
 							);
 							return Answer.Refused({ rejection, labels });
 						}
-						if (sent.failure._tag !== 'Denied') return Answer.Unanswered({ commandId });
+						if (sent.failure._tag !== 'Denied') return Answer.Unanswered({ attempt });
 						yield* Effect.provideService(ReadAvailable.invalidate(), Query.Cache, cache);
 						return Answer.Denied();
 					})

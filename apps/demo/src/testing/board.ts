@@ -10,6 +10,7 @@ import { Caller, pagesOf, queriesOf } from '#repo/ui';
 import { ActingPerson, carry, holds, MayOpenRooms } from '../acting.ts';
 import { GuardsLive, Sessions } from '../acting-live.ts';
 import { personWith } from '../ChoosePerson.ts';
+import type { Person } from '../directory.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
 import { visit } from './app.ts';
@@ -43,6 +44,35 @@ const Task = Schema.Struct({
 		admin: { relation: () => PlaceRecord.schema }
 	})
 });
+
+const Wish = Schema.Struct({
+	id: Schema.String,
+	title: Schema.String,
+	urgent: Schema.Boolean,
+	remark: Schema.String,
+	stage: Schema.Literals(['open', 'done']).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed('open'))
+	)
+});
+
+const officeOr =
+	(access: Admin.Access) =>
+	({ person }: { readonly person: Pick<Person, 'role'> }) =>
+		person.role === 'office' ? 'open' : access;
+
+class WishRecord extends Records.Aggregate('Wish', {
+	schema: Wish,
+	right: MayOpenRooms,
+	access: { urgent: officeOr('readOnly'), remark: officeOr('hidden'), stage: officeOr('hidden') }
+}) {}
+
+class Wishes extends Records.Resource('Wishes', {
+	from: WishRecord,
+	right: MayOpenRooms,
+	noun: { one: 'wish', other: 'wishes' },
+	title: 'title',
+	filters: ['archived']
+}) {}
 
 class TaskFinished extends Domain.Event('TaskFinished', snapshotOf(Task)) {}
 class TaskStuck extends Domain.Rejection('TaskStuck', {
@@ -107,27 +137,27 @@ class Tasks extends Records.Resource('Repairs', {
 }) {}
 
 class Board extends Domain.Model('Board', {
-	aggregates: [TaskRecord, PlaceRecord],
-	views: [...Tasks.views, ...Places.views],
-	projections: [Tasks.projection, Places.projection],
-	queries: [...Tasks.queries, ...Places.queries]
+	aggregates: [TaskRecord, PlaceRecord, WishRecord],
+	views: [...Tasks.views, ...Places.views, ...Wishes.views],
+	projections: [Tasks.projection, Places.projection, Wishes.projection],
+	queries: [...Tasks.queries, ...Places.queries, ...Wishes.queries]
 }) {}
 class BoardApi extends Domain.Api('BoardApi', { model: Board }) {}
 class BoardAdmin extends Admin.Panel('BoardAdmin', {
 	serves: BoardApi,
-	resources: [Tasks, Places]
+	resources: [Tasks, Places, Wishes]
 }) {}
 
 const board = connect(BoardApi);
 
-const server = Board.layer(Layer.merge(Tasks.layer, Places.layer)).pipe(
+const server = Board.layer(Layer.mergeAll(Tasks.layer, Places.layer, Wishes.layer)).pipe(
 	Layer.provide(Domain.InMemory),
 	Layer.provideMerge(GuardsLive),
 	Layer.provideMerge(Layer.mergeAll(Tables.layer, Sessions.layer, RecordStore.layerMemory))
 );
 
 const OFFICE = '1';
-export const GUEST = '2';
+export const GUEST = '10';
 
 export const openBoard = Effect.gen(function* () {
 	const services = yield* Layer.build(server);
@@ -160,7 +190,8 @@ export const openBoard = Effect.gen(function* () {
 						)
 				}))
 			),
-			Layer.effect(queriesOf(Places).Source, board.source(Places))
+			Layer.effect(queriesOf(Places).Source, board.source(Places)),
+			Layer.effect(queriesOf(Wishes).Source, board.source(Wishes))
 		).pipe(Layer.provide(connected)),
 		person: personWith,
 		holds,

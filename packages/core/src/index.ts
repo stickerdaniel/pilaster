@@ -11,11 +11,11 @@ export {
 export {
 	acceptsNull,
 	Action,
-	CommandId,
 	currentAfter,
 	foreseenIn,
 	inputOf,
 	inputsOf,
+	NewId,
 	problemsOf,
 	refusalText,
 	refusedInputs,
@@ -52,7 +52,7 @@ export {
 } from './availability.ts';
 export { refuse, type Mistake } from './declare.ts';
 export { Description, Response, screenOf, type ScreenCase } from './description.ts';
-export { fieldOf, typeFor, type Field } from './field.ts';
+export { fieldOf, hasDefault, initialOf, typeFor, type Field } from './field.ts';
 export type { Kind, Size, Variant } from './kind.ts';
 export { Metric } from './metric.ts';
 export { Panel, type AnyPanel } from './panel.ts';

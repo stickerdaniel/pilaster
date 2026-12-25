@@ -119,7 +119,7 @@ export const resourceWith =
 		const create = options.create ?? made?.create;
 		const update = options.update ?? made?.update;
 		const actions = [...(options.actions ?? []), ...(made ? [made.archive] : [])];
-		const filters = [...(options.filters ?? []), ...(made ? ['archived'] : [])];
+		const filters = [...new Set([...(options.filters ?? []), ...(made ? ['archived'] : [])])];
 		const name = origin.aggregate.aggregateName as NameIn<O>;
 		const rights = ('list' in right ? right : { list: right, record: right }) as unknown as Extract<
 			RightsOf<R>,

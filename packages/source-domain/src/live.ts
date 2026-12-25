@@ -1,7 +1,7 @@
 import type * as Domain from '@alchemy.run/domain';
 import type { ProjectionKey } from '@alchemy.run/domain/Projection';
 import type { QueryKey } from '@alchemy.run/domain/Query';
-import type { ValidatorKey } from '@alchemy.run/domain/Read';
+import type { Mode, ValidatorKey } from '@alchemy.run/domain/Read';
 import type { Host, ViewKey } from '@alchemy.run/domain/View';
 import type * as Schema from 'effect/Schema';
 import * as Effect from 'effect/Effect';
@@ -68,6 +68,7 @@ interface Sorted extends Filtered {
 }
 
 const FIRST_CHOICES = 50;
+const WITHOUT_COMMAND_IDS: readonly Mode[] = ['get', 'watch'];
 
 const isGiven = (value: unknown) => value !== null && value !== undefined;
 
@@ -312,8 +313,9 @@ export const liveOf = <N extends string>(
 			Effect.map(
 				log,
 				(host) =>
-					({ key }: { readonly key: string }) =>
+					({ mode, key }: { readonly mode: Mode; readonly key: string }) =>
 						Effect.gen(function* () {
+							if (!WITHOUT_COMMAND_IDS.includes(mode)) return yield* new RecordHidden();
 							const record = yield* latestIn(host, key);
 							if (!record || !isInSight(sighted, yield* person, record))
 								return yield* new RecordHidden();

@@ -1,7 +1,14 @@
 import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
 import type { UnionToIntersection } from 'effect/Types';
-import { acceptsNull, refuse, type Mistake, type RecordSchema } from '#repo/core';
+import {
+	acceptsNull,
+	hasDefault,
+	initialOf,
+	refuse,
+	type Mistake,
+	type RecordSchema
+} from '#repo/core';
 
 const KEPT = {
 	revision: Schema.Int,
@@ -23,6 +30,9 @@ const reservedMistake = <F extends string>(field: F) =>
 
 const changingMistake = <F extends string>(field: F) =>
 	`The field ${field} has a schema that changes its value on the way. Use the schema of the value that you keep, such as Schema.Trimmed for Schema.Trim` as const;
+
+const CHECK_MISTAKE =
+	'The schema has a check on the whole record, and the aggregate cannot ask it. Check each field on its own, or declare the aggregate by hand';
 
 const ID_MISTAKE = 'The field id is the key of the record, so the schema needs it as a text';
 
@@ -97,7 +107,8 @@ const isText = (schema: Schema.Constraint) => {
 	return kinds.every((kind) => kind === 'string') && !acceptsNull(schema);
 };
 
-const checkFlat = ({ fields }: RecordSchema) => {
+const checkFlat = ({ ast, fields }: RecordSchema) => {
+	if (ast.checks) refuse(CHECK_MISTAKE);
 	if (!fields['id'] || !isText(fields['id'])) refuse(ID_MISTAKE);
 	for (const [field, schema] of Object.entries(fields)) {
 		if (Object.hasOwn(KEPT, field)) refuse(keptMistake(field));
@@ -141,8 +152,14 @@ export const snapshotOf = <S extends RecordSchema>(schema: S & Flat<S>) => ({
 	by: Actor
 });
 
+type MayLack<Field extends Schema.Constraint> = null extends Field['Type']
+	? true
+	: Field extends { readonly '~encoded.optionality': 'optional' }
+		? true
+		: false;
+
 export type Inputs<S extends RecordSchema> = {
-	readonly [F in Exclude<keyof S['fields'], 'id'>]: null extends S['fields'][F]['Type']
+	readonly [F in Exclude<keyof S['fields'], 'id'>]: MayLack<S['fields'][F]> extends true
 		? Schema.optionalKey<S['fields'][F]>
 		: S['fields'][F];
 };
@@ -153,9 +170,7 @@ export type Changes<S extends RecordSchema> = {
 
 const withoutDefault = (field: Schema.Constraint) => {
 	const { ast } = field;
-	const isFilledIn =
-		SchemaAST.isOptional(Schema.toEncoded(field).ast) && !SchemaAST.isOptional(ast);
-	const kept = isFilledIn ? Schema.toType(field) : field;
+	const kept = hasDefault(field) ? Schema.toType(field) : field;
 	return ast.context?.constructorDefault ? Schema.Union([kept]) : kept;
 };
 
@@ -166,10 +181,7 @@ export const partOf = <S extends RecordSchema>({ fields }: S) =>
 		Object.fromEntries(Object.entries(fields).map(([field, schema]) => [field, mayLack(schema)]))
 	) as unknown as Schema.Codec<Partial<S['Type']>>;
 
-const mapFields = (
-	{ fields }: RecordSchema,
-	change: (schema: Schema.Constraint) => Schema.Constraint
-) =>
+const mapFields = <A>({ fields }: RecordSchema, change: (schema: Schema.Constraint) => A) =>
 	Object.fromEntries(
 		Object.entries(fields).flatMap(([field, schema]) =>
 			field === 'id' ? [] : [[field, change(schema)]]
@@ -178,8 +190,11 @@ const mapFields = (
 
 export const inputsOf = <S extends RecordSchema>(schema: S) =>
 	mapFields(schema, (field) =>
-		acceptsNull(field) ? Schema.optionalKey(field) : field
+		acceptsNull(field) || hasDefault(field) ? mayLack(field) : field
 	) as unknown as Inputs<S>;
+
+export const initialsOf = (schema: RecordSchema): Readonly<Record<string, unknown>> =>
+	mapFields(schema, initialOf);
 
 export const changesOf = <S extends RecordSchema>(schema: S) =>
 	mapFields(schema, mayLack) as unknown as Changes<S>;

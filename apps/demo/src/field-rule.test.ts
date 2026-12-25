@@ -107,3 +107,37 @@ test('an id that the schema refuses is named in the form', () =>
 				'The place was not savedA place cannot have this ID: Expected a string matching the RegExp ^[a-z]+$.'
 			);
 	}).pipe(Effect.scoped, Effect.runPromise));
+
+const everyWish = { search: '', filters: {}, sort: { by: 'id', descending: false } } as const;
+
+test('a new record takes the empty value or the default of each field that is closed', () =>
+	Effect.gen(function* () {
+		const { client, open } = yield* openBoard;
+		const session = yield* open('/wishes/new', GUEST);
+		yield* session.answered;
+		yield* session.type(HtmlLocator.label('Title (optional)'), 'A lamp');
+		yield* session.click(button('Create wish'));
+		yield* session.answered;
+		yield* session.expect(surface).toBeAbsent();
+		const { entries } = yield* client.WishPage({ ...everyWish, take: 25, after: null });
+		expect(entries.map(({ record }) => record)).toEqual([
+			expect.objectContaining({ title: 'A lamp', urgent: false, remark: '', stage: 'open' })
+		]);
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('a new record starts with the default of its schema', () =>
+	Effect.gen(function* () {
+		const { open } = yield* openBoard;
+		const session = yield* open('/wishes/new');
+		yield* session.answered;
+		yield* session.expect(HtmlLocator.role('combobox', { name: 'Stage' })).toHaveText('Open');
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('a resource that names the filter for archived records has it once', () =>
+	Effect.gen(function* () {
+		const { open } = yield* openBoard;
+		const session = yield* open('/wishes');
+		yield* session.answered;
+		const filters = HtmlLocator.role('combobox', { name: 'Archived' });
+		expect(session.root.all(filters)).toHaveLength(1);
+	}).pipe(Effect.scoped, Effect.runPromise));

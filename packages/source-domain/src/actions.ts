@@ -76,13 +76,13 @@ const createWith = <C extends Admin.Command, W extends Admin.Right>(
 	right: W,
 	noun: Admin.Noun
 ) =>
-	Admin.Action<'Create', C, W, undefined, { readonly id: typeof Admin.CommandId } & object, never>(
+	Admin.Action<'Create', C, W, undefined, { readonly id: typeof Admin.NewId } & object, never>(
 		'Create',
 		{
 			command,
 			right,
 			title: `Create ${noun.one}`,
-			given: { id: Admin.CommandId },
+			given: { id: Admin.NewId },
 			saves,
 			refusals: refusalsOf(command, noun)
 		} as never

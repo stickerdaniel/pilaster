@@ -12,8 +12,8 @@ import { checkCarries, type Carries, type Command, type Right } from './right.ts
 import type { Shape } from './shape.ts';
 import { wordsOf } from './words.ts';
 
-export const CommandId = { _tag: 'CommandId' } as const;
-type CommandId = typeof CommandId;
+export const NewId = { _tag: 'NewId' } as const;
+type NewId = typeof NewId;
 
 export type InputOf<C extends Command> = Omit<C['Type'], '_tag'>;
 type InputName<C extends Command> = Extract<Exclude<keyof C['fields'], '_tag'>, string>;
@@ -33,8 +33,7 @@ type MayLack<Type, K extends keyof Type> =
 
 type GivenFor<C extends Command, S> = {
 	readonly [K in InputName<C>]?:
-		| CommandId
-		| (K extends keyof C['Type'] ? FieldWith<S, C['Type'][K], MayLack<C['Type'], K>> : never);
+		NewId | (K extends keyof C['Type'] ? FieldWith<S, C['Type'][K], MayLack<C['Type'], K>> : never);
 };
 
 type AskedName<C extends Command, G> = Exclude<InputName<C>, keyof G>;
@@ -144,7 +143,7 @@ export interface AnyAction {
 	readonly danger: boolean;
 	readonly on: RecordSchema | undefined;
 	readonly selection: boolean;
-	readonly given: { readonly [input in string]?: string | CommandId };
+	readonly given: { readonly [input in string]?: string | NewId };
 	readonly shows: readonly string[];
 	readonly sections: Readonly<Record<string, readonly string[]>>;
 	readonly shape: Shape | 'auto' | undefined;
@@ -273,7 +272,7 @@ const describeInputs = (action: AnyAction, record: RecordSchema): readonly Input
 		);
 		return {
 			...asked,
-			optional: asked.optional || mayLack,
+			optional: asked.optional || (mayLack && asked.initial === undefined),
 			mayBeLeftOut: SchemaAST.isOptional(schema.ast),
 			group
 		};
@@ -308,7 +307,7 @@ export const inputOf = <A extends AnyAction>(
 	from: {
 		readonly record: RecordOf<A['on']>;
 		readonly typed: Asked<A['command'], A['given']>;
-		readonly commandId: string;
+		readonly newId: string;
 	}
 ) => {
 	const record = new Map<string, unknown>(Object.entries(from.record ?? {}));
@@ -326,7 +325,7 @@ export const inputOf = <A extends AnyAction>(
 		...Object.entries(action.given).flatMap(
 			([id, source]): ReadonlyArray<readonly [string, unknown]> =>
 				typeof source !== 'string'
-					? [[id, from.commandId]]
+					? [[id, from.newId]]
 					: record.get(source) === undefined
 						? []
 						: [[id, record.get(source)]]

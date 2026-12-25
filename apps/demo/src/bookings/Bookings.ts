@@ -89,7 +89,7 @@ export class Create extends Admin.Action('Create', {
 	command: SubmitBooking,
 	right: MayCreate,
 	title: 'Create booking',
-	given: { bookingId: Admin.CommandId },
+	given: { bookingId: Admin.NewId },
 	saves: ({ booking }) => booking,
 	refusals: {
 		BookingExists: { text: () => 'Another booking has this ID already.' },
