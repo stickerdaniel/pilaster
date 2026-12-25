@@ -1,4 +1,11 @@
-import { acceptsNull, foreseenIn, withArticle, type AnyAction, type Input } from '#repo/core';
+import {
+	acceptsNull,
+	foreseenIn,
+	strictest,
+	withArticle,
+	type AnyAction,
+	type Input
+} from '#repo/core';
 import { chooseOne, type AnyBoundField } from '#repo/fields';
 import type { Kit, Values } from './kit.ts';
 
@@ -52,10 +59,11 @@ export const accessIn = (
 	record: object | null,
 	person: string
 ) => {
-	const values = valuesIn(entries, drafts, record);
+	const typed = valuesIn(entries, drafts, record);
+	const states = record === null ? [typed] : [record as Values, typed];
 	return new Map(
 		entries.map(({ field: { id }, asked }) => {
-			const access = kit.accessOf(id, person, values);
+			const access = strictest(states.map((values) => kit.accessOf(id, person, values)));
 			return [id, access === 'open' && !asked ? 'readOnly' : access];
 		})
 	);

@@ -223,6 +223,44 @@ test('typed input whose right is gone stays with a message and is never taken as
 		})
 	));
 
+test('a typed change shows and unlocks nothing that the stored room keeps from the person', () =>
+	run(
+		Effect.gen(function* () {
+			const rooms = set.rooms.map((room) =>
+				room.id === '2' ? { ...room, icom: true, notes: 'The key lies under the mat' } : room
+			);
+			define({
+				access: {
+					notes: ({ values }: Seen) => (values.icom ? 'hidden' : 'open'),
+					rate: ({ values }: Seen) => (values.icom ? 'readOnly' : 'open'),
+					capacity: ({ values }: Seen) => (values.icom ? 'open' : 'hidden')
+				}
+			});
+			const { url, client } = yield* startDemo({ ...few, rooms });
+			const session = yield* visit(url, { person: OFFICE, url: '/rooms/2' });
+			yield* session.answered;
+			yield* session.click(button('Edit'));
+			yield* session.answered;
+			const form = () => texts(session, surface)[0];
+			const notes = HtmlLocator.label('Notes (optional)');
+			expect(form()).not.toContain('Notes');
+			expect(form()).toContain('Capacity');
+			yield* session.expect(locked).toHaveAttribute('readonly', '');
+
+			yield* session.click(HtmlLocator.role('checkbox', { name: 'Intercom' }));
+			yield* session.answered;
+			expect(form()).not.toMatch(/Notes|Capacity/);
+			yield* session.expect(notes).toBeAbsent();
+			yield* session.expect(locked).toHaveAttribute('readonly', '');
+			yield* session.click(button('Save'));
+			yield* session.answered;
+			expect(session.inputs('ChangeRoom')).toEqual([{ roomId: '2', changes: { icom: false } }]);
+			yield* session.expect(Locator.text('The key lies under the mat')).toExist();
+			const saved = yield* client.RoomDetails({ roomId: '2' });
+			expect(saved).toMatchObject({ icom: false, notes: 'The key lies under the mat' });
+		})
+	));
+
 test('the rest of a form is saved once the person has seen what stays behind', () =>
 	run(
 		Effect.gen(function* () {

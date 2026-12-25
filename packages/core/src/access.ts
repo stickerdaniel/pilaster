@@ -20,6 +20,9 @@ interface WithRules<Person, S extends RecordSchema> {
 	readonly access: { readonly [field in string]?: Rule<Person, RecordOf<S>> };
 }
 
+export const strictest = (among: readonly Access[]): Access =>
+	Access.literals.find((access) => among.includes(access)) ?? 'open';
+
 export const accessOf = <Person, S extends RecordSchema>(
 	{ access }: WithRules<Person, S>,
 	field: FieldOf<S>,
