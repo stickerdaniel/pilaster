@@ -159,9 +159,9 @@ export const accessIn = (
 	const stored = [row, newest].flatMap((state) => state ?? []);
 	const known = stored.map((state) => [state.record, state] as const);
 	const typed = valuesIn(kit, entries, drafts, stored);
-	const kept = row ? valuesOf(row.record) : valuesIn(kit, entries, draftsOf(entries, null));
-	const own = row ? kept : unsetFor(kit);
 	const state = newest ?? row ?? undefined;
+	const kept = state ? valuesOf(state.record) : valuesIn(kit, entries, draftsOf(entries, null));
+	const own = state ? kept : unsetFor(kit);
 	const accessWithout = (dropped: readonly string[]) => {
 		const values = { ...typed, ...Object.fromEntries(dropped.map((id) => [id, kept[id]])) };
 		return accessTo(kit, entries, person, ({ field: { id } }) => [

@@ -34,7 +34,7 @@ export {
 	type InputOf,
 	type RejectionOf
 } from './action.ts';
-export { unfitIn, type Check } from './check.ts';
+export { checksOf, NO_CHECKS, unfitIn, type RecordChecks } from './check.ts';
 export {
 	addressFields,
 	decodeAddress,

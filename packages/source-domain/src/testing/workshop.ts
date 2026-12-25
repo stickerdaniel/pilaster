@@ -13,6 +13,7 @@ import {
 	RecordMissing,
 	recordsOf,
 	RecordStore,
+	RecordUnfit,
 	snapshotOf
 } from '../index.ts';
 
@@ -101,9 +102,22 @@ const Tool = Schema.Struct({
 const Named = Schema.Struct({ id: Schema.String, name: Schema.String });
 class BrandRecord extends Records.Aggregate('Brand', { schema: Named, right: MayBorrow }) {}
 const Labelled = Named.check(
-	Schema.makeFilter(({ id, name }) => id !== name || 'The name says more than the ID.')
+	Schema.makeFilter(({ id, name }) => id !== name || 'The name says more than the ID.'),
+	Schema.makeFilter(({ name }) => name.length < 20 || `"${name}" is too long.`)
 );
-class LabelRecord extends Records.Aggregate('Label', { schema: Labelled, right: MayBorrow }) {}
+class LabelExtended extends Domain.Event('LabelExtended', snapshotOf(Labelled)) {}
+class ExtendLabel extends Domain.Command('ExtendLabel', {
+	middleware: [SignedIn, MayBorrow],
+	input: { id: Schema.String, name: Schema.String },
+	events: [LabelExtended],
+	rejects: [RecordMissing, RecordUnfit]
+}) {}
+class LabelRecord extends Records.Aggregate('Label', {
+	schema: Labelled,
+	right: MayBorrow,
+	commands: [ExtendLabel],
+	decide: { ExtendLabel: (label, { name }) => ({ name: `${label.name}${name}` }) }
+}) {}
 class Brands extends Records.Resource('Brands', {
 	from: BrandRecord,
 	right: MayBorrow,

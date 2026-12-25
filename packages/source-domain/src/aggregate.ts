@@ -6,6 +6,7 @@ import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import {
 	checkCarries,
+	checksOf,
 	hasDefault,
 	inputNamesOf,
 	inputValuesOf,
@@ -22,7 +23,6 @@ import {
 } from '#repo/core';
 import {
 	changesOf,
-	checksOf,
 	filledIn,
 	initialsOf,
 	inputsOf,
@@ -223,7 +223,8 @@ const checkOwn = (
 	if (PASTS.some((past) => event.tag === `${name}${past}`)) refuse(takenMistake(event.tag));
 	if (!isSnapshotOf(schema, event.fields)) refuse(eventMistake(tag));
 	if (!rejects.includes(RecordMissing)) refuse(missingMistake(tag));
-	if (checksOf(schema).length > 0 && !rejects.includes(RecordUnfit)) refuse(unfitMistake(tag));
+	if (checksOf(schema).filters.length > 0 && !rejects.includes(RecordUnfit))
+		refuse(unfitMistake(tag));
 	const unread = Object.keys(access).find((field) => takesUnread(command, field));
 	if (unread !== undefined) refuse(unreadMistake(tag, unread));
 	const taken = inputNamesOf(command).filter((field) => field in access);
@@ -342,20 +343,18 @@ const buildAggregate = <
 		person: Person,
 		record: AnyRecord,
 		stored: AnyRecord | null = null,
-		sent: readonly string[] = []
+		sent: Readonly<Record<string, unknown>> = {}
 	) => {
-		const own = Object.keys(schema.fields);
-		const seen = stored && !mayOpen(person) ? sent : own;
+		const isOwn = (field: string) => field in sent && sent[field] === record[field];
+		const mayKnow = stored && !mayOpen(person) ? isOwn : () => true;
 		const withheld = [record, ...(stored ? [stored] : [])].flatMap((each) =>
 			withheldFrom(guarded, person, each)
 		);
-		const isSeen = (field: string) => seen.includes(field) && !withheld.includes(field);
-		const problems = unfitIn(checks, Struct.pick(record, own), stored).map(
-			({ at, text, reads }) => ({
-				fields: at.filter(isSeen),
-				text: [...reads, ...at].every(isSeen) ? text : null
-			})
-		);
+		const isSeen = (field: string) => mayKnow(field) && !withheld.includes(field);
+		const problems = unfitIn(checks, record, stored).map(({ at, text, reads }) => ({
+			fields: at.filter(isSeen),
+			text: [...reads, ...at].every(isSeen) ? text : null
+		}));
 		return problems.length === 0 ? Effect.void : new RecordUnfit({ problems });
 	};
 
@@ -403,7 +402,7 @@ const buildAggregate = <
 			);
 		if (fields.length === 0) return [];
 		yield* checkSight(person, edited);
-		yield* checkFit(person, edited, found.record, sent);
+		yield* checkFit(person, edited, found.record, input.changes);
 		return signed(Updated, edited, person);
 	});
 
@@ -426,7 +425,7 @@ const buildAggregate = <
 			if (command.rejects.some((rejection) => Schema.is(rejection)(changed)))
 				return yield* Effect.fail(changed);
 			const edited = next(found, changed);
-			yield* checkFit(person, edited, found.record, Object.keys(sent));
+			yield* checkFit(person, edited, found.record, sent);
 			return signed(command.events[0], edited, person);
 		});
 

@@ -47,7 +47,7 @@ test('a form says at its field what the check refuses, before it sends, and the 
 		});
 	}).pipe(Effect.scoped, Effect.runPromise));
 
-test('a check that names no field speaks beside the form', () =>
+test('a check that names no field speaks beside the form, and the form stays open for a change', () =>
 	Effect.gen(function* () {
 		const { client, visit, record } = yield* stored;
 		const reason = 'The note says more than the name.';
@@ -60,6 +60,10 @@ test('a check that names no field speaks beside the form', () =>
 			yield* Effect.flip(client.UpdateTrip({ id: 'sea', revision: 1, changes }))
 		).toMatchObject({ _tag: 'RecordUnfit', problems: [{ fields: [], text: reason }] });
 		expect(yield* record).toMatchObject({ note: '', revision: 1 });
+		yield* session.expect(input('Note (optional)')).toHaveAttribute('readonly', false);
+		yield* session.type(input('Note (optional)'), 'Beach');
+		yield* session.submit('Save');
+		expect(yield* record).toMatchObject({ note: 'Beach', revision: 2 });
 	}).pipe(Effect.scoped, Effect.runPromise));
 
 test('the answer of an own command that breaks the check is refused', () =>
@@ -71,6 +75,7 @@ test('the answer of an own command that breaks the check is refused', () =>
 		yield* session.submit('Extend trip');
 		yield* session.expect(alert).toHaveText(`Sea was not updated${ENDS}`);
 		expect(yield* record).toMatchObject({ to: 9, revision: 1 });
+		yield* session.expect(input('Days')).toHaveAttribute('readonly', false);
 		yield* session.type(input('Days'), '2');
 		yield* session.submit('Extend trip');
 		expect(yield* record).toMatchObject({ to: 11 });
@@ -98,6 +103,22 @@ test('a check that reads a hidden value is refused without that value, and a loc
 		yield* office.type(input('Spent'), '900');
 		yield* office.submit('Save');
 		yield* office.expect(text('The budget is 731 coins.')).toExist();
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('a check reads the newest value of a locked field that changed while the form was open', () =>
+	Effect.gen(function* () {
+		const { client, visit, record } = yield* stored;
+		const session = yield* visit('/trips/sea/edit', GUEST);
+		yield* session.streamed;
+		yield* session.type(input('Note (optional)'), 'Bring boots');
+		const atLeast = yield* client.UpdateTrip({ id: 'sea', revision: 1, changes: { from: 1 } });
+		yield* client.TripDetails({ id: 'sea' }, { atLeast });
+		yield* session.streamed;
+		yield* session.expect(input('From')).toHaveValue('1');
+		yield* session.type(input('To'), '2');
+		yield* session.submit('Save');
+		yield* session.expect(surface).toBeAbsent();
+		expect(yield* record).toMatchObject({ from: 1, to: 2, note: 'Bring boots' });
 	}).pipe(Effect.scoped, Effect.runPromise));
 
 test('an old record that breaks the check takes every change that leaves its fields alone', () =>

@@ -607,6 +607,15 @@ test('a check that reads what a person may not read is refused without its text'
 				_tag: 'RecordUnfit',
 				problems: [{ fields: [], text: null }]
 			});
+			const extending = ({ client }: Session, name: string) =>
+				Effect.flip(client.ExtendLabel({ id: 'red', name }));
+			expect(yield* extending(ada as Session, ' as a cherry in June')).toMatchObject({
+				problems: [{ fields: [], text: '"Crimson as a cherry in June" is too long.' }]
+			});
+			expect(yield* extending(pia as Session, ' as a cherry in June')).toMatchObject({
+				_tag: 'RecordUnfit',
+				problems: [{ fields: [], text: null }]
+			});
 		})
 	));
 

@@ -9,7 +9,6 @@ import {
 	initialOf,
 	refuse,
 	unsetOf,
-	type Check,
 	type Mistake,
 	type RecordSchema
 } from '#repo/core';
@@ -128,13 +127,6 @@ const checkFlat = ({ fields }: RecordSchema) => {
 		if (mistake) refuse(`The field ${field} ${mistake}`);
 	}
 };
-
-const checksIn = (ast: SchemaAST.AST): readonly Check[] => [
-	...(ast.checks ?? []),
-	...(SchemaAST.isDeclaration(ast) ? ast.typeParameters.flatMap(checksIn) : [])
-];
-
-export const checksOf = ({ ast }: RecordSchema) => checksIn(ast);
 
 export type Recorded<S extends RecordSchema> = Schema.Struct<
 	{ readonly [F in Exclude<keyof S['fields'], keyof Kept>]: S['fields'][F] } & Kept
