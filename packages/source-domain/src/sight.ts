@@ -1,6 +1,6 @@
 import type * as Domain from '@alchemy.run/domain';
 import { matches } from '@alchemy.run/domain/Filter';
-import { accessOf, hiddenIn, type AnyResource, type RecordSchema, type Rule } from '#repo/core';
+import { accessOf, type RecordSchema, type Rule } from '#repo/core';
 
 export interface Rules<S extends RecordSchema, Person> {
 	readonly sees?: ((person: Person) => Domain.Filter<S['Type']>) | undefined;
@@ -51,9 +51,6 @@ const accessTo = (
 	person: unknown,
 	values: object
 ) => accessOf({ schema, access } as never, field as never, { person, values } as never);
-
-export const mayHide = (resource: AnyResource, field: string, person: unknown) =>
-	hiddenIn(resource, person, { filters: {}, sort: { by: field } }) !== undefined;
 
 export const withheldFrom = (sighted: AnySighted, person: unknown, record: AnyRecord) =>
 	Object.keys(sighted.access ?? {}).filter(

@@ -500,12 +500,15 @@ test('an aggregate written by hand gives the same resource, with many records in
 			const front = { id: 'front', label: 'Front door', spare: false };
 			const spare = { id: 'spare', label: 'Spare', spare: true };
 			const old = { id: 'old', label: 'Old gate', spare: false };
+			const found = { id: 'found', label: 'Found again', spare: false };
 			yield* Effect.flatMap(KeyRing, (ring) =>
 				ring.import(
 					'ring',
 					[
 						...[front, spare, old].map((made) => new KeyCut({ made, by })),
-						new KeyMelted({ made: old, by })
+						new KeyMelted({ made: old, by }),
+						new KeyMelted({ made: { ...found, spare: true }, by }),
+						new KeyCut({ made: found, by })
 					],
 					{ commandId: 'seed' }
 				)
@@ -519,10 +522,10 @@ test('an aggregate written by hand gives the same resource, with many records in
 				);
 			yield* labels(ada).pipe(
 				Effect.delay('5 millis'),
-				Effect.repeat({ until: (found) => found.length === 2 }),
+				Effect.repeat({ until: (found) => found.length === 3 }),
 				Effect.timeout('5 seconds')
 			);
-			expect(yield* labels(gil)).toEqual(['Front door']);
+			expect(yield* labels(gil)).toEqual(['Found again', 'Front door']);
 			expect(yield* gil.keys.get('spare')).toEqual(Option.none());
 			const melted = Option.getOrThrow(yield* gil.keys.get('old'));
 			expect(melted).toMatchObject({
@@ -532,6 +535,18 @@ test('an aggregate written by hand gives the same resource, with many records in
 					{ title: 'Cut', message: null }
 				]
 			});
+			const messagesFor = (session: Session) =>
+				Effect.map(session.keys.get('found'), (key) =>
+					Option.getOrThrow(key).history.map(({ title, message }) => [title, message])
+				);
+			expect(yield* messagesFor(ada)).toEqual([
+				['Cut', null],
+				['Melted', 'Melted down']
+			]);
+			expect(yield* messagesFor(gil)).toEqual([
+				['Cut', null],
+				['Melted', null]
+			]);
 		})
 	));
 

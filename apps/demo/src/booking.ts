@@ -378,8 +378,9 @@ export class BookingDetail extends Domain.View('BookingDetail', {
 
 export const BookingDetailLive = BookingDetail.toLayer(
 	Effect.succeed(
-		Effect.fn(function* (_, booking) {
-			if (!sees(yield* CurrentPerson, booking)) return yield* new BookingHidden();
+		Effect.fn(function* ({ mode }, booking) {
+			if (mode === 'list' || !sees(yield* CurrentPerson, booking))
+				return yield* new BookingHidden();
 		})
 	)
 );

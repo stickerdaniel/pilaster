@@ -1,6 +1,7 @@
 import * as Domain from '@alchemy.run/domain';
 import type { Waitable } from '@alchemy.run/domain/Query';
 import * as Schema from 'effect/Schema';
+import * as Struct from 'effect/Struct';
 import {
 	Available,
 	AvailableIn,
@@ -71,22 +72,12 @@ export const viewsOf = <const N extends string, Session extends Right, R extends
 	return { Log, Changes, Rows };
 };
 
-const rowOf = ({ sighted: { schema, access = {} } }: Origin, actions: readonly AnyAction[]) => {
-	const ruled = new Set(Object.keys(access));
-	return {
-		record: Schema.Struct(
-			Object.fromEntries(
-				Object.entries(schema.fields).map(([field, cell]) => [
-					field,
-					ruled.has(field) ? Schema.optionalKey(cell) : cell
-				])
-			)
-		),
-		withheld: Schema.Array(Schema.String),
-		labels: Schema.Record(Schema.String, Schema.String),
-		available: AvailableIn(actions.filter(({ on }) => on))
-	};
-};
+const rowOf = ({ sighted: { schema } }: Origin, actions: readonly AnyAction[]) => ({
+	record: Schema.Struct(Struct.map(schema.fields, Schema.optionalKey)),
+	withheld: Schema.Array(Schema.String),
+	labels: Schema.Record(Schema.String, Schema.String),
+	available: AvailableIn(actions.filter(({ on }) => on))
+});
 
 const filtersOf = ({ fields }: RecordSchema, filters: readonly string[]) =>
 	Schema.Struct(

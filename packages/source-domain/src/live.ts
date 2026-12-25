@@ -12,6 +12,7 @@ import {
 	availableOn,
 	hiddenIn,
 	inputsOf,
+	mayHide,
 	wordsOf,
 	type AnyResource
 } from '#repo/core';
@@ -22,11 +23,11 @@ import type { Cell } from './paging.ts';
 import { FieldUnseen, RecordHidden } from './refusals.ts';
 import {
 	isInSight,
-	mayHide,
 	rowsFor,
 	seenPartOf,
 	withheldFrom,
 	type AnyRecord,
+	type AnySighted,
 	type Where
 } from './sight.ts';
 import { RecordStore, type Order, type Selection, type Table } from './store.ts';
@@ -87,7 +88,14 @@ export const liveOf = <N extends string>(
 	resource: AnyResource
 ) => {
 	const { origin, shape } = listed;
-	const { sighted, recordOf } = origin;
+	const { recordOf } = origin;
+	const sighted: AnySighted = {
+		schema: origin.sighted.schema,
+		sees: origin.sighted.sees,
+		get access() {
+			return resource.access;
+		}
+	};
 	const { aggregateName } = origin.aggregate;
 	const person = asking as unknown as Effect.Effect<Person>;
 	const log = Log as unknown as Effect.Effect<
@@ -98,7 +106,7 @@ export const liveOf = <N extends string>(
 	const isOpen = ({ resource }: Listed, person: Person) =>
 		holds(person as never)(resource().right.record);
 	const isNamed = (target: Listed, person: Person) =>
-		isOpen(target, person) && !mayHide(target.resource(), target.title, person);
+		isOpen(target, person) && !mayHide(target.resource(), person)(target.title);
 	const latestIn = (host: Effect.Success<typeof log>, id: string) =>
 		Effect.map(Effect.orDie(host.get(id)), (found) => Option.getOrUndefined(found));
 
@@ -175,7 +183,7 @@ export const liveOf = <N extends string>(
 			{ search, filters }: Filtered,
 			sort?: Order
 		) {
-			const field = hiddenIn(resource, person, { filters, sort });
+			const field = hiddenIn(resource, person, { search, filters, sort });
 			if (field !== undefined) return yield* new FieldUnseen({ field });
 			const given = Object.fromEntries(
 				Object.entries(filters).filter(([, value]) => isGiven(value))
@@ -186,7 +194,7 @@ export const liveOf = <N extends string>(
 			};
 			const term = termIn(search);
 			if (term === '') return { where };
-			const searched = resource.search.filter((id) => !mayHide(resource, id, person));
+			const searched = resource.search.filter((id) => !mayHide(resource, person)(id));
 			const refers = yield* refersTo(person, term, searched);
 			const fields = searched.filter((id) => !references.some(({ field }) => field === id));
 			return { where, search: { term, fields, refers } };
@@ -230,9 +238,8 @@ export const liveOf = <N extends string>(
 				entries.map(({ event }) => recordOf(event))
 			);
 			const withheldNow = withheldFrom(sighted, asker, recordOf(latest.event));
-			const shownIn = (event: AnyEvent) => {
+			const valuesOf = (event: AnyEvent) => {
 				const record = recordOf(event);
-				if (!isInSight(sighted, asker, record)) return {};
 				const withheld = [...withheldNow, ...withheldFrom(sighted, asker, record)];
 				return Object.fromEntries(
 					compared.flatMap((field) =>
@@ -245,11 +252,11 @@ export const liveOf = <N extends string>(
 			return {
 				...rowFor(asker, recordOf(latest.event), nameOf),
 				removed: origin.removedBy.includes(latest.event._tag),
-				history: historyOf(entries, shownIn).map(({ event, ...entry }) => ({
-					...entry,
-					title: titleOf(event),
-					message: isInSight(sighted, asker, recordOf(event)) ? origin.messageOf(event) : null
-				}))
+				history: historyOf(entries, {
+					sees: (event) => isInSight(sighted, asker, recordOf(event)),
+					valuesOf,
+					messageOf: origin.messageOf
+				}).map(({ event, ...entry }) => ({ ...entry, title: titleOf(event) }))
 			};
 		});
 
@@ -262,7 +269,7 @@ export const liveOf = <N extends string>(
 		}) {
 			const asker = yield* person;
 			const reference = references.find((each) => each.field === field);
-			if (!reference || mayHide(resource, field, asker)) return yield* new FieldUnseen({ field });
+			if (!reference || mayHide(resource, asker)(field)) return yield* new FieldUnseen({ field });
 			const { target, table } = reference;
 			const { sighted: chosen, choosable } = target.origin;
 			if (!isOpen(target, asker)) return { entries: [], complete: true };

@@ -122,13 +122,11 @@ export const QueriesLive = Layer.mergeAll(
 							...named(tables, latest.event.booking),
 							available: availableOn(Bookings, latest.event.booking, holds(asker)),
 							removed: latest.event._tag === 'BookingRemoved',
-							history: historyOf(entries, ({ booking }) => editedIn(tables, booking)).map(
-								({ event, ...entry }) => ({
-									...entry,
-									event: HISTORY[event._tag],
-									message: event._tag === 'BookingDeclined' ? event.message : null
-								})
-							)
+							history: historyOf(entries, {
+								sees: ({ booking }) => sees(asker, booking),
+								valuesOf: ({ booking }) => editedIn(tables, booking),
+								messageOf: (event) => (event._tag === 'BookingDeclined' ? event.message : null)
+							}).map(({ event, ...entry }) => ({ ...entry, event: HISTORY[event._tag] }))
 						}
 					: null;
 			});

@@ -21,13 +21,22 @@ const changesBetween = (
 		return from === to ? [] : [{ field, before: from, after: to }];
 	});
 
+interface Reader<Event> {
+	readonly sees: (event: Event) => boolean;
+	readonly valuesOf: (event: Event) => Readonly<Record<string, Cell>>;
+	readonly messageOf: (event: Event) => string | null;
+}
+
 export const historyOf = <Event extends Signed>(
 	newestFirst: ReadonlyArray<Recorded<Event>>,
-	valuesOf: (event: Event) => Readonly<Record<string, Cell>>
-) =>
-	newestFirst.map(({ event, envelope }, index) => ({
+	{ sees, valuesOf, messageOf }: Reader<Event>
+) => {
+	const shownIn = (event: Event) => (sees(event) ? valuesOf(event) : {});
+	return newestFirst.map(({ event, envelope }, index) => ({
 		event,
 		person: event.by.name,
-		changes: changesBetween(valuesOf(newestFirst[index + 1]?.event ?? event), valuesOf(event)),
+		message: sees(event) ? messageOf(event) : null,
+		changes: changesBetween(shownIn(newestFirst[index + 1]?.event ?? event), shownIn(event)),
 		at: DateTime.toEpochMillis(envelope.at)
 	}));
+};
