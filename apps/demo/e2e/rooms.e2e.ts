@@ -88,15 +88,18 @@ for (const width of [1440, 390])
 		await expect(heading(page)).toBeFocused();
 	});
 
-for (const [person, resource] of [
-	['10', 'rooms'],
-	['1', 'rooms'],
-	['1', 'bookings']
+for (const [person, resource, width] of [
+	['10', 'rooms', 1440],
+	['10', 'rooms', 390],
+	['1', 'rooms', 1440],
+	['1', 'rooms', 390],
+	['1', 'bookings', 1440]
 ] as const)
-	test(`the rows of ${resource} stand where their placeholders stood for person ${person}`, async ({
+	test(`the rows of ${resource} stand where their placeholders stood for person ${person} at ${width} px`, async ({
 		page,
 		start
 	}) => {
+		await page.setViewportSize({ width, height: 900 });
 		const { answer } = await open(page, await start(set), {
 			path: `/${resource}`,
 			person,

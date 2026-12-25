@@ -355,7 +355,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 									},
 									onEmit: { Picked: ({ value }) => ListMessage.PickedAlone({ action: value }) }
 								}),
-							kit.create !== undefined &&
+							kit.mayCreate(person) &&
 								(!available || create) &&
 								Button(h, {
 									variant: 'default',

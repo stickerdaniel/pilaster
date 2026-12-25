@@ -156,6 +156,7 @@ export const kitOf = (setup: Setup, resource: AnyResource) => {
 			Stream.fromEffect(Effect.delay(queries.Follow, '500 millis')).pipe(
 				Stream.flatMap(({ record }) => record(id, known))
 			),
+		mayCreate: (person: string) => create !== undefined && holds(person)(create.right),
 		mayAct: (person: string) => onRows.some(({ right }) => holds(person)(right)),
 		mayOpen: (person: string, read: 'list' | 'record') => mayRead(resource, read, holds(person)),
 		listHref: routes.print(routeTo(resourceName, 'list')),
