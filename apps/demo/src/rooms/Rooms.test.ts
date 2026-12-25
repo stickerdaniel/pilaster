@@ -281,6 +281,36 @@ test('a hidden field has no column, no sort and no row on the page, and its addr
 		})
 	));
 
+test('after a cut connection the page shows a change back to the value it opened with', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client, cut, restore } = yield* startDemo(few);
+			const room = pageOf(quiet);
+			const session = yield* visit(url, { person: OFFICE, url: room });
+			yield* session.answered;
+			yield* session.streamed;
+			const capacity = Locator.inside(Locator.tag('dl'), Locator.tag('dd'));
+			const first = () => session.root.all(capacity).map(Locator.textOf)[0];
+			expect(first()).toBe(`${quiet.capacity}`);
+			yield* session.click(button('Edit'));
+			yield* session.answered;
+			yield* session.type(input('Capacity'), '444');
+			yield* session.click(button('Save'));
+			yield* session.answered;
+			yield* session.streamed;
+			expect(first()).toBe('444');
+			const watched = session.watched.length;
+			yield* cut;
+			yield* restore;
+			yield* client.ChangeRoom({ roomId: quiet.id, changes: { capacity: quiet.capacity } });
+			yield* session.wait('2 seconds');
+			yield* session.streamed;
+			yield* session.streamed;
+			expect(session.watched.length).toBeGreaterThan(watched);
+			expect(first()).toBe(`${quiet.capacity}`);
+		})
+	));
+
 test('a booking links to its room, and the change of one leaves the other alone', () =>
 	run(
 		Effect.gen(function* () {

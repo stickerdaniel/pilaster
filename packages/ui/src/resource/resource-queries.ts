@@ -251,14 +251,14 @@ const buildQueries = <R extends Admin.AnyResource>(resource: R) => {
 					return found ? Effect.succeed(found) : whileSignedIn(source.get(id));
 				});
 			const follow: Follow['Service']['record'] = (id, known) => {
-				let latest: Admin.RecordOf<R['schema']> | undefined = known;
-				return Stream.suspend(() =>
-					followSignedIn(source.watch?.(id, latest) ?? Stream.never)
-				).pipe(
-					Stream.tap((found) => {
-						latest = Option.getOrUndefined(found)?.record;
-						return tell(id, found);
-					}),
+				let shown: Admin.RecordOf<R['schema']> | undefined = known;
+				const changes = Stream.suspend(() => {
+					const first = shown;
+					shown = undefined;
+					return source.watch?.(id, first) ?? Stream.never;
+				});
+				return followSignedIn(changes).pipe(
+					Stream.tap((found) => tell(id, found)),
 					Stream.catch((failure) => (isFinal(failure) ? Stream.never : Stream.fail(failure))),
 					Stream.concat(Stream.fail({ _tag: 'Unknown' as const })),
 					Stream.retry(Schedule.spaced(RETRY)),
