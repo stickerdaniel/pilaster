@@ -894,6 +894,28 @@ test.each([
 	)
 );
 
+test('Back to the form of a booking that somebody removed opens no form, also before the answer', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client } = yield* startDemo(few);
+			const session = yield* visit(url, { url: `/bookings/${target.id}/edit` });
+			yield* session.answered;
+			yield* session.expect(surface).toExist();
+			yield* session.follow('/bookings');
+			yield* session.answered;
+			yield* client.RemoveBooking({ bookingId: target.id, roomId: target.roomId });
+			yield* session.wait('10 minutes');
+			yield* session.answered;
+			yield* session.hold();
+			session.history.go(-1);
+			yield* session.settled;
+			yield* session.expect(surface).toBeAbsent();
+			yield* session.answered;
+			yield* session.expect(surface).toBeAbsent();
+			expect(session.history.current().url).toBe('/bookings');
+		})
+	));
+
 test('a kept list says that it may be old while the server does not answer', () =>
 	run(
 		Effect.gen(function* () {

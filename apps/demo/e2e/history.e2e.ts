@@ -66,6 +66,25 @@ test('a jump asks before typed text is lost, in the first form and in the next',
 	await expect(reason(page)).toHaveValue('Second text');
 });
 
+test('a jump from an edit form to the form for a new booking opens an empty one', async ({
+	page,
+	start
+}) => {
+	await open(page, await start(few));
+	await editFromList(page, first?.code ?? '');
+	await sidebar(page, 'Bookings').click();
+	await button(page, 'New booking').click();
+	await expect(forms(page)).toHaveAccessibleName('New booking');
+	await jump(page, -2);
+	await expect(forms(page)).toHaveAccessibleName(`Edit ${first?.code}`);
+	await reason(page).fill('Meant for the first');
+	await jump(page, 2);
+	await button(page, 'Discard').click();
+	await expect(forms(page)).toHaveAccessibleName('New booking');
+	await expect(reason(page)).toHaveValue('');
+	await expect(button(page, 'Create booking')).toBeVisible();
+});
+
 test('a jump from the form of a room to the one of a booking changes the booking', async ({
 	page,
 	start
