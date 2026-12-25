@@ -75,7 +75,7 @@ export const visit = Effect.fn(function* (
 		readonly held?: boolean;
 		readonly person?: string | null;
 		readonly renamed?: Readonly<Record<string, string>>;
-		readonly views?: ReturnType<typeof pagesWith>;
+		readonly views?: Pick<ReturnType<typeof pagesWith>, 'layer'>;
 		readonly texts?: Partial<SignInTexts>;
 	} = {}
 ) {

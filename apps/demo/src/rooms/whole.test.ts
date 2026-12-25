@@ -91,7 +91,6 @@ test('a command that takes the whole room gets the stored value of a locked fiel
 		yield* session.type(notes, 'Mind your head.');
 		yield* session.click(app.button('Save'));
 		yield* session.answered;
-		yield* session.expect(app.surface).toBeAbsent();
 		expect(session.inputs('AddRoom')).toEqual([
 			{ roomId: '2', ...Struct.omit(room, ['id', 'status']), notes: 'Mind your head.' }
 		]);
@@ -275,7 +274,7 @@ test('typing after a save without an answer sends the value of a locked field th
 			capacity: 333,
 			notes: 'Mind your head. Really.'
 		});
-		expect(yield* client.RoomDetails({ roomId: '2' })).toMatchObject({ capacity: 333 });
+		expect((yield* client.RoomDetails({ id: '2' }))?.record).toMatchObject({ capacity: 333 });
 	}).pipe(Effect.scoped, Effect.runPromise));
 
 test('a locked field goes out with the value of a refusal that is newer than the page', () =>

@@ -39,6 +39,25 @@ for (const width of [1440, 390])
 		await expect(form(page)).toHaveCount(0);
 	});
 
+for (const width of [1440, 390])
+	test(`Edit stands before Archive on the page and in the row menu at ${width} px`, async ({
+		page,
+		start
+	}) => {
+		await page.setViewportSize({ width, height: 900 });
+		await open(page, await start(few), { path: '/repairs' });
+		await button(page, `Actions for ${target.title}`).first().click();
+		await expect(page.getByRole('menuitem')).toHaveText(['Edit', 'Archive']);
+		await page.keyboard.press('Escape');
+		await page.getByRole('link', { name: target.title }).first().click();
+		await expect(button(page, 'Edit')).toBeVisible();
+		const [edit, archive] = await Promise.all(
+			['Edit', 'Archive'].map((name) => button(page, name).boundingBox())
+		);
+		const placeOf = (box: typeof edit) => (box?.y ?? 0) * width + (box?.x ?? 0);
+		expect(placeOf(edit)).toBeLessThan(placeOf(archive));
+	});
+
 test('the fields below an edited one move at most once, and a closing form keeps its text', async ({
 	page,
 	start
