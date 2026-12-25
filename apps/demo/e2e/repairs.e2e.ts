@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
-import { open, set, test } from './demo.ts';
+import { open, set, test, write } from './demo.ts';
 
 const few = { ...set, bookings: set.bookings.slice(0, 8) };
 const [target] = set.repairs as [(typeof set.repairs)[number]];
@@ -20,7 +20,7 @@ for (const width of [1440, 390])
 		await page.setViewportSize({ width, height: 900 });
 		const demo = await start(few);
 		await open(page, demo, { path: FORM });
-		await cost(page).fill('400');
+		await write(cost(page), '400');
 		const changes = { cost: 300 };
 		await Effect.runPromise(demo.client.UpdateRepair({ id: target.id, revision: 1, changes }));
 		await button(page, 'Save').click();
@@ -67,7 +67,7 @@ test('the fields below an edited one move at most once, and a closing form keeps
 	const below = async () => [await topOf(page, 'Due on'), await topOf(page, 'Description')];
 	const places = new Set([JSON.stringify(await below())]);
 	for (const text of ['1', '12', '', '34']) {
-		await cost(page).fill(text);
+		await write(cost(page), text);
 		places.add(JSON.stringify(await below()));
 	}
 	expect(places.size).toBeLessThanOrEqual(2);

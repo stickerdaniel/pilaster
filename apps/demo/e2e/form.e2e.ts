@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { toInput } from '../src/bookings/format.ts';
 import type { Booking } from '../src/booking.ts';
-import { open, set, test } from './demo.ts';
+import { open, set, test, write } from './demo.ts';
 
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 1024, height: 800 };
@@ -47,7 +47,7 @@ const fill = async (page: Page, from: number) => {
 	await choose(page, 'Team', nameOf(set.teams, '3'));
 	await start(page).fill(toInput(from));
 	await end(page).fill(toInput(from + HOUR));
-	await reason(page).fill('Quarterly review');
+	await write(reason(page), 'Quarterly review');
 };
 
 const typeParts = async (page: Page, browser: string, parts: readonly string[]) => {
@@ -133,7 +133,7 @@ test('after an action whose button is gone, the focus stands on the heading', as
 	const act = async (name: string, submit: string) => {
 		await button(page, name).focus();
 		await page.keyboard.press('Enter');
-		if (name === 'Decline') await reason(page).fill('The heating is broken.');
+		if (name === 'Decline') await write(reason(page), 'The heating is broken.');
 		await button(page, submit).last().click();
 		await expect(shape(page)).toHaveCount(0);
 		await expect(heading(page)).toBeFocused();
@@ -162,7 +162,7 @@ test('an answer leaves the focus where the person has moved it meanwhile', async
 		await route.fallback();
 	});
 	await button(page, 'Decline').click();
-	await reason(page).fill('The heating is broken.');
+	await write(reason(page), 'The heating is broken.');
 	await button(page, 'Decline booking').click();
 	const toggle = button(page, 'Toggle sidebar');
 	await toggle.focus();
@@ -287,7 +287,7 @@ const drawnIn = (page: Page) =>
 	});
 
 const longer = (page: Page) => end(page).fill(toInput(grouped.end + HOUR));
-const reworded = (page: Page) => reason(page).fill('Quarterly review');
+const reworded = (page: Page) => write(reason(page), 'Quarterly review');
 const EDIT = `/bookings/${grouped.id}/edit`;
 const NEW = '/bookings/new';
 const CLOSINGS = [
@@ -459,7 +459,7 @@ test('a link to the form opens it over its booking, and Back asks before input i
 	await expect(heading(page)).toBeFocused();
 
 	await button(page, 'Edit').click();
-	await reason(page).fill('Another reason');
+	await write(reason(page), 'Another reason');
 	await page.goBack();
 	await expect(question(page)).toBeVisible();
 	await button(page, 'Keep editing').click();
@@ -546,7 +546,7 @@ test('every way out of a form leaves its address, also while the browser draws s
 	await button(page, 'New booking').click();
 	await leave('Cancel');
 	await button(page, 'New booking').click();
-	await reason(page).fill('Quarterly review');
+	await write(reason(page), 'Quarterly review');
 	await page.goBack();
 	await expect(question(page)).toBeVisible();
 	await leave('Discard');
@@ -554,7 +554,7 @@ test('every way out of a form leaves its address, also while the browser draws s
 	await fill(page, free + 24 * HOUR);
 	await leave('Create booking');
 	await page.goto(`http://localhost/bookings/${target.id}/edit`);
-	await reason(page).fill('Quarterly review');
+	await write(reason(page), 'Quarterly review');
 	await button(page, 'Save').click();
 	await expect(page).toHaveURL(new RegExp(`/bookings/${target.id}$`));
 	await expect(heading(page)).toBeFocused();
@@ -612,7 +612,7 @@ test('one digit too many in the year keeps the form, and the corrected date is s
 }) => {
 	test.skip(browserName === 'firefox', 'Firefox takes no fifth digit in the year');
 	await open(page, await serve(few), { path: `/bookings/${target.id}/edit` });
-	await reason(page).fill('Pitch rehearsal');
+	await write(reason(page), 'Pitch rehearsal');
 	await end(page).click({ position: { x: 20, y: 10 } });
 	await typeParts(page, browserName, ['01', '04', '20277']);
 	await button(page, 'Save').click();

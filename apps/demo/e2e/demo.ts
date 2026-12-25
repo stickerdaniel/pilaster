@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { test as base, type Page } from '@playwright/test';
+import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Scope from 'effect/Scope';
@@ -61,6 +61,11 @@ export const open = async (
 	});
 	await page.goto(`${ORIGIN}${path}`);
 	return { answer: () => gate.resolve() };
+};
+
+export const write = async (field: Locator, text: string) => {
+	await expect(field.page().locator('[role=dialog] :focus')).toHaveCount(1);
+	await field.fill(text);
 };
 
 export const test = base.extend<
