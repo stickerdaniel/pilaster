@@ -40,16 +40,18 @@ export const open = async (
 		sessionStorage.setItem('opened', 'once');
 		sessionStorage.setItem('session', session);
 	}, session);
-	const isWebKit = page.context().browser()?.browserType().name() === 'webkit';
-	if (options.live && !isWebKit)
-		await page.context().grantPermissions(['local-network-access']);
+	const path = options.path ?? '/bookings';
 	const gate = Promise.withResolvers<void>();
+	if (options.live) {
+		await page.goto(`${url}${path}`);
+		return { answer: () => gate.resolve() };
+	}
 	if (!options.held) gate.resolve();
 	await page.route(`${ORIGIN}/**`, async (route) => {
 		const { pathname } = new URL(route.request().url());
 		if (pathname === '/api/') {
 			if (/"tag":"\w+\.watch"/.test(route.request().postData() ?? ''))
-				return options.live ? route.continue({ url: `${url}/api/` }) : route.abort();
+				return route.abort();
 			await gate.promise;
 			const response = await route.fetch({ url: `${url}/api/` }).catch(() => undefined);
 			return response ? route.fulfill({ response }) : route.abort('connectionrefused');
@@ -58,7 +60,7 @@ export const open = async (
 			path: join(DIST, pathname.startsWith('/assets/') ? pathname : 'index.html')
 		});
 	});
-	await page.goto(`${ORIGIN}${options.path ?? '/bookings'}`);
+	await page.goto(`${ORIGIN}${path}`);
 	return { answer: () => gate.resolve() };
 };
 

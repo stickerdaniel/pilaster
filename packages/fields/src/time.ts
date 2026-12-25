@@ -54,4 +54,5 @@ export const timeSince = (at: number, now: number) => {
 export const toInput = (at: number) =>
 	new Date(at - new Date(at).getTimezoneOffset() * MINUTE).toISOString().slice(0, 16);
 
-export const fromInput = (text: string) => new Date(text).getTime();
+export const fromInput = (text: string) =>
+	/^\d{4}-/.test(text) ? new Date(text).getTime() : Number.NaN;

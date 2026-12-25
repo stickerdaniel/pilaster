@@ -1,5 +1,7 @@
+import { createReadStream } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { extname, join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { pipeline } from 'node:stream/promises';
 import * as Effect from 'effect/Effect';
@@ -16,11 +18,25 @@ import type { FixtureSet } from '../fixtures.ts';
 import { BookingIndexGate, Tables } from '../tables.ts';
 
 const LOOPBACK = '127.0.0.1';
+const DIST = join(import.meta.dirname, '../../dist');
+const TYPES: Readonly<Record<string, string>> = {
+	'.css': 'text/css',
+	'.html': 'text/html',
+	'.js': 'text/javascript',
+	'.woff2': 'font/woff2'
+};
 
 const listenOnLoopback = Effect.fn(function* (handle: (request: Request) => Promise<Response>) {
 	let droppedCommand: string | undefined;
 	const server = createServer(async (incoming, outgoing) => {
 		try {
+			const path = incoming.url ?? '/';
+			if (!path.startsWith('/api/')) {
+				const file = path.startsWith('/assets/') ? path : 'index.html';
+				outgoing.setHeader('content-type', TYPES[extname(file)] ?? 'application/octet-stream');
+				await pipeline(createReadStream(join(DIST, file)), outgoing);
+				return;
+			}
 			const body = await text(incoming);
 			const headers = Object.entries(incoming.headers).map(([name, value]) => [name, `${value}`]);
 			const response = await handle(
