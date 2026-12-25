@@ -8,7 +8,7 @@
 	},
 	"scripts": {
 		"dev": "vite",
-		"e2e": "playwright test",
+		"e2e": "playwright test --project=chromium",
 		"types": "tsc -p tsconfig.json"
 	},
 	"dependencies": {
