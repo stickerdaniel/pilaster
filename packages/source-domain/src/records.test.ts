@@ -289,6 +289,44 @@ test('a change cannot open the field that it changes', () =>
 		})
 	));
 
+test('a field that can be set once takes its first value and no second', () =>
+	run(
+		Effect.gen(function* () {
+			const { client } = (yield* stocked()).ada;
+			const change = (id: string, revision: number, code: string) =>
+				client.UpdateTicket({ id, revision, changes: { code } });
+			yield* client.CreateTicket({ id: 'later', code: '', series: 'A' });
+			yield* change('later', 1, 'K-1');
+			yield* client.CreateTicket({ id: 'at once', code: 'K-2', series: 'A' });
+			for (const again of [change('later', 2, 'K-3'), change('at once', 1, 'K-3')])
+				expect(yield* Effect.flip(again)).toMatchObject({ _tag: 'FieldClosed', field: 'code' });
+		})
+	));
+
+test('a field that is open without an ID is set by the create and by no change', () =>
+	run(
+		Effect.gen(function* () {
+			const { client } = (yield* stocked()).ada;
+			yield* client.CreateTicket({ id: 'first', code: '', series: 'A' });
+			const change = { id: 'first', revision: 1, changes: { series: 'B' } };
+			expect(yield* tagOf(client.UpdateTicket(change))).toBe('FieldClosed');
+		})
+	));
+
+test('a change of one field closes another that is sent with it', () =>
+	run(
+		Effect.gen(function* () {
+			const { gil } = yield* planned();
+			const change = (changes: object) =>
+				gil.client.UpdatePlan({ id: 'P-1', revision: 1, changes });
+			expect(yield* Effect.flip(change({ team: 'blue', budget: 5 }))).toMatchObject({
+				_tag: 'FieldClosed',
+				field: 'budget'
+			});
+			yield* change({ budget: 5 });
+		})
+	));
+
 test('nobody saves a record that they could not open afterwards', () =>
 	run(
 		Effect.gen(function* () {

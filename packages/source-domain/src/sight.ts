@@ -87,8 +87,8 @@ export const closedAmong = (
 	sighted: AnySighted,
 	fields: readonly string[],
 	person: unknown,
-	values: object
-) => fields.find((field) => accessTo(sighted, field, person, values) !== 'open');
+	valuesFor: (field: string) => object
+) => fields.find((field) => accessTo(sighted, field, person, valuesFor(field)) !== 'open');
 
 export const seenPartOf = (sighted: AnySighted, person: unknown, record: AnyRecord): AnyRecord => {
 	const withheld = withheldFrom(sighted, person, record);

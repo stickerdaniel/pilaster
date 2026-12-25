@@ -287,8 +287,12 @@ const buildAggregate = <
 		revision: record.revision + 1
 	});
 
-	const checkOpen = (fields: readonly string[], person: Person, values: object) => {
-		const field = closedAmong(guarded, fields, person, values);
+	const checkOpen = (
+		fields: readonly string[],
+		person: Person,
+		valuesFor: (field: string) => object
+	) => {
+		const field = closedAmong(guarded, fields, person, valuesFor);
 		return field === undefined ? Effect.void : new FieldClosed({ field });
 	};
 
@@ -310,7 +314,7 @@ const buildAggregate = <
 		const given = Object.fromEntries(editable.map((field) => [field, input[field] ?? null]));
 		const record = { ...given, id: input.id, revision: 1, archived: false };
 		const filled = editable.filter((field) => given[field] !== null);
-		yield* checkOpen(filled, person, record);
+		yield* checkOpen(filled, person, (field) => ({ ...given, [field]: null }));
 		yield* checkSight(person, record);
 		if (held) return yield* new RecordExists();
 		return signed(Created, record, person);
@@ -323,8 +327,8 @@ const buildAggregate = <
 		const { person, ...found } = yield* open(held, Update.rejects);
 		const edited = next(found, input.changes);
 		const sent = Object.keys(input.changes);
-		yield* checkOpen(sent, person, found.record);
-		yield* checkOpen(sent, person, edited);
+		yield* checkOpen(sent, person, () => found.record);
+		yield* checkOpen(sent, person, (field) => ({ ...edited, [field]: found.record[field] }));
 		const fields = sent.filter((field) => input.changes[field] !== found.record[field]);
 		const meanwhile = found.touched.filter(
 			({ field, revision }) => revision > input.revision && fields.includes(field)

@@ -100,6 +100,16 @@ class Labels extends Records.Resource('Labels', {
 	title: 'name'
 }) {}
 
+const Ticket = Schema.Struct({ id: Schema.String, code: Schema.String, series: Schema.String });
+class TicketRecord extends Records.Aggregate('Ticket', {
+	schema: Ticket,
+	right: MayBorrow,
+	access: {
+		code: ({ values }) => (values.code ? 'readOnly' : 'open'),
+		series: ({ values }) => (values.id ? 'readOnly' : 'open')
+	}
+}) {}
+
 const Plan = Schema.Struct({
 	id: Schema.String.check(Schema.isPattern(/^P-/)),
 	name: Schema.String,
@@ -264,7 +274,15 @@ class Keys extends Records.Resource('Keys', {
 }) {}
 
 class Workshop extends Domain.Model('Workshop', {
-	aggregates: [ShelfRecord, ToolRecord, KeyRing, BrandRecord, LabelRecord, PlanRecord],
+	aggregates: [
+		ShelfRecord,
+		ToolRecord,
+		KeyRing,
+		BrandRecord,
+		LabelRecord,
+		TicketRecord,
+		PlanRecord
+	],
 	views: [
 		...Shelves.views,
 		...Tools.views,
