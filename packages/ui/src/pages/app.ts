@@ -3,14 +3,15 @@ import * as Option from 'effect/Option';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
-import { Command, Head, type Query, Router, Subscription, UiSchema } from 'effect/ui';
+import { Command, Head, Router, Subscription, UiSchema } from 'effect/ui';
 import { Html, HtmlHead } from 'effect/ui/html';
 import { Table2Icon, Toaster, ToastProvider, type IconData } from '#repo/components';
 import { initialsOf } from '#repo/fields';
 import { refusalIn } from '../resource/resource-queries.ts';
 import { SignedInApp, SignOut } from '../session/gate.ts';
 import { Shell } from '../shell.ts';
-import { AnyRow, surfaceTitle, type Kit, type PageEvents } from './kit.ts';
+import { AvailableResult, FoundResult, type currentOf } from './current.ts';
+import { AnyRow, surfaceTitle, type Entry, type Kit, type PageEvents } from './kit.ts';
 import type { listPageOf } from './list-page.ts';
 import { navigationOf, opensForm, recordIn, resourceIn } from './navigation.ts';
 import type { recordFormOf } from './record-form.ts';
@@ -18,24 +19,25 @@ import type { recordPageOf } from './record-page.ts';
 import { routeTo, RouteValue, SIGN_OUT, spotOf, type AnyRoutes } from './routes.ts';
 import { SavedChange } from './saved.ts';
 
-export interface Desk {
+export interface Pages {
 	readonly kit: Kit;
-	readonly icon: IconData | undefined;
+	readonly Current: ReturnType<typeof currentOf>;
 	readonly ListPage: ReturnType<typeof listPageOf>['ListPage'];
 	readonly ListAhead: ReturnType<typeof listPageOf>['ListAhead'];
 	readonly RecordPage: ReturnType<typeof recordPageOf>;
 	readonly Form: ReturnType<typeof recordFormOf>;
 }
 
+export interface Desk {
+	readonly entry: Entry;
+	readonly icon: IconData | undefined;
+	readonly pages: () => Pages;
+}
+
 export interface Account {
 	readonly name: string;
 	readonly detail: string;
 }
-
-type Reads = Kit['queries'];
-type FoundResult = Query.Result<Reads['ReadRecord']>;
-type AvailableResult = Query.Result<Reads['ReadAvailable']>;
-type Results = Readonly<Record<string, unknown>>;
 
 const Asked = Schema.Struct({
 	resource: Schema.String,
@@ -56,11 +58,11 @@ export const appOf = (
 	routes: AnyRoutes,
 	desks: ReadonlyMap<string, Desk>
 ) => {
-	const kits = new Map([...desks].map(([name, { kit }]) => [name, kit]));
-	const navigation = navigationOf(routes, kits);
+	const entries = new Map([...desks].map(([name, { entry }]) => [name, entry]));
+	const navigation = navigationOf(routes, entries);
 	const { samePage, sameRoute } = navigation;
 	const titled = (page: string) => `${page} - ${title}`;
-	const deskAt = (route: RouteValue) => desks.get(resourceIn(route) ?? '');
+	const pagesAt = (route: RouteValue) => desks.get(resourceIn(route) ?? '')?.pages();
 	const signOut = routes.print({ _tag: SIGN_OUT, params: {}, search: {} });
 	const replaceWith = (route: RouteValue) => Router.replace(routes, route).pipe(Command.asNoop);
 
@@ -68,6 +70,10 @@ export const appOf = (
 		place: Place,
 		page: RouteValue,
 		next: Schema.NullOr(Place),
+		record: Schema.NullOr(
+			Schema.Struct({ resource: Schema.String, id: Schema.String, result: FoundResult })
+		),
+		available: Schema.NullOr(Schema.Struct({ resource: Schema.String, result: AvailableResult })),
 		slow: Schema.Boolean,
 		lists: Schema.Record(Schema.String, RouteValue),
 		listIsBefore: Schema.Boolean,
@@ -88,7 +94,8 @@ export const appOf = (
 
 	const AppMessage = UiSchema.TaggedEnum({
 		ChangedRoute: { place: Place, popped: Schema.Boolean },
-		LoadedNext: {},
+		ReadRecord: { resource: Schema.String, id: Schema.String, result: FoundResult },
+		ReadAvailable: { resource: Schema.String, result: AvailableResult },
 		WaitedForNext: {},
 		AskedForAction: {
 			resource: Schema.String,
@@ -106,6 +113,14 @@ export const appOf = (
 		Settled: {}
 	});
 
+	const recordAt = ({ record }: Pick<AppModel, 'record'>, route: RouteValue) => {
+		const spot = recordIn(route);
+		return spot && record?.resource === spot.resource && record.id === spot.id ? record : null;
+	};
+
+	const availableAt = ({ available }: Pick<AppModel, 'available'>, route: RouteValue) =>
+		available?.resource === resourceIn(route) ? available : null;
+
 	const arrive = (
 		model: AppModel,
 		place: typeof Place.Type,
@@ -119,6 +134,8 @@ export const appOf = (
 			...model,
 			...trail,
 			next: null,
+			record: recordAt(model, place.route),
+			available: availableAt(model, place.route),
 			slow: false,
 			form: isNewForm
 				? {
@@ -132,104 +149,77 @@ export const appOf = (
 		};
 	};
 
-	const foundAt = (results: Results, route: RouteValue) => {
-		const spot = recordIn(route);
-		const result = spot && (results[`record ${spot.resource}`] as FoundResult | undefined);
-		return result && { result, found: Option.getOrNull(AsyncResult.value(result)) };
+	const foundAt = (model: AppModel, route: RouteValue) => {
+		const record = recordAt(model, route);
+		return record && Option.getOrNull(AsyncResult.value(record.result));
 	};
 
 	const listBefore = (resource: string, lists: AppModel['lists']) =>
 		lists[resource] ?? navigation.listOf(resource);
 
-	const isGone = (results: Results, route: RouteValue) => {
-		const row = foundAt(results, route);
-		return row !== undefined && Option.contains(AsyncResult.value(row.result), null);
+	const isGone = (model: AppModel, route: RouteValue) => {
+		const record = recordAt(model, route);
+		return record !== null && Option.contains(AsyncResult.value(record.result), null);
 	};
 
-	const aloneAt = (results: Results, route: RouteValue) =>
-		Option.getOrNull(
-			AsyncResult.value(results[`available ${resourceIn(route)}`] as AvailableResult)
-		);
+	const aloneAt = (model: AppModel, route: RouteValue) => {
+		const available = availableAt(model, route);
+		return available && Option.getOrNull(AsyncResult.value(available.result));
+	};
 
-	const verdictOn = (results: Results, route: RouteValue): 'allowed' | 'refused' | undefined => {
-		const kit = deskAt(route)?.kit;
+	const verdictOn = (model: AppModel, route: RouteValue): 'allowed' | 'refused' | undefined => {
+		const kit = pagesAt(route)?.kit;
 		if (!kit || !opensForm(route)) return undefined;
-		const row = foundAt(results, route);
-		const alone = results[`available ${kit.resource.resourceName}`] as AvailableResult;
-		const result: AsyncResult.AsyncResult<object | null, { readonly _tag: string }> = row
-			? row.result
-			: alone;
-		if (result.waiting) return undefined;
+		const isNew = recordIn(route) === undefined;
+		const result: AsyncResult.AsyncResult<object | null, { readonly _tag: string }> | undefined = (
+			isNew ? availableAt(model, route) : recordAt(model, route)
+		)?.result;
+		if (!result || result.waiting) return undefined;
 		if (refusalIn(result)) return 'refused';
 		if (!AsyncResult.isSuccess(result)) return undefined;
-		const answer = result.value;
-		const editable = row?.found?.removed ? undefined : row?.found?.available;
-		const offer = row ? editable && kit.updateOffer(editable) : answer && kit.createOffer(answer);
+		const found = foundAt(model, route);
+		const alone = aloneAt(model, route);
+		const offer = isNew
+			? alone && kit.createOffer(alone)
+			: found && !found.removed && kit.updateOffer(found.available);
 		return offer && offer.reason === undefined ? 'allowed' : 'refused';
 	};
 
-	const showsForm = ({ place: { route }, next, form }: AppModel, results: Results) =>
-		opensForm(route) &&
-		next === null &&
-		!form.closing &&
-		(form.held || verdictOn(results, route) === 'allowed');
+	const showsForm = (model: AppModel) => {
+		const { place, next, form } = model;
+		return (
+			opensForm(place.route) &&
+			next === null &&
+			!form.closing &&
+			(form.held || verdictOn(model, place.route) === 'allowed')
+		);
+	};
 
-	const formTitle = (route: RouteValue, results: Results, person: string) => {
-		const kit = deskAt(route)?.kit;
+	const formTitle = (model: AppModel, person: string) => {
+		const { route } = model.place;
+		const kit = pagesAt(route)?.kit;
 		if (!kit || !opensForm(route)) return null;
 		if (spotOf(route)?.screen === 'new') return `New ${kit.noun.one}`;
-		const found = foundAt(results, route)?.found;
+		const found = foundAt(model, route);
 		return found && kit.update && !found.removed
 			? surfaceTitle(kit.update, kit, kit.titleOf(found, person))
 			: null;
 	};
 
-	const pageTitle = ({ page, place: { route } }: AppModel, results: Results, person: string) => {
-		const kit = deskAt(page)?.kit;
+	const pageTitle = (model: AppModel, person: string) => {
+		const { page, place } = model;
+		const kit = pagesAt(page)?.kit;
 		if (!kit) return 'Page not found';
 		if (recordIn(page) === undefined) return kit.title;
-		const found = foundAt(results, route)?.found;
+		const found = foundAt(model, place.route);
 		return found ? kit.titleOf(found, person) : kit.one;
 	};
-
-	interface Current {
-		readonly model: AppModel;
-		readonly props: typeof SignedInApp.props.Type;
-	}
-
-	const queriesOfDesk = ({ kit }: Desk) => {
-		const { resourceName } = kit.resource;
-		return {
-			[`record ${resourceName}`]: {
-				query: kit.queries.ReadRecord,
-				args: ({ model: { place, next }, props: { person } }: Current) => {
-					const spot = recordIn((next ?? place).route);
-					return spot?.resource === resourceName && kit.mayOpen(person, 'record')
-						? { id: spot.id }
-						: undefined;
-				},
-				dropPrevious: true,
-				onChange: (result: FoundResult) =>
-					AsyncResult.isInitial(result) ? undefined : AppMessage.LoadedNext()
-			},
-			[`available ${resourceName}`]: {
-				query: kit.queries.ReadAvailable,
-				args: ({ model: { place }, props: { person } }: Current) =>
-					resourceIn(place.route) === resourceName && kit.mayOpen(person, 'list') ? {} : undefined
-			}
-		};
-	};
-
-	const queries = Object.assign({}, ...[...desks.values()].map(queriesOfDesk)) as ReturnType<
-		typeof queriesOfDesk
-	>;
 
 	return Html.component({
 		name: 'App',
 		props: SignedInApp.props,
 		model: AppModel,
-		message: AppMessage,
-		queries
+		message: AppMessage
 	}).make({
 		init: ($) => {
 			const { person, url, index } = $.props;
@@ -237,6 +227,8 @@ export const appOf = (
 			const model: AppModel = {
 				...navigation.start({ route, index }, person),
 				next: null,
+				record: null,
+				available: null,
 				slow: false,
 				form: { turn: 1, jumps: 0, held: false, closing: false },
 				asked: null,
@@ -260,24 +252,28 @@ export const appOf = (
 					return $.set({
 						...model,
 						next: place,
+						record: recordAt(model, route),
 						slow: false,
-						leaving: model.next ? model.leaving : pageTitle(model, $.queries, person)
+						leaving: model.next ? model.leaving : pageTitle(model, person)
 					});
 				const arrived = arrive(model, place, person);
 				return samePage(arrived.page, model.page) ? arrived : $.set(arrived).viewTransition();
 			},
-			LoadedNext: ($) => {
-				const { model } = $;
-				if (!model.next) return model;
-				const row = foundAt($.queries, model.next.route);
-				if (opensForm(model.next.route) && row?.result.waiting) return model;
-				const found = row && AsyncResult.isSuccess(row.result) ? row.found : null;
+			ReadRecord: ($, record) => {
+				const { resource, id, result } = record;
+				const model = { ...$.model, record: { resource, id, result } };
+				if (!model.next || !recordAt(model, model.next.route) || AsyncResult.isInitial(result))
+					return model;
+				if (opensForm(model.next.route) && result.waiting) return model;
+				const found = AsyncResult.isSuccess(result) ? result.value : null;
 				const behind = found && !found.removed ? model.page : null;
 				const arrived = arrive(model, model.next, $.props.person, behind);
 				return model.slow || samePage(arrived.page, model.page)
 					? arrived
 					: $.set(arrived).viewTransition();
 			},
+			ReadAvailable: ($, { resource, result }) =>
+				$.set({ ...$.model, available: { resource, result } }),
 			WaitedForNext: ($) => $.set({ ...$.model, slow: true }),
 			AskedForAction: ($, { resource, action, row }) =>
 				$.set({
@@ -310,7 +306,7 @@ export const appOf = (
 			ReleasedForm: ($) => {
 				const { form, pageIsBefore, page, lists } = $.model;
 				if (!form.closing) return $.model;
-				if (isGone($.queries, page))
+				if (isGone($.model, page))
 					return $.run(replaceWith(listBefore(resourceIn(page) ?? '', lists)));
 				return pageIsBefore
 					? $.run(Router.Back.make({}).pipe(Command.asNoop))
@@ -322,7 +318,7 @@ export const appOf = (
 				const gone =
 					shown &&
 					samePage(place.route, page) &&
-					(isGone($.queries, page) ||
+					(isGone($.model, page) ||
 						saved.some(
 							({ resource, id, record }) =>
 								record === null && resource === shown.resource && id === shown.id
@@ -333,9 +329,10 @@ export const appOf = (
 					: $.run(replaceWith(listBefore(shown.resource, lists)));
 			}
 		},
-		subscriptions: ({ model: { place, next, slow, form }, queries, props: { person } }) => {
-			const verdict = !next && !form.held && !form.closing && verdictOn(queries, place.route);
-			const found = foundAt(queries, place.route)?.found;
+		subscriptions: ({ model, props: { person } }) => {
+			const { place, next, slow, form } = model;
+			const verdict = !next && !form.held && !form.closing && verdictOn(model, place.route);
+			const found = foundAt(model, place.route);
 			const spot = recordIn(place.route);
 			return [
 				Router.subscription(routes, (next ?? place).route, (route, { action, index }) =>
@@ -347,12 +344,12 @@ export const appOf = (
 						Object.keys(routes.routes).map((tag) => [
 							tag,
 							(route: RouteValue) => {
-								const [desk, spot] = [deskAt(route), spotOf(route)];
+								const [pages, spot] = [pagesAt(route), spotOf(route)];
 								const blank = { saved: [], landings: 0, person };
-								if (desk && spot?.screen === 'list')
-									return [Router.page(desk.ListAhead, { ...blank, route, available: null })];
-								return desk && spot?.screen === 'record' && spot.id !== undefined
-									? [Router.page(desk.RecordPage, { ...blank, id: spot.id, covered: false })]
+								if (pages && spot?.screen === 'list')
+									return [Router.page(pages.ListAhead, { ...blank, route, available: null })];
+								return pages && spot?.screen === 'record' && spot.id !== undefined
+									? [Router.page(pages.RecordPage, { ...blank, id: spot.id, covered: false })]
 									: [];
 							}
 						])
@@ -363,7 +360,7 @@ export const appOf = (
 					Subscription.make(
 						'live',
 						`${spot.resource} ${spot.id}`,
-						() => deskAt(place.route)?.kit.follow(spot.id, found) ?? Stream.never
+						() => pagesAt(place.route)?.kit.follow(spot.id, found) ?? Stream.never
 					),
 				verdict === 'allowed' &&
 					Subscription.make('allowed', form.turn, () => Stream.succeed(AppMessage.AllowedForm())),
@@ -377,8 +374,8 @@ export const appOf = (
 					)
 			];
 		},
-		head: ({ model: { place }, queries, props: { person } }) => {
-			const form = formTitle(place.route, queries, person);
+		head: ({ model, props: { person } }) => {
+			const form = formTitle(model, person);
 			return [
 				Head.titleTemplate(titled),
 				HtmlHead.lang('en'),
@@ -390,9 +387,9 @@ export const appOf = (
 			const { place, page, next, slow, lists, behind, form, asked, saved, landings, leaving } =
 				model;
 			const spot = spotOf(page);
-			const desk = deskAt(page);
-			const editing = showsForm(model, h.queries);
-			const found = foundAt(h.queries, place.route)?.found ?? null;
+			const pages = pagesAt(page);
+			const editing = showsForm(model);
+			const found = foundAt(model, place.route);
 			const docks = spot?.screen === 'record';
 			const { name, detail } = account(person);
 			const changes = saved.filter(({ resource }) => resource === spot?.resource);
@@ -405,31 +402,50 @@ export const appOf = (
 			});
 
 			const content = () => {
-				if (!desk || !spot)
+				if (!pages || !spot)
 					return h.p
 						.class('p-4 text-muted-foreground lg:p-6')
 						.children('This page does not exist.');
 				const props = { saved: changes, landings, person };
 				const key = routes.printPath(page);
 				if (spot.id === undefined)
-					return desk.ListPage(h, {
+					return pages.ListPage(h, {
 						key,
-						props: { ...props, route: page, available: aloneAt(h.queries, page) },
+						props: { ...props, route: page, available: aloneAt(model, page) },
 						onEmit: onEmit(spot.resource)
 					});
-				const action = asked?.open ? desk.kit.actionNamed(asked.action) : undefined;
-				return desk.RecordPage(h, {
+				const action = asked?.open ? pages.kit.actionNamed(asked.action) : undefined;
+				return pages.RecordPage(h, {
 					key,
 					props: {
 						...props,
 						id: spot.id,
-						covered: editing || (action !== undefined && desk.kit.shapeOf(action) !== 'dialog')
+						covered: editing || (action !== undefined && pages.kit.shapeOf(action) !== 'dialog')
 					},
 					onEmit: onEmit(spot.resource)
 				});
 			};
 
-			const surfacesOf = ({ kit, Form }: Desk) => {
+			const target = (next ?? place).route;
+			const currentOf = (resource: string, { entry, pages }: Desk) => {
+				const spot = recordIn(target);
+				const id = spot?.resource === resource ? spot.id : null;
+				return pages().Current(h, {
+					key: `current ${resource}`,
+					props: {
+						id: entry.mayOpen(person, 'record') ? id : null,
+						alone: resourceIn(place.route) === resource && entry.mayOpen(person, 'list')
+					},
+					onEmit: {
+						ReadRecord: ({ result }) =>
+							id === null ? undefined : AppMessage.ReadRecord({ resource, id, result }),
+						ReadAvailable: ({ result }) => AppMessage.ReadAvailable({ resource, result })
+					}
+				});
+			};
+			const read = new Set([resourceIn(target), resourceIn(place.route)]);
+
+			const surfacesOf = ({ kit, Form }: Pages) => {
 				const { resourceName } = kit.resource;
 				const isHere = resourceIn(place.route) === resourceName;
 				const action = spotOf(place.route)?.screen === 'new' ? kit.create : kit.update;
@@ -489,29 +505,29 @@ export const appOf = (
 				Shell(h, {
 					props: {
 						title,
-						home: routes.print(navigation.homeOf(person)),
+						home: navigation.homeHref(person),
 						root: 'Admin',
 						parents:
-							desk && spot && docks
+							pages && spot && docks
 								? [
 										{
-											label: desk.kit.title,
-											href: desk.kit.mayOpen(person, 'list') ? listHref(spot.resource) : null
+											label: pages.kit.title,
+											href: pages.kit.mayOpen(person, 'list') ? listHref(spot.resource) : null
 										}
 									]
 								: [],
-						page: next ? leaving : pageTitle(model, h.queries, person),
+						page: next ? leaving : pageTitle(model, person),
 						slow,
 						sidebar,
-						links: [...desks].flatMap(([resource, { kit, icon = Table2Icon }]) =>
-							kit.mayOpen(person, 'list')
+						links: [...desks].flatMap(([resource, { entry, icon = Table2Icon }]) =>
+							entry.mayOpen(person, 'list')
 								? [
 										{
-											label: kit.title,
-											href: kit.listHref,
+											label: entry.title,
+											href: entry.listHref,
 											active: spot?.resource === resource,
 											icon,
-											group: kit.resource.group ?? ''
+											group: entry.resource.group ?? ''
 										}
 									]
 								: []
@@ -521,12 +537,17 @@ export const appOf = (
 					slots: {
 						content: [content()],
 						panel: [...desks].flatMap(([resource, desk]) =>
-							surfaced.has(resource) ? surfacesOf(desk) : []
+							surfaced.has(resource) ? surfacesOf(desk.pages()) : []
 						)
 					}
 				});
 			return ToastProvider(h, {
-				view: (toaster) => h.div.class('contents').children(shell(), Toaster(h, toaster))
+				view: (toaster) =>
+					h.div.class('contents').children(
+						shell(),
+						[...desks].map(([resource, desk]) => read.has(resource) && currentOf(resource, desk)),
+						Toaster(h, toaster)
+					)
 			});
 		}
 	});

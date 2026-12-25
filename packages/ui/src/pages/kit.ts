@@ -26,7 +26,7 @@ import {
 } from '#repo/core';
 import { bindField, type AnyBoundField, type bindFields, type FieldTypes } from '#repo/fields';
 import { queriesOf } from '../resource/resource-queries.ts';
-import { routeTo, type AnyRoutes } from './routes.ts';
+import { listHrefOf, routeTo, type AnyRoutes } from './routes.ts';
 
 export type AnyRow = Row<AnyResource>;
 export type AnyFound = Found<AnyResource>;
@@ -74,8 +74,18 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 export const valuesOf = (record: object) => record as Values;
 export const labelsOf = ({ labels }: Pick<AnyRow, 'labels'>) => labels as Labels;
 
-export const kitOf = (setup: Setup, resource: AnyResource) => {
+export const entryOf = ({ routes, personOf, holds }: Setup, resource: AnyResource) => ({
+	resource,
+	title: capital(resource.noun.other),
+	listHref: listHrefOf(routes, resource.resourceName),
+	seenBy: (person: string) => seenBy(resource, personOf(person)),
+	mayOpen: (person: string, read: 'list' | 'record') => mayRead(resource, read, holds(person))
+});
+export type Entry = ReturnType<typeof entryOf>;
+
+export const kitOf = (setup: Setup, entry: Entry) => {
 	const { panel, fieldTypes, bound, routes, personOf, holds } = setup;
+	const { resource } = entry;
 	const { resourceName, noun, schema, create, update, actions } = resource;
 	const fields = { ...(bound.of(resource) as Readonly<Record<string, AnyBoundField>>) };
 	const shapes = new Map(
@@ -205,22 +215,20 @@ export const kitOf = (setup: Setup, resource: AnyResource) => {
 	const queries = queriesOf<AnyResource>(resource);
 
 	return {
-		resource,
+		...entry,
 		noun,
-		title: capital(noun.other),
 		one: capital(noun.one),
 		create,
 		update,
 		queries,
 		field,
 		inputs: (action: AnyAction) =>
-			bound.inputs(action) as unknown as Readonly<Record<string, AnyBoundField>>,
+			bound.inputs(resource, action) as unknown as Readonly<Record<string, AnyBoundField>>,
 		badge,
 		cells: setup.cellsOf(resourceName),
 		shapeOf: (action: AnyAction) => shapes.get(action) ?? 'dialog',
 		actionNamed: (name: string) =>
 			[create, update, ...actions].find((action) => action?.actionName === name),
-		seenBy: (person: string) => seenBy(resource, personOf(person)),
 		mayHide: (person: string) => mayHide(resource, personOf(person)),
 		accessOf: access,
 		answersAfter: (id: string, person: string, values: Values, typed: readonly string[]) =>
@@ -270,8 +278,6 @@ export const kitOf = (setup: Setup, resource: AnyResource) => {
 			),
 		mayCreate: (person: string) => create !== undefined && holds(person)(create.right),
 		mayAct: (person: string) => onRows.some(({ right }) => holds(person)(right)),
-		mayOpen: (person: string, read: 'list' | 'record') => mayRead(resource, read, holds(person)),
-		listHref: routes.print(routeTo(resourceName, 'list')),
 		recordHref: (id: string) => routes.print(routeTo(resourceName, 'record', { id })),
 		hrefOf: (relation: unknown, id: unknown, person: string) => {
 			const target = panel.resources.find(({ schema }) => schema === relation);

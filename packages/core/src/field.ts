@@ -25,19 +25,22 @@ declare module 'effect/Schema' {
 
 type Admin = NonNullable<Schema.Annotations.Annotations['admin']>;
 
-export interface Field {
+export interface FieldOutline {
 	readonly id: string;
 	readonly title: string;
 	readonly help: string | undefined;
 	readonly kind: Kind;
 	readonly as: Look | undefined;
-	readonly optional: boolean;
-	readonly maxLength: number | undefined;
 	readonly relation: RecordSchema | undefined;
 	readonly follows: readonly string[];
-	readonly choices: readonly string[];
 	readonly variants: Readonly<Record<string, Variant>>;
 	readonly schema: Schema.Constraint;
+}
+
+export interface Field extends FieldOutline {
+	readonly optional: boolean;
+	readonly maxLength: number | undefined;
+	readonly choices: readonly string[];
 	readonly initial: unknown;
 }
 
@@ -60,7 +63,7 @@ class TypeMissing extends Schema.TaggedError<TypeMissing>()('TypeMissing', {
 
 export const typeFor = <T>(
 	types: { readonly [type in string]?: T },
-	{ id, as, kind }: Field
+	{ id, as, kind }: FieldOutline
 ): T => {
 	const name = as ?? kind;
 	const type = types[name];
@@ -158,14 +161,13 @@ export const initialOf = (schema: Schema.Constraint): unknown =>
 
 const TYPED: readonly Kind[] = ['text', 'longText', 'markdown', 'code', 'address', 'email', 'slug'];
 
-export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): Field => {
+export const outlineOf = (id: string, ...schemas: readonly Schema.Constraint[]): FieldOutline => {
 	const annotations = schemas.flatMap(annotationsOf);
 	const admin = annotations.reduceRight<Admin>(
 		(merged, found) => ({ ...merged, ...found?.admin }),
 		{}
 	);
 	const relation = admin.relation?.();
-	const limits = schemas.flatMap(({ ast }) => checksOf(present(ast)).flatMap(limitIn));
 	const [title] = annotations.flatMap((found) =>
 		typeof found?.title === 'string' ? [found.title] : []
 	);
@@ -173,20 +175,29 @@ export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): F
 	const [schema] = schemas;
 	const kind = admin.kind ?? (relation ? 'relation' : schema && kindOf(present(schema.ast)));
 	if (!schema || !kind) throw new KindUnknown({ field: id });
-	const accepts = Schema.is(Schema.toType(schema));
 	return {
 		id,
 		title: title ?? wordsOf(relation ? id.replace(/Id$/, '') : id),
 		help,
 		kind,
 		as: admin.as,
-		optional: accepts(null) || accepts(undefined) || (TYPED.includes(kind) && accepts('')),
-		maxLength: limits.length > 0 ? Math.min(...limits) : undefined,
 		relation,
 		follows: admin.follows ?? [],
-		choices: literalsOf(present(schema.ast)),
 		variants: admin.variants ?? {},
-		schema,
+		schema
+	};
+};
+
+export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): Field => {
+	const outline = outlineOf(id, ...schemas);
+	const { kind, schema } = outline;
+	const limits = schemas.flatMap(({ ast }) => checksOf(present(ast)).flatMap(limitIn));
+	const accepts = Schema.is(Schema.toType(schema));
+	return {
+		...outline,
+		optional: accepts(null) || accepts(undefined) || (TYPED.includes(kind) && accepts('')),
+		maxLength: limits.length > 0 ? Math.min(...limits) : undefined,
+		choices: literalsOf(present(schema.ast)),
 		initial: schemas
 			.filter((each) => !isMadeAtEachCall(each))
 			.map(defaultOf)

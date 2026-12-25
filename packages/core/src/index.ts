@@ -14,6 +14,7 @@ export {
 	currentAfter,
 	foreseenIn,
 	inputOf,
+	inputOutlinesOf,
 	inputsOf,
 	NewId,
 	problemsOf,
@@ -52,7 +53,15 @@ export {
 } from './availability.ts';
 export { refuse, type Mistake } from './declare.ts';
 export { Description, Place, Response, screenOf, type ScreenCase } from './description.ts';
-export { fieldOf, hasDefault, initialOf, typeFor, type Field } from './field.ts';
+export {
+	fieldOf,
+	hasDefault,
+	initialOf,
+	outlineOf,
+	typeFor,
+	type Field,
+	type FieldOutline
+} from './field.ts';
 export type { Kind, Size, Variant } from './kind.ts';
 export { Metric } from './metric.ts';
 export { Panel, type AnyPanel } from './panel.ts';

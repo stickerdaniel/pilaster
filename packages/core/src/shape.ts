@@ -82,4 +82,6 @@ export const shapeLines = (panel: AnyPanel, types: Sizes) =>
 	});
 
 export const printShapeLines = (panel: AnyPanel, types: Sizes) =>
-	Effect.forEach(shapeLines(panel, types), (line) => Console.warn(line), { discard: true });
+	Effect.suspend(() =>
+		Effect.forEach(shapeLines(panel, types), (line) => Console.warn(line), { discard: true })
+	);
