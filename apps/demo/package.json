@@ -6,16 +6,23 @@
 		"#repo/*": "@admin-panel/*"
 	},
 	"scripts": {
+		"cluster:start": "./cluster.sh start",
+		"cluster:stop": "./cluster.sh stop",
 		"dev": "vite",
 		"e2e": "playwright test --project=chromium",
 		"types": "tsc -p tsconfig.json"
 	},
 	"dependencies": {
+		"@alchemy.run/docker": "2.0.0-beta.88",
 		"@alchemy.run/domain": "2.0.0-beta.88",
+		"@alchemy.run/effect-cluster": "2.0.0-beta.88",
 		"@admin-panel/core": "workspace:*",
 		"@admin-panel/fields": "workspace:*",
 		"@admin-panel/source-domain": "workspace:*",
 		"@admin-panel/ui": "workspace:*",
+		"@effect/platform-node": "4.2.1",
+		"@effect/sql-pg": "4.2.1",
+		"alchemy": "2.0.0-beta.88",
 		"effect": "4.2.1"
 	},
 	"devDependencies": {
