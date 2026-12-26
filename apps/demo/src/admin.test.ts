@@ -55,8 +55,8 @@ test('a screen survives as JSON', () => {
 test.each([
 	['requested', ['Confirm', 'Decline']],
 	['confirmed', ['Finish', 'Cancel']],
-	['declined', []],
-	['canceled', []]
+	['declined', ['Confirm']],
+	['canceled', ['Confirm']]
 ] as const)('a %s booking offers its actions, Edit and Remove', (status, main) => {
 	const available = availableFor({ ...booking, status });
 	const open = Object.keys(available).filter((name) => available[name]?._tag === 'Open');

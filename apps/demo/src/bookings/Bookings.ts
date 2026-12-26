@@ -5,6 +5,7 @@ import {
 	Booking,
 	CancelBooking,
 	ChangeBooking,
+	CONFIRMABLE,
 	ConfirmBooking,
 	DeclineBooking,
 	FinishBooking,
@@ -42,8 +43,8 @@ const missing = {
 const RULES: Readonly<Record<BookingStatus, string>> = {
 	requested: 'A requested booking can be confirmed or declined.',
 	confirmed: 'A confirmed booking can be finished or canceled.',
-	declined: 'A declined booking stays declined.',
-	canceled: 'A canceled booking stays canceled.'
+	declined: 'A declined booking can still be confirmed.',
+	canceled: 'A canceled booking can be confirmed again.'
 };
 
 const moved = {
@@ -158,12 +159,19 @@ export class Confirm extends Admin.Action('Confirm', {
 	on: Booking,
 	title: 'Confirm',
 	submit: 'Confirm booking',
-	when: { status: ['requested'] },
+	when: { status: CONFIRMABLE },
 	given: place,
 	sets: { status: 'confirmed' },
 	text: ({ start, end }, label) =>
 		`${label('roomId')} is then booked for ${label('teamId')} on ${period(start, end)}.`,
-	refusals: { BookingMissing: missing, BookingMoved: elsewhere, StatusRefused: moved }
+	refusals: {
+		BookingMissing: missing,
+		BookingMoved: elsewhere,
+		StatusRefused: moved,
+		RoomOccupied: {
+			text: (taken) => `${occupied.text(taken)} Edit the booking to choose another time or room.`
+		}
+	}
 }) {}
 
 export class Decline extends Admin.Action('Decline', {

@@ -12,6 +12,7 @@ import { RoomRecord } from './room.ts';
 
 export const BookingStatus = Schema.Literals(['requested', 'confirmed', 'declined', 'canceled']);
 export type BookingStatus = typeof BookingStatus.Type;
+export const CONFIRMABLE = ['requested', 'declined', 'canceled'] as const;
 
 const Reason = Schema.String.check(Schema.isMaxLength(500));
 
@@ -183,7 +184,7 @@ export class ConfirmBooking extends Domain.Command('ConfirmBooking', {
 	middleware: [ActingPerson],
 	input: address,
 	events: [BookingConfirmed],
-	rejects: [BookingMissing, BookingMoved, StatusRefused]
+	rejects: [BookingMissing, BookingMoved, StatusRefused, RoomOccupied]
 }) {}
 
 export class DeclineBooking extends Domain.Command('DeclineBooking', {
@@ -252,11 +253,9 @@ const findIn = Effect.fn(function* (bookings: Bookings, at: Address) {
 	return { ...found, next: { ...found.booking, revision: found.booking.revision + 1 } };
 });
 
-const checkPeriod = Effect.fn(function* (
-	bookings: Bookings,
-	{ id, roomId, start, end }: Pick<Booking, 'id' | 'roomId' | 'start' | 'end'>
-) {
-	if (end <= start) return yield* new EndNotAfterStart();
+type Slot = Pick<Booking, 'id' | 'roomId' | 'start' | 'end'>;
+
+const checkFree = (bookings: Bookings, { id, roomId, start, end }: Slot) => {
 	const occupant = Object.values(bookings).find(
 		({ booking, removed }) =>
 			!removed &&
@@ -266,18 +265,22 @@ const checkPeriod = Effect.fn(function* (
 			booking.start < end &&
 			start < booking.end
 	);
-	if (occupant)
-		return yield* new RoomOccupied({ start: occupant.booking.start, end: occupant.booking.end });
-});
+	return occupant
+		? new RoomOccupied({ start: occupant.booking.start, end: occupant.booking.end })
+		: Effect.void;
+};
+
+const checkPeriod = (bookings: Bookings, slot: Slot) =>
+	slot.end <= slot.start ? new EndNotAfterStart() : checkFree(bookings, slot);
 
 const move = Effect.fn(function* (
 	bookings: Bookings,
 	at: Address,
-	from: BookingStatus,
+	from: readonly BookingStatus[],
 	status: BookingStatus
 ) {
 	const { booking, statusSet, next } = yield* findIn(bookings, at);
-	if (booking.status !== from)
+	if (!from.includes(booking.status))
 		return yield* new StatusRefused({ status: booking.status, ...statusSet });
 	return { booking: { ...next, status }, by: yield* acting };
 });
@@ -323,16 +326,17 @@ export class RoomCalendar extends Domain.Aggregate('RoomCalendar', {
 	events: [BookingSubmitted, BookingChanged, BookingArrived],
 	keyOf: ({ roomId }) => roomId,
 	decide: {
-		ConfirmBooking: (bookings, at) =>
-			Effect.map(move(bookings, at, 'requested', 'confirmed'), (moved) => [
-				new BookingConfirmed(moved)
-			]),
+		ConfirmBooking: Effect.fn(function* (bookings, at) {
+			const moved = yield* move(bookings, at, CONFIRMABLE, 'confirmed');
+			yield* checkFree(bookings, moved.booking);
+			return [new BookingConfirmed(moved)];
+		}),
 		DeclineBooking: (bookings, { message, ...at }) =>
-			Effect.map(move(bookings, at, 'requested', 'declined'), (moved) => [
+			Effect.map(move(bookings, at, ['requested'], 'declined'), (moved) => [
 				new BookingDeclined({ ...moved, message })
 			]),
 		FinishBooking: Effect.fn(function* (bookings, at, { now }) {
-			const { booking, by } = yield* move(bookings, at, 'confirmed', 'confirmed');
+			const { booking, by } = yield* move(bookings, at, ['confirmed'], 'confirmed');
 			const time = DateTime.toEpochMillis(now);
 			const { from, until, early } = finishing(booking);
 			if (time < from) return yield* early;
@@ -341,7 +345,7 @@ export class RoomCalendar extends Domain.Aggregate('RoomCalendar', {
 			return end < until ? [new BookingFinished({ booking: { ...booking, end }, by })] : [];
 		}),
 		CancelBooking: (bookings, at) =>
-			Effect.map(move(bookings, at, 'confirmed', 'canceled'), (moved) => [
+			Effect.map(move(bookings, at, ['confirmed'], 'canceled'), (moved) => [
 				new BookingCanceled(moved)
 			]),
 		RemoveBooking: Effect.fn(function* (bookings, at) {
