@@ -24,6 +24,7 @@ remove() {
 }
 
 start() {
+	trap 'exit 130' INT
 	local id image port=${DEMO_PORT:-8080} home=$PWD/.alchemy/home tries=60 api
 	id=$(demo)
 	bunx vite build --logLevel error
@@ -31,7 +32,7 @@ start() {
 		docker image inspect "$image" >/dev/null 2>&1 || docker pull "$image"
 	done
 	[ -z "$id" ] || remove
-	docker create --privileged --name "$NAME" \
+	docker create --privileged --name "$NAME" --add-host registry-1.docker.io:127.0.0.1 \
 		--publish "127.0.0.1:$port:8080" --publish 127.0.0.1::2376 \
 		--volume "$PWD/dist:/pages:ro" \
 		docker:29.10.2-dind >/dev/null
