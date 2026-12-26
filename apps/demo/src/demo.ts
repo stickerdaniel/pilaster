@@ -79,7 +79,7 @@ export const DemoHandlers = Layer.mergeAll(
 	QueriesLive,
 	Rooms.layer,
 	Repairs.layer
-).pipe(Layer.provide(RecordStore.layerMemory));
+);
 
 const DAY = 24 * 3_600_000;
 
@@ -122,7 +122,7 @@ export const bookingHistory = ({ bookings, persons }: Pick<FixtureSet, 'bookings
 	);
 };
 
-const seed = (set: FixtureSet) =>
+export const seed = (set: FixtureSet) =>
 	Effect.gen(function* () {
 		const [calendars, codes, rooms, repairs, teams, persons] = yield* Effect.all([
 			RoomCalendar,
@@ -176,10 +176,18 @@ const seed = (set: FixtureSet) =>
 		);
 	});
 
+export const hostDemo = <Host, HostError, HostNeeds, StoreError, StoreNeeds>(
+	host: Layer.Layer<Host, HostError, HostNeeds>,
+	store: Layer.Layer<RecordStore, StoreError, StoreNeeds>
+) =>
+	Demo.layer(DemoHandlers).pipe(
+		Layer.provide(host),
+		Layer.provideMerge(GuardsLive),
+		Layer.provideMerge(Layer.mergeAll(Tables.layer, BookingIndexGate.layer, Sessions.layer)),
+		Layer.provide(store)
+	);
+
 export const layerDemo = (set: FixtureSet) =>
 	Layer.effectDiscard(seed(set)).pipe(
-		Layer.provideMerge(Demo.layer(DemoHandlers)),
-		Layer.provide(Domain.InMemory),
-		Layer.provideMerge(GuardsLive),
-		Layer.provideMerge(Layer.mergeAll(Tables.layer, BookingIndexGate.layer, Sessions.layer))
+		Layer.provideMerge(hostDemo(Domain.InMemory, RecordStore.layerMemory))
 	);

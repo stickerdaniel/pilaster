@@ -340,7 +340,8 @@ const server = Board.layer(
 ).pipe(
 	Layer.provide(Domain.InMemory),
 	Layer.provideMerge(GuardsLive),
-	Layer.provideMerge(Layer.mergeAll(Tables.layer, Sessions.layer, RecordStore.layerMemory))
+	Layer.provideMerge(Layer.mergeAll(Tables.layer, Sessions.layer)),
+	Layer.provideMerge(RecordStore.layerMemory)
 );
 
 const OFFICE = '1';
@@ -351,8 +352,11 @@ export const openBoard = Effect.gen(function* () {
 		Effect.provideService(References.MinimumLogLevel, 'Warn')
 	);
 	const { persons } = yield* Effect.provide(Tables, services);
-	persons.set(OFFICE, { id: OFFICE, name: 'Arlo Ashdown', role: 'office', teamIds: [] });
-	persons.set(GUEST, { id: GUEST, name: 'Bea Birch', role: 'reception', teamIds: [] });
+	const office = { id: OFFICE, name: 'Arlo Ashdown', role: 'office', teamIds: [] } as const;
+	const guest = { id: GUEST, name: 'Bea Birch', role: 'reception', teamIds: [] } as const;
+	yield* persons.write(
+		[office, guest].map((row) => ({ id: row.id, row, stream: 'script', seq: 1 }))
+	);
 	const inProcess = BoardApi.layerClientInProcess.pipe(
 		Layer.provide(Layer.succeedContext(services))
 	);

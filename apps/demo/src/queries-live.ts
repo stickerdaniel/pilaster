@@ -2,7 +2,7 @@ import type * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import { availableAlone, availableOn } from '#repo/core';
-import { historyOf, pagesIn } from '#repo/source-domain';
+import { historyOf, type Selection, type Table } from '#repo/source-domain';
 import { CurrentPerson, holds, sees } from './acting.ts';
 import { BookingDetail, type Booking } from './booking.ts';
 import { Bookings } from './bookings/Bookings.ts';
@@ -21,16 +21,31 @@ import { Tables } from './tables.ts';
 
 type Filter = (typeof BookingCount)['~input'];
 type Listing = (typeof BookingList)['~input'];
-const nameIn = (table: ReadonlyMap<string, { readonly name: string }>, id: string) =>
-	table.get(id)?.name ?? '';
-
 type Asker = CurrentPerson['Service'];
+type Named = Table<{ readonly id: string; readonly name: string }>;
 
-const named = ({ rooms, persons, teams }: Tables['Service'], booking: Booking) => ({
-	...booking,
-	room: nameIn(rooms, booking.roomId),
-	person: nameIn(persons, booking.personId),
-	team: nameIn(teams, booking.teamId)
+const namesFor = Effect.fn(function* (
+	{ rooms, persons, teams }: Tables['Service'],
+	bookings: readonly Booking[]
+) {
+	const namesIn = (table: Pick<Named, 'all'>, key: 'roomId' | 'personId' | 'teamId') =>
+		Effect.map(
+			table.all({ where: { id: { in: [...new Set(bookings.map((booking) => booking[key]))] } } }),
+			(rows) => new Map(rows.map(({ id, name }) => [id, name]))
+		);
+	const names = yield* Effect.all(
+		{
+			room: namesIn(rooms, 'roomId'),
+			person: namesIn(persons, 'personId'),
+			team: namesIn(teams, 'teamId')
+		},
+		{ concurrency: 'unbounded' }
+	);
+	return ({ roomId, personId, teamId }: Booking) => ({
+		room: names.room.get(roomId) ?? '',
+		person: names.person.get(personId) ?? '',
+		team: names.team.get(teamId) ?? ''
+	});
 });
 
 const editedIn = ({ personId, teamId, start, end, code, reason }: Booking) => ({
@@ -42,31 +57,28 @@ const editedIn = ({ personId, teamId, start, end, code, reason }: Booking) => ({
 	reason
 });
 
-const namesIn = (tables: Tables['Service'], booking: Booking) => {
-	const { person, team } = named(tables, booking);
-	return new Map([
-		['personId', person],
-		['teamId', team]
-	]);
-};
+const inSightOf = (asker: Asker) => (sees(asker, null) ? {} : { personId: asker.id });
 
-const matching = (tables: Tables['Service'], asker: Asker, { search, status }: Filter) => {
+const matching = Effect.fn(function* (
+	{ rooms, persons, teams }: Tables['Service'],
+	asker: Asker,
+	{ search, status }: Filter
+): Effect.fn.Return<Selection<Booking>> {
 	const term = search.trim().toLowerCase();
-	return [...tables.bookings.values()]
-		.filter((booking) => sees(asker, booking) && (status === null || booking.status === status))
-		.map((booking) => named(tables, booking))
-		.filter(({ room, person, team }) =>
-			[room, person, team].some((name) => name.toLowerCase().includes(term))
+	const where = { ...inSightOf(asker), ...(status === null ? {} : { status }) };
+	if (term === '') return { where };
+	const idsIn = (table: Pick<Named, 'all'>) =>
+		Effect.map(table.all({ where: {}, search: { term, fields: ['name'], refers: {} } }), (rows) =>
+			rows.map(({ id }) => id)
 		);
-};
-
-const pagesOf = (tables: Tables['Service'], asker: Asker, listing: Listing) =>
-	pagesIn(
-		matching(tables, asker, listing),
-		(row) => row[listing.sortBy],
-		listing.descending,
-		'number'
+	const refers = yield* Effect.all(
+		{ roomId: idsIn(rooms), personId: idsIn(persons), teamId: idsIn(teams) },
+		{ concurrency: 'unbounded' }
 	);
+	return { where, search: { term, fields: [], refers } };
+});
+
+const orderOf = ({ sortBy, descending }: Listing) => ({ by: sortBy, descending });
 
 const readPage = Effect.fn(function* (
 	tables: Tables['Service'],
@@ -75,11 +87,19 @@ const readPage = Effect.fn(function* (
 	take: number
 ) {
 	const asker = yield* CurrentPerson;
-	const { entries, ...cursors } = yield* pagesOf(tables, asker, listing).page(after, take);
+	const selection = yield* matching(tables, asker, listing);
+	const { entries, ...cursors } = yield* tables.bookings.page(
+		selection,
+		orderOf(listing),
+		after,
+		take
+	);
+	const namesOf = yield* namesFor(tables, entries);
 	return {
-		entries: entries.map((row) => ({
-			...row,
-			available: availableOn(Bookings, row, holds(asker))
+		entries: entries.map((booking) => ({
+			...booking,
+			...namesOf(booking),
+			available: availableOn(Bookings, booking, holds(asker))
 		})),
 		...cursors
 	};
@@ -115,7 +135,9 @@ export const QueriesLive = Layer.mergeAll(
 		Effect.map(
 			Tables,
 			(tables) => (filter) =>
-				Effect.map(CurrentPerson, (asker) => matching(tables, asker, filter).length)
+				Effect.flatMap(CurrentPerson, (asker) =>
+					Effect.flatMap(matching(tables, asker, filter), tables.bookings.count)
+				)
 		)
 	),
 	BookingLastPage.toLayer(
@@ -123,7 +145,11 @@ export const QueriesLive = Layer.mergeAll(
 			Tables,
 			(tables) =>
 				({ take, ...listing }) =>
-					Effect.map(CurrentPerson, (asker) => pagesOf(tables, asker, listing).lastCursor(take))
+					Effect.flatMap(CurrentPerson, (asker) =>
+						Effect.flatMap(matching(tables, asker, listing), (selection) =>
+							tables.bookings.lastCursor(selection, orderOf(listing), take)
+						)
+					)
 		)
 	),
 	BookingRecord.toLayer(
@@ -134,19 +160,26 @@ export const QueriesLive = Layer.mergeAll(
 				const { entries } = yield* details.list(bookingId, { order: 'desc' });
 				const [latest] = entries;
 				const asker = yield* CurrentPerson;
-				return latest && sees(asker, latest.event.booking)
-					? {
-							...named(tables, latest.event.booking),
-							available: availableOn(Bookings, latest.event.booking, holds(asker)),
-							removed: latest.event._tag === 'BookingRemoved',
-							history: historyOf(entries, {
-								sees: ({ booking }) => sees(asker, booking),
-								valuesOf: ({ booking }) => editedIn(booking),
-								nameIn: ({ booking }, field) => namesIn(tables, booking).get(field),
-								messageOf: (event) => (event._tag === 'BookingDeclined' ? event.message : null)
-							}).map(({ event, ...entry }) => ({ ...entry, event: HISTORY[event._tag] }))
-						}
-					: null;
+				if (!latest || !sees(asker, latest.event.booking)) return null;
+				const namesOf = yield* namesFor(
+					tables,
+					entries.map(({ event }) => event.booking)
+				);
+				return {
+					...latest.event.booking,
+					...namesOf(latest.event.booking),
+					available: availableOn(Bookings, latest.event.booking, holds(asker)),
+					removed: latest.event._tag === 'BookingRemoved',
+					history: historyOf(entries, {
+						sees: ({ booking }) => sees(asker, booking),
+						valuesOf: ({ booking }) => editedIn(booking),
+						nameIn: ({ booking }, field) =>
+							({ personId: namesOf(booking).person, teamId: namesOf(booking).team })[
+								field as string
+							],
+						messageOf: (event) => (event._tag === 'BookingDeclined' ? event.message : null)
+					}).map(({ event, ...entry }) => ({ ...entry, event: HISTORY[event._tag] }))
+				};
 			});
 		})
 	),
@@ -156,24 +189,21 @@ export const QueriesLive = Layer.mergeAll(
 		)
 	),
 	BookingOptions.toLayer(
-		Effect.map(
-			Tables,
-			({ rooms, persons, teams }) =>
-				() =>
-					Effect.map(CurrentPerson, (asker) => ({
-						rooms: [...rooms.values()]
-							.filter(({ status }) => status === 'open')
-							.sort(byName)
-							.map(({ id, name }) => ({ id, name })),
-						persons: [...persons.values()]
-							.filter(({ id }) => sees(asker, { personId: id }))
-							.sort(byName)
-							.map(({ id, name, teamIds }) => ({
-								id,
-								name,
-								teams: teamIds.flatMap((teamId) => teams.get(teamId) ?? [])
-							}))
+		Effect.map(Tables, ({ rooms, persons, teams }) =>
+			Effect.fn(function* () {
+				const { personId } = inSightOf(yield* CurrentPerson);
+				const known = yield* teams.all({ where: {} });
+				const open = yield* rooms.all({ where: { status: 'open' } });
+				const seen = yield* persons.all({ where: { id: personId } });
+				return {
+					rooms: open.toSorted(byName).map(({ id, name }) => ({ id, name })),
+					persons: seen.toSorted(byName).map(({ id, name, teamIds }) => ({
+						id,
+						name,
+						teams: teamIds.flatMap((teamId) => known.find(({ id }) => id === teamId) ?? [])
 					}))
+				};
+			})
 		)
 	)
 );

@@ -4,36 +4,43 @@ import * as Effect from 'effect/Effect';
 import * as Latch from 'effect/Latch';
 import * as Layer from 'effect/Layer';
 import * as Schema from 'effect/Schema';
-import { bookingEvents, RoomCalendar, type Booking } from './booking.ts';
+import type { RecordSchema } from '#repo/core';
+import { openTable } from '#repo/source-domain';
+import { Booking, bookingEvents, RoomCalendar } from './booking.ts';
 import {
+	Person,
 	PersonAdded,
 	PersonRecord,
+	Room,
 	RoomAdded,
 	RoomChanged,
 	RoomClosed,
+	Team,
 	TeamAdded,
-	TeamRecord,
-	type Person,
-	type Room,
-	type Team
+	TeamRecord
 } from './directory.ts';
 import { RoomRecord } from './room.ts';
 
-export class Tables extends Context.Service<
-	Tables,
-	{
-		readonly bookings: Map<string, Booking>;
-		readonly rooms: Map<string, Room>;
-		readonly persons: Map<string, Person>;
-		readonly teams: Map<string, Team>;
-	}
->()('demo/Tables') {
-	static readonly layer = Layer.sync(Tables, () => ({
-		bookings: new Map(),
-		rooms: new Map(),
-		persons: new Map(),
-		teams: new Map()
-	}));
+const named = <S extends RecordSchema>(name: string, schema: S) =>
+	openTable({ name, schema, search: ['name'], filters: [], sorts: [] });
+
+const openTables = Effect.all({
+	bookings: openTable({
+		name: 'BookingIndex',
+		schema: Booking,
+		search: [],
+		filters: ['status', 'personId'],
+		sorts: ['start', 'end']
+	}),
+	rooms: named('DirectoryRooms', Room),
+	persons: named('DirectoryPersons', Person),
+	teams: named('DirectoryTeams', Team)
+});
+
+export class Tables extends Context.Service<Tables, Effect.Success<typeof openTables>>()(
+	'demo/Tables'
+) {
+	static readonly layer = Layer.effect(Tables, openTables);
 }
 
 export class BookingIndexGate extends Context.Service<BookingIndexGate, Latch.Latch>()(
@@ -55,10 +62,14 @@ export const BookingIndexLive = BookingIndex.toLayer(
 		const gate = yield* BookingIndexGate;
 		return Effect.fn(function* (batch) {
 			yield* Latch.await(gate);
-			for (const { event } of batch) {
-				if (event._tag === 'BookingRemoved') bookings.delete(event.booking.id);
-				else bookings.set(event.booking.id, event.booking);
-			}
+			yield* bookings.write(
+				batch.map(({ event, envelope: { stream, seq } }) => ({
+					id: event.booking.id,
+					row: event._tag === 'BookingRemoved' ? null : event.booking,
+					stream,
+					seq
+				}))
+			);
 		});
 	})
 );
@@ -79,12 +90,17 @@ export const DirectoryIndexLive = DirectoryIndex.toLayer(
 		Tables,
 		({ rooms, teams, persons }) =>
 			(batch) =>
-				Effect.sync(() => {
-					for (const { event } of batch) {
-						if (event._tag === 'TeamAdded') teams.set(event.team.id, event.team);
-						else if (event._tag === 'PersonAdded') persons.set(event.person.id, event.person);
-						else rooms.set(event.room.id, event.room);
-					}
-				})
+				Effect.forEach(
+					batch,
+					({ event, envelope: { stream, seq } }) => {
+						const write = <Row extends { readonly id: string }>(row: Row) => [
+							{ id: row.id, row, stream, seq }
+						];
+						if (event._tag === 'TeamAdded') return teams.write(write(event.team));
+						if (event._tag === 'PersonAdded') return persons.write(write(event.person));
+						return rooms.write(write(event.room));
+					},
+					{ discard: true }
+				)
 	)
 );
