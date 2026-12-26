@@ -19,10 +19,11 @@ import { checkChosen, type Holds } from './references.ts';
 import type { TableShape } from './store.ts';
 import type { AnyRecord, AnySighted, Rules, Where } from './sight.ts';
 
-interface ByHand<A extends Domain.Aggregate.Any, S extends RecordSchema, Person> extends Rules<
-	S,
+export interface ByHand<
+	A extends Domain.Aggregate.Any,
+	S extends RecordSchema,
 	Person
-> {
+> extends Rules<S, Person> {
 	readonly aggregate: A;
 	readonly schema: S;
 	readonly record: (event: Domain.Aggregate.EventOf<A>) => S['Type'];
@@ -36,11 +37,11 @@ export const byHandWith =
 	<A extends Domain.Aggregate.Any, S extends RecordSchema>(origin: ByHand<A, S, Person>) =>
 		origin;
 
-interface Ruled<S extends RecordSchema, Person> extends Pick<Rules<S, Person>, 'access'> {
+export interface Ruled<S extends RecordSchema, Person> extends Pick<Rules<S, Person>, 'access'> {
 	readonly schema: S;
 }
 
-interface Read {
+export interface Read {
 	readonly id: string;
 	readonly state: unknown;
 }

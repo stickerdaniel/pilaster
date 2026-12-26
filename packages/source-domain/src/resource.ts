@@ -42,7 +42,7 @@ type FiltersIn<O extends From, F extends string> = O extends Written
 	? F | ('archived' & FieldOf<O['schema']>)
 	: F;
 
-interface Options<
+export interface Options<
 	O extends From,
 	R extends Right | RightPair,
 	F extends FieldOf<O['schema']>,

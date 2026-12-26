@@ -34,6 +34,7 @@ export {
 	submitOf,
 	suggestedFor,
 	type About,
+	type ActionClass,
 	type AnyAction,
 	type Asked,
 	type Input,
@@ -107,7 +108,7 @@ export {
 	type TextsOf
 } from './languages.ts';
 export { Metric } from './metric.ts';
-export { Panel, type AnyPanel } from './panel.ts';
+export { Panel, type AnyPanel, type PanelClass } from './panel.ts';
 export { PRODUCT_NAME } from './product-name.ts';
 export type { FieldOf, RecordOf, RecordSchema, ReferenceOf } from './record.ts';
 export {
@@ -122,6 +123,7 @@ export {
 	type ListOn,
 	type ListOnRecord,
 	type Noun,
+	type Reads,
 	type ResourceClass
 } from './resource.ts';
 export {
@@ -130,6 +132,7 @@ export {
 	type Denied,
 	type Query,
 	type Rejected,
+	type Rejection,
 	type RejectionsOf,
 	type Right,
 	type RightPair,

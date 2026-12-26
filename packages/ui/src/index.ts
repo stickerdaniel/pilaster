@@ -7,7 +7,7 @@ export { ListProps } from './pages/list-page.ts';
 export { pagesOf } from './pages/pages.ts';
 export { RecordProps } from './pages/record-page.ts';
 export type { ViewsOf } from './pages/views.ts';
-export { queriesOf } from './resource/resource-queries.ts';
+export { queriesOf, type Asks, type Followed, type Timed } from './resource/resource-queries.ts';
 export { rememberScroll } from './scroll-memory.ts';
 export { SessionGate, sessionNow, SignIn } from './session/gate.ts';
 export { Caller, Sessions, type SignInTexts } from './session/sessions.ts';

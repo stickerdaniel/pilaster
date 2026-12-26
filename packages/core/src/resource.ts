@@ -63,7 +63,7 @@ type NamedOnce<A extends readonly AnyAction[], Taken> = number extends A['length
 	? Mistake<'The types have lost the names of these actions, so declare the list as const'>
 	: EachNamedOnce<A, Taken>;
 
-interface Reads {
+export interface Reads {
 	readonly list: Query;
 	readonly total: Query;
 	readonly lastPage: Query;

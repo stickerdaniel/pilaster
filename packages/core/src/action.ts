@@ -199,7 +199,7 @@ export interface AnyAction {
 	readonly refusals: { readonly [tag in string]?: AnyRefusal };
 }
 
-interface ActionClass<
+export interface ActionClass<
 	Name extends string,
 	C extends Command,
 	R extends Right,

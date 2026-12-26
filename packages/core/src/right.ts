@@ -21,7 +21,7 @@ interface Guarded {
 	readonly middleware: readonly Right[];
 }
 
-interface Rejection extends Schema.Constraint {
+export interface Rejection extends Schema.Constraint {
 	readonly Type: { readonly _tag: string };
 }
 
