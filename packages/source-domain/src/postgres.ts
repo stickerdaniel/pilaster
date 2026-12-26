@@ -1,0 +1,321 @@
+import * as Context from 'effect/Context';
+import * as Duration from 'effect/Duration';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Hash from 'effect/Hash';
+import * as Layer from 'effect/Layer';
+import * as Schema from 'effect/Schema';
+import { SqlClient } from 'effect/sql/SqlClient';
+import type { Fragment, Statement } from 'effect/sql/Statement';
+import { refuse, type RecordSchema } from '#repo/core';
+import { kindOf } from './flat.ts';
+import {
+	cellOf,
+	CursorRefused,
+	parse,
+	positionOf,
+	print,
+	type Cell,
+	type Position
+} from './paging.ts';
+import { ordered, plain, storable, typeOf, filtersOn } from './postgres-where.ts';
+import {
+	RecordStore,
+	sortKindOf,
+	type Order,
+	type Selection,
+	type Table,
+	type TableShape,
+	type Write
+} from './store.ts';
+
+class TableUnfit extends Schema.TaggedError<TableUnfit>()('TableUnfit', {
+	table: Schema.String,
+	missing: Schema.Array(Schema.String),
+	unknown: Schema.Array(Schema.String)
+}) {
+	override get message() {
+		return `The table ${this.table} in Postgres was made for other fields. It lacks [${this.missing.join(', ')}] and has [${this.unknown.join(', ')}] beyond the schema. Nothing was read or written. Rename or drop the table, and fill a new one from the events.`;
+	}
+}
+
+const LONGEST_NAME = 63;
+
+const quoted = (name: string) => {
+	if (name.includes('\0') || new TextEncoder().encode(name).length > LONGEST_NAME)
+		refuse(`Postgres takes names of up to ${LONGEST_NAME} bytes, so shorten ${name}`);
+	return `"${name.replaceAll('"', '""')}"`;
+};
+
+const sortable = (value: Cell) => (typeof value === 'string' ? ordered(value) : value);
+
+interface Column {
+	readonly name: string;
+	readonly type: string;
+	readonly valueIn: (row: { readonly id: string }) => unknown;
+}
+
+const columnsOf = ({ fields }: RecordSchema): readonly Column[] =>
+	Object.entries(fields).flatMap(([field, schema]): readonly Column[] => {
+		const kind = kindOf(schema);
+		return [
+			{
+				name: `value.${field}`,
+				type: typeOf(kind),
+				valueIn: (row) => {
+					const value = plain(cellOf(row, field));
+					return kind || value === null ? value : JSON.stringify(value);
+				}
+			},
+			{
+				name: `search.${field}`,
+				type: 'text',
+				valueIn: (row) => storable(String(cellOf(row, field) ?? '').toLowerCase())
+			},
+			...(kind
+				? [
+						{
+							name: `sort.${field}`,
+							type: typeOf(kind),
+							valueIn: (row: { readonly id: string }) =>
+								sortable(positionOf(cellOf(row, field), row.id).value)
+						}
+					]
+				: [])
+		];
+	});
+
+type AnyRow = { readonly id: string };
+
+const openTable = Effect.fnUntraced(function* (
+	sql: SqlClient,
+	{ name, schema, sorts }: TableShape
+) {
+	const raw = (text: string) => sql.literal(text);
+	const named = (column: string) => raw(quoted(column));
+	const table = named(name);
+	const [id, row, seen] = ['id', 'row', 'seen'].map(named) as [Fragment, Fragment, Fragment];
+	const columns = columnsOf(schema);
+	const codec = Schema.fromJsonString(
+		Schema.toCodecJson(Schema.toType(schema as unknown as Schema.Codec<AnyRow>))
+	);
+	const unchecked = { disableChecks: true };
+	const encode = Schema.encodeSync(codec, unchecked);
+	const decode = Schema.decodeSync(codec, unchecked);
+	const typeIn = (type: string) => raw(type === 'text' ? 'text COLLATE "C"' : type);
+
+	const prepare = Effect.gen(function* () {
+		yield* sql`SELECT pg_advisory_xact_lock(hashtextextended(${quoted(name)}, 0))`;
+		yield* sql`CREATE TABLE IF NOT EXISTS ${table} (
+			${id} text COLLATE "C" PRIMARY KEY,
+			${row} json,
+			${seen} jsonb NOT NULL,
+			${sql.csv(columns.map((column) => sql`${named(column.name)} ${typeIn(column.type)}`))}
+		)`;
+		const found = yield* sql<{ readonly name: string; readonly type: string }>`
+			SELECT attname AS name, format_type(atttypid, atttypmod) AS type FROM pg_attribute
+			WHERE attrelid = to_regclass(${quoted(name)}) AND attnum > 0 AND NOT attisdropped`;
+		const print = (column: { readonly name: string; readonly type: string }) =>
+			`${column.name} ${column.type.replace('float8', 'double precision')}`;
+		const wanted = ['id text', 'row json', 'seen jsonb', ...columns.map(print)];
+		const held = found.map(print);
+		const missing = wanted.filter((column) => !held.includes(column));
+		const unknown = held.filter((column) => !wanted.includes(column));
+		if (missing.length + unknown.length > 0)
+			return yield* new TableUnfit({ table: name, missing, unknown });
+		for (const by of sorts)
+			yield* sql`CREATE INDEX IF NOT EXISTS ${raw(indexName(name, by))}
+				ON ${table} (${named(`sort.${by}`)}, ${id}) WHERE ${row} IS NOT NULL`;
+	});
+	yield* sql.withTransaction(prepare);
+
+	const { matching, some } = filtersOn(sql, (field) => {
+		const schemaOf = schema.fields[field];
+		return schemaOf
+			? { at: named(`value.${field}`), kind: kindOf(schemaOf) }
+			: { at: sql`NULL::jsonb`, kind: undefined };
+	});
+
+	const chosen = ({ where, search }: Selection<AnyRow>) =>
+		sql.and([
+			sql`${row} IS NOT NULL`,
+			matching(where),
+			...(search
+				? [
+						some([
+							...search.fields.map(
+								(field) => sql`strpos(${named(`search.${field}`)}, ${storable(search.term)}) > 0`
+							),
+							...Object.entries(search.refers).map(
+								([field, ids]) =>
+									sql`COALESCE(${named(`value.${field}`)}::text = ANY(${ids.map(storable)}::text[]), FALSE)`
+							)
+						])
+					]
+				: [])
+		]);
+
+	const rowsOf = (statement: Statement<{ readonly row: string }>) =>
+		Effect.map(statement, (rows) => rows.map((found) => decode(found.row)));
+
+	const walk = (
+		selection: Selection<AnyRow>,
+		{ by, descending }: Order,
+		{
+			from,
+			backwards = false,
+			skip = 0,
+			take
+		}: {
+			readonly from?: Position | undefined;
+			readonly backwards?: boolean;
+			readonly skip?: number;
+			readonly take: number;
+		}
+	) => {
+		const falling = descending !== backwards;
+		const direction = raw(falling ? 'DESC' : 'ASC');
+		const beyond = raw(`${falling ? '<' : '>'}${backwards ? '=' : ''}`);
+		const key = named(`sort.${by}`);
+		const type = raw(typeOf(sortKindOf(schema.fields, by)));
+		const part = (isEmpty: boolean, bound: Fragment) =>
+			sql`(SELECT ${row}, ${raw(String(isEmpty))} AS "empty", ${key} AS "key", ${id}
+				FROM ${table}
+				WHERE ${chosen(selection)} AND ${key} ${raw(isEmpty ? 'IS NULL' : 'IS NOT NULL')} AND ${bound}
+				ORDER BY ${key} ${direction}, ${id} ${direction}
+				LIMIT ${skip + take})`;
+		const whole = sql`TRUE`;
+		const at = from && ordered(from.id);
+		const parts =
+			from === undefined
+				? [part(false, whole), part(true, whole)]
+				: from.value === null
+					? [part(true, sql`${id} ${beyond} ${at}`), ...(backwards ? [part(false, whole)] : [])]
+					: [
+							part(
+								false,
+								sql`(${key}, ${id}) ${beyond} (${sortable(from.value)}::${type}, ${at}::text)`
+							),
+							...(backwards ? [] : [part(true, whole)])
+						];
+		return rowsOf(
+			sql`SELECT ${row}::text AS "row" FROM (${sql.join(' UNION ALL ', false)(parts)}) AS found
+				ORDER BY "empty" ${raw(backwards ? 'DESC' : 'ASC')}, "key" ${direction}, ${id} ${direction}
+				OFFSET ${skip} LIMIT ${take}`
+		);
+	};
+
+	const count = (selection: Selection<AnyRow>) =>
+		Effect.map(
+			sql<{ readonly count: number }>`
+				SELECT count(*)::int AS count FROM ${table} WHERE ${chosen(selection)}`,
+			([found]) => found?.count ?? 0
+		);
+
+	const cursorAt = ({ by }: Order, found: AnyRow | undefined) =>
+		found ? print(positionOf(cellOf(found, by), found.id)) : null;
+
+	const write = ({ id: key, row: written, stream, seq }: Write<AnyRow>) => {
+		const cells = columns.map(({ name, type, valueIn }) => ({
+			column: named(name),
+			value: sql`${written && valueIn(written)}::${raw(type)}`
+		}));
+		const source = storable(stream);
+		return sql`INSERT INTO ${table} AS kept (${sql.csv([id, row, seen, ...cells.map(({ column }) => column)])})
+			VALUES (${sql.csv([
+				sql`${ordered(key)}`,
+				sql`${written && encode(written)}::json`,
+				sql`${JSON.stringify({ [source]: seq })}::jsonb`,
+				...cells.map(({ value }) => value)
+			])})
+			ON CONFLICT (${id}) DO UPDATE SET
+				${seen} = kept.${seen} || excluded.${seen},
+				${sql.csv([row, ...cells.map(({ column }) => column)].map((column) => sql`${column} = excluded.${column}`))}
+			WHERE COALESCE((kept.${seen} ->> ${source}::text)::float8, 0) < ${seq}`;
+	};
+
+	return {
+		write: (writes: ReadonlyArray<Write<AnyRow>>) =>
+			Effect.forEach(writes, write, { discard: true }),
+		page: Effect.fnUntraced(function* (
+			selection: Selection<AnyRow>,
+			order: Order,
+			after: string | null,
+			take: number
+		) {
+			const from = after === null ? undefined : parse(after, sortKindOf(schema.fields, order.by));
+			if (after !== null && !from) return yield* new CursorRefused();
+			const found = yield* walk(selection, order, { from, take: take + 1 });
+			const [before] = from
+				? yield* walk(selection, order, { from, backwards: true, skip: take, take: 1 })
+				: [];
+			return {
+				entries: found.slice(0, take),
+				previous: cursorAt(order, before),
+				next: found.length > take ? cursorAt(order, found[take - 1]) : null
+			};
+		}),
+		lastCursor: Effect.fnUntraced(function* (
+			selection: Selection<AnyRow>,
+			order: Order,
+			take: number
+		) {
+			const total = yield* count(selection);
+			if (total <= take) return null;
+			const onLastPage = ((total - 1) % take) + 1;
+			const [before] = yield* walk(selection, order, {
+				backwards: true,
+				skip: onLastPage,
+				take: 1
+			});
+			return cursorAt(order, before);
+		}),
+		count,
+		all: (selection: Selection<AnyRow>) =>
+			rowsOf(
+				sql`SELECT ${row}::text AS "row" FROM ${table} WHERE ${chosen(selection)} ORDER BY ${id}`
+			)
+	};
+});
+
+const indexName = (table: string, by: string) =>
+	`"${`${Hash.string(JSON.stringify([table, by])) >>> 0} ${table} ${by}`.replaceAll('"', '""')}"`;
+
+const onceDone = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+	Effect.cachedWithTTL(effect, (exit) => (Exit.isSuccess(exit) ? Duration.infinity : 0));
+
+export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
+	Layer.effect(
+		RecordStore,
+		Effect.gen(function* () {
+			const scope = yield* Effect.scope;
+			const context = yield* Effect.context<R>();
+			const connected = yield* onceDone(
+				Layer.buildWithScope(client, scope).pipe(
+					Effect.map((built) => Context.get(built, SqlClient).withoutTransforms()),
+					Effect.provideContext(context)
+				)
+			);
+			return {
+				table: <S extends RecordSchema>(shape: TableShape<S>) =>
+					Effect.gen(function* () {
+						const opened = yield* onceDone(
+							Effect.flatMap(connected, (sql) => openTable(sql, shape))
+						);
+						type Opened = Effect.Success<typeof opened>;
+						const use = <A, Failure>(ask: (table: Opened) => Effect.Effect<A, Failure>) =>
+							Effect.catch(Effect.flatMap(opened, ask), (failure) =>
+								failure instanceof CursorRefused ? Effect.fail(failure) : Effect.die(failure)
+							) as Effect.Effect<A, Extract<Failure, CursorRefused>>;
+						const table: Table<AnyRow> = {
+							write: (writes) => use((table) => table.write(writes)),
+							page: (...asked) => use((table) => table.page(...asked)),
+							lastCursor: (...asked) => use((table) => table.lastCursor(...asked)),
+							count: (selection) => use((table) => table.count(selection)),
+							all: (selection) => use((table) => table.all(selection))
+						};
+						return table as unknown as Table<S['Type']>;
+					})
+			};
+		})
+	);

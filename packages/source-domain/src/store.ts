@@ -3,8 +3,9 @@ import { matches } from '@alchemy.run/domain/Filter';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import type { RecordSchema } from '#repo/core';
-import { pagesIn, type Cell, type CursorRefused } from './paging.ts';
+import { refuse, type RecordSchema } from '#repo/core';
+import { kindOf } from './flat.ts';
+import { cellOf, pagesIn, type CursorRefused } from './paging.ts';
 
 export interface TableShape<S extends RecordSchema = RecordSchema> {
 	readonly name: string;
@@ -63,9 +64,6 @@ interface AnyRow {
 	readonly id: string;
 }
 
-const cellOf = (row: AnyRow, field: string) =>
-	(row as unknown as { readonly [field in string]?: Cell })[field] ?? null;
-
 const isFound = (row: AnyRow, { term, fields, refers }: NonNullable<Selection<AnyRow>['search']>) =>
 	fields.some((field) =>
 		String(cellOf(row, field) ?? '')
@@ -73,14 +71,24 @@ const isFound = (row: AnyRow, { term, fields, refers }: NonNullable<Selection<An
 			.includes(term)
 	) || Object.entries(refers).some(([field, ids]) => ids.includes(String(cellOf(row, field))));
 
-const memoryTable = <Row extends AnyRow>(): Table<Row> => {
+export const sortKindOf = (fields: RecordSchema['fields'], by: string) => {
+	const field = fields[by];
+	return (
+		(field && kindOf(field)) ??
+		refuse(`A list cannot be sorted by ${by}, because it holds no plain value`)
+	);
+};
+
+const byId = (a: AnyRow, b: AnyRow) => (a.id < b.id ? -1 : 1);
+
+const memoryTable = <Row extends AnyRow>({ fields }: RecordSchema): Table<Row> => {
 	const kept = new Map<string, { row: Row | null; readonly seen: Map<string, number> }>();
 	const rowsIn = ({ where, search }: Selection<Row>) =>
 		[...kept.values()].flatMap(({ row }) =>
 			row && matches(where, row) && (!search || isFound(row, search)) ? [row] : []
 		);
 	const pages = (selection: Selection<Row>, { by, descending }: Order) =>
-		pagesIn(rowsIn(selection), (row) => cellOf(row, by), descending);
+		pagesIn(rowsIn(selection), (row) => cellOf(row, by), descending, sortKindOf(fields, by));
 	return {
 		write: (writes) =>
 			Effect.sync(() => {
@@ -95,7 +103,7 @@ const memoryTable = <Row extends AnyRow>(): Table<Row> => {
 		lastCursor: (selection, order, take) =>
 			Effect.sync(() => pages(selection, order).lastCursor(take)),
 		count: (selection) => Effect.sync(() => rowsIn(selection).length),
-		all: (selection) => Effect.sync(() => rowsIn(selection))
+		all: (selection) => Effect.sync(() => rowsIn(selection).sort(byId))
 	};
 };
 
@@ -110,9 +118,9 @@ export class RecordStore extends Context.Service<
 	static readonly layerMemory = Layer.sync(RecordStore, () => {
 		const tables = new Map<string, Table<AnyRow>>();
 		return {
-			table: <S extends RecordSchema>({ name }: TableShape<S>) =>
+			table: <S extends RecordSchema>({ name, schema }: TableShape<S>) =>
 				Effect.sync(() => {
-					const table = tables.get(name) ?? memoryTable<AnyRow>();
+					const table = tables.get(name) ?? memoryTable<AnyRow>(schema);
 					tables.set(name, table);
 					return table as unknown as Table<S['Type']>;
 				})

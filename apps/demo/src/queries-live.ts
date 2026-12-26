@@ -61,7 +61,12 @@ const matching = (tables: Tables['Service'], asker: Asker, { search, status }: F
 };
 
 const pagesOf = (tables: Tables['Service'], asker: Asker, listing: Listing) =>
-	pagesIn(matching(tables, asker, listing), (row) => row[listing.sortBy], listing.descending);
+	pagesIn(
+		matching(tables, asker, listing),
+		(row) => row[listing.sortBy],
+		listing.descending,
+		'number'
+	);
 
 const readPage = Effect.fn(function* (
 	tables: Tables['Service'],

@@ -89,23 +89,31 @@ export type Flat<S extends RecordSchema> = [Extract<keyof S['fields'], keyof Kep
 		: Mistake<ReturnType<typeof reservedMistake<Extract<keyof S['fields'], Reserved>>>>
 	: Mistake<ReturnType<typeof keptMistake<Extract<keyof S['fields'], keyof Kept>>>>;
 
-const kindsIn = (ast: SchemaAST.AST): readonly string[] => {
-	if (SchemaAST.isOptional(ast)) return ['other'];
+const kindsOf = (ast: SchemaAST.AST): readonly string[] => {
 	if (SchemaAST.isUnion(ast)) return ast.types.flatMap(kindsIn);
 	if (SchemaAST.isLiteral(ast)) return [typeof ast.literal];
 	if (SchemaAST.isEnum(ast)) return ast.enums.map(([, value]) => typeof value);
 	if (SchemaAST.isString(ast) || SchemaAST.isTemplateLiteral(ast)) return ['string'];
 	if (SchemaAST.isNumber(ast)) return ['number'];
 	if (SchemaAST.isBoolean(ast)) return ['boolean'];
+	if (SchemaAST.isUndefined(ast)) return ['undefined'];
 	return SchemaAST.isNull(ast) ? [] : ['other'];
 };
 
-const isPlain = (schema: Schema.Constraint) => {
-	const [kind, ...others] = new Set(kindsIn(Schema.toType(schema).ast));
-	return (
-		kind !== undefined && others.length === 0 && ['string', 'number', 'boolean'].includes(kind)
-	);
-};
+const kindsIn = (ast: SchemaAST.AST): readonly string[] =>
+	SchemaAST.isOptional(ast) ? ['undefined', ...kindsOf(ast)] : kindsOf(ast);
+
+export const KINDS = ['string', 'number', 'boolean'] as const;
+export type Kind = (typeof KINDS)[number];
+
+const onlyKind = ([only, ...others]: readonly string[]) =>
+	others.every((kind) => kind === only) ? KINDS.find((kind) => kind === only) : undefined;
+
+export const kindOf = (schema: Schema.Constraint) =>
+	onlyKind(kindsIn(Schema.toType(schema).ast).filter((kind) => kind !== 'undefined'));
+
+const isPlain = (schema: Schema.Constraint) =>
+	onlyKind(kindsIn(Schema.toType(schema).ast)) !== undefined;
 
 const isChanging = ({ ast }: Schema.Constraint) =>
 	ast.encoding?.some(({ to }) => !SchemaAST.isOptional(to)) ?? false;
