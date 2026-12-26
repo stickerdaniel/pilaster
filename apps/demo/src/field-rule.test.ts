@@ -18,7 +18,7 @@ test('an edit opens a field only when the stored and the typed values both do', 
 		const { client, open } = yield* openBoard;
 		yield* client.CreateTask({ id: 'paint', title: 'Paint', done: false, note: 'White' });
 		const stored = yield* client.UpdateTask({ id: 'paint', revision: 1, changes: { done: true } });
-		yield* client.TaskDetails({ id: 'paint' }, { atLeast: stored });
+		yield* client.TaskDetails({ id: 'paint' }, { atLeast: stored.commits });
 
 		const session = yield* open('/repairs/paint');
 		const edit = Effect.andThen(session.click(button('Edit')), session.answered);
@@ -232,7 +232,7 @@ test.each([
 	Effect.gen(function* () {
 		const { client, open } = yield* openBoard;
 		const made = yield* client.CreateTask(task);
-		yield* client.TaskDetails({ id: 'paint' }, { atLeast: made });
+		yield* client.TaskDetails({ id: 'paint' }, { atLeast: made.commits });
 		const session = yield* open('/repairs/paint/edit');
 		const hours = HtmlLocator.label('Hours (optional)');
 		const save = Effect.andThen(session.click(button('Save')), session.answered);
@@ -263,12 +263,12 @@ test('the old text typed again after somebody else saved is a change of theirs',
 	Effect.gen(function* () {
 		const { client, open } = yield* openBoard;
 		const made = yield* client.CreateTask(task);
-		yield* client.TaskDetails({ id: 'paint' }, { atLeast: made });
+		yield* client.TaskDetails({ id: 'paint' }, { atLeast: made.commits });
 		const session = yield* open('/repairs/paint/edit');
 		const save = Effect.andThen(session.click(button('Save')), session.answered);
 		yield* session.answered;
 		yield* session.type(title, 'Floor');
-		const atLeast = yield* client.UpdateTask({
+		const { commits: atLeast } = yield* client.UpdateTask({
 			id: 'paint',
 			revision: 1,
 			changes: { title: 'Walls' }

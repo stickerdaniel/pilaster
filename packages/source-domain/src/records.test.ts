@@ -357,10 +357,10 @@ test('a new record takes the default of a field that is closed for its author', 
 		Effect.gen(function* () {
 			const { ada, gil } = yield* planned();
 			const { stage, ...mine } = { ...plan, name: 'Green plan' };
-			const atLeast = yield* gil.client.CreatePlan({ id: 'P-3', ...mine });
+			const { commits: atLeast, reply } = yield* gil.client.CreatePlan({ id: 'P-3', ...mine });
 			const found = yield* ada.client.PlanDetails({ id: 'P-3' }, { atLeast });
 			expect(found?.record.stage).toBe('draft');
-			expect(atLeast.reply.record).toEqual({ id: 'P-3', ...mine, revision: 1, archived: false });
+			expect(reply.record).toEqual({ id: 'P-3', ...mine, revision: 1, archived: false });
 			for (const sent of [stage, 'draft'] as const)
 				expect(yield* tagOf(gil.client.CreatePlan({ id: 'P-4', ...mine, stage: sent }))).toBe(
 					'FieldClosed'
@@ -1119,7 +1119,7 @@ const planned = Effect.fn(function* () {
 	yield* client.CreateBrand({ id: 'b', name: 'Hartwell' });
 	yield* client.CreateLabel({ id: 'l', name: 'urgent' });
 	yield* client.CreatePlan({ id: 'P-1', name: 'Red plan', ...plan });
-	const atLeast = yield* client.CreatePlan({
+	const { commits: atLeast } = yield* client.CreatePlan({
 		id: 'P-2',
 		name: 'Blue plan',
 		...plan,
@@ -1193,7 +1193,7 @@ test('a field with a default keeps its value when a change leaves it out', () =>
 				changes: { name: 'Red draft' }
 			});
 			const { reply } = receipt;
-			yield* ada.client.PlanDetails({ id: 'P-1' }, { atLeast: receipt });
+			yield* ada.client.PlanDetails({ id: 'P-1' }, { atLeast: receipt.commits });
 			expect(reply).toEqual({ record: { id: 'P-1', name: 'Red draft', revision: 2 } });
 			const { record, history } = Option.getOrThrow(yield* ada.plans.get('P-1'));
 			expect(record.stage).toBe('final');
