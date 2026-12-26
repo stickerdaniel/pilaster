@@ -204,6 +204,24 @@ test('the toolbar is one stop, arrow keys move in it, and Tab leaves the text', 
 	await expect(editor(page)).toBeFocused();
 });
 
+test('every button of the toolbar stands inside the box on a small phone', async ({
+	page,
+	start
+}) => {
+	const demo = await start(withText('### Afterwards'));
+	await open(page, demo, { path: FORM });
+	await ready(page);
+	await editor(page).click();
+	const bar = page.getByRole('toolbar', { name: 'Format' });
+	await expect(bar.getByRole('combobox')).toHaveText('Subheading');
+	for (const width of [390, 375, 360, 320]) {
+		await page.setViewportSize({ width, height: 700 });
+		await expect
+			.poll(() => bar.evaluate(({ scrollWidth, clientWidth }) => scrollWidth - clientWidth))
+			.toBe(0);
+	}
+});
+
 test('a link asks for an address it can open, changes and leaves again', async ({
 	page,
 	start

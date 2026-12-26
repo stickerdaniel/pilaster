@@ -1,3 +1,4 @@
+import { memoize } from 'effect/Function';
 import * as Option from 'effect/Option';
 import type { Markdown } from 'effect/ui/html';
 import { Fragment, Schema, type Mark, type Node } from 'prosemirror-model';
@@ -284,7 +285,7 @@ const indented = (text: string, by: number) => text.replace(/\n(?!\n)/g, `\n${' 
 
 export const isList = ({ type }: Node) => type === nodes.bulletList || type === nodes.orderedList;
 
-const lineOf = (line: Node) => {
+const lineOf = memoize((line: Node) => {
 	const chars = charsOf(line);
 	if (chars.length === 0) return '';
 	const start = line.type === nodes.heading ? `${'#'.repeat(line.attrs['level'])} ` : '';
@@ -306,7 +307,7 @@ const lineOf = (line: Node) => {
 	};
 	const ways = STYLES.map((style) => () => start + spelled(chars, style));
 	return (ways.find((way) => isRead(way())) ?? ways[ways.length - 1]!)();
-};
+});
 
 const listOf = ({ type, attrs, children }: Node, isOther: boolean) =>
 	children

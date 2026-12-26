@@ -144,6 +144,7 @@ const Act = Command.make(
 		}
 	},
 	Effect.fnUntraced(function* ({ ref, id, step, stays }) {
+		if (typeof document === 'undefined') return;
 		const view = viewOf(id);
 		if (step && view) commandOf(step)(view.state, view.dispatch, view);
 		yield* Renderer.Refs.use((refs) => refs.lookup(ref));
@@ -218,7 +219,7 @@ const STYLES = [
 const TOOL =
 	'inline-flex h-8 min-w-8 shrink-0 items-center justify-center gap-1.5 rounded-md text-sm font-medium outline-hidden select-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:bg-muted data-disabled:pointer-events-none data-disabled:opacity-40 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0';
 
-const RULE = 'mx-1.5 h-4 w-px shrink-0 bg-border @max-[440px]:mx-0.5 @max-[310px]:mx-0';
+const RULE = 'mx-1.5 h-4 w-px shrink-0 bg-border @max-[440px]:mx-0.5 @max-[350px]:mx-0';
 
 const addressIn = (typed: string) => {
 	const address = typed.trim();
@@ -244,6 +245,7 @@ export const MarkdownEditor = Html.component({
 	model: Schema.Struct({
 		still: Schema.NullOr(Schema.Struct({ height: Schema.Number, focused: Schema.Boolean })),
 		format: Format,
+		written: Schema.NullOr(Schema.String),
 		foreign: Schema.UndefinedOr(Schema.String),
 		isMarkdown: Schema.Boolean,
 		isPicking: Schema.Boolean,
@@ -256,6 +258,7 @@ export const MarkdownEditor = Html.component({
 	init: ({ props }) => ({
 		still: stillOf(props.id) ?? null,
 		format: PLAIN,
+		written: null,
 		foreign: open(props.text).foreign,
 		isMarkdown: false,
 		isPicking: false,
@@ -263,9 +266,18 @@ export const MarkdownEditor = Html.component({
 	}),
 	onPropsChange: () => EditorMessage.ChangedProps(),
 	update: {
-		ChangedProps: ($) => $.evolve({ foreign: () => open($.props.text).foreign }),
+		ChangedProps: ($) => {
+			const { text } = $.props;
+			return $.evolve({
+				foreign: () => (text === $.model.written ? undefined : open(text).foreign)
+			});
+		},
 		Reported: ($, { text, format }) => {
-			const next = $.evolve({ format: () => format, still: () => null });
+			const next = $.evolve({
+				format: () => format,
+				written: (written) => text ?? written,
+				still: () => null
+			});
 			if (text !== null) return next.emit(EditorEvents.Edited({ text }));
 			return $.model.still?.focused ? next.run(act($.props.id, null)) : next;
 		},
@@ -351,7 +363,7 @@ export const MarkdownEditor = Html.component({
 									.children(Icon(h, icon));
 							const rule = () => h.span.class(RULE).attr('aria-hidden', 'true');
 							return toolbar
-								.root(h.div.class(cn(BAR, '@max-[310px]:gap-0')).attr('aria-label', 'Format'))
+								.root(h.div.class(cn(BAR, '@max-[350px]:gap-0')).attr('aria-label', 'Format'))
 								.children(
 									Select(h, {
 										key: 'style',
@@ -381,7 +393,7 @@ export const MarkdownEditor = Html.component({
 															element: h.button.class(
 																cn(
 																	TOOL,
-																	'min-w-24 justify-between gap-1 pr-1.5 pl-2 @max-[440px]:min-w-20 @max-[310px]:min-w-18'
+																	'min-w-24 shrink justify-between gap-1 pr-1.5 pl-2 @max-[440px]:min-w-20 @max-[350px]:min-w-18'
 																)
 															),
 															value: 'style'
@@ -389,7 +401,7 @@ export const MarkdownEditor = Html.component({
 													)
 													.attrs({ 'aria-label': 'Paragraph style', title: 'Paragraph style' })
 													.children(
-														select.value(h.span),
+														select.value(h.span.class('truncate')),
 														Icon(h, ChevronDownIcon, 'text-muted-foreground')
 													),
 												SelectContent(h, select, STYLES)
