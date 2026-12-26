@@ -231,6 +231,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			[create, update, ...actions].find((action) => action?.actionName === name),
 		mayHide: (person: string) => mayHide(resource, personOf(person)),
 		isHidden,
+		fits,
 		accessOf: (
 			id: string,
 			person: string,

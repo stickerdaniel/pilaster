@@ -4,9 +4,11 @@ import * as Effect from 'effect/Effect';
 import {
 	actionsOf,
 	inputOutlinesOf,
+	NO_CHECKS,
 	outlineOf,
 	refuse,
 	type AnyResource,
+	type RecordChecks,
 	type RecordSchema
 } from '#repo/core';
 import { guardOf } from './guard.ts';
@@ -54,6 +56,7 @@ export interface Origin {
 	readonly aggregate: Domain.Aggregate.Any;
 	readonly sighted: AnySighted;
 	readonly archives: boolean;
+	readonly checks: RecordChecks;
 	readonly choosable: Where;
 	readonly removedBy: readonly string[];
 	readonly recordOf: (event: AnyEvent) => AnyRecord;
@@ -70,6 +73,7 @@ export const originOf = (from: From): Origin => {
 			aggregate: from as unknown as Domain.Aggregate.Any,
 			sighted: from as unknown as AnySighted,
 			archives: true,
+			checks: (from as unknown as { readonly checks: RecordChecks }).checks,
 			choosable: { archived: false } as Where,
 			removedBy: [],
 			recordOf: (event) => (event as unknown as { readonly record: AnyRecord }).record,
@@ -80,6 +84,7 @@ export const originOf = (from: From): Origin => {
 		aggregate: origin.aggregate,
 		sighted: origin,
 		archives: false,
+		checks: NO_CHECKS,
 		choosable: origin.choosable ?? {},
 		removedBy: origin.removedBy ?? [],
 		recordOf: (event) => origin.record(event as never) as AnyRecord,

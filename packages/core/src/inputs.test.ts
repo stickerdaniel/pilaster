@@ -91,14 +91,16 @@ test('a value the command refuses is told at its input, in the words of the sche
 	const action = askFor({
 		code: Schema.String.check(short),
 		weight: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 9 })),
-		size: Schema.Int
+		size: Schema.Int,
+		tag: Schema.String.check(Schema.makeFilter((tag) => tag === 'new' || 'Only new tools.'))
 	});
-	const typed = { code: 'abcd', weight: 20, size: 2.5 };
+	const typed = { code: 'abcd', weight: 20, size: 2.5, tag: 'old' };
 	const input = Admin.inputOf(action, { record: { id: '1', name: 'Saw' }, typed, newId: 'n1' });
 	expect(Admin.refusedInputs(action, Result.getOrThrow(Result.flip(input)))).toEqual([
 		{ input: 'code', message: 'At most 3 letters.' },
 		{ input: 'weight', message: 'Enter a value between 1 and 9.' },
-		{ input: 'size', message: 'Enter a whole number.' }
+		{ input: 'size', message: 'Enter a whole number.' },
+		{ input: 'tag', message: 'Only new tools.' }
 	]);
 });
 

@@ -4,6 +4,7 @@ import {
 	foreseenIn,
 	initialOf,
 	strictest,
+	unfitIn,
 	unsetOf,
 	withArticle,
 	type AnyAction,
@@ -155,12 +156,12 @@ export const accessIn = (
 	row: State | null,
 	newest: State | null
 ) => {
-	const stored = [row, newest].flatMap((state) => state ?? []);
+	const stored = [newest, row].flatMap((state) => state ?? []);
 	const known = stored.map((state) => [state.record, state] as const);
 	const typed = valuesIn(kit, entries, drafts, stored);
-	const kept = row ? valuesOf(row.record) : valuesIn(kit, entries, draftsOf(entries, null));
-	const own = row ? kept : unsetFor(kit);
 	const state = newest ?? row ?? undefined;
+	const kept = state ? valuesOf(state.record) : valuesIn(kit, entries, draftsOf(entries, null));
+	const own = state ? kept : unsetFor(kit);
 	const accessWithout = (dropped: readonly string[]) => {
 		const values = { ...typed, ...Object.fromEntries(dropped.map((id) => [id, kept[id]])) };
 		return accessTo(kit, entries, person, ({ field: { id } }) => [
@@ -190,10 +191,13 @@ export const accessIn = (
 		])
 	);
 	return {
+		values: { ...typed, ...Object.fromEntries(dropped.map((id) => [id, kept[id]])) },
 		newest: newest ? accessTo(kit, entries, person, () => [[newest.record, newest]]) : now,
 		now
 	};
 };
+
+type Found = ReturnType<typeof accessIn>;
 
 export const openIn = (entries: readonly Entry[], access: Access) =>
 	entries.filter(({ field: { id } }) => access.get(id) === 'open');
@@ -230,6 +234,23 @@ export const problemsIn = (
 	return [...own, ...foreseen];
 };
 
+export const misfitsIn = (
+	kit: Kit,
+	entries: readonly Entry[],
+	drafts: Drafts,
+	{ values, now }: Found,
+	stored: object | null
+): readonly Problem[] => {
+	const made = entries.flatMap((entry) =>
+		entry.field.madeOnSave && isEmpty(entry, drafts) ? [entry.field.id] : []
+	);
+	const isKnown = (id: string) =>
+		!made.includes(id) && now.get(id) !== 'hidden' && kit.fits(id, values[id]);
+	return unfitIn(kit.resource.checks, values, stored && valuesOf(stored), isKnown).map(
+		({ at, text }) => ({ inputs: at.filter((id) => now.get(id) === 'open'), message: text })
+	);
+};
+
 export const sentIn = (
 	entries: readonly Entry[],
 	changed: readonly string[],
@@ -252,7 +273,7 @@ const storedIn = (entry: Entry, access: AccessTo | undefined, record: object | n
 
 export const lockedIn = (
 	entries: readonly Entry[],
-	{ newest, now }: ReturnType<typeof accessIn>,
+	{ newest, now }: Found,
 	record: object | null
 ): Values =>
 	Object.fromEntries(

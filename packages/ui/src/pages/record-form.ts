@@ -26,6 +26,7 @@ import {
 	entriesOf,
 	lockedIn,
 	mayComeIn,
+	misfitsIn,
 	openIn,
 	problemsIn,
 	sentIn,
@@ -156,6 +157,7 @@ export const recordFormOf = (kit: Kit) => {
 		return {
 			action,
 			entries,
+			found,
 			access,
 			open,
 			missing: entries.filter(({ field: { id } }) => id in locked && locked[id] === undefined),
@@ -335,7 +337,7 @@ export const recordFormOf = (kit: Kit) => {
 	const follow = (model: FormModel, props: FormProps): FormModel => {
 		if (!props.open) return { ...model, open: false };
 		if (!model.open || model.seen.turn !== props.turn) return startWith(props);
-		const isResting = !model.saved && model.run._tag === 'Idle';
+		const isResting = !model.saved && ['Idle', 'Lacking'].includes(model.run._tag);
 		if (!isResting || !props.row || isSame(props.row, model.seen.row))
 			return { ...model, seen: { ...props, row: model.seen.row } };
 		const isNewer = props.action === kit.update?.actionName && !isSame(props.row, model.row);
@@ -400,24 +402,24 @@ export const recordFormOf = (kit: Kit) => {
 	const nameOf = ({ row, seen }: FormModel) =>
 		row ? kit.titleOf(row, seen.person) : `The ${noun.one}`;
 
-	const refuse = (model: FormModel, reason: string) => {
+	const refuse = (model: FormModel, reason: string, run: 'Refused' | 'Lacking' = 'Refused') => {
 		const action = actionIn(model);
 		const { now, seen } = model;
 		if (!action || isForm(action))
 			return {
 				...model,
-				run: Run.Refused({ title: `${nameOf(model)} was not saved`, reason })
+				run: Run[run]({ title: `${nameOf(model)} was not saved`, reason })
 			};
 		const gone = now === null && seen.row !== null && action.removes;
 		const [state] = Object.entries(action.sets);
 		const already = state !== undefined && now?.[state[0]] === state[1];
 		const title = `${nameOf(model)} ${already || gone ? 'is already' : 'was not'} ${doneWith(action)}`;
-		return { ...model, run: Run.Refused({ title, reason }) };
+		return { ...model, run: Run[run]({ title, reason }) };
 	};
 
 	const submit = ($: Step, model: FormModel) => {
 		if (model.waiting.length > 0) return $.set({ ...model, submits: true });
-		const { action, open, missing, typed, changed, lost } = viewOf(model);
+		const { action, entries, found, open, missing, typed, changed, lost } = viewOf(model);
 		if (!action) return $.set(model);
 		const problems = problemsIn(action, open, model.drafts);
 		if (missing.length > 0) return $.set({ ...model, submits: false, named: true, problems });
@@ -427,6 +429,15 @@ export const recordFormOf = (kit: Kit) => {
 			return $.set({ ...model, submits: false, told: lost });
 		if (problems.length > 0) return $.set({ ...model, submits: false, problems });
 		if (isEmpty) return $.set({ ...model, submits: false }).emit(FormEvents.Closed());
+		const misfits = isForm(action)
+			? misfitsIn(kit, entries, model.drafts, found, model.newest?.record ?? null)
+			: [];
+		const named = misfits.filter(({ inputs }) => inputs.length > 0);
+		if (named.length > 0) return $.set({ ...model, submits: false, problems: named });
+		if (misfits.length > 0) {
+			const reasons = misfits.map(({ message }) => message).join(' ');
+			return $.set(refuse({ ...model, submits: false, problems: [] }, reasons, 'Lacking'));
+		}
 		return $.set({ ...model, submits: false, problems, run: Run.Sending() }).run(
 			queries.RunAction.make({
 				action: action.actionName,
@@ -509,8 +520,11 @@ export const recordFormOf = (kit: Kit) => {
 				}));
 				const [first] = problems;
 				if (!first || problems.some(({ inputs }) => inputs.length === 0)) {
+					const reasons = problems.map(({ message }) => message).join(' ');
+					const mayRepair = open.length > 0 && action.refusals[refused._tag]?.at !== undefined;
+					if (current === undefined && mayRepair) return $.set(refuse(idle, reasons, 'Lacking'));
 					const known = { ...idle, now: current === undefined ? { ...newest?.record } : now };
-					return $.set(refuse(known, problems.map(({ message }) => message).join(' ')));
+					return $.set(refuse(known, reasons));
 				}
 				if (!now || !newest) return $.set({ ...idle, problems });
 				const kept = new Set([...changed, ...lost, ...problems.flatMap(({ inputs }) => inputs)]);

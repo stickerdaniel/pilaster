@@ -592,6 +592,33 @@ test('the refusal for an old revision tells no more than the keyed read tells th
 		})
 	));
 
+test('a check that reads what a person may not read is refused without its text', () =>
+	run(
+		Effect.gen(function* () {
+			const { as } = yield* openWorkshop();
+			const [ada, pia] = yield* Effect.all((['ada', 'pia'] satisfies PersonId[]).map(as));
+			yield* (ada as Session).client.CreateLabel({ id: 'red', name: 'Crimson' });
+			const naming = ({ client }: Session) =>
+				Effect.flip(client.UpdateLabel({ id: 'red', revision: 1, changes: { name: 'red' } }));
+			expect(yield* naming(ada as Session)).toMatchObject({
+				problems: [{ fields: [], text: 'The name says more than the ID.' }]
+			});
+			expect(yield* naming(pia as Session)).toMatchObject({
+				_tag: 'RecordUnfit',
+				problems: [{ fields: [], text: null }]
+			});
+			const extending = ({ client }: Session, name: string) =>
+				Effect.flip(client.ExtendLabel({ id: 'red', name }));
+			expect(yield* extending(ada as Session, ' as a cherry in June')).toMatchObject({
+				problems: [{ fields: [], text: '"Crimson as a cherry in June" is too long.' }]
+			});
+			expect(yield* extending(pia as Session, ' as a cherry in June')).toMatchObject({
+				_tag: 'RecordUnfit',
+				problems: [{ fields: [], text: null }]
+			});
+		})
+	));
+
 test('an aggregate by hand refuses a locked value with one call', () =>
 	run(
 		Effect.gen(function* () {

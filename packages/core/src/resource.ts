@@ -1,6 +1,7 @@
 import type * as Context from 'effect/Context';
 import * as Struct from 'effect/Struct';
 import type { Rule } from './access.ts';
+import { NO_CHECKS, type RecordChecks } from './check.ts';
 import { checkAction, inputOutlinesOf, type AnyAction } from './action.ts';
 import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
 import type { AnyMetric } from './metric.ts';
@@ -110,6 +111,7 @@ export interface AnyResource {
 	readonly metrics: readonly AnyMetric[];
 	readonly links: ReadonlyArray<Link<never>>;
 	readonly access: { readonly [field in string]?: Rule<never, never> };
+	readonly checks: RecordChecks;
 }
 
 export interface ResourceClass<
@@ -185,6 +187,7 @@ export const Resource = <
 		readonly links?: ReadonlyArray<Link<S>>;
 		readonly person?: Context.Key<unknown, Person>;
 		readonly access?: { readonly [Field in keyof S['fields']]?: Rule<Person, RecordOf<S>> };
+		readonly checks?: RecordChecks;
 	}
 ): ResourceClass<Name, S, R, Q, F, SortedBy<S, O>, C, U, A, Person, L, D> => {
 	const fields: readonly string[] = Object.keys(options.schema.fields);
@@ -209,7 +212,8 @@ export const Resource = <
 		actions: options.actions ?? ([] as readonly AnyAction[] as A),
 		metrics: options.metrics ?? [],
 		links: options.links ?? [],
-		access: options.access ?? {}
+		access: options.access ?? {},
+		checks: options.checks ?? NO_CHECKS
 	});
 	checkResource(resource);
 	return resource;

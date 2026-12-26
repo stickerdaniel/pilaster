@@ -6,6 +6,7 @@ import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import {
 	checkCarries,
+	checksOf,
 	hasDefault,
 	inputNamesOf,
 	inputValuesOf,
@@ -14,6 +15,7 @@ import {
 	refuse,
 	repeatedIn,
 	takesUnread,
+	unfitIn,
 	type Mistake,
 	type RecordSchema,
 	type Right,
@@ -42,10 +44,11 @@ import {
 	RecordIdRefused,
 	RecordMissing,
 	RecordOutOfSight,
+	RecordUnfit,
 	Told,
 	Touch
 } from './refusals.ts';
-import { isInSight, outOfSightBy, seenPartOf, type AnyRecord } from './sight.ts';
+import { isInSight, outOfSightBy, seenPartOf, withheldFrom, type AnyRecord } from './sight.ts';
 
 export interface Setup<Session extends Right, Person extends Actor> {
 	readonly session: Session;
@@ -85,6 +88,8 @@ const rightMistake = <Tag extends string>(tag: Tag) =>
 const decideMistake = <Tag extends string>(tag: Tag) => `${tag} needs its rule in decide` as const;
 const closedMistake = (tag: string, field: string) =>
 	`${tag} takes ${field}, which has an access rule, so it needs the rejection FieldClosed for a person who may not set it`;
+const unfitMistake = (tag: string) =>
+	`${tag} may store values that the check on the whole record refuses, so it needs the rejection RecordUnfit`;
 const unreadMistake = (tag: string, field: string) =>
 	`${tag} may take ${field} in a place where nobody asks its access rule. Take each field of the record as an input of its own or in a plain Schema.Struct, and give other inputs other names`;
 const twiceMistake = (tag: string, field: string) =>
@@ -218,6 +223,8 @@ const checkOwn = (
 	if (PASTS.some((past) => event.tag === `${name}${past}`)) refuse(takenMistake(event.tag));
 	if (!isSnapshotOf(schema, event.fields)) refuse(eventMistake(tag));
 	if (!rejects.includes(RecordMissing)) refuse(missingMistake(tag));
+	if (checksOf(schema).filters.length > 0 && !rejects.includes(RecordUnfit))
+		refuse(unfitMistake(tag));
 	const unread = Object.keys(access).find((field) => takesUnread(command, field));
 	if (unread !== undefined) refuse(unreadMistake(tag, unread));
 	const taken = inputNamesOf(command).filter((field) => field in access);
@@ -250,6 +257,7 @@ const buildAggregate = <
 	const record = recordOf<S>(options.schema);
 	const snapshot = snapshotOf<S>(options.schema);
 	const middleware = [...new Set<Right>([session, right])] as unknown as readonly [Session, W];
+	const checks = checksOf(schema);
 	const changes = changesOf(schema);
 	const editable = Object.keys(changes);
 	const reply = { record: Schema.NullOr(partOf(record)) };
@@ -275,7 +283,7 @@ const buildAggregate = <
 		middleware,
 		input: { id: Schema.String, ...inputsOf(schema) },
 		events: [Created],
-		rejects: [RecordIdRefused, RecordExists, FieldClosed, RecordOutOfSight],
+		rejects: [RecordIdRefused, RecordExists, FieldClosed, RecordOutOfSight, RecordUnfit],
 		reply
 	});
 	const Update = Domain.Command(`Update${name}` as `Update${N}`, {
@@ -286,7 +294,14 @@ const buildAggregate = <
 			changes: Schema.Struct(changes)
 		},
 		events: [Updated],
-		rejects: [RecordMissing, RecordArchived, ChangedMeanwhile, FieldClosed, RecordOutOfSight],
+		rejects: [
+			RecordMissing,
+			RecordArchived,
+			ChangedMeanwhile,
+			FieldClosed,
+			RecordOutOfSight,
+			RecordUnfit
+		],
 		reply
 	});
 	const Archive = Domain.Command(`Archive${name}` as `Archive${N}`, {
@@ -324,6 +339,25 @@ const buildAggregate = <
 			? Effect.void
 			: new RecordOutOfSight({ fields: outOfSightBy(guarded, person, record) });
 
+	const checkFit = (
+		person: Person,
+		record: AnyRecord,
+		stored: AnyRecord | null = null,
+		sent: Readonly<Record<string, unknown>> = {}
+	) => {
+		const isOwn = (field: string) => field in sent && sent[field] === record[field];
+		const mayKnow = stored && !mayOpen(person) ? isOwn : () => true;
+		const withheld = [record, ...(stored ? [stored] : [])].flatMap((each) =>
+			withheldFrom(guarded, person, each)
+		);
+		const isSeen = (field: string) => mayKnow(field) && !withheld.includes(field);
+		const problems = unfitIn(checks, record, stored).map(({ at, text, reads }) => ({
+			fields: at.filter(isSeen),
+			text: [...reads, ...at].every(isSeen) ? text : null
+		}));
+		return problems.length === 0 ? Effect.void : new RecordUnfit({ problems });
+	};
+
 	const refusalOf = (id: string) => {
 		if (id === '') return 'Expected a text that is not empty';
 		const read = readId(id);
@@ -343,6 +377,7 @@ const buildAggregate = <
 		);
 		yield* guard.creates(person, given, filled);
 		yield* checkSight(person, record);
+		yield* checkFit(person, record);
 		if (held) return yield* new RecordExists();
 		return signed(Created, record, person);
 	});
@@ -367,6 +402,7 @@ const buildAggregate = <
 			);
 		if (fields.length === 0) return [];
 		yield* checkSight(person, edited);
+		yield* checkFit(person, edited, found.record, input.changes);
 		return signed(Updated, edited, person);
 	});
 
@@ -378,8 +414,8 @@ const buildAggregate = <
 	const own = (command: Domain.Command.Any) =>
 		Effect.fn(function* (held: Held | null, input: never) {
 			const { person, ...found } = yield* open(held, command.rejects);
-			const sent = inputValuesOf(command as unknown as Command, input);
-			yield* guard.sets(person, found.record, Object.fromEntries(sent));
+			const sent = Object.fromEntries(inputValuesOf(command as unknown as Command, input));
+			yield* guard.sets(person, found.record, sent);
 			const answer = (decide as Readonly<Record<string, (record: never, input: never) => unknown>>)[
 				command.tag
 			]?.(found.record as never, input);
@@ -388,7 +424,9 @@ const buildAggregate = <
 			) as object;
 			if (command.rejects.some((rejection) => Schema.is(rejection)(changed)))
 				return yield* Effect.fail(changed);
-			return signed(command.events[0], next(found, changed), person);
+			const edited = next(found, changed);
+			yield* checkFit(person, edited, found.record, sent);
+			return signed(command.events[0], edited, person);
 		});
 
 	const replyTo = (
@@ -444,6 +482,7 @@ const buildAggregate = <
 		schema: record,
 		sees,
 		access,
+		checks,
 		writes: right,
 		editable,
 		Created,

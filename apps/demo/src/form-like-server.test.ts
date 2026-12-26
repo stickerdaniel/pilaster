@@ -1,17 +1,13 @@
 import * as Effect from 'effect/Effect';
-import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { expect, test, vi } from 'vitest';
 import { actionsOf, problemsOf } from '#repo/core';
 import { FieldClosed } from '#repo/source-domain';
-import { button, surface } from './testing/app.ts';
-import { GUEST, openBoard, Orders } from './testing/board.ts';
+import { surface } from './testing/app.ts';
+import { GUEST, Orders } from './testing/board.ts';
+import { alert, input, openForms, picker, within } from './testing/forms.ts';
 
 vi.setConfig({ testTimeout: 60_000 });
-
-const within = (locator: Parameters<typeof Locator.inside>[1]) => Locator.inside(surface, locator);
-const input = (label: string) => within(HtmlLocator.label(label));
-const picker = (name: string) => within(HtmlLocator.role('combobox', { name }));
 
 const plain = {
 	id: 'bread',
@@ -26,28 +22,7 @@ const plain = {
 };
 
 const opened = Effect.gen(function* () {
-	const board = yield* openBoard;
-	const { client } = board;
-	const visit = (url: string, person?: string) =>
-		Effect.gen(function* () {
-			const session = yield* board.open(url, person);
-			yield* session.answered;
-			const press = (name: string) => Effect.andThen(session.click(button(name)), session.answered);
-			return {
-				...session,
-				press,
-				submit: (name: string) =>
-					Effect.andThen(session.click(within(button(name))), session.answered),
-				pick: (field: string, choice: string) =>
-					Effect.andThen(
-						session.click(picker(field)),
-						Effect.andThen(
-							session.click(HtmlLocator.role('option', { name: choice })),
-							session.answered
-						)
-					)
-			};
-		});
+	const { client, visit } = yield* openForms;
 	const order = Effect.map(client.OrderDetails({ id: 'bread' }), (found) => found?.record);
 	const stocked = (values: object = {}) =>
 		Effect.gen(function* () {
@@ -149,6 +124,21 @@ test('an own action starts with the defaults of its inputs, and leaves an untouc
 		yield* session.expect(input('Boxes')).toHaveValue('5');
 	}).pipe(Effect.scoped, Effect.runPromise));
 
+test('a rule reads the newest value of a field that an own action does not ask for', () =>
+	Effect.gen(function* () {
+		const { client, visit, stocked } = yield* opened;
+		yield* stocked({ express: false });
+		const session = yield* visit('/orders/bread');
+		yield* session.streamed;
+		yield* session.press('Pack');
+		const changes = { express: true };
+		const atLeast = yield* client.UpdateOrder({ id: 'bread', revision: 1, changes });
+		yield* client.OrderDetails({ id: 'bread' }, { atLeast });
+		yield* session.streamed;
+		yield* session.type(input('Wrap (optional)'), 'Crate');
+		yield* session.expect(input('Boxes')).toHaveAttribute('readonly', '');
+	}).pipe(Effect.scoped, Effect.runPromise));
+
 test('an own action asks again for a stored value that its input cannot empty', () =>
 	Effect.gen(function* () {
 		const { client, visit, order, stocked } = yield* opened;
@@ -226,7 +216,7 @@ test.each([
 		yield* client.ArchiveOrder({ id: 'bread' });
 		yield* session.submit(submit);
 		yield* session
-			.expect(within(HtmlLocator.role('alert')))
+			.expect(alert)
 			.toHaveText(/Arlo Ashdown archived it\. Nobody can change an archived order\.$/);
 	}).pipe(Effect.scoped, Effect.runPromise)
 );
