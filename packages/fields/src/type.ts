@@ -1,7 +1,7 @@
 import type * as Schema from 'effect/Schema';
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
-import type { Field, Size } from '#repo/core';
+import type { Field, Language, Size } from '#repo/core';
 import type { Remedy } from '#repo/components';
 import type { ReadChoices } from './choices.ts';
 
@@ -14,6 +14,11 @@ export interface Shown<Value> {
 	readonly linked: boolean;
 }
 
+export interface TextIn {
+	readonly language: Language | undefined;
+	readonly text: string;
+}
+
 export interface Note {
 	readonly help?: string | undefined;
 	readonly error?: string | undefined;
@@ -24,6 +29,9 @@ export interface Note {
 
 export interface Entered<Msg> extends Note {
 	readonly field: Field;
+	readonly lang: string | undefined;
+	readonly languages: readonly Language[];
+	readonly missing: boolean;
 	readonly resource: string;
 	readonly form: string;
 	readonly id: string;
@@ -54,6 +62,7 @@ export interface FieldType<Value> {
 	skeleton<Msg>(h: Html.H<Msg>, share: string): View.Content<Msg>;
 	cell<Msg>(h: Html.H<Msg>, shown: Shown<Value>): View.Content<Msg>;
 	display<Msg>(h: Html.H<Msg>, shown: Shown<Value>): View.Content<Msg>;
+	displayAll?<Msg>(h: Html.H<Msg>, field: Field, texts: readonly TextIn[]): View.Content<Msg>;
 	text(shown: Shown<Value>): string;
 	change?(before: Shown<Value>, after: Shown<Value>): readonly [before: string, after: string];
 	input<Msg>(h: Html.H<Msg>, entered: Entered<Msg>): View.Content<Msg, ReadChoices>;

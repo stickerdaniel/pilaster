@@ -5,9 +5,10 @@ import * as Schema from 'effect/Schema';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Combobox } from '#repo/components';
+import { languageOf } from '#repo/core';
 import { Choice, Follows, isRefused, ReadChoices } from './choices.ts';
 import { initialsOf } from './initials.ts';
-import { NONE } from './parts.ts';
+import { Language, NONE } from './parts.ts';
 
 const FEW = 7;
 
@@ -32,6 +33,7 @@ export const Picker = Html.component({
 		placeholder: Schema.String,
 		optional: Schema.Boolean,
 		avatars: Schema.Boolean,
+		languages: Schema.Array(Language),
 		value: Schema.String,
 		label: Schema.String,
 		disabled: Schema.Boolean,
@@ -73,7 +75,8 @@ export const Picker = Html.component({
 		}
 	},
 	view: (h, { term, taken }) => {
-		const { title, optional, avatars, form, follows, value, label, ...control } = h.props;
+		const { title, optional, avatars, languages, form, follows, value, label, ...control } =
+			h.props;
 		const first = Option.getOrUndefined(AsyncResult.value(h.queries.first));
 		const asks = term !== '' && first?.complete === false;
 		const answer = asks ? h.queries.found : h.queries.first;
@@ -91,6 +94,7 @@ export const Picker = Html.component({
 		const itemOf = ({ id, label }: typeof Choice.Type) => ({
 			value: id,
 			label,
+			lang: languageOf(languages, label)?.code,
 			...(avatars && { initials: initialsOf(label) })
 		});
 		const chosen = value === '' ? null : (known.find(({ id }) => id === value) ?? null);

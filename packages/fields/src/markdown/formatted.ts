@@ -5,6 +5,7 @@ import * as Stream from 'effect/Stream';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html, Markdown } from 'effect/ui/html';
 import { ChevronDownIcon, cn, Icon } from '#repo/components';
+import { Columns, Language } from '../parts.ts';
 import { isLink, parsed } from './text.ts';
 
 export const BOX =
@@ -26,14 +27,19 @@ export const Formatted = <Msg>(h: Html.H<Msg>, text: string) =>
 		}
 	});
 
-const WatchLength = Mount.makeStream('WatchLength', {}, (text: HTMLElement) =>
+const WatchLength = Mount.makeStream('WatchLength', {}, (texts: HTMLElement) =>
 	Stream.callback<boolean>((queue) =>
 		Effect.acquireRelease(
 			Effect.sync(() => {
 				const measured = new ResizeObserver(() =>
-					Queue.offerUnsafe(queue, text.scrollHeight > text.clientHeight)
+					Queue.offerUnsafe(
+						queue,
+						[...texts.querySelectorAll('.formatted')].some(
+							(text) => text.scrollHeight > text.clientHeight
+						)
+					)
 				);
-				measured.observe(text);
+				measured.observe(texts);
 				return measured;
 			}),
 			(measured) => Effect.sync(() => measured.disconnect())
@@ -46,9 +52,11 @@ const Message = UiSchema.TaggedEnum({
 	Toggled: {}
 });
 
+const Text = Schema.Struct({ text: Schema.String, language: Schema.UndefinedOr(Language) });
+
 export const FormattedText = Html.component({
 	name: 'FormattedText',
-	props: Schema.Struct({ text: Schema.String }),
+	props: Schema.Struct({ texts: Schema.Array(Text) }),
 	model: Schema.Struct({ isLong: Schema.Boolean, isWhole: Schema.Boolean }),
 	message: Message,
 	restore: false
@@ -61,9 +69,14 @@ export const FormattedText = Html.component({
 	view: (h, { isLong, isWhole }) =>
 		h.div.children(
 			h.div
-				.class(cn('formatted leading-5.5 select-text', !isWhole && 'line-clamp-7'))
 				.onMount(WatchLength().pipe(Mount.map((isCut) => Message.Measured({ isCut }))))
-				.children(Formatted(h, h.props.text)),
+				.children(
+					Columns(h, h.props.texts, (text) =>
+						h.div
+							.class(cn('formatted leading-5.5 select-text', !isWhole && 'line-clamp-7'))
+							.children(Formatted(h, text))
+					)
+				),
 			isLong &&
 				h.button
 					.class(

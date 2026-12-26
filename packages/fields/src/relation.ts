@@ -31,6 +31,7 @@ export const RelationInput = <Msg>(
 					waitsFor === undefined ? chooseOne(field.title) : `${chooseOne(waitsFor)} first`,
 				optional: field.optional,
 				avatars: options.avatars,
+				languages: entered.languages,
 				value: draft,
 				label: nameOf({ value: draft, label }),
 				disabled: waitsFor !== undefined,

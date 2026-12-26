@@ -241,6 +241,7 @@ export const FormattedEditor = Html.component({
 	name: 'FormattedEditor',
 	props: Schema.Struct({
 		id: Schema.String,
+		lang: Schema.UndefinedOr(Schema.String),
 		text: Schema.String,
 		maxLength: Schema.UndefinedOr(Schema.Number),
 		busy: Schema.Boolean,
@@ -312,12 +313,13 @@ export const FormattedEditor = Html.component({
 		}
 	},
 	view: (h, { still, format: known, foreign, isMarkdown, isPicking, link }) => {
-		const { id, text, maxLength, busy, autofocus, invalid, describedBy } = h.props;
+		const { id, lang, text, maxLength, busy, autofocus, invalid, describedBy } = h.props;
 		const isSource = isMarkdown || foreign !== undefined;
 		const isOff = busy || isSource;
 		const format = isSource ? PLAIN : known;
 		const said = [describedBy, foreign && `${id}-foreign`, `${id}-keys`].filter(Boolean).join(' ');
 		const own = {
+			lang,
 			autofocus: autofocus ? '' : undefined,
 			'aria-describedby': said
 		};
@@ -330,12 +332,12 @@ export const FormattedEditor = Html.component({
 			})),
 			{ value: 'markdown', disabled: busy || foreign !== undefined }
 		];
-		return h.div.class('min-w-0').children(
+		return h.div.class('flex min-w-0 flex-col').children(
 			h.div
 				.class(
 					cn(
 						BOX,
-						'peer has-[[role=textbox]:focus,textarea:focus]:border-ring has-[[role=textbox]:focus,textarea:focus]:ring-3 has-[[role=textbox]:focus,textarea:focus]:ring-ring/50',
+						'peer grow has-[[role=textbox]:focus,textarea:focus]:border-ring has-[[role=textbox]:focus,textarea:focus]:ring-3 has-[[role=textbox]:focus,textarea:focus]:ring-ring/50',
 						invalid &&
 							'border-destructive ring-3 ring-destructive/20 has-[[role=textbox]:focus,textarea:focus]:border-destructive has-[[role=textbox]:focus,textarea:focus]:ring-destructive/20 dark:border-destructive/50 dark:ring-destructive/40',
 						busy && 'opacity-50'
@@ -520,7 +522,7 @@ export const FormattedEditor = Html.component({
 					h.div
 						.key('text')
 						.ref(Text)
-						.class(cn('formatted whitespace-break-spaces', TEXT))
+						.class(cn('formatted grow whitespace-break-spaces', TEXT))
 						.attrs({
 							...own,
 							id: isSource ? undefined : id,

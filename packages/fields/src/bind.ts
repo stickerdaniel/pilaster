@@ -6,10 +6,16 @@ import {
 	actionsOf,
 	fieldOf,
 	filterSchemaOf,
+	inLanguage,
 	inputOutlinesOf,
 	inputsOf,
+	languageOf,
 	outlineOf,
+	ownerOf,
+	shownIn,
+	textsOf,
 	typeFor,
+	withMark,
 	type AnyAction,
 	type AnyPanel,
 	type AnyResource,
@@ -17,12 +23,14 @@ import {
 	type Field,
 	type FieldOf,
 	type FieldOutline,
+	type Language,
 	type Mistake,
 	type RecordOf,
 	type Size
 } from '#repo/core';
 import type { Remedy } from '#repo/components';
 import type { ReadChoices } from './choices.ts';
+import { Columns } from './parts.ts';
 import type { FieldType, Filtered, Note } from './type.ts';
 
 export interface FieldTypes {
@@ -51,6 +59,7 @@ interface Entry<Msg> extends Note {
 	readonly drafts: Drafts;
 	readonly label?: string | undefined;
 	readonly optional?: boolean;
+	readonly missing?: boolean;
 	readonly readOnly?: boolean;
 	readonly busy?: boolean;
 	readonly autofocus?: boolean;
@@ -64,6 +73,8 @@ interface BoundField<Value> extends Field {
 	readonly size: Size;
 	readonly width: number;
 	readonly wholeRow: boolean;
+	readonly texts: readonly AnyBoundField[];
+	readonly langOf: (text: string) => string | undefined;
 	readonly empty: string;
 	readonly invalid: string;
 	readonly followed: (drafts: Drafts) => {
@@ -99,8 +110,9 @@ type InputsOf<A extends AnyAction> = Required<Asked<A['command'], A['given']>>;
 type Drawable<T> = {
 	[Name in keyof T]: T[Name] extends FieldType<infer Value> ? Value : never;
 }[keyof T];
+type EachText<Value> = Value extends Readonly<Record<string, string | undefined>> ? string : Value;
 type Lacking<Values, All> = {
-	[Id in keyof Values]: [NonNullable<Values[Id]>] extends [All] ? never : Id;
+	[Id in keyof Values]: [EachText<NonNullable<Values[Id]>>] extends [All] ? never : Id;
 }[keyof Values];
 type InInputs<A, All> = A extends AnyAction ? Lacking<InputsOf<A>, All> : never;
 type InResource<R, All> = R extends AnyResource
@@ -130,13 +142,61 @@ const USUAL_WIDTH = 150;
 
 const isEmpty = (value: unknown) => value === null || value === undefined || value === '';
 
+const none = <Msg>(h: Html.H<Msg>) => h.span.class('text-muted-foreground').children('-');
+
+const inEachLanguage = (
+	field: Field,
+	texts: readonly AnyBoundField[],
+	displayAll: FieldType<unknown>['displayAll']
+): Pick<AnyBoundField, 'text' | 'cell' | 'display'> => {
+	const languages = texts.flatMap(({ language }) => language ?? []);
+	const shownOf = (given: Given<unknown>) => {
+		const shown = shownIn(languages, given.value);
+		const text = texts.find(({ language }) => language === shown?.language);
+		return shown && text && { ...shown, text, given: { ...given, value: shown.text } };
+	};
+	return {
+		text: (given) => {
+			const shown = shownOf(given);
+			return shown ? withMark(shown.text.text(shown.given), shown.mark) : '';
+		},
+		cell: (h, given) => {
+			const shown = shownOf(given);
+			if (!shown) return none(h);
+			const { language, mark, text } = shown;
+			return h.div
+				.class('flex min-w-0 gap-1')
+				.children(
+					h.div.class('min-w-0').attr('lang', language.code).children(text.cell(h, shown.given)),
+					mark !== undefined &&
+						h.span.class('shrink-0 font-normal text-muted-foreground').children(mark)
+				);
+		},
+		display: (h, given) => {
+			if (!shownOf(given)) return none(h);
+			const each = languages.map((language) => ({
+				language,
+				text: shownIn([language], given.value)?.text ?? ''
+			}));
+			return displayAll
+				? displayAll(h, field, each)
+				: Columns(h, each, (value, index) => texts[index]?.display(h, { ...given, value }));
+		}
+	};
+};
+
 export const bindField = <Value>(
 	types: FieldTypes,
 	field: Field,
 	resource = '',
-	others: Bound = {}
+	others: Bound = {},
+	named: readonly Language[] = []
 ): BoundField<Value> => {
 	const type = typeFor(types, field);
+	const { language, relation, title } = field;
+	const texts = field.texts.map((text) => bindField<unknown>(types, text, resource, others));
+	const languages = relation ? named : field.texts.flatMap(({ language }) => language ?? []);
+	const langOf = (text: string) => language?.code ?? languageOf(languages, text)?.code;
 	const shownOf = ({ value, label = '', now, record = '', linked = false }: Given<Value>) => ({
 		field,
 		value,
@@ -147,10 +207,14 @@ export const bindField = <Value>(
 	});
 	const draw =
 		(how: 'cell' | 'display') =>
-		<Msg>(h: Html.H<Msg>, given: Given<Value>): View.Content<Msg> =>
-			isEmpty(given.value)
-				? h.span.class('text-muted-foreground').children('-')
-				: type[how](h, shownOf(given));
+		<Msg>(h: Html.H<Msg>, given: Given<Value>): View.Content<Msg> => {
+			if (isEmpty(given.value)) return none(h);
+			const drawn = type[how](h, shownOf(given));
+			const lang = relation && langOf(given.label ?? '');
+			return lang === undefined
+				? drawn
+				: h.div.class('contents').attr('lang', lang).children(drawn);
+		};
 	const textOf = (draft: string, label = '') => {
 		const value = type.parse(draft);
 		return isEmpty(value) ? '' : type.text(shownOf({ value: value as Plain<Value>, label }));
@@ -169,8 +233,10 @@ export const bindField = <Value>(
 	};
 	const changed = (value: unknown) =>
 		shownOf({ value: value as Plain<Value>, label: field.relation ? String(value) : '' });
-	return {
+	const bound: BoundField<Value> = {
 		...field,
+		texts,
+		langOf,
 		size: type.size,
 		width: type.width ?? USUAL_WIDTH,
 		wholeRow: type.wholeRow ?? type.size !== 'short',
@@ -179,7 +245,7 @@ export const bindField = <Value>(
 			: field.nullable || field.madeOnSave
 				? ''
 				: (type.empty ?? ''),
-		invalid: type.invalid ?? `Enter a valid ${field.title.toLowerCase()}.`,
+		invalid: type.invalid ?? `Enter a valid ${inLanguage(title.toLowerCase(), language)}.`,
 		followed,
 		changeOf: (before, after) => {
 			const known = !isEmpty(before) && !isEmpty(after);
@@ -200,6 +266,7 @@ export const bindField = <Value>(
 				drafts,
 				label = '',
 				optional = field.optional,
+				missing = false,
 				readOnly = false,
 				busy = false,
 				autofocus = false,
@@ -212,6 +279,9 @@ export const bindField = <Value>(
 				...entry,
 				...followed(drafts),
 				field: { ...field, optional },
+				lang: langOf(label),
+				languages: named.map(({ code, name }) => ({ code, name })),
+				missing,
 				resource,
 				form,
 				draft,
@@ -227,6 +297,9 @@ export const bindField = <Value>(
 		draft: (value) => (isEmpty(value) ? '' : type.draft(value)),
 		parse: (draft) => type.parse(draft) as Plain<Value> | undefined
 	};
+	return texts.length > 0
+		? { ...bound, wholeRow: true, ...inEachLanguage(field, texts, type.displayAll) }
+		: bound;
 };
 
 const checkAll = (
@@ -247,17 +320,12 @@ const checkAll = (
 	}
 };
 
-const bindAll = (
-	types: FieldTypes,
-	{ resourceName }: AnyResource,
-	fields: readonly Field[]
-): Bound => {
-	const bound: Bound = {};
-	for (const field of fields) bound[field.id] = bindField(types, field, resourceName, bound);
-	return bound;
+const languagesNaming = ({ resources }: AnyPanel, { relation }: Field) => {
+	const target = resources.find(({ schema }) => relation !== undefined && schema === relation);
+	return textsOf(target?.schema.fields[target.title]);
 };
 
-const shownIn = (resource: AnyResource) => {
+const outlinesOf = (resource: AnyResource) => {
 	const { schema, title, list, detail } = resource;
 	const shows = actionsOf(resource).flatMap((action) => action.shows);
 	const ids = new Set([title, ...list, ...detail, ...shows]);
@@ -275,7 +343,7 @@ export const bindFields = <P extends AnyPanel, T extends FieldTypes>(
 		checkAll(
 			types,
 			resource,
-			shownIn(resource).map((field) => outlineOf(...field))
+			outlinesOf(resource).map((field) => outlineOf(...field))
 		);
 		checkAll(
 			types,
@@ -286,24 +354,35 @@ export const bindFields = <P extends AnyPanel, T extends FieldTypes>(
 		for (const action of actionsOf(resource))
 			checkAll(types, resource, inputOutlinesOf(action, resource.schema));
 	}
+	const bind = ({ resourceName }: AnyResource, field: Field, others?: Bound) =>
+		bindField<unknown>(types, field, resourceName, others, languagesNaming(panel, field));
+	const bindAll = (resource: AnyResource, fields: readonly Field[]) => {
+		const bound: Bound = {};
+		for (const field of fields) bound[field.id] = bind(resource, field, bound);
+		return bound;
+	};
 	const shown = memoize((resource: AnyResource) =>
 		bindAll(
-			types,
 			resource,
-			shownIn(resource).map((field) => fieldOf(...field))
+			outlinesOf(resource).map((field) => fieldOf(...field))
 		)
 	);
 	const filters = memoize((resource: AnyResource) =>
 		bindAll(
-			types,
 			resource,
 			filtersIn(resource).map((filter) => fieldOf(...filter))
 		)
 	);
 	const asked = memoize((resource: AnyResource) =>
-		memoize((action: AnyAction) => bindAll(types, resource, inputsOf(action, resource.schema)))
+		memoize((action: AnyAction) => bindAll(resource, inputsOf(action, resource.schema)))
 	);
 	return {
+		field: (resource: AnyResource, path: string) => {
+			const { fields } = resource.schema;
+			const id = ownerOf(fields, path);
+			const field = shown(resource)[id] ?? bind(resource, fieldOf(id, fields[id] ?? Schema.Never));
+			return field.texts.find((text) => text.id === path) ?? field;
+		},
 		of: <R extends ResourceOf<P>>(resource: R) =>
 			shown(resource) as {
 				readonly [Id in Listed<R>]: BoundField<RecordOf<R['schema']>[Id]>;
