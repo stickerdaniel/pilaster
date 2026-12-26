@@ -5,7 +5,6 @@ import {
 	DoorOpenIcon,
 	MapPinIcon,
 	pagesOf,
-	queriesOf,
 	Sessions,
 	SignIn,
 	WrenchIcon,
@@ -22,9 +21,7 @@ import { Rooms } from './rooms/Rooms.ts';
 
 export const DemoSources = Layer.mergeAll(
 	BookingSource,
-	Layer.effect(queriesOf(Rooms).Source, demo.source(Rooms)),
-	Layer.effect(queriesOf(Repairs).Source, demo.source(Repairs)),
-	Layer.effect(queriesOf(Locations).Source, demo.source(Locations))
+	demo.sources(Rooms, Repairs, Locations)
 ).pipe(Layer.provide(demo.layer), Layer.provide(DemoClient));
 
 export const pagesWith = (views: ViewsOf<typeof DemoAdmin>) =>
@@ -38,14 +35,14 @@ export const pagesWith = (views: ViewsOf<typeof DemoAdmin>) =>
 		views
 	});
 
-const pages = pagesWith({
+export const pages = pagesWith({
 	Bookings: { icon: CalendarDaysIcon },
 	Rooms: { icon: DoorOpenIcon },
 	Repairs: { icon: WrenchIcon },
 	Locations: { icon: MapPinIcon }
 });
 
-export const { routes: AppRoute, home: HOME, printShapes } = pages;
+export const { routes: AppRoute, home: HOME } = pages;
 
 export const DemoSessions = Sessions.layer({ ended: SessionEnded, home: HOME });
 

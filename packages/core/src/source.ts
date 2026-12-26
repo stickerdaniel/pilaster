@@ -1,3 +1,4 @@
+import * as Context from 'effect/Context';
 import type * as Effect from 'effect/Effect';
 import type * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
@@ -113,3 +114,10 @@ export interface Source<R extends AnyResource> {
 		options: { readonly commandId: string }
 	) => Effect.Effect<Answer<A['command']>, RunFailure<A>>;
 }
+
+export interface SourceOf<Name extends string> {
+	readonly '~admin/Source': Name;
+}
+
+export const sourceServiceOf = <R extends AnyResource>({ resourceName }: R) =>
+	Context.Service<SourceOf<R['resourceName']>, Source<R>>()(`${resourceName}/Source`);

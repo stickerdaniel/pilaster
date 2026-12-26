@@ -1,9 +1,15 @@
 import * as Layer from 'effect/Layer';
 import { Component } from 'effect/ui';
-import { printShapeLines, type AnyPanel, type AnyResource, type Right } from '#repo/core';
+import {
+	printShapeLines,
+	type AnyPanel,
+	type AnyResource,
+	type Right,
+	type SourceOf
+} from '#repo/core';
 import { bindFields, type DrawsAll, type FieldTypes } from '#repo/fields';
 import { once } from '../on-demand.ts';
-import { servicesOf, type SourceOf } from '../resource/resource-queries.ts';
+import { servicesOf } from '../resource/resource-queries.ts';
 import { SignedInApp, SignOut } from '../session/gate.ts';
 import { Caller } from '../session/sessions.ts';
 import { KeepSidebar } from '../shell.ts';

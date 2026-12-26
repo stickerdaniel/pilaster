@@ -159,10 +159,6 @@ const schemasOf = <R extends Admin.AnyResource>(resource: R) => {
 	};
 };
 
-export interface SourceOf<Name extends string> {
-	readonly '~ui/Source': Name;
-}
-
 type Values = Readonly<Record<string, unknown>>;
 
 const relationsOf = ({ schema, list, detail }: Admin.AnyResource) =>
@@ -197,9 +193,6 @@ const labelsOf = Effect.fn(function* (
 	return { ...known, ...Struct.pick(stored as typeof known, agreed) };
 });
 
-const sourceOf = <R extends Admin.AnyResource>({ resourceName }: R) =>
-	Context.Service<SourceOf<R['resourceName']>, Admin.Source<R>>()(`${resourceName}/Source`);
-
 const rowsOf = (resource: Admin.AnyResource): readonly Query.Target[] => {
 	const { ReadPage, CountRecords, FindLastPage } = queriesOf(resource);
 	return [ReadPage, CountRecords, FindLastPage];
@@ -215,7 +208,7 @@ export interface Followed<R extends Admin.AnyResource> {
 
 const buildQueries = <R extends Admin.AnyResource>(
 	resource: R,
-	Source: ReturnType<typeof sourceOf<R>>
+	Source: ReturnType<typeof Admin.sourceServiceOf<R>>
 ) => {
 	const name = resource.resourceName as R['resourceName'];
 	const { filtered, listing, row, page, found, available, record, reply, rejection } =
@@ -433,11 +426,11 @@ const buildQueries = <R extends Admin.AnyResource>(
 };
 
 type Queries<R extends Admin.AnyResource> = {
-	readonly Source: ReturnType<typeof sourceOf<R>>;
+	readonly Source: ReturnType<typeof Admin.sourceServiceOf<R>>;
 } & ReturnType<typeof buildQueries<R>>;
 
 const built = memoize((resource: Admin.AnyResource) => {
-	const Source = sourceOf(resource);
+	const Source = Admin.sourceServiceOf(resource);
 	return onDemand(
 		{ Source },
 		once(() => buildQueries(resource, Source))

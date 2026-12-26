@@ -1,0 +1,65 @@
+import * as Effect from 'effect/Effect';
+import * as FetchHttpClient from 'effect/http/FetchHttpClient';
+import * as Layer from 'effect/Layer';
+import * as KeyValueStore from 'effect/persistence/KeyValueStore';
+import type { Component, Route } from 'effect/ui';
+import { BrowserHost } from 'effect/ui/html';
+import { browserRouter } from './browser-router.ts';
+import { focusHeadings } from './focus.ts';
+import { rememberScroll } from './scroll-memory.ts';
+import { SessionGate, sessionNow, SignIn, type SignedInApp } from './session/gate.ts';
+import { Sessions, type SessionOptions } from './session/sessions.ts';
+import { openRows } from './table/row-links.ts';
+
+const followScheme = Effect.acquireRelease(
+	Effect.sync(() => {
+		const stop = new AbortController();
+		const dark = matchMedia('(prefers-color-scheme: dark)');
+		const follow = () => document.documentElement.classList.toggle('dark', dark.matches);
+		follow();
+		dark.addEventListener('change', follow, { signal: stop.signal });
+		return stop;
+	}),
+	(stop) => Effect.sync(() => stop.abort())
+);
+
+const fontLoaded = Effect.promise(() => Promise.allSettled([document.fonts.load("1em 'Geist'")]));
+
+export const mountAdmin = <PagesNeed, SignInNeeds>(
+	pages: {
+		readonly routes: Route.AnyUnion;
+		readonly home: string;
+		readonly layer: Layer.Layer<SignedInApp, never, PagesNeed>;
+	},
+	{
+		root,
+		signIn,
+		...session
+	}: Omit<SessionOptions, 'home'> & {
+		readonly root: Element;
+		readonly signIn: Component.Mountable<typeof SignIn.props.Type, never, SignInNeeds>;
+	}
+) =>
+	Layer.unwrap(
+		Effect.as(
+			Effect.andThen(followScheme, fontLoaded),
+			Layer.mergeAll(
+				BrowserHost.mount(SessionGate, sessionNow, root),
+				openRows,
+				rememberScroll,
+				focusHeadings
+			)
+		)
+	).pipe(
+		Layer.provide(Layer.merge(pages.layer, SignIn.toLayer(signIn))),
+		Layer.provide(
+			Sessions.layer({ ...session, home: pages.home }).pipe(
+				Layer.provide(KeyValueStore.layerStorage(() => sessionStorage))
+			)
+		),
+		Layer.provide([
+			browserRouter({ routes: pages.routes }),
+			FetchHttpClient.layer,
+			KeyValueStore.layerStorage(() => localStorage)
+		])
+	);
