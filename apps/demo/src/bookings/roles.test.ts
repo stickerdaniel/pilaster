@@ -262,3 +262,36 @@ test('a member changes the time of their own booking and not its room', () =>
 			yield* session.expect(Locator.text(`${own.code} saved`)).toExist();
 		})
 	));
+
+test('a member keeps their new time in the form after the office moved the booking', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client } = yield* startDemo({ ...few, bookings: [own] });
+			const session = yield* visit(url, { person: MEMBER.id, url: `${pageOf(own)}/edit` });
+			const save = Effect.andThen(session.click(button('Save')), session.answered);
+			const alerts = Effect.sync(() =>
+				session.root.all(HtmlLocator.role('alert')).map(Locator.textOf)
+			);
+			const end = toInput(own.end + HOUR);
+			yield* session.answered;
+			yield* session.type(HtmlLocator.label('End'), end);
+			yield* session.type(HtmlLocator.label('Reason (optional)'), 'Pitch');
+			const changes = { roomId: inside.roomId, reason: 'Talk' };
+			yield* client.ChangeBooking({ ...ownPlace, changes });
+			yield* save;
+			const office = 'Arlo Ashdown changed the';
+			expect(yield* alerts).toEqual([
+				`${office} reason to "Talk". Save again to replace it with yours.`,
+				`${own.code} was not saved${office} room to ${roomOf(inside).name}. Save again to keep your changes.`
+			]);
+			yield* session.expect(HtmlLocator.label('Room')).toHaveValue(roomOf(inside).name);
+			yield* session.expect(HtmlLocator.label('End')).toHaveValue(end);
+			yield* save;
+			yield* session.expect(Locator.text(`${own.code} saved`)).toExist();
+			expect(yield* client.BookingRecord({ bookingId: own.id })).toMatchObject({
+				roomId: inside.roomId,
+				end: own.end + HOUR,
+				reason: 'Pitch'
+			});
+		})
+	));

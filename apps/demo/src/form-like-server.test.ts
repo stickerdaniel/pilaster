@@ -1,7 +1,7 @@
 import * as Effect from 'effect/Effect';
 import { Locator } from 'effect/ui/testing';
 import { expect, test, vi } from 'vitest';
-import { actionsOf, problemsOf } from '#repo/core';
+import { actionsOf, currentAfter, problemsOf } from '#repo/core';
 import { FieldClosed } from '#repo/source-domain';
 import { surface } from './testing/app.ts';
 import { GUEST, Orders } from './testing/board.ts';
@@ -245,4 +245,5 @@ test('a person who may not read the changed record is told to open it again', ()
 	expect(told).toEqual([
 		[['wrap'], 'Somebody changed it. Close this form and open the order again.']
 	]);
+	expect(currentAfter(Orders.update, refused)).toBeUndefined();
 });

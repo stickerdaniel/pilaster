@@ -88,16 +88,14 @@ const refusalsFor = ({ one }: Admin.Noun): Refusals => ({
 		text: ({ problems }: Unfit) => problems.map(({ text }) => text ?? UNSEEN).join(' ')
 	},
 	ChangedMeanwhile: {
-		current: ({ record }: Conflict) => record,
+		current: ({ record }: Conflict) => ('revision' in record ? record : undefined),
 		each: (conflict: Conflict) =>
 			conflict.changes.map((change) => ({ ...conflict, changes: [change] })),
 		at: ({ changes }: Conflict) => changes.map(({ field }) => field),
 		text: (conflict: Conflict, about: Admin.About) =>
-			`${changedText(conflict, about)} ${
-				'revision' in conflict.record
-					? 'Save again to replace it with yours.'
-					: `Close this form and open the ${one} again.`
-			}`
+			'revision' in conflict.record
+				? changedText(conflict, about)
+				: `${changedText(conflict, about)} Close this form and open the ${one} again.`
 	}
 });
 
