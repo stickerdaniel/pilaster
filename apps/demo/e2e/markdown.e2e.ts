@@ -251,6 +251,27 @@ test('each text of the demo comes back from the editor as it was', async ({ page
 	}
 });
 
+test('a text in the style of another editor keeps its bytes until somebody changes it', async ({
+	page,
+	start
+}) => {
+	const text = '* one\n* two\n\nA __bold__ line\nwrapped by hand  ';
+	await open(page, await start(withText(text)), { path: FORM });
+	await ready(page);
+	await editor(page).click();
+	await page.keyboard.press('ControlOrMeta+End');
+	await page.keyboard.type('!');
+	await expect(page.getByText('1 unsaved change')).toBeVisible();
+	await page.keyboard.press('Backspace');
+	await expect(page.getByText('No unsaved changes')).toBeVisible();
+	await toggle(page).click();
+	await expect(editor(page)).toHaveValue(text);
+	await toggle(page).click();
+	await editor(page).click();
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
 test('Undo brings back what the person typed after they took the value of somebody else', async ({
 	page,
 	start
