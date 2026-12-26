@@ -22,7 +22,6 @@ import { personWith } from '../ChoosePerson.ts';
 import type { Person } from '../directory.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
-import { visit } from './app.ts';
 
 const Place = Schema.Struct({
 	id: Schema.String.check(Schema.isPattern(/^[a-z]+$/)),
@@ -309,41 +308,153 @@ class Trips extends Records.Resource('Trips', {
 	actions: [Extend, Shorten]
 }) {}
 
+const Languages = Admin.Languages({ en: 'English', de: 'German', fr: 'French' });
+const Heading = Schema.String.check(Schema.isMaxLength(40));
+
+const Exhibit = Schema.Struct({
+	id: Schema.String,
+	title: Languages.text(Heading, { de: Heading.check(Schema.isNonEmpty()) }),
+	pieces: Schema.Int,
+	teaser: Languages.text(
+		Schema.String.check(Schema.isMaxLength(160)).annotate({ admin: { kind: 'longText' } })
+	),
+	guide: Languages.text(
+		Schema.String.check(Schema.isMaxLength(600)).annotate({ admin: { kind: 'markdown' } })
+	)
+}).check(
+	Schema.makeFilter(
+		({ title }) =>
+			title.fr === '' ||
+			title.fr !== title.de || { path: ['title', 'fr'], issue: 'This is the German title.' }
+	)
+);
+
+class ExhibitLent extends Domain.Event('ExhibitLent', snapshotOf(Exhibit)) {}
+class LendExhibit extends Domain.Command('LendExhibit', {
+	middleware: [ActingPerson, MayOpenRooms],
+	input: {
+		id: Schema.String,
+		pieces: Schema.Int,
+		...Struct.pick(Admin.changesOf(Exhibit.fields), ['teaser'])
+	},
+	events: [ExhibitLent],
+	rejects: [RecordMissing, RecordUnfit, FieldClosed]
+}) {}
+
+class ExhibitRecord extends Records.Aggregate('Exhibit', {
+	schema: Exhibit,
+	right: MayOpenRooms,
+	access: { teaser: { readOnly: outsideOffice } },
+	commands: [LendExhibit],
+	decide: { LendExhibit: (_, { pieces, teaser }) => ({ pieces, ...(teaser && { teaser }) }) }
+}) {}
+
+const Lend = Admin.Action('Lend', {
+	command: LendExhibit,
+	right: MayOpenRooms,
+	on: ExhibitRecord.schema,
+	title: 'Lend',
+	submit: 'Lend exhibit',
+	given: { id: 'id' },
+	suggests: {
+		teaser: ({ pieces }) => ({
+			en: `We show ${pieces} of them.`,
+			fr: `Nous en montrons ${pieces}.`
+		})
+	}
+});
+
+class Exhibits extends Records.Resource('Exhibits', {
+	from: ExhibitRecord,
+	right: MayOpenRooms,
+	title: 'title',
+	list: ['title', 'teaser', 'pieces'],
+	search: ['title', 'teaser', 'guide'],
+	sorts: ['title', 'pieces'],
+	actions: [Lend]
+}) {}
+
+const Loan = Schema.Struct({
+	id: Schema.String,
+	museum: Schema.String,
+	exhibitId: Schema.NullOr(Schema.String).annotate({
+		admin: { relation: () => ExhibitRecord.schema }
+	})
+});
+
+class LoanRecord extends Records.Aggregate('Loan', { schema: Loan, right: MayOpenRooms }) {}
+
+class Loans extends Records.Resource('Loans', {
+	from: LoanRecord,
+	right: MayOpenRooms,
+	title: 'museum'
+}) {}
+
 class Board extends Domain.Model('Board', {
-	aggregates: [TaskRecord, PlaceRecord, WishRecord, OrderRecord, TripRecord],
+	aggregates: [
+		TaskRecord,
+		PlaceRecord,
+		WishRecord,
+		OrderRecord,
+		TripRecord,
+		ExhibitRecord,
+		LoanRecord
+	],
 	decisions: [
 		...TaskRecord.decisions,
 		...PlaceRecord.decisions,
 		...WishRecord.decisions,
 		...OrderRecord.decisions,
-		...TripRecord.decisions
+		...TripRecord.decisions,
+		...ExhibitRecord.decisions,
+		...LoanRecord.decisions
 	],
-	views: [...Tasks.views, ...Places.views, ...Wishes.views, ...Orders.views, ...Trips.views],
+	views: [
+		...Tasks.views,
+		...Places.views,
+		...Wishes.views,
+		...Orders.views,
+		...Trips.views,
+		...Exhibits.views,
+		...Loans.views
+	],
 	projections: [
 		Tasks.projection,
 		Places.projection,
 		Wishes.projection,
 		Orders.projection,
-		Trips.projection
+		Trips.projection,
+		Exhibits.projection,
+		Loans.projection
 	],
 	queries: [
 		...Tasks.queries,
 		...Places.queries,
 		...Wishes.queries,
 		...Orders.queries,
-		...Trips.queries
+		...Trips.queries,
+		...Exhibits.queries,
+		...Loans.queries
 	]
 }) {}
 class BoardApi extends Domain.Api('BoardApi', { model: Board }) {}
 class BoardAdmin extends Admin.Panel('BoardAdmin', {
 	serves: BoardApi,
-	resources: [Tasks, Places, Wishes, Orders, Trips]
+	resources: [Tasks, Places, Wishes, Orders, Trips, Exhibits, Loans]
 }) {}
 
 const board = connect(BoardApi);
 
 const server = Board.layer(
-	Layer.mergeAll(Tasks.layer, Places.layer, Wishes.layer, Orders.layer, Trips.layer)
+	Layer.mergeAll(
+		Tasks.layer,
+		Places.layer,
+		Wishes.layer,
+		Orders.layer,
+		Trips.layer,
+		Exhibits.layer,
+		Loans.layer
+	)
 ).pipe(
 	Layer.provide(Domain.InMemory),
 	Layer.provideMerge(GuardsLive),
@@ -351,10 +462,10 @@ const server = Board.layer(
 	Layer.provideMerge(RecordStore.layerMemory)
 );
 
-const OFFICE = '1';
+export const OFFICE = '1';
 export const GUEST = '10';
 
-export const openBoard = Effect.gen(function* () {
+export const buildBoard = Effect.gen(function* () {
 	const services = yield* Layer.build(server).pipe(
 		Effect.provideService(References.MinimumLogLevel, 'Warn')
 	);
@@ -394,6 +505,8 @@ export const openBoard = Effect.gen(function* () {
 			Layer.effect(queriesOf(Places).Source, board.source(Places)),
 			Layer.effect(queriesOf(Wishes).Source, board.source(Wishes)),
 			Layer.effect(queriesOf(Orders).Source, board.source(Orders)),
+			Layer.effect(queriesOf(Exhibits).Source, board.source(Exhibits)),
+			Layer.effect(queriesOf(Loans).Source, board.source(Loans)),
 			Layer.effect(
 				queriesOf(Trips).Source,
 				Effect.map(board.source(Trips), (source): Admin.Source<typeof Trips> => ({
@@ -416,6 +529,6 @@ export const openBoard = Effect.gen(function* () {
 		cutReads: Effect.sync(() => {
 			isCut = true;
 		}),
-		open: (url: string, person = OFFICE) => visit('', { url, person, views })
+		views
 	};
 });

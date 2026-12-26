@@ -8,7 +8,9 @@ export default async () => {
 		root: ROOT,
 		logLevel: 'warn',
 		build: {
-			rolldownOptions: { input: ['index.html', 'e2e/gallery.html'].map((page) => join(ROOT, page)) }
+			rolldownOptions: {
+				input: ['index.html', 'e2e/gallery.html', 'e2e/board.html'].map((page) => join(ROOT, page))
+			}
 		}
 	});
 };

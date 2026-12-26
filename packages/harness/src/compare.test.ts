@@ -94,6 +94,12 @@ test.each<[string, Description, Description, string[][]]>([
 		[['field item, choices', 'only here: "1, 2"', 'only here: 1, 2', 'opens', 'closes']]
 	],
 	[
+		'a language that a field lacks',
+		screen({ fields: [field('note', { languages: ['en', 'de'] })] }),
+		screen({ fields: [field('note', { languages: ['en'] })] }),
+		[['field note, language de', 'offered', 'absent', 'closes']]
+	],
+	[
 		'the order of the fields',
 		screen({ fields: ['a', 'b', 'c', 'd'].map((id) => field(id)) }),
 		screen({ fields: ['a', 'c', 'b', 'd'].map((id) => field(id)) }),
