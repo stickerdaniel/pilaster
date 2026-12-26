@@ -14,4 +14,11 @@ export const singularOf = (noun: string) =>
 		.replace(/(ss|x|z|ch|sh)es$/i, '$1')
 		.replace(/(?<!s)s$/i, '');
 
-export const withArticle = (noun: string) => `${/^[aeiou]/i.test(noun) ? 'an' : 'a'} ${noun}`;
+const isPlural = (noun: string) => /s$/i.test(noun) && !/([isu]s|series|species)$/i.test(noun);
+
+const startsWithVowelSound = (noun: string) => /^((?!eu|one|uni|use)[aeiou]|hour)/i.test(noun);
+
+export const withArticle = (noun: string) => {
+	const [head = noun] = noun.split(/ (?:at|by|for|from|in|of|on|per|to|with) /);
+	return isPlural(head) ? noun : `${startsWithVowelSound(noun) ? 'an' : 'a'} ${noun}`;
+};
