@@ -9,7 +9,7 @@ import { Person } from './directory.ts';
 
 export const SESSION = 'session';
 
-const Current = Schema.Struct(Struct.pick(Person.fields, ['id', 'name', 'role']));
+const Current = Schema.Struct(Struct.pick(Person.fields, ['id', 'name', 'role', 'teamIds']));
 type Current = typeof Current.Type;
 
 export class CurrentPerson extends Domain.RequestContext<CurrentPerson>()(
@@ -86,6 +86,9 @@ export const sees = (
 	if (role === 'porter') return booking !== null && withIntercom.has(booking.roomId);
 	return role !== 'member' || booking?.personId === id;
 };
+
+export const booksFor = ({ role, teamIds }: Current, teamId: string) =>
+	role !== 'member' || teamIds.includes(teamId);
 
 export const acting = Effect.map(CurrentPerson, ({ id, name }) => ({ id, name }));
 

@@ -150,6 +150,7 @@ export class Edit extends Admin.Action('Edit', {
 			at: ['personId'],
 			text: () => 'You can only keep this booking in your own name.'
 		},
+		TeamRefused: { at: ['teamId'], text: () => 'You are not in this team.' },
 		ChangedMeanwhile: {
 			current: ({ booking }) => booking,
 			each: (rejection) => rejection.changes.map((change) => ({ ...rejection, changes: [change] })),

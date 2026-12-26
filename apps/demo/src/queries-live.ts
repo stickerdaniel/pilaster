@@ -4,7 +4,7 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import { availableAlone, availableOn } from '#repo/core';
 import { historyOf, type Selection, type Table } from '#repo/source-domain';
-import { CurrentPerson, holds, MayOpenRooms, sees } from './acting.ts';
+import { CurrentPerson, holds, MayListBookings, MayOpenRooms, sees } from './acting.ts';
 import { BookingDetail, BookingHidden, type Booking } from './booking.ts';
 import { Bookings } from './bookings/Bookings.ts';
 import {
@@ -208,7 +208,7 @@ export const QueriesLive = Layer.mergeAll(
 					}),
 					removed: latest.event._tag === 'BookingRemoved',
 					history: historyOf(entries, {
-						sees: ({ booking }) => inSight(booking),
+						sees: ({ booking }) => holds(asker)(MayListBookings) && inSight(booking),
 						valuesOf: ({ booking }) => editedIn(booking),
 						nameIn: ({ booking }, field) => {
 							const { room, person, team } = namesOf(booking);

@@ -8,6 +8,7 @@ import { ReferenceRefused } from '#repo/source-domain';
 import {
 	acting,
 	ActingPerson,
+	booksFor,
 	CurrentPerson,
 	MayChangeBookings,
 	MayCreate,
@@ -131,6 +132,7 @@ class ChangedMeanwhile extends Domain.Rejection('ChangedMeanwhile', {
 	changes: Schema.Array(FieldChange)
 }) {}
 class PersonRefused extends Domain.Rejection('PersonRefused') {}
+class TeamRefused extends Domain.Rejection('TeamRefused') {}
 class CodeTaken extends Domain.Rejection('CodeTaken') {}
 class EndNotAfterStart extends Domain.Rejection('EndNotAfterStart') {}
 class RoomOccupied extends Domain.Rejection('RoomOccupied', {
@@ -179,6 +181,7 @@ export class ChangeBooking extends Domain.Command('ChangeBooking', {
 		BookingMissing,
 		BookingMoved,
 		PersonRefused,
+		TeamRefused,
 		ChangedMeanwhile,
 		ReferenceRefused,
 		EndNotAfterStart,
@@ -447,7 +450,10 @@ export class BookingEdit extends Domain.Decision(ChangeBooking, {
 	) {
 		const found = yield* find(calendar.state, bookingId);
 		const { booking, statusSet } = found;
-		if (!sees(yield* CurrentPerson, { ...booking, ...changes })) return yield* new PersonRefused();
+		const asker = yield* CurrentPerson;
+		if (!sees(asker, { ...booking, ...changes })) return yield* new PersonRefused();
+		const { teamId = booking.teamId } = changes;
+		if (teamId !== booking.teamId && !booksFor(asker, teamId)) return yield* new TeamRefused();
 		const { code, claims } =
 			changes.code === undefined
 				? { code: booking.code, claims: [] }

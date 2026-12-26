@@ -63,7 +63,7 @@ test('a story reads page 6 of the bookings', { timeout: FULL_SET_TIMEOUT }, () =
 			...[...bookingHistory(set)].map(([room, events]) =>
 				Story.given(RoomCalendar.ref(room), ...events.map(({ event }) => event))
 			),
-			Story.provide(CurrentPerson, { id: '1', name: '', role: 'office' }),
+			Story.provide(CurrentPerson, { id: '1', name: '', role: 'office', teamIds: [] }),
 			Story.query(BookingList, everything, manifest.B2.pages[4]?.map((id) => ({ id })) ?? [], {
 				take: 25,
 				after: `${lastOfPage5.start}:${lastOfPage5.id}`

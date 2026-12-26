@@ -144,6 +144,30 @@ test('a porter opens the booking of a room with an intercom and no other, and ge
 		})
 	));
 
+test('a room that gets an intercom tells a porter nothing that its bookings had before', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client, clientOf } = yield* before(inside);
+			const porter = yield* clientOf(PORTER);
+			const { id: bookingId, roomId } = inside;
+			const edit = { bookingId, roomId };
+			const noted = { reason: 'Talks with a rival' };
+			yield* client.ChangeBooking({ ...edit, revision: 2, changes: noted });
+			yield* client.ChangeBooking({ ...edit, revision: 3, changes: { reason: '' } });
+			const atLeast = yield* client.ChangeRoom({ roomId, changes: { icom: true } });
+			yield* client.RoomDetails({ id: roomId }, { atLeast });
+			const seen = yield* porter.BookingRecord({ bookingId });
+			expect(seen).toMatchObject({ code: inside.code, reason: '' });
+			expect(seen?.history).toHaveLength(4);
+			expect(JSON.stringify(seen)).not.toContain(noted.reason);
+
+			const session = yield* visit(url, { person: PORTER, url: pageOf(inside) });
+			yield* session.answered;
+			yield* session.expect(heading).toHaveText(inside.code);
+			yield* session.expect(Locator.text(noted.reason)).toBeAbsent();
+		})
+	));
+
 test('a booking that moves to an intercom tells a porter nothing from before, and is gone after it moves away', () =>
 	run(
 		Effect.gen(function* () {
@@ -173,7 +197,9 @@ test('a booking that moves to an intercom tells a porter nothing from before, an
 		})
 	));
 
-const MEMBER = set.persons.find(({ role }) => role === 'member') as Person;
+const MEMBER = set.persons.find(
+	({ role, teamIds }) => role === 'member' && teamIds.length > 1
+) as Person;
 const own: Booking = {
 	...atDoor,
 	id: 'own',
@@ -195,6 +221,21 @@ test('a member learns the time of a booking in the way, and nothing else about i
 			const sent = member.ChangeBooking({ ...ownPlace, changes });
 			const refusal = yield* Effect.flip(Effect.asVoid(sent));
 			expect({ ...refusal }).toEqual({ _tag: 'RoomOccupied', start, end });
+		})
+	));
+
+test('a member gives their booking to a team of theirs and to no other', () =>
+	run(
+		Effect.gen(function* () {
+			const { client, clientOf } = yield* startDemo({ ...few, bookings: [own] });
+			const member = yield* clientOf(MEMBER.id);
+			const [, second = ''] = MEMBER.teamIds;
+			const foreign = set.teams.find(({ id }) => !MEMBER.teamIds.includes(id))?.id ?? '';
+			const give = (teamId: string) => member.ChangeBooking({ ...ownPlace, changes: { teamId } });
+			for (const teamId of [foreign, 'nowhere'])
+				expect(yield* failureOf(give(teamId))).toBe('TeamRefused');
+			yield* give(second);
+			expect(yield* client.BookingRecord({ bookingId: own.id })).toMatchObject({ teamId: second });
 		})
 	));
 
