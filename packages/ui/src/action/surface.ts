@@ -23,7 +23,6 @@ import {
 	type DialogParts
 } from '#repo/components';
 import { Sessions } from '../session/sessions.ts';
-import { blockLeaving } from './block-leaving.ts';
 import { Run } from './run.ts';
 
 const SurfaceMessage = UiSchema.TaggedEnum({
@@ -176,7 +175,7 @@ export const Surface = Html.component({
 		open &&
 			!released &&
 			(dirty || run._tag === 'Sending') &&
-			blockLeaving((attempt) => SurfaceMessage.RequestedLeave({ attempt })),
+			Router.blocked('surface', (attempt) => SurfaceMessage.RequestedLeave({ attempt })),
 		closing &&
 			Subscription.make('release', [], () =>
 				Stream.fromEffect(

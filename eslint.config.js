@@ -17,10 +17,7 @@ export default defineConfig(
 			'@typescript-eslint/no-namespace': ['error', { allowDeclarations: true }],
 			'local/no-literal-control-char': 'error',
 			'local/effect-subpath-import': ['error', sources],
-			'local/effect-run-boundary': [
-				'error',
-				{ ...sources, allow: [...production.allow, 'packages/ui/src/action/block-leaving.ts'] }
-			],
+			'local/effect-run-boundary': ['error', production],
 			'local/effect-no-raw-timers': ['error', production],
 			'local/effect-no-promise-race': ['error', sources],
 			'local/effect-tagged-errors': ['error', sources],
