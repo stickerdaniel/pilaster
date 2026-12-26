@@ -2,6 +2,7 @@ import type * as Domain from '@alchemy.run/domain';
 import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
+import * as Struct from 'effect/Struct';
 import { availableAlone, availableOn, isPeriod, lengthOf, within } from '#repo/core';
 import { historyOf, tallyOf, type Selection, type Table } from '#repo/source-domain';
 import { CurrentPerson, holds, MayListBookings, MayOpenRooms, sees } from './acting.ts';
@@ -96,14 +97,13 @@ const endIn = (time: NonNullable<Filter['time']>, now: number) => {
 const matching = Effect.fn(function* (
 	{ rooms, persons, teams }: Tables['Service'],
 	asker: Asker,
-	{ search, status, time, roomId }: Filter,
+	{ search, status, time, ...references }: Filter,
 	ago = 0
 ): Effect.fn.Return<Selection<Booking>> {
 	const term = search.trim().toLowerCase();
 	const now = (yield* Clock.currentTimeMillis) - ago;
 	const where = {
-		...inSightOf(asker),
-		roomId,
+		AND: [inSightOf(asker), Struct.pick(references, ['roomId', 'personId', 'teamId'])],
 		...(status === null ? {} : { status }),
 		...(time === undefined ? {} : { end: endIn(time, now) })
 	};

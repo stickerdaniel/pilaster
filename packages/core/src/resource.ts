@@ -6,7 +6,7 @@ import type { Rule } from './access.ts';
 import { NO_CHECKS, type RecordChecks } from './check.ts';
 import { checkAction, inputOutlinesOf, type AnyAction } from './action.ts';
 import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
-import { languagesMistake, targetOf } from './field.ts';
+import { languagesMistake, referencesIn, targetOf } from './field.ts';
 import { checkLinks, type Link } from './link.ts';
 import { checkSections, type AnySections, type Sections } from './sections.ts';
 import { singularOf, wordsOf } from './words.ts';
@@ -265,6 +265,13 @@ export const Resource = <
 
 export const filterSchemaOf = ({ schema, filterAs }: AnyResource, field: string) =>
 	filterAs[field] ?? schema.fields[field] ?? Schema.Never;
+
+export const filterableIn = ({
+	schema,
+	filters
+}: Pick<AnyResource, 'schema' | 'filters'>): readonly string[] => [
+	...new Set([...filters, ...referencesIn(schema)])
+];
 
 export const actionsOf = ({ create, update, actions }: AnyResource): readonly AnyAction[] =>
 	[create, update, ...actions].filter((action) => action !== undefined);

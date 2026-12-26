@@ -106,7 +106,7 @@ const filteredFields = (resource: Admin.AnyResource) => ({
 	search: Schema.String,
 	filters: Schema.Struct(
 		Object.fromEntries(
-			[...new Set([...resource.filters, ...Admin.referencesIn(resource.schema)])].map((field) => [
+			Admin.filterableIn(resource).map((field) => [
 				field,
 				Schema.optional(Admin.filterSchemaOf(resource, field))
 			])

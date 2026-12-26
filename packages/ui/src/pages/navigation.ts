@@ -1,5 +1,6 @@
 import * as Equal from 'effect/Equal';
 import * as Struct from 'effect/Struct';
+import { filterableIn } from '#repo/core';
 import type { Entry } from './kit.ts';
 import {
 	HOME,
@@ -55,10 +56,11 @@ export const navigationOf = (routes: AnyRoutes, entries: ReadonlyMap<string, Ent
 	const homeOf = (person: string) => parseRoute(routes, homeHref(person));
 
 	const visibleIn = (entry: Entry, given: RouteValue['search'], person: string) => {
-		const { search, filters, sorts } = entry.seenBy(person);
+		const { search, sorts } = entry.seenBy(person);
+		const [filterable, isHidden] = [filterableIn(entry.resource), entry.mayHide(person)];
 		const asked = Struct.omit(given, ['cursor']);
 		const [by = ''] = String(asked['sort']).split('.');
-		const isSeen = (key: string) => filters.includes(key) || !entry.resource.filters.includes(key);
+		const isSeen = (key: string) => !filterable.includes(key) || !isHidden(key);
 		const kept = {
 			...Object.fromEntries(Object.entries(asked).filter(([key]) => isSeen(key))),
 			...(search.length === 0 && { search: '' }),

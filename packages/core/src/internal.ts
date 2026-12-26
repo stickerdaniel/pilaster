@@ -98,6 +98,7 @@ export { countedBy } from './metric.ts';
 export { PRODUCT_NAME } from './product-name.ts';
 export {
 	actionsOf,
+	filterableIn,
 	filterSchemaOf,
 	listsOf,
 	mayRead,

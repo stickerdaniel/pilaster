@@ -88,6 +88,7 @@ export const entryOf = ({ panel, personOf, holds }: Setup, resource: AnyResource
 	title: capital(resource.noun.other),
 	listHref: pathOf(resource.resourceName),
 	seenBy: (person: string) => seenBy(resource, personOf(person)),
+	mayHide: (person: string) => mayHide(resource, personOf(person)),
 	mayOpen: (person: string, read: 'list' | 'record') => mayRead(resource, read, holds(person)),
 	lists: (person: string) =>
 		mayRead(resource, 'record', holds(person))
@@ -250,7 +251,6 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		shapeOf: (action: AnyAction) => shapes.get(action) ?? 'dialog',
 		actionNamed: (name: string) =>
 			[create, update, ...actions].find((action) => action?.actionName === name),
-		mayHide: (person: string) => mayHide(resource, personOf(person)),
 		isHidden,
 		fits,
 		accessOf: (
