@@ -43,6 +43,8 @@ const repairsOf = (room: string) =>
 const { roomId: ROOM, name: ROOM_NAME, bookingIds } = manifest.R4;
 const PAGE = `/rooms/${ROOM}`;
 const own = bookingsOf(ROOM);
+const [other] = set.rooms as [(typeof set.rooms)[number]];
+const ofTwoRooms = { ...set, bookings: [...own, ...bookingsOf(other.id)] };
 
 const heading = HtmlLocator.role('heading', { level: 1 });
 const shown = (text: string) => Locator.text(text);
@@ -159,7 +161,7 @@ test('a list of a room shows its archived records on request', () =>
 test('the address keeps each list apart, and reload, Back and a second window show the same rows', () =>
 	run(
 		Effect.gen(function* () {
-			const { url } = yield* startDemo(set);
+			const { url } = yield* startDemo(ofTwoRooms);
 			const session = yield* openRoom(url);
 			const before = rowsIn(session, 'Repairs');
 			expect(before.length).toBeGreaterThan(1);
@@ -324,21 +326,20 @@ test('a record with three lists has a row of links to them, in the order of the 
 test('a folded list reads nothing, and the browser keeps it folded for every room', () =>
 	run(
 		Effect.gen(function* () {
-			const { url } = yield* startDemo(set);
+			const { url } = yield* startDemo(ofTwoRooms);
 			const store = yield* Effect.provide(KeyValueStore.KeyValueStore, KeyValueStore.layerMemory);
 			const session = yield* openRoom(url, { store });
 			yield* session.click(fold('Bookings'));
 			yield* session.expect(fold('Bookings')).toHaveAttribute('aria-expanded', 'false');
 			expect(idsIn(session, 'Bookings')).toEqual([]);
 
-			const [other] = set.rooms.filter(({ id }) => id !== ROOM);
-			const again = yield* openRoom(url, { url: `/rooms/${other?.id}`, store });
+			const again = yield* openRoom(url, { url: `/rooms/${other.id}`, store });
 			yield* again.expect(fold('Bookings')).toHaveAttribute('aria-expanded', 'false');
 			expect(rowsIn(again, 'Repairs').length).toBeGreaterThan(0);
 			expect(BOOKING_READS.flatMap((tag) => again.commandIds(tag))).toEqual([]);
 
 			yield* press(again, fold('Bookings'));
-			expect(idsIn(again, 'Bookings')).toEqual(idsOf(bookingsOf(other?.id ?? '').slice(0, 5)));
+			expect(idsIn(again, 'Bookings')).toEqual(idsOf(bookingsOf(other.id).slice(0, 5)));
 		})
 	));
 
@@ -379,7 +380,7 @@ test('a booking made from the room has the room chosen and stands in its list af
 test('the form of a list opens over the room from its address alone, and Cancel stays there', () =>
 	run(
 		Effect.gen(function* () {
-			const { url } = yield* startDemo(set);
+			const { url } = yield* startDemo(ofTwoRooms);
 			const session = yield* openRoom(url, { url: `/bookings/new?roomId=${ROOM}` });
 			yield* session.expect(picker('Room')).toHaveText(ROOM_NAME);
 			yield* press(session, Locator.inside(surface, button('Cancel')));
@@ -389,9 +390,8 @@ test('the form of a list opens over the room from its address alone, and Cancel 
 		})
 	));
 
-const [model] = set.rooms as [(typeof set.rooms)[number]];
 const manyRooms = Array.from({ length: 60 }, (_, index) => ({
-	...model,
+	...other,
 	id: `more-${index}`,
 	name: `Zenith ${index + 10}`
 }));
@@ -416,7 +416,7 @@ test('a closed room is not chosen in the form of its list, however many rooms ex
 		Effect.gen(function* () {
 			for (const more of [[], manyRooms]) {
 				const [closed, ...open] = [...set.rooms, ...more];
-				const rooms = [{ ...(closed as typeof model), status: 'closed' as const }, ...open];
+				const rooms = [{ ...(closed as typeof other), status: 'closed' as const }, ...open];
 				const { url } = yield* startDemo({ ...set, bookings: [], rooms });
 				const session = yield* openRoom(url, { url: `/rooms/${closed?.id}` });
 				yield* press(session, within('Repairs', button('New repair')));
@@ -428,7 +428,7 @@ test('a closed room is not chosen in the form of its list, however many rooms ex
 test('a list is read again after an action in it, an action on the room, on focus and on a page', () =>
 	run(
 		Effect.gen(function* () {
-			const demo = yield* startDemo(set);
+			const demo = yield* startDemo(ofTwoRooms);
 			const session = yield* openRoom(demo.url);
 			const [first, second] = own.filter(({ status }) => status === 'confirmed') as [
 				(typeof own)[number],
