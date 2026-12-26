@@ -4,6 +4,7 @@ import * as Effect from 'effect/Effect';
 import {
 	actionsOf,
 	inputOutlinesOf,
+	mayRead,
 	NO_CHECKS,
 	outlineOf,
 	refuse,
@@ -14,6 +15,7 @@ import {
 	type ReferenceOf
 } from '#repo/core';
 import type { PartOf } from './flat.ts';
+import { fitOf } from './fit.ts';
 import { guardOf } from './guard.ts';
 import { checkChosen, type Holds } from './references.ts';
 import type { TableShape } from './store.ts';
@@ -27,6 +29,7 @@ export interface ByHand<
 	readonly aggregate: A;
 	readonly schema: S;
 	readonly record: (event: Domain.Aggregate.EventOf<A>) => S['Type'];
+	readonly checks?: RecordChecks;
 	readonly choosable?: Domain.Filter<S['Type']>;
 	readonly removedBy?: readonly string[];
 	readonly message?: (event: Domain.Aggregate.EventOf<A>) => string | null;
@@ -39,6 +42,7 @@ export const byHandWith =
 
 export interface Ruled<S extends RecordSchema, Person> extends Pick<Rules<S, Person>, 'access'> {
 	readonly schema: S;
+	readonly checks?: RecordChecks;
 }
 
 export interface Read {
@@ -49,12 +53,18 @@ export interface Read {
 export const rulesWith =
 	<Id, Person>(asker: Context.Key<Id, Person>, holds: Holds) =>
 	<S extends RecordSchema>(ruled: Ruled<S, Person>) => {
-		const { schema } = ruled;
-		const { sets } = guardOf(ruled as unknown as AnySighted);
+		const { schema, checks = NO_CHECKS } = ruled;
+		const sighted = ruled as unknown as AnySighted;
+		const { sets } = guardOf(sighted);
+		const fits = fitOf(sighted, checks, mayOpenWith(holds, schema));
 		return {
 			...ruled,
 			checkOpen: (stored: S['Type'] | null, sent: PartOf<S>) =>
 				Effect.flatMap(asker, (person) => sets(person, stored as AnyRecord | null, sent)),
+			checkFit: (stored: S['Type'] | null, record: S['Type'], sent: PartOf<S>) =>
+				Effect.flatMap(asker, (person) =>
+					fits(person, record as AnyRecord, stored as AnyRecord | null, sent)
+				),
 			checkChosen: (chosen: { readonly [F in ReferenceOf<S>]?: Read }) =>
 				Effect.flatMap(asker, (person) =>
 					checkChosen(
@@ -110,7 +120,7 @@ export const originOf = (from: From): Origin => {
 		aggregate: origin.aggregate,
 		sighted: origin,
 		archives: false,
-		checks: NO_CHECKS,
+		checks: origin.checks ?? NO_CHECKS,
 		choosable: origin.choosable ?? {},
 		removedBy: origin.removedBy ?? [],
 		recordOf: (event) => origin.record(event as never) as AnyRecord,
@@ -135,7 +145,14 @@ export const list = (resource: Listed) => {
 	return resource;
 };
 
-export const resourceOf = (schema: RecordSchema) => listed.get(schema)?.resource();
+const resourceOf = (schema: RecordSchema) => listed.get(schema)?.resource();
+
+export const mayOpenWith =
+	(holds: Holds, schema: RecordSchema) =>
+	(person: unknown): boolean => {
+		const resource = resourceOf(schema);
+		return resource !== undefined && mayRead(resource, 'record', holds(person as never));
+	};
 
 export interface Reference {
 	readonly field: string;

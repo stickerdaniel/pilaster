@@ -1,6 +1,8 @@
 import type * as Domain from '@alchemy.run/domain';
 import {
+	inputNamesOf,
 	nounOf,
+	refuse,
 	Resource,
 	type AnyAction,
 	type AnyResource,
@@ -17,10 +19,12 @@ import {
 } from '#repo/core';
 import { actionsFor, withTexts, type Written } from './actions.ts';
 import type { Setup } from './aggregate.ts';
+import { unfitMistake } from './fit.ts';
 import type { Actor } from './flat.ts';
 import { liveOf } from './live.ts';
-import { list, offersOf, originOf, referencesOf, type From } from './origin.ts';
+import { list, offersOf, originOf, referencesOf, type From, type Origin } from './origin.ts';
 import { queriesOf, viewsOf } from './reads.ts';
+import { RecordUnfit } from './refusals.ts';
 import type { MappingOf } from './source.ts';
 
 type NameIn<O extends From> = O extends { readonly aggregateName: infer N extends string }
@@ -81,6 +85,16 @@ const shownFields = ({ fields }: RecordSchema) => {
 	return { list: own, detail: [...own, 'id'] };
 };
 
+const checkUnfit = ({ checks, sighted }: Origin, actions: readonly AnyAction[]) => {
+	if (checks.filters.length === 0) return;
+	const stores = actions.find(
+		({ command }) =>
+			inputNamesOf(command).some((input) => input in sighted.schema.fields) &&
+			!command.rejects.includes(RecordUnfit)
+	);
+	if (stores) refuse(unfitMistake(stores.command.tag));
+};
+
 export const resourceWith =
 	<Session extends Right, Asker extends Actor>(setup: Setup<Session, Asker>) =>
 	<
@@ -126,6 +140,8 @@ export const resourceWith =
 		const update = withTexts(options.update, noun) ?? made?.update;
 		const own = (options.actions ?? []).map((action) => withTexts(action, noun));
 		const actions = [...own, ...(made ? [made.archive] : [])];
+		const all = [create, update, ...actions].filter((action) => action !== undefined);
+		if (!made) checkUnfit(origin, all);
 		const filters = [...new Set([...(options.filters ?? []), ...(made ? ['archived'] : [])])];
 		const name = origin.aggregate.aggregateName as NameIn<O>;
 		const rights = ('list' in right ? right : { list: right, record: right }) as unknown as Extract<
@@ -156,7 +172,7 @@ export const resourceWith =
 			{
 				listed,
 				views,
-				actions: [create, update, ...actions].filter((action) => action !== undefined),
+				actions: all,
 				references: () => referencesOf(listed).map(({ target }) => target.rows),
 				offers: () => offersOf(listed).map(({ target }) => target.rows)
 			}

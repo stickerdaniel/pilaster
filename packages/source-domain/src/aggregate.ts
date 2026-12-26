@@ -14,7 +14,6 @@ import {
 	hasDefault,
 	inputNamesOf,
 	inputValuesOf,
-	mayRead,
 	mergedInto,
 	pathsOf,
 	type Command,
@@ -25,7 +24,6 @@ import {
 	strayReferenceIn,
 	strayTextIn,
 	takesUnread,
-	unfitIn,
 	type Mistake,
 	type RecordSchema,
 	type Right,
@@ -46,8 +44,9 @@ import {
 	type Kept,
 	type Recorded
 } from './flat.ts';
+import { fitOf, unfitMistake } from './fit.ts';
 import { guardOf } from './guard.ts';
-import { chosenFrom, resourceOf } from './origin.ts';
+import { chosenFrom, mayOpenWith } from './origin.ts';
 import { checkChosen, type Chosen, type Holds } from './references.ts';
 import {
 	FieldClosed,
@@ -61,7 +60,7 @@ import {
 	Told,
 	Touch
 } from './refusals.ts';
-import { isInSight, outOfSightBy, seenPartOf, withheldFrom, type AnyRecord } from './sight.ts';
+import { isInSight, outOfSightBy, seenPartOf, type AnyRecord } from './sight.ts';
 
 export interface Setup<Session extends Right, Person extends Actor> {
 	readonly session: Session;
@@ -103,8 +102,6 @@ const closedMistake = (tag: string, field: string) =>
 	`${tag} takes ${field}, which has an access rule, so it needs the rejection FieldClosed for a person who may not set it`;
 const chosenMistake = (tag: string, field: string) =>
 	`${tag} takes ${field}, which refers to another record, so it needs the rejection ReferenceRefused for one that the person may not choose`;
-const unfitMistake = (tag: string) =>
-	`${tag} may store values that the check on the whole record refuses, so it needs the rejection RecordUnfit`;
 const unreadMistake = (tag: string, field: string) =>
 	`${tag} may take ${field} in a place where nobody asks its access rule. Take each field of the record as an input of its own or in a plain Schema.Struct, and give other inputs other names`;
 const twiceMistake = (tag: string, field: string) =>
@@ -380,10 +377,7 @@ const buildAggregate = <
 		rejects: [RecordMissing, RecordArchived]
 	});
 
-	const mayOpen = (person: Person) => {
-		const resource = resourceOf(record);
-		return resource !== undefined && mayRead(resource, 'record', holds(person));
-	};
+	const mayOpen = mayOpenWith(holds as Holds, record);
 
 	const open = Effect.fn(function* (held: Held | null, rejects: readonly unknown[]) {
 		const person = yield* asking;
@@ -408,31 +402,7 @@ const buildAggregate = <
 			? Effect.void
 			: new RecordOutOfSight({ fields: outOfSightBy(guarded, person, record) });
 
-	const checkFit = (
-		person: Person,
-		record: AnyRecord,
-		stored: AnyRecord | null = null,
-		sent: Readonly<Record<string, unknown>> = {}
-	) => {
-		const [own, all] = [sent, record].map((values) => ({
-			...values,
-			...spread(schema.fields, values)
-		})) as [typeof sent, typeof sent];
-		const isOwn = (field: string) => field in own && Equal.equals(own[field], all[field]);
-		const mayKnow = stored && !mayOpen(person) ? isOwn : () => true;
-		const withheld = [record, ...(stored ? [stored] : [])].flatMap((each) =>
-			withheldFrom(guarded, person, each).flatMap((field) => [
-				field,
-				...pathsOf(field, schema.fields[field])
-			])
-		);
-		const isSeen = (field: string) => mayKnow(field) && !withheld.includes(field);
-		const problems = unfitIn(checks, record, stored).map(({ at, text, reads }) => ({
-			fields: at.filter(isSeen),
-			text: [...reads, ...at].every(isSeen) ? text : null
-		}));
-		return problems.length === 0 ? Effect.void : new RecordUnfit({ problems });
-	};
+	const checkFit = fitOf(guarded, checks, mayOpen as (person: unknown) => boolean);
 
 	const refusalOf = (id: string) => {
 		if (id === '') return 'Expected a text that is not empty';
