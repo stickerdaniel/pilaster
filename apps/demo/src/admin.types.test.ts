@@ -10,8 +10,8 @@ import * as Admin from '#repo/core';
 import { bindFields, controlOf, fieldTypes, TextSkeleton, type FieldType } from '#repo/fields';
 import { connect, type MappingOf } from '#repo/source-domain';
 import { ClippedText, Field } from '#repo/ui';
-import { ActingPerson } from './acting.ts';
-import { Booking, BookingCodes, ConfirmBooking, RemoveBooking } from './booking.ts';
+import { ActingPerson, MayCreate } from './acting.ts';
+import { Booking, BookingCodes, ConfirmBooking, RemoveBooking, SubmitBooking } from './booking.ts';
 import { Bookings, Cancel, Confirm, Create, Decline, Edit, Finish, Remove } from './bookings/Bookings.ts';
 import { Demo } from './demo.ts';
 import { BookingApi as DemoApi } from './testing/booking-api.ts';
@@ -46,6 +46,15 @@ const ACTION = `export const action = Admin.Action('Confirm', {
 	title: 'Confirm',
 	when: { status: ['requested'] },
 	given: { bookingId: 'id', roomId: 'roomId' }
+});
+`;
+
+const SUGGESTING = `export const action = Admin.Action('Create', {
+	command: SubmitBooking,
+	right: MayCreate,
+	title: 'Create booking',
+	given: { bookingId: Admin.NewId },
+	suggests: { end: () => 1 }
 });
 `;
 
@@ -623,6 +632,18 @@ const CASES: readonly Case[] = [
 		),
 		change: ['=> ({ roomId })', '=> ({ room: roomId })'],
 		message: 'has no properties in common'
+	},
+	{
+		name: 'a suggestion for an input that the command lacks',
+		valid: SUGGESTING,
+		change: ['{ end:', '{ until:'],
+		message: "'until' does not exist"
+	},
+	{
+		name: 'a suggestion of another type than its input',
+		valid: SUGGESTING,
+		change: ['=> 1', "=> 'one'"],
+		message: "Type 'string' is not assignable to type 'number'"
 	},
 	{
 		name: 'a rule reads a state the schema lacks',

@@ -31,6 +31,7 @@ import {
 	openIn,
 	problemsIn,
 	sentIn,
+	suggestedIn,
 	typedIn,
 	type Entry
 } from './entries.ts';
@@ -86,6 +87,7 @@ const FormModel = Schema.Struct({
 	),
 	writable: Names,
 	told: Names,
+	suggested: Names,
 	waiting: Names,
 	submits: Schema.Boolean,
 	named: Schema.Boolean,
@@ -296,6 +298,7 @@ export const recordFormOf = (kit: Kit) => {
 			problems: [],
 			writable: [],
 			told: [],
+			suggested: [],
 			waiting: Object.keys(given),
 			submits: false,
 			named: false,
@@ -380,12 +383,21 @@ export const recordFormOf = (kit: Kit) => {
 		}: { readonly input: string; readonly draft: string; readonly label: string }
 	) => {
 		const action = actionIn(model);
-		const followers = action ? followersOf(kit.inputs(action), input) : [];
-		const touched = [input, ...followers];
+		const drafts = { ...model.drafts, [input]: draft };
+		const mine = model.suggested.filter((id) => id !== input);
+		const { open } = viewOf({ ...model, drafts });
+		const free = open.filter(
+			({ field: { id } }) => id !== input && (drafts[id] === '' || mine.includes(id))
+		);
+		const suggested = action ? suggestedIn(action, free, open, model.drafts, drafts) : {};
+		const changed = [input, ...Object.keys(suggested)];
+		const followers = action ? changed.flatMap((id) => followersOf(kit.inputs(action), id)) : [];
+		const touched = [...changed, ...followers];
 		const typed = {
 			...model,
-			drafts: { ...model.drafts, [input]: draft },
+			drafts: { ...drafts, ...suggested },
 			labels: { ...model.labels, [input]: label },
+			suggested: [...new Set([...mine, ...Object.keys(suggested)])],
 			waiting: [...new Set([...model.waiting.filter((id) => id !== input), ...followers])],
 			problems: model.problems.filter(({ inputs }) => !inputs.some((id) => touched.includes(id))),
 			submits: false,
@@ -560,6 +572,7 @@ export const recordFormOf = (kit: Kit) => {
 							seen: idle.seen,
 							writable: idle.writable,
 							told: idle.told,
+							suggested: idle.suggested,
 							drafts: { ...fresh.drafts, ...Object.fromEntries(mine(model.drafts)) },
 							labels: { ...fresh.labels, ...Object.fromEntries(mine(model.labels)) },
 							problems: problems.map((problem) => ({

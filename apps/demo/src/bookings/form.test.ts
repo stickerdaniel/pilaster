@@ -494,6 +494,60 @@ test('a person with one team gets it at once, and an empty form names each missi
 		})
 	));
 
+test('a chosen Start sets an empty End one hour later, and an End the person chose stays', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const session = yield* visit(url, { url: '/bookings/new' });
+			yield* session.answered;
+			const end = session.expect(input('End'));
+			yield* session.click(button('Create booking'));
+			expect(session.root.all(alerts).map(Locator.textOf)).toContain('Enter an end.');
+
+			yield* session.type(input('Start'), toInput(free));
+			yield* end.toHaveValue(toInput(free + HOUR));
+			expect(session.root.all(alerts).map(Locator.textOf)).toEqual([
+				'Choose a room.',
+				'Choose a person.'
+			]);
+			yield* session.type(input('Start'), toInput(free + 2 * HOUR));
+			yield* end.toHaveValue(toInput(free + 3 * HOUR));
+			yield* session.type(input('Start'), '');
+			yield* end.toHaveValue(toInput(free + 3 * HOUR));
+			yield* session.type(input('Start'), toInput(free));
+			yield* end.toHaveValue(toInput(free + HOUR));
+
+			yield* session.type(input('End'), toInput(free + 4 * HOUR));
+			yield* session.type(input('Start'), toInput(free + 3 * HOUR));
+			yield* end.toHaveValue(toInput(free + 4 * HOUR));
+			yield* session.type(input('Start'), toInput(free + 2 * HOUR));
+			yield* end.toHaveValue(toInput(free + 4 * HOUR));
+
+			yield* session.type(input('End'), '');
+			yield* session.type(input('Reason (optional)'), 'Quarterly review');
+			yield* end.toHaveValue('');
+			yield* session.type(input('Start'), toInput(free));
+			yield* end.toHaveValue(toInput(free + HOUR));
+
+			yield* choose(session, 'Room', room);
+			yield* choose(session, 'Person', recordOf(set.persons, '1').name);
+			yield* session.click(button('Create booking'));
+			yield* session.answered;
+			expect(session.inputs('SubmitBooking')).toMatchObject([{ start: free, end: free + HOUR }]);
+		})
+	));
+
+test('a moved Start of an existing booking leaves its End alone', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const session = yield* visit(url, { url: formOf(target) });
+			yield* session.answered;
+			yield* session.type(input('Start'), toInput(target.start - HOUR));
+			yield* session.expect(input('End')).toHaveValue(toInput(target.end));
+		})
+	));
+
 test('the teams follow the person, and a team that no longer fits leaves the input', () =>
 	run(
 		Effect.gen(function* () {

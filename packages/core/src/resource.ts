@@ -330,9 +330,13 @@ export const checkResource = (resource: AnyResource) => {
 				`An action of ${resourceName} is no action. A spread copies nothing from a class, so declare it with Admin.Action.`
 			);
 		checkAction(action);
-		const picked = reads.choices
-			? undefined
-			: inputOutlinesOf(action, schema).find(({ relation }) => relation);
+		const relations = inputOutlinesOf(action, schema).filter(({ relation }) => relation);
+		const suggested = relations.find(({ id }) => id in action.suggests);
+		if (suggested)
+			refuse(
+				`The input ${suggested.id} of ${action.actionName} is chosen from other records, so the action cannot suggest a value for it`
+			);
+		const [picked] = reads.choices ? [] : relations;
 		if (picked)
 			refuse(
 				`The input ${picked.id} of ${action.actionName} is chosen from other records, so the reads of ${resourceName} need the query choices`

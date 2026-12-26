@@ -65,6 +65,8 @@ interface Period {
 	readonly end?: number;
 }
 
+const HOUR = 3_600_000;
+
 const endsTooEarly = {
 	at: ['end'],
 	text: () => 'The end must be after the start.',
@@ -111,6 +113,7 @@ export class Create extends Admin.Action('Create', {
 	right: MayCreate,
 	title: 'Create booking',
 	given: { bookingId: Admin.NewId },
+	suggests: { end: ({ start }) => (start === undefined ? undefined : start + HOUR) },
 	saves: ({ booking }) => booking,
 	refusals: {
 		BookingExists: { text: () => 'Another booking has this ID already.' },

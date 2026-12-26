@@ -109,6 +109,10 @@ export interface During<Reason> {
 	readonly early?: Reason;
 }
 
+type Suggestions<Typed> = {
+	readonly [Input in keyof Typed]?: { suggest(typed: Typed): Typed[Input] | undefined }['suggest'];
+};
+
 type ReplyOf<C extends Command> = C['reply'] extends Schema.Constraint ? C['reply']['Type'] : void;
 type SavedOf<S> = S extends RecordSchema ? RecordOf<S> : { readonly id: string };
 
@@ -131,6 +135,7 @@ interface ActionOptions<
 	readonly shows?: ReadonlyArray<FieldOf<S>>;
 	readonly sections?: Readonly<Record<string, ReadonlyArray<AskedField<C, G>>>>;
 	readonly shape?: Shape | 'auto';
+	readonly suggests?: Suggestions<Asked<C, G>>;
 	readonly when?: {
 		readonly [F in FieldOf<S>]?: ReadonlyArray<RecordOf<S>[F & keyof RecordOf<S>]>;
 	};
@@ -168,6 +173,7 @@ export interface AnyAction {
 	readonly shows: readonly string[];
 	readonly sections: Readonly<Record<string, readonly string[]>>;
 	readonly shape: Shape | 'auto' | undefined;
+	readonly suggests: { readonly [input in string]?: (typed: never) => unknown };
 	readonly when: { readonly [field in string]?: readonly unknown[] };
 	readonly during: ((record: never) => During<Rejected>) | undefined;
 	readonly blockedBy: ((record: never) => Rejected | undefined) | undefined;
@@ -226,6 +232,7 @@ export const Action = <
 		shows: options.shows ?? [],
 		sections: options.sections ?? {},
 		shape: options.shape,
+		suggests: (options.suggests ?? {}) as AnyAction['suggests'],
 		when: options.when ?? {},
 		during: options.during,
 		blockedBy: options.blockedBy,
@@ -485,3 +492,6 @@ export const foreseenIn = (action: AnyAction, typed: object) =>
 	Object.entries(action.refusals)
 		.filter(([, refusal]) => refusal?.foreseen?.(typed as never))
 		.map(([_tag]) => refusalText(action, { _tag }));
+
+export const suggestedFor = (action: AnyAction, input: string, typed: object) =>
+	action.suggests[input]?.(typed as never);

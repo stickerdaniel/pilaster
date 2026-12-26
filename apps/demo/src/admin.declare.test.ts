@@ -5,8 +5,8 @@ import * as Struct from 'effect/Struct';
 import { expect, test } from 'vitest';
 import * as Admin from '#repo/core';
 import { connect } from '#repo/source-domain';
-import { ActingPerson } from './acting.ts';
-import { Booking, RemoveBooking } from './booking.ts';
+import { ActingPerson, MayCreate } from './acting.ts';
+import { Booking, RemoveBooking, SubmitBooking } from './booking.ts';
 import {
 	Bookings,
 	Cancel,
@@ -406,6 +406,21 @@ test.each<[string, () => unknown, string]>([
 			});
 		},
 		'The field start has values to filter by and is no filter, so add it to filters'
+	],
+	[
+		'a suggestion for an input that a person chooses from other records',
+		() =>
+			Admin.Resource('Bookings', {
+				...bookings,
+				create: Admin.Action('Create', {
+					command: SubmitBooking,
+					right: MayCreate,
+					title: 'Create booking',
+					given: { bookingId: Admin.NewId },
+					suggests: { roomId: () => '1' }
+				})
+			}),
+		'The input roomId of Create is chosen from other records, so the action cannot suggest a value for it'
 	],
 	[
 		'a list whose every sort may be hidden',
