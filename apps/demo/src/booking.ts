@@ -88,6 +88,7 @@ export class BookingDeclined extends Domain.Event('BookingDeclined', {
 	...snapshot,
 	message: Schema.String
 }) {}
+class BookingFinished extends Domain.Event('BookingFinished', snapshot) {}
 export class BookingCanceled extends Domain.Event('BookingCanceled', snapshot) {}
 export class BookingRemoved extends Domain.Event('BookingRemoved', snapshot) {}
 
@@ -97,6 +98,7 @@ export const bookingEvents = [
 	BookingArrived,
 	BookingConfirmed,
 	BookingDeclined,
+	BookingFinished,
 	BookingCanceled,
 	BookingRemoved
 ] as const;
@@ -113,6 +115,8 @@ class StatusRefused extends Domain.Rejection('StatusRefused', {
 	status: BookingStatus,
 	...Moment.fields
 }) {}
+export class NotStarted extends Domain.Rejection('NotStarted', { start: Schema.Int }) {}
+class AlreadyOver extends Domain.Rejection('AlreadyOver', { end: Schema.Int }) {}
 class ChangedMeanwhile extends Domain.Rejection('ChangedMeanwhile', {
 	booking: Booking,
 	changes: Schema.Array(FieldChange)
@@ -195,6 +199,14 @@ export class DeclineBooking extends Domain.Command('DeclineBooking', {
 	rejects: [BookingMissing, BookingMoved, StatusRefused]
 }) {}
 
+export class FinishBooking extends Domain.Command('FinishBooking', {
+	middleware: [ActingPerson],
+	input: address,
+	events: [BookingFinished],
+	rejects: [BookingMissing, BookingMoved, StatusRefused, NotStarted, AlreadyOver],
+	reply: { booking: Schema.NullOr(Booking) }
+}) {}
+
 export class CancelBooking extends Domain.Command('CancelBooking', {
 	middleware: [ActingPerson],
 	input: address,
@@ -270,6 +282,27 @@ const move = Effect.fn(function* (
 	return { booking: { ...next, status }, by: yield* acting };
 });
 
+const MINUTE = 60_000;
+
+export const finishing = ({ start, end }: Booking) => ({
+	from: start,
+	until: end,
+	early: new NotStarted({ start })
+});
+
+const edit = (
+	bookings: Bookings,
+	{ booking, by }: { readonly booking: Booking; readonly by: typeof Actor.Type }
+): Bookings => {
+	const found = bookings[booking.id];
+	if (!found) return bookings;
+	const changes = withChanges(found.changes, changedFields(found.booking, booking), {
+		by: by.name,
+		revision: booking.revision
+	});
+	return { ...bookings, [booking.id]: { ...found, booking, changes } };
+};
+
 const put =
 	(removed: boolean) =>
 	(
@@ -286,7 +319,7 @@ export class RoomCalendar extends Domain.Aggregate('RoomCalendar', {
 	id: Schema.String,
 	state: Bookings,
 	initial: {},
-	commands: [ConfirmBooking, DeclineBooking, CancelBooking, RemoveBooking],
+	commands: [ConfirmBooking, DeclineBooking, FinishBooking, CancelBooking, RemoveBooking],
 	events: [BookingSubmitted, BookingChanged, BookingArrived],
 	keyOf: ({ roomId }) => roomId,
 	decide: {
@@ -298,6 +331,15 @@ export class RoomCalendar extends Domain.Aggregate('RoomCalendar', {
 			Effect.map(move(bookings, at, 'requested', 'declined'), (moved) => [
 				new BookingDeclined({ ...moved, message })
 			]),
+		FinishBooking: Effect.fn(function* (bookings, at, { now }) {
+			const { booking, by } = yield* move(bookings, at, 'confirmed', 'confirmed');
+			const time = DateTime.toEpochMillis(now);
+			const { from, until, early } = finishing(booking);
+			if (time < from) return yield* early;
+			if (time >= until) return yield* new AlreadyOver({ end: until });
+			const end = Math.max(from + MINUTE, Math.floor(time / MINUTE) * MINUTE);
+			return end < until ? [new BookingFinished({ booking: { ...booking, end }, by })] : [];
+		}),
 		CancelBooking: (bookings, at) =>
 			Effect.map(move(bookings, at, 'confirmed', 'canceled'), (moved) => [
 				new BookingCanceled(moved)
@@ -309,23 +351,19 @@ export class RoomCalendar extends Domain.Aggregate('RoomCalendar', {
 	},
 	evolve: {
 		BookingSubmitted: put(false),
-		BookingChanged: (bookings, { booking, by }) => {
-			const found = bookings[booking.id];
-			if (!found) return bookings;
-			const changes = withChanges(found.changes, changedFields(found.booking, booking), {
-				by: by.name,
-				revision: booking.revision
-			});
-			return { ...bookings, [booking.id]: { ...found, booking, changes } };
-		},
+		BookingChanged: edit,
 		BookingArrived: (bookings, { booking, statusSet, changes }) => ({
 			...bookings,
 			[booking.id]: { booking, statusSet, removed: false, changes }
 		}),
 		BookingConfirmed: put(false),
 		BookingDeclined: put(false),
+		BookingFinished: edit,
 		BookingCanceled: put(false),
 		BookingRemoved: put(true)
+	},
+	reply: {
+		FinishBooking: (_, [finished]) => ({ booking: finished?.booking ?? null })
 	}
 }) {}
 

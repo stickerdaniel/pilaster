@@ -4,7 +4,7 @@ import * as Struct from 'effect/Struct';
 import { Available, HistoryEntry, PageSize } from '#repo/core';
 import { CursorRefused } from '#repo/source-domain';
 import { ActingPerson } from './acting.ts';
-import { Booking, BookingDetail, BookingStatus } from './booking.ts';
+import { Booking, BookingDetail, BookingStatus, NotStarted } from './booking.ts';
 import { Team } from './directory.ts';
 import { BookingIndex, DirectoryIndex } from './tables.ts';
 
@@ -13,7 +13,7 @@ export const BookingRow = Schema.Struct({
 	room: Schema.String,
 	person: Schema.String,
 	team: Schema.String,
-	available: Available(['Edit', 'Confirm', 'Decline', 'Cancel', 'Remove'])
+	available: Available(['Edit', 'Confirm', 'Decline', 'Cancel', 'Remove'], { Finish: NotStarted })
 });
 export type BookingRow = typeof BookingRow.Type;
 
@@ -92,6 +92,7 @@ export const HISTORY = {
 	BookingArrived: 'changed',
 	BookingConfirmed: 'confirmed',
 	BookingDeclined: 'declined',
+	BookingFinished: 'finished',
 	BookingCanceled: 'canceled',
 	BookingRemoved: 'removed'
 } as const;

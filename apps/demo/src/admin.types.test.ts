@@ -12,7 +12,7 @@ import { connect, type MappingOf } from '#repo/source-domain';
 import { ClippedText, Field } from '#repo/ui';
 import { ActingPerson } from './acting.ts';
 import { Booking, BookingCodes, ConfirmBooking, RemoveBooking } from './booking.ts';
-import { Bookings, Cancel, Confirm, Create, Decline, Edit, Remove } from './bookings/Bookings.ts';
+import { Bookings, Cancel, Confirm, Create, Decline, Edit, Finish, Remove } from './bookings/Bookings.ts';
 import { Demo } from './demo.ts';
 import { BookingApi as DemoApi } from './testing/booking-api.ts';
 import { Person, Room } from './directory.ts';
@@ -164,7 +164,7 @@ const PANEL = `const Some = Admin.Resource('Bookings', {
 	title: 'code',
 	create: Create,
 	update: Edit,
-	actions: [Confirm, Decline, Cancel]
+	actions: [Confirm, Decline, Finish, Cancel]
 });
 export const panel = Admin.Panel('Demo', {
 	serves: DemoApi,

@@ -23,7 +23,7 @@ export interface Row<R extends AnyResource> {
 const Value = Schema.NullOr(Schema.Union([Schema.String, Schema.Number, Schema.Boolean]));
 
 export const HistoryEntry = Schema.Struct({
-	title: Schema.String,
+	title: Schema.NullOr(Schema.String),
 	person: Schema.String,
 	message: Schema.NullOr(Schema.String),
 	changes: Schema.Array(Schema.Struct({ field: Schema.String, before: Value, after: Value })),

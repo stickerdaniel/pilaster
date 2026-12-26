@@ -185,7 +185,7 @@ export const recordPageOf = (kit: Kit) => {
 			h.p.class(cn('text-xs text-muted-foreground', space)).children(pastTime(at, now));
 		return h.div.class('min-w-0 flex-1 pt-0.5').children(
 			h.p.class('truncate font-medium').attr('title', person).children(person),
-			made.length === 0 && h.p.children(title),
+			(title !== null || made.length === 0) && h.p.children(title ?? 'Changed'),
 			made.map(({ field, title, from, to }) =>
 				h.p
 					.key(field)

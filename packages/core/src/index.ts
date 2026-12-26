@@ -57,6 +57,7 @@ export {
 	availableAlone,
 	AvailableIn,
 	availableOn,
+	nextChangeIn,
 	stateAvailability,
 	type ActionOf,
 	type Availability,

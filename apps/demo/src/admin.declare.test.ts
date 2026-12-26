@@ -7,7 +7,16 @@ import * as Admin from '#repo/core';
 import { connect } from '#repo/source-domain';
 import { ActingPerson } from './acting.ts';
 import { Booking, RemoveBooking } from './booking.ts';
-import { Bookings, Cancel, Confirm, Create, Decline, Edit, Remove } from './bookings/Bookings.ts';
+import {
+	Bookings,
+	Cancel,
+	Confirm,
+	Create,
+	Decline,
+	Edit,
+	Finish,
+	Remove
+} from './bookings/Bookings.ts';
 import { Demo } from './demo.ts';
 import { Room } from './directory.ts';
 import { BookingApi as DemoApi } from './testing/booking-api.ts';
@@ -66,7 +75,7 @@ class TotalClass extends Admin.Metric('Rooms', {
 const Rooms = Admin.Resource('Rooms', rooms);
 const WithoutRemove = Admin.Resource('Bookings', {
 	...bookings,
-	actions: [Confirm, Decline, Cancel]
+	actions: [Confirm, Decline, Finish, Cancel]
 });
 
 const roomAction = (command: typeof CloseRoom | typeof OpenRoom) =>
@@ -296,7 +305,7 @@ test.each<[string, () => unknown, string]>([
 					Admin.Resource('Bookings', {
 						...bookings,
 						create: no ? Create : undefined,
-						actions: [Confirm, Decline, Cancel, Remove]
+						actions: [Confirm, Decline, Finish, Cancel, Remove]
 					})
 				]
 			}),

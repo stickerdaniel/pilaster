@@ -278,9 +278,9 @@ test('the history holds no value from a time when the reader could not open the 
 					Option.getOrThrow(found).history.map(({ title, changes }) => [title, changes])
 				);
 			expect(yield* changesFor(gil)).toEqual([
-				['Updated', [{ field: 'note', before: 'on loan', after: 'back again' }]],
-				['Updated', []],
-				['Updated', []],
+				[null, [{ field: 'note', before: 'on loan', after: 'back again' }]],
+				[null, []],
+				[null, []],
 				['Created', []]
 			]);
 			expect(JSON.stringify(yield* changesFor(ada))).toContain('costs a fortune');
@@ -688,9 +688,9 @@ test('of two changes of one field the second is refused with the first, other fi
 			const { record, history } = Option.getOrThrow(yield* ada.tools.get('drill'));
 			expect(record).toMatchObject({ price: 30, note: 'sharp', name: 'Drill', revision: 4 });
 			expect(history.map(({ title, person, changes }) => [title, person, changes])).toEqual([
-				['Updated', 'Bo', [{ field: 'price', before: 50, after: 30 }]],
-				['Updated', 'Bo', [{ field: 'note', before: null, after: 'sharp' }]],
-				['Updated', 'Ada', [{ field: 'price', before: 40, after: 50 }]],
+				[null, 'Bo', [{ field: 'price', before: 50, after: 30 }]],
+				[null, 'Bo', [{ field: 'note', before: null, after: 'sharp' }]],
+				[null, 'Ada', [{ field: 'price', before: 40, after: 50 }]],
 				['Created', 'Ada', []]
 			]);
 		})

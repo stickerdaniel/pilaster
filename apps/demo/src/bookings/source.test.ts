@@ -255,6 +255,7 @@ test('the server says per person which actions are absent, and gives no reason',
 				Edit: { _tag: 'Open' },
 				Confirm: { _tag: 'Open' },
 				Decline: { _tag: 'Open' },
+				Finish: { _tag: 'Absent' },
 				Cancel: { _tag: 'Absent' },
 				Remove: { _tag: 'Open' }
 			});
@@ -285,10 +286,10 @@ test('a new owner reads no value and no message from the time before the booking
 			const reason = { field: 'reason', before: 'Handed over', after: 'Mine now' };
 			const own = yield* historyFor('6');
 			expect(own.map(({ title, message, changes }) => [title, message, changes])).toEqual([
-				['Changed', null, [reason]],
-				['Changed', null, []],
+				[null, null, [reason]],
+				[null, null, []],
 				['Declined', null, []],
-				['Changed', null, []],
+				[null, null, []],
 				['Requested', null, []]
 			]);
 			expect(own.map(({ person }) => person)).toEqual(
