@@ -56,12 +56,10 @@ const inNumbers = Locator.and(
 	Locator.inside(Locator.tag('main'), Locator.tag('li')),
 	Locator.not(Locator.inside(inParts, Locator.tag('li')))
 );
-const cardsOf = (session: Session) => [
-	...textsIn(session, inNumbers),
-	...textsIn(session, inParts)
-];
+const cardsOf = (session: Session, target = inNumbers) =>
+	textsIn(session, target).map((text) => text.replace(Held.help ?? '', ''));
 const cardOf = (session: Session, { title, by }: Admin.AnyMetric) => {
-	const texts = textsIn(session, by === undefined ? inNumbers : inParts);
+	const texts = cardsOf(session, by === undefined ? inNumbers : inParts);
 	const [text, ...more] = texts.filter((text) => text.startsWith(title));
 	expect(more, title).toEqual([]);
 	return text?.slice(title.length);

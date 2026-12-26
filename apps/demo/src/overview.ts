@@ -13,6 +13,7 @@ export class OpenRepairs extends Admin.Metric('OpenRepairs', { of: Repairs }) {}
 export class Held extends Admin.Metric('Held', {
 	of: Bookings,
 	title: 'Bookings held',
+	help: 'Confirmed bookings that ended in the chosen days.',
 	filters: { status: 'confirmed' },
 	period: 'end',
 	better: 'more'
