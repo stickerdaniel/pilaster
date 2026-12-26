@@ -1,0 +1,27 @@
+import { createServer } from 'node:http';
+import * as Domain from '@alchemy.run/domain';
+import * as NodeHttpServer from '@effect/platform-node/NodeHttpServer';
+import * as NodeRuntime from '@effect/platform-node/NodeRuntime';
+import * as Effect from 'effect/Effect';
+import * as HttpServer from 'effect/http/HttpServer';
+import * as Layer from 'effect/Layer';
+import { RecordStore } from 'admin-panel/domain';
+import { SignedInLive } from './session.ts';
+import { resources, Shop, ShopApi } from './shop.ts';
+
+const ShopLive = Shop.layer(resources.layer).pipe(
+	Layer.provide([Domain.InMemory, RecordStore.layerMemory]),
+	Layer.provideMerge(SignedInLive)
+);
+
+Layer.unwrap(Effect.map(ShopApi, ({ fetch }) => HttpServer.serve(fetch))).pipe(
+	Layer.provide(ShopLive),
+	Layer.provide(
+		NodeHttpServer.layer(createServer, {
+			host: '127.0.0.1',
+			port: Number(process.env['PORT'] ?? 3000)
+		})
+	),
+	Layer.launch,
+	NodeRuntime.runMain
+);

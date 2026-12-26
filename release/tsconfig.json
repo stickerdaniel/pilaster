@@ -1,0 +1,17 @@
+{
+	"extends": "../tsconfig.base.json",
+	"compilerOptions": {
+		"noEmit": false,
+		"rootDir": "../packages",
+		"allowImportingTsExtensions": false,
+		"rewriteRelativeImportExtensions": true
+	},
+	"include": [
+		"../packages/core/src",
+		"../packages/components/src",
+		"../packages/fields/src",
+		"../packages/ui/src",
+		"../packages/source-domain/src"
+	],
+	"exclude": ["../**/*.test.ts", "../**/testing/**"]
+}
