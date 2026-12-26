@@ -9,6 +9,7 @@ const WEBSITE = 'https://northwharf.example';
 export const websiteOf = (path: string) => `${WEBSITE}/${path}`;
 
 const EVERY_ROOM = 'every';
+export const linksOfRoom = (roomId: string) => `room-${roomId}`;
 
 const KeyHash = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
 
@@ -52,7 +53,7 @@ export class CalendarLinks extends Domain.Aggregate('CalendarLinks', {
 
 export class RoomLink extends Domain.Decision(LinkRoom, {
 	reads: { room: RoomRecord, links: CalendarLinks },
-	keyOf: ({ roomId }) => ({ room: roomId, links: roomId }),
+	keyOf: ({ roomId }) => ({ room: roomId, links: linksOfRoom(roomId) }),
 	decide: Effect.fn(function* ({ room, links }, { keyHash }) {
 		if (!room.state) return yield* new RoomMissing();
 		return [links.record(yield* made(keyHash))];

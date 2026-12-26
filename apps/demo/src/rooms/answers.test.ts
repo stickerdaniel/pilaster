@@ -10,7 +10,7 @@ import { expect, test, vi } from 'vitest';
 import { RecordStore } from '#repo/source-domain';
 import { startPostgres } from '#repo/source-domain/testing/postgres';
 import { CurrentPerson } from '../acting.ts';
-import { CalendarLinkMade, CalendarLinks, LinkRoom } from '../calendar-link.ts';
+import { CalendarLinkMade, CalendarLinks, LinkRoom, linksOfRoom } from '../calendar-link.ts';
 import { Demo, DemoHandlers } from '../demo.ts';
 import { generateFixtures } from '../fixtures.ts';
 import { RoomAdded, RoomRecord } from '../room.ts';
@@ -146,9 +146,9 @@ test('a run stores the hash of the key and answers without the key', () => {
 			Story.given(RoomRecord.ref(room.id), new RoomAdded({ room, by })),
 			Story.provide(CurrentPerson, { ...by, role: 'office', teamIds: [] }),
 			Story.when(new LinkRoom({ roomId: room.id, keyHash })),
-			Story.then(CalendarLinks.ref(room.id), new CalendarLinkMade({ keyHash, by })),
+			Story.then(CalendarLinks.ref(linksOfRoom(room.id)), new CalendarLinkMade({ keyHash, by })),
 			Story.replied({ feed: 'https://northwharf.example/calendar/rooms' }),
-			Story.state(CalendarLinks.ref(room.id), [keyHash])
+			Story.state(CalendarLinks.ref(linksOfRoom(room.id)), [keyHash])
 		)
 	);
 });
