@@ -24,6 +24,7 @@ export {
 	DoorOpenIcon,
 	Icon,
 	LogOutIcon,
+	MapPinIcon,
 	PanelLeftIcon,
 	PencilIcon,
 	PlusIcon,
