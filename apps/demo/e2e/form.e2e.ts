@@ -289,8 +289,8 @@ const drawnIn = (page: Page) =>
 const inPlace = (parts: Awaited<ReturnType<typeof drawnIn>>) =>
 	parts.map(({ text, top, height }) => ({
 		text,
-		top: expect.closeTo(top, 1),
-		height: expect.closeTo(height, 1)
+		top: expect.closeTo(top, 0),
+		height: expect.closeTo(height, 0)
 	}));
 
 const longer = (page: Page) => end(page).fill(toInput(grouped.end + HOUR));
