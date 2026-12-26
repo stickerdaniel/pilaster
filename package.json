@@ -16,7 +16,7 @@
 		"knip": "knip",
 		"test": "vitest --run --exclude 'scratch/**'",
 		"e2e": "bun run --cwd apps/demo e2e",
-		"check": "bun run --parallel format:check lint types knip test e2e"
+		"check": "bun run --parallel --no-exit-on-error format:check lint types knip test e2e"
 	},
 	"packageManager": "bun@1.4.5",
 	"engines": {
