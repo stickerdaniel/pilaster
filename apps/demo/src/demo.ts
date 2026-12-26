@@ -14,7 +14,7 @@ import {
 	BookingEdit,
 	BookingSubmission,
 	BookingSubmitted,
-	CodeClaimed,
+	CodesImported,
 	EVERY_CODE,
 	RoomCalendar,
 	type Booking
@@ -85,7 +85,7 @@ const DAY = 24 * 3_600_000;
 
 type Actor = Pick<Person, 'id' | 'name'>;
 
-const eventsOf = (booking: Booking, requester: Actor, by: Actor) => {
+const eventsOf = (booking: Booking, requester: Actor, by: Actor, until: number) => {
 	const requested = { ...booking, status: 'requested' } as const;
 	const confirmed = { ...booking, status: 'confirmed' } as const;
 	return [
@@ -103,11 +103,14 @@ const eventsOf = (booking: Booking, requester: Actor, by: Actor) => {
 		}[booking.status]
 	].map((event, step) => ({
 		event,
-		at: DateTime.makeUnsafe(booking.start - 60 * DAY + step * (DAY / 4))
+		at: DateTime.makeUnsafe(Math.min(booking.start - 60 * DAY + step * (DAY / 4), until))
 	}));
 };
 
-export const bookingHistory = ({ bookings, persons }: Pick<FixtureSet, 'bookings' | 'persons'>) => {
+export const bookingHistory = (
+	{ bookings, persons }: Pick<FixtureSet, 'bookings' | 'persons'>,
+	until = Infinity
+) => {
 	const actors = persons.map(({ id, name }) => ({ id, name }));
 	const nobody = { id: '', name: '' };
 	return Map.groupBy(
@@ -115,14 +118,15 @@ export const bookingHistory = ({ bookings, persons }: Pick<FixtureSet, 'bookings
 			eventsOf(
 				booking,
 				actors.find(({ id }) => id === booking.personId) ?? nobody,
-				actors[(index * 7) % actors.length] ?? nobody
+				actors[(index * 7) % actors.length] ?? nobody,
+				until
 			)
 		),
 		({ event }) => event.booking.roomId
 	);
 };
 
-export const seed = (set: FixtureSet) =>
+export const load = (set: FixtureSet, until = Infinity) =>
 	Effect.gen(function* () {
 		const [calendars, codes, rooms, repairs, teams, persons] = yield* Effect.all([
 			RoomCalendar,
@@ -133,17 +137,21 @@ export const seed = (set: FixtureSet) =>
 			PersonRecord
 		]);
 		const once = { commandId: 'seed' };
+		const together = { concurrency: 'unbounded' } as const;
 		const { id = '', name = '' } = set.persons[0] ?? {};
 		const founder = { id, name };
-		const directory = yield* Effect.all([
-			...set.rooms.map((room) =>
-				rooms.import(room.id, [new RoomAdded({ room, by: founder })], once)
-			),
-			...set.teams.map((team) => teams.import(team.id, [new TeamAdded({ team })], once)),
-			...set.persons.map((person) => persons.import(person.id, [new PersonAdded({ person })], once))
-		]);
-		yield* Effect.forEach(directory, (receipt) => DirectoryIndex.caughtUp(receipt));
-		yield* Effect.forEach(directory, (receipt) => Rooms.projection.caughtUp(receipt));
+		const directory = yield* Effect.all(
+			[
+				...set.rooms.map((room) =>
+					rooms.import(room.id, [new RoomAdded({ room, by: founder })], once)
+				),
+				...set.teams.map((team) => teams.import(team.id, [new TeamAdded({ team })], once)),
+				...set.persons.map((person) =>
+					persons.import(person.id, [new PersonAdded({ person })], once)
+				)
+			],
+			together
+		);
 		const reported = yield* Effect.forEach(
 			set.repairs,
 			(record) => {
@@ -154,22 +162,38 @@ export const seed = (set: FixtureSet) =>
 				const archived = new RepairRecord.Archived({ record, by: founder });
 				return repairs.import(record.id, record.archived ? [created, archived] : [created], once);
 			},
-			{ concurrency: 'unbounded' }
+			together
 		);
-		yield* Effect.forEach(reported, (receipt) => Repairs.projection.caughtUp(receipt));
 		yield* codes.import(
 			EVERY_CODE,
-			set.bookings.map(({ id, code }) => new CodeClaimed({ code, bookingId: id })),
+			[
+				new CodesImported({
+					codes: Object.fromEntries(set.bookings.map(({ id, code }) => [code, id]))
+				})
+			],
 			once
 		);
+		const booked = yield* Effect.forEach(
+			bookingHistory(set, until),
+			([roomId, events]) => calendars.import(roomId, events, once),
+			together
+		);
+		return { directory, reported, booked };
+	});
+
+export const seed = (set: FixtureSet) =>
+	Effect.gen(function* () {
+		const { directory, reported, booked } = yield* load(set);
+		yield* Effect.forEach(directory, (receipt) => DirectoryIndex.caughtUp(receipt));
+		yield* Effect.forEach(directory, (receipt) => Rooms.projection.caughtUp(receipt));
+		yield* Effect.forEach(reported, (receipt) => Repairs.projection.caughtUp(receipt));
 		const details = yield* BookingDetail;
 		yield* Effect.forEach(
-			bookingHistory(set),
-			Effect.fnUntraced(function* ([roomId, events]) {
-				const receipt = yield* calendars.import(roomId, events, once);
+			booked,
+			Effect.fnUntraced(function* (receipt) {
 				yield* BookingIndex.caughtUp(receipt);
-				yield* Effect.forEach(events, ({ event }, index) =>
-					details.get(event.booking.id, { atLeast: { stream: receipt.stream, version: index + 1 } })
+				yield* Effect.forEach(receipt.events, ({ booking }, index) =>
+					details.get(booking.id, { atLeast: { stream: receipt.stream, version: index + 1 } })
 				);
 			}),
 			{ concurrency: 'unbounded' }

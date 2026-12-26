@@ -104,9 +104,13 @@ const editable = {
 	reason: Reason
 };
 
-export class CodeClaimed extends Domain.Event('CodeClaimed', {
+class CodeClaimed extends Domain.Event('CodeClaimed', {
 	code: Schema.String,
 	bookingId: Schema.String
+}) {}
+
+export class CodesImported extends Domain.Event('CodesImported', {
+	codes: Schema.Record(Schema.String, Schema.String)
 }) {}
 
 export class SubmitBooking extends Domain.Command('SubmitBooking', {
@@ -287,9 +291,10 @@ export class BookingCodes extends Domain.Aggregate('BookingCodes', {
 	id: Schema.String,
 	state: Schema.Record(Schema.String, Schema.String),
 	initial: {},
-	events: [CodeClaimed],
+	events: [CodeClaimed, CodesImported],
 	evolve: {
-		CodeClaimed: (codes, { code, bookingId }) => ({ ...codes, [code]: bookingId })
+		CodeClaimed: (codes, { code, bookingId }) => ({ ...codes, [code]: bookingId }),
+		CodesImported: (codes, imported) => ({ ...codes, ...imported.codes })
 	}
 }) {}
 

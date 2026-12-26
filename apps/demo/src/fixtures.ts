@@ -269,3 +269,10 @@ export const threeBookings = (set: FixtureSet): FixtureSet => ({
 	...set,
 	bookings: set.bookings.slice(0, 3)
 });
+
+export const SET_NAMES = ['few', 'S', 'L'] as const;
+
+export const generateSet = (name: (typeof SET_NAMES)[number], reference: number) =>
+	Effect.map(generateFixtures(reference, name === 'L' ? 37_000 : 1000), ({ set }) =>
+		name === 'few' ? { ...threeBookings(set), repairs: set.repairs.slice(0, 3) } : set
+	);
