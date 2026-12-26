@@ -115,7 +115,7 @@ for (const [person, resource, width] of [
 		await expect(page.locator('tbody tr[aria-hidden]')).toHaveCount(25);
 		const before = await places();
 		answer();
-		await expect(page.locator('tbody a')).toHaveCount(25);
+		await expect(page.locator('tbody [data-row-link]')).toHaveCount(25);
 		expect(await places()).toEqual(before);
 		expect(before.find(([tag]) => tag === 'TR')?.[4]).toBe(49);
 	});

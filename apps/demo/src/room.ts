@@ -187,7 +187,7 @@ export const RoomRules = Records.Rules({
 });
 
 class RoomExists extends Domain.Rejection('RoomExists') {}
-class RoomMissing extends Domain.Rejection('RoomMissing') {}
+export class RoomMissing extends Domain.Rejection('RoomMissing') {}
 class RoomIsClosed extends Domain.Rejection('RoomIsClosed') {}
 class IntercomRings extends Domain.Rejection('IntercomRings') {}
 

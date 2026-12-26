@@ -1,6 +1,7 @@
 import * as Admin from '#repo/core';
-import { MayChangeRooms, MayOpenRooms } from '../acting.ts';
+import { MayChangeRooms, MayListBookings, MayOpenRooms } from '../acting.ts';
 import { Bookings } from '../bookings/Bookings.ts';
+import { LinkEveryRoom, LinkRoom, websiteOf } from '../calendar-link.ts';
 import { Records } from '../records.ts';
 import { Repairs } from '../repairs/Repairs.ts';
 import {
@@ -57,6 +58,39 @@ class Close extends Admin.Action('Close', {
 			text: () => 'The intercom rings in this room. Move it first, then untick Intercom.'
 		}
 	}
+}) {}
+
+const calendar = {
+	right: MayListBookings,
+	title: 'Calendar link',
+	submit: 'Make the link'
+};
+
+const addressIn = (feed: string, key: string) => ({ Address: `${feed}/${key}.ics` });
+
+class LinkCalendar extends Admin.Action('LinkCalendar', {
+	...calendar,
+	command: LinkRoom,
+	on: Room,
+	given: { roomId: 'id', keyHash: Admin.NewKey },
+	text: ({ name }) => `Anyone with the link sees the bookings of ${name}, without signing in.`,
+	answer: ({ feed }, key) => ({
+		text: 'Add this address to a calendar app. The bookings of the room then show up there. Copy it now, it is shown only once.',
+		values: addressIn(feed, key)
+	}),
+	refusals: { RoomMissing: missing }
+}) {}
+
+class LinkCalendars extends Admin.Action('LinkCalendars', {
+	...calendar,
+	command: LinkEveryRoom,
+	given: { keyHash: Admin.NewKey },
+	text: () => 'Anyone with the link sees the bookings of every room, without signing in.',
+	answer: ({ feed }, key) => ({
+		title: 'Calendar link of all rooms',
+		text: 'Add this address to a calendar app. The bookings of every room then show up there. Copy it now, it is shown only once.',
+		values: addressIn(feed, key)
+	})
 }) {}
 
 export class Rooms extends Records.Resource('Rooms', {
@@ -123,5 +157,9 @@ export class Rooms extends Records.Resource('Rooms', {
 	],
 	create: Create,
 	update: Edit,
-	actions: [Close]
+	links: [
+		{ title: 'Room on the website', href: ({ id }) => websiteOf(`rooms/${id}`) },
+		{ title: 'Website', href: websiteOf('rooms') }
+	],
+	actions: [LinkCalendar, LinkCalendars, Close]
 }) {}

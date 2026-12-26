@@ -91,7 +91,7 @@ test('every person has every screen of each resource in every state', () => {
 	const count = (resource: string) =>
 		cases.filter(({ case: asked }) => asked.resource === resource).length / 3;
 	expect(count('Bookings')).toBe(1 + 4 + 5 * (2 + 6 * 2));
-	expect(count('Rooms')).toBe(1 + 2 + 3 * (2 + 2 * 2));
+	expect(count('Rooms')).toBe(1 + 2 * 2 + 3 * (2 + 3 * 2));
 	expect(count('Repairs')).toBe(1 + 2 + 2 * (2 + 2 * 2));
 	expect(count('Locations')).toBe(1 + 2 + 2 * (2 + 2 * 2));
 	const { clean, counts } = compare({ old: asJson(cases), new: asJson(cases.toReversed()) });
@@ -131,6 +131,41 @@ test('rules for rows and fields decide what a person gets of a record', () => {
 	]);
 });
 
+test('the screens of a room name its links with their targets and what an action answers with', () => {
+	const at = { resource: 'Rooms', person: 'Office' } as const;
+	const list = caseWith({ ...at, operation: 'list' });
+	const page = caseWith({ ...at, operation: 'detail', state: 'open' });
+	const target = (path: string) => `https://northwharf.example/${path}`;
+	const one = { title: 'Room on the website', href: target('rooms/1'), opens: 'newTab' } as const;
+	const every = { title: 'Website', href: target('rooms'), opens: 'newTab' };
+	expect([screenOf(list).links, screenOf(page).links]).toEqual([[every], [one]]);
+	expect(screenOf(page).actions.map(({ name, answers }) => [name, answers])).toEqual([
+		['Edit', 'message'],
+		['LinkCalendar', 'modal'],
+		['Close', 'message']
+	]);
+	const run = caseWith({
+		...at,
+		operation: 'action',
+		name: 'LinkCalendar',
+		state: 'open',
+		sent: true
+	});
+	expect(answerOf(run)).toMatchObject({ response: { kind: 'modal' }, changed: [] });
+
+	const elsewhere = { ...screenOf(page), links: [{ ...one, href: target('rooms/2') }] };
+	const without = { ...screenOf(page), links: [] };
+	const quiet = withAction(screenOf(page), 'LinkCalendar', { answers: 'message' });
+	const found = [elsewhere, without, quiet].flatMap((wrong) =>
+		foundIn(cases, planted(page, wrong))
+	);
+	expect(found.map(({ place, values }) => [place, ...values])).toEqual([
+		['link Room on the website, target', target('rooms/1'), target('rooms/2')],
+		['link Room on the website', 'offered', 'absent'],
+		['action LinkCalendar, answers with', 'modal', 'message']
+	]);
+});
+
 test('a field that the server holds back is on no screen of the record', async () => {
 	const held = await Effect.runPromise(
 		demoCases({ persons: justOffice, commands: false, withheld: ['capacity'] })
@@ -146,6 +181,7 @@ test('a field that the server holds back is on no screen of the record', async (
 		'list',
 		'detail',
 		'update',
+		'action',
 		'action'
 	]);
 	expect(shown).toEqual([]);

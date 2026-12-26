@@ -158,6 +158,7 @@ const RARE_BOOKINGS = [10, 200, 400];
 const MEMBERS = 3;
 const RECEPTION = 10;
 const PORTERS = 13;
+const CARETAKERS = 26;
 const REVISIONS = { requested: 1, confirmed: 2, declined: 2, canceled: 3 } as const;
 const STATUSES: BookingStatus[] = [
 	'confirmed',
@@ -273,6 +274,7 @@ const teamIdsOf = (id: string, index: number) => {
 
 const roleOf = (number: number) => {
 	if (number % MEMBERS === 0) return 'member';
+	if (number % CARETAKERS === 0) return 'caretaker';
 	if (number % PORTERS === 0) return 'porter';
 	return number % RECEPTION === 0 ? 'reception' : 'office';
 };

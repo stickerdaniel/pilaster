@@ -205,7 +205,9 @@ export const demoCases = ({
 							sent: sent({ name: 'Dune Workshop', capacity: 4, icom: false, rate: null, notes: '' })
 						},
 						Edit: { sent: sent({ capacity: 10 }) },
-						Close: { sent: sent({}) }
+						Close: { sent: sent({}) },
+						LinkCalendar: { sent: sent({}) },
+						LinkCalendars: { sent: sent({}) }
 					}
 				},
 				Repairs: {
