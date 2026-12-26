@@ -1,10 +1,17 @@
 import * as Admin from '#repo/core';
 import { MayChangeRooms, MayOpenRooms } from '../acting.ts';
 import { Bookings } from '../bookings/Bookings.ts';
-import { Room } from '../directory.ts';
 import { Records } from '../records.ts';
 import { Repairs } from '../repairs/Repairs.ts';
-import { AddRoom, blocksClosing, ChangeRoom, CloseRoom, RoomRecord, RoomRules } from '../room.ts';
+import {
+	AddRoom,
+	blocksClosing,
+	ChangeRoom,
+	CloseRoom,
+	Room,
+	RoomRecord,
+	RoomRules
+} from '../room.ts';
 
 const missing = { text: () => 'This room is no longer available to you.' };
 
@@ -24,6 +31,7 @@ class Edit extends Admin.Action('Edit', {
 	title: 'Edit',
 	submit: 'Save',
 	given: { roomId: 'id' },
+	shows: ['slot'],
 	saves: ({ room }) => room,
 	refusals: { RoomMissing: missing }
 }) {}
@@ -61,10 +69,35 @@ export class Rooms extends Records.Resource('Rooms', {
 	right: MayOpenRooms,
 	title: 'name',
 	search: ['name', 'title', 'description'],
-	filters: ['icom', 'status'],
+	filters: ['type', 'icom', 'status'],
 	sorts: ['name', 'capacity', 'rate'],
-	list: ['name', 'capacity', 'icom', 'rate', 'status'],
-	detail: ['name', 'status', 'capacity', 'icom', 'rate', 'title', 'description', 'notes', 'id'],
+	list: ['name', 'capacity', 'icom', 'rate', 'type', 'longestBooking', 'status'],
+	detail: [
+		'name',
+		'status',
+		'capacity',
+		'type',
+		'craft',
+		'locationId',
+		'icom',
+		'rate',
+		'priceFactor',
+		'title',
+		'description',
+		'equipment',
+		'notes',
+		'bookable',
+		'shortestBooking',
+		'longestBooking',
+		'slot',
+		'notice',
+		'pause',
+		'opensAt',
+		'closesAt',
+		'needsConfirmation',
+		'confirmFrom',
+		'id'
+	],
 	lists: [
 		{ of: () => Bookings, through: 'roomId' },
 		{ of: () => Repairs, through: 'roomId' }

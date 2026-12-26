@@ -56,7 +56,7 @@ for (const viewport of SIZES)
 			const demo = await start(few);
 			await open(page, demo, { path: EDIT });
 			await firstFocus(page);
-			await expect(page.getByRole('toolbar')).toHaveCount(2);
+			await expect(page.getByRole('toolbar')).toHaveCount(4);
 			await tabTo(text(page, 'Title (English)'));
 			await page.keyboard.press('ControlOrMeta+A');
 			await page.keyboard.type('Studio');
@@ -78,16 +78,16 @@ for (const viewport of SIZES)
 				title: { en: 'Studio', de: '' },
 				description: { en: 'Bring a lamp.', de: 'Bringt eine Lampe mit.' }
 			});
-			await expect(page.getByRole('definition').filter({ hasText: 'Studio' })).toContainText(
-				'Missing'
-			);
+			await expect(
+				page.getByRole('definition').filter({ hasText: /^English\s*Studio/ })
+			).toContainText('Missing');
 		});
 
 		test('a refusal in either language has the focus at its input', async ({ page, start }) => {
 			await open(page, await start(few), { path: EDIT });
 			await firstFocus(page);
 			const german = text(page, 'Description (German, optional)');
-			await expect(page.getByRole('toolbar')).toHaveCount(2);
+			await expect(page.getByRole('toolbar')).toHaveCount(4);
 			await german.fill('x'.repeat(2001));
 			await button(page, 'Save').click();
 			await expect(german).toBeFocused();
@@ -124,7 +124,7 @@ for (const viewport of SIZES)
 
 		test('nothing moves when a badge or a count appears', async ({ page, start }) => {
 			await open(page, await start(few), { path: '/rooms/new' });
-			await expect(page.getByRole('toolbar')).toHaveCount(2);
+			await expect(page.getByRole('toolbar')).toHaveCount(4);
 			const before = await placesIn(page);
 			await text(page, 'Title (English, optional)').fill('Studio');
 			await text(page, 'Description (German, optional)').fill('Ein Raum.');
@@ -190,7 +190,7 @@ test('Undo takes back a change in its own language and keeps the one in the othe
 }) => {
 	await open(page, await start(few), { path: EDIT });
 	await firstFocus(page);
-	await expect(page.getByRole('toolbar')).toHaveCount(2);
+	await expect(page.getByRole('toolbar')).toHaveCount(4);
 	const english = text(page, 'Description (English, optional)');
 	const german = text(page, 'Description (German, optional)');
 	const before = await english.innerText();

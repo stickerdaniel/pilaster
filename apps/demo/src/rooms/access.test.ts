@@ -4,9 +4,9 @@ import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { afterEach, expect, test, vi } from 'vitest';
 import { ActingPerson, MayOpenRooms } from '../acting.ts';
-import type { Room } from '../directory.ts';
 import { generateFixtures, persons } from '../fixtures.ts';
 import { button, surface, visit } from '../testing/app.ts';
+import type { Room } from '../room.ts';
 import { startDemo } from '../testing/server.ts';
 import { Rooms } from './Rooms.ts';
 

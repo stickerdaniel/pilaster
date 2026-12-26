@@ -7,7 +7,7 @@ import { test, vi } from 'vitest';
 import * as Admin from '#repo/core';
 import { ActingPerson, MayChangeRooms } from '../acting.ts';
 import '../admin.ts';
-import { Room } from '../directory.ts';
+import { Room } from '../room.ts';
 import { generateFixtures } from '../fixtures.ts';
 import { startDemo } from '../testing/server.ts';
 import { Rooms } from './Rooms.ts';

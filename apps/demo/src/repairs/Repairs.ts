@@ -1,8 +1,8 @@
 import * as Schema from 'effect/Schema';
 import { refersTo } from '#repo/core';
 import { MayOpenRooms } from '../acting.ts';
-import { Room } from '../directory.ts';
 import { Records } from '../records.ts';
+import { Room } from '../room.ts';
 
 const Repair = Schema.Struct({
 	id: Schema.String.annotate({ title: 'ID', admin: { as: 'id' } }),

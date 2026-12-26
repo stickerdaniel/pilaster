@@ -15,7 +15,8 @@ import { Booking, BookingCodes, ConfirmBooking, RemoveBooking, SubmitBooking } f
 import { Bookings, Cancel, Confirm, Create, Decline, Edit, Finish, Remove } from './bookings/Bookings.ts';
 import { Demo } from './demo.ts';
 import { BookingApi as DemoApi } from './testing/booking-api.ts';
-import { Person, Room } from './directory.ts';
+import { Person } from './directory.ts';
+import { Room } from './room.ts';
 
 class MayManage extends RpcMiddleware.Service<MayManage>()('Demo/MayManage') {}
 class CloseRoom extends Domain.Command('CloseRoom', {

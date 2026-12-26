@@ -18,10 +18,9 @@ import {
 	type Booking
 } from '../booking.ts';
 import { Demo, DemoHandlers } from '../demo.ts';
-import { RoomAdded } from '../directory.ts';
 import { generateFixtures } from '../fixtures.ts';
 import { BookingList, BookingRecord, type BookingDetails } from '../queries.ts';
-import { RoomRecord } from '../room.ts';
+import { RoomAdded, RoomRecord } from '../room.ts';
 import { BookingIndexGate, Tables } from '../tables.ts';
 import { button, surface, visit } from '../testing/app.ts';
 import { startDemo } from '../testing/server.ts';

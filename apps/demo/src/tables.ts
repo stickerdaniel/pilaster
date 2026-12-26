@@ -7,19 +7,8 @@ import * as Schema from 'effect/Schema';
 import type { RecordSchema } from '#repo/core';
 import { openTable } from '#repo/source-domain';
 import { Booking, bookingEvents, RoomCalendar } from './booking.ts';
-import {
-	Person,
-	PersonAdded,
-	PersonRecord,
-	Room,
-	RoomAdded,
-	RoomChanged,
-	RoomClosed,
-	Team,
-	TeamAdded,
-	TeamRecord
-} from './directory.ts';
-import { RoomRecord } from './room.ts';
+import { Person, PersonAdded, PersonRecord, Team, TeamAdded, TeamRecord } from './directory.ts';
+import { Room, RoomAdded, RoomChanged, RoomClosed, RoomRecord } from './room.ts';
 
 const named = <S extends RecordSchema>(name: string, schema: S) =>
 	openTable({ name, schema, search: ['name'], filters: [], sorts: [] });

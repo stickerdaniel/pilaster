@@ -26,18 +26,11 @@ import {
 	shardOf,
 	type Booking
 } from './booking.ts';
-import {
-	PersonAdded,
-	PersonRecord,
-	RoomAdded,
-	TeamAdded,
-	TeamRecord,
-	type Person
-} from './directory.ts';
+import { PersonAdded, PersonRecord, TeamAdded, TeamRecord, type Person } from './directory.ts';
 import type { FixtureSet } from './fixtures.ts';
 import { LocationRecord, Locations } from './locations/Locations.ts';
 import { RepairRecord, Repairs } from './repairs/Repairs.ts';
-import { RoomRecord } from './room.ts';
+import { RoomAdded, RoomAddition, RoomEdit, RoomRecord } from './room.ts';
 import { Rooms } from './rooms/Rooms.ts';
 import {
 	BookingActions,
@@ -72,6 +65,8 @@ export class Demo extends Domain.Model('Demo', {
 	decisions: [
 		BookingSubmission,
 		BookingEdit,
+		RoomAddition,
+		RoomEdit,
 		...RepairRecord.decisions,
 		...LocationRecord.decisions
 	],
