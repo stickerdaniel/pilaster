@@ -34,11 +34,13 @@ const readsWith = <R extends Admin.Right>(right: R) => {
 
 const open = { right: MayOpenRooms, reads: readsWith(MayOpenRooms), title: 'name' } as const;
 const things = { ...open, schema: Thing };
+const group = 'Along the road';
 
 class Shops extends Admin.Resource('Shops', things) {}
-class Trees extends Admin.Resource('Trees', things) {}
+class Trees extends Admin.Resource('Trees', { ...things, group }) {}
 class Lamps extends Admin.Resource('Lamps', {
 	...things,
+	group,
 	right: MayChangeRooms,
 	reads: readsWith(MayChangeRooms)
 }) {}

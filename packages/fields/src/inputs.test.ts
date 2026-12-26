@@ -16,7 +16,7 @@ const fill = Effect.fn(function* (
 	options: {
 		readonly drafts?: Readonly<Record<string, string>>;
 		readonly label?: string;
-		readonly look?: 'open' | 'readOnly' | 'busy' | 'error';
+		readonly look?: 'open' | 'readOnly' | 'busy' | 'help' | 'error';
 		readonly fails?: () => boolean;
 		readonly slow?: boolean;
 		readonly refused?: boolean;
@@ -240,6 +240,23 @@ test('an error stands at its input and names it for a screen reader', () =>
 				const form = yield* fill(id, { drafts: { authorId: '1' }, look: 'error' });
 				yield* form.expect(HtmlLocator.role('alert')).toHaveText(/^Check the /);
 				yield* form.expect(Locator.attr('aria-invalid', 'true')).toExist();
+			}
+		})
+	));
+
+test('a help text stands below its input, and a screen reader reads it with the input', () =>
+	run(
+		Effect.gen(function* () {
+			for (const id of Object.keys(fields).filter((id) => id !== 'changedAt')) {
+				const form = yield* fill(id, { drafts: { authorId: '1' }, look: 'help' });
+				const note = form.root.get(shown('About the '));
+				const read = new RegExp(`(^| )${note.attrs?.['id']}( |$)`);
+				const input = Locator.attr('aria-describedby', read);
+				yield* form.expect(input).toExist();
+				const order = form.root.all(Locator.attr('id')).map(({ attrs }) => attrs?.['id']);
+				expect(order.indexOf(note.attrs?.['id'])).toBeGreaterThan(
+					order.indexOf(form.root.get(input).attrs?.['id'])
+				);
 			}
 		})
 	));
