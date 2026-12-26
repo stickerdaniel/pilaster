@@ -1,5 +1,5 @@
 import { ClippedText, Select } from '#repo/components';
-import { labelOf, pluralOf, type Field } from '#repo/core';
+import { labelOf, pluralOf, type Field } from '#repo/core/internal';
 import { ANY, SelectInput, TextSkeleton } from './parts.ts';
 import type { FieldType } from './type.ts';
 

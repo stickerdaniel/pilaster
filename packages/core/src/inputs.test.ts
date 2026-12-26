@@ -2,7 +2,7 @@ import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import { expect, test } from 'vitest';
-import * as Admin from './index.ts';
+import * as Admin from './internal.ts';
 import { command, MayEnter } from './testing/loans.ts';
 
 const Tool = Schema.Struct({

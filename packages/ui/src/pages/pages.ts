@@ -6,8 +6,8 @@ import {
 	type AnyResource,
 	type Right,
 	type SourceOf
-} from '#repo/core';
-import { bindFields, type DrawsAll, type FieldTypes } from '#repo/fields';
+} from '#repo/core/internal';
+import { bindFields, type DrawsAll, type FieldTypes } from '#repo/fields/internal';
 import { once } from '../on-demand.ts';
 import { servicesOf } from '../resource/resource-queries.ts';
 import { SignedInApp, SignOut } from '../session/gate.ts';

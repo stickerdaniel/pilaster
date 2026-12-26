@@ -5,7 +5,7 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Record from 'effect/Record';
 import * as Schedule from 'effect/Schedule';
-import { refuse, shownIn, spread, textsOf, type RecordSchema } from '#repo/core';
+import { refuse, shownIn, spread, textsOf, type RecordSchema } from '#repo/core/internal';
 import { kindOf } from './flat.ts';
 import { cellOf, pagesIn, type Cell, type CursorRefused } from './paging.ts';
 

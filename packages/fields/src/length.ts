@@ -1,4 +1,4 @@
-import type { Unit } from '#repo/core';
+import type { Unit } from '#repo/core/internal';
 
 interface Measure {
 	readonly unit: Unit;

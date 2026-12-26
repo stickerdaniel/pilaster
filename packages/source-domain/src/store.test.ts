@@ -5,7 +5,7 @@ import * as Layer from 'effect/Layer';
 import * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import type { RecordSchema } from '#repo/core';
+import type { RecordSchema } from '#repo/core/internal';
 import { RecordStore, type Selection, type TableShape } from './store.ts';
 import { startPostgres } from './testing/postgres.ts';
 

@@ -1,6 +1,6 @@
 import * as Schema from 'effect/Schema';
 import { expect, test } from 'vitest';
-import { checksOf, unfitIn } from './index.ts';
+import { checksOf, unfitIn } from './internal.ts';
 
 const values = { from: 9, to: 3 };
 const Span = Schema.Struct({ from: Schema.Int, to: Schema.Int });

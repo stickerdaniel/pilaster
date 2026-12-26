@@ -4,7 +4,7 @@ import * as Equal from 'effect/Equal';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
-import { responseKindOf } from '#repo/core';
+import { responseKindOf } from '#repo/core/internal';
 import type {
 	AnyAction,
 	AnyResource,
@@ -22,7 +22,7 @@ import type {
 	Row,
 	Source,
 	Tally
-} from '#repo/core';
+} from '#repo/core/internal';
 import type { AnyFailure, Connection, Seen } from './connect.ts';
 
 type Reads<R extends AnyResource> = R['reads'];

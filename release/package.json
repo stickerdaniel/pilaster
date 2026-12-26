@@ -18,6 +18,7 @@
 		"./domain/postgres": "./dist/source-domain/src/postgres.js"
 	},
 	"imports": {
+		"#repo/*/internal": "./dist/*/src/internal.js",
 		"#repo/*": "./dist/*/src/index.js"
 	},
 	"peerDependencies": {

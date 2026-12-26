@@ -18,7 +18,7 @@ import {
 	type RightPair,
 	type RightsOf,
 	type Sections
-} from '#repo/core';
+} from '#repo/core/internal';
 import { actionsFor, withTexts, type Written } from './actions.ts';
 import type { Setup } from './aggregate.ts';
 import { unfitMistake } from './fit.ts';

@@ -2,7 +2,7 @@ import * as Option from 'effect/Option';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import type { Renderer, View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
-import type { AnyAction, Target } from '#repo/core';
+import type { AnyAction, Target } from '#repo/core/internal';
 import { isBehind, type Change } from '../action/changes.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 

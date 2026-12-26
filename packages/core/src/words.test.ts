@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { withArticle } from './index.ts';
+import { withArticle } from './internal.ts';
 
 test.each([
 	['room', 'a room'],

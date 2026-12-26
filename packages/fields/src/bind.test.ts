@@ -2,8 +2,8 @@ import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import { expect, test } from 'vitest';
-import * as Admin from '#repo/core';
-import { bindFields, fieldTypes } from './index.ts';
+import * as Admin from '#repo/core/internal';
+import { bindFields, fieldTypes } from './internal.ts';
 
 class MayRead extends RpcMiddleware.Service<MayRead>()('Test/MayRead') {}
 const read = { kind: 'Query', queryName: 'Read', middleware: [MayRead] } as const;

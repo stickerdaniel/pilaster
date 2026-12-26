@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { expect, test } from '@playwright/test';
-import { PRODUCT_NAME } from '#repo/core';
+import { PRODUCT_NAME } from '#repo/core/internal';
 import { pack } from '../../../release/pack.ts';
 
 const EXAMPLE = join(import.meta.dirname, '../../../examples/shop');

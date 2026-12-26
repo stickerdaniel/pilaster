@@ -21,7 +21,7 @@ import {
 	type Right,
 	type RightPair,
 	type RightsOf
-} from '#repo/core';
+} from '#repo/core/internal';
 import { kindOf, partOf } from './flat.ts';
 import { CursorRefused } from './paging.ts';
 import { FieldUnseen, RecordHidden } from './refusals.ts';

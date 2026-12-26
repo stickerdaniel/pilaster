@@ -2,7 +2,7 @@ import type * as Layer from 'effect/Layer';
 import type { Component, View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import type { IconData } from '#repo/components';
-import type { AnyPanel, AnyResource, FieldOf, RecordOf } from '#repo/core';
+import type { AnyPanel, AnyResource, FieldOf, RecordOf } from '#repo/core/internal';
 import type { queriesOf } from '../resource/resource-queries.ts';
 import type { PageEvents } from './kit.ts';
 import type { ListProps } from './list-page.ts';

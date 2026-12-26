@@ -6,7 +6,7 @@ import * as Scope from 'effect/Scope';
 import { SqlClient } from 'effect/sql/SqlClient';
 import { CurrentTransformer } from 'effect/sql/Statement';
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import { Languages, refersTo, type RecordSchema } from '#repo/core';
+import { Languages, refersTo, type RecordSchema } from '#repo/core/internal';
 import { layerPostgres } from './postgres.ts';
 import { RecordStore, type TableShape } from './store.ts';
 import { startPostgres } from './testing/postgres.ts';

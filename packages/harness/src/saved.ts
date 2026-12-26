@@ -3,7 +3,7 @@ import * as Option from 'effect/Option';
 import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
-import type { AnyResource, Description, Row, Source } from '#repo/core';
+import type { AnyResource, Description, Row, Source } from '#repo/core/internal';
 import { textOf } from './case.ts';
 
 export class NotCollected extends Schema.TaggedError<NotCollected>()('NotCollected', {

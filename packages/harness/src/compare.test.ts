@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import type { Description } from '#repo/core';
+import type { Description } from '#repo/core/internal';
 import type { Right } from './case.ts';
 import { compare, type Collected } from './compare.ts';
 import {

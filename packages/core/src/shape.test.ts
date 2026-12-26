@@ -1,7 +1,7 @@
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import { afterEach, expect, test, vi } from 'vitest';
-import * as Admin from './index.ts';
+import * as Admin from './internal.ts';
 import { command, Item, MayEnter, reads } from './testing/loans.ts';
 
 afterEach(() => vi.restoreAllMocks());

@@ -1,6 +1,6 @@
 import * as Schema from 'effect/Schema';
 import { expect, test } from 'vitest';
-import * as Admin from './index.ts';
+import * as Admin from './internal.ts';
 import { Asking, Item, Items, Loans, MayEnter, reads } from './testing/loans.ts';
 
 const usual = Admin.decodeAddress(Loans, '');

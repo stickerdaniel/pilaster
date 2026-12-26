@@ -1,7 +1,7 @@
 import type * as Domain from '@alchemy.run/domain';
 import { matches } from '@alchemy.run/domain/Filter';
 import * as DateTime from 'effect/DateTime';
-import { accessOf, hides, type RecordSchema, type Rule } from '#repo/core';
+import { accessOf, hides, type RecordSchema, type Rule } from '#repo/core/internal';
 
 export interface Rules<S extends RecordSchema, Person> {
 	readonly sees?: ((person: Person) => Domain.Filter<S['Type']>) | undefined;

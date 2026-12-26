@@ -1,8 +1,8 @@
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import { Query } from 'effect/ui';
-import type { AnyResource, SourceOf } from '#repo/core';
-import { ChoicesUnread, ReadChoices, type Choices } from '#repo/fields';
+import type { AnyResource, SourceOf } from '#repo/core/internal';
+import { ChoicesUnread, ReadChoices, type Choices } from '#repo/fields/internal';
 import { isFinal, queriesOf } from '../resource/resource-queries.ts';
 import { Caller } from '../session/sessions.ts';
 

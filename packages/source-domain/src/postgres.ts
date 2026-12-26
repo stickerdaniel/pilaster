@@ -7,7 +7,7 @@ import * as Layer from 'effect/Layer';
 import * as Schema from 'effect/Schema';
 import { SqlClient } from 'effect/sql/SqlClient';
 import type { Fragment, Statement } from 'effect/sql/Statement';
-import { pathsOf, referencesIn, refuse, type RecordSchema } from '#repo/core';
+import { pathsOf, referencesIn, refuse, type RecordSchema } from '#repo/core/internal';
 import { kindOf } from './flat.ts';
 import {
 	cellOf,

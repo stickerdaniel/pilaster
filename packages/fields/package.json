@@ -2,7 +2,10 @@
 	"name": "@admin-panel/fields",
 	"private": true,
 	"type": "module",
-	"exports": "./src/index.ts",
+	"exports": {
+		".": "./src/index.ts",
+		"./internal": "./src/internal.ts"
+	},
 	"imports": {
 		"#repo/*": "@admin-panel/*"
 	},

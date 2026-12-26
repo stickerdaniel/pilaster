@@ -7,7 +7,8 @@ import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import type * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import * as Admin from '#repo/core';
-import { bindFields, controlOf, fieldTypes, TextSkeleton, type FieldType } from '#repo/fields';
+import { controlOf, fieldTypes, TextSkeleton, type FieldType } from '#repo/fields';
+import { bindFields } from '#repo/fields/internal';
 import { connect, type MappingOf } from '#repo/source-domain';
 import { ClippedText, Field } from '#repo/ui';
 import { ActingPerson, MayCreate } from './acting.ts';
@@ -395,7 +396,8 @@ export const resource = Admin.Resource('Paged', {
 });
 `;
 
-const UNSORTED = `const usual = {
+const UNSORTED = `import type { Address } from '#repo/core/internal';
+const usual = {
 	schema: Room,
 	right: ActingPerson,
 	reads,
@@ -405,7 +407,7 @@ const Nothing = Admin.Resource('Nothing', usual);
 const Empty = Admin.Resource('Empty', { ...usual, sorts: [] });
 export const same: typeof Nothing.sorts = Empty.sorts;
 export const back: typeof Empty.sorts = Nothing.sorts;
-export const order: Admin.Address<typeof Empty>['sort'] = 'id.asc';
+export const order: Address<typeof Empty>['sort'] = 'id.asc';
 `;
 
 const PEOPLE = `const People = Admin.Resource('People', {
