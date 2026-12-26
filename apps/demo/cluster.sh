@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
-NAME=admin-panel-demo$(pwd -P | tr -d '\n' | LC_ALL=C tr -c 'A-Za-z0-9_.-' '-')
+NAME=demo-cluster$(pwd -P | tr -d '\n' | LC_ALL=C tr -c 'A-Za-z0-9_.-' '-')
 
 fail() {
 	echo "$1" >&2
