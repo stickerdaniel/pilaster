@@ -1,7 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
-NAME=demo-cluster$(pwd -P | tr -d '\n' | LC_ALL=C tr -c 'A-Za-z0-9_.-' '-')
+FOLDER=$(pwd -P)
+NAME=demo-cluster$(LC_ALL=C tr -c 'A-Za-z0-9\n' '-' <<<"$FOLDER")-$(cksum <<<"$FOLDER" | cut -d ' ' -f 1)
+IMAGES=(postgres:17-alpine node:26-slim)
 
 fail() {
 	echo "$1" >&2
@@ -22,9 +24,12 @@ remove() {
 }
 
 start() {
-	local id port=${DEMO_PORT:-8080} home=$PWD/.alchemy/home tries=60 api
+	local id image port=${DEMO_PORT:-8080} home=$PWD/.alchemy/home tries=60 api
 	id=$(demo)
 	bunx vite build --logLevel error
+	for image in "${IMAGES[@]}"; do
+		docker image inspect "$image" >/dev/null 2>&1 || docker pull "$image"
+	done
 	[ -z "$id" ] || remove
 	docker create --privileged --name "$NAME" \
 		--publish "127.0.0.1:$port:8080" --publish 127.0.0.1::2376 \
@@ -38,6 +43,7 @@ start() {
 		[ $((tries -= 1)) -gt 0 ] || fail "The demo's own Docker does not answer. 'docker logs $NAME' shows why."
 		sleep 1
 	done
+	docker save "${IMAGES[@]}" | docker exec --interactive "$NAME" docker load >/dev/null
 	inside swarm init --advertise-addr 127.0.0.1 >/dev/null
 
 	rm -rf .alchemy
