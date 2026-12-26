@@ -5,7 +5,17 @@ import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import { Command, Head, type Query, Router, Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { Button, ClippedText, DropdownMenu, Icon, PlusIcon, XIcon } from '#repo/components';
+import {
+	Anchor,
+	anchorLabel,
+	Button,
+	buttonClass,
+	ClippedText,
+	DropdownMenu,
+	Icon,
+	PlusIcon,
+	XIcon
+} from '#repo/components';
 import {
 	listingOf,
 	PAGE_SIZES,
@@ -29,7 +39,7 @@ import {
 	type Sort
 } from '../table/paged-table.ts';
 import { AnyRow, labelsOf, PageEvents, valuesOf, type Kit } from './kit.ts';
-import { BLOCKED, HEADING, itemOf, message, noticeOn } from './parts.ts';
+import { BLOCKED, HEADING, itemOf, linkItemOf, message, noticeOn } from './parts.ts';
 import { partAs, partOf, prefixOf, RouteValue, type AnyRoutes } from './routes.ts';
 import { applySaved, SavedChange } from './saved.ts';
 
@@ -334,6 +344,14 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				Option.map(AsyncResult.value(result), ({ count }) => count);
 			const total = countIn(h.queries.total);
 			const buttons = [
+				...(within
+					? []
+					: kit.links.map((link) =>
+							Anchor(h, link)
+								.key(`link ${link.title}`)
+								.class(buttonClass({ variant: 'outline', size: 'default' }))
+								.children(anchorLabel(h, link.title, link))
+						)),
 				alone.length > 0 &&
 					DropdownMenu(h, {
 						key: 'alone',
@@ -419,9 +437,10 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 							kit.mayAct(person) &&
 							((row, index) => {
 								const items = [
-									...kit.mainOffers(row.available),
-									...kit.otherOffers(row.available)
-								].map(itemOf);
+									...kit.mainOffers(row.available).map(itemOf),
+									...kit.linksOn(row, person).map(linkItemOf),
+									...kit.otherOffers(row.available).map(itemOf)
+								];
 								const { id, record, withheld, locked, labels, available } = row;
 								return (
 									items.length > 0 &&

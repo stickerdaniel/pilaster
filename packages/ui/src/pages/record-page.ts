@@ -4,10 +4,13 @@ import * as Schema from 'effect/Schema';
 import { Command, Head, UiSchema, type Query, type View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import {
+	Anchor,
+	anchorLabel,
 	ArchiveIcon,
 	Avatar,
 	Badge,
 	Button,
+	buttonClass,
 	CircleAlertIcon,
 	cn,
 	DropdownMenu,
@@ -30,7 +33,7 @@ import { changesAfter, readAt } from '../action/changes.ts';
 import { ArriveAtPlace, FocusIfLost } from '../focus.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 import { AnyRow, labelsOf, PageEvents, valuesOf, type AnyFound, type Kit } from './kit.ts';
-import { BLOCKED, HEADING, itemOf, message, noticeOn, PAGE } from './parts.ts';
+import { BLOCKED, HEADING, itemOf, linkItemOf, message, noticeOn, PAGE } from './parts.ts';
 import { Place, PlaceLinks } from './places.ts';
 import { applySaved, SavedChange } from './saved.ts';
 
@@ -374,7 +377,7 @@ export const recordPageOf = (kit: Kit) => {
 			);
 	};
 
-	const actionsOf = (h: H, row: AnyRow): Contents[number] => {
+	const actionsOf = (h: H, row: AnyRow, person: string): Contents[number] => {
 		const { record, withheld, locked, labels, available } = row;
 		const click = (action: string) =>
 			RecordMessage.ClickedAction({
@@ -382,7 +385,10 @@ export const recordPageOf = (kit: Kit) => {
 				row: { record, withheld, locked, labels, available }
 			});
 		const [main, others] = [kit.mainOffers(available), kit.otherOffers(available)];
-		if (main.length + others.length === 0) return null;
+		const links = kit.linksOn(row, person);
+		const hasOthers = links.length + others.length > 0;
+		if (main.length === 0 && !hasOthers) return null;
+		const variant = main.length > 0 ? 'ghost' : 'outline';
 		const reasonOf = (action: string, reason: string | undefined) =>
 			reason !== undefined &&
 			h.p
@@ -409,7 +415,7 @@ export const recordPageOf = (kit: Kit) => {
 						.children(title),
 					reasonOf(actionName, reason)
 				]),
-				others.length > 0 &&
+				hasOthers &&
 					h.div
 						.class(
 							main.length > 0
@@ -417,9 +423,15 @@ export const recordPageOf = (kit: Kit) => {
 								: 'flex gap-2 max-md:flex-1 max-md:*:flex-1 min-[1100px]:-m-1 min-[1100px]:flex-col min-[1100px]:gap-0'
 						)
 						.children(
+							links.map((link) =>
+								Anchor(h, link)
+									.key(`link ${link.title}`)
+									.class(buttonClass({ variant, size: 'default', class: RAIL_ITEM }))
+									.children(anchorLabel(h, link.title, link, 'before'))
+							),
 							others.flatMap(({ action, reason }) => [
 								Button(h, {
-									variant: main.length > 0 ? 'ghost' : 'outline',
+									variant,
 									size: 'default',
 									class: RAIL_ITEM,
 									...(reason !== undefined && { props: BLOCKED }),
@@ -432,7 +444,7 @@ export const recordPageOf = (kit: Kit) => {
 							])
 						),
 				main.length > 0 &&
-					others.length > 0 &&
+					hasOthers &&
 					h.div.class('min-[1100px]:hidden').children(
 						DropdownMenu(h, {
 							key: 'more',
@@ -440,7 +452,7 @@ export const recordPageOf = (kit: Kit) => {
 								label: 'More actions',
 								variant: 'outline',
 								size: 'icon',
-								items: others.map(itemOf)
+								items: [...links.map(linkItemOf), ...others.map(itemOf)]
 							},
 							onEmit: { Picked: ({ value }) => click(value) }
 						})
@@ -604,7 +616,7 @@ export const recordPageOf = (kit: Kit) => {
 							)
 							.attr('inert', covered ? '' : undefined)
 							.children(
-								!removed && actionsOf(h, current),
+								!removed && actionsOf(h, current, person),
 								historyOf(h, current, person, now, model)
 							),
 						hasLists &&

@@ -24,7 +24,7 @@ import {
 	XIcon,
 	type DialogParts
 } from '#repo/components';
-import { KeepFocusInSight } from '../focus.ts';
+import { Focus, KeepFocusInSight } from '../focus.ts';
 import { HEADING, PAGE } from '../pages/parts.ts';
 import { Sessions } from '../session/sessions.ts';
 import { blockLeaving } from './block-leaving.ts';
@@ -40,6 +40,7 @@ const SurfaceMessage = UiSchema.TaggedEnum({
 	ClickedSubmit: { keeps: Schema.Boolean },
 	WaitedForAnswer: { late: Schema.Boolean },
 	ReceivedAnswer: {},
+	ShowedAnswer: {},
 	StartedToClose: {},
 	Released: {},
 	SettledClosed: {}
@@ -55,6 +56,8 @@ const SurfaceEvents = UiSchema.TaggedEnum({
 });
 
 const SurfaceForm = Html.ref('SurfaceForm', 'form');
+const SurfaceTitle = Html.ref('SurfaceTitle', 'h2');
+const PageTitle = Html.ref('PageTitle', 'h1');
 
 const SurfaceProps = Schema.Struct({
 	open: Schema.Boolean,
@@ -64,6 +67,7 @@ const SurfaceProps = Schema.Struct({
 	framed: Schema.Boolean,
 	title: Schema.String,
 	text: Schema.String,
+	answered: Schema.Boolean,
 	submit: Schema.String,
 	keeps: Schema.Boolean,
 	dismiss: Schema.String,
@@ -132,7 +136,7 @@ export const Surface = Html.component({
 	model: SurfaceModel,
 	message: SurfaceMessage,
 	events: SurfaceEvents,
-	slots: ['status', 'bar', 'body', 'aside'],
+	slots: ['status', 'bar', 'body', 'aside', 'copy'],
 	restore: false
 }).make({
 	init: () => ({
@@ -143,9 +147,10 @@ export const Surface = Html.component({
 		released: false,
 		closing: false
 	}),
-	onPropsChange: ({ open, run }, previous) => {
+	onPropsChange: ({ open, answered, run }, previous) => {
 		if (open !== previous.open)
 			return open ? SurfaceMessage.Opened() : SurfaceMessage.StartedToClose();
+		if (answered && !previous.answered) return SurfaceMessage.ShowedAnswer();
 		return previous.run._tag === 'Sending' && run._tag === 'Idle'
 			? SurfaceMessage.ReceivedAnswer()
 			: undefined;
@@ -163,11 +168,17 @@ export const Surface = Html.component({
 		ClickedDiscard: ($) => leave($, $.model.leaving?.attempt ?? null),
 		ClickedSubmit: ($, { keeps }) => {
 			const { _tag: run } = $.props.run;
-			if (run === 'Sending' || run === 'Refused') return $.model;
+			if (run === 'Sending' || run === 'Refused' || $.props.answered) return $.model;
 			return $.set({ ...$.model, late: false }).emit(SurfaceEvents.Submitted({ keeps }));
 		},
 		WaitedForAnswer: ($, { late }) => $.set({ ...$.model, late }),
 		ReceivedAnswer: ($) => $.run(FormFocusInvalid.make({ ref: SurfaceForm })),
+		ShowedAnswer: ($) =>
+			$.run(
+				Focus.make({ ref: $.props.shape === 'page' ? PageTitle : SurfaceTitle }).pipe(
+					Command.asNoop
+				)
+			),
 		StartedToClose: ($) => $.set({ ...$.model, closing: true }),
 		Released: ($) => $.set({ ...$.model, closing: false }).emit(SurfaceEvents.Released()),
 		SettledClosed: ($) => $.emit(SurfaceEvents.Settled())
@@ -221,7 +232,7 @@ export const Surface = Html.component({
 			)
 	],
 	view: (h, { phone, wide, late, leaving }) => {
-		const { open, shape, docks, framed, title, text, run } = h.props;
+		const { open, shape, docks, framed, title, text, answered, run } = h.props;
 		const sending = run._tag === 'Sending';
 		const refused = run._tag === 'Refused';
 		const paged = shape === 'page';
@@ -277,7 +288,14 @@ export const Surface = Html.component({
 
 		const form = (parts: Pick<DialogParts, 'title' | 'description' | 'close'>) => {
 			const heading = parts
-				.title(paged ? h.h1.class(HEADING) : h.h2.class('text-sm font-medium'))
+				.title(
+					paged
+						? h.h1.ref(PageTitle).class(HEADING).attr('tabindex', '-1')
+						: h.h2
+								.ref(SurfaceTitle)
+								.class('text-sm font-medium outline-hidden')
+								.attr('tabindex', '-1')
+				)
 				.children(title);
 			const description =
 				text !== '' &&
@@ -287,7 +305,7 @@ export const Surface = Html.component({
 				size: 'default',
 				element: parts.close(h.button),
 				props: { disabled: sending }
-			}).children(refused ? 'Close' : h.props.dismiss);
+			}).children(refused || answered ? 'Close' : h.props.dismiss);
 			const keep = Button(h, {
 				variant: 'outline',
 				size: 'default',
@@ -373,7 +391,10 @@ export const Surface = Html.component({
 											: 'basis-full *:flex-1'
 								)
 							)
-							.children(dismiss, !refused && [h.props.keeps && keep, submit])
+							.children(
+								dismiss,
+								answered ? h.slots.copy : !refused && [h.props.keeps && keep, submit]
+							)
 					)
 			];
 			return Form(h, {

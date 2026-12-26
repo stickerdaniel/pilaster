@@ -7,7 +7,10 @@ import type { Html } from 'effect/ui/html';
 import {
 	accessAfter,
 	answersAfter,
+	hasRecordLinks,
 	hides,
+	linksOf,
+	linksOn,
 	listsFor,
 	refusalText,
 	mayHide,
@@ -268,7 +271,8 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		},
 		langOf: field(resource.title).langOf,
 		veilOf,
-		textOf: (action: AnyAction, row: AnyRow, person: string) => {
+		textOf: (action: AnyAction, row: AnyRow | null, person: string) => {
+			if (!row) return action.on ? '' : (action.text?.(undefined as never, String as never) ?? '');
 			const veil = veilOf(person, [row]);
 			const label = (id: string) => veil.label(id, labelsOf(row)[id] ?? '');
 			return veil.told(
@@ -302,7 +306,11 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 				Stream.flatMap(({ record }) => record(id, known))
 			),
 		mayCreate: (person: string) => create !== undefined && holds(person)(create.right),
-		mayAct: (person: string) => onRows.some(({ right }) => holds(person)(right)),
+		mayAct: (person: string) =>
+			hasRecordLinks(resource) || onRows.some(({ right }) => holds(person)(right)),
+		links: linksOf(resource),
+		linksOn: ({ record, withheld }: State, person: string) =>
+			linksOn(resource, record, (id) => isHidden(id, person, valuesOf(record), withheld)),
 		recordHref: (id: string) => routes.print(routeTo(resourceName, 'record', { id })),
 		hrefOf: (relation: unknown, id: unknown, person: string) => {
 			const target = panel.resources.find(({ schema }) => schema === relation);
@@ -317,11 +325,11 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 };
 export type Kit = ReturnType<typeof kitOf>;
 
-export const surfaceTitle = ({ title }: AnyAction, { noun }: Kit, name: string) => {
+export const surfaceTitle = ({ title, answer }: AnyAction, { noun }: Kit, name: string) => {
 	if (name === '') return title;
 	const ending = ` ${noun.one}`;
 	const bare = title.toLowerCase().endsWith(ending) ? title.slice(0, -ending.length) : title;
-	return `${bare} ${name}`;
+	return answer ? `${bare} of ${name}` : `${bare} ${name}`;
 };
 
 export const doneWith = ({ done, sets, removes, archives }: AnyAction) => {

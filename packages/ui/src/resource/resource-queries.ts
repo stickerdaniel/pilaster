@@ -2,6 +2,7 @@ import * as Clock from 'effect/Clock';
 import * as Context from 'effect/Context';
 import * as SecureRandom from 'effect/crypto/SecureRandom';
 import * as Effect from 'effect/Effect';
+import * as Base64Url from 'effect/encoding/Base64Url';
 import * as Equal from 'effect/Equal';
 import { memoize } from 'effect/Function';
 import * as Layer from 'effect/Layer';
@@ -18,11 +19,23 @@ import { untilAnswered, untilThere } from '../action/run.ts';
 import { once, onDemand } from '../on-demand.ts';
 import { Caller } from '../session/sessions.ts';
 
-export const Attempt = Schema.Struct({ commandId: Schema.String, newId: Schema.String });
+const KEY_BYTES = 24;
+
+export const Attempt = Schema.Struct({
+	commandId: Schema.String,
+	newId: Schema.String,
+	key: Schema.String
+});
 const newAttempt = Effect.sync(() => ({
 	commandId: SecureRandom.uuidV4Unsafe(),
-	newId: SecureRandom.uuidV4Unsafe()
+	newId: SecureRandom.uuidV4Unsafe(),
+	key: Base64Url.encode(SecureRandom.randomBytesUnsafe(KEY_BYTES))
 }));
+
+const hashOf = ({ given }: Admin.AnyAction, key: string) =>
+	Object.values(given).includes(Admin.NewKey)
+		? Admin.keyHashOf(key).pipe(Effect.catchDefect(() => Effect.succeed(undefined)))
+		: Effect.succeed(undefined);
 
 type Reads = Admin.AnyResource['reads'];
 
@@ -253,7 +266,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 	});
 
 	const Answer = UiSchema.TaggedEnum({
-		Saved: { reply, at: Schema.Number },
+		Saved: { reply, key: Schema.String, at: Schema.Number },
 		Refused: { rejection, labels: Schema.Record(Schema.String, Schema.UndefinedOr(Schema.String)) },
 		Invalid: {
 			inputs: Schema.Array(
@@ -371,7 +384,8 @@ const buildQueries = <R extends Admin.AnyResource>(
 						const input = Admin.inputOf<Admin.AnyAction>(action, {
 							record: record as never,
 							typed,
-							newId: attempt.newId
+							newId: attempt.newId,
+							keyHash: yield* hashOf(action, attempt.key)
 						});
 						if (Result.isFailure(input))
 							return Answer.Invalid({ inputs: Admin.refusedInputs(action, input.failure) });
@@ -388,7 +402,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 						);
 						if (sent._tag === 'Success') {
 							const at = yield* Clock.currentTimeMillis;
-							return Answer.Saved({ reply: sent.success.reply as never, at });
+							return Answer.Saved({ reply: sent.success.reply as never, key: attempt.key, at });
 						}
 						if (sent.failure._tag === 'Rejected') {
 							const { rejection } = sent.failure;

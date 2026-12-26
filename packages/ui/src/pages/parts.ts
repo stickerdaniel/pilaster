@@ -2,7 +2,7 @@ import * as Option from 'effect/Option';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import type { Renderer, View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
-import type { AnyAction } from '#repo/core';
+import type { AnyAction, Target } from '#repo/core';
 import { isBehind, type Change } from '../action/changes.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 
@@ -22,6 +22,13 @@ export const itemOf = ({
 	label: title,
 	danger,
 	...(reason !== undefined && { note: reason })
+});
+
+export const linkItemOf = ({ title, href, opens }: Target) => ({
+	value: `link ${title}`,
+	label: title,
+	danger: false,
+	link: { href, opens }
 });
 
 export const noticeOn = (
