@@ -49,6 +49,28 @@ const untilReachable = (result: AsyncResult.AsyncResult<unknown, { readonly _tag
 
 const fresh = { staleTime: 0, refetchInterval: untilReachable } as const;
 
+interface Timed {
+	readonly readAgainIn?: number | undefined;
+}
+const Timed = { readAgainIn: Schema.optional(Schema.Number) };
+
+const timed = {
+	staleTime: 0,
+	refetchInterval: (
+		result:
+			| AsyncResult.Success<Timed | null, { readonly _tag: string }>
+			| AsyncResult.Failure<Timed | null, { readonly _tag: string }>
+	) => (AsyncResult.isSuccess(result) ? result.value?.readAgainIn : untilReachable(result))
+} as const;
+
+const [SECOND, DAY] = [1000, 24 * 3_600_000];
+
+const timeOf = (rows: ReadonlyArray<{ readonly available: object }>) =>
+	Effect.map(Clock.currentTimeMillis, (now): Timed => {
+		const next = Admin.nextChangeIn(rows.map(({ available }) => available));
+		return next === undefined ? {} : { readAgainIn: Math.min(Math.max(next - now, SECOND), DAY) };
+	});
+
 const failureSchema = <R extends Admin.AnyResource, Read extends keyof Reads>(
 	{ reads }: R,
 	read: Read
@@ -107,15 +129,17 @@ const schemasOf = <R extends Admin.AnyResource>(resource: R) => {
 		page: Schema.Struct({
 			entries: Schema.Array(Schema.Struct(row)),
 			previous: Cursor,
-			next: Cursor
-		}) as unknown as Schema.Codec<Admin.Page<R>, unknown>,
+			next: Cursor,
+			...Timed
+		}) as unknown as Schema.Codec<Admin.Page<R> & Timed, unknown>,
 		found: Schema.NullOr(
 			Schema.Struct({
 				...row,
 				removed: Schema.Boolean,
-				history: Schema.Array(Admin.HistoryEntry)
+				history: Schema.Array(Admin.HistoryEntry),
+				...Timed
 			})
-		) as unknown as Schema.Codec<Admin.Found<R> | null, unknown>,
+		) as unknown as Schema.Codec<(Admin.Found<R> & Timed) | null, unknown>,
 		available: Admin.Available(
 			alone.map(({ actionName }) => actionName)
 		) as unknown as Schema.Codec<Admin.AvailableAlone<R>, unknown>,
@@ -195,7 +219,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 			Admin.ListFailure<R>,
 			unknown
 		>,
-		...fresh
+		...timed
 	}) {}
 
 	class CountRecords extends Query.Service<CountRecords>()(`${name}/CountRecords`, {
@@ -217,7 +241,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 		args: { id: Schema.String },
 		success: found,
 		error: failureSchema(resource, 'record'),
-		...fresh
+		...timed
 	}) {}
 
 	class ReadAvailable extends Query.Service<ReadAvailable>()(`${name}/ReadAvailable`, {
@@ -310,12 +334,24 @@ const buildQueries = <R extends Admin.AnyResource>(
 							return ignored === undefined
 								? Effect.void
 								: Effect.die(new Error(`The source of ${name} ignores the filter ${ignored}`));
-						})
+						}),
+						Effect.flatMap((read) =>
+							Effect.map(timeOf(read.entries), (time) => ({ ...read, ...time }))
+						)
 					)
 				),
 				CountRecords.toLayer(({ filtered }) => whileSignedIn(source.total(filtered))),
 				FindLastPage.toLayer(({ listing }) => whileSignedIn(source.lastPage(listing))),
-				ReadRecord.toLayer(({ id }) => Effect.map(read(id), Option.getOrNull)),
+				ReadRecord.toLayer(({ id }) =>
+					Effect.flatMap(
+						read(id),
+						Option.match({
+							onNone: () => Effect.succeed(null),
+							onSome: (found) =>
+								Effect.map(timeOf(found.removed ? [] : [found]), (time) => ({ ...found, ...time }))
+						})
+					)
+				),
 				ReadAvailable.toLayer(() => whileSignedIn(source.available)),
 				RunAction.toLayer(
 					Effect.fn(function* ({ action: name, record, typed, attempt: earlier, form }) {

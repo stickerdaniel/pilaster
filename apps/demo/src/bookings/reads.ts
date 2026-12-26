@@ -28,7 +28,10 @@ const rowOf = ({ room, person, team, available, ...record }: BookingRow) => ({
 const foundOf = ({ removed, history, ...row }: BookingDetails) => ({
 	...rowOf(row),
 	removed,
-	history: history.map(({ event, ...entry }) => ({ ...entry, title: wordsOf(event) }))
+	history: history.map(({ event, ...entry }) => ({
+		...entry,
+		title: event === 'changed' ? null : wordsOf(event)
+	}))
 });
 
 const choicesIn = (

@@ -1,4 +1,5 @@
 import type * as Domain from '@alchemy.run/domain';
+import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import { availableAlone, availableOn } from '#repo/core';
@@ -103,11 +104,12 @@ const readPage = Effect.fn(function* (
 		take
 	);
 	const namesOf = yield* namesFor(tables, entries);
+	const now = yield* Clock.currentTimeMillis;
 	return {
 		entries: entries.map((booking) => ({
 			...booking,
 			...namesOf(booking),
-			available: availableOn(Bookings, booking, holds(asker))
+			available: availableOn(Bookings, booking, { holds: holds(asker), now })
 		})),
 		...cursors
 	};
@@ -177,7 +179,10 @@ export const QueriesLive = Layer.mergeAll(
 				return {
 					...latest.event.booking,
 					...namesOf(latest.event.booking),
-					available: availableOn(Bookings, latest.event.booking, holds(asker)),
+					available: availableOn(Bookings, latest.event.booking, {
+						holds: holds(asker),
+						now: yield* Clock.currentTimeMillis
+					}),
 					removed: latest.event._tag === 'BookingRemoved',
 					history: historyOf(entries, {
 						sees: ({ booking }) => sees(asker, booking),

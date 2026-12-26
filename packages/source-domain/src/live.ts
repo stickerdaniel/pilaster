@@ -4,6 +4,7 @@ import type { QueryKey } from '@alchemy.run/domain/Query';
 import type { Mode, ValidatorKey } from '@alchemy.run/domain/Read';
 import type { Host, ViewKey } from '@alchemy.run/domain/View';
 import type * as Schema from 'effect/Schema';
+import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
@@ -153,7 +154,7 @@ export const liveOf = <N extends string>(
 
 		type NameOf = Effect.Success<ReturnType<typeof namesFor>>;
 
-		const rowFor = (person: Person, record: AnyRecord, nameOf: NameOf) => {
+		const rowFor = (person: Person, record: AnyRecord, nameOf: NameOf, now: number) => {
 			const withheld = withheldFrom(sighted, person, record);
 			return {
 				record: seenPartOf(sighted, person, record),
@@ -165,7 +166,7 @@ export const liveOf = <N extends string>(
 						return name === undefined ? [] : [[field, name]];
 					})
 				),
-				available: availableOn(resource, record as never, holds(person as never))
+				available: availableOn(resource, record as never, { holds: holds(person as never), now })
 			};
 		};
 
@@ -220,7 +221,8 @@ export const liveOf = <N extends string>(
 				take
 			);
 			const nameOf = yield* namesFor(asker, entries);
-			return { entries: entries.map((record) => rowFor(asker, record, nameOf)), ...cursors };
+			const now = yield* Clock.currentTimeMillis;
+			return { entries: entries.map((record) => rowFor(asker, record, nameOf, now)), ...cursors };
 		});
 
 		const count = Effect.fn(function* (filtered: Filtered) {
@@ -231,8 +233,12 @@ export const liveOf = <N extends string>(
 			return yield* own.lastCursor(yield* select(yield* person, filtered, sort), sort, take);
 		});
 
+		const edit = resource.update?.command as Domain.Command.Any | undefined;
+		const edits = edit?.events.map(({ tag }) => tag) ?? [];
 		const titleOf = ({ _tag }: AnyEvent) =>
-			wordsOf(_tag.startsWith(aggregateName) ? _tag.slice(aggregateName.length) : _tag);
+			edits.includes(_tag)
+				? null
+				: wordsOf(_tag.startsWith(aggregateName) ? _tag.slice(aggregateName.length) : _tag);
 
 		const readRecord = Effect.fn(function* ({ id }: { readonly id: string }) {
 			const asker = yield* person;
@@ -254,7 +260,7 @@ export const liveOf = <N extends string>(
 				);
 			};
 			return {
-				...rowFor(asker, recordOf(latest.event), nameOf),
+				...rowFor(asker, recordOf(latest.event), nameOf, yield* Clock.currentTimeMillis),
 				removed: origin.removedBy.includes(latest.event._tag),
 				history: historyOf(entries, {
 					sees: (event) => isInSight(sighted, asker, recordOf(event)),

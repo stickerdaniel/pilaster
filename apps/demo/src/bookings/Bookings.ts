@@ -7,6 +7,8 @@ import {
 	ChangeBooking,
 	ConfirmBooking,
 	DeclineBooking,
+	FinishBooking,
+	finishing,
 	RemoveBooking,
 	SubmitBooking,
 	type BookingField,
@@ -39,7 +41,7 @@ const missing = {
 
 const RULES: Readonly<Record<BookingStatus, string>> = {
 	requested: 'A requested booking can be confirmed or declined.',
-	confirmed: 'A confirmed booking can only be canceled.',
+	confirmed: 'A confirmed booking can be finished or canceled.',
 	declined: 'A declined booking stays declined.',
 	canceled: 'A canceled booking stays canceled.'
 };
@@ -178,6 +180,28 @@ export class Decline extends Admin.Action('Decline', {
 	refusals: { BookingMissing: missing, BookingMoved: elsewhere, StatusRefused: moved }
 }) {}
 
+export class Finish extends Admin.Action('Finish', {
+	command: FinishBooking,
+	right: ActingPerson,
+	on: Booking,
+	title: 'Finish',
+	submit: 'Finish booking',
+	done: 'finished',
+	when: { status: ['confirmed'] },
+	during: finishing,
+	given: place,
+	saves: ({ booking }) => booking,
+	text: ({ start, end }, label) =>
+		`${label('teamId')} has ${label('roomId')} on ${period(start, end)}. The booking ends now, and others can book the rest of that time.`,
+	refusals: {
+		BookingMissing: missing,
+		BookingMoved: elsewhere,
+		StatusRefused: moved,
+		NotStarted: { text: ({ start }, { now }) => `It starts ${momentOf(start, now)}.` },
+		AlreadyOver: { text: ({ end }, { now }) => `It ended ${momentOf(end, now)}.` }
+	}
+}) {}
+
 export class Cancel extends Admin.Action('Cancel', {
 	command: CancelBooking,
 	right: ActingPerson,
@@ -228,5 +252,5 @@ export class Bookings extends Admin.Resource('Bookings', {
 	detail: ['code', 'status', 'roomId', 'teamId', 'personId', 'start', 'end', 'reason', 'id'],
 	create: Create,
 	update: Edit,
-	actions: [Confirm, Decline, Cancel, Remove]
+	actions: [Confirm, Decline, Finish, Cancel, Remove]
 }) {}
