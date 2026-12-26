@@ -96,6 +96,7 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 		readonly expectedTotal: Option.Option<number>;
 		readonly lastCursor: Option.Option<string | null>;
 		readonly filters: View.Children<Msg, never>[number];
+		readonly narrowed: boolean;
 		readonly notice: string;
 		readonly failure?: string | undefined;
 		readonly href: (row: Row) => string;
@@ -182,7 +183,8 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 			return [
 				message(options.failure ?? `Failed to load ${other}. Trying again.`, 'text-destructive')
 			];
-		if (!loaded?.entries.length) return [message('No results.', 'text-muted-foreground')];
+		if (!loaded?.entries.length)
+			return [message(options.narrowed ? 'No results.' : `No ${other}.`, 'text-muted-foreground')];
 		return loaded.entries.map((row, position) =>
 			TableRow(h, { class: `${ROW} cursor-pointer has-data-popup-open:bg-muted/50` })
 				.key(row.id)

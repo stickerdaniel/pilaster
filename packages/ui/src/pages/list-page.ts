@@ -328,7 +328,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				return message(h, Heading, kit.title, denial);
 
 			const seen = kit.seenBy(person);
-			const { filters, sort } = listingOf(seen, address);
+			const { search, filters, sort } = listingOf(seen, address);
 			const isOpen = (field: string) => field !== within?.through;
 			const filterable = seen.filters.filter(isOpen);
 			const chosen = new Map<string, unknown>(
@@ -432,6 +432,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 										onPress: ListMessage.ClearedFilters()
 									}).children(Icon(h, XIcon), 'Clear')
 							),
+						narrowed: search !== '' || chosen.size > 0,
 						notice: noticeOn('The list', h.queries.page, saved),
 						failure:
 							refusal &&

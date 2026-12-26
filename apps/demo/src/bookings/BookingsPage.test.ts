@@ -64,9 +64,25 @@ test('a remembered zero shows the empty state before the answer', () =>
 			const store = yield* KeyValueStore.KeyValueStore;
 			yield* Effect.scoped(Effect.flatMap(visit(url, { store }), ({ answered }) => answered));
 			const second = yield* visit(url, { store, held: true });
-			expect(second.rows()).toEqual(['No results.']);
+			expect(second.rows()).toEqual(['No bookings.']);
 			yield* second.expect(HtmlLocator.role('status')).toHaveText('');
 		}).pipe(Effect.provide(KeyValueStore.layerMemory))
+	));
+
+test('an empty list names its records, and a search or a filter without a match says so', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo({ ...set, bookings: [] });
+			const messageAt = (address: string) =>
+				Effect.gen(function* () {
+					const list = yield* visit(url, { url: address });
+					yield* list.answered;
+					return list.rows();
+				});
+			expect(yield* messageAt('/bookings')).toEqual(['No bookings.']);
+			expect(yield* messageAt('/bookings?search=amber')).toEqual(['No results.']);
+			expect(yield* messageAt('/bookings?status=confirmed')).toEqual(['No results.']);
+		})
 	));
 
 test('placeholder bars keep their widths between renders and differ between neighbours', () =>
