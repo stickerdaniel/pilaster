@@ -2,6 +2,7 @@ import * as Schema from 'effect/Schema';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Menu } from 'effect/ui/kit';
+import { Anchor, anchorLabel, Destination } from '../anchor.ts';
 import { Button } from './button.ts';
 import { EllipsisVerticalIcon, Icon } from './icon.ts';
 import { cn } from './utils.ts';
@@ -12,13 +13,17 @@ const MenuMessage = UiSchema.TaggedEnum({
 	Chose: { value: Schema.String }
 });
 
+const ITEM =
+	'flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm whitespace-nowrap outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground';
+
 const MenuEvents = UiSchema.TaggedEnum({ Picked: { value: Schema.String } });
 
 const MenuItem = Schema.Struct({
 	value: Schema.String,
 	label: Schema.String,
 	danger: Schema.Boolean,
-	note: Schema.optionalKey(Schema.String)
+	note: Schema.optionalKey(Schema.String),
+	link: Schema.optionalKey(Destination)
 });
 
 export const DropdownMenu = Html.component({
@@ -55,7 +60,10 @@ export const DropdownMenu = Html.component({
 			onEmit: {
 				RequestedOpen: () => MenuMessage.RequestedOpen(),
 				RequestedClose: () => MenuMessage.RequestedClose(),
-				Picked: ({ value }) => MenuMessage.Chose({ value }),
+				Picked: ({ value }) =>
+					h.props.items.some((item) => item.value === value && item.link)
+						? undefined
+						: MenuMessage.Chose({ value }),
 				Highlighted: () => undefined,
 				RequestedQuery: () => undefined,
 				Settled: () => undefined
@@ -82,29 +90,38 @@ export const DropdownMenu = Html.component({
 								)
 								.attr('data-slot', 'dropdown-menu-content')
 								.children(
-									h.props.items.map(({ value, label, danger, note }) =>
-										menu
-											.item({
-												element: h.div.class(
-													cn(
-														'flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm whitespace-nowrap outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[variant=destructive]:text-destructive-text data-[variant=destructive]:data-highlighted:bg-destructive/10 dark:data-[variant=destructive]:data-highlighted:bg-destructive/20',
-														note !== undefined &&
-															'max-w-64 flex-col items-start gap-0.5 whitespace-normal'
+									h.props.items.map(({ value, label, danger, note, link }) =>
+										link
+											? menu
+													.linkItem({
+														element: Anchor(h, link).class(ITEM),
+														value,
+														closeOnClick: true
+													})
+													.children(anchorLabel(h, label, link))
+											: menu
+													.item({
+														element: h.div.class(
+															cn(
+																ITEM,
+																'data-[variant=destructive]:text-destructive-text data-[variant=destructive]:data-highlighted:bg-destructive/10 dark:data-[variant=destructive]:data-highlighted:bg-destructive/20',
+																note !== undefined &&
+																	'max-w-64 flex-col items-start gap-0.5 whitespace-normal'
+															)
+														),
+														value
+													})
+													.attr('data-variant', danger ? 'destructive' : 'default')
+													.children(
+														note === undefined
+															? label
+															: [
+																	h.span.class('opacity-50').children(label),
+																	h.span
+																		.class('text-xs text-pretty text-muted-foreground')
+																		.children(note)
+																]
 													)
-												),
-												value
-											})
-											.attr('data-variant', danger ? 'destructive' : 'default')
-											.children(
-												note === undefined
-													? label
-													: [
-															h.span.class('opacity-50').children(label),
-															h.span
-																.class('text-xs text-pretty text-muted-foreground')
-																.children(note)
-														]
-											)
 									)
 								)
 						)

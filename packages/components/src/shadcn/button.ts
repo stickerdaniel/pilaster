@@ -20,12 +20,18 @@ const sizes = {
 	'icon-sm': 'size-8 rounded-[min(var(--radius-md),10px)]'
 };
 
+interface Look {
+	readonly variant: keyof typeof variants;
+	readonly size: keyof typeof sizes;
+	readonly class?: string;
+}
+
+export const buttonClass = ({ variant, size, class: own }: Look) =>
+	cn(base, variants[variant], sizes[size], own);
+
 export const Button = <Msg, R = never>(
 	h: { readonly button: ButtonElement<Msg> },
-	options: {
-		readonly variant: keyof typeof variants;
-		readonly size: keyof typeof sizes;
-		readonly class?: string;
+	options: Look & {
 		readonly element?: ButtonElement<Msg, R>;
 		readonly props?: ButtonProps;
 		readonly onPress?: NoInfer<Msg> | undefined;
@@ -36,5 +42,5 @@ export const Button = <Msg, R = never>(
 		props: options.props,
 		onPress: options.onPress
 	})
-		.class(cn(base, variants[options.variant], sizes[options.size], options.class))
+		.class(buttonClass(options))
 		.attr('data-slot', 'button');
