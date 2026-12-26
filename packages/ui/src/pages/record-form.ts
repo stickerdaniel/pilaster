@@ -535,16 +535,18 @@ export const recordFormOf = (kit: Kit) => {
 				const shown = (field: string, value: unknown) =>
 					kit.field(field).text({ value: value as never, label: label(field, String(value)) });
 				const about = { label, shown };
-				const problems = problemsOf(action, veil.over(refused), about).map(({ at, text }) => ({
+				const told = problemsOf(action, veil.over(refused), about).map(({ at, text }) => ({
 					inputs: at.filter(isOpen),
+					isLocked: at.length > 0 && !at.some(isOpen),
 					message: veil.told(
 						text,
 						`This ${noun.one} has changed, and some of its details are hidden from you.`
 					)
 				}));
-				const [first] = problems;
-				if (!first || problems.some(({ inputs }) => inputs.length === 0)) {
-					const reasons = problems.map(({ message }) => message).join(' ');
+				const locked = told.filter(({ isLocked }) => now && newest && isLocked);
+				const problems = told.filter((problem) => !locked.includes(problem));
+				if (told.length === 0 || problems.some(({ inputs }) => inputs.length === 0)) {
+					const reasons = told.map(({ message }) => message).join(' ');
 					const mayRepair = open.length > 0 && action.refusals[refused._tag]?.at !== undefined;
 					if (current === undefined && mayRepair) return $.set(refuse(idle, reasons, 'Lacking'));
 					const known = { ...idle, now: current === undefined ? { ...newest?.record } : now };
@@ -565,21 +567,27 @@ export const recordFormOf = (kit: Kit) => {
 				const fresh = startWith({ ...idle.seen, row: merged });
 				const mine = (values: Readonly<Record<string, string>>) =>
 					Object.entries(values).filter(([id]) => kept.has(id));
+				const next = {
+					...fresh,
+					seen: idle.seen,
+					writable: idle.writable,
+					told: idle.told,
+					suggested: idle.suggested,
+					drafts: { ...fresh.drafts, ...Object.fromEntries(mine(model.drafts)) },
+					labels: { ...fresh.labels, ...Object.fromEntries(mine(model.labels)) },
+					problems: problems.map(({ inputs, message }) => ({
+						inputs,
+						message: `${message} Save again to replace it with yours.`,
+						theirs: inputs.some((id) => fresh.drafts[id] !== opened[id])
+					}))
+				};
+				const reasons = [
+					...locked.map(({ message }) => message),
+					'Save again to keep your changes.'
+				];
 				return $.set(
 					withHelp(
-						{
-							...fresh,
-							seen: idle.seen,
-							writable: idle.writable,
-							told: idle.told,
-							suggested: idle.suggested,
-							drafts: { ...fresh.drafts, ...Object.fromEntries(mine(model.drafts)) },
-							labels: { ...fresh.labels, ...Object.fromEntries(mine(model.labels)) },
-							problems: problems.map((problem) => ({
-								...problem,
-								theirs: problem.inputs.some((id) => fresh.drafts[id] !== opened[id])
-							}))
-						},
+						locked.length === 0 ? next : refuse(next, reasons.join(' '), 'Lacking'),
 						$.queries.choices
 					)
 				);

@@ -155,12 +155,8 @@ export class Edit extends Admin.Action('Edit', {
 			current: ({ booking }) => booking,
 			each: (rejection) => rejection.changes.map((change) => ({ ...rejection, changes: [change] })),
 			at: ({ changes }) => changes.flatMap(({ field }) => INPUTS[field]),
-			text: ({ booking, changes }, about) => {
-				const made = changes.map(
-					({ by, field }) => `${by} changed ${theirs(field, booking, about)}.`
-				);
-				return `${made.join(' ')} Save again to replace it with yours.`;
-			}
+			text: ({ booking, changes }, about) =>
+				changes.map(({ by, field }) => `${by} changed ${theirs(field, booking, about)}.`).join(' ')
 		}
 	}
 }) {}
