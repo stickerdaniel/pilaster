@@ -49,8 +49,9 @@ export const linksOn = (
 		let lacks = false;
 		const seen = new Proxy(record, {
 			get: (from, field) => {
-				if (typeof field === 'string' && isHidden(field)) lacks = true;
-				return Reflect.get(from, field);
+				if (typeof field !== 'string' || !isHidden(field)) return Reflect.get(from, field);
+				lacks = true;
+				return undefined;
 			}
 		});
 		try {

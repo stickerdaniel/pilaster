@@ -64,6 +64,16 @@ test('a link made from a hidden field is not shown, and one beside it is', () =>
 	const hidden = () => true;
 	expect(shownFor(drill, upper)).toEqual([{ title: 'Site', href: '/DRILL', opens: 'here' }]);
 	expect(shownFor(drill, upper, hidden)).toBeUndefined();
+	const read: unknown[] = [];
+	const curious = {
+		title: 'Site',
+		href: ({ name }: typeof Item.Type) => {
+			read.push(name);
+			return '/site';
+		}
+	};
+	expect(shownFor(drill, curious, hidden)).toBeUndefined();
+	expect(read).toEqual([undefined]);
 	expect(shownFor(drill, byId, hidden)).toEqual([
 		{ title: 'Shelf', href: '/shelf/1', opens: 'here' }
 	]);
