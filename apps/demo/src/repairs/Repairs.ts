@@ -9,7 +9,7 @@ const Repair = Schema.Struct({
 	title: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(80)),
 	roomId: Schema.String.pipe(refersTo(() => Room)),
 	description: Schema.String.check(Schema.isMaxLength(1000)).annotate({
-		admin: { kind: 'longText' }
+		admin: { kind: 'markdown' }
 	}),
 	cost: Schema.NullOr(
 		Schema.Int.check(

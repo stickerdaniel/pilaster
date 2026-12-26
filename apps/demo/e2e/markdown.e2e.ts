@@ -1,0 +1,394 @@
+import { expect, type Locator, type Page } from '@playwright/test';
+import * as Effect from 'effect/Effect';
+import { firstFocus, open, set, test } from './demo.ts';
+
+const few = { ...set, bookings: set.bookings.slice(0, 8) };
+const [target] = set.repairs as [(typeof set.repairs)[number]];
+const withText = (description: string) => ({
+	...few,
+	repairs: [{ ...target, description }, ...set.repairs.slice(1)]
+});
+const PAGE = `/repairs/${target.id}`;
+const FORM = `${PAGE}/edit`;
+const DIALOG = `Edit ${target.title}`;
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const editor = (page: Page) => page.getByRole('textbox', { name: 'Description' });
+const cost = (page: Page) => page.getByRole('spinbutton', { name: 'Cost in coins' });
+const toggle = (page: Page) => button(page, 'Show Markdown');
+const keys = (page: Page) => page.getByText('leaves the text');
+
+const ready = async (page: Page) => {
+	await expect(page.getByRole('toolbar', { name: 'Format' })).toBeVisible();
+	await firstFocus(page);
+};
+
+const paste = async (page: Page, html: string, text = 'plain') => {
+	await page.evaluate(
+		([html, text]) => {
+			const copy = (event: ClipboardEvent) => {
+				event.clipboardData?.setData('text/html', html);
+				event.clipboardData?.setData('text/plain', text);
+				event.preventDefault();
+				event.stopImmediatePropagation();
+			};
+			window.addEventListener('copy', copy, { capture: true, once: true });
+		},
+		[html, text] as const
+	);
+	await page.keyboard.press('ControlOrMeta+C');
+	await page.keyboard.press('ControlOrMeta+V');
+};
+
+const styled = async (page: Page, name: string) => {
+	await page.getByRole('combobox', { name: 'Paragraph style' }).click();
+	await page.getByRole('option', { name, exact: true }).click();
+	await expect(editor(page)).toBeFocused();
+};
+
+const WRITTEN = `## Before you come
+
+Bring **two** ladders and *one* [key](https://example.com/key).
+
+- One long
+- One short
+
+1. Ring
+2. Wait
+
+Ask the office and the desk.`;
+
+for (const width of [1440, 390])
+	test(`a person who knows no Markdown writes, saves and finds a formatted text at ${width} px`, async ({
+		page,
+		start
+	}) => {
+		await page.setViewportSize({ width, height: 900 });
+		const demo = await start(withText(''));
+		await open(page, demo, { path: FORM });
+		await ready(page);
+		await editor(page).click();
+		await styled(page, 'Heading');
+		await page.keyboard.type('Before you come');
+		await page.keyboard.press('Enter');
+		await page.keyboard.type('Bring ');
+		await page.keyboard.press('ControlOrMeta+B');
+		await page.keyboard.type('two');
+		await page.keyboard.press('ControlOrMeta+B');
+		await page.keyboard.type(' ladders and ');
+		await button(page, 'Italic').click();
+		await page.keyboard.type('one');
+		await page.keyboard.press('ControlOrMeta+I');
+		await page.keyboard.type(' key');
+		for (let at = 0; at < 3; at++) await page.keyboard.press('Shift+ArrowLeft');
+		await page.keyboard.press('ControlOrMeta+K');
+		await expect(page.getByRole('textbox', { name: 'Address' })).toBeFocused();
+		await page.keyboard.type('example.com/key');
+		await page.keyboard.press('Enter');
+		await expect(editor(page)).toBeFocused();
+		await page.keyboard.press('ArrowRight');
+		await page.keyboard.type('.');
+		await page.keyboard.press('Enter');
+		await button(page, 'List').click();
+		await page.keyboard.type('One long');
+		await page.keyboard.press('Enter');
+		await page.keyboard.type('One short');
+		await page.keyboard.press('Enter');
+		await page.keyboard.press('Enter');
+		await button(page, 'Numbered list').click();
+		await page.keyboard.type('Ring');
+		await page.keyboard.press('Enter');
+		await page.keyboard.type('Wait');
+		await page.keyboard.press('Enter');
+		await page.keyboard.press('Enter');
+		await paste(
+			page,
+			'<p>Ask the <a href="javascript:alert(1)">office</a> and <span onclick="alert(1)">the desk</span>.</p>'
+		);
+		await expect(editor(page).getByRole('link')).toHaveText(['key']);
+		await toggle(page).click();
+		await expect(editor(page)).toHaveValue(WRITTEN);
+		await toggle(page).click();
+		await expect(editor(page).getByRole('listitem')).toHaveText([
+			'One long',
+			'One short',
+			'Ring',
+			'Wait'
+		]);
+		await editor(page).focus();
+		await page.keyboard.press('Tab');
+		await expect(cost(page)).toBeFocused();
+		await button(page, 'Save').click();
+		await expect(page.getByRole('dialog', { name: DIALOG })).toHaveCount(0);
+		const details = await Effect.runPromise(demo.client.RepairDetails({ id: target.id }));
+		expect(details?.record.description).toBe(WRITTEN);
+		await button(page, 'Edit').click();
+		await expect(editor(page).getByRole('heading')).toHaveText('Before you come');
+		await toggle(page).click();
+		await expect(editor(page)).toHaveValue(WRITTEN);
+	});
+
+const WORD = `<html xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta name=Generator content="Microsoft Word 15"><style><!-- p.MsoNormal {margin:0cm;} @list l0:level1 {mso-level-number-format:bullet;} --></style></head><body lang=EN-GB><!--StartFragment--><h1><span lang=EN-GB>Wood shop<o:p></o:p></span></h1><p class=MsoNormal><span lang=EN-GB>Bring your <b>card</b>.<o:p></o:p></span></p>${[
+	['l0 level1 lfo1', '·', 'Safety glasses'],
+	['l0 level2 lfo1', 'o', 'Clear ones'],
+	['l0 level1 lfo1', '·', 'Ear protection'],
+	['l1 level1 lfo2', '1.', 'Ring'],
+	['l1 level1 lfo2', '2.', 'Wait']
+]
+	.map(
+		([list, marker, text]) =>
+			`<p class=MsoListParagraph style='text-indent:-18.0pt;mso-list:${list}'><![if !supportLists]><span lang=EN-GB style='font-family:Symbol;mso-list:Ignore'>${marker}<span style='font:7.0pt "Times New Roman"'>&nbsp;&nbsp;&nbsp; </span></span><![endif]><span lang=EN-GB>${text}<o:p></o:p></span></p>`
+	)
+	.join('')}<!--EndFragment--></body></html>`;
+
+const MAIL =
+	'<div dir="ltr">Hello,<div><br></div><div>the <span style="font-weight:700">key</span> is at the <a href="mailto:desk@example.com">desk</a>.</div><ol><li>Ring</li></ol></div>';
+
+const WEB =
+	'<meta charset="utf-8"><b style="font-weight:normal;"><h3>Opening hours</h3><p dir="ltr"><span style="font-weight:400;font-style:italic">Daily</span><img src="https://example.com/x.png"> from <a href="//evil.example">nine</a> <a href="file:///etc/passwd">to</a> five</p></b>';
+
+for (const [source, html, markdown] of [
+	[
+		'Word',
+		WORD,
+		'## Wood shop\n\nBring your **card**.\n\n- Safety glasses\n  - Clear ones\n- Ear protection\n\n1. Ring\n2. Wait'
+	],
+	['a mail', MAIL, 'Hello,\n\nthe **key** is at the [desk](mailto:desk@example.com).\n\n1. Ring'],
+	['a web page', WEB, '### Opening hours\n\n*Daily* from nine to five']
+] as const)
+	test(`a paste from ${source} keeps headings, lists, bold text and safe links only`, async ({
+		page,
+		start
+	}) => {
+		await open(page, await start(withText('')), { path: FORM });
+		await ready(page);
+		await editor(page).click();
+		await paste(page, html);
+		await toggle(page).click();
+		await expect(editor(page)).toHaveValue(markdown);
+	});
+
+test('the toolbar is one stop, arrow keys move in it, and Tab leaves the text', async ({
+	page,
+	start
+}) => {
+	await open(page, await start(withText('Bring **two** ladders.')), { path: FORM });
+	await ready(page);
+	await expect(keys(page)).toBeHidden();
+	await editor(page).getByText('two').click();
+	await expect(keys(page)).toBeVisible();
+	const bold = button(page, 'Bold');
+	await expect(bold).toHaveAttribute('aria-pressed', 'true');
+	await page.keyboard.press('Shift+Tab');
+	const style = page.getByRole('combobox', { name: 'Paragraph style' });
+	await expect(style).toBeFocused();
+	await expect(keys(page)).toBeHidden();
+	await page.keyboard.press('ArrowRight');
+	await expect(bold).toBeFocused();
+	await page.keyboard.press('Space');
+	await expect(bold).toHaveAttribute('aria-pressed', 'false');
+	await expect(bold).toBeFocused();
+	for (const name of ['Italic', 'List', 'Numbered list', 'Link', 'Show Markdown']) {
+		await page.keyboard.press('ArrowRight');
+		await expect(button(page, name)).toBeFocused();
+	}
+	await page.keyboard.press('Shift+Tab');
+	await expect(page.getByRole('combobox', { name: 'Room' })).toBeFocused();
+	await page.keyboard.press('Tab');
+	await expect(button(page, 'Show Markdown')).toBeFocused();
+	await page.keyboard.press('Tab');
+	await expect(editor(page)).toBeFocused();
+	await page.keyboard.press('Tab');
+	await expect(cost(page)).toBeFocused();
+	await page.keyboard.press('Shift+Tab');
+	await expect(editor(page)).toBeFocused();
+});
+
+test('a link asks for an address it can open, changes and leaves again', async ({
+	page,
+	start
+}) => {
+	await open(page, await start(withText('Ask [the desk](/desk) first.')), { path: FORM });
+	await ready(page);
+	const address = page.getByRole('textbox', { name: 'Address' });
+	await editor(page).getByText('the desk').click();
+	await button(page, 'Link').click();
+	await expect(address).toHaveValue('/desk');
+	await address.fill('javascript:alert(1)');
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('alert')).toHaveText(
+		'Enter a web address, an email address or a path like /rooms.'
+	);
+	await address.fill('desk@example.com');
+	await button(page, 'Change link').click();
+	await expect(editor(page)).toBeFocused();
+	await expect(editor(page).getByRole('link')).toHaveAttribute('href', 'mailto:desk@example.com');
+	await page.keyboard.press('ControlOrMeta+K');
+	await expect(address).toHaveValue('mailto:desk@example.com');
+	await page.keyboard.press('Escape');
+	await expect(address).toBeHidden();
+	await expect(editor(page)).toBeFocused();
+	await page.keyboard.press('ControlOrMeta+K');
+	await button(page, 'Remove link').click();
+	await expect(editor(page).getByRole('link')).toHaveCount(0);
+	await toggle(page).click();
+	await expect(editor(page)).toHaveValue('Ask the desk first.');
+});
+
+test('each text of the demo comes back from the editor as it was', async ({ page, start }) => {
+	await open(page, await start(few), { path: '/repairs' });
+	const kept = set.repairs.filter(({ archived }) => !archived);
+	const texts = new Map(kept.map(({ id, description }) => [description, id]));
+	expect(texts.size).toBeGreaterThan(3);
+	for (const [text, id] of texts) {
+		await page.goto(`http://localhost/repairs/${id}/edit`);
+		await ready(page);
+		await editor(page).click();
+		await page.keyboard.press('ControlOrMeta+End');
+		await page.keyboard.type('!');
+		await toggle(page).click();
+		await expect(editor(page)).toHaveValue(`${text}!`);
+	}
+});
+
+test('Undo brings back what the person typed after they took the value of somebody else', async ({
+	page,
+	start
+}) => {
+	const demo = await start(withText('Bring a ladder.'));
+	await open(page, demo, { path: FORM });
+	await ready(page);
+	await editor(page).click();
+	await page.keyboard.press('ControlOrMeta+End');
+	await page.keyboard.type(' Mine.');
+	const changes = { description: '- Theirs' };
+	await Effect.runPromise(demo.client.UpdateRepair({ id: target.id, revision: 1, changes }));
+	await button(page, 'Save').click();
+	await expect(page.getByRole('alert')).toHaveText(/ changed it to Theirs\. Save again/);
+	await expect(editor(page)).toBeFocused();
+	await expect(editor(page)).toHaveText('Bring a ladder. Mine.');
+	await button(page, 'Use their value for description').click();
+	await expect(editor(page).getByRole('listitem')).toHaveText('Theirs');
+	await expect(editor(page)).toBeFocused();
+	await expect(page.getByText('No unsaved changes')).toBeVisible();
+	await page.keyboard.press('ControlOrMeta+Z');
+	await expect(editor(page)).toHaveText('Bring a ladder. Mine.');
+	await page.keyboard.press('ControlOrMeta+Z');
+	await expect(editor(page)).toHaveText('Bring a ladder.');
+});
+
+const holdsEditor = async (page: Page, urls: readonly string[]) => {
+	const texts = await page.evaluate(
+		(urls) => Promise.all(urls.map(async (url) => (await fetch(url)).text())),
+		urls
+	);
+	return texts.some((text) => text.includes('ProseMirror'));
+};
+
+const holdScripts = async (page: Page) => {
+	const gate = Promise.withResolvers<void>();
+	await page.route('**/assets/*.js', async (route) => {
+		await gate.promise;
+		await route.fallback();
+	});
+	return () => gate.resolve();
+};
+
+test('a list and a record load no editor, and its form keeps text, place and focus until it is there', async ({
+	page,
+	start
+}) => {
+	await page.setViewportSize({ width: 1440, height: 600 });
+	const loaded: string[] = [];
+	page.on('request', (request) => {
+		if (request.resourceType() === 'script') loaded.push(request.url());
+	});
+	await open(page, await start(few), { path: '/repairs' });
+	await page.getByRole('link', { name: target.title }).first().click();
+	await expect(page.getByRole('heading', { name: 'Before the technician comes' })).toBeVisible();
+	expect(loaded.length).toBeGreaterThan(0);
+	expect(await holdsEditor(page, loaded.splice(0))).toBe(false);
+
+	const release = await holdScripts(page);
+	await button(page, 'Edit').click();
+	await expect(editor(page).getByRole('listitem')).toHaveCount(3);
+	await expect(page.getByRole('toolbar')).toHaveCount(0);
+	await firstFocus(page);
+	await editor(page).getByRole('listitem').first().click();
+	await cost(page).scrollIntoViewIfNeeded();
+	const placeOf = async (input: Locator) => {
+		const box = await input.boundingBox();
+		return [box?.y, box?.height];
+	};
+	const places = async () => [await placeOf(editor(page)), await placeOf(cost(page))];
+	const before = await places();
+	release();
+	await expect(page.getByRole('toolbar')).toBeVisible();
+	expect(await places()).toEqual(before);
+	await expect(editor(page)).toBeFocused();
+	await page.keyboard.type('Now: ');
+	await expect(editor(page).getByRole('heading').first()).toHaveText(
+		'Now: Before the technician comes'
+	);
+	expect(await holdsEditor(page, loaded)).toBe(true);
+});
+
+test('a text with a table opens as Markdown and keeps the focus', async ({ page, start }) => {
+	const table = '| Room | Key |\n| - | - |\n| Lab | 7 |';
+	await open(page, await start(withText(table)), { path: PAGE });
+	const release = await holdScripts(page);
+	await button(page, 'Edit').click();
+	await firstFocus(page);
+	await editor(page).getByRole('cell', { name: 'Lab' }).click();
+	release();
+	await expect(page.getByRole('toolbar')).toBeVisible();
+	await expect(editor(page)).toHaveValue(table);
+	await expect(editor(page)).toBeFocused();
+	await expect(editor(page)).toHaveAccessibleDescription(/This text has a table, which/);
+	await expect(toggle(page)).toBeDisabled();
+	await expect(button(page, 'Bold')).toBeDisabled();
+});
+
+test('without the editor a person still changes the Markdown', async ({ page, start }) => {
+	await open(page, await start(withText('Bring *two* ladders.')), { path: PAGE });
+	await page.route('**/assets/*.js', (route) => route.abort());
+	await button(page, 'Edit').click();
+	await expect(editor(page)).toHaveValue('Bring *two* ladders.');
+	await editor(page).fill('Bring *three* ladders.');
+	await button(page, 'Save').click();
+	await expect(page.getByRole('dialog', { name: DIALOG })).toHaveCount(0);
+	await expect(page.getByRole('definition').getByText('Bring three ladders.')).toBeVisible();
+});
+
+for (const width of [1440, 390])
+	test(`a record shows seven lines of a formatted text and opens the rest at ${width} px`, async ({
+		page,
+		start
+	}) => {
+		await page.setViewportSize({ width, height: 900 });
+		const lines = Array.from({ length: 9 }, (_, at) => `- Line ${at + 1}`);
+		await open(page, await start(withText(lines.join('\n'))), { path: PAGE });
+		const items = page.getByRole('definition').getByRole('listitem');
+		await expect(items.nth(6)).toBeInViewport({ ratio: 0.9 });
+		const heightOf = () =>
+			items.first().evaluate((item) => item.closest('.formatted')?.clientHeight ?? 0);
+		const closed = await heightOf();
+		await button(page, 'Show all').click();
+		await expect.poll(heightOf).toBeGreaterThan(closed);
+		await button(page, 'Show less').click();
+		await expect.poll(heightOf).toBe(closed);
+	});
+
+test('a short text has no link to open it, HTML stays text, and only a safe address is a link', async ({
+	page,
+	start
+}) => {
+	const text =
+		'<img src=x onerror=alert(1)> [run](javascript:alert(1)) [call](tel:+1) [away](//evil.example) [rooms](/rooms) [mail](mailto:desk@example.com)';
+	await open(page, await start(withText(text)), { path: PAGE });
+	const shown = page.getByRole('definition').filter({ hasText: 'onerror' });
+	await expect(shown).toContainText('<img src=x onerror=alert(1)>');
+	await expect(shown).toContainText('run');
+	await expect(shown.getByRole('link')).toHaveText(['rooms', 'mail']);
+	await expect(button(page, 'Show all')).toHaveCount(0);
+});

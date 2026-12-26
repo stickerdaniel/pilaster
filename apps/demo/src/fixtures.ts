@@ -29,9 +29,26 @@ const REPAIRS = [
 	'Whiteboard scratched'
 ];
 const REPAIR_NOTES = [
-	'The technician needs the room for two hours. Please move the tables away from the wall before.',
+	`## Before the technician comes
+
+The technician needs the room for **two hours**. Please prepare it:
+
+- Move the tables away from the wall
+- Take the plants out
+- Leave the key at the reception
+
+The [house rules](https://northwharf.example/rules) name who may open the technical room.
+
+### Afterwards
+
+Try the repair once and write here what is still missing.`,
 	'',
-	'Reported by three teams this week.'
+	'Reported by three teams this week.',
+	'The technician needs the room for two hours. Please move the tables away from the wall before.',
+	`Reported by *three* teams this week:
+
+1. The light flickers in the morning.
+2. The switch by the door stays warm.`
 ];
 const FIRST_DUE = Date.UTC(2027, 0, 6);
 const PLACES = ['Kitchen', 'Corridor', 'Print corner', 'Storage', 'Terrace'];
