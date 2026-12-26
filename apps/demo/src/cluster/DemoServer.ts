@@ -1,27 +1,24 @@
 import * as Docker from '@alchemy.run/docker';
 import * as Cluster from '@alchemy.run/effect-cluster';
-import * as Clock from 'effect/Clock';
+import * as Config from 'effect/Config';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as HttpPlatform from 'effect/http/HttpPlatform';
 import { HttpServerRequest } from 'effect/http/HttpServerRequest';
+import * as HttpServerResponse from 'effect/http/HttpServerResponse';
 import * as HttpStaticServer from 'effect/http/HttpStaticServer';
 import * as Layer from 'effect/Layer';
 import * as Scope from 'effect/Scope';
-import { DemoApi, seed } from '../demo.ts';
-import { generateFixtures, threeBookings } from '../fixtures.ts';
+import { DemoApi, load } from '../demo.ts';
+import { generateSet, SET_NAMES } from '../fixtures.ts';
 import DemoHost, { Database } from './host.ts';
 
 const PAGES = '/pages';
-const HOUR = 3_600_000;
 
-const seedFew = Effect.gen(function* () {
-	const now = yield* Clock.currentTimeMillis;
-	const { set } = yield* generateFixtures(Math.floor(now / HOUR) * HOUR, 1000);
-	yield* seed({ ...threeBookings(set), repairs: set.repairs.slice(0, 3) }).pipe(
-		Effect.catchTag('UnexpectedVersion', () => Effect.void)
-	);
+const Chosen = Config.all({
+	name: Config.Literals(SET_NAMES, 'DEMO_SET'),
+	reference: Config.Int('DEMO_REFERENCE')
 });
 
 const untilExit =
@@ -49,14 +46,22 @@ export default class DemoServer extends Docker.Service<DemoServer>()(
 	Effect.gen(function* () {
 		const { fetch } = yield* DemoApi;
 		const pages = yield* Effect.orDie(HttpStaticServer.make({ root: PAGES, spa: true }));
-		const context = yield* Effect.context<Effect.Services<typeof seedFew>>();
-		const seeded = yield* Effect.cachedWithTTL(Effect.provideContext(seedFew, context), (exit) =>
-			Exit.isSuccess(exit) ? Duration.infinity : 0
+		const { name, reference } = yield* Chosen;
+		const context = yield* Effect.context<Effect.Services<ReturnType<typeof load>>>();
+		const seeded = yield* Effect.cachedWithTTL(
+			Effect.gen(function* () {
+				const set = yield* generateSet(name, reference);
+				yield* load(set, reference);
+				return HttpServerResponse.text(
+					`${set.bookings.length} bookings around ${new Date(reference).toISOString()}`
+				);
+			}).pipe(Effect.orDie, Effect.provideContext(context)),
+			(exit) => (Exit.isSuccess(exit) ? Duration.infinity : 0)
 		);
 		return {
 			fetch: Effect.gen(function* () {
-				const { url } = yield* HttpServerRequest;
-				yield* Effect.orDie(seeded);
+				const { method, url } = yield* HttpServerRequest;
+				if (method === 'POST' && url === '/seed') return yield* seeded;
 				return yield* url.startsWith('/api') ? fetch : pages;
 			})
 		};
