@@ -18,6 +18,8 @@ const cost = (page: Page) => page.getByRole('spinbutton', { name: 'Cost in coins
 const toggle = (page: Page) => button(page, 'Show Markdown');
 const keys = (page: Page) => page.getByText('leaves the text');
 
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
+
 const ready = async (page: Page) => {
 	await expect(page.getByRole('toolbar', { name: 'Format' })).toBeVisible();
 	await firstFocus(page);
