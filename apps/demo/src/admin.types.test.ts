@@ -99,6 +99,37 @@ const ROOMS = `export const Rooms = Admin.Resource('Rooms', {
 });
 `;
 
+const LISTING = ROOMS.replace(
+	"	title: 'name',\n",
+	`	title: 'name',
+	lists: [
+		{ of: () => Bookings, through: 'roomId' }
+	],
+`
+);
+
+const SHELVES = `import { MayOpenRooms } from './acting.ts';
+import { Records } from './records.ts';
+const about = { right: MayOpenRooms };
+const Shelf = Schema.Struct({ id: Schema.String, name: Schema.String });
+class ShelfRecord extends Records.Aggregate('Shelf', { ...about, schema: Shelf }) {}
+const Book = Schema.Struct({
+	id: Schema.String,
+	shelfId: Schema.NullOr(Schema.String).pipe(Admin.refersTo(() => ShelfRecord.schema)),
+	roomId: Schema.String.pipe(Admin.refersTo(() => Room))
+});
+class BookRecord extends Records.Aggregate('Book', { ...about, schema: Book }) {}
+class Books extends Records.Resource('Books', { ...about, from: BookRecord, title: 'id' }) {}
+export class Shelves extends Records.Resource('Shelves', {
+	...about,
+	from: ShelfRecord,
+	title: 'name',
+	lists: [
+		{ of: () => Books, through: 'shelfId' }
+	]
+}) {}
+`;
+
 const DENIED = `${ROOMS}
 type Calls = Admin.Source<typeof Rooms>;
 type Denied<Call extends 'list' | 'total' | 'lastPage' | 'get' | 'choices'> = Extract<
@@ -450,6 +481,16 @@ const CASES: readonly Case[] = [
 	misnamed('total', 'Demo/MayList', 'Demo/MayOpen'),
 	misnamed('get', 'Demo/MayOpen', 'Demo/MayList'),
 	misnamed('choices', 'Demo/MayOpen', 'Demo/MayList'),
+	...[
+		[LISTING, 'Bookings', 'roomId', 'personId', 'Rooms'] as const,
+		[LISTING, 'Bookings', 'roomId', 'code', 'Rooms'] as const,
+		[SHELVES, 'Books', 'shelfId', 'roomId', 'Shelves'] as const
+	].map(([valid, of, own, other, name]) => ({
+		name: `${name} lists ${of} through ${other}, which does not refer to it`,
+		valid,
+		change: [`through: '${own}'`, `through: '${other}'`] as const,
+		message: `The field ${other} of ${of} is no reference to the schema of ${name}. Declare it with Admin.refersTo`
+	})),
 	{
 		name: 'two rights of which one is missing',
 		valid: ROOMS,

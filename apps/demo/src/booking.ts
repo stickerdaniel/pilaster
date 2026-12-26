@@ -3,6 +3,7 @@ import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
+import { refersTo } from '#repo/core';
 import { acting, ActingPerson, CurrentPerson, MayCreate, sees } from './acting.ts';
 import { Actor, Person, Room, Team } from './directory.ts';
 
@@ -16,9 +17,9 @@ export const Booking = Schema.Struct({
 	code: Schema.String.annotate({
 		admin: { help: 'Leave empty to get the next free code.' }
 	}),
-	roomId: Schema.String.annotate({ admin: { relation: () => Room } }),
-	personId: Schema.String.annotate({ admin: { relation: () => Person, as: 'person' } }),
-	teamId: Schema.String.annotate({ admin: { relation: () => Team, follows: ['personId'] } }),
+	roomId: Schema.String.pipe(refersTo(() => Room)),
+	personId: Schema.String.annotate({ admin: { as: 'person' } }).pipe(refersTo(() => Person)),
+	teamId: Schema.String.annotate({ admin: { follows: ['personId'] } }).pipe(refersTo(() => Team)),
 	reason: Reason.annotate({ admin: { kind: 'longText' } }),
 	status: BookingStatus.annotate({
 		admin: {

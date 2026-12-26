@@ -102,9 +102,15 @@ const REASON =
 const SPLIT =
 	'flex flex-col gap-8 min-[1100px]:grid min-[1100px]:grid-cols-[minmax(0,1fr)_18rem] min-[1100px]:items-start';
 
+const FLOATED = 'flex flex-col gap-8 min-[1100px]:-mb-8 min-[1100px]:flow-root';
+
+const FLOATED_FIELDS =
+	'min-[1100px]:float-left min-[1100px]:mb-8 min-[1100px]:w-[calc(100%-20rem)]';
+
 export const recordPageOf = (kit: Kit) => {
 	const { resource, queries, noun } = kit;
 	const { resourceName } = resource;
+	const hasLists = resource.lists.length > 0;
 	const Heading = Html.ref(`${resourceName}RecordHeading`, 'h1');
 
 	const shown = resource.detail.filter((id) => id !== resource.title).map(kit.field);
@@ -215,7 +221,7 @@ export const recordPageOf = (kit: Kit) => {
 	) => {
 		const mayHide = kit.mayHide(viewer);
 		return h.section
-			.class('flex min-w-0 flex-col gap-3')
+			.class(cn('flex min-w-0 flex-col gap-3', hasLists && 'max-[1099px]:order-last'))
 			.attr('aria-labelledby', h.id('history'))
 			.children(
 				h.h2
@@ -355,6 +361,7 @@ export const recordPageOf = (kit: Kit) => {
 		model: Schema.Struct({ opened: Schema.Array(Schema.Int) }),
 		message: RecordMessage,
 		events: PageEvents,
+		slots: ['links', 'lists'],
 		queries: {
 			found: {
 				query: queries.ReadRecord,
@@ -433,14 +440,30 @@ export const recordPageOf = (kit: Kit) => {
 							.attr('role', 'status')
 							.children(Icon(h, CircleAlertIcon, 'size-4 shrink-0'), notice)
 				),
-				h.div.class(SPLIT).children(
-					h.div.class('contents min-[1100px]:block').children(fieldList(h, current, person, now)),
+				h.slots.links,
+				h.div.class(hasLists ? FLOATED : SPLIT).children(
+					h.div
+						.class(cn('contents min-[1100px]:block', hasLists && FLOATED_FIELDS))
+						.children(fieldList(h, current, person, now)),
 					h.aside
 						.class(
-							'contents min-[1100px]:sticky min-[1100px]:top-6 min-[1100px]:flex min-[1100px]:min-w-0 min-[1100px]:flex-col min-[1100px]:gap-8'
+							cn(
+								'contents min-[1100px]:flex min-[1100px]:min-w-0 min-[1100px]:flex-col min-[1100px]:gap-8',
+								hasLists
+									? 'min-[1100px]:float-right min-[1100px]:mb-8 min-[1100px]:w-72'
+									: 'min-[1100px]:sticky min-[1100px]:top-6'
+							)
 						)
 						.attr('inert', covered ? '' : undefined)
-						.children(!removed && actionsOf(h, current), historyOf(h, current, person, now, opened))
+						.children(
+							!removed && actionsOf(h, current),
+							historyOf(h, current, person, now, opened)
+						),
+					hasLists &&
+						h.div
+							.class('contents min-[1100px]:*:mb-8')
+							.attr('inert', covered ? '' : undefined)
+							.children(h.slots.lists)
 				)
 			);
 		}

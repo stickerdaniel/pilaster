@@ -1,7 +1,9 @@
 import * as Admin from '#repo/core';
 import { MayChangeRooms, MayOpenRooms } from '../acting.ts';
+import { Bookings } from '../bookings/Bookings.ts';
 import { Room } from '../directory.ts';
 import { Records } from '../records.ts';
+import { Repairs } from '../repairs/Repairs.ts';
 import { AddRoom, blocksClosing, ChangeRoom, CloseRoom, RoomRecord, RoomRules } from '../room.ts';
 
 const missing = { text: () => 'This room is no longer available to you.' };
@@ -63,6 +65,10 @@ export class Rooms extends Records.Resource('Rooms', {
 	sorts: ['name', 'capacity', 'rate'],
 	list: ['name', 'capacity', 'icom', 'rate', 'status'],
 	detail: ['name', 'status', 'capacity', 'icom', 'rate', 'notes', 'id'],
+	lists: [
+		{ of: () => Bookings, through: 'roomId' },
+		{ of: () => Repairs, through: 'roomId' }
+	],
 	create: Create,
 	update: Edit,
 	actions: [Close]

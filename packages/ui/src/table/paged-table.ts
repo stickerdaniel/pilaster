@@ -71,6 +71,13 @@ const SORT_ICONS = {
 };
 
 const ROW = 'h-12.25';
+const ROW_PX = 49;
+const HEAD_PX = 41;
+const ACTIONS_PX = 52;
+const EDGES_PX = 17;
+
+export const widthOf = (columns: ReadonlyArray<{ readonly width: number }>, actions: boolean) =>
+	columns.reduce((sum, { width }) => sum + width, EDGES_PX + (actions ? ACTIONS_PX : 0));
 
 export const PagedTable = <Msg, Row extends { readonly id: string }, Field extends string>(
 	h: Html.H<Msg>,
@@ -97,13 +104,16 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 		readonly onSort: (sort: Sort<Field>) => Msg;
 		readonly onPageSize: (size: number) => Msg;
 		readonly onMove: (position: Position) => Msg;
+		readonly within: boolean;
 	}
 ) => {
-	const { columns, position, pageSize, total, actions } = options;
+	const { columns, position, pageSize, total, actions, within } = options;
 	const { one, other } = options.noun;
 	const loaded = Option.getOrUndefined(AsyncResult.value(options.page));
 	const loading = AsyncResult.isInitial(options.page);
 	const now = readAt(options.page);
+	const count = loaded?.entries.length ?? 0;
+	const endsEarly = within && count > 0 && count < pageSize;
 	const skeletonRows = Option.match(options.expectedTotal, {
 		onNone: () => pageSize,
 		onSome: (count) => Math.min(Math.max(count - (position.page - 1) * pageSize, 0), pageSize)
@@ -143,7 +153,7 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 		TableRow(h, { class: 'hover:bg-transparent' })
 			.key('message')
 			.children(
-				TableCell(h, { class: `h-24 p-0 ${tone}` })
+				TableCell(h, { class: `p-0 ${within ? 'h-[calc(var(--box)-3.75rem)]' : 'h-24'} ${tone}` })
 					.attr('colspan', String(columns.length + (actions ? 1 : 0)))
 					.children(
 						h.div
@@ -183,7 +193,7 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 							.children(
 								index === 0
 									? h.a
-											.ref(RowLink.at(row.id))
+											.ref(RowLink.at(options.href(row)))
 											.class(
 												'block rounded-sm font-medium outline-hidden hover:underline focus-visible:ring-3 focus-visible:ring-ring/50'
 											)
@@ -251,8 +261,7 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 
 	const content: View.Content<Msg> = Table(h, {
 		class: 'table-fixed',
-		container:
-			'@container max-h-[min(32rem,60dvh)] min-h-0 flex-auto scroll-p-1 scroll-pt-11 overflow-x-auto overflow-y-scroll table-header-gutter'
+		container: `@container ${within ? 'h-(--box)' : 'max-h-[min(32rem,60dvh)]'} min-h-0 flex-auto scroll-p-1 scroll-pt-11 overflow-x-auto overflow-y-scroll table-header-gutter`
 	}).children(
 		TableHeader(h, { class: 'sticky top-0 z-10 bg-muted dark:bg-background' }).children(
 			TableRow(h, {
@@ -261,15 +270,16 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 				columns.map(header),
 				actions &&
 					TableHead(h)
-						.style({ width: '52px', minWidth: '52px' })
+						.style({ width: `${ACTIONS_PX}px`, minWidth: `${ACTIONS_PX}px` })
 						.children(h.span.class('sr-only').children('Actions'))
 			)
 		),
-		TableBody(h).children(body())
+		TableBody(h, { class: endsEarly ? '*:last:border-b!' : '' }).children(body())
 	);
 
 	const table = h.div
 		.class('flex min-h-0 min-w-0 flex-col overflow-hidden rounded-md border')
+		.style(within ? { '--box': `min(32rem, 60dvh, ${HEAD_PX + pageSize * ROW_PX}px)` } : {})
 		.children(
 			h.div
 				.class('sr-only')
@@ -283,7 +293,8 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 		h.div.class('hidden flex-1 text-sm text-muted-foreground tabular-nums lg:block').children(
 			Option.match(total, {
 				onNone: () => '',
-				onSome: (count) => `${count.toLocaleString('en')} ${count === 1 ? one : other}`
+				onSome: (count) =>
+					within ? '' : `${count.toLocaleString('en')} ${count === 1 ? one : other}`
 			})
 		),
 		h.div.class('flex w-full items-center gap-8 lg:w-fit').children(
@@ -328,5 +339,7 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 		)
 	);
 
-	return h.div.class('flex min-h-0 min-w-0 flex-col gap-6').children(toolbar, table, footer);
+	return h.div
+		.class(`flex min-h-0 min-w-0 flex-col ${within ? 'col-span-full gap-3' : 'gap-6'}`)
+		.children(toolbar, table, footer);
 };

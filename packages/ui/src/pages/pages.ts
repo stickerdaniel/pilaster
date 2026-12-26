@@ -13,6 +13,7 @@ import { currentOf } from './current.ts';
 import { entryOf, kitOf, type Setup } from './kit.ts';
 import { listPageOf } from './list-page.ts';
 import { recordFormOf } from './record-form.ts';
+import { KeepFolded } from './record-lists.ts';
 import { recordPageOf } from './record-page.ts';
 import { routesOf, type AnyRoutes } from './routes.ts';
 import type { ResourceViews, ViewsOf } from './views.ts';
@@ -69,7 +70,8 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 			servicesOf(panel.resources),
 			choicesFrom(panel.resources),
 			SignOut.layer,
-			KeepSidebar.layer
+			KeepSidebar.layer,
+			KeepFolded.layer
 		).pipe(
 			Layer.provide(sources as unknown as Layer.Layer<SourceOf<string>, never, RIn>),
 			Layer.provideMerge(Caller.layer(id))

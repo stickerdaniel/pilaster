@@ -1,6 +1,7 @@
 import * as Equal from 'effect/Equal';
 import * as Option from 'effect/Option';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
+import * as Record from 'effect/Record';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import { Command, UiSchema, type Component, type View } from 'effect/ui';
@@ -53,7 +54,8 @@ const FormProps = Schema.Struct({
 	action: Schema.NullOr(Schema.String),
 	row: Schema.NullOr(AnyRow),
 	docks: Schema.Boolean,
-	person: Schema.String
+	person: Schema.String,
+	given: Schema.Record(Schema.String, Schema.Struct({ id: Schema.String, label: Schema.String }))
 });
 type FormProps = typeof FormProps.Type;
 
@@ -152,7 +154,8 @@ export const recordFormOf = (kit: Kit) => {
 		const open = openIn(entries, access);
 		const before: Readonly<Record<string, string | undefined>> = model.base.drafts;
 		const changed = changedIn(open, model.drafts, before);
-		const sent = sentIn(entries, changed, record);
+		const told = [...changed, ...Object.keys(model.seen.given)];
+		const sent = sentIn(entries, told, record);
 		const locked = lockedIn(sent, found, model.newest?.record ?? null);
 		return {
 			action,
@@ -161,7 +164,7 @@ export const recordFormOf = (kit: Kit) => {
 			access,
 			open,
 			missing: entries.filter(({ field: { id } }) => id in locked && locked[id] === undefined),
-			typed: { ...locked, ...typedIn(openIn(sent, access), model.drafts, changed, states) },
+			typed: { ...locked, ...typedIn(openIn(sent, access), model.drafts, told, states) },
 			before,
 			changed,
 			lost: changedIn(
@@ -196,8 +199,12 @@ export const recordFormOf = (kit: Kit) => {
 		const { open } = viewOf(model);
 		const asked = choicesAsked(model, open).find(({ field }) => field === id);
 		if (!asked) return { entries: [], complete: true };
+		const found = Option.flatMap(results.get(asked), ({ result }) => AsyncResult.value(result));
+		const own = model.seen.given[id];
 		return Option.getOrUndefined(
-			Option.flatMap(results.get(asked), ({ result }) => AsyncResult.value(result))
+			Option.map(found, (choices) =>
+				own && !choices.complete ? { ...choices, entries: [own, ...choices.entries] } : choices
+			)
 		);
 	};
 
@@ -270,11 +277,14 @@ export const recordFormOf = (kit: Kit) => {
 	};
 
 	const startWith = (seen: FormProps): FormModel => {
-		const { row } = seen;
+		const { row, given } = seen;
 		const action = actionIn({ seen });
 		const base = {
-			drafts: draftsOf(action ? entriesOf(kit, action) : [], row),
-			labels: row ? knownLabels(labelsOf(row)) : {}
+			drafts: {
+				...draftsOf(action ? entriesOf(kit, action) : [], row),
+				...Record.map(given, ({ id }) => id)
+			},
+			labels: { ...(row && knownLabels(labelsOf(row))), ...Record.map(given, ({ label }) => label) }
 		};
 		const started: FormModel = {
 			open: seen.open,
@@ -289,7 +299,7 @@ export const recordFormOf = (kit: Kit) => {
 			problems: [],
 			writable: [],
 			told: [],
-			waiting: [],
+			waiting: Object.keys(given),
 			submits: false,
 			named: false,
 			again: false,
@@ -354,7 +364,12 @@ export const recordFormOf = (kit: Kit) => {
 		const { drafts, labels, waiting } = fitted(kit.inputs(action), model, (id, drafts) =>
 			choicesIn({ ...model, drafts }, results, id)
 		);
-		const next = { ...model, drafts, labels, waiting };
+		const given = Object.keys(model.seen.given).filter((id) => model.waiting.includes(id));
+		const base = {
+			...model.base,
+			drafts: { ...model.base.drafts, ...Struct.pick(drafts, given) }
+		};
+		const next = { ...model, base, drafts, labels, waiting };
 		return withHelp({ ...next, writable: writableIn(next, viewOf(next).lost) }, results);
 	};
 

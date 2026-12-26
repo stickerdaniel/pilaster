@@ -7,23 +7,23 @@ import { Command, Head, Router, Subscription, UiSchema } from 'effect/ui';
 import { Html, HtmlHead } from 'effect/ui/html';
 import { Table2Icon, Toaster, ToastProvider, type IconData } from '#repo/components';
 import { initialsOf } from '#repo/fields';
+import { GoTo } from '../focus.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 import { SignedInApp, SignOut } from '../session/gate.ts';
 import { Shell } from '../shell.ts';
 import { AvailableResult, FoundResult, type currentOf } from './current.ts';
 import { AnyRow, surfaceTitle, type Entry, type Kit, type PageEvents } from './kit.ts';
-import type { listPageOf } from './list-page.ts';
+import { ListHeading, type listPageOf } from './list-page.ts';
 import { navigationOf, opensForm, recordIn, resourceIn } from './navigation.ts';
 import type { recordFormOf } from './record-form.ts';
+import { KeepFolded, listLinks, listSection } from './record-lists.ts';
 import type { recordPageOf } from './record-page.ts';
 import { routeTo, RouteValue, SIGN_OUT, spotOf, type AnyRoutes } from './routes.ts';
 import { SavedChange } from './saved.ts';
 
-export interface Pages {
+export interface Pages extends ReturnType<typeof listPageOf> {
 	readonly kit: Kit;
 	readonly Current: ReturnType<typeof currentOf>;
-	readonly ListPage: ReturnType<typeof listPageOf>['ListPage'];
-	readonly ListAhead: ReturnType<typeof listPageOf>['ListAhead'];
 	readonly RecordPage: ReturnType<typeof recordPageOf>;
 	readonly Form: ReturnType<typeof recordFormOf>;
 }
@@ -49,6 +49,14 @@ const Asked = Schema.Struct({
 
 const Place = Schema.Struct({ route: RouteValue, index: Schema.Int });
 
+const RecordRead = Schema.Struct({
+	resource: Schema.String,
+	id: Schema.String,
+	result: FoundResult
+});
+
+const PAGE_ITSELF = '';
+
 const NOTHING_ASKED = { open: false, turn: 0, action: null, row: null };
 
 const closed = (asked: typeof Asked.Type | null) => asked && { ...asked, open: false };
@@ -70,13 +78,11 @@ export const appOf = (
 		place: Place,
 		page: RouteValue,
 		next: Schema.NullOr(Place),
-		record: Schema.NullOr(
-			Schema.Struct({ resource: Schema.String, id: Schema.String, result: FoundResult })
-		),
-		available: Schema.NullOr(Schema.Struct({ resource: Schema.String, result: AvailableResult })),
+		records: Schema.Array(RecordRead),
+		available: Schema.Array(Schema.Struct({ resource: Schema.String, result: AvailableResult })),
 		slow: Schema.Boolean,
 		lists: Schema.Record(Schema.String, RouteValue),
-		listIsBefore: Schema.Boolean,
+		listAt: Schema.NullOr(Schema.Int),
 		pageIsBefore: Schema.Boolean,
 		behind: Schema.NullOr(Schema.String),
 		form: Schema.Struct({
@@ -87,22 +93,27 @@ export const appOf = (
 		}),
 		asked: Schema.NullOr(Asked),
 		saved: Schema.Array(SavedChange),
-		landings: Schema.Int,
+		folded: Schema.Array(Schema.String),
+		opener: Schema.String,
+		landings: Schema.Record(Schema.String, Schema.Int),
 		leaving: Schema.String
 	});
 	type AppModel = typeof AppModel.Type;
 
 	const AppMessage = UiSchema.TaggedEnum({
 		ChangedRoute: { place: Place, popped: Schema.Boolean },
-		ReadRecord: { resource: Schema.String, id: Schema.String, result: FoundResult },
+		ReadRecord: { read: RecordRead },
 		ReadAvailable: { resource: Schema.String, result: AvailableResult },
 		WaitedForNext: {},
 		AskedForAction: {
 			resource: Schema.String,
 			action: Schema.String,
-			row: Schema.NullOr(AnyRow)
+			row: Schema.NullOr(AnyRow),
+			opener: Schema.String
 		},
-		OpenedForm: { resource: Schema.String, id: Schema.NullOr(Schema.String) },
+		OpenedForm: { route: RouteValue, opener: Schema.String },
+		ToggledList: { list: Schema.String },
+		PickedList: { list: Schema.String },
 		AllowedForm: {},
 		RefusedForm: {},
 		SavedAction: { change: Schema.NullOr(SavedChange) },
@@ -113,13 +124,40 @@ export const appOf = (
 		Settled: {}
 	});
 
-	const recordAt = ({ record }: Pick<AppModel, 'record'>, route: RouteValue) => {
+	const isAt = ({ resource, id }: typeof RecordRead.Type, route: RouteValue) => {
 		const spot = recordIn(route);
-		return spot && record?.resource === spot.resource && record.id === spot.id ? record : null;
+		return resource === spot?.resource && id === spot.id;
 	};
 
-	const availableAt = ({ available }: Pick<AppModel, 'available'>, route: RouteValue) =>
-		available?.resource === resourceIn(route) ? available : null;
+	const recordAt = ({ records }: Pick<AppModel, 'records'>, route: RouteValue) =>
+		records.find((read) => isAt(read, route)) ?? null;
+
+	const availableOf = ({ available }: Pick<AppModel, 'available'>, resource: string | undefined) =>
+		available.find((read) => read.resource === resource) ?? null;
+
+	const listsOn = (page: RouteValue, person: string) => {
+		const shown = recordIn(page);
+		const lists = shown ? (entries.get(shown.resource)?.lists(person) ?? []) : [];
+		return lists.map((list) => ({ ...list, kept: `${shown?.resource}.${list.name}` }));
+	};
+
+	const openListsIn = ({ page, folded }: Pick<AppModel, 'page' | 'folded'>, person: string) =>
+		listsOn(page, person).filter(({ kept }) => !folded.includes(kept));
+
+	const aloneIn = (model: Pick<AppModel, 'page' | 'folded' | 'place'>, person: string) =>
+		new Set([
+			resourceIn(model.place.route),
+			...openListsIn(model, person).map(({ resource }) => resource.resourceName)
+		]);
+
+	const withReads = (model: AppModel, route: RouteValue, person: string): AppModel => {
+		const alone = aloneIn(model, person);
+		return {
+			...model,
+			records: model.records.filter((read) => isAt(read, route) || isAt(read, model.page)),
+			available: model.available.filter(({ resource }) => alone.has(resource))
+		};
+	};
 
 	const arrive = (
 		model: AppModel,
@@ -130,13 +168,13 @@ export const appOf = (
 		const trail = navigation.arrive(model, place, person, behind);
 		const isForm = opensForm(place.route);
 		const isNewForm = isForm && !sameRoute(place.route, model.place.route);
-		return {
+		const stays = samePage(trail.page, model.page);
+		const arrived: AppModel = {
 			...model,
 			...trail,
 			next: null,
-			record: recordAt(model, place.route),
-			available: availableAt(model, place.route),
 			slow: false,
+			opener: stays ? model.opener : PAGE_ITSELF,
 			form: isNewForm
 				? {
 						turn: model.form.turn + 1,
@@ -145,8 +183,9 @@ export const appOf = (
 						closing: false
 					}
 				: { ...model.form, closing: false },
-			asked: samePage(trail.page, model.page) && !isForm ? model.asked : closed(model.asked)
+			asked: stays && !isForm ? model.asked : closed(model.asked)
 		};
+		return withReads(arrived, place.route, person);
 	};
 
 	const foundAt = (model: AppModel, route: RouteValue) => {
@@ -162,8 +201,8 @@ export const appOf = (
 		return record !== null && Option.contains(AsyncResult.value(record.result), null);
 	};
 
-	const aloneAt = (model: AppModel, route: RouteValue) => {
-		const available = availableAt(model, route);
+	const aloneOf = (model: AppModel, resource: string | undefined) => {
+		const available = availableOf(model, resource);
 		return available && Option.getOrNull(AsyncResult.value(available.result));
 	};
 
@@ -172,13 +211,16 @@ export const appOf = (
 		if (!kit || !opensForm(route)) return undefined;
 		const isNew = recordIn(route) === undefined;
 		const result: AsyncResult.AsyncResult<object | null, { readonly _tag: string }> | undefined = (
-			isNew ? availableAt(model, route) : recordAt(model, route)
+			isNew ? availableOf(model, resourceIn(route)) : recordAt(model, route)
 		)?.result;
 		if (!result || result.waiting) return undefined;
+		const parent = recordAt(model, model.page);
+		if (isNew && recordIn(model.page) && (!parent || AsyncResult.isInitial(parent.result)))
+			return undefined;
 		if (refusalIn(result)) return 'refused';
 		if (!AsyncResult.isSuccess(result)) return undefined;
 		const found = foundAt(model, route);
-		const alone = aloneAt(model, route);
+		const alone = aloneOf(model, resourceIn(route));
 		const offer = isNew
 			? alone && kit.createOffer(alone)
 			: found && !found.removed && kit.updateOffer(found.available);
@@ -207,11 +249,11 @@ export const appOf = (
 	};
 
 	const pageTitle = (model: AppModel, person: string) => {
-		const { page, place } = model;
+		const { page } = model;
 		const kit = pagesAt(page)?.kit;
 		if (!kit) return 'Page not found';
 		if (recordIn(page) === undefined) return kit.title;
-		const found = foundAt(model, place.route);
+		const found = foundAt(model, page);
 		return found ? kit.titleOf(found, person) : kit.one;
 	};
 
@@ -235,18 +277,20 @@ export const appOf = (
 		message: AppMessage
 	}).make({
 		init: ($) => {
-			const { person, url, index } = $.props;
+			const { person, url, index, folded } = $.props;
 			const route = navigation.parse(url);
 			const model: AppModel = {
 				...navigation.start({ route, index }, person),
 				next: null,
-				record: null,
-				available: null,
+				records: [],
+				available: [],
 				slow: false,
 				form: { turn: 1, jumps: 0, held: false, closing: false },
 				asked: null,
 				saved: [],
-				landings: 0,
+				folded,
+				opener: PAGE_ITSELF,
+				landings: {},
 				leaving: ''
 			};
 			if (route._tag === SIGN_OUT) return $.set(model).run(SignOut.make({ person }));
@@ -265,17 +309,17 @@ export const appOf = (
 					return $.set({
 						...model,
 						next: place,
-						record: recordAt(model, route),
 						slow: false,
 						leaving: model.next ? model.leaving : pageTitle(model, person)
 					});
 				const arrived = arrive(model, place, person);
 				return samePage(arrived.page, model.page) ? arrived : $.set(arrived).viewTransition();
 			},
-			ReadRecord: ($, record) => {
-				const { resource, id, result } = record;
-				const model = { ...$.model, record: { resource, id, result } };
-				if (!model.next || !recordAt(model, model.next.route) || AsyncResult.isInitial(result))
+			ReadRecord: ($, { read }) => {
+				const { result } = read;
+				const others = $.model.records.filter(({ resource }) => resource !== read.resource);
+				const model = { ...$.model, records: [...others, read] };
+				if (!model.next || !isAt(read, model.next.route) || AsyncResult.isInitial(result))
 					return model;
 				if (opensForm(model.next.route) && result.waiting) return model;
 				const found = AsyncResult.isSuccess(result) ? result.value : null;
@@ -285,21 +329,30 @@ export const appOf = (
 					? arrived
 					: $.set(arrived).viewTransition();
 			},
-			ReadAvailable: ($, { resource, result }) =>
-				$.set({ ...$.model, available: { resource, result } }),
+			ReadAvailable: ($, read) => {
+				const others = $.model.available.filter(({ resource }) => resource !== read.resource);
+				return $.set({ ...$.model, available: [...others, read] });
+			},
 			WaitedForNext: ($) => $.set({ ...$.model, slow: true }),
-			AskedForAction: ($, { resource, action, row }) =>
+			AskedForAction: ($, { resource, action, row, opener }) =>
 				$.set({
 					...$.model,
+					opener,
 					asked: { resource, action, row, turn: ($.model.asked?.turn ?? 0) + 1, open: true }
 				}),
-			OpenedForm: ($, { resource, id }) =>
-				$.run(
-					Router.push(
-						routes,
-						id === null ? routeTo(resource, 'new') : routeTo(resource, 'edit', { id })
-					).pipe(Command.asNoop)
-				),
+			OpenedForm: ($, { route, opener }) =>
+				$.set({ ...$.model, opener }).run(Router.push(routes, route).pipe(Command.asNoop)),
+			ToggledList: ($, { list }) => {
+				const { folded, place } = $.model;
+				const lists = folded.includes(list)
+					? folded.filter((each) => each !== list)
+					: [...folded, list];
+				return $.set(withReads({ ...$.model, folded: lists }, place.route, $.props.person)).run(
+					KeepFolded.make({ lists }).pipe(Command.asNoop)
+				);
+			},
+			PickedList: ($, { list }) =>
+				$.run(GoTo.make({ ref: ListHeading.at(list) }).pipe(Command.asNoop)),
 			AllowedForm: ($) => $.set({ ...$.model, form: { ...$.model.form, held: true } }),
 			RefusedForm: ($) => $.run(replaceWith($.model.page)),
 			SavedAction: ($, { change }) =>
@@ -326,7 +379,7 @@ export const appOf = (
 					: $.run(replaceWith(page));
 			},
 			Settled: ($) => {
-				const { place, page, lists, listIsBefore, saved, landings } = $.model;
+				const { place, page, lists, listAt, saved, landings, opener } = $.model;
 				const shown = recordIn(page);
 				const gone =
 					shown &&
@@ -336,8 +389,12 @@ export const appOf = (
 							({ resource, id, record }) =>
 								record === null && resource === shown.resource && id === shown.id
 						));
-				if (!gone) return $.set({ ...$.model, landings: landings + 1 });
-				return listIsBefore
+				if (!gone)
+					return $.set({
+						...$.model,
+						landings: { ...landings, [opener]: (landings[opener] ?? 0) + 1 }
+					});
+				return listAt !== null && place.index === listAt + 1
 					? $.run(Router.Back.make({}).pipe(Command.asNoop))
 					: $.run(replaceWith(listBefore(shown.resource, lists)));
 			}
@@ -384,66 +441,122 @@ export const appOf = (
 		},
 		view: (h, model) => {
 			const { person, sidebar } = h.props;
-			const { place, page, next, slow, lists, behind, form, asked, saved, landings, leaving } =
-				model;
+			const { place, page, next, slow, lists, behind, form, asked, landings, leaving } = model;
 			const spot = spotOf(page);
 			const pages = pagesAt(page);
 			const editing = showsForm(model);
 			const found = foundAt(model, place.route);
 			const docks = spot?.screen === 'record';
 			const { name, detail } = account(person);
-			const changes = saved.filter(({ resource }) => resource === spot?.resource);
+			const listed = listsOn(page, person);
+			const isDocked = (resource: string) => docks && resource === spot.resource;
 
-			const onEmit = (resource: string) => ({
-				Asked: ({ action, row }: Extract<PageEvents, { readonly _tag: 'Asked' }>) =>
-					AppMessage.AskedForAction({ resource, action, row }),
-				OpenedForm: ({ id }: Extract<PageEvents, { readonly _tag: 'OpenedForm' }>) =>
-					AppMessage.OpenedForm({ resource, id })
+			const about = (resource: string, opener: string) => ({
+				saved: model.saved.filter((change) => change.resource === resource),
+				landings: landings[opener] ?? 0,
+				person
 			});
+			const onEmit = (
+				resource: string,
+				opener = PAGE_ITSELF,
+				search: RouteValue['search'] = {}
+			) => ({
+				Asked: ({ action, row }: Extract<PageEvents, { readonly _tag: 'Asked' }>) =>
+					AppMessage.AskedForAction({ resource, action, row, opener }),
+				OpenedForm: ({ id }: Extract<PageEvents, { readonly _tag: 'OpenedForm' }>) =>
+					AppMessage.OpenedForm({
+						route:
+							id === null
+								? routeTo(resource, 'new', { search })
+								: routeTo(resource, 'edit', { id }),
+						opener
+					})
+			});
+
+			const listsIn = (id: string) =>
+				listed.flatMap(({ name, resource, through, kept }) => {
+					const { resourceName } = resource;
+					const other = desks.get(resourceName)?.pages();
+					if (!other) return [];
+					const { kit, RecordList, widthFor } = other;
+					const isAlone = listed.filter((list) => list.resource === resource).length === 1;
+					return [
+						{
+							name,
+							title: isAlone
+								? kit.title
+								: `${kit.title} (${kit.field(through).title.toLowerCase()})`,
+							needs: widthFor(person, through),
+							onToggle: AppMessage.ToggledList({ list: kept }),
+							rows: model.folded.includes(kept)
+								? undefined
+								: RecordList(h, {
+										key: name,
+										props: {
+											...about(resourceName, name),
+											route: page,
+											available: aloneOf(model, resourceName),
+											within: { list: name, through, id }
+										},
+										onEmit: onEmit(resourceName, name, { [through]: id })
+									})
+						}
+					];
+				});
 
 			const content = () => {
 				if (!pages || !spot)
 					return h.p
 						.class('p-4 text-muted-foreground lg:p-6')
 						.children('This page does not exist.');
-				const props = { saved: changes, landings, person };
+				const props = about(spot.resource, PAGE_ITSELF);
 				const key = routes.printPath(page);
 				if (spot.id === undefined)
 					return pages.ListPage(h, {
 						key,
-						props: { ...props, route: page, available: aloneAt(model, page) },
+						props: { ...props, route: page, available: aloneOf(model, spot.resource) },
 						onEmit: onEmit(spot.resource)
 					});
-				const action = asked?.open ? pages.kit.actionNamed(asked.action) : undefined;
+				const isAsked = asked?.open && isDocked(asked.resource);
+				const action = isAsked ? pages.kit.actionNamed(asked.action) : undefined;
+				const isEdited = editing && isDocked(resourceIn(place.route) ?? '');
+				const lists = listsIn(spot.id);
 				return pages.RecordPage(h, {
 					key,
 					props: {
 						...props,
 						id: spot.id,
-						covered: editing || (action !== undefined && pages.kit.shapeOf(action) !== 'dialog')
+						covered: isEdited || (action !== undefined && pages.kit.shapeOf(action) !== 'dialog')
 					},
-					onEmit: onEmit(spot.resource)
+					onEmit: onEmit(spot.resource),
+					slots: {
+						links: [
+							lists.length > 2 && listLinks(h, lists, (list) => AppMessage.PickedList({ list }))
+						],
+						lists: lists.map((list) => listSection(h, list))
+					}
 				});
 			};
 
 			const target = (next ?? place).route;
+			const alone = aloneIn(model, person);
 			const currentOf = (resource: string, { entry, pages }: Desk) => {
-				const spot = recordIn(target);
-				const id = spot?.resource === resource ? spot.id : null;
+				const shown = [target, page].map(recordIn).find((spot) => spot?.resource === resource);
+				const id = shown?.id ?? null;
 				return pages().Current(h, {
 					key: `current ${resource}`,
 					props: {
 						id: entry.mayOpen(person, 'record') ? id : null,
-						alone: resourceIn(place.route) === resource && entry.mayOpen(person, 'list')
+						alone: alone.has(resource) && entry.mayOpen(person, 'list')
 					},
 					onEmit: {
 						ReadRecord: ({ result }) =>
-							id === null ? undefined : AppMessage.ReadRecord({ resource, id, result }),
+							id === null ? undefined : AppMessage.ReadRecord({ read: { resource, id, result } }),
 						ReadAvailable: ({ result }) => AppMessage.ReadAvailable({ resource, result })
 					}
 				});
 			};
-			const read = new Set([resourceIn(target), resourceIn(place.route)]);
+			const read = new Set([resourceIn(target), resourceIn(page), ...alone]);
 
 			const surfacesOf = ({ kit, Form }: Pages) => {
 				const { resourceName } = kit.resource;
@@ -462,6 +575,8 @@ export const appOf = (
 				const question = asked?.resource === resourceName ? asked : NOTHING_ASKED;
 				const { open, turn } = question;
 				const isLive = live !== null && live.record.id === question.row?.record.id;
+				const shared = { docks: isDocked(resourceName), person };
+				const parent = isHere ? navigation.parentOf(place.route, person) : undefined;
 				return [
 					Form(h, {
 						key: `action ${resourceName}`,
@@ -470,8 +585,8 @@ export const appOf = (
 							turn,
 							action: question.action,
 							row: isLive ? live : question.row,
-							docks,
-							person
+							given: {},
+							...shared
 						},
 						onEmit: {
 							Saved: ({ change }) => AppMessage.SavedAction({ change }),
@@ -487,8 +602,10 @@ export const appOf = (
 							turn: form.turn,
 							action: action?.actionName ?? null,
 							row: live,
-							docks,
-							person
+							given: parent
+								? { [parent.through]: { id: parent.id, label: pageTitle(model, person) } }
+								: {},
+							...shared
 						},
 						onEmit: {
 							Saved: ({ change, stays }) => AppMessage.SavedForm({ change, stays }),
@@ -501,7 +618,12 @@ export const appOf = (
 			};
 
 			const listHref = (resource: string) => routes.print(listBefore(resource, lists));
-			const surfaced = new Set([resourceIn(place.route), behind]);
+			const surfaced = new Set([
+				resourceIn(place.route),
+				resourceIn(page),
+				behind,
+				...listed.map(({ resource }) => resource.resourceName)
+			]);
 			const shell = () =>
 				Shell(h, {
 					props: {

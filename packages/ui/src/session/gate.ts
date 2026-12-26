@@ -6,6 +6,7 @@ import * as SubscriptionRef from 'effect/SubscriptionRef';
 import { Command, Feature, Head, Query, Router, Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { AlertDialog, DialogContent } from '#repo/components';
+import { keptFolded } from '../pages/record-lists.ts';
 import { keptSidebar } from '../shell.ts';
 import { Sessions, SignInTexts } from './sessions.ts';
 
@@ -18,7 +19,8 @@ export class SignedInApp extends Feature.Service<SignedInApp>()('SignedInApp', {
 		person: Schema.String,
 		url: Schema.String,
 		index: Schema.Int,
-		sidebar: Schema.Boolean
+		sidebar: Schema.Boolean,
+		folded: Schema.Array(Schema.String)
 	})
 }) {}
 
@@ -29,6 +31,7 @@ const Now = Schema.Struct({
 	url: Schema.String,
 	index: Schema.Int,
 	sidebar: Schema.Boolean,
+	folded: Schema.Array(Schema.String),
 	texts: SignInTexts
 });
 type Now = typeof Now.Type;
@@ -39,7 +42,8 @@ export const sessionNow = Effect.gen(function* () {
 	const { session, ended, turn } = yield* SubscriptionRef.get(state);
 	const { url, index } = location();
 	const sidebar = yield* keptSidebar;
-	return { person: session?.person ?? null, ended, turn, url, index, sidebar, texts };
+	const folded = yield* keptFolded;
+	return { person: session?.person ?? null, ended, turn, url, index, sidebar, folded, texts };
 });
 
 export class SignOut extends Command.Service<SignOut>()('ui/SignOut', {
@@ -110,13 +114,13 @@ export const SessionGate = Html.component({
 	],
 	head: ({ model: { now } }) => (now.person !== null ? [] : [Head.title(now.texts.first.title)]),
 	view: (h, { now, asked }) => {
-		const { person, url, index, sidebar, texts } = now;
+		const { person, url, index, sidebar, folded, texts } = now;
 		const { title, text } = asked.person === null ? texts.first : texts.ended;
 		return h.div.class('contents').children(
 			person !== null &&
 				SignedInApp.render(h, {
 					key: person,
-					props: { person, url, index, sidebar },
+					props: { person, url, index, sidebar, folded },
 					fallback: () => h.el('template')
 				}),
 			AlertDialog(h, {

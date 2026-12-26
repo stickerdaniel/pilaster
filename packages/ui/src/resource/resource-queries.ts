@@ -69,7 +69,10 @@ const filteredFields = ({ schema, filters }: Admin.AnyResource) => ({
 	search: Schema.String,
 	filters: Schema.Struct(
 		Object.fromEntries(
-			filters.map((field) => [field, Schema.optional(schema.fields[field] ?? Schema.Never)])
+			[...new Set([...filters, ...Admin.referencesIn(schema)])].map((field) => [
+				field,
+				Schema.optional(schema.fields[field] ?? Schema.Never)
+			])
 		)
 	)
 });
@@ -168,6 +171,11 @@ const labelsOf = Effect.fn(function* (
 const sourceOf = <R extends Admin.AnyResource>({ resourceName }: R) =>
 	Context.Service<SourceOf<R['resourceName']>, Admin.Source<R>>()(`${resourceName}/Source`);
 
+const rowsOf = (resource: Admin.AnyResource): readonly Query.Target[] => {
+	const { ReadPage, CountRecords, FindLastPage } = queriesOf(resource);
+	return [ReadPage, CountRecords, FindLastPage];
+};
+
 const buildQueries = <R extends Admin.AnyResource>(
 	resource: R,
 	Source: ReturnType<typeof sourceOf<R>>
@@ -235,7 +243,11 @@ const buildQueries = <R extends Admin.AnyResource>(
 			form: Schema.String
 		},
 		success: Answer,
-		invalidates: () => [ReadPage, CountRecords, FindLastPage, ReadRecord]
+		invalidates: () => [
+			ReadRecord,
+			...rowsOf(resource),
+			...Admin.listsOf(resource).flatMap(({ resource: listed }) => rowsOf(listed))
+		]
 	}) {}
 
 	class Follow extends Context.Service<
