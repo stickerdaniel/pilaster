@@ -248,14 +248,18 @@ test('the server refuses the same pairs and a location that nobody can choose', 
 					{ fields: ['opensAt', 'closesAt'], text: 'The room has to open before it closes.' }
 				]
 			});
-			expect(yield* change({ locationId: 'nowhere' })).toMatchObject({
-				_tag: 'ReferenceRefused',
-				chosen: [{ field: 'locationId', id: 'nowhere' }]
-			});
+			for (const id of ['nowhere', ''])
+				expect(yield* change({ locationId: id })).toMatchObject({
+					_tag: 'ReferenceRefused',
+					chosen: [{ field: 'locationId', id }]
+				});
 			const added = { roomId: 'attic', name: 'Attic', capacity: 2, icom: false, rate: null };
 			expect(
 				yield* Effect.flip(client.AddRoom({ ...added, notes: '', longestBooking: 10 }))
 			).toMatchObject({ _tag: 'RecordUnfit' });
+			expect(
+				yield* Effect.flip(client.AddRoom({ ...added, notes: '', locationId: '' }))
+			).toMatchObject({ _tag: 'ReferenceRefused' });
 			expect(yield* stored).toEqual(studio);
 		})
 	));

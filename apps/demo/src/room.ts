@@ -252,7 +252,7 @@ const placed = { record: RoomRecord, location: LocationRecord };
 
 const keysOf = (roomId: string, locationId: string | null | undefined) => ({
 	record: roomId,
-	location: locationId ? [locationId] : []
+	location: typeof locationId === 'string' ? [locationId] : []
 });
 
 export class RoomAddition extends Domain.Decision(AddRoom, {
