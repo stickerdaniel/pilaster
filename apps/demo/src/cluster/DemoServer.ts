@@ -1,9 +1,7 @@
 import * as Docker from '@alchemy.run/docker';
 import * as Cluster from '@alchemy.run/effect-cluster';
 import * as Config from 'effect/Config';
-import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
-import * as Exit from 'effect/Exit';
 import * as HttpPlatform from 'effect/http/HttpPlatform';
 import { HttpServerRequest } from 'effect/http/HttpServerRequest';
 import * as HttpServerResponse from 'effect/http/HttpServerResponse';
@@ -48,16 +46,13 @@ export default class DemoServer extends Docker.Service<DemoServer>()(
 		const pages = yield* Effect.orDie(HttpStaticServer.make({ root: PAGES, spa: true }));
 		const { name, reference } = yield* Chosen;
 		const context = yield* Effect.context<Effect.Services<ReturnType<typeof load>>>();
-		const seeded = yield* Effect.cachedWithTTL(
-			Effect.gen(function* () {
-				const set = yield* generateSet(name, reference);
-				yield* load(set, reference);
-				return HttpServerResponse.text(
-					`${set.bookings.length} bookings around ${new Date(reference).toISOString()}`
-				);
-			}).pipe(Effect.orDie, Effect.provideContext(context)),
-			(exit) => (Exit.isSuccess(exit) ? Duration.infinity : 0)
-		);
+		const seeded = Effect.gen(function* () {
+			const set = yield* generateSet(name, reference);
+			yield* load(set, reference);
+			return HttpServerResponse.text(
+				`${set.bookings.length} bookings around ${new Date(reference).toISOString()}`
+			);
+		}).pipe(Effect.orDie, Effect.provideContext(context));
 		return {
 			fetch: Effect.gen(function* () {
 				const { method, url } = yield* HttpServerRequest;

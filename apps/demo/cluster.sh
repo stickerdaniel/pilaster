@@ -37,7 +37,8 @@ sql() {
 
 awake() {
 	local tries=60
-	until inside exec "$(inside ps --quiet --filter "name=$RECORDS")" pg_isready --quiet >/dev/null 2>&1; do
+	docker start "$NAME" >/dev/null
+	until sql postgres 'SELECT 1' >/dev/null 2>&1; do
 		[ $((tries -= 1)) -gt 0 ] || fail "Postgres does not answer. 'docker exec $NAME docker service ls' shows its state."
 		sleep 1
 	done
@@ -81,9 +82,23 @@ launch() {
 }
 
 recover() {
+	echo 'Nothing was changed. The demo is starting again.' >&2
 	awake
 	launch
-	echo 'The command ended early. The demo is starting again. Repeat the command.' >&2
+}
+
+alone() {
+	exec 9<cluster.sh
+	perl -MFcntl=:flock -e 'open my $script, "<&=9"; exit !flock $script, LOCK_EX | LOCK_NB' ||
+		fail 'Another snapshot or restore is running in this folder. Nothing was changed.'
+}
+
+finish() {
+	echo 'The demo is off for a few seconds. Ctrl-C does not end this step.'
+	trap '' INT
+	set -m
+	"$@" </dev/null &
+	wait $!
 }
 
 replace() {
@@ -154,7 +169,7 @@ start() {
 			echo 'Loading the bookings.' &&
 			scale 1 "$loading" &&
 			seeded=$(curl --silent --show-error --fail --request POST \
-				--max-time 300 --retry 5 --retry-delay 1 --retry-all-errors "http://127.0.0.1:$port/seed")
+				--max-time 300 --retry 60 --retry-delay 1 --retry-max-time 600 --retry-all-errors "http://127.0.0.1:$port/seed")
 	} || {
 		inside service ls >&2
 		fail "The demo did not come up. 'docker exec $NAME docker service logs <name>' shows what a service in the list wrote."
@@ -174,17 +189,23 @@ stop() {
 }
 
 snapshot() {
-	local left
 	awake
+	[ -n "$(sql cluster "SELECT to_regclass('\"BookingIndex\"')")" ] ||
+		fail "The demo holds no bookings. 'bun run cluster:start' starts it again and loads them."
 	rest 60 'Nothing was changed.'
+	finish save
+}
+
+save() {
+	local left
 	trap recover EXIT
 	halt
 	left=$(pending)
-	[ -z "$left" ] || fail "A change came in at the last moment: $left. No snapshot was taken."
+	[ -z "$left" ] || fail "A change came in at the last moment: $left."
 	sql cluster 'VACUUM ANALYZE'
 	replace snapshot cluster
-	launch
 	trap - EXIT
+	launch
 	answer
 	echo "The snapshot is taken. 'bun run cluster:restore' brings this state back."
 }
@@ -194,13 +215,17 @@ restore() {
 	awake
 	found=$(sql postgres "SELECT datname FROM pg_database WHERE datname = 'snapshot'")
 	[ -n "$found" ] || fail "There is no snapshot. 'bun run cluster:snapshot' takes one."
+	finish revert
+}
+
+revert() {
 	trap recover EXIT
 	halt
 	replace cluster snapshot
-	launch
 	trap - EXIT
+	launch
 	answer
-	echo 'The demo is back at its snapshot.'
+	echo 'The demo is back at its snapshot. Reload open pages.'
 }
 
 case "${1:-}" in
@@ -208,6 +233,7 @@ start) "$@" ;;
 stop | snapshot | restore)
 	trap 'exit 130' INT
 	[ -n "$(demo)" ] || fail 'No demo was started from this folder.'
+	[ "$1" = stop ] || alone
 	"$1"
 	;;
 *) fail 'Say start, stop, snapshot or restore.' ;;
