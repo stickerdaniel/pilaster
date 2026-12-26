@@ -6,6 +6,7 @@ type Answered = Extract<Description, { readonly _tag: 'Answered' }>;
 type Shown = Screen['fields'][number];
 type Offered = Screen['actions'][number];
 type Listed = NonNullable<Screen['records']>;
+type ListShown = Screen['lists'][number];
 
 const ON_LIST = { resource: 'Loans', operation: 'list', name: null } as const;
 const ON_LEND = { resource: 'Loans', operation: 'create', name: 'Lend' } as const;
@@ -53,6 +54,14 @@ export const records = (ids: readonly string[] = [], differs: Partial<Listed> = 
 	...differs
 });
 
+export const list = (name: string, differs: Partial<ListShown> = {}): ListShown => ({
+	name,
+	resource: 'Loans',
+	through: 'parentId',
+	fields: [],
+	...differs
+});
+
 export const screen = (differs: Partial<Screen> = {}): Screen => ({
 	_tag: 'Screen',
 	...ON_LIST,
@@ -61,6 +70,7 @@ export const screen = (differs: Partial<Screen> = {}): Screen => ({
 	filters: [],
 	lenses: [],
 	metrics: [],
+	lists: [],
 	records: records(),
 	...differs
 });

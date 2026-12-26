@@ -31,7 +31,7 @@ export const Item = Schema.Struct({ id: Schema.String, name: Schema.String });
 
 const Loan = Schema.Struct({
 	id: Schema.String,
-	itemId: Schema.String.annotate({ admin: { relation: () => Item } }),
+	itemId: Schema.String.pipe(Admin.refersTo(() => Item)),
 	state: Schema.Literals(['open', 'returned']),
 	copies: Schema.Int,
 	urgent: Schema.Boolean,
@@ -81,7 +81,8 @@ export const Items = Admin.Resource('Items', {
 	schema: Item,
 	right: MayEnter,
 	reads,
-	title: 'name'
+	title: 'name',
+	lists: [{ of: () => Loans, through: 'itemId' }]
 });
 
 export const Lending = Admin.Panel('Lending', {

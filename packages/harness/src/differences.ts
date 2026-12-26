@@ -263,6 +263,28 @@ const actionDifferences = (old: Screen, now: Screen, rights: Values) => {
 	});
 };
 
+const listShownDifferences = (old: Screen, now: Screen) => [
+	...offered(
+		'list',
+		'lists',
+		old.lists.map(({ name }) => name),
+		now.lists.map(({ name }) => name)
+	),
+	...old.lists.flatMap((before) => {
+		const after = now.lists.find(({ name }) => name === before.name);
+		if (!after) return [];
+		const place = `columns of the list ${plainName(before.name)}`;
+		const [was, is] = [before, after].map(
+			({ resource, through }) => `${resource} through ${through}`
+		) as [string, string];
+		return [
+			...changed(`records of the list ${plainName(before.name)}`, was, is),
+			...among(place, before.fields, after.fields),
+			...orderOf(place, listed(before.fields), listed(after.fields))
+		];
+	})
+];
+
 const screenDifferences = (old: Screen, now: Screen, right: Right) => [
 	...recordDifferences(old, now, right),
 	...listDifferences(old, now),
@@ -270,7 +292,8 @@ const screenDifferences = (old: Screen, now: Screen, right: Right) => [
 	...actionDifferences(old, now, actionRights(right)),
 	...offered('filter', 'filters', old.filters, now.filters),
 	...offered('lens', 'lenses', old.lenses, now.lenses),
-	...offered('metric', 'metrics', old.metrics, now.metrics)
+	...offered('metric', 'metrics', old.metrics, now.metrics),
+	...listShownDifferences(old, now)
 ];
 
 type Saved = Answered['changed'][number];

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import * as Admin from './index.ts';
-import { Lending, Loans } from './testing/loans.ts';
+import { Items, Lending, Loans } from './testing/loans.ts';
 
 const staff = { staff: true };
 const guest = { staff: false };
@@ -82,6 +82,19 @@ test('a list says which records it holds, and a form holds none', () => {
 		Admin.screenOf(Lending, Loans, { ...asked, on })
 	);
 	expect(screens).toMatchObject([{ records }, { records: null }]);
+});
+
+test('the page of a record names its lists with the columns that the person sees', () => {
+	const listsFor = (person: typeof staff, more: object = {}) => {
+		const values = { id: '1', name: 'Drill' };
+		const screen = Admin.screenOf(Lending, Items, { on: 'detail', person, values, ...more });
+		return screen._tag === 'Screen' ? screen.lists : [];
+	};
+	const loans = { name: 'loans', resource: 'Loans', through: 'itemId' };
+	const everyone = ['id', 'state', 'copies', 'urgent', 'note'];
+	expect(listsFor(guest)).toEqual([{ ...loans, fields: everyone }]);
+	expect(listsFor(staff)[0]?.fields.toSorted()).toEqual([...everyone, 'fee'].toSorted());
+	expect(listsFor(staff, { lists: [] })).toEqual([]);
 });
 
 test('an action the source says nothing about is absent', () => {

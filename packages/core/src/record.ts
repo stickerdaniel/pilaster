@@ -11,4 +11,29 @@ export type FieldOf<S> = S extends RecordSchema
 	? Extract<keyof S['fields'] & keyof S['Type'], string>
 	: never;
 
+export interface RefersTo<S extends RecordSchema> {
+	readonly '~admin/RefersTo': S;
+}
+
+type TargetOf<Field> =
+	Field extends RefersTo<infer S>
+		? S
+		: Field extends { readonly members: ReadonlyArray<infer Member> }
+			? TargetOf<Member>
+			: never;
+
+type Same<A, B> = [A, B] extends [B, A] ? true : false;
+
+export type ReferenceOf<S, Target = RecordSchema> = S extends RecordSchema
+	? {
+			[Field in FieldOf<S>]: [TargetOf<S['fields'][Field]>] extends [never]
+				? never
+				: RecordSchema extends Target
+					? Field
+					: Same<TargetOf<S['fields'][Field]>, Target> extends true
+						? Field
+						: never;
+		}[FieldOf<S>]
+	: never;
+
 export type Label<S> = (field: FieldOf<S>) => string;
