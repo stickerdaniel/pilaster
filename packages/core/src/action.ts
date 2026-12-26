@@ -13,6 +13,7 @@ import {
 	isEmpty,
 	isMadeAtEachCall,
 	outlineOf,
+	referencesIn,
 	relationOf,
 	type Field
 } from './field.ts';
@@ -247,22 +248,26 @@ const askedFields = memoize((action: AnyAction) =>
 	askedOf(action).flatMap(([id, schema]) => Object.entries(groupIn(schema) ?? { [id]: schema }))
 );
 
-const takesWithin = (
+const ANY_NAME = Symbol();
+
+const holdsWithin = (
 	ast: SchemaAST.AST,
-	name: string,
+	isSought: (type: SchemaAST.AST, name?: PropertyKey) => boolean,
 	seen = new Set<SchemaAST.AST>()
 ): boolean => {
 	if (seen.has(ast)) return false;
 	seen.add(ast);
-	const within = (each: SchemaAST.AST) => takesWithin(each, name, seen);
+	const within = (type: SchemaAST.AST, name?: PropertyKey) =>
+		isSought(type, name) || holdsWithin(type, isSought, seen);
+	const among = (types: readonly SchemaAST.AST[]) => types.some((type) => within(type));
 	if (SchemaAST.isSuspend(ast)) return within(ast.thunk());
-	if (SchemaAST.isUnion(ast)) return ast.types.some(within);
-	if (SchemaAST.isArrays(ast)) return [...ast.elements, ...ast.rest].some(within);
-	if (SchemaAST.isDeclaration(ast)) return ast.typeParameters.some(within);
+	if (SchemaAST.isUnion(ast)) return among(ast.types);
+	if (SchemaAST.isArrays(ast)) return among([...ast.elements, ...ast.rest]);
+	if (SchemaAST.isDeclaration(ast)) return among(ast.typeParameters);
 	if (!SchemaAST.isObjects(ast)) return false;
 	return (
-		ast.indexSignatures.length > 0 ||
-		ast.propertySignatures.some((each) => each.name === name || within(each.type))
+		ast.indexSignatures.some(({ type }) => within(type, ANY_NAME)) ||
+		ast.propertySignatures.some(({ type, name }) => within(type, name))
 	);
 };
 
@@ -279,7 +284,9 @@ export const takesUnread = ({ fields }: Command, name: string) =>
 		const group = groupIn(schema);
 		return (
 			(group && id === name) ||
-			Object.values(group ?? { schema }).some((each) => takesWithin(Schema.toType(each).ast, name))
+			Object.values(group ?? { schema }).some((each) =>
+				holdsWithin(Schema.toType(each).ast, (_, found) => found === name || found === ANY_NAME)
+			)
 		);
 	});
 
@@ -300,6 +307,19 @@ export const relationsIn = (command: Command, record: RecordSchema) =>
 		const relation = relationOf(...schemasOf(field, schema, record));
 		return relation ? [{ field, relation }] : [];
 	});
+
+export const strayReferenceIn = (command: Command, record: RecordSchema) => {
+	const references = referencesIn(record);
+	const [stray] = inputsIn(command).flatMap(([id, schema]) => {
+		if (relationOf(...schemasOf(id, schema, record))) return [];
+		const isStray = holdsWithin(
+			Schema.toType(schema).ast,
+			(type, name) => references.includes(String(name)) || !!relationOf(Schema.make(type))
+		);
+		return isStray ? [id] : [];
+	});
+	return stray;
+};
 
 export const inputOutlinesOf = (action: AnyAction, record: RecordSchema) =>
 	askedFields(action).map(([id, schema]) => outlineOf(id, ...schemasOf(id, schema, record)));

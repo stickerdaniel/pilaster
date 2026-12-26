@@ -28,6 +28,7 @@ export {
 	takesUnread,
 	refusedInputs,
 	relationsIn,
+	strayReferenceIn,
 	submitOf,
 	type About,
 	type AnyAction,

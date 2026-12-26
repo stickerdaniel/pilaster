@@ -612,19 +612,18 @@ test('a reference that may stay empty is accepted empty and refused with a wrong
 		})
 	));
 
-test('a create that leaves a reference out is refused like one that sends its default', () =>
+test('a reference that a create leaves out is the default of its schema, and one that a person sends is checked', () =>
 	run(
 		Effect.gen(function* () {
-			const { ada, gil } = yield* stocked();
+			const { ada } = yield* stocked();
+			yield* ada.client.ArchiveShelf({ id: 'open' });
 			const { reply } = yield* ada.client.CreateCrate({ id: 'first' });
 			expect(reply.record).toMatchObject({ shelfId: 'open' });
-			yield* ada.client.ArchiveShelf({ id: 'open' });
-			for (const sent of [{}, { shelfId: 'open' }])
-				expect(yield* Effect.flip(ada.client.CreateCrate({ id: 'next', ...sent }))).toMatchObject({
-					_tag: 'ReferenceRefused',
-					chosen: [{ field: 'shelfId', id: 'open' }]
-				});
-			yield* gil.client.CreateCrate({ id: 'by a person who cannot set it' });
+			const sent = ada.client.CreateCrate({ id: 'next', shelfId: 'open' });
+			expect(yield* Effect.flip(sent)).toMatchObject({
+				_tag: 'ReferenceRefused',
+				chosen: [{ field: 'shelfId', id: 'open' }]
+			});
 		})
 	));
 

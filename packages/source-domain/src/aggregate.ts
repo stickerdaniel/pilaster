@@ -15,9 +15,9 @@ import {
 	mayRead,
 	type Command,
 	refuse,
-	relationOf,
 	relationsIn,
 	repeatedIn,
+	strayReferenceIn,
 	takesUnread,
 	unfitIn,
 	type Mistake,
@@ -99,9 +99,13 @@ const chosenMistake = (tag: string, field: string) =>
 const unfitMistake = (tag: string) =>
 	`${tag} may store values that the check on the whole record refuses, so it needs the rejection RecordUnfit`;
 const unreadMistake = (tag: string, field: string) =>
-	`${tag} may take ${field} in a place where nobody checks it. Take each field of the record as an input of its own or in a plain Schema.Struct, and give other inputs other names`;
+	`${tag} may take ${field} in a place where nobody asks its access rule. Take each field of the record as an input of its own or in a plain Schema.Struct, and give other inputs other names`;
 const twiceMistake = (tag: string, field: string) =>
-	`${tag} takes ${field} twice, and only one of the two is checked. Take it once, and give the other input another name`;
+	`${tag} takes ${field} twice, and it has an access rule. Take it once, and give the other input another name`;
+const strayMistake = (tag: string, input: string) =>
+	`${tag} takes a reference inside ${input}, where nobody checks it. Take it as an input of its own or in a plain Schema.Struct`;
+const repeatedMistake = (tag: string, field: string) =>
+	`${tag} takes ${field} twice, and only one of the two is checked. Give one of them another name, with refersTo for its record`;
 const ruleMistake = <F extends string>(field: F) =>
 	`Nobody asks an access rule for ${field}. A rule belongs to a field of the schema, except the id` as const;
 
@@ -256,17 +260,19 @@ const checkOwn = (
 	if (!rejects.includes(RecordMissing)) refuse(missingMistake(tag));
 	if (checksOf(schema).filters.length > 0 && !rejects.includes(RecordUnfit))
 		refuse(unfitMistake(tag));
-	const checked = Object.entries(schema.fields).flatMap(([field, each]) =>
-		field in access || relationOf(each) ? [field] : []
-	);
-	const unread = checked.find((field) => takesUnread(command, field));
+	const unread = Object.keys(access).find((field) => takesUnread(command, field));
 	if (unread !== undefined) refuse(unreadMistake(tag, unread));
-	const taken = inputNamesOf(command).filter((field) => checked.includes(field));
+	const taken = inputNamesOf(command).filter((field) => field in access);
 	const twice = repeatedIn(taken);
 	if (twice) refuse(twiceMistake(tag, twice));
-	const ruled = taken.find((field) => field in access);
+	const [ruled] = taken;
 	if (ruled !== undefined && !rejects.includes(FieldClosed)) refuse(closedMistake(tag, ruled));
-	const [chosen] = relationsIn(command, schema);
+	const stray = strayReferenceIn(command, schema);
+	if (stray !== undefined) refuse(strayMistake(tag, stray));
+	const relations = relationsIn(command, schema);
+	const repeated = repeatedIn(relations.map(({ field }) => field));
+	if (repeated) refuse(repeatedMistake(tag, repeated));
+	const [chosen] = relations;
 	if (chosen && !rejects.includes(ReferenceRefused)) refuse(chosenMistake(tag, chosen.field));
 	if (reply) refuse(replyMistake(tag));
 	checkCarries(command, session);
@@ -423,7 +429,7 @@ const buildAggregate = <
 		yield* checkSight(person, record);
 		yield* names(
 			person,
-			editable.filter((field) => filled.includes(field) || guard.opens(person, given, field))
+			sent.filter((field) => filled.includes(field) || guard.opens(person, given, field))
 		);
 		yield* checkFit(person, record);
 		if (held) return yield* new RecordExists();
@@ -528,12 +534,7 @@ const buildAggregate = <
 		} as never
 	);
 
-	const decisionOn = (
-		self: Domain.Aggregate.Any,
-		command: Domain.Command.Any,
-		decider: Decider,
-		untouched: object = {}
-	) =>
+	const decisionOn = (self: Domain.Aggregate.Any, command: Domain.Command.Any, decider: Decider) =>
 		Domain.Decision(command, () => {
 			const asked = command as unknown as Command;
 			const relations = relationsIn(asked, schema).map(({ field, relation }) => ({
@@ -542,7 +543,7 @@ const buildAggregate = <
 				target: chosenFrom(relation(), `The input ${field} of ${command.tag}`)
 			}));
 			const chosenIn = (input: object, reads: Readonly<Record<string, readonly Read[]>>) => {
-				const values = new Map(inputValuesOf(asked, { ...untouched, ...input }));
+				const values = new Map(inputValuesOf(asked, input));
 				return relations.flatMap(({ field, name, target }): readonly Chosen[] => {
 					const id = values.get(field);
 					const [read] = reads[name] ?? [];
@@ -587,7 +588,7 @@ const buildAggregate = <
 		});
 
 	const decisionsOn = memoize((self: Domain.Aggregate.Any) => [
-		decisionOn(self, Create as unknown as Domain.Command.Any, create, initialsOf(schema)),
+		decisionOn(self, Create as unknown as Domain.Command.Any, create),
 		decisionOn(self, Update, update),
 		decisionOn(self, Archive, archive),
 		...commands.map((command) => decisionOn(self, command, own(command)))

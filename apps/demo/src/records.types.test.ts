@@ -409,7 +409,7 @@ test('an own command that takes a field with an access rule needs the rejection 
 
 	const Named = Schema.Struct({ name: Schema.String });
 	const unread = expect.stringContaining(
-		'StampThing may take name in a place where nobody checks it'
+		'StampThing may take name in a place where nobody asks its access rule'
 	);
 	for (const input of [
 		{ changes: Named.pipe(Schema.withDecodingDefaultKey(Effect.succeed({ name: '' }))) },
@@ -457,16 +457,22 @@ test('an own command that takes a reference needs the rejection for one that nob
 	expect(declared([RecordMissing], {}, { roomId })).not.toThrow();
 
 	const both = [RecordMissing, ReferenceRefused];
-	const deep = { more: Schema.Struct({ inner: Schema.Struct({ roomId }) }) };
-	expect(declared(both, deep, { roomId })).toThrow(
-		expect.objectContaining({
-			message: expect.stringContaining(
-				'StampThing may take roomId in a place where nobody checks it'
-			)
-		})
-	);
-	const twice = { roomId: Schema.String, more: Schema.Struct({ roomId: Schema.String }) };
-	expect(declared(both, twice, { roomId })).toThrow('StampThing takes roomId twice');
+	const Plain = Schema.Struct({ roomId: Schema.String });
+	const Renamed = Schema.Struct({ to: roomId });
+	for (const input of [
+		{ inner: Schema.Struct({ deep: Plain }) },
+		{ inner: Schema.Struct({ deep: Renamed }) },
+		{ inner: Schema.Array(Renamed) },
+		{ inner: Schema.Record(Schema.String, roomId) }
+	])
+		expect(declared(both, input, { roomId })).toThrow('StampThing takes a reference inside ');
+	expect(
+		declared(both, { counts: Schema.Record(Schema.String, Schema.Int) }, { roomId })
+	).not.toThrow();
+	const twice = { from: Renamed, to: Renamed };
+	expect(declared(both, twice, { roomId })).toThrow('StampThing takes to twice');
+	const renamed = { from: Schema.Struct({ from: roomId }), to: Renamed };
+	expect(declared(both, renamed, { roomId })).not.toThrow();
 });
 
 test.each(['a struct', 'a class'])(
