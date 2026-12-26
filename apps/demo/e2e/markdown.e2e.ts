@@ -222,6 +222,27 @@ test('every button of the toolbar stands inside the box on a small phone', async
 	}
 });
 
+test('a tap into the text on a phone sets the caret where the finger is', async ({
+	browser,
+	start
+}) => {
+	const demo = await start(withText('Ring first.\n\nWait here.\n\nCome in.'));
+	const viewport = { width: 390, height: 844 };
+	const context = await browser.newContext({ viewport, hasTouch: true, isMobile: true });
+	const page = await context.newPage();
+	await open(page, demo, { path: FORM });
+	await ready(page);
+	await editor(page).getByText('Wait here.').tap();
+	await expect(editor(page)).toBeFocused();
+	await page.keyboard.type(' Then knock.');
+	await expect(editor(page).locator('p')).toHaveText([
+		'Ring first.',
+		'Wait here. Then knock.',
+		'Come in.'
+	]);
+	await context.close();
+});
+
 test('a link asks for an address it can open, changes and leaves again', async ({
 	page,
 	start

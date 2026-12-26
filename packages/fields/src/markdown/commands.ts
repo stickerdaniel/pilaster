@@ -12,7 +12,7 @@ import { closeHistory, history, redo, undo } from 'prosemirror-history';
 import { keymap } from 'prosemirror-keymap';
 import type { Mark, MarkType, Node, ResolvedPos } from 'prosemirror-model';
 import { liftListItem, splitListItem, wrapInList } from 'prosemirror-schema-list';
-import { EditorState, type Command } from 'prosemirror-state';
+import { EditorState, Selection, type Command } from 'prosemirror-state';
 import { isList, schema } from './document.ts';
 import { isLink } from './text.ts';
 
@@ -200,6 +200,9 @@ export const start = (doc: Node, askLink: Command) =>
 			keymap(baseKeymap)
 		]
 	});
+
+export const caretAt = ({ tr, doc }: EditorState, pos: number) =>
+	tr.setSelection(Selection.near(doc.resolve(pos)));
 
 export const replaced = ({ tr, doc }: EditorState, next: Node) =>
 	closeHistory(tr.replaceWith(0, doc.content.size, next.content)).setTime(0);

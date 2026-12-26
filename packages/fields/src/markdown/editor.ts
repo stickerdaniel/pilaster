@@ -25,7 +25,7 @@ import {
 	SelectContent,
 	Textarea
 } from '#repo/components';
-import { commandOf, Format, formatOf, replaced, start, Step, Style } from './commands.ts';
+import { caretAt, commandOf, Format, formatOf, replaced, start, Step, Style } from './commands.ts';
 import { open, schema, write } from './document.ts';
 import { BAR, BOX, TEXT } from './formatted.ts';
 import { isLink } from './text.ts';
@@ -77,7 +77,12 @@ const attach = (
 			editable: () => !busy,
 			transformPastedHTML: wordLists,
 			handleDOMEvents: {
-				click: (_, event) => event.preventDefault(),
+				click: (_, event) => {
+					event.preventDefault();
+					if (event.isTrusted) return;
+					const place = view.posAtCoords({ left: event.clientX, top: event.clientY });
+					if (place) view.dispatch(caretAt(view.state, place.pos));
+				},
 				keydown: (_, { key }) => key === 'Escape'
 			},
 			dispatchTransaction: (tr) => {
