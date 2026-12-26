@@ -9,6 +9,7 @@ import { Bookings } from './Bookings.ts';
 const filterOf = ({ search, filters }: Filtered<typeof Bookings>) => ({
 	search,
 	status: filters.status ?? null,
+	time: filters.end,
 	roomId: filters.roomId
 });
 

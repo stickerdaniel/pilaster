@@ -71,10 +71,16 @@ const inSightOf = (asker: Asker) => (sees(asker, null) ? {} : { personId: asker.
 const matching = Effect.fn(function* (
 	{ rooms, persons, teams }: Tables['Service'],
 	asker: Asker,
-	{ search, status, roomId }: Filter
+	{ search, status, time, roomId }: Filter
 ): Effect.fn.Return<Selection<Booking>> {
 	const term = search.trim().toLowerCase();
-	const where = { ...inSightOf(asker), roomId, ...(status === null ? {} : { status }) };
+	const now = yield* Clock.currentTimeMillis;
+	const where = {
+		...inSightOf(asker),
+		roomId,
+		...(status === null ? {} : { status }),
+		...(time === undefined ? {} : { end: time === 'past' ? { lte: now } : { gt: now } })
+	};
 	if (term === '') return { where };
 	const idsIn = (table: Pick<Named, 'all'>) =>
 		Effect.map(table.all({ where: {}, search: { term, fields: ['name'], refers: {} } }), (rows) =>

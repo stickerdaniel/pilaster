@@ -1,3 +1,4 @@
+import * as Schema from 'effect/Schema';
 import { expect, test } from 'vitest';
 import * as Admin from './index.ts';
 import { Asking, Item, Items, Loans, MayEnter, reads } from './testing/loans.ts';
@@ -70,6 +71,21 @@ test('the source gets search, filters and sort apart', () => {
 		sort: { by: 'fee', descending: true },
 		take: 25
 	});
+});
+
+test('a filter with values of its own takes these and none of its field', () => {
+	const Sized = Admin.Resource('Loans', {
+		schema: Loans.schema,
+		right: MayEnter,
+		reads,
+		title: 'itemId',
+		filters: ['copies'],
+		filterAs: { copies: Schema.Literals(['few', 'many']) }
+	});
+	const address = Admin.decodeAddress(Sized, 'copies=few');
+	expect(Admin.listingOf(Sized, address).filters).toEqual({ copies: 'few' });
+	expect(Admin.encodeAddress(Sized, address)).toBe('copies=few');
+	expect(Admin.decodeAddress(Sized, 'copies=3')).toEqual(Admin.decodeAddress(Sized, ''));
 });
 
 test('a person who may not see a field has no column, filter or sort for it', () => {

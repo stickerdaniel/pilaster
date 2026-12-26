@@ -396,6 +396,18 @@ test.each<[string, () => unknown, string]>([
 		'The filter cursor has the name of a part of the address, so give the field another name'
 	],
 	[
+		'values for a field that is no filter, with its type lost',
+		() => {
+			const filterAs: Record<string, Schema.Top> = { start: Schema.Literals(['past']) };
+			return Admin.Resource('Bookings', {
+				...bookings,
+				filters: ['end'],
+				filterAs: filterAs as { end: Schema.Top }
+			});
+		},
+		'The field start has values to filter by and is no filter, so add it to filters'
+	],
+	[
 		'a list whose every sort may be hidden',
 		() =>
 			Admin.Resource('Rooms', {

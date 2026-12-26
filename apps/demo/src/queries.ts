@@ -17,9 +17,12 @@ export const BookingRow = Schema.Struct({
 });
 export type BookingRow = typeof BookingRow.Type;
 
+export const BookingTime = Schema.Literals(['upcoming', 'past']).annotate({ title: 'Time' });
+
 const filter = {
 	search: Schema.String,
 	status: Schema.NullOr(BookingStatus),
+	time: Schema.optional(BookingTime),
 	roomId: Schema.optional(Schema.String)
 };
 const sort = { sortBy: Schema.Literals(['start', 'end']), descending: Schema.Boolean };

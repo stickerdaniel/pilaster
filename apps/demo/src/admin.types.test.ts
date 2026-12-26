@@ -722,6 +722,21 @@ const CASES: readonly Case[] = [
 		valid: SOURCE,
 		change: ["status: 'requested'", "status: 'lost'"],
 		message: '"lost"'
+	},
+	{
+		name: 'a source gets a value of the field where the filter has its own',
+		valid: SOURCE.replace("status: 'requested'", "end: 'past'"),
+		change: ["end: 'past'", 'end: 5'],
+		message: "Type 'number' is not assignable"
+	},
+	{
+		name: 'values for a field that is no filter',
+		valid: RESOURCE.replace(
+			"	filters: ['status'],",
+			"	filters: ['status', 'end'],\n	filterAs: { end: Schema.Literals(['past']) },"
+		),
+		change: ['filterAs: { end:', 'filterAs: { start:'],
+		message: 'The field start has values to filter by and is no filter, so add it to filters'
 	}
 ];
 
