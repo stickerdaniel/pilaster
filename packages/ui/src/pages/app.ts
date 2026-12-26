@@ -447,6 +447,7 @@ export const appOf = (
 			const editing = showsForm(model);
 			const found = foundAt(model, place.route);
 			const docks = spot?.screen === 'record';
+			const here = next ? leaving : pageTitle(model, person);
 			const { name, detail } = account(person);
 			const listed = listsOn(page, person);
 			const isDocked = (resource: string) => docks && resource === spot.resource;
@@ -639,7 +640,8 @@ export const appOf = (
 										}
 									]
 								: [],
-						page: next ? leaving : pageTitle(model, person),
+						page: here,
+						lang: docks ? pages?.kit.langOf(here) : undefined,
 						slow,
 						sidebar,
 						links: [...desks].flatMap(([resource, { entry, icon = Table2Icon }]) =>

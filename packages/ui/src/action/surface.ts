@@ -56,6 +56,7 @@ const SurfaceProps = Schema.Struct({
 	open: Schema.Boolean,
 	shape: Schema.Literals(['dialog', 'panel']),
 	docks: Schema.Boolean,
+	wide: Schema.Boolean,
 	framed: Schema.Boolean,
 	title: Schema.String,
 	text: Schema.String,
@@ -126,7 +127,7 @@ export const Surface = Html.component({
 	model: SurfaceModel,
 	message: SurfaceMessage,
 	events: SurfaceEvents,
-	slots: ['status', 'body', 'aside'],
+	slots: ['status', 'bar', 'body', 'aside'],
 	restore: false
 }).make({
 	init: () => ({
@@ -297,9 +298,12 @@ export const Surface = Html.component({
 									description
 								),
 							h.div
+								.class('peer shrink-0 border-b bg-muted/50 px-4 py-2.5 empty:hidden')
+								.children(h.slots.bar),
+							h.div
 								.class(
 									cn(
-										'min-h-0 overflow-y-auto overscroll-contain pt-1 pb-5 pl-4 *:w-[calc(100cqw-2rem)] empty:hidden',
+										'min-h-0 overflow-y-auto overscroll-contain pt-1 pb-5 pl-4 *:w-[calc(100cqw-2rem)] peer-not-empty:pt-5 empty:hidden',
 										framed && 'pb-6',
 										framed && panel && 'flex-1 pt-5'
 									)
@@ -372,7 +376,11 @@ export const Surface = Html.component({
 						disablePointerDismissal: frame === 'docked'
 					},
 					onEmit: events,
-					view: (dialog) => DialogContent(h, dialog, { shape: frame }).children(content(dialog))
+					view: (dialog) =>
+						DialogContent(h, dialog, {
+							shape: frame,
+							...(h.props.wide && { class: 'xl:max-w-4xl' })
+						}).children(content(dialog))
 				});
 	}
 });

@@ -70,6 +70,7 @@ export const Shell = Html.component({
 		root: Schema.String,
 		parents: Schema.Array(Crumb),
 		page: Schema.String,
+		lang: Schema.UndefinedOr(Schema.String),
 		slow: Schema.Boolean,
 		sidebar: Schema.Boolean,
 		links: Schema.Array(Link),
@@ -232,7 +233,7 @@ export const Shell = Html.component({
 													]),
 													h.li
 														.class('truncate text-foreground')
-														.attr('aria-current', 'page')
+														.attrs({ 'aria-current': 'page', lang: h.props.lang })
 														.children(h.props.page)
 												)
 										)

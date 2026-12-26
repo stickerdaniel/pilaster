@@ -1,4 +1,5 @@
 import * as Effect from 'effect/Effect';
+import { memoize } from 'effect/Function';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import { UiSchema, type View } from 'effect/ui';
@@ -6,7 +7,6 @@ import type { Html } from 'effect/ui/html';
 import {
 	accessAfter,
 	answersAfter,
-	fieldOf,
 	hides,
 	listsFor,
 	refusalText,
@@ -26,7 +26,7 @@ import {
 	type Row,
 	type Shape
 } from '#repo/core';
-import { bindField, type AnyBoundField, type bindFields, type FieldTypes } from '#repo/fields';
+import type { AnyBoundField, bindFields, FieldTypes } from '#repo/fields';
 import { queriesOf } from '../resource/resource-queries.ts';
 import { pathOf, routeTo, type AnyRoutes } from './routes.ts';
 
@@ -96,19 +96,21 @@ export const entryOf = ({ panel, personOf, holds }: Setup, resource: AnyResource
 });
 export type Entry = ReturnType<typeof entryOf>;
 
+export const eachText = (fields: readonly AnyBoundField[]) =>
+	fields.flatMap((field) => (field.texts.length > 0 ? field.texts : [field]));
+
 export const kitOf = (setup: Setup, entry: Entry) => {
 	const { panel, fieldTypes, bound, routes, personOf, holds } = setup;
 	const { resource } = entry;
 	const { resourceName, noun, schema, create, update, actions } = resource;
-	const fields = { ...(bound.of(resource) as Readonly<Record<string, AnyBoundField>>) };
+	const fields: Record<string, AnyBoundField> = {};
 	const shapes = new Map(
 		[create, update, ...actions].flatMap((action): ReadonlyArray<[AnyAction, Shape]> =>
 			action ? [[action, shapeFor(panel, resource, action, fieldTypes)]] : []
 		)
 	);
 
-	const field = (id: string): AnyBoundField =>
-		(fields[id] ??= bindField(fieldTypes, fieldOf(id, schema.fields[id] ?? Schema.Never)));
+	const field = (id: string): AnyBoundField => (fields[id] ??= bound.field(resource, id));
 
 	const badge = resource.detail
 		.filter((id) => id !== resource.title)
@@ -231,8 +233,10 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		queries,
 		field,
 		filter: (id: string) => bound.filters(resource)[id] ?? field(id),
-		inputs: (action: AnyAction) =>
-			bound.inputs(resource, action) as unknown as Readonly<Record<string, AnyBoundField>>,
+		inputs: memoize((action: AnyAction): Readonly<Record<string, AnyBoundField>> => {
+			const inputs: readonly AnyBoundField[] = Object.values(bound.inputs(resource, action));
+			return Object.fromEntries(eachText(inputs).map((field) => [field.id, field]));
+		}),
 		badge,
 		cells: setup.cellsOf(resourceName),
 		shapeOf: (action: AnyAction) => shapes.get(action) ?? 'dialog',
@@ -258,6 +262,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			const [value, label] = [valuesOf(record)[title], labelsOf({ labels })[title]];
 			return field(title).text({ value: value as never, label }) || record.id;
 		},
+		langOf: field(resource.title).langOf,
 		veilOf,
 		textOf: (action: AnyAction, row: AnyRow, person: string) => {
 			const veil = veilOf(person, [row]);

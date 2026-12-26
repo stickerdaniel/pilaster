@@ -16,7 +16,7 @@ import {
 	Skeleton,
 	Trash2Icon
 } from '#repo/components';
-import { fieldOf, type AnyAction, type HistoryEntry } from '#repo/core';
+import { fieldOf, ownerOf, type AnyAction, type HistoryEntry } from '#repo/core';
 import { bindField, fieldTypes, initialsOf, pastTime, type AnyBoundField } from '#repo/fields';
 import { changesAfter, readAt } from '../action/changes.ts';
 import { FocusIfLost } from '../focus.ts';
@@ -56,13 +56,18 @@ const iconOf = ({ removes, archives }: AnyAction) =>
 
 const FIELDS = 'grid overflow-hidden rounded-md border md:grid-cols-2';
 
-const fieldRow = (h: H, { title, size }: AnyBoundField, wide: boolean, value: Contents[number]) =>
+const fieldRow = (
+	h: H,
+	{ title, size, texts }: AnyBoundField,
+	wide: boolean,
+	value: Contents[number]
+) =>
 	h.div
 		.class(
 			cn(
 				'-mt-px grid grid-cols-[6rem_minmax(0,1fr)] gap-x-3 border-t px-2 pt-2 pb-2.25',
 				wide && 'col-span-full',
-				size === 'wide' && 'max-md:grid-cols-1 max-md:gap-y-1'
+				(size === 'wide' || texts.length > 0) && 'max-md:grid-cols-1 max-md:gap-y-1'
 			)
 		)
 		.children(
@@ -119,7 +124,9 @@ export const recordPageOf = (kit: Kit) => {
 	const hasLists = resource.lists.length > 0;
 	const Heading = Html.ref(`${resourceName}RecordHeading`, 'h1');
 
-	const shown = resource.detail.filter((id) => id !== resource.title).map(kit.field);
+	const shown = resource.detail
+		.map(kit.field)
+		.filter(({ id, texts }) => id !== resource.title || texts.length > 0);
 	const listed = shown.filter((field) => field !== kit.badge);
 	const lastIds = listed.length - listed.findLastIndex(({ as }) => as !== 'id') - 1;
 	const rows = [...listed];
@@ -161,9 +168,9 @@ export const recordPageOf = (kit: Kit) => {
 	};
 
 	const changeIn = ({ field, before, after }: HistoryEntry['changes'][number]) => {
-		const { title, changeOf } = kit.field(field);
+		const { title, language, changeOf, langOf } = kit.field(field);
 		const [from, to] = changeOf(before, after);
-		return { field, title, from, to };
+		return { field, title: language ? `${title} (${language.name})` : title, from, to, langOf };
 	};
 
 	const entryOf = (
@@ -186,16 +193,19 @@ export const recordPageOf = (kit: Kit) => {
 		return h.div.class('min-w-0 flex-1 pt-0.5').children(
 			h.p.class('truncate font-medium').attr('title', person).children(person),
 			(title !== null || made.length === 0) && h.p.children(title ?? 'Changed'),
-			made.map(({ field, title, from, to }) =>
+			made.map(({ field, title, from, to, langOf }) =>
 				h.p
 					.key(field)
 					.class(text)
 					.children(
 						h.span.class('text-muted-foreground').children(title),
-						` ${shown(from)} `,
+						' ',
+						h.span.attr('lang', langOf(from)).children(shown(from)),
+						' ',
 						h.span.attr('aria-hidden', 'true').children('→'),
 						h.span.class('sr-only').children('changed to'),
-						` ${shown(to)}`
+						' ',
+						h.span.attr('lang', langOf(to)).children(shown(to))
 					)
 			),
 			message !== null && h.p.class(cn(text, 'text-muted-foreground')).children(shown(message)),
@@ -244,7 +254,9 @@ export const recordPageOf = (kit: Kit) => {
 				h.ol.class('flex flex-col').children(
 					entries.map((each, index) => {
 						const entry = history.length - index;
-						const changes = each.changes.filter(({ field }) => !mayHide(field));
+						const changes = each.changes.filter(
+							({ field }) => !mayHide(ownerOf(resource.schema.fields, field))
+						);
 						return h.li
 							.key(String(entry))
 							.class(
@@ -439,13 +451,14 @@ export const recordPageOf = (kit: Kit) => {
 			const notice = noticeOn('This page', result, saved);
 			const current = changed ?? found;
 			const removed = found.removed || changed === null;
+			const title = kit.titleOf(current, person);
 			return h.div.class(PAGE).children(
 				h.div.class('flex flex-wrap items-center gap-x-3 gap-y-2').children(
 					h.h1
 						.ref(Heading)
 						.class(HEADING)
-						.attr('tabindex', '-1')
-						.children(kit.titleOf(current, person)),
+						.attrs({ tabindex: '-1', lang: kit.langOf(title) })
+						.children(title),
 					removed
 						? Badge(h, { variant: 'secondary' }).children('Removed')
 						: kit.badgeOf(h, current, person),

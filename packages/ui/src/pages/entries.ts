@@ -1,8 +1,10 @@
+import * as Equal from 'effect/Equal';
 import * as Schema from 'effect/Schema';
 import {
 	acceptsNull,
 	foreseenIn,
 	initialOf,
+	inLanguage,
 	strictest,
 	suggestedFor,
 	unfitIn,
@@ -13,7 +15,7 @@ import {
 	type Input
 } from '#repo/core';
 import { chooseOne, type AnyBoundField } from '#repo/fields';
-import { valuesOf, type Kit, type State, type Values } from './kit.ts';
+import { eachText, valuesOf, type Kit, type State, type Values } from './kit.ts';
 
 export type Drafts = Readonly<Record<string, string>>;
 
@@ -30,29 +32,50 @@ export interface Entry {
 	readonly group: Input['group'];
 }
 
+const ownerOf = ({ field: { id, language } }: Entry) => language?.of ?? id;
+
+const valueIn = (record: object, { id, language }: AnyBoundField) => {
+	const values = valuesOf(record);
+	return language ? valuesOf(values[language.of] ?? {})[language.code] : values[id];
+};
+
+export const nestedIn = (entries: readonly Entry[], flat: Values): Values => {
+	const nested: Record<string, unknown> = {};
+	for (const entry of entries) {
+		const { id, language } = entry.field;
+		const owner = ownerOf(entry);
+		if (id in flat)
+			nested[owner] = language
+				? { ...valuesOf(nested[owner] ?? {}), [language.code]: flat[id] }
+				: flat[id];
+	}
+	return nested;
+};
+
 export const entriesOf = (
 	kit: Kit,
 	action: AnyAction,
 	record: object | null = null
 ): readonly Entry[] => {
-	const inputs = kit.inputs(action);
-	const stored = valuesOf(record ?? {});
-	const isKept = ({ id, draft, parse, schema }: AnyBoundField) =>
-		draft(stored[id] as never) !== '' && parse('') === undefined && !acceptsNull(schema);
-	const shown = action.shows.filter((id) => !(id in inputs));
+	const isKept = (field: AnyBoundField) =>
+		field.draft(valueIn(record ?? {}, field) as never) !== '' &&
+		field.parse('') === undefined &&
+		!acceptsNull(field.schema);
+	const asked = Object.values(kit.inputs(action)).map((field) => {
+		const { mayBeLeftOut, group } = field as unknown as Input;
+		const optional = field.optional && !(mayBeLeftOut && isKept(field));
+		return { field, asked: true, optional, mayBeLeftOut, group };
+	});
+	const shown = action.shows.filter((id) => !asked.some((entry) => ownerOf(entry) === id));
 	return [
-		...shown.map((id) => ({
-			field: kit.field(id),
+		...eachText(shown.map(kit.field)).map((field) => ({
+			field,
 			asked: false,
 			optional: false,
 			mayBeLeftOut: true,
 			group: undefined
 		})),
-		...Object.values(inputs).map((field) => {
-			const { mayBeLeftOut, group } = field as unknown as Input;
-			const optional = field.optional && !(mayBeLeftOut && isKept(field));
-			return { field, asked: true, optional, mayBeLeftOut, group };
-		})
+		...asked
 	];
 };
 
@@ -60,10 +83,12 @@ const accepts = ({ field: { schema } }: Entry, value: unknown) =>
 	Schema.is(Schema.toType(schema))(value);
 
 const startOf = (entry: Entry, { record, withheld = [] }: State) => {
-	const { id, draft, empty } = entry.field;
-	const { [id]: value } = valuesOf(record);
+	const { draft, empty } = entry.field;
+	const value = valueIn(record, entry.field);
 	const isUnset = value === undefined || (value === null && !accepts(entry, null));
-	return entry.asked && isUnset && !withheld.includes(id) ? empty : draft(value as never);
+	return entry.asked && isUnset && !withheld.includes(ownerOf(entry))
+		? empty
+		: draft(value as never);
 };
 
 export const draftsOf = (entries: readonly Entry[], state: State | null): Drafts =>
@@ -89,11 +114,11 @@ const storedAs = (
 	drafts: Drafts,
 	states: readonly State[]
 ): Untouched | undefined => {
-	const { id } = entry.field;
+	const { field } = entry;
 	const state = states.find(
-		(state) => id in state.record && startOf(entry, state) === (drafts[id] ?? '')
+		(state) => ownerOf(entry) in state.record && startOf(entry, state) === (drafts[field.id] ?? '')
 	);
-	return state && { value: valuesOf(state.record)[id] };
+	return state && { value: valueIn(state.record, field) };
 };
 
 const sentOf = (entry: Entry, drafts: Drafts, states: readonly State[]) => {
@@ -110,20 +135,21 @@ const valuesIn = (
 	states: readonly State[] = []
 ): Values => {
 	const { fields } = kit.resource.schema;
-	const madeFor = ({ field: { id, empty, schema } }: Entry): Untouched | undefined =>
-		drafts[id] === empty ? { value: initialOf(fields[id] ?? schema) } : undefined;
+	const madeFor = (entry: Entry): Untouched | undefined => {
+		const { id, empty } = entry.field;
+		const { schema } = ownerOf(entry) in fields ? kit.field(id) : entry.field;
+		return drafts[id] === empty ? { value: initialOf(schema) } : undefined;
+	};
 	const valueOf = (entry: Entry) => {
 		const isNew = states.length === 0;
-		const isKnown = isNew || states.some(({ record }) => entry.field.id in record);
+		const isKnown = isNew || states.some(({ record }) => ownerOf(entry) in record);
 		if (!isKnown && isEmpty(entry, drafts)) return undefined;
 		const sent = sentOf(entry, drafts, states);
 		const untouched = isNew ? madeFor(entry) : storedAs(entry, drafts, states);
 		return untouched && (entry.mayBeLeftOut || sent === undefined) ? untouched.value : sent;
 	};
-	return {
-		...states[0]?.record,
-		...Object.fromEntries(entries.map((entry) => [entry.field.id, valueOf(entry)]))
-	};
+	const flat = Object.fromEntries(entries.map((entry) => [entry.field.id, valueOf(entry)]));
+	return { ...states[0]?.record, ...nestedIn(entries, flat) };
 };
 
 const accessTo = (
@@ -133,13 +159,15 @@ const accessTo = (
 	statesFor: (entry: Entry) => ReadonlyArray<readonly [values: object, state?: State]>
 ) =>
 	new Map(
-		entries.map((entry) => {
-			const { asked, field } = entry;
-			const { id } = field;
-			const access = strictest(
-				statesFor(entry).map(([values, state]) => kit.accessOf(id, person, valuesOf(values), state))
+		entries.flatMap((entry) => {
+			const owner = ownerOf(entry);
+			const strict = strictest(
+				statesFor(entry).map(([values, state]) =>
+					kit.accessOf(owner, person, valuesOf(values), state)
+				)
 			);
-			return [id, access === 'open' && !asked ? 'readOnly' : access];
+			const access = strict === 'open' && !entry.asked ? 'readOnly' : strict;
+			return [owner, entry.field.id].map((id) => [id, access] as const);
 		})
 	);
 export type Access = ReturnType<typeof accessTo>;
@@ -163,16 +191,15 @@ export const accessIn = (
 	const state = newest ?? row ?? undefined;
 	const kept = state ? valuesOf(state.record) : valuesIn(kit, entries, draftsOf(entries, null));
 	const own = state ? kept : unsetFor(kit);
-	const accessWithout = (dropped: readonly string[]) => {
+	const accessWithout = (dropped: readonly string[], among = entries) => {
 		const values = { ...typed, ...Object.fromEntries(dropped.map((id) => [id, kept[id]])) };
-		return accessTo(kit, entries, person, ({ field: { id } }) => [
-			...known,
-			[{ ...values, [id]: own[id] }, state]
-		]);
+		return accessTo(kit, among, person, (entry) => {
+			const owner = ownerOf(entry);
+			return [...known, [{ ...values, [owner]: own[owner] }, state]];
+		});
 	};
-	const typedOver = entries.flatMap(({ asked, field: { id } }) =>
-		asked && typed[id] !== kept[id] ? [id] : []
-	);
+	const askedFor = entries.flatMap((entry) => (entry.asked ? [ownerOf(entry)] : []));
+	const typedOver = [...new Set(askedFor)].filter((id) => !Equal.equals(typed[id], kept[id]));
 	const closedAmong = (access: Access, among: readonly string[]) =>
 		among.filter((id) => access.get(id) !== 'open');
 	const droppedAfter = (dropped: readonly string[]): readonly string[] => {
@@ -185,11 +212,9 @@ export const accessIn = (
 		const sent = typedOver.filter((each) => !fewer.includes(each));
 		return closedAmong(accessWithout(fewer), sent).length === 0 ? fewer : left;
 	}, closing);
-	const now: Access = new Map(
-		[...accessWithout(dropped)].map(([id, access]) => [
-			id,
-			access === 'open' && dropped.includes(id) ? 'readOnly' : access
-		])
+	const now = accessWithout(
+		dropped,
+		entries.map((entry) => ({ ...entry, asked: entry.asked && !dropped.includes(ownerOf(entry)) }))
 	);
 	return {
 		values: { ...typed, ...Object.fromEntries(dropped.map((id) => [id, kept[id]])) },
@@ -209,10 +234,25 @@ export const changedIn = (
 	before: Readonly<Record<string, string | undefined>>
 ) => entries.flatMap(({ field: { id } }) => (drafts[id] === before[id] ? [] : [id]));
 
-const missing = ({ kind, title }: AnyBoundField) =>
+const missing = ({ kind, title, language }: AnyBoundField) =>
 	kind === 'choice' || kind === 'relation' || kind === 'boolean'
 		? `${chooseOne(title)}.`
-		: `Enter ${withArticle(title.toLowerCase())}.`;
+		: `Enter ${withArticle(inLanguage(title.toLowerCase(), language))}.`;
+
+export const languagesIn = (entries: readonly Entry[]) => {
+	const languages = entries.flatMap(({ field: { language } }) => language ?? []);
+	return languages.filter(
+		({ code }, index) => languages.findIndex((each) => each.code === code) === index
+	);
+};
+
+export const lackingIn = (entries: readonly Entry[], drafts: Drafts) =>
+	entries.filter(
+		(entry) =>
+			entry.field.language !== undefined &&
+			isEmpty(entry, drafts) &&
+			entries.some((other) => ownerOf(other) === ownerOf(entry) && !isEmpty(other, drafts))
+	);
 
 const allParsed = (entries: readonly Entry[], drafts: Drafts): Values =>
 	Object.fromEntries(entries.map((entry) => [entry.field.id, parsed(entry, drafts)]));
@@ -224,13 +264,17 @@ export const suggestedIn = (
 	before: Drafts,
 	drafts: Drafts
 ): Drafts => {
-	const earlier = allParsed(open, before);
-	const typed = allParsed(open, drafts);
+	const [earlier, typed] = [before, drafts].map((each) => nestedIn(open, allParsed(open, each)));
 	return Object.fromEntries(
-		free.flatMap(({ field: { id, draft } }) => {
-			const value = suggestedFor(action, id, typed);
-			const isNew = value !== undefined && value !== suggestedFor(action, id, earlier);
-			return isNew ? [[id, draft(value as never)]] : [];
+		free.flatMap((entry) => {
+			const { field } = entry;
+			const owner = ownerOf(entry);
+			const [value, former] = [typed, earlier].map((values = {}) =>
+				valueIn({ [owner]: suggestedFor(action, owner, values) }, field)
+			);
+			return value === undefined || value === former
+				? []
+				: [[field.id, field.draft(value as never)]];
 		})
 	);
 };
@@ -253,7 +297,7 @@ export const problemsIn = (
 		return optional || waits ? [] : [{ inputs: [id], message: missing(field) }];
 	});
 	const named = new Set(own.flatMap(({ inputs }) => inputs));
-	const foreseen = foreseenIn(action, typed)
+	const foreseen = foreseenIn(action, nestedIn(open, typed))
 		.filter(({ at }) => !at.some((input) => named.has(input)))
 		.map(({ at, text }) => ({ inputs: at, message: text }));
 	return [...own, ...foreseen];
@@ -290,9 +334,12 @@ export const sentIn = (
 };
 
 const storedIn = (entry: Entry, access: AccessTo | undefined, record: object | null) => {
-	const { id, empty } = entry.field;
+	const { empty } = entry.field;
 	if (access === 'hidden' && record !== null) return undefined;
-	const value = orNull(entry, record === null ? entry.field.parse(empty) : (record as Values)[id]);
+	const value = orNull(
+		entry,
+		record === null ? entry.field.parse(empty) : valueIn(record, entry.field)
+	);
 	return accepts(entry, value) ? value : undefined;
 };
 
@@ -316,7 +363,7 @@ export const mayComeIn = (kit: Kit, entries: readonly Entry[], person: string) =
 	const asked = entries.filter(({ asked }) => asked);
 	const after = (typed: readonly string[]): readonly string[] => {
 		const answers = new Map(
-			asked.map(({ field: { id } }) => [
+			asked.map(ownerOf).map((id) => [
 				id,
 				kit.answersAfter(
 					id,
@@ -329,11 +376,10 @@ export const mayComeIn = (kit: Kit, entries: readonly Entry[], person: string) =
 		const open = [...answers].flatMap(([id, found]) => (found.includes('open') ? [id] : []));
 		if (open.length > typed.length) return after(open);
 		return asked.flatMap((entry) => {
-			const { id } = entry.field;
 			const comes = answers
-				.get(id)
+				.get(ownerOf(entry))
 				?.some((access) => access === 'open' || storedIn(entry, access, null) !== undefined);
-			return comes ? [id] : [];
+			return comes ? [entry.field.id] : [];
 		});
 	};
 	return after([]);
