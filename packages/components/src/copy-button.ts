@@ -29,7 +29,7 @@ const ANSWERS = {
 	failed: { icon: XIcon, text: 'Copy failed' }
 };
 
-const LABEL = 'inline-flex items-center justify-center gap-1.5';
+const LABEL = 'flex items-center justify-center gap-1.5';
 
 export const CopyButton = Html.component({
 	name: 'CopyButton',

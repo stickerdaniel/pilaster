@@ -975,7 +975,7 @@ export const recordFormOf = (kit: Kit) => {
 											text: only.value,
 											label: copyLabel(only.label),
 											named: true,
-											class: ''
+											class: 'max-md:min-w-[calc(50%-0.25rem)]'
 										}
 									})
 							]
