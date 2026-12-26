@@ -90,6 +90,7 @@ export { PRODUCT_NAME } from './product-name.ts';
 export type { FieldOf, RecordOf, RecordSchema, ReferenceOf } from './record.ts';
 export {
 	actionsOf,
+	filterSchemaOf,
 	listsOf,
 	mayRead,
 	nounOf,

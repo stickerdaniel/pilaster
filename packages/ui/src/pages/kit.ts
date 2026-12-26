@@ -230,6 +230,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		update,
 		queries,
 		field,
+		filter: (id: string) => bound.filters(resource)[id] ?? field(id),
 		inputs: (action: AnyAction) =>
 			bound.inputs(resource, action) as unknown as Readonly<Record<string, AnyBoundField>>,
 		badge,

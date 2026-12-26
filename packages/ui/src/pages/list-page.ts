@@ -330,7 +330,9 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			const mayCreate =
 				kit.mayCreate(person) &&
 				(!within || (kit.create !== undefined && within.through in kit.inputs(kit.create)));
-			const total = AsyncResult.value(h.queries.total);
+			const countIn = (result: typeof h.queries.total) =>
+				Option.map(AsyncResult.value(result), ({ count }) => count);
+			const total = countIn(h.queries.total);
 			const buttons = [
 				alone.length > 0 &&
 					DropdownMenu(h, {
@@ -383,7 +385,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						sort: `${sort.by}.${sort.descending ? 'desc' : 'asc'}`,
 						defaultSort: `${seen.sorts[0] ?? 'id'}.asc` as Sort<string>,
 						total,
-						expectedTotal: AsyncResult.value(h.queries.expectedTotal),
+						expectedTotal: countIn(h.queries.expectedTotal),
 						lastCursor: AsyncResult.value(h.queries.lastPage),
 						filters:
 							filterable.length > 0 &&
@@ -393,7 +395,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 										.key(field)
 										.class('w-32.5')
 										.children(
-											kit.field(field).filter(h, {
+											kit.filter(field).filter(h, {
 												value: chosen.get(field) as never,
 												onPick: (value) => ListMessage.PickedFilter({ field, value })
 											})

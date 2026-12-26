@@ -2,7 +2,7 @@ import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import type { RecordOf, ReferenceOf } from './record.ts';
-import type { AnyResource } from './resource.ts';
+import { filterSchemaOf, type AnyResource } from './resource.ts';
 
 export const PageSize = Schema.Literals([5, 25, 50, 100]);
 export type PageSize = typeof PageSize.Type;
@@ -10,6 +10,12 @@ export type PageSize = typeof PageSize.Type;
 export const PAGE_SIZES = [25, 50, 100] as const satisfies readonly PageSize[];
 
 type FilterOf<R extends AnyResource> = R['filters'][number];
+type FilterValue<R extends AnyResource, Filter> = Filter extends keyof R['filterAs']
+	? Extract<R['filterAs'][Filter], Schema.Constraint>['Type']
+	: RecordOf<R['schema']>[Filter & keyof RecordOf<R['schema']>];
+type FilterSchema<R extends AnyResource, Filter extends string> = Filter extends keyof R['filterAs']
+	? Extract<R['filterAs'][Filter], Schema.Constraint>
+	: R['schema']['fields'][Filter];
 type SortOf<R extends AnyResource> = R['sorts'][number];
 type Order<R extends AnyResource> = `${SortOf<R>}.${'asc' | 'desc'}`;
 
@@ -24,7 +30,7 @@ export type AddressFields<R extends AnyResource> = {
 	readonly page_size: Defaulted<PageSize>;
 	readonly cursor: Schema.optional<Schema.String>;
 } & {
-	readonly [Filter in FilterOf<R>]: Schema.optional<R['schema']['fields'][Filter]>;
+	readonly [Filter in FilterOf<R>]: Schema.optional<FilterSchema<R, Filter>>;
 };
 
 export type Address<R extends AnyResource> = {
@@ -34,14 +40,13 @@ export type Address<R extends AnyResource> = {
 	readonly page_size: PageSize;
 	readonly cursor?: string | undefined;
 } & {
-	readonly [Filter in FilterOf<R>]?: RecordOf<R['schema']>[Filter & keyof RecordOf<R['schema']>];
+	readonly [Filter in FilterOf<R>]?: FilterValue<R, Filter>;
 };
 
 export interface Filtered<R extends AnyResource> {
 	readonly search: string;
 	readonly filters: {
-		readonly [Filter in FilterOf<R> | ReferenceOf<R['schema']>]?: RecordOf<R['schema']>[Filter &
-			keyof RecordOf<R['schema']>];
+		readonly [Filter in FilterOf<R> | ReferenceOf<R['schema']>]?: FilterValue<R, Filter>;
 	};
 }
 
@@ -54,14 +59,15 @@ const defaulted = <S extends Schema.Constraint>(schema: S, value: S['Encoded']) 
 	Schema.withDecodingDefaultKey<S>(Effect.succeed(value))(schema);
 
 export const addressFields = <R extends AnyResource>(
-	{ schema, search, filters, sorts }: R,
+	resource: R,
 	sizes: readonly PageSize[] = PAGE_SIZES
 ): AddressFields<R> => {
+	const { search, filters, sorts } = resource;
 	const orders = sorts.flatMap((field) => [`${field}.asc`, `${field}.desc`]);
 	return {
 		search: defaulted(search.length > 0 ? Schema.String : Schema.Literal(''), ''),
 		...Object.fromEntries(
-			filters.map((field) => [field, Schema.optional(schema.fields[field] ?? Schema.Never)])
+			filters.map((field) => [field, Schema.optional(filterSchemaOf(resource, field))])
 		),
 		sort: defaulted(Schema.Literals(orders), orders[0] ?? ''),
 		page: defaulted(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)), 1),

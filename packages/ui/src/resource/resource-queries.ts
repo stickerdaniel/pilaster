@@ -63,12 +63,13 @@ const timed = {
 	) => (AsyncResult.isSuccess(result) ? result.value?.readAgainIn : untilReachable(result))
 } as const;
 
-const [SECOND, DAY] = [1000, 24 * 3_600_000];
+const [SECOND, MINUTE, DAY] = [1000, 60_000, 24 * 3_600_000];
 
-const timeOf = (rows: ReadonlyArray<{ readonly available: object }>) =>
+const timeOf = (rows: ReadonlyArray<{ readonly available: object }>, latest = DAY) =>
 	Effect.map(Clock.currentTimeMillis, (now): Timed => {
 		const next = Admin.nextChangeIn(rows.map(({ available }) => available));
-		return next === undefined ? {} : { readAgainIn: Math.min(Math.max(next - now, SECOND), DAY) };
+		if (next === undefined) return latest === DAY ? {} : { readAgainIn: latest };
+		return { readAgainIn: Math.min(Math.max(next - now, SECOND), latest) };
 	});
 
 const failureSchema = <R extends Admin.AnyResource, Read extends keyof Reads>(
@@ -88,13 +89,13 @@ const failureSchema = <R extends Admin.AnyResource, Read extends keyof Reads>(
 	]) as unknown as Schema.Codec<Admin.ReadFailure<R, Read>>;
 };
 
-const filteredFields = ({ schema, filters }: Admin.AnyResource) => ({
+const filteredFields = (resource: Admin.AnyResource) => ({
 	search: Schema.String,
 	filters: Schema.Struct(
 		Object.fromEntries(
-			[...new Set([...filters, ...Admin.referencesIn(schema)])].map((field) => [
+			[...new Set([...resource.filters, ...Admin.referencesIn(resource.schema)])].map((field) => [
 				field,
-				Schema.optional(schema.fields[field] ?? Schema.Never)
+				Schema.optional(Admin.filterSchemaOf(resource, field))
 			])
 		)
 	)
@@ -224,9 +225,9 @@ const buildQueries = <R extends Admin.AnyResource>(
 
 	class CountRecords extends Query.Service<CountRecords>()(`${name}/CountRecords`, {
 		args: { filtered },
-		success: Schema.Int,
+		success: Schema.Struct({ count: Schema.Int, ...Timed }),
 		error: failureSchema(resource, 'total'),
-		...fresh,
+		...timed,
 		persist: true
 	}) {}
 
@@ -291,6 +292,9 @@ const buildQueries = <R extends Admin.AnyResource>(
 				filters[field] !== undefined && rows.some(({ record }) => record[field] !== filters[field])
 		);
 
+	const latestFor = (filters: Values) =>
+		Object.keys(resource.filterAs).some((field) => filters[field] !== undefined) ? MINUTE : DAY;
+
 	const layer = Layer.unwrap(
 		Effect.gen(function* () {
 			const source = yield* Source;
@@ -336,11 +340,18 @@ const buildQueries = <R extends Admin.AnyResource>(
 								: Effect.die(new Error(`The source of ${name} ignores the filter ${ignored}`));
 						}),
 						Effect.flatMap((read) =>
-							Effect.map(timeOf(read.entries), (time) => ({ ...read, ...time }))
+							Effect.map(timeOf(read.entries, latestFor(listing.filters)), (time) => ({
+								...read,
+								...time
+							}))
 						)
 					)
 				),
-				CountRecords.toLayer(({ filtered }) => whileSignedIn(source.total(filtered))),
+				CountRecords.toLayer(({ filtered }) =>
+					Effect.flatMap(whileSignedIn(source.total(filtered)), (count) =>
+						Effect.map(timeOf([], latestFor(filtered.filters)), (time) => ({ count, ...time }))
+					)
+				),
 				FindLastPage.toLayer(({ listing }) => whileSignedIn(source.lastPage(listing))),
 				ReadRecord.toLayer(({ id }) =>
 					Effect.flatMap(

@@ -1,5 +1,6 @@
 import type * as Context from 'effect/Context';
 import { memoize } from 'effect/Function';
+import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import type { Rule } from './access.ts';
 import { NO_CHECKS, type RecordChecks } from './check.ts';
@@ -30,6 +31,13 @@ type FreeInAddress<F extends string> = [Extract<F, AddressPart>] extends [never]
 	: string extends F
 		? unknown
 		: Mistake<ReturnType<typeof filterMistake<Extract<F, AddressPart>>>>;
+
+const strayMistake = <F extends string>(field: F) =>
+	`The field ${field} has values to filter by and is no filter, so add it to filters` as const;
+
+type EachFilters<V, F> = {
+	readonly [Field in Exclude<keyof V, F>]: Mistake<ReturnType<typeof strayMistake<Field & string>>>;
+};
 
 export interface Noun {
 	readonly one: string;
@@ -128,6 +136,7 @@ export interface AnyResource {
 	readonly title: string;
 	readonly search: readonly string[];
 	readonly filters: readonly string[];
+	readonly filterAs: { readonly [field in string]?: Schema.Constraint };
 	readonly sorts: readonly string[];
 	readonly list: readonly string[];
 	readonly widths: { readonly [field in string]?: number };
@@ -155,7 +164,8 @@ export interface ResourceClass<
 	A extends readonly AnyAction[],
 	Person,
 	L extends string,
-	D extends string
+	D extends string,
+	V extends AnyResource['filterAs'] = Record<never, never>
 > extends AnyResource {
 	new (_: never): object;
 	readonly resourceName: Name;
@@ -164,6 +174,7 @@ export interface ResourceClass<
 	readonly reads: Q;
 	readonly title: FieldOf<S>;
 	readonly filters: readonly F[];
+	readonly filterAs: V;
 	readonly sorts: readonly O[];
 	readonly list: readonly L[];
 	readonly detail: readonly D[];
@@ -194,7 +205,8 @@ export const Resource = <
 	Person = unknown,
 	L extends FieldOf<S> = FieldOf<S>,
 	D extends FieldOf<S> = FieldOf<S>,
-	const Ls extends readonly ListOn[] = readonly []
+	const Ls extends readonly ListOn[] = readonly [],
+	V extends AnyResource['filterAs'] = Record<never, never>
 >(
 	resourceName: Name,
 	options: {
@@ -205,6 +217,7 @@ export const Resource = <
 		readonly title: FieldOf<S>;
 		readonly search?: ReadonlyArray<FieldOf<S>>;
 		readonly filters?: readonly F[] & FreeInAddress<F>;
+		readonly filterAs?: V & EachFilters<V, F>;
 		readonly sorts?: readonly O[];
 		readonly list?: readonly L[];
 		readonly widths?: { readonly [Field in FieldOf<S>]?: number };
@@ -220,7 +233,7 @@ export const Resource = <
 		readonly access?: { readonly [Field in keyof S['fields']]?: Rule<Person, RecordOf<S>> };
 		readonly checks?: RecordChecks;
 	}
-): ResourceClass<Name, S, R, Q, F, SortedBy<S, O>, C, U, A, Person, L, D> => {
+): ResourceClass<Name, S, R, Q, F, SortedBy<S, O>, C, U, A, Person, L, D, V> => {
 	const fields: readonly string[] = Object.keys(options.schema.fields);
 	const right = options.right as Right | RightPair;
 	const resource = declare({
@@ -233,6 +246,7 @@ export const Resource = <
 		title: options.title,
 		search: options.search ?? [],
 		filters: options.filters ?? [],
+		filterAs: (options.filterAs ?? {}) as V,
 		sorts: (options.sorts?.length ? options.sorts : ['id']) as ReadonlyArray<SortedBy<S, O>>,
 		list: options.list ?? (fields as readonly L[]),
 		widths: options.widths ?? {},
@@ -250,6 +264,9 @@ export const Resource = <
 	checkResource(resource);
 	return resource;
 };
+
+export const filterSchemaOf = ({ schema, filterAs }: AnyResource, field: string) =>
+	filterAs[field] ?? schema.fields[field] ?? Schema.Never;
 
 export const actionsOf = ({ create, update, actions }: AnyResource): readonly AnyAction[] =>
 	[create, update, ...actions].filter((action) => action !== undefined);
@@ -290,9 +307,12 @@ export const mayRead = (
 ) => NEEDS[read].every((needed) => holds(right[needed]));
 
 export const checkResource = (resource: AnyResource) => {
-	const { resourceName, schema, reads, right, metrics, filters, sorts, access } = resource;
+	const { resourceName, schema, reads, right, metrics, filters, filterAs, sorts, access } =
+		resource;
 	const taken = filters.find((field) => ADDRESS_PARTS.some((part) => part === field));
 	if (taken) refuse(filterMistake(taken));
+	const stray = Object.keys(filterAs).find((field) => !filters.includes(field));
+	if (stray) refuse(strayMistake(stray));
 	if (sorts.every((field) => access[field]?.hidden))
 		refuse(
 			`Every sort of ${resourceName} has an access rule, so a person may be left without an order. Add a sort that everybody may see, such as id.`
