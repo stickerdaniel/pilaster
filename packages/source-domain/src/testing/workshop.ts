@@ -37,10 +37,13 @@ type Someone = typeof Someone.Type;
 
 export class Asker extends Domain.RequestContext<Asker>()('Workshop/Asker', Someone) {}
 class NotAllowed extends Schema.TaggedError<NotAllowed>()('NotAllowed', {}) {}
-class SignedIn extends RpcMiddleware.Service<SignedIn, { provides: Asker }>()('Workshop/SignedIn', {
-	error: NotAllowed,
-	requiredForClient: true
-}) {}
+export class SignedIn extends RpcMiddleware.Service<SignedIn, { provides: Asker }>()(
+	'Workshop/SignedIn',
+	{
+		error: NotAllowed,
+		requiredForClient: true
+	}
+) {}
 export class MayBorrow extends RpcMiddleware.Service<MayBorrow, { requires: Asker }>()(
 	'Workshop/MayBorrow',
 	{ error: NotAllowed }
@@ -443,7 +446,7 @@ export const guardsLive = Layer.mergeAll(
 	Layer.succeed(MaySeeShelves, allow(MaySeeShelves))
 );
 
-const carry = (person: PersonId) =>
+export const carry = (person: PersonId) =>
 	RpcMiddleware.layerClient(SignedIn, ({ request, next }) =>
 		next({ ...request, headers: Headers.set(request.headers, 'person', person) })
 	);
