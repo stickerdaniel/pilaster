@@ -10,7 +10,7 @@ export const TooltipContent = <Msg>(h: Html.H<Msg>, tooltip: TooltipParts) =>
 	tooltip
 		.popup(
 			h.div.class(
-				'w-fit max-w-xs rounded-md bg-foreground px-3 py-1.5 text-xs wrap-anywhere text-background select-text'
+				'relative w-fit max-w-xs rounded-md bg-foreground px-3 py-1.5 text-xs wrap-anywhere text-background select-text'
 			)
 		)
 		.attr('data-slot', 'tooltip-content')
