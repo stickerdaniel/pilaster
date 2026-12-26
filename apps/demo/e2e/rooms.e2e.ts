@@ -153,7 +153,7 @@ test('a long text in the history opens by keyboard on a phone', async ({ page, s
 	await expect(entry).toBeVisible();
 	const short = await height();
 	expect(short).toBeLessThan(180);
-	const all = page.getByRole('button', { name: 'Show all' });
+	const all = entry.getByRole('button', { name: 'Show all' });
 	expect((await all.boundingBox())?.height).toBeGreaterThanOrEqual(32);
 	await all.focus();
 	await page.keyboard.press('Enter');

@@ -1,5 +1,13 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Schema from 'effect/Schema';
+import * as Admin from '#repo/core';
+
+const Languages = Admin.Languages({ en: 'English', de: 'German' });
+
+const Title = Schema.String.check(Schema.isMaxLength(60));
+const Description = Schema.String.check(Schema.isMaxLength(2000)).annotate({
+	admin: { kind: 'markdown' }
+});
 
 const RoomStatus = Schema.Literals(['open', 'closed']);
 
@@ -20,6 +28,8 @@ export const Room = Schema.Struct({
 		title: 'Coins per hour',
 		admin: { help: 'Leave empty when the room is free.' }
 	}),
+	title: Languages.text(Title, { en: Title.check(Schema.isTrimmed(), Schema.isNonEmpty()) }),
+	description: Languages.text(Description),
 	notes: Schema.String.check(Schema.isMaxLength(1000)).annotate({ admin: { kind: 'longText' } }),
 	status: RoomStatus.annotate({ admin: { as: 'badge', variants: { open: 'success' } } })
 });

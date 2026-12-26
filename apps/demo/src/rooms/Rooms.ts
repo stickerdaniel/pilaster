@@ -60,11 +60,11 @@ export class Rooms extends Records.Resource('Rooms', {
 	}),
 	right: MayOpenRooms,
 	title: 'name',
-	search: ['name'],
+	search: ['name', 'title', 'description'],
 	filters: ['icom', 'status'],
 	sorts: ['name', 'capacity', 'rate'],
 	list: ['name', 'capacity', 'icom', 'rate', 'status'],
-	detail: ['name', 'status', 'capacity', 'icom', 'rate', 'notes', 'id'],
+	detail: ['name', 'status', 'capacity', 'icom', 'rate', 'title', 'description', 'notes', 'id'],
 	lists: [
 		{ of: () => Bookings, through: 'roomId' },
 		{ of: () => Repairs, through: 'roomId' }

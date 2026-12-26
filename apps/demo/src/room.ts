@@ -2,6 +2,7 @@ import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
+import * as Admin from '#repo/core';
 import { FieldClosed } from '#repo/source-domain';
 import { acting, ActingPerson, MayChangeRooms } from './acting.ts';
 import { Room, RoomAdded, RoomChanged, RoomClosed } from './directory.ts';
@@ -17,13 +18,15 @@ class RoomMissing extends Domain.Rejection('RoomMissing') {}
 class RoomIsClosed extends Domain.Rejection('RoomIsClosed') {}
 class IntercomRings extends Domain.Rejection('IntercomRings') {}
 
-const editable = Struct.pick(Room.fields, ['name', 'capacity', 'icom', 'rate', 'notes']);
+const editable = Struct.omit(Room.fields, ['id', 'status']);
 const written = { ...editable, name: editable.name.check(Schema.isTrimmed(), Schema.isNonEmpty()) };
+const changes = Admin.changesOf(written);
+const { title, description } = changes;
 const answer = { reply: { room: Schema.NullOr(Room) } };
 
 export class AddRoom extends Domain.Command('AddRoom', {
 	middleware: [ActingPerson, MayChangeRooms],
-	input: { roomId: Schema.String, ...written },
+	input: { roomId: Schema.String, ...written, title, description },
 	events: [RoomAdded],
 	rejects: [RoomExists, FieldClosed],
 	...answer
@@ -31,10 +34,7 @@ export class AddRoom extends Domain.Command('AddRoom', {
 
 export class ChangeRoom extends Domain.Command('ChangeRoom', {
 	middleware: [ActingPerson, MayChangeRooms],
-	input: {
-		roomId: Schema.String,
-		changes: Schema.Struct(Struct.map(written, Schema.optionalKey))
-	},
+	input: { roomId: Schema.String, changes: Schema.Struct(changes) },
 	events: [RoomChanged],
 	rejects: [RoomMissing, FieldClosed],
 	...answer
@@ -56,16 +56,23 @@ export class RoomRecord extends Domain.Aggregate('Room', {
 	commands: [AddRoom, ChangeRoom, CloseRoom],
 	keyOf: ({ roomId }) => roomId,
 	decide: {
-		AddRoom: Effect.fn(function* (known, { roomId, name, capacity, icom, rate, notes }) {
+		AddRoom: Effect.fn(function* (known, input) {
 			if (known) return yield* new RoomExists();
-			yield* RoomRules.checkOpen(null, { name, capacity, icom, rate, notes });
-			const room = { id: roomId, name, capacity, icom, rate, notes, status: 'open' } as const;
+			const { roomId, name, capacity, icom, rate, notes } = input;
+			const title = { de: '', ...input.title, en: input.title?.en || name };
+			const description = { en: '', de: '', ...input.description };
+			const written = { name, title, capacity, icom, rate, description, notes };
+			yield* RoomRules.checkOpen(null, written);
+			const room = { id: roomId, ...written, status: 'open' } as const;
 			return [new RoomAdded({ room, by: yield* acting })];
 		}),
 		ChangeRoom: Effect.fn(function* (room, { changes }) {
 			if (!room) return yield* new RoomMissing();
 			yield* RoomRules.checkOpen(room, changes);
-			return [new RoomChanged({ room: { ...room, ...changes }, by: yield* acting })];
+			const title = { ...room.title, ...changes.title };
+			const description = { ...room.description, ...changes.description };
+			const changed = { ...room, ...changes, title, description };
+			return [new RoomChanged({ room: changed, by: yield* acting })];
 		}),
 		CloseRoom: Effect.fn(function* (room) {
 			if (!room) return yield* new RoomMissing();

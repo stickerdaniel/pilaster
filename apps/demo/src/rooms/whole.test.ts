@@ -69,7 +69,7 @@ beforeAll(async () => {
 const { access } = Rooms;
 afterEach(() => void Object.assign(Rooms, { access }));
 
-const room = set.rooms.find(({ id }) => id === '2') as Room;
+const room = Struct.omit(set.rooms.find(({ id }) => id === '2') as Room, ['title', 'description']);
 const notes = HtmlLocator.label('Notes (optional)');
 const alert = HtmlLocator.role('alert');
 const name = HtmlLocator.label('Name');
