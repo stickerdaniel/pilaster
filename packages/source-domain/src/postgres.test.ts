@@ -104,6 +104,19 @@ test('a new sort on the same fields keeps the rows', async () => {
 	expect(await run(sorted.all(everything))).toEqual([write(3, 1).row]);
 });
 
+test('a table with a reference and without a sort opens and finds its rows', async () => {
+	const { store } = await run(postgres.emptyDatabase);
+	const Shelf = Schema.Struct({ id: Schema.String });
+	const schema = Schema.Struct({
+		...Part.fields,
+		shelfId: Schema.String.pipe(refersTo(() => Shelf))
+	});
+	const table = await openTable(store, { name: 'Unsorted', schema, sorts: [] });
+	const row = { ...write(3, 1).row, shelfId: '7' };
+	await run(table.write([{ ...write(3, 1), row }]));
+	expect(await run(table.all({ where: { shelfId: '7' } }))).toEqual([row]);
+});
+
 test('the store opens no connection before the first call, and finds a database that comes later', async () => {
 	let isUp = false;
 	const { client } = await run(postgres.emptyDatabase);

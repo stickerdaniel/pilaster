@@ -123,12 +123,12 @@ const openTable = Effect.fnUntraced(function* (
 		const unknown = held.filter((column) => !wanted.includes(column));
 		if (missing.length + unknown.length > 0)
 			return yield* new TableUnfit({ table: name, missing, unknown });
-		const [first] = sorts;
+		const first = sorts.slice(0, 1);
 		const orders = [
 			...sorts.map((by) => ({ name: by, columns: [`sort.${by}`] })),
 			...referencesIn(schema).map((field) => ({
-				name: `${field} ${first}`,
-				columns: [`value.${field}`, `sort.${first}`]
+				name: [field, ...first].join(' '),
+				columns: [`value.${field}`, ...first.map((by) => `sort.${by}`)]
 			}))
 		];
 		for (const { name: by, columns } of orders)
