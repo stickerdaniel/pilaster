@@ -43,3 +43,20 @@ test('the page opens without its font', async ({ page, full }) => {
 	await open(page, full, { live: true });
 	await expect(heading(page)).toBeVisible();
 });
+
+test('a second tab has the folded lists of the first, and a sign-in of its own', async ({
+	page,
+	context,
+	full
+}) => {
+	const path = '/rooms/4';
+	const bookings = (tab: Page) => tab.getByRole('button', { name: 'Bookings', exact: true });
+	await open(page, full, { live: true, path });
+	await bookings(page).click();
+	await expect(bookings(page)).toHaveAttribute('aria-expanded', 'false');
+	const second = await context.newPage();
+	await second.goto(`${full.url}${path}`);
+	await expect(second.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+	await open(second, full, { live: true, path });
+	await expect(bookings(second)).toHaveAttribute('aria-expanded', 'false');
+});

@@ -1,0 +1,52 @@
+import { execFileSync } from 'node:child_process';
+import { cp, glob, readFile, writeFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
+import manifest from './package.json' with { type: 'json' };
+
+const ROOT = join(import.meta.dirname, '..');
+const PARTS = ['core', 'components', 'fields', 'ui', 'source-domain'];
+
+const run = (cwd: string, ...[command = '', ...args]: readonly string[]) =>
+	execFileSync(command, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
+
+const dependencies = async () => {
+	const parts = await Promise.all(
+		PARTS.map(async (part): Promise<{ dependencies: Record<string, string> }> =>
+			JSON.parse(await readFile(join(ROOT, 'packages', part, 'package.json'), 'utf8'))
+		)
+	);
+	return Object.fromEntries(
+		parts
+			.flatMap(({ dependencies }) => Object.entries(dependencies))
+			.filter(
+				([name, version]) =>
+					!version.startsWith('workspace:') && !(name in manifest.peerDependencies)
+			)
+			.sort()
+	);
+};
+
+export const pack = async (folder: string) => {
+	const dist = join(folder, 'dist');
+	run(ROOT, 'bunx', 'tsc', '-p', 'release/tsconfig.json', '--outDir', dist);
+	for (const part of PARTS)
+		await cp(join(ROOT, 'packages', part, 'src'), join(dist, part, 'src'), {
+			recursive: true,
+			filter: (path) => !path.endsWith('.ts') && basename(path) !== 'testing'
+		});
+	for await (const file of glob('**/*.d.ts', { cwd: dist })) {
+		const types = await readFile(join(dist, file), 'utf8');
+		await writeFile(
+			join(dist, file),
+			types.replaceAll(`import("@${manifest.name}/`, 'import("#repo/')
+		);
+	}
+	await writeFile(
+		join(folder, 'package.json'),
+		JSON.stringify({ ...manifest, dependencies: await dependencies() }, null, '\t')
+	);
+	run(folder, 'bun', 'pm', 'pack', '--quiet');
+	return join(folder, `${manifest.name}-${manifest.version}.tgz`);
+};
+
+if (import.meta.main) console.log(await pack(process.argv[2] ?? join(ROOT, 'release', 'dist')));

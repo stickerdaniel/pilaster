@@ -1,0 +1,33 @@
+{
+	"name": "admin-panel",
+	"version": "0.0.0",
+	"description": "The admin panel for Effect. Describe a resource once, get tables, forms, actions and metrics.",
+	"type": "module",
+	"sideEffects": [
+		"**/*.css"
+	],
+	"files": [
+		"dist"
+	],
+	"exports": {
+		".": "./dist/core/src/index.js",
+		"./fields": "./dist/fields/src/index.js",
+		"./ui": "./dist/ui/src/index.js",
+		"./ui/theme.css": "./dist/ui/src/theme.css",
+		"./domain": "./dist/source-domain/src/index.js",
+		"./domain/postgres": "./dist/source-domain/src/postgres.js"
+	},
+	"imports": {
+		"#repo/*": "./dist/*/src/index.js"
+	},
+	"peerDependencies": {
+		"@alchemy.run/domain": "2.0.0-beta.88",
+		"@effect/sql-pg": "~4.2.0",
+		"effect": "~4.2.0"
+	},
+	"peerDependenciesMeta": {
+		"@effect/sql-pg": {
+			"optional": true
+		}
+	}
+}
