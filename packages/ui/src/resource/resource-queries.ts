@@ -256,6 +256,12 @@ const buildQueries = <R extends Admin.AnyResource>(
 	>()(`${name}/Follow`) {}
 
 	const relations = relationsOf(resource);
+	const references = Admin.referencesIn(resource.schema);
+	const ignoredIn = (filters: Values, rows: ReadonlyArray<{ readonly record: Values }>) =>
+		references.find(
+			(field) =>
+				filters[field] !== undefined && rows.some(({ record }) => record[field] !== filters[field])
+		);
 
 	const layer = Layer.unwrap(
 		Effect.gen(function* () {
@@ -293,7 +299,16 @@ const buildQueries = <R extends Admin.AnyResource>(
 			};
 			return Layer.mergeAll(
 				Layer.succeed(Follow, { record: follow }),
-				ReadPage.toLayer(({ listing, cursor }) => whileSignedIn(source.list(listing, cursor))),
+				ReadPage.toLayer(({ listing, cursor }) =>
+					whileSignedIn(source.list(listing, cursor)).pipe(
+						Effect.tap(({ entries }) => {
+							const ignored = ignoredIn(listing.filters, entries);
+							return ignored === undefined
+								? Effect.void
+								: Effect.die(new Error(`The source of ${name} ignores the filter ${ignored}`));
+						})
+					)
+				),
 				CountRecords.toLayer(({ filtered }) => whileSignedIn(source.total(filtered))),
 				FindLastPage.toLayer(({ listing }) => whileSignedIn(source.lastPage(listing))),
 				ReadRecord.toLayer(({ id }) => Effect.map(read(id), Option.getOrNull)),

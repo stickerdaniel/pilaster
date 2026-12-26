@@ -323,6 +323,11 @@ test('a record with three lists has a row of links to them, in the order of the 
 		})
 	));
 
+test('a list whose source ignores the filter fails and names it', () =>
+	expect(
+		run(Effect.flatMap(openStreet(OFFICE, 'short'), ({ session }) => session.answered))
+	).rejects.toThrow('The source of Trees ignores the filter streetId'));
+
 test('a folded list reads nothing, and the browser keeps it folded for every room', () =>
 	run(
 		Effect.gen(function* () {

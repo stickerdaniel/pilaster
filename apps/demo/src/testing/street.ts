@@ -90,10 +90,10 @@ const sourceOf = <A extends { readonly id: string }>(
 	};
 };
 
-export const openStreet = (person: string) =>
+export const openStreet = (person: string, streetOfOak = 'long') =>
 	Effect.gen(function* () {
 		const asked: string[] = [];
-		const on = (name: string) => [{ id: name.toLowerCase(), name, streetId: 'long' }];
+		const on = (name: string, streetId = 'long') => [{ id: name.toLowerCase(), name, streetId }];
 		const views = pagesOf(StreetAdmin, {
 			title: 'Streets',
 			fieldTypes,
@@ -103,7 +103,7 @@ export const openStreet = (person: string) =>
 					sourceOf('Streets', [{ id: 'long', name: 'Long Street' }], asked)
 				),
 				Layer.succeed(queriesOf(Shops).Source, sourceOf('Shops', on('Bakery'), asked)),
-				Layer.succeed(queriesOf(Trees).Source, sourceOf('Trees', on('Oak'), asked)),
+				Layer.succeed(queriesOf(Trees).Source, sourceOf('Trees', on('Oak', streetOfOak), asked)),
 				Layer.succeed(queriesOf(Lamps).Source, sourceOf('Lamps', on('Lantern'), asked))
 			),
 			person: personWith,
