@@ -16,19 +16,29 @@ import {
 	Skeleton,
 	Trash2Icon
 } from '#repo/components';
-import { fieldOf, ownerOf, type AnyAction, type HistoryEntry } from '#repo/core';
+import {
+	fieldOf,
+	grouped,
+	isInUse,
+	ownerOf,
+	sectionsOn,
+	type AnyAction,
+	type HistoryEntry
+} from '#repo/core';
 import { bindField, fieldTypes, initialsOf, pastTime, type AnyBoundField } from '#repo/fields';
 import { changesAfter, readAt } from '../action/changes.ts';
-import { FocusIfLost } from '../focus.ts';
+import { ArriveAtPlace, FocusIfLost } from '../focus.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 import { AnyRow, labelsOf, PageEvents, valuesOf, type AnyFound, type Kit } from './kit.ts';
 import { BLOCKED, HEADING, itemOf, message, noticeOn, PAGE } from './parts.ts';
+import { Place, PlaceLinks } from './places.ts';
 import { applySaved, SavedChange } from './saved.ts';
 
 const RecordMessage = UiSchema.TaggedEnum({
 	ClickedAction: { action: Schema.String, row: AnyRow },
 	ToggledEntry: { entry: Schema.Int },
 	ToggledHistory: {},
+	ToggledGroup: { group: Schema.String },
 	Landed: {}
 });
 type RecordMessage = typeof RecordMessage.Type;
@@ -38,12 +48,17 @@ type Contents = View.Children<RecordMessage, never>;
 export const RecordProps = Schema.Struct({
 	id: Schema.String,
 	saved: Schema.Array(SavedChange),
+	lists: Schema.Array(Place),
 	covered: Schema.Boolean,
 	landings: Schema.Int,
 	person: Schema.String
 });
 
-const RecordModel = Schema.Struct({ opened: Schema.Array(Schema.Int), whole: Schema.Boolean });
+const RecordModel = Schema.Struct({
+	opened: Schema.Array(Schema.Int),
+	whole: Schema.Boolean,
+	unfolded: Schema.Array(Schema.String)
+});
 type RecordModel = typeof RecordModel.Type;
 
 const Moment = Schema.Number.annotate({ admin: { kind: 'dateTime', as: 'ago' } });
@@ -54,7 +69,8 @@ const [created, updated] = (['created', 'updated'] as const).map((id) =>
 const iconOf = ({ removes, archives }: AnyAction) =>
 	removes ? Trash2Icon : archives ? ArchiveIcon : PencilIcon;
 
-const FIELDS = 'grid overflow-hidden rounded-md border md:grid-cols-2';
+const BOX = 'overflow-hidden rounded-md border';
+const FIELDS = 'grid grid-cols-2 max-md:grid-cols-1';
 
 const fieldRow = (
 	h: H,
@@ -113,6 +129,8 @@ const REASON =
 const SPLIT =
 	'flex flex-col gap-8 min-[1100px]:grid min-[1100px]:grid-cols-[minmax(0,1fr)_18rem] min-[1100px]:items-start';
 
+const STACK = 'contents min-[1100px]:flex min-[1100px]:flex-col min-[1100px]:gap-8';
+
 const FLOATED = 'flex flex-col gap-8 min-[1100px]:-mb-8 min-[1100px]:flow-root';
 
 const FLOATED_FIELDS =
@@ -135,35 +153,111 @@ export const recordPageOf = (kit: Kit) => {
 	const visibleTo = (person: string, values: object, withheld?: readonly string[]) =>
 		rows.filter(({ id }) => !kit.isHidden(id, person, valuesOf(values), withheld));
 
-	const fieldList = (
+	const sections = sectionsOn(resource);
+	const groupsOf = (person: string, values: object, withheld?: readonly string[]) =>
+		grouped(sections, visibleTo(person, values, withheld), ({ id }) => id);
+	type Group = ReturnType<typeof groupsOf>[number];
+
+	const placesRow = (h: H, groups: readonly Group[], lists: readonly Place[]) => {
+		const places = [
+			...(groups.length > 1 ? groups.map(({ id, title }) => ({ id, title })) : []),
+			...lists
+		];
+		return (
+			places.length > 2 &&
+			PlaceLinks(h, {
+				key: 'places',
+				props: { label: groups.length > 1 ? 'On this page' : 'Lists', marks: false, places }
+			})
+		);
+	};
+
+	const groupOf = (h: H, { id, title, section }: Group, ...box: Contents) =>
+		h.section
+			.key(id)
+			.class('flex min-w-0 flex-col gap-3')
+			.attrs(section ? { 'aria-labelledby': h.id(`group-${id}`) } : { 'aria-label': title })
+			.children(
+				section &&
+					h.h2
+						.id(h.id(`group-${id}`))
+						.class('flex min-h-8 scroll-mt-4 items-center text-lg font-semibold outline-hidden')
+						.attrs({ 'data-place': id, tabindex: '-1' })
+						.children(title),
+				h.div.class(BOX).children(...box)
+			);
+
+	const fieldGroup = (
 		h: H,
-		{ record, withheld, labels, history }: AnyFound,
-		person: string,
-		now: number
+		{ record, labels, history }: AnyFound,
+		{
+			group,
+			person,
+			now,
+			unfolded
+		}: {
+			readonly group: Group;
+			readonly person: string;
+			readonly now: number;
+			readonly unfolded: readonly string[];
+		}
 	) => {
 		const values: Readonly<Record<string, unknown>> = {
 			...record,
 			[created.id]: history.at(-1)?.at,
 			[updated.id]: history[0]?.at
 		};
-		const visible = visibleTo(person, record, withheld);
+		const { id: name, title, items, section } = group;
+		const isFolding = section !== undefined && !isInUse(section, values);
+		const isFolded = isFolding && !unfolded.includes(name);
+		const used = isFolding ? items.filter(({ id }) => id in section.when) : items;
+		const visible = isFolded ? used : items;
 		const wide = wideAmong(visible);
-		return h.dl.class(FIELDS).children(
-			visible.map((field) => {
-				const { id, relation } = field;
-				const [value, label] = [values[id], labelsOf({ labels })[id]];
-				const own = kit.cells[id];
-				const drawn = own
-					? own(h, { value, label, record: valuesOf(record), now })
-					: field.display(h, { value: value as never, label, now });
-				const href = relation && kit.hrefOf(relation, value, person);
-				return fieldRow(
-					h,
-					field,
-					wide.has(id),
-					href ? h.a.class(LINK).attr('href', href).children(drawn) : drawn
-				).key(id);
-			})
+		return groupOf(
+			h,
+			group,
+			visible.length > 0 &&
+				h.dl
+					.id(h.id(`fields-${name}`))
+					.class(FIELDS)
+					.children(
+						visible.map((field) => {
+							const { id, relation } = field;
+							const [value, label] = [values[id], labelsOf({ labels })[id]];
+							const own = kit.cells[id];
+							const drawn = own
+								? own(h, { value, label, record: valuesOf(record), now })
+								: field.display(h, { value: value as never, label, now });
+							const href = relation && kit.hrefOf(relation, value, person);
+							return fieldRow(
+								h,
+								field,
+								wide.has(id),
+								href ? h.a.class(LINK).attr('href', href).children(drawn) : drawn
+							).key(id);
+						})
+					),
+			isFolding &&
+				h.div
+					.class('flex items-center justify-between gap-3 border-t py-1 pr-1 pl-2 first:border-t-0')
+					.children(
+						h.p
+							.class('py-1 text-pretty text-muted-foreground')
+							.children(`${items.length - used.length} other values. ${section.otherwise}`),
+						Button(h, {
+							variant: 'ghost',
+							size: 'sm',
+							onPress: RecordMessage.ToggledGroup({ group: name })
+						})
+							.attrs({
+								'aria-expanded': isFolded ? 'false' : 'true',
+								'aria-controls': h.id(`fields-${name}`)
+							})
+							.children(
+								isFolded ? 'Show' : 'Hide',
+								h.span.class('sr-only').children(` the values of ${title}`)
+							)
+					)
 		);
 	};
 
@@ -354,24 +448,28 @@ export const recordPageOf = (kit: Kit) => {
 			);
 	};
 
-	const loading = (h: H, person: string) => {
+	const loading = (h: H, person: string, lists: readonly Place[]) => {
 		const bar = Skeleton(h, { class: 'my-0.5 h-4 w-3/5' });
-		const visible = visibleTo(person, {});
-		const wide = wideAmong(visible);
+		const groups = groupsOf(person, {});
 		return h.div.class(PAGE).children(
 			h.div.class('sr-only').attr('role', 'status').children(`Loading ${noun.one}...`),
 			h.div.class('flex h-8 items-center').children(Skeleton(h, { class: 'h-6 w-28' })),
+			placesRow(h, groups, lists),
 			h.div
 				.class(SPLIT)
 				.attr('aria-hidden', 'true')
 				.children(
 					kit.mayAct(person) &&
 						Skeleton(h, { class: 'order-first -mb-2 h-9 md:w-52 min-[1100px]:hidden' }),
-					h.dl
-						.class(FIELDS)
-						.children(
-							visible.map((field) => fieldRow(h, field, wide.has(field.id), bar).key(field.id))
-						),
+					h.div.class(STACK).children(
+						groups.map((group) => {
+							const wide = wideAmong(group.items);
+							const rows = group.items.map((field) =>
+								fieldRow(h, field, wide.has(field.id), bar).key(field.id)
+							);
+							return groupOf(h, group, h.dl.class(FIELDS).children(rows));
+						})
+					),
 					h.div
 						.class('flex flex-col gap-3 max-[1099px]:hidden')
 						.children([1, 2, 3].map((row) => Skeleton(h, { class: 'h-9' }).key(String(row))))
@@ -390,7 +488,7 @@ export const recordPageOf = (kit: Kit) => {
 		model: RecordModel,
 		message: RecordMessage,
 		events: PageEvents,
-		slots: ['links', 'lists'],
+		slots: ['lists'],
 		queries: {
 			found: {
 				query: queries.ReadRecord,
@@ -398,7 +496,7 @@ export const recordPageOf = (kit: Kit) => {
 			}
 		}
 	}).make({
-		init: () => ({ opened: [], whole: false }),
+		init: () => ({ opened: [], whole: false, unfolded: [] }),
 		onPropsChange: ({ landings }, previous) =>
 			landings === previous.landings ? undefined : RecordMessage.Landed(),
 		update: {
@@ -414,6 +512,13 @@ export const recordPageOf = (kit: Kit) => {
 						opened.includes(entry) ? opened.filter((each) => each !== entry) : [...opened, entry]
 				}),
 			ToggledHistory: ($) => $.evolve({ whole: (whole) => !whole }),
+			ToggledGroup: ($, { group }) =>
+				$.evolve({
+					unfolded: (unfolded) =>
+						unfolded.includes(group)
+							? unfolded.filter((each) => each !== group)
+							: [...unfolded, group]
+				}),
 			Landed: ($) => $.run(FocusIfLost.make({ ref: Heading }).pipe(Command.asNoop))
 		},
 		head: ({ props: { person }, queries: { found } }) => [
@@ -425,14 +530,14 @@ export const recordPageOf = (kit: Kit) => {
 			)
 		],
 		view: (h, model) => {
-			const { id, covered, person } = h.props;
+			const { id, lists, covered, person } = h.props;
 			const result = h.queries.found;
 			const refusal = refusalIn(result);
 			if (refusal === 'Denied' || !kit.mayOpen(person, 'record'))
 				return message(h, Heading, kit.one, `You do not have the right to see this ${noun.one}.`);
 			if (refusal)
 				return message(h, Heading, kit.one, `The server refuses to show this ${noun.one}.`);
-			if (AsyncResult.isInitial(result)) return loading(h, person);
+			if (AsyncResult.isInitial(result)) return loading(h, person, lists);
 			const answer = AsyncResult.value(result);
 			if (Option.isNone(answer))
 				return message(h, Heading, kit.one, `Failed to load this ${noun.one}. Trying again.`);
@@ -452,48 +557,63 @@ export const recordPageOf = (kit: Kit) => {
 			const current = changed ?? found;
 			const removed = found.removed || changed === null;
 			const title = kit.titleOf(current, person);
-			return h.div.class(PAGE).children(
-				h.div.class('flex flex-wrap items-center gap-x-3 gap-y-2').children(
-					h.h1
-						.ref(Heading)
-						.class(HEADING)
-						.attrs({ tabindex: '-1', lang: kit.langOf(title) })
-						.children(title),
-					removed
-						? Badge(h, { variant: 'secondary' }).children('Removed')
-						: kit.badgeOf(h, current, person),
-					!removed &&
-						kit.isArchived(valuesOf(current.record)) &&
-						Badge(h, { variant: 'secondary' }).children('Archived'),
-					notice !== '' &&
-						h.p
-							.class('flex items-center gap-2 md:ml-auto')
-							.attr('role', 'status')
-							.children(Icon(h, CircleAlertIcon, 'size-4 shrink-0'), notice)
-				),
-				h.slots.links,
-				h.div.class(hasLists ? FLOATED : SPLIT).children(
-					h.div
-						.class(cn('contents min-[1100px]:block', hasLists && FLOATED_FIELDS))
-						.children(fieldList(h, current, person, now)),
-					h.aside
-						.class(
-							cn(
-								'contents min-[1100px]:flex min-[1100px]:min-w-0 min-[1100px]:flex-col min-[1100px]:gap-8',
-								hasLists
-									? 'min-[1100px]:float-right min-[1100px]:mb-8 min-[1100px]:w-72'
-									: 'min-[1100px]:sticky min-[1100px]:top-6'
-							)
-						)
-						.attr('inert', covered ? '' : undefined)
-						.children(!removed && actionsOf(h, current), historyOf(h, current, person, now, model)),
-					hasLists &&
+			const groups = groupsOf(person, current.record, current.withheld);
+			return h.div
+				.class(PAGE)
+				.onMount(ArriveAtPlace())
+				.children(
+					h.div.class('flex flex-wrap items-center gap-x-3 gap-y-2').children(
+						h.h1
+							.ref(Heading)
+							.class(cn(HEADING, 'scroll-mt-6'))
+							.attrs({
+								'data-place': groups[0]?.section ? undefined : groups[0]?.id,
+								tabindex: '-1',
+								lang: kit.langOf(title)
+							})
+							.children(title),
+						removed
+							? Badge(h, { variant: 'secondary' }).children('Removed')
+							: kit.badgeOf(h, current, person),
+						!removed &&
+							kit.isArchived(valuesOf(current.record)) &&
+							Badge(h, { variant: 'secondary' }).children('Archived'),
+						notice !== '' &&
+							h.p
+								.class('flex items-center gap-2 md:ml-auto')
+								.attr('role', 'status')
+								.children(Icon(h, CircleAlertIcon, 'size-4 shrink-0'), notice)
+					),
+					placesRow(h, groups, lists),
+					h.div.class(hasLists ? FLOATED : SPLIT).children(
 						h.div
-							.class('contents min-[1100px]:*:mb-8')
+							.class(cn(STACK, hasLists && FLOATED_FIELDS))
+							.children(
+								groups.map((group) =>
+									fieldGroup(h, current, { group, person, now, unfolded: model.unfolded })
+								)
+							),
+						h.aside
+							.class(
+								cn(
+									'contents min-[1100px]:flex min-[1100px]:min-w-0 min-[1100px]:flex-col min-[1100px]:gap-8',
+									hasLists
+										? 'min-[1100px]:float-right min-[1100px]:mb-8 min-[1100px]:w-72'
+										: 'min-[1100px]:sticky min-[1100px]:top-6'
+								)
+							)
 							.attr('inert', covered ? '' : undefined)
-							.children(h.slots.lists)
-				)
-			);
+							.children(
+								!removed && actionsOf(h, current),
+								historyOf(h, current, person, now, model)
+							),
+						hasLists &&
+							h.div
+								.class('contents min-[1100px]:*:mb-8')
+								.attr('inert', covered ? '' : undefined)
+								.children(h.slots.lists)
+					)
+				);
 		}
 	});
 };

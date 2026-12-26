@@ -67,6 +67,7 @@ export interface FieldType<Value> {
 	text(shown: Shown<Value>): string;
 	change?(before: Shown<Value>, after: Shown<Value>): readonly [before: string, after: string];
 	input<Msg>(h: Html.H<Msg>, entered: Entered<Msg>): View.Content<Msg, ReadChoices>;
+	preload?(): Promise<void>;
 	filter?<Msg>(h: Html.H<Msg>, filtered: Filtered<Msg, Value>): View.Content<Msg>;
 	draft(value: Value, field: Field): string;
 	parse(draft: string, field: Field): Value | undefined;

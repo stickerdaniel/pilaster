@@ -32,7 +32,7 @@ export interface Entry {
 	readonly group: Input['group'];
 }
 
-const ownerOf = ({ field: { id, language } }: Entry) => language?.of ?? id;
+export const ownerOf = ({ field: { id, language } }: Entry) => language?.of ?? id;
 
 const valueIn = (record: object, { id, language }: AnyBoundField) => {
 	const values = valuesOf(record);

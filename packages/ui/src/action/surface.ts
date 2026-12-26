@@ -1,5 +1,6 @@
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
+import type * as Scope from 'effect/Scope';
 import * as Stream from 'effect/Stream';
 import * as SubscriptionRef from 'effect/SubscriptionRef';
 import { Command, Router, Subscription, UiSchema, type Component, type View } from 'effect/ui';
@@ -19,9 +20,12 @@ import {
 	DrawerContent,
 	DrawerHandle,
 	Icon,
+	isInPlace,
 	XIcon,
 	type DialogParts
 } from '#repo/components';
+import { KeepFocusInSight } from '../focus.ts';
+import { HEADING, PAGE } from '../pages/parts.ts';
 import { Sessions } from '../session/sessions.ts';
 import { blockLeaving } from './block-leaving.ts';
 import { Run } from './run.ts';
@@ -33,7 +37,7 @@ const SurfaceMessage = UiSchema.TaggedEnum({
 	RequestedLeave: { attempt: Schema.NullOr(Router.Attempt) },
 	ClickedKeep: {},
 	ClickedDiscard: {},
-	ClickedSubmit: {},
+	ClickedSubmit: { keeps: Schema.Boolean },
 	WaitedForAnswer: { late: Schema.Boolean },
 	ReceivedAnswer: {},
 	StartedToClose: {},
@@ -41,10 +45,10 @@ const SurfaceMessage = UiSchema.TaggedEnum({
 	SettledClosed: {}
 });
 type SurfaceMessage = typeof SurfaceMessage.Type;
-type Contents = View.Children<SurfaceMessage, never>;
+type Contents = View.Children<SurfaceMessage, Scope.Scope>;
 
 const SurfaceEvents = UiSchema.TaggedEnum({
-	Submitted: {},
+	Submitted: { keeps: Schema.Boolean },
 	Closed: { leaving: Schema.Boolean },
 	Released: {},
 	Settled: {}
@@ -54,13 +58,14 @@ const SurfaceForm = Html.ref('SurfaceForm', 'form');
 
 const SurfaceProps = Schema.Struct({
 	open: Schema.Boolean,
-	shape: Schema.Literals(['dialog', 'panel']),
+	shape: Schema.Literals(['dialog', 'panel', 'page']),
 	docks: Schema.Boolean,
 	wide: Schema.Boolean,
 	framed: Schema.Boolean,
 	title: Schema.String,
 	text: Schema.String,
 	submit: Schema.String,
+	keeps: Schema.Boolean,
 	dismiss: Schema.String,
 	danger: Schema.Boolean,
 	dirty: Schema.Boolean,
@@ -156,10 +161,10 @@ export const Surface = Html.component({
 		},
 		ClickedKeep: ($) => $.set({ ...$.model, leaving: null }),
 		ClickedDiscard: ($) => leave($, $.model.leaving?.attempt ?? null),
-		ClickedSubmit: ($) => {
+		ClickedSubmit: ($, { keeps }) => {
 			const { _tag: run } = $.props.run;
 			if (run === 'Sending' || run === 'Refused') return $.model;
-			return $.set({ ...$.model, late: false }).emit(SurfaceEvents.Submitted());
+			return $.set({ ...$.model, late: false }).emit(SurfaceEvents.Submitted({ keeps }));
 		},
 		WaitedForAnswer: ($, { late }) => $.set({ ...$.model, late }),
 		ReceivedAnswer: ($) => $.run(FormFocusInvalid.make({ ref: SurfaceForm })),
@@ -167,7 +172,7 @@ export const Surface = Html.component({
 		Released: ($) => $.set({ ...$.model, closing: false }).emit(SurfaceEvents.Released()),
 		SettledClosed: ($) => $.emit(SurfaceEvents.Settled())
 	},
-	subscriptions: ({ props: { open, dirty, run }, model: { released, closing } }) => [
+	subscriptions: ({ props: { open, keeps, dirty, run }, model: { released, closing } }) => [
 		HtmlSubscription.onMediaQuery('(width < 48rem)', (phone) =>
 			SurfaceMessage.ChangedPhone({ phone })
 		),
@@ -178,6 +183,17 @@ export const Surface = Html.component({
 			!released &&
 			(dirty || run._tag === 'Sending') &&
 			blockLeaving((attempt) => SurfaceMessage.RequestedLeave({ attempt })),
+		open &&
+			keeps &&
+			!released &&
+			HtmlSubscription.shortcuts([
+				{
+					key: 's',
+					mod: true,
+					whileTyping: true,
+					message: SurfaceMessage.ClickedSubmit({ keeps: true })
+				}
+			]),
 		closing &&
 			Subscription.make('release', [], () =>
 				Stream.fromEffect(
@@ -208,9 +224,11 @@ export const Surface = Html.component({
 		const { open, shape, docks, framed, title, text, run } = h.props;
 		const sending = run._tag === 'Sending';
 		const refused = run._tag === 'Refused';
-		const frame = phone ? 'sheet' : shape === 'panel' && docks && wide ? 'docked' : shape;
+		const paged = shape === 'page';
+		const frame = phone && !paged ? 'sheet' : shape === 'panel' && docks && wide ? 'docked' : shape;
 		const panel = frame === 'panel' || frame === 'docked';
-		const barred = frame === 'dialog' || frame === 'sheet' || framed;
+		const inBar = framed || paged;
+		const barred = frame === 'dialog' || frame === 'sheet' || inBar;
 		const events = {
 			RequestedOpen: () => undefined,
 			RequestedClose: () => SurfaceMessage.RequestedLeave({ attempt: null }),
@@ -258,7 +276,9 @@ export const Surface = Html.component({
 		});
 
 		const form = (parts: Pick<DialogParts, 'title' | 'description' | 'close'>) => {
-			const heading = parts.title(h.h2.class('text-sm font-medium')).children(title);
+			const heading = parts
+				.title(paged ? h.h1.class(HEADING) : h.h2.class('text-sm font-medium'))
+				.children(title);
 			const description =
 				text !== '' &&
 				parts.description(h.p.class('text-pretty text-muted-foreground')).children(text);
@@ -268,79 +288,116 @@ export const Surface = Html.component({
 				element: parts.close(h.button),
 				props: { disabled: sending }
 			}).children(refused ? 'Close' : h.props.dismiss);
-			const notice = noticeOf(h, run, late, framed);
+			const keep = Button(h, {
+				variant: 'outline',
+				size: 'default',
+				props: { type: 'button', disabled: sending, focusableWhenDisabled: true },
+				onPress: SurfaceMessage.ClickedSubmit({ keeps: true })
+			})
+				.on('mousedown', () => undefined, { preventDefault: 'always' })
+				.children('Save and keep editing');
+			const submit = Button(h, {
+				variant: h.props.danger ? 'destructive' : 'default',
+				size: 'default',
+				props: { type: 'submit', disabled: sending, focusableWhenDisabled: true }
+			})
+				.attr('aria-busy', sending ? 'true' : undefined)
+				.children(run._tag === 'Unanswered' ? 'Send again' : h.props.submit);
+			const notice = noticeOf(h, run, late, inBar);
+			const head = h.div
+				.class(
+					cn(
+						'flex shrink-0 flex-col gap-2',
+						!paged && 'p-4',
+						frame === 'sheet' && 'gap-1.5 text-center',
+						framed && panel && 'border-b py-4.5'
+					)
+				)
+				.children(
+					h.div
+						.class(
+							cn(
+								'flex flex-wrap items-center gap-x-2 gap-y-1',
+								frame === 'sheet' ? 'justify-center' : !paged && 'pr-8'
+							)
+						)
+						.children(heading, h.slots.status),
+					description
+				);
+			const box: Contents = [
+				h.div
+					.class(
+						cn(
+							'peer shrink-0 border-b empty:hidden',
+							paged
+								? 'sticky top-0 z-10 flex flex-wrap items-center justify-between gap-x-8 gap-y-2 bg-background px-4 py-1.5 lg:px-6'
+								: 'bg-muted/50 px-4 py-2.5'
+						)
+					)
+					.attr('data-slot', 'bar')
+					.children(h.slots.bar),
+				h.div
+					.class(
+						paged
+							? 'empty:hidden'
+							: cn(
+									'min-h-0 overflow-y-auto overscroll-contain pt-1 pb-5 pl-4 *:w-[calc(100cqw-2rem)] peer-not-empty:pt-5 empty:hidden',
+									framed && 'pb-6',
+									framed && panel && 'flex-1 pt-5'
+								)
+					)
+					.children(h.slots.body),
+				!inBar && notice,
+				h.div
+					.class(
+						cn(
+							'flex shrink-0 flex-wrap items-center gap-x-6 gap-y-3 p-4',
+							barred && 'border-t bg-muted/50',
+							paged &&
+								'sticky bottom-0 bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))] lg:px-6',
+							!barred && 'pt-0'
+						)
+					)
+					.attr('data-slot', 'footer')
+					.children(
+						inBar && notice,
+						!refused && h.slots.aside,
+						h.div
+							.class(
+								cn(
+									'flex flex-1 flex-wrap-reverse gap-2',
+									frame === 'dialog' || (framed && frame === 'panel')
+										? 'justify-end'
+										: paged
+											? 'justify-end max-md:basis-full max-md:*:flex-auto'
+											: 'basis-full *:flex-1'
+								)
+							)
+							.children(dismiss, !refused && [h.props.keeps && keep, submit])
+					)
+			];
 			return Form(h, {
 				key: 'form',
-				onEmit: { Submitted: () => SurfaceMessage.ClickedSubmit() },
+				onEmit: { Submitted: () => SurfaceMessage.ClickedSubmit({ keeps: false }) },
 				view: (form) =>
 					form
 						.root(
-							h.form.ref(SurfaceForm).class('@container flex min-h-0 w-full flex-auto flex-col')
+							h.form
+								.ref(SurfaceForm)
+								.class(cn('@container', paged ? PAGE : 'flex min-h-0 w-full flex-auto flex-col'))
 						)
 						.children(
-							h.div
-								.class(
-									cn(
-										'flex shrink-0 flex-col gap-2 p-4',
-										frame === 'sheet' && 'gap-1.5 text-center',
-										framed && panel && 'border-b py-4.5'
-									)
-								)
-								.children(
-									h.div
-										.class(
-											cn(
-												'flex flex-wrap items-center gap-x-2 gap-y-1',
-												frame === 'sheet' ? 'justify-center' : 'pr-8'
+							paged
+								? [
+										head,
+										h.div
+											.class(
+												'overflow-clip rounded-md border max-[389px]:-mx-4 max-[389px]:rounded-none max-[389px]:border-x-0'
 											)
-										)
-										.children(heading, h.slots.status),
-									description
-								),
-							h.div
-								.class('peer shrink-0 border-b bg-muted/50 px-4 py-2.5 empty:hidden')
-								.children(h.slots.bar),
-							h.div
-								.class(
-									cn(
-										'min-h-0 overflow-y-auto overscroll-contain pt-1 pb-5 pl-4 *:w-[calc(100cqw-2rem)] peer-not-empty:pt-5 empty:hidden',
-										framed && 'pb-6',
-										framed && panel && 'flex-1 pt-5'
-									)
-								)
-								.children(h.slots.body),
-							!framed && notice,
-							h.div
-								.class(
-									cn(
-										'flex shrink-0 flex-wrap items-center gap-x-6 gap-y-3 p-4',
-										barred ? 'border-t bg-muted/50' : 'pt-0'
-									)
-								)
-								.children(
-									framed && notice,
-									!refused && h.slots.aside,
-									h.div
-										.class(
-											cn(
-												'flex flex-1 flex-wrap-reverse gap-2',
-												frame === 'dialog' || (framed && frame === 'panel')
-													? 'justify-end'
-													: 'basis-full *:flex-1'
-											)
-										)
-										.children(
-											dismiss,
-											!refused &&
-												Button(h, {
-													variant: h.props.danger ? 'destructive' : 'default',
-													size: 'default',
-													props: { type: 'submit', disabled: sending, focusableWhenDisabled: true }
-												})
-													.attr('aria-busy', sending ? 'true' : undefined)
-													.children(run._tag === 'Unanswered' ? 'Send again' : h.props.submit)
-										)
-								)
+											.onMount(KeepFocusInSight())
+											.children(...box)
+									]
+								: [head, ...box]
 						)
 			});
 		};
@@ -349,6 +406,7 @@ export const Surface = Html.component({
 			frame === 'sheet' && DrawerHandle(h),
 			form(parts),
 			frame !== 'sheet' &&
+				!paged &&
 				Button(h, {
 					variant: 'ghost',
 					size: 'icon-sm',
@@ -372,14 +430,17 @@ export const Surface = Html.component({
 					key: 'dialog',
 					props: {
 						open,
-						topLayer: frame !== 'docked',
-						disablePointerDismissal: frame === 'docked'
+						topLayer: !isInPlace(frame),
+						disablePointerDismissal: isInPlace(frame)
 					},
 					onEmit: events,
 					view: (dialog) =>
 						DialogContent(h, dialog, {
 							shape: frame,
-							...(h.props.wide && { class: 'xl:max-w-4xl' })
+							...(paged && {
+								class: 'scroll-pt-20 scroll-pb-32 max-md:scroll-pt-32 max-md:scroll-pb-48'
+							}),
+							...(h.props.wide && !paged && { class: 'xl:max-w-4xl' })
 						}).children(content(dialog))
 				});
 	}
