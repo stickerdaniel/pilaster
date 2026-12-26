@@ -75,6 +75,7 @@ const ROW_PX = 49;
 const HEAD_PX = 41;
 const ACTIONS_PX = 52;
 const EDGES_PX = 17;
+const SIDEWAYS = 'clamp(0px, (var(--needs) - 100cqw) * 9999, var(--scrollbar-w))';
 
 export const widthOf = (columns: ReadonlyArray<{ readonly width: number }>, actions: boolean) =>
 	columns.reduce((sum, { width }) => sum + width, EDGES_PX + (actions ? ACTIONS_PX : 0));
@@ -279,7 +280,9 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 
 	const table = h.div
 		.class('flex min-h-0 min-w-0 flex-col overflow-hidden rounded-md border')
-		.style(within ? { '--box': `min(32rem, 60dvh, ${HEAD_PX + pageSize * ROW_PX}px)` } : {})
+		.style(
+			within ? { '--box': `min(32rem, 60dvh, ${HEAD_PX + pageSize * ROW_PX}px + ${SIDEWAYS})` } : {}
+		)
 		.children(
 			h.div
 				.class('sr-only')
@@ -340,6 +343,6 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 	);
 
 	return h.div
-		.class(`flex min-h-0 min-w-0 flex-col ${within ? 'col-span-full gap-3' : 'gap-6'}`)
+		.class(`flex min-h-0 min-w-0 flex-col ${within ? '@container col-span-full gap-3' : 'gap-6'}`)
 		.children(toolbar, table, footer);
 };

@@ -130,6 +130,15 @@ for (const viewport of VIEWPORTS) {
 		await expect(list(page, 'Repairs').locator('tbody tr[aria-hidden]')).toHaveCount(0);
 		expect(await places()).toEqual(before);
 	});
+
+	test(`five rows fit into their list at ${viewport.width} px`, async ({ page, full }) => {
+		await page.setViewportSize(viewport);
+		await open(page, full, { path: PAGE });
+		await expect(codesIn(page)).toHaveText(codes(0, 5));
+		const box = list(page, 'Bookings').locator('[data-slot=table-container]');
+		const hidden = await box.evaluate((node) => node.scrollHeight - node.clientHeight);
+		expect(hidden).toBe(0);
+	});
 }
 
 for (const { width, isBeside } of [
