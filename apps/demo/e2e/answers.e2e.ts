@@ -13,8 +13,9 @@ const box = (page: Page) => page.getByRole('group', { name: 'Actions' });
 const keptIn = (page: Page) =>
 	page.evaluate(() =>
 		JSON.stringify([
-			{ ...localStorage },
-			{ ...sessionStorage },
+			...[localStorage, sessionStorage].map((storage) =>
+				Array.from(storage, (_, index) => storage.getItem(storage.key(index) ?? ''))
+			),
 			history.state,
 			location.href,
 			document.documentElement.outerHTML
