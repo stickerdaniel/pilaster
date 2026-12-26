@@ -4,6 +4,7 @@ import * as Equal from 'effect/Equal';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
+import { responseKindOf } from '#repo/core';
 import type {
 	AnyAction,
 	AnyResource,
@@ -205,7 +206,7 @@ export const sourceOf = <R extends AnyResource>(
 		run: (action: AnyAction, input: object, { commandId }: { readonly commandId: string }) =>
 			Effect.map(
 				connection.send(action.command as unknown as Domain.Command.Any, input, commandId),
-				(reply) => ({ reply, response: { kind: 'message', refers: [] } })
+				(reply) => ({ reply, response: { kind: responseKindOf(action), refers: [] } })
 			)
 	} as Source<R>;
 };

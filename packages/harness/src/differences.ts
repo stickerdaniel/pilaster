@@ -271,7 +271,10 @@ const actionDifferences = (old: Screen, now: Screen, rights: Values) => {
 		return [
 			...run,
 			...(bothSayWhy ? changed(`${place}, reason`, was.reason, is.reason) : []),
-			...changed(`${place}, runs on`, was.context, is.context)
+			...changed(`${place}, runs on`, was.context, is.context),
+			...(was.answers && is.answers
+				? changed(`${place}, answers with`, was.answers, is.answers)
+				: [])
 		];
 	});
 };
@@ -298,11 +301,30 @@ const listShownDifferences = (old: Screen, now: Screen) => [
 	})
 ];
 
+const linkDifferences = ({ links: old = [] }: Screen, { links: now = [] }: Screen) => [
+	...offered(
+		'link',
+		'links',
+		old.map(({ title }) => title),
+		now.map(({ title }) => title)
+	),
+	...old.flatMap(({ title, href, opens }) => {
+		const after = now.find((link) => link.title === title);
+		if (!after) return [];
+		const place = `link ${plainName(title)}`;
+		return [
+			...changed(`${place}, target`, href, after.href),
+			...changed(`${place}, opens`, opens, after.opens)
+		];
+	})
+];
+
 const screenDifferences = (old: Screen, now: Screen, right: Right) => [
 	...recordDifferences(old, now, right),
 	...listDifferences(old, now),
 	...fieldDifferences(old, now, fieldRights(right)),
 	...actionDifferences(old, now, actionRights(right)),
+	...linkDifferences(old, now),
 	...offered('filter', 'filters', old.filters, now.filters),
 	...offered('lens', 'lenses', old.lenses, now.lenses),
 	...offered('metric', 'metrics', old.metrics, now.metrics),
