@@ -16,13 +16,18 @@ const SHAPES = {
 	panel:
 		'fixed inset-y-0 right-0 w-full max-w-lg border-l shadow-lg transition-[opacity,translate] data-ending-style:opacity-0 data-starting-style:opacity-0 motion-safe:data-ending-style:translate-x-10 motion-safe:data-starting-style:translate-x-10',
 	docked:
-		'absolute top-16 right-0 bottom-0 w-[calc(20rem+var(--scrollbar-w))] border-l transition-opacity data-ending-style:opacity-0 data-starting-style:opacity-0 2xl:w-[calc(22rem+var(--scrollbar-w))]'
+		'absolute top-16 right-0 bottom-0 w-[calc(20rem+var(--scrollbar-w))] border-l transition-opacity data-ending-style:opacity-0 data-starting-style:opacity-0 2xl:w-[calc(22rem+var(--scrollbar-w))]',
+	page: 'absolute inset-x-0 top-16 bottom-0 overflow-y-scroll overscroll-contain'
 };
+type Shape = keyof typeof SHAPES;
+
+const IN_PLACE: readonly Shape[] = ['docked', 'page'];
+export const isInPlace = (shape: Shape) => IN_PLACE.includes(shape);
 
 export const DialogContent = <Msg>(
 	h: Html.H<Msg>,
 	dialog: DialogParts,
-	options: { readonly shape: keyof typeof SHAPES; readonly class?: string }
+	options: { readonly shape: Shape; readonly class?: string }
 ) =>
 	dialog
 		.popup(h.div.class(cn(BOX, SHAPES[options.shape], options.class)))
@@ -31,7 +36,7 @@ export const DialogContent = <Msg>(
 			const portal = dialog.portal(h.div);
 			if (portal === undefined) return h.el('template');
 			return portal.children(
-				options.shape !== 'docked' &&
+				!isInPlace(options.shape) &&
 					dialog.backdrop(
 						h.div.class(
 							'fixed inset-0 z-50 bg-black/10 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0'
