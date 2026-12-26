@@ -1,10 +1,10 @@
 import { Badge, Skeleton } from '#repo/components';
-import { wordsOf } from '#repo/core';
+import { labelOf } from '#repo/core';
 import { choice } from './choice.ts';
 import type { FieldType } from './type.ts';
 
 const draw: FieldType<string>['cell'] = (h, { field, value }) =>
-	Badge(h, { variant: field.variants[value] ?? 'secondary' }).children(wordsOf(value));
+	Badge(h, { variant: field.variants[value] ?? 'secondary' }).children(labelOf(field, value));
 
 export const badge: FieldType<string> = {
 	...choice,

@@ -18,7 +18,7 @@ import {
 	Remove
 } from './bookings/Bookings.ts';
 import { Demo } from './demo.ts';
-import { Room } from './directory.ts';
+import { Room } from './room.ts';
 import { BookingApi as DemoApi } from './testing/booking-api.ts';
 
 class MayManage extends RpcMiddleware.Service<MayManage>()('Demo/MayManage') {}

@@ -150,8 +150,11 @@ for (const { width, isBeside } of [
 		start
 	}) => {
 		const demo = await start(set);
-		for (const capacity of [21, 22, 23, 24])
-			await Effect.runPromise(demo.client.ChangeRoom({ roomId, changes: { capacity } }));
+		for (const step of [1, 2, 3, 4]) {
+			const longer = { capacity: 20 + step, rate: 20 + step, priceFactor: 2 + step };
+			const later = { longestBooking: 600 + step, notice: 200 + step, pause: 60 + step };
+			await Effect.runPromise(demo.client.ChangeRoom({ roomId, changes: { ...longer, ...later } }));
+		}
 		await page.setViewportSize({ width, height: 900 });
 		await open(page, demo, { path: PAGE });
 		await expect(codesIn(page)).toHaveText(codes(0, 5));

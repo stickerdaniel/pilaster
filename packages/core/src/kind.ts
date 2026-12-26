@@ -6,6 +6,8 @@ export type Kind =
 	| 'money'
 	| 'date'
 	| 'dateTime'
+	| 'time'
+	| 'duration'
 	| 'boolean'
 	| 'choice'
 	| 'relation'
@@ -21,5 +23,8 @@ export type Kind =
 	| (string & {});
 
 export type Look = 'id' | 'badge' | 'person' | 'ago' | (string & {});
+
+export const UNITS = ['seconds', 'minutes', 'hours', 'days'] as const;
+export type Unit = (typeof UNITS)[number];
 
 export type Variant = 'secondary' | 'success' | 'warning' | 'destructive';

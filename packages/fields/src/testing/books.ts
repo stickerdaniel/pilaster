@@ -3,7 +3,7 @@ import * as Schema from 'effect/Schema';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { RevealClippedText } from '#repo/components';
-import { fieldOf } from '#repo/core';
+import { fieldOf, isDecimal } from '#repo/core';
 import { bindField } from '../bind.ts';
 import { ChoicesUnread, fitted, followersOf, ReadChoices, type Choices } from '../choices.ts';
 import { fieldTypes } from '../registry.ts';
@@ -18,6 +18,12 @@ const Book = {
 	}),
 	review: Schema.String.check(Schema.isMaxLength(300)).annotate({ admin: { kind: 'markdown' } }),
 	pages: Schema.NullOr(Schema.Int),
+	price: Schema.NullOr(Schema.Number.check(isDecimal(2))),
+	reading: Schema.NullOr(Schema.Int).annotate({ admin: { kind: 'duration', unit: 'minutes' } }),
+	lending: Schema.NullOr(Schema.Int).annotate({
+		admin: { kind: 'duration', unit: 'days', whenEmpty: 'As long as you like' }
+	}),
+	calledAt: Schema.NullOr(Schema.String).annotate({ admin: { kind: 'time' } }),
 	reserved: Schema.Boolean,
 	cover: Schema.Literals(['hardcover', 'paperback']),
 	state: Schema.NullOr(Schema.Literals(['available', 'lent', 'lost'])).annotate({

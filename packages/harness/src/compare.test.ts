@@ -100,6 +100,12 @@ test.each<[string, Description, Description, string[][]]>([
 		[['field note, language de', 'offered', 'absent', 'closes']]
 	],
 	[
+		'the words for the same choice',
+		screen({ fields: [field('state', { labels: { lent: 'Lent', lost: 'Lost' } })] }),
+		screen({ fields: [field('state', { labels: { lent: 'Away', lost: 'Lost' } })] }),
+		[['field state, label of lent', 'Lent', 'Away']]
+	],
+	[
 		'the order of the fields',
 		screen({ fields: ['a', 'b', 'c', 'd'].map((id) => field(id)) }),
 		screen({ fields: ['a', 'c', 'b', 'd'].map((id) => field(id)) }),

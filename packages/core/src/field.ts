@@ -4,7 +4,9 @@ import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
 import { hasDefault, present } from './ast.ts';
-import type { Kind, Look, Variant } from './kind.ts';
+import type { Labels } from './choice.ts';
+import { refuse } from './declare.ts';
+import { UNITS, type Kind, type Look, type Unit, type Variant } from './kind.ts';
 import {
 	languagesOf,
 	pathOf,
@@ -24,11 +26,14 @@ declare module 'effect/Schema' {
 						readonly kind?: Kind;
 						readonly as?: Look;
 						readonly variants?: Readonly<Record<string, Variant>>;
+						readonly unit?: Unit;
+						readonly whenEmpty?: string;
 						readonly relation?: () => RecordSchema;
 						readonly follows?: readonly string[];
 						readonly help?: string;
 				  }
 				| undefined;
+			readonly decimals?: number | undefined;
 		}
 	}
 }
@@ -53,6 +58,10 @@ export interface Field extends FieldOutline {
 	readonly madeOnSave: boolean;
 	readonly maxLength: number | undefined;
 	readonly choices: readonly string[];
+	readonly labels: Labels;
+	readonly unit: Unit | undefined;
+	readonly decimals: number;
+	readonly whenEmpty: string | undefined;
 	readonly initial: unknown;
 	readonly language: (Language & { readonly of: string }) | undefined;
 	readonly texts: readonly Field[];
@@ -72,6 +81,14 @@ class TypeMissing extends Schema.TaggedError<TypeMissing>()('TypeMissing', {
 }) {
 	override get message() {
 		return `The field ${this.field} needs the field type ${this.type}, and the registry has none with that name.`;
+	}
+}
+
+class UnitMissing extends Schema.TaggedError<UnitMissing>()('UnitMissing', {
+	field: Schema.String
+}) {
+	override get message() {
+		return `The schema of ${this.field} is a length of time and does not say which unit is stored. Annotate it with admin: { kind: 'duration', unit }, and one of ${UNITS.join(', ')} as the unit.`;
 	}
 }
 
@@ -116,6 +133,19 @@ const limitIn = (annotations: unknown) => {
 	if (!isLimit(annotations)) return [];
 	const { payload } = annotations.representation;
 	return ['maxLength' in payload ? payload.maxLength : payload.maximum];
+};
+
+const MOST_DECIMALS = 15;
+
+export const isDecimal = (decimals: number) => {
+	if (!Number.isInteger(decimals) || decimals < 1 || decimals > MOST_DECIMALS)
+		refuse(
+			`A decimal number has 1 to ${MOST_DECIMALS} decimals, and ${decimals} is none of them. Use Schema.Int for a whole number`
+		);
+	return Schema.makeFilter<number>((value) => Number(value.toFixed(decimals)) === value, {
+		message: `Enter at most ${decimals} ${decimals === 1 ? 'decimal' : 'decimals'}.`,
+		decimals
+	});
 };
 
 const literalsOf = (ast: SchemaAST.AST): readonly string[] =>
@@ -268,6 +298,7 @@ export const outlineOf = (id: string, ...schemas: readonly Schema.Constraint[]):
 	const [text = schema] = textsOf(schema).map(({ schema }) => schema);
 	const kind = admin.kind ?? (relation ? 'relation' : text && kindOf(present(text.ast)));
 	if (!schema || !kind) throw new KindUnknown({ field: id });
+	if (kind === 'duration' && !admin.unit) throw new UnitMissing({ field: id });
 	return { id, kind, as: admin.as, relation, follows: admin.follows ?? [], schema };
 };
 
@@ -280,6 +311,9 @@ export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): F
 		typeof found?.title === 'string' ? [found.title] : []
 	);
 	const [help] = annotations.flatMap((found) => found?.admin?.help ?? []);
+	const labels = annotations.find((found) => found?.labels)?.labels ?? {};
+	const decimals = annotations.find((found) => found?.decimals)?.decimals ?? 0;
+	const { variants = {}, unit, whenEmpty } = adminIn(schemas);
 	const accepts = Schema.is(Schema.toType(schema));
 	const about = { title: title ?? wordsOf(relation ? id.replace(/Id$/, '') : id), help };
 	const texts = textsOf(schema).map(({ code, name }) => {
@@ -302,7 +336,11 @@ export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): F
 		madeOnSave: false,
 		maxLength: limits.length > 0 ? Math.min(...limits) : undefined,
 		choices: literalsOf(present(schema.ast)),
-		variants: adminIn(schemas).variants ?? {},
+		labels,
+		variants,
+		unit,
+		decimals,
+		whenEmpty,
 		initial: schemas
 			.filter((each) => !isMadeAtEachCall(each))
 			.map(defaultOf)

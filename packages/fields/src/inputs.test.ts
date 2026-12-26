@@ -198,6 +198,13 @@ test.each([
 	['review', ' # Two\n\n  lines  ', ' # Two\n\n  lines  '],
 	['pages', '1240', 1240],
 	['pages', '', undefined],
+	['price', '12.5', 12.5],
+	['price', '1.005', 1.005],
+	['price', '12345678901234567890', undefined],
+	['price', '0.1000000000000000055', undefined],
+	['calledAt', '09:30', '09:30'],
+	['calledAt', '24:00', undefined],
+	['calledAt', '', undefined],
 	['reserved', 'true', true],
 	['reserved', '', undefined],
 	['cover', 'paperback', 'paperback'],
@@ -212,7 +219,58 @@ test.each([
 });
 
 test.each([
+	['reading', '90', 90, '1 h 30 min'],
+	['reading', '1:30', 90, '1 h 30 min'],
+	['reading', '1h 30m', 90, '1 h 30 min'],
+	['reading', '1h30', 90, '1 h 30 min'],
+	['reading', '1.5 hours', 90, '1 h 30 min'],
+	['reading', ' 1 D 2 H ', 1560, '1 d 2 h'],
+	['reading', '-15', -15, '-15 min'],
+	['reading', '\u22121:00', -60, '-1 h'],
+	['reading', '-0', 0, '0 min'],
+	['lending', '3', 3, '3 d'],
+	['lending', '48h', 2, '2 d']
+] as const)('%s understands "%s" as %d and writes it as %s', (id, draft, value, text) => {
+	const field = fields[id];
+	expect(field?.parse(draft)).toBe(value);
+	expect(field?.draft(value)).toBe(text);
+	expect(field?.parse(text)).toBe(value);
+});
+
+test.each([
+	['reading', '90 s'],
+	['reading', '1:75'],
+	['reading', '30m 1h 2h'],
+	['reading', 'soon'],
+	['reading', ''],
+	['lending', '1 h']
+])('%s does not understand "%s"', (id, draft) => {
+	expect(fields[id]?.parse(draft)).toBeUndefined();
+});
+
+test('a length says what it understood while the text reads differently', () =>
+	run(
+		Effect.gen(function* () {
+			const form = yield* fill('reading');
+			const input = HtmlLocator.label('Reading (optional)');
+			for (const [typed, note] of [
+				['1:30', '= 1 h 30 min'],
+				['95', '= 1 h 35 min']
+			] as const) {
+				yield* form.type(input, typed);
+				yield* form.expect(shown(note)).toExist();
+			}
+			for (const typed of ['1 h 30 min', 'soon', '']) {
+				yield* form.type(input, typed);
+				yield* form.expect(shown('= ')).toBeAbsent();
+			}
+		})
+	));
+
+test.each([
 	['title', 'Tide tables', 'Tide tables'],
+	['reading', '90', '1 h 30 min'],
+	['calledAt', '17:05', '5:05 PM'],
 	['pages', '1240', '1240'],
 	['cover', 'paperback', 'Paperback'],
 	['dueAt', '2027-01-04T12:30', 'Mon, Jan 4, 2027, 12:30 PM'],

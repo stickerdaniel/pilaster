@@ -6,7 +6,7 @@ import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import { Command, UiSchema, type Component, type View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { Badge, Checkbox, cn, noteOf, successToast, ToastProvider } from '#repo/components';
+import { Badge, Checkbox, cn, successToast, ToastProvider } from '#repo/components';
 import {
 	currentAfter,
 	inLanguage,
@@ -722,7 +722,8 @@ export const recordFormOf = (kit: Kit) => {
 					autofocus: firstOpen > 0 && index === firstOpen,
 					help: isLost ? undefined : help[id],
 					reserved: isLost ? undefined : notes[id],
-					error: noted === id ? problem?.message : undefined,
+					error: problem?.message,
+					repeats: noted !== id,
 					remedy:
 						noted === id && problem?.theirs && !busy
 							? {
@@ -732,7 +733,6 @@ export const recordFormOf = (kit: Kit) => {
 								}
 							: undefined,
 					invalid: problem !== undefined,
-					describedBy: noted && noteOf(h.id(noted)),
 					onChange: (draft, label = '') => FormMessage.Typed({ input: id, draft, label })
 				});
 				return languages.length === 0

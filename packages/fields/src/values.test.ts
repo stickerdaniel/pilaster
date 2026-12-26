@@ -89,6 +89,21 @@ test('numbers, choices and yes or no read as words, and an empty value is a dash
 			const book = yield* show({ pages: 1240, reserved: false, cover: 'hardcover' });
 			expect(['pages', 'reserved', 'cover'].map(book.cell)).toEqual(['1,240', 'No', 'Hardcover']);
 			expect(['dueAt', 'shelfId', 'state', 'summary'].map(book.cell)).toEqual(['-', '-', '-', '-']);
+			expect([book.cell('lending'), book.display('lending')]).toEqual([
+				'As long as you like',
+				'As long as you like'
+			]);
+		})
+	));
+
+test('a length reads with its units, a time without a date, and a decimal with all its places', () =>
+	run(
+		Effect.gen(function* () {
+			const book = yield* show({ reading: 1530, lending: 14, calledAt: '09:30', price: 12.5 });
+			const ids = ['reading', 'lending', 'calledAt', 'price'];
+			const texts = ['1 d 1 h 30 min', '14 d', '9:30 AM', '12.50'];
+			expect(ids.map(book.cell)).toEqual(texts);
+			expect(ids.map(book.display)).toEqual(texts);
 		})
 	));
 

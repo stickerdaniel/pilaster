@@ -1,9 +1,10 @@
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import { occupies, type Booking, type BookingStatus } from './booking.ts';
-import type { Person, Room, Team } from './directory.ts';
+import type { Person, Team } from './directory.ts';
 import type { LocationRecord } from './locations/Locations.ts';
 import type { RepairRecord } from './repairs/Repairs.ts';
+import type { Room } from './room.ts';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -11,7 +12,15 @@ const DAY = 24 * HOUR;
 const PAGE = 25;
 
 const ROOM_WORDS = ['Amber', 'Birch', 'Cobalt', 'Dune', 'Ember', 'Fjord', 'Grove', 'Heath'];
-const ROOM_KINDS = ['Studio', 'Workshop', 'Lounge', 'Lab'];
+const ROOM_KINDS = ['Studio', 'Workshop', 'Lounge', 'Lab'] as const;
+const ROOM_TYPES = {
+	Studio: 'studio',
+	Workshop: 'workshop',
+	Lounge: 'meeting',
+	Lab: 'lab'
+} as const;
+const CRAFTS = ['wood', 'metal', null, 'electronics', 'textile'] as const;
+const PRICE_FACTORS = [1.25, 1, 1.5, 0.8, 1];
 const ROOM_TITLES = [
 	{ en: 'Photo studio', de: 'Fotostudio' },
 	{ en: 'Wood workshop', de: 'Holzwerkstatt' },
@@ -57,6 +66,30 @@ Räumt die Lampen erst weg, wenn sie kalt sind.`
 		de: ''
 	}
 ];
+const ROOM_EQUIPMENT = [
+	{
+		en: `- Two lamps with **soft boxes**
+- A white backdrop, 3 m wide
+- Three tripods`,
+		de: `- Zwei Lampen mit **Softboxen**
+- Eine weiße Leinwand, 3 m breit
+- Drei Stative`
+	},
+	{
+		en: 'A band saw, a drill press and *four* benches. Gloves and glasses are in the red cabinet.',
+		de: 'Eine Bandsäge, eine Ständerbohrmaschine und *vier* Werkbänke. Handschuhe und Brillen liegen im roten Schrank.'
+	},
+	{ en: 'A screen with HDMI and a whiteboard.', de: '' },
+	{ en: '', de: '' }
+];
+const SHORTEST = [15, 30, 30];
+const LONGEST = [180, 240, 480, 1440];
+const SLOT = 15;
+const NOTICES = [90, 0, -15, 1440];
+const PAUSES = [0, 15, 30];
+const DAYTIME = { opensAt: '08:00', closesAt: '20:00' };
+const AFTERNOON = { opensAt: '13:00', closesAt: '17:30' };
+const ALL_DAY = { opensAt: null, closesAt: null };
 const ROOM_TERM = 'Lantern';
 const ROOM_NOTES = [
 	'Projector and whiteboard. The key hangs at the reception.',
@@ -157,18 +190,54 @@ class ManifestBroken extends Schema.TaggedError<ManifestBroken>()('ManifestBroke
 
 const cycle = <A>(values: readonly A[], index: number) => values.at(index % values.length) as A;
 
-const rooms: readonly Room[] = [
-	...ROOM_WORDS.flatMap((word) => ROOM_KINDS.map((kind) => `${word} ${kind}`)),
-	...ROOM_KINDS.slice(1).map((kind) => `${ROOM_TERM} ${kind}`)
-].map((name, index) => ({
+const floors = Array.from({ length: LEVELS }, (_, level) =>
+	WINGS.map((wing) => `Level ${level}, wing ${wing}`)
+).flat();
+
+const locations: readonly Location[] = PLACES.flatMap((place) =>
+	ROOM_WORDS.slice(0, WINGS.length).map((word) => `${word} ${place}`)
+).map((name, index) => ({
 	id: String(index + 1),
 	name,
-	title: { ...cycle(ROOM_TITLES, index), ...(index % 5 === 3 && { de: '' }) },
+	floor: index === 0 ? null : cycle(floors, index * 7),
+	revision: 1,
+	archived: false
+}));
+
+const isForMembers = (index: number) => index % 12 !== 11;
+
+const openingOf = (index: number) => {
+	if (!isForMembers(index)) return AFTERNOON;
+	return index % 12 === 8 ? DAYTIME : ALL_DAY;
+};
+
+const rooms: readonly Room[] = [
+	...ROOM_WORDS.flatMap((word) => ROOM_KINDS.map((kind) => ({ word, kind }))),
+	...ROOM_KINDS.slice(1).map((kind) => ({ word: ROOM_TERM, kind }))
+].map(({ word, kind }, index) => ({
+	id: String(index + 1),
+	name: `${word} ${kind}`,
 	capacity: 4 + (index % 6) * 2,
+	type: ROOM_TYPES[kind],
+	craft: kind === 'Workshop' ? cycle(CRAFTS, Math.floor(index / ROOM_KINDS.length)) : null,
+	locationId:
+		locations.find(({ name }) => name === `${word} ${cycle(PLACES, index + 1)}`)?.id ?? null,
 	icom: index % 7 === 0,
 	rate: index % 5 === 4 ? null : 6 + (index % 6) * 3,
+	priceFactor: cycle(PRICE_FACTORS, index),
+	title: { ...cycle(ROOM_TITLES, index), ...(index % 5 === 3 && { de: '' }) },
 	description: cycle(ROOM_DESCRIPTIONS, index),
+	equipment: cycle(ROOM_EQUIPMENT, index),
 	notes: cycle(ROOM_NOTES, index),
+	bookable: isForMembers(index),
+	shortestBooking: cycle(SHORTEST, index),
+	longestBooking: cycle(LONGEST, index),
+	slot: SLOT,
+	notice: cycle(NOTICES, index),
+	pause: cycle(PAUSES, index),
+	...openingOf(index),
+	needsConfirmation: index % 3 === 0,
+	confirmFrom: index % 6 === 0 ? 14 : null,
 	status: 'open'
 }));
 
@@ -188,20 +257,6 @@ const repairs: readonly Repair[] = Array.from({ length: 90 }, (_, index) => {
 		archived
 	};
 });
-
-const floors = Array.from({ length: LEVELS }, (_, level) =>
-	WINGS.map((wing) => `Level ${level}, wing ${wing}`)
-).flat();
-
-const locations: readonly Location[] = PLACES.flatMap((place) =>
-	ROOM_WORDS.slice(0, WINGS.length).map((word) => `${word} ${place}`)
-).map((name, index) => ({
-	id: String(index + 1),
-	name,
-	floor: index === 0 ? null : cycle(floors, index * 7),
-	revision: 1,
-	archived: false
-}));
 
 const teams: readonly Team[] = TEAM_WORDS.map((word, index) => ({
 	id: String(index + 1),
@@ -235,25 +290,48 @@ export const persons: readonly Person[] = LAST_NAMES.flatMap((last) =>
 });
 
 const frequentPersons = persons.filter(({ id }) => id !== RARE_PERSON);
+const officePersons = persons.filter(({ role }) => role === 'office');
+
+type Period = Pick<Booking, 'start' | 'end'>;
+
+const minuteOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+
+const takesMember = (room: Room, { start, end }: Period) => {
+	const from = (start % DAY) / MINUTE;
+	const length = (end - start) / MINUTE;
+	return (
+		room.bookable &&
+		room.shortestBooking <= length &&
+		length <= room.longestBooking &&
+		from % room.slot === 0 &&
+		length % room.slot === 0 &&
+		(room.opensAt === null || minuteOf(room.opensAt) <= from) &&
+		(room.closesAt === null || from + length <= minuteOf(room.closesAt))
+	);
+};
 
 const bookingAt = (reference: number, index: number, count: number): Booking => {
 	const offset = index - Math.floor(count / 2);
 	const id = String(index + 1);
 	const start = reference + offset * HOUR - 15 * MINUTE;
+	const end = start + cycle(DURATIONS, offset);
 	const status = cycle(STATUSES, offset);
-	const person = RARE_BOOKINGS.includes(index)
+	const room = cycle(rooms, index);
+	const asked = RARE_BOOKINGS.includes(index)
 		? cycle(persons, Number(RARE_PERSON) - 1)
 		: cycle(frequentPersons, index);
+	const isTaken = asked.role !== 'member' || takesMember(room, { start, end });
+	const person = isTaken ? asked : cycle(officePersons, index);
 	return {
 		id,
 		code: `BK-${id}`,
-		roomId: cycle(rooms, index).id,
+		roomId: room.id,
 		personId: person.id,
 		teamId: cycle(person.teamIds, index),
 		reason: cycle(REASONS, index),
 		status,
 		start,
-		end: start + cycle(DURATIONS, offset),
+		end,
 		revision: REVISIONS[status]
 	};
 };
@@ -267,6 +345,14 @@ const manifestOf = Effect.fn(function* (reference: number, set: FixtureSet) {
 	const byName = set.rooms.toSorted((a, b) => (a.name < b.name ? -1 : 1));
 	if (new Set(byStart.map(({ start }) => start)).size !== byStart.length)
 		return yield* broken('set', 'distinct start times');
+	const roleIn = new Map(set.persons.map(({ id, role }) => [id, role]));
+	const roomIn = new Map(set.rooms.map((room) => [room.id, room]));
+	const isAllowed = (booking: Booking) => {
+		const room = roomIn.get(booking.roomId);
+		return room && (roleIn.get(booking.personId) !== 'member' || takesMember(room, booking));
+	};
+	if (!byStart.every(isAllowed))
+		return yield* broken('set', 'bookings of members within the rules of their rooms');
 
 	const [running, ...alsoRunning] = confirmed.filter(
 		({ start, end }) => start < reference && reference < end

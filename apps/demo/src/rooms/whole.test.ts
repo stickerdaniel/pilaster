@@ -7,9 +7,8 @@ import * as Admin from '#repo/core';
 import { ActingPerson, MayChangeRooms } from '../acting.ts';
 import { Booking, ChangeBooking } from '../booking.ts';
 import { Bookings, Edit } from '../bookings/Bookings.ts';
-import { Room } from '../directory.ts';
 import { generateFixtures } from '../fixtures.ts';
-import { AddRoom, ChangeRoom, CloseRoom } from '../room.ts';
+import { AddRoom, ChangeRoom, CloseRoom, Room } from '../room.ts';
 import type * as App from '../testing/app.ts';
 import { startDemo } from '../testing/server.ts';
 import { Rooms } from './Rooms.ts';
@@ -69,7 +68,13 @@ beforeAll(async () => {
 const { access } = Rooms;
 afterEach(() => void Object.assign(Rooms, { access }));
 
-const room = Struct.omit(set.rooms.find(({ id }) => id === '2') as Room, ['title', 'description']);
+const room = Struct.pick(set.rooms.find(({ id }) => id === '2') as Room, [
+	'name',
+	'capacity',
+	'icom',
+	'rate',
+	'notes'
+]);
 const notes = HtmlLocator.label('Notes (optional)');
 const alert = HtmlLocator.role('alert');
 const name = HtmlLocator.label('Name');
@@ -93,9 +98,7 @@ test('a command that takes the whole room gets the stored value of a locked fiel
 		yield* session.type(notes, 'Mind your head.');
 		yield* session.click(app.button('Save'));
 		yield* session.answered;
-		expect(session.inputs('AddRoom')).toEqual([
-			{ roomId: '2', ...Struct.omit(room, ['id', 'status']), notes: 'Mind your head.' }
-		]);
+		expect(session.inputs('AddRoom')).toEqual([{ roomId: '2', ...room, notes: 'Mind your head.' }]);
 	}).pipe(Effect.scoped, Effect.runPromise));
 
 test.each([
@@ -363,7 +366,7 @@ test('an open field that nobody touched shows and sends the newest value', () =>
 		expect(session.inputs('AddRoom')).toEqual([
 			{
 				roomId: '2',
-				...Struct.omit(room, ['id', 'status']),
+				...room,
 				capacity: 33,
 				notes: 'Mind your head.'
 			}

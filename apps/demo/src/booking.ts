@@ -16,9 +16,9 @@ import {
 	MayManageBookings,
 	sees
 } from './acting.ts';
-import { Actor, Person, Room, Team } from './directory.ts';
+import { Actor, Person, Team } from './directory.ts';
 import { Records } from './records.ts';
-import { RoomRecord } from './room.ts';
+import { Room, RoomRecord } from './room.ts';
 
 export const BookingStatus = Schema.Literals(['requested', 'confirmed', 'declined', 'canceled']);
 export type BookingStatus = typeof BookingStatus.Type;

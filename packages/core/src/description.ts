@@ -2,6 +2,7 @@ import * as Schema from 'effect/Schema';
 import { Access, accessAfter, listsFor, seenBy, type PersonOf, type Viewed } from './access.ts';
 import { inputsOf, type AnyAction } from './action.ts';
 import type { Availability } from './availability.ts';
+import { labelOf } from './choice.ts';
 import { fieldOf, type Field } from './field.ts';
 import type { AnyPanel } from './panel.ts';
 import type { RecordOf } from './record.ts';
@@ -18,6 +19,7 @@ const Shown = Schema.Struct({
 	title: Schema.String,
 	kind: Name,
 	languages: Schema.optionalKey(Names),
+	labels: Schema.optionalKey(Schema.Record(Name, Schema.String)),
 	placement: Schema.String,
 	access: Access,
 	optional: Schema.Boolean,
@@ -132,6 +134,11 @@ export const screenOf = <R extends AnyResource>(
 						kind,
 						...(texts.length > 0 && {
 							languages: texts.flatMap(({ language }) => language?.code ?? [])
+						}),
+						...(field.choices.length > 0 && {
+							labels: Object.fromEntries(
+								field.choices.map((choice) => [choice, labelOf(field, choice)])
+							)
 						}),
 						placement,
 						access: open ? access : ('readOnly' as const),

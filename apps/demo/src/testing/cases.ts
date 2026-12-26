@@ -3,6 +3,7 @@ import * as Effect from 'effect/Effect';
 import * as FetchHttpClient from 'effect/http/FetchHttpClient';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
+import * as Schema from 'effect/Schema';
 import type { Source } from '#repo/core';
 import { collect, type SourcesOf } from '#repo/harness';
 import { Caller, queriesOf } from '#repo/ui';
@@ -12,11 +13,11 @@ import type { Booking, BookingStatus } from '../booking.ts';
 import { Bookings } from '../bookings/Bookings.ts';
 import { personWith } from '../ChoosePerson.ts';
 import { ApiUrl } from '../connection.ts';
-import type { Room } from '../directory.ts';
 import type { FixtureSet } from '../fixtures.ts';
 import { Locations } from '../locations/Locations.ts';
 import { DemoSources } from '../pages.ts';
 import { Repairs } from '../repairs/Repairs.ts';
+import { Room } from '../room.ts';
 import { Rooms } from '../rooms/Rooms.ts';
 import { startDemo } from './server.ts';
 
@@ -31,15 +32,17 @@ const [office, manager, member, reception] = ['1', '2', '6', '10'].map(personWit
 ];
 
 const room = (id: string, name: string, differs: Partial<Room> = {}): Room => ({
-	id,
-	name,
-	title: { en: name, de: '' },
-	capacity: 8,
-	icom: false,
-	rate: 12,
-	description: { en: '', de: '' },
-	notes: '',
-	status: 'open',
+	...Schema.decodeSync(Room)({
+		id,
+		name,
+		title: { en: name, de: '' },
+		capacity: 8,
+		icom: false,
+		rate: 12,
+		description: { en: '', de: '' },
+		notes: '',
+		status: 'open'
+	}),
 	...differs
 });
 

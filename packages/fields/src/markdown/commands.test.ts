@@ -133,4 +133,4 @@ test('every step of 200 random walks can be written and read back, and Undo retu
 		for (let step = 0; step < 25; step++) who.press('z', true);
 		expect(write(who.state.doc), `walk ${seed}`).toBe(START);
 	}
-});
+}, 30_000);

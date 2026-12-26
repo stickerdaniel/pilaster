@@ -11,7 +11,7 @@ import {
 	snapshotOf
 } from '#repo/source-domain';
 import { ActingPerson, MayChangeRooms, MayOpenRooms } from './acting.ts';
-import { Room } from './directory.ts';
+import { ChangeRoom, Room, RoomChanged, RoomRecord, RoomRules } from './room.ts';
 import { Records } from './records.ts';
 import { compile } from './testing/compile.ts';
 
@@ -82,7 +82,7 @@ import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import { RecordMissing, snapshotOf } from '#repo/source-domain';
 import { ActingPerson, MayChangeRooms, MayOpenRooms } from './acting.ts';
-import { Room } from './directory.ts';
+import { Room } from './room.ts';
 import { Records } from './records.ts';
 const Size = Schema.Struct({ width: Schema.Int, height: Schema.Int });
 `;
@@ -529,3 +529,42 @@ test.each(['a struct', 'a class'])(
 		expect(declared([RecordMissing, RecordUnfit])).not.toThrow();
 	}
 );
+
+test('a command written by hand needs the same rejection when it takes a field of the record', () => {
+	const declared = (rejects: Array<typeof RecordUnfit>, input: Schema.Struct.Fields) => () => {
+		class SetRoom extends Domain.Command('SetRoom', {
+			middleware: [ActingPerson, MayChangeRooms],
+			input,
+			events: [RoomChanged],
+			rejects
+		}) {}
+		const SetIt = Admin.Action('Set', {
+			command: SetRoom,
+			right: MayChangeRooms,
+			on: Room,
+			title: 'Set'
+		});
+		return Records.Resource('Rooms', {
+			from: Records.ByHand({ ...RoomRules, aggregate: RoomRecord, record: ({ room }) => room }),
+			right: MayOpenRooms,
+			title: 'name',
+			actions: [SetIt]
+		} as never);
+	};
+	const message =
+		'SetRoom may store values that the check on the whole record refuses, so it needs the rejection RecordUnfit';
+	const { changes } = ChangeRoom.fields;
+	expect(declared([], { changes })).toThrow(expect.objectContaining({ message }));
+	expect(declared([RecordUnfit], { changes })).not.toThrow();
+	expect(declared([], { roomId: Schema.String })).not.toThrow();
+	expect(declared([], { id: Schema.String })).not.toThrow();
+});
+
+test('the rules of a record written by hand take its check apart from its schema', () => {
+	const schema = Room.check(Schema.makeFilter(({ name }) => name !== 'Lobby'));
+	const reason = 'Give schema without the check, and the check itself as checks: ';
+	expect(() => Records.Rules({ schema })).toThrow(reason);
+	expect(() =>
+		Records.ByHand({ schema, aggregate: RoomRecord, record: ({ room }) => room })
+	).toThrow(reason);
+});

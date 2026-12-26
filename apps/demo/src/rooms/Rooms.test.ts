@@ -59,6 +59,8 @@ test('one definition and one source give a list with search, filters, sorts and 
 				'Capacity',
 				'Intercom',
 				'Coins per hour',
+				'Type',
+				'Longest booking',
 				'Status',
 				'Actions'
 			]);
@@ -108,7 +110,7 @@ test('a room is created, changed and closed, and page, list and history follow',
 			yield* session.answered;
 			yield* session.expect(surface).toBeAbsent();
 			yield* session.expect(shown('Attic created')).toExist();
-			expect(rowOf(session, 'Attic')).toBe('Attic2No-OpenClose roomEdit');
+			expect(rowOf(session, 'Attic')).toBe('Attic2No-Meeting room1 dOpenClose roomEdit');
 
 			const id = session.root
 				.all(link('Attic'))
@@ -135,7 +137,7 @@ test('a room is created, changed and closed, and page, list and history follow',
 			yield* session.expect(Locator.inside(actionsOnPage, button('Close room'))).toBeAbsent();
 			yield* session.follow('/rooms');
 			yield* session.answered;
-			expect(rowOf(session, 'Attic')).toBe('Attic2No7ClosedEdit');
+			expect(rowOf(session, 'Attic')).toBe('Attic2No7Meeting room1 dClosedEdit');
 		})
 	));
 
@@ -287,7 +289,14 @@ test('a hidden field has no column, no sort and no row on the page, and its addr
 				url: '/rooms?sort=rate.desc&page_size=50'
 			});
 			yield* session.answered;
-			expect(headers(session)).toEqual(['Name', 'Capacity', 'Intercom', 'Status']);
+			expect(headers(session)).toEqual([
+				'Name',
+				'Capacity',
+				'Intercom',
+				'Type',
+				'Longest booking',
+				'Status'
+			]);
 			expect(session.history.current().url).toBe('/rooms?page_size=50');
 			expect(session.rows()[0]).toContain(byName[0]?.name);
 			yield* session.expect(button('New room')).toBeAbsent();
