@@ -40,6 +40,27 @@ const runningIn = (one: Described) =>
 
 const asJson = (side: readonly unknown[]): readonly unknown[] => JSON.parse(JSON.stringify(side));
 
+const BOOKINGS = { name: 'bookings', resource: 'Bookings', through: 'roomId' };
+const REPAIRS = { name: 'repairs', resource: 'Repairs', through: 'roomId' };
+
+test('the page of a room names its lists, and a comparison sees one that is missing', () => {
+	const room = { resource: 'Rooms', operation: 'detail', state: 'open' } as const;
+	const page = caseWith({ ...room, person: 'Reception' });
+	const { lists } = screenOf(page);
+	expect(lists).toMatchObject([BOOKINGS, REPAIRS]);
+	expect(lists.map(({ fields }) => fields)).toEqual([
+		['code', 'personId', 'teamId', 'start', 'end', 'status'],
+		['title', 'due', 'cost', 'internal']
+	]);
+	expect(
+		screenOf(caseWith({ resource: 'Rooms', operation: 'list', person: 'Office' })).lists
+	).toEqual([]);
+	const without = { ...screenOf(page), lists: lists.slice(0, 1) };
+	expect(foundIn(cases, planted(page, without))).toMatchObject([
+		{ at: ['Rooms', 'Reception', 'detail', 'open'], place: 'list repairs', effects: ['closes'] }
+	]);
+});
+
 const planted = (one: Described, description: Description) =>
 	cases.map((each) => (each === one ? { case: one.case, description } : each));
 

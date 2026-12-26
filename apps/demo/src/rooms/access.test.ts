@@ -237,7 +237,7 @@ test('a hidden status has no badge, and a hidden name gives way to the id', () =
 	run(
 		Effect.gen(function* () {
 			define({ access: { status: { hidden: () => true }, name: { hidden: () => true } } });
-			const { url } = yield* startDemo(few);
+			const { url } = yield* startDemo({ ...few, bookings: [] });
 			const session = yield* visit(url, { url: '/rooms/2' });
 			yield* session.answered;
 			const { name = '' } = set.rooms.find(({ id }) => id === '2') ?? {};

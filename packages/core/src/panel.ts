@@ -1,6 +1,6 @@
 import type { AnyAction } from './action.ts';
 import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
-import { actionsOf, checkResource, type AnyResource } from './resource.ts';
+import { actionsOf, checkLists, checkResource, type AnyResource } from './resource.ts';
 import type { Command } from './right.ts';
 import type { Shape } from './shape.ts';
 
@@ -43,6 +43,7 @@ const checkPanel = ({ panelName, resources, leftOut }: AnyPanel, { commands }: S
 				`A resource of ${panelName} is no resource. A spread copies nothing from a class, so declare it with Admin.Resource.`
 			);
 		checkResource(resource);
+		checkLists(resource, resources);
 	}
 	const twice = repeatedIn(resources.map(({ resourceName }) => resourceName));
 	if (twice) refuse(`Two resources are named ${twice}`);

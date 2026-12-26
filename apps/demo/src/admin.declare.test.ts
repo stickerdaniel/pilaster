@@ -115,6 +115,11 @@ const Write = Admin.Action('Write', {
 const panelOf = (resources: readonly Admin.AnyResource[]) =>
 	Admin.Panel('Demo', { serves: DemoApi, resources });
 const everything: readonly Admin.AnyResource[] = [Bookings, Rooms];
+const listing = (...fields: readonly string[]) =>
+	Admin.Resource('Rooms', {
+		...rooms,
+		lists: fields.map((through) => ({ of: () => Bookings as Admin.AnyResource, through }))
+	});
 const servedTags = (...tags: readonly string[]) =>
 	DemoApi.commands.filter(({ tag }) => tags.includes(tag));
 
@@ -348,6 +353,24 @@ test.each<[string, () => unknown, string]>([
 				resources: [Bookings, Admin.Resource('Bookings', rooms)]
 			}),
 		'Two resources are named Bookings'
+	],
+	[
+		'a list through a field that refers to something else',
+		() => panelOf([Bookings, listing('roomId', 'personId')]),
+		'The field personId of Bookings is no reference to the schema of Rooms. Declare it with Admin.refersTo'
+	],
+	[
+		'a list of a resource that the panel does not have',
+		() => {
+			const resources: readonly Admin.AnyResource[] = [listing('roomId')];
+			return Admin.Panel('Demo', { serves: TwoQueries, resources });
+		},
+		'Rooms lists Bookings, which is no resource of the panel'
+	],
+	[
+		'one list twice',
+		() => panelOf([Bookings, listing('roomId', 'roomId')]),
+		'Rooms lists bookings.roomId twice'
 	],
 	[
 		'a filter with the name of a part of the address whose type is lost',

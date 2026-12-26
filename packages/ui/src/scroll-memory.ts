@@ -9,7 +9,8 @@ const page = () => document.querySelector('[data-scroll=content]')?.firstElement
 const pathOf = (url: string) => url.split('?')[0];
 
 const boxes = () => [...document.querySelectorAll<HTMLElement>('[data-scroll]')];
-const nameOf = ({ dataset }: HTMLElement) => dataset['scroll'] ?? '';
+const nameOf = (box: HTMLElement) =>
+	[box.closest<HTMLElement>('[data-list]')?.dataset['list'], box.dataset['scroll']].join(' ');
 
 const offsetsNow = (): Offsets =>
 	Object.fromEntries(boxes().map((box) => [nameOf(box), [box.scrollLeft, box.scrollTop]]));

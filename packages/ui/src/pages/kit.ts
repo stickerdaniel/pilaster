@@ -8,6 +8,7 @@ import {
 	answersAfter,
 	fieldOf,
 	hides,
+	listsFor,
 	refusalText,
 	mayHide,
 	mayRead,
@@ -79,12 +80,19 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 export const valuesOf = (record: object) => record as Values;
 export const labelsOf = ({ labels }: Pick<AnyRow, 'labels'>) => labels as Labels;
 
-export const entryOf = ({ personOf, holds }: Setup, resource: AnyResource) => ({
+export const entryOf = ({ panel, personOf, holds }: Setup, resource: AnyResource) => ({
 	resource,
 	title: capital(resource.noun.other),
 	listHref: pathOf(resource.resourceName),
 	seenBy: (person: string) => seenBy(resource, personOf(person)),
-	mayOpen: (person: string, read: 'list' | 'record') => mayRead(resource, read, holds(person))
+	mayOpen: (person: string, read: 'list' | 'record') => mayRead(resource, read, holds(person)),
+	lists: (person: string) =>
+		mayRead(resource, 'record', holds(person))
+			? listsFor(resource, personOf(person)).filter(
+					({ resource: other }) =>
+						panel.resources.includes(other) && mayRead(other, 'list', holds(person))
+				)
+			: []
 });
 export type Entry = ReturnType<typeof entryOf>;
 

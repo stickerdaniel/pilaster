@@ -1,12 +1,14 @@
 import type * as Context from 'effect/Context';
+import { memoize } from 'effect/Function';
 import * as Struct from 'effect/Struct';
 import type { Rule } from './access.ts';
 import { NO_CHECKS, type RecordChecks } from './check.ts';
 import { checkAction, inputOutlinesOf, type AnyAction } from './action.ts';
 import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
+import { targetOf } from './field.ts';
 import type { AnyMetric } from './metric.ts';
 import { singularOf, wordsOf } from './words.ts';
-import type { FieldOf, RecordOf, RecordSchema } from './record.ts';
+import type { FieldOf, RecordOf, RecordSchema, ReferenceOf } from './record.ts';
 import {
 	checkCarries,
 	type Carries,
@@ -86,6 +88,32 @@ interface Link<S> {
 	readonly href: { href(record: RecordOf<S>): string }['href'];
 }
 
+export interface ListOn {
+	readonly of: () => AnyResource;
+	readonly through: string;
+}
+
+const listMistake = <Field extends string, Of extends string, Name extends string>(
+	field: Field,
+	of: Of,
+	name: Name
+) =>
+	`The field ${field} of ${of} is no reference to the schema of ${name}. Declare it with Admin.refersTo` as const;
+
+export type EachRefers<Ls extends readonly ListOn[], S, Name extends string> = {
+	readonly [I in keyof Ls]: ReturnType<Ls[I]['of']> extends infer Of extends AnyResource
+		? RecordSchema extends Of['schema']
+			? unknown
+			: Ls[I]['through'] extends ReferenceOf<Of['schema'], S>
+				? unknown
+				: {
+						readonly through: Mistake<
+							ReturnType<typeof listMistake<Ls[I]['through'], Of['resourceName'], Name>>
+						>;
+					}
+		: unknown;
+};
+
 type RunsOn<S extends RecordSchema> = AnyAction & { readonly on: S | undefined };
 type RunsOnOne<S extends RecordSchema> = AnyAction & { readonly on: S };
 type RunsAlone = AnyAction & { readonly on: undefined };
@@ -110,6 +138,7 @@ export interface AnyResource {
 	readonly actions: readonly AnyAction[];
 	readonly metrics: readonly AnyMetric[];
 	readonly links: ReadonlyArray<Link<never>>;
+	readonly lists: readonly ListOn[];
 	readonly access: { readonly [field in string]?: Rule<never, never> };
 	readonly checks: RecordChecks;
 }
@@ -164,7 +193,8 @@ export const Resource = <
 	const A extends ReadonlyArray<RunsOn<S>> = readonly [],
 	Person = unknown,
 	L extends FieldOf<S> = FieldOf<S>,
-	D extends FieldOf<S> = FieldOf<S>
+	D extends FieldOf<S> = FieldOf<S>,
+	const Ls extends readonly ListOn[] = readonly []
 >(
 	resourceName: Name,
 	options: {
@@ -185,6 +215,7 @@ export const Resource = <
 		readonly actions?: A & NamedOnce<A, NameOf<C> | NameOf<U>>;
 		readonly metrics?: readonly AnyMetric[];
 		readonly links?: ReadonlyArray<Link<S>>;
+		readonly lists?: Ls & EachRefers<Ls, S, Name>;
 		readonly person?: Context.Key<unknown, Person>;
 		readonly access?: { readonly [Field in keyof S['fields']]?: Rule<Person, RecordOf<S>> };
 		readonly checks?: RecordChecks;
@@ -212,6 +243,7 @@ export const Resource = <
 		actions: options.actions ?? ([] as readonly AnyAction[] as A),
 		metrics: options.metrics ?? [],
 		links: options.links ?? [],
+		lists: options.lists ?? [],
 		access: options.access ?? {},
 		checks: options.checks ?? NO_CHECKS
 	});
@@ -221,6 +253,35 @@ export const Resource = <
 
 export const actionsOf = ({ create, update, actions }: AnyResource): readonly AnyAction[] =>
 	[create, update, ...actions].filter((action) => action !== undefined);
+
+export interface ListOnRecord {
+	readonly name: string;
+	readonly resource: AnyResource;
+	readonly through: string;
+}
+
+export const listsOf = memoize(({ lists }: AnyResource): readonly ListOnRecord[] => {
+	const found = lists.map(({ of, through }) => ({ resource: of(), through }));
+	return found.map((list) => {
+		const { resourceName } = list.resource;
+		const name = `${resourceName.charAt(0).toLowerCase()}${resourceName.slice(1)}`;
+		const isAlone = found.filter(({ resource }) => resource === list.resource).length === 1;
+		return { ...list, name: isAlone ? name : `${name}.${list.through}` };
+	});
+});
+
+export const checkLists = (resource: AnyResource, among: readonly AnyResource[]) => {
+	const { resourceName, schema } = resource;
+	const lists = listsOf(resource);
+	for (const { resource: other, through } of lists) {
+		if (!among.includes(other))
+			refuse(`${resourceName} lists ${other.resourceName}, which is no resource of the panel`);
+		if (targetOf(other.schema.fields[through]) !== schema)
+			refuse(listMistake(through, other.resourceName, resourceName));
+	}
+	const twice = repeatedIn(lists.map(({ name }) => name));
+	if (twice) refuse(`${resourceName} lists ${twice} twice`);
+};
 
 export const mayRead = (
 	{ right }: AnyResource,

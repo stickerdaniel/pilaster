@@ -28,6 +28,11 @@ const focusOn = (
 
 export const FocusIfLost = focusOn('FocusIfLost', (element) => isLost() && element);
 
+export const GoTo = focusOn('GoTo', (element) => {
+	element.scrollIntoView();
+	return element;
+});
+
 export const FocusFirstInput = focusOn('FocusFirstInput', (element) =>
 	element.querySelector<HTMLElement>('button, input, textarea')
 );

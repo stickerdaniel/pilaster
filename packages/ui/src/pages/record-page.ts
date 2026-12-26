@@ -28,6 +28,7 @@ import { applySaved, SavedChange } from './saved.ts';
 const RecordMessage = UiSchema.TaggedEnum({
 	ClickedAction: { action: Schema.String, row: AnyRow },
 	ToggledEntry: { entry: Schema.Int },
+	ToggledHistory: {},
 	Landed: {}
 });
 type RecordMessage = typeof RecordMessage.Type;
@@ -41,6 +42,9 @@ export const RecordProps = Schema.Struct({
 	landings: Schema.Int,
 	person: Schema.String
 });
+
+const RecordModel = Schema.Struct({ opened: Schema.Array(Schema.Int), whole: Schema.Boolean });
+type RecordModel = typeof RecordModel.Type;
 
 const Moment = Schema.Number.annotate({ admin: { kind: 'dateTime', as: 'ago' } });
 const [created, updated] = (['created', 'updated'] as const).map((id) =>
@@ -66,6 +70,7 @@ const fieldRow = (h: H, title: string, wide: boolean, value: Contents[number]) =
 		);
 
 const SHOWN = 60;
+const NEWEST = 3;
 
 const shortened = (text: string) => {
 	if (text.length <= SHOWN + 20) return text;
@@ -102,9 +107,15 @@ const REASON =
 const SPLIT =
 	'flex flex-col gap-8 min-[1100px]:grid min-[1100px]:grid-cols-[minmax(0,1fr)_18rem] min-[1100px]:items-start';
 
+const FLOATED = 'flex flex-col gap-8 min-[1100px]:-mb-8 min-[1100px]:flow-root';
+
+const FLOATED_FIELDS =
+	'min-[1100px]:float-left min-[1100px]:mb-8 min-[1100px]:w-[calc(100%-20rem)]';
+
 export const recordPageOf = (kit: Kit) => {
 	const { resource, queries, noun } = kit;
 	const { resourceName } = resource;
+	const hasLists = resource.lists.length > 0;
 	const Heading = Html.ref(`${resourceName}RecordHeading`, 'h1');
 
 	const shown = resource.detail.filter((id) => id !== resource.title).map(kit.field);
@@ -211,11 +222,13 @@ export const recordPageOf = (kit: Kit) => {
 		{ history }: AnyFound,
 		viewer: string,
 		now: number,
-		opened: readonly number[]
+		{ opened, whole }: RecordModel
 	) => {
 		const mayHide = kit.mayHide(viewer);
+		const isLong = hasLists && history.length > NEWEST + 1;
+		const entries = isLong && !whole ? history.slice(0, NEWEST) : history;
 		return h.section
-			.class('flex min-w-0 flex-col gap-3')
+			.class(cn('flex min-w-0 flex-col gap-3', hasLists && 'max-[1099px]:order-last'))
 			.attr('aria-labelledby', h.id('history'))
 			.children(
 				h.h2
@@ -228,7 +241,7 @@ export const recordPageOf = (kit: Kit) => {
 							.children(String(history.length))
 					),
 				h.ol.class('flex flex-col').children(
-					history.map((each, index) => {
+					entries.map((each, index) => {
 						const entry = history.length - index;
 						const changes = each.changes.filter(({ field }) => !mayHide(field));
 						return h.li
@@ -241,7 +254,16 @@ export const recordPageOf = (kit: Kit) => {
 								entryOf(h, { ...each, changes }, { entry, opened: opened.includes(entry), now })
 							);
 					})
-				)
+				),
+				isLong &&
+					Button(h, {
+						variant: 'outline',
+						size: 'sm',
+						class: 'self-start',
+						onPress: RecordMessage.ToggledHistory()
+					})
+						.attr('aria-expanded', whole ? 'true' : 'false')
+						.children(whole ? 'Show fewer entries' : `Show all ${history.length} entries`)
 			);
 	};
 
@@ -352,9 +374,10 @@ export const recordPageOf = (kit: Kit) => {
 	return Html.component({
 		name: `${resourceName}Record`,
 		props: RecordProps,
-		model: Schema.Struct({ opened: Schema.Array(Schema.Int) }),
+		model: RecordModel,
 		message: RecordMessage,
 		events: PageEvents,
+		slots: ['links', 'lists'],
 		queries: {
 			found: {
 				query: queries.ReadRecord,
@@ -362,7 +385,7 @@ export const recordPageOf = (kit: Kit) => {
 			}
 		}
 	}).make({
-		init: () => ({ opened: [] }),
+		init: () => ({ opened: [], whole: false }),
 		onPropsChange: ({ landings }, previous) =>
 			landings === previous.landings ? undefined : RecordMessage.Landed(),
 		update: {
@@ -377,6 +400,7 @@ export const recordPageOf = (kit: Kit) => {
 					opened: (opened) =>
 						opened.includes(entry) ? opened.filter((each) => each !== entry) : [...opened, entry]
 				}),
+			ToggledHistory: ($) => $.evolve({ whole: (whole) => !whole }),
 			Landed: ($) => $.run(FocusIfLost.make({ ref: Heading }).pipe(Command.asNoop))
 		},
 		head: ({ props: { person }, queries: { found } }) => [
@@ -387,7 +411,7 @@ export const recordPageOf = (kit: Kit) => {
 						: kit.one)
 			)
 		],
-		view: (h, { opened }) => {
+		view: (h, model) => {
 			const { id, covered, person } = h.props;
 			const result = h.queries.found;
 			const refusal = refusalIn(result);
@@ -433,14 +457,27 @@ export const recordPageOf = (kit: Kit) => {
 							.attr('role', 'status')
 							.children(Icon(h, CircleAlertIcon, 'size-4 shrink-0'), notice)
 				),
-				h.div.class(SPLIT).children(
-					h.div.class('contents min-[1100px]:block').children(fieldList(h, current, person, now)),
+				h.slots.links,
+				h.div.class(hasLists ? FLOATED : SPLIT).children(
+					h.div
+						.class(cn('contents min-[1100px]:block', hasLists && FLOATED_FIELDS))
+						.children(fieldList(h, current, person, now)),
 					h.aside
 						.class(
-							'contents min-[1100px]:sticky min-[1100px]:top-6 min-[1100px]:flex min-[1100px]:min-w-0 min-[1100px]:flex-col min-[1100px]:gap-8'
+							cn(
+								'contents min-[1100px]:flex min-[1100px]:min-w-0 min-[1100px]:flex-col min-[1100px]:gap-8',
+								hasLists
+									? 'min-[1100px]:float-right min-[1100px]:mb-8 min-[1100px]:w-72'
+									: 'min-[1100px]:sticky min-[1100px]:top-6'
+							)
 						)
 						.attr('inert', covered ? '' : undefined)
-						.children(!removed && actionsOf(h, current), historyOf(h, current, person, now, opened))
+						.children(!removed && actionsOf(h, current), historyOf(h, current, person, now, model)),
+					hasLists &&
+						h.div
+							.class('contents min-[1100px]:*:mb-8')
+							.attr('inert', covered ? '' : undefined)
+							.children(h.slots.lists)
 				)
 			);
 		}

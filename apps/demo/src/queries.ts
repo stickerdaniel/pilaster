@@ -1,7 +1,7 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
-import { Available, HistoryEntry } from '#repo/core';
+import { Available, HistoryEntry, PageSize } from '#repo/core';
 import { CursorRefused } from '#repo/source-domain';
 import { ActingPerson } from './acting.ts';
 import { Booking, BookingDetail, BookingStatus } from './booking.ts';
@@ -17,10 +17,12 @@ export const BookingRow = Schema.Struct({
 });
 export type BookingRow = typeof BookingRow.Type;
 
-const filter = { search: Schema.String, status: Schema.NullOr(BookingStatus) };
+const filter = {
+	search: Schema.String,
+	status: Schema.NullOr(BookingStatus),
+	roomId: Schema.optional(Schema.String)
+};
 const sort = { sortBy: Schema.Literals(['start', 'end']), descending: Schema.Boolean };
-
-const PageSize = Schema.Literals([25, 50, 100]);
 
 const Cursor = Schema.NullOr(Schema.String);
 

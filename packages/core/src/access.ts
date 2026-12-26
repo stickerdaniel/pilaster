@@ -1,7 +1,7 @@
 import * as Schema from 'effect/Schema';
 import { everyValueOf } from './field.ts';
 import type { FieldOf, RecordOf, RecordSchema } from './record.ts';
-import type { AnyResource } from './resource.ts';
+import { listsOf, type AnyResource } from './resource.ts';
 
 export const Access = Schema.Literals(['hidden', 'readOnly', 'open']);
 export type Access = typeof Access.Type;
@@ -144,6 +144,9 @@ export const seenBy = <R extends AnyResource>(resource: R, person: unknown): R =
 		sorts: sorts.filter(mayAskBy)
 	});
 };
+
+export const listsFor = (resource: AnyResource, person: unknown) =>
+	listsOf(resource).filter(({ resource: other, through }) => !mayHide(other, person)(through));
 
 export const hiddenIn = (
 	resource: AnyResource,

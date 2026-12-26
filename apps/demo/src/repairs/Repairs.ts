@@ -1,4 +1,5 @@
 import * as Schema from 'effect/Schema';
+import { refersTo } from '#repo/core';
 import { MayOpenRooms } from '../acting.ts';
 import { Room } from '../directory.ts';
 import { Records } from '../records.ts';
@@ -6,7 +7,7 @@ import { Records } from '../records.ts';
 const Repair = Schema.Struct({
 	id: Schema.String.annotate({ title: 'ID', admin: { as: 'id' } }),
 	title: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(80)),
-	roomId: Schema.String.annotate({ admin: { relation: () => Room } }),
+	roomId: Schema.String.pipe(refersTo(() => Room)),
 	description: Schema.String.check(Schema.isMaxLength(1000)).annotate({
 		admin: { kind: 'longText' }
 	}),

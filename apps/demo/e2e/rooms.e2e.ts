@@ -23,7 +23,7 @@ for (const width of [1440, 390])
 		const tabTo = async (control: Locator) => {
 			for (let presses = 0; presses < 150; presses += 1) {
 				if (await control.evaluate((node) => node === document.activeElement)) return;
-				await keyboard.press('Tab');
+				await keyboard.press(presses < 75 ? 'Tab' : 'Shift+Tab');
 			}
 			await expect(control).toBeFocused();
 		};

@@ -10,6 +10,7 @@ import {
 	fieldOf,
 	inputOf,
 	inputsOf,
+	listsOf,
 	screenOf,
 	seenBy,
 	type ActionOf,
@@ -212,7 +213,10 @@ const collectAll = Effect.fn(function* <E, R>(panel: AnyPanel, collecting: AnyCo
 				on: 'list' | 'detail' | AnyAction,
 				values: object,
 				available: Offers,
-				more: Pick<ScreenCase<AnyResource>, 'choices' | 'records' | 'withheld' | 'locked'> = {}
+				more: Pick<
+					ScreenCase<AnyResource>,
+					'choices' | 'records' | 'lists' | 'withheld' | 'locked'
+				> = {}
 			) => screenOf(panel, resource, { on, person, values, available, ...more } as never);
 
 			const [sort = 'id'] = seenBy(resource, person).sorts;
@@ -310,10 +314,21 @@ const collectAll = Effect.fn(function* <E, R>(panel: AnyPanel, collecting: AnyCo
 						locked
 					}))
 				);
+				const lists: string[] = [];
+				for (const { name, resource: other, through } of listsOf(resource)) {
+					const total = yield* answered(
+						`The list ${name} of ${resourceName}`,
+						(sources[other.resourceName] as AnySource).total({
+							search: '',
+							filters: { [through]: id }
+						})
+					);
+					if (Result.isSuccess(total)) lists.push(name);
+				}
 				add(
 					{ operation: 'detail', name: null, state },
 					Result.map(page, ({ values, offers, withheld, locked }) =>
-						screen('detail', values, offers, { withheld, locked })
+						screen('detail', values, offers, { lists, withheld, locked })
 					)
 				);
 				for (const action of actions.filter(({ on }) => on))

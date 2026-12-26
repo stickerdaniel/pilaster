@@ -92,10 +92,10 @@ test('pages, queries, addresses and fields of a resource exist from its first vi
 
 		yield* session.follow('/bookings');
 		yield* session.answered;
+		expect(built.filter((name) => OF_REPAIRS.test(name))).toEqual([]);
 		yield* session.follow(`/rooms/${set.rooms[0]?.id}`);
 		yield* session.answered;
 		expect(built.filter((name) => OF_ROOMS.test(name))).toEqual(ofRooms);
-		expect(built.filter((name) => OF_REPAIRS.test(name))).toEqual([]);
 	}).pipe(Effect.scoped, Effect.runPromise));
 
 const [room] = set.rooms;

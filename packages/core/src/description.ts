@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { Access, accessAfter, seenBy, type PersonOf, type Viewed } from './access.ts';
+import { Access, accessAfter, listsFor, seenBy, type PersonOf, type Viewed } from './access.ts';
 import { inputsOf, type AnyAction } from './action.ts';
 import type { Availability } from './availability.ts';
 import { fieldOf, type Field } from './field.ts';
@@ -40,6 +40,8 @@ const Listed = Schema.Struct({
 	sort: Schema.NullOr(Schema.Struct({ by: Name, descending: Schema.Boolean }))
 });
 
+const ListShown = Schema.Struct({ name: Name, resource: Name, through: Name, fields: Names });
+
 const Refers = Schema.Struct({ resource: Name, id: Schema.String });
 
 export const Response = Schema.Struct({
@@ -59,6 +61,7 @@ export const Description = Schema.TaggedUnion({
 		filters: Names,
 		lenses: Names,
 		metrics: Names,
+		lists: Schema.Array(ListShown),
 		records: Schema.NullOr(Listed)
 	},
 	Answered: {
@@ -84,6 +87,7 @@ export interface ScreenCase<R extends AnyResource> extends Viewed<
 	readonly available?: { readonly [action in string]?: Availability };
 	readonly choices?: { readonly [field in string]?: Choices };
 	readonly records?: typeof Listed.Type;
+	readonly lists?: readonly string[];
 	readonly withheld?: readonly string[];
 	readonly locked?: readonly string[];
 }
@@ -94,7 +98,17 @@ const placedIn = ({ sections }: AnyAction, id: string) =>
 export const screenOf = <R extends AnyResource>(
 	panel: AnyPanel,
 	resource: R,
-	{ on, person, values, available = {}, choices = {}, records, withheld, locked }: ScreenCase<R>
+	{
+		on,
+		person,
+		values,
+		available = {},
+		choices = {},
+		records,
+		lists,
+		withheld,
+		locked
+	}: ScreenCase<R>
 ): Description => {
 	const seen = seenBy(resource, person);
 	const read = (id: string) => fieldOf(id, resource.schema.fields[id] ?? Schema.Never);
@@ -138,7 +152,13 @@ export const screenOf = <R extends AnyResource>(
 		} as const;
 	};
 
-	const place = { resource: resource.resourceName, name: null, lenses: [], records: null };
+	const place = {
+		resource: resource.resourceName,
+		name: null,
+		lenses: [],
+		lists: [],
+		records: null
+	};
 	if (on === 'list')
 		return Description.cases.Screen.make({
 			...place,
@@ -158,7 +178,15 @@ export const screenOf = <R extends AnyResource>(
 				.filter((action) => action.on)
 				.map(offered),
 			filters: [],
-			metrics: []
+			metrics: [],
+			lists: listsFor(resource, person)
+				.filter(({ name }) => lists?.includes(name) ?? true)
+				.map(({ name, resource: other, through }) => ({
+					name,
+					resource: other.resourceName,
+					through,
+					fields: seenBy(other, person).list.filter((field) => field !== through)
+				}))
 		});
 	return Description.cases.Screen.make({
 		...place,

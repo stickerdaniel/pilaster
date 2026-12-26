@@ -62,10 +62,10 @@ const inSightOf = (asker: Asker) => (sees(asker, null) ? {} : { personId: asker.
 const matching = Effect.fn(function* (
 	{ rooms, persons, teams }: Tables['Service'],
 	asker: Asker,
-	{ search, status }: Filter
+	{ search, status, roomId }: Filter
 ): Effect.fn.Return<Selection<Booking>> {
 	const term = search.trim().toLowerCase();
-	const where = { ...inSightOf(asker), ...(status === null ? {} : { status }) };
+	const where = { ...inSightOf(asker), roomId, ...(status === null ? {} : { status }) };
 	if (term === '') return { where };
 	const idsIn = (table: Pick<Named, 'all'>) =>
 		Effect.map(table.all({ where: {}, search: { term, fields: ['name'], refers: {} } }), (rows) =>

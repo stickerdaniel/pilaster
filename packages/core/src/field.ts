@@ -4,7 +4,7 @@ import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
 import type { Kind, Look, Variant } from './kind.ts';
-import type { RecordSchema } from './record.ts';
+import type { RecordSchema, RefersTo } from './record.ts';
 import { wordsOf } from './words.ts';
 
 declare module 'effect/Schema' {
@@ -197,6 +197,17 @@ const adminOf = memoize((schema: Schema.Constraint): Admin =>
 			.reverse()
 	)
 );
+
+export const refersTo =
+	<Target extends RecordSchema>(relation: () => Target) =>
+	<S extends Schema.Top>(schema: S) =>
+		schema.annotate({ admin: { ...adminOf(schema), relation } }) as unknown as S & RefersTo<Target>;
+
+export const targetOf = (schema: Schema.Constraint | undefined) =>
+	schema && adminOf(schema).relation?.();
+
+export const referencesIn = ({ fields }: RecordSchema): readonly string[] =>
+	Object.entries(fields).flatMap(([id, schema]) => (adminOf(schema).relation ? [id] : []));
 
 const adminIn = (schemas: readonly Schema.Constraint[]): Admin =>
 	Object.assign({}, ...schemas.map((schema) => adminOf(schema)).reverse());

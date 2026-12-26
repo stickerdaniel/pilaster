@@ -4,6 +4,9 @@ import * as Schema from 'effect/Schema';
 import { Route } from 'effect/ui';
 import {
 	addressFields,
+	listsOf,
+	PageSize,
+	referencesIn,
 	refuse,
 	type AddressFields,
 	type AnyPanel,
@@ -35,16 +38,40 @@ const tagOf = (resourceName: string, screen: Screen) =>
 export const pathOf = (resourceName: string) =>
 	`/${resourceName.replace(/(?<=[a-z\d])(?=[A-Z])/g, '-').toLowerCase()}`;
 
-const id = { params: { id: Schema.String } };
+type Search = RouteValue['search'];
+
+export const partOf = (search: Search, prefix: string): Search =>
+	Object.fromEntries(
+		Object.entries(search).flatMap(([key, value]) =>
+			key.startsWith(prefix) ? [[key.slice(prefix.length), value]] : []
+		)
+	);
+
+export const partAs = <Value>(prefix: string, part: Readonly<Record<string, Value>>) =>
+	Object.fromEntries(Object.entries(part).map(([key, value]) => [`${prefix}${key}`, value]));
+
+export const prefixOf = (list: string) => `${list}.`;
 
 const routesIn = (resource: AnyResource): Readonly<Record<string, Route.Any>> => {
-	const { resourceName, create, update } = resource;
+	const { resourceName, schema, create, update } = resource;
 	const path = pathOf(resourceName);
+	const params = { id: Schema.String };
+	const parents = referencesIn(schema).map((field) => [field, Schema.optional(Schema.String)]);
+	const lists = listsOf(resource).map(({ name, resource: other }) =>
+		partAs(prefixOf(name), addressFields(other, PageSize.literals))
+	);
 	return {
 		[tagOf(resourceName, 'list')]: Route.make(path, { search: addressFields(resource) }),
-		...(create && { [tagOf(resourceName, 'new')]: Route.make(`${path}/new`) }),
-		[tagOf(resourceName, 'record')]: Route.make(`${path}/:id`, id),
-		...(update && { [tagOf(resourceName, 'edit')]: Route.make(`${path}/:id/edit`, id) })
+		...(create && {
+			[tagOf(resourceName, 'new')]: Route.make(`${path}/new`, {
+				search: Object.fromEntries(parents)
+			})
+		}),
+		[tagOf(resourceName, 'record')]: Route.make(`${path}/:id`, {
+			params,
+			search: Object.assign({}, ...lists)
+		}),
+		...(update && { [tagOf(resourceName, 'edit')]: Route.make(`${path}/:id/edit`, { params }) })
 	};
 };
 

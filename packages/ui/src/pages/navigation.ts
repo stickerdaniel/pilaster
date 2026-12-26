@@ -6,6 +6,9 @@ import {
 	isForm,
 	NOT_FOUND,
 	parseRoute,
+	partAs,
+	partOf,
+	prefixOf,
 	routeTo,
 	spotOf,
 	type AnyRoutes,
@@ -21,7 +24,7 @@ export interface Trail {
 	readonly place: Place;
 	readonly page: RouteValue;
 	readonly lists: Readonly<Record<string, RouteValue>>;
-	readonly listIsBefore: boolean;
+	readonly listAt: number | null;
 	readonly pageIsBefore: boolean;
 	readonly behind: string | null;
 }
@@ -51,12 +54,9 @@ export const navigationOf = (routes: AnyRoutes, entries: ReadonlyMap<string, Ent
 	};
 	const homeOf = (person: string) => parseRoute(routes, homeHref(person));
 
-	const visible = (route: RouteValue, person: string): RouteValue => {
-		if (route._tag === HOME) return homeOf(person);
-		const entry = entries.get(resourceIn(route) ?? '');
-		if (!entry || !isList(route)) return route;
+	const visibleIn = (entry: Entry, given: RouteValue['search'], person: string) => {
 		const { search, filters, sorts } = entry.seenBy(person);
-		const asked = Struct.omit(route.search, ['cursor']);
+		const asked = Struct.omit(given, ['cursor']);
 		const [by = ''] = String(asked['sort']).split('.');
 		const isSeen = (key: string) => filters.includes(key) || !entry.resource.filters.includes(key);
 		const kept = {
@@ -64,7 +64,46 @@ export const navigationOf = (routes: AnyRoutes, entries: ReadonlyMap<string, Ent
 			...(search.length === 0 && { search: '' }),
 			...(!sorts.includes(by) && { sort: `${sorts[0]}.asc` })
 		};
-		return Equal.equals(kept, asked) ? route : { ...route, search: { ...kept, page: 1 } };
+		return Equal.equals(kept, asked) ? given : { ...kept, page: 1 };
+	};
+
+	const visible = (route: RouteValue, person: string): RouteValue => {
+		if (route._tag === HOME) return homeOf(person);
+		const spot = spotOf(route);
+		const entry = entries.get(spot?.resource ?? '');
+		if (!entry || isForm(spot)) return route;
+		if (isList(route)) {
+			const search = visibleIn(entry, route.search, person);
+			return search === route.search ? route : { ...route, search };
+		}
+		return entry.lists(person).reduce((seen, { name, resource }) => {
+			const listed = entries.get(resource.resourceName);
+			const prefix = prefixOf(name);
+			const given = partOf(seen.search, prefix);
+			const search = listed ? visibleIn(listed, given, person) : given;
+			if (search === given) return seen;
+			const others = Struct.omit(seen.search, Object.keys(partAs(prefix, given)));
+			return { ...seen, search: { ...others, ...partAs(prefix, search) } };
+		}, route);
+	};
+
+	const parentOf = (route: RouteValue, person: string) => {
+		const spot = spotOf(route);
+		if (spot?.screen !== 'new') return undefined;
+		for (const [parent, entry] of entries)
+			for (const { resource, through } of entry.lists(person)) {
+				const id = route.search[through];
+				if (resource.resourceName === spot.resource && typeof id === 'string')
+					return { page: routes.make(routeTo(parent, 'record', { id })), through, id };
+			}
+		return undefined;
+	};
+
+	const showsRowsOf = (page: RouteValue, resource: string, person: string) => {
+		const shown = resourceIn(page) ?? '';
+		if (isList(page)) return shown === resource;
+		const lists = entries.get(shown)?.lists(person) ?? [];
+		return lists.some(({ resource: { resourceName } }) => resourceName === resource);
 	};
 
 	const pageFor = (
@@ -75,10 +114,13 @@ export const navigationOf = (routes: AnyRoutes, entries: ReadonlyMap<string, Ent
 		const spot = spotOf(route);
 		if (!spot) return route._tag === NOT_FOUND._tag ? route : (page ?? homeOf(person));
 		if (!isForm(spot)) return route;
-		if (spot.screen === 'new') return lists[spot.resource] ?? listOf(spot.resource);
-		return page && isList(page) && resourceIn(page) === spot.resource
-			? page
-			: routeTo(spot.resource, 'record', { id: spot.id });
+		if (spot.screen === 'new') {
+			const parent = parentOf(route, person);
+			if (!parent) return lists[spot.resource] ?? listOf(spot.resource);
+			return page && samePage(page, parent.page) ? page : parent.page;
+		}
+		const own = routes.make(routeTo(spot.resource, 'record', { id: spot.id }));
+		return page && (showsRowsOf(page, spot.resource, person) || samePage(page, own)) ? page : own;
 	};
 
 	const listsWith = (lists: Trail['lists'], page: RouteValue): Trail['lists'] => {
@@ -92,7 +134,7 @@ export const navigationOf = (routes: AnyRoutes, entries: ReadonlyMap<string, Ent
 			place,
 			page,
 			lists: listsWith({}, page),
-			listIsBefore: false,
+			listAt: null,
 			pageIsBefore: false,
 			behind: null
 		};
@@ -112,7 +154,11 @@ export const navigationOf = (routes: AnyRoutes, entries: ReadonlyMap<string, Ent
 			place,
 			page,
 			lists: listsWith(trail.lists, page),
-			listIsBefore: stays ? trail.listIsBefore : isList(trail.page) && here === before && follows,
+			listAt: stays
+				? trail.listAt
+				: isList(trail.page) && here === before && follows
+					? trail.place.index
+					: null,
 			pageIsBefore: opensForm(place.route) && stays && follows,
 			behind: here === before ? trail.behind : (before ?? null)
 		};
@@ -134,6 +180,7 @@ export const navigationOf = (routes: AnyRoutes, entries: ReadonlyMap<string, Ent
 		listOf,
 		homeHref,
 		visible,
+		parentOf,
 		start,
 		arrive,
 		waitsFor

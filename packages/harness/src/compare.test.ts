@@ -7,6 +7,7 @@ import {
 	caseOf,
 	described,
 	field,
+	list,
 	records,
 	refused,
 	saved,
@@ -182,6 +183,31 @@ test.each<[string, Description, Description, string[][]]>([
 			['order of the filters', 'state, fee', 'fee, state'],
 			['lens Late', 'offered', 'absent', 'closes'],
 			['metric Takings', 'absent', 'offered', 'opens']
+		]
+	],
+	[
+		'the lists of a record, with their columns',
+		screen({
+			lists: [
+				list('repairs', { fields: ['title', 'due', 'cost'] }),
+				list('bookings', { through: 'roomId' }),
+				list('visits')
+			]
+		}),
+		screen({
+			lists: [
+				list('bookings', { through: 'hallId' }),
+				list('repairs', { fields: ['due', 'title'] }),
+				list('keys')
+			]
+		}),
+		[
+			['list visits', 'offered', 'absent', 'closes'],
+			['list keys', 'absent', 'offered', 'opens'],
+			['order of the lists', 'repairs, bookings', 'bookings, repairs'],
+			['columns of the list repairs', 'only here: cost', 'no others', 'closes'],
+			['order of the columns of the list repairs', 'title, due', 'due, title'],
+			['records of the list bookings', 'Loans through roomId', 'Loans through hallId']
 		]
 	],
 	[

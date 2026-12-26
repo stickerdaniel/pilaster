@@ -69,7 +69,10 @@ const filteredFields = ({ schema, filters }: Admin.AnyResource) => ({
 	search: Schema.String,
 	filters: Schema.Struct(
 		Object.fromEntries(
-			filters.map((field) => [field, Schema.optional(schema.fields[field] ?? Schema.Never)])
+			[...new Set([...filters, ...Admin.referencesIn(schema)])].map((field) => [
+				field,
+				Schema.optional(schema.fields[field] ?? Schema.Never)
+			])
 		)
 	)
 });
@@ -168,6 +171,11 @@ const labelsOf = Effect.fn(function* (
 const sourceOf = <R extends Admin.AnyResource>({ resourceName }: R) =>
 	Context.Service<SourceOf<R['resourceName']>, Admin.Source<R>>()(`${resourceName}/Source`);
 
+const rowsOf = (resource: Admin.AnyResource): readonly Query.Target[] => {
+	const { ReadPage, CountRecords, FindLastPage } = queriesOf(resource);
+	return [ReadPage, CountRecords, FindLastPage];
+};
+
 const buildQueries = <R extends Admin.AnyResource>(
 	resource: R,
 	Source: ReturnType<typeof sourceOf<R>>
@@ -235,7 +243,11 @@ const buildQueries = <R extends Admin.AnyResource>(
 			form: Schema.String
 		},
 		success: Answer,
-		invalidates: () => [ReadPage, CountRecords, FindLastPage, ReadRecord]
+		invalidates: () => [
+			ReadRecord,
+			...rowsOf(resource),
+			...Admin.listsOf(resource).flatMap(({ resource: listed }) => rowsOf(listed))
+		]
 	}) {}
 
 	class Follow extends Context.Service<
@@ -244,6 +256,12 @@ const buildQueries = <R extends Admin.AnyResource>(
 	>()(`${name}/Follow`) {}
 
 	const relations = relationsOf(resource);
+	const references = Admin.referencesIn(resource.schema);
+	const ignoredIn = (filters: Values, rows: ReadonlyArray<{ readonly record: Values }>) =>
+		references.find(
+			(field) =>
+				filters[field] !== undefined && rows.some(({ record }) => record[field] !== filters[field])
+		);
 
 	const layer = Layer.unwrap(
 		Effect.gen(function* () {
@@ -281,7 +299,16 @@ const buildQueries = <R extends Admin.AnyResource>(
 			};
 			return Layer.mergeAll(
 				Layer.succeed(Follow, { record: follow }),
-				ReadPage.toLayer(({ listing, cursor }) => whileSignedIn(source.list(listing, cursor))),
+				ReadPage.toLayer(({ listing, cursor }) =>
+					whileSignedIn(source.list(listing, cursor)).pipe(
+						Effect.tap(({ entries }) => {
+							const ignored = ignoredIn(listing.filters, entries);
+							return ignored === undefined
+								? Effect.void
+								: Effect.die(new Error(`The source of ${name} ignores the filter ${ignored}`));
+						})
+					)
+				),
 				CountRecords.toLayer(({ filtered }) => whileSignedIn(source.total(filtered))),
 				FindLastPage.toLayer(({ listing }) => whileSignedIn(source.lastPage(listing))),
 				ReadRecord.toLayer(({ id }) => Effect.map(read(id), Option.getOrNull)),

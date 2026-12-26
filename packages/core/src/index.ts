@@ -5,6 +5,7 @@ export {
 	answersAfter,
 	hiddenIn,
 	hides,
+	listsFor,
 	mayHide,
 	seenBy,
 	strictest,
@@ -40,6 +41,7 @@ export {
 	decodeAddress,
 	encodeAddress,
 	listingOf,
+	PAGE_SIZES,
 	PageSize,
 	type Address,
 	type AddressFields,
@@ -69,6 +71,8 @@ export {
 	hasDefault,
 	initialOf,
 	outlineOf,
+	referencesIn,
+	refersTo,
 	typeFor,
 	unsetOf,
 	type Field,
@@ -81,10 +85,14 @@ export { PRODUCT_NAME } from './product-name.ts';
 export type { FieldOf, RecordOf, RecordSchema } from './record.ts';
 export {
 	actionsOf,
+	listsOf,
 	mayRead,
 	nounOf,
 	Resource,
 	type AnyResource,
+	type EachRefers,
+	type ListOn,
+	type ListOnRecord,
 	type Noun,
 	type ResourceClass
 } from './resource.ts';

@@ -4,8 +4,10 @@ import {
 	Resource,
 	type AnyAction,
 	type AnyResource,
+	type EachRefers,
 	type FieldOf,
 	type Found,
+	type ListOn,
 	type Noun,
 	type RecordSchema,
 	type ResourceClass,
@@ -49,7 +51,9 @@ interface Options<
 	U extends AnyAction | undefined,
 	A extends readonly AnyAction[],
 	L extends FieldOf<O['schema']>,
-	D extends FieldOf<O['schema']>
+	D extends FieldOf<O['schema']>,
+	Ls extends readonly ListOn[],
+	Name extends string
 > {
 	readonly from: O;
 	readonly right: R;
@@ -64,6 +68,7 @@ interface Options<
 	readonly group?: string;
 	readonly metrics?: AnyResource['metrics'];
 	readonly links?: AnyResource['links'];
+	readonly lists?: Ls & EachRefers<Ls, O['schema'], Name>;
 	readonly create?: C;
 	readonly update?: U;
 	readonly actions?: A;
@@ -88,10 +93,11 @@ export const resourceWith =
 		U extends AnyAction | undefined = Made<O, 'update'>,
 		const A extends readonly AnyAction[] = readonly [],
 		L extends FieldOf<O['schema']> = FieldOf<O['schema']>,
-		D extends FieldOf<O['schema']> = FieldOf<O['schema']>
+		D extends FieldOf<O['schema']> = FieldOf<O['schema']>,
+		const Ls extends readonly ListOn[] = readonly []
 	>(
 		resourceName: Name,
-		options: Options<O, R, F, B, C, U, A, L, D>
+		options: Options<O, R, F, B, C, U, A, L, D, Ls, Name>
 	) => {
 		type S = O['schema'];
 		type Shown = Pick<
