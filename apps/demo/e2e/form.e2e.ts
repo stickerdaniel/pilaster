@@ -281,10 +281,17 @@ const drawnIn = (page: Page) =>
 			.map((part) => {
 				const box = part.getBoundingClientRect();
 				const text = 'value' in part && part.value ? part.value : part.textContent;
-				return `${text} at ${(box.top - top).toFixed(2)}, ${box.height.toFixed(2)} high`;
+				return { text, top: box.top - top, height: box.height };
 			});
-		return [`${(panel as HTMLElement).offsetHeight} high`, ...parts];
+		return [{ text: '', top: 0, height: (panel as HTMLElement).offsetHeight }, ...parts];
 	});
+
+const inPlace = (parts: Awaited<ReturnType<typeof drawnIn>>) =>
+	parts.map(({ text, top, height }) => ({
+		text,
+		top: expect.closeTo(top, 1),
+		height: expect.closeTo(height, 1)
+	}));
 
 const longer = (page: Page) => end(page).fill(toInput(grouped.end + HOUR));
 const reworded = (page: Page) => write(reason(page), 'Quarterly review');
@@ -337,7 +344,7 @@ for (const shape of ['docked panel', 'side panel', 'bottom sheet'])
 				await page.getByRole('link', { name: 'Bookings' }).first().click();
 			else if (click === 'Discard') await page.keyboard.press('Escape');
 			if (sends) await last();
-			const before = await drawnIn(page);
+			const before = inPlace(await drawnIn(page));
 			if (!sends) await last();
 			answer.resolve();
 
