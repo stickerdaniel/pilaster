@@ -108,19 +108,22 @@ const DAY = 24 * 3_600_000;
 type Actor = Pick<Person, 'id' | 'name'>;
 
 const eventsOf = (booking: Booking, requester: Actor, by: Actor, until: number) => {
-	const requested = { ...booking, status: 'requested' } as const;
-	const confirmed = { ...booking, status: 'confirmed' } as const;
+	const as = (status: Booking['status'], revision: number) => ({ ...booking, status, revision });
 	return [
-		new BookingSubmitted({ booking: requested, by: requester }),
+		new BookingSubmitted({ booking: as('requested', 1), by: requester }),
 		...{
 			requested: [],
-			confirmed: [new BookingConfirmed({ booking, by })],
+			confirmed: [new BookingConfirmed({ booking: as('confirmed', 2), by })],
 			declined: [
-				new BookingDeclined({ booking, by, message: 'The room is closed for repairs that day.' })
+				new BookingDeclined({
+					booking: as('declined', 2),
+					by,
+					message: 'The room is closed for repairs that day.'
+				})
 			],
 			canceled: [
-				new BookingConfirmed({ booking: confirmed, by }),
-				new BookingCanceled({ booking, by: requester })
+				new BookingConfirmed({ booking: as('confirmed', 2), by }),
+				new BookingCanceled({ booking: as('canceled', 3), by: requester })
 			]
 		}[booking.status]
 	].map((event, step) => ({

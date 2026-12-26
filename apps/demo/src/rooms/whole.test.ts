@@ -282,7 +282,7 @@ test('typing after a save without an answer sends the value of a locked field th
 test('a locked field goes out with the value of a refusal that is newer than the page', () =>
 	Effect.gen(function* () {
 		const [booking] = few.bookings;
-		const { id: bookingId = '', roomId = '' } = booking ?? {};
+		const { id: bookingId = '', roomId = '', revision = 0 } = booking ?? {};
 		const { url, client } = yield* startDemo(few);
 		const session = yield* app.visit(url, { url: `/bookings/${bookingId}/edit` });
 		yield* session.answered;
@@ -291,7 +291,7 @@ test('a locked field goes out with the value of a refusal that is newer than the
 		const saved = yield* client.ChangeBooking({
 			bookingId,
 			roomId,
-			revision: 1,
+			revision,
 			changes: { code: 'BK-900' }
 		});
 		yield* session.click(app.button('Save'));
@@ -300,7 +300,7 @@ test('a locked field goes out with the value of a refusal that is newer than the
 		yield* session.click(app.button('Save'));
 		yield* session.progressed;
 		expect(session.inputs('ChangeBooking')).toMatchObject([
-			{ revision: 1, changes: { code: 'BK-901' } },
+			{ revision, changes: { code: 'BK-901' } },
 			{ revision: saved.reply.booking?.revision, changes: { code: 'BK-901' } }
 		]);
 	}).pipe(Effect.scoped, Effect.runPromise));

@@ -89,6 +89,7 @@ export class BookingOptions extends Domain.Query('BookingOptions', {
 export const HISTORY = {
 	BookingSubmitted: 'requested',
 	BookingChanged: 'changed',
+	BookingArrived: 'changed',
 	BookingConfirmed: 'confirmed',
 	BookingDeclined: 'declined',
 	BookingCanceled: 'canceled',
@@ -101,7 +102,7 @@ const BookingDetails = Schema.Struct({
 	history: Schema.Array(
 		Schema.Struct({
 			...Struct.omit(HistoryEntry.fields, ['title']),
-			event: Schema.Literals(Object.values(HISTORY))
+			event: Schema.Literals([...new Set(Object.values(HISTORY))])
 		})
 	)
 });

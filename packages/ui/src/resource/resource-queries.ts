@@ -14,7 +14,7 @@ import * as Stream from 'effect/Stream';
 import * as Struct from 'effect/Struct';
 import { Command, Query, UiSchema } from 'effect/ui';
 import * as Admin from '#repo/core';
-import { untilAnswered } from '../action/run.ts';
+import { untilAnswered, untilThere } from '../action/run.ts';
 import { once, onDemand } from '../on-demand.ts';
 import { Caller } from '../session/sessions.ts';
 
@@ -330,12 +330,16 @@ const buildQueries = <R extends Admin.AnyResource>(
 						});
 						if (Result.isFailure(input))
 							return Answer.Invalid({ inputs: Admin.refusedInputs(action, input.failure) });
+						const send = untilThere(
+							(values: typeof input.success, commandId) =>
+								untilAnswered(source.run(action, values as never, { commandId })),
+							(failure) =>
+								failure._tag === 'Rejected'
+									? Admin.sentAgainAfter(action, failure.rejection)
+									: undefined
+						);
 						const sent = yield* Effect.result(
-							whileSignedIn(
-								untilAnswered(
-									source.run(action, input.success as never, { commandId: attempt.commandId })
-								)
-							)
+							whileSignedIn(send(input.success, attempt.commandId))
 						);
 						if (sent._tag === 'Success') {
 							const at = yield* Clock.currentTimeMillis;

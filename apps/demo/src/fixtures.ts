@@ -79,6 +79,7 @@ const RARE_PERSON = '3';
 const RARE_BOOKINGS = [10, 200, 400];
 const MEMBERS = 3;
 const RECEPTION = 10;
+const REVISIONS = { requested: 1, confirmed: 2, declined: 2, canceled: 3 } as const;
 const STATUSES: BookingStatus[] = [
 	'confirmed',
 	'requested',
@@ -190,6 +191,7 @@ const bookingAt = (reference: number, index: number, count: number): Booking => 
 	const offset = index - Math.floor(count / 2);
 	const id = String(index + 1);
 	const start = reference + offset * HOUR - 15 * MINUTE;
+	const status = cycle(STATUSES, offset);
 	const person = RARE_BOOKINGS.includes(index)
 		? cycle(persons, Number(RARE_PERSON) - 1)
 		: cycle(frequentPersons, index);
@@ -200,10 +202,10 @@ const bookingAt = (reference: number, index: number, count: number): Booking => 
 		personId: person.id,
 		teamId: cycle(person.teamIds, index),
 		reason: cycle(REASONS, index),
-		status: cycle(STATUSES, offset),
+		status,
 		start,
 		end: start + cycle(DURATIONS, offset),
-		revision: 1
+		revision: REVISIONS[status]
 	};
 };
 

@@ -71,7 +71,7 @@ test('an action asks in a dialog, and one with a long text or a form in the side
 	expect(Admin.shapeLines(DemoAdmin, fieldTypes)).toEqual([]);
 });
 
-test('a form shows its fields, and an edited booking keeps its room', () => {
+test('the forms to create and to edit a booking ask the same', () => {
 	const fieldsOf = (on: Admin.AnyAction) => {
 		const screen = Admin.screenOf(DemoAdmin, Bookings, {
 			on,
@@ -82,7 +82,8 @@ test('a form shows its fields, and an edited booking keeps its room', () => {
 			? screen.fields.map(({ title, access, optional }) => [title, access, optional])
 			: [];
 	};
-	const others = [
+	const asked = [
+		['Room', 'open', false],
 		['Person', 'open', false],
 		['Team', 'open', false],
 		['Start', 'open', false],
@@ -90,8 +91,8 @@ test('a form shows its fields, and an edited booking keeps its room', () => {
 		['Code', 'open', true],
 		['Reason', 'open', true]
 	];
-	expect(fieldsOf(Create)).toEqual([['Room', 'open', false], ...others]);
-	expect(fieldsOf(Edit)).toEqual([['Room', 'readOnly', false], ...others]);
+	expect(fieldsOf(Create)).toEqual(asked);
+	expect(fieldsOf(Edit)).toEqual(asked);
 	expect(fieldsOf(Decline)).toEqual([['Reason', 'open', false]]);
 });
 

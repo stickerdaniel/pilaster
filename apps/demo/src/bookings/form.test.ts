@@ -149,7 +149,6 @@ test('a moved End stands on the page, in the list and in the history', () =>
 			yield* session.answered;
 			yield* session.click(button('Edit'));
 			yield* session.answered;
-			yield* session.expect(input('Room')).toHaveAttribute('readonly', '');
 			yield* session.type(input('End'), toInput(target.end + HOUR));
 			yield* session.type(input('Reason (optional)'), '');
 			yield* session.expect(shown('2 unsaved changes')).toExist();

@@ -83,7 +83,7 @@ export interface About {
 
 type Details<Rejection> = Exclude<keyof Rejection, '_tag' | keyof Cause.YieldableError>;
 
-interface Refusal<Rejection, Input extends string, S, Typed> {
+interface Refusal<Rejection, Input extends string, S, Typed, Given> {
 	readonly at?: readonly Input[] | { at(rejection: Rejection): readonly Input[] }['at'];
 	readonly text: { text(rejection: Rejection, about: About): string }['text'];
 	readonly each?: { each(rejection: Rejection): readonly Rejection[] }['each'];
@@ -91,6 +91,7 @@ interface Refusal<Rejection, Input extends string, S, Typed> {
 	readonly foreseen?: [Details<Rejection>] extends [never]
 		? { foreseen(typed: Typed): boolean }['foreseen']
 		: never;
+	readonly sendAgain?: { sendAgain(rejection: Rejection): Partial<Given> }['sendAgain'];
 }
 
 interface AnyRefusal {
@@ -99,6 +100,7 @@ interface AnyRefusal {
 	readonly each?: ((rejection: never) => readonly object[]) | undefined;
 	readonly current?: ((rejection: never) => object | null | undefined) | undefined;
 	readonly foreseen?: ((typed: never) => boolean) | undefined;
+	readonly sendAgain?: ((rejection: never) => object) | undefined;
 }
 
 type ReplyOf<C extends Command> = C['reply'] extends Schema.Constraint ? C['reply']['Type'] : void;
@@ -138,7 +140,8 @@ interface ActionOptions<
 			Extract<RejectionOf<C>, { readonly _tag: Tag }>,
 			AskedField<C, G>,
 			S,
-			Asked<C, G>
+			Asked<C, G>,
+			ValuesOf<C, keyof G>
 		>;
 	};
 }
@@ -464,6 +467,9 @@ export const problemsOf = (action: AnyAction, rejection: Rejected, about: Partia
 
 export const currentAfter = (action: AnyAction, rejection: Rejected) =>
 	action.refusals[rejection._tag]?.current?.(rejection as never);
+
+export const sentAgainAfter = (action: AnyAction, rejection: Rejected) =>
+	action.refusals[rejection._tag]?.sendAgain?.(rejection as never);
 
 export const foreseenIn = (action: AnyAction, typed: object) =>
 	Object.entries(action.refusals)

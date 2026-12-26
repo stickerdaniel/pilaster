@@ -222,7 +222,7 @@ test('a booking moves to free time and stays put when the time is taken', () =>
 	run(
 		Effect.gen(function* () {
 			const { client } = yield* startDemo(inRoom(bookingOf(manifest.B6.bookingId).roomId));
-			const { id, ...booking } = bookingOf(manifest.B6.bookingId);
+			const { id, revision, ...booking } = bookingOf(manifest.B6.bookingId);
 			const change = (
 				revision: number,
 				changes: { readonly start?: number; readonly end: number }
@@ -231,12 +231,13 @@ test('a booking moves to free time and stays put when the time is taken', () =>
 				(other) => other.roomId === booking.roomId && other.start > booking.start
 			) as Booking;
 
-			const { commits: atLeast } = yield* change(1, { end: manifest.B6.end });
+			const { commits: atLeast } = yield* change(revision, { end: manifest.B6.end });
 			expect(yield* client.BookingDetail.get(id, { atLeast })).toMatchObject({
-				end: manifest.B6.end,
-				status: 'confirmed'
+				booking: { end: manifest.B6.end, status: 'confirmed' }
 			});
-			const refused = yield* Effect.flip(change(2, { start: next.start, end: next.end }));
+			const refused = yield* Effect.flip(
+				change(revision + 1, { start: next.start, end: next.end })
+			);
 			expect(refused).toMatchObject({ _tag: 'RoomOccupied', start: next.start });
 			const list = yield* client.BookingList(everything, { atLeast });
 			expect(list.entries.find((row) => row.id === id)?.end).toBe(manifest.B6.end);
@@ -291,7 +292,7 @@ test('a status change is refused once another session has made it', () =>
 			const confirmed = yield* client.ConfirmBooking(first);
 			expect(
 				yield* client.BookingDetail.get(first.bookingId, { atLeast: confirmed })
-			).toMatchObject({ status: 'confirmed' });
+			).toMatchObject({ booking: { status: 'confirmed' } });
 			expect(yield* Effect.flip(client.ConfirmBooking(first))).toMatchObject({
 				_tag: 'StatusRefused',
 				status: 'confirmed'
@@ -313,7 +314,7 @@ test('a removed booking leaves the list and its open detail', () =>
 			const opened = yield* Latch.make();
 			const detail = yield* client.BookingDetail.watch('2').pipe(
 				Stream.tap(() => Latch.open(opened)),
-				Stream.map(({ state }) => state?.id ?? null),
+				Stream.map(({ state }) => (state && !state.removed ? state.booking.id : null)),
 				Stream.takeUntil((id) => id === null),
 				Stream.runCollect,
 				Effect.forkScoped

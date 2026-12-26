@@ -48,7 +48,15 @@ const namesFor = Effect.fn(function* (
 	});
 });
 
-const editedIn = ({ personId, teamId, start, end, code, reason }: Booking) => ({
+const inOrder = <E extends { readonly event: { readonly booking: Booking } }>(
+	entries: readonly E[]
+) => {
+	const byRevision = new Map(entries.map((entry) => [entry.event.booking.revision, entry]));
+	return [...byRevision].toSorted(([a], [b]) => b - a).map(([, entry]) => entry);
+};
+
+const editedIn = ({ roomId, personId, teamId, start, end, code, reason }: Booking) => ({
+	roomId,
 	personId,
 	teamId,
 	start,
@@ -157,7 +165,8 @@ export const QueriesLive = Layer.mergeAll(
 			const tables = yield* Tables;
 			const details = yield* BookingDetail;
 			return Effect.fn(function* ({ bookingId }) {
-				const { entries } = yield* details.list(bookingId, { order: 'desc' });
+				const { entries: log } = yield* details.list(bookingId, { order: 'desc' });
+				const entries = inOrder(log);
 				const [latest] = entries;
 				const asker = yield* CurrentPerson;
 				if (!latest || !sees(asker, latest.event.booking)) return null;
@@ -173,10 +182,10 @@ export const QueriesLive = Layer.mergeAll(
 					history: historyOf(entries, {
 						sees: ({ booking }) => sees(asker, booking),
 						valuesOf: ({ booking }) => editedIn(booking),
-						nameIn: ({ booking }, field) =>
-							({ personId: namesOf(booking).person, teamId: namesOf(booking).team })[
-								field as string
-							],
+						nameIn: ({ booking }, field) => {
+							const { room, person, team } = namesOf(booking);
+							return { roomId: room, personId: person, teamId: team }[field as string];
+						},
 						messageOf: (event) => (event._tag === 'BookingDeclined' ? event.message : null)
 					}).map(({ event, ...entry }) => ({ ...entry, event: HISTORY[event._tag] }))
 				};
