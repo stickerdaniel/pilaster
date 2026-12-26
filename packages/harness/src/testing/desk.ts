@@ -1,4 +1,4 @@
-import type { Description } from '#repo/core';
+import type { Description } from '#repo/core/internal';
 import type { Case, Described } from '../case.ts';
 
 type Screen = Extract<Description, { readonly _tag: 'Screen' }>;

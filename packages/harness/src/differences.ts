@@ -1,4 +1,4 @@
-import type { Description } from '#repo/core';
+import type { Description } from '#repo/core/internal';
 import { textOf, type Right } from './case.ts';
 
 export type Side = 'old' | 'new';

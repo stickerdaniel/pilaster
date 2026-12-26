@@ -1,5 +1,5 @@
 import type * as Context from 'effect/Context';
-import type { Right } from '#repo/core';
+import type { Right } from '#repo/core/internal';
 import { aggregateWith, type Setup } from './aggregate.ts';
 import { all } from './all.ts';
 import type { Actor } from './flat.ts';

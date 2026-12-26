@@ -14,7 +14,7 @@ import {
 	type RecordChecks,
 	type RecordSchema,
 	type ReferenceOf
-} from '#repo/core';
+} from '#repo/core/internal';
 import type { PartOf } from './flat.ts';
 import { fitOf } from './fit.ts';
 import { guardOf } from './guard.ts';

@@ -3,7 +3,7 @@ import * as FetchHttpClient from 'effect/http/FetchHttpClient';
 import * as Layer from 'effect/Layer';
 import type * as Scope from 'effect/Scope';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { countedBy, Period, type Tally } from '#repo/core';
+import { countedBy, Period, type Tally } from '#repo/core/internal';
 import { actAs } from './acting.ts';
 import type { Booking } from './booking.ts';
 import { bookings, BookingSource } from './bookings/reads.ts';

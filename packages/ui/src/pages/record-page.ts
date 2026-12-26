@@ -27,8 +27,14 @@ import {
 	sectionsOn,
 	type AnyAction,
 	type HistoryEntry
-} from '#repo/core';
-import { bindField, fieldTypes, initialsOf, pastTime, type AnyBoundField } from '#repo/fields';
+} from '#repo/core/internal';
+import {
+	bindField,
+	fieldTypes,
+	initialsOf,
+	pastTime,
+	type AnyBoundField
+} from '#repo/fields/internal';
 import { changesAfter, readAt } from '../action/changes.ts';
 import { ArriveAtPlace, FocusIfLost } from '../focus.ts';
 import { refusalIn } from '../resource/resource-queries.ts';

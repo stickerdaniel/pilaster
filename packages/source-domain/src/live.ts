@@ -19,7 +19,7 @@ import {
 	textsOf,
 	wordsOf,
 	type AnyResource
-} from '#repo/core';
+} from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
 import { historyOf } from './history.ts';
 import { offersOf, referencesOf, type AnyEvent, type Listed } from './origin.ts';

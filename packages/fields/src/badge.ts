@@ -1,5 +1,5 @@
 import { Badge, Skeleton } from '#repo/components';
-import { labelOf } from '#repo/core';
+import { labelOf } from '#repo/core/internal';
 import { choice } from './choice.ts';
 import type { FieldType } from './type.ts';
 

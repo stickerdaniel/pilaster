@@ -28,7 +28,7 @@ import {
 	type RecordSchema,
 	type Right,
 	type Rule
-} from '#repo/core';
+} from '#repo/core/internal';
 import {
 	changesOf,
 	filledIn,

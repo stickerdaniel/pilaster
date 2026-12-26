@@ -6,7 +6,7 @@ import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import { expect, test } from 'vitest';
-import * as Admin from '#repo/core';
+import * as Admin from '#repo/core/internal';
 import { connect } from './connect.ts';
 import type { MappingOf } from './source.ts';
 

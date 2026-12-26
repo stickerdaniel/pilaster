@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 import * as Equal from 'effect/Equal';
-import { pathsOf, spread, unfitIn, type RecordChecks } from '#repo/core';
+import { pathsOf, spread, unfitIn, type RecordChecks } from '#repo/core/internal';
 import { RecordUnfit } from './refusals.ts';
 import { withheldFrom, type AnyRecord, type AnySighted } from './sight.ts';
 

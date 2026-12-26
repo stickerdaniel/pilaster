@@ -1,7 +1,7 @@
 import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import * as Schema from 'effect/Schema';
 import { expect, test } from 'vitest';
-import * as Admin from './index.ts';
+import * as Admin from './internal.ts';
 import { command, Loans, MayEnter, reads } from './testing/loans.ts';
 
 class MayWaive extends RpcMiddleware.Service<MayWaive>()('Test/MayWaive') {}

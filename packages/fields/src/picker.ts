@@ -5,7 +5,7 @@ import * as Schema from 'effect/Schema';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Combobox } from '#repo/components';
-import { languageOf } from '#repo/core';
+import { languageOf } from '#repo/core/internal';
 import { Choice, Follows, isRefused, ReadChoices } from './choices.ts';
 import { initialsOf } from './initials.ts';
 import { Language, NONE } from './parts.ts';

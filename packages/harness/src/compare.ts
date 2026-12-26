@@ -1,7 +1,7 @@
 import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import * as SchemaIssue from 'effect/SchemaIssue';
-import type { Description } from '#repo/core';
+import type { Description } from '#repo/core/internal';
 import { Case, covers, Described, Explanation, keyOf, Listed, textOf, type Right } from './case.ts';
 import { differencesBetween, type Difference, type Side } from './differences.ts';
 

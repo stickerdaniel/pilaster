@@ -2,7 +2,7 @@ import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import { expect, test } from 'vitest';
 import { fieldOf } from './field.ts';
-import * as Admin from './index.ts';
+import * as Admin from './internal.ts';
 import { command, MayEnter } from './testing/loans.ts';
 
 test('a choice has its labels wherever the schema stands in another', () => {

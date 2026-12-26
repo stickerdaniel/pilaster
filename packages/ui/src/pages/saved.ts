@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { availableAfter, mergedInto, type AnyResource } from '#repo/core';
+import { availableAfter, mergedInto, type AnyResource } from '#repo/core/internal';
 import type { AnyRow } from './kit.ts';
 
 export const SavedChange = Schema.Struct({

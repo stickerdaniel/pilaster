@@ -13,8 +13,8 @@ import {
 	type AnyAction,
 	type Access as AccessTo,
 	type Input
-} from '#repo/core';
-import { chooseOne, type AnyBoundField } from '#repo/fields';
+} from '#repo/core/internal';
+import { chooseOne, type AnyBoundField } from '#repo/fields/internal';
 import { eachText, valuesOf, type Kit, type State, type Values } from './kit.ts';
 
 export type Drafts = Readonly<Record<string, string>>;

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import * as Admin from './index.ts';
+import * as Admin from './internal.ts';
 import { Items, Lending, Loans } from './testing/loans.ts';
 
 const staff = { staff: true };

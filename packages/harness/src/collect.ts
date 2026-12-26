@@ -25,7 +25,7 @@ import {
 	type RecordOf,
 	type ScreenCase,
 	type Source
-} from '#repo/core';
+} from '#repo/core/internal';
 import type { Case, Described } from './case.ts';
 import {
 	answered,

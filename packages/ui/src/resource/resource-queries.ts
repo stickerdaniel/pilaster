@@ -14,7 +14,7 @@ import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import * as Struct from 'effect/Struct';
 import { Command, Query, UiSchema } from 'effect/ui';
-import * as Admin from '#repo/core';
+import * as Admin from '#repo/core/internal';
 import { untilAnswered, untilThere } from '../action/run.ts';
 import { once, onDemand } from '../on-demand.ts';
 import { Caller } from '../session/sessions.ts';

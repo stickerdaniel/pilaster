@@ -18,7 +18,7 @@ import {
 	type RejectionsOf,
 	type Right,
 	type SourceOf
-} from '#repo/core';
+} from '#repo/core/internal';
 import { sourceOf, type Fits, type MappingOf } from './source.ts';
 
 interface Receipt {

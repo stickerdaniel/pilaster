@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 import { expect, test, vi } from 'vitest';
-import type { Description } from '#repo/core';
+import type { Description } from '#repo/core/internal';
 import { compare, type Described } from '#repo/harness';
 import { demoCases, justMember, justOffice } from './testing/cases.ts';
 

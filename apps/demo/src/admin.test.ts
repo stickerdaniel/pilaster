@@ -3,7 +3,7 @@ import * as Option from 'effect/Option';
 import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import { expect, test } from 'vitest';
-import * as Admin from '#repo/core';
+import * as Admin from '#repo/core/internal';
 import { fieldTypes } from '#repo/fields';
 import { DemoAdmin } from './admin.ts';
 import type { Booking } from './booking.ts';

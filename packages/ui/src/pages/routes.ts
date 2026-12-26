@@ -12,7 +12,7 @@ import {
 	type AddressFields,
 	type AnyPanel,
 	type AnyResource
-} from '#repo/core';
+} from '#repo/core/internal';
 import { once, onDemand } from '../on-demand.ts';
 
 type ListRoutes<Rs extends readonly AnyResource[]> = {

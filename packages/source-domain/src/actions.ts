@@ -1,5 +1,5 @@
 import type * as Schema from 'effect/Schema';
-import * as Admin from '#repo/core';
+import * as Admin from '#repo/core/internal';
 import {
 	FieldClosed,
 	RecordArchived,

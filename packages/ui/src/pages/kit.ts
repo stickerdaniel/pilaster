@@ -28,8 +28,8 @@ import {
 	type Right,
 	type Row,
 	type Shape
-} from '#repo/core';
-import type { AnyBoundField, bindFields, FieldTypes } from '#repo/fields';
+} from '#repo/core/internal';
+import type { AnyBoundField, bindFields, FieldTypes } from '#repo/fields/internal';
 import { queriesOf } from '../resource/resource-queries.ts';
 import { pathOf, routeTo, type AnyRoutes } from './routes.ts';
 

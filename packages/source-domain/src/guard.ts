@@ -1,7 +1,7 @@
 import * as Effect from 'effect/Effect';
 import * as Equal from 'effect/Equal';
 import * as Struct from 'effect/Struct';
-import { mergedInto } from '#repo/core';
+import { mergedInto } from '#repo/core/internal';
 import { initialsOf, unsetIn } from './flat.ts';
 import { FieldClosed } from './refusals.ts';
 import { closedAmong, withheldFrom, type AnyRecord, type AnySighted } from './sight.ts';

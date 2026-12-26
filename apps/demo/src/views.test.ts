@@ -7,7 +7,7 @@ import { Html } from 'effect/ui/html';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { expect, test, vi } from 'vitest';
-import { PageEvents, queriesOf, RecordProps } from '#repo/ui';
+import { PageEvents, queriesOf, RecordProps } from '#repo/ui/internal';
 import { Bookings } from './bookings/Bookings.ts';
 import { generateFixtures } from './fixtures.ts';
 import { pagesWith } from './pages.ts';

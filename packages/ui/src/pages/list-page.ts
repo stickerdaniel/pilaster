@@ -23,7 +23,7 @@ import {
 	type Address,
 	type AnyResource,
 	type AvailableAlone
-} from '#repo/core';
+} from '#repo/core/internal';
 import { changesAfter } from '../action/changes.ts';
 import { FocusIfLost } from '../focus.ts';
 import { refusalIn } from '../resource/resource-queries.ts';

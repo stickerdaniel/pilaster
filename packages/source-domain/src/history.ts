@@ -1,5 +1,5 @@
 import * as DateTime from 'effect/DateTime';
-import type { HistoryEntry } from '#repo/core';
+import type { HistoryEntry } from '#repo/core/internal';
 import type { Cell } from './paging.ts';
 
 interface Recorded<Event> {

@@ -5,7 +5,7 @@ import * as Layer from 'effect/Layer';
 import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import * as References from 'effect/References';
 import * as Schema from 'effect/Schema';
-import * as Admin from '#repo/core';
+import * as Admin from '#repo/core/internal';
 import {
 	connect,
 	FieldClosed,

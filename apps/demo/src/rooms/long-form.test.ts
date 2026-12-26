@@ -3,7 +3,7 @@ import type * as Scope from 'effect/Scope';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { expect, test, vi } from 'vitest';
-import { screenOf } from '#repo/core';
+import { screenOf } from '#repo/core/internal';
 import { DemoAdmin } from '../admin.ts';
 import { personWith } from '../ChoosePerson.ts';
 import { generateFixtures } from '../fixtures.ts';

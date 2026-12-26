@@ -1,7 +1,7 @@
 import * as Effect from 'effect/Effect';
 import { Locator } from 'effect/ui/testing';
 import { expect, test, vi } from 'vitest';
-import { actionsOf, currentAfter, problemsOf } from '#repo/core';
+import { actionsOf, currentAfter, problemsOf } from '#repo/core/internal';
 import { FieldClosed } from '#repo/source-domain';
 import { surface } from './testing/app.ts';
 import { GUEST, Orders } from './testing/board.ts';

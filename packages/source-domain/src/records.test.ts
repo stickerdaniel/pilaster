@@ -9,7 +9,7 @@ import * as Schema from 'effect/Schema';
 import type * as Scope from 'effect/Scope';
 import * as Stream from 'effect/Stream';
 import { expect, test } from 'vitest';
-import { countedBy, type RecordSchema } from '#repo/core';
+import { countedBy, type RecordSchema } from '#repo/core/internal';
 import { RecordStore, type Table, type TableShape, type Write } from './store.ts';
 import {
 	Asker,

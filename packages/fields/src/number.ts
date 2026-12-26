@@ -1,5 +1,5 @@
 import { ClippedText } from '#repo/components';
-import type { Field } from '#repo/core';
+import type { Field } from '#repo/core/internal';
 import { LineInput, TextSkeleton } from './parts.ts';
 import type { FieldType } from './type.ts';
 

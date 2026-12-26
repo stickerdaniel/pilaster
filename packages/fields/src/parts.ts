@@ -1,7 +1,7 @@
 import * as Schema from 'effect/Schema';
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
-import { withArticle, type Field } from '#repo/core';
+import { withArticle, type Field } from '#repo/core/internal';
 import {
 	cn,
 	Field as FieldBox,

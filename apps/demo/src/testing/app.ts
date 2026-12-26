@@ -12,7 +12,7 @@ import * as TestClock from 'effect/testing/TestClock';
 import { Query, Router, type Route } from 'effect/ui';
 import { HtmlLocator, HtmlPlay } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
-import { SessionGate, sessionNow, Sessions, SignIn, type SignInTexts } from '#repo/ui';
+import { SessionGate, sessionNow, Sessions, SignIn, type SignInTexts } from '#repo/ui/internal';
 import { SessionEnded, tokenOf } from '../acting.ts';
 import { ChoosePerson } from '../ChoosePerson.ts';
 import { ApiUrl } from '../connection.ts';

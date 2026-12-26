@@ -5,7 +5,7 @@ import * as Schema from 'effect/Schema';
 import type * as Ui from 'effect/ui';
 import type * as UiHtml from 'effect/ui/html';
 import { expect, test, vi } from 'vitest';
-import type * as Admin from '#repo/core';
+import type * as Admin from '#repo/core/internal';
 import { fieldTypes } from '#repo/fields';
 import { pagesOf } from '#repo/ui';
 import { DemoAdmin } from './admin.ts';
@@ -44,7 +44,7 @@ const loadCounted = async () => {
 		);
 		return { ...real, Html: { ...real.Html, component } };
 	});
-	vi.doMock('#repo/core', async (load) => {
+	vi.doMock('#repo/core/internal', async (load) => {
 		const real = await load<typeof Admin>();
 		return {
 			...real,

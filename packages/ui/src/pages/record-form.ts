@@ -21,8 +21,8 @@ import {
 	withArticle,
 	type AnyAction,
 	type Section
-} from '#repo/core';
-import { fitted, followersOf, ReadChoices, type Choices } from '#repo/fields';
+} from '#repo/core/internal';
+import { fitted, followersOf, ReadChoices, type Choices } from '#repo/fields/internal';
 import { Run } from '../action/run.ts';
 import { Surface } from '../action/surface.ts';
 import { ArriveAtPlace, FocusFirstInput, FocusInput } from '../focus.ts';

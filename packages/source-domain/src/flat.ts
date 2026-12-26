@@ -17,7 +17,7 @@ import {
 	type Mistake,
 	type RecordSchema,
 	type TextsOf
-} from '#repo/core';
+} from '#repo/core/internal';
 
 const KEPT = {
 	revision: Schema.Int,
