@@ -24,6 +24,12 @@ export default defineConfig({
 			}
 		},
 		{ name: 'firefox', use: { browserName: 'firefox' } },
-		{ name: 'webkit', use: { browserName: 'webkit' } }
+		{
+			name: 'webkit',
+			use: {
+				browserName: 'webkit',
+				launchOptions: { env: { ...process.env, WEBKIT_SKIA_ENABLE_CPU_RENDERING: '1' } }
+			}
+		}
 	]
 });
