@@ -171,6 +171,39 @@ test('a long text in the history is shortened, and one button shows it in full a
 		})
 	));
 
+test('a long history starts with its newest entries, and one button shows all and back', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client } = yield* startDemo(few);
+			const change = (capacity: number) =>
+				client.ChangeRoom({ roomId: quiet.id, changes: { capacity } });
+			const open = Effect.fn(function* () {
+				const session = yield* visit(url, { url: pageOf(quiet) });
+				yield* session.answered;
+				const entries = () =>
+					session.root
+						.all(Locator.inside(Locator.tag('section'), Locator.tag('li')))
+						.map((entry) => /changed to \d+|Added/.exec(Locator.textOf(entry))?.[0]);
+				return { session, entries };
+			});
+			const all = HtmlLocator.role('button', { name: /^Show all \d+ entries$/ });
+			yield* Effect.forEach([21, 22, 23], change);
+			const short = yield* open();
+			expect(short.entries()).toEqual(['changed to 23', 'changed to 22', 'changed to 21', 'Added']);
+			yield* short.session.expect(all).toBeAbsent();
+			yield* change(24);
+			const { session, entries } = yield* open();
+			const newest = ['changed to 24', 'changed to 23', 'changed to 22'];
+			expect(entries()).toEqual(newest);
+			yield* session.click(all);
+			expect(entries()).toEqual([...newest, 'changed to 21', 'Added']);
+			const fewer = HtmlLocator.role('button', { name: 'Show fewer entries' });
+			yield* session.expect(fewer).toHaveAttribute('aria-expanded', 'true');
+			yield* session.click(fewer);
+			expect(entries()).toEqual(newest);
+		})
+	));
+
 test('a blocked action stays in menu and page with its reason, and does not open', () =>
 	run(
 		Effect.gen(function* () {

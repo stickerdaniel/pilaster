@@ -28,6 +28,7 @@ import { applySaved, SavedChange } from './saved.ts';
 const RecordMessage = UiSchema.TaggedEnum({
 	ClickedAction: { action: Schema.String, row: AnyRow },
 	ToggledEntry: { entry: Schema.Int },
+	ToggledHistory: {},
 	Landed: {}
 });
 type RecordMessage = typeof RecordMessage.Type;
@@ -41,6 +42,9 @@ export const RecordProps = Schema.Struct({
 	landings: Schema.Int,
 	person: Schema.String
 });
+
+const RecordModel = Schema.Struct({ opened: Schema.Array(Schema.Int), whole: Schema.Boolean });
+type RecordModel = typeof RecordModel.Type;
 
 const Moment = Schema.Number.annotate({ admin: { kind: 'dateTime', as: 'ago' } });
 const [created, updated] = (['created', 'updated'] as const).map((id) =>
@@ -66,6 +70,7 @@ const fieldRow = (h: H, title: string, wide: boolean, value: Contents[number]) =
 		);
 
 const SHOWN = 60;
+const NEWEST = 3;
 
 const shortened = (text: string) => {
 	if (text.length <= SHOWN + 20) return text;
@@ -217,9 +222,11 @@ export const recordPageOf = (kit: Kit) => {
 		{ history }: AnyFound,
 		viewer: string,
 		now: number,
-		opened: readonly number[]
+		{ opened, whole }: RecordModel
 	) => {
 		const mayHide = kit.mayHide(viewer);
+		const isLong = hasLists && history.length > NEWEST + 1;
+		const entries = isLong && !whole ? history.slice(0, NEWEST) : history;
 		return h.section
 			.class(cn('flex min-w-0 flex-col gap-3', hasLists && 'max-[1099px]:order-last'))
 			.attr('aria-labelledby', h.id('history'))
@@ -234,7 +241,7 @@ export const recordPageOf = (kit: Kit) => {
 							.children(String(history.length))
 					),
 				h.ol.class('flex flex-col').children(
-					history.map((each, index) => {
+					entries.map((each, index) => {
 						const entry = history.length - index;
 						const changes = each.changes.filter(({ field }) => !mayHide(field));
 						return h.li
@@ -247,7 +254,16 @@ export const recordPageOf = (kit: Kit) => {
 								entryOf(h, { ...each, changes }, { entry, opened: opened.includes(entry), now })
 							);
 					})
-				)
+				),
+				isLong &&
+					Button(h, {
+						variant: 'outline',
+						size: 'sm',
+						class: 'self-start',
+						onPress: RecordMessage.ToggledHistory()
+					})
+						.attr('aria-expanded', whole ? 'true' : 'false')
+						.children(whole ? 'Show fewer entries' : `Show all ${history.length} entries`)
 			);
 	};
 
@@ -358,7 +374,7 @@ export const recordPageOf = (kit: Kit) => {
 	return Html.component({
 		name: `${resourceName}Record`,
 		props: RecordProps,
-		model: Schema.Struct({ opened: Schema.Array(Schema.Int) }),
+		model: RecordModel,
 		message: RecordMessage,
 		events: PageEvents,
 		slots: ['links', 'lists'],
@@ -369,7 +385,7 @@ export const recordPageOf = (kit: Kit) => {
 			}
 		}
 	}).make({
-		init: () => ({ opened: [] }),
+		init: () => ({ opened: [], whole: false }),
 		onPropsChange: ({ landings }, previous) =>
 			landings === previous.landings ? undefined : RecordMessage.Landed(),
 		update: {
@@ -384,6 +400,7 @@ export const recordPageOf = (kit: Kit) => {
 					opened: (opened) =>
 						opened.includes(entry) ? opened.filter((each) => each !== entry) : [...opened, entry]
 				}),
+			ToggledHistory: ($) => $.evolve({ whole: (whole) => !whole }),
 			Landed: ($) => $.run(FocusIfLost.make({ ref: Heading }).pipe(Command.asNoop))
 		},
 		head: ({ props: { person }, queries: { found } }) => [
@@ -394,7 +411,7 @@ export const recordPageOf = (kit: Kit) => {
 						: kit.one)
 			)
 		],
-		view: (h, { opened }) => {
+		view: (h, model) => {
 			const { id, covered, person } = h.props;
 			const result = h.queries.found;
 			const refusal = refusalIn(result);
@@ -455,10 +472,7 @@ export const recordPageOf = (kit: Kit) => {
 							)
 						)
 						.attr('inert', covered ? '' : undefined)
-						.children(
-							!removed && actionsOf(h, current),
-							historyOf(h, current, person, now, opened)
-						),
+						.children(!removed && actionsOf(h, current), historyOf(h, current, person, now, model)),
 					hasLists &&
 						h.div
 							.class('contents min-[1100px]:*:mb-8')
