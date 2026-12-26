@@ -34,7 +34,9 @@ export const GoTo = focusOn('GoTo', (element) => {
 });
 
 export const FocusFirstInput = focusOn('FocusFirstInput', (element) =>
-	element.querySelector<HTMLElement>('button, input, textarea')
+	element.querySelector<HTMLElement>(
+		':is(button, input, textarea, [role=textbox]):not([role=toolbar] *, [hidden])'
+	)
 );
 
 export const FocusInput = Command.make(

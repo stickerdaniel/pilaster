@@ -179,6 +179,76 @@
 	transition-duration: var(--default-transition-duration);
 }
 
+@utility formatted {
+	overflow-wrap: anywhere;
+
+	& * + :is(p, ul, ol, pre, blockquote, table, hr) {
+		margin-top: 0.75rem;
+	}
+	& * + :is(h2, h3, h4, h5, h6) {
+		margin-top: 1.25rem;
+	}
+	& :is(h2, h3, h4, h5, h6) + * {
+		margin-top: 0.375rem;
+	}
+	& li + li,
+	& li > p + :is(ul, ol) {
+		margin-top: 3px;
+	}
+	& :is(h2, h3, h4, h5, h6, strong, th) {
+		font-weight: 600;
+	}
+	& h2 {
+		font-size: 1.125em;
+	}
+	& :is(ul, ol) {
+		padding-left: 1.25rem;
+	}
+	& ul {
+		list-style: disc;
+	}
+	& ol {
+		list-style: decimal;
+	}
+	& li::marker {
+		color: var(--muted-foreground);
+	}
+	& a {
+		font-weight: 500;
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+	& blockquote {
+		border-left: 2px solid var(--border);
+		padding-left: 0.75rem;
+	}
+	& :is(code, pre) {
+		border-radius: var(--radius-sm);
+		background: var(--muted);
+		font-family: var(--font-mono);
+		font-size: 0.9em;
+	}
+	& code {
+		padding: 0.1em 0.3em;
+	}
+	& pre {
+		padding: 0.5rem 0.75rem;
+		white-space: pre-wrap;
+	}
+	& pre code {
+		padding: 0;
+		font-size: 1em;
+	}
+	& :is(th, td) {
+		border: 1px solid var(--border);
+		padding: 0.25rem 0.5rem;
+		text-align: left;
+	}
+	& input {
+		margin-right: 0.375rem;
+	}
+}
+
 @layer base {
 	* {
 		@apply border-border outline-ring/50;

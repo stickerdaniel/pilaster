@@ -17,7 +17,8 @@ import {
 	type FieldOf,
 	type FieldOutline,
 	type Mistake,
-	type RecordOf
+	type RecordOf,
+	type Size
 } from '#repo/core';
 import type { Remedy } from '#repo/components';
 import type { ReadChoices } from './choices.ts';
@@ -59,6 +60,7 @@ interface Entry<Msg> extends Note {
 type Drafts = Readonly<Record<string, string>>;
 
 interface BoundField<Value> extends Field {
+	readonly size: Size;
 	readonly width: number;
 	readonly wholeRow: boolean;
 	readonly empty: string;
@@ -168,6 +170,7 @@ export const bindField = <Value>(
 		shownOf({ value: value as Plain<Value>, label: field.relation ? String(value) : '' });
 	return {
 		...field,
+		size: type.size,
 		width: type.width ?? USUAL_WIDTH,
 		wholeRow: type.wholeRow ?? type.size !== 'short',
 		empty: !isEmpty(field.initial)

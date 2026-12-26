@@ -22,6 +22,8 @@ const BOOK = {
 	title: 'The harbour at night',
 	summary:
 		'A keeper counts the ships that never land.\nEach chapter follows one of them for a single night, until the last one comes home.',
+	review:
+		'## A quiet book\n\nRead it **at night**:\n\n- one chapter a day\n- with [the map](https://example.com/map)\n\nThe last page explains the first one.',
 	pages: 1240,
 	reserved: true,
 	cover: 'paperback',

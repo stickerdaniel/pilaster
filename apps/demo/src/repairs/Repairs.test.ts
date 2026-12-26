@@ -38,6 +38,11 @@ const choose = (session: Session, label: string, option: string) =>
 		session.click(HtmlLocator.role('combobox', { name: label })),
 		session.click(HtmlLocator.role('option', { name: option }))
 	);
+const describe = (session: Session, text: string) =>
+	Effect.andThen(
+		session.click(button('Show Markdown')),
+		session.type(input('Description (optional)'), text)
+	);
 const save = (session: Session) => Effect.andThen(session.click(button('Save')), session.answered);
 const hrefs = (session: Session) =>
 	session.root
@@ -70,7 +75,7 @@ test('one flat schema gives a list, a form, a page with its history and an archi
 			yield* session.type(input('Title'), 'Blinds torn');
 			yield* choose(session, 'Room', 'Amber Lab');
 			yield* session.type(due, '2027-01-05');
-			yield* session.type(input('Description (optional)'), 'The left one.');
+			yield* describe(session, 'The left one.');
 			yield* session.click(button('Create repair'));
 			yield* session.answered;
 			yield* session.expect(surface).toBeAbsent();
@@ -228,7 +233,7 @@ test('a second save of the same fields is refused, keeps the input, and one clic
 			yield* b.type(cost, '400');
 			yield* choose(b, 'Room', 'Dune Lab');
 			yield* b.type(due, '2027-03-01');
-			yield* b.type(input('Description (optional)'), 'Bring a ladder.');
+			yield* describe(b, 'Bring a ladder.');
 			yield* save(a);
 			yield* save(b);
 			const by = nameOf('4');

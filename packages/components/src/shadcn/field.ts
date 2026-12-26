@@ -22,6 +22,7 @@ interface FieldOptions<Msg> extends Notes<Msg> {
 	readonly left?: number | undefined;
 }
 
+export const labelOf = (id: string) => `${id}-label`;
 export const noteOf = (id: string) => `${id}-note`;
 export const leftOf = (id: string) => `${id}-left`;
 
@@ -62,13 +63,13 @@ export const Field = <Msg, R = never>(
 	...control: View.Children<Msg, R>
 ) =>
 	h.div
-		.class('flex min-w-0 flex-col gap-3')
+		.class('relative flex min-w-0 flex-col gap-3')
 		.attr('data-slot', 'field')
 		.children(
 			h.div.class('flex items-baseline justify-between gap-3').children(
 				h.label
 					.class('w-fit text-sm leading-snug font-medium')
-					.attr('for', notes.id)
+					.attrs({ id: labelOf(notes.id), for: notes.id })
 					.children(
 						label,
 						optional === true &&
@@ -78,7 +79,9 @@ export const Field = <Msg, R = never>(
 					h.span
 						.class('shrink-0 text-xs text-muted-foreground tabular-nums')
 						.id(leftOf(notes.id))
-						.children(`${left} ${left === 1 ? 'character' : 'characters'} left`)
+						.children(
+							`${Math.abs(left)} ${Math.abs(left) === 1 ? 'character' : 'characters'} ${left < 0 ? 'too many' : 'left'}`
+						)
 			),
 			...control,
 			FieldNotes(h, notes)
