@@ -60,7 +60,7 @@ export const listSection = <Msg, R>(
 				Button(h, {
 					variant: 'ghost',
 					size: 'sm',
-					class: '-ml-2 gap-1.5 px-2 text-lg font-semibold',
+					class: '-ml-2 scroll-mt-4 gap-1.5 px-2 text-lg font-semibold',
 					onPress: onToggle
 				})
 					.ref(ListHeading.at(name))

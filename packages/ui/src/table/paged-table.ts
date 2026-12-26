@@ -249,7 +249,7 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 				})
 			),
 		options.filters,
-		h.div.class('ml-auto flex flex-wrap items-center justify-end gap-4').children(
+		h.div.class('ml-auto flex flex-wrap items-center justify-end gap-4 empty:hidden').children(
 			options.notice !== '' &&
 				h.p
 					.class('flex items-center gap-2 text-sm text-pretty')

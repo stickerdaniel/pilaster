@@ -17,7 +17,7 @@ vi.setConfig({ testTimeout: 60_000 });
 
 const OFFICE = '1';
 const RECEPTION = '10';
-const BOOKING_READS = ['BookingPage', 'BookingCount', 'BookingLastPage'];
+const BOOKING_READS = ['BookingPage', 'BookingCount', 'BookingLastPage', 'BookingActions'];
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
