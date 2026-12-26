@@ -140,6 +140,7 @@ export {
 	type RightPair,
 	type RightsOf
 } from './right.ts';
+export { grouped, isInUse, sectionsOn, type Section, type Sections } from './sections.ts';
 export { printShapeLines, shapeFor, shapeLines, shapeOf, type Shape } from './shape.ts';
 export {
 	HistoryEntry,

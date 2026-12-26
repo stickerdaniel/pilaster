@@ -6,20 +6,21 @@ import * as Stream from 'effect/Stream';
 import { Command, Head, Router, Subscription, UiSchema } from 'effect/ui';
 import { Html, HtmlHead } from 'effect/ui/html';
 import { Table2Icon, Toaster, ToastProvider, type IconData } from '#repo/components';
+import type { AnyAction } from '#repo/core';
 import { initialsOf } from '#repo/fields';
-import { GoTo } from '../focus.ts';
+import { changesAfter } from '../action/changes.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 import { SignedInApp, SignOut } from '../session/gate.ts';
 import { Shell } from '../shell.ts';
 import { AvailableResult, FoundResult, type currentOf } from './current.ts';
 import { AnyRow, surfaceTitle, type Entry, type Kit, type PageEvents } from './kit.ts';
-import { ListHeading, type listPageOf } from './list-page.ts';
+import type { listPageOf } from './list-page.ts';
 import { navigationOf, opensForm, recordIn, resourceIn } from './navigation.ts';
 import type { recordFormOf } from './record-form.ts';
-import { KeepFolded, listLinks, listSection } from './record-lists.ts';
+import { KeepFolded, listId, listSection } from './record-lists.ts';
 import type { recordPageOf } from './record-page.ts';
 import { routeTo, RouteValue, SIGN_OUT, spotOf, type AnyRoutes } from './routes.ts';
-import { SavedChange } from './saved.ts';
+import { applySaved, SavedChange } from './saved.ts';
 
 export interface Pages extends ReturnType<typeof listPageOf> {
 	readonly kit: Kit;
@@ -113,7 +114,6 @@ export const appOf = (
 		},
 		OpenedForm: { route: RouteValue, opener: Schema.String },
 		ToggledList: { list: Schema.String },
-		PickedList: { list: Schema.String },
 		AllowedForm: {},
 		RefusedForm: {},
 		SavedAction: { change: Schema.NullOr(SavedChange) },
@@ -193,6 +193,14 @@ export const appOf = (
 		return record && Option.getOrNull(AsyncResult.value(record.result));
 	};
 
+	const currentAt = (model: AppModel, route: RouteValue) => {
+		const [read, found] = [recordAt(model, route), foundAt(model, route)];
+		const resource = pagesAt(route)?.kit.resource;
+		if (!read || !found || !resource) return found;
+		const saved = model.saved.filter((change) => change.resource === resource.resourceName);
+		return applySaved(resource, found, changesAfter(saved, read.result)) ?? found;
+	};
+
 	const listBefore = (resource: string, lists: AppModel['lists']) =>
 		lists[resource] ?? navigation.listOf(resource);
 
@@ -204,6 +212,14 @@ export const appOf = (
 	const aloneOf = (model: AppModel, resource: string | undefined) => {
 		const available = availableOf(model, resource);
 		return available && Option.getOrNull(AsyncResult.value(available.result));
+	};
+
+	const formAheadOf = (model: AppModel) => {
+		const kit = pagesAt(model.page)?.kit;
+		const found = foundAt(model, model.page);
+		const alone = recordIn(model.page) ? null : aloneOf(model, resourceIn(model.page));
+		const offer = found ? kit?.updateOffer(found.available) : alone && kit?.createOffer(alone);
+		return kit && offer && offer.reason === undefined ? { kit, action: offer.action } : undefined;
 	};
 
 	const verdictOn = (model: AppModel, route: RouteValue): 'allowed' | 'refused' | undefined => {
@@ -242,7 +258,7 @@ export const appOf = (
 		const kit = pagesAt(route)?.kit;
 		if (!kit || !opensForm(route)) return null;
 		if (spotOf(route)?.screen === 'new') return `New ${kit.noun.one}`;
-		const found = foundAt(model, route);
+		const found = currentAt(model, route);
 		return found && kit.update && !found.removed
 			? surfaceTitle(kit.update, kit, kit.titleOf(found, person))
 			: null;
@@ -253,7 +269,7 @@ export const appOf = (
 		const kit = pagesAt(page)?.kit;
 		if (!kit) return 'Page not found';
 		if (recordIn(page) === undefined) return kit.title;
-		const found = foundAt(model, page);
+		const found = currentAt(model, page);
 		return found ? kit.titleOf(found, person) : kit.one;
 	};
 
@@ -267,7 +283,7 @@ export const appOf = (
 		if (!pages) return [];
 		return id === undefined
 			? [Router.page(pages.ListAhead, { ...blank, route, available: null })]
-			: [Router.page(pages.RecordPage, { ...blank, id, covered: false })];
+			: [Router.page(pages.RecordPage, { ...blank, id, lists: [], covered: false })];
 	};
 
 	return Html.component({
@@ -351,8 +367,6 @@ export const appOf = (
 					KeepFolded.make({ lists }).pipe(Command.asNoop)
 				);
 			},
-			PickedList: ($, { list }) =>
-				$.run(GoTo.make({ ref: ListHeading.at(list) }).pipe(Command.asNoop)),
 			AllowedForm: ($) => $.set({ ...$.model, form: { ...$.model.form, held: true } }),
 			RefusedForm: ($) => $.run(replaceWith($.model.page)),
 			SavedAction: ($, { change }) =>
@@ -404,6 +418,7 @@ export const appOf = (
 			const verdict = !next && !form.held && !form.closing && verdictOn(model, place.route);
 			const found = foundAt(model, place.route);
 			const spot = recordIn(place.route);
+			const ahead = formAheadOf(model);
 			return [
 				Router.subscription(routes, (next ?? place).route, (route, { action, index }) =>
 					AppMessage.ChangedRoute({ place: { route, index }, popped: action === 'pop' })
@@ -418,6 +433,10 @@ export const appOf = (
 						'live',
 						`${spot.resource} ${spot.id}`,
 						() => pagesAt(place.route)?.kit.follow(spot.id, found) ?? Stream.never
+					),
+				ahead &&
+					Subscription.make('ahead', ahead.kit.resource.resourceName, () =>
+						Stream.drain(Stream.fromEffect(Effect.promise(() => ahead.kit.preload(ahead.action))))
 					),
 				verdict === 'allowed' &&
 					Subscription.make('allowed', form.turn, () => Stream.succeed(AppMessage.AllowedForm())),
@@ -445,9 +464,19 @@ export const appOf = (
 			const spot = spotOf(page);
 			const pages = pagesAt(page);
 			const editing = showsForm(model);
-			const found = foundAt(model, place.route);
+			const found = currentAt(model, place.route);
 			const docks = spot?.screen === 'record';
 			const here = next ? leaving : pageTitle(model, person);
+			const lang = docks ? pages?.kit.langOf(here) : undefined;
+			const kitOf = (resource = '') => desks.get(resource)?.pages().kit;
+			const paged = (kit: Kit | undefined, action: AnyAction | undefined) =>
+				action && kit?.shapeOf(action) === 'page' ? action : undefined;
+			const formKit = kitOf(resourceIn(place.route));
+			const isNew = spotOf(place.route)?.screen === 'new';
+			const formAction = isNew ? formKit?.create : formKit?.update;
+			const formPage = editing ? paged(formKit, formAction) : undefined;
+			const askedKit = asked?.open ? kitOf(asked.resource) : undefined;
+			const actionPage = paged(askedKit, askedKit?.actionNamed(asked?.action ?? ''));
 			const { name, detail } = account(person);
 			const listed = listsOn(page, person);
 			const isDocked = (resource: string) => docks && resource === spot.resource;
@@ -527,15 +556,11 @@ export const appOf = (
 					props: {
 						...props,
 						id: spot.id,
+						lists: lists.map(({ name, title }) => ({ id: listId(name), title })),
 						covered: isEdited || (action !== undefined && pages.kit.shapeOf(action) !== 'dialog')
 					},
 					onEmit: onEmit(spot.resource),
-					slots: {
-						links: [
-							lists.length > 2 && listLinks(h, lists, (list) => AppMessage.PickedList({ list }))
-						],
-						lists: lists.map((list) => listSection(h, list))
-					}
+					slots: { lists: lists.map((list) => listSection(h, list)) }
 				});
 			};
 
@@ -562,7 +587,6 @@ export const appOf = (
 			const surfacesOf = ({ kit, Form }: Pages) => {
 				const { resourceName } = kit.resource;
 				const isHere = resourceIn(place.route) === resourceName;
-				const action = spotOf(place.route)?.screen === 'new' ? kit.create : kit.update;
 				const live =
 					isHere && found
 						? {
@@ -601,7 +625,7 @@ export const appOf = (
 						props: {
 							open: isHere && editing,
 							turn: form.turn,
-							action: action?.actionName ?? null,
+							action: (isHere && formAction?.actionName) || null,
 							row: live,
 							given: parent
 								? { [parent.through]: { id: parent.id, label: pageTitle(model, person) } }
@@ -631,18 +655,21 @@ export const appOf = (
 						title,
 						home: navigation.homeHref(person),
 						root: 'Admin',
-						parents:
-							pages && spot && docks
+						parents: [
+							...(pages && spot && docks
 								? [
 										{
 											label: pages.kit.title,
 											href: pages.kit.mayOpen(person, 'list') ? listHref(spot.resource) : null
 										}
 									]
-								: [],
-						page: here,
-						lang: docks ? pages?.kit.langOf(here) : undefined,
+								: []),
+							...(formPage ? [{ label: here, href: routes.print(page), lang }] : [])
+						],
+						page: formPage ? (isNew ? 'New' : formPage.title) : here,
+						lang: formPage ? undefined : lang,
 						slow,
+						covered: (formPage ?? actionPage) !== undefined,
 						sidebar,
 						links: [...desks].flatMap(([resource, { entry, icon = Table2Icon }]) =>
 							entry.mayOpen(person, 'list')

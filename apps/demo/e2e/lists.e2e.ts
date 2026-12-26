@@ -153,13 +153,16 @@ for (const { width, isBeside } of [
 		for (const step of [1, 2, 3, 4]) {
 			const longer = { capacity: 20 + step, rate: 20 + step, priceFactor: 2 + step };
 			const later = { longestBooking: 600 + step, notice: 200 + step, pause: 60 + step };
-			await Effect.runPromise(demo.client.ChangeRoom({ roomId, changes: { ...longer, ...later } }));
+			const last = { shortestBooking: 60 + step, confirmFrom: 20 + step };
+			await Effect.runPromise(
+				demo.client.ChangeRoom({ roomId, changes: { ...longer, ...later, ...last } })
+			);
 		}
 		await page.setViewportSize({ width, height: 900 });
 		await open(page, demo, { path: PAGE });
 		await expect(codesIn(page)).toHaveText(codes(0, 5));
 		const [fields, aside, bookings] = [
-			await boxOf(page, 'dl'),
+			await boxOf(page, 'div:has(> dl) >> nth=-1'),
 			await boxOf(page, 'aside:has(ol)'),
 			await boxOf(page, '[data-list=bookings]')
 		];

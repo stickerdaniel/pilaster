@@ -442,6 +442,20 @@ test.each<[string, () => unknown, string]>([
 		'The input roomId of Create is chosen from other records, so the reads of Bookings need the query choices'
 	],
 	[
+		'a field in two sections',
+		() =>
+			Admin.Resource('Rooms', {
+				...rooms,
+				sections: { Texts: ['title', 'notes'], Prices: ['rate', 'notes'] }
+			}),
+		'The field notes of Rooms stands in two sections'
+	],
+	[
+		'a section with the address of the fields that no section names',
+		() => Admin.Resource('Rooms', { ...rooms, sections: { details: ['notes'] } }),
+		'Two sections of Rooms have the address #details. Details holds each field that no section names, so give the others names of their own'
+	],
+	[
 		'two groups with one inner name',
 		() => Admin.Action('Move', { command: MoveRoom, right: MayManage, title: '' }),
 		'Two inputs of MoveRoom are named street'

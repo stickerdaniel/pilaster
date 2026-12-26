@@ -6,7 +6,13 @@ export { Badge, type BadgeVariant } from './shadcn/badge.ts';
 export { Button } from './shadcn/button.ts';
 export { Checkbox } from './shadcn/checkbox.ts';
 export { Combobox } from './shadcn/combobox.ts';
-export { AlertDialog, Dialog, DialogContent, type DialogParts } from './shadcn/dialog.ts';
+export {
+	AlertDialog,
+	Dialog,
+	DialogContent,
+	isInPlace,
+	type DialogParts
+} from './shadcn/dialog.ts';
 export { Drawer, DrawerContent, DrawerHandle } from './shadcn/drawer.ts';
 export { DropdownMenu } from './shadcn/dropdown-menu.ts';
 export {

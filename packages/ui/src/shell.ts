@@ -33,7 +33,11 @@ const Account = Schema.Struct({
 	initials: Schema.String,
 	signOut: Schema.String
 });
-const Crumb = Schema.Struct({ label: Schema.String, href: Schema.NullOr(Schema.String) });
+const Crumb = Schema.Struct({
+	label: Schema.String,
+	href: Schema.NullOr(Schema.String),
+	lang: Schema.optionalKey(Schema.UndefinedOr(Schema.String))
+});
 
 const ShellMessage = UiSchema.TaggedEnum({
 	ToggledSidebar: {},
@@ -72,6 +76,7 @@ export const Shell = Html.component({
 		page: Schema.String,
 		lang: Schema.UndefinedOr(Schema.String),
 		slow: Schema.Boolean,
+		covered: Schema.Boolean,
 		sidebar: Schema.Boolean,
 		links: Schema.Array(Link),
 		account: Account
@@ -204,43 +209,65 @@ export const Shell = Html.component({
 											.attr('aria-label', 'Open sidebar')
 											.children(Icon(h, PanelLeftIcon)),
 										h.span.class('mr-2 h-4 w-px shrink-0 bg-border'),
-										h.nav.attr('aria-label', 'Breadcrumb').children(
-											h.ol
-												.class('flex min-w-0 items-center gap-1.5 text-muted-foreground sm:gap-2.5')
-												.children(
-													h.li.class('hidden md:block').children(h.props.root),
-													h.li
-														.class('hidden md:block')
-														.attr('aria-hidden', 'true')
-														.children(Icon(h, ChevronRightIcon, 'size-3.5')),
-													h.props.parents.flatMap(({ label, href }) => [
+										h.nav
+											.class('min-w-0')
+											.attr('aria-label', 'Breadcrumb')
+											.children(
+												h.ol
+													.class(
+														'flex min-w-0 items-center gap-1.5 text-muted-foreground sm:gap-2.5'
+													)
+													.children(
+														h.li.class('hidden md:block').children(h.props.root),
 														h.li
-															.key(label)
-															.children(
-																href === null
-																	? label
-																	: h.a
-																			.class(
-																				'rounded-sm outline-hidden transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50'
-																			)
-																			.attr('href', href)
-																			.children(label)
-															),
-														h.li
-															.key(`${label} separator`)
+															.class('hidden md:block')
 															.attr('aria-hidden', 'true')
-															.children(Icon(h, ChevronRightIcon, 'size-3.5'))
-													]),
-													h.li
-														.class('truncate text-foreground')
-														.attrs({ 'aria-current': 'page', lang: h.props.lang })
-														.children(h.props.page)
-												)
-										)
+															.children(Icon(h, ChevronRightIcon, 'size-3.5')),
+														h.props.parents.flatMap(({ label, href, lang }, index) => [
+															h.li
+																.key(label)
+																.class(index === 0 ? 'shrink-0' : 'truncate')
+																.attr('lang', lang)
+																.children(
+																	href === null
+																		? label
+																		: h.a
+																				.class(
+																					'rounded-sm outline-hidden transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50'
+																				)
+																				.attr('href', href)
+																				.children(label)
+																),
+															h.li
+																.key(`${label} separator`)
+																.class('shrink-0')
+																.attr('aria-hidden', 'true')
+																.children(Icon(h, ChevronRightIcon, 'size-3.5'))
+														]),
+														h.li
+															.class(
+																cn(
+																	'text-foreground',
+																	h.props.parents.length > 1 ? 'shrink-0' : 'truncate'
+																)
+															)
+															.attrs({ 'aria-current': 'page', lang: h.props.lang })
+															.children(h.props.page)
+													)
+											)
 									),
 								h.div
-									.class('min-h-0 flex-1 overflow-y-scroll select-text')
-									.attrs({ 'data-slot': 'content', 'data-scroll': 'content' })
+									.class(
+										cn(
+											'relative min-h-0 flex-1 overflow-y-scroll select-text',
+											h.props.covered && 'invisible'
+										)
+									)
+									.attrs({
+										'data-slot': 'content',
+										'data-scroll': 'content',
+										inert: h.props.covered ? '' : undefined
+									})
 									.children(h.slots.content),
 								h.slots.panel,
 								h.props.slow &&

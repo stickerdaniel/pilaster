@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
-import { firstFocus, open, set, test } from './demo.ts';
+import { firstFocus, manifest, open, set, test } from './demo.ts';
 
 const few = { ...set, bookings: set.bookings.slice(0, 8) };
 const [target] = set.repairs as [(typeof set.repairs)[number]];
@@ -339,39 +339,20 @@ test('Undo brings back what the person typed after they took the value of somebo
 	await expect(editor(page)).toHaveText('Bring a ladder.');
 });
 
-const holdsEditor = async (page: Page, urls: readonly string[]) => {
-	const texts = await page.evaluate(
-		(urls) => Promise.all(urls.map(async (url) => (await fetch(url)).text())),
-		urls
-	);
-	return texts.some((text) => text.includes('ProseMirror'));
+const heldEditor = () => {
+	const { promise, resolve } = Promise.withResolvers<'loads'>();
+	return { editor: () => promise, release: () => resolve('loads') };
 };
 
-const holdScripts = async (page: Page) => {
-	const gate = Promise.withResolvers<void>();
-	await page.route('**/assets/*.js', async (route) => {
-		await gate.promise;
-		await route.fallback();
-	});
-	return () => gate.resolve();
-};
-
-test('a list and a record load no editor, and its form keeps text, place and focus until it is there', async ({
+test('a list and a record wait for no editor, and its form keeps text, place and focus until it is there', async ({
 	page,
 	start
 }) => {
 	await page.setViewportSize({ width: 1440, height: 600 });
-	const loaded: string[] = [];
-	page.on('request', (request) => {
-		if (request.resourceType() === 'script') loaded.push(request.url());
-	});
-	await open(page, await start(few), { path: '/repairs' });
+	const { editor: held, release } = heldEditor();
+	await open(page, await start(few), { path: '/repairs', editor: held });
 	await page.getByRole('link', { name: target.title }).first().click();
 	await expect(page.getByRole('heading', { name: 'Before the technician comes' })).toBeVisible();
-	expect(loaded.length).toBeGreaterThan(0);
-	expect(await holdsEditor(page, loaded.splice(0))).toBe(false);
-
-	const release = await holdScripts(page);
 	await button(page, 'Edit').click();
 	await expect(editor(page).getByRole('listitem')).toHaveCount(3);
 	await expect(page.getByRole('toolbar')).toHaveCount(0);
@@ -392,13 +373,33 @@ test('a list and a record load no editor, and its form keeps text, place and foc
 	await expect(editor(page).getByRole('heading').first()).toHaveText(
 		'Now: Before the technician comes'
 	);
-	expect(await holdsEditor(page, loaded)).toBe(true);
 });
+
+for (const [who, person, loads] of [
+	['who may edit it', '1', true],
+	['who may only read it', '10', false]
+] as const)
+	test(`the page of a record ${loads ? 'loads' : 'leaves out'} the editor for a person ${who}`, async ({
+		page,
+		start
+	}) => {
+		let asked = 0;
+		const editor = async () => {
+			asked += 1;
+			return 'loads' as const;
+		};
+		const { roomId, name } = manifest.R4;
+		await open(page, await start(few), { path: `/rooms/${roomId}`, person, editor });
+		await expect(page.getByRole('heading', { name })).toBeVisible();
+		if (loads) await expect.poll(() => asked).toBe(1);
+		await page.waitForLoadState('networkidle');
+		expect(asked).toBe(loads ? 1 : 0);
+	});
 
 test('a text with a table opens as Markdown and keeps the focus', async ({ page, start }) => {
 	const table = '| Room | Key |\n| - | - |\n| Lab | 7 |';
-	await open(page, await start(withText(table)), { path: PAGE });
-	const release = await holdScripts(page);
+	const { editor: held, release } = heldEditor();
+	await open(page, await start(withText(table)), { path: PAGE, editor: held });
 	await button(page, 'Edit').click();
 	await firstFocus(page);
 	await editor(page).getByRole('cell', { name: 'Lab' }).click();
@@ -412,11 +413,14 @@ test('a text with a table opens as Markdown and keeps the focus', async ({ page,
 });
 
 test('without the editor a person still changes the Markdown', async ({ page, start }) => {
-	await open(page, await start(withText('Bring *two* ladders.')), { path: PAGE });
-	await page.route('**/assets/*.js', (route) => route.abort());
+	await open(page, await start(withText('Bring *two* ladders.')), {
+		path: PAGE,
+		editor: async () => 'fails'
+	});
 	await button(page, 'Edit').click();
-	await expect(editor(page)).toHaveValue('Bring *two* ladders.');
-	await editor(page).fill('Bring *three* ladders.');
+	const plain = editor(page).and(page.locator('textarea'));
+	await expect(plain).toHaveValue('Bring *two* ladders.');
+	await plain.fill('Bring *three* ladders.');
 	await button(page, 'Save').click();
 	await expect(page.getByRole('dialog', { name: DIALOG })).toHaveCount(0);
 	await expect(page.getByRole('definition').getByText('Bring three ladders.')).toBeVisible();

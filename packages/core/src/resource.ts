@@ -8,6 +8,7 @@ import { checkAction, inputOutlinesOf, type AnyAction } from './action.ts';
 import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
 import { languagesMistake, targetOf } from './field.ts';
 import type { AnyMetric } from './metric.ts';
+import { checkSections, type AnySections, type Sections } from './sections.ts';
 import { singularOf, wordsOf } from './words.ts';
 import type { FieldOf, RecordOf, RecordSchema, ReferenceOf } from './record.ts';
 import {
@@ -141,6 +142,7 @@ export interface AnyResource {
 	readonly list: readonly string[];
 	readonly widths: { readonly [field in string]?: number };
 	readonly detail: readonly string[];
+	readonly sections: AnySections;
 	readonly group: string | undefined;
 	readonly create: AnyAction | undefined;
 	readonly update: AnyAction | undefined;
@@ -222,6 +224,7 @@ export const Resource = <
 		readonly list?: readonly L[];
 		readonly widths?: { readonly [Field in FieldOf<S>]?: number };
 		readonly detail?: readonly D[];
+		readonly sections?: Sections<S>;
 		readonly group?: string;
 		readonly create?: C;
 		readonly update?: U & (U extends AnyAction ? Named<U, NameOf<C>> : unknown);
@@ -251,6 +254,7 @@ export const Resource = <
 		list: options.list ?? (fields as readonly L[]),
 		widths: options.widths ?? {},
 		detail: options.detail ?? (fields as readonly D[]),
+		sections: (options.sections ?? {}) as AnySections,
 		group: options.group,
 		create: options.create as C,
 		update: options.update as U,
@@ -321,6 +325,7 @@ export const checkResource = (resource: AnyResource) => {
 		const mistake = languagesMistake(text);
 		if (mistake) refuse(`The field ${field} of ${resourceName} ${mistake}`);
 	}
+	checkSections(resourceName, resource.sections);
 	const unknown = Object.keys(reads).find((read) => !(read in NEEDS));
 	if (unknown) refuse(`A resource has no read named ${unknown}`);
 	for (const read of Struct.keys(NEEDS)) {
@@ -334,6 +339,7 @@ export const checkResource = (resource: AnyResource) => {
 				`An action of ${resourceName} is no action. A spread copies nothing from a class, so declare it with Admin.Action.`
 			);
 		checkAction(action);
+		checkSections(action.actionName, action.sections);
 		const relations = inputOutlinesOf(action, schema).filter(({ relation }) => relation);
 		const suggested = relations.find(({ id }) => id in action.suggests);
 		if (suggested)

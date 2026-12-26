@@ -88,6 +88,7 @@ interface BoundField<Value> extends Field {
 	readonly text: (given: Given<Value>) => string;
 	readonly textOf: (draft: string, label?: string) => string;
 	readonly input: <Msg>(h: Html.H<Msg>, entry: Entry<Msg>) => View.Content<Msg, ReadChoices>;
+	readonly preload: (() => Promise<void>) | undefined;
 	readonly filter: <Msg>(
 		h: Html.H<Msg>,
 		filtered: Omit<Filtered<Msg, NonNullable<Value>>, 'field'>
@@ -296,6 +297,7 @@ export const bindField = <Value>(
 				autofocus
 			});
 		},
+		preload: type.preload,
 		filter: (h, filtered) =>
 			type.filter?.(h, { ...filtered, field } as Filtered<never, unknown>) ?? null,
 		draft: (value) => (isEmpty(value) ? '' : type.draft(value, field)),

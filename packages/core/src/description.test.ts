@@ -64,6 +64,15 @@ test('a form follows the person and the typed values', () => {
 	]);
 });
 
+test('a form with sections names its groups in their order, without a group that is hidden', () => {
+	const groupsFor = (person: typeof staff) => {
+		const values = { state: 'open' } as const;
+		const screen = Admin.screenOf(Lending, Loans, { on: Loans.create, person, values });
+		return screen._tag === 'Screen' ? screen.groups : [];
+	};
+	expect([groupsFor(staff), groupsFor(guest)]).toEqual([['main', 'Costs'], undefined]);
+});
+
 test('a field that the source holds back is on no screen, whatever its rule says', () => {
 	const asked = { person: staff, values: { state: 'open' } } as const;
 	const idsOn = (on: 'list' | 'detail' | typeof Loans.create, withheld?: readonly string[]) => {

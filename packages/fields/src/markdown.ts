@@ -80,5 +80,6 @@ export const markdown: FieldType<string> = {
 			)
 		);
 	},
+	preload: Editor.preload,
 	parse: (draft) => draft
 };

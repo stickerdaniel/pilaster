@@ -98,6 +98,25 @@ export class Rooms extends Records.Resource('Rooms', {
 		'confirmFrom',
 		'id'
 	],
+	sections: {
+		Texts: ['title', 'description', 'equipment', 'notes'],
+		'Booking rules': {
+			fields: [
+				'bookable',
+				'shortestBooking',
+				'longestBooking',
+				'slot',
+				'notice',
+				'pause',
+				'opensAt',
+				'closesAt',
+				'needsConfirmation',
+				'confirmFrom'
+			],
+			when: { bookable: [true] },
+			otherwise: 'Not in use: members cannot book.'
+		}
+	},
 	lists: [
 		{ of: () => Bookings, through: 'roomId' },
 		{ of: () => Repairs, through: 'roomId' }

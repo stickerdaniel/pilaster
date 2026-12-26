@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
@@ -52,6 +53,7 @@ export const open = async (
 		readonly held?: boolean | readonly string[];
 		readonly person?: string;
 		readonly live?: boolean;
+		readonly editor?: () => Promise<'loads' | 'fails'>;
 	} = {}
 ) => {
 	await signIn(page, options.person);
@@ -62,6 +64,8 @@ export const open = async (
 		return { answer: () => gate.resolve() };
 	}
 	const { held = false } = options;
+	const isEditor = async (path: string) =>
+		path.endsWith('.js') && (await readFile(path, 'utf8')).includes('ProseMirror');
 	const waits = (body: string) =>
 		typeof held === 'boolean' ? held : held.some((tag) => body.includes(`"tag":"${tag}"`));
 	await page.route(`${ORIGIN}/**`, async (route) => {
@@ -73,7 +77,10 @@ export const open = async (
 			const response = await route.fetch({ url: `${url}/api/` }).catch(() => undefined);
 			return response ? route.fulfill({ response }) : route.abort('connectionrefused');
 		}
-		return route.fulfill({ path: fileFor(pathname) });
+		const file = fileFor(pathname);
+		if (options.editor && (await isEditor(file)) && (await options.editor()) === 'fails')
+			return route.abort();
+		return route.fulfill({ path: file });
 	});
 	await page.goto(`${ORIGIN}${path}`);
 	return { answer: () => gate.resolve() };
@@ -81,6 +88,24 @@ export const open = async (
 
 export const firstFocus = (page: Page) =>
 	expect(page.locator('[role=dialog] :focus')).toHaveCount(1);
+
+export const placesIn = (page: Page, those = 'input, textarea, button, label, [role=textbox]') =>
+	page.getByRole('dialog').evaluate((dialog, those) => {
+		dialog.scrollTo(0, 0);
+		return [...dialog.querySelectorAll<HTMLElement>(those)].map((element) => {
+			let [x, y] = [0, 0];
+			for (
+				let at: Element | null = element;
+				at instanceof HTMLElement && at !== dialog;
+				at = at.offsetParent
+			) {
+				x += at.offsetLeft;
+				y += at.offsetTop;
+			}
+			const { offsetWidth, offsetHeight } = element;
+			return { x, y, width: offsetWidth, height: offsetHeight };
+		});
+	}, those);
 
 export const write = async (field: Locator, text: string) => {
 	await firstFocus(field.page());

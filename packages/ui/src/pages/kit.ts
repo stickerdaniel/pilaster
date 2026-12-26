@@ -223,6 +223,10 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 	const onRows = [...(update ? [update] : []), ...onRecord];
 	const archive = actions.find(({ archives }) => archives);
 	const queries = queriesOf<AnyResource>(resource);
+	const inputs = memoize((action: AnyAction): Readonly<Record<string, AnyBoundField>> => {
+		const inputs: readonly AnyBoundField[] = Object.values(bound.inputs(resource, action));
+		return Object.fromEntries(eachText(inputs).map((field) => [field.id, field]));
+	});
 
 	return {
 		...entry,
@@ -233,10 +237,10 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		queries,
 		field,
 		filter: (id: string) => bound.filters(resource)[id] ?? field(id),
-		inputs: memoize((action: AnyAction): Readonly<Record<string, AnyBoundField>> => {
-			const inputs: readonly AnyBoundField[] = Object.values(bound.inputs(resource, action));
-			return Object.fromEntries(eachText(inputs).map((field) => [field.id, field]));
-		}),
+		inputs,
+		preload: async (action: AnyAction) => {
+			await Promise.all(Object.values(inputs(action)).map(({ preload }) => preload?.()));
+		},
 		badge,
 		cells: setup.cellsOf(resourceName),
 		shapeOf: (action: AnyAction) => shapes.get(action) ?? 'dialog',

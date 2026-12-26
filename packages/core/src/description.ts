@@ -7,6 +7,7 @@ import { fieldOf, type Field } from './field.ts';
 import type { AnyPanel } from './panel.ts';
 import type { RecordOf } from './record.ts';
 import { actionsOf, type AnyResource } from './resource.ts';
+import { sectionsOn, type Section } from './sections.ts';
 import type { Choices } from './source.ts';
 
 const Name = Schema.String;
@@ -60,6 +61,7 @@ export const Description = Schema.TaggedUnion({
 	Screen: {
 		...place,
 		fields: Schema.Array(Shown),
+		groups: Schema.optionalKey(Names),
 		actions: Schema.Array(Offered),
 		filters: Names,
 		lenses: Names,
@@ -95,8 +97,17 @@ export interface ScreenCase<R extends AnyResource> extends Viewed<
 	readonly locked?: readonly string[];
 }
 
-const placedIn = ({ sections }: AnyAction, id: string) =>
-	Object.entries(sections).find(([, inputs]) => inputs.includes(id))?.[0] ?? 'main';
+const MAIN = 'main';
+
+const placedIn = (sections: readonly Section[], id: string) =>
+	sections.find(({ fields }) => fields.includes(id))?.title ?? MAIN;
+
+const groupsOf = (sections: readonly Section[], shown: ReadonlyArray<typeof Shown.Type>) => {
+	const groups = [MAIN, ...sections.map(({ title }) => title)].filter((group) =>
+		shown.some(({ placement }) => placement === group)
+	);
+	return groups.length > 1 && { groups };
+};
 
 export const screenOf = <R extends AnyResource>(
 	panel: AnyPanel,
@@ -180,11 +191,14 @@ export const screenOf = <R extends AnyResource>(
 			metrics: resource.metrics.map(({ metricName }) => metricName),
 			records: records ?? null
 		});
-	if (on === 'detail')
+	const sections = sectionsOn(resource, on === 'detail' ? undefined : on);
+	if (on === 'detail') {
+		const fields = resource.detail.flatMap((id) => show(read(id), placedIn(sections, id), false));
 		return Description.cases.Screen.make({
 			...place,
 			operation: on,
-			fields: resource.detail.flatMap((id) => show(read(id), 'main', false)),
+			fields,
+			...groupsOf(sections, fields),
 			actions: actionsOf(resource)
 				.filter((action) => action.on)
 				.map(offered),
@@ -199,14 +213,19 @@ export const screenOf = <R extends AnyResource>(
 					fields: seenBy(other, person).list.filter((field) => field !== through)
 				}))
 		});
+	}
+	const fields = [
+		...on.shows.flatMap((id) => show(read(id), placedIn(sections, id), false)),
+		...inputsOf(on, resource.schema).flatMap((input) =>
+			show(input, placedIn(sections, input.id), true)
+		)
+	];
 	return Description.cases.Screen.make({
 		...place,
 		operation: on === resource.create ? 'create' : on === resource.update ? 'update' : 'action',
 		name: on.actionName,
-		fields: [
-			...on.shows.flatMap((id) => show(read(id), 'main', false)),
-			...inputsOf(on, resource.schema).flatMap((input) => show(input, placedIn(on, input.id), true))
-		],
+		fields,
+		...groupsOf(sections, fields),
 		actions: [],
 		filters: [],
 		metrics: []

@@ -132,7 +132,11 @@ for (const width of [1440, 390])
 			person: '10',
 			held: true
 		});
-		const top = () => page.locator('dl').evaluate((list) => list.getBoundingClientRect().top);
+		const top = () =>
+			page
+				.locator('dl')
+				.first()
+				.evaluate((list) => list.getBoundingClientRect().top);
 		const before = await top();
 		answer();
 		await expect(heading(page)).toHaveText(room?.name ?? '');
