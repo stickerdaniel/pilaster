@@ -148,6 +148,7 @@ export { printShapeLines, shapeFor, shapeLines, shapeOf, type Shape } from './sh
 export {
 	HistoryEntry,
 	Tally,
+	sourceServiceOf,
 	type Answer,
 	type Asking,
 	type Choices,
@@ -158,6 +159,7 @@ export {
 	type ReadFailure,
 	type Row,
 	type RunFailure,
-	type Source
+	type Source,
+	type SourceOf
 } from './source.ts';
 export { isPlural, pluralOf, withArticle, wordsOf } from './words.ts';

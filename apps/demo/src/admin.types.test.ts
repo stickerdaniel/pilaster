@@ -297,6 +297,17 @@ export const source = connect(SmallApi).source(
 );
 `;
 
+const SEVERAL = `import { DemoApi as WholeApi } from './demo.ts';
+import { Repairs } from './repairs/Repairs.ts';
+import { Rooms } from './rooms/Rooms.ts';
+class SmallApi extends Domain.Api('SmallApi', { model: Demo, queries: ['BookingPage'] }) {}
+export const small = connect(SmallApi).layer;
+export const sources = connect(WholeApi).sources(
+	Rooms,
+	Repairs
+);
+`;
+
 const ANSWERING = `class Rows extends Domain.Query('Rows', {
 	middleware: [ActingPerson],
 	success: Schema.Struct({
@@ -489,6 +500,20 @@ const CASES: readonly Case[] = [
 		change: ["'BookingCount', ", ''],
 		line: '	Bookings,',
 		message: 'SmallApi does not serve BookingCount'
+	},
+	{
+		name: 'several resources of an api that serves none of them',
+		valid: SEVERAL,
+		change: ['connect(WholeApi)', 'connect(SmallApi)'],
+		line: '	Rooms,',
+		message: 'SmallApi does not serve RoomPage'
+	},
+	{
+		name: 'a resource among several without a mapping of its own',
+		valid: SEVERAL,
+		change: ['	Repairs\n', '	Bookings\n'],
+		line: '	Rooms,',
+		message: "Property 'mapping' is missing in type 'typeof Bookings'"
 	},
 	{
 		name: 'an action without a record and no query that tells who may run it',

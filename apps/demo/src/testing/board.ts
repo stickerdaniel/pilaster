@@ -485,9 +485,8 @@ export const buildBoard = Effect.gen(function* () {
 		BoardApi.clientInProcess,
 		Layer.merge(Layer.succeedContext(services), carry(Effect.succeed(`${OFFICE}:script`)))
 	);
-	const connected = Layer.provide(
-		board.layer,
-		Layer.unwrap(Effect.map(Caller, ({ token }) => inProcess.pipe(Layer.provide(carry(token)))))
+	const asCaller = Layer.unwrap(
+		Effect.map(Caller, ({ token }) => inProcess.pipe(Layer.provide(carry(token))))
 	);
 	let isCut = false;
 	const sent: string[] = [];
@@ -505,11 +504,7 @@ export const buildBoard = Effect.gen(function* () {
 						)
 				}))
 			),
-			Layer.effect(queriesOf(Places).Source, board.source(Places)),
-			Layer.effect(queriesOf(Wishes).Source, board.source(Wishes)),
-			Layer.effect(queriesOf(Orders).Source, board.source(Orders)),
-			Layer.effect(queriesOf(Exhibits).Source, board.source(Exhibits)),
-			Layer.effect(queriesOf(Loans).Source, board.source(Loans)),
+			board.sources(Places, Wishes, Orders, Exhibits, Loans),
 			Layer.effect(
 				queriesOf(Trips).Source,
 				Effect.map(board.source(Trips), (source): Admin.Source<typeof Trips> => ({
@@ -521,7 +516,7 @@ export const buildBoard = Effect.gen(function* () {
 						})
 				}))
 			)
-		).pipe(Layer.provide(connected)),
+		).pipe(Layer.provide(board.layer), Layer.provide(asCaller)),
 		person: personWith,
 		holds,
 		account: ({ name }) => ({ name, detail: '' })

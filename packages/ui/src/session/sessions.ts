@@ -38,6 +38,12 @@ interface SessionState {
 	readonly turn: number;
 }
 
+export interface SessionOptions {
+	readonly ended: Schema.Constraint;
+	readonly home: string;
+	readonly texts?: Partial<SignInTexts>;
+}
+
 export class Sessions extends Context.Service<
 	Sessions,
 	{
@@ -49,11 +55,7 @@ export class Sessions extends Context.Service<
 		readonly texts: SignInTexts;
 	}
 >()('ui/Sessions') {
-	static readonly layer = (options: {
-		readonly ended: Schema.Constraint;
-		readonly home: string;
-		readonly texts?: Partial<SignInTexts>;
-	}) =>
+	static readonly layer = (options: SessionOptions) =>
 		Layer.effect(
 			Sessions,
 			Effect.gen(function* () {

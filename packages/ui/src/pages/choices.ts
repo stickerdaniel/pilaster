@@ -1,9 +1,9 @@
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import { Query } from 'effect/ui';
-import type { AnyResource } from '#repo/core';
+import type { AnyResource, SourceOf } from '#repo/core';
 import { ChoicesUnread, ReadChoices, type Choices } from '#repo/fields';
-import { isFinal, queriesOf, type SourceOf } from '../resource/resource-queries.ts';
+import { isFinal, queriesOf } from '../resource/resource-queries.ts';
 import { Caller } from '../session/sessions.ts';
 
 const timesLeft = Effect.gen(function* () {

@@ -11,11 +11,13 @@ import * as Stream from 'effect/Stream';
 import * as SubscriptionRef from 'effect/SubscriptionRef';
 import {
 	refuse,
+	sourceServiceOf,
 	type AnyResource,
 	type Denied,
 	type Rejected,
 	type RejectionsOf,
-	type Right
+	type Right,
+	type SourceOf
 } from '#repo/core';
 import { sourceOf, type Fits, type MappingOf } from './source.ts';
 
@@ -213,7 +215,13 @@ interface Mapped<R extends AnyResource> {
 	readonly mapping: MappingOf<R>;
 }
 
-type MappingFor<R extends AnyResource> = R extends { readonly mapping: unknown }
+type Bound = AnyResource & { readonly mapping: unknown };
+
+type FitsEach<A extends Domain.Api.Any, Rs extends readonly AnyResource[]> = {
+	readonly [I in keyof Rs]: Rs[I] & Fits<A, Rs[I]>;
+};
+
+type MappingFor<R extends AnyResource> = R extends Bound
 	? readonly [mapping?: MappingOf<R>]
 	: readonly [mapping: MappingOf<R>];
 
@@ -221,20 +229,33 @@ export const connect = <A extends Domain.Api.Any>(api: A) => {
 	const Connected = Context.Service<ConnectionTo<A['apiName']>, Connection>()(
 		`source-domain/${api.apiName}`
 	);
+	const layer = Layer.effect(Connected, open(api)) as Layer.Layer<
+		ConnectionTo<A['apiName']>,
+		never,
+		A['Client']['Identifier']
+	>;
+	const read = <R extends AnyResource>(resource: R, mapping: MappingOf<R>) => {
+		checkServed(api, resource);
+		return Effect.map(Connected, (connection) => sourceOf<R>(connection, resource, mapping));
+	};
 	return {
-		layer: Layer.effect(Connected, open(api)) as Layer.Layer<
-			ConnectionTo<A['apiName']>,
-			never,
-			A['Client']['Identifier']
-		>,
+		layer,
 		ask: <Q extends Extract<A['serves'][number], Domain.Query.Any>>(
 			query: Q,
 			input: Domain.Query.InputOf<Q>
 		) => Effect.flatMap(Connected, ({ ask }) => ask(query, input)),
-		source: <R extends AnyResource>(resource: R & Fits<A, R>, ...[mapping]: MappingFor<R>) => {
-			checkServed(api, resource);
-			const own = (mapping ?? (resource as unknown as Mapped<R>).mapping) as MappingOf<R>;
-			return Effect.map(Connected, (connection) => sourceOf<R>(connection, resource, own));
-		}
+		source: <R extends AnyResource>(resource: R & Fits<A, R>, ...[mapping]: MappingFor<R>) =>
+			read<R>(resource, (mapping ?? (resource as unknown as Mapped<R>).mapping) as MappingOf<R>),
+		sources: <const Rs extends readonly [Bound, ...Bound[]]>(...resources: Rs & FitsEach<A, Rs>) =>
+			(resources as unknown as ReadonlyArray<AnyResource & Mapped<AnyResource>>)
+				.map((resource) =>
+					Layer.effect(sourceServiceOf<AnyResource>(resource), read(resource, resource.mapping))
+				)
+				.reduce((all, one) => Layer.merge(all, one))
+				.pipe(Layer.provide(layer)) as Layer.Layer<
+				SourceOf<Rs[number]['resourceName']>,
+				never,
+				A['Client']['Identifier']
+			>
 	};
 };

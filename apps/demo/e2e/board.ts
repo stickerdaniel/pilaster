@@ -1,22 +1,10 @@
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import * as KeyValueStore from 'effect/persistence/KeyValueStore';
-import { BrowserHost } from 'effect/ui/html';
-import {
-	browserRouter,
-	focusHeadings,
-	openRows,
-	SessionGate,
-	sessionNow,
-	Sessions,
-	SignIn
-} from '#repo/ui';
+import { mountAdmin } from '#repo/ui';
 import { SessionEnded } from '../src/acting.ts';
 import { ChoosePerson } from '../src/ChoosePerson.ts';
 import { buildBoard } from '../src/testing/board.ts';
 import '../src/app.css';
-
-await Promise.allSettled([document.fonts.load('1em Geist')]);
 
 const EXHIBITS = [
 	{
@@ -61,22 +49,11 @@ const app = Layer.unwrap(
 			const { commits: atLeast } = yield* client.CreateExhibit(exhibit);
 			yield* client.ExhibitCount({ search: '', filters: {} }, { atLeast });
 		}
-		return Layer.mergeAll(
-			BrowserHost.mount(SessionGate, sessionNow, document.getElementById('app') ?? document.body),
-			openRows,
-			focusHeadings
-		).pipe(
-			Layer.provide(Layer.merge(views.layer, SignIn.toLayer(ChoosePerson))),
-			Layer.provide(
-				Sessions.layer({ ended: SessionEnded, home: views.home }).pipe(
-					Layer.provide(KeyValueStore.layerStorage(() => sessionStorage))
-				)
-			),
-			Layer.provide([
-				browserRouter({ routes: views.routes }),
-				KeyValueStore.layerStorage(() => localStorage)
-			])
-		);
+		return mountAdmin(views, {
+			root: document.getElementById('app') ?? document.body,
+			signIn: ChoosePerson,
+			ended: SessionEnded
+		});
 	})
 );
 
