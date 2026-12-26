@@ -78,7 +78,7 @@ test('of two changes in one language the second is refused with the language of 
 		})
 	));
 
-test('a rule that closes a text closes it for a command that names one language, and for one that names none', () =>
+test('a rule that closes a text closes it for the update and for an own command', () =>
 	run(
 		Effect.gen(function* () {
 			const { ada, gil } = yield* signs();
@@ -86,9 +86,13 @@ test('a rule that closes a text closes it for a command that names one language,
 			const closed = { _tag: 'FieldClosed', field: 'title' };
 			const update = { id: 'saw', revision: 1, changes: { title: { en: 'Axe' } } };
 			expect(yield* Effect.flip(gil.client.UpdateSign(update))).toMatchObject(closed);
-			const rename = { id: 'saw', title: 'Axe' };
+			const rename = { id: 'saw', title: { en: 'Axe' } };
 			expect(yield* Effect.flip(gil.client.RenameSign(rename))).toMatchObject(closed);
 			yield* ada.client.RenameSign(rename);
+			const { commits: atLeast } = yield* ada.client.RenameSign({ id: 'saw' });
+			yield* ada.client.SignDetails({ id: 'saw' }, { atLeast });
+			const { record } = Option.getOrThrow(yield* ada.signs.get('saw'));
+			expect(record.title).toEqual({ ...saw.title, en: 'Axe' });
 		})
 	));
 

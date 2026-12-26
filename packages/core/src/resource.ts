@@ -1,14 +1,12 @@
 import type * as Context from 'effect/Context';
 import { memoize } from 'effect/Function';
 import * as Schema from 'effect/Schema';
-import * as SchemaAST from 'effect/SchemaAST';
 import * as Struct from 'effect/Struct';
 import type { Rule } from './access.ts';
 import { NO_CHECKS, type RecordChecks } from './check.ts';
 import { checkAction, inputOutlinesOf, type AnyAction } from './action.ts';
 import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
-import { acceptsNull, targetOf } from './field.ts';
-import { languagesOf } from './languages.ts';
+import { languagesMistake, targetOf } from './field.ts';
 import type { AnyMetric } from './metric.ts';
 import { singularOf, wordsOf } from './words.ts';
 import type { FieldOf, RecordOf, RecordSchema, ReferenceOf } from './record.ts';
@@ -320,15 +318,8 @@ export const checkResource = (resource: AnyResource) => {
 			`Every sort of ${resourceName} has an access rule, so a person may be left without an order. Add a sort that everybody may see, such as id.`
 		);
 	for (const [field, text] of Object.entries(schema.fields)) {
-		if (!languagesOf(text)) continue;
-		if (acceptsNull(text) || SchemaAST.isOptional(text.ast))
-			refuse(
-				`The field ${field} of ${resourceName} is a text in several languages or none at all. An empty text is a missing one, so leave Schema.NullOr and Schema.optionalKey out`
-			);
-		if (text.ast.checks)
-			refuse(
-				`The field ${field} of ${resourceName} has a check over all its languages, and a change has only some of them. Put the check on the schema of the record`
-			);
+		const mistake = languagesMistake(text);
+		if (mistake) refuse(`The field ${field} of ${resourceName} ${mistake}`);
 	}
 	const unknown = Object.keys(reads).find((read) => !(read in NEEDS));
 	if (unknown) refuse(`A resource has no read named ${unknown}`);

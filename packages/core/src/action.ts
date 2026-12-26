@@ -356,6 +356,12 @@ export const strayReferenceIn = (command: Command, record: RecordSchema) => {
 	return stray;
 };
 
+export const strayTextIn = (command: Command, { fields }: RecordSchema) =>
+	inputsIn(command).find(
+		([id, schema]) =>
+			textsOf(fields[id]).length > 0 && (textsOf(schema).length === 0 || acceptsNull(schema))
+	)?.[0];
+
 export const inputOutlinesOf = (action: AnyAction, record: RecordSchema) =>
 	askedFields(action).map(([id, schema]) => outlineOf(id, ...schemasOf(id, schema, record)));
 

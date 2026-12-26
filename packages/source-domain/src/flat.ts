@@ -10,6 +10,7 @@ import {
 	defaultMistake,
 	hasDefault,
 	initialOf,
+	languagesMistake,
 	refuse,
 	textsOf,
 	unsetOf,
@@ -141,7 +142,9 @@ const checkFlat = ({ fields }: RecordSchema) => {
 		const texts = textsOf(schema).map(({ schema }) => schema);
 		if (!(texts.length > 0 ? texts : [schema]).every(isPlain)) refuse(nestedMistake(field));
 		if ([schema, ...texts].some(isChanging)) refuse(changingMistake(field));
-		const [mistake] = [schema, ...texts].flatMap((each) => defaultMistake(each) ?? []);
+		const [mistake] = [schema, ...texts].flatMap(
+			(each) => languagesMistake(each) ?? defaultMistake(each) ?? []
+		);
 		if (mistake) refuse(`The field ${field} ${mistake}`);
 	}
 };

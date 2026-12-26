@@ -5,7 +5,14 @@ import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
 import { hasDefault, present } from './ast.ts';
 import type { Kind, Look, Variant } from './kind.ts';
-import { pathOf, textsOf, type InLanguages, type Language, type TextsOf } from './languages.ts';
+import {
+	languagesOf,
+	pathOf,
+	textsOf,
+	type InLanguages,
+	type Language,
+	type TextsOf
+} from './languages.ts';
 import type { RecordSchema, RefersTo } from './record.ts';
 import { wordsOf } from './words.ts';
 
@@ -188,6 +195,15 @@ const isMadeAtOnce = memoize((schema: Schema.Constraint) =>
 
 export const CONSTRUCTED =
 	'has a default from Schema.withConstructorDefault, which only code that calls make gets. Use Schema.withDecodingDefaultKey, so that forms and commands get it too';
+
+export const languagesMistake = (field: Schema.Constraint) => {
+	if (!languagesOf(field)) return undefined;
+	if (acceptsNull(field) || SchemaAST.isOptional(field.ast))
+		return 'is a text in several languages or none at all. An empty text is a missing one, so leave Schema.NullOr and Schema.optionalKey out';
+	return field.ast.checks
+		? 'has a check over all its languages, and a change has only some of them. Put the check on the schema of the record'
+		: undefined;
+};
 
 export const defaultMistake = (schema: Schema.Constraint) => {
 	if (schema.ast.context?.constructorDefault) return CONSTRUCTED;

@@ -208,7 +208,7 @@ const Sign = Schema.Struct({
 class SignRenamed extends Domain.Event('SignRenamed', snapshotOf(Sign)) {}
 class RenameSign extends Domain.Command('RenameSign', {
 	middleware: [SignedIn, MayBorrow],
-	input: { id: Schema.String, title: Schema.String },
+	input: { id: Schema.String, ...Admin.changesOf({ title: Sign.fields.title }) },
 	events: [SignRenamed],
 	rejects: [RecordMissing, FieldClosed]
 }) {}
@@ -217,7 +217,7 @@ class SignRecord extends Records.Aggregate('Sign', {
 	right: MayBorrow,
 	access: { title: { readOnly: ({ person }) => person.role === 'guest' } },
 	commands: [RenameSign],
-	decide: { RenameSign: ({ title }, { title: en }) => ({ title: { ...title, en } }) }
+	decide: { RenameSign: (_, { title }) => ({ title }) }
 }) {}
 class Signs extends Records.Resource('Signs', {
 	from: SignRecord,

@@ -23,6 +23,7 @@ import {
 	repeatedIn,
 	spread,
 	strayReferenceIn,
+	strayTextIn,
 	takesUnread,
 	unfitIn,
 	type Mistake,
@@ -110,6 +111,8 @@ const twiceMistake = (tag: string, field: string) =>
 	`${tag} takes ${field} twice, and it has an access rule. Take it once, and give the other input another name`;
 const strayMistake = (tag: string, input: string) =>
 	`${tag} takes a reference inside ${input}, where nobody checks it. Take it as an input of its own or in a plain Schema.Struct`;
+const textMistake = (tag: string, field: string) =>
+	`${tag} takes ${field} without its languages, so nobody can say which text a person changes. Make the input with Admin.changesOf, or give it another name`;
 const repeatedMistake = (tag: string, field: string) =>
 	`${tag} takes ${field} twice, and only one of the two is checked. Give one of them another name, with refersTo for its record`;
 const ruleMistake = <F extends string>(field: F) =>
@@ -280,6 +283,8 @@ const checkOwn = (
 	if (twice) refuse(twiceMistake(tag, twice));
 	const [ruled] = taken;
 	if (ruled !== undefined && !rejects.includes(FieldClosed)) refuse(closedMistake(tag, ruled));
+	const text = strayTextIn(command, schema);
+	if (text !== undefined) refuse(textMistake(tag, text));
 	const stray = strayReferenceIn(command, schema);
 	if (stray !== undefined) refuse(strayMistake(tag, stray));
 	const relations = relationsIn(command, schema);

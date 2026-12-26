@@ -94,9 +94,8 @@ const textsIn = memoize((schema: Schema.Constraint) => {
 
 type Values = Readonly<Record<string, unknown>>;
 
-const isValues = (value: unknown): value is Values => typeof value === 'object' && value !== null;
-
-const valuesIn = (value: unknown): Values => (isValues(value) ? value : {});
+const valuesIn = (value: unknown): Values =>
+	typeof value === 'object' && value !== null ? (value as Values) : {};
 
 export const textsOf = (schema: Schema.Constraint | undefined) => (schema ? textsIn(schema) : []);
 
@@ -174,7 +173,7 @@ export const gathered = (fields: Schema.Struct.Fields, flat: Values): Values => 
 export const mergedInto = (fields: Schema.Struct.Fields, stored: Values, changes: object): Values =>
 	Object.fromEntries(
 		Object.entries(changes).map(([field, value]) => {
-			const isPart = textsOf(fields[field]).length > 0 && isValues(value);
-			return [field, isPart ? { ...valuesIn(stored[field]), ...value } : value];
+			const isWhole = textsOf(fields[field]).length === 0;
+			return [field, isWhole ? value : { ...valuesIn(stored[field]), ...valuesIn(value) }];
 		})
 	);
