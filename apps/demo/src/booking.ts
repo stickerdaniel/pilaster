@@ -158,7 +158,7 @@ type Counter = typeof Counter.Type;
 
 class NumberGiven extends Domain.Event('NumberGiven', { number: Schema.Int }) {}
 export class NumbersImported extends Domain.Event('NumbersImported', Counter.fields) {}
-class CodeClaimed extends Domain.Event('CodeClaimed', {}) {}
+export class CodeClaimed extends Domain.Event('CodeClaimed', {}) {}
 class CodeGiven extends Domain.Event('CodeGiven', {
 	bookingId: Schema.String,
 	code: Schema.String
@@ -410,7 +410,7 @@ export class CodeCounter extends Domain.Aggregate('CodeCounter', {
 	}
 }) {}
 
-class CodeClaim extends Domain.Aggregate('CodeClaim', {
+export class CodeClaim extends Domain.Aggregate('CodeClaim', {
 	id: Schema.String,
 	state: Schema.Boolean,
 	initial: false,
