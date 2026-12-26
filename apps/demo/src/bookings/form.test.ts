@@ -97,6 +97,27 @@ test('an overlap stands at the time with the occupied period, and every input st
 		})
 	));
 
+test('a room closed under the open form is refused at its input, and every input stays', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client } = yield* startDemo(few);
+			const session = yield* visit(url);
+			yield* session.answered;
+			yield* fillNew(session, free, free + HOUR);
+			yield* client.ChangeRoom({ roomId: target.roomId, changes: { icom: false } });
+			yield* client.CloseRoom({ roomId: target.roomId });
+			yield* session.click(button('Create booking'));
+			yield* session.answered;
+			expect(session.root.all(alerts).map(Locator.textOf)).toEqual([
+				`${room} can no longer be booked. Choose another room.`
+			]);
+			const picker = HtmlLocator.role('combobox', { name: 'Room' });
+			yield* session.expect(picker).toHaveAttribute('aria-invalid', 'true');
+			yield* session.expect(input('Start')).toHaveValue(toInput(free));
+			yield* session.expect(input('Reason (optional)')).toHaveValue('Quarterly review');
+		})
+	));
+
 test('a form closes only after the answer, and the row shows nothing before it', () =>
 	run(
 		Effect.gen(function* () {

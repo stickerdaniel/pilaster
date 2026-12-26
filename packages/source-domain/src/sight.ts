@@ -17,7 +17,7 @@ export type Where = Domain.Filter<{ readonly id: string }>;
 export type AnySighted = Sighted<RecordSchema, never>;
 
 const everything: Where = {};
-const nothing: Where = { OR: [] };
+export const nothing: Where = { OR: [] };
 
 const isUnknown = (operand: unknown): boolean =>
 	operand === undefined ||

@@ -40,6 +40,11 @@ export const guardOf = (sighted: AnySighted) => {
 		);
 	};
 	return {
+		opens: (person: unknown, sent: Values, field: string) =>
+			closedAmong(sighted, [field], person, () => ({
+				...sent,
+				[field]: unsetIn(schema)[field]
+			})) === undefined,
 		creates,
 		changes,
 		sets: (person: unknown, stored: AnyRecord | null, asked: Values) => {

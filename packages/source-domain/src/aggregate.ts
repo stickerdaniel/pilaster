@@ -1,6 +1,8 @@
 import * as Domain from '@alchemy.run/domain';
+import type { DecisionClass } from '@alchemy.run/domain/Decision';
 import type * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
+import { memoize } from 'effect/Function';
 import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
@@ -13,6 +15,7 @@ import {
 	mayRead,
 	type Command,
 	refuse,
+	relationsIn,
 	repeatedIn,
 	takesUnread,
 	unfitIn,
@@ -36,7 +39,8 @@ import {
 	type Recorded
 } from './flat.ts';
 import { guardOf } from './guard.ts';
-import { resourceOf } from './origin.ts';
+import { chosenFrom, resourceOf } from './origin.ts';
+import { checkChosen, type Chosen, type Holds } from './references.ts';
 import {
 	FieldClosed,
 	RecordArchived,
@@ -45,6 +49,7 @@ import {
 	RecordMissing,
 	RecordOutOfSight,
 	RecordUnfit,
+	ReferenceRefused,
 	Told,
 	Touch
 } from './refusals.ts';
@@ -88,6 +93,8 @@ const rightMistake = <Tag extends string>(tag: Tag) =>
 const decideMistake = <Tag extends string>(tag: Tag) => `${tag} needs its rule in decide` as const;
 const closedMistake = (tag: string, field: string) =>
 	`${tag} takes ${field}, which has an access rule, so it needs the rejection FieldClosed for a person who may not set it`;
+const chosenMistake = (tag: string, field: string) =>
+	`${tag} takes ${field}, which refers to another record, so it needs the rejection ReferenceRefused for one that the person may not choose`;
 const unfitMistake = (tag: string) =>
 	`${tag} may store values that the check on the whole record refuses, so it needs the rejection RecordUnfit`;
 const unreadMistake = (tag: string, field: string) =>
@@ -181,6 +188,29 @@ interface Snapshot {
 
 type Known<C> = Extract<C, Domain.Command.Any>;
 
+type DecisionsOf<N extends string, Cs extends readonly unknown[]> = {
+	readonly [I in keyof Cs]: DecisionClass<
+		Known<Cs[I]>,
+		{ readonly record: Domain.Aggregate.Any & { readonly aggregateName: N } }
+	>;
+};
+
+interface Read {
+	readonly state: unknown;
+	readonly record: (event: unknown) => unknown;
+}
+
+type Names = (
+	person: Actor,
+	fields: readonly string[]
+) => Effect.Effect<void, InstanceType<typeof ReferenceRefused>>;
+
+type Decider = (
+	held: never,
+	input: never,
+	names: Names
+) => Effect.Effect<readonly unknown[], unknown, unknown>;
+
 type EventClass = new (snapshot: Snapshot) => object;
 
 const evolveWith =
@@ -232,6 +262,8 @@ const checkOwn = (
 	if (twice) refuse(twiceMistake(tag, twice));
 	const [ruled] = taken;
 	if (ruled !== undefined && !rejects.includes(FieldClosed)) refuse(closedMistake(tag, ruled));
+	const [chosen] = relationsIn(command, schema);
+	if (chosen && !rejects.includes(ReferenceRefused)) refuse(chosenMistake(tag, chosen.field));
 	if (reply) refuse(replyMistake(tag));
 	checkCarries(command, session);
 	if (right !== session && middleware.every((each) => each === session)) refuse(rightMistake(tag));
@@ -283,7 +315,14 @@ const buildAggregate = <
 		middleware,
 		input: { id: Schema.String, ...inputsOf(schema) },
 		events: [Created],
-		rejects: [RecordIdRefused, RecordExists, FieldClosed, RecordOutOfSight, RecordUnfit],
+		rejects: [
+			RecordIdRefused,
+			RecordExists,
+			FieldClosed,
+			RecordOutOfSight,
+			ReferenceRefused,
+			RecordUnfit
+		],
 		reply
 	});
 	const Update = Domain.Command(`Update${name}` as `Update${N}`, {
@@ -300,6 +339,7 @@ const buildAggregate = <
 			ChangedMeanwhile,
 			FieldClosed,
 			RecordOutOfSight,
+			ReferenceRefused,
 			RecordUnfit
 		],
 		reply
@@ -364,7 +404,7 @@ const buildAggregate = <
 		return Result.isFailure(read) ? read.failure.message : undefined;
 	};
 
-	const create = Effect.fn(function* (held: Held | null, input: AnyRecord) {
+	const create = Effect.fn(function* (held: Held | null, input: AnyRecord, names: Names) {
 		const refused = refusalOf(input.id);
 		if (refused !== undefined) return yield* new RecordIdRefused({ reason: refused });
 		const person = yield* asking;
@@ -377,6 +417,10 @@ const buildAggregate = <
 		);
 		yield* guard.creates(person, given, filled);
 		yield* checkSight(person, record);
+		yield* names(
+			person,
+			sent.filter((field) => filled.includes(field) || guard.opens(person, given, field))
+		);
 		yield* checkFit(person, record);
 		if (held) return yield* new RecordExists();
 		return signed(Created, record, person);
@@ -384,7 +428,8 @@ const buildAggregate = <
 
 	const update = Effect.fn(function* (
 		held: Held | null,
-		input: { readonly revision: number; readonly changes: Readonly<Record<string, unknown>> }
+		input: { readonly revision: number; readonly changes: Readonly<Record<string, unknown>> },
+		names: Names
 	) {
 		const { person, ...found } = yield* open(held, Update.rejects);
 		const edited = next(found, input.changes);
@@ -402,6 +447,7 @@ const buildAggregate = <
 			);
 		if (fields.length === 0) return [];
 		yield* checkSight(person, edited);
+		yield* names(person, fields);
 		yield* checkFit(person, edited, found.record, input.changes);
 		return signed(Updated, edited, person);
 	});
@@ -412,10 +458,14 @@ const buildAggregate = <
 	});
 
 	const own = (command: Domain.Command.Any) =>
-		Effect.fn(function* (held: Held | null, input: never) {
+		Effect.fn(function* (held: Held | null, input: never, names: Names) {
 			const { person, ...found } = yield* open(held, command.rejects);
 			const sent = Object.fromEntries(inputValuesOf(command as unknown as Command, input));
 			yield* guard.sets(person, found.record, sent);
+			yield* names(
+				person,
+				Object.keys(sent).filter((field) => sent[field] !== found.record[field])
+			);
 			const answer = (decide as Readonly<Record<string, (record: never, input: never) => unknown>>)[
 				command.tag
 			]?.(found.record as never, input);
@@ -455,30 +505,86 @@ const buildAggregate = <
 			archivedBy: Schema.NullOr(Schema.String)
 		})
 	);
-	type Commands = readonly [
-		Known<typeof Create>,
-		Known<typeof Update>,
-		Known<typeof Archive>,
-		...Cs
+	type Commands = readonly [typeof Create, typeof Update, typeof Archive, ...Cs];
+	type Events = readonly [
+		typeof Created,
+		typeof Updated,
+		typeof Archived,
+		...ReadonlyArray<Cs[number]['events'][number]>
 	];
-	const aggregate = Domain.Aggregate<N, typeof Schema.String, typeof state, Commands>(name, {
-		id: Schema.String,
-		state,
-		initial: null,
-		commands: [Create, Update, Archive, ...commands],
-		keyOf: ({ id }: { readonly id: string }) => id,
-		decide: Object.fromEntries([
-			[Create.tag, create],
-			[Update.tag, update],
-			[Archive.tag, archive],
-			...commands.map((command) => [command.tag, own(command)])
-		]),
-		evolve: Object.fromEntries(
-			[Created, Updated, Archived, ...events].map(({ tag }) => [tag, evolve])
-		),
-		reply: { [Create.tag]: replyTo, [Update.tag]: replyTo }
-	} as never);
-	return Object.assign(aggregate, {
+	const recorded = [Created, Updated, Archived, ...events];
+	const aggregate = Domain.Aggregate<N, typeof Schema.String, typeof state, readonly [], Events>(
+		name,
+		{
+			id: Schema.String,
+			state,
+			initial: null,
+			events: recorded,
+			evolve: Object.fromEntries(recorded.map(({ tag }) => [tag, evolve]))
+		} as never
+	);
+
+	const decisionOn = (self: Domain.Aggregate.Any, command: Domain.Command.Any, decider: Decider) =>
+		Domain.Decision(command, () => {
+			const asked = command as unknown as Command;
+			const relations = relationsIn(asked, schema).map(({ field, relation }) => ({
+				field,
+				name: `${field} chosen`,
+				target: chosenFrom(relation(), `The input ${field} of ${command.tag}`)
+			}));
+			const chosenIn = (input: object, reads: Readonly<Record<string, readonly Read[]>>) => {
+				const values = new Map(inputValuesOf(asked, input));
+				return relations.flatMap(({ field, name, target }): readonly Chosen[] => {
+					const id = values.get(field);
+					const [read] = reads[name] ?? [];
+					return typeof id === 'string' ? [{ field, target, id, state: read?.state ?? null }] : [];
+				});
+			};
+			return {
+				reads: {
+					record: self,
+					...Object.fromEntries(
+						relations.map(({ name, target }) => [name, target.origin.aggregate])
+					)
+				},
+				keyOf: (input: { readonly id: string }) => {
+					const chosen = chosenIn(input, {});
+					return {
+						record: input.id,
+						...Object.fromEntries(
+							relations.map(({ field, name }) => [
+								name,
+								chosen.flatMap((each) => (each.field === field && each.id !== '' ? [each.id] : []))
+							])
+						)
+					};
+				},
+				decide: ({ record, ...reads }: { readonly record: Read }, input: object) =>
+					Effect.map(
+						decider(record.state as never, input as never, (person, fields) =>
+							checkChosen(
+								holds as Holds,
+								person,
+								chosenIn(input, reads).filter(({ field }) => fields.includes(field))
+							)
+						),
+						(events) => events.map(record.record)
+					),
+				...(command.reply && {
+					reply: ({ record }: { readonly record: Held | null }, events: never) =>
+						replyTo(record, events)
+				})
+			} as never;
+		});
+
+	const decisionsOn = memoize((self: Domain.Aggregate.Any) => [
+		decisionOn(self, Create as unknown as Domain.Command.Any, create),
+		decisionOn(self, Update, update),
+		decisionOn(self, Archive, archive),
+		...commands.map((command) => decisionOn(self, command, own(command)))
+	]);
+
+	const made = Object.assign(aggregate, {
 		schema: record,
 		sees,
 		access,
@@ -492,6 +598,11 @@ const buildAggregate = <
 		Update,
 		Archive
 	});
+	return Object.defineProperty(made, 'decisions', {
+		get(this: Domain.Aggregate.Any) {
+			return decisionsOn(this);
+		}
+	}) as typeof made & { readonly decisions: DecisionsOf<N, Commands> };
 };
 
 export const aggregateWith =

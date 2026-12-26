@@ -6,7 +6,8 @@ import {
 	RecordIdRefused,
 	RecordMissing,
 	RecordOutOfSight,
-	RecordUnfit
+	RecordUnfit,
+	ReferenceRefused
 } from './refusals.ts';
 
 type Refusals = Admin.AnyAction['refusals'];
@@ -24,6 +25,10 @@ interface Unfit {
 		readonly fields: readonly string[];
 		readonly text: string | null;
 	}>;
+}
+
+interface Chosen {
+	readonly chosen: ReadonlyArray<{ readonly field: string; readonly id: string }>;
 }
 
 interface Conflict {
@@ -69,6 +74,14 @@ const refusalsFor = ({ one }: Admin.Noun): Refusals => ({
 		at: ({ fields }: { readonly fields: readonly string[] }) => fields,
 		text: () => `With this, you could not open the ${one} yourself any more.`
 	},
+	ReferenceRefused: {
+		each: (refused: Chosen) => refused.chosen.map((each) => ({ ...refused, chosen: [each] })),
+		at: ({ chosen }: Chosen) => chosen.map(({ field }) => field),
+		text: ({ chosen }: Chosen, { label }: Admin.About) =>
+			chosen
+				.map(({ field, id }) => `${label(field, id)} can no longer be chosen. Choose another one.`)
+				.join(' ')
+	},
 	RecordUnfit: {
 		each: (unfit: Unfit) => unfit.problems.map((problem) => ({ ...unfit, problems: [problem] })),
 		at: ({ problems }: Unfit) => problems.flatMap(({ fields }) => fields),
@@ -101,7 +114,8 @@ const OURS: readonly unknown[] = [
 	RecordIdRefused,
 	RecordMissing,
 	RecordOutOfSight,
-	RecordUnfit
+	RecordUnfit,
+	ReferenceRefused
 ];
 
 export const withTexts = <A extends Admin.AnyAction | undefined>(

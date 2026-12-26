@@ -1,3 +1,4 @@
+import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
 import * as Latch from 'effect/Latch';
@@ -12,9 +13,12 @@ import type { RecordSchema } from '#repo/core';
 import { RecordStore, type Table, type TableShape, type Write } from './store.ts';
 import {
 	Asker,
+	guardsLive,
 	KeyCut,
 	KeyMelted,
 	KeyRing,
+	Keys,
+	MayBorrow,
 	openWorkshop,
 	People,
 	planRule,
@@ -30,12 +34,12 @@ const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 type Session = Effect.Success<ReturnType<Effect.Success<ReturnType<typeof openWorkshop>>['as']>>;
 
 interface Receipt {
-	readonly stream: string;
-	readonly version: number;
+	readonly commits: ReadonlyArray<{ readonly stream: string; readonly version: number }>;
 }
 
 const everything = { search: '', filters: {} } as const;
 const listing = { ...everything, sort: { by: 'name', descending: false }, take: 25 } as const;
+const wall = { id: 'open', name: 'Wall', locked: false };
 const tool = {
 	name: 'Drill',
 	shelfId: 'open',
@@ -56,14 +60,19 @@ const stocked = Effect.fn(function* (store?: Layer.Layer<RecordStore>) {
 	const { as } = yield* openWorkshop(store);
 	const [ada, bo, gil] = yield* Effect.all((['ada', 'bo', 'gil'] satisfies PersonId[]).map(as));
 	const { client } = ada as Session;
-	yield* client.CreateShelf({ id: 'open', name: 'Wall', locked: false });
+	yield* client.CreateShelf(wall);
 	yield* client.CreateShelf({ id: 'locked', name: 'Safe', locked: true });
 	yield* client.CreateTool({ id: 'drill', ...tool });
 	yield* client.CreateTool({ id: 'saw', ...tool, name: 'Saw', shelfId: 'locked', price: 60 });
-	const receipt = yield* client.CreateTool({ id: 'laser', ...tool, name: 'Laser', secret: true });
-	yield* client.ToolPage({ ...listing, after: null }, { atLeast: receipt });
+	const { commits } = yield* client.CreateTool({
+		id: 'laser',
+		...tool,
+		name: 'Laser',
+		secret: true
+	});
+	yield* client.ToolPage({ ...listing, after: null }, { atLeast: commits });
 	const after = <A extends Receipt, E>(sent: Effect.Effect<A, E>) =>
-		Effect.tap(sent, (atLeast) =>
+		Effect.tap(sent, ({ commits: atLeast }) =>
 			Effect.orDie(
 				Effect.all([
 					client.ToolCount(everything, { atLeast }),
@@ -520,6 +529,109 @@ test('a change of one field closes another that is sent with it', () =>
 		})
 	));
 
+const shelved = Effect.fn(function* () {
+	const session = yield* stocked();
+	const { client } = session.ada;
+	yield* client.CreateShelf({ id: 'gone', name: 'Old wall', locked: false });
+	yield* client.ArchiveShelf({ id: 'gone' });
+	return session;
+});
+const byGuest = { name: 'Drill', supplier: '', note: null, secret: false };
+
+test('a record is accepted as a choice exactly when the form of the same person offers it', () =>
+	run(
+		Effect.gen(function* () {
+			const { as } = yield* shelved();
+			const offers = { ada: ['locked', 'open'], gil: ['open'], pia: [] };
+			for (const [id, expected] of Object.entries(offers)) {
+				const { client, tools } = yield* as(id as PersonId);
+				const { entries } = yield* tools.choices('shelfId', { search: '', values: {} });
+				expect(entries.map((shelf) => shelf.id).toSorted()).toEqual(expected);
+				const accepted = yield* Effect.filter(['locked', 'open', 'gone', 'nowhere'], (shelfId) =>
+					client.CreateTool({ id: `${id}-${shelfId}`, ...byGuest, shelfId }).pipe(Effect.isSuccess)
+				);
+				expect(accepted).toEqual(expected);
+			}
+		})
+	));
+
+test('a create, a change and an own command refuse what nobody offered, and tell nothing of it', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, gil } = yield* shelved();
+			const { client } = gil;
+			for (const id of ['gone', 'locked', 'nowhere', '']) {
+				const calls = [
+					client.CreateTool({ id: 'new', ...byGuest, shelfId: id }),
+					client.UpdateTool({ id: 'drill', revision: 1, changes: { note: 'mine', shelfId: id } }),
+					client.MoveTool({ id: 'drill', to: id }),
+					client.RefitTool({ id: 'drill', note: null, more: { shelfId: id } })
+				];
+				const refusals = yield* Effect.forEach(calls, (call) =>
+					Effect.flip(Effect.asVoid<unknown, object, never>(call))
+				);
+				expect(refusals.map((refusal) => ({ ...refusal }))).toEqual(
+					['shelfId', 'shelfId', 'to', 'shelfId'].map((field) => ({
+						_tag: 'ReferenceRefused',
+						chosen: [{ field, id }]
+					}))
+				);
+			}
+			const { record } = Option.getOrThrow(yield* ada.tools.get('drill'));
+			expect(record).toMatchObject({ shelfId: 'open', note: null, revision: 1 });
+		})
+	));
+
+test('a record keeps a reference that nobody can choose any more until somebody changes it', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada } = yield* stocked();
+			const { client } = ada;
+			yield* client.ArchiveShelf({ id: 'open' });
+			const change = (revision: number, changes: object) =>
+				client.UpdateTool({ id: 'drill', revision, changes });
+			yield* change(1, { note: 'sharp', shelfId: 'open' });
+			yield* client.RefitTool({ id: 'drill', note: 'blunt', more: { shelfId: 'open' } });
+			const { commits } = yield* change(3, { shelfId: 'locked' });
+			expect(yield* tagOf(change(4, { shelfId: 'open' }))).toBe('ReferenceRefused');
+			const found = yield* client.ToolDetails({ id: 'drill' }, { atLeast: commits });
+			expect(found?.record).toMatchObject({ note: 'blunt', shelfId: 'locked' });
+		})
+	));
+
+test('a reference that may stay empty is accepted empty and refused with a wrong one', () =>
+	run(
+		Effect.gen(function* () {
+			const { client } = (yield* planned()).ada;
+			const change = (brandId: string | null) =>
+				client.UpdatePlan({ id: 'P-2', revision: 1, changes: { brandId } });
+			expect(yield* tagOf(change('nowhere'))).toBe('ReferenceRefused');
+			expect((yield* change(null)).reply.record).toMatchObject({ brandId: null });
+		})
+	));
+
+test('a server with a reference that nobody can check does not start, and says why', () =>
+	run(
+		Effect.gen(function* () {
+			const Fob = Records.Aggregate('Fob', {
+				schema: Schema.Struct({
+					id: Schema.String,
+					keyId: Schema.String.annotate({ admin: { relation: () => Keys.schema } })
+				}),
+				right: MayBorrow
+			});
+			const Fobs = Domain.Model('Fobs', { aggregates: [Fob], decisions: Fob.decisions });
+			const started = yield* Effect.exit(
+				Layer.build(
+					Fobs.layer(Layer.empty).pipe(Layer.provide(Domain.InMemory), Layer.provide(guardsLive))
+				)
+			);
+			expect(String(started)).toContain(
+				'The input keyId of CreateFob refers to Keys, and the state of Key is not Schema.NullOr of its schema, so nobody can check the choice'
+			);
+		})
+	));
+
 test('nobody saves a record that they could not open afterwards', () =>
 	run(
 		Effect.gen(function* () {
@@ -737,7 +849,7 @@ const recording = () => {
 					write: (writes) =>
 						Effect.gen(function* () {
 							yield* Latch.await(gate);
-							kept.push(...writes);
+							if (shape.name === 'Tools') kept.push(...writes);
 							yield* table.write(writes);
 							yield* table.write(writes);
 						})
@@ -753,6 +865,7 @@ test('a write that comes twice, a replay from the start and a late projection sh
 			const { kept, gate, layer } = recording();
 			const { context, as } = yield* openWorkshop(layer);
 			const ada = yield* as('ada');
+			yield* ada.client.CreateShelf(wall);
 			yield* ada.client.CreateTool({ id: 'drill', ...tool });
 			yield* ada.client.UpdateTool({ id: 'drill', revision: 1, changes: { price: 50 } });
 			yield* ada.client.ArchiveTool({ id: 'drill' });
@@ -801,7 +914,7 @@ test.each([1, 2, 4])('a store that fails %i times in a row loses no row', (failu
 							...table,
 							write: (writes) =>
 								Effect.suspend(() => {
-									if (failed === failures) return table.write(writes);
+									if (shape.name !== 'Tools' || failed === failures) return table.write(writes);
 									failed += 1;
 									return Effect.die('the database is away');
 								})
@@ -810,7 +923,8 @@ test.each([1, 2, 4])('a store that fails %i times in a row loses no row', (failu
 			).pipe(Layer.provide(RecordStore.layerMemory));
 			const { as } = yield* openWorkshop(failing);
 			const ada = yield* as('ada');
-			const atLeast = yield* ada.client.CreateTool({ id: 'drill', ...tool });
+			yield* ada.client.CreateShelf(wall);
+			const { commits: atLeast } = yield* ada.client.CreateTool({ id: 'drill', ...tool });
 			const page = yield* ada.client.ToolPage({ ...listing, after: null }, { atLeast });
 			expect(namesIn(page)).toEqual(['Drill']);
 			expect(failed).toBe(failures);

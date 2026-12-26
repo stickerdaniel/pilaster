@@ -13,6 +13,7 @@ import {
 	isEmpty,
 	isMadeAtEachCall,
 	outlineOf,
+	relationOf,
 	type Field
 } from './field.ts';
 import { readIssues } from './check.ts';
@@ -265,10 +266,13 @@ const takesWithin = (
 	);
 };
 
-export const inputNamesOf = ({ fields }: Command): readonly string[] =>
+const inputsIn = ({ fields }: Command) =>
 	Object.entries(fields).flatMap(([id, schema]) =>
-		Object.keys(groupIn(schema) ?? { [id]: schema })
+		Object.entries(groupIn(schema) ?? { [id]: schema })
 	);
+
+export const inputNamesOf = (command: Command): readonly string[] =>
+	inputsIn(command).map(([id]) => id);
 
 export const takesUnread = ({ fields }: Command, name: string) =>
 	Object.entries(fields).some(([id, schema]) => {
@@ -290,6 +294,12 @@ export const inputValuesOf = (
 
 const schemasOf = (id: string, schema: Schema.Constraint, record: RecordSchema) =>
 	[schema, record.fields[id]].filter((found) => found !== undefined);
+
+export const relationsIn = (command: Command, record: RecordSchema) =>
+	inputsIn(command).flatMap(([field, schema]) => {
+		const relation = relationOf(...schemasOf(field, schema, record));
+		return relation ? [{ field, relation }] : [];
+	});
 
 export const inputOutlinesOf = (action: AnyAction, record: RecordSchema) =>
 	askedFields(action).map(([id, schema]) => outlineOf(id, ...schemasOf(id, schema, record)));

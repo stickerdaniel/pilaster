@@ -14,6 +14,7 @@ import {
 	recordsOf,
 	RecordStore,
 	RecordUnfit,
+	ReferenceRefused,
 	snapshotOf
 } from '../index.ts';
 
@@ -40,7 +41,7 @@ class SignedIn extends RpcMiddleware.Service<SignedIn, { provides: Asker }>()('W
 	error: NotAllowed,
 	requiredForClient: true
 }) {}
-class MayBorrow extends RpcMiddleware.Service<MayBorrow, { requires: Asker }>()(
+export class MayBorrow extends RpcMiddleware.Service<MayBorrow, { requires: Asker }>()(
 	'Workshop/MayBorrow',
 	{ error: NotAllowed }
 ) {}
@@ -206,7 +207,7 @@ class MoveTool extends Domain.Command('MoveTool', {
 		to: Schema.String.annotate({ admin: { relation: () => ShelfRecord.schema } })
 	},
 	events: [ToolMoved],
-	rejects: [RecordMissing, RecordArchived]
+	rejects: [RecordMissing, RecordArchived, ReferenceRefused]
 }) {}
 
 class ToolRefitted extends Domain.Event('ToolRefitted', snapshotOf(Tool)) {}
@@ -218,12 +219,13 @@ class RefitTool extends Domain.Command('RefitTool', {
 		more: Schema.optionalKey(
 			Schema.Struct({
 				name: Schema.optionalKey(Schema.String),
+				shelfId: Schema.optionalKey(Schema.String),
 				price: Schema.optionalKey(Schema.NullOr(Schema.Int))
 			})
 		)
 	},
 	events: [ToolRefitted],
-	rejects: [RecordMissing, RecordArchived, FieldClosed]
+	rejects: [RecordMissing, RecordArchived, FieldClosed, ReferenceRefused]
 }) {}
 
 const staffOnly = {
@@ -332,7 +334,7 @@ export class KeyRing extends Domain.Aggregate('Key', {
 	}
 }) {}
 
-class Keys extends Records.Resource('Keys', {
+export class Keys extends Records.Resource('Keys', {
 	from: Records.ByHand({
 		...KeyRules,
 		sees: ({ role }) => (role === 'staff' ? {} : { spare: false }),
@@ -356,6 +358,14 @@ class Workshop extends Domain.Model('Workshop', {
 		LabelRecord,
 		TicketRecord,
 		PlanRecord
+	],
+	decisions: [
+		...ShelfRecord.decisions,
+		...ToolRecord.decisions,
+		...BrandRecord.decisions,
+		...LabelRecord.decisions,
+		...TicketRecord.decisions,
+		...PlanRecord.decisions
 	],
 	views: [
 		...Shelves.views,
@@ -393,7 +403,7 @@ const allow = (right: Admin.Right) =>
 		return yield* holds(person)(right) ? effect : new NotAllowed();
 	});
 
-const guardsLive = Layer.mergeAll(
+export const guardsLive = Layer.mergeAll(
 	Layer.succeed(SignedIn, (effect, { headers }) => {
 		const person = People[headers['person'] as PersonId];
 		return Effect.provideService(effect, Asker, person);

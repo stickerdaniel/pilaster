@@ -91,8 +91,8 @@ test.each([
 			yield* client.CreatePlace({ id: 'lab', name: 'The lab', secret: false });
 			yield* client.CreatePlace({ id: 'attic', name: 'The attic', secret: false });
 			yield* client.CreatePlace({ id: 'vault', name: 'The vault', secret: true });
-			const made = yield* client.CreateTask({ ...task, placeId: 'lab' });
-			yield* client.TaskDetails({ id: 'paint' }, { atLeast: made });
+			const { commits: atLeast } = yield* client.CreateTask({ ...task, placeId: 'lab' });
+			yield* client.TaskDetails({ id: 'paint' }, { atLeast });
 			const session = yield* open('/repairs/paint/edit', GUEST);
 			const place = HtmlLocator.role('combobox', { name: 'Place (optional)' });
 			yield* session.answered;

@@ -27,6 +27,7 @@ export {
 	refusalText,
 	takesUnread,
 	refusedInputs,
+	relationsIn,
 	submitOf,
 	type About,
 	type AnyAction,
@@ -73,6 +74,7 @@ export {
 	outlineOf,
 	referencesIn,
 	refersTo,
+	relationOf,
 	typeFor,
 	unsetOf,
 	type Field,
@@ -82,7 +84,7 @@ export type { Kind, Size, Variant } from './kind.ts';
 export { Metric } from './metric.ts';
 export { Panel, type AnyPanel } from './panel.ts';
 export { PRODUCT_NAME } from './product-name.ts';
-export type { FieldOf, RecordOf, RecordSchema } from './record.ts';
+export type { FieldOf, RecordOf, RecordSchema, ReferenceOf } from './record.ts';
 export {
 	actionsOf,
 	listsOf,

@@ -2,7 +2,13 @@ import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import { beforeAll, describe, expect, test } from 'vitest';
-import { FieldClosed, RecordMissing, RecordUnfit, snapshotOf } from '#repo/source-domain';
+import {
+	FieldClosed,
+	RecordMissing,
+	RecordUnfit,
+	ReferenceRefused,
+	snapshotOf
+} from '#repo/source-domain';
 import { ActingPerson, MayChangeRooms, MayOpenRooms } from './acting.ts';
 import { Room } from './directory.ts';
 import { Records } from './records.ts';
@@ -419,6 +425,36 @@ test('an own command that takes a field with an access rule needs the rejection 
 
 	const twice = { name: Schema.String, changes: Schema.optionalKey(Named) };
 	expect(declared([RecordMissing, FieldClosed], twice)).toThrow('StampThing takes name twice');
+});
+
+test('an own command that takes a reference needs the rejection for one that nobody offers', () => {
+	const roomId = Schema.String.annotate({ admin: { relation: () => Room } });
+	const declared = (rejects: readonly unknown[], input: object, fields: object = {}) => {
+		const schema = Schema.Struct({ ...Thing.fields, ...fields });
+		const command = stamping(
+			{ rejects, input: { id: Schema.String, ...input } },
+			stamped('ThingStamped', snapshotOf(schema))
+		);
+		return () =>
+			Records.Aggregate('Thing', {
+				schema,
+				right: MayOpenRooms,
+				commands: [command],
+				decide: rules
+			} as never);
+	};
+	const message = expect.stringContaining(
+		'StampThing takes roomId, which refers to another record, so it needs the rejection ReferenceRefused'
+	);
+	for (const declaring of [
+		(rejects: readonly unknown[]) => declared(rejects, { roomId }),
+		(rejects: readonly unknown[]) => declared(rejects, { roomId: Schema.String }, { roomId }),
+		(rejects: readonly unknown[]) => declared(rejects, { changes: Schema.Struct({ roomId }) })
+	]) {
+		expect(declaring([RecordMissing])).toThrow(expect.objectContaining({ message }));
+		expect(declaring([RecordMissing, ReferenceRefused])).not.toThrow();
+	}
+	expect(declared([RecordMissing], {}, { roomId })).not.toThrow();
 });
 
 test.each(['a struct', 'a class'])(

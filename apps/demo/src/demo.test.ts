@@ -205,6 +205,19 @@ test('a booking is refused while another one holds the room', () =>
 		})
 	));
 
+test('a booking is refused for a closed room and for one that does not exist', () =>
+	run(
+		Effect.gen(function* () {
+			const { client } = yield* startDemo(inRoom(roomId));
+			const { id: quiet } = set.rooms.find(({ icom }) => !icom) as (typeof set.rooms)[number];
+			yield* client.CloseRoom({ roomId: quiet });
+			for (const id of [quiet, 'nowhere'])
+				expect({
+					...(yield* Effect.flip(client.SubmitBooking({ ...submission, roomId: id })))
+				}).toEqual({ _tag: 'ReferenceRefused', chosen: [{ field: 'roomId', id }] });
+		})
+	));
+
 test('a booking moves to free time and stays put when the time is taken', () =>
 	run(
 		Effect.gen(function* () {

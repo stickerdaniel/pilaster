@@ -307,18 +307,58 @@ test('a repair that somebody else has archived refuses both the save and a secon
 		})
 	));
 
+const attic = {
+	roomId: 'attic',
+	name: 'Attic',
+	capacity: 2,
+	icom: false,
+	rate: null,
+	notes: ''
+} as const;
+
+test.each([
+	['a new repair', '/repairs/new', 'Create repair'],
+	['an old one', `${pageOf(target)}/edit`, 'Save']
+])('a room closed under the open form of %s is refused at its input', (_, page, submit) =>
+	run(
+		Effect.gen(function* () {
+			const { url, client } = yield* startDemo(few);
+			yield* client.AddRoom(attic);
+			const session = yield* visit(url, { url: page });
+			const room = HtmlLocator.role('combobox', { name: 'Room' });
+			const send = Effect.andThen(session.click(button(submit)), session.answered);
+			yield* session.answered;
+			yield* session.type(input('Title'), 'Skylight leaks');
+			yield* choose(session, 'Room', 'Attic');
+			yield* client.CloseRoom({ roomId: 'attic' });
+			yield* send;
+			expect(session.root.all(alert).map(Locator.textOf)).toEqual([
+				'Attic can no longer be chosen. Choose another one.'
+			]);
+			yield* session.expect(room).toHaveAttribute('aria-invalid', 'true');
+			yield* session.expect(room).toHaveText('Attic');
+			yield* session.expect(input('Title')).toHaveValue('Skylight leaks');
+			yield* choose(session, 'Room', 'Amber Lab');
+			yield* session.expect(alert).toBeAbsent();
+			yield* send;
+			yield* session.expect(surface).toBeAbsent();
+			const { entries } = yield* client.RepairPage({
+				search: 'Skylight',
+				filters: {},
+				sort: { by: 'title', descending: false },
+				take: 25,
+				after: null
+			});
+			expect(entries.map(({ labels }) => labels)).toEqual([{ roomId: 'Amber Lab' }]);
+		})
+	)
+);
+
 test('a new room can be chosen at once, a closed one cannot, and its name stays on its repairs', () =>
 	run(
 		Effect.gen(function* () {
 			const { url, client } = yield* startDemo(few);
-			yield* client.AddRoom({
-				roomId: 'attic',
-				name: 'Attic',
-				capacity: 2,
-				icom: false,
-				rate: null,
-				notes: ''
-			});
+			yield* client.AddRoom(attic);
 			const session = yield* visit(url, { url: `${pageOf(target)}/edit` });
 			yield* session.answered;
 			yield* choose(session, 'Room', 'Attic');

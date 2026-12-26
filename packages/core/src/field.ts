@@ -212,6 +212,8 @@ export const referencesIn = ({ fields }: RecordSchema): readonly string[] =>
 const adminIn = (schemas: readonly Schema.Constraint[]): Admin =>
 	Object.assign({}, ...schemas.map((schema) => adminOf(schema)).reverse());
 
+export const relationOf = (...schemas: readonly Schema.Constraint[]) => adminIn(schemas).relation;
+
 export const outlineOf = (id: string, ...schemas: readonly Schema.Constraint[]): FieldOutline => {
 	const admin = adminIn(schemas);
 	const relation = admin.relation?.();

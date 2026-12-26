@@ -1,0 +1,30 @@
+import { matches } from '@alchemy.run/domain/Filter';
+import * as Effect from 'effect/Effect';
+import type { Right } from '#repo/core';
+import type { Listed } from './origin.ts';
+import { ReferenceRefused } from './refusals.ts';
+import { nothing, rowsFor, type Where } from './sight.ts';
+
+export type Holds = (person: never) => (right: Right) => boolean;
+
+export const offeredTo = (holds: Holds, person: unknown, { origin, resource }: Listed): Where =>
+	holds(person as never)(resource().right.record)
+		? { AND: [rowsFor(origin.sighted, person), origin.choosable] }
+		: nothing;
+
+export interface Chosen {
+	readonly field: string;
+	readonly target: Listed;
+	readonly id: string;
+	readonly state: unknown;
+}
+
+export const checkChosen = (holds: Holds, person: unknown, chosen: readonly Chosen[]) => {
+	const refused = chosen.filter(({ target, state }) => {
+		const record = target.origin.storedIn(state);
+		return !record || !matches(offeredTo(holds, person, target), record);
+	});
+	return refused.length === 0
+		? Effect.void
+		: new ReferenceRefused({ chosen: refused.map(({ field, id }) => ({ field, id })) });
+};
