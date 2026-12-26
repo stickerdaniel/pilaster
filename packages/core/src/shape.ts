@@ -5,6 +5,7 @@ import { typeFor, type Field } from './field.ts';
 import type { Size } from './kind.ts';
 import type { AnyPanel } from './panel.ts';
 import type { AnyResource } from './resource.ts';
+import { grouped, sectionsOn } from './sections.ts';
 
 const SHAPES = ['dialog', 'panel', 'page'] as const;
 export type Shape = (typeof SHAPES)[number];
@@ -41,9 +42,11 @@ const formsOf = (panel: AnyPanel, resource: AnyResource, action: AnyAction, type
 	const set = shared.filter(({ shape }) => shape !== undefined);
 	return (set.length > 0 ? set : shared).map((form) => {
 		const wanted = form.shape ?? panel.shape;
+		const inputs = inputsOf(form, resource.schema);
+		const groups = grouped(sectionsOn(resource, form), inputs, ({ id }) => id);
 		const declared = {
-			inputs: inputsOf(form, resource.schema).map((field) => sizeOf(types, field)),
-			sections: Object.keys(form.sections).length
+			inputs: inputs.map((field) => sizeOf(types, field)),
+			sections: groups.filter(({ section }) => section).length
 		};
 		return { wanted, declared, shape: wanted === 'auto' ? shapeOf(declared) : wanted };
 	});

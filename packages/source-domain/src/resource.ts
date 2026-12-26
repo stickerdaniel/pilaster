@@ -15,7 +15,8 @@ import {
 	type ResourceClass,
 	type Right,
 	type RightPair,
-	type RightsOf
+	type RightsOf,
+	type Sections
 } from '#repo/core';
 import { actionsFor, withTexts, type Written } from './actions.ts';
 import type { Setup } from './aggregate.ts';
@@ -68,6 +69,7 @@ export interface Options<
 	readonly sorts?: readonly B[];
 	readonly list?: readonly L[];
 	readonly detail?: readonly D[];
+	readonly sections?: Sections<O['schema']>;
 	readonly widths?: { readonly [Field in FieldOf<O['schema']>]?: number };
 	readonly group?: string;
 	readonly metrics?: AnyResource['metrics'];

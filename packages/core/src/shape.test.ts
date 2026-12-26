@@ -96,6 +96,30 @@ test('a page that a wide input needs prints nothing', () => {
 	});
 });
 
+test('a form whose inputs stand in two sections of the resource opens as a page', () => {
+	const formWith = (fields: Schema.Struct.Fields) => {
+		const Items = Admin.Resource('Items', {
+			schema: Item,
+			right: MayEnter,
+			reads,
+			title: 'name',
+			sections: { Names: ['name'], Numbers: ['id'] },
+			create: Admin.Action('Add', {
+				command: command('AddItem', fields),
+				right: MayEnter,
+				title: 'Add item'
+			})
+		});
+		const panel = Admin.Panel('Test', {
+			serves: { commands: [Items.create.command] },
+			resources: [Items]
+		});
+		return Admin.shapeFor(panel, Items, Items.create, types);
+	};
+	const { name, id } = Item.fields;
+	expect([formWith({ name }), formWith({ name, id })]).toEqual(['dialog', 'page']);
+});
+
 test('a dialog that is set for nine inputs stays and prints that they do not fit', () => {
 	expect(itemsWith({ count: 9, shape: 'dialog' }, { count: 1 })).toEqual({
 		shapes: ['dialog', 'dialog'],

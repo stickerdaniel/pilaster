@@ -112,6 +112,12 @@ test.each<[string, Description, Description, string[][]]>([
 		[['order of the fields', 'b, c', 'c, b']]
 	],
 	[
+		'the order of the groups',
+		screen({ groups: ['main', 'Texts', 'Costs'] }),
+		screen({ groups: ['main', 'Costs', 'Texts'] }),
+		[['order of the groups', 'Texts, Costs', 'Costs, Texts']]
+	],
+	[
 		'a field that stands there twice',
 		screen({ fields: [field('note')] }),
 		screen({ fields: [field('note'), field('note', { access: 'readOnly' })] }),

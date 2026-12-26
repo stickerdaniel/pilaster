@@ -256,7 +256,8 @@ const fieldDifferences = (old: Screen, now: Screen, rights: Values) => {
 				...(was && is ? attributeDifferences(place, was, is) : [])
 			];
 		}),
-		...orderOf('fields', [...before.keys()], [...after.keys()])
+		...orderOf('fields', [...before.keys()], [...after.keys()]),
+		...orderOf('groups', old.groups ?? [], now.groups ?? [])
 	];
 };
 
