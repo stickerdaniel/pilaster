@@ -16,6 +16,9 @@ export class RecordUnfit extends Domain.Rejection('RecordUnfit', {
 		Schema.Struct({ fields: Schema.Array(Schema.String), text: Schema.NullOr(Schema.String) })
 	)
 }) {}
+export class ReferenceRefused extends Domain.Rejection('ReferenceRefused', {
+	chosen: Schema.Array(Schema.Struct({ field: Schema.String, id: Schema.String }))
+}) {}
 export class FieldUnseen extends Domain.Rejection('FieldUnseen', { field: Schema.String }) {}
 export class RecordHidden extends Domain.Rejection('RecordHidden') {}
 

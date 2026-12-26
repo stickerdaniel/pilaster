@@ -20,6 +20,7 @@ import type { Setup } from './aggregate.ts';
 import { historyOf } from './history.ts';
 import { offersOf, referencesOf, type AnyEvent, type Listed } from './origin.ts';
 import type { Cell } from './paging.ts';
+import { offeredTo } from './references.ts';
 import { FieldUnseen, RecordHidden } from './refusals.ts';
 import {
 	isInSight,
@@ -275,14 +276,12 @@ export const liveOf = <N extends string>(
 			const reference = offers.find((each) => each.field === field);
 			if (!reference || mayHide(resource, asker)(field)) return yield* new FieldUnseen({ field });
 			const { target, table } = reference;
-			const { sighted: chosen, choosable } = target.origin;
-			if (!isOpen(target, asker)) return { entries: [], complete: true };
 			const named = isNamed(target, asker);
 			const term = termIn(search);
 			const { entries, next } = yield* Effect.orDie(
 				table.page(
 					{
-						where: { AND: [rowsFor(chosen, asker), choosable] },
+						where: offeredTo(holds, asker, target),
 						...byTitle(named ? target.title : 'id', term)
 					},
 					{ by: named ? target.title : 'id', descending: false },

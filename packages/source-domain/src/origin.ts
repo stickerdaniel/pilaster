@@ -7,11 +7,14 @@ import {
 	NO_CHECKS,
 	outlineOf,
 	refuse,
+	relationOf,
 	type AnyResource,
 	type RecordChecks,
-	type RecordSchema
+	type RecordSchema,
+	type ReferenceOf
 } from '#repo/core';
 import { guardOf } from './guard.ts';
+import { checkChosen, type Holds } from './references.ts';
 import type { TableShape } from './store.ts';
 import type { AnyRecord, AnySighted, Rules, Where } from './sight.ts';
 
@@ -36,14 +39,33 @@ interface Ruled<S extends RecordSchema, Person> extends Pick<Rules<S, Person>, '
 	readonly schema: S;
 }
 
+interface Read {
+	readonly id: string;
+	readonly state: unknown;
+}
+
 export const rulesWith =
-	<Id, Person>(asker: Context.Key<Id, Person>) =>
+	<Id, Person>(asker: Context.Key<Id, Person>, holds: Holds) =>
 	<S extends RecordSchema>(ruled: Ruled<S, Person>) => {
+		const { schema } = ruled;
 		const { sets } = guardOf(ruled as unknown as AnySighted);
 		return {
 			...ruled,
 			checkOpen: (stored: S['Type'] | null, sent: Partial<S['Type']>) =>
-				Effect.flatMap(asker, (person) => sets(person, stored as AnyRecord | null, sent))
+				Effect.flatMap(asker, (person) => sets(person, stored as AnyRecord | null, sent)),
+			checkChosen: (chosen: { readonly [F in ReferenceOf<S>]?: Read }) =>
+				Effect.flatMap(asker, (person) =>
+					checkChosen(
+						holds,
+						person,
+						Object.entries<Read | undefined>(chosen).flatMap(([field, read]) => {
+							const relation = relationOf(schema.fields[field] ?? schema);
+							return read && relation
+								? [{ field, target: chosenFrom(relation(), field), id: read.id, state: read.state }]
+								: [];
+						})
+					)
+				)
 		};
 	};
 
@@ -61,6 +83,7 @@ export interface Origin {
 	readonly removedBy: readonly string[];
 	readonly recordOf: (event: AnyEvent) => AnyRecord;
 	readonly messageOf: (event: AnyEvent) => string | null;
+	readonly storedIn: (state: unknown) => AnyRecord | null;
 }
 
 export type From = { readonly schema: RecordSchema } & (
@@ -77,7 +100,8 @@ export const originOf = (from: From): Origin => {
 			choosable: { archived: false } as Where,
 			removedBy: [],
 			recordOf: (event) => (event as unknown as { readonly record: AnyRecord }).record,
-			messageOf: () => null
+			messageOf: () => null,
+			storedIn: (held) => (held as { readonly record: AnyRecord } | null)?.record ?? null
 		};
 	const origin = from as unknown as ByHand<Domain.Aggregate.Any, RecordSchema, never>;
 	return {
@@ -88,7 +112,8 @@ export const originOf = (from: From): Origin => {
 		choosable: origin.choosable ?? {},
 		removedBy: origin.removedBy ?? [],
 		recordOf: (event) => origin.record(event as never) as AnyRecord,
-		messageOf: (event) => origin.message?.(event as never) ?? null
+		messageOf: (event) => origin.message?.(event as never) ?? null,
+		storedIn: (state) => state as AnyRecord | null
 	};
 };
 
@@ -115,11 +140,28 @@ export interface Reference {
 	readonly target: Listed;
 }
 
-const targetOf = (relation: RecordSchema, field: string, resourceName: string) =>
+const listedOf = (relation: RecordSchema, field: string) =>
 	listed.get(relation) ??
 	refuse(
-		`The field ${field} of ${resourceName} refers to a schema that no resource made with Records.Resource shows. Refer to the schema of its aggregate`
+		`${field} refers to a schema that no resource made with Records.Resource shows. Make a resource for it, and refer to the schema of its aggregate`
 	);
+
+const keepsOne = ({ aggregate, archives, sighted }: Origin) => {
+	const { members = [] } = aggregate.definition.state as {
+		readonly members?: readonly unknown[];
+	};
+	return archives || members.includes(sighted.schema);
+};
+
+export const chosenFrom = (relation: RecordSchema, field: string) => {
+	const target = listedOf(relation, field);
+	const { aggregateName } = target.origin.aggregate;
+	return keepsOne(target.origin)
+		? target
+		: refuse(
+				`${field} refers to ${target.resourceName}, and the state of ${aggregateName} is not Schema.NullOr of its schema, so nobody can check the choice`
+			);
+};
 
 const known = new WeakMap<Listed, readonly Reference[]>();
 
@@ -130,7 +172,7 @@ export const referencesOf = (resource: Listed): readonly Reference[] => {
 		Object.entries(origin.sighted.schema.fields).flatMap(([field, schema]) => {
 			const { relation } = outlineOf(field, schema);
 			if (!relation) return [];
-			const target = targetOf(relation, field, resourceName);
+			const target = listedOf(relation, `The field ${field} of ${resourceName}`);
 			if (shape.sorts.includes(field))
 				refuse(
 					`${resourceName} cannot sort by ${field}, because the table holds the id of the reference and not its name`
@@ -147,6 +189,7 @@ export const offersOf = (resource: Listed): readonly Reference[] => {
 	const named = new Map(references.map(({ field, target }) => [field, target]));
 	for (const action of actionsOf(resource.resource()))
 		for (const { id, relation } of inputOutlinesOf(action, origin.sighted.schema))
-			if (relation && !named.has(id)) named.set(id, targetOf(relation, id, resourceName));
+			if (relation && !named.has(id))
+				named.set(id, listedOf(relation, `The field ${id} of ${resourceName}`));
 	return [...named].map(([field, target]) => ({ field, target }));
 };

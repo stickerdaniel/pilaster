@@ -518,7 +518,7 @@ export const recordFormOf = (kit: Kit) => {
 							(String(valuesOf(newest?.record ?? {})[field]) === id && newest
 								? labelsOf(newest)[field]
 								: undefined) ??
-							id
+							((model.drafts[field] === id && model.labels[field]) || id)
 					);
 				const shown = (field: string, value: unknown) =>
 					kit.field(field).text({ value: value as never, label: label(field, String(value)) });

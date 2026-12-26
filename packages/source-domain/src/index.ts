@@ -8,7 +8,8 @@ export {
 	FieldUnseen,
 	RecordArchived,
 	RecordMissing,
-	RecordUnfit
+	RecordUnfit,
+	ReferenceRefused
 } from './refusals.ts';
 export type { MappingOf } from './source.ts';
 export {

@@ -144,7 +144,8 @@ test('a resource shows, sorts, searches and offers its records from Postgres', a
 			yield* client.CreateShelf({ id: 'wall', name: 'Wall', locked: false });
 			yield* client.CreateTool({ id: 'saw', name: 'Saw', price: 60, ...tool });
 			yield* client.CreateTool({ id: 'axe', name: 'Axe', price: null, ...tool });
-			const atLeast = yield* client.CreateTool({ id: 'drill', name: 'Drill', price: 40, ...tool });
+			const drill = { id: 'drill', name: 'Drill', price: 40, ...tool };
+			const { commits: atLeast } = yield* client.CreateTool(drill);
 			const listing = {
 				search: '',
 				filters: {},

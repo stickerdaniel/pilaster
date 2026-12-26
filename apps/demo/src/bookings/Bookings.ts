@@ -93,6 +93,11 @@ export class Create extends Admin.Action('Create', {
 	saves: ({ booking }) => booking,
 	refusals: {
 		BookingExists: { text: () => 'Another booking has this ID already.' },
+		ReferenceRefused: {
+			at: ['roomId'],
+			text: ({ chosen: [room] }, { label }) =>
+				`${label('roomId', room?.id ?? '')} can no longer be booked. Choose another room.`
+		},
 		RoomOccupied: occupied,
 		EndNotAfterStart: endsTooEarly,
 		CodeTaken: codeTaken

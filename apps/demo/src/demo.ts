@@ -62,7 +62,12 @@ export class Demo extends Domain.Model('Demo', {
 		TeamRecord,
 		PersonRecord
 	],
-	decisions: [BookingSubmission, BookingEdit],
+	decisions: [
+		BookingSubmission,
+		BookingEdit,
+		...RepairRecord.decisions,
+		...LocationRecord.decisions
+	],
 	views: [BookingDetail, ...Rooms.views, ...Repairs.views, ...Locations.views],
 	projections: [
 		BookingIndex,

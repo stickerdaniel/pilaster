@@ -311,6 +311,13 @@ class Trips extends Records.Resource('Trips', {
 
 class Board extends Domain.Model('Board', {
 	aggregates: [TaskRecord, PlaceRecord, WishRecord, OrderRecord, TripRecord],
+	decisions: [
+		...TaskRecord.decisions,
+		...PlaceRecord.decisions,
+		...WishRecord.decisions,
+		...OrderRecord.decisions,
+		...TripRecord.decisions
+	],
 	views: [...Tasks.views, ...Places.views, ...Wishes.views, ...Orders.views, ...Trips.views],
 	projections: [
 		Tasks.projection,

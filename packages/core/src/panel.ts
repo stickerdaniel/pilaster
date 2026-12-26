@@ -50,7 +50,9 @@ const checkPanel = ({ panelName, resources, leftOut }: AnyPanel, { commands }: S
 	const actions = resources.flatMap(actionsOf);
 	const unserved = actions.find(({ command }) => !commands.includes(command));
 	if (unserved)
-		refuse(`${unserved.actionName} runs ${unserved.command.tag}, which the Api does not serve`);
+		refuse(
+			`${unserved.actionName} runs ${unserved.command.tag}, which the Api does not serve. Add the aggregate or the decision that takes it to the model of the Api, and to the names that this Api serves if it lists them`
+		);
 	const named = [...actions.map(({ command }) => command), ...leftOut];
 	const forgotten = commands.filter((command) => !named.includes(command));
 	if (forgotten.length > 0)

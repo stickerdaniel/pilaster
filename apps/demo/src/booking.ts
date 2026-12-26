@@ -4,8 +4,11 @@ import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import { refersTo } from '#repo/core';
+import { ReferenceRefused } from '#repo/source-domain';
 import { acting, ActingPerson, CurrentPerson, MayCreate, sees } from './acting.ts';
 import { Actor, Person, Room, Team } from './directory.ts';
+import { Records } from './records.ts';
+import { RoomRecord } from './room.ts';
 
 export const BookingStatus = Schema.Literals(['requested', 'confirmed', 'declined', 'canceled']);
 export type BookingStatus = typeof BookingStatus.Type;
@@ -118,7 +121,7 @@ export class SubmitBooking extends Domain.Command('SubmitBooking', {
 	middleware: [ActingPerson, MayCreate],
 	input: { ...address, ...editable },
 	events: [BookingSubmitted, CodeClaimed],
-	rejects: [BookingExists, EndNotAfterStart, RoomOccupied, CodeTaken],
+	rejects: [BookingExists, ReferenceRefused, EndNotAfterStart, RoomOccupied, CodeTaken],
 	reply: { booking: Schema.NullOr(Booking) }
 }) {}
 
@@ -299,6 +302,8 @@ export class BookingCodes extends Domain.Aggregate('BookingCodes', {
 	}
 }) {}
 
+const BookingRules = Records.Rules({ schema: Booking });
+
 const calendarAndCodes = {
 	reads: { calendar: RoomCalendar, codes: BookingCodes },
 	keyOf: ({ roomId }: { readonly roomId: string }) => ({ calendar: roomId, codes: EVERY_CODE })
@@ -319,12 +324,14 @@ const claimCode = Effect.fn(function* (
 });
 
 export class BookingSubmission extends Domain.Decision(SubmitBooking, {
-	...calendarAndCodes,
+	reads: { ...calendarAndCodes.reads, room: RoomRecord },
+	keyOf: ({ roomId }) => ({ ...calendarAndCodes.keyOf({ roomId }), room: roomId }),
 	decide: Effect.fn(function* (
-		{ calendar, codes },
+		{ calendar, codes, room },
 		{ bookingId: id, roomId, personId, teamId, reason, start, end, code: wanted }
 	) {
 		if (Object.values(codes.state).includes(id)) return yield* new BookingExists();
+		yield* BookingRules.checkChosen({ roomId: room });
 		yield* checkPeriod(calendar.state, { id, start, end });
 		const { code, claims } = yield* claimCode(codes, wanted, id);
 		const by = yield* acting;

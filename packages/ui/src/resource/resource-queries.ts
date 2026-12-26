@@ -2,6 +2,7 @@ import * as Clock from 'effect/Clock';
 import * as Context from 'effect/Context';
 import * as SecureRandom from 'effect/crypto/SecureRandom';
 import * as Effect from 'effect/Effect';
+import * as Equal from 'effect/Equal';
 import { memoize } from 'effect/Function';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
@@ -165,7 +166,10 @@ const labelsOf = Effect.fn(function* (
 	const known: Record<string, string | undefined> = Object.assign({}, ...labels);
 	if (Object.keys(known).length === changed.length) return known;
 	const found = yield* Effect.orElseSucceed(get(id), Option.none);
-	return Option.match(found, { onNone: () => known, onSome: ({ labels }) => labels });
+	if (Option.isNone(found)) return known;
+	const { record, labels: stored } = found.value;
+	const agreed = changed.filter((field) => Equal.equals((record as Values)[field], current[field]));
+	return { ...known, ...Struct.pick(stored as typeof known, agreed) };
 });
 
 const sourceOf = <R extends Admin.AnyResource>({ resourceName }: R) =>
