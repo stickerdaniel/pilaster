@@ -126,7 +126,6 @@ for (const [width, height] of [
 		await expect(item).toBeVisible();
 		await lands(async () => {
 			await page.keyboard.press('End');
-			await page.keyboard.press('ArrowUp');
 			await expect(item).toBeFocused();
 			await page.keyboard.press('Enter');
 		}, `rooms/${room.id}`);

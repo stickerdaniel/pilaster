@@ -438,8 +438,8 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 							((row, index) => {
 								const items = [
 									...kit.mainOffers(row.available).map(itemOf),
-									...kit.linksOn(row, person).map(linkItemOf),
-									...kit.otherOffers(row.available).map(itemOf)
+									...kit.otherOffers(row.available).map(itemOf),
+									...kit.linksOn(row, person).map(linkItemOf)
 								];
 								const { id, record, withheld, locked, labels, available } = row;
 								return (

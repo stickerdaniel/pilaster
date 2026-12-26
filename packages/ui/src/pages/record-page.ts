@@ -423,12 +423,6 @@ export const recordPageOf = (kit: Kit) => {
 								: 'flex gap-2 max-md:flex-1 max-md:*:flex-1 min-[1100px]:-m-1 min-[1100px]:flex-col min-[1100px]:gap-0'
 						)
 						.children(
-							links.map((link) =>
-								Anchor(h, link)
-									.key(`link ${link.title}`)
-									.class(buttonClass({ variant, size: 'default', class: RAIL_ITEM }))
-									.children(anchorLabel(h, link.title, link, 'before'))
-							),
 							others.flatMap(({ action, reason }) => [
 								Button(h, {
 									variant,
@@ -441,7 +435,13 @@ export const recordPageOf = (kit: Kit) => {
 									.attr('aria-describedby', describe(action.actionName, reason))
 									.children(Icon(h, iconOf(action)), action.title),
 								reasonOf(action.actionName, reason)
-							])
+							]),
+							links.map((link) =>
+								Anchor(h, link)
+									.key(`link ${link.title}`)
+									.class(buttonClass({ variant, size: 'default', class: RAIL_ITEM }))
+									.children(anchorLabel(h, link.title, link, 'before'))
+							)
 						),
 				main.length > 0 &&
 					hasOthers &&
@@ -452,7 +452,7 @@ export const recordPageOf = (kit: Kit) => {
 								label: 'More actions',
 								variant: 'outline',
 								size: 'icon',
-								items: [...links.map(linkItemOf), ...others.map(itemOf)]
+								items: [...others.map(itemOf), ...links.map(linkItemOf)]
 							},
 							onEmit: { Picked: ({ value }) => click(value) }
 						})
