@@ -60,12 +60,12 @@ interface Column {
 	readonly valueIn: (row: AnyRow) => unknown;
 }
 
-const sortColumn = ({ fields }: RecordSchema, by: string) => {
+const sortNameOf = ({ fields }: RecordSchema, by: string) => {
 	const [first = by] = pathsOf(by, fields[by]);
 	return `sort.${first}`;
 };
 
-const searchColumns = ({ fields }: RecordSchema, field: string) =>
+const searchPartsOf = ({ fields }: RecordSchema, field: string) =>
 	pathsOf(field, fields[field]).map((path) => ({ path, name: `search.${path}` }));
 
 const columnsOf = (record: RecordSchema): readonly Column[] => {
@@ -82,7 +82,7 @@ const columnsOf = (record: RecordSchema): readonly Column[] => {
 					return kind || value === null ? value : JSON.stringify(value);
 				}
 			},
-			...searchColumns(record, field).map(({ path, name }) => ({
+			...searchPartsOf(record, field).map(({ path, name }) => ({
 				name,
 				type: 'text',
 				valueIn: (row: AnyRow) => storable(searchedIn(fields, row, field)[path] ?? '')
@@ -90,7 +90,7 @@ const columnsOf = (record: RecordSchema): readonly Column[] => {
 			...(sorted
 				? [
 						{
-							name: sortColumn(record, field),
+							name: sortNameOf(record, field),
 							type: typeOf(sorted),
 							valueIn: (row: AnyRow) =>
 								sortable(positionOf(sortedIn(fields, row, field), row.id).value)
@@ -141,10 +141,10 @@ const openTable = Effect.fnUntraced(function* (
 			return yield* new TableUnfit({ table: name, missing, unknown });
 		const first = sorts.slice(0, 1);
 		const orders = [
-			...sorts.map((by) => ({ name: by, columns: [sortColumn(schema, by)] })),
+			...sorts.map((by) => ({ name: by, columns: [sortNameOf(schema, by)] })),
 			...referencesIn(schema).map((field) => ({
 				name: [field, ...first].join(' '),
-				columns: [`value.${field}`, ...first.map((by) => sortColumn(schema, by))]
+				columns: [`value.${field}`, ...first.map((by) => sortNameOf(schema, by))]
 			}))
 		];
 		for (const { name: by, columns } of orders)
@@ -168,7 +168,7 @@ const openTable = Effect.fnUntraced(function* (
 				? [
 						some([
 							...search.fields
-								.flatMap((field) => searchColumns(schema, field))
+								.flatMap((field) => searchPartsOf(schema, field))
 								.map(({ name }) => sql`strpos(${named(name)}, ${storable(search.term)}) > 0`),
 							...Object.entries(search.refers).map(
 								([field, ids]) =>
@@ -200,7 +200,7 @@ const openTable = Effect.fnUntraced(function* (
 		const falling = descending !== backwards;
 		const direction = raw(falling ? 'DESC' : 'ASC');
 		const beyond = raw(`${falling ? '<' : '>'}${backwards ? '=' : ''}`);
-		const key = named(sortColumn(schema, by));
+		const key = named(sortNameOf(schema, by));
 		const type = raw(typeOf(sortKindOf(schema.fields, by)));
 		const part = (isEmpty: boolean, bound: Fragment) =>
 			sql`(SELECT ${row}, ${raw(String(isEmpty))} AS "empty", ${key} AS "key", ${id}
