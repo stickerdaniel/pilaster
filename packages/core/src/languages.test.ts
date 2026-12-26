@@ -1,3 +1,4 @@
+import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import { expect, test } from 'vitest';
@@ -6,12 +7,13 @@ import { command, MayEnter, reads } from './testing/loans.ts';
 
 const Languages = Admin.Languages({ en: 'English', de: 'German' });
 const Title = Schema.String.check(Schema.isMaxLength(40));
+const NeededTitle = Title.check(Schema.isNonEmpty());
 const LongTitle = Schema.String.check(Schema.isMaxLength(60));
 const Text = Schema.String.annotate({ title: 'About it', admin: { kind: 'markdown' } });
 
 const Tool = Schema.Struct({
 	id: Schema.String,
-	title: Languages.text(Title.check(Schema.isNonEmpty()), { de: LongTitle }),
+	title: Languages.text(Title, { en: NeededTitle, de: LongTitle }),
 	about: Languages.text(Text)
 });
 
@@ -53,9 +55,17 @@ test('one line declares a text in each language, with its own length and its own
 
 test('a record from before a language was added has no text in it', () => {
 	const Wider = Admin.Languages({ en: 'English', de: 'German', fr: 'French' });
-	const wider = Schema.Struct({ title: Wider.text(Title) });
+	const wider = Schema.Struct({ title: Wider.text(Title, { en: NeededTitle }) });
 	expect(Schema.decodeUnknownSync(wider)({ title: { en: 'Saw', de: 'Säge' } })).toEqual({
 		title: { en: 'Saw', de: 'Säge', fr: '' }
+	});
+});
+
+test('a text with a start of its own has this start in each language', () => {
+	const Named = Title.pipe(Schema.withDecodingDefaultKey(Effect.succeed('Untitled')));
+	const named = Schema.Struct({ title: Languages.text(Named) });
+	expect(Schema.decodeUnknownSync(named)({ title: { en: 'Saw' } })).toEqual({
+		title: { en: 'Saw', de: 'Untitled' }
 	});
 });
 
@@ -104,9 +114,24 @@ test.each([
 		'The admin has no language fr. It has en, de'
 	],
 	[
+		'a text that a new language would need in every old record',
+		() => Languages.text(NeededTitle),
+		'A text that every language needs would lock the old records as soon as the admin gets another language. Name each language that needs one, such as Languages.text(Title, { en: NeededTitle })'
+	],
+	[
 		'a text that may be null',
 		() => panelOf({ title: Schema.NullOr(Tool.fields.title) }),
-		'The field title of Tools is a text in several languages or null. An empty text is a missing one, so leave Schema.NullOr out'
+		'The field title of Tools is a text in several languages or none at all. An empty text is a missing one, so leave Schema.NullOr and Schema.optionalKey out'
+	],
+	[
+		'a text that may be left out',
+		() => panelOf({ title: Schema.optionalKey(Tool.fields.title) }),
+		'The field title of Tools is a text in several languages or none at all. An empty text is a missing one, so leave Schema.NullOr and Schema.optionalKey out'
+	],
+	[
+		'a check over all languages of a text',
+		() => panelOf({ title: Tool.fields.title.check(Schema.makeFilter(({ en, de }) => en !== de)) }),
+		'The field title of Tools has a check over all its languages, and a change has only some of them. Put the check on the schema of the record'
 	],
 	[
 		'languages from two lists',

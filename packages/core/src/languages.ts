@@ -2,7 +2,7 @@ import * as Effect from 'effect/Effect';
 import { memoize } from 'effect/Function';
 import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
-import { present } from './ast.ts';
+import { hasDefault, present } from './ast.ts';
 import { refuse, type Mistake } from './declare.ts';
 
 export interface Language {
@@ -44,7 +44,7 @@ type EachKnown<Own, Code extends string> = {
 const isMissable = (text: Schema.Constraint) => Schema.is(Schema.toType(text))('');
 
 const orMissing = (text: Schema.Constraint) =>
-	isMissable(text)
+	isMissable(text) && !hasDefault(text)
 		? (text as Schema.Codec<string>).pipe(Schema.withDecodingDefaultKey(Effect.succeed('')))
 		: text;
 
@@ -63,6 +63,10 @@ export const Languages = <const Names extends Readonly<Record<string, string>>>(
 		text: S,
 		own?: Own & EachKnown<Own, Code>
 	) => {
+		if (!isMissable(text) && !hasDefault(text))
+			refuse(
+				'A text that every language needs would lock the old records as soon as the admin gets another language. Name each language that needs one, such as Languages.text(Title, { en: NeededTitle })'
+			);
 		const each: { readonly [code in string]?: AnyText } = own ?? {};
 		const unknown = Object.keys(each).find((code) => !(code in names));
 		if (unknown) refuse(unknownMistake(unknown, Object.keys(names).join(', ')));
@@ -90,8 +94,9 @@ const textsIn = memoize((schema: Schema.Constraint) => {
 
 type Values = Readonly<Record<string, unknown>>;
 
-const valuesIn = (value: unknown): Values =>
-	typeof value === 'object' && value !== null ? (value as Values) : {};
+const isValues = (value: unknown): value is Values => typeof value === 'object' && value !== null;
+
+const valuesIn = (value: unknown): Values => (isValues(value) ? value : {});
 
 export const textsOf = (schema: Schema.Constraint | undefined) => (schema ? textsIn(schema) : []);
 
@@ -169,7 +174,7 @@ export const gathered = (fields: Schema.Struct.Fields, flat: Values): Values => 
 export const mergedInto = (fields: Schema.Struct.Fields, stored: Values, changes: object): Values =>
 	Object.fromEntries(
 		Object.entries(changes).map(([field, value]) => {
-			const isWhole = textsOf(fields[field]).length === 0;
-			return [field, isWhole ? value : { ...valuesIn(stored[field]), ...valuesIn(value) }];
+			const isPart = textsOf(fields[field]).length > 0 && isValues(value);
+			return [field, isPart ? { ...valuesIn(stored[field]), ...value } : value];
 		})
 	);

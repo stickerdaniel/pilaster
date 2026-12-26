@@ -3,7 +3,7 @@ import { memoize } from 'effect/Function';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
-import { present } from './ast.ts';
+import { hasDefault, present } from './ast.ts';
 import type { Kind, Look, Variant } from './kind.ts';
 import { pathOf, textsOf, type InLanguages, type Language, type TextsOf } from './languages.ts';
 import type { RecordSchema, RefersTo } from './record.ts';
@@ -143,9 +143,6 @@ const kindOf = (ast: SchemaAST.AST): Kind | undefined => {
 		SchemaAST.isLiteral(ast) || (SchemaAST.isUnion(ast) && ast.types.every(SchemaAST.isLiteral));
 	return isChoice ? 'choice' : undefined;
 };
-
-export const hasDefault = (schema: Schema.Constraint) =>
-	SchemaAST.isOptional(Schema.toEncoded(schema).ast) && !SchemaAST.isOptional(schema.ast);
 
 const mayLack = (schema: Schema.Constraint) =>
 	Schema.optionalKey(hasDefault(schema) ? Schema.toType(schema) : schema);

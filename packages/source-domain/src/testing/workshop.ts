@@ -205,7 +205,20 @@ const Sign = Schema.Struct({
 	title: Languages.text(Schema.String),
 	body: Languages.text(Schema.String.annotate({ admin: { kind: 'markdown' } }))
 });
-class SignRecord extends Records.Aggregate('Sign', { schema: Sign, right: MayBorrow }) {}
+class SignRenamed extends Domain.Event('SignRenamed', snapshotOf(Sign)) {}
+class RenameSign extends Domain.Command('RenameSign', {
+	middleware: [SignedIn, MayBorrow],
+	input: { id: Schema.String, title: Schema.String },
+	events: [SignRenamed],
+	rejects: [RecordMissing, FieldClosed]
+}) {}
+class SignRecord extends Records.Aggregate('Sign', {
+	schema: Sign,
+	right: MayBorrow,
+	access: { title: { readOnly: ({ person }) => person.role === 'guest' } },
+	commands: [RenameSign],
+	decide: { RenameSign: ({ title }, { title: en }) => ({ title: { ...title, en } }) }
+}) {}
 class Signs extends Records.Resource('Signs', {
 	from: SignRecord,
 	right: { list: MayBorrow, record: MaySeeShelves },

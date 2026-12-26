@@ -24,8 +24,8 @@ const STORES = {
 
 const signs = Effect.fn(function* (store = RecordStore.layerMemory) {
 	const { as } = yield* openWorkshop(store);
-	const [ada, bo, pia] = yield* Effect.all([as('ada'), as('bo'), as('pia')]);
-	return { ada, bo, pia };
+	const [ada, bo, gil, pia] = yield* Effect.all([as('ada'), as('bo'), as('gil'), as('pia')]);
+	return { ada, bo, gil, pia };
 });
 
 const saw = {
@@ -75,6 +75,20 @@ test('of two changes in one language the second is refused with the language of 
 				record: { title: { en: 'Saw', de: 'Handsäge' } },
 				changes: [{ field: 'title.de', by: 'Ada', revision: 2 }]
 			});
+		})
+	));
+
+test('a rule that closes a text closes it for a command that names one language, and for one that names none', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, gil } = yield* signs();
+			yield* ada.client.CreateSign(saw);
+			const closed = { _tag: 'FieldClosed', field: 'title' };
+			const update = { id: 'saw', revision: 1, changes: { title: { en: 'Axe' } } };
+			expect(yield* Effect.flip(gil.client.UpdateSign(update))).toMatchObject(closed);
+			const rename = { id: 'saw', title: 'Axe' };
+			expect(yield* Effect.flip(gil.client.RenameSign(rename))).toMatchObject(closed);
+			yield* ada.client.RenameSign(rename);
 		})
 	));
 

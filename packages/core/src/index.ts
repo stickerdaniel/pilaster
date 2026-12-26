@@ -65,6 +65,7 @@ export {
 	type AvailableAlone,
 	type AvailableOn
 } from './availability.ts';
+export { hasDefault } from './ast.ts';
 export { refuse, repeatedIn, type Mistake } from './declare.ts';
 export { Description, Place, Response, screenOf, type ScreenCase } from './description.ts';
 export {
@@ -75,7 +76,6 @@ export {
 	defaultMistake,
 	everyValueOf,
 	fieldOf,
-	hasDefault,
 	initialOf,
 	outlineOf,
 	referencesIn,

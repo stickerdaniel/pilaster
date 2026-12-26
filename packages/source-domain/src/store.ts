@@ -3,8 +3,9 @@ import { matches } from '@alchemy.run/domain/Filter';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
+import * as Record from 'effect/Record';
 import * as Schedule from 'effect/Schedule';
-import { refuse, shownIn, textsOf, type RecordSchema } from '#repo/core';
+import { refuse, shownIn, spread, textsOf, type RecordSchema } from '#repo/core';
 import { kindOf } from './flat.ts';
 import { cellOf, pagesIn, type Cell, type CursorRefused } from './paging.ts';
 
@@ -73,23 +74,19 @@ export const sortedIn = (fields: Fields, row: AnyRow, field: string): Cell => {
 	return languages.length === 0 ? value : (shownIn(languages, value)?.text ?? null);
 };
 
-export const searchedIn = (fields: Fields, row: AnyRow, field: string) => {
-	const languages = textsOf(fields[field]);
-	const value = cellOf(row, field);
-	const texts =
-		languages.length === 0
-			? [value]
-			: languages.map((language) => shownIn([language], value)?.text);
-	return texts.map((text) => String(text ?? '').toLowerCase()).join('\n');
-};
+export const searchedIn = (fields: Fields, row: AnyRow, field: string) =>
+	Record.map(spread(fields, { [field]: cellOf(row, field) }), (text) =>
+		String(text ?? '').toLowerCase()
+	);
 
 const isFound = (
 	schema: Fields,
 	row: AnyRow,
 	{ term, fields, refers }: NonNullable<Selection<AnyRow>['search']>
 ) =>
-	fields.some((field) => searchedIn(schema, row, field).includes(term)) ||
-	Object.entries(refers).some(([field, ids]) => ids.includes(String(cellOf(row, field))));
+	fields.some((field) =>
+		Object.values(searchedIn(schema, row, field)).some((text) => text.includes(term))
+	) || Object.entries(refers).some(([field, ids]) => ids.includes(String(cellOf(row, field))));
 
 export const kindIn = (fields: Fields, field: string) => {
 	const schema = fields[field];
