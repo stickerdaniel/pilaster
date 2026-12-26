@@ -1,5 +1,5 @@
 import type { Filtered, PartOf } from './address.ts';
-import { declare, type Mistake } from './declare.ts';
+import { declare, refuse, type Mistake } from './declare.ts';
 import type { Period } from './period.ts';
 import type { AnyResource } from './resource.ts';
 import type { Query } from './right.ts';
@@ -17,7 +17,7 @@ export interface AnyMetric {
 	readonly by: string | undefined;
 }
 
-interface MetricClass<Name extends string, R extends AnyResource> extends AnyMetric {
+export interface MetricClass<Name extends string, R extends AnyResource> extends AnyMetric {
 	new (_: never): object;
 	readonly metricName: Name;
 	readonly of: R;
@@ -33,11 +33,17 @@ type PeriodIn<R extends AnyResource> = {
 	[Field in keyof R['filterAs'] & string]: R['filterAs'][Field] extends {
 		readonly Type: infer Value;
 	}
-		? Period extends Value
-			? Field
-			: never
+		? string extends Value
+			? never
+			: Period extends Value
+				? Field
+				: never
 		: never;
 }[keyof R['filterAs'] & string];
+
+type Periods<R extends AnyResource> = [PeriodIn<R>] extends [never]
+	? Mistake<`${R['resourceName']} has no filter with periods. Give one in filterAs the values of Admin.Period`>
+	: PeriodIn<R>;
 
 export const Metric = <const Name extends string, R extends AnyResource>(
 	metricName: Name,
@@ -45,21 +51,28 @@ export const Metric = <const Name extends string, R extends AnyResource>(
 		readonly of: R & Tallies<R>;
 		readonly title?: string;
 		readonly filters?: Filtered<R>['filters'];
-		readonly period?: PeriodIn<R>;
+		readonly period?: Periods<R>;
 		readonly better?: 'more' | 'less';
 		readonly by?: PartOf<R>;
 	}
-): MetricClass<Name, R> =>
-	declare({
+): MetricClass<Name, R> => {
+	const filters: AnyMetric['filters'] = options.filters ?? {};
+	const period = options.period as PeriodIn<R> | undefined;
+	if (period !== undefined && filters[period] !== undefined)
+		refuse(
+			`${metricName} has ${period} in filters and as its period, and a person chooses the period. Keep one of the two.`
+		);
+	return declare({
 		kind: 'Metric' as const,
 		metricName,
 		title: options.title ?? wordsOf(metricName),
 		of: options.of,
-		filters: options.filters ?? {},
-		period: options.period,
+		filters: filters as Filtered<R>['filters'],
+		period,
 		better: options.better,
 		by: options.by
 	});
+};
 
 export const countedBy = <M extends AnyMetric>(
 	{ filters, period, by }: M,

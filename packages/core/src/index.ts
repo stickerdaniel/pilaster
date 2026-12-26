@@ -70,7 +70,7 @@ export {
 	type AvailableOn
 } from './availability.ts';
 export { hasDefault } from './ast.ts';
-export { Dashboard, type AnyDashboard } from './dashboard.ts';
+export { Dashboard, type AnyDashboard, type DashboardClass } from './dashboard.ts';
 export { refuse, repeatedIn, type Mistake } from './declare.ts';
 export { Description, Place, Response, screenOf, type ScreenCase } from './description.ts';
 export {
@@ -111,7 +111,7 @@ export {
 	type Language,
 	type TextsOf
 } from './languages.ts';
-export { countedBy, Metric, type AnyMetric } from './metric.ts';
+export { countedBy, Metric, type AnyMetric, type MetricClass } from './metric.ts';
 export { Panel, type AnyPanel, type PanelClass } from './panel.ts';
 export { isPeriod, lengthOf, Period, within } from './period.ts';
 export { PRODUCT_NAME } from './product-name.ts';

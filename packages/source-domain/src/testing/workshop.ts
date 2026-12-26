@@ -228,6 +228,7 @@ class Signs extends Records.Resource('Signs', {
 	right: { list: MayBorrow, record: MaySeeShelves },
 	title: 'title',
 	search: ['title', 'body'],
+	filters: ['title'],
 	sorts: ['title']
 }) {}
 
@@ -346,6 +347,12 @@ export class Tools extends Records.Resource('Tools', {
 	filters: ['secret', 'price'],
 	sorts: ['name', 'price', 'note'],
 	actions: [Lend, Restore, Move]
+}) {}
+
+export class ToolsPerShelf extends Admin.Metric('ToolsPerShelf', { of: Tools, by: 'shelfId' }) {}
+export class Stock extends Admin.Dashboard('Stock', {
+	metrics: [ToolsPerShelf],
+	startsWith: 'last 30 days'
 }) {}
 
 const Key = Schema.Struct({ id: Schema.String, label: Schema.String, spare: Schema.Boolean });

@@ -308,13 +308,21 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 		expect(counts).toEqual(FILTERS.map(([, ids]) => ids.length));
 	});
 
-	test('a tally counts the chosen rows by the value of a field, with the empty value and without the others', async () => {
+	test('a tally counts the chosen rows by the value of a field, the empty value too, and gives the largest parts first', async () => {
 		const table = await openTable(tools, [
 			...TOOLS,
 			{ ...plain, id: 'awl', name: 'Säge', price: 70, spare: true }
 		]);
-		const tally = async (by: string, selection: Selection<Tool> = { where: {} }) =>
-			new Map((await run(table.tally(selection, by))).map(({ value, count }) => [value, count]));
+		const counted = (by: 'name' | 'price' | 'spare', selection: Selection<Tool>, most = 100) =>
+			run(table.tally(selection, by, most));
+		const tally = async (
+			by: 'name' | 'price' | 'spare',
+			selection: Selection<Tool> = { where: {} }
+		) => {
+			const { count, parts } = await counted(by, selection);
+			expect(count).toBe(await run(table.count(selection)));
+			return new Map(parts.map(({ value, count }) => [value, count]));
+		};
 		expect(await tally('name')).toEqual(
 			new Map([
 				['Säge', 2],
@@ -346,6 +354,21 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 			])
 		);
 		expect(await tally('name', { where: { id: 'none' } })).toEqual(new Map());
+
+		const largest = (by: 'name' | 'price', most: number) => counted(by, { where: {} }, most);
+		expect(await largest('name', 3)).toEqual({
+			count: 6,
+			parts: [
+				{ value: 'Säge', count: 2 },
+				{ value: 'Drill 100%', count: 1 },
+				{ value: 'Laser_x', count: 1 }
+			]
+		});
+		expect((await largest('price', 3)).parts).toEqual([
+			{ value: 70, count: 2 },
+			{ value: null, count: 2 },
+			{ value: 0.1, count: 1 }
+		]);
 	});
 
 	test('a row comes back as it was written, with its lists, times and missing values', async () => {

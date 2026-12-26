@@ -255,7 +255,7 @@ export const liveOf = <N extends string>(
 			const asker = yield* person;
 			if (by !== null && mayHide(resource, asker)(by)) return yield* new FieldUnseen({ field: by });
 			const selection = yield* select(asker, filtered);
-			const { parts, ...counted } = yield* tallyOf(own, { selection, before: null, by });
+			const { parts, ...counted } = yield* tallyOf<AnyRecord>(own, { selection, before: null, by });
 			const ids = parts.map(({ value }) => String(value));
 			const names = yield* namesIn(asker, by ?? '', ids);
 			return {

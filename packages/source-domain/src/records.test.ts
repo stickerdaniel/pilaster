@@ -9,7 +9,7 @@ import * as Schema from 'effect/Schema';
 import type * as Scope from 'effect/Scope';
 import * as Stream from 'effect/Stream';
 import { expect, test } from 'vitest';
-import type { RecordSchema } from '#repo/core';
+import { countedBy, type RecordSchema } from '#repo/core';
 import { RecordStore, type Table, type TableShape, type Write } from './store.ts';
 import {
 	Asker,
@@ -27,7 +27,9 @@ import {
 	planRule,
 	Records,
 	shelfNameRule,
+	Stock,
 	Tools,
+	ToolsPerShelf,
 	type PersonId
 } from './testing/workshop.ts';
 
@@ -97,7 +99,7 @@ test('a tally counts the records a person sees, and names only the ones they may
 	run(
 		Effect.gen(function* () {
 			const { ada, gil, as } = yield* stocked();
-			const byShelf = { ...everything, by: 'shelfId' } as const;
+			const byShelf = countedBy(ToolsPerShelf, Stock.startsWith);
 			const wallHas = (count: number) => ({ value: 'open', label: 'Wall', count });
 			expect(yield* (ada.tools.tally as NonNullable<typeof ada.tools.tally>)(byShelf)).toEqual({
 				count: 3,

@@ -244,6 +244,11 @@ test.each<[string, () => unknown, string]>([
 		'A metric of Overview is no metric. A spread copies nothing from a class, so declare it with Admin.Metric.'
 	],
 	[
+		'a metric whose filter and period are one field',
+		() => Admin.Metric('Late', { of: Bookings, filters: { end: 'upcoming' }, period: 'end' }),
+		'Late has end in filters and as its period, and a person chooses the period. Keep one of the two.'
+	],
+	[
 		'the spread of a dashboard class',
 		() => showing({ ...OverviewClass }),
 		'A dashboard of Demo is no dashboard. A spread copies nothing from a class, so declare it with Admin.Dashboard.'

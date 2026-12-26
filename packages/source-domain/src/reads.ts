@@ -22,7 +22,7 @@ import {
 	type RightPair,
 	type RightsOf
 } from '#repo/core';
-import { partOf } from './flat.ts';
+import { kindOf, partOf } from './flat.ts';
 import { CursorRefused } from './paging.ts';
 import { FieldUnseen, RecordHidden } from './refusals.ts';
 import type { AnyEvent, Listed, Origin } from './origin.ts';
@@ -117,6 +117,10 @@ export const queriesOf = <
 	const { schema } = origin.sighted;
 	const row = rowOf(origin, actions);
 	const asked = [...new Set([...shape.filters, ...referencesIn(schema)])];
+	const plain = asked.filter((field) => {
+		const held = schema.fields[field];
+		return held && kindOf(held);
+	});
 	const filters = {
 		search: Schema.String,
 		filters: filtersOf(schema, asked) as unknown as Schema.Codec<Filtered<R>['filters']>
@@ -182,7 +186,7 @@ export const queriesOf = <
 					middleware: forList,
 					input: {
 						...filters,
-						by: Schema.NullOr(Schema.Literals(asked)) as unknown as Schema.Codec<Counted<R>['by']>
+						by: Schema.NullOr(Schema.Literals(plain)) as unknown as Schema.Codec<Counted<R>['by']>
 					},
 					success: Tally,
 					rejects: [FieldUnseen] as const

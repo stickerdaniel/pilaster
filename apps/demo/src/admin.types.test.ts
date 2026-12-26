@@ -182,6 +182,37 @@ export const dashboard = Admin.Dashboard('Overview', {
 });
 `;
 
+const SPLIT = `import { MayOpenRooms } from './acting.ts';
+import { Records } from './records.ts';
+const about = { right: MayOpenRooms };
+const Texts = Admin.Languages({ en: 'English', de: 'German' });
+const Note = Schema.Struct({
+	id: Schema.String,
+	open: Schema.Boolean,
+	text: Texts.text(Schema.String)
+});
+class NoteRecord extends Records.Aggregate('Note', { ...about, schema: Note }) {}
+class Notes extends Records.Resource('Notes', {
+	...about,
+	from: NoteRecord,
+	title: 'id',
+	filters: ['open', 'text']
+}) {}
+export const metric = Admin.Metric('OpenNotes', {
+	of: Notes,
+	by: 'open'
+});
+`;
+
+const BY_HAND = `import { tallyOf, type Table } from '#repo/source-domain';
+declare const visits: Table<{ readonly id: string; readonly guest: string }>;
+export const counted = tallyOf(visits, {
+	selection: { where: {} },
+	before: null,
+	by: 'guest'
+});
+`;
+
 const PANEL = `const Some = Admin.Resource('Bookings', {
 	schema: Booking,
 	right: ActingPerson,
@@ -610,6 +641,31 @@ const CASES: readonly Case[] = [
 		valid: METRIC,
 		change: ["by: 'roomId'", "by: 'code'"],
 		message: `'"code"' is not assignable`
+	},
+	{
+		name: 'a metric in parts of a text in several languages',
+		valid: SPLIT,
+		change: ["by: 'open'", "by: 'text'"],
+		message: `'"text"' is not assignable to type 'PartOf<typeof Notes>`
+	},
+	{
+		name: 'a metric with a period, of a resource that has no filter with periods',
+		valid: SPLIT,
+		change: ["by: 'open'", "period: 'open'"],
+		message: 'Notes has no filter with periods. Give one in filterAs the values of Admin.Period'
+	},
+	{
+		name: 'a metric with a period of a filter that takes any text',
+		valid: METRIC,
+		change: ['filterAs: { end: BookingTime }', 'filterAs: { end: Schema.String }'],
+		line: "period: 'end'",
+		message: 'Bookings has no filter with periods'
+	},
+	{
+		name: 'a tally by hand in parts of a field that the row lacks',
+		valid: BY_HAND,
+		change: ["by: 'guest'", "by: 'gest'"],
+		message: `'"gest"' is not assignable`
 	},
 	{
 		name: 'a dashboard that starts with a period it does not offer',

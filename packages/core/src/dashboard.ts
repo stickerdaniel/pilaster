@@ -13,7 +13,10 @@ export interface AnyDashboard {
 	readonly startsWith: Period;
 }
 
-interface DashboardClass<Name extends string, M extends readonly AnyMetric[]> extends AnyDashboard {
+export interface DashboardClass<
+	Name extends string,
+	M extends readonly AnyMetric[]
+> extends AnyDashboard {
 	new (_: never): object;
 	readonly dashboardName: Name;
 	readonly metrics: M;

@@ -30,6 +30,7 @@ import {
 	type Selection,
 	type Table,
 	type TableShape,
+	type Tallied,
 	type Write
 } from './store.ts';
 
@@ -237,10 +238,17 @@ const openTable = Effect.fnUntraced(function* (
 			([found]) => found?.count ?? 0
 		);
 
-	const tally = (selection: Selection<AnyRow>, by: string) =>
-		sql<Group>`
-			SELECT ${named(`value.${by}`)} AS "value", count(*)::int AS "count"
-			FROM ${table} WHERE ${chosen(selection)} GROUP BY 1`;
+	const tally = (selection: Selection<AnyRow>, by: string, most: number) =>
+		Effect.map(
+			sql<Group & { readonly total: number }>`
+				SELECT ${named(`value.${by}`)} AS "value", count(*)::int AS "count",
+					(sum(count(*)) OVER ())::int AS "total"
+				FROM ${table} WHERE ${chosen(selection)} GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT ${most}`,
+			(found): Tallied => ({
+				count: found[0]?.total ?? 0,
+				parts: found.map(({ value, count }) => ({ value, count }))
+			})
+		);
 
 	const cursorAt = ({ by }: Order, found: AnyRow | undefined) =>
 		found ? print(positionOf(sortedIn(schema.fields, found, by), found.id)) : null;
