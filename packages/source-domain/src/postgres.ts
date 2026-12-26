@@ -40,7 +40,7 @@ class TableUnfit extends Schema.TaggedError<TableUnfit>()('TableUnfit', {
 	unknown: Schema.Array(Schema.String)
 }) {
 	override get message() {
-		return `The table ${this.table} in Postgres was made for other fields. It lacks [${this.missing.join(', ')}] and has [${this.unknown.join(', ')}] beyond the schema. Nothing was read or written. Rename or drop the table, and fill a new one from the events.`;
+		return `The table ${this.table} in Postgres was made for other fields. It lacks [${this.missing.join(', ')}] and has [${this.unknown.join(', ')}] beyond the schema. Nothing was read or written. A resource with a higher version makes a new table and fills it from the events.`;
 	}
 }
 

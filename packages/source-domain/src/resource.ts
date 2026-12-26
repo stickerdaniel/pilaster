@@ -78,6 +78,7 @@ export interface Options<
 	readonly create?: C;
 	readonly update?: U;
 	readonly actions?: A;
+	readonly version?: number;
 }
 
 const shownFields = ({ fields }: RecordSchema) => {
@@ -133,7 +134,7 @@ export const resourceWith =
 			>,
 			keyof AnyResource
 		>;
-		const { from, right, title, search = [], sorts = [] } = options;
+		const { from, right, title, search = [], sorts = [], version = 0 } = options;
 		const { schema } = from;
 		const noun = options.noun ?? nounOf(resourceName);
 		const origin = originOf(from);
@@ -152,14 +153,17 @@ export const resourceWith =
 		>;
 		const shown = made ? shownFields(schema) : undefined;
 
-		const views = viewsOf<NameIn<O>, Session, R>(name, setup.session, rights, origin);
+		const views = viewsOf<NameIn<O>, Session, R>(name, setup.session, rights, {
+			...origin,
+			version
+		});
 		const listed = list({
 			resourceName,
 			origin,
 			resource: () => resource as unknown as AnyResource,
 			title,
 			shape: {
-				name: resourceName,
+				name: version === 0 ? resourceName : `${resourceName}.${version}`,
 				schema,
 				search,
 				filters,
@@ -242,6 +246,6 @@ export const resourceWith =
 				reads.available,
 				reads.choices
 			] as const,
-			layer: liveOf<NameIn<O>>(setup as never, listed, { ...views, reads }, resource)
+			layer: liveOf<NameIn<O>>(setup as never, listed, { ...views, reads, version }, resource)
 		});
 	};

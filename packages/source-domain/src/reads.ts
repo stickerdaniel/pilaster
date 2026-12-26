@@ -38,7 +38,7 @@ export const viewsOf = <const N extends string, Session extends Right, R extends
 	name: N,
 	session: Session,
 	rights: RightsOf<R>,
-	{ aggregate, recordOf, sighted }: Origin
+	{ aggregate, recordOf, sighted, version }: Origin & { readonly version: number }
 ) => {
 	const { aggregateName } = aggregate;
 	const from = [aggregate] as const;
@@ -47,6 +47,7 @@ export const viewsOf = <const N extends string, Session extends Right, R extends
 	} as never;
 	const Log = Domain.View(`${name}Log` as `${N}Log`, {
 		from,
+		version,
 		rejects: [RecordHidden],
 		key: Schema.String,
 		keyOf,

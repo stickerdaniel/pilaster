@@ -43,7 +43,7 @@ type Person = { readonly id: string; readonly name: string };
 type Rows = Table<AnyRecord>;
 
 interface Declared {
-	readonly toLayer: (build: unknown) => Layer.Layer<never>;
+	readonly toLayer: (build: unknown, options?: Domain.Projection.Options) => Layer.Layer<never>;
 }
 
 export interface Declarations {
@@ -51,6 +51,7 @@ export interface Declarations {
 	readonly Changes: unknown;
 	readonly Rows: unknown;
 	readonly reads: { readonly [read in keyof AnyResource['reads']]-?: unknown };
+	readonly version: number;
 }
 
 type Served<N extends string> =
@@ -92,13 +93,16 @@ const titleIn = ({ origin, title }: Listed, record: AnyRecord) => {
 const byTitle = (title: string, term: string): Pick<Selection<AnyRecord>, 'search'> =>
 	term === '' ? {} : { search: { term, fields: [title], refers: {} } };
 
-const implement = (declared: unknown, build: Effect.Effect<unknown, never, unknown>) =>
-	(declared as Declared).toLayer(build);
+const implement = (
+	declared: unknown,
+	build: Effect.Effect<unknown, never, unknown>,
+	options?: Domain.Projection.Options
+) => (declared as Declared).toLayer(build, options);
 
 export const liveOf = <N extends string>(
 	{ person: asking, holds }: Setup<never, never>,
 	listed: Listed,
-	{ Log, Changes, Rows, reads }: Declarations,
+	{ Log, Changes, Rows, reads, version }: Declarations,
 	resource: AnyResource
 ) => {
 	const { origin, shape } = listed;
@@ -383,7 +387,8 @@ export const liveOf = <N extends string>(
 								return { id: record.id, row, stream, seq };
 							})
 						)
-			)
+			),
+			{ version }
 		),
 		implement(reads.list, from('readPage')),
 		implement(reads.total, from('count')),
