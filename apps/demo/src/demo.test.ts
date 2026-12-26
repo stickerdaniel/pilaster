@@ -282,6 +282,28 @@ test('a booking gets a code back that it had before, and no other booking gets i
 		})
 	));
 
+test('the typed code of a loaded booking stays with that booking', () =>
+	run(
+		Effect.gen(function* () {
+			const [first, ...others] = three.bookings as [Booking, ...Booking[]];
+			const typed = { ...first, code: 'EVENT-7' };
+			const { client } = yield* startDemo({ ...three, bookings: [typed, ...others] });
+			const taken = { ...submission, roomId: '9', code: typed.code };
+			expect((yield* Effect.flip(client.SubmitBooking(taken)))._tag).toBe('CodeTaken');
+
+			const change = (revision: number, code: string) =>
+				client.ChangeBooking({
+					bookingId: first.id,
+					roomId: first.roomId,
+					revision,
+					changes: { code }
+				});
+			yield* change(first.revision, 'EVENT-8');
+			const back = yield* change(first.revision + 1, typed.code);
+			expect(back.reply.booking?.code).toBe(typed.code);
+		})
+	));
+
 test('a booking with an id that exists is refused, in every room and also after its removal', () =>
 	run(
 		Effect.gen(function* () {

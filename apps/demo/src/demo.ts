@@ -14,6 +14,8 @@ import {
 	BookingSubmission,
 	BookingSubmitted,
 	codeAggregates,
+	CodeClaim,
+	CodeClaimed,
 	CodeCounter,
 	CodesImported,
 	counted,
@@ -158,10 +160,11 @@ export const bookingHistory = (
 
 export const load = (set: FixtureSet, until = Infinity) =>
 	Effect.gen(function* () {
-		const [calendars, counter, known, rooms, repairs, locations, teams, persons] =
+		const [calendars, counter, claims, known, rooms, repairs, locations, teams, persons] =
 			yield* Effect.all([
 				RoomCalendar,
 				CodeCounter,
+				CodeClaim,
 				BookingCodes,
 				RoomRecord,
 				RepairRecord,
@@ -208,6 +211,11 @@ export const load = (set: FixtureSet, until = Infinity) =>
 			EVERY_NUMBER,
 			[new NumbersImported(counted({ next: 1, ahead: [] }, numbers))],
 			once
+		);
+		yield* Effect.forEach(
+			set.bookings.filter(({ code }) => numberIn(code) === undefined),
+			({ code }) => claims.import(code, [new CodeClaimed()], once),
+			together
 		);
 		yield* Effect.forEach(
 			Map.groupBy(set.bookings, ({ id }) => shardOf(id)),
