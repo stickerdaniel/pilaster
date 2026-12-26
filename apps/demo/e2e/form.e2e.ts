@@ -569,6 +569,29 @@ test('every way out of a form leaves its address, also while the browser draws s
 	await expect(heading(page)).toBeFocused();
 });
 
+test('Escape right after a form opened gives the focus back to its button, also while the browser draws slowly', async ({
+	page,
+	full
+}) => {
+	await page.addInitScript(() => {
+		window.requestAnimationFrame = (draw) => window.setTimeout(() => draw(performance.now()), 300);
+	});
+	await open(page, full);
+	const entered = page.evaluate(
+		() =>
+			new Promise<void>((resolve) =>
+				addEventListener('focusin', ({ target }) => {
+					if (target instanceof Element && target.closest('[role=dialog]')) resolve();
+				})
+			)
+	);
+	await button(page, 'New booking').click();
+	await entered;
+	await page.keyboard.press('Escape');
+	await expect(form(page)).toHaveCount(0);
+	await expect(button(page, 'New booking')).toBeFocused();
+});
+
 test('a form over the list keeps its filter and both scroll offsets', async ({ page, full }) => {
 	await page.setViewportSize({ width: 1280, height: 480 });
 	await open(page, full, { path: '/bookings?status=confirmed' });

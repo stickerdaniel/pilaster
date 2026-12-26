@@ -17,6 +17,9 @@ const isLost = () => {
 	return active === null || active === document.body || active.closest('[inert]') !== null;
 };
 
+const isClosing = () =>
+	document.querySelector(':is([role=dialog], [role=alertdialog])[inert]') !== null;
+
 const focusOn = (
 	name: string,
 	choose: (element: HTMLElement) => HTMLElement | null | undefined | false
@@ -142,7 +145,12 @@ export const focusHeadings = Layer.effectDiscard(
 		const router = yield* Router.Router;
 		yield* router.settled.pipe(
 			Stream.filter(({ quiet }) => !quiet),
-			Stream.tap(() => Effect.andThen(nextFrame, nextFrame)),
+			Stream.tap(() =>
+				Effect.andThen(
+					nextFrame,
+					Effect.repeat(nextFrame, { while: () => isLost() && isClosing() })
+				)
+			),
 			Stream.runForEach(() =>
 				Effect.sync(() => {
 					if (isLost())
