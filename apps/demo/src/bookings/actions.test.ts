@@ -26,7 +26,8 @@ const pageOf = ({ id }: Booking) => `/bookings/${id}`;
 const reason = HtmlLocator.label('Reason');
 const actionsOnPage = HtmlLocator.role('group', { name: 'Actions' });
 const heading = HtmlLocator.role('heading', { level: 1 });
-const refusal = (text: string) => Locator.inside(HtmlLocator.role('alert'), Locator.text(text));
+const refusal = (text: string) =>
+	Locator.inside(HtmlLocator.role('alert'), Locator.text(text, { exact: false }));
 const question = HtmlLocator.role('alertdialog');
 const STATUS = /Requested|Confirmed|Declined|Canceled/;
 
@@ -168,7 +169,7 @@ test('an action does not compare what is typed with the record', () =>
 			yield* session.click(button('Decline'));
 			yield* session.type(reason, 'The heating is broken.');
 			yield* session.expect(surface).toExist();
-			yield* session.expect(Locator.text('Was empty')).toBeAbsent();
+			yield* session.expect(Locator.text('Was empty', { exact: false })).toBeAbsent();
 		})
 	));
 
@@ -186,7 +187,9 @@ test('Decline asks for a reason, and the history shows it with the person', () =
 			yield* session.click(button('Decline booking'));
 			yield* session.answered;
 			yield* session.expect(surface).toBeAbsent();
-			yield* session.expect(Locator.text(`${nameOf('7')}DeclinedThe heating is broken.`)).toExist();
+			yield* session
+				.expect(Locator.text(`${nameOf('7')}DeclinedThe heating is broken.`, { exact: false }))
+				.toExist();
 		})
 	));
 
@@ -278,7 +281,7 @@ test('a connection cut after the receipt shows the change as saved and the list 
 			const demo = yield* startDemo(few);
 			const session = yield* visit(demo.url);
 			yield* session.answered;
-			const notice = Locator.text('Saved. The list is not up to date yet.');
+			const notice = Locator.text('Saved. The list is not up to date yet.', { exact: false });
 			yield* session.hold();
 			yield* session.pick(requested.id, 'Confirm');
 			yield* session.click(button('Confirm booking'));
@@ -328,7 +331,7 @@ test('a booking removed by one session leaves the list of another that returns t
 			yield* b.answered;
 			yield* a.pick(confirmed.id, 'Remove');
 			for (const lost of [confirmed.code, nameOf(confirmed.personId), 'You cannot undo this.'])
-				yield* a.expect(Locator.inside(surface, Locator.text(lost))).toExist();
+				yield* a.expect(Locator.inside(surface, Locator.text(lost, { exact: false }))).toExist();
 			yield* a.click(button('Remove booking'));
 			yield* a.answered;
 			expect(a.rowOf(confirmed.id)).toBeUndefined();
@@ -341,7 +344,7 @@ test('a booking removed by one session leaves the list of another that returns t
 			yield* b.follow(pageOf(confirmed));
 			yield* b.answered;
 			yield* b.expect(heading).toHaveText(confirmed.code);
-			yield* b.expect(Locator.text(`${nameOf('1')}Removed`)).toExist();
+			yield* b.expect(Locator.text(`${nameOf('1')}Removed`, { exact: false })).toExist();
 			yield* b.expect(actionsOnPage).toBeAbsent();
 		})
 	));

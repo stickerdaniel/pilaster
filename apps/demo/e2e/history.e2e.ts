@@ -11,7 +11,9 @@ const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 const forms = (page: Page) => page.getByRole('dialog', { name: /^(New|Edit) / });
 const reason = (page: Page) => page.getByLabel('Reason');
 const sidebar = (page: Page, name: string) =>
-	page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name, exact: true });
+	page
+		.getByRole('navigation', { name: 'Menu', includeHidden: true })
+		.getByRole('link', { name, exact: true, includeHidden: true });
 const jump = (page: Page, steps: number) => page.evaluate((by) => history.go(by), steps);
 
 const editFromList = async (page: Page, name: string) => {

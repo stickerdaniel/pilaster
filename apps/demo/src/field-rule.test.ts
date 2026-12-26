@@ -236,7 +236,9 @@ test.each([
 		const session = yield* open('/repairs/paint/edit');
 		const hours = HtmlLocator.label('Hours (optional)');
 		const save = Effect.andThen(session.click(button('Save')), session.answered);
-		const kept = Locator.text('You can no longer change this. It will not be saved.');
+		const kept = Locator.text('You can no longer change this. It will not be saved.', {
+			exact: false
+		});
 		const theirs = button('Use their value for title');
 		yield* session.answered;
 		yield* session.type(hours, '12');

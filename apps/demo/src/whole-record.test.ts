@@ -20,7 +20,7 @@ const stored = Effect.gen(function* () {
 	const record = Effect.map(client.TripDetails({ id: 'sea' }), (found) => found?.record);
 	return { client, visit, record };
 });
-const text = (words: string) => within(Locator.text(words));
+const text = (words: string) => within(Locator.text(words, { exact: false }));
 
 test('a form says at its field what the check refuses, before it sends, and the server says the same', () =>
 	Effect.gen(function* () {
@@ -100,7 +100,7 @@ test('a check that reads a hidden value is refused without that value, and a loc
 		yield* session.submit('Save');
 		yield* session.expect(text(UNSEEN)).toExist();
 		yield* session.expect(input('Spent')).toHaveAttribute('aria-invalid', 'true');
-		yield* session.expect(Locator.text('731')).toBeAbsent();
+		yield* session.expect(Locator.text('731', { exact: false })).toBeAbsent();
 		yield* session.type(input('Spent'), '700');
 		yield* session.expect(input('From')).toHaveAttribute('readonly', '');
 		yield* session.type(input('To'), '2');

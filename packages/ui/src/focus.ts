@@ -13,6 +13,8 @@ const isLost = () => {
 	return active === null || active === document.body || active.closest('[inert]') !== null;
 };
 
+const isBehindDialog = (element: HTMLElement) => element.closest('[aria-hidden=true]') !== null;
+
 const focusOn = (
 	name: string,
 	choose: (element: HTMLElement) => HTMLElement | null | undefined | false
@@ -26,7 +28,10 @@ const focusOn = (
 		)
 	);
 
-export const FocusIfLost = focusOn('FocusIfLost', (element) => isLost() && element);
+export const FocusIfLost = focusOn(
+	'FocusIfLost',
+	(element) => isLost() && !isBehindDialog(element) && element
+);
 
 export const FocusFirstInput = focusOn('FocusFirstInput', (element) =>
 	element.querySelector<HTMLElement>('button, input, textarea')
@@ -57,8 +62,9 @@ export const focusHeadings = Layer.effectDiscard(
 			Stream.tap(() => Effect.andThen(nextFrame, nextFrame)),
 			Stream.runForEach(() =>
 				Effect.sync(() => {
-					if (isLost())
-						document.querySelector<HTMLElement>('main h1')?.focus({ preventScroll: true });
+					const heading = document.querySelector<HTMLElement>('main h1');
+					if (heading && isLost() && !isBehindDialog(heading))
+						heading.focus({ preventScroll: true });
 				})
 			),
 			Effect.forkScoped

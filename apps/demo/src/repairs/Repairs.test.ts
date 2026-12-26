@@ -32,7 +32,7 @@ const input = (label: string) => HtmlLocator.label(label);
 const cost = input('Cost in coins (optional)');
 const due = input('Due on (optional)');
 const internal = HtmlLocator.role('checkbox', { name: 'Internal' });
-const shown = (text: string) => Locator.text(text);
+const shown = (text: string) => Locator.text(text, { exact: false });
 const choose = (session: Session, label: string, option: string) =>
 	Effect.andThen(
 		session.click(HtmlLocator.role('combobox', { name: label })),

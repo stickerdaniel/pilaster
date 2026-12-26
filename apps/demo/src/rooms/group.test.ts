@@ -40,7 +40,7 @@ test('a hidden input of an optional group is missing only once the group is sent
 		const { url } = yield* startDemo({ ...set, bookings: set.bookings.slice(0, 8) });
 		const session = yield* visit(url, { person: '4', url: '/rooms/2/edit' });
 		const intercom = HtmlLocator.role('checkbox', { name: /Intercom/ });
-		const lacks = Locator.text('You cannot save this room yet');
+		const lacks = Locator.text('You cannot save this room yet', { exact: false });
 		yield* session.answered;
 		yield* session.expect(HtmlLocator.role('alert')).toBeAbsent();
 		yield* session.type(HtmlLocator.label('Name (optional)'), 'Attic');

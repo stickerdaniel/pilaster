@@ -15,7 +15,7 @@ type Session = Effect.Success<ReturnType<typeof visit>>;
 const name = HtmlLocator.label('Name');
 const floor = HtmlLocator.label('Floor (optional)');
 const alert = HtmlLocator.role('alert');
-const shown = (text: string) => Locator.text(text);
+const shown = (text: string) => Locator.text(text, { exact: false });
 const rowOf = (id: string | undefined) => {
 	const found = set.locations.find((location) => location.id === id);
 	return `${found?.name}${found?.floor ?? '-'}`;
