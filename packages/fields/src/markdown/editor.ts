@@ -154,7 +154,8 @@ const Act = Command.make(
 		if (step && view) commandOf(step)(view.state, view.dispatch, view);
 		yield* Renderer.Refs.use((refs) => refs.lookup(ref));
 		if (stays && document.activeElement?.closest('[role=toolbar]')) return;
-		viewOf(id)?.focus();
+		const shown = viewOf(id);
+		if (!shown?.hasFocus()) shown?.focus();
 		const source = document.getElementById(id);
 		if (!(source instanceof HTMLTextAreaElement)) return;
 		source.setSelectionRange(0, 0);
