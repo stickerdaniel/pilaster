@@ -340,7 +340,7 @@ export const MarkdownEditor = Html.component({
 					Toolbar(h, {
 						props: { items },
 						view: (toolbar) => {
-							const tool = (value: string, name: string, pressed: boolean) =>
+							const tool = (value: string, pressed: boolean) =>
 								toolbar
 									.button({
 										element: h.button
@@ -348,17 +348,13 @@ export const MarkdownEditor = Html.component({
 											.on('mousedown', () => undefined, { preventDefault: 'always' }),
 										value
 									})
-									.attrs({
-										'aria-label': name,
-										title: name,
-										'aria-pressed': pressed ? 'true' : 'false'
-									});
+									.attr('aria-pressed', pressed ? 'true' : 'false');
 							const step = ({ value, name, icon, step }: (typeof MARKS | typeof LISTS)[number]) =>
 								tool(
 									value,
-									name,
 									value === 'strong' || value === 'em' ? format[value] : format.list === value
 								)
+									.attr('title', name)
 									.on('click', EditorMessage.Pressed({ step }))
 									.children(Icon(h, icon));
 							const rule = () => h.span.class(RULE).attr('aria-hidden', 'true');
@@ -399,7 +395,7 @@ export const MarkdownEditor = Html.component({
 															value: 'style'
 														})
 													)
-													.attrs({ 'aria-label': 'Paragraph style', title: 'Paragraph style' })
+													.attr('aria-label', 'Paragraph style')
 													.children(
 														select.value(h.span.class('truncate')),
 														Icon(h, ChevronDownIcon, 'text-muted-foreground')
@@ -426,7 +422,9 @@ export const MarkdownEditor = Html.component({
 										view: (popover) =>
 											h.div.class('contents').children(
 												popover
-													.trigger({ element: tool('link', 'Link', format.link !== null) })
+													.trigger({
+														element: tool('link', format.link !== null).attr('title', 'Link')
+													})
 													.children(Icon(h, LinkIcon)),
 												popover.portal(h.div)?.children(
 													popover.positioner(h.div).children(
@@ -494,9 +492,9 @@ export const MarkdownEditor = Html.component({
 											)
 									}),
 									Toggle(h, {
-										element: tool('markdown', 'Show Markdown', isSource).class(
-											cn(TOOL, 'ml-auto px-2 @max-[440px]:px-0')
-										),
+										element: tool('markdown', isSource)
+											.class(cn(TOOL, 'ml-auto px-2 @max-[440px]:px-0'))
+											.attr('aria-label', 'Show Markdown'),
 										props: { pressed: isSource, disabled: busy || foreign !== undefined },
 										onToggle: () => EditorMessage.Switched()
 									}).children(
