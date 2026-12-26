@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+trap 'exit 130' INT
 cd "$(dirname "$0")"
 FOLDER=$(pwd -P)
 NAME=demo-cluster$(LC_ALL=C tr -c 'A-Za-z0-9\n' '-' <<<"$FOLDER")-$(cksum <<<"$FOLDER" | cut -d ' ' -f 1)
@@ -40,7 +41,6 @@ answer() {
 }
 
 start() {
-	trap 'exit 130' INT
 	local set=${1:-few} id image port=${DEMO_PORT:-8080} home=$PWD/.alchemy/home tries=60 api seeded loading=2
 	case "$set" in
 	few | S) ;;
@@ -119,7 +119,6 @@ restore() {
 case "${1:-}" in
 start) "$@" ;;
 stop | snapshot | restore)
-	trap 'exit 130' INT
 	[ -n "$(demo)" ] || fail 'No demo was started from this folder.'
 	"$1"
 	;;
