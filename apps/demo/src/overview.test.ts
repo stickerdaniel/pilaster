@@ -3,19 +3,17 @@ import * as FetchHttpClient from 'effect/http/FetchHttpClient';
 import * as Layer from 'effect/Layer';
 import type * as Scope from 'effect/Scope';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { countedBy, Period, type Tally } from '#repo/core/internal';
+import { countedBy, Period } from '#repo/core/internal';
 import { actAs } from './acting.ts';
-import type { Booking } from './booking.ts';
 import { bookings, BookingSource } from './bookings/reads.ts';
 import { DemoApi } from './demo.ts';
 import { generateFixtures } from './fixtures.ts';
 import { Declined, Held, Overview, PerRoom, ToConfirm } from './overview.ts';
+import { bookingsAround, NOON } from './testing/overview.ts';
 import { startDemo } from './testing/server.ts';
 
-const HOUR = 3_600_000;
-const DAY = 24 * HOUR;
-const NOON = Date.UTC(2027, 0, 4, 12);
 const { set } = Effect.runSync(generateFixtures(NOON, 1000));
+const { red, blue, BOOKINGS } = bookingsAround(set);
 vi.setConfig({ testTimeout: 60_000 });
 beforeEach(() => {
 	vi.useFakeTimers({ toFake: ['Date'] });
@@ -36,38 +34,6 @@ const sourceFor = Effect.fn(function* (url: string, person: string) {
 	const { total, tally } = yield* Effect.provide(bookings.Source, context);
 	return { total, tally: tally as NonNullable<typeof tally> };
 });
-
-type Named = Omit<Tally['parts'][number], 'count'>;
-const [red, blue, green] = set.rooms.map(({ id, name }) => ({ value: id, label: name })) as [
-	Named,
-	Named,
-	Named
-];
-const ending = (
-	days: number,
-	{ hours = 0, room = red, status = 'confirmed' as Booking['status'], personId = '6' } = {}
-) => {
-	const end = NOON + days * DAY + hours * HOUR;
-	return { roomId: String(room.value), start: end - HOUR, end, status, personId };
-};
-const BOOKINGS = [
-	ending(-30, { room: green }),
-	ending(-30, { hours: 1, personId: '9' }),
-	ending(-3, { room: blue }),
-	ending(0, { room: blue }),
-	ending(0, { hours: 1 }),
-	ending(-60, { room: green }),
-	ending(-60, { hours: 1 }),
-	ending(-1, { status: 'declined' }),
-	ending(-1, { room: green, status: 'requested' }),
-	ending(1, { status: 'requested' })
-]
-	.toSorted((a, b) => a.end - b.end)
-	.map((given, index): Booking => ({
-		...(set.bookings[index] as Booking),
-		...given,
-		revision: given.status === 'requested' ? 1 : 2
-	}));
 
 test('each number of the overview is the count of the list it leads to, in every period', () =>
 	run(

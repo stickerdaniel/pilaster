@@ -1,11 +1,14 @@
 import * as Admin from '#repo/core';
 import { Bookings } from './bookings/Bookings.ts';
+import { Repairs } from './repairs/Repairs.ts';
 
 export class ToConfirm extends Admin.Metric('ToConfirm', {
 	of: Bookings,
 	title: 'Bookings to confirm',
 	filters: { status: 'requested', end: 'upcoming' }
 }) {}
+
+export class OpenRepairs extends Admin.Metric('OpenRepairs', { of: Repairs }) {}
 
 export class Held extends Admin.Metric('Held', {
 	of: Bookings,
@@ -32,6 +35,7 @@ export class PerRoom extends Admin.Metric('PerRoom', {
 }) {}
 
 export class Overview extends Admin.Dashboard('Overview', {
-	metrics: [ToConfirm, Held, Declined, PerRoom],
+	title: 'Dashboard',
+	metrics: [ToConfirm, OpenRepairs, Held, Declined, PerRoom],
 	startsWith: 'last 30 days'
 }) {}

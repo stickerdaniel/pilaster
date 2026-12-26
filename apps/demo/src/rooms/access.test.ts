@@ -406,7 +406,7 @@ test('the right to the list alone gives no entry and no start page', () =>
 			const { url } = yield* startDemo(few);
 			const session = yield* visit(url, { person: '6', url: '/' });
 			yield* session.answered;
-			expect(session.history.current().url).toBe('/bookings');
+			expect(session.history.current().url).toBe('/overview');
 			yield* session.expect(HtmlLocator.role('link', { name: 'Rooms' })).toBeAbsent();
 			define({ right: { list: MayOpenRooms, record: ActingPerson } });
 			yield* session.follow('/bookings?status=confirmed');

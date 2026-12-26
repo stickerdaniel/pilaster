@@ -1,0 +1,272 @@
+import * as Equal from 'effect/Equal';
+import * as Option from 'effect/Option';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
+import * as Schema from 'effect/Schema';
+import { Command, Head, Router, UiSchema } from 'effect/ui';
+import { Html } from 'effect/ui/html';
+import { CircleQuestionMarkIcon, Icon, Select, Tooltip, TooltipContent } from '#repo/components';
+import { countedBy, isPeriod, lengthOf, type AnyMetric, type Period } from '#repo/core';
+import { daysIn } from '#repo/fields';
+import { readAt } from '../action/changes.ts';
+import { queriesOf, refusalIn } from '../resource/resource-queries.ts';
+import { numberCard, partsCard } from './dashboard-cards.ts';
+import type { Board, Setup } from './kit.ts';
+import { HEADING, message, PAGE } from './parts.ts';
+import { dashboardTo, routeTo, RouteValue } from './routes.ts';
+
+const DashboardProps = Schema.Struct({
+	route: RouteValue,
+	person: Schema.String,
+	title: Schema.String
+});
+type DashboardProps = typeof DashboardProps.Type;
+
+const DashboardMessage = UiSchema.TaggedEnum({
+	PickedPeriod: { period: Schema.String },
+	ToggledParts: { metric: Schema.String },
+	OpenedHelp: { metric: Schema.String },
+	ClosedHelp: {}
+});
+type H = Html.H<typeof DashboardMessage.Type>;
+
+const wordsFor = (period: Period) => period.charAt(0).toUpperCase() + period.slice(1);
+
+const spansOf = (period: Period, at: number) => {
+	const length = lengthOf(period);
+	const [before, start, end] = daysIn([at - 2 * length, at - length, at]);
+	return `${start} to ${end} compared with ${before} to ${start}`;
+};
+
+const isWaiting = ({ period, by }: AnyMetric) => period === undefined && by === undefined;
+
+const hasPeriod = (metrics: readonly AnyMetric[]) =>
+	metrics.some(({ period }) => period !== undefined);
+
+export const dashboardPageOf = ({ bound, routes }: Setup, boards: readonly Board[]) => {
+	const Heading = Html.ref('DashboardHeading', 'h1');
+
+	const shownTo = (person: string) =>
+		boards.flatMap((board) => {
+			const metrics = board.metricsFor(person);
+			return metrics.length > 0 ? [{ board, metrics }] : [];
+		});
+
+	const isAt = ({ route }: DashboardProps, { tag }: Board) => route._tag === tag;
+
+	const periodIn = ({ route }: DashboardProps, { startsWith }: Board) => {
+		const { period } = route.search;
+		return isPeriod(period) ? period : startsWith;
+	};
+
+	const keyOf = ({ dashboardName }: Board, { metricName }: AnyMetric) =>
+		`${dashboardName}.${metricName}`;
+
+	const queries = Object.fromEntries(
+		boards.flatMap((board) =>
+			board.metrics.map((metric) => [
+				keyOf(board, metric),
+				{
+					query: queriesOf(metric.of).TallyRecords,
+					args: ({ props }: { readonly props: DashboardProps }) => {
+						const metrics = board.metricsFor(props.person);
+						return metrics.includes(metric) && (isAt(props, board) || metrics.every(isWaiting))
+							? { counted: countedBy(metric, periodIn(props, board)) }
+							: undefined;
+					}
+				}
+			])
+		)
+	);
+
+	const listHref = ({ of }: AnyMetric, filters: object) =>
+		routes.print(routes.make(routeTo(of.resourceName, 'list', { search: { ...filters } })));
+
+	const help = (h: H, { metricName, title, help }: AnyMetric, isOpen: boolean) =>
+		help !== undefined &&
+		Tooltip(h, {
+			key: `help ${metricName}`,
+			props: { open: isOpen, sideOffset: 4, closeOnClick: false, describesTrigger: true },
+			onEmit: {
+				RequestedOpen: () => DashboardMessage.OpenedHelp({ metric: metricName }),
+				RequestedClose: () => DashboardMessage.ClosedHelp()
+			},
+			view: (tooltip) =>
+				h.span.class('relative z-10 inline-flex').children(
+					tooltip
+						.trigger(
+							h.button.class(
+								'relative rounded-full outline-hidden after:absolute after:-inset-2.5 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50'
+							)
+						)
+						.attrs({ type: 'button', 'aria-label': `About ${title}` })
+						.on('click', DashboardMessage.OpenedHelp({ metric: metricName }))
+						.children(Icon(h, CircleQuestionMarkIcon, 'size-3.5')),
+					TooltipContent(h, tooltip).children(help)
+				)
+		});
+
+	return Html.component({
+		name: 'Dashboard',
+		props: DashboardProps,
+		model: Schema.Struct({
+			unfolded: Schema.Array(Schema.String),
+			help: Schema.NullOr(Schema.String)
+		}),
+		message: DashboardMessage,
+		queries
+	}).make({
+		init: () => ({ unfolded: [], help: null }),
+		update: {
+			PickedPeriod: ($, { period }) =>
+				$.run(Router.patchSearch(routes, $.props.route, { period }).pipe(Command.asNoop)),
+			ToggledParts: ($, { metric }) =>
+				$.evolve({
+					unfolded: (unfolded) =>
+						unfolded.includes(metric)
+							? unfolded.filter((each) => each !== metric)
+							: [...unfolded, metric]
+				}),
+			OpenedHelp: ($, { metric }) => $.evolve({ help: () => metric }),
+			ClosedHelp: ($) => $.evolve({ help: () => null })
+		},
+		head: ({ props }) => [Head.title(boards.find((board) => isAt(props, board))?.title ?? '')],
+		view: (h, { unfolded, help: helped }) => {
+			const { person, title } = h.props;
+			const shown = shownTo(person);
+			const resultOf = (board: Board, metric: AnyMetric) =>
+				h.queries[keyOf(board, metric)] ?? AsyncResult.initial();
+			const current = shown.find(({ board }) => isAt(h.props, board));
+			const seen = (current?.metrics ?? []).filter(
+				(metric) => current && refusalIn(resultOf(current.board, metric)) !== 'Denied'
+			);
+			if (!current || seen.length === 0)
+				return message(h, Heading, title, 'You do not have the right to see these numbers.');
+
+			const { board } = current;
+			const period = periodIn(h.props, board);
+			const times = seen
+				.map((metric) => readAt(resultOf(board, metric)))
+				.filter((time) => Number.isFinite(time));
+
+			const cardOf = (metric: AnyMetric) => {
+				const counted = countedBy(metric, period);
+				const result = resultOf(board, metric);
+				return {
+					metric,
+					result,
+					isOfAnother: Option.exists(
+						AsyncResult.value(result),
+						(tally) => !Equal.equals(tally.counted, counted)
+					),
+					href: listHref(metric, counted.filters),
+					help: help(h, metric, helped === metric.metricName)
+				};
+			};
+
+			const numbers = seen.filter(({ by }) => by === undefined);
+			const inParts = seen.flatMap((metric) =>
+				metric.by === undefined ? [] : [{ metric, by: metric.by }]
+			);
+
+			const countOf = ({ board, metrics }: (typeof shown)[number]) => {
+				const counts = metrics.map((metric) =>
+					Option.map(AsyncResult.value(resultOf(board, metric)), ({ count }) => count)
+				);
+				return Option.map(Option.all(counts), (all) => all.reduce((sum, count) => sum + count, 0));
+			};
+
+			const tab = (each: (typeof shown)[number]) => {
+				const { board: other, metrics } = each;
+				const search = hasPeriod(metrics) && other.periods.includes(period) ? { period } : {};
+				return h.a
+					.key(other.tag)
+					.class(
+						'flex shrink-0 gap-1.5 rounded-t-sm px-2 pt-1 pb-2.5 font-medium text-foreground/60 outline-hidden hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset aria-[current=page]:text-foreground aria-[current=page]:shadow-[inset_0_-2px_0_var(--foreground)]'
+					)
+					.attrs({
+						href: routes.print(routes.make(dashboardTo(other, search))),
+						'aria-current': other === board ? 'page' : undefined
+					})
+					.children(
+						other.title,
+						metrics.every(isWaiting) &&
+							h.span.class('min-w-[1ch] tabular-nums').children(
+								Option.match(countOf(each), {
+									onNone: () => '',
+									onSome: (count) => count.toLocaleString('en')
+								})
+							)
+					);
+			};
+
+			return h.div.class(PAGE).children(
+				h.div.class('flex flex-wrap items-center gap-x-3 gap-y-4').children(
+					h.h1
+						.ref(Heading)
+						.class(`${HEADING} mr-auto flex min-h-9 items-center`)
+						.attr('tabindex', '-1')
+						.children(title),
+					hasPeriod(seen) && [
+						h.p
+							.key('spans')
+							.class(
+								'order-last min-h-5 basis-full text-muted-foreground lg:order-none lg:basis-auto'
+							)
+							.children(times.length > 0 && spansOf(period, Math.max(...times))),
+						h.div
+							.key('period')
+							.class('w-40')
+							.children(
+								Select(h, {
+									key: 'period',
+									props: {
+										label: 'Period',
+										items: board.periods.map((value) => ({ value, label: wordsFor(value) })),
+										value: period,
+										size: 'default',
+										side: 'bottom'
+									},
+									onEmit: {
+										Picked: ({ value }) => DashboardMessage.PickedPeriod({ period: value })
+									}
+								})
+							)
+					],
+					shown.length > 1 &&
+						h.nav
+							.class('flex basis-full gap-1 overflow-x-auto border-b')
+							.attr('aria-label', 'Dashboards')
+							.children(shown.map(tab))
+				),
+				h.div.class('flex flex-col gap-3 md:gap-4').children(
+					numbers.length > 0 &&
+						h.ul
+							.class('-mb-3 grid grid-cols-2 gap-x-3 md:mb-0 md:flex md:flex-wrap md:gap-4')
+							.children(
+								numbers.map((metric) => numberCard(h, cardOf(metric)).key(metric.metricName))
+							),
+					inParts.length > 0 &&
+						h.div.class('flex flex-wrap gap-3 md:gap-4').children(
+							inParts.map(({ metric, by }) => {
+								const { filters } = countedBy(metric, period);
+								const { text } = bound.field(metric.of, by);
+								return partsCard(h, {
+									...cardOf(metric),
+									nameOf: ({ value, label }) =>
+										value === null || value === ''
+											? 'Not set'
+											: text({ value: value as never, label: label ?? undefined }),
+									hrefOf: ({ value }) =>
+										value === null || value === ''
+											? undefined
+											: listHref(metric, { ...filters, [by]: value }),
+									unfolded: unfolded.includes(metric.metricName),
+									onToggle: DashboardMessage.ToggledParts({ metric: metric.metricName })
+								}).key(metric.metricName);
+							})
+						)
+				)
+			);
+		}
+	});
+};

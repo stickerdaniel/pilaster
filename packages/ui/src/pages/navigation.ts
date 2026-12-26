@@ -1,7 +1,7 @@
 import * as Equal from 'effect/Equal';
 import * as Struct from 'effect/Struct';
 import { filterableIn } from '#repo/core';
-import type { Entry } from './kit.ts';
+import type { Board, Entry } from './kit.ts';
 import {
 	HOME,
 	isForm,
@@ -41,14 +41,29 @@ export const opensForm = (route: RouteValue) => isForm(spotOf(route));
 
 const isList = (route: RouteValue) => spotOf(route)?.screen === 'list';
 
-export const navigationOf = (routes: AnyRoutes, entries: ReadonlyMap<string, Entry>) => {
+export const navigationOf = (
+	routes: AnyRoutes,
+	entries: ReadonlyMap<string, Entry>,
+	boards: readonly Board[]
+) => {
 	const samePage = (a: RouteValue, b: RouteValue) => routes.printPath(a) === routes.printPath(b);
 	const sameRoute = (a: RouteValue, b: RouteValue) => routes.print(a) === routes.print(b);
 
 	const listOf = (resource: string) =>
 		parseRoute(routes, entries.get(resource)?.listHref ?? NOT_FOUND._tag);
 
+	const boardAt = ({ _tag }: RouteValue) => boards.find(({ tag }) => tag === _tag);
+	const boardsFor = (person: string) =>
+		boards.filter(({ metricsFor }) => metricsFor(person).length > 0);
+
+	const dashboardTitle = (person: string) => {
+		const [first, ...others] = boardsFor(person);
+		return others.length === 0 && first ? first.title : 'Dashboard';
+	};
+
 	const homeHref = (person: string) => {
+		const [board] = boardsFor(person);
+		if (board) return board.href;
 		const [first] = entries.values();
 		const open = [...entries.values()].find(({ mayOpen }) => mayOpen(person, 'list')) ?? first;
 		return open?.listHref ?? routes.print(NOT_FOUND);
@@ -70,7 +85,8 @@ export const navigationOf = (routes: AnyRoutes, entries: ReadonlyMap<string, Ent
 	};
 
 	const visible = (route: RouteValue, person: string): RouteValue => {
-		if (route._tag === HOME) return homeOf(person);
+		const board = boardAt(route);
+		if (route._tag === HOME || board?.metricsFor(person).length === 0) return homeOf(person);
 		const spot = spotOf(route);
 		const entry = entries.get(spot?.resource ?? '');
 		if (!entry || isForm(spot)) return route;
@@ -114,7 +130,8 @@ export const navigationOf = (routes: AnyRoutes, entries: ReadonlyMap<string, Ent
 		person: string
 	): RouteValue => {
 		const spot = spotOf(route);
-		if (!spot) return route._tag === NOT_FOUND._tag ? route : (page ?? homeOf(person));
+		if (!spot)
+			return route._tag === NOT_FOUND._tag || boardAt(route) ? route : (page ?? homeOf(person));
 		if (!isForm(spot)) return route;
 		if (spot.screen === 'new') {
 			const parent = parentOf(route, person);
@@ -180,6 +197,9 @@ export const navigationOf = (routes: AnyRoutes, entries: ReadonlyMap<string, Ent
 		samePage,
 		sameRoute,
 		listOf,
+		boardAt,
+		boardsFor,
+		dashboardTitle,
 		homeHref,
 		visible,
 		parentOf,

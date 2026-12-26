@@ -2,6 +2,7 @@ import type { Html } from 'effect/ui/html';
 import { cn } from './utils.ts';
 
 const variants = {
+	outline: 'border-border text-foreground',
 	secondary: 'bg-secondary text-secondary-foreground',
 	destructive: 'bg-destructive/10 text-destructive-text dark:bg-destructive/20',
 	success: 'bg-success/10 text-success-text dark:bg-success/20',

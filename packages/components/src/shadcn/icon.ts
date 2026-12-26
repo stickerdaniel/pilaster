@@ -11,6 +11,10 @@ export const ArrowDownIcon: IconData = [
 	['path', { d: 'M12 5v14' }],
 	['path', { d: 'm19 12-7 7-7-7' }]
 ];
+export const ArrowRightIcon: IconData = [
+	['path', { d: 'M5 12h14' }],
+	['path', { d: 'm12 5 7 7-7 7' }]
+];
 export const ArrowUpIcon: IconData = [
 	['path', { d: 'm5 12 7-7 7 7' }],
 	['path', { d: 'M12 19V5' }]
@@ -57,6 +61,11 @@ export const CircleAlertIcon: IconData = [
 	['path', { d: 'M12 8v4' }],
 	['path', { d: 'M12 16h.01' }]
 ];
+export const CircleQuestionMarkIcon: IconData = [
+	['circle', { cx: '12', cy: '12', r: '10' }],
+	['path', { d: 'M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3' }],
+	['path', { d: 'M12 17h.01' }]
+];
 export const CircleCheckIcon: IconData = [
 	['circle', { cx: '12', cy: '12', r: '10' }],
 	['path', { d: 'm9 12 2 2 4-4' }]
@@ -77,6 +86,12 @@ export const ExternalLinkIcon: IconData = [
 	['path', { d: 'M15 3h6v6' }],
 	['path', { d: 'M10 14 21 3' }],
 	['path', { d: 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6' }]
+];
+export const LayoutDashboardIcon: IconData = [
+	['rect', { width: '7', height: '9', x: '3', y: '3', rx: '1' }],
+	['rect', { width: '7', height: '5', x: '14', y: '3', rx: '1' }],
+	['rect', { width: '7', height: '9', x: '14', y: '12', rx: '1' }],
+	['rect', { width: '7', height: '5', x: '3', y: '16', rx: '1' }]
 ];
 export const LinkIcon: IconData = [
 	['path', { d: 'm11 6 1.5-1.5a5 5 0 018.415 3.51A5 5 0 0119.5 11.5L18 13' }],
@@ -173,6 +188,14 @@ export const Trash2Icon: IconData = [
 	['path', { d: 'M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6' }],
 	['path', { d: 'M3 6h18' }],
 	['path', { d: 'M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2' }]
+];
+export const TrendingDownIcon: IconData = [
+	['path', { d: 'M16 17h6v-6' }],
+	['path', { d: 'm22 17-8.5-8.5-5 5L2 7' }]
+];
+export const TrendingUpIcon: IconData = [
+	['path', { d: 'M16 7h6v6' }],
+	['path', { d: 'm22 7-8.5 8.5-5-5L2 17' }]
 ];
 export const WrenchIcon: IconData = [
 	[

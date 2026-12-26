@@ -32,17 +32,19 @@ export const Dashboard = <
 		readonly title?: string;
 		readonly metrics: M;
 		readonly periods?: readonly [P, ...P[]];
-		readonly startsWith: NoInfer<P>;
+		readonly startsWith?: NoInfer<P>;
 	}
-): DashboardClass<Name, M> =>
-	declare({
+): DashboardClass<Name, M> => {
+	const periods: readonly Period[] = options.periods ?? Period.literals;
+	return declare({
 		kind: 'Dashboard' as const,
 		dashboardName,
 		title: options.title ?? wordsOf(dashboardName),
 		metrics: options.metrics,
-		periods: options.periods ?? Period.literals,
-		startsWith: options.startsWith
+		periods,
+		startsWith: options.startsWith ?? periods[0] ?? 'last 30 days'
 	});
+};
 
 export const checkDashboards = ({
 	panelName,

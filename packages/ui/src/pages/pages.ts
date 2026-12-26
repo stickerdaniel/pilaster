@@ -16,7 +16,8 @@ import { KeepSidebar } from '../shell.ts';
 import { appOf, type Account, type Desk, type Pages } from './app.ts';
 import { choicesFrom } from './choices.ts';
 import { currentOf } from './current.ts';
-import { entryOf, kitOf, type Setup } from './kit.ts';
+import { dashboardPageOf } from './dashboard-page.ts';
+import { boardOf, entryOf, kitOf, type Setup } from './kit.ts';
 import { listPageOf } from './list-page.ts';
 import { recordFormOf } from './record-form.ts';
 import { KeepFolded } from './record-lists.ts';
@@ -82,12 +83,14 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 			Layer.provide(sources as unknown as Layer.Layer<SourceOf<string>, never, RIn>),
 			Layer.provideMerge(Caller.layer(id))
 		);
-	const App = appOf({ title, account: (id) => account(person(id)) }, anyRoutes, desks).pipe(
-		Component.provide(({ person }: typeof SignedInApp.props.Type) => servicesFor(person))
-	);
+	const boards = panel.dashboards.map((dashboard) => boardOf(setup, dashboard));
+	const App = appOf({ title, account: (id) => account(person(id)) }, anyRoutes, desks, {
+		boards,
+		page: once(() => dashboardPageOf(setup, boards))
+	}).pipe(Component.provide(({ person }: typeof SignedInApp.props.Type) => servicesFor(person)));
 	return {
 		routes,
-		home: desks.values().next().value?.entry.listHref ?? '/',
+		home: '/',
 		layer: SignedInApp.toLayer(App),
 		printShapes: printShapeLines(panel, fieldTypes)
 	};

@@ -1,8 +1,9 @@
+import { mayHide } from './access.ts';
 import type { Filtered, PartOf } from './address.ts';
 import { declare, refuse, type Mistake } from './declare.ts';
 import type { Period } from './period.ts';
-import type { AnyResource } from './resource.ts';
-import type { Query } from './right.ts';
+import { mayRead, type AnyResource } from './resource.ts';
+import type { Query, Right } from './right.ts';
 import type { Counted } from './source.ts';
 import { wordsOf } from './words.ts';
 
@@ -10,6 +11,7 @@ export interface AnyMetric {
 	readonly kind: 'Metric';
 	readonly metricName: string;
 	readonly title: string;
+	readonly help: string | undefined;
 	readonly of: AnyResource;
 	readonly filters: { readonly [field in string]?: unknown };
 	readonly period: string | undefined;
@@ -50,6 +52,7 @@ export const Metric = <const Name extends string, R extends AnyResource>(
 	options: {
 		readonly of: R & Tallies<R>;
 		readonly title?: string;
+		readonly help?: string;
 		readonly filters?: Filtered<R>['filters'];
 		readonly period?: Periods<R>;
 		readonly better?: 'more' | 'less';
@@ -66,6 +69,7 @@ export const Metric = <const Name extends string, R extends AnyResource>(
 		kind: 'Metric' as const,
 		metricName,
 		title: options.title ?? wordsOf(metricName),
+		help: options.help,
 		of: options.of,
 		filters: filters as Filtered<R>['filters'],
 		period,
@@ -83,3 +87,13 @@ export const countedBy = <M extends AnyMetric>(
 		filters: period === undefined ? filters : { ...filters, [period]: chosen },
 		by: by ?? null
 	}) as unknown as Counted<M['of']>;
+
+export const mayCount = (
+	{ of, filters, period, by }: AnyMetric,
+	person: unknown,
+	holds: (right: Right) => boolean
+) => {
+	const isHidden = mayHide(of, person);
+	const read = [...Object.keys(filters), period, by].filter((field) => field !== undefined);
+	return mayRead(of, 'tally', holds) && !read.some(isHidden);
+};
