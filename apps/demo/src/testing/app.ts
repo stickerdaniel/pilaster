@@ -1,5 +1,6 @@
 import { setTimeout as pause } from 'node:timers/promises';
 import * as Context from 'effect/Context';
+import type * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as FetchHttpClient from 'effect/http/FetchHttpClient';
 import * as HttpClient from 'effect/http/HttpClient';
@@ -161,6 +162,8 @@ export const visit = Effect.fn(function* (
 		Effect.promise(() => pause(1)),
 		settled
 	);
+	const until = (reached: Effect.Effect<void>) => Effect.raceFirst(reached, Effect.forever(turn));
+	const pass = (duration: Duration.Input) => until(inApp(TestClock.adjust(duration)));
 	const quiet = (isQuiet: () => boolean) =>
 		Effect.gen(function* () {
 			let rounds = 0;
@@ -197,12 +200,12 @@ export const visit = Effect.fn(function* (
 				};
 			}),
 		rows,
-		until: (reached: Effect.Effect<void>) => Effect.raceFirst(reached, Effect.forever(turn)),
+		until,
 		progressed: quiet(() => running === 0),
 		release,
 		answered: Effect.andThen(release, quiet(isAnswered)),
 		streamed: Effect.gen(function* () {
-			yield* inApp(TestClock.adjust('500 millis'));
+			yield* pass('500 millis');
 			yield* Effect.promise(() => pause(200));
 			yield* quiet(isAnswered);
 		}),
@@ -238,6 +241,6 @@ export const visit = Effect.fn(function* (
 				| '2 seconds'
 				| '10 minutes'
 				| '1 hour'
-		) => Effect.andThen(inApp(TestClock.adjust(duration)), settled)
+		) => Effect.andThen(pass(duration), settled)
 	};
 });

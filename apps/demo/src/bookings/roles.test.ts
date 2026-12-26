@@ -189,6 +189,7 @@ test('a booking that moves to an intercom tells a porter nothing from before, an
 			const session = yield* visit(url, { person: PORTER, url: pageOf(inside) });
 			yield* session.answered;
 			yield* session.expect(heading).toHaveText(inside.code);
+			yield* session.streamed;
 			yield* move(door.id, 5, roomId);
 			expect(yield* porter.BookingRecord({ bookingId })).toBeNull();
 			yield* session.wait('2 seconds');
