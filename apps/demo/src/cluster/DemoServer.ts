@@ -1,4 +1,3 @@
-import { join } from 'node:path';
 import * as Docker from '@alchemy.run/docker';
 import * as Cluster from '@alchemy.run/effect-cluster';
 import * as Clock from 'effect/Clock';
@@ -14,7 +13,7 @@ import { DemoApi, seed } from '../demo.ts';
 import { generateFixtures, threeBookings } from '../fixtures.ts';
 import DemoHost, { Database } from './host.ts';
 
-const PAGES = '/app/pages';
+const PAGES = '/pages';
 const HOUR = 3_600_000;
 
 const seedFew = Effect.gen(function* () {
@@ -44,13 +43,7 @@ export default class DemoServer extends Docker.Service<DemoServer>()(
 			ports: [{ external: 8080, internal: 3000, mode: 'host' as const }],
 			environment: { CLUSTER_DATABASE_URL: url },
 			networks: network?.kind === 'docker' ? [{ name: network.name }] : [],
-			volumes: [
-				{
-					hostPath: join(import.meta.dirname, '../../dist'),
-					containerPath: PAGES,
-					readOnly: true
-				}
-			]
+			volumes: [{ hostPath: PAGES, containerPath: PAGES, readOnly: true }]
 		};
 	}).pipe(Effect.provide(Database)),
 	Effect.gen(function* () {

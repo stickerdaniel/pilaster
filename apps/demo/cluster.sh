@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
-FOLDER=$(pwd -P)
+NAME=admin-panel-demo$(pwd -P | tr -d '\n' | LC_ALL=C tr -c 'A-Za-z0-9_.-' '-')
 
 fail() {
 	echo "$1" >&2
@@ -9,61 +9,61 @@ fail() {
 }
 
 demo() {
-	docker ps --all --quiet --filter "label=demo.cluster=$FOLDER" || fail 'Docker does not answer. Install it, start its daemon, and try again.'
+	docker ps --all --quiet --filter "name=^$NAME\$" || fail 'Docker does not answer. Install it, start its daemon, and try again.'
 }
 
 inside() {
-	docker exec "$ID" docker "$@"
+	docker exec "$NAME" docker "$@"
 }
 
-create() {
+remove() {
+	docker rm --force --volumes "$NAME" >/dev/null
 	rm -rf .alchemy
-	ID=$(docker create --privileged --label "demo.cluster=$FOLDER" \
-		--publish "127.0.0.1:$PORT:8080" --publish 127.0.0.1::2376 \
-		--volume "$FOLDER/dist:$FOLDER/dist:ro" \
-		docker:29.10.2-dind)
-	docker start "$ID" >/dev/null || {
-		docker rm --volumes "$ID" >/dev/null
-		fail "Docker could not start the demo. If port $PORT is in use, set DEMO_PORT to a free one."
-	}
 }
 
 start() {
-	ID=$(demo)
-	PORT=${DEMO_PORT:-8080}
-	if [ -n "$ID" ]; then
-		PORT=$(docker inspect --format '{{(index (index .HostConfig.PortBindings "8080/tcp") 0).HostPort}}' "$ID")
-		[ "${DEMO_PORT:-$PORT}" = "$PORT" ] || fail "The demo is on port $PORT. Stop it before you start it on another one."
-	fi
+	local id port=${DEMO_PORT:-8080} home=$PWD/.alchemy/home tries=60 api
+	id=$(demo)
 	bunx vite build --logLevel error
-	if [ -n "$ID" ]; then docker start "$ID" >/dev/null; else create; fi
-
-	local tries=60
+	[ -z "$id" ] || remove
+	docker create --privileged --name "$NAME" \
+		--publish "127.0.0.1:$port:8080" --publish 127.0.0.1::2376 \
+		--volume "$PWD/dist:/pages:ro" \
+		docker:29.10.2-dind >/dev/null
+	docker start "$NAME" >/dev/null || {
+		remove
+		fail "Docker could not start the demo. If port $port is in use, set DEMO_PORT to a free one."
+	}
 	until inside info >/dev/null 2>&1; do
-		[ $((tries -= 1)) -gt 0 ] || fail "The demo's own Docker does not answer. 'docker logs $ID' shows why."
+		[ $((tries -= 1)) -gt 0 ] || fail "The demo's own Docker does not answer. 'docker logs $NAME' shows why."
 		sleep 1
 	done
-	[ "$(inside info --format '{{.Swarm.LocalNodeState}}')" = active ] || inside swarm init --advertise-addr 127.0.0.1 >/dev/null
+	inside swarm init --advertise-addr 127.0.0.1 >/dev/null
 
-	local home=$FOLDER/.alchemy/home
-	rm -rf "$home"
-	mkdir -p "$home"
-	docker cp --quiet "$ID:/certs/client" "$home/certs"
-	env -i HOME="$home" PATH="$FOLDER/node_modules/.bin:$PATH" LANG=C.UTF-8 CI=1 \
-		DOCKER_HOST="tcp://$(docker port "$ID" 2376/tcp)" DOCKER_TLS_VERIFY=1 DOCKER_CERT_PATH="$home/certs" \
-		ALCHEMY_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1 \
-		alchemy deploy --yes --no-input --stage local ||
-		fail "The deploy ended early. 'docker exec $ID docker service ls' shows how far it came. Stop the demo before the next start."
-	curl --silent --show-error --fail --output /dev/null \
-		--max-time 60 --retry 60 --retry-delay 1 --retry-max-time 120 --retry-all-errors "http://127.0.0.1:$PORT/"
-	echo "The demo runs at http://127.0.0.1:$PORT"
+	rm -rf .alchemy
+	mkdir -m 700 .alchemy
+	mkdir "$home"
+	docker cp --quiet "$NAME:/certs/client" "$home/certs"
+	api=$(docker port "$NAME" 2376/tcp)
+	{
+		env -i HOME="$home" PATH="$PWD/node_modules/.bin:$PATH" LANG=C.UTF-8 CI=1 \
+			DOCKER_HOST="tcp://$api" DOCKER_TLS_VERIFY=1 DOCKER_CERT_PATH="$home/certs" \
+			ALCHEMY_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1 \
+			perl -e 'alarm 300; exec @ARGV' alchemy deploy --yes --no-input --stage local &&
+			curl --silent --show-error --fail --output /dev/null \
+				--max-time 60 --retry 60 --retry-delay 1 --retry-max-time 120 --retry-all-errors "http://127.0.0.1:$port/"
+	} || {
+		inside service ls >&2
+		fail "The demo did not come up. 'docker exec $NAME docker service logs <name>' shows what a service in the list wrote."
+	}
+	echo "The demo runs at http://127.0.0.1:$port with fresh data."
 }
 
 stop() {
-	ID=$(demo)
-	[ -n "$ID" ] || fail 'No demo was started from this folder.'
-	docker rm --force --volumes "$ID" >/dev/null
-	rm -rf .alchemy
+	local id
+	id=$(demo)
+	[ -n "$id" ] || fail 'No demo was started from this folder.'
+	remove
 	echo 'The demo is stopped, and its data is gone.'
 }
 
