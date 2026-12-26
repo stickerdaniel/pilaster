@@ -1,0 +1,219 @@
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Layer from 'effect/Layer';
+import * as Schema from 'effect/Schema';
+import * as Scope from 'effect/Scope';
+import { SqlClient } from 'effect/sql/SqlClient';
+import { CurrentTransformer } from 'effect/sql/Statement';
+import { afterAll, beforeAll, expect, test } from 'vitest';
+import type { RecordSchema } from '#repo/core';
+import { layerPostgres } from './postgres.ts';
+import { RecordStore, type TableShape } from './store.ts';
+import { startPostgres } from './testing/postgres.ts';
+import { openWorkshop } from './testing/workshop.ts';
+
+const Part = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	price: Schema.NullOr(Schema.Int)
+});
+type Part = typeof Part.Type;
+
+const shape = {
+	name: 'Parts',
+	schema: Part,
+	search: ['name'],
+	filters: [],
+	sorts: ['name', 'price']
+};
+const everything = { where: {} };
+
+const scope = Scope.makeUnsafe();
+const run = <A, E>(effect: Effect.Effect<A, E, Scope.Scope>) =>
+	Effect.runPromise(Effect.provideService(effect, Scope.Scope, scope));
+
+let postgres: Effect.Success<typeof startPostgres>;
+beforeAll(async () => {
+	postgres = await run(startPostgres);
+}, 120_000);
+afterAll(() => run(Scope.close(scope, Exit.void)));
+
+const openTable = <S extends RecordSchema = typeof Part>(
+	store: Layer.Layer<RecordStore, unknown>,
+	of: Partial<TableShape<S>> = {}
+) =>
+	run(
+		Effect.flatMap(Layer.build(store), (context) =>
+			Effect.provide(
+				Effect.flatMap(RecordStore, (store) =>
+					store.table({ ...shape, ...of } as unknown as TableShape<S>)
+				),
+				context
+			)
+		)
+	);
+
+const write = (price: number, seq: number, stream = 'Part/a') => ({
+	id: 'a',
+	row: { id: 'a', name: 'axle', price },
+	stream,
+	seq
+});
+
+test('two runners that open the table and write the same events at once keep the newest row', async () => {
+	const { client } = await run(postgres.emptyDatabase);
+	const [one, two] = await Promise.all([
+		openTable(layerPostgres(client)),
+		openTable(layerPostgres(Layer.fresh(client)))
+	]);
+	const events = Array.from({ length: 40 }, (_, index) => write(index + 1, index + 1));
+	await Promise.all(
+		[one, two].flatMap((table) =>
+			events.toReversed().flatMap((event) => [run(table.write([event])), run(table.write([event]))])
+		)
+	);
+	expect(await run(one.all(everything))).toEqual([write(40, 40).row]);
+});
+
+test('a table made for other fields is neither read nor written, and says what differs', async () => {
+	const { client } = await run(postgres.emptyDatabase);
+	const old = await openTable(layerPostgres(client));
+	await run(old.write([write(3, 1)]));
+	const { price, ...kept } = Part.fields;
+	const schema = Schema.Struct({ ...kept, cost: price });
+	const changed = await openTable(layerPostgres(Layer.fresh(client)), {
+		schema,
+		sorts: ['cost']
+	});
+	for (const ask of [
+		changed.all(everything),
+		changed.count(everything),
+		changed.write([{ ...write(4, 2), row: { id: 'a', name: 'axle', cost: 4 } }])
+	]) {
+		const asked = await run(Effect.exit(Effect.asVoid<unknown, never, never>(ask)));
+		expect(String(asked)).toMatch(/The table Parts .*lacks \[value\.cost.*has \[value\.price/);
+	}
+	expect(await run(old.all(everything))).toEqual([write(3, 1).row]);
+});
+
+test('a new sort on the same fields keeps the rows', async () => {
+	const { client } = await run(postgres.emptyDatabase);
+	const old = await openTable(layerPostgres(client), { sorts: [] });
+	await run(old.write([write(3, 1)]));
+	const sorted = await openTable(layerPostgres(Layer.fresh(client)));
+	expect(await run(sorted.all(everything))).toEqual([write(3, 1).row]);
+});
+
+test('the store opens no connection before the first call, and finds a database that comes later', async () => {
+	let isUp = false;
+	const { client } = await run(postgres.emptyDatabase);
+	const later = Layer.unwrap(
+		Effect.suspend(() => (isUp ? Effect.succeed(client) : Effect.fail('no database yet')))
+	);
+	const table = await openTable(layerPostgres(later));
+	expect(String(await run(Effect.exit(table.count(everything))))).toContain('no database yet');
+	isUp = true;
+	expect(await run(table.count(everything))).toBe(0);
+});
+
+test('a name that Postgres would cut is refused', async () => {
+	const { store } = await run(postgres.emptyDatabase);
+	const table = await openTable(store, { name: 'Parts'.repeat(13) });
+	expect(String(await run(Effect.exit(table.count(everything))))).toContain('63 bytes');
+});
+
+test('a resource shows, sorts, searches and offers its records from Postgres', async () => {
+	const { store } = await run(postgres.emptyDatabase);
+	const found = await run(
+		Effect.gen(function* () {
+			const { client } = yield* Effect.flatMap(openWorkshop(store), ({ as }) => as('ada'));
+			const tool = { shelfId: 'wall', supplier: 'Hartwell', note: null, secret: false };
+			yield* client.CreateShelf({ id: 'wall', name: 'Wall', locked: false });
+			yield* client.CreateTool({ id: 'saw', name: 'Saw', price: 60, ...tool });
+			yield* client.CreateTool({ id: 'axe', name: 'Axe', price: null, ...tool });
+			const atLeast = yield* client.CreateTool({ id: 'drill', name: 'Drill', price: 40, ...tool });
+			const listing = {
+				search: '',
+				filters: {},
+				sort: { by: 'price', descending: true },
+				take: 25,
+				after: null
+			} as const;
+			yield* client.ToolCount({ search: '', filters: {} }, { atLeast });
+			return {
+				page: yield* client.ToolPage(listing),
+				byShelf: yield* client.ToolCount({ search: 'WALL', filters: {} }),
+				shelves: yield* client.ToolChoices({ field: 'shelfId', search: 'wa' })
+			};
+		})
+	);
+	expect(found.page.entries.map(({ record, labels }) => [record.name, labels])).toEqual([
+		['Saw', { shelfId: 'Wall' }],
+		['Drill', { shelfId: 'Wall' }],
+		['Axe', { shelfId: 'Wall' }]
+	]);
+	expect(found.byShelf).toBe(3);
+	expect(found.shelves.entries).toEqual([{ id: 'wall', label: 'Wall' }]);
+});
+
+interface Plan {
+	readonly 'Node Type': string;
+	readonly 'Actual Rows': number;
+	readonly 'Rows Removed by Filter'?: number;
+	readonly Plans?: readonly Plan[];
+}
+
+const nodesIn = (plan: Plan): readonly Plan[] => [plan, ...(plan.Plans ?? []).flatMap(nodesIn)];
+
+test('a page in the middle of a long list reads its own rows only, by an index', async () => {
+	const { client } = await run(postgres.emptyDatabase);
+	const context = await run(Layer.build(client));
+	const sql = await run(Effect.provide(SqlClient, context));
+	const table = await openTable(layerPostgres(Layer.succeed(SqlClient, sql)));
+	const ROWS = 3000;
+	await run(
+		table.write(
+			Array.from({ length: ROWS }, (_, index) => ({
+				id: `${index}`,
+				row: { id: `${index}`, name: `part ${index % 40}`, price: index % 3 ? index : null },
+				stream: `Part/${index}`,
+				seq: 1
+			}))
+		)
+	);
+	await run(sql`ANALYZE`);
+	const plans: Plan[] = [];
+	const explained = <A, E>(ask: Effect.Effect<A, E>) =>
+		Effect.provideService(ask, CurrentTransformer, (statement, sql) =>
+			Effect.gen(function* () {
+				const [text, values] = statement.compile();
+				if (text.includes('SELECT') && !text.startsWith('EXPLAIN')) {
+					const [found] = yield* Effect.orDie(
+						sql.unsafe<{ readonly 'QUERY PLAN': ReadonlyArray<{ readonly Plan: Plan }> }>(
+							`EXPLAIN (ANALYZE, FORMAT JSON) ${text}`,
+							values
+						)
+					);
+					if (found?.['QUERY PLAN'][0]) plans.push(found['QUERY PLAN'][0].Plan);
+				}
+				return statement;
+			})
+		);
+	const TAKE = 25;
+	for (const by of ['name', 'price'])
+		for (const descending of [false, true]) {
+			const cursor = by === 'name' ? 'part 20:1500' : '1501:1501';
+			plans.length = 0;
+			await run(explained(table.page(everything, { by, descending }, cursor, TAKE)));
+			expect(plans).toHaveLength(2);
+			const nodes = plans.flatMap(nodesIn);
+			expect(nodes.map((node) => node['Node Type'])).not.toContain('Seq Scan');
+			for (const node of nodes) {
+				expect(node['Actual Rows']).toBeLessThanOrEqual(2 * (TAKE + 1));
+				expect(node['Rows Removed by Filter'] ?? 0).toBeLessThanOrEqual(TAKE);
+			}
+		}
+	plans.length = 0;
+	expect(await run(explained(table.count(everything)))).toBe(ROWS);
+	expect(plans[0]?.['Actual Rows']).toBe(1);
+}, 30_000);

@@ -1,0 +1,93 @@
+import { execFile, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { promisify } from 'node:util';
+import { PgClient } from '@effect/sql-pg';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
+import * as Redacted from 'effect/Redacted';
+import * as Schedule from 'effect/Schedule';
+import * as Schema from 'effect/Schema';
+import { SqlClient } from 'effect/sql/SqlClient';
+import { layerPostgres } from '../postgres.ts';
+
+const IMAGE = 'postgres:17-alpine';
+const SERVE = [
+	'run',
+	'--rm',
+	'--interactive',
+	'--publish=127.0.0.1::5432',
+	'--tmpfs=/var/lib/postgresql/data',
+	'--env=POSTGRES_PASSWORD'
+];
+const RUN_WHILE_STDIN_IS_OPEN =
+	'docker-entrypoint.sh postgres -c fsync=off -c full_page_writes=off & cat >/dev/null';
+
+class PostgresMissing extends Schema.TaggedError<PostgresMissing>()('PostgresMissing', {
+	reason: Schema.String
+}) {
+	override get message() {
+		return `These tests run against a real Postgres. They start ${IMAGE} with the command docker, and that failed: ${this.reason}. Install Docker, start its daemon, and run the tests again.`;
+	}
+}
+
+const missing = (cause: unknown) =>
+	new PostgresMissing({ reason: (cause instanceof Error ? cause.message : String(cause)).trim() });
+
+const pull = Effect.tryPromise({
+	try: async () => {
+		const docker = promisify(execFile);
+		await docker('docker', ['image', 'inspect', IMAGE]).catch(() =>
+			docker('docker', ['pull', '--quiet', IMAGE])
+		);
+	},
+	catch: missing
+});
+
+const container = Effect.acquireRelease(
+	Effect.sync(() => {
+		const name = `store-test-${crypto.randomUUID()}`;
+		const password = crypto.randomUUID();
+		const server = spawn(
+			'docker',
+			[...SERVE, '--name', name, IMAGE, 'sh', '-c', RUN_WHILE_STDIN_IS_OPEN],
+			{
+				env: { ...process.env, POSTGRES_PASSWORD: password },
+				stdio: ['pipe', 'ignore', 'ignore']
+			}
+		);
+		return { name, password, server, ended: once(server, 'exit') };
+	}),
+	({ server, ended }) =>
+		Effect.promise(() => {
+			server.stdin.end();
+			return ended;
+		})
+);
+
+const patiently = { schedule: Schedule.spaced('100 millis'), times: 300 };
+
+export const startPostgres = Effect.gen(function* () {
+	yield* pull;
+	const { name, password } = yield* container;
+	const url = yield* Effect.tryPromise({
+		try: async () => {
+			const { stdout } = await promisify(execFile)('docker', ['port', name, '5432']);
+			return Redacted.make(`postgres://postgres:${password}@${stdout.trim()}/postgres`);
+		},
+		catch: missing
+	}).pipe(Effect.retry(patiently));
+	const admin = yield* Layer.build(PgClient.layer({ url }));
+	const run = <A, E>(ask: (sql: SqlClient) => Effect.Effect<A, E>) =>
+		Effect.provide(Effect.flatMap(SqlClient, ask), admin);
+	yield* run((sql) => sql`SELECT 1`).pipe(Effect.retry(patiently), Effect.mapError(missing));
+	let schemas = 0;
+	return {
+		url,
+		emptyDatabase: Effect.gen(function* () {
+			const schema = `test_${(schemas += 1)}`;
+			yield* run((sql) => sql`CREATE SCHEMA ${sql(schema)}`);
+			const client = PgClient.layer({ url, startupParameters: { search_path: schema } });
+			return { client, store: layerPostgres(client) };
+		})
+	};
+});

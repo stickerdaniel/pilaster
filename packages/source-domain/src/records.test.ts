@@ -3,6 +3,7 @@ import * as Fiber from 'effect/Fiber';
 import * as Latch from 'effect/Latch';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
+import * as References from 'effect/References';
 import * as Schema from 'effect/Schema';
 import type * as Scope from 'effect/Scope';
 import * as Stream from 'effect/Stream';
@@ -787,6 +788,35 @@ test('a write that comes twice, a replay from the start and a late projection sh
 			expect(yield* ada.tools.total(everything)).toBe(1);
 		})
 	));
+
+test.each([1, 2, 4])('a store that fails %i times in a row loses no row', (failures) =>
+	run(
+		Effect.gen(function* () {
+			let failed = 0;
+			const failing = Layer.effect(
+				RecordStore,
+				Effect.map(RecordStore, (store) => ({
+					table: <S extends RecordSchema>(shape: TableShape<S>) =>
+						Effect.map(store.table(shape), (table): Table<S['Type']> => ({
+							...table,
+							write: (writes) =>
+								Effect.suspend(() => {
+									if (failed === failures) return table.write(writes);
+									failed += 1;
+									return Effect.die('the database is away');
+								})
+						}))
+				}))
+			).pipe(Layer.provide(RecordStore.layerMemory));
+			const { as } = yield* openWorkshop(failing);
+			const ada = yield* as('ada');
+			const atLeast = yield* ada.client.CreateTool({ id: 'drill', ...tool });
+			const page = yield* ada.client.ToolPage({ ...listing, after: null }, { atLeast });
+			expect(namesIn(page)).toEqual(['Drill']);
+			expect(failed).toBe(failures);
+		}).pipe(Effect.provideService(References.MinimumLogLevel, 'None'))
+	)
+);
 
 test('an open record follows every change that its reader may see, and ends when it is hidden', () =>
 	run(

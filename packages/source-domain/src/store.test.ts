@@ -1,7 +1,13 @@
+import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Layer from 'effect/Layer';
 import * as Schema from 'effect/Schema';
-import { expect, test } from 'vitest';
-import { RecordStore, type Selection } from './store.ts';
+import * as Scope from 'effect/Scope';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import type { RecordSchema } from '#repo/core';
+import { RecordStore, type Selection, type TableShape } from './store.ts';
+import { startPostgres } from './testing/postgres.ts';
 
 const Part = Schema.Struct({
 	id: Schema.String,
@@ -18,30 +24,25 @@ const shape = {
 	sorts: ['name', 'price']
 };
 const everything: Selection<Part> = { where: {} };
-const rowOf = (part: Part, seq = 1, stream = `Part/${part.id}`) => ({
-	id: part.id,
-	row: part,
-	stream,
-	seq
-});
+const rowOf = <Row extends { readonly id: string }>(
+	row: Row,
+	seq = 1,
+	stream = `Part/${row.id}`
+) => ({ id: row.id, row, stream, seq });
 
-const tableWith = (parts: readonly Part[]) =>
-	Effect.runSync(
-		Effect.gen(function* () {
-			const table = yield* Effect.flatMap(RecordStore, (store) => store.table(shape));
-			yield* table.write(parts.map((part) => rowOf(part)));
-			return table;
-		}).pipe(Effect.provide(RecordStore.layerMemory))
-	);
+const scope = Scope.makeUnsafe();
+const run = <A, E>(effect: Effect.Effect<A, E, Scope.Scope>) =>
+	Effect.runPromise(Effect.provideService(effect, Scope.Scope, scope));
 
-const walk = (parts: readonly Part[], by: 'name' | 'price', descending: boolean, take = 2) => {
-	const table = tableWith(parts);
-	const read = (after: string | null) =>
-		Effect.runSync(table.page(everything, { by, descending }, after, take));
-	const pages = [read(null)];
-	for (let next = pages[0]?.next; next; next = pages.at(-1)?.next) pages.push(read(next));
-	const last = Effect.runSync(table.lastCursor(everything, { by, descending }, take));
-	return { pages, read, last };
+let postgres: Effect.Success<typeof startPostgres>;
+beforeAll(async () => {
+	postgres = await run(startPostgres);
+}, 120_000);
+afterAll(() => run(Scope.close(scope, Exit.void)));
+
+const STORES = {
+	memory: Effect.succeed(RecordStore.layerMemory),
+	Postgres: Effect.suspend(() => Effect.map(postgres.emptyDatabase, ({ store }) => store))
 };
 
 const part = (id: string, name: string, price: number | null) => ({ id, name, price });
@@ -54,63 +55,359 @@ const PARTS = [
 	part('f:1%3A', 'cog', 1),
 	part('g', '', 7)
 ];
-const idsIn = (pages: ReadonlyArray<{ readonly entries: readonly Part[] }>) =>
-	pages.flatMap(({ entries }) => entries.map(({ id }) => id));
+const idsIn = (
+	pages: ReadonlyArray<{ readonly entries: ReadonlyArray<{ readonly id: string }> }>
+) => pages.flatMap(({ entries }) => entries.map(({ id }) => id));
 
-test.each([
-	['price', false, ['f:1%3A', 'b', 'd', 'e', 'g', 'a', 'c']],
-	['price', true, ['g', 'e', 'd', 'b', 'f:1%3A', 'c', 'a']],
-	['name', false, ['a', 'b', 'e', 'f:1%3A', 'c', 'd', 'g']],
-	['name', true, ['c', 'f:1%3A', 'e', 'b', 'a', 'g', 'd']]
-] as const)(
-	'sorted by %s, descending %s: every row stands on one page, equal ones by id, empty ones last',
-	(by, descending, expected) => {
-		const { pages, read, last } = walk(PARTS, by, descending);
-		expect(idsIn(pages)).toEqual(expected);
-		expect(pages.at(-1)).toEqual(read(last));
-		for (const [index, { previous }] of pages.entries())
-			if (index > 0) expect(read(previous).entries).toEqual(pages[index - 1]?.entries);
-		expect(pages[0]?.previous).toBeNull();
-	}
-);
-
-test.each([1, 2, 5, 6, 7])('the last page of %i rows is the last one that holds a row', (count) => {
-	const { pages, read, last } = walk(PARTS.slice(0, count), 'name', false);
-	expect(pages).toHaveLength(Math.ceil(count / 2));
-	expect(read(last)).toEqual(pages.at(-1));
+const Tool = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	price: Schema.NullOr(Schema.Number),
+	spare: Schema.Boolean,
+	note: Schema.optional(Schema.String),
+	marks: Schema.Array(Schema.String),
+	sizes: Schema.Array(Schema.Struct({ width: Schema.Number, labels: Schema.Array(Schema.String) })),
+	place: Schema.NullOr(Schema.Struct({ shelf: Schema.String, row: Schema.NullOr(Schema.Int) })),
+	bought: Schema.NullOr(Schema.DateTimeUtc)
 });
+type Tool = typeof Tool.Type;
 
-test.each(['zzz', 'x:a', ':'])('the cursor %s is refused by a list of numbers', (cursor) => {
-	const table = tableWith(PARTS);
-	const refused = Effect.runSync(
-		Effect.flip(table.page(everything, { by: 'price', descending: false }, cursor, 2))
+const day = (date: string) => DateTime.makeUnsafe(date);
+const plain = {
+	price: null,
+	spare: false,
+	marks: [],
+	sizes: [],
+	place: null,
+	bought: null
+} as const;
+const TOOLS: readonly Tool[] = [
+	{
+		...plain,
+		id: 'saw',
+		name: 'Säge',
+		price: 12.5,
+		spare: true,
+		note: 'sharp',
+		marks: ['old', 'red'],
+		sizes: [
+			{ width: 2, labels: ['S'] },
+			{ width: 9, labels: ['L', 'XL'] }
+		],
+		place: { shelf: 'A', row: 1 },
+		bought: day('2026-05-01T00:00:00Z')
+	},
+	{
+		...plain,
+		id: 'drill',
+		name: 'Drill 100%',
+		price: 70,
+		marks: ['red'],
+		sizes: [{ width: 2, labels: [] }],
+		place: { shelf: 'B', row: null },
+		bought: day('2026-06-01T00:00:00Z')
+	},
+	{ ...plain, id: 'laser', name: 'Laser_x', price: 0.1, note: '' },
+	{ ...plain, id: 'tape', name: '\u{1F4CF} tape' },
+	{ ...plain, id: 'wide', name: 'Ｗide' }
+];
+
+const FILTERS: ReadonlyArray<readonly [Selection<Tool>['where'], readonly string[]]> = [
+	[{}, ['drill', 'laser', 'saw', 'tape', 'wide']],
+	[{ name: 'Säge' }, ['saw']],
+	[{ name: 'säge' }, []],
+	[{ price: 12.5 }, ['saw']],
+	[{ price: null }, ['tape', 'wide']],
+	[{ spare: true }, ['saw']],
+	[{ price: { equals: 70 } }, ['drill']],
+	[{ price: { not: 70 } }, ['laser', 'saw', 'tape', 'wide']],
+	[{ price: { not: null } }, ['drill', 'laser', 'saw']],
+	[{ note: { not: null } }, ['laser', 'saw']],
+	[{ spare: { not: true } }, ['drill', 'laser', 'tape', 'wide']],
+	[{ id: { in: ['saw', 'tape', 'none'] } }, ['saw', 'tape']],
+	[{ price: { in: [70, 12.5] } }, ['drill', 'saw']],
+	[{ id: { in: [] } }, []],
+	[{ price: { notIn: [70, 0.1] } }, ['saw', 'tape', 'wide']],
+	[{ id: { notIn: [] } }, ['drill', 'laser', 'saw', 'tape', 'wide']],
+	[{ price: { lt: 12.5 } }, ['laser']],
+	[{ price: { lte: 12.5 } }, ['laser', 'saw']],
+	[{ price: { gt: 12.5 } }, ['drill']],
+	[{ price: { gte: 0.1, lt: 70 } }, ['laser', 'saw']],
+	[{ name: { gt: 'Laser_x' } }, ['saw', 'tape', 'wide']],
+	[{ name: { lt: '\uE001' } }, ['drill', 'laser', 'saw', 'tape']],
+	[{ name: { gte: '\u{1F4CF}' } }, ['tape', 'wide']],
+	[{ name: { contains: '_' } }, ['laser']],
+	[{ name: { contains: '%' } }, ['drill']],
+	[{ name: { contains: 'ä' } }, ['saw']],
+	[{ name: { startsWith: 'S' } }, ['saw']],
+	[{ name: { endsWith: 'e' } }, ['saw', 'tape', 'wide']],
+	[{ name: { endsWith: '' } }, ['drill', 'laser', 'saw', 'tape', 'wide']],
+	[{ marks: { has: 'old' } }, ['saw']],
+	[{ marks: { some: 'red' } }, ['drill', 'saw']],
+	[{ marks: { some: { startsWith: 'o' } } }, ['saw']],
+	[{ marks: { every: 'red' } }, ['drill', 'laser', 'tape', 'wide']],
+	[{ marks: { none: 'old' } }, ['drill', 'laser', 'tape', 'wide']],
+	[{ marks: { isEmpty: true } }, ['laser', 'tape', 'wide']],
+	[{ marks: { isEmpty: false } }, ['drill', 'saw']],
+	[{ marks: { length: 1 } }, ['drill']],
+	[{ marks: { length: { gte: 1 } } }, ['drill', 'saw']],
+	[{ sizes: { some: { width: { gt: 5 } } } }, ['saw']],
+	[{ sizes: { some: { labels: { has: 'XL' }, width: 9 } } }, ['saw']],
+	[{ sizes: { some: { labels: { has: 'XL' }, width: 2 } } }, []],
+	[{ sizes: { every: { labels: { some: { contains: 'L' } } } } }, ['laser', 'tape', 'wide']],
+	[{ place: null }, ['laser', 'tape', 'wide']],
+	[{ place: { shelf: 'A' } }, ['saw']],
+	[{ place: { row: null } }, ['drill']],
+	[{ place: { equals: { row: 1, shelf: 'A' } } }, ['saw']],
+	[{ bought: day('2026-05-01T00:00:00Z') }, ['saw']],
+	[{ bought: { gt: day('2026-05-15T00:00:00Z') } }, ['drill']],
+	[{ AND: [{ spare: false }, { price: { gt: 1 } }] }, ['drill']],
+	[{ AND: [] }, ['drill', 'laser', 'saw', 'tape', 'wide']],
+	[{ OR: [{ spare: true }, { price: 70 }] }, ['drill', 'saw']],
+	[{ OR: [] }, []],
+	[{ NOT: { price: { gt: 1 } } }, ['laser', 'tape', 'wide']],
+	[{ NOT: { marks: { has: 'red' } } }, ['laser', 'tape', 'wide']],
+	[{ NOT: { OR: [{ name: { contains: 'a' } }, { place: { shelf: 'B' } }] } }, ['saw', 'wide']]
+];
+
+const HOSTILE = [
+	`'; DROP TABLE "Parts"; --`,
+	`" OR 1=1 --`,
+	`$1 $$ \\' \\`,
+	'%_\\%',
+	'{"a": [null]} {1,2}',
+	'nul \0 nul',
+	'half \uD83D pair',
+	'\u{1F4CF} tape Ｗ',
+	'a.b."c"',
+	':%3A:'
+];
+
+describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (kind) => {
+	const openTable = async <S extends RecordSchema>(
+		of: TableShape<S>,
+		rows: ReadonlyArray<S['Type']>
+	) => {
+		const store = await run(Effect.flatMap(STORES[kind], Layer.build));
+		const table = await run(
+			Effect.provide(
+				Effect.flatMap(RecordStore, (store) => store.table(of)),
+				store
+			)
+		);
+		await run(table.write(rows.map((row) => rowOf(row))));
+		return table;
+	};
+	const tableWith = (parts: readonly Part[]) => openTable(shape, parts);
+
+	const walk = async (
+		parts: readonly Part[],
+		by: 'name' | 'price',
+		descending: boolean,
+		take = 2
+	) => {
+		const table = await tableWith(parts);
+		const read = (after: string | null) =>
+			run(table.page(everything, { by, descending }, after, take));
+		const pages = [await read(null)];
+		for (let next = pages[0]?.next; next; next = pages.at(-1)?.next) pages.push(await read(next));
+		const last = await run(table.lastCursor(everything, { by, descending }, take));
+		return { pages, read, last };
+	};
+
+	test.each([
+		['price', false, ['f:1%3A', 'b', 'd', 'e', 'g', 'a', 'c']],
+		['price', true, ['g', 'e', 'd', 'b', 'f:1%3A', 'c', 'a']],
+		['name', false, ['a', 'b', 'e', 'f:1%3A', 'c', 'd', 'g']],
+		['name', true, ['c', 'f:1%3A', 'e', 'b', 'a', 'g', 'd']]
+	] as const)(
+		'sorted by %s, descending %s: every row stands on one page, equal ones by id, empty ones last',
+		async (by, descending, expected) => {
+			for (const take of [1, 2, 3, 7]) {
+				const { pages, read, last } = await walk(PARTS, by, descending, take);
+				expect(idsIn(pages)).toEqual(expected);
+				expect(pages.at(-1)).toEqual(await read(last));
+				for (const [index, { previous }] of pages.entries())
+					if (index > 0) expect((await read(previous)).entries).toEqual(pages[index - 1]?.entries);
+				expect(pages[0]?.previous).toBeNull();
+			}
+		}
 	);
-	expect(refused).toMatchObject({ _tag: 'CursorRefused' });
-});
 
-test('a write that comes twice or late leaves the newest row, also when the row is gone', () => {
-	const table = tableWith([]);
-	const write = (...writes: Parameters<typeof table.write>[0]) =>
-		Effect.runSync(table.write(writes));
-	const rows = () => Effect.runSync(table.all(everything));
-	const [first, second, third] = [1, 2, 3].map((price) => part('a', 'axle', price)) as [
-		Part,
-		Part,
-		Part
-	];
-	write(rowOf(first, 1), rowOf(third, 3));
-	write(rowOf(second, 2), rowOf(third, 3));
-	expect(rows()).toEqual([third]);
-	write(rowOf(first, 1), rowOf(second, 2), rowOf(third, 3));
-	expect(rows()).toEqual([third]);
+	test.each([1, 2, 5, 6, 7])(
+		'the last page of %i rows is the last one that holds a row',
+		async (count) => {
+			const { pages, read, last } = await walk(PARTS.slice(0, count), 'name', false);
+			expect(pages).toHaveLength(Math.ceil(count / 2));
+			expect(await read(last)).toEqual(pages.at(-1));
+		}
+	);
 
-	const moved = part('a', 'axle', 4);
-	write(rowOf(moved, 1, 'Part/elsewhere'));
-	write(rowOf(third, 3));
-	expect(rows()).toEqual([moved]);
+	test.each(['zzz', 'x:a', ':'])(
+		'the cursor %s is refused by a list of numbers',
+		async (cursor) => {
+			const table = await tableWith(PARTS);
+			const refused = await run(
+				Effect.flip(table.page(everything, { by: 'price', descending: false }, cursor, 2))
+			);
+			expect(refused).toMatchObject({ _tag: 'CursorRefused' });
+		}
+	);
 
-	write({ id: 'a', row: null, stream: 'Part/elsewhere', seq: 2 });
-	write(rowOf(moved, 1, 'Part/elsewhere'));
-	expect(rows()).toEqual([]);
-	expect(Effect.runSync(table.count(everything))).toBe(0);
+	test('a cursor keeps its place when its row is gone, and also when no row is left', async () => {
+		const table = await tableWith(PARTS);
+		const order = { by: 'price', descending: false };
+		const { next } = await run(table.page(everything, order, null, 3));
+		await run(table.write([{ id: 'd', row: null, stream: 'Part/d', seq: 2 }]));
+		const after = await run(table.page(everything, order, next, 3));
+		expect(idsIn([after])).toEqual(['e', 'g', 'a']);
+		const none = { where: { id: 'none' } };
+		expect(await run(table.page(none, order, next, 3))).toEqual({
+			entries: [],
+			previous: null,
+			next: null
+		});
+		expect(await run(table.lastCursor(none, order, 3))).toBeNull();
+	});
+
+	test('a write that comes twice or late leaves the newest row, also when the row is gone', async () => {
+		const table = await tableWith([]);
+		const write = (...writes: Parameters<typeof table.write>[0]) => run(table.write(writes));
+		const rows = () => run(table.all(everything));
+		const [first, second, third] = [1, 2, 3].map((price) => part('a', 'axle', price)) as [
+			Part,
+			Part,
+			Part
+		];
+		await write(rowOf(first, 1), rowOf(third, 3));
+		await write(rowOf(second, 2), rowOf(third, 3));
+		expect(await rows()).toEqual([third]);
+		await write(rowOf(first, 1), rowOf(second, 2), rowOf(third, 3));
+		expect(await rows()).toEqual([third]);
+
+		const moved = part('a', 'axle', 4);
+		await write(rowOf(moved, 1, 'Part/elsewhere'));
+		await write(rowOf(third, 3));
+		expect(await rows()).toEqual([moved]);
+
+		await write({ id: 'a', row: null, stream: 'Part/elsewhere', seq: 2 });
+		await write(rowOf(moved, 1, 'Part/elsewhere'));
+		expect(await rows()).toEqual([]);
+		expect(await run(table.count(everything))).toBe(0);
+	});
+
+	const tools = { name: 'Tools', schema: Tool, search: ['name'], filters: [], sorts: ['name'] };
+
+	test('every kind of filter finds the same rows', async () => {
+		const table = await openTable(tools, TOOLS);
+		const found = await Promise.all(
+			FILTERS.map(async ([where]) => [where, idsIn([{ entries: await run(table.all({ where })) }])])
+		);
+		expect(found).toEqual(FILTERS);
+		const counts = await Promise.all(FILTERS.map(([where]) => run(table.count({ where }))));
+		expect(counts).toEqual(FILTERS.map(([, ids]) => ids.length));
+	});
+
+	test('a row comes back as it was written, with its lists, times and missing values', async () => {
+		const table = await openTable(tools, TOOLS);
+		const rows = await run(table.all({ where: {} }));
+		expect(rows).toEqual(TOOLS.toSorted((a, b) => (a.id < b.id ? -1 : 1)));
+	});
+
+	test.each([
+		['SÄGE', ['name'], ['saw']],
+		['0%', ['name'], ['drill']],
+		['r_x', ['name'], ['laser']],
+		['\u{1F4CF}', ['name'], ['tape']],
+		['Ｗ', ['name'], ['wide']],
+		['12.5', ['name', 'price'], ['saw']],
+		['l', ['id', 'name'], ['drill', 'laser']],
+		['', ['name'], ['drill', 'laser', 'saw', 'tape', 'wide']],
+		['s', [], []]
+	])('the search for %s in %j finds text in any letter case', async (term, fields, expected) => {
+		const table = await openTable(tools, TOOLS);
+		const search = { term: term.toLowerCase(), fields, refers: {} };
+		expect(idsIn([{ entries: await run(table.all({ where: {}, search })) }])).toEqual(expected);
+	});
+
+	test('a search finds a row by its text or by a record that it refers to', async () => {
+		const table = await openTable(tools, TOOLS);
+		const search = { term: 'drill', fields: ['name'], refers: { id: ['tape'], note: ['sharp'] } };
+		expect(idsIn([{ entries: await run(table.all({ where: {}, search })) }])).toEqual([
+			'drill',
+			'saw',
+			'tape'
+		]);
+	});
+
+	test('letters outside ASCII, long texts and equal beginnings keep one order', async () => {
+		const names = ['Ｗ', '\u{1F4CF}', 'ä', 'Z', 'Ä', 'é', 'e', '\uE001', 'x'.repeat(9000)];
+		const rows = names.flatMap((name, index) =>
+			['\u{1F4CF}', 'Ｗ', 'a'].map((id) => part(`${id}${index}`, name, null))
+		);
+		const table = await tableWith(rows);
+		const read = async (descending: boolean, after: string | null) =>
+			run(table.page(everything, { by: 'name', descending }, after, 5));
+		const order = ['e', 'x', 'z', 'ä', 'é', '\u{1F4CF}', '\uE001', 'ｗ'];
+		for (const descending of [false, true]) {
+			const pages = [await read(descending, null)];
+			for (let next = pages[0]?.next; next; next = pages.at(-1)?.next)
+				pages.push(await read(descending, next));
+			const entries = pages.flatMap((page) => page.entries);
+			expect(entries).toHaveLength(rows.length);
+			const firsts = entries.map(({ name }) =>
+				String.fromCodePoint(name.toLowerCase().codePointAt(0) ?? 0)
+			);
+			expect([...new Set(firsts)]).toEqual(descending ? order.toReversed() : order);
+			const ids = entries.filter(({ name }) => name === 'Z').map(({ id }) => id);
+			const up = ['a3', '\u{1F4CF}3', 'Ｗ3'];
+			expect(ids).toEqual(descending ? up.toReversed() : up);
+		}
+	});
+
+	test('hostile text is only a value, in a row, an id, a filter, a search and a cursor', async () => {
+		const rows = HOSTILE.map((text) => part(text, text, 1));
+		const table = await tableWith(rows);
+		for (const text of HOSTILE) {
+			const only = [part(text, text, 1)];
+			const search = { term: text.toLowerCase(), fields: ['name'], refers: {} };
+			expect(await run(table.all({ where: { name: text } }))).toEqual(only);
+			expect(await run(table.all({ where: { id: { in: [text] } } }))).toEqual(only);
+			expect(await run(table.all({ where: { name: { contains: text } } }))).toEqual(only);
+			expect(await run(table.all({ where: {}, search }))).toEqual(only);
+			expect(
+				await run(
+					table.all({ where: {}, search: { term: '\u0001', fields: [], refers: { id: [text] } } })
+				)
+			).toEqual(only);
+		}
+		const read = (after: string | null) =>
+			run(table.page(everything, { by: 'name', descending: false }, after, 1));
+		const pages = [await read(null)];
+		for (let next = pages[0]?.next; next; next = pages.at(-1)?.next) pages.push(await read(next));
+		expect(idsIn(pages).toSorted()).toEqual(HOSTILE.toSorted());
+		await run(table.write(HOSTILE.map((text) => rowOf(part(text, 'late', 2)))));
+		expect(await run(table.count({ where: { name: 'late' } }))).toBe(0);
+	});
+
+	test('hostile names of a table and its fields are only names', async () => {
+		const names = [`x"; DROP TABLE "Parts"; --`, 'a.b', '$1', `it's`, 'id text', '__proto', 'row'];
+		const schema = Schema.Struct({
+			id: Schema.String,
+			...Object.fromEntries(names.map((name) => [name, Schema.String]))
+		}) as unknown as Schema.Struct<{ id: typeof Schema.String }>;
+		for (const name of names) {
+			const row = { id: 'a', ...Object.fromEntries(names.map((name) => [name, `in ${name}`])) };
+			const table = await openTable({ name, schema, search: names, filters: names, sorts: names }, [
+				row
+			]);
+			for (const field of names) {
+				const where = { [field]: `in ${field}` };
+				const search = { term: field.toLowerCase(), fields: [field], refers: {} };
+				const order = { by: field, descending: true };
+				const { entries } = await run(table.page({ where, search }, order, null, 2));
+				expect(entries).toEqual([row]);
+			}
+		}
+	});
 });

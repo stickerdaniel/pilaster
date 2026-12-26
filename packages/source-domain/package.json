@@ -2,7 +2,10 @@
 	"name": "@admin-panel/source-domain",
 	"private": true,
 	"type": "module",
-	"exports": "./src/index.ts",
+	"exports": {
+		".": "./src/index.ts",
+		"./postgres": "./src/postgres.ts"
+	},
 	"imports": {
 		"#repo/*": "@admin-panel/*"
 	},
@@ -13,5 +16,8 @@
 		"@alchemy.run/domain": "2.0.0-beta.88",
 		"@admin-panel/core": "workspace:*",
 		"effect": "4.2.1"
+	},
+	"devDependencies": {
+		"@effect/sql-pg": "4.2.1"
 	}
 }
