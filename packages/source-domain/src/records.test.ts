@@ -17,7 +17,9 @@ import {
 	KeyCut,
 	KeyMelted,
 	KeyRing,
+	Crates,
 	Keys,
+	LabelKey,
 	MayBorrow,
 	openWorkshop,
 	People,
@@ -610,6 +612,22 @@ test('a reference that may stay empty is accepted empty and refused with a wrong
 		})
 	));
 
+test('a create that leaves a reference out is refused like one that sends its default', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, gil } = yield* stocked();
+			const { reply } = yield* ada.client.CreateCrate({ id: 'first' });
+			expect(reply.record).toMatchObject({ shelfId: 'open' });
+			yield* ada.client.ArchiveShelf({ id: 'open' });
+			for (const sent of [{}, { shelfId: 'open' }])
+				expect(yield* Effect.flip(ada.client.CreateCrate({ id: 'next', ...sent }))).toMatchObject({
+					_tag: 'ReferenceRefused',
+					chosen: [{ field: 'shelfId', id: 'open' }]
+				});
+			yield* gil.client.CreateCrate({ id: 'by a person who cannot set it' });
+		})
+	));
+
 test('a server with a reference that nobody can check does not start, and says why', () =>
 	run(
 		Effect.gen(function* () {
@@ -956,6 +974,58 @@ test('an open record follows every change that its reader may see, and ends when
 			yield* ada.client.UpdateTool({ id: 'drill', revision: 2, changes: { secret: true } });
 			yield* isAt(2);
 			expect(seen.slice(1).every((note) => note === null)).toBe(true);
+		})
+	));
+
+const nextOf = <A, E, R>(seen: Stream.Stream<A, E, R>) =>
+	seen.pipe(Stream.runHead, Effect.timeoutOption('1 second'), Effect.map(Option.flatten));
+
+test.each(['another kind', 'its own kind'])(
+	'an open record shows the change of a colleague, also after this person made a record of %s that names it',
+	(kind) =>
+		run(
+			Effect.gen(function* () {
+				const { ada, bo } = yield* stocked();
+				yield* bo.client.CreateCrate({ id: 'big' });
+				const isOwnKind = kind === 'its own kind';
+				const id = isOwnKind ? 'big' : 'open';
+				const { get, watch } = isOwnKind
+					? (ada.crates as never as Session['shelves'])
+					: ada.shelves;
+				if (!watch) throw new Error('nothing to watch');
+				const known = Option.getOrThrow(
+					yield* get(id).pipe(Effect.repeat({ until: Option.isSome }))
+				);
+				yield* bo.client.UpdateShelf({ id: 'open', revision: 1, changes: { locked: true } });
+				yield* bo.client.UpdateCrate({ id: 'big', revision: 1, changes: { shelfId: 'locked' } });
+				yield* ada.tools.run(Tools.create, { id: 'awl', ...tool }, { commandId: 'awl' });
+				yield* ada.crates.run(Crates.create, { id: 'small', insideId: 'big' }, { commandId: 'in' });
+				const seen = Option.getOrThrow(yield* nextOf(watch(id, known)));
+				expect(Option.getOrThrow(seen).record).toMatchObject({ id, revision: 2 });
+			})
+		)
+);
+
+test('an open record shows the change of a colleague, also after this person changed its neighbour in one stream', () =>
+	run(
+		Effect.gen(function* () {
+			const { context, as } = yield* openWorkshop();
+			const by = { id: 'ada', name: 'Ada' };
+			const blank = (id: string) => new KeyCut({ made: { id, label: '', spare: false }, by });
+			yield* Effect.flatMap(KeyRing, (ring) =>
+				ring.import('ring', [blank('front'), blank('back')], { commandId: 'seed' })
+			).pipe(Effect.provide(context));
+			const [ada, bo] = [yield* as('ada'), yield* as('bo')];
+			const { get, run: send, watch } = ada.keys;
+			if (!watch) throw new Error('nothing to watch');
+			const known = Option.getOrThrow(
+				yield* get('front').pipe(Effect.repeat({ until: Option.isSome }))
+			);
+			const naming = (id: string) => ({ ringId: 'ring', id, label: `The ${id} door` });
+			yield* bo.client.LabelKey(naming('front'));
+			yield* send({ command: LabelKey } as never, naming('back') as never, { commandId: 'back' });
+			const seen = Option.getOrThrow(yield* nextOf(watch('front', known)));
+			expect(Option.getOrThrow(seen).record).toMatchObject({ label: 'The front door' });
 		})
 	));
 

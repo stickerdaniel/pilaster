@@ -87,6 +87,7 @@ const open = <A extends Domain.Api.Any>(api: A) =>
 		const client = (yield* api.Client) as Readonly<Record<string, Call & { watch: Watch }>>;
 		const scope = yield* Effect.scope;
 		const held = yield* Ref.make<readonly Receipt[]>([]);
+		const made = yield* Ref.make<readonly Receipt[]>([]);
 		const sending = yield* SubscriptionRef.make(0);
 		let shared = { form: '', answers: new Map<string, Fiber.Fiber<unknown, unknown>>() };
 		const callOf = (name: string) =>
@@ -94,6 +95,14 @@ const open = <A extends Domain.Api.Any>(api: A) =>
 			refuse(
 				`${api.apiName} does not serve ${name}. Add it to the model of ${api.apiName}, and to the names that this Api serves if it lists them.`
 			);
+
+		const recordedBy = ({ events }: Domain.Command.Any, commits: readonly Receipt[]) =>
+			api.model.aggregates
+				.filter(({ definition }) => definition.events.some((event) => events.includes(event)))
+				.flatMap(({ aggregateName }) => {
+					const its = commits.filter(({ stream }) => stream.startsWith(`${aggregateName}/`));
+					return its.length === 1 ? its : [];
+				});
 
 		const ask = <Q extends Domain.Query.Any>(
 			query: Q,
@@ -140,6 +149,9 @@ const open = <A extends Domain.Api.Any>(api: A) =>
 					(receipt) => receipt as { readonly reply: unknown; readonly commits: readonly Receipt[] }
 				),
 				Effect.tap(({ commits }) => Ref.update(held, (own) => newest(own, commits))),
+				Effect.tap(({ commits }) =>
+					Ref.update(made, (own) => newest(own, recordedBy(command, commits)))
+				),
 				Effect.map(({ reply }) => reply),
 				(sent) =>
 					Effect.acquireUseRelease(
@@ -167,10 +179,10 @@ const open = <A extends Domain.Api.Any>(api: A) =>
 			SubscriptionRef.changes(sending).pipe(
 				Stream.filter((count) => count === 0),
 				Stream.runHead,
-				Effect.andThen(Ref.get(held)),
+				Effect.andThen(Ref.get(made)),
 				Effect.map((own) =>
 					own.some(
-						({ stream, version }) => stream === receipt?.stream && version >= receipt.version
+						({ stream, version }) => stream === receipt?.stream && version === receipt.version
 					)
 				)
 			);

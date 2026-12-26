@@ -143,7 +143,7 @@ export interface Reference {
 const listedOf = (relation: RecordSchema, field: string) =>
 	listed.get(relation) ??
 	refuse(
-		`${field} refers to a schema that no resource made with Records.Resource shows. Refer to the schema of its aggregate`
+		`${field} refers to a schema that no resource made with Records.Resource shows. Make a resource for it, and refer to the schema of its aggregate`
 	);
 
 const keepsOne = ({ aggregate, archives, sighted }: Origin) => {

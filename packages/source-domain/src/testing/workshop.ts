@@ -140,6 +140,26 @@ class TicketRecord extends Records.Aggregate('Ticket', {
 	}
 }) {}
 
+const Crate = Schema.Struct({
+	id: Schema.String,
+	shelfId: Schema.String.annotate({ admin: { relation: () => ShelfRecord.schema } }).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed('open'))
+	),
+	insideId: Schema.NullOr(Schema.String).annotate({
+		admin: { relation: (): Admin.RecordSchema => CrateRecord.schema }
+	})
+});
+class CrateRecord extends Records.Aggregate('Crate', {
+	schema: Crate,
+	right: MayBorrow,
+	access: { shelfId: { readOnly: ({ person }) => person.role === 'guest' } }
+}) {}
+export class Crates extends Records.Resource('Crates', {
+	from: CrateRecord,
+	right: MayBorrow,
+	title: 'id'
+}) {}
+
 const Plan = Schema.Struct({
 	id: Schema.String.check(Schema.isPattern(/^P-/)),
 	name: Schema.String,
@@ -306,7 +326,7 @@ const KeyRules = Records.Rules({
 	access: { label: { readOnly: ({ values }) => (values.label ?? '') !== '' } }
 });
 
-class LabelKey extends Domain.Command('LabelKey', {
+export class LabelKey extends Domain.Command('LabelKey', {
 	middleware: guards,
 	input: { ringId: Schema.String, id: Schema.String, label: Schema.String },
 	events: [KeyCut],
@@ -357,6 +377,7 @@ class Workshop extends Domain.Model('Workshop', {
 		BrandRecord,
 		LabelRecord,
 		TicketRecord,
+		CrateRecord,
 		PlanRecord
 	],
 	decisions: [
@@ -365,6 +386,7 @@ class Workshop extends Domain.Model('Workshop', {
 		...BrandRecord.decisions,
 		...LabelRecord.decisions,
 		...TicketRecord.decisions,
+		...CrateRecord.decisions,
 		...PlanRecord.decisions
 	],
 	views: [
@@ -373,6 +395,7 @@ class Workshop extends Domain.Model('Workshop', {
 		...Keys.views,
 		...Brands.views,
 		...Labels.views,
+		...Crates.views,
 		...Plans.views
 	],
 	projections: [
@@ -381,6 +404,7 @@ class Workshop extends Domain.Model('Workshop', {
 		Keys.projection,
 		Brands.projection,
 		Labels.projection,
+		Crates.projection,
 		Plans.projection
 	],
 	queries: [
@@ -389,6 +413,7 @@ class Workshop extends Domain.Model('Workshop', {
 		...Keys.queries,
 		...Brands.queries,
 		...Labels.queries,
+		...Crates.queries,
 		...Plans.queries
 	]
 }) {}
@@ -428,6 +453,7 @@ export const openWorkshop = Effect.fn(function* (
 				Keys.layer,
 				Brands.layer,
 				Labels.layer,
+				Crates.layer,
 				Plans.layer
 			)
 		).pipe(Layer.provide(Domain.InMemory), Layer.provideMerge(Layer.merge(store, guardsLive)))
@@ -441,6 +467,7 @@ export const openWorkshop = Effect.fn(function* (
 					shelves: workshop.source(Shelves),
 					tools: workshop.source(Tools),
 					keys: workshop.source(Keys),
+					crates: workshop.source(Crates),
 					plans: workshop.source(Plans)
 				}).pipe(
 					Effect.provide(

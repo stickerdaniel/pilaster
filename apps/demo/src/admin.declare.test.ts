@@ -336,7 +336,7 @@ test.each<[string, () => unknown, string]>([
 					})
 				]
 			}),
-		'Decline runs DeclineBooking, which the Api does not serve'
+		'Decline runs DeclineBooking, which the Api does not serve. Add the aggregate or the decision that takes it to the model of the Api'
 	],
 	[
 		'a source whose Api does not serve every query',
