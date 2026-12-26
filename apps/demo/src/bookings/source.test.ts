@@ -234,7 +234,7 @@ test('a member reads only their own bookings on every way, and may change no oth
 			expect((yield* Effect.flip(member.ChangeBooking(handOver)))._tag).toBe('PersonRefused');
 			expect(yield* source.total(everything)).toBe(own.length);
 			const ownDetail = yield* member.BookingDetail.get(mine.id);
-			expect(ownDetail?.id).toBe(mine.id);
+			expect(ownDetail?.booking.id).toBe(mine.id);
 			const events = Stream.runHead(member.BookingDetail.events(mine.id));
 			expect(yield* Effect.flip(events)).toMatchObject({ _tag: 'BookingHidden' });
 			expect(tokenOf('6', 'x')).not.toBe(tokenOf('9', 'x'));

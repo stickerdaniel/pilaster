@@ -613,6 +613,18 @@ const CASES: readonly Case[] = [
 		message: "'state' does not exist"
 	},
 	{
+		name: 'a second send with an input that the record does not give',
+		valid: ACTION.replace(
+			"title: 'Confirm',",
+			`title: 'Confirm',
+	refusals: {
+		BookingMoved: { text: ({ by }) => by, sendAgain: ({ roomId }) => ({ roomId }) }
+	},`
+		),
+		change: ['=> ({ roomId })', '=> ({ room: roomId })'],
+		message: 'has no properties in common'
+	},
+	{
 		name: 'a rule reads a state the schema lacks',
 		valid: RULED,
 		change: ["'declined'", "'lost'"],

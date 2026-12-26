@@ -461,7 +461,7 @@ test('a link to the form opens it over its booking, and Back asks before input i
 	await expect(heading(page)).toHaveText(confirmed.code);
 	await expect(form(page)).toBeVisible();
 	await expect(page).toHaveTitle(`Edit ${confirmed.code} - Admin Panel`);
-	await expect(picker(page, 'Person')).toBeFocused();
+	await expect(picker(page, 'Room')).toBeFocused();
 	await button(page, 'Cancel').click();
 	await expect(form(page)).toHaveCount(0);
 	await expect(page).toHaveURL(new RegExp(`/bookings/${confirmed.id}$`));

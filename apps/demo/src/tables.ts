@@ -63,11 +63,11 @@ export const BookingIndexLive = BookingIndex.toLayer(
 		return Effect.fn(function* (batch) {
 			yield* Latch.await(gate);
 			yield* bookings.write(
-				batch.map(({ event, envelope: { stream, seq } }) => ({
-					id: event.booking.id,
-					row: event._tag === 'BookingRemoved' ? null : event.booking,
-					stream,
-					seq
+				batch.map(({ event: { _tag, booking } }) => ({
+					id: booking.id,
+					row: _tag === 'BookingRemoved' ? null : booking,
+					stream: `Booking/${booking.id}`,
+					seq: booking.revision
 				}))
 			);
 		});

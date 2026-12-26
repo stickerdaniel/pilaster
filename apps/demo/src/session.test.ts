@@ -174,7 +174,7 @@ test('a session that ends at the save keeps the input, and the same person saves
 			yield* session.expect(ended).toExist();
 			yield* session.expect(reason).toHaveValue('Pitch rehearsal');
 			const record = client.BookingRecord({ bookingId: target.id });
-			expect((yield* record)?.revision).toBe(1);
+			expect((yield* record)?.revision).toBe(target.revision);
 			yield* Effect.repeat(session.wait('2 seconds'), { times: 15 });
 			yield* session.expect(Locator.text('No answer yet')).toBeAbsent();
 			yield* session.expect(Locator.text('No answer from the server')).toBeAbsent();
@@ -185,7 +185,10 @@ test('a session that ends at the save keeps the input, and the same person saves
 			yield* session.expect(surface).toBeAbsent();
 			yield* session.expect(Locator.text(`${target.code} saved`)).toExist();
 			expect(new Set(session.commandIds('ChangeBooking')).size).toBe(1);
-			expect(yield* record).toMatchObject({ revision: 2, reason: 'Pitch rehearsal' });
+			expect(yield* record).toMatchObject({
+				revision: target.revision + 1,
+				reason: 'Pitch rehearsal'
+			});
 			expect((yield* record)?.history).toHaveLength(3);
 		})
 	));
@@ -211,7 +214,7 @@ test('a session that ends while a form is open waits with the form for the same 
 			yield* session.answered;
 			yield* session.expect(surface).toBeAbsent();
 			expect(yield* client.BookingRecord({ bookingId: target.id })).toMatchObject({
-				revision: 2,
+				revision: target.revision + 1,
 				reason: 'Pitch rehearsal'
 			});
 		})
@@ -394,7 +397,9 @@ test('another person finds none of the input, and nothing is saved', () =>
 			expect(frames.filter((frame) => frame.includes('saved'))).toEqual(
 				frames.filter((frame) => frame.includes('No unsaved changes'))
 			);
-			expect((yield* client.BookingRecord({ bookingId: target.id }))?.revision).toBe(1);
+			expect((yield* client.BookingRecord({ bookingId: target.id }))?.revision).toBe(
+				target.revision
+			);
 		})
 	));
 
@@ -423,7 +428,9 @@ test('a session that ends between the save and its read shows the change to the 
 			yield* session.answered;
 			expect(session.rowOf(target.id)).toContain(day(target.end + HOUR));
 			expect(session.commandIds('ChangeBooking')).toHaveLength(1);
-			expect((yield* client.BookingRecord({ bookingId: target.id }))?.revision).toBe(2);
+			expect((yield* client.BookingRecord({ bookingId: target.id }))?.revision).toBe(
+				target.revision + 1
+			);
 		})
 	));
 
@@ -442,7 +449,9 @@ test('a session that ends between the save and its read leaves nothing for anoth
 			const after = session.root.frames().slice(before + 1);
 			expect(after.filter((frame) => frame.includes(`${target.code} saved`))).toEqual([]);
 			expect(session.commandIds('ChangeBooking')).toHaveLength(1);
-			expect((yield* client.BookingRecord({ bookingId: target.id }))?.revision).toBe(2);
+			expect((yield* client.BookingRecord({ bookingId: target.id }))?.revision).toBe(
+				target.revision + 1
+			);
 		})
 	));
 
