@@ -57,6 +57,7 @@ export {
 export { hasDefault } from './ast.ts';
 export { refuse, repeatedIn, type Mistake } from './declare.ts';
 export {
+	dashboardScreenOf,
 	Description,
 	Place,
 	Response,

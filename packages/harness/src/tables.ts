@@ -58,7 +58,7 @@ const operationOf = ({ operation, name, sent, inputs }: Case) => {
 	const typed = Object.entries(inputs).map(([id, value]) => `${id} ${textOf(value)}`);
 	const base =
 		name === null
-			? ({ list: 'List', detail: 'Page' }[operation as string] ?? operation)
+			? ({ list: 'List', detail: 'Page', dashboard: 'Dashboard' }[operation as string] ?? operation)
 			: operation === 'lens'
 				? `Lens ${name}`
 				: `${name}, ${sent ? 'sent' : 'opened'}`;

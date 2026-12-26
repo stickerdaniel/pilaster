@@ -24,7 +24,10 @@ import { startDemo } from './server.ts';
 const HOUR = 3_600_000;
 const NOON = Date.UTC(2027, 0, 4, 12);
 
-const [office, manager, member, reception] = ['1', '2', '6', '10'].map(personWith) as [
+const [office, manager, member, reception, porter] = ['1', '2', '6', '10', '13'].map(
+	personWith
+) as [
+	ReturnType<typeof personWith>,
 	ReturnType<typeof personWith>,
 	ReturnType<typeof personWith>,
 	ReturnType<typeof personWith>,
@@ -86,7 +89,7 @@ const set: FixtureSet = {
 		{ id: '2', name: 'Amber Terrace', floor: null, revision: 1, archived: false }
 	],
 	teams: ['1', '2', '3', '4', '6'].map((id) => ({ id, name: `Team ${id}` })),
-	persons: [office, manager, member, reception],
+	persons: [office, manager, member, reception, porter],
 	bookings: [
 		booking('1', 'requested'),
 		booking('2', 'confirmed'),
@@ -147,6 +150,7 @@ const PERSONS: Readonly<Record<string, typeof office>> = {
 
 export const justMember = { Member: member };
 export const justOffice = { Office: office };
+export const justPorter = { Porter: porter };
 
 const BOOKING_STATES: Readonly<Record<string, string>> = {
 	requested: '1',
