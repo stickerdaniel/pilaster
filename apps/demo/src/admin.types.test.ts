@@ -17,6 +17,7 @@ import { Demo } from './demo.ts';
 import { BookingApi as DemoApi } from './testing/booking-api.ts';
 import { Person } from './directory.ts';
 import { Room } from './room.ts';
+import { BookingTime } from './queries.ts';
 
 class MayManage extends RpcMiddleware.Service<MayManage>()('Demo/MayManage') {}
 class CloseRoom extends Domain.Command('CloseRoom', {
@@ -160,10 +161,24 @@ const RIGHT = `export const action = Admin.Action('Close', {
 });
 `;
 
-const METRIC = `export const metric = Admin.Metric('Bookings', {
-	title: 'Bookings',
-	read: reads.total,
-	right: ActingPerson
+const METRIC = `const Counted = Admin.Resource('Bookings', {
+	schema: Booking,
+	right: ActingPerson,
+	reads,
+	title: 'code',
+	filters: ['status', 'end'],
+	filterAs: { end: BookingTime }
+});
+export const metric = Admin.Metric('PerRoom', {
+	of: Counted,
+	filters: { status: 'requested' },
+	period: 'end',
+	by: 'roomId'
+});
+export const dashboard = Admin.Dashboard('Overview', {
+	metrics: [metric],
+	periods: ['last 7 days', 'last 30 days'],
+	startsWith: 'last 30 days'
 });
 `;
 
@@ -221,6 +236,7 @@ const PARTS = [
 	'found',
 	'available',
 	'choices',
+	'tally',
 	'refusedCursor'
 ] as const;
 
@@ -242,7 +258,7 @@ ${READS.map((read) => `		${read}: reads.${read},\n`).join('')}	},
 const SERVED = `declare const mapping: MappingOf<typeof Bookings>;
 class SmallApi extends Domain.Api('SmallApi', {
 	model: Demo,
-	queries: ['BookingPage', 'BookingCount', 'BookingLastPage', 'BookingRecord', 'BookingActions', 'BookingOptions']
+	queries: ['BookingPage', 'BookingCount', 'BookingLastPage', 'BookingRecord', 'BookingActions', 'BookingOptions', 'BookingTally']
 }) {}
 export const source = connect(SmallApi).source(
 	Bookings,
@@ -568,10 +584,38 @@ const CASES: readonly Case[] = [
 		message: 'BookingPage does not carry the right Demo/MayManage'
 	},
 	{
-		name: 'a metric without the named right',
+		name: 'a metric of a resource that does not tally',
 		valid: METRIC,
-		change: ['right: ActingPerson', 'right: MayManage'],
-		message: 'BookingCount does not carry the right Demo/MayManage'
+		change: [
+			'	reads,\n',
+			'	reads: { list: reads.list, total: reads.total, lastPage: reads.lastPage, record: reads.record },\n'
+		],
+		line: 'of: Counted',
+		message: 'A metric counts with the query tally, so the reads of Bookings need it'
+	},
+	{
+		name: 'a metric with a value that its filter does not have',
+		valid: METRIC,
+		change: ["status: 'requested'", "status: 'lost'"],
+		message: '"lost"'
+	},
+	{
+		name: 'a metric with a period of a filter that takes none',
+		valid: METRIC,
+		change: ["period: 'end'", "period: 'status'"],
+		message: `'"status"' is not assignable to type '"end"'`
+	},
+	{
+		name: 'a metric in parts of a field that nobody can filter by',
+		valid: METRIC,
+		change: ["by: 'roomId'", "by: 'code'"],
+		message: `'"code"' is not assignable`
+	},
+	{
+		name: 'a dashboard that starts with a period it does not offer',
+		valid: METRIC,
+		change: ["startsWith: 'last 30 days'", "startsWith: 'last 90 days'"],
+		message: `'"last 90 days"' is not assignable`
 	},
 	{
 		name: 'a served command nobody names',

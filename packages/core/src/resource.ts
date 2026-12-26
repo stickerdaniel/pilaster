@@ -7,7 +7,6 @@ import { NO_CHECKS, type RecordChecks } from './check.ts';
 import { checkAction, inputOutlinesOf, type AnyAction } from './action.ts';
 import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
 import { languagesMistake, targetOf } from './field.ts';
-import type { AnyMetric } from './metric.ts';
 import { checkSections, type AnySections, type Sections } from './sections.ts';
 import { singularOf, wordsOf } from './words.ts';
 import type { FieldOf, RecordOf, RecordSchema, ReferenceOf } from './record.ts';
@@ -71,6 +70,7 @@ export interface Reads {
 	readonly record: Query;
 	readonly available?: Query;
 	readonly choices?: Query;
+	readonly tally?: Query;
 }
 
 const NEEDS = {
@@ -79,7 +79,8 @@ const NEEDS = {
 	lastPage: ['list', 'record'],
 	record: ['record'],
 	available: ['list'],
-	choices: ['record']
+	choices: ['record'],
+	tally: ['list', 'record']
 } as const satisfies Readonly<Record<keyof Reads, ReadonlyArray<keyof RightPair>>>;
 
 type NeededFor<Read> = (typeof NEEDS)[Read & keyof Reads][number];
@@ -147,7 +148,6 @@ export interface AnyResource {
 	readonly create: AnyAction | undefined;
 	readonly update: AnyAction | undefined;
 	readonly actions: readonly AnyAction[];
-	readonly metrics: readonly AnyMetric[];
 	readonly links: ReadonlyArray<Link<never>>;
 	readonly lists: readonly ListOn[];
 	readonly access: { readonly [field in string]?: Rule<never, never> };
@@ -229,7 +229,6 @@ export const Resource = <
 		readonly create?: C;
 		readonly update?: U & (U extends AnyAction ? Named<U, NameOf<C>> : unknown);
 		readonly actions?: A & NamedOnce<A, NameOf<C> | NameOf<U>>;
-		readonly metrics?: readonly AnyMetric[];
 		readonly links?: ReadonlyArray<Link<S>>;
 		readonly lists?: Ls & EachRefers<Ls, S, Name>;
 		readonly person?: Context.Key<unknown, Person>;
@@ -259,7 +258,6 @@ export const Resource = <
 		create: options.create as C,
 		update: options.update as U,
 		actions: options.actions ?? ([] as readonly AnyAction[] as A),
-		metrics: options.metrics ?? [],
 		links: options.links ?? [],
 		lists: options.lists ?? [],
 		access: options.access ?? {},
@@ -311,8 +309,7 @@ export const mayRead = (
 ) => NEEDS[read].every((needed) => holds(right[needed]));
 
 export const checkResource = (resource: AnyResource) => {
-	const { resourceName, schema, reads, right, metrics, filters, filterAs, sorts, access } =
-		resource;
+	const { resourceName, schema, reads, right, filters, filterAs, sorts, access } = resource;
 	const taken = filters.find((field) => ADDRESS_PARTS.some((part) => part === field));
 	if (taken) refuse(filterMistake(taken));
 	const stray = Object.keys(filterAs).find((field) => !filters.includes(field));
@@ -354,11 +351,4 @@ export const checkResource = (resource: AnyResource) => {
 	}
 	const twice = repeatedIn(actions.map(({ actionName }) => actionName));
 	if (twice) refuse(`Two actions are named ${twice}`);
-	for (const { kind, read, right } of metrics) {
-		if (kind !== 'Metric')
-			refuse(
-				`A metric of ${resourceName} is no metric. A spread copies nothing from a class, so declare it with Admin.Metric.`
-			);
-		checkCarries(read, right);
-	}
 };

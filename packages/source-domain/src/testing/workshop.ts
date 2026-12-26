@@ -93,7 +93,7 @@ class Shelves extends Records.Resource('Shelves', {
 const Tool = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String.check(Schema.isNonEmpty()),
-	shelfId: Schema.String.annotate({ admin: { relation: () => ShelfRecord.schema } }),
+	shelfId: Schema.String.pipe(Admin.refersTo(() => ShelfRecord.schema)),
 	price: Schema.NullOr(Schema.Int),
 	supplier: Schema.String,
 	note: Schema.NullOr(Schema.String),

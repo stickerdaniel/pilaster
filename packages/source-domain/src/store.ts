@@ -38,6 +38,11 @@ export interface Write<Row> {
 	readonly seq: number;
 }
 
+export interface Group {
+	readonly value: Cell;
+	readonly count: number;
+}
+
 export interface Table<Row> {
 	readonly write: (writes: ReadonlyArray<Write<Row>>) => Effect.Effect<void>;
 	readonly page: (
@@ -59,6 +64,7 @@ export interface Table<Row> {
 		take: number
 	) => Effect.Effect<string | null>;
 	readonly count: (selection: Selection<Row>) => Effect.Effect<number>;
+	readonly tally: (selection: Selection<Row>, by: string) => Effect.Effect<readonly Group[]>;
 	readonly all: (selection: Selection<Row>) => Effect.Effect<readonly Row[]>;
 }
 
@@ -125,6 +131,13 @@ const memoryTable = <Row extends AnyRow>({ fields }: RecordSchema): Table<Row> =
 		lastCursor: (selection, order, take) =>
 			Effect.sync(() => pages(selection, order).lastCursor(take)),
 		count: (selection) => Effect.sync(() => rowsIn(selection).length),
+		tally: (selection, by) =>
+			Effect.sync(() =>
+				Array.from(
+					Map.groupBy(rowsIn(selection), (row) => cellOf(row, by)),
+					([value, rows]) => ({ value, count: rows.length })
+				)
+			),
 		all: (selection) => Effect.sync(() => rowsIn(selection).sort(byId))
 	};
 };

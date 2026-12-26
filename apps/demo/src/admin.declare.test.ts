@@ -66,12 +66,11 @@ class CloseClass extends Admin.Action('Close', {
 	right: MayManage,
 	title: 'Close'
 }) {}
-const Total = Admin.Metric('Rooms', { title: 'Rooms', read: RoomCount, right: MayList });
-class TotalClass extends Admin.Metric('Rooms', {
-	title: 'Rooms',
-	read: RoomCount,
-	right: MayList
-}) {}
+const All = Admin.Metric('All', { of: Bookings });
+class AllClass extends Admin.Metric('All', { of: Bookings }) {}
+const startsWith = 'last 30 days';
+const Overview = Admin.Dashboard('Overview', { metrics: [All], startsWith });
+class OverviewClass extends Admin.Dashboard('Overview', { metrics: [All], startsWith }) {}
 const Rooms = Admin.Resource('Rooms', rooms);
 const WithoutRemove = Admin.Resource('Bookings', {
 	...bookings,
@@ -80,8 +79,6 @@ const WithoutRemove = Admin.Resource('Bookings', {
 
 const roomAction = (command: typeof CloseRoom | typeof OpenRoom) =>
 	Admin.Action('Close', { command, right: MayManage, title: 'Close' });
-const roomMetric = (read: typeof RoomCount | typeof Unguarded) =>
-	Admin.Metric('Rooms', { title: 'Rooms', read, right: MayList });
 
 const guardedBy = (middleware: readonly Admin.Right[]) =>
 	class Guarded extends Domain.Command('Guarded', { middleware, input: {} }) {};
@@ -124,6 +121,8 @@ const Write = Admin.Action('Write', {
 const panelOf = (resources: readonly Admin.AnyResource[]) =>
 	Admin.Panel('Demo', { serves: DemoApi, resources });
 const everything: readonly Admin.AnyResource[] = [Bookings, Rooms];
+const showing = (...dashboards: readonly Admin.AnyDashboard[]) =>
+	Admin.Panel('Demo', { serves: DemoApi, resources: everything, dashboards });
 const listing = (...fields: readonly string[]) =>
 	Admin.Resource('Rooms', {
 		...rooms,
@@ -194,8 +193,12 @@ test.each<[string, () => unknown, string]>([
 		'RoomRecord does not carry the right Demo/MayList'
 	],
 	[
-		'a metric that reads one of two',
-		() => roomMetric(Unguarded),
+		'a tally that is guarded only sometimes',
+		() =>
+			Admin.Resource('Rooms', {
+				...rooms,
+				reads: { ...roomReads, tally: yes ? Unguarded : RoomPage }
+			}),
 		'Unguarded does not carry the right Demo/MayList'
 	],
 	[
@@ -219,11 +222,6 @@ test.each<[string, () => unknown, string]>([
 		'OpenRoom does not carry the right Demo/MayManage'
 	],
 	[
-		'a metric with another read',
-		() => Admin.Resource('Rooms', { ...rooms, metrics: [{ ...Total, read: Unguarded }] }),
-		'Unguarded does not carry the right Demo/MayList'
-	],
-	[
 		'the spread of an action class',
 		() => Admin.Resource('Rooms', { ...rooms, actions: [{ ...CloseClass, title: 'Shut' }] }),
 		'An action of Rooms is no action. A spread copies nothing from a class, so declare it with Admin.Action.'
@@ -242,17 +240,31 @@ test.each<[string, () => unknown, string]>([
 	],
 	[
 		'the spread of a metric class',
-		() => Admin.Resource('Rooms', { ...rooms, metrics: [{ ...TotalClass, title: 'All' }] }),
-		'A metric of Rooms is no metric. A spread copies nothing from a class, so declare it with Admin.Metric.'
+		() => showing(Admin.Dashboard('Overview', { metrics: [{ ...AllClass }], startsWith })),
+		'A metric of Overview is no metric. A spread copies nothing from a class, so declare it with Admin.Metric.'
 	],
 	[
-		'the spread of a metric class with a new name, read and right',
-		() =>
-			Admin.Resource('Rooms', {
-				...rooms,
-				metrics: [{ ...TotalClass, metricName: 'All', read: RoomCount, right: MayList }]
-			}),
-		'A metric of Rooms is no metric. A spread copies nothing from a class, so declare it with Admin.Metric.'
+		'the spread of a dashboard class',
+		() => showing({ ...OverviewClass }),
+		'A dashboard of Demo is no dashboard. A spread copies nothing from a class, so declare it with Admin.Dashboard.'
+	],
+	[
+		'a dashboard that counts a resource of another panel',
+		() => {
+			const resources: readonly Admin.AnyResource[] = [Rooms];
+			return Admin.Panel('Demo', { serves: TwoQueries, resources, dashboards: [Overview] });
+		},
+		'All counts Bookings, which is no resource of the panel'
+	],
+	[
+		'a dashboard with two metrics of one name',
+		() => showing(Admin.Dashboard('Overview', { metrics: [All, AllClass], startsWith })),
+		'Overview shows All twice'
+	],
+	[
+		'two dashboards with one name',
+		() => showing(Overview, OverviewClass),
+		'Two dashboards are named Overview'
 	],
 	[
 		'a misspelled read whose type is lost',
@@ -350,7 +362,7 @@ test.each<[string, () => unknown, string]>([
 	[
 		'a source whose Api does not serve every query',
 		() => connect(yes ? TwoQueries : DemoApi).source(Bookings, {} as never),
-		['BookingCount', 'BookingLastPage', 'BookingActions', 'BookingOptions']
+		['BookingCount', 'BookingLastPage', 'BookingActions', 'BookingOptions', 'BookingTally']
 			.map((query) => `TwoQueries does not serve ${query}`)
 			.join('\n')
 	],
@@ -471,7 +483,7 @@ test.each<[string, () => unknown, string]>([
 
 test.each<[string, () => unknown]>([
 	['a helper that gets the guarded command', () => roomAction(CloseRoom)],
-	['a metric helper that gets the guarded read', () => roomMetric(RoomCount)],
+	['a dashboard over a resource of the panel', () => showing(Overview)],
 	[
 		'a read chosen from two that carries the right',
 		() =>

@@ -16,6 +16,9 @@ type FilterValue<R extends AnyResource, Filter> = Filter extends keyof R['filter
 type FilterSchema<R extends AnyResource, Filter extends string> = Filter extends keyof R['filterAs']
 	? Extract<R['filterAs'][Filter], Schema.Constraint>
 	: R['schema']['fields'][Filter];
+export type PartOf<R extends AnyResource> =
+	| (string extends keyof R['filterAs'] ? FilterOf<R> : Exclude<FilterOf<R>, keyof R['filterAs']>)
+	| ReferenceOf<R['schema']>;
 type SortOf<R extends AnyResource> = R['sorts'][number];
 type Order<R extends AnyResource> = `${SortOf<R>}.${'asc' | 'desc'}`;
 

@@ -25,6 +25,7 @@ import {
 	searchedIn,
 	sortedIn,
 	sortKindOf,
+	type Group,
 	type Order,
 	type Selection,
 	type Table,
@@ -236,6 +237,11 @@ const openTable = Effect.fnUntraced(function* (
 			([found]) => found?.count ?? 0
 		);
 
+	const tally = (selection: Selection<AnyRow>, by: string) =>
+		sql<Group>`
+			SELECT ${named(`value.${by}`)} AS "value", count(*)::int AS "count"
+			FROM ${table} WHERE ${chosen(selection)} GROUP BY 1`;
+
 	const cursorAt = ({ by }: Order, found: AnyRow | undefined) =>
 		found ? print(positionOf(sortedIn(schema.fields, found, by), found.id)) : null;
 
@@ -295,6 +301,7 @@ const openTable = Effect.fnUntraced(function* (
 			return cursorAt(order, before);
 		}),
 		count,
+		tally,
 		all: (selection: Selection<AnyRow>) =>
 			rowsOf(
 				sql`SELECT ${row}::text AS "row" FROM ${table} WHERE ${chosen(selection)} ORDER BY ${id}`
@@ -336,6 +343,7 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 							page: (...asked) => use((table) => table.page(...asked)),
 							lastCursor: (...asked) => use((table) => table.lastCursor(...asked)),
 							count: (selection) => use((table) => table.count(selection)),
+							tally: (...asked) => use((table) => table.tally(...asked)),
 							all: (selection) => use((table) => table.all(selection))
 						};
 						return table as unknown as Table<S['Type']>;

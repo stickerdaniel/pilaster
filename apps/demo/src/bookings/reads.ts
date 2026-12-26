@@ -64,6 +64,7 @@ export const BookingSource = Layer.effect(
 		refusedCursor: 'CursorRefused',
 		watch: { view: BookingDetail, state: ({ record, removed }) => ({ booking: record, removed }) },
 		available: (available) => available,
-		choices: { input: () => ({}), entries: choicesIn }
+		choices: { input: () => ({}), entries: choicesIn },
+		tally: ({ by, ...filtered }) => ({ ...filterOf(filtered), by })
 	})
 ).pipe(Layer.provide(demo.layer));

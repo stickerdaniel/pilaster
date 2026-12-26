@@ -93,6 +93,45 @@ const stocked = Effect.fn(function* (store?: Layer.Layer<RecordStore>) {
 	};
 });
 
+test('a tally counts the records a person sees, and names only the ones they may open', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, gil, as } = yield* stocked();
+			const byShelf = { ...everything, by: 'shelfId' } as const;
+			const wallHas = (count: number) => ({ value: 'open', label: 'Wall', count });
+			expect(yield* (ada.tools.tally as NonNullable<typeof ada.tools.tally>)(byShelf)).toEqual({
+				count: 3,
+				before: null,
+				parts: [wallHas(2), { value: 'locked', label: 'Safe', count: 1 }]
+			});
+			expect(yield* gil.client.ToolTally(byShelf)).toEqual({
+				count: 2,
+				before: null,
+				parts: [{ value: 'locked', label: null, count: 1 }, wallHas(1)]
+			});
+			const secrets = { search: '', filters: { secret: true }, by: null };
+			expect(yield* ada.client.ToolTally(secrets)).toEqual({ count: 1, before: null, parts: [] });
+			expect(yield* gil.client.ToolTally(secrets)).toEqual({ count: 0, before: null, parts: [] });
+
+			expect(yield* ada.client.ToolTally({ ...everything, by: 'price' })).toMatchObject({
+				parts: [
+					{ value: 40, count: 2 },
+					{ value: 60, count: 1 }
+				]
+			});
+			for (const hidden of [
+				{ ...everything, by: 'price' } as const,
+				{ search: '', filters: { price: 40 }, by: null }
+			])
+				expect(yield* Effect.flip(Effect.asVoid(gil.client.ToolTally(hidden)))).toMatchObject({
+					_tag: 'FieldUnseen',
+					field: 'price'
+				});
+			const kim = yield* as('kim');
+			expect(yield* tagOf(Effect.asVoid(kim.client.ToolTally(byShelf)))).toBe('NotAllowed');
+		})
+	));
+
 test('a row the rule hides is absent from list, count, last page, search, choices and page', () =>
 	run(
 		Effect.gen(function* () {
@@ -154,6 +193,7 @@ test('the right to the list alone tells the number of records and nothing from o
 			const labels = { ...everything, sort: { by: 'id', descending: false }, take: 25 } as const;
 			expect(yield* tagOf(client.LabelPage({ ...labels, after: null }))).toBe('NotAllowed');
 			expect(yield* tagOf(client.LabelLastPage(labels))).toBe('NotAllowed');
+			expect(yield* tagOf(client.LabelTally({ ...everything, by: null }))).toBe('NotAllowed');
 			expect(yield* tagOf(client.LabelDetails({ id: 'l' }))).toBe('NotAllowed');
 		})
 	));

@@ -72,7 +72,6 @@ export interface Options<
 	readonly sections?: Sections<O['schema']>;
 	readonly widths?: { readonly [Field in FieldOf<O['schema']>]?: number };
 	readonly group?: string;
-	readonly metrics?: AnyResource['metrics'];
 	readonly links?: AnyResource['links'];
 	readonly lists?: Ls & EachRefers<Ls, O['schema'], Name>;
 	readonly create?: C;
@@ -211,6 +210,7 @@ export const resourceWith =
 		const mapping = {
 			list: (listing: object, after: string | null) => ({ ...listing, after }),
 			total: (filtered: object) => filtered,
+			tally: (counted: object) => counted,
 			lastPage: (listing: object) => listing,
 			record: (id: string) => ({ id }),
 			row: (entry: object) => entry,
@@ -234,6 +234,7 @@ export const resourceWith =
 			queries: [
 				reads.list,
 				reads.total,
+				reads.tally,
 				reads.lastPage,
 				reads.record,
 				reads.available,

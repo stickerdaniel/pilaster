@@ -308,6 +308,46 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 		expect(counts).toEqual(FILTERS.map(([, ids]) => ids.length));
 	});
 
+	test('a tally counts the chosen rows by the value of a field, with the empty value and without the others', async () => {
+		const table = await openTable(tools, [
+			...TOOLS,
+			{ ...plain, id: 'awl', name: 'Säge', price: 70, spare: true }
+		]);
+		const tally = async (by: string, selection: Selection<Tool> = { where: {} }) =>
+			new Map((await run(table.tally(selection, by))).map(({ value, count }) => [value, count]));
+		expect(await tally('name')).toEqual(
+			new Map([
+				['Säge', 2],
+				['Drill 100%', 1],
+				['Laser_x', 1],
+				['\u{1F4CF} tape', 1],
+				['Ｗide', 1]
+			])
+		);
+		expect(await tally('price')).toEqual(
+			new Map([
+				[null, 2],
+				[70, 2],
+				[12.5, 1],
+				[0.1, 1]
+			])
+		);
+		expect(await tally('spare', { where: { price: { gt: 1 } } })).toEqual(
+			new Map([
+				[true, 2],
+				[false, 1]
+			])
+		);
+		const search = { term: 'säge', fields: ['name'], refers: {} };
+		expect(await tally('price', { where: {}, search })).toEqual(
+			new Map([
+				[12.5, 1],
+				[70, 1]
+			])
+		);
+		expect(await tally('name', { where: { id: 'none' } })).toEqual(new Map());
+	});
+
 	test('a row comes back as it was written, with its lists, times and missing values', async () => {
 		const table = await openTable(tools, TOOLS);
 		const rows = await run(table.all({ where: {} }));

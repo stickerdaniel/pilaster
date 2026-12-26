@@ -1,0 +1,132 @@
+import * as Effect from 'effect/Effect';
+import * as FetchHttpClient from 'effect/http/FetchHttpClient';
+import * as Layer from 'effect/Layer';
+import type * as Scope from 'effect/Scope';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { countedBy, Period, type Tally } from '#repo/core';
+import { actAs } from './acting.ts';
+import type { Booking } from './booking.ts';
+import { bookings, BookingSource } from './bookings/reads.ts';
+import { DemoApi } from './demo.ts';
+import { generateFixtures } from './fixtures.ts';
+import { Declined, Held, Overview, PerRoom, ToConfirm } from './overview.ts';
+import { startDemo } from './testing/server.ts';
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const NOON = Date.UTC(2027, 0, 4, 12);
+const { set } = Effect.runSync(generateFixtures(NOON, 1000));
+vi.setConfig({ testTimeout: 60_000 });
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ['Date'] });
+	vi.setSystemTime(NOON);
+});
+afterEach(() => void vi.useRealTimers());
+
+const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
+	Effect.runPromise(Effect.scoped(scenario));
+
+const sourceFor = Effect.fn(function* (url: string, person: string) {
+	const context = yield* Layer.build(
+		BookingSource.pipe(
+			Layer.provide(DemoApi.layerClientHttp(url)),
+			Layer.provide([FetchHttpClient.layer, actAs(person)])
+		)
+	);
+	const { total, tally } = yield* Effect.provide(bookings.Source, context);
+	return { total, tally: tally as NonNullable<typeof tally> };
+});
+
+type Named = Omit<Tally['parts'][number], 'count'>;
+const [red, blue, green] = set.rooms.map(({ id, name }) => ({ value: id, label: name })) as [
+	Named,
+	Named,
+	Named
+];
+const ending = (
+	days: number,
+	{ hours = 0, room = red, status = 'confirmed' as Booking['status'], personId = '6' } = {}
+) => {
+	const end = NOON + days * DAY + hours * HOUR;
+	return { roomId: String(room.value), start: end - HOUR, end, status, personId };
+};
+const BOOKINGS = [
+	ending(-30, { room: green }),
+	ending(-30, { hours: 1, personId: '9' }),
+	ending(-3, { room: blue }),
+	ending(0, { room: blue }),
+	ending(0, { hours: 1 }),
+	ending(-60, { room: green }),
+	ending(-60, { hours: 1 }),
+	ending(-1, { status: 'declined' }),
+	ending(-1, { room: green, status: 'requested' }),
+	ending(1, { status: 'requested' })
+]
+	.toSorted((a, b) => a.end - b.end)
+	.map((given, index): Booking => ({
+		...(set.bookings[index] as Booking),
+		...given,
+		revision: given.status === 'requested' ? 1 : 2
+	}));
+
+test('each number of the overview is the count of the list it leads to, in every period', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(set);
+			const source = yield* sourceFor(url, '1');
+			for (const period of Period.literals)
+				for (const metric of Overview.metrics) {
+					const { by, ...filtered } = countedBy(metric, period);
+					const { count, parts } = yield* source.tally({ ...filtered, by });
+					expect(count).toBeGreaterThan(0);
+					expect([metric.title, period, count]).toEqual([
+						metric.title,
+						period,
+						yield* source.total(filtered)
+					]);
+					for (const { value, count } of parts.slice(0, 3)) {
+						const filters = { ...filtered.filters, roomId: String(value) };
+						expect(yield* source.total({ ...filtered, filters })).toBe(count);
+					}
+				}
+		})
+	));
+
+test('a number counts the days up to now, and the same number of days before them', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo({ ...set, bookings: BOOKINGS });
+			const { tally } = yield* sourceFor(url, '1');
+			const month = 'last 30 days';
+			expect(yield* tally(countedBy(Held, month))).toEqual({ count: 3, before: 2, parts: [] });
+			expect(yield* tally(countedBy(Held, 'last 7 days'))).toMatchObject({ count: 2, before: 0 });
+			expect(yield* tally(countedBy(Declined, month))).toMatchObject({ count: 1, before: 0 });
+			expect(yield* tally(countedBy(ToConfirm, month))).toEqual({
+				count: 1,
+				before: null,
+				parts: []
+			});
+			expect(yield* tally(countedBy(PerRoom, month))).toMatchObject({
+				count: 3,
+				parts: [
+					{ ...blue, count: 2 },
+					{ ...red, count: 1 }
+				]
+			});
+		})
+	));
+
+test('a member counts only their own bookings, now and before', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo({ ...set, bookings: BOOKINGS });
+			const month = 'last 30 days';
+			const { tally } = yield* sourceFor(url, '9');
+			expect(yield* tally(countedBy(Held, month))).toMatchObject({ count: 1, before: 0 });
+			expect(yield* tally(countedBy(PerRoom, month))).toMatchObject({
+				count: 1,
+				parts: [{ ...red, count: 1 }]
+			});
+			expect(yield* tally(countedBy(ToConfirm, month))).toMatchObject({ count: 0 });
+		})
+	));

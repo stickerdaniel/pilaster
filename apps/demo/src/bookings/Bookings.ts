@@ -29,6 +29,7 @@ import {
 	BookingOptions,
 	BookingPage,
 	BookingRecord,
+	BookingTally,
 	BookingTime
 } from '../queries.ts';
 import { momentOf, period } from './format.ts';
@@ -257,7 +258,8 @@ export class Bookings extends Admin.Resource('Bookings', {
 		lastPage: BookingLastPage,
 		record: BookingRecord,
 		available: BookingActions,
-		choices: BookingOptions
+		choices: BookingOptions,
+		tally: BookingTally
 	},
 	title: 'code',
 	search: ['roomId', 'personId', 'teamId'],
