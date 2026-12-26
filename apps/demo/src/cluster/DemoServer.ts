@@ -2,7 +2,6 @@ import { join } from 'node:path';
 import * as Docker from '@alchemy.run/docker';
 import * as Cluster from '@alchemy.run/effect-cluster';
 import * as Clock from 'effect/Clock';
-import * as Config from 'effect/Config';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
@@ -21,7 +20,9 @@ const HOUR = 3_600_000;
 const seedFew = Effect.gen(function* () {
 	const now = yield* Clock.currentTimeMillis;
 	const { set } = yield* generateFixtures(Math.floor(now / HOUR) * HOUR, 1000);
-	yield* seed({ ...threeBookings(set), repairs: set.repairs.slice(0, 3) });
+	yield* seed({ ...threeBookings(set), repairs: set.repairs.slice(0, 3) }).pipe(
+		Effect.catchTag('UnexpectedVersion', () => Effect.void)
+	);
 });
 
 const untilExit =
@@ -37,12 +38,11 @@ export default class DemoServer extends Docker.Service<DemoServer>()(
 	'Server',
 	Effect.gen(function* () {
 		const { url, network } = yield* Cluster.Database.Database;
-		const port = yield* Config.Port('DEMO_PORT');
 		return {
 			main: import.meta.url,
 			port: 3000,
-			ports: [{ external: port, internal: 3000, mode: 'host' as const }],
-			environment: { CLUSTER_DATABASE_URL: url, DEMO_PORT: String(port) },
+			ports: [{ external: 8080, internal: 3000, mode: 'host' as const }],
+			environment: { CLUSTER_DATABASE_URL: url },
 			networks: network?.kind === 'docker' ? [{ name: network.name }] : [],
 			volumes: [
 				{
