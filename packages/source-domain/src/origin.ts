@@ -3,6 +3,7 @@ import type * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import {
 	actionsOf,
+	checksOf,
 	inputOutlinesOf,
 	mayRead,
 	NO_CHECKS,
@@ -19,7 +20,7 @@ import { fitOf } from './fit.ts';
 import { guardOf } from './guard.ts';
 import { checkChosen, type Holds } from './references.ts';
 import type { TableShape } from './store.ts';
-import type { AnyRecord, AnySighted, Rules, Where } from './sight.ts';
+import { isInSight, type AnyRecord, type AnySighted, type Rules, type Where } from './sight.ts';
 
 export interface ByHand<
 	A extends Domain.Aggregate.Any,
@@ -35,10 +36,19 @@ export interface ByHand<
 	readonly message?: (event: Domain.Aggregate.EventOf<A>) => string | null;
 }
 
+const refuseChecked = (schema: RecordSchema) => {
+	if (checksOf(schema).filters.length > 0)
+		refuse(
+			'This schema has a check over the whole record, so nobody could read a stored record that breaks it. Give schema without the check, and the check itself as checks: Admin.checksOf(...)'
+		);
+};
+
 export const byHandWith =
 	<Person>() =>
-	<A extends Domain.Aggregate.Any, S extends RecordSchema>(origin: ByHand<A, S, Person>) =>
-		origin;
+	<A extends Domain.Aggregate.Any, S extends RecordSchema>(origin: ByHand<A, S, Person>) => {
+		refuseChecked(origin.schema);
+		return origin;
+	};
 
 export interface Ruled<S extends RecordSchema, Person> extends Pick<Rules<S, Person>, 'access'> {
 	readonly schema: S;
@@ -54,9 +64,14 @@ export const rulesWith =
 	<Id, Person>(asker: Context.Key<Id, Person>, holds: Holds) =>
 	<S extends RecordSchema>(ruled: Ruled<S, Person>) => {
 		const { schema, checks = NO_CHECKS } = ruled;
+		refuseChecked(schema);
 		const sighted = ruled as unknown as AnySighted;
 		const { sets } = guardOf(sighted);
-		const fits = fitOf(sighted, checks, mayOpenWith(holds, schema));
+		const mayOpen = mayOpenWith(holds, schema);
+		const fits = fitOf(sighted, checks, (person, stored, record) => {
+			const shown = listed.get(schema)?.origin.sighted ?? sighted;
+			return mayOpen(person) && isInSight(shown, person, stored ?? record);
+		});
 		return {
 			...ruled,
 			checkOpen: (stored: S['Type'] | null, sent: PartOf<S>) =>

@@ -89,7 +89,7 @@ const checkUnfit = ({ checks, sighted }: Origin, actions: readonly AnyAction[]) 
 	if (checks.filters.length === 0) return;
 	const stores = actions.find(
 		({ command }) =>
-			inputNamesOf(command).some((input) => input in sighted.schema.fields) &&
+			inputNamesOf(command).some((input) => input !== 'id' && input in sighted.schema.fields) &&
 			!command.rejects.includes(RecordUnfit)
 	);
 	if (stores) refuse(unfitMistake(stores.command.tag));

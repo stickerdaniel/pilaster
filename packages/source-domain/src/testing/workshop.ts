@@ -102,8 +102,12 @@ const Tool = Schema.Struct({
 
 const Named = Schema.Struct({ id: Schema.String, name: Schema.String });
 class BrandRecord extends Records.Aggregate('Brand', { schema: Named, right: MayBorrow }) {}
-const Labelled = Named.check(
+const Labelled = Schema.Struct({
+	...Named.fields,
+	tone: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed('calm')))
+}).check(
 	Schema.makeFilter(({ id, name }) => id !== name || 'The name says more than the ID.'),
+	Schema.makeFilter(({ name, tone }) => name !== 'Loud' || tone !== 'calm' || 'Loud is not calm.'),
 	Schema.makeFilter(({ name }) => name.length < 20 || `"${name}" is too long.`)
 );
 class LabelExtended extends Domain.Event('LabelExtended', snapshotOf(Labelled)) {}
@@ -349,8 +353,16 @@ const cut = { made: Key, by: Schema.Struct({ id: Schema.String, name: Schema.Str
 export class KeyCut extends Domain.Event('KeyCut', cut) {}
 export class KeyMelted extends Domain.Event('KeyMelted', cut) {}
 
-const KeyRules = Records.Rules({
+export const KeyRules = Records.Rules({
 	schema: Key,
+	checks: Admin.checksOf(
+		Key.check(
+			Schema.makeFilter(
+				({ label, spare }) =>
+					!spare || label.length > 3 || { path: ['label'], issue: 'This key is a spare one.' }
+			)
+		)
+	),
 	access: { label: { readOnly: ({ values }) => (values.label ?? '') !== '' } }
 });
 

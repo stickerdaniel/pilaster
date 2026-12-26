@@ -402,7 +402,11 @@ const buildAggregate = <
 			? Effect.void
 			: new RecordOutOfSight({ fields: outOfSightBy(guarded, person, record) });
 
-	const checkFit = fitOf(guarded, checks, mayOpen as (person: unknown) => boolean);
+	const checkFit = fitOf(
+		guarded,
+		checks,
+		(person, stored) => stored === null || mayOpen(person as Person)
+	);
 
 	const refusalOf = (id: string) => {
 		if (id === '') return 'Expected a text that is not empty';

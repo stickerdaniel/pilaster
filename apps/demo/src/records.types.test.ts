@@ -557,4 +557,14 @@ test('a command written by hand needs the same rejection when it takes a field o
 	expect(declared([], { changes })).toThrow(expect.objectContaining({ message }));
 	expect(declared([RecordUnfit], { changes })).not.toThrow();
 	expect(declared([], { roomId: Schema.String })).not.toThrow();
+	expect(declared([], { id: Schema.String })).not.toThrow();
+});
+
+test('the rules of a record written by hand take its check apart from its schema', () => {
+	const schema = Room.check(Schema.makeFilter(({ name }) => name !== 'Lobby'));
+	const reason = 'Give schema without the check, and the check itself as checks: ';
+	expect(() => Records.Rules({ schema })).toThrow(reason);
+	expect(() =>
+		Records.ByHand({ schema, aggregate: RoomRecord, record: ({ room }) => room })
+	).toThrow(reason);
 });
