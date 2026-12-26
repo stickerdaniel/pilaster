@@ -9,14 +9,14 @@ import * as Option from 'effect/Option';
 import * as KeyValueStore from 'effect/persistence/KeyValueStore';
 import type * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as TestClock from 'effect/testing/TestClock';
-import { Query, Router, type Route } from 'effect/ui';
+import { Query, Router, type Component, type Route } from 'effect/ui';
 import { HtmlLocator, HtmlPlay } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
 import { SessionGate, sessionNow, Sessions, SignIn, type SignInTexts } from '#repo/ui/internal';
 import { SessionEnded, tokenOf } from '../acting.ts';
 import { ChoosePerson } from '../ChoosePerson.ts';
 import { ApiUrl } from '../connection.ts';
-import { AppRoute, DemoPages, DemoSessions, HOME, type pagesWith } from '../pages.ts';
+import { AppRoute, DemoSessions, HOME, pages, type pagesWith } from '../pages.ts';
 
 export const button = (name: string) => HtmlLocator.role('button', { name });
 export const searchField = HtmlLocator.label('Search bookings');
@@ -79,6 +79,7 @@ export const visit = Effect.fn(function* (
 		readonly views?: Pick<ReturnType<typeof pagesWith>, 'layer'> & {
 			readonly routes: Route.AnyUnion;
 		};
+		readonly signIn?: Component.Mountable<typeof SignIn.props.Type, never, Sessions>;
 		readonly texts?: Partial<SignInTexts>;
 	} = {}
 ) {
@@ -125,7 +126,7 @@ export const visit = Effect.fn(function* (
 			: [['session', JSON.stringify({ person, token: tokenOf(person, crypto.randomUUID()) })]]
 	);
 	const context = yield* Layer.build(
-		(options.views ? Layer.merge(options.views.layer, SignIn.toLayer(ChoosePerson)) : DemoPages)
+		Layer.merge((options.views ?? pages).layer, SignIn.toLayer(options.signIn ?? ChoosePerson))
 			.pipe(
 				Layer.provideMerge(
 					(options.texts

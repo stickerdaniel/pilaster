@@ -6,14 +6,13 @@ import {
 	MapPinIcon,
 	pagesOf,
 	Sessions,
-	SignIn,
 	WrenchIcon,
 	type ViewsOf
 } from '#repo/ui';
 import { holds, SessionEnded } from './acting.ts';
 import { DemoAdmin } from './admin.ts';
 import { BookingSource } from './bookings/reads.ts';
-import { ChoosePerson, personWith, ROLES } from './ChoosePerson.ts';
+import { personWith, ROLES } from './ChoosePerson.ts';
 import { demo, DemoClient } from './connection.ts';
 import { Locations } from './locations/Locations.ts';
 import { Repairs } from './repairs/Repairs.ts';
@@ -45,5 +44,3 @@ export const pages = pagesWith({
 export const { routes: AppRoute, home: HOME } = pages;
 
 export const DemoSessions = Sessions.layer({ ended: SessionEnded, home: HOME });
-
-export const DemoPages = Layer.merge(pages.layer, SignIn.toLayer(ChoosePerson));

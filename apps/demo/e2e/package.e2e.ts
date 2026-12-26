@@ -68,7 +68,15 @@ test('a project of its own installs the package, checks its types, builds and sa
 			);
 		await expect.poll(answers).toBe(true);
 		await page.goto(`http://127.0.0.1:${web}`);
-		await page.getByRole('button', { name: 'Sign in as Ada' }).click();
+		const signIn = page.getByRole('button', { name: 'Sign in' });
+		const [email, password] = [page.getByLabel('Email'), page.getByLabel('Password')];
+		await email.evaluate((input: HTMLInputElement) => (input.value = 'ada@example.com'));
+		await password.fill('babbage');
+		await signIn.click();
+		await expect(page.getByRole('alert')).toHaveText('The email or the password is wrong.');
+		await expect(password).toBeFocused();
+		await password.fill('lovelace');
+		await password.press('Enter');
 		await page.getByRole('button', { name: 'New product' }).first().click();
 		const form = page.getByRole('dialog', { name: 'New product' });
 		await form.getByLabel('Name').fill('Enamel mug');
