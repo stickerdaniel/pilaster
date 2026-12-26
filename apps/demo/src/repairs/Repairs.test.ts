@@ -67,6 +67,7 @@ test('one flat schema gives a list, a form, a page with its history and an archi
 			]);
 			yield* session.click(button('New repair'));
 			yield* session.answered;
+			yield* session.expect(shown('Leave empty until there is an offer.')).toExist();
 			yield* session.click(button('Create repair'));
 			expect(session.root.all(alert).map(Locator.textOf)).toEqual([
 				'Enter a title.',

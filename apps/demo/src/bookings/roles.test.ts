@@ -134,6 +134,8 @@ test('a porter opens the booking of a room with an intercom and no other, and ge
 			yield* session.answered;
 			yield* session.expect(heading).toHaveText(atDoor.code);
 			yield* session.expect(button('Remove')).toBeAbsent();
+			const path = HtmlLocator.role('navigation', { name: 'Breadcrumb' });
+			yield* session.expect(Locator.inside(path, Locator.text('Bookings'))).toExist();
 			yield* session.expect(HtmlLocator.role('link', { name: 'Bookings' })).toBeAbsent();
 			yield* session.follow(pageOf(inside));
 			yield* session.answered;

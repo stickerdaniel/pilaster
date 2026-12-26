@@ -95,7 +95,7 @@ export const bookChoices = (
 
 const Drafts = Schema.Record(Schema.String, Schema.String);
 const Labels = Schema.Record(Schema.String, Schema.String);
-const Look = Schema.Literals(['open', 'readOnly', 'busy', 'error']);
+const Look = Schema.Literals(['open', 'readOnly', 'busy', 'help', 'error']);
 
 const FormMessage = UiSchema.TaggedEnum({
 	Typed: { id: Schema.String, draft: Schema.String }
@@ -138,6 +138,7 @@ export const BookForm = Html.component({
 						label: labels[id],
 						readOnly: look === 'readOnly',
 						busy: look === 'busy',
+						help: look === 'help' ? `About the ${fields[id].title.toLowerCase()}.` : undefined,
 						error: look === 'error' ? `Check the ${fields[id].title.toLowerCase()}.` : undefined,
 						onChange: (draft) => FormMessage.Typed({ id, draft })
 					})
