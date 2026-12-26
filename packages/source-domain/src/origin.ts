@@ -13,6 +13,7 @@ import {
 	type RecordSchema,
 	type ReferenceOf
 } from '#repo/core';
+import type { PartOf } from './flat.ts';
 import { guardOf } from './guard.ts';
 import { checkChosen, type Holds } from './references.ts';
 import type { TableShape } from './store.ts';
@@ -51,7 +52,7 @@ export const rulesWith =
 		const { sets } = guardOf(ruled as unknown as AnySighted);
 		return {
 			...ruled,
-			checkOpen: (stored: S['Type'] | null, sent: Partial<S['Type']>) =>
+			checkOpen: (stored: S['Type'] | null, sent: PartOf<S>) =>
 				Effect.flatMap(asker, (person) => sets(person, stored as AnyRecord | null, sent)),
 			checkChosen: (chosen: { readonly [F in ReferenceOf<S>]?: Read }) =>
 				Effect.flatMap(asker, (person) =>

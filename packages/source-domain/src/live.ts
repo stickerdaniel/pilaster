@@ -13,7 +13,10 @@ import {
 	availableOn,
 	hiddenIn,
 	inputsOf,
+	labelIn,
 	mayHide,
+	spread,
+	textsOf,
 	wordsOf,
 	type AnyResource
 } from '#repo/core';
@@ -78,6 +81,11 @@ const isGiven = (value: unknown) => value !== null && value !== undefined;
 const termIn = (search: string) => search.trim().toLowerCase();
 
 const textOf = (record: AnyRecord, field: string) => String(record[field] ?? '');
+
+const titleIn = ({ origin, title }: Listed, record: AnyRecord) => {
+	const languages = textsOf(origin.sighted.schema.fields[title]);
+	return languages.length > 0 ? labelIn(languages, record[title]) : textOf(record, title);
+};
 
 const byTitle = (title: string, term: string): Pick<Selection<AnyRecord>, 'search'> =>
 	term === '' ? {} : { search: { term, fields: [title], refers: {} } };
@@ -144,7 +152,7 @@ export const liveOf = <N extends string>(
 						});
 						return [
 							field,
-							new Map(found.map((record) => [record.id, textOf(record, target.title)]))
+							new Map(found.map((record) => [record.id, titleIn(target, record)]))
 						] as const;
 					})
 				)
@@ -253,11 +261,12 @@ export const liveOf = <N extends string>(
 			const valuesOf = (event: AnyEvent) => {
 				const record = recordOf(event);
 				const withheld = [...withheldNow, ...withheldFrom(sighted, asker, record)];
-				return Object.fromEntries(
-					compared.flatMap((field) =>
-						withheld.includes(field) ? [] : [[field, (record[field] ?? null) as Cell]]
-					)
+				const shown = compared.flatMap((field) =>
+					withheld.includes(field) ? [] : [[field, record[field] ?? null] as const]
 				);
+				return spread(sighted.schema.fields, Object.fromEntries(shown)) as Readonly<
+					Record<string, Cell>
+				>;
 			};
 			return {
 				...rowFor(asker, recordOf(latest.event), nameOf, yield* Clock.currentTimeMillis),
@@ -298,7 +307,7 @@ export const liveOf = <N extends string>(
 			return {
 				entries: entries.map((record) => ({
 					id: record.id,
-					label: (named && textOf(record, target.title)) || record.id
+					label: (named && titleIn(target, record)) || record.id
 				})),
 				complete: term === '' && next === null
 			};

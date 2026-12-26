@@ -199,6 +199,21 @@ class Plans extends Records.Resource('Plans', {
 	filters: ['stage', 'budget']
 }) {}
 
+const Languages = Admin.Languages({ en: 'English', de: 'German', fr: 'French' });
+const Sign = Schema.Struct({
+	id: Schema.String,
+	title: Languages.text(Schema.String),
+	body: Languages.text(Schema.String.annotate({ admin: { kind: 'markdown' } }))
+});
+class SignRecord extends Records.Aggregate('Sign', { schema: Sign, right: MayBorrow }) {}
+class Signs extends Records.Resource('Signs', {
+	from: SignRecord,
+	right: { list: MayBorrow, record: MaySeeShelves },
+	title: 'title',
+	search: ['title', 'body'],
+	sorts: ['title']
+}) {}
+
 class ToolRestored extends Domain.Event('ToolRestored', snapshotOf(Tool)) {}
 class ToolLent extends Domain.Event('ToolLent', snapshotOf(Tool)) {}
 class NothingToLend extends Domain.Rejection('NothingToLend') {}
@@ -378,7 +393,8 @@ class Workshop extends Domain.Model('Workshop', {
 		LabelRecord,
 		TicketRecord,
 		CrateRecord,
-		PlanRecord
+		PlanRecord,
+		SignRecord
 	],
 	decisions: [
 		...ShelfRecord.decisions,
@@ -387,7 +403,8 @@ class Workshop extends Domain.Model('Workshop', {
 		...LabelRecord.decisions,
 		...TicketRecord.decisions,
 		...CrateRecord.decisions,
-		...PlanRecord.decisions
+		...PlanRecord.decisions,
+		...SignRecord.decisions
 	],
 	views: [
 		...Shelves.views,
@@ -396,7 +413,8 @@ class Workshop extends Domain.Model('Workshop', {
 		...Brands.views,
 		...Labels.views,
 		...Crates.views,
-		...Plans.views
+		...Plans.views,
+		...Signs.views
 	],
 	projections: [
 		Shelves.projection,
@@ -405,7 +423,8 @@ class Workshop extends Domain.Model('Workshop', {
 		Brands.projection,
 		Labels.projection,
 		Crates.projection,
-		Plans.projection
+		Plans.projection,
+		Signs.projection
 	],
 	queries: [
 		...Shelves.queries,
@@ -414,7 +433,8 @@ class Workshop extends Domain.Model('Workshop', {
 		...Brands.queries,
 		...Labels.queries,
 		...Crates.queries,
-		...Plans.queries
+		...Plans.queries,
+		...Signs.queries
 	]
 }) {}
 
@@ -454,7 +474,8 @@ export const openWorkshop = Effect.fn(function* (
 				Brands.layer,
 				Labels.layer,
 				Crates.layer,
-				Plans.layer
+				Plans.layer,
+				Signs.layer
 			)
 		).pipe(Layer.provide(Domain.InMemory), Layer.provideMerge(Layer.merge(store, guardsLive)))
 	).pipe(Effect.provideService(References.MinimumLogLevel, 'Warn'));
@@ -468,7 +489,8 @@ export const openWorkshop = Effect.fn(function* (
 					tools: workshop.source(Tools),
 					keys: workshop.source(Keys),
 					crates: workshop.source(Crates),
-					plans: workshop.source(Plans)
+					plans: workshop.source(Plans),
+					signs: workshop.source(Signs)
 				}).pipe(
 					Effect.provide(
 						yield* Layer.build(

@@ -20,7 +20,10 @@ import {
 } from './paging.ts';
 import { ordered, plain, storable, typeOf, filtersOn } from './postgres-where.ts';
 import {
+	kindIn,
 	RecordStore,
+	searchedIn,
+	sortedIn,
 	sortKindOf,
 	type Order,
 	type Selection,
@@ -58,6 +61,7 @@ interface Column {
 const columnsOf = ({ fields }: RecordSchema): readonly Column[] =>
 	Object.entries(fields).flatMap(([field, schema]): readonly Column[] => {
 		const kind = kindOf(schema);
+		const sorted = kindIn(fields, field);
 		return [
 			{
 				name: `value.${field}`,
@@ -70,15 +74,15 @@ const columnsOf = ({ fields }: RecordSchema): readonly Column[] =>
 			{
 				name: `search.${field}`,
 				type: 'text',
-				valueIn: (row) => storable(String(cellOf(row, field) ?? '').toLowerCase())
+				valueIn: (row) => storable(searchedIn(fields, row, field))
 			},
-			...(kind
+			...(sorted
 				? [
 						{
 							name: `sort.${field}`,
-							type: typeOf(kind),
+							type: typeOf(sorted),
 							valueIn: (row: { readonly id: string }) =>
-								sortable(positionOf(cellOf(row, field), row.id).value)
+								sortable(positionOf(sortedIn(fields, row, field), row.id).value)
 						}
 					]
 				: [])
@@ -86,6 +90,8 @@ const columnsOf = ({ fields }: RecordSchema): readonly Column[] =>
 	});
 
 type AnyRow = { readonly id: string };
+
+const UNCOMPRESSED_BYTES = 8160;
 
 const openTable = Effect.fnUntraced(function* (
 	sql: SqlClient,
@@ -111,7 +117,7 @@ const openTable = Effect.fnUntraced(function* (
 			${row} json,
 			${seen} jsonb NOT NULL,
 			${sql.csv(columns.map((column) => sql`${named(column.name)} ${typeIn(column.type)}`))}
-		)`;
+		) WITH (toast_tuple_target = ${raw(String(UNCOMPRESSED_BYTES))})`;
 		const found = yield* sql<{ readonly name: string; readonly type: string }>`
 			SELECT attname AS name, format_type(atttypid, atttypmod) AS type FROM pg_attribute
 			WHERE attrelid = to_regclass(${quoted(name)}) AND attnum > 0 AND NOT attisdropped`;
@@ -221,7 +227,7 @@ const openTable = Effect.fnUntraced(function* (
 		);
 
 	const cursorAt = ({ by }: Order, found: AnyRow | undefined) =>
-		found ? print(positionOf(cellOf(found, by), found.id)) : null;
+		found ? print(positionOf(sortedIn(schema.fields, found, by), found.id)) : null;
 
 	const write = ({ id: key, row: written, stream, seq }: Write<AnyRow>) => {
 		const cells = columns.map(({ name, type, valueIn }) => ({
