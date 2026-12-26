@@ -145,16 +145,20 @@ const largestFirst = (counts: ReadonlyMap<string, number>) =>
 test('the parts stand by size under their names, five of them until the rest opens', () =>
 	run(
 		Effect.gen(function* () {
-			const { url } = yield* startDemo(set);
+			const bookings = set.bookings.filter(
+				({ roomId }, index) => index % ((Number(roomId) % 7) + 1) === 0
+			);
+			const { url } = yield* startDemo({ ...set, bookings });
 			const session = yield* opens(url, { url: '/overview?period=last+12+months' });
 			const inRooms = new Map<string, number>();
-			for (const { roomId, status, end } of set.bookings) {
+			for (const { roomId, status, end } of bookings) {
 				if (status !== 'confirmed' || end > NOON) continue;
 				const name = set.rooms.find(({ id }) => id === roomId)?.name ?? '';
 				inRooms.set(name, (inRooms.get(name) ?? 0) + 1);
 			}
 			const total = [...inRooms.values()].reduce((sum, count) => sum + count, 0);
 			const sizes = largestFirst(inRooms).map(([, count]) => count);
+			expect(sizes[0]).toBeGreaterThan(sizes[4] ?? 0);
 			const shown = () =>
 				textsIn(session, Locator.inside(inParts, HtmlLocator.role('link')))
 					.slice(1)
@@ -291,6 +295,9 @@ test('a hidden tab asks for nothing, and asks once when it is shown again', () =
 		Effect.gen(function* () {
 			const { url } = yield* startDemo(few);
 			const session = yield* opens(url);
+			expect(session.inputs('BookingTally')).toHaveLength(4);
+			yield* session.wait('5 seconds');
+			yield* session.answered;
 			expect(session.inputs('BookingTally')).toHaveLength(4);
 			yield* session.setVisible(false);
 			yield* session.wait('5 seconds');

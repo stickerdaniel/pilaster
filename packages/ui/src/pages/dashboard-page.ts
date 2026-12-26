@@ -85,7 +85,7 @@ export const dashboardPageOf = ({ bound, routes }: Setup, boards: readonly Board
 		help !== undefined &&
 		Tooltip(h, {
 			key: `help ${metricName}`,
-			props: { open: isOpen, sideOffset: 4, closeOnClick: false, describesTrigger: true },
+			props: { open: isOpen, sideOffset: 8, closeOnClick: false, describesTrigger: true },
 			onEmit: {
 				RequestedOpen: () => DashboardMessage.OpenedHelp({ metric: metricName }),
 				RequestedClose: () => DashboardMessage.ClosedHelp()
