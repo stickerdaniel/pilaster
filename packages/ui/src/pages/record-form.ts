@@ -148,8 +148,8 @@ const NotInUse = <Msg>(h: Html.H<Msg>, text: string, used: boolean) =>
 
 const copyLabel = (label: string) => `Copy ${label.toLowerCase()}`;
 
-const answerOf = <Msg>(h: Html.H<Msg>, values: (typeof Answered.Type)['values']) =>
-	h.dl.class('flex flex-col gap-5').children(
+const answerOf = <Msg>(h: Html.H<Msg>, values: (typeof Answered.Type)['values'], paged: boolean) =>
+	h.dl.class(cn('flex flex-col gap-5', paged && 'p-4 lg:p-6')).children(
 		values.map(({ label, value }) =>
 			h.div
 				.key(label)
@@ -967,7 +967,7 @@ export const recordFormOf = (kit: Kit) => {
 							status: [],
 							bar: [],
 							aside: [],
-							body: [answerOf(h, answer.values)],
+							body: [answerOf(h, answer.values, paged)],
 							copy: [
 								only &&
 									CopyButton(h, {

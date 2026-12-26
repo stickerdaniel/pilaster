@@ -352,17 +352,22 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 								.class(buttonClass({ variant: 'outline', size: 'default' }))
 								.children(anchorLabel(h, link.title, link))
 						)),
-				alone.length > 0 &&
-					DropdownMenu(h, {
-						key: 'alone',
-						props: {
-							label: 'Actions',
-							variant: 'outline',
-							size: 'icon',
-							items: alone.map(itemOf)
-						},
-						onEmit: { Picked: ({ value }) => ListMessage.PickedAlone({ action: value }) }
-					}),
+				(available ? alone.length > 0 : kit.mayActAlone(person)) &&
+					h.div
+						.key('alone')
+						.class(available ? 'contents' : 'invisible contents')
+						.children(
+							DropdownMenu(h, {
+								key: 'alone',
+								props: {
+									label: 'Actions',
+									variant: 'outline',
+									size: 'icon',
+									items: alone.map(itemOf)
+								},
+								onEmit: { Picked: ({ value }) => ListMessage.PickedAlone({ action: value }) }
+							})
+						),
 				mayCreate &&
 					(!available || create) &&
 					Button(h, {

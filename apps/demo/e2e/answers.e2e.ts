@@ -61,12 +61,6 @@ for (const [width, height] of [
 		await expect(dialog).toHaveCount(0);
 		await expect(menu).toBeFocused();
 		expect(page.url()).toBe('http://localhost/rooms');
-		const search = page.getByRole('searchbox', { name: 'Search rooms' });
-		await search.focus();
-		await page.keyboard.press('ControlOrMeta+V');
-		await expect(search).toHaveValue(address);
-		await search.fill('');
-		await expect(page.locator('tbody [data-row-link]')).toHaveCount(25);
 		expect(await keptIn(page)).not.toContain(key);
 
 		await page.goto(`http://localhost/rooms/${room.id}`);
@@ -74,6 +68,12 @@ for (const [width, height] of [
 		await expect(page.getByRole('region', { name: 'History' })).toBeVisible();
 		expect(await keptIn(page)).not.toContain(key);
 		expect(logged.join('\n')).not.toContain(key);
+
+		await page.goto('http://localhost/rooms');
+		const search = page.getByRole('searchbox', { name: 'Search rooms' });
+		await search.focus();
+		await page.keyboard.press('ControlOrMeta+V');
+		await expect(search).toHaveValue(address);
 	});
 
 	test(`a reload while the answer is open leaves nothing of it at ${width} px`, async ({

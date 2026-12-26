@@ -366,6 +366,17 @@ const Lend = Admin.Action('Lend', {
 	}
 });
 
+const Slip = Admin.Action('Slip', {
+	command: LendExhibit,
+	right: MayOpenRooms,
+	on: ExhibitRecord.schema,
+	title: 'Loan slip',
+	submit: 'Write slip',
+	shape: 'page',
+	given: { id: 'id' },
+	answer: () => ({ values: { Number: 'NW-0417' } })
+});
+
 class Exhibits extends Records.Resource('Exhibits', {
 	from: ExhibitRecord,
 	right: MayOpenRooms,
@@ -374,7 +385,7 @@ class Exhibits extends Records.Resource('Exhibits', {
 	search: ['title', 'teaser', 'guide'],
 	sorts: ['title', 'pieces'],
 	sections: { Teaser: ['teaser'], Guide: ['guide'] },
-	actions: [Lend]
+	actions: [Lend, Slip]
 }) {}
 
 const Loan = Schema.Struct({

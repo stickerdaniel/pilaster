@@ -223,6 +223,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 	};
 
 	const onRecord = actions.filter(({ on }) => on);
+	const alone = actions.filter(({ on }) => !on);
 	const onRows = [...(update ? [update] : []), ...onRecord];
 	const archive = actions.find(({ archives }) => archives);
 	const queries = queriesOf<AnyResource>(resource);
@@ -294,11 +295,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			),
 		otherOffers: (available: object) =>
 			offers([...(update ? [update] : []), ...onRecord.filter(leaves)], available),
-		aloneOffers: (available: object) =>
-			offers(
-				actions.filter(({ on }) => !on),
-				available
-			),
+		aloneOffers: (available: object) => offers(alone, available),
 		createOffer: (available: object) => offers(create ? [create] : [], available)[0],
 		updateOffer: (available: object) => offers(update ? [update] : [], available)[0],
 		follow: (id: string, known: AnyFound) =>
@@ -306,6 +303,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 				Stream.flatMap(({ record }) => record(id, known))
 			),
 		mayCreate: (person: string) => create !== undefined && holds(person)(create.right),
+		mayActAlone: (person: string) => alone.some(({ right }) => holds(person)(right)),
 		mayAct: (person: string) =>
 			hasRecordLinks(resource) || onRows.some(({ right }) => holds(person)(right)),
 		links: linksOf(resource),
