@@ -182,12 +182,13 @@ export const recordFormOf = (kit: Kit) => {
 		...lost
 	];
 
-	const choicesAsked = ({ seen, drafts }: FormModel, open: readonly Entry[]) =>
+	const choicesAsked = ({ seen, drafts, waiting }: FormModel, open: readonly Entry[]) =>
 		open.flatMap(({ field: { id, relation, followed } }) => {
 			const { follows, waitsFor } = followed(drafts);
 			const form = `${seen.action} ${seen.turn}`;
+			const search = waiting.includes(id) ? (seen.given[id]?.label ?? '') : '';
 			return relation && waitsFor === undefined
-				? [{ resource: resourceName, form, field: id, follows, search: '' }]
+				? [{ resource: resourceName, form, field: id, follows, search }]
 				: [];
 		});
 
@@ -199,12 +200,8 @@ export const recordFormOf = (kit: Kit) => {
 		const { open } = viewOf(model);
 		const asked = choicesAsked(model, open).find(({ field }) => field === id);
 		if (!asked) return { entries: [], complete: true };
-		const found = Option.flatMap(results.get(asked), ({ result }) => AsyncResult.value(result));
-		const own = model.seen.given[id];
 		return Option.getOrUndefined(
-			Option.map(found, (choices) =>
-				own && !choices.complete ? { ...choices, entries: [own, ...choices.entries] } : choices
-			)
+			Option.flatMap(results.get(asked), ({ result }) => AsyncResult.value(result))
 		);
 	};
 

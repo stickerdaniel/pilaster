@@ -52,7 +52,7 @@ export const listSection = <Msg, R>(
 ) =>
 	h.section
 		.key(name)
-		.class(cn('grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1 gap-y-3 clear-left', WIDTH))
+		.class(cn('grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1 gap-y-3', WIDTH))
 		.style({ '--needs': `${needs}px` })
 		.attrs({ 'data-list': name, 'aria-labelledby': idOf(name) })
 		.children(

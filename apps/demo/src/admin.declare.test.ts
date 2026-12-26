@@ -361,11 +361,10 @@ test.each<[string, () => unknown, string]>([
 	],
 	[
 		'a list of a resource that the panel does not have',
-		() =>
-			Admin.Panel('Demo', {
-				serves: TwoQueries,
-				resources: [listing('roomId')]
-			}),
+		() => {
+			const resources: readonly Admin.AnyResource[] = [listing('roomId')];
+			return Admin.Panel('Demo', { serves: TwoQueries, resources });
+		},
 		'Rooms lists Bookings, which is no resource of the panel'
 	],
 	[

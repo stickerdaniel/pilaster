@@ -28,7 +28,7 @@ export const open = async (
 	{ url }: Pick<Demo, 'url'>,
 	options: {
 		readonly path?: string;
-		readonly held?: boolean;
+		readonly held?: boolean | readonly string[];
 		readonly person?: string;
 		readonly live?: boolean;
 	} = {}
@@ -46,12 +46,15 @@ export const open = async (
 		await page.goto(`${url}${path}`);
 		return { answer: () => gate.resolve() };
 	}
-	if (!options.held) gate.resolve();
+	const { held = false } = options;
+	const waits = (body: string) =>
+		typeof held === 'boolean' ? held : held.some((tag) => body.includes(`"tag":"${tag}"`));
 	await page.route(`${ORIGIN}/**`, async (route) => {
 		const { pathname } = new URL(route.request().url());
 		if (pathname === '/api/') {
-			if (/"tag":"\w+\.watch"/.test(route.request().postData() ?? '')) return route.abort();
-			await gate.promise;
+			const body = route.request().postData() ?? '';
+			if (/"tag":"\w+\.watch"/.test(body)) return route.abort();
+			if (waits(body)) await gate.promise;
 			const response = await route.fetch({ url: `${url}/api/` }).catch(() => undefined);
 			return response ? route.fulfill({ response }) : route.abort('connectionrefused');
 		}
