@@ -3,7 +3,9 @@ import { memoize } from 'effect/Function';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
+import { present } from './ast.ts';
 import type { Kind, Look, Variant } from './kind.ts';
+import { pathOf, textsOf, type InLanguages, type Language, type TextsOf } from './languages.ts';
 import type { RecordSchema, RefersTo } from './record.ts';
 import { wordsOf } from './words.ts';
 
@@ -45,6 +47,8 @@ export interface Field extends FieldOutline {
 	readonly maxLength: number | undefined;
 	readonly choices: readonly string[];
 	readonly initial: unknown;
+	readonly language: (Language & { readonly of: string }) | undefined;
+	readonly texts: readonly Field[];
 }
 
 class KindUnknown extends Schema.TaggedError<KindUnknown>()('KindUnknown', {
@@ -75,14 +79,6 @@ export const typeFor = <T>(
 };
 
 export const acceptsNull = (schema: Schema.Constraint) => Schema.is(Schema.toType(schema))(null);
-
-export const isEmpty = (ast: SchemaAST.AST) => SchemaAST.isNull(ast) || SchemaAST.isUndefined(ast);
-
-const present = (ast: SchemaAST.AST): SchemaAST.AST => {
-	if (!SchemaAST.isUnion(ast)) return ast;
-	const [only, ...others] = ast.types.filter((type) => !isEmpty(type));
-	return only && others.length === 0 ? present(only) : ast;
-};
 
 const checksOf = (ast: SchemaAST.AST) => (ast.checks ?? []).map(({ annotations }) => annotations);
 
@@ -151,6 +147,31 @@ const kindOf = (ast: SchemaAST.AST): Kind | undefined => {
 export const hasDefault = (schema: Schema.Constraint) =>
 	SchemaAST.isOptional(Schema.toEncoded(schema).ast) && !SchemaAST.isOptional(schema.ast);
 
+const mayLack = (schema: Schema.Constraint) =>
+	Schema.optionalKey(hasDefault(schema) ? Schema.toType(schema) : schema);
+
+const changeOf = (schema: Schema.Constraint) => {
+	const texts = textsOf(schema);
+	if (texts.length === 0) return mayLack(schema);
+	const each = Object.fromEntries(texts.map(({ code, schema }) => [code, mayLack(schema)]));
+	return Schema.optionalKey(Schema.Struct(each).annotate({ ...present(schema.ast).annotations }));
+};
+
+export type ChangeIn<Field extends Schema.Constraint> = [TextsOf<Field>] extends [never]
+	? Schema.optionalKey<Field>
+	: Schema.optionalKey<
+			InLanguages<{
+				readonly [Code in keyof TextsOf<Field>]: Schema.optionalKey<
+					Extract<TextsOf<Field>[Code], Schema.Constraint>
+				>;
+			}>
+		>;
+
+export const changesOf = <Fields extends Schema.Struct.Fields>(fields: Fields) =>
+	Object.fromEntries(
+		Object.entries(fields).map(([field, schema]) => [field, changeOf(schema)])
+	) as unknown as { readonly [F in keyof Fields]: ChangeIn<Fields[F]> };
+
 const filledBy = (schema: Schema.Constraint) =>
 	Schema.Struct({ value: schema }) as unknown as Schema.Codec<{ readonly value: unknown }>;
 
@@ -181,8 +202,18 @@ export const defaultMistake = (schema: Schema.Constraint) => {
 const emptyOf = (schema: Schema.Constraint): unknown =>
 	[null, false, ''].find(Schema.is(Schema.toType(schema)));
 
+const inEachLanguage = (
+	schema: Schema.Constraint,
+	valueOf: (text: Schema.Constraint) => unknown
+) => {
+	const texts = textsOf(schema);
+	return texts.length === 0
+		? valueOf(schema)
+		: Object.fromEntries(texts.map(({ code, schema }) => [code, valueOf(schema)]));
+};
+
 export const initialOf = (schema: Schema.Constraint): unknown =>
-	defaultOf(schema) ?? emptyOf(schema);
+	inEachLanguage(schema, (each) => defaultOf(each) ?? emptyOf(each));
 
 export const unsetOf = (schema: Schema.Constraint): unknown =>
 	isMadeAtEachCall(schema) ? emptyOf(schema) : initialOf(schema);
@@ -212,13 +243,17 @@ export const referencesIn = ({ fields }: RecordSchema): readonly string[] =>
 const adminIn = (schemas: readonly Schema.Constraint[]): Admin =>
 	Object.assign({}, ...schemas.map((schema) => adminOf(schema)).reverse());
 
+const withTexts = (schemas: readonly Schema.Constraint[]) =>
+	schemas.flatMap((schema) => [schema, ...textsOf(schema).map(({ schema }) => schema)]);
+
 export const relationOf = (...schemas: readonly Schema.Constraint[]) => adminIn(schemas).relation;
 
 export const outlineOf = (id: string, ...schemas: readonly Schema.Constraint[]): FieldOutline => {
-	const admin = adminIn(schemas);
+	const admin = adminIn(withTexts(schemas));
 	const relation = admin.relation?.();
 	const [schema] = schemas;
-	const kind = admin.kind ?? (relation ? 'relation' : schema && kindOf(present(schema.ast)));
+	const [text = schema] = textsOf(schema).map(({ schema }) => schema);
+	const kind = admin.kind ?? (relation ? 'relation' : text && kindOf(present(text.ast)));
 	if (!schema || !kind) throw new KindUnknown({ field: id });
 	return { id, kind, as: admin.as, relation, follows: admin.follows ?? [], schema };
 };
@@ -226,18 +261,30 @@ export const outlineOf = (id: string, ...schemas: readonly Schema.Constraint[]):
 export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): Field => {
 	const outline = outlineOf(id, ...schemas);
 	const { kind, relation, schema } = outline;
-	const annotations = schemas.flatMap((schema) => annotationsOf(schema));
+	const annotations = withTexts(schemas).flatMap((schema) => annotationsOf(schema));
 	const limits = schemas.flatMap(({ ast }) => checksOf(present(ast)).flatMap(limitIn));
 	const [title] = annotations.flatMap((found) =>
 		typeof found?.title === 'string' ? [found.title] : []
 	);
 	const [help] = annotations.flatMap((found) => found?.admin?.help ?? []);
 	const accepts = Schema.is(Schema.toType(schema));
+	const about = { title: title ?? wordsOf(relation ? id.replace(/Id$/, '') : id), help };
+	const texts = textsOf(schema).map(({ code, name }) => {
+		const own = schemas.flatMap(textsOf).filter((text) => text.code === code);
+		return {
+			...fieldOf(id, ...own.map(({ schema }) => schema), ...schemas),
+			...about,
+			id: pathOf(id, code),
+			language: { code, name, of: id }
+		};
+	});
 	return {
 		...outline,
-		title: title ?? wordsOf(relation ? id.replace(/Id$/, '') : id),
-		help,
-		optional: accepts(null) || accepts(undefined) || (TYPED.includes(kind) && accepts('')),
+		...about,
+		optional:
+			texts.length > 0
+				? texts.every(({ optional }) => optional)
+				: accepts(null) || accepts(undefined) || (TYPED.includes(kind) && accepts('')),
 		nullable: schemas.some(acceptsNull),
 		madeOnSave: false,
 		maxLength: limits.length > 0 ? Math.min(...limits) : undefined,
@@ -246,6 +293,8 @@ export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): F
 		initial: schemas
 			.filter((each) => !isMadeAtEachCall(each))
 			.map(defaultOf)
-			.find((found) => found !== undefined)
+			.find((found) => found !== undefined),
+		language: undefined,
+		texts
 	};
 };

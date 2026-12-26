@@ -5,12 +5,12 @@ import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
 import * as Struct from 'effect/Struct';
 import type { UnionToIntersection } from 'effect/Types';
+import { isEmpty } from './ast.ts';
 import { declare, refuse, repeatedIn } from './declare.ts';
 import {
 	acceptsNull,
 	defaultMistake,
 	fieldOf,
-	isEmpty,
 	isMadeAtEachCall,
 	outlineOf,
 	referencesIn,
@@ -18,6 +18,7 @@ import {
 	type Field
 } from './field.ts';
 import { readIssues } from './check.ts';
+import { pathsAt, pathsOf, textsOf, type TextsOf } from './languages.ts';
 import type { FieldOf, Label, RecordOf, RecordSchema } from './record.ts';
 import { checkCarries, type Carries, type Command, type Right } from './right.ts';
 import type { Shape } from './shape.ts';
@@ -48,15 +49,17 @@ type GivenFor<C extends Command, S> = {
 };
 
 type AskedName<C extends Command, G> = Exclude<InputName<C>, keyof G>;
-type GroupIn<T> = T extends { readonly fields: Schema.Struct.Fields }
-	? T
-	: T extends { readonly schema: infer Inner }
-		? GroupIn<Inner>
-		: T extends { readonly members: readonly [infer Only, ...infer Others] }
-			? Others[number] extends Schema.Null | Schema.Undefined
-				? GroupIn<Only>
+type GroupIn<T> = [TextsOf<T>] extends [never]
+	? T extends { readonly fields: Schema.Struct.Fields }
+		? T
+		: T extends { readonly schema: infer Inner }
+			? GroupIn<Inner>
+			: T extends { readonly members: readonly [infer Only, ...infer Others] }
+				? Others[number] extends Schema.Null | Schema.Undefined
+					? GroupIn<Only>
+					: never
 				: never
-			: never;
+	: never;
 type GroupName<C extends Command, G> = {
 	[K in AskedName<C, G>]: [GroupIn<C['fields'][K]>] extends [never] ? never : K;
 }[AskedName<C, G>];
@@ -70,6 +73,16 @@ export type Asked<C extends Command, G> = Partial<
 		([GroupName<C, G>] extends [never] ? unknown : Grouped<C, G>)
 >;
 type AskedField<C extends Command, G> = Extract<keyof Asked<C, G>, string>;
+type PathIn<Fields> = {
+	[F in keyof Fields]: `${F & string}.${keyof TextsOf<Fields[F]> & string}`;
+}[keyof Fields];
+type AskedText<C extends Command, G> =
+	| PathIn<Pick<C['fields'], AskedName<C, G>>>
+	| {
+			[K in GroupName<C, G>]: GroupIn<C['fields'][K]> extends { readonly fields: infer Fields }
+				? PathIn<Fields>
+				: never;
+	  }[GroupName<C, G>];
 
 interface Rejected {
 	readonly _tag: string;
@@ -150,7 +163,7 @@ interface ActionOptions<
 	readonly refusals?: {
 		readonly [Tag in C['rejects'][number]['Type']['_tag']]?: Refusal<
 			Extract<RejectionOf<C>, { readonly _tag: Tag }>,
-			AskedField<C, G>,
+			AskedField<C, G> | AskedText<C, G>,
 			S,
 			Asked<C, G>,
 			ValuesOf<C, keyof G>
@@ -256,7 +269,9 @@ interface Holding extends Schema.Constraint {
 	readonly members?: readonly Schema.Constraint[];
 }
 
-const groupIn = ({ fields, schema, members = [] }: Holding): Schema.Struct.Fields | undefined => {
+const groupIn = (holding: Holding): Schema.Struct.Fields | undefined => {
+	if (textsOf(holding).length > 0) return undefined;
+	const { fields, schema, members = [] } = holding;
 	const [only, ...others] = schema ? [schema] : members.filter(({ ast }) => !isEmpty(ast));
 	return fields ?? (only && others.length === 0 ? groupIn(only) : undefined);
 };
@@ -345,7 +360,7 @@ export const inputOutlinesOf = (action: AnyAction, record: RecordSchema) =>
 	askedFields(action).map(([id, schema]) => outlineOf(id, ...schemasOf(id, schema, record)));
 
 export const checkAction = memoize((action: AnyAction) => {
-	const { command, right } = action;
+	const { command, right, on } = action;
 	checkCarries(command, right);
 	const inputs = askedFields(action);
 	const twice = repeatedIn(inputs.map(([id]) => id));
@@ -359,12 +374,22 @@ export const checkAction = memoize((action: AnyAction) => {
 		refuse(
 			`The input ${made} of ${command.tag} has a default that is made at each call, and a form would send it empty. Use Effect.succeed for a fixed value, or Schema.optionalKey and make the value in decide`
 		);
+	const [whole] = inputs.flatMap(([id, schema]) => {
+		const isStored = textsOf(on?.fields[id]).length > 0;
+		const isWhole = textsOf(schema).some(({ schema }) => !SchemaAST.isOptional(schema.ast));
+		return isStored && isWhole ? [id] : [];
+	});
+	if (whole)
+		refuse(
+			`${command.tag} takes ${whole} in every language at once, so a change in one language would overwrite the others. Make its inputs with Admin.changesOf`
+		);
 	return action;
 });
 
 export interface Input extends Field {
 	readonly mayBeLeftOut: boolean;
 	readonly group: { readonly id: string; readonly mayBeLeftOut: boolean } | undefined;
+	readonly texts: readonly Input[];
 }
 
 const isMadeOnSave = (schema: Schema.Constraint | undefined) =>
@@ -378,12 +403,22 @@ const describeInputs = (action: AnyAction, record: RecordSchema): readonly Input
 		group?: Input['group']
 	): Input => {
 		const asked = fieldOf(id, ...schemasOf(id, schema, record));
+		const mayBeLeftOut = SchemaAST.isOptional(schema.ast);
+		const isOptional = ({ optional, initial }: Field) =>
+			optional || (mayLack && initial === undefined);
 		return {
 			...asked,
 			madeOnSave: action.on === undefined && mayLack && isMadeOnSave(record.fields[id]),
-			optional: asked.optional || (mayLack && asked.initial === undefined),
-			mayBeLeftOut: SchemaAST.isOptional(schema.ast),
-			group
+			optional: isOptional(asked),
+			mayBeLeftOut,
+			group,
+			texts: asked.texts.map((text) => ({
+				...text,
+				optional: isOptional(text),
+				mayBeLeftOut: SchemaAST.isOptional(text.schema.ast),
+				group: group ?? (mayBeLeftOut ? { id, mayBeLeftOut } : undefined),
+				texts: []
+			}))
 		};
 	};
 	return askedOf(action).flatMap(([id, schema]) => {
@@ -449,13 +484,17 @@ export const inputOf = <A extends AnyAction>(
 export const refusedInputs = (action: AnyAction, { issue }: Schema.SchemaError) => {
 	const asked = new Map(askedOf(action));
 	const refused = readIssues(issue).issues.flatMap(({ path = [], message }) => {
-		const [id = '', inner = ''] = path.map((step) =>
+		const [id = '', ...within] = path.map((step) =>
 			String(typeof step === 'object' ? step.key : step)
 		);
 		const schema = asked.get(id);
 		const group = schema && groupIn(schema);
-		const inputs = !group ? (schema ? [id] : []) : inner in group ? [inner] : Object.keys(group);
-		return inputs.map((input) => ({ input, message: message || undefined }));
+		const [field = '', code = ''] = group ? within : [id, ...within];
+		const fields = group ?? (schema ? { [id]: schema } : {});
+		const refused = field in fields ? [field] : Object.keys(fields);
+		return refused
+			.flatMap((each) => pathsAt(fields, [each, code]))
+			.map((input) => ({ input, message: message || undefined }));
 	});
 	return refused.filter(
 		({ input }, index) => refused.findIndex((each) => each.input === input) === index
@@ -464,7 +503,10 @@ export const refusedInputs = (action: AnyAction, { issue }: Schema.SchemaError) 
 
 const refusedAt = (action: AnyAction, rejection: Rejected) => {
 	const at = action.refusals[rejection._tag]?.at ?? [];
-	return typeof at === 'function' ? at(rejection as never) : at;
+	const fields = Object.fromEntries(askedFields(action));
+	return (typeof at === 'function' ? at(rejection as never) : at).flatMap((input) =>
+		pathsOf(input, fields[input])
+	);
 };
 
 export const refusalText = (action: AnyAction, rejection: Rejected, about: Partial<About> = {}) => {

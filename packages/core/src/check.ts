@@ -1,16 +1,18 @@
+import * as Equal from 'effect/Equal';
 import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
 import * as SchemaIssue from 'effect/SchemaIssue';
+import { pathsAt } from './languages.ts';
 
 type Filter = Extract<SchemaAST.Checks[number], { readonly _tag: 'Filter' }>;
 
 export interface RecordChecks {
-	readonly fields: readonly string[];
+	readonly fields: Schema.Struct.Fields;
 	readonly filters: readonly Filter[];
 }
 
-export const NO_CHECKS: RecordChecks = { fields: [], filters: [] };
+export const NO_CHECKS: RecordChecks = { fields: {}, filters: [] };
 
 type Values = Readonly<Record<string, unknown>>;
 
@@ -48,11 +50,11 @@ const checksIn = (ast: SchemaAST.AST): readonly Filter[] => [
 
 interface Checked {
 	readonly ast: SchemaAST.AST;
-	readonly fields: object;
+	readonly fields: Schema.Struct.Fields;
 }
 
 export const checksOf = ({ ast, fields }: Checked): RecordChecks => ({
-	fields: Object.keys(fields),
+	fields,
 	filters: checksIn(ast)
 });
 
@@ -101,16 +103,17 @@ const answerOf = (
 	}
 };
 
-const problemsIn = ({ issue }: Schema.SchemaError, fields: readonly string[]) => {
+const problemsIn = ({ issue }: Schema.SchemaError, fields: Schema.Struct.Fields) => {
 	const issues = readIssues(issue).issues.map(({ path = [], message }) => ({
-		at: path.slice(0, 1).map((step) => String(typeof step === 'object' ? step.key : step)),
+		at: pathsAt(
+			fields,
+			path.map((step) => String(typeof step === 'object' ? step.key : step))
+		),
 		text: message || NO_REASON
 	}));
 	return [...new Set(issues.map(({ text }) => text))].map((text) => ({
 		text,
-		at: issues
-			.flatMap((issue) => (issue.text === text ? issue.at : []))
-			.filter((name) => fields.includes(name))
+		at: issues.flatMap((issue) => (issue.text === text ? issue.at : []))
 	}));
 };
 
@@ -120,17 +123,19 @@ export const unfitIn = (
 	stored: Values | null = null,
 	knows: (field: string) => boolean = () => true
 ): readonly Unfit[] => {
+	const names = Object.keys(fields);
 	const values = Object.fromEntries(
-		fields.flatMap((field) => (field in record ? [[field, record[field]]] : []))
+		names.flatMap((field) => (field in record ? [[field, record[field]]] : []))
 	);
 	const found: Unfit[] = [];
 	let isBroken = false;
 	for (const filter of filters) {
-		const asked = answerOf(filter, values, fields, knows, isBroken);
+		const asked = answerOf(filter, values, names, knows, isBroken);
 		if (asked && Result.isSuccess(asked.answer)) continue;
 		if (asked && Result.isFailure(asked.answer)) {
 			const { reads, answer } = asked;
-			const isOld = stored !== null && reads.every((field) => values[field] === stored[field]);
+			const isOld =
+				stored !== null && reads.every((field) => Equal.equals(values[field], stored[field]));
 			if (!isOld) {
 				found.push(...problemsIn(answer.failure, fields).map((each) => ({ ...each, reads })));
 				if (filter.aborted) break;

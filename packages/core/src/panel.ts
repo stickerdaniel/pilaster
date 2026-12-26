@@ -1,5 +1,6 @@
-import type { AnyAction } from './action.ts';
+import { inputOutlinesOf, type AnyAction } from './action.ts';
 import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
+import { languagesOf, type Language } from './languages.ts';
 import { actionsOf, checkLists, checkResource, type AnyResource } from './resource.ts';
 import type { Command } from './right.ts';
 import type { Shape } from './shape.ts';
@@ -36,6 +37,25 @@ interface PanelClass<Name extends string, Rs extends readonly AnyResource[]> ext
 	readonly resources: Rs;
 }
 
+const checkLanguages = (resources: readonly AnyResource[]) => {
+	const known = new Map<readonly Language[], string>();
+	for (const resource of resources) {
+		const { resourceName, schema } = resource;
+		const inputs = actionsOf(resource).flatMap((action) =>
+			inputOutlinesOf(action, schema).map(({ id, schema }) => [id, schema] as const)
+		);
+		for (const [field, text] of [...Object.entries(schema.fields), ...inputs]) {
+			const languages = languagesOf(text);
+			if (languages && !known.has(languages)) known.set(languages, `${resourceName}.${field}`);
+		}
+	}
+	const [first, second] = known.values();
+	if (second)
+		refuse(
+			`${first} and ${second} take their languages from two lists. Call Admin.Languages once, and use it for every text`
+		);
+};
+
 const checkPanel = ({ panelName, resources, leftOut }: AnyPanel, { commands }: Served) => {
 	for (const resource of resources) {
 		if (resource.kind !== 'Resource')
@@ -47,6 +67,7 @@ const checkPanel = ({ panelName, resources, leftOut }: AnyPanel, { commands }: S
 	}
 	const twice = repeatedIn(resources.map(({ resourceName }) => resourceName));
 	if (twice) refuse(`Two resources are named ${twice}`);
+	checkLanguages(resources);
 	const actions = resources.flatMap(actionsOf);
 	const unserved = actions.find(({ command }) => !commands.includes(command));
 	if (unserved)
