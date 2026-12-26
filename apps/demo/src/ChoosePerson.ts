@@ -20,9 +20,13 @@ export const ROLES = {
 	office: { name: 'Office', text: 'Sees every booking, room and repair, and can create them.' },
 	reception: {
 		name: 'Reception',
-		text: 'Sees every booking and room, but no prices, no internal repairs, and changes no room.'
+		text: 'Sees every booking and room, but no prices and no internal repairs. Requests bookings, and changes none.'
 	},
-	member: { name: 'Member', text: 'Sees their own bookings, creates none.' }
+	member: { name: 'Member', text: 'Sees and changes their own bookings, creates none.' },
+	porter: {
+		name: 'Porter',
+		text: 'Opens the booking of a room with an intercom from its link. Sees no list.'
+	}
 };
 
 const personField = bindField<string>(fieldTypes, fieldOf('person', Booking.fields.personId));

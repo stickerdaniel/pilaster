@@ -4,8 +4,8 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import { availableAlone, availableOn } from '#repo/core';
 import { historyOf, type Selection, type Table } from '#repo/source-domain';
-import { CurrentPerson, holds, sees } from './acting.ts';
-import { BookingDetail, type Booking } from './booking.ts';
+import { CurrentPerson, holds, MayOpenRooms, sees } from './acting.ts';
+import { BookingDetail, BookingHidden, type Booking } from './booking.ts';
 import { Bookings } from './bookings/Bookings.ts';
 import {
 	BookingActions,
@@ -64,6 +64,12 @@ const editedIn = ({ roomId, personId, teamId, start, end, code, reason }: Bookin
 	end,
 	code,
 	reason
+});
+
+const sightOf = Effect.fn(function* ({ rooms }: Tables['Service'], asker: Asker) {
+	const doors = asker.role === 'porter' ? yield* rooms.all({ where: { icom: true } }) : [];
+	const withIntercom = new Set(doors.map(({ id }) => id));
+	return (booking: Booking | null) => sees(asker, booking, withIntercom);
 });
 
 const inSightOf = (asker: Asker) => (sees(asker, null) ? {} : { personId: asker.id });
@@ -143,6 +149,16 @@ const pageSizes = { take: { default: 25, max: 100 } };
 const byName = (a: { readonly name: string }, b: { readonly name: string }) =>
 	a.name < b.name ? -1 : 1;
 
+export const BookingDetailLive = BookingDetail.toLayer(
+	Effect.map(Tables, (tables) =>
+		Effect.fn(function* ({ mode }, known) {
+			const inSight = yield* sightOf(tables, yield* CurrentPerson);
+			if (!['get', 'watch'].includes(mode) || !inSight(known?.booking ?? null))
+				return yield* new BookingHidden();
+		})
+	)
+);
+
 export const QueriesLive = Layer.mergeAll(
 	BookingList.toLayer(readList, pageSizes),
 	BookingPage.toLayer(readBookingPage),
@@ -177,7 +193,8 @@ export const QueriesLive = Layer.mergeAll(
 				const entries = inOrder(log);
 				const [latest] = entries;
 				const asker = yield* CurrentPerson;
-				if (!latest || !sees(asker, latest.event.booking)) return null;
+				const inSight = yield* sightOf(tables, asker);
+				if (!latest || !inSight(latest.event.booking)) return null;
 				const namesOf = yield* namesFor(
 					tables,
 					entries.map(({ event }) => event.booking)
@@ -191,7 +208,7 @@ export const QueriesLive = Layer.mergeAll(
 					}),
 					removed: latest.event._tag === 'BookingRemoved',
 					history: historyOf(entries, {
-						sees: ({ booking }) => sees(asker, booking),
+						sees: ({ booking }) => inSight(booking),
 						valuesOf: ({ booking }) => editedIn(booking),
 						nameIn: ({ booking }, field) => {
 							const { room, person, team } = namesOf(booking);
@@ -211,9 +228,12 @@ export const QueriesLive = Layer.mergeAll(
 	BookingOptions.toLayer(
 		Effect.map(Tables, ({ rooms, persons, teams }) =>
 			Effect.fn(function* () {
-				const { personId } = inSightOf(yield* CurrentPerson);
+				const asker = yield* CurrentPerson;
+				const { personId } = inSightOf(asker);
 				const known = yield* teams.all({ where: {} });
-				const open = yield* rooms.all({ where: { status: 'open' } });
+				const open = holds(asker)(MayOpenRooms)
+					? yield* rooms.all({ where: { status: 'open' } })
+					: [];
 				const seen = yield* persons.all({ where: { id: personId } });
 				return {
 					rooms: open.toSorted(byName).map(({ id, name }) => ({ id, name })),

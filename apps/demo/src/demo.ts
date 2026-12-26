@@ -10,7 +10,6 @@ import {
 	BookingConfirmed,
 	BookingDeclined,
 	BookingDetail,
-	BookingDetailLive,
 	BookingEdit,
 	BookingSubmission,
 	BookingSubmitted,
@@ -42,7 +41,7 @@ import {
 	BookingPageWithoutWait,
 	BookingRecord
 } from './queries.ts';
-import { QueriesLive } from './queries-live.ts';
+import { BookingDetailLive, QueriesLive } from './queries-live.ts';
 import {
 	BookingIndex,
 	BookingIndexGate,

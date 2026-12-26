@@ -31,6 +31,21 @@ export class MayCreate extends RpcMiddleware.Service<MayCreate, { requires: Curr
 	{ error: NotAllowed }
 ) {}
 
+export class MayListBookings extends RpcMiddleware.Service<
+	MayListBookings,
+	{ requires: CurrentPerson }
+>()('Demo/MayListBookings', { error: NotAllowed }) {}
+
+export class MayChangeBookings extends RpcMiddleware.Service<
+	MayChangeBookings,
+	{ requires: CurrentPerson }
+>()('Demo/MayChangeBookings', { error: NotAllowed }) {}
+
+export class MayManageBookings extends RpcMiddleware.Service<
+	MayManageBookings,
+	{ requires: CurrentPerson }
+>()('Demo/MayManageBookings', { error: NotAllowed }) {}
+
 export class MayOpenRooms extends RpcMiddleware.Service<
 	MayOpenRooms,
 	{ requires: CurrentPerson }
@@ -42,15 +57,35 @@ export class MayChangeRooms extends RpcMiddleware.Service<
 >()('Demo/MayChangeRooms', { error: NotAllowed }) {}
 
 const RIGHTS: Readonly<Record<Current['role'], readonly Right[]>> = {
-	office: [ActingPerson, MayCreate, MayOpenRooms, MayChangeRooms],
-	reception: [ActingPerson, MayCreate, MayOpenRooms],
-	member: [ActingPerson]
+	office: [
+		ActingPerson,
+		MayListBookings,
+		MayCreate,
+		MayChangeBookings,
+		MayManageBookings,
+		MayOpenRooms,
+		MayChangeRooms
+	],
+	reception: [ActingPerson, MayListBookings, MayCreate, MayOpenRooms],
+	member: [ActingPerson, MayListBookings, MayChangeBookings],
+	porter: [ActingPerson]
 };
 
 export const holds = (person: Current) => (right: Right) => RIGHTS[person.role].includes(right);
 
-export const sees = (person: Current, booking: { readonly personId: string } | null) =>
-	person.role !== 'member' || booking?.personId === person.id;
+interface Seen {
+	readonly personId: string;
+	readonly roomId: string;
+}
+
+export const sees = (
+	{ id, role }: Current,
+	booking: Seen | null,
+	withIntercom: ReadonlySet<string> = new Set()
+) => {
+	if (role === 'porter') return booking !== null && withIntercom.has(booking.roomId);
+	return role !== 'member' || booking?.personId === id;
+};
 
 export const acting = Effect.map(CurrentPerson, ({ id, name }) => ({ id, name }));
 

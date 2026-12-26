@@ -5,7 +5,15 @@ import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import { refersTo } from '#repo/core';
 import { ReferenceRefused } from '#repo/source-domain';
-import { acting, ActingPerson, CurrentPerson, MayCreate, sees } from './acting.ts';
+import {
+	acting,
+	ActingPerson,
+	CurrentPerson,
+	MayChangeBookings,
+	MayCreate,
+	MayManageBookings,
+	sees
+} from './acting.ts';
 import { Actor, Person, Room, Team } from './directory.ts';
 import { Records } from './records.ts';
 import { RoomRecord } from './room.ts';
@@ -160,7 +168,7 @@ export class SubmitBooking extends Domain.Command('SubmitBooking', {
 }) {}
 
 export class ChangeBooking extends Domain.Command('ChangeBooking', {
-	middleware: [ActingPerson],
+	middleware: [ActingPerson, MayChangeBookings],
 	input: {
 		...address,
 		revision: Schema.Int,
@@ -181,14 +189,14 @@ export class ChangeBooking extends Domain.Command('ChangeBooking', {
 }) {}
 
 export class ConfirmBooking extends Domain.Command('ConfirmBooking', {
-	middleware: [ActingPerson],
+	middleware: [ActingPerson, MayManageBookings],
 	input: address,
 	events: [BookingConfirmed],
 	rejects: [BookingMissing, BookingMoved, StatusRefused, RoomOccupied]
 }) {}
 
 export class DeclineBooking extends Domain.Command('DeclineBooking', {
-	middleware: [ActingPerson],
+	middleware: [ActingPerson, MayManageBookings],
 	input: {
 		...address,
 		message: Reason.check(Schema.isTrimmed(), Schema.isNonEmpty()).annotate({
@@ -201,7 +209,7 @@ export class DeclineBooking extends Domain.Command('DeclineBooking', {
 }) {}
 
 export class FinishBooking extends Domain.Command('FinishBooking', {
-	middleware: [ActingPerson],
+	middleware: [ActingPerson, MayManageBookings],
 	input: address,
 	events: [BookingFinished],
 	rejects: [BookingMissing, BookingMoved, StatusRefused, NotStarted, AlreadyOver],
@@ -209,14 +217,14 @@ export class FinishBooking extends Domain.Command('FinishBooking', {
 }) {}
 
 export class CancelBooking extends Domain.Command('CancelBooking', {
-	middleware: [ActingPerson],
+	middleware: [ActingPerson, MayChangeBookings],
 	input: address,
 	events: [BookingCanceled],
 	rejects: [BookingMissing, BookingMoved, StatusRefused]
 }) {}
 
 export class RemoveBooking extends Domain.Command('RemoveBooking', {
-	middleware: [ActingPerson],
+	middleware: [ActingPerson, MayChangeBookings],
 	input: address,
 	events: [BookingRemoved],
 	rejects: [BookingMissing, BookingMoved]
@@ -474,7 +482,7 @@ export class BookingEdit extends Domain.Decision(ChangeBooking, {
 	})
 }) {}
 
-class BookingHidden extends Domain.Rejection('BookingHidden') {}
+export class BookingHidden extends Domain.Rejection('BookingHidden') {}
 
 export class BookingDetail extends Domain.View('BookingDetail', {
 	from: [RoomCalendar],
@@ -491,13 +499,3 @@ export class BookingDetail extends Domain.View('BookingDetail', {
 				: { booking, removed: _tag === 'BookingRemoved' }
 	}
 }) {}
-
-export const BookingDetailLive = BookingDetail.toLayer(
-	Effect.succeed(
-		Effect.fn(function* ({ mode }, known) {
-			const booking = known?.booking ?? null;
-			if (!['get', 'watch'].includes(mode) || !sees(yield* CurrentPerson, booking))
-				return yield* new BookingHidden();
-		})
-	)
-);

@@ -321,23 +321,18 @@ const giveAway = (client: Effect.Success<ReturnType<typeof startDemo>>['client']
 	});
 };
 
-test.each(
-	RETURNS.flatMap((each) => [
-		{ ...each, action: 'Edit', label: 'Reason (optional)', submit: 'Save' },
-		{ ...each, action: 'Decline', label: 'Reason', submit: 'Decline booking' }
-	])
-)(
-	'a booking given to another person leaves $action with its input open, after $after',
-	({ ends, action, label, submit }) =>
+test.each(RETURNS)(
+	'a booking given to another person leaves Edit with its input open, after $after',
+	({ ends }) =>
 		run(
 			Effect.gen(function* () {
 				const { url, client, endSessionsOf } = yield* startDemo(some);
 				const { id, personId } = requested;
 				const session = yield* visit(url, { person: personId, url: `/bookings/${id}` });
 				yield* session.answered;
-				yield* session.click(button(action));
+				yield* session.click(button('Edit'));
 				yield* session.answered;
-				const typed = HtmlLocator.label(label);
+				const typed = HtmlLocator.label('Reason (optional)');
 				yield* session.type(typed, 'Pitch rehearsal');
 				yield* giveAway(client);
 				if (ends) yield* endSessionsOf(personId);
@@ -347,7 +342,7 @@ test.each(
 				yield* session.expect(Locator.text('Booking not found')).toExist();
 				yield* session.expect(typed).toHaveValue('Pitch rehearsal');
 
-				yield* session.click(button(submit));
+				yield* session.click(button('Save'));
 				yield* session.answered;
 				yield* session
 					.expect(HtmlLocator.role('alert'))

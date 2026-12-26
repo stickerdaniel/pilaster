@@ -6,8 +6,11 @@ import {
 	ActingPerson,
 	CurrentPerson,
 	holds,
+	MayChangeBookings,
 	MayChangeRooms,
 	MayCreate,
+	MayListBookings,
+	MayManageBookings,
 	MayOpenRooms,
 	NotAllowed,
 	SESSION,
@@ -54,7 +57,10 @@ const guarded = <A, E, R>(right: Right, effect: Effect.Effect<A, E, R>) =>
 
 export const GuardsLive = Layer.mergeAll(
 	ActingPersonLive,
+	Layer.succeed(MayListBookings, (effect) => guarded(MayListBookings, effect)),
 	Layer.succeed(MayCreate, (effect) => guarded(MayCreate, effect)),
+	Layer.succeed(MayChangeBookings, (effect) => guarded(MayChangeBookings, effect)),
+	Layer.succeed(MayManageBookings, (effect) => guarded(MayManageBookings, effect)),
 	Layer.succeed(MayOpenRooms, (effect) => guarded(MayOpenRooms, effect)),
 	Layer.succeed(MayChangeRooms, (effect) => guarded(MayChangeRooms, effect))
 );
