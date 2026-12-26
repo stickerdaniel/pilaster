@@ -17,6 +17,7 @@ const Shown = Schema.Struct({
 	id: Name,
 	title: Schema.String,
 	kind: Name,
+	languages: Schema.optionalKey(Names),
 	placement: Schema.String,
 	access: Access,
 	optional: Schema.Boolean,
@@ -114,7 +115,7 @@ export const screenOf = <R extends AnyResource>(
 	const read = (id: string) => fieldOf(id, resource.schema.fields[id] ?? Schema.Never);
 
 	const show = (field: Field, placement: string, open: boolean) => {
-		const { id, title, kind, relation } = field;
+		const { id, title, kind, relation, texts } = field;
 		const access = accessAfter(
 			resource,
 			id,
@@ -129,6 +130,9 @@ export const screenOf = <R extends AnyResource>(
 						id,
 						title,
 						kind,
+						...(texts.length > 0 && {
+							languages: texts.flatMap(({ language }) => language?.code ?? [])
+						}),
 						placement,
 						access: open ? access : ('readOnly' as const),
 						optional: open && field.optional,

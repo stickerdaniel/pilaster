@@ -23,6 +23,27 @@ const serve = async (bookings: FixtureSet, use: (demo: Demo) => Promise<void>) =
 	await Effect.runPromise(Scope.close(scope, Exit.void));
 };
 
+const signIn = (page: Page, person = '1') =>
+	page.addInitScript(
+		(session) => {
+			if (sessionStorage.getItem('opened')) return;
+			sessionStorage.setItem('opened', 'once');
+			sessionStorage.setItem('session', session);
+		},
+		JSON.stringify({ person, token: tokenOf(person, crypto.randomUUID()) })
+	);
+
+const fileFor = (pathname: string, page = 'index.html') =>
+	join(DIST, pathname.startsWith('/assets/') ? pathname : page);
+
+export const openBoard = async (page: Page, path: string) => {
+	await signIn(page);
+	await page.route(`${ORIGIN}/**`, (route) =>
+		route.fulfill({ path: fileFor(new URL(route.request().url()).pathname, 'e2e/board.html') })
+	);
+	await page.goto(`${ORIGIN}${path}`);
+};
+
 export const open = async (
 	page: Page,
 	{ url }: Pick<Demo, 'url'>,
@@ -33,13 +54,7 @@ export const open = async (
 		readonly live?: boolean;
 	} = {}
 ) => {
-	const person = options.person ?? '1';
-	const session = JSON.stringify({ person, token: tokenOf(person, crypto.randomUUID()) });
-	await page.addInitScript((session) => {
-		if (sessionStorage.getItem('opened')) return;
-		sessionStorage.setItem('opened', 'once');
-		sessionStorage.setItem('session', session);
-	}, session);
+	await signIn(page, options.person);
 	const path = options.path ?? '/bookings';
 	const gate = Promise.withResolvers<void>();
 	if (options.live) {
@@ -58,9 +73,7 @@ export const open = async (
 			const response = await route.fetch({ url: `${url}/api/` }).catch(() => undefined);
 			return response ? route.fulfill({ response }) : route.abort('connectionrefused');
 		}
-		return route.fulfill({
-			path: join(DIST, pathname.startsWith('/assets/') ? pathname : 'index.html')
-		});
+		return route.fulfill({ path: fileFor(pathname) });
 	});
 	await page.goto(`${ORIGIN}${path}`);
 	return { answer: () => gate.resolve() };

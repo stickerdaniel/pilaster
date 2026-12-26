@@ -1,5 +1,6 @@
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
+import { Badge } from './badge.ts';
 import { Button } from './button.ts';
 
 export interface Remedy<Msg> {
@@ -18,7 +19,9 @@ interface Notes<Msg> {
 
 interface FieldOptions<Msg> extends Notes<Msg> {
 	readonly label: string;
+	readonly language?: string | undefined;
 	readonly optional?: boolean;
+	readonly missing?: boolean;
 	readonly left?: number | undefined;
 }
 
@@ -57,12 +60,16 @@ export const FieldNotes = <Msg>(
 				.children(remedy.label)
 	);
 
+export const MissingBadge = <Msg>(h: Html.H<Msg>) =>
+	Badge(h, { variant: 'warning' }).attr('data-slot', 'missing').children('Missing');
+
 export const Field = <Msg, R = never>(
 	h: Html.H<Msg>,
-	{ label, optional, left, ...notes }: FieldOptions<Msg>,
+	{ label, language, optional, missing, left, ...notes }: FieldOptions<Msg>,
 	...control: View.Children<Msg, R>
-) =>
-	h.div
+) => {
+	const about = [language, optional === true && 'optional'].filter(Boolean).join(', ');
+	return h.div
 		.class('relative flex min-w-0 flex-col gap-3')
 		.attr('data-slot', 'field')
 		.children(
@@ -72,17 +79,20 @@ export const Field = <Msg, R = never>(
 					.attrs({ id: labelOf(notes.id), for: notes.id })
 					.children(
 						label,
-						optional === true &&
-							h.span.class('font-normal text-muted-foreground').children(' (optional)')
+						about !== '' &&
+							h.span.class('font-normal text-muted-foreground').children(` (${about})`)
 					),
-				left !== undefined &&
-					h.span
-						.class('shrink-0 text-xs text-muted-foreground tabular-nums')
-						.id(leftOf(notes.id))
-						.children(
-							`${Math.abs(left)} ${Math.abs(left) === 1 ? 'character' : 'characters'} ${left < 0 ? 'too many' : 'left'}`
-						)
+				missing === true
+					? h.span.class('-my-1').id(leftOf(notes.id)).children(MissingBadge(h))
+					: left !== undefined &&
+							h.span
+								.class('shrink-0 text-xs text-muted-foreground tabular-nums')
+								.id(leftOf(notes.id))
+								.children(
+									`${Math.abs(left)} ${Math.abs(left) === 1 ? 'character' : 'characters'} ${left < 0 ? 'too many' : 'left'}`
+								)
 			),
 			...control,
 			FieldNotes(h, notes)
 		);
+};

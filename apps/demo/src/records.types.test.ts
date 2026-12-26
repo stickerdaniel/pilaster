@@ -2,6 +2,7 @@ import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import { beforeAll, describe, expect, test } from 'vitest';
+import * as Admin from '#repo/core';
 import {
 	FieldClosed,
 	RecordMissing,
@@ -425,6 +426,39 @@ test('an own command that takes a field with an access rule needs the rejection 
 
 	const twice = { name: Schema.String, changes: Schema.optionalKey(Named) };
 	expect(declared([RecordMissing, FieldClosed], twice)).toThrow('StampThing takes name twice');
+});
+
+test('an own command takes a text in several languages by language, or under another name', () => {
+	const Title = Admin.Languages({ en: 'English', de: 'German' }).text(Schema.String);
+	const schema = Schema.Struct({ ...Thing.fields, title: Title });
+	const declared = (input: object) => () =>
+		Records.Aggregate('Thing', {
+			schema,
+			right: MayOpenRooms,
+			commands: [
+				stamping(
+					{ input: { id: Schema.String, ...input } },
+					stamped('ThingStamped', snapshotOf(schema))
+				)
+			],
+			decide: rules
+		} as never);
+	for (const title of [Schema.String, Schema.Array(Schema.String), Schema.NullOr(Title)])
+		expect(declared({ title })).toThrow(
+			'StampThing takes title without its languages, so nobody can say which text a person changes. Make the input with Admin.changesOf, or give it another name'
+		);
+	expect(declared(Admin.changesOf({ title: Title }))).not.toThrow();
+	expect(declared({ changes: Schema.Struct(Admin.changesOf({ title: Title })) })).not.toThrow();
+	expect(declared({ english: Schema.String })).not.toThrow();
+});
+
+test('an aggregate refuses a check over all languages of a text', () => {
+	const Title = Admin.Languages({ en: 'English', de: 'German' }).text(Schema.String);
+	const title = Title.check(Schema.makeFilter(({ en, de }) => en !== de));
+	const schema = Schema.Struct({ ...Thing.fields, title });
+	expect(() => Records.Aggregate('Thing', { schema, right: MayOpenRooms })).toThrow(
+		'The field title has a check over all its languages, and a change has only some of them. Put the check on the schema of the record'
+	);
 });
 
 test('an own command that takes a reference needs the rejection for one that nobody offers', () => {

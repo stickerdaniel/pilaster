@@ -6,7 +6,7 @@ import * as Scope from 'effect/Scope';
 import { SqlClient } from 'effect/sql/SqlClient';
 import { CurrentTransformer } from 'effect/sql/Statement';
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import { refersTo, type RecordSchema } from '#repo/core';
+import { Languages, refersTo, type RecordSchema } from '#repo/core';
 import { layerPostgres } from './postgres.ts';
 import { RecordStore, type TableShape } from './store.ts';
 import { startPostgres } from './testing/postgres.ts';
@@ -94,6 +94,25 @@ test('a table made for other fields is neither read nor written, and says what d
 		expect(String(asked)).toMatch(/The table Parts .*lacks \[value\.cost.*has \[value\.price/);
 	}
 	expect(await run(old.all(everything))).toEqual([write(3, 1).row]);
+});
+
+test.each([
+	['another language', { en: 'English', de: 'German', fr: 'French' }, 'search.title.fr text'],
+	['another first language', { de: 'German', en: 'English' }, 'sort.title.de text']
+])('a table made before %s says so before it reads', async (_, languages, missing) => {
+	const { client } = await run(postgres.emptyDatabase);
+	const open = (names: Readonly<Record<string, string>>) =>
+		openTable(layerPostgres(Layer.fresh(client)), {
+			schema: Schema.Struct({ id: Schema.String, title: Languages(names).text(Schema.String) }),
+			sorts: ['title']
+		});
+	const row = { id: 'a', title: { en: 'Saw', de: 'Säge' } };
+	const old = await open({ en: 'English', de: 'German' });
+	await run(old.write([{ ...write(3, 1), row }]));
+	expect(await run(old.all(everything))).toEqual([row]);
+	const changed = await open(languages);
+	const asked = await run(Effect.exit(changed.all(everything)));
+	expect(String(asked)).toContain(`It lacks [${missing}]`);
 });
 
 test('a new sort on the same fields keeps the rows', async () => {

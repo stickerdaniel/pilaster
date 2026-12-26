@@ -6,7 +6,7 @@ import type { Rule } from './access.ts';
 import { NO_CHECKS, type RecordChecks } from './check.ts';
 import { checkAction, inputOutlinesOf, type AnyAction } from './action.ts';
 import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
-import { targetOf } from './field.ts';
+import { languagesMistake, targetOf } from './field.ts';
 import type { AnyMetric } from './metric.ts';
 import { singularOf, wordsOf } from './words.ts';
 import type { FieldOf, RecordOf, RecordSchema, ReferenceOf } from './record.ts';
@@ -317,6 +317,10 @@ export const checkResource = (resource: AnyResource) => {
 		refuse(
 			`Every sort of ${resourceName} has an access rule, so a person may be left without an order. Add a sort that everybody may see, such as id.`
 		);
+	for (const [field, text] of Object.entries(schema.fields)) {
+		const mistake = languagesMistake(text);
+		if (mistake) refuse(`The field ${field} of ${resourceName} ${mistake}`);
+	}
 	const unknown = Object.keys(reads).find((read) => !(read in NEEDS));
 	if (unknown) refuse(`A resource has no read named ${unknown}`);
 	for (const read of Struct.keys(NEEDS)) {

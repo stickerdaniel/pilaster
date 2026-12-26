@@ -33,9 +33,11 @@ const [office, manager, member, reception] = ['1', '2', '6', '10'].map(personWit
 const room = (id: string, name: string, differs: Partial<Room> = {}): Room => ({
 	id,
 	name,
+	title: { en: name, de: '' },
 	capacity: 8,
 	icom: false,
 	rate: 12,
+	description: { en: '', de: '' },
 	notes: '',
 	status: 'open',
 	...differs

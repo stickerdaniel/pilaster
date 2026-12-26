@@ -2,6 +2,7 @@ import * as Domain from '@alchemy.run/domain';
 import type { DecisionClass } from '@alchemy.run/domain/Decision';
 import type * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
+import * as Equal from 'effect/Equal';
 import { memoize } from 'effect/Function';
 import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
@@ -9,15 +10,20 @@ import * as Struct from 'effect/Struct';
 import {
 	checkCarries,
 	checksOf,
+	gathered,
 	hasDefault,
 	inputNamesOf,
 	inputValuesOf,
 	mayRead,
+	mergedInto,
+	pathsOf,
 	type Command,
 	refuse,
 	relationsIn,
 	repeatedIn,
+	spread,
 	strayReferenceIn,
+	strayTextIn,
 	takesUnread,
 	unfitIn,
 	type Mistake,
@@ -32,6 +38,7 @@ import {
 	inputsOf,
 	isSnapshotOf,
 	partOf,
+	type PartOf,
 	recordOf,
 	snapshotOf,
 	type Actor,
@@ -65,7 +72,7 @@ export interface Setup<Session extends Right, Person extends Actor> {
 type OwnCommand = Domain.Command.Any & { readonly Type: { readonly id: string } };
 
 type Answer<S extends RecordSchema, C extends OwnCommand> =
-	Partial<Omit<Recorded<S>['Type'], 'id' | 'revision'>> | C['rejects'][number]['Type'];
+	Omit<PartOf<Recorded<S>>, 'id' | 'revision'> | C['rejects'][number]['Type'];
 
 type DecideOne<S extends RecordSchema, C extends OwnCommand> = (
 	record: Recorded<S>['Type'],
@@ -104,6 +111,8 @@ const twiceMistake = (tag: string, field: string) =>
 	`${tag} takes ${field} twice, and it has an access rule. Take it once, and give the other input another name`;
 const strayMistake = (tag: string, input: string) =>
 	`${tag} takes a reference inside ${input}, where nobody checks it. Take it as an input of its own or in a plain Schema.Struct`;
+const textMistake = (tag: string, field: string) =>
+	`${tag} takes ${field} without its languages, so nobody can say which text a person changes. Make the input with Admin.changesOf, or give it another name`;
 const repeatedMistake = (tag: string, field: string) =>
 	`${tag} takes ${field} twice, and only one of the two is checked. Give one of them another name, with refersTo for its record`;
 const ruleMistake = <F extends string>(field: F) =>
@@ -218,10 +227,17 @@ type Decider = (
 
 type EventClass = new (snapshot: Snapshot) => object;
 
+const changedPaths = (fields: Schema.Struct.Fields, before: AnyRecord, after: AnyRecord) => {
+	const [former, latter] = [before, after].map((record) => spread(fields, record));
+	return Object.entries(fields)
+		.flatMap(([field, schema]) => pathsOf(field, schema))
+		.filter((path) => former?.[path] !== latter?.[path]);
+};
+
 const evolveWith =
-	(fields: readonly string[]) =>
+	(fields: Schema.Struct.Fields) =>
 	(held: Held | null, { record, by }: Snapshot): Held => {
-		const touched = held ? fields.filter((field) => held.record[field] !== record[field]) : [];
+		const touched = held ? changedPaths(fields, held.record, record) : [];
 		return {
 			record,
 			touched: [
@@ -267,6 +283,8 @@ const checkOwn = (
 	if (twice) refuse(twiceMistake(tag, twice));
 	const [ruled] = taken;
 	if (ruled !== undefined && !rejects.includes(FieldClosed)) refuse(closedMistake(tag, ruled));
+	const text = strayTextIn(command, schema);
+	if (text !== undefined) refuse(textMistake(tag, text));
 	const stray = strayReferenceIn(command, schema);
 	if (stray !== undefined) refuse(strayMistake(tag, stray));
 	const relations = relationsIn(command, schema);
@@ -302,6 +320,7 @@ const buildAggregate = <
 	const checks = checksOf(schema);
 	const changes = changesOf(schema);
 	const editable = Object.keys(changes);
+	const edits = Struct.pick(schema.fields, editable);
 	const reply = { record: Schema.NullOr(partOf(record)) };
 	const guarded = { schema: record, sees, access } as never;
 	const guard = guardOf({ schema, access } as never);
@@ -380,7 +399,7 @@ const buildAggregate = <
 
 	const next = ({ record }: Held, changed: object) => ({
 		...record,
-		...changed,
+		...mergedInto(schema.fields, record, changed),
 		revision: record.revision + 1
 	});
 
@@ -395,10 +414,17 @@ const buildAggregate = <
 		stored: AnyRecord | null = null,
 		sent: Readonly<Record<string, unknown>> = {}
 	) => {
-		const isOwn = (field: string) => field in sent && sent[field] === record[field];
+		const [own, all] = [sent, record].map((values) => ({
+			...values,
+			...spread(schema.fields, values)
+		})) as [typeof sent, typeof sent];
+		const isOwn = (field: string) => field in own && Equal.equals(own[field], all[field]);
 		const mayKnow = stored && !mayOpen(person) ? isOwn : () => true;
 		const withheld = [record, ...(stored ? [stored] : [])].flatMap((each) =>
-			withheldFrom(guarded, person, each)
+			withheldFrom(guarded, person, each).flatMap((field) => [
+				field,
+				...pathsOf(field, schema.fields[field])
+			])
 		);
 		const isSeen = (field: string) => mayKnow(field) && !withheld.includes(field);
 		const problems = unfitIn(checks, record, stored).map(({ at, text, reads }) => ({
@@ -423,7 +449,7 @@ const buildAggregate = <
 		const given = { ...untouched, ...Struct.pick(input, sent) };
 		const record = { ...given, id: input.id, revision: 1, archived: false };
 		const filled = sent.filter(
-			(field) => withDefault.includes(field) || given[field] !== untouched[field]
+			(field) => withDefault.includes(field) || !Equal.equals(given[field], untouched[field])
 		);
 		yield* guard.creates(person, given, filled);
 		yield* checkSight(person, record);
@@ -445,7 +471,7 @@ const buildAggregate = <
 		const edited = next(found, input.changes);
 		const sent = Object.keys(input.changes);
 		yield* guard.changes(person, found.record, edited, sent);
-		const fields = sent.filter((field) => input.changes[field] !== found.record[field]);
+		const fields = changedPaths(Struct.pick(edits, sent), found.record, edited);
 		const meanwhile = found.touched.filter(
 			({ field, revision }) => revision > input.revision && fields.includes(field)
 		);
@@ -495,18 +521,17 @@ const buildAggregate = <
 	): { readonly record: object | null } => {
 		if (!held || !event) return { record: null };
 		const { record, touched } = held;
+		if (event._tag === Created.tag)
+			return { record: Struct.omit(record as Readonly<Record<string, unknown>>, untold) };
 		const sent = touched.flatMap(({ field, revision }) =>
 			revision === record.revision ? [field] : []
 		);
-		return {
-			record:
-				event._tag === Created.tag
-					? Struct.omit(record as Readonly<Record<string, unknown>>, untold)
-					: Struct.pick(record as Readonly<Record<string, unknown>>, ['id', 'revision', ...sent])
-		};
+		const told = Struct.pick(spread(schema.fields, record), sent);
+		const { id, revision } = record;
+		return { record: { id, revision, ...gathered(edits, told) } };
 	};
 
-	const evolve = evolveWith(editable);
+	const evolve = evolveWith(edits);
 	const events = commands.flatMap(({ events }) => events);
 	const state = Schema.NullOr(
 		Schema.Struct({

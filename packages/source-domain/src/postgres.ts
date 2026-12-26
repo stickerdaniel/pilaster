@@ -7,7 +7,7 @@ import * as Layer from 'effect/Layer';
 import * as Schema from 'effect/Schema';
 import { SqlClient } from 'effect/sql/SqlClient';
 import type { Fragment, Statement } from 'effect/sql/Statement';
-import { referencesIn, refuse, type RecordSchema } from '#repo/core';
+import { pathsOf, referencesIn, refuse, type RecordSchema } from '#repo/core';
 import { kindOf } from './flat.ts';
 import {
 	cellOf,
@@ -20,7 +20,10 @@ import {
 } from './paging.ts';
 import { ordered, plain, storable, typeOf, filtersOn } from './postgres-where.ts';
 import {
+	kindIn,
 	RecordStore,
+	searchedIn,
+	sortedIn,
 	sortKindOf,
 	type Order,
 	type Selection,
@@ -49,15 +52,27 @@ const quoted = (name: string) => {
 
 const sortable = (value: Cell) => (typeof value === 'string' ? ordered(value) : value);
 
+type AnyRow = { readonly id: string };
+
 interface Column {
 	readonly name: string;
 	readonly type: string;
-	readonly valueIn: (row: { readonly id: string }) => unknown;
+	readonly valueIn: (row: AnyRow) => unknown;
 }
 
-const columnsOf = ({ fields }: RecordSchema): readonly Column[] =>
-	Object.entries(fields).flatMap(([field, schema]): readonly Column[] => {
+const sortNameOf = ({ fields }: RecordSchema, by: string) => {
+	const [first = by] = pathsOf(by, fields[by]);
+	return `sort.${first}`;
+};
+
+const searchPartsOf = ({ fields }: RecordSchema, field: string) =>
+	pathsOf(field, fields[field]).map((path) => ({ path, name: `search.${path}` }));
+
+const columnsOf = (record: RecordSchema): readonly Column[] => {
+	const { fields } = record;
+	return Object.entries(fields).flatMap(([field, schema]): readonly Column[] => {
 		const kind = kindOf(schema);
+		const sorted = kindIn(fields, field);
 		return [
 			{
 				name: `value.${field}`,
@@ -67,25 +82,26 @@ const columnsOf = ({ fields }: RecordSchema): readonly Column[] =>
 					return kind || value === null ? value : JSON.stringify(value);
 				}
 			},
-			{
-				name: `search.${field}`,
+			...searchPartsOf(record, field).map(({ path, name }) => ({
+				name,
 				type: 'text',
-				valueIn: (row) => storable(String(cellOf(row, field) ?? '').toLowerCase())
-			},
-			...(kind
+				valueIn: (row: AnyRow) => storable(searchedIn(fields, row, field)[path] ?? '')
+			})),
+			...(sorted
 				? [
 						{
-							name: `sort.${field}`,
-							type: typeOf(kind),
-							valueIn: (row: { readonly id: string }) =>
-								sortable(positionOf(cellOf(row, field), row.id).value)
+							name: sortNameOf(record, field),
+							type: typeOf(sorted),
+							valueIn: (row: AnyRow) =>
+								sortable(positionOf(sortedIn(fields, row, field), row.id).value)
 						}
 					]
 				: [])
 		];
 	});
+};
 
-type AnyRow = { readonly id: string };
+const UNCOMPRESSED_BYTES = 8160;
 
 const openTable = Effect.fnUntraced(function* (
 	sql: SqlClient,
@@ -111,7 +127,7 @@ const openTable = Effect.fnUntraced(function* (
 			${row} json,
 			${seen} jsonb NOT NULL,
 			${sql.csv(columns.map((column) => sql`${named(column.name)} ${typeIn(column.type)}`))}
-		)`;
+		) WITH (toast_tuple_target = ${raw(String(UNCOMPRESSED_BYTES))})`;
 		const found = yield* sql<{ readonly name: string; readonly type: string }>`
 			SELECT attname AS name, format_type(atttypid, atttypmod) AS type FROM pg_attribute
 			WHERE attrelid = to_regclass(${quoted(name)}) AND attnum > 0 AND NOT attisdropped`;
@@ -125,10 +141,10 @@ const openTable = Effect.fnUntraced(function* (
 			return yield* new TableUnfit({ table: name, missing, unknown });
 		const first = sorts.slice(0, 1);
 		const orders = [
-			...sorts.map((by) => ({ name: by, columns: [`sort.${by}`] })),
+			...sorts.map((by) => ({ name: by, columns: [sortNameOf(schema, by)] })),
 			...referencesIn(schema).map((field) => ({
 				name: [field, ...first].join(' '),
-				columns: [`value.${field}`, ...first.map((by) => `sort.${by}`)]
+				columns: [`value.${field}`, ...first.map((by) => sortNameOf(schema, by))]
 			}))
 		];
 		for (const { name: by, columns } of orders)
@@ -151,9 +167,9 @@ const openTable = Effect.fnUntraced(function* (
 			...(search
 				? [
 						some([
-							...search.fields.map(
-								(field) => sql`strpos(${named(`search.${field}`)}, ${storable(search.term)}) > 0`
-							),
+							...search.fields
+								.flatMap((field) => searchPartsOf(schema, field))
+								.map(({ name }) => sql`strpos(${named(name)}, ${storable(search.term)}) > 0`),
 							...Object.entries(search.refers).map(
 								([field, ids]) =>
 									sql`COALESCE(${named(`value.${field}`)}::text = ANY(${ids.map(storable)}::text[]), FALSE)`
@@ -184,7 +200,7 @@ const openTable = Effect.fnUntraced(function* (
 		const falling = descending !== backwards;
 		const direction = raw(falling ? 'DESC' : 'ASC');
 		const beyond = raw(`${falling ? '<' : '>'}${backwards ? '=' : ''}`);
-		const key = named(`sort.${by}`);
+		const key = named(sortNameOf(schema, by));
 		const type = raw(typeOf(sortKindOf(schema.fields, by)));
 		const part = (isEmpty: boolean, bound: Fragment) =>
 			sql`(SELECT ${row}, ${raw(String(isEmpty))} AS "empty", ${key} AS "key", ${id}
@@ -221,7 +237,7 @@ const openTable = Effect.fnUntraced(function* (
 		);
 
 	const cursorAt = ({ by }: Order, found: AnyRow | undefined) =>
-		found ? print(positionOf(cellOf(found, by), found.id)) : null;
+		found ? print(positionOf(sortedIn(schema.fields, found, by), found.id)) : null;
 
 	const write = ({ id: key, row: written, stream, seq }: Write<AnyRow>) => {
 		const cells = columns.map(({ name, type, valueIn }) => ({

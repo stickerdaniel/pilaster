@@ -1,7 +1,7 @@
 import * as Console from 'effect/Console';
 import * as Effect from 'effect/Effect';
 import { inputsOf, type AnyAction } from './action.ts';
-import { typeFor } from './field.ts';
+import { typeFor, type Field } from './field.ts';
 import type { Size } from './kind.ts';
 import type { AnyPanel } from './panel.ts';
 import type { AnyResource } from './resource.ts';
@@ -30,6 +30,11 @@ export const shapeOf = (declared: Declared): Shape => {
 const largest = (shapes: readonly Shape[]) =>
 	SHAPES.findLast((shape) => shapes.includes(shape)) ?? 'dialog';
 
+const sizeOf = (types: Sizes, field: Field): Size => {
+	const { size } = typeFor(types, field);
+	return size === 'short' && field.texts.length > 1 ? 'long' : size;
+};
+
 const formsOf = (panel: AnyPanel, resource: AnyResource, action: AnyAction, types: Sizes) => {
 	const pair = [resource.create, resource.update].filter((form) => form !== undefined);
 	const shared = pair.includes(action) ? pair : [action];
@@ -37,7 +42,7 @@ const formsOf = (panel: AnyPanel, resource: AnyResource, action: AnyAction, type
 	return (set.length > 0 ? set : shared).map((form) => {
 		const wanted = form.shape ?? panel.shape;
 		const declared = {
-			inputs: inputsOf(form, resource.schema).map((field) => typeFor(types, field).size),
+			inputs: inputsOf(form, resource.schema).map((field) => sizeOf(types, field)),
 			sections: Object.keys(form.sections).length
 		};
 		return { wanted, declared, shape: wanted === 'auto' ? shapeOf(declared) : wanted };

@@ -12,13 +12,16 @@ const Editor = Component.lazy('FormattedEditor', () =>
 
 const onOneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
 
+const shown: NonNullable<FieldType<string>['displayAll']> = (h, { id }, texts) =>
+	FormattedText(h, { key: `text-${id}`, props: { texts } });
+
 export const markdown: FieldType<string> = {
 	...text,
 	size: 'wide',
 	width: 260,
 	cell: (h, { value }) => ClippedText(h, plain(value)),
-	display: (h, { field, value }) =>
-		FormattedText(h, { key: `text-${field.id}`, props: { text: value } }),
+	display: (h, { field, value }) => shown(h, field, [{ text: value, language: undefined }]),
+	displayAll: shown,
 	text: ({ value }) => plain(value),
 	change: (...values) => {
 		const [before, after] = values.map(({ value }) => plain(value)) as [string, string];
@@ -26,13 +29,14 @@ export const markdown: FieldType<string> = {
 		return before === after ? [from, to] : [before, after];
 	},
 	input: (h, entered) => {
-		const { field, id, draft, readOnly, busy, autofocus, onChange } = entered;
+		const { field, id, lang, draft, readOnly, busy, autofocus, onChange } = entered;
 		const { options, invalid, describedBy } = controlOf(entered);
 		const still = (className: string) =>
 			h.div
 				.class(cn('formatted', TEXT, className))
 				.attrs({
 					id,
+					lang,
 					role: 'textbox',
 					tabindex: '0',
 					autofocus: autofocus ? '' : undefined,
@@ -44,15 +48,16 @@ export const markdown: FieldType<string> = {
 				})
 				.children(Formatted(h, draft));
 		if (readOnly) return Field(h, options, still(cn(BOX, LOCKED, busy && 'opacity-50')));
-		return h.div.class('min-w-0 md:mb-5').children(
+		return h.div.class('grid min-w-0 md:mb-5').children(
 			Field(
 				h,
 				options,
-				h.div.class('grid grid-cols-1 *:col-start-1 *:row-start-1').children(
+				h.div.class('grid grow grid-cols-1 *:col-start-1 *:row-start-1').children(
 					Editor(h, {
 						key: field.id,
 						props: {
 							id,
+							lang,
 							text: draft,
 							maxLength: field.maxLength,
 							busy,
@@ -68,7 +73,7 @@ export const markdown: FieldType<string> = {
 										readonly: busy,
 										invalid,
 										onUpdate: ({ value }) => onChange(value)
-									}).attrs({ id, 'aria-describedby': describedBy })
+									}).attrs({ id, lang, 'aria-describedby': describedBy })
 								: h.div.class(BOX).children(h.div.class(BAR), still(''))
 					})
 				)

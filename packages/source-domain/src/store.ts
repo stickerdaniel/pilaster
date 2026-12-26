@@ -3,10 +3,11 @@ import { matches } from '@alchemy.run/domain/Filter';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
+import * as Record from 'effect/Record';
 import * as Schedule from 'effect/Schedule';
-import { refuse, type RecordSchema } from '#repo/core';
+import { refuse, shownIn, spread, textsOf, type RecordSchema } from '#repo/core';
 import { kindOf } from './flat.ts';
-import { cellOf, pagesIn, type CursorRefused } from './paging.ts';
+import { cellOf, pagesIn, type Cell, type CursorRefused } from './paging.ts';
 
 export interface TableShape<S extends RecordSchema = RecordSchema> {
 	readonly name: string;
@@ -65,20 +66,35 @@ interface AnyRow {
 	readonly id: string;
 }
 
-const isFound = (row: AnyRow, { term, fields, refers }: NonNullable<Selection<AnyRow>['search']>) =>
+type Fields = RecordSchema['fields'];
+
+export const sortedIn = (fields: Fields, row: AnyRow, field: string): Cell => {
+	const languages = textsOf(fields[field]);
+	const value = cellOf(row, field);
+	return languages.length === 0 ? value : (shownIn(languages, value)?.text ?? null);
+};
+
+export const searchedIn = (fields: Fields, row: AnyRow, field: string) =>
+	Record.map(spread(fields, { [field]: cellOf(row, field) }), (text) =>
+		String(text ?? '').toLowerCase()
+	);
+
+const isFound = (
+	schema: Fields,
+	row: AnyRow,
+	{ term, fields, refers }: NonNullable<Selection<AnyRow>['search']>
+) =>
 	fields.some((field) =>
-		String(cellOf(row, field) ?? '')
-			.toLowerCase()
-			.includes(term)
+		Object.values(searchedIn(schema, row, field)).some((text) => text.includes(term))
 	) || Object.entries(refers).some(([field, ids]) => ids.includes(String(cellOf(row, field))));
 
-export const sortKindOf = (fields: RecordSchema['fields'], by: string) => {
-	const field = fields[by];
-	return (
-		(field && kindOf(field)) ??
-		refuse(`A list cannot be sorted by ${by}, because it holds no plain value`)
-	);
+export const kindIn = (fields: Fields, field: string) => {
+	const schema = fields[field];
+	return textsOf(schema).length > 0 ? 'string' : schema && kindOf(schema);
 };
+
+export const sortKindOf = (fields: Fields, by: string) =>
+	kindIn(fields, by) ?? refuse(`A list cannot be sorted by ${by}, because it holds no plain value`);
 
 const byId = (a: AnyRow, b: AnyRow) => (a.id < b.id ? -1 : 1);
 
@@ -86,10 +102,15 @@ const memoryTable = <Row extends AnyRow>({ fields }: RecordSchema): Table<Row> =
 	const kept = new Map<string, { row: Row | null; readonly seen: Map<string, number> }>();
 	const rowsIn = ({ where, search }: Selection<Row>) =>
 		[...kept.values()].flatMap(({ row }) =>
-			row && matches(where, row) && (!search || isFound(row, search)) ? [row] : []
+			row && matches(where, row) && (!search || isFound(fields, row, search)) ? [row] : []
 		);
 	const pages = (selection: Selection<Row>, { by, descending }: Order) =>
-		pagesIn(rowsIn(selection), (row) => cellOf(row, by), descending, sortKindOf(fields, by));
+		pagesIn(
+			rowsIn(selection),
+			(row) => sortedIn(fields, row, by),
+			descending,
+			sortKindOf(fields, by)
+		);
 	return {
 		write: (writes) =>
 			Effect.sync(() => {

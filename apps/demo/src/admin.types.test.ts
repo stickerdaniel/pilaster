@@ -378,6 +378,13 @@ export const action = Admin.Action('Move', {
 });
 `;
 
+const TEXTS = `const { text } = Admin.Languages({ en: 'English', de: 'German' });
+const Title = Schema.String;
+export const title = text(Title, {
+	de: Title.check(Schema.isMaxLength(40))
+});
+`;
+
 interface Case {
 	readonly name: string;
 	readonly valid: string;
@@ -758,6 +765,12 @@ const CASES: readonly Case[] = [
 		),
 		change: ['filterAs: { end:', 'filterAs: { start:'],
 		message: 'The field start has values to filter by and is no filter, so add it to filters'
+	},
+	{
+		name: 'a text in a language that the admin does not have',
+		valid: TEXTS,
+		change: ['	de: Title', '	fr: Title'],
+		message: 'The admin has no language fr. It has en'
 	}
 ];
 

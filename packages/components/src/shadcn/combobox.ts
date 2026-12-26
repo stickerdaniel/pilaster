@@ -21,6 +21,7 @@ const ComboboxEvents = UiSchema.TaggedEnum({
 const ComboboxItem = Schema.Struct({
 	value: Schema.String,
 	label: Schema.String,
+	lang: Schema.optional(Schema.String),
 	initials: Schema.optionalKey(Schema.String)
 });
 
@@ -94,14 +95,13 @@ export const Combobox = Html.component({
 							autofocus: h.props.autofocus ? '' : undefined
 						})
 						.children(
-							h.span
-								.class('flex min-w-0 flex-1 items-center gap-2')
-								.children(
-									avatar(chosen?.initials),
-									h.span
-										.class(chosen ? 'truncate' : 'truncate text-muted-foreground')
-										.children(chosen?.label ?? h.props.placeholder)
-								),
+							h.span.class('flex min-w-0 flex-1 items-center gap-2').children(
+								avatar(chosen?.initials),
+								h.span
+									.class(chosen ? 'truncate' : 'truncate text-muted-foreground')
+									.attr('lang', chosen?.lang)
+									.children(chosen?.label ?? h.props.placeholder)
+							),
 							Icon(h, ChevronsUpDownIcon, 'text-muted-foreground')
 						),
 					combobox
@@ -147,8 +147,10 @@ export const Combobox = Html.component({
 										)
 										.attr('aria-label', label)
 										.children(
-											combobox.items.map((item) =>
-												combobox
+											combobox.items.map((item) => {
+												const { initials, lang } =
+													items.find(({ value }) => value === item.value) ?? {};
+												return combobox
 													.item({
 														element: h.div.class(
 															'relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground'
@@ -157,16 +159,19 @@ export const Combobox = Html.component({
 													})
 													.attr('data-slot', 'combobox-item')
 													.children(
-														avatar(items.find(({ value }) => value === item.value)?.initials),
-														h.span.class('min-w-0 truncate').children(item.label),
+														avatar(initials),
+														h.span
+															.class('min-w-0 truncate')
+															.attr('lang', lang)
+															.children(item.label),
 														combobox
 															.itemIndicator({
 																element: h.span.class('absolute end-2 flex items-center'),
 																value: item.value
 															})
 															?.children(Icon(h, CheckIcon, 'size-4'))
-													)
-											)
+													);
+											})
 										)
 								)
 						)

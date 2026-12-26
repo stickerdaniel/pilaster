@@ -1,14 +1,19 @@
 import * as Effect from 'effect/Effect';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
-import { button, surface } from './app.ts';
-import { openBoard } from './board.ts';
+import { button, surface, visit } from './app.ts';
+import { buildBoard, OFFICE } from './board.ts';
 
 export const within = (locator: Parameters<typeof Locator.inside>[1]) =>
 	Locator.inside(surface, locator);
 export const input = (label: string) => within(HtmlLocator.label(label));
 export const picker = (name: string) => within(HtmlLocator.role('combobox', { name }));
 export const alert = within(HtmlLocator.role('alert'));
+
+export const openBoard = Effect.map(buildBoard, ({ views, ...board }) => ({
+	...board,
+	open: (url: string, person = OFFICE) => visit('', { url, person, views })
+}));
 
 export const openForms = Effect.gen(function* () {
 	const { client, open, sent } = yield* openBoard;

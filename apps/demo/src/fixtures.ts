@@ -12,6 +12,51 @@ const PAGE = 25;
 
 const ROOM_WORDS = ['Amber', 'Birch', 'Cobalt', 'Dune', 'Ember', 'Fjord', 'Grove', 'Heath'];
 const ROOM_KINDS = ['Studio', 'Workshop', 'Lounge', 'Lab'];
+const ROOM_TITLES = [
+	{ en: 'Photo studio', de: 'Fotostudio' },
+	{ en: 'Wood workshop', de: 'Holzwerkstatt' },
+	{ en: 'Quiet lounge', de: 'Ruhige Lounge' },
+	{ en: 'Test lab', de: 'Testlabor' }
+];
+const ROOM_DESCRIPTIONS = [
+	{
+		en: `## Light from the north
+
+The studio has a white backdrop and two lamps. **Leave the blinds open** when you go.
+
+- The lamps are in the grey cabinet
+- The backdrop rolls up with the crank on the left
+- Tripods stay in the room
+
+Read the [booking rules](https://northwharf.example/rules) before you bring guests. For a longer series, take the whole morning.
+
+### Afterwards
+
+Put the lamps back only when they are cold.`,
+		de: `## Licht von Norden
+
+Im Studio stehen eine weiße Leinwand und zwei Lampen. **Lasst die Jalousien offen**, wenn ihr geht.
+
+- Die Lampen liegen im grauen Schrank
+- Die Leinwand rollt ihr mit der Kurbel links auf
+- Stative bleiben im Raum
+
+Lest die [Buchungsregeln](https://northwharf.example/rules), bevor ihr Gäste mitbringt. Für eine längere Serie nehmt ihr den ganzen Vormittag.
+
+### Danach
+
+Räumt die Lampen erst weg, wenn sie kalt sind.`
+	},
+	{
+		en: 'Four benches and a band saw. The saw needs a **short briefing** at the reception.',
+		de: 'Vier Werkbänke und eine Bandsäge. Für die Säge gibt es eine **kurze Einweisung** am Empfang.'
+	},
+	{ en: '', de: '' },
+	{
+		en: 'Two fume hoods and a sink. Bring your own gloves.',
+		de: ''
+	}
+];
 const ROOM_TERM = 'Lantern';
 const ROOM_NOTES = [
 	'Projector and whiteboard. The key hangs at the reception.',
@@ -118,9 +163,11 @@ const rooms: readonly Room[] = [
 ].map((name, index) => ({
 	id: String(index + 1),
 	name,
+	title: { ...cycle(ROOM_TITLES, index), ...(index % 5 === 3 && { de: '' }) },
 	capacity: 4 + (index % 6) * 2,
 	icom: index % 7 === 0,
 	rate: index % 5 === 4 ? null : 6 + (index % 6) * 3,
+	description: cycle(ROOM_DESCRIPTIONS, index),
 	notes: cycle(ROOM_NOTES, index),
 	status: 'open'
 }));

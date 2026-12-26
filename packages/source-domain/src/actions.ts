@@ -1,3 +1,4 @@
+import type * as Schema from 'effect/Schema';
 import * as Admin from '#repo/core';
 import {
 	FieldClosed,
@@ -43,16 +44,22 @@ const LONG = 80;
 const shortened = (text: string) =>
 	text.length > LONG ? `${text.slice(0, LONG).trim()}...` : text;
 
-const changedText = ({ record, changes }: Conflict, { shown }: Admin.About) =>
-	changes
+const changedText = (
+	{ record, changes }: Conflict,
+	{ shown }: Admin.About,
+	fields: Schema.Struct.Fields
+) => {
+	const values = Admin.spread(fields, record);
+	return changes
 		.map(({ field, by = SOMEBODY }) => {
-			if (!(field in record)) return `${by} changed it.`;
-			const value = shown(field, (record as Readonly<Record<string, unknown>>)[field]);
+			if (!(field in values)) return `${by} changed it.`;
+			const value = shown(field, values[field]);
 			return value === '' ? `${by} emptied it.` : `${by} changed it to ${shortened(value)}.`;
 		})
 		.join(' ');
+};
 
-const refusalsFor = ({ one }: Admin.Noun): Refusals => ({
+const refusalsFor = ({ one }: Admin.Noun, fields: Schema.Struct.Fields): Refusals => ({
 	RecordExists: {
 		text: () => `Another ${one} has this ID already. Close this form and create the ${one} again.`
 	},
@@ -94,13 +101,17 @@ const refusalsFor = ({ one }: Admin.Noun): Refusals => ({
 		at: ({ changes }: Conflict) => changes.map(({ field }) => field),
 		text: (conflict: Conflict, about: Admin.About) =>
 			'revision' in conflict.record
-				? changedText(conflict, about)
-				: `${changedText(conflict, about)} Close this form and open the ${one} again.`
+				? changedText(conflict, about, fields)
+				: `${changedText(conflict, about, fields)} Close this form and open the ${one} again.`
 	}
 });
 
-const refusalsOf = ({ rejects }: Admin.Command, noun: Admin.Noun) => {
-	const texts = Object.entries(refusalsFor(noun));
+const refusalsOf = (
+	{ rejects }: Pick<Admin.Command, 'rejects'>,
+	noun: Admin.Noun,
+	fields: Schema.Struct.Fields = {}
+) => {
+	const texts = Object.entries(refusalsFor(noun, fields));
 	const named = rejects.map((rejection) => (rejection as unknown as { tag: string }).tag);
 	return Object.fromEntries(texts.filter(([tag]) => named.includes(tag)));
 };
@@ -163,7 +174,7 @@ const updateWith = <C extends Admin.Command, W extends Admin.Right, S extends Ad
 		when: WHILE_KEPT,
 		given: { id: 'id', revision: 'revision' },
 		saves,
-		refusals: refusalsOf(command, noun)
+		refusals: refusalsOf(command, noun, on.fields)
 	} as never);
 
 const archiveWith = <C extends Admin.Command, W extends Admin.Right, S extends Admin.RecordSchema>(

@@ -1,16 +1,51 @@
+import * as Schema from 'effect/Schema';
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { withArticle, type Field } from '#repo/core';
-import { cn, Field as FieldBox, Input, leftOf, noteOf, Select, Skeleton } from '#repo/components';
-import type { Entered } from './type.ts';
+import {
+	cn,
+	Field as FieldBox,
+	Input,
+	leftOf,
+	MissingBadge,
+	noteOf,
+	Select,
+	Skeleton
+} from '#repo/components';
+import type { Entered, TextIn } from './type.ts';
 
 export const TextSkeleton = <Msg>(h: Html.H<Msg>, share: string): View.Content<Msg> =>
 	h.div
 		.class('flex h-5 items-center')
 		.children(Skeleton(h, { class: 'h-4' }).style({ width: share }));
 
+export const Language = Schema.Struct({ code: Schema.String, name: Schema.String });
+
+export const Columns = <Msg>(
+	h: Html.H<Msg>,
+	texts: readonly TextIn[],
+	draw: (text: string, index: number) => View.Children<Msg, never>[number]
+) =>
+	h.div
+		.class(
+			'grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-x-6 gap-y-4 md:gap-y-3'
+		)
+		.children(
+			texts.map(({ language, text }, index) =>
+				h.div
+					.key(language?.code ?? '')
+					.class('min-w-0')
+					.children(
+						language && h.p.class('text-xs/5 text-muted-foreground').children(language.name),
+						language && text.trim() === ''
+							? MissingBadge(h)
+							: h.div.attr('lang', language?.code).children(draw(text, index))
+					)
+			)
+		);
+
 export const controlOf = <Msg>(entered: Entered<Msg>) => {
-	const { field, id, draft, readOnly, help, error, reserved, remedy } = entered;
+	const { field, missing, id, draft, readOnly, help, error, reserved, remedy } = entered;
 	const left =
 		readOnly || field.maxLength === undefined ? undefined : field.maxLength - draft.length;
 	const note = entered.describedBy ?? ((error ?? help) ? noteOf(id) : undefined);
@@ -18,7 +53,9 @@ export const controlOf = <Msg>(entered: Entered<Msg>) => {
 		options: {
 			id,
 			label: field.title,
+			language: field.language?.name,
 			optional: field.optional && !readOnly,
+			missing,
 			help,
 			error,
 			reserved,
@@ -27,7 +64,8 @@ export const controlOf = <Msg>(entered: Entered<Msg>) => {
 		},
 		invalid: entered.invalid === true || error !== undefined,
 		describedBy:
-			[note, left === undefined ? undefined : leftOf(id)].filter(Boolean).join(' ') || undefined
+			[note, missing || left !== undefined ? leftOf(id) : undefined].filter(Boolean).join(' ') ||
+			undefined
 	};
 };
 
@@ -42,7 +80,7 @@ export const LineInput = <Msg>(
 	entered: Entered<Msg>,
 	attrs: Readonly<Record<string, string>> = {}
 ) => {
-	const { field, id, draft, readOnly, busy, autofocus, onChange } = entered;
+	const { field, id, lang, draft, readOnly, busy, autofocus, onChange } = entered;
 	const { options, invalid, describedBy } = controlOf(entered);
 	return FieldBox(
 		h,
@@ -57,6 +95,7 @@ export const LineInput = <Msg>(
 			onUpdate: ({ value }) => onChange(value)
 		}).attrs({
 			id,
+			lang,
 			placeholder: placeholderOf(field),
 			autofocus: autofocus ? '' : undefined,
 			readonly: readOnly || busy ? '' : undefined,

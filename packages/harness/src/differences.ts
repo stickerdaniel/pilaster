@@ -221,6 +221,12 @@ const attributeDifferences = (place: string, old: Shown, now: Shown) => {
 	return [
 		...changed(`${place}, title`, old.title, now.title),
 		...changed(`${place}, kind`, old.kind, now.kind),
+		...offered(
+			`${place}, language`,
+			`languages of ${place}`,
+			old.languages ?? [],
+			now.languages ?? []
+		),
 		...changed(`${place}, placement`, old.placement, now.placement),
 		...changed(`${place}, relation`, old.relation ?? 'none', now.relation ?? 'none'),
 		...weigh(`${place}, sorting`, sorts(old), sorts(now)),

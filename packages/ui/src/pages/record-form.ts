@@ -6,9 +6,11 @@ import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import { Command, UiSchema, type Component, type View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { Badge, Checkbox, noteOf, successToast, ToastProvider } from '#repo/components';
+import { Badge, Checkbox, cn, noteOf, successToast, ToastProvider } from '#repo/components';
 import {
 	currentAfter,
+	inLanguage,
+	mergedInto,
 	pluralOf,
 	problemsOf,
 	submitOf,
@@ -25,9 +27,12 @@ import {
 	changedIn,
 	draftsOf,
 	entriesOf,
+	lackingIn,
+	languagesIn,
 	lockedIn,
 	mayComeIn,
 	misfitsIn,
+	nestedIn,
 	openIn,
 	problemsIn,
 	sentIn,
@@ -44,6 +49,7 @@ import {
 	type Kit,
 	type Labels
 } from './kit.ts';
+import { LanguageSwitch, MissingNote, RefusedNote } from './languages.ts';
 import { SavedChange } from './saved.ts';
 
 const Texts = Schema.Record(Schema.String, Schema.String);
@@ -70,6 +76,7 @@ const FormEvents = UiSchema.TaggedEnum({
 const FormModel = Schema.Struct({
 	open: Schema.Boolean,
 	seen: FormProps,
+	language: Schema.String,
 	row: Schema.NullOr(AnyRow),
 	newest: Schema.NullOr(AnyRow),
 	now: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)),
@@ -126,6 +133,8 @@ export const recordFormOf = (kit: Kit) => {
 		LoadedChoices: {},
 		Typed: { input: Schema.String, draft: Schema.String, label: Schema.String },
 		TookTheirs: { inputs: Names, focus: Schema.String },
+		PickedLanguage: { language: Schema.String },
+		WentTo: { language: Schema.UndefinedOr(Schema.String), focus: Schema.String },
 		ToggledAgain: { again: Schema.Boolean },
 		Submitted: {},
 		Answered: { answer: Answer },
@@ -166,7 +175,10 @@ export const recordFormOf = (kit: Kit) => {
 			access,
 			open,
 			missing: entries.filter(({ field: { id } }) => id in locked && locked[id] === undefined),
-			typed: { ...locked, ...typedIn(openIn(sent, access), model.drafts, told, states) },
+			typed: nestedIn(entries, {
+				...locked,
+				...typedIn(openIn(sent, access), model.drafts, told, states)
+			}),
 			before,
 			changed,
 			lost: changedIn(
@@ -255,9 +267,9 @@ export const recordFormOf = (kit: Kit) => {
 		const isStuck = never.length > 0;
 		if (!isStuck && !model.named) return model.run;
 		const named = isStuck ? never : missing;
-		const titles = named.map(({ field: { title } }) => `"${title}"`).join(' and ');
-		const [value, them] = named.length === 1 ? ['value', 'it'] : ['values', 'them'];
-		const needs = `This needs the ${value} of ${titles}, and`;
+		const titles = [...new Set(named.map(({ field: { title } }) => `"${title}"`))];
+		const [value, them] = titles.length === 1 ? ['value', 'it'] : ['values', 'them'];
+		const needs = `This needs the ${value} of ${titles.join(' and ')}, and`;
 		const task =
 			action === kit.create
 				? `create ${withArticle(noun.one)}`
@@ -275,7 +287,7 @@ export const recordFormOf = (kit: Kit) => {
 				});
 	};
 
-	const startWith = (seen: FormProps): FormModel => {
+	const startWith = (seen: FormProps, language = ''): FormModel => {
 		const { row, given } = seen;
 		const action = actionIn({ seen });
 		const base = {
@@ -288,6 +300,7 @@ export const recordFormOf = (kit: Kit) => {
 		const started: FormModel = {
 			open: seen.open,
 			seen,
+			language,
 			row,
 			newest: row,
 			now: null,
@@ -352,7 +365,7 @@ export const recordFormOf = (kit: Kit) => {
 			return { ...model, seen: { ...props, row: model.seen.row } };
 		const isNewer = props.action === kit.update?.actionName && !isSame(props.row, model.row);
 		const next = withNewest({ ...model, seen: props }, props.row);
-		return isNewer && !isDirty(next) ? startWith(props) : next;
+		return isNewer && !isDirty(next) ? startWith(props, model.language) : next;
 	};
 
 	const settle = (
@@ -488,11 +501,10 @@ export const recordFormOf = (kit: Kit) => {
 				const record = action.removes ? null : { ...action.sets, ...reported };
 				const labels = isForm(action) ? model.labels : {};
 				const { typed } = viewOf(model);
+				const known = row ? valuesOf(row.record) : typed;
+				const saved = { ...known, ...mergedInto(resource.schema.fields, known, reported ?? {}) };
 				const named = reported
-					? kit.titleOf(
-							{ ...row, record: { ...(row ? row.record : typed), ...reported }, labels },
-							model.seen.person
-						)
+					? kit.titleOf({ ...row, record: saved as AnyRow['record'], labels }, model.seen.person)
 					: nameOf(model);
 				const title = !row && !('id' in typed) && named === id ? nameOf(model) : named;
 				const done =
@@ -564,7 +576,7 @@ export const recordFormOf = (kit: Kit) => {
 					labels: { ...Object.fromEntries(stillNamed), ...labels } as AnyRow['labels']
 				};
 				const opened = draftsOf(entries, row);
-				const fresh = startWith({ ...idle.seen, row: merged });
+				const fresh = startWith({ ...idle.seen, row: merged }, idle.language);
 				const mine = (values: Readonly<Record<string, string>>) =>
 					Object.entries(values).filter(([id]) => kept.has(id));
 				const next = {
@@ -650,6 +662,11 @@ export const recordFormOf = (kit: Kit) => {
 				$.set(takeTheirs($.model, $.queries.choices, inputs)).run(
 					FocusInput.make({ ref: Fields, id: focus }).pipe(Command.asNoop)
 				),
+			PickedLanguage: ($, { language }) => $.evolve({ language: () => language }),
+			WentTo: ($, { language, focus }) =>
+				$.evolve({ language: (shown) => language ?? shown }).run(
+					FocusInput.make({ ref: Fields, id: focus }).pipe(Command.asNoop)
+				),
 			ToggledAgain: ($, { again }) => $.evolve({ again: () => again }),
 			Submitted: ($) => submit($, $.model),
 			Answered: ($, { answer }) => answered($, answer),
@@ -659,7 +676,7 @@ export const recordFormOf = (kit: Kit) => {
 		},
 		view: (h, model) => {
 			const { open, seen, row, newest, now, help, notes, problems, again } = model;
-			const { action, entries, access, changed, lost } = viewOf(model);
+			const { action, entries, access, open: openEntries, changed, lost } = viewOf(model);
 			const run = runOf(model);
 			const busy = run._tag !== 'Idle' && run._tag !== 'Lacking';
 			const framed = isForm(action);
@@ -677,19 +694,29 @@ export const recordFormOf = (kit: Kit) => {
 				...Object.fromEntries(locked.map(({ field: { id } }) => [id, stored[id]]))
 			};
 
+			const languages = languagesIn(entries);
+			const isSwitched = languages.length > 2;
+			const { code: shownLanguage = '' } =
+				languages.find(({ code }) => code === model.language) ?? languages[0] ?? {};
+			const lacking = lackingIn(openEntries, model.drafts).map(({ field }) => field);
+			const refused = visible.flatMap(({ field }) =>
+				problems.some(({ inputs }) => inputs.includes(field.id)) ? [field] : []
+			);
+
 			const inputs = visible.map(({ field, optional }, index) => {
-				const { id } = field;
+				const { id, language, size } = field;
 				const isLost = lost.includes(id);
 				const problem = isLost
 					? { inputs: [id], message: NO_LONGER }
 					: problems.find(({ inputs }) => inputs.includes(id));
 				const [noted] = problem?.inputs ?? [];
-				return field.input(h, {
+				const input = field.input(h, {
 					id: h.id(id),
 					form: `${seen.action} ${seen.turn}`,
 					drafts,
 					label: labels[id],
 					optional,
+					missing: lacking.includes(field),
 					readOnly: access.get(id) !== 'open',
 					busy,
 					autofocus: firstOpen > 0 && index === firstOpen,
@@ -700,7 +727,7 @@ export const recordFormOf = (kit: Kit) => {
 						noted === id && problem?.theirs && !busy
 							? {
 									label: 'Use their value',
-									name: `Use their value for ${field.title.toLowerCase()}`,
+									name: `Use their value for ${inLanguage(field.title.toLowerCase(), language)}`,
 									onPress: FormMessage.TookTheirs({ inputs: problem.inputs, focus: h.id(id) })
 								}
 							: undefined,
@@ -708,9 +735,33 @@ export const recordFormOf = (kit: Kit) => {
 					describedBy: noted && noteOf(h.id(noted)),
 					onChange: (draft, label = '') => FormMessage.Typed({ input: id, draft, label })
 				});
+				return languages.length === 0
+					? input
+					: h.div
+							.key(id)
+							.class(
+								cn(
+									'grid min-w-0',
+									(language ? isSwitched : size !== 'short') && 'xl:col-span-full',
+									!isSwitched && language?.code === shownLanguage && 'xl:col-start-1'
+								)
+							)
+							.attr(
+								'hidden',
+								isSwitched && language && language.code !== shownLanguage ? '' : undefined
+							)
+							.children(input);
 			});
 			const body: View.Children<FormMessage, ReadChoices> = [
-				inputs.length > 0 && h.div.ref(Fields).class('flex flex-col gap-6').children(inputs)
+				inputs.length > 0 &&
+					h.div
+						.ref(Fields)
+						.class(
+							languages.length === 0
+								? 'flex flex-col gap-6'
+								: 'grid grid-cols-1 gap-6 xl:grid-cols-2'
+						)
+						.children(inputs)
 			];
 			const removed = model.run._tag === 'Refused' && now === null && row !== null;
 			const status: View.Children<FormMessage, never> = [
@@ -723,6 +774,36 @@ export const recordFormOf = (kit: Kit) => {
 							: newest &&
 								kit.badgeOf(h, { ...newest, record: { ...newest.record, ...now } }, seen.person))
 			];
+			const another =
+				action === kit.create &&
+				framed &&
+				Checkbox(h, {
+					label: 'Create another',
+					checked: again,
+					readonly: busy,
+					onToggle: ({ checked }) => FormMessage.ToggledAgain({ again: checked })
+				});
+			const unsaved =
+				framed &&
+				h.p
+					.key('unsaved')
+					.class('text-muted-foreground tabular-nums')
+					.attr('role', 'status')
+					.children(
+						changed.length === 0
+							? 'No unsaved changes'
+							: `${changed.length} unsaved ${changed.length === 1 ? 'change' : 'changes'}`
+					);
+			const refusedNote =
+				refused.length > 0 &&
+				RefusedNote(h, refused, ({ id, language }) =>
+					FormMessage.WentTo({ language: language?.code, focus: h.id(id) })
+				);
+			const missingNote = MissingNote(h, {
+				languages,
+				fields: openEntries.map(({ field }) => field),
+				missing: lacking
+			});
 			const shape = action ? kit.shapeOf(action) : 'dialog';
 			const text = framed || !row || !action ? '' : kit.textOf(action, row, seen.person);
 
@@ -730,7 +811,8 @@ export const recordFormOf = (kit: Kit) => {
 				props: {
 					open,
 					shape: shape === 'page' ? 'panel' : shape,
-					docks: seen.docks && shape !== 'page',
+					docks: seen.docks && shape !== 'page' && languages.length === 0,
+					wide: languages.length > 0,
 					framed,
 					title:
 						action === undefined
@@ -754,24 +836,29 @@ export const recordFormOf = (kit: Kit) => {
 				slots: {
 					status,
 					body,
-					aside: [
-						action === kit.create && framed
-							? Checkbox(h, {
-									label: 'Create another',
-									checked: again,
-									readonly: busy,
-									onToggle: ({ checked }) => FormMessage.ToggledAgain({ again: checked })
-								})
-							: framed &&
-								h.p
-									.class('text-muted-foreground tabular-nums')
-									.attr('role', 'status')
-									.children(
-										changed.length === 0
-											? 'No unsaved changes'
-											: `${changed.length} unsaved ${changed.length === 1 ? 'change' : 'changes'}`
-									)
-					]
+					bar: [
+						isSwitched &&
+							LanguageSwitch(h, {
+								id: h.id('language'),
+								languages,
+								shown: shownLanguage,
+								missing: lacking,
+								refused,
+								onPick: (language) => FormMessage.PickedLanguage({ language })
+							})
+					],
+					aside:
+						languages.length === 0
+							? [another || unsaved]
+							: [
+									h.div
+										.class('flex min-w-0 flex-[1_1_20rem] flex-col')
+										.children(
+											another
+												? [another, refusedNote || missingNote]
+												: [refusedNote || unsaved, missingNote]
+										)
+								]
 				}
 			});
 		}

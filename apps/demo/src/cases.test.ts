@@ -166,6 +166,27 @@ test('another person in the form brings other teams', () => {
 	expect(teamsOf('2')).toEqual(['2', '3', '4']);
 });
 
+test('a form that lost a language of a room differs from the one that has it', () => {
+	const form = caseWith({
+		resource: 'Rooms',
+		operation: 'update',
+		name: 'Edit',
+		person: 'Office',
+		state: 'open'
+	});
+	const screen = screenOf(form);
+	const fields = screen.fields.map((field) =>
+		field.id === 'description' ? { ...field, languages: ['en'] } : field
+	);
+	expect(foundIn(cases, planted(form, { ...screen, fields }))).toMatchObject([
+		{
+			at: ['Rooms', 'Office', 'update', 'open'],
+			place: 'field description, language de',
+			effects: ['closes']
+		}
+	]);
+});
+
 test('refusals, blocked actions and saved rows are the ones of the server', () => {
 	const reasonIn = (wanted: Partial<Described['case']>) => {
 		const { description } = caseWith(wanted);

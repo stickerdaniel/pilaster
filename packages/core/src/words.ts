@@ -14,7 +14,8 @@ export const singularOf = (noun: string) =>
 		.replace(/(ss|x|z|ch|sh)es$/i, '$1')
 		.replace(/(?<!s)s$/i, '');
 
-const isPlural = (noun: string) => /s$/i.test(noun) && !/([isu]s|series|species)$/i.test(noun);
+export const isPlural = (noun: string) =>
+	/s$/i.test(noun) && !/([isu]s|series|species)$/i.test(noun);
 
 const startsWithVowelSound = (noun: string) => /^((?!eu|one|uni|use)[aeiou]|hour)/i.test(noun);
 

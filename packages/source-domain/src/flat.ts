@@ -1,16 +1,22 @@
 import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
+import * as Struct from 'effect/Struct';
 import type { UnionToIntersection } from 'effect/Types';
 import {
 	acceptsNull,
+	changesOf as changesIn,
+	type ChangeIn,
 	type CONSTRUCTED,
 	defaultMistake,
 	hasDefault,
 	initialOf,
+	languagesMistake,
 	refuse,
+	textsOf,
 	unsetOf,
 	type Mistake,
-	type RecordSchema
+	type RecordSchema,
+	type TextsOf
 } from '#repo/core';
 
 const KEPT = {
@@ -54,9 +60,13 @@ type IsPlain<Kind> = [Kind] extends [never]
 			: false
 		: false;
 
-type Nested<Type> = {
-	[F in keyof Type]-?: IsPlain<KindOf<Type[F]>> extends true ? never : F & string;
-}[keyof Type];
+type Nested<S extends RecordSchema> = {
+	[F in keyof S['Type']]-?: [TextsOf<S['fields'][F & keyof S['fields']]>] extends [never]
+		? IsPlain<KindOf<S['Type'][F]>> extends true
+			? never
+			: F & string
+		: never;
+}[keyof S['Type']];
 
 type IsChanging<Field> = Field extends {
 	readonly from: { readonly '~encoded.optionality': infer Optionality };
@@ -79,13 +89,13 @@ type Constructed<Fields> = {
 
 export type Flat<S extends RecordSchema> = [Extract<keyof S['fields'], keyof Kept>] extends [never]
 	? [Extract<keyof S['fields'], Reserved>] extends [never]
-		? [Nested<S['Type']>] extends [never]
+		? [Nested<S>] extends [never]
 			? [Changing<S['fields']>] extends [never]
 				? [Constructed<S['fields']>] extends [never]
 					? unknown
 					: Mistake<`The field ${Constructed<S['fields']>} ${typeof CONSTRUCTED}`>
 				: Mistake<ReturnType<typeof changingMistake<Changing<S['fields']>>>>
-			: Mistake<ReturnType<typeof nestedMistake<Nested<S['Type']>>>>
+			: Mistake<ReturnType<typeof nestedMistake<Nested<S>>>>
 		: Mistake<ReturnType<typeof reservedMistake<Extract<keyof S['fields'], Reserved>>>>
 	: Mistake<ReturnType<typeof keptMistake<Extract<keyof S['fields'], keyof Kept>>>>;
 
@@ -129,9 +139,12 @@ const checkFlat = ({ fields }: RecordSchema) => {
 		if (Object.hasOwn(KEPT, field)) refuse(keptMistake(field));
 		if (field in Object.prototype || RESERVED.some((name) => name === field))
 			refuse(reservedMistake(field));
-		if (!isPlain(schema)) refuse(nestedMistake(field));
-		if (isChanging(schema)) refuse(changingMistake(field));
-		const mistake = defaultMistake(schema);
+		const texts = textsOf(schema).map(({ schema }) => schema);
+		if (!(texts.length > 0 ? texts : [schema]).every(isPlain)) refuse(nestedMistake(field));
+		if ([schema, ...texts].some(isChanging)) refuse(changingMistake(field));
+		const [mistake] = [schema, ...texts].flatMap(
+			(each) => languagesMistake(each) ?? defaultMistake(each) ?? []
+		);
 		if (mistake) refuse(`The field ${field} ${mistake}`);
 	}
 };
@@ -182,7 +195,7 @@ export type Inputs<S extends RecordSchema> = {
 };
 
 export type Changes<S extends RecordSchema> = {
-	readonly [F in Exclude<keyof S['fields'], 'id'>]: Schema.optionalKey<S['fields'][F]>;
+	readonly [F in Exclude<keyof S['fields'], 'id'>]: ChangeIn<S['fields'][F]>;
 };
 
 const withoutDefault = (field: Schema.Constraint) =>
@@ -190,10 +203,12 @@ const withoutDefault = (field: Schema.Constraint) =>
 
 const mayLack = (field: Schema.Constraint) => Schema.optionalKey(withoutDefault(field));
 
+export type PartOf<S extends RecordSchema> = Schema.Struct<{
+	readonly [F in keyof S['fields']]: ChangeIn<S['fields'][F]>;
+}>['Type'];
+
 export const partOf = <S extends RecordSchema>({ fields }: S) =>
-	Schema.Struct(
-		Object.fromEntries(Object.entries(fields).map(([field, schema]) => [field, mayLack(schema)]))
-	) as unknown as Schema.Codec<Partial<S['Type']>>;
+	Schema.Struct(changesIn(fields)) as unknown as Schema.Codec<PartOf<S>>;
 
 const mapFields = <A>({ fields }: RecordSchema, change: (schema: Schema.Constraint) => A) =>
 	Object.fromEntries(
@@ -218,5 +233,5 @@ export const initialsOf = (schema: RecordSchema): Readonly<Record<string, unknow
 export const unsetIn = (schema: RecordSchema): Readonly<Record<string, unknown>> =>
 	mapFields(schema, unsetOf);
 
-export const changesOf = <S extends RecordSchema>(schema: S) =>
-	mapFields(schema, mayLack) as unknown as Changes<S>;
+export const changesOf = <S extends RecordSchema>({ fields }: S) =>
+	changesIn(Struct.omit(fields, ['id'])) as unknown as Changes<S>;

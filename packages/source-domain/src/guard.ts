@@ -1,6 +1,7 @@
 import * as Effect from 'effect/Effect';
 import * as Equal from 'effect/Equal';
 import * as Struct from 'effect/Struct';
+import { mergedInto } from '#repo/core';
 import { initialsOf, unsetIn } from './flat.ts';
 import { FieldClosed } from './refusals.ts';
 import { closedAmong, withheldFrom, type AnyRecord, type AnySighted } from './sight.ts';
@@ -48,9 +49,11 @@ export const guardOf = (sighted: AnySighted) => {
 		creates,
 		changes,
 		sets: (person: unknown, stored: AnyRecord | null, asked: Values) => {
-			const sent = Struct.omit(
-				Object.fromEntries(Object.entries(asked).filter(([, value]) => value !== undefined)),
-				['id']
+			const given = Object.entries(asked).filter(([, value]) => value !== undefined);
+			const sent = mergedInto(
+				schema.fields,
+				stored ?? initialsOf(schema),
+				Struct.omit(Object.fromEntries(given), ['id'])
 			);
 			return stored ? changes(person, stored, sent) : creates(person, sent);
 		}

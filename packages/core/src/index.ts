@@ -30,6 +30,7 @@ export {
 	relationsIn,
 	sentAgainAfter,
 	strayReferenceIn,
+	strayTextIn,
 	submitOf,
 	suggestedFor,
 	type About,
@@ -65,15 +66,18 @@ export {
 	type AvailableAlone,
 	type AvailableOn
 } from './availability.ts';
+export { hasDefault } from './ast.ts';
 export { refuse, repeatedIn, type Mistake } from './declare.ts';
 export { Description, Place, Response, screenOf, type ScreenCase } from './description.ts';
 export {
 	acceptsNull,
+	changesOf,
+	type ChangeIn,
 	CONSTRUCTED,
 	defaultMistake,
+	languagesMistake,
 	everyValueOf,
 	fieldOf,
-	hasDefault,
 	initialOf,
 	outlineOf,
 	referencesIn,
@@ -85,6 +89,23 @@ export {
 	type FieldOutline
 } from './field.ts';
 export type { Kind, Size, Variant } from './kind.ts';
+export {
+	labelIn,
+	languageOf,
+	Languages,
+	mergedInto,
+	pathsOf,
+	shownIn,
+	gathered,
+	inLanguage,
+	withMark,
+	ownerOf,
+	spread,
+	textsOf,
+	type InLanguages,
+	type Language,
+	type TextsOf
+} from './languages.ts';
 export { Metric } from './metric.ts';
 export { Panel, type AnyPanel } from './panel.ts';
 export { PRODUCT_NAME } from './product-name.ts';
@@ -128,4 +149,4 @@ export {
 	type RunFailure,
 	type Source
 } from './source.ts';
-export { pluralOf, withArticle, wordsOf } from './words.ts';
+export { isPlural, pluralOf, withArticle, wordsOf } from './words.ts';

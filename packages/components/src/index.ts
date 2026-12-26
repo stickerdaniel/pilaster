@@ -9,7 +9,15 @@ export { Combobox } from './shadcn/combobox.ts';
 export { AlertDialog, Dialog, DialogContent, type DialogParts } from './shadcn/dialog.ts';
 export { Drawer, DrawerContent, DrawerHandle } from './shadcn/drawer.ts';
 export { DropdownMenu } from './shadcn/dropdown-menu.ts';
-export { Field, FieldNotes, labelOf, leftOf, noteOf, type Remedy } from './shadcn/field.ts';
+export {
+	Field,
+	FieldNotes,
+	labelOf,
+	leftOf,
+	MissingBadge,
+	noteOf,
+	type Remedy
+} from './shadcn/field.ts';
 export {
 	ArchiveIcon,
 	ArrowDownIcon,

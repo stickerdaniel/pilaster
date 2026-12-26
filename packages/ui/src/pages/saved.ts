@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { availableAfter, type AnyResource } from '#repo/core';
+import { availableAfter, mergedInto, type AnyResource } from '#repo/core';
 import type { AnyRow } from './kit.ts';
 
 export const SavedChange = Schema.Struct({
@@ -19,7 +19,11 @@ export const applySaved = <Each extends AnyRow>(
 	const own = saved.filter(({ id }) => id === row.record.id);
 	if (own.length === 0) return row;
 	if (own.some(({ record }) => record === null)) return null;
-	const record = Object.assign({}, row.record, ...own.map(({ record }) => record));
+	const { fields } = resource.schema;
+	const record = own.reduce(
+		(stored, { record }) => ({ ...stored, ...mergedInto(fields, stored, record ?? {}) }),
+		row.record as Readonly<Record<string, unknown>>
+	) as Each['record'];
 	const labels = Object.assign({}, row.labels, ...own.map(({ labels }) => labels));
 	return {
 		...row,
