@@ -228,6 +228,7 @@ export const resourceWith =
 		} as unknown as MappingOf<typeof resource>;
 
 		return Object.assign(resource, {
+			from,
 			mapping,
 			views: [views.Log, views.Changes] as const,
 			projection: views.Rows,

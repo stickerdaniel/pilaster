@@ -31,6 +31,7 @@ import type { FixtureSet } from './fixtures.ts';
 import { LocationRecord, Locations } from './locations/Locations.ts';
 import { RepairRecord, Repairs } from './repairs/Repairs.ts';
 import { RoomAdded, RoomAddition, RoomEdit, RoomRecord } from './room.ts';
+import { Records } from './records.ts';
 import { Rooms } from './rooms/Rooms.ts';
 import {
 	BookingActions,
@@ -53,32 +54,13 @@ import {
 	Tables
 } from './tables.ts';
 
+const resources = Records.all(Rooms, Repairs, Locations);
+
 export class Demo extends Domain.Model('Demo', {
-	aggregates: [
-		RoomCalendar,
-		...codeAggregates,
-		RoomRecord,
-		RepairRecord,
-		LocationRecord,
-		TeamRecord,
-		PersonRecord
-	],
-	decisions: [
-		BookingSubmission,
-		BookingEdit,
-		RoomAddition,
-		RoomEdit,
-		...RepairRecord.decisions,
-		...LocationRecord.decisions
-	],
-	views: [BookingDetail, ...Rooms.views, ...Repairs.views, ...Locations.views],
-	projections: [
-		BookingIndex,
-		DirectoryIndex,
-		Rooms.projection,
-		Repairs.projection,
-		Locations.projection
-	],
+	aggregates: [RoomCalendar, ...codeAggregates, TeamRecord, PersonRecord, ...resources.aggregates],
+	decisions: [BookingSubmission, BookingEdit, RoomAddition, RoomEdit, ...resources.decisions],
+	views: [BookingDetail, ...resources.views],
+	projections: [BookingIndex, DirectoryIndex, ...resources.projections],
 	queries: [
 		BookingList,
 		BookingPage,
@@ -89,9 +71,7 @@ export class Demo extends Domain.Model('Demo', {
 		BookingRecord,
 		BookingActions,
 		BookingOptions,
-		...Rooms.queries,
-		...Repairs.queries,
-		...Locations.queries
+		...resources.queries
 	]
 }) {}
 
@@ -102,9 +82,7 @@ export const DemoHandlers = Layer.mergeAll(
 	BookingIndexLive,
 	DirectoryIndexLive,
 	QueriesLive,
-	Rooms.layer,
-	Repairs.layer,
-	Locations.layer
+	resources.layer
 );
 
 const DAY = 24 * 3_600_000;

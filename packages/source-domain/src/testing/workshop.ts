@@ -416,58 +416,12 @@ export class Keys extends Records.Resource('Keys', {
 	sorts: ['label']
 }) {}
 
+const resources = Records.all(Shelves, Tools, Keys, Brands, Labels, Crates, Plans, Signs);
+
 class Workshop extends Domain.Model('Workshop', {
-	aggregates: [
-		ShelfRecord,
-		ToolRecord,
-		KeyRing,
-		BrandRecord,
-		LabelRecord,
-		TicketRecord,
-		CrateRecord,
-		PlanRecord,
-		SignRecord
-	],
-	decisions: [
-		...ShelfRecord.decisions,
-		...ToolRecord.decisions,
-		...BrandRecord.decisions,
-		...LabelRecord.decisions,
-		...TicketRecord.decisions,
-		...CrateRecord.decisions,
-		...PlanRecord.decisions,
-		...SignRecord.decisions
-	],
-	views: [
-		...Shelves.views,
-		...Tools.views,
-		...Keys.views,
-		...Brands.views,
-		...Labels.views,
-		...Crates.views,
-		...Plans.views,
-		...Signs.views
-	],
-	projections: [
-		Shelves.projection,
-		Tools.projection,
-		Keys.projection,
-		Brands.projection,
-		Labels.projection,
-		Crates.projection,
-		Plans.projection,
-		Signs.projection
-	],
-	queries: [
-		...Shelves.queries,
-		...Tools.queries,
-		...Keys.queries,
-		...Brands.queries,
-		...Labels.queries,
-		...Crates.queries,
-		...Plans.queries,
-		...Signs.queries
-	]
+	...resources,
+	aggregates: [...resources.aggregates, TicketRecord],
+	decisions: [...resources.decisions, ...TicketRecord.decisions]
 }) {}
 
 class WorkshopApi extends Domain.Api('WorkshopApi', { model: Workshop }) {}
@@ -498,18 +452,10 @@ export const openWorkshop = Effect.fn(function* (
 	store: Layer.Layer<RecordStore> = RecordStore.layerMemory
 ) {
 	const context = yield* Layer.build(
-		Workshop.layer(
-			Layer.mergeAll(
-				Shelves.layer,
-				Tools.layer,
-				Keys.layer,
-				Brands.layer,
-				Labels.layer,
-				Crates.layer,
-				Plans.layer,
-				Signs.layer
-			)
-		).pipe(Layer.provide(Domain.InMemory), Layer.provideMerge(Layer.merge(store, guardsLive)))
+		Workshop.layer(resources.layer).pipe(
+			Layer.provide(Domain.InMemory),
+			Layer.provideMerge(Layer.merge(store, guardsLive))
+		)
 	).pipe(Effect.provideService(References.MinimumLogLevel, 'Warn'));
 	return {
 		context,
