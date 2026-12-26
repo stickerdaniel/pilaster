@@ -22,9 +22,9 @@ export interface TextIn {
 export interface Note {
 	readonly help?: string | undefined;
 	readonly error?: string | undefined;
+	readonly repeats?: boolean | undefined;
 	readonly reserved?: readonly string[] | undefined;
 	readonly invalid?: boolean;
-	readonly describedBy?: string | undefined;
 }
 
 export interface Entered<Msg> extends Note {
@@ -44,6 +44,7 @@ export interface Entered<Msg> extends Note {
 	readonly busy: boolean;
 	readonly autofocus: boolean;
 	readonly remedy?: Remedy<Msg> | undefined;
+	readonly read?: string;
 	readonly onChange: (draft: string, label?: string) => Msg;
 }
 
@@ -67,6 +68,6 @@ export interface FieldType<Value> {
 	change?(before: Shown<Value>, after: Shown<Value>): readonly [before: string, after: string];
 	input<Msg>(h: Html.H<Msg>, entered: Entered<Msg>): View.Content<Msg, ReadChoices>;
 	filter?<Msg>(h: Html.H<Msg>, filtered: Filtered<Msg, Value>): View.Content<Msg>;
-	draft(value: Value): string;
-	parse(draft: string): Value | undefined;
+	draft(value: Value, field: Field): string;
+	parse(draft: string, field: Field): Value | undefined;
 }

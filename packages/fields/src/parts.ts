@@ -45,10 +45,11 @@ export const Columns = <Msg>(
 		);
 
 export const controlOf = <Msg>(entered: Entered<Msg>) => {
-	const { field, missing, id, draft, readOnly, help, error, reserved, remedy } = entered;
+	const { field, missing, id, draft, readOnly, help, error, repeats, reserved, remedy, read } =
+		entered;
 	const left =
 		readOnly || field.maxLength === undefined ? undefined : field.maxLength - draft.length;
-	const note = entered.describedBy ?? ((error ?? help) ? noteOf(id) : undefined);
+	const note = (error ?? help) ? noteOf(id) : undefined;
 	return {
 		options: {
 			id,
@@ -58,14 +59,17 @@ export const controlOf = <Msg>(entered: Entered<Msg>) => {
 			missing,
 			help,
 			error,
+			repeats,
 			reserved,
 			remedy,
-			left
+			left,
+			read
 		},
 		invalid: entered.invalid === true || error !== undefined,
 		describedBy:
-			[note, missing || left !== undefined ? leftOf(id) : undefined].filter(Boolean).join(' ') ||
-			undefined
+			[note, missing || (read ?? left) !== undefined ? leftOf(id) : undefined]
+				.filter(Boolean)
+				.join(' ') || undefined
 	};
 };
 

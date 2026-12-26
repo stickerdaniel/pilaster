@@ -215,6 +215,11 @@ const inputDifferences = (place: string, old: Shown, now: Shown) => {
 	];
 };
 
+const labelDifferences = (place: string, old: Shown['labels'] = {}, now: Shown['labels'] = {}) =>
+	Object.entries(old).flatMap(([choice, was]) =>
+		changed(`${place}, label of ${choice}`, was, now[choice] ?? was)
+	);
+
 const attributeDifferences = (place: string, old: Shown, now: Shown) => {
 	const sorts = ({ sortable }: Shown): Value =>
 		sortable ? { text: 'sortable', level: 1 } : { text: 'not sortable', level: 0 };
@@ -227,6 +232,7 @@ const attributeDifferences = (place: string, old: Shown, now: Shown) => {
 			old.languages ?? [],
 			now.languages ?? []
 		),
+		...labelDifferences(place, old.labels, now.labels),
 		...changed(`${place}, placement`, old.placement, now.placement),
 		...changed(`${place}, relation`, old.relation ?? 'none', now.relation ?? 'none'),
 		...weigh(`${place}, sorting`, sorts(old), sorts(now)),

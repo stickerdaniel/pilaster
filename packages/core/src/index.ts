@@ -41,6 +41,7 @@ export {
 	type InputOf,
 	type RejectionOf
 } from './action.ts';
+export { Choice, labelOf } from './choice.ts';
 export { checksOf, NO_CHECKS, unfitIn, type RecordChecks } from './check.ts';
 export {
 	addressFields,
@@ -80,6 +81,7 @@ export {
 	everyValueOf,
 	fieldOf,
 	initialOf,
+	isDecimal,
 	outlineOf,
 	referencesIn,
 	refersTo,
@@ -89,7 +91,7 @@ export {
 	type Field,
 	type FieldOutline
 } from './field.ts';
-export type { Kind, Size, Variant } from './kind.ts';
+export type { Kind, Size, Unit, Variant } from './kind.ts';
 export {
 	labelIn,
 	languageOf,

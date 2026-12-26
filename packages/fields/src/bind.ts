@@ -142,7 +142,10 @@ const USUAL_WIDTH = 150;
 
 const isEmpty = (value: unknown) => value === null || value === undefined || value === '';
 
-const none = <Msg>(h: Html.H<Msg>) => h.span.class('text-muted-foreground').children('-');
+const NOTHING = '-';
+
+const none = <Msg>(h: Html.H<Msg>, { whenEmpty = NOTHING }: Pick<Field, 'whenEmpty'>) =>
+	h.span.class('text-muted-foreground').children(whenEmpty);
 
 const inEachLanguage = (
 	field: Field,
@@ -162,7 +165,7 @@ const inEachLanguage = (
 		},
 		cell: (h, given) => {
 			const shown = shownOf(given);
-			if (!shown) return none(h);
+			if (!shown) return none(h, field);
 			const { language, mark, text } = shown;
 			return h.div
 				.class('flex min-w-0 gap-1')
@@ -173,7 +176,7 @@ const inEachLanguage = (
 				);
 		},
 		display: (h, given) => {
-			if (!shownOf(given)) return none(h);
+			if (!shownOf(given)) return none(h, field);
 			const each = languages.map((language) => ({
 				language,
 				text: shownIn([language], given.value)?.text ?? ''
@@ -208,7 +211,7 @@ export const bindField = <Value>(
 	const draw =
 		(how: 'cell' | 'display') =>
 		<Msg>(h: Html.H<Msg>, given: Given<Value>): View.Content<Msg> => {
-			if (isEmpty(given.value)) return none(h);
+			if (isEmpty(given.value)) return none(h, field);
 			const drawn = type[how](h, shownOf(given));
 			const lang = relation && langOf(given.label ?? '');
 			return lang === undefined
@@ -216,7 +219,7 @@ export const bindField = <Value>(
 				: h.div.class('contents').attr('lang', lang).children(drawn);
 		};
 	const textOf = (draft: string, label = '') => {
-		const value = type.parse(draft);
+		const value = type.parse(draft, field);
 		return isEmpty(value) ? '' : type.text(shownOf({ value: value as Plain<Value>, label }));
 	};
 	const followed: BoundField<Value>['followed'] = (drafts) => {
@@ -241,7 +244,7 @@ export const bindField = <Value>(
 		width: type.width ?? USUAL_WIDTH,
 		wholeRow: type.wholeRow ?? type.size !== 'short',
 		empty: !isEmpty(field.initial)
-			? type.draft(field.initial)
+			? type.draft(field.initial, field)
 			: field.nullable || field.madeOnSave
 				? ''
 				: (type.empty ?? ''),
@@ -250,8 +253,9 @@ export const bindField = <Value>(
 		changeOf: (before, after) => {
 			const known = !isEmpty(before) && !isEmpty(after);
 			if (known && type.change) return type.change(changed(before), changed(after));
-			const [from = '-', to = '-'] = [before, after].map((value) =>
-				isEmpty(value) ? '-' : type.text(changed(value))
+			const { whenEmpty = NOTHING } = field;
+			const [from = whenEmpty, to = whenEmpty] = [before, after].map((value) =>
+				isEmpty(value) ? whenEmpty : type.text(changed(value))
 			);
 			return [from, to];
 		},
@@ -294,8 +298,8 @@ export const bindField = <Value>(
 		},
 		filter: (h, filtered) =>
 			type.filter?.(h, { ...filtered, field } as Filtered<never, unknown>) ?? null,
-		draft: (value) => (isEmpty(value) ? '' : type.draft(value)),
-		parse: (draft) => type.parse(draft) as Plain<Value> | undefined
+		draft: (value) => (isEmpty(value) ? '' : type.draft(value, field)),
+		parse: (draft) => type.parse(draft, field) as Plain<Value> | undefined
 	};
 	return texts.length > 0
 		? { ...bound, wholeRow: true, ...inEachLanguage(field, texts, type.displayAll) }

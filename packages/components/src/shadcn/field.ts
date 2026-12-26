@@ -13,6 +13,7 @@ interface Notes<Msg> {
 	readonly id: string;
 	readonly help?: string | undefined;
 	readonly error?: string | undefined;
+	readonly repeats?: boolean | undefined;
 	readonly reserved?: readonly string[] | undefined;
 	readonly remedy?: Remedy<Msg> | undefined;
 }
@@ -23,6 +24,7 @@ interface FieldOptions<Msg> extends Notes<Msg> {
 	readonly optional?: boolean;
 	readonly missing?: boolean;
 	readonly left?: number | undefined;
+	readonly read?: string | undefined;
 }
 
 export const labelOf = (id: string) => `${id}-label`;
@@ -33,14 +35,14 @@ const NOTE = 'col-start-1 row-start-1 text-sm text-pretty wrap-anywhere';
 
 export const FieldNotes = <Msg>(
 	h: Html.H<Msg>,
-	{ id, help, error, reserved = [], remedy }: Notes<Msg>
+	{ id, help, error, repeats, reserved = [], remedy }: Notes<Msg>
 ) =>
 	(error !== undefined || help !== undefined || reserved.length > 0) &&
 	h.div.class('grid grid-cols-1').children(
 		error !== undefined
 			? h.p
 					.class(`${NOTE} text-destructive`)
-					.attrs({ id: noteOf(id), role: 'alert' })
+					.attrs({ id: noteOf(id), role: repeats ? undefined : 'alert' })
 					.children(error)
 			: help !== undefined &&
 					h.p.class(`${NOTE} text-muted-foreground`).id(noteOf(id)).children(help),
@@ -63,9 +65,12 @@ export const FieldNotes = <Msg>(
 export const MissingBadge = <Msg>(h: Html.H<Msg>) =>
 	Badge(h, { variant: 'warning' }).attr('data-slot', 'missing').children('Missing');
 
+const lettersLeft = (left: number) =>
+	`${Math.abs(left)} ${Math.abs(left) === 1 ? 'character' : 'characters'} ${left < 0 ? 'too many' : 'left'}`;
+
 export const Field = <Msg, R = never>(
 	h: Html.H<Msg>,
-	{ label, language, optional, missing, left, ...notes }: FieldOptions<Msg>,
+	{ label, language, optional, missing, left, read, ...notes }: FieldOptions<Msg>,
 	...control: View.Children<Msg, R>
 ) => {
 	const about = [language, optional === true && 'optional'].filter(Boolean).join(', ');
@@ -84,13 +89,12 @@ export const Field = <Msg, R = never>(
 					),
 				missing === true
 					? h.span.class('-my-1').id(leftOf(notes.id)).children(MissingBadge(h))
-					: left !== undefined &&
+					: (read ?? left) !== undefined &&
 							h.span
 								.class('shrink-0 text-xs text-muted-foreground tabular-nums')
 								.id(leftOf(notes.id))
-								.children(
-									`${Math.abs(left)} ${Math.abs(left) === 1 ? 'character' : 'characters'} ${left < 0 ? 'too many' : 'left'}`
-								)
+								.attr('aria-live', read === undefined ? undefined : 'polite')
+								.children(read ?? lettersLeft(left ?? 0))
 			),
 			...control,
 			FieldNotes(h, notes)

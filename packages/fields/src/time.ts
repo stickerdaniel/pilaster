@@ -15,21 +15,25 @@ const thisYear = format({ ...DAY, ...CLOCK });
 const day = format({ dateStyle: 'short' });
 const year = format({ year: 'numeric' });
 
-const dayIn = (options: Intl.DateTimeFormatOptions) => {
+const startOf = (day: string) => Date.parse(`${day}T00:00:00Z`);
+const onAnyDay = (time: string) => Date.parse(`1970-01-01T${time}Z`);
+
+const withoutZone = (instantOf: typeof startOf, options: Intl.DateTimeFormatOptions) => {
 	const formatter = new Intl.DateTimeFormat('en', { ...options, timeZone: 'UTC' });
 	return (value: string) => {
-		const at = Date.parse(`${value}T00:00:00Z`);
+		const at = instantOf(value);
 		return Number.isNaN(at) ? value : formatter.format(at);
 	};
 };
 
-export const mediumDay = dayIn({ dateStyle: 'medium' });
-export const fullDay = dayIn({ weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+export const mediumDay = withoutZone(startOf, { dateStyle: 'medium' });
+export const fullDay = withoutZone(startOf, { weekday: 'short', ...DAY, year: 'numeric' });
+export const timeOfDay = withoutZone(onAnyDay, CLOCK);
 
-export const dayOf = (text: string) => {
-	const at = Date.parse(`${text}T00:00:00Z`);
-	return /^\d{4}-\d\d-\d\d$/.test(text) && !Number.isNaN(at) ? text : undefined;
-};
+export const dayOf = (text: string) =>
+	/^\d{4}-\d\d-\d\d$/.test(text) && !Number.isNaN(startOf(text)) ? text : undefined;
+
+export const timeOf = (text: string) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(text) ? text : undefined);
 
 export const isSameDay = (one: number, other: number) => day(one) === day(other);
 
