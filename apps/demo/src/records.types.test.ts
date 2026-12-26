@@ -18,9 +18,17 @@ const reserved = (field: string) =>
 const changing = (field: string) =>
 	`The field ${field} has a schema that changes its value on the way. Use the schema of the value that you keep, such as Schema.Trimmed for Schema.Trim`;
 
+const constructed = (field: string) =>
+	`The field ${field} has a default from Schema.withConstructorDefault, which only code that calls make gets. Use Schema.withDecodingDefaultKey, so that forms and commands get it too`;
+
 const Size = Schema.Struct({ width: Schema.Int, height: Schema.Int });
 
 const REFUSED = {
+	constructorDefault: [
+		'rank: Schema.Int.pipe(Schema.withConstructorDefault(Effect.succeed(7)))',
+		{ rank: Schema.Int.pipe(Schema.withConstructorDefault(Effect.succeed(7))) },
+		constructed('rank')
+	],
 	struct: ['size: Size', { size: Size }, nested('size')],
 	union: [
 		'price: Schema.Union([Schema.Int, Schema.Literal("free")])',
@@ -88,7 +96,7 @@ const FLAT = `
 		stage: Schema.Literals(['open', 'done']).pipe(
 			Schema.withDecodingDefaultKey(Effect.succeed('open'))
 		),
-		rank: Schema.Int.pipe(Schema.withConstructorDefault(Effect.succeed(7))),
+		rank: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(7))),
 		roomId: Schema.NullOr(Schema.String).annotate({ admin: { relation: () => Room } })
 	`;
 
@@ -289,6 +297,17 @@ test.each(Object.entries(REFUSED))(
 	}
 );
 
+test('a field and an input whose default comes later are refused, and the reason names the way out', () => {
+	const later = Effect.delay(Effect.succeed('A'), 1);
+	const code = Schema.String.pipe(Schema.withDecodingDefaultKey(later));
+	const reason =
+		'has a default that gives no value at once, and a form cannot wait for one. Use Effect.succeed or Effect.sync, or leave the default out and ask the person for the value';
+	const schema = Schema.Struct({ id: Schema.String, code });
+	expect(() => Records.Aggregate('Thing', { schema, right: MayOpenRooms })).toThrow(
+		expect.objectContaining({ message: `The field code ${reason}` })
+	);
+});
+
 test('a schema of texts, numbers, booleans, choices and references is accepted', () => {
 	expect(mistakes.get('flat')).toEqual([]);
 	const Flat = Schema.Struct({
@@ -299,7 +318,7 @@ test('a schema of texts, numbers, booleans, choices and references is accepted',
 		stage: Schema.Literals(['open', 'done']).pipe(
 			Schema.withDecodingDefaultKey(Effect.succeed('open' as const))
 		),
-		rank: Schema.Int.pipe(Schema.withConstructorDefault(Effect.succeed(7))),
+		rank: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(7))),
 		roomId: Schema.NullOr(Schema.String).annotate({ admin: { relation: () => Room } })
 	});
 	expect(() => Records.Aggregate('Thing', { schema: Flat, right: MayOpenRooms })).not.toThrow();
@@ -397,6 +416,9 @@ test('an own command that takes a field with an access rule needs the rejection 
 		expect(declared([RecordMissing, FieldClosed], input)).toThrow(
 			expect.objectContaining({ message: unread })
 		);
+
+	const twice = { name: Schema.String, changes: Schema.optionalKey(Named) };
+	expect(declared([RecordMissing, FieldClosed], twice)).toThrow('StampThing takes name twice');
 });
 
 test('a check on the whole record is refused, because the aggregate would not ask it', () => {

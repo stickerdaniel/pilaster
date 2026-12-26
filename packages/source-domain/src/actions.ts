@@ -1,4 +1,12 @@
 import * as Admin from '#repo/core';
+import {
+	FieldClosed,
+	RecordArchived,
+	RecordExists,
+	RecordIdRefused,
+	RecordMissing,
+	RecordOutOfSight
+} from './refusals.ts';
 
 type Refusals = Admin.AnyAction['refusals'];
 
@@ -12,9 +20,10 @@ export interface Written {
 
 interface Conflict {
 	readonly record: object;
-	readonly changes: ReadonlyArray<{ readonly field: string; readonly by: string }>;
+	readonly changes: ReadonlyArray<{ readonly field: string; readonly by?: string }>;
 }
 
+const SOMEBODY = 'Somebody';
 const LONG = 80;
 
 const shortened = (text: string) =>
@@ -22,7 +31,7 @@ const shortened = (text: string) =>
 
 const changedText = ({ record, changes }: Conflict, { shown }: Admin.About) =>
 	changes
-		.map(({ field, by }) => {
+		.map(({ field, by = SOMEBODY }) => {
 			if (!(field in record)) return `${by} changed it.`;
 			const value = shown(field, (record as Readonly<Record<string, unknown>>)[field]);
 			return value === '' ? `${by} emptied it.` : `${by} changed it to ${shortened(value)}.`;
@@ -41,7 +50,7 @@ const refusalsFor = ({ one }: Admin.Noun): Refusals => ({
 	RecordArchived: {
 		current: () => ({ archived: true }),
 		text: ({ by }: { readonly by: string }) =>
-			`${by} archived it. Nobody can change an archived ${one}.`
+			`${by || SOMEBODY} archived it. Nobody can change an archived ${one}.`
 	},
 	FieldClosed: {
 		at: ({ field }: { readonly field: string }) => [field],
@@ -57,7 +66,11 @@ const refusalsFor = ({ one }: Admin.Noun): Refusals => ({
 			conflict.changes.map((change) => ({ ...conflict, changes: [change] })),
 		at: ({ changes }: Conflict) => changes.map(({ field }) => field),
 		text: (conflict: Conflict, about: Admin.About) =>
-			`${changedText(conflict, about)} Save again to replace it with yours.`
+			`${changedText(conflict, about)} ${
+				'revision' in conflict.record
+					? 'Save again to replace it with yours.'
+					: `Close this form and open the ${one} again.`
+			}`
 	}
 });
 
@@ -65,6 +78,26 @@ const refusalsOf = ({ rejects }: Admin.Command, noun: Admin.Noun) => {
 	const texts = Object.entries(refusalsFor(noun));
 	const named = rejects.map((rejection) => (rejection as unknown as { tag: string }).tag);
 	return Object.fromEntries(texts.filter(([tag]) => named.includes(tag)));
+};
+
+const OURS: readonly unknown[] = [
+	FieldClosed,
+	RecordArchived,
+	RecordExists,
+	RecordIdRefused,
+	RecordMissing,
+	RecordOutOfSight
+];
+
+export const withTexts = <A extends Admin.AnyAction | undefined>(
+	action: A,
+	noun: Admin.Noun
+): A => {
+	if (!action) return action;
+	const { command, refusals } = action;
+	const rejects = command.rejects.filter((rejection) => OURS.includes(rejection));
+	const texts = { ...refusalsOf({ ...command, rejects }, noun), ...refusals };
+	return Object.assign(Object.create(action), { refusals: texts });
 };
 
 const saves = ({ record }: { readonly record: { readonly id: string } | null }) => record;

@@ -1,5 +1,5 @@
 import { cn, Field, Textarea } from '#repo/components';
-import { controlOf, LOCKED } from './parts.ts';
+import { controlOf, LOCKED, placeholderOf } from './parts.ts';
 import { text } from './text.ts';
 import type { FieldType } from './type.ts';
 
@@ -22,6 +22,7 @@ export const longText: FieldType<string> = {
 				onUpdate: ({ value }) => onChange(value)
 			}).attrs({
 				id,
+				placeholder: placeholderOf(field),
 				autofocus: autofocus ? '' : undefined,
 				maxlength: field.maxLength === undefined ? undefined : String(field.maxLength),
 				'aria-describedby': describedBy

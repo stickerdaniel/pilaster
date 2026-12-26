@@ -13,7 +13,7 @@ import {
 	type RightPair,
 	type RightsOf
 } from '#repo/core';
-import { actionsFor, type Written } from './actions.ts';
+import { actionsFor, withTexts, type Written } from './actions.ts';
 import type { Setup } from './aggregate.ts';
 import type { Actor } from './flat.ts';
 import { liveOf } from './live.ts';
@@ -116,9 +116,10 @@ export const resourceWith =
 		const noun = options.noun ?? nounOf(resourceName);
 		const origin = originOf(from);
 		const made = origin.archives ? actionsFor(from as unknown as Written, noun) : undefined;
-		const create = options.create ?? made?.create;
-		const update = options.update ?? made?.update;
-		const actions = [...(options.actions ?? []), ...(made ? [made.archive] : [])];
+		const create = withTexts(options.create, noun) ?? made?.create;
+		const update = withTexts(options.update, noun) ?? made?.update;
+		const own = (options.actions ?? []).map((action) => withTexts(action, noun));
+		const actions = [...own, ...(made ? [made.archive] : [])];
 		const filters = [...new Set([...(options.filters ?? []), ...(made ? ['archived'] : [])])];
 		const name = origin.aggregate.aggregateName as NameIn<O>;
 		const rights = ('list' in right ? right : { list: right, record: right }) as unknown as Extract<

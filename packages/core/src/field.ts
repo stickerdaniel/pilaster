@@ -40,6 +40,8 @@ export interface Field extends FieldOutline {
 	readonly help: string | undefined;
 	readonly variants: Readonly<Record<string, Variant>>;
 	readonly optional: boolean;
+	readonly nullable: boolean;
+	readonly madeOnSave: boolean;
 	readonly maxLength: number | undefined;
 	readonly choices: readonly string[];
 	readonly initial: unknown;
@@ -71,6 +73,8 @@ export const typeFor = <T>(
 	if (!type) throw new TypeMissing({ field: id, type: name });
 	return type;
 };
+
+export const acceptsNull = (schema: Schema.Constraint) => Schema.is(Schema.toType(schema))(null);
 
 export const isEmpty = (ast: SchemaAST.AST) => SchemaAST.isNull(ast) || SchemaAST.isUndefined(ast);
 
@@ -160,8 +164,28 @@ export const isMadeAtEachCall = memoize(
 		hasDefault(schema) && !Exit.isExit(Schema.decodeUnknownEffect(filledBy(schema))({}))
 );
 
+const isMadeAtOnce = memoize((schema: Schema.Constraint) =>
+	Exit.isSuccess(Schema.decodeUnknownExit(filledBy(schema))({}))
+);
+
+export const CONSTRUCTED =
+	'has a default from Schema.withConstructorDefault, which only code that calls make gets. Use Schema.withDecodingDefaultKey, so that forms and commands get it too';
+
+export const defaultMistake = (schema: Schema.Constraint) => {
+	if (schema.ast.context?.constructorDefault) return CONSTRUCTED;
+	return hasDefault(schema) && !isMadeAtOnce(schema)
+		? 'has a default that gives no value at once, and a form cannot wait for one. Use Effect.succeed or Effect.sync, or leave the default out and ask the person for the value'
+		: undefined;
+};
+
+const emptyOf = (schema: Schema.Constraint): unknown =>
+	[null, false, ''].find(Schema.is(Schema.toType(schema)));
+
 export const initialOf = (schema: Schema.Constraint): unknown =>
-	defaultOf(schema) ?? [null, false, ''].find(Schema.is(Schema.toType(schema)));
+	defaultOf(schema) ?? emptyOf(schema);
+
+export const unsetOf = (schema: Schema.Constraint): unknown =>
+	isMadeAtEachCall(schema) ? emptyOf(schema) : initialOf(schema);
 
 const TYPED: readonly Kind[] = ['text', 'longText', 'markdown', 'code', 'address', 'email', 'slug'];
 
@@ -201,6 +225,8 @@ export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): F
 		title: title ?? wordsOf(relation ? id.replace(/Id$/, '') : id),
 		help,
 		optional: accepts(null) || accepts(undefined) || (TYPED.includes(kind) && accepts('')),
+		nullable: schemas.some(acceptsNull),
+		madeOnSave: false,
 		maxLength: limits.length > 0 ? Math.min(...limits) : undefined,
 		choices: literalsOf(present(schema.ast)),
 		variants: adminIn(schemas).variants ?? {},

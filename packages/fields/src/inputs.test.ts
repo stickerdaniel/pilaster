@@ -185,7 +185,7 @@ test.each([
 	['pages', '1240', 1240],
 	['pages', '', undefined],
 	['reserved', 'true', true],
-	['reserved', '', false],
+	['reserved', '', undefined],
 	['cover', 'paperback', 'paperback'],
 	['cover', '', undefined],
 	['dueAt', '2027-01-04T12:30', new Date('2027-01-04T12:30').getTime()],

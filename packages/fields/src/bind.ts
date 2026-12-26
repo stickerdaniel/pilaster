@@ -48,6 +48,7 @@ interface Entry<Msg> extends Note {
 	readonly form?: string;
 	readonly drafts: Drafts;
 	readonly label?: string | undefined;
+	readonly optional?: boolean;
 	readonly readOnly?: boolean;
 	readonly busy?: boolean;
 	readonly autofocus?: boolean;
@@ -169,7 +170,11 @@ export const bindField = <Value>(
 		...field,
 		width: type.width ?? USUAL_WIDTH,
 		wholeRow: type.wholeRow ?? type.size !== 'short',
-		empty: isEmpty(field.initial) ? (type.empty ?? '') : type.draft(field.initial),
+		empty: !isEmpty(field.initial)
+			? type.draft(field.initial)
+			: field.nullable || field.madeOnSave
+				? ''
+				: (type.empty ?? ''),
 		invalid: type.invalid ?? `Enter a valid ${field.title.toLowerCase()}.`,
 		followed,
 		changeOf: (before, after) => {
@@ -187,13 +192,22 @@ export const bindField = <Value>(
 		textOf,
 		input: (
 			h,
-			{ drafts, label = '', readOnly = false, busy = false, autofocus = false, form = '', ...entry }
+			{
+				drafts,
+				label = '',
+				optional = field.optional,
+				readOnly = false,
+				busy = false,
+				autofocus = false,
+				form = '',
+				...entry
+			}
 		) => {
 			const draft = drafts[field.id] ?? '';
 			return type.input(h, {
 				...entry,
 				...followed(drafts),
-				field,
+				field: { ...field, optional },
 				resource,
 				form,
 				draft,

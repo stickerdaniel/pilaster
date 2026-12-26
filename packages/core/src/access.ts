@@ -47,6 +47,27 @@ export const accessOf = <Person, S extends RecordSchema>(
 	return ruled.access[field]?.readOnly?.(viewed) ? 'readOnly' : 'open';
 };
 
+interface Answered {
+	readonly record: object;
+	readonly withheld?: readonly string[] | undefined;
+	readonly locked?: readonly string[] | undefined;
+}
+
+export const accessAfter = (
+	resource: AnyResource,
+	field: string,
+	{ person, values }: Viewed<unknown, object>,
+	{ record, withheld = [], locked }: Answered
+): Access => {
+	if (withheld.includes(field)) return 'hidden';
+	const [before, after] = [record, values].map((values) =>
+		accessOf(resource, field as FieldOf<RecordSchema>, { person, values } as Viewed<never, never>)
+	) as [Access, Access];
+	const answered = locked?.includes(field) ? 'readOnly' : 'open';
+	const readsMore = locked !== undefined && withheld.length > 0;
+	return readsMore && before === after ? answered : strictest([after, answered]);
+};
+
 const answersOver = <Answer>(
 	resource: AnyResource,
 	person: unknown,

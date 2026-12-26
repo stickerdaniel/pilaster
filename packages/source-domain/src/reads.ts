@@ -75,6 +75,7 @@ export const viewsOf = <const N extends string, Session extends Right, R extends
 const rowOf = ({ sighted: { schema } }: Origin, actions: readonly AnyAction[]) => ({
 	record: partOf(schema),
 	withheld: Schema.Array(Schema.String),
+	locked: Schema.Array(Schema.String),
 	labels: Schema.Record(Schema.String, Schema.String),
 	available: AvailableIn(actions.filter(({ on }) => on))
 });

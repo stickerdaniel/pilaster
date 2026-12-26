@@ -6,7 +6,14 @@ import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
-import { connect, FieldClosed, RecordMissing, RecordStore, snapshotOf } from '#repo/source-domain';
+import {
+	connect,
+	FieldClosed,
+	RecordArchived,
+	RecordMissing,
+	RecordStore,
+	snapshotOf
+} from '#repo/source-domain';
 import { Caller, pagesOf, queriesOf } from '#repo/ui';
 import { ActingPerson, carry, holds, MayOpenRooms } from '../acting.ts';
 import { GuardsLive, Sessions } from '../acting-live.ts';
@@ -165,21 +172,81 @@ class Tasks extends Records.Resource('Repairs', {
 	actions: [Finish, Rework]
 }) {}
 
+const Order = Schema.Struct({
+	id: Schema.String,
+	title: Schema.NullOr(Schema.String),
+	code: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.sync(() => crypto.randomUUID()))),
+	express: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.sync(() => true))),
+	gift: Schema.NullOr(Schema.Boolean),
+	wrap: Schema.String,
+	seal: Schema.String,
+	cost: Schema.NullOr(Schema.Int),
+	note: Schema.NullOr(Schema.String),
+	boxes: Schema.NullOr(Schema.Int)
+});
+
+class OrderPacked extends Domain.Event('OrderPacked', snapshotOf(Order)) {}
+class PackOrder extends Domain.Command('PackOrder', {
+	middleware: [ActingPerson, MayOpenRooms],
+	input: {
+		id: Schema.String,
+		title: Schema.NullOr(Schema.String),
+		wrap: Schema.String,
+		cost: Schema.optionalKey(Schema.Int),
+		boxes: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(3)))
+	},
+	events: [OrderPacked],
+	rejects: [RecordMissing, RecordArchived, FieldClosed]
+}) {}
+
+class OrderRecord extends Records.Aggregate('Order', {
+	schema: Order,
+	right: MayOpenRooms,
+	access: {
+		title: { hidden: outsideOffice },
+		code: { readOnly: ({ values }) => values.code !== '' },
+		wrap: { readOnly: ({ values }) => values.gift === false },
+		seal: { readOnly: ({ values }) => values.wrap !== '' },
+		cost: { hidden: outsideOffice },
+		note: { readOnly: ({ values }) => (values.cost ?? 0) > 100 }
+	},
+	commands: [PackOrder],
+	decide: { PackOrder: (_, packed) => Struct.omit(packed, ['id']) }
+}) {}
+
+const Pack = Admin.Action('Pack', {
+	command: PackOrder,
+	right: MayOpenRooms,
+	on: OrderRecord.schema,
+	title: 'Pack',
+	submit: 'Pack order',
+	given: { id: 'id' }
+});
+
+export class Orders extends Records.Resource('Orders', {
+	from: OrderRecord,
+	right: MayOpenRooms,
+	title: 'title',
+	actions: [Pack]
+}) {}
+
 class Board extends Domain.Model('Board', {
-	aggregates: [TaskRecord, PlaceRecord, WishRecord],
-	views: [...Tasks.views, ...Places.views, ...Wishes.views],
-	projections: [Tasks.projection, Places.projection, Wishes.projection],
-	queries: [...Tasks.queries, ...Places.queries, ...Wishes.queries]
+	aggregates: [TaskRecord, PlaceRecord, WishRecord, OrderRecord],
+	views: [...Tasks.views, ...Places.views, ...Wishes.views, ...Orders.views],
+	projections: [Tasks.projection, Places.projection, Wishes.projection, Orders.projection],
+	queries: [...Tasks.queries, ...Places.queries, ...Wishes.queries, ...Orders.queries]
 }) {}
 class BoardApi extends Domain.Api('BoardApi', { model: Board }) {}
 class BoardAdmin extends Admin.Panel('BoardAdmin', {
 	serves: BoardApi,
-	resources: [Tasks, Places, Wishes]
+	resources: [Tasks, Places, Wishes, Orders]
 }) {}
 
 const board = connect(BoardApi);
 
-const server = Board.layer(Layer.mergeAll(Tasks.layer, Places.layer, Wishes.layer)).pipe(
+const server = Board.layer(
+	Layer.mergeAll(Tasks.layer, Places.layer, Wishes.layer, Orders.layer)
+).pipe(
 	Layer.provide(Domain.InMemory),
 	Layer.provideMerge(GuardsLive),
 	Layer.provideMerge(Layer.mergeAll(Tables.layer, Sessions.layer, RecordStore.layerMemory))
@@ -222,7 +289,11 @@ export const openBoard = Effect.gen(function* () {
 				}))
 			),
 			Layer.effect(queriesOf(Places).Source, board.source(Places)),
-			Layer.effect(queriesOf(Wishes).Source, board.source(Wishes))
+			Layer.effect(queriesOf(Wishes).Source, board.source(Wishes)),
+			Layer.effect(
+				queriesOf(Orders).Source,
+				Effect.map(board.source(Orders), Struct.omit(['watch']))
+			)
 		).pipe(Layer.provide(connected)),
 		person: personWith,
 		holds,

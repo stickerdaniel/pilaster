@@ -2,7 +2,7 @@ import * as Admin from '#repo/core';
 import { MayChangeRooms, MayOpenRooms } from '../acting.ts';
 import { Room } from '../directory.ts';
 import { Records } from '../records.ts';
-import { AddRoom, blocksClosing, ChangeRoom, CloseRoom, RoomRecord } from '../room.ts';
+import { AddRoom, blocksClosing, ChangeRoom, CloseRoom, RoomRecord, RoomRules } from '../room.ts';
 
 const missing = { text: () => 'This room is no longer available to you.' };
 
@@ -51,11 +51,10 @@ class Close extends Admin.Action('Close', {
 
 export class Rooms extends Records.Resource('Rooms', {
 	from: Records.ByHand({
+		...RoomRules,
 		aggregate: RoomRecord,
-		schema: Room,
 		record: ({ room }) => room,
-		choosable: { status: 'open' },
-		access: { rate: { hidden: ({ person }) => person.role === 'reception' } }
+		choosable: { status: 'open' }
 	}),
 	right: MayOpenRooms,
 	title: 'name',

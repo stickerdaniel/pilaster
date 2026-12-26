@@ -82,6 +82,11 @@ const isHidden = asking(hides);
 export const withheldFrom = (sighted: AnySighted, person: unknown, record: AnyRecord) =>
 	Object.keys(sighted.access ?? {}).filter((field) => isHidden(sighted, field, person, record));
 
+export const lockedFor = (sighted: AnySighted, person: unknown, record: AnyRecord) =>
+	Object.keys(sighted.access ?? {}).filter(
+		(field) => accessTo(sighted, field, person, record) === 'readOnly'
+	);
+
 export const closedAmong = (
 	sighted: AnySighted,
 	fields: readonly string[],

@@ -1,7 +1,7 @@
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
-import { withArticle } from '#repo/core';
-import { cn, Field, Input, leftOf, noteOf, Skeleton } from '#repo/components';
+import { withArticle, type Field } from '#repo/core';
+import { cn, Field as FieldBox, Input, leftOf, noteOf, Select, Skeleton } from '#repo/components';
 import type { Entered } from './type.ts';
 
 export const TextSkeleton = <Msg>(h: Html.H<Msg>, share: string): View.Content<Msg> =>
@@ -31,6 +31,10 @@ export const controlOf = <Msg>(entered: Entered<Msg>) => {
 	};
 };
 
+const MADE_ON_SAVE = 'Set when you save';
+
+export const placeholderOf = ({ madeOnSave }: Field) => (madeOnSave ? MADE_ON_SAVE : undefined);
+
 export const LOCKED = 'border-transparent bg-muted shadow-none dark:bg-muted/60';
 
 export const LineInput = <Msg>(
@@ -40,7 +44,7 @@ export const LineInput = <Msg>(
 ) => {
 	const { field, id, draft, readOnly, busy, autofocus, onChange } = entered;
 	const { options, invalid, describedBy } = controlOf(entered);
-	return Field(
+	return FieldBox(
 		h,
 		options,
 		Input(h, {
@@ -53,6 +57,7 @@ export const LineInput = <Msg>(
 			onUpdate: ({ value }) => onChange(value)
 		}).attrs({
 			id,
+			placeholder: placeholderOf(field),
 			autofocus: autofocus ? '' : undefined,
 			readonly: readOnly || busy ? '' : undefined,
 			maxlength: field.maxLength === undefined ? undefined : String(field.maxLength),
@@ -70,3 +75,33 @@ export const chooseOne = (title: string) => `Choose ${withArticle(title.toLowerC
 
 export const NONE = { value: '', label: 'None' };
 export const ANY = '*';
+
+export const SelectInput = <Msg>(
+	h: Html.H<Msg>,
+	entered: Entered<Msg>,
+	items: ReadonlyArray<{ readonly value: string; readonly label: string }>
+) => {
+	const { field, id, draft, readOnly, busy, onChange } = entered;
+	if (readOnly) return LockedInput(h, entered);
+	const { options, invalid, describedBy } = controlOf(entered);
+	const none = { ...NONE, label: placeholderOf(field) ?? NONE.label };
+	return FieldBox(
+		h,
+		options,
+		Select(h, {
+			key: field.id,
+			props: {
+				id,
+				placeholder: placeholderOf(field) ?? chooseOne(field.title),
+				items: [...(field.optional && draft !== '' ? [none] : []), ...items],
+				value: draft || null,
+				readonly: busy,
+				invalid,
+				describedBy,
+				size: 'default',
+				side: 'bottom'
+			},
+			onEmit: { Picked: ({ value }) => onChange(value) }
+		})
+	);
+};

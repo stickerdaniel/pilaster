@@ -372,7 +372,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 									...kit.mainOffers(row.available),
 									...kit.otherOffers(row.available)
 								].map(itemOf);
-								const { id, record, withheld, labels, available } = row;
+								const { id, record, withheld, locked, labels, available } = row;
 								return (
 									items.length > 0 &&
 									DropdownMenu(h, {
@@ -387,7 +387,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 											Picked: ({ value }) =>
 												ListMessage.PickedAction({
 													action: value,
-													row: { record, withheld, labels, available },
+													row: { record, withheld, locked, labels, available },
 													index
 												})
 										}

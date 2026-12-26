@@ -15,6 +15,7 @@ type Shown<Values extends { readonly id: string }> = Pick<Values, 'id'> & Partia
 export interface Row<R extends AnyResource> {
 	readonly record: Shown<RecordOf<R['schema']>>;
 	readonly withheld?: ReadonlyArray<FieldOf<R['schema']>>;
+	readonly locked?: ReadonlyArray<FieldOf<R['schema']>>;
 	readonly labels: { readonly [Field in FieldOf<R['schema']>]?: string };
 	readonly available: AvailableOn<R>;
 }

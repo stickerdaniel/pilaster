@@ -2,8 +2,15 @@ import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
+import { FieldClosed } from '#repo/source-domain';
 import { acting, ActingPerson, MayChangeRooms } from './acting.ts';
 import { Room, RoomAdded, RoomChanged, RoomClosed } from './directory.ts';
+import { Records } from './records.ts';
+
+export const RoomRules = Records.Rules({
+	schema: Room,
+	access: { rate: { hidden: ({ person }) => person.role === 'reception' } }
+});
 
 class RoomExists extends Domain.Rejection('RoomExists') {}
 class RoomMissing extends Domain.Rejection('RoomMissing') {}
@@ -18,7 +25,7 @@ export class AddRoom extends Domain.Command('AddRoom', {
 	middleware: [ActingPerson, MayChangeRooms],
 	input: { roomId: Schema.String, ...written },
 	events: [RoomAdded],
-	rejects: [RoomExists],
+	rejects: [RoomExists, FieldClosed],
 	...answer
 }) {}
 
@@ -29,7 +36,7 @@ export class ChangeRoom extends Domain.Command('ChangeRoom', {
 		changes: Schema.Struct(Struct.map(written, Schema.optionalKey))
 	},
 	events: [RoomChanged],
-	rejects: [RoomMissing],
+	rejects: [RoomMissing, FieldClosed],
 	...answer
 }) {}
 
@@ -51,11 +58,13 @@ export class RoomRecord extends Domain.Aggregate('Room', {
 	decide: {
 		AddRoom: Effect.fn(function* (known, { roomId, name, capacity, icom, rate, notes }) {
 			if (known) return yield* new RoomExists();
+			yield* RoomRules.checkOpen(null, { name, capacity, icom, rate, notes });
 			const room = { id: roomId, name, capacity, icom, rate, notes, status: 'open' } as const;
 			return [new RoomAdded({ room, by: yield* acting })];
 		}),
 		ChangeRoom: Effect.fn(function* (room, { changes }) {
 			if (!room) return yield* new RoomMissing();
+			yield* RoomRules.checkOpen(room, changes);
 			return [new RoomChanged({ room: { ...room, ...changes }, by: yield* acting })];
 		}),
 		CloseRoom: Effect.fn(function* (room) {

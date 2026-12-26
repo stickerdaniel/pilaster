@@ -79,6 +79,7 @@ const rowFields = (resource: Admin.AnyResource) => {
 	return {
 		record: Schema.Struct(Struct.map(resource.schema.fields, Schema.optionalKey)),
 		withheld: Schema.optional(Schema.Array(Schema.String)),
+		locked: Schema.optional(Schema.Array(Schema.String)),
 		labels: Schema.Record(Schema.String, Schema.String),
 		available: Admin.AvailableIn(actions)
 	};
