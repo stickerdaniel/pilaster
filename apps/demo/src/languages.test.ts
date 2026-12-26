@@ -232,7 +232,12 @@ test('a page shows each language with its name, and says where a text is missing
 	Effect.gen(function* () {
 		const { visit } = yield* opened;
 		const page = yield* visit('/exhibits/compass');
-		expect(page.root.all(Locator.tag('dd')).map(Locator.textOf).slice(0, 4)).toEqual([
+		const valuesIn = (name: string) =>
+			page.root
+				.all(Locator.inside(HtmlLocator.role('region', { name }), Locator.tag('dd')))
+				.map(Locator.textOf);
+		const shown = ['Details', 'Teaser', 'Guide'].flatMap((name) => valuesIn(name).slice(0, 2));
+		expect(shown).toEqual([
 			'EnglishPocket compassGermanTaschenkompassFrenchMissing',
 			'1',
 			'-',

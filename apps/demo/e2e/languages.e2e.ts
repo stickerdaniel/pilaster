@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
-import { firstFocus, open, openBoard, set, test } from './demo.ts';
+import { firstFocus, open, openBoard, placesIn, set, test } from './demo.ts';
 
 const few = { ...set, bookings: [] };
 const [studio] = set.rooms;
@@ -26,25 +26,6 @@ const tabTo = async (target: Locator) => {
 	}
 	await expect(target).toBeFocused();
 };
-const placesIn = (page: Page, those = 'input, textarea, button, label, [role=textbox]') =>
-	page.getByRole('dialog').evaluate(
-		(dialog, those) =>
-			[...dialog.querySelectorAll<HTMLElement>(those)].map((element) => {
-				let [x, y] = [0, 0];
-				for (
-					let at: Element | null = element;
-					at instanceof HTMLElement && at !== dialog;
-					at = at.offsetParent
-				) {
-					x += at.offsetLeft;
-					y += at.offsetTop;
-				}
-				const { offsetWidth, offsetHeight } = element;
-				return { x, y, width: offsetWidth, height: offsetHeight };
-			}),
-		those
-	);
-
 for (const viewport of SIZES)
 	test.describe(`at ${viewport.width} px`, () => {
 		test.use({ viewport });

@@ -86,6 +86,7 @@ class Wishes extends Records.Resource('Wishes', {
 	right: MayOpenRooms,
 	noun: { one: 'wish', other: 'wishes' },
 	title: 'title',
+	sections: { Remark: ['remark'], Reason: ['link', 'why'] },
 	filters: ['archived']
 }) {}
 
@@ -228,6 +229,7 @@ export class Orders extends Records.Resource('Orders', {
 	from: OrderRecord,
 	right: MayOpenRooms,
 	title: 'title',
+	sections: { Costs: ['cost'], Packing: ['gift', 'wrap', 'seal', 'boxes'], Remarks: ['note'] },
 	actions: [Pack]
 }) {}
 
@@ -371,6 +373,7 @@ class Exhibits extends Records.Resource('Exhibits', {
 	list: ['title', 'teaser', 'pieces'],
 	search: ['title', 'teaser', 'guide'],
 	sorts: ['title', 'pieces'],
+	sections: { Teaser: ['teaser'], Guide: ['guide'] },
 	actions: [Lend]
 }) {}
 
