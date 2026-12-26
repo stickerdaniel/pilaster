@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import { tokenOf } from '../src/acting.ts';
 import type { Booking } from '../src/booking.ts';
-import { open, set, test, write } from './demo.ts';
+import { type Demo, open, set, test, write } from './demo.ts';
 
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 1024, height: 800 };
@@ -141,38 +141,54 @@ test('a role withdrawn meanwhile leaves the typed input in the form after a retu
 	await expect(button(page, 'New booking')).toHaveCount(0);
 });
 
-for (const [action, submit] of [
-	['Edit', 'Save'],
-	['Decline', 'Decline booking']
-] as const)
-	test(`${action} on a booking that another person has now keeps the input, and closing opens the list`, async ({
+const some = { ...set, bookings: set.bookings.slice(0, 200) };
+const own = some.bookings.find(
+	({ personId, status }) => Number(personId) % 3 === 0 && status === 'requested'
+) as Booking;
+
+for (const { action, submit, when, person, lose, refusal } of [
+	{
+		action: 'Edit',
+		submit: 'Save',
+		when: 'that another person has now',
+		person: own.personId,
+		lose: ({ client }: Demo) =>
+			Effect.runPromise(
+				client.ChangeBooking({
+					bookingId: own.id,
+					roomId: own.roomId,
+					revision: 1,
+					changes: {
+						personId: '1',
+						teamId: set.persons.find(({ id }) => id === '1')?.teamIds[0] ?? ''
+					}
+				})
+			),
+		refusal: 'This booking is no longer available to you.'
+	},
+	{
+		action: 'Decline',
+		submit: 'Decline booking',
+		when: 'after a withdrawn role',
+		person: '4',
+		lose: ({ makeMember }: Demo) => Effect.runPromise(makeMember('4')),
+		refusal: 'You do not have the right to do this.'
+	}
+])
+	test(`${action} on a booking ${when} keeps the input, and closing opens the list`, async ({
 		page,
 		start
 	}) => {
-		const some = { ...set, bookings: set.bookings.slice(0, 200) };
-		const own = some.bookings.find(
-			({ personId, status }) => Number(personId) % 3 === 0 && status === 'requested'
-		) as Booking;
 		const demo = await start(some);
-		await open(page, demo, { path: `/bookings/${own.id}`, person: own.personId });
+		await open(page, demo, { path: `/bookings/${own.id}`, person });
 		await button(page, action).click();
 		await write(reason(page), 'Pitch rehearsal');
-		const teamId = set.persons.find(({ id }) => id === '1')?.teamIds[0] ?? '';
-		await Effect.runPromise(
-			demo.client.ChangeBooking({
-				bookingId: own.id,
-				roomId: own.roomId,
-				revision: 1,
-				changes: { personId: '1', teamId }
-			})
-		);
+		await lose(demo);
 		await returnToTab(page);
 		await expect(page.getByText('Booking not found')).toBeVisible();
 		await expect(reason(page)).toHaveValue('Pitch rehearsal');
 		await button(page, submit).click();
-		await expect(page.getByRole('alert')).toContainText(
-			'This booking is no longer available to you.'
-		);
+		await expect(page.getByRole('alert')).toContainText(refusal);
 		await expect(reason(page)).toHaveValue('Pitch rehearsal');
 		await page.getByRole('button', { name: 'Close' }).last().click();
 		await button(page, 'Discard').click();

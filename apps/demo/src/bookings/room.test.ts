@@ -232,7 +232,7 @@ test('events of the old room that come last change nothing', () => {
 				new BookingSubmitted({ booking: as(from, 1), by }),
 				new BookingChanged({ booking: as(to, 2), by })
 			),
-			Story.provide(CurrentPerson, { id: '1', name: '', role: 'office' }),
+			Story.provide(CurrentPerson, { id: '1', name: '', role: 'office', teamIds: [] }),
 			Story.view(BookingDetail, bookingId, known),
 			Story.query(BookingList, everything, left, { take: 25 }),
 			Story.query(BookingRecord, { bookingId }, { roomId: to, removed: known.removed, history })

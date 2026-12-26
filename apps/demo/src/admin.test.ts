@@ -34,7 +34,7 @@ const availableFor = (record: Booking) =>
 const pageOf = (record: Booking) =>
 	Admin.screenOf(DemoAdmin, Bookings, {
 		on: 'detail',
-		person: { id: 'p1' },
+		person: { id: 'p1', name: '', role: 'office', teamIds: [] },
 		values: record,
 		available: availableFor(record)
 	});
@@ -75,7 +75,7 @@ test('the forms to create and to edit a booking ask the same', () => {
 	const fieldsOf = (on: Admin.AnyAction) => {
 		const screen = Admin.screenOf(DemoAdmin, Bookings, {
 			on,
-			person: { id: 'p1' },
+			person: { id: 'p1', name: '', role: 'office', teamIds: [] },
 			values: booking
 		});
 		return screen._tag === 'Screen'

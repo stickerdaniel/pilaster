@@ -99,7 +99,7 @@ test('every person has every screen of each resource in every state', () => {
 		clean: true,
 		counts: { cases: cases.length, same: cases.length }
 	});
-	expect(counts.refused).toBeLessThan(cases.length / 2);
+	expect(counts.refused).toBeLessThan((cases.length * 3) / 5);
 });
 
 test('a requested and a confirmed booking offer different actions', () => {
@@ -174,7 +174,7 @@ test('refusals, blocked actions and saved rows are the ones of the server', () =
 	const other = { resource: 'Bookings', person: 'Member', state: "requested, somebody else's" };
 	expect(reasonIn({ ...other, operation: 'list' })).toBe('NotListed');
 	expect(reasonIn({ ...other, operation: 'detail' })).toBe('NotFound');
-	expect(reasonIn({ ...other, operation: 'action', name: 'Confirm', sent: true })).toBe(
+	expect(reasonIn({ ...other, operation: 'action', name: 'Cancel', sent: true })).toBe(
 		'BookingMissing'
 	);
 	expect(reasonIn({ resource: 'Rooms', person: 'Member', operation: 'list' })).toBe('NotAllowed');
@@ -234,7 +234,7 @@ const list = caseWith({ resource: 'Bookings', operation: 'list', person: 'Member
 const confirmed = caseWith({
 	resource: 'Bookings',
 	operation: 'detail',
-	person: 'Reception',
+	person: 'Office',
 	state: 'confirmed'
 });
 
@@ -303,7 +303,7 @@ test('fault 2: one action has the wrong permission', () => {
 	const wrong = withAction(screenOf(confirmed), 'Cancel', { availability: 'absent' });
 	expect(foundIn(cases, planted(confirmed, wrong))).toEqual([
 		{
-			at: ['Bookings', 'Reception', 'detail', 'confirmed'],
+			at: ['Bookings', 'Office', 'detail', 'confirmed'],
 			place: 'action Cancel',
 			values: ['runs', 'absent'],
 			effects: ['closes'],

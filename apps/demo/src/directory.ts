@@ -28,7 +28,7 @@ export type Room = typeof Room.Type;
 export const Team = Schema.Struct({ id: Schema.String, name: Schema.String });
 export type Team = typeof Team.Type;
 
-const Role = Schema.Literals(['office', 'reception', 'member']);
+const Role = Schema.Literals(['office', 'reception', 'member', 'porter']);
 
 export const Person = Schema.Struct({
 	id: Schema.String,

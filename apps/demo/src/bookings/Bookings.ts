@@ -1,6 +1,13 @@
 import * as Admin from '#repo/core';
 import type { ReferenceRefused } from '#repo/source-domain';
-import { ActingPerson, MayCreate } from '../acting.ts';
+import {
+	ActingPerson,
+	CurrentPerson,
+	MayChangeBookings,
+	MayCreate,
+	MayListBookings,
+	MayManageBookings
+} from '../acting.ts';
 import {
 	Booking,
 	CancelBooking,
@@ -126,7 +133,7 @@ export class Create extends Admin.Action('Create', {
 
 export class Edit extends Admin.Action('Edit', {
 	command: ChangeBooking,
-	right: ActingPerson,
+	right: MayChangeBookings,
 	on: Booking,
 	title: 'Edit',
 	submit: 'Save',
@@ -143,6 +150,7 @@ export class Edit extends Admin.Action('Edit', {
 			at: ['personId'],
 			text: () => 'You can only keep this booking in your own name.'
 		},
+		TeamRefused: { at: ['teamId'], text: () => 'You are not in this team.' },
 		ChangedMeanwhile: {
 			current: ({ booking }) => booking,
 			each: (rejection) => rejection.changes.map((change) => ({ ...rejection, changes: [change] })),
@@ -159,7 +167,7 @@ export class Edit extends Admin.Action('Edit', {
 
 export class Confirm extends Admin.Action('Confirm', {
 	command: ConfirmBooking,
-	right: ActingPerson,
+	right: MayManageBookings,
 	on: Booking,
 	title: 'Confirm',
 	submit: 'Confirm booking',
@@ -180,7 +188,7 @@ export class Confirm extends Admin.Action('Confirm', {
 
 export class Decline extends Admin.Action('Decline', {
 	command: DeclineBooking,
-	right: ActingPerson,
+	right: MayManageBookings,
 	on: Booking,
 	title: 'Decline',
 	submit: 'Decline booking',
@@ -194,7 +202,7 @@ export class Decline extends Admin.Action('Decline', {
 
 export class Finish extends Admin.Action('Finish', {
 	command: FinishBooking,
-	right: ActingPerson,
+	right: MayManageBookings,
 	on: Booking,
 	title: 'Finish',
 	submit: 'Finish booking',
@@ -216,7 +224,7 @@ export class Finish extends Admin.Action('Finish', {
 
 export class Cancel extends Admin.Action('Cancel', {
 	command: CancelBooking,
-	right: ActingPerson,
+	right: MayChangeBookings,
 	on: Booking,
 	title: 'Cancel booking',
 	dismiss: 'Keep booking',
@@ -231,7 +239,7 @@ export class Cancel extends Admin.Action('Cancel', {
 
 export class Remove extends Admin.Action('Remove', {
 	command: RemoveBooking,
-	right: ActingPerson,
+	right: MayChangeBookings,
 	on: Booking,
 	title: 'Remove',
 	submit: 'Remove booking',
@@ -246,7 +254,7 @@ export class Remove extends Admin.Action('Remove', {
 
 export class Bookings extends Admin.Resource('Bookings', {
 	schema: Booking,
-	right: ActingPerson,
+	right: { list: MayListBookings, record: ActingPerson },
 	reads: {
 		list: BookingPage,
 		total: BookingCount,
@@ -263,6 +271,8 @@ export class Bookings extends Admin.Resource('Bookings', {
 	list: ['code', 'roomId', 'personId', 'teamId', 'start', 'end', 'status'],
 	widths: { code: 80, teamId: 120 },
 	detail: ['code', 'status', 'roomId', 'teamId', 'personId', 'start', 'end', 'reason', 'id'],
+	person: CurrentPerson,
+	access: { roomId: { readOnly: ({ person }) => person.role === 'member' } },
 	create: Create,
 	update: Edit,
 	actions: [Confirm, Decline, Finish, Cancel, Remove]

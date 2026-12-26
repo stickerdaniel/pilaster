@@ -13,7 +13,7 @@ const DIST = join(import.meta.dirname, '../dist');
 export const { set, manifest } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
 export const three = threeBookings(set);
 
-type Demo = Effect.Success<ReturnType<typeof startDemo>>;
+export type Demo = Effect.Success<ReturnType<typeof startDemo>>;
 
 const serve = async (bookings: FixtureSet, use: (demo: Demo) => Promise<void>) => {
 	const scope = Scope.makeUnsafe();

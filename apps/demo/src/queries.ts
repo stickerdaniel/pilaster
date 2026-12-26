@@ -3,7 +3,7 @@ import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import { Available, HistoryEntry, PageSize } from '#repo/core';
 import { CursorRefused } from '#repo/source-domain';
-import { ActingPerson } from './acting.ts';
+import { ActingPerson, MayListBookings } from './acting.ts';
 import { Booking, BookingDetail, BookingStatus, NotStarted } from './booking.ts';
 import { Team } from './directory.ts';
 import { BookingIndex, DirectoryIndex } from './tables.ts';
@@ -30,7 +30,7 @@ const sort = { sortBy: Schema.Literals(['start', 'end']), descending: Schema.Boo
 const Cursor = Schema.NullOr(Schema.String);
 
 export class BookingList extends Domain.Query('BookingList', {
-	middleware: [ActingPerson],
+	middleware: [ActingPerson, MayListBookings],
 	input: { ...filter, ...sort },
 	success: BookingRow,
 	paged: true,
@@ -39,7 +39,7 @@ export class BookingList extends Domain.Query('BookingList', {
 }) {}
 
 const page = {
-	middleware: [ActingPerson],
+	middleware: [ActingPerson, MayListBookings],
 	input: { ...filter, ...sort, after: Cursor, take: PageSize },
 	success: Schema.Struct({
 		entries: Schema.Array(BookingRow),
@@ -57,21 +57,21 @@ export class BookingPage extends Domain.Query('BookingPage', {
 export class BookingPageWithoutWait extends Domain.Query('BookingPageWithoutWait', page) {}
 
 export class BookingCount extends Domain.Query('BookingCount', {
-	middleware: [ActingPerson],
+	middleware: [ActingPerson, MayListBookings],
 	input: filter,
 	success: Schema.Int,
 	waitsFor: [BookingIndex]
 }) {}
 
 export class BookingLastPage extends Domain.Query('BookingLastPage', {
-	middleware: [ActingPerson],
+	middleware: [ActingPerson, MayListBookings],
 	input: { ...filter, ...sort, take: PageSize },
 	success: Cursor,
 	waitsFor: [BookingIndex]
 }) {}
 
 export class BookingActions extends Domain.Query('BookingActions', {
-	middleware: [ActingPerson],
+	middleware: [ActingPerson, MayListBookings],
 	success: Available(['Create'])
 }) {}
 
@@ -84,7 +84,7 @@ export const Directory = Schema.Struct({
 export type Directory = typeof Directory.Type;
 
 export class BookingOptions extends Domain.Query('BookingOptions', {
-	middleware: [ActingPerson],
+	middleware: [ActingPerson, MayListBookings],
 	success: Directory,
 	waitsFor: [DirectoryIndex]
 }) {}
