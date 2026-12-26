@@ -132,9 +132,17 @@ export const startDemo = Effect.fn(function* (set: FixtureSet) {
 		nextRead,
 		endSessionsOf: (person: string) => Effect.provide(endSessionsOf(person), services),
 		makeMember: (id: string) =>
-			Effect.map(Effect.provide(Tables, services), ({ persons }) => {
-				const person = persons.get(id);
-				if (person) persons.set(id, { ...person, role: 'member' });
-			})
+			Effect.flatMap(Effect.provide(Tables, services), ({ persons }) =>
+				Effect.flatMap(persons.all({ where: { id } }), (found) =>
+					persons.write(
+						found.map((person) => ({
+							id,
+							row: { ...person, role: 'member' },
+							stream: 'script',
+							seq: 1
+						}))
+					)
+				)
+			)
 	};
 });

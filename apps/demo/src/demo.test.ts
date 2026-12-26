@@ -8,6 +8,7 @@ import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import type * as Scope from 'effect/Scope';
 import * as Stream from 'effect/Stream';
 import { expect, test } from 'vitest';
+import { RecordStore } from '#repo/source-domain';
 import { ActingPerson, CurrentPerson } from './acting.ts';
 import { RoomCalendar, type Booking } from './booking.ts';
 import { bookingHistory, Demo, DemoApi, DemoHandlers } from './demo.ts';
@@ -50,7 +51,10 @@ const submission = {
 
 test('a story reads page 6 of the bookings', { timeout: FULL_SET_TIMEOUT }, () => {
 	const story = Story.make(Demo, {
-		layer: DemoHandlers.pipe(Layer.provide(Layer.merge(Tables.layer, BookingIndexGate.layer)))
+		layer: DemoHandlers.pipe(
+			Layer.provide(Layer.merge(Tables.layer, BookingIndexGate.layer)),
+			Layer.provide(RecordStore.layerMemory)
+		)
 	});
 	const lastOfPage5 = bookingOf(manifest.B2.pages[3]?.at(-1) ?? '');
 

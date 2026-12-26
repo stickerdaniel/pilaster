@@ -9,6 +9,8 @@
 	"scripts": {
 		"prepare": "husky",
 		"dev": "bun run --cwd apps/demo dev",
+		"cluster:start": "bun run --cwd apps/demo cluster:start",
+		"cluster:stop": "bun run --cwd apps/demo cluster:stop",
 		"format": "prettier --write .",
 		"format:check": "prettier --check .",
 		"lint": "eslint . && oxlint",

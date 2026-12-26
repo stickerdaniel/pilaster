@@ -11,4 +11,11 @@ export {
 	RecordUnfit
 } from './refusals.ts';
 export type { MappingOf } from './source.ts';
-export { RecordStore, type Selection, type Table, type TableShape, type Write } from './store.ts';
+export {
+	openTable,
+	RecordStore,
+	type Selection,
+	type Table,
+	type TableShape,
+	type Write
+} from './store.ts';

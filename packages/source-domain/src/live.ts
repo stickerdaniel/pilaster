@@ -7,7 +7,6 @@ import type * as Schema from 'effect/Schema';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
-import * as Schedule from 'effect/Schedule';
 import {
 	availableAlone,
 	availableOn,
@@ -32,7 +31,7 @@ import {
 	type AnySighted,
 	type Where
 } from './sight.ts';
-import { RecordStore, type Order, type Selection, type Table } from './store.ts';
+import { openTable, RecordStore, type Order, type Selection, type Table } from './store.ts';
 
 type Person = { readonly id: string; readonly name: string };
 type Rows = Table<AnyRecord>;
@@ -70,20 +69,7 @@ interface Sorted extends Filtered {
 }
 
 const FIRST_CHOICES = 50;
-const WRITE_AGAIN = {
-	schedule: Schedule.min([Schedule.exponential('100 millis'), Schedule.spaced('2 seconds')]).pipe(
-		Schedule.upTo({ duration: '30 seconds' })
-	)
-};
 const WITHOUT_COMMAND_IDS: readonly Mode[] = ['get', 'watch'];
-
-const untilWritten = (table: string, write: Effect.Effect<void>) =>
-	write.pipe(
-		Effect.tapCause((cause) => Effect.logWarning(`The table ${table} took no write`, cause)),
-		Effect.sandbox,
-		Effect.retry(WRITE_AGAIN),
-		Effect.catch(Effect.failCause)
-	);
 
 const isGiven = (value: unknown) => value !== null && value !== undefined;
 
@@ -341,7 +327,7 @@ export const liveOf = <N extends string>(
 		implement(
 			Rows,
 			Effect.map(
-				Effect.flatMap(RecordStore, (store) => store.table(shape)),
+				openTable(shape),
 				(table) =>
 					(
 						batch: ReadonlyArray<{
@@ -349,15 +335,12 @@ export const liveOf = <N extends string>(
 							readonly envelope: Domain.Aggregate.Envelope;
 						}>
 					) =>
-						untilWritten(
-							shape.name,
-							(table as unknown as Rows).write(
-								batch.map(({ event, envelope: { stream, seq } }) => {
-									const record = recordOf(event);
-									const row = origin.removedBy.includes(event._tag) ? null : record;
-									return { id: record.id, row, stream, seq };
-								})
-							)
+						(table as unknown as Rows).write(
+							batch.map(({ event, envelope: { stream, seq } }) => {
+								const record = recordOf(event);
+								const row = origin.removedBy.includes(event._tag) ? null : record;
+								return { id: record.id, row, stream, seq };
+							})
 						)
 			)
 		),

@@ -3,6 +3,7 @@ import { matches } from '@alchemy.run/domain/Filter';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
+import * as Schedule from 'effect/Schedule';
 import { refuse, type RecordSchema } from '#repo/core';
 import { kindOf } from './flat.ts';
 import { cellOf, pagesIn, type CursorRefused } from './paging.ts';
@@ -127,3 +128,26 @@ export class RecordStore extends Context.Service<
 		};
 	});
 }
+
+const WRITE_AGAIN = {
+	schedule: Schedule.min([Schedule.exponential('100 millis'), Schedule.spaced('2 seconds')]).pipe(
+		Schedule.upTo({ duration: '30 seconds' })
+	)
+};
+
+export const openTable = <S extends RecordSchema>(shape: TableShape<S>) =>
+	Effect.map(
+		Effect.flatMap(RecordStore, (store) => store.table(shape)),
+		(table): Table<S['Type']> => ({
+			...table,
+			write: (writes) =>
+				table.write(writes).pipe(
+					Effect.tapCause((cause) =>
+						Effect.logWarning(`The table ${shape.name} took no write`, cause)
+					),
+					Effect.sandbox,
+					Effect.retry(WRITE_AGAIN),
+					Effect.catch(Effect.failCause)
+				)
+		})
+	);

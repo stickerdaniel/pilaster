@@ -4,7 +4,8 @@
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts",
-		"./postgres": "./src/postgres.ts"
+		"./postgres": "./src/postgres.ts",
+		"./testing/postgres": "./src/testing/postgres.ts"
 	},
 	"imports": {
 		"#repo/*": "@admin-panel/*"

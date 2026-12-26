@@ -38,7 +38,8 @@ const ActingPersonLive = Layer.effect(
 		const { known, ended } = yield* Sessions;
 		return Effect.fn(function* (effect, { headers }) {
 			const token = headers[SESSION] ?? '';
-			const person = persons.get(token.split(':')[0] ?? '');
+			const id = token.split(':')[0] ?? '';
+			const [person] = yield* persons.all({ where: { id } });
 			if (!person || ended.has(token)) return yield* new SessionEnded();
 			known.add(token);
 			return yield* Effect.provideService(effect, CurrentPerson, person);

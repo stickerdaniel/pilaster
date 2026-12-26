@@ -7,7 +7,7 @@ const sources = { files: ['{apps,packages}/*/src/**'] };
 const production = { ...sources, allow: ['**/*.test.ts', 'apps/demo/src/main.ts'] };
 
 export default defineConfig(
-	{ ignores: ['scratch/**', '**/dist/**'] },
+	{ ignores: ['scratch/**', '**/dist/**', '**/.alchemy/**'] },
 	js.configs.recommended,
 	ts.configs.recommended,
 	{
