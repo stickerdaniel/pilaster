@@ -11,6 +11,7 @@ import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as References from 'effect/References';
 import * as Tracer from 'effect/Tracer';
+import type { RecordStore } from '#repo/source-domain';
 import { actAs } from '../acting.ts';
 import { endSessionsOf } from '../acting-live.ts';
 import { DemoApi, layerDemo } from '../demo.ts';
@@ -28,6 +29,7 @@ const TYPES: Readonly<Record<string, string>> = {
 
 const listenOnLoopback = Effect.fn(function* (handle: (request: Request) => Promise<Response>) {
 	let droppedCommand: string | undefined;
+	const traffic: Array<{ readonly asked: string; answered: string }> = [];
 	const server = createServer(async (incoming, outgoing) => {
 		try {
 			const path = incoming.url ?? '/';
@@ -38,6 +40,8 @@ const listenOnLoopback = Effect.fn(function* (handle: (request: Request) => Prom
 				return;
 			}
 			const body = await text(incoming);
+			const exchange = { asked: body, answered: '' };
+			traffic.push(exchange);
 			const headers = Object.entries(incoming.headers).map(([name, value]) => [name, `${value}`]);
 			const response = await handle(
 				new Request(`http://${LOOPBACK}${incoming.url}`, {
@@ -48,12 +52,19 @@ const listenOnLoopback = Effect.fn(function* (handle: (request: Request) => Prom
 			);
 			if (droppedCommand && body.includes(`"tag":"${droppedCommand}"`)) {
 				droppedCommand = undefined;
-				await response.text();
+				exchange.answered = await response.text();
 				incoming.socket.destroy();
 				return;
 			}
 			outgoing.writeHead(response.status, Object.fromEntries(response.headers));
-			await pipeline(response.body ?? [], outgoing);
+			const decoder = new TextDecoder();
+			const heard = async function* (chunks: AsyncIterable<Uint8Array>) {
+				for await (const chunk of chunks) {
+					exchange.answered += decoder.decode(chunk, { stream: true });
+					yield chunk;
+				}
+			};
+			await pipeline(response.body ?? [], heard, outgoing);
 		} catch {
 			outgoing.destroy();
 		}
@@ -71,6 +82,7 @@ const listenOnLoopback = Effect.fn(function* (handle: (request: Request) => Prom
 	return {
 		url: `http://${LOOPBACK}:${port}`,
 		cut,
+		traffic,
 		restore: listen(port),
 		dropReplyTo: (command: string) =>
 			Effect.sync(() => {
@@ -109,8 +121,8 @@ const observeReads = () => {
 	};
 };
 
-export const startDemo = Effect.fn(function* (set: FixtureSet) {
-	const services = yield* Layer.build(layerDemo(set)).pipe(
+export const startDemo = Effect.fn(function* (set: FixtureSet, store?: Layer.Layer<RecordStore>) {
+	const services = yield* Layer.build(layerDemo(set, store)).pipe(
 		Effect.provideService(References.MinimumLogLevel, 'Warn')
 	);
 	const { fetch } = yield* Effect.provide(DemoApi, services);

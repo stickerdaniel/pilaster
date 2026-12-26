@@ -35,6 +35,8 @@ const focusOn = (
 
 export const FocusIfLost = focusOn('FocusIfLost', (element) => isLost() && element);
 
+export const Focus = focusOn('Focus', (element) => element);
+
 const firstInputIn = (element: HTMLElement) =>
 	element.querySelector<HTMLElement>(
 		':is(button, input, textarea, [role=textbox]):not([role=toolbar] *, [hidden], [hidden] *)'

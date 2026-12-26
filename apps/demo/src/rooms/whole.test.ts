@@ -60,7 +60,8 @@ const Revise = Admin.Action('Edit', {
 
 let app: typeof App;
 beforeAll(async () => {
-	Object.assign(Rooms, { update: Whole, actions: [Rewrite, Change, Close] });
+	const calendars = Rooms.actions.filter(({ answer }) => answer);
+	Object.assign(Rooms, { update: Whole, actions: [Rewrite, Change, Close, ...calendars] });
 	Object.assign(Bookings, { update: Revise, access: { revision: { readOnly: () => true } } });
 	app = await import('../testing/app.ts');
 });

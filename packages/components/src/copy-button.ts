@@ -29,11 +29,14 @@ const ANSWERS = {
 	failed: { icon: XIcon, text: 'Copy failed' }
 };
 
+const LABEL = 'flex items-center justify-center gap-1.5';
+
 export const CopyButton = Html.component({
 	name: 'CopyButton',
 	props: Schema.Struct({
 		text: Schema.String,
 		label: Schema.String,
+		named: Schema.optionalKey(Schema.Boolean),
 		class: Schema.String
 	}),
 	model: Schema.Struct({
@@ -59,6 +62,25 @@ export const CopyButton = Html.component({
 	],
 	view: (h, { answer }) => {
 		const { icon, text } = ANSWERS[answer];
+		const { label, named } = h.props;
+		const status = h.span.class('sr-only').attr('role', 'status').children(text);
+		if (named)
+			return h.span.class(cn('inline-flex', h.props.class)).children(
+				Button(h, {
+					variant: 'default',
+					size: 'default',
+					class: 'w-full',
+					onPress: CopyMessage.Clicked()
+				}).children(
+					h.span
+						.class('grid *:col-start-1 *:row-start-1')
+						.children(
+							h.span.class(cn(LABEL, text && 'invisible')).children(Icon(h, CopyIcon), label),
+							text !== '' && h.span.class(LABEL).children(Icon(h, icon), text)
+						)
+				),
+				status
+			);
 		return h.span.class(cn('relative -my-1.5 inline-flex shrink-0', h.props.class)).children(
 			Button(h, {
 				variant: 'ghost',
@@ -66,9 +88,9 @@ export const CopyButton = Html.component({
 				class: 'text-muted-foreground',
 				onPress: CopyMessage.Clicked()
 			})
-				.attr('aria-label', h.props.label)
+				.attr('aria-label', label)
 				.children(Icon(h, icon)),
-			h.span.class('sr-only').attr('role', 'status').children(text)
+			status
 		);
 	}
 });

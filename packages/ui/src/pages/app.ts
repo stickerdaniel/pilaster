@@ -116,7 +116,7 @@ export const appOf = (
 		ToggledList: { list: Schema.String },
 		AllowedForm: {},
 		RefusedForm: {},
-		SavedAction: { change: Schema.NullOr(SavedChange) },
+		SavedAction: { change: Schema.NullOr(SavedChange), stays: Schema.Boolean },
 		SavedForm: { change: Schema.NullOr(SavedChange), stays: Schema.Boolean },
 		ClosedAction: {},
 		ClosedForm: {},
@@ -369,11 +369,11 @@ export const appOf = (
 			},
 			AllowedForm: ($) => $.set({ ...$.model, form: { ...$.model.form, held: true } }),
 			RefusedForm: ($) => $.run(replaceWith($.model.page)),
-			SavedAction: ($, { change }) =>
+			SavedAction: ($, { change, stays }) =>
 				$.set({
 					...$.model,
 					saved: [...$.model.saved, ...(change ? [change] : [])],
-					asked: closed($.model.asked)
+					asked: stays ? $.model.asked : closed($.model.asked)
 				}),
 			SavedForm: ($, { change, stays }) =>
 				$.set({
@@ -614,7 +614,7 @@ export const appOf = (
 							...shared
 						},
 						onEmit: {
-							Saved: ({ change }) => AppMessage.SavedAction({ change }),
+							Saved: ({ change, stays }) => AppMessage.SavedAction({ change, stays }),
 							Closed: () => AppMessage.ClosedAction(),
 							Released: () => undefined,
 							Settled: () => AppMessage.Settled()

@@ -68,7 +68,8 @@ const RIGHTS: Readonly<Record<Current['role'], readonly Right[]>> = {
 	],
 	reception: [ActingPerson, MayListBookings, MayCreate, MayOpenRooms],
 	member: [ActingPerson, MayListBookings, MayChangeBookings],
-	porter: [ActingPerson]
+	porter: [ActingPerson],
+	caretaker: [ActingPerson, MayOpenRooms]
 };
 
 export const holds = (person: Current) => (right: Right) => RIGHTS[person.role].includes(right);
@@ -84,6 +85,7 @@ export const sees = (
 	withIntercom: ReadonlySet<string> = new Set()
 ) => {
 	if (role === 'porter') return booking !== null && withIntercom.has(booking.roomId);
+	if (role === 'caretaker') return false;
 	return role !== 'member' || booking?.personId === id;
 };
 

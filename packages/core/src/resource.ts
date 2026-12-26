@@ -7,6 +7,7 @@ import { NO_CHECKS, type RecordChecks } from './check.ts';
 import { checkAction, inputOutlinesOf, type AnyAction } from './action.ts';
 import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
 import { languagesMistake, targetOf } from './field.ts';
+import { checkLinks, type Link } from './link.ts';
 import { checkSections, type AnySections, type Sections } from './sections.ts';
 import { singularOf, wordsOf } from './words.ts';
 import type { FieldOf, RecordOf, RecordSchema, ReferenceOf } from './record.ts';
@@ -92,11 +93,6 @@ type EachCarries<Q, R> = {
 			: Carries<Extract<Q[Read], Query>, RightsOf<R>[NeededFor<Read>]>
 		: Mistake<`A resource has no read named ${Read & string}`>;
 };
-
-interface Link<S> {
-	readonly title: string;
-	readonly href: { href(record: RecordOf<S>): string }['href'];
-}
 
 export interface ListOn {
 	readonly of: () => AnyResource;
@@ -323,6 +319,7 @@ export const checkResource = (resource: AnyResource) => {
 		if (mistake) refuse(`The field ${field} of ${resourceName} ${mistake}`);
 	}
 	checkSections(resourceName, resource.sections);
+	checkLinks(resourceName, resource);
 	const unknown = Object.keys(reads).find((read) => !(read in NEEDS));
 	if (unknown) refuse(`A resource has no read named ${unknown}`);
 	for (const read of Struct.keys(NEEDS)) {

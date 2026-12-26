@@ -1,9 +1,10 @@
+export { Anchor, anchorLabel, Destination } from './anchor.ts';
 export { ClippedText, RevealClippedText } from './clipped-text.ts';
 export { CopyButton } from './copy-button.ts';
 export { Alert, AlertDescription, AlertTitle } from './shadcn/alert.ts';
 export { Avatar } from './shadcn/avatar.ts';
 export { Badge, type BadgeVariant } from './shadcn/badge.ts';
-export { Button } from './shadcn/button.ts';
+export { Button, buttonClass } from './shadcn/button.ts';
 export { Checkbox } from './shadcn/checkbox.ts';
 export { Combobox } from './shadcn/combobox.ts';
 export {

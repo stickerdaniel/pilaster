@@ -4,7 +4,7 @@ import * as Schema from 'effect/Schema';
 export const Team = Schema.Struct({ id: Schema.String, name: Schema.String });
 export type Team = typeof Team.Type;
 
-const Role = Schema.Literals(['office', 'reception', 'member', 'porter']);
+const Role = Schema.Literals(['office', 'reception', 'member', 'porter', 'caretaker']);
 
 export const Person = Schema.Struct({
 	id: Schema.String,

@@ -26,7 +26,8 @@ export const ROLES = {
 	porter: {
 		name: 'Porter',
 		text: 'Opens the booking of a room with an intercom from its link. Sees no list.'
-	}
+	},
+	caretaker: { name: 'Caretaker', text: 'Sees every room and its repairs, but no bookings.' }
 };
 
 const personField = bindField<string>(fieldTypes, fieldOf('person', Booking.fields.personId));

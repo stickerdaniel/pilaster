@@ -26,6 +26,7 @@ import {
 	shardOf,
 	type Booking
 } from './booking.ts';
+import { CalendarLinks, RoomLink } from './calendar-link.ts';
 import { PersonAdded, PersonRecord, TeamAdded, TeamRecord, type Person } from './directory.ts';
 import type { FixtureSet } from './fixtures.ts';
 import { LocationRecord, Locations } from './locations/Locations.ts';
@@ -57,8 +58,22 @@ import {
 const resources = Records.all(Rooms, Repairs, Locations);
 
 export class Demo extends Domain.Model('Demo', {
-	aggregates: [RoomCalendar, ...codeAggregates, TeamRecord, PersonRecord, ...resources.aggregates],
-	decisions: [BookingSubmission, BookingEdit, RoomAddition, RoomEdit, ...resources.decisions],
+	aggregates: [
+		RoomCalendar,
+		...codeAggregates,
+		CalendarLinks,
+		TeamRecord,
+		PersonRecord,
+		...resources.aggregates
+	],
+	decisions: [
+		BookingSubmission,
+		BookingEdit,
+		RoomAddition,
+		RoomEdit,
+		RoomLink,
+		...resources.decisions
+	],
 	views: [BookingDetail, ...resources.views],
 	projections: [BookingIndex, DirectoryIndex, ...resources.projections],
 	queries: [
@@ -245,7 +260,7 @@ export const hostDemo = <Host, HostError, HostNeeds, StoreError, StoreNeeds>(
 		Layer.provide(store)
 	);
 
-export const layerDemo = (set: FixtureSet) =>
-	Layer.effectDiscard(seed(set)).pipe(
-		Layer.provideMerge(hostDemo(Domain.InMemory, RecordStore.layerMemory))
-	);
+export const layerDemo = (
+	set: FixtureSet,
+	store: Layer.Layer<RecordStore> = RecordStore.layerMemory
+) => Layer.effectDiscard(seed(set)).pipe(Layer.provideMerge(hostDemo(Domain.InMemory, store)));

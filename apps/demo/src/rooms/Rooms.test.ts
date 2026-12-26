@@ -18,6 +18,7 @@ const MEMBER = '6';
 const byName = set.rooms.toSorted((a, b) => (a.name < b.name ? -1 : 1));
 const quiet = byName.find(({ icom }) => !icom) as (typeof byName)[number];
 const ringing = byName.find(({ icom }) => icom) as (typeof byName)[number];
+const WEBSITE = 'Room on the website (opens in a new tab)';
 const pageOf = ({ id }: { readonly id: string }) => `/rooms/${id}`;
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
@@ -110,7 +111,9 @@ test('a room is created, changed and closed, and page, list and history follow',
 			yield* session.answered;
 			yield* session.expect(surface).toBeAbsent();
 			yield* session.expect(shown('Attic created')).toExist();
-			expect(rowOf(session, 'Attic')).toBe('Attic2No-Meeting room1 dOpenClose roomEdit');
+			expect(rowOf(session, 'Attic')).toBe(
+				`Attic2No-Meeting room1 dOpenCalendar linkClose roomEdit${WEBSITE}`
+			);
 
 			const id = session.root
 				.all(link('Attic'))
@@ -137,7 +140,9 @@ test('a room is created, changed and closed, and page, list and history follow',
 			yield* session.expect(Locator.inside(actionsOnPage, button('Close room'))).toBeAbsent();
 			yield* session.follow('/rooms');
 			yield* session.answered;
-			expect(rowOf(session, 'Attic')).toBe('Attic2No7Meeting room1 dClosedEdit');
+			expect(rowOf(session, 'Attic')).toBe(
+				`Attic2No7Meeting room1 dClosedCalendar linkEdit${WEBSITE}`
+			);
 		})
 	));
 
@@ -214,7 +219,12 @@ test('a blocked action stays in menu and page with its reason, and does not open
 			const session = yield* visit(url, { url: '/rooms' });
 			yield* session.answered;
 			const items = yield* menuOf(session, ringing.name);
-			expect(items.map(Locator.textOf)).toEqual([`Close room${reason}`, 'Edit']);
+			expect(items.map(Locator.textOf)).toEqual([
+				'Calendar link',
+				`Close room${reason}`,
+				'Edit',
+				WEBSITE
+			]);
 			yield* session
 				.expect(HtmlLocator.role('menuitem', { name: /^Close room/ }))
 				.toHaveAttribute('aria-disabled', 'true');
@@ -295,17 +305,20 @@ test('a hidden field has no column, no sort and no row on the page, and its addr
 				'Intercom',
 				'Type',
 				'Longest booking',
-				'Status'
+				'Status',
+				'Actions'
 			]);
 			expect(session.history.current().url).toBe('/rooms?page_size=50');
 			expect(session.rows()[0]).toContain(byName[0]?.name);
 			yield* session.expect(button('New room')).toBeAbsent();
-			yield* session.expect(button(`Actions for ${quiet.name}`)).toBeAbsent();
+			const items = yield* menuOf(session, quiet.name);
+			expect(items.map(Locator.textOf)).toEqual(['Calendar link', WEBSITE]);
 			yield* session.follow(pageOf(quiet));
 			yield* session.answered;
 			yield* session.expect(heading).toHaveText(quiet.name);
 			yield* session.expect(shown('Coins per hour')).toBeAbsent();
-			yield* session.expect(actionsOnPage).toBeAbsent();
+			for (const name of ['Edit', 'Close room'])
+				yield* session.expect(Locator.inside(actionsOnPage, button(name))).toBeAbsent();
 
 			const reception = yield* clientOf(RECEPTION);
 			const listing = { search: '', filters: {}, take: 25 } as const;

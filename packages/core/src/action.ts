@@ -27,6 +27,9 @@ import { wordsOf } from './words.ts';
 export const NewId = { _tag: 'NewId' } as const;
 type NewId = typeof NewId;
 
+export const NewKey = { _tag: 'NewKey' } as const;
+type NewKey = typeof NewKey;
+
 export type InputOf<C extends Command> = Omit<C['Type'], '_tag'>;
 type InputName<C extends Command> = Extract<Exclude<keyof C['fields'], '_tag'>, string>;
 export type RejectionOf<C extends Command> = C['rejects'][number]['Type'];
@@ -45,7 +48,9 @@ type MayLack<Type, K extends keyof Type> =
 
 type GivenFor<C extends Command, S> = {
 	readonly [K in InputName<C>]?:
-		NewId | (K extends keyof C['Type'] ? FieldWith<S, C['Type'][K], MayLack<C['Type'], K>> : never);
+		| NewId
+		| NewKey
+		| (K extends keyof C['Type'] ? FieldWith<S, C['Type'][K], MayLack<C['Type'], K>> : never);
 };
 
 type AskedName<C extends Command, G> = Exclude<InputName<C>, keyof G>;
@@ -127,7 +132,14 @@ type Suggestions<Typed> = {
 };
 
 type ReplyOf<C extends Command> = C['reply'] extends Schema.Constraint ? C['reply']['Type'] : void;
+type KeyIn<G> = NewKey extends G[keyof G] ? string : undefined;
 type SavedOf<S> = S extends RecordSchema ? RecordOf<S> : { readonly id: string };
+
+export interface AnswerShown {
+	readonly title?: string;
+	readonly text?: string;
+	readonly values: Readonly<Record<string, string>>;
+}
 
 interface ActionOptions<
 	C extends Command,
@@ -159,6 +171,7 @@ interface ActionOptions<
 	readonly archives?: boolean;
 	readonly saves?: { saves(reply: ReplyOf<C>): SavedOf<S> | null }['saves'];
 	readonly done?: string;
+	readonly answer?: { answer(reply: ReplyOf<C>, key: KeyIn<G>): AnswerShown }['answer'];
 	readonly text?: { text(record: RecordOf<S>, label: Label<S>): string }['text'];
 	readonly refusals?: {
 		readonly [Tag in C['rejects'][number]['Type']['_tag']]?: Refusal<
@@ -182,7 +195,7 @@ export interface AnyAction {
 	readonly danger: boolean;
 	readonly on: RecordSchema | undefined;
 	readonly selection: boolean;
-	readonly given: { readonly [input in string]?: string | NewId };
+	readonly given: { readonly [input in string]?: string | NewId | NewKey };
 	readonly shows: readonly string[];
 	readonly sections: Readonly<Record<string, readonly string[]>>;
 	readonly shape: Shape | 'auto' | undefined;
@@ -195,6 +208,7 @@ export interface AnyAction {
 	readonly archives: boolean;
 	readonly saves: ((reply: never) => { readonly id: string } | null) | undefined;
 	readonly done: string | undefined;
+	readonly answer: ((reply: never, key: never) => AnswerShown) | undefined;
 	readonly text: ((record: never, label: never) => string) | undefined;
 	readonly refusals: { readonly [tag in string]?: AnyRefusal };
 }
@@ -254,6 +268,7 @@ export const Action = <
 		archives: options.archives ?? false,
 		saves: options.saves,
 		done: options.done,
+		answer: options.answer,
 		text: options.text,
 		refusals: (options.refusals ?? {}) as AnyAction['refusals']
 	});
@@ -366,8 +381,10 @@ export const inputOutlinesOf = (action: AnyAction, record: RecordSchema) =>
 	askedFields(action).map(([id, schema]) => outlineOf(id, ...schemasOf(id, schema, record)));
 
 export const checkAction = memoize((action: AnyAction) => {
-	const { command, right, on } = action;
+	const { command, right, on, given, answer } = action;
 	checkCarries(command, right);
+	if (!answer && Object.values(given).includes(NewKey))
+		refuse(`${command.tag} gets a new key that nobody would see. Show it with answer`);
 	const inputs = askedFields(action);
 	const twice = repeatedIn(inputs.map(([id]) => id));
 	if (twice) refuse(`Two inputs of ${command.tag} are named ${twice}`);
@@ -458,6 +475,7 @@ export const inputOf = <A extends AnyAction>(
 		readonly record: RecordOf<A['on']>;
 		readonly typed: Asked<A['command'], A['given']>;
 		readonly newId: string;
+		readonly keyHash?: string | undefined;
 	}
 ) => {
 	const record = new Map<string, unknown>(Object.entries(from.record ?? {}));
@@ -473,12 +491,15 @@ export const inputOf = <A extends AnyAction>(
 			return [[id, acceptsNull(schema) ? null : typed]];
 		}),
 		...Object.entries(action.given).flatMap(
-			([id, source]): ReadonlyArray<readonly [string, unknown]> =>
-				typeof source !== 'string'
-					? [[id, from.newId]]
-					: record.get(source) === undefined
-						? []
-						: [[id, record.get(source)]]
+			([id, source]): ReadonlyArray<readonly [string, unknown]> => {
+				const value =
+					typeof source === 'string'
+						? record.get(source)
+						: source?._tag === 'NewKey'
+							? from.keyHash
+							: from.newId;
+				return value === undefined ? [] : [[id, value]];
+			}
 		)
 	];
 	const schema = Schema.toType(Schema.Struct(Struct.omit(action.command.fields, ['_tag'])));

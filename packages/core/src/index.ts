@@ -23,6 +23,7 @@ export {
 	inputsOf,
 	inputValuesOf,
 	NewId,
+	NewKey,
 	problemsOf,
 	refusalText,
 	takesUnread,
@@ -35,6 +36,7 @@ export {
 	suggestedFor,
 	type About,
 	type ActionClass,
+	type AnswerShown,
 	type AnyAction,
 	type Asked,
 	type Input,
@@ -72,7 +74,14 @@ export {
 export { hasDefault } from './ast.ts';
 export { Dashboard, type AnyDashboard, type DashboardClass } from './dashboard.ts';
 export { refuse, repeatedIn, type Mistake } from './declare.ts';
-export { Description, Place, Response, screenOf, type ScreenCase } from './description.ts';
+export {
+	Description,
+	Place,
+	Response,
+	responseKindOf,
+	screenOf,
+	type ScreenCase
+} from './description.ts';
 export {
 	acceptsNull,
 	changesOf,
@@ -111,6 +120,8 @@ export {
 	type Language,
 	type TextsOf
 } from './languages.ts';
+export { keyHashOf } from './key.ts';
+export { hasRecordLinks, linksOf, linksOn, type Link, type Target } from './link.ts';
 export { countedBy, Metric, type AnyMetric, type MetricClass } from './metric.ts';
 export { Panel, type AnyPanel, type PanelClass } from './panel.ts';
 export { isPeriod, lengthOf, Period, within } from './period.ts';

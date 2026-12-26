@@ -236,6 +236,18 @@ for (const viewport of [
 			expect(await placesIn(page, inBar)).toEqual(bar);
 		});
 
+		test('an answer on a page starts where the groups of its form start', async ({ page }) => {
+			await openBoard(page, '/exhibits/compass');
+			await button(page, 'Loan slip').click();
+			const group = page.getByRole('dialog').getByRole('heading', { level: 2 }).last();
+			await expect(group).toBeVisible();
+			const { x } = await boxOf(group);
+			await button(page, 'Write slip').click();
+			const term = page.getByRole('term').filter({ hasText: 'Number' });
+			await expect(term).toBeVisible();
+			expect((await boxOf(term)).x).toBe(x);
+		});
+
 		test('of three languages the switch stays on the screen with the row', async ({ page }) => {
 			await openBoard(page, '/exhibits/new');
 			await firstFocus(page);

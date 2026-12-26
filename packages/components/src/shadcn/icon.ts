@@ -73,6 +73,11 @@ export const ItalicIcon: IconData = [
 	['line', { x1: '14', x2: '5', y1: '20', y2: '20' }],
 	['line', { x1: '15', x2: '9', y1: '4', y2: '20' }]
 ];
+export const ExternalLinkIcon: IconData = [
+	['path', { d: 'M15 3h6v6' }],
+	['path', { d: 'M10 14 21 3' }],
+	['path', { d: 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6' }]
+];
 export const LinkIcon: IconData = [
 	['path', { d: 'm11 6 1.5-1.5a5 5 0 018.415 3.51A5 5 0 0119.5 11.5L18 13' }],
 	['path', { d: 'm13 18-1.5 1.5a5 5 0 01-8.415-3.51A5 5 0 014.5 12.5L6 11' }],

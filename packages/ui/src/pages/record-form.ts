@@ -7,7 +7,7 @@ import type * as Scope from 'effect/Scope';
 import * as Struct from 'effect/Struct';
 import { Command, UiSchema, type Component, type View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { Badge, Checkbox, cn, successToast, ToastProvider } from '#repo/components';
+import { Badge, Checkbox, cn, CopyButton, successToast, ToastProvider } from '#repo/components';
 import {
 	currentAfter,
 	grouped,
@@ -80,6 +80,12 @@ const FormEvents = UiSchema.TaggedEnum({
 	Settled: {}
 });
 
+const Answered = Schema.Struct({
+	title: Schema.String,
+	text: Schema.String,
+	values: Schema.Array(Schema.Struct({ label: Schema.String, value: Schema.String }))
+});
+
 const FormModel = Schema.Struct({
 	open: Schema.Boolean,
 	seen: FormProps,
@@ -110,6 +116,7 @@ const FormModel = Schema.Struct({
 	keeps: Schema.Boolean,
 	kept: Schema.Boolean,
 	attempt: Schema.NullOr(Attempt),
+	answer: Schema.NullOr(Answered),
 	run: Run
 });
 type FormModel = typeof FormModel.Type;
@@ -138,6 +145,28 @@ const NotInUse = <Msg>(h: Html.H<Msg>, text: string, used: boolean) =>
 			h.p.class('invisible').children(text),
 			h.p.attr('role', 'status').children(!used && text)
 		);
+
+const copyLabel = (label: string) => `Copy ${label.toLowerCase()}`;
+
+const answerOf = <Msg>(h: Html.H<Msg>, values: (typeof Answered.Type)['values'], paged: boolean) =>
+	h.dl.class(cn('flex flex-col gap-5', paged && 'p-4 lg:p-6')).children(
+		values.map(({ label, value }) =>
+			h.div
+				.key(label)
+				.class('flex flex-col gap-2')
+				.children(
+					h.dt.class('font-medium').children(label),
+					h.dd.class('flex items-center gap-2 rounded-md border px-3 py-2').children(
+						h.span.class('min-w-0 flex-1 wrap-anywhere select-all').children(value),
+						values.length > 1 &&
+							CopyButton(h, {
+								key: label,
+								props: { text: value, label: copyLabel(label), class: '' }
+							})
+					)
+				)
+		)
+	);
 
 const NO_RIGHT = 'You do not have the right to do this.';
 const NO_LONGER = 'You can no longer change this. It will not be saved.';
@@ -341,6 +370,7 @@ export const recordFormOf = (kit: Kit) => {
 			keeps: false,
 			kept: false,
 			attempt: null,
+			answer: null,
 			run: Run.Idle()
 		};
 		return { ...started, writable: writableIn(started) };
@@ -464,6 +494,15 @@ export const recordFormOf = (kit: Kit) => {
 	const nameOf = ({ row, seen }: FormModel) =>
 		row ? kit.titleOf(row, seen.person) : `The ${noun.one}`;
 
+	const titleOf = (model: FormModel) => {
+		const action = actionIn(model);
+		const { row, seen } = model;
+		if (!action) return '';
+		return action === kit.create
+			? `New ${noun.one}`
+			: surfaceTitle(action, kit, row ? kit.titleOf(row, seen.person) : '');
+	};
+
 	const refuse = (model: FormModel, reason: string, run: 'Refused' | 'Lacking' = 'Refused') => {
 		const action = actionIn(model);
 		const { now, seen } = model;
@@ -523,7 +562,7 @@ export const recordFormOf = (kit: Kit) => {
 		const { row, newest } = idle;
 		const isOpen = (input: string) => open.some(({ field: { id } }) => id === input);
 		return Answer.match(answer, {
-			Saved: ({ reply, at }) => {
+			Saved: ({ reply, key, at }) => {
 				const reported = action.saves?.(reply as never) ?? null;
 				const id = reported?.id ?? row?.record.id;
 				const record = action.removes ? null : { ...action.sets, ...reported };
@@ -539,6 +578,19 @@ export const recordFormOf = (kit: Kit) => {
 					action === kit.create ? 'created' : action === kit.update ? 'saved' : doneWith(action);
 				const change = id === undefined ? null : { resource: resourceName, id, at, record, labels };
 				const current = newest && change && applySaved(resource, newest, [change]);
+				const shown = action.answer?.(reply as never, key as never);
+				if (shown)
+					return $.set({
+						...model,
+						attempt: null,
+						saved: true,
+						answer: {
+							title: shown.title ?? titleOf(model),
+							text: shown.text ?? '',
+							values: Object.entries(shown.values).map(([label, value]) => ({ label, value }))
+						},
+						run: Run.Idle()
+					}).emit(FormEvents.Saved({ change, stays: true }));
 				if (model.keeps && reported && current)
 					return $.set(
 						withHelp(
@@ -709,10 +761,10 @@ export const recordFormOf = (kit: Kit) => {
 			Answered: ($, { answer }) => answered($, answer),
 			Closed: ($, { leaving }) => (leaving ? $.model : $.emit(FormEvents.Closed())),
 			Released: ($) => $.emit(FormEvents.Released()),
-			Settled: ($) => $.emit(FormEvents.Settled())
+			Settled: ($) => $.evolve({ answer: () => null }).emit(FormEvents.Settled())
 		},
 		view: (h, model) => {
-			const { open, seen, row, newest, now, help, notes, problems, again } = model;
+			const { open, seen, row, newest, now, help, notes, problems, again, answer } = model;
 			const { action, entries, found, access, open: openEntries, changed, lost } = viewOf(model);
 			const run = runOf(model);
 			const busy = run._tag !== 'Idle' && run._tag !== 'Lacking';
@@ -884,8 +936,9 @@ export const recordFormOf = (kit: Kit) => {
 				fields: openEntries.map(({ field }) => field),
 				missing: lacking
 			});
-			const text = framed || !row || !action ? '' : kit.textOf(action, row, seen.person);
+			const text = framed || !action ? '' : kit.textOf(action, row, seen.person);
 
+			const only = answer?.values.length === 1 ? answer.values[0] : undefined;
 			return Surface(h, {
 				props: {
 					open,
@@ -893,13 +946,9 @@ export const recordFormOf = (kit: Kit) => {
 					docks: seen.docks && languages.length === 0,
 					wide: languages.length > 0,
 					framed,
-					title:
-						action === undefined
-							? ''
-							: action === kit.create
-								? `New ${noun.one}`
-								: surfaceTitle(action, kit, row ? kit.titleOf(row, seen.person) : ''),
-					text,
+					title: answer?.title ?? titleOf(model),
+					text: answer?.text ?? text,
+					answered: answer !== null,
 					submit: action ? submitOf(action) : '',
 					keeps: paged && action === kit.update && action?.saves !== undefined,
 					dismiss: action?.dismiss ?? 'Cancel',
@@ -913,45 +962,64 @@ export const recordFormOf = (kit: Kit) => {
 					Released: () => FormMessage.Released(),
 					Settled: () => FormMessage.Settled()
 				},
-				slots: {
-					status,
-					body,
-					bar: [
-						hasLinks &&
-							PlaceLinks(h, {
-								props: {
-									label: 'Groups',
-									marks: true,
-									places: groups.map(({ id, title, items }) => ({
-										id,
-										title,
-										problems: items.filter(isRefused).length
-									}))
-								}
-							}),
-						isSwitched &&
-							LanguageSwitch(h, {
-								id: h.id('language'),
-								languages,
-								shown: shownLanguage,
-								missing: lacking,
-								refused,
-								onPick: (language) => FormMessage.PickedLanguage({ language })
-							})
-					],
-					aside:
-						languages.length === 0
-							? [another || unsaved]
-							: [
-									h.div
-										.class('flex min-w-0 flex-[1_1_20rem] flex-col')
-										.children(
-											another
-												? [another, refusedNote || missingNote]
-												: [refusedNote || unsaved, missingNote]
-										)
-								]
-				}
+				slots: answer
+					? {
+							status: [],
+							bar: [],
+							aside: [],
+							body: [answerOf(h, answer.values, paged)],
+							copy: [
+								only &&
+									CopyButton(h, {
+										props: {
+											text: only.value,
+											label: copyLabel(only.label),
+											named: true,
+											class: 'max-md:min-w-[calc(50%-0.25rem)]'
+										}
+									})
+							]
+						}
+					: {
+							copy: [],
+							status,
+							body,
+							bar: [
+								hasLinks &&
+									PlaceLinks(h, {
+										props: {
+											label: 'Groups',
+											marks: true,
+											places: groups.map(({ id, title, items }) => ({
+												id,
+												title,
+												problems: items.filter(isRefused).length
+											}))
+										}
+									}),
+								isSwitched &&
+									LanguageSwitch(h, {
+										id: h.id('language'),
+										languages,
+										shown: shownLanguage,
+										missing: lacking,
+										refused,
+										onPick: (language) => FormMessage.PickedLanguage({ language })
+									})
+							],
+							aside:
+								languages.length === 0
+									? [another || unsaved]
+									: [
+											h.div
+												.class('flex min-w-0 flex-[1_1_20rem] flex-col')
+												.children(
+													another
+														? [another, refusedNote || missingNote]
+														: [refusedNote || unsaved, missingNote]
+												)
+										]
+						}
 			});
 		}
 	});

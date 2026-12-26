@@ -4,6 +4,7 @@ import { inputsOf, type AnyAction } from './action.ts';
 import type { Availability } from './availability.ts';
 import { labelOf } from './choice.ts';
 import { fieldOf, type Field } from './field.ts';
+import { linksOf, linksOn, type Target } from './link.ts';
 import type { AnyPanel } from './panel.ts';
 import type { RecordOf } from './record.ts';
 import { actionsOf, type AnyResource } from './resource.ts';
@@ -30,12 +31,21 @@ const Shown = Schema.Struct({
 	allChoices: Schema.Boolean
 });
 
+const ResponseKind = Schema.Literals(['message', 'danger', 'redirect', 'download', 'modal']);
+
 const Offered = Schema.Struct({
 	name: Name,
 	context: Schema.Literals(['none', 'record', 'selection']),
 	availability: Schema.Literals(['open', 'blocked', 'absent']),
 	reason: Schema.NullOr(Name),
-	lens: Schema.NullOr(Name)
+	lens: Schema.NullOr(Name),
+	answers: Schema.optionalKey(ResponseKind)
+});
+
+const LinkShown = Schema.Struct({
+	title: Schema.String,
+	href: Schema.String,
+	opens: Schema.Literals(['here', 'newTab', 'mail'])
 });
 
 const Listed = Schema.Struct({
@@ -49,7 +59,7 @@ const ListShown = Schema.Struct({ name: Name, resource: Name, through: Name, fie
 const Refers = Schema.Struct({ resource: Name, id: Schema.String });
 
 export const Response = Schema.Struct({
-	kind: Schema.Literals(['message', 'danger', 'redirect', 'download', 'modal']),
+	kind: ResponseKind,
 	refers: Schema.Array(Refers)
 });
 export type Response = typeof Response.Type;
@@ -63,6 +73,7 @@ export const Description = Schema.TaggedUnion({
 		fields: Schema.Array(Shown),
 		groups: Schema.optionalKey(Names),
 		actions: Schema.Array(Offered),
+		links: Schema.optionalKey(Schema.Array(LinkShown)),
 		filters: Names,
 		lenses: Names,
 		metrics: Names,
@@ -96,6 +107,11 @@ export interface ScreenCase<R extends AnyResource> extends Viewed<
 	readonly withheld?: readonly string[];
 	readonly locked?: readonly string[];
 }
+
+export const responseKindOf = ({ answer }: AnyAction): Response['kind'] =>
+	answer ? 'modal' : 'message';
+
+const linked = (links: readonly Target[]) => links.length > 0 && { links };
 
 const MAIN = 'main';
 
@@ -170,9 +186,21 @@ export const screenOf = <R extends AnyResource>(
 			context: action.on ? (action.selection ? 'selection' : 'record') : 'none',
 			availability: ({ Open: 'open', Blocked: 'blocked', Absent: 'absent' } as const)[answer._tag],
 			reason: answer._tag === 'Blocked' ? answer.reason._tag : null,
-			lens: null
+			lens: null,
+			answers: responseKindOf(action)
 		} as const;
 	};
+
+	const recordLinks = () =>
+		'id' in values
+			? linksOn(
+					resource,
+					values,
+					(id) =>
+						accessAfter(resource, id, { person, values }, { record: values, withheld, locked }) ===
+						'hidden'
+				)
+			: [];
 
 	const place = {
 		resource: resource.resourceName,
@@ -188,6 +216,7 @@ export const screenOf = <R extends AnyResource>(
 			operation: on,
 			fields: resource.list.flatMap((id) => show(read(id), 'column', false)),
 			actions: actionsOf(resource).map(offered),
+			...linked([...linksOf(resource), ...recordLinks()]),
 			filters: seen.filters,
 			records: records ?? null
 		});
@@ -202,6 +231,7 @@ export const screenOf = <R extends AnyResource>(
 			actions: actionsOf(resource)
 				.filter((action) => action.on)
 				.map(offered),
+			...linked(recordLinks()),
 			filters: [],
 			lists: listsFor(resource, person)
 				.filter(({ name }) => lists?.includes(name) ?? true)

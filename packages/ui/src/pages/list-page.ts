@@ -5,7 +5,17 @@ import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import { Command, Head, type Query, Router, Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { Button, ClippedText, DropdownMenu, Icon, PlusIcon, XIcon } from '#repo/components';
+import {
+	Anchor,
+	anchorLabel,
+	Button,
+	buttonClass,
+	ClippedText,
+	DropdownMenu,
+	Icon,
+	PlusIcon,
+	XIcon
+} from '#repo/components';
 import {
 	listingOf,
 	PAGE_SIZES,
@@ -29,7 +39,7 @@ import {
 	type Sort
 } from '../table/paged-table.ts';
 import { AnyRow, labelsOf, PageEvents, valuesOf, type Kit } from './kit.ts';
-import { BLOCKED, HEADING, itemOf, message, noticeOn } from './parts.ts';
+import { BLOCKED, HEADING, itemOf, linkItemOf, message, noticeOn } from './parts.ts';
 import { partAs, partOf, prefixOf, RouteValue, type AnyRoutes } from './routes.ts';
 import { applySaved, SavedChange } from './saved.ts';
 
@@ -334,17 +344,30 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				Option.map(AsyncResult.value(result), ({ count }) => count);
 			const total = countIn(h.queries.total);
 			const buttons = [
-				alone.length > 0 &&
-					DropdownMenu(h, {
-						key: 'alone',
-						props: {
-							label: 'Actions',
-							variant: 'outline',
-							size: 'icon',
-							items: alone.map(itemOf)
-						},
-						onEmit: { Picked: ({ value }) => ListMessage.PickedAlone({ action: value }) }
-					}),
+				...(within
+					? []
+					: kit.links.map((link) =>
+							Anchor(h, link)
+								.key(`link ${link.title}`)
+								.class(buttonClass({ variant: 'outline', size: 'default' }))
+								.children(anchorLabel(h, link.title, link))
+						)),
+				(available ? alone.length > 0 : kit.mayActAlone(person)) &&
+					h.div
+						.key('alone')
+						.class(available ? 'contents' : 'invisible contents')
+						.children(
+							DropdownMenu(h, {
+								key: 'alone',
+								props: {
+									label: 'Actions',
+									variant: 'outline',
+									size: 'icon',
+									items: alone.map(itemOf)
+								},
+								onEmit: { Picked: ({ value }) => ListMessage.PickedAlone({ action: value }) }
+							})
+						),
 				mayCreate &&
 					(!available || create) &&
 					Button(h, {
@@ -419,9 +442,10 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 							kit.mayAct(person) &&
 							((row, index) => {
 								const items = [
-									...kit.mainOffers(row.available),
-									...kit.otherOffers(row.available)
-								].map(itemOf);
+									...kit.mainOffers(row.available).map(itemOf),
+									...kit.otherOffers(row.available).map(itemOf),
+									...kit.linksOn(row, person).map(linkItemOf)
+								];
 								const { id, record, withheld, locked, labels, available } = row;
 								return (
 									items.length > 0 &&

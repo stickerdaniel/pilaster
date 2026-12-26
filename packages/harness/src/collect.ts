@@ -10,6 +10,7 @@ import {
 	fieldOf,
 	inputOf,
 	inputsOf,
+	keyHashOf,
 	listsOf,
 	screenOf,
 	seenBy,
@@ -158,7 +159,8 @@ const send = <E, R>(
 		const input = inputOf<AnyAction>(action, {
 			record: record?.record as never,
 			typed,
-			newId: SecureRandom.uuidV4Unsafe()
+			newId: SecureRandom.uuidV4Unsafe(),
+			keyHash: yield* keyHashOf(SecureRandom.uuidV4Unsafe())
 		});
 		if (Result.isFailure(input)) return Result.fail('InputInvalid');
 		const before = yield* everyRecord(resources, all);

@@ -95,7 +95,7 @@ for (const [person, resource, width] of [
 	['1', 'rooms', 390],
 	['1', 'bookings', 1440]
 ] as const)
-	test(`the rows of ${resource} stand where their placeholders stood for person ${person} at ${width} px`, async ({
+	test(`the buttons and rows of ${resource} stand where their placeholders stood for person ${person} at ${width} px`, async ({
 		page,
 		start
 	}) => {
@@ -106,7 +106,7 @@ for (const [person, resource, width] of [
 			held: true
 		});
 		const places = () =>
-			page.locator('thead th, tbody tr').evaluateAll((parts) =>
+			page.locator('main :is(a, button):not(tbody *), thead th, tbody tr').evaluateAll((parts) =>
 				parts.map((part) => {
 					const { x, y, width, height } = part.getBoundingClientRect();
 					return [part.tagName, x, y, width, height];
@@ -115,7 +115,7 @@ for (const [person, resource, width] of [
 		await expect(page.locator('tbody tr[aria-hidden]')).toHaveCount(25);
 		const before = await places();
 		answer();
-		await expect(page.locator('tbody a')).toHaveCount(25);
+		await expect(page.locator('tbody [data-row-link]')).toHaveCount(25);
 		expect(await places()).toEqual(before);
 		expect(before.find(([tag]) => tag === 'TR')?.[4]).toBe(49);
 	});
