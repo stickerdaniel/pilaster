@@ -7,6 +7,7 @@ import { date } from './date.ts';
 import { dateTime } from './date-time.ts';
 import { id } from './id.ts';
 import { longText } from './long-text.ts';
+import { markdown } from './markdown.ts';
 import { number } from './number.ts';
 import { person } from './person.ts';
 import { relation } from './relation.ts';
@@ -15,6 +16,7 @@ import { text } from './text.ts';
 export const fieldTypes = {
 	text,
 	longText,
+	markdown,
 	number,
 	boolean,
 	choice,

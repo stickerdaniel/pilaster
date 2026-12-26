@@ -14,6 +14,7 @@ import type { Mark, MarkType, Node, ResolvedPos } from 'prosemirror-model';
 import { liftListItem, splitListItem, wrapInList } from 'prosemirror-schema-list';
 import { EditorState, type Command } from 'prosemirror-state';
 import { isList, schema } from './document.ts';
+import { isLink } from './text.ts';
 
 const { nodes, marks } = schema;
 
@@ -130,6 +131,7 @@ const around = ($at: ResolvedPos, link: Mark) => {
 const linked =
 	(address: string | null): Command =>
 	(state, dispatch) => {
+		if (address !== null && !isLink(address)) return false;
 		const { tr, selection } = state;
 		const { empty, $from } = selection;
 		const current = linkIn(state);

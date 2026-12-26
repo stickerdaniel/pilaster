@@ -180,8 +180,22 @@ test.each([
 );
 
 test.each([
+	['title', 0],
+	['summary', 0],
+	['review', 1]
+])('%s has %i bars with format buttons, one only where the schema names the kind', (id, bars) =>
+	run(
+		Effect.gen(function* () {
+			const form = yield* fill(id);
+			expect(form.root.all(HtmlLocator.role('toolbar', { name: 'Format' }))).toHaveLength(bars);
+		})
+	)
+);
+
+test.each([
 	['title', 'Tide', 'Tide'],
 	['summary', 'Two lines\nof text', 'Two lines\nof text'],
+	['review', ' # Two\n\n  lines  ', ' # Two\n\n  lines  '],
 	['pages', '1240', 1240],
 	['pages', '', undefined],
 	['reserved', 'true', true],

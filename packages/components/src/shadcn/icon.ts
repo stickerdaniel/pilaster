@@ -21,6 +21,9 @@ export const ArrowUpDownIcon: IconData = [
 	['path', { d: 'm3 8 4-4 4 4' }],
 	['path', { d: 'M7 4v16' }]
 ];
+export const BoldIcon: IconData = [
+	['path', { d: 'M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8' }]
+];
 export const CalendarDaysIcon: IconData = [
 	['path', { d: 'M8 2v3' }],
 	['path', { d: 'M16 2v3' }],
@@ -65,6 +68,32 @@ export const DoorOpenIcon: IconData = [
 	['path', { d: 'M19 21V5a2 2 0 00-1.675-1.974l-6.163-1.013A1 1 0 0010 3v18a1 1 0 001.124.992z' }],
 	['path', { d: 'M22 21h-3' }]
 ];
+export const ItalicIcon: IconData = [
+	['line', { x1: '19', x2: '10', y1: '4', y2: '4' }],
+	['line', { x1: '14', x2: '5', y1: '20', y2: '20' }],
+	['line', { x1: '15', x2: '9', y1: '4', y2: '20' }]
+];
+export const LinkIcon: IconData = [
+	['path', { d: 'm11 6 1.5-1.5a5 5 0 018.415 3.51A5 5 0 0119.5 11.5L18 13' }],
+	['path', { d: 'm13 18-1.5 1.5a5 5 0 01-8.415-3.51A5 5 0 014.5 12.5L6 11' }],
+	['path', { d: 'm9 15 6-6' }]
+];
+export const ListIcon: IconData = [
+	['path', { d: 'M3 5h.01' }],
+	['path', { d: 'M3 12h.01' }],
+	['path', { d: 'M3 19h.01' }],
+	['path', { d: 'M8 5h13' }],
+	['path', { d: 'M8 12h13' }],
+	['path', { d: 'M8 19h13' }]
+];
+export const ListOrderedIcon: IconData = [
+	['path', { d: 'M11 5h10' }],
+	['path', { d: 'M11 12h10' }],
+	['path', { d: 'M11 19h10' }],
+	['path', { d: 'M4 4h1v5' }],
+	['path', { d: 'M4 9h2' }],
+	['path', { d: 'M6.5 20H3.4c0-1 2.6-1.925 2.6-3.5a1.5 1.5 0 0 0-2.6-1.02' }]
+];
 export const LogOutIcon: IconData = [
 	['path', { d: 'm16 17 5-5-5-5' }],
 	['path', { d: 'M21 12H9' }],
@@ -78,6 +107,11 @@ export const MapPinIcon: IconData = [
 		}
 	],
 	['circle', { cx: '12', cy: '10', r: '3' }]
+];
+export const CodeXmlIcon: IconData = [
+	['path', { d: 'm18 16 4-4-4-4' }],
+	['path', { d: 'm6 8-4 4 4 4' }],
+	['path', { d: 'm14.5 4-5 16' }]
 ];
 export const CopyIcon: IconData = [
 	['rect', { width: '14', height: '14', x: '8', y: '8', rx: '2', ry: '2' }],

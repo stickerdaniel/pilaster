@@ -221,9 +221,12 @@ export const problemsIn = (
 	const typed = Object.fromEntries(open.map((entry) => [entry.field.id, parsed(entry, drafts)]));
 	const own = open.flatMap((entry): readonly Problem[] => {
 		const { field, optional } = entry;
-		const { id } = field;
-		if (!isEmpty(entry, drafts))
-			return typed[id] === undefined ? [{ inputs: [id], message: field.invalid }] : [];
+		const { id, maxLength = Infinity } = field;
+		if (!isEmpty(entry, drafts)) {
+			if (typed[id] === undefined) return [{ inputs: [id], message: field.invalid }];
+			const isLong = (drafts[id] ?? '').length > maxLength;
+			return isLong ? [{ inputs: [id], message: `Shorten this to ${maxLength} characters.` }] : [];
+		}
 		const waits = field.followed(drafts).waitsFor !== undefined;
 		return optional || waits ? [] : [{ inputs: [id], message: missing(field) }];
 	});

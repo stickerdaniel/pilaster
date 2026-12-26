@@ -56,12 +56,13 @@ const iconOf = ({ removes, archives }: AnyAction) =>
 
 const FIELDS = 'grid overflow-hidden rounded-md border md:grid-cols-2';
 
-const fieldRow = (h: H, title: string, wide: boolean, value: Contents[number]) =>
+const fieldRow = (h: H, { title, size }: AnyBoundField, wide: boolean, value: Contents[number]) =>
 	h.div
 		.class(
 			cn(
 				'-mt-px grid grid-cols-[6rem_minmax(0,1fr)] gap-x-3 border-t px-2 pt-2 pb-2.25',
-				wide && 'col-span-full'
+				wide && 'col-span-full',
+				size === 'wide' && 'max-md:grid-cols-1 max-md:gap-y-1'
 			)
 		)
 		.children(
@@ -142,7 +143,7 @@ export const recordPageOf = (kit: Kit) => {
 		const wide = wideAmong(visible);
 		return h.dl.class(FIELDS).children(
 			visible.map((field) => {
-				const { id, title, relation } = field;
+				const { id, relation } = field;
 				const [value, label] = [values[id], labelsOf({ labels })[id]];
 				const own = kit.cells[id];
 				const drawn = own
@@ -151,7 +152,7 @@ export const recordPageOf = (kit: Kit) => {
 				const href = relation && kit.hrefOf(relation, value, person);
 				return fieldRow(
 					h,
-					title,
+					field,
 					wide.has(id),
 					href ? h.a.class(LINK).attr('href', href).children(drawn) : drawn
 				).key(id);
@@ -357,7 +358,7 @@ export const recordPageOf = (kit: Kit) => {
 					h.dl
 						.class(FIELDS)
 						.children(
-							visible.map(({ id, title }) => fieldRow(h, title, wide.has(id), bar).key(id))
+							visible.map((field) => fieldRow(h, field, wide.has(field.id), bar).key(field.id))
 						),
 					h.div
 						.class('flex flex-col gap-3 max-[1099px]:hidden')

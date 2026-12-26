@@ -9,20 +9,27 @@ export { Combobox } from './shadcn/combobox.ts';
 export { AlertDialog, Dialog, DialogContent, type DialogParts } from './shadcn/dialog.ts';
 export { Drawer, DrawerContent, DrawerHandle } from './shadcn/drawer.ts';
 export { DropdownMenu } from './shadcn/dropdown-menu.ts';
-export { Field, FieldNotes, leftOf, noteOf, type Remedy } from './shadcn/field.ts';
+export { Field, FieldNotes, labelOf, leftOf, noteOf, type Remedy } from './shadcn/field.ts';
 export {
 	ArchiveIcon,
 	ArrowDownIcon,
 	ArrowUpDownIcon,
 	ArrowUpIcon,
+	BoldIcon,
 	CalendarDaysIcon,
+	ChevronDownIcon,
 	ChevronLeftIcon,
 	ChevronRightIcon,
 	ChevronsLeftIcon,
 	ChevronsRightIcon,
 	CircleAlertIcon,
+	CodeXmlIcon,
 	DoorOpenIcon,
 	Icon,
+	ItalicIcon,
+	LinkIcon,
+	ListIcon,
+	ListOrderedIcon,
 	LogOutIcon,
 	MapPinIcon,
 	PanelLeftIcon,
@@ -37,7 +44,7 @@ export {
 	type IconData
 } from './shadcn/icon.ts';
 export { Input } from './shadcn/input.ts';
-export { Select } from './shadcn/select.ts';
+export { Select, SelectContent } from './shadcn/select.ts';
 export { Sheet, SheetContent } from './shadcn/sheet.ts';
 export { Skeleton } from './shadcn/skeleton.ts';
 export { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './shadcn/table.ts';

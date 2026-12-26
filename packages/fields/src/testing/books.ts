@@ -16,6 +16,7 @@ const Book = {
 	summary: Schema.String.check(Schema.isBetweenLength(0, 200)).annotate({
 		admin: { kind: 'longText' }
 	}),
+	review: Schema.String.check(Schema.isMaxLength(300)).annotate({ admin: { kind: 'markdown' } }),
 	pages: Schema.NullOr(Schema.Int),
 	reserved: Schema.Boolean,
 	cover: Schema.Literals(['hardcover', 'paperback']),

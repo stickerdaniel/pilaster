@@ -709,7 +709,7 @@ export const recordFormOf = (kit: Kit) => {
 				props: {
 					open,
 					shape: shape === 'page' ? 'panel' : shape,
-					docks: seen.docks,
+					docks: seen.docks && shape !== 'page',
 					framed,
 					title:
 						action === undefined
