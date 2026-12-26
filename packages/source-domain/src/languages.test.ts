@@ -120,6 +120,20 @@ const TITLES = {
 	crane: { en: 'crane', de: '', fr: '' }
 };
 
+test('a text in several languages is a filter, and nobody can split a count by it', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada } = yield* signs();
+			const { commits: atLeast } = yield* ada.client.CreateSign(saw);
+			const counted = { search: '', filters: { title: saw.title } };
+			const tally = (by: null) => ada.client.SignTally({ ...counted, by }, { atLeast });
+			expect(yield* tally(null)).toMatchObject({ count: 1 });
+			expect(String(yield* Effect.flip(Effect.sandbox(tally('title' as never))))).toContain(
+				'"path":["by"]'
+			);
+		})
+	));
+
 test.each(Object.entries(STORES))(
 	'in %s a search finds a text in every language, and the order is the order of the shown texts',
 	(_, openStore) =>

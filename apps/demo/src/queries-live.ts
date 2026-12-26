@@ -2,8 +2,8 @@ import type * as Domain from '@alchemy.run/domain';
 import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import { availableAlone, availableOn } from '#repo/core';
-import { historyOf, type Selection, type Table } from '#repo/source-domain';
+import { availableAlone, availableOn, isPeriod, lengthOf, within } from '#repo/core';
+import { historyOf, tallyOf, type Selection, type Table } from '#repo/source-domain';
 import { CurrentPerson, holds, MayListBookings, MayOpenRooms, sees } from './acting.ts';
 import { BookingDetail, BookingHidden, type Booking } from './booking.ts';
 import { Bookings } from './bookings/Bookings.ts';
@@ -16,6 +16,7 @@ import {
 	BookingPage,
 	BookingPageWithoutWait,
 	BookingRecord,
+	BookingTally,
 	HISTORY
 } from './queries.ts';
 import { Tables } from './tables.ts';
@@ -24,6 +25,19 @@ type Filter = (typeof BookingCount)['~input'];
 type Listing = (typeof BookingList)['~input'];
 type Asker = CurrentPerson['Service'];
 type Named = Table<{ readonly id: string; readonly name: string }>;
+
+const namesIn = (
+	{ rooms, persons, teams }: Tables['Service'],
+	by: (typeof BookingTally)['~input']['by'],
+	parts: ReadonlyArray<{ readonly value: unknown }>
+) => {
+	if (by === null || by === 'status') return Effect.succeed(new Map<string, string>());
+	const named: Pick<Named, 'all'> = { roomId: rooms, personId: persons, teamId: teams }[by];
+	return Effect.map(
+		named.all({ where: { id: { in: parts.map(({ value }) => String(value)) } } }),
+		(rows) => new Map(rows.map(({ id, name }) => [id, name]))
+	);
+};
 
 const namesFor = Effect.fn(function* (
 	{ rooms, persons, teams }: Tables['Service'],
@@ -74,18 +88,24 @@ const sightOf = Effect.fn(function* ({ rooms }: Tables['Service'], asker: Asker)
 
 const inSightOf = (asker: Asker) => (sees(asker, null) ? {} : { personId: asker.id });
 
+const endIn = (time: NonNullable<Filter['time']>, now: number) => {
+	if (isPeriod(time)) return within(time, now);
+	return time === 'past' ? { lte: now } : { gt: now };
+};
+
 const matching = Effect.fn(function* (
 	{ rooms, persons, teams }: Tables['Service'],
 	asker: Asker,
-	{ search, status, time, roomId }: Filter
+	{ search, status, time, roomId }: Filter,
+	ago = 0
 ): Effect.fn.Return<Selection<Booking>> {
 	const term = search.trim().toLowerCase();
-	const now = yield* Clock.currentTimeMillis;
+	const now = (yield* Clock.currentTimeMillis) - ago;
 	const where = {
 		...inSightOf(asker),
 		roomId,
 		...(status === null ? {} : { status }),
-		...(time === undefined ? {} : { end: time === 'past' ? { lte: now } : { gt: now } })
+		...(time === undefined ? {} : { end: endIn(time, now) })
 	};
 	if (term === '') return { where };
 	const idsIn = (table: Pick<Named, 'all'>) =>
@@ -170,6 +190,24 @@ export const QueriesLive = Layer.mergeAll(
 				Effect.flatMap(CurrentPerson, (asker) =>
 					Effect.flatMap(matching(tables, asker, filter), tables.bookings.count)
 				)
+		)
+	),
+	BookingTally.toLayer(
+		Effect.map(Tables, (tables) =>
+			Effect.fn(function* ({ by, ...filter }) {
+				const asker = yield* CurrentPerson;
+				const { time } = filter;
+				const { parts, ...counted } = yield* tallyOf(tables.bookings, {
+					selection: yield* matching(tables, asker, filter),
+					before: isPeriod(time) ? yield* matching(tables, asker, filter, lengthOf(time)) : null,
+					by
+				});
+				const names = yield* namesIn(tables, by, parts);
+				return {
+					...counted,
+					parts: parts.map((part) => ({ ...part, label: names.get(String(part.value)) ?? null }))
+				};
+			})
 		)
 	),
 	BookingLastPage.toLayer(

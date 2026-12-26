@@ -7,10 +7,12 @@ import {
 	HistoryEntry,
 	PageSize,
 	referencesIn,
+	Tally,
 	type AnyAction,
 	type AnyResource,
 	type AvailableAlone,
 	type Choices,
+	type Counted,
 	type Filtered,
 	type Found,
 	type Listing,
@@ -20,7 +22,7 @@ import {
 	type RightPair,
 	type RightsOf
 } from '#repo/core';
-import { partOf } from './flat.ts';
+import { kindOf, partOf } from './flat.ts';
 import { CursorRefused } from './paging.ts';
 import { FieldUnseen, RecordHidden } from './refusals.ts';
 import type { AnyEvent, Listed, Origin } from './origin.ts';
@@ -114,11 +116,14 @@ export const queriesOf = <
 	const { origin, shape } = listed;
 	const { schema } = origin.sighted;
 	const row = rowOf(origin, actions);
+	const asked = [...new Set([...shape.filters, ...referencesIn(schema)])];
+	const plain = asked.filter((field) => {
+		const held = schema.fields[field];
+		return held && kindOf(held);
+	});
 	const filters = {
 		search: Schema.String,
-		filters: filtersOf(schema, [
-			...new Set([...shape.filters, ...referencesIn(schema)])
-		]) as unknown as Schema.Codec<Filtered<R>['filters']>
+		filters: filtersOf(schema, asked) as unknown as Schema.Codec<Filtered<R>['filters']>
 	};
 	const sorted = {
 		...filters,
@@ -169,6 +174,21 @@ export const queriesOf = <
 					middleware: forTotals,
 					input: filters,
 					success: Schema.Int,
+					rejects: [FieldUnseen] as const
+				},
+				listWaits
+			)
+		),
+		tally: Domain.Query(
+			`${name}Tally` as `${N}Tally`,
+			define(
+				{
+					middleware: forList,
+					input: {
+						...filters,
+						by: Schema.NullOr(Schema.Literals(plain)) as unknown as Schema.Codec<Counted<R>['by']>
+					},
+					success: Tally,
 					rejects: [FieldUnseen] as const
 				},
 				listWaits

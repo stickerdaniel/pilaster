@@ -37,6 +37,7 @@ import {
 	type Where
 } from './sight.ts';
 import { openTable, RecordStore, type Order, type Selection, type Table } from './store.ts';
+import { tallyOf } from './tally.ts';
 
 type Person = { readonly id: string; readonly name: string };
 type Rows = Table<AnyRecord>;
@@ -58,6 +59,7 @@ type Served<N extends string> =
 	| ProjectionKey<`${N}Rows`>
 	| QueryKey<`${N}Page`>
 	| QueryKey<`${N}Count`>
+	| QueryKey<`${N}Tally`>
 	| QueryKey<`${N}LastPage`>
 	| QueryKey<`${N}Details`>
 	| QueryKey<`${N}Actions`>
@@ -141,20 +143,29 @@ export const liveOf = <N extends string>(
 		const shown = referencesOf(listed).map(({ field }) => field);
 		const references = offers.filter(({ field }) => shown.includes(field));
 
+		const namesIn = Effect.fn(function* (person: Person, field: string, ids: readonly string[]) {
+			const reference = references.find((each) => each.field === field);
+			if (!reference || !isNamed(reference.target, person)) return new Map<string, string>();
+			const { target, table } = reference;
+			const found = yield* table.all({
+				where: {
+					AND: [rowsFor(target.origin.sighted, person), { id: { in: [...new Set(ids)] } }]
+				}
+			});
+			return new Map(found.map((record) => [record.id, titleIn(target, record)]));
+		});
+
 		const namesFor = Effect.fn(function* (person: Person, records: readonly AnyRecord[]) {
 			const names = new Map(
-				yield* Effect.forEach(references, ({ field, target, table }) =>
-					Effect.gen(function* () {
-						if (!isNamed(target, person)) return [field, new Map<string, string>()] as const;
-						const ids = [...new Set(records.map((record) => textOf(record, field)))];
-						const found = yield* table.all({
-							where: { AND: [rowsFor(target.origin.sighted, person), { id: { in: ids } }] }
-						});
-						return [
+				yield* Effect.forEach(references, ({ field }) =>
+					Effect.map(
+						namesIn(
+							person,
 							field,
-							new Map(found.map((record) => [record.id, titleIn(target, record)]))
-						] as const;
-					})
+							records.map((record) => textOf(record, field))
+						),
+						(found) => [field, found] as const
+					)
 				)
 			);
 			return (record: AnyRecord, field: string) => names.get(field)?.get(textOf(record, field));
@@ -237,6 +248,22 @@ export const liveOf = <N extends string>(
 			return yield* own.count(yield* select(yield* person, filtered));
 		});
 
+		const tally = Effect.fn(function* ({
+			by,
+			...filtered
+		}: Filtered & { readonly by: string | null }) {
+			const asker = yield* person;
+			if (by !== null && mayHide(resource, asker)(by)) return yield* new FieldUnseen({ field: by });
+			const selection = yield* select(asker, filtered);
+			const { parts, ...counted } = yield* tallyOf<AnyRecord>(own, { selection, before: null, by });
+			const ids = parts.map(({ value }) => String(value));
+			const names = yield* namesIn(asker, by ?? '', ids);
+			return {
+				...counted,
+				parts: parts.map((part) => ({ ...part, label: names.get(String(part.value)) ?? null }))
+			};
+		});
+
 		const findLastPage = Effect.fn(function* ({ take, sort, ...filtered }: Sorted) {
 			return yield* own.lastCursor(yield* select(yield* person, filtered, sort), sort, take);
 		});
@@ -313,7 +340,7 @@ export const liveOf = <N extends string>(
 			};
 		});
 
-		return { own, readPage, count, findLastPage, readRecord, readChoices };
+		return { own, readPage, count, tally, findLastPage, readRecord, readChoices };
 	});
 
 	const from = (key: keyof Effect.Success<typeof build>) =>
@@ -360,6 +387,7 @@ export const liveOf = <N extends string>(
 		),
 		implement(reads.list, from('readPage')),
 		implement(reads.total, from('count')),
+		implement(reads.tally, from('tally')),
 		implement(reads.lastPage, from('findLastPage')),
 		implement(reads.record, from('readRecord')),
 		implement(

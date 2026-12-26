@@ -117,6 +117,7 @@ test('a porter opens the booking of a room with an intercom and no other, and ge
 				failureOf(porter.BookingPageWithoutWait(listing)),
 				failureOf(porter.BookingLastPage(Struct.omit(listing, ['after']))),
 				failureOf(porter.BookingCount(Struct.pick(listing, ['search', 'status']))),
+				failureOf(porter.BookingTally({ search: '', status: null, by: null })),
 				failureOf(porter.BookingOptions({})),
 				failureOf(porter.BookingActions({})),
 				failureOf(porter.RemoveBooking(place))

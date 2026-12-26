@@ -1,7 +1,7 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
-import { Available, HistoryEntry, PageSize } from '#repo/core';
+import { Available, HistoryEntry, PageSize, Period, Tally } from '#repo/core';
 import { CursorRefused } from '#repo/source-domain';
 import { ActingPerson, MayListBookings } from './acting.ts';
 import { Booking, BookingDetail, BookingStatus, NotStarted } from './booking.ts';
@@ -17,7 +17,9 @@ export const BookingRow = Schema.Struct({
 });
 export type BookingRow = typeof BookingRow.Type;
 
-export const BookingTime = Schema.Literals(['upcoming', 'past']).annotate({ title: 'Time' });
+export const BookingTime = Schema.Literals(['upcoming', 'past', ...Period.literals]).annotate({
+	title: 'Time'
+});
 
 const filter = {
 	search: Schema.String,
@@ -61,6 +63,16 @@ export class BookingCount extends Domain.Query('BookingCount', {
 	input: filter,
 	success: Schema.Int,
 	waitsFor: [BookingIndex]
+}) {}
+
+export class BookingTally extends Domain.Query('BookingTally', {
+	middleware: [ActingPerson, MayListBookings],
+	input: {
+		...filter,
+		by: Schema.NullOr(Schema.Literals(['status', 'roomId', 'personId', 'teamId']))
+	},
+	success: Tally,
+	waitsFor: [BookingIndex, DirectoryIndex]
 }) {}
 
 export class BookingLastPage extends Domain.Query('BookingLastPage', {

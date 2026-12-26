@@ -3,7 +3,7 @@ import type * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import type * as Stream from 'effect/Stream';
 import type { AnyAction, InputOf, RejectionOf } from './action.ts';
-import type { Filtered, Listing } from './address.ts';
+import type { Filtered, Listing, PartOf } from './address.ts';
 import type { ActionOf, AvailableAlone, AvailableOn } from './availability.ts';
 import type { Response } from './description.ts';
 import type { FieldOf, RecordOf } from './record.ts';
@@ -53,6 +53,19 @@ export interface Asking<R extends AnyResource> {
 	readonly form?: string;
 }
 
+export interface Counted<R extends AnyResource> extends Filtered<R> {
+	readonly by: PartOf<R> | null;
+}
+
+export const Tally = Schema.Struct({
+	count: Schema.Int,
+	before: Schema.NullOr(Schema.Int),
+	parts: Schema.Array(
+		Schema.Struct({ value: Value, label: Schema.NullOr(Schema.String), count: Schema.Int })
+	)
+});
+export type Tally = typeof Tally.Type;
+
 interface Unknown {
 	readonly _tag: 'Unknown';
 }
@@ -93,6 +106,7 @@ export interface Source<R extends AnyResource> {
 		field: FieldOf<R['schema']>,
 		asked: Asking<R>
 	) => Effect.Effect<Choices, ReadFailure<R, 'choices'>>;
+	readonly tally?: (counted: Counted<R>) => Effect.Effect<Tally, ReadFailure<R, 'tally'>>;
 	readonly run: <A extends ActionOf<R>>(
 		action: A,
 		input: InputOf<A['command']>,

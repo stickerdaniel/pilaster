@@ -308,6 +308,69 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 		expect(counts).toEqual(FILTERS.map(([, ids]) => ids.length));
 	});
 
+	test('a tally counts the chosen rows by the value of a field, the empty value too, and gives the largest parts first', async () => {
+		const table = await openTable(tools, [
+			...TOOLS,
+			{ ...plain, id: 'awl', name: 'Säge', price: 70, spare: true }
+		]);
+		const counted = (by: 'name' | 'price' | 'spare', selection: Selection<Tool>, most = 100) =>
+			run(table.tally(selection, by, most));
+		const tally = async (
+			by: 'name' | 'price' | 'spare',
+			selection: Selection<Tool> = { where: {} }
+		) => {
+			const { count, parts } = await counted(by, selection);
+			expect(count).toBe(await run(table.count(selection)));
+			return new Map(parts.map(({ value, count }) => [value, count]));
+		};
+		expect(await tally('name')).toEqual(
+			new Map([
+				['Säge', 2],
+				['Drill 100%', 1],
+				['Laser_x', 1],
+				['\u{1F4CF} tape', 1],
+				['Ｗide', 1]
+			])
+		);
+		expect(await tally('price')).toEqual(
+			new Map([
+				[null, 2],
+				[70, 2],
+				[12.5, 1],
+				[0.1, 1]
+			])
+		);
+		expect(await tally('spare', { where: { price: { gt: 1 } } })).toEqual(
+			new Map([
+				[true, 2],
+				[false, 1]
+			])
+		);
+		const search = { term: 'säge', fields: ['name'], refers: {} };
+		expect(await tally('price', { where: {}, search })).toEqual(
+			new Map([
+				[12.5, 1],
+				[70, 1]
+			])
+		);
+		expect(await tally('name', { where: { id: 'none' } })).toEqual(new Map());
+
+		const largest = (by: 'name' | 'price', most: number) => counted(by, { where: {} }, most);
+		expect(await largest('name', 3)).toEqual({
+			count: 6,
+			parts: [
+				{ value: 'Säge', count: 2 },
+				{ value: 'Drill 100%', count: 1 },
+				{ value: 'Laser_x', count: 1 }
+			]
+		});
+		expect((await largest('price', 3)).parts).toEqual([
+			{ value: 70, count: 2 },
+			{ value: null, count: 2 },
+			{ value: 0.1, count: 1 }
+		]);
+	});
+
 	test('a row comes back as it was written, with its lists, times and missing values', async () => {
 		const table = await openTable(tools, TOOLS);
 		const rows = await run(table.all({ where: {} }));

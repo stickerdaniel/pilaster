@@ -53,7 +53,8 @@ export {
 	type Address,
 	type AddressFields,
 	type Filtered,
-	type Listing
+	type Listing,
+	type PartOf
 } from './address.ts';
 export {
 	Available,
@@ -69,6 +70,7 @@ export {
 	type AvailableOn
 } from './availability.ts';
 export { hasDefault } from './ast.ts';
+export { Dashboard, type AnyDashboard, type DashboardClass } from './dashboard.ts';
 export { refuse, repeatedIn, type Mistake } from './declare.ts';
 export { Description, Place, Response, screenOf, type ScreenCase } from './description.ts';
 export {
@@ -109,10 +111,11 @@ export {
 	type Language,
 	type TextsOf
 } from './languages.ts';
-export { Metric } from './metric.ts';
+export { countedBy, Metric, type AnyMetric, type MetricClass } from './metric.ts';
 export { Panel, type AnyPanel, type PanelClass } from './panel.ts';
+export { isPeriod, lengthOf, Period, within } from './period.ts';
 export { PRODUCT_NAME } from './product-name.ts';
-export type { FieldOf, RecordOf, RecordSchema, ReferenceOf } from './record.ts';
+export type { FieldOf, RecordOf, RecordSchema, ReferenceOf, RefersTo } from './record.ts';
 export {
 	actionsOf,
 	filterSchemaOf,
@@ -144,9 +147,11 @@ export { grouped, isInUse, sectionsOn, type Section, type Sections } from './sec
 export { printShapeLines, shapeFor, shapeLines, shapeOf, type Shape } from './shape.ts';
 export {
 	HistoryEntry,
+	Tally,
 	type Answer,
 	type Asking,
 	type Choices,
+	type Counted,
 	type Found,
 	type ListFailure,
 	type Page,

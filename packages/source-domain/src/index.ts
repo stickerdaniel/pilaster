@@ -20,3 +20,4 @@ export {
 	type TableShape,
 	type Write
 } from './store.ts';
+export { tallyOf } from './tally.ts';

@@ -10,6 +10,7 @@ import type {
 	Asking,
 	AvailableAlone,
 	Choices,
+	Counted,
 	FieldOf,
 	Filtered,
 	Found,
@@ -18,7 +19,8 @@ import type {
 	RecordOf,
 	RejectionsOf,
 	Row,
-	Source
+	Source,
+	Tally
 } from '#repo/core';
 import type { AnyFailure, Connection, Seen } from './connect.ts';
 
@@ -57,12 +59,17 @@ type TellsAlone<R extends AnyResource> = [keyof AvailableAlone<R>] extends [neve
 		? unknown
 		: Mistake<`${Extract<keyof AvailableAlone<R>, string>} runs without a record, so reads needs the query available`>;
 
+type TalliesWell<R extends AnyResource> = Reads<R>['tally'] extends Domain.Query.Any
+	? Answers<R, 'tally', Tally, 'a count, the count before and the parts'>
+	: unknown;
+
 export type Fits<A extends Domain.Api.Any, R extends AnyResource> = ([Unserved<A, R>] extends [
 	never
 ]
 	? unknown
 	: Mistake<`${A['apiName']} does not serve ${Unserved<A, R>}`>) &
 	TellsAlone<R> &
+	TalliesWell<R> &
 	Answers<R, 'list', PageOf<unknown>, 'a page with entries, previous and next'> &
 	Answers<R, 'total', number, 'a number'> &
 	Answers<R, 'lastPage', string | null, 'a cursor or null'>;
@@ -99,6 +106,10 @@ interface ChoicesMapping<R extends AnyResource> {
 	};
 }
 
+interface TallyMapping<R extends AnyResource> {
+	readonly tally: (counted: Counted<R>) => Input<R, 'tally'>;
+}
+
 type Has<
 	R extends AnyResource,
 	Read extends ReadName,
@@ -108,7 +119,8 @@ type Has<
 export type MappingOf<R extends AnyResource> = Mapping<R> &
 	([RejectionsOf<Reads<R>['list']>] extends [never] ? unknown : CursorMapping<R>) &
 	Has<R, 'available', AloneMapping<R>> &
-	Has<R, 'choices', ChoicesMapping<R>>;
+	Has<R, 'choices', ChoicesMapping<R>> &
+	Has<R, 'tally', TallyMapping<R>>;
 
 export const sourceOf = <R extends AnyResource>(
 	connection: Connection,
@@ -119,8 +131,9 @@ export const sourceOf = <R extends AnyResource>(
 	const {
 		refusedCursor,
 		available,
-		choices
-	}: Partial<CursorMapping<R> & AloneMapping<R> & ChoicesMapping<R>> = rest;
+		choices,
+		tally
+	}: Partial<CursorMapping<R> & AloneMapping<R> & ChoicesMapping<R> & TallyMapping<R>> = rest;
 
 	const ask = <Read extends ReadName>(
 		read: Read,
@@ -157,6 +170,7 @@ export const sourceOf = <R extends AnyResource>(
 			),
 		total: (filtered) => ask('total', total(filtered)),
 		lastPage: (listing) => ask('lastPage', lastPage(listing)),
+		...(tally && { tally: (counted: Counted<R>) => ask('tally', tally(counted)) }),
 		get: (id) => find(id),
 		...(watch && {
 			watch: (id: string, known?: Found<R>) =>

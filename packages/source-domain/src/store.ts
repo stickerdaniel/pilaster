@@ -38,6 +38,16 @@ export interface Write<Row> {
 	readonly seq: number;
 }
 
+export interface Group {
+	readonly value: Cell;
+	readonly count: number;
+}
+
+export interface Tallied {
+	readonly count: number;
+	readonly parts: readonly Group[];
+}
+
 export interface Table<Row> {
 	readonly write: (writes: ReadonlyArray<Write<Row>>) => Effect.Effect<void>;
 	readonly page: (
@@ -59,6 +69,11 @@ export interface Table<Row> {
 		take: number
 	) => Effect.Effect<string | null>;
 	readonly count: (selection: Selection<Row>) => Effect.Effect<number>;
+	readonly tally: (
+		selection: Selection<Row>,
+		by: keyof Row & string,
+		most: number
+	) => Effect.Effect<Tallied>;
 	readonly all: (selection: Selection<Row>) => Effect.Effect<readonly Row[]>;
 }
 
@@ -98,6 +113,12 @@ export const sortKindOf = (fields: Fields, by: string) =>
 
 const byId = (a: AnyRow, b: AnyRow) => (a.id < b.id ? -1 : 1);
 
+const bySize = (a: Group, b: Group) => {
+	if (a.count !== b.count) return b.count - a.count;
+	if (a.value === null || b.value === null) return a.value === null ? 1 : -1;
+	return a.value < b.value ? -1 : 1;
+};
+
 const memoryTable = <Row extends AnyRow>({ fields }: RecordSchema): Table<Row> => {
 	const kept = new Map<string, { row: Row | null; readonly seen: Map<string, number> }>();
 	const rowsIn = ({ where, search }: Selection<Row>) =>
@@ -125,6 +146,15 @@ const memoryTable = <Row extends AnyRow>({ fields }: RecordSchema): Table<Row> =
 		lastCursor: (selection, order, take) =>
 			Effect.sync(() => pages(selection, order).lastCursor(take)),
 		count: (selection) => Effect.sync(() => rowsIn(selection).length),
+		tally: (selection, by, most) =>
+			Effect.sync(() => {
+				const rows = rowsIn(selection);
+				const parts = Array.from(
+					Map.groupBy(rows, (row) => cellOf(row, by)),
+					([value, { length }]) => ({ value, count: length })
+				);
+				return { count: rows.length, parts: parts.sort(bySize).slice(0, most) };
+			}),
 		all: (selection) => Effect.sync(() => rowsIn(selection).sort(byId))
 	};
 };

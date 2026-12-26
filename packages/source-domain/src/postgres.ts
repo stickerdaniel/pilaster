@@ -25,10 +25,12 @@ import {
 	searchedIn,
 	sortedIn,
 	sortKindOf,
+	type Group,
 	type Order,
 	type Selection,
 	type Table,
 	type TableShape,
+	type Tallied,
 	type Write
 } from './store.ts';
 
@@ -236,6 +238,18 @@ const openTable = Effect.fnUntraced(function* (
 			([found]) => found?.count ?? 0
 		);
 
+	const tally = (selection: Selection<AnyRow>, by: string, most: number) =>
+		Effect.map(
+			sql<Group & { readonly total: number }>`
+				SELECT ${named(`value.${by}`)} AS "value", count(*)::int AS "count",
+					(sum(count(*)) OVER ())::int AS "total"
+				FROM ${table} WHERE ${chosen(selection)} GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT ${most}`,
+			(found): Tallied => ({
+				count: found[0]?.total ?? 0,
+				parts: found.map(({ value, count }) => ({ value, count }))
+			})
+		);
+
 	const cursorAt = ({ by }: Order, found: AnyRow | undefined) =>
 		found ? print(positionOf(sortedIn(schema.fields, found, by), found.id)) : null;
 
@@ -295,6 +309,7 @@ const openTable = Effect.fnUntraced(function* (
 			return cursorAt(order, before);
 		}),
 		count,
+		tally,
 		all: (selection: Selection<AnyRow>) =>
 			rowsOf(
 				sql`SELECT ${row}::text AS "row" FROM ${table} WHERE ${chosen(selection)} ORDER BY ${id}`
@@ -336,6 +351,7 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 							page: (...asked) => use((table) => table.page(...asked)),
 							lastCursor: (...asked) => use((table) => table.lastCursor(...asked)),
 							count: (selection) => use((table) => table.count(selection)),
+							tally: (...asked) => use((table) => table.tally(...asked)),
 							all: (selection) => use((table) => table.all(selection))
 						};
 						return table as unknown as Table<S['Type']>;

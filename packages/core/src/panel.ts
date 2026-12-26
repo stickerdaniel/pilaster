@@ -1,4 +1,5 @@
 import { inputOutlinesOf, type AnyAction } from './action.ts';
+import { checkDashboards, type AnyDashboard } from './dashboard.ts';
 import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
 import { languagesOf, type Language } from './languages.ts';
 import { actionsOf, checkLists, checkResource, type AnyResource } from './resource.ts';
@@ -9,6 +10,7 @@ export interface AnyPanel {
 	readonly kind: 'Panel';
 	readonly panelName: string;
 	readonly resources: readonly AnyResource[];
+	readonly dashboards: readonly AnyDashboard[];
 	readonly leftOut: readonly Command[];
 	readonly shape: Shape | 'auto';
 }
@@ -59,7 +61,10 @@ const checkLanguages = (resources: readonly AnyResource[]) => {
 		);
 };
 
-const checkPanel = ({ panelName, resources, leftOut }: AnyPanel, { commands }: Served) => {
+const checkPanel = (
+	{ panelName, resources, dashboards, leftOut }: AnyPanel,
+	{ commands }: Served
+) => {
 	for (const resource of resources) {
 		if (resource.kind !== 'Resource')
 			refuse(
@@ -71,6 +76,7 @@ const checkPanel = ({ panelName, resources, leftOut }: AnyPanel, { commands }: S
 	const twice = repeatedIn(resources.map(({ resourceName }) => resourceName));
 	if (twice) refuse(`Two resources are named ${twice}`);
 	checkLanguages(resources);
+	checkDashboards({ panelName, dashboards, resources });
 	const actions = resources.flatMap(actionsOf);
 	const unserved = actions.find(({ command }) => !commands.includes(command));
 	if (unserved)
@@ -97,6 +103,7 @@ export const Panel = <
 	options: {
 		readonly serves: Api;
 		readonly resources: Rs & NamesAll<Forgotten<Api, Rs, L>>;
+		readonly dashboards?: readonly AnyDashboard[];
 		readonly leftOut?: readonly L[];
 		readonly shape?: Shape | 'auto';
 	}
@@ -105,6 +112,7 @@ export const Panel = <
 		kind: 'Panel' as const,
 		panelName,
 		resources: options.resources,
+		dashboards: options.dashboards ?? [],
 		leftOut: options.leftOut ?? [],
 		shape: options.shape ?? 'auto'
 	});

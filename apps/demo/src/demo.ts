@@ -40,7 +40,8 @@ import {
 	BookingOptions,
 	BookingPage,
 	BookingPageWithoutWait,
-	BookingRecord
+	BookingRecord,
+	BookingTally
 } from './queries.ts';
 import { BookingDetailLive, QueriesLive } from './queries-live.ts';
 import {
@@ -83,6 +84,7 @@ export class Demo extends Domain.Model('Demo', {
 		BookingPage,
 		BookingPageWithoutWait,
 		BookingCount,
+		BookingTally,
 		BookingLastPage,
 		BookingRecord,
 		BookingActions,

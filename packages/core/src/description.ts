@@ -178,6 +178,7 @@ export const screenOf = <R extends AnyResource>(
 		resource: resource.resourceName,
 		name: null,
 		lenses: [],
+		metrics: [],
 		lists: [],
 		records: null
 	};
@@ -188,7 +189,6 @@ export const screenOf = <R extends AnyResource>(
 			fields: resource.list.flatMap((id) => show(read(id), 'column', false)),
 			actions: actionsOf(resource).map(offered),
 			filters: seen.filters,
-			metrics: resource.metrics.map(({ metricName }) => metricName),
 			records: records ?? null
 		});
 	const sections = sectionsOn(resource, on === 'detail' ? undefined : on);
@@ -203,7 +203,6 @@ export const screenOf = <R extends AnyResource>(
 				.filter((action) => action.on)
 				.map(offered),
 			filters: [],
-			metrics: [],
 			lists: listsFor(resource, person)
 				.filter(({ name }) => lists?.includes(name) ?? true)
 				.map(({ name, resource: other, through }) => ({
@@ -227,7 +226,6 @@ export const screenOf = <R extends AnyResource>(
 		fields,
 		...groupsOf(sections, fields),
 		actions: [],
-		filters: [],
-		metrics: []
+		filters: []
 	});
 };
