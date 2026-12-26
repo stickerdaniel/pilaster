@@ -2,6 +2,7 @@ import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import { occupies, type Booking, type BookingStatus } from './booking.ts';
 import type { Person, Room, Team } from './directory.ts';
+import type { LocationRecord } from './locations/Locations.ts';
 import type { RepairRecord } from './repairs/Repairs.ts';
 
 const MINUTE = 60_000;
@@ -33,6 +34,11 @@ const REPAIR_NOTES = [
 	'Reported by three teams this week.'
 ];
 const FIRST_DUE = Date.UTC(2027, 0, 6);
+const PLACES = ['Kitchen', 'Corridor', 'Print corner', 'Storage', 'Terrace'];
+const LEVELS = 5;
+const WINGS = ['A', 'B', 'C', 'D', 'E', 'F'];
+const AFTER_ALL = '~';
+const NEW_LOCATION = { name: 'Acorn Kitchen', floor: 'Level 5, wing A' };
 const TEAM_WORDS = ['Heron', 'Otter', 'Lynx', 'Marten', 'Plover', 'Stoat', 'Wren', 'Ibex'];
 const FIRST_NAMES = [
 	'Arlo',
@@ -69,10 +75,12 @@ const STATUSES: BookingStatus[] = [
 const DURATIONS = [30, 45, 60, 30, 180, 45, 60].map((minutes) => minutes * MINUTE);
 
 type Repair = (typeof RepairRecord)['schema']['Type'];
+type Location = (typeof LocationRecord)['schema']['Type'];
 
 export interface FixtureSet {
 	readonly rooms: readonly Room[];
 	readonly repairs: readonly Repair[];
+	readonly locations: readonly Location[];
 	readonly teams: readonly Team[];
 	readonly persons: readonly Person[];
 	readonly bookings: readonly Booking[];
@@ -114,6 +122,20 @@ const repairs: readonly Repair[] = Array.from({ length: 90 }, (_, index) => {
 		archived
 	};
 });
+
+const floors = Array.from({ length: LEVELS }, (_, level) =>
+	WINGS.map((wing) => `Level ${level}, wing ${wing}`)
+).flat();
+
+const locations: readonly Location[] = PLACES.flatMap((place) =>
+	ROOM_WORDS.slice(0, WINGS.length).map((word) => `${word} ${place}`)
+).map((name, index) => ({
+	id: String(index + 1),
+	name,
+	floor: index === 0 ? null : cycle(floors, index * 7),
+	revision: 1,
+	archived: false
+}));
 
 const teams: readonly Team[] = TEAM_WORDS.map((word, index) => ({
 	id: String(index + 1),
@@ -226,6 +248,14 @@ const manifestOf = Effect.fn(function* (reference: number, set: FixtureSet) {
 	if (!room || roomBookings.length !== PAGE)
 		return yield* broken('R4', 'a full page of bookings of the room');
 
+	const placesByName = set.locations.toSorted((a, b) => (a.name < b.name ? -1 : 1));
+	const placesByFloor = set.locations.toSorted((a, b) =>
+		(a.floor ?? AFTER_ALL) < (b.floor ?? AFTER_ALL) ? -1 : 1
+	);
+	const [place] = placesByName;
+	if (!place || place.name <= NEW_LOCATION.name)
+		return yield* broken('L4', 'a new name before every other one');
+
 	return {
 		reference,
 		runningBookingId: running.id,
@@ -248,7 +278,12 @@ const manifestOf = Effect.fn(function* (reference: number, set: FixtureSet) {
 		R3: { term: ROOM_TERM, roomIds: ids(lanterns) },
 		R4: { roomId: room.id, name: room.name, bookingIds: ids(roomBookings) },
 		R5: { roomId: room.id, capacity: room.capacity + 2 },
-		R6: { roomId: room.id }
+		R6: { roomId: room.id },
+		L1: { locationIds: ids(placesByName.slice(0, PAGE)) },
+		L2: { locationIds: ids(placesByFloor.slice(0, PAGE)) },
+		L3: { floor: NEW_LOCATION.floor },
+		L4: NEW_LOCATION,
+		L5: { locationId: place.id, floor: NEW_LOCATION.floor }
 	};
 });
 
@@ -256,6 +291,7 @@ export const generateFixtures = Effect.fn(function* (reference: number, bookingC
 	const set: FixtureSet = {
 		rooms,
 		repairs,
+		locations,
 		teams,
 		persons,
 		bookings: Array.from({ length: bookingCount }, (_, index) =>

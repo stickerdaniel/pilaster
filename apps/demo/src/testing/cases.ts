@@ -14,6 +14,7 @@ import { personWith } from '../ChoosePerson.ts';
 import { ApiUrl } from '../connection.ts';
 import type { Room } from '../directory.ts';
 import type { FixtureSet } from '../fixtures.ts';
+import { Locations } from '../locations/Locations.ts';
 import { DemoSources } from '../pages.ts';
 import { Repairs } from '../repairs/Repairs.ts';
 import { Rooms } from '../rooms/Rooms.ts';
@@ -75,6 +76,10 @@ const set: FixtureSet = {
 		room('3', 'Cobalt Lab', { status: 'closed' })
 	],
 	repairs: [repair('1', false), repair('2', true)],
+	locations: [
+		{ id: '1', name: 'Amber Kitchen', floor: 'Level 1, wing A', revision: 1, archived: false },
+		{ id: '2', name: 'Amber Terrace', floor: null, revision: 1, archived: false }
+	],
 	teams: ['1', '2', '3', '4', '6'].map((id) => ({ id, name: `Team ${id}` })),
 	persons: [office, manager, member, reception],
 	bookings: [
@@ -124,7 +129,8 @@ const sourcesOver = Effect.fn(function* (
 	return {
 		Bookings: Context.get(context, queriesOf(Bookings).Source),
 		Rooms: holdingBack(Context.get(context, queriesOf(Rooms).Source), withheld),
-		Repairs: Context.get(context, queriesOf(Repairs).Source)
+		Repairs: Context.get(context, queriesOf(Repairs).Source),
+		Locations: Context.get(context, queriesOf(Locations).Source)
 	} satisfies SourcesOf<typeof DemoAdmin>;
 });
 
@@ -211,6 +217,14 @@ export const demoCases = ({
 							})
 						},
 						Edit: { sent: sent({ cost: 40 }) },
+						Archive: { sent: sent({}) }
+					}
+				},
+				Locations: {
+					states: { 'on a floor': '1', 'without a floor': '2' },
+					inputs: {
+						Create: { sent: sent({ name: 'Birch Kitchen', floor: null }) },
+						Edit: { sent: sent({ floor: 'Level 2, wing A' }) },
 						Archive: { sent: sent({}) }
 					}
 				}

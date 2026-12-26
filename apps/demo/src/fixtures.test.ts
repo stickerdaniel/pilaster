@@ -15,6 +15,17 @@ test('set S holds the agreed numbers', () => {
 	expect(new Set(bookings.map(({ status }) => status)).size).toBe(4);
 });
 
+test('the 30 locations have one order by name and one by floor', () => {
+	const { set, manifest } = generate(REFERENCE, 1000);
+
+	expect(set.locations).toHaveLength(30);
+	expect(new Set(set.locations.map(({ name }) => name)).size).toBe(30);
+	expect(new Set(set.locations.map(({ floor }) => floor)).size).toBe(30);
+	expect(manifest.L1.locationIds).toHaveLength(25);
+	expect(manifest.L2.locationIds).toHaveLength(25);
+	expect(manifest.L2.locationIds).not.toEqual(manifest.L1.locationIds);
+});
+
 test('a later reference instant moves the times and keeps ids, order and relations', () => {
 	const now = generate(REFERENCE, 1000).set;
 	const later = generate(REFERENCE + DAY, 1000).set;
