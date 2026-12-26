@@ -7,7 +7,7 @@ import * as Layer from 'effect/Layer';
 import * as Schema from 'effect/Schema';
 import { SqlClient } from 'effect/sql/SqlClient';
 import type { Fragment, Statement } from 'effect/sql/Statement';
-import { refuse, type RecordSchema } from '#repo/core';
+import { referencesIn, refuse, type RecordSchema } from '#repo/core';
 import { kindOf } from './flat.ts';
 import {
 	cellOf,
@@ -123,9 +123,17 @@ const openTable = Effect.fnUntraced(function* (
 		const unknown = held.filter((column) => !wanted.includes(column));
 		if (missing.length + unknown.length > 0)
 			return yield* new TableUnfit({ table: name, missing, unknown });
-		for (const by of sorts)
+		const [first] = sorts;
+		const orders = [
+			...sorts.map((by) => ({ name: by, columns: [`sort.${by}`] })),
+			...referencesIn(schema).map((field) => ({
+				name: `${field} ${first}`,
+				columns: [`value.${field}`, `sort.${first}`]
+			}))
+		];
+		for (const { name: by, columns } of orders)
 			yield* sql`CREATE INDEX IF NOT EXISTS ${raw(indexName(name, by))}
-				ON ${table} (${named(`sort.${by}`)}, ${id}) WHERE ${row} IS NOT NULL`;
+				ON ${table} (${sql.csv([...columns.map(named), id])}) WHERE ${row} IS NOT NULL`;
 	});
 	yield* sql.withTransaction(prepare);
 

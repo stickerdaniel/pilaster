@@ -6,6 +6,7 @@ import {
 	AvailableIn,
 	HistoryEntry,
 	PageSize,
+	referencesIn,
 	type AnyAction,
 	type AnyResource,
 	type AvailableAlone,
@@ -115,7 +116,9 @@ export const queriesOf = <
 	const row = rowOf(origin, actions);
 	const filters = {
 		search: Schema.String,
-		filters: filtersOf(schema, shape.filters) as unknown as Schema.Codec<Filtered<R>['filters']>
+		filters: filtersOf(schema, [
+			...new Set([...shape.filters, ...referencesIn(schema)])
+		]) as unknown as Schema.Codec<Filtered<R>['filters']>
 	};
 	const sorted = {
 		...filters,

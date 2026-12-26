@@ -66,7 +66,12 @@ export const filtersOn = (sql: SqlClient, placeOf: (field: string) => Place) => 
 			...KINDS.flatMap((kind) => {
 				const group = groups.get(kind);
 				const at = group && read(place, kind);
-				return at ? [holds(at, sql`= ANY(${group.map(String)}::${typed(kind)}[])`)] : [];
+				if (!at) return [];
+				const wanted =
+					group.length === 1
+						? sql`${String(group[0])}::${typed(kind)}`
+						: sql`ANY(${group.map(String)}::${typed(kind)}[])`;
+				return [holds(at, sql`= ${wanted}`)];
 			}),
 			...(place.kind === undefined ? (groups.get('object') ?? []) : []).flatMap((value) =>
 				value === null ? [] : [holds(place.at, sql`= ${JSON.stringify(value)}::jsonb`)]

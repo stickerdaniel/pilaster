@@ -6,7 +6,7 @@ import * as Scope from 'effect/Scope';
 import { SqlClient } from 'effect/sql/SqlClient';
 import { CurrentTransformer } from 'effect/sql/Statement';
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import type { RecordSchema } from '#repo/core';
+import { refersTo, type RecordSchema } from '#repo/core';
 import { layerPostgres } from './postgres.ts';
 import { RecordStore, type TableShape } from './store.ts';
 import { startPostgres } from './testing/postgres.ts';
@@ -165,23 +165,10 @@ interface Plan {
 
 const nodesIn = (plan: Plan): readonly Plan[] => [plan, ...(plan.Plans ?? []).flatMap(nodesIn)];
 
-test('a page in the middle of a long list reads its own rows only, by an index', async () => {
+const watched = async () => {
 	const { client } = await run(postgres.emptyDatabase);
 	const context = await run(Layer.build(client));
 	const sql = await run(Effect.provide(SqlClient, context));
-	const table = await openTable(layerPostgres(Layer.succeed(SqlClient, sql)));
-	const ROWS = 3000;
-	await run(
-		table.write(
-			Array.from({ length: ROWS }, (_, index) => ({
-				id: `${index}`,
-				row: { id: `${index}`, name: `part ${index % 40}`, price: index % 3 ? index : null },
-				stream: `Part/${index}`,
-				seq: 1
-			}))
-		)
-	);
-	await run(sql`ANALYZE`);
 	const plans: Plan[] = [];
 	const explained = <A, E>(ask: Effect.Effect<A, E>) =>
 		Effect.provideService(ask, CurrentTransformer, (statement, sql) =>
@@ -199,6 +186,24 @@ test('a page in the middle of a long list reads its own rows only, by an index',
 				return statement;
 			})
 		);
+	return { sql, plans, explained, store: layerPostgres(Layer.succeed(SqlClient, sql)) };
+};
+
+test('a page in the middle of a long list reads its own rows only, by an index', async () => {
+	const { sql, plans, explained, store } = await watched();
+	const table = await openTable(store);
+	const ROWS = 3000;
+	await run(
+		table.write(
+			Array.from({ length: ROWS }, (_, index) => ({
+				id: `${index}`,
+				row: { id: `${index}`, name: `part ${index % 40}`, price: index % 3 ? index : null },
+				stream: `Part/${index}`,
+				seq: 1
+			}))
+		)
+	);
+	await run(sql`ANALYZE`);
 	const TAKE = 25;
 	for (const by of ['name', 'price'])
 		for (const descending of [false, true]) {
@@ -216,4 +221,41 @@ test('a page in the middle of a long list reads its own rows only, by an index',
 	plans.length = 0;
 	expect(await run(explained(table.count(everything)))).toBe(ROWS);
 	expect(plans[0]?.['Actual Rows']).toBe(1);
+}, 30_000);
+
+test('the rows that refer to one record come from an index, and no other row is read', async () => {
+	const { sql, plans, explained, store } = await watched();
+	const Shelf = Schema.Struct({ id: Schema.String, name: Schema.String });
+	const shelfId = Schema.String.pipe(refersTo(() => Shelf));
+	const Stored = Schema.Struct({ ...Part.fields, shelfId });
+	const table = await openTable(store, { name: 'Stored', schema: Stored });
+	const [SHELVES, ON_SHELF, TAKE] = [30, 100, 5];
+	await run(
+		table.write(
+			Array.from({ length: SHELVES * ON_SHELF }, (_, index) => {
+				const id = `${index}`;
+				const row = { id, name: `part ${index % 40}`, price: index, shelfId: `${index % SHELVES}` };
+				return { id, row, stream: `Stored/${index}`, seq: 1 };
+			})
+		)
+	);
+	await run(sql`ANALYZE`);
+	const onShelf = { where: { AND: [{ shelfId: '7' }] } };
+	const most = (among: readonly Plan[]) =>
+		Math.max(
+			...among
+				.flatMap(nodesIn)
+				.map((node) => node['Actual Rows'] + (node['Rows Removed by Filter'] ?? 0))
+		);
+	for (const descending of [false, true]) {
+		plans.length = 0;
+		const { entries } = await run(
+			explained(table.page(onShelf, { by: 'name', descending }, null, TAKE))
+		);
+		expect(entries.map((entry) => entry.shelfId)).toEqual(Array(TAKE).fill('7'));
+		expect(most(plans)).toBeLessThanOrEqual(TAKE + 1);
+	}
+	plans.length = 0;
+	expect(await run(explained(table.count(onShelf)))).toBe(ON_SHELF);
+	expect(most(plans)).toBeLessThanOrEqual(ON_SHELF);
 }, 30_000);
