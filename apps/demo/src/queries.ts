@@ -13,7 +13,9 @@ export const BookingRow = Schema.Struct({
 	room: Schema.String,
 	person: Schema.String,
 	team: Schema.String,
-	available: Available(['Edit', 'Confirm', 'Decline', 'Cancel', 'Remove'], { Finish: NotStarted })
+	available: Available(['Edit', 'Confirm', 'Decline', 'Repeat', 'Resend', 'Cancel', 'Remove'], {
+		Finish: NotStarted
+	})
 });
 export type BookingRow = typeof BookingRow.Type;
 
@@ -108,6 +110,7 @@ export const HISTORY = {
 	BookingConfirmed: 'confirmed',
 	BookingDeclined: 'declined',
 	BookingFinished: 'finished',
+	CodeSent: 'code sent',
 	BookingCanceled: 'canceled',
 	BookingRemoved: 'removed'
 } as const;

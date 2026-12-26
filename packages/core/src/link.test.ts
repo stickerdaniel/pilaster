@@ -96,3 +96,15 @@ test('a new key that no answer shows is refused', () => {
 		})
 	).toThrow('LendItem gets a new key that nobody would see. Show it with answer');
 });
+
+test('a line for the message is refused beside an answer that takes its place', () => {
+	expect(() =>
+		Admin.Action('Lend', {
+			command: command('LendItem', {}),
+			right: MayEnter,
+			title: 'Lend item',
+			answer: () => ({ values: { Shelf: 'A3' } }),
+			tells: () => 'It lies on shelf A3.'
+		})
+	).toThrow('LendItem has answer and tells, and only answer would be shown. Keep one of the two');
+});

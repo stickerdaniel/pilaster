@@ -15,7 +15,9 @@ import {
 	Decline,
 	Edit,
 	Finish,
-	Remove
+	Remove,
+	Repeat,
+	Resend
 } from './bookings/Bookings.ts';
 import { Demo } from './demo.ts';
 import { Room } from './room.ts';
@@ -74,7 +76,7 @@ class OverviewClass extends Admin.Dashboard('Overview', { metrics: [All], starts
 const Rooms = Admin.Resource('Rooms', rooms);
 const WithoutRemove = Admin.Resource('Bookings', {
 	...bookings,
-	actions: [Confirm, Decline, Finish, Cancel]
+	actions: [Confirm, Decline, Finish, Cancel, Repeat, Resend]
 });
 
 const roomAction = (command: typeof CloseRoom | typeof OpenRoom) =>
@@ -322,7 +324,7 @@ test.each<[string, () => unknown, string]>([
 					Admin.Resource('Bookings', {
 						...bookings,
 						create: no ? Create : undefined,
-						actions: [Confirm, Decline, Finish, Cancel, Remove]
+						actions: [Confirm, Decline, Finish, Cancel, Repeat, Resend, Remove]
 					})
 				]
 			}),

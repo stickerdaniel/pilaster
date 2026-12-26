@@ -171,6 +171,7 @@ interface ActionOptions<
 	readonly archives?: boolean;
 	readonly saves?: { saves(reply: ReplyOf<C>): SavedOf<S> | null }['saves'];
 	readonly done?: string;
+	readonly tells?: { tells(reply: ReplyOf<C>): string }['tells'];
 	readonly answer?: { answer(reply: ReplyOf<C>, key: KeyIn<G>): AnswerShown }['answer'];
 	readonly text?: { text(record: RecordOf<S>, label: Label<S>): string }['text'];
 	readonly refusals?: {
@@ -208,6 +209,7 @@ export interface AnyAction {
 	readonly archives: boolean;
 	readonly saves: ((reply: never) => { readonly id: string } | null) | undefined;
 	readonly done: string | undefined;
+	readonly tells: ((reply: never) => string) | undefined;
 	readonly answer: ((reply: never, key: never) => AnswerShown) | undefined;
 	readonly text: ((record: never, label: never) => string) | undefined;
 	readonly refusals: { readonly [tag in string]?: AnyRefusal };
@@ -268,6 +270,7 @@ export const Action = <
 		archives: options.archives ?? false,
 		saves: options.saves,
 		done: options.done,
+		tells: options.tells,
 		answer: options.answer,
 		text: options.text,
 		refusals: (options.refusals ?? {}) as AnyAction['refusals']
@@ -381,10 +384,14 @@ export const inputOutlinesOf = (action: AnyAction, record: RecordSchema) =>
 	askedFields(action).map(([id, schema]) => outlineOf(id, ...schemasOf(id, schema, record)));
 
 export const checkAction = memoize((action: AnyAction) => {
-	const { command, right, on, given, answer } = action;
+	const { command, right, on, given, answer, tells } = action;
 	checkCarries(command, right);
 	if (!answer && Object.values(given).includes(NewKey))
 		refuse(`${command.tag} gets a new key that nobody would see. Show it with answer`);
+	if (answer && tells)
+		refuse(
+			`${command.tag} has answer and tells, and only answer would be shown. Keep one of the two`
+		);
 	const inputs = askedFields(action);
 	const twice = repeatedIn(inputs.map(([id]) => id));
 	if (twice) refuse(`Two inputs of ${command.tag} are named ${twice}`);

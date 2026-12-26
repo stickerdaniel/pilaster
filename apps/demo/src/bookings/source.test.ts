@@ -256,6 +256,8 @@ test('the server says per person which actions are absent, and gives no reason',
 				Confirm: { _tag: 'Open' },
 				Decline: { _tag: 'Open' },
 				Finish: { _tag: 'Absent' },
+				Repeat: { _tag: 'Open' },
+				Resend: { _tag: 'Absent' },
 				Cancel: { _tag: 'Absent' },
 				Remove: { _tag: 'Open' }
 			});

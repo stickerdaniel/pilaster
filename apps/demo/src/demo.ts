@@ -11,6 +11,7 @@ import {
 	BookingDeclined,
 	BookingDetail,
 	BookingEdit,
+	BookingRepetition,
 	BookingSubmission,
 	BookingSubmitted,
 	codeAggregates,
@@ -69,6 +70,7 @@ export class Demo extends Domain.Model('Demo', {
 	decisions: [
 		BookingSubmission,
 		BookingEdit,
+		BookingRepetition,
 		RoomAddition,
 		RoomEdit,
 		RoomLink,

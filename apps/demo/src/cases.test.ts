@@ -90,7 +90,7 @@ const withAction = (screen: Screen, name: string, differs: object): Screen => ({
 test('every person has every screen of each resource in every state', () => {
 	const count = (resource: string) =>
 		cases.filter(({ case: asked }) => asked.resource === resource).length / 3;
-	expect(count('Bookings')).toBe(1 + 4 + 5 * (2 + 6 * 2));
+	expect(count('Bookings')).toBe(1 + 4 + 5 * (2 + 8 * 2));
 	expect(count('Rooms')).toBe(1 + 2 * 2 + 3 * (2 + 3 * 2));
 	expect(count('Repairs')).toBe(1 + 2 + 2 * (2 + 2 * 2));
 	expect(count('Locations')).toBe(1 + 2 + 2 * (2 + 2 * 2));
@@ -107,8 +107,8 @@ test('a requested and a confirmed booking offer different actions', () => {
 	const [requested, confirmed] = ['requested', 'confirmed'].map((state) =>
 		runningIn(caseWith({ ...page, state }))
 	);
-	expect(requested).toEqual(['Edit', 'Confirm', 'Decline', 'Remove']);
-	expect(confirmed).toEqual(['Edit', 'Cancel', 'Remove']);
+	expect(requested).toEqual(['Edit', 'Confirm', 'Decline', 'Repeat', 'Remove']);
+	expect(confirmed).toEqual(['Edit', 'Cancel', 'Repeat', 'Resend', 'Remove']);
 });
 
 test('rules for rows and fields decide what a person gets of a record', () => {

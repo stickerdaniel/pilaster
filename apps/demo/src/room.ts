@@ -30,7 +30,7 @@ const Craft = Admin.Choice({
 });
 const RoomStatus = Schema.Literals(['open', 'closed']);
 
-const between = (minimum: number, maximum: number) =>
+export const between = (minimum: number, maximum: number) =>
 	Schema.Int.check(
 		Schema.isBetween(
 			{ minimum, maximum },
@@ -45,7 +45,7 @@ const DURATION = { kind: 'duration', unit: 'minutes' } as const;
 const TimeOfDay = Schema.NullOr(Schema.String.check(Schema.isPattern(/^([01]\d|2[0-3]):[0-5]\d$/)));
 const OPENING = { kind: 'time', whenEmpty: 'Open all day' } as const;
 
-const unless = <S extends Schema.Top>(schema: S, known: S['Encoded']) =>
+export const unless = <S extends Schema.Top>(schema: S, known: S['Encoded']) =>
 	schema.pipe(Schema.withDecodingDefaultKey(Effect.succeed(known)));
 
 export const Room = Schema.Struct({

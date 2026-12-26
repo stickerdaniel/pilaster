@@ -132,6 +132,9 @@ const RAIL =
 const RAIL_ITEM =
 	'w-full gap-2 min-[1100px]:h-8 min-[1100px]:justify-start min-[1100px]:border-transparent min-[1100px]:bg-transparent min-[1100px]:px-1.75 min-[1100px]:font-normal min-[1100px]:shadow-none min-[1100px]:dark:border-transparent min-[1100px]:dark:not-hover:bg-transparent';
 
+const IN_ONE_ROW = 2;
+const ONLY_IN_RAIL = 'max-[1099px]:hidden';
+
 const REASON =
 	'order-1 basis-full text-xs text-pretty text-muted-foreground min-[1100px]:order-none min-[1100px]:-mt-1 min-[1100px]:basis-auto';
 
@@ -395,12 +398,13 @@ export const recordPageOf = (kit: Kit) => {
 		const hasOthers = links.length + others.length > 0;
 		if (main.length === 0 && !hasOthers) return null;
 		const variant = main.length > 0 ? 'ghost' : 'outline';
-		const reasonOf = (action: string, reason: string | undefined) =>
+		const inMenu = main.slice(IN_ONE_ROW);
+		const reasonOf = (action: string, reason: string | undefined, rail?: string | false) =>
 			reason !== undefined &&
 			h.p
 				.key(`why ${action}`)
 				.id(h.id(`why ${action}`))
-				.class(REASON)
+				.class(cn(REASON, rail))
 				.children(reason);
 		const describe = (action: string, reason: string | undefined) =>
 			reason === undefined ? undefined : h.id(`why ${action}`);
@@ -408,19 +412,22 @@ export const recordPageOf = (kit: Kit) => {
 			.class(RAIL)
 			.attrs({ role: 'group', 'aria-label': 'Actions' })
 			.children(
-				main.flatMap(({ action: { actionName, title, danger }, reason }, index) => [
-					Button(h, {
-						variant: index === 0 && !danger && reason === undefined ? 'default' : 'outline',
-						size: 'default',
-						class: 'max-md:flex-1',
-						...(reason !== undefined && { props: BLOCKED }),
-						onPress: click(actionName)
-					})
-						.key(actionName)
-						.attr('aria-describedby', describe(actionName, reason))
-						.children(title),
-					reasonOf(actionName, reason)
-				]),
+				main.flatMap(({ action: { actionName, title, danger }, reason }, index) => {
+					const rail = index >= IN_ONE_ROW && ONLY_IN_RAIL;
+					return [
+						Button(h, {
+							variant: index === 0 && !danger && reason === undefined ? 'default' : 'outline',
+							size: 'default',
+							class: cn('max-md:flex-1', rail),
+							...(reason !== undefined && { props: BLOCKED }),
+							onPress: click(actionName)
+						})
+							.key(actionName)
+							.attr('aria-describedby', describe(actionName, reason))
+							.children(title),
+						reasonOf(actionName, reason, rail)
+					];
+				}),
 				hasOthers &&
 					h.div
 						.class(
@@ -450,7 +457,7 @@ export const recordPageOf = (kit: Kit) => {
 							)
 						),
 				main.length > 0 &&
-					hasOthers &&
+					(hasOthers || inMenu.length > 0) &&
 					h.div.class('min-[1100px]:hidden').children(
 						DropdownMenu(h, {
 							key: 'more',
@@ -458,7 +465,7 @@ export const recordPageOf = (kit: Kit) => {
 								label: 'More actions',
 								variant: 'outline',
 								size: 'icon',
-								items: [...others.map(itemOf), ...links.map(linkItemOf)]
+								items: [...[...inMenu, ...others].map(itemOf), ...links.map(linkItemOf)]
 							},
 							onEmit: { Picked: ({ value }) => click(value) }
 						})

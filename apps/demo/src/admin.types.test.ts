@@ -13,7 +13,7 @@ import { connect, type MappingOf } from '#repo/source-domain';
 import { ClippedText, Field } from '#repo/ui';
 import { ActingPerson, MayCreate } from './acting.ts';
 import { Booking, BookingCodes, ConfirmBooking, RemoveBooking, SubmitBooking } from './booking.ts';
-import { Bookings, Cancel, Confirm, Create, Decline, Edit, Finish, Remove } from './bookings/Bookings.ts';
+import { Bookings, Cancel, Confirm, Create, Decline, Edit, Finish, Remove, Repeat, Resend } from './bookings/Bookings.ts';
 import { Demo } from './demo.ts';
 import { BookingApi as DemoApi } from './testing/booking-api.ts';
 import { Person } from './directory.ts';
@@ -221,7 +221,7 @@ const PANEL = `const Some = Admin.Resource('Bookings', {
 	title: 'code',
 	create: Create,
 	update: Edit,
-	actions: [Confirm, Decline, Finish, Cancel]
+	actions: [Confirm, Decline, Finish, Cancel, Repeat, Resend]
 });
 export const panel = Admin.Panel('Demo', {
 	serves: DemoApi,
@@ -381,8 +381,8 @@ export const stars: FieldType<number> = {
 export const fields = bindFields(DemoAdmin, { ...fieldTypes, stars });
 `;
 
-const REGISTRY = `const { text, dateTime } = fieldTypes;
-export const fields = bindFields(DemoAdmin, { text, dateTime });
+const REGISTRY = `const { text, number, boolean, dateTime } = fieldTypes;
+export const fields = bindFields(DemoAdmin, { text, number, boolean, dateTime });
 export const start = fields.of(Bookings).start.draft(1);
 `;
 
@@ -833,7 +833,7 @@ const CASES: readonly Case[] = [
 	{
 		name: 'a registry that draws no number, for a list with times',
 		valid: REGISTRY,
-		change: ['{ text, dateTime });', '{ text });'],
+		change: ['number, boolean, dateTime });', 'boolean });'],
 		message: 'The registry has no field type for start'
 	},
 	{
