@@ -231,8 +231,8 @@ const addressIn = (typed: string) => {
 	return isLink(full) ? full : undefined;
 };
 
-export const MarkdownEditor = Html.component({
-	name: 'MarkdownEditor',
+export const FormattedEditor = Html.component({
+	name: 'FormattedEditor',
 	props: Schema.Struct({
 		id: Schema.String,
 		text: Schema.String,

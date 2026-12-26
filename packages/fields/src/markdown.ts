@@ -6,8 +6,8 @@ import { controlOf, LOCKED } from './parts.ts';
 import { text } from './text.ts';
 import type { FieldType } from './type.ts';
 
-const Editor = Component.lazy('MarkdownEditor', () =>
-	import('./markdown/editor.ts').then(({ MarkdownEditor }) => MarkdownEditor)
+const Editor = Component.lazy('FormattedEditor', () =>
+	import('./markdown/editor.ts').then(({ FormattedEditor }) => FormattedEditor)
 );
 
 const onOneLine = (text: string) => text.replace(/\s+/g, ' ').trim();

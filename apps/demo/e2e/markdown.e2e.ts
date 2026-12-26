@@ -128,7 +128,7 @@ for (const width of [1440, 390])
 		await expect(editor(page)).toHaveValue(WRITTEN);
 	});
 
-const WORD = `<html xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta name=Generator content="Microsoft Word 15"><style><!-- p.MsoNormal {margin:0cm;} @list l0:level1 {mso-level-number-format:bullet;} --></style></head><body lang=EN-GB><!--StartFragment--><h1><span lang=EN-GB>Wood shop<o:p></o:p></span></h1><p class=MsoNormal><span lang=EN-GB>Bring your <b>card</b>.<o:p></o:p></span></p>${[
+const WORD = `<html xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta http-equiv=Content-Type content="text/html; charset=utf-8"><style><!-- p.MsoNormal {margin:0cm;} @list l0:level1 {mso-level-number-format:bullet;} --></style></head><body lang=EN-GB><!--StartFragment--><h1><span lang=EN-GB>Wood shop<o:p></o:p></span></h1><p class=MsoNormal><span lang=EN-GB>Bring your <b>card</b>.<o:p></o:p></span></p>${[
 	['l0 level1 lfo1', '·', 'Safety glasses'],
 	['l0 level2 lfo1', 'o', 'Clear ones'],
 	['l0 level1 lfo1', '·', 'Ear protection'],
