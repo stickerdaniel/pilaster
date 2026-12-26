@@ -4,6 +4,7 @@ import {
 	foreseenIn,
 	initialOf,
 	strictest,
+	suggestedFor,
 	unfitIn,
 	unsetOf,
 	withArticle,
@@ -213,12 +214,33 @@ const missing = ({ kind, title }: AnyBoundField) =>
 		? `${chooseOne(title)}.`
 		: `Enter ${withArticle(title.toLowerCase())}.`;
 
+const allParsed = (entries: readonly Entry[], drafts: Drafts): Values =>
+	Object.fromEntries(entries.map((entry) => [entry.field.id, parsed(entry, drafts)]));
+
+export const suggestedIn = (
+	action: AnyAction,
+	free: readonly Entry[],
+	open: readonly Entry[],
+	before: Drafts,
+	drafts: Drafts
+): Drafts => {
+	const earlier = allParsed(open, before);
+	const typed = allParsed(open, drafts);
+	return Object.fromEntries(
+		free.flatMap(({ field: { id, draft } }) => {
+			const value = suggestedFor(action, id, typed);
+			const isNew = value !== undefined && value !== suggestedFor(action, id, earlier);
+			return isNew ? [[id, draft(value as never)]] : [];
+		})
+	);
+};
+
 export const problemsIn = (
 	action: AnyAction,
 	open: readonly Entry[],
 	drafts: Drafts
 ): readonly Problem[] => {
-	const typed = Object.fromEntries(open.map((entry) => [entry.field.id, parsed(entry, drafts)]));
+	const typed = allParsed(open, drafts);
 	const own = open.flatMap((entry): readonly Problem[] => {
 		const { field, optional } = entry;
 		const { id, maxLength = Infinity } = field;
