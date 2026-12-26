@@ -40,6 +40,8 @@ export type AnyFailure =
 	| { readonly _tag: 'Rejected'; readonly rejection: { readonly _tag: string } }
 	| { readonly _tag: 'Denied' | 'Unknown' | 'TimedOut' };
 
+type Asked<Q extends Domain.Query.Any> = Effect.Effect<Domain.Query.ResultOf<Q>, AskFailure<Q>>;
+
 type SendFailure<C extends Domain.Command.Any> =
 	Denied<C> | Rejected<C['rejects'][number]['Type']> | { readonly _tag: 'Unknown' };
 
@@ -114,17 +116,14 @@ const open = <A extends Domain.Api.Any>(api: A) =>
 			const asked = Effect.flatMap(Ref.get(held), (own) =>
 				call(input, waitsFor.length > 0 ? { atLeast: newest(own, atLeast) } : {})
 			);
-			return named(asked, { rejects, middleware: query.middleware }) as Effect.Effect<
-				Domain.Query.ResultOf<Q>,
-				AskFailure<Q>
-			>;
+			return named(asked, { rejects, middleware: query.middleware }) as Asked<Q>;
 		};
 
 		const askOnce = <Q extends Domain.Query.Any>(
 			form: string,
 			query: Q,
 			input: Domain.Query.InputOf<Q>
-		): ReturnType<typeof ask<Q>> =>
+		): Asked<Q> =>
 			Effect.gen(function* () {
 				if (shared.form !== form) shared = { form, answers: new Map() };
 				const { answers } = shared;
@@ -137,7 +136,7 @@ const open = <A extends Domain.Api.Any>(api: A) =>
 					));
 				answers.set(question, asking);
 				return yield* Fiber.join(asking);
-			}) as ReturnType<typeof ask<Q>>;
+			}) as Asked<Q>;
 
 		const send = <C extends Domain.Command.Any>(
 			command: C,

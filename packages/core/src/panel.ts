@@ -31,7 +31,10 @@ type NamesAll<Tag extends string> = [Tag] extends [never]
 	? unknown
 	: Mistake<`${Tag} is served, but no resource names it and leftOut does not list it`>;
 
-interface PanelClass<Name extends string, Rs extends readonly AnyResource[]> extends AnyPanel {
+export interface PanelClass<
+	Name extends string,
+	Rs extends readonly AnyResource[]
+> extends AnyPanel {
 	new (_: never): object;
 	readonly panelName: Name;
 	readonly resources: Rs;

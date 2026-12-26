@@ -167,7 +167,7 @@ type EachFits<
 	Cs extends readonly OwnCommand[]
 > = { readonly [I in keyof Cs]: Fits<N, S, Session, W, Cs[I]> };
 
-interface Options<
+export interface Options<
 	N extends string,
 	S extends RecordSchema,
 	Session extends Right,

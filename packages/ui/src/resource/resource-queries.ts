@@ -49,7 +49,7 @@ const untilReachable = (result: AsyncResult.AsyncResult<unknown, { readonly _tag
 
 const fresh = { staleTime: 0, refetchInterval: untilReachable } as const;
 
-interface Timed {
+export interface Timed {
 	readonly readAgainIn?: number | undefined;
 }
 const Timed = { readAgainIn: Schema.optional(Schema.Number) };
@@ -205,6 +205,14 @@ const rowsOf = (resource: Admin.AnyResource): readonly Query.Target[] => {
 	return [ReadPage, CountRecords, FindLastPage];
 };
 
+export interface Asks<R extends Admin.AnyResource, Name extends string> {
+	readonly '~ui/Asks': readonly [resource: R['resourceName'], Name];
+}
+
+export interface Followed<R extends Admin.AnyResource> {
+	readonly record: (id: string, known: Admin.Found<R>) => Stream.Stream<never>;
+}
+
 const buildQueries = <R extends Admin.AnyResource>(
 	resource: R,
 	Source: ReturnType<typeof sourceOf<R>>
@@ -213,7 +221,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 	const { filtered, listing, row, page, found, available, record, reply, rejection } =
 		schemasOf(resource);
 
-	class ReadPage extends Query.Service<ReadPage>()(`${name}/ReadPage`, {
+	const ReadPage = Query.Service<Asks<R, 'ReadPage'>>()(`${name}/ReadPage`, {
 		args: { listing, cursor: Cursor },
 		success: page,
 		error: failureSchema(resource, 'list') as unknown as Schema.Codec<
@@ -221,35 +229,35 @@ const buildQueries = <R extends Admin.AnyResource>(
 			unknown
 		>,
 		...timed
-	}) {}
+	});
 
-	class CountRecords extends Query.Service<CountRecords>()(`${name}/CountRecords`, {
+	const CountRecords = Query.Service<Asks<R, 'CountRecords'>>()(`${name}/CountRecords`, {
 		args: { filtered },
 		success: Schema.Struct({ count: Schema.Int, ...Timed }),
 		error: failureSchema(resource, 'total'),
 		...timed,
 		persist: true
-	}) {}
+	});
 
-	class FindLastPage extends Query.Service<FindLastPage>()(`${name}/FindLastPage`, {
+	const FindLastPage = Query.Service<Asks<R, 'FindLastPage'>>()(`${name}/FindLastPage`, {
 		args: { listing },
 		success: Cursor,
 		error: failureSchema(resource, 'lastPage'),
 		...fresh
-	}) {}
+	});
 
-	class ReadRecord extends Query.Service<ReadRecord>()(`${name}/ReadRecord`, {
+	const ReadRecord = Query.Service<Asks<R, 'ReadRecord'>>()(`${name}/ReadRecord`, {
 		args: { id: Schema.String },
 		success: found,
 		error: failureSchema(resource, 'record'),
 		...timed
-	}) {}
+	});
 
-	class ReadAvailable extends Query.Service<ReadAvailable>()(`${name}/ReadAvailable`, {
+	const ReadAvailable = Query.Service<Asks<R, 'ReadAvailable'>>()(`${name}/ReadAvailable`, {
 		success: available,
 		error: failureSchema(resource, 'available'),
 		...fresh
-	}) {}
+	});
 
 	const Answer = UiSchema.TaggedEnum({
 		Saved: { reply, at: Schema.Number },
@@ -263,7 +271,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 		Unanswered: { attempt: Attempt }
 	});
 
-	class RunAction extends Command.Service<RunAction>()(`${name}/RunAction`, {
+	const RunAction = Command.Service<Asks<R, 'RunAction'>>()(`${name}/RunAction`, {
 		args: {
 			action: Schema.String,
 			record,
@@ -277,12 +285,9 @@ const buildQueries = <R extends Admin.AnyResource>(
 			...rowsOf(resource),
 			...Admin.listsOf(resource).flatMap(({ resource: listed }) => rowsOf(listed))
 		]
-	}) {}
+	});
 
-	class Follow extends Context.Service<
-		Follow,
-		{ readonly record: (id: string, known: Admin.Found<R>) => Stream.Stream<never> }
-	>()(`${name}/Follow`) {}
+	const Follow = Context.Service<Asks<R, 'Follow'>, Followed<R>>()(`${name}/Follow`);
 
 	const relations = relationsOf(resource);
 	const references = Admin.referencesIn(resource.schema);
@@ -312,7 +317,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 					told.delete(id);
 					return found ? Effect.succeed(found) : whileSignedIn(source.get(id));
 				});
-			const follow: Follow['Service']['record'] = (id, known) => {
+			const follow: Followed<R>['record'] = (id, known) => {
 				let shown: Admin.Found<R> | undefined = known;
 				const changes = Stream.suspend(() => {
 					const first = shown;
