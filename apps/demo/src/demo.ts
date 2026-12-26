@@ -163,13 +163,17 @@ const seed = (set: FixtureSet) =>
 			once
 		);
 		const details = yield* BookingDetail;
-		for (const [roomId, events] of bookingHistory(set)) {
-			const receipt = yield* calendars.import(roomId, events, once);
-			yield* BookingIndex.caughtUp(receipt);
-			yield* Effect.forEach(events, ({ event }, index) =>
-				details.get(event.booking.id, { atLeast: { stream: receipt.stream, version: index + 1 } })
-			);
-		}
+		yield* Effect.forEach(
+			bookingHistory(set),
+			Effect.fnUntraced(function* ([roomId, events]) {
+				const receipt = yield* calendars.import(roomId, events, once);
+				yield* BookingIndex.caughtUp(receipt);
+				yield* Effect.forEach(events, ({ event }, index) =>
+					details.get(event.booking.id, { atLeast: { stream: receipt.stream, version: index + 1 } })
+				);
+			}),
+			{ concurrency: 'unbounded' }
+		);
 	});
 
 export const layerDemo = (set: FixtureSet) =>
