@@ -248,19 +248,37 @@ test('an empty code gets the next free one, and a taken code is refused', () =>
 	run(
 		Effect.gen(function* () {
 			const { client } = yield* startDemo(three);
-			const free = { ...submission, roomId: '9' };
-			const taken = yield* Effect.flip(client.SubmitBooking({ ...free, code: 'BK-2' }));
-			expect(taken._tag).toBe('CodeTaken');
-			yield* client.SubmitBooking({ ...free, bookingId: 'a', code: 'BK-5' });
-			const { reply } = yield* client.SubmitBooking({ ...free, bookingId: 'b', roomId: '10' });
-			expect(reply.booking?.code).toBe('BK-6');
-			const edit = { bookingId: 'b', roomId: '10', revision: 1 };
-			const refused = yield* Effect.flip(
-				client.ChangeBooking({ ...edit, changes: { code: 'BK-5' } })
-			);
-			expect(refused._tag).toBe('CodeTaken');
-			const own = yield* client.ChangeBooking({ ...edit, changes: { code: 'EVENT-7' } });
-			expect(own.reply.booking).toMatchObject({ code: 'EVENT-7', revision: 2 });
+			const book = (bookingId: string, code: string) =>
+				client.SubmitBooking({ ...submission, bookingId, code, roomId: bookingId });
+			const codeOf = (bookingId: string, code = '') =>
+				Effect.map(book(bookingId, code), ({ reply }) => reply.booking?.code);
+
+			expect((yield* Effect.flip(book('9', 'BK-2')))._tag).toBe('CodeTaken');
+			expect(yield* codeOf('9', 'BK-5')).toBe('BK-5');
+			expect((yield* Effect.flip(book('13', 'BK-5')))._tag).toBe('CodeTaken');
+			expect(yield* codeOf('10')).toBe('BK-4');
+			expect(yield* codeOf('11')).toBe('BK-6');
+			expect(yield* codeOf('12', 'EVENT-7')).toBe('EVENT-7');
+			expect((yield* Effect.flip(book('13', 'EVENT-7')))._tag).toBe('CodeTaken');
+		})
+	));
+
+test('a booking gets a code back that it had before, and no other booking gets it', () =>
+	run(
+		Effect.gen(function* () {
+			const { client } = yield* startDemo(three);
+			yield* client.SubmitBooking({ ...submission, bookingId: 'a', roomId: '9' });
+			yield* client.SubmitBooking({ ...submission, bookingId: 'b', roomId: '10' });
+			const change = (bookingId: string, roomId: string, revision: number, code: string) =>
+				client.ChangeBooking({ bookingId, roomId, revision, changes: { code } });
+
+			yield* change('a', '9', 1, 'EVENT-7');
+			const back = yield* change('a', '9', 2, 'BK-4');
+			expect(back.reply.booking).toMatchObject({ code: 'BK-4', revision: 3 });
+			for (const code of ['BK-4', 'EVENT-7'])
+				expect((yield* Effect.flip(change('b', '10', 1, code)))._tag).toBe('CodeTaken');
+			const next = yield* change('b', '10', 1, '');
+			expect(next.reply.booking?.code).toBe('BK-6');
 		})
 	));
 

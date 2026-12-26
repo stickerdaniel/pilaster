@@ -13,9 +13,15 @@ import {
 	BookingEdit,
 	BookingSubmission,
 	BookingSubmitted,
+	codeAggregates,
+	CodeCounter,
 	CodesImported,
-	EVERY_CODE,
+	counted,
+	EVERY_NUMBER,
+	numberIn,
+	NumbersImported,
 	RoomCalendar,
+	shardOf,
 	type Booking
 } from './booking.ts';
 import {
@@ -54,7 +60,7 @@ import {
 export class Demo extends Domain.Model('Demo', {
 	aggregates: [
 		RoomCalendar,
-		BookingCodes,
+		...codeAggregates,
 		RoomRecord,
 		RepairRecord,
 		LocationRecord,
@@ -152,15 +158,17 @@ export const bookingHistory = (
 
 export const load = (set: FixtureSet, until = Infinity) =>
 	Effect.gen(function* () {
-		const [calendars, codes, rooms, repairs, locations, teams, persons] = yield* Effect.all([
-			RoomCalendar,
-			BookingCodes,
-			RoomRecord,
-			RepairRecord,
-			LocationRecord,
-			TeamRecord,
-			PersonRecord
-		]);
+		const [calendars, counter, known, rooms, repairs, locations, teams, persons] =
+			yield* Effect.all([
+				RoomCalendar,
+				CodeCounter,
+				BookingCodes,
+				RoomRecord,
+				RepairRecord,
+				LocationRecord,
+				TeamRecord,
+				PersonRecord
+			]);
 		const once = { commandId: 'seed' };
 		const together = { concurrency: 'unbounded' } as const;
 		const { id = '', name = '' } = set.persons[0] ?? {};
@@ -195,14 +203,25 @@ export const load = (set: FixtureSet, until = Infinity) =>
 				locations.import(record.id, [new LocationRecord.Created({ record, by: founder })], once),
 			together
 		);
-		yield* codes.import(
-			EVERY_CODE,
-			[
-				new CodesImported({
-					codes: Object.fromEntries(set.bookings.map(({ id, code }) => [code, id]))
-				})
-			],
+		const numbers = set.bookings.flatMap(({ code }) => numberIn(code) ?? []);
+		yield* counter.import(
+			EVERY_NUMBER,
+			[new NumbersImported(counted({ next: 1, ahead: [] }, numbers))],
 			once
+		);
+		yield* Effect.forEach(
+			Map.groupBy(set.bookings, ({ id }) => shardOf(id)),
+			([shard, bookings]) =>
+				known.import(
+					shard,
+					[
+						new CodesImported({
+							codes: Object.fromEntries(bookings.map(({ id, code }) => [id, code]))
+						})
+					],
+					once
+				),
+			together
 		);
 		const booked = yield* Effect.forEach(
 			bookingHistory(set, until),
