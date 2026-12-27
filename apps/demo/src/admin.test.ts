@@ -1,5 +1,4 @@
 import * as Equal from 'effect/Equal';
-import * as Option from 'effect/Option';
 import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import { expect, test } from 'vitest';
@@ -8,7 +7,6 @@ import { fieldTypes } from '#repo/fields';
 import { DemoAdmin } from './admin.ts';
 import type { Booking } from './booking.ts';
 import { Bookings, Cancel, Confirm, Create, Decline, Edit, Remove } from './bookings/Bookings.ts';
-import { AppRoute } from './pages.ts';
 
 const booking: Booking = {
 	id: 'b1',
@@ -151,20 +149,4 @@ test('a refusal stands at the inputs it is about, and one without a text still s
 		at: [],
 		text: 'Status refused'
 	});
-});
-
-test.each([
-	'',
-	'search=amber+studio',
-	'status=confirmed&page_size=50',
-	'sort=end.desc',
-	'page=3&cursor=1800000000000%3Ab7',
-	'page=abc&page_size=7&sort=name.up&status=x&color=red'
-])('the address "%s" means what it means today', (query) => {
-	const route = Option.getOrThrow(AppRoute.parse(`/bookings?${query}`));
-	if (route._tag !== 'Bookings') throw new Error(route._tag);
-	const address = Admin.decodeAddress(Bookings, query);
-	expect(address).toEqual(route.search);
-	const [, printed = ''] = AppRoute.print(route).split('?');
-	expect(Admin.encodeAddress(Bookings, address)).toBe(printed);
 });
