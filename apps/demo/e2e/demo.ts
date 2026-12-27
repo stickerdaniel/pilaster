@@ -7,9 +7,9 @@ import * as Scope from 'effect/Scope';
 import { tokenOf } from '../src/acting.ts';
 import { generateFixtures, threeBookings, type FixtureSet } from '../src/fixtures.ts';
 import { startDemo } from '../src/testing/server.ts';
+import { DIST } from '../src/testing/dist.ts';
 
 const ORIGIN = 'http://localhost';
-const DIST = join(import.meta.dirname, '../dist');
 
 export const { set, manifest } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
 export const three = threeBookings(set);
@@ -24,15 +24,17 @@ const serve = async (bookings: FixtureSet, use: (demo: Demo) => Promise<void>) =
 	await Effect.runPromise(Scope.close(scope, Exit.void));
 };
 
-const signIn = (page: Page, person = '1') =>
-	page.addInitScript(
-		(session) => {
-			if (sessionStorage.getItem('opened')) return;
-			sessionStorage.setItem('opened', 'once');
+const signIn = (page: Page, person = '1') => {
+	const id = crypto.randomUUID();
+	return page.addInitScript(
+		([opened, session]) => {
+			if (sessionStorage.getItem(opened)) return;
+			sessionStorage.setItem(opened, 'once');
 			sessionStorage.setItem('session', session);
 		},
-		JSON.stringify({ person, token: tokenOf(person, crypto.randomUUID()) })
+		[`opened ${id}`, JSON.stringify({ person, token: tokenOf(person, id) })] as const
 	);
+};
 
 const fileFor = (pathname: string, page = 'index.html') =>
 	join(DIST, pathname.startsWith('/assets/') ? pathname : page);

@@ -17,9 +17,9 @@ import { endSessionsOf } from '../acting-live.ts';
 import { DemoApi, layerDemo } from '../demo.ts';
 import type { FixtureSet } from '../fixtures.ts';
 import { BookingIndexGate, Tables } from '../tables.ts';
+import { DIST } from './dist.ts';
 
 const LOOPBACK = '127.0.0.1';
-const DIST = join(import.meta.dirname, '../../dist');
 const TYPES: Readonly<Record<string, string>> = {
 	'.css': 'text/css',
 	'.html': 'text/html',
