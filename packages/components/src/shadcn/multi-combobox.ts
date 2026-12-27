@@ -9,15 +9,17 @@ import { cn } from './utils.ts';
 
 const MultiComboboxMessage = UiSchema.TaggedEnum({
 	RequestedOpen: {},
-	RequestedClose: {},
+	RequestedClose: { dropsText: Schema.Boolean },
 	Typed: { text: Schema.String },
-	Chose: { values: Schema.Array(Schema.String) },
-	Left: {}
+	Cleared: {},
+	Chose: { values: Schema.Array(Schema.String), text: Schema.String },
+	PressedEscape: {}
 });
 
 const MultiComboboxEvents = UiSchema.TaggedEnum({
 	Typed: { text: Schema.String },
-	Picked: { values: Schema.Array(Schema.String) }
+	Picked: { values: Schema.Array(Schema.String), text: Schema.String },
+	Left: {}
 });
 
 const Item = Schema.Struct({
@@ -61,10 +63,14 @@ export const MultiCombobox = Html.component({
 	init: () => ({ open: false, text: '' }),
 	update: {
 		RequestedOpen: ($) => $.evolve({ open: true }),
-		RequestedClose: ($) => $.evolve({ open: false }),
+		RequestedClose: ($, { dropsText }) =>
+			$.evolve({ open: false }).emit(
+				dropsText ? MultiComboboxEvents.Typed({ text: '' }) : MultiComboboxEvents.Left()
+			),
 		Typed: ($, { text }) => $.evolve({ text }).emit(MultiComboboxEvents.Typed({ text })),
-		Chose: ($, { values }) => $.emit(MultiComboboxEvents.Picked({ values })),
-		Left: ($) => $.run(PassEscapeOn.make().pipe(Command.asNoop))
+		Cleared: ($) => $.evolve({ text: '' }),
+		Chose: ($, picked) => $.emit(MultiComboboxEvents.Picked(picked)),
+		PressedEscape: ($) => $.run(PassEscapeOn.make().pipe(Command.asNoop))
 	},
 	view: (h, { open, text }) => {
 		const { id, label, items, chosen, readonly, invalid, describedBy } = h.props;
@@ -89,13 +95,20 @@ export const MultiCombobox = Html.component({
 			},
 			onEmit: {
 				RequestedOpen: () => MultiComboboxMessage.RequestedOpen(),
-				RequestedClose: () => MultiComboboxMessage.RequestedClose(),
+				RequestedClose: ({ reason }) =>
+					MultiComboboxMessage.RequestedClose({ dropsText: reason === 'escape-key' }),
 				Picked: ({ value, reason }) => {
 					if (reason !== 'escape-key')
-						return MultiComboboxMessage.Chose({ values: Array.isArray(value) ? value : [] });
-					return text === '' ? MultiComboboxMessage.Left() : undefined;
+						return MultiComboboxMessage.Chose({
+							values: Array.isArray(value) ? value : [],
+							text: reason === 'item-press' ? '' : text
+						});
+					return text === '' ? MultiComboboxMessage.PressedEscape() : undefined;
 				},
-				RequestedInputValue: ({ inputValue }) => MultiComboboxMessage.Typed({ text: inputValue }),
+				RequestedInputValue: ({ inputValue, reason }) =>
+					reason === 'input-clear'
+						? MultiComboboxMessage.Cleared()
+						: MultiComboboxMessage.Typed({ text: inputValue }),
 				Highlighted: () => undefined,
 				Settled: () => undefined
 			},

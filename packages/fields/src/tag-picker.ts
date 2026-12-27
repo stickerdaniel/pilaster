@@ -1,19 +1,48 @@
+import * as Equal from 'effect/Equal';
 import * as Option from 'effect/Option';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { MultiCombobox } from '#repo/components/internal';
-import { Follows, isRefused, ReadChoices } from './choices.ts';
+import { Follows, isRefused, ReadChoices, type Choices } from './choices.ts';
+import type { List } from './list.ts';
 
 const TagMessage = UiSchema.TaggedEnum({
 	Typed: { text: Schema.String },
-	Picked: { tags: Schema.Array(Schema.String) }
+	Picked: { tags: Schema.Array(Schema.String), text: Schema.String },
+	Left: {}
 });
 
 const TagEvents = UiSchema.TaggedEnum({ Picked: { tags: Schema.Array(Schema.String) } });
 
 const folded = (text: string) => text.toLowerCase();
+
+const isSame = (one: string, other: string) => folded(one) === folded(other);
+
+interface Reads {
+	readonly first: AsyncResult.AsyncResult<Choices, unknown>;
+	readonly found: AsyncResult.AsyncResult<Choices, unknown>;
+}
+
+const wordsIn = ({ first, found }: Reads, tags: List): List => [
+	...new Set([
+		...[first, found].flatMap((result) =>
+			Option.match(AsyncResult.value(result), {
+				onNone: () => [],
+				onSome: ({ entries }) => entries.map(({ label }) => label)
+			})
+		),
+		...tags
+	])
+];
+
+const isFull = (tags: List, most: number | undefined) => most !== undefined && tags.length >= most;
+
+const withTerm = (tags: List, term: string, most: number | undefined, reads: Reads): List => {
+	const tag = wordsIn(reads, tags).find((word) => isSame(word, term)) ?? term;
+	return term === '' || tags.includes(tag) || isFull(tags, most) ? tags : [...tags, tag];
+};
 
 export const TagPicker = Html.component({
 	name: 'TagPicker',
@@ -31,7 +60,7 @@ export const TagPicker = Html.component({
 		describedBy: Schema.UndefinedOr(Schema.String),
 		autofocus: Schema.Boolean
 	}),
-	model: Schema.Struct({ term: Schema.String }),
+	model: Schema.Struct({ term: Schema.String, chips: Schema.Array(Schema.String) }),
 	message: TagMessage,
 	events: TagEvents,
 	restore: false,
@@ -56,30 +85,37 @@ export const TagPicker = Html.component({
 		}
 	}
 }).make({
-	init: () => ({ term: '' }),
+	init: ({ props: { tags } }) => ({ term: '', chips: tags }),
 	update: {
-		Typed: ($, { text }) => $.evolve({ term: () => text.trim() }),
-		Picked: ($, { tags }) => $.emit(TagEvents.Picked({ tags }))
+		Typed: ($, { text }) => {
+			const term = text.trim();
+			const chips = $.model.term === '' ? $.props.tags : $.model.chips;
+			const tags = withTerm(chips, term, $.props.most, $.queries);
+			return $.evolve({ term, chips }).emit(TagEvents.Picked({ tags }));
+		},
+		Picked: ($, { tags: chips, text }) => {
+			const term = text.trim();
+			const tags = withTerm(chips, term, $.props.most, $.queries);
+			return $.evolve({ term, chips }).emit(TagEvents.Picked({ tags }));
+		},
+		Left: ($) => {
+			const { term, chips } = $.model;
+			if (term === '') return $.model;
+			const tags = withTerm(chips, term, $.props.most, $.queries);
+			const next = $.evolve({ term: '' });
+			return Equal.equals(tags, $.props.tags) ? next : next.emit(TagEvents.Picked({ tags }));
+		}
 	},
-	view: (h, { term }) => {
-		const { id, title, tags, most, readonly, invalid, describedBy, autofocus } = h.props;
-		const { first, found } = h.queries;
-		const offered = [first, found].flatMap((result) =>
-			Option.match(AsyncResult.value(result), {
-				onNone: () => [],
-				onSome: ({ entries }) => entries.map(({ label }) => label)
-			})
-		);
-		const wanted = folded(term);
-		const isSame = (word: string) => folded(word) === wanted;
-		const words = [...new Set([...offered, ...tags])].filter((word) =>
-			folded(word).includes(wanted)
-		);
-		const isNew = term !== '' && !words.some(isSame);
-		const isFull = most !== undefined && tags.length >= most;
+	view: (h, { term, chips }) => {
+		const { id, title, most, readonly, invalid, describedBy, autofocus } = h.props;
+		const { first } = h.queries;
+		const tags = term === '' ? h.props.tags : chips;
+		const isWanted = (word: string) => isSame(word, term);
+		const words = wordsIn(h.queries, tags).filter((word) => folded(word).includes(folded(term)));
+		const isNew = term !== '' && !words.some(isWanted);
 		const refusalOf = (word: string) => {
 			if (tags.includes(word)) return term === '' ? undefined : 'Already added';
-			return isFull ? `At most ${most} ${most === 1 ? 'tag' : 'tags'}` : undefined;
+			return isFull(tags, most) ? `At most ${most} ${most === 1 ? 'tag' : 'tags'}` : undefined;
 		};
 		const itemOf = (word: string) => {
 			const refused = refusalOf(word);
@@ -87,7 +123,7 @@ export const TagPicker = Html.component({
 		};
 		const items = [
 			...(isNew ? [{ ...itemOf(term), detail: 'New tag' }] : []),
-			...[...words.filter(isSame), ...words.filter((word) => !isSame(word))].map(itemOf)
+			...[...words.filter(isWanted), ...words.filter((word) => !isWanted(word))].map(itemOf)
 		];
 		const isWaiting = AsyncResult.isInitial(first);
 		return MultiCombobox(h, {
@@ -111,7 +147,8 @@ export const TagPicker = Html.component({
 			},
 			onEmit: {
 				Typed: ({ text }) => TagMessage.Typed({ text }),
-				Picked: ({ values }) => TagMessage.Picked({ tags: values })
+				Picked: ({ values, text }) => TagMessage.Picked({ tags: values, text }),
+				Left: () => TagMessage.Left()
 			}
 		});
 	}

@@ -312,6 +312,20 @@ test('a new tag is typed and taken with Enter, and a known one keeps its spellin
 		})
 	));
 
+test('typed text is a tag of the draft before Enter, and stays out when it is erased', () =>
+	run(
+		Effect.gen(function* () {
+			const form = yield* fill('tags', { drafts: { tags: '["Slow"]' } });
+			yield* form.type(trigger('Tags (optional)'), ' harbour ');
+			expect(form.draft()).toBe('["Slow","Harbour"]');
+			yield* form.type(trigger('Tags (optional)'), 'slow');
+			expect(form.draft()).toBe('["Slow"]');
+			yield* form.type(trigger('Tags (optional)'), 'a');
+			yield* form.type(trigger('Tags (optional)'), '');
+			expect(form.draft()).toBe('["Slow"]');
+		})
+	));
+
 test('a tag that is taken or one too many is shown with its reason and stays out', () =>
 	run(
 		Effect.gen(function* () {

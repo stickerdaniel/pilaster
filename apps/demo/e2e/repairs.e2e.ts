@@ -90,6 +90,39 @@ test('the fields below an edited one move at most once, and a closing form keeps
 	expect(new Set(await shown.jsonValue())).toEqual(new Set(['34']));
 });
 
+for (const press of ['click', 'tap'] as const)
+	test.describe(() => {
+		test.use({ hasTouch: press === 'tap' });
+		test(`a tag that is typed without Enter is saved with a ${press} on Save, and Escape drops it`, async ({
+			page,
+			start
+		}) => {
+			await open(page, await start(few), { path: FORM });
+			await firstFocus(page);
+			const tags = page.getByRole('combobox', { name: 'Tags' });
+			const chips = page.getByRole('toolbar', { name: 'Tags' }).getByRole('button');
+			const known = target.tags.length;
+			await tags.click();
+			await page.keyboard.type('Sun side');
+			await page.keyboard.press('Escape');
+			await expect(tags).toHaveValue('');
+			await expect(page.getByText('No unsaved changes')).toBeVisible();
+			await page.keyboard.type('Draughty');
+			await expect(page.getByText('1 unsaved change')).toBeVisible();
+			await expect(chips).toHaveCount(known);
+			await page.keyboard.press('Tab');
+			await expect(tags).toHaveValue('');
+			await expect(chips).toHaveCount(known + 1);
+			await tags.click();
+			await page.keyboard.type('North side');
+			await button(page, 'Save')[press]();
+			await expect(form(page)).toHaveCount(0);
+			const names = page.getByRole('definition').getByRole('listitem');
+			for (const tag of ['Draughty', 'North side'])
+				await expect(names.getByText(tag, { exact: true })).toBeVisible();
+		});
+	});
+
 test('the keyboard alone fills a list, and Escape closes the list before the dialog', async ({
 	page,
 	start
