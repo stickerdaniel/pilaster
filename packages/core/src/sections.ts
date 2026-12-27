@@ -50,6 +50,8 @@ export const sectionsOn = (
 	return isShared ? sectionsOf(sections) : [];
 };
 
+export const hasCondition = ({ when }: Pick<Section, 'when'>) => Object.keys(when).length > 0;
+
 export const isInUse = (
 	{ when }: Pick<Section, 'when'>,
 	values: Readonly<Record<string, unknown>>

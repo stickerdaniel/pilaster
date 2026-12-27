@@ -18,6 +18,7 @@ import {
 import {
 	currentAfter,
 	grouped,
+	hasCondition,
 	inLanguage,
 	isInUse,
 	mergedInto,
@@ -143,6 +144,7 @@ const isSame = (one: AnyRow, other: AnyRow | null) =>
 
 const GROUP =
 	'grid grid-cols-1 gap-x-7 gap-y-5 p-4 lg:p-6 xl:grid-cols-[13rem_minmax(0,1fr)] xl:gap-x-10';
+const GROUP_TITLE = 'text-base/5 font-medium';
 const GRID = 'grid grid-cols-1 gap-x-7 gap-y-6 xl:grid-cols-2';
 
 const NotInUse = <Msg>(h: Html.H<Msg>, text: string, used: boolean) =>
@@ -794,7 +796,9 @@ export const recordFormOf = (kit: Kit) => {
 					lost.includes(entry.field.id) ||
 					(access.get(entry.field.id) !== 'hidden' && !isLeftOut(entry))
 			);
-			const groups = grouped(paged && action ? sectionsOn(resource, action) : [], visible, ownerOf);
+			const sections = action ? sectionsOn(resource, action) : [];
+			const shown = paged ? sections : sections.filter(hasCondition);
+			const groups = grouped(shown, visible, ownerOf);
 			const inOrder = groups.flatMap(({ items }) => items);
 			const firstOpen = inOrder.findIndex(({ field: { id } }) => access.get(id) === 'open');
 			const locked = visible.filter(
@@ -816,7 +820,7 @@ export const recordFormOf = (kit: Kit) => {
 			const isRefused = ({ field }: Entry) =>
 				problems.some(({ inputs }) => inputs.includes(field.id));
 			const refused = inOrder.filter(isRefused).map(({ field }) => field);
-			const hasLinks = groups.length > 2;
+			const hasLinks = paged && groups.length > 2;
 			const startsBelow = firstOpen > 0 || (paged && (hasLinks || isSwitched));
 
 			const isUnused = (entry: Entry, section: Section | undefined) =>
@@ -877,6 +881,11 @@ export const recordFormOf = (kit: Kit) => {
 							.children(input);
 			};
 
+			const useOf = (section: Section | undefined) =>
+				section !== undefined &&
+				section.otherwise !== '' &&
+				NotInUse(h, section.otherwise, isInUse(section, found.values));
+
 			const body: View.Children<FormMessage, ReadChoices | Scope.Scope> = [
 				inOrder.length > 0 &&
 					(paged
@@ -898,11 +907,9 @@ export const recordFormOf = (kit: Kit) => {
 													.children(
 														h.h2
 															.id(h.id(`group-${id}`))
-															.class('text-base/5 font-medium')
+															.class(GROUP_TITLE)
 															.children(title),
-														section &&
-															section.otherwise !== '' &&
-															NotInUse(h, section.otherwise, isInUse(section, found.values))
+														useOf(section)
 													),
 												h.div.class(GRID).children(items.map((entry) => inputOf(entry, section)))
 											)
@@ -910,8 +917,30 @@ export const recordFormOf = (kit: Kit) => {
 								)
 						: h.div
 								.ref(Fields)
-								.class(inGrid ? GRID : 'flex flex-col gap-6')
-								.children(inOrder.map((entry) => inputOf(entry, undefined))))
+								.class('flex flex-col gap-6')
+								.children(
+									groups.map(({ id, title, items, section }) => {
+										const inputs = h.div
+											.class(inGrid ? GRID : 'flex flex-col gap-6')
+											.children(items.map((entry) => inputOf(entry, section)));
+										return section === undefined
+											? inputs.key(id)
+											: h.section
+													.key(id)
+													.class('flex flex-col gap-5 border-t pt-6 first:border-t-0 first:pt-0')
+													.attr('aria-labelledby', h.id(`group-${id}`))
+													.children(
+														h.div.class('flex flex-col gap-1').children(
+															h.h3
+																.id(h.id(`group-${id}`))
+																.class(GROUP_TITLE)
+																.children(title),
+															useOf(section)
+														),
+														inputs
+													);
+									})
+								))
 			];
 			const removed = model.run._tag === 'Refused' && now === null && row !== null;
 			const status: View.Children<FormMessage, never> = [

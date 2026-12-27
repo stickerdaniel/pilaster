@@ -101,7 +101,7 @@ export class ShopAdmin extends Admin.Panel('ShopAdmin', {
 
 ## Group the fields
 
-A section has a title and its fields. With `when`, its fields are in use only while the record has one of the values. For any other value, the form closes these inputs and shows the text in `otherwise`, and the page folds the values away. A form with such a section, or with two sections, fills a page.
+A section has a title and its fields. With `when`, its fields are in use only while the record has one of the values. For any other value, the form closes these inputs and shows the text in `otherwise`, and the page folds the values away. A form with such a section, or with two sections, fills a page. With `shape` set to `panel` or `dialog`, the form shows the sections that have a `when`, and the condition works there too.
 
 ```ts events.ts
 import * as Schema from 'effect/Schema';

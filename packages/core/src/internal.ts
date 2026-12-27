@@ -106,7 +106,7 @@ export {
 	type Reads
 } from './resource.ts';
 export { checkCarries, type RejectionsOf, type RightsOf } from './right.ts';
-export { grouped, isInUse, sectionsOn } from './sections.ts';
+export { grouped, hasCondition, isInUse, sectionsOn } from './sections.ts';
 export { printShapeLines, shapeFor, shapeLines, shapeOf } from './shape.ts';
 export { sourceServiceOf, type SourceOf } from './source.ts';
 export { isPlural, pluralOf, withArticle } from './words.ts';

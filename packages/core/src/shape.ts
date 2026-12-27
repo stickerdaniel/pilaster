@@ -5,7 +5,7 @@ import { typeFor, type Field } from './field.ts';
 import type { Size } from './kind.ts';
 import type { AnyPanel } from './panel.ts';
 import type { AnyResource } from './resource.ts';
-import { grouped, sectionsOn } from './sections.ts';
+import { grouped, hasCondition, sectionsOn } from './sections.ts';
 
 const SHAPES = ['dialog', 'panel', 'page'] as const;
 export type Shape = (typeof SHAPES)[number];
@@ -50,7 +50,7 @@ const formsOf = (panel: AnyPanel, resource: AnyResource, action: AnyAction, type
 		const declared = {
 			inputs: inputs.map((field) => sizeOf(types, field)),
 			sections: sections.length,
-			conditional: sections.some(({ when }) => Object.keys(when).length > 0)
+			conditional: sections.some(hasCondition)
 		};
 		return { wanted, declared, shape: wanted === 'auto' ? shapeOf(declared) : wanted };
 	});
