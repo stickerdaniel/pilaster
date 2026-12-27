@@ -10,8 +10,10 @@ You need [Effect](https://effect.website) and [Alchemy Domain](https://www.npmjs
 
 ```sh
 bun add admin-panel effect@4.2.1 @alchemy.run/domain@2.0.0-beta.88 @effect/platform-node@4.2.1
-bun add --dev vite tailwindcss @tailwindcss/vite typescript
+bun add --dev vite tailwindcss @tailwindcss/vite typescript @types/node
 ```
+
+Set `"type": "module"` in `package.json`, and copy `index.html`, `vite.config.ts` and `tsconfig.json` from the example. The code on this page leaves out the imports and some small declarations. The example has them.
 
 ## Say who asks
 
@@ -56,7 +58,7 @@ export class ProductRecord extends Records.Aggregate('Product', {
 }) {}
 ```
 
-`Records.Aggregate` gives the product its commands to create, update and archive, and their events. `Records.Resource` says how a person finds one.
+An aggregate is the word of Domain for one record with its rules. `Records.Aggregate` gives the product its commands to create, update and archive, and their events. `Records.Resource` says how a person finds one.
 
 ```ts src/shop.ts
 export class Products extends Records.Resource('Products', {
@@ -83,16 +85,16 @@ export class ShopAdmin extends Admin.Panel('ShopAdmin', {
 
 ## Serve it
 
-`src/server.ts` opens a session for an email and a password, and finds the person of each request by the token of that session.
+`src/sign-in.ts` opens a session for an email and a password, and finds the person of each request by the token of that session.
 
-```ts src/server.ts
-const SignedInLive = Layer.succeed(SignedIn, (effect, { headers }) => {
+```ts src/sign-in.ts
+export const SignedInLive = Layer.succeed(SignedIn, (effect, { headers }) => {
 	const person = PEOPLE.find(({ id }) => id === sessions.get(headers['session'] ?? ''));
 	return person ? Effect.provideService(effect, CurrentPerson, person) : new SessionEnded();
 });
 ```
 
-The records of the example live in memory and are gone after a restart. [Storage](storage.md) has the way to Postgres.
+`src/server.ts` serves the records. They live in memory and are gone after a restart. [Storage](storage.md) has the way to Postgres.
 
 ```ts src/server.ts
 const ShopLive = Shop.layer(resources.layer).pipe(
@@ -115,6 +117,8 @@ const pages = pagesOf(ShopAdmin, {
 	account: ({ name }) => ({ name, detail: 'Shop' })
 });
 ```
+
+`person` finds the person behind an id, for the one who signed in and for each one in a history. Give a name for an id that you no longer know, too.
 
 `emailSignIn` is a ready form. You give it one function from an email and a password to a person and a token.
 

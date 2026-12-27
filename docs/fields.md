@@ -30,11 +30,16 @@ The schema of a field decides how a person sees it and how they enter it.
 | `{ kind: 'time' }`                      | a time of the day                     | a string such as `09:30`              |
 | `{ kind: 'duration', unit: 'minutes' }` | a length such as `1 h 30 min`         | a number in the unit                  |
 
-Three annotations change the look of a value alone: `{ as: 'id' }` adds a button to copy it, `{ as: 'badge', variants }` colours a choice, and `{ as: 'ago' }` shows how long ago a time was.
+Four annotations change the look of a value alone:
+
+- `{ as: 'id' }` adds a button to copy it.
+- `{ as: 'badge', variants }` colours a choice. A variant is `secondary`, `success`, `warning` or `destructive`.
+- `{ as: 'ago' }` shows how long ago a time was.
+- `{ as: 'person' }` shows a related person with their initials.
 
 More annotations help a person to fill in the form:
 
-- `title` is the label. Without it, the label is made from the name of the field.
+- `title` is the label. Without it, the label is made from the name of the field. In a relation, it stands before `refersTo`: `Schema.String.annotate({ title: 'Room' }).pipe(Admin.refersTo(() => Room))`.
 - `admin.help` is a sentence below the input.
 - `admin.whenEmpty` is the text in place of an empty value.
 - `admin.follows` names the fields that decide which records a person can choose.

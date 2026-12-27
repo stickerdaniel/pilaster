@@ -31,6 +31,8 @@ A resource is one kind of record in the admin, such as the products of the shop.
 | `actions`          | [actions](actions.md) of your own                            | archive alone                                |
 | `version`          | a number to raise after a [change of the schema](storage.md) | 0                                            |
 
+Each record also has `archived`, yes or no, and `revision`, a number that grows with each change.
+
 ## Refer to another record
 
 `Admin.refersTo` turns an `id` into a relation. A person chooses the product by its name in the form, and the list has the name as a link. This is `orders.ts`:
@@ -99,7 +101,7 @@ export class ShopAdmin extends Admin.Panel('ShopAdmin', {
 
 ## Group the fields
 
-A section has a title and its fields. With `when`, a person sees the fields of the section only while the record has one of the values, and otherwise the text in `otherwise`.
+A section has a title and its fields. With `when`, its fields are in use only while the record has one of the values. For any other value, the form closes these inputs and shows the text in `otherwise`, and the page folds the values away. A form with such a section, or with two sections, fills a page.
 
 ```ts events.ts
 import * as Schema from 'effect/Schema';
@@ -128,7 +130,7 @@ export class Events extends Records.Resource('Events', {
 	list: ['name', 'day', 'tickets'],
 	sorts: ['day', 'name'],
 	sections: {
-		Tickets: {
+		Sale: {
 			fields: ['price', 'seats'],
 			when: { tickets: ['sold'] },
 			otherwise: 'The event is free.'
@@ -185,8 +187,11 @@ export const views: ViewsOf<typeof ShopAdmin> = {
 	Products: {
 		icon: DoorOpenIcon,
 		cells: {
-			price: (h, { value }) => h.strong.children(value === 0 ? 'Free' : `${value} €`)
+			price: (h, { value }) =>
+				h.strong.class('tabular-nums').children(value === 0 ? 'Free' : `${value} €`)
 		}
 	}
 };
 ```
+
+`h` makes HTML, as in `effect/ui/html`: a tag, then `class`, `attrs` and `children`. The classes of Tailwind work. A cell gets the `value`, the whole `record`, the `label` of a related record and the time in `now`.
