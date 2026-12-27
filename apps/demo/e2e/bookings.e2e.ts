@@ -41,6 +41,33 @@ for (const viewport of [
 	{ width: 1440, height: 900 },
 	{ width: 390, height: 844 }
 ]) {
+	test(`the title of a sortable column stands above its values at ${viewport.width} px`, async ({
+		page,
+		full
+	}) => {
+		await page.setViewportSize(viewport);
+		await open(page, full, { path: '/rooms' });
+		await expect(rows(page).locator('a').first()).toBeVisible();
+		const starts = await page.locator('table').evaluate((table) => {
+			const textStart = (cell: Element | undefined) => {
+				const range = document.createRange();
+				range.selectNodeContents(
+					document.createTreeWalker(cell!, NodeFilter.SHOW_TEXT).nextNode()!
+				);
+				return range.getBoundingClientRect().x;
+			};
+			const heads = [...table.querySelectorAll('thead th')];
+			const cells = [...table.querySelectorAll('tbody tr:first-child td')];
+			return heads.flatMap((head, column) =>
+				head.hasAttribute('aria-sort')
+					? [{ title: textStart(head), value: textStart(cells[column]) }]
+					: []
+			);
+		});
+		expect(starts.length).toBeGreaterThan(1);
+		for (const { title, value } of starts) expect(title).toBeCloseTo(value, 1);
+	});
+
 	test(`placeholders have the box of the loaded row at ${viewport.width} px`, async ({
 		page,
 		full
