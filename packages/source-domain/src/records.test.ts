@@ -156,6 +156,10 @@ test('a mistyped word is refused by its name, and nothing is read or written', (
 			const drill = { id: 'drill', revision: 1 };
 			for (const call of [
 				client.ToolDetails({ id: 'drill', colour: 'red' } as { id: string }),
+				client.ToolChoices({ field: 'shelfId', search: '', colour: 'red' } as {
+					field: 'shelfId';
+					search: string;
+				}),
 				client.CreateTool({ id: 'plane', ...tool, colour: 'red' } as { id: string } & typeof tool),
 				client.UpdateTool({ ...drill, changes: { colour: 'red' } as object }),
 				client.UpdateTool({ ...drill, changes: { name: 'Awl' }, colour: 'red' } as typeof drill & {

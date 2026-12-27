@@ -12,6 +12,7 @@ import {
 	TallyWithFigure,
 	TimeZone,
 	type Trend,
+	withArticle,
 	type AnyAction,
 	type AnyResource,
 	type AvailableAlone,
@@ -19,6 +20,7 @@ import {
 	type Filtered,
 	type Found,
 	type Listing,
+	type Noun,
 	type Offers,
 	type RecordSchema,
 	type Right,
@@ -130,12 +132,14 @@ export const queriesOf = <
 	session: Session,
 	rights: Rights,
 	{
+		noun: { one, other },
 		listed,
 		views,
 		actions,
 		references,
 		offers
 	}: {
+		readonly noun: Noun;
 		readonly listed: Listed;
 		readonly views: { readonly Log: Domain.View.Any; readonly Rows: Domain.Projection.Any };
 		readonly actions: readonly AnyAction[];
@@ -158,6 +162,10 @@ export const queriesOf = <
 		return held && kindOf(held) === 'number' && !isTime(field) && !(field in KEPT);
 	});
 	const times = asked.filter(isTime);
+	const figured = [
+		numbers.length > 0 ? ' sum and average take a field with a number.' : '',
+		times.length > 0 ? ' trend gives the number of each day, week or month.' : ''
+	].join('');
 	const filters = filteredBy<R>(listed);
 	const sorted = {
 		...filters,
@@ -184,6 +192,8 @@ export const queriesOf = <
 		Object.defineProperties(definition, Object.getOwnPropertyDescriptors(waits)) as D &
 			typeof waits;
 
+	const searched = shape.search.length > 0 ? ` The search reads ${shape.search.join(', ')}.` : '';
+
 	return {
 		list: StrictQuery(
 			`${name}Page` as `${N}Page`,
@@ -199,7 +209,10 @@ export const queriesOf = <
 					rejects: [CursorRefused, FieldUnseen] as const
 				},
 				listWaits
-			)
+			),
+			{
+				description: `The ${other} that match the search and the filters, a page at a time.${searched} Send null as after for the first page, and next of a page for the one behind it.`
+			}
 		),
 		total: StrictQuery(
 			`${name}Count` as `${N}Count`,
@@ -211,7 +224,10 @@ export const queriesOf = <
 					rejects: [FieldUnseen] as const
 				},
 				listWaits
-			)
+			),
+			{
+				description: `The number of ${other} that match the search and the filters.${searched}`
+			}
 		),
 		tally: StrictQuery(
 			`${name}Tally` as `${N}Tally`,
@@ -227,7 +243,10 @@ export const queriesOf = <
 					rejects: [FieldUnseen] as const
 				},
 				listWaits
-			)
+			),
+			{
+				description: `The number of ${other} that match the search and the filters, for each value of the field that by names.${searched}${figured}`
+			}
 		),
 		lastPage: StrictQuery(
 			`${name}LastPage` as `${N}LastPage`,
@@ -239,7 +258,8 @@ export const queriesOf = <
 					rejects: [FieldUnseen] as const
 				},
 				listWaits
-			)
+			),
+			{ description: `The value of after for the last page of ${other}.` }
 		),
 		record: StrictQuery(
 			`${name}Details` as `${N}Details`,
@@ -256,14 +276,19 @@ export const queriesOf = <
 					) as unknown as Schema.Codec<Found<R> | null, unknown>
 				},
 				waitingFor(references, views.Log)
-			)
+			),
+			{ description: `One ${one} with its history, or null if there is none with this id.` }
 		),
-		available: Domain.Query(`${name}Actions` as `${N}Actions`, {
-			middleware: forTotals,
-			success: Available(
-				actions.filter(({ on }) => !on).map(({ actionName }) => actionName)
-			) as unknown as Schema.Codec<AvailableAlone<R>, unknown>
-		}),
+		available: Domain.Query(
+			`${name}Actions` as `${N}Actions`,
+			{
+				middleware: forTotals,
+				success: Available(
+					actions.filter(({ on }) => !on).map(({ actionName }) => actionName)
+				) as unknown as Schema.Codec<AvailableAlone<R>, unknown>
+			},
+			{ description: `The actions that need no chosen ${one}, and whether they are open.` }
+		),
 		choices: StrictQuery(
 			`${name}Choices` as `${N}Choices`,
 			define(
@@ -277,7 +302,10 @@ export const queriesOf = <
 					rejects: [FieldUnseen] as const
 				},
 				waitingFor(offers)
-			)
+			),
+			{
+				description: `What a field of ${withArticle(one)} can hold: the records that it can point at, each with its id and its name, or the tags in use.`
+			}
 		)
 	};
 };

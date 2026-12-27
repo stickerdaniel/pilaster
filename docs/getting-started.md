@@ -182,4 +182,5 @@ Open the address that Vite prints, and sign in as `ada@example.com` with the pas
 - [Actions](actions.md): commands of your own
 - [Rights](rights.md): who sees and changes what
 - [Storage](storage.md): Postgres in place of the memory
+- [Agents](agents.md): your records as tools over MCP
 - [Limits](limits.md): what version 0.1 leaves out

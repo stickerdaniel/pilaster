@@ -246,6 +246,7 @@ export const resourceWith =
 			setup.session,
 			rights,
 			{
+				noun,
 				listed,
 				views,
 				actions: all,

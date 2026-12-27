@@ -407,7 +407,7 @@ class Workshop extends Domain.Model('Workshop', {
 	decisions: [...resources.decisions, ...TicketRecord.decisions]
 }) {}
 
-class WorkshopApi extends Domain.Api('WorkshopApi', { model: Workshop }) {}
+export class WorkshopApi extends Domain.Api('WorkshopApi', { model: Workshop }) {}
 
 const workshop = connect(WorkshopApi);
 
