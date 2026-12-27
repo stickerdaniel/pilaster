@@ -1,5 +1,5 @@
 import type { Html } from 'effect/ui/html';
-import { ClippedText, Field } from '#repo/components';
+import { ClippedText, Field } from '#repo/components/internal';
 import { chooseOne, controlOf, LockedInput, TextSkeleton } from './parts.ts';
 import { Picker } from './picker.ts';
 import type { Entered, FieldType, Shown } from './type.ts';

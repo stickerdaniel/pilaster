@@ -18,6 +18,7 @@
 		"@alchemy.run/docker": "2.0.0-beta.88",
 		"@alchemy.run/domain": "2.0.0-beta.88",
 		"@alchemy.run/effect-cluster": "2.0.0-beta.88",
+		"@pilaster/components": "workspace:*",
 		"@pilaster/core": "workspace:*",
 		"@pilaster/fields": "workspace:*",
 		"@pilaster/source-domain": "workspace:*",

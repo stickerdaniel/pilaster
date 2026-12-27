@@ -1,4 +1,4 @@
-import { Badge, Select } from '#repo/components';
+import { Badge, Select } from '#repo/components/internal';
 import { boolean } from './boolean.ts';
 import { ANY } from './parts.ts';
 import type { FieldType } from './type.ts';

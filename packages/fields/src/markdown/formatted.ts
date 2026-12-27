@@ -4,7 +4,7 @@ import * as Queue from 'effect/Queue';
 import * as Stream from 'effect/Stream';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html, Markdown } from 'effect/ui/html';
-import { ChevronDownIcon, cn, Icon } from '#repo/components';
+import { ChevronDownIcon, cn, Icon } from '#repo/components/internal';
 import { Columns, Language } from '../parts.ts';
 import { isLink, parsed } from './text.ts';
 

@@ -4,7 +4,7 @@ import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import { Command, type View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
-import { Button, ChevronRightIcon, cn, Icon } from '#repo/components';
+import { Button, ChevronRightIcon, cn, Icon } from '#repo/components/internal';
 import { ListHeading } from './list-page.ts';
 
 const FOLDED = 'folded-lists';

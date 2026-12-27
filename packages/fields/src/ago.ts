@@ -1,4 +1,4 @@
-import { ClippedText } from '#repo/components';
+import { ClippedText } from '#repo/components/internal';
 import { dateTime } from './date-time.ts';
 import { dayAndTime, pastTime, timeSince } from './time.ts';
 import type { FieldType, Shown } from './type.ts';

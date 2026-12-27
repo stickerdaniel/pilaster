@@ -2,7 +2,10 @@
 	"name": "@pilaster/components",
 	"private": true,
 	"type": "module",
-	"exports": "./src/index.ts",
+	"exports": {
+		".": "./src/index.ts",
+		"./internal": "./src/internal.ts"
+	},
 	"scripts": {
 		"types": "tsc -p tsconfig.json"
 	},

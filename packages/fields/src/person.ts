@@ -1,4 +1,4 @@
-import { Avatar, ClippedText, Skeleton } from '#repo/components';
+import { Avatar, ClippedText, Skeleton } from '#repo/components/internal';
 import { initialsOf } from './initials.ts';
 import { TextSkeleton } from './parts.ts';
 import { nameOf, relation, RelationInput } from './relation.ts';

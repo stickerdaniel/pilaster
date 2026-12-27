@@ -1,4 +1,4 @@
-import { ClippedText, CopyButton } from '#repo/components';
+import { ClippedText, CopyButton } from '#repo/components/internal';
 import { text } from './text.ts';
 import type { FieldType, Shown } from './type.ts';
 

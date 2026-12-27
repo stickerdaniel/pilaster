@@ -1,5 +1,5 @@
 import { Component } from 'effect/ui';
-import { ClippedText, cn, Field, labelOf, Textarea } from '#repo/components';
+import { ClippedText, cn, Field, labelOf, Textarea } from '#repo/components/internal';
 import { BAR, BOX, Formatted, FormattedText, TEXT } from './markdown/formatted.ts';
 import { plain } from './markdown/text.ts';
 import { controlOf, LOCKED } from './parts.ts';

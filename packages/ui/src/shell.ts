@@ -14,7 +14,7 @@ import {
 	ServerCogIcon,
 	Sheet,
 	SheetContent
-} from '#repo/components';
+} from '#repo/components/internal';
 
 const IconShapes = Schema.Array(
 	Schema.Tuple([Schema.String, Schema.Record(Schema.String, Schema.String)])

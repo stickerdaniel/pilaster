@@ -84,7 +84,7 @@ Call `Admin.Languages` once and use it for every text, because one form has one 
 ```ts stars.ts
 import * as Schema from 'effect/Schema';
 import { controlOf, fieldTypes, TextSkeleton, type FieldType } from 'pilaster/fields';
-import { ClippedText, Field } from 'pilaster/ui';
+import { ClippedText, Field } from 'pilaster/shadcn';
 
 export const Rating = Schema.Int.annotate({ admin: { kind: 'stars' } });
 

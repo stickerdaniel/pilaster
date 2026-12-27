@@ -1,14 +1,7 @@
 import * as Layer from 'effect/Layer';
 import { fieldTypes } from '#repo/fields';
-import {
-	CalendarDaysIcon,
-	DoorOpenIcon,
-	MapPinIcon,
-	pagesOf,
-	Sessions,
-	WrenchIcon,
-	type ViewsOf
-} from '#repo/ui';
+import { CalendarDaysIcon, DoorOpenIcon, MapPinIcon, WrenchIcon } from '#repo/components';
+import { pagesOf, Sessions, type ViewsOf } from '#repo/ui';
 import { holds, SessionEnded } from './acting.ts';
 import { DemoAdmin } from './admin.ts';
 import { BookingSource } from './bookings/reads.ts';

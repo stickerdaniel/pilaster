@@ -4,7 +4,13 @@ import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
 import { Command, Head, Router, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { CircleQuestionMarkIcon, Icon, Select, Tooltip, TooltipContent } from '#repo/components';
+import {
+	CircleQuestionMarkIcon,
+	Icon,
+	Select,
+	Tooltip,
+	TooltipContent
+} from '#repo/components/internal';
 import { countedBy, isPeriod, lengthOf, type AnyMetric, type Period } from '#repo/core/internal';
 import { daysIn } from '#repo/fields/internal';
 import { readAt } from '../action/changes.ts';

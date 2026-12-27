@@ -15,7 +15,7 @@ import {
 	Icon,
 	PlusIcon,
 	XIcon
-} from '#repo/components';
+} from '#repo/components/internal';
 import {
 	filterableIn,
 	listingOf,

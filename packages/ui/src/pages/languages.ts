@@ -1,6 +1,6 @@
 import type { Html } from 'effect/ui/html';
 import { RadioGroup } from 'effect/ui/kit';
-import { Badge, cn, type BadgeVariant } from '#repo/components';
+import { Badge, cn, type BadgeVariant } from '#repo/components/internal';
 import { inLanguage, isPlural, type Language } from '#repo/core/internal';
 import type { AnyBoundField } from '#repo/fields/internal';
 

@@ -24,7 +24,7 @@ import {
 	noteOf,
 	SelectContent,
 	Textarea
-} from '#repo/components';
+} from '#repo/components/internal';
 import { caretAt, commandOf, Format, formatOf, replaced, start, Step, Style } from './commands.ts';
 import { open, schema, write } from './document.ts';
 import { BAR, BOX, TEXT } from './formatted.ts';

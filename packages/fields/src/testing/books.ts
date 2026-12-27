@@ -2,7 +2,7 @@ import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { RevealClippedText } from '#repo/components';
+import { RevealClippedText } from '#repo/components/internal';
 import { fieldOf, isDecimal } from '#repo/core/internal';
 import { bindField } from '../bind.ts';
 import { ChoicesUnread, fitted, followersOf, ReadChoices, type Choices } from '../choices.ts';

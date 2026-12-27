@@ -1,4 +1,4 @@
-import { cn, Field, Textarea } from '#repo/components';
+import { cn, Field, Textarea } from '#repo/components/internal';
 import { controlOf, LOCKED, placeholderOf } from './parts.ts';
 import { text } from './text.ts';
 import type { FieldType } from './type.ts';

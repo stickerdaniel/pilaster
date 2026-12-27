@@ -1,4 +1,4 @@
-import { ClippedText } from '#repo/components';
+import { ClippedText } from '#repo/components/internal';
 import { LineInput, LockedInput, TextSkeleton } from './parts.ts';
 import { timeOf, timeOfDay } from './time.ts';
 import type { FieldType } from './type.ts';
