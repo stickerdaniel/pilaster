@@ -1,12 +1,10 @@
 import * as Effect from 'effect/Effect';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
-import { expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 import { button, surface } from './testing/app.ts';
 import { GUEST, refusal, refusals } from './testing/board.ts';
 import { openBoard } from './testing/forms.ts';
-
-vi.setConfig({ testTimeout: 60_000 });
 
 const alert = HtmlLocator.role('alert');
 const note = HtmlLocator.label('Note');

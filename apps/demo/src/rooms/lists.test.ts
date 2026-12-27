@@ -3,7 +3,7 @@ import * as KeyValueStore from 'effect/persistence/KeyValueStore';
 import type * as Scope from 'effect/Scope';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, test } from 'vitest';
 import { toInput } from '../bookings/format.ts';
 import { generateFixtures } from '../fixtures.ts';
 import { Repairs } from '../repairs/Repairs.ts';
@@ -13,7 +13,6 @@ import { openStreet } from '../testing/street.ts';
 
 const HOUR = 3_600_000;
 const { set, manifest } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
-vi.setConfig({ testTimeout: 60_000 });
 
 const OFFICE = '1';
 const RECEPTION = '10';

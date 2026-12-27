@@ -31,7 +31,6 @@ const MEMBER = '9';
 const personIn = (role: string) => set.persons.find((person) => person.role === role)?.id ?? '';
 const few = { ...set, bookings: BOOKINGS };
 
-vi.setConfig({ testTimeout: 60_000 });
 beforeEach(() => {
 	vi.useFakeTimers({ toFake: ['Date'] });
 	vi.setSystemTime(NOON);

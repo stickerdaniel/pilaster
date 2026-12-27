@@ -11,7 +11,6 @@ import { startDemo } from '../testing/server.ts';
 const HOUR = 3_600_000;
 const NOON = Date.UTC(2027, 0, 4, 12);
 const { set } = Effect.runSync(generateFixtures(NOON, 1000));
-vi.setConfig({ testTimeout: 60_000 });
 beforeEach(() => {
 	vi.useFakeTimers({ toFake: ['Date'] });
 	vi.setSystemTime(NOON);

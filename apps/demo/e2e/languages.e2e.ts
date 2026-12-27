@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
-import { firstFocus, open, openBoard, placesIn, set, test } from './demo.ts';
+import { firstFocus, open, openBoard, placesIn, set, tabTo, test } from './demo.ts';
 
 const few = { ...set, bookings: [] };
 const [studio] = set.rooms;
@@ -17,14 +17,6 @@ const boxOf = async (locator: Locator) => {
 	const box = await locator.boundingBox();
 	if (!box) throw new Error('not on the page');
 	return box;
-};
-const tabTo = async (target: Locator) => {
-	const page = target.page();
-	for (let presses = 0; presses < 40; presses += 1) {
-		if (await target.evaluate((element) => element === document.activeElement)) return;
-		await page.keyboard.press('Tab');
-	}
-	await expect(target).toBeFocused();
 };
 for (const viewport of SIZES)
 	test.describe(`at ${viewport.width} px`, () => {
@@ -181,7 +173,7 @@ test('Undo takes back a change in its own language and keeps the one in the othe
 	] as const) {
 		await field.click();
 		await page.keyboard.press('ControlOrMeta+End');
-		await page.keyboard.type(words);
+		await page.keyboard.insertText(words);
 	}
 	await expect(page.getByText('2 unsaved changes')).toBeVisible();
 	await english.focus();

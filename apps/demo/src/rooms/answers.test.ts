@@ -6,7 +6,7 @@ import type * as Scope from 'effect/Scope';
 import { SqlClient } from 'effect/sql/SqlClient';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
-import { expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 import { RecordStore } from '#repo/source-domain';
 import { startPostgres } from '#repo/source-domain/testing/postgres';
 import { CurrentPerson } from '../acting.ts';
@@ -18,8 +18,6 @@ import { BookingIndexGate, Tables } from '../tables.ts';
 import { button, surface, visit } from '../testing/app.ts';
 import { startDemo } from '../testing/server.ts';
 import { Rooms } from './Rooms.ts';
-
-vi.setConfig({ testTimeout: 60_000 });
 
 const { set, manifest } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
 const few = { ...set, bookings: set.bookings.slice(0, 8) };

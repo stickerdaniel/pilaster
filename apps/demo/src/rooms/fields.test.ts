@@ -3,7 +3,7 @@ import * as Schema from 'effect/Schema';
 import type * as Scope from 'effect/Scope';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
-import { expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 import { screenOf } from '#repo/core/internal';
 import { DemoAdmin } from '../admin.ts';
 import { personWith } from '../ChoosePerson.ts';
@@ -15,7 +15,6 @@ import { Rooms } from './Rooms.ts';
 
 const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
 const few = { ...set, bookings: [], repairs: [] };
-vi.setConfig({ testTimeout: 60_000 });
 
 const [studio] = set.rooms;
 if (!studio) throw new Error('no room');

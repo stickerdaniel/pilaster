@@ -209,7 +209,6 @@ for (const reloaded of [false, true])
 		page,
 		start
 	}) => {
-		test.setTimeout(120_000);
 		const [leaver, next] = ['4', '9'].map((id) => set.persons.find((person) => person.id === id));
 		const others = few.bookings.filter(({ personId }) => personId !== next?.id);
 		const secrets = [leaver?.name ?? '', ...others.flatMap(({ code, reason }) => [code, reason])];

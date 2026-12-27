@@ -2,7 +2,7 @@ import * as Effect from 'effect/Effect';
 import type * as Scope from 'effect/Scope';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, test } from 'vitest';
 import { generateFixtures } from '../fixtures.ts';
 import { Repairs } from '../repairs/Repairs.ts';
 import { button, visit } from '../testing/app.ts';
@@ -10,7 +10,6 @@ import { startDemo } from '../testing/server.ts';
 
 const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
 const some = { ...set, bookings: set.bookings.slice(0, 60) };
-vi.setConfig({ testTimeout: 60_000 });
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));

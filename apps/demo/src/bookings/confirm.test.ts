@@ -2,7 +2,7 @@ import * as Effect from 'effect/Effect';
 import type * as Scope from 'effect/Scope';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
-import { expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 import type { Booking } from '../booking.ts';
 import { generateFixtures } from '../fixtures.ts';
 import { button, surface, visit } from '../testing/app.ts';
@@ -10,7 +10,6 @@ import { startDemo } from '../testing/server.ts';
 import { period } from './format.ts';
 
 const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
-vi.setConfig({ testTimeout: 60_000 });
 
 const [seeded] = set.bookings as [Booking];
 const { id: bookingId, code, roomId, personId, teamId, start, end } = seeded;

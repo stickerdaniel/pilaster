@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import type { Booking } from '../src/booking.ts';
-import { open, set, test } from './demo.ts';
+import { open, set, tabTo, test } from './demo.ts';
 
 const few = { ...set, bookings: set.bookings.slice(0, 8) };
 const nameOf = (id: string) => set.persons.find((person) => person.id === id)?.name ?? '';
@@ -20,13 +20,6 @@ for (const width of [1440, 390])
 		await open(page, await start(few));
 		await expect(heading(page)).toHaveText('Bookings');
 		const { keyboard } = page;
-		const tabTo = async (control: Locator) => {
-			for (let presses = 0; presses < 150; presses += 1) {
-				if (await control.evaluate((node) => node === document.activeElement)) return;
-				await keyboard.press(presses < 75 ? 'Tab' : 'Shift+Tab');
-			}
-			await expect(control).toBeFocused();
-		};
 		const press = async (control: Locator) => {
 			await tabTo(control);
 			await keyboard.press('Enter');

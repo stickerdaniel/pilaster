@@ -91,6 +91,20 @@ export const open = async (
 export const firstFocus = (page: Page) =>
 	expect(page.locator('[role=dialog] :focus')).toHaveCount(1);
 
+export const tabTo = async (target: Locator) => {
+	for (let presses = 0; presses < 75; presses += 1) {
+		const way = await target.evaluate((node) => {
+			const at = document.activeElement ?? document.body;
+			if (at === node) return null;
+			const isBefore = at.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_PRECEDING;
+			return isBefore ? 'Shift+Tab' : 'Tab';
+		});
+		if (way === null) return;
+		await target.page().keyboard.press(way);
+	}
+	await expect(target).toBeFocused();
+};
+
 export const placesIn = (page: Page, those = 'input, textarea, button, label, [role=textbox]') =>
 	page.getByRole('dialog').evaluate((dialog, those) => {
 		dialog.scrollTo(0, 0);

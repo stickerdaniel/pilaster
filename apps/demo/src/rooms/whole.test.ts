@@ -2,7 +2,7 @@ import * as Effect from 'effect/Effect';
 import * as Struct from 'effect/Struct';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
-import { afterEach, beforeAll, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, expect, test } from 'vitest';
 import * as Admin from '#repo/core';
 import { ActingPerson, MayChangeRooms } from '../acting.ts';
 import { Booking, ChangeBooking } from '../booking.ts';
@@ -15,7 +15,6 @@ import { Rooms } from './Rooms.ts';
 
 const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
 const few = { ...set, bookings: set.bookings.slice(0, 8) };
-vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 const Whole = Admin.Action('Edit', {
 	command: AddRoom,

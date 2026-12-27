@@ -39,7 +39,6 @@ const freePort = async () => {
 test('a project of its own installs the package, checks its types and those of the docs, builds and saves a record', async ({
 	page
 }) => {
-	test.setTimeout(120_000);
 	const folder = await mkdtemp(join(tmpdir(), 'shop-'));
 	const started: ChildProcess[] = [];
 	try {

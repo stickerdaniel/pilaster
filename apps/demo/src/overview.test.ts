@@ -17,7 +17,6 @@ import { startDemo } from './testing/server.ts';
 
 const { set } = Effect.runSync(generateFixtures(NOON, 1000));
 const { red, blue, BOOKINGS } = bookingsAround(set);
-vi.setConfig({ testTimeout: 60_000 });
 beforeEach(() => {
 	vi.useFakeTimers({ toFake: ['Date'] });
 	vi.setSystemTime(NOON);
