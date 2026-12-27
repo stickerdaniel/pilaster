@@ -156,7 +156,7 @@ const schemasOf = <R extends Admin.AnyResource>(resource: R) => {
 			previous: Cursor,
 			next: Cursor,
 			...Timed
-		}) as unknown as Schema.Codec<Admin.Page<R> & Timed, unknown>,
+		}) as unknown as Schema.Codec<Admin.RowsPage<R> & Timed, unknown>,
 		found: Schema.NullOr(
 			Schema.Struct({
 				...row,

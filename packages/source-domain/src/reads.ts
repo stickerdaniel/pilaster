@@ -16,11 +16,11 @@ import {
 	type Filtered,
 	type Found,
 	type Listing,
-	type Page,
 	type RecordSchema,
 	type Right,
 	type RightPair,
-	type RightsOf
+	type RightsOf,
+	type RowsPage
 } from '#repo/core/internal';
 import { kindOf, partOf } from './flat.ts';
 import { CursorRefused } from './paging.ts';
@@ -171,7 +171,7 @@ export const queriesOf = <
 						entries: Schema.Array(Schema.Struct(row)),
 						previous: Cursor,
 						next: Cursor
-					}) as unknown as Schema.Codec<Page<R>, unknown>,
+					}) as unknown as Schema.Codec<RowsPage<R>, unknown>,
 					rejects: [CursorRefused, FieldUnseen] as const
 				},
 				listWaits

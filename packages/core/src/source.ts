@@ -37,7 +37,7 @@ export interface Found<R extends AnyResource> extends Row<R> {
 	readonly history: readonly HistoryEntry[];
 }
 
-export interface Page<R extends AnyResource> {
+export interface RowsPage<R extends AnyResource> {
 	readonly entries: ReadonlyArray<Row<R>>;
 	readonly previous: string | null;
 	readonly next: string | null;
@@ -92,7 +92,7 @@ export interface Source<R extends AnyResource> {
 	readonly list: (
 		listing: Listing<R>,
 		cursor: string | null
-	) => Effect.Effect<Page<R>, ListFailure<R>>;
+	) => Effect.Effect<RowsPage<R>, ListFailure<R>>;
 	readonly total: (filtered: Filtered<R>) => Effect.Effect<number, ReadFailure<R, 'total'>>;
 	readonly lastPage: (
 		listing: Listing<R>
