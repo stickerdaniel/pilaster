@@ -192,7 +192,7 @@ export const screenOf = <R extends AnyResource>(
 		const answer = available[action.actionName] ?? { _tag: 'Absent' };
 		return {
 			name: action.actionName,
-			context: action.on ? (action.selection ? 'selection' : 'record') : 'none',
+			context: action.on ? 'record' : 'none',
 			availability: ({ Open: 'open', Blocked: 'blocked', Absent: 'absent' } as const)[answer._tag],
 			reason: answer._tag === 'Blocked' ? answer.reason._tag : null,
 			lens: null,

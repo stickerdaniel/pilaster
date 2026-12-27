@@ -155,7 +155,6 @@ interface ActionOptions<
 	readonly dismiss?: string;
 	readonly danger?: boolean;
 	readonly on?: S;
-	readonly selection?: S extends RecordSchema ? boolean : never;
 	readonly given?: G & { readonly [K in Exclude<keyof G, InputName<C>>]: never };
 	readonly shows?: ReadonlyArray<FieldOf<S>>;
 	readonly sections?: Readonly<Record<string, ReadonlyArray<AskedField<C, G>>>>;
@@ -195,7 +194,6 @@ export interface AnyAction {
 	readonly dismiss: string;
 	readonly danger: boolean;
 	readonly on: RecordSchema | undefined;
-	readonly selection: boolean;
 	readonly given: { readonly [input in string]?: string | NewId | NewKey };
 	readonly shows: readonly string[];
 	readonly sections: Readonly<Record<string, readonly string[]>>;
@@ -256,7 +254,6 @@ export const Action = <
 		dismiss: options.dismiss ?? 'Cancel',
 		danger: options.danger ?? false,
 		on: options.on as S,
-		selection: options.selection ?? false,
 		given: (options.given ?? {}) as G,
 		shows: options.shows ?? [],
 		sections: options.sections ?? {},
