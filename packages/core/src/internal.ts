@@ -31,6 +31,7 @@ export {
 	strayTextIn,
 	submitOf,
 	suggestedFor,
+	titleOfMany,
 	type Asked,
 	type Input
 } from './action.ts';
@@ -94,6 +95,7 @@ export {
 export { keyHashOf } from './key.ts';
 export { hasRecordLinks, linksOf, linksOn, type Target } from './link.ts';
 export { countedBy, mayCount } from './metric.ts';
+export { PanelSource, type RunSource } from './panel-source.ts';
 export { PRODUCT_NAME } from './product-name.ts';
 export {
 	actionsOf,
@@ -105,7 +107,7 @@ export {
 	type EachRefers,
 	type Reads
 } from './resource.ts';
-export { checkCarries, type RejectionsOf, type RightsOf } from './right.ts';
+export { checkCarries, startTagOf, type RejectionsOf, type RightsOf } from './right.ts';
 export { grouped, hasCondition, isInUse, sectionsOn } from './sections.ts';
 export { printShapeLines, shapeFor, shapeLines, shapeOf } from './shape.ts';
 export { sourceServiceOf, type SourceOf } from './source.ts';

@@ -22,6 +22,7 @@ import { pathsAt, pathsOf, textsOf, type TextsOf } from './languages.ts';
 import type { FieldOf, Label, RecordOf, RecordSchema } from './record.ts';
 import { checkCarries, type Carries, type Command, type Right } from './right.ts';
 import type { Shape } from './shape.ts';
+import type { Noun } from './words.ts';
 import { wordsOf } from './words.ts';
 
 export const NewId = { _tag: 'NewId' } as const;
@@ -146,7 +147,8 @@ interface ActionOptions<
 	R extends Right,
 	S extends RecordSchema | undefined,
 	G,
-	B extends Rejected
+	B extends Rejected,
+	M extends boolean
 > {
 	readonly command: C;
 	readonly right: R & Carries<C, R>;
@@ -155,6 +157,8 @@ interface ActionOptions<
 	readonly dismiss?: string;
 	readonly danger?: boolean;
 	readonly on?: S;
+	readonly many?: M;
+	readonly titleOfMany?: (count: number) => string;
 	readonly given?: G & { readonly [K in Exclude<keyof G, InputName<C>>]: never };
 	readonly shows?: ReadonlyArray<FieldOf<S>>;
 	readonly sections?: Readonly<Record<string, ReadonlyArray<AskedField<C, G>>>>;
@@ -194,6 +198,8 @@ export interface AnyAction {
 	readonly dismiss: string;
 	readonly danger: boolean;
 	readonly on: RecordSchema | undefined;
+	readonly many: boolean;
+	readonly titleOfMany: ((count: number) => string) | undefined;
 	readonly given: { readonly [input in string]?: string | NewId | NewKey };
 	readonly shows: readonly string[];
 	readonly sections: Readonly<Record<string, readonly string[]>>;
@@ -219,13 +225,15 @@ export interface ActionClass<
 	R extends Right,
 	S extends RecordSchema | undefined,
 	G extends AnyAction['given'],
-	B extends Rejected
+	B extends Rejected,
+	M extends boolean = false
 > extends AnyAction {
 	new (_: never): object;
 	readonly actionName: Name;
 	readonly command: C;
 	readonly right: R;
 	readonly on: S;
+	readonly many: M;
 	readonly given: G;
 	readonly during: ((record: RecordOf<S>) => During<B>) | undefined;
 	readonly blockedBy: ((record: RecordOf<S>) => B | undefined) | undefined;
@@ -239,11 +247,12 @@ export const Action = <
 	R extends Right = never,
 	S extends RecordSchema | undefined = undefined,
 	const G extends GivenFor<C, S> = Record<never, never>,
-	B extends RejectionOf<C> = never
+	B extends RejectionOf<C> = never,
+	const M extends boolean = false
 >(
 	actionName: Name,
-	options: ActionOptions<C, R, S, G, B>
-): ActionClass<Name, C, R, S, G, B> => {
+	options: ActionOptions<C, R, S, G, B, M>
+): ActionClass<Name, C, R, S, G, B, M> => {
 	const action = declare({
 		kind: 'Action' as const,
 		actionName,
@@ -254,6 +263,8 @@ export const Action = <
 		dismiss: options.dismiss ?? 'Cancel',
 		danger: options.danger ?? false,
 		on: options.on as S,
+		many: (options.many ?? false) as M,
+		titleOfMany: options.titleOfMany,
 		given: (options.given ?? {}) as G,
 		shows: options.shows ?? [],
 		sections: options.sections ?? {},
@@ -274,6 +285,13 @@ export const Action = <
 	});
 	checkAction(action);
 	return action;
+};
+
+export const titleOfMany = ({ title, titleOfMany }: AnyAction, noun: Noun, count: number) => {
+	if (titleOfMany) return titleOfMany(count);
+	const [first = '', ...others] = title.split(' ');
+	const records = `${count.toLocaleString('en')} ${count === 1 ? noun.one : noun.other}`;
+	return [first, records, ...others].join(' ');
 };
 
 export const submitOf = ({ submit, title }: Pick<AnyAction, 'submit' | 'title'>) => submit ?? title;
@@ -380,9 +398,19 @@ export const strayTextIn = (command: Command, { fields }: RecordSchema) =>
 export const inputOutlinesOf = (action: AnyAction, record: RecordSchema) =>
 	askedFields(action).map(([id, schema]) => outlineOf(id, ...schemasOf(id, schema, record)));
 
+const checkMany = ({ actionName, on, many, given, titleOfMany }: AnyAction) => {
+	if (!many && titleOfMany)
+		refuse(`${actionName} has titleOfMany and runs on one record. Add many: true, or remove it`);
+	if (many && !on)
+		refuse(`${actionName} runs on many records, so name the schema of these records with on`);
+	if (many && Object.values(given).includes(NewKey))
+		refuse(`${actionName} runs on many records, and nobody would see the new key of each`);
+};
+
 export const checkAction = memoize((action: AnyAction) => {
 	const { command, right, on, given, answer, tells } = action;
 	checkCarries(command, right);
+	checkMany(action);
 	if (!answer && Object.values(given).includes(NewKey))
 		refuse(`${command.tag} gets a new key that nobody would see. Show it with answer`);
 	if (answer && tells)

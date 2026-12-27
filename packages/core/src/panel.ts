@@ -4,7 +4,7 @@ import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
 import { languagesOf, type Language } from './languages.ts';
 import { checkPages, type AnyPage } from './page.ts';
 import { actionsOf, checkLists, checkResource, type AnyResource } from './resource.ts';
-import type { Command } from './right.ts';
+import { startTagOf, type Command } from './right.ts';
 import type { Shape } from './shape.ts';
 
 export interface AnyPanel {
@@ -27,7 +27,7 @@ type CommandsIn<R extends AnyResource> = Extract<
 >['command'];
 
 type Forgotten<Api extends Served, Rs extends readonly AnyResource[], L extends Command> = Exclude<
-	Api['commands'][number]['tag'],
+	Exclude<Api['commands'][number], { readonly servesPanel: true }>['tag'],
 	CommandsIn<Rs[number]>['tag'] | L['tag']
 >;
 
@@ -88,8 +88,16 @@ const checkPanel = (
 		refuse(
 			`${unserved.actionName} runs ${unserved.command.tag}, which the Api does not serve. Add the aggregate or the decision that takes it to the model of the Api, and to the names that this Api serves if it lists them`
 		);
+	const alone = actions.find(
+		({ command, many }) =>
+			many && !commands.some(({ tag, servesPanel }) => servesPanel && tag === startTagOf(command))
+	);
+	if (alone)
+		refuse(
+			`${alone.actionName} runs on many records, and the Api does not serve ${startTagOf(alone.command)}. Declare the resource with Records.Resource, spread Records.all into the model, and add the command to the names that this Api serves if it lists them`
+		);
 	const named = [...actions.map(({ command }) => command), ...leftOut];
-	const forgotten = commands.filter((command) => !named.includes(command));
+	const forgotten = commands.filter((command) => !command.servesPanel && !named.includes(command));
 	if (forgotten.length > 0)
 		refuse(
 			forgotten
