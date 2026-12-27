@@ -53,7 +53,7 @@ export {
 	type AvailableAlone,
 	type AvailableOn
 } from './availability.ts';
-export { hasDefault } from './ast.ts';
+export { hasDefault, itemsOf } from './ast.ts';
 export { refuse, repeatedIn, type Mistake } from './declare.ts';
 export {
 	dashboardScreenOf,

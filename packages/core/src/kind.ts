@@ -9,6 +9,8 @@ export type Kind =
 	| 'duration'
 	| 'boolean'
 	| 'choice'
+	| 'choices'
+	| 'tags'
 	| 'relation'
 	| 'longText'
 	| 'markdown'

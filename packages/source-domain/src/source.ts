@@ -10,13 +10,13 @@ import type {
 	AnyResource,
 	Asking,
 	AvailableAlone,
-	Choices,
 	Counted,
 	FieldOf,
 	Filtered,
 	Found,
 	Listing,
 	Mistake,
+	Offers,
 	RecordOf,
 	RejectionsOf,
 	Row,
@@ -103,7 +103,7 @@ interface ChoicesMapping<R extends AnyResource> {
 			answer: Result<R, 'choices'>,
 			field: FieldOf<R['schema']>,
 			asked: Asking<R>
-		) => Choices;
+		) => Offers;
 	};
 }
 

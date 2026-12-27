@@ -3,7 +3,7 @@ import { memoize } from 'effect/Function';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
-import { hasDefault, present } from './ast.ts';
+import { hasDefault, itemsOf, present } from './ast.ts';
 import type { Labels } from './choice.ts';
 import { refuse } from './declare.ts';
 import { UNITS, type Kind, type Look, type Unit, type Variant } from './kind.ts';
@@ -57,6 +57,7 @@ export interface Field extends FieldOutline {
 	readonly nullable: boolean;
 	readonly madeOnSave: boolean;
 	readonly maxLength: number | undefined;
+	readonly most: number | undefined;
 	readonly choices: readonly string[];
 	readonly labels: Labels;
 	readonly unit: Unit | undefined;
@@ -148,12 +149,11 @@ export const isDecimal = (decimals: number) => {
 	});
 };
 
-const literalsOf = (ast: SchemaAST.AST): readonly string[] =>
-	SchemaAST.isUnion(ast)
-		? ast.types.flatMap(literalsOf)
-		: SchemaAST.isLiteral(ast)
-			? [String(ast.literal)]
-			: [];
+const literalsOf = (ast: SchemaAST.AST): readonly string[] => {
+	if (SchemaAST.isLiteral(ast)) return [String(ast.literal)];
+	const inner = SchemaAST.isUnion(ast) ? ast.types : itemsOf(ast);
+	return [...new Set(inner.flatMap(literalsOf))];
+};
 
 const valuesOf = (ast: SchemaAST.AST): readonly unknown[] | undefined => {
 	if (SchemaAST.isUnion(ast)) {
@@ -176,6 +176,9 @@ const kindOf = (ast: SchemaAST.AST): Kind | undefined => {
 	if (SchemaAST.isString(ast)) return 'text';
 	if (SchemaAST.isNumber(ast)) return 'number';
 	if (SchemaAST.isBoolean(ast)) return 'boolean';
+	const items = itemsOf(ast);
+	if (items.length > 0)
+		return items.every((item) => kindOf(item) === 'choice') ? 'choices' : undefined;
 	const isChoice =
 		SchemaAST.isLiteral(ast) || (SchemaAST.isUnion(ast) && ast.types.every(SchemaAST.isLiteral));
 	return isChoice ? 'choice' : undefined;
@@ -242,8 +245,10 @@ export const defaultMistake = (schema: Schema.Constraint) => {
 		: undefined;
 };
 
+const isList = ({ ast }: Schema.Constraint) => SchemaAST.isArrays(present(ast));
+
 const emptyOf = (schema: Schema.Constraint): unknown =>
-	[null, false, ''].find(Schema.is(Schema.toType(schema)));
+	(isList(schema) ? [null, []] : [null, false, '']).find(Schema.is(Schema.toType(schema)));
 
 const inEachLanguage = (
 	schema: Schema.Constraint,
@@ -311,11 +316,14 @@ export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): F
 		typeof found?.title === 'string' ? [found.title] : []
 	);
 	const [help] = annotations.flatMap((found) => found?.admin?.help ?? []);
-	const labels = annotations.find((found) => found?.labels)?.labels ?? {};
+	const inItems = itemsOf(schema.ast).flatMap((item) => annotationsOf(Schema.make(item)));
+	const labels = [...annotations, ...inItems].find((found) => found?.labels)?.labels ?? {};
 	const decimals = annotations.find((found) => found?.decimals)?.decimals ?? 0;
 	const { variants = {}, unit, whenEmpty } = adminIn(schemas);
 	const accepts = Schema.is(Schema.toType(schema));
 	const about = { title: title ?? wordsOf(relation ? id.replace(/Id$/, '') : id), help };
+	const limit = limits.length > 0 ? Math.min(...limits) : undefined;
+	const holdsMany = isList(schema);
 	const texts = textsOf(schema).map(({ code, name }) => {
 		const own = schemas.flatMap(textsOf).filter((text) => text.code === code);
 		return {
@@ -331,10 +339,14 @@ export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): F
 		optional:
 			texts.length > 0
 				? texts.every(({ optional }) => optional)
-				: accepts(null) || accepts(undefined) || (TYPED.includes(kind) && accepts('')),
+				: accepts(null) ||
+					accepts(undefined) ||
+					(TYPED.includes(kind) && accepts('')) ||
+					(holdsMany && accepts([])),
 		nullable: schemas.some(acceptsNull),
 		madeOnSave: false,
-		maxLength: limits.length > 0 ? Math.min(...limits) : undefined,
+		maxLength: holdsMany ? undefined : limit,
+		most: holdsMany ? limit : undefined,
 		choices: literalsOf(present(schema.ast)),
 		labels,
 		variants,

@@ -11,3 +11,8 @@ export const present = (ast: SchemaAST.AST): SchemaAST.AST => {
 	const [only, ...others] = ast.types.filter((type) => !isEmpty(type));
 	return only && others.length === 0 ? present(only) : ast;
 };
+
+export const itemsOf = (ast: SchemaAST.AST): readonly SchemaAST.AST[] => {
+	const list = present(ast);
+	return SchemaAST.isArrays(list) ? [...list.elements, ...list.rest] : [];
+};

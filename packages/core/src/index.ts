@@ -10,7 +10,7 @@ export {
 	type InputOf,
 	type RejectionOf
 } from './action.ts';
-export { Choice } from './choice.ts';
+export { Choice, Choices, Tags } from './choice.ts';
 export { checksOf } from './check.ts';
 export { PageSize, type Filtered, type Listing } from './address.ts';
 export { Available, availableAlone, availableOn, type Availability } from './availability.ts';
@@ -40,10 +40,10 @@ export {
 	Tally,
 	type Answer,
 	type Asking,
-	type Choices,
 	type Counted,
 	type Found,
 	type ListFailure,
+	type Offers,
 	type ReadFailure,
 	type Row,
 	type RowsPage,
