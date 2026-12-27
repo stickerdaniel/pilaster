@@ -1,5 +1,4 @@
 import * as Effect from 'effect/Effect';
-import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import type { RecordOf, ReferenceOf } from './record.ts';
 import { filterableIn, filterSchemaOf, type AnyResource } from './resource.ts';
@@ -91,37 +90,6 @@ export const addressFields = <R extends AnyResource>(
 		page_size: defaulted(Schema.Literals(sizes), sizes[0] ?? 25),
 		cursor: Schema.optional(Schema.String)
 	} as unknown as AddressFields<R>;
-};
-
-const codecsOf = (resource: AnyResource) =>
-	Object.entries<Schema.Constraint>(addressFields(resource)).map(([key, field]) => {
-		const struct = Schema.Struct({ [key]: field });
-		const codec = Schema.toCodecStringTree(struct) as unknown as Schema.Codec<object, unknown>;
-		return { key, decode: Schema.decodeUnknownOption(codec), encode: Schema.encodeSync(codec) };
-	});
-
-export const decodeAddress = <R extends AnyResource>(resource: R, query: string): Address<R> => {
-	const given = new URLSearchParams(query);
-	return Object.assign(
-		{},
-		...codecsOf(resource).map(({ key, decode }) => {
-			const [value, ...repeated] = given.getAll(key);
-			const read = value === undefined || repeated.length > 0 ? {} : { [key]: value };
-			return Option.getOrElse(decode(read), () => Option.getOrElse(decode({}), () => ({})));
-		})
-	);
-};
-
-export const encodeAddress = <R extends AnyResource>(resource: R, address: Address<R>): string => {
-	const values = Object.entries(address);
-	const query = new URLSearchParams();
-	for (const { key, decode, encode } of codecsOf(resource)) {
-		const print = (value: object) => new Map(Object.entries(encode(value) as object)).get(key);
-		const printed = print(Object.fromEntries(values.filter(([name]) => name === key)));
-		const usual = Option.map(decode({}), print);
-		if (typeof printed === 'string' && !Option.contains(usual, printed)) query.set(key, printed);
-	}
-	return query.toString();
 };
 
 export const listingOf = <R extends AnyResource>(resource: R, address: Address<R>): Listing<R> => {

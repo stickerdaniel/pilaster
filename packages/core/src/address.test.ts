@@ -1,13 +1,14 @@
 import * as Schema from 'effect/Schema';
 import { expect, test } from 'vitest';
 import * as Admin from './internal.ts';
+import { readAddress, writeAddress } from './testing/address.ts';
 import { Asking, Item, Items, Loans, MayEnter, reads } from './testing/loans.ts';
 
-const usual = Admin.decodeAddress(Loans, '');
+const usual = readAddress(Loans, '');
 
 test('an empty address is the default list, and the default list has an empty address', () => {
 	expect(usual).toEqual({ search: '', sort: 'copies.asc', page: 1, page_size: 25 });
-	expect(Admin.encodeAddress(Loans, usual)).toBe('');
+	expect(writeAddress(Loans, usual)).toBe('');
 });
 
 test.each<[string, Partial<Admin.Address<typeof Loans>>, string]>([
@@ -21,8 +22,8 @@ test.each<[string, Partial<Admin.Address<typeof Loans>>, string]>([
 	['page size', { page_size: 100 }, 'page_size=100']
 ])('%s survives the address', (_, part, query) => {
 	const address = { ...usual, ...part };
-	expect(Admin.encodeAddress(Loans, address)).toBe(query);
-	expect(Admin.decodeAddress(Loans, query)).toEqual(address);
+	expect(writeAddress(Loans, address)).toBe(query);
+	expect(readAddress(Loans, query)).toEqual(address);
 });
 
 test.each([
@@ -37,7 +38,7 @@ test.each([
 	'state=open&state=returned',
 	'note=x'
 ])('%s falls back to the default', (query) => {
-	expect(Admin.decodeAddress(Loans, query)).toEqual(usual);
+	expect(readAddress(Loans, query)).toEqual(usual);
 });
 
 test('an empty value is no filter', () => {
@@ -52,20 +53,20 @@ test('an empty value is no filter', () => {
 		title: 'name',
 		filters: ['size']
 	});
-	const everything = Admin.decodeAddress(Placed, '');
-	expect(Admin.decodeAddress(Placed, 'shelfId=null&size=null')).toEqual(everything);
-	expect(Admin.decodeAddress(Placed, 'shelfId=a')).toEqual({ ...everything, shelfId: 'a' });
+	const everything = readAddress(Placed, '');
+	expect(readAddress(Placed, 'shelfId=null&size=null')).toEqual(everything);
+	expect(readAddress(Placed, 'shelfId=a')).toEqual({ ...everything, shelfId: 'a' });
 });
 
 test('one broken value leaves the others alone', () => {
-	expect(Admin.decodeAddress(Loans, 'state=lost&page_size=50')).toEqual({
+	expect(readAddress(Loans, 'state=lost&page_size=50')).toEqual({
 		...usual,
 		page_size: 50
 	});
 });
 
 test('a list without searchable fields has no search', () => {
-	expect(Admin.decodeAddress(Items, 'search=saw').search).toBe('');
+	expect(readAddress(Items, 'search=saw').search).toBe('');
 });
 
 test('a list that nobody can sort opens and is sorted by its id', () => {
@@ -76,16 +77,13 @@ test('a list that nobody can sort opens and is sorted by its id', () => {
 		title: 'name',
 		sorts: []
 	});
-	const address = Admin.decodeAddress(Unsorted, '');
-	expect(address).toEqual(Admin.decodeAddress(Items, ''));
+	const address = readAddress(Unsorted, '');
+	expect(address).toEqual(readAddress(Items, ''));
 	expect(Admin.listingOf(Unsorted, address).sort).toEqual({ by: 'id', descending: false });
 });
 
 test('the source gets search, filters and sort apart', () => {
-	const address = Admin.decodeAddress(
-		Loans,
-		'search=+saw+&state=open&itemId=7&sort=fee.desc&page=2'
-	);
+	const address = readAddress(Loans, 'search=+saw+&state=open&itemId=7&sort=fee.desc&page=2');
 	expect(Admin.listingOf(Loans, address)).toEqual({
 		search: 'saw',
 		filters: { state: 'open', itemId: '7' },
@@ -103,10 +101,10 @@ test('a filter with values of its own takes these and none of its field', () => 
 		filters: ['copies'],
 		filterAs: { copies: Schema.Literals(['few', 'many']) }
 	});
-	const address = Admin.decodeAddress(Sized, 'copies=few');
+	const address = readAddress(Sized, 'copies=few');
 	expect(Admin.listingOf(Sized, address).filters).toEqual({ copies: 'few' });
-	expect(Admin.encodeAddress(Sized, address)).toBe('copies=few');
-	expect(Admin.decodeAddress(Sized, 'copies=3')).toEqual(Admin.decodeAddress(Sized, ''));
+	expect(writeAddress(Sized, address)).toBe('copies=few');
+	expect(readAddress(Sized, 'copies=3')).toEqual(readAddress(Sized, ''));
 });
 
 test('a person who may not see a field has no column, filter or sort for it', () => {
@@ -121,7 +119,7 @@ test('a person who may not see a field has no column, filter or sort for it', ()
 		person: Asking,
 		access: Loans.access
 	});
-	const address = Admin.decodeAddress(Secret, 'sort=fee.desc');
+	const address = readAddress(Secret, 'sort=fee.desc');
 	const [staff, guest] = [{ staff: true }, { staff: false }];
 
 	const forGuest = Admin.seenBy(Secret, guest);

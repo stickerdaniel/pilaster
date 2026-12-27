@@ -37,8 +37,6 @@ export { labelOf } from './choice.ts';
 export { NO_CHECKS, unfitIn, type RecordChecks } from './check.ts';
 export {
 	addressFields,
-	decodeAddress,
-	encodeAddress,
 	listingOf,
 	PAGE_SIZES,
 	type Address,
