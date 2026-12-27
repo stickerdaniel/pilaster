@@ -145,7 +145,7 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 			Button(h, {
 				variant: 'ghost',
 				size: 'sm',
-				class: '-ml-3',
+				class: '-ml-2.75',
 				onPress: options.onSort(next[direction] as Sort<Field>)
 			}).children(column.title, Icon(h, SORT_ICONS[direction], 'ml-2'))
 		);
