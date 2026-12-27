@@ -1,8 +1,8 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
+import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
-import * as Fiber from 'effect/Fiber';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as Ref from 'effect/Ref';
@@ -93,7 +93,7 @@ const open = <A extends Domain.Api.Any>(api: A) =>
 		const held = yield* Ref.make<readonly Receipt[]>([]);
 		const made = yield* Ref.make<readonly Receipt[]>([]);
 		const sending = yield* SubscriptionRef.make(0);
-		let shared = { form: '', answers: new Map<string, Fiber.Fiber<unknown, unknown>>() };
+		let shared = { form: '', answers: new Map<string, Deferred.Deferred<unknown, unknown>>() };
 		const callOf = (name: string) =>
 			client[name] ??
 			refuse(
@@ -126,18 +126,20 @@ const open = <A extends Domain.Api.Any>(api: A) =>
 			query: Q,
 			input: Domain.Query.InputOf<Q>
 		): Asked<Q> =>
-			Effect.gen(function* () {
+			Effect.uninterruptibleMask((restore) => {
 				if (shared.form !== form) shared = { form, answers: new Map() };
 				const { answers } = shared;
 				const question = `${query.queryName} ${JSON.stringify(input)}`;
-				const asking =
-					answers.get(question) ??
-					(yield* ask(query, input).pipe(
-						Effect.onError(() => Effect.sync(() => answers.delete(question))),
-						Effect.forkIn(scope)
-					));
-				answers.set(question, asking);
-				return yield* Fiber.join(asking);
+				const earlier = answers.get(question);
+				if (earlier) return restore(Deferred.await(earlier));
+				const answer = Deferred.makeUnsafe<unknown, unknown>();
+				answers.set(question, answer);
+				return ask(query, input).pipe(
+					Effect.onError(() => Effect.sync(() => answers.delete(question))),
+					Deferred.into(answer),
+					Effect.forkIn(scope),
+					Effect.andThen(restore(Deferred.await(answer)))
+				);
 			}) as Asked<Q>;
 
 		const send = <C extends Domain.Command.Any>(

@@ -3,6 +3,7 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
+import { MaxOpsBeforeYield } from 'effect/Scheduler';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import { expect, test } from 'vitest';
@@ -33,8 +34,12 @@ class RoomRecord extends Domain.Query('RoomRecord', {
 	input: { roomId: RoomId },
 	success: Schema.NullOr(Room)
 }) {}
+class RoomChoices extends Domain.Query('RoomChoices', {
+	...guarded,
+	success: Schema.Array(Room)
+}) {}
 
-const queries = [RoomPage, RoomCount, RoomLastPage, RoomRecord] as const;
+const queries = [RoomPage, RoomCount, RoomLastPage, RoomRecord, RoomChoices] as const;
 class House extends Domain.Model('House', { aggregates: [], queries }) {}
 class HouseApi extends Domain.Api('HouseApi', { model: House }) {}
 
@@ -57,7 +62,34 @@ const mapping: MappingOf<typeof Rooms> = {
 };
 const rooms = house.source(Rooms, mapping);
 
+const Doors = Admin.Resource('Doors', {
+	schema: Room,
+	title: 'name',
+	right: MayRead,
+	reads: { ...Rooms.reads, choices: RoomChoices }
+});
+const doorMapping: MappingOf<typeof Doors> = {
+	...mapping,
+	choices: {
+		input: () => ({}),
+		entries: (answer) => ({
+			entries: answer.map(({ id, name }) => ({ id, label: name })),
+			complete: true
+		})
+	}
+};
+const doors = house.source(Doors, doorMapping);
+
+let choicesRead = 0;
 const handlers = Layer.mergeAll(
+	RoomChoices.toLayer(
+		Effect.succeed(() =>
+			Effect.sync(() => {
+				choicesRead += 1;
+				return stored;
+			})
+		)
+	),
 	RoomPage.toLayer(
 		Effect.succeed(() => Effect.succeed({ entries: stored, previous: null, next: null }))
 	),
@@ -88,6 +120,19 @@ test('the id of a listed record opens that record, also when it looks encoded', 
 
 test('an id the schema of the resource refuses answers like one nobody has', async () => {
 	expect(await opened(['none', 'too long'])).toEqual([null, null]);
+});
+
+test('fields of one form that offer the same records read them once, also on a slow machine', async () => {
+	choicesRead = 0;
+	const answers = await Effect.flatMap(doors, ({ choices }) =>
+		Effect.forEach(
+			['id', 'name'] as const,
+			(field) => choices(field, { search: '', values: {}, form: 'one' }),
+			{ concurrency: 'unbounded' }
+		)
+	).pipe(Effect.provideService(MaxOpsBeforeYield, 2), Effect.provide(connected), Effect.runPromise);
+	expect(answers.map(({ entries }) => entries.length)).toEqual([stored.length, stored.length]);
+	expect(choicesRead).toBe(1);
 });
 
 class Painted extends Domain.Event('Painted') {}
