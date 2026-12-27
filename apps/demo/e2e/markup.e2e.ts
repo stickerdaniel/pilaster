@@ -61,7 +61,10 @@ const ATTACKS: ReadonlyArray<readonly [markup: string, left: string]> = [
 	['<style>@import "https://tracker.example/x"; * { display: none }</style>x', 'x'],
 	['<fieldset name="nextSibling" form="f"><form id="f"></form></fieldset>x', '<div></div>x'],
 	['<form>x<input name="nextSibling"><input name="firstChild"></form>y', '<div>x</div>y'],
-	['<form>x<input name="localName"><input name="parentNode"></form>y', '<div>x</div>y'],
+	[
+		'<div><form>x<input name="localName"><input name="parentNode"></form></div>y',
+		'<div><div>x</div></div>y'
+	],
 	['x<img name="close"><img name="body"><form name="body">y</form>', 'x<div>y</div>'],
 	[`x<img name="write"><embed name="open">${' '.repeat(400)}y`, `x${' '.repeat(400)}y`]
 ];
@@ -171,22 +174,32 @@ base('a text keeps its headings, lists and links, and a list shows its words', a
 
 const CUT = 'The rest of this text has too many tags to show here.';
 
+const bold = (count: number) => Array.from({ length: count }, (_, at) => `<b a=${at}>`).join('');
+
 base('tags inside each other and very long texts leave the page usable', async ({ page }) => {
-	const texts = [
+	const cut = [
 		'<b>'.repeat(5000),
 		'<a><div>'.repeat(20_000),
-		`<p>${Array.from({ length: 250 }, (_, at) => `<b a=${at}>`).join('')}</p>${'<p>x'.repeat(40_000)}`,
-		`<p>${'The harbour lies <b>quiet</b> until the morning. '.repeat(2)}</p>`.repeat(1600)
+		`<p>${bold(250)}</p>${'<p>x'.repeat(40_000)}`,
+		`<template><p>${bold(90)}</p>${'<p>x'.repeat(4000)}</template>`,
+		'<!>'.repeat(66_000),
+		'a<!>'.repeat(50_000)
+	];
+	const whole = [
+		`<p>${'The harbour lies <b>quiet</b> until the morning. '.repeat(2)}</p>`.repeat(1600),
+		`${'<span>'.repeat(90)}Open until 5.`
 	];
 	const started = Date.now();
-	await show(page, texts);
-	for (const at of texts.keys())
-		await page.locator(`[data-part=blurb-display-${at}]`).getByRole('button').click();
+	await show(page, [...cut, ...whole]);
+	const closed = page.locator('[data-part^=blurb-display] [aria-expanded=false]');
+	for (let left = await closed.count(); left > 0; left -= 1) await closed.first().click();
 	expect(Date.now() - started).toBeLessThan(15_000);
-	for (const at of [0, 1, 2]) await expect(display(page, at)).toContainText(CUT);
-	await expect(display(page, 3).locator('p')).toHaveCount(1600);
-	await expect(display(page, 3)).not.toContainText(CUT);
-	await expect(cell(page, 3)).toHaveText(/^The harbour lies quiet until .*…$/);
+	for (const at of cut.keys())
+		await expect.soft(display(page, at), cut[at]?.slice(0, 20)).toContainText(CUT);
+	await expect(display(page, cut.length).locator('p')).toHaveCount(1600);
+	await expect(display(page, cut.length)).not.toContainText(CUT);
+	await expect(display(page, cut.length + 1)).toHaveText('Open until 5.');
+	await expect(cell(page, cut.length)).toHaveText(/^The harbour lies quiet until .*…$/);
 });
 
 base('a site that forbids text as HTML shows the tags', async ({ page }) => {

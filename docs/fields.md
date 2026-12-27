@@ -119,8 +119,8 @@ export const Article = Schema.Struct({
 - A link keeps its address when it starts with `https:`, `http:` or `mailto:`. A web address opens in a new tab. The text of any other link stays without its address.
 - Styles, classes and all other attributes have no effect. A text that a style hides is therefore visible.
 - The words of a table stay, each cell on a line of its own.
-- The page leaves out pictures, scripts, styles, frames, drawings, formulas, sound, video, buttons, and the inputs of a form, with the text inside them. It says "No text to show" when nothing is left.
-- The page shows the first 5,000 tags of a text, and stops earlier where 100 tags stand inside each other. A sentence at that place says so.
+- The page leaves out pictures, scripts, styles, frames, drawings, formulas, sound, video, buttons, the inputs of a form, `<title>`, `<template>` and `<noscript>`, with the text inside them. It says "No text to show" when nothing is left.
+- The page shows the first 5,000 tags of a text. It stops earlier where 100 tags stand inside each other, and after 20,000 tags and comments, closing tags included. A sentence at that place says so.
 - The stored text stays as it is. The form shows all of it, and a person edits it as HTML. An edited text has `\n` at the end of each line.
 - A site that sends `require-trusted-types-for 'script'` shows the text with its tags.
 

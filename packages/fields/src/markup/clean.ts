@@ -35,8 +35,8 @@ const DEEPEST = 50;
 const PIECE = 200;
 const MOST_INSIDE = 100;
 const HTML_AND_BODY = 2;
-const MOST_ELEMENTS = { start: 1000, whole: 5000 };
-export type Extent = keyof typeof MOST_ELEMENTS;
+const MOST = { start: { elements: 1000, marks: 4000 }, whole: { elements: 5000, marks: 20_000 } };
+export type Extent = keyof typeof MOST;
 const CUT = 'The rest of this text has too many tags to show here.';
 
 const addressIn = (link: Element) => {
@@ -46,21 +46,43 @@ const addressIn = (link: Element) => {
 	return SCHEMES.includes(protocol) ? href : undefined;
 };
 
-const nestingIn = (page: Document) => {
-	const walker = document.createTreeWalker(page, NodeFilter.SHOW_ELEMENT);
+const nestingIn = (tree: Node) => {
+	const walker = document.createTreeWalker(tree, NodeFilter.SHOW_ELEMENT);
 	let inside = 0;
 	while (walker.lastChild()) inside += 1;
-	return inside - HTML_AND_BODY;
+	return inside;
 };
+
+const contentsOf = (templates: Iterable<Element>) =>
+	Array.from(templates).flatMap((template) =>
+		template instanceof HTMLTemplateElement ? [template.content] : []
+	);
 
 const read = (markup: string, extent: Extent) => {
 	const page = document.implementation.createHTMLDocument();
 	const elements = page.getElementsByTagName('*');
+	const templates = page.getElementsByTagName('template');
 	const [write, close] = [page.write.bind(page), page.close.bind(page)];
-	const isFull = () => elements.length > MOST_ELEMENTS[extent] || nestingIn(page) > MOST_INSIDE;
+	const most = MOST[extent];
+	let marks = 0;
+	const isFull = () => {
+		if (marks > most.marks || nestingIn(page) - HTML_AND_BODY > MOST_INSIDE) return true;
+		let count = elements.length;
+		const contents = contentsOf(templates);
+		for (const content of contents) {
+			count += content.querySelectorAll('*').length;
+			contents.push(...contentsOf(content.querySelectorAll('template')));
+			if (nestingIn(content) > MOST_INSIDE) return true;
+		}
+		return count > most.elements;
+	};
 	let at = 0;
 	page.open();
-	for (; at < markup.length && !isFull(); at += PIECE) write(markup.slice(at, at + PIECE));
+	for (; at < markup.length && !isFull(); at += PIECE) {
+		const piece = markup.slice(at, at + PIECE);
+		marks += piece.split('<').length - 1;
+		write(piece);
+	}
 	close();
 	return { page, isCut: at < markup.length };
 };
