@@ -222,7 +222,7 @@ for (const width of [1440, 390])
 		const text = '\n  <p>Closed <i>today</i>.</p><script>track()</script>\n\n';
 		await write(input(page), text);
 		await button(page, 'Save').click();
-		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await expect(input(page)).toHaveCount(0);
 		await expect(shown(page).locator('i')).toHaveText('today');
 		await expect(
 			page.getByText(/^Text of the old website A kitchen for everybody Cook/)
