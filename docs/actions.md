@@ -289,7 +289,7 @@ export const sendAllPacked = Effect.gen(function* () {
 
 A record that somebody else changed, archived or closed to the person is left out with its reason. A command that dies is tried four times within 36 seconds, and then the record counts as failed. Each record runs through your command by itself, so your policies see one event for each record.
 
-Runs take turns of 40 records on all servers together. Give a server 20 seconds to stop, such as `stopGracePeriod: '20s'` of `Docker.Service`. A server that is killed earlier costs each work that runs one of its four attempts.
+Runs take turns of 40 records on all servers together. Give a server [20 seconds to stop](storage.md#where-a-run-stands). One that is killed earlier costs each run at work one of its four attempts.
 
 The answer stays for 7 days after the end. Then the server removes the filter, the inputs and the name of the person, and keeps only the `id` of the run.
 
