@@ -5,8 +5,17 @@ import { clean, wordsIn, type Extent, type Part } from './clean.ts';
 
 const NO_TEXT = 'No text to show';
 
+const cleaned = (markup: string, extent: Extent): ReturnType<typeof clean> => {
+	try {
+		return clean(markup, extent);
+	} catch (error) {
+		console.error('A text with markup stays plain', error);
+		return { parts: [markup], isCut: false };
+	}
+};
+
 export const wordsOf = (markup: string, extent: Extent = 'whole') => {
-	const { parts, isCut } = clean(markup, extent);
+	const { parts, isCut } = cleaned(markup, extent);
 	const words = wordsIn(parts);
 	if (isCut && extent === 'start') return `${words}…`;
 	return words || NO_TEXT;
@@ -35,7 +44,7 @@ const drawnAs = <Msg>(
 	});
 
 export const drawMarkup = <Msg>(h: Html.H<Msg>, markup: string, extent: Extent, links: Links) => {
-	const { parts, isCut } = clean(markup, extent);
+	const { parts, isCut } = cleaned(markup, extent);
 	const isBare = !isCut && wordsIn(parts) === '';
 	const drawn = isBare
 		? [h.p.class('text-muted-foreground').children(NO_TEXT)]

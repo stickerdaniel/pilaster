@@ -34,6 +34,7 @@ const SCHEMES = ['https:', 'http:', 'mailto:'];
 const DEEPEST = 50;
 const PIECE = 200;
 const MOST_INSIDE = 100;
+const HTML_AND_BODY = 2;
 const MOST_ELEMENTS = { start: 1000, whole: 5000 };
 export type Extent = keyof typeof MOST_ELEMENTS;
 const CUT = 'The rest of this text has too many tags to show here.';
@@ -46,44 +47,64 @@ const addressIn = (link: Element) => {
 };
 
 const nestingIn = (page: Document) => {
+	const walker = document.createTreeWalker(page, NodeFilter.SHOW_ELEMENT);
 	let inside = 0;
-	for (let last: Element | null = page.body; last; last = last.lastElementChild) inside += 1;
-	return inside;
+	while (walker.lastChild()) inside += 1;
+	return inside - HTML_AND_BODY;
 };
 
 const read = (markup: string, extent: Extent) => {
 	const page = document.implementation.createHTMLDocument();
 	const elements = page.getElementsByTagName('*');
+	const [write, close] = [page.write.bind(page), page.close.bind(page)];
 	const isFull = () => elements.length > MOST_ELEMENTS[extent] || nestingIn(page) > MOST_INSIDE;
 	let at = 0;
 	page.open();
-	for (; at < markup.length && !isFull(); at += PIECE) page.write(markup.slice(at, at + PIECE));
-	page.close();
-	return { body: page.body, isCut: at < markup.length };
+	for (; at < markup.length && !isFull(); at += PIECE) write(markup.slice(at, at + PIECE));
+	close();
+	return { page, isCut: at < markup.length };
 };
 
-interface Step {
-	readonly node: Node | null;
+const nameOf = (element: HTMLElement) =>
+	element instanceof HTMLFormElement ? 'form' : element.localName;
+
+interface Place {
 	readonly into: Part[];
 	readonly depth: number;
 }
 
+const drawnInto = ({ into, depth }: Place, node: Node): Place | undefined => {
+	if (node instanceof Text) into.push(node.data);
+	if (!(node instanceof HTMLElement)) return undefined;
+	const name = nameOf(node);
+	if (WITHOUT_TEXT.has(name)) return undefined;
+	const tag = DRAWN.get(name);
+	const href = tag === 'a' ? addressIn(node) : undefined;
+	if (!tag || depth >= DEEPEST || (tag === 'a' && href === undefined)) return { into, depth };
+	const parts: Part[] = [];
+	into.push({ tag, href, parts });
+	return { into: parts, depth: depth + 1 };
+};
+
 export const clean = (markup: string, extent: Extent) => {
-	const { body, isCut } = read(markup, extent);
+	const { page, isCut } = read(markup, extent);
+	const walker = document.createTreeWalker(page, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
 	const found: Part[] = [];
-	const steps: Step[] = [{ node: body.firstChild, into: found, depth: 0 }];
-	for (let step = steps.pop(); step; step = steps.pop()) {
-		const { node, into, depth } = step;
-		if (!node) continue;
-		steps.push({ node: node.nextSibling, into, depth });
-		if (node instanceof Text) into.push(node.data);
-		if (!(node instanceof HTMLElement) || WITHOUT_TEXT.has(node.localName)) continue;
-		const tag = DRAWN.get(node.localName);
-		const href = tag === 'a' ? addressIn(node) : undefined;
-		const isDrawn = tag && depth < DEEPEST && (tag !== 'a' || href !== undefined);
-		const parts = isDrawn ? [] : into;
-		if (isDrawn) into.push({ tag, href, parts });
-		steps.push({ node: node.firstChild, into: parts, depth: isDrawn ? depth + 1 : depth });
+	const around: Place[] = [];
+	let place: Place = { into: found, depth: 0 };
+	let isThere = walker.firstChild() !== null;
+	while (isThere) {
+		const inside = drawnInto(place, walker.currentNode);
+		if (inside && walker.firstChild()) {
+			around.push(place);
+			place = inside;
+			continue;
+		}
+		isThere = walker.nextSibling() !== null;
+		while (!isThere && walker.parentNode()) {
+			place = around.pop() ?? place;
+			isThere = walker.nextSibling() !== null;
+		}
 	}
 	if (isCut && extent === 'whole') found.push({ tag: 'p', href: undefined, parts: [CUT] });
 	return { parts: found, isCut };

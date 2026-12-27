@@ -9,6 +9,7 @@ const ORIGIN = 'http://localhost';
 
 const HREF = 'https://example.com/';
 const NOTE = '<span class="sr-only"> (opens in a new tab)</span>';
+const MAIL = '<span class="sr-only"> (opens your mail app)</span>';
 const link = (href: string, text: string) =>
 	`<a href="${href}" target="_blank" rel="noopener noreferrer">${text}${NOTE}</a>`;
 const NOTHING = '<p class="text-muted-foreground">No text to show</p>';
@@ -57,7 +58,12 @@ const ATTACKS: ReadonlyArray<readonly [markup: string, left: string]> = [
 	['<body onload=hit()><script src="https://evil.example/x.js"></script>x', 'x'],
 	['<a href="//evil.example">x</a> <a href="file:///etc/passwd">y</a>', 'x y'],
 	['<constructor onclick=hit()>x</constructor><__proto__>', 'x&lt;__proto__&gt;'],
-	['<style>@import "https://tracker.example/x"; * { display: none }</style>x', 'x']
+	['<style>@import "https://tracker.example/x"; * { display: none }</style>x', 'x'],
+	['<fieldset name="nextSibling" form="f"><form id="f"></form></fieldset>x', '<div></div>x'],
+	['<form>x<input name="nextSibling"><input name="firstChild"></form>y', '<div>x</div>y'],
+	['<form>x<input name="localName"><input name="parentNode"></form>y', '<div>x</div>y'],
+	['x<img name="close"><img name="body"><form name="body">y</form>', 'x<div>y</div>'],
+	[`x<img name="write"><embed name="open">${' '.repeat(400)}y`, `x${' '.repeat(400)}y`]
 ];
 
 const TEXTS: ReadonlyArray<readonly [markup: string, shown: string, words: string]> = [
@@ -65,6 +71,11 @@ const TEXTS: ReadonlyArray<readonly [markup: string, shown: string, words: strin
 		`<h1>Mugs</h1><p>Two <b>big</b><br>ones, see <a href="${HREF}a?b=1&amp;c=2">the list</a>.</p>`,
 		`<h2>Mugs</h2><p>Two <b>big</b><br>ones, see ${link(`${HREF}a?b=1&amp;c=2`, 'the list')}.</p>`,
 		'Mugs Two big ones, see the list.'
+	],
+	[
+		'<a href="http://example.com">Shop</a> <a href="mailto:a@example.com">Write</a>',
+		`${link('http://example.com/', 'Shop')} <a href="mailto:a@example.com">Write${MAIL}</a>`,
+		'Shop Write'
 	],
 	[
 		'<div class="x">One<div>Two</div></div><span>3 &lt; 4</span>',
@@ -88,11 +99,11 @@ const display = (page: Page, at: number) =>
 	page.locator(`[data-part=blurb-display-${at}] .formatted`);
 const cell = (page: Page, at: number) => page.locator(`[data-part=blurb-cell-${at}]`);
 
-const show = async (page: Page, texts: readonly string[]) => {
+const show = async (page: Page, texts: readonly string[], headers = {}) => {
 	await page.route('**/*', (route) => {
 		const { origin, pathname } = new URL(route.request().url());
 		return origin === ORIGIN && /^\/(assets|e2e\/markup)/.test(pathname)
-			? route.fulfill({ path: join(DIST, pathname) })
+			? route.fulfill({ path: join(DIST, pathname), headers })
 			: route.fulfill({ contentType: 'text/javascript', body: 'hit()' });
 	});
 	await page.goto(`${ORIGIN}/e2e/markup.html`);
@@ -178,6 +189,14 @@ base('tags inside each other and very long texts leave the page usable', async (
 	await expect(cell(page, 3)).toHaveText(/^The harbour lies quiet until .*…$/);
 });
 
+base('a site that forbids text as HTML shows the tags', async ({ page }) => {
+	const headers = { 'content-security-policy': "require-trusted-types-for 'script'" };
+	const requests = await show(page, ['<b>x</b><img src=x>'], headers);
+	await expect(display(page, 0)).toHaveText('<b>x</b><img src=x>');
+	await expect(cell(page, 0)).toHaveText('<b>x</b><img src=x>');
+	expect(requests).toEqual([]);
+});
+
 const few = { ...set, bookings: set.bookings.slice(0, 8) };
 const [kitchen] = set.locations as [(typeof set.locations)[number]];
 const PAGE = `/locations/${kitchen.id}`;
@@ -200,7 +219,7 @@ for (const width of [1440, 390])
 		await expect(rules).toHaveAttribute('href', 'https://northwharf.example/kitchen?from=old');
 		await button(page, 'Edit').click();
 		await expect(input(page)).toHaveValue(kitchen.oldText);
-		const text = '<p>Closed <i>today</i>.</p><script>track()</script>';
+		const text = '\n  <p>Closed <i>today</i>.</p><script>track()</script>\n\n';
 		await write(input(page), text);
 		await button(page, 'Save').click();
 		await expect(page.getByRole('dialog')).toHaveCount(0);
