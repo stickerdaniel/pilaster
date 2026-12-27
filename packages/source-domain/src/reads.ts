@@ -84,10 +84,17 @@ const rowOf = ({ sighted: { schema } }: Origin, actions: readonly AnyAction[]) =
 	available: AvailableIn(actions.filter(({ on }) => on))
 });
 
-const filtersOf = ({ fields }: RecordSchema, filters: readonly string[]) =>
+const filtersOf = (
+	{ fields }: RecordSchema,
+	filterAs: AnyResource['filterAs'],
+	filters: readonly string[]
+) =>
 	Schema.Struct(
 		Object.fromEntries(
-			filters.map((field) => [field, Schema.optional(Schema.NullOr(fields[field] ?? Schema.Never))])
+			filters.map((field) => [
+				field,
+				Schema.optional(Schema.NullOr(filterAs[field] ?? fields[field] ?? Schema.Never))
+			])
 		)
 	);
 
@@ -102,12 +109,14 @@ export const queriesOf = <
 	rights: Rights,
 	{
 		listed,
+		filterAs,
 		views,
 		actions,
 		references,
 		offers
 	}: {
 		readonly listed: Listed;
+		readonly filterAs: AnyResource['filterAs'];
 		readonly views: { readonly Log: Domain.View.Any; readonly Rows: Domain.Projection.Any };
 		readonly actions: readonly AnyAction[];
 		readonly references: () => readonly Domain.Projection.Any[];
@@ -120,11 +129,11 @@ export const queriesOf = <
 	const asked = filterableIn({ schema, filters: shape.filters });
 	const plain = asked.filter((field) => {
 		const held = schema.fields[field];
-		return held && kindOf(held);
+		return held && kindOf(held) && !filterAs[field];
 	});
 	const filters = {
 		search: Schema.String,
-		filters: filtersOf(schema, asked) as unknown as Schema.Codec<Filtered<R>['filters']>
+		filters: filtersOf(schema, filterAs, asked) as unknown as Schema.Codec<Filtered<R>['filters']>
 	};
 	const sorted = {
 		...filters,

@@ -21,7 +21,7 @@ export { Languages, type InLanguages, type Language, type TextsOf } from './lang
 export type { Link } from './link.ts';
 export { Metric, type AnyMetric, type MetricClass } from './metric.ts';
 export { Panel, type AnyPanel, type PanelClass } from './panel.ts';
-export { isPeriod, lengthOf, Period, within } from './period.ts';
+export { isPeriod, lengthOf, Period, rangeOf, When } from './period.ts';
 export type { FieldOf, RecordOf, RecordSchema, ReferenceOf, RefersTo } from './record.ts';
 export {
 	Resource,

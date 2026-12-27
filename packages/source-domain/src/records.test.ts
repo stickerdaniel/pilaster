@@ -115,19 +115,16 @@ test('a tally counts the records a person sees, and names only the ones they may
 			expect(yield* ada.client.ToolTally(secrets)).toEqual({ count: 1, before: null, parts: [] });
 			expect(yield* gil.client.ToolTally(secrets)).toEqual({ count: 0, before: null, parts: [] });
 
-			expect(yield* ada.client.ToolTally({ ...everything, by: 'price' })).toMatchObject({
-				parts: [
-					{ value: 40, count: 2 },
-					{ value: 60, count: 1 }
-				]
+			expect(yield* ada.client.ToolTally({ ...everything, by: 'supplier' })).toMatchObject({
+				parts: [{ value: 'Hartwell', count: 3 }]
 			});
 			for (const hidden of [
-				{ ...everything, by: 'price' } as const,
-				{ search: '', filters: { price: 40 }, by: null }
+				{ ...everything, by: 'supplier' } as const,
+				{ search: '', filters: { supplier: 'Hartwell' }, by: null }
 			])
 				expect(yield* Effect.flip(Effect.asVoid(gil.client.ToolTally(hidden)))).toMatchObject({
 					_tag: 'FieldUnseen',
-					field: 'price'
+					field: 'supplier'
 				});
 			const kim = yield* as('kim');
 			expect(yield* tagOf(Effect.asVoid(kim.client.ToolTally(byShelf)))).toBe('NotAllowed');
@@ -288,14 +285,14 @@ test('a hidden field leaves the server on no way', () =>
 
 			const refused = [
 				client.ToolPage({ ...listing, sort: { by: 'price', descending: false }, after: null }),
-				client.ToolPage({ ...listing, filters: { price: 45 }, after: null }),
-				client.ToolCount({ ...everything, filters: { price: 45 } }),
+				client.ToolPage({ ...listing, filters: { supplier: 'Zoller' }, after: null }),
+				client.ToolCount({ ...everything, filters: { supplier: 'Zoller' } }),
 				client.ToolLastPage({ ...listing, sort: { by: 'price', descending: true } })
 			];
 			for (const call of refused)
 				expect(yield* Effect.flip(Effect.asVoid<unknown, unknown, never>(call))).toMatchObject({
 					_tag: 'FieldUnseen',
-					field: 'price'
+					field: expect.stringMatching(/^(price|supplier)$/)
 				});
 			expect(yield* client.ToolCount({ ...everything, search: 'zoller' })).toBe(0);
 			expect(yield* ada.client.ToolCount({ ...everything, search: 'zoller' })).toBe(1);
@@ -1279,19 +1276,19 @@ test('a field that a record can hide is neither sorted, filtered nor searched', 
 			const { entries } = yield* gil.plans.list(byName, null);
 			expect(entries.map(({ record }) => record.budget)).toEqual([undefined, 71]);
 			const byBudget = { ...byName, sort: { by: 'budget', descending: false } } as const;
-			const ofBudget = { ...byName, filters: { budget: 71 } };
+			const ofCode = { ...byName, filters: { code: 'heron' } };
 			const calls = ({ client }: Session) => [
 				client.PlanPage({ ...byBudget, after: null }),
 				client.PlanPage({ ...byBudget, after: '71:P-1' }),
 				client.PlanLastPage(byBudget),
-				client.PlanPage({ ...ofBudget, after: null }),
-				client.PlanCount({ search: '', filters: ofBudget.filters }),
-				client.PlanLastPage(ofBudget)
+				client.PlanPage({ ...ofCode, after: null }),
+				client.PlanCount({ search: '', filters: ofCode.filters }),
+				client.PlanLastPage(ofCode)
 			];
 			for (const call of calls(gil))
 				expect(yield* Effect.flip(Effect.asVoid<unknown, unknown, never>(call))).toMatchObject({
 					_tag: 'FieldUnseen',
-					field: 'budget'
+					field: expect.stringMatching(/^(budget|code)$/)
 				});
 			for (const call of calls(ada)) yield* Effect.asVoid<unknown, unknown, never>(call);
 			const hits = { search: 'heron', filters: {} };

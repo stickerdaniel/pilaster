@@ -1,9 +1,11 @@
 import type * as Domain from '@alchemy.run/domain';
 import {
+	fieldOf,
 	inputNamesOf,
 	nounOf,
 	refuse,
 	Resource,
+	When,
 	type AnyAction,
 	type AnyResource,
 	type EachRefers,
@@ -22,31 +24,34 @@ import {
 import { actionsFor, withTexts, type Written } from './actions.ts';
 import type { Setup } from './aggregate.ts';
 import { unfitMistake } from './fit.ts';
-import type { Actor } from './flat.ts';
+import { kindOf, type Actor } from './flat.ts';
 import { liveOf } from './live.ts';
 import { list, offersOf, originOf, referencesOf, type From, type Origin } from './origin.ts';
 import { queriesOf, viewsOf } from './reads.ts';
 import { RecordUnfit } from './refusals.ts';
 import type { MappingOf } from './source.ts';
 
-type NameIn<O extends From> = O extends { readonly aggregateName: infer N extends string }
+export type NameIn<O extends From> = O extends { readonly aggregateName: infer N extends string }
 	? N
 	: O extends { readonly aggregate: { readonly aggregateName: infer N extends string } }
 		? N
 		: never;
 
 type MadeOf<O> = O extends Written ? ReturnType<typeof actionsFor<O>> : undefined;
-type Made<O, Part extends 'create' | 'update'> =
+export type Made<O, Part extends 'create' | 'update'> =
 	MadeOf<O> extends { readonly [P in Part]: infer A } ? Extract<A, AnyAction> : undefined;
-type ActionsIn<O, A extends readonly AnyAction[]> =
+export type ActionsIn<O, A extends readonly AnyAction[]> =
 	MadeOf<O> extends {
 		readonly archive: infer Archive;
 	}
 		? readonly [...A, Extract<Archive, AnyAction>]
 		: A;
-type FiltersIn<O extends From, F extends string> = O extends Written
+export type FiltersIn<O extends From, F extends string> = O extends Written
 	? F | ('archived' & FieldOf<O['schema']>)
 	: F;
+export type TimesIn<S extends RecordSchema, F extends keyof S['Type']> = {
+	readonly [Field in F as number extends S['Type'][Field] ? Field : never]: typeof When;
+};
 
 export interface Options<
 	O extends From,
@@ -87,6 +92,20 @@ const shownFields = ({ fields }: RecordSchema) => {
 	);
 	return { list: own, detail: [...own, 'id'] };
 };
+
+const timesIn = (resourceName: string, { fields }: RecordSchema, filters: readonly string[]) =>
+	Object.fromEntries(
+		filters.flatMap((field) => {
+			const schema = fields[field];
+			if (!schema || kindOf(schema) !== 'number') return [];
+			const { kind, title } = fieldOf(field, schema);
+			if (kind !== 'dateTime')
+				refuse(
+					`The filter ${field} of ${resourceName} is a number. A filter takes a choice, yes or no, or a time: a number with the annotation admin: { kind: 'dateTime' }.`
+				);
+			return [[field, When.annotate({ title, admin: { kind: 'when' } })]];
+		})
+	);
 
 const checkUnfit = ({ checks, sighted }: Origin, actions: readonly AnyAction[]) => {
 	if (checks.filters.length === 0) return;
@@ -130,7 +149,8 @@ export const resourceWith =
 				ActionsIn<O, A>,
 				Asker,
 				L,
-				D
+				D,
+				TimesIn<S, F>
 			>,
 			keyof AnyResource
 		>;
@@ -146,6 +166,7 @@ export const resourceWith =
 		const all = [create, update, ...actions].filter((action) => action !== undefined);
 		if (!made) checkUnfit(origin, all);
 		const filters = [...new Set([...(options.filters ?? []), ...(made ? ['archived'] : [])])];
+		const filterAs = timesIn(resourceName, schema, filters);
 		const name = origin.aggregate.aggregateName as NameIn<O>;
 		const rights = ('list' in right ? right : { list: right, record: right }) as unknown as Extract<
 			RightsOf<R>,
@@ -177,6 +198,7 @@ export const resourceWith =
 			rights,
 			{
 				listed,
+				filterAs,
 				views,
 				actions: all,
 				references: () => referencesOf(listed).map(({ target }) => target.rows),
@@ -189,6 +211,7 @@ export const resourceWith =
 			schema,
 			reads,
 			filters,
+			filterAs,
 			list: options.list ?? shown?.list,
 			detail: options.detail ?? shown?.detail,
 			create,
@@ -209,7 +232,8 @@ export const resourceWith =
 			ActionsIn<O, A>,
 			Asker,
 			L,
-			D
+			D,
+			TimesIn<S, F>
 		>;
 
 		const mapping = {

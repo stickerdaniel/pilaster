@@ -14,6 +14,7 @@ import { person } from './person.ts';
 import { relation } from './relation.ts';
 import { text } from './text.ts';
 import { time } from './time-of-day.ts';
+import { when } from './when.ts';
 
 export const fieldTypes = {
 	text,
@@ -31,5 +32,6 @@ export const fieldTypes = {
 	badge,
 	person,
 	ago,
-	archived
+	archived,
+	when
 };

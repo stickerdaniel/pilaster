@@ -163,6 +163,7 @@ Open the address that Vite prints, and sign in as `ada@example.com` with the pas
 ## Go on
 
 - [Resources](resources.md): lists, pages, forms and relations
+- [Dashboards](dashboards.md): numbers over the lists
 - [Fields](fields.md): which schema gives which input
 - [Actions](actions.md): commands of your own
 - [Rights](rights.md): who sees and changes what

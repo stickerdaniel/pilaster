@@ -17,7 +17,7 @@ A resource is one kind of record in the admin, such as the products of the shop.
 | `right`            | the right to read the list and the page                      |                                              |
 | `title`            | the field that names a record in links, headings and choices |                                              |
 | `search`           | the fields that the search reads                             | the list has no search                       |
-| `filters`          | the fields with a filter, each a choice or yes or no         | the list has the filter for archived records |
+| `filters`          | the fields with a filter: a choice, yes or no, or a time     | the list has the filter for archived records |
 | `sorts`            | the columns that sort the list, the first one at the start   | the list has the order of the `id`           |
 | `list`             | the columns of the list                                      | every field but the `id`                     |
 | `detail`           | the rows of the page                                         | every field, and the `id` at the end         |

@@ -44,7 +44,7 @@ type PeriodIn<R extends AnyResource> = {
 }[keyof R['filterAs'] & string];
 
 type Periods<R extends AnyResource> = [PeriodIn<R>] extends [never]
-	? Mistake<`${R['resourceName']} has no filter with periods. Give one in filterAs the values of Admin.Period`>
+	? Mistake<`${R['resourceName']} has no filter by a time. Add a time to its filters, or give one in filterAs the values of Admin.When`>
 	: PeriodIn<R>;
 
 export const Metric = <const Name extends string, R extends AnyResource>(
