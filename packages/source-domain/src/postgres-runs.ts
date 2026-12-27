@@ -254,7 +254,8 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 			),
 		erased: (resource) =>
 			done(
-				sql`UPDATE ${runs} SET due = ${now}, stale = false WHERE ${resource} = ANY (reads) AND stale`
+				sql`UPDATE ${runs} SET due = ${now}, stale = false
+					WHERE ${resource} = ANY (reads) AND stale AND (busy IS NULL OR busy <= ${now})`
 			),
 		forget: (run) =>
 			sql

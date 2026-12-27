@@ -272,7 +272,7 @@ export const memoryRuns = (): RunRows => {
 		erased: (resource) =>
 			Effect.map(Clock.currentTimeMillis, (due) => {
 				for (const held of readersOf(resource))
-					if (held.stale) Object.assign(held, { due, stale: false });
+					if (held.stale && held.busy <= due) Object.assign(held, { due, stale: false });
 			}),
 		forget: (run) => Effect.sync(() => void runs.delete(run))
 	};

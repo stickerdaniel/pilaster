@@ -161,6 +161,8 @@ describe.each([
 				yield* rows.reads('reads', 'Products');
 				yield* rows.erase('Products', at(1));
 				expect(yield* rows.erasing('Products')).toBe(1);
+				yield* rows.erased('Products');
+				expect(yield* rows.erasing('Products')).toBe(1);
 				expect(yield* rows.plan('reads', [line])).toBe(false);
 				yield* rows.leave('reads');
 				expect(yield* rows.erasing('Products')).toBe(0);
