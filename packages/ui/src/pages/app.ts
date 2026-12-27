@@ -696,6 +696,7 @@ export const appOf = (
 			return ToastProvider(h, {
 				view: (toaster) =>
 					h.div.class('contents').children(
+						h.div.class('sr-only').attrs({ 'aria-live': 'polite', lang }).children(here),
 						shell(),
 						[...desks].map(([resource, desk]) => read.has(resource) && currentOf(resource, desk)),
 						Toaster(h, toaster)

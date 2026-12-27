@@ -2,6 +2,7 @@ import * as Effect from 'effect/Effect';
 import * as FetchHttpClient from 'effect/http/FetchHttpClient';
 import * as Layer from 'effect/Layer';
 import * as KeyValueStore from 'effect/persistence/KeyValueStore';
+import * as Stream from 'effect/Stream';
 import type { Component, Route } from 'effect/ui';
 import { BrowserHost } from 'effect/ui/html';
 import { browserRouter } from './browser-router.ts';
@@ -23,6 +24,20 @@ const followScheme = Effect.acquireRelease(
 	(stop) => Effect.sync(() => stop.abort())
 );
 
+const followTabs = Effect.gen(function* () {
+	const { followStore } = yield* Sessions;
+	yield* Stream.fromEventListener(window, 'storage').pipe(
+		Stream.runForEach(() => followStore),
+		Effect.forkScoped({ startImmediately: true })
+	);
+	yield* followStore;
+});
+
+const storeOfAdmin = Layer.effect(
+	KeyValueStore.KeyValueStore,
+	Effect.map(KeyValueStore.KeyValueStore, KeyValueStore.prefix('admin/'))
+).pipe(Layer.provide(KeyValueStore.layerStorage(() => localStorage)));
+
 const fontLoaded = Effect.promise(() => Promise.allSettled([document.fonts.load("1em 'Geist'")]));
 
 export const mountAdmin = <PagesNeed, SignInNeeds>(
@@ -42,7 +57,7 @@ export const mountAdmin = <PagesNeed, SignInNeeds>(
 ) =>
 	Layer.unwrap(
 		Effect.as(
-			Effect.andThen(followScheme, fontLoaded),
+			Effect.all([followScheme, followTabs, fontLoaded]),
 			Layer.mergeAll(
 				BrowserHost.mount(SessionGate, sessionNow, root),
 				openRows,
@@ -52,14 +67,6 @@ export const mountAdmin = <PagesNeed, SignInNeeds>(
 		)
 	).pipe(
 		Layer.provide(Layer.merge(pages.layer, SignIn.toLayer(signIn))),
-		Layer.provide(
-			Sessions.layer({ ...session, home: pages.home }).pipe(
-				Layer.provide(KeyValueStore.layerStorage(() => sessionStorage))
-			)
-		),
-		Layer.provide([
-			browserRouter({ routes: pages.routes }),
-			FetchHttpClient.layer,
-			KeyValueStore.layerStorage(() => localStorage)
-		])
+		Layer.provide(Sessions.layer({ ...session, home: pages.home })),
+		Layer.provide([browserRouter({ routes: pages.routes }), FetchHttpClient.layer, storeOfAdmin])
 	);

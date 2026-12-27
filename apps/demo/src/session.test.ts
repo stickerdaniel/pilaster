@@ -1,3 +1,4 @@
+import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as KeyValueStore from 'effect/persistence/KeyValueStore';
@@ -550,6 +551,105 @@ test('a sign-out that comes late leaves the next person signed in', () =>
 				)
 			)
 		)
+	));
+
+test('a sign-out in one tab closes the other, and leaves nothing of the person there', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(some);
+			const store = yield* KeyValueStore.KeyValueStore;
+			const signedIn = new Map<string, string>();
+			const [own] = idsOf('12');
+			const first = yield* visit(url, { store, signedIn, person: '12', url: `/bookings/${own}` });
+			yield* first.answered;
+			const second = yield* visit(url, { store, signedIn });
+			yield* second.answered;
+			expect(second.codes()).toEqual(idsOf('12'));
+			yield* second.follow('/sign-out');
+			yield* second.answered;
+
+			yield* returnToTab(first);
+			yield* first.expect(signIn).toExist();
+			yield* first.expect(heading).toBeAbsent();
+			expect(first.history.current().url).toBe('/bookings');
+			expect(yield* store.keys).toEqual([]);
+
+			yield* chooseAndEnter(second, '9');
+			yield* returnToTab(first);
+			yield* first.expect(signIn).toBeAbsent();
+			expect(first.codes()).toEqual(idsOf('9'));
+		}).pipe(Effect.provide(KeyValueStore.layerMemory))
+	));
+
+test('a new sign-in in one tab lets the same person go on with the input of the other', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client, endSessionsOf } = yield* startDemo(few);
+			const signedIn = new Map<string, string>();
+			const first = yield* visit(url, { signedIn, person: '4' });
+			yield* typeInto(first);
+			const second = yield* visit(url, { signedIn });
+			yield* second.answered;
+			yield* endSessionsOf('4');
+			yield* save(first);
+			yield* first.expect(ended).toExist();
+			yield* second.setVisible(false);
+			yield* second.setVisible(true);
+			yield* second.progressed;
+			yield* second.click(button(`Sign in as ${nameOf('4')}`));
+			yield* second.answered;
+
+			yield* returnToTab(first);
+			yield* first.expect(signIn).toBeAbsent();
+			yield* first.expect(surface).toBeAbsent();
+			expect(yield* client.BookingRecord({ bookingId: target.id })).toMatchObject({
+				reason: 'Pitch rehearsal'
+			});
+		})
+	));
+
+test('another person in one tab gets nothing that was typed in the other', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client } = yield* startDemo(few);
+			const signedIn = new Map<string, string>();
+			const first = yield* visit(url, { signedIn, person: '4' });
+			yield* typeInto(first);
+			const second = yield* visit(url, { signedIn });
+			yield* second.follow('/sign-out');
+			yield* chooseAndEnter(second, '5');
+
+			const before = first.root.frames().length;
+			yield* returnToTab(first);
+			yield* first.expect(surface).toBeAbsent();
+			const seen = first.root.frames().slice(before);
+			expect(seen.filter((frame) => frame.includes('Pitch rehearsal'))).toEqual([]);
+			expect(yield* client.BookingRecord({ bookingId: target.id })).toMatchObject({
+				reason: target.reason
+			});
+		})
+	));
+
+test('a sign-out leaves a person signed in who came in another tab meanwhile', () =>
+	run(
+		Effect.gen(function* () {
+			const store = yield* KeyValueStore.KeyValueStore;
+			const tab = Layer.build(
+				DemoSessions.pipe(
+					Layer.provide(
+						Router.memory({ routes: AppRoute, history: Router.memoryHistory('/bookings') })
+					)
+				)
+			).pipe(Effect.map(Context.get(Sessions)));
+			const first = yield* tab;
+			const second = yield* tab;
+			yield* first.signIn({ person: '12', token: 'first' });
+			yield* second.signIn({ person: '9', token: 'second' });
+			yield* first.signOut('12');
+			expect(yield* store.get('session')).toContain('second');
+			const { session } = yield* SubscriptionRef.get(first.state);
+			expect(session?.person).toBe('9');
+		}).pipe(Effect.provide(KeyValueStore.layerMemory))
 	));
 
 test('a page that never lets go holds the next sign-in for a second at most', () => {

@@ -110,12 +110,12 @@ test('a page that comes back shows the person who is signed in by now', async ({
 	await open(page, await start(few), { person: '4' });
 	const codes = page.locator('tbody tr td:first-child');
 	await expect(codes).toHaveCount(8);
-	await page.evaluate(() => sessionStorage.removeItem('session'));
+	await page.evaluate(() => localStorage.removeItem('admin/session'));
 	await returnToTab(page);
 	await expect(page.getByRole('alertdialog', { name: 'Sign in' })).toBeVisible();
 	await expect(codes).toHaveCount(0);
 	const session = JSON.stringify({ person: '9', token: tokenOf('9', crypto.randomUUID()) });
-	await page.evaluate((session) => sessionStorage.setItem('session', session), session);
+	await page.evaluate((session) => localStorage.setItem('admin/session', session), session);
 	await returnToTab(page);
 	await expect(codes).toHaveText(codesOf('9'));
 	await expect(page.getByRole('alertdialog')).toHaveCount(0);

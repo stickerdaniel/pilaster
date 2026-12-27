@@ -75,6 +75,7 @@ export const visit = Effect.fn(function* (
 		readonly store?: KeyValueStore.KeyValueStore;
 		readonly held?: boolean;
 		readonly person?: string | null;
+		readonly signedIn?: Map<string, string>;
 		readonly renamed?: Readonly<Record<string, string>>;
 		readonly views?: Pick<ReturnType<typeof pagesWith>, 'layer'> & {
 			readonly routes: Route.AnyUnion;
@@ -120,11 +121,12 @@ export const visit = Effect.fn(function* (
 	};
 	const { person = '1' } = options;
 	let cache: Query.Cache['Service'] | undefined;
-	const tab = new Map<string, string>(
-		person === null
-			? []
-			: [['session', JSON.stringify({ person, token: tokenOf(person, crypto.randomUUID()) })]]
-	);
+	const signedIn = options.signedIn ?? new Map<string, string>();
+	if (person !== null && signedIn.size === 0)
+		signedIn.set(
+			'session',
+			JSON.stringify({ person, token: tokenOf(person, crypto.randomUUID()) })
+		);
 	const context = yield* Layer.build(
 		Layer.merge((options.views ?? pages).layer, SignIn.toLayer(options.signIn ?? ChoosePerson))
 			.pipe(
@@ -132,7 +134,7 @@ export const visit = Effect.fn(function* (
 					(options.texts
 						? Sessions.layer({ ended: SessionEnded, home: HOME, texts: options.texts })
 						: DemoSessions
-					).pipe(Layer.provide(KeyValueStore.layerStorage(() => storageOver(tab))))
+					).pipe(Layer.provide(KeyValueStore.layerStorage(() => storageOver(signedIn))))
 				),
 				Layer.provideMerge(
 					Layer.mergeAll(

@@ -81,14 +81,23 @@ export class Sessions extends Context.Service<
 				);
 				const goHome = router.navigate(options.home, { replace: true });
 				const isLeaving = () => router.location().url === LEAVING;
-				const leave = Effect.gen(function* () {
-					yield* keep(null);
+				const close = Effect.gen(function* () {
 					yield* become(null);
 					yield* Effect.repeat(Effect.yieldNow, { while: router.blocked }).pipe(
 						Effect.timeoutOption('1 second')
 					);
 					yield* goHome;
 				});
+				const leave = Effect.andThen(keep(null), close);
+				const follow = Effect.gen(function* () {
+					const stored = yield* store.get(STORED);
+					if (stored === known) return;
+					known = stored;
+					const { session: before } = yield* SubscriptionRef.get(state);
+					const next = knownSession();
+					if (before && before.person !== next?.person) yield* close;
+					if (next) yield* become(next);
+				}).pipe(Effect.ignore);
 				const enter = Effect.fn(function* (session: Session) {
 					const { session: before } = yield* SubscriptionRef.get(state);
 					if (before && before.person !== session.person) yield* leave;
@@ -107,19 +116,13 @@ export class Sessions extends Context.Service<
 					signIn: (session) => toTheEnd(enter(session)),
 					signOut: (person) =>
 						toTheEnd(
-							Effect.flatMap(SubscriptionRef.get(state), ({ session }) =>
-								session?.person === person ? leave : Effect.void
-							)
-						),
-					followStore: toTheEnd(
-						Effect.ignore(
-							Effect.flatMap(store.get(STORED), (stored) => {
-								if (stored === known) return Effect.void;
-								known = stored;
-								return become(knownSession());
+							Effect.gen(function* () {
+								yield* follow;
+								const { session } = yield* SubscriptionRef.get(state);
+								if (session?.person === person) yield* leave;
 							})
-						)
-					)
+						),
+					followStore: toTheEnd(follow)
 				};
 			})
 		);

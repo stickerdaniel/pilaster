@@ -30,7 +30,7 @@ const signIn = (page: Page, person = '1') => {
 		([opened, session]) => {
 			if (sessionStorage.getItem(opened)) return;
 			sessionStorage.setItem(opened, 'once');
-			sessionStorage.setItem('session', session);
+			localStorage.setItem('admin/session', session);
 		},
 		[`opened ${id}`, JSON.stringify({ person, token: tokenOf(person, id) })] as const
 	);
