@@ -96,7 +96,8 @@ export const rule: {
 	dies: (product: Product) => boolean;
 	hangs: (product: Product) => boolean;
 	asked: string[];
-} = { dies: () => false, hangs: () => false, asked: [] };
+	askers: string[];
+} = { dies: () => false, hangs: () => false, asked: [], askers: [] };
 
 class ProductRecord extends Records.Aggregate('Product', {
 	schema: Loose,
@@ -111,6 +112,7 @@ class ProductRecord extends Records.Aggregate('Product', {
 		LabelProduct: (_, { campaign }) => ({ campaign }),
 		PutOnSale: Effect.fn(function* (product, { campaign }) {
 			rule.asked.push(product.id);
+			rule.askers.push((yield* Asker).name);
 			if (rule.dies(product)) return yield* Effect.die('The rule itself is broken');
 			if (rule.hangs(product)) return yield* Effect.never;
 			if (product.locked) return yield* new ProductLocked();
@@ -292,7 +294,7 @@ export const openMarket = Effect.fn(function* ({
 	readonly pace?: Partial<typeof RunPace.Service>;
 	readonly stopsItsWork?: boolean;
 } = {}) {
-	Object.assign(rule, { dies: () => false, hangs: () => false, asked: [] });
+	Object.assign(rule, { dies: () => false, hangs: () => false, asked: [], askers: [] });
 	const time = yield* makeTime;
 	const people = new Map(
 		[person('ada', 'seller'), person('bo', 'seller'), person('cy', 'clerk')].map((one) => [

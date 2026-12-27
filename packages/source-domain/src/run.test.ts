@@ -288,6 +288,24 @@ describe.each([
 			})
 		));
 
+	test('the rule of each turn gets the person as the directory has them now', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, people, stock, ended } = yield* openMarket({
+					store: yield* database,
+					pace: { inATurn: 1 }
+				});
+				yield* stock(some(3));
+				rule.dies = () => {
+					people.set('ada', { id: 'ada', name: 'Ada Reed', role: 'seller', lacks: [] });
+					return false;
+				};
+				yield* ada.PutOnSaleOnMany(chosenBy('spring'));
+				expect(yield* ended('spring')).toMatchObject({ done: 3 });
+				expect(rule.askers).toEqual(['ada', 'Ada Reed', 'Ada Reed']);
+			})
+		));
+
 	test('of six runs one has its turn at a time, and each of them moves on', () =>
 		run(
 			Effect.gen(function* () {
