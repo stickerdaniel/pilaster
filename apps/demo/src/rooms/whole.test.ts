@@ -130,6 +130,32 @@ test.each([
 	}).pipe(Effect.scoped, Effect.runPromise)
 );
 
+test.each([
+	['a new room has no input that nobody may use', () => true, '/rooms/new', false],
+	[
+		'a new room has no input that this person may not use',
+		({ person }: Seen) => person.id === '4',
+		'/rooms/new',
+		false
+	],
+	[
+		'a new room has the input that another one opens',
+		({ values }: Seen) => !values.bookable,
+		'/rooms/new',
+		true
+	],
+	['a room has the closed input with its value', () => true, '/rooms/2/edit', true]
+])('%s', (_, readOnly, path, stands) =>
+	Effect.gen(function* () {
+		setsRoom({ icom: { readOnly } });
+		const { url } = yield* startDemo(few);
+		const session = yield* app.visit(url, { person: '4', url: path });
+		yield* session.answered;
+		yield* session.expect(name).toExist();
+		yield* stands ? session.expect(intercom).toExist() : session.expect(intercom).toBeAbsent();
+	}).pipe(Effect.scoped, Effect.runPromise)
+);
+
 test('a new room whose name nobody may set says so before any typing', () =>
 	Effect.gen(function* () {
 		setsRoom({ name: { readOnly: () => true } });

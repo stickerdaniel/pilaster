@@ -1,5 +1,13 @@
 import * as Schema from 'effect/Schema';
-import { Access, accessAfter, listsFor, seenBy, type PersonOf, type Viewed } from './access.ts';
+import {
+	Access,
+	accessAfter,
+	listsFor,
+	seenBy,
+	staysClosed,
+	type PersonOf,
+	type Viewed
+} from './access.ts';
 import { inputsOf, type AnyAction } from './action.ts';
 import type { Availability } from './availability.ts';
 import { labelOf } from './choice.ts';
@@ -161,7 +169,8 @@ export const screenOf = <R extends AnyResource>(
 			{ record: values, withheld, locked }
 		);
 		const asked = open ? choices[id] : undefined;
-		return access === 'hidden'
+		const isLeftOut = open && on === resource.create && staysClosed(resource, person, id);
+		return access === 'hidden' || isLeftOut
 			? []
 			: [
 					{

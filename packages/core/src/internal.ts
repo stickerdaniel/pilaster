@@ -9,6 +9,7 @@ export {
 	listsFor,
 	mayHide,
 	seenBy,
+	staysClosed,
 	strictest,
 	type PersonOf
 } from './access.ts';
