@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { SqlClient } from 'effect/sql/SqlClient';
 import { PRODUCT_NAME } from '#repo/core/internal';
 import { layerPostgres } from './postgres.ts';
-import { ALIVE, LEASE, memoryRuns, type Held } from './run-rows.ts';
+import { memoryRuns, type Held } from './run-rows.ts';
 import { RecordStore } from './store.ts';
 import { connectWithout, openMarket, RIGHTS, rule, Sell, serveWithout } from './testing/market.ts';
 import { startPostgres } from './testing/postgres.ts';
@@ -387,27 +387,27 @@ describe.each([
 			})
 		));
 
-	test('wait for a run at work until its server was silent for a lease', () =>
+	test('wait for a run at work until its server was silent for 30 seconds', () =>
 		run(
 			Effect.gen(function* () {
 				const { rows, goBack } = yield* open;
 				yield* rows.enter('first');
 				yield* rows.enter('second');
 				expect(yield* rows.turn('first')).toEqual({ ahead: 0, wait: 0 });
-				yield* goBack('first', LEASE - 5);
+				yield* goBack('first', 25);
 				expect(yield* rows.turn('second')).toEqual({ ahead: 1, wait: 0 });
 				yield* goBack('first', 6);
 				expect(yield* rows.turn('second')).toEqual({ ahead: 0, wait: 0 });
 			})
 		));
 
-	test('wait for an earlier run until nobody asked for it for a while', () =>
+	test('wait for an earlier run until nobody asked for it for 15 seconds', () =>
 		run(
 			Effect.gen(function* () {
 				const { rows, goBack } = yield* open;
 				yield* rows.enter('first');
 				yield* rows.enter('second');
-				yield* goBack('first', ALIVE - 5);
+				yield* goBack('first', 10);
 				expect(yield* rows.turn('second')).toEqual({ ahead: 1, wait: 0 });
 				yield* goBack('first', 6);
 				expect(yield* rows.turn('second')).toEqual({ ahead: 0, wait: 0 });
