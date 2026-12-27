@@ -874,6 +874,55 @@ test('an open booking follows what somebody else does, without a second read of 
 		})
 	));
 
+test('a hidden tab follows nothing, and shows what changed once it is back', () =>
+	run(
+		Effect.gen(function* () {
+			const requested = few.bookings.find(({ status }) => status === 'requested') as Booking;
+			const { url, client } = yield* startDemo(few);
+			const session = yield* visit(url, { url: `/bookings/${requested.id}` });
+			yield* session.answered;
+			yield* session.streamed;
+			session.inputs('BookingRecord');
+			yield* session.setVisible(false);
+			yield* session.streamed;
+			yield* session.setVisible(true);
+			yield* session.streamed;
+			expect(session.inputs('BookingRecord')).toHaveLength(1);
+
+			yield* session.setVisible(false);
+			yield* session.streamed;
+			const { id: bookingId, roomId } = requested;
+			yield* client.ConfirmBooking({ bookingId, roomId });
+			yield* session.streamed;
+			expect(session.inputs('BookingRecord')).toEqual([]);
+
+			yield* session.setVisible(true);
+			yield* session.streamed;
+			yield* session.expect(badge).toHaveText('Confirmed');
+			yield* client.CancelBooking({ bookingId, roomId });
+			yield* session.streamed;
+			yield* session.expect(badge).toHaveText('Canceled');
+		})
+	));
+
+test('a booking opened in a hidden tab is followed from the moment the tab is shown', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const session = yield* visit(url);
+			yield* session.answered;
+			yield* session.setVisible(false);
+			yield* session.follow(`/bookings/${target.id}`);
+			yield* session.answered;
+			yield* session.streamed;
+			yield* session.expect(heading).toHaveText(target.code);
+			expect(session.watched).toEqual([]);
+			yield* session.setVisible(true);
+			yield* session.streamed;
+			expect(session.watched).toEqual([target.id]);
+		})
+	));
+
 test('a change of their own is read once, also while the booking is followed', () =>
 	run(
 		Effect.gen(function* () {

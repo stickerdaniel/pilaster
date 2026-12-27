@@ -7,6 +7,7 @@ import * as Equal from 'effect/Equal';
 import { memoize } from 'effect/Function';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
+import * as Queue from 'effect/Queue';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Result from 'effect/Result';
 import * as Schedule from 'effect/Schedule';
@@ -53,6 +54,19 @@ export const refusalIn = (
 };
 
 const RETRY = '2 seconds';
+
+const whileVisible = <A, E, R>(changes: Stream.Stream<A, E, R>) =>
+	Stream.callback<boolean>((queue) =>
+		Effect.flatMap(Query.Visibility, ({ get, subscribe }) =>
+			Effect.acquireRelease(
+				Effect.sync(() => {
+					Queue.offerUnsafe(queue, get());
+					return subscribe((visible) => Queue.offerUnsafe(queue, visible));
+				}),
+				(release) => Effect.sync(release)
+			)
+		)
+	).pipe(Stream.switchMap((visible) => (visible ? changes : Stream.never)));
 
 const untilReachable = (result: AsyncResult.AsyncResult<unknown, { readonly _tag: string }>) =>
 	AsyncResult.isFailure(result) &&
@@ -226,8 +240,8 @@ export interface Asks<R extends Admin.AnyResource, Name extends string> {
 	readonly '~ui/Asks': readonly [resource: R['resourceName'], Name];
 }
 
-export interface Followed<R extends Admin.AnyResource> {
-	readonly record: (id: string, known: Admin.Found<R>) => Stream.Stream<never>;
+export interface Followed {
+	readonly record: (id: string) => Stream.Stream<never>;
 }
 
 const buildQueries = <R extends Admin.AnyResource>(
@@ -316,7 +330,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 		]
 	});
 
-	const Follow = Context.Service<Asks<R, 'Follow'>, Followed<R>>()(`${name}/Follow`);
+	const Follow = Context.Service<Asks<R, 'Follow'>, Followed>()(`${name}/Follow`);
 
 	const relations = relationsOf(resource);
 	const references = Admin.referencesIn(resource.schema);
@@ -346,18 +360,21 @@ const buildQueries = <R extends Admin.AnyResource>(
 					told.delete(id);
 					return found ? Effect.succeed(found) : whileSignedIn(source.get(id));
 				});
-			const follow: Followed<R>['record'] = (id, known) => {
-				let shown: Admin.Found<R> | undefined = known;
-				const changes = Stream.suspend(() => {
-					const first = shown;
-					shown = undefined;
-					return source.watch?.(id, first) ?? Stream.never;
-				});
+			const follow: Followed['record'] = (id) => {
+				const changes = Stream.unwrap(
+					Effect.map(
+						Effect.provideService(ReadRecord.peek({ id }), Query.Cache, cache),
+						(shown) =>
+							source.watch?.(id, Option.getOrNull(AsyncResult.value(shown)) ?? undefined) ??
+							Stream.never
+					)
+				);
 				return followSignedIn(changes).pipe(
 					Stream.tap((found) => tell(id, found)),
 					Stream.catch((failure) => (isFinal(failure) ? Stream.never : Stream.fail(failure))),
 					Stream.concat(Stream.fail({ _tag: 'Unknown' as const })),
 					Stream.retry(Schedule.spaced(RETRY)),
+					whileVisible,
 					Stream.drain,
 					Stream.ensuring(Effect.sync(() => told.delete(id))),
 					Stream.orDie
@@ -518,10 +535,8 @@ const servicesFor = Effect.fnUntraced(function* (resource: Admin.AnyResource) {
 				Context.get(all, queries[name] as unknown as Context.Key<never, Ask>)(args)
 			);
 	const follow: AnyQueries['Follow']['Service'] = {
-		record: (id, known) =>
-			Stream.unwrap(
-				Effect.map(services, (all) => Context.get(all, queries.Follow).record(id, known))
-			)
+		record: (id) =>
+			Stream.unwrap(Effect.map(services, (all) => Context.get(all, queries.Follow).record(id)))
 	};
 	return [...ASKED.map((name) => [name, ask(name)] as const), ['Follow', follow] as const].map(
 		([name, service]) => [`${resource.resourceName}/${name}`, service] as const

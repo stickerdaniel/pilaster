@@ -318,9 +318,9 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		aloneOffers: (available: object) => offers(alone, available),
 		createOffer: (available: object) => offers(create ? [create] : [], available)[0],
 		updateOffer: (available: object) => offers(update ? [update] : [], available)[0],
-		follow: (id: string, known: AnyFound) =>
+		follow: (id: string) =>
 			Stream.fromEffect(Effect.delay(queries.Follow, '500 millis')).pipe(
-				Stream.flatMap(({ record }) => record(id, known))
+				Stream.flatMap(({ record }) => record(id))
 			),
 		mayCreate: (person: string) => create !== undefined && holds(person)(create.right),
 		mayActAlone: (person: string) => alone.some(({ right }) => holds(person)(right)),

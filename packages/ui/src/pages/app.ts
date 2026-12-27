@@ -451,7 +451,7 @@ export const appOf = (
 					Subscription.make(
 						'live',
 						`${spot.resource} ${spot.id}`,
-						() => pagesAt(place.route)?.kit.follow(spot.id, found) ?? Stream.never
+						() => pagesAt(place.route)?.kit.follow(spot.id) ?? Stream.never
 					),
 				ahead &&
 					Subscription.make('ahead', ahead.kit.resource.resourceName, () =>
