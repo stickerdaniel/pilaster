@@ -13,6 +13,7 @@ import { Activity, DurableClock } from 'effect/workflow';
 import {
 	givenFrom,
 	readIssues,
+	refuse,
 	refusalText,
 	RunEnd,
 	type Availability,
@@ -20,6 +21,7 @@ import {
 	type RunLeftOut
 } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
+import { lostMistake } from './lost.ts';
 import { personNow } from './people.ts';
 import { readerOf, RightMissing, type Person } from './reader.ts';
 import { FieldUnseen, RecordMissing } from './refusals.ts';
@@ -631,8 +633,19 @@ interface Declared {
 
 const implement = (declared: unknown, build: unknown) => (declared as Declared).toLayer(build);
 
+const checkServed = ({ PilasterRun }: Runs) =>
+	Effect.gen(function* () {
+		const lost: Array<readonly [part: string, name: string]> = [];
+		if (Option.isNone(yield* Effect.serviceOption(PilasterRun)))
+			lost.push(['aggregates', 'PilasterRun']);
+		if (Option.isNone(yield* Effect.serviceOption(PilasterRunWork)))
+			lost.push(['sagas', 'PilasterRunWork']);
+		if (lost.length > 0) refuse(lostMistake('The model of this server', lost));
+	});
+
 export const runsLive = (setup: Setup<never, never>, runs: Runs, many: readonly ManyAction[]) =>
 	Layer.mergeAll(
+		Layer.effectDiscard(checkServed(runs)),
 		implement(
 			runs.PilasterRunBegins,
 			Effect.map(

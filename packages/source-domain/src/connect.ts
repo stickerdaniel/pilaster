@@ -22,6 +22,7 @@ import {
 	type Right,
 	type SourceOf
 } from '#repo/core/internal';
+import { lostMistake } from './lost.ts';
 import { sourceOf, type Fits, type MappingOf } from './source.ts';
 
 interface Receipt {
@@ -251,15 +252,19 @@ const checkRuns = ({ apiName, model }: Domain.Api.Any) => {
 		Record<string, readonly object[]>
 	>;
 	const start = model.decisions.find(({ command }) => 'servesPanel' in command);
-	if (!start) return;
-	const lost = MEMBERS.filter(
-		([part, key, name]) =>
-			!members[part]?.some((member) => (member as Readonly<Record<string, unknown>>)[key] === name)
+	const lost = MEMBERS.flatMap(([part, key, name]) =>
+		members[part]?.some((member) => (member as Readonly<Record<string, unknown>>)[key] === name)
+			? []
+			: [[part, name] as const]
 	);
-	if (lost.length > 0)
-		refuse(
-			`${start.decisionName} starts a run on many records, and the model of ${apiName} lacks ${lost.map(([, , name]) => name).join(', ')}. Add what Records.all returned to the model: ${lost.map(([part]) => `${part}: [...resources.${part}]`).join(', ')}`
-		);
+	if (lost.length === 0 || (!start && lost.length === MEMBERS.length)) return;
+	const its = `the model of ${apiName}`;
+	refuse(
+		lostMistake(
+			start ? `${start.decisionName} starts a run on many records, and ${its}` : `T${its.slice(1)}`,
+			lost
+		)
+	);
 };
 
 export interface ConnectionTo<Name extends string> {

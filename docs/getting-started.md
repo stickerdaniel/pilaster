@@ -71,7 +71,7 @@ export class Products extends Records.Resource('Products', {
 }) {}
 ```
 
-The last lines put the resources into a model, an API and a panel.
+The last lines put the resources into a model, an API and a panel. One call of `Records.all` takes all resources, and its whole result goes into the model.
 
 ```ts src/shop.ts
 export const resources = Records.all(Products);
