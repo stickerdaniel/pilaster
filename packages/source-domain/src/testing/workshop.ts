@@ -49,12 +49,12 @@ export class MayBorrow extends RpcMiddleware.Service<MayBorrow, { requires: Aske
 	{ error: NotAllowed }
 ) {}
 
-class MaySeeShelves extends RpcMiddleware.Service<MaySeeShelves, { requires: Asker }>()(
+export class MaySeeShelves extends RpcMiddleware.Service<MaySeeShelves, { requires: Asker }>()(
 	'Workshop/MaySeeShelves',
 	{ error: NotAllowed }
 ) {}
 
-const holds =
+export const holds =
 	({ role }: Someone) =>
 	(right: Admin.Right) =>
 		right === MayBorrow
@@ -131,7 +131,7 @@ class Brands extends Records.Resource('Brands', {
 	right: MayBorrow,
 	title: 'name'
 }) {}
-class Labels extends Records.Resource('Labels', {
+export class Labels extends Records.Resource('Labels', {
 	from: LabelRecord,
 	right: { list: MayBorrow, record: MaySeeShelves },
 	title: 'name'
@@ -462,12 +462,13 @@ export const carry = (person: PersonId) =>
 	);
 
 export const openWorkshop = Effect.fn(function* (
-	store: Layer.Layer<RecordStore> = RecordStore.layerMemory
+	store: Layer.Layer<RecordStore> = RecordStore.layerMemory,
+	rights: typeof guardsLive = guardsLive
 ) {
 	const context = yield* Layer.build(
 		Workshop.layer(resources.layer).pipe(
 			Layer.provide(Domain.InMemory),
-			Layer.provideMerge(Layer.merge(store, guardsLive))
+			Layer.provideMerge(Layer.merge(store, rights))
 		)
 	).pipe(Effect.provideService(References.MinimumLogLevel, 'Warn'));
 	return {
