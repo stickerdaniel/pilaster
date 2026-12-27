@@ -11,6 +11,7 @@ import { pack } from '../../../release/pack.ts';
 
 const EXAMPLE = join(import.meta.dirname, '../../../examples/shop');
 const DOCS = join(import.meta.dirname, '../../../docs');
+const ABOUT = "	about: Schema.String.annotate({ admin: { kind: 'markdown' } }),\n";
 const run = promisify(execFile);
 
 const copyDocs = async (src: string) => {
@@ -51,6 +52,9 @@ test('a project of its own installs the package, checks its types and those of t
 		manifest.dependencies['@effect/sql-pg'] = manifest.dependencies.effect;
 		await writeFile(join(shop, 'package.json'), JSON.stringify(manifest));
 		await copyDocs(join(shop, 'src'));
+		const records = join(shop, 'src/shop.ts');
+		const code = await readFile(records, 'utf8');
+		await writeFile(records, code.replace('	state: ', `${ABOUT}	state: `));
 		await run('bun', ['install'], { cwd: shop });
 		const mistakes = (...options: readonly string[]) =>
 			run('bunx', ['tsc', '--pretty', 'false', ...options], { cwd: shop }).then(
@@ -98,13 +102,15 @@ test('a project of its own installs the package, checks its types and those of t
 		await password.fill('lovelace');
 		await password.press('Enter');
 		await page.getByRole('button', { name: 'New product' }).first().click();
-		const form = page.getByRole('dialog', { name: 'New product' });
+		const form = page.getByRole('main');
 		await form.getByLabel('Name').fill('Enamel mug');
 		await form.getByLabel('Price in €').fill('12.50');
 		await form.getByRole('combobox', { name: 'State' }).click();
 		await page.getByRole('option', { name: 'On sale' }).click();
+		await form.getByRole('textbox', { name: 'About' }).pressSequentially('Blue, with a white rim');
 		await form.getByRole('button', { name: 'Create product' }).click();
-		await expect(page.getByRole('link', { name: 'Enamel mug' })).toBeVisible();
+		await page.getByRole('link', { name: 'Enamel mug' }).click();
+		await expect(form.getByText('Blue, with a white rim')).toBeVisible();
 	} finally {
 		for (const process of started) process.kill();
 		await rm(folder, { recursive: true, force: true });
