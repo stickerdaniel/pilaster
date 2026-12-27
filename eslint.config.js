@@ -18,6 +18,11 @@ const RULES = {
 	importNames: ['rowsFor'],
 	message: 'Ask the reader in reader.ts for rows, so that no rule of the person is left out.'
 };
+const SERVER = {
+	regex: '/(live|reader|server)\\.ts$',
+	allowTypeImports: true,
+	message: 'Only the server runs this file. The browser loads yours too, so load it with import().'
+};
 const guarded = (files, ...patterns) => ({
 	files: files.map((file) => `packages/source-domain/src/${file}.ts`),
 	rules: { '@typescript-eslint/no-restricted-imports': ['error', { patterns }] }
@@ -50,9 +55,10 @@ export default defineConfig(
 		}
 	},
 	{
-		...guarded(['**/*'], TABLES, RULES),
+		...guarded(['**/*'], TABLES, RULES, SERVER),
 		ignores: ['**/*.test.ts', '**/testing/**', '**/reader.ts']
 	},
-	guarded(['index', 'postgres'], RULES),
-	guarded(['references'], TABLES)
+	guarded(['index', 'postgres'], RULES, SERVER),
+	guarded(['references'], TABLES, SERVER),
+	guarded(['live', 'server'], TABLES, RULES)
 );

@@ -1,4 +1,6 @@
 import type * as Domain from '@alchemy.run/domain';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
 import {
 	fieldOf,
 	inputNamesOf,
@@ -28,7 +30,6 @@ import { actionsFor, withTexts, type Written } from './actions.ts';
 import type { Setup } from './aggregate.ts';
 import { unfitMistake } from './fit.ts';
 import { kindOf, type Actor } from './flat.ts';
-import { liveOf } from './live.ts';
 import { list, offersOf, originOf, referencesOf, type From, type Origin } from './origin.ts';
 import { queriesOf, viewsOf } from './reads.ts';
 import { RecordUnfit } from './refusals.ts';
@@ -283,6 +284,11 @@ export const resourceWith =
 				reads.available,
 				reads.choices
 			] as const,
-			layer: liveOf<NameIn<O>>(setup as never, listed, { ...views, reads, version })
+			layer: Layer.unwrap(
+				Effect.map(
+					Effect.promise(() => import('./server.ts')),
+					({ liveOf }) => liveOf<NameIn<O>>(setup as never, listed, { ...views, reads, version })
+				)
+			)
 		});
 	};
