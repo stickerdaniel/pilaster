@@ -229,6 +229,7 @@ for (const reloaded of [false, true])
 		await open(page, await start(few), { person: leaver?.id ?? '' });
 		await expect(page.locator('tbody a').first()).toHaveText(first?.code ?? '');
 		await walk(page, 60);
+		await sidebar(page, 'Bookings').click();
 		await editFromList(page, first?.code ?? '');
 		await sidebar(page, 'Bookings').click();
 		await page.getByLabel('Search bookings').fill('ashdown');
@@ -236,18 +237,21 @@ for (const reloaded of [false, true])
 		await expect(page.locator('tbody a').first()).toBeVisible();
 		expect(await left()).toContain(leaver?.name);
 
-		await page.evaluate((reloaded) => {
-			document.querySelector<HTMLElement>('a[href="/sign-out"]')?.click();
-			if (reloaded) location.reload();
-		}, reloaded);
+		await Promise.all([
+			reloaded && page.waitForEvent('load'),
+			page.evaluate((reloaded) => {
+				document.querySelector<HTMLElement>('a[href="/sign-out"]')?.click();
+				if (reloaded) location.reload();
+			}, reloaded)
+		]);
 		const signIn = page.getByRole('alertdialog', { name: 'Sign in' });
 		await expect(signIn).toBeVisible();
-		await expect(page).toHaveURL(/\/bookings$/);
+		await expect(page).toHaveURL(({ pathname }) => pathname === '/');
 		expect(await left()).toEqual([]);
 		await signIn.getByRole('combobox', { name: 'Person' }).click();
 		await page.getByRole('option', { name: next?.name ?? '' }).click();
 		await button(page, `Sign in as ${next?.name}`).click();
-		await expect(heading(page)).toHaveText('Bookings', { timeout: 2000 });
+		await expect(heading(page)).toHaveText('Dashboard', { timeout: 2000 });
 		await expect(signIn).toHaveCount(0);
 
 		const length = await page.evaluate(() => history.length);

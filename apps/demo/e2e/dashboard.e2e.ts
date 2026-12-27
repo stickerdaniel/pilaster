@@ -36,6 +36,7 @@ const card = (page: Page, name: string) =>
 		.filter({ has: link(page, name) });
 const numberOn = async (page: Page, name: string) => {
 	await expect(page.locator('main [aria-busy]')).toHaveCount(0);
+	await expect(card(page, name)).toContainText(/\d/);
 	const text = await card(page, name).innerText();
 	return Number(/[\d,]+/.exec(text)?.[0].replaceAll(',', ''));
 };
