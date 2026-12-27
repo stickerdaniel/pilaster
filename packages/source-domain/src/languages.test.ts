@@ -96,7 +96,7 @@ test('a rule that closes a text closes it for the update and for an own command'
 		})
 	));
 
-test('a person who may not read a record gets back the language they changed and no other', () =>
+test('a person who may not read a record gets none of its languages back', () =>
 	run(
 		Effect.gen(function* () {
 			const { ada, pia } = yield* signs();
@@ -106,7 +106,7 @@ test('a person who may not read a record gets back the language they changed and
 				revision: 1,
 				changes: { title: { fr: 'Scie' } }
 			});
-			expect(reply).toEqual({ record: { id: 'saw', title: { fr: 'Scie' }, revision: 2 } });
+			expect(reply).toEqual({ record: { id: 'saw', revision: 2 } });
 		})
 	));
 

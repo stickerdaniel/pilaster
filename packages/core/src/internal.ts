@@ -85,7 +85,6 @@ export {
 	mergedInto,
 	pathsOf,
 	shownIn,
-	gathered,
 	inLanguage,
 	withMark,
 	ownerOf,

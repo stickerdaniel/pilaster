@@ -397,10 +397,9 @@ test('a new record takes the default of a field that is closed for its author', 
 		Effect.gen(function* () {
 			const { ada, gil } = yield* planned();
 			const { stage, ...mine } = { ...plan, name: 'Green plan' };
-			const { commits: atLeast, reply } = yield* gil.client.CreatePlan({ id: 'P-3', ...mine });
+			const { commits: atLeast } = yield* gil.client.CreatePlan({ id: 'P-3', ...mine });
 			const found = yield* ada.client.PlanDetails({ id: 'P-3' }, { atLeast });
 			expect(found?.record.stage).toBe('draft');
-			expect(reply.record).toEqual({ id: 'P-3', ...mine, revision: 1, archived: false });
 			for (const sent of [stage, 'draft'] as const)
 				expect(yield* tagOf(gil.client.CreatePlan({ id: 'P-4', ...mine, stage: sent }))).toBe(
 					'FieldClosed'
@@ -546,14 +545,15 @@ test('an own command takes no value for a hidden field and does not tell whether
 		})
 	));
 
-test('the answer to a create holds what the server filled in, except for a field that may be hidden', () =>
+test('the answer to a create or a change holds none of the values', () =>
 	run(
 		Effect.gen(function* () {
 			const { ada } = yield* stocked();
-			const { note, price, ...given } = tool;
-			const { reply } = yield* ada.client.CreateTool({ id: 'new', ...given });
-			expect(reply.record).toEqual({ id: 'new', ...given, note, revision: 1, archived: false });
-			expect(price).not.toBeNull();
+			const created = yield* ada.client.CreateTool({ id: 'new', ...tool });
+			expect(created.reply).toEqual({ record: { id: 'new', revision: 1 } });
+			const changes = { note: 'sharp' };
+			const changed = yield* ada.client.UpdateTool({ id: 'new', revision: 1, changes });
+			expect(changed.reply).toEqual({ record: { id: 'new', revision: 2 } });
 		})
 	));
 
@@ -648,7 +648,9 @@ test('a reference that may stay empty is accepted empty and refused with a wrong
 			const change = (brandId: string | null) =>
 				client.UpdatePlan({ id: 'P-2', revision: 1, changes: { brandId } });
 			expect(yield* tagOf(change('nowhere'))).toBe('ReferenceRefused');
-			expect((yield* change(null)).reply.record).toMatchObject({ brandId: null });
+			const { commits: atLeast } = yield* change(null);
+			const found = yield* client.PlanDetails({ id: 'P-2' }, { atLeast });
+			expect(found?.record).toMatchObject({ brandId: null });
 		})
 	));
 
@@ -657,8 +659,9 @@ test('a reference that a create leaves out is the default of its schema, and one
 		Effect.gen(function* () {
 			const { ada } = yield* stocked();
 			yield* ada.client.ArchiveShelf({ id: 'open' });
-			const { reply } = yield* ada.client.CreateCrate({ id: 'first' });
-			expect(reply.record).toMatchObject({ shelfId: 'open' });
+			const { commits: atLeast } = yield* ada.client.CreateCrate({ id: 'first' });
+			const found = yield* ada.client.CrateDetails({ id: 'first' }, { atLeast });
+			expect(found?.record).toMatchObject({ shelfId: 'open' });
 			const sent = ada.client.CreateCrate({ id: 'next', shelfId: 'open' });
 			expect(yield* Effect.flip(sent)).toMatchObject({
 				_tag: 'ReferenceRefused',
@@ -724,7 +727,7 @@ test('of two changes of one field the second is refused with the first, other fi
 			});
 			yield* change(bo, 1, { price: 50 });
 			const { reply } = yield* change(bo, 3, { price: 30 });
-			expect(reply).toEqual({ record: { id: 'drill', price: 30, revision: 4 } });
+			expect(reply).toEqual({ record: { id: 'drill', revision: 4 } });
 			const { record, history } = Option.getOrThrow(yield* ada.tools.get('drill'));
 			expect(record).toMatchObject({ price: 30, note: 'sharp', name: 'Drill', revision: 4 });
 			expect(history.map(({ title, person, changes }) => [title, person, changes])).toEqual([
@@ -1251,9 +1254,7 @@ test('a field with a default keeps its value when a change leaves it out', () =>
 				revision: 1,
 				changes: { name: 'Red draft' }
 			});
-			const { reply } = receipt;
 			yield* ada.client.PlanDetails({ id: 'P-1' }, { atLeast: receipt.commits });
-			expect(reply).toEqual({ record: { id: 'P-1', name: 'Red draft', revision: 2 } });
 			const { record, history } = Option.getOrThrow(yield* ada.plans.get('P-1'));
 			expect(record.stage).toBe('final');
 			expect(history[0]?.changes).toEqual([

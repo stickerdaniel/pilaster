@@ -205,7 +205,7 @@ export interface AnyAction {
 	readonly sets: object;
 	readonly removes: boolean;
 	readonly archives: boolean;
-	readonly saves: ((reply: never) => { readonly id: string } | null) | undefined;
+	readonly saves: ((reply: never, sent: never) => { readonly id: string } | null) | undefined;
 	readonly done: string | undefined;
 	readonly tells: ((reply: never) => string) | undefined;
 	readonly answer: ((reply: never, key: never) => AnswerShown) | undefined;

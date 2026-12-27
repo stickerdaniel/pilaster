@@ -59,3 +59,23 @@ test('a person sorts the locations by floor, creates one and moves it to another
 		const { name: moved } = set.locations.find(({ id }) => id === L5.locationId) ?? {};
 		expect(cells(session)).toContain(`${moved}${L5.floor}`);
 	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('a person sees the floor that they saved while the list still waits for its answer', () =>
+	Effect.gen(function* () {
+		const { url } = yield* startDemo({ ...set, bookings: set.bookings.slice(0, 8) });
+		const session = yield* visit(url, { url: '/locations' });
+		yield* session.answered;
+		const id = L1.locationIds[0];
+		const { name: moved } = set.locations.find((location) => location.id === id) ?? {};
+		yield* session.follow(`/locations/${id}/edit`);
+		yield* session.answered;
+		yield* session.type(floor, 'Attic');
+		const late = yield* session.delayNext('LocationPage');
+		yield* session.click(button('Save'));
+		yield* session.until(late.caught);
+		yield* session.expect(surface).toBeAbsent();
+		expect(cells(session)[0]).toBe(`${moved}Attic`);
+		yield* late.release;
+		yield* session.answered;
+		expect(cells(session)[0]).toBe(`${moved}Attic`);
+	}).pipe(Effect.scoped, Effect.runPromise));
