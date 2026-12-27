@@ -1,0 +1,374 @@
+import type * as Context from 'effect/Context';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import { identity } from 'effect/Function';
+import * as Layer from 'effect/Layer';
+import * as References from 'effect/References';
+import * as Scope from 'effect/Scope';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import type { RecordSchema } from '#repo/core/internal';
+import { listedOf } from './origin.ts';
+import { readerOf, type Log } from './reader.ts';
+import { RecordStore, type Table } from './store.ts';
+import { startPostgres } from './testing/postgres.ts';
+import {
+	guardsLive,
+	holds,
+	KeyCut,
+	KeyMelted,
+	KeyRing,
+	Keys,
+	Labels,
+	MaySeeShelves,
+	openWorkshop,
+	People,
+	planRule,
+	Tools
+} from './testing/workshop.ts';
+
+const scope = Scope.makeUnsafe();
+const run = <A, E>(effect: Effect.Effect<A, E, Scope.Scope>) =>
+	Effect.runPromise(Effect.provideService(effect, Scope.Scope, scope));
+
+let postgres: Effect.Success<typeof startPostgres>;
+beforeAll(async () => {
+	postgres = await run(startPostgres);
+}, 120_000);
+afterAll(() => run(Scope.close(scope, Exit.void)));
+
+const STORES = {
+	memory: Effect.succeed(RecordStore.layerMemory),
+	Postgres: Effect.suspend(() => Effect.map(postgres.emptyDatabase, ({ store }) => store))
+};
+
+const everything = { search: '', filters: {} } as const;
+const byName = { ...everything, sort: { by: 'name', descending: false }, take: 25 } as const;
+const tool = {
+	shelfId: 'open',
+	price: 40,
+	supplier: 'Hartwell',
+	note: null,
+	secret: false
+};
+const row = (id: string) => ({ id, name: id, ...tool, revision: 1, archived: false });
+const { ada, gil, kim, pia } = People;
+
+interface Shown {
+	readonly schema: RecordSchema;
+	readonly resourceName: string;
+	readonly views: readonly [unknown, unknown];
+}
+
+type Services = Effect.Success<ReturnType<typeof openWorkshop>>['context'];
+
+const openReader = (context: Services, { schema, resourceName, views: [log] }: Shown) =>
+	Effect.provide(
+		readerOf({ holds }, listedOf(schema, resourceName), log as Log<'Tool'>),
+		context as Context.Context<Effect.Services<ReturnType<typeof readerOf<'Tool'>>>>
+	);
+
+const openRows = (context: Services, { schema, resourceName }: Shown) =>
+	Effect.provide(
+		Effect.flatMap(RecordStore, ({ table }) => table(listedOf(schema, resourceName).shape)),
+		context
+	) as Effect.Effect<Pick<Table<object>, 'write'>>;
+
+const idsOf = (rows: ReadonlyArray<{ readonly record: { readonly id: string } }>) =>
+	rows.map(({ record }) => record.id);
+
+const failureOf = <A, E, R>(call: Effect.Effect<A, E, R>) => Effect.flip(Effect.asVoid(call));
+
+describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (kind) => {
+	const opened = Effect.gen(function* () {
+		const { context, as } = yield* openWorkshop(yield* STORES[kind]);
+		const { client } = yield* as('ada');
+		yield* client.CreateShelf({ id: 'open', name: 'Wall', locked: false });
+		yield* client.CreateTool({ id: 'drill', name: 'Drill', ...tool });
+		yield* client.CreateTool({ id: 'saw', name: 'Saw', ...tool, price: 60 });
+		yield* client.CreateTool({ id: 'laser', name: 'Laser', ...tool, secret: true });
+		yield* client.CreateTool({ id: 'axe', name: 'Axe', ...tool });
+		const { commits: atLeast } = yield* client.ArchiveTool({ id: 'axe' });
+		yield* client.ToolCount(everything, { atLeast });
+		yield* client.ToolDetails({ id: 'axe' }, { atLeast });
+		return { context, as, client };
+	});
+
+	test('a rule, the archive and a hidden field narrow each answer for this person', () =>
+		run(
+			Effect.gen(function* () {
+				const { as, client } = yield* opened;
+				const guest = (yield* as('gil')).client;
+				const listed = (client: typeof guest, filters: object = {}) =>
+					Effect.map(client.ToolPage({ ...byName, filters, after: null }), ({ entries }) =>
+						idsOf(entries as never)
+					);
+				expect(yield* listed(client)).toEqual(['drill', 'laser', 'saw']);
+				expect(yield* listed(guest)).toEqual(['drill', 'saw']);
+				expect(yield* listed(guest, { archived: true })).toEqual(['axe']);
+				expect(yield* guest.ToolTally({ ...everything, by: 'shelfId' })).toMatchObject({
+					count: 2,
+					parts: [{ value: 'open', label: 'Wall', count: 2 }]
+				});
+				const ofHartwell = { ...byName, filters: { supplier: 'Hartwell' } };
+				const byPrice = { ...byName, sort: { by: 'price', descending: true } } as const;
+				for (const [field, call] of [
+					['supplier', guest.ToolPage({ ...ofHartwell, after: null })],
+					['supplier', guest.ToolCount({ search: '', filters: ofHartwell.filters })],
+					['price', guest.ToolPage({ ...byPrice, after: null })],
+					['price', guest.ToolLastPage(byPrice)],
+					['supplier', guest.ToolTally({ ...everything, by: 'supplier' })]
+				] as const)
+					expect(yield* failureOf<unknown, unknown, never>(call)).toMatchObject({
+						_tag: 'FieldUnseen',
+						field
+					});
+			})
+		));
+
+	test('a rule over a field that the record lacks opens no row, and its opposite each one', () =>
+		run(
+			Effect.gen(function* () {
+				const { client } = yield* opened;
+				const rule = planRule.current;
+				yield* Effect.addFinalizer(() => Effect.sync(() => (planRule.current = rule)));
+				const { commits: atLeast } = yield* client.CreatePlan({
+					id: 'P-1',
+					name: 'Plan',
+					team: 'red',
+					brandId: null,
+					stage: 'final',
+					budget: 71,
+					code: 'heron'
+				});
+				const counted = (current: object) => {
+					planRule.current = () => current;
+					return client.PlanCount(everything, { atLeast });
+				};
+				expect(yield* counted({})).toBe(1);
+				expect(yield* counted({ nowhere: 'red' })).toBe(0);
+				expect(yield* counted({ NOT: { nowhere: 'red' } })).toBe(1);
+			}).pipe(Effect.scoped)
+		));
+
+	test('the rows after an id come once each, while others are added and removed', () =>
+		run(
+			Effect.gen(function* () {
+				const { context } = yield* opened;
+				const reader = yield* openReader(context, Tools);
+				const table = yield* openRows(context, Tools);
+				const write = (id: string, seq: number, row: object | null) => ({
+					id,
+					row,
+					stream: `Tool/${id}`,
+					seq
+				});
+				const idAt = (index: number) =>
+					`${index % 2 === 0 ? 'T' : 't'}${String(index).padStart(4, '0')}`;
+				const stay = Array.from({ length: 2500 }, (_, index) => idAt(index));
+				const leave = stay.slice(0, 500).map((id) => `${id}-leaves`);
+				yield* table.write([...stay, ...leave].map((id) => write(id, 1, row(id))));
+
+				const seen: string[] = [];
+				let last: string | null = null;
+				for (let round = 0; round < 20; round += 1) {
+					const rows: ReadonlyArray<{ readonly record: { readonly id: string } }> =
+						yield* reader.after(gil, { ...everything, id: last, take: 300 });
+					seen.push(...idsOf(rows));
+					if (rows.length < 300) break;
+					const newest = seen.at(-1) ?? '';
+					last = newest;
+					const added = [`a-${round}`, `${newest}-added`, `z-${round}`];
+					yield* table.write([
+						...added.map((id) => write(id, 1, row(id))),
+						...[newest, ...leave.slice(round * 50, round * 50 + 50)].map((id) => write(id, 2, null))
+					]);
+				}
+				expect(new Set(seen).size).toBe(seen.length);
+				expect(seen.filter((id) => stay.includes(id)).toSorted()).toEqual(stay.toSorted());
+				expect(seen).toContain('drill');
+				expect(seen).not.toContain('laser');
+				expect(seen).not.toContain('axe');
+			})
+		));
+
+	test('the rows after an id follow the search and the filters, and refuse a field out of sight', () =>
+		run(
+			Effect.gen(function* () {
+				const reader = yield* openReader((yield* opened).context, Tools);
+				const from = { id: null, take: 25 };
+				const found = (asked: object) =>
+					Effect.map(reader.after(ada, { ...everything, ...from, ...asked }), idsOf);
+				expect(yield* found({})).toEqual(['drill', 'laser', 'saw']);
+				expect(yield* found({ id: 'drill', take: 1 })).toEqual(['laser']);
+				expect(yield* found({ search: 'wall', id: 'laser' })).toEqual(['saw']);
+				expect(yield* found({ filters: { archived: true } })).toEqual(['axe']);
+				for (const [filters, field] of [
+					[{ supplier: 'Hartwell' }, 'supplier'],
+					[{ OR: [{ supplier: 'Hartwell' }] }, 'OR'],
+					[{ nowhere: 1 }, 'nowhere']
+				] as const)
+					for (const call of [
+						reader.after(gil, { search: '', filters, ...from }),
+						reader.count(gil, { search: '', filters }),
+						reader.tally(gil, { search: '', filters, by: null }),
+						reader.page(gil, { ...byName, filters, after: null })
+					])
+						expect(yield* failureOf<unknown, unknown, never>(call)).toMatchObject({
+							_tag: 'FieldUnseen',
+							field
+						});
+			})
+		));
+
+	test('known ids give their rows, also when the table lacks them, and nothing for one out of sight', () =>
+		run(
+			Effect.gen(function* () {
+				const { context } = yield* opened;
+				const reader = yield* openReader(context, Tools);
+				const table = yield* openRows(context, Tools);
+				const ids = ['saw', 'laser', 'nowhere', 'axe', 'saw', 'drill'];
+				const shown = ['saw', 'axe', 'drill'];
+				const complete = yield* reader.known(gil, { ids });
+				expect(idsOf(complete)).toEqual(shown);
+				yield* table.write(
+					['saw', 'laser', 'axe'].map((id) => ({ id, row: null, stream: 'emptied', seq: 1 }))
+				);
+				expect(yield* reader.count(ada, everything)).toBe(1);
+				const lacking = yield* reader.known(gil, { ids });
+				expect(lacking.map(({ record }) => record)).toEqual(complete.map(({ record }) => record));
+				expect(lacking.map(({ labels }) => labels)).toEqual(shown.map(() => ({ shelfId: 'Wall' })));
+				expect(idsOf(yield* reader.known(ada, { ids }))).toEqual(['saw', 'laser', 'axe', 'drill']);
+			})
+		));
+
+	test('a row that the table holds out of sight is not looked up in the older history', () =>
+		run(
+			Effect.gen(function* () {
+				const { context } = yield* opened;
+				const reader = yield* openReader(context, Tools);
+				const table = yield* openRows(context, Tools);
+				yield* table.write([
+					{ id: 'saw', row: { ...row('saw'), secret: true }, stream: 'Tool/saw', seq: 9 }
+				]);
+				expect(yield* reader.known(gil, { ids: ['saw'] })).toEqual([]);
+			})
+		));
+
+	test('a record that was removed is no known row', () =>
+		run(
+			Effect.gen(function* () {
+				const { context, as } = yield* opened;
+				const by = { id: 'ada', name: 'Ada' };
+				const made = { id: 'old', label: 'Old gate', spare: false };
+				const front = { id: 'front', label: 'Front door', spare: false };
+				yield* Effect.flatMap(KeyRing, (ring) =>
+					ring.import(
+						'ring',
+						[
+							new KeyCut({ made, by }),
+							new KeyCut({ made: front, by }),
+							new KeyMelted({ made, by })
+						],
+						{ commandId: 'seed' }
+					)
+				).pipe(Effect.provide(context));
+				const { keys } = yield* as('ada');
+				yield* keys.get('old').pipe(
+					Effect.delay('5 millis'),
+					Effect.repeat({
+						until: (key) => key._tag === 'Some' && key.value.removed
+					}),
+					Effect.timeout('5 seconds')
+				);
+				const reader = yield* openReader(context, Keys);
+				expect(idsOf(yield* reader.known(ada, { ids: ['old', 'front'] }))).toEqual(['front']);
+			})
+		));
+
+	test('the right to the list alone gives a number, and each answer with a value needs both rights', () =>
+		run(
+			Effect.gen(function* () {
+				const { context, client } = yield* opened;
+				const { commits: atLeast } = yield* client.CreateLabel({ id: 'l', name: 'urgent' });
+				yield* client.LabelCount(everything, { atLeast });
+				const reader = yield* openReader(context, Labels);
+				const listing = { ...everything, sort: { by: 'id', descending: false }, take: 25 };
+				const withValues = (person: typeof ada | typeof pia | typeof kim) => [
+					reader.page(person, { ...listing, after: null }),
+					reader.lastPage(person, listing),
+					reader.tally(person, { ...everything, by: null }),
+					reader.after(person, { ...everything, id: null, take: 25 }),
+					reader.known(person, { ids: ['l'] }),
+					reader.known(person, { ids: ['nowhere'] }),
+					reader.record(person, { id: 'l' }),
+					reader.choices(person, { field: 'id', search: '' })
+				];
+				expect(yield* reader.count(pia, everything)).toBe(1);
+				expect(yield* reader.count(ada, everything)).toBe(1);
+				expect(idsOf(yield* reader.known(ada, { ids: ['l'] }))).toEqual(['l']);
+				for (const person of [pia, kim])
+					for (const call of withValues(person))
+						expect(yield* failureOf<unknown, unknown, never>(call)).toMatchObject({
+							_tag: 'RightMissing',
+							resource: 'Labels'
+						});
+				expect(yield* failureOf(reader.count(kim, everything))).toMatchObject({
+					_tag: 'RightMissing'
+				});
+			})
+		));
+
+	test('a person whom the middleware lets through and holds refuses gets no answer with a value', () =>
+		run(
+			Effect.gen(function* () {
+				const { as } = yield* openWorkshop(
+					yield* STORES[kind],
+					Layer.merge(guardsLive, Layer.succeed(MaySeeShelves, identity))
+				);
+				const { client } = yield* as('ada');
+				const { commits: atLeast } = yield* client.CreateLabel({ id: 'l', name: 'urgent' });
+				const visitor = (yield* as('pia')).client;
+				expect(yield* visitor.LabelCount(everything, { atLeast })).toBe(1);
+				const listing = {
+					...everything,
+					sort: { by: 'id', descending: false },
+					take: 25,
+					after: null
+				} as const;
+				expect((yield* client.LabelPage(listing)).entries).toHaveLength(1);
+				for (const call of [visitor.LabelPage(listing), visitor.LabelDetails({ id: 'l' })])
+					expect(
+						Exit.isFailure(yield* Effect.exit(Effect.asVoid<unknown, unknown, never>(call)))
+					).toBe(true);
+			}).pipe(Effect.provideService(References.MinimumLogLevel, 'None'))
+		));
+
+	test('a row by its id and a row after an id hold no value that is hidden from the person', () =>
+		run(
+			Effect.gen(function* () {
+				const { context } = yield* opened;
+				const reader = yield* openReader(context, Tools);
+				const table = yield* openRows(context, Tools);
+				yield* table.write([{ id: 'drill', row: null, stream: 'emptied', seq: 1 }]);
+				const rowsFor = (person: typeof ada | typeof gil) =>
+					Effect.map(
+						Effect.all([
+							reader.known(person, { ids: ['drill', 'saw'] }),
+							reader.after(person, { ...everything, id: null, take: 25 })
+						]),
+						(rows) => rows.flat()
+					);
+				const hidden = yield* rowsFor(gil);
+				expect(idsOf(hidden)).toEqual(['drill', 'saw', 'saw']);
+				for (const { record, withheld } of hidden) {
+					expect(Object.keys(record)).not.toContain('price');
+					expect(withheld).toEqual(['price', 'supplier']);
+				}
+				expect(JSON.stringify(hidden)).not.toContain('Hartwell');
+				expect((yield* rowsFor(ada))[0]?.record).toMatchObject({
+					price: 40,
+					supplier: 'Hartwell'
+				});
+			})
+		));
+});

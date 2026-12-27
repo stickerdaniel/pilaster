@@ -174,7 +174,7 @@ export interface Reference {
 	readonly target: Listed;
 }
 
-const listedOf = (relation: RecordSchema, field: string) =>
+export const listedOf = (relation: RecordSchema, field: string) =>
 	listed.get(relation) ??
 	refuse(
 		`${field} refers to a schema that no resource made with Records.Resource shows. Make a resource for it, and refer to the schema of its aggregate`

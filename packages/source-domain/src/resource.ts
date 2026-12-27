@@ -283,6 +283,6 @@ export const resourceWith =
 				reads.available,
 				reads.choices
 			] as const,
-			layer: liveOf<NameIn<O>>(setup as never, listed, { ...views, reads, version }, resource)
+			layer: liveOf<NameIn<O>>(setup as never, listed, { ...views, reads, version })
 		});
 	};

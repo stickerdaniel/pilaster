@@ -6,6 +6,23 @@ import ts from 'typescript-eslint';
 const sources = { files: ['{apps,packages}/*/src/**'] };
 const production = { ...sources, allow: ['**/*.test.ts', 'apps/demo/src/main.ts'] };
 
+const TABLES = {
+	regex: '(/(store|index)\\.ts|/source-domain)$',
+	importNames: ['openTable', 'RecordStore'],
+	allowTypeImports: true,
+	message:
+		'Ask the reader in reader.ts for rows. It applies the rights and the rules of the person.'
+};
+const RULES = {
+	regex: '/sight\\.ts$',
+	importNames: ['rowsFor'],
+	message: 'Ask the reader in reader.ts for rows, so that no rule of the person is left out.'
+};
+const guarded = (files, ...patterns) => ({
+	files: files.map((file) => `packages/source-domain/src/${file}.ts`),
+	rules: { '@typescript-eslint/no-restricted-imports': ['error', { patterns }] }
+});
+
 export default defineConfig(
 	{ ignores: ['**/scratch/**', '**/dist/**', '**/.alchemy/**'] },
 	js.configs.recommended,
@@ -31,5 +48,11 @@ export default defineConfig(
 				{ files: ['packages/core/src/**'], allow: ['**/*.test.ts'] }
 			]
 		}
-	}
+	},
+	{
+		...guarded(['**/*'], TABLES, RULES),
+		ignores: ['**/*.test.ts', '**/testing/**', '**/reader.ts']
+	},
+	guarded(['index', 'postgres'], RULES),
+	guarded(['references'], TABLES)
 );

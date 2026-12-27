@@ -1,0 +1,408 @@
+import type * as Domain from '@alchemy.run/domain';
+import type { Host, ViewKey } from '@alchemy.run/domain/View';
+import * as Clock from 'effect/Clock';
+import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
+import {
+	availableOn,
+	filterableIn,
+	hiddenIn,
+	inputsOf,
+	isPeriod,
+	labelIn,
+	lengthOf,
+	mayHide,
+	mayRead,
+	rangeOf,
+	spread,
+	textsOf,
+	wordsOf,
+	type AnyResource,
+	type When
+} from '#repo/core/internal';
+import type { Setup } from './aggregate.ts';
+import { historyOf } from './history.ts';
+import { offersOf, referencesOf, type AnyEvent, type Listed } from './origin.ts';
+import { positionOf, print, type Cell } from './paging.ts';
+import { offeredTo } from './references.ts';
+import { FieldUnseen } from './refusals.ts';
+import {
+	isInSight,
+	lockedFor,
+	rowsFor,
+	seenPartOf,
+	withheldFrom,
+	type AnyRecord,
+	type AnySighted,
+	type Where
+} from './sight.ts';
+import { openTable, type Order, type RecordStore, type Selection, type Table } from './store.ts';
+import { tallyOf } from './tally.ts';
+
+export type Person = { readonly id: string; readonly name: string };
+type Rows = Table<AnyRecord>;
+export type Log<N extends string> = Effect.Effect<
+	Host<AnyRecord, typeof Schema.String, AnyEvent>,
+	never,
+	ViewKey<`${N}Log`>
+>;
+
+interface Filtered {
+	readonly search: string;
+	readonly filters: Readonly<Record<string, unknown>>;
+}
+
+interface Sorted extends Filtered {
+	readonly sort: Order;
+	readonly take: number;
+}
+
+export class RightMissing extends Schema.TaggedError<RightMissing>()('RightMissing', {
+	resource: Schema.String
+}) {
+	override get message() {
+		return `A person without the right to read ${this.resource} asked for its rows. Let holds and the middleware of the right give the same answer.`;
+	}
+}
+
+const FIRST_CHOICES = 50;
+const LOOKUPS_AT_ONCE = 10;
+const BY_ID: Order = { by: 'id', descending: false };
+
+const isGiven = (value: unknown) => value !== null && value !== undefined;
+
+const termIn = (search: string) => search.trim().toLowerCase();
+
+const textOf = (record: AnyRecord, field: string) => String(record[field] ?? '');
+
+const titleIn = ({ origin, title }: Listed, record: AnyRecord) => {
+	const languages = textsOf(origin.sighted.schema.fields[title]);
+	return languages.length > 0 ? labelIn(languages, record[title]) : textOf(record, title);
+};
+
+const byTitle = (title: string, term: string): Pick<Selection<AnyRecord>, 'search'> =>
+	term === '' ? {} : { search: { term, fields: [title], refers: {} } };
+
+const openRows = ({ shape }: Listed) =>
+	openTable(shape) as unknown as Effect.Effect<Rows, never, RecordStore>;
+
+export const writerOf = (listed: Listed) =>
+	Effect.map(
+		openRows(listed),
+		(table) =>
+			(
+				batch: ReadonlyArray<{
+					readonly event: AnyEvent;
+					readonly envelope: Domain.Aggregate.Envelope;
+				}>
+			) =>
+				table.write(
+					batch.map(({ event, envelope: { stream, seq } }) => {
+						const record = listed.origin.recordOf(event);
+						const row = listed.origin.removedBy.includes(event._tag) ? null : record;
+						return { id: record.id, row, stream, seq };
+					})
+				)
+	);
+
+export const readerOf = <N extends string>(
+	{ holds }: Pick<Setup<never, never>, 'holds'>,
+	listed: Listed,
+	log: Log<N>
+) => {
+	const { origin, resourceName } = listed;
+	const { recordOf } = origin;
+	const { aggregateName } = origin.aggregate;
+	const resource = listed.resource();
+	const sighted: AnySighted = {
+		schema: origin.sighted.schema,
+		sees: origin.sighted.sees,
+		get access() {
+			return resource.access;
+		}
+	};
+	const filterable = filterableIn(resource);
+	const isOpen = ({ resource }: Listed, person: Person) =>
+		holds(person as never)(resource().right.record);
+	const isNamed = (target: Listed, person: Person) =>
+		isOpen(target, person) && !mayHide(target.resource(), person)(target.title);
+	const withRight =
+		<Input, A, E, R>(
+			read: keyof AnyResource['reads'],
+			answer: (asker: Person, input: Input) => Effect.Effect<A, E, R>
+		) =>
+		(asker: Person, input: Input): Effect.Effect<A, E | RightMissing, R> =>
+			mayRead(resource, read, holds(asker as never))
+				? answer(asker, input)
+				: Effect.fail(new RightMissing({ resource: resourceName }));
+
+	return Effect.gen(function* () {
+		const compared = resource.update
+			? inputsOf(resource.update, sighted.schema).flatMap(({ id }) =>
+					id in sighted.schema.fields ? [id] : []
+				)
+			: [];
+		const own = yield* openRows(listed);
+		const history = yield* log;
+		const offers = yield* Effect.forEach(offersOf(listed), ({ field, target }) =>
+			Effect.map(openRows(target), (table) => ({ field, target, table }))
+		);
+		const shown = referencesOf(listed).map(({ field }) => field);
+		const references = offers.filter(({ field }) => shown.includes(field));
+
+		const namesIn = Effect.fn(function* (person: Person, field: string, ids: readonly string[]) {
+			const reference = references.find((each) => each.field === field);
+			if (!reference || !isNamed(reference.target, person)) return new Map<string, string>();
+			const { target, table } = reference;
+			const found = yield* table.all({
+				where: {
+					AND: [rowsFor(target.origin.sighted, person), { id: { in: [...new Set(ids)] } }]
+				}
+			});
+			return new Map(found.map((record) => [record.id, titleIn(target, record)]));
+		});
+
+		const namesFor = Effect.fn(function* (person: Person, records: readonly AnyRecord[]) {
+			const names = new Map(
+				yield* Effect.forEach(references, ({ field }) =>
+					Effect.map(
+						namesIn(
+							person,
+							field,
+							records.map((record) => textOf(record, field))
+						),
+						(found) => [field, found] as const
+					)
+				)
+			);
+			return (record: AnyRecord, field: string) => names.get(field)?.get(textOf(record, field));
+		});
+
+		type NameOf = Effect.Success<ReturnType<typeof namesFor>>;
+
+		const rowFor = (person: Person, record: AnyRecord, nameOf: NameOf, now: number) => {
+			const withheld = withheldFrom(sighted, person, record);
+			return {
+				record: seenPartOf(sighted, person, record),
+				withheld,
+				locked: lockedFor(sighted, person, record),
+				labels: Object.fromEntries(
+					references.flatMap(({ field }) => {
+						const name = withheld.includes(field) ? undefined : nameOf(record, field);
+						return name === undefined ? [] : [[field, name]];
+					})
+				),
+				available: availableOn(resource, record as never, { holds: holds(person as never), now })
+			};
+		};
+
+		const refersTo = Effect.fn(function* (person: Person, term: string, fields: readonly string[]) {
+			const found = yield* Effect.forEach(
+				references.filter(({ field, target }) => fields.includes(field) && isNamed(target, person)),
+				({ field, target, table }) =>
+					Effect.map(
+						table.all({
+							where: rowsFor(target.origin.sighted, person),
+							...byTitle(target.title, term)
+						}),
+						(records) => [field, records.map(({ id }) => id)] as const
+					)
+			);
+			return Object.fromEntries(found);
+		});
+
+		const select = Effect.fn(function* (
+			person: Person,
+			{ search, filters }: Filtered,
+			sort?: Order,
+			ago = 0
+		) {
+			const asked = Object.entries(filters).filter(([, value]) => isGiven(value));
+			const field =
+				hiddenIn(resource, person, { search, filters, sort }) ??
+				asked.map(([name]) => name).find((name) => !filterable.includes(name));
+			if (field !== undefined) return yield* new FieldUnseen({ field });
+			const now = (yield* Clock.currentTimeMillis) - ago;
+			const given = Object.fromEntries(
+				asked.map(([field, value]) => [
+					field,
+					resource.filterAs[field] ? rangeOf(value as When, now) : value
+				])
+			);
+			const kept = origin.archives ? { archived: false } : {};
+			const where: Where = {
+				AND: [rowsFor(sighted, person), { ...kept, ...given } as Where]
+			};
+			const term = termIn(search);
+			if (term === '') return { where };
+			const searched = resource.search.filter((id) => !mayHide(resource, person)(id));
+			const refers = yield* refersTo(person, term, searched);
+			const fields = searched.filter((id) => !references.some(({ field }) => field === id));
+			return { where, search: { term, fields, refers } };
+		});
+
+		const rowsOf = Effect.fn(function* (asker: Person, records: readonly AnyRecord[]) {
+			const nameOf = yield* namesFor(asker, records);
+			const now = yield* Clock.currentTimeMillis;
+			return records.map((record) => rowFor(asker, record, nameOf, now));
+		});
+
+		const page = Effect.fn(function* (
+			asker: Person,
+			{ after, take, sort, ...filtered }: Sorted & { readonly after: string | null }
+		) {
+			const { entries, ...cursors } = yield* own.page(
+				yield* select(asker, filtered, sort),
+				sort,
+				after,
+				take
+			);
+			return { entries: yield* rowsOf(asker, entries), ...cursors };
+		});
+
+		const lastPage = Effect.fn(function* (asker: Person, { take, sort, ...filtered }: Sorted) {
+			return yield* own.lastCursor(yield* select(asker, filtered, sort), sort, take);
+		});
+
+		const after = Effect.fn(function* (
+			asker: Person,
+			{ id, take, ...filtered }: Filtered & { readonly id: string | null; readonly take: number }
+		) {
+			const from = id === null ? null : print(positionOf(id, id));
+			const { entries } = yield* Effect.catchTag(
+				own.page(yield* select(asker, filtered, BY_ID), BY_ID, from, take),
+				'CursorRefused',
+				Effect.die
+			);
+			return yield* rowsOf(asker, entries);
+		});
+
+		const latestOf = (id: string) =>
+			Effect.map(history.list(id, { order: 'desc', take: 1 }), ({ entries: [latest] }) =>
+				latest && !origin.removedBy.includes(latest.event._tag) ? recordOf(latest.event) : undefined
+			);
+
+		const known = Effect.fn(function* (
+			asker: Person,
+			{ ids }: { readonly ids: readonly string[] }
+		) {
+			const asked = [...new Set(ids)];
+			const where: Where = { id: { in: asked } };
+			const held = new Map((yield* own.all({ where })).map((record) => [record.id, record]));
+			const found = yield* Effect.forEach(
+				asked,
+				(id) => {
+					const record = held.get(id);
+					return record ? Effect.succeed(record) : latestOf(id);
+				},
+				{ concurrency: LOOKUPS_AT_ONCE }
+			);
+			return yield* rowsOf(
+				asker,
+				found.flatMap((record) => (record && isInSight(sighted, asker, record) ? [record] : []))
+			);
+		});
+
+		const count = Effect.fn(function* (asker: Person, filtered: Filtered) {
+			return yield* own.count(yield* select(asker, filtered));
+		});
+
+		const tally = Effect.fn(function* (
+			asker: Person,
+			{ by, ...filtered }: Filtered & { readonly by: string | null }
+		) {
+			if (by !== null && mayHide(resource, asker)(by)) return yield* new FieldUnseen({ field: by });
+			const selection = yield* select(asker, filtered);
+			const [period, ...others] = Object.values(filtered.filters).filter(isPeriod);
+			const before =
+				period && others.length === 0
+					? yield* select(asker, filtered, undefined, lengthOf(period))
+					: null;
+			const { parts, ...counted } = yield* tallyOf<AnyRecord>(own, { selection, before, by });
+			const ids = parts.map(({ value }) => String(value));
+			const names = yield* namesIn(asker, by ?? '', ids);
+			return {
+				...counted,
+				parts: parts.map((part) => ({ ...part, label: names.get(String(part.value)) ?? null }))
+			};
+		});
+
+		const edit = resource.update?.command as Domain.Command.Any | undefined;
+		const edits = edit?.events.map(({ tag }) => tag) ?? [];
+		const titleOf = ({ _tag }: AnyEvent) =>
+			edits.includes(_tag)
+				? null
+				: wordsOf(_tag.startsWith(aggregateName) ? _tag.slice(aggregateName.length) : _tag);
+
+		const record = Effect.fn(function* (asker: Person, { id }: { readonly id: string }) {
+			const { entries } = yield* history.list(id, { order: 'desc' });
+			const [latest] = entries;
+			if (!latest || !isInSight(sighted, asker, recordOf(latest.event))) return null;
+			const nameOf = yield* namesFor(
+				asker,
+				entries.map(({ event }) => recordOf(event))
+			);
+			const withheldNow = withheldFrom(sighted, asker, recordOf(latest.event));
+			const valuesOf = (event: AnyEvent) => {
+				const record = recordOf(event);
+				const withheld = [...withheldNow, ...withheldFrom(sighted, asker, record)];
+				const shown = compared.flatMap((field) =>
+					withheld.includes(field) ? [] : [[field, record[field] ?? null] as const]
+				);
+				return spread(sighted.schema.fields, Object.fromEntries(shown)) as Readonly<
+					Record<string, Cell>
+				>;
+			};
+			return {
+				...rowFor(asker, recordOf(latest.event), nameOf, yield* Clock.currentTimeMillis),
+				removed: origin.removedBy.includes(latest.event._tag),
+				history: historyOf(entries, {
+					sees: (event) => isInSight(sighted, asker, recordOf(event)),
+					valuesOf,
+					nameIn: (event, field) => nameOf(recordOf(event), field),
+					messageOf: origin.messageOf
+				}).map(({ event, ...entry }) => ({ ...entry, title: titleOf(event) }))
+			};
+		});
+
+		const choices = Effect.fn(function* (
+			asker: Person,
+			{ field, search }: { readonly field: string; readonly search: string }
+		) {
+			const reference = offers.find((each) => each.field === field);
+			if (!reference || mayHide(resource, asker)(field)) return yield* new FieldUnseen({ field });
+			const { target, table } = reference;
+			const named = isNamed(target, asker);
+			const term = termIn(search);
+			const { entries, next } = yield* Effect.orDie(
+				table.page(
+					{
+						where: offeredTo(holds, asker, target),
+						...byTitle(named ? target.title : 'id', term)
+					},
+					{ by: named ? target.title : 'id', descending: false },
+					null,
+					FIRST_CHOICES
+				)
+			);
+			return {
+				entries: entries.map((record) => ({
+					id: record.id,
+					label: (named && titleIn(target, record)) || record.id
+				})),
+				complete: term === '' && next === null
+			};
+		});
+
+		return {
+			page: withRight('list', page),
+			lastPage: withRight('lastPage', lastPage),
+			after: withRight('list', after),
+			known: withRight('list', known),
+			count: withRight('total', count),
+			tally: withRight('tally', tally),
+			record: withRight('record', record),
+			choices: withRight('choices', choices)
+		};
+	});
+};

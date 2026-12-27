@@ -119,3 +119,4 @@ The browser keeps the token of a session in its local storage until the person s
 - Write no check that compares a hidden field with one that the person may edit. The refusal tells whether their value is above or below the hidden one, so a few tries find it.
 - A command that you write by hand answers with what you put into `reply`. No rule removes hidden fields from it.
 - `holds` in the browser decides only what the page shows. The middleware on the server is the protection.
+- On the server, a list and a record ask `holds` as well. Use `holds` in the middleware, as `MayChangeLive` does, so that both give the same answer. A person who passes the middleware and is refused by `holds` gets an error, and no record.
