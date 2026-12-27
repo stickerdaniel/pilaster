@@ -5,42 +5,24 @@ import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import { Command, Head, Router, Subscription, UiSchema } from 'effect/ui';
 import { Html, HtmlHead } from 'effect/ui/html';
-import {
-	LayoutDashboardIcon,
-	Table2Icon,
-	Toaster,
-	ToastProvider,
-	type IconData
-} from '#repo/components/internal';
+import { Toaster, ToastProvider } from '#repo/components/internal';
 import type { AnyAction } from '#repo/core/internal';
 import { initialsOf } from '#repo/fields/internal';
 import { changesAfter } from '../action/changes.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 import { SignedInApp, SignOut } from '../session/gate.ts';
 import { Shell } from '../shell.ts';
-import { AvailableResult, FoundResult, type currentOf } from './current.ts';
+import { contentOf, PAGE_ITSELF, type ListOnPage } from './content.ts';
+import { AvailableResult, FoundResult } from './current.ts';
 import type { dashboardPageOf } from './dashboard-page.ts';
-import { AnyRow, surfaceTitle, type Board, type Entry, type Kit, type PageEvents } from './kit.ts';
-import type { listPageOf } from './list-page.ts';
+import type { Desk } from './desk.ts';
+import { AnyRow, surfaceTitle, type Board, type Kit } from './kit.ts';
+import { menuOf } from './menu.ts';
 import { navigationOf, opensForm, recordIn, resourceIn } from './navigation.ts';
-import type { recordFormOf } from './record-form.ts';
-import { KeepFolded, listId, listSection } from './record-lists.ts';
-import type { recordPageOf } from './record-page.ts';
+import { KeepFolded } from './record-lists.ts';
 import { routeTo, RouteValue, SIGN_OUT, spotOf, type AnyRoutes } from './routes.ts';
 import { applySaved, SavedChange } from './saved.ts';
-
-export interface Pages extends ReturnType<typeof listPageOf> {
-	readonly kit: Kit;
-	readonly Current: ReturnType<typeof currentOf>;
-	readonly RecordPage: ReturnType<typeof recordPageOf>;
-	readonly Form: ReturnType<typeof recordFormOf>;
-}
-
-export interface Desk {
-	readonly entry: Entry;
-	readonly icon: IconData | undefined;
-	readonly pages: () => Pages;
-}
+import { surfaces } from './surfaces.ts';
 
 export interface Account {
 	readonly name: string;
@@ -63,10 +45,6 @@ const RecordRead = Schema.Struct({
 	result: FoundResult
 });
 
-const PAGE_ITSELF = '';
-
-const NOTHING_ASKED = { open: false, turn: 0, action: null, row: null };
-
 const closed = (asked: typeof Asked.Type | null) => asked && { ...asked, open: false };
 
 export const appOf = (
@@ -84,6 +62,8 @@ export const appOf = (
 	const entries = new Map([...desks].map(([name, { entry }]) => [name, entry]));
 	const navigation = navigationOf(routes, entries, boards);
 	const { samePage, sameRoute } = navigation;
+	const menu = menuOf(navigation, desks);
+	const content = contentOf({ desks, routes, navigation, boardPage });
 	const titled = (page: string) => `${page} - ${title}`;
 	const pagesAt = (route: RouteValue) => desks.get(resourceIn(route) ?? '')?.pages();
 	const signOut = routes.print({ _tag: SIGN_OUT, params: {}, search: {} });
@@ -149,7 +129,7 @@ export const appOf = (
 	const availableOf = ({ available }: Pick<AppModel, 'available'>, resource: string | undefined) =>
 		available.find((read) => read.resource === resource) ?? null;
 
-	const listsOn = (page: RouteValue, person: string) => {
+	const listsOn = (page: RouteValue, person: string): readonly ListOnPage[] => {
 		const shown = recordIn(page);
 		const lists = shown ? (entries.get(shown.resource)?.lists(person) ?? []) : [];
 		return lists.map((list) => ({ ...list, kept: `${shown?.resource}.${list.name}` }));
@@ -502,93 +482,9 @@ export const appOf = (
 			const listed = listsOn(page, person);
 			const isDocked = (resource: string) => docks && resource === spot.resource;
 
-			const about = (resource: string, opener: string) => ({
-				saved: model.saved.filter((change) => change.resource === resource),
-				landings: landings[opener] ?? 0,
-				person
-			});
-			const onEmit = (
-				resource: string,
-				opener = PAGE_ITSELF,
-				search: RouteValue['search'] = {}
-			) => ({
-				Asked: ({ action, row }: Extract<PageEvents, { readonly _tag: 'Asked' }>) =>
-					AppMessage.AskedForAction({ resource, action, row, opener }),
-				OpenedForm: ({ id }: Extract<PageEvents, { readonly _tag: 'OpenedForm' }>) =>
-					AppMessage.OpenedForm({
-						route:
-							id === null
-								? routeTo(resource, 'new', { search })
-								: routeTo(resource, 'edit', { id }),
-						opener
-					})
-			});
-
-			const listsIn = (id: string) =>
-				listed.flatMap(({ name, resource, through, kept }) => {
-					const { resourceName } = resource;
-					const other = desks.get(resourceName)?.pages();
-					if (!other) return [];
-					const { kit, RecordList, widthFor } = other;
-					const isAlone = listed.filter((list) => list.resource === resource).length === 1;
-					return [
-						{
-							name,
-							title: isAlone
-								? kit.title
-								: `${kit.title} (${kit.field(through).title.toLowerCase()})`,
-							needs: widthFor(person, through),
-							onToggle: AppMessage.ToggledList({ list: kept }),
-							rows: model.folded.includes(kept)
-								? undefined
-								: RecordList(h, {
-										key: name,
-										props: {
-											...about(resourceName, name),
-											route: page,
-											available: aloneOf(model, resourceName),
-											within: { list: name, through, id }
-										},
-										onEmit: onEmit(resourceName, name, { [through]: id })
-									})
-						}
-					];
-				});
-
-			const content = () => {
-				if (navigation.boardAt(page))
-					return boardPage()(h, {
-						key: 'dashboard',
-						props: { route: page, person, title: navigation.dashboardTitle(person) }
-					});
-				if (!pages || !spot)
-					return h.p
-						.class('p-4 text-muted-foreground lg:p-6')
-						.children('This page does not exist.');
-				const props = about(spot.resource, PAGE_ITSELF);
-				const key = routes.printPath(page);
-				if (spot.id === undefined)
-					return pages.ListPage(h, {
-						key,
-						props: { ...props, route: page, available: aloneOf(model, spot.resource) },
-						onEmit: onEmit(spot.resource)
-					});
-				const isAsked = asked?.open && isDocked(asked.resource);
-				const action = isAsked ? pages.kit.actionNamed(asked.action) : undefined;
-				const isEdited = editing && isDocked(resourceIn(place.route) ?? '');
-				const lists = listsIn(spot.id);
-				return pages.RecordPage(h, {
-					key,
-					props: {
-						...props,
-						id: spot.id,
-						lists: lists.map(({ name, title }) => ({ id: listId(name), title })),
-						covered: isEdited || (action !== undefined && pages.kit.shapeOf(action) !== 'dialog')
-					},
-					onEmit: onEmit(spot.resource),
-					slots: { lists: lists.map((list) => listSection(h, list)) }
-				});
-			};
+			const isAsked = asked?.open && isDocked(asked.resource);
+			const askedHere = isAsked ? pages?.kit.actionNamed(asked.action) : undefined;
+			const isEdited = editing && isDocked(resourceIn(place.route) ?? '');
 
 			const target = (next ?? place).route;
 			const alone = aloneIn(model, person);
@@ -610,62 +506,25 @@ export const appOf = (
 			};
 			const read = new Set([resourceIn(target), resourceIn(page), ...alone]);
 
-			const surfacesOf = ({ kit, Form }: Pages) => {
-				const { resourceName } = kit.resource;
-				const isHere = resourceIn(place.route) === resourceName;
-				const live =
-					isHere && found
-						? {
-								record: found.record,
-								withheld: found.withheld,
-								locked: found.locked,
-								labels: found.labels,
-								available: found.available
-							}
-						: null;
-				const question = asked?.resource === resourceName ? asked : NOTHING_ASKED;
-				const { open, turn } = question;
-				const isLive = live !== null && live.record.id === question.row?.record.id;
-				const shared = { docks: isDocked(resourceName), person };
+			const surfacesOf = (resource: string, { pages }: Desk) => {
+				const isHere = resourceIn(place.route) === resource;
 				const parent = isHere ? navigation.parentOf(place.route, person) : undefined;
-				return [
-					Form(h, {
-						key: `action ${resourceName}`,
-						props: {
-							open,
-							turn,
-							action: question.action,
-							row: isLive ? live : question.row,
-							given: {},
-							...shared
-						},
-						onEmit: {
-							Saved: ({ change, stays }) => AppMessage.SavedAction({ change, stays }),
-							Closed: () => AppMessage.ClosedAction(),
-							Released: () => undefined,
-							Settled: () => AppMessage.Settled()
-						}
-					}),
-					Form(h, {
-						key: `form ${resourceName} ${form.jumps}`,
-						props: {
-							open: isHere && editing,
-							turn: form.turn,
-							action: (isHere && formAction?.actionName) || null,
-							row: live,
-							given: parent
-								? { [parent.through]: { id: parent.id, label: pageTitle(model, person) } }
-								: {},
-							...shared
-						},
-						onEmit: {
-							Saved: ({ change, stays }) => AppMessage.SavedForm({ change, stays }),
-							Closed: () => AppMessage.ClosedForm(),
-							Released: () => AppMessage.ReleasedForm(),
-							Settled: () => AppMessage.Settled()
-						}
-					})
-				];
+				return surfaces(h, pages(), {
+					person,
+					docks: isDocked(resource),
+					found: isHere ? found : null,
+					asked: asked?.resource === resource ? asked : null,
+					form: {
+						open: isHere && editing,
+						turn: form.turn,
+						jumps: form.jumps,
+						action: (isHere && formAction?.actionName) || null,
+						given: parent
+							? { [parent.through]: { id: parent.id, label: pageTitle(model, person) } }
+							: {}
+					},
+					on: AppMessage
+				});
 			};
 
 			const listHref = (resource: string) => routes.print(listBefore(resource, lists));
@@ -697,37 +556,27 @@ export const appOf = (
 						slow,
 						covered: (formPage ?? actionPage) !== undefined,
 						sidebar,
-						links: [
-							...navigation
-								.boardsFor(person)
-								.slice(0, 1)
-								.map(({ href }) => ({
-									label: navigation.dashboardTitle(person),
-									href,
-									active: navigation.boardAt(page) !== undefined,
-									icon: LayoutDashboardIcon,
-									group: ''
-								})),
-							...[...desks].flatMap(([resource, { entry, icon = Table2Icon }]) =>
-								entry.mayOpen(person, 'list')
-									? [
-											{
-												label: entry.title,
-												href: entry.listHref,
-												active: spot?.resource === resource,
-												icon,
-												group: entry.resource.group ?? ''
-											}
-										]
-									: []
-							)
-						],
+						links: menu(page, person),
 						account: { name, detail, initials: initialsOf(name), signOut }
 					},
 					slots: {
-						content: [content()],
+						content: [
+							content(h, {
+								page,
+								person,
+								saved: model.saved,
+								landings,
+								folded: model.folded,
+								listed,
+								covered:
+									isEdited ||
+									(askedHere !== undefined && pages?.kit.shapeOf(askedHere) !== 'dialog'),
+								availableFor: (resource) => aloneOf(model, resource),
+								on: AppMessage
+							})
+						],
 						panel: [...desks].flatMap(([resource, desk]) =>
-							surfaced.has(resource) ? surfacesOf(desk.pages()) : []
+							surfaced.has(resource) ? surfacesOf(resource, desk) : []
 						)
 					}
 				});

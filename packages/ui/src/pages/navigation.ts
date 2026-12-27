@@ -208,3 +208,5 @@ export const navigationOf = (
 		waitsFor
 	};
 };
+
+export type Navigation = ReturnType<typeof navigationOf>;
