@@ -1,0 +1,130 @@
+import type { Html } from 'effect/ui/html';
+import type { AnyResource } from '#repo/core/internal';
+import type { dashboardPageOf } from './dashboard-page.ts';
+import type { Desk } from './desk.ts';
+import type { AnyRow, PageEvents } from './kit.ts';
+import type { Navigation } from './navigation.ts';
+import { listId, listSection } from './record-lists.ts';
+import { routeTo, spotOf, type AnyRoutes, type RouteValue } from './routes.ts';
+import type { SavedChange } from './saved.ts';
+
+export const PAGE_ITSELF = '';
+
+export interface ListOnPage {
+	readonly name: string;
+	readonly resource: AnyResource;
+	readonly through: string;
+	readonly kept: string;
+}
+
+interface Shown<Msg> {
+	readonly page: RouteValue;
+	readonly person: string;
+	readonly saved: ReadonlyArray<typeof SavedChange.Type>;
+	readonly landings: Readonly<Record<string, number>>;
+	readonly folded: readonly string[];
+	readonly listed: readonly ListOnPage[];
+	readonly covered: boolean;
+	readonly availableFor: (resource: string) => object | null;
+	readonly on: {
+		readonly AskedForAction: (asked: {
+			readonly resource: string;
+			readonly action: string;
+			readonly row: typeof AnyRow.Type | null;
+			readonly opener: string;
+		}) => Msg;
+		readonly OpenedForm: (opened: { readonly route: RouteValue; readonly opener: string }) => Msg;
+		readonly ToggledList: (toggled: { readonly list: string }) => Msg;
+	};
+}
+
+export const contentOf =
+	({
+		desks,
+		routes,
+		navigation,
+		boardPage
+	}: {
+		readonly desks: ReadonlyMap<string, Desk>;
+		readonly routes: AnyRoutes;
+		readonly navigation: Navigation;
+		readonly boardPage: () => ReturnType<typeof dashboardPageOf>;
+	}) =>
+	<Msg>(h: Html.H<Msg>, shown: Shown<Msg>) => {
+		const { page, person, folded, listed, covered, availableFor, on } = shown;
+		const spot = spotOf(page);
+		const pages = desks.get(spot?.resource ?? '')?.pages();
+
+		const about = (resource: string, opener: string) => ({
+			saved: shown.saved.filter((change) => change.resource === resource),
+			landings: shown.landings[opener] ?? 0,
+			person
+		});
+		const onEmit = (resource: string, opener = PAGE_ITSELF, search: RouteValue['search'] = {}) => ({
+			Asked: ({ action, row }: Extract<PageEvents, { readonly _tag: 'Asked' }>) =>
+				on.AskedForAction({ resource, action, row, opener }),
+			OpenedForm: ({ id }: Extract<PageEvents, { readonly _tag: 'OpenedForm' }>) =>
+				on.OpenedForm({
+					route:
+						id === null ? routeTo(resource, 'new', { search }) : routeTo(resource, 'edit', { id }),
+					opener
+				})
+		});
+
+		const listsIn = (id: string) =>
+			listed.flatMap(({ name, resource, through, kept }) => {
+				const { resourceName } = resource;
+				const other = desks.get(resourceName)?.pages();
+				if (!other) return [];
+				const { kit, RecordList, widthFor } = other;
+				const isAlone = listed.filter((list) => list.resource === resource).length === 1;
+				return [
+					{
+						name,
+						title: isAlone ? kit.title : `${kit.title} (${kit.field(through).title.toLowerCase()})`,
+						needs: widthFor(person, through),
+						onToggle: on.ToggledList({ list: kept }),
+						rows: folded.includes(kept)
+							? undefined
+							: RecordList(h, {
+									key: name,
+									props: {
+										...about(resourceName, name),
+										route: page,
+										available: availableFor(resourceName),
+										within: { list: name, through, id }
+									},
+									onEmit: onEmit(resourceName, name, { [through]: id })
+								})
+					}
+				];
+			});
+
+		if (navigation.boardAt(page))
+			return boardPage()(h, {
+				key: 'dashboard',
+				props: { route: page, person, title: navigation.dashboardTitle(person) }
+			});
+		if (!pages || !spot)
+			return h.p.class('p-4 text-muted-foreground lg:p-6').children('This page does not exist.');
+		const props = about(spot.resource, PAGE_ITSELF);
+		const key = routes.printPath(page);
+		if (spot.id === undefined)
+			return pages.ListPage(h, {
+				key,
+				props: { ...props, route: page, available: availableFor(spot.resource) },
+				onEmit: onEmit(spot.resource)
+			});
+		const lists = listsIn(spot.id);
+		return pages.RecordPage(h, {
+			key,
+			props: {
+				...props,
+				id: spot.id,
+				lists: lists.map(({ name, title }) => ({ id: listId(name), title })),
+				covered
+			},
+			onEmit: onEmit(spot.resource),
+			slots: { lists: lists.map((list) => listSection(h, list)) }
+		});
+	};
