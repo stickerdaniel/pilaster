@@ -27,7 +27,10 @@ test.each([
 		'<div><div>a<div><div>b</div></div>c</div><div>d</div><div>e</div></div>f'
 	],
 	['<ul><li>a<ol><li>b</ol><li>c</ul>', '<ul><li>a<ol><li>b</li></ol></li><li>c</li></ul>'],
-	['<table><caption>a</caption><tr><th>b</table>', '<div><div>a</div><div>b</div></div>'],
+	[
+		'<table><caption>a</caption><tr><th>b<th>c</table>',
+		'<div><div>a</div><div>b</div><div>c</div></div>'
+	],
 	['<ul><li>a</b></ul></p>b', '<ul><li>a</li></ul><p/>b'],
 	['<h3>a</h2>b<h5>c</h5><h6>d</h6>', '<h3>a</h3>b<h4>c</h4><h4>d</h4>'],
 	[
@@ -66,7 +69,8 @@ test.each([
 
 test.each([
 	['<p>a<svg><path></p>b', '<p>a</p>b'],
-	['<p>a<math><mi>-<p>b', '<p>a</p><p>b</p>'],
+	['a<svg><g>-<div>b', 'a<div>b</div>'],
+	['a<math><mi>-<div>b', 'a<div>b</div>'],
 	['<div>a<video src=x>-</div>b', '<div>a</div>b'],
 	['<table><tr><td><select><option>-</td><td>a</table>b', '<div><div/><div>a</div></div>b'],
 	['a<button>b<p>c', 'ab<p>c</p>'],
