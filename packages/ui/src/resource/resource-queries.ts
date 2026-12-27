@@ -526,21 +526,16 @@ const servicesFor = Effect.fnUntraced(function* (resource: Admin.AnyResource, lo
 	const context = yield* Effect.context<Layer.Services<AnyQueries['layer']>>();
 	const queries = queriesOf(resource);
 	const services = yield* Effect.cached(
-		Effect.suspend(() => Layer.buildWithScope(queries.layer, scope)).pipe(
+		Effect.promise(() => load(resource)).pipe(
+			Effect.andThen(Effect.suspend(() => Layer.buildWithScope(queries.layer, scope))),
 			Effect.provideContext(context)
 		)
 	);
-	const loaded = yield* Effect.cached(Effect.promise(() => load(resource)));
 	const ask =
 		(name: (typeof ASKED)[number]): Ask =>
 		(args) =>
-			Effect.zipWith(
-				Effect.flatMap(services, (all) =>
-					Context.get(all, queries[name] as unknown as Context.Key<never, Ask>)(args)
-				),
-				loaded,
-				(answer) => answer,
-				{ concurrent: true }
+			Effect.flatMap(services, (all) =>
+				Context.get(all, queries[name] as unknown as Context.Key<never, Ask>)(args)
 			);
 	const follow: AnyQueries['Follow']['Service'] = {
 		record: (id) =>

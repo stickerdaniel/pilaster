@@ -9,13 +9,10 @@ export const loadMarkup = async () => {
 	drawn ??= await import('./drawn.ts').catch(() => undefined);
 };
 
-export const wordsOf = (markup: string, extent: Extent = 'whole') =>
+export const wordsOf = (markup: string, extent?: Extent) =>
 	drawn ? drawn.wordsOf(markup, extent) : markup;
 
-const linkTo: Drawn.LinkTo = (h, href, content) => {
-	const link = { href, opens: href.startsWith('mailto:') ? 'mail' : 'newTab' } as const;
-	return Anchor(h, link).children(content, anchorNote(h, link));
-};
-
 export const drawMarkup = <Msg>(h: Html.H<Msg>, markup: string, extent: Extent) =>
-	drawn ? drawn.drawMarkup(h, markup, extent, linkTo) : { drawn: [markup], isCut: false };
+	drawn
+		? drawn.drawMarkup(h, markup, extent, { Anchor, anchorNote })
+		: { drawn: [markup], isCut: false };

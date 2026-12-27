@@ -10,10 +10,7 @@ const Location = Schema.Struct({
 	floor: Schema.NullOr(Schema.String.check(Schema.isMaxLength(100))),
 	oldText: Markup()
 		.check(Schema.isMaxLength(20_000))
-		.annotate({
-			title: 'Text of the old website',
-			admin: { help: 'It is stored as HTML. The page shows it as formatted text.' }
-		})
+		.annotate({ title: 'Text of the old website' })
 		.pipe(Schema.withDecodingDefaultKey(Effect.succeed('')))
 });
 

@@ -13,7 +13,7 @@ const Editor = Component.lazy('FormattedEditor', () =>
 
 export const markdown: FieldType<string> = {
 	...text,
-	...formattedType('markdown', plain),
+	...formattedType(plain),
 	input: (h, entered) => {
 		const { field, id, lang, draft, readOnly, busy, autofocus, onChange } = entered;
 		const { options, invalid, describedBy } = controlOf(entered);

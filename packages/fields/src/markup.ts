@@ -5,10 +5,6 @@ import type { FieldType } from './type.ts';
 
 export const markup: FieldType<string> = {
 	...longText,
-	...formattedType(
-		'markup',
-		(text) => wordsOf(text),
-		(text) => wordsOf(text, 'start')
-	),
+	...formattedType(wordsOf, true),
 	load: loadMarkup
 };

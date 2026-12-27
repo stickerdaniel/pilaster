@@ -58,10 +58,7 @@ const Text = Schema.Struct({ text: Schema.String, language: Schema.UndefinedOr(L
 
 export const FormattedText = Html.component({
 	name: 'FormattedText',
-	props: Schema.Struct({
-		texts: Schema.Array(Text),
-		writtenIn: Schema.Literals(['markdown', 'markup'])
-	}),
+	props: Schema.Struct({ texts: Schema.Array(Text), isMarkup: Schema.Boolean }),
 	model: Schema.Struct({ isLong: Schema.Boolean, isWhole: Schema.Boolean }),
 	message: Message,
 	restore: false
@@ -72,9 +69,9 @@ export const FormattedText = Html.component({
 		Toggled: ($) => $.evolve({ isWhole: (isWhole) => !isWhole })
 	},
 	view: (h, { isLong, isWhole }) => {
-		const { texts, writtenIn } = h.props;
+		const { texts, isMarkup } = h.props;
 		const each = texts.map(({ text }) =>
-			writtenIn === 'markup'
+			isMarkup
 				? drawMarkup(h, text, isWhole ? 'whole' : 'start')
 				: { drawn: Formatted(h, text), isCut: false }
 		);

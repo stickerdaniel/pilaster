@@ -9,16 +9,15 @@ type Formatted = Required<
 >;
 
 export const formattedType = (
-	writtenIn: 'markdown' | 'markup',
-	wordsOf: (text: string) => string,
-	startOf = wordsOf
+	wordsOf: (text: string, extent?: 'start') => string,
+	isMarkup = false
 ): Formatted => {
 	const shown: Formatted['displayAll'] = (h, { id }, texts) =>
-		FormattedText(h, { key: `text-${id}`, props: { texts, writtenIn } });
+		FormattedText(h, { key: `text-${id}`, props: { texts, isMarkup } });
 	return {
 		size: 'wide',
 		width: 260,
-		cell: (h, { value }) => ClippedText(h, startOf(value)),
+		cell: (h, { value }) => ClippedText(h, wordsOf(value, 'start')),
 		display: (h, { field, value }) => shown(h, field, [{ text: value, language: undefined }]),
 		displayAll: shown,
 		text: ({ value }) => wordsOf(value),

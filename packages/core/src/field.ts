@@ -34,6 +34,7 @@ declare module 'effect/Schema' {
 				  }
 				| undefined;
 			readonly decimals?: number | undefined;
+			readonly holdsMarkup?: true | undefined;
 		}
 	}
 }
@@ -148,6 +149,8 @@ export const isDecimal = (decimals: number) => {
 		decimals
 	});
 };
+
+export const Markup = () => Schema.String.annotate({ holdsMarkup: true });
 
 const literalsOf = (ast: SchemaAST.AST): readonly string[] => {
 	if (SchemaAST.isLiteral(ast)) return [String(ast.literal)];
