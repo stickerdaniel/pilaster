@@ -74,6 +74,10 @@ export interface Table<Row> {
 		by: keyof Row & string,
 		most: number
 	) => Effect.Effect<Tallied>;
+	readonly words: (
+		selection: Selection<Row>,
+		field: keyof Row & string
+	) => Effect.Effect<readonly string[]>;
 	readonly all: (selection: Selection<Row>) => Effect.Effect<readonly Row[]>;
 }
 
@@ -90,9 +94,14 @@ export const sortedIn = (fields: Fields, row: AnyRow, field: string): Cell => {
 };
 
 export const searchedIn = (fields: Fields, row: AnyRow, field: string) =>
-	Record.map(spread(fields, { [field]: cellOf(row, field) }), (text) =>
-		String(text ?? '').toLowerCase()
+	Record.map(spread(fields, { [field]: cellOf(row, field) }), (value) =>
+		(Array.isArray(value) ? value.join('\n') : String(value ?? '')).toLowerCase()
 	);
+
+const wordsIn = (row: AnyRow, field: string) => {
+	const held: unknown = cellOf(row, field);
+	return Array.isArray(held) ? held.map(String) : [];
+};
 
 const isFound = (
 	schema: Fields,
@@ -155,6 +164,8 @@ const memoryTable = <Row extends AnyRow>({ fields }: RecordSchema): Table<Row> =
 				);
 				return { count: rows.length, parts: parts.sort(bySize).slice(0, most) };
 			}),
+		words: (selection, field) =>
+			Effect.sync(() => [...new Set(rowsIn(selection).flatMap((row) => wordsIn(row, field)))]),
 		all: (selection) => Effect.sync(() => rowsIn(selection).sort(byId))
 	};
 };

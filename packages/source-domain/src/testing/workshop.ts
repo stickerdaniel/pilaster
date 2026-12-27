@@ -103,8 +103,27 @@ const Tool = Schema.Struct({
 	secret: Schema.Boolean
 });
 
+const staffOnly = {
+	hidden: ({ person }: { readonly person: Someone }) => person.role !== 'staff'
+};
+
 const Named = Schema.Struct({ id: Schema.String, name: Schema.String });
-class BrandRecord extends Records.Aggregate('Brand', { schema: Named, right: MayBorrow }) {}
+const none = Effect.succeed([]);
+const Brand = Schema.Struct({
+	...Named.fields,
+	soldIn: Admin.Choices({ web: 'Web shop', store: 'Store', fair: 'Fair' }).pipe(
+		Schema.withDecodingDefaultKey(none)
+	),
+	tags: Admin.Tags({ most: 60 }).pipe(Schema.withDecodingDefaultKey(none)),
+	rumours: Admin.Tags({ most: 3 }).pipe(Schema.withDecodingDefaultKey(none)),
+	secret: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false)))
+});
+class BrandRecord extends Records.Aggregate('Brand', {
+	schema: Brand,
+	right: MayBorrow,
+	sees: ({ role }) => (role === 'staff' ? {} : { secret: false }),
+	access: { rumours: staffOnly }
+}) {}
 const Labelled = Schema.Struct({
 	...Named.fields,
 	tone: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed('calm')))
@@ -128,8 +147,9 @@ class LabelRecord extends Records.Aggregate('Label', {
 }) {}
 class Brands extends Records.Resource('Brands', {
 	from: BrandRecord,
-	right: MayBorrow,
-	title: 'name'
+	right: { list: MaySeeShelves, record: MayBorrow },
+	title: 'name',
+	search: ['name', 'tags']
 }) {}
 export class Labels extends Records.Resource('Labels', {
 	from: LabelRecord,
@@ -146,10 +166,6 @@ class TicketRecord extends Records.Aggregate('Ticket', {
 		series: { readOnly: ({ values }) => values.id !== undefined }
 	}
 }) {}
-
-const staffOnly = {
-	hidden: ({ person }: { readonly person: Someone }) => person.role !== 'staff'
-};
 
 const Time = Schema.NullOr(Schema.Int).annotate({ admin: { kind: 'dateTime' } });
 const Crate = Schema.Struct({
@@ -482,7 +498,8 @@ export const openWorkshop = Effect.fn(function* (
 					keys: workshop.source(Keys),
 					crates: workshop.source(Crates),
 					plans: workshop.source(Plans),
-					signs: workshop.source(Signs)
+					signs: workshop.source(Signs),
+					brands: workshop.source(Brands)
 				}).pipe(
 					Effect.provide(
 						yield* Layer.build(

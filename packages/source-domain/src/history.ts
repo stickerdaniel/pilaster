@@ -1,6 +1,8 @@
 import * as DateTime from 'effect/DateTime';
+import * as Equal from 'effect/Equal';
 import type { HistoryEntry } from '#repo/core/internal';
-import type { Cell } from './paging.ts';
+
+export type Past = HistoryEntry['changes'][number]['before'];
 
 interface Recorded<Event> {
 	readonly event: Event;
@@ -13,7 +15,7 @@ interface Signed {
 
 interface Reader<Event> {
 	readonly sees: (event: Event) => boolean;
-	readonly valuesOf: (event: Event) => Readonly<Record<string, Cell>>;
+	readonly valuesOf: (event: Event) => Readonly<Record<string, Past>>;
 	readonly nameIn: (event: Event, field: string) => string | undefined;
 	readonly messageOf: (event: Event) => string | null;
 }
@@ -27,7 +29,7 @@ export const historyOf = <Event extends Signed>(
 		const earlier = shownIn(before);
 		return Object.entries(shownIn(after)).flatMap(([field, value]) => {
 			const former = earlier[field];
-			return former === undefined || former === value
+			return former === undefined || Equal.equals(former, value)
 				? []
 				: [
 						{

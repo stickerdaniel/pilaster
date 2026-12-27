@@ -10,8 +10,10 @@ import {
 	defaultMistake,
 	hasDefault,
 	initialOf,
+	itemsOf,
 	languagesMistake,
 	refuse,
+	relationOf,
 	textsOf,
 	unsetOf,
 	type Mistake,
@@ -32,13 +34,16 @@ const keptMistake = <F extends string>(field: F) =>
 	`The aggregate keeps the field ${field} itself, so leave it out of the schema or give yours another name` as const;
 
 const nestedMistake = <F extends string>(field: F) =>
-	`The field ${field} holds more than one plain value. Records.Aggregate takes texts, numbers, booleans, choices and references, each also as NullOr. Declare an aggregate with other fields by hand` as const;
+	`The field ${field} holds more than Records.Aggregate can keep. It takes texts, numbers, booleans, choices, references and lists of texts, each also as NullOr. Declare an aggregate with other fields by hand` as const;
 
 const reservedMistake = <F extends string>(field: F) =>
 	`The name ${field} already has a meaning in events, filters or JavaScript, so give the field another name` as const;
 
 const changingMistake = <F extends string>(field: F) =>
 	`The field ${field} has a schema that changes its value on the way. Use the schema of the value that you keep, such as Schema.Trimmed for Schema.Trim` as const;
+
+const listedMistake = (field: string) =>
+	`The field ${field} holds a list of references, and nobody would check who may choose them. Let the other record refer to this one, or declare an aggregate by hand`;
 
 const ID_MISTAKE = 'The field id is the key of the record, so the schema needs it as a text';
 
@@ -50,9 +55,13 @@ type KindOf<Value> = Value extends string
 			? 'boolean'
 			: Value extends null
 				? never
-				: 'other';
+				: Value extends ReadonlyArray<infer Item>
+					? [Item] extends [string]
+						? 'texts'
+						: 'other'
+					: 'other';
 
-type IsPlain<Kind> = [Kind] extends [never]
+type IsKeepable<Kind> = [Kind] extends [never]
 	? false
 	: [Extract<Kind, 'other'>] extends [never]
 		? [Kind] extends [UnionToIntersection<Kind>]
@@ -62,7 +71,7 @@ type IsPlain<Kind> = [Kind] extends [never]
 
 type Nested<S extends RecordSchema> = {
 	[F in keyof S['Type']]-?: [TextsOf<S['fields'][F & keyof S['fields']]>] extends [never]
-		? IsPlain<KindOf<S['Type'][F]>> extends true
+		? IsKeepable<KindOf<S['Type'][F]>> extends true
 			? never
 			: F & string
 		: never;
@@ -75,7 +84,9 @@ type IsChanging<Field> = Field extends {
 	? Optionality extends 'required'
 		? true
 		: IsChanging<To>
-	: false;
+	: Field extends { readonly Type: readonly unknown[]; readonly value: infer Item }
+		? IsChanging<Item>
+		: false;
 
 type Changing<Fields> = {
 	[F in keyof Fields]: IsChanging<Fields[F]> extends true ? F & string : never;
@@ -107,8 +118,15 @@ const kindsOf = (ast: SchemaAST.AST): readonly string[] => {
 	if (SchemaAST.isNumber(ast)) return ['number'];
 	if (SchemaAST.isBoolean(ast)) return ['boolean'];
 	if (SchemaAST.isUndefined(ast)) return ['undefined'];
-	return SchemaAST.isNull(ast) ? [] : ['other'];
+	if (SchemaAST.isNull(ast)) return [];
+	const items = itemsOf(ast);
+	return [items.length > 0 && isAllText(items) ? 'texts' : 'other'];
 };
+
+const isAllText = (items: readonly SchemaAST.AST[]) =>
+	items.every(
+		(item) => kindsIn(item).every((kind) => kind === 'string') && !acceptsNull(Schema.make(item))
+	);
 
 const kindsIn = (ast: SchemaAST.AST): readonly string[] =>
 	SchemaAST.isOptional(ast) ? ['undefined', ...kindsOf(ast)] : kindsOf(ast);
@@ -116,17 +134,23 @@ const kindsIn = (ast: SchemaAST.AST): readonly string[] =>
 export const KINDS = ['string', 'number', 'boolean'] as const;
 export type Kind = (typeof KINDS)[number];
 
-const onlyKind = ([only, ...others]: readonly string[]) =>
-	others.every((kind) => kind === only) ? KINDS.find((kind) => kind === only) : undefined;
+const onlyOne = ([only, ...others]: readonly string[]) =>
+	others.every((kind) => kind === only) ? only : undefined;
 
-export const kindOf = (schema: Schema.Constraint) =>
-	onlyKind(kindsIn(Schema.toType(schema).ast).filter((kind) => kind !== 'undefined'));
+export const kindOf = (schema: Schema.Constraint) => {
+	const only = onlyOne(kindsIn(Schema.toType(schema).ast).filter((kind) => kind !== 'undefined'));
+	return KINDS.find((kind) => kind === only);
+};
 
-const isPlain = (schema: Schema.Constraint) =>
-	onlyKind(kindsIn(Schema.toType(schema).ast)) !== undefined;
+const KEPT_KINDS: ReadonlyArray<string | undefined> = [...KINDS, 'texts'];
+
+const isKeepable = (schema: Schema.Constraint) =>
+	KEPT_KINDS.includes(onlyOne(kindsIn(Schema.toType(schema).ast)));
 
 const isChanging = ({ ast }: Schema.Constraint) =>
-	ast.encoding?.some(({ to }) => !SchemaAST.isOptional(to)) ?? false;
+	[ast, ...itemsOf(ast)].some(({ encoding }) =>
+		encoding?.some(({ to }) => !SchemaAST.isOptional(to))
+	);
 
 const isText = (schema: Schema.Constraint) => {
 	const kinds = kindsIn(Schema.toType(schema).ast);
@@ -140,7 +164,9 @@ const checkFlat = ({ fields }: RecordSchema) => {
 		if (field in Object.prototype || RESERVED.some((name) => name === field))
 			refuse(reservedMistake(field));
 		const texts = textsOf(schema).map(({ schema }) => schema);
-		if (!(texts.length > 0 ? texts : [schema]).every(isPlain)) refuse(nestedMistake(field));
+		if (!(texts.length > 0 ? texts : [schema]).every(isKeepable)) refuse(nestedMistake(field));
+		const items = itemsOf(schema.ast).map((item) => Schema.make(item));
+		if (items.length > 0 && relationOf(schema, ...items)) refuse(listedMistake(field));
 		if ([schema, ...texts].some(isChanging)) refuse(changingMistake(field));
 		const [mistake] = [schema, ...texts].flatMap(
 			(each) => languagesMistake(each) ?? defaultMistake(each) ?? []

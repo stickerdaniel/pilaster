@@ -125,6 +125,81 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 			})
 		));
 
+	test('the tags on offer are those of the records that this person sees, a new one right after its save', () =>
+		run(
+			Effect.gen(function* () {
+				const { as } = yield* openWorkshop(yield* STORES[kind]);
+				const [staff, guest] = [(yield* as('ada')).client, (yield* as('gil')).client];
+				const offered = (client: typeof staff, search = '', field = 'tags') =>
+					Effect.map(client.BrandChoices({ field, search }), ({ entries, complete }) => ({
+						tags: entries.map(({ id }) => id),
+						complete
+					}));
+				expect(yield* offered(staff)).toEqual({ tags: [], complete: true });
+				yield* staff.CreateBrand({
+					id: 'fair',
+					name: 'Fair',
+					tags: ['Zebra', 'ärger', 'art']
+				});
+				yield* staff.CreateBrand({
+					id: 'heist',
+					name: 'Heist',
+					tags: ['vault', 'art'],
+					secret: true
+				});
+				const { commits: atLeast } = yield* staff.CreateBrand({
+					id: 'old',
+					name: 'Old',
+					tags: ['faded']
+				});
+				const afterSave = yield* staff.BrandChoices({ field: 'tags', search: '' }, { atLeast });
+				expect(afterSave.entries).toHaveLength(5);
+				expect((yield* offered(staff)).tags).toEqual(['art', 'faded', 'vault', 'Zebra', 'ärger']);
+				expect((yield* offered(guest)).tags).toEqual(['art', 'faded', 'Zebra', 'ärger']);
+				expect(yield* offered(guest, 'VAULT')).toEqual({ tags: [], complete: false });
+				expect(yield* offered(guest, 'ÄR')).toEqual({ tags: ['ärger'], complete: false });
+
+				const archived = yield* staff.ArchiveBrand({ id: 'old' });
+				yield* staff.BrandCount(everything, { atLeast: archived.commits });
+				expect((yield* offered(guest)).tags).toEqual(['art', 'Zebra', 'ärger']);
+
+				const many = Array.from({ length: 60 }, (_, index) => `t${String(index).padStart(2, '0')}`);
+				const crowded = yield* staff.CreateBrand({
+					id: 'many',
+					name: 'Many',
+					tags: many
+				});
+				yield* staff.BrandCount(everything, { atLeast: crowded.commits });
+				const first = yield* offered(guest);
+				expect(first.tags).toHaveLength(50);
+				expect(first.complete).toBe(false);
+				expect((yield* offered(guest, 't59')).tags).toEqual(['t59']);
+
+				const mayOpenOnly = (yield* as('pia')).client;
+				expect(yield* mayOpenOnly.BrandDetails({ id: 'fair' })).toMatchObject({
+					record: { tags: ['Zebra', 'ärger', 'art'] }
+				});
+				expect(yield* offered(mayOpenOnly)).toEqual({ tags: [], complete: false });
+			})
+		));
+
+	test('a person gets no tags of a field that is hidden from them, and nobody gets words of another field', () =>
+		run(
+			Effect.gen(function* () {
+				const { as } = yield* openWorkshop(yield* STORES[kind]);
+				const [staff, guest] = [(yield* as('ada')).client, (yield* as('gil')).client];
+				const asked = (client: typeof staff, field: string) =>
+					failureOf(client.BrandChoices({ field, search: '' }));
+				expect(yield* asked(guest, 'rumours')).toMatchObject({
+					_tag: 'FieldUnseen',
+					field: 'rumours'
+				});
+				expect((yield* staff.BrandChoices({ field: 'rumours', search: '' })).entries).toEqual([]);
+				for (const field of ['name', 'soldIn', 'none'])
+					expect(yield* asked(staff, field)).toMatchObject({ _tag: 'FieldUnseen', field });
+			})
+		));
+
 	test('a rule over a field that the record lacks opens no row, and its opposite each one', () =>
 		run(
 			Effect.gen(function* () {
