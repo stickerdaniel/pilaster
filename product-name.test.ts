@@ -6,6 +6,7 @@ import { PRODUCT_NAME } from './packages/core/src/product-name.ts';
 const HOLDERS = [
 	'bun.lock',
 	'package.json',
+	'README.md',
 	'{apps,packages}/*/package.json',
 	'docs/**',
 	'examples/**',

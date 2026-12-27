@@ -1,0 +1,93 @@
+# Pilaster
+
+The admin panel for Effect. Describe a resource once, get tables, forms, actions and metrics.
+
+<picture>
+	<source media="(prefers-color-scheme: dark)" srcset=".github/pictures/list-dark.png">
+	<img alt="The list of products with a search, a filter by state and a button for a new product" src=".github/pictures/list-light.png">
+</picture>
+
+## One resource
+
+`src/shop.ts` describes one resource for a shop with one Effect `Schema`. The form, the list, the page and the server check their values with it.
+
+```ts src/shop.ts
+import * as Domain from '@alchemy.run/domain';
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const Product = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String.check(Schema.isNonEmpty()),
+	price: Schema.Number.check(Admin.isDecimal(2)).annotate({ title: 'Price in €' }),
+	state: Admin.Choice({ draft: 'Draft', onSale: 'On sale', soldOut: 'Sold out' })
+});
+
+export class ProductRecord extends Records.Aggregate('Product', {
+	schema: Product,
+	right: SignedIn
+}) {}
+
+export class Products extends Records.Resource('Products', {
+	from: ProductRecord,
+	right: SignedIn,
+	title: 'name',
+	search: ['name'],
+	filters: ['state'],
+	sorts: ['name', 'price']
+}) {}
+
+export const resources = Records.all(Products);
+export class Shop extends Domain.Model('Shop', resources) {}
+export class ShopApi extends Domain.Api('ShopApi', { model: Shop }) {}
+export class ShopAdmin extends Admin.Panel('ShopAdmin', {
+	serves: ShopApi,
+	resources: [Products]
+}) {}
+```
+
+A person in front of the screen gets this from `Products`:
+
+- A list of `name`, `price` and `state` with pages of 25, 50 or 100 rows.
+- Search on `name`, a filter on `state` and sorts on `name` and `price`.
+- A form to create and edit a product.
+- A page for each product with its fields and its history.
+- An archive action and a filter for archived products.
+
+`Admin.Metric` and `Admin.Dashboard` put counts from your lists on a dashboard. Each card links to the list with those records. An open page gets new numbers within about five seconds.
+
+<picture>
+	<source media="(prefers-color-scheme: dark)" srcset=".github/pictures/dashboard-dark.png">
+	<img alt="A dashboard with the orders to pay, the new orders and the orders per product" src=".github/pictures/dashboard-light.png">
+</picture>
+
+## Start
+
+Install `pilaster` with [Effect](https://effect.website) 4 and [Alchemy Domain](https://www.npmjs.com/package/@alchemy.run/domain):
+
+```sh
+bun add pilaster effect@4.2.1 @alchemy.run/domain@2.0.0-beta.88 @effect/platform-node@4.2.1
+bun add --dev vite tailwindcss @tailwindcss/vite typescript @types/node
+```
+
+[Getting started](docs/getting-started.md) adds the session, the server and the browser entry. The whole shop project stands in [`examples/shop`](examples/shop). Start the server and Vite to run it:
+
+```sh
+node src/server.ts
+bunx vite
+```
+
+## Docs
+
+- [Resources](docs/resources.md): lists, pages, forms, relations and views
+- [Fields](docs/fields.md): schemas, annotations, languages and field types of your own
+- [Actions](docs/actions.md): commands of your own, rules and one-time answers
+- [Dashboards](docs/dashboards.md): metrics, periods and splits over your lists
+- [Rights](docs/rights.md): roles, record filters and hidden or read-only fields
+- [Storage](docs/storage.md): Postgres in place of memory and schema changes
+
+## Not for you yet
+
+Skip Pilaster if your app does not use Effect 4 and Alchemy Domain. Skip it if your team needs files or images, one action on several records at once, exports of a list or an admin in another language than English. The versions of Effect and Domain are fixed while Domain is in beta. [Limits](docs/limits.md) lists the rest and what to do instead.

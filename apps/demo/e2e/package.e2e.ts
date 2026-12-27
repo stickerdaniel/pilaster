@@ -12,6 +12,7 @@ import { pack } from '../../../release/pack.ts';
 const EXAMPLE = join(import.meta.dirname, '../../../examples/shop');
 const DOCS = join(import.meta.dirname, '../../../docs');
 const ABOUT = "	about: Schema.String.annotate({ admin: { kind: 'markdown' } }),\n";
+const RAW = `https://raw.githubusercontent.com/stickerdaniel/${PRODUCT_NAME}/HEAD/.github/pictures/`;
 const run = promisify(execFile);
 
 const copyDocs = async (src: string) => {
@@ -47,6 +48,9 @@ test('a project of its own installs the package, checks its types and those of t
 			pack(join(folder, 'package')),
 			cp(EXAMPLE, shop, { recursive: true, filter: (path) => !path.includes('node_modules') })
 		]);
+		const readme = await readFile(join(folder, 'package/README.md'), 'utf8');
+		const pictures = [...readme.matchAll(/src(?:set)?="([^"]+)/g)].map(([, source]) => source);
+		expect(pictures.filter((source) => !source?.startsWith(RAW))).toEqual([]);
 		const manifest = JSON.parse(await readFile(join(shop, 'package.json'), 'utf8'));
 		manifest.dependencies[PRODUCT_NAME] = `file:${file}`;
 		manifest.dependencies['@effect/sql-pg'] = manifest.dependencies.effect;
