@@ -47,6 +47,7 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 				run text,
 				at int,
 				id text,
+				mark uuid NOT NULL DEFAULT gen_random_uuid(),
 				input text,
 				outcome text,
 				reason text,
@@ -151,8 +152,8 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 				.pipe(Effect.orDie),
 		open: (run, most) =>
 			Effect.orDie(
-				sql<{ id: string; input: string; tries: number; cut: boolean }>`
-					SELECT id, input, tries, cut FROM ${lines}
+				sql<{ id: string; mark: string; input: string; tries: number; cut: boolean }>`
+					SELECT id, mark, input, tries, cut FROM ${lines}
 					WHERE run = ${run} AND outcome IS NULL AND due <= ${now} ORDER BY cut, at LIMIT ${most}`
 			),
 		left: (run) =>

@@ -1,4 +1,5 @@
 import type { Progress } from '@alchemy.run/domain/Projection';
+import * as Cause from 'effect/Cause';
 import * as Clock from 'effect/Clock';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -11,6 +12,7 @@ import * as Schema from 'effect/Schema';
 import { Activity, DurableClock } from 'effect/workflow';
 import {
 	givenFrom,
+	readIssues,
 	refusalText,
 	RunEnd,
 	type Availability,
@@ -127,6 +129,14 @@ const rejectionCodec = ({ command }: ManyAction['action']) =>
 		)
 	);
 
+const unfitFields = (error: unknown) => {
+	if (!Schema.isSchemaError(error)) return 'its values together';
+	const fields = readIssues(error.issue).issues.map(({ path: [field] = [] }) =>
+		String(typeof field === 'object' ? field.key : field)
+	);
+	return [...new Set(fields)].join(', ');
+};
+
 const keyOf = (resource: string, action: string) => JSON.stringify([resource, action]);
 
 const offeredOf = Effect.fn(function* (
@@ -159,6 +169,7 @@ const workOf = (
 		const runs = yield* PilasterRun;
 		const rows = yield* openRunRows;
 		const directory = yield* personNow;
+		const own = yield* Effect.context<never>();
 		const offers = yield* offeredOf({ holds }, many);
 
 		const told = Effect.fnUntraced(function* (key: string) {
@@ -223,6 +234,7 @@ const workOf = (
 			Effect.map(Effect.exit(Effect.andThen(runs.get(key), rows.age(key))), Exit.isSuccess);
 
 		const lineOf = (
+			key: string,
 			{ action }: ManyAction,
 			{ record, withheld, available }: Effect.Success<ReturnType<Reader['known']>>[number]
 		): Effect.Effect<PlannedLine, Schema.SchemaError> => {
@@ -242,19 +254,26 @@ const workOf = (
 			);
 			if (typeof field === 'string') return reasoned('refused', new FieldUnseen({ field }));
 			const given = Object.fromEntries(givenFrom(action, { record, newId: crypto.randomUUID() }));
-			return Effect.map(Schema.encodeEffect(codecOfGiven(action))(given), (input) => ({
-				id,
-				input,
-				settled: null
-			}));
+			return Schema.encodeEffect(codecOfGiven(action))(given).pipe(
+				Effect.map((input): PlannedLine => ({ id, input, settled: null })),
+				Effect.catch((error) =>
+					Effect.as(
+						Effect.logError(
+							`${key}/${id} does not fit ${action.command.tag} in ${unfitFields(error)}`
+						),
+						{ id, input: null, settled: { outcome: 'failed' as const, reason: null } }
+					)
+				)
+			);
 		};
 
 		const chosenLines = Effect.fnUntraced(function* (
+			key: string,
 			{ offered, person }: Allowed,
 			ids: readonly string[]
 		) {
 			const found = yield* offered.reader.known(person, { ids });
-			const lines = yield* Effect.forEach(found, (row) => lineOf(offered, row));
+			const lines = yield* Effect.forEach(found, (row) => lineOf(key, offered, row));
 			const known = new Map(lines.map((line) => [line.id, line]));
 			return [...new Set(ids)].map(
 				(id): PlannedLine =>
@@ -263,6 +282,7 @@ const workOf = (
 		});
 
 		const matchingLines = Effect.fnUntraced(function* (
+			key: string,
 			{ offered, person }: Allowed,
 			filtered: { readonly search: string; readonly filters: Readonly<Record<string, unknown>> }
 		) {
@@ -273,7 +293,7 @@ const workOf = (
 					person,
 					{ ...filtered, id, take: pace.read }
 				);
-				lines.push(...(yield* Effect.forEach(found, (row) => lineOf(offered, row))));
+				lines.push(...(yield* Effect.forEach(found, (row) => lineOf(key, offered, row))));
 				id = found.at(-1)?.record.id ?? null;
 				if (found.length < pace.read) return lines;
 			}
@@ -290,8 +310,8 @@ const workOf = (
 					)
 				);
 				const lines = yield* 'ids' in chosen
-					? chosenLines(may, chosen.ids)
-					: matchingLines(may, chosen);
+					? chosenLines(key, may, chosen.ids)
+					: matchingLines(key, may, chosen);
 				return (yield* rows.plan(key, lines)) ? null : AWAY;
 			}).pipe(
 				Effect.catch((failure) => {
@@ -361,20 +381,27 @@ const workOf = (
 				reason: null
 			}));
 			const settle = Effect.suspend(() => rows.settle(key, known));
-			const sendOne = Effect.fnUntraced(function* ({ id, input }: (typeof open)[number]) {
+			const alone: Context.Context<unknown> = Context.add(
+				own as Context.Context<unknown>,
+				asking as unknown as Context.Key<unknown, unknown>,
+				person
+			);
+			const sendOne = Effect.fnUntraced(function* ({ id, mark, input }: (typeof open)[number]) {
 				if ((yield* Clock.currentTimeMillis) > until) return [];
 				const command = yield* Schema.decodeEffect(codecOfGiven(action))(input).pipe(
 					Effect.map((given) => new Command({ ...(asked.value as object), ...(given as object) })),
 					Effect.exit
 				);
 				if (Exit.isFailure(command)) {
-					yield* Effect.logError(`${key}/${id} does not fit its command`, command.cause);
+					yield* Effect.logError(
+						`${key}/${id} does not fit ${action.command.tag} in ${unfitFields(Cause.squash(command.cause))}`
+					);
 					known.push({ id, outcome: 'failed', reason: null });
 					return [];
 				}
 				const exit = yield* rows.sending(key, id, waits).pipe(
-					Effect.andThen(sending.send(command.value, { commandId: `${key}/${id}` })),
-					Effect.provideService(asking as unknown as Context.Key<never, unknown>, person),
+					Effect.andThen(sending.send(command.value, { commandId: `${key}/${id}/${mark}` })),
+					Effect.updateContext<never, unknown>(() => alone),
 					Effect.result,
 					Effect.timeout(pace.command),
 					Effect.onInterrupt(() => rows.unsent(key, [id])),

@@ -20,6 +20,7 @@ export interface PlannedLine {
 
 interface OpenLine {
 	readonly id: string;
+	readonly mark: string;
 	readonly input: string;
 	readonly tries: number;
 	readonly cut: boolean;
@@ -77,6 +78,7 @@ export interface RunRows {
 }
 
 interface Line {
+	readonly mark: string;
 	id: string | null;
 	input: string | null;
 	settled: Settled | null;
@@ -85,7 +87,7 @@ interface Line {
 	due: number;
 }
 
-interface Held {
+export interface Held {
 	turn: number;
 	readonly began: number;
 	asked: number;
@@ -100,8 +102,7 @@ interface Held {
 
 const waitAfter = (waits: Waits, attempts: number) => (waits[attempts - 1] ?? 0) * 1000;
 
-export const memoryRuns = (): RunRows => {
-	const runs = new Map<string, Held>();
+export const memoryRuns = (runs = new Map<string, Held>()): RunRows => {
 	let turns = 0;
 	const at = <A>(run: string, otherwise: A, change: (held: Held, now: number) => A) =>
 		Effect.map(Clock.currentTimeMillis, (now) => {
@@ -184,7 +185,13 @@ export const memoryRuns = (): RunRows => {
 		plan: (run, planned) =>
 			at(run, false, (held, now) => {
 				if (held.lines || held.stale || held.end) return false;
-				const lines = planned.map((line) => ({ ...line, tries: 0, cut: false, due: now }));
+				const lines = planned.map((line) => ({
+					...line,
+					mark: crypto.randomUUID(),
+					tries: 0,
+					cut: false,
+					due: now
+				}));
 				Object.assign(held, { lines, begun: 0, due: now });
 				return true;
 			}),
@@ -193,7 +200,13 @@ export const memoryRuns = (): RunRows => {
 				const open = openIn(held).filter(({ line }) => line.due <= now);
 				return [...open.filter(({ line }) => !line.cut), ...open.filter(({ line }) => line.cut)]
 					.slice(0, most)
-					.map(({ id, line: { input, tries, cut } }) => ({ id, input: input ?? '', tries, cut }));
+					.map(({ id, line: { mark, input, tries, cut } }) => ({
+						id,
+						mark,
+						input: input ?? '',
+						tries,
+						cut
+					}));
 			}),
 		left: (run) =>
 			at(run, { count: 0, wait: 0 }, (held, now) => {

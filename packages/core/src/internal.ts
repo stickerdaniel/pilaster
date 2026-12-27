@@ -37,7 +37,7 @@ export {
 	type Input
 } from './action.ts';
 export { labelOf } from './choice.ts';
-export { NO_CHECKS, unfitIn, type RecordChecks } from './check.ts';
+export { NO_CHECKS, readIssues, unfitIn, type RecordChecks } from './check.ts';
 export {
 	addressFields,
 	listingOf,
