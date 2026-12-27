@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { open, test } from './demo.ts';
+import { open, set, test } from './demo.ts';
 
 const heading = (page: Page) => page.getByRole('heading', { level: 1, name: 'Bookings' });
 
@@ -44,7 +44,7 @@ test('the page opens without its font', async ({ page, full }) => {
 	await expect(heading(page)).toBeVisible();
 });
 
-test('a second tab has the folded lists of the first, and a sign-in of its own', async ({
+test('a second tab opens signed in, with the folded lists of the first', async ({
 	page,
 	context,
 	full
@@ -56,7 +56,59 @@ test('a second tab has the folded lists of the first, and a sign-in of its own',
 	await expect(bookings(page)).toHaveAttribute('aria-expanded', 'false');
 	const second = await context.newPage();
 	await second.goto(`${full.url}${path}`);
-	await expect(second.getByRole('heading', { name: 'Sign in' })).toBeVisible();
-	await open(second, full, { live: true, path });
 	await expect(bookings(second)).toHaveAttribute('aria-expanded', 'false');
+});
+
+const signIn = (tab: Page) => tab.getByRole('alertdialog', { name: 'Sign in' });
+
+test('a sign-out in one tab closes the other, and the next sign-in opens it again', async ({
+	page,
+	context,
+	full
+}) => {
+	const title = (tab: Page) => tab.getByRole('heading', { level: 1 });
+	const [room] = set.rooms;
+	await open(page, full, { live: true, path: '/rooms' });
+	await page.getByRole('link', { name: room?.name, exact: true }).click();
+	await expect(title(page)).toHaveText(room?.name ?? '');
+	const second = await context.newPage();
+	await second.goto(`${full.url}/bookings`);
+	await second.getByRole('link', { name: 'Sign out' }).click();
+	await expect(signIn(second)).toBeVisible();
+	await expect(signIn(page)).toBeVisible();
+	await expect(page.locator('body')).not.toContainText(room?.name ?? '');
+	await second.getByRole('combobox', { name: 'Person' }).click();
+	await second.getByRole('option').first().click();
+	await second.getByRole('button', { name: /^Sign in as/ }).click();
+	await expect(title(second)).toHaveText('Bookings');
+	await expect(title(page)).toHaveText('Bookings');
+});
+
+test('a tab that is still loading at the sign-out opens closed and asks for nothing', async ({
+	page,
+	context,
+	full
+}) => {
+	await open(page, full, { live: true });
+	await expect(heading(page)).toBeVisible();
+	const token = await page.evaluate(
+		() => JSON.parse(localStorage.getItem('admin/session') ?? '{}').token
+	);
+	const second = await context.newPage();
+	const [asked, font] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+	await second.route('**/*.woff2', async (route) => {
+		asked.resolve();
+		await font.promise;
+		await route.continue();
+	});
+	const calls: Array<string | null> = [];
+	second.on('request', (request) => calls.push(request.postData()));
+	await second.goto(`${full.url}/bookings`, { waitUntil: 'commit' });
+	await asked.promise;
+	await page.getByRole('link', { name: 'Sign out' }).click();
+	await expect(signIn(page)).toBeVisible();
+	font.resolve();
+	await expect(signIn(second)).toBeVisible();
+	expect(calls.filter((body) => body?.includes(token))).toEqual([]);
+	expect(await second.evaluate(() => Object.keys(localStorage))).toEqual([]);
 });

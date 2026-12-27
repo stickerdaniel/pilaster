@@ -141,6 +141,42 @@ test('a reload opens no form for a booking that is gone, and one for a booking t
 	await expect(forms(page)).toHaveCount(0);
 });
 
+const SPOKEN = 'spoken';
+const listen = (page: Page) =>
+	page.addInitScript((SPOKEN) => {
+		const spoken: string[] = [];
+		Reflect.set(window, SPOKEN, spoken);
+		new MutationObserver((changes) => {
+			for (const { target } of changes)
+				if (target.parentElement?.matches('[aria-live]')) spoken.push(target.textContent ?? '');
+		}).observe(document, { subtree: true, characterData: true });
+	}, SPOKEN);
+const takeSpoken = (page: Page): Promise<string[]> =>
+	page.evaluate((SPOKEN) => Reflect.get(window, SPOKEN).splice(0), SPOKEN);
+
+test('a screen reader speaks the title of each page that opens without taking the focus', async ({
+	page,
+	start
+}) => {
+	await listen(page);
+	await open(page, await start(few), { path: '/rooms' });
+	await page.getByRole('link', { name: room?.name, exact: true }).click();
+	await expect(heading(page)).toBeFocused();
+	await sidebar(page, 'Bookings').focus();
+	await takeSpoken(page);
+	await page.goBack();
+	await expect(heading(page)).toHaveText('Rooms');
+	await expect(sidebar(page, 'Bookings')).toBeFocused();
+	expect(await takeSpoken(page)).toEqual(['Rooms']);
+
+	await page.setViewportSize({ width: 390, height: 800 });
+	await button(page, 'Open sidebar').click();
+	await page.getByRole('dialog').getByRole('link', { name: 'Bookings', exact: true }).click();
+	await expect(heading(page)).toHaveText('Bookings');
+	await expect(button(page, 'Open sidebar')).toBeFocused();
+	expect(await takeSpoken(page)).toEqual(['Bookings']);
+});
+
 const walk = (page: Page, moves: number) =>
 	page.evaluate(async (moves) => {
 		const links = [...document.querySelectorAll<HTMLElement>('nav[aria-label=Menu] a')];
