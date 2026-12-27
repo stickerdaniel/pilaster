@@ -579,12 +579,14 @@ test('a sign-out in one tab closes the other, and leaves nothing of the person t
 			yield* returnToTab(first);
 			yield* first.expect(signIn).toExist();
 			yield* first.expect(heading).toBeAbsent();
-			expect(first.history.current().url).toBe('/bookings');
+			expect(first.history.current().url).toBe('/');
 			expect(yield* store.keys).toEqual([]);
 
 			yield* chooseAndEnter(second, '9');
 			yield* returnToTab(first);
 			yield* first.expect(signIn).toBeAbsent();
+			yield* first.follow('/bookings');
+			yield* first.answered;
 			expect(first.codes()).toEqual(idsOf('9'));
 		}).pipe(Effect.provide(KeyValueStore.layerMemory))
 	));

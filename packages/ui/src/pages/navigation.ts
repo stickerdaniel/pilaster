@@ -1,6 +1,6 @@
 import * as Equal from 'effect/Equal';
 import * as Struct from 'effect/Struct';
-import { filterableIn } from '#repo/core';
+import { filterableIn } from '#repo/core/internal';
 import type { Board, Entry } from './kit.ts';
 import {
 	HOME,
