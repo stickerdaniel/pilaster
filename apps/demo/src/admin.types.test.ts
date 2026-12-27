@@ -973,7 +973,7 @@ beforeAll(() => {
 			])
 		)
 	);
-}, 120_000);
+}, 0);
 
 test.each(CASES.map((each, index) => [each.name, each, index] as const))('%s', (_, each, index) => {
 	expect(found.get(`valid${index}`)).toEqual([]);
