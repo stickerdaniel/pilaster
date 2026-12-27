@@ -13,7 +13,7 @@ type FilterOf<R extends AnyResource> = R['filters'][number];
 type FilterableOf<R extends AnyResource> = FilterOf<R> | ReferenceOf<R['schema']>;
 type FilterValue<R extends AnyResource, Filter> = Filter extends keyof R['filterAs']
 	? Extract<R['filterAs'][Filter], Schema.Constraint>['Type']
-	: RecordOf<R['schema']>[Filter & keyof RecordOf<R['schema']>];
+	: Exclude<RecordOf<R['schema']>[Filter & keyof RecordOf<R['schema']>], null>;
 type FilterSchema<R extends AnyResource, Filter extends string> = Filter extends keyof R['filterAs']
 	? Extract<R['filterAs'][Filter], Schema.Constraint>
 	: R['schema']['fields'][Filter];
@@ -93,7 +93,11 @@ const codecsOf = (resource: AnyResource) =>
 	Object.entries<Schema.Constraint>(addressFields(resource)).map(([key, field]) => {
 		const struct = Schema.Struct({ [key]: field });
 		const codec = Schema.toCodecStringTree(struct) as unknown as Schema.Codec<object, unknown>;
-		const decode = Schema.decodeUnknownOption(codec);
+		const decode = (query: object) =>
+			Option.filter(
+				Schema.decodeUnknownOption(codec)(query),
+				(found) => !Object.values(found).includes(null)
+			);
 		return { key, decode, encode: Schema.encodeSync(codec) };
 	});
 

@@ -379,7 +379,7 @@ test('a number that fails says so and tries again, and the others stay', () =>
 			expect(cardOf(session, OpenRepairs)).toBe('No answerNowTrying again');
 			expect(cardOf(session, Held)).toMatch(/^3bookings/);
 			delete renamed['RepairTally'];
-			yield* session.wait('2 seconds');
+			yield* session.wait('5 seconds');
 			yield* session.answered;
 			const known = '84repairsNowPrevious -';
 			expect(cardOf(session, OpenRepairs)).toBe(known);
@@ -389,7 +389,11 @@ test('a number that fails says so and tries again, and the others stay', () =>
 			yield* session.answered;
 			expect(cardOf(session, OpenRepairs)).toBe('84repairsNowNot up to date');
 			delete renamed['RepairTally'];
+			session.inputs('');
 			yield* session.wait('2 seconds');
+			yield* session.answered;
+			expect(session.inputs('RepairTally')).toEqual([]);
+			yield* session.wait('5 seconds');
 			yield* session.answered;
 			expect(cardOf(session, OpenRepairs)).toBe(known);
 		})
@@ -442,6 +446,25 @@ test('a second dashboard is a tab, with the count of what waits there', () =>
 		})
 	));
 
+test('a tab leaves when the server takes the right to its numbers away', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, makeMember } = yield* startDemo(few);
+			const views = panelWith(
+				boardOf('Overview', [Held]),
+				boardOf('Waiting', [OpenRepairs]),
+				boardOf('Rest', [ToConfirm])
+			);
+			const session = yield* opens(url, { views });
+			const tabs = Locator.inside(area('Dashboards'), HtmlLocator.role('link'));
+			expect(textsIn(session, tabs)).toEqual(['Overview', 'Waiting84', 'Rest1']);
+			yield* makeMember(OFFICE);
+			yield* session.wait('5 seconds');
+			yield* session.answered;
+			expect(textsIn(session, tabs)).toEqual(['Overview', 'Rest0']);
+		})
+	));
+
 test('the help of a metric opens at a press', () =>
 	run(
 		Effect.gen(function* () {
@@ -456,6 +479,13 @@ test('the help of a metric opens at a press', () =>
 		})
 	));
 
-test('a dashboard at the address of a list stops the start', () => {
-	expect(() => panelWith(boardOf('Rooms', [Held]))).toThrow(/Rooms/);
+test.each([
+	[['Rooms'], 'The resource Rooms and the dashboard Rooms have the address /rooms. Rename one.'],
+	[
+		['Overview', 'overview'],
+		'The dashboard overview and the dashboard Overview have the address /overview. Rename one.'
+	],
+	[['SignOut'], 'The dashboard SignOut and the sign-out have the address /sign-out. Rename one.']
+])('a page at an address that is taken stops the start: %s', (names, message) => {
+	expect(() => panelWith(...names.map((name) => boardOf(name, [Held])))).toThrow(message);
 });

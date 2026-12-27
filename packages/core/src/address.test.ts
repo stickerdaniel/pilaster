@@ -40,6 +40,23 @@ test.each([
 	expect(Admin.decodeAddress(Loans, query)).toEqual(usual);
 });
 
+test('an empty value is no filter', () => {
+	const Placed = Admin.Resource('Items', {
+		schema: Schema.Struct({
+			...Item.fields,
+			shelfId: Schema.NullOr(Schema.String).pipe(Admin.refersTo(() => Item)),
+			size: Schema.NullOr(Schema.Literals(['small', 'large']))
+		}),
+		right: MayEnter,
+		reads,
+		title: 'name',
+		filters: ['size']
+	});
+	const everything = Admin.decodeAddress(Placed, '');
+	expect(Admin.decodeAddress(Placed, 'shelfId=null&size=null')).toEqual(everything);
+	expect(Admin.decodeAddress(Placed, 'shelfId=a')).toEqual({ ...everything, shelfId: 'a' });
+});
+
 test('one broken value leaves the others alone', () => {
 	expect(Admin.decodeAddress(Loans, 'state=lost&page_size=50')).toEqual({
 		...usual,

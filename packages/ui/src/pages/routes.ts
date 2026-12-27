@@ -158,7 +158,14 @@ export const routesOf = <P extends AnyPanel>({ resources, dashboards }: P) => {
 	};
 	const unionFor = memoize((resource: AnyResource) => build(routesIn(resource)));
 
-	const taken = new Set(dashboards.map(({ dashboardName }) => pathOf(dashboardName)));
+	const taken = new Map([[SIGN_OUT, 'sign-out']]);
+	const claim = (path: string, name: string) => {
+		const other = taken.get(path);
+		if (other) refuse(`The ${name} and the ${other} have the address ${path}. Rename one.`);
+		taken.set(path, name);
+	};
+	for (const { dashboardName } of dashboards)
+		claim(pathOf(dashboardName), `dashboard ${dashboardName}`);
 	const byPath = new Map<string, AnyResource>();
 	const byTag = new Map<PropertyKey, AnyResource>();
 	const routes: AnyRoutes['routes'] = { ...frame.routes };
@@ -168,9 +175,8 @@ export const routesOf = <P extends AnyPanel>({ resources, dashboards }: P) => {
 		if (resourceName in frame || resourceName === 'then')
 			refuse(`The routes have a member ${resourceName}, so give the resource another name`);
 		const { path } = Route.make(pathOf(resourceName));
-		if (taken.has(path))
-			refuse(`A dashboard and the resource ${resourceName} have the address ${path}. Rename one.`);
-		if (!byPath.has(path)) byPath.set(path, resource);
+		claim(path, `resource ${resourceName}`);
+		byPath.set(path, resource);
 		for (const tag of tagsIn(resource)) {
 			byTag.set(tag, resource);
 			Object.defineProperty(routes, tag, {

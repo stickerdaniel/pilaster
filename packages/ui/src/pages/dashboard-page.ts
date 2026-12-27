@@ -132,17 +132,17 @@ export const dashboardPageOf = ({ bound, routes }: Setup, boards: readonly Board
 		head: ({ props }) => [Head.title(boards.find((board) => isAt(props, board))?.title ?? '')],
 		view: (h, { unfolded, help: helped }) => {
 			const { person, title } = h.props;
-			const shown = shownTo(person);
 			const resultOf = (board: Board, metric: AnyMetric) =>
 				h.queries[keyOf(board, metric)] ?? AsyncResult.initial();
+			const shown = shownTo(person).flatMap(({ board, metrics }) => {
+				const seen = metrics.filter((metric) => refusalIn(resultOf(board, metric)) !== 'Denied');
+				return seen.length > 0 ? [{ board, metrics: seen }] : [];
+			});
 			const current = shown.find(({ board }) => isAt(h.props, board));
-			const seen = (current?.metrics ?? []).filter(
-				(metric) => current && refusalIn(resultOf(current.board, metric)) !== 'Denied'
-			);
-			if (!current || seen.length === 0)
+			if (!current)
 				return message(h, Heading, title, 'You do not have the right to see these numbers.');
 
-			const { board } = current;
+			const { board, metrics: seen } = current;
 			const period = periodIn(h.props, board);
 			const times = seen
 				.map((metric) => readAt(resultOf(board, metric)))

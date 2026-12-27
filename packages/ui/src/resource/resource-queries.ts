@@ -82,10 +82,7 @@ const live = {
 		result:
 			| AsyncResult.Success<unknown, { readonly _tag: string }>
 			| AsyncResult.Failure<unknown, { readonly _tag: string }>
-	) => {
-		if (AsyncResult.isSuccess(result)) return '5 seconds';
-		return refusalIn(result) ? undefined : RETRY;
-	}
+	) => (refusalIn(result) ? undefined : '5 seconds')
 } as const;
 
 const [SECOND, MINUTE, DAY] = [1000, 60_000, 24 * 3_600_000];
