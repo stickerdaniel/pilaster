@@ -210,7 +210,7 @@ test('each step sends no more requests than the pages written by hand did', asyn
 		],
 		[
 			'run an action',
-			6,
+			4,
 			async () => {
 				await button(page, `Actions for ${requested.code}`).click();
 				await page.getByRole('menuitem', { name: 'Confirm' }).click();
@@ -248,14 +248,11 @@ test('each step sends no more requests than the pages written by hand did', asyn
 			}
 		]
 	];
-	const counted: string[][] = [];
-	for (const [, , step] of steps) {
+	for (const [name, requests, step] of steps) {
 		sent = [];
 		await step();
+		await expect.poll(() => sent.length, name).toBeGreaterThanOrEqual(requests);
 		await page.waitForTimeout(500);
-		counted.push(sent);
+		expect(sent, name).toHaveLength(requests);
 	}
-	for (const [index, [name, most]] of steps.entries())
-		expect(counted[index]?.length, `${name}: ${counted[index]}`).toBeLessThanOrEqual(most);
-	expect(counted[0]?.length).toBeGreaterThan(0);
 });
