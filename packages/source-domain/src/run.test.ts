@@ -144,6 +144,7 @@ describe.each([
 				yield* ended('spring');
 				expect(yield* rows.open('spring', 9)).toEqual([]);
 				expect(JSON.stringify(yield* heardOf('spring'))).toContain('Product');
+				yield* ada.PilasterCancelRun({ id: 'spring' }, { commandId: 'forgotten' });
 				yield* time.jump('6 days');
 				yield* Effect.sleep('100 millis');
 				expect((yield* ended('spring')).leftOut).toHaveLength(1);

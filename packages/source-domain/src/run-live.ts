@@ -480,11 +480,11 @@ const workOf = (
 			return null;
 		});
 
-		const forget = Effect.fnUntraced(function* (key: string) {
+		const forget = Effect.fnUntraced(function* (key: string, commandId: string) {
 			const at = (expectedVersion: number): Effect.Effect<unknown> =>
 				runs
 					.import(key, [new PilasterRunForgotten({ id: key })], {
-						commandId: 'forgotten',
+						commandId,
 						expectedVersion
 					})
 					.pipe(
@@ -507,7 +507,12 @@ const workOf = (
 				end = yield* step(`part ${part}`, Schema.NullOr(RunEnd), forAWhile(key));
 			yield* step('end', Schema.Void, rows.end(key, end));
 			yield* DurableClock.sleep({ name: 'kept', duration: pace.kept });
-			yield* step('forget', Schema.Void, forget(key));
+			const mark = yield* step(
+				'mark',
+				Schema.String,
+				Effect.sync(() => crypto.randomUUID())
+			);
+			yield* step('forget', Schema.Void, forget(key, `forgotten/${mark}`));
 		});
 	});
 
