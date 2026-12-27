@@ -1,8 +1,11 @@
+import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
-import { refersTo } from '#repo/core';
+import { Choices, refersTo, Tags } from '#repo/core';
 import { MayOpenRooms } from '../acting.ts';
 import { Records } from '../records.ts';
 import { Room } from '../room.ts';
+
+const NOTHING = Effect.succeed([]);
 
 const Repair = Schema.Struct({
 	id: Schema.String.annotate({ title: 'ID', admin: { as: 'id' } }),
@@ -23,6 +26,26 @@ const Repair = Schema.Struct({
 		title: 'Due on',
 		admin: { kind: 'date' }
 	}),
+	affects: Choices({
+		light: 'Light',
+		heating: 'Heating',
+		water: 'Water',
+		access: 'Access',
+		noise: 'Noise'
+	}).pipe(Schema.withDecodingDefaultKey(NOTHING)),
+	trades: Choices({
+		electrics: 'Electrics',
+		plumbing: 'Plumbing',
+		carpentry: 'Carpentry',
+		locks: 'Locks',
+		painting: 'Painting',
+		flooring: 'Flooring',
+		glazing: 'Glazing',
+		network: 'Network'
+	}).pipe(Schema.withDecodingDefaultKey(NOTHING)),
+	tags: Tags({ most: 5 })
+		.annotate({ admin: { help: 'Words that help to find similar repairs.' } })
+		.pipe(Schema.withDecodingDefaultKey(NOTHING)),
 	internal: Schema.Boolean.annotate({ admin: { help: 'Only the office sees an internal repair.' } })
 });
 
@@ -39,6 +62,17 @@ export class Repairs extends Records.Resource('Repairs', {
 	search: ['title', 'roomId'],
 	filters: ['internal'],
 	sorts: ['due', 'title', 'cost'],
-	list: ['title', 'roomId', 'due', 'cost', 'internal'],
-	detail: ['title', 'roomId', 'due', 'cost', 'internal', 'description', 'id']
+	list: ['title', 'roomId', 'due', 'cost', 'trades', 'internal'],
+	detail: [
+		'title',
+		'roomId',
+		'due',
+		'cost',
+		'affects',
+		'trades',
+		'tags',
+		'internal',
+		'description',
+		'id'
+	]
 }) {}

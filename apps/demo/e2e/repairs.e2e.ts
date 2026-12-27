@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
-import { open, set, test, write } from './demo.ts';
+import { firstFocus, open, set, tabTo, test, write } from './demo.ts';
 
 const few = { ...set, bookings: set.bookings.slice(0, 8) };
 const [target] = set.repairs as [(typeof set.repairs)[number]];
@@ -88,4 +88,37 @@ test('the fields below an edited one move at most once, and a closing form keeps
 	await button(page, 'Save').click();
 	await expect(form(page)).toHaveCount(0);
 	expect(new Set(await shown.jsonValue())).toEqual(new Set(['34']));
+});
+
+test('the keyboard alone fills a list, and Escape closes the list before the dialog', async ({
+	page,
+	start
+}) => {
+	await open(page, await start(few), { path: FORM, shape: 'dialog' });
+	await firstFocus(page);
+	const tags = page.getByRole('combobox', { name: 'Tags' });
+	const chips = page.getByRole('toolbar', { name: 'Tags' }).getByRole('button');
+	const known = target.tags.length;
+	await tabTo(tags);
+	await expect(chips).toHaveCount(known);
+	await page.keyboard.type(target.tags[0]?.toLowerCase() ?? '');
+	await expect(page.getByRole('option')).toHaveText([/Already added$/]);
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('option')).toHaveCount(1);
+	await expect(chips).toHaveCount(known);
+	await page.keyboard.press('ControlOrMeta+A');
+	await page.keyboard.type('Draught');
+	await page.keyboard.press('Enter');
+	await expect(chips).toHaveCount(known + 1);
+	await page.keyboard.press('Backspace');
+	await expect(chips).toHaveCount(known);
+
+	await page.keyboard.press('ArrowDown');
+	await expect(page.getByRole('listbox', { name: 'Tags' })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('listbox', { name: 'Tags' })).toBeHidden();
+	await expect(form(page)).toBeVisible();
+	await expect(chips).toHaveCount(known);
+	await page.keyboard.press('Escape');
+	await expect(form(page)).toHaveCount(0);
 });

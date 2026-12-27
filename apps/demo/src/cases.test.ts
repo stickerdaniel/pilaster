@@ -50,7 +50,7 @@ test('the page of a room names its lists, and a comparison sees one that is miss
 	expect(lists).toMatchObject([BOOKINGS, REPAIRS]);
 	expect(lists.map(({ fields }) => fields)).toEqual([
 		['code', 'personId', 'teamId', 'start', 'end', 'status'],
-		['title', 'due', 'cost', 'internal']
+		['title', 'due', 'cost', 'trades', 'internal']
 	]);
 	expect(
 		screenOf(caseWith({ resource: 'Rooms', operation: 'list', person: 'Office' })).lists

@@ -56,6 +56,9 @@ const repair = (id: string, internal: boolean): FixtureSet['repairs'][number] =>
 	description: '',
 	cost: null,
 	due: null,
+	affects: [],
+	trades: [],
+	tags: [],
 	internal,
 	revision: 1,
 	archived: false

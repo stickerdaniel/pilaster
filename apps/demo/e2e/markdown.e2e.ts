@@ -436,7 +436,7 @@ test('a list and a record wait for no editor, and its form keeps text, place and
 	await expect(page.getByRole('heading', { name: 'Before the technician comes' })).toBeVisible();
 	await button(page, 'Edit').click();
 	await expect(editor(page).getByRole('listitem')).toHaveCount(3);
-	await expect(page.getByRole('toolbar')).toHaveCount(0);
+	await expect(page.getByRole('toolbar', { name: 'Format' })).toHaveCount(0);
 	await firstFocus(page);
 	await editor(page).getByRole('listitem').first().click();
 	await cost(page).scrollIntoViewIfNeeded();
@@ -447,7 +447,7 @@ test('a list and a record wait for no editor, and its form keeps text, place and
 	const places = async () => [await placeOf(editor(page)), await placeOf(cost(page))];
 	const before = await places();
 	release();
-	await expect(page.getByRole('toolbar')).toBeVisible();
+	await expect(page.getByRole('toolbar', { name: 'Format' })).toBeVisible();
 	expect(await places()).toEqual(before);
 	await expect(editor(page)).toBeFocused();
 	await page.keyboard.type('Now: ');
@@ -485,7 +485,7 @@ test('a text with a table opens as Markdown and keeps the focus', async ({ page,
 	await firstFocus(page);
 	await editor(page).getByRole('cell', { name: 'Lab' }).click();
 	release();
-	await expect(page.getByRole('toolbar')).toBeVisible();
+	await expect(page.getByRole('toolbar', { name: 'Format' })).toBeVisible();
 	await expect(editor(page)).toHaveValue(table);
 	await expect(editor(page)).toBeFocused();
 	await expect(editor(page)).toHaveAccessibleDescription(/This text has a table, which/);
@@ -515,7 +515,7 @@ for (const width of [1440, 390])
 		await page.setViewportSize({ width, height: 900 });
 		const lines = Array.from({ length: 9 }, (_, at) => `- Line ${at + 1}`);
 		await open(page, await start(withText(lines.join('\n'))), { path: PAGE });
-		const items = page.getByRole('definition').getByRole('listitem');
+		const items = page.getByRole('definition').getByRole('listitem').filter({ hasText: /^Line/ });
 		await expect(items.nth(6)).toBeInViewport({ ratio: 0.9 });
 		const heightOf = () =>
 			items.first().evaluate((item) => item.closest('.formatted')?.clientHeight ?? 0);
