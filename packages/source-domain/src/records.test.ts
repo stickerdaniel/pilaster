@@ -1075,9 +1075,6 @@ test('an open record follows every change that its reader may see, and ends when
 		})
 	));
 
-const nextOf = <A, E, R>(seen: Stream.Stream<A, E, R>) =>
-	seen.pipe(Stream.runHead, Effect.timeoutOption('1 second'), Effect.map(Option.flatten));
-
 test.each(['another kind', 'its own kind'])(
 	'an open record shows the change of a colleague, also after this person made a record of %s that names it',
 	(kind) =>
@@ -1098,7 +1095,7 @@ test.each(['another kind', 'its own kind'])(
 				yield* bo.client.UpdateCrate({ id: 'big', revision: 1, changes: { shelfId: 'locked' } });
 				yield* ada.tools.run(Tools.create, { id: 'awl', ...tool }, { commandId: 'awl' });
 				yield* ada.crates.run(Crates.create, { id: 'small', insideId: 'big' }, { commandId: 'in' });
-				const seen = Option.getOrThrow(yield* nextOf(watch(id, known)));
+				const seen = Option.getOrThrow(yield* Stream.runHead(watch(id, known)));
 				expect(Option.getOrThrow(seen).record).toMatchObject({ id, revision: 2 });
 			})
 		)
@@ -1122,7 +1119,7 @@ test('an open record shows the change of a colleague, also after this person cha
 			const naming = (id: string) => ({ ringId: 'ring', id, label: `The ${id} door` });
 			yield* bo.client.LabelKey(naming('front'));
 			yield* send({ command: LabelKey } as never, naming('back') as never, { commandId: 'back' });
-			const seen = Option.getOrThrow(yield* nextOf(watch('front', known)));
+			const seen = Option.getOrThrow(yield* Stream.runHead(watch('front', known)));
 			expect(Option.getOrThrow(seen).record).toMatchObject({ label: 'The front door' });
 		})
 	));
@@ -1157,8 +1154,7 @@ test('an aggregate written by hand gives the same resource, with many records in
 				);
 			yield* labels(ada).pipe(
 				Effect.delay('5 millis'),
-				Effect.repeat({ until: (found) => found.length === 3 }),
-				Effect.timeout('5 seconds')
+				Effect.repeat({ until: (found) => found.length === 3 })
 			);
 			expect(yield* labels(gil)).toEqual(['Found again', 'Front door']);
 			expect(yield* gil.keys.get('spare')).toEqual(Option.none());

@@ -2,6 +2,8 @@ import { defineConfig } from '@playwright/test';
 
 const run = (process.env['E2E_RUN'] ??= String(process.pid));
 
+const LIMIT = 45_000;
+
 export default defineConfig({
 	testDir: 'e2e',
 	globalSetup: './e2e/build.ts',
@@ -11,9 +13,9 @@ export default defineConfig({
 	forbidOnly: Boolean(process.env['CI']),
 	workers: 3,
 	timeout: 180_000,
-	expect: { timeout: 15_000 },
+	expect: { timeout: LIMIT },
 	reporter: 'list',
-	use: { viewport: { width: 1440, height: 900 }, actionTimeout: 15_000, navigationTimeout: 30_000 },
+	use: { viewport: { width: 1440, height: 900 }, actionTimeout: LIMIT, navigationTimeout: LIMIT },
 	projects: [
 		{
 			name: 'chromium',

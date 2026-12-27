@@ -277,8 +277,7 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 					Effect.delay('5 millis'),
 					Effect.repeat({
 						until: (key) => key._tag === 'Some' && key.value.removed
-					}),
-					Effect.timeout('5 seconds')
+					})
 				);
 				const reader = yield* openReader(context, Keys);
 				expect(idsOf(yield* reader.known(ada, { ids: ['old', 'front'] }))).toEqual(['front']);

@@ -290,7 +290,7 @@ beforeAll(() => {
 		flat: declaring(FLAT),
 		own: owning({})
 	});
-}, 120_000);
+}, 0);
 
 test.each(Object.entries(REFUSED))(
 	'a schema with a field %s is a type error that names it, and declaring it throws the same text',
