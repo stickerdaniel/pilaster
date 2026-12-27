@@ -454,6 +454,16 @@ interface Case {
 	readonly message: string;
 }
 
+const VIEWS = `import { pagesOf } from '#repo/ui';
+declare const rest: { sources: never; person: never; holds: never; account: never };
+export const pages = pagesOf(DemoAdmin, {
+	...rest,
+	title: 'Demo',
+	fieldTypes,
+	views: { Bookings: { cells: { code: (h, { value }) => h.span.children(String(value.trim())) } } }
+});
+`;
+
 const lacking = (valid: string, change: Case['change'], line = change[1]): Case => ({
 	name: `a field the schema lacks: ${change[1]}`,
 	valid,
@@ -899,6 +909,12 @@ const CASES: readonly Case[] = [
 		valid: TEXTS,
 		change: ['	de: Title', '	fr: Title'],
 		message: 'The admin has no language fr. It has en'
+	},
+	{
+		name: 'a cell reads its value as another type',
+		valid: VIEWS,
+		change: ['value.trim()', 'value.toFixed()'],
+		message: "'toFixed' does not exist on type 'string'"
 	}
 ];
 

@@ -8,8 +8,9 @@ import { connect } from 'admin-panel/domain';
 import { fieldTypes } from 'admin-panel/fields';
 import { Caller, emailSignIn, mountAdmin, pagesOf, SignInRefused } from 'admin-panel/ui';
 import './app.css';
+import { holds } from './records.ts';
 import { PEOPLE, Session, SessionEnded, withToken } from './session.ts';
-import { holds, Products, ShopAdmin, ShopApi } from './shop.ts';
+import { Products, ShopAdmin, ShopApi } from './shop.ts';
 
 const API = `${location.origin}/api`;
 

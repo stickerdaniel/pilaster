@@ -31,7 +31,7 @@ interface PagesOptions<P extends AnyPanel, T extends FieldTypes, Person, RIn> {
 	readonly person: (id: string) => Person;
 	readonly holds: (person: Person) => (right: Right) => boolean;
 	readonly account: (person: Person) => Account;
-	readonly views?: ViewsOf<P>;
+	readonly views?: NoInfer<ViewsOf<P>>;
 }
 
 const listInPlace = (page: unknown) => ({ ListPage: page, ListAhead: page }) as Partial<Pages>;

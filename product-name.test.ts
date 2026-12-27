@@ -7,12 +7,13 @@ const HOLDERS = [
 	'bun.lock',
 	'package.json',
 	'{apps,packages}/*/package.json',
+	'docs/**',
 	'examples/**',
 	'release/package.json',
 	'packages/core/src/product-name.ts'
 ];
 
-test('only the constant, the manifests, the lockfile and the examples contain the product name', () => {
+test('only the constant, the manifests, the lockfile, the documentation and the examples contain the product name', () => {
 	const files = execFileSync('git', ['grep', '-lzF', PRODUCT_NAME], {
 		cwd: import.meta.dirname,
 		encoding: 'utf8'

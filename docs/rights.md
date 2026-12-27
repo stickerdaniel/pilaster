@@ -1,0 +1,119 @@
+# Rights
+
+A right is a middleware of `effect/rpc`. The server runs it before a command or a query, and the browser asks `holds` for the same right to know what to show.
+
+A person without the right does not see the resource in the menu, the button or the action. A request that they write by hand is refused by the middleware.
+
+## Rights by role
+
+This shop has two roles. A clerk reads the vouchers and never sees the note. The office changes the vouchers. The roles and the rights are in `rights.ts`:
+
+```ts rights.ts
+import * as Domain from '@alchemy.run/domain';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
+import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
+import * as Schema from 'effect/Schema';
+import type { Right } from 'admin-panel';
+import { recordsOf } from 'admin-panel/domain';
+
+const Employee = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	role: Schema.Literals(['clerk', 'office']),
+	shopId: Schema.String
+});
+type Employee = typeof Employee.Type;
+
+export class CurrentEmployee extends Domain.RequestContext<CurrentEmployee>()(
+	'CurrentEmployee',
+	Employee
+) {}
+export class SessionEnded extends Schema.TaggedError<SessionEnded>()('SessionEnded', {}) {}
+export class NotAllowed extends Schema.TaggedError<NotAllowed>()('NotAllowed', {}) {}
+
+export class SignedIn extends RpcMiddleware.Service<SignedIn, { provides: CurrentEmployee }>()(
+	'SignedIn',
+	{ error: SessionEnded, requiredForClient: true }
+) {}
+export class MayChange extends RpcMiddleware.Service<MayChange, { requires: CurrentEmployee }>()(
+	'MayChange',
+	{ error: NotAllowed }
+) {}
+
+export const holds =
+	({ role }: Employee) =>
+	(right: Right) =>
+		right === MayChange ? role === 'office' : true;
+
+export const Records = recordsOf({ session: SignedIn, person: CurrentEmployee, holds });
+
+export const MayChangeLive = Layer.succeed(MayChange, (effect) =>
+	Effect.gen(function* () {
+		const employee = yield* CurrentEmployee;
+		return yield* holds(employee)(MayChange) ? effect : new NotAllowed();
+	})
+);
+```
+
+The server needs `MayChangeLive` beside the layer of `SignedIn`.
+
+`Records.Aggregate` takes the right to change a record. `Records.Resource` takes the right to read it.
+
+```ts vouchers.ts
+import * as Schema from 'effect/Schema';
+import { MayChange, Records, SignedIn } from './rights.ts';
+
+const Voucher = Schema.Struct({
+	id: Schema.String,
+	code: Schema.String.check(Schema.isNonEmpty()),
+	value: Schema.Int,
+	shopId: Schema.String,
+	note: Schema.String
+});
+
+export class VoucherRecord extends Records.Aggregate('Voucher', {
+	schema: Voucher,
+	right: MayChange,
+	sees: ({ role, shopId }) => (role === 'office' ? {} : { shopId }),
+	access: {
+		note: { hidden: ({ person }) => person.role !== 'office' },
+		value: { readOnly: ({ values }) => (values.value ?? 0) > 100 }
+	}
+}) {}
+
+export class Vouchers extends Records.Resource('Vouchers', {
+	from: VoucherRecord,
+	right: SignedIn,
+	title: 'code',
+	search: ['code'],
+	sorts: ['code']
+}) {}
+```
+
+`right` of a resource also takes two rights, `{ list, record }`. The first opens the list, and the second the page of a record. A person who holds only the second opens a record by its address.
+
+## Which records a person sees
+
+`sees` answers with a filter. A clerk sees the vouchers of their own shop. The server applies it to the list, the search, the counts, the page, the history and the choices of a relation. A record outside of it answers like a record that does not exist.
+
+An empty filter lets a person see every record.
+
+## Which fields a person sees
+
+`access` has a rule for a field, asked with the person and the values of the record.
+
+- `hidden` keeps the value on the server. The browser gets the name of the field and no value. The list has no filter, search or sort by a field that is hidden from this person.
+- `readOnly` shows the value without an input. A command that changes it anyway is refused with `FieldClosed`.
+
+A command of your own that takes such a field needs `FieldClosed` in its `rejects`. The definition says so at the start of the server.
+
+## How long a session lasts
+
+The browser keeps the token of a session in its local storage until the person signs out. A script on your page can read it there. Let the server end each session after a time, and answer a request with an old token with the error in `ended` of `mountAdmin`. The person signs in again over the open page.
+
+## What to watch
+
+- Write no check that compares a hidden field with one that the person may edit. The refusal tells whether their value is above or below the hidden one, so a few tries find it.
+- A command that you write by hand answers with what you put into `reply`. No rule removes hidden fields from it.
+- `holds` in the browser decides only what the page shows. The middleware on the server is the protection.
