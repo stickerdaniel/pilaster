@@ -24,7 +24,7 @@ import {
 	XIcon,
 	type DialogParts
 } from '#repo/components/internal';
-import { Focus, KeepFocusInSight } from '../focus.ts';
+import { Focus, KeepFocusInSight, WatchBarHeight } from '../focus.ts';
 import { HEADING, PAGE } from '../pages/parts.ts';
 import { Sessions } from '../session/sessions.ts';
 import { blockLeaving } from './block-leaving.ts';
@@ -353,15 +353,16 @@ export const Surface = Html.component({
 						)
 					)
 					.attr('data-slot', 'bar')
+					.onMount(WatchBarHeight())
 					.children(h.slots.bar),
 				h.div
 					.class(
 						paged
 							? 'empty:hidden'
 							: cn(
-									'min-h-0 overflow-y-auto overscroll-contain pt-1 pb-5 pl-4 *:w-[calc(100cqw-2rem)] peer-not-empty:pt-5 empty:hidden',
+									'min-h-0 scroll-pt-14 has-[[role=toolbar]_:focus]:scroll-pt-0 overflow-y-auto overscroll-contain pb-5 pl-4 *:w-[calc(100cqw-2rem)] *:pt-1 peer-not-empty:*:pt-5 empty:hidden',
 									framed && 'pb-6',
-									framed && panel && 'flex-1 pt-5'
+									framed && panel && 'flex-1 *:pt-5'
 								)
 					)
 					.children(h.slots.body),
@@ -459,7 +460,8 @@ export const Surface = Html.component({
 						DialogContent(h, dialog, {
 							shape: frame,
 							...(paged && {
-								class: 'scroll-pt-20 scroll-pb-32 max-md:scroll-pt-32 max-md:scroll-pb-48'
+								class:
+									'scroll-pt-[calc(var(--bar-height,0px)+3.5rem)] has-[[role=toolbar]_:focus]:scroll-pt-(--bar-height,0px) scroll-pb-32 max-md:scroll-pb-48'
 							}),
 							...(h.props.wide && !paged && { class: 'xl:max-w-4xl' })
 						}).children(content(dialog))

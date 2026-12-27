@@ -56,6 +56,7 @@ export const open = async (
 		readonly person?: string;
 		readonly live?: boolean;
 		readonly editor?: () => Promise<'loads' | 'fails'>;
+		readonly shape?: 'dialog' | 'panel' | undefined;
 	} = {}
 ) => {
 	await signIn(page, options.person);
@@ -65,7 +66,8 @@ export const open = async (
 		await page.goto(`${url}${path}`);
 		return { answer: () => gate.resolve() };
 	}
-	const { held = false } = options;
+	const { held = false, shape } = options;
+	if (shape) await page.addInitScript((shape) => sessionStorage.setItem('shape', shape), shape);
 	const isEditor = async (path: string) =>
 		path.endsWith('.js') && (await readFile(path, 'utf8')).includes('ProseMirror');
 	const waits = (body: string) =>
@@ -79,7 +81,7 @@ export const open = async (
 			const response = await route.fetch({ url: `${url}/api/` }).catch(() => undefined);
 			return response ? route.fulfill({ response }) : route.abort('connectionrefused');
 		}
-		const file = fileFor(pathname);
+		const file = fileFor(pathname, shape && 'e2e/shaped.html');
 		if (options.editor && (await isEditor(file)) && (await options.editor()) === 'fails')
 			return route.abort();
 		return route.fulfill({ path: file });
