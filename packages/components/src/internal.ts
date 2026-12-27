@@ -1,5 +1,5 @@
 export { AccountMenu } from './account-menu.ts';
-export { Anchor, anchorLabel, Destination } from './anchor.ts';
+export { Anchor, anchorLabel, anchorNote, Destination } from './anchor.ts';
 export { ClippedText, RevealClippedText } from './clipped-text.ts';
 export { CopyButton } from './copy-button.ts';
 export { Alert, AlertDescription, AlertTitle } from './shadcn/alert.ts';

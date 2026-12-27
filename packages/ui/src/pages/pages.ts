@@ -90,7 +90,7 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 	);
 	const servicesFor = (id: string) =>
 		Layer.mergeAll(
-			servicesOf(panel.resources),
+			servicesOf(panel.resources, setup.bound.load),
 			choicesFrom(panel.resources),
 			SignOut.layer,
 			KeepSidebar.layer,

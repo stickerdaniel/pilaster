@@ -300,7 +300,9 @@ export const bindField = <Value>(
 				resource,
 				form,
 				draft,
-				text: textOf(draft, label),
+				get text() {
+					return textOf(draft, label);
+				},
 				label,
 				readOnly,
 				busy,
@@ -404,6 +406,11 @@ export const bindFields = <P extends AnyPanel, T extends FieldTypes>(
 				readonly [Id in Listed<R>]: BoundField<RecordOf<R['schema']>[Id]>;
 			},
 		filters,
+		load: async (resource: AnyResource) => {
+			const all = [shown(resource), ...actionsOf(resource).map(asked(resource))];
+			for (const field of all.flatMap(Object.values<AnyBoundField>))
+				await typeFor(types, field).load?.();
+		},
 		inputs: <R extends ResourceOf<P>, A extends ActionOf<R>>(resource: R, action: A) =>
 			asked(resource)(action) as {
 				readonly [Id in keyof InputsOf<A>]: BoundField<InputsOf<A>[Id]>;

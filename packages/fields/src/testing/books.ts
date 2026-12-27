@@ -3,7 +3,7 @@ import * as Schema from 'effect/Schema';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { RevealClippedText } from '#repo/components/internal';
-import { Choices as Several, fieldOf, isDecimal, Tags } from '#repo/core/internal';
+import { Choices as Several, fieldOf, isDecimal, Markup, Tags } from '#repo/core/internal';
 import { bindField } from '../bind.ts';
 import { ChoicesUnread, fitted, followersOf, ReadChoices, type Choices } from '../choices.ts';
 import { fieldTypes } from '../registry.ts';
@@ -17,6 +17,7 @@ const Book = {
 		admin: { kind: 'longText' }
 	}),
 	review: Schema.String.check(Schema.isMaxLength(300)).annotate({ admin: { kind: 'markdown' } }),
+	blurb: Markup(),
 	pages: Schema.NullOr(Schema.Int),
 	price: Schema.NullOr(Schema.Number.check(isDecimal(2))),
 	reading: Schema.NullOr(Schema.Int).annotate({ admin: { kind: 'duration', unit: 'minutes' } }),

@@ -519,12 +519,15 @@ const ASKED = [
 
 type Ask = (args: unknown) => Effect.Effect<unknown>;
 
-const servicesFor = Effect.fnUntraced(function* (resource: Admin.AnyResource) {
+type Load = (resource: Admin.AnyResource) => Promise<void>;
+
+const servicesFor = Effect.fnUntraced(function* (resource: Admin.AnyResource, load: Load) {
 	const scope = yield* Effect.scope;
 	const context = yield* Effect.context<Layer.Services<AnyQueries['layer']>>();
 	const queries = queriesOf(resource);
 	const services = yield* Effect.cached(
-		Effect.suspend(() => Layer.buildWithScope(queries.layer, scope)).pipe(
+		Effect.promise(() => load(resource)).pipe(
+			Effect.andThen(Effect.suspend(() => Layer.buildWithScope(queries.layer, scope))),
 			Effect.provideContext(context)
 		)
 	);
@@ -543,11 +546,13 @@ const servicesFor = Effect.fnUntraced(function* (resource: Admin.AnyResource) {
 	);
 });
 
-export const servicesOf = (resources: readonly Admin.AnyResource[]) =>
+export const servicesOf = (resources: readonly Admin.AnyResource[], load: Load) =>
 	Layer.effectContext(
-		Effect.map(Effect.forEach(resources, servicesFor), (entries) =>
-			Context.makeUnsafe<Layer.Success<AnyQueries['layer']>>(
-				new Map<string, unknown>(entries.flat())
-			)
+		Effect.map(
+			Effect.forEach(resources, (resource) => servicesFor(resource, load)),
+			(entries) =>
+				Context.makeUnsafe<Layer.Success<AnyQueries['layer']>>(
+					new Map<string, unknown>(entries.flat())
+				)
 		)
 	);

@@ -14,6 +14,7 @@ export type Kind =
 	| 'relation'
 	| 'longText'
 	| 'markdown'
+	| 'markup'
 	| (string & {});
 
 export type Look = 'id' | 'badge' | 'person' | 'ago' | (string & {});

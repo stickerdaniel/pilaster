@@ -16,6 +16,7 @@ The schema of a field decides how a person sees it and how they enter it.
 | `Admin.Choice({ open: 'Open for all' })`             | a choice, with your own words               |
 | `Admin.Choices({ store: 'Store', web: 'Web shop' })` | several choices                             |
 | `Admin.Tags({ most: 5 })`                            | tags, with the words that are in use        |
+| `Admin.Markup()`                                     | HTML in a field with several lines          |
 | `Schema.String.pipe(Admin.refersTo(() => Room))`     | a search for another record                 |
 | `Schema.NullOr(...)`                                 | the same input, marked as optional          |
 
@@ -96,6 +97,33 @@ export const Product = Schema.Struct({
 - `Admin.Tags` takes words that a person types, with Enter or by leaving the field, and `most` limits their number. The form offers the words of the records that the person may see and that are not archived. A new word is offered after the save.
 - The history names what changed: `Sold in: Store added`.
 - A list can be a column and part of the search. It has no filter and no sorting.
+
+## Text with markup
+
+`Admin.Markup()` is for a text that another system wrote as HTML, such as a shop or an old website. Pages show it as formatted text. Lists and the history show its words.
+
+```ts articles.ts
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+
+export const Article = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String.check(Schema.isNonEmpty()),
+	about: Admin.Markup()
+		.check(Schema.isMaxLength(20_000))
+		.annotate({ title: 'Text of the old shop' })
+});
+```
+
+- The page draws headings, paragraphs, lists, quotes, code, lines, links, and bold, italic, underlined, struck, raised and lowered text. `h1` looks like `h2`, and `h5` and `h6` look like `h4`.
+- A link keeps its address when it starts with `https:`, `http:` or `mailto:` and has at most 2,000 characters. A web address opens in a new tab. The text of any other link stays without its address.
+- Styles, classes and all other attributes have no effect. A text that a style hides is therefore visible.
+- The words of a table stay, each cell on a line of its own.
+- The page leaves out pictures, scripts, styles, frames, drawings, formulas, sound, video, the inputs of a form, `<title>`, `<template>` and `<noscript>`, with the text inside them. It says "No text to show" when nothing is left.
+- The page shows the first 5,000 tags of a text. A sentence at that place says so.
+- The stored text stays as it is. The form shows all of it, and a person edits it as HTML. An edited text has `\n` at the end of each line.
+
+An editor for HTML is not part of the admin. For a text that people write in the admin, use `{ kind: 'markdown' }`.
 
 ## Texts in several languages
 
