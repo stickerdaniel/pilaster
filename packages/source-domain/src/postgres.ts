@@ -167,6 +167,7 @@ const openTable = Effect.fnUntraced(function* (
 	const chosen = ({ where, search }: Selection<AnyRow>) =>
 		sql.and([
 			sql`${row} IS NOT NULL`,
+			...(isAmong(where.id) ? [sql`${id} = ANY(${where.id.in.map(ordered)}::text[])`] : []),
 			matching(where),
 			...(search
 				? [
@@ -330,6 +331,8 @@ const openTable = Effect.fnUntraced(function* (
 			)
 	};
 });
+
+const isAmong = Schema.is(Schema.Struct({ in: Schema.Array(Schema.String) }));
 
 const indexName = (table: string, by: string) =>
 	`"${`${Hash.string(JSON.stringify([table, by])) >>> 0} ${table} ${by}`.replaceAll('"', '""')}"`;
