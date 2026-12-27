@@ -4,6 +4,10 @@ import { basename, join } from 'node:path';
 import manifest from './package.json' with { type: 'json' };
 
 const ROOT = join(import.meta.dirname, '..');
+const RAW = manifest.repository.url.replace(
+	/^git\+https:\/\/github\.com\/(.*)\.git$/,
+	'https://raw.githubusercontent.com/$1/HEAD/'
+);
 const PARTS = ['core', 'components', 'fields', 'ui', 'source-domain'];
 
 const run = (cwd: string, ...[command = '', ...args]: readonly string[]) =>
@@ -42,6 +46,8 @@ export const pack = async (folder: string) => {
 			types.replaceAll(`import("@${manifest.name}/`, 'import("#repo/')
 		);
 	}
+	const readme = await readFile(join(ROOT, 'README.md'), 'utf8');
+	await writeFile(join(folder, 'README.md'), readme.replaceAll(/(?<=src(set)?=")(?!https:)/g, RAW));
 	await writeFile(
 		join(folder, 'package.json'),
 		JSON.stringify({ ...manifest, dependencies: await dependencies() }, null, '\t')
