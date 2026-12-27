@@ -210,6 +210,7 @@ test('a list, a page, a history and a choice show the first text that exists, wi
 		const { commits: atLeast } = yield* client.CreateLoan({
 			id: 'north',
 			museum: 'North',
+			due: null,
 			exhibitId: 'lantern'
 		});
 		yield* client.LoanCount({ search: '', filters: {} }, { atLeast });

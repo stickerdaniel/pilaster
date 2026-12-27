@@ -147,24 +147,38 @@ class TicketRecord extends Records.Aggregate('Ticket', {
 	}
 }) {}
 
+const staffOnly = {
+	hidden: ({ person }: { readonly person: Someone }) => person.role !== 'staff'
+};
+
+const Time = Schema.NullOr(Schema.Int).annotate({ admin: { kind: 'dateTime' } });
 const Crate = Schema.Struct({
 	id: Schema.String,
-	shelfId: Schema.String.annotate({ admin: { relation: () => ShelfRecord.schema } }).pipe(
+	shelfId: Schema.String.pipe(
+		Admin.refersTo(() => ShelfRecord.schema),
 		Schema.withDecodingDefaultKey(Effect.succeed('open'))
 	),
 	insideId: Schema.NullOr(Schema.String).annotate({
 		admin: { relation: (): Admin.RecordSchema => CrateRecord.schema }
-	})
+	}),
+	came: Time,
+	left: Time
 });
 class CrateRecord extends Records.Aggregate('Crate', {
 	schema: Crate,
 	right: MayBorrow,
-	access: { shelfId: { readOnly: ({ person }) => person.role === 'guest' } }
+	access: { shelfId: { readOnly: ({ person }) => person.role === 'guest' }, left: staffOnly }
 }) {}
 export class Crates extends Records.Resource('Crates', {
 	from: CrateRecord,
 	right: MayBorrow,
-	title: 'id'
+	title: 'id',
+	filters: ['came', 'left']
+}) {}
+export class CratesPerShelf extends Admin.Metric('CratesPerShelf', {
+	of: Crates,
+	period: 'came',
+	by: 'shelfId'
 }) {}
 
 const Plan = Schema.Struct({
@@ -203,7 +217,7 @@ class Plans extends Records.Resource('Plans', {
 	title: 'name',
 	search: ['name', 'code'],
 	sorts: ['name', 'budget'],
-	filters: ['stage', 'budget']
+	filters: ['stage', 'code']
 }) {}
 
 const Languages = Admin.Languages({ en: 'English', de: 'German', fr: 'French' });
@@ -284,10 +298,6 @@ class RefitTool extends Domain.Command('RefitTool', {
 	rejects: [RecordMissing, RecordArchived, FieldClosed, ReferenceRefused]
 }) {}
 
-const staffOnly = {
-	hidden: ({ person }: { readonly person: Someone }) => person.role !== 'staff'
-};
-
 class ToolRecord extends Records.Aggregate('Tool', {
 	schema: Tool,
 	right: MayBorrow,
@@ -347,7 +357,7 @@ export class Tools extends Records.Resource('Tools', {
 	right: MayBorrow,
 	title: 'name',
 	search: ['name', 'shelfId', 'supplier'],
-	filters: ['secret', 'price'],
+	filters: ['secret', 'supplier'],
 	sorts: ['name', 'price', 'note'],
 	actions: [Lend, Restore, Move]
 }) {}

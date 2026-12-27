@@ -6,6 +6,21 @@ import type { FieldType } from './type.ts';
 const itemsOf = (field: Field) =>
 	field.choices.map((value) => ({ value, label: labelOf(field, value) }));
 
+export const filterWith =
+	(any: (field: Field) => string): NonNullable<FieldType<string>['filter']> =>
+	(h, { field, value, onPick }) =>
+		Select(h, {
+			key: field.id,
+			props: {
+				label: field.title,
+				items: [{ value: ANY, label: any(field) }, ...itemsOf(field)],
+				value: value ?? ANY,
+				size: 'default',
+				side: 'bottom'
+			},
+			onEmit: { Picked: ({ value }) => onPick(value === ANY ? undefined : value) }
+		});
+
 export const choice: FieldType<string> = {
 	size: 'short',
 	skeleton: TextSkeleton,
@@ -13,21 +28,7 @@ export const choice: FieldType<string> = {
 	display: (h, { field, value }) => h.span.children(labelOf(field, value)),
 	text: ({ field, value }) => labelOf(field, value),
 	input: (h, entered) => SelectInput(h, entered, itemsOf(entered.field)),
-	filter: (h, { field, value, onPick }) =>
-		Select(h, {
-			key: field.id,
-			props: {
-				label: field.title,
-				items: [
-					{ value: ANY, label: `All ${pluralOf(field.title.toLowerCase())}` },
-					...itemsOf(field)
-				],
-				value: value ?? ANY,
-				size: 'default',
-				side: 'bottom'
-			},
-			onEmit: { Picked: ({ value }) => onPick(value === ANY ? undefined : value) }
-		}),
+	filter: filterWith(({ title }) => `All ${pluralOf(title.toLowerCase())}`),
 	draft: (value) => value,
 	parse: (draft) => draft || undefined
 };

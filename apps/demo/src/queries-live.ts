@@ -3,7 +3,7 @@ import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Struct from 'effect/Struct';
-import { availableAlone, availableOn, isPeriod, lengthOf, within } from '#repo/core';
+import { availableAlone, availableOn, isPeriod, lengthOf, rangeOf } from '#repo/core';
 import { historyOf, tallyOf, type Selection, type Table } from '#repo/source-domain';
 import { CurrentPerson, holds, MayListBookings, MayOpenRooms, sees } from './acting.ts';
 import { BookingDetail, BookingHidden, type Booking } from './booking.ts';
@@ -89,11 +89,6 @@ const sightOf = Effect.fn(function* ({ rooms }: Tables['Service'], asker: Asker)
 
 const inSightOf = (asker: Asker) => (sees(asker, null) ? {} : { personId: asker.id });
 
-const endIn = (time: NonNullable<Filter['time']>, now: number) => {
-	if (isPeriod(time)) return within(time, now);
-	return time === 'past' ? { lte: now } : { gt: now };
-};
-
 const matching = Effect.fn(function* (
 	{ rooms, persons, teams }: Tables['Service'],
 	asker: Asker,
@@ -105,7 +100,7 @@ const matching = Effect.fn(function* (
 	const where = {
 		AND: [inSightOf(asker), Struct.pick(references, ['roomId', 'personId', 'teamId'])],
 		...(status === null ? {} : { status }),
-		...(time === undefined ? {} : { end: endIn(time, now) })
+		...(time === undefined ? {} : { end: rangeOf(time, now) })
 	};
 	if (term === '') return { where };
 	const idsIn = (table: Pick<Named, 'all'>) =>

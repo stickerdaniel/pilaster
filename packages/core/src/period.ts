@@ -12,8 +12,14 @@ const DAYS = {
 export const Period = Schema.Literals(Struct.keys(DAYS));
 export type Period = typeof Period.Type;
 
+export const When = Schema.Literals(['upcoming', 'past', ...Period.literals]);
+export type When = typeof When.Type;
+
 export const isPeriod = Schema.is(Period);
 
 export const lengthOf = (period: Period) => DAYS[period] * DAY;
 
-export const within = (period: Period, now: number) => ({ gt: now - lengthOf(period), lte: now });
+export const rangeOf = (when: When, now: number) => {
+	if (isPeriod(when)) return { gt: now - lengthOf(when), lte: now };
+	return when === 'past' ? { lte: now } : { gt: now };
+};

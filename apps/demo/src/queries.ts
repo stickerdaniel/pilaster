@@ -1,7 +1,7 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
-import { Available, HistoryEntry, PageSize, Period, Tally } from '#repo/core';
+import { Available, HistoryEntry, PageSize, Tally, When } from '#repo/core';
 import { CursorRefused } from '#repo/source-domain';
 import { ActingPerson, MayListBookings } from './acting.ts';
 import { Booking, BookingDetail, BookingStatus, NotStarted } from './booking.ts';
@@ -19,9 +19,7 @@ export const BookingRow = Schema.Struct({
 });
 export type BookingRow = typeof BookingRow.Type;
 
-export const BookingTime = Schema.Literals(['upcoming', 'past', ...Period.literals]).annotate({
-	title: 'Time'
-});
+export const BookingTime = When.annotate({ title: 'Time' });
 
 const filter = {
 	search: Schema.String,

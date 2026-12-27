@@ -694,17 +694,18 @@ const CASES: readonly Case[] = [
 		message: `'"text"' is not assignable to type 'PartOf<typeof Notes>`
 	},
 	{
-		name: 'a metric with a period, of a resource that has no filter with periods',
+		name: 'a metric with a period, of a resource that has no filter by a time',
 		valid: SPLIT,
 		change: ["by: 'open'", "period: 'open'"],
-		message: 'Notes has no filter with periods. Give one in filterAs the values of Admin.Period'
+		message:
+			'Notes has no filter by a time. Add a time to its filters, or give one in filterAs the values of Admin.When'
 	},
 	{
 		name: 'a metric with a period of a filter that takes any text',
 		valid: METRIC,
 		change: ['filterAs: { end: BookingTime }', 'filterAs: { end: Schema.String }'],
 		line: "period: 'end'",
-		message: 'Bookings has no filter with periods'
+		message: 'Bookings has no filter by a time'
 	},
 	{
 		name: 'a tally by hand in parts of a field that the row lacks',

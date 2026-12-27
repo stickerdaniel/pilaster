@@ -9,7 +9,7 @@ What version 0.1 does not have, and what to do instead.
 | links between many records and many others          | the same                                                                   |
 | an action on several records at once                | a command of your own above the list                                       |
 | saved views of a list                               | a link: the address holds the search, the filters, the sort and the page   |
-| filters by a text, a number or a range              | the search, a choice or yes or no                                          |
+| filters by a text, a number, a day or a range       | the search, a choice, yes or no, or a time with its periods                |
 | a search over all resources                         | the search of each list                                                    |
 | an export of a list                                 | a link to an address of your own server                                    |
 | opening an archived record again                    | a command of your own, whose rule answers with `{ archived: false }`       |

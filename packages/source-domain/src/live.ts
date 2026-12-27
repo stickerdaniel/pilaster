@@ -13,12 +13,16 @@ import {
 	availableOn,
 	hiddenIn,
 	inputsOf,
+	isPeriod,
 	labelIn,
+	lengthOf,
 	mayHide,
+	rangeOf,
 	spread,
 	textsOf,
 	wordsOf,
-	type AnyResource
+	type AnyResource,
+	type When
 } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
 import { historyOf } from './history.ts';
@@ -211,12 +215,17 @@ export const liveOf = <N extends string>(
 		const select = Effect.fn(function* (
 			person: Person,
 			{ search, filters }: Filtered,
-			sort?: Order
+			sort?: Order,
+			ago = 0
 		) {
 			const field = hiddenIn(resource, person, { search, filters, sort });
 			if (field !== undefined) return yield* new FieldUnseen({ field });
+			const now = (yield* Clock.currentTimeMillis) - ago;
 			const given = Object.fromEntries(
-				Object.entries(filters).filter(([, value]) => isGiven(value))
+				Object.entries(filters).flatMap(([field, value]) => {
+					if (!isGiven(value)) return [];
+					return [[field, resource.filterAs[field] ? rangeOf(value as When, now) : value]];
+				})
 			);
 			const kept = origin.archives ? { archived: false } : {};
 			const where: Where = {
@@ -259,7 +268,12 @@ export const liveOf = <N extends string>(
 			const asker = yield* person;
 			if (by !== null && mayHide(resource, asker)(by)) return yield* new FieldUnseen({ field: by });
 			const selection = yield* select(asker, filtered);
-			const { parts, ...counted } = yield* tallyOf<AnyRecord>(own, { selection, before: null, by });
+			const [period, ...others] = Object.values(filtered.filters).filter(isPeriod);
+			const before =
+				period && others.length === 0
+					? yield* select(asker, filtered, undefined, lengthOf(period))
+					: null;
+			const { parts, ...counted } = yield* tallyOf<AnyRecord>(own, { selection, before, by });
 			const ids = parts.map(({ value }) => String(value));
 			const names = yield* namesIn(asker, by ?? '', ids);
 			return {

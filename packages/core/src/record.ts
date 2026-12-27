@@ -18,8 +18,11 @@ export interface RefersTo<S extends RecordSchema> {
 type TargetOf<Field> =
 	Field extends RefersTo<infer S>
 		? S
-		: Field extends { readonly members: ReadonlyArray<infer Member> }
-			? TargetOf<Member>
+		: Field extends
+					| { readonly members: ReadonlyArray<infer Inner> }
+					| { readonly to: infer Inner }
+					| { readonly schema: infer Inner }
+			? TargetOf<Inner>
 			: never;
 
 type Same<A, B> = [A, B] extends [B, A] ? true : false;

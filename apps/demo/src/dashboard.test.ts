@@ -184,7 +184,7 @@ test('a part is named by the label of its choice, an empty one reads "Not set"',
 			class PerType extends Admin.Metric('PerType', { of: Rooms, by: 'type' }) {}
 			class PerPlace extends Admin.Metric('PerPlace', {
 				of: Rooms,
-				by: 'locationId' as 'type'
+				by: 'locationId'
 			}) {}
 			const { url } = yield* startDemo(few);
 			const session = yield* opens(url, {

@@ -6,11 +6,11 @@ import * as Scope from 'effect/Scope';
 import { SqlClient } from 'effect/sql/SqlClient';
 import { CurrentTransformer } from 'effect/sql/Statement';
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import { Languages, refersTo, type RecordSchema } from '#repo/core/internal';
+import { countedBy, Languages, refersTo, When, type RecordSchema } from '#repo/core/internal';
 import { layerPostgres } from './postgres.ts';
 import { RecordStore, type TableShape } from './store.ts';
 import { startPostgres } from './testing/postgres.ts';
-import { openWorkshop } from './testing/workshop.ts';
+import { MayBorrow, openWorkshop, Records, CratesPerShelf } from './testing/workshop.ts';
 
 const Part = Schema.Struct({
 	id: Schema.String,
@@ -187,6 +187,85 @@ test('a resource shows, sorts, searches and offers its records from Postgres', a
 	]);
 	expect(found.byShelf).toBe(3);
 	expect(found.shelves.entries).toEqual([{ id: 'wall', label: 'Wall' }]);
+});
+
+test.each(['memory', 'Postgres'])(
+	'a filter by a time gives the records of those days, and a tally the days before, from %s',
+	async (kind) => {
+		const { store } = await run(postgres.emptyDatabase);
+		const found = await run(
+			Effect.gen(function* () {
+				const { as } = yield* openWorkshop(kind === 'memory' ? undefined : store);
+				const [{ client }, guest] = yield* Effect.all([as('ada'), as('gil')]);
+				const now = Date.now();
+				const days = { tomorrow: 1, today: -0.1, recently: -10, earlier: -40, never: null };
+				for (const id of ['open', 'wall'])
+					yield* client.CreateShelf({ id, name: id, locked: false });
+				const crates = yield* Effect.forEach(Object.entries(days), ([id, day]) =>
+					client.CreateCrate({
+						id,
+						shelfId: id === 'today' ? 'wall' : 'open',
+						came: day === null ? null : now + day * 86_400_000,
+						left: null
+					})
+				);
+				const atLeast = crates.flatMap(({ commits }) => commits);
+				const came = (when: When) => ({ search: '', filters: { came: when } });
+				yield* client.CrateCount({ search: '', filters: {} }, { atLeast });
+				const both = { came: 'last 30 days', left: 'last 7 days' } as const;
+				return {
+					counts: yield* Effect.forEach(When.literals, (when) =>
+						Effect.map(client.CrateCount(came(when)), (count) => [when, count])
+					),
+					page: yield* client.CratePage({
+						...came('last 30 days'),
+						sort: { by: 'id', descending: false },
+						take: 25,
+						after: null
+					}),
+					month: yield* client.CrateTally(countedBy(CratesPerShelf, 'last 30 days')),
+					past: yield* client.CrateTally({ ...came('past'), by: null }),
+					both: yield* client.CrateTally({ search: '', filters: both, by: null }),
+					refused: yield* Effect.flip(
+						guest.client.CrateCount({ search: '', filters: { left: 'past' } })
+					)
+				};
+			})
+		);
+		expect(Object.fromEntries(found.counts)).toEqual({
+			upcoming: 1,
+			past: 3,
+			'last 7 days': 1,
+			'last 30 days': 2,
+			'last 90 days': 3,
+			'last 12 months': 3
+		});
+		expect(found.page.entries.map(({ record }) => record.id)).toEqual(['recently', 'today']);
+		expect(found.month).toEqual({
+			count: 2,
+			before: 1,
+			parts: [
+				{ value: 'open', label: 'open', count: 1 },
+				{ value: 'wall', label: 'wall', count: 1 }
+			]
+		});
+		expect(found.past).toMatchObject({ count: 3, before: null });
+		expect(found.both).toMatchObject({ count: 0, before: null });
+		expect(found.refused).toMatchObject({ _tag: 'FieldUnseen', field: 'left' });
+	}
+);
+
+test('a number that is no time is refused as a filter where it is declared', () => {
+	const Book = Schema.Struct({ id: Schema.String, pages: Schema.Int });
+	const BookRecord = Records.Aggregate('Book', { schema: Book, right: MayBorrow });
+	expect(() =>
+		Records.Resource('Books', {
+			from: BookRecord,
+			right: MayBorrow,
+			title: 'id',
+			filters: ['pages']
+		})
+	).toThrow('The filter pages of Books is a number');
 });
 
 interface Plan {
