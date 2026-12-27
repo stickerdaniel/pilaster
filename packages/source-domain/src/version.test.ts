@@ -1,6 +1,7 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
+import * as Predicate from 'effect/Predicate';
 import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
 import { expect, test } from 'vitest';
@@ -73,15 +74,15 @@ test(
 					Effect.provide(carry('ada')),
 					Effect.provideContext(context)
 				);
+				const schedule = Schedule.spaced('20 millis');
 				const recordsOnceThereAre = (count: number) =>
 					PartPage(page).pipe(
-						Effect.repeat({
-							until: ({ entries }) => entries.length === count,
-							schedule: Schedule.spaced('20 millis')
-						}),
+						Effect.repeat({ until: ({ entries }) => entries.length === count, schedule }),
 						Effect.map(({ entries }) => entries.map(({ record }) => record))
 					);
-				return { make: MakePart, read: PartDetails, recordsOnceThereAre };
+				const readOnceThere = (id: string) =>
+					PartDetails({ id }).pipe(Effect.repeat({ until: Predicate.isNotNull, schedule }));
+				return { make: MakePart, readOnceThere, recordsOnceThereAre };
 			});
 
 			yield* Effect.gen(function* () {
@@ -92,14 +93,14 @@ test(
 			}).pipe(Effect.scoped);
 
 			yield* Effect.gen(function* () {
-				const { make, read, recordsOnceThereAre } = yield* open(
+				const { make, readOnceThere, recordsOnceThereAre } = yield* open(
 					depotWith(Counted, ({ made }) => ({ ...made, stock: 3 }), 1)
 				);
 				expect(yield* recordsOnceThereAre(2)).toMatchObject([
 					{ id: 'axle', stock: 3 },
 					{ id: 'bolt', stock: 3 }
 				]);
-				expect((yield* read({ id: 'axle' }))?.record).toMatchObject({ stock: 3 });
+				expect((yield* readOnceThere('axle'))?.record).toMatchObject({ stock: 3 });
 				yield* make({ id: 'cog', name: 'Cog' });
 				yield* recordsOnceThereAre(3);
 			}).pipe(Effect.scoped);
