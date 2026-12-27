@@ -21,6 +21,7 @@ import {
 	snapshotOf
 } from '../index.ts';
 import { RunPace } from '../run-live.ts';
+import { PilasterRunStarted, PilasterRunWork } from '../run.ts';
 import { makeTime } from './time.ts';
 
 const Someone = Schema.Struct({
@@ -343,6 +344,23 @@ export const openMarket = Effect.fn(function* ({
 		);
 	const keptOf = (id: string) =>
 		here(Effect.flatMap(resources.aggregates[2], (runs) => runs.get(id)));
+	const startedEarlier = (start: Partial<typeof PilasterRunStarted.Type> & { id: string }) => {
+		const event = new PilasterRunStarted({
+			by: { id: 'ada', name: 'ada' },
+			resource: 'Products',
+			action: 'PutOnSale',
+			chosen: { ids: ['none'] },
+			input: { campaign: start.id },
+			...start
+		});
+		return here(
+			Effect.gen(function* () {
+				const runs = yield* resources.aggregates[2];
+				yield* runs.import(start.id, [event], { commandId: start.id });
+				yield* (yield* PilasterRunWork).start(start.id, {});
+			})
+		);
+	};
 	return {
 		time,
 		people,
@@ -350,6 +368,7 @@ export const openMarket = Effect.fn(function* ({
 		rows,
 		keptOf,
 		heardOf,
+		startedEarlier,
 		panelOf,
 		as,
 		ada,

@@ -540,35 +540,37 @@ test('an id is good for one run', () =>
 		})
 	));
 
+const brokenTable = (page: () => Effect.Effect<never> | undefined) =>
+	Layer.effect(
+		RecordStore,
+		Effect.map(RecordStore, (store) => ({
+			...store,
+			table: ((shape: never) =>
+				Effect.map(store.table(shape), (table) => ({
+					...table,
+					page: (...asked: Parameters<typeof table.page>) =>
+						Effect.suspend(() => page() ?? table.page(...asked))
+				}))) as unknown as typeof store.table
+		}))
+	).pipe(Layer.provide(RecordStore.layerMemory));
+
 test('rows that cannot be read end the run as failed after 4 attempts', () =>
 	run(
 		Effect.gen(function* () {
 			let reads = 0;
-			let mode: 'dies' | 'hangs' | undefined;
-			const broken = Layer.effect(
-				RecordStore,
-				Effect.map(RecordStore, (store) => ({
-					...store,
-					table: ((shape: never) =>
-						Effect.map(store.table(shape), (table) => ({
-							...table,
-							page: (...asked: Parameters<typeof table.page>) =>
-								Effect.suspend(() => {
-									if (!mode) return table.page(...asked);
-									reads += 1;
-									return mode === 'dies' ? Effect.die('A broken rule') : Effect.never;
-								})
-						}))) as unknown as typeof store.table
-				}))
-			).pipe(Layer.provide(RecordStore.layerMemory));
-			const { ada, stock, ended } = yield* openMarket({
-				store: broken,
-				pace: { ...quick, reading: 50 }
+			let answer: Effect.Effect<never> | undefined;
+			const store = brokenTable(() => {
+				reads += 1;
+				return answer;
 			});
+			const { ada, stock, ended } = yield* openMarket({ store, pace: { ...quick, reading: 50 } });
 			yield* stock(some(2));
-			for (const each of ['dies', 'hangs'] as const) {
+			for (const [each, broken] of [
+				['dies', Effect.die('A broken rule')],
+				['hangs', Effect.never]
+			] as const) {
 				reads = 0;
-				mode = each;
+				answer = broken;
 				yield* ada.PutOnSaleOnMany(chosenBy(each));
 				expect((yield* ended(each)).stands).toMatchObject({
 					how: 'failed',
@@ -578,6 +580,49 @@ test('rows that cannot be read end the run as failed after 4 attempts', () =>
 			}
 		})
 	));
+
+test('a run is canceled within 3 seconds while it reads its rows', () =>
+	run(
+		Effect.gen(function* () {
+			let isReading = false;
+			const store = brokenTable(() => {
+				isReading = true;
+				return Effect.never;
+			});
+			const { ada, ended } = yield* openMarket({ store });
+			yield* ada.PutOnSaleOnMany(chosenBy('spring'));
+			yield* eventually(
+				Effect.sync(() => isReading),
+				(reading) => reading
+			);
+			yield* ada.PilasterCancelRun({ id: 'spring' });
+			expect(yield* tookOf(ended('spring'))).toBeLessThan(3000);
+			expect((yield* ended('spring')).stands).toMatchObject({ how: 'canceled' });
+		})
+	));
+
+test.each([
+	['an action that is gone', { action: 'Discount' }],
+	['a resource that is gone', { resource: 'Vouchers' }],
+	['records it cannot read', { chosen: { lens: 'Low' } }],
+	['an input it cannot read', { input: { price: 3 } }]
+])('a release ends a run of an earlier one that has %s', (_, earlier) =>
+	run(
+		Effect.gen(function* () {
+			const { ada, stock, ended, startedEarlier } = yield* openMarket();
+			yield* stock(some(1));
+			yield* startedEarlier({ id: 'spring', chosen: { ids: [at(1)] }, ...earlier });
+			expect(yield* tookOf(ended('spring'))).toBeLessThan(10_000);
+			expect(yield* ended('spring')).toMatchObject({
+				stands: { how: 'stopped', reason: { _tag: 'ActionGone' } },
+				done: 0
+			});
+			expect(yield* told(ada.PutOnSaleOnMany(chosenBy('spring')))).toMatchObject({
+				_tag: 'PilasterRunIdTaken'
+			});
+		})
+	)
+);
 
 test('Archive on many archives each record once', () =>
 	run(
