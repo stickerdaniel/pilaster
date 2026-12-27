@@ -5,8 +5,9 @@ import { identity } from 'effect/Function';
 import * as Layer from 'effect/Layer';
 import * as References from 'effect/References';
 import * as Scope from 'effect/Scope';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, expectTypeOf, test } from 'vitest';
 import type { RecordSchema } from '#repo/core/internal';
+import type { Actor } from './flat.ts';
 import { listedOf } from './origin.ts';
 import { readerOf, type Log, type Person } from './reader.ts';
 import { RecordStore, type Table } from './store.ts';
@@ -75,6 +76,14 @@ const openRows = (context: Services, { schema, resourceName }: Shown) =>
 
 const idsOf = (rows: ReadonlyArray<{ readonly record: { readonly id: string } }>) =>
 	rows.map(({ record }) => record.id);
+
+type Reader = Effect.Success<ReturnType<typeof openReader>>;
+
+test('the author of an event does not pass for a person whose rights are asked now', () => {
+	expectTypeOf<Person>().toExtend<Parameters<Reader['known']>[0]>();
+	expectTypeOf<Actor>().not.toExtend<Parameters<Reader['known']>[0]>();
+	expectTypeOf<Actor>().not.toExtend<Parameters<Reader['count']>[0]>();
+});
 
 const failureOf = <A, E, R>(call: Effect.Effect<A, E, R>) => Effect.flip(Effect.asVoid(call));
 

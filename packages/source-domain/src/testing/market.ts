@@ -125,10 +125,57 @@ class Products extends Records.Resource('Products', {
 	onMany: ['Archive']
 }) {}
 
-const resources = Records.all(Products);
+const Stall = Schema.Struct({ id: Schema.String, place: Schema.String, open: Schema.Boolean });
+class StallChanged extends Domain.Event('StallChanged', {
+	stall: Stall,
+	by: Schema.Struct({ id: Schema.String, name: Schema.String })
+}) {}
+class StallMissing extends Domain.Rejection('StallMissing') {}
+class CloseStall extends Domain.Command('CloseStall', {
+	middleware: [SignedIn, MaySell],
+	input: { id: Schema.String },
+	events: [StallChanged],
+	rejects: [StallMissing]
+}) {}
+
+class StallLog extends Domain.Aggregate('Stall', {
+	id: Schema.String,
+	state: Schema.NullOr(Stall),
+	initial: null,
+	commands: [CloseStall],
+	keyOf: ({ id }) => id,
+	decide: {
+		CloseStall: Effect.fn(function* (stall) {
+			const { id, name } = yield* Asker;
+			if (!stall) return yield* new StallMissing();
+			return [new StallChanged({ stall: { ...stall, open: false }, by: { id, name } })];
+		})
+	},
+	evolve: { StallChanged: (_, { stall }) => stall }
+}) {}
+
+class Stalls extends Records.Resource('Stalls', {
+	from: Records.ByHand({ schema: Stall, aggregate: StallLog, record: ({ stall }) => stall }),
+	right: MayList,
+	title: 'place',
+	actions: [
+		Admin.Action('CloseStall', {
+			command: CloseStall,
+			right: MaySell,
+			on: Stall,
+			many: true,
+			title: 'Close stall',
+			when: { open: [true] },
+			given: { id: 'id' },
+			refusals: { StallMissing: { text: () => 'It is gone.' } }
+		})
+	]
+}) {}
+
+const resources = Records.all(Products, Stalls);
 class Market extends Domain.Model('Market', resources) {}
 class MarketApi extends Domain.Api('MarketApi', { model: Market }) {}
-Admin.Panel('Market', { serves: MarketApi, resources: [Products] });
+Admin.Panel('Market', { serves: MarketApi, resources: [Products, Stalls] });
 
 export const startWithout = (lost: 'policies' | 'sagas' | 'rewrites' | 'queries'): void => {
 	class Smaller extends Domain.Model('Smaller', { ...resources, [lost]: [] }) {}
@@ -265,8 +312,17 @@ export const openMarket = Effect.fn(function* ({
 		);
 		yield* here(Effect.forEach(created, (receipt) => Products.projection.caughtUp(receipt)));
 	});
+	const openStall = Effect.fn(function* (id: string) {
+		const stalls = yield* here(StallLog);
+		const opened = new StallChanged({
+			stall: { id, place: `Place ${id}`, open: true },
+			by: { id: 'ada', name: 'ada' }
+		});
+		const receipt = yield* stalls.import(id, [opened], { commandId: 'open' });
+		yield* here(Stalls.projection.caughtUp(receipt));
+	});
 	const rows = yield* here(Effect.map(RecordStore, ({ runs }) => runs));
 	const keptOf = (id: string) =>
-		here(Effect.flatMap(resources.aggregates[1], (runs) => runs.get(id)));
-	return { time, people, directory, rows, keptOf, panelOf, as, ada, tool, ended, stock };
+		here(Effect.flatMap(resources.aggregates[2], (runs) => runs.get(id)));
+	return { time, people, directory, rows, keptOf, panelOf, as, ada, tool, ended, stock, openStall };
 });

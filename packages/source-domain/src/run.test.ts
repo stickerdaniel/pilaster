@@ -1,3 +1,4 @@
+import * as Context from 'effect/Context';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
@@ -5,6 +6,7 @@ import * as Layer from 'effect/Layer';
 import * as Schedule from 'effect/Schedule';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { layerPostgres } from './postgres.ts';
 import { RecordStore } from './store.ts';
 import { openMarket, RIGHTS, rule, Sell, startWithout } from './testing/market.ts';
 import { startPostgres } from './testing/postgres.ts';
@@ -557,6 +559,77 @@ test('Archive on many archives each record once', () =>
 				const found = yield* ada.ProductDetails({ id });
 				expect(found?.history.map(({ title }) => title)).toEqual(['Archived', 'Created']);
 			}
+		})
+	));
+
+test('an action on many runs a command that an aggregate by hand takes', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, openStall, ended } = yield* openMarket();
+			yield* Effect.forEach(['n', 's'], openStall);
+			yield* ada.CloseStallOnMany({ id: 'evening', chosen: { ids: ['n', 's', 'w'] } });
+			expect(yield* ended('evening')).toMatchObject({
+				resource: 'Stalls',
+				done: 2,
+				leftOut: [{ outcome: 'gone', count: 1 }]
+			});
+			expect((yield* ada.StallDetails({ id: 's' }))?.record).toMatchObject({ open: false });
+		})
+	));
+
+test('a run at work says how many of its records are settled', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, stock, ended } = yield* openMarket({ pace: { inATurn: 2 } });
+			yield* stock(some(3));
+			rule.hangs = ({ id }) => id === at(3);
+			yield* ada.PutOnSaleOnMany(chosenBy('spring'));
+			const answer = yield* eventually(
+				ada.PilasterRunAnswer({ id: 'spring' }),
+				({ done }) => done === 2
+			);
+			expect(answer.stands).toEqual({ _tag: 'Working', done: 2, total: 3, beside: 0 });
+			yield* ada.PilasterCancelRun({ id: 'spring' });
+			expect(yield* ended('spring')).toMatchObject({
+				stands: { how: 'canceled' },
+				done: 2,
+				leftOut: [{ outcome: 'left', count: 1, records: [{ id: at(3) }] }]
+			});
+		})
+	));
+
+test('two servers on one database give a turn to one run at a time', () =>
+	run(
+		Effect.gen(function* () {
+			const { client } = yield* postgres.emptyDatabase;
+			const openServer = Effect.map(
+				Layer.build(Layer.fresh(layerPostgres(client))),
+				(context) => Context.get(context, RecordStore).runs
+			);
+			const servers = [yield* openServer, yield* openServer] as const;
+			const names = ['a', 'b', 'c', 'd', 'e', 'f'];
+			yield* Effect.forEach(names, servers[0].enter);
+			let atWork = 0;
+			const turns: string[] = [];
+			const work = Effect.fn(function* (name: string, index: number) {
+				const rows = servers[index % 2 === 0 ? 0 : 1];
+				while (turns.length < 60) {
+					const { ahead } = yield* rows.turn(name);
+					if (ahead > 0) {
+						yield* Effect.sleep('2 millis');
+						continue;
+					}
+					atWork += 1;
+					expect(atWork).toBe(1);
+					turns.push(name);
+					yield* Effect.sleep('5 millis');
+					atWork -= 1;
+					yield* rows.leave(name);
+				}
+			});
+			yield* Effect.forEach(names, work, { concurrency: 'unbounded', discard: true });
+			const often = names.map((name) => turns.filter((turn) => turn === name).length);
+			expect(Math.min(...often)).toBeGreaterThan(5);
 		})
 	));
 
