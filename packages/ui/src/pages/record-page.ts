@@ -224,6 +224,7 @@ export const recordPageOf = (kit: Kit) => {
 		const isFolded = isFolding && !unfolded.includes(name);
 		const used = isFolding ? items.filter(({ id }) => id in section.when) : items;
 		const visible = isFolded ? used : items;
+		const others = items.length - used.length;
 		const wide = wideAmong(visible);
 		return groupOf(
 			h,
@@ -255,7 +256,9 @@ export const recordPageOf = (kit: Kit) => {
 					.children(
 						h.p
 							.class('py-1 text-pretty text-muted-foreground')
-							.children(`${items.length - used.length} other values. ${section.otherwise}`),
+							.children(
+								`${others} other ${others === 1 ? 'value' : 'values'}. ${section.otherwise}`
+							),
 						Button(h, {
 							variant: 'ghost',
 							size: 'sm',

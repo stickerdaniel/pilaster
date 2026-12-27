@@ -13,6 +13,7 @@ export type Shape = (typeof SHAPES)[number];
 interface Declared {
 	readonly inputs: readonly Size[];
 	readonly sections?: number;
+	readonly conditional?: boolean;
 }
 
 export type Sizes = { readonly [type in string]?: { readonly size: Size } };
@@ -20,7 +21,8 @@ export type Sizes = { readonly [type in string]?: { readonly size: Size } };
 const PANEL_FROM = 4;
 const PAGE_FROM = 9;
 
-const needsPage = ({ inputs, sections = 0 }: Declared) => sections >= 2 || inputs.includes('wide');
+const needsPage = ({ inputs, sections = 0, conditional = false }: Declared) =>
+	sections >= 2 || conditional || inputs.includes('wide');
 
 export const shapeOf = (declared: Declared): Shape => {
 	const { inputs } = declared;
@@ -44,9 +46,11 @@ const formsOf = (panel: AnyPanel, resource: AnyResource, action: AnyAction, type
 		const wanted = form.shape ?? panel.shape;
 		const inputs = inputsOf(form, resource.schema);
 		const groups = grouped(sectionsOn(resource, form), inputs, ({ id }) => id);
+		const sections = groups.flatMap(({ section }) => section ?? []);
 		const declared = {
 			inputs: inputs.map((field) => sizeOf(types, field)),
-			sections: groups.filter(({ section }) => section).length
+			sections: sections.length,
+			conditional: sections.some(({ when }) => Object.keys(when).length > 0)
 		};
 		return { wanted, declared, shape: wanted === 'auto' ? shapeOf(declared) : wanted };
 	});

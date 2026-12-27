@@ -2,6 +2,7 @@ import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import { afterEach, expect, test, vi } from 'vitest';
 import * as Admin from './internal.ts';
+import type { Sections } from './sections.ts';
 import { command, Item, MayEnter, reads } from './testing/loans.ts';
 
 afterEach(() => vi.restoreAllMocks());
@@ -96,14 +97,17 @@ test('a page that a wide input needs prints nothing', () => {
 	});
 });
 
-test('a form whose inputs stand in two sections of the resource opens as a page', () => {
-	const formWith = (fields: Schema.Struct.Fields) => {
+test('a form with inputs in two sections, or in one with a condition, opens as a page', () => {
+	const formWith = (
+		fields: Schema.Struct.Fields,
+		sections: Sections<typeof Item> = { Names: ['name'], Numbers: ['id'] }
+	) => {
 		const Items = Admin.Resource('Items', {
 			schema: Item,
 			right: MayEnter,
 			reads,
 			title: 'name',
-			sections: { Names: ['name'], Numbers: ['id'] },
+			sections,
 			create: Admin.Action('Add', {
 				command: command('AddItem', fields),
 				right: MayEnter,
@@ -118,6 +122,8 @@ test('a form whose inputs stand in two sections of the resource opens as a page'
 	};
 	const { name, id } = Item.fields;
 	expect([formWith({ name }), formWith({ name, id })]).toEqual(['dialog', 'page']);
+	const Names = { fields: ['name'], when: { id: ['1'] }, otherwise: 'Only for one.' } as const;
+	expect([formWith({ name }, { Names }), formWith({ id }, { Names })]).toEqual(['page', 'dialog']);
 });
 
 test('a dialog that is set for nine inputs stays and prints that they do not fit', () => {
