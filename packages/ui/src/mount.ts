@@ -36,7 +36,14 @@ const followTabs = Effect.gen(function* () {
 const storeOfAdmin = Layer.effect(
 	KeyValueStore.KeyValueStore,
 	Effect.map(KeyValueStore.KeyValueStore, KeyValueStore.prefix('admin/'))
-).pipe(Layer.provide(KeyValueStore.layerStorage(() => localStorage)));
+).pipe(
+	Layer.provide(
+		Layer.catchCause(
+			KeyValueStore.layerStorage(() => localStorage),
+			() => KeyValueStore.layerMemory
+		)
+	)
+);
 
 const fontLoaded = Effect.promise(() => Promise.allSettled([document.fonts.load("1em 'Geist'")]));
 
