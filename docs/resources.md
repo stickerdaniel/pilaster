@@ -25,6 +25,7 @@ A resource is one kind of record in the admin, such as the products of the shop.
 | `widths`           | the width of a column in pixels                              | the width of its field type                  |
 | `noun`             | the words for one record and for many                        | made from the name of the resource           |
 | `group`            | a heading in the menu above the resource                     | no heading                                   |
+| `inMenu`           | `false` takes the list out of the menu                       | in the menu                                  |
 | `links`            | links on the page, in the menu of a row and above the list   | none                                         |
 | `lists`            | the lists of other resources on the page                     | none                                         |
 | `create`, `update` | an [action](actions.md) of your own in place of the form     | the forms made from the schema               |

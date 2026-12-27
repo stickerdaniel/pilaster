@@ -17,7 +17,7 @@ const Thing = Schema.Struct({
 	streetId: Schema.String.pipe(Admin.refersTo(() => Street))
 });
 
-const readsWith = <R extends Admin.Right>(right: R) => {
+export const readsWith = <R extends Admin.Right>(right: R) => {
 	const read = (queryName: string) => ({
 		kind: 'Query' as const,
 		queryName,
@@ -61,7 +61,7 @@ class StreetAdmin extends Admin.Panel('StreetAdmin', {
 
 const rowOf = <A>(record: A) => ({ record, labels: {}, available: {} });
 
-const sourceOf = <A extends { readonly id: string }>(
+export const sourceOf = <A extends { readonly id: string }>(
 	name: string,
 	records: readonly A[],
 	asked: string[]

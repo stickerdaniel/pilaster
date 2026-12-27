@@ -2,6 +2,7 @@ import { inputOutlinesOf, type AnyAction } from './action.ts';
 import { checkDashboards, type AnyDashboard } from './dashboard.ts';
 import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
 import { languagesOf, type Language } from './languages.ts';
+import { checkPages, type AnyPage } from './page.ts';
 import { actionsOf, checkLists, checkResource, type AnyResource } from './resource.ts';
 import type { Command } from './right.ts';
 import type { Shape } from './shape.ts';
@@ -11,6 +12,7 @@ export interface AnyPanel {
 	readonly panelName: string;
 	readonly resources: readonly AnyResource[];
 	readonly dashboards: readonly AnyDashboard[];
+	readonly pages: readonly AnyPage[];
 	readonly leftOut: readonly Command[];
 	readonly shape: Shape | 'auto';
 }
@@ -35,11 +37,13 @@ type NamesAll<Tag extends string> = [Tag] extends [never]
 
 export interface PanelClass<
 	Name extends string,
-	Rs extends readonly AnyResource[]
+	Rs extends readonly AnyResource[],
+	Ps extends readonly AnyPage[] = readonly []
 > extends AnyPanel {
 	new (_: never): object;
 	readonly panelName: Name;
 	readonly resources: Rs;
+	readonly pages: Ps;
 }
 
 const checkLanguages = (resources: readonly AnyResource[]) => {
@@ -62,7 +66,7 @@ const checkLanguages = (resources: readonly AnyResource[]) => {
 };
 
 const checkPanel = (
-	{ panelName, resources, dashboards, leftOut }: AnyPanel,
+	{ panelName, resources, dashboards, pages, leftOut }: AnyPanel,
 	{ commands }: Served
 ) => {
 	for (const resource of resources) {
@@ -77,6 +81,7 @@ const checkPanel = (
 	if (twice) refuse(`Two resources are named ${twice}`);
 	checkLanguages(resources);
 	checkDashboards({ panelName, dashboards, resources });
+	checkPages(panelName, pages);
 	const actions = resources.flatMap(actionsOf);
 	const unserved = actions.find(({ command }) => !commands.includes(command));
 	if (unserved)
@@ -97,22 +102,25 @@ export const Panel = <
 	const Name extends string,
 	Api extends Served,
 	const Rs extends readonly AnyResource[],
-	L extends Command = never
+	L extends Command = never,
+	const Ps extends readonly AnyPage[] = readonly []
 >(
 	panelName: Name,
 	options: {
 		readonly serves: Api;
 		readonly resources: Rs & NamesAll<Forgotten<Api, Rs, L>>;
 		readonly dashboards?: readonly AnyDashboard[];
+		readonly pages?: Ps;
 		readonly leftOut?: readonly L[];
 		readonly shape?: Shape | 'auto';
 	}
-): PanelClass<Name, Rs> => {
+): PanelClass<Name, Rs, Ps> => {
 	const panel = declare({
 		kind: 'Panel' as const,
 		panelName,
 		resources: options.resources,
 		dashboards: options.dashboards ?? [],
+		pages: options.pages ?? ([] as readonly AnyPage[] as Ps),
 		leftOut: options.leftOut ?? [],
 		shape: options.shape ?? 'auto'
 	});

@@ -466,6 +466,20 @@ export const pages = pagesOf(DemoAdmin, {
 });
 `;
 
+const OWN_PAGE = `import { pagesOf } from '#repo/ui';
+import type { Component } from 'effect/ui';
+declare const rest: { sources: never; person: never; holds: never; account: never };
+declare const Rules: Component.Mountable<Record<never, never>, never>;
+declare const OfStreet: Component.Mountable<{ readonly street: string }, never>;
+const WithPage = Admin.Panel('Demo', { serves: DemoApi, resources: [Bookings], pages: [Admin.Page('HouseRules')] });
+export const pages = pagesOf(WithPage, {
+	...rest,
+	title: 'Demo',
+	fieldTypes,
+	views: { HouseRules: { page: Rules } }
+});
+`;
+
 const lacking = (valid: string, change: Case['change'], line = change[1]): Case => ({
 	name: `a field the schema lacks: ${change[1]}`,
 	valid,
@@ -924,6 +938,25 @@ const CASES: readonly Case[] = [
 		valid: VIEWS,
 		change: ['value.trim()', 'value.toFixed()'],
 		message: "'toFixed' does not exist on type 'string'"
+	},
+	{
+		name: 'a page of the panel has no component',
+		valid: OWN_PAGE,
+		change: ['HouseRules: { page: Rules }', ''],
+		message: "Property 'HouseRules' is missing"
+	},
+	{
+		name: 'a panel with a page has no views',
+		valid: OWN_PAGE,
+		change: ['	views: { HouseRules: { page: Rules } }\n', ''],
+		line: 'export const pages = pagesOf(WithPage, {',
+		message: "'views' is missing"
+	},
+	{
+		name: 'the component of a page asks for more than the person',
+		valid: OWN_PAGE,
+		change: ['page: Rules', 'page: OfStreet'],
+		message: 'street'
 	}
 ];
 

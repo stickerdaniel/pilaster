@@ -123,6 +123,9 @@ const Write = Admin.Action('Write', {
 const panelOf = (resources: readonly Admin.AnyResource[]) =>
 	Admin.Panel('Demo', { serves: DemoApi, resources });
 const everything: readonly Admin.AnyResource[] = [Bookings, Rooms];
+class HouseRules extends Admin.Page('HouseRules') {}
+const withPages = (...pages: readonly Admin.AnyPage[]) =>
+	Admin.Panel('Demo', { serves: DemoApi, resources: everything, pages });
 const showing = (...dashboards: readonly Admin.AnyDashboard[]) =>
 	Admin.Panel('Demo', { serves: DemoApi, resources: everything, dashboards });
 const listing = (...fields: readonly string[]) =>
@@ -272,6 +275,16 @@ test.each<[string, () => unknown, string]>([
 		'two dashboards with one name',
 		() => showing(Overview, OverviewClass),
 		'Two dashboards are named Overview'
+	],
+	[
+		'a page copied with a spread',
+		() => withPages({ ...HouseRules }),
+		'A page of Demo is no page. A spread copies nothing from a class, so declare it with Admin.Page.'
+	],
+	[
+		'two pages with one name',
+		() => withPages(HouseRules, HouseRules),
+		'Two pages are named HouseRules'
 	],
 	[
 		'a misspelled read whose type is lost',

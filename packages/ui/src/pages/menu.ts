@@ -7,7 +7,10 @@ export const menuOf =
 	(navigation: Navigation, desks: ReadonlyMap<string, Desk>) =>
 	(page: RouteValue, person: string) => {
 		const boards = navigation.boardsFor(person).slice(0, 1);
-		const lists = [...desks.values()].filter(({ entry }) => entry.mayOpen(person, 'list'));
+		const lists = [...desks.values()].filter(
+			({ entry }) => entry.resource.inMenu && entry.mayOpen(person, 'list')
+		);
+		const open = navigation.ownPageAt(page, person);
 		return [
 			...boards.map(({ href }) => ({
 				label: navigation.dashboardTitle(person),
@@ -22,6 +25,13 @@ export const menuOf =
 				active: resourceIn(page) === entry.resource.resourceName,
 				icon,
 				group: entry.resource.group ?? ''
+			})),
+			...navigation.ownPagesFor(person).map((own) => ({
+				label: own.title,
+				href: own.href,
+				active: own === open,
+				icon: own.icon,
+				group: own.group
 			}))
 		];
 	};

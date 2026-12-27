@@ -18,6 +18,7 @@ export {
 	CircleAlertIcon,
 	CodeXmlIcon,
 	DoorOpenIcon,
+	FileTextIcon,
 	Icon,
 	ItalicIcon,
 	LinkIcon,

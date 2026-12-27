@@ -2,6 +2,7 @@ import * as Equal from 'effect/Equal';
 import * as Struct from 'effect/Struct';
 import { filterableIn } from '#repo/core/internal';
 import type { Board, Entry } from './kit.ts';
+import type { OwnPage } from './own-page.ts';
 import {
 	HOME,
 	isForm,
@@ -11,6 +12,7 @@ import {
 	partOf,
 	prefixOf,
 	routeTo,
+	SIGN_OUT,
 	spotOf,
 	type AnyRoutes,
 	type RouteValue
@@ -44,7 +46,8 @@ const isList = (route: RouteValue) => spotOf(route)?.screen === 'list';
 export const navigationOf = (
 	routes: AnyRoutes,
 	entries: ReadonlyMap<string, Entry>,
-	boards: readonly Board[]
+	boards: readonly Board[],
+	ownPages: readonly OwnPage[]
 ) => {
 	const samePage = (a: RouteValue, b: RouteValue) => routes.printPath(a) === routes.printPath(b);
 	const sameRoute = (a: RouteValue, b: RouteValue) => routes.print(a) === routes.print(b);
@@ -56,6 +59,10 @@ export const navigationOf = (
 	const boardsFor = (person: string) =>
 		boards.filter(({ metricsFor }) => metricsFor(person).length > 0);
 
+	const ownPagesFor = (person: string) => ownPages.filter(({ mayOpen }) => mayOpen(person));
+	const ownPageAt = ({ _tag }: RouteValue, person: string) =>
+		ownPagesFor(person).find(({ tag }) => tag === _tag);
+
 	const dashboardTitle = (person: string) => {
 		const [first, ...others] = boardsFor(person);
 		return others.length === 0 && first ? first.title : 'Dashboard';
@@ -64,9 +71,11 @@ export const navigationOf = (
 	const homeHref = (person: string) => {
 		const [board] = boardsFor(person);
 		if (board) return board.href;
-		const [first] = entries.values();
-		const open = [...entries.values()].find(({ mayOpen }) => mayOpen(person, 'list')) ?? first;
-		return open?.listHref ?? routes.print(NOT_FOUND);
+		const lists = [...entries.values()];
+		const open = lists.filter(({ mayOpen }) => mayOpen(person, 'list'));
+		const first = open.find(({ resource }) => resource.inMenu)?.listHref;
+		const href = first ?? ownPagesFor(person)[0]?.href ?? (open[0] ?? lists[0])?.listHref;
+		return href ?? routes.print(NOT_FOUND);
 	};
 	const homeOf = (person: string) => parseRoute(routes, homeHref(person));
 
@@ -130,8 +139,7 @@ export const navigationOf = (
 		person: string
 	): RouteValue => {
 		const spot = spotOf(route);
-		if (!spot)
-			return route._tag === NOT_FOUND._tag || boardAt(route) ? route : (page ?? homeOf(person));
+		if (!spot) return [HOME, SIGN_OUT].includes(route._tag) ? (page ?? homeOf(person)) : route;
 		if (!isForm(spot)) return route;
 		if (spot.screen === 'new') {
 			const parent = parentOf(route, person);
@@ -199,6 +207,8 @@ export const navigationOf = (
 		listOf,
 		boardAt,
 		boardsFor,
+		ownPageAt,
+		ownPagesFor,
 		dashboardTitle,
 		homeHref,
 		visible,

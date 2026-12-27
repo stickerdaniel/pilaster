@@ -142,6 +142,7 @@ const startWith = (changes: object) => () =>
 		{
 			...DemoAdmin,
 			dashboards: [],
+			pages: [],
 			resources: [Object.assign(class extends Rooms {}, changes)]
 		} as never,
 		{

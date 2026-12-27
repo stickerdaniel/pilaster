@@ -12,6 +12,7 @@ import {
 	refuse,
 	type AddressFields,
 	type AnyDashboard,
+	type AnyPage,
 	type AnyPanel,
 	type AnyResource
 } from '#repo/core/internal';
@@ -129,6 +130,12 @@ export const dashboardTo = (
 	search: RouteValue['search'] = {}
 ): RouteValue => ({ _tag: `/dashboards/${dashboardName}`, params: {}, search });
 
+export const ownPageTo = (pageName: AnyPage['pageName']): RouteValue => ({
+	_tag: `/pages/${pageName}`,
+	params: {},
+	search: {}
+});
+
 const dashboardRoute = ({ dashboardName, metrics, periods, startsWith }: AnyDashboard) => {
 	const period = Schema.withDecodingDefaultKey(Effect.succeed(startsWith))(
 		Schema.Literals(periods)
@@ -140,12 +147,15 @@ const dashboardRoute = ({ dashboardName, metrics, periods, startsWith }: AnyDash
 export const parseRoute = (routes: AnyRoutes, url: string) =>
 	Option.getOrElse(routes.parse(url), () => NOT_FOUND) as RouteValue;
 
-export const routesOf = <P extends AnyPanel>({ resources, dashboards }: P) => {
+export const routesOf = <P extends AnyPanel>({ resources, dashboards, pages }: P) => {
 	const frame = unionOf({
 		[HOME]: Route.make('/'),
 		[SIGN_OUT]: Route.make(SIGN_OUT),
 		...Object.fromEntries(
 			dashboards.map((dashboard) => [dashboardTo(dashboard)._tag, dashboardRoute(dashboard)])
+		),
+		...Object.fromEntries(
+			pages.map(({ pageName }) => [ownPageTo(pageName)._tag, Route.make(pathOf(pageName))])
 		),
 		[NOT_FOUND._tag]: Route.make('/*')
 	});
@@ -166,6 +176,7 @@ export const routesOf = <P extends AnyPanel>({ resources, dashboards }: P) => {
 	};
 	for (const { dashboardName } of dashboards)
 		claim(pathOf(dashboardName), `dashboard ${dashboardName}`);
+	for (const { pageName } of pages) claim(pathOf(pageName), `page ${pageName}`);
 	const byPath = new Map<string, AnyResource>();
 	const byTag = new Map<PropertyKey, AnyResource>();
 	const routes: AnyRoutes['routes'] = { ...frame.routes };
