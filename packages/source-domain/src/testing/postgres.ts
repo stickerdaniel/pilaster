@@ -17,7 +17,8 @@ const SERVE = [
 	'--interactive',
 	'--publish=127.0.0.1::5432',
 	'--tmpfs=/var/lib/postgresql/data',
-	'--env=POSTGRES_PASSWORD'
+	'--env=POSTGRES_PASSWORD',
+	`--label=folder=${process.cwd()}`
 ];
 const RUN_WHILE_STDIN_IS_OPEN =
 	'docker-entrypoint.sh postgres -c fsync=off -c full_page_writes=off & cat >/dev/null';
