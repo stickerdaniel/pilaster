@@ -25,7 +25,7 @@ import {
 	TableHead,
 	TableHeader,
 	TableRow
-} from '#repo/components';
+} from '#repo/components/internal';
 import { readAt } from '../action/changes.ts';
 import { ROW_ACTIONS, ROW_LINK } from './row-links.ts';
 

@@ -5,7 +5,7 @@ import * as Stream from 'effect/Stream';
 import * as SubscriptionRef from 'effect/SubscriptionRef';
 import { Command, Feature, Head, Query, Router, Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { AlertDialog, DialogContent } from '#repo/components';
+import { AlertDialog, DialogContent } from '#repo/components/internal';
 import { keptFolded } from '../pages/record-lists.ts';
 import { keptSidebar } from '../shell.ts';
 import { Sessions, SignInTexts } from './sessions.ts';

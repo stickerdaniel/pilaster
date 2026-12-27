@@ -7,7 +7,14 @@ import type * as Scope from 'effect/Scope';
 import * as Struct from 'effect/Struct';
 import { Command, UiSchema, type Component, type View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { Badge, Checkbox, cn, CopyButton, successToast, ToastProvider } from '#repo/components';
+import {
+	Badge,
+	Checkbox,
+	cn,
+	CopyButton,
+	successToast,
+	ToastProvider
+} from '#repo/components/internal';
 import {
 	currentAfter,
 	grouped,

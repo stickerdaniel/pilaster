@@ -2,7 +2,7 @@ import type * as Schema from 'effect/Schema';
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import type { Field, Language, Size } from '#repo/core/internal';
-import type { Remedy } from '#repo/components';
+import type { Remedy } from '#repo/components/internal';
 import type { ReadChoices } from './choices.ts';
 
 export interface Shown<Value> {

@@ -28,7 +28,7 @@ import {
 	type RecordOf,
 	type Size
 } from '#repo/core/internal';
-import type { Remedy } from '#repo/components';
+import type { Remedy } from '#repo/components/internal';
 import type { ReadChoices } from './choices.ts';
 import { Columns } from './parts.ts';
 import type { FieldType, Filtered, Note } from './type.ts';

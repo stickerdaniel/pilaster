@@ -1,4 +1,4 @@
-import { Checkbox, FieldNotes, Select } from '#repo/components';
+import { Checkbox, FieldNotes, Select } from '#repo/components/internal';
 import { ANY, controlOf, SelectInput, TextSkeleton } from './parts.ts';
 import type { FieldType } from './type.ts';
 

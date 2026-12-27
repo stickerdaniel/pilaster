@@ -1,4 +1,4 @@
-import { ClippedText } from '#repo/components';
+import { ClippedText } from '#repo/components/internal';
 import type { Field } from '#repo/core/internal';
 import { lengthIn, lengthText } from './length.ts';
 import { LineInput, LockedInput, TextSkeleton } from './parts.ts';

@@ -4,7 +4,7 @@ import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import { Command, Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { Badge, cn } from '#repo/components';
+import { Badge, cn } from '#repo/components/internal';
 import { GoTo, lineIn, placeOf, placesIn, scrollerOf } from '../focus.ts';
 
 export const Place = Schema.Struct({

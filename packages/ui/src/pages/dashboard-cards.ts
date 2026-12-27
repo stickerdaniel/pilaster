@@ -12,7 +12,7 @@ import {
 	Skeleton,
 	TrendingDownIcon,
 	TrendingUpIcon
-} from '#repo/components';
+} from '#repo/components/internal';
 import type { AnyMetric, AnyResource, Tally } from '#repo/core';
 import { refusalIn, type queriesOf } from '../resource/resource-queries.ts';
 

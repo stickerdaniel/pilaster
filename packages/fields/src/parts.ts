@@ -11,7 +11,7 @@ import {
 	noteOf,
 	Select,
 	Skeleton
-} from '#repo/components';
+} from '#repo/components/internal';
 import type { Entered, TextIn } from './type.ts';
 
 export const TextSkeleton = <Msg>(h: Html.H<Msg>, share: string): View.Content<Msg> =>

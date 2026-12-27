@@ -180,7 +180,8 @@ export class RentalRecord extends Records.Aggregate('Rental', {
 `views` of `pagesOf` replaces parts of a resource with your own components: `icon` for the menu, `cells` for single fields, `list` and `record` for whole pages.
 
 ```ts views.ts
-import { DoorOpenIcon, type ViewsOf } from 'pilaster/ui';
+import { DoorOpenIcon } from 'pilaster/shadcn';
+import type { ViewsOf } from 'pilaster/ui';
 import type { ShopAdmin } from './panel.ts';
 
 export const views: ViewsOf<typeof ShopAdmin> = {
@@ -194,4 +195,4 @@ export const views: ViewsOf<typeof ShopAdmin> = {
 };
 ```
 
-`h` makes HTML, as in `effect/ui/html`: a tag, then `class`, `attrs` and `children`. The classes of Tailwind work. A cell gets the `value`, the whole `record`, the `label` of a related record and the time in `now`.
+`h` makes HTML, as in `effect/ui/html`: a tag, then `class`, `attrs` and `children`. The classes of Tailwind work. A cell gets the `value`, the whole `record`, the `label` of a related record and the time in `now`. `pilaster/shadcn` has the parts of the admin for your own components, such as `Button`, `Input`, `Field` and the icons.

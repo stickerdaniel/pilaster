@@ -18,7 +18,7 @@ import {
 	PencilIcon,
 	Skeleton,
 	Trash2Icon
-} from '#repo/components';
+} from '#repo/components/internal';
 import {
 	fieldOf,
 	grouped,

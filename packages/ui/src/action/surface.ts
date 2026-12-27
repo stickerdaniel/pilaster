@@ -23,7 +23,7 @@ import {
 	isInPlace,
 	XIcon,
 	type DialogParts
-} from '#repo/components';
+} from '#repo/components/internal';
 import { Focus, KeepFocusInSight } from '../focus.ts';
 import { HEADING, PAGE } from '../pages/parts.ts';
 import { Sessions } from '../session/sessions.ts';

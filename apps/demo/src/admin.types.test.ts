@@ -10,7 +10,7 @@ import * as Admin from '#repo/core';
 import { controlOf, fieldTypes, TextSkeleton, type FieldType } from '#repo/fields';
 import { bindFields } from '#repo/fields/internal';
 import { connect, type MappingOf } from '#repo/source-domain';
-import { ClippedText, Field } from '#repo/ui';
+import { ClippedText, Field } from '#repo/components';
 import { ActingPerson, MayCreate } from './acting.ts';
 import { Booking, BookingCodes, ConfirmBooking, RemoveBooking, SubmitBooking } from './booking.ts';
 import { Bookings, Cancel, Confirm, Create, Decline, Edit, Finish, Remove, Repeat, Resend } from './bookings/Bookings.ts';

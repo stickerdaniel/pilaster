@@ -11,7 +11,7 @@ import {
 	Toaster,
 	ToastProvider,
 	type IconData
-} from '#repo/components';
+} from '#repo/components/internal';
 import type { AnyAction } from '#repo/core/internal';
 import { initialsOf } from '#repo/fields/internal';
 import { changesAfter } from '../action/changes.ts';

@@ -16,7 +16,7 @@ import {
 	Icon,
 	Input,
 	noteOf
-} from '#repo/components';
+} from '#repo/components/internal';
 import { SignIn } from './gate.ts';
 import { Sessions, type Session } from './sessions.ts';
 
