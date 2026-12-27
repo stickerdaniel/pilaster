@@ -15,7 +15,7 @@ const KEPT = 'signed-in/';
 const LEAVING = '/sign-out';
 
 const Session = Schema.Struct({ person: Schema.String, token: Schema.String });
-type Session = typeof Session.Type;
+export type Session = typeof Session.Type;
 
 const codec = Schema.fromJsonString(Session);
 

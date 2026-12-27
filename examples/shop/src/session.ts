@@ -1,7 +1,6 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
 import * as Headers from 'effect/http/Headers';
-import * as Layer from 'effect/Layer';
 import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import * as Schema from 'effect/Schema';
 
@@ -20,10 +19,8 @@ export class SignedIn extends RpcMiddleware.Service<SignedIn, { provides: Curren
 	{ error: SessionEnded, requiredForClient: true }
 ) {}
 
-export const SignedInLive = Layer.succeed(SignedIn, (effect, { headers }) => {
-	const person = PEOPLE.find(({ id }) => id === headers['session']);
-	return person ? Effect.provideService(effect, CurrentPerson, person) : new SessionEnded();
-});
+export const Credentials = Schema.Struct({ email: Schema.String, password: Schema.String });
+export const Session = Schema.Struct({ person: Schema.String, token: Schema.String });
 
 export const withToken = (token: Effect.Effect<string>) =>
 	RpcMiddleware.layerClient(SignedIn, ({ request, next }) =>
