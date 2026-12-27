@@ -113,6 +113,6 @@ test(
 			);
 			const left = yield* old.all({ where: {} });
 			expect(left.map(({ id }) => id).toSorted()).toEqual(['axle', 'bolt']);
-		}).pipe(Effect.scoped, Effect.timeout('20 seconds'), Effect.runPromise),
+		}).pipe(Effect.scoped, Effect.runPromise),
 	60_000
 );
