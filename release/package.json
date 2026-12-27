@@ -1,5 +1,5 @@
 {
-	"name": "admin-panel",
+	"name": "pilaster",
 	"version": "0.0.0",
 	"description": "The admin panel for Effect. Describe a resource once, get tables, forms, actions and metrics.",
 	"type": "module",

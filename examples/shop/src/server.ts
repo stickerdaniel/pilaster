@@ -5,7 +5,7 @@ import * as NodeRuntime from '@effect/platform-node/NodeRuntime';
 import * as Effect from 'effect/Effect';
 import * as HttpRouter from 'effect/http/HttpRouter';
 import * as Layer from 'effect/Layer';
-import { RecordStore } from 'admin-panel/domain';
+import { RecordStore } from 'pilaster/domain';
 import { resources, Shop, ShopApi } from './shop.ts';
 import { OpenSession, SignedInLive } from './sign-in.ts';
 

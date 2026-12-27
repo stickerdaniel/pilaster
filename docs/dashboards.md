@@ -8,7 +8,7 @@ A metric belongs to one resource. `Orders` is the resource from [Resources](reso
 
 ```ts orders.ts
 import * as Schema from 'effect/Schema';
-import * as Admin from 'admin-panel';
+import * as Admin from 'pilaster';
 import { Records } from './records.ts';
 import { SignedIn } from './session.ts';
 import { ProductRecord } from './shop.ts';
@@ -37,7 +37,7 @@ export class Orders extends Records.Resource('Orders', {
 The metrics and their dashboard are in `sales.ts`:
 
 ```ts sales.ts
-import * as Admin from 'admin-panel';
+import * as Admin from 'pilaster';
 import { Orders } from './orders.ts';
 
 export class ToPay extends Admin.Metric('ToPay', {
@@ -70,7 +70,7 @@ The panel names the dashboard. This is `panel.ts`:
 
 ```ts panel.ts
 import * as Domain from '@alchemy.run/domain';
-import * as Admin from 'admin-panel';
+import * as Admin from 'pilaster';
 import { Orders } from './orders.ts';
 import { Records } from './records.ts';
 import { Sales } from './sales.ts';

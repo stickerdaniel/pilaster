@@ -1,4 +1,4 @@
-import { recordsOf } from 'admin-panel/domain';
+import { recordsOf } from 'pilaster/domain';
 import { CurrentPerson, SignedIn } from './session.ts';
 
 export const holds = () => () => true;

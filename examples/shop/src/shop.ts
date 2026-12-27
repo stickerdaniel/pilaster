@@ -1,6 +1,6 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Schema from 'effect/Schema';
-import * as Admin from 'admin-panel';
+import * as Admin from 'pilaster';
 import { Records } from './records.ts';
 import { SignedIn } from './session.ts';
 

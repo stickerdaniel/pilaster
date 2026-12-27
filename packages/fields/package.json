@@ -1,5 +1,5 @@
 {
-	"name": "@admin-panel/fields",
+	"name": "@pilaster/fields",
 	"private": true,
 	"type": "module",
 	"exports": {
@@ -7,14 +7,14 @@
 		"./internal": "./src/internal.ts"
 	},
 	"imports": {
-		"#repo/*": "@admin-panel/*"
+		"#repo/*": "@pilaster/*"
 	},
 	"scripts": {
 		"types": "tsc -p tsconfig.json"
 	},
 	"dependencies": {
-		"@admin-panel/components": "workspace:*",
-		"@admin-panel/core": "workspace:*",
+		"@pilaster/components": "workspace:*",
+		"@pilaster/core": "workspace:*",
 		"effect": "4.2.1",
 		"prosemirror-commands": "1.7.2",
 		"prosemirror-history": "1.5.3",

@@ -39,7 +39,7 @@ Each record also has `archived`, yes or no, and `revision`, a number that grows 
 
 ```ts orders.ts
 import * as Schema from 'effect/Schema';
-import * as Admin from 'admin-panel';
+import * as Admin from 'pilaster';
 import { Records } from './records.ts';
 import { SignedIn } from './session.ts';
 import { ProductRecord } from './shop.ts';
@@ -85,7 +85,7 @@ Each resource needs a place in the model and in the panel. This is `panel.ts`:
 
 ```ts panel.ts
 import * as Domain from '@alchemy.run/domain';
-import * as Admin from 'admin-panel';
+import * as Admin from 'pilaster';
 import { Orders } from './orders.ts';
 import { Products } from './products.ts';
 import { Records } from './records.ts';
@@ -105,7 +105,7 @@ A section has a title and its fields. With `when`, its fields are in use only wh
 
 ```ts events.ts
 import * as Schema from 'effect/Schema';
-import * as Admin from 'admin-panel';
+import * as Admin from 'pilaster';
 import { Records } from './records.ts';
 import { SignedIn } from './session.ts';
 
@@ -180,7 +180,7 @@ export class RentalRecord extends Records.Aggregate('Rental', {
 `views` of `pagesOf` replaces parts of a resource with your own components: `icon` for the menu, `cells` for single fields, `list` and `record` for whole pages.
 
 ```ts views.ts
-import { DoorOpenIcon, type ViewsOf } from 'admin-panel/ui';
+import { DoorOpenIcon, type ViewsOf } from 'pilaster/ui';
 import type { ShopAdmin } from './panel.ts';
 
 export const views: ViewsOf<typeof ShopAdmin> = {

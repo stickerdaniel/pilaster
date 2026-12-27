@@ -1,5 +1,5 @@
 {
-	"name": "@admin-panel/source-domain",
+	"name": "@pilaster/source-domain",
 	"private": true,
 	"type": "module",
 	"exports": {
@@ -8,14 +8,14 @@
 		"./testing/postgres": "./src/testing/postgres.ts"
 	},
 	"imports": {
-		"#repo/*": "@admin-panel/*"
+		"#repo/*": "@pilaster/*"
 	},
 	"scripts": {
 		"types": "tsc -p tsconfig.json"
 	},
 	"dependencies": {
 		"@alchemy.run/domain": "2.0.0-beta.88",
-		"@admin-panel/core": "workspace:*",
+		"@pilaster/core": "workspace:*",
 		"effect": "4.2.1"
 	},
 	"devDependencies": {

@@ -14,8 +14,8 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import * as Schema from 'effect/Schema';
-import type { Right } from 'admin-panel';
-import { recordsOf } from 'admin-panel/domain';
+import type { Right } from 'pilaster';
+import { recordsOf } from 'pilaster/domain';
 
 const Employee = Schema.Struct({
 	id: Schema.String,

@@ -9,7 +9,7 @@ A person signs in, and then lists, searches, creates, edits and archives product
 You need [Effect](https://effect.website) and [Alchemy Domain](https://www.npmjs.com/package/@alchemy.run/domain). Domain keeps each change of a record as an event. The admin reads its lists and its histories from these events.
 
 ```sh
-bun add admin-panel effect@4.2.1 @alchemy.run/domain@2.0.0-beta.88 @effect/platform-node@4.2.1
+bun add pilaster effect@4.2.1 @alchemy.run/domain@2.0.0-beta.88 @effect/platform-node@4.2.1
 bun add --dev vite tailwindcss @tailwindcss/vite typescript @types/node
 ```
 
@@ -152,7 +152,7 @@ The styles are one import beside Tailwind.
 
 ```css
 @import 'tailwindcss';
-@import 'admin-panel/ui/theme.css';
+@import 'pilaster/ui/theme.css';
 ```
 
 ## Run it
