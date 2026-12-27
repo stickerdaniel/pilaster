@@ -261,7 +261,7 @@ export const initialOf = (schema: Schema.Constraint): unknown =>
 export const unsetOf = (schema: Schema.Constraint): unknown =>
 	isMadeAtEachCall(schema) ? emptyOf(schema) : initialOf(schema);
 
-const TYPED: readonly Kind[] = ['text', 'longText', 'markdown', 'code', 'address', 'email', 'slug'];
+const TYPED: readonly Kind[] = ['text', 'longText', 'markdown'];
 
 const adminOf = memoize((schema: Schema.Constraint): Admin =>
 	Object.assign(
