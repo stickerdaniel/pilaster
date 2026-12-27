@@ -16,6 +16,7 @@ const NOTHING = '<p class="text-muted-foreground">No text to show</p>';
 const ATTACKS: ReadonlyArray<readonly [markup: string, left: string]> = [
 	['<script>hit()</script>', NOTHING],
 	['<img src=x onerror=hit()>', NOTHING],
+	['x<script>hit()</script><style>* { display: none }</style>', 'x'],
 	['<svg onload=hit()><a href="javascript:hit()"><text>x</text></a></svg>', NOTHING],
 	['<math><mi//xlink:href="data:x,<script>hit()</script>">', NOTHING],
 	['<iframe srcdoc="<script>parent.hit()</script>"></iframe>', NOTHING],
