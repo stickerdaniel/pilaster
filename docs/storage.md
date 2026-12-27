@@ -16,9 +16,17 @@ const ShopLive = Shop.layer(resources.layer).pipe(
 );
 ```
 
-## The tables in Postgres
+## In Postgres
 
-Install `@effect/sql-pg` in the version of your Effect, and put `layerPostgres` in place of `RecordStore.layerMemory`. The server makes the tables and their indexes at the first request.
+A server that you start with `node` has its events only in memory. Records that survive a restart need a host in place of `Domain.InMemory`, and Domain puts a model on its hosts with a deploy of [Alchemy](https://alchemy.run). The admin is tested on [Effect Cluster](https://alchemy.run/domain/effect-cluster), which keeps the events in Postgres. Domain also runs on Cloudflare and on Rivet.
+
+This is the shop on Docker Swarm, with the events and the tables in one Postgres. All files are in `src`.
+
+```sh
+bun add @alchemy.run/effect-cluster@2.0.0-beta.88 @alchemy.run/docker@2.0.0-beta.88 alchemy@2.0.0-beta.88 @effect/sql-pg@4.2.1
+```
+
+`store.ts` has the tables. The host sets `CLUSTER_DATABASE_URL`, and the server makes the tables and their indexes at the first request.
 
 ```ts store.ts
 import { PgClient } from '@effect/sql-pg';
@@ -26,17 +34,101 @@ import * as Config from 'effect/Config';
 import { layerPostgres } from 'admin-panel/domain/postgres';
 
 export const StoreLive = layerPostgres(
-	PgClient.layerConfig({ url: Config.Redacted('DATABASE_URL') })
+	PgClient.layerConfig({ url: Config.Redacted('CLUSTER_DATABASE_URL') })
 );
 ```
 
-## The events on a host
+`host.ts` has the database, two runners for the records, and the shop on them.
 
-Domain has a layer for each of its hosts, and one of them stands in place of `Domain.InMemory`. The admin is tested on [Effect Cluster](https://alchemy.run/domain/effect-cluster), which keeps the events in Postgres. Domain also runs on Cloudflare and on Rivet.
+```ts host.ts
+import * as DomainCluster from '@alchemy.run/domain/EffectCluster';
+import * as Cluster from '@alchemy.run/effect-cluster';
+import * as ClusterDocker from '@alchemy.run/effect-cluster/Docker';
+import * as Layer from 'effect/Layer';
+import { resources, Shop } from './shop.ts';
+import { SignedInLive } from './sign-in.ts';
+import { StoreLive } from './store.ts';
+
+export const Database = ClusterDocker.Database('Records');
+const Runners = ClusterDocker.SwarmPool('Runners', { replicas: 2 }).pipe(Layer.provide(Database));
+
+const EventsLive = DomainCluster.layerEntities().pipe(
+	Layer.provide(Cluster.layerObjectHost('Shop', { main: import.meta.url, pool: Runners }))
+);
+
+export default Shop.layer(resources.layer).pipe(
+	Layer.provide([EventsLive, StoreLive]),
+	Layer.provideMerge(SignedInLive)
+);
+```
+
+`service.ts` is the server in place of `server.ts`.
+
+```ts service.ts
+import * as Docker from '@alchemy.run/docker';
+import * as Cluster from '@alchemy.run/effect-cluster';
+import * as Effect from 'effect/Effect';
+import * as HttpRouter from 'effect/http/HttpRouter';
+import * as Layer from 'effect/Layer';
+import * as Scope from 'effect/Scope';
+import ShopLive, { Database } from './host.ts';
+import { ShopApi } from './shop.ts';
+import { OpenSession } from './sign-in.ts';
+
+const Api = Layer.unwrap(Effect.map(ShopApi, ({ fetch }) => HttpRouter.add('*', '/api/*', fetch)));
+
+export default class ShopServer extends Docker.Service<ShopServer>()(
+	'Server',
+	Effect.gen(function* () {
+		const { url, network } = yield* Cluster.Database.Database;
+		return {
+			main: import.meta.url,
+			port: 3000,
+			ports: [{ external: 3000, internal: 3000, mode: 'host' as const }],
+			environment: { CLUSTER_DATABASE_URL: url },
+			networks: network?.kind === 'docker' ? [{ name: network.name }] : []
+		};
+	}).pipe(Effect.provide(Database)),
+	Effect.gen(function* () {
+		const scope = yield* Scope.make();
+		const web = Layer.merge(OpenSession, Api).pipe(Layer.provide(ShopLive));
+		const fetch = yield* HttpRouter.toHttpEffect(web).pipe(Scope.provide(scope));
+		return { fetch };
+	})
+) {}
+```
+
+`stack.ts` names what the deploy starts.
+
+```ts stack.ts
+import * as Docker from '@alchemy.run/docker';
+import * as Cluster from '@alchemy.run/effect-cluster';
+import * as Alchemy from 'alchemy';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
+import ShopServer from './service.ts';
+
+export default Alchemy.Stack(
+	'Shop',
+	{
+		providers: Layer.mergeAll(Docker.providers(), Cluster.providers()),
+		state: Alchemy.localState()
+	},
+	Effect.map(ShopServer, ({ name }) => ({ service: name }))
+);
+```
+
+The deploy starts Postgres, the runners and the server in the Docker of your terminal. That Docker needs `docker swarm init` once.
+
+```sh
+bunx alchemy deploy src/stack.ts
+```
+
+The server answers on port 3000. Serve the folder `dist` of `bunx vite build` with a web server, and pass `/api` on to this port.
 
 ## Change a schema
 
-A table has a column for each field. After a change of the schema, the old table does not fit, and the server says so in its log with `TableUnfit`. Two steps bring the list back:
+A table has a column for each field. After a change of the schema, the old table does not fit, and the server says so in its log with `TableUnfit`. The list fails, and so does each list with a relation to it. Two steps bring them back:
 
 1. Give a new field a first value, because the old events do not have it. Without one, the list stays empty, and the log repeats `backfill run-pass` for this resource.
 2. Raise `version` of the resource by one.

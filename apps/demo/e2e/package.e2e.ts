@@ -15,7 +15,7 @@ const ABOUT = "	about: Schema.String.annotate({ admin: { kind: 'markdown' } }),\
 const run = promisify(execFile);
 
 const copyDocs = async (src: string) => {
-	const example = ['session.ts', 'records.ts', 'shop.ts'];
+	const example = ['session.ts', 'sign-in.ts', 'records.ts', 'shop.ts'];
 	for (const page of await readdir(DOCS)) {
 		const text = await readFile(join(DOCS, page), 'utf8');
 		const blocks = [...text.matchAll(/^```ts (?!src\/)(\S+)\n(.*?)^```$/gms)];
@@ -50,6 +50,8 @@ test('a project of its own installs the package, checks its types and those of t
 		const manifest = JSON.parse(await readFile(join(shop, 'package.json'), 'utf8'));
 		manifest.dependencies[PRODUCT_NAME] = `file:${file}`;
 		manifest.dependencies['@effect/sql-pg'] = manifest.dependencies.effect;
+		for (const name of ['alchemy', '@alchemy.run/docker', '@alchemy.run/effect-cluster'])
+			manifest.dependencies[name] = manifest.dependencies['@alchemy.run/domain'];
 		await writeFile(join(shop, 'package.json'), JSON.stringify(manifest));
 		await copyDocs(join(shop, 'src'));
 		const records = join(shop, 'src/shop.ts');

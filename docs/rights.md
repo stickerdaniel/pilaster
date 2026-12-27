@@ -91,7 +91,9 @@ export class Vouchers extends Records.Resource('Vouchers', {
 }) {}
 ```
 
-`right` of a resource also takes two rights, `{ list, record }`. The first opens the list, and the second the page of a record. A person who holds only the second opens a record by its address.
+`right` of a resource also takes two rights, `{ list, record }`. The first opens the list, and the second the page of a record. A person who holds only the second opens a record by its address, such as a room by the link on their booking.
+
+A command of your own names its right after the session: `middleware: [SignedIn, MayChange]`.
 
 ## Which records a person sees
 

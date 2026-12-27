@@ -6,8 +6,11 @@ A record of `Records.Aggregate` has actions to create, edit and archive it. An a
 
 The command takes the `id` of the record and what the person types. Its rule in `decide` answers with the fields that change, or with a rejection.
 
+Here only the command changes `state` and `reason`. Both have a first value, and `access` closes them, so the form for a new coupon does not ask for them. The input of the command has a name of its own, `because`, since a command that takes a closed field is refused.
+
 ```ts coupons.ts
 import * as Domain from '@alchemy.run/domain';
+import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import * as Admin from 'admin-panel';
 import { RecordArchived, RecordMissing, snapshotOf } from 'admin-panel/domain';
@@ -18,8 +21,10 @@ const Coupon = Schema.Struct({
 	id: Schema.String,
 	code: Schema.String.check(Schema.isNonEmpty()),
 	uses: Schema.Int,
-	state: Schema.Literals(['active', 'stopped']),
-	reason: Schema.String
+	state: Schema.Literals(['active', 'stopped']).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed('active' as const))
+	),
+	reason: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed('')))
 });
 
 class CouponStopped extends Domain.Event('CouponStopped', snapshotOf(Coupon)) {}
@@ -29,7 +34,10 @@ class StopCoupon extends Domain.Command('StopCoupon', {
 	middleware: [SignedIn],
 	input: {
 		id: Schema.String,
-		reason: Schema.String.check(Schema.isNonEmpty()).annotate({ admin: { kind: 'longText' } })
+		because: Schema.String.check(Schema.isNonEmpty()).annotate({
+			title: 'Reason',
+			admin: { kind: 'longText' }
+		})
 	},
 	events: [CouponStopped],
 	rejects: [RecordMissing, RecordArchived, IsStopped]
@@ -38,17 +46,18 @@ class StopCoupon extends Domain.Command('StopCoupon', {
 export class CouponRecord extends Records.Aggregate('Coupon', {
 	schema: Coupon,
 	right: SignedIn,
+	access: { state: { readOnly: () => true }, reason: { readOnly: () => true } },
 	commands: [StopCoupon],
 	decide: {
-		StopCoupon: ({ state }, { reason }) =>
-			state === 'stopped' ? new IsStopped() : { state: 'stopped' as const, reason }
+		StopCoupon: ({ state }, { because }) =>
+			state === 'stopped' ? new IsStopped() : { state: 'stopped' as const, reason: because }
 	}
 }) {}
 ```
 
 `snapshotOf` puts the whole record into the event, so the history of the record shows the change.
 
-The admin answers with `RecordMissing` for a record that the person may not see, and with `RecordArchived` for an archived one. Without `RecordArchived` in `rejects`, the command runs on an archived record too.
+The admin answers with `RecordMissing` for a record that the person may not see, and with `RecordArchived` for an archived one. Without `RecordArchived` in `rejects`, the command runs on an archived record too. A schema with a [check over several fields](resources.md#check-several-fields-together) needs `RecordUnfit` from `admin-panel/domain` in `rejects` as well. The server names a missing one when it starts.
 
 ## Offer it on a record
 
@@ -98,11 +107,15 @@ export class Coupons extends Records.Resource('Coupons', {
 | `submit`, `dismiss` | the words on the two buttons, `title` and "Cancel" without them                                                       |
 | `refusals`          | a sentence for each rejection. `at` names the input it stands at, and `current` the values that the record has now    |
 | `suggests`          | a first value for one input, made from the others                                                                     |
-| `shape`             | `dialog`, `panel` or `page`. Without it, the number of inputs decides                                                 |
+| `shows`             | the fields of the record that stand in the form without an input                                                      |
+| `sections`          | the inputs in groups, as in a resource                                                                                |
+| `saves`             | the record in the reply, so that the page shows it at once                                                            |
+| `removes`           | `true` when the record is gone after the command                                                                      |
+| `shape`             | `dialog`, `panel` or `page`. Without it, the inputs and their sections decide                                         |
 
 TypeScript refuses a name in `given`, `when` or `refusals` that the command or the record does not have.
 
-The page of a record shows the actions in the order of `actions`. On a window under 1100 px, the first two are in one row and the others in a menu.
+The page of a record shows your actions in the order of `actions`. On a window under 1100 px, the first two of them are in one row, and the others are in a menu with Edit and Archive.
 
 ## Say why an action is not possible
 

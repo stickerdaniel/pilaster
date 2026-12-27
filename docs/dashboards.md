@@ -113,5 +113,5 @@ export class ShopAdmin extends Admin.Panel('ShopAdmin', {
 
 - The first dashboard is the first page after the sign-in.
 - A card needs both rights of its resource. A person without them has the dashboard without this card, and a person without any card has their first list as the first page.
-- A card with a period also has the number of the days before, and the change in percent.
+- A card with a period also has the number of the days before, and the change in percent. Each period ends now, so an order with a later time is in no period.
 - An open page has new numbers within about five seconds.
