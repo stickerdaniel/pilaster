@@ -3,7 +3,7 @@ import { tagAt, type Tag } from './tag.ts';
 
 const KEPT = [
 	...(['p', 'div', 'pre', 'blockquote', 'ul', 'ol', 'li', 'h2', 'h3', 'h4', 'br', 'hr'] as const),
-	...(['b', 'strong', 'i', 'em', 'u', 's', 'code', 'a'] as const)
+	...(['b', 'strong', 'i', 'em', 'u', 's', 'sub', 'sup', 'code', 'a'] as const)
 ];
 type Drawn = (typeof KEPT)[number];
 
@@ -21,34 +21,36 @@ const DRAWN: ReadonlyMap<string, Drawn> = new Map<string, Drawn>([
 	...KEPT.map((tag) => [tag, tag] as const),
 	...listed('h1', 'h2'),
 	...listed('h5 h6', 'h4'),
+	...listed('dir menu', 'ul'),
 	...listed('del strike', 's'),
 	...listed(
-		'address article aside caption center dd details dl dt figcaption figure footer form header main nav section summary table td th',
+		'address article aside caption center dd details dl dt fieldset figcaption figure footer form header hgroup legend main nav section summary table td th',
 		'div'
 	)
 ]);
-const WITHIN_A_LINE = new Set<Drawn>(['b', 'strong', 'i', 'em', 'u', 's', 'code', 'a']);
-const WITHOUT_TEXT = new Set(
-	'audio button canvas math noscript object select svg template video'.split(' ')
-);
+const WITHIN_A_LINE = new Set<Drawn>('b strong i em u s sub sup code a'.split(' ') as Drawn[]);
+const WITHOUT_TEXT = new Set('audio canvas math noscript select svg template video'.split(' '));
 const WITHOUT_TAGS = new Set('iframe noembed noframes script style textarea title'.split(' '));
+
+const HEADINGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'];
+const DRAWINGS = ['math', 'svg'];
+const SEALED = ['noscript', 'table', 'template'];
 
 interface Rule {
 	readonly ends: readonly string[];
-	readonly within: readonly string[];
+	readonly within?: readonly string[];
 }
-const CELL: Rule = { ends: ['td', 'th'], within: ['table'] };
-const TERM: Rule = { ends: ['dt', 'dd'], within: ['dl', 'table'] };
+const CELL: Rule = { ends: ['td', 'th'] };
+const TERM: Rule = { ends: ['dt', 'dd'], within: ['dl'] };
+const PARAGRAPH: Rule = { ends: ['p'] };
 const RULES: ReadonlyMap<string, Rule> = new Map([
-	['a', { ends: ['a'], within: ['table'] }],
-	['li', { ends: ['li'], within: ['ul', 'ol', 'table'] }],
+	['a', { ends: ['a'] }],
+	['li', { ends: ['li'], within: ['ul', 'ol', 'dir', 'menu'] }],
 	['dt', TERM],
 	['dd', TERM],
-	['tr', CELL],
 	['td', CELL],
 	['th', CELL]
 ]);
-const PARAGRAPH: Rule = { ends: ['p'], within: ['table'] };
 
 const SCHEMES = ['https:', 'http:', 'mailto:'];
 const LONGEST_ADDRESS = 2000;
@@ -69,26 +71,40 @@ const addressOf = (href = '') => {
 
 interface Open {
 	readonly name: string;
-	readonly drawn: Drawn | undefined;
-	readonly parts: Part[];
+	readonly drawn?: Drawn;
+	readonly parts: Part[] | undefined;
 }
 
 const treeOf = ({ tags, characters }: (typeof MOST)[Extent]) => {
 	const parts: Part[] = [];
 	const open: Open[] = [];
 	let [tagsLeft, charactersLeft] = [tags, characters];
-	const here = () => open.at(-1)?.parts ?? parts;
+	const here = () => (open.length === 0 ? parts : open.at(-1)?.parts);
 
-	const leave = ({ ends, within }: Rule) => {
-		const at = open.findLastIndex(({ name }) => ends.includes(name) || within.includes(name));
-		if (ends.includes(open[at]?.name ?? '')) open.length = at;
+	const leave = ({ ends, within = [] }: Rule) => {
+		const stops = [...ends, ...within, ...SEALED];
+		const at = open.findLastIndex(({ name }) => stops.includes(name));
+		const isOpen = ends.includes(open[at]?.name ?? '');
+		if (isOpen) open.length = at;
+		return isOpen;
+	};
+
+	const leaveDrawing = () => {
+		const at = open.findIndex(({ name }) => DRAWINGS.includes(name));
+		if (at >= 0) open.length = at;
 	};
 
 	const draw = (tag: Drawn, href?: string) => {
+		const into = here();
+		if (!into) return undefined;
 		const inside: Part[] = [];
-		here().push({ tag, href, parts: inside });
+		into.push({ tag, href, parts: inside });
 		tagsLeft -= 1;
 		return inside;
+	};
+
+	const leaveOut = (name: string) => {
+		if (here() || open.length < DEEPEST) open.push({ name, parts: undefined });
 	};
 
 	return {
@@ -96,17 +112,21 @@ const treeOf = ({ tags, characters }: (typeof MOST)[Extent]) => {
 		isFull: () => tagsLeft < 0 || charactersLeft < 0,
 		write: (text: string) => {
 			const into = here();
+			if (!into) return;
+			const whole = decoded(text, charactersLeft);
+			const said = whole.slice(0, charactersLeft);
 			const before = into.at(-1);
-			const said = text.slice(0, charactersLeft);
 			if (typeof before === 'string') into[into.length - 1] = before + said;
 			else if (said) into.push(said);
-			charactersLeft -= text.length;
+			if (whole.length > charactersLeft || /\S/.test(whole)) charactersLeft -= whole.length;
 		},
-		enter: ({ name, href }: Tag) => {
-			const rule = RULES.get(name);
-			if (rule) leave(rule);
+		enter: ({ name, href, isEmpty }: Tag) => {
+			if (WITHOUT_TEXT.has(name) && !isEmpty) leaveOut(name);
 			const drawn = DRAWN.get(name);
 			if (!drawn) return;
+			if (drawn !== 'a') leaveDrawing();
+			const rule = RULES.get(name);
+			if (rule) leave(rule);
 			const isWithinALine = WITHIN_A_LINE.has(drawn);
 			if (!isWithinALine && drawn !== 'br') leave(PARAGRAPH);
 			if (drawn === 'br' || drawn === 'hr') draw(drawn);
@@ -116,41 +136,36 @@ const treeOf = ({ tags, characters }: (typeof MOST)[Extent]) => {
 					(drawn === 'a' && address === undefined) ||
 					(isWithinALine && open.some((each) => each.drawn === drawn));
 				open.push(
-					hasNoEffect
-						? { name, drawn: undefined, parts: here() }
-						: { name, drawn, parts: draw(drawn, address) }
+					hasNoEffect ? { name, parts: here() } : { name, drawn, parts: draw(drawn, address) }
 				);
-			}
+			} else if (!isWithinALine) draw('br');
 		},
-		leave: (name: string) =>
-			leave({ ends: [name], within: RULES.get(name)?.within ?? PARAGRAPH.within })
+		leave: (name: string) => {
+			const ends = HEADINGS.includes(name) ? HEADINGS : [name];
+			const wasOpen = leave({ ...RULES.get(name), ends });
+			if (name === 'p' && !wasOpen) draw('p');
+		}
 	};
 };
 
-const after = (markup: string, end: string, from: number) => {
-	const at = markup.indexOf(end, from);
-	return at < 0 ? markup.length : at + end.length;
-};
-
-const endOfText = (markup: string, { name, end }: Tag) => {
-	const close = new RegExp(`</${name}(?=[\\s/>])`, 'gi');
-	close.lastIndex = end;
-	return close.exec(markup)?.index ?? markup.length;
+const find = (markup: string, pattern: RegExp, from: number) => {
+	const each = new RegExp(pattern, 'gi');
+	each.lastIndex = from;
+	const [found] = each.exec(markup) ?? [];
+	return found === undefined
+		? { start: markup.length, end: markup.length }
+		: { start: each.lastIndex - found.length, end: each.lastIndex };
 };
 
 export const clean = (markup: string, extent: Extent) => {
 	const tree = treeOf(MOST[extent]);
 	let at = 0;
-	let dropped = { name: '', times: 0 };
 
 	const meet = (tag: Tag) => {
 		const { name, closes, isEmpty, end } = tag;
-		if (WITHOUT_TAGS.has(name) && !closes && !isEmpty) return endOfText(markup, tag);
-		if (dropped.times > 0) {
-			const step = closes ? -1 : Number(!isEmpty);
-			if (name === dropped.name) dropped = { name, times: dropped.times + step };
-		} else if (closes && name !== 'br') tree.leave(name);
-		else if (WITHOUT_TEXT.has(name)) dropped = { name, times: Number(!isEmpty) };
+		if (WITHOUT_TAGS.has(name) && !closes && !isEmpty)
+			return find(markup, new RegExp(`</${name}(?=[\\s/>])`), end).start;
+		if (closes && name !== 'br') tree.leave(name);
 		else tree.enter(tag);
 		const line = name === 'pre' && !closes && /^\r?\n/.exec(markup.slice(end, end + 2));
 		return line ? end + line[0].length : end;
@@ -159,15 +174,15 @@ export const clean = (markup: string, extent: Extent) => {
 	while (at < markup.length && !tree.isFull()) {
 		const start = markup.indexOf('<', at);
 		const text = markup.slice(at, start < 0 ? markup.length : start);
-		if (dropped.times === 0) tree.write(decoded(text));
+		tree.write(text);
 		at += text.length;
 		if (start < 0 || tree.isFull()) break;
 		const tag = tagAt(markup, at);
 		if (tag) at = meet(tag);
-		else if (markup.startsWith('<!--', at)) at = after(markup, '-->', at + 2);
-		else if (/[!?/]/.test(markup[at + 1] ?? '')) at = after(markup, '>', at);
+		else if (markup.startsWith('<!--', at)) at = find(markup, /--!?>/, at + 2).end;
+		else if (/[!?/]/.test(markup[at + 1] ?? '')) at = find(markup, />/, at).end;
 		else {
-			if (dropped.times === 0) tree.write('<');
+			tree.write('<');
 			at += 1;
 		}
 	}

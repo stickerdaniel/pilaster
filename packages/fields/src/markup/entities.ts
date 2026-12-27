@@ -15,4 +15,13 @@ const characterOf = (entity: string) => {
 	return said?._tag === 'Text' ? said.value : entity;
 };
 
-export const decoded = (text: string) => text.replace(ENTITY, characterOf);
+export const decoded = (text: string, enough = Infinity) => {
+	let said = '';
+	let at = 0;
+	for (const { 0: entity, index } of text.matchAll(ENTITY)) {
+		if (said.length > enough) return said;
+		said += text.slice(at, index) + characterOf(entity);
+		at = index + entity.length;
+	}
+	return said + text.slice(at);
+};

