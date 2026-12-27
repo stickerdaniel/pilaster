@@ -28,6 +28,7 @@ import {
 import { caretAt, commandOf, Format, formatOf, replaced, start, Step, Style } from './commands.ts';
 import { open, schema, write } from './document.ts';
 import { BAR, BOX, TEXT } from './formatted.ts';
+import { goTo, placeIn } from './place.ts';
 import { isLink } from './text.ts';
 import { wordLists } from './word-lists.ts';
 
@@ -39,10 +40,19 @@ type Report = Edit | 'link';
 
 const Given = Schema.Struct({ text: Schema.NullOr(Schema.String), busy: Schema.Boolean });
 
-const views = new WeakMap<Element, EditorView>();
-const viewOf = (id: string) => {
+interface Editor {
+	readonly view: EditorView;
+	readonly take: (text: string) => void;
+}
+
+const editors = new WeakMap<Element, Editor>();
+const editorOf = (id: string) => {
 	const element = document.getElementById(id);
-	return element ? views.get(element) : undefined;
+	return element ? editors.get(element) : undefined;
+};
+const shownAs = (id: string) => {
+	const element = document.getElementById(id);
+	return element instanceof HTMLTextAreaElement ? element : editorOf(id)?.view;
 };
 
 const attach = (
@@ -99,7 +109,16 @@ const attach = (
 	node.ownerDocument
 		.getElementById(labelOf(node.id))
 		?.addEventListener('click', () => node.hidden || view.focus(), { signal: listening.signal });
-	views.set(node, view);
+	const take = (text: string) => {
+		const echo = awaited.indexOf(text);
+		awaited.splice(0, echo + 1);
+		if (echo !== -1 || text === current) return;
+		const doc = learn(text);
+		if (!doc) return;
+		current = text;
+		view.dispatch(replaced(view.state, doc));
+	};
+	editors.set(node, { view, take });
 	tell(null);
 	return {
 		give: (given: typeof Given.Type) => {
@@ -107,14 +126,7 @@ const attach = (
 				busy = given.busy;
 				view.setProps({});
 			}
-			if (given.text === null) return;
-			const echo = awaited.indexOf(given.text);
-			awaited.splice(0, echo + 1);
-			if (echo !== -1 || given.text === current) return;
-			const doc = learn(given.text);
-			if (!doc) return;
-			current = given.text;
-			view.dispatch(replaced(view.state, doc));
+			if (given.text !== null) take(given.text);
 		},
 		end: () => {
 			listening.abort();
@@ -150,16 +162,20 @@ const Act = Command.make(
 	},
 	Effect.fnUntraced(function* ({ ref, id, step, stays }) {
 		if (typeof document === 'undefined') return;
-		const view = viewOf(id);
+		const view = editorOf(id)?.view;
+		const before = step ? undefined : shownAs(id);
+		const place = before && placeIn(before);
 		if (step && view) commandOf(step)(view.state, view.dispatch, view);
 		yield* Renderer.Refs.use((refs) => refs.lookup(ref));
-		if (stays && document.activeElement?.closest('[role=toolbar]')) return;
-		const shown = viewOf(id);
-		if (!shown?.hasFocus()) shown?.focus();
-		const source = document.getElementById(id);
-		if (!(source instanceof HTMLTextAreaElement)) return;
-		source.setSelectionRange(0, 0);
-		source.focus({ preventScroll: true });
+		const shown = shownAs(id);
+		if (!shown) return;
+		if (!stays || !document.activeElement?.closest('[role=toolbar]')) {
+			if (shown instanceof HTMLTextAreaElement) shown.focus({ preventScroll: true });
+			else if (!shown.hasFocus()) shown.focus();
+		}
+		if (!place) return;
+		if ('text' in place) editorOf(id)?.take(place.text);
+		goTo(place, shown);
 	})
 );
 

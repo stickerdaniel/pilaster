@@ -245,6 +245,87 @@ test('a tap into the text on a phone sets the caret where the finger is', async 
 	await context.close();
 });
 
+const placeOf = (page: Page, line: string) =>
+	editor(page).evaluate((node, line) => {
+		const topOf = () => {
+			if (!(node instanceof HTMLTextAreaElement)) {
+				const found = [...node.children].find(({ textContent }) => textContent.startsWith(line));
+				return found?.getBoundingClientRect().top ?? NaN;
+			}
+			const { lineHeight, paddingTop } = getComputedStyle(node);
+			const above = node.value.slice(0, node.value.indexOf(line)).split('\n').length - 1;
+			const first = node.getBoundingClientRect().top + parseFloat(paddingTop);
+			return first + above * parseFloat(lineHeight);
+		};
+		const [left, top] = [node.getBoundingClientRect().left + 20, topOf()];
+		return { top, isSeen: node.contains(document.elementFromPoint(left, top + 10)) };
+	}, line);
+
+for (const width of [1440, 390])
+	test.describe(`in a long text at ${width} px`, () => {
+		const lines = Array.from({ length: 40 }, (_, at) => `Line ${at + 1} **is** here.`);
+		test.use({ viewport: { width, height: 844 }, hasTouch: true });
+
+		const openAt = async (page: Page, demo: Parameters<typeof open>[1], name: string) => {
+			await open(page, demo, { path: FORM });
+			await ready(page);
+			const line = editor(page).getByText(name, { exact: true });
+			await line.evaluate((node) => node.scrollIntoView({ block: 'center' }));
+			return line;
+		};
+		const press = async (page: Page) => {
+			const { x, y, width, height } = (await toggle(page).boundingBox())!;
+			await page.touchscreen.tap(x + width / 2, y + height / 2);
+		};
+		const staysAt = async (page: Page, line: string, top: number) => {
+			await expect.poll(async () => (await placeOf(page, line)).isSeen).toBe(true);
+			expect(Math.abs((await placeOf(page, line)).top - top)).toBeLessThan(3);
+		};
+
+		test('a person writes on at the same word when they go to Markdown and back', async ({
+			page,
+			start
+		}) => {
+			const demo = await start(withText(lines.join('\n\n')));
+			const line = await openAt(page, demo, 'Line 25 is here.');
+			await line.tap();
+			await page.keyboard.press('End');
+			const { top } = await placeOf(page, 'Line 25');
+			await press(page);
+			await expect(editor(page)).toHaveValue(/^Line 1 \*\*is\*\* here\./);
+			await expect(editor(page)).toBeFocused();
+			await staysAt(page, 'Line 25', top);
+			await page.keyboard.type(' Ring');
+			await expect(editor(page)).toHaveValue(/Line 25 \*\*is\*\* here\. Ring\n/);
+			await press(page);
+			await expect(page.locator('textarea')).toHaveCount(0);
+			await staysAt(page, 'Line 25', top);
+			await page.keyboard.type(' twice.');
+			await expect(editor(page).locator('p').nth(24)).toHaveText('Line 25 is here. Ring twice.');
+		});
+
+		test('a person reads on at the same line when they go to Markdown and back', async ({
+			page,
+			start
+		}) => {
+			const demo = await start(withText(lines.join('\n\n')));
+			const line = await openAt(page, demo, 'Line 12 is here.');
+			await line.tap();
+			const lastLine = editor(page).getByText('Line 33 is here.', { exact: true });
+			await lastLine.evaluate((node) => node.scrollIntoView({ block: 'center' }));
+			const seen = () =>
+				Promise.all(lines.map((_, at) => placeOf(page, `Line ${at + 1} `))).then(
+					(places) => places.findIndex(({ isSeen }) => isSeen) + 1
+				);
+			const first = await seen();
+			for (const shown of [1, 0]) {
+				await press(page);
+				await expect(page.locator('textarea')).toHaveCount(shown);
+				await expect.poll(seen).toBe(first);
+			}
+		});
+	});
+
 test('a link asks for an address it can open, changes and leaves again', async ({
 	page,
 	start

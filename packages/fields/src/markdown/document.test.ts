@@ -1,7 +1,7 @@
 import * as Option from 'effect/Option';
 import type { Markdown } from 'effect/ui/html';
 import { expect, test } from 'vitest';
-import { open, write } from './document.ts';
+import { offsetIn, open, posIn, write } from './document.ts';
 import { parsed } from './text.ts';
 
 const lettersOf = (content: readonly Markdown.Inline[], around: readonly string[]): string[] =>
@@ -118,4 +118,48 @@ test.each([
 	['&#32;A space in front', 'special marks']
 ])('%j stays Markdown, because it has %s', (text, foreign) => {
 	expect(open(text)).toEqual({ foreign });
+});
+
+test.each([
+	['Two paragraphs.\n\nAnd a second one.', 'Two paragraphs.'],
+	['Two paragraphs.\n\nAnd a second one.', 'And a second one.'],
+	['A line that somebody\nwrapped by hand', 'by hand'],
+	['## Before\n\n### After', 'After'],
+	['One\n===\n\nTwo', 'Two'],
+	['* one\n* two\n\n1. Ring\n2. Wait', 'Ring'],
+	['- one\n  - nested\n    - deeper\n- two', 'deeper'],
+	['Bring **two** ladders and _one_ key', 'ladders'],
+	['Bring **two** ladders and _one_ key', 'two'],
+	['Ask [the desk](https://example.com/desk "The desk") before nine.', 'before nine.'],
+	['Ask [the desk](https://example.com/desk "The desk") before nine.', 'the desk'],
+	['5 \\* 3 = 15 &copy; and 漢字 🔧 **太字**', '漢字']
+])(
+	'a caret in the text %j around %j has its place in Markdown, and goes back to it',
+	(text, words) => {
+		const { doc } = open(text);
+		let [from, to] = [-1, -1];
+		doc?.descendants((node, pos) => {
+			const at = node.isTextblock ? node.textContent.indexOf(words) : -1;
+			if (at !== -1) [from, to] = [pos + 1 + at, pos + 1 + at + words.length];
+		});
+		const [start, end] = [offsetIn(text, doc!, from), offsetIn(text, doc!, to)];
+		expect(text.slice(start, end)).toBe(words);
+		expect([posIn(text, doc!, start), posIn(text, doc!, end)]).toEqual([from, to]);
+	}
+);
+
+test.each([
+	['One\n\n## |Two', 'Two'],
+	['One\n\n|## Two', 'Two'],
+	['One.\n\n|\n\nTwo.', 'Two.'],
+	['One\n\n- |Two', 'Two'],
+	['See [the desk](https://ex|ample.com) now.', 'now.'],
+	['Bring **|two** ladders', 'two ladders'],
+	['Bring **two*|* ladders', ' ladders'],
+	['One **two**.|', '']
+])('a caret in the Markdown %j stands before %j in the formatted text', (marked, words) => {
+	const text = marked.replace('|', '');
+	const { doc } = open(text);
+	const $pos = doc!.resolve(posIn(text, doc!, marked.indexOf('|')));
+	expect($pos.parent.textContent.slice($pos.parentOffset)).toBe(words);
 });

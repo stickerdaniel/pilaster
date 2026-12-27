@@ -2,7 +2,7 @@ import { memoize } from 'effect/Function';
 import * as Option from 'effect/Option';
 import type { Markdown } from 'effect/ui/html';
 import { Fragment, Schema, type Mark, type Node } from 'prosemirror-model';
-import { isLink, parsed } from './text.ts';
+import { isLink, parsed, plain } from './text.ts';
 
 const list = { group: 'block', content: 'listItem+' };
 
@@ -347,4 +347,59 @@ export const open = (text: string): Opened => {
 	const { doc, foreign } = read(text);
 	if (foreign !== undefined) return { foreign };
 	return read(write(doc)).doc.eq(doc) ? { doc } : { foreign: 'special marks' };
+};
+
+const lettersOf = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, '');
+
+export const lowest = (most: number, holds: (at: number) => boolean) => {
+	let [from, to] = [0, most];
+	while (from < to) {
+		const middle = Math.floor((from + to) / 2);
+		if (holds(middle)) to = middle;
+		else from = middle + 1;
+	}
+	return from;
+};
+
+const endOf = (text: string, letters: string) =>
+	lowest(text.length, (at) => lettersOf(plain(text.slice(0, at))).startsWith(letters));
+
+export const offsetIn = (text: string, doc: Node, pos: number) => {
+	const { parent, parentOffset } = doc.resolve(pos);
+	const [before, after] = [
+		parent.textBetween(0, parentOffset, '', BREAK),
+		parent.textBetween(parentOffset, parent.content.size, '', BREAK)
+	];
+	const letters = lettersOf(doc.textBetween(0, pos));
+	const [rest = ''] = /[^\p{L}\p{N}]*$/u.exec(before) ?? [];
+	const [next] = lettersOf(after);
+	const isBeforeWord =
+		rest === before || (rest !== '' && next !== undefined && after.startsWith(next));
+	if (next !== undefined && isBeforeWord) {
+		const end = endOf(text, letters + next);
+		return text.startsWith(next, end - next.length) ? end - next.length : end;
+	}
+	const end = endOf(text, letters);
+	return text.startsWith(rest, end) ? end + rest.length : end;
+};
+
+export const posIn = (text: string, doc: Node, offset: number) => {
+	const letters: Array<{ readonly letter: string; readonly from: number }> = [];
+	doc.descendants((node, pos) => {
+		for (const { 0: letter, index } of node.text?.matchAll(/[\p{L}\p{N}]/gu) ?? [])
+			letters.push({ letter, from: pos + index });
+	});
+	const before = text.slice(0, offset);
+	const written = Array.from(lettersOf(plain(before)));
+	const other = written.findIndex((letter, at) => letter !== letters[at]?.letter);
+	const count = other === -1 ? written.length : other;
+	const [last, next] = [letters[count - 1], letters[count]];
+	const [rest = ''] = /[^\p{L}\p{N}]*$/u.exec(before) ?? [];
+	const isAtNext = !last || rest.includes('\n') || /^[\p{L}\p{N}]/u.test(text.slice(offset));
+	if (next && isAtNext) return next.from;
+	if (!last) return 0;
+	const end = last.from + last.letter.length;
+	let at = 0;
+	for (const mark of rest) if (doc.textBetween(end + at, end + at + 1) === mark) at++;
+	return end + at;
 };
