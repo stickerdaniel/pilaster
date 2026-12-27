@@ -249,7 +249,7 @@ export class Depot extends Domain.Model('Depot', resources) {}
 export class DepotApi extends Domain.Api('DepotApi', { model: Depot }) {}
 ```
 
-The model needs everything that `Records.all` returned, `policies`, `sagas` and `rewrites` included. The server also needs [`Records.People`](rights.md#who-a-run-works-for), which says who a person is now.
+The model needs everything that `Records.all` returned, `policies`, `sagas` and `rewrites` included. The server also needs [`Records.People`](rights.md#who-a-run-works-for), which says who a person is now. A run knows this person and nothing else of a request, so a command that needs a second context from its middleware is a type error with `many: true`.
 
 ```ts weekly.ts
 import * as Effect from 'effect/Effect';
@@ -287,7 +287,7 @@ export const sendAllPacked = Effect.gen(function* () {
 
 `done` counts the records that the command changed. `leftOut` groups the others by their reason, with a sentence, a count and the first 50 records of each. `again` has up to 1,000 ids that a new run can take. `PilasterCancelRun` ends a run. What is done stays done.
 
-A record that somebody else changed, archived or closed to the person is left out with its reason. A command that dies is tried four times within 36 seconds, and then the record counts as failed. Each record runs through your command by itself, so your policies see one event for each record.
+A record that somebody else changed, archived or closed to the person is left out with its reason. A command that dies is tried four times within 36 seconds, and then the record counts as failed. A record whose own value does not fit the command counts as failed at once, and the log of the server names the record and the field. Each record runs through your command by itself, so your policies see one event for each record.
 
 Runs take turns of 40 records on all servers together. Give a server [20 seconds to stop](storage.md#where-a-run-stands). One that is killed earlier costs each run at work one of its four attempts.
 

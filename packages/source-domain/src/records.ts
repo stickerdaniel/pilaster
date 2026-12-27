@@ -17,7 +17,7 @@ export const recordsOf = <Session extends Right, Person extends Actor, Id>(
 		Aggregate: aggregateWith(setup),
 		Rules: rulesWith(setup.person, setup.holds as Holds),
 		ByHand: byHandWith<Person>(),
-		Resource: resourceWith(setup, runs),
+		Resource: resourceWith<Session, Person, Id>(setup, runs),
 		People: peopleOf<Person>(),
 		all: allWith(setup, runs)
 	};

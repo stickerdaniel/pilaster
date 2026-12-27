@@ -18,6 +18,7 @@ import {
 	type Link,
 	type Listing,
 	type ListOn,
+	type Mistake,
 	type Noun,
 	type RecordSchema,
 	type ResourceClass,
@@ -143,8 +144,21 @@ const checkUnfit = ({ checks, sighted }: Origin, actions: readonly AnyAction[]) 
 	if (stores) refuse(unfitMistake(stores.command.tag));
 };
 
+type RunsAlone<A, Id> = A extends {
+	readonly actionName: infer Name extends string;
+	readonly command: infer C extends Domain.Command.Any;
+	readonly many: true;
+}
+	? [Exclude<Domain.Command.ContextOf<C>, Id>] extends [never]
+		? unknown
+		: Mistake<`${Name} runs on many records, and a run knows the person alone. Its command also needs ${KeyOf<Exclude<Domain.Command.ContextOf<C>, Id>>}: read that from the person, or leave many out`>
+	: unknown;
+type KeyOf<Provided> = Provided extends { readonly key: infer Key extends string }
+	? Key
+	: 'another context';
+
 export const resourceWith =
-	<Session extends Right, Asker extends Actor>(
+	<Session extends Right, Asker extends Actor, Id>(
 		setup: Setup<Session, Asker>,
 		{ startOf }: Pick<Runs, 'startOf'>
 	) =>
@@ -163,7 +177,10 @@ export const resourceWith =
 		const M extends OnMany = never
 	>(
 		resourceName: Name,
-		options: Options<O, R, F, B, C, U, A, L, D, Ls, Name, M>
+		options: Options<O, R, F, B, C, U, A, L, D, Ls, Name, M> & {
+			readonly update?: RunsAlone<U, Id>;
+			readonly actions?: { readonly [I in keyof A]: RunsAlone<A[I], Id> };
+		}
 	) => {
 		type S = O['schema'];
 		type Shown = Pick<

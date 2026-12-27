@@ -275,6 +275,46 @@ const SEES = [
 	['an unknown field', "() => ({ state: 'live' })", 'has no properties in common']
 ] as const;
 
+const running = (middleware: string, many: boolean) => `${HEAD}
+import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
+import * as Admin from '#repo/core';
+class CurrentTenant extends Domain.RequestContext<CurrentTenant>()(
+	'Demo/CurrentTenant',
+	Schema.Struct({ id: Schema.String })
+) {}
+class InTenant extends RpcMiddleware.Service<InTenant, { provides: CurrentTenant }>()(
+	'Demo/InTenant'
+) {}
+const Thing = Schema.Struct({ id: Schema.String, name: Schema.String });
+class ThingSent extends Domain.Event('ThingSent', snapshotOf(Thing)) {}
+class SendThing extends Domain.Command('SendThing', {
+	middleware: [${middleware}],
+	input: { id: Schema.String },
+	events: [ThingSent],
+	rejects: [RecordMissing]
+}) {}
+class ThingRecord extends Records.Aggregate('Thing', {
+	schema: Thing,
+	right: MayOpenRooms,
+	commands: [SendThing],
+	decide: { SendThing: () => ({ name: 'sent' }) }
+}) {}
+const Send = Admin.Action('Send', {
+	command: SendThing,
+	right: MayChangeRooms,
+	on: ThingRecord.schema,
+	many: ${many},
+	title: 'Send',
+	given: { id: 'id' }
+});
+export class Things extends Records.Resource('Things', {
+	from: ThingRecord,
+	right: MayOpenRooms,
+	title: 'name',
+	actions: [Send]
+}) {}
+`;
+
 let mistakes: ReturnType<typeof compile>;
 beforeAll(() => {
 	mistakes = compile({
@@ -301,7 +341,10 @@ beforeAll(() => {
 			)
 		),
 		flat: declaring(FLAT),
-		own: owning({})
+		own: owning({}),
+		'many-person': running('MayOpenRooms, MayChangeRooms', true),
+		'many-tenant': running('MayOpenRooms, MayChangeRooms, InTenant', true),
+		'one-tenant': running('MayOpenRooms, MayChangeRooms, InTenant', false)
 	});
 }, 0);
 
@@ -373,6 +416,14 @@ test('an own command with a right, a snapshot and its rule is accepted', () => {
 	expect(() =>
 		Records.Aggregate('Thing', { schema: Thing, right: MayOpenRooms, ...options } as never)
 	).not.toThrow();
+});
+
+test('an action on many whose command needs more than the person is a type error that names it', () => {
+	expect(mistakes.get('many-person')).toEqual([]);
+	expect(mistakes.get('one-tenant')).toEqual([]);
+	expect(told('many-tenant')).toContain(
+		'Send runs on many records, and a run knows the person alone. Its command also needs Demo/CurrentTenant: read that from the person, or leave many out'
+	);
 });
 
 test.each(RULED)(
