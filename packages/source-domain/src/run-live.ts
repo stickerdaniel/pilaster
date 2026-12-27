@@ -320,7 +320,6 @@ const workOf = (
 					return null;
 				}
 				yield* Effect.logError(`The run ${key} could not read its rows`, exit.cause);
-				if (begun > waits.length) return ends('failed', 'Died');
 				yield* rows.again(key, waits);
 				return null;
 			}).pipe(Effect.onInterrupt(() => rows.giveBack(key)));

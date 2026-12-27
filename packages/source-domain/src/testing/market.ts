@@ -6,6 +6,7 @@ import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Headers from 'effect/http/Headers';
 import * as Layer from 'effect/Layer';
+import * as Option from 'effect/Option';
 import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
@@ -173,7 +174,18 @@ class Stalls extends Records.Resource('Stalls', {
 }) {}
 
 const resources = Records.all(Products, Stalls);
-class Market extends Domain.Model('Market', resources) {}
+class Heard extends Domain.View('Heard', {
+	from: [resources.aggregates[2]],
+	key: Schema.String,
+	keyOf: { PilasterRun: ({ event }) => event.id },
+	state: Schema.Array(Schema.String),
+	initial: [],
+	evolve: { PilasterRun: (heard, event) => [...heard, JSON.stringify(event)] }
+}) {}
+class Market extends Domain.Model('Market', {
+	...resources,
+	views: [...resources.views, Heard]
+}) {}
 class MarketApi extends Domain.Api('MarketApi', { model: Market }) {}
 Admin.Panel('Market', { serves: MarketApi, resources: [Products, Stalls] });
 
@@ -322,7 +334,28 @@ export const openMarket = Effect.fn(function* ({
 		yield* here(Stalls.projection.caughtUp(receipt));
 	});
 	const rows = yield* here(Effect.map(RecordStore, ({ runs }) => runs));
+	const heardOf = (id: string) =>
+		here(
+			Effect.map(
+				Effect.flatMap(Heard, (heard) => heard.get(id)),
+				Option.getOrElse(() => [])
+			)
+		);
 	const keptOf = (id: string) =>
 		here(Effect.flatMap(resources.aggregates[2], (runs) => runs.get(id)));
-	return { time, people, directory, rows, keptOf, panelOf, as, ada, tool, ended, stock, openStall };
+	return {
+		time,
+		people,
+		directory,
+		rows,
+		keptOf,
+		heardOf,
+		panelOf,
+		as,
+		ada,
+		tool,
+		ended,
+		stock,
+		openStall
+	};
 });
