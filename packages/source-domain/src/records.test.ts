@@ -1,4 +1,5 @@
 import * as Domain from '@alchemy.run/domain';
+import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
 import * as Latch from 'effect/Latch';
@@ -128,6 +129,23 @@ test('a tally counts the records a person sees, and names only the ones they may
 				});
 			const kim = yield* as('kim');
 			expect(yield* tagOf(Effect.asVoid(kim.client.ToolTally(byShelf)))).toBe('NotAllowed');
+		})
+	));
+
+test('a mistyped filter is refused by its name and never answered with every row', () =>
+	run(
+		Effect.gen(function* () {
+			const { client } = (yield* stocked()).ada;
+			const mistyped = { ...listing, filters: { suplier: 'Hartwell' } as object };
+			for (const call of [
+				client.ToolPage({ ...mistyped, after: null }),
+				client.ToolLastPage(mistyped),
+				client.ToolCount(mistyped),
+				client.ToolTally({ ...mistyped, by: null })
+			]) {
+				const refused = Effect.sandbox(Effect.asVoid<unknown, unknown, never>(call));
+				expect(Cause.pretty(yield* Effect.flip(refused))).toContain('suplier');
+			}
 		})
 	));
 
