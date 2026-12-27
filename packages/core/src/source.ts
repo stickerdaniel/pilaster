@@ -22,12 +22,13 @@ export interface Row<R extends AnyResource> {
 }
 
 const Value = Schema.NullOr(Schema.Union([Schema.String, Schema.Number, Schema.Boolean]));
+const Past = Schema.Union([Value, Schema.Array(Schema.String)]);
 
 export const HistoryEntry = Schema.Struct({
 	title: Schema.NullOr(Schema.String),
 	person: Schema.String,
 	message: Schema.NullOr(Schema.String),
-	changes: Schema.Array(Schema.Struct({ field: Schema.String, before: Value, after: Value })),
+	changes: Schema.Array(Schema.Struct({ field: Schema.String, before: Past, after: Past })),
 	at: Schema.Number
 });
 export type HistoryEntry = typeof HistoryEntry.Type;
@@ -43,7 +44,7 @@ export interface RowsPage<R extends AnyResource> {
 	readonly next: string | null;
 }
 
-export interface Choices {
+export interface Offers {
 	readonly entries: ReadonlyArray<{ readonly id: string; readonly label: string }>;
 	readonly complete: boolean;
 }
@@ -106,7 +107,7 @@ export interface Source<R extends AnyResource> {
 	readonly choices: (
 		field: FieldOf<R['schema']>,
 		asked: Asking<R>
-	) => Effect.Effect<Choices, ReadFailure<R, 'choices'>>;
+	) => Effect.Effect<Offers, ReadFailure<R, 'choices'>>;
 	readonly tally?: (counted: Counted<R>) => Effect.Effect<Tally, ReadFailure<R, 'tally'>>;
 	readonly run: <A extends ActionOf<R>>(
 		action: A,

@@ -5,6 +5,7 @@ import {
 	actionsOf,
 	checksOf,
 	inputOutlinesOf,
+	itemsOf,
 	mayRead,
 	NO_CHECKS,
 	outlineOf,
@@ -205,6 +206,8 @@ export const referencesOf = (resource: Listed): readonly Reference[] => {
 		known.get(resource) ??
 		Object.entries(origin.sighted.schema.fields).flatMap(([field, schema]) => {
 			const { relation } = outlineOf(field, schema);
+			if (shape.sorts.includes(field) && itemsOf(schema.ast).length > 0)
+				refuse(`${resourceName} cannot sort by ${field}, because it holds a list`);
 			if (!relation) return [];
 			const target = listedOf(relation, `The field ${field} of ${resourceName}`);
 			if (shape.sorts.includes(field))
@@ -216,6 +219,11 @@ export const referencesOf = (resource: Listed): readonly Reference[] => {
 	known.set(resource, references);
 	return references;
 };
+
+export const tagsIn = ({ fields }: RecordSchema): readonly string[] =>
+	Object.entries(fields).flatMap(([field, schema]) =>
+		outlineOf(field, schema).kind === 'tags' ? [field] : []
+	);
 
 export const offersOf = (resource: Listed): readonly Reference[] => {
 	const { resourceName, origin } = resource;

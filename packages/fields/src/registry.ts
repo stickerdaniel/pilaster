@@ -3,6 +3,8 @@ import { archived } from './archived.ts';
 import { badge } from './badge.ts';
 import { boolean } from './boolean.ts';
 import { choice } from './choice.ts';
+import { choices } from './several.ts';
+import { tags } from './tags.ts';
 import { date } from './date.ts';
 import { dateTime } from './date-time.ts';
 import { duration } from './duration.ts';
@@ -23,6 +25,8 @@ export const fieldTypes = {
 	number,
 	boolean,
 	choice,
+	choices,
+	tags,
 	date,
 	dateTime,
 	time,

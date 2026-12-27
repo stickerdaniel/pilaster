@@ -39,7 +39,7 @@ export const Focus = focusOn('Focus', (element) => element);
 
 const firstInputIn = (element: HTMLElement) =>
 	element.querySelector<HTMLElement>(
-		':is(button, input, textarea, [role=textbox]):not([role=toolbar] *, [hidden], [hidden] *)'
+		':is(button, input, textarea, [role=textbox]):not([role=toolbar] :not(input), [hidden], [hidden] *)'
 	);
 
 export const FocusFirstInput = focusOn('FocusFirstInput', firstInputIn);

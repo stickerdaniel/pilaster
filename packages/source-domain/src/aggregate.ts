@@ -227,7 +227,7 @@ const changedPaths = (fields: Schema.Struct.Fields, before: AnyRecord, after: An
 	const [former, latter] = [before, after].map((record) => spread(fields, record));
 	return Object.entries(fields)
 		.flatMap(([field, schema]) => pathsOf(field, schema))
-		.filter((path) => former?.[path] !== latter?.[path]);
+		.filter((path) => !Equal.equals(former?.[path], latter?.[path]));
 };
 
 const evolveWith =

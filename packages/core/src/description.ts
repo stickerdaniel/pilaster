@@ -18,7 +18,7 @@ import type { AnyPanel } from './panel.ts';
 import type { RecordOf } from './record.ts';
 import { actionsOf, type AnyResource } from './resource.ts';
 import { sectionsOn, type Section } from './sections.ts';
-import type { Choices } from './source.ts';
+import type { Offers } from './source.ts';
 
 const Name = Schema.String;
 const Names = Schema.Array(Name);
@@ -118,7 +118,7 @@ export interface ScreenCase<R extends AnyResource> extends Viewed<
 > {
 	readonly on: 'list' | 'detail' | AnyAction;
 	readonly available?: { readonly [action in string]?: Availability };
-	readonly choices?: { readonly [field in string]?: Choices };
+	readonly choices?: { readonly [field in string]?: Offers };
 	readonly records?: typeof Listed.Type;
 	readonly lists?: readonly string[];
 	readonly withheld?: readonly string[];

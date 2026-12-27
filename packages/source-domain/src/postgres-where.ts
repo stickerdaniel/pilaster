@@ -15,6 +15,13 @@ export const storable = (text: string) =>
 		String.fromCodePoint(PRIVATE_PLANE + unit.charCodeAt(0))
 	);
 
+const STORED = /[\u{100000}\u{10D800}-\u{10DFFF}]/gu;
+
+export const restored = (text: string) =>
+	text.replace(STORED, (stored) =>
+		String.fromCharCode((stored.codePointAt(0) ?? PRIVATE_PLANE) - PRIVATE_PLANE)
+	);
+
 export const ordered = (text: string) =>
 	storable(text).replace(/[\uE000-\uFFFF]/g, `${LAST_CODE_POINT}$&`);
 
@@ -130,7 +137,13 @@ export const filtersOn = (sql: SqlClient, placeOf: (field: string) => Place) => 
 		every: (place, wanted: unknown) =>
 			items(place, not(anyItem(place.at, not(field(item, wanted))))),
 		none: (place, wanted: unknown) => items(place, not(anyItem(place.at, field(item, wanted)))),
-		has: (place, wanted: unknown) => items(place, anyItem(place.at, among(item, [wanted]))),
+		has: (place, wanted: unknown) =>
+			items(
+				place,
+				typeof wanted === 'string'
+					? sql`${place.at} @> ${JSON.stringify([storable(wanted)])}::jsonb`
+					: anyItem(place.at, among(item, [wanted]))
+			),
 		isEmpty: (place, wanted: boolean) =>
 			items(place, sql`(${lengthOf(place.at).at} = 0) = ${wanted}`),
 		length: (place, wanted: unknown) => items(place, field(lengthOf(place.at), wanted))

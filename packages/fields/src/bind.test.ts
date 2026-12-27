@@ -15,7 +15,8 @@ const Visit = Schema.Struct({
 	hostId: Schema.String.annotate({ admin: { relation: () => Person, follows: ['guest'] } }),
 	at: Schema.Int.annotate({ admin: { kind: 'dateTime' } }),
 	mood: Schema.String.annotate({ admin: { kind: 'emoji' } }),
-	badges: Schema.Int
+	badges: Schema.Int,
+	roomIds: Schema.Array(Schema.String)
 });
 
 const starts = (
@@ -53,6 +54,12 @@ test('a kind the registry lacks stops the start with the name of the field', () 
 	const others = Struct.omit(fieldTypes, ['person']);
 	expect(starts({ list: ['guestId'] }, others)).toThrow(/^The field guestId needs .* person/);
 	expect(starts({ list: ['mood'] }, { ...fieldTypes, emoji: fieldTypes.text })).not.toThrow();
+});
+
+test('a plain list of texts stops the start, because it says neither choices nor tags', () => {
+	expect(starts({ list: ['roomIds'] })).toThrow(
+		'The schema of roomIds does not say how to show it. Annotate it with admin: { kind }.'
+	);
 });
 
 test('a filter on a field without one, and choices that follow nothing, stop the start', () => {

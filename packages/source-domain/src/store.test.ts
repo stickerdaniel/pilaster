@@ -109,7 +109,7 @@ const TOOLS: readonly Tool[] = [
 	},
 	{ ...plain, id: 'laser', name: 'Laser_x', price: 0.1, note: '' },
 	{ ...plain, id: 'tape', name: '\u{1F4CF} tape' },
-	{ ...plain, id: 'wide', name: 'Ｗide' }
+	{ ...plain, id: 'wide', name: 'Ｗide', marks: ['half \uD83D \0'] }
 ];
 
 const FILTERS: ReadonlyArray<readonly [Selection<Tool>['where'], readonly string[]]> = [
@@ -143,14 +143,16 @@ const FILTERS: ReadonlyArray<readonly [Selection<Tool>['where'], readonly string
 	[{ name: { endsWith: 'e' } }, ['saw', 'tape', 'wide']],
 	[{ name: { endsWith: '' } }, ['drill', 'laser', 'saw', 'tape', 'wide']],
 	[{ marks: { has: 'old' } }, ['saw']],
+	[{ marks: { has: 'ol' } }, []],
+	[{ marks: { has: 'half \uD83D \0' } }, ['wide']],
 	[{ marks: { some: 'red' } }, ['drill', 'saw']],
 	[{ marks: { some: { startsWith: 'o' } } }, ['saw']],
-	[{ marks: { every: 'red' } }, ['drill', 'laser', 'tape', 'wide']],
+	[{ marks: { every: 'red' } }, ['drill', 'laser', 'tape']],
 	[{ marks: { none: 'old' } }, ['drill', 'laser', 'tape', 'wide']],
-	[{ marks: { isEmpty: true } }, ['laser', 'tape', 'wide']],
-	[{ marks: { isEmpty: false } }, ['drill', 'saw']],
-	[{ marks: { length: 1 } }, ['drill']],
-	[{ marks: { length: { gte: 1 } } }, ['drill', 'saw']],
+	[{ marks: { isEmpty: true } }, ['laser', 'tape']],
+	[{ marks: { isEmpty: false } }, ['drill', 'saw', 'wide']],
+	[{ marks: { length: 1 } }, ['drill', 'wide']],
+	[{ marks: { length: { gte: 1 } } }, ['drill', 'saw', 'wide']],
 	[{ sizes: { some: { width: { gt: 5 } } } }, ['saw']],
 	[{ sizes: { some: { labels: { has: 'XL' }, width: 9 } } }, ['saw']],
 	[{ sizes: { some: { labels: { has: 'XL' }, width: 2 } } }, []],
@@ -369,6 +371,31 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 			{ value: null, count: 2 },
 			{ value: 0.1, count: 1 }
 		]);
+	});
+
+	test('the words in use are those of the chosen rows, each once and as they were written', async () => {
+		const hostile = { ...plain, id: 'hostile', name: 'hostile', marks: HOSTILE };
+		const table = await openTable(tools, [...TOOLS, hostile]);
+		const words = async (selection: Selection<Tool>) =>
+			(await run(table.words(selection, 'marks'))).toSorted();
+		expect(await words({ where: { id: { in: ['saw', 'drill'] } } })).toEqual(['old', 'red']);
+		expect(
+			await words({ where: { NOT: { marks: { has: 'old' } }, id: { not: 'hostile' } } })
+		).toEqual(['half \uD83D \0', 'red']);
+		expect(await words({ where: { id: 'laser' } })).toEqual([]);
+		expect(await words({ where: { id: 'hostile' } })).toEqual(HOSTILE.toSorted());
+		await run(table.write([{ id: 'saw', row: null, stream: 'Part/saw', seq: 2 }]));
+		expect(await words({ where: { id: { not: 'hostile' } } })).toEqual(['half \uD83D \0', 'red']);
+	});
+
+	test('a search in a list finds a part of one word and no two words together', async () => {
+		const table = await openTable({ ...tools, search: ['marks'] }, TOOLS);
+		const found = async (term: string) => {
+			const search = { term, fields: ['marks'], refers: {} };
+			return idsIn([{ entries: await run(table.all({ where: {}, search })) }]);
+		};
+		expect(await found('re')).toEqual(['drill', 'saw']);
+		expect(await found('old,red')).toEqual([]);
 	});
 
 	test('a row comes back as it was written, with its lists, times and missing values', async () => {

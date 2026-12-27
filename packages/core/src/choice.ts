@@ -24,5 +24,26 @@ export const Choice = <const L extends Labels>(labels: L) => {
 	return Schema.Literals(values).annotate({ labels });
 };
 
+export const Choices = <const L extends Labels>(labels: L) =>
+	Schema.Array(Choice(labels)).check(Schema.isUnique({ message: 'Choose each value only once.' }));
+
+const Tag = Schema.String.check(
+	Schema.isTrimmed({ message: 'Enter a tag without spaces at its beginning and its end.' }),
+	Schema.isNonEmpty({ message: 'Enter a tag that is not empty.' })
+);
+
+export const Tags = ({ most }: { readonly most: number }) => {
+	if (!Number.isInteger(most) || most < 1)
+		refuse(`A field takes 1 tag or more, and most: ${most} is no such number`);
+	return Schema.Array(Tag)
+		.annotate({ admin: { kind: 'tags' } })
+		.check(
+			Schema.isUnique({ message: 'Enter each tag only once.' }),
+			Schema.isMaxLength(most, {
+				message: most === 1 ? 'Enter at most 1 tag.' : `Enter at most ${most} tags.`
+			})
+		);
+};
+
 export const labelOf = ({ labels }: { readonly labels: Labels }, value: string) =>
 	labels[value] ?? wordsOf(value);

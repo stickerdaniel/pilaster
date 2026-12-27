@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { UiSchema } from 'effect/ui';
+import { UiSchema, type Component, type View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Combobox as ComboboxPrimitive } from 'effect/ui/kit';
 import { Avatar } from './avatar.ts';
@@ -24,6 +24,37 @@ const ComboboxItem = Schema.Struct({
 	lang: Schema.optional(Schema.String),
 	initials: Schema.optionalKey(Schema.String)
 });
+
+type ComboboxParts = Component.Headless.Parts<typeof ComboboxPrimitive>;
+
+export const ComboboxPopup = <Msg>(
+	h: Html.H<Msg>,
+	combobox: ComboboxParts,
+	{ label, empty }: { readonly label: string; readonly empty: string },
+	search: View.Children<Msg, never>[number],
+	items: ReadonlyArray<View.Content<Msg>>
+) =>
+	combobox.positioner(h.div.class('m-0 overflow-visible border-0 bg-transparent p-0')).children(
+		combobox
+			.popup(
+				h.div.class(
+					'flex max-h-(--available-height) w-(--anchor-width) flex-col overflow-hidden rounded-md bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden'
+				)
+			)
+			.attrs({ 'data-slot': 'combobox-content', 'aria-label': label })
+			.children(
+				search,
+				combobox.empty(h.div.class('py-6 text-center text-sm empty:hidden')).children(empty),
+				combobox
+					.list(
+						h.div.class(
+							'max-h-72 min-h-0 scroll-py-1 overflow-y-auto overscroll-contain p-1 data-empty:p-0'
+						)
+					)
+					.attr('aria-label', label)
+					.children(items)
+			)
+	);
 
 export const Combobox = Html.component({
 	name: 'Combobox',
@@ -104,77 +135,53 @@ export const Combobox = Html.component({
 							),
 							Icon(h, ChevronsUpDownIcon, 'text-muted-foreground')
 						),
-					combobox
-						.positioner(h.div.class('m-0 overflow-visible border-0 bg-transparent p-0'))
-						.children(
-							combobox
-								.popup(
-									h.div.class(
-										'flex max-h-(--available-height) w-(--anchor-width) flex-col overflow-hidden rounded-md bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden'
+					ComboboxPopup(
+						h,
+						combobox,
+						{ label, empty: h.props.empty },
+						h.div
+							.class(
+								searchable
+									? 'm-1 mb-0 flex h-9 shrink-0 items-center gap-2 rounded-lg border border-input/30 bg-input/30 px-2 md:h-8'
+									: 'sr-only'
+							)
+							.children(
+								Icon(h, SearchIcon, 'size-4 shrink-0 opacity-50'),
+								combobox
+									.input(
+										h.input.class(
+											'w-full min-w-0 bg-transparent text-base outline-hidden placeholder:text-muted-foreground md:text-sm'
+										)
 									)
-								)
-								.attrs({ 'data-slot': 'combobox-content', 'aria-label': label })
+									.attrs({
+										form: 'none',
+										inputmode: searchable ? undefined : 'none',
+										'aria-label': `Search ${label.toLowerCase()}`,
+										placeholder: 'Search...'
+									})
+							),
+						combobox.items.map((item) => {
+							const { initials, lang } = items.find(({ value }) => value === item.value) ?? {};
+							return combobox
+								.item({
+									element: h.div.class(
+										'relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground'
+									),
+									value: item.value
+								})
+								.attr('data-slot', 'combobox-item')
 								.children(
-									h.div
-										.class(
-											searchable
-												? 'm-1 mb-0 flex h-9 shrink-0 items-center gap-2 rounded-lg border border-input/30 bg-input/30 px-2 md:h-8'
-												: 'sr-only'
-										)
-										.children(
-											Icon(h, SearchIcon, 'size-4 shrink-0 opacity-50'),
-											combobox
-												.input(
-													h.input.class(
-														'w-full min-w-0 bg-transparent text-base outline-hidden placeholder:text-muted-foreground md:text-sm'
-													)
-												)
-												.attrs({
-													form: 'none',
-													inputmode: searchable ? undefined : 'none',
-													'aria-label': `Search ${label.toLowerCase()}`,
-													placeholder: 'Search...'
-												})
-										),
+									avatar(initials),
+									h.span.class('min-w-0 truncate').attr('lang', lang).children(item.label),
 									combobox
-										.empty(h.div.class('py-6 text-center text-sm empty:hidden'))
-										.children(h.props.empty),
-									combobox
-										.list(
-											h.div.class(
-												'max-h-72 min-h-0 scroll-py-1 overflow-y-auto overscroll-contain p-1 data-empty:p-0'
-											)
-										)
-										.attr('aria-label', label)
-										.children(
-											combobox.items.map((item) => {
-												const { initials, lang } =
-													items.find(({ value }) => value === item.value) ?? {};
-												return combobox
-													.item({
-														element: h.div.class(
-															'relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground'
-														),
-														value: item.value
-													})
-													.attr('data-slot', 'combobox-item')
-													.children(
-														avatar(initials),
-														h.span
-															.class('min-w-0 truncate')
-															.attr('lang', lang)
-															.children(item.label),
-														combobox
-															.itemIndicator({
-																element: h.span.class('absolute end-2 flex items-center'),
-																value: item.value
-															})
-															?.children(Icon(h, CheckIcon, 'size-4'))
-													);
-											})
-										)
-								)
-						)
+										.itemIndicator({
+											element: h.span.class('absolute end-2 flex items-center'),
+											value: item.value
+										})
+										?.children(Icon(h, CheckIcon, 'size-4'))
+								);
+						})
+					)
 				)
 		});
 	}

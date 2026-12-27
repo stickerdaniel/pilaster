@@ -16,7 +16,7 @@ import { Records } from './records.ts';
 import { compile } from './testing/compile.ts';
 
 const nested = (field: string) =>
-	`The field ${field} holds more than one plain value. Records.Aggregate takes texts, numbers, booleans, choices and references, each also as NullOr. Declare an aggregate with other fields by hand`;
+	`The field ${field} holds more than Records.Aggregate can keep. It takes texts, numbers, booleans, choices, references and lists of texts, each also as NullOr. Declare an aggregate with other fields by hand`;
 const kept = (field: string) =>
 	`The aggregate keeps the field ${field} itself, so leave it out of the schema or give yours another name`;
 
@@ -48,6 +48,21 @@ const REFUSED = {
 		nested('target')
 	],
 	array: ['parts: Schema.Array(Size)', { parts: Schema.Array(Size) }, nested('parts')],
+	numbers: [
+		'sizes: Schema.Array(Schema.Int)',
+		{ sizes: Schema.Array(Schema.Int) },
+		nested('sizes')
+	],
+	mixed: [
+		'marks: Schema.Array(Schema.NullOr(Schema.String))',
+		{ marks: Schema.Array(Schema.NullOr(Schema.String)) },
+		nested('marks')
+	],
+	trimmedList: [
+		'marks: Schema.Array(Schema.Trim)',
+		{ marks: Schema.Array(Schema.Trim) },
+		changing('marks')
+	],
 	optional: [
 		'note: Schema.optionalKey(Schema.String)',
 		{ note: Schema.optionalKey(Schema.String) },
@@ -104,6 +119,8 @@ const FLAT = `
 			Schema.withDecodingDefaultKey(Effect.succeed('open'))
 		),
 		rank: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(7))),
+		marks: Schema.Array(Schema.String),
+		walls: Schema.NullOr(Schema.Array(Schema.Literals(['north', 'south']))),
 		roomId: Schema.NullOr(Schema.String).annotate({ admin: { relation: () => Room } })
 	`;
 

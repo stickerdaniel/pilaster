@@ -11,7 +11,7 @@ import { Sessions, SignIn } from '#repo/ui';
 import { tokenOf } from './acting.ts';
 import { Booking } from './booking.ts';
 import type { Person } from './directory.ts';
-import { persons } from './fixtures.ts';
+import { persons } from './persons.ts';
 
 const NOBODY: Person = { id: '', name: '', role: 'member', teamIds: [] };
 

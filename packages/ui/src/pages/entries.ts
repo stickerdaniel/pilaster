@@ -234,10 +234,16 @@ export const changedIn = (
 	before: Readonly<Record<string, string | undefined>>
 ) => entries.flatMap(({ field: { id } }) => (drafts[id] === before[id] ? [] : [id]));
 
+const LISTS: { readonly [kind in string]?: string } = {
+	choices: 'Choose at least one.',
+	tags: 'Enter at least one tag.'
+};
+
 const missing = ({ kind, title, language }: AnyBoundField) =>
-	kind === 'choice' || kind === 'relation' || kind === 'boolean'
+	LISTS[kind] ??
+	(kind === 'choice' || kind === 'relation' || kind === 'boolean'
 		? `${chooseOne(title)}.`
-		: `Enter ${withArticle(inLanguage(title.toLowerCase(), language))}.`;
+		: `Enter ${withArticle(inLanguage(title.toLowerCase(), language))}.`);
 
 export const languagesIn = (entries: readonly Entry[]) => {
 	const languages = entries.flatMap(({ field: { language } }) => language ?? []);

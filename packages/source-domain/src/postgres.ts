@@ -18,7 +18,7 @@ import {
 	type Cell,
 	type Position
 } from './paging.ts';
-import { ordered, plain, storable, typeOf, filtersOn } from './postgres-where.ts';
+import { ordered, plain, restored, storable, typeOf, filtersOn } from './postgres-where.ts';
 import {
 	kindIn,
 	RecordStore,
@@ -250,6 +250,17 @@ const openTable = Effect.fnUntraced(function* (
 			})
 		);
 
+	const words = (selection: Selection<AnyRow>, field: string) => {
+		const at = named(`value.${field}`);
+		return Effect.map(
+			sql<{ readonly word: string }>`
+				SELECT DISTINCT item.word FROM ${table}, jsonb_array_elements_text(
+					CASE WHEN jsonb_typeof(${at}) = 'array' THEN ${at} ELSE '[]' END
+				) AS item(word) WHERE ${chosen(selection)}`,
+			(found) => found.map(({ word }) => restored(word))
+		);
+	};
+
 	const cursorAt = ({ by }: Order, found: AnyRow | undefined) =>
 		found ? print(positionOf(sortedIn(schema.fields, found, by), found.id)) : null;
 
@@ -310,6 +321,7 @@ const openTable = Effect.fnUntraced(function* (
 		}),
 		count,
 		tally,
+		words,
 		all: (selection: Selection<AnyRow>) =>
 			rowsOf(
 				sql`SELECT ${row}::text AS "row" FROM ${table} WHERE ${chosen(selection)} ORDER BY ${id}`
@@ -352,6 +364,7 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 							lastCursor: (...asked) => use((table) => table.lastCursor(...asked)),
 							count: (selection) => use((table) => table.count(selection)),
 							tally: (...asked) => use((table) => table.tally(...asked)),
+							words: (...asked) => use((table) => table.words(...asked)),
 							all: (selection) => use((table) => table.all(selection))
 						};
 						return table as unknown as Table<S['Type']>;

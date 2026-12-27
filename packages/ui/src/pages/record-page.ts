@@ -277,9 +277,10 @@ export const recordPageOf = (kit: Kit) => {
 	};
 
 	const changeIn = ({ field, before, after }: HistoryEntry['changes'][number]) => {
-		const { title, language, changeOf, langOf } = kit.field(field);
+		const { title, language, changeOf, tells, langOf } = kit.field(field);
 		const [from, to] = changeOf(before, after);
-		return { field, title: language ? `${title} (${language.name})` : title, from, to, langOf };
+		const named = language ? `${title} (${language.name})` : title;
+		return { field, title: named, from, to, told: tells(before, after), langOf };
 	};
 
 	const entryOf = (
@@ -292,9 +293,10 @@ export const recordPageOf = (kit: Kit) => {
 		}: { readonly entry: number; readonly opened: boolean; readonly now: number }
 	) => {
 		const made = changes.map(changeIn);
-		const isLong = [message ?? '', ...made.flatMap(({ from, to }) => [from, to])].some(
-			(text) => shortened(text) !== text
-		);
+		const isLong = [
+			message ?? '',
+			...made.flatMap(({ from, to, told }) => told ?? [from, to])
+		].some((text) => shortened(text) !== text);
 		const shown = opened ? (text: string) => text : shortened;
 		const text = cn('text-pretty wrap-anywhere', opened && 'whitespace-pre-line');
 		const time = (space = '') =>
@@ -302,21 +304,25 @@ export const recordPageOf = (kit: Kit) => {
 		return h.div.class('min-w-0 flex-1 pt-0.5').children(
 			h.p.class('truncate font-medium').attr('title', person).children(person),
 			(title !== null || made.length === 0) && h.p.children(title ?? 'Changed'),
-			made.map(({ field, title, from, to, langOf }) =>
-				h.p
-					.key(field)
-					.class(text)
-					.children(
-						h.span.class('text-muted-foreground').children(title),
+			made.map(({ field, title, from, to, told, langOf }) => {
+				const line = h.p.key(field).class(text);
+				if (told !== undefined)
+					return line.children(
+						h.span.class('text-muted-foreground').children(`${title}:`),
 						' ',
-						h.span.attr('lang', langOf(from)).children(shown(from)),
-						' ',
-						h.span.attr('aria-hidden', 'true').children('→'),
-						h.span.class('sr-only').children('changed to'),
-						' ',
-						h.span.attr('lang', langOf(to)).children(shown(to))
-					)
-			),
+						shown(told)
+					);
+				return line.children(
+					h.span.class('text-muted-foreground').children(title),
+					' ',
+					h.span.attr('lang', langOf(from)).children(shown(from)),
+					' ',
+					h.span.attr('aria-hidden', 'true').children('→'),
+					h.span.class('sr-only').children('changed to'),
+					' ',
+					h.span.attr('lang', langOf(to)).children(shown(to))
+				);
+			}),
 			message !== null && h.p.class(cn(text, 'text-muted-foreground')).children(shown(message)),
 			isLong
 				? h.div.class('mt-0.5 flex items-center gap-1').children(

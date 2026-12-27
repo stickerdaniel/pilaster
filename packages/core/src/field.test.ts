@@ -19,7 +19,54 @@ test('a choice has its labels wherever the schema stands in another', () => {
 	expect(plain.choices.map((value) => Admin.labelOf(plain, value))).toEqual(['Oak', 'Red cedar']);
 });
 
+test('several choices keep the values, the labels and the order of their declaration', () => {
+	const Places = Admin.Choices({ web: 'Web shop', store: 'Store', fair: 'Fair' });
+	for (const schema of [Places, Schema.NullOr(Places), Places.check(Schema.isMinLength(1))]) {
+		const field = fieldOf('soldIn', schema);
+		expect(field).toMatchObject({ kind: 'choices', choices: ['web', 'store', 'fair'] });
+		expect(field.choices.map((value) => Admin.labelOf(field, value))).toEqual([
+			'Web shop',
+			'Store',
+			'Fair'
+		]);
+	}
+	expect(fieldOf('soldIn', Places).optional).toBe(true);
+	expect(fieldOf('soldIn', Places.check(Schema.isMinLength(1))).optional).toBe(false);
+	expect(fieldOf('woods', Schema.Array(Schema.Literals(['oak', 'mdf']))).kind).toBe('choices');
+});
+
+test('the most tags of a field are no limit for the letters of a text', () => {
+	const tags = fieldOf('tags', Admin.Tags({ most: 3 }).annotate({ title: 'Labels' }));
+	expect(tags).toMatchObject({ kind: 'tags', title: 'Labels', most: 3, optional: true });
+	expect(tags.maxLength).toBeUndefined();
+	const name = fieldOf('name', Schema.String.check(Schema.isMaxLength(3)));
+	expect([name.maxLength, name.most]).toEqual([3, undefined]);
+});
+
+test.each<[readonly string[], readonly string[]]>([
+	[['new', 'on sale'], []],
+	[[], []],
+	[['new', 'new'], ['Enter each tag only once.']],
+	[['a', 'b', 'c', 'd'], ['Enter at most 3 tags.']],
+	[[' new'], ['Enter a tag without spaces at its beginning and its end.']],
+	[[''], ['Enter a tag that is not empty.']]
+])('the tags %j are told %j', (tags, messages) => {
+	const Tag = Admin.Action('Tag', {
+		command: command('TagTool', { tags: Admin.Tags({ most: 3 }) }),
+		right: MayEnter,
+		title: 'Tag'
+	});
+	const input = Admin.inputOf(Tag, { record: undefined, typed: { tags }, newId: 'n1' });
+	const refused = Result.isFailure(input) ? Admin.refusedInputs(Tag, input.failure) : [];
+	expect(refused.map(({ message }) => message)).toEqual(messages);
+});
+
 test.each<[string, () => unknown, string]>([
+	[
+		'a field with no room for a tag',
+		() => Admin.Tags({ most: 0 }),
+		'A field takes 1 tag or more, and most: 0 is no such number'
+	],
 	[
 		'a choice without values',
 		() => Admin.Choice({}),

@@ -1,5 +1,5 @@
 import * as Layer from 'effect/Layer';
-import { wordsOf, type Choices, type Filtered, type Listing } from '#repo/core';
+import { wordsOf, type Filtered, type Listing, type Offers } from '#repo/core';
 import { queriesOf } from '#repo/ui';
 import { BookingDetail } from '../booking.ts';
 import { demo } from '../connection.ts';
@@ -37,7 +37,7 @@ const choicesIn = (
 	{ rooms, persons }: Directory,
 	field: string,
 	{ search, values }: { readonly search: string; readonly values: { readonly personId?: unknown } }
-): Choices => {
+): Offers => {
 	const person = persons.find(({ id }) => id === values.personId);
 	const records =
 		field === 'roomId' ? rooms : field === 'personId' ? persons : (person?.teams ?? []);

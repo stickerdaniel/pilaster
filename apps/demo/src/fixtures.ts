@@ -3,6 +3,7 @@ import * as Schema from 'effect/Schema';
 import { occupies, type Booking, type BookingStatus } from './booking.ts';
 import type { Person, Team } from './directory.ts';
 import type { LocationRecord } from './locations/Locations.ts';
+import { BOOKING_TERM, ONE_TEAM, persons, RARE_PERSON, teams, THREE_TEAMS } from './persons.ts';
 import type { RepairRecord } from './repairs/Repairs.ts';
 import type { Room } from './room.ts';
 
@@ -106,6 +107,34 @@ const REPAIRS = [
 	'Lock sticks',
 	'Whiteboard scratched'
 ];
+const AFFECTED: ReadonlyArray<Repair['affects']> = [
+	['heating', 'noise'],
+	['access'],
+	['light'],
+	['heating', 'noise'],
+	['light'],
+	['access'],
+	[]
+];
+const TRADES: ReadonlyArray<Repair['trades']> = [
+	['plumbing', 'electrics'],
+	['carpentry', 'locks'],
+	['electrics', 'network'],
+	['carpentry', 'glazing'],
+	['electrics'],
+	['locks'],
+	[]
+];
+const REPAIR_TAGS = [
+	['Winter', 'Under warranty'],
+	['Quick fix'],
+	['Spare part ordered'],
+	['Winter', 'Under warranty'],
+	['Quick fix', 'Ladder needed'],
+	[],
+	['Cosmetic']
+];
+const INTERNAL_TAGS = ['Supplier dispute'];
 const REPAIR_NOTES = [
 	`## Before the technician comes
 
@@ -134,31 +163,9 @@ const LEVELS = 5;
 const WINGS = ['A', 'B', 'C', 'D', 'E', 'F'];
 const AFTER_ALL = '~';
 const NEW_LOCATION = { name: 'Acorn Kitchen', floor: 'Level 5, wing A' };
-const TEAM_WORDS = ['Heron', 'Otter', 'Lynx', 'Marten', 'Plover', 'Stoat', 'Wren', 'Ibex'];
-const FIRST_NAMES = [
-	'Arlo',
-	'Brisa',
-	'Caspian',
-	'Delphine',
-	'Eskil',
-	'Fenna',
-	'Galen',
-	'Hollis',
-	'Ilse',
-	'Jorun'
-];
-const LAST_NAMES = ['Ashdown', 'Brackwater', 'Cindervale', 'Dunmere', 'Elderfen'];
-const BOOKING_TERM = 'Quillfeather';
 const REASONS = ['Planning session', 'Customer interview', 'Prototype review', 'Pitch rehearsal'];
 
-const ONE_TEAM = '1';
-const THREE_TEAMS = '2';
-const RARE_PERSON = '3';
 const RARE_BOOKINGS = [10, 200, 400];
-const MEMBERS = 3;
-const RECEPTION = 10;
-const PORTERS = 13;
-const CARETAKERS = 26;
 const REVISIONS = { requested: 1, confirmed: 2, declined: 2, canceled: 3 } as const;
 const STATUSES: BookingStatus[] = [
 	'confirmed',
@@ -253,41 +260,12 @@ const repairs: readonly Repair[] = Array.from({ length: 90 }, (_, index) => {
 		cost: index % 4 === 3 ? null : 20 * (1 + (index % 6)),
 		due:
 			index % 10 === 9 ? null : new Date(FIRST_DUE + (index % 40) * DAY).toISOString().slice(0, 10),
+		affects: cycle(AFFECTED, index),
+		trades: cycle(TRADES, index),
+		tags: index % 6 === 5 ? INTERNAL_TAGS : cycle(REPAIR_TAGS, index),
 		internal: index % 6 === 5,
 		revision: archived ? 2 : 1,
 		archived
-	};
-});
-
-const teams: readonly Team[] = TEAM_WORDS.map((word, index) => ({
-	id: String(index + 1),
-	name: `Team ${word}`
-}));
-
-const teamIdsOf = (id: string, index: number) => {
-	if (id === ONE_TEAM) return ['1'];
-	if (id === THREE_TEAMS) return ['2', '3', '4'];
-	const first = index % teams.length;
-	const second = (first + 3) % teams.length;
-	return (index % 2 ? [first, second] : [first]).map((team) => String(team + 1));
-};
-
-const roleOf = (number: number) => {
-	if (number % MEMBERS === 0) return 'member';
-	if (number % CARETAKERS === 0) return 'caretaker';
-	if (number % PORTERS === 0) return 'porter';
-	return number % RECEPTION === 0 ? 'reception' : 'office';
-};
-
-export const persons: readonly Person[] = LAST_NAMES.flatMap((last) =>
-	FIRST_NAMES.map((first) => ({ first, last }))
-).map(({ first, last }, index) => {
-	const id = String(index + 1);
-	return {
-		id,
-		name: `${first} ${id === RARE_PERSON ? BOOKING_TERM : last}`,
-		role: roleOf(index + 1),
-		teamIds: teamIdsOf(id, index)
 	};
 });
 

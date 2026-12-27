@@ -12,7 +12,7 @@ const HOUR = 3_600_000;
 
 afterEach(() => vi.unstubAllGlobals());
 
-type Book = Readonly<Record<string, string | number | boolean | null>>;
+type Book = Readonly<Record<string, string | number | boolean | null | readonly string[]>>;
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
@@ -95,6 +95,38 @@ test('numbers, choices and yes or no read as words, and an empty value is a dash
 			]);
 		})
 	));
+
+test('several choices read in the order of the declaration, and tags in their own', () =>
+	run(
+		Effect.gen(function* () {
+			const book = yield* show({ soldIn: ['fair', 'store'], tags: ['Slow', 'Harbour'] });
+			expect(book.cell('soldIn')).toBe('Store, Fair');
+			expect(book.display('soldIn')).toBe('Store, Fair');
+			expect(book.cell('tags')).toBe('Slow, Harbour');
+			expect(book.root.all(HtmlLocator.role('listitem')).map(Locator.textOf)).toEqual([
+				'Slow',
+				'Harbour'
+			]);
+			expect(book.cell('genres')).toBe('-');
+			expect((yield* show({ soldIn: [] })).cell('soldIn')).toBe('-');
+		})
+	));
+
+test.each([
+	['soldIn', [], ['store'], 'Store added'],
+	['soldIn', null, ['fair', 'store'], 'Store and Fair added'],
+	['soldIn', ['web', 'store'], ['store'], 'Web shop removed'],
+	[
+		'soldIn',
+		['web'],
+		['fair', 'club', 'store'],
+		'Store, Fair and Book club added, Web shop removed'
+	],
+	['tags', ['Slow', 'Harbour'], ['Harbour', 'Slow'], 'Order changed'],
+	['title', 'Old', 'New', undefined]
+])('a change of %s from %j to %j says "%s"', (id, before, after, told) => {
+	expect(fields[id]?.tells(before, after)).toBe(told);
+});
 
 test('a length reads with its units, a time without a date, and a decimal with all its places', () =>
 	run(

@@ -4,18 +4,20 @@ The schema of a field decides how a person sees it and how they enter it.
 
 ## From the schema
 
-| Schema                                           | In the form                                 |
-| ------------------------------------------------ | ------------------------------------------- |
-| `Schema.String`                                  | one line of text                            |
-| `Schema.String.check(Schema.isMaxLength(80))`    | one line, with the characters that are left |
-| `Schema.Int`, `Schema.Number`                    | a number                                    |
-| `Schema.Number.check(Admin.isDecimal(2))`        | a number with at most two decimals          |
-| `Schema.Boolean`                                 | a checkbox                                  |
-| `Schema.NullOr(Schema.Boolean)`                  | a choice of yes, no and nothing             |
-| `Schema.Literals(['open', 'closed'])`            | a choice, with words made from the values   |
-| `Admin.Choice({ open: 'Open for all' })`         | a choice, with your own words               |
-| `Schema.String.pipe(Admin.refersTo(() => Room))` | a search for another record                 |
-| `Schema.NullOr(...)`                             | the same input, marked as optional          |
+| Schema                                               | In the form                                 |
+| ---------------------------------------------------- | ------------------------------------------- |
+| `Schema.String`                                      | one line of text                            |
+| `Schema.String.check(Schema.isMaxLength(80))`        | one line, with the characters that are left |
+| `Schema.Int`, `Schema.Number`                        | a number                                    |
+| `Schema.Number.check(Admin.isDecimal(2))`            | a number with at most two decimals          |
+| `Schema.Boolean`                                     | a checkbox                                  |
+| `Schema.NullOr(Schema.Boolean)`                      | a choice of yes, no and nothing             |
+| `Schema.Literals(['open', 'closed'])`                | a choice, with words made from the values   |
+| `Admin.Choice({ open: 'Open for all' })`             | a choice, with your own words               |
+| `Admin.Choices({ store: 'Store', web: 'Web shop' })` | several choices                             |
+| `Admin.Tags({ most: 5 })`                            | tags, with the words that are in use        |
+| `Schema.String.pipe(Admin.refersTo(() => Room))`     | a search for another record                 |
+| `Schema.NullOr(...)`                                 | the same input, marked as optional          |
 
 ## From an annotation
 
@@ -70,6 +72,30 @@ export const Room = Schema.Struct({
 ```
 
 `Schema.withDecodingDefaultKey` gives a new record its first value, here 120 minutes. A record from before the field existed gets the same value.
+
+## Several choices and tags
+
+Both fields store a list of texts. A form sends an empty list when a person takes nothing.
+
+```ts products.ts
+import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+
+export const Product = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String.check(Schema.isNonEmpty()),
+	soldIn: Admin.Choices({ store: 'Store', web: 'Web shop', fair: 'Fair' }).annotate({
+		admin: { help: 'Where customers find it.' }
+	}),
+	tags: Admin.Tags({ most: 5 }).pipe(Schema.withDecodingDefaultKey(Effect.succeed([])))
+});
+```
+
+- `Admin.Choices` shows up to 6 values as checkboxes. With 7 or more, a person searches the values and sees the chosen ones above the list. Lists, pages, forms and the history name the values in the order of the declaration.
+- `Admin.Tags` takes words that a person types, with Enter or by leaving the field, and `most` limits their number. The form offers the words of the records that the person may see and that are not archived. A new word is offered after the save.
+- The history names what changed: `Sold in: Store added`.
+- A list can be a column and part of the search. It has no filter and no sorting.
 
 ## Texts in several languages
 

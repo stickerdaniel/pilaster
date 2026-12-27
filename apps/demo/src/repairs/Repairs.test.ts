@@ -61,6 +61,7 @@ test('one flat schema gives a list, a form, a page with its history and an archi
 				'Room',
 				'Due on',
 				'Cost in coins',
+				'Trades',
 				'Internal',
 				'Actions'
 			]);
@@ -80,7 +81,7 @@ test('one flat schema gives a list, a form, a page with its history and an archi
 			yield* session.answered;
 			yield* session.expect(surface).toBeAbsent();
 			yield* session.expect(shown('Blinds torn created')).toExist();
-			expect(session.rows()[0]).toMatch(/^Blinds tornAmber LabJan 5, 2027-No/);
+			expect(session.rows()[0]).toMatch(/^Blinds tornAmber LabJan 5, 2027--No/);
 
 			yield* session.follow(hrefs(session)[0] ?? '');
 			yield* session.answered;
@@ -304,6 +305,80 @@ test('a repair that somebody else has archived refuses both the save and a secon
 			yield* b.click(Locator.inside(surface, button('Archive repair')));
 			yield* b.answered;
 			yield* b.expect(alert).toHaveText(new RegExp(`^${target.title} is already archived`));
+		})
+	));
+
+const tags = HtmlLocator.role('combobox', { name: 'Tags (optional)' });
+const box = (name: string) => HtmlLocator.role('checkbox', { name });
+const offered = (session: Session) =>
+	session.root.all(HtmlLocator.role('option')).map(Locator.textOf);
+const addTag = Effect.fn(function* (session: Session, tag: string) {
+	yield* session.focus(tags);
+	yield* session.type(tags, tag);
+	yield* session.press('Enter');
+});
+
+test('the list, the page, the form and the history name several choices in the order of the declaration', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client } = yield* startDemo(few);
+			const changes = { affects: ['noise', 'light'], trades: ['locks', 'electrics'] } as const;
+			yield* client.UpdateRepair({ id: target.id, revision: 1, changes });
+			const session = yield* visit(url, { url: `/repairs?q=${encodeURIComponent(target.title)}` });
+			yield* session.answered;
+			expect(session.rows().filter((row) => row.includes('Electrics, Locks'))).toHaveLength(1);
+
+			yield* session.follow(pageOf(target));
+			yield* session.answered;
+			yield* session.expect(shown('Light, Noise')).toExist();
+			yield* session.expect(shown('Electrics, Locks')).toExist();
+			yield* session.click(button('Edit'));
+			yield* session.answered;
+			const chips = session.root.all(Locator.attr('data-slot', 'combobox-chip'));
+			expect(chips.map(Locator.textOf)).toEqual(['Electrics', 'Locks', ...target.tags]);
+			yield* session.click(box('Water'));
+			yield* session.click(box('Heating'));
+			yield* session.click(box('Noise'));
+			yield* save(session);
+			yield* session.expect(shown('Light, Heating, Water')).toExist();
+			yield* session.expect(shown('Affects: Heating and Water added, Noise removed')).toExist();
+		})
+	));
+
+test('a new tag is offered on the next repair of the same form', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const session = yield* visit(url, { url: '/repairs/new' });
+			yield* session.answered;
+			yield* session.type(input('Title'), 'Blinds torn');
+			yield* choose(session, 'Room', 'Amber Lab');
+			yield* addTag(session, 'Sun side');
+			yield* session.click(box('Create another'));
+			yield* session.click(button('Create repair'));
+			yield* session.answered;
+			yield* session.expect(shown('Blinds torn created')).toExist();
+			yield* session.expect(button('Remove Sun side')).toBeAbsent();
+			yield* session.click(tags);
+			expect(offered(session)).toContain('Sun side');
+		})
+	));
+
+test('the reception is not offered a tag that only internal repairs have', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const [hidden = ''] = secret.tags;
+			const offers = Effect.fn(function* (person: string) {
+				const session = yield* visit(url, { person, url: `${pageOf(target)}/edit` });
+				yield* session.answered;
+				yield* session.click(tags);
+				return offered(session);
+			});
+			expect(yield* offers('1')).toContain(hidden);
+			const seen = yield* offers(RECEPTION);
+			expect(seen).toContain('Winter');
+			expect(seen).not.toContain(hidden);
 		})
 	));
 

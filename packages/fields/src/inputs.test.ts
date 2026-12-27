@@ -37,6 +37,7 @@ const fill = Effect.fn(function* (
 	return {
 		...play,
 		asked,
+		draft: () => play.root.model()?.drafts[id],
 		offered: () => play.root.all(HtmlLocator.role('option')).map(Locator.textOf),
 		wait: (duration: '299 millis' | '300 millis' | '1 millis' | '1 second' | '2 seconds') =>
 			Effect.andThen(
@@ -247,6 +248,113 @@ test.each([
 ])('%s does not understand "%s"', (id, draft) => {
 	expect(fields[id]?.parse(draft)).toBeUndefined();
 });
+
+const chip = (name: string) => HtmlLocator.role('button', { name: `Remove ${name}` });
+const option = (name: string) => HtmlLocator.role('option', { name });
+
+test('6 values are checkboxes, and the draft keeps the order of the declaration', () =>
+	run(
+		Effect.gen(function* () {
+			const form = yield* fill('soldIn');
+			expect(form.root.all(HtmlLocator.role('checkbox'))).toHaveLength(6);
+			expect(form.root.all(HtmlLocator.role('combobox'))).toHaveLength(0);
+			yield* form.click(HtmlLocator.role('checkbox', { name: 'Fair' }));
+			yield* form.click(HtmlLocator.role('checkbox', { name: 'Store' }));
+			expect(form.draft()).toBe('["store","fair"]');
+			yield* form.click(HtmlLocator.role('checkbox', { name: 'Store' }));
+			yield* form.click(HtmlLocator.role('checkbox', { name: 'Fair' }));
+			expect(form.draft()).toBe('');
+		})
+	));
+
+test('7 values open a combobox, and the chips stand in the order of the declaration', () =>
+	run(
+		Effect.gen(function* () {
+			const form = yield* fill('genres');
+			expect(form.root.all(HtmlLocator.role('checkbox'))).toHaveLength(0);
+			yield* form.click(trigger('Genres (optional)'));
+			expect(form.offered()).toHaveLength(7);
+			yield* form.click(option('Travel'));
+			yield* form.click(option('Crime'));
+			expect(form.draft()).toBe('["crime","travel"]');
+			yield* form.type(trigger('Genres (optional)'), 'po');
+			expect(form.offered()).toEqual(['Poetry']);
+			yield* form.press('Enter');
+			expect(form.draft()).toBe('["crime","poetry","travel"]');
+			yield* form.click(chip('Crime'));
+			expect(form.draft()).toBe('["poetry","travel"]');
+		})
+	));
+
+test('Backspace in the empty search removes the last chip', () =>
+	run(
+		Effect.gen(function* () {
+			const form = yield* fill('genres', { drafts: { genres: '["crime","travel"]' } });
+			yield* form.focus(trigger('Genres (optional)'));
+			yield* form.press('Backspace');
+			expect(form.draft()).toBe('["crime"]');
+		})
+	));
+
+test('a new tag is typed and taken with Enter, and a known one keeps its spelling', () =>
+	run(
+		Effect.gen(function* () {
+			const form = yield* fill('tags');
+			yield* form.click(trigger('Tags (optional)'));
+			expect(form.offered()).toEqual(['Harbour', 'Night watch', 'Slow']);
+			yield* form.type(trigger('Tags (optional)'), ' night ');
+			expect(form.offered()).toEqual(['nightNew tag', 'Night watch']);
+			yield* form.press('Enter');
+			yield* form.type(trigger('Tags (optional)'), 'slow');
+			expect(form.offered()).toEqual(['Slow']);
+			yield* form.press('Enter');
+			expect(form.draft()).toBe('["night","Slow"]');
+		})
+	));
+
+test('typed text is a tag of the draft before Enter, and stays out when it is erased', () =>
+	run(
+		Effect.gen(function* () {
+			const form = yield* fill('tags', { drafts: { tags: '["Slow"]' } });
+			yield* form.type(trigger('Tags (optional)'), ' harbour ');
+			expect(form.draft()).toBe('["Slow","Harbour"]');
+			yield* form.type(trigger('Tags (optional)'), 'slow');
+			expect(form.draft()).toBe('["Slow"]');
+			yield* form.type(trigger('Tags (optional)'), 'a');
+			yield* form.type(trigger('Tags (optional)'), '');
+			expect(form.draft()).toBe('["Slow"]');
+		})
+	));
+
+test('a tag that is taken or one too many is shown with its reason and stays out', () =>
+	run(
+		Effect.gen(function* () {
+			const form = yield* fill('tags', { drafts: { tags: '["Harbour","b","c"]' } });
+			yield* form.type(trigger('Tags (optional)'), 'harbour');
+			expect(form.offered()).toEqual(['HarbourAlready added']);
+			yield* form.click(option('HarbourAlready added'));
+			expect(form.draft()).toBe('["Harbour","b","c"]');
+			yield* form.type(trigger('Tags (optional)'), 'd');
+			yield* form.focus(trigger('Tags (optional)'));
+			yield* form.press('Enter');
+			yield* form.type(trigger('Tags (optional)'), 'slow');
+			expect(form.offered()).toEqual(['SlowAt most 4 tags']);
+			yield* form.click(option('SlowAt most 4 tags'));
+			expect(form.draft()).toBe('["Harbour","b","c","d"]');
+		})
+	));
+
+test('a person whom the source refuses the words still types a tag', () =>
+	run(
+		Effect.gen(function* () {
+			const form = yield* fill('tags', { refused: true });
+			yield* form.click(trigger('Tags (optional)'));
+			yield* form.expect(shown('Type a new tag.')).toExist();
+			yield* form.type(trigger('Tags (optional)'), 'Quiet');
+			yield* form.press('Enter');
+			expect(form.draft()).toBe('["Quiet"]');
+		})
+	));
 
 test('a length says what it understood while the text reads differently', () =>
 	run(

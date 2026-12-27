@@ -24,7 +24,7 @@ import {
 	type AnyResource,
 	type Asked,
 	type Availability,
-	type Choices,
+	type Offers as OfferedRecords,
 	type PersonOf,
 	type RecordOf,
 	type ScreenCase,
@@ -125,7 +125,7 @@ const choicesFor = Effect.fn(function* (
 	action: AnyAction,
 	values: Readonly<Record<string, unknown>>
 ) {
-	const choices: Record<string, Choices> = {};
+	const choices: Record<string, OfferedRecords> = {};
 	if (!resource.reads.choices) return choices;
 	for (const { id, relation, follows } of inputsOf(action, resource.schema)) {
 		if (!relation) continue;

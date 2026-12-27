@@ -21,9 +21,9 @@ import {
 	type When
 } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
-import { historyOf } from './history.ts';
-import { offersOf, referencesOf, type AnyEvent, type Listed } from './origin.ts';
-import { positionOf, print, type Cell } from './paging.ts';
+import { historyOf, type Past } from './history.ts';
+import { offersOf, referencesOf, tagsIn, type AnyEvent, type Listed } from './origin.ts';
+import { positionOf, print } from './paging.ts';
 import { offeredTo } from './references.ts';
 import { FieldUnseen } from './refusals.ts';
 import {
@@ -80,6 +80,12 @@ const titleIn = ({ origin, title }: Listed, record: AnyRecord) => {
 	return languages.length > 0 ? labelIn(languages, record[title]) : textOf(record, title);
 };
 
+const inOrder = (a: string, b: string) => {
+	const [first, second] = [a.toLowerCase(), b.toLowerCase()];
+	if (first === second) return a < b ? -1 : 1;
+	return first < second ? -1 : 1;
+};
+
 const byTitle = (title: string, term: string): Pick<Selection<AnyRecord>, 'search'> =>
 	term === '' ? {} : { search: { term, fields: [title], refers: {} } };
 
@@ -122,6 +128,7 @@ export const readerOf = <N extends string>(
 		}
 	};
 	const filterable = filterableIn(resource);
+	const tagged = tagsIn(sighted.schema);
 	const isOpen = ({ resource }: Listed, person: Person) =>
 		holds(person as never)(resource().right.record);
 	const isNamed = (target: Listed, person: Person) =>
@@ -350,7 +357,7 @@ export const readerOf = <N extends string>(
 					withheld.includes(field) ? [] : [[field, record[field] ?? null] as const]
 				);
 				return spread(sighted.schema.fields, Object.fromEntries(shown)) as Readonly<
-					Record<string, Cell>
+					Record<string, Past>
 				>;
 			};
 			return {
@@ -365,12 +372,25 @@ export const readerOf = <N extends string>(
 			};
 		});
 
+		const tags = Effect.fn(function* (asker: Person, field: string, term: string) {
+			if (!holds(asker as never)(resource.right.list)) return { entries: [], complete: false };
+			const inUse = yield* own.words(yield* select(asker, { search: '', filters: {} }), field);
+			const found = inUse.filter((word) => word.toLowerCase().includes(term)).sort(inOrder);
+			return {
+				entries: found.slice(0, FIRST_CHOICES).map((word) => ({ id: word, label: word })),
+				complete: term === '' && found.length <= FIRST_CHOICES
+			};
+		});
+
 		const choices = Effect.fn(function* (
 			asker: Person,
 			{ field, search }: { readonly field: string; readonly search: string }
 		) {
 			const reference = offers.find((each) => each.field === field);
-			if (!reference || mayHide(resource, asker)(field)) return yield* new FieldUnseen({ field });
+			const isTagged = !reference && tagged.includes(field);
+			if ((!reference && !isTagged) || mayHide(resource, asker)(field))
+				return yield* new FieldUnseen({ field });
+			if (!reference) return yield* tags(asker, field, termIn(search));
 			const { target, table } = reference;
 			const named = isNamed(target, asker);
 			const term = termIn(search);

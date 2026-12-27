@@ -11,11 +11,11 @@ import {
 	type AnyAction,
 	type AnyResource,
 	type AvailableAlone,
-	type Choices,
 	type Counted,
 	type Filtered,
 	type Found,
 	type Listing,
+	type Offers,
 	type RecordSchema,
 	type Right,
 	type RightPair,
@@ -247,7 +247,7 @@ export const queriesOf = <
 					success: Schema.Struct({
 						entries: Schema.Array(Schema.Struct({ id: Schema.String, label: Schema.String })),
 						complete: Schema.Boolean
-					}) as unknown as Schema.Codec<Choices, unknown>,
+					}) as unknown as Schema.Codec<Offers, unknown>,
 					rejects: [FieldUnseen] as const
 				},
 				waitingFor(offers)

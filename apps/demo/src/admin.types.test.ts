@@ -421,7 +421,8 @@ const PEOPLE = `const People = Admin.Resource('People', {
 	detail: ['name']
 });
 const panel = Admin.Panel('Demo', { serves: { commands: [] }, resources: [People] });
-export const fields = bindFields(panel, fieldTypes);
+const { choices, tags, ...types } = fieldTypes;
+export const fields = bindFields(panel, types);
 `;
 
 const MOVE = `const Tool = Schema.Struct({
@@ -870,10 +871,10 @@ const CASES: readonly Case[] = [
 		message: 'The registry has no field type for start'
 	},
 	{
-		name: 'a list of ids that no field type draws',
+		name: 'a registry that draws no list, for a person with teams',
 		valid: PEOPLE,
 		change: ["	list: ['name'],\n", ''],
-		line: 'bindFields(panel, fieldTypes)',
+		line: 'bindFields(panel, types)',
 		message: 'The registry has no field type for teamIds'
 	},
 	{

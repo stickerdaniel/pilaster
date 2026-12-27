@@ -10,6 +10,7 @@ import * as Schema from 'effect/Schema';
 import type * as Scope from 'effect/Scope';
 import * as Stream from 'effect/Stream';
 import { expect, test } from 'vitest';
+import * as Admin from '#repo/core/internal';
 import { countedBy, type RecordSchema } from '#repo/core/internal';
 import { RecordStore, type Table, type TableShape, type Write } from './store.ts';
 import {
@@ -1383,6 +1384,82 @@ test('a move between two records of one name stands in the history', () =>
 			expect(history[0]?.changes).toEqual([{ field: 'shelfId', before: 'Wall', after: 'Wall' }]);
 		})
 	));
+
+const fair = {
+	name: 'Fair',
+	soldIn: ['web'],
+	tags: ['new'],
+	rumours: [],
+	secret: false
+} as const;
+
+test('the history names both lists of a change, and a list that is sent again is no change', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada } = yield* stocked();
+			const { client } = ada;
+			yield* client.CreateBrand({ id: 'fair', ...fair });
+			const same = { soldIn: ['web'], tags: ['new'] } as const;
+			yield* client.UpdateBrand({ id: 'fair', revision: 1, changes: same });
+			const { commits: atLeast } = yield* client.UpdateBrand({
+				id: 'fair',
+				revision: 1,
+				changes: { soldIn: ['web', 'store'], tags: [] }
+			});
+			yield* client.BrandDetails({ id: 'fair' }, { atLeast });
+			const { history, record } = Option.getOrThrow(yield* ada.brands.get('fair'));
+			expect(record.soldIn).toEqual(['web', 'store']);
+			expect(history.map(({ changes }) => changes)).toEqual([
+				[
+					{ field: 'soldIn', before: ['web'], after: ['web', 'store'] },
+					{ field: 'tags', before: ['new'], after: [] }
+				],
+				[]
+			]);
+		})
+	));
+
+test('of two people who change one list the second is told, and the server refuses a value twice', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, bo } = yield* stocked();
+			yield* ada.client.CreateBrand({ id: 'fair', ...fair });
+			const change = (client: typeof ada.client, changes: object) =>
+				client.UpdateBrand({ id: 'fair', revision: 1, changes });
+			yield* change(ada.client, { tags: ['new', 'red'] });
+			expect(yield* tagOf(change(bo.client, { tags: ['new', 'blue'] }))).toBe('ChangedMeanwhile');
+			yield* change(bo.client, { soldIn: ['store'] });
+			const twice = change(bo.client, { soldIn: ['store', 'store'] });
+			expect(Cause.pretty(yield* Effect.flip(Effect.sandbox(twice)))).toContain(
+				'Choose each value only once.'
+			);
+		})
+	));
+
+test('a list of references is refused, and so is an order by a list', () => {
+	const declare = (marks: Schema.Constraint) =>
+		Records.Aggregate('Mark', {
+			schema: Schema.Struct({ id: Schema.String, marks: marks as ReturnType<typeof Admin.Tags> }),
+			right: MayBorrow
+		});
+	const toKeys = Admin.refersTo(() => Keys.schema);
+	for (const marks of [
+		Schema.Array(Schema.String.pipe(toKeys)),
+		Schema.Array(Schema.String).pipe(toKeys)
+	])
+		expect(() => declare(marks)).toThrow(
+			'The field marks holds a list of references, and nobody would check who may choose them. Let the other record refer to this one, or declare an aggregate by hand'
+		);
+	const Marks = Records.Resource('Marks', {
+		from: declare(Admin.Tags({ most: 3 })),
+		right: MayBorrow,
+		title: 'id',
+		sorts: ['marks']
+	});
+	expect(() => Marks.reads.list.definition.waitsFor).toThrow(
+		'Marks cannot sort by marks, because it holds a list'
+	);
+});
 
 test('an own command offers records under a name that is no field of the schema', () =>
 	run(

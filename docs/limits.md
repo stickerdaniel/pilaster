@@ -5,8 +5,7 @@ What version 0.1 does not have, and what to do instead.
 | Not in 0.1                                          | Instead                                                                                                          |
 | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | files and images                                    | a field with the address of the file, and a cell of your own that shows it                                       |
-| several values in one choice, tags                  | a record for each pair, with a relation to both sides                                                            |
-| links between many records and many others          | the same                                                                                                         |
+| links between many records and many others          | a record for each pair, with a relation to both sides                                                            |
 | an action on several records at once                | the action on each of them, or a [policy](https://alchemy.run/domain/policy) of Domain that sends their commands |
 | saved views of a list                               | a link: the address holds the search, the filters, the sort and the page                                         |
 | filters by a text, a number, a day or a range       | the search, a choice, yes or no, or a time with its periods                                                      |

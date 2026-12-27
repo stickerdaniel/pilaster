@@ -30,7 +30,15 @@ import { actionsFor, withTexts, type Written } from './actions.ts';
 import type { Setup } from './aggregate.ts';
 import { unfitMistake } from './fit.ts';
 import { kindOf, type Actor } from './flat.ts';
-import { list, offersOf, originOf, referencesOf, type From, type Origin } from './origin.ts';
+import {
+	list,
+	offersOf,
+	originOf,
+	referencesOf,
+	tagsIn,
+	type From,
+	type Origin
+} from './origin.ts';
 import { queriesOf, viewsOf } from './reads.ts';
 import { RecordUnfit } from './refusals.ts';
 import type { MappingOf } from './source.ts';
@@ -214,7 +222,10 @@ export const resourceWith =
 				views,
 				actions: all,
 				references: () => referencesOf(listed).map(({ target }) => target.rows),
-				offers: () => offersOf(listed).map(({ target }) => target.rows)
+				offers: () => [
+					...offersOf(listed).map(({ target }) => target.rows),
+					...(tagsIn(schema).length > 0 ? [listed.rows] : [])
+				]
 			}
 		);
 		const resource = Resource(resourceName, {
