@@ -541,6 +541,7 @@ test('every way out of a form leaves its address, also while the browser draws s
 	});
 	await open(page, full);
 	const leave = async (how: string) => {
+		await expect(form(page)).toBeInViewport({ ratio: 1 });
 		await button(page, how).last().click();
 		await expect(form(page)).toHaveCount(0);
 		await expect(page).toHaveURL(/\/bookings$/);
