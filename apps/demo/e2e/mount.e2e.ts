@@ -80,8 +80,8 @@ test('a sign-out in one tab closes the other, and the next sign-in opens it agai
 	await second.getByRole('combobox', { name: 'Person' }).click();
 	await second.getByRole('option').first().click();
 	await second.getByRole('button', { name: /^Sign in as/ }).click();
-	await expect(title(second)).toHaveText('Bookings');
-	await expect(title(page)).toHaveText('Bookings');
+	await expect(title(second)).toHaveText('Dashboard');
+	await expect(title(page)).toHaveText('Dashboard');
 });
 
 test('a tab that is still loading at the sign-out opens closed and asks for nothing', async ({
