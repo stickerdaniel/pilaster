@@ -82,6 +82,7 @@ interface BoundField<Value> extends Field {
 		readonly waitsFor: string | undefined;
 	};
 	readonly changeOf: (before: unknown, after: unknown) => readonly [before: string, after: string];
+	readonly tells: (before: unknown, after: unknown) => string | undefined;
 	readonly skeleton: FieldType<Value>['skeleton'];
 	readonly cell: <Msg>(h: Html.H<Msg>, given: Given<Value>) => View.Content<Msg>;
 	readonly display: <Msg>(h: Html.H<Msg>, given: Given<Value>) => View.Content<Msg>;
@@ -141,7 +142,11 @@ type Bound = Record<string, AnyBoundField>;
 
 const USUAL_WIDTH = 150;
 
-const isEmpty = (value: unknown) => value === null || value === undefined || value === '';
+const isEmpty = (value: unknown) =>
+	value === null ||
+	value === undefined ||
+	value === '' ||
+	(Array.isArray(value) && value.length === 0);
 
 const NOTHING = '-';
 
@@ -259,6 +264,11 @@ export const bindField = <Value>(
 				isEmpty(value) ? whenEmpty : type.text(changed(value))
 			);
 			return [from, to];
+		},
+		tells: (before, after) => {
+			const lists = [before, after].map((value) => (isEmpty(value) ? [] : value));
+			const [from, to] = lists.map(changed);
+			return from && to && lists.every(Array.isArray) ? type.tells?.(from, to) : undefined;
 		},
 		skeleton: type.skeleton,
 		text: (given) => (isEmpty(given.value) ? '' : type.text(shownOf(given))),

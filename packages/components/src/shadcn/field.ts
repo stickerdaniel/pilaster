@@ -22,6 +22,7 @@ interface FieldOptions<Msg> extends Notes<Msg> {
 	readonly label: string;
 	readonly language?: string | undefined;
 	readonly optional?: boolean;
+	readonly isGroup?: boolean;
 	readonly missing?: boolean;
 	readonly left?: number | undefined;
 	readonly read?: string | undefined;
@@ -70,7 +71,7 @@ const lettersLeft = (left: number) =>
 
 export const Field = <Msg, R = never>(
 	h: Html.H<Msg>,
-	{ label, language, optional, missing, left, read, ...notes }: FieldOptions<Msg>,
+	{ label, language, optional, isGroup, missing, left, read, ...notes }: FieldOptions<Msg>,
 	...control: View.Children<Msg, R>
 ) => {
 	const about = [language, optional === true && 'optional'].filter(Boolean).join(', ');
@@ -79,9 +80,9 @@ export const Field = <Msg, R = never>(
 		.attr('data-slot', 'field')
 		.children(
 			h.div.class('flex items-baseline justify-between gap-3').children(
-				h.label
+				(isGroup === true ? h.span : h.label.attr('for', notes.id))
 					.class('w-fit text-sm leading-snug font-medium')
-					.attrs({ id: labelOf(notes.id), for: notes.id })
+					.attrs({ id: labelOf(notes.id) })
 					.children(
 						label,
 						about !== '' &&

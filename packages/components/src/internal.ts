@@ -66,6 +66,7 @@ export {
 	type IconData
 } from './shadcn/icon.ts';
 export { Input } from './shadcn/input.ts';
+export { MultiCombobox } from './shadcn/multi-combobox.ts';
 export { Select, SelectContent } from './shadcn/select.ts';
 export { Sheet, SheetContent } from './shadcn/sheet.ts';
 export { Skeleton } from './shadcn/skeleton.ts';

@@ -3,7 +3,7 @@ import * as Schema from 'effect/Schema';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { RevealClippedText } from '#repo/components/internal';
-import { fieldOf, isDecimal } from '#repo/core/internal';
+import { Choices as Several, fieldOf, isDecimal, Tags } from '#repo/core/internal';
 import { bindField } from '../bind.ts';
 import { ChoicesUnread, fitted, followersOf, ReadChoices, type Choices } from '../choices.ts';
 import { fieldTypes } from '../registry.ts';
@@ -29,6 +29,24 @@ const Book = {
 	state: Schema.NullOr(Schema.Literals(['available', 'lent', 'lost'])).annotate({
 		admin: { as: 'badge', variants: { available: 'success', lent: 'warning', lost: 'destructive' } }
 	}),
+	soldIn: Several({
+		store: 'Store',
+		web: 'Web shop',
+		fair: 'Fair',
+		club: 'Book club',
+		phone: 'Phone',
+		market: 'Market'
+	}),
+	genres: Several({
+		crime: 'Crime',
+		fantasy: 'Fantasy',
+		history: 'History',
+		poetry: 'Poetry',
+		romance: 'Romance',
+		science: 'Science',
+		travel: 'Travel'
+	}),
+	tags: Tags({ most: 4 }),
 	dueAt: Time,
 	shelfId: Schema.String.annotate({ admin: { relation: () => Named } }),
 	authorId: Schema.String.annotate({ admin: { relation: () => Named, as: 'person' } }),
@@ -57,6 +75,7 @@ const SHELVES = ['North wall', 'Reading room', 'Archive'].map((label, index) => 
 	id: String(index + 1),
 	label
 }));
+const WORDS = ['Harbour', 'Night watch', 'Slow'].map((word) => ({ id: word, label: word }));
 const SHOWN_FIRST = 20;
 
 const SERIES: Readonly<Record<string, readonly string[]>> = {
@@ -75,6 +94,7 @@ const choicesIn = (
 		{
 			shelfId: SHELVES,
 			authorId: AUTHORS,
+			tags: WORDS,
 			seriesId: series.map((label) => ({ id: label, label }))
 		}[field] ?? [];
 	const found = all.filter(({ label }) => label.toLowerCase().includes(search.toLowerCase()));
@@ -154,7 +174,13 @@ export const BookForm = Html.component({
 	}
 });
 
-const Value = Schema.Union([Schema.String, Schema.Number, Schema.Boolean, Schema.Null]);
+const Value = Schema.Union([
+	Schema.String,
+	Schema.Number,
+	Schema.Boolean,
+	Schema.Null,
+	Schema.Array(Schema.String)
+]);
 
 const FilterMessage = UiSchema.TaggedEnum({ Filtered: { value: Schema.UndefinedOr(Value) } });
 

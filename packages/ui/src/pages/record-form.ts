@@ -97,6 +97,7 @@ const Answered = Schema.Struct({
 const FormModel = Schema.Struct({
 	open: Schema.Boolean,
 	seen: FormProps,
+	round: Schema.Int,
 	language: Schema.String,
 	row: Schema.NullOr(AnyRow),
 	newest: Schema.NullOr(AnyRow),
@@ -128,6 +129,8 @@ const FormModel = Schema.Struct({
 	run: Run
 });
 type FormModel = typeof FormModel.Type;
+
+const formOf = ({ seen, round }: FormModel) => `${seen.action} ${seen.turn} ${round}`;
 
 const knownLabels = (labels: Labels) =>
 	Object.fromEntries(
@@ -255,11 +258,11 @@ export const recordFormOf = (kit: Kit) => {
 		...lost
 	];
 
-	const choicesAsked = ({ seen, drafts, waiting }: FormModel, open: readonly Entry[]) =>
+	const choicesAsked = (model: FormModel, open: readonly Entry[]) =>
 		open.flatMap(({ field: { id, relation, followed } }) => {
-			const { follows, waitsFor } = followed(drafts);
-			const form = `${seen.action} ${seen.turn}`;
-			const search = waiting.includes(id) ? (seen.given[id]?.label ?? '') : '';
+			const { follows, waitsFor } = followed(model.drafts);
+			const form = formOf(model);
+			const search = model.waiting.includes(id) ? (model.seen.given[id]?.label ?? '') : '';
 			return relation && waitsFor === undefined
 				? [{ resource: resourceName, form, field: id, follows, search }]
 				: [];
@@ -346,7 +349,7 @@ export const recordFormOf = (kit: Kit) => {
 				});
 	};
 
-	const startWith = (seen: FormProps, language = ''): FormModel => {
+	const startWith = (seen: FormProps, language = '', round = 0): FormModel => {
 		const { row, given } = seen;
 		const action = actionIn({ seen });
 		const base = {
@@ -359,6 +362,7 @@ export const recordFormOf = (kit: Kit) => {
 		const started: FormModel = {
 			open: seen.open,
 			seen,
+			round,
 			language,
 			row,
 			newest: row,
@@ -428,7 +432,7 @@ export const recordFormOf = (kit: Kit) => {
 		const isNewer = props.action === kit.update?.actionName && !isSame(props.row, model.row);
 		const next = withNewest({ ...model, seen: props }, props.row);
 		return isNewer && !isDirty(next)
-			? { ...startWith(props, model.language), notes: model.notes, kept: model.kept }
+			? { ...startWith(props, model.language, model.round), notes: model.notes, kept: model.kept }
 			: next;
 	};
 
@@ -557,7 +561,7 @@ export const recordFormOf = (kit: Kit) => {
 				record: model.row?.record ?? null,
 				typed,
 				attempt: model.attempt,
-				form: `${model.seen.action} ${model.seen.turn}`
+				form: formOf(model)
 			}).pipe(Command.map((answer) => FormMessage.Answered({ answer })))
 		);
 	};
@@ -604,7 +608,7 @@ export const recordFormOf = (kit: Kit) => {
 					return $.set(
 						withHelp(
 							{
-								...startWith({ ...idle.seen, row: current }, idle.language),
+								...startWith({ ...idle.seen, row: current }, idle.language, idle.round + 1),
 								seen: idle.seen,
 								notes: idle.notes,
 								kept: true
@@ -615,7 +619,10 @@ export const recordFormOf = (kit: Kit) => {
 				const stays = model.again && action === kit.create;
 				const next = $.set(
 					stays
-						? withHelp({ ...startWith(model.seen), again: true }, $.queries.choices)
+						? withHelp(
+								{ ...startWith(model.seen, '', model.round + 1), again: true },
+								$.queries.choices
+							)
 						: { ...model, saved: true }
 				)
 					.send(
@@ -681,7 +688,7 @@ export const recordFormOf = (kit: Kit) => {
 					labels: { ...Object.fromEntries(stillNamed), ...labels } as AnyRow['labels']
 				};
 				const opened = draftsOf(entries, row);
-				const fresh = startWith({ ...idle.seen, row: merged }, idle.language);
+				const fresh = startWith({ ...idle.seen, row: merged }, idle.language, idle.round);
 				const mine = (values: Readonly<Record<string, string>>) =>
 					Object.entries(values).filter(([id]) => kept.has(id));
 				const next = {
@@ -840,7 +847,7 @@ export const recordFormOf = (kit: Kit) => {
 				const [noted] = problem?.inputs ?? [];
 				const input = field.input(h, {
 					id: h.id(id),
-					form: `${seen.action} ${seen.turn}`,
+					form: formOf(model),
 					drafts,
 					label: labels[id],
 					optional,
