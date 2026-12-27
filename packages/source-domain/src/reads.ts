@@ -4,9 +4,9 @@ import * as Schema from 'effect/Schema';
 import {
 	Available,
 	AvailableIn,
+	filterableIn,
 	HistoryEntry,
 	PageSize,
-	referencesIn,
 	Tally,
 	type AnyAction,
 	type AnyResource,
@@ -117,7 +117,7 @@ export const queriesOf = <
 	const { origin, shape } = listed;
 	const { schema } = origin.sighted;
 	const row = rowOf(origin, actions);
-	const asked = [...new Set([...shape.filters, ...referencesIn(schema)])];
+	const asked = filterableIn({ schema, filters: shape.filters });
 	const plain = asked.filter((field) => {
 		const held = schema.fields[field];
 		return held && kindOf(held);

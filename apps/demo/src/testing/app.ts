@@ -242,6 +242,7 @@ export const visit = Effect.fn(function* (
 				| '300 millis'
 				| '1 second'
 				| '2 seconds'
+				| '5 seconds'
 				| '10 minutes'
 				| '1 hour'
 		) => Effect.andThen(pass(duration), settled)

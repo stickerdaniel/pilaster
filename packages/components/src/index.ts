@@ -28,6 +28,7 @@ export {
 export {
 	ArchiveIcon,
 	ArrowDownIcon,
+	ArrowRightIcon,
 	ArrowUpDownIcon,
 	ArrowUpIcon,
 	BoldIcon,
@@ -38,10 +39,12 @@ export {
 	ChevronsLeftIcon,
 	ChevronsRightIcon,
 	CircleAlertIcon,
+	CircleQuestionMarkIcon,
 	CodeXmlIcon,
 	DoorOpenIcon,
 	Icon,
 	ItalicIcon,
+	LayoutDashboardIcon,
 	LinkIcon,
 	ListIcon,
 	ListOrderedIcon,
@@ -54,6 +57,8 @@ export {
 	ServerCogIcon,
 	Table2Icon,
 	Trash2Icon,
+	TrendingDownIcon,
+	TrendingUpIcon,
 	WrenchIcon,
 	XIcon,
 	type IconData
@@ -64,5 +69,6 @@ export { Sheet, SheetContent } from './shadcn/sheet.ts';
 export { Skeleton } from './shadcn/skeleton.ts';
 export { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './shadcn/table.ts';
 export { Textarea } from './shadcn/textarea.ts';
+export { Tooltip, TooltipContent } from './shadcn/tooltip.ts';
 export { successToast, Toaster, ToastProvider } from './shadcn/toaster.ts';
 export { cn } from './shadcn/utils.ts';

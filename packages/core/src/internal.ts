@@ -57,6 +57,7 @@ export {
 export { hasDefault } from './ast.ts';
 export { refuse, repeatedIn, type Mistake } from './declare.ts';
 export {
+	dashboardScreenOf,
 	Description,
 	Place,
 	Response,
@@ -94,10 +95,11 @@ export {
 } from './languages.ts';
 export { keyHashOf } from './key.ts';
 export { hasRecordLinks, linksOf, linksOn, type Target } from './link.ts';
-export { countedBy } from './metric.ts';
+export { countedBy, mayCount } from './metric.ts';
 export { PRODUCT_NAME } from './product-name.ts';
 export {
 	actionsOf,
+	filterableIn,
 	filterSchemaOf,
 	listsOf,
 	mayRead,

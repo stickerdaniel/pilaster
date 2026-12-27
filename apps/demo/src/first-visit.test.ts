@@ -87,7 +87,8 @@ test('pages, queries, addresses and fields of a resource exist from its first vi
 			'query Rooms/FindLastPage',
 			'query Rooms/ReadAvailable',
 			'query Rooms/ReadPage',
-			'query Rooms/ReadRecord'
+			'query Rooms/ReadRecord',
+			'query Rooms/TallyRecords'
 		]);
 
 		yield* session.follow('/bookings');
@@ -140,6 +141,7 @@ const startWith = (changes: object) => () =>
 	pagesOf(
 		{
 			...DemoAdmin,
+			dashboards: [],
 			resources: [Object.assign(class extends Rooms {}, changes)]
 		} as never,
 		{

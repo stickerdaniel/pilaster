@@ -6,12 +6,10 @@ import { demo } from '../connection.ts';
 import type { BookingDetails, BookingRow, Directory } from '../queries.ts';
 import { Bookings } from './Bookings.ts';
 
-const filterOf = ({ search, filters }: Filtered<typeof Bookings>) => ({
+const filterOf = ({
 	search,
-	status: filters.status ?? null,
-	time: filters.end,
-	roomId: filters.roomId
-});
+	filters: { status, end: time, ...references }
+}: Filtered<typeof Bookings>) => ({ search, status: status ?? null, time, ...references });
 
 const listingOf = (listing: Listing<typeof Bookings>) => ({
 	...filterOf(listing),

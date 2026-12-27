@@ -1,3 +1,4 @@
+import * as Effect from 'effect/Effect';
 import { memoize } from 'effect/Function';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
@@ -10,6 +11,7 @@ import {
 	referencesIn,
 	refuse,
 	type AddressFields,
+	type AnyDashboard,
 	type AnyPanel,
 	type AnyResource
 } from '#repo/core/internal';
@@ -122,13 +124,29 @@ export const HOME = '/home';
 export const SIGN_OUT = '/sign-out';
 export const NOT_FOUND: RouteValue = { _tag: '/not-found', params: {}, search: {} };
 
+export const dashboardTo = (
+	{ dashboardName }: Pick<AnyDashboard, 'dashboardName'>,
+	search: RouteValue['search'] = {}
+): RouteValue => ({ _tag: `/dashboards/${dashboardName}`, params: {}, search });
+
+const dashboardRoute = ({ dashboardName, metrics, periods, startsWith }: AnyDashboard) => {
+	const period = Schema.withDecodingDefaultKey(Effect.succeed(startsWith))(
+		Schema.Literals(periods)
+	);
+	const isUsed = metrics.some(({ period }) => period !== undefined);
+	return Route.make(pathOf(dashboardName), isUsed ? { search: { period } } : {});
+};
+
 export const parseRoute = (routes: AnyRoutes, url: string) =>
 	Option.getOrElse(routes.parse(url), () => NOT_FOUND) as RouteValue;
 
-export const routesOf = <P extends AnyPanel>({ resources }: P) => {
+export const routesOf = <P extends AnyPanel>({ resources, dashboards }: P) => {
 	const frame = unionOf({
 		[HOME]: Route.make('/'),
 		[SIGN_OUT]: Route.make(SIGN_OUT),
+		...Object.fromEntries(
+			dashboards.map((dashboard) => [dashboardTo(dashboard)._tag, dashboardRoute(dashboard)])
+		),
 		[NOT_FOUND._tag]: Route.make('/*')
 	});
 	const unions = [frame];
@@ -140,6 +158,14 @@ export const routesOf = <P extends AnyPanel>({ resources }: P) => {
 	};
 	const unionFor = memoize((resource: AnyResource) => build(routesIn(resource)));
 
+	const taken = new Map([[SIGN_OUT, 'sign-out']]);
+	const claim = (path: string, name: string) => {
+		const other = taken.get(path);
+		if (other) refuse(`The ${name} and the ${other} have the address ${path}. Rename one.`);
+		taken.set(path, name);
+	};
+	for (const { dashboardName } of dashboards)
+		claim(pathOf(dashboardName), `dashboard ${dashboardName}`);
 	const byPath = new Map<string, AnyResource>();
 	const byTag = new Map<PropertyKey, AnyResource>();
 	const routes: AnyRoutes['routes'] = { ...frame.routes };
@@ -149,7 +175,8 @@ export const routesOf = <P extends AnyPanel>({ resources }: P) => {
 		if (resourceName in frame || resourceName === 'then')
 			refuse(`The routes have a member ${resourceName}, so give the resource another name`);
 		const { path } = Route.make(pathOf(resourceName));
-		if (!byPath.has(path)) byPath.set(path, resource);
+		claim(path, `resource ${resourceName}`);
+		byPath.set(path, resource);
 		for (const tag of tagsIn(resource)) {
 			byTag.set(tag, resource);
 			Object.defineProperty(routes, tag, {

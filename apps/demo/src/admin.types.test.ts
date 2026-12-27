@@ -190,6 +190,7 @@ const Texts = Admin.Languages({ en: 'English', de: 'German' });
 const Note = Schema.Struct({
 	id: Schema.String,
 	open: Schema.Boolean,
+	read: Schema.NullOr(Schema.Boolean),
 	text: Texts.text(Schema.String)
 });
 class NoteRecord extends Records.Aggregate('Note', { ...about, schema: Note }) {}
@@ -197,10 +198,11 @@ class Notes extends Records.Resource('Notes', {
 	...about,
 	from: NoteRecord,
 	title: 'id',
-	filters: ['open', 'text']
+	filters: ['open', 'read', 'text']
 }) {}
 export const metric = Admin.Metric('OpenNotes', {
 	of: Notes,
+	filters: { read: true },
 	by: 'open'
 });
 `;
@@ -666,6 +668,12 @@ const CASES: readonly Case[] = [
 		valid: METRIC,
 		change: ["status: 'requested'", "status: 'lost'"],
 		message: '"lost"'
+	},
+	{
+		name: 'a metric with an empty value, which no filter has',
+		valid: SPLIT,
+		change: ['read: true', 'read: null'],
+		message: "'null' is not assignable"
 	},
 	{
 		name: 'a metric with a period of a filter that takes none',

@@ -11,6 +11,7 @@ import {
 	hides,
 	linksOf,
 	linksOn,
+	mayCount,
 	listsFor,
 	refusalText,
 	mayHide,
@@ -21,6 +22,7 @@ import {
 	wordsOf,
 	type Access,
 	type AnyAction,
+	type AnyDashboard,
 	type AnyPanel,
 	type AnyResource,
 	type Availability,
@@ -31,7 +33,7 @@ import {
 } from '#repo/core/internal';
 import type { AnyBoundField, bindFields, FieldTypes } from '#repo/fields/internal';
 import { queriesOf } from '../resource/resource-queries.ts';
-import { pathOf, routeTo, type AnyRoutes } from './routes.ts';
+import { dashboardTo, pathOf, routeTo, type AnyRoutes } from './routes.ts';
 
 export type AnyRow = Row<AnyResource>;
 export type AnyFound = Found<AnyResource>;
@@ -88,6 +90,7 @@ export const entryOf = ({ panel, personOf, holds }: Setup, resource: AnyResource
 	title: capital(resource.noun.other),
 	listHref: pathOf(resource.resourceName),
 	seenBy: (person: string) => seenBy(resource, personOf(person)),
+	mayHide: (person: string) => mayHide(resource, personOf(person)),
 	mayOpen: (person: string, read: 'list' | 'record') => mayRead(resource, read, holds(person)),
 	lists: (person: string) =>
 		mayRead(resource, 'record', holds(person))
@@ -98,6 +101,22 @@ export const entryOf = ({ panel, personOf, holds }: Setup, resource: AnyResource
 			: []
 });
 export type Entry = ReturnType<typeof entryOf>;
+
+export const boardOf = ({ personOf, holds }: Setup, dashboard: AnyDashboard) => {
+	const { dashboardName, title, metrics, periods, startsWith } = dashboard;
+	return {
+		dashboardName,
+		title,
+		metrics,
+		periods,
+		startsWith,
+		tag: dashboardTo(dashboard)._tag,
+		href: pathOf(dashboardName),
+		metricsFor: (person: string) =>
+			metrics.filter((metric) => mayCount(metric, personOf(person), holds(person)))
+	};
+};
+export type Board = ReturnType<typeof boardOf>;
 
 export const eachText = (fields: readonly AnyBoundField[]) =>
 	fields.flatMap((field) => (field.texts.length > 0 ? field.texts : [field]));
@@ -250,7 +269,6 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		shapeOf: (action: AnyAction) => shapes.get(action) ?? 'dialog',
 		actionNamed: (name: string) =>
 			[create, update, ...actions].find((action) => action?.actionName === name),
-		mayHide: (person: string) => mayHide(resource, personOf(person)),
 		isHidden,
 		fits,
 		accessOf: (

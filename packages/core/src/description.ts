@@ -3,6 +3,7 @@ import { Access, accessAfter, listsFor, seenBy, type PersonOf, type Viewed } fro
 import { inputsOf, type AnyAction } from './action.ts';
 import type { Availability } from './availability.ts';
 import { labelOf } from './choice.ts';
+import type { AnyDashboard } from './dashboard.ts';
 import { fieldOf, type Field } from './field.ts';
 import { linksOf, linksOn, type Target } from './link.ts';
 import type { AnyPanel } from './panel.ts';
@@ -14,7 +15,15 @@ import type { Choices } from './source.ts';
 const Name = Schema.String;
 const Names = Schema.Array(Name);
 
-const Operation = Schema.Literals(['list', 'detail', 'create', 'update', 'action', 'lens']);
+const Operation = Schema.Literals([
+	'list',
+	'detail',
+	'create',
+	'update',
+	'action',
+	'lens',
+	'dashboard'
+]);
 
 const Shown = Schema.Struct({
 	id: Name,
@@ -259,3 +268,20 @@ export const screenOf = <R extends AnyResource>(
 		filters: []
 	});
 };
+
+export const dashboardScreenOf = (
+	{ dashboardName }: AnyDashboard,
+	metrics: readonly string[]
+): Description =>
+	Description.cases.Screen.make({
+		resource: dashboardName,
+		operation: 'dashboard',
+		name: null,
+		fields: [],
+		actions: [],
+		filters: [],
+		lenses: [],
+		metrics,
+		lists: [],
+		records: null
+	});

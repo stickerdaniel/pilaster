@@ -91,7 +91,11 @@ test('a reload and Back show the second person of a tab nothing of the first', a
 		}).observe(document.body, { childList: true, subtree: true, characterData: true });
 	}, codesOf('6'));
 	await button(page, `Sign in as ${nameOf('9')}`).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dashboard');
+	await page.getByRole('link', { name: 'Bookings', exact: true }).click();
 	await expect(codes).toHaveText(codesOf('9'));
+	await page.goBack();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dashboard');
 	await page.goBack();
 	await expect(codes).toHaveText(codesOf('9'));
 	await page.goBack();
@@ -117,6 +121,8 @@ test('a page that comes back shows the person who is signed in by now', async ({
 	const session = JSON.stringify({ person: '9', token: tokenOf('9', crypto.randomUUID()) });
 	await page.evaluate((session) => localStorage.setItem('admin/session', session), session);
 	await returnToTab(page);
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dashboard');
+	await page.getByRole('link', { name: 'Bookings', exact: true }).click();
 	await expect(codes).toHaveText(codesOf('9'));
 	await expect(page.getByRole('alertdialog')).toHaveCount(0);
 });

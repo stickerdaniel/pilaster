@@ -5,7 +5,13 @@ import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import { Command, Head, Router, Subscription, UiSchema } from 'effect/ui';
 import { Html, HtmlHead } from 'effect/ui/html';
-import { Table2Icon, Toaster, ToastProvider, type IconData } from '#repo/components';
+import {
+	LayoutDashboardIcon,
+	Table2Icon,
+	Toaster,
+	ToastProvider,
+	type IconData
+} from '#repo/components';
 import type { AnyAction } from '#repo/core/internal';
 import { initialsOf } from '#repo/fields/internal';
 import { changesAfter } from '../action/changes.ts';
@@ -13,7 +19,8 @@ import { refusalIn } from '../resource/resource-queries.ts';
 import { SignedInApp, SignOut } from '../session/gate.ts';
 import { Shell } from '../shell.ts';
 import { AvailableResult, FoundResult, type currentOf } from './current.ts';
-import { AnyRow, surfaceTitle, type Entry, type Kit, type PageEvents } from './kit.ts';
+import type { dashboardPageOf } from './dashboard-page.ts';
+import { AnyRow, surfaceTitle, type Board, type Entry, type Kit, type PageEvents } from './kit.ts';
 import type { listPageOf } from './list-page.ts';
 import { navigationOf, opensForm, recordIn, resourceIn } from './navigation.ts';
 import type { recordFormOf } from './record-form.ts';
@@ -65,10 +72,17 @@ const closed = (asked: typeof Asked.Type | null) => asked && { ...asked, open: f
 export const appOf = (
 	{ title, account }: { readonly title: string; readonly account: (person: string) => Account },
 	routes: AnyRoutes,
-	desks: ReadonlyMap<string, Desk>
+	desks: ReadonlyMap<string, Desk>,
+	{
+		boards,
+		page: boardPage
+	}: {
+		readonly boards: readonly Board[];
+		readonly page: () => ReturnType<typeof dashboardPageOf>;
+	}
 ) => {
 	const entries = new Map([...desks].map(([name, { entry }]) => [name, entry]));
-	const navigation = navigationOf(routes, entries);
+	const navigation = navigationOf(routes, entries, boards);
 	const { samePage, sameRoute } = navigation;
 	const titled = (page: string) => `${page} - ${title}`;
 	const pagesAt = (route: RouteValue) => desks.get(resourceIn(route) ?? '')?.pages();
@@ -266,6 +280,7 @@ export const appOf = (
 
 	const pageTitle = (model: AppModel, person: string) => {
 		const { page } = model;
+		if (navigation.boardAt(page)) return navigation.dashboardTitle(person);
 		const kit = pagesAt(page)?.kit;
 		if (!kit) return 'Page not found';
 		if (recordIn(page) === undefined) return kit.title;
@@ -277,6 +292,9 @@ export const appOf = (
 		routeTo(resource, 'list')._tag,
 		routeTo(resource, 'record')._tag
 	]);
+	const boardAhead = (person: string) => (route: RouteValue) => [
+		Router.page(boardPage(), { route, person, title: navigation.dashboardTitle(person) })
+	];
 	const pagesAhead = (person: string) => (route: RouteValue) => {
 		const [pages, id] = [pagesAt(route), recordIn(route)?.id];
 		const blank = { saved: [], landings: 0, person };
@@ -425,7 +443,10 @@ export const appOf = (
 				),
 				Router.prefetch(
 					routes,
-					Object.fromEntries(prefetched.map((tag) => [tag, pagesAhead(person)]))
+					Object.fromEntries([
+						...prefetched.map((tag) => [tag, pagesAhead(person)] as const),
+						...boards.map(({ tag }) => [tag, boardAhead(person)] as const)
+					])
 				),
 				spot &&
 					found &&
@@ -535,6 +556,11 @@ export const appOf = (
 				});
 
 			const content = () => {
+				if (navigation.boardAt(page))
+					return boardPage()(h, {
+						key: 'dashboard',
+						props: { route: page, person, title: navigation.dashboardTitle(person) }
+					});
 				if (!pages || !spot)
 					return h.p
 						.class('p-4 text-muted-foreground lg:p-6')
@@ -671,19 +697,31 @@ export const appOf = (
 						slow,
 						covered: (formPage ?? actionPage) !== undefined,
 						sidebar,
-						links: [...desks].flatMap(([resource, { entry, icon = Table2Icon }]) =>
-							entry.mayOpen(person, 'list')
-								? [
-										{
-											label: entry.title,
-											href: entry.listHref,
-											active: spot?.resource === resource,
-											icon,
-											group: entry.resource.group ?? ''
-										}
-									]
-								: []
-						),
+						links: [
+							...navigation
+								.boardsFor(person)
+								.slice(0, 1)
+								.map(({ href }) => ({
+									label: navigation.dashboardTitle(person),
+									href,
+									active: navigation.boardAt(page) !== undefined,
+									icon: LayoutDashboardIcon,
+									group: ''
+								})),
+							...[...desks].flatMap(([resource, { entry, icon = Table2Icon }]) =>
+								entry.mayOpen(person, 'list')
+									? [
+											{
+												label: entry.title,
+												href: entry.listHref,
+												active: spot?.resource === resource,
+												icon,
+												group: entry.resource.group ?? ''
+											}
+										]
+									: []
+							)
+						],
 						account: { name, detail, initials: initialsOf(name), signOut }
 					},
 					slots: {

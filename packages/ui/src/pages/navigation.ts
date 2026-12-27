@@ -1,6 +1,7 @@
 import * as Equal from 'effect/Equal';
 import * as Struct from 'effect/Struct';
-import type { Entry } from './kit.ts';
+import { filterableIn } from '#repo/core/internal';
+import type { Board, Entry } from './kit.ts';
 import {
 	HOME,
 	isForm,
@@ -40,14 +41,29 @@ export const opensForm = (route: RouteValue) => isForm(spotOf(route));
 
 const isList = (route: RouteValue) => spotOf(route)?.screen === 'list';
 
-export const navigationOf = (routes: AnyRoutes, entries: ReadonlyMap<string, Entry>) => {
+export const navigationOf = (
+	routes: AnyRoutes,
+	entries: ReadonlyMap<string, Entry>,
+	boards: readonly Board[]
+) => {
 	const samePage = (a: RouteValue, b: RouteValue) => routes.printPath(a) === routes.printPath(b);
 	const sameRoute = (a: RouteValue, b: RouteValue) => routes.print(a) === routes.print(b);
 
 	const listOf = (resource: string) =>
 		parseRoute(routes, entries.get(resource)?.listHref ?? NOT_FOUND._tag);
 
+	const boardAt = ({ _tag }: RouteValue) => boards.find(({ tag }) => tag === _tag);
+	const boardsFor = (person: string) =>
+		boards.filter(({ metricsFor }) => metricsFor(person).length > 0);
+
+	const dashboardTitle = (person: string) => {
+		const [first, ...others] = boardsFor(person);
+		return others.length === 0 && first ? first.title : 'Dashboard';
+	};
+
 	const homeHref = (person: string) => {
+		const [board] = boardsFor(person);
+		if (board) return board.href;
 		const [first] = entries.values();
 		const open = [...entries.values()].find(({ mayOpen }) => mayOpen(person, 'list')) ?? first;
 		return open?.listHref ?? routes.print(NOT_FOUND);
@@ -55,10 +71,11 @@ export const navigationOf = (routes: AnyRoutes, entries: ReadonlyMap<string, Ent
 	const homeOf = (person: string) => parseRoute(routes, homeHref(person));
 
 	const visibleIn = (entry: Entry, given: RouteValue['search'], person: string) => {
-		const { search, filters, sorts } = entry.seenBy(person);
+		const { search, sorts } = entry.seenBy(person);
+		const [filterable, isHidden] = [filterableIn(entry.resource), entry.mayHide(person)];
 		const asked = Struct.omit(given, ['cursor']);
 		const [by = ''] = String(asked['sort']).split('.');
-		const isSeen = (key: string) => filters.includes(key) || !entry.resource.filters.includes(key);
+		const isSeen = (key: string) => !filterable.includes(key) || !isHidden(key);
 		const kept = {
 			...Object.fromEntries(Object.entries(asked).filter(([key]) => isSeen(key))),
 			...(search.length === 0 && { search: '' }),
@@ -68,7 +85,8 @@ export const navigationOf = (routes: AnyRoutes, entries: ReadonlyMap<string, Ent
 	};
 
 	const visible = (route: RouteValue, person: string): RouteValue => {
-		if (route._tag === HOME) return homeOf(person);
+		const board = boardAt(route);
+		if (route._tag === HOME || board?.metricsFor(person).length === 0) return homeOf(person);
 		const spot = spotOf(route);
 		const entry = entries.get(spot?.resource ?? '');
 		if (!entry || isForm(spot)) return route;
@@ -112,7 +130,8 @@ export const navigationOf = (routes: AnyRoutes, entries: ReadonlyMap<string, Ent
 		person: string
 	): RouteValue => {
 		const spot = spotOf(route);
-		if (!spot) return route._tag === NOT_FOUND._tag ? route : (page ?? homeOf(person));
+		if (!spot)
+			return route._tag === NOT_FOUND._tag || boardAt(route) ? route : (page ?? homeOf(person));
 		if (!isForm(spot)) return route;
 		if (spot.screen === 'new') {
 			const parent = parentOf(route, person);
@@ -178,6 +197,9 @@ export const navigationOf = (routes: AnyRoutes, entries: ReadonlyMap<string, Ent
 		samePage,
 		sameRoute,
 		listOf,
+		boardAt,
+		boardsFor,
+		dashboardTitle,
 		homeHref,
 		visible,
 		parentOf,

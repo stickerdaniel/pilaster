@@ -130,15 +130,17 @@ test('the second person of a tab sees only their own entries, also on the way ba
 			yield* session.settled;
 			yield* session.expect(signIn).toExist();
 			yield* session.expect(Locator.tag('tbody')).toBeAbsent();
-			expect(session.history.current().url).toBe('/bookings');
+			expect(session.history.current().url).toBe('/');
 			const before = session.root.frames().length;
 			yield* chooseAndEnter(session, '9');
+			yield* session.follow('/bookings');
+			yield* session.answered;
 			expect(session.codes()).toEqual(idsOf('9'));
 			yield* session.expect(Locator.text(`${idsOf('9').length} bookings`)).toExist();
 
 			yield* session.hold();
 			const back = Effect.sync(() => session.history.go(-1));
-			yield* Effect.repeat(Effect.andThen(back, session.settled), { times: 1 });
+			yield* Effect.repeat(Effect.andThen(back, session.settled), { times: 2 });
 			yield* session.answered;
 			const frames = session.root.frames().slice(before);
 			const foreign = idsOf('12').map((id) => `BK-${id}`);
@@ -384,7 +386,9 @@ test('another person finds none of the input, and nothing is saved', () =>
 			const before = session.root.frames().length;
 			yield* chooseAndEnter(session, '5');
 			yield* session.expect(surface).toBeAbsent();
-			expect(session.history.current().url).toBe('/bookings');
+			expect(session.history.current().url).toBe('/overview');
+			yield* session.follow('/bookings');
+			yield* session.answered;
 			yield* session.pick(target.id, 'Edit');
 			yield* session.answered;
 			yield* session.expect(reason).toHaveValue(target.reason);
@@ -439,6 +443,8 @@ test('a session that ends between the save and its read leaves nothing for anoth
 			const before = session.root.frames().length;
 			yield* chooseAndEnter(session, '9');
 			yield* session.expect(surface).toBeAbsent();
+			yield* session.follow('/bookings');
+			yield* session.answered;
 			expect(session.codes()).toEqual(
 				few.bookings.filter(({ personId }) => personId === '9').map(({ id }) => id)
 			);
@@ -489,7 +495,7 @@ test('a sign-out leaves nothing of the person in the store, and the history keep
 			yield* session.answered;
 			expect(yield* kept).not.toMatch(/quillfeather|ashdown|signed-in\/12/);
 			const page = `/bookings/${idsOf('12')[0]}`;
-			expect(session.history.entries()).toEqual([search, page, '/bookings']);
+			expect(session.history.entries()).toEqual([search, page, '/overview']);
 			for (const back of [0, -1, -1]) {
 				session.history.go(back);
 				yield* session.answered;
@@ -504,7 +510,7 @@ test('a sign-out leaves nothing of the person in the store, and the history keep
 			yield* session.answered;
 			yield* session.expect(signIn).toExist();
 			expect(yield* store.keys).toEqual([]);
-			expect(session.history.current().url).toBe('/bookings');
+			expect(session.history.current().url).toBe('/');
 		}).pipe(Effect.provide(KeyValueStore.layerMemory))
 	));
 
@@ -514,13 +520,15 @@ test('a sign-in at the address of the sign-out holds and opens the start page', 
 			const { url } = yield* startDemo(few);
 			const reloaded = yield* visit(url, { person: null, url: '/sign-out' });
 			yield* reloaded.expect(signIn).toExist();
-			expect(reloaded.history.current().url).toBe('/bookings');
+			expect(reloaded.history.current().url).toBe('/');
 
 			const session = yield* visit(url, { person: null, url: '/bookings/2' });
 			yield* session.follow('/sign-out');
 			yield* chooseAndEnter(session, '4');
 			yield* session.expect(signIn).toBeAbsent();
-			expect(session.history.current().url).toBe('/bookings');
+			expect(session.history.current().url).toBe('/overview');
+			yield* session.follow('/bookings');
+			yield* session.answered;
 			expect(session.codes()).toHaveLength(8);
 		})
 	));
@@ -571,12 +579,14 @@ test('a sign-out in one tab closes the other, and leaves nothing of the person t
 			yield* returnToTab(first);
 			yield* first.expect(signIn).toExist();
 			yield* first.expect(heading).toBeAbsent();
-			expect(first.history.current().url).toBe('/bookings');
+			expect(first.history.current().url).toBe('/');
 			expect(yield* store.keys).toEqual([]);
 
 			yield* chooseAndEnter(second, '9');
 			yield* returnToTab(first);
 			yield* first.expect(signIn).toBeAbsent();
+			yield* first.follow('/bookings');
+			yield* first.answered;
 			expect(first.codes()).toEqual(idsOf('9'));
 		}).pipe(Effect.provide(KeyValueStore.layerMemory))
 	));
@@ -754,6 +764,8 @@ test('after a new sign-in, a closed form leaves no entry for Back', () =>
 			yield* session.follow('/sign-out');
 			yield* session.settled;
 			yield* chooseAndEnter(session, '4');
+			yield* session.follow('/bookings');
+			yield* session.answered;
 			const before = session.history.index();
 			yield* session.click(newBooking);
 			yield* session.answered;

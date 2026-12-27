@@ -15,6 +15,12 @@ const thisYear = format({ ...DAY, ...CLOCK });
 const day = format({ dateStyle: 'short' });
 const year = format({ year: 'numeric' });
 
+const dayOfYear = format(DAY);
+const mediumDate = format({ dateStyle: 'medium' });
+
+export const daysIn = (times: readonly number[]) =>
+	times.map(new Set(times.map(year)).size > 1 ? mediumDate : dayOfYear);
+
 const startOf = (day: string) => Date.parse(`${day}T00:00:00Z`);
 const onAnyDay = (time: string) => Date.parse(`1970-01-01T${time}Z`);
 

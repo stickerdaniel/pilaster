@@ -6,16 +6,20 @@ import * as Schema from 'effect/Schema';
 import type * as Scope from 'effect/Scope';
 import {
 	actionsOf,
+	countedBy,
+	dashboardScreenOf,
 	Description,
 	fieldOf,
 	inputOf,
 	inputsOf,
 	keyHashOf,
 	listsOf,
+	mayCount,
 	screenOf,
 	seenBy,
 	type ActionOf,
 	type AnyAction,
+	type AnyDashboard,
 	type AnyPanel,
 	type AnyResource,
 	type Asked,
@@ -182,6 +186,38 @@ const send = <E, R>(
 		});
 	});
 
+const dashboardFor = Effect.fn(function* (
+	dashboard: AnyDashboard,
+	person: unknown,
+	sources: AnySources
+) {
+	const { dashboardName, metrics, startsWith } = dashboard;
+	const names: string[] = [];
+	const reasons: string[] = [];
+	for (const metric of metrics) {
+		const { metricName, of } = metric;
+		const what = `${metricName} of ${dashboardName}`;
+		if (!mayCount(metric, person, () => true)) {
+			reasons.push('FieldUnseen');
+			continue;
+		}
+		const source = sources[of.resourceName] as AnySource;
+		if (!source.tally) return yield* new NotCollected({ what, why: 'the source has no tally' });
+		const counted = yield* answered(what, source.tally(countedBy(metric, startsWith)));
+		if (Result.isSuccess(counted)) names.push(metricName);
+		else reasons.push(counted.failure);
+	}
+	const [reason = 'NotOffered'] = reasons;
+	return names.length > 0
+		? dashboardScreenOf(dashboard, names)
+		: Description.cases.Refused.make({
+				resource: dashboardName,
+				operation: 'dashboard',
+				name: null,
+				reason
+			});
+});
+
 const collectAll = Effect.fn(function* <E, R>(panel: AnyPanel, collecting: AnyCollecting<E, R>) {
 	const { clock, persons, seesAll, start } = collecting;
 	const samplesOf = ({ resourceName }: AnyResource) =>
@@ -194,6 +230,12 @@ const collectAll = Effect.fn(function* <E, R>(panel: AnyPanel, collecting: AnyCo
 	const described: Described[] = [];
 	for (const [name, person] of Object.entries(persons)) {
 		const sources = yield* sourcesFor(person);
+		for (const dashboard of panel.dashboards) {
+			const description = yield* dashboardFor(dashboard, person, sources);
+			const { resource, operation } = description;
+			const at = { resource, operation, name: null, state: null, inputs: {}, sent: false };
+			described.push({ case: { person: name, clock, ...at }, description });
+		}
 		for (const resource of panel.resources) {
 			const { resourceName } = resource;
 			const source = sources[resourceName] as AnySource;

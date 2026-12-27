@@ -23,5 +23,5 @@ const demoApi: Plugin = {
 
 export default defineConfig({
 	plugins: [tailwindcss(), demoApi],
-	server: { host: '127.0.0.1', open: '/bookings' }
+	server: { host: '127.0.0.1', open: '/' }
 });

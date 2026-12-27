@@ -2,7 +2,7 @@ import * as Effect from 'effect/Effect';
 import { expect, test, vi } from 'vitest';
 import type { Description } from '#repo/core/internal';
 import { compare, type Described } from '#repo/harness';
-import { demoCases, justMember, justOffice } from './testing/cases.ts';
+import { demoCases, justMember, justOffice, justPorter } from './testing/cases.ts';
 
 const rule = vi.hoisted(() => ({ dropped: false }));
 
@@ -61,6 +61,29 @@ test('the page of a room names its lists, and a comparison sees one that is miss
 	]);
 });
 
+test('a dashboard names the numbers of each person, and a comparison sees one that is missing', async () => {
+	const overview = { resource: 'Overview', operation: 'dashboard' } as const;
+	const numbersOf = (person: string) => screenOf(caseWith({ ...overview, person })).metrics;
+	const own = ['ToConfirm', 'Held', 'Declined', 'PerRoom'];
+	expect(numbersOf('Office')).toEqual(['ToConfirm', 'OpenRepairs', 'Held', 'Declined', 'PerRoom']);
+	expect(numbersOf('Member')).toEqual(own);
+	const ofPorter = await Effect.runPromise(demoCases({ persons: justPorter, commands: false }));
+	expect(ofPorter[0]).toMatchObject({
+		case: overview,
+		description: { _tag: 'Refused', ...overview, reason: 'NotAllowed' }
+	});
+
+	const page = caseWith({ ...overview, person: 'Member' });
+	const without = { ...screenOf(page), metrics: own.slice(1) };
+	expect(foundIn(cases, planted(page, without))).toMatchObject([
+		{
+			at: ['Overview', 'Member', 'dashboard', null],
+			place: 'metric ToConfirm',
+			effects: ['closes']
+		}
+	]);
+});
+
 const planted = (one: Described, description: Description) =>
 	cases.map((each) => (each === one ? { case: one.case, description } : each));
 
@@ -94,6 +117,7 @@ test('every person has every screen of each resource in every state', () => {
 	expect(count('Rooms')).toBe(1 + 2 * 2 + 3 * (2 + 3 * 2));
 	expect(count('Repairs')).toBe(1 + 2 + 2 * (2 + 2 * 2));
 	expect(count('Locations')).toBe(1 + 2 + 2 * (2 + 2 * 2));
+	expect(count('Overview')).toBe(1);
 	const { clean, counts } = compare({ old: asJson(cases), new: asJson(cases.toReversed()) });
 	expect({ clean, counts }).toMatchObject({
 		clean: true,

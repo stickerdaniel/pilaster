@@ -17,12 +17,14 @@ import {
 	XIcon
 } from '#repo/components';
 import {
+	filterableIn,
 	listingOf,
 	PAGE_SIZES,
 	PageSize,
 	type Address,
 	type AnyResource,
-	type AvailableAlone
+	type AvailableAlone,
+	type Filtered
 } from '#repo/core/internal';
 import { changesAfter } from '../action/changes.ts';
 import { FocusIfLost } from '../focus.ts';
@@ -116,6 +118,26 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		if (!kit.mayOpen(props.person, 'list')) return undefined;
 		const { search, filters } = listingIn(props);
 		return { filtered: { search, filters } };
+	};
+
+	const referencesIn = (props: RowsProps) => {
+		const { filters } = kit.seenBy(props.person);
+		return Object.entries<unknown>(listingOf(resource, addressOf(props)).filters).filter(
+			([field]) => !filters.includes(field) && field !== props.within?.through
+		);
+	};
+
+	const namesIn = (props: RowsProps) => {
+		const [by = 'id'] = kit.seenBy(props.person).sorts;
+		return referencesIn(props).map(([field, value]) => ({
+			listing: {
+				search: '',
+				filters: { [field]: value } as Filtered<AnyResource>['filters'],
+				sort: { by, descending: false },
+				take: PageSize.literals[0]
+			},
+			cursor: null
+		}));
 	};
 
 	const pageAfter = (
@@ -231,6 +253,10 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				queryMany: queries.ReadPage,
 				args: ({ props, queries }) => neighboursOf(props, queries.page)
 			},
+			named: {
+				queryMany: queries.ReadPage,
+				args: ({ props }) => (kit.mayOpen(props.person, 'list') ? namesIn(props) : [])
+			},
 			total: {
 				query: queries.CountRecords,
 				args: ({ props }) => filteredIn(props)
@@ -268,7 +294,9 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 					),
 				PickedFilter: ({ field, value }) => $.run(patch({ [field]: value })),
 				ClearedFilters: () =>
-					$.run(patch(Object.fromEntries(resource.filters.map((field) => [field, undefined])))),
+					$.run(
+						patch(Object.fromEntries(filterableIn(resource).map((field) => [field, undefined])))
+					),
 				PickedSort: ({ sort }) => $.run(patch({ sort })),
 				PickedPageSize: ({ size }) =>
 					$.run(patch({ page_size: PageSize.literals.find((known) => known === size) })),
@@ -336,6 +364,14 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			);
 			const create = available && kit.createOffer(available);
 			const alone = available ? kit.aloneOffers(available) : [];
+			const references = referencesIn(h.props).map(([field, value], index) => {
+				const { title, text } = kit.field(field);
+				const named = h.queries.named[index]?.result;
+				const page = named && Option.getOrUndefined(AsyncResult.value(named));
+				const [row] = page?.entries ?? [];
+				const label = row && labelsOf(row)[field];
+				return { field, name: `${title}: ${page ? text({ value: value as never, label }) : ''}` };
+			});
 			const failed = AsyncResult.fail<unknown, Page<TableRow>>(refusal);
 			const mayCreate =
 				kit.mayCreate(person) &&
@@ -411,7 +447,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						expectedTotal: countIn(h.queries.expectedTotal),
 						lastCursor: AsyncResult.value(h.queries.lastPage),
 						filters:
-							filterable.length > 0 &&
+							(filterable.length > 0 || references.length > 0) &&
 							h.div.class('flex flex-wrap items-center gap-2').children(
 								filterable.map((field) =>
 									h.div
@@ -422,6 +458,20 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 												value: chosen.get(field) as never,
 												onPick: (value) => ListMessage.PickedFilter({ field, value })
 											})
+										)
+								),
+								references.map(({ field, name }) =>
+									Button(h, {
+										variant: 'outline',
+										size: 'default',
+										class: 'w-48 justify-between font-normal',
+										onPress: ListMessage.PickedFilter({ field, value: undefined })
+									})
+										.key(`only ${field}`)
+										.attrs({ title: name, 'aria-label': `Remove the filter ${name}` })
+										.children(
+											h.span.class('min-w-0 truncate').children(name),
+											Icon(h, XIcon, 'text-muted-foreground')
 										)
 								),
 								chosen.size > 0 &&

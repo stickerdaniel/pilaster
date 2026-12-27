@@ -15,6 +15,7 @@ test.each<[string, Partial<Admin.Address<typeof Loans>>, string]>([
 	['a choice', { state: 'returned' }, 'state=returned'],
 	['a number', { copies: 0 }, 'copies=0'],
 	['yes or no', { urgent: false }, 'urgent=false'],
+	['a reference', { itemId: 'saw 1' }, 'itemId=saw+1'],
 	['sort', { sort: 'fee.desc' }, 'sort=fee.desc'],
 	['page and cursor', { page: 3, cursor: '12:a b' }, 'page=3&cursor=12%3Aa+b'],
 	['page size', { page_size: 100 }, 'page_size=100']
@@ -37,6 +38,23 @@ test.each([
 	'note=x'
 ])('%s falls back to the default', (query) => {
 	expect(Admin.decodeAddress(Loans, query)).toEqual(usual);
+});
+
+test('an empty value is no filter', () => {
+	const Placed = Admin.Resource('Items', {
+		schema: Schema.Struct({
+			...Item.fields,
+			shelfId: Schema.NullOr(Schema.String).pipe(Admin.refersTo(() => Item)),
+			size: Schema.NullOr(Schema.Literals(['small', 'large']))
+		}),
+		right: MayEnter,
+		reads,
+		title: 'name',
+		filters: ['size']
+	});
+	const everything = Admin.decodeAddress(Placed, '');
+	expect(Admin.decodeAddress(Placed, 'shelfId=null&size=null')).toEqual(everything);
+	expect(Admin.decodeAddress(Placed, 'shelfId=a')).toEqual({ ...everything, shelfId: 'a' });
 });
 
 test('one broken value leaves the others alone', () => {
@@ -64,10 +82,13 @@ test('a list that nobody can sort opens and is sorted by its id', () => {
 });
 
 test('the source gets search, filters and sort apart', () => {
-	const address = Admin.decodeAddress(Loans, 'search=+saw+&state=open&sort=fee.desc&page=2');
+	const address = Admin.decodeAddress(
+		Loans,
+		'search=+saw+&state=open&itemId=7&sort=fee.desc&page=2'
+	);
 	expect(Admin.listingOf(Loans, address)).toEqual({
 		search: 'saw',
-		filters: { state: 'open' },
+		filters: { state: 'open', itemId: '7' },
 		sort: { by: 'fee', descending: true },
 		take: 25
 	});

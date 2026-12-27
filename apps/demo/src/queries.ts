@@ -27,7 +27,9 @@ const filter = {
 	search: Schema.String,
 	status: Schema.NullOr(BookingStatus),
 	time: Schema.optional(BookingTime),
-	roomId: Schema.optional(Schema.String)
+	roomId: Schema.optional(Schema.String),
+	personId: Schema.optional(Schema.String),
+	teamId: Schema.optional(Schema.String)
 };
 const sort = { sortBy: Schema.Literals(['start', 'end']), descending: Schema.Boolean };
 

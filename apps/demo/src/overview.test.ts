@@ -1,21 +1,22 @@
 import * as Effect from 'effect/Effect';
 import * as FetchHttpClient from 'effect/http/FetchHttpClient';
 import * as Layer from 'effect/Layer';
+import * as Result from 'effect/Result';
 import type * as Scope from 'effect/Scope';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { countedBy, Period, type Tally } from '#repo/core/internal';
+import { countedBy, Period } from '#repo/core/internal';
+import { RecordStore } from '#repo/source-domain';
+import { startPostgres } from '#repo/source-domain/testing/postgres';
 import { actAs } from './acting.ts';
-import type { Booking } from './booking.ts';
 import { bookings, BookingSource } from './bookings/reads.ts';
 import { DemoApi } from './demo.ts';
 import { generateFixtures } from './fixtures.ts';
 import { Declined, Held, Overview, PerRoom, ToConfirm } from './overview.ts';
+import { bookingsAround, NOON } from './testing/overview.ts';
 import { startDemo } from './testing/server.ts';
 
-const HOUR = 3_600_000;
-const DAY = 24 * HOUR;
-const NOON = Date.UTC(2027, 0, 4, 12);
 const { set } = Effect.runSync(generateFixtures(NOON, 1000));
+const { red, blue, BOOKINGS } = bookingsAround(set);
 vi.setConfig({ testTimeout: 60_000 });
 beforeEach(() => {
 	vi.useFakeTimers({ toFake: ['Date'] });
@@ -36,38 +37,6 @@ const sourceFor = Effect.fn(function* (url: string, person: string) {
 	const { total, tally } = yield* Effect.provide(bookings.Source, context);
 	return { total, tally: tally as NonNullable<typeof tally> };
 });
-
-type Named = Omit<Tally['parts'][number], 'count'>;
-const [red, blue, green] = set.rooms.map(({ id, name }) => ({ value: id, label: name })) as [
-	Named,
-	Named,
-	Named
-];
-const ending = (
-	days: number,
-	{ hours = 0, room = red, status = 'confirmed' as Booking['status'], personId = '6' } = {}
-) => {
-	const end = NOON + days * DAY + hours * HOUR;
-	return { roomId: String(room.value), start: end - HOUR, end, status, personId };
-};
-const BOOKINGS = [
-	ending(-30, { room: green }),
-	ending(-30, { hours: 1, personId: '9' }),
-	ending(-3, { room: blue }),
-	ending(0, { room: blue }),
-	ending(0, { hours: 1 }),
-	ending(-60, { room: green }),
-	ending(-60, { hours: 1 }),
-	ending(-1, { status: 'declined' }),
-	ending(-1, { room: green, status: 'requested' }),
-	ending(1, { status: 'requested' })
-]
-	.toSorted((a, b) => a.end - b.end)
-	.map((given, index): Booking => ({
-		...(set.bookings[index] as Booking),
-		...given,
-		revision: given.status === 'requested' ? 1 : 2
-	}));
 
 test('each number of the overview is the count of the list it leads to, in every period', () =>
 	run(
@@ -128,5 +97,44 @@ test('a member counts only their own bookings, now and before', () =>
 				parts: [{ ...red, count: 1 }]
 			});
 			expect(yield* tally(countedBy(ToConfirm, month))).toMatchObject({ count: 0 });
+		})
+	));
+
+test('Postgres gives the same numbers as memory, to each person over the records they may see', () =>
+	run(
+		Effect.gen(function* () {
+			const { store } = yield* Effect.flatMap(startPostgres, (server) => server.emptyDatabase);
+			const numbersFrom = Effect.fn(function* (from: Layer.Layer<RecordStore>) {
+				const { url, clientOf } = yield* startDemo({ ...set, bookings: BOOKINGS }, from);
+				const numbersOf = Effect.fn(function* (person: string) {
+					const { tally } = yield* sourceFor(url, person);
+					const { RepairTally } = yield* clientOf(person);
+					return {
+						bookings: yield* Effect.forEach(Period.literals, (period) =>
+							Effect.forEach([ToConfirm, Held, Declined, PerRoom], (metric) =>
+								tally(countedBy(metric, period))
+							)
+						),
+						repairs: yield* Effect.result(RepairTally({ search: '', filters: {}, by: 'roomId' }))
+					};
+				});
+				return {
+					office: yield* numbersOf('1'),
+					reception: yield* numbersOf('10'),
+					member: yield* numbersOf('9')
+				};
+			});
+			const memory = yield* numbersFrom(RecordStore.layerMemory);
+			expect(yield* numbersFrom(store)).toEqual(memory);
+			const { office, reception, member } = memory;
+			const repairsOf = ({ repairs }: typeof office) =>
+				Result.match(repairs, { onSuccess: ({ count }) => count, onFailure: ({ _tag }) => _tag });
+			const kept = set.repairs.filter(({ archived }) => !archived);
+			expect([office, reception, member].map(repairsOf)).toEqual([
+				kept.length,
+				kept.filter(({ internal }) => !internal).length,
+				'NotAllowed'
+			]);
+			expect(office.bookings).not.toEqual(member.bookings);
 		})
 	));

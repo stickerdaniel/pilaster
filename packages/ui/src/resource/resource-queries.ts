@@ -76,6 +76,15 @@ const timed = {
 	) => (AsyncResult.isSuccess(result) ? result.value?.readAgainIn : untilReachable(result))
 } as const;
 
+const live = {
+	staleTime: 0,
+	refetchInterval: (
+		result:
+			| AsyncResult.Success<unknown, { readonly _tag: string }>
+			| AsyncResult.Failure<unknown, { readonly _tag: string }>
+	) => (refusalIn(result) ? undefined : '5 seconds')
+} as const;
+
 const [SECOND, MINUTE, DAY] = [1000, 60_000, 24 * 3_600_000];
 
 const timeOf = (rows: ReadonlyArray<{ readonly available: object }>, latest = DAY) =>
@@ -106,7 +115,7 @@ const filteredFields = (resource: Admin.AnyResource) => ({
 	search: Schema.String,
 	filters: Schema.Struct(
 		Object.fromEntries(
-			[...new Set([...resource.filters, ...Admin.referencesIn(resource.schema)])].map((field) => [
+			Admin.filterableIn(resource).map((field) => [
 				field,
 				Schema.optional(Admin.filterSchemaOf(resource, field))
 			])
@@ -130,6 +139,7 @@ const Cursor = Schema.NullOr(Schema.String);
 const schemasOf = <R extends Admin.AnyResource>(resource: R) => {
 	const filtered = filteredFields(resource);
 	const row = rowFields(resource);
+	const counted = Schema.Struct({ ...filtered, by: Schema.NullOr(Schema.String) });
 	const alone = Admin.actionsOf(resource).filter(({ on }) => !on);
 	const commands = Admin.actionsOf(resource).map(({ command }) => command);
 	return {
@@ -139,6 +149,7 @@ const schemasOf = <R extends Admin.AnyResource>(resource: R) => {
 			sort: Schema.Struct({ by: Schema.String, descending: Schema.Boolean }),
 			take: Admin.PageSize
 		}) as unknown as Schema.Codec<Admin.Listing<R>, unknown>,
+		counted: counted as unknown as Schema.Codec<Admin.Counted<R>, unknown>,
 		row: Schema.Struct(row) as unknown as Schema.Codec<Admin.Row<R>, unknown>,
 		page: Schema.Struct({
 			entries: Schema.Array(Schema.Struct(row)),
@@ -207,8 +218,8 @@ const labelsOf = Effect.fn(function* (
 });
 
 const rowsOf = (resource: Admin.AnyResource): readonly Query.Target[] => {
-	const { ReadPage, CountRecords, FindLastPage } = queriesOf(resource);
-	return [ReadPage, CountRecords, FindLastPage];
+	const { ReadPage, CountRecords, FindLastPage, TallyRecords } = queriesOf(resource);
+	return [ReadPage, CountRecords, FindLastPage, TallyRecords];
 };
 
 export interface Asks<R extends Admin.AnyResource, Name extends string> {
@@ -224,7 +235,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 	Source: ReturnType<typeof Admin.sourceServiceOf<R>>
 ) => {
 	const name = resource.resourceName as R['resourceName'];
-	const { filtered, listing, row, page, found, available, record, reply, rejection } =
+	const { filtered, listing, counted, row, page, found, available, record, reply, rejection } =
 		schemasOf(resource);
 
 	const ReadPage = Query.Service<Asks<R, 'ReadPage'>>()(`${name}/ReadPage`, {
@@ -250,6 +261,13 @@ const buildQueries = <R extends Admin.AnyResource>(
 		success: Cursor,
 		error: failureSchema(resource, 'lastPage'),
 		...fresh
+	});
+
+	const TallyRecords = Query.Service<Asks<R, 'TallyRecords'>>()(`${name}/TallyRecords`, {
+		args: { counted },
+		success: Schema.Struct({ ...Admin.Tally.fields, counted }),
+		error: failureSchema(resource, 'tally'),
+		...live
 	});
 
 	const ReadRecord = Query.Service<Asks<R, 'ReadRecord'>>()(`${name}/ReadRecord`, {
@@ -364,6 +382,11 @@ const buildQueries = <R extends Admin.AnyResource>(
 					)
 				),
 				FindLastPage.toLayer(({ listing }) => whileSignedIn(source.lastPage(listing))),
+				TallyRecords.toLayer(({ counted }) =>
+					source.tally
+						? Effect.map(whileSignedIn(source.tally(counted)), (tally) => ({ ...tally, counted }))
+						: Effect.die(new Error(`The source of ${name} has no tally`))
+				),
 				ReadRecord.toLayer(({ id }) =>
 					Effect.flatMap(
 						read(id),
@@ -430,6 +453,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 		ReadPage,
 		CountRecords,
 		FindLastPage,
+		TallyRecords,
 		ReadRecord,
 		ReadAvailable,
 		RunAction,
@@ -460,6 +484,7 @@ const ASKED = [
 	'ReadPage',
 	'CountRecords',
 	'FindLastPage',
+	'TallyRecords',
 	'ReadRecord',
 	'ReadAvailable',
 	'RunAction'
