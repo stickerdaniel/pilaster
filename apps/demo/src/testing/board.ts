@@ -532,7 +532,15 @@ export const buildBoard = Effect.gen(function* () {
 		).pipe(Layer.provide(board.layer), Layer.provide(asCaller)),
 		person: personWith,
 		holds,
-		account: ({ name }) => ({ name, detail: '' })
+		account: ({ name }) => ({
+			name,
+			detail: 'Museum',
+			links: [
+				{ title: 'Exhibits', href: '/exhibits' },
+				{ title: 'Museum shop', href: 'https://shop.example/' }
+			]
+		}),
+		footer: 'Board 2.3'
 	});
 	return {
 		client,

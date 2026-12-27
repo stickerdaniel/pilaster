@@ -35,6 +35,7 @@ interface PagesOptions<P extends AnyPanel, T extends FieldTypes, Person, RIn> {
 	readonly person: (id: string) => Person;
 	readonly holds: (person: Person) => (right: Right) => boolean;
 	readonly account: (person: Person) => Account;
+	readonly footer?: string;
 }
 
 type Views<P extends AnyPanel> = [P['pages'][number]] extends [never]
@@ -52,6 +53,7 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 		person,
 		holds,
 		account,
+		footer,
 		views
 	}: PagesOptions<P, T, Person, RIn> & Views<P>
 ) => {
@@ -105,7 +107,7 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 		return ownPageOf(setup, page, own);
 	});
 	const App = appOf(
-		{ title, account: (id) => account(person(id)) },
+		{ title, account: (id) => account(person(id)), footer },
 		anyRoutes,
 		desks,
 		{ boards, page: once(() => dashboardPageOf(setup, boards)) },

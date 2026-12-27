@@ -3,6 +3,9 @@ import type * as Scope from 'effect/Scope';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { expect, test } from 'vitest';
+import { personWith } from './ChoosePerson.ts';
+import type { Person } from './directory.ts';
+import { button } from './testing/app.ts';
 import { openStreet } from './testing/street.ts';
 
 const OFFICE = '1';
@@ -37,6 +40,38 @@ test('the menu shows the lists of a group under its name, for each person only t
 			const { session: reception } = yield* openStreet(RECEPTION);
 			yield* reception.answered;
 			expect(linksIn(reception, GROUP)).toEqual(['Trees']);
+		})
+	));
+
+test('each person has their own links under their name, and a link without an address is left out', () =>
+	run(
+		Effect.gen(function* () {
+			const linksOf = (id: string) =>
+				id === OFFICE
+					? [
+							{ title: 'Trees', href: '/trees' },
+							{ title: 'Town hall', href: 'https://town.example/' },
+							{ title: 'Unsafe', href: 'javascript:alert(1)' },
+							{ title: 'Lost', href: 'town' }
+						]
+					: [];
+			const account = ({ id, name }: Person) => ({
+				name,
+				detail: '',
+				links: linksOf(id)
+			});
+			const { session: office } = yield* openStreet(OFFICE, 'long', account);
+			yield* office.answered;
+			yield* office.click(button(personWith(OFFICE).name));
+			const items = office.root.all(HtmlLocator.role('menuitem'));
+			expect(items.map(Locator.textOf)).toEqual([
+				'Trees',
+				'Town hall (opens in a new tab)',
+				'Sign out'
+			]);
+			const { session: reception } = yield* openStreet(RECEPTION, 'long', account);
+			yield* reception.answered;
+			yield* reception.expect(HtmlLocator.role('link', { name: 'Sign out' })).toExist();
 		})
 	));
 
