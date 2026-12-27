@@ -4,10 +4,12 @@ import * as Schema from 'effect/Schema';
 import { Command, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import {
+	AccountMenu,
 	Avatar,
 	Button,
 	ChevronRightIcon,
 	cn,
+	Destination,
 	Icon,
 	LogOutIcon,
 	PanelLeftIcon,
@@ -31,7 +33,8 @@ const Account = Schema.Struct({
 	name: Schema.String,
 	detail: Schema.String,
 	initials: Schema.String,
-	signOut: Schema.String
+	signOut: Schema.String,
+	links: Schema.Array(Schema.Struct({ title: Schema.String, ...Destination.fields }))
 });
 const Crumb = Schema.Struct({
 	label: Schema.String,
@@ -79,7 +82,8 @@ export const Shell = Html.component({
 		covered: Schema.Boolean,
 		sidebar: Schema.Boolean,
 		links: Schema.Array(Link),
-		account: Account
+		account: Account,
+		footer: Schema.UndefinedOr(Schema.String)
 	}),
 	model: Schema.Struct({ sidebar: Schema.Boolean, sheet: Schema.Boolean }),
 	message: ShellMessage,
@@ -109,7 +113,17 @@ export const Shell = Html.component({
 					)
 			);
 		const groups = Map.groupBy(h.props.links, ({ group }) => group);
-		const menu = () => [
+		const { name, detail, initials, signOut, links } = h.props.account;
+		const person = () => [
+			Avatar(h, { fallback: initials }),
+			h.span
+				.class('grid min-w-0 flex-1 text-sm leading-tight')
+				.children(
+					h.span.class('truncate font-medium').attr('title', name).children(name),
+					h.span.class('truncate text-xs text-muted-foreground').children(detail)
+				)
+		];
+		const menu = (side: 'right' | 'top') => () => [
 			h.a
 				.class(
 					'm-2 flex h-9 items-center gap-2 rounded-md px-1.75 text-base font-semibold outline-hidden focus-visible:ring-2 focus-visible:ring-sidebar-ring'
@@ -133,25 +147,26 @@ export const Shell = Html.component({
 						)
 					)
 				),
-			h.div.class('flex items-center gap-2 p-2').children(
-				Avatar(h, { fallback: h.props.account.initials }),
-				h.div
-					.class('grid min-w-0 flex-1 text-sm leading-tight')
-					.children(
-						h.span
-							.class('truncate font-medium')
-							.attr('title', h.props.account.name)
-							.children(h.props.account.name),
-						h.span.class('truncate text-xs text-muted-foreground').children(h.props.account.detail)
+			links.length > 0
+				? AccountMenu(h, {
+						props: { side, links, signOut },
+						slots: { person: person() },
+						onEmit: { Left: () => ShellMessage.RequestedCloseSheet() }
+					})
+				: h.div.class('flex items-center gap-2 p-2').children(
+						person(),
+						h.a
+							.class(
+								'flex size-8 shrink-0 items-center justify-center rounded-md outline-hidden hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring'
+							)
+							.attrs({ href: signOut, 'aria-label': 'Sign out', title: 'Sign out' })
+							.on('click', ShellMessage.RequestedCloseSheet())
+							.children(Icon(h, LogOutIcon, 'size-4'))
 					),
-				h.a
-					.class(
-						'flex size-8 shrink-0 items-center justify-center rounded-md outline-hidden hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring'
-					)
-					.attrs({ href: h.props.account.signOut, 'aria-label': 'Sign out', title: 'Sign out' })
-					.on('click', ShellMessage.RequestedCloseSheet())
-					.children(Icon(h, LogOutIcon, 'size-4'))
-			)
+			h.props.footer &&
+				h.p
+					.class('px-2 pt-1.5 pb-1 text-xs text-pretty text-muted-foreground')
+					.children(h.props.footer)
 		];
 		return Sheet(h, {
 			props: { open: sheet },
@@ -172,10 +187,10 @@ export const Shell = Html.component({
 								)
 							)
 							.attrs({ id: 'sidebar', inert: sidebar ? undefined : '' })
-							.children(menu()),
+							.children(menu('right')()),
 						SheetContent(h, parts, {
 							class: 'w-72 bg-sidebar p-2 text-sidebar-foreground md:hidden',
-							children: menu
+							children: menu('top')
 						}).attr('aria-label', 'Sidebar'),
 						h.main
 							.class(

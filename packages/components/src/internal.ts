@@ -1,3 +1,4 @@
+export { AccountMenu } from './account-menu.ts';
 export { Anchor, anchorLabel, Destination } from './anchor.ts';
 export { ClippedText, RevealClippedText } from './clipped-text.ts';
 export { CopyButton } from './copy-button.ts';

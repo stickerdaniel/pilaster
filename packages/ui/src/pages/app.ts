@@ -6,7 +6,7 @@ import * as Stream from 'effect/Stream';
 import { Command, Head, Router, Subscription, UiSchema } from 'effect/ui';
 import { Html, HtmlHead } from 'effect/ui/html';
 import { Toaster, ToastProvider } from '#repo/components/internal';
-import type { AnyAction } from '#repo/core/internal';
+import { linksOf, type AnyAction } from '#repo/core/internal';
 import { initialsOf } from '#repo/fields/internal';
 import { changesAfter } from '../action/changes.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
@@ -28,6 +28,7 @@ import { surfaces } from './surfaces.ts';
 export interface Account {
 	readonly name: string;
 	readonly detail: string;
+	readonly links?: ReadonlyArray<{ readonly title: string; readonly href: string }>;
 }
 
 const Asked = Schema.Struct({
@@ -49,7 +50,15 @@ const RecordRead = Schema.Struct({
 const closed = (asked: typeof Asked.Type | null) => asked && { ...asked, open: false };
 
 export const appOf = (
-	{ title, account }: { readonly title: string; readonly account: (person: string) => Account },
+	{
+		title,
+		account,
+		footer
+	}: {
+		readonly title: string;
+		readonly account: (person: string) => Account;
+		readonly footer: string | undefined;
+	},
 	routes: AnyRoutes,
 	desks: ReadonlyMap<string, Desk>,
 	{
@@ -487,7 +496,7 @@ export const appOf = (
 			const formPage = editing ? paged(formKit, formAction) : undefined;
 			const askedKit = asked?.open ? kitOf(asked.resource) : undefined;
 			const actionPage = paged(askedKit, askedKit?.actionNamed(asked?.action ?? ''));
-			const { name, detail } = account(person);
+			const { name, detail, links = [] } = account(person);
 			const listed = listsOn(page, person);
 			const isDocked = (resource: string) => docks && resource === spot.resource;
 
@@ -566,7 +575,14 @@ export const appOf = (
 						covered: (formPage ?? actionPage) !== undefined,
 						sidebar,
 						links: menu(page, person),
-						account: { name, detail, initials: initialsOf(name), signOut }
+						account: {
+							name,
+							detail,
+							initials: initialsOf(name),
+							signOut,
+							links: linksOf({ links })
+						},
+						footer
 					},
 					slots: {
 						content: [

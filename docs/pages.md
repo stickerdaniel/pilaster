@@ -77,3 +77,20 @@ A person without the right has no entry in the menu, and the address says that t
 ## Keep a list out of the menu
 
 `inMenu: false` on a [resource](resources.md) takes its list out of the menu. The list keeps its address, and links to its records still work. Use it for records that a person only opens from another record, such as the lines of an order.
+
+## Links under the name, and a line at the foot
+
+`account` of `pagesOf` says what stands beside the initials of the signed-in person. With `links`, the name opens a menu with these links and "Sign out". `footer` is a line of text under the name, such as the version.
+
+```ts account.ts
+export const account = ({ name }: { readonly name: string }) => ({
+	name,
+	detail: 'Shop',
+	links: [
+		{ title: 'Delivery times', href: '/delivery' },
+		{ title: 'Shop front', href: 'https://shop.example/' }
+	]
+});
+```
+
+`pagesOf` takes it as `account`, with `footer: 'Shop 4.2'` beside it. `links` can differ from person to person. An address starts with `https:`, `http:`, `mailto:` or a slash, and a link with another address is left out.

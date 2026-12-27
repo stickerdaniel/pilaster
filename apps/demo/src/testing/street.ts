@@ -7,6 +7,7 @@ import { fieldTypes } from '#repo/fields';
 import { pagesOf, queriesOf } from '#repo/ui';
 import { holds, MayChangeRooms, MayOpenRooms } from '../acting.ts';
 import { personWith } from '../ChoosePerson.ts';
+import type { Person } from '../directory.ts';
 import { visit } from './app.ts';
 
 const Street = Schema.Struct({ id: Schema.String, name: Schema.String });
@@ -92,7 +93,17 @@ export const sourceOf = <A extends { readonly id: string }>(
 	};
 };
 
-export const openStreet = (person: string, streetOfOak = 'long') =>
+type AccountOf = (person: Person) => {
+	readonly name: string;
+	readonly detail: string;
+	readonly links?: ReadonlyArray<{ readonly title: string; readonly href: string }>;
+};
+
+export const openStreet = (
+	person: string,
+	streetOfOak = 'long',
+	account: AccountOf = ({ name }) => ({ name, detail: '' })
+) =>
 	Effect.gen(function* () {
 		const asked: string[] = [];
 		const on = (name: string, streetId = 'long') => [{ id: name.toLowerCase(), name, streetId }];
@@ -110,7 +121,7 @@ export const openStreet = (person: string, streetOfOak = 'long') =>
 			),
 			person: personWith,
 			holds,
-			account: ({ name }) => ({ name, detail: '' })
+			account
 		});
 		return { asked, session: yield* visit('', { url: '/streets/long', person, views }) };
 	});

@@ -13,8 +13,11 @@ const MenuMessage = UiSchema.TaggedEnum({
 	Chose: { value: Schema.String }
 });
 
-const ITEM =
+export const MENU_ITEM =
 	'flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm whitespace-nowrap outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground';
+export const MENU_POPUP =
+	'min-w-32 rounded-md bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden transition-opacity duration-100 data-ending-style:opacity-0 data-starting-style:opacity-0';
+export const MENU_POSITIONER = 'z-50 overflow-visible border-0 bg-transparent p-0 outline-hidden';
 
 const MenuEvents = UiSchema.TaggedEnum({ Picked: { value: Schema.String } });
 
@@ -77,54 +80,46 @@ export const DropdownMenu = Html.component({
 					})
 						.attr('aria-label', h.props.label)
 						.children(Icon(h, EllipsisVerticalIcon)),
-					menu
-						.positioner(
-							h.div.class('z-50 overflow-visible border-0 bg-transparent p-0 outline-hidden')
-						)
-						.children(
-							menu
-								.popup(
-									h.div.class(
-										'min-w-32 rounded-md bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden transition-opacity duration-100 data-ending-style:opacity-0 data-starting-style:opacity-0'
-									)
+					menu.positioner(h.div.class(MENU_POSITIONER)).children(
+						menu
+							.popup(h.div.class(MENU_POPUP))
+							.attr('data-slot', 'dropdown-menu-content')
+							.children(
+								h.props.items.map(({ value, label, danger, note, link }) =>
+									link
+										? menu
+												.linkItem({
+													element: Anchor(h, link).class(MENU_ITEM),
+													value,
+													closeOnClick: true
+												})
+												.children(anchorLabel(h, label, link))
+										: menu
+												.item({
+													element: h.div.class(
+														cn(
+															MENU_ITEM,
+															'data-[variant=destructive]:text-destructive-text data-[variant=destructive]:data-highlighted:bg-destructive/10 dark:data-[variant=destructive]:data-highlighted:bg-destructive/20',
+															note !== undefined &&
+																'max-w-64 flex-col items-start gap-0.5 whitespace-normal'
+														)
+													),
+													value
+												})
+												.attr('data-variant', danger ? 'destructive' : 'default')
+												.children(
+													note === undefined
+														? label
+														: [
+																h.span.class('opacity-50').children(label),
+																h.span
+																	.class('text-xs text-pretty text-muted-foreground')
+																	.children(note)
+															]
+												)
 								)
-								.attr('data-slot', 'dropdown-menu-content')
-								.children(
-									h.props.items.map(({ value, label, danger, note, link }) =>
-										link
-											? menu
-													.linkItem({
-														element: Anchor(h, link).class(ITEM),
-														value,
-														closeOnClick: true
-													})
-													.children(anchorLabel(h, label, link))
-											: menu
-													.item({
-														element: h.div.class(
-															cn(
-																ITEM,
-																'data-[variant=destructive]:text-destructive-text data-[variant=destructive]:data-highlighted:bg-destructive/10 dark:data-[variant=destructive]:data-highlighted:bg-destructive/20',
-																note !== undefined &&
-																	'max-w-64 flex-col items-start gap-0.5 whitespace-normal'
-															)
-														),
-														value
-													})
-													.attr('data-variant', danger ? 'destructive' : 'default')
-													.children(
-														note === undefined
-															? label
-															: [
-																	h.span.class('opacity-50').children(label),
-																	h.span
-																		.class('text-xs text-pretty text-muted-foreground')
-																		.children(note)
-																]
-													)
-									)
-								)
-						)
+							)
+					)
 				)
 		})
 });
