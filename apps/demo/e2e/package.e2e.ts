@@ -53,9 +53,11 @@ test('a project of its own installs the package, checks its types and those of t
 		expect(pictures.filter((source) => !source?.startsWith(RAW))).toEqual([]);
 		const manifest = JSON.parse(await readFile(join(shop, 'package.json'), 'utf8'));
 		manifest.dependencies[PRODUCT_NAME] = `file:${file}`;
-		manifest.dependencies['@effect/sql-pg'] = manifest.dependencies.effect;
-		for (const name of ['alchemy', '@alchemy.run/docker', '@alchemy.run/effect-cluster'])
-			manifest.dependencies[name] = manifest.dependencies['@alchemy.run/domain'];
+		const storage = await readFile(join(DOCS, 'storage.md'), 'utf8');
+		const [, packages = ''] = /^bun add (.+)$/m.exec(storage) ?? [];
+		for (const [, name = '', version] of packages.matchAll(/(\S+)@(\S+)/g))
+			manifest.dependencies[name] = version;
+		const [deploy = ''] = /^bunx alchemy deploy .+$/m.exec(storage) ?? [];
 		await writeFile(join(shop, 'package.json'), JSON.stringify(manifest));
 		await copyDocs(join(shop, 'src'));
 		const records = join(shop, 'src/shop.ts');
@@ -73,7 +75,8 @@ test('a project of its own installs the package, checks its types and those of t
 		const found = await Promise.all([
 			mistakes('--skipLibCheck', 'false'),
 			mistakes('--declaration'),
-			run('bunx', ['vite', 'build'], { cwd: shop })
+			run('bunx', ['vite', 'build'], { cwd: shop }),
+			run('bash', ['-c', `${deploy} --help`], { cwd: shop })
 		]);
 		expect(found.slice(0, 2)).toEqual([[], []]);
 		const [api, web] = [await freePort(), await freePort()];
