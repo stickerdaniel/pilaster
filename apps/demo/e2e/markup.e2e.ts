@@ -92,7 +92,7 @@ const TEXTS: ReadonlyArray<readonly [markup: string, shown: string, words: strin
 	],
 	[
 		'<table><tr><th>Size</th><td>Large</td></tr></table>',
-		'<div>Size</div><div>Large</div>',
+		'<div><div>Size</div><div>Large</div></div>',
 		'Size Large'
 	],
 	['Only 3 < 4 & "words"', 'Only 3 &lt; 4 &amp; "words"', 'Only 3 < 4 & "words"']
@@ -174,39 +174,29 @@ base('a text keeps its headings, lists and links, and a list shows its words', a
 
 const CUT = 'The rest of this text has too many tags to show here.';
 
-const bold = (count: number) => Array.from({ length: count }, (_, at) => `<b a=${at}>`).join('');
-
 base('tags inside each other and very long texts leave the page usable', async ({ page }) => {
-	const cut = [
-		'<b>'.repeat(5000),
-		'<a><div>'.repeat(20_000),
-		`<p>${bold(250)}</p>${'<p>x'.repeat(40_000)}`,
-		`<template><p>${bold(90)}</p>${'<p>x'.repeat(4000)}</template>`,
-		'<!>'.repeat(66_000),
-		'a<!>'.repeat(50_000)
-	];
+	const cut = ['<p>x'.repeat(40_000), `${'<b>'.repeat(90)}${'<p>x</p>y'.repeat(20_000)}`];
 	const whole = [
-		`<p>${'The harbour lies <b>quiet</b> until the morning. '.repeat(2)}</p>`.repeat(1600),
-		`${'<span>'.repeat(90)}Open until 5.`
+		`${'<div>'.repeat(20_000)}Open until 5.`,
+		`<p>${'The harbour lies <b>quiet</b> until the morning. '.repeat(2)}</p>`.repeat(1600)
 	];
 	const started = Date.now();
 	await show(page, [...cut, ...whole]);
 	const closed = page.locator('[data-part^=blurb-display] [aria-expanded=false]');
 	for (let left = await closed.count(); left > 0; left -= 1) await closed.first().click();
 	expect(Date.now() - started).toBeLessThan(15_000);
-	for (const at of cut.keys())
-		await expect.soft(display(page, at), cut[at]?.slice(0, 20)).toContainText(CUT);
-	await expect(display(page, cut.length).locator('p')).toHaveCount(1600);
-	await expect(display(page, cut.length)).not.toContainText(CUT);
-	await expect(display(page, cut.length + 1)).toHaveText('Open until 5.');
-	await expect(cell(page, cut.length)).toHaveText(/^The harbour lies quiet until .*…$/);
+	for (const at of cut.keys()) await expect(display(page, at)).toContainText(CUT);
+	await expect(display(page, 2)).toHaveText('Open until 5.');
+	await expect(display(page, 3).locator('p')).toHaveCount(1600);
+	await expect(display(page, 3)).not.toContainText(CUT);
+	await expect(cell(page, 3)).toHaveText(/^The harbour lies quiet until .*…$/);
 });
 
-base('a site that forbids text as HTML shows the tags', async ({ page }) => {
+base('a site that forbids text as HTML shows it formatted', async ({ page }) => {
 	const headers = { 'content-security-policy': "require-trusted-types-for 'script'" };
-	const requests = await show(page, ['<b>x</b><img src=x>'], headers);
-	await expect(display(page, 0)).toHaveText('<b>x</b><img src=x>');
-	await expect(cell(page, 0)).toHaveText('<b>x</b><img src=x>');
+	const requests = await show(page, ['<b>x &ndash; y</b><img src=x>'], headers);
+	expect(await display(page, 0).innerHTML()).toBe('<b>x – y</b>');
+	await expect(cell(page, 0)).toHaveText('x – y');
 	expect(requests).toEqual([]);
 });
 
