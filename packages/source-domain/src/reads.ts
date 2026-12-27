@@ -88,15 +88,16 @@ const filtersOf = (
 	{ fields }: RecordSchema,
 	filterAs: AnyResource['filterAs'],
 	filters: readonly string[]
-) =>
-	Schema.Struct(
-		Object.fromEntries(
-			filters.map((field) => [
-				field,
-				Schema.optional(Schema.NullOr(filterAs[field] ?? fields[field] ?? Schema.Never))
-			])
-		)
+) => {
+	const known = Object.fromEntries(
+		filters.map((field) => [
+			field,
+			Schema.optional(Schema.NullOr(filterAs[field] ?? fields[field] ?? Schema.Never))
+		])
 	);
+	const unknown = Schema.String.check(Schema.makeFilter((name) => !Object.hasOwn(known, name)));
+	return Schema.StructWithRest(Schema.Struct(known), [Schema.Record(unknown, Schema.Never)]);
+};
 
 export const queriesOf = <
 	R extends AnyResource,
