@@ -1,11 +1,8 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Schema from 'effect/Schema';
 import * as Admin from 'admin-panel';
-import { recordsOf } from 'admin-panel/domain';
-import { CurrentPerson, SignedIn } from './session.ts';
-
-export const holds = () => () => true;
-const Records = recordsOf({ session: SignedIn, person: CurrentPerson, holds });
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
 
 const Product = Schema.Struct({
 	id: Schema.String,
