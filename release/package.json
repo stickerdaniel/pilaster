@@ -15,7 +15,10 @@
 		"./ui": "./dist/ui/src/index.js",
 		"./ui/theme.css": "./dist/ui/src/theme.css",
 		"./domain": "./dist/source-domain/src/index.js",
-		"./domain/postgres": "./dist/source-domain/src/postgres.js"
+		"./domain/postgres": "./dist/source-domain/src/postgres.js",
+		"./internal/*": {
+			"types": "./dist/*.d.ts"
+		}
 	},
 	"imports": {
 		"#repo/*/internal": "./dist/*/src/internal.js",

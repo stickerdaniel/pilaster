@@ -1,6 +1,6 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { appendFile, cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,7 +10,21 @@ import { PRODUCT_NAME } from '#repo/core/internal';
 import { pack } from '../../../release/pack.ts';
 
 const EXAMPLE = join(import.meta.dirname, '../../../examples/shop');
+const DOCS = join(import.meta.dirname, '../../../docs');
 const run = promisify(execFile);
+
+const copyDocs = async (src: string) => {
+	const example = ['session.ts', 'records.ts', 'shop.ts'];
+	for (const page of await readdir(DOCS)) {
+		const text = await readFile(join(DOCS, page), 'utf8');
+		const blocks = [...text.matchAll(/^```ts (?!src\/)(\S+)\n(.*?)^```$/gms)];
+		const files = new Set(blocks.map(([, file = '']) => file));
+		const folder = join(src, page.replace('.md', ''));
+		for (const file of example)
+			if (blocks.length > 0 && !files.has(file)) await cp(join(src, file), join(folder, file));
+		for (const [, file = '', code = ''] of blocks) await appendFile(join(folder, file), code);
+	}
+};
 
 const freePort = async () => {
 	const server = createServer().listen(0, '127.0.0.1');
@@ -20,7 +34,7 @@ const freePort = async () => {
 	return port;
 };
 
-test('a project of its own installs the package, checks its types, builds and saves a record', async ({
+test('a project of its own installs the package, checks its types and those of the docs, builds and saves a record', async ({
 	page
 }) => {
 	test.setTimeout(120_000);
@@ -34,18 +48,24 @@ test('a project of its own installs the package, checks its types, builds and sa
 		]);
 		const manifest = JSON.parse(await readFile(join(shop, 'package.json'), 'utf8'));
 		manifest.dependencies[PRODUCT_NAME] = `file:${file}`;
+		manifest.dependencies['@effect/sql-pg'] = manifest.dependencies.effect;
 		await writeFile(join(shop, 'package.json'), JSON.stringify(manifest));
+		await copyDocs(join(shop, 'src'));
 		await run('bun', ['install'], { cwd: shop });
-		const [types] = await Promise.all([
-			run('bunx', ['tsc', '--skipLibCheck', 'false'], { cwd: shop }).catch(
-				({ stdout }: { readonly stdout: string }) => ({ stdout })
-			),
+		const mistakes = (...options: readonly string[]) =>
+			run('bunx', ['tsc', '--pretty', 'false', ...options], { cwd: shop }).then(
+				() => [],
+				({ stdout }: { readonly stdout: string }) =>
+					stdout
+						.split('\n')
+						.filter((line) => line.startsWith('src/') || line.includes(`/${PRODUCT_NAME}/dist/`))
+			);
+		const found = await Promise.all([
+			mistakes('--skipLibCheck', 'false'),
+			mistakes('--declaration'),
 			run('bunx', ['vite', 'build'], { cwd: shop })
 		]);
-		const wrong = types.stdout
-			.split('\n')
-			.filter((line) => line.startsWith('src/') || line.includes(`/${PRODUCT_NAME}/dist/`));
-		expect(wrong).toEqual([]);
+		expect(found.slice(0, 2)).toEqual([[], []]);
 		const [api, web] = [await freePort(), await freePort()];
 		const env = { ...process.env, PORT: String(api) };
 		for (const command of [

@@ -17,7 +17,7 @@ What version 0.1 does not have, and what to do instead.
 
 ## In the code
 
-- `declaration: true` in `tsconfig.json` needs a name for each exported type. Export the classes of your rights and your schemas.
 - All tabs share one sign-in. A sign-out in one tab closes the page in the others, and what the person typed there without a save is gone.
 - The form for email and password has no link for a forgotten password. Give `mountAdmin` a component of your own for more.
 - The versions of Effect and Domain are fixed while Domain is in beta. An update of the admin names the versions it needs.
+- TypeScript cannot write the type files of a model with ten resources or more, and stops with TS7056. Leave `declaration` off in the project of the admin.
