@@ -45,11 +45,13 @@ export const message = <Msg>(
 	h: Html.H<Msg>,
 	heading: Renderer.Ref<HTMLHeadingElement>,
 	title: string,
-	text: string
+	text: string,
+	ways?: View.Content<Msg>
 ): View.Content<Msg> =>
 	h.div
 		.class(PAGE)
 		.children(
 			h.h1.ref(heading).class(HEADING).attr('tabindex', '-1').children(title),
+			ways,
 			h.p.class('text-pretty text-muted-foreground').children(text)
 		);

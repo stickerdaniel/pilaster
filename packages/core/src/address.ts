@@ -68,6 +68,13 @@ export interface Listing<R extends AnyResource> extends Filtered<R> {
 const defaulted = <S extends Schema.Constraint>(schema: S, value: S['Encoded']) =>
 	Schema.withDecodingDefaultKey<S>(Effect.succeed(value))(schema);
 
+const isGiven = Schema.refine((value: unknown): value is NonNullable<unknown> => value !== null);
+
+const givenOf = (resource: AnyResource, field: string) => {
+	const schema = filterSchemaOf(resource, field);
+	return field in resource.filterAs ? schema : isGiven(schema);
+};
+
 export const addressFields = <R extends AnyResource>(
 	resource: R,
 	sizes: readonly PageSize[] = PAGE_SIZES
@@ -77,10 +84,7 @@ export const addressFields = <R extends AnyResource>(
 	return {
 		search: defaulted(search.length > 0 ? Schema.String : Schema.Literal(''), ''),
 		...Object.fromEntries(
-			filterableIn(resource).map((field) => [
-				field,
-				Schema.optional(filterSchemaOf(resource, field))
-			])
+			filterableIn(resource).map((field) => [field, Schema.optional(givenOf(resource, field))])
 		),
 		sort: defaulted(Schema.Literals(orders), orders[0] ?? ''),
 		page: defaulted(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)), 1),
@@ -93,12 +97,7 @@ const codecsOf = (resource: AnyResource) =>
 	Object.entries<Schema.Constraint>(addressFields(resource)).map(([key, field]) => {
 		const struct = Schema.Struct({ [key]: field });
 		const codec = Schema.toCodecStringTree(struct) as unknown as Schema.Codec<object, unknown>;
-		const decode = (query: object) =>
-			Option.filter(
-				Schema.decodeUnknownOption(codec)(query),
-				(found) => !Object.values(found).includes(null)
-			);
-		return { key, decode, encode: Schema.encodeSync(codec) };
+		return { key, decode: Schema.decodeUnknownOption(codec), encode: Schema.encodeSync(codec) };
 	});
 
 export const decodeAddress = <R extends AnyResource>(resource: R, query: string): Address<R> => {

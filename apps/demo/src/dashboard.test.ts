@@ -465,6 +465,26 @@ test('a tab leaves when the server takes the right to its numbers away', () =>
 		})
 	));
 
+test('without the right to the first dashboard, its page leads to the others', () =>
+	run(
+		Effect.gen(function* () {
+			const denial = Locator.text('You do not have the right to see these numbers.');
+			const { url, makeMember } = yield* startDemo(few);
+			const views = panelWith(boardOf('Waiting', [OpenRepairs]), boardOf('Overview', [Held]));
+			const session = yield* opens(url, { views });
+			yield* makeMember(OFFICE);
+			yield* session.wait('5 seconds');
+			yield* session.answered;
+			yield* session.expect(denial).toExist();
+			const tab = Locator.inside(area('Dashboards'), HtmlLocator.role('link'));
+			expect(textsIn(session, tab)).toEqual(['Overview']);
+			yield* session.follow(hrefOf(session, tab) ?? '');
+			yield* session.answered;
+			yield* session.expect(denial).toBeAbsent();
+			expect(session.history.current().url).toBe('/overview');
+		})
+	));
+
 test('the help of a metric opens at a press', () =>
 	run(
 		Effect.gen(function* () {

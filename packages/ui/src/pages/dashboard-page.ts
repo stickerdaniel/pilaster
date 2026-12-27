@@ -138,9 +138,50 @@ export const dashboardPageOf = ({ bound, routes }: Setup, boards: readonly Board
 				const seen = metrics.filter((metric) => refusalIn(resultOf(board, metric)) !== 'Denied');
 				return seen.length > 0 ? [{ board, metrics: seen }] : [];
 			});
+			const asked = h.props.route.search['period'];
+
+			const countOf = ({ board, metrics }: (typeof shown)[number]) => {
+				const counts = metrics.map((metric) =>
+					Option.map(AsyncResult.value(resultOf(board, metric)), ({ count }) => count)
+				);
+				return Option.map(Option.all(counts), (all) => all.reduce((sum, count) => sum + count, 0));
+			};
+
+			const tab = (each: (typeof shown)[number]) => {
+				const { board, metrics } = each;
+				const search = hasPeriod(metrics) && isPeriod(asked) && board.periods.includes(asked);
+				return h.a
+					.key(board.tag)
+					.class(
+						'flex shrink-0 gap-1.5 rounded-t-sm px-2 pt-1 pb-2.5 font-medium text-foreground/60 outline-hidden hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset aria-[current=page]:text-foreground aria-[current=page]:shadow-[inset_0_-2px_0_var(--foreground)]'
+					)
+					.attrs({
+						href: routes.print(routes.make(dashboardTo(board, search ? { period: asked } : {}))),
+						'aria-current': isAt(h.props, board) ? 'page' : undefined
+					})
+					.children(
+						board.title,
+						metrics.every(isWaiting) &&
+							h.span.class('min-w-[1ch] tabular-nums').children(
+								Option.match(countOf(each), {
+									onNone: () => '',
+									onSome: (count) => count.toLocaleString('en')
+								})
+							)
+					);
+			};
+
+			const tabs = () =>
+				h.nav
+					.class('flex basis-full gap-1 overflow-x-auto border-b')
+					.attr('aria-label', 'Dashboards')
+					.children(shown.map(tab));
+
 			const current = shown.find(({ board }) => isAt(h.props, board));
-			if (!current)
-				return message(h, Heading, title, 'You do not have the right to see these numbers.');
+			if (!current) {
+				const denial = 'You do not have the right to see these numbers.';
+				return message(h, Heading, title, denial, shown.length > 0 ? tabs() : undefined);
+			}
 
 			const { board, metrics: seen } = current;
 			const period = periodIn(h.props, board);
@@ -167,37 +208,6 @@ export const dashboardPageOf = ({ bound, routes }: Setup, boards: readonly Board
 			const inParts = seen.flatMap((metric) =>
 				metric.by === undefined ? [] : [{ metric, by: metric.by }]
 			);
-
-			const countOf = ({ board, metrics }: (typeof shown)[number]) => {
-				const counts = metrics.map((metric) =>
-					Option.map(AsyncResult.value(resultOf(board, metric)), ({ count }) => count)
-				);
-				return Option.map(Option.all(counts), (all) => all.reduce((sum, count) => sum + count, 0));
-			};
-
-			const tab = (each: (typeof shown)[number]) => {
-				const { board: other, metrics } = each;
-				const search = hasPeriod(metrics) && other.periods.includes(period) ? { period } : {};
-				return h.a
-					.key(other.tag)
-					.class(
-						'flex shrink-0 gap-1.5 rounded-t-sm px-2 pt-1 pb-2.5 font-medium text-foreground/60 outline-hidden hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset aria-[current=page]:text-foreground aria-[current=page]:shadow-[inset_0_-2px_0_var(--foreground)]'
-					)
-					.attrs({
-						href: routes.print(routes.make(dashboardTo(other, search))),
-						'aria-current': other === board ? 'page' : undefined
-					})
-					.children(
-						other.title,
-						metrics.every(isWaiting) &&
-							h.span.class('min-w-[1ch] tabular-nums').children(
-								Option.match(countOf(each), {
-									onNone: () => '',
-									onSome: (count) => count.toLocaleString('en')
-								})
-							)
-					);
-			};
 
 			return h.div.class(PAGE).children(
 				h.div.class('flex flex-wrap items-center gap-x-3 gap-y-4').children(
@@ -232,11 +242,7 @@ export const dashboardPageOf = ({ bound, routes }: Setup, boards: readonly Board
 								})
 							)
 					],
-					shown.length > 1 &&
-						h.nav
-							.class('flex basis-full gap-1 overflow-x-auto border-b')
-							.attr('aria-label', 'Dashboards')
-							.children(shown.map(tab))
+					shown.length > 1 && tabs()
 				),
 				h.div.class('flex flex-col gap-3 md:gap-4').children(
 					numbers.length > 0 &&

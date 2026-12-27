@@ -93,6 +93,16 @@ test('a member who names another person in the address sees none of their bookin
 		})
 	));
 
+test('an address with an empty record opens the whole list', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(some);
+			const list = yield* visit(url, { url: '/rooms?locationId=null' });
+			yield* list.answered;
+			expect(list.rows()).toHaveLength(25);
+		})
+	));
+
 test('an address with a record that a rule hides opens the whole list', () =>
 	run(
 		Effect.gen(function* () {
