@@ -1,7 +1,7 @@
 import * as Effect from 'effect/Effect';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, test } from 'vitest';
 import type { Booking } from '../booking.ts';
 import type { Person } from '../directory.ts';
 import { generateFixtures } from '../fixtures.ts';
@@ -12,7 +12,6 @@ import { period, toInput } from './format.ts';
 
 const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
 const few = { ...set, bookings: set.bookings.slice(0, 8) };
-vi.setConfig({ testTimeout: 60_000 });
 
 const { access } = Bookings;
 const changedMeanwhile: { readonly current?: unknown } = Edit.refusals['ChangedMeanwhile'] ?? {};

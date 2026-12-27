@@ -1,7 +1,7 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import { generateFixtures } from '../src/fixtures.ts';
-import { open, test } from './demo.ts';
+import { open, tabTo, test } from './demo.ts';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -41,14 +41,6 @@ const numberOn = async (page: Page, name: string) => {
 	return Number(/[\d,]+/.exec(text)?.[0].replaceAll(',', ''));
 };
 
-const tabTo = async (page: Page, target: Locator) => {
-	for (let presses = 0; presses < 40; presses++) {
-		if (await target.evaluate((node) => node === document.activeElement)) return;
-		await page.keyboard.press('Tab');
-	}
-	await expect(target).toBeFocused();
-};
-
 for (const viewport of VIEWPORTS) {
 	test(`the keyboard alone changes the period, opens the records and the rest of the parts at ${viewport.width} px`, async ({
 		page,
@@ -61,7 +53,7 @@ for (const viewport of VIEWPORTS) {
 		const month = await numberOn(page, 'Bookings held');
 
 		const period = page.getByRole('combobox', { name: 'Period' });
-		await tabTo(page, period);
+		await tabTo(period);
 		await page.keyboard.press('Enter');
 		await expect(page.getByRole('option', { name: 'Last 30 days' })).toBeFocused();
 		await page.keyboard.press('ArrowUp');
@@ -76,7 +68,7 @@ for (const viewport of VIEWPORTS) {
 		await expect(page.getByText(spansOf(7))).toBeVisible();
 		expect(await numberOn(page, 'Bookings held')).toBe(week);
 
-		await tabTo(page, link(page, 'Bookings held'));
+		await tabTo(link(page, 'Bookings held'));
 		await page.keyboard.press('Enter');
 		await expect(page.getByText(`${week} bookings`, { exact: true })).toHaveCount(1);
 		await expect(page).toHaveURL(/\/bookings\?/);
@@ -88,7 +80,7 @@ for (const viewport of VIEWPORTS) {
 		await expect(parts).toHaveCount(5);
 		const rest = page.getByRole('button', { name: /^\d+ more$/ });
 		const folded = Number.parseInt(await rest.innerText(), 10);
-		await tabTo(page, rest);
+		await tabTo(rest);
 		await page.keyboard.press('Enter');
 		await expect(rest).toHaveAttribute('aria-expanded', 'true');
 		await expect(rest).toBeFocused();
@@ -133,7 +125,7 @@ test('the help of a number opens on hover and on focus', async ({ page, start })
 	await expect(help).toHaveText('Confirmed bookings that ended in the chosen days.');
 	await page.mouse.move(0, 0);
 	await expect(help).toHaveCount(0);
-	await tabTo(page, about);
+	await tabTo(about);
 	await expect(help).toBeVisible();
 	await page.keyboard.press('Escape');
 	await expect(help).toHaveCount(0);

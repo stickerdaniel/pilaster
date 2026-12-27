@@ -3,7 +3,7 @@ import * as Redacted from 'effect/Redacted';
 import type * as Scope from 'effect/Scope';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
-import { expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 import { emailSignIn, SignInRefused } from '#repo/ui';
 import { tokenOf } from './acting.ts';
 import { generateFixtures, threeBookings } from './fixtures.ts';
@@ -11,7 +11,6 @@ import { button, visit } from './testing/app.ts';
 import { startDemo } from './testing/server.ts';
 
 const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
-vi.setConfig({ testTimeout: 60_000 });
 
 const email = HtmlLocator.label('Email');
 const password = HtmlLocator.label('Password');

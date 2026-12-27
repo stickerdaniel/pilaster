@@ -1,12 +1,10 @@
 import * as Effect from 'effect/Effect';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
-import { expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 import { button } from './testing/app.ts';
 import { GUEST } from './testing/board.ts';
 import { alert, openForms, picker, within } from './testing/forms.ts';
-
-vi.setConfig({ testTimeout: 60_000 });
 
 const NONE = { en: '', de: '', fr: '' };
 const lantern = {

@@ -1,12 +1,10 @@
 import * as Effect from 'effect/Effect';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
-import { expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 import { generateFixtures } from '../fixtures.ts';
 import { button, visit } from '../testing/app.ts';
 import { startDemo } from '../testing/server.ts';
-
-vi.setConfig({ testTimeout: 60_000 });
 
 test('a person walks the rooms, finds three, opens one and changes its capacity', () =>
 	Effect.gen(function* () {

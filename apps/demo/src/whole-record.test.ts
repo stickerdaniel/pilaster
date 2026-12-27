@@ -1,11 +1,10 @@
 import * as Effect from 'effect/Effect';
 import { Locator } from 'effect/ui/testing';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { beforeEach, expect, test } from 'vitest';
 import { button, surface } from './testing/app.ts';
 import { GUEST, tripChecks } from './testing/board.ts';
 import { alert, input, openForms, within } from './testing/forms.ts';
 
-vi.setConfig({ testTimeout: 60_000 });
 beforeEach(() => {
 	tripChecks.current = true;
 });

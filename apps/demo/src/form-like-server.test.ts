@@ -1,13 +1,11 @@
 import * as Effect from 'effect/Effect';
 import { Locator } from 'effect/ui/testing';
-import { expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 import { actionsOf, currentAfter, problemsOf } from '#repo/core/internal';
 import { FieldClosed } from '#repo/source-domain';
 import { surface } from './testing/app.ts';
 import { GUEST, Orders } from './testing/board.ts';
 import { alert, input, openForms, picker, within } from './testing/forms.ts';
-
-vi.setConfig({ testTimeout: 60_000 });
 
 const plain = {
 	id: 'bread',

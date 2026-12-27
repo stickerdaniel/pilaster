@@ -12,7 +12,6 @@ import { momentOf } from './format.ts';
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
-vi.setConfig({ testTimeout: 60_000 });
 beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'] }));
 afterEach(() => void vi.useRealTimers());
 

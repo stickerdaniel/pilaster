@@ -6,7 +6,7 @@ import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import type * as Scope from 'effect/Scope';
 import * as Stream from 'effect/Stream';
-import { expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 import { actAs, tokenOf } from '../acting.ts';
 import type { Booking } from '../booking.ts';
 import { DemoApi } from '../demo.ts';
@@ -19,7 +19,6 @@ const HOUR = 3_600_000;
 const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
 const few = { ...set, bookings: set.bookings.slice(0, 8) };
 const some = { ...set, bookings: set.bookings.slice(0, 200) };
-vi.setConfig({ testTimeout: 60_000 });
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));

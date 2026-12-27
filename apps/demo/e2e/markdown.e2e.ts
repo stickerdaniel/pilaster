@@ -322,7 +322,7 @@ test('Undo brings back what the person typed after they took the value of somebo
 	await ready(page);
 	await editor(page).click();
 	await page.keyboard.press('ControlOrMeta+End');
-	await page.keyboard.type(' Mine.');
+	await page.keyboard.insertText(' Mine.');
 	const changes = { description: '- Theirs' };
 	await Effect.runPromise(demo.client.UpdateRepair({ id: target.id, revision: 1, changes }));
 	await button(page, 'Save').click();

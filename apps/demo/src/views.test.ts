@@ -6,7 +6,7 @@ import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
-import { expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 import { PageEvents, queriesOf, RecordProps } from '#repo/ui/internal';
 import { Bookings } from './bookings/Bookings.ts';
 import { generateFixtures } from './fixtures.ts';
@@ -17,7 +17,6 @@ import { startDemo } from './testing/server.ts';
 
 const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
 const few = { ...set, bookings: set.bookings.slice(0, 8) };
-vi.setConfig({ testTimeout: 60_000 });
 
 const DoorMessage = UiSchema.TaggedEnum({ Knocked: {} });
 

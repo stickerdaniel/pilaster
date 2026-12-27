@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { toInput } from '../src/bookings/format.ts';
 import type { Booking } from '../src/booking.ts';
-import { firstFocus, open, set, test, write } from './demo.ts';
+import { firstFocus, open, set, tabTo, test, write } from './demo.ts';
 
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 1024, height: 800 };
@@ -73,13 +73,6 @@ test('the keyboard alone creates a booking', async ({ page, start: serve, browse
 	await open(page, await serve(few));
 	await expect(heading(page)).toHaveText('Bookings');
 	const { keyboard } = page;
-	const tabTo = async (control: Locator) => {
-		for (let presses = 0; presses < 30; presses += 1) {
-			if (await control.evaluate((node) => node === document.activeElement)) return;
-			await keyboard.press('Tab');
-		}
-		await expect(control).toBeFocused();
-	};
 	const pick = async (name: string, text: string) => {
 		await tabTo(picker(page, name));
 		await keyboard.press('Enter');
