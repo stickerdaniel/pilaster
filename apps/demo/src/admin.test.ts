@@ -53,8 +53,8 @@ test('a screen survives as JSON', () => {
 });
 
 test.each([
-	['requested', ['Confirm', 'Decline']],
-	['confirmed', ['Finish', 'Cancel']],
+	['requested', ['Confirm', 'Decline', 'Repeat']],
+	['confirmed', ['Finish', 'Cancel', 'Repeat', 'Resend']],
 	['declined', ['Confirm']],
 	['canceled', ['Confirm']]
 ] as const)('a %s booking offers its actions, Edit and Remove', (status, main) => {

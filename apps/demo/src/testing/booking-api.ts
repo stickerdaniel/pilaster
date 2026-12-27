@@ -9,6 +9,8 @@ export class BookingApi extends Domain.Api('DemoApi', {
 		'ConfirmBooking',
 		'DeclineBooking',
 		'FinishBooking',
+		'RepeatBooking',
+		'ResendCode',
 		'CancelBooking',
 		'RemoveBooking'
 	]

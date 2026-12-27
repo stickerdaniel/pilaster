@@ -4,7 +4,7 @@ import * as Effect from 'effect/Effect';
 import * as Record from 'effect/Record';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
-import { refersTo } from '#repo/core';
+import { Choice, refersTo } from '#repo/core';
 import { ReferenceRefused } from '#repo/source-domain';
 import {
 	acting,
@@ -18,7 +18,7 @@ import {
 } from './acting.ts';
 import { Actor, Person, Team } from './directory.ts';
 import { Records } from './records.ts';
-import { Room, RoomRecord } from './room.ts';
+import { between, Room, RoomRecord, unless } from './room.ts';
 
 export const BookingStatus = Schema.Literals(['requested', 'confirmed', 'declined', 'canceled']);
 export type BookingStatus = typeof BookingStatus.Type;
@@ -100,6 +100,7 @@ export class BookingDeclined extends Domain.Event('BookingDeclined', {
 	message: Schema.String
 }) {}
 class BookingFinished extends Domain.Event('BookingFinished', snapshot) {}
+class CodeSent extends Domain.Event('CodeSent', snapshot) {}
 export class BookingCanceled extends Domain.Event('BookingCanceled', snapshot) {}
 export class BookingRemoved extends Domain.Event('BookingRemoved', snapshot) {}
 
@@ -110,6 +111,7 @@ export const bookingEvents = [
 	BookingConfirmed,
 	BookingDeclined,
 	BookingFinished,
+	CodeSent,
 	BookingCanceled,
 	BookingRemoved
 ] as const;
@@ -139,6 +141,10 @@ class EndNotAfterStart extends Domain.Rejection('EndNotAfterStart') {}
 class RoomOccupied extends Domain.Rejection('RoomOccupied', {
 	start: Schema.Int,
 	end: Schema.Int
+}) {}
+class TimesOccupied extends Domain.Rejection('TimesOccupied', {
+	occupied: Schema.Array(Schema.Int),
+	free: Schema.Int
 }) {}
 
 const address = { bookingId: Schema.String, roomId: Schema.String };
@@ -227,6 +233,36 @@ export class FinishBooking extends Domain.Command('FinishBooking', {
 	reply: { booking: Schema.NullOr(Booking) }
 }) {}
 
+const Interval = Choice({ day: 'Day', week: 'Week', month: 'Month' });
+
+export class RepeatBooking extends Domain.Command('RepeatBooking', {
+	middleware: [ActingPerson, MayManageBookings],
+	input: {
+		...address,
+		copyId: Schema.String,
+		every: unless(Interval, 'week'),
+		times: unless(between(1, 15), 1).annotate({ title: 'New bookings' }),
+		leaveOut: unless(Schema.Boolean, false).annotate({ title: 'Leave out occupied times' })
+	},
+	events: [BookingSubmitted, BookingConfirmed, NumberGiven, CodeGiven],
+	rejects: [
+		BookingExists,
+		BookingMissing,
+		BookingMoved,
+		StatusRefused,
+		ReferenceRefused,
+		TimesOccupied
+	],
+	reply: { starts: Schema.Array(Schema.Int) }
+}) {}
+
+export class ResendCode extends Domain.Command('ResendCode', {
+	middleware: [ActingPerson, MayManageBookings],
+	input: address,
+	events: [CodeSent],
+	rejects: [BookingMissing, BookingMoved, StatusRefused]
+}) {}
+
 export class CancelBooking extends Domain.Command('CancelBooking', {
 	middleware: [ActingPerson, MayChangeBookings],
 	input: address,
@@ -273,20 +309,23 @@ const findIn = Effect.fn(function* (bookings: Bookings, at: Address) {
 });
 
 type Slot = Pick<Booking, 'id' | 'roomId' | 'start' | 'end'>;
+type Period = Pick<Booking, 'start' | 'end'>;
 
-const checkFree = (bookings: Bookings, { id, roomId, start, end }: Slot) => {
-	const occupant = Object.values(bookings).find(
+const overlaps = (one: Period, other: Period) => one.start < other.end && other.start < one.end;
+
+const occupantOf = (bookings: Bookings, slot: Slot) =>
+	Object.values(bookings).find(
 		({ booking, removed }) =>
 			!removed &&
-			booking.id !== id &&
-			booking.roomId === roomId &&
+			booking.id !== slot.id &&
+			booking.roomId === slot.roomId &&
 			occupies(booking) &&
-			booking.start < end &&
-			start < booking.end
-	);
-	return occupant
-		? new RoomOccupied({ start: occupant.booking.start, end: occupant.booking.end })
-		: Effect.void;
+			overlaps(booking, slot)
+	)?.booking;
+
+const checkFree = (bookings: Bookings, slot: Slot) => {
+	const occupant = occupantOf(bookings, slot);
+	return occupant ? new RoomOccupied({ start: occupant.start, end: occupant.end }) : Effect.void;
 };
 
 const checkPeriod = (bookings: Bookings, slot: Slot) =>
@@ -341,7 +380,14 @@ export class RoomCalendar extends Domain.Aggregate('RoomCalendar', {
 	id: Schema.String,
 	state: Bookings,
 	initial: {},
-	commands: [ConfirmBooking, DeclineBooking, FinishBooking, CancelBooking, RemoveBooking],
+	commands: [
+		ConfirmBooking,
+		DeclineBooking,
+		FinishBooking,
+		ResendCode,
+		CancelBooking,
+		RemoveBooking
+	],
 	events: [BookingSubmitted, BookingChanged, BookingArrived],
 	keyOf: ({ roomId }) => roomId,
 	decide: {
@@ -363,6 +409,8 @@ export class RoomCalendar extends Domain.Aggregate('RoomCalendar', {
 			const end = Math.max(from + MINUTE, Math.floor(time / MINUTE) * MINUTE);
 			return end < until ? [new BookingFinished({ booking: { ...booking, end }, by })] : [];
 		}),
+		ResendCode: (bookings, at) =>
+			Effect.map(move(bookings, at, ['confirmed'], 'confirmed'), (sent) => [new CodeSent(sent)]),
 		CancelBooking: (bookings, at) =>
 			Effect.map(move(bookings, at, ['confirmed'], 'canceled'), (moved) => [
 				new BookingCanceled(moved)
@@ -382,6 +430,7 @@ export class RoomCalendar extends Domain.Aggregate('RoomCalendar', {
 		BookingConfirmed: put(false),
 		BookingDeclined: put(false),
 		BookingFinished: edit,
+		CodeSent: edit,
 		BookingCanceled: put(false),
 		BookingRemoved: put(true)
 	},
@@ -441,6 +490,8 @@ export const numberIn = (code: string) => {
 	return digits === undefined ? undefined : Number(digits);
 };
 
+const codeOf = (number: number) => `BK-${number}`;
+
 const codeReads = { known: BookingCodes, counter: CodeCounter, claim: CodeClaim };
 
 const codeKeys = (bookingId: string, wanted: string | undefined) => ({
@@ -464,7 +515,7 @@ const claimCode = Effect.fn(function* (
 ) {
 	if (!known || !counter) return { code: wanted, claims: [] };
 	const { next, ahead } = counter.state;
-	const code = wanted || `BK-${next}`;
+	const code = wanted || codeOf(next);
 	if (known.state[bookingId]?.includes(code)) return { code, claims: [] };
 	const given = known.record(new CodeGiven({ bookingId, code }));
 	const number = numberIn(code);
@@ -551,6 +602,78 @@ export class BookingEdit extends Domain.Decision(ChangeBooking, {
 	}),
 	reply: (_, [changed]) => ({
 		booking: changed?._tag === 'BookingChanged' ? changed.booking : null
+	})
+}) {}
+
+const repeated = (
+	{ roomId, start, end }: Booking,
+	every: typeof Interval.Type,
+	copyId: string,
+	step: number
+): Slot => {
+	const from = DateTime.add(DateTime.makeUnsafe(start), { [`${every}s`]: step });
+	const at = DateTime.toEpochMillis(from);
+	return { id: `${step}-${copyId}`, roomId, start: at, end: at + end - start };
+};
+
+const freeOf = (bookings: Bookings, slots: readonly Slot[]) =>
+	slots.reduce<readonly Slot[]>(
+		(free, slot) =>
+			occupantOf(bookings, slot) || free.some((other) => overlaps(other, slot))
+				? free
+				: [...free, slot],
+		[]
+	);
+
+const nextNumbers = (counter: Counter, count: number): readonly number[] =>
+	count === 0 ? [] : [counter.next, ...nextNumbers(counted(counter, [counter.next]), count - 1)];
+
+export class BookingRepetition extends Domain.Decision(RepeatBooking, {
+	reads: { calendar: RoomCalendar, room: RoomRecord, known: BookingCodes, counter: CodeCounter },
+	keyOf: ({ roomId, copyId }) => ({
+		calendar: roomId,
+		room: roomId,
+		known: shardOf(copyId),
+		counter: EVERY_NUMBER
+	}),
+	decide: Effect.fn(function* (
+		{ calendar, room, known, counter },
+		{ copyId, every, times, leaveOut, ...at }
+	) {
+		const { booking, statusSet } = yield* findIn(calendar.state, at);
+		const { status } = booking;
+		if (!occupies(booking)) return yield* new StatusRefused({ status, ...statusSet });
+		const slots = Array.from({ length: times }, (_, index) =>
+			repeated(booking, every, copyId, index + 1)
+		);
+		if (slots.some(({ id }) => known.state[id])) return yield* new BookingExists();
+		yield* BookingRules.checkChosen({ roomId: room });
+		const free = freeOf(calendar.state, slots);
+		if (free.length === 0 || (free.length < times && !leaveOut)) {
+			const occupied = slots.filter((slot) => !free.includes(slot)).map(({ start }) => start);
+			return yield* new TimesOccupied({ occupied, free: free.length });
+		}
+		const numbers = nextNumbers(counter.state, free.length);
+		const by = yield* acting;
+		return free.flatMap((slot, index) => {
+			const number = numbers[index] ?? 0;
+			const code = codeOf(number);
+			const copy = { ...booking, ...slot, code, status: 'requested', revision: 1 } as const;
+			const confirmed = { ...copy, status, revision: 2 };
+			return [
+				calendar.record(new BookingSubmitted({ booking: copy, by })),
+				...(status === 'confirmed'
+					? [calendar.record(new BookingConfirmed({ booking: confirmed, by }))]
+					: []),
+				known.record(new CodeGiven({ bookingId: slot.id, code })),
+				counter.record(new NumberGiven({ number }))
+			];
+		});
+	}),
+	reply: (_, events) => ({
+		starts: events.flatMap((event) =>
+			event._tag === 'BookingSubmitted' ? [event.booking.start] : []
+		)
 	})
 }) {}
 

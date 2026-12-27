@@ -609,7 +609,14 @@ export const recordFormOf = (kit: Kit) => {
 						? withHelp({ ...startWith(model.seen), again: true }, $.queries.choices)
 						: { ...model, saved: true }
 				)
-					.send(ToastProvider, successToast(`${resourceName} ${id}`, `${title} ${done}`))
+					.send(
+						ToastProvider,
+						successToast(
+							`${resourceName} ${id}`,
+							`${title} ${done}`,
+							action.tells?.(reply as never)
+						)
+					)
 					.emit(FormEvents.Saved({ change, stays }));
 				return stays ? next.run(FocusFirstInput.make({ ref: Fields }).pipe(Command.asNoop)) : next;
 			},

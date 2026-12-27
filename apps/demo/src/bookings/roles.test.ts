@@ -29,6 +29,7 @@ const confirmed = few.bookings.filter(({ status }) => status === 'confirmed');
 const atDoor = confirmed.find((booking) => roomOf(booking).icom) as Booking;
 const inside = confirmed.find((booking) => !roomOf(booking).icom) as Booking;
 const place = { bookingId: atDoor.id, roomId: atDoor.roomId };
+const repetition = { ...place, copyId: 'copy', every: 'week', times: 1, leaveOut: false } as const;
 const pageOf = ({ id }: Booking) => `/bookings/${id}`;
 const heading = HtmlLocator.role('heading', { level: 1 });
 
@@ -61,6 +62,8 @@ test('the reception reads every booking, and gets no action on one and no reason
 				Confirm: absent,
 				Decline: absent,
 				Finish: absent,
+				Repeat: absent,
+				Resend: absent,
 				Cancel: absent,
 				Remove: absent
 			};
@@ -78,7 +81,7 @@ test('the reception reads every booking, and gets no action on one and no reason
 			const session = yield* visit(url, { person: RECEPTION, url: pageOf(atDoor) });
 			yield* session.answered;
 			yield* session.expect(heading).toHaveText(atDoor.code);
-			for (const action of ['Edit', 'Finish', 'Cancel booking', 'Remove'])
+			for (const action of ['Edit', 'Finish', 'Cancel booking', 'Repeat', 'Resend code', 'Remove'])
 				yield* session.expect(button(action)).toBeAbsent();
 		})
 	));
@@ -96,9 +99,13 @@ test('the server refuses each change of a booking that the reception sends by ha
 				failureOf(reception.ConfirmBooking(place)),
 				failureOf(reception.DeclineBooking({ ...place, message: 'No' })),
 				failureOf(reception.FinishBooking(place)),
+				failureOf(reception.RepeatBooking(repetition)),
+				failureOf(reception.ResendCode(place)),
 				failureOf(member.ConfirmBooking(place)),
 				failureOf(member.DeclineBooking({ ...place, message: 'No' })),
-				failureOf(member.FinishBooking(place))
+				failureOf(member.FinishBooking(place)),
+				failureOf(member.RepeatBooking(repetition)),
+				failureOf(member.ResendCode(place))
 			]);
 			expect(new Set(sent)).toEqual(new Set(['NotAllowed']));
 			const kept = yield* client.BookingRecord({ bookingId: atDoor.id });

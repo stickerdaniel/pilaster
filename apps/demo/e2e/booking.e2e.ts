@@ -13,7 +13,7 @@ const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 const firstCode = (page: Page) => page.locator('tbody td').first();
 const decline = (page: Page) => page.getByRole('button', { name: 'Decline', exact: true });
 const surface = (page: Page) =>
-	page.getByRole('dialog', { name: /^(Confirm|Decline|Cancel|Remove) BK-/ });
+	page.getByRole('dialog', { name: /^(Confirm|Decline|Cancel|Remove|Resend code) BK-/ });
 const reason = (page: Page) => page.getByLabel('Reason');
 const question = (page: Page) => page.getByRole('alertdialog');
 const boxes = (page: Page) => page.locator('[data-scroll]');
@@ -380,4 +380,28 @@ test('the bottom sheet stays under 80% of the height and scrolls its input alone
 	await expect(surface(page).getByRole('heading')).toBeInViewport({ ratio: 1 });
 	await expect(page.getByRole('button', { name: 'Decline booking' })).toBeInViewport({ ratio: 1 });
 	expect(await reason(page).evaluate((node) => getComputedStyle(node).fontSize)).toBe('16px');
+});
+
+test('a phone keeps two actions of a booking in one row and has the others in the menu', async ({
+	page,
+	start
+}) => {
+	const confirmed = set.bookings.find(({ status }) => status === 'confirmed');
+	const demo = await start(set);
+	await page.setViewportSize(DESKTOP);
+	await open(page, demo, { path: `/bookings/${confirmed?.id}` });
+	const actions = page.getByRole('group', { name: 'Actions' });
+	const resend = actions.getByRole('button', { name: 'Resend code' });
+	await expect(resend).toBeVisible();
+	await expect(actions.getByRole('button', { name: 'More actions' })).toBeHidden();
+	await page.setViewportSize(PHONE);
+	await expect(resend).toBeHidden();
+	const tops = await actions
+		.getByRole('button')
+		.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().top));
+	expect(tops).toHaveLength(3);
+	expect(new Set(tops).size).toBe(1);
+	await actions.getByRole('button', { name: 'More actions' }).click();
+	await page.getByRole('menuitem', { name: 'Resend code' }).click();
+	await expect(surface(page)).toBeVisible();
 });

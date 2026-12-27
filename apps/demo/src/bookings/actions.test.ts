@@ -81,8 +81,8 @@ test('the page and the menu of the row offer the actions of the status', () =>
 		Effect.gen(function* () {
 			const { url } = yield* startDemo(few);
 			for (const [booking, offered] of [
-				[requested, ['Confirm', 'Decline', 'Edit', 'Remove']],
-				[confirmed, ['Cancel booking', 'Edit', 'Remove']],
+				[requested, ['Confirm', 'Decline', 'Repeat', 'Edit', 'Remove']],
+				[confirmed, ['Cancel booking', 'Repeat', 'Resend code', 'Edit', 'Remove']],
 				[declined, ['Confirm', 'Edit', 'Remove']]
 			] as const) {
 				const session = yield* visit(url);
@@ -311,6 +311,8 @@ test('a confirmed booking offers its next action before the list answers', () =>
 			yield* session.click(button(`Actions for ${requested.code}`));
 			expect(session.root.all(HtmlLocator.role('menuitem')).map(Locator.textOf)).toEqual([
 				'Cancel booking',
+				'Repeat',
+				'Resend code',
 				'Edit',
 				'Remove'
 			]);

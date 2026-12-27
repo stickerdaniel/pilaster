@@ -6,9 +6,9 @@ import { CircleCheckIcon, Icon } from './icon.ts';
 
 export { ToastProvider };
 
-export const successToast = (id: string, title: string) => ({
+export const successToast = (id: string, title: string, description?: string) => ({
 	_tag: 'RequestedAdd' as const,
-	toast: { id, title, type: 'success' }
+	toast: { id, title, type: 'success', ...(description && { description }) }
 });
 
 const TOAST = cn(
@@ -46,9 +46,18 @@ export const Toaster = <Msg>(
 							})
 							.children(
 								Icon(h, CircleCheckIcon, 'mr-1 -ml-0.75 size-4 shrink-0'),
-								toaster
-									.title({ element: h.div.class('leading-normal font-medium'), toast })
-									.children(toast.title)
+								h.div.children(
+									toaster
+										.title({ element: h.div.class('leading-normal font-medium'), toast })
+										.children(toast.title),
+									toast.description &&
+										toaster
+											.description({
+												element: h.div.class('leading-normal text-muted-foreground'),
+												toast
+											})
+											.children(toast.description)
+								)
 							)
 					)
 			)

@@ -18,6 +18,8 @@ import {
 	FinishBooking,
 	finishing,
 	RemoveBooking,
+	RepeatBooking,
+	ResendCode,
 	SubmitBooking,
 	type BookingField,
 	type BookingStatus
@@ -32,7 +34,7 @@ import {
 	BookingTally,
 	BookingTime
 } from '../queries.ts';
-import { momentOf, period } from './format.ts';
+import { daysOf, momentOf, period } from './format.ts';
 
 const place = { bookingId: 'id', roomId: 'roomId' } as const;
 
@@ -219,6 +221,49 @@ export class Finish extends Admin.Action('Finish', {
 	}
 }) {}
 
+export class Repeat extends Admin.Action('Repeat', {
+	command: RepeatBooking,
+	right: MayManageBookings,
+	on: Booking,
+	title: 'Repeat',
+	submit: 'Repeat booking',
+	done: 'repeated',
+	when: { status: ['requested', 'confirmed'] },
+	given: { ...place, copyId: Admin.NewId },
+	tells: ({ starts }) =>
+		`New ${starts.length === 1 ? 'booking' : 'bookings'} on ${daysOf(starts)}.`,
+	text: ({ start, end, status }, label) =>
+		`${label('teamId')} has ${label('roomId')} on ${period(start, end)}. Each new booking lasts as long, starts at the same time of day and is ${status} too.`,
+	refusals: {
+		BookingExists: { text: () => 'Another booking has this ID already.' },
+		BookingMissing: missing,
+		BookingMoved: elsewhere,
+		StatusRefused: moved,
+		ReferenceRefused: {
+			text: ({ chosen: [room] }, { label }) =>
+				`${label('roomId', room?.id ?? '')} can no longer be booked.`
+		},
+		TimesOccupied: {
+			at: ({ free }) => [free === 0 ? 'every' : 'leaveOut'],
+			text: ({ occupied, free }) =>
+				`The room is occupied on ${daysOf(occupied)}. ${free === 0 ? 'No time is free.' : 'Leave out occupied times, or choose others.'}`
+		}
+	}
+}) {}
+
+export class Resend extends Admin.Action('Resend', {
+	command: ResendCode,
+	right: MayManageBookings,
+	on: Booking,
+	title: 'Resend code',
+	submit: 'Send code',
+	when: { status: ['confirmed'] },
+	given: place,
+	done: 'sent again',
+	text: ({ code }, label) => `${label('personId')} gets the code ${code} once more.`,
+	refusals: { BookingMissing: missing, BookingMoved: elsewhere, StatusRefused: moved }
+}) {}
+
 export class Cancel extends Admin.Action('Cancel', {
 	command: CancelBooking,
 	right: MayChangeBookings,
@@ -273,5 +318,5 @@ export class Bookings extends Admin.Resource('Bookings', {
 	access: { roomId: { readOnly: ({ person }) => person.role === 'member' } },
 	create: Create,
 	update: Edit,
-	actions: [Confirm, Decline, Finish, Cancel, Remove]
+	actions: [Confirm, Decline, Finish, Cancel, Repeat, Resend, Remove]
 }) {}
