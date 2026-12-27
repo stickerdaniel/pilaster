@@ -519,7 +519,9 @@ const ASKED = [
 
 type Ask = (args: unknown) => Effect.Effect<unknown>;
 
-const servicesFor = Effect.fnUntraced(function* (resource: Admin.AnyResource) {
+type Load = (resource: Admin.AnyResource) => Promise<void>;
+
+const servicesFor = Effect.fnUntraced(function* (resource: Admin.AnyResource, load: Load) {
 	const scope = yield* Effect.scope;
 	const context = yield* Effect.context<Layer.Services<AnyQueries['layer']>>();
 	const queries = queriesOf(resource);
@@ -528,11 +530,17 @@ const servicesFor = Effect.fnUntraced(function* (resource: Admin.AnyResource) {
 			Effect.provideContext(context)
 		)
 	);
+	const loaded = yield* Effect.cached(Effect.promise(() => load(resource)));
 	const ask =
 		(name: (typeof ASKED)[number]): Ask =>
 		(args) =>
-			Effect.flatMap(services, (all) =>
-				Context.get(all, queries[name] as unknown as Context.Key<never, Ask>)(args)
+			Effect.zipWith(
+				Effect.flatMap(services, (all) =>
+					Context.get(all, queries[name] as unknown as Context.Key<never, Ask>)(args)
+				),
+				loaded,
+				(answer) => answer,
+				{ concurrent: true }
 			);
 	const follow: AnyQueries['Follow']['Service'] = {
 		record: (id) =>
@@ -543,11 +551,13 @@ const servicesFor = Effect.fnUntraced(function* (resource: Admin.AnyResource) {
 	);
 });
 
-export const servicesOf = (resources: readonly Admin.AnyResource[]) =>
+export const servicesOf = (resources: readonly Admin.AnyResource[], load: Load) =>
 	Layer.effectContext(
-		Effect.map(Effect.forEach(resources, servicesFor), (entries) =>
-			Context.makeUnsafe<Layer.Success<AnyQueries['layer']>>(
-				new Map<string, unknown>(entries.flat())
-			)
+		Effect.map(
+			Effect.forEach(resources, (resource) => servicesFor(resource, load)),
+			(entries) =>
+				Context.makeUnsafe<Layer.Success<AnyQueries['layer']>>(
+					new Map<string, unknown>(entries.flat())
+				)
 		)
 	);

@@ -43,6 +43,18 @@ test('the most tags of a field are no limit for the letters of a text', () => {
 	expect([name.maxLength, name.most]).toEqual([3, undefined]);
 });
 
+test('a text with markup keeps its kind beside a help, a limit and in each language', () => {
+	const help = { admin: { help: 'From the old shop.' } };
+	const Limited = Admin.Markup().check(Schema.isMaxLength(500));
+	for (const schema of [Admin.Markup(), Limited, Schema.NullOr(Limited)]) {
+		const field = fieldOf('about', schema.annotate(help));
+		expect(field).toMatchObject({ kind: 'markup', help: 'From the old shop.', optional: true });
+	}
+	expect(fieldOf('about', Limited).maxLength).toBe(500);
+	const { texts } = fieldOf('about', Admin.Languages({ en: 'English' }).text(Admin.Markup()));
+	expect(texts.map(({ kind }) => kind)).toEqual(['markup']);
+});
+
 test.each<[readonly string[], readonly string[]]>([
 	[['new', 'on sale'], []],
 	[[], []],

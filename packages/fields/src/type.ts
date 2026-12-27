@@ -69,6 +69,7 @@ export interface FieldType<Value> {
 	tells?(before: Shown<Value>, after: Shown<Value>): string;
 	input<Msg>(h: Html.H<Msg>, entered: Entered<Msg>): View.Content<Msg, ReadChoices>;
 	preload?(): Promise<void>;
+	load?(): Promise<void>;
 	filter?<Msg>(h: Html.H<Msg>, filtered: Filtered<Msg, Value>): View.Content<Msg>;
 	draft(value: Value, field: Field): string;
 	parse(draft: string, field: Field): Value | undefined;

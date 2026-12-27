@@ -90,6 +90,7 @@ interface BoundField<Value> extends Field {
 	readonly textOf: (draft: string, label?: string) => string;
 	readonly input: <Msg>(h: Html.H<Msg>, entry: Entry<Msg>) => View.Content<Msg, ReadChoices>;
 	readonly preload: (() => Promise<void>) | undefined;
+	readonly load: (() => Promise<void>) | undefined;
 	readonly filter: <Msg>(
 		h: Html.H<Msg>,
 		filtered: Omit<Filtered<Msg, NonNullable<Value>>, 'field'>
@@ -300,7 +301,9 @@ export const bindField = <Value>(
 				resource,
 				form,
 				draft,
-				text: textOf(draft, label),
+				get text() {
+					return textOf(draft, label);
+				},
 				label,
 				readOnly,
 				busy,
@@ -308,6 +311,7 @@ export const bindField = <Value>(
 			});
 		},
 		preload: type.preload,
+		load: type.load,
 		filter: (h, filtered) =>
 			type.filter?.(h, { ...filtered, field } as Filtered<never, unknown>) ?? null,
 		draft: (value) => (isEmpty(value) ? '' : type.draft(value, field)),
@@ -404,6 +408,11 @@ export const bindFields = <P extends AnyPanel, T extends FieldTypes>(
 				readonly [Id in Listed<R>]: BoundField<RecordOf<R['schema']>[Id]>;
 			},
 		filters,
+		load: async (resource: AnyResource) => {
+			const inputs = actionsOf(resource).map((action) => asked(resource)(action));
+			const fields = [shown(resource), ...inputs].flatMap((bound) => Object.values(bound));
+			await Promise.all(fields.map(({ load }) => load?.()));
+		},
 		inputs: <R extends ResourceOf<P>, A extends ActionOf<R>>(resource: R, action: A) =>
 			asked(resource)(action) as {
 				readonly [Id in keyof InputsOf<A>]: BoundField<InputsOf<A>[Id]>;

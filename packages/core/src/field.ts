@@ -173,7 +173,7 @@ export const everyValueOf = (schema: Schema.Constraint | undefined) => {
 };
 
 const kindOf = (ast: SchemaAST.AST): Kind | undefined => {
-	if (SchemaAST.isString(ast)) return 'text';
+	if (SchemaAST.isString(ast)) return ast.annotations?.holdsMarkup ? 'markup' : 'text';
 	if (SchemaAST.isNumber(ast)) return 'number';
 	if (SchemaAST.isBoolean(ast)) return 'boolean';
 	const items = itemsOf(ast);
@@ -266,7 +266,7 @@ export const initialOf = (schema: Schema.Constraint): unknown =>
 export const unsetOf = (schema: Schema.Constraint): unknown =>
 	isMadeAtEachCall(schema) ? emptyOf(schema) : initialOf(schema);
 
-const TYPED: readonly Kind[] = ['text', 'longText', 'markdown'];
+const TYPED: readonly Kind[] = ['text', 'longText', 'markdown', 'markup'];
 
 const adminOf = memoize((schema: Schema.Constraint): Admin =>
 	Object.assign(

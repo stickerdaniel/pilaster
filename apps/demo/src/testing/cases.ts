@@ -88,8 +88,15 @@ const set: FixtureSet = {
 	],
 	repairs: [repair('1', false), repair('2', true)],
 	locations: [
-		{ id: '1', name: 'Amber Kitchen', floor: 'Level 1, wing A', revision: 1, archived: false },
-		{ id: '2', name: 'Amber Terrace', floor: null, revision: 1, archived: false }
+		{
+			id: '1',
+			name: 'Amber Kitchen',
+			floor: 'Level 1, wing A',
+			oldText: '',
+			revision: 1,
+			archived: false
+		},
+		{ id: '2', name: 'Amber Terrace', floor: null, oldText: '', revision: 1, archived: false }
 	],
 	teams: ['1', '2', '3', '4', '6'].map((id) => ({ id, name: `Team ${id}` })),
 	persons: [office, manager, member, reception, porter],

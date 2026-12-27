@@ -19,6 +19,7 @@ export { changesOf, fieldOf, isDecimal, refersTo, type Field } from './field.ts'
 export type { Kind, Size, Unit, Variant } from './kind.ts';
 export { Languages, type InLanguages, type Language, type TextsOf } from './languages.ts';
 export type { Link } from './link.ts';
+export { Markup } from './markup.ts';
 export { Metric, type AnyMetric, type MetricClass } from './metric.ts';
 export { Page, type AnyPage, type PageClass } from './page.ts';
 export { Panel, type AnyPanel, type PanelClass } from './panel.ts';

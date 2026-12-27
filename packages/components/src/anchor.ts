@@ -17,17 +17,20 @@ export const Anchor = <Msg>(h: Html.H<Msg>, { href, opens }: Destination) =>
 		rel: opens === 'newTab' ? 'noopener noreferrer' : undefined
 	});
 
+export const anchorNote = <Msg>(h: Html.H<Msg>, { opens }: Destination) =>
+	opens !== 'here' && h.span.class('sr-only').children(NOTES[opens]);
+
 export const anchorLabel = <Msg>(
 	h: Html.H<Msg>,
 	title: string,
-	{ opens }: Destination,
+	destination: Destination,
 	icon: 'before' | 'after' = 'after'
 ) => {
-	const leaves = opens !== 'here';
+	const leaves = destination.opens !== 'here';
 	return [
 		icon === 'before' && Icon(h, leaves ? ExternalLinkIcon : LinkIcon),
 		title,
-		leaves && h.span.class('sr-only').children(NOTES[opens]),
+		anchorNote(h, destination),
 		icon === 'after' && leaves && Icon(h, ExternalLinkIcon, 'ml-auto size-3.5 opacity-60')
 	];
 };

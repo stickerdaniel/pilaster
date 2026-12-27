@@ -11,6 +11,7 @@ import { duration } from './duration.ts';
 import { id } from './id.ts';
 import { longText } from './long-text.ts';
 import { markdown } from './markdown.ts';
+import { markup } from './markup.ts';
 import { number } from './number.ts';
 import { person } from './person.ts';
 import { relation } from './relation.ts';
@@ -22,6 +23,7 @@ export const fieldTypes = {
 	text,
 	longText,
 	markdown,
+	markup,
 	number,
 	boolean,
 	choice,

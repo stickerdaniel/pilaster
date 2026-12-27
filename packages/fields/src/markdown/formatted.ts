@@ -6,6 +6,7 @@ import { Mount, UiSchema } from 'effect/ui';
 import { Html, Markdown } from 'effect/ui/html';
 import { ChevronDownIcon, cn, Icon } from '#repo/components/internal';
 import { Columns, Language } from '../parts.ts';
+import { drawMarkup } from '../markup/on-demand.ts';
 import { isLink, parsed } from './text.ts';
 
 export const BOX =
@@ -57,7 +58,10 @@ const Text = Schema.Struct({ text: Schema.String, language: Schema.UndefinedOr(L
 
 export const FormattedText = Html.component({
 	name: 'FormattedText',
-	props: Schema.Struct({ texts: Schema.Array(Text) }),
+	props: Schema.Struct({
+		texts: Schema.Array(Text),
+		writtenIn: Schema.Literals(['markdown', 'markup'])
+	}),
 	model: Schema.Struct({ isLong: Schema.Boolean, isWhole: Schema.Boolean }),
 	message: Message,
 	restore: false
@@ -67,18 +71,25 @@ export const FormattedText = Html.component({
 		Measured: ($, { isCut }) => ($.model.isWhole ? $.model : $.evolve({ isLong: () => isCut })),
 		Toggled: ($) => $.evolve({ isWhole: (isWhole) => !isWhole })
 	},
-	view: (h, { isLong, isWhole }) =>
-		h.div.children(
+	view: (h, { isLong, isWhole }) => {
+		const { texts, writtenIn } = h.props;
+		const each = texts.map(({ text }) =>
+			writtenIn === 'markup'
+				? drawMarkup(h, text, isWhole ? 'whole' : 'start')
+				: { drawn: Formatted(h, text), isCut: false }
+		);
+		const opens = isLong || isWhole || each.some(({ isCut }) => isCut);
+		return h.div.children(
 			h.div
 				.onMount(WatchLength().pipe(Mount.map((isCut) => Message.Measured({ isCut }))))
 				.children(
-					Columns(h, h.props.texts, (text) =>
+					Columns(h, texts, (_, index) =>
 						h.div
 							.class(cn('formatted leading-5.5 select-text', !isWhole && 'line-clamp-7'))
-							.children(Formatted(h, text))
+							.children(each[index]?.drawn)
 					)
 				),
-			isLong &&
+			opens &&
 				h.button
 					.class(
 						'mt-2.5 flex items-center gap-1 rounded-sm font-medium outline-hidden hover:underline focus-visible:ring-3 focus-visible:ring-ring/50'
@@ -89,5 +100,6 @@ export const FormattedText = Html.component({
 						isWhole ? 'Show less' : 'Show all',
 						Icon(h, ChevronDownIcon, cn('size-3.5 text-muted-foreground', isWhole && 'rotate-180'))
 					)
-		)
+		);
+	}
 });

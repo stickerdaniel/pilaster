@@ -159,6 +159,17 @@ Try the repair once and write here what is still missing.`,
 ];
 const FIRST_DUE = Date.UTC(2027, 0, 6);
 const PLACES = ['Kitchen', 'Corridor', 'Print corner', 'Storage', 'Terrace'];
+const OLD_TEXTS = [
+	`<div class="content">
+<h1>A kitchen for everybody</h1>
+<p style="color: #333">Cook, eat and talk here. <b>Wipe the table</b> when you go, and read the <a href="https://northwharf.example/kitchen?from=old" target="_top">rules of the kitchen</a> first.</p>
+<ul><li>Two hobs and an oven</li><li>Cups for 30 people</li></ul>
+<script>track('kitchen')</script>
+<p>Is something broken? <a href="mailto:desk@northwharf.example">Write to the desk</a>.</p>
+</div>`,
+	'',
+	'<p>The key is at the <em>reception</em>.<br>Bring it back the same day.</p>'
+];
 const LEVELS = 5;
 const WINGS = ['A', 'B', 'C', 'D', 'E', 'F'];
 const AFTER_ALL = '~';
@@ -208,6 +219,7 @@ const locations: readonly Location[] = PLACES.flatMap((place) =>
 	id: String(index + 1),
 	name,
 	floor: index === 0 ? null : cycle(floors, index * 7),
+	oldText: cycle(OLD_TEXTS, index),
 	revision: 1,
 	archived: false
 }));
