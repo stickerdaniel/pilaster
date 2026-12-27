@@ -34,7 +34,7 @@ const SCHEMES = ['https:', 'http:', 'mailto:'];
 const DEEPEST = 50;
 const PIECE = 200;
 const MOST_INSIDE = 100;
-const MOST_ELEMENTS = { start: 1000, whole: 20_000 };
+const MOST_ELEMENTS = { start: 1000, whole: 5000 };
 export type Extent = keyof typeof MOST_ELEMENTS;
 const CUT = 'The rest of this text has too many tags to show here.';
 

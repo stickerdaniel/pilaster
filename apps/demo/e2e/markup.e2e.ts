@@ -165,7 +165,7 @@ base('tags inside each other and very long texts leave the page usable', async (
 		'<b>'.repeat(5000),
 		'<a><div>'.repeat(20_000),
 		`<p>${Array.from({ length: 250 }, (_, at) => `<b a=${at}>`).join('')}</p>${'<p>x'.repeat(40_000)}`,
-		'<p>The harbour lies <b>quiet</b> until the morning.</p>'.repeat(3600)
+		`<p>${'The harbour lies <b>quiet</b> until the morning. '.repeat(2)}</p>`.repeat(1600)
 	];
 	const started = Date.now();
 	await show(page, texts);
@@ -173,7 +173,7 @@ base('tags inside each other and very long texts leave the page usable', async (
 		await page.locator(`[data-part=blurb-display-${at}]`).getByRole('button').click();
 	expect(Date.now() - started).toBeLessThan(15_000);
 	for (const at of [0, 1, 2]) await expect(display(page, at)).toContainText(CUT);
-	await expect(display(page, 3).locator('p')).toHaveCount(3600);
+	await expect(display(page, 3).locator('p')).toHaveCount(1600);
 	await expect(display(page, 3)).not.toContainText(CUT);
 	await expect(cell(page, 3)).toHaveText(/^The harbour lies quiet until .*…$/);
 });
