@@ -59,6 +59,7 @@ import {
 	Touch
 } from './refusals.ts';
 import { isInSight, outOfSightBy, seenPartOf, type AnyRecord } from './sight.ts';
+import { onlyThese, StrictCommand } from './strict.ts';
 
 export interface Setup<Session extends Right, Person extends Actor> {
 	readonly session: Session;
@@ -336,7 +337,7 @@ const buildAggregate = <
 	const Updated = Domain.Event(`${name}Updated` as `${N}Updated`, snapshot);
 	const Archived = Domain.Event(`${name}Archived` as `${N}Archived`, snapshot);
 
-	const Create = Domain.Command(`Create${name}` as `Create${N}`, {
+	const Create = StrictCommand(`Create${name}` as `Create${N}`, {
 		middleware,
 		input: { id: Schema.String, ...inputsOf(schema) },
 		events: [Created],
@@ -350,12 +351,12 @@ const buildAggregate = <
 		],
 		reply
 	});
-	const Update = Domain.Command(`Update${name}` as `Update${N}`, {
+	const Update = StrictCommand(`Update${name}` as `Update${N}`, {
 		middleware,
 		input: {
 			id: Schema.String,
 			revision: Schema.Int,
-			changes: Schema.Struct(changes)
+			changes: onlyThese(changes)
 		},
 		events: [Updated],
 		rejects: [
@@ -369,7 +370,7 @@ const buildAggregate = <
 		],
 		reply
 	});
-	const Archive = Domain.Command(`Archive${name}` as `Archive${N}`, {
+	const Archive = StrictCommand(`Archive${name}` as `Archive${N}`, {
 		middleware,
 		input: { id: Schema.String },
 		events: [Archived],

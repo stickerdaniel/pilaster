@@ -8,10 +8,13 @@ import {
 	When,
 	type AnyAction,
 	type AnyResource,
+	type Counted,
 	type EachRefers,
 	type FieldOf,
+	type Filtered,
 	type Found,
 	type Link,
+	type Listing,
 	type ListOn,
 	type Noun,
 	type RecordSchema,
@@ -36,6 +39,13 @@ export type NameIn<O extends From> = O extends { readonly aggregateName: infer N
 	: O extends { readonly aggregate: { readonly aggregateName: infer N extends string } }
 		? N
 		: never;
+
+const filteredOf = ({ search, filters }: Filtered<AnyResource>) => ({ search, filters });
+const listingOf = ({ sort, take, ...filtered }: Listing<AnyResource>) => ({
+	...filteredOf(filtered),
+	sort,
+	take
+});
 
 type MadeOf<O> = O extends Written ? ReturnType<typeof actionsFor<O>> : undefined;
 export type Made<O, Part extends 'create' | 'update'> =
@@ -237,10 +247,13 @@ export const resourceWith =
 		>;
 
 		const mapping = {
-			list: (listing: object, after: string | null) => ({ ...listing, after }),
-			total: (filtered: object) => filtered,
-			tally: (counted: object) => counted,
-			lastPage: (listing: object) => listing,
+			list: (listing: Listing<AnyResource>, after: string | null) => ({
+				...listingOf(listing),
+				after
+			}),
+			total: filteredOf,
+			tally: ({ by, ...counted }: Counted<AnyResource>) => ({ ...filteredOf(counted), by }),
+			lastPage: listingOf,
 			record: (id: string) => ({ id }),
 			row: (entry: object) => entry,
 			found: (answer: object) => answer,
