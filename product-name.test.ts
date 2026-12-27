@@ -7,6 +7,7 @@ const HOLDERS = [
 	'bun.lock',
 	'package.json',
 	'README.md',
+	'towncrier.toml',
 	'{apps,packages}/*/package.json',
 	'docs/**',
 	'examples/**',
