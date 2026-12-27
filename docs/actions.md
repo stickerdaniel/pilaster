@@ -12,8 +12,8 @@ Here only the command changes `state` and `reason`. Both have a first value, and
 import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
-import * as Admin from 'admin-panel';
-import { RecordArchived, RecordMissing, snapshotOf } from 'admin-panel/domain';
+import * as Admin from 'pilaster';
+import { RecordArchived, RecordMissing, snapshotOf } from 'pilaster/domain';
 import { Records } from './records.ts';
 import { SignedIn } from './session.ts';
 
@@ -57,7 +57,7 @@ export class CouponRecord extends Records.Aggregate('Coupon', {
 
 `snapshotOf` puts the whole record into the event, so the history of the record shows the change.
 
-The admin answers with `RecordMissing` for a record that the person may not see, and with `RecordArchived` for an archived one. Without `RecordArchived` in `rejects`, the command runs on an archived record too. A schema with a [check over several fields](resources.md#check-several-fields-together) needs `RecordUnfit` from `admin-panel/domain` in `rejects` as well. The server names a missing one when it starts.
+The admin answers with `RecordMissing` for a record that the person may not see, and with `RecordArchived` for an archived one. Without `RecordArchived` in `rejects`, the command runs on an archived record too. A schema with a [check over several fields](resources.md#check-several-fields-together) needs `RecordUnfit` from `pilaster/domain` in `rejects` as well. The server names a missing one when it starts.
 
 ## Offer it on a record
 
@@ -126,8 +126,8 @@ The page of a record shows your actions in the order of `actions`. On a window u
 ```ts sales.ts
 import * as Domain from '@alchemy.run/domain';
 import * as Schema from 'effect/Schema';
-import * as Admin from 'admin-panel';
-import { RecordArchived, RecordMissing, snapshotOf } from 'admin-panel/domain';
+import * as Admin from 'pilaster';
+import { RecordArchived, RecordMissing, snapshotOf } from 'pilaster/domain';
 import { Records } from './records.ts';
 import { SignedIn } from './session.ts';
 

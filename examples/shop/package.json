@@ -11,7 +11,7 @@
 	"dependencies": {
 		"@alchemy.run/domain": "2.0.0-beta.88",
 		"@effect/platform-node": "4.2.1",
-		"admin-panel": "file:../../release/dist/admin-panel-0.0.0.tgz",
+		"pilaster": "file:../../release/dist/pilaster-0.0.0.tgz",
 		"effect": "4.2.1"
 	},
 	"devDependencies": {

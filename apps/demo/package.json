@@ -1,9 +1,9 @@
 {
-	"name": "@admin-panel/demo",
+	"name": "@pilaster/demo",
 	"private": true,
 	"type": "module",
 	"imports": {
-		"#repo/*": "@admin-panel/*"
+		"#repo/*": "@pilaster/*"
 	},
 	"scripts": {
 		"cluster:start": "./cluster.sh start",
@@ -18,17 +18,17 @@
 		"@alchemy.run/docker": "2.0.0-beta.88",
 		"@alchemy.run/domain": "2.0.0-beta.88",
 		"@alchemy.run/effect-cluster": "2.0.0-beta.88",
-		"@admin-panel/core": "workspace:*",
-		"@admin-panel/fields": "workspace:*",
-		"@admin-panel/source-domain": "workspace:*",
-		"@admin-panel/ui": "workspace:*",
+		"@pilaster/core": "workspace:*",
+		"@pilaster/fields": "workspace:*",
+		"@pilaster/source-domain": "workspace:*",
+		"@pilaster/ui": "workspace:*",
 		"@effect/platform-node": "4.2.1",
 		"@effect/sql-pg": "4.2.1",
 		"alchemy": "2.0.0-beta.88",
 		"effect": "4.2.1"
 	},
 	"devDependencies": {
-		"@admin-panel/harness": "workspace:*",
+		"@pilaster/harness": "workspace:*",
 		"@playwright/test": "1.66.0",
 		"@tailwindcss/vite": "4.3.5",
 		"tailwindcss": "4.3.5",

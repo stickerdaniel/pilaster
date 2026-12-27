@@ -1,1 +1,1 @@
-export const PRODUCT_NAME = 'admin-panel';
+export const PRODUCT_NAME = 'pilaster';

@@ -1,5 +1,5 @@
 {
-	"name": "@admin-panel/ui",
+	"name": "@pilaster/ui",
 	"private": true,
 	"type": "module",
 	"exports": {
@@ -8,15 +8,15 @@
 		"./theme.css": "./src/theme.css"
 	},
 	"imports": {
-		"#repo/*": "@admin-panel/*"
+		"#repo/*": "@pilaster/*"
 	},
 	"scripts": {
 		"types": "tsc -p tsconfig.json"
 	},
 	"dependencies": {
-		"@admin-panel/components": "workspace:*",
-		"@admin-panel/core": "workspace:*",
-		"@admin-panel/fields": "workspace:*",
+		"@pilaster/components": "workspace:*",
+		"@pilaster/core": "workspace:*",
+		"@pilaster/fields": "workspace:*",
 		"effect": "4.2.1"
 	}
 }

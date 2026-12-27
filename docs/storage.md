@@ -31,7 +31,7 @@ bun add @alchemy.run/effect-cluster@2.0.0-beta.88 @alchemy.run/docker@2.0.0-beta
 ```ts store.ts
 import { PgClient } from '@effect/sql-pg';
 import * as Config from 'effect/Config';
-import { layerPostgres } from 'admin-panel/domain/postgres';
+import { layerPostgres } from 'pilaster/domain/postgres';
 
 export const StoreLive = layerPostgres(
 	PgClient.layerConfig({ url: Config.Redacted('CLUSTER_DATABASE_URL') })

@@ -1,16 +1,16 @@
 {
-	"name": "@admin-panel/harness",
+	"name": "@pilaster/harness",
 	"private": true,
 	"type": "module",
 	"exports": "./src/index.ts",
 	"imports": {
-		"#repo/*": "@admin-panel/*"
+		"#repo/*": "@pilaster/*"
 	},
 	"scripts": {
 		"types": "tsc -p tsconfig.json"
 	},
 	"dependencies": {
-		"@admin-panel/core": "workspace:*",
+		"@pilaster/core": "workspace:*",
 		"effect": "4.2.1"
 	}
 }
