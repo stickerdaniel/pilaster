@@ -91,4 +91,4 @@ bunx vite
 
 ## Not for you yet
 
-Skip Pilaster if your app does not use Effect 4 and Alchemy Domain. Skip it if your team needs files or images, one action on several records at once, exports of a list or an admin in another language than English. The versions of Effect and Domain are fixed while Domain is in beta. [Limits](docs/limits.md) lists the rest and what to do instead.
+Skip Pilaster if your app does not use Effect 4 and Alchemy Domain. Skip it if your team needs files or images, exports of a list or an admin in another language than English. The versions of Effect and Domain are fixed while Domain is in beta. [Limits](docs/limits.md) lists the rest and what to do instead.

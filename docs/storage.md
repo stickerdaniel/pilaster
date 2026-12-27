@@ -126,6 +126,12 @@ bunx alchemy deploy src/stack.ts
 
 The server answers on port 3000. Serve the folder `dist` of `bunx vite build` with a web server, and pass `/api` on to this port.
 
+## Where a run stands
+
+An [action on many records](actions.md#run-it-on-many-records) keeps its records in `pilaster_runs` and `pilaster_run_lines`, beside the tables of your resources. The server makes both at the first request. The start of the run and its end are in the events of `PilasterRun`.
+
+Seven days after the end the server deletes the lines, and it clears the filter, the inputs and the name from the events. Your model needs `rewrites` of `Records.all` for that, also in a release without such an action.
+
 ## Change a schema
 
 A table has a column for each field. After a change of the schema, the old table does not fit, and the server says so in its log with `TableUnfit`. The list fails, and so does each list with a relation to it. Two steps bring them back:
