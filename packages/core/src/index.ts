@@ -43,9 +43,9 @@ export {
 	type Counted,
 	type Found,
 	type ListFailure,
-	type Page,
 	type ReadFailure,
 	type Row,
+	type RowsPage,
 	type RunFailure,
 	type Source
 } from './source.ts';
