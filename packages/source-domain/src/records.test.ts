@@ -132,20 +132,39 @@ test('a tally counts the records a person sees, and names only the ones they may
 		})
 	));
 
-test('a mistyped filter is refused by its name and never answered with every row', () =>
+test('a mistyped word is refused by its name, and nothing is read or written', () =>
 	run(
 		Effect.gen(function* () {
-			const { client } = (yield* stocked()).ada;
-			const mistyped = { ...listing, filters: { suplier: 'Hartwell' } as object };
+			const { ada, after } = yield* stocked();
+			const { client } = ada;
+			const refusal = (call: Effect.Effect<unknown, unknown>) =>
+				Effect.map(Effect.flip(Effect.sandbox(call)), Cause.pretty);
+			const mistyped: Record<string, typeof everything> = {
+				suplier: { ...everything, filters: { suplier: 'Hartwell' } as object },
+				serch: { ...everything, serch: 'drill' } as typeof everything
+			};
+			for (const [word, asked] of Object.entries(mistyped))
+				for (const call of [
+					client.ToolPage({ ...listing, ...asked, after: null }),
+					client.ToolLastPage({ ...listing, ...asked }),
+					client.ToolCount(asked),
+					client.ToolTally({ ...asked, by: null })
+				])
+					expect(yield* refusal(call)).toContain(word);
+
+			const drill = { id: 'drill', revision: 1 };
 			for (const call of [
-				client.ToolPage({ ...mistyped, after: null }),
-				client.ToolLastPage(mistyped),
-				client.ToolCount(mistyped),
-				client.ToolTally({ ...mistyped, by: null })
-			]) {
-				const refused = Effect.sandbox(Effect.asVoid<unknown, unknown, never>(call));
-				expect(Cause.pretty(yield* Effect.flip(refused))).toContain('suplier');
-			}
+				client.ToolDetails({ id: 'drill', colour: 'red' } as { id: string }),
+				client.CreateTool({ id: 'plane', ...tool, colour: 'red' } as { id: string } & typeof tool),
+				client.UpdateTool({ ...drill, changes: { colour: 'red' } as object }),
+				client.UpdateTool({ ...drill, changes: { name: 'Awl' }, colour: 'red' } as typeof drill & {
+					changes: { name: string };
+				}),
+				client.ArchiveTool({ id: 'drill', colour: 'red' } as { id: string })
+			])
+				expect(yield* refusal(call)).toContain('colour');
+			yield* after(client.UpdateTool({ ...drill, changes: { name: 'Driller' } }));
+			expect(namesIn(yield* ada.tools.list(listing, null))).toEqual(['Driller', 'Laser', 'Saw']);
 		})
 	));
 

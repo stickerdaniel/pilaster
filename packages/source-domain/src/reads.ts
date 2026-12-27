@@ -25,6 +25,7 @@ import {
 import { kindOf, partOf } from './flat.ts';
 import { CursorRefused } from './paging.ts';
 import { FieldUnseen, RecordHidden } from './refusals.ts';
+import { onlyThese, StrictQuery } from './strict.ts';
 import type { AnyEvent, Listed, Origin } from './origin.ts';
 
 const Cursor = Schema.NullOr(Schema.String);
@@ -89,14 +90,11 @@ const filtersOf = (
 	filterAs: AnyResource['filterAs'],
 	filters: readonly string[]
 ) => {
-	const known = Object.fromEntries(
-		filters.map((field) => [
-			field,
-			Schema.optional(Schema.NullOr(filterAs[field] ?? fields[field] ?? Schema.Never))
-		])
-	);
-	const unknown = Schema.String.check(Schema.makeFilter((name) => !Object.hasOwn(known, name)));
-	return Schema.StructWithRest(Schema.Struct(known), [Schema.Record(unknown, Schema.Never)]);
+	const asked = filters.map((field) => [
+		field,
+		Schema.optional(Schema.NullOr(filterAs[field] ?? fields[field] ?? Schema.Never))
+	]);
+	return onlyThese(Object.fromEntries(asked) as Schema.Struct.Fields);
 };
 
 export const queriesOf = <
@@ -162,7 +160,7 @@ export const queriesOf = <
 			typeof waits;
 
 	return {
-		list: Domain.Query(
+		list: StrictQuery(
 			`${name}Page` as `${N}Page`,
 			define(
 				{
@@ -178,7 +176,7 @@ export const queriesOf = <
 				listWaits
 			)
 		),
-		total: Domain.Query(
+		total: StrictQuery(
 			`${name}Count` as `${N}Count`,
 			define(
 				{
@@ -190,7 +188,7 @@ export const queriesOf = <
 				listWaits
 			)
 		),
-		tally: Domain.Query(
+		tally: StrictQuery(
 			`${name}Tally` as `${N}Tally`,
 			define(
 				{
@@ -205,7 +203,7 @@ export const queriesOf = <
 				listWaits
 			)
 		),
-		lastPage: Domain.Query(
+		lastPage: StrictQuery(
 			`${name}LastPage` as `${N}LastPage`,
 			define(
 				{
@@ -217,7 +215,7 @@ export const queriesOf = <
 				listWaits
 			)
 		),
-		record: Domain.Query(
+		record: StrictQuery(
 			`${name}Details` as `${N}Details`,
 			define(
 				{
@@ -240,7 +238,7 @@ export const queriesOf = <
 				actions.filter(({ on }) => !on).map(({ actionName }) => actionName)
 			) as unknown as Schema.Codec<AvailableAlone<R>, unknown>
 		}),
-		choices: Domain.Query(
+		choices: StrictQuery(
 			`${name}Choices` as `${N}Choices`,
 			define(
 				{
