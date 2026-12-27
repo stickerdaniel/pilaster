@@ -11,6 +11,7 @@ import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
+import { WorkflowEngine } from 'effect/workflow';
 import * as Admin from '#repo/core/internal';
 import {
 	connect,
@@ -33,6 +34,10 @@ const Someone = Schema.Struct({
 export type Someone = typeof Someone.Type;
 
 class Asker extends Domain.RequestContext<Asker>()('Market/Asker', Someone) {}
+class Branch extends Domain.RequestContext<Branch>()(
+	'Market/Branch',
+	Schema.Struct({ name: Schema.String })
+) {}
 class NotAllowed extends Schema.TaggedError<NotAllowed>()('NotAllowed', { right: Schema.String }) {}
 class SignedIn extends RpcMiddleware.Service<SignedIn, { provides: Asker }>()('Market/SignedIn', {
 	error: NotAllowed,
@@ -63,7 +68,8 @@ const Product = Schema.Struct({
 	state: Admin.Choice({ draft: 'Draft', onSale: 'On sale', soldOut: 'Sold out' }),
 	campaign: Schema.String,
 	locked: Schema.Boolean,
-	secret: Schema.Boolean
+	secret: Schema.Boolean,
+	label: Schema.String
 });
 type Product = typeof Product.Type;
 
@@ -78,21 +84,39 @@ class PutOnSale extends Domain.Command('PutOnSale', {
 	rejects: [RecordMissing, RecordArchived, ProductLocked, ProductSoldOut]
 }) {}
 
+class ProductLabelled extends Domain.Event('ProductLabelled', snapshotOf(Loose)) {}
+class LabelProduct extends Domain.Command('LabelProduct', {
+	middleware: [SignedIn, MaySell],
+	input: {
+		id: Schema.String,
+		text: Schema.String.check(Schema.isMaxLength(5)),
+		campaign: Schema.String
+	},
+	events: [ProductLabelled],
+	rejects: [RecordMissing, RecordArchived]
+}) {}
+
 export const rule: {
 	dies: (product: Product) => boolean;
 	hangs: (product: Product) => boolean;
 	asked: string[];
-} = { dies: () => false, hangs: () => false, asked: [] };
+	besideThePerson: number;
+} = { dies: () => false, hangs: () => false, asked: [], besideThePerson: 0 };
 
 class ProductRecord extends Records.Aggregate('Product', {
 	schema: Loose,
 	right: SignedIn,
 	sees: ({ role }) => (role === 'seller' ? {} : { secret: false }),
-	access: { secret: { hidden: ({ person }) => person.role !== 'seller' } },
-	commands: [PutOnSale],
+	access: {
+		secret: { hidden: ({ person }) => person.role !== 'seller' },
+		label: { hidden: ({ person }) => person.lacks.includes('label') }
+	},
+	commands: [PutOnSale, LabelProduct],
 	decide: {
+		LabelProduct: (_, { campaign }) => ({ campaign }),
 		PutOnSale: Effect.fn(function* (product, { campaign }) {
 			rule.asked.push(product.id);
+			if (Option.isSome(yield* Effect.serviceOption(Branch))) rule.besideThePerson += 1;
 			if (rule.dies(product)) return yield* Effect.die('The rule itself is broken');
 			if (rule.hangs(product)) return yield* Effect.never;
 			if (product.locked) return yield* new ProductLocked();
@@ -116,6 +140,15 @@ export const Sell = Admin.Action('PutOnSale', {
 	}
 });
 
+const Label = Admin.Action('LabelProduct', {
+	command: LabelProduct,
+	right: MaySell,
+	on: ProductRecord.schema,
+	many: true,
+	title: 'Label',
+	given: { id: 'id', text: 'label' }
+});
+
 class Products extends Records.Resource('Products', {
 	from: ProductRecord,
 	right: { list: MayList, record: MayOpen },
@@ -123,7 +156,7 @@ class Products extends Records.Resource('Products', {
 	search: ['name'],
 	filters: ['state', 'locked', 'secret'],
 	sorts: ['name'],
-	actions: [Sell],
+	actions: [Sell, Label],
 	onMany: ['Archive']
 }) {}
 
@@ -190,10 +223,42 @@ class Market extends Domain.Model('Market', {
 class MarketApi extends Domain.Api('MarketApi', { model: Market }) {}
 Admin.Panel('Market', { serves: MarketApi, resources: [Products, Stalls] });
 
-export const startWithout = (lost: 'policies' | 'sagas' | 'rewrites' | 'queries'): void => {
-	class Smaller extends Domain.Model('Smaller', { ...resources, [lost]: [] }) {}
-	connect(class extends Domain.Api('SmallerApi', { model: Smaller }) {});
+class Quiet extends Records.Resource('Quiet', {
+	from: ProductRecord,
+	right: SignedIn,
+	title: 'name'
+}) {}
+const quiet = Records.all(Quiet);
+type Part = 'aggregates' | 'policies' | 'sagas' | 'rewrites' | 'queries';
+const isOfRuns = (member: object) =>
+	['aggregateName', 'policyName', 'sagaName', 'rewriteName', 'queryName'].some((key) =>
+		/^Pilaster(Forget)?Run/.test(String((member as Readonly<Record<string, unknown>>)[key]))
+	);
+const modelWithout = (parts: Readonly<Record<Part, readonly object[]>>, lost: readonly Part[]) =>
+	Domain.Model('Smaller', {
+		...(parts as typeof quiet),
+		...Object.fromEntries(
+			lost.map((part) => [part, parts[part].filter((member) => !isOfRuns(member))])
+		)
+	});
+export const connectWithout = (runs: 'some' | 'none', ...lost: readonly Part[]): void => {
+	const model = modelWithout(runs === 'some' ? resources : quiet, lost);
+	connect(class extends Domain.Api('SmallerApi', { model }) {});
 };
+export const serveWithout = (...lost: readonly Part[]) =>
+	Layer.build(
+		(
+			modelWithout(quiet, lost).layer(quiet.layer as never) as Layer.Layer<
+				never,
+				never,
+				RecordStore
+			>
+		).pipe(
+			Layer.provide(InMemory.make().layer),
+			Layer.provide(RecordStore.layerMemory),
+			Layer.provide(Layer.succeed(SignedIn, (effect) => effect as never))
+		)
+	);
 const market = connect(MarketApi);
 
 const person = (id: string, role: Someone['role'], lacks: readonly string[] = []): Someone => ({
@@ -218,12 +283,14 @@ const TOOLS = [
 
 export const openMarket = Effect.fn(function* ({
 	store = RecordStore.layerMemory,
-	pace = {}
+	pace = {},
+	stopsItsWork = false
 }: {
 	readonly store?: Layer.Layer<RecordStore, unknown>;
 	readonly pace?: Partial<typeof RunPace.Service>;
+	readonly stopsItsWork?: boolean;
 } = {}) {
-	Object.assign(rule, { dies: () => false, hangs: () => false, asked: [] });
+	Object.assign(rule, { dies: () => false, hangs: () => false, asked: [], besideThePerson: 0 });
 	const time = yield* makeTime;
 	const people = new Map(
 		[person('ada', 'seller'), person('bo', 'seller'), person('cy', 'clerk')].map((one) => [
@@ -241,7 +308,10 @@ export const openMarket = Effect.fn(function* ({
 		Layer.succeed(SignedIn, (effect, { headers }) => {
 			const asker = people.get(headers['person'] ?? '') ?? person('', 'nobody');
 			return holds(asker)(SignedIn)
-				? Effect.provideService(effect, Asker, asker)
+				? effect.pipe(
+						Effect.provideService(Asker, asker),
+						Effect.provideService(Branch, { name: 'Aachen' })
+					)
 				: Effect.fail(new NotAllowed({ right: SignedIn.key }));
 		}),
 		Layer.succeed(MayList, allow(MayList)),
@@ -262,6 +332,7 @@ export const openMarket = Effect.fn(function* ({
 	);
 	const context = yield* Layer.build(
 		Market.layer(resources.layer).pipe(
+			Layer.provide(stopsItsWork ? WorkflowEngine.layerMemory : Layer.empty),
 			Layer.provide(InMemory.make({ now: time.now }).layer),
 			Layer.provideMerge(store),
 			Layer.provideMerge(guards)
@@ -314,6 +385,7 @@ export const openMarket = Effect.fn(function* ({
 					campaign: '',
 					locked: false,
 					secret: false,
+					label: 'new',
 					...product,
 					revision: 1,
 					archived: false

@@ -1,14 +1,21 @@
+import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
+import * as Deferred from 'effect/Deferred';
+import * as Fiber from 'effect/Fiber';
 import * as Layer from 'effect/Layer';
+import * as Logger from 'effect/Logger';
 import * as Schedule from 'effect/Schedule';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { SqlClient } from 'effect/sql/SqlClient';
+import { PRODUCT_NAME } from '#repo/core/internal';
 import { layerPostgres } from './postgres.ts';
+import { ALIVE, LEASE, memoryRuns, type Held } from './run-rows.ts';
 import { RecordStore } from './store.ts';
-import { openMarket, RIGHTS, rule, Sell, startWithout } from './testing/market.ts';
+import { connectWithout, openMarket, RIGHTS, rule, Sell, serveWithout } from './testing/market.ts';
 import { startPostgres } from './testing/postgres.ts';
 
 const scope = Scope.makeUnsafe();
@@ -31,6 +38,7 @@ const chosenBy = (id: string, chosen: object = everything) => ({
 	chosen: chosen as typeof everything,
 	campaign: id
 });
+const escaped = (text: string) => text.replace(/[.[\]]/g, '\\$&');
 const quick = { waits: [0, 0, 0] };
 const eventually = <A, E>(ask: Effect.Effect<A, E>, isThere: (found: A) => boolean) =>
 	ask.pipe(
@@ -145,6 +153,7 @@ describe.each([
 					(kept) => JSON.stringify(kept) === '{"forgotten":true}'
 				);
 				yield* eventually(rows.leftOut('spring'), (lines) => lines.length === 0);
+				expect(yield* rows.ended('spring')).toBeNull();
 				expect(yield* heardOf('spring')).toEqual(['{"_tag":"PilasterRunForgotten","id":"spring"}']);
 				expect(yield* told(ada.PilasterRunAnswer({ id: 'spring' }))).toMatchObject({
 					_tag: 'PilasterRunMissing'
@@ -190,6 +199,93 @@ describe.each([
 			})
 		));
 
+	test('a command that carries the id of a run and a record takes no record from the run', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, as, people, stock, ended } = yield* openMarket({ store: yield* database });
+				yield* stock(some(4).map((product, index) => ({ ...product, secret: index === 3 })));
+				people.set('di', { id: 'di', name: 'di', role: 'seller', lacks: [RIGHTS[3].key] });
+				const [bo, cy, di] = [yield* as('bo'), yield* as('cy'), yield* as('di')];
+				const named = (id: string) => ({ commandId: `spring/${id}` });
+				yield* di.UpdateProduct(
+					{ id: at(1), revision: 1, changes: { name: 'By di' } },
+					named(at(1))
+				);
+				yield* bo.PutOnSale({ id: at(2), campaign: 'Other' }, named(at(2)));
+				yield* bo.UpdateProduct({ id: at(2), revision: 2, changes: { state: 'draft' } });
+
+				yield* ada.PutOnSaleOnMany(chosenBy('spring', { ids: some(4).map(({ id }) => id) }));
+				expect(yield* ended('spring')).toMatchObject({ done: 4, leftOut: [] });
+				for (const { id } of some(4))
+					expect((yield* ada.ProductDetails({ id }))?.record).toMatchObject({
+						state: 'onSale',
+						campaign: 'spring'
+					});
+
+				const again = { id: at(4), campaign: 'Other' };
+				expect(yield* told(cy.PutOnSale(again, named(at(4))))).toEqual({ _tag: 'RecordMissing' });
+				expect(yield* told(di.PutOnSale(again, named(at(4))))).toMatchObject({
+					_tag: 'NotAllowed'
+				});
+			})
+		));
+
+	test('a record whose own value does not fit the command is left out alone, and the log names its field', () => {
+		const said: string[] = [];
+		const logger = Logger.make(({ message, cause }) =>
+			said.push(`${message} ${Cause.pretty(cause)}`)
+		);
+		return run(
+			Effect.gen(function* () {
+				const { ada, stock, ended } = yield* openMarket({ store: yield* database });
+				yield* stock([{ id: 'a' }, { id: 'b', label: 'Quagga' }, { id: 'c' }]);
+				yield* ada.LabelProductOnMany(chosenBy('spring', { ids: ['a', 'b', 'c'] }));
+				expect(yield* ended('spring')).toMatchObject({
+					stands: { how: 'done' },
+					done: 2,
+					leftOut: [{ outcome: 'failed', text: null, count: 1, records: [{ id: 'b' }] }]
+				});
+				const about = said.filter((line) => line.includes('spring/b'));
+				expect(about).toEqual([expect.stringContaining('does not fit LabelProduct in text')]);
+				expect(said.join('\n')).not.toContain('Quagga');
+			}).pipe(Effect.provide(Logger.layer([logger])))
+		);
+	});
+
+	test('a command that needs a closed field of its record is refused by the name of the reason', () =>
+		run(
+			Effect.gen(function* () {
+				const { as, people, stock, ended } = yield* openMarket({ store: yield* database });
+				yield* stock([{ id: 'a', label: 'Quagga' }]);
+				people.set('di', { id: 'di', name: 'di', role: 'seller', lacks: ['label'] });
+				const di = yield* as('di');
+				yield* di.LabelProductOnMany(chosenBy('spring', { ids: ['a'] }));
+				const answer = yield* ended('spring', di);
+				expect(answer).toMatchObject({
+					done: 0,
+					leftOut: [
+						{
+							outcome: 'refused',
+							text: 'It needs a value that is closed to you.',
+							rejection: { _tag: 'FieldUnseen', field: 'label' }
+						}
+					]
+				});
+				expect(JSON.stringify(answer)).not.toContain('Quagga');
+			})
+		));
+
+	test('the rule of a run knows the person, and nothing else that a request brings', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, stock, ended } = yield* openMarket({ store: yield* database });
+				yield* stock(some(2));
+				yield* ada.PutOnSaleOnMany(chosenBy('spring'));
+				expect(yield* ended('spring')).toMatchObject({ done: 2 });
+				expect(rule).toMatchObject({ asked: { length: 2 }, besideThePerson: 0 });
+			})
+		));
+
 	test('of six runs one has its turn at a time, and each of them moves on', () =>
 		run(
 			Effect.gen(function* () {
@@ -213,6 +309,107 @@ describe.each([
 				const turns = Array.from({ length: 12 }, (_, turn) => order.slice(turn * 5, turn * 5 + 5));
 				expect(turns.every((turn) => new Set(turn).size === 1)).toBe(true);
 				expect(new Set(turns.slice(0, 6).map(([name]) => name)).size).toBeGreaterThan(3);
+			})
+		));
+});
+
+const inMemory = Effect.sync(() => {
+	const held = new Map<string, Held>();
+	return {
+		rows: memoryRuns(held),
+		kept: Effect.sync(() => JSON.stringify([...held.values()].map(({ lines }) => lines))),
+		goBack: (run: string, seconds: number) =>
+			Effect.sync(() => {
+				const its = held.get(run);
+				if (its)
+					Object.assign(its, {
+						asked: its.asked - seconds * 1000,
+						busy: its.busy - seconds * 1000
+					});
+			})
+	};
+});
+const inPostgres = Effect.gen(function* () {
+	const { client } = yield* postgres.emptyDatabase;
+	const sql = Context.get(yield* Layer.build(client), SqlClient);
+	const store = Context.get(yield* Layer.build(layerPostgres(client)), RecordStore);
+	return {
+		rows: store.runs,
+		kept: Effect.map(sql`SELECT * FROM ${sql(`${PRODUCT_NAME}_run_lines`)}`, (lines) =>
+			JSON.stringify(lines)
+		),
+		goBack: (run: string, seconds: number) =>
+			sql`UPDATE ${sql(`${PRODUCT_NAME}_runs`)} SET asked = asked - make_interval(secs => ${seconds}),
+				busy = busy - make_interval(secs => ${seconds}) WHERE id = ${run}`
+	};
+});
+
+describe.each([
+	['memory', inMemory],
+	['Postgres', inPostgres]
+] as const)('the lines of a run in %s', (_, open) => {
+	const lines = [at(1), at(2)].map((id) => ({
+		id,
+		input: `{"text":"${id} value"}`,
+		settled: null
+	}));
+
+	test('lose the value of a record that is settled, and of each record when the run ends', () =>
+		run(
+			Effect.gen(function* () {
+				const { rows, kept } = yield* open;
+				yield* rows.enter('spring');
+				yield* rows.plan('spring', lines);
+				expect(yield* kept).toContain(`${at(1)} value`);
+				yield* rows.settle('spring', [{ id: at(1), outcome: 'done', reason: null }]);
+				expect(yield* kept).not.toContain(`${at(1)} value`);
+				expect(yield* kept).toContain(`${at(2)} value`);
+				yield* rows.end('spring', { how: 'canceled', reason: null });
+				expect(yield* kept).not.toContain('value');
+			})
+		));
+
+	test('carry a mark each, which stays through an attempt and differs from run to run', () =>
+		run(
+			Effect.gen(function* () {
+				const { rows } = yield* open;
+				const marksOf = (name: string) =>
+					Effect.map(rows.open(name, 9), (found) => found.map(({ mark }) => mark).sort());
+				for (const name of ['spring', 'summer']) {
+					yield* rows.enter(name);
+					yield* rows.plan(name, lines);
+				}
+				const marks = yield* marksOf('spring');
+				expect(new Set([...marks, ...(yield* marksOf('summer'))]).size).toBe(4);
+				yield* rows.sending('spring', at(1), quick.waits);
+				expect(yield* marksOf('spring')).toEqual(marks);
+			})
+		));
+
+	test('wait for a run at work until its server was silent for a lease', () =>
+		run(
+			Effect.gen(function* () {
+				const { rows, goBack } = yield* open;
+				yield* rows.enter('first');
+				yield* rows.enter('second');
+				expect(yield* rows.turn('first')).toEqual({ ahead: 0, wait: 0 });
+				yield* goBack('first', LEASE - 5);
+				expect(yield* rows.turn('second')).toEqual({ ahead: 1, wait: 0 });
+				yield* goBack('first', 6);
+				expect(yield* rows.turn('second')).toEqual({ ahead: 0, wait: 0 });
+			})
+		));
+
+	test('wait for an earlier run until nobody asked for it for a while', () =>
+		run(
+			Effect.gen(function* () {
+				const { rows, goBack } = yield* open;
+				yield* rows.enter('first');
+				yield* rows.enter('second');
+				yield* goBack('first', ALIVE - 5);
+				expect(yield* rows.turn('second')).toEqual({ ahead: 1, wait: 0 });
+				yield* goBack('first', 6);
+				expect(yield* rows.turn('second')).toEqual({ ahead: 0, wait: 0 });
 			})
 		));
 });
@@ -706,6 +903,100 @@ test('two servers on one database give a turn to one run at a time', () =>
 		})
 	));
 
+test('a run gets no turn while another server decides on the turn of another run', () =>
+	run(
+		Effect.gen(function* () {
+			const { client } = yield* postgres.emptyDatabase;
+			const openServer = Effect.map(
+				Layer.build(Layer.fresh(layerPostgres(client))),
+				(context) => Context.get(context, RecordStore).runs
+			);
+			const [one, other] = [yield* openServer, yield* openServer];
+			const sql = Context.get(yield* Layer.build(client), SqlClient);
+			const waiting = Effect.map(
+				sql<{ count: number }>`SELECT count(*)::int AS count FROM pg_locks
+					WHERE locktype = 'advisory' AND NOT granted
+					AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`,
+				([found]) => found?.count ?? 0
+			);
+			yield* Effect.forEach([one, other], (rows) => rows.enter('first'));
+			yield* one.enter('second');
+			yield* one.rest('first', 60);
+			yield* sql`CREATE FUNCTION wait_for_the_test() RETURNS trigger LANGUAGE plpgsql AS
+				'BEGIN PERFORM pg_advisory_xact_lock(42); RETURN NEW; END'`;
+			yield* sql`CREATE TRIGGER held BEFORE UPDATE OF busy ON ${sql(`${PRODUCT_NAME}_runs`)} FOR EACH ROW
+				WHEN (NEW.id = 'second' AND NEW.busy IS NOT NULL) EXECUTE FUNCTION wait_for_the_test()`;
+
+			const held = yield* Deferred.make<void>();
+			const released = yield* Deferred.make<void>();
+			const holder = yield* sql
+				.withTransaction(
+					Effect.gen(function* () {
+						yield* sql`SELECT pg_advisory_xact_lock(42)`;
+						yield* Deferred.succeed(held, undefined);
+						yield* Deferred.await(released);
+					})
+				)
+				.pipe(Effect.forkChild);
+			yield* Deferred.await(held);
+			const second = yield* Effect.forkChild(one.turn('second'));
+			yield* eventually(waiting, (count) => count === 1);
+			yield* other.rest('first', 0);
+			const first = yield* Effect.forkChild(other.turn('first'));
+			yield* eventually(waiting, (count) => count === 2 || first.pollUnsafe() !== undefined);
+			yield* Deferred.succeed(released, undefined);
+			yield* Fiber.join(holder);
+			expect(yield* Fiber.join(second)).toEqual({ ahead: 0, wait: 0 });
+			expect(yield* Fiber.join(first)).toEqual({ ahead: 1, wait: 0 });
+		})
+	));
+
+test('a server that stops in the middle of its commands spends no attempt of a record', () =>
+	run(
+		Effect.gen(function* () {
+			const { client, store } = yield* postgres.emptyDatabase;
+			const { runs: rows } = Context.get(yield* Layer.build(layerPostgres(client)), RecordStore);
+			const server = yield* Scope.make();
+			const { ada, stock } = yield* openMarket({ store, pace: quick, stopsItsWork: true }).pipe(
+				Effect.provideService(Scope.Scope, server)
+			);
+			yield* stock(some(3));
+			rule.hangs = () => true;
+			yield* ada.PutOnSaleOnMany(chosenBy('spring'));
+			yield* eventually(
+				rows.open('spring', 9),
+				(open) => open.length === 3 && open.every(({ tries, cut }) => tries === 1 && cut)
+			);
+			yield* Scope.close(server, Exit.void);
+			const open = yield* rows.open('spring', 9);
+			expect(open.map(({ id, tries, cut }) => ({ id, tries, cut }))).toEqual(
+				some(3).map(({ id }) => ({ id, tries: 0, cut: false }))
+			);
+		})
+	));
+
+test('a server that stops while a run reads its rows spends no attempt of the run', () =>
+	run(
+		Effect.gen(function* () {
+			let isReading = false;
+			const store = brokenTable(() => {
+				isReading = true;
+				return Effect.never;
+			});
+			const server = yield* Scope.make();
+			const { ada, rows } = yield* openMarket({ store, stopsItsWork: true }).pipe(
+				Effect.provideService(Scope.Scope, server)
+			);
+			yield* ada.PutOnSaleOnMany(chosenBy('spring'));
+			yield* eventually(
+				Effect.sync(() => isReading),
+				(reading) => reading
+			);
+			yield* Scope.close(server, Exit.void);
+			expect(yield* rows.begin('spring', quick.waits)).toBe(1);
+		})
+	));
+
 test('the panel starts, reads and cancels a run through its source', () =>
 	run(
 		Effect.gen(function* () {
@@ -727,13 +1018,42 @@ test('the panel starts, reads and cancels a run through its source', () =>
 		})
 	));
 
-test.each([
+const PARTS = [
+	['aggregates', 'PilasterRun'],
 	['policies', 'PilasterRunBegins'],
 	['sagas', 'PilasterRunWork'],
 	['rewrites', 'PilasterForgetRun'],
 	['queries', 'PilasterRunAnswer']
-] as const)('a panel with an action on many needs the %s of Records.all', (part, name) => {
-	expect(() => startWithout(part)).toThrow(
-		`lacks ${name}. Add what Records.all returned to the model: ${part}: [...resources.${part}]`
-	);
+] as const;
+
+describe.each(PARTS)('a model without the %s of the runs', (part, name) => {
+	const missing = `lacks ${name}. Add what Records.all returned to the model: ${part}: [...resources.${part}]`;
+
+	test('is refused with an action on many', () => {
+		expect(() => connectWithout('some', part)).toThrow(
+			new RegExp(
+				`^\\S+OnMany starts a run on many records, and the model of SmallerApi ${escaped(missing)}$`
+			)
+		);
+	});
+
+	test('is refused without an action on many', () => {
+		expect(() => connectWithout('none', part)).toThrow(`The model of SmallerApi ${missing}`);
+	});
 });
+
+test('a model connects with all parts of the runs, and with none of them', () => {
+	expect(() => connectWithout('none')).not.toThrow();
+	expect(() => connectWithout('none', ...PARTS.map(([part]) => part))).not.toThrow();
+});
+
+test('a server whose model lacks the work of the runs says at its start what to add', () =>
+	run(
+		Effect.gen(function* () {
+			yield* serveWithout();
+			const exit = yield* Effect.exit(serveWithout('sagas'));
+			expect(Exit.isFailure(exit) && Cause.pretty(exit.cause)).toContain(
+				'The model of this server lacks PilasterRunWork. Add what Records.all returned to the model: sagas: [...resources.sagas]'
+			);
+		})
+	));
