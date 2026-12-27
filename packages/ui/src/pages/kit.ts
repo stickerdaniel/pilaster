@@ -17,6 +17,7 @@ import {
 	mayHide,
 	mayRead,
 	seenBy,
+	staysClosed,
 	shapeFor,
 	withArticle,
 	wordsOf,
@@ -277,6 +278,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			values: Values,
 			state: State = { record: values }
 		): Access => accessAfter(resource, id, { person: personOf(person), values }, state),
+		staysClosed: (id: string, person: string) => staysClosed(resource, personOf(person), id),
 		answersAfter: (id: string, person: string, values: Values, typed: readonly string[]) =>
 			answersAfter(resource, id, { person: personOf(person), values }, typed),
 		titleOf: (

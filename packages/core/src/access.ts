@@ -134,6 +134,14 @@ export const answersAfter = (
 export const mayHide = (resource: AnyResource, person: unknown) => (field: string) =>
 	hidingOver(resource, person, field).includes(true);
 
+export const staysClosed = (resource: AnyResource, person: unknown, field: string) =>
+	!answersOver(
+		resource,
+		person,
+		(viewed) => accessOf(resource, field as FieldOf<RecordSchema>, viewed),
+		Access.literals
+	).includes('open');
+
 export const seenBy = <R extends AnyResource>(resource: R, person: unknown): R => {
 	const mayAskBy = (field: string) => !mayHide(resource, person)(field);
 	const { list, search, filters, sorts } = resource;

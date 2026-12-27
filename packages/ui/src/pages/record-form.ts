@@ -778,8 +778,14 @@ export const recordFormOf = (kit: Kit) => {
 			const framed = isForm(action);
 			const shape = action ? kit.shapeOf(action) : 'dialog';
 			const paged = shape === 'page';
+			const isLeftOut = (entry: Entry) =>
+				action === kit.create &&
+				!(entry.field.id in seen.given) &&
+				kit.staysClosed(ownerOf(entry), seen.person);
 			const visible = entries.filter(
-				({ field: { id } }) => access.get(id) !== 'hidden' || lost.includes(id)
+				(entry) =>
+					lost.includes(entry.field.id) ||
+					(access.get(entry.field.id) !== 'hidden' && !isLeftOut(entry))
 			);
 			const groups = grouped(paged && action ? sectionsOn(resource, action) : [], visible, ownerOf);
 			const inOrder = groups.flatMap(({ items }) => items);

@@ -204,7 +204,8 @@ test.each([
 		for (const title of ['A lamp', 'A chair']) {
 			const session = yield* open('/wishes/new', person);
 			yield* session.answered;
-			yield* session.expect(HtmlLocator.label(label)).toHaveValue('');
+			const code = session.expect(HtmlLocator.label(label));
+			yield* person === GUEST ? code.toBeAbsent() : code.toHaveValue('');
 			yield* session.type(HtmlLocator.label('Title (optional)'), title);
 			yield* session.click(button('Create wish'));
 			yield* session.answered;
