@@ -18,6 +18,7 @@ import {
 	type Link,
 	type Listing,
 	type ListOn,
+	type Mistake,
 	type Noun,
 	type RecordSchema,
 	type ResourceClass,
@@ -39,8 +40,9 @@ import {
 	type From,
 	type Origin
 } from './origin.ts';
-import { queriesOf, viewsOf } from './reads.ts';
+import { filteredBy, queriesOf, viewsOf } from './reads.ts';
 import { RecordUnfit } from './refusals.ts';
+import type { Runs, StartsOf } from './run.ts';
 import type { MappingOf } from './source.ts';
 
 export type NameIn<O extends From> = O extends { readonly aggregateName: infer N extends string }
@@ -56,11 +58,14 @@ const listingOf = ({ sort, take, ...filtered }: Listing<AnyResource>) => ({
 	take
 });
 
-type MadeOf<O> = O extends Written ? ReturnType<typeof actionsFor<O>> : undefined;
+export type OnMany = 'Archive';
+type MadeOf<O, M extends boolean = false> = O extends Written
+	? ReturnType<typeof actionsFor<O, M>>
+	: undefined;
 export type Made<O, Part extends 'create' | 'update'> =
 	MadeOf<O> extends { readonly [P in Part]: infer A } ? Extract<A, AnyAction> : undefined;
-export type ActionsIn<O, A extends readonly AnyAction[]> =
-	MadeOf<O> extends {
+export type ActionsIn<O, A extends readonly AnyAction[], M extends OnMany = never> =
+	MadeOf<O, [M] extends [never] ? false : true> extends {
 		readonly archive: infer Archive;
 	}
 		? readonly [...A, Extract<Archive, AnyAction>]
@@ -83,7 +88,8 @@ export interface Options<
 	L extends FieldOf<O['schema']>,
 	D extends FieldOf<O['schema']>,
 	Ls extends readonly ListOn[],
-	Name extends string
+	Name extends string,
+	M extends OnMany
 > {
 	readonly from: O;
 	readonly right: R;
@@ -103,6 +109,7 @@ export interface Options<
 	readonly create?: C;
 	readonly update?: U;
 	readonly actions?: A;
+	readonly onMany?: O extends Written ? readonly M[] : never;
 	readonly version?: number;
 }
 
@@ -137,8 +144,24 @@ const checkUnfit = ({ checks, sighted }: Origin, actions: readonly AnyAction[]) 
 	if (stores) refuse(unfitMistake(stores.command.tag));
 };
 
+type RunsAlone<A, Id> = A extends {
+	readonly actionName: infer Name extends string;
+	readonly command: infer C extends Domain.Command.Any;
+	readonly many: true;
+}
+	? [Exclude<Domain.Command.ContextOf<C>, Id>] extends [never]
+		? unknown
+		: Mistake<`${Name} runs on many records, and a run knows the person alone. The middleware of its command also provides ${KeyOf<Exclude<Domain.Command.ContextOf<C>, Id>>}: use one that provides the person alone, or leave many out`>
+	: unknown;
+type KeyOf<Provided> = Provided extends { readonly key: infer Key extends string }
+	? Key
+	: 'another context';
+
 export const resourceWith =
-	<Session extends Right, Asker extends Actor>(setup: Setup<Session, Asker>) =>
+	<Session extends Right, Asker extends Actor, Id>(
+		setup: Setup<Session, Asker>,
+		{ startOf }: Pick<Runs, 'startOf'>
+	) =>
 	<
 		const Name extends string,
 		const O extends From,
@@ -150,10 +173,14 @@ export const resourceWith =
 		const A extends readonly AnyAction[] = readonly [],
 		L extends FieldOf<O['schema']> = FieldOf<O['schema']>,
 		D extends FieldOf<O['schema']> = FieldOf<O['schema']>,
-		const Ls extends readonly ListOn[] = readonly []
+		const Ls extends readonly ListOn[] = readonly [],
+		const M extends OnMany = never
 	>(
 		resourceName: Name,
-		options: Options<O, R, F, B, C, U, A, L, D, Ls, Name>
+		options: Options<O, R, F, B, C, U, A, L, D, Ls, Name, M> & {
+			readonly update?: RunsAlone<U, Id>;
+			readonly actions?: { readonly [I in keyof A]: RunsAlone<A[I], Id> };
+		}
 	) => {
 		type S = O['schema'];
 		type Shown = Pick<
@@ -166,7 +193,7 @@ export const resourceWith =
 				B,
 				C,
 				U,
-				ActionsIn<O, A>,
+				ActionsIn<O, A, M>,
 				Asker,
 				L,
 				D,
@@ -178,7 +205,10 @@ export const resourceWith =
 		const { schema } = from;
 		const noun = options.noun ?? nounOf(resourceName);
 		const origin = originOf(from);
-		const made = origin.archives ? actionsFor(from as unknown as Written, noun) : undefined;
+		const onMany: readonly OnMany[] = options.onMany ?? [];
+		const made = origin.archives
+			? actionsFor(from as unknown as Written, noun, onMany.includes('Archive'))
+			: undefined;
 		const create = withTexts(options.create, noun) ?? made?.create;
 		const update = withTexts(options.update, noun) ?? made?.update;
 		const own = (options.actions ?? []).map((action) => withTexts(action, noun));
@@ -252,7 +282,7 @@ export const resourceWith =
 			B,
 			C,
 			U,
-			ActionsIn<O, A>,
+			ActionsIn<O, A, M>,
 			Asker,
 			L,
 			D,
@@ -282,8 +312,21 @@ export const resourceWith =
 			}
 		} as unknown as MappingOf<typeof resource>;
 
+		const many = all
+			.filter((action) => action.many)
+			.map((action) =>
+				startOf({ listed, log: views.Log as never }, action, filteredBy(listed, filterAs))
+			);
+
 		return Object.assign(resource, {
 			from,
+			many,
+			starts: many.map(({ start }) => start) as unknown as StartsOf<
+				Session,
+				Extract<RightsOf<R>, RightPair>,
+				Filtered<Shown>['filters'],
+				readonly [...(U extends AnyAction ? readonly [U] : readonly []), ...ActionsIn<O, A, M>]
+			>,
 			mapping,
 			views: [views.Log, views.Changes] as const,
 			projection: views.Rows,

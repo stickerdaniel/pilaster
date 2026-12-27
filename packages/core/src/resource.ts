@@ -9,7 +9,7 @@ import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
 import { languagesMistake, referencesIn, targetOf } from './field.ts';
 import { checkLinks, type Link } from './link.ts';
 import { checkSections, type AnySections, type Sections } from './sections.ts';
-import { singularOf, wordsOf } from './words.ts';
+import { singularOf, wordsOf, type Noun } from './words.ts';
 import type { FieldOf, RecordOf, RecordSchema, ReferenceOf } from './record.ts';
 import {
 	checkCarries,
@@ -39,11 +39,6 @@ const strayMistake = <F extends string>(field: F) =>
 type EachFilters<V, F> = {
 	readonly [Field in Exclude<keyof V, F>]: Mistake<ReturnType<typeof strayMistake<Field & string>>>;
 };
-
-export interface Noun {
-	readonly one: string;
-	readonly other: string;
-}
 
 type NameOf<A> = A extends AnyAction ? A['actionName'] : never;
 

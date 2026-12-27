@@ -18,7 +18,9 @@ import {
 	type Cell,
 	type Position
 } from './paging.ts';
+import { openRuns } from './postgres-runs.ts';
 import { ordered, plain, restored, storable, typeOf, filtersOn } from './postgres-where.ts';
+import type { RunRows } from './run-rows.ts';
 import {
 	kindIn,
 	RecordStore,
@@ -165,6 +167,7 @@ const openTable = Effect.fnUntraced(function* (
 	const chosen = ({ where, search }: Selection<AnyRow>) =>
 		sql.and([
 			sql`${row} IS NOT NULL`,
+			...(isAmong(where.id) ? [sql`${id} = ANY(${where.id.in.map(ordered)}::text[])`] : []),
 			matching(where),
 			...(search
 				? [
@@ -329,6 +332,8 @@ const openTable = Effect.fnUntraced(function* (
 	};
 });
 
+const isAmong = Schema.is(Schema.Struct({ in: Schema.Array(Schema.String) }));
+
 const indexName = (table: string, by: string) =>
 	`"${`${Hash.string(JSON.stringify([table, by])) >>> 0} ${table} ${by}`.replaceAll('"', '""')}"`;
 
@@ -347,7 +352,19 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 					Effect.provideContext(context)
 				)
 			);
+			const opened = yield* onceDone(Effect.flatMap(connected, openRuns));
+			const runs = new Proxy({} as RunRows, {
+				get:
+					(_, name: keyof RunRows) =>
+					(...asked: readonly never[]) =>
+						Effect.orDie(
+							Effect.flatMap(opened, (rows) =>
+								(rows[name] as (...asked: readonly never[]) => Effect.Effect<unknown>)(...asked)
+							)
+						)
+			});
 			return {
+				runs,
 				table: <S extends RecordSchema>(shape: TableShape<S>) =>
 					Effect.gen(function* () {
 						const opened = yield* onceDone(

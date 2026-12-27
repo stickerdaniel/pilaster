@@ -32,7 +32,10 @@ export interface Command extends Guarded {
 	readonly Type: object;
 	readonly rejects: readonly Rejection[];
 	readonly reply: Schema.Constraint | undefined;
+	readonly servesPanel?: true;
 }
+
+export const startTagOf = <C extends Command>({ tag }: C) => `${tag}OnMany` as `${C['tag']}OnMany`;
 
 export interface Query extends Guarded {
 	readonly kind: 'Query';

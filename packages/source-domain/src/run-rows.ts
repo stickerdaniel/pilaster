@@ -1,0 +1,292 @@
+import * as Clock from 'effect/Clock';
+import * as Effect from 'effect/Effect';
+import type { RunEnd } from '#repo/core/internal';
+
+export const LEASE = 30;
+export const ALIVE = 15;
+
+export type Outcome = 'done' | 'refused' | 'notNow' | 'gone' | 'failed';
+
+export interface Settled {
+	readonly outcome: Outcome;
+	readonly reason: string | null;
+}
+
+export interface PlannedLine {
+	readonly id: string;
+	readonly input: string | null;
+	readonly settled: Settled | null;
+}
+
+interface OpenLine {
+	readonly id: string;
+	readonly mark: string;
+	readonly input: string;
+	readonly tries: number;
+	readonly cut: boolean;
+}
+
+export interface LeftOutLine {
+	readonly id: string | null;
+	readonly settled: Settled | null;
+}
+
+interface Turn {
+	readonly ahead: number;
+	readonly wait: number;
+}
+
+interface Standing {
+	readonly total: number | null;
+	readonly settled: number;
+	readonly done: number;
+	readonly before: number;
+	readonly beside: number;
+}
+
+type Waits = readonly number[];
+
+export interface RunRows {
+	readonly enter: (run: string) => Effect.Effect<void>;
+	readonly turn: (run: string) => Effect.Effect<Turn>;
+	readonly hold: (run: string, waits: Waits) => Effect.Effect<{ readonly stale: boolean }>;
+	readonly leave: (run: string) => Effect.Effect<void>;
+	readonly rest: (run: string, seconds: number) => Effect.Effect<void>;
+	readonly age: (run: string) => Effect.Effect<number>;
+	readonly begin: (run: string, waits: Waits) => Effect.Effect<number>;
+	readonly again: (run: string, waits: Waits) => Effect.Effect<void>;
+	readonly giveBack: (run: string) => Effect.Effect<void>;
+	readonly plan: (run: string, lines: readonly PlannedLine[]) => Effect.Effect<boolean>;
+	readonly open: (run: string, most: number) => Effect.Effect<readonly OpenLine[]>;
+	readonly left: (run: string) => Effect.Effect<{ readonly count: number; readonly wait: number }>;
+	readonly settle: (
+		run: string,
+		lines: ReadonlyArray<Settled & { readonly id: string }>
+	) => Effect.Effect<void>;
+	readonly sending: (run: string, id: string, waits: Waits) => Effect.Effect<void>;
+	readonly later: (run: string, ids: readonly string[], waits: Waits) => Effect.Effect<void>;
+	readonly unsent: (run: string, ids: readonly string[]) => Effect.Effect<void>;
+	readonly reads: (run: string, resource: string) => Effect.Effect<void>;
+	readonly end: (run: string, end: RunEnd) => Effect.Effect<void>;
+	readonly ended: (run: string) => Effect.Effect<RunEnd | null>;
+	readonly stands: (run: string) => Effect.Effect<Standing>;
+	readonly leftOut: (run: string) => Effect.Effect<readonly LeftOutLine[]>;
+	readonly erase: (resource: string, id: string) => Effect.Effect<void>;
+	readonly erasing: (resource: string) => Effect.Effect<number>;
+	readonly erased: (resource: string) => Effect.Effect<void>;
+	readonly forget: (run: string) => Effect.Effect<void>;
+}
+
+interface Line {
+	readonly mark: string;
+	id: string | null;
+	input: string | null;
+	settled: Settled | null;
+	tries: number;
+	cut: boolean;
+	due: number;
+}
+
+export interface Held {
+	turn: number;
+	readonly began: number;
+	asked: number;
+	due: number;
+	busy: number;
+	begun: number;
+	end: RunEnd | null;
+	reads: ReadonlySet<string>;
+	stale: boolean;
+	lines: Line[] | null;
+}
+
+const waitAfter = (waits: Waits, attempts: number) => (waits[attempts - 1] ?? 0) * 1000;
+
+export const memoryRuns = (runs = new Map<string, Held>()): RunRows => {
+	let turns = 0;
+	const at = <A>(run: string, otherwise: A, change: (held: Held, now: number) => A) =>
+		Effect.map(Clock.currentTimeMillis, (now) => {
+			const held = runs.get(run);
+			return held ? change(held, now) : otherwise;
+		});
+	const change = (run: string, change: (held: Held, now: number) => Partial<Held>) =>
+		at(run, undefined, (held, now) => void Object.assign(held, change(held, now)));
+	const openIn = ({ lines }: Held, ids?: readonly string[]) =>
+		(lines ?? []).flatMap((line) => {
+			const { id, settled } = line;
+			return id !== null && settled === null && (!ids || ids.includes(id)) ? [{ line, id }] : [];
+		});
+	const changeOpen = (
+		run: string,
+		ids: readonly string[],
+		changed: (line: Line, now: number) => Partial<Line>
+	) =>
+		at(run, undefined, (held, now) => {
+			for (const { line } of openIn(held, ids)) Object.assign(line, changed(line, now));
+		});
+	const others = (run: string, now: number) =>
+		[...runs].flatMap(([id, held]) =>
+			id !== run && held.end === null && (held.busy > now || held.asked > now - ALIVE * 1000)
+				? [held]
+				: []
+		);
+	const isBefore = (one: Held, other: Held, now: number) =>
+		one.busy > now || (one.turn < other.turn && !one.stale && one.due <= now);
+	const readersOf = (resource: string) =>
+		[...runs.values()].filter(({ reads }) => reads.has(resource));
+
+	return {
+		enter: (run) =>
+			Effect.map(Clock.currentTimeMillis, (now) => {
+				if (runs.has(run)) return;
+				runs.set(run, {
+					turn: (turns += 1),
+					began: now,
+					asked: now,
+					due: now,
+					busy: 0,
+					begun: 0,
+					end: null,
+					reads: new Set(),
+					stale: false,
+					lines: null
+				});
+			}),
+		turn: (run) =>
+			at(run, { ahead: 0, wait: 0 }, (held, now) => {
+				held.asked = now;
+				const wait = (held.due - now) / 1000;
+				if (held.stale || wait > 0) return { ahead: 0, wait: Math.max(wait, 0.25) };
+				const ahead = others(run, now).filter((other) => isBefore(other, held, now)).length;
+				if (ahead === 0) held.busy = now + LEASE * 1000;
+				return { ahead, wait: 0 };
+			}),
+		hold: (run, waits) =>
+			at(run, { stale: false }, (held, now) => {
+				Object.assign(held, {
+					asked: now,
+					busy: now + LEASE * 1000,
+					due: now + waitAfter(waits, held.begun)
+				});
+				return { stale: held.stale };
+			}),
+		leave: (run) => change(run, () => ({ busy: 0, turn: (turns += 1) })),
+		rest: (run, seconds) => change(run, (_, now) => ({ due: now + seconds * 1000 })),
+		age: (run) => at(run, 0, ({ began }, now) => (now - began) / 1000),
+		begin: (run, waits) =>
+			at(run, 0, (held, now) => {
+				held.begun += 1;
+				held.due = now + waitAfter(waits, held.begun);
+				return held.begun;
+			}),
+		again: (run, waits) =>
+			change(run, ({ begun }, now) => ({ due: now + waitAfter(waits, begun) })),
+		giveBack: (run) => change(run, ({ begun }, due) => ({ begun: Math.max(begun - 1, 0), due })),
+		plan: (run, planned) =>
+			at(run, false, (held, now) => {
+				if (held.lines || held.stale || held.end) return false;
+				const lines = planned.map((line) => ({
+					...line,
+					mark: crypto.randomUUID(),
+					tries: 0,
+					cut: false,
+					due: now
+				}));
+				Object.assign(held, { lines, begun: 0, due: now });
+				return true;
+			}),
+		open: (run, most) =>
+			at(run, [], (held, now) => {
+				const open = openIn(held).filter(({ line }) => line.due <= now);
+				return [...open.filter(({ line }) => !line.cut), ...open.filter(({ line }) => line.cut)]
+					.slice(0, most)
+					.map(({ id, line: { mark, input, tries, cut } }) => ({
+						id,
+						mark,
+						input: input ?? '',
+						tries,
+						cut
+					}));
+			}),
+		left: (run) =>
+			at(run, { count: 0, wait: 0 }, (held, now) => {
+				const open = openIn(held);
+				const first = open.reduce((least, { line }) => Math.min(least, line.due), Infinity);
+				return { count: open.length, wait: open.length > 0 ? Math.max(0, first - now) / 1000 : 0 };
+			}),
+		settle: (run, settled) =>
+			at(run, undefined, (held) => {
+				const known = new Map(settled.map(({ id, ...outcome }) => [id, outcome]));
+				for (const { line, id } of openIn(held)) {
+					const outcome = known.get(id);
+					if (outcome) Object.assign(line, { settled: outcome, input: null });
+				}
+			}),
+		sending: (run, id, waits) =>
+			changeOpen(run, [id], ({ tries }, now) => ({
+				tries: tries + 1,
+				cut: true,
+				due: now + waitAfter(waits, tries + 1)
+			})),
+		later: (run, ids, waits) =>
+			changeOpen(run, ids, ({ tries }, now) => ({
+				cut: false,
+				due: now + waitAfter(waits, tries)
+			})),
+		unsent: (run, ids) =>
+			changeOpen(run, ids, ({ tries }, due) => ({
+				cut: false,
+				tries: Math.max(tries - 1, 0),
+				due
+			})),
+		reads: (run, resource) =>
+			change(run, ({ reads }) => ({ reads: new Set([...reads, resource]) })),
+		end: (run, end) =>
+			at(run, undefined, (held) => {
+				for (const line of held.lines ?? []) line.input = null;
+				Object.assign(held, { end: held.end ?? end, busy: 0, stale: false });
+			}),
+		ended: (run) => at(run, null, ({ end }) => end),
+		stands: (run) =>
+			Effect.map(Clock.currentTimeMillis, (now) => {
+				const held = runs.get(run);
+				const beside = others(run, now);
+				const lines = held?.lines ?? [];
+				return {
+					total: held?.lines ? lines.length : null,
+					settled: lines.filter(({ settled }) => settled !== null).length,
+					done: lines.filter(({ settled }) => settled?.outcome === 'done').length,
+					before: beside.filter((other) => !held || isBefore(other, held, now)).length,
+					beside: beside.length
+				};
+			}),
+		leftOut: (run) =>
+			at(run, [], ({ lines }) =>
+				(lines ?? []).flatMap(({ id, settled }) =>
+					settled?.outcome === 'done' ? [] : [{ id, settled }]
+				)
+			),
+		erase: (resource, id) =>
+			Effect.sync(() => {
+				for (const held of readersOf(resource)) {
+					held.stale = held.end === null && held.lines === null;
+					for (const line of held.lines ?? []) {
+						if (line.id !== id) continue;
+						const outcome = line.settled?.outcome ?? 'gone';
+						Object.assign(line, { id: null, input: null, settled: { outcome, reason: null } });
+					}
+				}
+			}),
+		erasing: (resource) =>
+			Effect.map(
+				Clock.currentTimeMillis,
+				(now) => readersOf(resource).filter(({ stale, busy }) => stale && busy > now).length
+			),
+		erased: (resource) =>
+			Effect.map(Clock.currentTimeMillis, (due) => {
+				for (const held of readersOf(resource))
+					if (held.stale && held.busy <= due) Object.assign(held, { due, stale: false });
+			}),
+		forget: (run) => Effect.sync(() => void runs.delete(run))
+	};
+};

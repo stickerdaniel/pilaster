@@ -29,7 +29,6 @@ export {
 	type AnyResource,
 	type ListOn,
 	type ListOnRecord,
-	type Noun,
 	type ResourceClass
 } from './resource.ts';
 export type { Command, Denied, Query, Rejected, Rejection, Right, RightPair } from './right.ts';
@@ -50,4 +49,5 @@ export {
 	type RunFailure,
 	type Source
 } from './source.ts';
-export { wordsOf } from './words.ts';
+export { RunAnswer, RunEnd, RunLeftOut } from './panel-source.ts';
+export { wordsOf, type Noun } from './words.ts';

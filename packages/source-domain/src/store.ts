@@ -8,6 +8,7 @@ import * as Schedule from 'effect/Schedule';
 import { refuse, shownIn, spread, textsOf, type RecordSchema } from '#repo/core/internal';
 import { kindOf } from './flat.ts';
 import { cellOf, pagesIn, type Cell, type CursorRefused } from './paging.ts';
+import type { RunRows } from './run-rows.ts';
 
 export interface TableShape<S extends RecordSchema = RecordSchema> {
 	readonly name: string;
@@ -176,20 +177,30 @@ export class RecordStore extends Context.Service<
 		readonly table: <S extends RecordSchema>(
 			shape: TableShape<S>
 		) => Effect.Effect<Table<S['Type']>>;
+		readonly runs: RunRows;
 	}
 >()('source-domain/RecordStore') {
-	static readonly layerMemory = Layer.sync(RecordStore, () => {
-		const tables = new Map<string, Table<AnyRow>>();
-		return {
-			table: <S extends RecordSchema>({ name, schema }: TableShape<S>) =>
-				Effect.sync(() => {
-					const table = tables.get(name) ?? memoryTable<AnyRow>(schema);
-					tables.set(name, table);
-					return table as unknown as Table<S['Type']>;
-				})
-		};
-	});
+	static readonly layerMemory = Layer.effect(
+		RecordStore,
+		Effect.map(
+			Effect.promise(() => import('./server.ts')),
+			({ memoryRuns }) => {
+				const tables = new Map<string, Table<AnyRow>>();
+				return {
+					runs: memoryRuns(),
+					table: <S extends RecordSchema>({ name, schema }: TableShape<S>) =>
+						Effect.sync(() => {
+							const table = tables.get(name) ?? memoryTable<AnyRow>(schema);
+							tables.set(name, table);
+							return table as unknown as Table<S['Type']>;
+						})
+				};
+			}
+		)
+	);
 }
+
+export const openRunRows = Effect.map(RecordStore, ({ runs }) => runs);
 
 const WRITE_AGAIN = {
 	schedule: Schedule.min([Schedule.exponential('100 millis'), Schedule.spaced('2 seconds')]).pipe(

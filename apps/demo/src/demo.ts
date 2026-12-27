@@ -89,7 +89,10 @@ export class Demo extends Domain.Model('Demo', {
 		BookingActions,
 		BookingOptions,
 		...resources.queries
-	]
+	],
+	policies: resources.policies,
+	sagas: resources.sagas,
+	rewrites: resources.rewrites
 }) {}
 
 export class DemoApi extends Domain.Api('DemoApi', { model: Demo }) {}

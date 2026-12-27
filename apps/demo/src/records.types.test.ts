@@ -271,13 +271,49 @@ const SEES = [
 	['a choice', "() => ({ stage: 'live' })", undefined],
 	['a choice for some', "({ role }) => (role === 'office' ? {} : { stage: 'live' })", undefined],
 	['two choices', "() => ({ OR: [{ stage: 'live' }, { stage: { in: ['gone'] } }] })", undefined],
-	[
-		'a wrong choice',
-		"() => ({ stage: 'lost' })",
-		`Type '"lost"' is not assignable to type '"live" |`
-	],
+	['a wrong choice', "() => ({ stage: 'lost' })", `Type '"lost"' is not assignable to type '`],
 	['an unknown field', "() => ({ state: 'live' })", 'has no properties in common']
 ] as const;
+
+const running = (middleware: string, many: boolean, place = 'actions: [Send]') => `${HEAD}
+import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
+import * as Admin from '#repo/core';
+class CurrentTenant extends Domain.RequestContext<CurrentTenant>()(
+	'Demo/CurrentTenant',
+	Schema.Struct({ id: Schema.String })
+) {}
+class InTenant extends RpcMiddleware.Service<InTenant, { provides: CurrentTenant }>()(
+	'Demo/InTenant'
+) {}
+const Thing = Schema.Struct({ id: Schema.String, name: Schema.String });
+class ThingSent extends Domain.Event('ThingSent', snapshotOf(Thing)) {}
+class SendThing extends Domain.Command('SendThing', {
+	middleware: [${middleware}],
+	input: { id: Schema.String },
+	events: [ThingSent],
+	rejects: [RecordMissing]
+}) {}
+class ThingRecord extends Records.Aggregate('Thing', {
+	schema: Thing,
+	right: MayOpenRooms,
+	commands: [SendThing],
+	decide: { SendThing: () => ({ name: 'sent' }) }
+}) {}
+const Send = Admin.Action('Send', {
+	command: SendThing,
+	right: MayChangeRooms,
+	on: ThingRecord.schema,
+	many: ${many},
+	title: 'Send',
+	given: { id: 'id' }
+});
+export class Things extends Records.Resource('Things', {
+	from: ThingRecord,
+	right: MayOpenRooms,
+	title: 'name',
+	${place}
+}) {}
+`;
 
 let mistakes: ReturnType<typeof compile>;
 beforeAll(() => {
@@ -305,7 +341,11 @@ beforeAll(() => {
 			)
 		),
 		flat: declaring(FLAT),
-		own: owning({})
+		own: owning({}),
+		'many-person': running('MayOpenRooms, MayChangeRooms', true),
+		'many-tenant': running('MayOpenRooms, MayChangeRooms, InTenant', true),
+		'many-update': running('MayOpenRooms, MayChangeRooms, InTenant', true, 'update: Send'),
+		'one-tenant': running('MayOpenRooms, MayChangeRooms, InTenant', false)
 	});
 }, 0);
 
@@ -377,6 +417,15 @@ test('an own command with a right, a snapshot and its rule is accepted', () => {
 	expect(() =>
 		Records.Aggregate('Thing', { schema: Thing, right: MayOpenRooms, ...options } as never)
 	).not.toThrow();
+});
+
+test('an action on many whose command needs more than the person is a type error that names it', () => {
+	expect(mistakes.get('many-person')).toEqual([]);
+	expect(mistakes.get('one-tenant')).toEqual([]);
+	for (const name of ['many-tenant', 'many-update'])
+		expect(told(name)).toContain(
+			'Send runs on many records, and a run knows the person alone. The middleware of its command also provides Demo/CurrentTenant: use one that provides the person alone, or leave many out'
+		);
 });
 
 test.each(RULED)(

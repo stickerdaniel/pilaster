@@ -1,0 +1,79 @@
+import * as Schema from 'effect/Schema';
+import { expect, test } from 'vitest';
+import * as Admin from './internal.ts';
+import { command, Item, Items, MayEnter, reads } from './testing/loans.ts';
+
+const Reserve = command('ReserveItem', {
+	id: Schema.String,
+	key: Schema.optionalKey(Schema.String)
+});
+const ReserveOnMany = Object.assign(command('ReserveItemOnMany', { id: Schema.String }), {
+	servesPanel: true as const
+});
+const reserve = { command: Reserve, right: MayEnter, given: { id: 'id' } } as const;
+const Many = Admin.Action('Reserve', {
+	...reserve,
+	on: Item,
+	title: 'Reserve for a club',
+	many: true
+});
+const Things = Admin.Resource('Things', {
+	schema: Item,
+	right: MayEnter,
+	reads,
+	title: 'name',
+	actions: [Many]
+});
+
+test('the title of an action on many names the number and the records', () => {
+	const titled = (count: number) => Admin.titleOfMany(Many, Items.noun, count);
+	expect([1, 46, 1204].map(titled)).toEqual([
+		'Reserve 1 item for a club',
+		'Reserve 46 items for a club',
+		'Reserve 1,204 items for a club'
+	]);
+	const Print = Admin.Action('Print', {
+		...reserve,
+		on: Item,
+		title: 'Print label',
+		many: true,
+		titleOfMany: (count) => `Print ${count} labels`
+	});
+	expect(Admin.titleOfMany(Print, Items.noun, 46)).toBe('Print 46 labels');
+});
+
+test('an action that cannot run on many records is refused where it is declared', () => {
+	expect(() => Admin.Action('Reserve', { ...reserve, given: {}, title: '', many: true })).toThrow(
+		'Reserve runs on many records, so name the schema of these records with on'
+	);
+	expect(() =>
+		Admin.Action('Reserve', {
+			...reserve,
+			on: Item,
+			title: '',
+			many: true,
+			given: { id: 'id', key: Admin.NewKey },
+			answer: () => ({ values: {} })
+		})
+	).toThrow('Reserve runs on many records, and nobody would see the new key of each');
+	expect(() =>
+		Admin.Action('Reserve', { ...reserve, on: Item, title: '', titleOfMany: () => '' })
+	).toThrow('Reserve has titleOfMany and runs on one record');
+});
+
+test('a panel starts with an action on many once the Api serves the command that starts it', () => {
+	const panel = (...commands: readonly Admin.Command[]) =>
+		Admin.Panel('Things', { serves: { commands }, resources: [Things] as never });
+	expect(() => panel(Reserve)).toThrow(
+		'Reserve runs on many records, and the Api does not serve ReserveItemOnMany'
+	);
+	expect(() => panel(Reserve, command('ReserveItemOnMany', {}))).toThrow(
+		'Reserve runs on many records'
+	);
+	expect(
+		Admin.Panel('Things', {
+			serves: { commands: [Reserve, ReserveOnMany] },
+			resources: [Things]
+		}).resources
+	).toEqual([Things]);
+});

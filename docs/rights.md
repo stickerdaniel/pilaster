@@ -110,6 +110,26 @@ An empty filter lets a person see every record.
 
 A command of your own that takes such a field needs `FieldClosed` in its `rejects`. The definition says so at the start of the server.
 
+## Who a run works for
+
+An [action on many records](actions.md#run-it-on-many-records) goes on after its caller has left. `Records.People` tells the server who this person is now.
+
+```ts people.ts
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
+import { Records } from './rights.ts';
+
+const employees = [{ id: 'ada', name: 'Ada', role: 'office' as const, shopId: 'aachen' }];
+
+export const PeopleLive = Layer.succeed(Records.People, {
+	now: (id) => Effect.sync(() => employees.find((employee) => employee.id === id))
+});
+```
+
+Read the person from the place where you change roles, and answer with `null` or `undefined` for one who left. The server asks at least every second while a run works. It passes the answer to `holds` with the right of the session, both rights of the resource and each right of the command. The run stops once one of them is gone, and the rest of its records is left out.
+
+Let `holds` answer `false` for the right of the session when an account is closed. A run has no token that could end.
+
 ## How long a session lasts
 
 The browser keeps the token of a session in its local storage until the person signs out. A script on your page can read it there. Let the server end each session after a time, and answer a request with an old token with the error in `ended` of `mountAdmin`. The person signs in again over the open page.

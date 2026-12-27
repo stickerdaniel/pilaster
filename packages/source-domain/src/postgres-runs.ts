@@ -1,0 +1,272 @@
+import * as Effect from 'effect/Effect';
+import type { SqlClient } from 'effect/sql/SqlClient';
+import { PRODUCT_NAME, type RunEnd } from '#repo/core/internal';
+import { ALIVE, LEASE, type LeftOutLine, type RunRows } from './run-rows.ts';
+
+const LOCK = `${PRODUCT_NAME}_runs`;
+
+export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
+	const [runs, lines, turns] = ['runs', 'run_lines', 'run_turns'].map((name) =>
+		sql(`${PRODUCT_NAME}_${name}`)
+	) as [ReturnType<typeof sql>, ReturnType<typeof sql>, ReturnType<typeof sql>];
+	const locked = sql`SELECT pg_advisory_xact_lock(hashtextextended(${LOCK}, 0))`;
+	const now = sql`clock_timestamp()`;
+	const nextTurn = sql`nextval(${`${PRODUCT_NAME}_run_turns`}::regclass)`;
+	const seconds = (count: number) => sql`make_interval(secs => ${count}::float8)`;
+	const waitAfter = (waits: readonly number[], attempts: ReturnType<typeof sql.literal>) =>
+		sql`${now} + make_interval(secs => COALESCE((${waits.map(String)}::text[]::float8[])[${attempts}], 0))`;
+	const [begun, tries, nextTry] = ['begun', 'tries', 'tries + 1'].map((text) =>
+		sql.literal(text)
+	) as [
+		ReturnType<typeof sql.literal>,
+		ReturnType<typeof sql.literal>,
+		ReturnType<typeof sql.literal>
+	];
+	const isAsking = sql`(busy > ${now} OR asked > ${now} - ${seconds(ALIVE)})`;
+	const isOpen = (run: string, ids: readonly string[]) =>
+		sql`run = ${run} AND id = ANY (${[...ids]}::text[]) AND outcome IS NULL`;
+
+	yield* sql.withTransaction(
+		Effect.gen(function* () {
+			yield* locked;
+			yield* sql`CREATE SEQUENCE IF NOT EXISTS ${turns}`;
+			yield* sql`CREATE TABLE IF NOT EXISTS ${runs} (
+				id text PRIMARY KEY,
+				turn bigint NOT NULL,
+				began timestamptz NOT NULL DEFAULT ${now},
+				asked timestamptz NOT NULL DEFAULT ${now},
+				due timestamptz NOT NULL DEFAULT ${now},
+				busy timestamptz,
+				begun int NOT NULL DEFAULT 0,
+				total int,
+				ended json,
+				reads text[] NOT NULL DEFAULT '{}',
+				stale boolean NOT NULL DEFAULT false
+			)`;
+			yield* sql`CREATE TABLE IF NOT EXISTS ${lines} (
+				run text,
+				at int,
+				id text,
+				mark uuid NOT NULL DEFAULT gen_random_uuid(),
+				input text,
+				outcome text,
+				reason text,
+				tries int NOT NULL DEFAULT 0,
+				cut boolean NOT NULL DEFAULT false,
+				due timestamptz NOT NULL DEFAULT ${now},
+				PRIMARY KEY (run, at)
+			)`;
+			yield* sql`CREATE INDEX IF NOT EXISTS ${sql(`${PRODUCT_NAME}_run_lines_open`)}
+				ON ${lines} (run, cut, at) WHERE outcome IS NULL`;
+			yield* sql`CREATE INDEX IF NOT EXISTS ${sql(`${PRODUCT_NAME}_run_lines_id`)} ON ${lines} (run, id)`;
+		})
+	);
+
+	const first = <Row, A>(
+		rows: Effect.Effect<readonly Row[], unknown>,
+		otherwise: A,
+		of: (row: Row) => A
+	) => Effect.orDie(Effect.map(rows, ([row]) => (row === undefined ? otherwise : of(row))));
+	const done = (statement: Effect.Effect<unknown, unknown>) =>
+		Effect.orDie(Effect.asVoid(statement));
+
+	const rows: RunRows = {
+		enter: (run) =>
+			done(sql`INSERT INTO ${runs} (id, turn) VALUES (${run}, ${nextTurn}) ON CONFLICT DO NOTHING`),
+		turn: (run) =>
+			sql
+				.withTransaction(
+					Effect.gen(function* () {
+						yield* locked;
+						const [mine] = yield* sql<{ turn: string; wait: number; stale: boolean }>`
+							UPDATE ${runs} SET asked = ${now} WHERE id = ${run}
+							RETURNING turn::text, stale, extract(epoch FROM due - ${now})::float8 AS wait`;
+						if (!mine) return { ahead: 0, wait: 0 };
+						if (mine.stale || mine.wait > 0) return { ahead: 0, wait: Math.max(mine.wait, 0.25) };
+						const [before] = yield* sql<{ ahead: number }>`
+							SELECT count(*)::int AS ahead FROM ${runs}
+							WHERE ended IS NULL AND id <> ${run} AND ${isAsking} AND (busy > ${now}
+								OR (turn < ${mine.turn}::bigint AND NOT stale AND due <= ${now}))`;
+						const ahead = before?.ahead ?? 0;
+						if (ahead === 0)
+							yield* sql`UPDATE ${runs} SET busy = ${now} + ${seconds(LEASE)} WHERE id = ${run}`;
+						return { ahead, wait: 0 };
+					})
+				)
+				.pipe(Effect.orDie),
+		hold: (run, waits) =>
+			first(
+				sql<{
+					stale: boolean;
+				}>`UPDATE ${runs} SET asked = ${now}, busy = ${now} + ${seconds(LEASE)},
+					due = ${waitAfter(waits, begun)} WHERE id = ${run} RETURNING stale`,
+				{ stale: false },
+				({ stale }) => ({ stale })
+			),
+		leave: (run) => done(sql`UPDATE ${runs} SET busy = NULL, turn = ${nextTurn} WHERE id = ${run}`),
+		rest: (run, wait) =>
+			done(sql`UPDATE ${runs} SET due = ${now} + ${seconds(wait)} WHERE id = ${run}`),
+		age: (run) =>
+			first(
+				sql<{ age: number }>`SELECT extract(epoch FROM ${now} - began)::float8 AS age
+					FROM ${runs} WHERE id = ${run}`,
+				0,
+				({ age }) => age
+			),
+		begin: (run, waits) =>
+			sql
+				.withTransaction(
+					Effect.andThen(
+						sql`UPDATE ${runs} SET begun = begun + 1 WHERE id = ${run}`,
+						first(
+							sql<{ begun: number }>`UPDATE ${runs} SET due = ${waitAfter(waits, begun)}
+								WHERE id = ${run} RETURNING begun`,
+							0,
+							({ begun }) => begun
+						)
+					)
+				)
+				.pipe(Effect.orDie),
+		again: (run, waits) =>
+			done(sql`UPDATE ${runs} SET due = ${waitAfter(waits, begun)} WHERE id = ${run}`),
+		giveBack: (run) =>
+			done(sql`UPDATE ${runs} SET begun = greatest(begun - 1, 0), due = ${now} WHERE id = ${run}`),
+		plan: (run, planned) =>
+			sql
+				.withTransaction(
+					Effect.gen(function* () {
+						const made =
+							yield* sql`UPDATE ${runs} SET total = ${planned.length}, begun = 0, due = ${now}
+							WHERE id = ${run} AND total IS NULL AND ended IS NULL AND NOT stale RETURNING id`;
+						if (made.length === 0) return false;
+						yield* sql`INSERT INTO ${lines} (run, at, id, input, outcome, reason)
+							SELECT ${run}, at, id, input, outcome, reason FROM unnest(
+								${planned.map(({ id }) => id)}::text[],
+								${planned.map(({ input }) => input)}::text[],
+								${planned.map(({ settled }) => settled?.outcome ?? null)}::text[],
+								${planned.map(({ settled }) => settled?.reason ?? null)}::text[]
+							) WITH ORDINALITY AS given (id, input, outcome, reason, at)`;
+						return true;
+					})
+				)
+				.pipe(Effect.orDie),
+		open: (run, most) =>
+			Effect.orDie(
+				sql<{ id: string; mark: string; input: string; tries: number; cut: boolean }>`
+					SELECT id, mark, input, tries, cut FROM ${lines}
+					WHERE run = ${run} AND outcome IS NULL AND due <= ${now} ORDER BY cut, at LIMIT ${most}`
+			),
+		left: (run) =>
+			first(
+				sql<{ count: number; wait: number }>`SELECT count(*)::int AS count,
+					greatest(COALESCE(extract(epoch FROM min(due) - ${now}), 0), 0)::float8 AS wait
+					FROM ${lines} WHERE run = ${run} AND outcome IS NULL`,
+				{ count: 0, wait: 0 },
+				({ count, wait }) => ({ count, wait })
+			),
+		settle: (run, settled) =>
+			done(sql`UPDATE ${lines} AS kept
+				SET outcome = given.outcome, reason = given.reason, input = NULL
+				FROM unnest(
+					${settled.map(({ id }) => id)}::text[],
+					${settled.map(({ outcome }) => outcome)}::text[],
+					${settled.map(({ reason }) => reason)}::text[]
+				) AS given (id, outcome, reason)
+				WHERE kept.run = ${run} AND kept.id = given.id AND kept.outcome IS NULL`),
+		sending: (run, id, waits) =>
+			done(sql`UPDATE ${lines} SET tries = tries + 1, cut = true, due = ${waitAfter(waits, nextTry)}
+				WHERE ${isOpen(run, [id])}`),
+		later: (run, ids, waits) =>
+			done(sql`UPDATE ${lines} SET cut = false, due = ${waitAfter(waits, tries)}
+				WHERE ${isOpen(run, ids)}`),
+		unsent: (run, ids) =>
+			done(sql`UPDATE ${lines} SET cut = false, tries = greatest(tries - 1, 0), due = ${now}
+				WHERE ${isOpen(run, ids)}`),
+		reads: (run, resource) =>
+			done(sql`UPDATE ${runs} SET reads = array_append(reads, ${resource})
+				WHERE id = ${run} AND NOT ${resource} = ANY (reads)`),
+		end: (run, end) =>
+			sql
+				.withTransaction(
+					Effect.andThen(
+						sql`UPDATE ${lines} SET input = NULL WHERE run = ${run} AND input IS NOT NULL`,
+						sql`UPDATE ${runs} SET ended = COALESCE(ended, ${JSON.stringify(end)}::json),
+							busy = NULL, stale = false WHERE id = ${run}`
+					)
+				)
+				.pipe(done),
+		ended: (run) =>
+			first(
+				sql<{ ended: string | null }>`SELECT ended::text AS ended FROM ${runs} WHERE id = ${run}`,
+				null,
+				({ ended }) => (ended === null ? null : (JSON.parse(ended) as RunEnd))
+			),
+		stands: (run) =>
+			first(
+				sql<{
+					total: number | null;
+					settled: number;
+					done: number;
+					before: number;
+					beside: number;
+				}>`
+					SELECT mine.total, counted.settled, counted.done, others.before, others.beside
+					FROM (SELECT 1) AS one LEFT JOIN ${runs} AS mine ON mine.id = ${run}
+					CROSS JOIN LATERAL (SELECT count(outcome)::int AS settled,
+						(count(*) FILTER (WHERE outcome = 'done'))::int AS done
+						FROM ${lines} WHERE run = ${run}) AS counted
+					CROSS JOIN LATERAL (SELECT count(*)::int AS beside,
+						(count(*) FILTER (WHERE mine.id IS NULL OR other.busy > ${now}
+							OR (other.turn < mine.turn AND NOT other.stale AND other.due <= ${now})))::int AS before
+						FROM ${runs} AS other WHERE other.ended IS NULL AND other.id <> ${run}
+						AND (other.busy > ${now} OR other.asked > ${now} - ${seconds(ALIVE)})) AS others`,
+				{ total: null, settled: 0, done: 0, before: 0, beside: 0 },
+				(standing) => standing
+			),
+		leftOut: (run) =>
+			sql<{ id: string | null; outcome: 'refused' | null; reason: string | null }>`
+				SELECT id, outcome, reason FROM ${lines}
+				WHERE run = ${run} AND outcome IS DISTINCT FROM 'done' ORDER BY at`.pipe(
+				Effect.map((found) =>
+					found.map(({ id, outcome, reason }): LeftOutLine => ({
+						id,
+						settled: outcome && { outcome, reason }
+					}))
+				),
+				Effect.orDie
+			),
+		erase: (resource, id) =>
+			sql
+				.withTransaction(
+					Effect.andThen(
+						sql`UPDATE ${runs} SET stale = ended IS NULL AND total IS NULL WHERE ${resource} = ANY (reads)`,
+						sql`UPDATE ${lines} AS kept SET id = NULL, input = NULL, reason = NULL,
+							outcome = COALESCE(outcome, 'gone') FROM ${runs} AS reader
+							WHERE kept.run = reader.id AND ${resource} = ANY (reader.reads) AND kept.id = ${id}`
+					)
+				)
+				.pipe(done),
+		erasing: (resource) =>
+			first(
+				sql<{ busy: number }>`SELECT count(*)::int AS busy FROM ${runs}
+					WHERE ${resource} = ANY (reads) AND stale AND busy > ${now}`,
+				0,
+				({ busy }) => busy
+			),
+		erased: (resource) =>
+			done(
+				sql`UPDATE ${runs} SET due = ${now}, stale = false
+					WHERE ${resource} = ANY (reads) AND stale AND (busy IS NULL OR busy <= ${now})`
+			),
+		forget: (run) =>
+			sql
+				.withTransaction(
+					Effect.andThen(
+						sql`DELETE FROM ${lines} WHERE run = ${run}`,
+						sql`DELETE FROM ${runs} WHERE id = ${run}`
+					)
+				)
+				.pipe(done)
+	};
+	return rows;
+});

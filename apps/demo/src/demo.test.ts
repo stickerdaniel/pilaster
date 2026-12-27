@@ -13,7 +13,9 @@ import { ActingPerson, CurrentPerson } from './acting.ts';
 import { RoomCalendar, type Booking } from './booking.ts';
 import { bookingHistory, Demo, DemoApi, DemoHandlers } from './demo.ts';
 import { generateFixtures, threeBookings } from './fixtures.ts';
+import { Locations } from './locations/Locations.ts';
 import { BookingList } from './queries.ts';
+import { Records } from './records.ts';
 import { BookingIndexGate, Tables } from './tables.ts';
 import { startDemo } from './testing/server.ts';
 
@@ -48,6 +50,26 @@ const submission = {
 	start,
 	end
 };
+
+test('a model whose resources run nothing on many has these names beside its own', () => {
+	const { aggregates, decisions, queries, policies, sagas, rewrites } = Records.all(Locations);
+	const names = [
+		...aggregates.map(({ aggregateName }) => aggregateName),
+		...decisions.map(({ decisionName }) => decisionName),
+		...queries.map(({ queryName }) => queryName),
+		...policies.map(({ policyName }) => policyName),
+		...sagas.map(({ sagaName }) => sagaName),
+		...rewrites.map(({ rewriteName }) => rewriteName)
+	];
+	expect(names.filter((name) => !name.includes('Location'))).toEqual([
+		'PilasterRun',
+		'PilasterRunAnswer',
+		'PilasterRunBegins',
+		'PilasterRunWork',
+		'PilasterForgetRun'
+	]);
+	expect(names.filter((name) => name.endsWith('OnMany'))).toEqual([]);
+});
 
 test('a story reads page 6 of the bookings', { timeout: FULL_SET_TIMEOUT }, () => {
 	const story = Story.make(Demo, {

@@ -110,6 +110,8 @@ export class Coupons extends Records.Resource('Coupons', {
 | `shows`             | the fields of the record that stand in the form without an input                                                      |
 | `sections`          | the inputs in groups, as in a resource                                                                                |
 | `saves`             | the record in the reply, so that the page shows it at once                                                            |
+| `many`              | `true` gives the action a second command that [runs it on many records](#run-it-on-many-records)                      |
+| `titleOfMany`       | the title for a number of records, a function of the number. Without it, "Stop coupon" becomes "Stop 46 coupons"      |
 | `removes`           | `true` when the record is gone after the command                                                                      |
 | `shape`             | `dialog`, `panel` or `page`. Without it, the inputs and their sections decide                                         |
 
@@ -181,6 +183,115 @@ export class Sales extends Records.Resource('Sales', {
 ```
 
 The rule stands in `decide` too, because the record can change after the menu opened. Here both call `blocksAnnouncing`.
+
+## Run it on many records
+
+`many: true` gives an action a second command with the ending `OnMany`. A script or an agent starts it once, and the server works through the records by itself. `onMany: ['Archive']` does the same for archiving. The admin in the browser has no button for these commands yet.
+
+```ts parcels.ts
+import * as Domain from '@alchemy.run/domain';
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { RecordArchived, RecordMissing, snapshotOf } from 'pilaster/domain';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const Parcel = Schema.Struct({
+	id: Schema.String,
+	address: Schema.String,
+	state: Admin.Choice({ packed: 'Packed', sent: 'Sent' }),
+	carrier: Schema.String
+});
+
+class ParcelSent extends Domain.Event('ParcelSent', snapshotOf(Parcel)) {}
+class AddressMissing extends Domain.Rejection('AddressMissing') {}
+
+class SendParcel extends Domain.Command('SendParcel', {
+	middleware: [SignedIn],
+	input: { id: Schema.String, by: Schema.String },
+	events: [ParcelSent],
+	rejects: [RecordMissing, RecordArchived, AddressMissing]
+}) {}
+
+class ParcelRecord extends Records.Aggregate('Parcel', {
+	schema: Parcel,
+	right: SignedIn,
+	commands: [SendParcel],
+	decide: {
+		SendParcel: ({ address }, { by }) =>
+			address === '' ? new AddressMissing() : { state: 'sent' as const, carrier: by }
+	}
+}) {}
+
+class Send extends Admin.Action('Send', {
+	command: SendParcel,
+	right: SignedIn,
+	on: ParcelRecord.schema,
+	many: true,
+	title: 'Send parcel',
+	when: { state: ['packed'], archived: [false] },
+	given: { id: 'id' },
+	refusals: { AddressMissing: { text: () => 'It has no address.' } }
+}) {}
+
+export class Parcels extends Records.Resource('Parcels', {
+	from: ParcelRecord,
+	right: SignedIn,
+	title: 'address',
+	filters: ['state'],
+	actions: [Send],
+	onMany: ['Archive']
+}) {}
+
+export const resources = Records.all(Parcels);
+
+export class Depot extends Domain.Model('Depot', resources) {}
+export class DepotApi extends Domain.Api('DepotApi', { model: Depot }) {}
+```
+
+The model needs everything that `Records.all` returned, `policies`, `sagas` and `rewrites` included. The server also needs [`Records.People`](rights.md#who-a-run-works-for), which says who a person is now. A run knows this person and nothing else of a request, so a command whose middleware also provides something else is a type error with `many: true`.
+
+```ts weekly.ts
+import * as Effect from 'effect/Effect';
+import { DepotApi } from './parcels.ts';
+
+export const sendAllPacked = Effect.gen(function* () {
+	const depot = yield* DepotApi.client;
+	const id = 'weekly-2027-01-04';
+	yield* depot.SendParcelOnMany({
+		id,
+		chosen: { search: '', filters: { state: 'packed' } },
+		by: 'Bike'
+	});
+	const answer = yield* depot
+		.PilasterRunAnswer({ id })
+		.pipe(
+			Effect.delay('2 seconds'),
+			Effect.repeat({ until: ({ stands }) => stands._tag === 'Ended' })
+		);
+	return answer;
+});
+```
+
+- `chosen` takes `{ search, filters }` for everything that matches when the run begins, or `{ ids }` for at most 1,000 records.
+- `id` is the name of the run, and each is good for one run. A script that runs each week puts the week into it, such as `weekly-2027-01-04`. A second start with the same `id` answers `PilasterRunIdTaken`, so a script that starts twice sends nothing twice.
+- The other inputs are those that the action asks a person for. `given` fills the rest from each record.
+
+`PilasterRunAnswer` says how the run stands. An agent gets the same command and the same query as tools.
+
+| `stands`  | What it means                                                                                                  |
+| --------- | -------------------------------------------------------------------------------------------------------------- |
+| `Waiting` | the run has not read its records. `before` counts the runs that work first                                     |
+| `Working` | `done` of `total` records are settled                                                                          |
+| `Ended`   | `how` is `done`, `canceled`, `refused`, `stopped` or `failed`, and `reason` says why it was refused or stopped |
+
+`done` counts the records that the command changed. `leftOut` groups the others by their reason, with a sentence, a count and the first 50 records of each. `again` has up to 1,000 ids that a new run can take. `PilasterCancelRun` ends a run. What is done stays done.
+
+A record that somebody else changed, archived or closed to the person is left out with its reason. A command that dies is tried four times within 36 seconds, and then the record counts as failed. A record whose own value does not fit the command counts as failed at once, and the log of the server names the record and the field. Each record runs through your command by itself, so your policies see one event for each record.
+
+Runs take turns of 40 records on all servers together. Give a server [20 seconds to stop](storage.md#where-a-run-stands). One that is killed earlier costs each run at work one of its four attempts.
+
+The answer stays for 7 days after the end. Then the server removes the filter, the inputs and the name of the person, and keeps only the `id` of the run.
 
 ## Show an answer once
 

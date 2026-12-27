@@ -1,3 +1,8 @@
+export interface Noun {
+	readonly one: string;
+	readonly other: string;
+}
+
 export const wordsOf = (name: string) => {
 	const words = name.replace(/(?<=[a-z\d])(?=[A-Z])/g, ' ').toLowerCase();
 	return words.charAt(0).toUpperCase() + words.slice(1);

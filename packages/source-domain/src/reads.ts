@@ -97,6 +97,21 @@ const filtersOf = (
 	return onlyThese(Object.fromEntries(asked) as Schema.Struct.Fields);
 };
 
+export const filteredBy = <R extends AnyResource>(
+	{ origin, shape }: Listed,
+	filterAs: AnyResource['filterAs']
+) => {
+	const { schema } = origin.sighted;
+	return {
+		search: Schema.String,
+		filters: filtersOf(
+			schema,
+			filterAs,
+			filterableIn({ schema, filters: shape.filters })
+		) as unknown as Schema.Codec<Filtered<R>['filters']>
+	};
+};
+
 export const queriesOf = <
 	R extends AnyResource,
 	const N extends string,
@@ -130,10 +145,7 @@ export const queriesOf = <
 		const held = schema.fields[field];
 		return held && kindOf(held) && !filterAs[field];
 	});
-	const filters = {
-		search: Schema.String,
-		filters: filtersOf(schema, filterAs, asked) as unknown as Schema.Codec<Filtered<R>['filters']>
-	};
+	const filters = filteredBy<R>(listed, filterAs);
 	const sorted = {
 		...filters,
 		sort: Schema.Struct({
