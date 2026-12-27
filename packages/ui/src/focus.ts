@@ -98,6 +98,22 @@ export const ArriveAtPlace = Mount.make('ArriveAtPlace', {}, (element: HTMLEleme
 	})
 );
 
+export const WatchBarHeight = Mount.make('WatchBarHeight', {}, (bar: HTMLElement) =>
+	Effect.as(
+		Effect.acquireRelease(
+			Effect.sync(() => {
+				const measured = new ResizeObserver(() =>
+					scrollerOf(bar)?.style.setProperty('--bar-height', `${bar.offsetHeight}px`)
+				);
+				measured.observe(bar);
+				return measured;
+			}),
+			(measured) => Effect.sync(() => measured.disconnect())
+		),
+		Component.noop
+	)
+);
+
 const SEEN = 40;
 
 const showFocused = (element: HTMLElement) => {

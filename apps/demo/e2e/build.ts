@@ -1,3 +1,4 @@
+import { globSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { build } from 'vite';
@@ -12,7 +13,9 @@ export default async () => {
 		build: {
 			outDir: DIST,
 			rolldownOptions: {
-				input: ['index.html', 'e2e/gallery.html', 'e2e/board.html'].map((page) => join(ROOT, page))
+				input: ['index.html', ...globSync('e2e/*.html', { cwd: ROOT })].map((page) =>
+					join(ROOT, page)
+				)
 			}
 		}
 	});
