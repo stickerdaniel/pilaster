@@ -10,12 +10,15 @@ import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import * as SubscriptionRef from 'effect/SubscriptionRef';
 import {
+	PanelSource,
 	refuse,
 	sourceServiceOf,
+	startTagOf,
 	type AnyResource,
 	type Denied,
 	type Rejected,
 	type RejectionsOf,
+	type RunSource,
 	type Right,
 	type SourceOf
 } from '#repo/core/internal';
@@ -209,7 +212,57 @@ const checkServed = ({ apiName, serves }: Domain.Api.Any, { reads }: AnyResource
 		refuse(unserved.map(({ queryName }) => `${apiName} does not serve ${queryName}`).join('\n'));
 };
 
-interface ConnectionTo<Name extends string> {
+const servedIn = ({ serves }: Domain.Api.Any, name: string) =>
+	serves.find(
+		(served) => ('tag' in served ? served.tag : 'queryName' in served && served.queryName) === name
+	);
+
+const panelSourceOf =
+	(api: Domain.Api.Any) =>
+	({ ask, send }: Connection): typeof PanelSource.Service => {
+		const answer = servedIn(api, 'PilasterRunAnswer') as Domain.Query.Any | undefined;
+		const cancel = servedIn(api, 'PilasterCancelRun') as Domain.Command.Any | undefined;
+		if (!answer || !cancel) return {};
+		const runs: RunSource = {
+			start: ({ command }, { id, chosen, input }) => {
+				const start = startTagOf(command);
+				const found = servedIn(api, start) as Domain.Command.Any | undefined;
+				return found
+					? send(found, { id, chosen, ...input }, id)
+					: refuse(`${api.apiName} does not serve ${start}`);
+			},
+			answer: (id) => ask(answer, { id }) as ReturnType<RunSource['answer']>,
+			cancel: (id) => send(cancel, { id }, crypto.randomUUID())
+		};
+		return { runs };
+	};
+
+const MEMBERS = [
+	['aggregates', 'aggregateName', 'PilasterRun'],
+	['policies', 'policyName', 'PilasterRunBegins'],
+	['sagas', 'sagaName', 'PilasterRunWork'],
+	['rewrites', 'rewriteName', 'PilasterForgetRun'],
+	['queries', 'queryName', 'PilasterRunAnswer']
+] as const;
+
+const checkRuns = ({ apiName, model }: Domain.Api.Any) => {
+	const { sagas = [] } = model as { readonly sagas?: readonly Domain.Saga.Any[] };
+	const members = { ...model.definitions, sagas } as unknown as Readonly<
+		Record<string, readonly object[]>
+	>;
+	const start = model.decisions.find(({ command }) => 'servesPanel' in command);
+	if (!start) return;
+	const lost = MEMBERS.filter(
+		([part, key, name]) =>
+			!members[part]?.some((member) => (member as Readonly<Record<string, unknown>>)[key] === name)
+	);
+	if (lost.length > 0)
+		refuse(
+			`${start.decisionName} starts a run on many records, and the model of ${apiName} lacks ${lost.map(([, , name]) => name).join(', ')}. Add what Records.all returned to the model: ${lost.map(([part]) => `${part}: [...resources.${part}]`).join(', ')}`
+		);
+};
+
+export interface ConnectionTo<Name extends string> {
 	readonly '~source-domain/Connection': Name;
 }
 
@@ -228,6 +281,7 @@ type MappingFor<R extends AnyResource> = R extends Bound
 	: readonly [mapping: MappingOf<R>];
 
 export const connect = <A extends Domain.Api.Any>(api: A) => {
+	checkRuns(api);
 	const Connected = Context.Service<ConnectionTo<A['apiName']>, Connection>()(
 		`source-domain/${api.apiName}`
 	);
@@ -253,9 +307,12 @@ export const connect = <A extends Domain.Api.Any>(api: A) => {
 				.map((resource) =>
 					Layer.effect(sourceServiceOf<AnyResource>(resource), read(resource, resource.mapping))
 				)
-				.reduce((all, one) => Layer.merge(all, one))
+				.reduce<Layer.Layer<never, never, never>>(
+					(all, one) => Layer.merge(all, one) as never,
+					Layer.effect(PanelSource, Effect.map(Connected, panelSourceOf(api))) as never
+				)
 				.pipe(Layer.provide(layer)) as Layer.Layer<
-				SourceOf<Rs[number]['resourceName']>,
+				SourceOf<Rs[number]['resourceName']> | PanelSource,
 				never,
 				A['Client']['Identifier']
 			>

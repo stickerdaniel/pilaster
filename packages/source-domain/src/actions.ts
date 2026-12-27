@@ -180,16 +180,23 @@ const updateWith = <C extends Admin.Command, W extends Admin.Right, S extends Ad
 		refusals: refusalsOf(command, noun, on.fields)
 	} as never);
 
-const archiveWith = <C extends Admin.Command, W extends Admin.Right, S extends Admin.RecordSchema>(
+const archiveWith = <
+	C extends Admin.Command,
+	W extends Admin.Right,
+	S extends Admin.RecordSchema,
+	M extends boolean
+>(
 	command: C,
 	right: W,
 	on: S,
-	noun: Admin.Noun
+	noun: Admin.Noun,
+	many: M
 ) =>
-	Admin.Action<'Archive', C, W, S, never, never>('Archive', {
+	Admin.Action<'Archive', C, W, S, never, never, M>('Archive', {
 		command,
 		right,
 		on,
+		many,
 		title: 'Archive',
 		submit: `Archive ${noun.one}`,
 		dismiss: `Keep ${noun.one}`,
@@ -202,11 +209,18 @@ const archiveWith = <C extends Admin.Command, W extends Admin.Right, S extends A
 		refusals: refusalsOf(command, noun)
 	} as never);
 
-export const actionsFor = <const O extends Written>(
+export const actionsFor = <const O extends Written, M extends boolean = false>(
 	{ schema, writes, Create, Update, Archive }: O,
-	noun: Admin.Noun
+	noun: Admin.Noun,
+	many: M
 ) => ({
 	create: createWith<O['Create'], O['writes']>(Create, writes, noun),
 	update: updateWith<O['Update'], O['writes'], O['schema']>(Update, writes, schema, noun),
-	archive: archiveWith<O['Archive'], O['writes'], O['schema']>(Archive, writes, schema, noun)
+	archive: archiveWith<O['Archive'], O['writes'], O['schema'], M>(
+		Archive,
+		writes,
+		schema,
+		noun,
+		many
+	)
 });

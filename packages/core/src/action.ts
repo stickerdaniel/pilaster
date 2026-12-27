@@ -501,6 +501,28 @@ export const inputsOf = (action: AnyAction, record: RecordSchema): readonly Inpu
 	return inputs;
 };
 
+export const givenFrom = (
+	{ given }: AnyAction,
+	from: {
+		readonly record: object | null | undefined;
+		readonly newId: string;
+		readonly keyHash?: string | undefined;
+	}
+) => {
+	const record = new Map<string, unknown>(Object.entries(from.record ?? {}));
+	return Object.entries(given).flatMap(
+		([id, source]): ReadonlyArray<readonly [string, unknown]> => {
+			const value =
+				typeof source === 'string'
+					? record.get(source)
+					: source?._tag === 'NewKey'
+						? from.keyHash
+						: from.newId;
+			return value === undefined ? [] : [[id, value]];
+		}
+	);
+};
+
 export const inputOf = <A extends AnyAction>(
 	action: A,
 	from: {
@@ -510,7 +532,6 @@ export const inputOf = <A extends AnyAction>(
 		readonly keyHash?: string | undefined;
 	}
 ) => {
-	const record = new Map<string, unknown>(Object.entries(from.record ?? {}));
 	const typedIn = (names: readonly string[]) =>
 		Object.fromEntries(Object.entries(from.typed).filter(([id]) => names.includes(id)));
 	const entries: ReadonlyArray<readonly [string, unknown]> = [
@@ -522,17 +543,7 @@ export const inputOf = <A extends AnyAction>(
 			if (SchemaAST.isOptional(schema.ast)) return [];
 			return [[id, acceptsNull(schema) ? null : typed]];
 		}),
-		...Object.entries(action.given).flatMap(
-			([id, source]): ReadonlyArray<readonly [string, unknown]> => {
-				const value =
-					typeof source === 'string'
-						? record.get(source)
-						: source?._tag === 'NewKey'
-							? from.keyHash
-							: from.newId;
-				return value === undefined ? [] : [[id, value]];
-			}
-		)
+		...givenFrom(action, from)
 	];
 	const schema = Schema.toType(Schema.Struct(Struct.omit(action.command.fields, ['_tag'])));
 	return Schema.decodeUnknownResult(schema)(Object.fromEntries(entries), {

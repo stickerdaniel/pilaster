@@ -1,0 +1,593 @@
+import * as Duration from 'effect/Duration';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Layer from 'effect/Layer';
+import * as Schedule from 'effect/Schedule';
+import * as Scope from 'effect/Scope';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { RecordStore } from './store.ts';
+import { openMarket, RIGHTS, rule, Sell, startWithout } from './testing/market.ts';
+import { startPostgres } from './testing/postgres.ts';
+
+const scope = Scope.makeUnsafe();
+let postgres: Effect.Success<typeof startPostgres>;
+beforeAll(async () => {
+	postgres = await Effect.runPromise(Effect.provideService(startPostgres, Scope.Scope, scope));
+}, 120_000);
+afterAll(() => Effect.runPromise(Scope.close(scope, Exit.void)));
+
+const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
+	Effect.runPromise(Effect.scoped(scenario));
+
+type Market = Effect.Success<ReturnType<typeof openMarket>>;
+
+const everything = { search: '', filters: {} } as const;
+const at = (id: number) => `p${String(id).padStart(4, '0')}`;
+const some = (count: number) => Array.from({ length: count }, (_, id) => ({ id: at(id + 1) }));
+const chosenBy = (id: string, chosen: object = everything) => ({
+	id,
+	chosen: chosen as typeof everything,
+	campaign: id
+});
+const quick = { waits: [0, 0, 0] };
+const eventually = <A, E>(ask: Effect.Effect<A, E>, isThere: (found: A) => boolean) =>
+	ask.pipe(
+		Effect.repeat({ until: isThere, schedule: Schedule.spaced('10 millis') }),
+		Effect.timeout('30 seconds')
+	);
+const told = <A, E>(ask: Effect.Effect<A, E>) =>
+	Effect.map(Effect.flip(ask), (failure) => JSON.parse(JSON.stringify(failure)) as unknown);
+const tookOf = <A, E>(ask: Effect.Effect<A, E>) =>
+	Effect.map(Effect.timed(ask), ([took]) => Duration.toMillis(took));
+
+describe.each([
+	['memory', Effect.succeed(RecordStore.layerMemory)],
+	['Postgres', Effect.suspend(() => Effect.map(postgres.emptyDatabase, ({ store }) => store))]
+] as const)('a run with its lines in %s', (_, database) => {
+	test('46 matches end with 43 done and the names of the 3 that were left out', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, tool, stock, ended } = yield* openMarket({ store: yield* database });
+				const products = some(46);
+				yield* stock(
+					products.map(({ id }, index) => ({
+						id,
+						locked: index < 2,
+						state: index === 2 ? 'soldOut' : 'draft'
+					}))
+				);
+				yield* ada.PutOnSaleOnMany(chosenBy('spring'));
+				const answer = yield* ended('spring');
+				expect(answer).toMatchObject({
+					resource: 'Products',
+					action: 'PutOnSale',
+					stands: { how: 'done', reason: null },
+					done: 43,
+					leftOut: [
+						{
+							outcome: 'refused',
+							text: 'It is locked.',
+							rejection: { _tag: 'ProductLocked' },
+							count: 2,
+							records: [
+								{ id: at(1), title: `Product ${at(1)}` },
+								{ id: at(2), title: `Product ${at(2)}` }
+							]
+						},
+						{
+							outcome: 'notNow',
+							text: 'It is sold out.',
+							count: 1,
+							records: [{ id: at(3), title: `Product ${at(3)}` }]
+						}
+					],
+					again: [at(1), at(2), at(3)]
+				});
+				expect(yield* tool('ada', 'PilasterRunAnswer', { id: 'spring' })).toMatchObject({
+					isFailure: false,
+					result: JSON.parse(JSON.stringify(answer))
+				});
+				const sold = yield* ada.ProductDetails({ id: at(46) });
+				expect(sold?.record).toMatchObject({ state: 'onSale', campaign: 'spring' });
+				expect(sold?.history).toHaveLength(2);
+			})
+		));
+
+	test('a record whose command always dies fails after 4 attempts, behind all others', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, stock, ended } = yield* openMarket({ store: yield* database, pace: quick });
+				yield* stock(some(60));
+				rule.dies = ({ id }) => id === at(1);
+				yield* ada.PutOnSaleOnMany(chosenBy('spring'));
+				expect(yield* ended('spring')).toMatchObject({
+					stands: { how: 'done' },
+					done: 59,
+					leftOut: [{ outcome: 'failed', count: 1, records: [{ id: at(1) }] }]
+				});
+				expect(rule.asked.filter((id) => id === at(1))).toHaveLength(4);
+			})
+		));
+
+	test('7 days after its end a run has left its id and nothing else', () =>
+		run(
+			Effect.gen(function* () {
+				const market = yield* openMarket({ store: yield* database });
+				const { ada, stock, ended, time, rows, keptOf } = market;
+				yield* stock([{ id: at(1), locked: true }, { id: at(2) }]);
+				yield* ada.PutOnSaleOnMany(chosenBy('spring', { search: 'Product', filters: {} }));
+				yield* ended('spring');
+				expect(yield* rows.open('spring', 9)).toEqual([]);
+				yield* time.jump('6 days');
+				yield* Effect.sleep('100 millis');
+				expect((yield* ended('spring')).leftOut).toHaveLength(1);
+				yield* time.jump('1 day');
+				yield* eventually(
+					keptOf('spring'),
+					(kept) => JSON.stringify(kept) === '{"forgotten":true}'
+				);
+				yield* eventually(rows.leftOut('spring'), (lines) => lines.length === 0);
+				expect(yield* told(ada.PilasterRunAnswer({ id: 'spring' }))).toMatchObject({
+					_tag: 'PilasterRunMissing'
+				});
+				yield* time.jump('1 day');
+				expect(yield* told(ada.PutOnSaleOnMany(chosenBy('spring')))).toMatchObject({
+					_tag: 'PilasterRunIdTaken',
+					id: 'spring'
+				});
+			})
+		));
+
+	test('a record that is deleted for good leaves each line, and a run that reads begins again', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, stock, ended, rows } = yield* openMarket({ store: yield* database });
+				yield* stock([{ id: at(1), locked: true }, { id: at(2) }]);
+				yield* ada.PutOnSaleOnMany(chosenBy('spring'));
+				yield* ended('spring');
+				yield* rows.erase('Products', at(1));
+				expect(yield* rows.leftOut('spring')).toEqual([
+					{ id: null, settled: { outcome: 'refused', reason: null } }
+				]);
+				expect((yield* ada.PilasterRunAnswer({ id: 'spring' })).leftOut).toEqual([
+					{ outcome: 'gone', text: null, rejection: null, count: 1, records: [] }
+				]);
+
+				const line = { id: at(1), input: '{}', settled: null };
+				yield* rows.enter('reads');
+				yield* rows.turn('reads');
+				yield* rows.reads('reads', 'Products');
+				yield* rows.erase('Products', at(1));
+				expect(yield* rows.erasing('Products')).toBe(1);
+				expect(yield* rows.plan('reads', [line])).toBe(false);
+				yield* rows.leave('reads');
+				expect(yield* rows.erasing('Products')).toBe(0);
+				expect(yield* rows.turn('reads')).toMatchObject({ wait: 0.25 });
+				yield* rows.erased('Products');
+				expect(yield* rows.turn('reads')).toEqual({ ahead: 0, wait: 0 });
+				expect(yield* rows.plan('reads', [line])).toBe(true);
+			})
+		));
+
+	test('of six runs one has its turn at a time, and each of them moves on', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, stock, ended } = yield* openMarket({
+					store: yield* database,
+					pace: { inATurn: 5 }
+				});
+				yield* stock(some(60));
+				const names = ['a', 'b', 'c', 'd', 'e', 'f'];
+				yield* Effect.forEach(names, (name, index) =>
+					ada.PutOnSaleOnMany(
+						chosenBy(name, {
+							ids: some(60)
+								.slice(index * 10, index * 10 + 10)
+								.map(({ id }) => id)
+						})
+					)
+				);
+				yield* Effect.forEach(names, (name) => ended(name));
+				const order = rule.asked.map((id) => names[Math.floor((Number(id.slice(1)) - 1) / 10)]);
+				const turns = Array.from({ length: 12 }, (_, turn) => order.slice(turn * 5, turn * 5 + 5));
+				expect(turns.every((turn) => new Set(turn).size === 1)).toBe(true);
+				expect(new Set(turns.slice(0, 6).map(([name]) => name)).size).toBeGreaterThan(3);
+			})
+		));
+});
+
+const REFUSED = RIGHTS.map(({ key }) => [key] as const);
+
+test.each(REFUSED)('a person who lacks %s starts no run, however the records are chosen', (key) =>
+	run(
+		Effect.gen(function* () {
+			const { ada, as, people, stock, tool, ended } = yield* openMarket();
+			yield* stock(some(2));
+			people.set('bo', { id: 'bo', name: 'bo', role: 'seller', lacks: [key] });
+			const bo = yield* as('bo');
+			const ways = [everything, { ids: [at(1), at(2)] }, { ids: ['nobody has it'] }];
+			for (const [index, chosen] of ways.entries()) {
+				const start = chosenBy(`run ${index}`, chosen);
+				const refusal = { _tag: 'NotAllowed', right: key };
+				expect(yield* told(bo.PutOnSaleOnMany(start))).toEqual(refusal);
+				expect(yield* tool('bo', 'PutOnSaleOnMany', start)).toMatchObject({
+					isFailure: true,
+					result: refusal
+				});
+				yield* ada.PutOnSaleOnMany(start);
+				yield* ended(start.id);
+			}
+		})
+	)
+);
+
+const taken: ReadonlyArray<readonly [string, string, (market: Market) => void]> = [
+	...RIGHTS.map(
+		({ key }) =>
+			[
+				`loses ${key}`,
+				'RightGone',
+				({ people }: Market) =>
+					people.set('bo', { id: 'bo', name: 'bo', role: 'seller', lacks: [key] })
+			] as const
+	),
+	[
+		'gets the role nobody',
+		'RightGone',
+		({ people }) => people.set('bo', { id: 'bo', name: 'bo', role: 'nobody', lacks: [] })
+	],
+	['leaves the directory', 'PersonGone', ({ people }) => people.delete('bo')]
+];
+
+test.each(taken)('a run stops before its next turn when its person %s', (_, reason, take) =>
+	run(
+		Effect.gen(function* () {
+			const market = yield* openMarket();
+			const { as, people, stock, ended } = market;
+			yield* stock(some(200));
+			const bo = yield* as('bo');
+			yield* bo.PutOnSaleOnMany(chosenBy('spring'));
+			yield* eventually(
+				Effect.sync(() => rule.asked.length),
+				(asked) => asked > 0
+			);
+			const before = rule.asked.length;
+			take(market);
+			yield* eventually(market.rows.ended('spring'), (end) => end !== null);
+			const { asked } = rule;
+			expect(asked.length - before).toBeLessThanOrEqual(40);
+			people.set('bo', { id: 'bo', name: 'bo', role: 'seller', lacks: [] });
+			const left = 200 - asked.length;
+			expect(yield* ended('spring', bo)).toMatchObject({
+				stands: { how: 'stopped', reason: { _tag: reason } },
+				done: asked.length,
+				leftOut: [{ outcome: 'left', count: left }]
+			});
+		})
+	)
+);
+
+const blocked = Effect.fn(function* ({ ada, stock, rows }: Market, count = 5) {
+	yield* stock(some(count));
+	rule.hangs = ({ id }) => id === at(1);
+	yield* ada.PutOnSaleOnMany(chosenBy('first', { ids: [at(1)] }));
+	yield* eventually(rows.stands('first'), ({ total }) => total === 1);
+	yield* eventually(
+		Effect.sync(() => rule.asked.length),
+		(asked) => asked > 0
+	);
+});
+
+test('a run whose person becomes nobody while it waits reads no row', () =>
+	run(
+		Effect.gen(function* () {
+			const market = yield* openMarket();
+			const { as, people, rows, ended } = market;
+			yield* blocked(market);
+			const bo = yield* as('bo');
+			yield* bo.PutOnSaleOnMany(chosenBy('second', { ids: [at(2)] }));
+			yield* eventually(rows.stands('second'), ({ before }) => before === 1);
+			expect((yield* bo.PilasterRunAnswer({ id: 'second' })).stands).toEqual({
+				_tag: 'Waiting',
+				before: 1
+			});
+			people.set('bo', { id: 'bo', name: 'bo', role: 'nobody', lacks: [] });
+			yield* eventually(rows.ended('second'), (end) => end !== null);
+			people.set('bo', { id: 'bo', name: 'bo', role: 'seller', lacks: [] });
+			expect(yield* ended('second', bo)).toMatchObject({
+				stands: { how: 'stopped', reason: { _tag: 'RightGone' } },
+				done: 0,
+				leftOut: []
+			});
+			expect((yield* rows.stands('second')).total).toBeNull();
+			expect(rule.asked).not.toContain(at(2));
+		})
+	));
+
+test('a filter over a closed field starts no run, and it ends one whose person lost the field', () =>
+	run(
+		Effect.gen(function* () {
+			const market = yield* openMarket();
+			const { as, people, ended } = market;
+			const bySecret = { search: '', filters: { secret: false } };
+			const cy = yield* as('cy');
+			expect(yield* told(cy.PutOnSaleOnMany(chosenBy('closed', bySecret)))).toEqual({
+				_tag: 'FieldUnseen',
+				field: 'secret'
+			});
+			yield* cy.PutOnSaleOnMany(chosenBy('closed', { ids: ['none'] }));
+			yield* ended('closed', cy);
+			yield* blocked(market);
+			const bo = yield* as('bo');
+			yield* bo.PutOnSaleOnMany(chosenBy('second', bySecret));
+			people.set('bo', { id: 'bo', name: 'bo', role: 'clerk', lacks: [] });
+			expect(yield* ended('second', bo)).toMatchObject({
+				stands: { how: 'refused', reason: { _tag: 'FieldUnseen', field: 'secret' } },
+				leftOut: []
+			});
+		})
+	));
+
+test('only the person who started a run reads and cancels it, with the sight of this moment', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, as, people, stock, ended } = yield* openMarket();
+			yield* stock([
+				{ id: at(1), locked: true, secret: true },
+				{ id: at(2), locked: true }
+			]);
+			yield* ada.PutOnSaleOnMany(chosenBy('spring'));
+			expect((yield* ended('spring')).leftOut).toMatchObject([{ outcome: 'refused', count: 2 }]);
+			const bo = yield* as('bo');
+			const missing = { _tag: 'PilasterRunMissing' };
+			expect(yield* told(bo.PilasterRunAnswer({ id: 'spring' }))).toEqual(missing);
+			expect(yield* told(bo.PilasterCancelRun({ id: 'spring' }))).toEqual(missing);
+			expect(yield* told(bo.PilasterRunAnswer({ id: 'never' }))).toEqual(missing);
+			people.set('ada', { id: 'ada', name: 'ada', role: 'clerk', lacks: [] });
+			expect(yield* ada.PilasterRunAnswer({ id: 'spring' })).toMatchObject({
+				leftOut: [
+					{ outcome: 'refused', count: 1, records: [{ id: at(2) }] },
+					{ outcome: 'gone', text: null, rejection: null, count: 1, records: [] }
+				],
+				again: [at(2)]
+			});
+			people.set('ada', { id: 'ada', name: 'ada', role: 'seller', lacks: ['Market/MayOpen'] });
+			expect(yield* ada.PilasterRunAnswer({ id: 'spring' })).toMatchObject({
+				leftOut: [{ outcome: 'refused', text: null, rejection: null, count: 2, records: [] }],
+				again: []
+			});
+		})
+	));
+
+test('a hidden id and an unknown id read the same', () =>
+	run(
+		Effect.gen(function* () {
+			const { as, stock, ended } = yield* openMarket();
+			yield* stock([{ id: at(1), secret: true }]);
+			const cy = yield* as('cy');
+			yield* cy.PutOnSaleOnMany(chosenBy('hidden', { ids: [at(1)] }));
+			yield* cy.PutOnSaleOnMany(chosenBy('unknown', { ids: ['none'] }));
+			const hidden = yield* ended('hidden', cy);
+			expect(hidden.leftOut).toEqual([
+				{ outcome: 'gone', text: null, rejection: null, count: 1, records: [] }
+			]);
+			expect(yield* ended('unknown', cy)).toEqual(hidden);
+		})
+	));
+
+test('a run that is canceled names 1,000 of the records it left, and a new run takes them', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, stock, ended } = yield* openMarket({ pace: { inATurn: 200 } });
+			yield* stock(some(1500));
+			yield* ada.PutOnSaleOnMany(chosenBy('spring'));
+			yield* eventually(ada.PilasterRunAnswer({ id: 'spring' }), ({ done }) => done > 0);
+			yield* ada.PilasterCancelRun({ id: 'spring' });
+			const answer = yield* ended('spring');
+			const left = 1500 - answer.done;
+			expect(left).toBeGreaterThan(1000);
+			expect(answer).toMatchObject({
+				stands: { how: 'canceled', reason: null },
+				leftOut: [{ outcome: 'left', count: left }]
+			});
+			expect(answer.leftOut[0]?.records).toHaveLength(50);
+			expect(answer.again).toHaveLength(1000);
+			yield* ada.PutOnSaleOnMany(chosenBy('rest', { ids: answer.again }));
+			expect(yield* ended('rest')).toMatchObject({ done: 1000, leftOut: [] });
+		})
+	));
+
+test('a start is refused by name for what it cannot take', () =>
+	run(
+		Effect.gen(function* () {
+			const { tool, stock } = yield* openMarket();
+			yield* stock(some(1));
+			const refusal = (start: object) =>
+				Effect.map(tool('ada', 'PutOnSaleOnMany', start), (answer) => JSON.stringify(answer));
+			const many = some(1001).map(({ id }) => id);
+			expect(yield* refusal(chosenBy('a', { ids: many }))).toContain(
+				'An action takes at most 1,000 chosen records, and these are 1,001'
+			);
+			expect(yield* refusal(chosenBy('b', { ...everything, lens: 'Low' }))).toContain('lens');
+			expect(yield* refusal(chosenBy('c', { ids: [at(1)], lens: 'Low' }))).toContain('lens');
+			expect(yield* refusal({ ...chosenBy('d'), lens: 'Low' })).toContain('lens');
+			expect(yield* refusal(chosenBy('a/b'))).toContain('no slash');
+			yield* Effect.sleep('200 millis');
+			expect(rule.asked).toEqual([]);
+		})
+	));
+
+test(
+	'a run is canceled within 3 seconds, whatever it does',
+	() =>
+		run(
+			Effect.gen(function* () {
+				const market = yield* openMarket({ pace: { waits: [30, 30, 30] } });
+				const { ada, ended, rows, directory } = market;
+				const canceled = Effect.fn(function* (id: string) {
+					yield* ada.PilasterCancelRun({ id });
+					const took = yield* tookOf(ended(id));
+					expect((yield* ended(id)).stands).toEqual({
+						_tag: 'Ended',
+						how: 'canceled',
+						reason: null
+					});
+					return took;
+				});
+				yield* blocked(market);
+				yield* ada.PutOnSaleOnMany(chosenBy('waits'));
+				yield* eventually(rows.stands('waits'), ({ before }) => before === 1);
+				expect(yield* canceled('waits')).toBeLessThan(3000);
+				expect(yield* canceled('first')).toBeLessThan(10_000);
+
+				rule.hangs = () => false;
+				rule.dies = () => true;
+				yield* ada.PutOnSaleOnMany(chosenBy('dies', { ids: [at(2)] }));
+				yield* eventually(rows.left('dies'), ({ wait }) => wait > 1);
+				expect(yield* canceled('dies')).toBeLessThan(3000);
+
+				const { answers } = directory;
+				directory.answers = () => Effect.fail('It is away');
+				yield* ada.PutOnSaleOnMany(chosenBy('away'));
+				yield* Effect.sleep('100 millis');
+				expect(yield* canceled('away')).toBeLessThan(3000);
+				directory.answers = () => Effect.never;
+				yield* ada.PutOnSaleOnMany(chosenBy('silent'));
+				yield* Effect.sleep('100 millis');
+				expect(yield* canceled('silent')).toBeLessThan(3000);
+				directory.answers = answers;
+			})
+		),
+	40_000
+);
+
+test.each([
+	['fails', () => Effect.fail('It is away')],
+	['never answers', () => Effect.never]
+] as const)('a run waits for a directory that %s, and 7 days end it', (_, silence) =>
+	run(
+		Effect.gen(function* () {
+			const { ada, stock, ended, directory, time } = yield* openMarket();
+			yield* stock(some(2));
+			const { answers } = directory;
+			directory.answers = silence;
+			yield* ada.PutOnSaleOnMany(chosenBy('spring'));
+			yield* Effect.sleep('1500 millis');
+			expect((yield* ada.PilasterRunAnswer({ id: 'spring' })).stands._tag).toBe('Waiting');
+			directory.answers = answers;
+			yield* time.jump('5 seconds');
+			expect(yield* ended('spring')).toMatchObject({ stands: { how: 'done' }, done: 2 });
+
+			directory.answers = silence;
+			yield* ada.PutOnSaleOnMany(chosenBy('summer'));
+			yield* Effect.sleep('200 millis');
+			yield* time.jump('8 days');
+			expect(yield* tookOf(ended('summer'))).toBeLessThan(3000);
+			expect((yield* ended('summer')).stands).toMatchObject({
+				how: 'stopped',
+				reason: { _tag: 'TookTooLong' }
+			});
+		})
+	)
+);
+
+test('an id is good for one run', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, stock, ended } = yield* openMarket();
+			yield* stock(some(100));
+			const start = chosenBy('spring', { ids: [at(1)] });
+			yield* ada.PutOnSaleOnMany(start, { commandId: 'one' });
+			yield* ada.PutOnSaleOnMany(start, { commandId: 'one' });
+			const isTaken = { _tag: 'PilasterRunIdTaken', id: 'spring' };
+			expect(yield* told(ada.PutOnSaleOnMany(chosenBy('spring')))).toEqual(isTaken);
+			expect(yield* ended('spring')).toMatchObject({ done: 1, leftOut: [] });
+			expect(yield* told(ada.PutOnSaleOnMany(chosenBy('spring')))).toEqual(isTaken);
+			expect(rule.asked).toEqual([at(1)]);
+		})
+	));
+
+test('rows that cannot be read end the run as failed after 4 attempts', () =>
+	run(
+		Effect.gen(function* () {
+			let reads = 0;
+			let mode: 'dies' | 'hangs' | undefined;
+			const broken = Layer.effect(
+				RecordStore,
+				Effect.map(RecordStore, (store) => ({
+					...store,
+					table: ((shape: never) =>
+						Effect.map(store.table(shape), (table) => ({
+							...table,
+							page: (...asked: Parameters<typeof table.page>) =>
+								Effect.suspend(() => {
+									if (!mode) return table.page(...asked);
+									reads += 1;
+									return mode === 'dies' ? Effect.die('A broken rule') : Effect.never;
+								})
+						}))) as unknown as typeof store.table
+				}))
+			).pipe(Layer.provide(RecordStore.layerMemory));
+			const { ada, stock, ended } = yield* openMarket({
+				store: broken,
+				pace: { ...quick, reading: 50 }
+			});
+			yield* stock(some(2));
+			for (const each of ['dies', 'hangs'] as const) {
+				reads = 0;
+				mode = each;
+				yield* ada.PutOnSaleOnMany(chosenBy(each));
+				expect((yield* ended(each)).stands).toMatchObject({
+					how: 'failed',
+					reason: { _tag: 'Died' }
+				});
+				expect(reads).toBe(4);
+			}
+		})
+	));
+
+test('Archive on many archives each record once', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, stock, ended } = yield* openMarket();
+			yield* stock(some(46));
+			yield* ada.ArchiveProductOnMany({ id: 'old', chosen: everything });
+			expect(yield* ended('old')).toMatchObject({ action: 'Archive', done: 46, leftOut: [] });
+			for (const { id } of some(46)) {
+				const found = yield* ada.ProductDetails({ id });
+				expect(found?.history.map(({ title }) => title)).toEqual(['Archived', 'Created']);
+			}
+		})
+	));
+
+test('the panel starts, reads and cancels a run through its source', () =>
+	run(
+		Effect.gen(function* () {
+			const market = yield* openMarket();
+			yield* blocked(market);
+			const { runs } = yield* market.panelOf('ada');
+			if (!runs) return expect.unreachable('The Api serves runs');
+			const chosen = { ids: [at(2)] };
+			yield* runs.start(Sell, { id: 'spring', chosen, input: { campaign: 'Spring' } });
+			yield* runs.start(Sell, { id: 'spring', chosen, input: { campaign: 'Spring' } });
+			expect((yield* runs.answer('spring')).stands).toEqual({ _tag: 'Waiting', before: 1 });
+			yield* runs.cancel('spring');
+			expect((yield* market.ended('spring')).stands).toMatchObject({ how: 'canceled' });
+			const missing = yield* Effect.flip(runs.answer('never'));
+			expect(missing).toMatchObject({
+				_tag: 'Rejected',
+				rejection: { _tag: 'PilasterRunMissing' }
+			});
+		})
+	));
+
+test.each([
+	['policies', 'PilasterRunBegins'],
+	['sagas', 'PilasterRunWork'],
+	['rewrites', 'PilasterForgetRun'],
+	['queries', 'PilasterRunAnswer']
+] as const)('a panel with an action on many needs the %s of Records.all', (part, name) => {
+	expect(() => startWithout(part)).toThrow(
+		`lacks ${name}. Add what Records.all returned to the model: ${part}: [...resources.${part}]`
+	);
+});

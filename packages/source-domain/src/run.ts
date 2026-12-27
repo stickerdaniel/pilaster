@@ -1,0 +1,316 @@
+import * as Domain from '@alchemy.run/domain';
+import type { DecisionClass } from '@alchemy.run/domain/Decision';
+import type * as Context from 'effect/Context';
+import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
+import * as Struct from 'effect/Struct';
+import {
+	hiddenIn,
+	refuse,
+	RunAnswer,
+	startTagOf,
+	type AnyAction,
+	type Right,
+	type RightPair
+} from '#repo/core/internal';
+import type { Setup } from './aggregate.ts';
+import { Actor } from './flat.ts';
+import type { Listed, Origin } from './origin.ts';
+import type { Log } from './reader.ts';
+import { FieldUnseen } from './refusals.ts';
+import { onlyThese, StrictCommand, StrictQuery } from './strict.ts';
+
+const MOST_CHOSEN = 1000;
+
+const RunId = Schema.String.check(
+	Schema.makeFilter(
+		(id) => /^[^/\0]{1,200}$/u.test(id) || 'An id of a run has 1 to 200 characters and no slash'
+	)
+);
+const ChosenId = Schema.String.check(
+	Schema.makeFilter((id) => /^[^\0]+$/u.test(id) || 'An id of a record is a text that is not empty')
+);
+const ChosenIds = Schema.Array(ChosenId).check(
+	Schema.makeFilter(
+		(ids) =>
+			ids.length <= MOST_CHOSEN ||
+			`An action takes at most ${MOST_CHOSEN.toLocaleString('en')} chosen records, and these are ${ids.length.toLocaleString('en')}. Choose fewer, or send search and filters`
+	)
+);
+
+export class PilasterRunStarted extends Domain.Event('PilasterRunStarted', {
+	id: Schema.String,
+	by: Actor,
+	resource: Schema.String,
+	action: Schema.String,
+	chosen: Schema.Json,
+	input: Schema.Json
+}) {}
+export class PilasterRunCanceled extends Domain.Event('PilasterRunCanceled', {
+	id: Schema.String
+}) {}
+export class PilasterRunForgotten extends Domain.Event('PilasterRunForgotten', {
+	id: Schema.String
+}) {}
+export class PilasterRunIdTaken extends Domain.Rejection('PilasterRunIdTaken', {
+	id: Schema.String
+}) {}
+export class PilasterRunMissing extends Domain.Rejection('PilasterRunMissing') {}
+
+const Forgotten = Schema.Struct({ forgotten: Schema.Literal(true) });
+const Known = Schema.Struct({
+	...Struct.omit(PilasterRunStarted.fields, ['_tag', 'id']),
+	canceled: Schema.Boolean
+});
+const RunState = Schema.NullOr(Schema.Union([Forgotten, Known]));
+type RunState = typeof RunState.Type;
+export type KnownRun = typeof Known.Type;
+
+export const knownRun = (held: RunState): KnownRun | undefined =>
+	held !== null && !('forgotten' in held) ? held : undefined;
+
+export class PilasterRunWork extends Domain.Saga('PilasterRunWork', { key: Schema.String }) {}
+
+const chosenOf = <Filters>(filtered: {
+	readonly search: typeof Schema.String;
+	readonly filters: Schema.Codec<Filters, unknown>;
+}) =>
+	Schema.Union([onlyThese({ ids: ChosenIds }), onlyThese(filtered)]) as unknown as Schema.Codec<
+		{ readonly ids: readonly string[] } | { readonly search: string; readonly filters: Filters }
+	>;
+
+export type Chosen = ReturnType<typeof chosenOf<Readonly<Record<string, unknown>>>>['Type'];
+
+type AskedFields<A extends AnyAction> = Omit<
+	A['command']['fields'],
+	'_tag' | Extract<keyof A['given'], string>
+>;
+
+const askedFields = ({ command, given }: AnyAction) =>
+	Struct.omit(command.fields, ['_tag', ...Object.keys(given)]) as Schema.Struct.Fields;
+
+const startCommand = <
+	Session extends Right,
+	Rights extends RightPair,
+	Filters,
+	A extends AnyAction
+>(
+	session: Session,
+	rights: Rights,
+	action: A,
+	chosen: Schema.Codec<
+		{ readonly ids: readonly string[] } | { readonly search: string; readonly filters: Filters }
+	>
+) => {
+	const guards = [session, rights.list, rights.record, ...action.command.middleware];
+	const Start = StrictCommand(startTagOf<A['command']>(action.command), {
+		middleware: [...new Set(guards)] as unknown as readonly [
+			Session,
+			Rights['list'],
+			Rights['record'],
+			...A['command']['middleware']
+		],
+		input: { id: RunId, chosen, ...(askedFields(action) as AskedFields<A>) },
+		events: [PilasterRunStarted],
+		rejects: [PilasterRunIdTaken, FieldUnseen]
+	});
+	return Object.assign(Start, { servesPanel: true as const });
+};
+
+type StartOf<
+	Session extends Right,
+	Rights extends RightPair,
+	Filters,
+	A extends AnyAction
+> = DecisionClass<
+	Extract<ReturnType<typeof startCommand<Session, Rights, Filters, A>>, Domain.Command.Any>,
+	{ readonly run: Domain.Aggregate.Any & { readonly aggregateName: 'PilasterRun' } }
+>;
+
+export type StartsOf<
+	Session extends Right,
+	Rights extends RightPair,
+	Filters,
+	As extends readonly unknown[]
+> = As extends readonly [infer First, ...infer Others]
+	? First extends AnyAction & { readonly many: true }
+		? readonly [
+				StartOf<Session, Rights, Filters, First>,
+				...StartsOf<Session, Rights, Filters, Others>
+			]
+		: StartsOf<Session, Rights, Filters, Others>
+	: readonly [];
+
+export interface ManyAction {
+	readonly listed: Listed;
+	readonly log: Log<string>;
+	readonly action: AnyAction;
+	readonly sender: Context.Key<unknown, unknown>;
+	readonly chosen: Schema.Codec<Chosen>;
+	readonly start: Domain.Decision.Any;
+}
+
+const jsonOf = (schema: Schema.Constraint) =>
+	Schema.toCodecJson(schema as unknown as Schema.Codec<unknown>) as Schema.Codec<
+		unknown,
+		Schema.Json
+	>;
+
+export const codecOfChosen = ({ chosen }: Pick<ManyAction, 'chosen'>) =>
+	jsonOf(chosen) as Schema.Codec<Chosen, Schema.Json>;
+
+export const codecOfAsked = (action: AnyAction) => jsonOf(Schema.Struct(askedFields(action)));
+
+export const codecOfGiven = (action: AnyAction) =>
+	Schema.fromJsonString(
+		jsonOf(
+			Schema.Struct(
+				Struct.pick(
+					action.command.fields as Schema.Struct.Fields,
+					Object.keys(action.given)
+				) as Schema.Struct.Fields
+			)
+		) as Schema.Codec<unknown, unknown>
+	);
+
+const senderOf = (
+	{ aggregate }: Origin,
+	{ actionName, command }: AnyAction
+): Context.Key<unknown, unknown> => {
+	const { decisions = [] } = aggregate as { readonly decisions?: readonly Domain.Decision.Any[] };
+	const decision = decisions.find((each) => (each.command as unknown) === command);
+	if (decision) return decision;
+	const { commands } = aggregate.definition;
+	return commands.some((each) => (each as unknown) === command)
+		? aggregate
+		: refuse(
+				`${actionName} runs on many records, and ${aggregate.aggregateName} does not take its command ${command.tag}. Give the command to this aggregate`
+			);
+};
+
+export const runsOf = <Session extends Right, Person extends Actor>({
+	session,
+	person: asker
+}: Setup<Session, Person>) => {
+	const asking = asker as Context.Key<never, Person>;
+
+	const PilasterCancelRun = Object.assign(
+		StrictCommand('PilasterCancelRun', {
+			middleware: [session] as readonly [Session],
+			input: { id: Schema.String },
+			events: [PilasterRunCanceled],
+			rejects: [PilasterRunMissing]
+		}),
+		{ servesPanel: true as const }
+	);
+	const PilasterRun = Domain.Aggregate('PilasterRun', {
+		id: Schema.String,
+		state: RunState,
+		initial: null,
+		commands: [PilasterCancelRun],
+		events: [PilasterRunStarted, PilasterRunForgotten],
+		keyOf: ({ id }) => id,
+		decide: {
+			PilasterCancelRun: Effect.fn(function* (held: RunState, { id }: { readonly id: string }) {
+				const person = yield* asking;
+				const run = knownRun(held);
+				if (run?.by.id !== person.id) return yield* new PilasterRunMissing();
+				return run.canceled ? [] : [new PilasterRunCanceled({ id })];
+			}) as never
+		},
+		evolve: {
+			PilasterRunStarted: (_, { by, resource, action, chosen, input }) => ({
+				by,
+				resource,
+				action,
+				chosen,
+				input,
+				canceled: false
+			}),
+			PilasterRunCanceled: (held) => {
+				const run = knownRun(held);
+				return run ? { ...run, canceled: true } : held;
+			},
+			PilasterRunForgotten: () => ({ forgotten: true as const })
+		}
+	});
+	const PilasterRunAnswer = StrictQuery('PilasterRunAnswer', {
+		middleware: [session] as readonly [Session],
+		input: { id: Schema.String },
+		success: RunAnswer,
+		rejects: [PilasterRunMissing]
+	});
+	const PilasterRunBegins = Domain.Policy('PilasterRunBegins', {
+		from: PilasterRun,
+		on: [PilasterRunStarted]
+	});
+	const PilasterForgetRun = Domain.Rewrite('PilasterForgetRun', {
+		of: PilasterRun,
+		events: { PilasterRunStarted: () => null, PilasterRunCanceled: () => null }
+	});
+
+	const startOf = (
+		{ listed, log }: Pick<ManyAction, 'listed' | 'log'>,
+		action: AnyAction,
+		filtered: Parameters<typeof chosenOf<Readonly<Record<string, unknown>>>>[0]
+	): ManyAction => {
+		const { actionName } = action;
+		const taken = ['id', 'chosen'].find((name) => name in askedFields(action));
+		if (taken)
+			refuse(
+				`${actionName} runs on many records and asks the person for ${taken}, which is the name of a part of its start. Fill ${taken} with given, or give the input another name`
+			);
+		const chosen = chosenOf(filtered);
+		const { right, resourceName } = listed.resource();
+		const Start = startCommand(session, right, action, chosen as never);
+		const start = Domain.Decision(
+			Start as unknown as Domain.Command.Any,
+			{
+				reads: { run: PilasterRun },
+				keyOf: (input: { readonly id: string }) => ({ run: input.id }),
+				decide: Effect.fn(function* (
+					{
+						run
+					}: {
+						readonly run: { readonly state: RunState; readonly record: (event: object) => object };
+					},
+					start: { readonly _tag: string; readonly id: string; readonly chosen: Chosen }
+				) {
+					const { id, chosen: asked } = start;
+					if (run.state !== null) return yield* new PilasterRunIdTaken({ id });
+					const person = yield* asking;
+					const field = 'ids' in asked ? undefined : hiddenIn(listed.resource(), person, asked);
+					if (field !== undefined) return yield* new FieldUnseen({ field });
+					return [
+						run.record(
+							new PilasterRunStarted({
+								id,
+								by: { id: person.id, name: person.name },
+								resource: resourceName,
+								action: actionName,
+								chosen: yield* Effect.orDie(Schema.encodeEffect(codecOfChosen({ chosen }))(asked)),
+								input: yield* Effect.orDie(
+									Schema.encodeEffect(codecOfAsked(action))(
+										Struct.omit(start, ['_tag', 'id', 'chosen'])
+									)
+								)
+							})
+						)
+					];
+				})
+			} as never
+		) as unknown as Domain.Decision.Any;
+		return { listed, log, action, sender: senderOf(listed.origin, action), chosen, start };
+	};
+
+	return {
+		PilasterRun,
+		PilasterCancelRun,
+		PilasterRunAnswer,
+		PilasterRunBegins,
+		PilasterForgetRun,
+		startOf
+	};
+};
+
+export type Runs = ReturnType<typeof runsOf<Right, Actor>>;

@@ -16,6 +16,7 @@ export {
 export {
 	currentAfter,
 	foreseenIn,
+	givenFrom,
 	inputNamesOf,
 	inputOf,
 	inputOutlinesOf,

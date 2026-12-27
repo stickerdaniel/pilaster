@@ -974,6 +974,7 @@ const recording = () => {
 	const layer = Layer.effect(
 		RecordStore,
 		Effect.map(RecordStore, (store) => ({
+			...store,
 			table: <S extends RecordSchema>(shape: TableShape<S>) =>
 				Effect.map(store.table(shape), (table): Table<S['Type']> => ({
 					...table,
@@ -1040,6 +1041,7 @@ test.each([1, 2, 4])('a store that fails %i times in a row loses no row', (failu
 			const failing = Layer.effect(
 				RecordStore,
 				Effect.map(RecordStore, (store) => ({
+					...store,
 					table: <S extends RecordSchema>(shape: TableShape<S>) =>
 						Effect.map(store.table(shape), (table): Table<S['Type']> => ({
 							...table,

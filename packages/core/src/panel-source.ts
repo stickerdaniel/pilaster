@@ -2,7 +2,6 @@ import * as Context from 'effect/Context';
 import type * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import type { AnyAction } from './action.ts';
-import type { AnyResource } from './resource.ts';
 
 export const RunEnd = Schema.Struct({
 	how: Schema.Literals(['done', 'canceled', 'stopped', 'refused', 'failed']),
@@ -49,7 +48,6 @@ type Failure = { readonly _tag: string };
 
 export interface RunSource {
 	readonly start: (
-		resource: AnyResource,
 		action: AnyAction,
 		run: { readonly id: string; readonly chosen: Chosen; readonly input: object }
 	) => Effect.Effect<void, Failure>;

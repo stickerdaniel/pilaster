@@ -8,7 +8,7 @@ import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import type { RecordSchema } from '#repo/core/internal';
 import { listedOf } from './origin.ts';
-import { readerOf, type Log } from './reader.ts';
+import { readerOf, type Log, type Person } from './reader.ts';
 import { RecordStore, type Table } from './store.ts';
 import { startPostgres } from './testing/postgres.ts';
 import {
@@ -51,7 +51,7 @@ const tool = {
 	secret: false
 };
 const row = (id: string) => ({ id, name: id, ...tool, revision: 1, archived: false });
-const { ada, gil, kim, pia } = People;
+const { ada, gil, kim, pia } = People as unknown as Readonly<Record<keyof typeof People, Person>>;
 
 interface Shown {
 	readonly schema: RecordSchema;

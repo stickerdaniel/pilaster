@@ -39,7 +39,8 @@ import {
 import { openTable, type Order, type RecordStore, type Selection, type Table } from './store.ts';
 import { tallyOf } from './tally.ts';
 
-export type Person = { readonly id: string; readonly name: string };
+declare const asks: unique symbol;
+export type Person = { readonly id: string; readonly name: string; readonly [asks]: true };
 type Rows = Table<AnyRecord>;
 export type Log<N extends string> = Effect.Effect<
 	Host<AnyRecord, typeof Schema.String, AnyEvent>,
@@ -289,10 +290,7 @@ export const readerOf = <N extends string>(
 				latest && !origin.removedBy.includes(latest.event._tag) ? recordOf(latest.event) : undefined
 			);
 
-		const known = Effect.fn(function* (
-			asker: Person,
-			{ ids }: { readonly ids: readonly string[] }
-		) {
+		const inSight = Effect.fn(function* (asker: Person, ids: readonly string[]) {
 			const asked = [...new Set(ids)];
 			const where: Where = { id: { in: asked } };
 			const held = new Map((yield* own.all({ where })).map((record) => [record.id, record]));
@@ -304,10 +302,27 @@ export const readerOf = <N extends string>(
 				},
 				{ concurrency: LOOKUPS_AT_ONCE }
 			);
-			return yield* rowsOf(
-				asker,
-				found.flatMap((record) => (record && isInSight(sighted, asker, record) ? [record] : []))
+			return found.flatMap((record) =>
+				record && isInSight(sighted, asker, record) ? [record] : []
 			);
+		});
+
+		const known = Effect.fn(function* (
+			asker: Person,
+			{ ids }: { readonly ids: readonly string[] }
+		) {
+			return yield* rowsOf(asker, yield* inSight(asker, ids));
+		});
+
+		const titles = Effect.fn(function* (
+			asker: Person,
+			{ ids }: { readonly ids: readonly string[] }
+		) {
+			const records = yield* inSight(asker, ids);
+			return records.map((record) => {
+				const isWithheld = withheldFrom(sighted, asker, record).includes(listed.title);
+				return { id: record.id, title: isWithheld ? null : titleIn(listed, record) };
+			});
 		});
 
 		const count = Effect.fn(function* (asker: Person, filtered: Filtered) {
@@ -419,6 +434,7 @@ export const readerOf = <N extends string>(
 			lastPage: withRight('lastPage', lastPage),
 			after: withRight('list', after),
 			known: withRight('list', known),
+			titles: withRight('list', titles),
 			count: withRight('total', count),
 			tally: withRight('tally', tally),
 			record: withRight('record', record),

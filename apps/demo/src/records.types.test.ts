@@ -271,11 +271,7 @@ const SEES = [
 	['a choice', "() => ({ stage: 'live' })", undefined],
 	['a choice for some', "({ role }) => (role === 'office' ? {} : { stage: 'live' })", undefined],
 	['two choices', "() => ({ OR: [{ stage: 'live' }, { stage: { in: ['gone'] } }] })", undefined],
-	[
-		'a wrong choice',
-		"() => ({ stage: 'lost' })",
-		`Type '"lost"' is not assignable to type '"live" |`
-	],
+	['a wrong choice', "() => ({ stage: 'lost' })", `Type '"lost"' is not assignable to type '`],
 	['an unknown field', "() => ({ state: 'live' })", 'has no properties in common']
 ] as const;
 
