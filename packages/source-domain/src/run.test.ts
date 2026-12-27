@@ -303,15 +303,25 @@ test('a run whose person becomes nobody while it waits reads no row', () =>
 	run(
 		Effect.gen(function* () {
 			const market = yield* openMarket();
-			const { as, people, rows, ended } = market;
+			const { as, people, directory, rows, ended } = market;
 			yield* blocked(market);
 			const bo = yield* as('bo');
+			const { answers } = directory;
+			let isAsked = false;
+			directory.answers = (id) => {
+				isAsked ||= id === 'bo';
+				return answers(id);
+			};
 			yield* bo.PutOnSaleOnMany(chosenBy('second', { ids: [at(2)] }));
 			yield* eventually(rows.stands('second'), ({ before }) => before === 1);
 			expect((yield* bo.PilasterRunAnswer({ id: 'second' })).stands).toEqual({
 				_tag: 'Waiting',
 				before: 1
 			});
+			yield* eventually(
+				Effect.sync(() => isAsked),
+				(asked) => asked
+			);
 			people.set('bo', { id: 'bo', name: 'bo', role: 'nobody', lacks: [] });
 			yield* eventually(rows.ended('second'), (end) => end !== null);
 			people.set('bo', { id: 'bo', name: 'bo', role: 'seller', lacks: [] });
@@ -634,23 +644,20 @@ test('two servers on one database give a turn to one run at a time', () =>
 			const turns: string[] = [];
 			const work = Effect.fn(function* (name: string, index: number) {
 				const rows = servers[index % 2 === 0 ? 0 : 1];
-				while (turns.length < 60) {
+				while (turns.length < 200) {
 					const { ahead } = yield* rows.turn(name);
-					if (ahead > 0) {
-						yield* Effect.sleep('2 millis');
-						continue;
-					}
+					if (ahead > 0) continue;
 					atWork += 1;
 					expect(atWork).toBe(1);
 					turns.push(name);
-					yield* Effect.sleep('5 millis');
+					yield* Effect.sleep('1 millis');
 					atWork -= 1;
 					yield* rows.leave(name);
 				}
 			});
 			yield* Effect.forEach(names, work, { concurrency: 'unbounded', discard: true });
 			const often = names.map((name) => turns.filter((turn) => turn === name).length);
-			expect(Math.min(...often)).toBeGreaterThan(5);
+			expect(Math.min(...often)).toBeGreaterThan(20);
 		})
 	));
 
