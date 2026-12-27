@@ -19,7 +19,7 @@ const RULES = {
 	message: 'Ask the reader in reader.ts for rows, so that no rule of the person is left out.'
 };
 const SERVER = {
-	regex: '/(live|reader|server)\\.ts$',
+	regex: '/([^/]+-live|live|reader|server)\\.ts$',
 	allowTypeImports: true,
 	message: 'Only the server runs this file. The browser loads yours too, so load it with import().'
 };
@@ -60,5 +60,5 @@ export default defineConfig(
 	},
 	guarded(['index', 'postgres'], RULES, SERVER),
 	guarded(['references'], TABLES, SERVER),
-	guarded(['live', 'server'], TABLES, RULES)
+	guarded(['live', '*-live', 'server'], TABLES, RULES)
 );
