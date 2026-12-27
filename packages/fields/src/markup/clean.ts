@@ -103,6 +103,11 @@ const treeOf = ({ tags, characters }: (typeof MOST)[Extent]) => {
 		return inside;
 	};
 
+	const startLine = () => {
+		const before = here()?.at(-1);
+		if (typeof before === 'string' || before?.tag !== 'br') draw('br');
+	};
+
 	const leaveOut = (name: string) => {
 		if (here() || open.length < DEEPEST) open.push({ name, parts: undefined });
 	};
@@ -138,7 +143,7 @@ const treeOf = ({ tags, characters }: (typeof MOST)[Extent]) => {
 				open.push(
 					hasNoEffect ? { name, parts: here() } : { name, drawn, parts: draw(drawn, address) }
 				);
-			} else if (!isWithinALine) draw('br');
+			} else if (!isWithinALine) startLine();
 		},
 		leave: (name: string) => {
 			const ends = HEADINGS.includes(name) ? HEADINGS : [name];

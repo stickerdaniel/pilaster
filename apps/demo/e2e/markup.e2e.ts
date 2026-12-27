@@ -59,7 +59,10 @@ const ATTACKS: ReadonlyArray<readonly [markup: string, left: string]> = [
 	['<a href="//evil.example">x</a> <a href="file:///etc/passwd">y</a>', 'x y'],
 	['<constructor onclick=hit()>x</constructor><__proto__>', 'x&lt;__proto__&gt;'],
 	['<style>@import "https://tracker.example/x"; * { display: none }</style>x', 'x'],
-	['<fieldset name="nextSibling" form="f"><form id="f"></form></fieldset>x', '<div></div>x'],
+	[
+		'<fieldset name="nextSibling" form="f"><form id="f"></form></fieldset>x',
+		'<div><div></div></div>x'
+	],
 	['<form>x<input name="nextSibling"><input name="firstChild"></form>y', '<div>x</div>y'],
 	[
 		'<div><form>x<input name="localName"><input name="parentNode"></form></div>y',

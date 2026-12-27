@@ -81,6 +81,8 @@ test.each([
 
 test('each block of a deep text has a line of its own', () => {
 	expect(wordsIn(clean('<div>a'.repeat(150), 'whole').parts)).toBe('a '.repeat(150).trim());
+	const { parts, isCut } = clean(`${'<div>'.repeat(20_000)}a`, 'whole');
+	expect([wordsIn(parts), isCut]).toEqual(['a', false]);
 });
 
 test.each([
