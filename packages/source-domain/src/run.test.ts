@@ -276,14 +276,15 @@ describe.each([
 			})
 		));
 
-	test('the rule of a run knows the person, and nothing else that a request brings', () =>
+	test('each change of a run names the command that started it', () =>
 		run(
 			Effect.gen(function* () {
-				const { ada, stock, ended } = yield* openMarket({ store: yield* database });
+				const { ada, stock, ended, causedBy } = yield* openMarket({ store: yield* database });
 				yield* stock(some(2));
-				yield* ada.PutOnSaleOnMany(chosenBy('spring'));
+				yield* ada.PutOnSaleOnMany(chosenBy('spring'), { commandId: 'start-of-spring' });
 				expect(yield* ended('spring')).toMatchObject({ done: 2 });
-				expect(rule).toMatchObject({ asked: { length: 2 }, besideThePerson: 0 });
+				const changed = yield* eventually(causedBy('start-of-spring'), ({ length }) => length > 1);
+				expect(changed.toSorted()).toEqual([at(1), at(2)]);
 			})
 		));
 
@@ -1026,9 +1027,11 @@ const PARTS = [
 	['rewrites', 'PilasterForgetRun'],
 	['queries', 'PilasterRunAnswer']
 ] as const;
+const lacking = (part: string, name: string) =>
+	`lacks ${name}. Add what Records.all returned to the model: ${part}: [...resources.${part}]`;
 
 describe.each(PARTS)('a model without the %s of the runs', (part, name) => {
-	const missing = `lacks ${name}. Add what Records.all returned to the model: ${part}: [...resources.${part}]`;
+	const missing = lacking(part, name);
 
 	test('is refused with an action on many', () => {
 		expect(() => connectWithout('some', part)).toThrow(
@@ -1048,13 +1051,19 @@ test('a model connects with all parts of the runs, and with none of them', () =>
 	expect(() => connectWithout('none', ...PARTS.map(([part]) => part))).not.toThrow();
 });
 
-test('a server whose model lacks the work of the runs says at its start what to add', () =>
-	run(
-		Effect.gen(function* () {
-			yield* serveWithout();
-			const exit = yield* Effect.exit(serveWithout('sagas'));
-			expect(Exit.isFailure(exit) && Cause.pretty(exit.cause)).toContain(
-				'The model of this server lacks PilasterRunWork. Add what Records.all returned to the model: sagas: [...resources.sagas]'
-			);
-		})
-	));
+test.each([
+	['aggregates', 'PilasterRun', ['aggregates', 'policies', 'rewrites']],
+	['sagas', 'PilasterRunWork', ['sagas']]
+] as const)(
+	'a server whose model lacks the %s of the runs says at its start what to add',
+	(part, name, lost) =>
+		run(
+			Effect.gen(function* () {
+				yield* serveWithout();
+				const exit = yield* Effect.exit(serveWithout(...lost));
+				expect(Exit.isFailure(exit) && Cause.pretty(exit.cause)).toContain(
+					`The model of this server ${lacking(part, name)}`
+				);
+			})
+		)
+);

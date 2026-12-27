@@ -249,7 +249,7 @@ export class Depot extends Domain.Model('Depot', resources) {}
 export class DepotApi extends Domain.Api('DepotApi', { model: Depot }) {}
 ```
 
-The model needs everything that `Records.all` returned, `policies`, `sagas` and `rewrites` included. The server also needs [`Records.People`](rights.md#who-a-run-works-for), which says who a person is now. A run knows this person and nothing else of a request, so a command that needs a second context from its middleware is a type error with `many: true`.
+The model needs everything that `Records.all` returned, `policies`, `sagas` and `rewrites` included. The server also needs [`Records.People`](rights.md#who-a-run-works-for), which says who a person is now. A run knows this person and nothing else of a request, so a command whose middleware also provides something else is a type error with `many: true`.
 
 ```ts weekly.ts
 import * as Effect from 'effect/Effect';

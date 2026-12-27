@@ -151,7 +151,7 @@ type RunsAlone<A, Id> = A extends {
 }
 	? [Exclude<Domain.Command.ContextOf<C>, Id>] extends [never]
 		? unknown
-		: Mistake<`${Name} runs on many records, and a run knows the person alone. Its command also needs ${KeyOf<Exclude<Domain.Command.ContextOf<C>, Id>>}: read that from the person, or leave many out`>
+		: Mistake<`${Name} runs on many records, and a run knows the person alone. The middleware of its command also provides ${KeyOf<Exclude<Domain.Command.ContextOf<C>, Id>>}: use one that provides the person alone, or leave many out`>
 	: unknown;
 type KeyOf<Provided> = Provided extends { readonly key: infer Key extends string }
 	? Key

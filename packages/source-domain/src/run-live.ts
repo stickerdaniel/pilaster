@@ -171,7 +171,6 @@ const workOf = (
 		const runs = yield* PilasterRun;
 		const rows = yield* openRunRows;
 		const directory = yield* personNow;
-		const own = yield* Effect.context<never>();
 		const offers = yield* offeredOf({ holds }, many);
 
 		const told = Effect.fnUntraced(function* (key: string) {
@@ -383,11 +382,6 @@ const workOf = (
 				reason: null
 			}));
 			const settle = Effect.suspend(() => rows.settle(key, known));
-			const alone: Context.Context<unknown> = Context.add(
-				own as Context.Context<unknown>,
-				asking as unknown as Context.Key<unknown, unknown>,
-				person
-			);
 			const sendOne = Effect.fnUntraced(function* ({ id, mark, input }: (typeof open)[number]) {
 				if ((yield* Clock.currentTimeMillis) > until) return [];
 				const command = yield* Schema.decodeEffect(codecOfGiven(action))(input).pipe(
@@ -403,7 +397,7 @@ const workOf = (
 				}
 				const exit = yield* rows.sending(key, id, waits).pipe(
 					Effect.andThen(sending.send(command.value, { commandId: `${key}/${id}/${mark}` })),
-					Effect.updateContext<never, unknown>(() => alone),
+					Effect.provideService(asking as unknown as Context.Key<never, unknown>, person),
 					Effect.result,
 					Effect.timeout(pace.command),
 					Effect.onInterrupt(() => rows.unsent(key, [id])),

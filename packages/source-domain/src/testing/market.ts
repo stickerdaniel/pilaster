@@ -34,10 +34,6 @@ const Someone = Schema.Struct({
 export type Someone = typeof Someone.Type;
 
 class Asker extends Domain.RequestContext<Asker>()('Market/Asker', Someone) {}
-class Branch extends Domain.RequestContext<Branch>()(
-	'Market/Branch',
-	Schema.Struct({ name: Schema.String })
-) {}
 class NotAllowed extends Schema.TaggedError<NotAllowed>()('NotAllowed', { right: Schema.String }) {}
 class SignedIn extends RpcMiddleware.Service<SignedIn, { provides: Asker }>()('Market/SignedIn', {
 	error: NotAllowed,
@@ -100,8 +96,7 @@ export const rule: {
 	dies: (product: Product) => boolean;
 	hangs: (product: Product) => boolean;
 	asked: string[];
-	besideThePerson: number;
-} = { dies: () => false, hangs: () => false, asked: [], besideThePerson: 0 };
+} = { dies: () => false, hangs: () => false, asked: [] };
 
 class ProductRecord extends Records.Aggregate('Product', {
 	schema: Loose,
@@ -116,7 +111,6 @@ class ProductRecord extends Records.Aggregate('Product', {
 		LabelProduct: (_, { campaign }) => ({ campaign }),
 		PutOnSale: Effect.fn(function* (product, { campaign }) {
 			rule.asked.push(product.id);
-			if (Option.isSome(yield* Effect.serviceOption(Branch))) rule.besideThePerson += 1;
 			if (rule.dies(product)) return yield* Effect.die('The rule itself is broken');
 			if (rule.hangs(product)) return yield* Effect.never;
 			if (product.locked) return yield* new ProductLocked();
@@ -216,9 +210,17 @@ class Heard extends Domain.View('Heard', {
 	initial: [],
 	evolve: { PilasterRun: (heard, event) => [...heard, JSON.stringify(event)] }
 }) {}
+class Caused extends Domain.View('Caused', {
+	from: [ProductRecord],
+	key: Schema.String,
+	keyOf: { Product: ({ envelope }) => envelope.correlationId },
+	state: Schema.Array(Schema.String),
+	initial: [],
+	evolve: { Product: (caused, { record }) => [...caused, record.id] }
+}) {}
 class Market extends Domain.Model('Market', {
 	...resources,
-	views: [...resources.views, Heard]
+	views: [...resources.views, Heard, Caused]
 }) {}
 class MarketApi extends Domain.Api('MarketApi', { model: Market }) {}
 Admin.Panel('Market', { serves: MarketApi, resources: [Products, Stalls] });
@@ -290,7 +292,7 @@ export const openMarket = Effect.fn(function* ({
 	readonly pace?: Partial<typeof RunPace.Service>;
 	readonly stopsItsWork?: boolean;
 } = {}) {
-	Object.assign(rule, { dies: () => false, hangs: () => false, asked: [], besideThePerson: 0 });
+	Object.assign(rule, { dies: () => false, hangs: () => false, asked: [] });
 	const time = yield* makeTime;
 	const people = new Map(
 		[person('ada', 'seller'), person('bo', 'seller'), person('cy', 'clerk')].map((one) => [
@@ -308,10 +310,7 @@ export const openMarket = Effect.fn(function* ({
 		Layer.succeed(SignedIn, (effect, { headers }) => {
 			const asker = people.get(headers['person'] ?? '') ?? person('', 'nobody');
 			return holds(asker)(SignedIn)
-				? effect.pipe(
-						Effect.provideService(Asker, asker),
-						Effect.provideService(Branch, { name: 'Aachen' })
-					)
+				? Effect.provideService(effect, Asker, asker)
 				: Effect.fail(new NotAllowed({ right: SignedIn.key }));
 		}),
 		Layer.succeed(MayList, allow(MayList)),
@@ -414,6 +413,13 @@ export const openMarket = Effect.fn(function* ({
 				Option.getOrElse(() => [])
 			)
 		);
+	const causedBy = (command: string) =>
+		here(
+			Effect.map(
+				Effect.flatMap(Caused, (caused) => caused.get(command)),
+				Option.getOrElse(() => [])
+			)
+		);
 	const keptOf = (id: string) =>
 		here(Effect.flatMap(resources.aggregates[2], (runs) => runs.get(id)));
 	const startedEarlier = (start: Partial<typeof PilasterRunStarted.Type> & { id: string }) => {
@@ -440,6 +446,7 @@ export const openMarket = Effect.fn(function* ({
 		rows,
 		keptOf,
 		heardOf,
+		causedBy,
 		startedEarlier,
 		panelOf,
 		as,

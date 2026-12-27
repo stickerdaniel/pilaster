@@ -275,7 +275,7 @@ const SEES = [
 	['an unknown field', "() => ({ state: 'live' })", 'has no properties in common']
 ] as const;
 
-const running = (middleware: string, many: boolean) => `${HEAD}
+const running = (middleware: string, many: boolean, place = 'actions: [Send]') => `${HEAD}
 import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import * as Admin from '#repo/core';
 class CurrentTenant extends Domain.RequestContext<CurrentTenant>()(
@@ -311,7 +311,7 @@ export class Things extends Records.Resource('Things', {
 	from: ThingRecord,
 	right: MayOpenRooms,
 	title: 'name',
-	actions: [Send]
+	${place}
 }) {}
 `;
 
@@ -344,6 +344,7 @@ beforeAll(() => {
 		own: owning({}),
 		'many-person': running('MayOpenRooms, MayChangeRooms', true),
 		'many-tenant': running('MayOpenRooms, MayChangeRooms, InTenant', true),
+		'many-update': running('MayOpenRooms, MayChangeRooms, InTenant', true, 'update: Send'),
 		'one-tenant': running('MayOpenRooms, MayChangeRooms, InTenant', false)
 	});
 }, 0);
@@ -421,9 +422,10 @@ test('an own command with a right, a snapshot and its rule is accepted', () => {
 test('an action on many whose command needs more than the person is a type error that names it', () => {
 	expect(mistakes.get('many-person')).toEqual([]);
 	expect(mistakes.get('one-tenant')).toEqual([]);
-	expect(told('many-tenant')).toContain(
-		'Send runs on many records, and a run knows the person alone. Its command also needs Demo/CurrentTenant: read that from the person, or leave many out'
-	);
+	for (const name of ['many-tenant', 'many-update'])
+		expect(told(name)).toContain(
+			'Send runs on many records, and a run knows the person alone. The middleware of its command also provides Demo/CurrentTenant: use one that provides the person alone, or leave many out'
+		);
 });
 
 test.each(RULED)(
