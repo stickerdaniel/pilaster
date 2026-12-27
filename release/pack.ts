@@ -22,6 +22,7 @@ const dependencies = async () => {
 				([name, version]) =>
 					!version.startsWith('workspace:') && !(name in manifest.peerDependencies)
 			)
+			.map(([name, version]) => [name, `^${version}`] as const)
 			.sort()
 	);
 };
