@@ -46,6 +46,7 @@ export const pack = async (folder: string) => {
 			types.replaceAll(`import("@${manifest.name}/`, 'import("#repo/')
 		);
 	}
+	await cp(join(ROOT, 'LICENSE'), join(folder, 'LICENSE'));
 	const readme = await readFile(join(ROOT, 'README.md'), 'utf8');
 	await writeFile(join(folder, 'README.md'), readme.replaceAll(/(?<=src(set)?=")(?!https:)/g, RAW));
 	await writeFile(
