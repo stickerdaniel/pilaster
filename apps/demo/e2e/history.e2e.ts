@@ -189,6 +189,7 @@ for (const reloaded of [false, true])
 			);
 			return secrets.filter((secret) => secret !== '' && kept.includes(secret));
 		};
+		await page.emulateMedia({ reducedMotion: 'reduce' });
 		await open(page, await start(few), { person: leaver?.id ?? '' });
 		await expect(page.locator('tbody a').first()).toHaveText(first?.code ?? '');
 		await walk(page, 60);

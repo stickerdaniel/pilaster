@@ -1,10 +1,12 @@
 import { defineConfig } from '@playwright/test';
 
+const run = (process.env['E2E_RUN'] ??= String(process.pid));
+
 export default defineConfig({
 	testDir: 'e2e',
 	globalSetup: './e2e/build.ts',
 	testMatch: '*.e2e.ts',
-	outputDir: '../../scratch/e2e',
+	outputDir: `../../scratch/e2e/${run}`,
 	fullyParallel: true,
 	forbidOnly: Boolean(process.env['CI']),
 	workers: 3,

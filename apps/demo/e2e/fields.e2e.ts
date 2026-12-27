@@ -1,8 +1,8 @@
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { DIST } from '../src/testing/dist.ts';
 
 const ORIGIN = 'http://localhost';
-const DIST = join(import.meta.dirname, '../dist');
 
 const openGallery = async (page: Page) => {
 	await page.route(`${ORIGIN}/**`, (route) =>
