@@ -219,9 +219,6 @@ const mapFields = <A>({ fields }: RecordSchema, change: (schema: Schema.Constrai
 
 const isFilledIn = (field: Schema.Constraint) => acceptsNull(field) || hasDefault(field);
 
-export const filledIn = ({ fields }: RecordSchema): readonly string[] =>
-	Object.entries(fields).flatMap(([field, schema]) => (isFilledIn(schema) ? [field] : []));
-
 export const inputsOf = <S extends RecordSchema>(schema: S) =>
 	mapFields(schema, (field) =>
 		isFilledIn(field) ? mayLack(field) : field

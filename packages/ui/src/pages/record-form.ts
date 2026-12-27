@@ -569,8 +569,8 @@ export const recordFormOf = (kit: Kit) => {
 		const { row, newest } = idle;
 		const isOpen = (input: string) => open.some(({ field: { id } }) => id === input);
 		return Answer.match(answer, {
-			Saved: ({ reply, key, at }) => {
-				const reported = action.saves?.(reply as never) ?? null;
+			Saved: ({ reply, key, at, sent }) => {
+				const reported = action.saves?.(reply as never, sent as never) ?? null;
 				const id = reported?.id ?? row?.record.id;
 				const record = action.removes ? null : { ...action.sets, ...reported };
 				const labels = isForm(action) ? model.labels : {};

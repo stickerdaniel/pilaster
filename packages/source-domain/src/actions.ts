@@ -138,7 +138,10 @@ export const withTexts = <A extends Admin.AnyAction | undefined>(
 	return Object.assign(Object.create(action), { refusals: texts });
 };
 
-const saves = ({ record }: { readonly record: { readonly id: string } | null }) => record;
+const saves = (
+	{ record }: { readonly record: { readonly id: string } | null },
+	sent: Readonly<Record<string, unknown>>
+) => record && { ...sent, ...record };
 
 const WHILE_KEPT = { archived: [false] };
 

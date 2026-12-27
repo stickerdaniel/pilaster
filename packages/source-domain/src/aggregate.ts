@@ -10,7 +10,6 @@ import * as Struct from 'effect/Struct';
 import {
 	checkCarries,
 	checksOf,
-	gathered,
 	hasDefault,
 	inputNamesOf,
 	inputValuesOf,
@@ -31,7 +30,6 @@ import {
 } from '#repo/core/internal';
 import {
 	changesOf,
-	filledIn,
 	initialsOf,
 	inputsOf,
 	isSnapshotOf,
@@ -318,7 +316,9 @@ const buildAggregate = <
 	const changes = changesOf(schema);
 	const editable = Object.keys(changes);
 	const edits = Struct.pick(schema.fields, editable);
-	const reply = { record: Schema.NullOr(partOf(record)) };
+	const reply = {
+		record: Schema.NullOr(Schema.Struct({ id: Schema.String, revision: Schema.Int }))
+	};
 	const guarded = { schema: record, sees, access } as never;
 	const guard = guardOf({ schema, access } as never);
 	for (const command of commands as readonly unknown[])
@@ -326,7 +326,6 @@ const buildAggregate = <
 	const ruled = Object.keys(access ?? {}).find((field) => !editable.includes(field));
 	if (ruled !== undefined) refuse(ruleMistake(ruled));
 	const withDefault = editable.filter((field) => hasDefault(schema.fields[field] ?? Schema.Never));
-	const untold = filledIn(schema).filter((field) => access?.[field as keyof typeof access]?.hidden);
 	const readId = Schema.decodeUnknownResult(Schema.toType(schema.fields['id'] ?? Schema.String));
 
 	const ChangedMeanwhile = Domain.Rejection('ChangedMeanwhile', {
@@ -491,19 +490,10 @@ const buildAggregate = <
 
 	const replyTo = (
 		held: Held | null,
-		[event]: ReadonlyArray<{ readonly _tag: string }>
-	): { readonly record: object | null } => {
-		if (!held || !event) return { record: null };
-		const { record, touched } = held;
-		if (event._tag === Created.tag)
-			return { record: Struct.omit(record as Readonly<Record<string, unknown>>, untold) };
-		const sent = touched.flatMap(({ field, revision }) =>
-			revision === record.revision ? [field] : []
-		);
-		const told = Struct.pick(spread(schema.fields, record), sent);
-		const { id, revision } = record;
-		return { record: { id, revision, ...gathered(edits, told) } };
-	};
+		events: readonly unknown[]
+	): { readonly record: object | null } => ({
+		record: held && events.length > 0 ? Struct.pick(held.record, ['id', 'revision']) : null
+	});
 
 	const evolve = evolveWith(edits);
 	const events = commands.flatMap(({ events }) => events);

@@ -157,19 +157,6 @@ export const spread = (fields: Schema.Struct.Fields, values: object): Values =>
 		})
 	);
 
-export const gathered = (fields: Schema.Struct.Fields, flat: Values): Values => {
-	const pick = (keys: readonly string[], pathOf: (key: string) => string) =>
-		keys.flatMap((key) => (pathOf(key) in flat ? [[key, flat[pathOf(key)]] as const] : []));
-	return Object.fromEntries(
-		Object.entries(fields).flatMap(([field, schema]) => {
-			const codes = textsOf(schema).map(({ code }) => code);
-			if (codes.length === 0) return pick([field], (key) => key);
-			const found = pick(codes, (code) => pathOf(field, code));
-			return found.length > 0 ? [[field, Object.fromEntries(found)] as const] : [];
-		})
-	);
-};
-
 export const mergedInto = (fields: Schema.Struct.Fields, stored: Values, changes: object): Values =>
 	Object.fromEntries(
 		Object.entries(changes).map(([field, value]) => {
