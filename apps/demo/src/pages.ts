@@ -1,4 +1,5 @@
 import * as Layer from 'effect/Layer';
+import { Component } from 'effect/ui';
 import { fieldTypes } from '#repo/fields';
 import { CalendarDaysIcon, DoorOpenIcon, MapPinIcon, WrenchIcon } from '#repo/components';
 import { pagesOf, Sessions, type ViewsOf } from '#repo/ui';
@@ -16,7 +17,11 @@ export const DemoSources = Layer.mergeAll(
 	demo.sources(Rooms, Repairs, Locations)
 ).pipe(Layer.provide(demo.layer), Layer.provide(DemoClient));
 
-export const pagesWith = (views: ViewsOf<typeof DemoAdmin>) =>
+const HouseRulesPage = Component.lazy('HouseRulesPage', () =>
+	import('./house-rules-page.ts').then(({ HouseRulesPage }) => HouseRulesPage)
+);
+
+export const pagesWith = (views: Omit<ViewsOf<typeof DemoAdmin>, 'HouseRules'>) =>
 	pagesOf(DemoAdmin, {
 		title: 'Admin Panel',
 		fieldTypes,
@@ -24,7 +29,7 @@ export const pagesWith = (views: ViewsOf<typeof DemoAdmin>) =>
 		person: personWith,
 		holds,
 		account: ({ name, role }) => ({ name, detail: ROLES[role].name }),
-		views
+		views: { ...views, HouseRules: { page: HouseRulesPage } }
 	});
 
 export const pages = pagesWith({

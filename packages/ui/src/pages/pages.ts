@@ -2,6 +2,7 @@ import * as Layer from 'effect/Layer';
 import { Component } from 'effect/ui';
 import {
 	printShapeLines,
+	refuse,
 	type AnyPanel,
 	type AnyResource,
 	type Right,
@@ -20,11 +21,12 @@ import { dashboardPageOf } from './dashboard-page.ts';
 import type { Desk, Pages } from './desk.ts';
 import { boardOf, entryOf, kitOf, type Setup } from './kit.ts';
 import { listPageOf } from './list-page.ts';
+import { ownPageOf } from './own-page.ts';
 import { recordFormOf } from './record-form.ts';
 import { KeepFolded } from './record-lists.ts';
 import { recordPageOf } from './record-page.ts';
 import { routesOf, type AnyRoutes } from './routes.ts';
-import type { ResourceViews, ViewsOf } from './views.ts';
+import type { PageViews, ResourceViews, ViewsOf } from './views.ts';
 
 interface PagesOptions<P extends AnyPanel, T extends FieldTypes, Person, RIn> {
 	readonly title: string;
@@ -33,14 +35,25 @@ interface PagesOptions<P extends AnyPanel, T extends FieldTypes, Person, RIn> {
 	readonly person: (id: string) => Person;
 	readonly holds: (person: Person) => (right: Right) => boolean;
 	readonly account: (person: Person) => Account;
-	readonly views?: NoInfer<ViewsOf<P>>;
 }
+
+type Views<P extends AnyPanel> = [P['pages'][number]] extends [never]
+	? { readonly views?: NoInfer<ViewsOf<P>> }
+	: { readonly views: NoInfer<ViewsOf<P>> };
 
 const listInPlace = (page: unknown) => ({ ListPage: page, ListAhead: page }) as Partial<Pages>;
 
 export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 	panel: P,
-	{ title, fieldTypes, sources, person, holds, account, views }: PagesOptions<P, T, Person, RIn>
+	{
+		title,
+		fieldTypes,
+		sources,
+		person,
+		holds,
+		account,
+		views
+	}: PagesOptions<P, T, Person, RIn> & Views<P>
 ) => {
 	const routes = routesOf(panel);
 	const anyRoutes = routes as unknown as AnyRoutes;
@@ -85,10 +98,19 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 			Layer.provideMerge(Caller.layer(id))
 		);
 	const boards = panel.dashboards.map((dashboard) => boardOf(setup, dashboard));
-	const App = appOf({ title, account: (id) => account(person(id)) }, anyRoutes, desks, {
-		boards,
-		page: once(() => dashboardPageOf(setup, boards))
-	}).pipe(Component.provide(({ person }: typeof SignedInApp.props.Type) => servicesFor(person)));
+	const ownViews = views as unknown as Readonly<Record<string, PageViews>>;
+	const ownPages = panel.pages.map((page) => {
+		const own = ownViews?.[page.pageName];
+		if (!own?.page) return refuse(`The page ${page.pageName} has no component in views of pagesOf`);
+		return ownPageOf(setup, page, own);
+	});
+	const App = appOf(
+		{ title, account: (id) => account(person(id)) },
+		anyRoutes,
+		desks,
+		{ boards, page: once(() => dashboardPageOf(setup, boards)) },
+		ownPages
+	).pipe(Component.provide(({ person }: typeof SignedInApp.props.Type) => servicesFor(person)));
 	return {
 		routes,
 		home: '/',

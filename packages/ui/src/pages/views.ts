@@ -37,6 +37,22 @@ export interface ResourceViews<R extends AnyResource> {
 	readonly record?: Page<typeof RecordProps.Type, R>;
 }
 
-export type ViewsOf<P extends AnyPanel> = {
+type EachReads<R> = R extends AnyResource ? ReadsOf<R> : never;
+
+type Shows<Props, Reads> =
+	Component.Mountable<Props, never, Reads> | Component.Lazy<Props, never, Reads>;
+
+export interface PageViews<Reads = unknown> {
+	readonly icon?: IconData;
+	readonly page: Shows<{ readonly person: string }, Reads> | Shows<Record<never, never>, Reads>;
+}
+
+type PagesIn<P extends AnyPanel> = {
+	readonly [Page in P['pages'][number] as Page['pageName']]: PageViews<
+		EachReads<P['resources'][number]>
+	>;
+};
+
+export type ViewsOf<P extends AnyPanel> = PagesIn<P> & {
 	readonly [R in P['resources'][number] as R['resourceName']]?: ResourceViews<R>;
 };

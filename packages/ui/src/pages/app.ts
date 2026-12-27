@@ -19,6 +19,7 @@ import type { Desk } from './desk.ts';
 import { AnyRow, surfaceTitle, type Board, type Kit } from './kit.ts';
 import { menuOf } from './menu.ts';
 import { navigationOf, opensForm, recordIn, resourceIn } from './navigation.ts';
+import type { OwnPage } from './own-page.ts';
 import { KeepFolded } from './record-lists.ts';
 import { routeTo, RouteValue, SIGN_OUT, spotOf, type AnyRoutes } from './routes.ts';
 import { applySaved, SavedChange } from './saved.ts';
@@ -57,10 +58,11 @@ export const appOf = (
 	}: {
 		readonly boards: readonly Board[];
 		readonly page: () => ReturnType<typeof dashboardPageOf>;
-	}
+	},
+	ownPages: readonly OwnPage[]
 ) => {
 	const entries = new Map([...desks].map(([name, { entry }]) => [name, entry]));
-	const navigation = navigationOf(routes, entries, boards);
+	const navigation = navigationOf(routes, entries, boards, ownPages);
 	const { samePage, sameRoute } = navigation;
 	const menu = menuOf(navigation, desks);
 	const content = contentOf({ desks, routes, navigation, boardPage });
@@ -261,6 +263,8 @@ export const appOf = (
 	const pageTitle = (model: AppModel, person: string) => {
 		const { page } = model;
 		if (navigation.boardAt(page)) return navigation.dashboardTitle(person);
+		const own = navigation.ownPageAt(page, person);
+		if (own) return own.title;
 		const kit = pagesAt(page)?.kit;
 		if (!kit) return 'Page not found';
 		if (recordIn(page) === undefined) return kit.title;
@@ -275,6 +279,10 @@ export const appOf = (
 	const boardAhead = (person: string) => (route: RouteValue) => [
 		Router.page(boardPage(), { route, person, title: navigation.dashboardTitle(person) })
 	];
+	const ownPageAhead = (person: string) => (route: RouteValue) => {
+		const own = navigation.ownPageAt(route, person);
+		return own ? [Router.page(own.view, { person })] : [];
+	};
 	const pagesAhead = (person: string) => (route: RouteValue) => {
 		const [pages, id] = [pagesAt(route), recordIn(route)?.id];
 		const blank = { saved: [], landings: 0, person };
@@ -425,7 +433,8 @@ export const appOf = (
 					routes,
 					Object.fromEntries([
 						...prefetched.map((tag) => [tag, pagesAhead(person)] as const),
-						...boards.map(({ tag }) => [tag, boardAhead(person)] as const)
+						...boards.map(({ tag }) => [tag, boardAhead(person)] as const),
+						...ownPages.map(({ tag }) => [tag, ownPageAhead(person)] as const)
 					])
 				),
 				spot &&

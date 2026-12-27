@@ -42,6 +42,7 @@ export {
 	CircleQuestionMarkIcon,
 	CodeXmlIcon,
 	DoorOpenIcon,
+	FileTextIcon,
 	Icon,
 	ItalicIcon,
 	LayoutDashboardIcon,

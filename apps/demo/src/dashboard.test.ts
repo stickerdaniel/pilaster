@@ -105,7 +105,14 @@ test('the dashboard is the first page after the sign-in and the first entry of t
 			const session = yield* opens(url);
 			expect(session.history.current().url).toBe('/overview');
 			yield* session.expect(heading).toHaveText('Dashboard');
-			expect(menuOf(session)).toEqual(['Dashboard', 'Bookings', 'Rooms', 'Repairs', 'Locations']);
+			expect(menuOf(session)).toEqual([
+				'Dashboard',
+				'Bookings',
+				'Rooms',
+				'Repairs',
+				'Locations',
+				'House rules'
+			]);
 		})
 	));
 

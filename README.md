@@ -85,6 +85,7 @@ bunx vite
 - [Fields](docs/fields.md): schemas, annotations, languages and field types of your own
 - [Actions](docs/actions.md): commands of your own, rules and one-time answers
 - [Dashboards](docs/dashboards.md): metrics, periods and splits over your lists
+- [Pages of your own](docs/pages.md): a page beside your lists, drawn by you
 - [Rights](docs/rights.md): roles, record filters and hidden or read-only fields
 - [Storage](docs/storage.md): Postgres in place of memory and schema changes
 

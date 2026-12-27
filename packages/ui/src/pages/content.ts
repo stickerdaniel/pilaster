@@ -105,6 +105,8 @@ export const contentOf =
 				key: 'dashboard',
 				props: { route: page, person, title: navigation.dashboardTitle(person) }
 			});
+		const own = navigation.ownPageAt(page, person);
+		if (own) return own.Page(h, { key: own.href, props: { person } });
 		if (!pages || !spot)
 			return h.p.class('p-4 text-muted-foreground lg:p-6').children('This page does not exist.');
 		const props = about(spot.resource, PAGE_ITSELF);

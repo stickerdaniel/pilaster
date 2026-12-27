@@ -89,6 +89,7 @@ export interface Options<
 	readonly sections?: Sections<O['schema']>;
 	readonly widths?: { readonly [Field in FieldOf<O['schema']>]?: number };
 	readonly group?: string;
+	readonly inMenu?: boolean;
 	readonly links?: ReadonlyArray<Link<O['schema']>>;
 	readonly lists?: Ls & EachRefers<Ls, O['schema'], Name>;
 	readonly create?: C;
