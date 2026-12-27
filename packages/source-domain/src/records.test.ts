@@ -168,6 +168,20 @@ test('a mistyped word is refused by its name, and nothing is read or written', (
 		})
 	));
 
+test('a value that does not fit is refused with its place and the values that fit', () =>
+	run(
+		Effect.gen(function* () {
+			const { client } = (yield* stocked()).ada;
+			const refusal = (call: Effect.Effect<unknown, unknown>) =>
+				Effect.map(Effect.flip(Effect.sandbox(call)), (cause) => String(Cause.squash(cause)));
+			expect(yield* refusal(client.ToolPage({ ...listing, take: 1 as 5, after: null }))).toBe(
+				'Error: Expected 5 | 25 | 50 | 100\n  at ["input"]["take"]'
+			);
+			const nameless = client.CreateTool({ id: 'plane', ...tool, name: '' });
+			expect(yield* refusal(nameless)).toContain('at ["input"]["name"]');
+		})
+	));
+
 test('a row the rule hides is absent from list, count, last page, search, choices and page', () =>
 	run(
 		Effect.gen(function* () {

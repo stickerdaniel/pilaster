@@ -129,7 +129,7 @@ test('a text in several languages is a filter, and nobody can split a count by i
 			const tally = (by: null) => ada.client.SignTally({ ...counted, by }, { atLeast });
 			expect(yield* tally(null)).toMatchObject({ count: 1 });
 			expect(String(yield* Effect.flip(Effect.sandbox(tally('title' as never))))).toContain(
-				'"path":["by"]'
+				'at ["input"]["by"]'
 			);
 		})
 	));

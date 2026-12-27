@@ -1,6 +1,7 @@
 import * as Domain from '@alchemy.run/domain';
 import type * as Rpc from 'effect/rpc/Rpc';
 import * as Schema from 'effect/Schema';
+import * as SchemaIssue from 'effect/SchemaIssue';
 
 type Fields = Schema.Struct.Fields;
 type Payload = Schema.Struct<{ readonly input: Schema.Struct<Fields> }>;
@@ -14,13 +15,27 @@ export const onlyThese = <F extends Fields>(fields: F) => {
 	]) as unknown as Schema.Codec<Schema.Struct<F>['Type'], Schema.Struct<F>['Encoded']>;
 };
 
+const sentenceOf = SchemaIssue.makeFormatterDefault();
+
+const explaining = (payload: Payload) =>
+	class extends payload {
+		static override make(...given: Parameters<Payload['make']>) {
+			try {
+				return payload.make(...given);
+			} catch (failure) {
+				const issue = failure instanceof Error ? failure.cause : undefined;
+				throw SchemaIssue.isIssue(issue) ? new Error(sentenceOf(issue)) : failure;
+			}
+		}
+	};
+
 const strict = (call: unknown) => {
 	const Declared = call as Call;
 	let served: Served | undefined;
 	const refusing = () => {
 		const { input, ...rest } = Declared.rpc.payloadSchema.fields;
-		const payload = { ...rest, input: onlyThese(input.fields) };
-		return Declared.rpc.setPayload(payload) as unknown as Served;
+		const payload = Schema.Struct({ ...rest, input: onlyThese(input.fields) });
+		return Declared.rpc.setPayload(explaining(payload as unknown as Payload)) as unknown as Served;
 	};
 	return class extends Declared {
 		static override get rpc() {
