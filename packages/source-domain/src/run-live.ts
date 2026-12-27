@@ -355,6 +355,12 @@ const workOf = (
 			const ready = open.filter((line) => !spent.includes(line));
 			const fresh = ready.filter(({ cut }) => !cut);
 			const oneByOne = fresh.length === 0;
+			const known = spent.map(({ id }): Settled & { readonly id: string } => ({
+				id,
+				outcome: 'failed',
+				reason: null
+			}));
+			const settle = Effect.suspend(() => rows.settle(key, known));
 			const sendOne = Effect.fnUntraced(function* ({ id, input }: (typeof open)[number]) {
 				if ((yield* Clock.currentTimeMillis) > until) return [];
 				const command = yield* Schema.decodeEffect(codecOfGiven(action))(input).pipe(
@@ -363,7 +369,8 @@ const workOf = (
 				);
 				if (Exit.isFailure(command)) {
 					yield* Effect.logError(`${key}/${id} does not fit its command`, command.cause);
-					return [{ id, settled: { outcome: 'failed', reason: null } as const, commits: [] }];
+					known.push({ id, outcome: 'failed', reason: null });
+					return [];
 				}
 				const exit = yield* rows.sending(key, id, waits).pipe(
 					Effect.andThen(sending.send(command.value, { commandId: `${key}/${id}` })),
@@ -375,29 +382,28 @@ const workOf = (
 				);
 				if (Exit.isFailure(exit)) {
 					yield* Effect.logError(`${key}/${id} died`, exit.cause);
-					return [{ id, settled: null, commits: [] }];
+					return [{ id, isDead: true, commits: [] }];
 				}
 				const said = exit.value;
 				const settled: Settled = Result.isSuccess(said)
 					? { outcome: 'done', reason: null }
 					: yield* settledBy(offered, said.failure);
-				if (oneByOne) yield* surely(rows.settle(key, [{ id, ...settled }]));
-				return [{ id, settled, commits: Result.isSuccess(said) ? said.success.commits : [] }];
+				known.push({ id, ...settled });
+				if (oneByOne) yield* surely(settle);
+				return [{ id, isDead: false, commits: Result.isSuccess(said) ? said.success.commits : [] }];
 			});
-			const sent = (yield* Effect.forEach(oneByOne ? ready : fresh, sendOne, {
-				concurrency: oneByOne ? 1 : pace.atOnce
-			})).flat();
-			const died = sent.flatMap(({ id, settled }) => (settled ? [] : [id]));
-			if (died.length > 0) {
-				const isAway = !(yield* databaseAnswers(key));
-				yield* surely(isAway ? rows.unsent(key, died) : rows.later(key, died, waits));
-			}
-			yield* surely(
-				rows.settle(key, [
-					...spent.map(({ id }) => ({ id, outcome: 'failed', reason: null }) as const),
-					...sent.flatMap(({ id, settled }) => (settled ? [{ id, ...settled }] : []))
-				])
-			);
+			const sent = yield* Effect.gen(function* () {
+				const sent = (yield* Effect.forEach(oneByOne ? ready : fresh, sendOne, {
+					concurrency: oneByOne ? 1 : pace.atOnce
+				})).flat();
+				const died = sent.flatMap(({ id, isDead }) => (isDead ? [id] : []));
+				if (died.length > 0) {
+					const isAway = !(yield* databaseAnswers(key));
+					yield* surely(isAway ? rows.unsent(key, died) : rows.later(key, died, waits));
+				}
+				yield* surely(settle);
+				return sent;
+			}).pipe(Effect.onInterrupt(() => settle));
 			const its = `${listed.origin.aggregate.aggregateName}/`;
 			yield* Effect.forEach(
 				sent.flatMap(({ commits }) => commits.filter(({ stream }) => stream.startsWith(its))),
