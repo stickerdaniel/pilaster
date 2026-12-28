@@ -42,6 +42,8 @@ const READ_ONLY = Locator.attr('readonly');
 
 const TOAST_TIMER = 'WaitBeforeDismissal';
 
+const PATIENCE = '50 seconds';
+
 const observedHttpClient = (observe: (cache: Query.Cache['Service']) => void) =>
 	Layer.effect(
 		HttpClient.HttpClient,
@@ -104,7 +106,8 @@ export const visit = Effect.fn(function* (
 	const watched: string[] = [];
 	let held: readonly string[] | undefined = options.held ? READS : undefined;
 	let gate = Promise.withResolvers<void>();
-	let running = 0;
+	const running: string[] = [];
+	const isOver = (tag: string) => void running.splice(running.indexOf(tag), 1);
 	let delayed:
 		{ readonly tag: string; readonly caught: () => void; readonly late: Promise<void> } | undefined;
 	const recordingFetch = async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
@@ -116,7 +119,7 @@ export const visit = Effect.fn(function* (
 		}
 		sent.push({ tag, input: payload.input, commandId: payload.commandId });
 		if (held?.includes(tag)) await gate.promise;
-		running += 1;
+		running.push(tag);
 		try {
 			const renamed = { ...message, tag: options.renamed?.[tag] ?? tag };
 			const { asked, answered } = options.changed ?? {};
@@ -128,14 +131,14 @@ export const visit = Effect.fn(function* (
 			if (delayed && delayed.tag === tag) {
 				const { caught, late } = delayed;
 				delayed = undefined;
-				running -= 1;
+				isOver(tag);
 				caught();
 				await late;
-				running += 1;
+				running.push(tag);
 			}
 			return new Response(body, response);
 		} finally {
-			running -= 1;
+			isOver(tag);
 		}
 	};
 	const { person = '1' } = options;
@@ -191,22 +194,44 @@ export const visit = Effect.fn(function* (
 		Effect.promise(() => pause(1)),
 		settled
 	);
-	const until = (reached: Effect.Effect<void>) => Effect.raceFirst(reached, Effect.forever(turn));
+	const standing = () =>
+		[
+			`the address is ${history.entries()[history.index()]}`,
+			`without an answer: ${running.join(', ') || 'nothing'}`,
+			`held: ${held?.join(', ') ?? 'nothing'}`,
+			`delayNext waits for: ${delayed?.tag ?? 'nothing'}`,
+			`tasks: ${
+				play.root
+					.pending()
+					.map((task) => ('name' in task ? task.name : task._tag))
+					.join(', ') || 'none'
+			}`
+		].join('; ');
+	const patiently = <A, E>(waiting: Effect.Effect<A, E>) =>
+		Effect.timeoutOrElse(waiting, {
+			duration: PATIENCE,
+			orElse: () =>
+				Effect.die(new Error(`The page got no further within ${PATIENCE}: ${standing()}`))
+		});
+	const until = (reached: Effect.Effect<void>) =>
+		patiently(Effect.raceFirst(reached, Effect.forever(turn)));
 	const pass = (duration: Duration.Input) => until(inApp(TestClock.adjust(duration)));
 	const quiet = (isQuiet: () => boolean) =>
-		Effect.gen(function* () {
-			let rounds = 0;
-			while (rounds < 3) {
-				yield* turn;
-				rounds = isQuiet() ? rounds + 1 : 0;
-			}
-		});
+		patiently(
+			Effect.gen(function* () {
+				let rounds = 0;
+				while (rounds < 3) {
+					yield* turn;
+					rounds = isQuiet() ? rounds + 1 : 0;
+				}
+			})
+		);
 	const release = Effect.sync(() => {
 		held = undefined;
 		gate.resolve();
 	});
 	const isAnswered = () =>
-		running === 0 &&
+		running.length === 0 &&
 		play.root.pending().every((task) => 'name' in task && task.name === TOAST_TIMER);
 	return {
 		...play,
@@ -238,7 +263,7 @@ export const visit = Effect.fn(function* (
 			}),
 		rows,
 		until,
-		progressed: quiet(() => running === 0),
+		progressed: quiet(() => running.length === 0),
 		release,
 		answered: Effect.andThen(release, quiet(isAnswered)),
 		streamed: Effect.gen(function* () {
