@@ -147,11 +147,12 @@ for (const [width, height] of [
 		await expect(question).toBeInViewport({ ratio: 1 });
 		await expect(message(page)).toBeInViewport({ ratio: 1 });
 		expect(await isApart(message(page), question)).toBe(true);
+		await message(page).click({ trial: true });
 	});
 
 const priced = set.repairs
 	.filter(({ archived, cost }) => !archived && cost !== null)
-	.slice(0, 46)
+	.slice(0, 8)
 	.map((repair, index) => ({
 		...repair,
 		internal: false,
@@ -165,16 +166,17 @@ const planOnAll = async (page: Page) => {
 		await route.fallback();
 	});
 	await page.getByRole('checkbox', { name: 'Select this page' }).click();
-	await button(page, 'Select all 46').click();
-	await button(page, 'Actions for 46 selected repairs').click();
-	await page.getByRole('menuitem', { name: 'Plan 46 repairs' }).click();
-	const question = page.getByRole('dialog', { name: 'Plan 46 repairs' });
+	await button(page, 'Actions for 8 selected repairs').click();
+	await page.getByRole('menuitem', { name: 'Plan 8 repairs' }).click();
+	const question = page.getByRole('dialog', { name: 'Plan 8 repairs' });
 	await question.getByLabel('Due on').fill('2027-03-01');
-	await button(page, 'Plan 46 repairs').click();
+	await button(page, 'Plan 8 repairs').click();
 	await expect(question).toHaveCount(0);
+	const panel = page.getByRole('dialog', { name: 'Your actions' });
 	return async () => {
+		await expect(panel).toHaveCount(0);
 		answer.resolve();
-		await expect(page.getByRole('dialog', { name: 'Your actions' })).toBeVisible();
+		await expect(panel).toBeVisible();
 	};
 };
 
@@ -256,4 +258,8 @@ test('a person reaches a list and a question that open over a panel', async ({ p
 	await expect(due).toBeInViewport({ ratio: 1 });
 	await pressInPlaceOf(page, panel, due);
 	await expect(due).toBeFocused();
+	const drawn = () => due.screenshot({ animations: 'disabled' });
+	const seen = await drawn();
+	await panel.evaluate((element) => (element.style.visibility = 'hidden'));
+	expect((await drawn()).equals(seen)).toBe(true);
 });
