@@ -1,0 +1,797 @@
+import * as Effect from 'effect/Effect';
+import { memoize } from 'effect/Function';
+import * as Option from 'effect/Option';
+import * as Schema from 'effect/Schema';
+import * as SecureRandom from 'effect/crypto/SecureRandom';
+import { Command, Renderer, UiSchema, type Component, type View } from 'effect/ui';
+import { Html } from 'effect/ui/html';
+import {
+	ArrowDownIcon,
+	ArrowUpIcon,
+	Badge,
+	Button,
+	ChevronUpIcon,
+	cn,
+	CopyIcon,
+	DropdownMenu,
+	Field,
+	FieldNotes,
+	Icon,
+	labelOf,
+	noteOf,
+	PlusIcon,
+	Trash2Icon,
+	type IconData
+} from '#repo/components/internal';
+import { inLanguage } from '#repo/core/internal';
+import { followersOf, type AnyBoundField, type ReadChoices } from '#repo/fields/internal';
+import { FocusInput, ShowFocused } from '../focus.ts';
+import { isLine, lackingIn, ownerOf, wholeTitleOf, type Entry, type Problem } from './entries.ts';
+import { capital, valuesOf, type Kit } from './kit.ts';
+import { inLineGroups, LineGroup } from './line-group.ts';
+import {
+	draftOfRows,
+	inputIn,
+	keyOfPart,
+	labelWith,
+	nameIn,
+	ordered,
+	partDraftsOf,
+	partIn,
+	rowsIn,
+	thereIn,
+	type PartRow
+} from './part-drafts.ts';
+
+const Row = Schema.Struct({
+	id: Schema.String,
+	drafts: Schema.Record(Schema.String, Schema.String),
+	removed: Schema.optionalKey(Schema.Boolean)
+});
+
+const Told = Schema.Struct({
+	key: Schema.String,
+	text: Schema.String,
+	theirs: Schema.Boolean
+});
+type Told = typeof Told.Type;
+
+const Went = Schema.Struct({ turn: Schema.Int, key: Schema.NullOr(Schema.String) });
+
+const LinesProps = Schema.Struct({
+	id: Schema.String,
+	form: Schema.String,
+	named: Schema.Boolean,
+	help: Schema.UndefinedOr(Schema.String),
+	draft: Schema.String,
+	before: Schema.String,
+	label: Schema.String,
+	language: Schema.String,
+	busy: Schema.Boolean,
+	autofocus: Schema.Boolean,
+	leads: Schema.Boolean,
+	told: Schema.Array(Told),
+	went: Went
+});
+type LinesProps = typeof LinesProps.Type;
+
+type ShownProps = Pick<LinesProps, 'id' | 'named' | 'draft' | 'label' | 'help'> & {
+	readonly error: string | undefined;
+};
+
+const LinesModel = Schema.Struct({
+	rows: Schema.Array(Row),
+	label: Schema.String,
+	sent: Schema.String,
+	open: Schema.NullOr(Schema.String),
+	told: Schema.Array(Schema.String),
+	turn: Schema.Int,
+	said: Schema.String
+});
+type LinesModel = typeof LinesModel.Type;
+
+const Step = Schema.Literals(['up', 'down']);
+type Step = typeof Step.Type;
+
+const LinesMessage = UiSchema.TaggedEnum({
+	ChangedProps: {},
+	Toggled: { part: Schema.String },
+	Typed: { part: Schema.String, input: Schema.String, draft: Schema.String, name: Schema.String },
+	Moved: { part: Schema.String, step: Step },
+	Asked: { after: Schema.NullOr(Schema.String), like: Schema.NullOr(Schema.String) },
+	Made: {
+		id: Schema.String,
+		after: Schema.NullOr(Schema.String),
+		like: Schema.NullOr(Schema.String)
+	},
+	Removed: { part: Schema.String },
+	Restored: { part: Schema.String },
+	TookTheirs: { key: Schema.String }
+});
+type LinesMessage = typeof LinesMessage.Type;
+
+const LinesEvents = UiSchema.TaggedEnum({
+	Changed: { draft: Schema.String, label: Schema.String }
+});
+
+const LineMessage = UiSchema.TaggedEnum({
+	Pressed: { what: Schema.Literals(['toggle', 'up', 'down', 'restore']) },
+	Picked: { value: Schema.String }
+});
+const LineEvents = UiSchema.TaggedEnum({ Did: { what: Schema.String } });
+
+const Lines = Html.ref('PartLines', 'div');
+
+const FocusLine = Command.make(
+	'FocusLine',
+	{ args: { ref: Renderer.Ref, part: Schema.String, at: Schema.String } },
+	({ ref, part, at }) =>
+		Renderer.Refs.use((refs) => refs.lookup(ref)).pipe(
+			Effect.map((found) => {
+				if (typeof HTMLElement === 'undefined') return;
+				const lines = Option.getOrUndefined(found);
+				if (!(lines instanceof HTMLElement)) return;
+				const line = lines.querySelector(`[data-part="${CSS.escape(part)}"]`);
+				const target = line?.querySelector<HTMLElement>(at) ?? lines.querySelector('button');
+				target?.focus();
+			})
+		)
+);
+
+const PLACES = {
+	line: '[data-at=line]',
+	restore: '[data-at=restore]',
+	remedy: '[data-at=note] button, [data-at=line], [data-at=restore]'
+};
+
+const focusLine = (part: string, at: keyof typeof PLACES) =>
+	FocusLine.make({ ref: Lines, part, at: PLACES[at] }).pipe(Command.asNoop);
+
+const NewPart = Command.make('NewPart', {}, () => Effect.sync(() => SecureRandom.uuidV4Unsafe()));
+
+const PartLine = Html.component({
+	name: 'PartLine',
+	props: Schema.Struct({
+		id: Schema.String,
+		noun: Schema.String,
+		number: Schema.Int,
+		title: Schema.String,
+		summary: Schema.String,
+		problems: Schema.Int,
+		open: Schema.Boolean,
+		fresh: Schema.Boolean,
+		removed: Schema.Boolean,
+		last: Schema.Boolean,
+		busy: Schema.Boolean,
+		start: Schema.UndefinedOr(Schema.String),
+		autofocus: Schema.Boolean,
+		full: Schema.String
+	}),
+	model: Schema.Struct({}),
+	message: LineMessage,
+	events: LineEvents,
+	restore: false
+}).make({
+	init: () => ({}),
+	update: {
+		Pressed: ($, { what }) => $.emit(LineEvents.Did({ what })),
+		Picked: ($, { value }) => $.emit(LineEvents.Did({ what: value }))
+	},
+	view: (h) => {
+		const { id, noun, number, title, summary, problems, open, fresh, removed, last } = h.props;
+		const { busy, start, autofocus, full } = h.props;
+		const name = title === '' ? `Untitled ${noun}` : title;
+		const whenFull = full === '' ? {} : { note: full };
+		const tool = (what: 'toggle' | Step, label: string, icon: IconData, isOff = false) =>
+			Button(h, {
+				variant: 'ghost',
+				size: 'icon-sm',
+				class: cn('text-muted-foreground', what !== 'toggle' && 'max-md:hidden'),
+				props: { type: 'button', disabled: busy || isOff, focusableWhenDisabled: true },
+				onPress: LineMessage.Pressed({ what })
+			})
+				.attr('aria-label', label)
+				.children(Icon(h, icon));
+		const text = [
+			h.span
+				.class(
+					cn(
+						'w-7 shrink-0 text-right text-muted-foreground tabular-nums',
+						problems > 0 && 'text-destructive-text'
+					)
+				)
+				.children(!removed && String(number)),
+			h.span.class('flex min-w-0 flex-1 items-baseline gap-x-3 max-md:flex-col').children(
+				h.span.class('flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5').children(
+					h.span
+						.class(
+							cn(
+								'min-w-0 text-pretty wrap-anywhere',
+								removed ? 'text-muted-foreground line-through' : 'font-medium',
+								title === '' && 'font-normal text-muted-foreground',
+								problems > 0 && !removed && 'text-destructive-text'
+							)
+						)
+						.children(name),
+					fresh && !removed && Badge(h, { variant: 'secondary' }).key('new').children('New'),
+					problems > 0 &&
+						Badge(h, { variant: 'destructive' })
+							.key('problems')
+							.children(`${problems} ${problems === 1 ? 'problem' : 'problems'}`)
+				),
+				!open &&
+					h.span
+						.class('text-muted-foreground md:text-right')
+						.children(removed ? 'Removed' : summary)
+			)
+		];
+		const LINE = 'flex min-w-0 flex-1 gap-2 py-2.5 pr-2 text-left md:py-1.5';
+		return h.div
+			.class(
+				cn(
+					'flex px-1 py-0.5 md:py-1.25',
+					open && 'border-b bg-muted/50',
+					removed ? 'items-center pr-4' : 'items-start'
+				)
+			)
+			.children(
+				h.span.class('size-8 shrink-0').attr('data-at', 'handle'),
+				removed
+					? h.div.class(LINE).children(text)
+					: h.button
+							.class(
+								cn(
+									LINE,
+									'rounded-md outline-hidden focus-visible:ring-3 focus-visible:ring-ring/50'
+								)
+							)
+							.attrs({
+								id: start,
+								type: 'button',
+								'data-at': 'line',
+								'aria-expanded': open ? 'true' : 'false',
+								'aria-controls': open ? id : undefined,
+								autofocus: autofocus ? '' : undefined
+							})
+							.on('click', LineMessage.Pressed({ what: 'toggle' }))
+							.children(text),
+				removed
+					? Button(h, {
+							variant: 'outline',
+							size: 'sm',
+							class: 'max-md:h-10',
+							props: { type: 'button', disabled: busy || full !== '', focusableWhenDisabled: true },
+							onPress: LineMessage.Pressed({ what: 'restore' })
+						})
+							.attrs({
+								'data-at': 'restore',
+								'aria-label': `Restore ${name}`,
+								title: full === '' ? undefined : full
+							})
+							.children('Restore')
+					: h.div.class('flex max-md:[&_button]:size-10').children(
+							open
+								? [
+										tool('up', `Move ${noun} ${number} up`, ArrowUpIcon, number === 1),
+										tool('down', `Move ${noun} ${number} down`, ArrowDownIcon, last),
+										tool('toggle', `Close ${noun} ${number}`, ChevronUpIcon)
+									]
+								: DropdownMenu(h, {
+										props: {
+											label: `Actions for ${noun} ${number}`,
+											variant: 'ghost',
+											size: 'icon-sm',
+											items: [
+												...(number === 1 || busy
+													? []
+													: [{ value: 'up', label: 'Move up', danger: false }]),
+												...(last || busy
+													? []
+													: [{ value: 'down', label: 'Move down', danger: false }]),
+												...(busy
+													? []
+													: [
+															{ value: 'below', label: 'Add below', danger: false, ...whenFull },
+															{ value: 'copy', label: 'Duplicate', danger: false, ...whenFull },
+															{ value: 'remove', label: 'Remove', danger: true, apart: true }
+														])
+											]
+										},
+										onEmit: { Picked: ({ value }) => LineMessage.Picked({ value }) }
+									})
+						)
+			);
+	}
+});
+
+const partLinesOf = ({ resource }: Kit, own: AnyBoundField) => {
+	const drafts = partDraftsOf(own);
+	const { inner, noun, field } = drafts;
+	const { title, columns } = own;
+	const { parts, most = Infinity } = own;
+	const byInput = Object.fromEntries(columns.map((column) => [column.id, column]));
+	const [first] = inner;
+	const fullText = `This list holds at most ${most} ${most === 1 ? noun.one : noun.other}.`;
+	type Shown = { readonly label: string; readonly title: string; readonly summary: string };
+	const known = new WeakMap<PartRow, Shown>();
+
+	const textIn = (column: AnyBoundField, values: object, row: PartRow, label: string) => {
+		const text = column.text({
+			value: valuesOf(values)[column.id] as never,
+			label: nameIn(label, column.id, row.drafts[column.id] ?? '')
+		});
+		if (text === '' || column.kind === 'boolean')
+			return text !== '' && valuesOf(values)[column.id] === true ? column.title : '';
+		return column.kind === 'number' ? `${column.title}: ${text}` : text;
+	};
+
+	const shownOf = (row: PartRow, label: string): Shown => {
+		const last = known.get(row);
+		if (last?.label === label) return last;
+		const [values = {}] = drafts.sent(draftOfRows([{ id: row.id, drafts: row.drafts }]), []);
+		const lead = columns.find(({ id }) => id === parts?.title);
+		const others = columns.filter((column) => column !== lead && column.size === 'short');
+		const texts = others.map((column) => textIn(column, values, row, label)).filter(Boolean);
+		const shown = {
+			label,
+			title: lead?.text({ value: valuesOf(values)[lead.id] as never }).trim() ?? '',
+			summary: texts.slice(0, 2).join(', ')
+		};
+		known.set(row, shown);
+		return shown;
+	};
+	const nameOf = (row: PartRow, label: string, number: number) => {
+		const { title } = shownOf(row, label);
+		return title === '' ? `${capital(noun.one)} ${number}` : title;
+	};
+
+	const inputId = (id: string, part: string, input: string) =>
+		`${id}-${encodeURIComponent(part)}-${input}`;
+
+	const firstTold = (rows: readonly PartRow[], told: readonly Told[]) => {
+		const there = thereIn(rows).map(({ id }) => id);
+		const among = there.map((id) => told.find(({ key }) => partIn(key) === id));
+		return among.find((each) => each !== undefined);
+	};
+
+	const startWith = ({ draft, label, told, went }: LinesProps): LinesModel => {
+		const rows = rowsIn(draft);
+		const refused = firstTold(rows, told);
+		return {
+			rows,
+			label,
+			sent: draft,
+			open: refused ? partIn(refused.key) : null,
+			told: told.map(({ key }) => key),
+			turn: went.turn,
+			said: ''
+		};
+	};
+
+	type Update = Component.Update<LinesModel, LinesMessage, typeof LinesEvents.Type, LinesProps>;
+
+	const change = (
+		$: Update,
+		rows: readonly PartRow[],
+		more: Partial<Pick<LinesModel, 'open' | 'said' | 'label'>> = {}
+	) => {
+		const next = { ...$.model, said: '', ...more, rows, sent: draftOfRows(rows) };
+		return $.set(next).emit(LinesEvents.Changed({ draft: next.sent, label: next.label }));
+	};
+
+	const numberOf = (rows: readonly PartRow[], part: string) =>
+		thereIn(rows).findIndex(({ id }) => id === part) + 1;
+
+	const focusAt = ({ id }: LinesProps, key: string) => {
+		const [part, input] = [partIn(key), inputIn(key)];
+		return input === ''
+			? focusLine(part, 'remedy')
+			: FocusInput.make({ ref: Lines, id: inputId(id, part, input) }).pipe(Command.asNoop);
+	};
+
+	const follow = ($: Update) => {
+		const { props, model } = $;
+		const { draft, label, told, went, leads } = props;
+		const isSent = draft === model.sent;
+		const rows = isSent ? model.rows : rowsIn(draft);
+		const keys = told.map(({ key }) => key);
+		const isAsked = went.turn !== model.turn;
+		const wanted = isAsked ? went.key : null;
+		const isRefused = (isAsked && wanted === null) || keys.some((key) => !model.told.includes(key));
+		const isTold = keys.some((key) => partIn(key) === model.open);
+		const refused = isRefused && !isTold ? firstTold(rows, told) : undefined;
+		const opened = wanted || refused?.key;
+		const open = opened === undefined ? model.open : partIn(opened);
+		const next = $.set({
+			...model,
+			rows,
+			label,
+			sent: draft,
+			told: keys,
+			turn: went.turn,
+			open: thereIn(rows).some(({ id }) => id === open) ? open : null
+		});
+		const [leading] = keys;
+		if (wanted !== null) return next.run(focusAt(props, wanted));
+		if (!isRefused || !leads || leading === undefined || inputIn(leading) !== '') return next;
+		return next.run(focusAt(props, leading));
+	};
+
+	const moved = ($: Update, part: string, step: Step) => {
+		const { rows, label } = $.model;
+		const there = thereIn(rows);
+		const at = there.findIndex(({ id }) => id === part);
+		const [row, other] = [there[at], there[at + (step === 'up' ? -1 : 1)]];
+		if (!row || !other) return $.model;
+		const others = rows.filter((each) => each !== row);
+		const next = others.toSpliced(others.indexOf(other) + (step === 'up' ? 0 : 1), 0, row);
+		const number = numberOf(next, part);
+		const said = `${nameOf(row, label, number)} is now number ${number} of ${there.length}.`;
+		return change($, next, { said }).run(ShowFocused.make({ ref: Lines }).pipe(Command.asNoop));
+	};
+
+	const made = (
+		$: Update,
+		{ id, after, like }: Extract<LinesMessage, { readonly _tag: 'Made' }>
+	) => {
+		const { rows, label } = $.model;
+		if (thereIn(rows).length >= most) return $.model;
+		const model = rows.find((row) => row.id === like);
+		const empty = Object.fromEntries(inner.map(({ field }) => [field.id, field.empty]));
+		const row = { id, drafts: model?.drafts ?? empty };
+		const at = rows.findIndex((row) => row.id === after);
+		const next = rows.toSpliced(at < 0 ? rows.length : at + 1, 0, row);
+		const number = numberOf(next, id);
+		const said = model
+			? `${nameOf(model, label, number - 1)} copied as number ${number}.`
+			: `${capital(noun.one)} ${number} added.`;
+		const start = inputId($.props.id, id, first?.field.id ?? '');
+		return change($, next, { open: id, said }).run(
+			FocusInput.make({ ref: Lines, id: start }).pipe(Command.asNoop)
+		);
+	};
+
+	const typed = (
+		$: Update,
+		{ part, input, draft, name }: Extract<LinesMessage, { readonly _tag: 'Typed' }>
+	) => {
+		const emptied = Object.fromEntries(followersOf(byInput, input).map((id) => [id, '']));
+		const rows = $.model.rows.map((row) =>
+			row.id === part ? { ...row, drafts: { ...row.drafts, ...emptied, [input]: draft } } : row
+		);
+		const { label } = $.model;
+		const isNamed = name !== '' && byInput[input]?.relation;
+		return change($, rows, {
+			label: isNamed ? labelWith(label, input, [[draft, name]]) : label
+		});
+	};
+
+	const tookTheirs = ($: Update, key: string) => {
+		const { rows } = $.model;
+		const before = rowsIn($.props.before);
+		if (key === '')
+			return change(
+				$,
+				ordered(
+					rows,
+					before.map(({ id }) => id)
+				),
+				{ said: 'Their order is back.' }
+			);
+		const [part, input] = [partIn(key), inputIn(key)];
+		const theirs = before.find(({ id }) => id === part);
+		const at = rows.findIndex(({ id }) => id === part);
+		if (!theirs) {
+			const others = rows.toSpliced(at, 1);
+			const { id } = others[at] ?? others[at - 1] ?? { id: '' };
+			return change($, others, { open: null }).run(focusLine(id, 'line'));
+		}
+		const mine = rows[at];
+		const value = theirs.drafts[input] ?? '';
+		const taken =
+			input === '' || !mine ? theirs : { ...mine, drafts: { ...mine.drafts, [input]: value } };
+		return change($, rows.with(at, taken)).run(focusAt($.props, key));
+	};
+
+	const linesView = Html.component({
+		name: `${resource.resourceName} ${own.id}`,
+		props: LinesProps,
+		model: LinesModel,
+		message: LinesMessage,
+		events: LinesEvents,
+		restore: false
+	}).make({
+		init: ({ props }) => startWith(props),
+		onPropsChange: () => LinesMessage.ChangedProps(),
+		update: {
+			ChangedProps: follow,
+			Toggled: ($, { part }) =>
+				$.set({ ...$.model, open: $.model.open === part ? null : part }).run(
+					focusLine(part, 'line')
+				),
+			Typed: typed,
+			Moved: ($, { part, step }) => moved($, part, step),
+			Asked: ($, { after, like }) =>
+				$.run(NewPart.make().pipe(Command.map((id) => LinesMessage.Made({ id, after, like })))),
+			Made: made,
+			Removed: ($, { part }) => {
+				const { rows, label, open } = $.model;
+				const row = rows.find(({ id }) => id === part);
+				if (!row) return $.model;
+				const said = `${nameOf(row, label, numberOf(rows, part))} removed.`;
+				const next = rows.map((each) => (each === row ? { ...row, removed: true } : each));
+				return change($, next, { said, open: open === part ? null : open }).run(
+					focusLine(part, 'restore')
+				);
+			},
+			Restored: ($, { part }) => {
+				const { rows, label } = $.model;
+				if (thereIn(rows).length >= most) return $.model;
+				const next = rows.map(({ removed, ...row }) =>
+					removed && row.id !== part ? { ...row, removed } : row
+				);
+				const row = next.find(({ id }) => id === part);
+				const number = numberOf(next, part);
+				const said = row ? `${nameOf(row, label, number)} restored as number ${number}.` : '';
+				return change($, next, { said }).run(focusLine(part, 'line'));
+			},
+			TookTheirs: ($, { key }) => tookTheirs($, key)
+		},
+		view: (h, { rows, label, open, said }) => {
+			const { id, form, named, help, before, language, busy, autofocus, told } = h.props;
+			const held = new Map(rowsIn(before).map((row) => [row.id, row]));
+			const there = thereIn(rows);
+			const [top] = there;
+			const isFull = there.length >= most;
+			const full = isFull ? fullText : '';
+			const noteAt = (key: string) => told.filter((each) => each.key === key);
+			const elsewhere = told.filter(
+				({ key }) => key === '' || !rows.some((row) => row.id === partIn(key))
+			);
+			const textsOf = (notes: readonly Told[]) =>
+				notes.length === 0 ? undefined : notes.map(({ text }) => text).join(' ');
+			const remedyFor = (notes: readonly Told[], what: string) => {
+				const note = notes.find(({ theirs }) => theirs);
+				return note && !busy
+					? {
+							label: 'Use their value',
+							name: `Use their value for ${what}`,
+							onPress: LinesMessage.TookTheirs({ key: note.key })
+						}
+					: undefined;
+			};
+
+			const inputOf = (row: PartRow, entry: Entry, lacking: readonly Entry[]) => {
+				const { field, optional } = entry;
+				const { language: own, size } = field;
+				const notes = noteAt(keyOfPart(row.id, field.id));
+				const draft = row.drafts[field.id];
+				const former = held.get(row.id)?.drafts[field.id];
+				const was = former === undefined || former === draft ? undefined : former;
+				const error = textsOf(notes);
+				return h.div
+					.key(field.id)
+					.class(
+						cn(
+							'grid min-w-0',
+							(size !== 'short' || ownerOf(entry) === parts?.title) && '@xl:col-span-full'
+						)
+					)
+					.attr('hidden', own && language !== '' && own.code !== language ? '' : undefined)
+					.children(
+						field.input(h, {
+							id: inputId(id, row.id, field.id),
+							form,
+							list: drafts.field.id,
+							drafts: row.drafts,
+							label: nameIn(label, field.id, draft ?? ''),
+							optional,
+							missing: lacking.includes(entry),
+							busy,
+							help:
+								was === undefined
+									? field.help
+									: `Was ${field.textOf(was, nameIn(label, field.id, was)) || 'empty'}`,
+							error,
+							remedy: remedyFor(notes, inLanguage(wholeTitleOf(field).toLowerCase(), own)),
+							invalid: error !== undefined,
+							onChange: (draft, name = '') =>
+								LinesMessage.Typed({ part: row.id, input: field.id, draft, name })
+						})
+					);
+			};
+
+			const GRID = 'grid grid-cols-1 gap-x-7 gap-y-6 @xl:grid-cols-2';
+			const inputsOf = (row: PartRow) => {
+				const lacking = lackingIn(inner, row.drafts);
+				return inLineGroups(inner).flatMap((group) => {
+					const [lead] = group;
+					const inputs = group.map((entry) => inputOf(row, entry, lacking));
+					return isLine(lead.field)
+						? LineGroup(
+								h,
+								{ id: inputId(id, row.id, ownerOf(lead)), first: lead, grid: GRID },
+								inputs
+							)
+						: inputs;
+				});
+			};
+
+			const did = (part: string, what: string) => {
+				if (what === 'up' || what === 'down') return LinesMessage.Moved({ part, step: what });
+				if (what === 'below') return LinesMessage.Asked({ after: part, like: null });
+				if (what === 'copy') return LinesMessage.Asked({ after: part, like: part });
+				if (what === 'remove') return LinesMessage.Removed({ part });
+				if (what === 'restore') return LinesMessage.Restored({ part });
+				return LinesMessage.Toggled({ part });
+			};
+			const footButton = (row: PartRow, what: 'copy' | 'remove', text: string, icon: IconData) => {
+				const isOff = busy || (what === 'copy' && isFull);
+				const number = numberOf(rows, row.id);
+				return Button(h, {
+					variant: 'outline',
+					size: 'sm',
+					class: 'gap-1.5 max-md:h-10 max-md:flex-1',
+					props: { type: 'button', disabled: isOff, focusableWhenDisabled: true },
+					onPress: did(row.id, what)
+				})
+					.attr('aria-label', `${text} ${noun.one} ${number}`)
+					.children(Icon(h, icon), text);
+			};
+
+			const partNotes = (row: PartRow) => {
+				const notes = row.removed
+					? told.filter(({ key }) => partIn(key) === row.id)
+					: noteAt(keyOfPart(row.id));
+				const number = numberOf(rows, row.id);
+				const what = `${noun.one} ${number}`;
+				return (
+					notes.length > 0 &&
+					h.div
+						.key('notes')
+						.class(cn(row.removed ? 'pr-4 pb-4 pl-18' : 'px-4 pt-4'))
+						.attr('data-at', 'note')
+						.children(
+							FieldNotes(h, {
+								id: inputId(id, row.id, 'part'),
+								error: textsOf(notes),
+								remedy: row.removed ? undefined : remedyFor(notes, what)
+							})
+						)
+				);
+			};
+
+			const lineOf = (row: PartRow) => {
+				const isOpen = row.id === open;
+				const number = numberOf(rows, row.id);
+				const { title, summary } = shownOf(row, label);
+				const body = inputId(id, row.id, 'fields');
+				return h.li
+					.key(row.id)
+					.class('border-t first:border-t-0')
+					.attr('data-part', row.id)
+					.children(
+						PartLine(h, {
+							key: row.id,
+							props: {
+								id: body,
+								noun: noun.one,
+								number,
+								title,
+								summary,
+								problems: told.filter(({ key }) => partIn(key) === row.id).length,
+								open: isOpen,
+								fresh: !held.has(row.id),
+								removed: row.removed === true,
+								last: number === there.length,
+								busy,
+								start: row === top ? id : undefined,
+								autofocus: autofocus && row === top,
+								full
+							},
+							onEmit: { Did: ({ what }) => did(row.id, what) }
+						}),
+						!isOpen && partNotes(row),
+						isOpen &&
+							h.div
+								.key('fields')
+								.id(body)
+								.class('@container')
+								.attrs({ role: 'group', 'aria-label': `${capital(noun.one)} ${number}` })
+								.children(
+									partNotes(row),
+									h.div.class(cn(GRID, 'p-4')).children(inputsOf(row)),
+									h.div
+										.class('flex gap-2 border-t px-4 py-3')
+										.children(
+											footButton(row, 'copy', 'Duplicate', CopyIcon),
+											footButton(row, 'remove', 'Remove', Trash2Icon)
+										)
+								)
+					);
+			};
+
+			const error = textsOf(elsewhere);
+			const reason = `${id}-full`;
+			return h.div
+				.ref(Lines)
+				.class('flex min-w-0 flex-col gap-4')
+				.attrs({
+					role: 'group',
+					'aria-label': named ? undefined : title,
+					'aria-labelledby': named ? labelOf(id) : undefined,
+					'aria-describedby': (error ?? help) ? noteOf(id) : undefined
+				})
+				.children(
+					named &&
+						h.p
+							.id(labelOf(id))
+							.class('text-sm leading-snug font-medium')
+							.children(
+								title,
+								h.span
+									.class('font-normal text-muted-foreground tabular-nums')
+									.children(` ${there.length}`)
+							),
+					rows.length > 0 &&
+						h.ol
+							.class('-mx-4 border-y sm:mx-0 sm:overflow-clip sm:rounded-md sm:border')
+							.children(rows.map(lineOf)),
+					(error ?? help) !== undefined &&
+						h.div.attrs({ 'data-part': '', 'data-at': 'note' }).children(
+							FieldNotes(h, {
+								id,
+								help,
+								error,
+								remedy: remedyFor(elsewhere, title.toLowerCase())
+							})
+						),
+					h.div.class('flex flex-wrap items-center gap-x-3 gap-y-2').children(
+						Button(h, {
+							variant: 'outline',
+							size: 'default',
+							class: 'max-md:h-10',
+							props: { type: 'button', disabled: busy || isFull, focusableWhenDisabled: true },
+							onPress: LinesMessage.Asked({ after: null, like: null })
+						})
+							.attrs({
+								id: top ? undefined : id,
+								'aria-describedby': isFull ? reason : undefined,
+								autofocus: autofocus && !top ? '' : undefined
+							})
+							.children(Icon(h, PlusIcon), `Add ${noun.one}`),
+						isFull && h.p.id(reason).class('text-sm text-muted-foreground').children(full)
+					),
+					h.p.class('sr-only').attr('role', 'status').children(said)
+				);
+		}
+	});
+
+	return {
+		...drafts,
+		field,
+		draw: <Msg>(
+			h: Html.H<Msg>,
+			{ problems, ...props }: Omit<LinesProps, 'told'> & { readonly problems: readonly Problem[] },
+			onChange: (draft: string, label: string) => Msg
+		): View.Content<Msg, ReadChoices> =>
+			linesView(h, {
+				key: own.id,
+				props: { ...props, told: drafts.toldIn(problems) },
+				onEmit: { Changed: ({ draft, label }) => onChange(draft, label) }
+			}),
+		show: <Msg>(
+			h: Html.H<Msg>,
+			{ id, named, draft, label, help, error }: ShownProps
+		): View.Content<Msg, ReadChoices> => {
+			const shown = field.display(h, { value: field.parse(draft), label });
+			const notes = { id, help, error };
+			return named
+				? Field(h, { ...notes, label: title, isGroup: true }, shown)
+				: h.div.class('flex min-w-0 flex-col gap-3').children(shown, FieldNotes(h, notes));
+		}
+	};
+};
+export type PartLines = ReturnType<typeof partLinesOf>;
+
+export const linesFor = (kit: Kit) => memoize((field: AnyBoundField) => partLinesOf(kit, field));

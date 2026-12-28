@@ -8,6 +8,7 @@ const part = set.parts.find(
 	({ internal, price, archived }) => internal && price !== null && !archived
 ) as (typeof set.parts)[number];
 const CODE = '**/assets/record-*.js';
+const LINES = '**/assets/part-lines-*.js';
 
 const hold = async (page: Page) => {
 	const { promise, resolve } = Promise.withResolvers<void>();
@@ -106,6 +107,26 @@ test('an action without a question runs once its code has arrived', async ({ pag
 	await page.getByRole('menuitem', { name: 'Show to everybody', exact: true }).click();
 	release();
 	await expect(page.getByText(`${part.name} is shown to everybody`)).toBeVisible();
+});
+
+test('an action without parts runs, and a form with parts says it, when the code of the lines is lost', async ({
+	page,
+	few
+}) => {
+	await page.route(LINES, (route) => route.abort());
+	await open(page, few, { path: `/parts/${part.id}` });
+	await button(page, 'Show to everybody').click();
+	await expect(page.getByText(`${part.name} is shown to everybody`)).toBeVisible();
+	await expect(button(page, 'Show to everybody')).toHaveCount(0);
+	await button(page, 'Edit').click();
+	await expect(page.getByRole('alert')).toHaveText('The form did not arrive. Load it again');
+	await expect(button(page, 'Edit')).toBeEnabled();
+	await expect(button(page, 'Edit')).not.toHaveAttribute('aria-busy');
+	await page.unroute(LINES);
+	await tabTo(page.getByRole('link', { name: 'Load it again' }));
+	await page.keyboard.press('Enter');
+	await firstFocus(page);
+	await expect(button(page, 'Add size')).toBeVisible();
 });
 
 test('a person reads that a form or a record did not arrive', async ({ page, few }) => {

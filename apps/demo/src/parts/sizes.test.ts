@@ -60,19 +60,35 @@ test('a record shows its parts as a table, its row their number, and its history
 		})
 	));
 
-test('the form leaves the sizes out, and a save keeps them', () =>
+test('the office changes a price of a size in the form, and the reception finds no sizes there', () =>
 	run(
 		Effect.gen(function* () {
 			const { url, client } = yield* startDemo(few);
 			const session = yield* visit(url, { url: `/parts/${id}/edit` });
 			yield* session.answered;
-			yield* session.expect(Locator.inside(surface, HtmlLocator.label('Name'))).toExist();
-			yield* session.expect(Locator.inside(surface, HtmlLocator.label('Sizes'))).toBeAbsent();
-			yield* session.type(HtmlLocator.label('Name'), 'Screws');
+			const [first] = sizes;
+			yield* session.click(HtmlLocator.role('button', { name: /^16 × 120 mm/ }));
+			yield* session.type(
+				Locator.inside(
+					HtmlLocator.role('group', { name: 'Size 1' }),
+					HtmlLocator.label('Price', { exact: false })
+				),
+				'21'
+			);
 			yield* session.click(HtmlLocator.role('button', { name: 'Save' }));
 			yield* session.answered;
 			const found = yield* client.PartDetails({ id });
-			expect(found?.record).toMatchObject({ name: 'Screws', sizes });
+			expect(found?.record.sizes).toEqual([{ ...first, price: 21 }, ...sizes.slice(1)]);
+
+			const other = yield* visit(url, { url: `/parts/${id}/edit`, person: RECEPTION });
+			yield* other.answered;
+			yield* other.expect(Locator.inside(surface, HtmlLocator.label('Name'))).toExist();
+			yield* other.expect(Locator.inside(surface, Locator.text('Sizes'))).toBeAbsent();
+			yield* other.type(HtmlLocator.label('Name'), 'Screws');
+			yield* other.click(HtmlLocator.role('button', { name: 'Save' }));
+			yield* other.answered;
+			const after = yield* client.PartDetails({ id });
+			expect(after?.record).toMatchObject({ name: 'Screws', sizes: found?.record.sizes });
 		})
 	));
 

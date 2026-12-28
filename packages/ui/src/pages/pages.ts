@@ -88,7 +88,7 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 				comeNear: async () => {
 					const looks = setup.bound.load(resource);
 					await Promise.all([
-						late.Form.preload(),
+						late.preloadForms(),
 						!own?.record && late.RecordPage.preload(),
 						looks
 					]);

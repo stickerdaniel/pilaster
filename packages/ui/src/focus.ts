@@ -20,19 +20,21 @@ const isLost = () => {
 const isClosing = () =>
 	document.querySelector(':is([role=dialog], [role=alertdialog])[inert]') !== null;
 
-const focusOn = (
-	name: string,
-	choose: (element: HTMLElement) => HTMLElement | null | undefined | false,
-	options?: FocusOptions
-) =>
+const doneOn = (name: string, run: (element: HTMLElement) => void) =>
 	Command.make(name, { args: { ref: Renderer.Ref } }, ({ ref }) =>
 		Renderer.Refs.use((refs) => refs.lookup(ref)).pipe(
 			Effect.map(Option.filter(isInPage)),
 			Effect.map((element) => {
-				if (Option.isSome(element)) (choose(element.value) || undefined)?.focus(options);
+				if (Option.isSome(element)) run(element.value);
 			})
 		)
 	);
+
+const focusOn = (
+	name: string,
+	choose: (element: HTMLElement) => HTMLElement | null | undefined | false,
+	options?: FocusOptions
+) => doneOn(name, (element) => (choose(element) || undefined)?.focus(options));
 
 export const FocusIfLost = focusOn('FocusIfLost', (element) => isLost() && element);
 
@@ -147,6 +149,8 @@ const showFocused = (element: HTMLElement) => {
 	if (seen < Math.min(height, SEEN) - 1)
 		scroller.scrollBy({ top: top - first - Math.max(0, (last - first - height) / 2) });
 };
+
+export const ShowFocused = doneOn('ShowFocused', showFocused);
 
 export const KeepFocusInSight = Mount.make('KeepFocusInSight', {}, (element: HTMLElement) =>
 	Effect.map(listening, ({ signal }) => {
