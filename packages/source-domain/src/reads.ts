@@ -183,7 +183,7 @@ export const queriesOf = <
 		numbers.length > 0 ? ' sum and average take a field with a number.' : '',
 		times.length > 0 ? ' trend gives the number of each day, week or month.' : '',
 		times.length > 0 && throughs.length > 0
-			? ' each gives the last seven days of each record in ids that the field through points at.'
+			? ' each gives, for every id in ids, the last seven days of the records whose field through points at it.'
 			: ''
 	].join('');
 	const filters = filteredBy<R>(listed);
