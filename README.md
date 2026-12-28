@@ -65,19 +65,25 @@ A person in front of the screen gets this from `Products`:
 
 ## Start
 
-Install `pilaster` with [Effect](https://effect.website) 4 and [Alchemy Domain](https://www.npmjs.com/package/@alchemy.run/domain):
+Pilaster is in development. npm gets it with version 0.1. Until then, build it from a clone and run the shop in [`examples/shop`](examples/shop):
+
+```sh
+git clone https://github.com/stickerdaniel/pilaster
+cd pilaster && bun install && bun run package
+cd examples/shop && bun install
+node src/server.ts
+```
+
+Start `bunx vite` in the same folder of a second terminal and open the address that it prints.
+
+With version 0.1, you install `pilaster` with [Effect](https://effect.website) 4 and [Alchemy Domain](https://www.npmjs.com/package/@alchemy.run/domain):
 
 ```sh
 bun add pilaster effect@4.2.1 @alchemy.run/domain@2.0.0-beta.88 @effect/platform-node@4.2.1
 bun add --dev vite tailwindcss @tailwindcss/vite typescript @types/node
 ```
 
-[Getting started](docs/getting-started.md) adds the session, the server and the browser entry. The whole shop project stands in [`examples/shop`](examples/shop). Start the server and Vite to run it:
-
-```sh
-node src/server.ts
-bunx vite
-```
+[Getting started](docs/getting-started.md) adds the session, the server and the browser entry.
 
 ## Docs
 
