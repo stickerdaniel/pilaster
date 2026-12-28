@@ -78,4 +78,5 @@ export interface FieldType<Value> {
 	filter?<Msg>(h: Html.H<Msg>, filtered: Filtered<Msg, Value>): View.Content<Msg>;
 	draft(value: Value, field: Field): string;
 	parse(draft: string, field: Field): Value | undefined;
+	read?(cell: string, field: Field): Value | undefined;
 }

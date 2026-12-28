@@ -413,3 +413,9 @@ export const ownTypes = { ...fieldTypes, stars };
 ```
 
 Give `ownTypes` to `pagesOf` in place of `fieldTypes`.
+
+## A cell of a CSV file
+
+`Admin.cell(value)` writes one cell of a CSV file. It doubles the quotes, and puts a `'` in front of a text that a spreadsheet would run as a formula.
+
+Divide the cells by the sign that the spreadsheet of the reader expects: `;` where people write 1.5 as `1,5`, and `,` elsewhere. A spreadsheet that divides at another sign can split the text `x;=1+1` and run its second half.

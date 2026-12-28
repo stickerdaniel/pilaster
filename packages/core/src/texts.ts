@@ -14,10 +14,26 @@ export const isEmailAddress = (text: string) =>
 const FORMER_AND_GROUPS =
 	/A[CN]|BU|C[PQST]|D[DGY]|E[AUZ]|F[QX]|HV|IC|JT|MI|N[HQT]|P[CUZ]|Q[OU]|RH|SU|T[AP]|U[KN]|VD|WK|X[AB]|Y[DU]|Z[RZ]/;
 
-export const countryIn = (language: string, code: string) =>
-	/^[A-Z]{2}$/.test(code) && !FORMER_AND_GROUPS.test(code)
-		? new Intl.DisplayNames(language, { type: 'region', fallback: 'none' }).of(code)
-		: undefined;
+const namesIn = (language: string) => {
+	const names = new Intl.DisplayNames(language, { type: 'region', fallback: 'none' });
+	return (code: string) =>
+		/^[A-Z]{2}$/.test(code) && !FORMER_AND_GROUPS.test(code) ? names.of(code) : undefined;
+};
+
+export const countryIn = (language: string, code: string) => namesIn(language)(code);
+
+const ALPHABET = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+
+export const countriesIn = (language: string) => {
+	const nameOf = namesIn(language);
+	return ALPHABET.flatMap((first) =>
+		ALPHABET.flatMap((second) => {
+			const code = first + second;
+			const name = nameOf(code);
+			return name === undefined ? [] : [{ code, name }];
+		})
+	);
+};
 
 const LETTERS: Readonly<Record<string, string>> = {
 	ß: 'ss',
