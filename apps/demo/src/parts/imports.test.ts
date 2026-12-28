@@ -59,9 +59,9 @@ test('the log names a part that a person made, and none that came in with a file
 
 		yield* client.CreatePart({ id: 'by-hand', ...values('Washer') });
 		yield* Effect.suspend(() =>
-			logged.includes('New part: Washer') ? Effect.void : Effect.fail('not yet')
+			logged.includes('New part: by-hand') ? Effect.void : Effect.fail('not yet')
 		).pipe(Effect.retry({ schedule: Schedule.spaced('20 millis'), times: 200 }));
-		expect(logged.filter((line) => line.startsWith('New part'))).toEqual(['New part: Washer']);
+		expect(logged.filter((line) => line.startsWith('New part'))).toEqual(['New part: by-hand']);
 
 		const disguised = yield* Effect.exit(
 			client.CreatePart({ id: 'disguised', ...values('Nut') }, { commandId: 'import-mine/1' })

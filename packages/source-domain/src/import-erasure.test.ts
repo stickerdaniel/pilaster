@@ -3,11 +3,14 @@ import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, expect, test } from 'vitest';
+import { PRODUCT_NAME } from '#repo/core/internal';
 import { layerPostgres } from './postgres.ts';
 import { openPlaces } from './testing/erasing.ts';
 import { askedOf, openFiles, rowOf, type Row } from './testing/files.ts';
 import { layerOneProcess } from './testing/one-process.ts';
 import { startPostgres } from './testing/postgres.ts';
+
+const LINES = `${PRODUCT_NAME}_run_lines`;
 
 const scope = Scope.makeUnsafe();
 let postgres: Effect.Success<typeof startPostgres>;
@@ -60,13 +63,13 @@ test('after the end a good value stands in its record alone, a bad one in the li
 				good.filter((place) => !/^Files\.Product\w+\/f1-1 |^table Products$/u.test(place))
 			).toEqual([]);
 			for (const bad of ['Timbuktu', 'Samarkand'])
-				expect(yield* placesOf(bad)).toEqual(['table pilaster_run_lines']);
+				expect(yield* placesOf(bad)).toEqual([`table ${LINES}`]);
 			expect((yield* placesOf('products.csv')).length).toBeGreaterThan(0);
 			yield* time.jump('7 days');
 			yield* settled(rows.leftOut('import-spring'), (lines) => lines.length === 0);
 			yield* settled(placesOf('products.csv'), (places) => places.length === 0);
 			for (const bad of ['Timbuktu', 'Samarkand', 'SKU']) expect(yield* placesOf(bad)).toEqual([]);
-			expect(yield* sql`SELECT 1 FROM pilaster_run_lines`).toEqual([]);
+			expect(yield* sql`SELECT 1 FROM ${sql(LINES)}`).toEqual([]);
 		})
 	));
 
@@ -98,7 +101,7 @@ test('a deleted record leaves the line that it refused and each line that met it
 				['by-hand', 'Timbuktu'],
 				['twin-2', 'Samarkand']
 			] as const) {
-				expect(yield* placesOf(value)).toEqual(['table pilaster_run_lines']);
+				expect(yield* placesOf(value)).toEqual([`table ${LINES}`]);
 				yield* remove(id);
 				yield* isGone(id);
 				expect(yield* placesOf(value)).toEqual([]);

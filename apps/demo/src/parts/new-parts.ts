@@ -10,6 +10,6 @@ export class NewParts extends Domain.Policy('NewParts', {
 
 export const NewPartsLive = NewParts.toLayer(
 	Effect.succeed(({ event, envelope }) =>
-		Records.isImport(envelope) ? Effect.void : Effect.logInfo(`New part: ${event.record.name}`)
+		Records.isImport(envelope) ? Effect.void : Effect.logInfo(`New part: ${event.record.id}`)
 	)
 );
