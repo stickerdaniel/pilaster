@@ -13,6 +13,10 @@ const dialog = (page: Page) => page.getByRole('dialog', { name: 'Search', exact:
 const opener = (page: Page) => page.getByRole('button', { name: 'Search everything' });
 const marked = (page: Page) => page.locator('[role=option][data-highlighted]');
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
+const openList = async (page: Page, demo: Parameters<typeof open>[1], path: string) => {
+	await open(page, demo, { path });
+	await expect(page.getByRole('row').nth(1)).toBeVisible();
+};
 const openSearch = async (page: Page) => {
 	await page.keyboard.press('ControlOrMeta+k');
 	await expect(field(page)).toBeFocused();
@@ -21,8 +25,7 @@ const openSearch = async (page: Page) => {
 test.use({ viewport: { width: 1440, height: 900 } });
 
 test('a person opens a record with the keyboard alone', async ({ page, start }) => {
-	await open(page, await start(few), { path: '/repairs' });
-	await expect(heading(page, 'Repairs')).toBeVisible();
+	await openList(page, await start(few), '/repairs');
 	await openSearch(page);
 	await page.keyboard.type(room.name);
 	const row = page.getByRole('group', { name: 'Rooms' }).getByRole('option').first();
@@ -41,7 +44,7 @@ test('Ctrl and Enter open the marked row in a new tab, and the search stays', as
 	context,
 	start
 }) => {
-	await open(page, await start(few), { path: '/repairs' });
+	await openList(page, await start(few), '/repairs');
 	await openSearch(page);
 	await page.keyboard.type('locations');
 	await expect(marked(page)).toContainText('Locations');
@@ -63,7 +66,7 @@ for (const [way, opens] of [
 		page,
 		start
 	}) => {
-		await open(page, await start(few), { path: '/rooms' });
+		await openList(page, await start(few), '/rooms');
 		const before =
 			way === 'the button' ? opener(page) : page.getByRole('link', { name: room.name }).first();
 		if (way !== 'the button') await before.focus();
@@ -100,8 +103,7 @@ test('a slash goes to the search of the list, and a question mark shows the keys
 	page,
 	start
 }) => {
-	await open(page, await start(few), { path: '/rooms' });
-	await expect(heading(page, 'Rooms')).toBeVisible();
+	await openList(page, await start(few), '/rooms');
 	await page.keyboard.press('/');
 	const own = page.getByRole('searchbox', { name: 'Search rooms' });
 	await expect(own).toBeFocused();
@@ -115,7 +117,7 @@ test('a slash goes to the search of the list, and a question mark shows the keys
 	await page.keyboard.press('Escape');
 	await expect(keys).toHaveCount(0);
 
-	await page.goto(new URL('/house-rules', page.url()).href);
+	await page.getByRole('link', { name: 'House rules' }).click();
 	await expect(heading(page, 'House rules')).toBeVisible();
 	await page.keyboard.press('/');
 	await expect(field(page)).toBeFocused();
@@ -163,7 +165,7 @@ test('nothing moves when the answer comes: the box keeps its size and the mark i
 	page,
 	start
 }) => {
-	await open(page, await start(few), { path: '/rooms' });
+	await openList(page, await start(few), '/rooms');
 	const gate = Promise.withResolvers<void>();
 	await page.route('**/api/', async (route) => {
 		if ((route.request().postData() ?? '').includes('PilasterSearch')) await gate.promise;

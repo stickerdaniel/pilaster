@@ -298,7 +298,7 @@ Beside the title a row shows the first three short columns of `list`, such as a 
 | Key                        | What it does                                             |
 | -------------------------- | -------------------------------------------------------- |
 | `Ctrl K`, on a Mac `Cmd K` | opens the search, also from a form                       |
-| `/`                        | goes to the search of the list                           |
+| `/`                        | goes to the search of the list, or opens this one        |
 | `Enter`                    | opens the marked row, `Ctrl Enter` opens it in a new tab |
 | `Esc`                      | closes the search, and the page is as it was             |
 | `?`                        | shows all keys                                           |

@@ -1,7 +1,7 @@
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
-import { Command, Component, Renderer, UiSchema, type View } from 'effect/ui';
+import { Command, Component, Mount, Renderer, UiSchema, type View } from 'effect/ui';
 import { Html, HtmlSubscription } from 'effect/ui/html';
 import {
 	Anchor,
@@ -27,7 +27,7 @@ import type { Desk } from './desk.ts';
 import type { Navigation } from './navigation.ts';
 import type { AnyRoutes } from './routes.ts';
 import { Here } from './search-here.ts';
-import { modKey } from './search-keys.ts';
+import { modKey, SEARCH_FIELD } from './search-keys.ts';
 import { searchRowsOf, type Group, type Row } from './search-rows.ts';
 import { searchingOf } from './searching.ts';
 
@@ -38,7 +38,6 @@ const SearchMessage = UiSchema.TaggedEnum({
 	PressedNewTab: {},
 	Followed: {},
 	RequestedClose: {},
-	SettledOpen: {},
 	SettledClosed: {}
 });
 type SearchMessage = typeof SearchMessage.Type;
@@ -48,7 +47,6 @@ type Parts = Component.Headless.Parts<typeof Autocomplete>;
 
 const SearchEvents = UiSchema.TaggedEnum({
 	Asked: { resource: Schema.String, action: Schema.String },
-	Placed: {},
 	Closed: {},
 	Settled: {}
 });
@@ -67,6 +65,14 @@ const onMarked = (name: string, act: (link: HTMLAnchorElement) => void) =>
 			})
 		)
 	);
+
+const StartBehindText = Mount.make('StartBehindText', {}, (box: HTMLElement) =>
+	Effect.sync(() => {
+		const field = box.querySelector('input');
+		field?.setSelectionRange(field.value.length, field.value.length);
+		return Component.noop;
+	})
+);
 
 const FollowMarked = onMarked('FollowMarked', (link) => link.click());
 const OpenMarkedInTab = onMarked('OpenMarkedInTab', ({ href }) => {
@@ -240,7 +246,6 @@ export const searchOf = (
 				PressedNewTab: ($) => $.run(OpenMarkedInTab.make({ ref: Field }).pipe(Command.asNoop)),
 				Followed: ($) => $.emit(SearchEvents.Closed()),
 				RequestedClose: ($) => $.emit(SearchEvents.Closed()),
-				SettledOpen: ($) => $.emit(SearchEvents.Placed()),
 				SettledClosed: ($) => $.emit(SearchEvents.Settled())
 			},
 			subscriptions: ({ props: { open } }) => [
@@ -281,7 +286,7 @@ export const searchOf = (
 					RequestedOpen: () => undefined,
 					RequestedClose: () => SearchMessage.RequestedClose(),
 					Settled: ({ open }: { readonly open: boolean }) =>
-						open ? SearchMessage.SettledOpen() : SearchMessage.SettledClosed()
+						open ? undefined : SearchMessage.SettledClosed()
 				};
 
 				const contents = (dialog: Pick<DialogParts, 'title' | 'close' | 'initialFocus'>) =>
@@ -315,6 +320,7 @@ export const searchOf = (
 									.class(
 										'h-full min-w-0 flex-1 bg-transparent text-base outline-hidden placeholder:text-muted-foreground'
 									)
+									.id(SEARCH_FIELD)
 									.attrs({
 										'aria-label': 'Search',
 										placeholder: PLACEHOLDER,
@@ -352,55 +358,58 @@ export const searchOf = (
 								.class(cn('truncate text-xs', MUTED, phone && 'px-4 pt-2 empty:hidden'))
 								.children(status);
 							const marked = rows.find(({ id }) => id === parts.highlighted);
-							return h.div.class('flex min-h-0 flex-1 flex-col').children(
-								phone
-									? [
-											list,
-											h.div.class('shrink-0 border-t').children(
-												told,
-												h.div.class('flex items-center gap-1 py-2 pr-2 pl-3').children(
-													h.div
-														.class(
-															'flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-md border border-ring pr-0.5 pl-3 ring-3 ring-ring/50'
-														)
-														.children(field),
-													Button(h, {
-														variant: 'ghost',
-														size: 'default',
-														class: 'h-11 px-2',
-														element: dialog.close(h.button)
-													}).children('Close')
-												)
-											)
-										]
-									: [
-											h.div
-												.class('flex h-13 shrink-0 items-center gap-2.5 border-b pr-3 pl-5')
-												.children(field),
-											list,
-											h.div
-												.class(
-													'flex h-10 shrink-0 items-center justify-between gap-4 border-t bg-muted/50 px-4'
-												)
-												.children(
-													h.div
-														.class(`flex shrink-0 items-center gap-4 text-xs ${MUTED}`)
-														.attr('aria-hidden', 'true')
-														.children(
-															keysFor(marked).map(([name, keys]) =>
-																h.span
-																	.key(name)
-																	.class('flex items-center gap-1')
-																	.children(
-																		keys.map((key) => Kbd(h).key(key).children(key)),
-																		h.span.class('ml-0.5').children(name)
-																	)
+							return h.div
+								.class('flex min-h-0 flex-1 flex-col')
+								.onMount(StartBehindText())
+								.children(
+									phone
+										? [
+												list,
+												h.div.class('shrink-0 border-t').children(
+													told,
+													h.div.class('flex items-center gap-1 py-2 pr-2 pl-3').children(
+														h.div
+															.class(
+																'flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-md border border-ring pr-0.5 pl-3 ring-3 ring-ring/50'
 															)
-														),
-													told
+															.children(field),
+														Button(h, {
+															variant: 'ghost',
+															size: 'default',
+															class: 'h-11 px-2',
+															element: dialog.close(h.button)
+														}).children('Close')
+													)
 												)
-										]
-							);
+											]
+										: [
+												h.div
+													.class('flex h-13 shrink-0 items-center gap-2.5 border-b pr-3 pl-5')
+													.children(field),
+												list,
+												h.div
+													.class(
+														'flex h-10 shrink-0 items-center justify-between gap-4 border-t bg-muted/50 px-4'
+													)
+													.children(
+														h.div
+															.class(`flex shrink-0 items-center gap-4 text-xs ${MUTED}`)
+															.attr('aria-hidden', 'true')
+															.children(
+																keysFor(marked).map(([name, keys]) =>
+																	h.span
+																		.key(name)
+																		.class('flex items-center gap-1')
+																		.children(
+																			keys.map((key) => Kbd(h).key(key).children(key)),
+																			h.span.class('ml-0.5').children(name)
+																		)
+																)
+															),
+														told
+													)
+											]
+								);
 						}
 					});
 				const title = (dialog: Pick<DialogParts, 'title'>) =>

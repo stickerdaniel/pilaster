@@ -343,14 +343,17 @@ describe('what a person finds', () => {
 		run(
 			Effect.gen(function* () {
 				const { roomId } = set.bookings[0] ?? {};
-				const bookings = set.bookings.filter((each) => each.roomId === roomId).slice(0, 40);
+				const bookings = few.bookings.map((each) => ({ ...each, roomId: roomId ?? '' }));
 				const { session } = yield* openDemo('office', '/house-rules', { ...few, bookings });
 				yield* search(session, roomNamed(roomId));
 				const [all] = session.root.all(Locator.text('Show all 40 bookings')).map(text);
 				expect(all).toBe('Show all 40 bookings');
-				yield* session.click(HtmlLocator.role('link', { name: 'Show all 40 bookings' }));
-				yield* session.answered;
+				const link = HtmlLocator.role('link', { name: 'Show all 40 bookings' });
+				const href = hrefs(session, option).find((each) => each.startsWith('/bookings?')) ?? '';
+				yield* session.click(link);
 				yield* session.expect(field).toBeAbsent();
+				yield* session.follow(href);
+				yield* session.answered;
 				yield* session.expect(Locator.text('40 bookings')).toExist();
 			})
 		));
@@ -420,7 +423,7 @@ describe('pages and actions', () => {
 				yield* session.type(field, 'archived by me');
 				expect(options(session)).toEqual(['Archived by me Lens of Repairs']);
 				const [href = ''] = hrefs(session, option);
-				yield* session.click(Locator.inside(option, Locator.tag('a')));
+				yield* session.follow(href);
 				yield* session.answered;
 				yield* session.expect(HtmlLocator.role('heading', { name: 'Archived by me' })).toExist();
 				const onLens = yield* openDemo('office', href);

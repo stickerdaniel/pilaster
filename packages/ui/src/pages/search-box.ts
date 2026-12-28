@@ -8,6 +8,7 @@ import { searchFallback } from './fallbacks.ts';
 import type { Navigation } from './navigation.ts';
 import type { AnyRoutes } from './routes.ts';
 import { Here } from './search-here.ts';
+import { isInSearch } from './search-keys.ts';
 
 const BoxMessage = UiSchema.TaggedEnum({
 	Opened: { byButton: Schema.Boolean },
@@ -15,7 +16,6 @@ const BoxMessage = UiSchema.TaggedEnum({
 	PressedKeys: {},
 	PressedKey: { key: Schema.String },
 	Asked: { resource: Schema.String, action: Schema.String },
-	Placed: {},
 	Closed: {},
 	Settled: {}
 });
@@ -56,23 +56,18 @@ export const searchBoxOf = (
 		model: Schema.Struct({
 			shows: Schema.NullOr(Schema.Literals(['search', 'keys'])),
 			open: Schema.Boolean,
-			placed: Schema.Boolean,
 			byButton: Schema.Boolean,
 			text: Schema.String
 		}),
 		message: BoxMessage,
 		events: BoxEvents
 	}).make({
-		init: () => ({ shows: null, open: false, placed: false, byButton: false, text: '' }),
+		init: () => ({ shows: null, open: false, byButton: false, text: '' }),
 		update: {
 			Opened: ($, { byButton }) =>
-				$.model.open
-					? $.model
-					: $.set({ shows: 'search', open: true, placed: false, byButton, text: '' }),
+				$.model.open ? $.model : $.set({ shows: 'search', open: true, byButton, text: '' }),
 			PressedKeys: ($) =>
-				$.model.open
-					? $.model
-					: $.set({ shows: 'keys', open: true, placed: true, byButton: false, text: '' }),
+				$.model.open ? $.model : $.set({ shows: 'keys', open: true, byButton: false, text: '' }),
 			PressedSlash: ($) =>
 				$.run(
 					FocusListSearch.make({}).pipe(
@@ -86,30 +81,32 @@ export const searchBoxOf = (
 					? $.set({ ...$.model, shows: null, open: false })
 					: $.evolve({ text: (text) => after(text, key) }),
 			Asked: ($, asked) => $.emit(BoxEvents.Asked(asked)),
-			Placed: ($) => $.evolve({ placed: () => true }),
 			Closed: ($) => $.evolve({ open: () => false }),
 			Settled: ($) => ($.model.open ? $.model : $.evolve({ shows: () => null }))
 		},
-		subscriptions: ({ model: { open, placed } }) => [
-			open && !placed
-				? HtmlSubscription.onDocument(
-						'keydown',
-						({ key, ctrl, meta, alt, composing }) =>
-							ctrl || meta || alt || composing ? undefined : BoxMessage.PressedKey({ key }),
-						{ capture: true, preventDefault: true }
-					)
-				: HtmlSubscription.shortcuts([
-						...['k', 'K'].map((key) => ({
-							key,
-							mod: true,
-							shift: false,
-							whileTyping: true,
-							whileModal: true,
-							message: BoxMessage.Opened({ byButton: false })
-						})),
-						{ key: '/', message: BoxMessage.PressedSlash() },
-						{ key: '?', message: BoxMessage.PressedKeys() }
-					])
+		subscriptions: ({ model: { open, shows } }) => [
+			open &&
+				shows === 'search' &&
+				HtmlSubscription.onDocument(
+					'keydown',
+					({ key, ctrl, meta, alt, composing }) =>
+						ctrl || meta || alt || composing || isInSearch()
+							? undefined
+							: BoxMessage.PressedKey({ key }),
+					{ capture: true, preventDefault: true }
+				),
+			HtmlSubscription.shortcuts([
+				...['k', 'K'].map((key) => ({
+					key,
+					mod: true,
+					shift: false,
+					whileTyping: true,
+					whileModal: true,
+					message: BoxMessage.Opened({ byButton: false })
+				})),
+				{ key: '/', message: BoxMessage.PressedSlash() },
+				{ key: '?', message: BoxMessage.PressedKeys() }
+			])
 		],
 		view: (h, { shows, open, byButton, text }) => {
 			const { person, here } = h.props;
@@ -138,8 +135,7 @@ export const searchBoxOf = (
 						props: { open, text, person, here, triggerId: byButton ? BUTTON : null },
 						onEmit: {
 							...close,
-							Asked: (asked) => BoxMessage.Asked(asked),
-							Placed: () => BoxMessage.Placed()
+							Asked: (asked) => BoxMessage.Asked(asked)
 						},
 						fallback: ({ _tag }) => searchFallback(h, text, _tag === 'Failure')
 					}),
