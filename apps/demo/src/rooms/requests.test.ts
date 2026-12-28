@@ -104,6 +104,29 @@ test('a row of a request opens its room, and the list offers what its queries ta
 		})
 	));
 
+test('a person who picks a first day sees and counts the requests from this day on', () =>
+	run(
+		Effect.gen(function* () {
+			const daily = three.bookings.map((each, index) => ({
+				...each,
+				start: booking.start + index * 48 * HOUR,
+				end: booking.start + index * 48 * HOUR + HOUR
+			}));
+			const { url } = yield* startDemo({ ...three, bookings: daily });
+			const session = yield* visit(url, { url: '/requests', measured: true });
+			yield* session.answered;
+			yield* session.expect(shown('3 requests')).toExist();
+			yield* press(session, button('Start: any'));
+			const from = new Date(booking.start + 48 * HOUR).toLocaleDateString('en-CA');
+			yield* session.type(Locator.inside(surface, HtmlLocator.label('From')), from);
+			yield* session.wait('300 millis');
+			yield* session.answered;
+			expect(session.history.current().url).toBe(`/requests?start=${from}..`);
+			expect(session.rows()).toHaveLength(2);
+			yield* session.expect(shown('2 requests')).toExist();
+		})
+	));
+
 test('two requests for one room are ticked together, and the run takes the room once', () =>
 	run(
 		Effect.gen(function* () {
