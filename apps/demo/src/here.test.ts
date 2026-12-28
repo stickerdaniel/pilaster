@@ -27,6 +27,7 @@ const at = { resource: 'Repairs', id: first.id };
 const [page, form, list] = [`/repairs/${first.id}`, `/repairs/${first.id}/edit`, '/repairs'];
 const [ADA, BEN] = ['1', '2'];
 const nameOf = (id: string) => set.persons.find((person) => person.id === id)?.name ?? '';
+const roomNamed = (id: string) => set.rooms.find((room) => room.id === id)?.name ?? '';
 const title = HtmlLocator.label('Title');
 
 const { showsWhoIsHere } = DemoAdmin;
@@ -548,6 +549,24 @@ test.each([
 			})
 		)
 );
+
+test('a person who adds a repair on the page of a room is nobody who edits the room', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const room = `/rooms/${first.roomId}`;
+			const session = yield* open(url, ADA, room);
+			yield* session.click(button('New repair'));
+			yield* session.answered;
+			yield* session.expect(HtmlLocator.role('dialog', { name: 'New repair' })).toExist();
+			expect(session.root.all(Locator.tag('h1')).map(Locator.textOf)).toContain(
+				roomNamed(first.roomId)
+			);
+			yield* later(session);
+			expect(wordsOf(session).filter(({ _tag }) => _tag !== 'Reads')).toEqual([]);
+			expect(lines(yield* open(url, BEN, room)).join('')).toBe('');
+		})
+	));
 
 test('a page asks who edits twice a minute while a run works, and names them the whole time', () =>
 	run(
