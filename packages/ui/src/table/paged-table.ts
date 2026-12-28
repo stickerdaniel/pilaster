@@ -28,6 +28,7 @@ import {
 	TableRow,
 	TickBox
 } from '#repo/components/internal';
+import type { ReadChoices } from '#repo/fields/internal';
 import { readAt } from '../action/changes.ts';
 import { ROW_ACTIONS, ROW_LINK } from './row-links.ts';
 
@@ -135,7 +136,7 @@ export const PagedTable = <
 		readonly total: Option.Option<number>;
 		readonly expectedTotal: Option.Option<number>;
 		readonly lastCursor: Option.Option<string | null>;
-		readonly filters: View.Children<Msg, never>[number];
+		readonly filters: View.Children<Msg, ReadChoices>[number];
 		readonly narrowed: boolean;
 		readonly searches: string;
 		readonly notice: string;
@@ -390,7 +391,7 @@ export const PagedTable = <
 
 	const content: View.Content<Msg, R> = Table(h, {
 		class: 'min-w-(--least) table-fixed',
-		container: `@container ${within ? 'h-(--box)' : 'max-h-[min(32rem,60dvh)]'} min-h-0 flex-auto scroll-p-1 scroll-pt-11 overflow-x-auto overflow-y-scroll table-header-gutter`
+		container: `@container ${within ? 'h-(--box)' : 'max-h-128 max-md:max-h-[min(32rem,60dvh)]'} min-h-0 flex-auto scroll-p-1 scroll-pt-11 overflow-x-auto overflow-y-scroll table-header-gutter`
 	})
 		.attr('role', editors && 'grid')
 		.children(

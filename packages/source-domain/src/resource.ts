@@ -35,6 +35,7 @@ import { erasureOf, type ErasureOf } from './deletion.ts';
 import type { Actor } from './flat.ts';
 import { checkLenses } from './lens-checks.ts';
 import type { LensOver } from './lens.ts';
+import type { Reading } from './here-live.ts';
 import {
 	list,
 	offersOf,
@@ -110,6 +111,7 @@ export interface Options<
 	readonly title: FieldOf<O['schema']>;
 	readonly search?: ReadonlyArray<FieldOf<O['schema']>>;
 	readonly filters?: readonly F[];
+	readonly filterGroups?: { readonly [title: string]: ReadonlyArray<NoInfer<F>> };
 	readonly sorts?: readonly B[];
 	readonly list?: readonly L[];
 	readonly detail?: readonly D[];
@@ -359,6 +361,8 @@ export const resourceWith =
 
 		return Object.assign(resource, {
 			from,
+			reading: { listed, log: views.Log as never } as Reading,
+			tellsWhoIsHere: resource.update !== undefined,
 			many,
 			starts: many.map(({ start }) => start) as unknown as StartsOf<
 				Session,

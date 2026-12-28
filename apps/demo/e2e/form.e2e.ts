@@ -602,7 +602,7 @@ test('a form over the list keeps its filter and both scroll offsets', async ({ p
 	await page.keyboard.press('Enter');
 	await page.getByRole('menuitem', { name: 'Edit' }).click();
 	await expect(form(page)).toBeVisible();
-	await expect(page.locator('[data-slot=select-value]').first()).toHaveText('Confirmed');
+	await expect(page.locator('[data-slot=filter-chip]')).toHaveText('Status: Confirmed');
 	expect(await offsets(page)).toEqual(before);
 	await page.keyboard.press('Escape');
 	await expect(form(page)).toHaveCount(0);

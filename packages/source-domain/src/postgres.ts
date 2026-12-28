@@ -18,6 +18,7 @@ import {
 	type RecordSchema,
 	refuse
 } from '#repo/core/internal';
+import type { DeletionRows } from './deletion-rows.ts';
 import { kindOf } from './flat.ts';
 import {
 	cellOf,
@@ -29,6 +30,7 @@ import {
 	type Position
 } from './paging.ts';
 import { DELETIONS_NAME, enterTable, openDeletions } from './postgres-deletions.ts';
+import { CLEARED_EVERY, openHere, type PostgresHere } from './postgres-here.ts';
 import { openRuns } from './postgres-runs.ts';
 import {
 	filtersOn,
@@ -528,27 +530,27 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 					Effect.provideContext(context)
 				)
 			);
-			const lazily = <Rows extends object>(opened: Effect.Effect<Rows, unknown>) =>
-				new Proxy({} as Rows, {
+			const rowsIn = Effect.fnUntraced(function* <Rows extends object>(
+				open: Effect.Effect<unknown, unknown>
+			) {
+				const opened = yield* onceDone(open);
+				type Ask = (...asked: readonly never[]) => Effect.Effect<unknown>;
+				return new Proxy({} as Rows, {
 					get:
 						(_, name) =>
 						(...asked: readonly never[]) =>
 							Effect.orDie(
 								Effect.flatMap(opened, (rows) =>
-									(
-										rows[name as keyof Rows] as (
-											...asked: readonly never[]
-										) => Effect.Effect<unknown>
-									)(...asked)
+									(rows as Readonly<Record<PropertyKey, Ask>>)[name]!(...asked)
 								)
 							)
 				});
+			});
 			const withDeletions = yield* onceDone(
 				Effect.flatMap(connected, (sql) =>
 					Effect.map(openDeletions(sql), (deletions) => ({ sql, deletions }))
 				)
 			);
-			const runs = yield* onceDone(Effect.flatMap(withDeletions, ({ sql }) => openRuns(sql)));
 			type Opened = Effect.Success<ReturnType<typeof openTable>>;
 			const openings = new Map<string, Effect.Effect<Opened, unknown>>();
 			const ready = new Map<string, Opened>();
@@ -558,9 +560,16 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 				const related = ready.get(table) ?? refuse(`The table ${table} was not opened in time`);
 				return related.chosen({ where, ...(search && { search: { ...search, refers: {} } }) });
 			};
+			const here = yield* rowsIn<PostgresHere>(
+				Effect.flatMap(connected, (sql) => openHere(sql, scope))
+			);
+			yield* Effect.forkIn(Effect.delay(Effect.ignoreCause(here.clear()), CLEARED_EVERY), scope);
 			return {
-				runs: lazily<RunRows>(runs),
-				deletions: lazily(Effect.map(withDeletions, ({ deletions }) => deletions)),
+				runs: yield* rowsIn<RunRows>(Effect.flatMap(withDeletions, ({ sql }) => openRuns(sql))),
+				deletions: yield* rowsIn<DeletionRows>(
+					Effect.map(withDeletions, ({ deletions }) => deletions)
+				),
+				here,
 				table: <S extends RecordSchema>(shape: TableShape<S>) =>
 					Effect.gen(function* () {
 						const opened = yield* onceDone(

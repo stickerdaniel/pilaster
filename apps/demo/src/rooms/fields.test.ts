@@ -33,7 +33,7 @@ const BOTH_TIMES = 'Enter both times, or leave both empty.';
 
 const opened = Effect.gen(function* () {
 	const { url, client } = yield* startDemo(few);
-	const session = yield* visit(url, { url: `/rooms/${studio.id}/edit` });
+	const session = yield* visit(url, { url: `/rooms/${studio.id}/edit`, measured: true });
 	yield* session.answered;
 	return {
 		client,
@@ -71,7 +71,9 @@ test('a room has its type in the words of the choice in list, filter, form, page
 			yield* session.follow('/rooms');
 			yield* session.answered;
 			expect(session.rows().find((row) => row.startsWith(studio.name))).toContain('Test lab');
-			yield* pick(session, 'Type', 'Photo studio');
+			yield* session.click(button('All types'));
+			yield* session.answered;
+			yield* session.click(HtmlLocator.role('option', { name: 'Photo studio' }));
 			yield* session.answered;
 			expect(session.history.current().url).toBe('/rooms?type=studio');
 			expect(session.rows()).toHaveLength(

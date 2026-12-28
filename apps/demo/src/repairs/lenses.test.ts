@@ -292,7 +292,9 @@ test('a lens that filters by archived has both lists with their numbers, each in
 				lenses: [Past]
 			});
 			const { url, client } = yield* startDemo(few);
-			const { commits } = yield* client.ArchiveRepair({ id: 'late-5' });
+			yield* client.ArchiveRepair({ id: 'soon' });
+			yield* client.ArchiveRepair({ id: 'late-5' });
+			const { commits } = yield* client.ArchiveRepair({ id: 'late-3' });
 			yield* client.RepairCount({ search: '', filters: {} }, { atLeast: commits });
 			const openPast = Effect.fn(function* (person: string) {
 				const session = yield* visit(url, { url: '/past', person, views: pagesWith({}) });
@@ -303,13 +305,13 @@ test('a lens that filters by archived has both lists with their numbers, each in
 			const session = yield* openPast('1');
 			const rows = () => titlesIn(session).filter((title) => /^(Late|Old)/.test(title));
 			expect(textsOf(session, inBoth(HtmlLocator.role('link')))).toEqual([
-				`Active ${LATE - 1}`,
-				'Archived 2'
+				`Active ${LATE - 2}`,
+				'Archived 3'
 			]);
 			expect(rows()[0]).toBe('Late 30');
-			yield* press(session, inBoth(link('Archived 2')));
+			yield* press(session, inBoth(link('Archived 3')));
 			expect(addressOf(session)).toBe('/past?archived=true');
-			expect(rows()).toEqual(['Late 05', 'Old']);
+			expect(rows()).toEqual(['Late 03', 'Late 05', 'Old']);
 			const path = () =>
 				textsOf(session, Locator.inside(area('Breadcrumb'), HtmlLocator.role('link')));
 			expect(path()).toEqual(['Repairs', 'Past']);
@@ -319,7 +321,7 @@ test('a lens that filters by archived has both lists with their numbers, each in
 			expect(addressOf(session)).toBe('/past?archived=true');
 
 			const guest = yield* openPast(RECEPTION);
-			yield* press(guest, inBoth(link('Archived 2')));
+			yield* press(guest, inBoth(link('Archived 3')));
 			yield* guest.expect(link('Late 05')).toExist();
 			const orders = new Set(guest.inputs('RepairPage').map(({ sort }) => JSON.stringify(sort)));
 			expect([...orders]).toEqual(['{"by":"due","descending":true}']);

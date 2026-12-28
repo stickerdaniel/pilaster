@@ -8,6 +8,7 @@ import { Html } from 'effect/ui/html';
 import { AlertDialog, DialogContent } from '#repo/components/internal';
 import { Kept, keptBy } from '../pages/person-store.ts';
 import { keptFolded } from '../pages/record-lists.ts';
+import { Presence } from '../resource/here.ts';
 import { keptSidebar } from '../shell.ts';
 import { Sessions, SignInTexts } from './sessions.ts';
 
@@ -56,10 +57,10 @@ export class SignOut extends Command.Service<SignOut>()('ui/SignOut', {
 }) {
 	static readonly layer = this.toLayer(
 		Effect.map(
-			Sessions,
-			({ signOut }) =>
+			Effect.all([Sessions, Presence]),
+			([{ signOut }, { leave }]) =>
 				({ person }) =>
-					signOut(person)
+					Effect.andThen(leave, signOut(person))
 		)
 	);
 }
