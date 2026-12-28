@@ -34,6 +34,7 @@ import type { Setup } from './aggregate.ts';
 import type { Actor } from './flat.ts';
 import { checkLenses } from './lens-checks.ts';
 import type { LensOver } from './lens.ts';
+import type { Reading } from './here-live.ts';
 import {
 	list,
 	offersOf,
@@ -351,6 +352,8 @@ export const resourceWith =
 
 		return Object.assign(resource, {
 			from,
+			reading: { listed, log: views.Log as never } as Reading,
+			tellsWhoIsHere: resource.update !== undefined,
 			many,
 			starts: many.map(({ start }) => start) as unknown as StartsOf<
 				Session,

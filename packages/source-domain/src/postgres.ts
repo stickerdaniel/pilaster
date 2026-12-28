@@ -28,6 +28,7 @@ import {
 	type Cell,
 	type Position
 } from './paging.ts';
+import { CLEARED_EVERY, openHere, type PostgresHere } from './postgres-here.ts';
 import { openRuns } from './postgres-runs.ts';
 import {
 	ordered,
@@ -528,16 +529,21 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 					Effect.provideContext(context)
 				)
 			);
-			const opened = yield* onceDone(Effect.flatMap(connected, openRuns));
-			const runs = new Proxy({} as RunRows, {
-				get:
-					(_, name: keyof RunRows) =>
-					(...asked: readonly never[]) =>
-						Effect.orDie(
-							Effect.flatMap(opened, (rows) =>
-								(rows[name] as (...asked: readonly never[]) => Effect.Effect<unknown>)(...asked)
+			const rowsIn = Effect.fnUntraced(function* <Rows extends object>(
+				open: (sql: SqlClient) => Effect.Effect<unknown, unknown>
+			) {
+				const opened = yield* onceDone(Effect.flatMap(connected, open));
+				type Ask = (...asked: readonly never[]) => Effect.Effect<unknown>;
+				return new Proxy({} as Rows, {
+					get:
+						(_, name) =>
+						(...asked: readonly never[]) =>
+							Effect.orDie(
+								Effect.flatMap(opened, (rows) =>
+									(rows as Readonly<Record<PropertyKey, Ask>>)[name]!(...asked)
+								)
 							)
-						)
+				});
 			});
 			type Opened = Effect.Success<ReturnType<typeof openTable>>;
 			const openings = new Map<string, Effect.Effect<Opened, unknown>>();
@@ -548,8 +554,11 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 				const related = ready.get(table) ?? refuse(`The table ${table} was not opened in time`);
 				return related.chosen({ where, ...(search && { search: { ...search, refers: {} } }) });
 			};
+			const here = yield* rowsIn<PostgresHere>((sql) => openHere(sql, scope));
+			yield* Effect.forkIn(Effect.delay(Effect.ignoreCause(here.clear()), CLEARED_EVERY), scope);
 			return {
-				runs,
+				runs: yield* rowsIn<RunRows>(openRuns),
+				here,
 				table: <S extends RecordSchema>(shape: TableShape<S>) =>
 					Effect.gen(function* () {
 						const opened = yield* onceDone(

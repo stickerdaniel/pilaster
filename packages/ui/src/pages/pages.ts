@@ -145,8 +145,7 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 				loadTrends
 			),
 			choicesFrom(panel.resources),
-			panelQueries(lists),
-			SignOut.layer,
+			SignOut.layer.pipe(Layer.provideMerge(panelQueries(lists))),
 			KeepSidebar.layer,
 			KeepFolded.layer,
 			Keep.layer
@@ -162,7 +161,7 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 		return ownPageOf(setup, page, own);
 	});
 	const App = appOf(
-		{ title, account: (id) => account(person(id)), footer },
+		{ title, account: (id) => account(person(id)), footer, showsWhoIsHere: panel.showsWhoIsHere },
 		anyRoutes,
 		desks,
 		{ boards, Page: dashboardOf(setup, boards) },

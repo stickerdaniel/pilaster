@@ -15,6 +15,7 @@ import {
 } from '#repo/core/internal';
 import { kindOf } from './flat.ts';
 import { cellOf, pagesIn, type Cell, type CursorRefused } from './paging.ts';
+import type { HereRows } from './here-rows.ts';
 import type { RunRows } from './run-rows.ts';
 
 export interface TableShape<S extends RecordSchema = RecordSchema> {
@@ -351,13 +352,14 @@ export class RecordStore extends Context.Service<
 			shape: TableShape<S>
 		) => Effect.Effect<Table<S['Type']>>;
 		readonly runs: RunRows;
+		readonly here: HereRows;
 	}
 >()('source-domain/RecordStore') {
 	static readonly layerMemory = Layer.effect(
 		RecordStore,
 		Effect.map(
 			Effect.promise(() => import('./server.ts')),
-			({ memoryRuns }) => {
+			({ memoryHere, memoryRuns }) => {
 				const tables = new Map<string, ReturnType<typeof memoryTable<AnyRow>>>();
 				const rowsOf: RowsOf = ({ table, where, search }) =>
 					tables
@@ -365,6 +367,7 @@ export class RecordStore extends Context.Service<
 						?.rowsIn({ where, ...(search && { search: { ...search, refers: {} } }) }) ?? [];
 				return {
 					runs: memoryRuns(),
+					here: memoryHere(),
 					table: <S extends RecordSchema>({ name, schema }: TableShape<S>) =>
 						Effect.sync(() => {
 							const opened = tables.get(name) ?? memoryTable<AnyRow>(schema, rowsOf);
@@ -378,6 +381,7 @@ export class RecordStore extends Context.Service<
 }
 
 export const openRunRows = Effect.map(RecordStore, ({ runs }) => runs);
+export const openHereRows = Effect.map(RecordStore, ({ here }) => here);
 
 const WRITE_AGAIN = {
 	schedule: Schedule.min([Schedule.exponential('100 millis'), Schedule.spaced('2 seconds')]).pipe(

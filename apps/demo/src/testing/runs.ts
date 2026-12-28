@@ -52,7 +52,7 @@ const RunsPage = Html.component({
 	props: SignedInApp.props,
 	model: Schema.Struct({ told: Schema.String }),
 	message: PageMessage,
-	queries: { pulse: { query: ReadPulse, args: () => ({ desk: null, awaited: [] }) } }
+	queries: { pulse: { query: ReadPulse, args: () => ({ awaited: [] }) } }
 }).make({
 	init: () => ({ told: '' }),
 	update: { Told: (_, { text }) => ({ told: text }) },
