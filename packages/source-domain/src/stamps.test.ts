@@ -184,8 +184,10 @@ test('a person who may not open a record cannot find out who archived it', () =>
 				client.PosterCount({ search, filters: { ...everywhere, ...filters } });
 			expect(yield* found(ada, 'Bo')).toBe(1);
 			expect(yield* found(pia, 'Bo')).toBe(0);
-			expect(yield* found(ada, '', { archivedBy: ['Bo'] })).toBe(1);
-			expect(yield* Effect.flip(found(pia, '', { archivedBy: ['Bo'] }))).toMatchObject({
+			expect(yield* found(ada, '', { archivedBy: [{ contains: 'Bo' }] })).toBe(1);
+			expect(
+				yield* Effect.flip(found(pia, '', { archivedBy: [{ contains: 'Bo' }] }))
+			).toMatchObject({
 				_tag: 'FieldUnseen',
 				field: 'archivedBy'
 			});

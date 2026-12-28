@@ -201,37 +201,30 @@ The rules of today decide, not those of the day when the record was made:
 
 A list can show and sort by `archivedAt` and `archivedBy`, the time of the archive and the name of the person. A record in use has neither.
 
-A rule of your own takes two lines. `restores: false` on the aggregate leaves `RestoreRepair` out of the Api, so nobody can go around your rule. `restores: true` on your action puts it where Restore stands. It is offered on an archived record and on no other. In this shop, only one active repair has a given title:
+A rule of your own takes two lines. `restores: false` on the aggregate leaves `RestoreRepair` out of the Api, so nobody can go around your rule. `restores: true` on your action puts it where Restore stands. It is offered on an archived record and on no other. In this shop, a repair of a scrapped machine stays archived:
 
 ```ts repairs.ts
 import * as Domain from '@alchemy.run/domain';
-import * as Effect from 'effect/Effect';
-import * as Layer from 'effect/Layer';
-import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import * as Schema from 'effect/Schema';
 import * as Admin from 'pilaster';
 import { RecordMissing, RecordNotArchived, snapshotOf } from 'pilaster/domain';
 import { Records } from './records.ts';
 import { SignedIn } from './session.ts';
 
-const Repair = Schema.Struct({ id: Schema.String, title: Schema.String });
-
-class TitleUse extends Domain.RequestContext<TitleUse>()(
-	'TitleUse',
-	Schema.Struct({ others: Schema.Int })
-) {}
-class CountsTitle extends RpcMiddleware.Service<CountsTitle, { provides: TitleUse }>()(
-	'CountsTitle'
-) {}
+const Repair = Schema.Struct({
+	id: Schema.String,
+	title: Schema.String,
+	scrapped: Schema.Boolean
+});
 
 class RepairReopened extends Domain.Event('RepairReopened', snapshotOf(Repair)) {}
-class TitleTaken extends Domain.Rejection('TitleTaken') {}
+class IsScrapped extends Domain.Rejection('IsScrapped') {}
 
 class ReopenRepair extends Domain.Command('ReopenRepair', {
-	middleware: [SignedIn, CountsTitle],
+	middleware: [SignedIn],
 	input: { id: Schema.String },
 	events: [RepairReopened],
-	rejects: [RecordMissing, RecordNotArchived, TitleTaken]
+	rejects: [RecordMissing, RecordNotArchived, IsScrapped]
 }) {}
 
 class RepairRecord extends Records.Aggregate('Repair', {
@@ -240,8 +233,7 @@ class RepairRecord extends Records.Aggregate('Repair', {
 	restores: false,
 	commands: [ReopenRepair],
 	decide: {
-		ReopenRepair: () =>
-			Effect.map(TitleUse, ({ others }) => (others > 0 ? new TitleTaken() : { archived: false }))
+		ReopenRepair: ({ scrapped }) => (scrapped ? new IsScrapped() : { archived: false })
 	}
 }) {}
 
@@ -252,7 +244,9 @@ class Reopen extends Admin.Action('Reopen', {
 	title: 'Restore',
 	restores: true,
 	given: { id: 'id' },
-	refusals: { TitleTaken: { text: () => 'Another active repair has this title.' } }
+	refusals: {
+		IsScrapped: { text: () => 'This machine is scrapped, so its repair stays archived.' }
+	}
 }) {}
 
 export class Repairs extends Records.Resource('Repairs', {
@@ -261,17 +255,9 @@ export class Repairs extends Records.Resource('Repairs', {
 	title: 'title',
 	actions: [Reopen]
 }) {}
-
-export const countsTitleLive = (othersWithTitleOf: (id: string) => Effect.Effect<number>) =>
-	Layer.succeed(CountsTitle, (effect, { payload }) => {
-		const { input } = payload as { readonly input: { readonly id: string } };
-		return Effect.flatMap(othersWithTitleOf(input.id), (others) =>
-			Effect.provideService(effect, TitleUse, { others })
-		);
-	});
 ```
 
-`decide` sees one record. What it needs from others comes from a middleware, here the number of active repairs with the same title. `othersWithTitleOf` is a query of your own. It counts just before the command runs, so two people who restore two such repairs in the same moment both succeed.
+`decide` sees one record. For a rule over other records, such as "one active repair per title", give the command a middleware that counts them.
 
 `RecordNotArchived` in `rejects` answers for a record that is back already. Without it, the command runs on an active record too.
 
