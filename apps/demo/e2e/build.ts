@@ -6,18 +6,19 @@ import { DIST } from '../src/testing/dist.ts';
 
 const ROOT = join(import.meta.dirname, '..');
 
-export default async () => {
-	await build({
+const buildPages = (pages: readonly string[], options: { readonly emptyOutDir: boolean }) =>
+	build({
 		root: ROOT,
 		logLevel: 'warn',
 		build: {
 			outDir: DIST,
-			rolldownOptions: {
-				input: ['index.html', ...globSync('e2e/*.html', { cwd: ROOT })].map((page) =>
-					join(ROOT, page)
-				)
-			}
+			...options,
+			rolldownOptions: { input: pages.map((page) => join(ROOT, page)) }
 		}
 	});
+
+export default async () => {
+	await buildPages(['index.html'], { emptyOutDir: true });
+	await buildPages(globSync('e2e/*.html', { cwd: ROOT }), { emptyOutDir: false });
 	return () => rm(DIST, { recursive: true });
 };
