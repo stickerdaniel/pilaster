@@ -51,6 +51,7 @@ interface Given<Value> {
 	readonly now?: number | undefined;
 	readonly record?: string;
 	readonly linked?: boolean;
+	readonly hrefOf?: ((id: string) => string | undefined) | undefined;
 }
 
 interface Entry<Msg> extends Note {
@@ -205,16 +206,26 @@ export const bindField = <Value>(
 	const type = typeFor(types, field);
 	const { language, relation, title } = field;
 	const texts = field.texts.map((text) => bindField<unknown>(types, text, resource, others));
-	const languages = relation ? named : field.texts.flatMap(({ language }) => language ?? []);
+	const ofTexts = field.texts.flatMap(({ language }) => language ?? []);
+	const languages = relation && field.kind !== 'relations' ? named : ofTexts;
 	const langOf = (text: string) => language?.code ?? languageOf(languages, text)?.code;
-	const shownOf = ({ value, label = '', now, record = '', linked = false }: Given<Value>) => ({
+	const shownOf = ({
+		value,
+		label = '',
+		now,
+		record = '',
+		linked = false,
+		hrefOf
+	}: Given<Value>) => ({
 		field,
 		value,
 		label,
 		now,
 		record,
 		linked,
-		target
+		target,
+		languages: named,
+		hrefOf
 	});
 	const draw =
 		(how: 'cell' | 'display') =>
@@ -334,6 +345,8 @@ const checkAll = (
 	for (const field of fields) {
 		const type = typeFor(types, field);
 		if (isFilter && !type.filter) refuse(field.id, 'is a filter, and its field type has none');
+		if (field.kind === 'relations' && field.follows.length > 0)
+			refuse(field.id, 'holds a list of references, so it cannot follow another field');
 		for (const followed of field.follows)
 			if (!(followed in schema.fields) && !fields.some(({ id }) => id === followed))
 				refuse(field.id, `follows ${followed}, which is no field`);

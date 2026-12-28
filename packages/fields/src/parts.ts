@@ -44,6 +44,36 @@ export const Columns = <Msg>(
 			)
 		);
 
+export const Chips = <Msg>(
+	h: Html.H<Msg>,
+	chips: ReadonlyArray<{
+		readonly id: string;
+		readonly name: string;
+		readonly lang?: string | undefined;
+		readonly href?: string | undefined;
+	}>
+) =>
+	h.ul.class('flex flex-wrap gap-1').children(
+		chips.map(({ id, name, lang, href }) =>
+			h.li
+				.key(id)
+				.class(
+					'max-w-full rounded-4xl bg-secondary px-2 py-0.5 text-xs font-medium wrap-anywhere text-secondary-foreground has-focus-visible:ring-3 has-focus-visible:ring-ring/50'
+				)
+				.attr('lang', lang)
+				.children(
+					href === undefined
+						? name
+						: h.a
+								.class(
+									'underline decoration-foreground/25 underline-offset-3 outline-hidden hover:decoration-foreground'
+								)
+								.attr('href', href)
+								.children(name)
+				)
+		)
+	);
+
 export const controlOf = <Msg>(entered: Entered<Msg>) => {
 	const { field, missing, id, draft, readOnly, help, error, repeats, reserved, remedy, read } =
 		entered;

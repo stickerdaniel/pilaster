@@ -5,6 +5,8 @@ import { fieldOf } from './field.ts';
 import * as Admin from './internal.ts';
 import { command, MayEnter } from './testing/loans.ts';
 
+const Named = Schema.Struct({ id: Schema.String, name: Schema.String });
+
 test('a choice has its labels wherever the schema stands in another', () => {
 	const Wood = Admin.Choice({ oak: 'Oak', mdf: 'Fibre board' });
 	const schemas = [Wood, Schema.NullOr(Wood), Schema.optionalKey(Wood.annotate({ title: 'Wood' }))];
@@ -41,6 +43,24 @@ test('the most tags of a field are no limit for the letters of a text', () => {
 	expect(tags.maxLength).toBeUndefined();
 	const name = fieldOf('name', Schema.String.check(Schema.isMaxLength(3)));
 	expect([name.maxLength, name.most]).toEqual([3, undefined]);
+});
+
+test('a list of references is named after its records and takes 50, or fewer', () => {
+	const refers = Schema.String.pipe(Admin.refersTo(() => Named));
+	const Tags = Schema.Array(refers);
+	const of = (id: string, schema: Schema.Constraint) => {
+		const { kind, title, most, optional, relation } = fieldOf(id, schema);
+		return { kind, title, most, optional, refers: relation === Named };
+	};
+	const usual = { kind: 'relations', title: 'Tags', most: 50, optional: true, refers: true };
+	expect(of('tagIds', Tags)).toEqual(usual);
+	expect(of('tagIds', Schema.NullOr(Tags.check(Schema.isMaxLength(3))))).toEqual({
+		...usual,
+		most: 3
+	});
+	expect(of('categoryIds', Tags).title).toBe('Categories');
+	expect(of('tags', Tags.annotate({ title: 'Labels' })).title).toBe('Labels');
+	expect(of('tagId', refers)).toMatchObject({ kind: 'relation', title: 'Tag' });
 });
 
 test('a text with markup keeps its kind beside a help, a limit and in each language', () => {

@@ -3,7 +3,7 @@ import { memoize } from 'effect/Function';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
-import { hasDefault, itemsOf, present } from './ast.ts';
+import { hasDefault, isList, itemsOf, present } from './ast.ts';
 import type { Labels } from './choice.ts';
 import { refuse } from './declare.ts';
 import { UNITS, type Kind, type Look, type Unit, type Variant } from './kind.ts';
@@ -15,8 +15,9 @@ import {
 	type Language,
 	type TextsOf
 } from './languages.ts';
-import type { RecordSchema, RefersTo } from './record.ts';
-import { wordsOf } from './words.ts';
+import type { RecordSchema, RefersTo, TargetOf } from './record.ts';
+import { changeOfList, MOST_REFERENCES, type ChangeOfList } from './reference-list.ts';
+import { pluralOf, wordsOf } from './words.ts';
 
 declare module 'effect/Schema' {
 	namespace Annotations {
@@ -190,14 +191,17 @@ const kindOf = (ast: SchemaAST.AST): Kind | undefined => {
 const mayLack = (schema: Schema.Constraint) =>
 	Schema.optionalKey(hasDefault(schema) ? Schema.toType(schema) : schema);
 
-const changeOf = (schema: Schema.Constraint) => {
+const partOf = (schema: Schema.Constraint) => {
 	const texts = textsOf(schema);
 	if (texts.length === 0) return mayLack(schema);
 	const each = Object.fromEntries(texts.map(({ code, schema }) => [code, mayLack(schema)]));
 	return Schema.optionalKey(Schema.Struct(each).annotate({ ...present(schema.ast).annotations }));
 };
 
-export type ChangeIn<Field extends Schema.Constraint> = [TextsOf<Field>] extends [never]
+const changeOf = (schema: Schema.Constraint) =>
+	holdsReferences(schema) ? Schema.optionalKey(changeOfList(schema)) : partOf(schema);
+
+export type PartIn<Field extends Schema.Constraint> = [TextsOf<Field>] extends [never]
 	? Schema.optionalKey<Field>
 	: Schema.optionalKey<
 			InLanguages<{
@@ -206,6 +210,19 @@ export type ChangeIn<Field extends Schema.Constraint> = [TextsOf<Field>] extends
 				>;
 			}>
 		>;
+
+type HeldIn<Field extends Schema.Constraint> = [TargetOf<Field>] extends [never]
+	? never
+	: Extract<Field['Type'], readonly unknown[]>;
+
+export type ChangeIn<Field extends Schema.Constraint> = [HeldIn<Field>] extends [never]
+	? PartIn<Field>
+	: Schema.optionalKey<ChangeOfList>;
+
+export const partsOf = <Fields extends Schema.Struct.Fields>(fields: Fields) =>
+	Object.fromEntries(
+		Object.entries(fields).map(([field, schema]) => [field, partOf(schema)])
+	) as unknown as { readonly [F in keyof Fields]: PartIn<Fields[F]> };
 
 export const changesOf = <Fields extends Schema.Struct.Fields>(fields: Fields) =>
 	Object.fromEntries(
@@ -248,8 +265,6 @@ export const defaultMistake = (schema: Schema.Constraint) => {
 		: undefined;
 };
 
-const isList = ({ ast }: Schema.Constraint) => SchemaAST.isArrays(present(ast));
-
 const emptyOf = (schema: Schema.Constraint): unknown =>
 	(isList(schema) ? [null, []] : [null, false, '']).find(Schema.is(Schema.toType(schema)));
 
@@ -271,14 +286,19 @@ export const unsetOf = (schema: Schema.Constraint): unknown =>
 
 const TYPED: readonly Kind[] = ['text', 'longText', 'markdown', 'markup'];
 
-const adminOf = memoize((schema: Schema.Constraint): Admin =>
-	Object.assign(
+const inItemsOf = ({ ast }: Schema.Constraint) =>
+	itemsOf(ast).flatMap((item) => annotationsOf(Schema.make(item)));
+
+const adminOf = memoize((schema: Schema.Constraint): Admin => {
+	const listed = inItemsOf(schema).find((found) => found?.admin?.relation)?.admin;
+	return Object.assign(
 		{},
+		listed && { relation: listed.relation, follows: listed.follows },
 		...annotationsOf(schema)
 			.map((found) => found?.admin)
 			.reverse()
-	)
-);
+	);
+});
 
 export const refersTo =
 	<Target extends RecordSchema>(relation: () => Target) =>
@@ -287,6 +307,9 @@ export const refersTo =
 
 export const targetOf = (schema: Schema.Constraint | undefined) =>
 	schema && adminOf(schema).relation?.();
+
+export const holdsReferences = (schema: Schema.Constraint) =>
+	isList(schema) && adminOf(schema).relation !== undefined;
 
 export const referencesIn = ({ fields }: RecordSchema): readonly string[] =>
 	Object.entries(fields).flatMap(([id, schema]) => (adminOf(schema).relation ? [id] : []));
@@ -304,29 +327,42 @@ export const outlineOf = (id: string, ...schemas: readonly Schema.Constraint[]):
 	const relation = admin.relation?.();
 	const [schema] = schemas;
 	const [text = schema] = textsOf(schema).map(({ schema }) => schema);
-	const kind = admin.kind ?? (relation ? 'relation' : text && kindOf(present(text.ast)));
+	const kind =
+		admin.kind ??
+		(relation
+			? isList(schema ?? Schema.Never)
+				? 'relations'
+				: 'relation'
+			: text && kindOf(present(text.ast)));
 	if (!schema || !kind) throw new KindUnknown({ field: id });
 	if (kind === 'duration' && !admin.unit) throw new UnitMissing({ field: id });
 	return { id, kind, as: admin.as, relation, follows: admin.follows ?? [], schema };
 };
 
+export const limitOf = (...schemas: readonly Schema.Constraint[]) => {
+	const limits = schemas.flatMap(({ ast }) => checksOf(present(ast)).flatMap(limitIn));
+	return limits.length > 0 ? Math.min(...limits) : undefined;
+};
+
+const nameOf = (id: string) =>
+	id.endsWith('Ids') ? pluralOf(id.slice(0, -'Ids'.length)) : id.replace(/Id$/, '');
+
 export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): Field => {
 	const outline = outlineOf(id, ...schemas);
 	const { kind, relation, schema } = outline;
 	const annotations = withTexts(schemas).flatMap((schema) => annotationsOf(schema));
-	const limits = schemas.flatMap(({ ast }) => checksOf(present(ast)).flatMap(limitIn));
 	const [title] = annotations.flatMap((found) =>
 		typeof found?.title === 'string' ? [found.title] : []
 	);
 	const [help] = annotations.flatMap((found) => found?.admin?.help ?? []);
-	const inItems = itemsOf(schema.ast).flatMap((item) => annotationsOf(Schema.make(item)));
-	const labels = [...annotations, ...inItems].find((found) => found?.labels)?.labels ?? {};
+	const labels =
+		[...annotations, ...inItemsOf(schema)].find((found) => found?.labels)?.labels ?? {};
 	const decimals = annotations.find((found) => found?.decimals)?.decimals ?? 0;
 	const { variants = {}, unit, whenEmpty } = adminIn(schemas);
 	const accepts = Schema.is(Schema.toType(schema));
-	const about = { title: title ?? wordsOf(relation ? id.replace(/Id$/, '') : id), help };
-	const limit = limits.length > 0 ? Math.min(...limits) : undefined;
 	const holdsMany = isList(schema);
+	const about = { title: title ?? wordsOf(relation ? nameOf(id) : id), help };
+	const limit = limitOf(...schemas) ?? (relation && holdsMany ? MOST_REFERENCES : undefined);
 	const texts = textsOf(schema).map(({ code, name }) => {
 		const own = schemas.flatMap(textsOf).filter((text) => text.code === code);
 		return {

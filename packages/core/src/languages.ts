@@ -4,6 +4,7 @@ import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
 import { hasDefault, present } from './ast.ts';
 import { refuse, type Mistake } from './declare.ts';
+import { changedList, isListChange } from './reference-list.ts';
 
 export interface Language {
 	readonly code: string;
@@ -161,6 +162,7 @@ export const mergedInto = (fields: Schema.Struct.Fields, stored: Values, changes
 	Object.fromEntries(
 		Object.entries(changes).map(([field, value]) => {
 			const isWhole = textsOf(fields[field]).length === 0;
+			if (isListChange(value)) return [field, changedList(stored[field], value)];
 			return [field, isWhole ? value : { ...valuesIn(stored[field]), ...valuesIn(value) }];
 		})
 	);

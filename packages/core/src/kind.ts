@@ -12,6 +12,7 @@ export type Kind =
 	| 'choices'
 	| 'tags'
 	| 'relation'
+	| 'relations'
 	| 'longText'
 	| 'markdown'
 	| 'markup'

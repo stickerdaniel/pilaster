@@ -15,13 +15,14 @@ export interface RefersTo<S extends RecordSchema> {
 	readonly '~admin/RefersTo': S;
 }
 
-type TargetOf<Field> =
+export type TargetOf<Field> =
 	Field extends RefersTo<infer S>
 		? S
 		: Field extends
 					| { readonly members: ReadonlyArray<infer Inner> }
 					| { readonly to: infer Inner }
 					| { readonly schema: infer Inner }
+					| { readonly Type: readonly unknown[]; readonly value: infer Inner }
 			? TargetOf<Inner>
 			: never;
 
@@ -37,6 +38,10 @@ export type ReferenceOf<S, Target = RecordSchema> = S extends RecordSchema
 						? Field
 						: never;
 		}[FieldOf<S>]
+	: never;
+
+export type ListedIn<S, Field> = Field extends ReferenceOf<S> & keyof RecordOf<S>
+	? Extract<RecordOf<S>[Field], readonly unknown[]>
 	: never;
 
 export type Label<S> = (field: FieldOf<S>) => string;

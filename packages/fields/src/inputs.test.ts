@@ -344,6 +344,69 @@ test('a tag that is taken or one too many is shown with its reason and stays out
 		})
 	));
 
+const awards = trigger('Awards (optional)');
+const chips = (form: Effect.Success<ReturnType<typeof fill>>) =>
+	form.root.all(Locator.attr('data-slot', 'combobox-chip')).map(Locator.textOf);
+
+test('several records are taken with Enter, filtered in the browser, and stand by name', () =>
+	run(
+		Effect.gen(function* () {
+			const form = yield* fill('awardIds', {
+				drafts: { awardIds: '["2"]' },
+				label: '{"2":"Golden pen"}'
+			});
+			expect(chips(form)).toEqual(['Golden pen']);
+			yield* form.focus(awards);
+			yield* form.type(awards, 'fir');
+			expect(form.offered()).toEqual(['First page']);
+			yield* form.press('Enter');
+			expect(chips(form)).toEqual(['First page', 'Golden pen']);
+			expect(form.draft()).toBe('["2","3"]');
+			yield* form.click(awards);
+			expect(form.offered()).toContain('Silver penAt most 2');
+			yield* form.click(option('Silver penAt most 2'));
+			yield* form.press('Backspace');
+			expect(chips(form)).toEqual(['First page']);
+			expect(form.draft()).toBe('["3"]');
+			expect(form.asked).toEqual(['awardIds']);
+		})
+	));
+
+test('a record from the search of the source keeps its name beside the first ones', () =>
+	run(
+		Effect.gen(function* () {
+			const form = yield* fill('editorIds');
+			const editors = trigger('Editors (optional)');
+			const { id, label } = AUTHORS.at(-1) ?? { id: '', label: '' };
+			yield* form.click(editors);
+			expect(form.offered()).toHaveLength(20);
+			yield* form.type(editors, label);
+			yield* form.wait('300 millis');
+			expect(form.offered()).toEqual([label]);
+			yield* form.press('Enter');
+			yield* form.type(editors, 'Ada Ashdown');
+			yield* form.wait('300 millis');
+			yield* form.press('Enter');
+			expect(chips(form)).toEqual(['Ada Ashdown', label]);
+			expect(form.draft()).toBe(JSON.stringify(['1', id]));
+			expect(form.asked).toEqual(['editorIds', `editorIds ${label}`, 'editorIds Ada Ashdown']);
+		})
+	));
+
+test('a person whom the source refuses the records reads why, and keeps the chosen ones', () =>
+	run(
+		Effect.gen(function* () {
+			const form = yield* fill('awardIds', {
+				refused: true,
+				drafts: { awardIds: '["2"]' },
+				label: '{"2":"Golden pen"}'
+			});
+			yield* form.type(awards, 'x');
+			yield* form.expect(shown('You do not have the right to see these.')).toExist();
+			expect(chips(form)).toEqual(['Golden pen']);
+		})
+	));
+
 test('a person whom the source refuses the words still types a tag', () =>
 	run(
 		Effect.gen(function* () {

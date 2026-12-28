@@ -25,6 +25,7 @@ const MultiComboboxEvents = UiSchema.TaggedEnum({
 const Item = Schema.Struct({
 	value: Schema.String,
 	label: Schema.String,
+	lang: Schema.optionalKey(Schema.UndefinedOr(Schema.String)),
 	detail: Schema.optionalKey(Schema.String),
 	refused: Schema.optionalKey(Schema.String)
 });
@@ -124,7 +125,7 @@ export const MultiCombobox = Html.component({
 							'aria-label': label
 						})
 						.children(
-							chosen.map(({ value, label }) =>
+							chosen.map(({ value, label, lang }) =>
 								combobox
 									.chip({
 										element: h.div.class(cn(CHIP, !readonly && 'pr-0')),
@@ -133,7 +134,7 @@ export const MultiCombobox = Html.component({
 									.key(value)
 									.attr('data-slot', 'combobox-chip')
 									.children(
-										h.span.class('min-w-0 truncate').children(label),
+										h.span.class('min-w-0 truncate').attr('lang', lang).children(label),
 										!readonly &&
 											combobox
 												.chipRemove({
@@ -166,7 +167,8 @@ export const MultiCombobox = Html.component({
 						{ label, empty: h.props.empty },
 						null,
 						combobox.items.map((item) => {
-							const { detail, refused } = items.find(({ value }) => value === item.value) ?? {};
+							const { lang, detail, refused } =
+								items.find(({ value }) => value === item.value) ?? {};
 							const mark = combobox.itemIndicator({ element: h.span, value: item.value });
 							return combobox
 								.item({
@@ -192,6 +194,7 @@ export const MultiCombobox = Html.component({
 									h.span.class('grid min-w-0 flex-1').children(
 										h.span
 											.class(cn('truncate', refused !== undefined && 'text-muted-foreground'))
+											.attr('lang', lang)
 											.children(item.label),
 										[detail, refused].map(
 											(line) =>

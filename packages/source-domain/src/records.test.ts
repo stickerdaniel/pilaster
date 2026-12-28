@@ -1438,22 +1438,12 @@ test('of two people who change one list the second is told, and the server refus
 		})
 	));
 
-test('a list of references is refused, and so is an order by a list', () => {
-	const declare = (marks: Schema.Constraint) =>
-		Records.Aggregate('Mark', {
-			schema: Schema.Struct({ id: Schema.String, marks: marks as ReturnType<typeof Admin.Tags> }),
-			right: MayBorrow
-		});
-	const toKeys = Admin.refersTo(() => Keys.schema);
-	for (const marks of [
-		Schema.Array(Schema.String.pipe(toKeys)),
-		Schema.Array(Schema.String).pipe(toKeys)
-	])
-		expect(() => declare(marks)).toThrow(
-			'The field marks holds a list of references, and nobody would check who may choose them. Let the other record refer to this one, or declare an aggregate by hand'
-		);
+test('an order by a list is refused', () => {
 	const Marks = Records.Resource('Marks', {
-		from: declare(Admin.Tags({ most: 3 })),
+		from: Records.Aggregate('Mark', {
+			schema: Schema.Struct({ id: Schema.String, marks: Admin.Tags({ most: 3 }) }),
+			right: MayBorrow
+		}),
 		right: MayBorrow,
 		title: 'id',
 		sorts: ['marks']

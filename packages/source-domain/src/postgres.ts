@@ -7,7 +7,7 @@ import * as Layer from 'effect/Layer';
 import * as Schema from 'effect/Schema';
 import { SqlClient } from 'effect/sql/SqlClient';
 import type { Fragment, Statement } from 'effect/sql/Statement';
-import { pathsOf, referencesIn, refuse, type RecordSchema } from '#repo/core/internal';
+import { isList, pathsOf, referencesIn, refuse, type RecordSchema } from '#repo/core/internal';
 import { kindOf } from './flat.ts';
 import {
 	cellOf,
@@ -116,6 +116,7 @@ const openTable = Effect.fnUntraced(function* (
 	const table = named(name);
 	const [id, row, seen] = ['id', 'row', 'seen'].map(named) as [Fragment, Fragment, Fragment];
 	const columns = columnsOf(schema);
+	const holdsList = (field: string) => isList(schema.fields[field] ?? Schema.Never);
 	const codec = Schema.fromJsonString(
 		Schema.toCodecJson(Schema.toType(schema as unknown as Schema.Codec<AnyRow>))
 	);
@@ -146,10 +147,12 @@ const openTable = Effect.fnUntraced(function* (
 		const first = sorts.slice(0, 1);
 		const orders = [
 			...sorts.map((by) => ({ name: by, columns: [sortNameOf(schema, by)] })),
-			...referencesIn(schema).map((field) => ({
-				name: [field, ...first].join(' '),
-				columns: [`value.${field}`, ...first.map((by) => sortNameOf(schema, by))]
-			}))
+			...referencesIn(schema)
+				.filter((field) => !holdsList(field))
+				.map((field) => ({
+					name: [field, ...first].join(' '),
+					columns: [`value.${field}`, ...first.map((by) => sortNameOf(schema, by))]
+				}))
 		];
 		for (const { name: by, columns } of orders)
 			yield* sql`CREATE INDEX IF NOT EXISTS ${raw(indexName(name, by))}
@@ -175,10 +178,11 @@ const openTable = Effect.fnUntraced(function* (
 							...search.fields
 								.flatMap((field) => searchPartsOf(schema, field))
 								.map(({ name }) => sql`strpos(${named(name)}, ${storable(search.term)}) > 0`),
-							...Object.entries(search.refers).map(
-								([field, ids]) =>
-									sql`COALESCE(${named(`value.${field}`)}::text = ANY(${ids.map(storable)}::text[]), FALSE)`
-							)
+							...Object.entries(search.refers).map(([field, ids]) => {
+								const at = named(`value.${field}`);
+								const among = sql`${ids.map(storable)}::text[]`;
+								return sql`COALESCE(${holdsList(field) ? sql`${at} ?| ${among}` : sql`${at}::text = ANY(${among})`}, FALSE)`;
+							})
 						])
 					]
 				: [])

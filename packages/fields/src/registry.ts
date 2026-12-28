@@ -15,6 +15,7 @@ import { markup } from './markup.ts';
 import { number } from './number.ts';
 import { person } from './person.ts';
 import { relation } from './relation.ts';
+import { relations } from './relations.ts';
 import { text } from './text.ts';
 import { time } from './time-of-day.ts';
 import { when } from './when.ts';
@@ -34,6 +35,7 @@ export const fieldTypes = {
 	time,
 	duration,
 	relation,
+	relations,
 	id,
 	badge,
 	person,

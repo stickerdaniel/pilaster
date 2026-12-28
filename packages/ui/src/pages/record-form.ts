@@ -22,6 +22,7 @@ import {
 	inLanguage,
 	isInUse,
 	mergedInto,
+	namesIn,
 	pluralOf,
 	problemsOf,
 	sectionsOn,
@@ -650,7 +651,8 @@ export const recordFormOf = (kit: Kit) => {
 				const label = (field: string, id: string) =>
 					veil.label(
 						field,
-						labels[field] ??
+						namesIn(model.labels[field] ?? '').get(id) ??
+							labels[field] ??
 							(String(valuesOf(newest?.record ?? {})[field]) === id && newest
 								? labelsOf(newest)[field]
 								: undefined) ??
@@ -699,11 +701,15 @@ export const recordFormOf = (kit: Kit) => {
 					suggested: idle.suggested,
 					drafts: { ...fresh.drafts, ...Object.fromEntries(mine(model.drafts)) },
 					labels: { ...fresh.labels, ...Object.fromEntries(mine(model.labels)) },
-					problems: problems.map(({ inputs, message }) => ({
-						inputs,
-						message: `${message} Save again to replace it with yours.`,
-						theirs: inputs.some((id) => fresh.drafts[id] !== opened[id])
-					}))
+					problems: problems.map(({ inputs, message }) => {
+						const isList = inputs.some((id) => kit.field(id).kind === 'relations');
+						const again = isList ? 'add your changes to it' : 'replace it with yours';
+						return {
+							inputs,
+							message: `${message} Save again to ${again}.`,
+							theirs: inputs.some((id) => fresh.drafts[id] !== opened[id])
+						};
+					})
 				};
 				const reasons = [
 					...locked.map(({ message }) => message),

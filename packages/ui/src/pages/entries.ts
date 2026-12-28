@@ -236,6 +236,7 @@ export const changedIn = (
 
 const LISTS: { readonly [kind in string]?: string } = {
 	choices: 'Choose at least one.',
+	relations: 'Choose at least one.',
 	tags: 'Enter at least one tag.'
 };
 

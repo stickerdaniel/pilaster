@@ -13,6 +13,8 @@ export interface Shown<Value> {
 	readonly record: string;
 	readonly linked: boolean;
 	readonly target: string | undefined;
+	readonly languages: readonly Language[];
+	readonly hrefOf?: ((id: string) => string | undefined) | undefined;
 }
 
 export interface TextIn {

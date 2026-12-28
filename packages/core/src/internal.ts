@@ -30,6 +30,7 @@ export {
 	sentAgainAfter,
 	strayReferenceIn,
 	strayTextIn,
+	wholeListIn,
 	submitOf,
 	suggestedFor,
 	titleOfMany,
@@ -55,7 +56,7 @@ export {
 	type AvailableAlone,
 	type AvailableOn
 } from './availability.ts';
-export { hasDefault, itemsOf } from './ast.ts';
+export { hasDefault, isList, itemsOf } from './ast.ts';
 export { refuse, repeatedIn, type Mistake } from './declare.ts';
 export {
 	dashboardScreenOf,
@@ -69,9 +70,13 @@ export {
 export {
 	acceptsNull,
 	type ChangeIn,
+	type PartIn,
+	partsOf,
+	holdsReferences,
 	CONSTRUCTED,
 	defaultMistake,
 	languagesMistake,
+	limitOf,
 	everyValueOf,
 	initialOf,
 	outlineOf,
@@ -93,10 +98,12 @@ export {
 	spread,
 	textsOf
 } from './languages.ts';
+export { changedList, idsIn, inOrder, isListChange, MOST_REFERENCES } from './reference-list.ts';
 export { keyHashOf } from './key.ts';
 export { hasRecordLinks, linksOf, linksOn, type Target } from './link.ts';
 export { countedBy, mayCount } from './metric.ts';
 export { Desk, PanelSource, SavedView, type PanelSources, type RunSource } from './panel-source.ts';
+export type { ListedIn } from './record.ts';
 export { PRODUCT_NAME } from './product-name.ts';
 export {
 	actionsOf,

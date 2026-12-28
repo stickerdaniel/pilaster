@@ -15,6 +15,7 @@ export { checksOf } from './check.ts';
 export { filterOf, PageSize, type Filtered, type Listing } from './address.ts';
 export { Available, availableAlone, availableOn, type Availability } from './availability.ts';
 export { Dashboard, type AnyDashboard, type DashboardClass } from './dashboard.ts';
+export { labelOfList, namesIn, type ChangeOfList, type ListChange } from './reference-list.ts';
 export { changesOf, fieldOf, isDecimal, Markup, refersTo, type Field } from './field.ts';
 export type { Kind, Size, Unit, Variant } from './kind.ts';
 export { Languages, type InLanguages, type Language, type TextsOf } from './languages.ts';
