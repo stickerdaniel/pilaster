@@ -127,7 +127,7 @@ export const started = (
 	upload: Started
 ): FormUploads => ({
 	...files,
-	uploads: { ...files.uploads, [upload.id]: { ...upload, turn: 0, state: { _tag: 'Waiting' } } },
+	uploads: { ...files.uploads, [upload.id]: { ...upload, state: { _tag: 'Waiting' } } },
 	newId: files.newId ?? (row ? undefined : upload.id)
 });
 
@@ -139,9 +139,8 @@ export const moved = (
 	const upload = files.uploads[id];
 	if (!upload) return {};
 	const isAgain = state._tag === 'Waiting';
-	const turn = upload.turn + (isAgain ? 1 : 0);
 	return {
-		files: { ...files, uploads: { ...files.uploads, [id]: { ...upload, turn, state } } },
+		files: { ...files, uploads: { ...files.uploads, [id]: { ...upload, state } } },
 		problems: isAgain ? problems.filter(({ message }) => message !== UNSENT) : problems
 	};
 };
@@ -222,7 +221,6 @@ export const running = (kit: Kit, entries: readonly Entry[], form: FormState) =>
 	const record = form.row?.record.id ?? form.files.newId ?? '';
 	return unfinishedIn(entries, form).running.map(({ id, upload }) => ({
 		id,
-		turn: upload.turn,
 		states: Stream.suspend(() => sending(kit, record, upload))
 	}));
 };

@@ -222,6 +222,26 @@ test('a right that ends while the form is open has a sentence at the field', () 
 		})
 	));
 
+test('a person who may no longer open the records reads so at the field, and at a file', () =>
+	run(
+		Effect.gen(function* () {
+			const { hall, record, edit } = yield* made;
+			const page = yield* hall.open(`/machines/${record.id}`);
+			const session = yield* edit;
+			yield* hall.takeRole('porter');
+			yield* session.drop(manual, { files: [pdf('second.pdf')] });
+			yield* arrives(session);
+			expect(chosen(session)).toEqual([
+				expect.stringContaining('You do not have the right to do this.')
+			]);
+			expect(hall.uploads.sent).toEqual(['first.pdf']);
+			yield* page.click(button('Download first.pdf'));
+			const alerts = () => textsIn(page, HtmlLocator.role('alert'));
+			yield* eventually(page, () => alerts().length > 0);
+			expect(alerts()).toEqual(['You do not have the right to do this.']);
+		})
+	));
+
 test('a file that somebody replaced meanwhile is named at the field, and the next save replaces it', () =>
 	run(
 		Effect.gen(function* () {
@@ -356,6 +376,8 @@ test('a picture opens in a tab of its own, and the tab closes when the picture i
 			]);
 			const { revision = 0 } = (yield* kept) ?? {};
 			const [picture] = (yield* kept)?.pictures ?? [];
+			yield* page.answered;
+			yield* page.hold(['MachineDetails']);
 			yield* hall.client.UpdateMachine({
 				id: record.id,
 				revision,
@@ -368,6 +390,9 @@ test('a picture opens in a tab of its own, and the tab closes when the picture i
 						order: []
 					}
 				}
+			});
+			yield* Effect.repeat(kept, {
+				until: (machine) => Effect.succeed(machine?.pictures?.length === 0)
 			});
 			yield* page.click(open);
 			const alerts = () => textsIn(page, HtmlLocator.role('alert'));

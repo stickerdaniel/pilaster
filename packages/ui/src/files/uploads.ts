@@ -22,7 +22,6 @@ export interface Started {
 }
 
 export interface Upload extends Started {
-	readonly turn: number;
 	readonly state: UploadState;
 }
 export type Uploads = Readonly<Record<string, Upload>>;

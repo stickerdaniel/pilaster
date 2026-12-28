@@ -95,7 +95,7 @@ const server = resources.guards.pipe(
 export const openHall = Effect.gen(function* () {
 	const services = yield* Layer.build(server);
 	const { persons } = yield* Effect.provide(Tables, services);
-	const takeRole = (role: 'office' | 'caretaker', seq = 2) =>
+	const takeRole = (role: 'office' | 'caretaker' | 'porter', seq = 2) =>
 		persons.write([
 			{
 				id: OFFICE,

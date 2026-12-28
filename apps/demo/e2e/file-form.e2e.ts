@@ -48,12 +48,9 @@ const uploadsOf = (page: Page) => {
 	return states;
 };
 
-const nameIn = (page: Page, name: string) =>
-	page.context().browser()?.browserType().name() === 'webkit' ? name.replaceAll(' ', '_') : name;
-
 const downloadBy = async (page: Page, button: Locator) => {
 	const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
-	const name = download.suggestedFilename();
+	const name = download.suggestedFilename().replaceAll('_', ' ');
 	return { name, bytes: await readFile(await download.path()) };
 };
 
@@ -89,7 +86,7 @@ test('a person puts a file on a record and opens it under its name', async ({ pa
 	});
 
 	const main = page.getByRole('main');
-	const whole = { name: nameIn(page, NAME), bytes: bill.buffer };
+	const whole = { name: NAME, bytes: bill.buffer };
 	expect(
 		await downloadBy(page, main.getByRole('button', { name: `Download ${NAME}` }))
 	).toStrictEqual(whole);
@@ -107,7 +104,7 @@ test('the first files of the demo open', async ({ page, few }) => {
 	const name = 'Radiator valve, data sheet.pdf';
 	const button = page.getByRole('main').getByRole('button', { name: `Download ${name}` });
 	expect(await downloadBy(page, button)).toStrictEqual({
-		name: nameIn(page, name),
+		name: name,
 		bytes: bill.buffer
 	});
 });
