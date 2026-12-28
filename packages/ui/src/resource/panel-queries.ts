@@ -15,10 +15,12 @@ import {
 	refusedInputs,
 	RunAnswer,
 	type AnyAction,
-	type AnyResource
+	type AnyResource,
+	type HereWord
 } from '#repo/core/internal';
 import { untilAnswered } from '../action/run.ts';
 import { Caller } from '../session/sessions.ts';
+import { HereArgs, Presence, presence } from './here.ts';
 import { Attempt, changedBy, newAttempt } from './resource-queries.ts';
 
 const [SOON, LATER] = ['2 seconds', '30 seconds'] as const;
@@ -31,11 +33,17 @@ export class ReadServed extends Query.Service<ReadServed>()('ui/ReadServed', {
 }) {}
 
 export class ReadPulse extends Query.Service<ReadPulse>()('ui/ReadPulse', {
-	args: { desk: Schema.NullOr(Schema.String), awaited: Schema.Array(Schema.String) },
+	args: {
+		awaited: Schema.Array(Schema.String),
+		here: Schema.optional(HereArgs)
+	},
 	success: Pulse,
 	error: PanelUnread,
 	staleTime: 0,
-	refetchInterval: (result, { awaited }) => {
+	idleTimeToLive: 0,
+	refetchInterval: (result, { awaited, here }) => {
+		if (here && awaited.length === 0)
+			return AsyncResult.isSuccess(result) && !result.value.here ? undefined : LATER;
 		if (AsyncResult.isFailure(result)) return SOON;
 		const { runs } = result.value;
 		const isOver = (id: string) => runs.some((run) => run.id === id && run.stands._tag === 'Ended');
@@ -107,7 +115,7 @@ export const panelQueries = (resources: readonly AnyResource[]) =>
 				runs: undefined,
 				pulse: undefined
 			}));
-			const { whileSignedIn } = yield* Caller;
+			const { whileSignedIn, followStore } = yield* Caller;
 			const cache = yield* Query.Cache;
 			const resourceOf = (name: string) =>
 				resources.find(({ resourceName }) => resourceName === name);
@@ -115,6 +123,21 @@ export const panelQueries = (resources: readonly AnyResource[]) =>
 				call
 					? Effect.mapError(whileSignedIn(call), () => new PanelUnread())
 					: Effect.fail(new PanelUnread());
+			let desk: Pulse['desk'] = null;
+			const ask = (here?: HereWord) =>
+				pulse
+					? Effect.map(pulse({ desk: desk?.revision ?? null, ...(here && { here }) }), (answer) => {
+							desk = answer.desk ?? desk;
+							return { ...answer, desk };
+						})
+					: Effect.succeed({ runs: [], desk: null });
+			const told = yield* presence(
+				ask,
+				Effect.andThen(
+					followStore,
+					Effect.provideService(ReadPulse.invalidate(), Query.Cache, cache)
+				)
+			);
 			const start = Effect.fn(function* (
 				{
 					resource: name,
@@ -154,7 +177,10 @@ export const panelQueries = (resources: readonly AnyResource[]) =>
 			});
 			return Layer.mergeAll(
 				ReadServed.toLayer(() => Effect.succeed({ runs: runs !== undefined })),
-				ReadPulse.toLayer(({ desk }) => read(pulse?.({ desk }))),
+				ReadPulse.toLayer((args) =>
+					read(pulse || args.here ? (args.here ? told.open(args.here) : ask()) : undefined)
+				),
+				Layer.succeed(Presence, told),
 				ReadAnswer.toLayer(({ id }) => read(runs?.answer(id))),
 				RefreshRows.toLayer(({ resource: name }) => {
 					const resource = resourceOf(name);

@@ -7,9 +7,10 @@ import * as Stream from 'effect/Stream';
 import { Command, Head, Mount, Router, Subscription, UiSchema, type Component } from 'effect/ui';
 import { Html, HtmlHead, HtmlSubscription } from 'effect/ui/html';
 import { Toaster, ToastProvider } from '#repo/components/internal';
-import { linksOf, type AnyAction } from '#repo/core/internal';
+import { linksOf, NOBODY, type AnyAction } from '#repo/core/internal';
 import { initialsOf } from '#repo/fields/internal';
 import { changesAfter } from '../action/changes.ts';
+import { Presence, Who } from '../resource/here.ts';
 import { ReadAnswer, ReadPulse, RefreshRows } from '../resource/panel-queries.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 import { SignedInApp, SignOut } from '../session/gate.ts';
@@ -20,7 +21,7 @@ import { AvailableResult, FoundResult } from './current.ts';
 import type { DashboardPage } from './dashboard.ts';
 import type { Desk } from './desk.ts';
 import { formFallback } from './fallbacks.ts';
-import { AnyRow, surfaceTitle, type Board, type Kit } from './kit.ts';
+import { AnyRow, surfaceTitle, valuesOf, type Board, type Kit } from './kit.ts';
 import { menuOf } from './menu.ts';
 import { navigationOf, opensForm, recordIn, resourceIn } from './navigation.ts';
 import type { OwnPage } from './own-page.ts';
@@ -80,11 +81,13 @@ export const appOf = (
 	{
 		title,
 		account,
-		footer
+		footer,
+		showsWhoIsHere
 	}: {
 		readonly title: string;
 		readonly account: (person: string) => Account;
 		readonly footer: string | undefined;
+		readonly showsWhoIsHere: boolean;
 	},
 	routes: AnyRoutes,
 	desks: ReadonlyMap<string, Desk>,
@@ -141,7 +144,8 @@ export const appOf = (
 		opener: Schema.String,
 		landings: Schema.Record(Schema.String, Schema.Int),
 		leaving: Schema.String,
-		isNear: Schema.Boolean
+		isNear: Schema.Boolean,
+		who: Schema.NullOr(Who)
 	});
 	type AppModel = typeof AppModel.Type;
 
@@ -174,7 +178,8 @@ export const appOf = (
 		ClosedMessage: { turn: Schema.Number },
 		ReleasedForm: {},
 		ReadAnswers: {},
-		CameNear: {}
+		CameNear: {},
+		ReadWho: { who: Schema.NullOr(Who) }
 	});
 
 	type AppMessage = typeof AppMessage.Type;
@@ -258,7 +263,10 @@ export const appOf = (
 			: $.set(model).run(replaceWith(listBefore(shown.resource, lists)));
 	};
 
-	const isAt = ({ resource, id }: typeof RecordRead.Type, route: RouteValue) => {
+	const isAt = (
+		{ resource, id }: { readonly resource: string; readonly id: string },
+		route: RouteValue
+	) => {
 		const spot = recordIn(route);
 		return resource === spot?.resource && id === spot.id;
 	};
@@ -310,6 +318,7 @@ export const appOf = (
 			slow: false,
 			kept: stays ? model.kept : model.stored,
 			opener: stays ? model.opener : PAGE_ITSELF,
+			who: model.who && isAt(model.who, place.route) ? model.who : null,
 			form: isNewForm
 				? {
 						turn: model.form.turn + 1,
@@ -394,6 +403,21 @@ export const appOf = (
 		);
 	};
 
+	const mayEditAt = (model: AppModel, route: RouteValue) => {
+		const [spot, found] = [recordIn(route), currentAt(model, route)];
+		if (!showsWhoIsHere || !spot || !entries.get(spot.resource)?.resource.tellsWhoIsHere)
+			return undefined;
+		const isOver =
+			found && (found.removed || pagesAt(route)?.kit.isArchived(valuesOf(found.record)));
+		return isOver ? undefined : spot;
+	};
+	const heldBy = (model: AppModel) => mayEditAt(model, model.place.route);
+
+	const whoAt = (model: AppModel, route: RouteValue) => {
+		if (!mayEditAt(model, route)) return null;
+		return model.who && isAt(model.who, route) ? model.who : NOBODY;
+	};
+
 	const formTitle = (model: AppModel, person: string) => {
 		const { route } = model.place;
 		const kit = pagesAt(route)?.kit;
@@ -437,7 +461,16 @@ export const appOf = (
 		const id = spot?.id;
 		return id === undefined
 			? [Router.page(pages.ListAhead, { ...blank, route, kept, available: null, ended: [] })]
-			: [Router.page(pages.RecordPage, { ...blank, id, lists: [], covered: false, waiting: [] })];
+			: [
+					Router.page(pages.RecordPage, {
+						...blank,
+						id,
+						lists: [],
+						covered: false,
+						who: null,
+						waiting: []
+					})
+				];
 	};
 
 	return Html.component({
@@ -448,8 +481,12 @@ export const appOf = (
 		queries: {
 			pulse: {
 				query: ReadPulse,
-				args: ({ model: { going } }) =>
-					going.length > 0 ? { desk: null, awaited: going.map(({ id }) => id) } : undefined
+				args: ({ model }) => {
+					const awaited = model.going.map(({ id }) => id);
+					const spot = heldBy(model);
+					const here = spot && { ...spot, edits: showsForm(model) };
+					return here || awaited.length > 0 ? { awaited, here } : undefined;
+				}
 			},
 			answers: {
 				queryMany: ReadAnswer,
@@ -486,7 +523,8 @@ export const appOf = (
 				opener: PAGE_ITSELF,
 				landings: {},
 				leaving: '',
-				isNear: false
+				isNear: false,
+				who: null
 			};
 			if (route._tag === SIGN_OUT) return $.set(model).run(SignOut.make({ person }));
 			const visible = navigation.visible(route, person);
@@ -613,6 +651,7 @@ export const appOf = (
 			PlacedForm: ($, { key }) => $.evolve({ placed: (placed) => [...placed, key] }),
 			Closed: ($, { turn }) => shut($.model, turn),
 			CameNear: ($) => $.evolve({ isNear: () => true }),
+			ReadWho: ($, { who }) => $.evolve({ who: () => who }),
 			ReadAnswers: ($) => {
 				const over = $.model.going.flatMap((run) => {
 					const answer = Option.getOrUndefined(
@@ -661,6 +700,7 @@ export const appOf = (
 			const verdict = !next && !form.held && !form.closing && verdictOn(model, place.route);
 			const found = foundAt(model, place.route);
 			const spot = recordIn(place.route);
+			const held = heldBy(model);
 			const ahead = formAheadOf(model);
 			const isAnswered = foundAt(model, page) ?? aloneOf(model, resourceIn(page));
 			return [
@@ -681,6 +721,17 @@ export const appOf = (
 						'live',
 						`${spot.resource} ${spot.id}`,
 						() => pagesAt(place.route)?.kit.follow(spot.id) ?? Stream.never
+					),
+				held &&
+					Subscription.make('who', [], () =>
+						Stream.unwrap(Effect.map(Presence, ({ who }) => who)).pipe(
+							Stream.map((who) => AppMessage.ReadWho({ who }))
+						)
+					),
+				held &&
+					showsForm(model) &&
+					Subscription.make('edits', `${held.resource} ${held.id}`, () =>
+						Stream.unwrap(Effect.map(Presence, ({ hold }) => hold(held)))
 					),
 				ahead &&
 					Subscription.make('ahead', ahead.kit.resource.resourceName, () =>
@@ -808,6 +859,7 @@ export const appOf = (
 					action: (isHere && formAction?.actionName) || null,
 					row: isHere ? live : null,
 					many: null,
+					who: isHere ? whoAt(model, place.route) : null,
 					given: parent
 						? { [parent.through]: { id: parent.id, label: pageTitle(model, person) } }
 						: {}
@@ -822,6 +874,7 @@ export const appOf = (
 					tries,
 					action,
 					many,
+					who: null,
 					row: isLive ? live : row,
 					given: {}
 				});
@@ -835,6 +888,7 @@ export const appOf = (
 					action: null,
 					row: null,
 					many: null,
+					who: null,
 					given: {}
 				});
 
@@ -932,6 +986,7 @@ export const appOf = (
 								kept: model.kept,
 								listed,
 								waiting: model.asked.filter(({ open, tries, sends }) => open && tries > 0 && sends),
+								who: editing && whoAt(model, page) ? NOBODY : whoAt(model, page),
 								covered:
 									(isFormPlaced && isDocked(edited)) ||
 									(isAskedPlaced &&

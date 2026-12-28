@@ -20,7 +20,13 @@ import {
 	Skeleton,
 	Trash2Icon
 } from '#repo/components/internal';
-import { isInUse, ownerOf, type AnyAction, type HistoryEntry } from '#repo/core/internal';
+import {
+	isInUse,
+	ownerOf,
+	WhoIsHere,
+	type AnyAction,
+	type HistoryEntry
+} from '#repo/core/internal';
 import { besideArchived, initialsOf, pastTime, type AnyBoundField } from '#repo/fields/internal';
 import { changesAfter, readAt } from '../action/changes.ts';
 import { ArriveAtPlace, FocusIfLost } from '../focus.ts';
@@ -29,6 +35,7 @@ import { archivedNote } from './archive.ts';
 import { AnyRow, capital, labelsOf, PageEvents, valuesOf, type AnyFound, type Kit } from './kit.ts';
 import { BLOCKED, HEADING, itemOf, linkItemOf, message, noticeOn, PAGE } from './parts.ts';
 import { Place, PlaceLinks } from './places.ts';
+import { whoEdits } from './who-edits.ts';
 import { recordFieldsOf, usedIn, valuesIn, type Group } from './record-fields.ts';
 import { applySaved, SavedChange } from './saved.ts';
 
@@ -48,6 +55,7 @@ export const RecordProps = Schema.Struct({
 	saved: Schema.Array(SavedChange),
 	lists: Schema.Array(Place),
 	covered: Schema.Boolean,
+	who: Schema.NullOr(WhoIsHere),
 	waiting: Schema.Array(Schema.String),
 	landings: Schema.Int,
 	person: Schema.String
@@ -487,12 +495,14 @@ export const recordPageOf = (kit: Kit) => {
 			);
 	};
 
-	const loading = (h: H, person: string, lists: readonly Place[]) => {
+	const loading = (h: H, person: string, lists: readonly Place[], names: boolean) => {
 		const bar = Skeleton(h, { class: 'my-0.5 h-4 w-3/5' });
 		const groups = groupsOf(person, {});
 		return h.div.class(PAGE).children(
 			h.div.class('sr-only').attr('role', 'status').children(`Loading ${noun.one}...`),
-			h.div.class('flex h-8 items-center').children(Skeleton(h, { class: 'h-6 w-28' })),
+			h.div
+				.class(cn('flex h-8 items-center', names && 'mb-3.5'))
+				.children(Skeleton(h, { class: 'h-6 w-28' })),
 			placesRow(h, groups, lists),
 			h.div
 				.class(SPLIT)
@@ -569,14 +579,14 @@ export const recordPageOf = (kit: Kit) => {
 			)
 		],
 		view: (h, model) => {
-			const { id, lists, covered, waiting, person } = h.props;
+			const { id, lists, covered, waiting, person, who } = h.props;
 			const result = h.queries.found;
 			const refusal = refusalIn(result);
 			if (refusal === 'Denied' || !kit.mayOpen(person, 'record'))
 				return message(h, Heading, kit.one, `You do not have the right to see this ${noun.one}.`);
 			if (refusal)
 				return message(h, Heading, kit.one, `The server refuses to show this ${noun.one}.`);
-			if (AsyncResult.isInitial(result)) return loading(h, person, lists);
+			if (AsyncResult.isInitial(result)) return loading(h, person, lists, who !== null);
 			const answer = AsyncResult.value(result);
 			if (Option.isNone(answer))
 				return message(h, Heading, kit.one, `Failed to load this ${noun.one}. Trying again.`);
@@ -602,25 +612,28 @@ export const recordPageOf = (kit: Kit) => {
 				.class(PAGE)
 				.onMount(ArriveAtPlace())
 				.children(
-					h.div.class('flex flex-wrap items-center gap-x-3 gap-y-2').children(
-						h.h1
-							.ref(Heading)
-							.class(cn(HEADING, 'scroll-mt-6'))
-							.attrs({
-								'data-place': groups[0]?.section ? undefined : groups[0]?.id,
-								tabindex: '-1',
-								lang: kit.langOf(title)
-							})
-							.children(title),
-						removed
-							? Badge(h, { variant: 'secondary' }).children('Removed')
-							: kit.badgeOf(h, current, person),
-						isArchived && ArchivedBadge(h),
-						notice !== '' &&
-							h.p
-								.class('flex items-center gap-2 md:ml-auto')
-								.attr('role', 'status')
-								.children(Icon(h, CircleAlertIcon, 'size-4 shrink-0'), notice)
+					h.div.children(
+						h.div.class('flex flex-wrap items-center gap-x-3 gap-y-2').children(
+							h.h1
+								.ref(Heading)
+								.class(cn(HEADING, 'scroll-mt-6'))
+								.attrs({
+									'data-place': groups[0]?.section ? undefined : groups[0]?.id,
+									tabindex: '-1',
+									lang: kit.langOf(title)
+								})
+								.children(title),
+							removed
+								? Badge(h, { variant: 'secondary' }).children('Removed')
+								: kit.badgeOf(h, current, person),
+							isArchived && ArchivedBadge(h),
+							notice !== '' &&
+								h.p
+									.class('flex items-center gap-2 md:ml-auto')
+									.attr('role', 'status')
+									.children(Icon(h, CircleAlertIcon, 'size-4 shrink-0'), notice)
+						),
+						who && whoEdits(h, who, 'page')
 					),
 					isArchived && archivedNote(h, kit, current, person),
 					placesRow(h, groups, lists),

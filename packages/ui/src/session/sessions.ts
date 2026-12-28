@@ -166,6 +166,7 @@ export class Caller extends Context.Service<
 	Caller,
 	{
 		readonly token: Effect.Effect<string>;
+		readonly followStore: Effect.Effect<void>;
 		readonly whileSignedIn: <A, E, R>(call: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
 		readonly followSignedIn: <A, E, R>(changes: Stream.Stream<A, E, R>) => Stream.Stream<A, E, R>;
 	}
@@ -173,7 +174,7 @@ export class Caller extends Context.Service<
 	static readonly layer = (person: string) => {
 		const caller = Layer.effect(
 			Caller,
-			Effect.map(Sessions, ({ state, isEnded }) => {
+			Effect.map(Sessions, ({ state, isEnded, followStore }) => {
 				const signedIn = SubscriptionRef.changes(state).pipe(
 					Stream.filter(({ session, ended }) => session?.person === person && !ended),
 					Stream.runHead,
@@ -195,6 +196,7 @@ export class Caller extends Context.Service<
 					);
 				return {
 					followSignedIn,
+					followStore,
 					token: Effect.flatMap(SubscriptionRef.get(state), ({ session }) =>
 						session?.person === person ? Effect.succeed(session.token) : Effect.never
 					),
