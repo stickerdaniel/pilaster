@@ -208,7 +208,9 @@ The queries take the words `search`, `filters`, `sort`, `take` and `after`, and 
 
 ### What your query answers
 
-Nobody but your query decides which rows a person gets and what stands in them. `sees` and `access` of the aggregate hold for the page of the record and for the menu of a row, and your rows pass them by. Leave a row out that the person may not see, and leave out a field that they may not see. `Admin.LensPage` needs the `id` of a row and takes each other field as optional. A field that is left out is an empty cell.
+Nobody but your query decides which rows a person gets and what stands in them. `sees` and `access` of the aggregate hold for the page of the record and for the menu of a row, and your rows pass them by. Leave a row out that the person may not see, and leave out a field that they may not see. The count and the last page need the same limit as the rows.
+
+`Admin.LensPage` needs the `id` of a row and takes each other field as optional. The `id` of each row is unique in the list. A field that is left out is an empty cell.
 
 This query gives the note of a request to the person who wrote it, and to nobody else. This is `requests.ts`:
 
@@ -235,9 +237,9 @@ export const pageOf = Effect.fn(function* (
 });
 ```
 
-A search or a sort by a field tells about its value too. Offer them for fields that everybody with the rights of the lens may see.
+A search, a filter or a sort by a field tells about its value too. Offer them for fields that everybody with the rights of the lens may see.
 
-`labels` has the name of each record that the row refers to.
+`labels` has the name of each record that the row refers to. Leave out the label of a record that the person may not see, or whose title is hidden from them. The row then shows the `id` of the record.
 
 ### The rights of the queries
 
