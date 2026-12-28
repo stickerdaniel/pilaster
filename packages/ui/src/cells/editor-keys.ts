@@ -1,7 +1,7 @@
 import * as Effect from 'effect/Effect';
 import { Mount, Subscription } from 'effect/ui';
 import type { To } from './cells.ts';
-import { forgetKeys, NOTHING_AHEAD, takeKeys, type Ahead } from './typed-ahead.ts';
+import { forgetKeys, takeKeys } from './typed-ahead.ts';
 
 export interface Pressed {
 	readonly to: To;
@@ -23,13 +23,15 @@ const takesText = (value: HTMLElement | null): value is HTMLInputElement =>
 	value.role !== 'combobox' &&
 	(value.type === 'text' || value.type === 'number');
 
-const typedAheadOf = (value: HTMLElement | null): Ahead => {
+const typeAhead = (value: HTMLElement | null): { readonly to: To | null } => {
 	if (!takesText(value)) {
 		forgetKeys();
-		return NOTHING_AHEAD;
+		return { to: null };
 	}
 	const { text, to } = takeKeys();
-	return { text: value.type === 'number' ? text.replaceAll(/[^\d.+-]/g, '') : text, to };
+	const typed = value.type === 'number' ? text.replaceAll(/[^\d.+-]/g, '') : text;
+	if (typed !== '') document.execCommand('insertText', false, typed);
+	return { to };
 };
 
 const inputIn = (box: Element | null) => box?.querySelector<HTMLInputElement>('input') ?? null;
@@ -39,12 +41,12 @@ export const isUnfinished = (id: string) =>
 
 export const FocusValue = Mount.make('FocusValue', {}, (box: HTMLElement) =>
 	Effect.sync(() => {
-		if (box.querySelector('[aria-expanded=true]')) return typedAheadOf(null);
+		if (box.querySelector('[aria-expanded=true]')) return typeAhead(null);
 		const value = box.querySelector<HTMLElement>(`${VALUE} :is(input, button)`);
 		value?.setAttribute('autofocus', '');
 		value?.focus();
 		if (value instanceof HTMLInputElement) value.select();
-		return typedAheadOf(value);
+		return typeAhead(value);
 	})
 );
 
