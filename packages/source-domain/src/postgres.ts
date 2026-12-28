@@ -229,9 +229,14 @@ const openTable = Effect.fnUntraced(function* (
 
 	const { matching, every, some } = filtersOn(sql, (field) => {
 		const schemaOf = schema.fields[field];
-		return schemaOf
-			? { at: named(`value.${field}`), kind: kindOf(schemaOf) }
-			: { at: sql`NULL::jsonb`, kind: undefined };
+		if (!schemaOf) return { at: sql`NULL::jsonb`, kind: undefined };
+		const kind = kindOf(schemaOf);
+		const isIndexed = kind === 'number' && sorts.includes(field);
+		return {
+			at: named(`value.${field}`),
+			kind,
+			indexed: isIndexed ? named(sortNameOf(schema, field)) : undefined
+		};
 	});
 
 	const textHolds = (name: string, term: string) =>
