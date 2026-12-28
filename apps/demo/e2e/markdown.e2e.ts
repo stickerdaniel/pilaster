@@ -551,6 +551,64 @@ for (const width of [1440, 390])
 		await expect.poll(heightOf).toBe(closed);
 	});
 
+const watchPlaces = async (page: Page, { of, once }: { of: string; once: string }) => {
+	const watched = await page.evaluateHandle(
+		({ of, once }) => {
+			const tops = new Set<number>();
+			const look = () => {
+				requestAnimationFrame(look);
+				if (!document.body.textContent.includes(once)) return;
+				const row = [...document.querySelectorAll('dt')].find((each) => each.textContent === of);
+				if (row) tops.add(row.getBoundingClientRect().top);
+			};
+			look();
+			return tops;
+		},
+		{ of, once }
+	);
+	return () =>
+		watched.evaluate(async (tops) => {
+			for (let frames = 0; frames < 3; frames += 1)
+				await new Promise((drawn) => requestAnimationFrame(drawn));
+			return [...tops];
+		});
+};
+
+for (const width of [1440, 390])
+	test(`a long text stands with its button from the first picture, and nothing below it moves at ${width} px`, async ({
+		page,
+		start
+	}) => {
+		const lines = Array.from({ length: 9 }, (_, at) => `- Line ${at + 1}`).join('\n');
+		const demo = await start(withText('Bring a ladder.'));
+		await page.setViewportSize({ width, height: 900 });
+		await open(page, demo, { path: '/repairs' });
+		const record = page.getByRole('link', { name: target.title, exact: true }).first();
+		await record.click();
+		await expect(page.getByText('Bring a ladder.')).toBeVisible();
+		const changed = await watchPlaces(page, { of: 'Created', once: 'Line 9' });
+		await Effect.runPromise(
+			demo.client.UpdateRepair({ id: target.id, revision: 1, changes: { description: lines } })
+		);
+		await expect(button(page, 'Show all')).toBeVisible();
+		expect(await changed()).toHaveLength(1);
+		await page.goBack();
+		await expect(button(page, 'Show all')).toHaveCount(0);
+		const opened = await watchPlaces(page, { of: 'Created', once: 'Line 9' });
+		await record.click();
+		await expect(button(page, 'Show all')).toBeVisible();
+		expect(await opened()).toHaveLength(1);
+	});
+
+test('a text that a narrower window cuts gets its button', async ({ page, start }) => {
+	const text = 'Bring a ladder and a lamp. '.repeat(18).trim();
+	await open(page, await start(withText(text)), { path: PAGE });
+	await expect(page.getByText(text)).toBeVisible();
+	await expect(button(page, 'Show all')).toHaveCount(0);
+	await page.setViewportSize({ width: 390, height: 900 });
+	await expect(button(page, 'Show all')).toBeVisible();
+});
+
 test('a short text has no link to open it, HTML stays text, and only a safe address is a link', async ({
 	page,
 	start
