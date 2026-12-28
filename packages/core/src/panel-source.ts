@@ -82,9 +82,37 @@ export const OwnRun = Schema.Struct({
 });
 export type OwnRun = typeof OwnRun.Type;
 
+export const SHOWN_FOR = 75;
+
+export type HereWord =
+	| { readonly _tag: 'Reads'; readonly resource: string; readonly id: string }
+	| {
+			readonly _tag: 'Edits';
+			readonly tab: string;
+			readonly resource: string;
+			readonly id: string;
+			readonly hidden: boolean;
+	  }
+	| {
+			readonly _tag: 'Left';
+			readonly tab: string;
+			readonly resource: string;
+			readonly id: string;
+	  };
+
+export const WhoIsHere = Schema.Struct({
+	others: Schema.Array(Schema.String),
+	count: Schema.Int,
+	editsElsewhere: Schema.Boolean
+});
+export type WhoIsHere = typeof WhoIsHere.Type;
+
+export const NOBODY: WhoIsHere = { others: [], count: 0, editsElsewhere: false };
+
 export const Pulse = Schema.Struct({
 	runs: Schema.Array(OwnRun),
-	desk: Schema.NullOr(Schema.Struct({ revision: Schema.String, ...Desk.fields }))
+	desk: Schema.NullOr(Schema.Struct({ revision: Schema.String, ...Desk.fields })),
+	here: Schema.optionalKey(WhoIsHere)
 });
 export type Pulse = typeof Pulse.Type;
 
@@ -216,7 +244,10 @@ export interface PanelSources {
 		person: string,
 		changes: readonly DeskChange[]
 	) => Effect.Effect<void, Failure>;
-	readonly pulse?: (held: { readonly desk: string | null }) => Effect.Effect<Pulse, Failure>;
+	readonly pulse?: (held: {
+		readonly desk: string | null;
+		readonly here?: HereWord;
+	}) => Effect.Effect<Pulse, Failure>;
 }
 
 export class PanelSource extends Context.Service<PanelSource, PanelSources>()('Panel/Source') {}

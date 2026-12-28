@@ -170,15 +170,19 @@ export {
 	ImportAsked,
 	ImportChecked,
 	ImportLeft,
+	NOBODY,
 	PanelSource,
 	SavedView,
 	SearchAnswer,
+	SHOWN_FOR,
 	type ImportRow,
 	type ImportSource,
 	type ImportStart,
 	type PanelSources,
+	type HereWord,
 	type RunSource,
-	OwnRun
+	OwnRun,
+	WhoIsHere
 } from './panel-source.ts';
 export type { ListedIn } from './record.ts';
 export { isDay, isSpan, midnight, narrowingOf } from './filter.ts';

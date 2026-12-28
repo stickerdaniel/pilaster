@@ -291,8 +291,8 @@ test('the page stays when a button moves its row out of sight', async ({ page })
 	await openList(page, 30);
 	const first = button(page, 'Make Workshop 3 the first');
 	await first.focus();
+	await page.waitForFunction(() => scrollY > 500);
 	const scrolled = await page.evaluate(() => scrollY);
-	expect(scrolled).toBeGreaterThan(500);
 	await page.keyboard.press('Enter');
 	await expect.poll(async () => (await names(page))[0]).toBe('Workshop 3');
 	await stands(page);

@@ -17,6 +17,7 @@ export interface AnyPanel {
 	readonly pages: readonly AnyPage[];
 	readonly leftOut: readonly Command[];
 	readonly shape: Shape | 'auto';
+	readonly showsWhoIsHere: boolean;
 }
 
 interface Served {
@@ -126,6 +127,7 @@ export const Panel = <
 		readonly pages?: Ps;
 		readonly leftOut?: readonly L[];
 		readonly shape?: Shape | 'auto';
+		readonly showsWhoIsHere?: boolean;
 	}
 ): PanelClass<Name, Rs, Ps> => {
 	const panel = declare({
@@ -136,7 +138,8 @@ export const Panel = <
 		cards: options.cards ?? [],
 		pages: options.pages ?? ([] as readonly AnyPage[] as Ps),
 		leftOut: options.leftOut ?? [],
-		shape: options.shape ?? 'auto'
+		shape: options.shape ?? 'auto',
+		showsWhoIsHere: options.showsWhoIsHere ?? true
 	});
 	checkPanel(panel, options.serves);
 	return panel;

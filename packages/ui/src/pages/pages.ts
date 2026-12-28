@@ -111,14 +111,14 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 		panel.resources.map((resource) => [resource.resourceName, deskOf(resource)])
 	);
 	const columnsFor = (kept: Kept) => (resource: AnyResource) => {
-		const { resourceName, list, title, schema, lenses } = resource;
+		const { resourceName, list, title, schema, lenses, filters } = resource;
 		const each = [resourceName, ...lenses.map(({ lensId }) => lensId)].map((name) =>
 			columnsIn(kept, name)
 		);
 		const added = Object.keys(schema.fields).filter((id) =>
 			each.some((columns) => columns[id] === true)
 		);
-		const shown = [...list, title, ...lenses.flatMap(({ list }) => list ?? [])];
+		const shown = [...list, title, ...filters, ...lenses.flatMap(({ list }) => list ?? [])];
 		return [...shown, ...added.filter(setup.bound.draws(resource))];
 	};
 	const servicesFor = (id: string, kept: Kept) =>
@@ -136,8 +136,7 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 				loadTrends
 			),
 			choicesFrom(panel.resources),
-			panelQueries(panel.resources),
-			SignOut.layer,
+			SignOut.layer.pipe(Layer.provideMerge(panelQueries(panel.resources))),
 			KeepSidebar.layer,
 			KeepFolded.layer,
 			Keep.layer
@@ -153,7 +152,7 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 		return ownPageOf(setup, page, own);
 	});
 	const App = appOf(
-		{ title, account: (id) => account(person(id)), footer },
+		{ title, account: (id) => account(person(id)), footer, showsWhoIsHere: panel.showsWhoIsHere },
 		anyRoutes,
 		desks,
 		{ boards, Page: dashboardOf(setup, boards) },

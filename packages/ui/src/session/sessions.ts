@@ -55,6 +55,7 @@ export class Sessions extends Context.Service<
 		readonly signIn: (session: Session) => Effect.Effect<void>;
 		readonly signOut: (person: string) => Effect.Effect<void>;
 		readonly followStore: Effect.Effect<void>;
+		readonly isStored: Effect.Effect<boolean>;
 		readonly texts: SignInTexts;
 	}
 >()('ui/Sessions') {
@@ -138,7 +139,11 @@ export class Sessions extends Context.Service<
 								yield* leave;
 							})
 						),
-					followStore: toTheEnd(follow)
+					followStore: toTheEnd(follow),
+					isStored: store.get(STORED).pipe(
+						Effect.map((stored) => stored === known),
+						Effect.orElseSucceed(() => true)
+					)
 				};
 			})
 		);
@@ -167,6 +172,7 @@ export class Caller extends Context.Service<
 	Caller,
 	{
 		readonly token: Effect.Effect<string>;
+		readonly isStored: Effect.Effect<boolean>;
 		readonly whileSignedIn: <A, E, R>(call: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
 		readonly followSignedIn: <A, E, R>(changes: Stream.Stream<A, E, R>) => Stream.Stream<A, E, R>;
 	}
@@ -174,7 +180,7 @@ export class Caller extends Context.Service<
 	static readonly layer = (person: string) => {
 		const caller = Layer.effect(
 			Caller,
-			Effect.map(Sessions, ({ state, isEnded }) => {
+			Effect.map(Sessions, ({ state, isEnded, isStored }) => {
 				const signedIn = SubscriptionRef.changes(state).pipe(
 					Stream.filter(({ session, ended }) => session?.person === person && !ended),
 					Stream.runHead,
@@ -196,6 +202,7 @@ export class Caller extends Context.Service<
 					);
 				return {
 					followSignedIn,
+					isStored,
 					token: Effect.flatMap(SubscriptionRef.get(state), ({ session }) =>
 						session?.person === person ? Effect.succeed(session.token) : Effect.never
 					),

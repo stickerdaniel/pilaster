@@ -483,6 +483,7 @@ test.concurrent(
 				const { ada } = yield* database.serve({ clock, version: 1 });
 				yield* wakeCap(ada, 2);
 				yield* isFinished(ada, 'cup', '60 seconds');
+				yield* eventually(database.places, (places) => places.length === 0, '60 seconds');
 				yield* staysEmpty(database);
 				expect(yield* database.idsIn('Customers.1')).toEqual(['cap']);
 			})

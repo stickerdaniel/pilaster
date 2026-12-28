@@ -182,6 +182,7 @@ const sourcesOver = Effect.fn(function* (
 ) {
 	const caller = Layer.succeed(Caller, {
 		token: Effect.succeed(tokenOf(person, 'cases')),
+		isStored: Effect.succeed(true),
 		whileSignedIn: (call) => call,
 		followSignedIn: (changes) => changes
 	});

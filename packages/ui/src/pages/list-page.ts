@@ -23,7 +23,6 @@ import {
 	askedIn,
 	filterableIn,
 	idsIn,
-	isSpan,
 	listingOf,
 	PAGE_SIZES,
 	PageSize,
@@ -35,11 +34,24 @@ import {
 	type AvailableAlone,
 	type Filtered
 } from '#repo/core/internal';
-import { entriesIn, narrowedText } from '#repo/fields/internal';
+import { entriesIn } from '#repo/fields/internal';
 import { changesAfter } from '../action/changes.ts';
 import { ON_A_PHONE, TypedCells } from '../cells/cells.ts';
 import { AnyAct, editorsIn, isEditedInList, KeptEdits, pencilsIn } from '../cells/late-list.ts';
-import { FocusIfLost, FocusInPlaceIfLost } from '../focus.ts';
+import {
+	CLOSED,
+	FILTER_KEY,
+	entriesOf,
+	filterBar,
+	FilterOpener,
+	FilterState,
+	latePopup,
+	needsButton,
+	openedBy,
+	openerId
+} from '../filters/filter-bar.ts';
+import { nameKey } from '../filters/filter-words.ts';
+import { Focus, FocusIfLost, FocusInPlaceIfLost } from '../focus.ts';
 import { ReadServed, RefreshRows } from '../resource/panel-queries.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 import {
@@ -74,6 +86,7 @@ import {
 	withTrends,
 	type Kit
 } from './kit.ts';
+import { popupFallback } from './fallbacks.ts';
 import { emptyLens, listIntro } from './list-intro.ts';
 import { BLOCKED, COLUMNS_POPUP, itemOf, linkItemOf, message, noticeOn } from './parts.ts';
 import { Choice, columnsIn, columnsOf, Kept, pageSizeOf } from './person-store.ts';
@@ -125,9 +138,10 @@ const ListMessage = UiSchema.TaggedEnum({
 	Typed: { text: Schema.String },
 	PausedTyping: { text: Schema.String },
 	PickedSide: { side: Side },
-	PickedFilter: Limit.fields,
 	PickedLimit: Limit.fields,
-	ClearedFilters: {},
+	MovedFilter: { state: FilterState },
+	ChangedFilter: Limit.fields,
+	ClearedFilters: { fields: Schema.Array(Schema.String), to: Schema.String },
 	PickedSort: { sort: Schema.String },
 	PickedPageSize: { size: Schema.Number },
 	OpenedColumns: { open: Schema.Boolean },
@@ -152,11 +166,7 @@ const ListMessage = UiSchema.TaggedEnum({
 
 const Acted = Schema.Struct({ id: Schema.String, row: Schema.Int, landed: Schema.Boolean });
 
-const WIDE = 'max-w-full min-w-48';
 const ONLY = 'only ';
-
-const chosenIn = (resource: AnyResource, address: Address<AnyResource>) =>
-	Object.entries(askedIn(resource, address));
 
 const isAsked = ({ field, values }: typeof Limit.Type, address: object) =>
 	JSON.stringify(valuesOf(address)[field] ?? []) === JSON.stringify(values);
@@ -175,6 +185,8 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 	const ColumnsPopup = Component.lazy('Columns', () =>
 		import('./columns.ts').then(({ columnsPopupOf }) => columnsPopupOf(kit))
 	);
+
+	const FilterPopup = latePopup(kit);
 
 	type PageResult = Query.Result<typeof queries.ReadPage>;
 
@@ -244,16 +256,26 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		});
 	};
 
-	const referencesIn = (props: RowsProps) => {
-		const { filters } = kit.seenBy(props.person);
-		return chosenIn(resource, addressOf(props)).filter(
-			([field]) => !filters.includes(field) && field !== props.within?.through
-		);
+	const isOpenIn = (props: RowsProps) => {
+		const { person, within } = props;
+		const [isHidden, sided] = [kit.mayHide(person), isSided(person)];
+		return (field: string) =>
+			field !== within?.through && !(sided && field === ARCHIVED) && !isHidden(field);
 	};
 
+	const chosenIn = (props: RowsProps) =>
+		Struct.pick(
+			askedIn(resource, addressOf(props)),
+			filterableIn(resource).filter(isOpenIn(props))
+		);
+
+	const filtersIn = (props: RowsProps) => kit.seenBy(props.person).filters.filter(isOpenIn(props));
+
 	const namedIn = (props: RowsProps) =>
-		referencesIn(props).flatMap(([field, values]) =>
-			values.flatMap((value) => (value === null ? [] : [{ field, value }]))
+		Object.entries(chosenIn(props)).flatMap(([field, values]) =>
+			kit.field(field).relation
+				? values.flatMap((value) => (value === null ? [] : [{ field, value }]))
+				: []
 		);
 
 	const namesIn = (props: RowsProps) => {
@@ -373,11 +395,11 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 	const narrowingsOn = ({ record, labels, withheld }: TableRow, props: RowsProps) => {
 		const { person, within } = props;
 		const held = valuesOf(record);
-		const chosen = new Map(referencesIn(props));
+		const chosen = chosenIn(props);
 		const found = narrowableFor(person, within?.through).flatMap((field) => {
 			const label = labelsOf({ labels })[field];
 			if (!label || kit.isHidden(field, person, held, withheld)) return [];
-			const values = chosen.get(field);
+			const values = chosen[field];
 			const isChosen = (id: unknown) => values?.length === 1 && values[0] === id;
 			const each =
 				kit.field(field).kind === 'relations'
@@ -533,6 +555,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			acted: Schema.NullOr(Acted),
 			limit: Schema.NullOr(Limit),
 			columns: Schema.NullOr(Schema.Boolean),
+			filter: FilterState,
 			selection: Selection,
 			edits: KeptEdits,
 			phone: Schema.Boolean
@@ -595,6 +618,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			acted: null,
 			limit: null,
 			columns: null,
+			filter: CLOSED,
 			selection: { ...NOTHING, under: underOf(props) },
 			edits: null,
 			phone: false
@@ -621,8 +645,10 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 					}),
 					{ history }
 				).pipe(Command.asNoop);
-			const filterBy = ({ field, values }: typeof Limit.Type) =>
-				patch({ [field]: values.length > 0 ? values : undefined });
+			const filterBy = (
+				{ field, values }: typeof Limit.Type,
+				history: 'push' | 'replace' = 'push'
+			) => patch({ [field]: values.length > 0 ? values : undefined }, history);
 			const focusBox = FocusIfLost.make({ ref: PageBox.at(listOf($.props)) }).pipe(Command.asNoop);
 			return ListMessage.match(message, {
 				ReadFirst: () => $.evolve({ isRead: () => true }),
@@ -632,18 +658,19 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						patch({ search: text }, addressOf($.props).search === '' ? 'push' : 'replace')
 					),
 				PickedSide: ({ side }) => $.run(patch(searchOf(side))),
-				PickedFilter: (filter) => $.run(filterBy(filter)),
 				PickedLimit: (limit) => $.evolve({ limit: () => limit }).run(filterBy(limit)),
-				ClearedFilters: () =>
-					$.run(
-						patch(
-							Object.fromEntries(
-								filterableIn(resource)
-									.filter((field) => field !== ARCHIVED || !isSided($.props.person))
-									.map((field) => [field, undefined])
-							)
-						)
+				MovedFilter: ({ state }) => $.evolve({ filter: () => state }),
+				ChangedFilter: (narrowing) =>
+					$.evolve({ filter: (state) => ({ ...state, changed: true }) }).run(
+						filterBy(narrowing, $.model.filter.open && $.model.filter.changed ? 'replace' : 'push')
 					),
+				ClearedFilters: ({ fields, to }) =>
+					$.evolve({
+						limit: () => ({ field: fields[0] ?? '', values: [] }),
+						filter: (state) => ({ ...state, open: false })
+					})
+						.run(patch(Object.fromEntries(fields.map((field) => [field, undefined]))))
+						.run(Focus.make({ ref: FilterOpener.at(to) }).pipe(Command.asNoop)),
 				PickedSort: ({ sort }) =>
 					$.run(patch({ sort: sort === startIn($.props) ? undefined : sort })),
 				PickedPageSize: ({ size: choice }) =>
@@ -722,12 +749,26 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				}
 			});
 		},
-		subscriptions: ({ model: { isRead, typing, acted, limit, selection }, props, queries }) => {
+		subscriptions: ({
+			model: { isRead, typing, acted, limit, filter, selection },
+			props,
+			queries
+		}) => {
 			const { saved } = props;
 			const position = positionIn(props);
 			const page = Option.getOrUndefined(AsyncResult.value(pageAfter(queries.page, saved)));
 			const next = selects(props.person) ? followedIn(selection, props, queries) : selection;
 			return [
+				!props.within &&
+					needsButton(entriesOf(kit, filtersIn(props))) &&
+					HtmlSubscription.shortcuts(
+						[FILTER_KEY, FILTER_KEY.toLowerCase()].map((key) => ({
+							key,
+							message: ListMessage.MovedFilter({
+								state: openedBy(filter, null, openerId('', null), chosenIn(props))
+							})
+						}))
+					),
 				!isRead &&
 					!AsyncResult.isInitial(queries.page) &&
 					Subscription.make('read', null, () => Stream.succeed(ListMessage.ReadFirst())),
@@ -761,7 +802,8 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			props.within
 				? []
 				: [Head.title(sideIn(props) === 'archived' ? archivedTitle(kit) : kit.title)],
-		view: (h, { typing, columns, selection: kept, edits, phone }) => {
+		view: (h, model) => {
+			const { typing, columns, selection: kept, edits, phone } = model;
 			const { person, saved, available, within } = h.props;
 			const address = addressOf(h.props);
 			const refusal = refusalIn(h.queries.page);
@@ -774,41 +816,25 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			const listing = listingOf(seen, address);
 			const { search, sort } = listing;
 			const side = sideIn(h.props);
-			const isOpen = (field: string) =>
-				field !== within?.through && (side === undefined || field !== ARCHIVED);
-			const chosen = new Map(chosenIn(seen, address).filter(([field]) => isOpen(field)));
+			const chosen = chosenIn(h.props);
+			const filters = filtersIn(h.props);
 			const create = available && kit.createOffer(available);
 			const alone = available ? kit.aloneOffers(available) : [];
-			const named = namedIn(h.props);
-			const nameOf = (field: string, value: unknown) => {
-				if (value === null) return 'none';
-				const at = named.findIndex((each) => each.field === field && each.value === value);
-				const result = h.queries.named[at]?.result;
-				const page = result && Option.getOrUndefined(AsyncResult.value(result));
-				const [row] = page?.entries ?? [];
-				const label = row && labelsOf(row)[field];
-				return page ? kit.field(field).text({ value: value as never, label }) : '';
-			};
-			const references = referencesIn(h.props).map(([field, values]) => ({
-				field,
-				several: values.length > 1,
-				name: `${kit.field(field).title}: ${values.map((value) => nameOf(field, value)).join(', ')}`
-			}));
-			const drawn = seen.filters.filter(isOpen).flatMap((field) => {
-				const filter = kit.filter(field);
-				const values = chosen.get(field) ?? [];
-				return filter && !values.some(isSpan) ? [{ field, filter, values }] : [];
-			});
-			const limits = [
-				...(side === null ? [{ field: ARCHIVED, several: true, name: 'Active and archived' }] : []),
-				...references,
-				...seen.filters.filter(isOpen).flatMap((field) => {
-					const values = chosen.get(field);
-					return values && !drawn.some((each) => each.field === field)
-						? [{ field, several: true, name: narrowedText(kit.field(field), values) }]
-						: [];
+			const names = Object.fromEntries(
+				namedIn(h.props).map(({ field, value }, index) => {
+					const result = h.queries.named[index]?.result;
+					const page = result && Option.getOrUndefined(AsyncResult.value(result));
+					const [entry] = (page?.entries ?? [])
+						.flatMap((row) =>
+							entriesIn({
+								value: valuesOf(row.record)[field] as string,
+								label: labelsOf(row)[field] ?? ''
+							})
+						)
+						.filter(({ id }) => id === value);
+					return [nameKey(field, value), entry?.name ?? (page ? String(value) : '')];
 				})
-			];
+			);
 			const searches = side ? `${side} ${noun.other}` : noun.other;
 			const unfound = side === 'archived' ? searches : noun.other;
 			const sides =
@@ -960,13 +986,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 										Chose: ({ choice }) => ListMessage.ChoseColumns({ choice }),
 										Closed: () => ListMessage.OpenedColumns({ open: false })
 									},
-									fallback: ({ _tag }) =>
-										_tag === 'Failure'
-											? h.p
-													.class('text-sm')
-													.attr('role', 'alert')
-													.children('The columns did not arrive. Reload the page to try again.')
-											: h.el('template')
+									fallback: ({ _tag }) => popupFallback(h, 'The columns', _tag === 'Failure')
 								})
 						]),
 				mayCreate &&
@@ -983,7 +1003,9 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			];
 			return h.div
 				.class(
-					within ? 'contents' : 'flex flex-col gap-6 px-4 py-4 md:py-6 lg:px-6 xl:px-8 2xl:px-16'
+					within
+						? 'contents'
+						: 'flex flex-col gap-6 px-4 py-4 md:max-h-[max(100%,33rem)] md:py-6 lg:px-6 xl:px-8 2xl:px-16'
 				)
 				.children(
 					within
@@ -1028,44 +1050,35 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						expectedTotal: countIn(h.queries.expectedTotal),
 						lastCursor: AsyncResult.value(h.queries.lastPage),
 						filters:
-							(drawn.length > 0 || limits.length > 0) &&
-							h.div.class('flex flex-wrap items-center gap-2').children(
-								drawn.map(({ field, filter, values }) =>
-									h.div
-										.key(field)
-										.class(values.length > 1 ? WIDE : 'w-32.5')
-										.children(
-											filter.filter(h, {
-												values: values as never,
-												onPick: (values) => ListMessage.PickedFilter({ field, values })
-											})
-										)
-								),
-								limits.map(({ field, several, name }) =>
+							(filters.length > 0 || Object.keys(chosen).length > 0 || side === null) &&
+							filterBar(h, {
+								kit,
+								list: listOf(h.props),
+								fields: filters,
+								chosen,
+								names,
+								state: model.filter,
+								shortcut: !within,
+								total: known,
+								others:
+									side === null &&
 									Button(h, {
 										variant: 'outline',
 										size: 'default',
-										class: `${several ? WIDE : 'w-48'} justify-between font-normal`,
-										onPress: ListMessage.PickedLimit({ field, values: [] })
+										class: 'font-normal max-md:h-10',
+										onPress: ListMessage.PickedLimit({ field: ARCHIVED, values: [] })
 									})
-										.key(`only ${field}`)
-										.attrs({ title: name, 'aria-label': `Remove the filter ${name}` })
-										.children(
-											h.span.class('min-w-0 truncate').children(name),
-											Icon(h, XIcon, 'text-muted-foreground')
-										)
-								),
-								chosen.size > 0 &&
-									Button(h, {
-										variant: 'ghost',
-										size: 'sm',
-										class: 'px-2',
-										onPress: ListMessage.ClearedFilters()
-									}).children(Icon(h, XIcon), 'Clear')
-							),
+										.key('sides')
+										.attr('aria-label', 'Remove the filter Active and archived')
+										.children('Active and archived', Icon(h, XIcon, 'text-muted-foreground')),
+								Popup: FilterPopup,
+								onState: (state) => ListMessage.MovedFilter({ state }),
+								onChange: (field, values) => ListMessage.ChangedFilter({ field, values }),
+								onRemove: (fields, to) => ListMessage.ClearedFilters({ fields, to })
+							}),
 						searches,
 						empty: emptyLens(h, kit, unfound) ?? `No ${unfound}.`,
-						narrowed: search !== '' || chosen.size > 0,
+						narrowed: search !== '' || Object.keys(chosen).length > 0,
 						notice: noticeOn('The list', h.queries.page, saved),
 						failure:
 							refusal &&

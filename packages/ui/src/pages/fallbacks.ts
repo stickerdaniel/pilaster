@@ -16,6 +16,14 @@ const notArrived = <Msg>(h: Html.H<Msg>, what: string) =>
 				.children('Load it again')
 		);
 
+export const popupFallback = <Msg>(h: Html.H<Msg>, what: string, hasFailed: boolean) =>
+	hasFailed
+		? h.p
+				.class('text-sm')
+				.attr('role', 'alert')
+				.children(`${what} did not arrive. Reload the page to try again.`)
+		: h.el('template');
+
 export const pageNotArrived = <Msg>(h: Html.H<Msg>) =>
 	notArrived(h, 'This page').class('text-muted-foreground');
 
