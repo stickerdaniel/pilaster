@@ -321,7 +321,8 @@ test('an action without a question waits for the record that a row names now', (
 test('ticked rows offer each action on many records, also the way back from the archive', () =>
 	run(
 		Effect.gen(function* () {
-			const { session } = yield* openMoves(() => [moveOf('m-1', 'oak'), moveOf('m-2', 'elm')]);
+			const moves = [moveOf('m-1', 'oak'), moveOf('m-2', 'elm'), moveOf('m-3', 'oak')];
+			const { session } = yield* openMoves(() => moves);
 			yield* session.click(HtmlLocator.role('checkbox', { name: 'Select this page' }));
 			yield* session.answered;
 			yield* session.click(button('Actions for 2 selected boxes'));
