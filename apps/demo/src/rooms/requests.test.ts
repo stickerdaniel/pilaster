@@ -187,6 +187,35 @@ test('the menu of a row reads the room when it opens, and an action runs on the 
 		})
 	));
 
+test('a request that moves to another room closes the actions until the new room arrives', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client } = yield* startDemo({ ...three, bookings: requestsOf(1, () => oak.id) });
+			const session = yield* open(url);
+			yield* press(session, button(`Actions for ${oak.name}`));
+			expect(openItems(session)).toContain('Close room');
+			yield* press(session, button(`Actions for ${oak.name}`));
+			yield* client.ChangeBooking({
+				bookingId: 'r0000',
+				roomId: oak.id,
+				revision: 1,
+				changes: { roomId: elm.id }
+			});
+			yield* session.hold(['RoomDetails']);
+			yield* session.setVisible(false);
+			yield* session.setVisible(true);
+			yield* session.progressed;
+			yield* session.click(button(`Actions for ${elm.name}`));
+			yield* session.progressed;
+			expect(itemsOf(session)).toContain('Close room');
+			expect(openItems(session)).toHaveLength(1);
+			yield* session.answered;
+			yield* press(session, item('Close room'));
+			yield* press(session, Locator.inside(surface, button('Close room')));
+			expect(session.inputs('CloseRoom')).toMatchObject([{ roomId: elm.id }]);
+		})
+	));
+
 test('an action on a room reads the requests again', () =>
 	run(
 		Effect.gen(function* () {

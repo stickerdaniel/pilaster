@@ -46,7 +46,8 @@ export const recordMenuOf = (kit: Kit) => {
 		queries: {
 			found: {
 				query: ReadRecord,
-				args: ({ model, props }) => (model.asked ? { id: props.id } : undefined)
+				args: ({ model, props }) => (model.asked ? { id: props.id } : undefined),
+				dropPrevious: true
 			}
 		}
 	}).make({
