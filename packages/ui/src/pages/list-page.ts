@@ -35,7 +35,7 @@ import {
 import { entriesIn, narrowedText } from '#repo/fields/internal';
 import { changesAfter } from '../action/changes.ts';
 import { FocusIfLost, FocusInPlaceIfLost } from '../focus.ts';
-import { ReadServed } from '../resource/panel-queries.ts';
+import { ReadServed, RefreshRows } from '../resource/panel-queries.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 import {
 	FIRST_PAGE,
@@ -49,9 +49,19 @@ import {
 	type Page,
 	type Sort
 } from '../table/paged-table.ts';
-import { alwaysIn, AnyRow, isOther, labelsOf, PageEvents, valuesOf, type Kit } from './kit.ts';
+import {
+	alwaysIn,
+	AnyRow,
+	isOther,
+	labelsOf,
+	PageEvents,
+	valuesOf,
+	withTrends,
+	type Kit
+} from './kit.ts';
 import { BLOCKED, COLUMNS_POPUP, HEADING, itemOf, linkItemOf, message, noticeOn } from './parts.ts';
 import { Choice, columnsIn, columnsOf, Kept, pageSizeOf } from './person-store.ts';
+import { rowTrendColumn, rowTrendQueries, type Results } from './row-trends.ts';
 import { partAs, partOf, prefixOf, RouteValue, type AnyRoutes } from './routes.ts';
 import { applySaved, SavedChange } from './saved.ts';
 import {
@@ -116,6 +126,7 @@ const ListMessage = UiSchema.TaggedEnum({
 	FollowedRows: {},
 	PickedForMany: { action: Schema.String },
 	ClickedNew: {},
+	AskedAgain: { resource: Schema.String },
 	Landed: {}
 });
 
@@ -228,27 +239,40 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			: (entries?.[acted.row] ?? entries?.at(-1));
 	};
 
-	const startFor = (person: string, through = '') =>
+	const fieldsFor = (person: string, through = '') =>
 		kit.seenBy(person).list.filter((id) => id !== through);
 
-	const shownIn = ({ person, kept, within }: RowsProps) => {
+	const startFor = (person: string, through?: string) =>
+		withTrends(fieldsFor(person, through), kit.trendsFor(person));
+
+	const trendsIn = ({ person, kept }: RowsProps) => {
 		const columns = columnsIn(kept, resourceName);
-		const start = startFor(person, within?.through);
+		return kit.trendsFor(person).filter(({ id }) => columns[id] !== false);
+	};
+
+	const shownIn = (props: RowsProps) => {
+		const { person, kept, within } = props;
+		const columns = columnsIn(kept, resourceName);
+		const start = fieldsFor(person, within?.through);
 		const always = alwaysIn(kit, start);
-		return [
+		const fields = [
 			...start.filter((id) => id === always || columns[id] !== false),
 			...Object.keys(resource.schema.fields).filter(
 				(id) => columns[id] === true && isOther(kit, person, start)(id)
 			)
 		];
+		return withTrends(fields, trendsIn(props));
 	};
 
 	const columnsFor = (
 		person: string,
-		shown: readonly string[]
+		shown: readonly string[],
+		results: Results = {}
 	): ReadonlyArray<Column<TableRow, string>> => {
 		const { sorts } = kit.seenBy(person);
-		return shown.map((id, index) => {
+		return shown.map((id, index): Column<TableRow, string> => {
+			const trend = kit.trends.find((trend) => trend.id === id);
+			if (trend) return rowTrendColumn(trend, results[id]);
 			const { title, width, skeleton, cell } = kit.field(id);
 			const own = kit.cells[id];
 			return {
@@ -386,6 +410,10 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		}
 	}).make({ init: () => null, update: {}, view: (h) => h.el('template') });
 
+	const trendQueries = rowTrendQueries(kit.trends, trendsIn, ({ entries }: Page<AnyRow>) =>
+		entries.map(({ record }) => record.id)
+	) as unknown as Record<never, never>;
+
 	const ListPage = Html.component({
 		name: `${resourceName}List`,
 		props: RowsProps,
@@ -434,7 +462,8 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				args: ({ props }) =>
 					kit.mayOpen(props.person, 'list') ? { listing: listingIn(props) } : undefined,
 				dropPrevious: true
-			}
+			},
+			...trendQueries
 		}
 	}).make({
 		init: ({ props }) => ({
@@ -529,6 +558,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 					return $.emit(PageEvents.Asked({ action, row: null, many }));
 				},
 				ClickedNew: () => $.emit(PageEvents.OpenedForm({ id: null })),
+				AskedAgain: ({ resource }) => $.run(RefreshRows.make({ resource }).pipe(Command.asNoop)),
 				Landed: () => {
 					const next = rowAfter($.model.acted, $.queries.page, $.props.saved);
 					return $.evolve({
@@ -786,7 +816,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 					PagedTable(h, {
 						within: within !== undefined,
 						noun,
-						columns: columnsFor(person, shown),
+						columns: columnsFor(person, shown, h.queries as object as Results),
 						start: columnsFor(person, startFor(person, within?.through)),
 						page: refusal ? failed : pageAfter(h.queries.page, saved),
 						position: positionIn(h.props),
@@ -891,6 +921,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 									})
 								);
 							}),
+						onAgain: (resource) => ListMessage.AskedAgain({ resource }),
 						onSearch: (text) => ListMessage.Typed({ text }),
 						onSort: (sort) => ListMessage.PickedSort({ sort }),
 						onPageSize: (size) => ListMessage.PickedPageSize({ size }),

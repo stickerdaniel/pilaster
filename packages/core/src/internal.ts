@@ -147,7 +147,7 @@ export {
 } from './reference-list.ts';
 export { keyHashOf } from './key.ts';
 export { hasRecordLinks, linksOf, linksOn, type Target } from './link.ts';
-export { askedBy, countedBy, isFigure, mayCount } from './metric.ts';
+export { askedBy, countedBy, countedForEach, isFigure, mayCount } from './metric.ts';
 export {
 	Chosen,
 	Desk,

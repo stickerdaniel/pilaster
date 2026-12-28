@@ -36,6 +36,7 @@ export interface Column<Row, Field extends string> {
 	readonly title: string;
 	readonly width: number;
 	readonly sort?: Field;
+	readonly again?: string;
 	readonly skeleton: <Msg>(h: Html.H<Msg>, share: string) => View.Content<Msg>;
 	readonly cell: <Msg>(h: Html.H<Msg>, row: Row, now: number) => View.Content<Msg>;
 }
@@ -127,6 +128,7 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 		readonly toolbar: View.Children<Msg, never>;
 		readonly actions: false | ((row: Row, index: number) => View.Children<Msg, never>[number]);
 		readonly selecting: Selecting<Msg, Row> | undefined;
+		readonly onAgain: (resource: string) => Msg;
 		readonly onSearch: (text: string) => Msg;
 		readonly onSort: (sort: Sort<Field>) => Msg;
 		readonly onPageSize: (size: number) => Msg;
@@ -176,7 +178,24 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 				width: widths[index],
 				minWidth: `${column.width}px`
 			});
-		const { sort } = column;
+		const { sort, again } = column;
+		if (again !== undefined)
+			return head.children(
+				h.span.class('sr-only').children(column.title),
+				h.div
+					.class('flex items-center gap-1.5 text-destructive-text')
+					.attrs({ role: 'status', title: column.title })
+					.children(
+						Icon(h, CircleAlertIcon, 'size-4 shrink-0'),
+						'Did not arrive',
+						Button(h, {
+							variant: 'ghost',
+							size: 'sm',
+							class: 'px-2 text-foreground',
+							onPress: options.onAgain(again)
+						}).children('Try again')
+					)
+			);
 		if (!sort) return head.children(column.title);
 		const direction =
 			options.sort === `${sort}.asc`

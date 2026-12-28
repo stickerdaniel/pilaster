@@ -62,6 +62,11 @@ export interface Measure {
 	readonly as: 'sum' | 'average';
 }
 
+export interface InRow extends Amount {
+	readonly id: string;
+	readonly step: number;
+}
+
 export interface Steps {
 	readonly by: string;
 	readonly starts: readonly number[];
@@ -103,6 +108,12 @@ export interface Table<Row> {
 		field?: string,
 		steps?: Steps
 	) => Effect.Effect<readonly Amount[]>;
+	readonly amountsInRows: (
+		selection: Selection<Row>,
+		through: string,
+		steps: Steps,
+		field?: string
+	) => Effect.Effect<readonly InRow[]>;
 	readonly words: (
 		selection: Selection<Row>,
 		field: keyof Row & string
@@ -220,6 +231,11 @@ export const bySize = (measure?: Measure) => (a: Group, b: Group) => {
 	return a.value < b.value ? -1 : 1;
 };
 
+const stepIn = (row: AnyRow, { by, starts }: Steps) => {
+	const at = Number(cellOf(row, by));
+	return starts.findLastIndex((start) => start <= at);
+};
+
 const memoryTable = <Row extends AnyRow>({ fields }: RecordSchema): Table<Row> => {
 	const kept = new Map<string, { row: Row | null; readonly seen: Map<string, number> }>();
 	const rowsIn = ({ where, search, contains }: Selection<Row>) =>
@@ -268,13 +284,20 @@ const memoryTable = <Row extends AnyRow>({ fields }: RecordSchema): Table<Row> =
 			Effect.sync(() => {
 				const rows = rowsIn(selection);
 				if (!steps) return [amountOf(rows, field)];
-				const { by, starts } = steps;
-				const inStep = Map.groupBy(rows, (row) => {
-					const at = Number(cellOf(row, by));
-					return starts.findLastIndex((start) => start <= at);
-				});
-				return starts.map((_, step) => amountOf(inStep.get(step) ?? [], field));
+				const inStep = Map.groupBy(rows, (row) => stepIn(row, steps));
+				return steps.starts.map((_, step) => amountOf(inStep.get(step) ?? [], field));
 			}),
+		amountsInRows: (selection, through, steps, field) =>
+			Effect.sync(() =>
+				Array.from(
+					Map.groupBy(rowsIn(selection), (row) => String(cellOf(row, through))),
+					([id, among]) =>
+						Array.from(
+							Map.groupBy(among, (row) => stepIn(row, steps)),
+							([step, rows]) => ({ id, step, ...amountOf(rows, field) })
+						)
+				).flat()
+			),
 		words: (selection, field) =>
 			Effect.sync(() => [...new Set(rowsIn(selection).flatMap((row) => wordsIn(row, field)))]),
 		all: (selection) => Effect.sync(() => rowsIn(selection).sort(byId))

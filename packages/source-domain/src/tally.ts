@@ -1,9 +1,10 @@
 import * as Effect from 'effect/Effect';
-import type { Figure } from '#repo/core/internal';
+import { lengthOf, type Figure, type ForEach, type TallyWithEach } from '#repo/core/internal';
 import type { TrendSteps } from './steps.ts';
 import {
 	amountIn,
 	exact,
+	NOTHING,
 	type Amount,
 	type Measure,
 	type Selection,
@@ -87,3 +88,50 @@ export const tallyOf = Effect.fn(function* <Row>(
 	};
 	return { ...counted, figure };
 });
+
+const DAY = 86_400_000;
+const WEEK = lengthOf('last 7 days');
+const DAYS = Array.from({ length: WEEK / DAY }, (_, day) => day * DAY);
+
+export const eachOf = <Row>(
+	table: Pick<Table<Row>, 'amountsInRows'>,
+	{
+		selection,
+		each: { through, by, ids },
+		sum: field,
+		now
+	}: {
+		readonly selection: Selection<Row>;
+		readonly each: ForEach;
+		readonly sum?: (keyof Row & string) | undefined;
+		readonly now: number;
+	}
+) => {
+	const measure = measureIn({ sum: field });
+	const where = {
+		AND: [selection.where, { [through]: { in: ids } }]
+	} as unknown as Selection<Row>['where'];
+	const steps = { by, starts: DAYS.map((day) => now - WEEK + day) };
+	return Effect.map(
+		table.amountsInRows({ ...selection, where }, through, steps, field),
+		(found): TallyWithEach & { readonly parts: readonly [] } => {
+			const rows = Map.groupBy(found, ({ id }) => id);
+			const amountsOf = (id: string) =>
+				DAYS.map((_, day) => rows.get(id)?.find(({ step }) => step === day) ?? NOTHING);
+			return {
+				count: together(found).count,
+				before: null,
+				parts: [],
+				each: ids.map((id) => {
+					const amounts = amountsOf(id);
+					const { sum, count } = together(amounts);
+					return {
+						id,
+						now: measure ? sum : count,
+						steps: amounts.map((amount) => (measure ? amount.sum : amount.count))
+					};
+				})
+			};
+		}
+	);
+};

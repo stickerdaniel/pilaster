@@ -40,6 +40,7 @@ import {
 import type { AnyBoundField, bindFields, FieldTypes } from '#repo/fields/internal';
 import { queriesOf } from '../resource/resource-queries.ts';
 import { Choice } from './person-store.ts';
+import type { RowTrend } from './row-trends.ts';
 import { dashboardTo, pathOf, routeTo, type AnyRoutes } from './routes.ts';
 import { Many } from './selection.ts';
 
@@ -273,6 +274,18 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		return Object.fromEntries(eachText(inputs).map((field) => [field.id, field]));
 	});
 
+	const trends = panel.cards
+		.filter(({ inRowsOf }) => inRowsOf === resource)
+		.flatMap(({ through, metrics }) =>
+			metrics.map((metric): RowTrend => ({
+				id: `card ${metric.metricName}`,
+				title: `${metric.title}, last 7 days`,
+				metric,
+				through,
+				measured: metric.sum === undefined ? undefined : bound.field(metric.of, metric.sum)
+			}))
+		);
+
 	const manyFor = (person: string) =>
 		entry.mayOpen(person, 'list') ? onMany.filter(({ right }) => holds(person)(right)) : [];
 
@@ -347,6 +360,13 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			Stream.fromEffect(Effect.delay(queries.Follow, '500 millis')).pipe(
 				Stream.flatMap(({ record }) => record(id))
 			),
+		trends,
+		trendsFor: (person: string) =>
+			trends.filter(
+				({ metric, through }) =>
+					mayCount(metric, personOf(person), holds(person)) &&
+					!mayHide(metric.of, personOf(person))(through)
+			),
 		manyFor,
 		manyUnder: (person: string, filters: Values) => {
 			const { archived = archive ? [false] : [false, true] } = filters;
@@ -380,6 +400,9 @@ export type Kit = ReturnType<typeof kitOf>;
 
 export const alwaysIn = ({ resource: { title } }: Kit, start: readonly string[]) =>
 	start.includes(title) ? title : start[0];
+
+export const withTrends = (fields: readonly string[], trends: readonly RowTrend[]) =>
+	fields.toSpliced(1, 0, ...trends.map(({ id }) => id));
 
 export const isOther = (kit: Kit, person: string, start: readonly string[]) => (id: string) =>
 	!start.includes(id) && kit.mayShow(person)(id) && kit.draws(id);

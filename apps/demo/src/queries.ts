@@ -1,7 +1,15 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
-import { Available, filterOf, HistoryEntry, PageSize, TallyWithFigure, Trend } from '#repo/core';
+import {
+	Available,
+	filterOf,
+	ForEach,
+	HistoryEntry,
+	PageSize,
+	TallyWithEach,
+	Trend
+} from '#repo/core';
 import { CursorRefused } from '#repo/source-domain';
 import { ActingPerson, MayListBookings } from './acting.ts';
 import { Booking, BookingDetail, NotStarted } from './booking.ts';
@@ -70,9 +78,10 @@ export class BookingTally extends Domain.Query('BookingTally', {
 	input: {
 		...filter,
 		by: Schema.NullOr(Schema.Literals(['status', 'roomId', 'personId', 'teamId'])),
-		trend: Schema.optionalKey(Trend)
+		trend: Schema.optionalKey(Trend),
+		each: Schema.optionalKey(ForEach)
 	},
-	success: TallyWithFigure,
+	success: TallyWithEach,
 	waitsFor: [BookingIndex, DirectoryIndex]
 }) {}
 

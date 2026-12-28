@@ -19,6 +19,7 @@ const quiet = byName.find(({ icom }) => !icom) as (typeof byName)[number];
 const ringing = byName.find(({ icom }) => icom) as (typeof byName)[number];
 const locationOf = ({ locationId }: (typeof byName)[number]) =>
 	set.locations.find(({ id }) => id === locationId)?.name;
+const NOTHING_HELD = '0 bookings in 7 days, day by day: 0, 0, 0, 0, 0, 0, 0';
 const WEBSITE = 'Room on the website (opens in a new tab)';
 const pageOf = ({ id }: { readonly id: string }) => `/rooms/${id}`;
 
@@ -59,6 +60,7 @@ test('one definition and one source give a list with search, filters, sorts and 
 			expect(headers(session)).toEqual([
 				'',
 				'Name',
+				'Bookings held, last 7 days',
 				'Capacity',
 				'Intercom',
 				'Coins per hour',
@@ -114,7 +116,7 @@ test('a room is created, changed and closed, and page, list and history follow',
 			yield* session.expect(surface).toBeAbsent();
 			yield* session.expect(shown('Attic created')).toExist();
 			expect(rowOf(session, 'Attic')).toBe(
-				`Attic2No-Meeting room1 dOpenCalendar linkClose roomEdit${WEBSITE}`
+				`Attic${NOTHING_HELD}2No-Meeting room1 dOpenCalendar linkClose roomEdit${WEBSITE}`
 			);
 
 			const id = session.root
@@ -143,7 +145,7 @@ test('a room is created, changed and closed, and page, list and history follow',
 			yield* session.follow('/rooms');
 			yield* session.answered;
 			expect(rowOf(session, 'Attic')).toBe(
-				`Attic2No7Meeting room1 dClosedCalendar linkEdit${WEBSITE}`
+				`Attic${NOTHING_HELD}2No7Meeting room1 dClosedCalendar linkEdit${WEBSITE}`
 			);
 		})
 	));
@@ -304,6 +306,7 @@ test('a hidden field has no column, no sort and no row on the page, and its addr
 			yield* session.answered;
 			expect(headers(session)).toEqual([
 				'Name',
+				'Bookings held, last 7 days',
 				'Capacity',
 				'Intercom',
 				'Type',

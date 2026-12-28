@@ -10,6 +10,7 @@ export {
 	type InputOf,
 	type RejectionOf
 } from './action.ts';
+export type { AnyCard, CardInRows } from './cards.ts';
 export { Choice, Choices, Tags } from './choice.ts';
 export { cell } from './cell.ts';
 export { checksOf } from './check.ts';
@@ -53,8 +54,10 @@ export type { Command, Denied, Query, Rejected, Rejection, Right, RightPair } fr
 export type { Section, Sections } from './sections.ts';
 export type { Shape } from './shape.ts';
 export {
+	ForEach,
 	HistoryEntry,
 	Tally,
+	TallyWithEach,
 	TallyWithFigure,
 	Trend,
 	type Answer,

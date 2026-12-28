@@ -25,7 +25,8 @@ import {
 	wordsOf,
 	type AnyResource,
 	type Contains,
-	type Counted
+	type Counted,
+	type ForEach
 } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
 import { changesWith } from './history-changes.ts';
@@ -62,7 +63,7 @@ import {
 	type Table
 } from './store.ts';
 import { trendOf } from './steps.ts';
-import { tallyOf } from './tally.ts';
+import { eachOf, tallyOf } from './tally.ts';
 
 declare const asks: unique symbol;
 export type Person = { readonly id: string; readonly name: string; readonly [asks]: true };
@@ -455,6 +456,21 @@ export const readerOf = <N extends string>(
 			return yield* own.count(yield* select(asker, filtered));
 		});
 
+		const tallyForEach = Effect.fn(function* (
+			asker: Person,
+			filtered: Filtered,
+			each: ForEach,
+			sum: string | undefined
+		) {
+			const now = yield* Clock.currentTimeMillis;
+			const { through, ids } = each;
+			const asked = filtered.filters[through];
+			const among = asked ? ids.filter((id) => asked.includes(id)) : ids;
+			const filters = { ...filtered.filters, [through]: among };
+			const selection = yield* select(asker, { ...filtered, filters });
+			return yield* eachOf<AnyRecord>(own, { selection, each, sum, now });
+		});
+
 		const tally = Effect.fn(function* (
 			asker: Person,
 			{
@@ -462,14 +478,16 @@ export const readerOf = <N extends string>(
 				sum,
 				average,
 				trend: asked,
+				each,
 				...filtered
-			}: Filtered & Pick<Counted<AnyResource>, 'by' | 'sum' | 'average' | 'trend'>
+			}: Filtered & Pick<Counted<AnyResource>, 'by' | 'sum' | 'average' | 'trend' | 'each'>
 		) {
-			const hidden = [by, sum, average, asked?.by].find(
+			const hidden = [by, sum, average, asked?.by, each?.through, each?.by].find(
 				(field) => field && mayHide(resource, asker)(field)
 			);
 			if (hidden) return yield* new FieldUnseen({ field: hidden });
 			const { filters } = filtered;
+			if (each) return yield* tallyForEach(asker, filtered, each, sum);
 			const trend =
 				asked && trendOf(asked, filters[asked.by] ?? [], yield* Clock.currentTimeMillis);
 			const selection = yield* select(asker, filtered);

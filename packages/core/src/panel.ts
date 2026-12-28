@@ -1,4 +1,5 @@
 import { inputOutlinesOf, type AnyAction } from './action.ts';
+import { checkCards, type AnyCard, type EachForRows } from './cards.ts';
 import { checkDashboards, type AnyDashboard } from './dashboard.ts';
 import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
 import { languagesOf, type Language } from './languages.ts';
@@ -12,6 +13,7 @@ export interface AnyPanel {
 	readonly panelName: string;
 	readonly resources: readonly AnyResource[];
 	readonly dashboards: readonly AnyDashboard[];
+	readonly cards: readonly AnyCard[];
 	readonly pages: readonly AnyPage[];
 	readonly leftOut: readonly Command[];
 	readonly shape: Shape | 'auto';
@@ -66,7 +68,7 @@ const checkLanguages = (resources: readonly AnyResource[]) => {
 };
 
 const checkPanel = (
-	{ panelName, resources, dashboards, pages, leftOut }: AnyPanel,
+	{ panelName, resources, dashboards, cards, pages, leftOut }: AnyPanel,
 	{ commands }: Served
 ) => {
 	for (const resource of resources) {
@@ -81,6 +83,7 @@ const checkPanel = (
 	if (twice) refuse(`Two resources are named ${twice}`);
 	checkLanguages(resources);
 	checkDashboards({ panelName, dashboards, resources });
+	checkCards({ panelName, cards, resources });
 	checkPages(panelName, pages);
 	const actions = resources.flatMap(actionsOf);
 	const unserved = actions.find(({ command }) => !commands.includes(command));
@@ -111,13 +114,15 @@ export const Panel = <
 	Api extends Served,
 	const Rs extends readonly AnyResource[],
 	L extends Command = never,
-	const Ps extends readonly AnyPage[] = readonly []
+	const Ps extends readonly AnyPage[] = readonly [],
+	const Cs extends readonly AnyCard[] = readonly []
 >(
 	panelName: Name,
 	options: {
 		readonly serves: Api;
 		readonly resources: Rs & NamesAll<Forgotten<Api, Rs, L>>;
 		readonly dashboards?: readonly AnyDashboard[];
+		readonly cards?: Cs & EachForRows<Cs>;
 		readonly pages?: Ps;
 		readonly leftOut?: readonly L[];
 		readonly shape?: Shape | 'auto';
@@ -128,6 +133,7 @@ export const Panel = <
 		panelName,
 		resources: options.resources,
 		dashboards: options.dashboards ?? [],
+		cards: options.cards ?? [],
 		pages: options.pages ?? ([] as readonly AnyPage[] as Ps),
 		leftOut: options.leftOut ?? [],
 		shape: options.shape ?? 'auto'

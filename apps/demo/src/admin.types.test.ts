@@ -218,6 +218,31 @@ export const Goal = Admin.Metric('Goal', { of: Sales, average: 'price', goal: 10
 export const Hand = Admin.Metric('Hand', { of: ByHand, sum: 'price', period: 'at', trend: true });
 `;
 
+const IN_ROWS = `${FIGURES.replace(
+	'success: TallyWithFigure',
+	'success: Admin.TallyWithEach'
+).replace(
+	'const Sale = Schema.Struct({',
+	`const Buyer = Schema.Struct({ id: Schema.String });
+const Bought = Schema.String.pipe(Admin.refersTo(() => Buyer));
+const Sale = Schema.Struct({
+	buyerId: Bought,
+	friendIds: Schema.Array(Bought),`
+)}
+const Buyers = Admin.Resource('Buyers', { schema: Buyer, right: ActingPerson, reads, title: 'id' });
+export const panel = Admin.Panel('Shop', {
+	serves: { commands: [] },
+	resources: [ByHand, Buyers],
+	cards: [
+		{
+			inRowsOf: Buyers,
+			through: 'buyerId',
+			metrics: [Hand]
+		}
+	]
+});
+`;
+
 const SPLIT = `import { MayOpenRooms } from './acting.ts';
 import { Records } from './records.ts';
 const about = { right: MayOpenRooms };
@@ -875,6 +900,30 @@ const CASES: readonly Case[] = [
 		line: "Admin.Metric('Hand'",
 		message:
 			'The query tally of SalesByHand counts and gives no sum, average or trend. Answer it with Admin.TallyWithFigure'
+	},
+	{
+		name: 'a number in rows, of a resource by hand whose tally has no numbers for each row',
+		valid: IN_ROWS,
+		change: ['success: Admin.TallyWithEach', 'success: TallyWithFigure'],
+		line: 'metrics: [Hand]',
+		message:
+			'The query tally of SalesByHand gives no numbers for each row. Answer it with Admin.TallyWithEach'
+	},
+	{
+		name: 'a number in rows through a field that refers to nothing',
+		valid: IN_ROWS,
+		change: ["through: 'buyerId'", "through: 'state'"],
+		line: "through: 'state'",
+		message:
+			'The field state of SalesByHand is no reference to the schema of Buyers. Declare it with Admin.refersTo'
+	},
+	{
+		name: 'a number in rows through a field with a list of references',
+		valid: IN_ROWS,
+		change: ["through: 'buyerId'", "through: 'friendIds'"],
+		line: "through: 'friendIds'",
+		message:
+			'The field friendIds of SalesByHand holds a list of references, and a number in a row counts through a field with one reference'
 	},
 	{
 		name: 'a sum over a text',

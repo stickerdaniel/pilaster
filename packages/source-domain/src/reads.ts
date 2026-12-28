@@ -6,10 +6,13 @@ import {
 	AvailableIn,
 	filterableIn,
 	filterOf,
+	ForEach,
 	HistoryEntry,
+	holdsReferences,
 	PageSize,
 	narrowingOf,
-	TallyWithFigure,
+	referencesIn,
+	TallyWithEach,
 	TimeZone,
 	type Trend,
 	withArticle,
@@ -107,18 +110,29 @@ export const filteredBy = <R extends AnyResource>({ origin, shape }: Listed) => 
 	};
 };
 
-const figuresOf = (numbers: readonly string[], times: readonly string[]) => {
+const figuresOf = (
+	numbers: readonly string[],
+	times: readonly string[],
+	throughs: readonly string[]
+) => {
 	const measured = Schema.optionalKey(Schema.Literals(numbers));
 	const by = Schema.Literals(times);
 	return {
 		...(numbers.length > 0 && { sum: measured, average: measured }),
 		...(times.length > 0 && {
 			trend: Schema.optionalKey(Schema.Struct({ by, zone: TimeZone }))
-		})
+		}),
+		...(times.length > 0 &&
+			throughs.length > 0 && {
+				each: Schema.optionalKey(
+					Schema.Struct({ ...ForEach.fields, through: Schema.Literals(throughs), by })
+				)
+			})
 	} as unknown as {
 		readonly sum: Schema.optionalKey<Schema.String>;
 		readonly average: Schema.optionalKey<Schema.String>;
 		readonly trend: Schema.optionalKey<typeof Trend>;
+		readonly each: Schema.optionalKey<typeof ForEach>;
 	};
 };
 
@@ -162,9 +176,15 @@ export const queriesOf = <
 		return held && kindOf(held) === 'number' && !isTime(field) && !(field in KEPT);
 	});
 	const times = asked.filter(isTime);
+	const throughs = referencesIn(schema).filter(
+		(field) => !holdsReferences(schema.fields[field] ?? Schema.Never)
+	);
 	const figured = [
 		numbers.length > 0 ? ' sum and average take a field with a number.' : '',
-		times.length > 0 ? ' trend gives the number of each day, week or month.' : ''
+		times.length > 0 ? ' trend gives the number of each day, week or month.' : '',
+		times.length > 0 && throughs.length > 0
+			? ' each gives the last seven days of each record in ids that the field through points at.'
+			: ''
 	].join('');
 	const filters = filteredBy<R>(listed);
 	const sorted = {
@@ -237,9 +257,9 @@ export const queriesOf = <
 					input: {
 						...filters,
 						by: Schema.NullOr(Schema.Literals(plain)) as unknown as Schema.Codec<Counted<R>['by']>,
-						...figuresOf(numbers, times)
+						...figuresOf(numbers, times, throughs)
 					},
-					success: TallyWithFigure,
+					success: TallyWithEach,
 					rejects: [FieldUnseen] as const
 				},
 				listWaits

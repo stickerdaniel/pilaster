@@ -133,6 +133,15 @@ const listing = (...fields: readonly string[]) =>
 		...rooms,
 		lists: fields.map((through) => ({ of: () => Bookings as Admin.AnyResource, through }))
 	});
+const Ended = Admin.Metric('Ended', { of: Bookings, period: 'end' });
+const inRows = (
+	metric: Admin.AnyMetric,
+	through = 'roomId',
+	metrics: readonly Admin.AnyMetric[] = [metric]
+) => {
+	const cards: readonly Admin.AnyCard[] = [{ inRowsOf: Rooms, through, metrics }];
+	return Admin.Panel('Demo', { serves: DemoApi, resources: everything, cards });
+};
 const servedTags = (...tags: readonly string[]) =>
 	DemoApi.commands.filter(({ tag }) => tags.includes(tag));
 
@@ -252,6 +261,31 @@ test.each<[string, () => unknown, string]>([
 		'a metric whose filter and period are one field',
 		() => Admin.Metric('Late', { of: Bookings, filters: { end: ['upcoming'] }, period: 'end' }),
 		'Late has end in filters and as its period, and a person chooses the period. Keep one of the two.'
+	],
+	[
+		'an average in the rows of a list',
+		() => inRows({ ...Ended, average: 'start' }),
+		'Ended has an average of start, and a row of Rooms shows seven days and their sum. Use a metric with a period that counts or has a sum.'
+	],
+	[
+		'a metric in parts in the rows of a list',
+		() => inRows(Admin.Metric('PerStatus', { of: Bookings, period: 'end', by: 'status' })),
+		'PerStatus has parts by status, and a row of Rooms shows seven days and their sum. Use a metric with a period that counts or has a sum.'
+	],
+	[
+		'a metric without a period in the rows of a list',
+		() => inRows(All),
+		'All has no period, and a row of Rooms shows seven days and their sum. Use a metric with a period that counts or has a sum.'
+	],
+	[
+		'a number in rows through a field whose type is lost and that refers to nothing',
+		() => inRows(Ended, 'code'),
+		'The field code of Bookings is no reference to the schema of Rooms. Declare it with Admin.refersTo'
+	],
+	[
+		'one number twice in the rows of a list',
+		() => inRows(Ended, 'roomId', [Ended, Ended]),
+		'The rows of Rooms show Ended twice'
 	],
 	[
 		'the spread of a dashboard class',

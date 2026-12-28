@@ -11,7 +11,7 @@ import {
 	Icon,
 	XIcon
 } from '#repo/components/internal';
-import { alwaysIn, isOther, type Kit } from './kit.ts';
+import { alwaysIn, isOther, withTrends, type Kit } from './kit.ts';
 import { COLUMNS_POPUP } from './parts.ts';
 import { Choice, Columns } from './person-store.ts';
 
@@ -26,8 +26,11 @@ const ColumnsMessage = UiSchema.TaggedEnum({
 const ALWAYS = `${COLUMNS_POPUP}-always`;
 const NOTE = 'text-xs text-muted-foreground';
 
-export const columnsPopupOf = (kit: Kit) =>
-	Html.component({
+export const columnsPopupOf = (kit: Kit) => {
+	const { fields } = kit.resource.schema;
+	const trends = new Map(kit.trends.map(({ id, title }) => [id, title]));
+	const startFor = (person: string) => withTrends(kit.seenBy(person).list, kit.trendsFor(person));
+	return Html.component({
 		name: 'Columns',
 		props: Schema.Struct({
 			open: Schema.Boolean,
@@ -44,9 +47,9 @@ export const columnsPopupOf = (kit: Kit) =>
 		update: {
 			ChangedPhone: (_, { phone }) => ({ phone }),
 			Toggled: ($, { field, shown }) => {
-				const start = kit.seenBy($.props.person).list;
+				const start = startFor($.props.person);
 				const gone = Object.keys($.props.kept).filter(
-					(id) => !start.includes(id) && !(id in kit.resource.schema.fields)
+					(id) => !start.includes(id) && !(id in fields) && !trends.has(id)
 				);
 				const choice = {
 					...Object.fromEntries(gone.map((id) => [id, undefined])),
@@ -65,7 +68,7 @@ export const columnsPopupOf = (kit: Kit) =>
 		view: (h, { phone }) => {
 			if (phone === null) return h.el('template');
 			const { open, person, shown } = h.props;
-			const start = kit.seenBy(person).list;
+			const start = startFor(person);
 			const always = alwaysIn(kit, start);
 			const props = { open, id: COLUMNS_POPUP };
 			const onEmit = {
@@ -75,16 +78,13 @@ export const columnsPopupOf = (kit: Kit) =>
 			};
 			const contents = (): View.Children<typeof ColumnsMessage.Type, never> => [
 				h.ul.class('min-h-0 flex-auto overflow-y-auto p-1 max-md:px-2').children(
-					[
-						...start,
-						...Object.keys(kit.resource.schema.fields).filter(isOther(kit, person, start))
-					].map((id) =>
+					[...start, ...Object.keys(fields).filter(isOther(kit, person, start))].map((id) =>
 						h.li
 							.key(id)
 							.class('flex items-center rounded-sm pr-2 hover:bg-accent')
 							.children(
 								Checkbox(h, {
-									label: kit.field(id).title,
+									label: trends.get(id) ?? kit.field(id).title,
 									class: 'min-h-8 min-w-0 flex-1 px-2 py-1 font-normal max-md:min-h-11',
 									checked: shown.includes(id),
 									readonly: id === always,
@@ -151,3 +151,4 @@ export const columnsPopupOf = (kit: Kit) =>
 					});
 		}
 	});
+};

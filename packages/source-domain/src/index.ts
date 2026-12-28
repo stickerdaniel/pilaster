@@ -30,4 +30,4 @@ export {
 	type Write
 } from './store.ts';
 export { trendOf } from './steps.ts';
-export { tallyOf } from './tally.ts';
+export { eachOf, tallyOf } from './tally.ts';
