@@ -9,6 +9,7 @@ import {
 	refuse,
 	RunAnswer,
 	startTagOf,
+	wordsOf,
 	type AnyAction,
 	type Right,
 	type RightPair
@@ -104,20 +105,27 @@ const startCommand = <
 	action: A,
 	chosen: Schema.Codec<
 		{ readonly ids: readonly string[] } | { readonly search: string; readonly filters: Filters }
-	>
+	>,
+	many: string
 ) => {
 	const guards = [session, rights.list, rights.record, ...rightsIn(action.command.middleware)];
-	const Start = StrictCommand(startTagOf<A['command']>(action.command), {
-		middleware: [...new Set(guards)] as unknown as readonly [
-			Session,
-			Rights['list'],
-			Rights['record'],
-			...Array<Exclude<A['command']['middleware'][number], typeof Standings>>
-		],
-		input: { id: RunId, chosen, ...(askedFields(action) as AskedFields<A>) },
-		events: [PilasterRunStarted],
-		rejects: [PilasterRunIdTaken, PilasterRunNotYours, FieldUnseen]
-	});
+	const Start = StrictCommand(
+		startTagOf<A['command']>(action.command),
+		{
+			middleware: [...new Set(guards)] as unknown as readonly [
+				Session,
+				Rights['list'],
+				Rights['record'],
+				...Array<Exclude<A['command']['middleware'][number], typeof Standings>>
+			],
+			input: { id: RunId, chosen, ...(askedFields(action) as AskedFields<A>) },
+			events: [PilasterRunStarted],
+			rejects: [PilasterRunIdTaken, PilasterRunNotYours, FieldUnseen]
+		},
+		{
+			description: `${wordsOf(action.actionName)}, for many ${many} in one run. Choose them by their ids, or by a search and filters. Give the run an id that is not in use, such as a new UUID, and ask PilasterRunAnswer with it for the result.`
+		}
+	);
 	return Object.assign(Start, { servesPanel: true as const });
 };
 
@@ -187,12 +195,16 @@ export const runsOf = <Session extends Right, Person extends Actor>({
 	const asking = asker as Context.Key<never, Person>;
 
 	const PilasterCancelRun = Object.assign(
-		StrictCommand('PilasterCancelRun', {
-			middleware: [session] as readonly [Session],
-			input: { id: Schema.String },
-			events: [PilasterRunCanceled],
-			rejects: [PilasterRunMissing]
-		}),
+		StrictCommand(
+			'PilasterCancelRun',
+			{
+				middleware: [session] as readonly [Session],
+				input: { id: Schema.String },
+				events: [PilasterRunCanceled],
+				rejects: [PilasterRunMissing]
+			},
+			{ description: 'Stop a run of your own. The records that are done stay changed.' }
+		),
 		{ servesPanel: true as const }
 	);
 	const PilasterRun = Domain.Aggregate('PilasterRun', {
@@ -226,12 +238,19 @@ export const runsOf = <Session extends Right, Person extends Actor>({
 			PilasterRunForgotten: () => ({ forgotten: true as const })
 		}
 	});
-	const PilasterRunAnswer = StrictQuery('PilasterRunAnswer', {
-		middleware: [session] as readonly [Session],
-		input: { id: Schema.String },
-		success: RunAnswer,
-		rejects: [PilasterRunMissing]
-	});
+	const PilasterRunAnswer = StrictQuery(
+		'PilasterRunAnswer',
+		{
+			middleware: [session] as readonly [Session],
+			input: { id: Schema.String },
+			success: RunAnswer,
+			rejects: [PilasterRunMissing]
+		},
+		{
+			description:
+				'Where a run of your own stands: how many runs go first, how many records are done, or how it ended, with each record that was left out and the reason.'
+		}
+	);
 	const PilasterRunBegins = Domain.Policy('PilasterRunBegins', {
 		from: PilasterRun,
 		on: [PilasterRunStarted]
@@ -253,8 +272,8 @@ export const runsOf = <Session extends Right, Person extends Actor>({
 				`${actionName} runs on many records and asks the person for ${taken}, which is the name of a part of its start. Fill ${taken} with given, or give the input another name`
 			);
 		const chosen = chosenOf(filtered);
-		const { right, resourceName } = listed.resource();
-		const Start = startCommand(session, right, action, chosen as never);
+		const { right, resourceName, noun } = listed.resource();
+		const Start = startCommand(session, right, action, chosen as never, noun.other);
 		const start = Domain.Decision(
 			Start as unknown as Domain.Command.Any,
 			{

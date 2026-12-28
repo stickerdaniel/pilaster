@@ -233,7 +233,7 @@ class Market extends Domain.Model('Market', {
 	...resources,
 	views: [...resources.views, Heard, Caused]
 }) {}
-class MarketApi extends Domain.Api('MarketApi', { model: Market }) {}
+export class MarketApi extends Domain.Api('MarketApi', { model: Market }) {}
 Admin.Panel('Market', { serves: MarketApi, resources: [Products, Stalls] });
 
 class Quiet extends Records.Resource('Quiet', {

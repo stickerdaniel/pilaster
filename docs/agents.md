@@ -46,12 +46,14 @@ The agent now has the rights of Ada, and the history names Ada for what it chang
 
 For an aggregate `Product` with a resource, these calls exist:
 
-| Call                                               | What it does                                           |
-| -------------------------------------------------- | ------------------------------------------------------ |
-| `ProductPage`                                      | the list with its search, filters and sort             |
-| `ProductCount`, `ProductTally`                     | the number of products, in all or for each value       |
-| `ProductDetails`                                   | one product with its history                           |
-| `ProductChoices`                                   | the records that a field can point at, or tags in use  |
-| `CreateProduct`, `UpdateProduct`, `ArchiveProduct` | the same commands as in the admin, with the same rules |
+| Call                                                                 | What it does                                           |
+| -------------------------------------------------------------------- | ------------------------------------------------------ |
+| `ProductPage`                                                        | the list with its search, filters and sort             |
+| `ProductCount`, `ProductTally`                                       | the number of products, a sum, an average or a trend   |
+| `ProductDetails`                                                     | one product with its history                           |
+| `ProductChoices`                                                     | the records that a field can point at, or tags in use  |
+| `CreateProduct`, `UpdateProduct`, `ArchiveProduct`, `RestoreProduct` | the same commands as in the admin, with the same rules |
+
+An [action on many records](actions.md#run-it-on-many-records) adds its own call with the ending `OnMany`. Expose `PilasterRunAnswer` and `PilasterCancelRun` with it, so the agent can read how the run stands and stop it.
 
 A command of your own has no description until you write one. It is the last argument of `Domain.Command`, such as `{ description: 'Stop a coupon. Nobody can use it any more.' }`.
