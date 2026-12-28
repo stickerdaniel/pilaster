@@ -53,6 +53,19 @@ const placesOf = (page: Page) =>
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
+test('the menu button of a row is closed until its menu is there', async ({ page, start }) => {
+	const { promise: loaded, resolve: load } = Promise.withResolvers<void>();
+	await page.route('**/assets/record-menu-*.js', async (route) => {
+		await loaded;
+		await route.continue();
+	});
+	await open(page, await start(requests), { path: '/requests' });
+	await expect(menuOf(page, 'Room 0')).toBeDisabled();
+	load();
+	await menuOf(page, 'Room 0').click();
+	await expect(page.getByRole('menuitem', { name: 'Close room' })).toBeVisible();
+});
+
 test('a menu that does not load says so', async ({ page, start }) => {
 	await page.route('**/assets/record-menu-*.js', (route) => route.abort());
 	await open(page, await start(requests), { path: '/requests' });
