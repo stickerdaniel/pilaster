@@ -210,7 +210,7 @@ describe.each(['folder', 'S3'] as const)('a storage of the kind %s', (kind) => {
 			`${long}..`,
 			`${long}b`,
 			`${long}/b`,
-			'資料'.repeat(50)
+			'資料'.repeat(33)
 		];
 		const keys = ids.map((id) => `${folderOf(shelf, id)}/${crypto.randomUUID()}`);
 		expect(await Promise.all(keys.map((key) => store(key)))).toEqual(ids.map(() => 200));
@@ -257,9 +257,9 @@ describe.each(['folder', 'S3'] as const)('a storage of the kind %s', (kind) => {
 				removeFolder(key)
 			])
 				await expect(run(effect), key).rejects.toThrow('is no key for a file');
-		await expect(run(remove(Array(6).fill('k'.repeat(200)).join('/')))).rejects.toThrow(
-			'A key has up to 1024 bytes'
-		);
+		const longest = `${folder()}/`.padEnd(250, 'k') + `/${'k'.repeat(224)}`.repeat(2);
+		expect(await store(longest)).toBe(200);
+		await expect(run(remove(`${longest}k`))).rejects.toThrow('A key has up to 700 bytes');
 		for (const type of ['', 'image', 'image/png\r\nx-a: b', 'text/html; charset=utf-8'])
 			await expect(run(upload({ ...sent('a/b'), type }))).rejects.toThrow('is no type of a file');
 		for (const size of [-1, 1.5, NaN, Infinity])

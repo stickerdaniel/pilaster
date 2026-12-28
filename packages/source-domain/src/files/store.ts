@@ -69,7 +69,7 @@ const SHOWN = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif
 export const dispositionOf = ({ type, name }: Omit<NamedFile, 'key'>) =>
 	`${SHOWN.includes(type) ? 'inline' : 'attachment'}; filename*=UTF-8''${escaped(name.toWellFormed())}`;
 
-const LONGEST_KEY = 1024;
+const LONGEST_KEY = 700;
 const LONGEST_NAME = 255;
 const SEGMENT = /^(?!\.{1,2}$)[^/\\\p{Cc}\p{Cs}\uFFFE\uFFFF]+$/u;
 

@@ -27,7 +27,7 @@ export const FilesLive = layerS3({
 | Cloudflare R2 | `https://<account>.r2.cloudflarestorage.com` | `auto`            |
 | your own      | the address that the browser reaches         | the one you chose |
 
-The endpoint leaves the bucket out. With `https://my-files.s3.eu-central-1.amazonaws.com` or `https://s3.example.com/my-files` for the bucket `my-files`, the start stops.
+The endpoint leaves the bucket out. With `https://my-files.s3.eu-central-1.amazonaws.com` or `https://s3.example.com/my-files` for the bucket `my-files`, the start stops. With the bucket in the host at another provider, the start goes on, and `removeFolder` fails with 404.
 
 The secret stays on your server. The access key and the key of a file are part of each address, so a person who gets an address can read both.
 
@@ -128,7 +128,7 @@ HttpRouter.serve(Layer.mergeAll(OpenSession, folderRoute)).pipe(
 );
 ```
 
-Node ends each upload after 5 minutes by itself. `requestTimeout: 0` lets a slow one finish.
+Node ends each upload after 5 minutes by itself. `requestTimeout: 0` gives a slow one up to an hour, and then `layerFolder` answers 408. Vite keeps its own 5 minutes while you develop.
 
 ## Put a file there and open it
 
@@ -149,7 +149,8 @@ export const allowUpload = Effect.fn('allowUpload')(function* (productId: string
 	return { key, address: Redacted.value(address), headers };
 });
 
-export const openManual = Effect.fn('openManual')(function* (key: string) {
+export const openManual = Effect.fn('openManual')(function* (productId: string, key: string) {
+	if (!key.startsWith(`${folderOf('Product', productId)}/`)) return null;
 	const files = yield* FileStore;
 	const address = yield* files.open({ key, type: 'application/pdf', name: 'Manual.pdf' });
 	return Redacted.value(address);
@@ -163,6 +164,8 @@ export const removeManuals = Effect.fn('removeManuals')(function* (productId: st
 
 The browser sends the file with `fetch(address, { method: 'PUT', headers, body: file })`. `File.type` is empty for an ending that the browser does not know. Ask for `application/octet-stream` then, and send the `headers` as they are.
 
+`openManual` compares the key with the product, because the right to one product says nothing about a key that the browser sends.
+
 Give each upload a new key, as here. After `remove`, the first address of the key takes a file again until its 5 minutes end.
 
 | Function       | Result                                                                                             |
@@ -175,9 +178,9 @@ Give each upload a new key, as here. After `remove`, the first address of the ke
 
 The storage answers 403 for another size or type and after the time, and 412 for a second upload to the same key. PNG, JPEG, WebP, GIF and AVIF open in the page. Every other type is a download.
 
-An upload that began in time may arrive after its address has ended. Remove the file or the folder once more an hour later when somebody could still have been uploading to it.
+An upload that began in time may arrive after its address has ended, in `layerFolder` up to an hour later. Remove the file or the folder once more after 70 minutes when somebody could still have been uploading to it.
 
-`folderOf` escapes the id of a record, so each id has a folder of its own. A long id becomes several folders inside each other. A key has up to 1,024 bytes. An id of 900 letters from a to z leaves room for a file, and so does one of 100 signs such as `資`. A longer one can take no file: `upload` refuses it, and `removeFolder` has nothing to remove. On a disk that ignores upper and lower case, such as the one of a Mac, `layerFolder` gives `Mug` and `mug` the same folder.
+`folderOf` escapes the id of a record, so each id has a folder of its own. A long id becomes several folders inside each other. A key has up to 700 bytes. An id of 640 letters from a to z leaves room for a file, and so does one of 70 signs such as `資`. A longer one can take no file: `upload` refuses it, and `removeFolder` has nothing to remove. On a disk that ignores upper and lower case, such as the one of a Mac, `layerFolder` gives `Mug` and `mug` the same folder.
 
 ## Another storage
 

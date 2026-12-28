@@ -1,6 +1,7 @@
 import { chmod, cp, mkdir, readdir, stat } from 'node:fs/promises';
 import { request } from 'node:http';
 import { join } from 'node:path';
+import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import type * as FileSystem from 'effect/FileSystem';
@@ -9,6 +10,8 @@ import * as Redacted from 'effect/Redacted';
 import * as Scope from 'effect/Scope';
 import { expect, onTestFinished, test } from 'vitest';
 import { openFolder, temporary } from '../testing/storages.ts';
+import { makeTime } from '../testing/time.ts';
+import { folderOf } from './index.ts';
 
 const STEPS = [
 	'link',
@@ -218,4 +221,51 @@ test('nobody else on the machine reads a file', async () => {
 	const opened = await run(openFolder(folder));
 	expect(await uploading(run, opened)).toBe(200);
 	expect(((await stat(folder)).mode & 0o777).toString(8)).toBe('700');
+});
+
+test('an upload that takes more than an hour ends and leaves nothing', async () => {
+	const run = setUp();
+	const { clock, jump } = await run(makeTime);
+	const { store, origin, folder } = await run(
+		Effect.flatMap(temporary, (at) => openFolder(at)).pipe(
+			Effect.provideService(Clock.Clock, clock)
+		)
+	);
+	const begin = async (key: string) => {
+		const { address, headers } = await run(store.upload({ key, type: 'image/png', size: 2 }));
+		const upload = request(new URL(Redacted.value(address), origin), {
+			method: 'PUT',
+			headers: { ...headers, 'content-length': 2 }
+		});
+		const answer = new Promise((resolve, reject) => {
+			upload.on('response', ({ statusCode }) => resolve(statusCode));
+			upload.on('error', reject);
+		});
+		upload.write('x');
+		return { upload, answer };
+	};
+	const slow = await begin('a/slow');
+	const endless = await begin('a/endless');
+	await expect.poll(async () => (await filesIn(folder)).length).toBe(2);
+	await run(jump('59 minutes'));
+	slow.upload.end('x');
+	expect(await slow.answer).toBe(200);
+	await run(jump('2 minutes'));
+	expect(await endless.answer).toBe(408);
+	endless.upload.destroy();
+	expect(await readdir(join(folder, 'arriving'))).toEqual([]);
+	expect(await run(store.head('a/slow'))).toEqual({ type: 'image/png', size: 2 });
+	expect(await run(store.head('a/endless'))).toBeNull();
+});
+
+test('a removal goes on when the disk takes no path of this length', async () => {
+	const run = setUp();
+	const longest = process.platform === 'darwin' ? 1024 : 4096;
+	const parent = await run(temporary);
+	const deep = `${parent}/${'d'.repeat(99)}`.padEnd(longest, `/${'d'.repeat(99)}`);
+	const { store } = await run(openFolder(deep.slice(0, longest - 400).replace(/\/$/, '')));
+	const at = folderOf('Product', 'a'.repeat(600));
+	expect(await run(store.head(`${at}/front`))).toBeNull();
+	await run(store.remove(`${at}/front`));
+	await run(store.removeFolder(at));
 });

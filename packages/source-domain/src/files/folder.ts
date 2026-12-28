@@ -10,6 +10,7 @@ import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as Path from 'effect/Path';
 import type { PlatformError } from 'effect/PlatformError';
+import * as Predicate from 'effect/Predicate';
 import * as Redacted from 'effect/Redacted';
 import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
@@ -30,6 +31,7 @@ import {
 const HMAC = { name: 'HMAC', hash: 'SHA-256' };
 const SIGNATURE = 'Signature';
 const UNKNOWN_TYPE = 'application/octet-stream';
+const LONGEST_UPLOAD = '1 hour';
 
 const Permit = Schema.fromJsonString(
 	Schema.Union([
@@ -71,6 +73,9 @@ interface Folder {
 const failing = (during: FileStoreFailed['during']) =>
 	Effect.mapError((error: PlatformError) => new FileStoreFailed({ during, reason: error.message }));
 
+const isTooLong = (cause: unknown) =>
+	Predicate.hasProperty(cause, 'code') && cause.code === 'ENAMETOOLONG';
+
 const openFolder = Effect.fnUntraced(function* ({ folder, at = '/api/files' }: Folder) {
 	const [files, paths] = [yield* FileSystem.FileSystem, yield* Path.Path];
 	const [contents, types, arriving] = ['files', 'types', 'arriving'].map((name) =>
@@ -99,7 +104,7 @@ const openFolder = Effect.fnUntraced(function* ({ folder, at = '/api/files' }: F
 	const infoOf = (path: string) =>
 		files.stat(path).pipe(
 			Effect.catchIf(
-				({ reason }) => reason._tag === 'NotFound',
+				({ reason }) => reason._tag === 'NotFound' || isTooLong(reason.cause),
 				() => Effect.succeed(null)
 			)
 		);
@@ -176,7 +181,11 @@ const openFolder = Effect.fnUntraced(function* ({ folder, at = '/api/files' }: F
 	const answer = Effect.gen(function* () {
 		const { method, url } = yield* HttpServerRequest.HttpServerRequest;
 		const permit = Option.getOrNull(yield* permitIn(url));
-		if (permit?._tag === 'Upload' && method === 'PUT') return yield* take(permit);
+		if (permit?._tag === 'Upload' && method === 'PUT')
+			return yield* Effect.timeoutOrElse(take(permit), {
+				duration: LONGEST_UPLOAD,
+				orElse: () => Effect.succeed(status(408))
+			});
 		if (permit?._tag === 'Open' && method === 'GET') return yield* give(permit);
 		return status(403);
 	}).pipe(Effect.orDie);
