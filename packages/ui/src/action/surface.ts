@@ -61,6 +61,7 @@ const PageTitle = Html.ref('PageTitle', 'h1');
 
 const SurfaceProps = Schema.Struct({
 	open: Schema.Boolean,
+	asks: Schema.Boolean,
 	shape: Schema.Literals(['dialog', 'panel', 'page']),
 	docks: Schema.Boolean,
 	wide: Schema.Boolean,
@@ -84,6 +85,11 @@ const SurfaceModel = Schema.Struct({
 	released: Schema.Boolean,
 	closing: Schema.Boolean
 });
+
+const isUnseen = (
+	{ asks, answered, run }: typeof SurfaceProps.Type,
+	{ late }: typeof SurfaceModel.Type
+) => !asks && !answered && !late && (run._tag === 'Idle' || run._tag === 'Sending');
 
 const leave = (
 	$: Component.Update<
@@ -156,7 +162,8 @@ export const Surface = Html.component({
 			: undefined;
 	},
 	update: {
-		Opened: ($) => $.set({ ...$.model, leaving: null, released: false, closing: false }),
+		Opened: ($) =>
+			$.set({ ...$.model, late: false, leaving: null, released: false, closing: false }),
 		ChangedPhone: ($, { phone }) => $.set({ ...$.model, phone }),
 		ChangedWide: ($, { wide }) => $.set({ ...$.model, wide }),
 		RequestedLeave: ($, { attempt }) => {
@@ -169,7 +176,7 @@ export const Surface = Html.component({
 		ClickedSubmit: ($, { keeps }) => {
 			const { _tag: run } = $.props.run;
 			if (run === 'Sending' || run === 'Refused' || $.props.answered) return $.model;
-			return $.set({ ...$.model, late: false }).emit(SurfaceEvents.Submitted({ keeps }));
+			return $.set({ ...$.model, late: !$.props.asks }).emit(SurfaceEvents.Submitted({ keeps }));
 		},
 		WaitedForAnswer: ($, { late }) => $.set({ ...$.model, late }),
 		ReceivedAnswer: ($) => $.run(FormFocusInvalid.make({ ref: SurfaceForm })),
@@ -179,7 +186,10 @@ export const Surface = Html.component({
 					Command.asNoop
 				)
 			),
-		StartedToClose: ($) => $.set({ ...$.model, closing: true }),
+		StartedToClose: ($) => {
+			const next = $.set({ ...$.model, closing: true });
+			return isUnseen($.props, $.model) ? next.emit(SurfaceEvents.Settled()) : next;
+		},
 		Released: ($) => $.set({ ...$.model, closing: false }).emit(SurfaceEvents.Released()),
 		SettledClosed: ($) => $.emit(SurfaceEvents.Settled())
 	},
@@ -231,8 +241,10 @@ export const Surface = Html.component({
 				)
 			)
 	],
-	view: (h, { phone, wide, late, leaving }) => {
-		const { open, shape, docks, framed, title, text, answered, run } = h.props;
+	view: (h, model) => {
+		const { phone, wide, late, leaving } = model;
+		const open = h.props.open && !isUnseen(h.props, model);
+		const { shape, docks, framed, title, text, answered, run } = h.props;
 		const sending = run._tag === 'Sending';
 		const refused = run._tag === 'Refused';
 		const paged = shape === 'page';

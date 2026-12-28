@@ -85,7 +85,7 @@ interface Offer {
 	readonly reason: string | undefined;
 }
 
-const leaves = ({ removes, archives }: AnyAction) => removes || archives;
+const standsLast = ({ removes, archives, restores }: AnyAction) => removes || archives || restores;
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -260,6 +260,9 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		return Object.fromEntries(eachText(inputs).map((field) => [field.id, field]));
 	});
 
+	const manyFor = (person: string) =>
+		entry.mayOpen(person, 'list') ? onMany.filter(({ right }) => holds(person)(right)) : [];
+
 	return {
 		...entry,
 		noun,
@@ -318,11 +321,11 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			Object.entries(archive.sets).every(([field, value]) => values[field] === value),
 		mainOffers: (available: object) =>
 			offers(
-				onRecord.filter((action) => !leaves(action)),
+				onRecord.filter((action) => !standsLast(action)),
 				available
 			),
 		otherOffers: (available: object) =>
-			offers([...(update ? [update] : []), ...onRecord.filter(leaves)], available),
+			offers([...(update ? [update] : []), ...onRecord.filter(standsLast)], available),
 		aloneOffers: (available: object) => offers(alone, available),
 		createOffer: (available: object) => offers(create ? [create] : [], available)[0],
 		updateOffer: (available: object) => offers(update ? [update] : [], available)[0],
@@ -330,8 +333,14 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			Stream.fromEffect(Effect.delay(queries.Follow, '500 millis')).pipe(
 				Stream.flatMap(({ record }) => record(id))
 			),
-		manyFor: (person: string) =>
-			entry.mayOpen(person, 'list') ? onMany.filter(({ right }) => holds(person)(right)) : [],
+		manyFor,
+		manyUnder: (person: string, filters: Values) => {
+			const { archived = archive ? [false] : [false, true] } = filters;
+			const isShown = (value: unknown) => Array.isArray(archived) && archived.includes(value);
+			return manyFor(person).filter(({ when }) => when['archived']?.some(isShown) ?? true);
+		},
+		runsAtOnce: (action: AnyAction) =>
+			action.restores && action.text === undefined && Object.keys(inputs(action)).length === 0,
 		mayCreate: (person: string) => create !== undefined && holds(person)(create.right),
 		mayActAlone: (person: string) => alone.some(({ right }) => holds(person)(right)),
 		mayAct: (person: string) =>
@@ -362,10 +371,11 @@ export const surfaceTitle = ({ title, answer }: AnyAction, { noun }: Kit, name: 
 	return answer ? `${bare} of ${name}` : `${bare} ${name}`;
 };
 
-export const doneWith = ({ done, sets, removes, archives }: AnyAction) => {
+export const doneWith = ({ done, sets, removes, archives, restores }: AnyAction) => {
 	const [state] = Object.values(sets).filter((value) => typeof value === 'string');
 	if (done !== undefined) return done;
 	if (removes) return 'removed';
 	if (archives) return 'archived';
+	if (restores) return 'restored';
 	return state === undefined ? 'updated' : wordsOf(state).toLowerCase();
 };

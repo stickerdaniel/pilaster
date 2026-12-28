@@ -251,6 +251,8 @@ export const recordFormOf = (kit: Kit) => {
 	const actionIn = ({ seen }: Pick<FormModel, 'seen'>): AnyAction | undefined =>
 		(seen.action === null ? undefined : kit.actionNamed(seen.action)) ?? fallback;
 	const isForm = (action: AnyAction | undefined) => action === kit.create || action === kit.update;
+	const runsAtOnce = (action: AnyAction | undefined) =>
+		action !== undefined && kit.runsAtOnce(action);
 
 	const viewOf = (model: FormModel) => {
 		const action = actionIn(model);
@@ -850,7 +852,10 @@ export const recordFormOf = (kit: Kit) => {
 		update: {
 			ChangedProps: ($) => {
 				const model = follow($.model, $.props);
-				return model.open ? withHelp(model, $.queries.choices) : model;
+				if (!model.open) return model;
+				const isAsked = !$.model.open || $.model.seen.turn !== model.seen.turn;
+				const next = withHelp(model, $.queries.choices);
+				return isAsked && runsAtOnce(actionIn(model)) ? submit($, next) : next;
 			},
 			LoadedChoices: ($) => {
 				if (!$.model.open || $.model.saved) return $.model;
@@ -1089,6 +1094,7 @@ export const recordFormOf = (kit: Kit) => {
 			return Surface(h, {
 				props: {
 					open,
+					asks: !runsAtOnce(action),
 					shape,
 					docks: seen.docks && languages.length === 0,
 					wide: languages.length > 0,

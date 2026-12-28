@@ -28,6 +28,7 @@ export {
 } from './shadcn/field.ts';
 export {
 	ArchiveIcon,
+	ArchiveRestoreIcon,
 	ArrowDownIcon,
 	ArrowRightIcon,
 	ArrowUpDownIcon,

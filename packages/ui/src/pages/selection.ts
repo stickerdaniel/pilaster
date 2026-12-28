@@ -134,6 +134,11 @@ export const followed = (
 export const countOf = ({ everything, ticked }: Selection, total: number | undefined) =>
 	everything ? (total ?? 0) : ticked.length;
 
+const isEmpty = ({ everything, ticked }: Selection) => !everything && ticked.length === 0;
+
+export const isEmptied = (before: Selection, after: Selection) =>
+	before.under === after.under && !isEmpty(before) && isEmpty(after);
+
 export const manyOf = (
 	selection: Selection,
 	filtered: { readonly search: string; readonly filters: object },

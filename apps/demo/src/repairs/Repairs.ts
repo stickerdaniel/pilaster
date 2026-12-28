@@ -112,5 +112,5 @@ export class Repairs extends Records.Resource('Repairs', {
 		'id'
 	],
 	actions: [Plan],
-	onMany: ['Archive']
+	onMany: ['Archive', 'Restore']
 }) {}
