@@ -36,6 +36,7 @@ const settled = (client: Client, receipts: readonly Receipt[]) => {
 		client.MakerCount(everything, options),
 		client.DealCount(everything, options),
 		client.LetterCount(everything, options),
+		client.ReplyCount(everything, options),
 		client.PosterCount(everything, options),
 		client.VaultCount(everything, options),
 		client.DrawerCount(everything, options),
@@ -184,9 +185,14 @@ describe.each([
 				yield* settled(ada, [
 					yield* ada.CreateLetter(letter('l1', 'Zinc', false)),
 					yield* ada.CreateLetter(letter('l2', 'Harbour sale', true)),
-					yield* ada.CreateLetter(letter('l3', 'Amber', false))
+					yield* ada.CreateLetter(letter('l3', 'Amber', false)),
+					yield* ada.CreateReply({ id: 'r1', letterId: 'l2' }),
+					yield* ada.CreateReply({ id: 'r2', letterId: 'l1' })
 				]);
-				expect((yield* ask(ada, 'harbour')).groups[0]?.hits).toEqual(
+				expect((yield* ask(ada, 'harbour sale', 'Replies')).groups).toEqual([
+					{ resource: 'Replies', count: 1, hits: hits(['r1', 'Harbour sale']) }
+				]);
+				expect((yield* ask(ada, 'harbour', 'Letters')).groups[0]?.hits).toEqual(
 					hits(['l2', 'Harbour sale'], ['l3', 'Amber'], ['l1', 'Zinc'])
 				);
 				expect(yield* ask(gil, 'harbour')).toEqual({

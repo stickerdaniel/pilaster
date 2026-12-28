@@ -68,6 +68,20 @@ class Letters extends Records.Resource('Letters', {
 	search: ['subject', 'place']
 }) {}
 
+class ReplyRecord extends Records.Aggregate('Reply', {
+	schema: Schema.Struct({
+		id: Schema.String,
+		letterId: Schema.String.pipe(Admin.refersTo(() => LetterRecord.schema))
+	}),
+	right: MayBorrow
+}) {}
+class Replies extends Records.Resource('Replies', {
+	from: ReplyRecord,
+	right: MayBorrow,
+	title: 'letterId',
+	search: ['letterId']
+}) {}
+
 class PosterRecord extends Records.Aggregate('Poster', {
 	schema: Schema.Struct({ id: Schema.String, title: Languages.text(Schema.String) }),
 	right: MayBorrow
@@ -103,7 +117,7 @@ class Drafts extends Records.Resource('Drafts', {
 	inSearch: false
 }) {}
 
-const resources = Records.all(Makers, Deals, Letters, Posters, Vaults, Drawers, Drafts);
+const resources = Records.all(Makers, Deals, Letters, Replies, Posters, Vaults, Drawers, Drafts);
 class Fair extends Domain.Model('Fair', resources) {}
 class FairApi extends Domain.Api('FairApi', { model: Fair }) {}
 connect(FairApi);
