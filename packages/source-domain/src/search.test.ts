@@ -46,6 +46,7 @@ const settled = (client: Client, receipts: readonly Receipt[]) => {
 		client.LetterCount(everything, options),
 		client.ReplyCount(everything, options),
 		client.PosterCount(everything, options),
+		client.StallCount(everything, options),
 		client.VaultCount(everything, options),
 		client.DrawerCount(everything, options),
 		client.DraftCount(everything, options)
@@ -168,6 +169,25 @@ describe.each([
 					{ record: { place: 'Harbour' }, labels: {} }
 				]);
 				expect(yield* bodyOf(gil, 'harbour')).not.toContain('sale');
+			})
+		));
+
+	test('a hit with several related records leaves out each one out of sight, as a row does', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, gil } = yield* open;
+				yield* settled(ada, [
+					yield* ada.CreateMaker(maker('m1', 'Oak Works')),
+					yield* ada.CreateMaker(maker('m2', 'Oak Vault', { secret: true })),
+					yield* ada.CreateStall({ id: 's1', name: 'Pier', makerIds: ['m1', 'm2'] })
+				]);
+				const told = (client: Client) =>
+					Effect.map(answerTo(client, 'pier'), ({ groups }) =>
+						groups.flatMap(({ hits }) => hits.map(({ record }) => record))
+					);
+				expect(yield* told(ada)).toEqual([{ makerIds: ['m1', 'm2'] }]);
+				expect(yield* told(gil)).toEqual([{ makerIds: ['m1'] }]);
+				expect(yield* bodyOf(gil, 'pier')).not.toMatch(/Vault|m2/);
 			})
 		));
 
