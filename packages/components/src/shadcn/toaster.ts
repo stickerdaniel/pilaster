@@ -27,6 +27,16 @@ export const waitingToast = (
 	toast: { id, title, description, type: isSending ? 'sending' : 'unanswered', timeout: 0 }
 });
 
+const UNDO = 'undo';
+const UNDO_TIME = 10_000;
+
+export const undoToast = (id: string, title: string) => ({
+	_tag: 'RequestedAdd' as const,
+	toast: { id, title, type: UNDO, timeout: UNDO_TIME }
+});
+
+const isDone = (type: string | undefined) => type === 'success' || type === UNDO;
+
 const TOAST = cn(
 	'absolute right-0 bottom-0 h-(--height) w-full rounded-lg border bg-popover text-[13px] text-popover-foreground shadow-[0_4px_12px_rgba(0,0,0,0.1)] outline-hidden wrap-anywhere select-text focus-visible:ring-2 focus-visible:ring-ring',
 	'z-[calc(1000-var(--toast-index))] [--gap:14px] [--height:var(--toast-frontmost-height,var(--toast-height))] data-expanded:h-(--toast-height)',
@@ -39,14 +49,14 @@ const TOAST = cn(
 export const Toaster = <Msg>(
 	h: Html.H<Msg>,
 	toaster: Component.Headless.Parts<typeof ToastProvider>,
-	onAgain: (id: string) => NoInfer<Msg>
+	onPress: (id: string) => NoInfer<Msg>
 ) =>
 	toaster
 		.viewport(
 			h.div.class(
 				cn(
 					'fixed inset-auto right-4 bottom-30 m-0 w-[calc(100vw-2rem)] overflow-visible border-0 bg-transparent p-0 outline-hidden md:right-6 md:w-89',
-					'md:[@media(min-height:54.5rem)]:bottom-4 md:[@media(min-height:54.5rem)]:[body:has([data-slot=dialog-content][data-open]_[data-slot=footer])_&]:bottom-20'
+					'md:[@media(min-height:59rem)]:bottom-4 md:[@media(min-height:59rem)]:[body:has([data-slot=dialog-content][data-open]_[data-slot=footer])_&]:bottom-20'
 				)
 			)
 		)
@@ -67,7 +77,7 @@ export const Toaster = <Msg>(
 							.children(
 								Icon(
 									h,
-									toast.type === 'success' ? CircleCheckIcon : CircleAlertIcon,
+									isDone(toast.type) ? CircleCheckIcon : CircleAlertIcon,
 									'mr-1 -ml-0.75 size-4 shrink-0'
 								),
 								h.div.class('min-w-0 flex-1').children(
@@ -82,13 +92,30 @@ export const Toaster = <Msg>(
 											})
 											.children(toast.description)
 								),
+								toast.type === UNDO &&
+									Button(h, {
+										variant: 'outline',
+										size: 'sm',
+										class: 'gap-2',
+										element: toaster.action({ element: h.button, toast }),
+										onPress: onPress(toast.id)
+									})
+										.key('undo')
+										.attr('aria-keyshortcuts', 'Control+Z Meta+Z')
+										.children(
+											'Undo',
+											h.kbd
+												.class('font-sans text-xs font-normal text-muted-foreground max-md:hidden')
+												.attr('aria-hidden', 'true')
+												.children('Ctrl Z')
+										),
 								(toast.type === 'sending' || toast.type === 'unanswered') &&
 									Button(h, {
 										variant: 'outline',
 										size: 'sm',
 										element: toaster.action({ element: h.button, toast }),
 										props: { disabled: toast.type === 'sending', focusableWhenDisabled: true },
-										onPress: onAgain(toast.id)
+										onPress: onPress(toast.id)
 									})
 										.key('again')
 										.children('Try again'),

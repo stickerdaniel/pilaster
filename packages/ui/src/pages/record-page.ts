@@ -7,7 +7,7 @@ import {
 	Anchor,
 	anchorLabel,
 	ArchiveIcon,
-	ArchiveRestoreIcon,
+	ArchivedBadge,
 	Avatar,
 	Badge,
 	Button,
@@ -21,10 +21,11 @@ import {
 	Trash2Icon
 } from '#repo/components/internal';
 import { isInUse, ownerOf, type AnyAction, type HistoryEntry } from '#repo/core/internal';
-import { initialsOf, pastTime, type AnyBoundField } from '#repo/fields/internal';
+import { besideArchived, initialsOf, pastTime, type AnyBoundField } from '#repo/fields/internal';
 import { changesAfter, readAt } from '../action/changes.ts';
 import { ArriveAtPlace, FocusIfLost } from '../focus.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
+import { archivedNote } from './archive.ts';
 import { AnyRow, capital, labelsOf, PageEvents, valuesOf, type AnyFound, type Kit } from './kit.ts';
 import { BLOCKED, HEADING, itemOf, linkItemOf, message, noticeOn, PAGE } from './parts.ts';
 import { Place, PlaceLinks } from './places.ts';
@@ -59,10 +60,9 @@ const RecordModel = Schema.Struct({
 });
 type RecordModel = typeof RecordModel.Type;
 
-const iconOf = ({ removes, archives, restores }: AnyAction) => {
+const iconOf = ({ removes, archives }: AnyAction) => {
 	if (removes) return Trash2Icon;
-	if (archives) return ArchiveIcon;
-	return restores ? ArchiveRestoreIcon : PencilIcon;
+	return archives ? ArchiveIcon : PencilIcon;
 };
 
 const BOX = 'overflow-hidden rounded-md border';
@@ -209,20 +209,25 @@ export const recordPageOf = (kit: Kit) => {
 							const { id, relation } = field;
 							const [value, label] = [values[id], labelsOf({ labels })[id]];
 							const own = kit.cells[id];
+							const isArchived = (held: string, at = id) =>
+								found.archivedReferences?.[at]?.includes(held) === true;
 							const drawn = own
 								? own(h, { value, label, record: valuesOf(record), now })
 								: field.display(h, {
 										value: value as never,
 										label,
 										now,
-										hrefOf: (id, of = relation) => kit.hrefOf(of, id, person)
+										hrefOf: (id, of = relation) => kit.hrefOf(of, id, person),
+										isArchived
 									});
 							const href = relation && kit.hrefOf(relation, value, person);
+							const named = href ? h.a.class(LINK).attr('href', href).children(drawn) : drawn;
+							const isMarked = relation && typeof value === 'string' && isArchived(value);
 							return fieldRow(
 								h,
 								field,
 								wide.has(id),
-								href ? h.a.class(LINK).attr('href', href).children(drawn) : drawn
+								isMarked ? besideArchived(h, named) : named
 							).key(id);
 						})
 					),
@@ -592,6 +597,7 @@ export const recordPageOf = (kit: Kit) => {
 			const removed = found.removed || changed === null;
 			const title = kit.titleOf(current, person);
 			const groups = groupsOf(person, current.record, current.withheld);
+			const isArchived = !removed && kit.isArchived(valuesOf(current.record));
 			return h.div
 				.class(PAGE)
 				.onMount(ArriveAtPlace())
@@ -609,15 +615,14 @@ export const recordPageOf = (kit: Kit) => {
 						removed
 							? Badge(h, { variant: 'secondary' }).children('Removed')
 							: kit.badgeOf(h, current, person),
-						!removed &&
-							kit.isArchived(valuesOf(current.record)) &&
-							Badge(h, { variant: 'secondary' }).children('Archived'),
+						isArchived && ArchivedBadge(h),
 						notice !== '' &&
 							h.p
 								.class('flex items-center gap-2 md:ml-auto')
 								.attr('role', 'status')
 								.children(Icon(h, CircleAlertIcon, 'size-4 shrink-0'), notice)
 					),
+					isArchived && archivedNote(h, kit, current, person),
 					placesRow(h, groups, lists),
 					h.div.class(hasLists ? FLOATED : SPLIT).children(
 						h.div

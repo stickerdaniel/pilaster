@@ -66,7 +66,7 @@ type Defaulted<Value extends string | number> = Schema.withDecodingDefaultKey<
 
 export type AddressFields<R extends AnyResource> = {
 	readonly search: Schema.withDecodingDefaultKey<Schema.String>;
-	readonly sort: Defaulted<Order<R>>;
+	readonly sort: Schema.optional<Schema.Literals<ReadonlyArray<Order<R>>>>;
 	readonly page: Schema.withDecodingDefaultKey<Schema.Int>;
 	readonly page_size: Defaulted<PageSize> | Schema.optional<Schema.Literals<readonly PageSize[]>>;
 	readonly cursor: Schema.optional<Schema.String>;
@@ -78,7 +78,7 @@ export type AddressFields<R extends AnyResource> = {
 
 export type Address<R extends AnyResource> = {
 	readonly search: string;
-	readonly sort: Order<R>;
+	readonly sort?: Order<R> | undefined;
 	readonly page: number;
 	readonly page_size?: PageSize | undefined;
 	readonly cursor?: string | undefined;
@@ -124,7 +124,7 @@ export const addressFields = <R extends AnyResource>(
 				Schema.optional(Schema.Array(inAddress(filterValueOf(resource, field, 'written'))))
 			])
 		),
-		sort: defaulted(Schema.Literals(orders), startOrder(resource)),
+		sort: Schema.optional(Schema.Literals(orders)),
 		page: defaulted(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)), 1),
 		page_size: sizes
 			? defaulted(Schema.Literals(sizes), sizes[0] ?? USUAL_SIZE)
@@ -160,16 +160,16 @@ export const sentAs = <R extends AnyResource>(resource: R, asked: Values) =>
 
 export const listingOf = <R extends AnyResource>(resource: R, address: Address<R>): Listing<R> => {
 	const { search, sorts, lens } = resource;
-	const [by, order] = address.sort.split('.');
+	const [by, order] = address.sort?.split('.') ?? [];
 	const known = sorts.find((field) => field === by);
+	const filters = sentAs(resource, askedIn(resource, address));
 	return {
 		search: search.length > 0 ? address.search.trim() : '',
-		filters: sentAs(resource, askedIn(resource, address)),
+		filters,
 		...(lens && { lens: lens.lensId }),
-		sort: {
-			by: (known ?? sorts[0]) as SortOf<R>,
-			descending: known !== undefined && order === 'desc'
-		},
+		sort: (known
+			? { by: known, descending: order === 'desc' }
+			: startOrder(resource, filters)) as Listing<R>['sort'],
 		take: address.page_size ?? USUAL_SIZE
 	};
 };

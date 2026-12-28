@@ -75,7 +75,7 @@ test('the menu of a row restores an archived repair, and its row leaves the arch
 			yield* session.expect(shown(`${target.title} is restored`)).toExist();
 			yield* session.expect(shown(`${gone.length - 1} repairs`)).toExist();
 			expect(session.rows().filter((row) => row.includes(target.title))).toEqual([]);
-			yield* press(session, button('Clear'));
+			yield* press(session, HtmlLocator.role('link', { name: `Active ${active + 1}` }));
 			yield* session.expect(shown(`${active + 1} repairs`)).toExist();
 		})
 	));

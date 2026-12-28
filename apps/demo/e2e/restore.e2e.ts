@@ -30,13 +30,12 @@ for (const width of [1440, 390]) {
 		await page.setViewportSize({ width, height: 900 });
 		await open(page, await start(few), { path: ARCHIVED });
 		await expect(titles(page).filter({ hasText: target.title })).toHaveCount(1);
-		const names = await titles(page).allTextContents();
-		const next = names[names.indexOf(target.title) + 1] ?? '';
-		await tabTo(button(page, `Actions for ${target.title}`));
+		const [, title = '', next = ''] = await titles(page).allTextContents();
+		await tabTo(button(page, `Actions for ${title}`));
 		await page.keyboard.press('Enter');
 		await expect(page.getByRole('menuitem', { name: 'Restore' })).toBeFocused();
 		await page.keyboard.press('Enter');
-		await expect(titles(page).filter({ hasText: target.title })).toHaveCount(0);
+		await expect(titles(page).filter({ hasText: title })).toHaveCount(0);
 		await expect(dialog(page)).toHaveCount(0);
 		await expect(titles(page).filter({ hasText: next })).toBeFocused();
 	});

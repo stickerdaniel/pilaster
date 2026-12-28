@@ -43,6 +43,7 @@ export type HistoryEntry = typeof HistoryEntry.Type;
 
 export interface Found<R extends AnyResource> extends Row<R> {
 	readonly removed: boolean;
+	readonly archivedReferences?: { readonly [field in string]?: readonly string[] };
 	readonly history: readonly HistoryEntry[];
 }
 

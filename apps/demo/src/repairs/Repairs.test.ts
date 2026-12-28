@@ -34,6 +34,11 @@ const cost = input('Cost in coins (optional)');
 const due = input('Due on (optional)');
 const internal = HtmlLocator.role('checkbox', { name: 'Internal' });
 const shown = (text: string) => Locator.text(text);
+const way = (name: string) =>
+	Locator.inside(
+		HtmlLocator.role('navigation', { name: 'Repairs' }),
+		HtmlLocator.role('link', { name: new RegExp(`^${name}`) })
+	);
 const choose = (session: Session, label: string, option: string) =>
 	Effect.andThen(
 		session.click(HtmlLocator.role('combobox', { name: label })),
@@ -100,9 +105,8 @@ test('one flat schema gives a list, a form, a page with its history and an archi
 			yield* session.expect(shown('Cost in coins - →changed to 80')).toExist();
 
 			yield* session.click(button('Archive'));
-			yield* session.expect(shown('Archive Blinds torn')).toExist();
-			yield* session.click(Locator.inside(surface, button('Archive repair')));
 			yield* session.answered;
+			yield* session.expect(surface).toBeAbsent();
 			yield* session.expect(shown('Blinds torn archived')).toExist();
 			yield* session.expect(badge).toHaveText('Archived');
 			expect(
@@ -114,13 +118,14 @@ test('one flat schema gives a list, a form, a page with its history and an archi
 			yield* session.follow('/repairs');
 			yield* session.answered;
 			expect(session.rows().filter((text) => text.includes('Blinds torn'))).toEqual([]);
-			yield* choose(session, 'Archived', 'Archived');
+			yield* session.click(way('Archived'));
 			yield* session.answered;
 			expect(session.history.current().url).toBe('/repairs?archived=true');
 			yield* session.expect(shown(`${set.repairs.length - active.length + 1} repairs`)).toExist();
 			expect(session.rows()[0]).toContain('Blinds torn');
-			yield* session.click(button('Clear'));
+			yield* session.click(way('Active'));
 			yield* session.answered;
+			expect(session.history.current().url).toBe('/repairs');
 			yield* session.expect(shown(`${active.length} repairs`)).toExist();
 		})
 	));
@@ -300,6 +305,7 @@ test('a repair that somebody else has archived refuses both the save and a secon
 			yield* a.type(cost, '300');
 			yield* b.click(button('Cancel'));
 			yield* b.answered;
+			yield* b.hold(['ArchiveRepair']);
 			yield* b.click(button('Archive'));
 			yield* client.ArchiveRepair({ id: target.id });
 			yield* save(a);
@@ -309,7 +315,6 @@ test('a repair that somebody else has archived refuses both the save and a secon
 					`${target.title} was not saved${nameOf('1')} archived it. Nobody can change an archived repair.`
 				);
 			yield* a.expect(cost).toHaveValue('300');
-			yield* b.click(Locator.inside(surface, button('Archive repair')));
 			yield* b.answered;
 			yield* b.expect(alert).toHaveText(new RegExp(`^${target.title} is already archived`));
 		})

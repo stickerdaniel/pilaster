@@ -181,6 +181,8 @@ export {
 	listsOf,
 	mayRead,
 	narrowingIn,
+	ARCHIVED_AT,
+	showsArchived,
 	startOrder,
 	type EachRefers,
 	type Reads

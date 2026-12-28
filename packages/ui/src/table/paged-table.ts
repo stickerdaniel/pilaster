@@ -122,9 +122,10 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 		readonly lastCursor: Option.Option<string | null>;
 		readonly filters: View.Children<Msg, never>[number];
 		readonly narrowed: boolean;
+		readonly searches: string;
 		readonly notice: string;
 		readonly failure?: View.Children<Msg, never>[number];
-		readonly empty?: View.Children<Msg, never>[number];
+		readonly empty: View.Children<Msg, never>[number];
 		readonly href: (row: Row) => string;
 		readonly toolbar: View.Children<Msg, never>;
 		readonly actions: false | ((row: Row, index: number) => View.Children<Msg, never>[number]);
@@ -253,12 +254,7 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 				message(options.failure ?? `Failed to load ${other}. Trying again.`, 'text-destructive')
 			];
 		if (!loaded?.entries.length)
-			return [
-				message(
-					options.narrowed ? 'No results.' : (options.empty ?? `No ${other}.`),
-					'text-muted-foreground'
-				)
-			];
+			return [message(options.narrowed ? 'No results.' : options.empty, 'text-muted-foreground')];
 		return loaded.entries.map((row, position) => {
 			const isTicked = selecting?.isTicked(row);
 			return TableRow(h, {
@@ -341,8 +337,8 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 					onUpdate: ({ value }) => options.onSearch(value)
 				}).attrs({
 					type: 'search',
-					placeholder: `Search ${other}...`,
-					'aria-label': `Search ${other}`
+					placeholder: `Search ${options.searches}...`,
+					'aria-label': `Search ${options.searches}`
 				})
 			),
 		options.filters,

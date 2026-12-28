@@ -1,0 +1,147 @@
+import * as Domain from '@alchemy.run/domain';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
+import * as References from 'effect/References';
+import * as Schema from 'effect/Schema';
+import * as Admin from '#repo/core';
+import { fieldTypes } from '#repo/fields';
+import {
+	connect,
+	RecordMissing,
+	RecordNotArchived,
+	RecordStore,
+	snapshotOf
+} from '#repo/source-domain';
+import { Caller, pagesOf } from '#repo/ui';
+import { ActingPerson, carry, holds, MayChangeRooms, MayOpenRooms } from '../acting.ts';
+import { GuardsLive, Sessions } from '../acting-live.ts';
+import { personWith } from '../ChoosePerson.ts';
+import { Records } from '../records.ts';
+import { Tables } from '../tables.ts';
+import { visit } from './app.ts';
+
+export const OFFICE = '1';
+export const GUEST = '10';
+
+const Crate = Schema.Struct({ id: Schema.String, name: Schema.String });
+
+class CrateReturned extends Domain.Event('CrateReturned', snapshotOf(Crate)) {}
+class ReturnCrate extends Domain.Command('ReturnCrate', {
+	middleware: [ActingPerson, MayChangeRooms],
+	input: { id: Schema.String },
+	events: [CrateReturned],
+	rejects: [RecordMissing, RecordNotArchived]
+}) {}
+
+class CrateRecord extends Records.Aggregate('Crate', {
+	schema: Crate,
+	right: MayOpenRooms,
+	restores: false,
+	commands: [ReturnCrate],
+	decide: { ReturnCrate: () => ({ archived: false }) }
+}) {}
+
+const Return = Admin.Action('Return', {
+	command: ReturnCrate,
+	right: MayChangeRooms,
+	on: CrateRecord.schema,
+	title: 'Bring back',
+	done: 'brought back',
+	restores: true,
+	ask: true,
+	given: { id: 'id' }
+});
+
+class Crates extends Records.Resource('Crates', {
+	from: CrateRecord,
+	right: MayOpenRooms,
+	title: 'name',
+	actions: [Return]
+}) {}
+
+const Load = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	crateId: Schema.String.pipe(Admin.refersTo(() => CrateRecord.schema))
+});
+
+const Truck = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	crateId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => CrateRecord.schema))),
+	spareIds: Schema.Array(Schema.String.pipe(Admin.refersTo(() => CrateRecord.schema))),
+	loads: Admin.Parts(Load, { title: 'name' })
+});
+
+class TruckRecord extends Records.Aggregate('Truck', {
+	schema: Truck,
+	right: MayOpenRooms,
+	access: { spareIds: { hidden: ({ person }) => person.role !== 'office' } }
+}) {}
+
+class Trucks extends Records.Resource('Trucks', {
+	from: TruckRecord,
+	right: MayOpenRooms,
+	title: 'name'
+}) {}
+
+class Yard extends Domain.Model('Yard', {
+	aggregates: [CrateRecord, TruckRecord],
+	decisions: [...CrateRecord.decisions, ...TruckRecord.decisions],
+	views: [...Crates.views, ...Trucks.views],
+	projections: [Crates.projection, Trucks.projection],
+	queries: [...Crates.queries, ...Trucks.queries]
+}) {}
+class YardApi extends Domain.Api('YardApi', { model: Yard }) {}
+class YardAdmin extends Admin.Panel('YardAdmin', {
+	serves: YardApi,
+	resources: [Crates, Trucks]
+}) {}
+
+const yard = connect(YardApi);
+
+const server = Records.all(Crates, Trucks).guards.pipe(
+	Layer.provideMerge(Yard.layer(Layer.mergeAll(Crates.layer, Trucks.layer))),
+	Layer.provide(Domain.InMemory),
+	Layer.provideMerge(GuardsLive),
+	Layer.provideMerge(Layer.mergeAll(Tables.layer, Sessions.layer)),
+	Layer.provideMerge(RecordStore.layerMemory)
+);
+
+export const openYard = Effect.gen(function* () {
+	const services = yield* Layer.build(server).pipe(
+		Effect.provideService(References.MinimumLogLevel, 'Warn')
+	);
+	const { persons } = yield* Effect.provide(Tables, services);
+	const office = { id: OFFICE, name: 'Arlo Ashdown', role: 'office', teamIds: [] } as const;
+	const guest = { id: GUEST, name: 'Bea Birch', role: 'reception', teamIds: [] } as const;
+	yield* persons.write(
+		[office, guest].map((row) => ({ id: row.id, row, stream: 'script', seq: 1 }))
+	);
+	const inProcess = YardApi.layerClientInProcess.pipe(
+		Layer.provide(Layer.succeedContext(services))
+	);
+	const clientOf = (person: string) =>
+		Effect.provide(
+			YardApi.clientInProcess,
+			Layer.merge(Layer.succeedContext(services), carry(Effect.succeed(`${person}:script`)))
+		);
+	const client = yield* clientOf(OFFICE);
+	const asCaller = Layer.unwrap(
+		Effect.map(Caller, ({ token }) => inProcess.pipe(Layer.provide(carry(token))))
+	);
+	const views = pagesOf(YardAdmin, {
+		title: 'Yard',
+		fieldTypes,
+		sources: yard.sources(Crates, Trucks).pipe(Layer.provide(yard.layer), Layer.provide(asCaller)),
+		person: personWith,
+		holds,
+		account: ({ name }) => ({ name, detail: 'Yard' })
+	});
+	const open = Effect.fn(function* (url: string, person = OFFICE) {
+		const session = yield* visit('', { url, person, views });
+		yield* session.answered;
+		return session;
+	});
+	return { client, clientOf, open };
+});

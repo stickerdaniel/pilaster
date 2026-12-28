@@ -3,8 +3,10 @@ import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { withArticle, type Field } from '#repo/core/internal';
 import {
+	ArchiveIcon,
 	cn,
 	Field as FieldBox,
+	Icon,
 	Input,
 	leftOf,
 	MissingBadge,
@@ -52,11 +54,12 @@ export const Chips = <Msg>(
 		readonly name: string;
 		readonly lang?: string | undefined;
 		readonly href?: string | undefined;
+		readonly archived?: boolean | undefined;
 	}>,
 	target?: string
 ) =>
 	h.ul.class('flex flex-wrap gap-1').children(
-		chips.map(({ id, name, lang, href }) => {
+		chips.map(({ id, name, lang, href, archived }) => {
 			const text = previewed(h.span.children(name), target, id);
 			return h.li
 				.key(id)
@@ -72,7 +75,12 @@ export const Chips = <Msg>(
 									'underline decoration-foreground/25 underline-offset-3 outline-hidden hover:decoration-foreground'
 								)
 								.attr('href', href)
-								.children(text)
+								.children(text),
+					archived &&
+						h.span
+							.class('ml-1.5 inline-flex items-center gap-1 align-bottom text-muted-foreground')
+							.attr('lang', lang && 'en')
+							.children(Icon(h, ArchiveIcon, 'size-3'), 'Archived')
 				);
 		})
 	);

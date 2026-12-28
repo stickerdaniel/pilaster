@@ -42,7 +42,8 @@ export const relations: FieldType<List> = {
 				id,
 				name,
 				lang: languageOf(shown.languages, name)?.code,
-				href: shown.hrefOf?.(id)
+				href: shown.hrefOf?.(id),
+				archived: shown.isArchived?.(id)
 			})),
 			shown.target
 		),

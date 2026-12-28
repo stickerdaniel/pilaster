@@ -8,7 +8,7 @@ const inLine = (page: Page, row: number, name: 'Key' | 'Value') =>
 	page.getByRole('group', { name: `Line ${row}` }).getByRole('textbox', { name });
 
 const openFound = async (page: Page, name: string) => {
-	await page.getByRole('searchbox', { name: 'Search locations' }).fill(name);
+	await page.getByRole('searchbox', { name: 'Search active locations' }).fill(name);
 	await page.getByRole('link', { name, exact: true }).click();
 };
 

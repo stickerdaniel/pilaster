@@ -13,8 +13,12 @@ const wayToAll = <Msg>(h: Html.H<Msg>, { whole, noun }: Kit) =>
 		.attr('href', pathOf(whole.resourceName))
 		.children(`Show all ${noun.other}`);
 
-export const emptyLens = <Msg>(h: Html.H<Msg>, kit: Kit): View.Content<Msg> | undefined =>
-	kit.resource.lens && h.span.children(`No ${kit.noun.other} in ${kit.title}. `, wayToAll(h, kit));
+export const emptyLens = <Msg>(
+	h: Html.H<Msg>,
+	kit: Kit,
+	unfound: string
+): View.Content<Msg> | undefined =>
+	kit.resource.lens && h.span.children(`No ${unfound} in ${kit.title}. `, wayToAll(h, kit));
 
 export const listIntro = <Msg>(
 	h: Html.H<Msg>,

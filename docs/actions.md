@@ -119,7 +119,7 @@ export class Coupons extends Records.Resource('Coupons', {
 
 TypeScript refuses a name in `given`, `when` or `refusals` that the command or the record does not have.
 
-The page of a record shows your actions in the order of `actions`. On a window under 1100 px, the first two of them are in one row, and the others are in a menu with Edit and Archive. An archived record has Restore in their place.
+The page of a record shows your actions in the order of `actions`. On a window under 1100 px, the first two of them are in one row, and the others are in a menu with Edit and Archive. An archived record has Restore as its first action. A line above its fields says who archived it and when.
 
 ## Say why an action is not possible
 
@@ -256,7 +256,11 @@ export class Mugs extends Records.Resource('Mugs', {
 
 ## Restore an archived record
 
-Archive takes a record out of the list, and nobody can change it. The filter "Archived" shows it with the action Restore. A person with the `right` of the aggregate restores it on its page, in the menu of its row, or for a selection of archived records. It [runs on the click](#run-it-on-the-click). Each value is back, and the history says "Restored" with the name.
+Archive takes a record out of the list, and nobody can change it. Above each list stand two links, "Active" and "Archived", each with the number of its records. Both follow the search and the filters. "Archived" shows the last archived record first, with the day and the person. A link has no number for a person whom the server refuses the count.
+
+Archive runs on the click for one record, and a message says "Hinge archived" with the button "Undo". `Ctrl Z` or `Cmd Z` outside a field does the same. The message stays for 10 seconds, and longer while it has the pointer or the focus. A selection asks before it archives.
+
+Later, a person with the `right` of the aggregate restores the record on its page, in the menu of its row, or for a selection of archived records. Restore [runs on the click](#run-it-on-the-click). Each value is back, and the history says "Restored" with the name. A record that refers to an archived one shows the mark "Archived" beside its name.
 
 The rules of today decide, not those of the day when the record was made:
 
@@ -270,7 +274,7 @@ The rules of today decide, not those of the day when the record was made:
 
 A list can show and sort by `archivedAt` and `archivedBy`, the time of the archive and the name of the person. A record in use has neither.
 
-A rule of your own takes two lines. `restores: false` on the aggregate leaves `RestoreRepair` out of the Api, so nobody can go around your rule. `restores: true` on your action puts it where Restore stands. It is offered on an archived record and on no other. In this shop, a repair of a scrapped machine stays archived:
+A rule of your own takes two lines. `restores: false` on the aggregate leaves `RestoreRepair` out of the Api, so nobody can go around your rule. `restores: true` on your action puts it where Restore stands. It is offered on an archived record and on no other. "Undo" runs it too. A person who holds the right to archive and not the right of your action reads a question before the archive. So does everyone when your action has `during` or `blockedBy`. In this shop, a repair of a scrapped machine stays archived:
 
 ```ts repairs.ts
 import * as Domain from '@alchemy.run/domain';
@@ -332,7 +336,7 @@ export class Repairs extends Records.Resource('Repairs', {
 
 ## Run it on many records
 
-`many: true` gives an action a second command with the ending `OnMany`. A person, a script or an agent starts it once, and the server works through the records by itself. `onMany: ['Archive', 'Restore']` does the same for archiving and restoring. Restore stands there while the list shows archived records.
+`many: true` gives an action a second command with the ending `OnMany`. A person, a script or an agent starts it once, and the server works through the records by itself. `onMany: ['Archive', 'Restore']` does the same for archiving and restoring. Restore stands there in the list "Archived".
 
 The list then has a box in front of each row and the button "Actions". A person ticks up to 1,000 rows on any pages, or takes everything that the search and the filters show. The boxes stand there for a person who has the right of one such action. A record that did not take part stays selected, so the person can start again with these alone.
 

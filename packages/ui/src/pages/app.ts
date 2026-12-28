@@ -5,7 +5,7 @@ import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import { Command, Head, Mount, Router, Subscription, UiSchema, type Component } from 'effect/ui';
-import { Html, HtmlHead } from 'effect/ui/html';
+import { Html, HtmlHead, HtmlSubscription } from 'effect/ui/html';
 import { Toaster, ToastProvider } from '#repo/components/internal';
 import { linksOf, type AnyAction } from '#repo/core/internal';
 import { initialsOf } from '#repo/fields/internal';
@@ -14,6 +14,7 @@ import { ReadAnswer, ReadPulse, RefreshRows } from '../resource/panel-queries.ts
 import { refusalIn } from '../resource/resource-queries.ts';
 import { SignedInApp, SignOut } from '../session/gate.ts';
 import { Shell } from '../shell.ts';
+import { ARCHIVED, hasSides, sideOf, type Side } from './archive.ts';
 import { contentOf, PAGE_ITSELF, type ListOnPage } from './content.ts';
 import { AvailableResult, FoundResult } from './current.ts';
 import type { DashboardPage } from './dashboard.ts';
@@ -26,7 +27,7 @@ import type { OwnPage } from './own-page.ts';
 import { Choice, Keep, Kept, keptAfter, OtherTabs } from './person-store.ts';
 import { previewsOf } from './preview.ts';
 import { KeepFolded } from './record-lists.ts';
-import { routeTo, RouteValue, SIGN_OUT, spotOf, type AnyRoutes } from './routes.ts';
+import { parseRoute, routeTo, RouteValue, SIGN_OUT, spotOf, type AnyRoutes } from './routes.ts';
 import { applySaved, SavedChange } from './saved.ts';
 import { EndedRun, Many } from './selection.ts';
 
@@ -52,6 +53,12 @@ const Asked = Schema.Struct({
 	many: Schema.NullOr(Many)
 });
 type Asked = typeof Asked.Type;
+const Undo = Schema.Struct({
+	...OnPage,
+	turn: Schema.Int,
+	action: Schema.String,
+	row: AnyRow
+});
 const GoingRun = Schema.Struct({
 	...OnPage,
 	id: Schema.String,
@@ -124,6 +131,7 @@ export const appOf = (
 		placed: Schema.Array(Schema.String),
 		asked: Schema.Array(Asked),
 		turns: Schema.Int,
+		undos: Schema.Array(Undo),
 		saved: Schema.Array(SavedChange),
 		going: Schema.Array(GoingRun),
 		ended: Schema.Array(Ended),
@@ -162,6 +170,7 @@ export const appOf = (
 		Closed: { turn: Schema.Int },
 		Settled: { turn: Schema.Int },
 		PressedAgain: { turn: Schema.Number },
+		PressedUndo: {},
 		ClosedMessage: { turn: Schema.Number },
 		ReleasedForm: {},
 		ReadAnswers: {},
@@ -184,6 +193,45 @@ export const appOf = (
 		!asked || asked.sends
 			? model
 			: withAsked(model, asked.turn, { tries: asked.tries + 1, sends: true });
+
+	const isAsked = ({ asked }: AppModel, turn: number) => asked.some((each) => each.turn === turn);
+
+	const pressed = (model: AppModel, turn: number): AppModel => {
+		const undo = model.undos.find((each) => each.turn === turn);
+		if (!undo || isAsked(model, turn))
+			return again(
+				model,
+				model.asked.find((each) => each.turn === turn)
+			);
+		const kit = desks.get(undo.resource)?.pages().kit;
+		const back = kit?.actionNamed(undo.action);
+		if (!kit || !back) return model;
+		const asked = {
+			...undo,
+			many: null,
+			tries: kit.isPlain(back) ? 1 : 0,
+			sends: true,
+			open: true
+		};
+		return { ...model, asked: [...model.asked, asked] };
+	};
+
+	const undoFor = (
+		model: AppModel,
+		turn: number,
+		change: SavedChange | null,
+		person: string
+	): AppModel['undos'] => {
+		const asked = model.asked.find((each) => each.turn === turn);
+		const kit = asked && desks.get(asked.resource)?.pages().kit;
+		const action = asked && kit?.actionNamed(asked.action);
+		if (!kit || !action || !asked.row || !change || asked.tries === 0) return [];
+		const back = kit.undoOf(action, asked, person);
+		const row = back && applySaved(kit.resource, asked.row, [change]);
+		if (!row) return [];
+		const { resource, opener, page } = asked;
+		return [{ resource, opener, page, turn, action: back.actionName, row }];
+	};
 
 	const land = (
 		$: Component.Update<AppModel, AppMessage, never, typeof SignedInApp.props.Type>,
@@ -428,6 +476,7 @@ export const appOf = (
 				placed: [],
 				asked: [],
 				turns: 0,
+				undos: [],
 				saved: [],
 				going: [],
 				ended: [],
@@ -484,7 +533,9 @@ export const appOf = (
 				const { model } = $;
 				const kit = desks.get(resource)?.pages().kit;
 				const declared = kit?.actionNamed(action);
-				const isAtOnce = declared !== undefined && kit?.runsAtOnce(declared, many) === true;
+				const isAtOnce =
+					declared !== undefined &&
+					kit?.runsAtOnce(declared, { row, many }, $.props.person) === true;
 				const same = model.asked.find(
 					(each) =>
 						each.open &&
@@ -509,14 +560,15 @@ export const appOf = (
 				};
 				return $.set({ ...model, turns: turn, asked: [...model.asked, asked] });
 			},
-			PressedAgain: ($, { turn }) =>
-				again(
-					$.model,
-					$.model.asked.find((each) => each.turn === turn)
-				),
+			PressedAgain: ($, { turn }) => pressed($.model, turn),
+			PressedUndo: ($) => {
+				const last = $.model.undos.findLast(({ turn }) => !isAsked($.model, turn));
+				return last ? pressed($.model, last.turn) : $.model;
+			},
 			ClosedMessage: ($, { turn }) =>
 				$.set({
 					...$.model,
+					undos: $.model.undos.filter((undo) => undo.turn !== turn),
 					asked: $.model.asked.filter((each) => each.sends || each.turn !== turn)
 				}),
 			OpenedForm: ($, { route, opener }) =>
@@ -539,7 +591,14 @@ export const appOf = (
 			AllowedForm: ($) => $.set({ ...$.model, form: { ...$.model.form, held: true } }),
 			RefusedForm: ($) => $.run(replaceWith($.model.page)),
 			Saved: ($, { turn, change, stays }) => {
-				const model = { ...$.model, saved: [...$.model.saved, ...(change ? [change] : [])] };
+				const model = {
+					...$.model,
+					saved: [...$.model.saved, ...(change ? [change] : [])],
+					undos: [
+						...$.model.undos.filter((undo) => undo.turn !== turn),
+						...undoFor($.model, turn, change, $.props.person)
+					]
+				};
 				return stays ? model : shut(model, turn);
 			},
 			Started: ($, { turn, id }) => {
@@ -639,6 +698,10 @@ export const appOf = (
 					Subscription.make('allowed', form.turn, () => Stream.succeed(AppMessage.AllowedForm())),
 				verdict === 'refused' &&
 					Subscription.make('refused', form.turn, () => Stream.succeed(AppMessage.RefusedForm())),
+				model.undos.length > 0 &&
+					HtmlSubscription.shortcuts([
+						{ key: 'z', mod: true, shift: false, message: AppMessage.PressedUndo() }
+					]),
 				next && Router.unsettled,
 				next &&
 					!slow &&
@@ -775,11 +838,46 @@ export const appOf = (
 					given: {}
 				});
 
-			const listAbove = () => {
-				if (!pages || !spot || !(docks || spot.lens)) return [];
-				const list = docks ? listBefore(spot.resource, lists) : navigation.listOf(spot.resource);
-				const { title: label, mayOpen } = pagesAt(list)?.kit ?? pages.kit;
-				return [{ label, href: mayOpen(person, 'list') ? routes.print(list) : null }];
+			const shownPage = currentAt(model, page);
+			const listSide = (route: RouteValue) => {
+				const kit = pagesAt(route)?.kit;
+				return kit && hasSides(kit, person) ? sideOf(route.search) : undefined;
+			};
+			const pageSide =
+				docks && pages && shownPage && !shownPage.removed && pages.kit.isArchived(shownPage.record)
+					? 'archived'
+					: docks
+						? 'active'
+						: listSide(page);
+			const listCrumbs = (): Component.Props<typeof Shell>['parents'] => {
+				if (!pages || !spot) return [];
+				const isArchived = pageSide === 'archived';
+				const list = docks ? listBefore(spot.resource, lists) : page;
+				const { kit } = pagesAt(list) ?? pages;
+				const crumb = ({ title, mayOpen }: Pick<Kit, 'title' | 'mayOpen'>, route: RouteValue) => ({
+					label: title,
+					href: mayOpen(person, 'list') ? routes.print(route) : null
+				});
+				const whole = entries.get(spot.resource);
+				const above =
+					!docks && spot.lens && whole
+						? [{ ...crumb(whole, navigation.listOf(spot.resource)), far: isArchived }]
+						: [];
+				if (!docks && !isArchived) return above;
+				const plain = parseRoute(routes, kit.listHref);
+				const archive = { ...plain, search: { ...plain.search, [ARCHIVED]: [true] } };
+				const hasArchive = listSide(archive) === 'archived';
+				const listOn = (side: Side, otherwise: RouteValue) =>
+					docks && (listSide(list) ?? side) === side ? list : otherwise;
+				const isFar = docks && isArchived && hasArchive;
+				return [
+					...above,
+					{
+						...crumb(kit, isArchived && hasArchive ? plain : listOn('active', plain)),
+						far: isFar
+					},
+					...(isFar ? [crumb({ ...kit, title: 'Archived' }, listOn('archived', archive))] : [])
+				];
 			};
 			const surfaced = [
 				...new Set([
@@ -797,10 +895,16 @@ export const appOf = (
 						home: navigation.homeHref(person),
 						root: 'Admin',
 						parents: [
-							...listAbove(),
+							...listCrumbs(),
 							...(formPage ? [{ label: here, href: routes.print(page), lang }] : [])
 						],
-						page: formPage ? (isNew ? 'New' : formPage.title) : here,
+						page: formPage
+							? isNew
+								? 'New'
+								: formPage.title
+							: !docks && pageSide === 'archived'
+								? 'Archived'
+								: here,
 						lang: formPage ? undefined : lang,
 						slow,
 						covered:

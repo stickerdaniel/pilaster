@@ -1120,7 +1120,7 @@ const CASES: readonly Case[] = [
 		name: 'a list that nobody can sort has the order of its id, with sorts: [] and without sorts',
 		valid: UNSORTED,
 		change: ["'id.asc'", "'name.asc'"],
-		message: `'"name.asc"' is not assignable to type '"id.asc" | "id.desc"'`
+		message: `'"name.asc"' is not assignable to type '"id.asc" | "id.desc" | undefined'`
 	},
 	{
 		name: 'an optional field for a required input',

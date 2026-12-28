@@ -1,6 +1,6 @@
 import * as Equal from 'effect/Equal';
 import * as Struct from 'effect/Struct';
-import { filterableIn, startOrder } from '#repo/core/internal';
+import { filterableIn } from '#repo/core/internal';
 import { lensOf, type Board, type Entry } from './kit.ts';
 import type { OwnPage } from './own-page.ts';
 import {
@@ -84,12 +84,12 @@ export const navigationOf = (
 		const { search, sorts } = seen;
 		const [filterable, isHidden] = [filterableIn(entry.resource), entry.mayHide(person)];
 		const asked = Struct.omit(given, ['cursor']);
-		const [by = ''] = String(asked['sort']).split('.');
-		const isSeen = (key: string) => !filterable.includes(key) || !isHidden(key);
+		const [by = ''] = String(asked['sort'] ?? '').split('.');
+		const isSeen = (key: string) =>
+			key === 'sort' ? sorts.includes(by) : !filterable.includes(key) || !isHidden(key);
 		const kept = {
 			...Object.fromEntries(Object.entries(asked).filter(([key]) => isSeen(key))),
-			...(search.length === 0 && { search: '' }),
-			...(!sorts.includes(by) && { sort: startOrder(seen) })
+			...(search.length === 0 && { search: '' })
 		};
 		return Equal.equals(kept, asked) ? given : { ...kept, page: 1 };
 	};

@@ -17,6 +17,7 @@ import {
 	CopyButton,
 	successToast,
 	ToastProvider,
+	undoToast,
 	waitingToast
 } from '#repo/components/internal';
 import {
@@ -747,6 +748,17 @@ export const recordFormOf = (kit: Kit) => {
 						)
 					).emit(FormEvents.Saved({ change, stays: true }));
 				const stays = model.again && action === kit.create;
+				const { tries, turn, person, many } = model.seen;
+				const told = `${title} ${says}`;
+				const isLive = tries > 0 || action.restores;
+				const toast =
+					tries > 0 && kit.undoOf(action, { row, many }, person)
+						? undoToast(String(turn), told)
+						: successToast(
+								isLive ? String(turn) : `${resourceName} ${id}`,
+								told,
+								action.tells?.(reply as never)
+							);
 				const next = $.set(
 					stays
 						? withHelp(
@@ -755,14 +767,7 @@ export const recordFormOf = (kit: Kit) => {
 							)
 						: { ...model, saved: true }
 				)
-					.send(
-						ToastProvider,
-						successToast(
-							model.seen.tries > 0 ? String(model.seen.turn) : `${resourceName} ${id}`,
-							`${title} ${says}`,
-							action.tells?.(reply as never)
-						)
-					)
+					.send(ToastProvider, toast)
 					.emit(FormEvents.Saved({ change, stays }));
 				return stays ? next.run(FocusFirstInput.make({ ref: Fields }).pipe(Command.asNoop)) : next;
 			},

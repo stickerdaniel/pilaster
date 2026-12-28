@@ -271,7 +271,7 @@ const archiveWith = <
 		sets: { archived: true },
 		archives: true,
 		text: () =>
-			`It leaves the list, and nobody can change it any more. The filter "Archived" still shows it.`,
+			`It leaves the list, and nobody can change it any more. The list "Archived" still shows it.`,
 		refusals: refusalsOf(command, noun)
 	} as never);
 

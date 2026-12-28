@@ -39,7 +39,8 @@ const Account = Schema.Struct({
 const Crumb = Schema.Struct({
 	label: Schema.String,
 	href: Schema.NullOr(Schema.String),
-	lang: Schema.optionalKey(Schema.UndefinedOr(Schema.String))
+	lang: Schema.optionalKey(Schema.UndefinedOr(Schema.String)),
+	far: Schema.optionalKey(Schema.Boolean)
 });
 
 const ShellMessage = UiSchema.TaggedEnum({
@@ -246,10 +247,12 @@ export const Shell = Html.component({
 															.class('hidden md:block')
 															.attr('aria-hidden', 'true')
 															.children(Icon(h, ChevronRightIcon, 'size-3.5')),
-														h.props.parents.flatMap(({ label, href, lang }, index) => [
+														h.props.parents.flatMap(({ label, href, lang, far = false }, index) => [
 															h.li
 																.key(label)
-																.class(index === 0 ? 'shrink-0' : 'truncate')
+																.class(
+																	cn(index === 0 ? 'shrink-0' : 'truncate', far && 'max-md:hidden')
+																)
 																.attr('lang', lang)
 																.children(
 																	href === null
@@ -263,7 +266,7 @@ export const Shell = Html.component({
 																),
 															h.li
 																.key(`${label} separator`)
-																.class('shrink-0')
+																.class(cn('shrink-0', far && 'max-md:hidden'))
 																.attr('aria-hidden', 'true')
 																.children(Icon(h, ChevronRightIcon, 'size-3.5'))
 														]),

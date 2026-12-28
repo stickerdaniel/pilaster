@@ -190,6 +190,9 @@ const schemasOf = <R extends Admin.AnyResource>(resource: R) => {
 			Schema.Struct({
 				...row,
 				removed: Schema.Boolean,
+				archivedReferences: Schema.optional(
+					Schema.Record(Schema.String, Schema.Array(Schema.String))
+				),
 				history: Schema.Array(Admin.HistoryEntry),
 				...Timed
 			})

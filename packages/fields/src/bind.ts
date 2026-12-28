@@ -34,7 +34,7 @@ import type { Remedy } from '#repo/components/internal';
 import type { ReadChoices } from './choices.ts';
 import { Columns } from './parts.ts';
 import { PartsTable } from './held-parts.ts';
-import type { FieldType, Filtered, HrefOf, Note, Told } from './type.ts';
+import type { FieldType, Filtered, HrefOf, IsArchived, Note, Told } from './type.ts';
 
 export interface FieldTypes {
 	readonly [name: string]: FieldType<unknown>;
@@ -55,6 +55,7 @@ interface Given<Value> {
 	readonly record?: string;
 	readonly linked?: boolean;
 	readonly hrefOf?: HrefOf | undefined;
+	readonly isArchived?: IsArchived | undefined;
 }
 
 interface Entry<Msg> extends Note {
@@ -229,7 +230,8 @@ export const bindField = <Value>(
 		now,
 		record = '',
 		linked = false,
-		hrefOf
+		hrefOf,
+		isArchived
 	}: Given<Value>) => ({
 		field,
 		value,
@@ -239,7 +241,8 @@ export const bindField = <Value>(
 		linked,
 		target,
 		languages: named,
-		hrefOf
+		hrefOf,
+		isArchived
 	});
 	const draw =
 		(how: 'cell' | 'display') =>

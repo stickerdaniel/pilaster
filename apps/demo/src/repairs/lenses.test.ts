@@ -273,6 +273,81 @@ test('a lens by person holds the repairs that this person archived, and offers t
 		})
 	));
 
+test('a lens that filters by archived has both lists with their numbers, each in its own order', () =>
+	run(
+		Effect.gen(function* () {
+			class Past extends Records.Lens('Past', {
+				from: RepairRecord,
+				where: ({ now }) => ({ due: { lt: new Date(now).toISOString().slice(0, 10) } }),
+				list: ['title', 'due'],
+				sort: { by: 'due', descending: true },
+				filters: ['archived']
+			}) {}
+			define({
+				access: {
+					archivedAt: {
+						hidden: ({ person }: { person: { role: string } }) => person.role !== 'office'
+					}
+				},
+				lenses: [Past]
+			});
+			const { url, client } = yield* startDemo(few);
+			const { commits } = yield* client.ArchiveRepair({ id: 'late-5' });
+			yield* client.RepairCount({ search: '', filters: {} }, { atLeast: commits });
+			const openPast = Effect.fn(function* (person: string) {
+				const session = yield* visit(url, { url: '/past', person, views: pagesWith({}) });
+				yield* session.answered;
+				return session;
+			});
+			const inBoth = (target: Target) => Locator.inside(area('Past'), target);
+			const session = yield* openPast('1');
+			const rows = () => titlesIn(session).filter((title) => /^(Late|Old)/.test(title));
+			expect(textsOf(session, inBoth(HtmlLocator.role('link')))).toEqual([
+				`Active ${LATE - 1}`,
+				'Archived 2'
+			]);
+			expect(rows()[0]).toBe('Late 30');
+			yield* press(session, inBoth(link('Archived 2')));
+			expect(addressOf(session)).toBe('/past?archived=true');
+			expect(rows()).toEqual(['Late 05', 'Old']);
+			const path = () =>
+				textsOf(session, Locator.inside(area('Breadcrumb'), HtmlLocator.role('link')));
+			expect(path()).toEqual(['Repairs', 'Past']);
+			yield* follow(session, link('Late 05'));
+			expect(path()).toEqual(['Past', 'Archived']);
+			yield* follow(session, Locator.inside(area('Breadcrumb'), link('Archived')));
+			expect(addressOf(session)).toBe('/past?archived=true');
+
+			const guest = yield* openPast(RECEPTION);
+			yield* press(guest, inBoth(link('Archived 2')));
+			yield* guest.expect(link('Late 05')).toExist();
+			const orders = new Set(guest.inputs('RepairPage').map(({ sort }) => JSON.stringify(sort)));
+			expect([...orders]).toEqual(['{"by":"due","descending":true}']);
+		})
+	));
+
+test('a lens of archived repairs alone has no links to two lists', () =>
+	run(
+		Effect.gen(function* () {
+			class Gone extends Records.Lens('Gone', {
+				from: RepairRecord,
+				where: () => ({ archived: true }),
+				filters: ['archived']
+			}) {}
+			define({ lenses: [...lenses, Gone] });
+			const { url } = yield* startDemo(few);
+			for (const [path, title] of [
+				['/archived-by-me', 'Archived by me'],
+				['/gone', 'Gone']
+			] as const) {
+				const session = yield* visit(url, { url: path, views: pagesWith({}) });
+				yield* session.answered;
+				yield* session.expect(heading).toHaveText(title);
+				yield* session.expect(area(title)).toBeAbsent();
+			}
+		})
+	));
+
 test('a list outside the menu offers its lenses beside its title', () =>
 	run(
 		Effect.gen(function* () {

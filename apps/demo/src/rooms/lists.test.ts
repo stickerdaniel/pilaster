@@ -157,9 +157,11 @@ test('a list of a room shows its archived records on request', () =>
 			const room = old?.roomId ?? '';
 			const session = yield* openRoom(url, { url: `/rooms/${room}` });
 			expect(idsIn(session, 'Repairs').toSorted()).toEqual(idsOf(repairsOf(room)).toSorted());
-			yield* choose(session, within('Repairs', picker('Archived')), 'Archived');
+			yield* press(session, within('Repairs', HtmlLocator.role('link', { name: 'Archived 1' })));
 			expect(idsIn(session, 'Repairs')).toEqual([old?.id]);
-			yield* session.expect(within('Repairs', shown('1'))).toExist();
+			yield* session
+				.expect(within('Repairs', Locator.attr('aria-current', 'page')))
+				.toHaveText('Archived 1');
 		})
 	));
 
