@@ -259,7 +259,6 @@ export const FormattedEditor = Html.component({
 		id: Schema.String,
 		lang: Schema.UndefinedOr(Schema.String),
 		text: Schema.String,
-		maxLength: Schema.UndefinedOr(Schema.Number),
 		busy: Schema.Boolean,
 		autofocus: Schema.Boolean,
 		invalid: Schema.Boolean,
@@ -329,7 +328,7 @@ export const FormattedEditor = Html.component({
 		}
 	},
 	view: (h, { still, format: known, foreign, isMarkdown, isPicking, link }) => {
-		const { id, lang, text, maxLength, busy, autofocus, invalid, describedBy } = h.props;
+		const { id, lang, text, busy, autofocus, invalid, describedBy } = h.props;
 		const isSource = isMarkdown || foreign !== undefined;
 		const isOff = busy || isSource;
 		const format = isSource ? PLAIN : known;
@@ -571,8 +570,7 @@ export const FormattedEditor = Html.component({
 							.key('markdown')
 							.attrs({
 								...own,
-								id,
-								maxlength: maxLength === undefined ? undefined : String(maxLength)
+								id
 							})
 				),
 			h.p

@@ -132,6 +132,28 @@ test('the button beside a stored slug opens it and puts the cursor into it', asy
 	await expect(slug).toHaveValue('amber-kitchen-1');
 });
 
+test('a pasted text that is too long stays whole, and the form says by how much', async ({
+	page,
+	start
+}) => {
+	await open(page, await start(few), { path: '/locations/1/edit' });
+	await firstFocus(page);
+	await button(page, 'Change the slug').click();
+	const limits = { Name: 100, Slug: 60, 'Door sign': 10_000, 'Text of the old website': 20_000 };
+	for (const [name, most] of Object.entries(limits)) {
+		const input = page.getByRole('textbox', { name });
+		await input.press('ControlOrMeta+A');
+		await page.keyboard.insertText('x'.repeat(most + 2));
+		await expect(input).toHaveValue('x'.repeat(most + 2));
+	}
+	await expect(page.getByText('2 characters too many', { exact: true })).toHaveCount(4);
+	await button(page, 'Save').click();
+	await expect(page.getByRole('textbox', { name: 'Name' })).toBeFocused();
+	await expect(page.getByRole('alert')).toHaveText(
+		Object.values(limits).map((most) => `Shorten this to ${most.toLocaleString('en')} characters.`)
+	);
+});
+
 test('the page of a shop opens in a new tab, and the record stays', async ({ page, start }) => {
 	await page
 		.context()

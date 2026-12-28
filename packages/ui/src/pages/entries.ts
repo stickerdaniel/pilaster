@@ -347,7 +347,8 @@ export const problemsIn = (
 		if (!isEmpty(entry, drafts)) {
 			if (typed[id] === undefined) return [{ inputs: [id], message: field.invalid }];
 			const isLong = (drafts[id] ?? '').length > maxLength;
-			return isLong ? [{ inputs: [id], message: `Shorten this to ${maxLength} characters.` }] : [];
+			const most = maxLength.toLocaleString('en');
+			return isLong ? [{ inputs: [id], message: `Shorten this to ${most} characters.` }] : [];
 		}
 		const waits = field.followed(drafts).waitsFor !== undefined;
 		return optional || waits ? [] : [{ inputs: [id], message: missing(field) }];

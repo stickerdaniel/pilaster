@@ -136,7 +136,6 @@ export const LineInput = <Msg>(
 			placeholder: placeholderOf(field),
 			autofocus: autofocus ? '' : undefined,
 			readonly: readOnly || busy ? '' : undefined,
-			maxlength: field.maxLength === undefined ? undefined : String(field.maxLength),
 			'aria-invalid': invalid ? 'true' : undefined,
 			'aria-describedby': describedBy,
 			...attrs

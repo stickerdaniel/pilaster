@@ -45,7 +45,6 @@ export const CodeInput = <Msg>(h: Html.H<Msg>, entered: Entered<Msg>) => {
 							autocomplete: 'off',
 							spellcheck: 'false',
 							autofocus: autofocus ? '' : undefined,
-							maxlength: field.maxLength === undefined ? undefined : String(field.maxLength),
 							readonly: readOnly || busy ? '' : undefined,
 							'aria-invalid': invalid ? 'true' : undefined,
 							'aria-describedby': describedBy

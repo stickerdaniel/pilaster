@@ -45,7 +45,6 @@ export const markdown: FieldType<string> = {
 							id,
 							lang,
 							text: draft,
-							maxLength: field.maxLength,
 							busy,
 							autofocus,
 							invalid,

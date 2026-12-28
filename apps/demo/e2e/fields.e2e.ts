@@ -37,16 +37,6 @@ test('a copy button in a wide list does not widen the page of a phone', async ({
 	expect(scrollWidth).toBe(clientWidth);
 });
 
-test('at the limit no further letter enters', async ({ page }) => {
-	const form = await openGallery(page);
-	const title = form.getByLabel('Title');
-	await title.pressSequentially('x'.repeat(39));
-	await expect(form.getByText('1 character left')).toBeVisible();
-	await title.pressSequentially('yz');
-	await expect(title).toHaveValue(`${'x'.repeat(39)}y`);
-	await expect(form.getByText('0 characters left', { exact: true })).toBeVisible();
-});
-
 test('the keyboard alone finds a record that the first answer lacks', async ({ page }) => {
 	const form = await openGallery(page);
 	const author = form.getByRole('combobox', { name: 'Author', exact: true });

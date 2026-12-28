@@ -132,7 +132,7 @@ test('the limit of the schema counts the Markdown, and the form refuses a longer
 			yield* session.type(input, `**${'x'.repeat(998)}**`);
 			yield* session.expect(shown('2 characters too many')).toExist();
 			yield* press(session, button('Save'));
-			yield* session.expect(alert).toHaveText('Shorten this to 1000 characters.');
+			yield* session.expect(alert).toHaveText('Shorten this to 1,000 characters.');
 			yield* session.expect(input).toHaveAttribute('aria-invalid', 'true');
 			expect(yield* stored).toMatchObject({ revision: 1 });
 			yield* session.type(input, `**${'x'.repeat(996)}**`);
