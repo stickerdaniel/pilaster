@@ -63,7 +63,7 @@ const lineOf =
 			id,
 			revision,
 			met,
-			key: isOut || key === undefined ? null : JSON.stringify(key),
+			key: key === undefined ? null : JSON.stringify(key),
 			input: isOut ? null : JSON.stringify(values),
 			cells: JSON.stringify(cells),
 			settled: isOut ? { outcome: 'refused', reason: saying({ text: reason }) } : null
@@ -130,8 +130,6 @@ export const receivingOf = (PilasterRun: Runs['PilasterRun']) =>
 					Effect.flatMap(rowsIn(key, part), (left) => (left ? empty(key, part) : Effect.void)),
 				{ concurrency: 4, discard: true }
 			);
-			const { total } = yield* rows.stands(key);
-			if (total === null) yield* rows.drop(key);
 			const ended = new PilasterImportEnded({ id: key });
 			yield* recordOnce(imports, run.resource, ended, `ended/${key}`);
 		});

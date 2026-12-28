@@ -133,6 +133,39 @@ test('a deleted record leaves the line that it refused and each line that met it
 		})
 	));
 
+test('a deleted record leaves each line of its file that has its SKU', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, add, bring, placesOf, remove, isGone, sql } = yield* open;
+			yield* add('by-hand', { sku: 'M-2' });
+			yield* bring('import-spring', [
+				[
+					rowOf(1, { name: 'First', sku: 'M-1', price: 1 }),
+					rowOf(2, { name: 'Zanzibar', sku: 'M-1', price: 1 }),
+					rowOf(3, { name: 'Timbuktu', sku: 'M-2', price: 1 })
+				],
+				[
+					rowOf(4, { name: 'Samarkand', sku: 'M-1', price: -1 }),
+					rowOf(5, { name: 'Valparaiso', sku: 'M-2', price: 1 })
+				]
+			]);
+			const { rows } = yield* ada.PilasterImportLeft({ id: 'import-spring', after: null });
+			expect(rows.map(({ line }) => line)).toEqual([2, 3, 4, 5]);
+			yield* remove('by-hand');
+			yield* isGone('by-hand');
+			for (const value of ['Timbuktu', 'Valparaiso', 'M-2'])
+				expect(yield* placesOf(value)).toEqual([]);
+			expect(yield* placesOf('Zanzibar')).toEqual([`table ${LINES}`]);
+			const [first] = yield* sql<{
+				id: string;
+			}>`SELECT id FROM ${sql(LINES)} WHERE outcome = 'done'`;
+			yield* remove(first?.id ?? '');
+			yield* isGone(first?.id ?? '');
+			for (const value of ['First', 'Zanzibar', 'Samarkand', 'M-1'])
+				expect(yield* placesOf(value)).toEqual([]);
+		})
+	));
+
 test('a record that is deleted between the check and the start leaves its line empty from the first moment', () =>
 	run(
 		Effect.gen(function* () {

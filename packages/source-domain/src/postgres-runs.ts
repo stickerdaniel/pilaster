@@ -100,6 +100,8 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 			yield* sql`CREATE INDEX IF NOT EXISTS ${sql(`${PRODUCT_NAME}_run_lines_open`)}
 				ON ${lines} (run, cut, at) WHERE outcome IS NULL`;
 			yield* sql`CREATE INDEX IF NOT EXISTS ${sql(`${PRODUCT_NAME}_run_lines_id`)} ON ${lines} (run, id)`;
+			yield* sql`CREATE INDEX IF NOT EXISTS ${sql(`${PRODUCT_NAME}_run_lines_met`)}
+				ON ${lines} USING gin (met) WHERE met <> '{}'`;
 		})
 	);
 
@@ -113,11 +115,30 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 	const done = (statement: Effect.Effect<unknown, unknown>) =>
 		Effect.orDie(Effect.asVoid(statement));
 
+	const holding = (run: string) => sql`SELECT 1 FROM ${runs} WHERE id = ${run} FOR UPDATE`;
 	const emptyDeleted = (run: string) =>
 		sql`UPDATE ${lines} AS kept SET ${emptied}
 			FROM ${runs} AS reader, ${sql(TABLES_NAME)} AS opened, ${sql(DELETIONS_NAME)} AS deleted
 			WHERE kept.run = ${run} AND reader.id = kept.run AND opened.resource = ANY (reader.reads)
-			AND deleted.aggregate = opened.aggregate AND deleted.id = ANY (array_append(kept.met, kept.id))`;
+			AND deleted.aggregate = opened.aggregate AND kept.id = deleted.id`;
+	const emptyNamed = (ids: Fragment, isRead: Fragment) =>
+		Effect.forEach(
+			[sql`kept.id = ANY (${ids})`, sql`kept.met <> '{}' AND kept.met && ${ids}`],
+			(isNamed) =>
+				sql`UPDATE ${lines} AS kept SET ${emptied} FROM ${runs} AS reader
+					WHERE kept.run = reader.id AND ${isRead} AND ${isNamed}`
+		);
+	const emptyDeletedAmong = (run: string, ids: readonly string[]) =>
+		sql<{ id: string }>`SELECT deleted.id
+			FROM ${runs} AS reader, ${sql(TABLES_NAME)} AS opened, ${sql(DELETIONS_NAME)} AS deleted
+			WHERE reader.id = ${run} AND opened.resource = ANY (reader.reads)
+			AND deleted.aggregate = opened.aggregate AND deleted.id = ANY (${[...new Set(ids)]}::text[])`.pipe(
+			Effect.flatMap((gone) =>
+				gone.length === 0
+					? Effect.void
+					: emptyNamed(sql`${gone.map(({ id }) => id)}::text[]`, sql`reader.id = ${run}`)
+			)
+		);
 
 	const rows: RunRows = {
 		enter: (run, { person, resource, action, chosen }) =>
@@ -205,7 +226,9 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 			sql
 				.withTransaction(
 					Effect.gen(function* () {
-						yield* sql`SELECT 1 FROM ${runs} WHERE id = ${run} FOR UPDATE`;
+						const [open] = yield* sql`SELECT 1 FROM ${runs}
+							WHERE id = ${run} AND ended IS NULL FOR UPDATE`;
+						if (!open || taken.length === 0) return;
 						yield* sql`INSERT INTO ${lines} (run, at, line, id, revision, key, met, input, cells, outcome, reason)
 							SELECT ${run}, at, line, id, revision, key,
 								ARRAY(SELECT jsonb_array_elements_text(met::jsonb)), input, cells, outcome, reason
@@ -222,7 +245,10 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 								${taken.map(({ settled }) => settled?.reason ?? null)}::text[]
 							) AS given (at, line, id, revision, key, met, input, cells, outcome, reason)
 							ON CONFLICT DO NOTHING`;
-						yield* emptyDeleted(run);
+						yield* emptyDeletedAmong(
+							run,
+							taken.flatMap(({ id, met }) => [id, ...met])
+						);
 					})
 				)
 				.pipe(Effect.orDie),
@@ -243,17 +269,23 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 								FROM ${lines} WHERE run = ${run} AND outcome IS NULL
 								WINDOW keyed AS (PARTITION BY key), named AS (PARTITION BY id)) AS open
 							WHERE (key IS NOT NULL AND with_key < at) OR with_id < at`;
+						yield* sql`UPDATE ${lines} AS kept SET met = array_append(kept.met, first.id)
+							FROM (SELECT key, (array_agg(id ORDER BY at) FILTER (WHERE outcome IS NULL))[1] AS id
+								FROM ${lines} WHERE run = ${run} AND key IS NOT NULL
+								GROUP BY key HAVING count(*) > 1) AS first
+							WHERE kept.run = ${run} AND kept.key = first.key AND kept.id <> first.id`;
 						yield* sql`UPDATE ${lines} AS kept
-							SET outcome = 'refused', reason = given.reason, input = NULL, key = NULL
+							SET outcome = 'refused', reason = given.reason, input = NULL
 							FROM unnest(
 								${repeated.map(({ at }) => at)}::int[],
 								${repeated.map(reasonOf)}::text[]
 							) AS given (at, reason) WHERE kept.run = ${run} AND kept.at = given.at`;
+						yield* sql`UPDATE ${lines} SET key = NULL
+							WHERE run = ${run} AND outcome IS NOT NULL AND key IS NOT NULL`;
 						yield* sql`UPDATE ${runs} SET total = ${waiting.open}, due = ${now} WHERE id = ${run}`;
 					})
 				)
 				.pipe(Effect.orDie),
-		drop: (run) => done(sql`DELETE FROM ${lines} WHERE run = ${run}`),
 		made: (run) =>
 			sql<{ id: string }>`SELECT id FROM ${lines}
 				WHERE run = ${run} AND outcome = 'done' AND revision IS NULL AND id IS NOT NULL ORDER BY at`.pipe(
@@ -279,10 +311,16 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 				{ count: 0, wait: 0 },
 				({ count, wait }) => ({ count, wait })
 			),
-		settle: (run, settled) =>
-			done(
-				Effect.andThen(
-					sql`UPDATE ${lines} AS kept
+		settle: (run, settled) => {
+			const meeting = settled.flatMap(({ id, met = [] }) => met.map((met) => ({ id, met })));
+			const meet = sql`UPDATE ${lines} AS kept SET met = kept.met || given.met
+				FROM (SELECT id, array_agg(met) AS met FROM unnest(
+					${meeting.map(({ id }) => id)}::text[],
+					${meeting.map(({ met }) => met)}::text[]
+				) AS each (id, met) GROUP BY id) AS given
+				WHERE kept.run = ${run} AND kept.met <> '{}' AND kept.met @> ARRAY[given.id]`;
+			const settling = Effect.andThen(
+				sql`UPDATE ${lines} AS kept
 						SET outcome = given.outcome, reason = given.reason, input = NULL, key = NULL,
 							met = kept.met || ARRAY(SELECT jsonb_array_elements_text(given.met::jsonb)),
 							cells = CASE WHEN given.outcome = 'done' THEN NULL ELSE kept.cells END
@@ -293,12 +331,28 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 							${settled.map(({ met = [] }) => JSON.stringify(met))}::text[]
 						) AS given (id, outcome, reason, met)
 						WHERE kept.run = ${run} AND kept.id = given.id AND kept.outcome IS NULL`,
-					sql`UPDATE ${lines} SET outcome = 'done'
+				sql`UPDATE ${lines} SET outcome = 'done'
 						WHERE run = ${run} AND id IS NULL AND outcome = 'gone' AND mark::text = ANY (
 							${settled.flatMap(({ mark, outcome }) => (outcome === 'done' ? [mark] : []))}::text[]
 						)`
-				)
-			),
+			);
+			return meeting.length === 0
+				? done(settling)
+				: sql
+						.withTransaction(
+							holding(run).pipe(
+								Effect.andThen(settling),
+								Effect.andThen(meet),
+								Effect.andThen(
+									emptyDeletedAmong(
+										run,
+										meeting.map(({ met }) => met)
+									)
+								)
+							)
+						)
+						.pipe(done);
+		},
 		sending: (run, id, waits) =>
 			done(sql`UPDATE ${lines} SET tries = tries + 1, cut = true, due = ${waitAfter(waits, nextTry)}
 				WHERE ${isOpen(run, [id])}`),
@@ -316,7 +370,11 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 				.withTransaction(
 					Effect.andThen(
 						Effect.andThen(
-							sql`SELECT 1 FROM ${runs} WHERE id = ${run} FOR UPDATE`,
+							Effect.andThen(
+								holding(run),
+								sql`DELETE FROM ${lines} WHERE run IN
+									(SELECT id FROM ${runs} WHERE id = ${run} AND total IS NULL)`
+							),
 							sql`UPDATE ${lines} SET input = NULL, key = NULL
 								WHERE run = ${run} AND (input IS NOT NULL OR key IS NOT NULL)`
 						),
@@ -392,9 +450,7 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 				.withTransaction(
 					Effect.andThen(
 						sql`UPDATE ${runs} SET stale = ended IS NULL AND total IS NULL WHERE ${resource} = ANY (reads)`,
-						sql`UPDATE ${lines} AS kept SET ${emptied} FROM ${runs} AS reader
-							WHERE kept.run = reader.id AND ${resource} = ANY (reader.reads)
-							AND (kept.id = ${id} OR ${id} = ANY (kept.met))`
+						emptyNamed(sql`ARRAY[${id}]::text[]`, sql`${resource} = ANY (reader.reads)`)
 					)
 				)
 				.pipe(done),

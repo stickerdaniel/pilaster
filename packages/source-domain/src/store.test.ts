@@ -7,6 +7,7 @@ import * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import type { RecordSchema } from '#repo/core/internal';
+import type { Settled, TakenLine } from './run-rows.ts';
 import { RecordStore, type Selection, type TableShape } from './store.ts';
 import { startPostgres } from './testing/postgres.ts';
 
@@ -546,7 +547,7 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 		expect(await inputsIn('after')).toEqual(['of b']);
 		expect(await inputsIn('before')).toEqual(['of a', 'of b']);
 		const [ofAxle] = await run(runs.open('before', 1));
-		await run(runs.take('before', []));
+		await run(runs.erase('Parts', 'a'));
 		expect(await inputsIn('before')).toEqual(['of b']);
 
 		const line = { id: 'a', mark: ofAxle?.mark ?? '' };
@@ -558,6 +559,93 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 		await run(runs.settle('before', [{ ...line, outcome: 'done', reason: null }]));
 		expect(await run(runs.leftOut('before'))).toEqual([{ id: 'b', settled: null }]);
 		expect(await run(runs.stands('before'))).toMatchObject({ done: 1, settled: 1, total: 2 });
+	});
+
+	const importing = async () => {
+		const context = await run(Effect.flatMap(STORES[kind], Layer.build));
+		const { deletions, runs, table } = Context.get(context, RecordStore);
+		const parts = await run(table({ ...shape, of: { aggregate: 'Part', resource: 'Parts' } }));
+		await run(parts.all(everything));
+		await run(
+			runs.enter('r', { person: 'ada', resource: 'Parts', action: 'Import', chosen: null })
+		);
+		await run(runs.reads('r', 'Parts'));
+		const take = (...lines: ReadonlyArray<Partial<TakenLine> & { readonly at: number }>) =>
+			run(
+				runs.take(
+					'r',
+					lines.map(({ at, ...more }) => ({
+						at,
+						line: at,
+						id: `new-${at}`,
+						revision: null,
+						met: [],
+						key: null,
+						input: `of ${at}`,
+						cells: `cells ${at}`,
+						settled: null,
+						...more
+					}))
+				)
+			);
+		const settle = async (id: string, outcome: Settled['outcome'], met: readonly string[]) => {
+			const mark = (await run(runs.open('r', 9))).find((line) => line.id === id)?.mark ?? '';
+			await run(runs.settle('r', [{ id, mark, outcome, reason: `why ${id}`, met }]));
+		};
+		const remove = async (id: string) => {
+			await run(deletions.begin('Part', { id, by: 'ada', at: 1 }));
+			await run(runs.erase('Parts', id));
+		};
+		const kept = async () => (await run(runs.stray('r', -1, 99))).map(({ cells }) => cells);
+		return { runs, take, settle, remove, kept, seal: () => run(runs.seal('r', () => 'again')) };
+	};
+	const out: Settled = { outcome: 'refused', reason: 'price' };
+
+	test('a deleted record takes along each line that has its key, refused and repeated ones too', async () => {
+		const { take, seal, settle, remove, kept } = await importing();
+		await take(
+			{ at: 1, key: 'k', settled: out, input: null },
+			{ at: 2, key: 'k' },
+			{ at: 3, key: 'other', settled: out, input: null },
+			{ at: 4, key: 'k' }
+		);
+		await seal();
+		await settle('new-2', 'done', []);
+		expect(await kept()).toEqual(['cells 1', 'cells 3', 'cells 4']);
+		await remove('new-2');
+		expect((await kept()).filter((cells) => cells !== '[]')).toEqual(['cells 3']);
+	});
+
+	test('a deleted record takes along the repeated lines of a line that met it', async () => {
+		const { take, seal, settle, remove, kept } = await importing();
+		await take({ at: 1, key: 'k' }, { at: 2, key: 'k' }, { at: 3 });
+		await seal();
+		await settle('new-1', 'notNow', ['by-hand']);
+		await settle('new-3', 'refused', []);
+		expect(await kept()).toEqual(['cells 1', 'cells 2', 'cells 3']);
+		await remove('by-hand');
+		expect((await kept()).filter((cells) => cells !== '[]')).toEqual(['cells 3']);
+	});
+
+	test('a line that met a record goes empty at once when the record is deleted by then', async () => {
+		const { take, seal, settle, remove, kept } = await importing();
+		await take({ at: 1, key: 'k' }, { at: 2, key: 'k' }, { at: 3 });
+		await seal();
+		await remove('by-hand');
+		await settle('new-1', 'notNow', ['by-hand']);
+		await settle('new-3', 'refused', []);
+		expect((await kept()).filter((cells) => cells !== '[]')).toEqual(['cells 3']);
+	});
+
+	test('an import that ended takes no line, and one that ended before its last part keeps none', async () => {
+		const { runs, take, seal, kept } = await importing();
+		await take({ at: 1, settled: out, input: null });
+		await run(runs.end('r', { how: 'canceled', reason: null }));
+		expect(await kept()).toEqual([]);
+		await take({ at: 2 }, { at: 3, settled: out, input: null });
+		await seal();
+		expect(await kept()).toEqual([]);
+		expect(await run(runs.left('r'))).toMatchObject({ count: 0 });
 	});
 
 	test.each([

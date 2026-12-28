@@ -120,7 +120,6 @@ export interface RunRows {
 	readonly plan: (run: string, lines: readonly PlannedLine[]) => Effect.Effect<boolean>;
 	readonly take: (run: string, lines: readonly TakenLine[]) => Effect.Effect<void>;
 	readonly seal: (run: string, reasonOf: (first: Repeated) => string) => Effect.Effect<void>;
-	readonly drop: (run: string) => Effect.Effect<void>;
 	readonly made: (run: string) => Effect.Effect<readonly string[]>;
 	readonly stray: (run: string, after: number, take: number) => Effect.Effect<readonly StrayLine[]>;
 	readonly open: (run: string, most: number) => Effect.Effect<readonly OpenLine[]>;
@@ -311,6 +310,7 @@ export const memoryRuns = (
 			}),
 		take: (run, taken) =>
 			at(run, undefined, (held, due) => {
+				if (held.end) return;
 				const lines = (held.lines ??= []);
 				const known = new Set(lines.map(({ at }) => at));
 				for (const line of taken)
@@ -325,6 +325,11 @@ export const memoryRuns = (
 				const lines = held.lines ?? [];
 				const [ids, keys] = [new Map<string, number>(), new Map<string, number>()];
 				const open = openIn(held);
+				const firsts = new Map(open.toReversed().map(({ line, id }) => [line.key, id]));
+				for (const line of lines) {
+					const first = line.key === null ? undefined : firsts.get(line.key);
+					if (first !== undefined && first !== line.id) line.met = [...line.met, first];
+				}
 				for (const { line, id } of open) {
 					const byKey = line.key === null ? undefined : keys.get(line.key);
 					const byId = ids.get(id);
@@ -333,11 +338,11 @@ export const memoryRuns = (
 					if (line.key !== null && byKey === undefined) keys.set(line.key, line.line);
 					if (first === undefined) continue;
 					const reason = reasonOf({ id, line: first, key: byKey === undefined ? null : line.key });
-					Object.assign(line, { input: null, key: null, settled: { outcome: 'refused', reason } });
+					Object.assign(line, { input: null, settled: { outcome: 'refused', reason } });
 				}
+				for (const line of lines) if (line.settled) line.key = null;
 				Object.assign(held, { lines, total: open.length, due });
 			}),
-		drop: (run) => change(run, () => ({ lines: null })),
 		made: (run) =>
 			at(run, [], ({ lines }) =>
 				(lines ?? []).flatMap(({ id, revision, settled }) =>
@@ -399,6 +404,11 @@ export const memoryRuns = (
 						cells: outcome === 'done' ? null : line.cells
 					});
 				}
+				if (settled.some(({ met = [] }) => met.length > 0)) {
+					for (const line of held.lines ?? [])
+						line.met = [...line.met, ...line.met.flatMap((id) => known.get(id)?.met ?? [])];
+					emptyDeleted(held);
+				}
 				const done = settled.flatMap(({ mark, outcome }) => (outcome === 'done' ? [mark] : []));
 				for (const line of held.lines ?? [])
 					if (line.id === null && line.settled?.outcome === 'gone' && done.includes(line.mark))
@@ -425,6 +435,7 @@ export const memoryRuns = (
 			change(run, ({ reads }) => ({ reads: new Set([...reads, resource]) })),
 		end: (run, end) =>
 			at(run, undefined, (held) => {
+				if (held.total === null) held.lines = null;
 				for (const line of held.lines ?? []) Object.assign(line, { input: null, key: null });
 				const ended = held.end ?? { ...end, ...tallyOf(held) };
 				Object.assign(held, { end: ended, busy: 0, stale: false });

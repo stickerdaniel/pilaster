@@ -297,13 +297,15 @@ test.each(['memory', 'Postgres'])(
 interface Plan {
 	readonly 'Node Type': string;
 	readonly 'Actual Rows': number;
+	readonly 'Actual Loops': number;
 	readonly 'Rows Removed by Filter'?: number;
+	readonly 'Rows Removed by Join Filter'?: number;
 	readonly Plans?: readonly Plan[];
 }
 
 const nodesIn = (plan: Plan): readonly Plan[] => [plan, ...(plan.Plans ?? []).flatMap(nodesIn)];
 
-const watched = async () => {
+const watched = async (isAsked = (text: string) => text.includes('SELECT')) => {
 	const { client } = await run(postgres.emptyDatabase);
 	const context = await run(Layer.build(client));
 	const sql = await run(Effect.provide(SqlClient, context));
@@ -312,7 +314,7 @@ const watched = async () => {
 		Effect.provideService(ask, CurrentTransformer, (statement, sql) =>
 			Effect.gen(function* () {
 				const [text, values] = statement.compile();
-				if (text.includes('SELECT') && !text.startsWith('EXPLAIN')) {
+				if (isAsked(text) && !text.startsWith('EXPLAIN')) {
 					const [found] = yield* Effect.orDie(
 						sql.unsafe<{ readonly 'QUERY PLAN': ReadonlyArray<{ readonly Plan: Plan }> }>(
 							`EXPLAIN (ANALYZE, FORMAT JSON) ${text}`,
@@ -467,6 +469,52 @@ test('the rows of one week come from an index, and no row that ended before it i
 	expect(nodes.map((node) => node['Node Type'])).not.toContain('Seq Scan');
 	for (const node of nodes) expect(node['Rows Removed by Filter'] ?? 0).toBeLessThanOrEqual(10);
 }, 30_000);
+
+test('the lines of a deleted record come from an index, and a plan or a part compares no line with each deletion', async () => {
+	const { sql, plans, explained, store } = await watched((text) => /^(UPDATE|SELECT)/u.test(text));
+	const { runs } = Context.get(await run(Layer.build(store)), RecordStore);
+	await openTable(store);
+	const [LINES, DELETIONS] = [8000, 3000];
+	const named = (kind: string) => sql(`${PRODUCT_NAME}_${kind}`);
+	await run(runs.enter('r', { person: 'ada', resource: 'Parts', action: 'Import', chosen: null }));
+	await run(runs.enter('many', { person: 'ada', resource: 'Parts', action: 'Pay', chosen: 9 }));
+	await run(sql`INSERT INTO ${named('deletions')} (aggregate, id, person, due)
+		SELECT 'Part', 'gone-' || n, 'ada', NULL FROM generate_series(1, ${DELETIONS}::int) AS n`);
+	await run(sql`UPDATE ${named('runs')} SET reads = ARRAY['Parts']`);
+	await run(sql`INSERT INTO ${named('run_lines')} (run, at, line, id, met, input, cells)
+		SELECT 'r', n, n, 'new-' || n, ARRAY['met-' || n], '{}', '[]' FROM generate_series(1, ${LINES}::int) AS n`);
+	await run(sql.unsafe('ANALYZE'));
+	const readBy = async (ask: Effect.Effect<unknown>) => {
+		plans.length = 0;
+		await run(explained(ask));
+		expect(plans.length).toBeGreaterThan(0);
+		const readIn = (node: Plan) =>
+			node['Actual Loops'] *
+			(node['Actual Rows'] +
+				(node['Rows Removed by Filter'] ?? 0) +
+				(node['Rows Removed by Join Filter'] ?? 0));
+		return Math.max(...plans.flatMap(nodesIn).map(readIn));
+	};
+	expect(await readBy(runs.erase('Parts', 'met-7'))).toBeLessThan(10);
+	const part = Array.from({ length: 500 }, (_, index) => ({
+		at: LINES + 1 + index,
+		line: LINES + 1 + index,
+		id: `late-${index}`,
+		revision: null,
+		met: [],
+		key: null,
+		input: '{}',
+		cells: '[]',
+		settled: null
+	}));
+	expect(await readBy(runs.take('r', part))).toBeLessThan(2 * DELETIONS);
+	const lines = Array.from({ length: LINES }, (_, index) => ({
+		id: `part-${index}`,
+		input: '{}',
+		settled: null
+	}));
+	expect(await readBy(runs.plan('many', lines))).toBeLessThan(2 * (LINES + DELETIONS));
+});
 
 test('a row whose write began before the deletion goes with it', async () => {
 	const { client } = await run(postgres.emptyDatabase);
