@@ -1,6 +1,6 @@
 # Calendars
 
-A calendar shows the records of a resource in time, such as the visits of a repair service. A person sees a day, a week or a month, and opens a record from there. The calendar stands under its resource in the menu.
+A calendar shows the records of a resource in time, such as the visits of a repair service. A person sees a day, a week or a month, opens a record from there, adds one on free time and moves one to another time. The calendar stands under its resource in the menu.
 
 ## Declare a calendar
 
@@ -87,7 +87,7 @@ A record of 24 hours or more stands above the hours, and so does one that covers
 
 A click on a record opens a card with the fields of `list` and the [actions](actions.md) that the person may run. The calendar reads its records again after a change, when the person comes back to the tab, and once a minute.
 
-A week shows up to 1,000 records. When it has more, each of its days says that some are missing, and fewer ticks show all of them.
+A week shows up to 1,000 records. When it has more, each of its days says that some are missing, and fewer ticks show all of them. These days take no new record on their free time.
 
 | Key           | What it does                            |
 | ------------- | --------------------------------------- |
@@ -98,8 +98,39 @@ A week shows up to 1,000 records. When it has more, each of its days says that s
 | `g`           | goes to the small month beside the grid |
 | the arrows    | go from one record to the next          |
 | `Enter`       | opens the card, `Esc` closes it         |
+| `c`           | opens the form of a new record          |
+| `e`           | edits the record                        |
+| `Space`       | lifts the record, to move it            |
+| `Delete`      | removes or archives the record          |
 
 A person turns off all keys with one letter with a switch in the list behind `?`. The menu under their name has this list as "Keys".
+
+## Add a record
+
+A click on free time opens a small form for one hour. A person who draws over the hours chooses the length. The button "New visit" and the key `c` open the form for the next half hour.
+
+The small form asks for `start`, `end`, `beside` and the fields of `name`. It also asks for each other input of the [action that creates a record](actions.md) that needs a value and has none. A changed day or start keeps the length. An end before the start is on the next day.
+
+"More options" opens the whole form with everything the person typed. "Cancel" there leads back to the same days. Both forms ask before they throw away what a person typed.
+
+## Move a record
+
+A person drags a record to another time. In a day they also drag it to another record of `beside`. The lower edge of the block changes the end. On a phone, a finger that rests on a record lifts it. The block goes in steps of 15 minutes, and `Esc` puts it back.
+
+With the keyboard, `Space` lifts the record that has the focus, and `Enter` or `Space` puts it down:
+
+| Key                  | What it does to the lifted record                        |
+| -------------------- | -------------------------------------------------------- |
+| `↑`, `↓`             | moves it by 15 minutes                                   |
+| `←`, `→`             | moves it to the day or the record of `beside` next to it |
+| `Shift` and `↑`, `↓` | changes its end by 15 minutes                            |
+| `Esc`                | puts it back                                             |
+
+A move runs the action to edit with `start`, `end` and `beside`. So this action has to ask for these three inputs. The start stops when it leaves one out. A resource without an action to edit has a calendar that only shows records.
+
+The length of a record stays the same over a change of the clock. A record above the hours moves by whole days. A time that the clock skips becomes the next one that exists.
+
+After a move, a message has "Undo" for 10 seconds. `Ctrl Z` does the same. When the server refuses the move, the block goes back, and the person reads the reason of the [refusal](actions.md) beside it. When no answer arrives, the block goes back too, and "Try again" sends the same move once more. It counts once.
 
 ## The address
 
@@ -124,6 +155,15 @@ A person sees the records that they also see in the list, with the same values. 
 - A field of `name` is also skipped when the record it refers to was [deleted for good](storage.md#delete-a-record-for-good). The card shows that field as "Deleted".
 
 The address then says that the page does not exist.
+
+The calendar offers a change only to a person who may make it:
+
+- Free time, the button and `c` need the right of the action that creates a record.
+- A record moves when its action to edit is open for the person, and `start` and `end` too.
+- A record stays with its record of `beside` when that field is locked, and it still moves in time.
+- `e` and `Delete` run the same actions as the card. Without the right they do nothing.
+
+The server checks each change again.
 
 ## The grid on a page of your own
 
@@ -192,5 +232,16 @@ export const ShiftsPage = Html.component({
 	}
 });
 ```
+
+Four more options of `TimeGrid` let a person change something:
+
+| Option    | What it does                                                                            |
+| --------- | --------------------------------------------------------------------------------------- |
+| `onMove`  | gets `id`, `from`, `to` and `column` after a move. An entry takes part with `moves`     |
+| `onNew`   | gets `from`, `to` and `column` of the free time a person chose                          |
+| `entered` | draws a new entry that has no record yet                                                |
+| `onKey`   | gets each other key that a person presses on an entry, and returns a message or nothing |
+
+An entry with `moves: 'anywhere'` goes to every column. One with `moves: 'in time'` stays with its person or room. A column with `closed: true` offers no free time.
 
 A column with the head `{ name, note, color }` stands for a person or a room in place of a day. `color` is a number from 1 to 6. The colours are `--calendar-1` to `--calendar-6` in the styles of the admin, with one value for light and one for dark.
