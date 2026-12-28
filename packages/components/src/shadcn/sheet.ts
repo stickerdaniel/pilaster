@@ -1,7 +1,7 @@
 import type { Component, View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { Dialog } from 'effect/ui/kit';
-import { FocusTaker } from '../take-focus.ts';
+import { PopupPortal } from '../popup-portal.ts';
 import { cn } from './utils.ts';
 
 export { Dialog as Sheet };
@@ -24,19 +24,14 @@ export const SheetContent = <Msg>(
 		)
 		.attr('data-slot', 'sheet-content')
 		.forward((popup) => {
-			const portal = sheet.portal(h.div);
-			if (portal === undefined) return h.el('template');
-			return portal
-				.attr('data-slot', 'sheet-portal')
-				.children(
-					sheet
-						.backdrop(
-							h.div.class(
-								'fixed inset-0 z-50 bg-black/10 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0'
-							)
+			return PopupPortal(h, sheet, () => [
+				sheet
+					.backdrop(
+						h.div.class(
+							'fixed inset-0 z-50 bg-black/10 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0'
 						)
-						?.attr('data-slot', 'sheet-overlay'),
-					popup.children(options.children()),
-					FocusTaker(h, sheet)
-				);
+					)
+					?.attr('data-slot', 'sheet-overlay'),
+				popup.children(options.children())
+			]);
 		});

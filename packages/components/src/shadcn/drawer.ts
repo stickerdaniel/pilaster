@@ -1,7 +1,7 @@
 import type { Component } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { Drawer } from 'effect/ui/kit';
-import { FocusTaker } from '../take-focus.ts';
+import { PopupPortal } from '../popup-portal.ts';
 import { cn } from './utils.ts';
 
 export { Drawer };
@@ -27,9 +27,7 @@ export const DrawerContent = <Msg>(
 		)
 		.attr('data-slot', 'drawer-content')
 		.forward((popup) => {
-			const portal = drawer.portal(h.div);
-			if (portal === undefined) return h.el('template');
-			return portal.children(
+			return PopupPortal(h, drawer, () => [
 				drawer.backdrop(
 					h.div.class(
 						cn(
@@ -44,7 +42,6 @@ export const DrawerContent = <Msg>(
 							'pointer-events-none fixed inset-x-0 bottom-(--drawer-keyboard-inset,0px) z-50 flex h-[80dvh] max-h-[calc(100dvh-var(--drawer-keyboard-inset,0px)-0.75rem)] items-end'
 						)
 					)
-					.children(popup),
-				FocusTaker(h, drawer)
-			);
+					.children(popup)
+			]);
 		});

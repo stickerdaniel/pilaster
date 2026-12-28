@@ -12,7 +12,6 @@ const repairs = set.repairs
 	.slice(0, 30)
 	.map((repair) => ({ ...repair, internal: false }));
 const few = { ...set, bookings: [requested, confirmed], repairs };
-const [repair] = repairs;
 
 const button = (page: Page, name: string | RegExp) =>
 	page.getByRole('button', { name, exact: true }).filter({ visible: true }).first();
@@ -23,6 +22,10 @@ const rowMenu = (page: Page) => button(page, `Actions for BK-${confirmed.id}`);
 
 const holdsFocus = (popup: Locator) =>
 	popup.evaluate((node) => node.contains(document.activeElement));
+const drawn = (page: Page) =>
+	page.evaluate(
+		() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)))
+	);
 const scrolled = (page: Page) =>
 	page.evaluate(() =>
 		[document.documentElement, ...document.querySelectorAll('main, main *')]
@@ -77,7 +80,7 @@ const PLACES: readonly Place[] = [
 	{
 		what: 'a form on a page',
 		on: [DESKTOP],
-		path: `/repairs/${repair?.id}`,
+		path: `/rooms/${set.rooms[0]?.id}`,
 		from: (page) => button(page, 'Edit')
 	},
 	{
@@ -157,16 +160,17 @@ for (const { what, on, path, first, from, returnsTo = from, popup = dialog, book
 			await expect(first ? page.locator('main h1') : from(page)).toBeVisible();
 			await first?.(page);
 			await from(page).focus();
-			await page.evaluate(
-				() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)))
-			);
+			await drawn(page);
 			const before = await scrolled(page);
 			await tasks.fromNextPopup();
 			await page.keyboard.press('Enter');
 			await expect(popup(page)).toBeVisible();
 			expect(await holdsFocus(popup(page))).toBe(true);
 			expect(await scrolled(page)).toEqual(before);
+			const focused = await page.evaluateHandle(() => document.activeElement);
 			await tasks.release();
+			await drawn(page);
+			expect(await focused.evaluate((node) => node === document.activeElement)).toBe(true);
 			await page.keyboard.press('Escape');
 			await expect(popup(page)).toHaveCount(0);
 			await expect(returnsTo(page)).toBeFocused();

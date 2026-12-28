@@ -1,7 +1,7 @@
 import type { Component } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { AlertDialog, Dialog } from 'effect/ui/kit';
-import { FocusTaker } from '../take-focus.ts';
+import { PopupPortal } from '../popup-portal.ts';
 import { cn } from './utils.ts';
 
 export { AlertDialog, Dialog };
@@ -34,16 +34,13 @@ export const DialogContent = <Msg>(
 		.popup(h.div.class(cn(BOX, SHAPES[options.shape], options.class)))
 		.attrs({ 'data-slot': 'dialog-content', 'data-shape': options.shape })
 		.forward((popup) => {
-			const portal = dialog.portal(h.div);
-			if (portal === undefined) return h.el('template');
-			return portal.children(
+			return PopupPortal(h, dialog, () => [
 				!isInPlace(options.shape) &&
 					dialog.backdrop(
 						h.div.class(
 							'fixed inset-0 z-50 bg-black/10 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0'
 						)
 					),
-				popup,
-				FocusTaker(h, dialog)
-			);
+				popup
+			]);
 		});
