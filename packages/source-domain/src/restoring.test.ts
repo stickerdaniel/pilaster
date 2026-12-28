@@ -17,6 +17,7 @@ import {
 	Labels,
 	MayBorrow,
 	openWorkshop,
+	type PersonId,
 	People,
 	Records,
 	SignedIn,
@@ -247,7 +248,7 @@ const Rack = Schema.Struct({ id: Schema.String, name: Schema.String });
 class RackRecord extends Records.Aggregate('Rack', { schema: Rack, right: MayBorrow }) {}
 class Racks extends Records.Resource('Racks', {
 	from: RackRecord,
-	right: MayBorrow,
+	right: SignedIn,
 	title: 'name'
 }) {}
 const Poster = Schema.Struct({
@@ -280,12 +281,30 @@ const openOffice = Effect.gen(function* () {
 			Layer.provide(Layer.succeed(Records.People, { now: () => Effect.succeed(People.ada) }))
 		)
 	).pipe(Effect.provideService(References.MinimumLogLevel, 'Warn'));
-	const client = yield* OfficeApi.clientInProcess.pipe(
-		Effect.provide(carry('ada')),
-		Effect.provideContext(context)
-	);
-	return { client, context };
+	const as = (person: PersonId) =>
+		OfficeApi.clientInProcess.pipe(Effect.provide(carry(person)), Effect.provideContext(context));
+	return { client: yield* as('ada'), as, context };
 });
+
+test('a person who may only read an archived record is not offered Restore', () =>
+	run(
+		Effect.gen(function* () {
+			const { client, as } = yield* openOffice;
+			const kim = yield* as('kim');
+			yield* client.CreateRack({ id: 'hall', name: 'Hall' });
+			const { commits: atLeast } = yield* client.ArchiveRack({ id: 'hall' });
+			const offered = (reader: typeof client) =>
+				Effect.map(
+					reader.RackDetails({ id: 'hall' }, { atLeast }),
+					(found) => found?.available.Restore._tag
+				);
+			expect(yield* offered(client)).toBe('Open');
+			expect(yield* offered(kim)).toBe('Absent');
+			expect(yield* Effect.flip(kim.RestoreRack({ id: 'hall' }))).toMatchObject({
+				_tag: 'NotAllowed'
+			});
+		})
+	));
 
 test('a run restores every archived record, and names the ones that the rules of today refuse', () =>
 	run(
