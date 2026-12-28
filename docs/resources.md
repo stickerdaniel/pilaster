@@ -371,3 +371,63 @@ export const views: ViewsOf<typeof ShopAdmin> = {
 ```
 
 `h` makes HTML, as in `effect/ui/html`: a tag, then `class`, `attrs` and `children`. The classes of Tailwind work. A cell gets the `value`, the whole `record`, the `label` of a related record and the time in `now`. `pilaster/shadcn` has the parts of the admin for your own components, such as `Button`, `Input`, `Field` and the icons.
+
+### Files in a component of your own
+
+`FileDrop` is a field that takes files: a person chooses, drops or pastes them, and takes a photo on a phone. `FileRow` shows one file.
+
+```ts pictures.ts
+import * as ByteSize from 'effect/ByteSize';
+import type { Html } from 'effect/ui/html';
+import { Field, FileDrop, FileRow, type ChosenFiles, type FileState } from 'pilaster/shadcn';
+
+interface Picture<Msg> {
+	readonly id: string;
+	readonly file: File;
+	readonly state: FileState<Msg>;
+	readonly onRemove: Msg;
+}
+
+export const Pictures = <Msg>(
+	h: Html.H<Msg>,
+	pictures: readonly Picture<Msg>[],
+	onChoose: (chosen: ChosenFiles) => Msg
+) =>
+	Field(
+		h,
+		{ id: 'pictures', label: 'Pictures', isGroup: true },
+		FileDrop(h, {
+			id: 'pictures',
+			noun: 'pictures',
+			accept: ['image/jpeg', 'image/png'],
+			maxSize: ByteSize.megabytes(5),
+			most: 12,
+			count: pictures.length,
+			rows:
+				pictures.length === 0
+					? undefined
+					: () => [
+							h.ul.children(
+								pictures.map(({ id, file, state, onRemove }) =>
+									FileRow(h, {
+										look: 'gallery',
+										name: file.name,
+										type: file.type,
+										size: file.size,
+										picture: { file },
+										state,
+										onRemove
+									}).key(id)
+								)
+							)
+						],
+			onChoose
+		})
+	);
+```
+
+`onChoose` gets the files that fit in `files`, in the order in which the person chose them. The others are in `refused`, each with a sentence for the person. A field takes one file without `most`, and any file without `accept`.
+
+Your component keeps the list, gives each file an `id` and sends the files. Two photos of a phone can have the same name. `state` of a row is `Waiting`, `Sending`, `Failed`, `Refused`, `There` or `Removed`. A row draws the picture of a JPG, PNG, WebP, GIF or AVIF, and an icon for every other type.
+
+The limits help the person in the browser. Check the type and the size on your server too.

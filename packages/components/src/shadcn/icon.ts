@@ -40,6 +40,15 @@ export const CalendarDaysIcon: IconData = [
 	['path', { d: 'M12 17h.01' }],
 	['path', { d: 'M16 17h.01' }]
 ];
+export const CameraIcon: IconData = [
+	[
+		'path',
+		{
+			d: 'M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z'
+		}
+	],
+	['circle', { cx: '12', cy: '13', r: '3' }]
+];
 export const CheckIcon: IconData = [['path', { d: 'M20 6 9 17l-5-5' }]];
 export const ChevronDownIcon: IconData = [['path', { d: 'm6 9 6 6 6-6' }]];
 export const ChevronLeftIcon: IconData = [['path', { d: 'm15 18-6-6 6-6' }]];
@@ -84,6 +93,23 @@ export const DoorOpenIcon: IconData = [
 	['path', { d: 'M14 12h.01' }],
 	['path', { d: 'M19 21V5a2 2 0 00-1.675-1.974l-6.163-1.013A1 1 0 0010 3v18a1 1 0 001.124.992z' }],
 	['path', { d: 'M22 21h-3' }]
+];
+export const DownloadIcon: IconData = [
+	['path', { d: 'M12 15V3' }],
+	['path', { d: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4' }],
+	['path', { d: 'm7 10 5 5 5-5' }]
+];
+export const ImageIcon: IconData = [
+	['rect', { width: '18', height: '18', x: '3', y: '3', rx: '2', ry: '2' }],
+	['circle', { cx: '9', cy: '9', r: '2' }],
+	['path', { d: 'm21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21' }]
+];
+export const ImagePlusIcon: IconData = [
+	['path', { d: 'M16 5h6' }],
+	['path', { d: 'M19 2v6' }],
+	['path', { d: 'M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5' }],
+	['path', { d: 'm21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21' }],
+	['circle', { cx: '9', cy: '9', r: '2' }]
 ];
 export const ItalicIcon: IconData = [
 	['line', { x1: '19', x2: '10', y1: '4', y2: '4' }],
@@ -222,6 +248,10 @@ export const TrendingDownIcon: IconData = [
 export const TrendingUpIcon: IconData = [
 	['path', { d: 'M16 7h6v6' }],
 	['path', { d: 'm22 7-8.5 8.5-5-5L2 17' }]
+];
+export const UndoIcon: IconData = [
+	['path', { d: 'M9 14 4 9l5-5' }],
+	['path', { d: 'M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11' }]
 ];
 export const WrenchIcon: IconData = [
 	[

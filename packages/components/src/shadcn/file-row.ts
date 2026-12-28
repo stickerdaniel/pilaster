@@ -1,0 +1,334 @@
+import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
+import * as Semaphore from 'effect/Semaphore';
+import * as Stream from 'effect/Stream';
+import { Mount, UiSchema, type View } from 'effect/ui';
+import { Html } from 'effect/ui/html';
+import { Avatar as Loaded } from 'effect/ui/kit';
+import { ClippedText } from '../clipped-text.ts';
+import { Button } from './button.ts';
+import { partText, sizeText } from './file-size.ts';
+import {
+	CircleAlertIcon,
+	DownloadIcon,
+	FileTextIcon,
+	Icon,
+	ImageIcon,
+	Trash2Icon,
+	UndoIcon,
+	XIcon,
+	type IconData
+} from './icon.ts';
+import { Progress } from './progress.ts';
+import { cn } from './utils.ts';
+
+export type FileState<Msg> =
+	| { readonly _tag: 'Waiting' }
+	| { readonly _tag: 'Sending'; readonly sent: number; readonly secondsLeft?: number | undefined }
+	| {
+			readonly _tag: 'Failed';
+			readonly sent: number;
+			readonly reason: string;
+			readonly onRetry: Msg;
+	  }
+	| { readonly _tag: 'Refused'; readonly reason: string }
+	| { readonly _tag: 'There' }
+	| { readonly _tag: 'Removed'; readonly onUndo: Msg };
+
+const SHOWN = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif'];
+const PIXELS = 168;
+
+const oneAtATime = Semaphore.makeUnsafe(1);
+
+const drawOn = (canvas: HTMLCanvasElement, file: File) =>
+	Effect.acquireUseRelease(
+		Effect.tryPromise(() => createImageBitmap(file)),
+		(picture) =>
+			Effect.try(() => {
+				const { width, height } = picture;
+				const side = Math.min(width, height);
+				canvas.width = canvas.height = PIXELS;
+				const pen = canvas.getContext('2d');
+				if (pen) pen.imageSmoothingQuality = 'high';
+				pen?.drawImage(
+					picture,
+					(width - side) / 2,
+					(height - side) / 2,
+					side,
+					side,
+					0,
+					0,
+					PIXELS,
+					PIXELS
+				);
+			}),
+		(picture) => Effect.sync(() => picture.close())
+	).pipe(oneAtATime.withPermit, Effect.match({ onSuccess: () => true, onFailure: () => false }));
+
+const DrawFile = Mount.makeStream(
+	'DrawFile',
+	{ args: { file: Schema.instanceOf(File) } },
+	(canvas: HTMLCanvasElement, _, changes) =>
+		Stream.mapEffect(changes, ({ file }) => drawOn(canvas, file))
+);
+
+const LocalMessage = UiSchema.TaggedEnum({ Drew: { drawn: Schema.Boolean } });
+
+const LocalPicture = Html.component({
+	name: 'LocalPicture',
+	props: Schema.Struct({ file: Schema.instanceOf(File) }),
+	model: Schema.Struct({ drawn: Schema.Boolean }),
+	message: LocalMessage,
+	restore: false
+}).make({
+	init: () => ({ drawn: false }),
+	update: { Drew: ($, { drawn }) => $.evolve({ drawn }) },
+	view: (h, { drawn }) =>
+		h.span
+			.class('contents')
+			.children(
+				!drawn && Icon(h, ImageIcon, 'size-4'),
+				h.canvas
+					.class(cn('absolute inset-0 size-full', !drawn && 'invisible'))
+					.onMount(
+						DrawFile({ file: h.props.file }).pipe(
+							Mount.map((drawn) => LocalMessage.Drew({ drawn }))
+						)
+					)
+			)
+});
+
+export type FilePicture = { readonly file: File } | { readonly src: string };
+
+const pictureOf = <Msg>(h: Html.H<Msg>, type: string, picture: FilePicture | undefined) => {
+	if (!picture || !SHOWN.includes(type)) return Icon(h, FileTextIcon, 'size-4');
+	if ('file' in picture) return LocalPicture(h, { props: { file: picture.file } });
+	return Loaded(h, {
+		props: { src: picture.src },
+		view: (loaded) =>
+			loaded
+				.root(h.span.class('contents'))
+				.children(
+					loaded.image(h.img.class('absolute inset-0 size-full object-cover').attr('alt', '')),
+					loaded.fallback(h.span)?.children(Icon(h, ImageIcon, 'size-4'))
+				)
+	});
+};
+
+const LOOKS = {
+	gallery: {
+		grid: 'grid-cols-[2.5rem_3.5rem_minmax(0,1fr)_auto] gap-x-2 pr-1 @xl:grid-cols-[1.5rem_3.5rem_13rem_minmax(0,1fr)_2rem] @xl:gap-x-3 @xl:pr-2 @xl:pl-1',
+		tile: 'col-start-2 size-14',
+		who: 'col-start-3',
+		side: 'col-start-4 @xl:col-start-5',
+		below:
+			'col-span-full pr-2 pl-3 @xl:col-span-1 @xl:col-start-4 @xl:row-start-1 @xl:mt-0 @xl:px-0',
+		undo: 'col-start-4 pr-2 @xl:justify-self-end @xl:pr-0'
+	},
+	single: {
+		grid: 'grid-cols-[3.5rem_minmax(0,1fr)_auto] gap-x-2 pr-1 pl-3 @xl:grid-cols-[3.5rem_14.75rem_minmax(0,1fr)_auto] @xl:gap-x-3 @xl:pr-2',
+		tile: 'col-start-1 size-14',
+		who: 'col-start-2',
+		side: 'col-start-3 @xl:col-start-4',
+		below: 'col-span-full pr-2 @xl:col-span-1 @xl:col-start-3 @xl:row-start-1 @xl:mt-0 @xl:pr-0',
+		undo: 'col-start-3 pr-2 @xl:col-start-4 @xl:pr-0'
+	},
+	document: {
+		grid: 'grid-cols-[2.5rem_minmax(0,1fr)_auto] gap-x-3 pr-1 pl-3 @xl:pr-2',
+		tile: 'col-start-1 size-10',
+		who: 'col-start-2',
+		side: 'col-start-3',
+		below: 'col-span-full pr-2 @xl:col-span-1 @xl:col-start-2 @xl:pr-0',
+		undo: 'col-start-3 pr-2 @xl:pr-0'
+	}
+};
+
+const FINGER = 'max-md:size-10';
+const SMALL = 'max-md:h-10';
+
+const CLOSES = {
+	Waiting: 'Cancel',
+	Sending: 'Cancel',
+	Failed: 'Remove',
+	Refused: 'Dismiss'
+};
+
+const timeText = (seconds: number) =>
+	seconds < 60
+		? `${Math.max(1, Math.ceil(seconds))} s left`
+		: `${Math.round(seconds / 60)} min left`;
+
+const percentOf = (sent: number, size: number) =>
+	size === 0 ? 0 : Math.floor((Math.min(sent, size) / size) * 100);
+
+export const FileRowsHeader = <Msg>(
+	h: Html.H<Msg>,
+	{ title, beside }: { readonly title: string; readonly beside: string }
+) =>
+	h.div
+		.class('@container rounded-t-md border-b bg-muted text-sm font-medium')
+		.attr('data-slot', 'file-rows-header')
+		.children(
+			h.div
+				.class(
+					'flex h-10 items-center px-3 @xl:grid @xl:grid-cols-[1.5rem_3.5rem_13rem_minmax(0,1fr)_2rem] @xl:gap-x-3 @xl:pr-2 @xl:pl-1'
+				)
+				.children(
+					h.span
+						.class('@xl:col-span-2 @xl:col-start-2')
+						.children(title, h.span.class('@xl:hidden').children(` and ${beside.toLowerCase()}`)),
+					h.span.class('hidden @xl:block').children(beside)
+				)
+		);
+
+export const FileRow = <Msg, R = never>(
+	h: Html.H<Msg>,
+	{
+		look,
+		name,
+		type,
+		size,
+		state,
+		about,
+		picture,
+		handle,
+		description,
+		actions = [],
+		onDownload,
+		onRemove
+	}: {
+		readonly look: keyof typeof LOOKS;
+		readonly name: string;
+		readonly type: string;
+		readonly size: number;
+		readonly state: FileState<NoInfer<Msg>>;
+		readonly about?: string | undefined;
+		readonly picture?: FilePicture | undefined;
+		readonly handle?: View.Children<Msg, R>[number];
+		readonly description?: View.Children<Msg, R>[number];
+		readonly actions?: View.Children<Msg, R>;
+		readonly onDownload?: NoInfer<Msg> | undefined;
+		readonly onRemove?: NoInfer<Msg> | undefined;
+	}
+) => {
+	const at = LOOKS[look];
+	const { _tag } = state;
+	const isWrong = _tag === 'Failed' || _tag === 'Refused';
+	const percent = 'sent' in state ? percentOf(state.sent, size) : 0;
+	const iconButton = (icon: IconData, verb: string, onPress: Msg) =>
+		Button(h, { variant: 'ghost', size: 'icon-sm', class: FINGER, onPress })
+			.key(verb)
+			.attr('aria-label', `${verb} ${name}`)
+			.children(Icon(h, icon));
+
+	const line = {
+		Waiting: () => `Waiting, ${sizeText(size)}`,
+		Sending: () =>
+			[
+				`${percent} %`,
+				percent === 100 ? sizeText(size) : partText('sent' in state ? state.sent : 0, size),
+				_tag === 'Sending' && state.secondsLeft !== undefined && timeText(state.secondsLeft)
+			]
+				.filter(Boolean)
+				.join(', '),
+		Failed: () => `Failed at ${percent} %`,
+		Refused: () => 'Not added',
+		There: () => [about, sizeText(size)].filter(Boolean).join(', '),
+		Removed: () => 'Removed on save'
+	}[_tag]();
+
+	const reason =
+		(_tag === 'Failed' || _tag === 'Refused') &&
+		h.div.class('flex items-center justify-between gap-3').children(
+			h.p
+				.class('text-sm text-pretty text-destructive-text')
+				.attr('role', 'alert')
+				.children(h.span.class('sr-only').children(`${name}: `), state.reason),
+			_tag === 'Failed' &&
+				Button(h, { variant: 'outline', size: 'sm', class: SMALL, onPress: state.onRetry })
+					.attr('aria-label', `Try again: ${name}`)
+					.children('Try again')
+		);
+	const below = reason || (_tag !== 'Removed' && description);
+
+	return h.li
+		.class('@container not-first:border-t')
+		.attrs({ 'data-slot': 'file-row', 'data-state': _tag.toLowerCase() })
+		.children(
+			h.div.class(cn('grid items-center py-2', at.grid, below && 'pb-3 @xl:pb-2')).children(
+				handle && h.span.key('handle').class('col-start-1 row-start-1').children(handle),
+				h.span
+					.key('picture')
+					.class(
+						cn(
+							'relative row-start-1 grid shrink-0 place-content-center overflow-hidden rounded-sm bg-muted text-muted-foreground after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-border',
+							at.tile,
+							_tag === 'Refused' && 'bg-destructive/10 text-destructive-text',
+							_tag !== 'There' && '[&_:is(canvas,img)]:opacity-55',
+							_tag === 'Removed' && '[&_:is(canvas,img)]:grayscale'
+						)
+					)
+					.attr('aria-hidden', 'true')
+					.children(
+						_tag === 'Refused'
+							? Icon(h, CircleAlertIcon, 'size-4')
+							: pictureOf(h, type, look === 'document' ? undefined : picture)
+					),
+				h.div
+					.key('who')
+					.class(cn('row-start-1 flex min-w-0 flex-col', at.who))
+					.children(
+						h.div
+							.class(
+								cn(
+									'text-sm font-medium',
+									_tag === 'Removed' && 'font-normal text-muted-foreground line-through'
+								)
+							)
+							.children(ClippedText(h, name)),
+						h.span
+							.class(
+								cn('text-xs text-muted-foreground tabular-nums', isWrong && 'text-destructive-text')
+							)
+							.children(line),
+						(_tag === 'Waiting' || _tag === 'Sending' || _tag === 'Failed') &&
+							h.div.class('mt-1.5').children(
+								Progress(h, {
+									label: name,
+									value: percent,
+									max: 100,
+									text: line,
+									...(_tag === 'Failed' ? { color: 'bg-destructive' } : {})
+								})
+							)
+					),
+				below &&
+					h.div
+						.key('below')
+						.class(cn('min-w-0', _tag === 'Refused' ? 'mt-1' : 'mt-3', at.below))
+						.children(below),
+				_tag === 'Removed'
+					? h.div
+							.key('undo')
+							.class(cn('row-start-1', at.undo))
+							.children(
+								Button(h, { variant: 'outline', size: 'sm', class: SMALL, onPress: state.onUndo })
+									.attr('aria-label', `Undo: ${name}`)
+									.children(Icon(h, UndoIcon), 'Undo')
+							)
+					: h.div
+							.key('side')
+							.class(cn('row-start-1 flex items-center justify-end @xl:gap-1', at.side))
+							.children(
+								...(_tag === 'There' ? actions : []),
+								_tag === 'There' &&
+									onDownload !== undefined &&
+									iconButton(DownloadIcon, 'Download', onDownload),
+								onRemove !== undefined &&
+									(_tag === 'There'
+										? iconButton(Trash2Icon, 'Remove', onRemove)
+										: iconButton(XIcon, CLOSES[_tag], onRemove))
+							)
+			)
+		);
+};
