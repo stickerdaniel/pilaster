@@ -12,6 +12,8 @@ const way = (page: Page, name: string) =>
 const undo = (page: Page) => page.getByRole('button', { name: 'Undo' });
 const restored = (page: Page) => page.getByText(`${target.title} is restored`);
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
+const held = (page: Page) => page.locator('[data-slot=toaster][data-expanded]');
+const staying = (page: Page) => page.locator('[data-slot=toast]:not([data-ending-style])');
 
 for (const width of [1440, 390])
 	test(`the keyboard changes between the two lists at ${width} px, and the link keeps the focus`, async ({
@@ -74,18 +76,24 @@ test('the message waits while it has the pointer or the focus, and leaves 10 sec
 	await settled();
 	await button(page, 'Archive').click();
 	await undo(page).hover();
+	await expect(held(page)).toHaveCount(1);
 	await page.clock.runFor(30_000);
-	await expect(undo(page)).toBeVisible();
-	await page.keyboard.press('F6');
-	await tabTo(undo(page));
+	await expect(staying(page)).toHaveCount(1);
 	await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
 	await page.mouse.move(0, 0);
+	await expect(held(page)).toHaveCount(0);
+	await page.keyboard.press('F6');
+	await tabTo(undo(page));
+	await expect(held(page)).toHaveCount(1);
 	await page.clock.runFor(30_000);
 	await expect(undo(page)).toBeFocused();
 	await heading(page).focus();
+	await expect(held(page)).toHaveCount(0);
 	await page.clock.runFor(9_000);
-	await expect(undo(page)).toBeVisible();
+	await expect(staying(page)).toHaveCount(1);
 	await page.clock.runFor(3_000);
+	await expect(staying(page)).toHaveCount(0);
+	await page.clock.resume();
 	await expect(undo(page)).toHaveCount(0);
 	await page.keyboard.press('ControlOrMeta+z');
 	await page.clock.runFor(3_000);
