@@ -41,5 +41,5 @@ export class Locations extends Records.Resource('Locations', {
 	search: ['name'],
 	sorts: ['name', 'floor'],
 	list: ['name', 'floor', 'contact'],
-	detail: ['name', 'slug', 'floor', 'contact', 'address', 'details', 'doorSign', 'oldText', 'id']
+	detail: ['name', 'slug', 'floor', 'contact', 'address', 'oldText', 'details', 'doorSign', 'id']
 }) {}
