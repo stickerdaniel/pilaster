@@ -1,10 +1,11 @@
 import * as Effect from 'effect/Effect';
+import * as Equal from 'effect/Equal';
 import * as Struct from 'effect/Struct';
 import { Command, type Component } from 'effect/ui';
 import { failedToast, successToast, ToastProvider, undoToast } from '#repo/components/internal';
 import { labelsOf, valuesOf, type AnyRow, type Kit } from '../pages/kit.ts';
 import { NO_RIGHT, NOT_ACCEPTED, refusalOn } from '../pages/refusals.ts';
-import { applySaved, type SavedChange } from '../pages/saved.ts';
+import { applySaved, goesOn, revisionIn, sentFrom, type SavedChange } from '../pages/saved.ts';
 import {
 	CellsEvents,
 	CellsMessage,
@@ -31,7 +32,7 @@ const send = (kit: Kit, person: string, cell: Cell) => {
 	const { action, typed } = filledWith(kit, person, cell);
 	return kit.queries.RunAction.make({
 		action: action.actionName,
-		record: cell.row.record,
+		record: sentFrom(kit.resource, cell.row, Queue.changedBy(cell)),
 		typed,
 		attempt: cell.attempt,
 		form: `cell ${cell.turn}`
@@ -45,7 +46,10 @@ const send = (kit: Kit, person: string, cell: Cell) => {
 const settle = (kitOf: KitOf, $: Step, next: Cells) => {
 	const all = next.all.filter((cell) => {
 		const kit = kitOf(cell.resource);
-		return cell.stands !== 'waiting' || !kit || !isStored(kit, cell);
+		const isBehind = next.all.some(
+			(each) => each.stands === 'sending' && Queue.isInRecord(each, cell)
+		);
+		return cell.stands !== 'waiting' || isBehind || !kit || !isStored(kit, cell);
 	});
 	const { cells, sent } = Queue.sendNext({ ...next, all });
 	return $.set(cells).run(
@@ -76,27 +80,34 @@ const savedAs = (
 	return { ...kit.update?.sets, ...(reported ?? Struct.pick(sent, asked)) };
 };
 
-const toldIn =
-	({ update }: Kit, before: AnyRow, after: AnyRow, told: object) =>
-	(field: string) => {
-		const [seen, now] = [before, after].map(({ record }) => valuesOf(record));
-		const isNext = Object.values(update?.given ?? {}).every((id) => {
-			if (typeof id !== 'string') return true;
-			const [from, to] = [seen?.[id], now?.[id]];
-			return typeof from !== 'number' || typeof to !== 'number' || to - from <= 1;
-		});
-		return isNext || field in told;
-	};
+const tellsAfter = ({ resource }: Kit, sent: Cell, { record }: AnyRow) => {
+	const own = [...Queue.changedBy(sent), revisionIn(resource, record)];
+	const held = valuesOf(record);
+	return ([id, value]: readonly [string, unknown]) =>
+		own.includes(id) || !(id in resource.schema.fields) || Equal.equals(held[id], value);
+};
+
+const savedOver = (kit: Kit, sent: Cell, change: SavedChange) => (before: AnyRow) => {
+	const told = Object.entries(change.record ?? {}).filter(tellsAfter(kit, sent, before));
+	const record = Object.fromEntries(told);
+	return applySaved(kit.resource, before, [{ ...change, record }]) ?? before;
+};
+
+interface Refusal {
+	readonly told: Told;
+	readonly row: AnyRow;
+	readonly current?: object | null | undefined;
+}
 
 const refusedAs = (
 	kit: Kit,
 	person: string,
 	cell: Cell,
 	refusal: Extract<Answer, { readonly _tag: 'Refused' }>
-): { readonly told: Told; readonly row: AnyRow } => {
+): Refusal => {
 	const { field, row, move } = cell;
 	const { action, open, own: drafts } = filledWith(kit, person, cell);
-	const { refused, now, told } = refusalOn(
+	const { refused, current, after, told } = refusalOn(
 		kit,
 		action,
 		{
@@ -110,7 +121,7 @@ const refusedAs = (
 	);
 	const own = told.find(({ inputs }) => inputs.includes(field));
 	const labels = { ...labelsOf(row), ...refusal.labels } as AnyRow['labels'];
-	const next = now ? { ...row, record: now as AnyRow['record'], labels, locked: undefined } : row;
+	const next = after ? { ...after, labels } : row;
 	const by =
 		(
 			refused as {
@@ -119,10 +130,11 @@ const refusedAs = (
 		).changes?.find((change) => change.field === field)?.by ?? 'Somebody';
 	return {
 		row: next,
+		current,
 		told: {
 			reason: told.map(({ message }) => message).join(' '),
 			elsewhere: told.some(({ inputs }) => inputs.some((id) => id !== field)),
-			theirs: now && own && !move ? { by, text: textIn(kit, next, field) } : null
+			theirs: after && own && !move ? { by, text: textIn(kit, next, field) } : null
 		}
 	};
 };
@@ -146,7 +158,7 @@ const refuse = (
 	kitOf: KitOf,
 	$: Step,
 	cell: Cell,
-	{ told, row, at }: { readonly told: Told; readonly row: AnyRow; readonly at: number }
+	{ told, row, current, at }: Refusal & { readonly at: number }
 ) => {
 	const { model, props } = $;
 	const kit = kitOf(cell.resource);
@@ -156,11 +168,16 @@ const refuse = (
 	const isAlike = told.theirs !== null && isStored(kit, cell, row);
 	const said = move ? '' : isAlike ? `${title} saved.` : `${title} not saved. ${told.reason}`;
 	const cells = isAlike
-		? Queue.without(Queue.saved(model, cell, row), turn)
+		? Queue.without(
+				Queue.saved(model, cell, row, (before) =>
+					Object.entries(row.record).every(tellsAfter(kit, cell, before)) ? row : before
+				),
+				turn
+			)
 		: Queue.refused(model, cell, told, row);
 	const next = settle(kitOf, $, { ...cells, said });
 	const isNews = told.theirs !== null || (move !== undefined && row !== cell.row);
-	const change = changeOf(cell, at, valuesOf(row.record), labelsOf(row));
+	const change = changeOf(cell, at, valuesOf(current ?? {}), labelsOf(row));
 	const seen = isNews ? next.emit(CellsEvents.Saved({ change, undoable: false })) : next;
 	return isAlike || props.path === cell.place.path
 		? seen
@@ -206,7 +223,10 @@ const answered = (
 	const cell = model.all.find((each) => each.turn === turn);
 	const kit = cell && kitOf(cell.resource);
 	if (!cell || !kit) return $.set(model);
-	if (answer._tag === 'Unanswered' && cell.move)
+	const isAwaited = model.all.some(
+		(each) => each.move && each.stands === 'waiting' && Queue.isInRecord(each, cell)
+	);
+	if (answer._tag === 'Unanswered' && cell.move && !isAwaited)
 		return refuse(
 			kitOf,
 			$,
@@ -221,10 +241,10 @@ const answered = (
 		const change = changeOf(cell, at, savedAs(kit, cell, answer), labelOf(cell));
 		const row = applySaved(kit.resource, cell.row, [change]) ?? cell.row;
 		const { move } = cell;
-		const isTold = toldIn(kit, cell.row, row, change.record ?? {});
+		const after = savedOver(kit, cell, change);
 		const said = move ? '' : `${titleOf(kit, cell)} saved.`;
-		const back = undoOf(cell, row) ?? null;
-		const next = { ...Queue.saved(model, cell, row, isTold), said, ...(move && { back }) };
+		const back = undoOf(cell, after(cell.row)) ?? null;
+		const next = { ...Queue.saved(model, cell, row, after), said, ...(move && { back }) };
 		const step = settle(kitOf, $, next)
 			.run(Fade.make().pipe(Command.as(CellsMessage.Faded({ turn }))))
 			.emit(CellsEvents.Saved({ change, undoable: back !== null }));
@@ -233,12 +253,10 @@ const answered = (
 			? step.send(ToastProvider, undoToast(String(MOVED), move.says))
 			: step.send(ToastProvider, successToast(String(MOVED), move.says));
 	}
-	return refuse(
-		kitOf,
-		$,
-		{ ...cell, late: false },
-		{ ...toldBy(kit, props.person, cell, answer), at }
-	);
+	const refusal = toldBy(kit, props.person, cell, answer);
+	if (goesOn(kit.resource, cell.row, refusal.row, Queue.askedIn(model, cell)))
+		return settle(kitOf, $, Queue.again(model, cell, refusal.row));
+	return refuse(kitOf, $, { ...cell, late: false }, { ...refusal, at });
 };
 
 export const save = (kitOf: KitOf, $: Step, message: CellsMessage) =>

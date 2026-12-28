@@ -438,6 +438,94 @@ test('a block lifted over a move that is refused then leaves the change of someb
 	expect(await visitIn(demo)).toMatchObject(EVENING);
 });
 
+test('a move back to the old place before the answer is saved after it', async ({
+	page,
+	start: serve
+}) => {
+	const demo = await serve(drawnWeek);
+	await start(page, demo);
+	const visitOf = block(page, /^Client visit, Loft/);
+	await visitOf.focus();
+	const saves = await holdBack(page, 'ChangeBooking');
+	await press(page, 'Space', 'ArrowDown', 'Enter');
+	await expect.poll(() => saves.held.length).toBe(1);
+	await expect(visitOf).toHaveAccessibleName(/12:15 – 2:45pm$/);
+	await expect(visitOf).toBeFocused();
+	await press(page, 'Space', 'ArrowUp', 'Enter');
+	await expect(visitOf).toHaveAccessibleName(/12 – 2:30pm$/);
+	saves.release();
+	await expect(page.getByText('Moved to Mon, 12 – 2:30pm')).toBeVisible();
+	expect(await visitIn(demo)).toMatchObject({ start: hourOn(0, 12), revision: 4 });
+});
+
+const DAY = '?view=day&day=2026-12-28';
+const dropIn = async (page: Page, name: string) => {
+	const [loft, to] = await Promise.all([boxOf(room(page, 'Loft')), boxOf(room(page, name))]);
+	const drag = await grab(page, block(page, /^Client visit, Loft/));
+	await drag.by(to.x - loft.x, 0);
+	await drag.drop();
+	await expect(block(page, new RegExp(`^Client visit, ${name}`))).toBeFocused();
+};
+
+test('a move that waits keeps its room when a new time follows', async ({ page, start: serve }) => {
+	const demo = await serve(drawnWeek);
+	await start(page, demo, DAY);
+	await block(page, /^Client visit, /).focus();
+	const saves = await holdBack(page, 'ChangeBooking');
+	await press(page, 'Space', 'ArrowUp', 'Enter');
+	await expect.poll(() => saves.held.length).toBe(1);
+	await dropIn(page, 'Studio');
+	await press(page, 'Space', 'ArrowUp', 'Enter');
+	saves.release();
+	await expect(page.getByText(/^Moved to Mon, 11:30am – 2pm/)).toBeVisible();
+	const studio = drawnRooms.find(({ name }) => name === 'Studio')?.id;
+	expect(await visitIn(demo)).toMatchObject({ roomId: studio, start: hourOn(0, 11.5) });
+});
+
+test('a room that is occupied is told, also when a new time waits behind it', async ({
+	page,
+	start: serve
+}) => {
+	const demo = await serve(drawnWeek);
+	await start(page, demo, DAY);
+	const saves = await holdBack(page, 'ChangeBooking');
+	await dropIn(page, 'Harbor Room');
+	await expect.poll(() => saves.held.length).toBe(1);
+	await press(page, 'Space', 'ArrowDown', 'Enter');
+	saves.release();
+	await expect(note(page).getByRole('alert')).toHaveText(/occupied/);
+	await expect(block(page, /^Client visit, Loft, .* 12 – 2:30pm$/)).toHaveCount(1);
+	expect(await visitIn(demo)).toMatchObject({ start: hourOn(0, 12), revision: 2 });
+});
+
+test('a move behind one whose answer got lost goes through', async ({ page, start: serve }) => {
+	const demo = await serve(drawnWeek);
+	await start(page, demo);
+	const visitOf = block(page, /^Client visit, Loft/);
+	await visitOf.focus();
+	const gate = Promise.withResolvers<void>();
+	const commands: string[] = [];
+	await page.route('**/api/', async (route) => {
+		const asked = route.request().postData() ?? '';
+		if (!asked.includes('"tag":"ChangeBooking"')) return route.fallback();
+		commands.push(/"commandId":"([^"]+)"/.exec(asked)?.[1] ?? '');
+		if (commands.length > 4 || commands.at(-1) !== commands[0]) return route.fallback();
+		await gate.promise;
+		await route.fetch();
+		return route.abort();
+	});
+	await press(page, 'Space', 'ArrowDown', 'Enter');
+	await expect.poll(() => commands.length).toBe(1);
+	await expect(visitOf).toHaveAccessibleName(/12:15 – 2:45pm$/);
+	await expect(visitOf).toBeFocused();
+	await press(page, 'Space', 'ArrowDown', 'Enter');
+	gate.resolve();
+	await expect(page.getByText('Moved to Mon, 12:30 – 3pm')).toBeVisible({ timeout: 15_000 });
+	await expect(note(page)).toHaveCount(0);
+	expect(await visitIn(demo)).toMatchObject({ start: hourOn(0, 12.5) });
+	expect(new Set(commands).size).toBe(2);
+});
+
 test('a refused move counts as no unsaved value on another page', async ({
 	page,
 	start: serve

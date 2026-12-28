@@ -71,7 +71,6 @@ export type Cell = typeof Cell.Type;
 const Lifted = {
 	resource: Schema.String,
 	id: Schema.String,
-	fields: Schema.Array(Schema.String),
 	row: AnyRow
 };
 

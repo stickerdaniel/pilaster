@@ -83,7 +83,7 @@ import { LanguageSwitch, MissingNote, RefusedNote } from './languages.ts';
 import { inLineGroups, LineGroup } from './line-group.ts';
 import { PlaceLinks } from './places.ts';
 import { NO_RIGHT, NOT_ACCEPTED, refusalOn } from './refusals.ts';
-import { applySaved, SavedChange } from './saved.ts';
+import { applySaved, SavedChange, sentFrom } from './saved.ts';
 import { Many } from './selection.ts';
 
 const Texts = Schema.Record(Schema.String, Schema.String);
@@ -175,8 +175,8 @@ const knownLabels = (labels: Labels) =>
 
 const isSame = (one: AnyRow, other: AnyRow | null) =>
 	Equal.equals(
-		[one.record, one.withheld, one.locked],
-		[other?.record, other?.withheld, other?.locked]
+		[one.record, one.withheld, one.locked, one.seenAt],
+		[other?.record, other?.withheld, other?.locked, other?.seenAt]
 	);
 
 const GROUP =
@@ -691,7 +691,8 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 		return sending.run(
 			queries.RunAction.make({
 				action: action.actionName,
-				record: model.row?.record ?? null,
+				record:
+					model.row && sentFrom(resource, model.row, action === kit.update ? changed : undefined),
 				typed,
 				attempt: model.attempt,
 				form: formOf(model)
@@ -818,7 +819,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 				return stays ? next.run(FocusFirstInput.make({ ref: Fields }).pipe(Command.asNoop)) : next;
 			},
 			Refused: ({ rejection, labels }) => {
-				const { refused, current, now, told } = refusalOn(
+				const { refused, current, now, after, told } = refusalOn(
 					kit,
 					action,
 					{ person: model.seen.person, row, newest, open, typed: model },
@@ -833,15 +834,13 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 					const known = { ...idle, now: current === undefined ? { ...newest?.record } : now };
 					return $.set(refuse(known, reasons));
 				}
-				if (!now || !newest) return $.set({ ...idle, problems });
+				if (!now || !newest || !after) return $.set({ ...idle, problems });
 				const kept = new Set([...changed, ...lost, ...problems.flatMap(({ inputs }) => inputs)]);
 				const stillNamed = Object.entries(labelsOf(newest)).filter(([id]) =>
 					Equal.equals(valuesOf(now)[id], valuesOf(newest.record)[id])
 				);
 				const merged = {
-					...newest,
-					record: now as AnyRow['record'],
-					locked: undefined,
+					...after,
 					labels: { ...Object.fromEntries(stillNamed), ...labels } as AnyRow['labels']
 				};
 				const opened = draftsOf(entries, row);

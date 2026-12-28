@@ -1,4 +1,5 @@
 import * as Equal from 'effect/Equal';
+import * as Struct from 'effect/Struct';
 import { valuesOf, type AnyRow } from '../pages/kit.ts';
 import type { Attempt } from '../resource/resource-queries.ts';
 import type { Cell, Cells, Told, TypedCell } from './cells.ts';
@@ -8,7 +9,7 @@ type Lifted = NonNullable<Cells['lifted']>;
 type Of = Pick<Cell, 'resource' | 'id'>;
 
 const recordOf = ({ resource, id }: Of) => `${resource} ${id}`;
-const isInRecord = (one: Of, other: Of) => recordOf(one) === recordOf(other);
+export const isInRecord = (one: Of, other: Of) => recordOf(one) === recordOf(other);
 const isSame = (one: TypedCell, other: TypedCell) =>
 	isInRecord(one, other) && one.field === other.field;
 
@@ -26,8 +27,17 @@ export const typed = (cells: Cells, cell: TypedCell): Cells => {
 	const before = cells.all.filter((each) => isSame(each, cell));
 	const open = before.findLast(isOpen);
 	const turn = cells.turns + 1;
+	const waits = open?.stands === 'waiting' ? open.move : undefined;
 	const next: Cell = {
 		...cell,
+		...(cell.move &&
+			waits && {
+				move: {
+					...cell.move,
+					values: { ...waits.values, ...cell.move.values },
+					labels: { ...waits.labels, ...cell.move.labels }
+				}
+			}),
 		row: open?.row ?? cell.row,
 		turn,
 		stands: standsAs(cell.told),
@@ -62,21 +72,17 @@ const instead = (cells: Cells, sent: Cell, next: readonly Cell[]): Cells => ({
 
 const holds = ({ record }: AnyRow, field: string) => valuesOf(record)[field];
 
-const fieldsOf = ({ field, move }: TypedCell) => (move ? Object.keys(move.values) : [field]);
+export const changedBy = ({ field, move, row }: TypedCell) =>
+	move
+		? Object.keys(move.values).filter((id) => !Equal.equals(move.values[id], holds(row, id)))
+		: [field];
 
 export const saved = (
 	cells: Cells,
 	sent: Cell,
 	row: AnyRow,
-	isTold: (field: string) => boolean = () => true
+	after: (before: AnyRow) => AnyRow
 ): Cells => {
-	const own = fieldsOf(sent);
-	const after = (before: AnyRow, fields: readonly string[]) =>
-		fields.every(
-			(id) => own.includes(id) || (isTold(id) && Equal.equals(holds(row, id), holds(before, id)))
-		)
-			? row
-			: before;
 	const { lifted } = cells;
 	const next = instead(
 		cells,
@@ -85,14 +91,9 @@ export const saved = (
 	);
 	return {
 		...next,
-		lifted:
-			lifted && isInRecord(lifted, sent)
-				? { ...lifted, row: after(lifted.row, lifted.fields) }
-				: lifted,
+		lifted: lifted && isInRecord(lifted, sent) ? { ...lifted, row: after(lifted.row) } : lifted,
 		all: next.all.map((cell) =>
-			cell.stands === 'waiting' && isInRecord(cell, sent)
-				? { ...cell, row: after(cell.row, fieldsOf(cell)) }
-				: cell
+			cell.stands === 'waiting' && isInRecord(cell, sent) ? { ...cell, row: after(cell.row) } : cell
 		)
 	};
 };
@@ -100,7 +101,9 @@ export const saved = (
 export const refused = (cells: Cells, sent: Cell, told: Told, row: AnyRow): Cells => {
 	const newer = newerThan(cells, sent);
 	if (!newer) return instead(cells, sent, [{ ...sent, row, told, stands: standsAs(told) }]);
-	const isNews = told.theirs !== null || (sent.move !== undefined && row !== sent.row);
+	const { move } = newer;
+	const isLeftOut = move && changedBy(sent).some((id) => !(id in move.values));
+	const isNews = told.theirs !== null || (move && (isLeftOut || row !== sent.row));
 	const next = isNews ? { ...newer, row, told, stands: standsAs(told) } : { ...newer, row };
 	return instead(instead(cells, sent, []), newer, [next]);
 };
@@ -108,6 +111,32 @@ export const refused = (cells: Cells, sent: Cell, told: Told, row: AnyRow): Cell
 export const unanswered = (cells: Cells, sent: Cell, attempt: Attempt) => {
 	const again = { ...sent, attempt, late: true };
 	return { cells: instead(cells, sent, [again]), again };
+};
+
+export const askedIn = (cells: Cells, sent: Cell): readonly string[] => {
+	const newer = newerThan(cells, sent);
+	return [...new Set([...changedBy(sent), ...(newer ? changedBy(newer) : [])])];
+};
+
+export const again = (cells: Cells, sent: Cell, row: AnyRow): Cells => {
+	const newer = newerThan(cells, sent);
+	const cell = newer ?? sent;
+	const asked = askedIn(cells, sent);
+	const next: Cell = {
+		...cell,
+		...(cell.move && {
+			move: {
+				...cell.move,
+				values: Struct.pick({ ...sent.move?.values, ...cell.move.values }, asked),
+				labels: Struct.pick({ ...sent.move?.labels, ...cell.move.labels }, asked)
+			}
+		}),
+		row,
+		stands: 'waiting',
+		late: false,
+		attempt: null
+	};
+	return newer ? instead(instead(cells, sent, []), newer, [next]) : instead(cells, sent, [next]);
 };
 
 export const resent = (cells: Cells, turn: number): Cells => ({

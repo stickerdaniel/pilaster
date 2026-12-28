@@ -1,7 +1,7 @@
 import { Component } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { Button, DropdownMenu, EllipsisVerticalIcon, Icon } from '#repo/components/internal';
-import type { AnyRow, Kit } from './kit.ts';
+import { plainRow, type AnyRow, type Kit } from './kit.ts';
 import { itemOf, linkItemOf } from './parts.ts';
 import type { MenuItems } from './record-menu.ts';
 import type { SavedChange } from './saved.ts';
@@ -66,7 +66,7 @@ export const rowMenuOf = (kit: Kit) => {
 								.attr('aria-label', label)
 								.children(Icon(h, EllipsisVerticalIcon))
 			});
-		const { record, withheld, locked, labels, available } = row;
+		const { available } = row;
 		const own = RecordMenu
 			? []
 			: [
@@ -86,7 +86,7 @@ export const rowMenuOf = (kit: Kit) => {
 					Picked: ({ value }) =>
 						others.some((item) => item.value === value)
 							? onPicked(value)
-							: onAction(value, { record, withheld, locked, labels, available })
+							: onAction(value, plainRow(row))
 				}
 			})
 		);

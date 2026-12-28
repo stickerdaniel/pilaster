@@ -96,7 +96,7 @@ import {
 	tickedAfter,
 	type CalendarState
 } from './calendar-state.ts';
-import { capital, PageEvents, TypedAhead, type AnyRow, type Kit } from './kit.ts';
+import { capital, PageEvents, plainRow, TypedAhead, type AnyRow, type Kit } from './kit.ts';
 import { BLOCKED, HEADING, message, noticeOn } from './parts.ts';
 import { Kept } from './person-store.ts';
 import { RouteValue, type AnyRoutes } from './routes.ts';
@@ -492,14 +492,10 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 							}).run(ShowNew.make({ phone }))
 						: model;
 				const askFor = (row: AnyRow, action: string) => {
-					const { record, withheld, locked, labels, available } = row;
 					return $.set({ ...model, opened: null }).emit(
 						action === kit.update?.actionName
-							? PageEvents.OpenedForm({ id: record.id })
-							: PageEvents.Asked({
-									action,
-									row: { record, withheld, locked, labels, available }
-								})
+							? PageEvents.OpenedForm({ id: row.record.id })
+							: PageEvents.Asked({ action, row: plainRow(row) })
 					);
 				};
 				return CalendarMessage.match(asked, {

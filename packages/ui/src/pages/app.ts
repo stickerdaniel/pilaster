@@ -23,7 +23,15 @@ import { AvailableResult, FoundResult } from './current.ts';
 import type { DashboardPage } from './dashboard.ts';
 import type { Desk, Pages } from './desk.ts';
 import { formFallback } from './fallbacks.ts';
-import { AnyRow, surfaceTitle, TypedAhead, valuesOf, type Board, type Kit } from './kit.ts';
+import {
+	AnyRow,
+	plainRow,
+	surfaceTitle,
+	TypedAhead,
+	valuesOf,
+	type Board,
+	type Kit
+} from './kit.ts';
 import { menuOf } from './menu.ts';
 import { navigationOf, opensForm, recordIn, resourceIn } from './navigation.ts';
 import type { OwnPage } from './own-page.ts';
@@ -923,13 +931,7 @@ export const appOf = (
 					fallback: ({ _tag }) => formFallback(h, props.open && _tag === 'Failure')
 				});
 			};
-			const live = found && {
-				record: found.record,
-				withheld: found.withheld,
-				locked: found.locked,
-				labels: found.labels,
-				available: found.available
-			};
+			const live = found && plainRow(found);
 			const editOf = (resource: string) => {
 				const isHere = resourceIn(place.route) === resource;
 				const parent = isHere ? navigation.parentOf(place.route, person) : undefined;

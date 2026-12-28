@@ -3,7 +3,7 @@ import { Command, Mount, Router, type View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { cn } from '#repo/components/internal';
 import { Focus } from '../focus.ts';
-import { valuesOf, type Kit } from '../pages/kit.ts';
+import { plainRow, valuesOf, type Kit } from '../pages/kit.ts';
 import type { AnyRoutes } from '../pages/routes.ts';
 import { applySaved, type SavedChange } from '../pages/saved.ts';
 import { RowLink, rowLink, type Position } from '../table/paged-table.ts';
@@ -278,10 +278,9 @@ export const editorsOf = (kit: Kit) => {
 							label: row.labels[other as never]
 						});
 			const place = total === undefined ? `${first + index}` : `${first + index} of ${total}`;
-			const { record, labels, withheld, locked, available } = row;
 			return {
 				person,
-				row: { record, labels, withheld, locked, available },
+				row: plainRow(row),
 				field,
 				cell: cellAt(own, { id, field }) ?? null,
 				place: { route, path, at, index },

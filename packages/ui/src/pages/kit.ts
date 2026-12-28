@@ -2,6 +2,7 @@ import * as Effect from 'effect/Effect';
 import { memoize } from 'effect/Function';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
+import * as Struct from 'effect/Struct';
 import { UiSchema, type View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import {
@@ -55,7 +56,9 @@ import { dashboardTo, pathOf, routeTo, type AnyRoutes } from './routes.ts';
 import { applySaved, type SavedChange } from './saved.ts';
 import { Many } from './selection.ts';
 
-export type AnyRow = Row<AnyResource>;
+export type AnyRow = Row<AnyResource> & {
+	readonly seenAt?: { readonly [field in string]?: number };
+};
 export type AnyFound = Found<AnyResource>;
 export type Values = Readonly<Record<string, unknown>>;
 export interface State {
@@ -64,6 +67,9 @@ export interface State {
 	readonly locked?: readonly string[] | undefined;
 }
 export type Labels = Readonly<Record<string, string | undefined>>;
+
+export const plainRow = (row: AnyRow): AnyRow =>
+	Struct.pick(row, ['record', 'withheld', 'locked', 'labels', 'available', 'seenAt']);
 
 export const AnyRow = Schema.Json as unknown as Schema.Codec<AnyRow, unknown>;
 

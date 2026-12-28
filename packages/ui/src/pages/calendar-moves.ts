@@ -48,7 +48,6 @@ export const calendarMovesOf = (
 	const liftedFrom = (row: AnyRow) => ({
 		resource: resourceName,
 		id: row.record.id,
-		fields: [start, end, ...(beside === undefined ? [] : [beside])],
 		row
 	});
 
