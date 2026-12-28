@@ -113,6 +113,8 @@ const ROOMS = `export const Rooms = Admin.Resource('Rooms', {
 });
 `;
 
+const EDITING = ROOMS.replace("	title: 'name',\n", "	title: 'name',\n	editInList: ['name'],\n");
+
 const LISTING = ROOMS.replace(
 	"	title: 'name',\n",
 	`	title: 'name',
@@ -718,6 +720,13 @@ const CASES: readonly Case[] = [
 	lacking(RESOURCE, ["sorts: ['start']", "sorts: ['room']"]),
 	lacking(RESOURCE, ["list: ['code']", "list: ['code', 'room']"]),
 	lacking(RESOURCE, ["detail: ['code']", "detail: ['room']"]),
+	lacking(EDITING, ["editInList: ['name']", "editInList: ['room']"]),
+	{
+		name: 'a list that changes a field with several values in one cell',
+		valid: EDITING,
+		change: ["editInList: ['name']", "editInList: ['equipment']"],
+		message: '"equipment"'
+	},
 	lacking(ACTION, ["bookingId: 'id'", "bookingId: 'room'"]),
 	{
 		name: 'an action without a question that asks for an input',

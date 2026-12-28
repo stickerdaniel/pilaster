@@ -73,6 +73,7 @@ export { acceptsNull, hasDefault, isList, itemsOf } from './ast.ts';
 export { holdsEntries, mergedEntries, pairsOf } from './entries.ts';
 export { linesOf } from './lines.ts';
 export { declare, refuse, refuseUnknown, repeatedIn, type Mistake } from './declare.ts';
+export { type EditableIn } from './edit-in-list.ts';
 export {
 	dashboardScreenOf,
 	Description,
