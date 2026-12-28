@@ -358,6 +358,94 @@ test('a list that gets a lens keeps its table and its rows', () =>
 		})
 	));
 
+test('a lens with rows of its own leaves the queries, the sorts and the runs of its resource as they are', () =>
+	run(
+		Effect.gen(function* () {
+			const Note = Records.Aggregate('Note', {
+				schema: Schema.Struct({ id: Schema.String, text: Schema.String, place: Schema.Int }),
+				right: MayBorrow
+			});
+			const Visit = Schema.Struct({
+				id: Schema.String,
+				noteId: Schema.String.pipe(Admin.refersTo(() => Note.schema)),
+				place: Schema.Int
+			});
+			const listing = {
+				filters: Schema.Struct({ place: Schema.optionalKey(Schema.Array(Schema.Int)) }),
+				sort: Schema.Struct({ by: Schema.Literal('place'), descending: Schema.Boolean }),
+				take: Schema.Int
+			};
+			const middleware = [MayBorrow] as const;
+			const Visits = Admin.Lens('Visits', {
+				schema: Visit,
+				reads: {
+					list: Domain.Query('VisitPage', {
+						middleware,
+						input: { ...listing, after: Schema.NullOr(Schema.String) },
+						success: Admin.LensPage(Visit)
+					}),
+					total: Domain.Query('VisitCount', {
+						middleware,
+						input: { filters: listing.filters },
+						success: Schema.Int
+					}),
+					lastPage: Domain.Query('VisitLastPage', {
+						middleware,
+						input: listing,
+						success: Schema.NullOr(Schema.String)
+					})
+				},
+				record: { of: Note.schema, by: 'noteId' },
+				list: ['place'],
+				sort: { by: 'place' },
+				filters: ['place']
+			});
+			const Low = Records.Lens('Low', { from: Note, where: () => ({ place: { lt: 2 } }) });
+			const open = Effect.fn(function* (some: ReadonlyArray<typeof Low | typeof Visits>) {
+				const Notes = Records.Resource('Notes', {
+					from: Note,
+					right: MayBorrow,
+					title: 'text',
+					sorts: ['text'],
+					onMany: ['Archive'],
+					lenses: some
+				});
+				const notes = Records.all(Notes);
+				const Pad = Domain.Model('Pad', notes);
+				const context = yield* Layer.build(
+					notes.guards.pipe(
+						Layer.provideMerge(Pad.layer(notes.layer)),
+						Layer.provideMerge(guardsLive),
+						Layer.provide([
+							Domain.InMemory,
+							RecordStore.layerMemory,
+							Layer.succeed(Records.People, { now: () => Effect.succeed(null) })
+						])
+					)
+				);
+				return yield* Domain.Api('PadApi', { model: Pad }).clientInProcess.pipe(
+					Effect.provide(carry('ada')),
+					Effect.provideContext(context)
+				);
+			});
+			const visits = { ...everything, lens: 'Visits' };
+			const said = (call: Effect.Effect<unknown, unknown>) =>
+				Effect.map(Effect.flip(Effect.sandbox(call)), Cause.pretty);
+			for (const [some, word] of [
+				[[Visits], '["lens"]'],
+				[[Low, Visits], 'LensMissing']
+			] as const) {
+				const client = yield* open(some);
+				expect(yield* said(client.NoteCount(visits as typeof everything))).toContain(word);
+				const all = { id: 'all', chosen: visits as typeof everything };
+				expect(yield* said(client.ArchiveNoteOnMany(all))).toContain(word);
+				const byPlace = { by: 'place', descending: false } as never;
+				const page = { ...everything, sort: byPlace, take: 25, after: null } as const;
+				expect(yield* said(client.NotePage(page))).toContain('["input"]["sort"]["by"]');
+			}
+		})
+	));
+
 type SomeLens = NonNullable<Parameters<typeof Records.Resource>[1]['lenses']>[number];
 const startWith = (sorts: ReadonlyArray<'item' | 'fee'>, some: readonly SomeLens[]) => () =>
 	Records.Resource('Loans', {

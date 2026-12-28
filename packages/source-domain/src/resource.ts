@@ -5,6 +5,7 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import {
 	inputNamesOf,
+	narrowedOf,
 	nounOf,
 	refuse,
 	Resource,
@@ -22,6 +23,7 @@ import {
 	type ListOn,
 	type Mistake,
 	type Noun,
+	type OwnLensOf,
 	type RecordSchema,
 	type ResourceClass,
 	type Right,
@@ -91,6 +93,7 @@ export type FiltersIn<O extends From, F extends string> = O extends Written
 export type SortsIn<O extends From, B extends string> = O extends Written
 	? B | ('archivedAt' & FieldOf<O['schema']>)
 	: B;
+type LensesOver<S extends RecordSchema> = ReadonlyArray<LensOver<S> | OwnLensOf<S>>;
 export interface Options<
 	O extends From,
 	R extends Right | RightPair,
@@ -103,7 +106,8 @@ export interface Options<
 	D extends FieldOf<O['schema']>,
 	Ls extends readonly ListOn[],
 	Name extends string,
-	M extends OnMany
+	M extends OnMany,
+	Ns extends LensesOver<O['schema']>
 > {
 	readonly from: O;
 	readonly right: R;
@@ -129,7 +133,7 @@ export interface Options<
 	readonly onMany?: O extends Written
 		? ReadonlyArray<Exclude<M, Lacks<O, 'Restore'> | Lacks<O, 'Delete'>>>
 		: never;
-	readonly lenses?: ReadonlyArray<LensOver<O['schema']>>;
+	readonly lenses?: Ns;
 	readonly version?: number;
 }
 
@@ -201,10 +205,11 @@ export const resourceWith =
 		L extends FieldOf<O['schema']> = FieldOf<O['schema']>,
 		D extends FieldOf<O['schema']> = FieldOf<O['schema']>,
 		const Ls extends readonly ListOn[] = readonly [],
-		const M extends OnMany = never
+		const M extends OnMany = never,
+		const Ns extends LensesOver<O['schema']> = readonly []
 	>(
 		resourceName: Name,
-		options: Options<O, R, F, B, C, U, A, L, D, Ls, Name, M> & {
+		options: Options<O, R, F, B, C, U, A, L, D, Ls, Name, M, Ns> & {
 			readonly update?: RunsAlone<U, Id>;
 			readonly actions?: { readonly [I in keyof A]: RunsAlone<A[I], Id> };
 		}
@@ -227,7 +232,8 @@ export const resourceWith =
 			>,
 			keyof AnyResource
 		>;
-		const { from, right, title, search = [], lenses = [], version = 0 } = options;
+		const { from, right, title, search = [], version = 0 } = options;
+		const lenses = narrowedOf({ lenses: options.lenses ?? [] });
 		const { schema } = from;
 		const noun = options.noun ?? nounOf(resourceName);
 		const origin = originOf(from);
@@ -324,7 +330,9 @@ export const resourceWith =
 			ActionsIn<O, A, M>,
 			Asker,
 			L,
-			D
+			D,
+			Record<never, never>,
+			Ns
 		>;
 
 		checkLenses(listed);

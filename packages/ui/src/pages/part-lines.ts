@@ -297,7 +297,10 @@ const PartLine = Html.component({
 														])
 											]
 										},
-										onEmit: { Picked: ({ value }) => LineMessage.Picked({ value }) }
+										onEmit: {
+											Opened: () => undefined,
+											Picked: ({ value }) => LineMessage.Picked({ value })
+										}
 									})
 						)
 			);

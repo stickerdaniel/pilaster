@@ -2,15 +2,16 @@
 
 What version 0.1 does not have, and what to do instead.
 
-| Not in 0.1                                             | Instead                                                                              |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------ |
-| files and images                                       | a field with the address of the file, and a cell of your own that shows it           |
-| a search, a filter or a sort by a field of a part      | a [record of its own](resources.md#when-a-part-is-a-record-of-its-own) for each part |
-| a link that has fields of its own                      | a record for each pair, with a relation to both sides                                |
-| saved views of a list                                  | a link: the address holds the search, the filters, the sort and the page             |
-| a filter of a [lens](lenses.md) by a list of relations | a field of the record that says the same, which a command of yours sets              |
-| an export of a list                                    | a link to an address of your own server                                              |
-| words of the admin in another language than English    | none, only the titles and texts of your fields                                       |
+| Not in 0.1                                                                 | Instead                                                                              |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| files and images                                                           | a field with the address of the file, and a cell of your own that shows it           |
+| a search, a filter or a sort by a field of a part                          | a [record of its own](resources.md#when-a-part-is-a-record-of-its-own) for each part |
+| a link that has fields of its own                                          | a record for each pair, with a relation to both sides                                |
+| saved views of a list                                                      | a link: the address holds the search, the filters, the sort and the page             |
+| a filter of a [lens](lenses.md) by a list of relations                     | a field of the record that says the same, which a command of yours sets              |
+| "Select all" in a [lens](lenses.md#rows-of-your-own-queries) with own rows | ticks on up to 1,000 records, or a command of your own that finds them               |
+| an export of a list                                                        | a link to an address of your own server                                              |
+| words of the admin in another language than English                        | none, only the titles and texts of your fields                                       |
 
 ## In the code
 

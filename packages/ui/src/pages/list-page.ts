@@ -61,6 +61,7 @@ import {
 	PagedTable,
 	Position,
 	RowLink,
+	rowLink,
 	widthOf,
 	type Column,
 	type Page,
@@ -88,11 +89,12 @@ import {
 } from './kit.ts';
 import { popupFallback } from './fallbacks.ts';
 import { emptyLens, listIntro } from './list-intro.ts';
-import { BLOCKED, COLUMNS_POPUP, itemOf, linkItemOf, message, noticeOn } from './parts.ts';
+import { BLOCKED, COLUMNS_POPUP, itemOf, message, noticeOn } from './parts.ts';
 import { Choice, columnsIn, columnsOf, Kept, pageSizeOf } from './person-store.ts';
 import { rowTrendColumn, rowTrendQueries, type Results } from './row-trends.ts';
 import { partAs, partOf, prefixOf, RouteValue, type AnyRoutes } from './routes.ts';
-import { applySaved, SavedChange } from './saved.ts';
+import { rowMenuOf } from './row-menu.ts';
+import { SavedChange } from './saved.ts';
 import {
 	allOf,
 	cleared,
@@ -151,7 +153,7 @@ const ListMessage = UiSchema.TaggedEnum({
 	EmptiedPage: { position: Position },
 	PickedAction: { action: Schema.String, row: AnyRow, index: Schema.Int },
 	PickedAlone: { action: Schema.String },
-	PickedRow: { id: Schema.String, range: Schema.Boolean },
+	PickedRow: { row: Schema.String, range: Schema.Boolean },
 	PickedPage: { ticked: Schema.Boolean },
 	PickedEverything: {},
 	ClearedSelection: {},
@@ -180,6 +182,8 @@ interface TableRow extends AnyRow {
 export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 	const { resource, queries, noun } = kit;
 	const { resourceName, lens } = resource;
+	const { noun: records } = kit.acts;
+	const RowMenu = rowMenuOf(kit);
 	const name = lens?.lensId ?? resourceName;
 	const Heading = Html.ref(`${name}Heading`, 'h1');
 	const ColumnsPopup = Component.lazy('Columns', () =>
@@ -299,7 +303,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		return AsyncResult.map(result, (page) => ({
 			...page,
 			entries: page.entries.flatMap((row) => {
-				const now = applySaved(resource, row, changes);
+				const now = kit.afterSaved(row, changes);
 				return now ? [{ ...now, id: now.record.id }] : [];
 			})
 		}));
@@ -312,7 +316,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 	) => {
 		if (!acted || !saved.some(({ id }) => id === acted.id)) return undefined;
 		const entries = Option.getOrUndefined(AsyncResult.value(pageAfter(result, saved)))?.entries;
-		return entries?.some(({ id }) => id === acted.id)
+		return entries?.some((row) => kit.recordIn(row) === acted.id)
 			? undefined
 			: (entries?.[acted.row] ?? entries?.at(-1));
 	};
@@ -439,15 +443,23 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		}
 	): PageOfRows => {
 		const { sort, take } = listingIn(props);
-		const entriesIn = (result: PageResult) =>
+		const recordsIn = (result: PageResult) =>
 			Option.match(AsyncResult.value(pageAfter(result, props.saved)), {
 				onNone: () => [],
-				onSome: ({ entries }) => entries
+				onSome: ({ entries }) =>
+					entries.flatMap((row) => {
+						const id = kit.recordIn(row);
+						return id === undefined ? [] : [{ id, row }];
+					})
 			});
 		return {
 			at: JSON.stringify([sort, take, positionIn(props).cursor]),
-			rows: entriesIn(page).map((row) => ({ id: row.id, title: kit.titleOf(row, props.person) })),
-			near: new Set(neighbours.flatMap(({ result }) => entriesIn(result).map(({ id }) => id)))
+			rows: recordsIn(page).map(({ id, row }) => ({
+				id,
+				title: kit.titleOf(row, props.person),
+				row: row.id
+			})),
+			near: new Set(neighbours.flatMap(({ result }) => recordsIn(result).map(({ id }) => id)))
 		};
 	};
 
@@ -728,7 +740,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						acted: (acted) => (next ? null : acted && { ...acted, landed: true })
 					}).run(
 						FocusIfLost.make({
-							ref: next ? RowLink.at(kit.recordHref(next.id)) : heading
+							ref: next ? RowLink.at(rowLink(noun, next)) : heading
 						}).pipe(Command.asNoop)
 					);
 				},
@@ -865,19 +877,26 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			const isTicked = new Set(selection.ticked.map(({ id }) => id));
 			const { everything, refused } = selection;
 			const all = `Select all ${(known ?? 0).toLocaleString('en')}`;
-			const selected = `${count.toLocaleString('en')} of ${Math.max(count, known ?? 0).toLocaleString('en')} ${noun.other} selected`;
+			const chosenNoun = count === 1 ? records.one : records.other;
+			const selected = kit.selectsAll
+				? `${count.toLocaleString('en')} of ${Math.max(count, known ?? 0).toLocaleString('en')} ${noun.other} selected`
+				: `${count.toLocaleString('en')} ${chosenNoun} selected`;
 			const selecting = offersMany.length > 0 &&
 				isServed && {
 					list: listOf(h.props),
 					count,
 					text: refused ? REFUSED : selected,
 					closed: everything,
-					isTicked: ({ id }: TableRow) => everything || isTicked.has(id),
+					isTicked: (row: TableRow) => {
+						const id = kit.recordIn(row);
+						return id === undefined ? undefined : everything || isTicked.has(id);
+					},
 					nameOf: (row: TableRow) => kit.titleOf(row, person),
-					onRow: ({ id }: TableRow, range: boolean) => ListMessage.PickedRow({ id, range }),
+					onRow: (row: TableRow, range: boolean) => ListMessage.PickedRow({ row: row.id, range }),
 					onPage: (ticked: boolean) => ListMessage.PickedPage({ ticked }),
 					buttons: [
-						!everything &&
+						kit.selectsAll &&
+							!everything &&
 							known !== undefined &&
 							known > count &&
 							Button(h, {
@@ -925,17 +944,20 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 							DropdownMenu(h, {
 								key: 'many',
 								props: {
-									label: `Actions for ${count.toLocaleString('en')} selected ${count === 1 ? noun.one : noun.other}`,
+									label: `Actions for ${count.toLocaleString('en')} selected ${chosenNoun}`,
 									text: 'Actions',
 									variant: 'outline',
 									size: within ? 'sm' : 'default',
 									items: offersMany.map((action) => ({
 										value: action.actionName,
-										label: titleOfMany(action, noun, count),
+										label: titleOfMany(action, records, count),
 										danger: action.danger
 									}))
 								},
-								onEmit: { Picked: ({ value }) => ListMessage.PickedForMany({ action: value }) }
+								onEmit: {
+									Opened: () => undefined,
+									Picked: ({ value }) => ListMessage.PickedForMany({ action: value })
+								}
 							})
 						),
 				(available ? alone.length > 0 : kit.aloneFor(person).length > 0) &&
@@ -951,7 +973,10 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 									size: 'icon',
 									items: alone.map(itemOf)
 								},
-								onEmit: { Picked: ({ value }) => ListMessage.PickedAlone({ action: value }) }
+								onEmit: {
+									Opened: () => undefined,
+									Picked: ({ value }) => ListMessage.PickedAlone({ action: value })
+								}
 							})
 						),
 				...(within
@@ -1093,57 +1118,35 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 											onPress: ListMessage.AskedAgain({ resource: resourceName })
 										}).children('Try again')
 									)),
-						href: ({ id }) => kit.recordHref(id),
+						href: (row) => {
+							const id = kit.recordIn(row);
+							return id === undefined ? undefined : kit.recordHref(id);
+						},
 						toolbar: within ? [] : buttons,
 						selecting: selecting || undefined,
 						actions:
 							offersMenu(person, within?.through) &&
 							((row, index) => {
 								const narrowings = narrowingsOn(row, h.props);
-								const offers = [
-									...kit.mainOffers(row.available).map(itemOf),
-									...kit.otherOffers(row.available).map(itemOf),
-									...kit.linksOn(row, person).map(linkItemOf)
-								];
-								const items = [
-									...offers,
-									...narrowings.map(({ label }, index) => ({
+								return RowMenu(h, {
+									key: `actions-${row.id}`,
+									row,
+									person,
+									saved,
+									others: narrowings.map(({ label }, index) => ({
 										value: `${ONLY}${index}`,
 										label,
-										danger: false,
-										apart: index === 0 && offers.length > 0
-									}))
-								];
-								const { id, record, withheld, locked, labels, available } = row;
-								return (
-									items.length > 0 &&
-									DropdownMenu(h, {
-										key: `actions-${id}`,
-										props: {
-											label: `Actions for ${kit.titleOf(row, person)}`,
-											variant: 'ghost',
-											size: 'icon-sm',
-											items
-										},
-										onEmit: {
-											Picked: ({ value }) => {
-												const narrowing = narrowings.find(
-													(_, index) => value === `${ONLY}${index}`
-												);
-												return narrowing
-													? ListMessage.PickedLimit({
-															field: narrowing.field,
-															values: narrowing.values
-														})
-													: ListMessage.PickedAction({
-															action: value,
-															row: { record, withheld, locked, labels, available },
-															index
-														});
-											}
-										}
-									})
-								);
+										danger: false
+									})),
+									onPicked: (value) => {
+										const picked = narrowings.find((_, index) => value === `${ONLY}${index}`);
+										return ListMessage.PickedLimit({
+											field: picked?.field ?? '',
+											values: picked?.values ?? []
+										});
+									},
+									onAction: (action, row) => ListMessage.PickedAction({ action, row, index })
+								});
 							}),
 						onAgain: (resource) => ListMessage.AskedAgain({ resource }),
 						onSearch: (text) => ListMessage.Typed({ text }),

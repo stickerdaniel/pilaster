@@ -64,6 +64,7 @@ export {
 	CopyIcon,
 	DoorOpenIcon,
 	DownloadIcon,
+	EllipsisVerticalIcon,
 	ExternalLinkIcon,
 	FileTextIcon,
 	GripVerticalIcon,

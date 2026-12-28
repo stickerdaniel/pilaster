@@ -1072,6 +1072,21 @@ test('an action on many runs a command that an aggregate by hand takes', () =>
 		})
 	));
 
+test('a lens over an aggregate by hand has its rows, and a run on all of it takes them alone', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, openStall, ended } = yield* openMarket();
+			yield* Effect.forEach(['n', 's', 'w'], openStall);
+			yield* ada.CloseStallOnMany({ id: 'noon', chosen: { ids: ['s'] } });
+			yield* ended('noon');
+			const lens = { ...everything, lens: 'OpenStalls' };
+			expect(yield* ada.StallCount(lens)).toBe(2);
+			yield* ada.CloseStallOnMany({ id: 'evening', chosen: lens });
+			expect(yield* ended('evening')).toMatchObject({ done: 2, leftOut: [] });
+			expect(yield* ada.StallCount(lens)).toBe(0);
+		})
+	));
+
 test('a run at work says how many of its records are settled', () =>
 	run(
 		Effect.gen(function* () {
