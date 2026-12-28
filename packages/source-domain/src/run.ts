@@ -313,4 +313,19 @@ export const runsOf = <Session extends Right, Person extends Actor>({
 	};
 };
 
+type Parts<Session extends Right> = ReturnType<typeof runsOf<Session, Actor>>;
+type Part<Session extends Right, P extends keyof Parts<Session>> = Parts<Session>[P];
+export interface RunStore<Session extends Right> extends Part<Session, 'PilasterRun'> {
+	readonly aggregateName: 'PilasterRun';
+}
+export interface RunAnswers<Session extends Right> extends Part<Session, 'PilasterRunAnswer'> {
+	readonly queryName: 'PilasterRunAnswer';
+}
+export interface RunBegins<Session extends Right> extends Part<Session, 'PilasterRunBegins'> {
+	readonly policyName: 'PilasterRunBegins';
+}
+export interface RunForget<Session extends Right> extends Part<Session, 'PilasterForgetRun'> {
+	readonly rewriteName: 'PilasterForgetRun';
+}
+
 export type Runs = ReturnType<typeof runsOf<Right, Actor>>;

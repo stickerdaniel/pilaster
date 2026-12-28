@@ -13,7 +13,6 @@ import { Activity, DurableClock } from 'effect/workflow';
 import {
 	givenFrom,
 	readIssues,
-	refuse,
 	refusalText,
 	RunEnd,
 	type Availability,
@@ -21,11 +20,17 @@ import {
 	type RunLeftOut
 } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
-import { lostMistake } from './lost.ts';
+import { checkServed } from './lost.ts';
 import { personNow } from './people.ts';
 import { readerOf, RightMissing, type Filtered, type Person } from './reader.ts';
 import { FieldUnseen, RecordMissing } from './refusals.ts';
-import type { LeftOutLine, Outcome, PlannedLine, Settled } from './run-rows.ts';
+import {
+	standsOf,
+	type LeftOutLine,
+	type Outcome,
+	type PlannedLine,
+	type Settled
+} from './run-rows.ts';
 import {
 	codecOfAsked,
 	codecOfChosen,
@@ -446,7 +451,10 @@ const workOf = (
 
 		const forAWhile = Effect.fnUntraced(function* (key: string) {
 			const until = (yield* Clock.currentTimeMillis) + pace.part;
-			yield* rows.enter(key);
+			const run = knownRun(yield* runs.get(key));
+			if (!run) return ends('canceled');
+			const { by, resource, action } = run;
+			yield* rows.enter(key, { person: by.id, resource, action });
 			const ended = yield* rows.ended(key);
 			if (ended) return ended;
 			let checked = 0;
@@ -606,21 +614,14 @@ const answerOf = (
 			if (run?.by.id !== person.id) return yield* new PilasterRunMissing();
 			const { resource, action } = run;
 			const end = yield* rows.ended(id);
-			const { total, settled, done, before, beside } = yield* rows.stands(id);
-			const answer = { resource, action, done, leftOut: [], again: [] };
-			if (!end)
-				return {
-					...answer,
-					stands:
-						total === null
-							? { _tag: 'Waiting', before }
-							: { _tag: 'Working', done: settled, total, beside }
-				} satisfies RunAnswer;
+			const { done, ...standing } = yield* rows.stands(id);
+			const stands = standsOf(end, standing);
+			const answer = { resource, action, stands, done, leftOut: [], again: [] };
+			if (!end) return answer satisfies RunAnswer;
 			const lines = yield* rows.leftOut(id);
 			const offered = offers.get(keyOf(resource, action));
 			return {
 				...answer,
-				stands: { _tag: 'Ended', ...end },
 				...(yield* leftOutOf(offered, person, lines))
 			} satisfies RunAnswer;
 		});
@@ -632,19 +633,12 @@ interface Declared {
 
 const implement = (declared: unknown, build: unknown) => (declared as Declared).toLayer(build);
 
-const checkServed = ({ PilasterRun }: Runs) =>
-	Effect.gen(function* () {
-		const lost: Array<readonly [part: string, name: string]> = [];
-		if (Option.isNone(yield* Effect.serviceOption(PilasterRun)))
-			lost.push(['aggregates', 'PilasterRun']);
-		if (Option.isNone(yield* Effect.serviceOption(PilasterRunWork)))
-			lost.push(['sagas', 'PilasterRunWork']);
-		if (lost.length > 0) refuse(lostMistake('The model of this server', lost));
-	});
-
 export const runsLive = (setup: Setup<never, never>, runs: Runs, many: readonly ManyAction[]) =>
 	Layer.mergeAll(
-		Layer.effectDiscard(checkServed(runs)),
+		checkServed(
+			['aggregates', 'PilasterRun', runs.PilasterRun as never],
+			['sagas', 'PilasterRunWork', PilasterRunWork as never]
+		),
 		implement(
 			runs.PilasterRunBegins,
 			Effect.map(

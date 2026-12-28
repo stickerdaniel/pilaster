@@ -130,6 +130,27 @@ Read the person from the place where you change roles, and answer with `null` or
 
 Let `holds` answer `false` for the right of the session when an account is closed. A run has no token that could end.
 
+## When a person leaves
+
+The server keeps the pins and the saved views of a person. Only this person reads and changes them. The search or the filter of a view can hold a name, so delete them with the account.
+
+```ts leaving.ts
+import * as Effect from 'effect/Effect';
+import { Records } from './rights.ts';
+
+export const leave = Effect.fn(function* <E, R>(
+	id: string,
+	closeAccount: Effect.Effect<void, E, R>
+) {
+	yield* closeAccount;
+	yield* Records.Desk.forget(id);
+});
+```
+
+Close the account first. A tab that is still signed in can save a view after the deletion.
+
+The database keeps the `id` of the person. A run on many records keeps its filter and the name of the person until 7 days after its end. The history of a record keeps the name of each person who changed it.
+
 ## How long a session lasts
 
 The browser keeps the token of a session in its local storage until the person signs out. A script on your page can read it there. Let the server end each session after a time, and answer a request with an old token with the error in `ended` of `mountAdmin`. The person signs in again over the open page.

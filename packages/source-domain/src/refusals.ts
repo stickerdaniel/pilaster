@@ -1,5 +1,7 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Schema from 'effect/Schema';
+import type { RecordSchema } from '#repo/core/internal';
+import { partOf, type Recorded } from './flat.ts';
 
 export class RecordExists extends Domain.Rejection('RecordExists') {}
 export class RecordIdRefused extends Domain.Rejection('RecordIdRefused', {
@@ -29,8 +31,16 @@ export const Touch = Schema.Struct({
 });
 export type Touch = typeof Touch.Type;
 
-export const Told = Schema.Struct({
+const Told = Schema.Struct({
 	field: Schema.String,
 	by: Schema.optionalKey(Schema.String),
 	revision: Schema.optionalKey(Schema.Int)
 });
+
+export const changedMeanwhileOf = <S extends RecordSchema>(record: Recorded<S>) =>
+	Domain.Rejection('ChangedMeanwhile', { record: partOf(record), changes: Schema.Array(Told) });
+export interface ChangedMeanwhile<S extends RecordSchema> extends ReturnType<
+	typeof changedMeanwhileOf<S>
+> {
+	readonly kind: 'Rejection';
+}

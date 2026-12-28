@@ -5,7 +5,7 @@ import { expect } from '@playwright/test';
 import { DIST } from '../src/testing/dist.ts';
 import { open, test } from './demo.ts';
 
-const MOST = 457;
+const MOST = 458;
 
 test(`the first list needs at most ${MOST} kB of code and styles`, async ({ page, few }) => {
 	const loaded = new Set<string>();

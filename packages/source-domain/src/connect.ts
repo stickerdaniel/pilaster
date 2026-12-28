@@ -18,6 +18,7 @@ import {
 	type Denied,
 	type Rejected,
 	type RejectionsOf,
+	type PanelSources,
 	type RunSource,
 	type Right,
 	type SourceOf
@@ -218,24 +219,36 @@ const servedIn = ({ serves }: Domain.Api.Any, name: string) =>
 		(served) => ('tag' in served ? served.tag : 'queryName' in served && served.queryName) === name
 	);
 
+type Pulsing = NonNullable<PanelSources['pulse']>;
+
 const panelSourceOf =
 	(api: Domain.Api.Any) =>
 	({ ask, send }: Connection): typeof PanelSource.Service => {
-		const answer = servedIn(api, 'PilasterRunAnswer') as Domain.Query.Any | undefined;
-		const cancel = servedIn(api, 'PilasterCancelRun') as Domain.Command.Any | undefined;
-		if (!answer || !cancel) return {};
-		const runs: RunSource = {
-			start: ({ command }, { id, chosen, input }) => {
-				const start = startTagOf(command);
-				const found = servedIn(api, start) as Domain.Command.Any | undefined;
-				return found
-					? send(found, { id, chosen, ...input }, id)
-					: refuse(`${api.apiName} does not serve ${start}`);
-			},
-			answer: (id) => ask(answer, { id }) as ReturnType<RunSource['answer']>,
-			cancel: (id) => send(cancel, { id }, crypto.randomUUID())
+		const [answer, pulse] = ['PilasterRunAnswer', 'PilasterPulse'].map(
+			(name) => servedIn(api, name) as Domain.Query.Any | undefined
+		);
+		const [cancel, arrange] = ['PilasterCancelRun', 'PilasterArrange'].map(
+			(name) => servedIn(api, name) as Domain.Command.Any | undefined
+		);
+		const runs: RunSource | undefined = answer &&
+			cancel && {
+				start: ({ command }, { id, chosen, input }) => {
+					const start = startTagOf(command);
+					const found = servedIn(api, start) as Domain.Command.Any | undefined;
+					return found
+						? send(found, { id, chosen, ...input }, id)
+						: refuse(`${api.apiName} does not serve ${start}`);
+				},
+				answer: (id) => ask(answer, { id }) as ReturnType<RunSource['answer']>,
+				cancel: (id) => send(cancel, { id }, crypto.randomUUID())
+			};
+		return {
+			...(runs && { runs }),
+			...(arrange && {
+				arrange: (id, changes) => send(arrange, { id, changes }, crypto.randomUUID())
+			}),
+			...(pulse && { pulse: (held) => ask(pulse, held) as ReturnType<Pulsing> })
 		};
-		return { runs };
 	};
 
 const MEMBERS = [
@@ -243,10 +256,15 @@ const MEMBERS = [
 	['policies', 'policyName', 'PilasterRunBegins'],
 	['sagas', 'sagaName', 'PilasterRunWork'],
 	['rewrites', 'rewriteName', 'PilasterForgetRun'],
-	['queries', 'queryName', 'PilasterRunAnswer']
+	['queries', 'queryName', 'PilasterRunAnswer'],
+	['aggregates', 'aggregateName', 'PilasterDesk'],
+	['compactions', 'compactionName', 'PilasterKeepDesk'],
+	['policies', 'policyName', 'PilasterTidyDesk'],
+	['rewrites', 'rewriteName', 'PilasterForgetDesk'],
+	['queries', 'queryName', 'PilasterPulse']
 ] as const;
 
-const checkRuns = ({ apiName, model }: Domain.Api.Any) => {
+const checkOwnParts = ({ apiName, model }: Domain.Api.Any) => {
 	const { sagas = [] } = model as { readonly sagas?: readonly Domain.Saga.Any[] };
 	const members = { ...model.definitions, sagas } as unknown as Readonly<
 		Record<string, readonly object[]>
@@ -286,7 +304,7 @@ type MappingFor<R extends AnyResource> = R extends Bound
 	: readonly [mapping: MappingOf<R>];
 
 export const connect = <A extends Domain.Api.Any>(api: A) => {
-	checkRuns(api);
+	checkOwnParts(api);
 	const Connected = Context.Service<ConnectionTo<A['apiName']>, Connection>()(
 		`source-domain/${api.apiName}`
 	);

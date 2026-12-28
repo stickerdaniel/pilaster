@@ -1,22 +1,35 @@
 import type * as Domain from '@alchemy.run/domain';
+import type { CompactionKey } from '@alchemy.run/domain/Compaction';
 import type { ImplementationKey } from '@alchemy.run/domain/Saga';
 import type { PolicyKey } from '@alchemy.run/domain/Policy';
 import type { QueryKey } from '@alchemy.run/domain/Query';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import type { WorkflowEngine } from 'effect/workflow/WorkflowEngine';
-import { refuse, repeatedIn, type Right } from '#repo/core/internal';
+import { refuse, repeatedIn, type Right, type RightPair } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
+import type { DeskForget, DeskKeep, DeskStore, DeskTidy, deskOf } from './desk.ts';
 import type { Actor } from './flat.ts';
 import type { From } from './origin.ts';
 import type { PeopleOf } from './people.ts';
-import { PilasterRunWork, type ManyAction, type runsOf } from './run.ts';
+import type { PulseQuery, pulseOf } from './pulse.ts';
+import {
+	PilasterRunWork,
+	type ManyAction,
+	type RunAnswers,
+	type RunBegins,
+	type RunForget,
+	type runsOf,
+	type RunStore
+} from './run.ts';
 import type { RecordStore } from './store.ts';
 
 type AnyLayer = Layer.Layer<never, unknown, unknown>;
 
 export interface Registered {
 	readonly from: From;
+	readonly resourceName: string;
+	readonly right: RightPair;
 	readonly many: readonly ManyAction[];
 	readonly starts: readonly unknown[];
 	readonly views: readonly Domain.View.Any[];
@@ -38,10 +51,23 @@ type RunsFor<Session extends Right, Person extends Actor> = ReturnType<
 	typeof runsOf<Session, Person>
 >;
 
-type RunLayer<Rs extends readonly Registered[], Person> = Layer.Layer<
+type DeskFor<Session extends Right, Person extends Actor> = ReturnType<
+	typeof deskOf<Session, Person>
+>;
+
+interface Own<Session extends Right, Person extends Actor> {
+	readonly runs: RunsFor<Session, Person>;
+	readonly desk: DeskFor<Session, Person>;
+	readonly pulse: ReturnType<typeof pulseOf<Session, Person>>;
+}
+
+type OwnLayer<Rs extends readonly Registered[], Person> = Layer.Layer<
 	| PolicyKey<'PilasterRunBegins'>
 	| ImplementationKey<'PilasterRunWork'>
-	| QueryKey<'PilasterRunAnswer'>,
+	| QueryKey<'PilasterRunAnswer'>
+	| PolicyKey<'PilasterTidyDesk'>
+	| CompactionKey<'PilasterKeepDesk'>
+	| QueryKey<'PilasterPulse'>,
 	never,
 	| RecordStore
 	| WorkflowEngine
@@ -55,7 +81,8 @@ export interface All<
 > {
 	readonly aggregates: readonly [
 		...{ readonly [I in keyof Rs]: AggregateOf<Rs[I]['from']> },
-		RunsFor<Session, Person>['PilasterRun']
+		RunStore<Session>,
+		DeskStore<Session>
 	];
 	readonly decisions: readonly [
 		...Joined<{ [I in keyof Rs]: DecisionsOf<Rs[I]['from']> }>,
@@ -65,22 +92,24 @@ export interface All<
 	readonly projections: { readonly [I in keyof Rs]: Rs[I]['projection'] };
 	readonly queries: readonly [
 		...Joined<{ [I in keyof Rs]: Rs[I]['queries'] }>,
-		RunsFor<Session, Person>['PilasterRunAnswer']
+		RunAnswers<Session>,
+		PulseQuery<Session>
 	];
-	readonly policies: readonly [RunsFor<Session, Person>['PilasterRunBegins']];
+	readonly policies: readonly [RunBegins<Session>, DeskTidy<Session>];
 	readonly sagas: readonly [typeof PilasterRunWork];
-	readonly rewrites: readonly [RunsFor<Session, Person>['PilasterForgetRun']];
+	readonly rewrites: readonly [RunForget<Session>, DeskForget<Session>];
+	readonly compactions: readonly [DeskKeep<Session>];
 	readonly layer: Layer.Layer<
-		Layer.Success<Rs[number]['layer'] | RunLayer<Rs, Person>>,
+		Layer.Success<Rs[number]['layer'] | OwnLayer<Rs, Person>>,
 		Layer.Error<Rs[number]['layer']>,
-		Layer.Services<Rs[number]['layer'] | RunLayer<Rs, Person>>
+		Layer.Services<Rs[number]['layer'] | OwnLayer<Rs, Person>>
 	>;
 }
 
 export const allWith =
 	<Session extends Right, Person extends Actor>(
 		setup: Setup<Session, Person>,
-		runs: RunsFor<Session, Person>
+		{ runs, desk, pulse }: Own<Session, Person>
 	) =>
 	<const Rs extends readonly Registered[]>(...resources: Rs) => {
 		const many = resources.flatMap(({ many }) => many);
@@ -89,16 +118,23 @@ export const allWith =
 			refuse(
 				`Two actions on many records would start with ${twice}. Let one of them run on one record, or give it a command of its own`
 			);
+		const rights = new Map(resources.map(({ resourceName, right }) => [resourceName, right.list]));
 		const layer = Layer.unwrap(
 			Effect.map(
 				Effect.promise(() => import('./server.ts')),
-				({ runsLive }) => runsLive(setup as never, runs as never, many)
+				({ deskLive, pulseLive, runsLive }) =>
+					Layer.mergeAll(
+						runsLive(setup as never, runs as never, many),
+						deskLive(desk as never),
+						pulseLive(setup as never, pulse as never, desk as never, rights)
+					)
 			)
 		);
 		return {
 			aggregates: [
 				...resources.map(({ from }) => ('aggregate' in from ? from.aggregate : from)),
-				runs.PilasterRun
+				runs.PilasterRun,
+				desk.Store
 			],
 			decisions: [
 				...resources.flatMap(({ from }) => ('decisions' in from ? (from.decisions as []) : [])),
@@ -106,10 +142,11 @@ export const allWith =
 			],
 			views: resources.flatMap(({ views }) => views),
 			projections: resources.map(({ projection }) => projection),
-			queries: [...resources.flatMap(({ queries }) => queries), runs.PilasterRunAnswer],
-			policies: [runs.PilasterRunBegins],
+			queries: [...resources.flatMap(({ queries }) => queries), runs.PilasterRunAnswer, pulse],
+			policies: [runs.PilasterRunBegins, desk.Tidy],
 			sagas: [PilasterRunWork],
-			rewrites: [runs.PilasterForgetRun],
+			rewrites: [runs.PilasterForgetRun, desk.Forget],
+			compactions: [desk.Keep],
 			layer: resources.reduce<AnyLayer>((merged, { layer }) => Layer.merge(merged, layer), layer)
 		} as unknown as All<Rs, Session, Person>;
 	};

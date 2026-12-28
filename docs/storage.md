@@ -138,6 +138,14 @@ docker service update --stop-grace-period 20s shop-local-runners
 
 Seven days after the end the server deletes these rows, and it clears the filter, the inputs and the name from the events. Your model needs `rewrites` of `Records.all` for that, also in a release without such an action.
 
+## Where pins and saved views stand
+
+What a person pins and saves are events of `PilasterDesk`, one stream per person. They have no table. A person has at most 30 pins and 200 views.
+
+Domain folds the stream into one event after every 50 changes. After each view that is saved or removed, the server folds it at once, and the earlier search and filter leave the database within seconds. A backup from before still has them.
+
+Your model needs `policies`, `compactions` and `rewrites` of `Records.all` for that. [Rights](rights.md#when-a-person-leaves) has the way to delete the stream of one person.
+
 ## Change a schema
 
 A table has a column for each field. After a change of the schema, the old table does not fit, and the server says so in its log with `TableUnfit`. The list fails, and so does each list with a relation to it. Two steps bring them back:
