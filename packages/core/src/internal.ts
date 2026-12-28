@@ -28,7 +28,10 @@ export {
 	refusalText,
 	takesUnread,
 	refusedInputs,
+	partsTakenIn,
 	relationsIn,
+	relationsOf,
+	referredIn,
 	sentAgainAfter,
 	strayReferenceIn,
 	strayTextIn,
@@ -38,7 +41,8 @@ export {
 	suggestedFor,
 	titleOfMany,
 	type Asked,
-	type Input
+	type Input,
+	type Relation
 } from './action.ts';
 export { labelOf } from './choice.ts';
 export { NO_CHECKS, readIssues, unfitIn, type RecordChecks } from './check.ts';
@@ -91,18 +95,27 @@ export {
 	unsetOf,
 	type FieldOutline
 } from './field.ts';
+export { labelIn, languageOf, shownIn, inLanguage, withMark, textsOf } from './languages.ts';
 export {
-	labelIn,
-	languageOf,
+	fieldsOfPart,
+	MOST_PARTS,
+	nounOfParts,
+	partsIn,
+	partsOf as partsHeldIn,
+	type Part,
+	type PartHeldIn
+} from './part-list.ts';
+export {
+	differencesIn,
 	mergedInto,
-	pathsOf,
-	shownIn,
-	inLanguage,
-	withMark,
 	ownerOf,
+	pathOfPart,
+	pathsOf,
+	remembered,
 	spread,
-	textsOf
-} from './languages.ts';
+	touchedMeanwhile,
+	type Difference
+} from './paths.ts';
 export {
 	changeBetween,
 	changedList,
@@ -137,7 +150,6 @@ export {
 	listsOf,
 	mayRead,
 	narrowingIn,
-	nounOf,
 	type EachRefers,
 	type Reads
 } from './resource.ts';
@@ -146,4 +158,4 @@ export { grouped, hasCondition, isInUse, sectionsOn } from './sections.ts';
 export { printShapeLines, shapeFor, shapeLines, shapeOf } from './shape.ts';
 export { sourceServiceOf, type SourceOf } from './source.ts';
 export { countryIn, isEmailAddress, isWebAddress } from './texts.ts';
-export { isPlural, pluralOf, withArticle } from './words.ts';
+export { isPlural, nounOf, pluralOf, withArticle } from './words.ts';

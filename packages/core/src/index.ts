@@ -21,6 +21,13 @@ export { filterOf, type Contains, type NarrowedField, type Span } from './filter
 export type { Kind, Size, Unit, Variant } from './kind.ts';
 export { Languages, type InLanguages, type Language, type TextsOf } from './languages.ts';
 export type { Link } from './link.ts';
+export {
+	partsChange,
+	type ChangeOfParts,
+	type ListOfParts,
+	type PartsChange
+} from './part-list.ts';
+export { Parts } from './parts.ts';
 export { Metric, type AnyMetric, type MetricClass } from './metric.ts';
 export { Page, type AnyPage, type PageClass } from './page.ts';
 export { Panel, type AnyPanel, type PanelClass } from './panel.ts';

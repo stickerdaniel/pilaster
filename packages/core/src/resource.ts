@@ -11,7 +11,8 @@ import { narrowingOf, valueOf, type Format } from './filter.ts';
 import { checkLinks, type Link } from './link.ts';
 import { When } from './period.ts';
 import { checkSections, type AnySections, type Sections } from './sections.ts';
-import { singularOf, wordsOf, type Noun } from './words.ts';
+import { partsIn } from './part-list.ts';
+import { nounOf, type Noun } from './words.ts';
 import type { FieldOf, RecordOf, RecordSchema, ReferenceOf } from './record.ts';
 import {
 	checkCarries,
@@ -183,11 +184,6 @@ export interface ResourceClass<
 
 type SortedBy<S, O> = [O] extends [never] ? 'id' & FieldOf<S> : O;
 
-export const nounOf = (resourceName: string): Noun => {
-	const other = wordsOf(resourceName).toLowerCase();
-	return { one: singularOf(other), other };
-};
-
 export const Resource = <
 	const Name extends string,
 	S extends RecordSchema,
@@ -348,6 +344,14 @@ export const checkResource = (resource: AnyResource) => {
 		const mistake = languagesMistake(text);
 		if (mistake) refuse(`The field ${field} of ${resourceName} ${mistake}`);
 	}
+	const { title, search } = resource;
+	const parts = [title, ...search, ...filters, ...sorts].find((field) =>
+		partsIn(schema.fields[field])
+	);
+	if (parts)
+		refuse(
+			`${resourceName} searches, filters, sorts or names its records by ${parts}, and this field holds parts. Use a field of the record, or make each part a record of its own`
+		);
 	checkSections(resourceName, resource.sections);
 	checkLinks(resourceName, resource);
 	const unknown = Object.keys(reads).find((read) => !(read in NEEDS));

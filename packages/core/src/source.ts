@@ -29,7 +29,14 @@ export const HistoryEntry = Schema.Struct({
 	title: Schema.NullOr(Schema.String),
 	person: Schema.String,
 	message: Schema.NullOr(Schema.String),
-	changes: Schema.Array(Schema.Struct({ field: Schema.String, before: Past, after: Past })),
+	changes: Schema.Array(
+		Schema.Struct({
+			field: Schema.String,
+			part: Schema.optionalKey(Past),
+			before: Past,
+			after: Past
+		})
+	),
 	at: Schema.Number
 });
 export type HistoryEntry = typeof HistoryEntry.Type;
