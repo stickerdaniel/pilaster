@@ -424,6 +424,15 @@ export const bindFields = <P extends AnyPanel, T extends FieldTypes>(
 			outlinesOf(resource).map((field) => fieldOf(...field))
 		)
 	);
+	const drawn = (resource: AnyResource, id: string) =>
+		shown(resource)[id] ?? bind(resource, fieldOf(id, resource.schema.fields[id] ?? Schema.Never));
+	const draws = (resource: AnyResource) => (id: string) => {
+		try {
+			return !!drawn(resource, id);
+		} catch {
+			return false;
+		}
+	};
 	const filters = memoize((resource: AnyResource) =>
 		bindAll(
 			resource,
@@ -434,9 +443,7 @@ export const bindFields = <P extends AnyPanel, T extends FieldTypes>(
 		memoize((action: AnyAction) => bindAll(resource, inputsOf(action, resource.schema)))
 	);
 	const fieldAt = (resource: AnyResource, path: string) => {
-		const { fields } = resource.schema;
-		const id = ownerOf(fields, path);
-		const field = shown(resource)[id] ?? bind(resource, fieldOf(id, fields[id] ?? Schema.Never));
+		const field = drawn(resource, ownerOf(resource.schema.fields, path));
 		const [, , inner, ...within] = path.split('.');
 		const column = field.columns.find((column) => column.id === inner);
 		const text = column ? [inner, ...within].join('.') : path;
@@ -450,11 +457,17 @@ export const bindFields = <P extends AnyPanel, T extends FieldTypes>(
 				readonly [Id in Listed<R>]: BoundField<RecordOf<R['schema']>[Id]>;
 			},
 		filters,
+		draws,
 		load: async (resource: AnyResource, ids?: readonly string[]) => {
-			const all = [shown(resource), ...actionsOf(resource).map(asked(resource))];
-			const drawn =
-				ids?.map((id) => fieldAt(resource, id)) ?? all.flatMap(Object.values<AnyBoundField>);
-			const each = drawn.flatMap((field) => [field, ...field.columns]);
+			const all = ids?.map((id) => fieldAt(resource, id)) ?? [
+				...Object.keys(resource.schema.fields)
+					.filter(draws(resource))
+					.map((id) => drawn(resource, id)),
+				...actionsOf(resource)
+					.map(asked(resource))
+					.flatMap(Object.values<AnyBoundField>)
+			];
+			const each = all.flatMap((field) => [field, ...field.columns]);
 			await Promise.all(each.map((field) => typeFor(types, field).load?.()));
 		},
 		inputs: <R extends ResourceOf<P>, A extends ActionOf<R>>(resource: R, action: A) =>

@@ -17,6 +17,7 @@ import {
 	refusalText,
 	mayHide,
 	mayRead,
+	mayShow,
 	partsIn,
 	seenBy,
 	staysClosed,
@@ -36,6 +37,7 @@ import {
 } from '#repo/core/internal';
 import type { AnyBoundField, bindFields, FieldTypes } from '#repo/fields/internal';
 import { queriesOf } from '../resource/resource-queries.ts';
+import { Choice } from './person-store.ts';
 import { dashboardTo, pathOf, routeTo, type AnyRoutes } from './routes.ts';
 import { Many } from './selection.ts';
 
@@ -57,7 +59,8 @@ export const PageEvents = UiSchema.TaggedEnum({
 		row: Schema.NullOr(AnyRow),
 		many: Schema.optional(Many)
 	},
-	OpenedForm: { id: Schema.NullOr(Schema.String) }
+	OpenedForm: { id: Schema.NullOr(Schema.String) },
+	Chose: { key: Schema.String, choice: Schema.NullOr(Choice) }
 });
 export type PageEvents = typeof PageEvents.Type;
 
@@ -101,6 +104,7 @@ export const entryOf = ({ panel, personOf, holds }: Setup, resource: AnyResource
 	listHref: pathOf(resource.resourceName),
 	seenBy: (person: string) => seenBy(resource, personOf(person)),
 	mayHide: (person: string) => mayHide(resource, personOf(person)),
+	mayShow: (person: string) => mayShow(resource, personOf(person)),
 	mayOpen: (person: string, read: 'list' | 'record') => mayRead(resource, read, holds(person)),
 	lists: (person: string) =>
 		mayRead(resource, 'record', holds(person))
@@ -274,6 +278,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		update,
 		queries,
 		field,
+		draws: bound.draws(resource),
 		filter: (id: string) => bound.filters(resource)[id],
 		inputs,
 		preload: async (action: AnyAction) => {
@@ -366,6 +371,12 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 	};
 };
 export type Kit = ReturnType<typeof kitOf>;
+
+export const alwaysIn = ({ resource: { title } }: Kit, start: readonly string[]) =>
+	start.includes(title) ? title : start[0];
+
+export const isOther = (kit: Kit, person: string, start: readonly string[]) => (id: string) =>
+	!start.includes(id) && kit.mayShow(person)(id) && kit.draws(id);
 
 export const surfaceTitle = ({ title, answer }: AnyAction, { noun }: Kit, name: string) => {
 	if (name === '') return title;

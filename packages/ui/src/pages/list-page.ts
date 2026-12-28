@@ -3,7 +3,7 @@ import * as Option from 'effect/Option';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
-import { Command, Head, type Query, Router, Subscription, UiSchema } from 'effect/ui';
+import { Command, Component, Head, type Query, Router, Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import {
 	Anchor,
@@ -11,6 +11,7 @@ import {
 	Button,
 	buttonClass,
 	ClippedText,
+	Columns3Icon,
 	DropdownMenu,
 	Icon,
 	PlusIcon,
@@ -25,6 +26,7 @@ import {
 	PAGE_SIZES,
 	PageSize,
 	titleOfMany,
+	USUAL_SIZE,
 	type Address,
 	type AnyResource,
 	type AvailableAlone,
@@ -47,8 +49,9 @@ import {
 	type Page,
 	type Sort
 } from '../table/paged-table.ts';
-import { AnyRow, labelsOf, PageEvents, valuesOf, type Kit } from './kit.ts';
-import { BLOCKED, HEADING, itemOf, linkItemOf, message, noticeOn } from './parts.ts';
+import { alwaysIn, AnyRow, isOther, labelsOf, PageEvents, valuesOf, type Kit } from './kit.ts';
+import { BLOCKED, COLUMNS_POPUP, HEADING, itemOf, linkItemOf, message, noticeOn } from './parts.ts';
+import { Choice, columnsIn, columnsOf, Kept, pageSizeOf } from './person-store.ts';
 import { partAs, partOf, prefixOf, RouteValue, type AnyRoutes } from './routes.ts';
 import { applySaved, SavedChange } from './saved.ts';
 import {
@@ -74,6 +77,7 @@ export const ListProps = Schema.Struct({
 	saved: Schema.Array(SavedChange),
 	landings: Schema.Int,
 	person: Schema.String,
+	kept: Kept,
 	available: Schema.NullOr(Alone),
 	ended: Schema.Array(EndedRun)
 });
@@ -98,6 +102,8 @@ const ListMessage = UiSchema.TaggedEnum({
 	ClearedFilters: {},
 	PickedSort: { sort: Schema.String },
 	PickedPageSize: { size: Schema.Number },
+	OpenedColumns: { open: Schema.Boolean },
+	ChoseColumns: { choice: Schema.NullOr(Choice) },
 	MovedPage: { page: Schema.Int, cursor: Schema.NullOr(Schema.String) },
 	RefusedCursor: {},
 	EmptiedPage: { position: Position },
@@ -134,13 +140,23 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 	const { resource, queries, noun } = kit;
 	const { resourceName } = resource;
 	const Heading = Html.ref(`${resourceName}Heading`, 'h1');
+	const ColumnsPopup = Component.lazy('Columns', () =>
+		import('./columns.ts').then(({ columnsPopupOf }) => columnsPopupOf(kit))
+	);
 
 	type PageResult = Query.Result<typeof queries.ReadPage>;
 
 	const prefixIn = ({ within }: RowsProps) => (within ? prefixOf(within.list) : '');
 
-	const addressOf = (props: RowsProps) =>
-		partOf(props.route.search, prefixIn(props)) as unknown as Address<AnyResource>;
+	const [columnsKey, pageSizeKey] = [columnsOf(resourceName), pageSizeOf(resourceName)];
+	const usualSize = ({ kept }: RowsProps) =>
+		PAGE_SIZES.find((size) => size === kept[pageSizeKey]) ?? USUAL_SIZE;
+
+	const addressOf = (props: RowsProps) => {
+		const address = partOf(props.route.search, prefixIn(props)) as unknown as Address<AnyResource>;
+		const { page, page_size = page > 1 ? USUAL_SIZE : usualSize(props) } = address;
+		return Object.assign({}, address, { page_size });
+	};
 
 	const positionIn = (props: RowsProps): Position => {
 		const { page, cursor } = addressOf(props);
@@ -212,9 +228,26 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			: (entries?.[acted.row] ?? entries?.at(-1));
 	};
 
-	const columnsFor = (person: string, through = ''): ReadonlyArray<Column<TableRow, string>> => {
-		const { list, sorts } = kit.seenBy(person);
-		const shown = list.filter((id) => id !== through);
+	const startFor = (person: string, through = '') =>
+		kit.seenBy(person).list.filter((id) => id !== through);
+
+	const shownIn = ({ person, kept, within }: RowsProps) => {
+		const columns = columnsIn(kept, resourceName);
+		const start = startFor(person, within?.through);
+		const always = alwaysIn(kit, start);
+		return [
+			...start.filter((id) => id === always || columns[id] !== false),
+			...Object.keys(resource.schema.fields).filter(
+				(id) => columns[id] === true && isOther(kit, person, start)(id)
+			)
+		];
+	};
+
+	const columnsFor = (
+		person: string,
+		shown: readonly string[]
+	): ReadonlyArray<Column<TableRow, string>> => {
+		const { sorts } = kit.seenBy(person);
 		return shown.map((id, index) => {
 			const { title, width, skeleton, cell } = kit.field(id);
 			const own = kit.cells[id];
@@ -360,6 +393,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			typing: Schema.NullOr(Schema.String),
 			acted: Schema.NullOr(Acted),
 			limit: Schema.NullOr(Limit),
+			columns: Schema.NullOr(Schema.Boolean),
 			selection: Selection
 		}),
 		message: ListMessage,
@@ -407,6 +441,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			typing: null,
 			acted: null,
 			limit: null,
+			columns: null,
 			selection: { ...NOTHING, under: underOf(props) }
 		}),
 		onPropsChange: ({ landings }, previous) =>
@@ -414,11 +449,21 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		update: ($, message) => {
 			const { route, within } = $.props;
 			const heading = within ? ListHeading.at(within.list) : Heading;
-			const patch = (search: object, history: 'push' | 'replace' = 'push') =>
+			const size = addressOf($.props).page_size;
+			const patch = (
+				search: { readonly page?: number; readonly [part: string]: unknown },
+				history: 'push' | 'replace' = 'push'
+			) =>
 				Router.patchSearch(
 					routes,
 					route,
-					partAs(prefixIn($.props), { page: undefined, cursor: undefined, ...search }),
+					partAs(prefixIn($.props), {
+						page: undefined,
+						cursor: undefined,
+						page_size:
+							within || (search.page ?? 1) > 1 || size !== usualSize($.props) ? size : undefined,
+						...search
+					}),
 					{ history }
 				).pipe(Command.asNoop);
 			const filterBy = ({ field, values }: typeof Limit.Type) =>
@@ -437,8 +482,14 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						patch(Object.fromEntries(filterableIn(resource).map((field) => [field, undefined])))
 					),
 				PickedSort: ({ sort }) => $.run(patch({ sort })),
-				PickedPageSize: ({ size }) =>
-					$.run(patch({ page_size: PageSize.literals.find((known) => known === size) })),
+				PickedPageSize: ({ size: choice }) =>
+					within
+						? $.run(patch({ page_size: choice }))
+						: $.emit(PageEvents.Chose({ key: pageSizeKey, choice })).run(
+								patch({ page_size: undefined })
+							),
+				OpenedColumns: ({ open }) => $.evolve({ columns: () => open }),
+				ChoseColumns: ({ choice }) => $.emit(PageEvents.Chose({ key: columnsKey, choice })),
 				MovedPage: ({ page, cursor }) => $.run(patch({ page, cursor: cursor ?? undefined })),
 				RefusedCursor: () => $.run(patch({}, 'replace')),
 				EmptiedPage: ({ position: { page, cursor } }) =>
@@ -522,7 +573,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			];
 		},
 		head: ({ props: { within } }) => (within ? [] : [Head.title(kit.title)]),
-		view: (h, { typing, selection: kept }) => {
+		view: (h, { typing, columns, selection: kept }) => {
 			const { person, saved, available, within } = h.props;
 			const address = addressOf(h.props);
 			const refusal = refusalIn(h.queries.page);
@@ -531,6 +582,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				return message(h, Heading, kit.title, denial);
 
 			const seen = kit.seenBy(person);
+			const shown = shownIn(h.props);
 			const listing = listingOf(seen, address);
 			const { search, sort } = listing;
 			const isOpen = (field: string) => field !== within?.through;
@@ -662,6 +714,47 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 								onEmit: { Picked: ({ value }) => ListMessage.PickedAlone({ action: value }) }
 							})
 						),
+				...(within
+					? []
+					: [
+							Button(h, {
+								variant: 'outline',
+								size: 'default',
+								class: 'max-md:w-9 max-md:px-0 aria-expanded:bg-muted',
+								onPress: ListMessage.OpenedColumns({ open: !columns })
+							})
+								.key('columns')
+								.attrs({
+									'aria-haspopup': 'dialog',
+									'aria-expanded': `${columns ?? false}`,
+									'aria-controls': columns ? COLUMNS_POPUP : undefined
+								})
+								.children(
+									Icon(h, Columns3Icon),
+									h.span.class('max-md:sr-only').children('Columns')
+								),
+							columns !== null &&
+								ColumnsPopup(h, {
+									key: 'popup',
+									props: {
+										open: columns,
+										person,
+										kept: columnsIn(h.props.kept, resourceName),
+										shown
+									},
+									onEmit: {
+										Chose: ({ choice }) => ListMessage.ChoseColumns({ choice }),
+										Closed: () => ListMessage.OpenedColumns({ open: false })
+									},
+									fallback: ({ _tag }) =>
+										_tag === 'Failure'
+											? h.p
+													.class('text-sm')
+													.attr('role', 'alert')
+													.children('The columns did not arrive. Reload the page to try again.')
+											: h.el('template')
+								})
+						]),
 				mayCreate &&
 					(!available || create) &&
 					Button(h, {
@@ -693,7 +786,8 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 					PagedTable(h, {
 						within: within !== undefined,
 						noun,
-						columns: columnsFor(person, within?.through),
+						columns: columnsFor(person, shown),
+						start: columnsFor(person, startFor(person, within?.through)),
 						page: refusal ? failed : pageAfter(h.queries.page, saved),
 						position: positionIn(h.props),
 						pageSize: address.page_size,
@@ -811,7 +905,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		ListAhead,
 		RecordList: ListPage,
 		widthFor: (person: string, through: string) =>
-			widthOf(columnsFor(person, through), {
+			widthOf(columnsFor(person, startFor(person, through)), {
 				actions: offersMenu(person, through),
 				ticks: selects(person)
 			})

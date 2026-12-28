@@ -6,6 +6,7 @@ import * as SubscriptionRef from 'effect/SubscriptionRef';
 import { Command, Feature, Head, Query, Router, Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { AlertDialog, DialogContent } from '#repo/components/internal';
+import { Kept, keptBy } from '../pages/person-store.ts';
 import { keptFolded } from '../pages/record-lists.ts';
 import { keptSidebar } from '../shell.ts';
 import { Sessions, SignInTexts } from './sessions.ts';
@@ -20,7 +21,8 @@ export class SignedInApp extends Feature.Service<SignedInApp>()('SignedInApp', {
 		url: Schema.String,
 		index: Schema.Int,
 		sidebar: Schema.Boolean,
-		folded: Schema.Array(Schema.String)
+		folded: Schema.Array(Schema.String),
+		kept: Kept
 	})
 }) {}
 
@@ -32,6 +34,7 @@ const Now = Schema.Struct({
 	index: Schema.Int,
 	sidebar: Schema.Boolean,
 	folded: Schema.Array(Schema.String),
+	kept: Kept,
 	texts: SignInTexts
 });
 type Now = typeof Now.Type;
@@ -43,7 +46,9 @@ export const sessionNow = Effect.gen(function* () {
 	const { url, index } = location();
 	const sidebar = yield* keptSidebar;
 	const folded = yield* keptFolded;
-	return { person: session?.person ?? null, ended, turn, url, index, sidebar, folded, texts };
+	const person = session?.person ?? null;
+	const kept = person === null ? {} : yield* keptBy(person);
+	return { person, ended, turn, url, index, sidebar, folded, kept, texts };
 });
 
 export class SignOut extends Command.Service<SignOut>()('ui/SignOut', {
@@ -114,13 +119,13 @@ export const SessionGate = Html.component({
 	],
 	head: ({ model: { now } }) => (now.person !== null ? [] : [Head.title(now.texts.first.title)]),
 	view: (h, { now, asked }) => {
-		const { person, url, index, sidebar, folded, texts } = now;
+		const { person, url, index, sidebar, folded, kept, texts } = now;
 		const { title, text } = asked.person === null ? texts.first : texts.ended;
 		return h.div.class('contents').children(
 			person !== null &&
 				SignedInApp.render(h, {
 					key: person,
-					props: { person, url, index, sidebar, folded },
+					props: { person, url, index, sidebar, folded, kept },
 					fallback: () => h.el('template')
 				}),
 			AlertDialog(h, {

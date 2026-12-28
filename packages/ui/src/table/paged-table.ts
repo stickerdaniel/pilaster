@@ -108,6 +108,7 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 	options: {
 		readonly noun: { readonly one: string; readonly other: string };
 		readonly columns: ReadonlyArray<Column<Row, Field>>;
+		readonly start: ReadonlyArray<{ readonly id: string; readonly width: number }>;
 		readonly page: AsyncResult.AsyncResult<Page<Row>, unknown>;
 		readonly position: Position;
 		readonly pageSize: number;
@@ -133,7 +134,7 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 		readonly within: boolean;
 	}
 ) => {
-	const { columns, position, pageSize, total, actions, within, selecting } = options;
+	const { columns, start, position, pageSize, total, actions, within, selecting } = options;
 	const { one, other } = options.noun;
 	const loaded = Option.getOrUndefined(AsyncResult.value(options.page));
 	const loading = AsyncResult.isInitial(options.page);
@@ -157,10 +158,24 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 	const tickedHere = selecting ? (loaded?.entries.filter(selecting.isTicked).length ?? 0) : 0;
 	const pageState = tickedHere === 0 ? 'none' : tickedHere === count ? 'ticked' : 'some';
 
-	const header = (column: Column<Row, Field>): View.Content<Msg> => {
+	const needed = widthOf(start, { actions: !!actions, ticks: !!selecting }) - EDGES_PX;
+	const spread = (px: number) => `max(${px}px, ${((px / needed) * 100).toFixed(3)}cqw)`;
+	const widths = columns.map(({ id, width }) =>
+		start.some((column) => column.id === id) ? spread(width) : `${width}px`
+	);
+	const least = [
+		selecting ? spread(TICKS_PX) : '0px',
+		...widths,
+		`${actions ? ACTIONS_PX : 0}px`
+	].join(' + ');
+
+	const header = (column: Column<Row, Field>, index: number): View.Content<Msg> => {
 		const head = TableHead(h)
 			.key(column.id)
-			.style({ width: `${column.width}px`, minWidth: `${column.width}px` });
+			.style({
+				width: widths[index],
+				minWidth: `${column.width}px`
+			});
 		const { sort } = column;
 		if (!sort) return head.children(column.title);
 		const direction =
@@ -210,7 +225,7 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 								.key(column.id)
 								.children(column.skeleton(h, shareOf(row, index)))
 						),
-						actions && TableCell(h).children(Skeleton(h, { class: 'size-8' }))
+						actions && TableCell(h).children(Skeleton(h, { class: 'ml-auto size-8' }))
 					)
 			);
 		if (!loading && !loaded)
@@ -256,7 +271,10 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 									: cell
 							);
 					}),
-					actions && TableCell(h).attr(ROW_ACTIONS, '').children(actions(row, position))
+					actions &&
+						TableCell(h, { class: 'text-right' })
+							.attr(ROW_ACTIONS, '')
+							.children(actions(row, position))
 				);
 		});
 	};
@@ -314,16 +332,19 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 	);
 
 	const content: View.Content<Msg> = Table(h, {
-		class: 'table-fixed',
+		class: 'min-w-(--least) table-fixed',
 		container: `@container ${within ? 'h-(--box)' : 'max-h-[min(32rem,60dvh)]'} min-h-0 flex-auto scroll-p-1 scroll-pt-11 overflow-x-auto overflow-y-scroll table-header-gutter`
 	}).children(
 		TableHeader(h, { class: 'sticky top-0 z-10 bg-muted dark:bg-background' }).children(
 			TableRow(h, {
-				class: 'hover:[&>th]:bg-muted dark:hover:[&>th]:bg-background'
+				class: cn(
+					'hover:[&>th]:bg-muted dark:hover:[&>th]:bg-background',
+					!actions && "after:table-cell after:content-['']"
+				)
 			}).children(
 				selecting &&
 					TableHead(h, { class: 'pl-3' })
-						.style({ width: `${TICKS_PX}px`, minWidth: `${TICKS_PX}px` })
+						.style({ width: spread(TICKS_PX), minWidth: `${TICKS_PX}px` })
 						.children(
 							TickBox(h, {
 								key: 'page',
@@ -338,7 +359,7 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 				columns.map(header),
 				actions &&
 					TableHead(h)
-						.style({ width: `${ACTIONS_PX}px`, minWidth: `${ACTIONS_PX}px` })
+						.style({ minWidth: `${ACTIONS_PX}px` })
 						.children(h.span.class('sr-only').children('Actions'))
 			)
 		),
@@ -347,9 +368,12 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 
 	const frame = h.div.class('flex min-h-0 min-w-0 flex-col overflow-hidden rounded-md border');
 	const table = (selecting ? frame.on('keydown', pressedAll, { preventDefault: true }) : frame)
-		.style(
-			within ? { '--box': `min(32rem, 60dvh, ${HEAD_PX + pageSize * ROW_PX}px + ${SIDEWAYS})` } : {}
-		)
+		.style({
+			'--least': `calc(${least})`,
+			...(within && {
+				'--box': `min(32rem, 60dvh, ${HEAD_PX + pageSize * ROW_PX}px + ${SIDEWAYS})`
+			})
+		})
 		.children(
 			h.div
 				.class('sr-only')

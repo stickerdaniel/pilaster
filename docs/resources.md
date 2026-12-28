@@ -2,7 +2,7 @@
 
 A resource is one kind of record in the admin, such as the products of the shop. You describe it once with `Records.Resource`, and a person gets:
 
-- a list with columns, a search, filters, sorts and pages of 25, 50 or 100 rows
+- a list with columns, a search, filters, sorts and pages of 25, 50 or 100 rows, where they [choose the columns](#columns-and-page-size)
 - a form to create a record and to edit it
 - a page for each record, with its fields and its history
 - an action to archive a record, and a filter that shows the archived ones
@@ -19,7 +19,7 @@ A resource is one kind of record in the admin, such as the products of the shop.
 | `search`           | the fields that the search reads                                                        | the list has no search                       |
 | `filters`          | the fields with a [filter](#filter-a-list), of any kind but a list, parts and a country | the list has the filter for archived records |
 | `sorts`            | the columns that sort the list, the first one at the start                              | the list has the order of the `id`           |
-| `list`             | the columns of the list                                                                 | every field but the `id`                     |
+| `list`             | the columns a list starts with                                                          | every field but the `id`                     |
 | `detail`           | the rows of the page                                                                    | every field, and the `id` at the end         |
 | `sections`         | groups of fields on the page and in the form                                            | one group                                    |
 | `widths`           | the width of a column in pixels                                                         | the width of its field type                  |
@@ -170,6 +170,19 @@ export class Suppliers extends Records.Resource('Suppliers', {
 ```
 
 The types of the command refuse a second office. A second contract is possible, and the list then has two rows.
+
+## Columns and page size
+
+`list` is the start. A person changes the columns of a list with the button "Columns", and you declare nothing for it:
+
+- The columns of `list` have a tick, and every other field of the record follows without one.
+- The `title` always shows. When it is not in `list`, the first column does.
+- A field that [`access`](rights.md) always hides from the person is not offered.
+- "Reset" brings the columns of `list` back.
+
+The browser keeps what the person changed, for this person and this device. A column that you add to `list` later shows itself, and a field that you remove is forgotten. The page size stays too. The address of the second page and each later one holds its size, so a link opens the same rows for everybody.
+
+A list on the page of a record has the columns of `list` and no button.
 
 ## Filter a list
 

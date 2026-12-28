@@ -12,6 +12,7 @@ export const Checkbox = <Msg>(
 	options: {
 		readonly id?: string;
 		readonly label: string;
+		readonly class?: string;
 		readonly invalid?: boolean;
 		readonly describedBy?: string | undefined;
 		readonly checked: boolean;
@@ -24,21 +25,23 @@ export const Checkbox = <Msg>(
 		props: { id: options.id, checked: options.checked, readOnly: options.readonly },
 		onEmit: { Toggled: options.onToggle },
 		view: (checkbox) =>
-			h.label.class('flex min-h-9 w-fit items-center gap-2 text-sm font-medium').children(
-				checkbox
-					.root(h.button.class(BOX))
-					.attrs({
-						'data-slot': 'checkbox',
-						'aria-invalid': options.invalid ? 'true' : undefined,
-						'aria-describedby': options.describedBy
-					})
-					.children(
-						checkbox
-							.indicator(h.span.class('grid place-content-center data-unchecked:hidden'))
-							.children(Icon(h, CheckIcon, 'size-3.5'))
-					),
-				options.label
-			)
+			h.label
+				.class(cn('flex min-h-9 w-fit items-center gap-2 text-sm font-medium', options.class))
+				.children(
+					checkbox
+						.root(h.button.class(BOX))
+						.attrs({
+							'data-slot': 'checkbox',
+							'aria-invalid': options.invalid ? 'true' : undefined,
+							'aria-describedby': options.describedBy
+						})
+						.children(
+							checkbox
+								.indicator(h.span.class('grid place-content-center data-unchecked:hidden'))
+								.children(Icon(h, CheckIcon, 'size-3.5'))
+						),
+					options.label
+				)
 	});
 
 export const TickBox = <Msg>(

@@ -5,7 +5,7 @@ import { expect } from '@playwright/test';
 import { DIST } from '../src/testing/dist.ts';
 import { open, test, three } from './demo.ts';
 
-const MOST = { list: 396, record: 429 };
+const MOST = { list: 398, record: 431 };
 
 const kBOf = async (file: string) => gzipSync(await readFile(join(DIST, file))).length / 1000;
 
