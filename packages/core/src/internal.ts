@@ -145,7 +145,7 @@ export {
 	OwnRun
 } from './panel-source.ts';
 export type { ListedIn } from './record.ts';
-export { isSpan, narrowingOf } from './filter.ts';
+export { isDay, isSpan, midnight, narrowingOf } from './filter.ts';
 export { isWhen } from './period.ts';
 export { PRODUCT_NAME } from './product-name.ts';
 export {

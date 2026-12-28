@@ -2,6 +2,7 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Schema from 'effect/Schema';
 import type * as Scope from 'effect/Scope';
+import * as Struct from 'effect/Struct';
 import * as TestClock from 'effect/testing/TestClock';
 import { Component, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
@@ -21,7 +22,10 @@ const schemas = {
 	layout: Admin.Code({ language: 'json' }),
 	madeIn: Schema.NullOr(Admin.Country()),
 	price: Schema.NullOr(Admin.Money('EUR')),
-	yen: Admin.Money('JPY')
+	yen: Admin.Money('JPY'),
+	fee: Schema.NullOr(Admin.Money('EUR').check(Schema.isGreaterThanOrEqualTo(0))),
+	deposit: Admin.Money('EUR').check(Schema.isGreaterThan(0)),
+	change: Admin.Money('EUR').check(Schema.isBetween({ minimum: -50, maximum: 50 }))
 };
 type Id = keyof typeof schemas;
 
@@ -34,7 +38,7 @@ const FormMessage = UiSchema.TaggedEnum({ Typed: { draft: Schema.String } });
 const Form = Html.component({
 	name: 'Form',
 	props: Schema.Struct({
-		id: Schema.Literals(['page', 'contact', 'slug', 'layout', 'madeIn', 'price', 'yen']),
+		id: Schema.Literals(Struct.keys(schemas)),
 		draft: Schema.String,
 		isStored: Schema.Boolean,
 		look: Look
@@ -286,6 +290,22 @@ test('a person hears the currency of an amount, and sees its sign where the lang
 		})
 	));
 
+test.each([
+	['price', 'text'],
+	['change', 'text'],
+	['fee', 'decimal'],
+	['deposit', 'decimal']
+] as const)('the keyboard of a phone has a minus for %s when it may be negative', (id, keyboard) =>
+	run(
+		Effect.gen(function* () {
+			const form = yield* fill(id);
+			const { title, optional } = bind(id);
+			const input = HtmlLocator.label(optional ? `${title} (optional)` : title);
+			yield* form.expect(input).toHaveAttribute('inputmode', keyboard);
+		})
+	)
+);
+
 test('a person finds Germany by its name, and an optional country can be emptied', () =>
 	run(
 		Effect.gen(function* () {
@@ -377,7 +397,10 @@ test('each kind can be read-only, and an error stands at its input', () =>
 				layout: ['{}', '{}'],
 				madeIn: ['DE', 'Germany'],
 				price: ['12.50', '€12.50'],
-				yen: ['1200', '¥1,200']
+				yen: ['1200', '¥1,200'],
+				fee: ['12.50', '€12.50'],
+				deposit: ['12.50', '€12.50'],
+				change: ['12.50', '€12.50']
 			};
 			for (const id of Object.keys(schemas) as Id[]) {
 				const [draft, shown] = drafts[id] as [string, string];

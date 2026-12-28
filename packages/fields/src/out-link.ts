@@ -12,8 +12,10 @@ export const OutLink = <Msg>(
 	Anchor(h, destination)
 		.class(
 			cn(
-				'rounded-sm underline decoration-foreground/25 underline-offset-4 outline-hidden hover:decoration-foreground focus-visible:ring-3 focus-visible:ring-ring/50',
-				where === 'cell' ? 'block w-fit max-w-full min-w-0 truncate' : 'wrap-anywhere'
+				'underline decoration-foreground/25 underline-offset-4 outline-hidden hover:decoration-foreground focus-visible:ring-3 focus-visible:ring-ring/50',
+				where === 'cell'
+					? 'block w-fit max-w-full min-w-0 truncate focus-visible:rounded-sm'
+					: 'rounded-sm wrap-anywhere'
 			)
 		)
 		.attr('data-slot', where === 'cell' ? 'clipped-text' : undefined)

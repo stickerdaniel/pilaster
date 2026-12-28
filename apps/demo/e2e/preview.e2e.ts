@@ -112,6 +112,46 @@ test('the card keeps its size when the answer arrives', async ({ page, few }) =>
 	expect(await card(page).boundingBox()).toEqual(waiting);
 });
 
+test('a formatted text that nobody has written leaves no blank lines in the card', async ({
+	page,
+	start
+}) => {
+	const heights: Array<number | undefined> = [];
+	for (const oldText of ['', '<p>One</p><p>Two</p><p>Three</p>']) {
+		const locations = set.locations.map((each) => ({ ...each, oldText }));
+		await open(page, await start({ ...set, bookings: [], locations }), { path: `/rooms/${ROOM}` });
+		await page.locator('dl').getByRole('link').first().hover();
+		const text = card(page).getByRole('definition').last();
+		await expect(text).toHaveText(oldText === '' ? '-' : /One\s*Two\s*Three/);
+		heights.push((await text.boundingBox())?.height);
+	}
+	expect(heights).toEqual([24, 76]);
+});
+
+test('a person reads once that the preview did not arrive, and closes the message', async ({
+	page,
+	few
+}) => {
+	await page.route('**/assets/preview-cards-*.js', (route) => route.abort());
+	await open(page, few);
+	const message = page.locator('[data-slot=toast]');
+	await room(page, 1).hover();
+	await expect(message).toContainText('The preview did not arrive');
+	await expect(message).toContainText('Reload the page to see it.');
+	await expect(message.getByRole('button')).toHaveCount(1);
+	await message.getByRole('button', { name: 'Close' }).click();
+	await expect(message).toHaveCount(0);
+	const failed = page.waitForEvent('requestfailed');
+	await room(page, 2).hover();
+	await failed;
+	await page.waitForTimeout(2 * PAUSE);
+	expect(await message.count()).toBe(0);
+	await page.unroute('**/assets/preview-cards-*.js');
+	await page.reload();
+	await room(page, 1).hover();
+	await expect(card(page)).toBeVisible();
+});
+
 test('the card stays inside the window, and a scroll closes it', async ({ page, start }) => {
 	const rooms = set.rooms.map((room) => ({ ...room, name: LONG_NAME }));
 	await open(page, await start({ ...set, rooms }));

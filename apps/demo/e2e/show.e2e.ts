@@ -165,3 +165,31 @@ test('a message without an answer leaves with its close button, and the next cli
 	await expect(messages(page)).toHaveText('Clamp is shown to everybody');
 	expect(new Set(commandIdsIn(sent)).size).toBe(2);
 });
+
+test('a person who leaves the page while the action runs is asked first, and not after its answer', async ({
+	page,
+	start
+}) => {
+	const { answer } = await open(page, await start(four), {
+		path: '/parts/anchor',
+		held: ['ShowPart']
+	});
+	const sent = commands(page);
+	const asked: string[] = [];
+	page.on('dialog', async (question) => {
+		asked.push(question.type());
+		await question.dismiss();
+	});
+	await button(page, SHOW).click();
+	await expect.poll(() => sent.length).toBe(1);
+	const warning = page.waitForEvent('dialog');
+	const left = page.evaluate(() => location.reload());
+	await warning;
+	await left;
+	expect(asked).toEqual(['beforeunload']);
+	answer();
+	await expect(messages(page).first()).toContainText('Anchor is shown to everybody');
+	await page.reload();
+	await expect(heading(page)).toHaveText('Anchor');
+	expect(asked).toHaveLength(1);
+});

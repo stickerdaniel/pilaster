@@ -80,5 +80,11 @@ export { Skeleton } from './shadcn/skeleton.ts';
 export { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './shadcn/table.ts';
 export { Textarea } from './shadcn/textarea.ts';
 export { Tooltip, TooltipContent } from './shadcn/tooltip.ts';
-export { successToast, Toaster, ToastProvider, waitingToast } from './shadcn/toaster.ts';
+export {
+	failedToast,
+	successToast,
+	Toaster,
+	ToastProvider,
+	waitingToast
+} from './shadcn/toaster.ts';
 export { cn } from './shadcn/utils.ts';

@@ -18,7 +18,7 @@ export const markdown: FieldType<string> = {
 	input: (h, entered) => {
 		const { field, id, lang, draft, readOnly, busy, autofocus, onChange } = entered;
 		const { options, invalid, describedBy } = controlOf(entered);
-		const still = (className: string) =>
+		const still = (className: string, about = describedBy) =>
 			h.div
 				.class(cn('formatted', TEXT, className))
 				.attrs({
@@ -31,7 +31,7 @@ export const markdown: FieldType<string> = {
 					'aria-readonly': 'true',
 					'aria-invalid': invalid ? 'true' : undefined,
 					'aria-labelledby': labelOf(id),
-					'aria-describedby': describedBy
+					'aria-describedby': about
 				})
 				.children(Formatted(h, draft));
 		if (readOnly) return Field(h, options, still(cn(BOX, LOCKED, busy && 'opacity-50')));
@@ -60,7 +60,19 @@ export const markdown: FieldType<string> = {
 										invalid,
 										onUpdate: ({ value }) => onChange(value)
 									}).attrs({ id, lang, 'aria-describedby': describedBy })
-								: h.div.class(BOX).children(h.div.class(BAR), still(''))
+								: h.div
+										.class(BOX)
+										.children(
+											h.div
+												.class(cn(BAR, 'px-3.5 text-sm text-muted-foreground'))
+												.id(`${id}-waits`)
+												.attr('role', 'status')
+												.children('Loading the editor...'),
+											still(
+												'cursor-progress',
+												[describedBy, `${id}-waits`].filter(Boolean).join(' ')
+											)
+										)
 					})
 				)
 			)

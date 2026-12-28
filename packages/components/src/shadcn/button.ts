@@ -16,7 +16,7 @@ const variants = {
 const sizes = {
 	default: 'h-9 gap-1.5 px-2.5',
 	sm: 'h-8 gap-1 rounded-[min(var(--radius-md),10px)] px-2.5',
-	icon: 'size-9',
+	icon: 'relative size-9 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.25',
 	'icon-sm': 'size-8 rounded-[min(var(--radius-md),10px)]'
 };
 
