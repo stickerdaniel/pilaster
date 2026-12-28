@@ -1,15 +1,22 @@
 import { toToolkit } from '@alchemy.run/domain/Ai';
+import * as Effect from 'effect/Effect';
+import type * as Scope from 'effect/Scope';
+import * as Stream from 'effect/Stream';
 import { expect, test } from 'vitest';
 import { MarketApi } from './testing/market.ts';
-import { WorkshopApi } from './testing/workshop.ts';
+import { openWorkshop, WorkshopApi } from './testing/workshop.ts';
+
+const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
+	Effect.runPromise(Effect.scoped(scenario));
 
 test('an agent reads what the calls of a resource do', () => {
 	const { tools } = toToolkit(WorkshopApi, {
-		expose: ['CreateTool', 'UpdateTool', 'ToolPage', 'ToolDetails', 'CrateCount']
+		expose: ['CreateTool', 'UpdateTool', 'RestoreTool', 'ToolPage', 'ToolDetails', 'CrateCount']
 	}).toolkit;
 	expect(Object.values(tools).map(({ description }) => description)).toEqual([
 		'Create a tool. Give it an id that is not in use, such as a new UUID.',
 		'Change a tool. Send only the fields that change, and the revision that you read last.',
+		'Bring back a tool from the archive, with each value that it had.',
 		'Ask the ToolPage query. The tools that match the search and the filters, a page at a time. The search reads name, shelfId, supplier. Send null as after for the first page, and next of a page for the one behind it.',
 		'Ask the ToolDetails query. One tool with its history, or null if there is none with this id.',
 		'Ask the CrateCount query. The number of crates that match the search and the filters.'
@@ -36,3 +43,37 @@ test('an agent reads how to run an action on many records and what belongs to it
 		'Ask the PilasterPulse query. Your own runs on many records, and your pins and saved views. Send null as desk to read them, or the revision that you read last to get them only when they changed.'
 	]);
 });
+
+test('an agent brings back a record under the same rules as its person', () =>
+	run(
+		Effect.gen(function* () {
+			const { as, context } = yield* openWorkshop();
+			const { client } = yield* as('ada');
+			yield* client.CreateShelf({ id: 'wall', name: 'Wall', locked: false });
+			yield* client.CreateTool({
+				id: 'drill',
+				name: 'Drill',
+				shelfId: 'wall',
+				price: 40,
+				supplier: 'Hartwell',
+				note: 'sharp',
+				secret: false
+			});
+			yield* client.ArchiveTool({ id: 'drill' });
+			yield* client.ArchiveShelf({ id: 'wall' });
+			const { toolkit, layer } = toToolkit(WorkshopApi, {
+				expose: ['RestoreTool'],
+				headers: Effect.succeed({ person: 'ada' })
+			});
+			const restored = Effect.gen(function* () {
+				const { handle } = yield* toolkit;
+				const answers = yield* handle('WorkshopApi_RestoreTool_send', {
+					input: { id: 'drill' }
+				} as never);
+				return JSON.stringify(yield* Stream.runCollect(answers));
+			}).pipe(Effect.provide(layer), Effect.provide(context));
+			expect(yield* restored).toContain('ReferenceRefused');
+			yield* client.RestoreShelf({ id: 'wall' });
+			expect(yield* restored).toContain('commits');
+		})
+	));
