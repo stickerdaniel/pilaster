@@ -115,6 +115,7 @@ test('an answer leaves the open input alone, and the second of two people choose
 	await page.keyboard.press('Enter');
 	await page.keyboard.type('140');
 	await changeByOther(demo, first, { cost: 300 });
+	await changeByOther(demo, second, { cost: 300 });
 	await changeByOther(demo, other, { cost: 7001 });
 	await page.keyboard.press('Enter');
 	const open = cell(page, 1, 'cost').locator('input');
@@ -124,7 +125,6 @@ test('an answer leaves the open input alone, and the second of two people choose
 	await expect(foot(page, '1 value is not saved.')).toBeVisible();
 	await expect(open).toBeFocused();
 	await expect(open).toHaveValue('140');
-	await changeByOther(demo, second, { cost: 300 });
 	await page.keyboard.press('Enter');
 	await expect(foot(page, '2 values are not saved.')).toBeVisible();
 	await page.keyboard.press('Escape');
@@ -191,7 +191,7 @@ test('a refused value says why at its cell, stays there while the person walks o
 	expect(await storedOf(demo, id)).toMatchObject({ revision: 1 });
 });
 
-test('a value for a repair that somebody archived meanwhile stays typed at its row', async ({
+test('a value for a repair that somebody archived meanwhile stays typed at its row, also after a visit elsewhere', async ({
 	page,
 	start
 }) => {
@@ -203,6 +203,10 @@ test('a value for a repair that somebody archived meanwhile stays typed at its r
 	await page.keyboard.type('140');
 	await Effect.runPromise(demo.client.ArchiveRepair({ id }));
 	await page.keyboard.press('Enter');
+	await expect(foot(page, '1 value is not saved.')).toBeVisible();
+	await page.getByRole('link', { name: 'Parts', exact: true }).click();
+	await expect(page).toHaveURL(/\/parts$/);
+	await page.getByRole('link', { name: 'Repairs', exact: true }).click();
 	await expect(foot(page, '1 value is not saved.')).toBeVisible();
 	await button(page, 'Go to next').click();
 	expect(await idAt(page, 0)).toBe(id);
