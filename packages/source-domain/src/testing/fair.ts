@@ -25,11 +25,16 @@ class MakerRecord extends Records.Aggregate('Maker', {
 	sees: ({ role }) => (role === 'staff' ? {} : { secret: false }),
 	access: { phone: { hidden: ({ person }) => person.role !== 'staff' } }
 }) {}
+class OpenMakers extends Records.Lens('OpenMakers', {
+	from: MakerRecord,
+	where: () => ({ secret: false })
+}) {}
 class Makers extends Records.Resource('Makers', {
 	from: MakerRecord,
 	right: MayBorrow,
 	title: 'name',
-	search: ['name', 'phone']
+	search: ['name', 'phone'],
+	lenses: [OpenMakers]
 }) {}
 
 class DealRecord extends Records.Aggregate('Deal', {

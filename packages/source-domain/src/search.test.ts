@@ -92,6 +92,20 @@ describe.each([
 			})
 		));
 
+	test('a resource with a lens is one group, with the records inside and outside of the lens', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada } = yield* open;
+				yield* settled(ada, [
+					yield* ada.CreateMaker(maker('m1', 'Elm Works', { secret: true })),
+					yield* ada.CreateMaker(maker('m2', 'Elm Yard'))
+				]);
+				expect((yield* ask(ada, 'elm')).groups).toEqual([
+					{ resource: 'Makers', count: 2, hits: hits(['m1', 'Elm Works'], ['m2', 'Elm Yard']) }
+				]);
+			})
+		));
+
 	test('a related record names a hit, and one out of sight neither finds nor names it', () =>
 		run(
 			Effect.gen(function* () {
