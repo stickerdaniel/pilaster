@@ -126,9 +126,9 @@ const plainIn = (ast: SchemaAST.AST): 'number' | 'text' | undefined => {
 };
 
 export const narrowingOf = memoize((schema: Schema.Constraint): Narrowing | null => {
-	if (relationOf(schema)) return null;
-	const plain = textsOf(schema).length > 0 ? 'text' : plainIn(Schema.toType(schema).ast);
 	const kind = kindSetFor(schema);
+	if (relationOf(schema) || kind === 'country') return null;
+	const plain = textsOf(schema).length > 0 ? 'text' : plainIn(Schema.toType(schema).ast);
 	if (plain === 'number') return kind === 'dateTime' ? 'time' : plain;
 	return plain && kind === 'date' ? 'day' : (plain ?? null);
 });
