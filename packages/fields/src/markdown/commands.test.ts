@@ -1,3 +1,4 @@
+import { keydownHandler } from 'prosemirror-keymap';
 import type { Node } from 'prosemirror-model';
 import { TextSelection, type EditorState } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
@@ -43,8 +44,12 @@ const person = (text: string) => {
 			return side === 'backward' ? parentOffset === 0 : parentOffset === parent.content.size;
 		}
 	} as unknown as EditorView;
-	const press = (key: string, ctrlKey = false) => {
-		const event = { key, ctrlKey } as KeyboardEvent;
+	const isMac = keydownHandler({ 'Mod-z': () => true })(view, {
+		key: 'z',
+		metaKey: true
+	} as KeyboardEvent);
+	const press = (key: string, mod = false) => {
+		const event = { key, [isMac ? 'metaKey' : 'ctrlKey']: mod } as unknown as KeyboardEvent;
 		state.plugins.some((plugin) => plugin.props.handleKeyDown?.call(plugin, view, event));
 	};
 	return {
