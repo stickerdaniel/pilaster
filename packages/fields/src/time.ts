@@ -15,7 +15,7 @@ const thisYear = format({ ...DAY, ...CLOCK });
 const day = format({ dateStyle: 'short' });
 const year = format({ year: 'numeric' });
 
-const dayOfYear = format(DAY);
+export const dayOfYear = format(DAY);
 const mediumDate = format({ dateStyle: 'medium' });
 
 export const daysIn = (times: readonly number[]) =>
