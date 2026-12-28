@@ -6,6 +6,7 @@ import type { Pulse, RunEnd } from '#repo/core/internal';
 export const LEASE = 30;
 export const ALIVE = 15;
 export const MOST_OWN = 100;
+export const MOST_LINKED = 10;
 
 export type Outcome = 'done' | 'refused' | 'notNow' | 'gone' | 'failed';
 
@@ -325,10 +326,14 @@ export const memoryRuns = (
 				const lines = held.lines ?? [];
 				const [ids, keys] = [new Map<string, number>(), new Map<string, number>()];
 				const open = openIn(held);
-				const firsts = new Map(open.toReversed().map(({ line, id }) => [line.key, id]));
-				for (const line of lines) {
-					const first = line.key === null ? undefined : firsts.get(line.key);
-					if (first !== undefined && first !== line.id) line.met = [...line.met, first];
+				for (const [key, sharing] of Map.groupBy(lines, ({ key }) => key)) {
+					if (key === null || sharing.length === 1) continue;
+					const ids =
+						sharing.length > MOST_LINKED
+							? open.flatMap(({ line, id }) => (line.key === key ? [id] : [])).slice(0, 1)
+							: sharing.flatMap(({ id, met }) => (id === null ? met : [id, ...met]));
+					for (const line of sharing)
+						line.met = [...new Set([...line.met, ...ids])].filter((id) => id !== line.id);
 				}
 				for (const { line, id } of open) {
 					const byKey = line.key === null ? undefined : keys.get(line.key);
@@ -400,7 +405,7 @@ export const memoryRuns = (
 						settled: { outcome, reason },
 						input: null,
 						key: null,
-						met: [...line.met, ...found.met],
+						met: outcome === 'done' ? [] : [...line.met, ...found.met],
 						cells: outcome === 'done' ? null : line.cells
 					});
 				}

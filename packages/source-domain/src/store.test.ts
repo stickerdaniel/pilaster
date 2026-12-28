@@ -616,6 +616,66 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 		expect((await kept()).filter((cells) => cells !== '[]')).toEqual(['cells 3']);
 	});
 
+	test.each([
+		['its line was refused', { settled: out, input: null }],
+		['its line comes second', {}]
+	])('a deleted record takes along the refused lines with its key when %s', async (_, more) => {
+		const { take, seal, remove, kept } = await importing();
+		await take(
+			{ at: 0, key: 'k' },
+			{ at: 1, key: 'k', settled: out, input: null },
+			{ at: 2, key: 'k', id: 'ann', revision: 1, met: ['ann'], ...more },
+			{ at: 3, key: 'k', met: ['twin'], settled: out, input: null },
+			{ at: 4, key: 'other', settled: out, input: null },
+			{ at: 5, settled: out, input: null }
+		);
+		await seal();
+		await remove('ann');
+		expect((await kept()).filter((cells) => cells !== '[]')).toEqual(['cells 4', 'cells 5']);
+	});
+
+	test('a record that met one refused line takes along the others with its key', async () => {
+		const { take, seal, remove, kept } = await importing();
+		await take(
+			{ at: 1, key: 'k', met: ['twin'], settled: out, input: null },
+			{ at: 2, key: 'k', settled: out, input: null },
+			{ at: 3, key: 'other', settled: out, input: null }
+		);
+		await seal();
+		await remove('twin');
+		expect((await kept()).filter((cells) => cells !== '[]')).toEqual(['cells 3']);
+	});
+
+	test('of a key that more than 10 lines share, the first line that goes in takes along the others', async () => {
+		const sharing = async (count: number, removed: string) => {
+			const { take, seal, remove, kept } = await importing();
+			const refused = Array.from({ length: count - 1 }, (_, at) => ({
+				at,
+				key: 'k',
+				settled: out
+			}));
+			await take(...refused, { at: count, key: 'k' });
+			await seal();
+			await remove(removed);
+			return (await kept()).filter((cells) => cells !== '[]').length;
+		};
+		expect(await sharing(10, 'new-1')).toBe(0);
+		expect(await sharing(11, 'new-1')).toBe(10);
+		expect(await sharing(11, 'new-11')).toBe(0);
+	});
+
+	test('a record that an import made outlives the deletion of one whose refused line had its key', async () => {
+		const { runs, take, seal, settle, remove } = await importing();
+		await take(
+			{ at: 1, key: 'k', id: 'ann', revision: 1, met: ['ann'], settled: out, input: null },
+			{ at: 2, key: 'k' }
+		);
+		await seal();
+		await settle('new-2', 'done', []);
+		await remove('ann');
+		expect(await run(runs.made('r'))).toEqual(['new-2']);
+	});
+
 	test('a deleted record takes along the repeated lines of a line that met it', async () => {
 		const { take, seal, settle, remove, kept } = await importing();
 		await take({ at: 1, key: 'k' }, { at: 2, key: 'k' }, { at: 3 });

@@ -6,6 +6,7 @@ import { DELETIONS_NAME, TABLES_NAME } from './postgres-deletions.ts';
 import {
 	ALIVE,
 	LEASE,
+	MOST_LINKED,
 	MOST_OWN,
 	type LeftOutLine,
 	type OpenLine,
@@ -269,11 +270,15 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 								FROM ${lines} WHERE run = ${run} AND outcome IS NULL
 								WINDOW keyed AS (PARTITION BY key), named AS (PARTITION BY id)) AS open
 							WHERE (key IS NOT NULL AND with_key < at) OR with_id < at`;
-						yield* sql`UPDATE ${lines} AS kept SET met = array_append(kept.met, first.id)
-							FROM (SELECT key, (array_agg(id ORDER BY at) FILTER (WHERE outcome IS NULL))[1] AS id
-								FROM ${lines} WHERE run = ${run} AND key IS NOT NULL
-								GROUP BY key HAVING count(*) > 1) AS first
-							WHERE kept.run = ${run} AND kept.key = first.key AND kept.id <> first.id`;
+						yield* sql`UPDATE ${lines} AS kept
+							SET met = ARRAY(SELECT unnest(kept.met || linked.ids) EXCEPT SELECT kept.id)
+							FROM (SELECT key, CASE WHEN count(*) > ${MOST_LINKED}::int
+									THEN (array_agg(id ORDER BY at) FILTER (WHERE outcome IS NULL))[1:1]
+									ELSE array_agg(id) || ARRAY(SELECT unnest(met) FROM ${lines} AS one
+										WHERE one.run = ${run} AND one.id = ANY (array_agg(each.id)) AND one.key = each.key) END AS ids
+								FROM ${lines} AS each WHERE run = ${run} AND key IS NOT NULL
+								GROUP BY key HAVING count(*) > 1) AS linked
+							WHERE kept.run = ${run} AND kept.key = linked.key AND NOT linked.ids <@ (kept.met || kept.id)`;
 						yield* sql`UPDATE ${lines} AS kept
 							SET outcome = 'refused', reason = given.reason, input = NULL
 							FROM unnest(
@@ -322,7 +327,8 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 			const settling = Effect.andThen(
 				sql`UPDATE ${lines} AS kept
 						SET outcome = given.outcome, reason = given.reason, input = NULL, key = NULL,
-							met = kept.met || ARRAY(SELECT jsonb_array_elements_text(given.met::jsonb)),
+							met = CASE WHEN given.outcome = 'done' THEN '{}'
+								ELSE kept.met || ARRAY(SELECT jsonb_array_elements_text(given.met::jsonb)) END,
 							cells = CASE WHEN given.outcome = 'done' THEN NULL ELSE kept.cells END
 						FROM unnest(
 							${settled.map(({ id }) => id)}::text[],
