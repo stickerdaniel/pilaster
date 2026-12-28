@@ -313,10 +313,14 @@ export const searchRowsOf = (
 		const matches =
 			groups.flatMap(({ rows }) => rows).length +
 			searching.groups.reduce((sum, { count }) => sum + count, 0);
-		const late = unanswered.filter(({ isAsking }) => isAsking).map(({ title }) => title);
+		const namesOf = (asking: boolean) =>
+			listed(unanswered.filter(({ isAsking }) => isAsking === asking).map(({ title }) => title));
+		const lost = namesOf(false);
+		const late = namesOf(true);
 		return [
 			matches > 0 && `${matches.toLocaleString('en')} ${matches === 1 ? 'match' : 'matches'}`,
-			late.length > 0 && `still searching ${listed(late)}`
+			lost !== '' && `${lost} did not answer`,
+			late !== '' && `still searching ${late}`
 		]
 			.filter(Boolean)
 			.join(', ')

@@ -247,6 +247,7 @@ describe('a server that has trouble', () => {
 				});
 				yield* search(session, 'atrium');
 				expect(options(session)).toEqual(['atrium', 'Repairs did not answer. Try again']);
+				expect(status(session)).toBe('1 match, Repairs did not answer');
 				isBack = true;
 				yield* session.click(Locator.text('Try again'));
 				yield* session.answered;
