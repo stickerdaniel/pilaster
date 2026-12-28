@@ -1,0 +1,203 @@
+import * as Clock from 'effect/Clock';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
+import type * as Scope from 'effect/Scope';
+import { expect, test } from 'vitest';
+import { eventually } from '../testing/erasing.ts';
+import { makeTime } from '../testing/time.ts';
+import {
+	EMPTY,
+	hostAt,
+	keyIn,
+	makeBucket,
+	NOTHING,
+	openTools,
+	PDF,
+	requested,
+	type OpenTools
+} from '../testing/tools.ts';
+
+const HOUR = 3_600_000;
+const HALF_AN_HOUR = HOUR / 2;
+
+const begin = Effect.gen(function* () {
+	const { clock, jump: ahead } = yield* makeTime;
+	const { files, store } = makeBucket();
+	const slow = { behind: 0 };
+	const now = () => clock.currentTimeMillisUnsafe() - slow.behind;
+	const late: Clock.Clock = {
+		...clock,
+		currentTimeMillisUnsafe: now,
+		currentTimeMillis: Effect.sync(now)
+	};
+	const host = Layer.succeedContext(
+		yield* Layer.build(Layer.provideMerge(hostAt(now), Layer.succeed(Clock.Clock, late)))
+	);
+	const settled = Effect.provideService(Effect.sleep('300 millis'), Clock.Clock, clock);
+	const jump = Effect.fn(function* (...by: Parameters<typeof ahead>) {
+		yield* settled;
+		yield* ahead(...by);
+		yield* settled;
+	});
+	const open = () => openTools({ files: store, host, clock: late });
+	const kept = Effect.fn(function* (...given: Parameters<typeof requested>) {
+		const file = yield* requested(...given);
+		files.add(file.key);
+		return file;
+	});
+	const gone = (key: string) =>
+		eventually(
+			Effect.sync(() => files.has(key)),
+			(isThere) => !isThere
+		);
+	const after = Effect.fn(function* ({ ada }: OpenTools, hours: number) {
+		const { key } = yield* kept(ada, `clock-${crypto.randomUUID()}`);
+		for (let hour = 0; hour < hours; hour += 13) yield* jump('13 hours');
+		yield* gone(key);
+	});
+	return { after, files, gone, jump, kept, late, open, slow };
+});
+type Begun = Effect.Success<typeof begin>;
+
+const run = <A, E>(scenario: (begun: Begun) => Effect.Effect<A, E, Scope.Scope>) =>
+	Effect.runPromise(
+		Effect.scoped(
+			Effect.flatMap(begin, (begun) =>
+				Effect.provideService(scenario(begun), Clock.Clock, begun.late)
+			)
+		)
+	);
+
+test.concurrent.for([0, HALF_AN_HOUR])(
+	'the file of a form that somebody left is gone a day later, with a clock that is %i ms behind',
+	(behind) =>
+		run(({ files, jump, kept, gone, open, slow }) =>
+			Effect.gen(function* () {
+				const { ada } = yield* open();
+				const never = yield* kept(ada, 'new');
+				const manual = yield* kept(ada, 'drill');
+				const left = yield* kept(ada, 'drill', 'gallery.file');
+				yield* ada.CreateTool({ id: 'drill', ...EMPTY, manual });
+				slow.behind = behind;
+				yield* jump('24 hours');
+				expect([...files]).toEqual([never.key, manual.key, left.key]);
+				yield* jump('110 minutes');
+				yield* gone(never.key);
+				yield* gone(left.key);
+				expect([...files]).toEqual([manual.key]);
+			})
+		)
+);
+
+test.concurrent('a file stays 60 hours later, whichever way the record came to name it', () =>
+	run(({ after, files, kept, open }) =>
+		Effect.gen(function* () {
+			const tools = yield* open();
+			const { ada, here, ToolRecord } = tools;
+			const saved = yield* kept(ada, 'saved');
+			yield* ada.CreateTool({ id: 'saved', ...EMPTY, manual: saved });
+			const handed = yield* kept(ada, 'handed');
+			const part = yield* kept(ada, 'handed', 'gallery.file');
+			yield* ada.CreateTool({ id: 'handed', ...EMPTY });
+			yield* ada.HandTool({ id: 'handed', paper: handed });
+			const added = [{ id: 'p1', about: 'Front', file: part }];
+			const gallery = { ...NOTHING, added, order: ['p1'] };
+			yield* ada.UpdateTool({ id: 'handed', revision: 2, changes: { gallery } });
+			const imported = { key: keyIn('imported', 'x'), name: 'x.pdf', ...PDF };
+			files.add(imported.key);
+			const records = yield* here(ToolRecord);
+			const record = {
+				id: 'imported',
+				...EMPTY,
+				isHidden: false,
+				manual: imported,
+				revision: 1,
+				archived: false
+			};
+			const by = { id: 'script', name: 'Script' };
+			yield* here(
+				records.import('imported', [new ToolRecord.Created({ record, by })], {
+					commandId: 'import',
+					expectedVersion: 0
+				})
+			);
+			yield* ada.UpdateTool({ id: 'imported', revision: 1, changes: { name: 'Another name' } });
+			yield* ada.ArchiveTool({ id: 'saved' });
+			yield* after(tools, 60);
+			expect([...files]).toEqual([saved.key, handed.key, part.key, imported.key]);
+		})
+	)
+);
+
+test.concurrent.for(['replaced', 'removed', 'part', 'handed'] as const)(
+	'a file that the record names no more stays a day and is gone after it: %s',
+	(way) =>
+		run(({ files, gone, jump, kept, open }) =>
+			Effect.gen(function* () {
+				const { ada } = yield* open();
+				const manual = yield* kept(ada, 'drill');
+				const file = yield* kept(ada, 'drill', 'gallery.file');
+				const gallery = [{ id: 'p1', about: 'Front', file }];
+				yield* ada.CreateTool({ id: 'drill', ...EMPTY, manual, gallery });
+				yield* jump('30 hours');
+				const next = yield* kept(ada, 'drill');
+				const save = (changes: Parameters<typeof ada.UpdateTool>[0]['changes']) =>
+					ada.UpdateTool({ id: 'drill', revision: 1, changes });
+				if (way === 'replaced') yield* save({ manual: next });
+				if (way === 'removed') yield* save({ manual: null });
+				if (way === 'part') yield* save({ gallery: { ...NOTHING, removed: ['p1'] } });
+				if (way === 'handed') yield* ada.HandTool({ id: 'drill', paper: null });
+				const dropped = way === 'part' ? file : manual;
+				yield* jump('23 hours');
+				expect(files.has(dropped.key)).toBe(true);
+				yield* jump('3 hours');
+				yield* gone(dropped.key);
+				const other = way === 'part' ? manual : file;
+				expect(files.has(other.key)).toBe(true);
+			})
+		)
+);
+
+test.concurrent('a file named again within the day stays, and one named later is refused', () =>
+	run(({ after, files, gone, jump, kept, open }) =>
+		Effect.gen(function* () {
+			const tools = yield* open();
+			const { ada } = tools;
+			const manual = yield* kept(ada, 'drill');
+			yield* ada.CreateTool({ id: 'drill', ...EMPTY, manual });
+			yield* ada.UpdateTool({ id: 'drill', revision: 1, changes: { manual: null } });
+			yield* jump('20 hours');
+			yield* ada.UpdateTool({ id: 'drill', revision: 2, changes: { manual } });
+			yield* after(tools, 60);
+			expect([...files]).toEqual([manual.key]);
+			yield* ada.UpdateTool({ id: 'drill', revision: 3, changes: { manual: null } });
+			yield* jump('26 hours');
+			yield* gone(manual.key);
+			const again = ada.UpdateTool({ id: 'drill', revision: 4, changes: { manual } });
+			expect(yield* Effect.flip(again)).toMatchObject({ _tag: 'FileRefused', field: 'manual' });
+		})
+	)
+);
+
+test.concurrent('a key outside of the folder of the record is neither opened nor removed', () =>
+	run(({ after, files, open }) =>
+		Effect.gen(function* () {
+			const tools = yield* open();
+			const { ada, here, ToolRecord } = tools;
+			const foreign = { key: 'Tool/other/x', name: 'x.pdf', ...PDF };
+			files.add(foreign.key);
+			const records = yield* here(ToolRecord);
+			const record = { id: 'drill', ...EMPTY, isHidden: false, manual: foreign };
+			const by = { id: 'script', name: 'Script' };
+			const created = new ToolRecord.Created({
+				record: { ...record, revision: 1, archived: false },
+				by
+			});
+			yield* here(records.import('drill', [created], { commandId: 'import', expectedVersion: 0 }));
+			expect(yield* ada.ToolFile({ id: 'drill', key: foreign.key })).toBeNull();
+			yield* ada.UpdateTool({ id: 'drill', revision: 1, changes: { manual: null } });
+			yield* after(tools, 60);
+			expect([...files]).toEqual([foreign.key]);
+		})
+	)
+);

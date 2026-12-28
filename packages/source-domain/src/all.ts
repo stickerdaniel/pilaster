@@ -9,6 +9,7 @@ import * as Layer from 'effect/Layer';
 import type { WorkflowEngine } from 'effect/workflow/WorkflowEngine';
 import { refuse, repeatedIn, type Right, type RightPair } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
+import { ServerOnlyLive, type ServerOnly } from './attaching.ts';
 import type { DeskForget, DeskKeep, DeskStore, DeskTidy, deskOf } from './desk.ts';
 import type { Actor } from './flat.ts';
 import type { Reading } from './here-live.ts';
@@ -124,7 +125,11 @@ export interface All<
 		Layer.Error<Rs[number]['layer']>,
 		Layer.Services<Rs[number]['layer'] | OwnLayer<Rs, Person>>
 	>;
-	readonly guards: Layer.Layer<Standings, never, HostOf<AggregateOf<Rs[number]['from']>>>;
+	readonly guards: Layer.Layer<
+		Standings | ServerOnly,
+		never,
+		HostOf<AggregateOf<Rs[number]['from']>>
+	>;
 }
 
 export const allWith =
@@ -187,7 +192,7 @@ export const allWith =
 				...resources.flatMap(({ rewrites }) => rewrites)
 			],
 			compactions: [desk.Keep],
-			guards: guardsWith(setup.person),
+			guards: Layer.merge(guardsWith(setup.person), ServerOnlyLive),
 			layer: resources.reduce<AnyLayer>((merged, { layer }) => Layer.merge(merged, layer), layer)
 		} as unknown as All<Rs, Session, Person>;
 	};

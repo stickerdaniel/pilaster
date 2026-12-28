@@ -9,12 +9,15 @@ import {
 	checkCarries,
 	checksOf,
 	differencesIn,
+	fileFieldsOf,
+	fileTakenIn,
 	holdsReferences,
 	inputNamesOf,
 	inputValuesOf,
 	MOST_PARTS,
 	MOST_REFERENCES,
 	heldTakenIn,
+	type HoldsFile,
 	type Command,
 	type ListedIn,
 	type ReferenceOf,
@@ -35,6 +38,16 @@ import {
 	type Right,
 	type Rule
 } from '#repo/core/internal';
+import {
+	evolveFiles,
+	FILE_PASTS,
+	FilesAlone,
+	filesOf,
+	HeldFile,
+	withFiles,
+	type Attaching,
+	type FilesOf
+} from './attaching.ts';
 import type { Held, Read, Snapshot, Step } from './deciding.ts';
 import {
 	DELETION_PASTS,
@@ -65,6 +78,7 @@ import { checkWhole, namedIn, type Holds } from './named.ts';
 import {
 	changedMeanwhileOf,
 	FieldClosed,
+	FileRefused,
 	RecordArchived,
 	RecordExists,
 	RecordIdRefused,
@@ -105,6 +119,10 @@ type Decide<S extends RecordSchema, Cs extends readonly OwnCommand[]> = {
 
 const PARTS = ['Create', 'Update', 'Archive'] as const;
 const PASTS = ['Created', 'Updated', 'Archived'] as const;
+type TakenName<S, N extends string> =
+	HoldsFile<S> extends true ? `Request${N}File` | `Sweep${N}` : never;
+type TakenPast<S, N extends string> =
+	HoldsFile<S> extends true ? `${N}${(typeof FILE_PASTS)[number]}` : never;
 type PartOfName<Restores, Deletes> =
 	| (typeof PARTS)[number]
 	| (Restores extends false ? never : 'Restore')
@@ -129,6 +147,8 @@ const closedMistake = (tag: string, field: string) =>
 	`${tag} takes ${field}, which has an access rule, so it needs the rejection FieldClosed for a person who may not set it`;
 const chosenMistake = (tag: string, field: string) =>
 	`${tag} takes ${field}, which refers to another record, so it needs the rejection ReferenceRefused for one that the person may not choose`;
+const fileMistake = (tag: string, field: string) =>
+	`${tag} takes a file in ${field}, so it needs the rejection FileRefused for one that the record does not know`;
 const unreadMistake = (tag: string, field: string) =>
 	`${tag} may take ${field} in a place where nobody asks its access rule. Take each field of the record as an input of its own or in a plain Schema.Struct, and give other inputs other names`;
 const twiceMistake = (tag: string, field: string) =>
@@ -171,10 +191,10 @@ type Fits<
 	C extends OwnCommand,
 	Restores extends boolean,
 	Deletes extends Right
-> = C['tag'] extends `${PartOfName<Restores, Deletes>}${N}`
+> = C['tag'] extends `${PartOfName<Restores, Deletes>}${N}` | TakenName<S, N>
 	? Mistake<ReturnType<typeof takenMistake<C['tag']>>>
 	: C['events'] extends readonly [infer E extends Domain.Event.Any]
-		? E['tag'] extends `${N}${PastOfName<Restores, Deletes>}`
+		? E['tag'] extends `${N}${PastOfName<Restores, Deletes>}` | TakenPast<S, N>
 			? Mistake<ReturnType<typeof takenMistake<E['tag']>>>
 			: IsSnapshot<S, E['Type']> extends true
 				? [Extract<C['rejects'][number]['Type'], Missing>] extends [never]
@@ -224,6 +244,9 @@ export interface Options<
 type WithDecide<S extends RecordSchema, Cs extends readonly OwnCommand[]> = Cs extends readonly []
 	? unknown
 	: { readonly decide: Decide<S, Cs> };
+
+type Refusing<S extends RecordSchema> =
+	HoldsFile<S> extends true ? readonly [typeof FileRefused] : readonly [];
 
 type Known<C> = Extract<C, Domain.Command.Any>;
 
@@ -290,20 +313,26 @@ const checkOwn = (
 	>;
 	const parts = [...PARTS, ...(restores ? ['Restore'] : []), ...(deletes ? ['Delete'] : [])];
 	const pasts = [...PASTS, ...(restores ? ['Restored'] : []), ...(deletes ? DELETION_PASTS : [])];
-	if (parts.some((part) => tag === `${part}${name}`)) refuse(takenMistake(tag));
+	const holdsFiles = fileFieldsOf(schema.fields).length > 0;
+	const taken = [
+		...parts.map((part) => `${part}${name}`),
+		...(holdsFiles ? [`Request${name}File`, `Sweep${name}`] : [])
+	];
+	const past = [...pasts, ...(holdsFiles ? FILE_PASTS : [])];
+	if (taken.includes(tag)) refuse(takenMistake(tag));
 	if (!('id' in command.fields)) refuse(`${tag} needs the input id`);
 	if (!event || others.length > 0) return refuse(eventMistake(tag));
-	if (pasts.some((past) => event.tag === `${name}${past}`)) refuse(takenMistake(event.tag));
+	if (past.some((each) => event.tag === `${name}${each}`)) refuse(takenMistake(event.tag));
 	if (!isSnapshotOf(schema, event.fields)) refuse(eventMistake(tag));
 	if (!rejects.includes(RecordMissing)) refuse(missingMistake(tag));
 	if (checksOf(schema).filters.length > 0 && !rejects.includes(RecordUnfit))
 		refuse(unfitMistake(tag));
 	const unread = Object.keys(access).find((field) => takesUnread(command, field));
 	if (unread !== undefined) refuse(unreadMistake(tag, unread));
-	const taken = inputNamesOf(command).filter((field) => field in access);
-	const twice = repeatedIn(taken);
+	const guarded = inputNamesOf(command).filter((field) => field in access);
+	const twice = repeatedIn(guarded);
 	if (twice) refuse(twiceMistake(tag, twice));
-	const [ruled] = taken;
+	const [ruled] = guarded;
 	if (ruled !== undefined && !rejects.includes(FieldClosed)) refuse(closedMistake(tag, ruled));
 	const text = strayTextIn(command, schema);
 	if (text !== undefined) refuse(textMistake(tag, text));
@@ -315,6 +344,8 @@ const checkOwn = (
 	if (repeated) refuse(repeatedMistake(tag, repeated));
 	const [chosen] = relations;
 	if (chosen && !rejects.includes(ReferenceRefused)) refuse(chosenMistake(tag, chosen.field));
+	const file = fileTakenIn(command);
+	if (file !== undefined && !rejects.includes(FileRefused)) refuse(fileMistake(tag, file));
 	const list = relations.find(({ isList }) => isList)?.field;
 	const held = heldTakenIn(command);
 	if (!rejects.includes(RecordUnfit)) {
@@ -386,6 +417,11 @@ const buildAggregate = <
 	const Restored = Domain.Event(`${name}Restored` as `${N}Restored`, snapshot);
 
 	const one = withArticle(wordsOf(name).toLowerCase());
+	const deletion = (deletes && deletionOf(name, session, deletes)) as unknown as
+		Deletion | undefined;
+	const holdsFiles = fileFieldsOf(schema.fields).length > 0;
+	const files = (holdsFiles && filesOf(name, schema, middleware, deletion)) as Attaching | false;
+	const refusesFiles = (holdsFiles ? [FileRefused] : []) as unknown as Refusing<S>;
 	const asked = {
 		aggregate: () => aggregate as unknown as Domain.Aggregate.Any,
 		schema,
@@ -403,7 +439,8 @@ const buildAggregate = <
 				FieldClosed,
 				RecordOutOfSight,
 				ReferenceRefused,
-				RecordUnfit
+				RecordUnfit,
+				...refusesFiles
 			],
 			reply
 		},
@@ -429,7 +466,8 @@ const buildAggregate = <
 				FieldClosed,
 				RecordOutOfSight,
 				ReferenceRefused,
-				RecordUnfit
+				RecordUnfit,
+				...refusesFiles
 			],
 			reply
 		},
@@ -465,9 +503,6 @@ const buildAggregate = <
 	);
 
 	const mayOpen = mayOpenWith(holds as Holds, shown);
-	const deletion = (deletes && deletionOf(name, session, deletes)) as unknown as
-		Deletion | undefined;
-
 	const replyTo = (
 		held: Held | null,
 		events: readonly unknown[]
@@ -475,26 +510,44 @@ const buildAggregate = <
 		record: held && events.length > 0 ? Struct.pick(held.record, ['id', 'revision']) : null
 	});
 
-	const evolve = evolveWith(edits);
+	const evolve = files ? withFiles(schema, evolveWith(edits)) : evolveWith(edits);
 	const events = commands.flatMap(({ events }) => events);
 	const held = Schema.Struct({
 		record,
 		touched: Schema.Array(Touch),
 		archivedBy: Schema.NullOr(Schema.String)
 	});
+	const holding = files
+		? Schema.Struct({
+				...held.fields,
+				files: Schema.Array(HeldFile).pipe(Schema.withDecodingDefaultKey(Effect.succeed([])))
+			})
+		: held;
+	const states = [...(deletion ? [DeletedState] : []), holding, ...(files ? [FilesAlone] : [])];
 	const state = Schema.NullOr(
-		deletion ? Schema.Union([DeletedState, held]) : held
+		states.length > 1 ? Schema.Union(states) : holding
 	) as unknown as Schema.NullOr<
-		[Deletes] extends [never]
-			? typeof held
-			: Schema.Union<readonly [typeof DeletedState, typeof held]>
+		HoldsFile<S> extends true
+			? Schema.Union<
+					readonly [
+						...([Deletes] extends [never] ? readonly [] : readonly [typeof DeletedState]),
+						typeof held,
+						typeof FilesAlone
+					]
+				>
+			: [Deletes] extends [never]
+				? typeof held
+				: Schema.Union<readonly [typeof DeletedState, typeof held]>
 	>;
+	type Files = FilesOf<N, Session, W>;
+	type WithFiles<Part> = HoldsFile<S> extends true ? readonly [Part] : readonly [];
 	type Gone = DeletionOf<N, Session, Deletes>;
 	type Back<Part> = Restores extends false ? readonly [] : readonly [Part];
 	type Decisions = readonly [
 		...DecisionsOf<N, readonly [typeof Create, typeof Update, typeof Archive]>,
 		...Back<DecisionFor<N, typeof Restore>>,
 		...([Deletes] extends [never] ? readonly [] : readonly [DecisionFor<N, Gone['Delete']>]),
+		...WithFiles<DecisionFor<N, Files['RequestFile']>>,
 		...DecisionsOf<N, Cs>
 	];
 	type Events = readonly [
@@ -505,22 +558,42 @@ const buildAggregate = <
 		...([Deletes] extends [never]
 			? readonly []
 			: readonly [Gone['Deleted'], Gone['ErasureDue'], Gone['Emptied'], Gone['Erased']]),
+		...WithFiles<Files['FileRequested']>,
+		...WithFiles<Files['FilesReleased']>,
 		...ReadonlyArray<Cs[number]['events'][number]>
 	];
 	const recorded = [Created, Updated, Archived, ...(restores ? [Restored] : []), ...events];
-	const aggregate = Domain.Aggregate<N, typeof Schema.String, typeof state, readonly [], Events>(
-		name,
-		{
-			id: Schema.String,
-			state,
-			initial: null,
-			events: [...recorded, ...(deletion ? DELETION_PASTS.map((past) => deletion[past]) : [])],
-			evolve: {
-				...Object.fromEntries(recorded.map(({ tag }) => [tag, evolve])),
-				...(deletion && evolveDeleted(deletion))
+	const aggregate = Domain.Aggregate<
+		N,
+		typeof Schema.String,
+		typeof state,
+		WithFiles<Files['Sweep']>,
+		Events
+	>(name, {
+		id: Schema.String,
+		state,
+		initial: null,
+		events: [
+			...recorded,
+			...(deletion ? DELETION_PASTS.map((past) => deletion[past]) : []),
+			...(files ? FILE_PASTS.map((past) => files[past]) : [])
+		],
+		evolve: {
+			...Object.fromEntries(recorded.map(({ tag }) => [tag, evolve])),
+			...(deletion && evolveDeleted(deletion)),
+			...(files && evolveFiles(files))
+		},
+		...(files && {
+			commands: [files.Sweep],
+			keyOf: ({ id }: { readonly id: string }) => id,
+			decide: {
+				[files.Sweep.tag]: (held: unknown, input: { readonly id: string }) =>
+					Effect.flatMap(deciding, (decide) =>
+						decide(files.Sweep, 'sweep', { held, input, relations: [], reads: {} })
+					)
 			}
-		} as never
-	);
+		})
+	} as never);
 
 	const deciding = late(
 		() => import('./deciding.ts'),
@@ -537,6 +610,8 @@ const buildAggregate = <
 				ChangedMeanwhile: ChangedMeanwhile as never,
 				events: { Created, Updated, Archived, Restored },
 				deletion,
+				files: files || undefined,
+				name,
 				rejects: { update: Update.rejects, archive: Archive.rejects, restore: Restore.rejects },
 				restoring: Restore.tag
 			})
@@ -545,7 +620,7 @@ const buildAggregate = <
 	const decisionOn = (self: Domain.Aggregate.Any, command: Domain.Command.Any, step: Step) =>
 		Domain.Decision(command, () => {
 			const asked = command as unknown as Command;
-			const relations = relationsIn(asked, schema).map((relation) => ({
+			const relations = (step === 'request' ? [] : relationsIn(asked, schema)).map((relation) => ({
 				...relation,
 				name: `${relation.field} chosen`,
 				target: chosenFrom(relation.relation(), `The input ${relation.field} of ${command.tag}`)
@@ -577,8 +652,10 @@ const buildAggregate = <
 						Effect.map((events) => events.map(record.record))
 					),
 				...(command.reply && {
-					reply: ({ record }: { readonly record: Held | null }, events: never) =>
-						replyTo(record, events)
+					reply: (
+						{ record }: { readonly record: Held | null },
+						events: ReadonlyArray<{ readonly key?: string }>
+					) => (step === 'request' ? { key: events[0]?.key } : replyTo(record, events))
 				})
 			} as never;
 		});
@@ -589,6 +666,7 @@ const buildAggregate = <
 		decisionOn(self, Archive, 'archive'),
 		...(restores ? [decisionOn(self, Restore as Domain.Command.Any, 'restore')] : []),
 		...(deletion ? [decisionOn(self, deletion.Delete, 'delete')] : []),
+		...(files ? [decisionOn(self, files.RequestFile, 'request')] : []),
 		...commands.map((command) => decisionOn(self, command, 'own'))
 	]);
 
@@ -611,7 +689,8 @@ const buildAggregate = <
 		...((restores ? { Restored, Restore } : {}) as Restores extends false
 			? object
 			: { readonly Restored: typeof Restored; readonly Restore: typeof Restore }),
-		...((deletion ?? {}) as [Deletes] extends [never] ? object : Gone)
+		...((deletion ?? {}) as [Deletes] extends [never] ? object : Gone),
+		...((files || {}) as HoldsFile<S> extends true ? Files : object)
 	});
 	return Object.defineProperty(made, 'decisions', {
 		get(this: Domain.Aggregate.Any) {

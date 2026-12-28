@@ -11,6 +11,7 @@ import * as Option from 'effect/Option';
 import * as Schedule from 'effect/Schedule';
 import { deletedIn, type Erasure } from './deletion.ts';
 import { AFTER_THE_VALUES_ARE_GONE, BEFORE_THE_VALUES_GO } from './erasure-steps.ts';
+import { NO_UPLOAD_AFTER } from './files/times.ts';
 import type { Actor } from './flat.ts';
 import { decisionOn, type Listed } from './origin.ts';
 import { openDeletions, type RecordStore } from './store.ts';
@@ -22,6 +23,10 @@ interface Records {
 		events: readonly unknown[],
 		options: { readonly commandId: string; readonly expectedVersion: number }
 	) => Effect.Effect<unknown, UnexpectedVersion | ImportOutOfOrder>;
+	readonly schedule: (
+		command: object,
+		options: { readonly after: number; readonly commandId: string }
+	) => Effect.Effect<unknown>;
 	readonly rewrite: (
 		id: string,
 		rewrite: unknown,
@@ -68,7 +73,7 @@ const importOnce = (records: Records, id: string, event: unknown, commandId: str
 
 export const erasureLive = (listed: Listed, { Erase, Policy, Deletions }: Erasure) => {
 	const { resourceName, origin } = listed;
-	const { deletion, aggregate } = origin;
+	const { attaching, deletion, aggregate } = origin;
 	if (!deletion) return Layer.empty;
 	const { Delete, Erased } = deletion;
 	const { aggregateName } = aggregate;
@@ -94,6 +99,13 @@ export const erasureLive = (listed: Listed, { Erase, Policy, Deletions }: Erasur
 				yield* records.rewritten(yield* records.rewrite(id, new Erase(), ONCE), PATIENTLY);
 				yield* rows.forget(aggregateName, id);
 				yield* after(id);
+				const rest =
+					(deleted.lastUploadAt ?? 0) + NO_UPLOAD_AFTER - (yield* Clock.currentTimeMillis);
+				if (attaching && rest > 0)
+					return yield* records.schedule(new attaching.Sweep({ id }), {
+						after: rest + 1000,
+						commandId: 'last upload'
+					});
 				yield* importOnce(records, id, new Erased({ id }), 'erased');
 			}).pipe(
 				Effect.tapCause((cause) =>

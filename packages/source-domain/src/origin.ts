@@ -4,6 +4,7 @@ import * as Effect from 'effect/Effect';
 import {
 	actionsOf,
 	checksOf,
+	fileFieldsOf,
 	inputOutlinesOf,
 	itemsOf,
 	mayRead,
@@ -19,6 +20,7 @@ import {
 	type ReferenceOf,
 	type Relation
 } from '#repo/core/internal';
+import { FILE_PASTS, type Attaching } from './attaching.ts';
 import { DELETION_PASTS, type Deletion } from './deletion.ts';
 import type { PartOf } from './flat.ts';
 import { late } from './late.ts';
@@ -69,6 +71,11 @@ export const byHandWith =
 	<A extends Domain.Aggregate.Any, S extends RecordSchema>(origin: ByHand<A, S, Person>) => {
 		refuseUnknown('Records.ByHand', withoutRules(origin), OPTIONS);
 		refuseChecked(origin.schema);
+		const [file] = fileFieldsOf(origin.schema.fields);
+		if (file)
+			refuse(
+				`The field ${file[0]} holds a file, and an aggregate by hand keeps no list of its files, so they would stay in the storage for good. Declare it with Records.Aggregate`
+			);
 		return origin;
 	};
 
@@ -129,6 +136,7 @@ export interface Origin {
 	readonly messageOf: (event: AnyEvent) => string | null;
 	readonly storedIn: (state: unknown) => AnyRecord | null;
 	readonly deletion?: Deletion | undefined;
+	readonly attaching?: Attaching | undefined;
 }
 
 export type From = { readonly schema: RecordSchema } & (
@@ -138,6 +146,9 @@ export type From = { readonly schema: RecordSchema } & (
 export const originOf = (from: From): Origin => {
 	if ('aggregateName' in from) {
 		const deletion = 'Emptied' in from ? (from as unknown as Deletion) : undefined;
+		const attaching = FILE_PASTS.every((past) => past in from)
+			? (from as unknown as Attaching)
+			: undefined;
 		return {
 			aggregate: from as unknown as Domain.Aggregate.Any,
 			sighted: from as unknown as AnySighted,
@@ -145,6 +156,7 @@ export const originOf = (from: From): Origin => {
 			checks: (from as unknown as { readonly checks: RecordChecks }).checks,
 			choosable: { archived: false } as Where,
 			deletion,
+			attaching,
 			removedBy: deletion ? DELETION_PASTS.map((past) => deletion[past].tag) : [],
 			recordOf: (event) => {
 				const { id, record } = event as unknown as {

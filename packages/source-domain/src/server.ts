@@ -1,6 +1,7 @@
 export { memoryDeletions } from './deletion-rows.ts';
 export { deskLive } from './desk-live.ts';
 export { erasureLive } from './erasure-live.ts';
+export { filesLive } from './files-live.ts';
 export { memoryHere } from './here-rows.ts';
 export { liveOf } from './live.ts';
 export { pulseLive } from './pulse-live.ts';
