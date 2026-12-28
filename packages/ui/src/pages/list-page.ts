@@ -1012,12 +1012,10 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 									entries: editors?.rows ?? page.entries
 								})),
 						editors,
-						pencilFor: pencilsIn(
-							h,
-							kit,
-							{ person, phone: phone && side !== 'archived' },
-							editors?.starts
-						),
+						pencils: side !== 'archived' && {
+							areShown: phone,
+							of: pencilsIn(h, kit, person, editors?.starts)
+						},
 						position: positionIn(h.props),
 						pageSize: address.page_size,
 						pageSizes: within ? PageSize.literals : PAGE_SIZES,

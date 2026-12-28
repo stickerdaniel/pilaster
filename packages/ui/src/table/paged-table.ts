@@ -152,7 +152,12 @@ export const PagedTable = <
 		readonly onMove: (position: Position) => Msg;
 		readonly within: boolean;
 		readonly editors?: Editors<Msg, R> | undefined;
-		readonly pencilFor: (field: string) => false | View.Content<Msg>;
+		readonly pencils:
+			| false
+			| {
+					readonly areShown: boolean;
+					readonly of: (field: string) => false | View.Content<Msg>;
+			  };
 	}
 ) => {
 	const { columns, start, position, pageSize, total, actions, within, selecting, editors } =
@@ -216,10 +221,11 @@ export const PagedTable = <
 						}).children('Try again')
 					)
 			);
-		const pencil = options.pencilFor(column.id);
+		const { pencils } = options;
+		const pencil = pencils && pencils.of(column.id);
 		const beside = (...content: View.Children<Msg, never>) =>
 			pencil ? h.div.class('flex items-center').children(...content, pencil) : content;
-		const named = pencil ? head.attr('aria-label', column.title) : head;
+		const named = pencil && pencils.areShown ? head.attr('aria-label', column.title) : head;
 		if (!sort) return named.children(beside(column.title));
 		const direction =
 			options.sort === `${sort}.asc`

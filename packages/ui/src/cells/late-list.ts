@@ -26,17 +26,16 @@ export const pencilsIn =
 	<Msg>(
 		h: Html.H<Msg>,
 		kit: Kit,
-		{ person, phone }: { readonly person: string; readonly phone: boolean },
+		person: string,
 		starts: ((field: string) => Msg | null | undefined) | undefined
 	) =>
 	(field: string) => {
-		if (!phone || !isEditedInList(kit, person) || !kit.resource.editInList.includes(field))
-			return false;
+		if (!isEditedInList(kit, person) || !kit.resource.editInList.includes(field)) return false;
 		const start = starts?.(field) ?? undefined;
 		return Button(h, {
 			variant: 'ghost',
 			size: 'icon-sm',
-			class: '[button+&]:-ml-2',
+			class: '[button+&]:-ml-2 hidden max-md:inline-flex pointer-coarse:inline-flex',
 			props: { disabled: !start, focusableWhenDisabled: true },
 			onPress: start
 		})
