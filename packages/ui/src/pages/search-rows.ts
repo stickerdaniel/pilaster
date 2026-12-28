@@ -133,15 +133,13 @@ export const searchRowsOf = (
 	};
 
 	const onRecord = (kit: Kit, row: AnyRow, available: object, person: string): Group => {
-		const { record, withheld } = row;
-		const values = valuesOf(record);
+		const values = valuesOf(row.record);
 		const { badge, line } = lineOf(kit.resource);
 		const name = kit.titleOf(row, person);
 		return {
 			id: 'here',
 			title: `On this ${kit.noun.one}`,
 			context: [...(badge === undefined ? [] : [badge]), ...line]
-				.filter((id) => !kit.isHidden(id, person, values, withheld))
 				.flatMap((id) => textIn(kit, id, values[id], labelsOf(row)[id]))
 				.join(', '),
 			rows: [
@@ -159,7 +157,9 @@ export const searchRowsOf = (
 								icon: iconOf(action, isEdit ? PencilIcon : ZapIcon),
 								goal: isEdit
 									? link(
-											routes.print(routeTo(kit.resource.resourceName, 'edit', { id: record.id }))
+											routes.print(
+												routeTo(kit.resource.resourceName, 'edit', { id: row.record.id })
+											)
 										)
 									: { _tag: 'Act', action: action.actionName }
 							}

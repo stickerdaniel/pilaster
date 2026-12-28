@@ -410,6 +410,21 @@ describe('pages and actions', () => {
 			})
 		));
 
+	test('a room that nobody can close now is not offered to be closed', () =>
+		run(
+			Effect.gen(function* () {
+				for (const rings of [true, false]) {
+					const room = set.rooms.find(({ icom, status }) => icom === rings && status === 'open');
+					const { session } = yield* openDemo('office', `/rooms/${room?.id}`);
+					expect(inGroup(session, 'On this room').length).toBeGreaterThan(0);
+					yield* session.type(field, 'close room');
+					expect(options(session)).toEqual(
+						rings ? [] : [expect.stringMatching(/^Close room .*Opens the form here$/)]
+					);
+				}
+			})
+		));
+
 	test('the actions of a list stand first, and those of another list lead to it', () =>
 		run(
 			Effect.gen(function* () {

@@ -151,6 +151,17 @@ test('the key works while the search is on its way, and no letter goes into the 
 	await expect(name).toHaveValue(room.name);
 });
 
+test('a person puts a missing letter into the middle of the text', async ({ page, start }) => {
+	await openList(page, await start(few), '/rooms');
+	await openSearch(page);
+	await page.keyboard.type('locatins');
+	await page.keyboard.press('ArrowLeft');
+	await page.keyboard.press('ArrowLeft');
+	await page.keyboard.type('o');
+	await expect(field(page)).toHaveValue('locations');
+	await expect(marked(page)).toContainText('Locations');
+});
+
 test('a person reads that the search did not arrive, and closes it', async ({ page, start }) => {
 	await page.route(CODE, (route) => route.abort());
 	await open(page, await start(few), { path: '/rooms' });
