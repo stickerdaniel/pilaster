@@ -130,38 +130,37 @@ const show = async (page: Page, texts: readonly string[], headers = {}) => {
 	return requests;
 };
 
-for (const engine of ['chromium', 'webkit'] as const)
-	base(
-		`no text runs, loads or leaves more than its words and links in ${engine}`,
-		async ({ playwright }) => {
-			const browser = await playwright[engine].launch({ args: [], ignoreDefaultArgs: false });
-			const page = await browser.newPage();
-			const requests = await show(
-				page,
-				ATTACKS.map(([markup]) => markup)
-			);
-			for (const [at, [markup, left]] of ATTACKS.entries())
-				expect.soft(await display(page, at).innerHTML(), markup).toBe(left);
-			const hits = await page.evaluate(async () => {
-				for (const element of document.querySelectorAll<HTMLElement>('.formatted *')) {
-					element.addEventListener('click', (event) => event.preventDefault());
-					element.click();
-					element.focus();
-				}
-				await new Promise((done) => setTimeout(done, 300));
-				return (window as unknown as { hits: number }).hits;
-			});
-			expect(hits).toBe(0);
-			expect(requests).toEqual([]);
-			const unsafe = await page.evaluate(async (markup) => {
-				document.body.innerHTML = markup;
-				await new Promise((done) => setTimeout(done, 300));
-				return (window as unknown as { hits: number }).hits;
-			}, ATTACKS[1]?.[0] ?? '');
-			expect(unsafe).toBe(1);
-			await browser.close();
-		}
-	);
+base(
+	'no text runs, loads or leaves more than its words and links',
+	async ({ browserName, playwright }) => {
+		const browser = await playwright[browserName].launch({ args: [], ignoreDefaultArgs: false });
+		const page = await browser.newPage();
+		const requests = await show(
+			page,
+			ATTACKS.map(([markup]) => markup)
+		);
+		for (const [at, [markup, left]] of ATTACKS.entries())
+			expect.soft(await display(page, at).innerHTML(), markup).toBe(left);
+		const hits = await page.evaluate(async () => {
+			for (const element of document.querySelectorAll<HTMLElement>('.formatted *')) {
+				element.addEventListener('click', (event) => event.preventDefault());
+				element.click();
+				element.focus();
+			}
+			await new Promise((done) => setTimeout(done, 300));
+			return (window as unknown as { hits: number }).hits;
+		});
+		expect(hits).toBe(0);
+		expect(requests).toEqual([]);
+		const unsafe = await page.evaluate(async (markup) => {
+			document.body.innerHTML = markup;
+			await new Promise((done) => setTimeout(done, 300));
+			return (window as unknown as { hits: number }).hits;
+		}, ATTACKS[1]?.[0] ?? '');
+		expect(unsafe).toBe(1);
+		await browser.close();
+	}
+);
 
 base('a text keeps its headings, lists and links, and a list shows its words', async ({ page }) => {
 	await show(
