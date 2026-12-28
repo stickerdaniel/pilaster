@@ -94,7 +94,7 @@ export const SignedInLive = Layer.succeed(SignedIn, (effect, { headers }) => {
 });
 ```
 
-`src/server.ts` serves the records. They live in memory and are gone after a restart. [Storage](storage.md) has the way to Postgres.
+`src/server.ts` serves the records. They live in memory and are gone after a restart. [Storage](storage.md) has the way to Postgres. `resources.guards` checks the records that an archived one refers to, before a person [restores](actions.md#restore-an-archived-record) it.
 
 ```ts src/server.ts
 const ShopLive = resources.guards.pipe(

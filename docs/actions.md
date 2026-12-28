@@ -1,6 +1,6 @@
 # Actions
 
-A record of `Records.Aggregate` has actions to create, edit and archive it. An action of your own runs a command, such as stopping a coupon.
+A record of `Records.Aggregate` has actions to create, edit, archive and restore it. An action of your own runs a command, such as stopping a coupon.
 
 ## A command of your own
 
@@ -113,11 +113,12 @@ export class Coupons extends Records.Resource('Coupons', {
 | `many`              | `true` gives the action a second command that [runs it on many records](#run-it-on-many-records)                      |
 | `titleOfMany`       | the title for a number of records, a function of the number. Without it, "Stop coupon" becomes "Stop 46 coupons"      |
 | `removes`           | `true` when the record is gone after the command                                                                      |
+| `restores`          | `true` when the command [brings an archived record back](#restore-an-archived-record)                                 |
 | `shape`             | `dialog`, `panel` or `page`. Without it, the inputs and their sections decide                                         |
 
 TypeScript refuses a name in `given`, `when` or `refusals` that the command or the record does not have.
 
-The page of a record shows your actions in the order of `actions`. On a window under 1100 px, the first two of them are in one row, and the others are in a menu with Edit and Archive.
+The page of a record shows your actions in the order of `actions`. On a window under 1100 px, the first two of them are in one row, and the others are in a menu with Edit and Archive. An archived record has Restore in their place.
 
 ## Say why an action is not possible
 
@@ -184,9 +185,99 @@ export class Sales extends Records.Resource('Sales', {
 
 The rule stands in `decide` too, because the record can change after the menu opened. Here both call `blocksAnnouncing`.
 
+## Restore an archived record
+
+Archive takes a record out of the list, and nobody can change it. The filter "Archived" shows it with the action Restore. A person with the `right` of the aggregate restores it on its page, in the menu of its row, or for a selection of archived records. It runs at once, without a question. Each value is back, and the history says "Restored" with the name.
+
+The rules of today decide, not those of the day when the record was made:
+
+| The record                                | What the person reads                                                               |
+| ----------------------------------------- | ----------------------------------------------------------------------------------- |
+| refers to a record that is archived       | "Parts: Hinge is archived. Restore that one first."                                 |
+| breaks a check over several fields        | the field and the text of the check. The record stays archived, so create a new one |
+| is back, because somebody else was faster | "This repair is back already, so there is nothing to restore."                      |
+
+`resources.guards` in the server reads the records that it refers to. The type of the server names it when it is missing.
+
+A list can show and sort by `archivedAt` and `archivedBy`, the time of the archive and the name of the person. A record in use has neither.
+
+A rule of your own takes two lines. `restores: false` on the aggregate leaves `RestoreRepair` out of the Api, so nobody can go around your rule. `restores: true` on your action puts it where Restore stands. It is offered on an archived record and on no other. In this shop, only one active repair has a given title:
+
+```ts repairs.ts
+import * as Domain from '@alchemy.run/domain';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
+import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { RecordMissing, RecordNotArchived, snapshotOf } from 'pilaster/domain';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const Repair = Schema.Struct({ id: Schema.String, title: Schema.String });
+
+class TitleUse extends Domain.RequestContext<TitleUse>()(
+	'TitleUse',
+	Schema.Struct({ others: Schema.Int })
+) {}
+class CountsTitle extends RpcMiddleware.Service<CountsTitle, { provides: TitleUse }>()(
+	'CountsTitle'
+) {}
+
+class RepairReopened extends Domain.Event('RepairReopened', snapshotOf(Repair)) {}
+class TitleTaken extends Domain.Rejection('TitleTaken') {}
+
+class ReopenRepair extends Domain.Command('ReopenRepair', {
+	middleware: [SignedIn, CountsTitle],
+	input: { id: Schema.String },
+	events: [RepairReopened],
+	rejects: [RecordMissing, RecordNotArchived, TitleTaken]
+}) {}
+
+class RepairRecord extends Records.Aggregate('Repair', {
+	schema: Repair,
+	right: SignedIn,
+	restores: false,
+	commands: [ReopenRepair],
+	decide: {
+		ReopenRepair: () =>
+			Effect.map(TitleUse, ({ others }) => (others > 0 ? new TitleTaken() : { archived: false }))
+	}
+}) {}
+
+class Reopen extends Admin.Action('Reopen', {
+	command: ReopenRepair,
+	right: SignedIn,
+	on: RepairRecord.schema,
+	title: 'Restore',
+	restores: true,
+	given: { id: 'id' },
+	refusals: { TitleTaken: { text: () => 'Another active repair has this title.' } }
+}) {}
+
+export class Repairs extends Records.Resource('Repairs', {
+	from: RepairRecord,
+	right: SignedIn,
+	title: 'title',
+	actions: [Reopen]
+}) {}
+
+export const countsTitleLive = (othersWithTitleOf: (id: string) => Effect.Effect<number>) =>
+	Layer.succeed(CountsTitle, (effect, { payload }) => {
+		const { input } = payload as { readonly input: { readonly id: string } };
+		return Effect.flatMap(othersWithTitleOf(input.id), (others) =>
+			Effect.provideService(effect, TitleUse, { others })
+		);
+	});
+```
+
+`decide` sees one record. What it needs from others comes from a middleware, here the number of active repairs with the same title. `othersWithTitleOf` is a query of your own. It counts just before the command runs, so two people who restore two such repairs in the same moment both succeed.
+
+`RecordNotArchived` in `rejects` answers for a record that is back already. Without it, the command runs on an active record too.
+
 ## Run it on many records
 
-`many: true` gives an action a second command with the ending `OnMany`. A person, a script or an agent starts it once, and the server works through the records by itself. `onMany: ['Archive']` does the same for archiving.
+`many: true` gives an action a second command with the ending `OnMany`. A person, a script or an agent starts it once, and the server works through the records by itself. `onMany: ['Archive', 'Restore']` does the same for archiving and restoring. Restore stands there while the list shows archived records.
 
 The list then has a box in front of each row and the button "Actions". A person ticks up to 1,000 rows on any pages, or takes everything that the search and the filters show. The boxes stand there for a person who has the right of one such action. A record that did not take part stays selected, so the person can start again with these alone.
 
@@ -242,7 +333,7 @@ export class Parcels extends Records.Resource('Parcels', {
 	title: 'address',
 	filters: ['state'],
 	actions: [Send],
-	onMany: ['Archive']
+	onMany: ['Archive', 'Restore']
 }) {}
 
 export const resources = Records.all(Parcels);

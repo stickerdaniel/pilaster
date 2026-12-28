@@ -32,7 +32,7 @@ A resource is one kind of record in the admin, such as the products of the shop.
 | `actions`          | [actions](actions.md) of your own                                                | archive alone                                |
 | `version`          | a number to raise after a [change of the schema](storage.md)                     | 0                                            |
 
-Each record also has `archived`, yes or no, and `revision`, a number that grows with each change.
+Each record also has `archived`, yes or no, `revision`, a number that grows with each change, and `archivedAt` and `archivedBy`, which say [when it was archived and by whom](actions.md#restore-an-archived-record). A field of your own needs another name.
 
 ## Refer to another record
 
