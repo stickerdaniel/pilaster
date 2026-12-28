@@ -617,6 +617,33 @@ test('a deletion waits for a VACUUM, and a save beside it goes on', () =>
 		})
 	));
 
+test('200 deletions, 4 at once, end beside 10 runs that read the resource', () =>
+	run(
+		Effect.gen(function* () {
+			const { runs } = yield* openStore;
+			const ids = Array.from({ length: 200 }, (_, at) => `part-${at}`);
+			const started = { person: 'ada', resource: 'Parts', action: 'Archive', chosen: 200 };
+			const [chosen, choosing] = ['chosen', 'choosing'].map((name) =>
+				Array.from({ length: 5 }, (_, at) => `${name}-${at}`)
+			) as [string[], string[]];
+			for (const name of [...chosen, ...choosing]) {
+				yield* runs.enter(name, started);
+				yield* runs.reads(name, 'Parts');
+			}
+			for (const name of chosen)
+				yield* runs.plan(
+					name,
+					ids.map((id) => ({ id, input: id, settled: null }))
+				);
+			yield* Effect.forEach(
+				ids,
+				(id) => Effect.andThen(runs.erase('Parts', id), runs.erased('Parts')),
+				{ concurrency: 4 }
+			);
+			for (const name of chosen) expect(yield* runs.left(name)).toMatchObject({ count: 0 });
+		})
+	));
+
 test.each(['end', 'forget'] as const)(
 	'a deletion that begins while a server is at the %s of a run waits for it',
 	(step) =>

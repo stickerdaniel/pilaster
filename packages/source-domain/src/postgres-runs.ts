@@ -117,6 +117,8 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 		Effect.orDie(Effect.asVoid(statement));
 
 	const holding = (run: string) => sql`SELECT 1 FROM ${runs} WHERE id = ${run} FOR UPDATE`;
+	const holdingReaders = (resource: string) =>
+		sql`SELECT 1 FROM ${runs} WHERE ${resource} = ANY (reads) ORDER BY id FOR UPDATE`;
 	const emptyDeleted = (run: string) =>
 		sql`UPDATE ${lines} AS kept SET ${emptied}
 			FROM ${runs} AS reader, ${sql(TABLES_NAME)} AS opened, ${sql(DELETIONS_NAME)} AS deleted
@@ -455,7 +457,10 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 			sql
 				.withTransaction(
 					Effect.andThen(
-						sql`UPDATE ${runs} SET stale = ended IS NULL AND total IS NULL WHERE ${resource} = ANY (reads)`,
+						Effect.andThen(
+							holdingReaders(resource),
+							sql`UPDATE ${runs} SET stale = ended IS NULL AND total IS NULL WHERE ${resource} = ANY (reads)`
+						),
 						emptyNamed(sql`ARRAY[${id}]::text[]`, sql`${resource} = ANY (reader.reads)`)
 					)
 				)
@@ -468,10 +473,15 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 				({ busy }) => busy
 			),
 		erased: (resource) =>
-			done(
-				sql`UPDATE ${runs} SET due = ${now}, stale = false
-					WHERE ${resource} = ANY (reads) AND stale AND (busy IS NULL OR busy <= ${now})`
-			),
+			sql
+				.withTransaction(
+					Effect.andThen(
+						holdingReaders(resource),
+						sql`UPDATE ${runs} SET due = ${now}, stale = false
+							WHERE ${resource} = ANY (reads) AND stale AND (busy IS NULL OR busy <= ${now})`
+					)
+				)
+				.pipe(done),
 		forget: (run) =>
 			sql
 				.withTransaction(
