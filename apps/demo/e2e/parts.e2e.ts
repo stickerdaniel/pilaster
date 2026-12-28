@@ -42,6 +42,7 @@ for (const width of [1440, 390])
 		const wide = await page.evaluate(() => document.documentElement.scrollWidth);
 		expect(wide).toBeLessThanOrEqual(width);
 		await tabTo(links.filter({ hasText: 'Hinge' }));
+		await expect(page.locator('[data-slot=preview-card-content]')).toContainText('Hinge');
 		await page.keyboard.press('Enter');
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hinge');
 		await expect(page.getByRole('link', { name: target.title }).first()).toBeVisible();

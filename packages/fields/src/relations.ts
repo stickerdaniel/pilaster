@@ -43,7 +43,8 @@ export const relations: FieldType<List> = {
 				name,
 				lang: languageOf(shown.languages, name)?.code,
 				href: shown.hrefOf?.(id)
-			}))
+			})),
+			shown.target
 		),
 	input: (h, entered) => {
 		if (entered.readOnly) return LockedInput(h, entered);

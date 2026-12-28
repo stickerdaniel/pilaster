@@ -145,7 +145,7 @@ export class Tags extends Records.Resource('Tags', {
 ```
 
 - The label comes from the name of the field: `tagIds` becomes "Tags".
-- Lists, pages, forms and the history name the tags in the order of the alphabet. On a page, each name is a link.
+- Lists, pages, forms and the history name the tags in the order of the alphabet. On a page, each name is a link with a [preview](#the-preview-of-a-related-record).
 - The menu of a row narrows the list to one tag. The page of a tag lists its products through `lists`.
 - A list holds at most 50 records. `Schema.isMaxLength` sets a lower number. The list has to accept no record at all, so a minimum is refused.
 - The server checks each tag that is new in the list. An archived tag stays on the products that have it, and nobody can add it to another.
@@ -224,7 +224,7 @@ A small card opens beside the name of a related record when the pointer or the f
 
 `detail` of the related resource decides the five fields, so put the ones that people look up most often first. The card obeys the same rights as the page: a field hidden from a person is absent, and a record that they may not open has no card.
 
-A name has a card once its schema belongs to a resource of the panel. A cell of your own draws its value alone.
+A name has a card once its schema belongs to a resource of the panel. A cell of your own draws its value alone, and in a list, several names in one cell have no card.
 
 ## A field type of your own
 
