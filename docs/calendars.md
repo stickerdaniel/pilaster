@@ -75,7 +75,7 @@ Each van has a colour and a column of its own in the day. A visit that a custome
 
 `start`, `end` and the fields of `where` need no entry in `filters` or `sorts`. A caller of the Api may then filter the list by them and sort it by `end`. The server adds an index for `end` at its next start. The table stays as it is, and `version` too.
 
-`note` is an option of the resource that `beside` refers to. It writes a short text about a record, such as "3 seats". A person reads it in the head of a day and in the card of a record. The note is left out for a person when a rule hides one of the fields it reads.
+`note` is an option of the resource that `beside` refers to. It writes a short text about a record, such as "3 seats". A person reads it in the head of a day and in the card of a record. The note is left out for a person when a rule hides one of the fields it reads. A note that reads a list of references, such as the members of a room, is left out for everybody, because some of them may be out of a person's sight.
 
 A resource [with queries of your own](dashboards.md#a-resource-with-queries-of-your-own) answers the calendar with its list query. This query needs filters for `start`, `end` and the fields of `where`, and the sort by `end`. When the query ignores a filter, the page of the calendar stays empty, and the console of the browser names the filter.
 

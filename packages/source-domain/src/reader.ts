@@ -9,6 +9,7 @@ import {
 	availableOn,
 	fieldsOfWhere,
 	hitOf,
+	holdsReferences,
 	inOrder,
 	inputOutlinesOf,
 	isPeriod,
@@ -182,8 +183,11 @@ export const readerOf = <N extends string>(
 	const noteFor = (target: Listed, person: Person) => {
 		const { note } = target.resource();
 		if (!note || !isOpen(target, person)) return () => ({});
+		const lists = Object.entries(target.origin.sighted.schema.fields).flatMap(([field, held]) =>
+			holdsReferences(held) ? [field] : []
+		);
 		return (record: AnyRecord) => {
-			const withheld = withheldFrom(sightedOf(target), person, record);
+			const withheld = [...lists, ...withheldFrom(sightedOf(target), person, record)];
 			const text = readSeen(record, (field) => withheld.includes(field), note);
 			return text ? { note: text } : {};
 		};

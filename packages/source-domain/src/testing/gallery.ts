@@ -107,7 +107,26 @@ export class Pictures extends Records.Resource('Pictures', {
 	search: ['name', 'tagIds'],
 	filters: ['tagIds', 'moodIds'],
 	sorts: ['name'],
-	actions: [Hang]
+	actions: [Hang],
+	note: (picture) => {
+		if (picture.name === 'Study') return 'a study';
+		const { length = 0 } = (picture.name === 'Portrait' ? picture.moodIds : picture.tagIds) ?? [];
+		return `${length} words`;
+	}
+}) {}
+
+class WallRecord extends Records.Aggregate('Wall', {
+	schema: Schema.Struct({
+		id: Schema.String,
+		name: Schema.String,
+		pictureId: Schema.String.pipe(Admin.refersTo(() => PictureRecord.schema))
+	}),
+	right: SignedIn
+}) {}
+class Walls extends Records.Resource('Walls', {
+	from: WallRecord,
+	right: SignedIn,
+	title: 'name'
 }) {}
 
 class TagList extends Records.Resource('Tags', {
@@ -119,7 +138,7 @@ class TagList extends Records.Resource('Tags', {
 	lists: [{ of: () => Pictures, through: 'tagIds' }]
 }) {}
 
-const resources = Records.all(Pictures, TagList);
+const resources = Records.all(Pictures, TagList, Walls);
 class Gallery extends Domain.Model('Gallery', resources) {}
 class GalleryApi extends Domain.Api('GalleryApi', { model: Gallery }) {}
 
