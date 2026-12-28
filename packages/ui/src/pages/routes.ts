@@ -6,6 +6,7 @@ import { Route } from 'effect/ui';
 import {
 	addressFields,
 	filterValueOf,
+	lensOn,
 	listsOf,
 	PageSize,
 	referencesIn,
@@ -34,10 +35,13 @@ export interface Spot {
 	readonly resource: string;
 	readonly screen: Screen;
 	readonly id: string | undefined;
+	readonly lens: string | undefined;
 }
 
-const tagOf = (resourceName: string, screen: Screen) =>
-	screen === 'list' ? resourceName : `${resourceName}/${screen}`;
+const tagOf = (resourceName: string, screen: Screen, lens?: string) => {
+	if (lens !== undefined) return `${resourceName}/list/${lens}`;
+	return screen === 'list' ? resourceName : `${resourceName}/${screen}`;
+};
 
 export const pathOf = (resourceName: string) =>
 	`/${resourceName.replace(/(?<=[a-z\d])(?=[A-Z])/g, '-').toLowerCase()}`;
@@ -57,7 +61,7 @@ export const partAs = <Value>(prefix: string, part: Readonly<Record<string, Valu
 export const prefixOf = (list: string) => `${list}.`;
 
 const routesIn = (resource: AnyResource): Readonly<Record<string, Route.Any>> => {
-	const { resourceName, schema, create, update } = resource;
+	const { resourceName, schema, create, update, lenses } = resource;
 	const path = pathOf(resourceName);
 	const params = { id: Schema.String };
 	const parents = referencesIn(schema).map((field) => [field, Schema.optional(Schema.String)]);
@@ -66,6 +70,12 @@ const routesIn = (resource: AnyResource): Readonly<Record<string, Route.Any>> =>
 	);
 	return {
 		[tagOf(resourceName, 'list')]: Route.make(path, { search: addressFields(resource) }),
+		...Object.fromEntries(
+			lenses.map((lens) => [
+				tagOf(resourceName, 'list', lens.lensId),
+				Route.make(pathOf(lens.lensId), { search: addressFields(lensOn(resource, lens)) })
+			])
+		),
 		...(create && {
 			[tagOf(resourceName, 'new')]: Route.make(`${path}/new`, {
 				search: Object.fromEntries(parents)
@@ -79,10 +89,12 @@ const routesIn = (resource: AnyResource): Readonly<Record<string, Route.Any>> =>
 	};
 };
 
-const tagsIn = ({ resourceName, create, update }: AnyResource) =>
-	SCREENS.filter((screen) => (screen === 'new' ? create : screen !== 'edit' || update)).map(
+const tagsIn = ({ resourceName, create, update, lenses }: AnyResource) => [
+	...SCREENS.filter((screen) => (screen === 'new' ? create : screen !== 'edit' || update)).map(
 		(screen) => tagOf(resourceName, screen)
-	);
+	),
+	...lenses.map(({ lensId }) => tagOf(resourceName, 'list', lensId))
+];
 
 export const RouteValue = Schema.Struct({
 	_tag: Schema.String,
@@ -105,18 +117,22 @@ export const routeTo = (
 	screen: Screen,
 	{
 		id,
+		lens,
 		search = {}
-	}: Partial<Pick<RouteValue, 'search'>> & { readonly id?: string | undefined } = {}
+	}: Partial<Pick<RouteValue, 'search'>> & {
+		readonly id?: string | undefined;
+		readonly lens?: string | undefined;
+	} = {}
 ): RouteValue => ({
-	_tag: tagOf(resource, screen),
+	_tag: tagOf(resource, screen, lens),
 	params: id === undefined ? {} : { id },
 	search
 });
 
 export const spotOf = ({ _tag, params }: RouteValue): Spot | undefined => {
-	const [resource = '', screen = 'list'] = _tag.split('/');
+	const [resource = '', screen = 'list', lens] = _tag.split('/');
 	const known = SCREENS.find((name) => name === screen);
-	return resource === '' || !known ? undefined : { resource, screen: known, id: params.id };
+	return resource === '' || !known ? undefined : { resource, screen: known, id: params.id, lens };
 };
 
 export const isForm = (spot: Spot | undefined) => FORMS.some((form) => form === spot?.screen);
@@ -181,14 +197,18 @@ export const routesOf = <P extends AnyPanel>({ resources, dashboards, pages }: P
 	const byTag = new Map<PropertyKey, AnyResource>();
 	const routes: AnyRoutes['routes'] = { ...frame.routes };
 	for (const resource of resources) {
-		const { resourceName, filters } = resource;
-		for (const field of filters)
+		const { resourceName, filters, lenses } = resource;
+		for (const field of [...filters, ...lenses.flatMap((lens) => lens.filters)])
 			Schema.toCodecStringTree(filterValueOf(resource, field, 'written'));
 		if (resourceName in frame || resourceName === 'then')
 			refuse(`The routes have a member ${resourceName}, so give the resource another name`);
 		const { path } = Route.make(pathOf(resourceName));
 		claim(path, `resource ${resourceName}`);
 		byPath.set(path, resource);
+		for (const { lensId } of lenses) {
+			claim(pathOf(lensId), `lens ${lensId}`);
+			byPath.set(pathOf(lensId), resource);
+		}
 		for (const tag of tagsIn(resource)) {
 			byTag.set(tag, resource);
 			Object.defineProperty(routes, tag, {

@@ -25,7 +25,7 @@ import type { Setup } from './aggregate.ts';
 import { checkServed } from './served.ts';
 import { personNow } from './person-now.ts';
 import { readerOf, RightMissing, type Filtered, type Person } from './reader.ts';
-import { FieldUnseen, RecordMissing } from './refusals.ts';
+import { FieldUnseen, LensMissing, RecordMissing } from './refusals.ts';
 import {
 	standsOf,
 	type LeftOutLine,
@@ -320,11 +320,12 @@ const workOf = (
 			filtered: Filtered
 		) {
 			const lines: PlannedLine[] = [];
+			const at = yield* Clock.currentTimeMillis;
 			let id: string | null = null;
 			while (true) {
 				const found: Effect.Success<ReturnType<Reader['after']>> = yield* offered.reader.after(
 					person,
-					{ ...filtered, id, take: pace.read }
+					{ ...filtered, id, at, take: pace.read }
 				);
 				lines.push(...(yield* Effect.forEach(found, (row) => lineOf(key, offered, row))));
 				id = found.at(-1)?.record.id ?? null;
@@ -350,6 +351,7 @@ const workOf = (
 				Effect.catch((failure) => {
 					if (isEnd(failure)) return Effect.succeed(failure);
 					if (failure instanceof RightMissing) return Effect.succeed(ends('stopped', 'RightGone'));
+					if (failure instanceof LensMissing) return Effect.succeed(ends('stopped', 'ListGone'));
 					return failure instanceof FieldUnseen
 						? Effect.succeed(closed(failure.field))
 						: Effect.die(failure);

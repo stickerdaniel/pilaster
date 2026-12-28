@@ -10,6 +10,7 @@ import { acceptsNull } from './ast.ts';
 import { holdsEntries } from './entries.ts';
 import { fieldOf, languagesMistake, referencesIn, targetOf } from './field.ts';
 import { narrowingOf, valueOf, type Format } from './filter.ts';
+import type { AnyLens } from './lens.ts';
 import { checkLinks, type Link } from './link.ts';
 import { When } from './period.ts';
 import { checkSections, type AnySections, type Sections } from './sections.ts';
@@ -150,6 +151,8 @@ export interface AnyResource {
 	readonly lists: readonly ListOn[];
 	readonly access: { readonly [field in string]?: Rule<never, never> };
 	readonly checks: RecordChecks;
+	readonly lenses: readonly AnyLens[];
+	readonly lens?: AnyLens;
 }
 
 export interface ResourceClass<
@@ -256,7 +259,8 @@ export const Resource = <
 		links: options.links ?? [],
 		lists: options.lists ?? [],
 		access: options.access ?? {},
-		checks: options.checks ?? NO_CHECKS
+		checks: options.checks ?? NO_CHECKS,
+		lenses: (options as { readonly lenses?: readonly AnyLens[] }).lenses ?? []
 	});
 	checkResource(resource);
 	return resource;
@@ -333,36 +337,46 @@ export const mayRead = (
 	holds: (right: Right) => boolean
 ) => NEEDS[read].every((needed) => holds(right[needed]));
 
-export const checkResource = (resource: AnyResource) => {
-	const { resourceName, schema, reads, right, filters, filterAs, sorts, access } = resource;
+export const startOrder = ({ sorts, lens }: Pick<AnyResource, 'sorts' | 'lens'>) => {
+	const [by = 'id'] = sorts;
+	const isFalling = lens?.sort?.by === by && lens.sort.descending;
+	return `${by}.${isFalling ? 'desc' : 'asc'}` as const;
+};
+
+export const checkAsked = (name: string, resource: AnyResource) => {
+	const { schema, title, search, filters, sorts, access, lens } = resource;
+	if (!lens?.sort && sorts.every((field) => access[field]?.hidden))
+		refuse(
+			`Every sort of ${name} has an access rule, so a person may be left without an order. Add a sort that everybody may see, such as id.`
+		);
 	const taken = filters.find((field) => ADDRESS_PARTS.some((part) => part === field));
 	if (taken) refuse(filterMistake(taken));
-	const stray = Object.keys(filterAs).find((field) => !filters.includes(field));
-	if (stray) refuse(strayMistake(stray));
-	if (sorts.every((field) => access[field]?.hidden))
-		refuse(
-			`Every sort of ${resourceName} has an access rule, so a person may be left without an order. Add a sort that everybody may see, such as id.`
-		);
-	for (const [field, text] of Object.entries(schema.fields)) {
-		const mistake = languagesMistake(text);
-		if (mistake) refuse(`The field ${field} of ${resourceName} ${mistake}`);
-	}
-	const { title, search } = resource;
 	const plain = [title, ...sorts].find((field) => {
 		const held = schema.fields[field];
 		return held && (linesOf(held) || holdsEntries(held));
 	});
 	if (plain)
 		refuse(
-			`${resourceName} names or sorts its records by ${plain}, and this field holds several texts. Use another field for the title and the sorts`
+			`${name} names or sorts its records by ${plain}, and this field holds several texts. Use another field for the title and the sorts`
 		);
 	const parts = [title, ...search, ...filters, ...sorts].find((field) =>
 		partsIn(schema.fields[field])
 	);
 	if (parts)
 		refuse(
-			`${resourceName} searches, filters, sorts or names its records by ${parts}, and this field holds parts. Use a field of the record, or make each part a record of its own`
+			`${name} searches, filters, sorts or names its records by ${parts}, and this field holds parts. Use a field of the record, or make each part a record of its own`
 		);
+};
+
+export const checkResource = (resource: AnyResource) => {
+	const { resourceName, schema, reads, right, filters, filterAs } = resource;
+	const stray = Object.keys(filterAs).find((field) => !filters.includes(field));
+	if (stray) refuse(strayMistake(stray));
+	for (const [field, text] of Object.entries(schema.fields)) {
+		const mistake = languagesMistake(text);
+		if (mistake) refuse(`The field ${field} of ${resourceName} ${mistake}`);
+	}
+	checkAsked(resourceName, resource);
 	checkSections(resourceName, resource.sections);
 	checkLinks(resourceName, resource);
 	const unknown = Object.keys(reads).find((read) => !(read in NEEDS));

@@ -78,13 +78,13 @@ test('one flat schema gives a list, a form, a page with its history and an archi
 			]);
 			yield* session.type(input('Title'), 'Blinds torn');
 			yield* choose(session, 'Room', 'Amber Lab');
-			yield* session.type(due, '2027-01-05');
+			yield* session.type(due, '2026-12-05');
 			yield* describe(session, 'The left one.');
 			yield* session.click(button('Create repair'));
 			yield* session.answered;
 			yield* session.expect(surface).toBeAbsent();
 			yield* session.expect(shown('Blinds torn created')).toExist();
-			expect(session.rows()[0]).toMatch(/^Blinds tornAmber LabJan 5, 2027---/);
+			expect(session.rows()[0]).toMatch(/^Blinds tornAmber LabDec 5, 2026---/);
 
 			yield* session.follow(hrefs(session)[0] ?? '');
 			yield* session.answered;

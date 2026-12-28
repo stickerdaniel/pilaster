@@ -76,7 +76,7 @@ A person without the right has no entry in the menu, and the address says that t
 
 ## Keep a list out of the menu
 
-`inMenu: false` on a [resource](resources.md) takes its list out of the menu. The list keeps its address, and links to its records still work. Use it for records that a person only opens from another record, such as the lines of an order.
+`inMenu: false` on a [resource](resources.md) takes its list out of the menu. The list keeps its address, and links to its records still work. Use it for records that a person only opens from another record, such as the lines of an order. Its [lenses](lenses.md) stand behind a button beside the title.
 
 ## Links under the name, and a line at the foot
 

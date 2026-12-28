@@ -93,7 +93,7 @@ export class Vouchers extends Records.Resource('Vouchers', {
 
 `right` of a resource also takes two rights, `{ list, record }`. The first opens the list, and the second the page of a record. A person who holds only the second opens a record by its address, such as a room by the link on their booking. A person who holds only the first gets one number: how many records the list has.
 
-A relation offers its records to a person who may list them, and to everybody who may send the form with this field. In a filter, it offers them to everybody who may open the list with this filter.
+A relation offers its records to a person who may list them, and to everybody who may send the form with this field. In a filter, it offers them to everybody who may open the list or the [lens](lenses.md) with this filter.
 
 A command of your own names its right after the session: `middleware: [SignedIn, MayChange]`.
 

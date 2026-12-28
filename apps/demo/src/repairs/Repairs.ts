@@ -5,6 +5,7 @@ import * as Admin from '#repo/core';
 import { Choices, refersTo, Tags } from '#repo/core';
 import { RecordArchived, RecordMissing, snapshotOf } from '#repo/source-domain';
 import { ActingPerson, MayChangeRooms, MayOpenRooms } from '../acting.ts';
+import { dayOf } from '../day.ts';
 import { PartRecord } from '../parts/part.ts';
 import { Records } from '../records.ts';
 import { Room } from '../room.ts';
@@ -90,6 +91,26 @@ class Plan extends Admin.Action('Plan', {
 	refusals: { OfferMissing: { text: () => 'It has no offer yet.' } }
 }) {}
 
+class Overdue extends Records.Lens('Overdue', {
+	from: RepairRecord,
+	help: 'The day that they were due on has passed.',
+	right: MayChangeRooms,
+	where: ({ now }) => ({ due: { lt: dayOf(now) } }),
+	list: ['title', 'due', 'roomId', 'cost'],
+	sort: { by: 'due' },
+	filters: ['cost', 'internal'],
+	actions: [Plan]
+}) {}
+
+class ArchivedByMe extends Records.Lens('ArchivedByMe', {
+	from: RepairRecord,
+	title: 'Archived by me',
+	right: MayChangeRooms,
+	where: ({ person }) => ({ archived: true, archivedBy: person.name }),
+	sort: { by: 'archivedAt', descending: true },
+	list: ['title', 'roomId', 'archivedAt']
+}) {}
+
 export class Repairs extends Records.Resource('Repairs', {
 	from: RepairRecord,
 	right: MayOpenRooms,
@@ -112,5 +133,6 @@ export class Repairs extends Records.Resource('Repairs', {
 		'id'
 	],
 	actions: [Plan],
-	onMany: ['Archive', 'Restore']
+	onMany: ['Archive', 'Restore'],
+	lenses: [Overdue, ArchivedByMe]
 }) {}

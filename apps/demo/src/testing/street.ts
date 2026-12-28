@@ -60,13 +60,13 @@ class StreetAdmin extends Admin.Panel('StreetAdmin', {
 	resources: [Streets, Shops, Trees, Lamps]
 }) {}
 
-const rowOf = <A>(record: A) => ({ record, labels: {}, available: {} });
-
-export const sourceOf = <A extends { readonly id: string }>(
+export const sourceOf = <A extends { readonly id: string }, Available = Record<never, never>>(
 	name: string,
 	records: readonly A[],
-	asked: string[]
+	asked: string[],
+	available = {} as Available
 ) => {
+	const rowOf = (record: A) => ({ record, labels: {}, available });
 	const answer = <B>(value: B) =>
 		Effect.sync(() => {
 			asked.push(name);

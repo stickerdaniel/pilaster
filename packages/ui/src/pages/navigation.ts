@@ -1,7 +1,7 @@
 import * as Equal from 'effect/Equal';
 import * as Struct from 'effect/Struct';
-import { filterableIn } from '#repo/core/internal';
-import type { Board, Entry } from './kit.ts';
+import { filterableIn, startOrder } from '#repo/core/internal';
+import { lensOf, type Board, type Entry } from './kit.ts';
 import type { OwnPage } from './own-page.ts';
 import {
 	HOME,
@@ -80,7 +80,8 @@ export const navigationOf = (
 	const homeOf = (person: string) => parseRoute(routes, homeHref(person));
 
 	const visibleIn = (entry: Entry, given: RouteValue['search'], person: string) => {
-		const { search, sorts } = entry.seenBy(person);
+		const seen = entry.seenBy(person);
+		const { search, sorts } = seen;
 		const [filterable, isHidden] = [filterableIn(entry.resource), entry.mayHide(person)];
 		const asked = Struct.omit(given, ['cursor']);
 		const [by = ''] = String(asked['sort']).split('.');
@@ -88,7 +89,7 @@ export const navigationOf = (
 		const kept = {
 			...Object.fromEntries(Object.entries(asked).filter(([key]) => isSeen(key))),
 			...(search.length === 0 && { search: '' }),
-			...(!sorts.includes(by) && { sort: `${sorts[0]}.asc` })
+			...(!sorts.includes(by) && { sort: startOrder(seen) })
 		};
 		return Equal.equals(kept, asked) ? given : { ...kept, page: 1 };
 	};
@@ -100,7 +101,9 @@ export const navigationOf = (
 		const entry = entries.get(spot?.resource ?? '');
 		if (!entry || isForm(spot)) return route;
 		if (isList(route)) {
-			const search = visibleIn(entry, route.search, person);
+			const listed = lensOf(entry, spot?.lens) ?? entry;
+			if (spot?.lens && !listed.mayOpen(person, 'list')) return route;
+			const search = visibleIn(listed, route.search, person);
 			return search === route.search ? route : { ...route, search };
 		}
 		return entry.lists(person).reduce((seen, { name, resource }) => {
@@ -140,6 +143,9 @@ export const navigationOf = (
 	): RouteValue => {
 		const spot = spotOf(route);
 		if (!spot) return [HOME, SIGN_OUT].includes(route._tag) ? (page ?? homeOf(person)) : route;
+		const entry = entries.get(spot.resource);
+		const lens = entry && lensOf(entry, spot.lens);
+		if (lens && !lens.mayOpen(person, 'list')) return parseRoute(routes, NOT_FOUND._tag);
 		if (!isForm(spot)) return route;
 		if (spot.screen === 'new') {
 			const parent = parentOf(route, person);

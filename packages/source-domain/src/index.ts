@@ -8,6 +8,7 @@ export { recordsOf } from './records.ts';
 export {
 	FieldClosed,
 	FieldUnseen,
+	LensMissing,
 	RecordArchived,
 	RecordMissing,
 	RecordNotArchived,

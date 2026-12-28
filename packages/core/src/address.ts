@@ -5,7 +5,13 @@ import { acceptsNull, present } from './ast.ts';
 import { isSpan, momentsOf, type NarrowedField, type Span } from './filter.ts';
 import type { Period } from './period.ts';
 import type { ListedIn, RecordOf, ReferenceOf } from './record.ts';
-import { filterableIn, filterValueOf, narrowingIn, type AnyResource } from './resource.ts';
+import {
+	filterableIn,
+	filterValueOf,
+	narrowingIn,
+	startOrder,
+	type AnyResource
+} from './resource.ts';
 
 export const PageSize = Schema.Literals([5, 25, 50, 100]);
 export type PageSize = typeof PageSize.Type;
@@ -81,6 +87,7 @@ export type Address<R extends AnyResource> = {
 export interface Filtered<R extends AnyResource> {
 	readonly search: string;
 	readonly filters: FiltersOf<R>;
+	readonly lens?: string;
 }
 
 export interface Listing<R extends AnyResource> extends Filtered<R> {
@@ -117,7 +124,7 @@ export const addressFields = <R extends AnyResource>(
 				Schema.optional(Schema.Array(inAddress(filterValueOf(resource, field, 'written'))))
 			])
 		),
-		sort: defaulted(Schema.Literals(orders), orders[0] ?? ''),
+		sort: defaulted(Schema.Literals(orders), startOrder(resource)),
 		page: defaulted(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)), 1),
 		page_size: sizes
 			? defaulted(Schema.Literals(sizes), sizes[0] ?? USUAL_SIZE)
@@ -152,12 +159,13 @@ export const sentAs = <R extends AnyResource>(resource: R, asked: Values) =>
 	) as unknown as Filtered<R>['filters'];
 
 export const listingOf = <R extends AnyResource>(resource: R, address: Address<R>): Listing<R> => {
-	const { search, sorts } = resource;
+	const { search, sorts, lens } = resource;
 	const [by, order] = address.sort.split('.');
 	const known = sorts.find((field) => field === by);
 	return {
 		search: search.length > 0 ? address.search.trim() : '',
 		filters: sentAs(resource, askedIn(resource, address)),
+		...(lens && { lens: lens.lensId }),
 		sort: {
 			by: (known ?? sorts[0]) as SortOf<R>,
 			descending: known !== undefined && order === 'desc'

@@ -7,8 +7,7 @@ import {
 	acceptsNull,
 	actionsOf,
 	availableOn,
-	filterableIn,
-	hiddenIn,
+	fieldsOfWhere,
 	inOrder,
 	inputOutlinesOf,
 	isPeriod,
@@ -17,16 +16,19 @@ import {
 	lengthOf,
 	mayHide,
 	mayRead,
+	mayUse,
 	narrowingIn,
 	ownerOf,
 	partsIn,
 	referredIn,
 	textsOf,
+	whereOf,
 	wordsOf,
 	type AnyResource,
 	type Contains,
 	type Counted,
-	type ForEach
+	type ForEach,
+	type Viewer
 } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
 import { changesWith } from './history-changes.ts';
@@ -40,10 +42,12 @@ import {
 	type Reference
 } from './origin.ts';
 import { oneOf } from './one-of.ts';
+import { listAsked } from './list-asked.ts';
 import { positionOf, print } from './paging.ts';
 import { offeredTo } from './references.ts';
 import { FieldUnseen } from './refusals.ts';
 import {
+	closedWhere,
 	isInSight,
 	lockedFor,
 	rowsFor,
@@ -77,6 +81,7 @@ export type Log<N extends string> = Effect.Effect<
 export interface Filtered {
 	readonly search: string;
 	readonly filters: { readonly [field in string]?: readonly unknown[] };
+	readonly lens?: string;
 }
 
 interface Sorted extends Filtered {
@@ -156,7 +161,6 @@ export const readerOf = <N extends string>(
 			return resource.access;
 		}
 	};
-	const filterable = filterableIn(resource);
 	const tagged = tagsIn(sighted.schema);
 	const isOpen = ({ resource }: Listed, person: Person) =>
 		holds(person as never)(resource().right.record);
@@ -333,18 +337,24 @@ export const readerOf = <N extends string>(
 
 		const select = Effect.fn(function* (
 			person: Person,
-			{ search, filters }: Filtered,
-			sort?: Order,
-			ago = 0
+			{ search, filters, lens }: Filtered,
+			{
+				sort,
+				at,
+				ago = 0
+			}: { readonly sort?: Order; readonly at?: number; readonly ago?: number } = {}
 		) {
 			const asked = Object.entries(filters).flatMap(([field, values]) =>
 				values ? [[field, values] as const] : []
 			);
-			const field =
-				hiddenIn(resource, person, { search, filters, sort }) ??
-				asked.map(([name]) => name).find((name) => !filterable.includes(name));
-			if (field !== undefined) return yield* new FieldUnseen({ field });
-			const now = (yield* Clock.currentTimeMillis) - ago;
+			const now = at ?? (yield* Clock.currentTimeMillis);
+			const viewer = { person, holds: holds(person as never), now };
+			const shown = yield* listAsked(
+				resource,
+				{ search, filters, lens, ...(sort && { sort }) },
+				viewer
+			);
+			const task = shown.lens && whereOf(shown.lens, viewer);
 			const timed: Where[] = [];
 			const held: Array<(typeof asked)[number]> = [];
 			const contains: Record<string, ReadonlyArray<Contains | null>> = {};
@@ -352,14 +362,22 @@ export const readerOf = <N extends string>(
 				const narrowing = narrowingIn(resource, field);
 				if (narrowing === 'text') contains[field] = values as (typeof contains)[string];
 				else if (narrowing !== 'time') held.push([field, values]);
-				else timed.push(oneOf({ [field]: values }, now).where as Where);
+				else timed.push(oneOf({ [field]: values }, now - ago).where as Where);
 			}
 			const given = yield* Effect.forEach(held, ([field, values]) =>
 				holding(person, field, values)
 			);
-			const kept = origin.archives && !filters['archived'] ? [{ archived: false }] : [];
+			const namesArchived =
+				filters['archived'] || (task && fieldsOfWhere(task).includes('archived'));
+			const kept = origin.archives && !namesArchived ? [{ archived: false }] : [];
 			const where: Where = {
-				AND: [rowsFor(sighted, person), ...(kept as readonly Where[]), ...timed, ...given]
+				AND: [
+					rowsFor(sighted, person),
+					...(task ? [closedWhere(task)] : []),
+					...(kept as readonly Where[]),
+					...timed,
+					...given
+				]
 			};
 			const term = termIn(search);
 			if (term === '') return { where, contains };
@@ -380,7 +398,7 @@ export const readerOf = <N extends string>(
 			{ after, take, sort, ...filtered }: Sorted & { readonly after: string | null }
 		) {
 			const { entries, ...cursors } = yield* own.page(
-				yield* select(asker, filtered, sort),
+				yield* select(asker, filtered, { sort }),
 				sort,
 				after,
 				take
@@ -389,16 +407,26 @@ export const readerOf = <N extends string>(
 		});
 
 		const lastPage = Effect.fn(function* (asker: Person, { take, sort, ...filtered }: Sorted) {
-			return yield* own.lastCursor(yield* select(asker, filtered, sort), sort, take);
+			return yield* own.lastCursor(yield* select(asker, filtered, { sort }), sort, take);
 		});
 
 		const after = Effect.fn(function* (
 			asker: Person,
-			{ id, take, ...filtered }: Filtered & { readonly id: string | null; readonly take: number }
+			{
+				id,
+				take,
+				at,
+				...filtered
+			}: Filtered & { readonly id: string | null; readonly take: number; readonly at?: number }
 		) {
 			const from = id === null ? null : print(positionOf(id, id));
 			const { entries } = yield* Effect.catchTag(
-				own.page(yield* select(asker, filtered, BY_ID), BY_ID, from, take),
+				own.page(
+					yield* select(asker, filtered, { sort: BY_ID, ...(at !== undefined && { at }) }),
+					BY_ID,
+					from,
+					take
+				),
 				'CursorRefused',
 				Effect.die
 			);
@@ -449,10 +477,6 @@ export const readerOf = <N extends string>(
 		});
 
 		const count = Effect.fn(function* (asker: Person, filtered: Filtered) {
-			const unread = isOpen(listed, asker)
-				? undefined
-				: hiddenIn(resource, asker, filtered, () => true);
-			if (unread !== undefined) return yield* new FieldUnseen({ field: unread });
 			return yield* own.count(yield* select(asker, filtered));
 		});
 
@@ -467,7 +491,7 @@ export const readerOf = <N extends string>(
 			const asked = filtered.filters[through];
 			const among = asked ? ids.filter((id) => asked.includes(id)) : ids;
 			const filters = { ...filtered.filters, [through]: among };
-			const selection = yield* select(asker, { ...filtered, filters });
+			const selection = yield* select(asker, { ...filtered, filters }, { at: now });
 			return yield* eachOf<AnyRecord>(own, { selection, each, sum, now });
 		});
 
@@ -488,20 +512,20 @@ export const readerOf = <N extends string>(
 			if (hidden) return yield* new FieldUnseen({ field: hidden });
 			const { filters } = filtered;
 			if (each) return yield* tallyForEach(asker, filtered, each, sum);
-			const trend =
-				asked && trendOf(asked, filters[asked.by] ?? [], yield* Clock.currentTimeMillis);
-			const selection = yield* select(asker, filtered);
+			const at = yield* Clock.currentTimeMillis;
+			const trend = asked && trendOf(asked, filters[asked.by] ?? [], at);
+			const selection = yield* select(asker, filtered, { at });
 			const [period, ...others] = Object.values(filtered.filters)
 				.flatMap((values) => values ?? [])
 				.filter(isPeriod);
 			const earlier = (): ReturnType<typeof select> | undefined => {
 				if (!trend)
 					return period && others.length === 0
-						? select(asker, filtered, undefined, lengthOf(period))
+						? select(asker, filtered, { at, ago: lengthOf(period) })
 						: undefined;
 				const { by, before } = trend;
 				return before
-					? select(asker, { ...filtered, filters: { ...filters, [by]: [before] } })
+					? select(asker, { ...filtered, filters: { ...filters, [by]: [before] } }, { at })
 					: undefined;
 			};
 			const { parts, ...counted } = yield* tallyOf<AnyRecord>(own, {
@@ -589,12 +613,19 @@ export const readerOf = <N extends string>(
 			};
 		});
 
-		const mayChoose = (asker: Person, field: string, target: Listed) => {
-			const holdsIt = holds(asker as never);
+		const mayFilterBy = (field: string, viewer: Viewer) =>
+			viewer.holds(resource.right.list) &&
+			(resource.filters.includes(field) ||
+				resource.lenses.some(
+					(lens) => lens.filters.includes(field) && mayUse(resource, lens, viewer)
+				));
+
+		const mayChoose = (viewer: Viewer, field: string, target: Listed) => {
+			const { holds: holdsIt } = viewer;
 			const { fields } = sighted.schema;
 			return (
 				holdsIt(target.resource().right.list) ||
-				(holdsIt(resource.right.list) && resource.filters.includes(field)) ||
+				mayFilterBy(field, viewer) ||
 				actionsOf(resource).some(
 					(action) =>
 						holdsIt(action.right) &&
@@ -615,7 +646,9 @@ export const readerOf = <N extends string>(
 			if (!reference) return yield* tags(asker, field, termIn(search));
 			const { target, table } = reference;
 			const term = termIn(search);
-			if (!mayChoose(asker, field, target)) return { entries: [], complete: term === '' };
+			const now = yield* Clock.currentTimeMillis;
+			const viewer = { person: asker, holds: holds(asker as never), now };
+			if (!mayChoose(viewer, field, target)) return { entries: [], complete: term === '' };
 			const named = isNamed(target, asker);
 			const { entries, next } = yield* Effect.orDie(
 				table.page(

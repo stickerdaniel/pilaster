@@ -36,6 +36,10 @@ test('a later reference instant moves the times and keeps ids, order and relatio
 			...booking,
 			start: booking.start + DAY,
 			end: booking.end + DAY
+		})),
+		repairs: now.repairs.map(({ due, ...repair }) => ({
+			...repair,
+			due: due && new Date(Date.parse(due) + DAY).toISOString().slice(0, 10)
 		}))
 	});
 });

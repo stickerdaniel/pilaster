@@ -123,7 +123,8 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 		readonly filters: View.Children<Msg, never>[number];
 		readonly narrowed: boolean;
 		readonly notice: string;
-		readonly failure?: string | undefined;
+		readonly failure?: View.Children<Msg, never>[number];
+		readonly empty?: View.Children<Msg, never>[number];
 		readonly href: (row: Row) => string;
 		readonly toolbar: View.Children<Msg, never>;
 		readonly actions: false | ((row: Row, index: number) => View.Children<Msg, never>[number]);
@@ -206,7 +207,7 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 		const next = {
 			none: `${sort}.asc`,
 			ascending: `${sort}.desc`,
-			descending: options.defaultSort
+			descending: options.defaultSort === `${sort}.desc` ? `${sort}.asc` : options.defaultSort
 		};
 		return head.attr('aria-sort', direction).children(
 			Button(h, {
@@ -218,7 +219,7 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 		);
 	};
 
-	const message = (text: string, tone: string) =>
+	const message = (text: View.Children<Msg, never>[number], tone: string) =>
 		TableRow(h, { class: 'hover:bg-transparent' })
 			.key('message')
 			.children(
@@ -252,7 +253,12 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 				message(options.failure ?? `Failed to load ${other}. Trying again.`, 'text-destructive')
 			];
 		if (!loaded?.entries.length)
-			return [message(options.narrowed ? 'No results.' : `No ${other}.`, 'text-muted-foreground')];
+			return [
+				message(
+					options.narrowed ? 'No results.' : (options.empty ?? `No ${other}.`),
+					'text-muted-foreground'
+				)
+			];
 		return loaded.entries.map((row, position) => {
 			const isTicked = selecting?.isTicked(row);
 			return TableRow(h, {

@@ -23,6 +23,7 @@ export class ReferenceRefused extends Domain.Rejection('ReferenceRefused', {
 	chosen: Schema.Array(ChosenReference)
 }) {}
 export class FieldUnseen extends Domain.Rejection('FieldUnseen', { field: Schema.String }) {}
+export class LensMissing extends Domain.Rejection('LensMissing', { lens: Schema.String }) {}
 export class RecordHidden extends Domain.Rejection('RecordHidden') {}
 
 export const Touch = Schema.Struct({

@@ -3,6 +3,7 @@ import * as Option from 'effect/Option';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
+import * as Struct from 'effect/Struct';
 import { Command, Component, Head, type Query, Router, Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import {
@@ -25,6 +26,7 @@ import {
 	listingOf,
 	PAGE_SIZES,
 	PageSize,
+	startOrder,
 	titleOfMany,
 	USUAL_SIZE,
 	type ListAddress as Address,
@@ -59,7 +61,8 @@ import {
 	withTrends,
 	type Kit
 } from './kit.ts';
-import { BLOCKED, COLUMNS_POPUP, HEADING, itemOf, linkItemOf, message, noticeOn } from './parts.ts';
+import { emptyLens, listIntro } from './list-intro.ts';
+import { BLOCKED, COLUMNS_POPUP, itemOf, linkItemOf, message, noticeOn } from './parts.ts';
 import { Choice, columnsIn, columnsOf, Kept, pageSizeOf } from './person-store.ts';
 import { rowTrendColumn, rowTrendQueries, type Results } from './row-trends.ts';
 import { partAs, partOf, prefixOf, RouteValue, type AnyRoutes } from './routes.ts';
@@ -149,8 +152,9 @@ interface TableRow extends AnyRow {
 
 export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 	const { resource, queries, noun } = kit;
-	const { resourceName } = resource;
-	const Heading = Html.ref(`${resourceName}Heading`, 'h1');
+	const { resourceName, lens } = resource;
+	const name = lens?.lensId ?? resourceName;
+	const Heading = Html.ref(`${name}Heading`, 'h1');
 	const ColumnsPopup = Component.lazy('Columns', () =>
 		import('./columns.ts').then(({ columnsPopupOf }) => columnsPopupOf(kit))
 	);
@@ -159,7 +163,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 
 	const prefixIn = ({ within }: RowsProps) => (within ? prefixOf(within.list) : '');
 
-	const [columnsKey, pageSizeKey] = [columnsOf(resourceName), pageSizeOf(resourceName)];
+	const [columnsKey, pageSizeKey] = [columnsOf(name), pageSizeOf(name)];
 	const usualSize = ({ kept }: RowsProps) =>
 		PAGE_SIZES.find((size) => size === kept[pageSizeKey]) ?? USUAL_SIZE;
 
@@ -184,8 +188,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 
 	const filteredIn = (props: RowsProps) => {
 		if (!kit.mayOpen(props.person, 'list')) return undefined;
-		const { search, filters } = listingIn(props);
-		return { filtered: { search, filters } };
+		return { filtered: Struct.omit(listingIn(props), ['sort', 'take']) };
 	};
 
 	const referencesIn = (props: RowsProps) => {
@@ -246,13 +249,13 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		withTrends(fieldsFor(person, through), kit.trendsFor(person));
 
 	const trendsIn = ({ person, kept }: RowsProps) => {
-		const columns = columnsIn(kept, resourceName);
+		const columns = columnsIn(kept, name);
 		return kit.trendsFor(person).filter(({ id }) => columns[id] !== false);
 	};
 
 	const shownIn = (props: RowsProps) => {
 		const { person, kept, within } = props;
-		const columns = columnsIn(kept, resourceName);
+		const columns = columnsIn(kept, name);
 		const start = fieldsFor(person, within?.through);
 		const always = alwaysIn(kit, start);
 		const fields = [
@@ -397,7 +400,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		});
 
 	const ListAhead = Html.component({
-		name: `${resourceName}List`,
+		name: `${name}List`,
 		props: ListProps,
 		model: Schema.Null,
 		message: Schema.Never,
@@ -415,7 +418,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 	) as unknown as Record<never, never>;
 
 	const ListPage = Html.component({
-		name: `${resourceName}List`,
+		name: `${name}List`,
 		props: RowsProps,
 		model: Schema.Struct({
 			typing: Schema.NullOr(Schema.String),
@@ -769,7 +772,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 									props: {
 										open: columns,
 										person,
-										kept: columnsIn(h.props.kept, resourceName),
+										kept: columnsIn(h.props.kept, name),
 										shown
 									},
 									onEmit: {
@@ -812,7 +815,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 								),
 								buttons
 							)
-						: h.h1.ref(Heading).class(HEADING).attr('tabindex', '-1').children(kit.title),
+						: listIntro(h, Heading, kit, person),
 					PagedTable(h, {
 						within: within !== undefined,
 						noun,
@@ -824,7 +827,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						pageSizes: within ? PageSize.literals : PAGE_SIZES,
 						search: seen.search.length === 0 ? undefined : (typing ?? address.search),
 						sort: `${sort.by}.${sort.descending ? 'desc' : 'asc'}`,
-						defaultSort: `${seen.sorts[0] ?? 'id'}.asc` as Sort<string>,
+						defaultSort: startOrder(seen) as Sort<string>,
 						total,
 						expectedTotal: countIn(h.queries.expectedTotal),
 						lastCursor: AsyncResult.value(h.queries.lastPage),
@@ -866,9 +869,20 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 							),
 						narrowed: search !== '' || chosen.size > 0,
 						notice: noticeOn('The list', h.queries.page, saved),
+						empty: emptyLens(h, kit),
 						failure:
 							refusal &&
-							(refusal === 'Denied' ? denial : `The server refuses this list of ${noun.other}.`),
+							(refusal === 'Denied'
+								? denial
+								: h.span.children(
+										`The server refuses this list of ${noun.other}. `,
+										Button(h, {
+											variant: 'ghost',
+											size: 'sm',
+											class: 'px-2 text-foreground',
+											onPress: ListMessage.AskedAgain({ resource: resourceName })
+										}).children('Try again')
+									)),
 						href: ({ id }) => kit.recordHref(id),
 						toolbar: within ? [] : buttons,
 						selecting: selecting || undefined,

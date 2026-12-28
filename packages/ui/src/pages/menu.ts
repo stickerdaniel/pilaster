@@ -1,7 +1,7 @@
 import { LayoutDashboardIcon, Table2Icon } from '#repo/components/internal';
 import type { Desk } from './desk.ts';
-import { resourceIn, type Navigation } from './navigation.ts';
-import type { RouteValue } from './routes.ts';
+import type { Navigation } from './navigation.ts';
+import { spotOf, type RouteValue } from './routes.ts';
 
 export const menuOf =
 	(navigation: Navigation, desks: ReadonlyMap<string, Desk>) =>
@@ -11,6 +11,7 @@ export const menuOf =
 			({ entry }) => entry.resource.inMenu && entry.mayOpen(person, 'list')
 		);
 		const open = navigation.ownPageAt(page, person);
+		const spot = spotOf(page);
 		return [
 			...boards.map(({ href }) => ({
 				label: navigation.dashboardTitle(person),
@@ -22,9 +23,16 @@ export const menuOf =
 			...lists.map(({ entry, icon = Table2Icon }) => ({
 				label: entry.title,
 				href: entry.listHref,
-				active: resourceIn(page) === entry.resource.resourceName,
+				active: spot?.resource === entry.resource.resourceName && !spot.lens,
 				icon,
-				group: entry.resource.group ?? ''
+				group: entry.resource.group ?? '',
+				lenses: entry.lenses
+					.filter(({ mayOpen }) => mayOpen(person, 'list'))
+					.map(({ title, listHref, resource }) => ({
+						label: title,
+						href: listHref,
+						active: spot?.lens === resource.lens?.lensId
+					}))
 			})),
 			...navigation.ownPagesFor(person).map((own) => ({
 				label: own.title,

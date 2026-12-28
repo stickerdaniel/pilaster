@@ -43,6 +43,8 @@ const closedWhereUnknown = (where: Where | undefined, isNegated = false): Where 
 	};
 };
 
+export const closedWhere = (where: object) => closedWhereUnknown(where as Where);
+
 export const rowsFor = ({ sees }: AnySighted, person: unknown): Where =>
 	sees ? closedWhereUnknown(sees(person as never) as Where | undefined) : everything;
 

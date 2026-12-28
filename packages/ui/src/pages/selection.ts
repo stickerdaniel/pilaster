@@ -141,7 +141,11 @@ export const isEmptied = (before: Selection, after: Selection) =>
 
 export const manyOf = (
 	selection: Selection,
-	filtered: { readonly search: string; readonly filters: object },
+	{
+		search,
+		filters,
+		lens
+	}: { readonly search: string; readonly filters: object; readonly lens?: string },
 	total: number | undefined,
 	shown: readonly Named[]
 ): Many => {
@@ -150,7 +154,7 @@ export const manyOf = (
 		count: countOf(selection, total),
 		names: (everything ? shown : ticked).slice(0, NAMED).map(({ title }) => title),
 		chosen: (everything
-			? { search: filtered.search, filters: filtered.filters }
+			? { search, filters, ...(lens !== undefined && { lens }) }
 			: { ids: ticked.map(({ id }) => id) }) as Chosen
 	};
 };

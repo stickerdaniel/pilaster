@@ -154,6 +154,16 @@ const Label = Admin.Action('LabelProduct', {
 	given: { id: 'id', text: 'label' }
 });
 
+export const task: {
+	where: (asked: Admin.LensAsked<Someone>) => Domain.Filter<Pick<Product, 'state' | 'price'>>;
+} = { where: () => ({ state: 'draft' }) };
+class MaySort extends RpcMiddleware.Service<MaySort>()('Market/MaySort', { error: NotAllowed }) {}
+class Unsold extends Records.Lens('Unsold', {
+	from: ProductRecord,
+	right: MaySort,
+	where: (asked) => task.where(asked)
+}) {}
+
 class Products extends Records.Resource('Products', {
 	from: ProductRecord,
 	right: { list: MayList, record: MayOpen },
@@ -162,7 +172,8 @@ class Products extends Records.Resource('Products', {
 	filters: ['state', 'locked', 'secret', 'price', 'label'],
 	sorts: ['name'],
 	actions: [Sell, Label],
-	onMany: ['Archive', 'Restore']
+	onMany: ['Archive', 'Restore'],
+	lenses: [Unsold]
 }) {}
 
 const Stall = Schema.Struct({ id: Schema.String, place: Schema.String, open: Schema.Boolean });
@@ -327,6 +338,7 @@ export const openMarket = Effect.fn(function* ({
 		asked: [],
 		askers: []
 	});
+	task.where = () => ({ state: 'draft' });
 	const time = yield* makeTime;
 	const broken = yield* Deferred.make<never>();
 	const listener = Logger.make(({ cause }) => {

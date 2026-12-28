@@ -15,7 +15,15 @@ import { PRODUCT_NAME } from '#repo/core/internal';
 import { layerPostgres } from './postgres.ts';
 import { memoryRuns, type Held } from './run-rows.ts';
 import { RecordStore } from './store.ts';
-import { connectWithout, openMarket, RIGHTS, rule, Sell, serveWithout } from './testing/market.ts';
+import {
+	connectWithout,
+	openMarket,
+	RIGHTS,
+	rule,
+	Sell,
+	serveWithout,
+	task
+} from './testing/market.ts';
 import { startPostgres } from './testing/postgres.ts';
 
 const scope = Scope.makeUnsafe();
@@ -657,6 +665,103 @@ test('a filter over a closed field starts no run, and it ends one whose person l
 		})
 	));
 
+const unsold = { ...everything, lens: 'Unsold' };
+
+test('a run on all of a lens changes its rows that the person sees, and no other', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, as, stock, ended } = yield* openMarket();
+			yield* stock([
+				{ id: at(1) },
+				{ id: at(2), state: 'soldOut' },
+				{ id: at(3), secret: true },
+				{ id: at(4), locked: true },
+				{ id: at(5), locked: true, secret: true }
+			]);
+			const cy = yield* as('cy');
+			yield* cy.PutOnSaleOnMany(chosenBy('seen', unsold));
+			expect(yield* ended('seen', cy)).toMatchObject({
+				done: 1,
+				leftOut: [{ outcome: 'refused', count: 1, records: [{ id: at(4) }] }]
+			});
+			expect(rule.asked).toEqual([at(1), at(4)]);
+			const count = yield* cy.ProductCount(unsold);
+			expect(count).toBe(1);
+			const locked = { ...unsold, filters: { locked: [false] } };
+			expect(yield* told(ada.PutOnSaleOnMany(chosenBy('open', locked)))).toEqual({
+				_tag: 'FieldUnseen',
+				field: 'locked'
+			});
+		})
+	));
+
+test('a run on a lens that the person lacks never begins, and it stops when the lens is lost', () =>
+	run(
+		Effect.gen(function* () {
+			const market = yield* openMarket();
+			const { as, people, stock, ended } = market;
+			yield* stock(some(2));
+			const lacking = { id: 'bo', name: 'bo', role: 'seller', lacks: ['Market/MaySort'] } as const;
+			const holding = { ...lacking, lacks: [] };
+			const bo = yield* as('bo');
+			people.set('bo', lacking);
+			for (const lens of ['Unsold', 'Low'])
+				expect(yield* told(bo.PutOnSaleOnMany(chosenBy('never', { ...unsold, lens })))).toEqual({
+					_tag: 'LensMissing',
+					lens
+				});
+			expect(yield* told(bo.PilasterRunAnswer({ id: 'never' }))).toEqual({
+				_tag: 'PilasterRunMissing'
+			});
+			people.set('bo', holding);
+			yield* blocked(market);
+			yield* bo.PutOnSaleOnMany(chosenBy('second', unsold));
+			people.set('bo', lacking);
+			expect(yield* ended('second', bo)).toMatchObject({
+				stands: { how: 'stopped', reason: { _tag: 'ListGone' } },
+				done: 0,
+				leftOut: []
+			});
+			expect(rule.asked).toEqual([at(1)]);
+		})
+	));
+
+test('a run whose lens has another name since the last release says that its list is gone', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, stock, ended, startedEarlier } = yield* openMarket();
+			yield* stock(some(1));
+			yield* startedEarlier({ id: 'old', chosen: { ...unsold, lens: 'Unsorted' } });
+			expect(yield* ended('old')).toMatchObject({
+				stands: { how: 'stopped', reason: { _tag: 'ListGone' } },
+				done: 0
+			});
+			yield* ada.PutOnSaleOnMany(chosenBy('new', unsold));
+			expect(yield* ended('new')).toMatchObject({ done: 1 });
+		})
+	));
+
+test('a run reads all pages of a lens with the time of its first page', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, stock, ended, time } = yield* openMarket({ pace: { read: 1 } });
+			const HOUR = 3_600_000;
+			const start = time.now();
+			yield* stock(some(40).map(({ id }, index) => ({ id, price: start + (index - 1) * HOUR })));
+			const heard: number[] = [];
+			task.where = ({ now }) => {
+				heard.push(now);
+				Effect.runSync(time.jump('1 hour'));
+				return { price: { lt: now } };
+			};
+			yield* ada.PutOnSaleOnMany(chosenBy('spring', unsold));
+			const { done } = yield* ended('spring');
+			const [, , planned = 0] = heard;
+			expect(done).toBe(Math.ceil((planned - start) / HOUR) + 1);
+			expect(done).toBeLessThan(40);
+		})
+	));
+
 test('only the person who started a run reads and cancels it, with the sight of this moment', () =>
 	run(
 		Effect.gen(function* () {
@@ -747,7 +852,10 @@ test('a start is refused by name for what it cannot take', () =>
 			expect(yield* refusal(chosenBy('a', { ids: many }))).toContain(
 				'An action takes at most 1,000 chosen records, and these are 1,001'
 			);
-			expect(yield* refusal(chosenBy('b', { ...everything, lens: 'Low' }))).toContain('lens');
+			expect(yield* refusal(chosenBy('b', { ...everything, lense: 'Low' }))).toContain('lense');
+			expect(yield* refusal(chosenBy('b', { ...everything, lens: 'Low' }))).toContain(
+				'LensMissing'
+			);
 			expect(yield* refusal(chosenBy('c', { ids: [at(1)], lens: 'Low' }))).toContain('lens');
 			expect(yield* refusal({ ...chosenBy('d'), lens: 'Low' })).toContain('lens');
 			expect(yield* refusal(chosenBy('a/b'))).toContain('no slash');

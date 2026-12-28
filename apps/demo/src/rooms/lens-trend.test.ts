@@ -1,0 +1,103 @@
+import * as Domain from '@alchemy.run/domain';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
+import * as KeyValueStore from 'effect/persistence/KeyValueStore';
+import * as Schema from 'effect/Schema';
+import { HtmlLocator } from 'effect/ui/html/testing';
+import { Locator } from 'effect/ui/testing';
+import { expect, test } from 'vitest';
+import * as Admin from '#repo/core';
+import { fieldTypes } from '#repo/fields';
+import { pagesOf, queriesOf } from '#repo/ui';
+import { holds, MayOpenRooms } from '../acting.ts';
+import { personWith } from '../ChoosePerson.ts';
+import { Records } from '../records.ts';
+import { visit } from '../testing/app.ts';
+import { sourceOf } from '../testing/street.ts';
+
+const right = MayOpenRooms;
+
+class ShelfRecord extends Records.Aggregate('Shelf', {
+	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	right
+}) {}
+class LoanRecord extends Records.Aggregate('Loan', {
+	schema: Schema.Struct({
+		id: Schema.String,
+		shelfId: Schema.String.pipe(Admin.refersTo(() => ShelfRecord.schema)),
+		due: Schema.Int.annotate({ admin: { kind: 'dateTime' } })
+	}),
+	right
+}) {}
+class Loans extends Records.Resource('Loans', {
+	from: LoanRecord,
+	right,
+	title: 'id',
+	filters: ['due']
+}) {}
+class Upstairs extends Records.Lens('Upstairs', { from: ShelfRecord, where: () => ({}) }) {}
+class Shelves extends Records.Resource('Shelves', {
+	from: ShelfRecord,
+	right,
+	title: 'name',
+	lenses: [Upstairs]
+}) {}
+class Due extends Admin.Metric('Due', { of: Loans, title: 'Loans due', period: 'due' }) {}
+class Store extends Domain.Model('Store', Records.all(Shelves, Loans)) {}
+class StoreApi extends Domain.Api('StoreApi', { model: Store }) {}
+class ShelfAdmin extends Admin.Panel('ShelfAdmin', {
+	serves: StoreApi,
+	resources: [Shelves, Loans],
+	cards: [{ inRowsOf: Shelves, through: 'shelfId', metrics: [Due] }]
+}) {}
+
+const absent = { _tag: 'Absent' } as const;
+const onRow = { Edit: absent, Archive: absent, Restore: absent };
+const available = Effect.succeed({ Create: absent });
+const each = [{ id: 'oak', now: 2, steps: [0, 0, 0, 0, 0, 1, 1] }];
+const views = pagesOf(ShelfAdmin, {
+	title: 'Shelves',
+	fieldTypes,
+	sources: Layer.mergeAll(
+		Layer.succeed(queriesOf(Shelves).Source, {
+			...sourceOf('Shelves', [{ id: 'oak', name: 'Oak' }], [], onRow),
+			available
+		}),
+		Layer.succeed(queriesOf(Loans).Source, {
+			...sourceOf('Loans', [{ id: 'l-1', shelfId: 'oak', due: 0 }], [], onRow),
+			available,
+			tally: () => Effect.succeed({ count: 2, before: null, parts: [], each })
+		})
+	),
+	person: personWith,
+	holds,
+	account: ({ name }) => ({ name, detail: '' })
+});
+
+const COLUMN = 'Loans due, last 7 days';
+
+test('a lens has the seven days of a metric in its rows, until a person hides them there', () =>
+	Effect.runPromise(
+		Effect.scoped(
+			Effect.gen(function* () {
+				const store = yield* Effect.provide(KeyValueStore.KeyValueStore, KeyValueStore.layerMemory);
+				yield* store.set('1/columns.Shelves', '{"card Due":false}');
+				const tableAt = Effect.fn(function* (url: string) {
+					const session = yield* visit('', { url, person: '1', views, store });
+					yield* session.answered;
+					return {
+						headers: session.root.all(HtmlLocator.role('columnheader')).map(Locator.textOf),
+						rows: session.rows().join()
+					};
+				});
+				const lens = yield* tableAt('/upstairs');
+				expect(lens.headers).toContain(COLUMN);
+				expect(lens.rows).toContain('2 loans in 7 days');
+				expect((yield* tableAt('/shelves')).headers).not.toContain(COLUMN);
+				yield* store.set('1/columns.Upstairs', '{"card Due":false}');
+				const hidden = yield* tableAt('/upstairs');
+				expect(hidden.headers).not.toContain(COLUMN);
+				expect(hidden.rows).toContain('Oak');
+			})
+		)
+	));

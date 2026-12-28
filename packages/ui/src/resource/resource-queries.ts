@@ -134,13 +134,13 @@ const failureSchema = <R extends Admin.AnyResource, Read extends keyof Reads>(
 };
 
 const filteredFields = (resource: Admin.AnyResource) => ({
+	lens: Schema.optionalKey(Schema.String),
 	search: Schema.String,
 	filters: Schema.Struct(
 		Object.fromEntries(
-			Admin.filterableIn(resource).map((field) => [
-				field,
-				Schema.optional(Schema.Array(Admin.filterValueOf(resource, field)))
-			])
+			[...Admin.filterableIn(resource), ...resource.lenses.flatMap(({ filters }) => filters)].map(
+				(field) => [field, Schema.optional(Schema.Array(Admin.filterValueOf(resource, field)))]
+			)
 		)
 	)
 });
@@ -368,8 +368,9 @@ const buildQueries = <R extends Admin.AnyResource>(
 			});
 		});
 
-	const latestFor = (filters: Readonly<Record<string, readonly unknown[] | undefined>>) =>
-		Object.entries(filters).some(
+	const latestFor = ({ filters, lens }: Pick<Admin.Filtered<R>, 'filters' | 'lens'>) =>
+		lens !== undefined ||
+		Object.entries<readonly unknown[] | undefined>(filters).some(
 			([field, values = []]) => values.some(Admin.isWhen) || field in resource.filterAs
 		)
 			? MINUTE
@@ -423,7 +424,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 								: Effect.die(new Error(`The source of ${name} ignores the filter ${ignored}`));
 						}),
 						Effect.flatMap((read) =>
-							Effect.map(timeOf(read.entries, latestFor(listing.filters)), (time) => ({
+							Effect.map(timeOf(read.entries, latestFor(listing)), (time) => ({
 								...read,
 								...time
 							}))
@@ -432,7 +433,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 				),
 				CountRecords.toLayer(({ filtered }) =>
 					Effect.flatMap(whileSignedIn(source.total(filtered)), (count) =>
-						Effect.map(timeOf([], latestFor(filtered.filters)), (time) => ({ count, ...time }))
+						Effect.map(timeOf([], latestFor(filtered)), (time) => ({ count, ...time }))
 					)
 				),
 				FindLastPage.toLayer(({ listing }) => whileSignedIn(source.lastPage(listing))),
