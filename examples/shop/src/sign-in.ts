@@ -26,6 +26,15 @@ export const OpenSession = HttpRouter.add(
 	)
 );
 
+export const CloseSession = HttpRouter.add(
+	'POST',
+	'/api/sign-out',
+	Effect.map(HttpServerRequest.HttpServerRequest, ({ headers }) => {
+		sessions.delete(headers['session'] ?? '');
+		return HttpServerResponse.empty();
+	})
+);
+
 export const SignedInLive = Layer.succeed(SignedIn, (effect, { headers }) => {
 	const person = PEOPLE.find(({ id }) => id === sessions.get(headers['session'] ?? ''));
 	return person ? Effect.provideService(effect, CurrentPerson, person) : new SessionEnded();

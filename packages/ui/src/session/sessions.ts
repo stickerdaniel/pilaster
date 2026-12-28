@@ -4,6 +4,7 @@ import * as Fiber from 'effect/Fiber';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as KeyValueStore from 'effect/persistence/KeyValueStore';
+import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
 import * as Semaphore from 'effect/Semaphore';
 import * as Stream from 'effect/Stream';
@@ -42,6 +43,7 @@ export interface SessionOptions {
 	readonly ended: Schema.Constraint;
 	readonly home: string;
 	readonly texts?: Partial<SignInTexts>;
+	readonly signOut?: (token: string) => Effect.Effect<unknown, unknown>;
 }
 
 export class Sessions extends Context.Service<
@@ -59,6 +61,7 @@ export class Sessions extends Context.Service<
 		Layer.effect(
 			Sessions,
 			Effect.gen(function* () {
+				const { signOut } = options;
 				const scope = yield* Effect.scope;
 				const router = yield* Router.Router;
 				const store = yield* KeyValueStore.KeyValueStore;
@@ -89,6 +92,16 @@ export class Sessions extends Context.Service<
 					yield* goHome;
 				});
 				const leave = Effect.andThen(keep(null), close);
+				const endOnServer = ({ token }: Session) =>
+					signOut
+						? Effect.suspend(() => signOut(token)).pipe(
+								Effect.retry({ times: 2, schedule: Schedule.spaced('1 second') }),
+								Effect.catchCause((cause) =>
+									Effect.logWarning('The server did not end the session', cause)
+								),
+								Effect.forkIn(scope)
+							)
+						: Effect.void;
 				const follow = Effect.gen(function* () {
 					const stored = yield* store.get(STORED);
 					if (stored === known) return;
@@ -119,7 +132,9 @@ export class Sessions extends Context.Service<
 							Effect.gen(function* () {
 								yield* follow;
 								const { session } = yield* SubscriptionRef.get(state);
-								if (session?.person === person) yield* leave;
+								if (session?.person !== person) return;
+								yield* endOnServer(session);
+								yield* leave;
 							})
 						),
 					followStore: toTheEnd(follow)

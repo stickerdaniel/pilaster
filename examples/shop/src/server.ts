@@ -7,7 +7,7 @@ import * as HttpRouter from 'effect/http/HttpRouter';
 import * as Layer from 'effect/Layer';
 import { RecordStore } from 'pilaster/domain';
 import { resources, Shop, ShopApi } from './shop.ts';
-import { OpenSession, SignedInLive } from './sign-in.ts';
+import { CloseSession, OpenSession, SignedInLive } from './sign-in.ts';
 
 const ShopLive = resources.guards.pipe(
 	Layer.provideMerge(Shop.layer(resources.layer)),
@@ -17,7 +17,7 @@ const ShopLive = resources.guards.pipe(
 
 const Api = Layer.unwrap(Effect.map(ShopApi, ({ fetch }) => HttpRouter.add('*', '/api/*', fetch)));
 
-HttpRouter.serve(Layer.merge(OpenSession, Api)).pipe(
+HttpRouter.serve(Layer.mergeAll(OpenSession, CloseSession, Api)).pipe(
 	Layer.provide(ShopLive),
 	Layer.provide(
 		NodeHttpServer.layer(createServer, {

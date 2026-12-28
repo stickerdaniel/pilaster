@@ -36,7 +36,7 @@ const freePort = async () => {
 	return port;
 };
 
-test('a project of its own installs the package, checks its types and those of the docs, builds and saves a record', async ({
+test('a project of its own installs the package, checks its types and those of the docs, builds, saves a record and signs out', async ({
 	page
 }) => {
 	test.slow();
@@ -116,8 +116,16 @@ test('a project of its own installs the package, checks its types and those of t
 		await page.getByRole('option', { name: 'On sale' }).click();
 		await form.getByRole('textbox', { name: 'About' }).pressSequentially('Blue, with a white rim');
 		await form.getByRole('button', { name: 'Create product' }).click();
+		const read = page.waitForRequest((request) => !!request.postData()?.includes('session'));
 		await page.getByRole('link', { name: 'Enamel mug' }).click();
 		await expect(form.getByText('Blue, with a white rim')).toBeVisible();
+		const request = await read;
+		const again = () => page.request.fetch(request).then((answer) => answer.text());
+		expect(await again()).not.toContain('SessionEnded');
+		await page.route('**/api/sign-out', (route) => route.fulfill({ status: 502 }), { times: 1 });
+		await page.getByRole('link', { name: 'Sign out' }).click();
+		await expect(signIn).toBeVisible();
+		await expect.poll(again).toContain('SessionEnded');
 	} finally {
 		for (const process of started) process.kill();
 		await rm(folder, { recursive: true, force: true });

@@ -155,6 +155,8 @@ The database keeps the `id` of the person. A run on many records keeps its filte
 
 The browser keeps the token of a session in its local storage until the person signs out. A script on your page can read it there. Let the server end each session after a time, and answer a request with an old token with the error in `ended` of `mountAdmin`. The person signs in again over the open page.
 
+`signOut` of `mountAdmin` gets the token when a person signs out. End the session on your server there, as in [Getting started](getting-started.md#open-it-in-the-browser). Without it, the server goes on accepting the token, and somebody who copied it stays signed in.
+
 ## What to watch
 
 - Write no check that compares a hidden field with one that the person may edit. The refusal tells whether their value is above or below the hidden one, so a few tries find it.

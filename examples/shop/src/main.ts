@@ -43,8 +43,14 @@ const signIn = emailSignIn(({ email, password }) =>
 	)
 );
 
+const signOut = (session: string) =>
+	HttpClient.post(`${API}/sign-out`, { headers: { session } }).pipe(
+		Effect.flatMap(HttpClientResponse.filterStatusOk)
+	);
+
 mountAdmin(pages, {
 	root: document.getElementById('app') ?? document.body,
 	signIn,
+	signOut,
 	ended: SessionEnded
 }).pipe(Layer.launch, Effect.runFork);
