@@ -8,12 +8,10 @@ interface Key {
 	readonly shiftKey: boolean;
 }
 
-export interface Ahead {
+interface Ahead {
 	readonly text: string;
 	readonly to: To | null;
 }
-
-export const NOTHING_AHEAD: Ahead = { text: '', to: null };
 
 const TAKES_TEXT = 'input, textarea, select, [contenteditable]';
 const TAKES_ENTER = 'button, a, [role=dialog]';
