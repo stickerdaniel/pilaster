@@ -288,6 +288,29 @@ test('the card of a booking that another person moves away closes, and the keys 
 	await expect(region(page)).toBeFocused();
 });
 
+test('the focus goes from an open card to the heading when the server refuses the calendar', async ({
+	page,
+	start: serve
+}) => {
+	const demo = await serve(drawnWeek);
+	await start(page, demo);
+	await block(page, /^Laser cutting/).click();
+	await expect(card(page, 'Laser cutting').locator(':focus')).toHaveCount(1);
+	const porter = drawnWeek.persons.find(({ role }) => role === 'porter')?.id;
+	await page.route(`${demo.url}/api/`, (route) =>
+		route.continue({
+			postData: route
+				.request()
+				.postData()
+				?.replace(/"1:[^"]+"/, `"${porter}:now"`)
+		})
+	);
+	await returnToTab(page);
+	await expect(page.getByText('You do not have the right to see bookings.')).toBeVisible();
+	await expect(page.locator('[data-slot=calendar-entry], [role=dialog]')).toHaveCount(0);
+	await expect(heading(page)).toBeFocused();
+});
+
 test('a day with more than it can show opens from the month', async ({ page, start: serve }) => {
 	await start(page, await serve(drawnWeek), `${CALENDAR}?view=month&day=2026-12-28`);
 	await expect(block(page, /^Stocktaking, Workshop/)).toHaveCount(1);

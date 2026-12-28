@@ -21,7 +21,8 @@ import {
 	type MonthWeek
 } from '#repo/components/internal';
 import { pluralOf, type Calendar } from '#repo/core/internal';
-import { changesAfter } from '../action/changes.ts';
+import { changesAfter, readAt } from '../action/changes.ts';
+import { refusalIn } from '../resource/resource-queries.ts';
 import type { AskedWeek } from '../resource/week.ts';
 import { roomsOf, type OfferedRoom, type Room } from './calendar-rooms.ts';
 import { isTicked, NO_ROOM, type CalendarState, type Ticks } from './calendar-state.ts';
@@ -65,9 +66,11 @@ export const narrowedTo = (
 		: null;
 };
 
-const answerOf = (weeks: Weeks, asked: AskedWeek) =>
+const answerOf = (weeks: Weeks, asked: AskedWeek, refusedAt: number) =>
 	Option.flatMap(weeks.get(asked), ({ result }) =>
-		Option.map(AsyncResult.value(result), (answer) => ({ ...answer, result }))
+		refusalIn(result) || readAt(result) <= refusedAt
+			? Option.none()
+			: Option.map(AsyncResult.value(result), (answer) => ({ ...answer, result }))
 	);
 
 interface Spot {
@@ -142,27 +145,29 @@ export const calendarEntriesOf = (kit: Kit, calendar: Calendar) => {
 			narrowed,
 			beside: asked,
 			isWhole,
-			saved
+			saved,
+			refusedAt
 		}: {
 			readonly weeks: Weeks;
 			readonly narrowed: Weeks;
 			readonly beside: AskedWeek['beside'];
 			readonly isWhole: boolean;
 			readonly saved: readonly SavedChange[];
+			readonly refusedAt: number;
 		}
 	) => {
 		const rows = new Map<string, AnyRow>();
 		const cut = new Set<string>();
 		let isRead = true;
 		for (const monday of mondays) {
-			const whole = answerOf(weeks, weekAt(monday));
+			const whole = answerOf(weeks, weekAt(monday), refusedAt);
 			if (Option.isNone(whole)) {
 				isRead = false;
 				continue;
 			}
 			const part =
 				whole.value.more && asked
-					? answerOf(narrowed, weekAt(monday, asked))
+					? answerOf(narrowed, weekAt(monday, asked), refusedAt)
 					: Option.none<Week & { readonly result: WeekResult }>();
 			if (whole.value.more && !(isWhole && Option.exists(part, ({ more }) => !more)))
 				cut.add(monday);

@@ -128,7 +128,8 @@ const CalendarModel = Schema.Struct({
 	aside: Schema.Boolean,
 	text: Schema.String,
 	word: Schema.String,
-	named: Schema.Array(Named)
+	named: Schema.Array(Named),
+	refusedAt: Schema.Number
 });
 type CalendarModel = typeof CalendarModel.Type;
 
@@ -156,6 +157,7 @@ const CalendarMessage = UiSchema.TaggedEnum({
 	PressedArrow: { key: Schema.String },
 	ClosedCard: { id: Schema.String },
 	LostEntry: {},
+	WasRefused: { at: Schema.Number },
 	PickedAction: { action: Schema.String },
 	Landed: {}
 });
@@ -198,6 +200,10 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 	const key = keptKey(resourceName);
 	const asideTitle = beside === undefined ? 'Month' : `Month and ${rooms.other}`;
 
+	const RereadWeeks = Command.make('RereadWeeks', {}, () =>
+		Effect.as(ReadWeek.invalidate(), Component.noop)
+	);
+
 	const isOpen = ({ person }: CalendarProps) => kit.calendarFor(person) !== undefined;
 
 	const seenIn = ({ route, kept }: CalendarProps, { now, width }: CalendarModel) => {
@@ -230,7 +236,8 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 			narrowed: queries.weeks,
 			beside: null,
 			isWhole: false,
-			saved: []
+			saved: [],
+			refusedAt: model.refusedAt
 		});
 		if (read.cut.size === 0) return { mondays: [], beside: null };
 		const offered = offeredIn(queries.offered);
@@ -253,7 +260,8 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 			narrowed: queries.narrowed,
 			beside: askedIn(props, model, queries).beside,
 			isWhole: ticks.only,
-			saved: props.saved
+			saved: props.saved,
+			refusedAt: model.refusedAt
 		});
 		const isReady =
 			beside === undefined || !isOpen(props) || !AsyncResult.isInitial(queries.offered);
@@ -280,6 +288,11 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 		);
 		return { ...seen, offered, rows, cut, isRead: isRead && isReady, all, byId, ticked, drawn };
 	};
+
+	const resultsIn = (weeks: Weeks, mondays: readonly string[]) =>
+		mondays.flatMap((monday) =>
+			Option.toArray(Option.map(weeks.get(weekAt(monday)), ({ result }) => result))
+		);
 
 	const routeAt = (props: CalendarProps, state: CalendarState): RouteValue => ({
 		...props.route,
@@ -339,7 +352,8 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 					aside: false,
 					text: '',
 					word: '',
-					named: []
+					named: [],
+					refusedAt: 0
 				};
 			},
 			onPropsChange: ({ landings }, previous) =>
@@ -412,6 +426,11 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 					},
 					ClosedCard: ({ id }) => (model.opened?.id === id ? { ...model, opened: null } : model),
 					LostEntry: () => $.set({ ...model, opened: null }).run(toGrid()),
+					WasRefused: ({ at }) =>
+						$.set({ ...model, opened: null, refusedAt: at }).run(
+							RereadWeeks.make({}),
+							FocusIfLost.make({ ref: Heading }).pipe(Command.asNoop)
+						),
 					PickedAction: ({ action }) => {
 						const row = model.opened && shown().rows.get(model.opened.id);
 						if (!row) return model;
@@ -437,7 +456,8 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 				if (!isOpen(props)) return [];
 				const { now, opened, text, word, aside } = model;
 				const { route, kept, letters, busy } = props;
-				const { state } = seenIn(props, model);
+				const { state, mondays } = seenIn(props, model);
+				const isRefused = resultsIn(queries.weeks, mondays).some(refusalIn);
 				const isWaiting = text.trim() !== word;
 				const { isRead, drawn } = opened
 					? shownIn(props, model, queries)
@@ -485,6 +505,10 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 						),
 					isLost &&
 						Subscription.make('lost', opened.id, () => Stream.succeed(CalendarMessage.LostEntry())),
+					isRefused &&
+						Subscription.make('refused', null, () =>
+							Stream.fromEffect(Effect.sync(() => CalendarMessage.WasRefused({ at: Date.now() })))
+						),
 					letters &&
 						!busy &&
 						!aside &&
@@ -497,9 +521,7 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 				const { now, width, focused, opened, aside, text, word } = model;
 				const shown = shownIn(h.props, model, h.queries);
 				const { state, phone, view, mondays, drawn, all, ticked, byId, rows, cut } = shown;
-				const results = mondays.flatMap((monday) =>
-					Option.toArray(Option.map(h.queries.weeks.get(weekAt(monday)), ({ result }) => result))
-				);
+				const results = resultsIn(h.queries.weeks, mondays);
 				const [refused] = results.flatMap((result) => refusalIn(result) ?? []);
 				if (refused === 'Denied')
 					return message(
@@ -732,7 +754,9 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 							.class('sr-only')
 							.attr('role', 'status')
 							.children(
-								shown.isRead ? `${spoken}, ${counted(drawnIds.length)}` : `Loading ${noun.other}...`
+								shown.isRead
+									? `${spoken}, ${counted(drawnIds.length)}`
+									: failure || `Loading ${noun.other}...`
 							),
 						phone
 							? h.div

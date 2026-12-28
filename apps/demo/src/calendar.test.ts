@@ -1,4 +1,5 @@
 import * as Effect from 'effect/Effect';
+import * as Latch from 'effect/Latch';
 import * as KeyValueStore from 'effect/persistence/KeyValueStore';
 import type * as Scope from 'effect/Scope';
 import { HtmlLocator } from 'effect/ui/html/testing';
@@ -77,6 +78,8 @@ const ticks = (session: Session) => {
 const heading = (session: Session) =>
 	session.root.all(HtmlLocator.role('heading', { level: 1 })).map(Locator.textOf);
 const address = (session: Session) => session.history.current().url;
+const notes = (session: Session) =>
+	session.root.all(HtmlLocator.role('status')).map(Locator.textOf);
 
 const morning = { start: at(2, 9), end: at(2, 10) };
 
@@ -197,6 +200,114 @@ describe('what a person has no right to', () => {
 				const session = yield* open(WEEK, 'member');
 				expect(ticks(session)).toEqual(['a x', 'b x', 'No bay x']);
 				expect(entries(session)).toHaveLength(3);
+			})
+		));
+});
+
+describe('a person who loses their right while the calendar is open', () => {
+	const REFUSED = 'The server refuses the shifts of these days.';
+	const openRuled = Effect.gen(function* () {
+		const yard = yield* yardWith(
+			[
+				{ id: 'Morning', ...morning },
+				{ id: 'Next', start: at(9, 9), end: at(9, 10) },
+				{ id: 'Later', start: at(16, 9), end: at(16, 10) }
+			],
+			{ rules: { shift: { start: forReception } } }
+		);
+		const session = yield* yard.open(WEEK);
+		const step = (name: 'Next week' | 'Previous week') =>
+			Effect.andThen(session.click(button(name)), session.settled);
+		return { ...yard, session, step };
+	});
+	const refusedNow = Effect.fn(function* ({ rank, session }: Effect.Success<typeof openRuled>) {
+		yield* rank('office', 'reception');
+		yield* session.wait('1 minute');
+		yield* session.answered;
+	});
+
+	test('no entry stays, no card and no week that was read before', () =>
+		run(
+			Effect.gen(function* () {
+				const yard = yield* openRuled;
+				const { session, step, line } = yard;
+				for (const name of ['Next week', 'Next week', 'Previous week', 'Previous week'] as const) {
+					yield* step(name);
+					yield* session.answered;
+					expect(entries(session)).toHaveLength(1);
+				}
+				yield* session.click(ENTRY);
+				yield* session.settled;
+				yield* session.expect(HtmlLocator.role('dialog', { name: 'Morning' })).toExist();
+				yield* refusedNow(yard);
+				expect(entries(session)).toEqual([]);
+				expect(notes(session)).toEqual([REFUSED, REFUSED]);
+				yield* session.expect(HtmlLocator.role('dialog')).toBeAbsent();
+				yield* Latch.close(line);
+				yield* step('Next week');
+				expect(entries(session)).toEqual([]);
+				expect(notes(session)).toEqual([REFUSED, REFUSED]);
+				yield* step('Next week');
+				expect(entries(session)).toEqual([]);
+				expect(notes(session)).toEqual(['Loading shifts...']);
+				yield* Latch.open(line);
+				yield* session.answered;
+				expect(notes(session)).toEqual([REFUSED, REFUSED]);
+			})
+		));
+
+	test('after the refusal of one week the week before it is refused at once', () =>
+		run(
+			Effect.gen(function* () {
+				const { session, step, rank, line } = yield* openRuled;
+				yield* rank('office', 'reception');
+				yield* step('Next week');
+				yield* session.answered;
+				expect(entries(session)).toHaveLength(1);
+				yield* step('Next week');
+				yield* session.answered;
+				expect(notes(session)).toEqual([REFUSED, REFUSED]);
+				yield* Latch.close(line);
+				yield* step('Previous week');
+				expect(entries(session)).toEqual([]);
+				expect(notes(session)).toEqual([REFUSED, REFUSED]);
+				yield* Latch.open(line);
+			})
+		));
+
+	test('no entry shows while the calendar opens again', () =>
+		run(
+			Effect.gen(function* () {
+				const yard = yield* openRuled;
+				const { session } = yard;
+				yield* refusedNow(yard);
+				yield* session.follow('/shifts');
+				yield* session.answered;
+				const before = session.root.frames().length;
+				yield* session.follow(WEEK);
+				yield* session.answered;
+				const frames = session.root.frames();
+				expect(frames.slice(0, before).join()).toContain('Morning9 – 10am');
+				expect(frames.slice(before).join()).not.toContain('Morning9 – 10am');
+				expect(notes(session)).toEqual([REFUSED, REFUSED]);
+			})
+		));
+
+	test('the entries are back with the right, and the card stays closed', () =>
+		run(
+			Effect.gen(function* () {
+				const yard = yield* openRuled;
+				const { session, rank } = yard;
+				yield* session.click(ENTRY);
+				yield* session.settled;
+				yield* refusedNow(yard);
+				yield* rank('office', 'office');
+				yield* session.setVisible(false);
+				yield* session.setVisible(true);
+				yield* session.answered;
+				expect(entries(session)).toHaveLength(1);
+				expect(notes(session)).toEqual(['Week of Monday, January 4, 1 shift']);
+				yield* session.expect(HtmlLocator.role('dialog')).toBeAbsent();
 			})
 		));
 });
@@ -396,7 +507,7 @@ describe('the bookings of the demo', () => {
 		});
 		const session = yield* visit(demo.url, { ...options, url });
 		yield* session.answered;
-		return session;
+		return { ...session, cut: demo.cut };
 	});
 	const many = (count: number, monday = 0, days = 7) =>
 		Array.from({ length: count }, (_, index) => {
@@ -404,8 +515,6 @@ describe('the bookings of the demo', () => {
 			return { id: `${monday}-${index}`, start, end: start + 3_600_000 };
 		});
 
-	const notes = (session: Session) =>
-		session.root.all(HtmlLocator.role('status')).map(Locator.textOf);
 	const TOO_MANY =
 		'Too many bookings for this week, so some are missing. Choose fewer rooms to see each of them.';
 
@@ -477,6 +586,22 @@ describe('the bookings of the demo', () => {
 				yield* session.click(button('Next week'));
 				yield* session.settled;
 				expect(entries(session)).toHaveLength(5);
+			})
+		));
+
+	test('without a connection the entries stay, and the page says that they may be old', () =>
+		run(
+			Effect.gen(function* () {
+				const session = yield* openDemo([...many(3), ...many(4, 7)]);
+				yield* session.cut;
+				yield* session.wait('1 minute');
+				yield* session.progressed;
+				const old = 'The calendar may not be up to date. Trying again.';
+				expect(entries(session)).toHaveLength(3);
+				expect(notes(session)).toEqual(['Week of Monday, January 4, 3 bookings', old]);
+				yield* session.click(button('Next week'));
+				yield* session.settled;
+				expect(entries(session)).toHaveLength(4);
 			})
 		));
 

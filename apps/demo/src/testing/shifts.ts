@@ -1,5 +1,6 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
+import * as Latch from 'effect/Latch';
 import * as Layer from 'effect/Layer';
 import * as References from 'effect/References';
 import * as Schema from 'effect/Schema';
@@ -127,9 +128,13 @@ export const openShifts = Effect.gen(function* () {
 		Effect.provideService(References.MinimumLogLevel, 'Warn')
 	);
 	const { persons } = yield* Effect.provide(Tables, services);
-	yield* persons.write(
-		Object.values(PEOPLE).map((row) => ({ id: row.id, row, stream: 'script', seq: 1 }))
-	);
+	let seq = 0;
+	const rank = Effect.fn(function* (role: Role, now: Role) {
+		const row = { ...PEOPLE[role], role: PEOPLE[now].role };
+		yield* persons.write([{ id: row.id, row, stream: 'script', seq: (seq += 1) }]);
+	});
+	yield* Effect.forEach(Object.keys(PEOPLE) as readonly Role[], (role) => rank(role, role));
+	const line = yield* Latch.make(true);
 	const inProcess = YardApi.layerClientInProcess.pipe(
 		Layer.provide(Layer.succeedContext(services))
 	);
@@ -142,7 +147,9 @@ export const openShifts = Effect.gen(function* () {
 	const sourcesFor = (role: Role) =>
 		sources.pipe(Layer.provide(inProcess.pipe(Layer.provide(as(role)))));
 	const asCaller = Layer.unwrap(
-		Effect.map(Caller, ({ token }) => inProcess.pipe(Layer.provide(carry(token))))
+		Effect.map(Caller, ({ token }) =>
+			inProcess.pipe(Layer.provide(carry(Effect.andThen(Latch.await(line), token))))
+		)
 	);
 	const views = pagesOf(YardAdmin, {
 		title: 'Yard',
@@ -161,5 +168,5 @@ export const openShifts = Effect.gen(function* () {
 		yield* session.answered;
 		return session;
 	});
-	return { client, sourcesFor, open };
+	return { client, sourcesFor, open, rank, line };
 });
