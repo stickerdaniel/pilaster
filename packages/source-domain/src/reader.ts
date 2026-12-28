@@ -286,22 +286,29 @@ export const readerOf = <N extends string>(
 					return found === undefined ? [] : [[id, found.name] as const];
 				});
 			const lists = references.filter(({ isList }) => isList);
+			const idsWhere = (
+				record: AnyRecord,
+				withheld: readonly string[],
+				isMeant: (found: Effect.Success<ReturnType<typeof namesIn>>, id: string) => boolean
+			) =>
+				Object.fromEntries(
+					references.flatMap((reference) => {
+						const { field, input } = reference;
+						const found = names.get(field);
+						const ids =
+							found && !withheld.includes(input)
+								? heldIn(record, reference).filter((id) => isMeant(found, id))
+								: [];
+						return ids.length > 0 ? [[field, ids] as const] : [];
+					})
+				);
 			return {
 				entriesOf,
 				nameOf: (field: string, id: unknown) => names.get(field)?.names.get(String(id))?.name,
 				archivedIn: (record: AnyRecord, withheld: readonly string[]) =>
-					Object.fromEntries(
-						references.flatMap((reference) => {
-							const { field, input } = reference;
-							const ids = withheld.includes(input)
-								? []
-								: heldIn(record, reference).filter(
-										(id) => names.get(field)?.names.get(id)?.isArchived
-									);
-							return ids.length > 0 ? [[field, ids] as const] : [];
-						})
-					),
-				deletedFrom: (field: string) => names.get(field)?.deleted ?? [],
+					idsWhere(record, withheld, ({ names }, id) => names.get(id)?.isArchived === true),
+				deletedAt: (record: AnyRecord, withheld: readonly string[]) =>
+					idsWhere(record, withheld, ({ deleted }, id) => deleted.includes(id)),
 				seen: (record: AnyRecord): AnyRecord => ({
 					...record,
 					...Object.fromEntries(
@@ -323,22 +330,20 @@ export const readerOf = <N extends string>(
 		const labelsFor = (record: AnyRecord, withheld: readonly string[], names: Names) => {
 			const labels = new Map<string, string>();
 			const within = new Map<string, Array<readonly [string, string]>>();
-			const deleted = new Set<string>();
 			for (const reference of references) {
 				const { input, inner, isList } = reference;
 				const entries = withheld.includes(input) ? [] : names.entriesOf(record, reference);
 				const [first] = entries;
 				if (!first) continue;
-				const gone = names.deletedFrom(reference.field);
-				for (const [id] of entries) if (gone.includes(id)) deleted.add(id);
 				const label = isList || inner !== undefined ? labelOfList(entries) : first[1];
 				if (inner === undefined) labels.set(input, label);
 				else within.set(input, [...(within.get(input) ?? []), [inner, label]]);
 			}
 			for (const [input, each] of within) labels.set(input, labelOfList(each));
+			const deleted = names.deletedAt(record, withheld);
 			return {
 				labels: Object.fromEntries(labels),
-				...(deleted.size > 0 && { deleted: [...deleted] })
+				...(Object.keys(deleted).length > 0 && { deleted })
 			};
 		};
 

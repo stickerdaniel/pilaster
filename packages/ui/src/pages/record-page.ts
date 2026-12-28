@@ -181,9 +181,7 @@ export const recordPageOf = (kit: Kit) => {
 			readonly unfolded: readonly string[];
 		}
 	) => {
-		const { record, labels, deleted = [] } = found;
-		const hrefOf = (of: unknown, id: unknown) =>
-			deleted.includes(String(id)) ? undefined : kit.hrefOf(of, id, person);
+		const { record, labels, deleted } = found;
 		const values = valuesIn(found);
 		const { id: name, title, items, section } = group;
 		const isFolding = section !== undefined && !isInUse(section, values);
@@ -204,6 +202,8 @@ export const recordPageOf = (kit: Kit) => {
 							const { id, relation } = field;
 							const [value, label] = [values[id], labelsOf({ labels })[id]];
 							const own = kit.cells[id];
+							const hrefOf = (held: unknown, of: unknown = relation, at = id) =>
+								deleted?.[at]?.includes(String(held)) ? undefined : kit.hrefOf(of, held, person);
 							const isArchived = (held: string, at = id) =>
 								found.archivedReferences?.[at]?.includes(held) === true;
 							const drawn = own
@@ -212,10 +212,10 @@ export const recordPageOf = (kit: Kit) => {
 										value: value as never,
 										label,
 										now,
-										hrefOf: (id, of = relation) => hrefOf(of, id),
+										hrefOf,
 										isArchived
 									});
-							const href = relation && hrefOf(relation, value);
+							const href = relation && hrefOf(value);
 							const named = href ? h.a.class(LINK).attr('href', href).children(drawn) : drawn;
 							const isMarked = relation && typeof value === 'string' && isArchived(value);
 							return fieldRow(

@@ -152,7 +152,7 @@ const rowFields = (resource: Admin.AnyResource) => {
 		withheld: Schema.optional(Schema.Array(Schema.String)),
 		locked: Schema.optional(Schema.Array(Schema.String)),
 		labels: Schema.Record(Schema.String, Schema.String),
-		deleted: Schema.optionalKey(Schema.Array(Schema.String)),
+		deleted: Schema.optionalKey(Schema.Record(Schema.String, Schema.Array(Schema.String))),
 		available: Admin.AvailableIn(actions)
 	};
 };

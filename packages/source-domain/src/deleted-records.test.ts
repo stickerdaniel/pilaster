@@ -66,14 +66,23 @@ test('who opens a deleted record reads what their rights and the rule of the rec
 
 			const toAda = yield* opened('ada');
 			expect(toAda.found).toMatchObject({ ...seen, deletion: { at: expect.any(Number) } });
-			expect(toAda.named).toMatchObject({ labels: deleted, deleted: ['mug'] });
+			expect(toAda.named).toMatchObject({
+				labels: deleted,
+				deleted: { customerId: ['mug'], 'lines.customerId': ['mug'] }
+			});
 			const toKim = yield* opened('kim');
 			expect(toKim.found).toMatchObject({ ...seen, deletion: { at: expect.any(Number) } });
-			expect(toKim.named).toMatchObject({ labels: deleted, deleted: ['mug'] });
+			expect(toKim.named).toMatchObject({
+				labels: deleted,
+				deleted: { customerId: ['mug'], 'lines.customerId': ['mug'] }
+			});
 			const toBo = yield* opened('bo');
 			expect(toBo.found).toMatchObject(seen);
 			expect(toBo.found).not.toHaveProperty('deletion');
-			expect(toBo.named).toMatchObject({ labels: deleted, deleted: ['mug'] });
+			expect(toBo.named).toMatchObject({
+				labels: deleted,
+				deleted: { customerId: ['mug'], 'lines.customerId': ['mug'] }
+			});
 			const toMax = yield* opened('max');
 			expect(toMax.found).toBeNull();
 			expect(toMax.named?.labels).not.toHaveProperty('customerId');
@@ -153,7 +162,11 @@ test('an order that names deleted records comes back, and one with an archived c
 			expect(found?.labels.customerId).toBe('Deleted');
 			expect(JSON.parse(found?.labels.tagIds ?? '')).toEqual({ red: 'Deleted', old: 'Old' });
 			expect(JSON.stringify(found?.labels.lines)).toContain('Deleted');
-			expect(new Set(found?.deleted)).toEqual(new Set(['mug', 'red']));
+			expect(found?.deleted).toEqual({
+				customerId: ['mug'],
+				tagIds: ['red'],
+				'lines.customerId': ['mug']
+			});
 			const { entries } = yield* ada.OrderPage(LISTING, { atLeast });
 			expect(entries).toMatchObject([{ labels: { customerId: 'Deleted' } }]);
 		})

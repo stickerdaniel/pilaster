@@ -19,7 +19,7 @@ export interface Row<R extends AnyResource> {
 	readonly withheld?: ReadonlyArray<FieldOf<R['schema']>>;
 	readonly locked?: ReadonlyArray<FieldOf<R['schema']>>;
 	readonly labels: { readonly [Field in FieldOf<R['schema']>]?: string };
-	readonly deleted?: readonly string[];
+	readonly deleted?: { readonly [field in string]?: readonly string[] };
 	readonly available: AvailableOn<R>;
 }
 

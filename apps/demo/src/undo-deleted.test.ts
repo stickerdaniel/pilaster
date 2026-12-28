@@ -13,6 +13,7 @@ test.each(['/trucks/van', '/trucks'])(
 			yield* client.CreateTruck({
 				id: 'van',
 				name: 'Van',
+				driverId: null,
 				crateId: null,
 				spareIds: [],
 				loads: []

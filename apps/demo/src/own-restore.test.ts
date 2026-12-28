@@ -48,6 +48,7 @@ test.each([
 		yield* client.CreateTruck({
 			id: 'van',
 			name: 'Van',
+			driverId: null,
 			crateId: 'oak',
 			spareIds: ['pine', 'elm'],
 			loads: [
