@@ -67,6 +67,7 @@ class Overdue extends Records.Lens('Overdue', {
 class Mine extends Records.Lens('Mine', {
 	from,
 	where: ({ person }) => ({ holder: person.name }),
+	sort: { by: 'holder' },
 	right: MaySeeShelves
 }) {}
 class Dear extends Records.Lens('Dear', { from, where: () => ({ fee: { gt: 10 } }) }) {}
@@ -252,6 +253,20 @@ test('each query refuses a lens in the same words, whether it is unknown or clos
 		})
 	));
 
+test('a person whose lens is absent sorts the whole list by its field when they may see this field', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, gil, pia } = yield* stocked('memory');
+			const by = (field: string) => ({ sort: { by: field, descending: true } as never });
+			expect(yield* itemsIn(pia, undefined, by('holder'))).toEqual(['cap', 'gem', 'awl', 'bow']);
+			expect(yield* itemsIn(ada, undefined, by('fee'))).toHaveLength(6);
+			expect(yield* Effect.flip(itemsIn(gil, undefined, by('fee')))).toMatchObject({
+				_tag: 'FieldUnseen',
+				field: 'fee'
+			});
+		})
+	));
+
 test('a filter that a lens lacks is refused by its name, and so is the word on a resource without lenses', () =>
 	run(
 		Effect.gen(function* () {
@@ -333,18 +348,29 @@ test('a list that gets a lens keeps its table and its rows', () =>
 		})
 	));
 
+type SomeLens = NonNullable<Parameters<typeof Records.Resource>[1]['lenses']>[number];
+const startWith = (sorts: ReadonlyArray<'item' | 'fee'>, some: readonly SomeLens[]) => () =>
+	Records.Resource('Loans', {
+		from: LoanRecord,
+		right: MayBorrow,
+		title: 'item',
+		sorts,
+		lenses: some as never
+	});
+const where = () => ({});
+
+test('a lens without an order that everybody may see stops the start, and one with its own starts', () => {
+	const sorts = ['fee', 'item'] as const;
+	const Prices = Records.Lens('Prices', { from, where, list: ['holder', 'due'] });
+	expect(startWith(sorts, [Prices])).toThrow(
+		'Every sort of Prices has an access rule, so a person may be left without an order. Add a sort that everybody may see, such as id.'
+	);
+	const Named = Records.Lens('Named', { from, where, list: ['item'] });
+	expect(startWith(sorts, [Named, ByFee])).not.toThrow();
+});
+
 test('a lens that fits no list stops the start and says what to do', () => {
-	const start =
-		(...some: Array<NonNullable<Parameters<typeof Records.Resource>[1]['lenses']>[number]>) =>
-		() =>
-			Records.Resource('Loans', {
-				from: LoanRecord,
-				right: MayBorrow,
-				title: 'item',
-				sorts: ['item'],
-				lenses: some as never
-			});
-	const where = () => ({});
+	const start = (...some: readonly SomeLens[]) => startWith(['item'], some);
 	expect(start(Records.Lens('Lost', { from: MemberRecord, where }))).toThrow(
 		'The lens Lost shows records of Member, and Loans those of Loan. Add the lens to the resource of Member'
 	);

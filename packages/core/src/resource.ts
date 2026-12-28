@@ -344,7 +344,11 @@ export const startOrder = ({ sorts, lens }: Pick<AnyResource, 'sorts' | 'lens'>)
 };
 
 export const checkAsked = (name: string, resource: AnyResource) => {
-	const { schema, title, search, filters, sorts } = resource;
+	const { schema, title, search, filters, sorts, access, lens } = resource;
+	if (!lens?.sort && sorts.every((field) => access[field]?.hidden))
+		refuse(
+			`Every sort of ${name} has an access rule, so a person may be left without an order. Add a sort that everybody may see, such as id.`
+		);
 	const taken = filters.find((field) => ADDRESS_PARTS.some((part) => part === field));
 	if (taken) refuse(filterMistake(taken));
 	const plain = [title, ...sorts].find((field) => {
@@ -365,13 +369,9 @@ export const checkAsked = (name: string, resource: AnyResource) => {
 };
 
 export const checkResource = (resource: AnyResource) => {
-	const { resourceName, schema, reads, right, filters, filterAs, sorts, access } = resource;
+	const { resourceName, schema, reads, right, filters, filterAs } = resource;
 	const stray = Object.keys(filterAs).find((field) => !filters.includes(field));
 	if (stray) refuse(strayMistake(stray));
-	if (sorts.every((field) => access[field]?.hidden))
-		refuse(
-			`Every sort of ${resourceName} has an access rule, so a person may be left without an order. Add a sort that everybody may see, such as id.`
-		);
 	for (const [field, text] of Object.entries(schema.fields)) {
 		const mistake = languagesMistake(text);
 		if (mistake) refuse(`The field ${field} of ${resourceName} ${mistake}`);
