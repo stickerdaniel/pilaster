@@ -70,7 +70,7 @@ test('the name of the record stays when another filter leaves no booking', () =>
 			yield* list.answered;
 			expect(list.rows()).toEqual(['No results.']);
 			yield* list.expect(button(`Remove the filter Room: ${room}`)).toExist();
-			yield* list.click(button('Clear'));
+			yield* list.click(button('Clear all'));
 			yield* list.answered;
 			expect(list.history.current().url).toBe('/bookings?search=nobody+has+this');
 		})
@@ -107,7 +107,7 @@ test('an address with an empty value lists the records without that one, alone a
 				['teamId=', 'Team: none', bookings.slice(0, 1)],
 				[
 					`teamId=${other.teamId}&teamId=`,
-					`Team: ${team}, none`,
+					`Team: ${team} or none`,
 					bookings.filter(({ teamId }) => teamId === null || teamId === other.teamId)
 				]
 			] as const) {
@@ -123,9 +123,7 @@ test('an address with an empty value lists the records without that one, alone a
 			expect(list.codes()).toEqual(
 				bookings.filter(({ status }) => statuses.includes(status)).map(({ id }) => id)
 			);
-			yield* list
-				.expect(HtmlLocator.role('combobox', { name: 'Status' }))
-				.toHaveText('Requested, Declined');
+			yield* list.expect(button('Status: Requested or Declined')).toExist();
 		})
 	));
 

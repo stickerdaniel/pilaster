@@ -66,7 +66,9 @@ for (const viewport of [
 	}) => {
 		await page.setViewportSize(viewport);
 		await open(page, full, { path: '/bookings?status=requested&status=confirmed' });
-		await expect(page.getByRole('combobox', { name: 'Status' })).toHaveText('Requested, Confirmed');
+		await expect(
+			page.getByRole('button', { name: 'Status: Requested or Confirmed', exact: true })
+		).toBeVisible();
 		await next(page).click();
 		const actions = page.getByRole('button', { name: /^Actions for/ });
 		await expect(page).toHaveURL(/page=2/);
@@ -79,7 +81,9 @@ for (const viewport of [
 		await expect(page).toHaveURL(/\?status=requested&status=confirmed&personId=\d+$/);
 
 		await page.reload();
-		await expect(page.getByRole('combobox', { name: 'Status' })).toHaveText('Requested, Confirmed');
+		await expect(
+			page.getByRole('button', { name: 'Status: Requested or Confirmed', exact: true })
+		).toBeVisible();
 		const chip = page.getByRole('button', { name: `Remove the filter Person: ${name}` });
 		await expect(chip).toBeVisible();
 		await expect
@@ -92,7 +96,7 @@ for (const viewport of [
 		expect(wide).toBe(0);
 		await chip.press('Enter');
 		await expect(page).toHaveURL(/\?status=requested&status=confirmed$/);
-		await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+		await expect(page.getByRole('button', { name: 'Filter', exact: true })).toBeFocused();
 	});
 
 	test(`placeholders have the box of the loaded row at ${viewport.width} px`, async ({
@@ -251,18 +255,19 @@ test('rows stay during a cut connection and heal after it without a reload', asy
 	await expect(rows(page)).toHaveCount(3);
 	await page.evaluate(() => Object.assign(window, { sameDocument: true }));
 
+	await page.getByRole('button', { name: 'All statuses' }).click();
+	await expect(page.getByRole('option', { name: 'Confirmed' })).toBeVisible();
 	await Effect.runPromise(few.cut);
 	const failed = page.waitForEvent('requestfailed');
 	await returnToTab(page);
 	await failed;
 	await expect(rows(page)).toHaveCount(3);
-	await page.getByRole('combobox', { name: 'Status' }).click();
 	await page.getByRole('option', { name: 'Confirmed' }).click();
 	await expect(rows(page)).toHaveText(['Failed to load bookings. Trying again.']);
 
 	await Effect.runPromise(few.restore);
 	await expect(firstCode(page)).toHaveText('BK-1');
-	await page.getByRole('button', { name: 'Clear' }).click();
+	await page.getByRole('button', { name: 'Clear all' }).click();
 	await expect(rows(page)).toHaveCount(3);
 	expect(await page.evaluate(() => Reflect.get(window, 'sameDocument'))).toBe(true);
 });

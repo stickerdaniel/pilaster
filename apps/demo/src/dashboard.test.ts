@@ -112,6 +112,7 @@ test('the dashboard is the first page after the sign-in and the first entry of t
 				'Bookings',
 				'Calendar',
 				'Rooms',
+				'Requests',
 				'Repairs',
 				'Overdue',
 				'Archived by me',

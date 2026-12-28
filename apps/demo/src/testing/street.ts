@@ -15,7 +15,7 @@ const Street = Schema.Struct({ id: Schema.String, name: Schema.String });
 const Thing = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
-	streetId: Schema.String.pipe(Admin.refersTo(() => Street))
+	streetId: Schema.optionalKey(Schema.String.pipe(Admin.refersTo(() => Street)))
 });
 
 export const readsWith = <R extends Admin.Right>(right: R) => {
@@ -101,13 +101,15 @@ type AccountOf = (person: Person) => {
 
 export const openStreet = (
 	person: string,
-	streetOfOak = 'long',
+	streetOfOak: string | null = 'long',
 	account: AccountOf = ({ name }) => ({ name, detail: '' }),
 	footer?: string
 ) =>
 	Effect.gen(function* () {
 		const asked: string[] = [];
-		const on = (name: string, streetId = 'long') => [{ id: name.toLowerCase(), name, streetId }];
+		const on = (name: string, streetId: string | null = 'long') => [
+			{ id: name.toLowerCase(), name, ...(streetId !== null && { streetId }) }
+		];
 		const views = pagesOf(StreetAdmin, {
 			title: 'Streets',
 			fieldTypes,

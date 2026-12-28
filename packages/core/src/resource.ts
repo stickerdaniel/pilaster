@@ -17,9 +17,10 @@ import {
 } from './calendar.ts';
 import { checkEdits, type EditableIn } from './edit-in-list.ts';
 import { holdsEntries } from './entries.ts';
-import { fieldOf, languagesMistake, referencesIn, targetOf } from './field.ts';
+import { fieldOf, languagesMistake, outlineOf, referencesIn, targetOf } from './field.ts';
 import { narrowingOf, valueOf, type Format } from './filter.ts';
 import type { AnyLens } from './lens.ts';
+import type { OwnLensOf } from './own-lens.ts';
 import { checkLinks, type Link } from './link.ts';
 import { When } from './period.ts';
 import { checkSections, type AnySections, type Sections } from './sections.ts';
@@ -146,6 +147,7 @@ export interface AnyResource {
 	readonly search: readonly string[];
 	readonly filters: readonly string[];
 	readonly filterAs: { readonly [field in string]?: Schema.Constraint };
+	readonly filterGroups: { readonly [title in string]?: readonly string[] };
 	readonly sorts: readonly string[];
 	readonly list: readonly string[];
 	readonly widths: { readonly [field in string]?: number };
@@ -166,6 +168,7 @@ export interface AnyResource {
 	readonly checks: RecordChecks;
 	readonly lenses: readonly AnyLens[];
 	readonly lens?: AnyLens;
+	readonly tellsWhoIsHere?: boolean;
 }
 
 export interface ResourceClass<
@@ -182,7 +185,8 @@ export interface ResourceClass<
 	L extends string,
 	D extends string,
 	V extends AnyResource['filterAs'] = Record<never, never>,
-	K extends Calendar | undefined = undefined
+	K extends Calendar | undefined = undefined,
+	Ns extends readonly AnyLens[] = readonly AnyLens[]
 > extends AnyResource {
 	new (_: never): object;
 	readonly resourceName: Name;
@@ -201,6 +205,7 @@ export interface ResourceClass<
 	readonly actions: A;
 	readonly links: ReadonlyArray<Link<S>>;
 	readonly access: { readonly [Field in string]?: Rule<Person, RecordOf<S>> };
+	readonly lenses: Ns;
 }
 
 export type Note<S> = { note(record: RecordOf<S>): string }['note'];
@@ -222,7 +227,8 @@ export const Resource = <
 	D extends FieldOf<S> = FieldOf<S>,
 	const Ls extends readonly ListOn[] = readonly [],
 	V extends AnyResource['filterAs'] = Record<never, never>,
-	const K extends CalendarOptions<S> = never
+	const K extends CalendarOptions<S> = never,
+	const Ns extends ReadonlyArray<OwnLensOf<S>> = readonly []
 >(
 	resourceName: Name,
 	options: {
@@ -234,6 +240,7 @@ export const Resource = <
 		readonly search?: ReadonlyArray<FieldOf<S>>;
 		readonly filters?: readonly F[] & FreeInAddress<F>;
 		readonly filterAs?: V & EachFilters<V, F>;
+		readonly filterGroups?: { readonly [title: string]: ReadonlyArray<NoInfer<F>> };
 		readonly sorts?: readonly O[];
 		readonly list?: readonly L[];
 		readonly widths?: { readonly [Field in FieldOf<S>]?: number };
@@ -253,8 +260,9 @@ export const Resource = <
 		readonly person?: Context.Key<unknown, Person>;
 		readonly access?: { readonly [Field in keyof S['fields']]?: Rule<Person, RecordOf<S>> };
 		readonly checks?: RecordChecks;
+		readonly lenses?: Ns;
 	}
-): ResourceClass<Name, S, R, Q, F, SortedBy<S, O>, C, U, A, Person, L, D, V, CalendarIn<K>> => {
+): ResourceClass<Name, S, R, Q, F, SortedBy<S, O>, C, U, A, Person, L, D, V, CalendarIn<K>, Ns> => {
 	const fields: readonly string[] = Object.keys(options.schema.fields);
 	const right = options.right as Right | RightPair;
 	const resource = declare({
@@ -268,6 +276,7 @@ export const Resource = <
 		search: options.search ?? [],
 		filters: options.filters ?? [],
 		filterAs: (options.filterAs ?? {}) as V,
+		filterGroups: options.filterGroups ?? {},
 		sorts: (options.sorts?.length ? options.sorts : ['id']) as ReadonlyArray<SortedBy<S, O>>,
 		list: options.list ?? (fields as readonly L[]),
 		widths: options.widths ?? {},
@@ -286,7 +295,7 @@ export const Resource = <
 		lists: options.lists ?? [],
 		access: options.access ?? {},
 		checks: options.checks ?? NO_CHECKS,
-		lenses: (options as { readonly lenses?: readonly AnyLens[] }).lenses ?? []
+		lenses: options.lenses ?? ([] as readonly AnyLens[] as Ns)
 	});
 	checkResource(resource);
 	return resource;
@@ -320,10 +329,10 @@ export const filterValueOf = (
 
 export const filterableIn = ({
 	schema,
-	filters
-}: Pick<AnyResource, 'schema' | 'filters'>): readonly string[] => [
-	...new Set([...filters, ...referencesIn(schema)])
-];
+	filters,
+	lens
+}: Pick<AnyResource, 'schema' | 'filters' | 'lens'>): readonly string[] =>
+	lens?.kind === 'OwnLens' ? lens.filters : [...new Set([...filters, ...referencesIn(schema)])];
 
 export const askableIn = (
 	resource: Pick<AnyResource, 'schema' | 'filters' | 'calendar'>
@@ -409,10 +418,37 @@ export const checkAsked = (name: string, resource: AnyResource) => {
 		);
 };
 
+const needsChoices = (what: string, owner: string, resourceName: string) =>
+	`The ${what} of ${owner} is chosen from other records, so the reads of ${resourceName} need the query choices`;
+
+const checkGroups = ({ resourceName, schema, filters, filterAs, filterGroups }: AnyResource) => {
+	const [taken] = Object.keys(filterGroups).filter((title) => title in schema.fields);
+	if (taken)
+		refuse(`A group of filters of ${resourceName} is named ${taken}, as one of its fields`);
+	const grouped = Object.values(filterGroups).flatMap((fields = []) => fields);
+	const stray = grouped.find((field) => !filters.includes(field));
+	if (stray)
+		refuse(
+			`The field ${stray} of ${resourceName} is in a group and is no filter, so add it to filters`
+		);
+	const unfit = grouped.find((field) => {
+		const held = schema.fields[field];
+		return !held || filterAs[field] || outlineOf(field, held).kind !== 'boolean';
+	});
+	if (unfit)
+		refuse(`The filter ${unfit} of ${resourceName} is no yes or no, so it cannot be in a group`);
+	const twice = repeatedIn(grouped);
+	if (twice) refuse(`The filter ${twice} of ${resourceName} is in a group twice`);
+};
+
 export const checkResource = (resource: AnyResource) => {
 	const { resourceName, schema, reads, right, filters, filterAs } = resource;
+	const chosen = referencesIn(schema).find((field) => filters.includes(field));
+	if (chosen && !reads.choices)
+		refuse(needsChoices(`filter ${chosen}`, resourceName, resourceName));
 	const stray = Object.keys(filterAs).find((field) => !filters.includes(field));
 	if (stray) refuse(strayMistake(stray));
+	checkGroups(resource);
 	for (const [field, text] of Object.entries(schema.fields)) {
 		const mistake = languagesMistake(text);
 		if (mistake) refuse(`The field ${field} of ${resourceName} ${mistake}`);
@@ -441,10 +477,7 @@ export const checkResource = (resource: AnyResource) => {
 				`The input ${suggested.id} of ${action.actionName} is chosen from other records, so the action cannot suggest a value for it`
 			);
 		const [picked] = reads.choices ? [] : relations;
-		if (picked)
-			refuse(
-				`The input ${picked.id} of ${action.actionName} is chosen from other records, so the reads of ${resourceName} need the query choices`
-			);
+		if (picked) refuse(needsChoices(`input ${picked.id}`, action.actionName, resourceName));
 	}
 	checkEdits(resource);
 	checkCalendar(resource);

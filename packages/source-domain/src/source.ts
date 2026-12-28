@@ -4,6 +4,7 @@ import * as Equal from 'effect/Equal';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
+import * as Struct from 'effect/Struct';
 import { responseKindOf } from '#repo/core/internal';
 import type {
 	AnyAction,
@@ -14,6 +15,8 @@ import type {
 	FieldOf,
 	Filtered,
 	Found,
+	LensReads,
+	LensSource,
 	Listing,
 	Mistake,
 	Offers,
@@ -123,6 +126,33 @@ export type MappingOf<R extends AnyResource> = Mapping<R> &
 	Has<R, 'choices', ChoicesMapping<R>> &
 	Has<R, 'tally', TallyMapping<R>>;
 
+const refusedAs = (refusedCursor: string | undefined) => (failed: unknown) => {
+	const refused = failed as AnyFailure;
+	return refused._tag === 'Rejected' && refused.rejection._tag === refusedCursor
+		? { _tag: 'CursorRefused' as const }
+		: refused;
+};
+
+export const lensSourceOf = (connection: Connection, reads: LensReads) => {
+	const ask = (read: keyof LensReads, words: object) => {
+		const query = reads[read] as Domain.Query.Any;
+		const taken = Object.keys(query.definition.input ?? {});
+		return connection.ask(query, Struct.pick(words, taken as never));
+	};
+	return {
+		list: (listing, after) =>
+			ask('list', { ...listing, after }).pipe(
+				Effect.map((page) => {
+					const { entries, ...cursors } = page as PageOf<Omit<Row<AnyResource>, 'available'>>;
+					return { entries: entries.map((entry) => ({ ...entry, available: {} })), ...cursors };
+				}),
+				Effect.mapError(refusedAs('CursorRefused'))
+			),
+		total: (filtered) => ask('total', filtered),
+		lastPage: (listing) => ask('lastPage', listing)
+	} as LensSource;
+};
+
 export const sourceOf = <R extends AnyResource>(
 	connection: Connection,
 	{ reads, schema }: R,
@@ -162,12 +192,7 @@ export const sourceOf = <R extends AnyResource>(
 					const { entries, previous, next } = page as PageOf<EntryOf<R>>;
 					return { entries: entries.map(row), previous, next };
 				}),
-				Effect.mapError((failed) => {
-					const refused = failed as AnyFailure;
-					return refused._tag === 'Rejected' && refused.rejection._tag === refusedCursor
-						? { _tag: 'CursorRefused' }
-						: failed;
-				})
+				Effect.mapError(refusedAs(refusedCursor))
 			),
 		total: (filtered) => ask('total', total(filtered)),
 		lastPage: (listing) => ask('lastPage', lastPage(listing)),

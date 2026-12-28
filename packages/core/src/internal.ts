@@ -162,25 +162,34 @@ export {
 } from './reference-list.ts';
 export { keyHashOf } from './key.ts';
 export {
+	actingOn,
 	fieldsOfWhere,
 	lensOn,
 	mayUse,
+	narrowedOf,
+	ownListsOf,
 	whereOf,
 	type AnyLens,
 	type LensAsked,
+	type NarrowedLens,
 	type Viewer
 } from './lens.ts';
+export { checkOffered, isOwn, type LensReads, type OwnLensIn, type OwnLensOf } from './own-lens.ts';
 export { hasRecordLinks, linksOf, linksOn, type Target } from './link.ts';
 export { askedBy, countedBy, countedForEach, isFigure, mayCount } from './metric.ts';
 export {
 	Chosen,
 	Desk,
+	NOBODY,
 	PanelSource,
 	SavedView,
 	SearchAnswer,
+	SHOWN_FOR,
 	type PanelSources,
+	type HereWord,
 	type RunSource,
-	OwnRun
+	OwnRun,
+	WhoIsHere
 } from './panel-source.ts';
 export type { ListedIn } from './record.ts';
 export { isDay, isSpan, midnight, narrowingOf } from './filter.ts';

@@ -53,7 +53,14 @@ export default defineConfig(
 			'local/effect-subpath-import': ['error', sources],
 			'local/effect-run-boundary': [
 				'error',
-				{ ...sources, allow: [...production.allow, 'packages/ui/src/action/block-leaving.ts'] }
+				{
+					...sources,
+					allow: [
+						...production.allow,
+						'packages/ui/src/action/block-leaving.ts',
+						'packages/ui/src/resource/presence.ts'
+					]
+				}
 			],
 			'local/effect-no-raw-timers': ['error', production],
 			'local/effect-no-promise-race': ['error', sources],

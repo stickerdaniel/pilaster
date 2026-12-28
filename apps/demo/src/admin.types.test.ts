@@ -317,23 +317,25 @@ const Offer = Schema.Struct({
 	id: Schema.String,
 	price: Schema.NullOr(Schema.Number),
 	came: Schema.Int.annotate({ admin: { kind: 'dateTime' } }),
-	note: Schema.String
+	note: Schema.String,
+	home: Schema.NullOr(Admin.Country())
 });
 class OfferRecord extends Records.Aggregate('Offer', { ...about, schema: Offer }) {}
 class Offers extends Records.Resource('Offers', {
 	...about,
 	from: OfferRecord,
 	title: 'id',
-	filters: ['price', 'came', 'note']
+	filters: ['price', 'came', 'note', 'home']
 }) {}
 export const metric = Admin.Metric('Dear', {
 	of: Offers,
-	filters: { price: [{ from: 100 }, null], came: [{ to: '2026-12-24' }], note: [{ contains: 'new' }] }
+	filters: { price: [{ from: 100 }, null], came: [{ to: '2026-12-24' }], note: [{ contains: 'new' }], home: ['DE', null] }
 });
 const Asked = Schema.Struct({
 	price: Admin.filterOf(Offer.fields.price),
 	came: Admin.filterOf(Offer.fields.came),
-	note: Admin.filterOf(Offer.fields.note)
+	note: Admin.filterOf(Offer.fields.note),
+	home: Admin.filterOf(Offer.fields.home)
 });
 export const count = (offers: Table<typeof Offer.Type>, asked: typeof Asked.Type) =>
 	offers.count(oneOf(asked, 0));
@@ -902,11 +904,17 @@ const CASES: readonly Case[] = [
 		message: "Type 'string' is not assignable to type 'TextFilter'"
 	},
 	{
+		name: 'a metric with a part of a country in the place of its code',
+		valid: SPANS,
+		change: ["home: ['DE', null]", "home: [{ contains: 'DE' }]"],
+		message: "is not assignable to type 'string'"
+	},
+	{
 		name: 'a query by hand for a number that the row holds as a text',
 		valid: SPANS,
 		change: [
 			'Table<typeof Offer.Type>',
-			'Table<{ readonly id: string; readonly price: string; readonly came: number; readonly note: string }>'
+			'Table<{ readonly id: string; readonly price: string; readonly came: number; readonly note: string; readonly home: string | null }>'
 		],
 		line: '	offers.count(oneOf(asked, 0));',
 		message: "Types of property 'price' are incompatible"

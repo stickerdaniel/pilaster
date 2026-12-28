@@ -5,20 +5,24 @@ import type { Kit } from './kit.ts';
 import { HEADING, linkItemOf } from './parts.ts';
 import { pathOf } from './routes.ts';
 
-const wayToAll = <Msg>(h: Html.H<Msg>, { whole, noun }: Kit) =>
+const wayToAll = <Msg>(h: Html.H<Msg>, { whole }: Kit) =>
 	h.a
 		.class(
 			'rounded-sm font-medium text-foreground underline decoration-foreground/25 underline-offset-4 outline-hidden hover:decoration-foreground focus-visible:ring-3 focus-visible:ring-ring/50'
 		)
 		.attr('href', pathOf(whole.resourceName))
-		.children(`Show all ${noun.other}`);
+		.children(`Show all ${whole.noun.other}`);
 
 export const emptyLens = <Msg>(
 	h: Html.H<Msg>,
 	kit: Kit,
 	unfound: string
 ): View.Content<Msg> | undefined =>
-	kit.resource.lens && h.span.children(`No ${unfound} in ${kit.title}. `, wayToAll(h, kit));
+	kit.resource.lens &&
+	h.span.children(
+		kit.noun === kit.whole.noun ? `No ${unfound} in ${kit.title}. ` : `No ${unfound}. `,
+		wayToAll(h, kit)
+	);
 
 export const listIntro = <Msg>(
 	h: Html.H<Msg>,
@@ -53,7 +57,7 @@ export const listIntro = <Msg>(
 					linkItemOf({ title, href: listHref, opens: 'here' })
 				)
 			},
-			onEmit: { Picked: () => undefined }
+			onEmit: { Opened: () => undefined, Picked: () => undefined }
 		})
 	);
 };

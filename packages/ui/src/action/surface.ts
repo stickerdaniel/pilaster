@@ -23,8 +23,10 @@ import {
 	XIcon,
 	type DialogParts
 } from '#repo/components/internal';
+import { WhoIsHere } from '#repo/core/internal';
 import { Focus, KeepFocusInSight, WatchBarHeight } from '../focus.ts';
 import { HEADING, PAGE } from '../pages/parts.ts';
+import { whoEdits } from '../pages/who-edits.ts';
 import { blockLeaving } from './block-leaving.ts';
 import { Run } from './run.ts';
 
@@ -73,6 +75,7 @@ const SurfaceProps = Schema.Struct({
 	danger: Schema.Boolean,
 	dirty: Schema.Boolean,
 	late: Schema.Boolean,
+	who: Schema.NullOr(WhoIsHere),
 	run: Run
 });
 
@@ -220,7 +223,7 @@ export const Surface = Html.component({
 			)
 	],
 	view: (h, { placed, phone, wide, leaving }) => {
-		const { shape, docks, framed, title, text, answered, late, run } = h.props;
+		const { shape, docks, framed, title, text, answered, late, run, who } = h.props;
 		const open = h.props.open && placed;
 		const sending = run._tag === 'Sending';
 		const refused = run._tag === 'Refused';
@@ -228,6 +231,7 @@ export const Surface = Html.component({
 		const frame = phone && !paged ? 'sheet' : shape === 'panel' && docks && wide ? 'docked' : shape;
 		const panel = frame === 'panel' || frame === 'docked';
 		const inBar = framed || paged;
+		const told = who !== null && (who.count > 0 || who.editsElsewhere);
 		const barred = frame === 'dialog' || frame === 'sheet' || inBar;
 		const events = {
 			RequestedOpen: () => undefined,
@@ -317,7 +321,9 @@ export const Surface = Html.component({
 						'flex shrink-0 flex-col gap-2',
 						!paged && 'p-4',
 						frame === 'sheet' && 'gap-1.5 text-center',
-						framed && panel && 'border-b py-4.5'
+						framed && panel && 'border-b py-4.5',
+						who && 'gap-0',
+						told && !paged && (panel ? 'py-2' : 'py-1.5')
 					)
 				)
 				.children(
@@ -329,6 +335,7 @@ export const Surface = Html.component({
 							)
 						)
 						.children(heading, h.slots.status),
+					who && whoEdits(h, who, paged ? 'paged' : frame === 'sheet' ? 'sheet' : 'form'),
 					description
 				);
 			const box: Contents = [

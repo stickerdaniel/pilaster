@@ -38,6 +38,7 @@ export {
 	type PartsChange
 } from './part-list.ts';
 export { Parts } from './parts.ts';
+export { Lens, LensPage, type LensSource, type OwnLens, type OwnLensClass } from './own-lens.ts';
 export { Metric, type AnyMetric, type MetricClass } from './metric.ts';
 export { Page, type AnyPage, type PageClass } from './page.ts';
 export { Panel, type AnyPanel, type PanelClass } from './panel.ts';
@@ -54,6 +55,7 @@ export type { Command, Denied, Query, Rejected, Rejection, Right, RightPair } fr
 export type { Section, Sections } from './sections.ts';
 export type { Shape } from './shape.ts';
 export {
+	Deletion,
 	ForEach,
 	HistoryEntry,
 	Tally,
@@ -75,5 +77,5 @@ export {
 } from './source.ts';
 export { Pulse, RunAnswer, RunEnd, RunLeftOut, type DeskChange } from './panel-source.ts';
 export { Address, type AddressField, type AddressLine } from './postal-address.ts';
-export { Code, Country, Email, Money, Slug, Url } from './texts.ts';
+export { Code, Country, type CountryField, Email, Money, Slug, Url } from './texts.ts';
 export { wordsOf, type Noun } from './words.ts';

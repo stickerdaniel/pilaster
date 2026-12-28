@@ -19,6 +19,7 @@ export interface Row<R extends AnyResource> {
 	readonly withheld?: ReadonlyArray<FieldOf<R['schema']>>;
 	readonly locked?: ReadonlyArray<FieldOf<R['schema']>>;
 	readonly labels: { readonly [Field in FieldOf<R['schema']>]?: string };
+	readonly deleted?: { readonly [field in string]?: readonly string[] };
 	readonly available: AvailableOn<R>;
 }
 
@@ -41,9 +42,16 @@ export const HistoryEntry = Schema.Struct({
 });
 export type HistoryEntry = typeof HistoryEntry.Type;
 
+export const Deletion = Schema.Struct({
+	state: Schema.Literals(['running', 'finished']),
+	at: Schema.Number
+});
+export type Deletion = typeof Deletion.Type;
+
 export interface Found<R extends AnyResource> extends Row<R> {
 	readonly removed: boolean;
 	readonly archivedReferences?: { readonly [field in string]?: readonly string[] };
+	readonly deletion?: Deletion;
 	readonly history: readonly HistoryEntry[];
 }
 

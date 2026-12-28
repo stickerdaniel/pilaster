@@ -10,12 +10,16 @@ import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import * as SubscriptionRef from 'effect/SubscriptionRef';
 import {
+	isOwn,
 	PanelSource,
 	refuse,
 	sourceServiceOf,
 	startTagOf,
 	type AnyResource,
 	type Denied,
+	type LensReads,
+	type OwnLensIn,
+	type Query,
 	type Rejected,
 	type RejectionsOf,
 	type PanelSources,
@@ -23,8 +27,9 @@ import {
 	type Right,
 	type SourceOf
 } from '#repo/core/internal';
+import { checkDeletions } from './deleting-parts.ts';
 import { lostMistake } from './lost.ts';
-import { sourceOf, type Fits, type MappingOf } from './source.ts';
+import { lensSourceOf, sourceOf, type Fits, type MappingOf } from './source.ts';
 
 interface Receipt {
 	readonly stream: string;
@@ -207,9 +212,14 @@ const open = <A extends Domain.Api.Any>(api: A) =>
 
 export type Connection = Effect.Success<ReturnType<typeof open>>;
 
-const checkServed = ({ apiName, serves }: Domain.Api.Any, { reads }: AnyResource) => {
+const checkServed = (
+	{ apiName, serves }: Domain.Api.Any,
+	{ reads }: { readonly reads: AnyResource['reads'] | LensReads }
+) => {
 	const served: readonly unknown[] = serves;
-	const unserved = Object.values(reads).filter((query) => query && !served.includes(query));
+	const unserved = Object.values<Query | undefined>({ ...reads }).flatMap((query) =>
+		query && !served.includes(query) ? [query] : []
+	);
 	if (unserved.length > 0)
 		refuse(unserved.map(({ queryName }) => `${apiName} does not serve ${queryName}`).join('\n'));
 };
@@ -313,6 +323,7 @@ type MappingFor<R extends AnyResource> = R extends Bound
 
 export const connect = <A extends Domain.Api.Any>(api: A) => {
 	checkOwnParts(api);
+	checkDeletions(api);
 	const Connected = Context.Service<ConnectionTo<A['apiName']>, Connection>()(
 		`source-domain/${api.apiName}`
 	);
@@ -325,8 +336,21 @@ export const connect = <A extends Domain.Api.Any>(api: A) => {
 		checkServed(api, resource);
 		return Effect.map(Connected, (connection) => sourceOf<R>(connection, resource, mapping));
 	};
+	const lensesOf = <R extends AnyResource>({ lenses }: R) =>
+		lenses
+			.filter(isOwn)
+			.reduce<Layer.Layer<never, never, ConnectionTo<A['apiName']>>>((all, { Source, reads }) => {
+				checkServed(api, { reads });
+				const source = Effect.map(Connected, (connection) => lensSourceOf(connection, reads));
+				return Layer.merge(all, Layer.effect(Source, source)) as never;
+			}, Layer.empty) as unknown as Layer.Layer<
+			SourceOf<OwnLensIn<R>>,
+			never,
+			ConnectionTo<A['apiName']>
+		>;
 	return {
 		layer,
+		lenses: <R extends AnyResource>(resource: R) => lensesOf(resource).pipe(Layer.provide(layer)),
 		ask: <Q extends Extract<A['serves'][number], Domain.Query.Any>>(
 			query: Q,
 			input: Domain.Query.InputOf<Q>
@@ -335,15 +359,16 @@ export const connect = <A extends Domain.Api.Any>(api: A) => {
 			read<R>(resource, (mapping ?? (resource as unknown as Mapped<R>).mapping) as MappingOf<R>),
 		sources: <const Rs extends readonly [Bound, ...Bound[]]>(...resources: Rs & FitsEach<A, Rs>) =>
 			(resources as unknown as ReadonlyArray<AnyResource & Mapped<AnyResource>>)
-				.map((resource) =>
-					Layer.effect(sourceServiceOf<AnyResource>(resource), read(resource, resource.mapping))
-				)
+				.flatMap((resource) => [
+					Layer.effect(sourceServiceOf<AnyResource>(resource), read(resource, resource.mapping)),
+					lensesOf(resource)
+				])
 				.reduce<Layer.Layer<never, never, never>>(
 					(all, one) => Layer.merge(all, one) as never,
 					Layer.effect(PanelSource, Effect.map(Connected, panelSourceOf(api, resources))) as never
 				)
 				.pipe(Layer.provide(layer)) as Layer.Layer<
-				SourceOf<Rs[number]['resourceName']> | PanelSource,
+				SourceOf<Rs[number]['resourceName'] | OwnLensIn<Rs[number]>> | PanelSource,
 				never,
 				A['Client']['Identifier']
 			>

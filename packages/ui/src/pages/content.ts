@@ -1,5 +1,5 @@
 import type { Html } from 'effect/ui/html';
-import type { AnyResource } from '#repo/core/internal';
+import type { AnyResource, WhoIsHere } from '#repo/core/internal';
 import type { DashboardPage } from './dashboard.ts';
 import type { Desk } from './desk.ts';
 import { pageFallback, recordFallback } from './fallbacks.ts';
@@ -37,6 +37,7 @@ interface Shown<Msg> {
 	readonly covered: boolean;
 	readonly busy: boolean;
 	readonly letters: boolean;
+	readonly who: WhoIsHere | null;
 	readonly waiting: readonly Waiting[];
 	readonly endedFor: (resource: string, opener: string) => readonly EndedRun[];
 	readonly availableFor: (resource: string) => object | null;
@@ -110,6 +111,7 @@ export const contentOf =
 										...about(resourceName, name),
 										route: page,
 										kept: {},
+										letters: false,
 										available: availableFor(resourceName),
 										ended: endedFor(resourceName, name),
 										within: { list: name, through, id }
@@ -150,6 +152,7 @@ export const contentOf =
 					...props,
 					route: page,
 					kept,
+					letters: shown.letters,
 					available: availableFor(spot.resource),
 					ended: endedFor(spot.resource, PAGE_ITSELF)
 				},
@@ -163,6 +166,7 @@ export const contentOf =
 				id: spot.id,
 				lists: lists.map(({ name, title }) => ({ id: listId(name), title })),
 				covered: shown.covered,
+				who: shown.who,
 				waiting: waiting.flatMap(({ resource, action, row }) =>
 					resource === spot.resource && row?.record.id === spot.id ? [action] : []
 				)

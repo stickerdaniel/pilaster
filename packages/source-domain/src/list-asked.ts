@@ -4,13 +4,14 @@ import {
 	hiddenIn,
 	lensOn,
 	mayUse,
+	narrowedOf,
 	type AnyResource,
 	type Viewer
 } from '#repo/core/internal';
 import { FieldUnseen, LensMissing } from './refusals.ts';
 
 const lensFor = (resource: AnyResource, name: string, viewer: Viewer) => {
-	const lens = resource.lenses.find(({ lensId }) => lensId === name);
+	const lens = narrowedOf(resource).find(({ lensId }) => lensId === name);
 	return lens && mayUse(resource, lens, viewer) ? lensOn(resource, lens) : undefined;
 };
 

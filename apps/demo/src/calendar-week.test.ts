@@ -37,6 +37,7 @@ const asked = Layer.mergeAll(
 	Query.layer(),
 	Layer.succeed(Caller, {
 		token: Effect.succeed(''),
+		isStored: Effect.succeed(true),
 		whileSignedIn: (call) => call,
 		followSignedIn: (changes) => changes
 	})

@@ -34,6 +34,7 @@ import { RepairRecord, Repairs } from './repairs/Repairs.ts';
 import { RoomAdded, RoomRecord } from './room.ts';
 import { Rooms } from './rooms/Rooms.ts';
 import { BookingDetailLive, QueriesLive } from './queries-live.ts';
+import { RequestsLive } from './rooms/requests-live.ts';
 import {
 	BookingIndex,
 	BookingIndexGate,
@@ -50,6 +51,7 @@ export const DemoHandlers = Layer.mergeAll(
 	BookingIndexLive,
 	DirectoryIndexLive,
 	QueriesLive,
+	RequestsLive,
 	resources.layer
 ).pipe(Layer.provide(PeopleLive));
 
@@ -249,7 +251,7 @@ export const hostDemo = <Host, HostError, HostNeeds, StoreError, StoreNeeds>(
 		Layer.provide(host),
 		Layer.provideMerge(GuardsLive),
 		Layer.provideMerge(Layer.mergeAll(Tables.layer, BookingIndexGate.layer, Sessions.layer)),
-		Layer.provide(store)
+		Layer.provideMerge(store)
 	);
 
 export const layerDemo = (

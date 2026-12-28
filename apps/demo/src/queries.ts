@@ -34,7 +34,8 @@ const filter = {
 	time: filterOf(Booking.fields.end),
 	roomId: filterOf(Booking.fields.roomId),
 	personId: filterOf(Booking.fields.personId),
-	teamId: filterOf(Booking.fields.teamId)
+	teamId: filterOf(Booking.fields.teamId),
+	reason: filterOf(Booking.fields.reason)
 };
 const sort = { sortBy: Schema.Literals(['start', 'end']), descending: Schema.Boolean };
 
@@ -78,7 +79,7 @@ export class BookingTally extends Domain.Query('BookingTally', {
 	middleware: [ActingPerson, MayListBookings],
 	input: {
 		...filter,
-		by: Schema.NullOr(Schema.Literals(['status', 'roomId', 'personId', 'teamId'])),
+		by: Schema.NullOr(Schema.Literals(['status', 'reason', 'roomId', 'personId', 'teamId'])),
 		trend: Schema.optionalKey(Trend),
 		each: Schema.optionalKey(ForEach)
 	},

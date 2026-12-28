@@ -108,6 +108,19 @@ Use generated ids where an `id` like `royal-palace` says too much.
 
 An empty filter lets a person see every record.
 
+## Who sees that a record was deleted
+
+`deletes` on an aggregate takes the right to [delete a record for good](storage.md#delete-a-record-for-good). It is a right of its own: a person who may change a record archives and restores it, and needs this one to delete it. The values are gone after that, so the server can no longer ask `sees` about them. It goes by the person:
+
+| Person                                                                       | At the address of the record       | In a field that points at it |
+| ---------------------------------------------------------------------------- | ---------------------------------- | ---------------------------- |
+| may read the resource, and `sees` is missing or answers with an empty filter | "Deleted", with the person and day | "Deleted", as text           |
+| deleted the record, and may read the resource                                | the same                           | the same                     |
+| may read the resource, and `sees` answers with a filter                      | the answer for no record           | nothing, as for a hidden one |
+| may not read the resource                                                    | refused, as before                 | nothing                      |
+
+A person with a filter gets no record, also when they saw it before. A person with the right to delete who reads "Deleted" also learns whether the values are still being removed, or since when they are gone.
+
 ## Which fields a person sees
 
 `access` has a rule for a field, asked with the person and the values of the record.
@@ -145,6 +158,37 @@ Read the person from the place where you change roles, and answer with `null` or
 
 Let `holds` answer `false` for the right of the session when an account is closed. A run has no token that could end.
 
+## Who edits a record
+
+While a person has the form of a record open, the panel tells the others who open this record that person's name. It tells nobody who only reads a record, and the server keeps nothing about them.
+
+The page and the form of a record ask at once and then about every 30 seconds who else edits it. Up to three names stand in one row under the title of the page, and names that do not fit end in an ellipsis. The form shows one name and counts the others. The line blocks nothing, and both people can save.
+
+- A person gets names only for a record that they see, and only with both rights of the resource, `list` and `record`. Any other record answers with no names, like a record that does not exist.
+- The server keeps a name only with the right of the `update` command. A person who loses a right goes with their next request.
+- The name goes at once when the form or the tab closes, and when the person signs out there. After a crash of the browser it stays for up to 75 seconds. It can also stay that long when a tab closes while one of its requests is on the way.
+- A hidden tab stops asking, and its name goes after 75 seconds. With typed input that is not saved, the tab goes on once a minute, and the name stays. After a crash of the browser the name of such a tab stays for up to 150 seconds.
+- After a sign-out in another tab the name stays for up to 75 seconds, or for up to 150 when the tab with the form is hidden and has typed input. This holds when [`signOut` ends the session on your server](#how-long-a-session-lasts).
+- A tab that gets no answer for 75 seconds names nobody.
+
+The name is the `name` of the person in your session. The resource comes from `Records.Resource`. A record of an `Admin.Resource` with queries of your own has no names, because the server cannot ask who sees it. The pages of a panel with `showsWhoIsHere: false` ask for nobody and have no such line. The server still answers a request that somebody writes by hand.
+
+```ts admin.ts
+import * as Domain from '@alchemy.run/domain';
+import * as Admin from 'pilaster';
+import { Records } from './rights.ts';
+import { Vouchers } from './vouchers.ts';
+
+export const resources = Records.all(Vouchers);
+export class Shop extends Domain.Model('Shop', resources) {}
+export class ShopApi extends Domain.Api('ShopApi', { model: Shop }) {}
+export class ShopAdmin extends Admin.Panel('ShopAdmin', {
+	serves: ShopApi,
+	resources: [Vouchers],
+	showsWhoIsHere: false
+}) {}
+```
+
 ## When a person leaves
 
 The server keeps the pins and the saved views of a person. Only this person reads and changes them. The search or the filter of a view can hold a name, so delete them with the account.
@@ -162,9 +206,13 @@ export const leave = Effect.fn(function* <E, R>(
 });
 ```
 
+`forget` also deletes which records this person edits. It needs the layer of `RecordStore` that your server uses.
+
 Close the account first. A tab that is still signed in can save a view after the deletion.
 
 The database keeps the `id` of the person. A run on many records keeps its filter and the name of the person until 7 days after its end. The history of a record keeps the name of each person who changed it.
+
+`Records.Desk.forget` deletes what a person kept for themselves. It changes no record. When a record is about this person, such as a customer, [delete that record](storage.md#delete-a-record-for-good) as well. That takes its history along, and it leaves the pins and views of everybody as they are.
 
 ## How long a session lasts
 

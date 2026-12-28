@@ -12,7 +12,14 @@ import * as TestClock from 'effect/testing/TestClock';
 import { Query, Router, type Component, type Route } from 'effect/ui';
 import { HtmlLocator, HtmlPlay, TestMediaQueries } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
-import { SessionGate, sessionNow, Sessions, SignIn, type SignInTexts } from '#repo/ui/internal';
+import {
+	SessionGate,
+	sessionNow,
+	Sessions,
+	SignIn,
+	TabEvents,
+	type SignInTexts
+} from '#repo/ui/internal';
 import { SessionEnded, tokenOf } from '../acting.ts';
 import { ChoosePerson } from '../ChoosePerson.ts';
 import { ApiUrl } from '../connection.ts';
@@ -92,6 +99,7 @@ export const visit = Effect.fn(function* (
 	} = {}
 ) {
 	const history = Router.memoryHistory(options.url ?? '/bookings');
+	const tabEvents = new EventTarget();
 	const sent: Sent[] = [];
 	const watched: string[] = [];
 	let held: readonly string[] | undefined = options.held ? READS : undefined;
@@ -151,10 +159,13 @@ export const visit = Effect.fn(function* (
 					Layer.mergeAll(
 						Router.memory({ routes: options.views?.routes ?? AppRoute, history, restore: false }),
 						Layer.succeed(ApiUrl, api),
+						Layer.succeed(TabEvents, tabEvents),
 						observedHttpClient((used) => {
 							cache = used;
 						}).pipe(
-							Layer.provide(Layer.succeed(FetchHttpClient.Fetch, recordingFetch as typeof fetch))
+							Layer.provideMerge(
+								Layer.succeed(FetchHttpClient.Fetch, recordingFetch as typeof fetch)
+							)
 						),
 						options.store
 							? Layer.succeed(KeyValueStore.KeyValueStore, options.store)
@@ -207,6 +218,7 @@ export const visit = Effect.fn(function* (
 					: play.type(where, text)
 			),
 		history,
+		tabEvents,
 		watched,
 		cached: <Args, A, E>(query: Stored<Args, A, E>, args: Args) =>
 			Effect.suspend(() =>
@@ -256,6 +268,7 @@ export const visit = Effect.fn(function* (
 		commandIds: (tag: string) =>
 			sent.filter((request) => request.tag === tag).map(({ commandId }) => commandId),
 		setVisible: (visible: boolean) => inApp(TestHost.setVisible(visible)),
+		setOnline: (online: boolean) => inApp(TestHost.setOnline(online)),
 		wait: (
 			duration:
 				| '1 millis'
@@ -265,6 +278,7 @@ export const visit = Effect.fn(function* (
 				| '1 second'
 				| '2 seconds'
 				| '5 seconds'
+				| '30 seconds'
 				| '1 minute'
 				| '10 minutes'
 				| '1 hour'

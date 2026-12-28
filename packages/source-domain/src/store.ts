@@ -13,12 +13,15 @@ import {
 	type Contains,
 	type RecordSchema
 } from '#repo/core/internal';
+import type { DeletionRows, OfAggregate, OpenedTable } from './deletion-rows.ts';
 import { kindOf } from './flat.ts';
 import { cellOf, pagesIn, type Cell, type CursorRefused } from './paging.ts';
+import type { HereRows } from './here-rows.ts';
 import type { RunRows } from './run-rows.ts';
 
 export interface TableShape<S extends RecordSchema = RecordSchema> {
 	readonly name: string;
+	readonly of?: OfAggregate;
 	readonly schema: S;
 	readonly search: readonly string[];
 	readonly filters: readonly string[];
@@ -261,7 +264,11 @@ const stepIn = (row: AnyRow, { by, starts }: Steps) => {
 	return starts.findLastIndex((start) => start <= at);
 };
 
-const memoryTable = <Row extends AnyRow>({ fields }: RecordSchema, rowsOf: RowsOf) => {
+const memoryTable = <Row extends AnyRow>(
+	{ fields }: RecordSchema,
+	rowsOf: RowsOf,
+	isDeleted: (id: string) => boolean
+) => {
 	const kept = new Map<string, { row: Row | null; readonly seen: Map<string, number> }>();
 	const rowsIn = ({ where, search, contains }: Selection<Row>) => {
 		const isFound = search && finds(fields, rowsOf, search);
@@ -285,6 +292,7 @@ const memoryTable = <Row extends AnyRow>({ fields }: RecordSchema, rowsOf: RowsO
 		write: (writes) =>
 			Effect.sync(() => {
 				for (const { id, row, stream, seq } of writes) {
+					if (row && isDeleted(id)) continue;
 					const held = kept.get(id) ?? { row: null, seen: new Map<string, number>() };
 					if ((held.seen.get(stream) ?? 0) >= seq) continue;
 					kept.set(id, { row, seen: held.seen.set(stream, seq) });
@@ -341,7 +349,7 @@ const memoryTable = <Row extends AnyRow>({ fields }: RecordSchema, rowsOf: RowsO
 			Effect.sync(() => [...new Set(rowsIn(selection).flatMap((row) => wordsIn(row, field)))]),
 		all: (selection) => Effect.sync(() => rowsIn(selection).sort(byId))
 	};
-	return { table, rowsIn };
+	return { table, rowsIn, forget: (id: string) => void kept.delete(id) };
 };
 
 export class RecordStore extends Context.Service<
@@ -351,25 +359,38 @@ export class RecordStore extends Context.Service<
 			shape: TableShape<S>
 		) => Effect.Effect<Table<S['Type']>>;
 		readonly runs: RunRows;
+		readonly deletions: DeletionRows;
+		readonly here: HereRows;
 	}
 >()('source-domain/RecordStore') {
 	static readonly layerMemory = Layer.effect(
 		RecordStore,
 		Effect.map(
 			Effect.promise(() => import('./server.ts')),
-			({ memoryRuns }) => {
+			({ memoryDeletions, memoryHere, memoryRuns }) => {
 				const tables = new Map<string, ReturnType<typeof memoryTable<AnyRow>>>();
 				const rowsOf: RowsOf = ({ table, where, search }) =>
 					tables
 						.get(table)
 						?.rowsIn({ where, ...(search && { search: { ...search, refers: {} } }) }) ?? [];
+				const opened = new Map<string, OpenedTable>();
+				const { rows, deletedFrom, isDeleted } = memoryDeletions(opened);
 				return {
-					runs: memoryRuns(),
-					table: <S extends RecordSchema>({ name, schema }: TableShape<S>) =>
+					deletions: rows,
+					runs: memoryRuns(undefined, deletedFrom),
+					here: memoryHere(),
+					table: <S extends RecordSchema>({ name, schema, of }: TableShape<S>) =>
 						Effect.sync(() => {
-							const opened = tables.get(name) ?? memoryTable<AnyRow>(schema, rowsOf);
-							tables.set(name, opened);
-							return opened.table as unknown as Table<S['Type']>;
+							const held =
+								tables.get(name) ??
+								memoryTable<AnyRow>(
+									schema,
+									rowsOf,
+									(id) => of !== undefined && isDeleted(of.aggregate, id)
+								);
+							tables.set(name, held);
+							if (of) opened.set(name, { ...of, forget: held.forget });
+							return held.table as unknown as Table<S['Type']>;
 						})
 				};
 			}
@@ -378,6 +399,8 @@ export class RecordStore extends Context.Service<
 }
 
 export const openRunRows = Effect.map(RecordStore, ({ runs }) => runs);
+export const openDeletions = Effect.map(RecordStore, ({ deletions }) => deletions);
+export const openHereRows = Effect.map(RecordStore, ({ here }) => here);
 
 const WRITE_AGAIN = {
 	schedule: Schedule.min([Schedule.exponential('100 millis'), Schedule.spaced('2 seconds')]).pipe(

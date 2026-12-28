@@ -12,7 +12,7 @@ export const alert = within(HtmlLocator.role('alert'));
 
 export const openBoard = Effect.map(buildBoard, ({ views, ...board }) => ({
 	...board,
-	open: (url: string, person = OFFICE) => visit('', { url, person, views })
+	open: (url: string, person = OFFICE) => visit('', { url, person, views, measured: true })
 }));
 
 export const openForms = Effect.gen(function* () {

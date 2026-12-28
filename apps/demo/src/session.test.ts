@@ -470,14 +470,14 @@ test('a sign-out leaves nothing of the person in the store, and the history keep
 				yield* session.answered;
 				yield* session.follow(`/bookings/${idsOf('12')[0]}`);
 				yield* session.answered;
-				yield* session.follow('/bookings?search=ashdown&status=confirmed');
+				yield* session.follow('/bookings');
 				yield* session.answered;
 				yield* session.wait('1 second');
 				yield* session.answered;
 			});
 			yield* walk();
 			const kept = Effect.map(store.keys, (keys) => keys.join(' '));
-			expect(yield* kept).toContain('quillfeather');
+			expect(yield* kept).toContain('signed-in/12');
 
 			yield* endSessionsOf('12');
 			yield* session.setVisible(false);
@@ -485,7 +485,7 @@ test('a sign-out leaves nothing of the person in the store, and the history keep
 			yield* session.progressed;
 			yield* session.click(button(`Sign in as ${nameOf('12')}`));
 			yield* session.answered;
-			expect(yield* kept).toContain('quillfeather');
+			expect(yield* kept).toContain('signed-in/12');
 			expect(session.history.entries()[0]).toBe(search);
 
 			yield* endSessionsOf('12');
@@ -495,7 +495,7 @@ test('a sign-out leaves nothing of the person in the store, and the history keep
 			yield* chooseAndEnter(session, '9');
 			yield* session.wait('1 second');
 			yield* session.answered;
-			expect(yield* kept).not.toMatch(/quillfeather|ashdown|signed-in\/12/);
+			expect(yield* kept).not.toMatch(/quillfeather|signed-in\/12/);
 			const page = `/bookings/${idsOf('12')[0]}`;
 			expect(session.history.entries()).toEqual([search, page, '/overview']);
 			for (const back of [0, -1, -1]) {
@@ -505,7 +505,7 @@ test('a sign-out leaves nothing of the person in the store, and the history keep
 				expect(state).toEqual({ 'effect/ui': { index: session.history.index() } });
 			}
 
-			yield* session.follow('/bookings?search=ashdown');
+			yield* session.follow('/bookings');
 			yield* session.answered;
 			yield* session.wait('1 second');
 			yield* session.follow('/sign-out');
@@ -775,7 +775,7 @@ test('a person who signs in removes what others of this browser have kept', () =
 			const { url } = yield* startDemo(some);
 			const store = yield* KeyValueStore.KeyValueStore;
 			const left = Effect.fn(function* (person: string) {
-				const session = yield* visit(url, { store, person, url: '/bookings?search=ashdown' });
+				const session = yield* visit(url, { store, person, url: '/bookings' });
 				yield* session.answered;
 			}, Effect.scoped);
 			yield* store.set('theme', 'dark');

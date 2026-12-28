@@ -11,6 +11,7 @@ import {
 	Switch,
 	XIcon
 } from '#repo/components/internal';
+import { FILTER_KEY } from '../filters/filter-bar.ts';
 import { modKey } from './search-keys.ts';
 
 const KeysMessage = UiSchema.TaggedEnum({
@@ -61,7 +62,13 @@ const groupsFor = (mod: string, calendar: boolean): readonly Group[] => [
 			['Close the search', ['Esc']]
 		]
 	],
-	['In a list', [['Change the value in a cell', ['F2']]]],
+	[
+		'In a list',
+		[
+			['Open the filters', [FILTER_KEY]],
+			['Change the value in a cell', ['F2']]
+		]
+	],
 	['In a form', [['Save and keep editing', [mod, 'S']]]],
 	...(calendar ? [IN_CALENDAR] : [])
 ];
@@ -148,7 +155,7 @@ export const Keys = Html.component({
 								.id(`${LETTERS}-note`)
 								.class('text-muted-foreground')
 								.children(
-									calendar ? 'Such as /, ? and the letters of a calendar.' : 'Such as / and ?.'
+									calendar ? 'Such as /, F and the letters of a calendar.' : 'Such as /, ? and F.'
 								)
 						),
 						Switch(h, {

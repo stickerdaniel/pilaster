@@ -49,7 +49,7 @@ export type Selection = typeof Selection.Type;
 
 export interface PageOfRows {
 	readonly at: string;
-	readonly rows: readonly Named[];
+	readonly rows: ReadonlyArray<Named & { readonly row: string }>;
 	readonly near: ReadonlySet<string>;
 }
 
@@ -78,9 +78,9 @@ const tick = (
 	ticked: boolean,
 	last: string | null
 ): Selection => {
-	const touched = new Set(rows.map(({ id }) => id));
+	const touched = new Map(rows.map(({ id, title }) => [id, { id, title, at }]));
 	const others = selection.ticked.filter(({ id }) => !touched.has(id));
-	const next = ticked ? [...others, ...rows.map(({ id, title }) => ({ id, title, at }))] : others;
+	const next = ticked ? [...others, ...touched.values()] : others;
 	return next.length > MOST
 		? { ...selection, refused: true }
 		: { ...selection, ticked: next, last, refused: false };
@@ -92,15 +92,15 @@ export const pagePicked = (selection: Selection, page: PageOfRows, ticked: boole
 export const rowPicked = (
 	selection: Selection,
 	{ at, rows }: PageOfRows,
-	{ id, range }: { readonly id: string; readonly range: boolean }
+	{ row, range }: { readonly row: string; readonly range: boolean }
 ) => {
-	const isTicked = selection.ticked.some((row) => row.id === id);
-	const [here, last] = [id, selection.last].map((sought) =>
-		rows.findIndex((row) => row.id === sought)
+	const [here, last] = [row, selection.last].map((sought) =>
+		rows.findIndex((each) => each.row === sought)
 	) as [number, number];
+	const isTicked = selection.ticked.some(({ id }) => id === rows[here]?.id);
 	const from = range && last >= 0 ? last : here;
 	const picked = rows.slice(Math.min(from, here), Math.max(from, here) + 1);
-	return tick(selection, { at, rows: picked }, !isTicked, id);
+	return tick(selection, { at, rows: picked }, !isTicked, row);
 };
 
 const afterRun = (selection: Selection, { id, ids, again, shown }: EndedRun): Selection => {

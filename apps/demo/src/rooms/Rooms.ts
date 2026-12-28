@@ -13,6 +13,7 @@ import {
 	RoomRecord,
 	RoomRules
 } from '../room.ts';
+import { Request, RequestCount, RequestLastPage, RequestPage } from './requests.ts';
 
 const missing = { text: () => 'This room is no longer available to you.' };
 
@@ -95,6 +96,19 @@ class LinkCalendars extends Admin.Action('LinkCalendars', {
 	})
 }) {}
 
+class Requests extends Admin.Lens('Requests', {
+	schema: Request,
+	reads: { list: RequestPage, total: RequestCount, lastPage: RequestLastPage },
+	right: MayListBookings,
+	record: { of: Room, by: 'roomId' },
+	help: 'Rooms that somebody has asked for.',
+	list: ['roomId', 'start', 'personId'],
+	sort: { by: 'start' },
+	search: true,
+	filters: ['start', 'personId'],
+	actions: [Close]
+}) {}
+
 export class Rooms extends Records.Resource('Rooms', {
 	from: Records.ByHand({
 		...RoomRules,
@@ -164,5 +178,6 @@ export class Rooms extends Records.Resource('Rooms', {
 		{ title: 'Room on the website', href: ({ id }) => websiteOf(`rooms/${id}`) },
 		{ title: 'Website', href: websiteOf('rooms') }
 	],
-	actions: [LinkCalendar, LinkCalendars, Close]
+	actions: [LinkCalendar, LinkCalendars, Close],
+	lenses: [Requests]
 }) {}

@@ -5,7 +5,7 @@ import { Locator } from 'effect/ui/testing';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Booking } from '../booking.ts';
 import { generateFixtures } from '../fixtures.ts';
-import { visit } from '../testing/app.ts';
+import { button, visit } from '../testing/app.ts';
 import { startDemo } from '../testing/server.ts';
 
 const HOUR = 3_600_000;
@@ -52,15 +52,16 @@ test('a booking that ends leaves the upcoming ones without a click', () =>
 	run(
 		Effect.gen(function* () {
 			const { url } = yield* startDemo(few);
-			const list = yield* visit(url);
+			const list = yield* visit(url, { measured: true });
 			yield* list.answered;
-			const choose = Effect.fn(function* (option: string) {
-				yield* list.click(HtmlLocator.role('combobox', { name: 'End' }));
-				yield* list.click(HtmlLocator.role('option', { name: option }));
+			const press = Effect.fn(function* (target: Parameters<typeof list.click>[0]) {
+				yield* list.click(target);
 				yield* list.answered;
 			});
+			yield* press(button('Filter'));
+			yield* press(HtmlLocator.role('option', { name: 'End' }));
 			expect(list.codes()).toEqual(['1', '2', '3']);
-			yield* choose('Upcoming');
+			yield* press(button('Upcoming'));
 			expect(list.history.current().url).toBe('/bookings?end=upcoming');
 			expect(list.codes()).toEqual(['2', '3']);
 			yield* list.expect(Locator.text('2 bookings')).toExist();
@@ -71,9 +72,9 @@ test('a booking that ends leaves the upcoming ones without a click', () =>
 			expect(list.codes()).toEqual(['3']);
 			yield* list.expect(Locator.text('1 booking')).toExist();
 
-			yield* choose('Past');
+			yield* press(button('Past'));
 			expect(list.codes()).toEqual(['1', '2']);
-			yield* choose('End: any');
+			yield* press(button('Past'));
 			expect(list.codes()).toEqual(['1', '2', '3']);
 		})
 	));

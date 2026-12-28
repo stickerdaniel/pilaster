@@ -11,6 +11,7 @@ import { refuse, repeatedIn, type Right, type RightPair } from '#repo/core/inter
 import type { Setup } from './aggregate.ts';
 import type { DeskForget, DeskKeep, DeskStore, DeskTidy, deskOf } from './desk.ts';
 import type { Actor } from './flat.ts';
+import type { Reading } from './here-live.ts';
 import type { From } from './origin.ts';
 import type { PeopleOf } from './people.ts';
 import type { PulseQuery, pulseOf } from './pulse.ts';
@@ -34,10 +35,13 @@ export interface Registered {
 	readonly resourceName: string;
 	readonly right: RightPair;
 	readonly searched: Searched;
+	readonly reading: Reading;
 	readonly many: readonly ManyAction[];
 	readonly starts: readonly unknown[];
 	readonly views: readonly Domain.View.Any[];
-	readonly projection: Domain.Projection.Any;
+	readonly projections: readonly Domain.Projection.Any[];
+	readonly policies: readonly Domain.Policy.Any[];
+	readonly rewrites: readonly Domain.Rewrite.Any[];
 	readonly queries: readonly Domain.Query.Any[];
 	readonly layer: AnyLayer;
 }
@@ -96,16 +100,24 @@ export interface All<
 		...Joined<{ [I in keyof Rs]: Rs[I]['starts'] }>
 	];
 	readonly views: Joined<{ [I in keyof Rs]: Rs[I]['views'] }>;
-	readonly projections: { readonly [I in keyof Rs]: Rs[I]['projection'] };
+	readonly projections: Joined<{ [I in keyof Rs]: Rs[I]['projections'] }>;
 	readonly queries: readonly [
 		...Joined<{ [I in keyof Rs]: Rs[I]['queries'] }>,
 		RunAnswers<Session>,
 		PulseQuery<Session>,
 		SearchQuery<Session>
 	];
-	readonly policies: readonly [RunBegins<Session>, DeskTidy<Session>];
+	readonly policies: readonly [
+		RunBegins<Session>,
+		DeskTidy<Session>,
+		...Joined<{ [I in keyof Rs]: Rs[I]['policies'] }>
+	];
 	readonly sagas: readonly [typeof PilasterRunWork];
-	readonly rewrites: readonly [RunForget<Session>, DeskForget<Session>];
+	readonly rewrites: readonly [
+		RunForget<Session>,
+		DeskForget<Session>,
+		...Joined<{ [I in keyof Rs]: Rs[I]['rewrites'] }>
+	];
 	readonly compactions: readonly [DeskKeep<Session>];
 	readonly layer: Layer.Layer<
 		Layer.Success<Rs[number]['layer'] | OwnLayer<Rs, Person>>,
@@ -128,6 +140,7 @@ export const allWith =
 				`Two actions on many records would start with ${twice}. Let one of them run on one record, or give it a command of its own`
 			);
 		const rights = new Map(resources.map(({ resourceName, right }) => [resourceName, right.list]));
+		const readings = new Map(resources.map(({ resourceName, reading }) => [resourceName, reading]));
 		const layer = Layer.unwrap(
 			Effect.map(
 				Effect.promise(() => import('./server.ts')),
@@ -135,7 +148,7 @@ export const allWith =
 					Layer.mergeAll(
 						runsLive(setup as never, runs as never, many),
 						deskLive(desk as never),
-						pulseLive(setup as never, pulse as never, desk as never, rights),
+						pulseLive(setup as never, pulse as never, desk as never, rights, readings),
 						searchLive(
 							setup as never,
 							search as never,
@@ -155,16 +168,24 @@ export const allWith =
 				...many.map(({ start }) => start)
 			],
 			views: resources.flatMap(({ views }) => views),
-			projections: resources.map(({ projection }) => projection),
+			projections: resources.flatMap(({ projections }) => projections),
 			queries: [
 				...resources.flatMap(({ queries }) => queries),
 				runs.PilasterRunAnswer,
 				pulse,
 				search
 			],
-			policies: [runs.PilasterRunBegins, desk.Tidy],
+			policies: [
+				runs.PilasterRunBegins,
+				desk.Tidy,
+				...resources.flatMap(({ policies }) => policies)
+			],
 			sagas: [PilasterRunWork],
-			rewrites: [runs.PilasterForgetRun, desk.Forget],
+			rewrites: [
+				runs.PilasterForgetRun,
+				desk.Forget,
+				...resources.flatMap(({ rewrites }) => rewrites)
+			],
 			compactions: [desk.Keep],
 			guards: guardsWith(setup.person),
 			layer: resources.reduce<AnyLayer>((merged, { layer }) => Layer.merge(merged, layer), layer)

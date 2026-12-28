@@ -142,7 +142,7 @@ describe.each([
 				yield* rows.sending('spring', at(1), quick.waits);
 				const open = yield* rows.open('spring', 1);
 				expect(open).toMatchObject([{ id: at(2), tries: 0, cut: false }]);
-				yield* rows.settle('spring', [{ id: at(2), outcome: 'done', reason: null }]);
+				yield* rows.settle('spring', [{ id: at(2), mark: '', outcome: 'done', reason: null }]);
 				expect(yield* rows.open('spring', 1)).toMatchObject([{ id: at(1), tries: 1, cut: true }]);
 			})
 		));
@@ -394,7 +394,7 @@ describe.each([
 				yield* rows.enter('spring', started);
 				yield* rows.plan('spring', lines);
 				expect(yield* kept).toContain(`${at(1)} value`);
-				yield* rows.settle('spring', [{ id: at(1), outcome: 'done', reason: null }]);
+				yield* rows.settle('spring', [{ id: at(1), mark: '', outcome: 'done', reason: null }]);
 				expect(yield* kept).not.toContain(`${at(1)} value`);
 				expect(yield* kept).toContain(`${at(2)} value`);
 				yield* rows.end('spring', { how: 'canceled', reason: null });
@@ -1069,6 +1069,21 @@ test('an action on many runs a command that an aggregate by hand takes', () =>
 				leftOut: [{ outcome: 'gone', count: 1 }]
 			});
 			expect((yield* ada.StallDetails({ id: 's' }))?.record).toMatchObject({ open: false });
+		})
+	));
+
+test('a lens over an aggregate by hand has its rows, and a run on all of it takes them alone', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, openStall, ended } = yield* openMarket();
+			yield* Effect.forEach(['n', 's', 'w'], openStall);
+			yield* ada.CloseStallOnMany({ id: 'noon', chosen: { ids: ['s'] } });
+			yield* ended('noon');
+			const lens = { ...everything, lens: 'OpenStalls' };
+			expect(yield* ada.StallCount(lens)).toBe(2);
+			yield* ada.CloseStallOnMany({ id: 'evening', chosen: lens });
+			expect(yield* ended('evening')).toMatchObject({ done: 2, leftOut: [] });
+			expect(yield* ada.StallCount(lens)).toBe(0);
 		})
 	));
 

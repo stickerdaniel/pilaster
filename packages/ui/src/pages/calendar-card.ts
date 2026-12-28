@@ -163,6 +163,7 @@ export const calendarCardOf = (kit: Kit, calendar: Calendar, entries: CalendarEn
 										items: [...inMenu.map(itemOf), ...links.map(linkItemOf)]
 									},
 									onEmit: {
+										Opened: () => undefined,
 										Picked: ({ value }) => {
 											const picked = actionNamed(value);
 											return picked && onAction(picked.action);

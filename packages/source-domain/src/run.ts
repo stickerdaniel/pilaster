@@ -17,7 +17,7 @@ import {
 import type { Setup } from './aggregate.ts';
 import { Actor } from './flat.ts';
 import { late } from './late.ts';
-import type { Listed, Origin } from './origin.ts';
+import { decisionOn, type Listed, type Origin } from './origin.ts';
 import type { Filtered, Log } from './reader.ts';
 import { FieldUnseen, LensMissing } from './refusals.ts';
 import { rightsIn, type Standings } from './standing.ts';
@@ -186,8 +186,7 @@ const senderOf = (
 	{ aggregate }: Origin,
 	{ actionName, command }: AnyAction
 ): Context.Key<unknown, unknown> => {
-	const { decisions = [] } = aggregate as { readonly decisions?: readonly Domain.Decision.Any[] };
-	const decision = decisions.find((each) => (each.command as unknown) === command);
+	const decision = decisionOn(aggregate, command);
 	if (decision) return decision;
 	const { commands } = aggregate.definition;
 	return commands.some((each) => (each as unknown) === command)

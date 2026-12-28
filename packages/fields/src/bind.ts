@@ -11,6 +11,8 @@ import {
 	inputsOf,
 	languageOf,
 	lensOn,
+	narrowedOf,
+	ownListsOf,
 	outlineOf,
 	ownerOf,
 	partAt,
@@ -376,7 +378,9 @@ const checkAll = (
 	};
 	for (const field of fields) {
 		const type = typeFor(types, field);
-		if (isFilter && !type.filter) refuse(field.id, 'is a filter, and its field type has none');
+		const isChosen = field.relation !== undefined || field.kind === 'country';
+		if (isFilter && !type.filter && !isChosen)
+			refuse(field.id, 'is a filter, and its field type has none');
 		if (field.kind === 'relations' && field.follows.length > 0)
 			refuse(field.id, 'holds a list of references, so it cannot follow another field');
 		for (const followed of field.follows.concat(field.from ?? []))
@@ -394,14 +398,14 @@ const targetIn = ({ resources }: AnyPanel, { relation }: Field) =>
 	resources.find(({ schema }) => relation !== undefined && schema === relation);
 
 const outlinesOf = (resource: AnyResource) => {
-	const { schema, title, list, detail, lenses } = resource;
+	const { schema, title, list, detail } = resource;
 	const shows = actionsOf(resource).flatMap((action) => action.shows);
 	const ids = new Set([
 		title,
 		...list,
 		...detail,
 		...shows,
-		...lenses.flatMap(({ list }) => list ?? [])
+		...narrowedOf(resource).flatMap(({ list }) => list ?? [])
 	]);
 	return [...ids].map((id) => [id, schema.fields[id] ?? Schema.Never] as const);
 };
@@ -416,7 +420,7 @@ export const bindFields = <P extends AnyPanel, T extends FieldTypes>(
 	panel: P,
 	types: T & DrawsAll<P, T>
 ) => {
-	for (const resource of panel.resources) {
+	for (const resource of panel.resources.flatMap((each) => [each, ...ownListsOf(each)])) {
 		checkAll(
 			types,
 			resource,
@@ -425,7 +429,7 @@ export const bindFields = <P extends AnyPanel, T extends FieldTypes>(
 		checkAll(
 			types,
 			resource,
-			[resource, ...resource.lenses.map((lens) => lensOn(resource, lens))]
+			[resource, ...narrowedOf(resource).map((lens) => lensOn(resource, lens))]
 				.flatMap(filtersIn)
 				.map((filter) => outlineOf(...filter)),
 			true

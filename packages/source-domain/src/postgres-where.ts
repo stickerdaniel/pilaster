@@ -2,6 +2,7 @@ import type * as Domain from '@alchemy.run/domain';
 import * as DateTime from 'effect/DateTime';
 import type { SqlClient } from 'effect/sql/SqlClient';
 import type { Fragment } from 'effect/sql/Statement';
+import { refuse } from '#repo/core/internal';
 import { KINDS, type Kind } from './flat.ts';
 
 const PRIVATE_PLANE = 0x100000;
@@ -9,6 +10,14 @@ const LAST_CODE_POINT = '\u{10FFFF}';
 const TYPES = { string: 'text', number: 'float8', boolean: 'boolean' } as const;
 
 export const typeOf = (kind: Kind | undefined) => (kind ? TYPES[kind] : 'jsonb');
+
+const LONGEST_NAME = 63;
+
+export const quoted = (name: string) => {
+	if (name.includes('\0') || new TextEncoder().encode(name).length > LONGEST_NAME)
+		refuse(`Postgres takes names of up to ${LONGEST_NAME} bytes, so shorten ${name}`);
+	return `"${name.replaceAll('"', '""')}"`;
+};
 
 export const storable = (text: string) =>
 	text.replace(/\0|\p{Surrogate}/gu, (unit) =>
