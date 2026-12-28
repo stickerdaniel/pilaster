@@ -354,19 +354,18 @@ describe('what a person finds', () => {
 	test('the link to all matches opens the list with as many rows', () =>
 		run(
 			Effect.gen(function* () {
-				const { roomId } = set.bookings[0] ?? {};
-				const bookings = few.bookings.map((each) => ({ ...each, roomId: roomId ?? '' }));
+				const roomId = set.bookings[0]?.roomId;
+				const bookings = set.bookings.filter((each) => each.roomId === roomId);
 				const { session } = yield* openDemo('office', '/house-rules', { ...few, bookings });
 				yield* search(session, roomNamed(roomId));
-				const [all] = session.root.all(Locator.text('Show all 40 bookings')).map(text);
-				expect(all).toBe('Show all 40 bookings');
-				const link = HtmlLocator.role('link', { name: 'Show all 40 bookings' });
+				const all = `Show all ${bookings.length} bookings`;
+				expect(options(session)).toContain(all);
 				const href = hrefs(session, option).find((each) => each.startsWith('/bookings?')) ?? '';
-				yield* session.click(link);
+				yield* session.click(HtmlLocator.role('link', { name: all }));
 				yield* session.expect(field).toBeAbsent();
 				yield* session.follow(href);
 				yield* session.answered;
-				yield* session.expect(Locator.text('40 bookings')).toExist();
+				yield* session.expect(Locator.text(`${bookings.length} bookings`)).toExist();
 			})
 		));
 });

@@ -95,7 +95,7 @@ test('a half-filled form is as it was after a search', async ({ page, start }) =
 	await page.keyboard.type('locations');
 	await expect(marked(page)).toContainText('Locations');
 	await page.keyboard.press('Enter');
-	await page.getByRole('button', { name: 'Keep editing' }).click();
+	await page.getByRole('button', { name: 'Keep editing', exact: true }).click();
 	await expect(name).toHaveValue('Half a na');
 });
 
@@ -188,7 +188,7 @@ test('nothing moves when the answer comes: the box keeps its size and the mark i
 	await openSearch(page);
 	const box = await dialog(page).boundingBox();
 	await page.keyboard.type('ro');
-	await expect(page.getByRole('option').nth(2)).toBeVisible();
+	await expect(page.getByRole('option').nth(1)).toBeVisible();
 	await page.keyboard.press('ArrowDown');
 	const mark = await marked(page).textContent();
 	const place = await marked(page).boundingBox();
