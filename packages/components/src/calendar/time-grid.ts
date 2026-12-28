@@ -224,7 +224,7 @@ export const TimeGrid = <Msg, R = never>(
 											.children(zone.short),
 										heads
 									),
-								notice,
+								notice && h.div.class('sticky left-0 w-[100cqw] max-w-full').children(notice),
 								rows > 0 &&
 									h.div.class('flex max-h-26 overflow-y-auto border-b bg-background').children(
 										h.span

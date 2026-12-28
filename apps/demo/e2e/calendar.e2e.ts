@@ -429,4 +429,26 @@ test.describe('at 390 px', () => {
 		for (const day of ['Saturday, January 2', 'Sunday, January 3'])
 			await expect(button(page, new RegExp(`^Open ${day}`))).toContainText('Stocktaking');
 	});
+
+	test('the word about missing bookings stays whole beside the rooms', async ({
+		page,
+		start: serve
+	}) => {
+		const many = Array.from({ length: 1050 }, (_, index) => ({
+			id: String(index + 1),
+			start: hourOn(index % 7, 7 + (Math.floor(index / 7) % 12)),
+			end: hourOn(index % 7, 8 + (Math.floor(index / 7) % 12)),
+			roomId: String((index % 6) + 1)
+		}));
+		await start(page, await serve(bookedSet(many, drawnRooms)));
+		const notice = page.getByText(/^Too many bookings for this day.* to see each of them\.$/);
+		await expect(notice).toBeVisible();
+		for (const left of [0, 300]) {
+			await region(page).evaluate((node, to) => node.scrollTo({ left: to }), left);
+			await expect.poll(() => region(page).evaluate((node) => node.scrollLeft)).toBe(left);
+			const [grid, text] = await Promise.all([boxOf(region(page)), boxOf(notice)]);
+			expect(text.x).toBeGreaterThanOrEqual(grid.x);
+			expect(text.x + text.width).toBeLessThanOrEqual(grid.x + grid.width);
+		}
+	});
 });
