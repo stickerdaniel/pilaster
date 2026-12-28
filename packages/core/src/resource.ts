@@ -262,12 +262,12 @@ export const Resource = <
 	return resource;
 };
 
-type WithFilters = Pick<AnyResource, 'schema' | 'filterAs'>;
+type FilterSetup = Pick<AnyResource, 'schema' | 'filterAs'>;
 
-export const filterSchemaOf = ({ schema, filterAs }: WithFilters, field: string) =>
+export const filterSchemaOf = ({ schema, filterAs }: FilterSetup, field: string) =>
 	filterAs[field] ?? schema.fields[field] ?? Schema.Never;
 
-export const filterValueOf = (resource: WithFilters, field: string): Schema.Constraint => {
+export const filterValueOf = (resource: FilterSetup, field: string): Schema.Constraint => {
 	const held = resource.schema.fields[field];
 	const value = filterSchemaOf(resource, field);
 	if (field in resource.filterAs) return held && acceptsNull(held) ? Schema.NullOr(value) : value;

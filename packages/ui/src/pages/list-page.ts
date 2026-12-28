@@ -218,7 +218,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 	const narrowableFor = (person: string, through = '') =>
 		kit.referencesFor(person).filter((field) => field !== through);
 
-	const hasMenu = (person: string, through?: string) =>
+	const offersMenu = (person: string, through?: string) =>
 		kit.mayAct(person) || narrowableFor(person, through).length > 0;
 
 	const narrowingsOn = ({ record, labels, withheld }: TableRow, props: RowsProps) => {
@@ -547,7 +547,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						href: ({ id }) => kit.recordHref(id),
 						toolbar: within ? [] : buttons,
 						actions:
-							hasMenu(person, within?.through) &&
+							offersMenu(person, within?.through) &&
 							((row, index) => {
 								const narrowings = narrowingsOn(row, h.props);
 								const offers = [
@@ -609,6 +609,6 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		ListAhead,
 		RecordList: ListPage,
 		widthFor: (person: string, through: string) =>
-			widthOf(columnsFor(person, through), hasMenu(person, through))
+			widthOf(columnsFor(person, through), offersMenu(person, through))
 	};
 };
