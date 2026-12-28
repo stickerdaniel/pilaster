@@ -21,20 +21,25 @@ import {
 	partsIn,
 	referredIn,
 	refuse,
+	staysClosed,
 	type Command,
 	type RecordChecks,
 	type RecordSchema,
 	type Relation
 } from '#repo/core/internal';
+import { heldFilesIn, lastAskedIn, type Attaching, type HeldFile } from './attaching.ts';
 import { deletedIn, type DeletedState, type Deletion } from './deletion.ts';
 import { checkChosen, seesDeletion, type Chosen } from './references.ts';
 import { initialsOf, type Actor } from './flat.ts';
+import { filingOf, type Announced } from './files/filing.ts';
 import { fitOf } from './fit.ts';
 import { guardOf } from './guard.ts';
 import { touchedMeanwhile } from './meanwhile.ts';
 import { listedFor, mayOpenWith, type Listed } from './origin.ts';
 import { addedIn, namedIn, type Holds } from './named.ts';
 import {
+	FileRefused,
+	FieldClosed,
 	RecordArchived,
 	RecordExists,
 	RecordIdRefused,
@@ -86,6 +91,7 @@ interface Choices {
 		fields: readonly string[],
 		stored?: AnyRecord
 	) => Effect.Effect<void, ReferenceRefused | RecordUnfit>;
+	readonly files: readonly HeldFile[];
 }
 
 type Decider = (
@@ -94,7 +100,8 @@ type Decider = (
 	choices: Choices
 ) => Effect.Effect<readonly unknown[], unknown, unknown>;
 
-export type Step = 'create' | 'update' | 'archive' | 'restore' | 'delete' | 'own';
+export type Step =
+	'create' | 'update' | 'archive' | 'restore' | 'delete' | 'request' | 'sweep' | 'own';
 
 export interface Sent {
 	readonly held: unknown;
@@ -117,6 +124,8 @@ interface Rules {
 	readonly ChangedMeanwhile: ChangedMeanwhile<RecordSchema>;
 	readonly events: Readonly<Record<'Created' | 'Updated' | 'Archived' | 'Restored', unknown>>;
 	readonly deletion: Deletion | undefined;
+	readonly files: Attaching | undefined;
+	readonly name: string;
 	readonly rejects: Readonly<Record<'update' | 'archive' | 'restore', readonly unknown[]>>;
 	readonly restoring: string;
 }
@@ -156,6 +165,8 @@ export const decidingWith = ({
 	ChangedMeanwhile,
 	events: { Created, Updated, Archived, Restored },
 	deletion,
+	files,
+	name,
 	rejects,
 	restoring
 }: Rules) => {
@@ -170,6 +181,9 @@ export const decidingWith = ({
 		return most === undefined ? [] : [{ field, most }];
 	});
 	const mayOpen = mayOpenWith(holds, shown);
+	const filing = files && filingOf({ name, guarded, events: files });
+	const checkFiles = (known: readonly HeldFile[], record: AnyRecord, stored?: AnyRecord) =>
+		filing?.check(known, record, stored) ?? Effect.void;
 
 	const open = Effect.fn(function* (held: Held | null, rejects: readonly unknown[]) {
 		const person = yield* asking;
@@ -269,6 +283,7 @@ export const decidingWith = ({
 		yield* checkLength(record);
 		yield* checkFit(person, record);
 		if (held) return yield* new RecordExists();
+		yield* checkFiles(choices.files, record);
 		return signed(Created, record, person);
 	});
 
@@ -317,6 +332,7 @@ export const decidingWith = ({
 			[...fields].filter((field) => !isList(field)),
 			found.record
 		);
+		yield* checkFiles(choices.files, edited, found.record);
 		yield* checkLength(edited, found.record);
 		yield* checkFit(person, edited, found.record, input.changes);
 		return signed(Updated, edited, person);
@@ -353,16 +369,46 @@ export const decidingWith = ({
 		return signed(Restored, restored, person);
 	});
 
-	const remove = Effect.fn(function* (held: Held | null, { id }: { readonly id: string }) {
+	const remove = Effect.fn(function* (
+		held: Held | null,
+		{ id }: { readonly id: string },
+		choices: Choices
+	) {
 		const { person } = yield* open(held, [RecordNotArchived]);
-		return deletion ? [new deletion.Deleted({ id, by: { id: person.id, name: person.name } })] : [];
+		if (!deletion) return [];
+		const lastUploadAt = lastAskedIn(choices.files);
+		const by = { id: person.id, name: person.name };
+		return [new deletion.Deleted({ id, by, ...(lastUploadAt !== null && { lastUploadAt }) })];
 	});
+
+	const request = Effect.fn(function* (held: Held | null, asked: Announced) {
+		if (!filing) return [];
+		const owner = ownerOf(schema.fields, asked.field);
+		if (held) {
+			const { person, record } = yield* open(held, [RecordArchived]);
+			yield* guard.changes(person, record, record, [owner]);
+			return yield* filing.request(person, asked);
+		}
+		const refused = refusalOf(asked.id);
+		if (refused !== undefined) return yield* new RecordIdRefused({ reason: refused });
+		const person = yield* asking;
+		if (staysClosed(guarded as never, person, owner))
+			return yield* new FieldClosed({ field: owner });
+		return yield* filing.request(person, asked);
+	});
+
+	const sweep = (held: unknown, { id }: { readonly id: string }) =>
+		filing?.sweep(id, heldFilesIn(held)) ?? Effect.succeed([]);
+
+	const dueAfter = (state: DeletedState['deletion'], id: string) =>
+		deletion && state === 'running' ? [new deletion.ErasureDue({ id })] : [];
 
 	const afterDeletion = Effect.fn(function* (
 		step: Step,
 		{ deletion: state, by }: DeletedState,
 		{ id }: { readonly id: string }
 	) {
+		if (step === 'sweep') return dueAfter(state, id);
 		const listed = listedFor(shown);
 		if (step === 'create')
 			return yield* new RecordIdRefused({
@@ -371,8 +417,8 @@ export const decidingWith = ({
 		const asker = yield* Effect.serviceOption(asking);
 		const isShown =
 			listed && (Option.isNone(asker) || seesDeletion(holds, asker.value, listed, by));
-		if (step !== 'delete' || !deletion || !isShown) return yield* new RecordMissing();
-		return state === 'running' ? [new deletion.ErasureDue({ id })] : [];
+		if (step !== 'delete' || !isShown) return yield* new RecordMissing();
+		return dueAfter(state, id);
 	});
 
 	const own = (command: Domain.Command.Any) =>
@@ -396,6 +442,14 @@ export const decidingWith = ({
 			if (command.rejects.some((rejection) => Schema.is(rejection)(changed)))
 				return yield* Effect.fail(changed);
 			const edited = next(found, settled(found.record, changed));
+			const unknown = checkFiles(choices.files, edited, found.record);
+			yield* command.rejects.includes(FileRefused as never)
+				? unknown
+				: Effect.catch(unknown, ({ field }) =>
+						refuse(
+							`${command.tag} puts a file in ${field} that the record does not know. Add the rejection FileRefused to the command, and take a file that Request${name}File announced`
+						)
+					);
 			if (command.rejects.includes(RecordUnfit as never)) yield* checkLength(edited, found.record);
 			yield* checkFit(person, edited, found.record, sent);
 			return signed(command.events[0], edited, person);
@@ -405,13 +459,15 @@ export const decidingWith = ({
 		command: Command,
 		relations: readonly Asked[],
 		input: object,
-		reads: Readonly<Record<string, readonly Read[]>>
+		reads: Readonly<Record<string, readonly Read[]>>,
+		files: readonly HeldFile[]
 	): Choices => {
 		const values = new Map(inputValuesOf(command, input));
 		const chosen = (field: string) => relations.filter(({ input }) => input === field);
 		const stateOf = (name: string, id: string) =>
 			reads[name]?.find((read) => read.id === id)?.state ?? null;
 		return {
+			files,
 			check: (person, fields, stored) => {
 				const among = fields.flatMap(chosen);
 				const long = among.find(({ field }) => addedIn(values.get(field)).length > MOST_REFERENCES);
@@ -451,7 +507,7 @@ export const decidingWith = ({
 		};
 	};
 
-	const steps = { create, update, archive, restore, delete: remove };
+	const steps = { create, update, archive, restore, delete: remove, request, sweep };
 
 	return (
 		command: Domain.Command.Any,
@@ -462,6 +518,11 @@ export const decidingWith = ({
 		if (deleted) return afterDeletion(step, deleted, input as { readonly id: string });
 		const decider = (step === 'own' ? own(command) : steps[step]) as Decider;
 		const asked = command as unknown as Command;
-		return decider(held as never, input as never, choicesIn(asked, relations, input, reads));
+		const stored = held && 'record' in (held as object) ? held : null;
+		return decider(
+			(step === 'sweep' ? held : stored) as never,
+			input as never,
+			choicesIn(asked, relations, input, reads, heldFilesIn(held))
+		);
 	};
 };

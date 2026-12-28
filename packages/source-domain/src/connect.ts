@@ -28,6 +28,7 @@ import {
 	type SourceOf
 } from '#repo/core/internal';
 import { checkDeletions } from './deleting-parts.ts';
+import { checkFileParts } from './file-parts.ts';
 import { lostMistake } from './lost.ts';
 import { lensSourceOf, sourceOf, type Fits, type MappingOf } from './source.ts';
 
@@ -287,7 +288,7 @@ const checkOwnParts = ({ apiName, model }: Domain.Api.Any) => {
 	const members = { ...model.definitions, sagas } as unknown as Readonly<
 		Record<string, readonly object[]>
 	>;
-	const start = model.decisions.find(({ command }) => 'servesPanel' in command);
+	const start = model.decisions.find(({ command }) => 'startsRun' in command);
 	const lost = MEMBERS.flatMap(([part, key, name]) =>
 		members[part]?.some((member) => (member as Readonly<Record<string, unknown>>)[key] === name)
 			? []
@@ -324,6 +325,7 @@ type MappingFor<R extends AnyResource> = R extends Bound
 export const connect = <A extends Domain.Api.Any>(api: A) => {
 	checkOwnParts(api);
 	checkDeletions(api);
+	checkFileParts(api);
 	const Connected = Context.Service<ConnectionTo<A['apiName']>, Connection>()(
 		`source-domain/${api.apiName}`
 	);

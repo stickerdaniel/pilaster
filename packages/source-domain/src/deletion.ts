@@ -8,7 +8,8 @@ import { StrictCommand } from './strict.ts';
 
 export const DeletedState = Schema.Struct({
 	deletion: Schema.Literals(['running', 'finished']),
-	by: Schema.String
+	by: Schema.String,
+	lastUploadAt: Schema.optionalKey(Schema.Int)
 });
 export type DeletedState = typeof DeletedState.Type;
 
@@ -26,7 +27,11 @@ export const deletionOf = <const N extends string, Session extends Right, D exte
 	session: Session,
 	deletes: D
 ) => {
-	const Deleted = Domain.Event(`${name}Deleted` as `${N}Deleted`, { ...gone, by: Actor });
+	const Deleted = Domain.Event(`${name}Deleted` as `${N}Deleted`, {
+		...gone,
+		by: Actor,
+		lastUploadAt: Schema.optionalKey(Schema.Int)
+	});
 	const ErasureDue = Domain.Event(`${name}ErasureDue` as `${N}ErasureDue`, gone);
 	const Emptied = Domain.Event(`${name}Emptied` as `${N}Emptied`, gone);
 	const Erased = Domain.Event(`${name}Erased` as `${N}Erased`, gone);
@@ -53,9 +58,13 @@ export type Deletion = DeletionOf<string, Right, Right>;
 export const evolveDeleted = ({ Deleted, ErasureDue, Emptied, Erased }: Deletion) => {
 	const stays = (held: unknown) => held;
 	return {
-		[Deleted.tag]: (_: unknown, { by }: { readonly by: Actor }): DeletedState => ({
+		[Deleted.tag]: (
+			_: unknown,
+			{ by, lastUploadAt }: { readonly by: Actor; readonly lastUploadAt?: number }
+		): DeletedState => ({
 			deletion: 'running',
-			by: by.id
+			by: by.id,
+			...(lastUploadAt !== undefined && { lastUploadAt })
 		}),
 		[ErasureDue.tag]: stays,
 		[Emptied.tag]: stays,

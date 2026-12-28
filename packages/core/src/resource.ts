@@ -17,6 +17,7 @@ import {
 } from './calendar.ts';
 import { checkEdits, type EditableIn } from './edit-in-list.ts';
 import { holdsEntries } from './entries.ts';
+import { fileIn } from './file.ts';
 import { fieldOf, languagesMistake, outlineOf, referencesIn, targetOf } from './field.ts';
 import { narrowingOf, valueOf, type Format } from './filter.ts';
 import type { AnyLens } from './lens.ts';
@@ -408,6 +409,11 @@ export const checkAsked = (name: string, resource: AnyResource) => {
 	if (plain)
 		refuse(
 			`${name} names or sorts its records by ${plain}, and this field holds several texts. Use another field for the title and the sorts`
+		);
+	const file = [title, ...sorts].find((field) => fileIn(schema.fields[field]));
+	if (file)
+		refuse(
+			`${name} names or sorts its records by ${file}, and this field holds a file. Use another field for the title and the sorts`
 		);
 	const parts = [title, ...search, ...filters, ...sorts].find((field) =>
 		partsIn(schema.fields[field])

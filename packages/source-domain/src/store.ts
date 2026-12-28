@@ -5,6 +5,8 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Schedule from 'effect/Schedule';
 import {
+	fileIn,
+	fileNameIn,
 	refuse,
 	shownIn,
 	spread,
@@ -165,7 +167,9 @@ const textIn = (value: unknown): string => {
 };
 
 export const searchedIn = (fields: Fields, row: AnyRow, field: string) => {
-	const texts = spread(fields, { [field]: cellOf(row, field) });
+	const cell = cellOf(row, field);
+	const read = fileIn(fields[field]) ? fileNameIn(cell) : cell;
+	const texts = spread(fields, { [field]: read });
 	return Object.fromEntries(
 		searchedPathsOf(field, fields[field]).map((path) => [path, textIn(texts[path]).toLowerCase()])
 	);

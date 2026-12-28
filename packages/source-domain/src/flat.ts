@@ -8,10 +8,12 @@ import {
 	type ChangeIn,
 	type CONSTRUCTED,
 	defaultMistake,
+	fileIn,
 	hasDefault,
 	holdsEntries,
 	holdsReferences,
 	initialOf,
+	type IsAttachment,
 	itemsOf,
 	languagesMistake,
 	limitOf,
@@ -50,7 +52,7 @@ const keptMistake = <F extends string>(field: F) =>
 	`The aggregate keeps the field ${field} itself, so leave it out of the schema or give yours another name` as const;
 
 const nestedMistake = <F extends string>(field: F) =>
-	`The field ${field} holds more than Records.Aggregate can keep. It takes texts, numbers, booleans, choices, references and lists of texts or references, each also as NullOr. Declare an aggregate with other fields by hand` as const;
+	`The field ${field} holds more than Records.Aggregate can keep. It takes texts, numbers, booleans, choices, files, references and lists of texts or references, each also as NullOr. Declare an aggregate with other fields by hand` as const;
 
 const reservedMistake = <F extends string>(field: F) =>
 	`The name ${field} already has a meaning in events, filters or JavaScript, so give the field another name` as const;
@@ -90,6 +92,7 @@ type Nested<S extends RecordSchema> = {
 		| TextsOf<S['fields'][F & keyof S['fields']]>
 		| PartHeldIn<S['fields'][F & keyof S['fields']]>
 		| Extract<S['fields'][F & keyof S['fields']], ListOfEntries>
+		| Extract<IsAttachment<S['fields'][F & keyof S['fields']]>, true>
 	] extends [never]
 		? IsKeepable<KindOf<S['Type'][F]>> extends true
 			? never
@@ -197,7 +200,8 @@ const checkKeepable = (fields: ReadonlyArray<readonly [string, Schema.Constraint
 			continue;
 		}
 		const texts = textsOf(schema).map(({ schema }) => schema);
-		if (!holdsEntries(schema) && !(texts.length > 0 ? texts : [schema]).every(isKeepable))
+		const isWhole = holdsEntries(schema) || fileIn(schema) !== undefined;
+		if (!isWhole && !(texts.length > 0 ? texts : [schema]).every(isKeepable))
 			refuse(nestedMistake(field));
 		const accepts = Schema.is(Schema.toType(schema));
 		if (holdsReferences(schema) && (!accepts([]) || (limitOf(schema) ?? 0) > MOST_REFERENCES))

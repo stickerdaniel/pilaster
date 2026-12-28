@@ -12,6 +12,7 @@ import { startPostgres } from '#repo/source-domain/testing/postgres';
 import { CurrentPerson } from '../acting.ts';
 import { CalendarLinkMade, CalendarLinks, LinkRoom, linksOfRoom } from '../calendar-link.ts';
 import { Demo, DemoHandlers } from '../demo.ts';
+import { FilesLive } from '../files.ts';
 import { generateFixtures } from '../fixtures.ts';
 import { RoomAdded, RoomRecord } from '../room.ts';
 import { BookingIndexGate, Tables } from '../tables.ts';
@@ -133,7 +134,7 @@ test('each run has a new key, and the server is sent its hash alone', () =>
 test('a run stores the hash of the key and answers without the key', () => {
 	const story = Story.make(Demo, {
 		layer: DemoHandlers.pipe(
-			Layer.provide(Layer.merge(Tables.layer, BookingIndexGate.layer)),
+			Layer.provide(Layer.mergeAll(Tables.layer, BookingIndexGate.layer, FilesLive)),
 			Layer.provide(RecordStore.layerMemory)
 		)
 	});

@@ -11,7 +11,7 @@ import type { FieldOf, RecordSchema } from './record.ts';
 import type { Noun } from './words.ts';
 
 const HOLDS =
-	'A part holds the fields of a record, except lists of references, parts, keys and values, and files';
+	'A part holds the fields of a record, except lists of references, parts, and keys and values';
 
 const emptyIn = (schema: Schema.Constraint) => {
 	const accepts = Schema.is(Schema.toType(schema));

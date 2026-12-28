@@ -1,4 +1,4 @@
-import type { Pair } from '#repo/core/internal';
+import type { Pair, StoredFile } from '#repo/core/internal';
 import type { Lines } from './address.ts';
 import { ago } from './ago.ts';
 import { archived } from './archived.ts';
@@ -45,6 +45,7 @@ export const fieldTypes = {
 		size: 'short',
 		width: 260
 	}),
+	file: { ...held<StoredFile>(({ value }) => value.name), size: 'short' as const, width: 180 },
 	id,
 	badge,
 	person,
