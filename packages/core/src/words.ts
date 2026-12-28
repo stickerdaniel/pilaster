@@ -16,7 +16,7 @@ export const pluralOf = (noun: string) =>
 const singularOf = (noun: string) =>
 	noun
 		.replace(/ies$/i, 'y')
-		.replace(/(ss|x|z|ch|sh)es$/i, '$1')
+		.replace(/(ss|x|[^aeiou]z|ch|sh)es$/i, '$1')
 		.replace(/(?<!s)s$/i, '');
 
 export const isPlural = (noun: string) =>

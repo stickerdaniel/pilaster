@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { withArticle } from './internal.ts';
+import { nounOf, withArticle } from './internal.ts';
 
 test.each([
 	['room', 'a room'],
@@ -15,4 +15,15 @@ test.each([
 	['series', 'a series']
 ])('a message asks for %s as "%s"', (noun, asked) => {
 	expect(withArticle(noun)).toBe(asked);
+});
+
+test.each([
+	['Sizes', 'size'],
+	['prizes', 'prize'],
+	['waltzes', 'waltz'],
+	['boxes', 'box'],
+	['entries', 'entry'],
+	['spareParts', 'spare part']
+])('one of %s is one %s', (name, one) => {
+	expect(nounOf(name).one).toBe(one);
 });
