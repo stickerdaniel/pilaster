@@ -156,6 +156,8 @@ export const PeopleLive = Layer.succeed(Records.People, {
 
 Read the person from the place where you change roles, and answer with `null` or `undefined` for one who left. The server asks at least every second while a run works. It passes the answer to `holds` with the right of the session, both rights of the resource and each right of the command. Once one of them is gone, the run begins no other record. A command that has begun ends, and the rest of the records is left out.
 
+An [import](import.md#who-may-import) works for its person in the same way. It also needs the right of `imports` and each right to create a record, and for a file that may change records each right to change one.
+
 Let `holds` answer `false` for the right of the session when an account is closed. A run has no token that could end.
 
 ## Who edits a record

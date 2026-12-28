@@ -12,6 +12,16 @@ import type { Setup } from './aggregate.ts';
 import { ServerOnlyLive, type ServerOnly } from './attaching.ts';
 import type { DeskForget, DeskKeep, DeskStore, DeskTidy, deskOf } from './desk.ts';
 import type { Actor } from './flat.ts';
+import {
+	PilasterEmptyPart,
+	PilasterImportPart,
+	PilasterImports,
+	type ImportCheck,
+	type Importing,
+	type ImportLeftOut,
+	type ImportRows,
+	type importsOf
+} from './import.ts';
 import type { Reading } from './here-live.ts';
 import type { From } from './origin.ts';
 import type { PeopleOf } from './people.ts';
@@ -38,6 +48,7 @@ export interface Registered {
 	readonly searched: Searched;
 	readonly reading: Reading;
 	readonly many: readonly ManyAction[];
+	readonly importing: readonly Importing[];
 	readonly starts: readonly unknown[];
 	readonly views: readonly Domain.View.Any[];
 	readonly projections: readonly Domain.Projection.Any[];
@@ -67,6 +78,7 @@ type DeskFor<Session extends Right, Person extends Actor> = ReturnType<
 
 interface Own<Session extends Right, Person extends Actor> {
 	readonly runs: RunsFor<Session, Person>;
+	readonly imports: ReturnType<typeof importsOf<Session, Person>>;
 	readonly desk: DeskFor<Session, Person>;
 	readonly pulse: ReturnType<typeof pulseOf<Session, Person>>;
 	readonly search: ReturnType<typeof searchOf<Session, Person>>;
@@ -76,6 +88,8 @@ type OwnLayer<Rs extends readonly Registered[], Person> = Layer.Layer<
 	| PolicyKey<'PilasterRunBegins'>
 	| ImplementationKey<'PilasterRunWork'>
 	| QueryKey<'PilasterRunAnswer'>
+	| QueryKey<'PilasterImportCheck'>
+	| QueryKey<'PilasterImportLeft'>
 	| PolicyKey<'PilasterTidyDesk'>
 	| CompactionKey<'PilasterKeepDesk'>
 	| QueryKey<'PilasterPulse'>
@@ -94,17 +108,22 @@ export interface All<
 	readonly aggregates: readonly [
 		...{ readonly [I in keyof Rs]: AggregateOf<Rs[I]['from']> },
 		RunStore<Session>,
-		DeskStore<Session>
+		DeskStore<Session>,
+		typeof PilasterImports,
+		typeof PilasterImportPart
 	];
 	readonly decisions: readonly [
 		...Joined<{ [I in keyof Rs]: DecisionsOf<Rs[I]['from']> }>,
-		...Joined<{ [I in keyof Rs]: Rs[I]['starts'] }>
+		...Joined<{ [I in keyof Rs]: Rs[I]['starts'] }>,
+		ImportRows<Session>
 	];
 	readonly views: Joined<{ [I in keyof Rs]: Rs[I]['views'] }>;
 	readonly projections: Joined<{ [I in keyof Rs]: Rs[I]['projections'] }>;
 	readonly queries: readonly [
 		...Joined<{ [I in keyof Rs]: Rs[I]['queries'] }>,
 		RunAnswers<Session>,
+		ImportCheck<Session>,
+		ImportLeftOut<Session>,
 		PulseQuery<Session>,
 		SearchQuery<Session>
 	];
@@ -116,6 +135,7 @@ export interface All<
 	readonly sagas: readonly [typeof PilasterRunWork];
 	readonly rewrites: readonly [
 		RunForget<Session>,
+		typeof PilasterEmptyPart,
 		DeskForget<Session>,
 		...Joined<{ [I in keyof Rs]: Rs[I]['rewrites'] }>
 	];
@@ -135,23 +155,28 @@ export interface All<
 export const allWith =
 	<Session extends Right, Person extends Actor>(
 		setup: Setup<Session, Person>,
-		{ runs, desk, pulse, search }: Own<Session, Person>
+		{ runs, imports, desk, pulse, search }: Own<Session, Person>
 	) =>
 	<const Rs extends readonly Registered[]>(...resources: Rs) => {
 		const many = resources.flatMap(({ many }) => many);
+		const importing = resources.flatMap(({ importing }) => importing);
 		const twice = repeatedIn(many.map(({ start }) => start.command.tag));
 		if (twice)
 			refuse(
 				`Two actions on many records would start with ${twice}. Let one of them run on one record, or give it a command of its own`
 			);
+		const imported = repeatedIn(importing.map(({ start }) => start.command.tag));
+		if (imported)
+			refuse(`Two resources would import with ${imported}. Leave imports out of one of them`);
 		const rights = new Map(resources.map(({ resourceName, right }) => [resourceName, right.list]));
 		const readings = new Map(resources.map(({ resourceName, reading }) => [resourceName, reading]));
 		const layer = Layer.unwrap(
 			Effect.map(
 				Effect.promise(() => import('./server.ts')),
-				({ deskLive, pulseLive, runsLive, searchLive }) =>
+				({ deskLive, importsLive, pulseLive, runsLive, searchLive }) =>
 					Layer.mergeAll(
-						runsLive(setup as never, runs as never, many),
+						runsLive(setup as never, runs as never, many, importing),
+						importsLive(setup as never, runs as never, imports as never, importing),
 						deskLive(desk as never),
 						pulseLive(setup as never, pulse as never, desk as never, rights, readings),
 						searchLive(
@@ -166,17 +191,22 @@ export const allWith =
 			aggregates: [
 				...resources.map(({ from }) => ('aggregate' in from ? from.aggregate : from)),
 				runs.PilasterRun,
-				desk.Store
+				desk.Store,
+				PilasterImports,
+				PilasterImportPart
 			],
 			decisions: [
 				...resources.flatMap(({ from }) => ('decisions' in from ? (from.decisions as []) : [])),
-				...many.map(({ start }) => start)
+				...resources.flatMap(({ starts }) => starts),
+				imports.givingFor(importing)
 			],
 			views: resources.flatMap(({ views }) => views),
 			projections: resources.flatMap(({ projections }) => projections),
 			queries: [
 				...resources.flatMap(({ queries }) => queries),
 				runs.PilasterRunAnswer,
+				imports.PilasterImportCheck,
+				imports.PilasterImportLeft,
 				pulse,
 				search
 			],
@@ -188,6 +218,7 @@ export const allWith =
 			sagas: [PilasterRunWork],
 			rewrites: [
 				runs.PilasterForgetRun,
+				PilasterEmptyPart,
 				desk.Forget,
 				...resources.flatMap(({ rewrites }) => rewrites)
 			],

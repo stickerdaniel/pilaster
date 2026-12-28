@@ -101,6 +101,7 @@ bun add --dev vite tailwindcss @tailwindcss/vite typescript @types/node
 - [Calendars](docs/calendars.md): the records of a resource in a day, a week or a month
 - [Fields](docs/fields.md): schemas, annotations, languages and field types of your own
 - [Actions](docs/actions.md): commands of your own, rules and one-time answers
+- [Import a file](docs/import.md): the rows of a CSV file from a script or an agent
 - [Dashboards](docs/dashboards.md): counts, sums, trends, goals and splits over your lists
 - [Pages of your own](docs/pages.md): a page beside your lists, drawn by you
 - [Rights](docs/rights.md): roles, record filters and hidden or read-only fields

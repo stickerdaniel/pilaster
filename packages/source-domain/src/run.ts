@@ -21,8 +21,9 @@ import { decisionOn, type Listed, type Origin } from './origin.ts';
 import type { Filtered, Log } from './reader.ts';
 import { FieldUnseen, LensMissing } from './refusals.ts';
 import { rightsIn, type Standings } from './standing.ts';
-import { onlyThese, StrictCommand, StrictQuery } from './strict.ts';
+import { notOfImport, onlyThese, StrictCommand, StrictQuery } from './strict.ts';
 
+export const IMPORT = 'Import';
 const MOST_CHOSEN = 1000;
 
 const RunId = Schema.String.check(
@@ -30,6 +31,7 @@ const RunId = Schema.String.check(
 		(id) => /^[^/\0]{1,200}$/u.test(id) || 'An id of a run has 1 to 200 characters and no slash'
 	)
 );
+const OwnRunId = RunId.check(notOfImport('An id of a run'));
 const ChosenId = Schema.String.check(
 	Schema.makeFilter((id) => /^[^\0]+$/u.test(id) || 'An id of a record is a text that is not empty')
 );
@@ -52,6 +54,14 @@ export class PilasterRunStarted extends Domain.Event('PilasterRunStarted', {
 export class PilasterRunCanceled extends Domain.Event('PilasterRunCanceled', {
 	id: Schema.String
 }) {}
+export class PilasterPartGiven extends Domain.Event('PilasterPartGiven', {
+	id: Schema.String,
+	part: Schema.Int,
+	at: Schema.Number
+}) {}
+export class PilasterRunClosed extends Domain.Event('PilasterRunClosed', {
+	id: Schema.String
+}) {}
 export class PilasterRunForgotten extends Domain.Event('PilasterRunForgotten', {
 	id: Schema.String
 }) {}
@@ -66,10 +76,13 @@ export class PilasterRunMissing extends Domain.Rejection('PilasterRunMissing') {
 const Forgotten = Schema.Struct({ forgotten: Schema.Literal(true) });
 const Known = Schema.Struct({
 	...Struct.omit(PilasterRunStarted.fields, ['_tag', 'id']),
-	canceled: Schema.Boolean
+	canceled: Schema.Boolean,
+	given: Schema.optionalKey(Schema.Array(Schema.Int)),
+	givenAt: Schema.optionalKey(Schema.Number),
+	closed: Schema.optionalKey(Schema.Literal(true))
 });
 const RunState = Schema.NullOr(Schema.Union([Forgotten, Known]));
-type RunState = typeof RunState.Type;
+export type RunState = typeof RunState.Type;
 export type KnownRun = typeof Known.Type;
 
 export const knownRun = (held: RunState): KnownRun | undefined =>
@@ -84,6 +97,7 @@ const asksList = late(
 
 type ChosenBy<Filters> =
 	| { readonly ids: readonly string[] }
+	| { readonly run: string }
 	| { readonly search: string; readonly filters: Filters; readonly lens?: string };
 
 const chosenOf = <Filters>(filtered: {
@@ -91,9 +105,11 @@ const chosenOf = <Filters>(filtered: {
 	readonly filters: Schema.Codec<Filters, unknown>;
 	readonly lens: Schema.optionalKey<typeof Schema.String>;
 }) =>
-	Schema.Union([onlyThese({ ids: ChosenIds }), onlyThese(filtered)]) as unknown as Schema.Codec<
-		ChosenBy<Filters>
-	>;
+	Schema.Union([
+		onlyThese({ ids: ChosenIds }),
+		onlyThese({ run: RunId }),
+		onlyThese(filtered)
+	]) as unknown as Schema.Codec<ChosenBy<Filters>>;
 
 export type Chosen = ReturnType<typeof chosenOf<Filtered['filters']>>['Type'];
 
@@ -127,12 +143,18 @@ const startCommand = <
 				Rights['record'],
 				...Array<Exclude<A['command']['middleware'][number], typeof Standings>>
 			],
-			input: { id: RunId, chosen, ...(askedFields(action) as AskedFields<A>) },
+			input: { id: OwnRunId, chosen, ...(askedFields(action) as AskedFields<A>) },
 			events: [PilasterRunStarted],
-			rejects: [PilasterRunIdTaken, PilasterRunNotYours, FieldUnseen, LensMissing]
+			rejects: [
+				PilasterRunIdTaken,
+				PilasterRunNotYours,
+				PilasterRunMissing,
+				FieldUnseen,
+				LensMissing
+			]
 		},
 		{
-			description: `${wordsOf(action.actionName)}, for many ${many} in one run. Choose them by their ids, or by a search and filters. Give the run an id that is not in use, such as a new UUID, and ask PilasterRunAnswer with it for the result.`
+			description: `${wordsOf(action.actionName)}, for many ${many} in one run. Choose them by their ids, by a search and filters, or by the id of an import of your own that made them. Give the run an id that is not in use, such as a new UUID, and ask PilasterRunAnswer with it for the result.`
 		}
 	);
 	return Object.assign(Start, { servesPanel: true as const, startsRun: true as const });
@@ -221,7 +243,7 @@ export const runsOf = <Session extends Right, Person extends Actor>({
 		state: RunState,
 		initial: null,
 		commands: [PilasterCancelRun],
-		events: [PilasterRunStarted, PilasterRunForgotten],
+		events: [PilasterRunStarted, PilasterPartGiven, PilasterRunClosed, PilasterRunForgotten],
 		keyOf: ({ id }) => id,
 		decide: {
 			PilasterCancelRun: Effect.fn(function* (held: RunState, { id }: { readonly id: string }) {
@@ -243,6 +265,14 @@ export const runsOf = <Session extends Right, Person extends Actor>({
 			PilasterRunCanceled: (held) => {
 				const run = knownRun(held);
 				return run ? { ...run, canceled: true } : held;
+			},
+			PilasterPartGiven: (held, { part, at }) => {
+				const run = knownRun(held);
+				return run ? { ...run, given: [...(run.given ?? []), part], givenAt: at } : held;
+			},
+			PilasterRunClosed: (held) => {
+				const run = knownRun(held);
+				return run ? { ...run, closed: true as const } : held;
 			},
 			PilasterRunForgotten: () => ({ forgotten: true as const })
 		}
@@ -266,7 +296,12 @@ export const runsOf = <Session extends Right, Person extends Actor>({
 	});
 	const PilasterForgetRun = Domain.Rewrite('PilasterForgetRun', {
 		of: PilasterRun,
-		events: { PilasterRunStarted: () => null, PilasterRunCanceled: () => null }
+		events: {
+			PilasterRunStarted: () => null,
+			PilasterRunCanceled: () => null,
+			PilasterPartGiven: () => null,
+			PilasterRunClosed: () => null
+		}
 	});
 
 	const startOf = (
@@ -286,13 +321,18 @@ export const runsOf = <Session extends Right, Person extends Actor>({
 		const start = Domain.Decision(
 			Start as unknown as Domain.Command.Any,
 			{
-				reads: { run: PilasterRun },
-				keyOf: (input: { readonly id: string }) => ({ run: input.id }),
+				reads: { run: PilasterRun, chosen: PilasterRun },
+				keyOf: ({ id, chosen }: { readonly id: string; readonly chosen: Chosen }) => ({
+					run: id,
+					chosen: 'run' in chosen && chosen.run !== id ? [chosen.run] : []
+				}),
 				decide: Effect.fn(function* (
 					{
-						run
+						run,
+						chosen: [from]
 					}: {
 						readonly run: { readonly state: RunState; readonly record: (event: object) => object };
+						readonly chosen: ReadonlyArray<{ readonly state: RunState }>;
 					},
 					start: { readonly _tag: string; readonly id: string; readonly chosen: Chosen }
 				) {
@@ -302,7 +342,11 @@ export const runsOf = <Session extends Right, Person extends Actor>({
 						return yield* knownRun(run.state)?.by.id === person.id
 							? new PilasterRunIdTaken({ id })
 							: new PilasterRunNotYours({ id });
-					if (!('ids' in asked)) {
+					if ('run' in asked) {
+						const made = knownRun(from?.state ?? null);
+						const isMeant = made?.resource === resourceName && made.action === IMPORT;
+						if (made?.by.id !== person.id || !isMeant) return yield* new PilasterRunMissing();
+					} else if (!('ids' in asked)) {
 						const now = yield* Clock.currentTimeMillis;
 						const listAsked = yield* asksList;
 						yield* listAsked(listed.resource(), asked, { person, holds: holds(person), now });

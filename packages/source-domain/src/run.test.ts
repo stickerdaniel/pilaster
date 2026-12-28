@@ -1261,6 +1261,12 @@ const PARTS = [
 	['sagas', 'PilasterRunWork'],
 	['rewrites', 'PilasterForgetRun'],
 	['queries', 'PilasterRunAnswer'],
+	['aggregates', 'PilasterImports'],
+	['aggregates', 'PilasterImportPart'],
+	['decisions', 'PilasterImportRows'],
+	['rewrites', 'PilasterEmptyPart'],
+	['queries', 'PilasterImportCheck'],
+	['queries', 'PilasterImportLeft'],
 	['aggregates', 'PilasterDesk'],
 	['compactions', 'PilasterKeepDesk'],
 	['policies', 'PilasterTidyDesk'],
@@ -1277,7 +1283,7 @@ describe.each(PARTS)('a model that lacks of the %s its %s', (part, name) => {
 	test('is refused with an action on many', () => {
 		expect(() => connectWithout('some', name)).toThrow(
 			new RegExp(
-				`^\\S+OnMany starts a run on many records, and the model of SmallerApi ${escaped(missing)}$`
+				`^\\S+OnMany starts a run in the background, and the model of SmallerApi ${escaped(missing)}$`
 			)
 		);
 	});
@@ -1287,14 +1293,21 @@ describe.each(PARTS)('a model that lacks of the %s its %s', (part, name) => {
 	});
 });
 
+test('a model with an import that lacks each other part of Records.all is refused', () => {
+	expect(() => connectWithout('import', ...PARTS.map(([, name]) => name))).toThrow(
+		/^\S+Import starts a run in the background, and the model of SmallerApi lacks /
+	);
+});
+
 test('a model connects with all parts of Records.all, and with none of them', () => {
 	expect(() => connectWithout('none')).not.toThrow();
 	expect(() => connectWithout('none', ...PARTS.map(([, name]) => name))).not.toThrow();
 });
 
 test.each([
-	['aggregates', 'PilasterRun', ['PilasterRunBegins', 'PilasterForgetRun']],
+	['aggregates', 'PilasterRun', ['PilasterRunBegins', 'PilasterForgetRun', 'PilasterImportRows']],
 	['sagas', 'PilasterRunWork', []],
+	['aggregates', 'PilasterImportPart', ['PilasterEmptyPart', 'PilasterImportRows']],
 	['aggregates', 'PilasterDesk', ['PilasterTidyDesk', 'PilasterKeepDesk', 'PilasterForgetDesk']]
 ] as const)(
 	'a server whose model lacks of the %s its %s says at its start what to add',

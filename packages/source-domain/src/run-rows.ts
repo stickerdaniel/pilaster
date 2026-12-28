@@ -1,10 +1,12 @@
 import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
+import * as Struct from 'effect/Struct';
 import type { Pulse, RunEnd } from '#repo/core/internal';
 
 export const LEASE = 30;
 export const ALIVE = 15;
 export const MOST_OWN = 100;
+export const MOST_LINKED = 10;
 
 export type Outcome = 'done' | 'refused' | 'notNow' | 'gone' | 'failed';
 
@@ -13,14 +15,47 @@ export interface Settled {
 	readonly reason: string | null;
 }
 
+export interface TakenLine {
+	readonly at: number;
+	readonly line: number;
+	readonly id: string;
+	readonly revision: number | null;
+	readonly key: string | null;
+	readonly met: readonly string[];
+	readonly input: string | null;
+	readonly cells: string;
+	readonly settled: Settled | null;
+}
+
+export interface Repeated {
+	readonly id: string;
+	readonly line: number;
+	readonly key: string | null;
+}
+
+export interface StrayLine {
+	readonly at: number;
+	readonly line: number;
+	readonly cells: string;
+	readonly outcome: Outcome | null;
+	readonly reason: string | null;
+}
+
+export interface SettledLine extends Settled {
+	readonly id: string;
+	readonly mark: string;
+	readonly met?: readonly string[];
+}
+
 export interface PlannedLine {
 	readonly id: string;
 	readonly input: string | null;
 	readonly settled: Settled | null;
 }
 
-interface OpenLine {
+export interface OpenLine {
 	readonly id: string;
+	readonly revision: number | null;
 	readonly mark: string;
 	readonly input: string;
 	readonly tries: number;
@@ -57,6 +92,7 @@ export interface OwnRow extends Omit<Started, 'person' | 'chosen'>, Standing {
 	readonly began: number;
 	readonly count: number | null;
 	readonly left: number;
+	readonly leftOut: number;
 	readonly end: RunEnd | null;
 }
 
@@ -83,12 +119,13 @@ export interface RunRows {
 	readonly again: (run: string, waits: Waits) => Effect.Effect<void>;
 	readonly giveBack: (run: string) => Effect.Effect<void>;
 	readonly plan: (run: string, lines: readonly PlannedLine[]) => Effect.Effect<boolean>;
+	readonly take: (run: string, lines: readonly TakenLine[]) => Effect.Effect<void>;
+	readonly seal: (run: string, reasonOf: (first: Repeated) => string) => Effect.Effect<void>;
+	readonly made: (run: string) => Effect.Effect<readonly string[]>;
+	readonly stray: (run: string, after: number, take: number) => Effect.Effect<readonly StrayLine[]>;
 	readonly open: (run: string, most: number) => Effect.Effect<readonly OpenLine[]>;
 	readonly left: (run: string) => Effect.Effect<{ readonly count: number; readonly wait: number }>;
-	readonly settle: (
-		run: string,
-		lines: ReadonlyArray<Settled & Pick<OpenLine, 'id' | 'mark'>>
-	) => Effect.Effect<void>;
+	readonly settle: (run: string, lines: readonly SettledLine[]) => Effect.Effect<void>;
 	readonly sending: (run: string, id: string, waits: Waits) => Effect.Effect<void>;
 	readonly later: (run: string, ids: readonly string[], waits: Waits) => Effect.Effect<void>;
 	readonly unsent: (run: string, ids: readonly string[]) => Effect.Effect<void>;
@@ -99,7 +136,6 @@ export interface RunRows {
 	readonly own: (person: string) => Effect.Effect<readonly OwnRow[]>;
 	readonly leftOut: (run: string) => Effect.Effect<readonly LeftOutLine[]>;
 	readonly erase: (resource: string, id: string) => Effect.Effect<void>;
-	readonly eraseDeleted: (run: string) => Effect.Effect<void>;
 	readonly erasing: (resource: string) => Effect.Effect<number>;
 	readonly erased: (resource: string) => Effect.Effect<void>;
 	readonly forget: (run: string) => Effect.Effect<void>;
@@ -113,6 +149,12 @@ interface Line {
 	tries: number;
 	cut: boolean;
 	due: number;
+	readonly at: number;
+	readonly line: number;
+	readonly revision: number | null;
+	key: string | null;
+	met: readonly string[];
+	cells: string | null;
 }
 
 export interface Held extends Started {
@@ -122,11 +164,14 @@ export interface Held extends Started {
 	due: number;
 	busy: number;
 	begun: number;
-	end: (RunEnd & Pick<OwnRow, 'done' | 'left'>) | null;
+	end: (RunEnd & Pick<OwnRow, 'done' | 'left' | 'leftOut'>) | null;
 	reads: ReadonlySet<string>;
 	stale: boolean;
 	lines: Line[] | null;
+	total: number | null;
 }
+
+const EMPTY = { input: null, key: null, cells: null };
 
 const waitAfter = (waits: Waits, attempts: number) => (waits[attempts - 1] ?? 0) * 1000;
 
@@ -167,23 +212,28 @@ export const memoryRuns = (
 		const beside = others(run, now);
 		const lines = held?.lines ?? [];
 		return {
-			total: held?.lines ? lines.length : null,
-			settled: lines.filter(({ settled }) => settled !== null).length,
+			total: held?.total ?? null,
+			settled: held?.total
+				? held.total - lines.filter(({ settled }) => settled === null).length
+				: 0,
 			done: lines.filter(({ settled }) => settled?.outcome === 'done').length,
 			before: beside.filter((other) => !held || isBefore(other, held, now)).length,
 			beside: beside.length
 		};
 	};
-	const tallyOf = ({ lines }: Held) => ({
-		done: (lines ?? []).filter(({ settled }) => settled?.outcome === 'done').length,
-		left: (lines ?? []).filter(({ settled }) => settled === null).length
-	});
+	const tallyOf = ({ lines }: Held) => {
+		const [done, left] = [
+			(lines ?? []).filter(({ settled }) => settled?.outcome === 'done').length,
+			(lines ?? []).filter(({ settled }) => settled === null).length
+		];
+		return { done, left, leftOut: (lines ?? []).length - done - left };
+	};
 	const emptied = (held: Held, ids: readonly string[]) => {
 		for (const line of held.lines ?? []) {
-			if (line.id === null || !ids.includes(line.id)) continue;
+			if (![line.id, ...line.met].some((id) => id !== null && ids.includes(id))) continue;
 			const isDeleted = line.cut && held.action === 'Delete';
 			const outcome = line.settled?.outcome ?? (isDeleted ? 'done' : 'gone');
-			Object.assign(line, { id: null, input: null, settled: { outcome, reason: null } });
+			Object.assign(line, { ...EMPTY, id: null, met: [], settled: { outcome, reason: null } });
 		}
 	};
 	const emptyDeleted = (held: Held) => emptied(held, [...held.reads].flatMap(deletedFrom));
@@ -205,7 +255,8 @@ export const memoryRuns = (
 					end: null,
 					reads: new Set(),
 					stale: false,
-					lines: null
+					lines: null,
+					total: null
 				});
 			}),
 		turn: (run) =>
@@ -240,25 +291,95 @@ export const memoryRuns = (
 		giveBack: (run) => change(run, ({ begun }, due) => ({ begun: Math.max(begun - 1, 0), due })),
 		plan: (run, planned) =>
 			at(run, false, (held, now) => {
-				if (held.lines || held.stale || held.end) return false;
-				const lines = planned.map((line) => ({
+				if (held.total !== null || held.stale || held.end) return false;
+				const lines = planned.map((line, at) => ({
 					...line,
+					...EMPTY,
+					input: line.input,
+					at,
+					line: at,
+					revision: null,
+					met: [],
 					mark: crypto.randomUUID(),
 					tries: 0,
 					cut: false,
 					due: now
 				}));
-				Object.assign(held, { lines, begun: 0, due: now });
+				Object.assign(held, { lines, total: lines.length, begun: 0, due: now });
 				emptyDeleted(held);
 				return true;
 			}),
+		take: (run, taken) =>
+			at(run, undefined, (held, due) => {
+				if (held.end) return;
+				const lines = (held.lines ??= []);
+				const known = new Set(lines.map(({ at }) => at));
+				for (const line of taken)
+					if (!known.has(line.at))
+						lines.push({ ...line, mark: crypto.randomUUID(), tries: 0, cut: false, due });
+				lines.sort((a, b) => a.at - b.at);
+				emptyDeleted(held);
+			}),
+		seal: (run, reasonOf) =>
+			at(run, undefined, (held, due) => {
+				if (held.total !== null || held.end) return;
+				const lines = held.lines ?? [];
+				const [ids, keys] = [new Map<string, number>(), new Map<string, number>()];
+				const open = openIn(held);
+				for (const [key, sharing] of Map.groupBy(lines, ({ key }) => key)) {
+					if (key === null || sharing.length === 1) continue;
+					const ids =
+						sharing.length > MOST_LINKED
+							? open.flatMap(({ line, id }) => (line.key === key ? [id] : [])).slice(0, 1)
+							: sharing.flatMap(({ id, met }) => (id === null ? met : [id, ...met]));
+					for (const line of sharing)
+						line.met = [...new Set([...line.met, ...ids])].filter((id) => id !== line.id);
+				}
+				for (const { line, id } of open) {
+					const byKey = line.key === null ? undefined : keys.get(line.key);
+					const byId = ids.get(id);
+					const first = byKey ?? byId;
+					if (byId === undefined) ids.set(id, line.line);
+					if (line.key !== null && byKey === undefined) keys.set(line.key, line.line);
+					if (first === undefined) continue;
+					const reason = reasonOf({ id, line: first, key: byKey === undefined ? null : line.key });
+					Object.assign(line, { input: null, settled: { outcome: 'refused', reason } });
+				}
+				for (const line of lines) if (line.settled) line.key = null;
+				Object.assign(held, { lines, total: open.length, due });
+			}),
+		made: (run) =>
+			at(run, [], ({ lines }) =>
+				(lines ?? []).flatMap(({ id, revision, settled }) =>
+					id !== null && revision === null && settled?.outcome === 'done' ? [id] : []
+				)
+			),
+		stray: (run, after, take) =>
+			at(run, [], ({ lines }) =>
+				(lines ?? [])
+					.flatMap(({ at, line, cells, settled }) =>
+						at > after && cells !== null
+							? [
+									{
+										at,
+										line,
+										cells,
+										outcome: settled?.outcome ?? null,
+										reason: settled?.reason ?? null
+									}
+								]
+							: []
+					)
+					.slice(0, take)
+			),
 		open: (run, most) =>
 			at(run, [], (held, now) => {
 				const open = openIn(held).filter(({ line }) => line.due <= now);
 				return [...open.filter(({ line }) => !line.cut), ...open.filter(({ line }) => line.cut)]
 					.slice(0, most)
-					.map(({ id, line: { mark, input, tries, cut } }) => ({
+					.map(({ id, line: { mark, revision, input, tries, cut } }) => ({
 						id,
+						revision,
 						mark,
 						input: input ?? '',
 						tries,
@@ -274,11 +395,24 @@ export const memoryRuns = (
 		settle: (run, settled) =>
 			at(run, undefined, (held) => {
 				const known = new Map(
-					settled.map(({ id, outcome, reason }) => [id, { outcome, reason }] as const)
+					settled.map(({ id, met = [], ...said }) => [id, { met, said }] as const)
 				);
 				for (const { line, id } of openIn(held)) {
-					const outcome = known.get(id);
-					if (outcome) Object.assign(line, { settled: outcome, input: null });
+					const found = known.get(id);
+					if (!found) continue;
+					const { outcome, reason } = found.said;
+					Object.assign(line, {
+						settled: { outcome, reason },
+						input: null,
+						key: null,
+						met: outcome === 'done' ? [] : [...line.met, ...found.met],
+						cells: outcome === 'done' ? null : line.cells
+					});
+				}
+				if (settled.some(({ met = [] }) => met.length > 0)) {
+					for (const line of held.lines ?? [])
+						line.met = [...line.met, ...line.met.flatMap((id) => known.get(id)?.met ?? [])];
+					emptyDeleted(held);
 				}
 				const done = settled.flatMap(({ mark, outcome }) => (outcome === 'done' ? [mark] : []));
 				for (const line of held.lines ?? [])
@@ -306,7 +440,8 @@ export const memoryRuns = (
 			change(run, ({ reads }) => ({ reads: new Set([...reads, resource]) })),
 		end: (run, end) =>
 			at(run, undefined, (held) => {
-				for (const line of held.lines ?? []) line.input = null;
+				if (held.total === null) held.lines = null;
+				for (const line of held.lines ?? []) Object.assign(line, { input: null, key: null });
 				const ended = held.end ?? { ...end, ...tallyOf(held) };
 				Object.assign(held, { end: ended, busy: 0, stale: false });
 			}),
@@ -325,15 +460,15 @@ export const memoryRuns = (
 					)
 					.slice(0, MOST_OWN)
 					.map(([id, held]) => {
-						const { resource, action, began, chosen, end, lines } = held;
+						const { resource, action, began, chosen, end } = held;
 						return {
 							id,
 							resource,
 							action,
 							began,
-							count: lines?.length ?? chosen,
+							count: held.total ?? chosen,
 							...standingOf(id, held, now),
-							...(end ? { done: end.done, left: end.left } : tallyOf(held)),
+							...(end ? Struct.pick(end, ['done', 'left', 'leftOut']) : tallyOf(held)),
 							end: end && { how: end.how, reason: end.reason }
 						};
 					})
@@ -347,11 +482,10 @@ export const memoryRuns = (
 		erase: (resource, id) =>
 			Effect.sync(() => {
 				for (const held of readersOf(resource)) {
-					held.stale = held.end === null && held.lines === null;
+					held.stale = held.end === null && held.total === null;
 					emptied(held, [id]);
 				}
 			}),
-		eraseDeleted: (run) => at(run, undefined, emptyDeleted),
 		erasing: (resource) =>
 			Effect.map(
 				Clock.currentTimeMillis,

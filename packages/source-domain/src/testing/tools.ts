@@ -131,7 +131,8 @@ const toolsAt = ({ named = 'first', sweeps = true }: Release) => {
 		search: ['name', 'manual', 'bill'],
 		filters: renamed ? [] : ['manual', 'bill'],
 		sorts: ['id'],
-		version: RELEASES[named].version
+		version: RELEASES[named].version,
+		imports: MayEdit
 	}) {}
 	const resources = Records.all(Tools);
 	const kept = resources.policies.filter(({ policyName }) => sweeps || policyName !== 'ToolFiles');
@@ -157,6 +158,9 @@ const guardsLive = Layer.mergeAll(
 		Effect.provideService(effect, Asker, PEOPLE[headers['person'] as PersonId])
 	),
 	Layer.succeed(MayRead, allow(MayRead)),
+	Layer.succeed(Records.People, {
+		now: (id) => Effect.succeed(PEOPLE[id as PersonId] ?? null)
+	}),
 	Layer.succeed(MayEdit, allow(MayEdit))
 );
 

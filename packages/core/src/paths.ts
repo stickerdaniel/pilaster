@@ -54,10 +54,10 @@ export const pathsAt = (
 	const paths = pathsOf(field, fields[field]);
 	const [step = '', ...others] = within;
 	const pair = holdsEntries(fields[field]) && pairsOf(values[field])[Number(step || Number.NaN)];
-	if (pair) return [pathOfPart(field, pair.key)];
+	if (pair && typeof pair.key === 'string') return [pathOfPart(field, pair.key)];
 	const parts = partsIn(fields[field]);
 	const part = parts && partsOf(values[field])[Number(step || Number.NaN)];
-	if (!part) {
+	if (!parts || typeof part?.id !== 'string') {
 		const path = pathOf(field, step);
 		return paths.includes(path) ? [path] : paths;
 	}

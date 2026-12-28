@@ -145,15 +145,19 @@ const refusalsFor = ({ one }: Admin.Noun, fields: Schema.Struct.Fields): Refusal
 
 const unique = (texts: readonly string[]) => [...new Set(texts)];
 
-const titlesAt = (fields: Schema.Struct.Fields, paths: readonly string[]) => {
+export const fieldAt = (fields: Schema.Struct.Fields, path: string) => {
+	const owner = Admin.ownerOf(fields, path);
+	const field = Admin.fieldOf(owner, fields[owner] ?? Schema.Never);
+	const [, , inner] = path.split('.');
+	const part = field.parts?.fields.find(({ id }) => id === inner);
+	const text = field.texts.find(({ id }) => id === path);
+	return { field, within: part ?? text, title: part?.title ?? text?.language?.name ?? text?.title };
+};
+
+export const titlesAt = (fields: Schema.Struct.Fields, paths: readonly string[]) => {
 	const titles = paths.map((path) => {
-		const owner = Admin.ownerOf(fields, path);
-		const field = Admin.fieldOf(owner, fields[owner] ?? Schema.Never);
-		const [, , inner] = path.split('.');
-		const within = field.parts?.fields.find(({ id }) => id === inner);
-		if (within) return `${field.title}, ${within.title}`;
-		const text = field.texts.find(({ id }) => id === path);
-		return text ? `${field.title}, ${text.language?.name ?? text.title}` : field.title;
+		const { field, title } = fieldAt(fields, path);
+		return title === undefined ? field.title : `${field.title}, ${title}`;
 	});
 	return titles.length === 0 ? '' : `${unique(titles).join(', ')}: `;
 };

@@ -32,6 +32,7 @@ import type { FieldOf, RecordOf, RecordSchema, ReferenceOf } from './record.ts';
 import {
 	checkCarries,
 	type Carries,
+	type Command,
 	type OneRightOrTwo,
 	type Query,
 	type Right,
@@ -137,6 +138,12 @@ type RunsOn<S extends RecordSchema> = AnyAction & { readonly on: S | undefined }
 type RunsOnOne<S extends RecordSchema> = AnyAction & { readonly on: S };
 type RunsAlone = AnyAction & { readonly on: undefined };
 
+export interface Imports {
+	readonly right: Right;
+	readonly by: string | undefined;
+	readonly command: Command;
+}
+
 export interface AnyResource {
 	readonly kind: 'Resource';
 	readonly resourceName: string;
@@ -169,6 +176,7 @@ export interface AnyResource {
 	readonly checks: RecordChecks;
 	readonly lenses: readonly AnyLens[];
 	readonly lens?: AnyLens;
+	readonly imports?: Imports | undefined;
 	readonly tellsWhoIsHere?: boolean;
 }
 

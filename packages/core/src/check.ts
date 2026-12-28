@@ -36,11 +36,27 @@ const textIn = (annotations: Schema.Annotations.Annotations | undefined) => {
 const leafText = (issue: SchemaIssue.Issue) =>
 	issue._tag === 'InvalidValue' ? textIn(issue.annotations) : undefined;
 
-export const readIssues = SchemaIssue.makeFormatterStandardSchemaV1({
+const readAll = SchemaIssue.makeFormatterStandardSchemaV1({
 	leafHook: (issue) => leafText(issue) ?? '',
 	checkHook: ({ filter: { annotations }, issue }) =>
 		textIn(annotations) ?? leafText(issue) ?? (issue._tag === 'InvalidValue' ? '' : undefined)
 });
+
+const kindTextsIn = (issue: SchemaIssue.Issue): readonly string[] => {
+	if ('issue' in issue) return kindTextsIn(issue.issue);
+	if ('issues' in issue && issue.issues.length > 0) return issue.issues.flatMap(kindTextsIn);
+	if (issue._tag !== 'AnyOf' || issue.ast.annotations?.['message']) return [];
+	return readAll(issue).issues.map(({ message }) => message);
+};
+
+export const readIssues = (issue: SchemaIssue.Issue) => {
+	const kindTexts = kindTextsIn(issue);
+	const issues = readAll(issue).issues.map(({ path, message }) => ({
+		path,
+		message: kindTexts.includes(message) ? '' : message
+	}));
+	return { issues };
+};
 
 const NO_REASON = 'These values do not fit together.';
 
