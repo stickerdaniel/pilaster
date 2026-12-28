@@ -6,6 +6,7 @@ import { expect, test } from 'vitest';
 import type { Booking } from '../booking.ts';
 import { generateFixtures } from '../fixtures.ts';
 import { button, surface, visit } from '../testing/app.ts';
+import { input } from '../testing/forms.ts';
 import { startDemo } from '../testing/server.ts';
 import { period, toInput } from './format.ts';
 
@@ -25,7 +26,6 @@ const room = recordOf(set.rooms, target.roomId).name;
 const person = recordOf(set.persons, manifest.B7.personId);
 const teams = person.teamIds.map((id) => recordOf(set.teams, id).name);
 
-const input = (label: string) => HtmlLocator.label(label);
 const question = HtmlLocator.role('alertdialog');
 const alerts = HtmlLocator.role('alert');
 const times = (start: number, end: number) => period(start, end).replaceAll('\u00a0', ' ');
