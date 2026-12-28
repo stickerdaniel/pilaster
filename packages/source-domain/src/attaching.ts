@@ -33,12 +33,17 @@ export const HeldFile = Schema.Struct({
 });
 export type HeldFile = typeof HeldFile.Type;
 
-export const FilesAlone = Schema.Struct({ files: Schema.Array(HeldFile) });
-export type FilesAlone = typeof FilesAlone.Type;
+export const FilesAlone = Schema.Struct({
+	files: Schema.Array(HeldFile),
+	record: Schema.optionalKey(Schema.Never)
+});
+interface HoldsFiles {
+	readonly files: readonly HeldFile[];
+}
 
 export const heldFilesIn = (state: unknown): readonly HeldFile[] =>
 	typeof state === 'object' && state !== null && 'files' in state
-		? (state as FilesAlone).files
+		? (state as HoldsFiles).files
 		: [];
 
 class NotAllowed extends Schema.TaggedError<NotAllowed>()('NotAllowed', {}) {
@@ -128,7 +133,7 @@ export const withFiles =
 		{ fields }: RecordSchema,
 		evolve: (before: Before, event: Snapshot) => After
 	) =>
-	(before: Before, event: Snapshot, { at }: Envelope): After & FilesAlone => {
+	(before: Before, event: Snapshot, { at }: Envelope): After & HoldsFiles => {
 		const now = DateTime.toEpochMillis(at);
 		const named = new Map(
 			filesIn(fields, event.record).map(({ field, file: { key, type, size } }) => [

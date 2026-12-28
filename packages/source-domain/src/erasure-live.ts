@@ -95,15 +95,15 @@ export const erasureLive = (listed: Listed, { Erase, Policy, Deletions }: Erasur
 				if (deleted?.deletion !== 'running') return;
 				const at = DateTime.toEpochMillis(envelope.at);
 				yield* rows.begin(aggregateName, { id, by: deleted.by, at });
+				const emptiedAt = yield* Clock.currentTimeMillis;
 				yield* before(id);
 				yield* records.rewritten(yield* records.rewrite(id, new Erase(), ONCE), PATIENTLY);
 				yield* rows.forget(aggregateName, id);
 				yield* after(id);
-				const rest =
-					(deleted.lastUploadAt ?? 0) + NO_UPLOAD_AFTER - (yield* Clock.currentTimeMillis);
-				if (attaching && rest > 0)
+				const safeAt = (deleted.lastUploadAt ?? 0) + NO_UPLOAD_AFTER;
+				if (attaching && emptiedAt < safeAt)
 					return yield* records.schedule(new attaching.Sweep({ id }), {
-						after: rest + 1000,
+						after: Math.max(0, safeAt - (yield* Clock.currentTimeMillis)) + 1000,
 						commandId: `last upload ${envelope.seq}`
 					});
 				yield* importOnce(records, id, new Erased({ id }), 'erased');

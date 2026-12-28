@@ -1,4 +1,5 @@
 import * as Clock from 'effect/Clock';
+import * as Deferred from 'effect/Deferred';
 import type * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
@@ -63,7 +64,7 @@ const begin = Effect.gen(function* () {
 			Effect.retry({ schedule: Schedule.spaced('1 second'), times: 30 })
 		);
 	const gone = (key: string) => inDays(() => !files.has(key));
-	return { clock, files, gone, inDays, kept, later, placesOf, serve, state };
+	return { clock, files, gone, inDays, jump, kept, later, placesOf, serve, state };
 });
 type Begun = Effect.Success<typeof begin>;
 
@@ -95,7 +96,7 @@ test.concurrent(
 				const manual = yield* kept(first.ada, 'drill');
 				yield* first.ada.CreateTool({ id: 'drill', ...EMPTY, manual });
 				yield* first.stop;
-				const { ada } = yield* serve({ renamed: true });
+				const { ada } = yield* serve({ named: 'renamed' });
 				yield* ada.UpdateTool({ id: 'drill', revision: 1, changes: { name: 'Saw' } });
 				const left = yield* kept(ada, 'drill', 'gallery.file');
 				yield* later('60 hours');
@@ -104,6 +105,53 @@ test.concurrent(
 			})
 		),
 	LONG
+);
+
+test.concurrent.for([
+	{
+		why: 'lacks one of its choices',
+		before: { named: 'broken', more: { state: 'broken' } },
+		unfit: { named: 'used', more: { state: 'used' } },
+		after: { named: 'broken', more: { state: 'new' } }
+	},
+	{
+		why: 'adds a field without a first value',
+		before: { named: 'first', more: {} },
+		unfit: { named: 'unfilled', more: { serial: 'x' } },
+		after: { named: 'filled', more: { serial: 'x' } }
+	}
+] as const)(
+	'a record with files outlives a release that $why',
+	{ timeout: LONG },
+	({ before, unfit, after }) =>
+		run(({ files, gone, kept, later, serve }) =>
+			Effect.gen(function* () {
+				const first = yield* serve(before);
+				const manual = yield* kept(first.ada, 'drill');
+				yield* first.ada.CreateTool({ id: 'drill', ...EMPTY, ...before.more, manual });
+				const left = yield* kept(first.ada, 'drill');
+				yield* first.stop;
+				yield* later('26 hours');
+
+				const { ada, as, here, stop, ToolRecord } = yield* serve(unfit);
+				const records = yield* here(ToolRecord);
+				const fails = <A, E>(asked: Effect.Effect<A, E>) =>
+					Effect.map(Effect.exit(asked), (answer) => expect(Exit.isFailure(answer)).toBe(true));
+				yield* fails(here(records.send(new ToolRecord.Sweep({ id: 'drill' }))));
+				yield* fails(ada.RequestToolFile({ id: 'drill', field: 'manual', ...PDF }));
+				yield* fails((yield* as('bo')).CreateTool({ id: 'drill', ...EMPTY, ...unfit.more }));
+				yield* stop;
+
+				const last = yield* serve(after);
+				const bo = yield* last.as('bo');
+				const taken = bo.CreateTool({ id: 'drill', ...EMPTY, ...after.more });
+				expect(yield* Effect.flip(taken)).toMatchObject({ _tag: 'RecordExists' });
+				yield* last.ada.UpdateTool({ id: 'drill', revision: 1, changes: { name: 'Saw' } });
+				yield* last.ada.ArchiveTool({ id: 'drill' });
+				yield* gone(left.key);
+				expect([...files]).toEqual([manual.key]);
+			})
+		)
 );
 
 test.concurrent(
@@ -195,7 +243,7 @@ test.concurrent(
 				);
 				yield* Effect.sleep('1 second');
 				yield* first.stop;
-				const next = yield* serve({ renamed: true });
+				const next = yield* serve({ named: 'renamed' });
 				expect(yield* placesOf('secret.pdf')).not.toEqual([]);
 				for (const id of ['mug', 'cup']) yield* deleted(next.ada, id);
 				yield* isDeleted(next.ada, 'cup');
@@ -233,6 +281,31 @@ test.concurrent(
 				files.add(key);
 				expect(yield* deletionOf(ada, 'drill')).toBe('running');
 				yield* later('2 minutes');
+				yield* isDeleted(ada, 'drill');
+				expect([...files]).toEqual([]);
+			})
+		),
+	LONG
+);
+
+test.concurrent(
+	'a file that arrives during a slow removal is gone when the record counts as removed',
+	() =>
+		run(({ files, jump, kept, later, serve, state }) =>
+			Effect.gen(function* () {
+				const { ada } = yield* serve();
+				yield* ada.CreateTool({ id: 'drill', ...EMPTY });
+				const { key } = yield* kept(ada, 'drill');
+				yield* later('65 minutes');
+				const arrived = yield* Deferred.make<void>();
+				state.emptied = Effect.gen(function* () {
+					state.emptied = Effect.void;
+					files.add(key);
+					yield* jump('6 minutes');
+					yield* Deferred.succeed(arrived, undefined);
+				});
+				yield* deleted(ada, 'drill');
+				yield* Deferred.await(arrived);
 				yield* isDeleted(ada, 'drill');
 				expect([...files]).toEqual([]);
 			})

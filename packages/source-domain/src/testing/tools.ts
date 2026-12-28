@@ -79,13 +79,34 @@ const Renamed = Schema.Struct({
 	gallery: Tool.fields.gallery
 });
 
+const stateOf = <const S extends string>(states: readonly ['new', ...S[]]) =>
+	Schema.Literals(states).pipe(Schema.withDecodingDefaultKey(Effect.succeed('new' as const)));
+const RELEASES = {
+	first: { schema: Tool, version: 0 },
+	renamed: { schema: Renamed, version: 1 },
+	used: { schema: Schema.Struct({ ...Tool.fields, state: stateOf(['new', 'used']) }), version: 2 },
+	broken: {
+		schema: Schema.Struct({ ...Tool.fields, state: stateOf(['new', 'used', 'broken']) }),
+		version: 2
+	},
+	unfilled: { schema: Schema.Struct({ ...Tool.fields, serial: Schema.String }), version: 3 },
+	filled: {
+		schema: Schema.Struct({
+			...Tool.fields,
+			serial: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed('none')))
+		}),
+		version: 4
+	}
+};
+
 export interface Release {
-	readonly renamed?: boolean;
+	readonly named?: keyof typeof RELEASES;
 	readonly sweeps?: boolean;
 }
 
-const toolsAt = ({ renamed = false, sweeps = true }: Release) => {
-	const schema = (renamed ? Renamed : Tool) as typeof Tool;
+const toolsAt = ({ named = 'first', sweeps = true }: Release) => {
+	const schema = RELEASES[named].schema as typeof Tool;
+	const renamed = named === 'renamed';
 	class ToolHanded extends Domain.Event('ToolHanded', snapshotOf(schema)) {}
 	class HandTool extends Domain.Command('HandTool', {
 		middleware: [SignedIn, MayEdit],
@@ -109,7 +130,7 @@ const toolsAt = ({ renamed = false, sweeps = true }: Release) => {
 		search: ['name', 'manual', 'bill'],
 		filters: renamed ? [] : ['manual', 'bill'],
 		sorts: ['id'],
-		version: renamed ? 1 : 0
+		version: RELEASES[named].version
 	}) {}
 	const resources = Records.all(Tools);
 	const kept = resources.policies.filter(({ policyName }) => sweeps || policyName !== 'ToolFiles');
@@ -141,7 +162,7 @@ const guardsLive = Layer.mergeAll(
 export const makeBucket = () => {
 	const files = new Set<string>();
 	const opened: string[] = [];
-	const state = { isDown: false, refused: 0 };
+	const state = { isDown: false, refused: 0, emptied: Effect.void };
 	const address = (kind: string, key: string) =>
 		Effect.sync(() => {
 			opened.push(key);
@@ -165,7 +186,10 @@ export const makeBucket = () => {
 		open: ({ key }) => address('open', key),
 		head: () => Effect.succeed(null),
 		remove: (key) => removing((held) => held === key),
-		removeFolder: (folder) => removing((held) => held.startsWith(`${folder}/`))
+		removeFolder: (folder) =>
+			removing((held) => held.startsWith(`${folder}/`)).pipe(
+				Effect.andThen(Effect.suspend(() => state.emptied))
+			)
 	};
 	return { files, opened, state, store };
 };
