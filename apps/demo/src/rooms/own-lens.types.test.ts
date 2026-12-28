@@ -22,6 +22,7 @@ test('the types refuse a lens whose queries do not fit it', { timeout: 60_000 },
 		fits: declaring(`search: true, filters: ['start', 'personId']`),
 		right: declaring(`right: MayChangeRooms`),
 		filter: declaring(`filters: ['roomId']`),
+		group: declaring(`filters: ['start'], filterGroups: { Both: ['personId'] }`),
 		sort: declaring(`sort: { by: 'personId' }`),
 		search: declaring(`reads: { ...reads, total: Bare }, search: true`),
 		needs: declaring(`reads: { ...reads, total: Wanting }`),
@@ -33,6 +34,7 @@ test('the types refuse a lens whose queries do not fit it', { timeout: 60_000 },
 	expect(found.get('fits')).toEqual([]);
 	expect(told('right')).toContain('RequestPage does not carry the right Demo/MayChangeRooms');
 	expect(told('filter')).toContain('RequestPage does not take the filter roomId');
+	expect(told('group')).toContain('"personId"');
 	expect(told('sort')).toContain('RequestPage does not take the sort personId');
 	expect(told('search')).toContain('Bare does not take search');
 	expect(told('needs')).toContain(

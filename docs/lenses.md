@@ -192,19 +192,22 @@ Put the three queries into the model beside those of `Records.all`. `connect(api
 
 The queries take the words `search`, `filters`, `sort`, `take` and `after`, and each query gets the words that its `input` names. The types refuse a lens that offers a search, a filter or a sort that its queries do not take.
 
-| Option    | What it sets                                                           | Without it                     |
-| --------- | ---------------------------------------------------------------------- | ------------------------------ |
-| `schema`  | the fields of a row                                                    |                                |
-| `reads`   | the queries for a page, the count and the last page                    |                                |
-| `record`  | `of`, the schema of the resource, and `by`, the relation to its record |                                |
-| `list`    | the columns after the one of `by`                                      |                                |
-| `sort`    | the order at the start                                                 |                                |
-| `sorts`   | more fields with a sort                                                | the field of `sort` alone      |
-| `search`  | `true` shows the search                                                | no search                      |
-| `filters` | the fields with a filter                                               | no filter                      |
-| `noun`    | the words for one row and for several                                  | made from the name of the lens |
+| Option         | What it sets                                                           | Without it                     |
+| -------------- | ---------------------------------------------------------------------- | ------------------------------ |
+| `schema`       | the fields of a row                                                    |                                |
+| `reads`        | the queries for a page, the count and the last page                    |                                |
+| `record`       | `of`, the schema of the resource, and `by`, the relation to its record |                                |
+| `list`         | the columns after the one of `by`                                      |                                |
+| `sort`         | the order at the start                                                 |                                |
+| `sorts`        | more fields with a sort                                                | the field of `sort` alone      |
+| `search`       | `true` shows the search                                                | no search                      |
+| `filters`      | the fields with a filter                                               | no filter                      |
+| `filterGroups` | filters by yes or no that [stand together](resources.md#filter-a-list) | each filter stands alone       |
+| `noun`         | the words for one row and for several                                  | made from the name of the lens |
 
 `title`, `help`, `right` and `actions` work as in the other lenses.
+
+The filters stand above the list as in [a list of records](resources.md#filter-a-list). A filter by a relation stands in the menu of a row, such as "Only Ada", and limits the list to the rows with this record.
 
 ### What your query answers
 

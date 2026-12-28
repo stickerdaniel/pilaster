@@ -28,6 +28,7 @@ export interface OwnLens extends LensWords {
 	readonly sort: NonNullable<LensWords['sort']>;
 	readonly sorts: readonly string[];
 	readonly search: boolean;
+	readonly filterGroups: AnyResource['filterGroups'];
 	readonly Source: Context.Key<SourceOf<string>, LensSource>;
 }
 
@@ -161,6 +162,7 @@ export const Lens = <
 		readonly sorts?: readonly O[];
 		readonly search?: Searches;
 		readonly filters?: readonly F[];
+		readonly filterGroups?: { readonly [title: string]: ReadonlyArray<NoInfer<F>> };
 		readonly actions?: ReadonlyArray<AnyAction & { readonly on: NoInfer<Of> | undefined }>;
 	}
 ): OwnLensClass<Name, Of> => {
@@ -173,6 +175,7 @@ export const Lens = <
 		sorts: [],
 		search: false,
 		filters: [],
+		filterGroups: {},
 		actions: undefined,
 		...options,
 		list: [by, ...options.list.filter((field) => field !== by)],
@@ -185,7 +188,8 @@ export const Lens = <
 export const isOwn = (lens: AnyLens): lens is OwnLens => lens.kind === 'OwnLens';
 
 export const rowsOf = (whole: AnyResource, lens: OwnLens): AnyResource => {
-	const { lensId, noun, schema, reads, record, list, sort, sorts, filters, search } = lens;
+	const { lensId, noun, schema, reads, record, list, sort, sorts, filters, filterGroups, search } =
+		lens;
 	const isReference = (field: string) => targetOf(schema.fields[field]) !== undefined;
 	const rows: AnyResource = Resource(lensId, {
 		noun,
@@ -195,6 +199,7 @@ export const rowsOf = (whole: AnyResource, lens: OwnLens): AnyResource => {
 		title: record.by,
 		search: search ? [record.by] : [],
 		filters: filters.filter((field) => !isReference(field)),
+		filterGroups,
 		sorts: [...new Set([sort.by, ...sorts])],
 		list,
 		detail: list,
