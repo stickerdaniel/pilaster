@@ -50,6 +50,17 @@ const valued = (value: unknown, reason: string): Reading =>
 
 const isBlank = (cell: string) => cell.trim() === '';
 
+const once = <A>(make: (cell: string) => A) => {
+	const made = new Map<string, A>();
+	return (cell: string) => {
+		const known = made.get(cell);
+		if (known !== undefined) return known;
+		const value = make(cell);
+		made.set(cell, value);
+		return value;
+	};
+};
+
 const folded = (text: string) =>
 	text
 		.normalize('NFKC')
@@ -82,7 +93,11 @@ const signIn = (text: string) => text.trim().toUpperCase().replace(/\.$/, '');
 const NUMBER =
 	/^(-?)\s*([^\d.,-]*(?:\.\s+)?)(-?)\s*((?:\d|(?<!\p{L})[.,])(?:[\d.,' ]*\d)?)\s*(\D*)$/u;
 
+const PLAIN = /^(-?)([\d.,]*\d)$/;
+
 const amountIn = (cell: string) => {
+	const [, minus = '', only] = PLAIN.exec(cell) ?? [];
+	if (only !== undefined) return { minus, digits: only, sign: undefined };
 	const text = plainNumber(cell);
 	const inside = /^\((.*)\)$/.exec(text)?.[1];
 	const [, before, front = '', behind, digits, back = ''] = NUMBER.exec(inside ?? text) ?? [];
@@ -433,23 +448,25 @@ export const columnIn = (
 	}
 	const { ways, read, asks } = reader;
 	const { language } = field;
-	const { way, open } = ways && !chosen ? decided(cells, ways) : { way: chosen };
-	if (ways && open !== undefined)
+	const readingsFor = once((cell) => (ways ? readingsOf(cell, ways) : []));
+	const { way, open } =
+		ways && !chosen ? decided(cells, readingsFor, ways.leaning) : { way: chosen };
+	if (open !== undefined)
 		return {
 			_tag: 'Undecided',
 			cell: open,
-			readings: readingsOf(open, ways).map(({ way, text }) => ({ way, reading: read(text) }))
+			readings: readingsFor(open).map(({ way, text }) => ({ way, reading: read(text) }))
 		};
 	const plainIn = (cell: string) => {
 		if (!ways) return cell;
-		const readings = readingsOf(cell, ways);
+		const readings = readingsFor(cell);
 		const [first, ...others] = readings;
 		const only = others.some(({ text }) => text !== first?.text) ? undefined : first;
 		return (readings.find(({ way: each }) => each === way) ?? only)?.text;
 	};
 	return {
 		_tag: 'Decided',
-		read: (guarded) => {
+		read: once((guarded) => {
 			const cell = unguarded(guarded);
 			if (isBlank(cell)) return EMPTY;
 			const marked = language && languageOf([language, ...others], cell);
@@ -459,6 +476,6 @@ export const columnIn = (
 				);
 			const text = plainIn(cell);
 			return text === undefined ? unread(asks(cell)) : read(text);
-		}
+		})
 	};
 };

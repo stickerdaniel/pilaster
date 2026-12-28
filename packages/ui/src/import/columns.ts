@@ -74,14 +74,18 @@ export const readingsOf = (cell: string, { either, plain }: Ways) =>
 		return text === undefined ? [] : [{ way, text }];
 	});
 
-export const decided = (cells: readonly string[], ways: Ways): Decision => {
+export const decided = (
+	cells: readonly string[],
+	readingsFor: (cell: string) => ReturnType<typeof readingsOf>,
+	leaning?: Ways['leaning']
+): Decision => {
 	const found = new Set<Way>();
 	let open: string | undefined;
 	for (const cell of cells) {
-		const [one, other] = readingsOf(cell, ways);
+		const [one, other] = readingsFor(cell);
 		if (!one || one.text === other?.text) continue;
 		if (other) open ??= cell;
-		const way = other ? ways.leaning?.(cell) : one.way;
+		const way = other ? leaning?.(cell) : one.way;
 		if (way) found.add(way);
 	}
 	const [way, ...against] = found;

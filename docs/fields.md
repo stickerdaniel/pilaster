@@ -421,3 +421,5 @@ Give `ownTypes` to `pagesOf` in place of `fieldTypes`.
 `read` is optional. It turns the text of a cell in a CSV file back into the value, so it takes what `text` writes. `undefined` refuses the cell. Without `read`, an import of a file leaves the field out.
 
 `Admin.cell(value)` writes one cell of a CSV file. It doubles the quotes, and puts a `'` in front of a text that a spreadsheet would run as a formula. The import takes this `'` away again.
+
+Divide the cells by the sign that the spreadsheet of the reader expects: `;` where people write 1.5 as `1,5`, and `,` elsewhere. A spreadsheet that divides at another sign can split the text `x;=1+1` and run its second half.
