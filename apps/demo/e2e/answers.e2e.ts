@@ -121,11 +121,13 @@ for (const [width, height] of [
 		if (!(await item.isVisible())) await menu.click();
 		await lands(() => item.click(), `rooms/${room.id}`);
 		await expect(item).toBeHidden();
+		await page.mouse.move(0, 0);
 		await menu.focus();
 		await page.keyboard.press('Enter');
 		await expect(item).toBeVisible();
 		await lands(async () => {
 			await page.keyboard.press('End');
+			await page.keyboard.press('ArrowUp');
 			await expect(item).toBeFocused();
 			await page.keyboard.press('Enter');
 		}, `rooms/${room.id}`);
