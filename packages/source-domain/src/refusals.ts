@@ -19,6 +19,10 @@ export class RecordUnfit extends Domain.Rejection('RecordUnfit', {
 		Schema.Struct({ fields: Schema.Array(Schema.String), text: Schema.NullOr(Schema.String) })
 	)
 }) {}
+export class FileRefused extends Domain.Rejection('FileRefused', {
+	field: Schema.String,
+	text: Schema.String
+}) {}
 export class ReferenceRefused extends Domain.Rejection('ReferenceRefused', {
 	chosen: Schema.Array(ChosenReference)
 }) {}

@@ -32,6 +32,7 @@ import {
 	type RightsOf,
 	type RowsPage
 } from '#repo/core/internal';
+import { FILE_PASTS } from './attaching.ts';
 import { KEPT, kindOf, partOf } from './flat.ts';
 import { CursorRefused } from './paging.ts';
 import { FieldUnseen, LensMissing, RecordHidden } from './refusals.ts';
@@ -52,6 +53,7 @@ export const viewsOf = <const N extends string, Session extends Right, R extends
 	{
 		aggregate,
 		archives,
+		attaching,
 		deletion,
 		recordOf,
 		sighted,
@@ -64,6 +66,15 @@ export const viewsOf = <const N extends string, Session extends Right, R extends
 		[aggregateName]: ({ event }: { readonly event: AnyEvent }) => recordOf(event).id
 	} as never;
 	const release = version === 0 ? '' : String(version);
+	const silent: readonly string[] = attaching ? FILE_PASTS.map((past) => attaching[past].tag) : [];
+	const tags = aggregate.definition.events.map(({ tag }) => tag);
+	const each = (handler: unknown) =>
+		silent.length === 0
+			? { [aggregateName]: handler }
+			: Object.fromEntries(
+					tags.filter((tag) => !silent.includes(tag)).map((tag) => [tag, handler])
+				);
+	const quiet = Object.fromEntries(silent.map((tag) => [tag, () => undefined]));
 	const Log = Domain.View(`${name}Log${archives ? '' : release}` as `${N}Log`, {
 		from,
 		rejects: [RecordHidden],
@@ -71,12 +82,11 @@ export const viewsOf = <const N extends string, Session extends Right, R extends
 		keyOf,
 		state: Schema.NullOr(sighted.schema as unknown as Schema.Codec<object>),
 		initial: null,
-		evolve: {
-			[aggregateName]: (held: unknown, event: AnyEvent) => {
-				if (!deletion || 'record' in event) return recordOf(event);
-				return event._tag === deletion.Emptied.tag ? held : null;
-			}
-		} as never
+		evolve: each((held: unknown, event: AnyEvent) => {
+			if (!deletion || 'record' in event) return recordOf(event);
+			return event._tag === deletion.Emptied.tag ? held : null;
+		}) as never,
+		...(silent.length > 0 && { emit: quiet as never })
 	});
 	const Changes = Domain.View(`${name}Changes` as `${N}Changes`, {
 		from,
@@ -86,9 +96,9 @@ export const viewsOf = <const N extends string, Session extends Right, R extends
 		keyOf,
 		state: Schema.Int,
 		initial: 0,
-		evolve: { [aggregateName]: (count: number) => count + 1 } as never,
+		evolve: each((count: number) => count + 1) as never,
 		events: [RecordTouched],
-		emit: { [aggregateName]: () => new RecordTouched() } as never
+		emit: { ...each(() => new RecordTouched()), ...quiet } as never
 	});
 	const rowsOf = (release: string, on: readonly Domain.Event.Any[]) =>
 		Domain.Projection(`${name}Rows${release}` as `${N}Rows`, {

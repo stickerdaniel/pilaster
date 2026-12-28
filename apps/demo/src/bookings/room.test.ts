@@ -18,6 +18,7 @@ import {
 	type Booking
 } from '../booking.ts';
 import { Demo, DemoHandlers } from '../demo.ts';
+import { FilesLive } from '../files.ts';
 import { generateFixtures, type TeamBooking } from '../fixtures.ts';
 import { BookingList, BookingRecord, type BookingDetails } from '../queries.ts';
 import { RoomAdded, RoomRecord } from '../room.ts';
@@ -194,7 +195,7 @@ test('events of the old room that come last change nothing', () => {
 	});
 	const story = Story.make(Demo, {
 		layer: DemoHandlers.pipe(
-			Layer.provide(Layer.merge(Tables.layer, BookingIndexGate.layer)),
+			Layer.provide(Layer.mergeAll(Tables.layer, BookingIndexGate.layer, FilesLive)),
 			Layer.provide(RecordStore.layerMemory)
 		)
 	});

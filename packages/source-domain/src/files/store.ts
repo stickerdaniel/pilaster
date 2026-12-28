@@ -86,8 +86,14 @@ const holdsKeys = (folder: string) => bytesIn(`${folder}/`) < LONGEST_KEY;
 
 const TYPE = /^[\w!#$&^.+-]+\/[\w!#$&^.+-]+$/;
 
+const hasNames = (path: string) =>
+	path.split('/').every((name) => SEGMENT.test(name) && bytesIn(name) <= LONGEST_NAME);
+
+export const isKey = (key: string) => hasNames(key) && bytesIn(key) <= LONGEST_KEY;
+export const isType = (type: string) => TYPE.test(type);
+
 const checkNames = (path: string) => {
-	if (!path.split('/').every((name) => SEGMENT.test(name) && bytesIn(name) <= LONGEST_NAME))
+	if (!hasNames(path))
 		refuse(
 			`${JSON.stringify(path)} is no key for a file. A key has names of up to ${LONGEST_NAME} bytes with a slash between them, and none of the names is empty, "." or ".."`
 		);
@@ -95,12 +101,12 @@ const checkNames = (path: string) => {
 
 const checkKey = (key: string) => {
 	checkNames(key);
-	if (bytesIn(key) > LONGEST_KEY)
+	if (!isKey(key))
 		refuse(`${JSON.stringify(key)} is no key for a file. A key has up to ${LONGEST_KEY} bytes`);
 };
 
 const checkType = (type: string) => {
-	if (!TYPE.test(type)) refuse(`${JSON.stringify(type)} is no type of a file, such as "image/png"`);
+	if (!isType(type)) refuse(`${JSON.stringify(type)} is no type of a file, such as "image/png"`);
 };
 
 const checkSize = (size: number) => {

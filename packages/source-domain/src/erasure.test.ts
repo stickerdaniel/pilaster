@@ -695,7 +695,9 @@ test.concurrent(
 		run((database) =>
 			Effect.gen(function* () {
 				let tries = 0;
+				const { clock } = yield* slow;
 				const { ada } = yield* database.serve({
+					clock,
 					before: (step) =>
 						Effect.suspend(() =>
 							step === 'forgetRows' && tries++ === 0 ? Effect.never : Effect.void
@@ -707,6 +709,7 @@ test.concurrent(
 					Effect.sync(() => tries),
 					(count) => count === 1
 				);
+				expect(yield* progressOf(ada, 'mug')).toBe('running');
 				yield* ada.DeleteCustomer({ id: 'mug' });
 				yield* isFinished(ada, 'mug');
 				yield* staysEmpty(database);

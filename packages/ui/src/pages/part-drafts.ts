@@ -107,7 +107,8 @@ export const partDraftsOf = (field: AnyBoundField) => {
 	const setup = partsIn(field.schema) as PartsSetup;
 	const fields = fieldsOfPart(setup);
 	const noun = nounOfParts(list, setup);
-	const inner = entriesAmong(columns);
+	const inner = entriesAmong(columns.filter(({ kind }) => kind !== 'file'));
+	const files = columns.filter(({ kind }) => kind === 'file');
 	const known = new WeakMap<Part, Drafts>();
 
 	const startOf = (part: Part) => {
@@ -134,7 +135,9 @@ export const partDraftsOf = (field: AnyBoundField) => {
 			const isWhole = schema && linesOf(schema);
 			return [owner, isWhole ? gathered(schema, valuesOf(value ?? {})) : value];
 		});
-		return { ...Object.fromEntries(whole), id };
+		const [newest] = stored;
+		const kept = files.map(({ id, schema }) => [id, newest ? newest[id] : initialOf(schema)]);
+		return { ...Object.fromEntries([...whole, ...kept]), id };
 	};
 
 	const sent = (draft: string, lists: readonly unknown[]) => {

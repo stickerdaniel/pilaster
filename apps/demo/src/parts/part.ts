@@ -1,7 +1,7 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
-import { Country, Money, Parts, Url } from '#repo/core';
+import { Attachment, Country, Money, Parts, Url } from '#repo/core';
 import { RecordArchived, RecordMissing, snapshotOf } from '#repo/source-domain';
 import { ActingPerson, MayChangeRooms, MayOpenRooms } from '../acting.ts';
 import { Records } from '../records.ts';
@@ -23,6 +23,9 @@ const Part = Schema.Struct({
 	price: Schema.NullOr(Money('EUR').check(isPrice)).pipe(Schema.withDecodingDefaultKey(NOTHING)),
 	madeIn: Schema.NullOr(Country()).pipe(Schema.withDecodingDefaultKey(NOTHING)),
 	shopPage: Schema.NullOr(Url()).pipe(Schema.withDecodingDefaultKey(NOTHING)),
+	dataSheet: Schema.NullOr(Attachment({ accept: ['application/pdf'], most: '10 MB' })).pipe(
+		Schema.withDecodingDefaultKey(NOTHING)
+	),
 	sizes: Parts(Size, { title: 'name' }),
 	internal: Schema.Boolean.annotate({ admin: { help: 'Only the office sees an internal part.' } })
 });

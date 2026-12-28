@@ -1,6 +1,7 @@
 import type * as Domain from '@alchemy.run/domain';
 import type { PolicyKey } from '@alchemy.run/domain/Policy';
 import type { ProjectionKey } from '@alchemy.run/domain/Projection';
+import type { QueryKey } from '@alchemy.run/domain/Query';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import {
@@ -39,6 +40,8 @@ import {
 import { actionsFor, withTexts, type OnMany, type Written } from './actions.ts';
 import type { Setup } from './aggregate.ts';
 import { erasureOf, type ErasureOf } from './deletion.ts';
+import { filePartsOf, type FilePartsOf } from './file-parts.ts';
+import type { FileStore } from './files/store.ts';
 import type { Actor } from './flat.ts';
 import { checkLenses } from './lens-checks.ts';
 import type { LensOver } from './lens.ts';
@@ -183,6 +186,27 @@ type ErasureKeys<O extends From> = O extends { readonly Emptied: unknown }
 	? PolicyKey<`${NameIn<O>}Erasure`> | ProjectionKey<`${NameIn<O>}Deletions`>
 	: never;
 
+type Filing<
+	O extends From,
+	Session extends Right,
+	R extends Right | RightPair,
+	Part extends keyof FileParts<O, Session, R>
+> = O extends { readonly FileRequested: unknown }
+	? readonly [FileParts<O, Session, R>[Part]]
+	: readonly [];
+type FileParts<O extends From, Session extends Right, R extends Right | RightPair> = FilePartsOf<
+	NameIn<O>,
+	Session,
+	O extends { readonly writes: infer W extends Right } ? W : Right,
+	Extract<RightsOf<R>, RightPair>['record']
+>;
+type FileKeys<O extends From> = O extends { readonly FileRequested: unknown }
+	? PolicyKey<`${NameIn<O>}Files`> | QueryKey<`${NameIn<O>}Upload`> | QueryKey<`${NameIn<O>}File`>
+	: never;
+type FilesNeeded<O extends From> = O extends { readonly FileRequested: unknown }
+	? FileStore
+	: never;
+
 type RunsAlone<A, Id> = A extends {
 	readonly actionName: infer Name extends string;
 	readonly command: infer C extends Domain.Command.Any;
@@ -282,6 +306,17 @@ export const resourceWith =
 			version
 		});
 		const erasure = origin.deletion && erasureOf(name, origin.aggregate, origin.deletion);
+		const files =
+			origin.attaching &&
+			filePartsOf(name, {
+				session: setup.session,
+				writes: (from as unknown as Written).writes,
+				reads: rights.record,
+				noun,
+				origin,
+				attaching: origin.attaching,
+				log: views.Log
+			});
 		const listed = list({
 			resourceName,
 			origin,
@@ -414,7 +449,10 @@ export const resourceWith =
 				...views.former,
 				...(erasure ? [erasure.Deletions] : [])
 			] as unknown as readonly [typeof views.Rows, ...Erasing<O, 'Deletions'>],
-			policies: (erasure ? [erasure.Policy] : []) as unknown as Erasing<O, 'Policy'>,
+			policies: [
+				...(erasure ? [erasure.Policy] : []),
+				...(files ? [files.Policy] : [])
+			] as unknown as readonly [...Erasing<O, 'Policy'>, ...Filing<O, Session, R, 'Policy'>],
 			rewrites: (erasure ? [erasure.Erase] : []) as unknown as Erasing<O, 'Erase'>,
 			queries: [
 				reads.list,
@@ -423,19 +461,27 @@ export const resourceWith =
 				reads.lastPage,
 				reads.record,
 				reads.available,
-				reads.choices
+				reads.choices,
+				...((files ? [files.Upload, files.Open] : []) as unknown as readonly [
+					...Filing<O, Session, R, 'Upload'>,
+					...Filing<O, Session, R, 'Open'>
+				])
 			] as const,
 			layer: Layer.unwrap(
 				Effect.map(
 					Effect.promise(() => import('./server.ts')),
-					({ erasureLive, liveOf }) => {
+					({ erasureLive, filesLive, liveOf }) => {
 						const live = liveOf<NameIn<O>>(setup as never, listed, { ...views, reads });
-						return (erasure
-							? Layer.merge(live, erasureLive(listed, erasure as never))
-							: live) as unknown as Layer.Layer<
-							Layer.Success<typeof live> | ErasureKeys<O>,
+						return Layer.mergeAll(
+							live,
+							erasure ? erasureLive(listed, erasure as never) : Layer.empty,
+							files
+								? filesLive(setup as never, listed, files as never, views.Log as never)
+								: Layer.empty
+						) as unknown as Layer.Layer<
+							Layer.Success<typeof live> | ErasureKeys<O> | FileKeys<O>,
 							Layer.Error<typeof live>,
-							Layer.Services<typeof live>
+							Layer.Services<typeof live> | FilesNeeded<O>
 						>;
 					}
 				)

@@ -17,6 +17,7 @@ import {
 	relationOf,
 	type Field
 } from './field.ts';
+import { fileIn } from './file.ts';
 import { readIssues } from './check.ts';
 import { entriesChange, holdsEntries, pairsOf, type EntriesChange } from './entries.ts';
 import { textsOf, type TextsOf } from './languages.ts';
@@ -361,7 +362,7 @@ interface Holding extends Schema.Constraint {
 }
 
 const groupIn = (holding: Holding): Schema.Struct.Fields | undefined => {
-	if (textsOf(holding).length > 0 || listChangedBy(holding)) return undefined;
+	if (textsOf(holding).length > 0 || listChangedBy(holding) || fileIn(holding)) return undefined;
 	const { fields, schema, members = [] } = holding;
 	const [only, ...others] = schema ? [schema] : members.filter(({ ast }) => !isEmpty(ast));
 	return fields ?? (only && others.length === 0 ? groupIn(only) : undefined);
@@ -408,10 +409,13 @@ const holdsWithin = (
 
 const partsTakenBy = (schema: Schema.Constraint) => partsIn(listChangedBy(schema) ?? schema);
 
-const holdsOwnNames = (schema: Schema.Constraint) =>
+const holdsSeveral = (schema: Schema.Constraint) =>
 	partsTakenBy(schema) !== undefined ||
 	holdsEntries(listChangedBy(schema) ?? schema) ||
 	linesOf(schema) !== undefined;
+
+const holdsOwnNames = (schema: Schema.Constraint) =>
+	holdsSeveral(schema) || fileIn(schema) !== undefined;
 
 const inputsIn = ({ fields }: Command) =>
 	Object.entries(fields).flatMap(([id, schema]) =>
@@ -511,8 +515,15 @@ export const referredIn = (
 
 export const heldTakenIn = (command: Command) =>
 	inputsIn(command)
-		.filter(([, schema]) => holdsOwnNames(schema))
+		.filter(([, schema]) => holdsSeveral(schema))
 		.map(([field, schema]) => ({ field, isParts: partsTakenBy(schema) !== undefined }))[0];
+
+export const fileTakenIn = (command: Command) =>
+	inputsIn(command).find(
+		([, schema]) =>
+			fileIn(schema) ??
+			holdsWithin(Schema.toType(schema).ast, ({ annotations }) => annotations?.file !== undefined)
+	)?.[0];
 
 export const strayReferenceIn = (command: Command, record: RecordSchema) => {
 	const references = referencesIn(record);
@@ -667,7 +678,8 @@ const described = new WeakMap<AnyAction, WeakMap<RecordSchema, readonly Input[]>
 
 export const inputsOf = (action: AnyAction, record: RecordSchema): readonly Input[] => {
 	const known = described.get(action) ?? new WeakMap<RecordSchema, readonly Input[]>();
-	const inputs = known.get(record) ?? describeInputs(action, record);
+	const inputs =
+		known.get(record) ?? describeInputs(action, record).filter(({ kind }) => kind !== 'file');
 	described.set(action, known.set(record, inputs));
 	return inputs;
 };

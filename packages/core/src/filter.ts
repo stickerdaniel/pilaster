@@ -5,6 +5,7 @@ import * as SchemaGetter from 'effect/SchemaGetter';
 import { acceptsNull, hasDefault, isEmpty, itemsOf, present } from './ast.ts';
 import { holdsEntries, type ListOfEntries } from './entries.ts';
 import { holdsReferences, kindSetFor, relationOf } from './field.ts';
+import { fileIn, type IsAttachment } from './file.ts';
 import { textsOf, type TextsOf } from './languages.ts';
 import { When } from './period.ts';
 import type { TargetOf } from './record.ts';
@@ -44,9 +45,11 @@ export type NarrowedField<Field, Value, Day = never> = Field extends ListOfEntri
 	? TextFilter
 	: HoldsCountry<Field> extends true
 		? Exclude<Value, undefined>
-		: [TextsOf<Field>] extends [never]
-			? Narrowed<Exclude<Value, undefined>, Day>
-			: TextFilter;
+		: IsAttachment<Field> extends true
+			? TextFilter
+			: [TextsOf<Field>] extends [never]
+				? Narrowed<Exclude<Value, undefined>, Day>
+				: TextFilter;
 
 type ValueOf<S extends Schema.Constraint> = [TargetOf<S>] extends [never]
 	? NarrowedField<S, S['Type']>
@@ -143,7 +146,8 @@ const plainIn = (ast: SchemaAST.AST): 'number' | 'text' | undefined => {
 export const narrowingOf = memoize((schema: Schema.Constraint): Narrowing | null => {
 	const kind = kindSetFor(schema);
 	if (relationOf(schema) || kind === 'country') return null;
-	const holdsTexts = textsOf(schema).length > 0 || holdsEntries(schema);
+	const holdsTexts =
+		textsOf(schema).length > 0 || holdsEntries(schema) || fileIn(schema) !== undefined;
 	const plain = holdsTexts ? 'text' : plainIn(Schema.toType(schema).ast);
 	if (plain === 'number') return kind === 'dateTime' ? 'time' : plain;
 	return plain && kind === 'date' ? 'day' : (plain ?? null);
