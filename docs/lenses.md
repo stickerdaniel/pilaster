@@ -55,6 +55,18 @@ export class Invoices extends Records.Resource('Invoices', {
 
 `where` gets the person who asks and the time of the server, in milliseconds. The types check it against the schema. The rows, the count, the numbers and a run on "Select all" use the same `where`.
 
+`archivedBy` holds the name of a person, so two people with one name share the lens `ArchivedByMe`.
+
+A field with a day, such as `2027-01-05`, needs the day in the zone of your project. The server may run in another one:
+
+```ts day.ts
+const format = new Intl.DateTimeFormat('sv', { timeZone: 'Europe/Berlin', dateStyle: 'short' });
+
+export const dayOf = (at: number) => format.format(at);
+```
+
+The lens then says `where: ({ now }) => ({ due: { lt: dayOf(now) } })`.
+
 ## Options
 
 `from` and `where` are required.
@@ -75,7 +87,9 @@ The search, the page of a record and its form are those of the resource. A lens 
 
 Archived records are left out until `where` names `archived`.
 
-`sort` and `filters` may name a field that the resource has neither in `sorts` nor in `filters`. The table stays as it is, and `version` too.
+`sort` and `filters` may name a field that the resource has neither in `sorts` nor in `filters`. The table stays as it is, and `version` too. A caller of the Api may then sort the whole list by the field of `sort` as well. This holds for each person who may see the field, also when the lens is absent for them.
+
+A lens without `sort` shows its records in the first order of `sorts` that the person may see. When `access` may hide each of them, the start stops and asks for a sort that everybody may see.
 
 ## The address
 
@@ -89,9 +103,15 @@ A person sees the records of a lens that they also see in the list. `sees` and `
 
 A lens is absent for a person in these cases, and its address says that the page does not exist:
 
-- The person lacks the `right` of the lens or of the list.
+- The person lacks the `right` of the lens or one of the rights of the resource.
 - `where`, `sort` or `filters` name a field that `access` may hide from this person. The rows would tell its value.
 
 The server refuses a query for such a lens with `LensMissing`, the same answer as for a name that nobody declared.
 
 `where` takes every field but a list of relations. The records that such a list names have rights of their own, and the rows of the lens would tell about them.
+
+## A run on a lens
+
+A run on "Select all" reads the records of the lens once, before it changes the first one. It then goes on with these records, also when one of them leaves the lens or the person loses the right of the lens. The [rights of a run](rights.md#who-a-run-works-for) are asked until its end.
+
+A run stops before its first record when the lens is gone by then, such as after a release that renamed it. The person reads that its list is no longer there for them.
