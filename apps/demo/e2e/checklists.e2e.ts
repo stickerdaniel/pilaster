@@ -1,0 +1,158 @@
+import { expect, type Page } from '@playwright/test';
+import { open, set, tabTo, test } from './demo.ts';
+
+const [handover] = set.checklists as [(typeof set.checklists)[number]];
+const [first] = handover.questions as [(typeof handover.questions)[number]];
+const withQuestions = (count: number) => ({
+	...set,
+	bookings: set.bookings.slice(0, 8),
+	checklists: [
+		{
+			...handover,
+			questions: Array.from({ length: count }, (_, index) => ({
+				...first,
+				id: `q${index + 1}`,
+				text: `Is step ${index + 1} done?`
+			}))
+		}
+	]
+});
+const EDIT = '/checklists/1/edit';
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const lines = (page: Page) => page.getByRole('list').filter({ hasText: 'step' }).locator('> li');
+const line = (page: Page, text: string) =>
+	page.locator('button[aria-expanded]').filter({ hasText: text });
+const question = (page: Page) => page.getByRole('textbox', { name: 'Question' });
+const said = (page: Page, text: string) =>
+	expect(page.getByRole('status').filter({ hasText: text })).toHaveCount(1);
+
+const fits = async (page: Page) => {
+	const [content, room] = await page.evaluate(() => {
+		const { scrollWidth, clientWidth } = document.documentElement;
+		return [scrollWidth, clientWidth] as const;
+	});
+	expect(content).toBeLessThanOrEqual(room);
+};
+
+const pick = async (page: Page, menu: string, item: string) => {
+	await tabTo(button(page, menu));
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('menuitem').first()).toBeFocused();
+	await page.keyboard.type(item);
+	await page.keyboard.press('Enter');
+};
+
+for (const width of [1440, 390])
+	test(`the keyboard alone changes a list of questions at ${width} px`, async ({ page, start }) => {
+		await page.setViewportSize({ width, height: 900 });
+		await open(page, await start(withQuestions(4)), { path: EDIT });
+		await tabTo(line(page, 'step 1'));
+		await page.keyboard.press('Enter');
+		await expect(line(page, 'step 1')).toHaveAttribute('aria-expanded', 'true');
+		await expect(line(page, 'step 1')).toBeFocused();
+		await page.keyboard.press('Enter');
+		await expect(question(page)).toHaveCount(0);
+
+		await pick(page, 'Actions for question 1', 'Move down');
+		await expect(button(page, 'Actions for question 2')).toBeFocused();
+		await expect(lines(page).nth(1)).toContainText('step 1');
+		await said(page, 'Is step 1 done? is now number 2 of 4.');
+
+		await pick(page, 'Actions for question 2', 'Duplicate');
+		await expect(question(page)).toBeFocused();
+		await expect(question(page)).toHaveValue('Is step 1 done?');
+		await said(page, 'Is step 1 done? copied as number 3.');
+		await page.keyboard.press('ControlOrMeta+A');
+		await page.keyboard.type('Is step 5 done?');
+		await tabTo(button(page, 'Remove question 3'));
+		await page.keyboard.press('Enter');
+		await expect(button(page, 'Restore Is step 5 done?')).toBeFocused();
+		await said(page, 'Is step 5 done? removed.');
+		await page.keyboard.press('Enter');
+		await expect(line(page, 'step 5')).toBeFocused();
+		await said(page, 'Is step 5 done? restored as number 3.');
+
+		await tabTo(button(page, 'Add question'));
+		await page.keyboard.press('Enter');
+		await expect(question(page)).toBeFocused();
+		await said(page, 'Question 6 added.');
+		await page.keyboard.type('Is step 6 done?');
+		await fits(page);
+		await tabTo(page.getByRole('combobox', { name: 'Kind' }));
+		await page.keyboard.press('Enter');
+		await expect(page.getByRole('option', { name: 'Number' })).toBeVisible();
+		await page.keyboard.type('Number');
+		await page.keyboard.press('Enter');
+		await tabTo(button(page, 'Save'));
+		await page.keyboard.press('Enter');
+		await expect(button(page, 'Add question')).toHaveCount(0);
+		await expect(page.getByRole('region', { name: 'Questions' }).getByRole('row')).toHaveText([
+			/^Question/,
+			/^Is step 2 done/,
+			/^Is step 1 done/,
+			/^Is step 5 done/,
+			/^Is step 3 done/,
+			/^Is step 4 done/,
+			/^Is step 6 done\?Number/
+		]);
+	});
+
+for (const [way, from] of [
+	['up', 40],
+	['down', 1]
+] as const)
+	test(`a question that moves far ${way} keeps the focus and stays in sight`, async ({
+		page,
+		start
+	}) => {
+		await open(page, await start(withQuestions(40)), { path: EDIT });
+		await line(page, `step ${from} done`).click();
+		await button(page, `Move question ${from} ${way}`).focus();
+		const isSeen = (name: string) =>
+			button(page, name).evaluate((element) => {
+				const { x, y, width, height } = element.getBoundingClientRect();
+				return element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+			});
+		for (let step = 1; step < 40; step++) {
+			await page.keyboard.press('Enter');
+			const number = way === 'up' ? from - step : from + step;
+			await expect(button(page, `Move question ${number} ${way}`)).toBeFocused();
+			await expect.poll(() => isSeen(`Close question ${number}`)).toBe(true);
+		}
+		await expect(lines(page).nth(way === 'up' ? 0 : 39)).toContainText(`step ${from} done`);
+		await expect(question(page)).toHaveValue(`Is step ${from} done?`);
+	});
+
+test('the page goes to the question that is refused, in a list of 25', async ({ page, start }) => {
+	await open(page, await start(withQuestions(25)), { path: EDIT });
+	await line(page, 'step 24').click();
+	await question(page).fill('Is step 2 done?');
+	await button(page, 'Close question 24').click();
+	await page.getByRole('textbox', { name: 'Title' }).fill('Handover');
+	await page.keyboard.press('Enter');
+	await expect(question(page)).toBeFocused();
+	await expect(question(page)).toBeInViewport({ ratio: 1 });
+	await expect(question(page)).toHaveAccessibleDescription(/^Another question asks this already\./);
+	await expect(lines(page).nth(23)).toContainText('1 problem');
+
+	await button(page, 'Close question 24').click();
+	await page.getByRole('textbox', { name: 'Title' }).focus();
+	await button(page, 'question 24').click();
+	await expect(question(page)).toBeFocused();
+	await expect(question(page)).toBeInViewport({ ratio: 1 });
+});
+
+test('a full list of 200 questions opens and says why it takes no more', async ({
+	page,
+	start
+}) => {
+	await open(page, await start(withQuestions(200)), { path: EDIT });
+	const add = button(page, 'Add question');
+	await expect(lines(page)).toHaveCount(200);
+	await expect(add).toBeDisabled();
+	await expect(add).toHaveAccessibleDescription('This list holds at most 200 questions.');
+	await button(page, 'Actions for question 200').click();
+	await page.getByRole('menuitem', { name: 'Remove' }).click();
+	await expect(add).toBeEnabled();
+});

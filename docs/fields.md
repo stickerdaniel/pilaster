@@ -342,9 +342,19 @@ export class Mugs extends Records.Resource('Mugs', {
 - A record from before the list existed has no parts.
 - The server checks each part like a record. A [check over several fields](resources.md#check-several-fields-together) of the part gets the values of one part. A check of the record can name a part with the path `['sizes', 1, 'price']`.
 - `access` holds for the whole list. A person who may not read `sizes` finds no part on the page, in the list and in the history.
-- Two people can change the same record at once. Changes to different parts, and to different fields of one part, both stay. When both change the same field, the second one reads who was first.
+- Two people can change the same record at once. Changes to different parts, and to different fields of one part, both stay. When both change the same field, sort the list, or one removes what the other changed, the second one reads who was first and chooses.
 
-The form leaves the parts out, and a save in the form keeps them. The generated commands take them. A new record takes the list, and an update takes what changed, which `Admin.partsChange` finds between two lists:
+The form shows one line for each part. A person opens a line and changes the fields of the part in place. They add, duplicate, sort and remove parts, and one save stores them together with the record:
+
+- The line shows the title and the first two short fields that hold a value.
+- A removed part stays in the list with the button "Restore" until the save.
+- A person reads what a save would do next to its button, such as "Sizes: 1 added, 2 changed".
+- When the server refuses a part, its line opens and says what is wrong.
+- The browser gives a new part a random `id`.
+- A person who may only read `sizes` sees the table of the parts in the form, too.
+- An action on many records asks for no parts, so its command needs them from `Admin.changesOf` or as `Schema.optionalKey`.
+
+The generated commands take the parts, too. A new record takes the list, and an update takes what changed, which `Admin.partsChange` finds between two lists:
 
 ```ts prices.ts
 import type * as Schema from 'effect/Schema';

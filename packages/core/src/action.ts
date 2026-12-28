@@ -588,11 +588,11 @@ export const checkAction = memoize((action: AnyAction) => {
 			`The input ${made} of ${command.tag} has a default that is made at each call, and a form would send it empty. Use Effect.succeed for a fixed value, or Schema.optionalKey and make the value in decide`
 		);
 	const [needed] = inputs.flatMap(([id, schema]) =>
-		partsTakenBy(schema) && !SchemaAST.isOptional(schema.ast) ? [id] : []
+		action.many && partsTakenBy(schema) && !SchemaAST.isOptional(schema.ast) ? [id] : []
 	);
 	if (needed)
 		refuse(
-			`The input ${needed} of ${command.tag} holds parts, and a form does not ask for them. Make it with Admin.changesOf or Schema.optionalKey, so that the form may leave it out`
+			`The input ${needed} of ${command.tag} holds parts, and a form for many records does not ask for them. Make it with Admin.changesOf or Schema.optionalKey, so that the form may leave it out`
 		);
 	const [whole] = inputs.flatMap(([id, schema]) => {
 		const isStored = textsOf(on?.fields[id]).length > 0;
@@ -650,10 +650,9 @@ const describeInputs = (action: AnyAction, record: RecordSchema): readonly Input
 	return askedOf(action).flatMap(([id, schema]) => {
 		const group = groupIn(schema);
 		const mayBeLeftOut = SchemaAST.isOptional(schema.ast);
-		if (!group) return partsTakenBy(schema) ? [] : [input(id, schema, mayBeLeftOut)];
+		if (!group) return [input(id, schema, mayBeLeftOut)];
 		const mayLack = mayBeLeftOut || acceptsNull(schema);
-		const asked = Object.entries(group).filter(([, field]) => !partsTakenBy(field));
-		return asked.map(([inner, field]) =>
+		return Object.entries(group).map(([inner, field]) =>
 			input(
 				inner,
 				field,
@@ -759,19 +758,39 @@ export const inputAgain = (action: AnyAction, input: Schema.Json) =>
 		) as unknown as Schema.Codec<object>
 	)(input);
 
-export const refusedInputs = (action: AnyAction, { issue }: Schema.SchemaError) => {
+const placeIn = (schema: Schema.Constraint, value: unknown, steps: readonly string[]) => {
+	if (!isPartsChange(value)) return { schema, value, steps };
+	const [how, step, ...within] = steps;
+	const id = how === 'added' ? value.added[Number(step)]?.id : how === 'changed' ? step : undefined;
+	const list = listChangedBy(schema) ?? schema;
+	return id === undefined
+		? { schema: list, value: [], steps: [] }
+		: { schema: list, value: [{ id }], steps: ['0', ...within] };
+};
+
+export const refusedInputs = (
+	action: AnyAction,
+	{ issue }: Schema.SchemaError,
+	typed: object = {},
+	record: object | null = null
+) => {
 	const asked = new Map(askedOf(action));
+	const typedIn = typedFor(typed, { ...record });
 	const refused = readIssues(issue).issues.flatMap(({ path = [], message }) => {
 		const [id = '', ...within] = path.map((step) =>
 			String(typeof step === 'object' ? step.key : step)
 		);
 		const schema = asked.get(id);
 		const group = schema && groupIn(schema);
-		const [field = '', code = ''] = group ? within : [id, ...within];
+		const [field = '', ...inner] = group ? within : [id, ...within];
 		const fields = group ?? (schema ? { [id]: schema } : {});
+		const values: Readonly<Record<string, unknown>> = typedIn(fields);
 		const refused = field in fields ? [field] : Object.keys(fields);
 		return refused
-			.flatMap((each) => pathsAt(fields, [each, code]))
+			.flatMap((each) => {
+				const place = placeIn(fields[each] ?? Schema.Never, values[each], inner);
+				return pathsAt({ [each]: place.schema }, [each, ...place.steps], { [each]: place.value });
+			})
 			.map((input) => ({ input, message: message || undefined }));
 	});
 	return refused.filter(

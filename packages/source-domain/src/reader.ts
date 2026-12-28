@@ -523,7 +523,7 @@ export const readerOf = <N extends string>(
 			const among = references.filter(({ field }) => shown.includes(field));
 			const names = yield* namesFor(person, records, among);
 			return records.map((record) => {
-				const seen = seenPartOf(sighted, person, record);
+				const seen = names.seen(seenPartOf(sighted, person, record));
 				const labels = labelsFor(record, withheldFrom(sighted, person, record), names);
 				const isReference = references.some(({ field }) => field === listed.title);
 				const named = isReference ? labels[listed.title] : titleIn(listed, record);

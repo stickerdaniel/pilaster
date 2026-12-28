@@ -60,6 +60,7 @@ export {
 	ClockIcon,
 	CodeXmlIcon,
 	Columns3Icon,
+	CopyIcon,
 	DoorOpenIcon,
 	DownloadIcon,
 	EllipsisVerticalIcon,
