@@ -39,7 +39,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - run: npm install --global "$(node -p "require('./package.json').packageManager")"
       - run: bun install --frozen-lockfile
       - run: bunx playwright test --project="$PROJECT" --shard="$SHARD" --trace=retain-on-failure
         working-directory: apps/demo
