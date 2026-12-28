@@ -18,32 +18,34 @@ export const BAR =
 export const TEXT =
 	'min-h-26 px-3.5 pt-3 pb-4 text-base/6.25 outline-hidden select-text md:text-sm/5.5';
 
-const WatchLength = Mount.makeStream('WatchLength', {}, (texts: HTMLElement) =>
-	Stream.callback<boolean>((queue) =>
-		Effect.acquireRelease(
-			Effect.sync(() => {
-				const measured = new ResizeObserver(() =>
-					Queue.offerUnsafe(
-						queue,
-						[...texts.querySelectorAll('.formatted')].some(
-							(text) => text.scrollHeight > text.clientHeight
-						)
-					)
-				);
-				measured.observe(texts);
-				return measured;
-			}),
-			(measured) => Effect.sync(() => measured.disconnect())
+const Text = Schema.Struct({ text: Schema.String, language: Schema.UndefinedOr(Language) });
+
+const isCutIn = (texts: HTMLElement) =>
+	[...texts.querySelectorAll('.formatted')].some((text) => text.scrollHeight > text.clientHeight);
+
+const WatchLength = Mount.makeStream(
+	'WatchLength',
+	{ args: { texts: Schema.Array(Text) } },
+	(texts: HTMLElement, _, changes) =>
+		Stream.merge(
+			Stream.map(changes, () => isCutIn(texts)),
+			Stream.callback<boolean>((queue) =>
+				Effect.acquireRelease(
+					Effect.sync(() => {
+						const measured = new ResizeObserver(() => Queue.offerUnsafe(queue, isCutIn(texts)));
+						measured.observe(texts);
+						return measured;
+					}),
+					(measured) => Effect.sync(() => measured.disconnect())
+				)
+			)
 		)
-	)
 );
 
 const Message = UiSchema.TaggedEnum({
 	Measured: { isCut: Schema.Boolean },
 	Toggled: {}
 });
-
-const Text = Schema.Struct({ text: Schema.String, language: Schema.UndefinedOr(Language) });
 
 export const FormattedText = Html.component({
 	name: 'FormattedText',
@@ -67,7 +69,7 @@ export const FormattedText = Html.component({
 		const opens = isLong || isWhole || each.some(({ isCut }) => isCut);
 		return h.div.children(
 			h.div
-				.onMount(WatchLength().pipe(Mount.map((isCut) => Message.Measured({ isCut }))))
+				.onMount(WatchLength({ texts }).pipe(Mount.map((isCut) => Message.Measured({ isCut }))))
 				.children(
 					Columns(h, texts, (_, index) =>
 						h.div
