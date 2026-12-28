@@ -1,10 +1,17 @@
 import { expect, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
+import { dayOf } from '../src/day.ts';
 import { generateFixtures } from '../src/fixtures.ts';
 import { open, tabTo, test } from './demo.ts';
 
 const HOUR = 3_600_000;
-const { set } = Effect.runSync(generateFixtures(Math.floor(Date.now() / HOUR) * HOUR, 1000));
+const now = Math.floor(Date.now() / HOUR) * HOUR;
+const { set: whole } = Effect.runSync(generateFixtures(now, 1000));
+const isOverdueAfterMidnight = ({ due }: { readonly due: string | null }) => due === dayOf(now);
+const set = {
+	...whole,
+	repairs: whole.repairs.filter((repair) => !isOverdueAfterMidnight(repair))
+};
 const menu = (page: Page) => page.getByRole('navigation', { name: 'Menu' });
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 const titles = (page: Page) => page.locator('tbody td a[href^="/repairs/"]');
