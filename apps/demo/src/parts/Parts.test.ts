@@ -1,0 +1,214 @@
+import * as Effect from 'effect/Effect';
+import type * as Scope from 'effect/Scope';
+import { HtmlLocator } from 'effect/ui/html/testing';
+import { Locator } from 'effect/ui/testing';
+import { expect, test } from 'vitest';
+import { generateFixtures } from '../fixtures.ts';
+import { button, surface, visit } from '../testing/app.ts';
+import { startDemo } from '../testing/server.ts';
+
+const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
+const few = { ...set, bookings: set.bookings.slice(0, 8) };
+
+const RECEPTION = '10';
+type Repair = (typeof set.repairs)[number];
+const partCalled = (wanted: string) => set.parts.find(({ name }) => name === wanted)?.id ?? '';
+const [HINGE, FUSE, SECRET, OLD] = ['Hinge', 'Fuse', 'Master key blank', 'Fluorescent tube'].map(
+	partCalled
+) as [string, string, string, string];
+const open = set.repairs.filter(({ archived, internal }) => !archived && !internal);
+const using = (id: string) => open.find(({ partIds }) => partIds.includes(id)) as Repair;
+const [target] = open as [Repair];
+const pageOf = ({ id }: { readonly id: string }) => `/repairs/${id}`;
+const formOf = (repair: Repair) => `${pageOf(repair)}/edit`;
+
+const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
+	Effect.runPromise(Effect.scoped(scenario));
+
+type Session = Effect.Success<ReturnType<typeof visit>>;
+
+const shown = (text: string) => Locator.text(text);
+const alert = HtmlLocator.role('alert');
+const parts = HtmlLocator.role('combobox', { name: 'Parts (optional)' });
+const box = Locator.attr('aria-label', 'Parts');
+const textsOf = (session: Session, target: Locator.Locator) =>
+	session.root.all(target).map(Locator.textOf);
+const chips = (session: Session) =>
+	textsOf(session, Locator.inside(box, Locator.attr('data-slot', 'combobox-chip')));
+const offered = (session: Session) => textsOf(session, HtmlLocator.role('option'));
+const links = (session: Session, name: string) =>
+	textsOf(session, HtmlLocator.role('link', { name }));
+const save = (session: Session) => Effect.andThen(session.click(button('Save')), session.answered);
+const pick = Effect.fn(function* (session: Session, name: string) {
+	yield* session.focus(parts);
+	yield* session.type(parts, name);
+	yield* session.press('Enter');
+});
+const opened = Effect.fn(function* (repair: Repair, person = '1') {
+	const demo = yield* startDemo(few);
+	const session = yield* visit(demo.url, { person, url: formOf(repair) });
+	yield* session.answered;
+	const stored = Effect.map(
+		demo.client.RepairDetails({ id: repair.id }),
+		(found) => found?.record.partIds
+	);
+	return { ...demo, session, stored };
+});
+
+test('a person chooses parts with the keyboard and reads their names on the page, in the history and in the list', () =>
+	run(
+		Effect.gen(function* () {
+			const { session, stored } = yield* opened(target);
+			expect(chips(session)).toEqual(['Hinge', 'Wood screws']);
+			yield* pick(session, 'fus');
+			expect(chips(session)).toEqual(['Fuse', 'Hinge', 'Wood screws']);
+			yield* session.expect(shown('Was Hinge, Wood screws')).toExist();
+			yield* pick(session, 'hin');
+			yield* save(session);
+			yield* session.expect(surface).toBeAbsent();
+			expect(yield* stored).toEqual([partCalled('Wood screws'), FUSE]);
+			yield* session.expect(shown('Parts: Fuse added, Hinge removed')).toExist();
+			expect([...links(session, 'Fuse'), ...links(session, 'Wood screws')]).toEqual([
+				'Fuse',
+				'Wood screws'
+			]);
+			yield* session.follow(`/repairs?q=${encodeURIComponent(target.title)}`);
+			yield* session.answered;
+			expect(session.rows().some((row) => row.includes('Fuse, Wood screws'))).toBe(true);
+		})
+	));
+
+test('the menu of a repair narrows the list to one part, and the page of a part lists its repairs', () =>
+	run(
+		Effect.gen(function* () {
+			const repairs = set.repairs.slice(0, 7);
+			const { url } = yield* startDemo({ ...few, repairs });
+			const session = yield* visit(url, { url: '/repairs' });
+			yield* session.answered;
+			const withHinge = repairs.filter(({ partIds }) => partIds.includes(HINGE));
+			yield* session.click(button(`Actions for ${target.title}`));
+			expect(textsOf(session, HtmlLocator.role('menuitem'))).toEqual(
+				expect.arrayContaining(['Only Hinge', 'Only Wood screws'])
+			);
+			yield* session.click(HtmlLocator.role('menuitem', { name: 'Only Hinge' }));
+			yield* session.answered;
+			expect(session.rows()).toHaveLength(withHinge.length);
+			yield* session.expect(button('Remove the filter Parts: Hinge')).toExist();
+			yield* session.click(button(`Actions for ${target.title}`));
+			const left = textsOf(session, HtmlLocator.role('menuitem'));
+			expect(left).toContain('Only Wood screws');
+			expect(left).not.toContain('Only Hinge');
+
+			yield* session.follow(`/parts/${HINGE}`);
+			yield* session.answered;
+			expect(session.rows()).toHaveLength(withHinge.length);
+		})
+	));
+
+test('a repair that starts on the page of a part has this part already', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client } = yield* startDemo(few);
+			const session = yield* visit(url, { url: `/parts/${FUSE}` });
+			yield* session.answered;
+			yield* session.click(button('New repair'));
+			yield* session.answered;
+			expect(chips(session)).toEqual(['Fuse']);
+			yield* pick(session, 'hinge');
+			expect(chips(session)).toEqual(['Fuse', 'Hinge']);
+			yield* session.type(HtmlLocator.label('Title'), 'Doorbell is dead');
+			yield* session.click(HtmlLocator.role('combobox', { name: 'Room' }));
+			yield* session.click(HtmlLocator.role('option', { name: 'Amber Lab' }));
+			yield* session.click(button('Create repair'));
+			yield* session.answered;
+			yield* session.expect(surface).toBeAbsent();
+			const { entries } = yield* client.RepairPage({
+				search: 'Doorbell',
+				filters: {},
+				sort: { by: 'title', descending: false },
+				take: 25,
+				after: null
+			});
+			expect(entries.map(({ record }) => record.partIds)).toEqual([[HINGE, FUSE]]);
+		})
+	));
+
+test('a part that is archived meanwhile is refused by its name, and the others stay chosen', () =>
+	run(
+		Effect.gen(function* () {
+			const { session, client, stored } = yield* opened(target);
+			yield* pick(session, 'fuse');
+			yield* pick(session, 'door closer');
+			yield* client.ArchivePart({ id: FUSE });
+			yield* save(session);
+			expect(textsOf(session, alert)).toEqual([
+				'Fuse can no longer be chosen. Choose another one.'
+			]);
+			expect(chips(session)).toEqual(['Door closer', 'Fuse', 'Hinge', 'Wood screws']);
+			yield* session.click(button('Remove Fuse'));
+			yield* save(session);
+			yield* session.expect(surface).toBeAbsent();
+			expect(yield* stored).toEqual([...target.partIds, partCalled('Door closer')]);
+		})
+	));
+
+test('an archived part stays on its repair, and comes back into the form until the save', () =>
+	run(
+		Effect.gen(function* () {
+			const repair = using(OLD);
+			const { session, stored } = yield* opened(repair);
+			expect(chips(session)).toEqual(['Fluorescent tube', 'Fuse']);
+			yield* session.click(button('Remove Fluorescent tube'));
+			yield* pick(session, 'fluor');
+			expect(chips(session)).toEqual(['Fluorescent tube', 'Fuse']);
+			yield* session.expect(shown('No unsaved changes')).toExist();
+			yield* session.click(button('Remove Fuse'));
+			yield* save(session);
+			expect(yield* stored).toEqual([OLD]);
+
+			yield* session.follow(formOf(target));
+			yield* session.answered;
+			yield* session.click(parts);
+			expect(offered(session)).toContain('Fuse');
+			expect(offered(session)).not.toContain('Fluorescent tube');
+		})
+	));
+
+test('the reception finds no trace of an internal part, and its save keeps the part', () =>
+	run(
+		Effect.gen(function* () {
+			const repair = using(SECRET);
+			const { session, stored, traffic } = yield* opened(repair, RECEPTION);
+			expect(chips(session)).toEqual(['Door closer', 'Hinge']);
+			yield* session.click(parts);
+			expect(offered(session)).not.toContain('Master key blank');
+			yield* session.click(button('Remove Hinge'));
+			yield* pick(session, 'fuse');
+			yield* save(session);
+			yield* session.expect(surface).toBeAbsent();
+			yield* session.expect(shown('Parts: Fuse added, Hinge removed')).toExist();
+			yield* session.expect(shown('Master key blank')).toBeAbsent();
+			expect(traffic.map(({ answered }) => answered).join()).not.toContain('Master key blank');
+			expect(yield* stored).toEqual([partCalled('Door closer'), SECRET, FUSE]);
+		})
+	));
+
+test('two people who change the parts of one repair keep both changes after a second save', () =>
+	run(
+		Effect.gen(function* () {
+			const { session, client, stored } = yield* opened(target);
+			yield* pick(session, 'fuse');
+			yield* client.UpdateRepair({
+				id: target.id,
+				revision: 1,
+				changes: { partIds: { added: [SECRET], removed: [HINGE] } }
+			});
+			yield* save(session);
+			yield* session
+				.expect(alert)
+				.toHaveText(/ changed it\. Save again to add your changes to it\.$/);
+			yield* save(session);
+			yield* session.expect(surface).toBeAbsent();
+			expect(yield* stored).toEqual([partCalled('Wood screws'), SECRET, FUSE]);
+		})
+	));

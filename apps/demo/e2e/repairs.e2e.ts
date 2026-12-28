@@ -50,7 +50,9 @@ for (const width of [1440, 390])
 		await expect(page.getByRole('menuitem')).toHaveText([
 			'Edit',
 			'Archive',
-			`Only ${set.rooms.find(({ id }) => id === target.roomId)?.name}`
+			`Only ${set.rooms.find(({ id }) => id === target.roomId)?.name}`,
+			'Only Hinge',
+			'Only Wood screws'
 		]);
 		await page.keyboard.press('Escape');
 		await page.getByRole('link', { name: target.title }).first().click();

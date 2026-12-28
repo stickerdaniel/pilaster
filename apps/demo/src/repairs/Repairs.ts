@@ -2,6 +2,7 @@ import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import { Choices, refersTo, Tags } from '#repo/core';
 import { MayOpenRooms } from '../acting.ts';
+import { PartRecord } from '../parts/part.ts';
 import { Records } from '../records.ts';
 import { Room } from '../room.ts';
 
@@ -43,6 +44,9 @@ const Repair = Schema.Struct({
 		glazing: 'Glazing',
 		network: 'Network'
 	}).pipe(Schema.withDecodingDefaultKey(NOTHING)),
+	partIds: Schema.Array(Schema.String.pipe(refersTo(() => PartRecord.schema))).pipe(
+		Schema.withDecodingDefaultKey(NOTHING)
+	),
 	tags: Tags({ most: 5 })
 		.annotate({ admin: { help: 'Words that help to find similar repairs.' } })
 		.pipe(Schema.withDecodingDefaultKey(NOTHING)),
@@ -59,10 +63,10 @@ export class Repairs extends Records.Resource('Repairs', {
 	from: RepairRecord,
 	right: MayOpenRooms,
 	title: 'title',
-	search: ['title', 'roomId'],
+	search: ['title', 'roomId', 'partIds'],
 	filters: ['internal'],
 	sorts: ['due', 'title', 'cost'],
-	list: ['title', 'roomId', 'due', 'cost', 'trades', 'internal'],
+	list: ['title', 'roomId', 'due', 'cost', 'trades', 'partIds'],
 	detail: [
 		'title',
 		'roomId',
@@ -70,6 +74,7 @@ export class Repairs extends Records.Resource('Repairs', {
 		'cost',
 		'affects',
 		'trades',
+		'partIds',
 		'tags',
 		'internal',
 		'description',

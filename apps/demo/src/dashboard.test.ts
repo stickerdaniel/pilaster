@@ -12,6 +12,7 @@ import { personWith } from './ChoosePerson.ts';
 import { DemoApi } from './demo.ts';
 import { generateFixtures } from './fixtures.ts';
 import { Locations } from './locations/Locations.ts';
+import { Parts } from './parts/Parts.ts';
 import { Declined, Held, OpenRepairs, PerRoom, ToConfirm } from './overview.ts';
 import { DemoSources } from './pages.ts';
 import { Repairs } from './repairs/Repairs.ts';
@@ -82,7 +83,7 @@ const panelWith = (...dashboards: readonly Admin.AnyDashboard[]) =>
 	pagesOf(
 		class extends Admin.Panel('TestAdmin', {
 			serves: DemoApi,
-			resources: [Bookings, Rooms, Repairs, Locations],
+			resources: [Bookings, Rooms, Repairs, Parts, Locations],
 			dashboards
 		}) {},
 		{
@@ -110,6 +111,7 @@ test('the dashboard is the first page after the sign-in and the first entry of t
 				'Bookings',
 				'Rooms',
 				'Repairs',
+				'Parts',
 				'Locations',
 				'House rules'
 			]);
@@ -362,7 +364,7 @@ test('without a metric for a person, the dashboard is in no menu and the first l
 			const person = personIn('caretaker');
 			const session = yield* opens(url, { person, views });
 			expect(session.history.current().url).toBe('/rooms');
-			expect(menuOf(session)).toEqual(['Rooms', 'Repairs', 'Locations']);
+			expect(menuOf(session)).toEqual(['Rooms', 'Repairs', 'Parts', 'Locations']);
 			const linked = yield* opens(url, { person, views, url: '/overview' });
 			expect(linked.history.current().url).toBe('/rooms');
 		})

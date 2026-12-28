@@ -4,12 +4,13 @@ import { DemoApi } from './demo.ts';
 import { HouseRules } from './house-rules.ts';
 import { Locations } from './locations/Locations.ts';
 import { Overview } from './overview.ts';
+import { Parts } from './parts/Parts.ts';
 import { Repairs } from './repairs/Repairs.ts';
 import { Rooms } from './rooms/Rooms.ts';
 
 export class DemoAdmin extends Admin.Panel('DemoAdmin', {
 	serves: DemoApi,
-	resources: [Bookings, Rooms, Repairs, Locations],
+	resources: [Bookings, Rooms, Repairs, Parts, Locations],
 	dashboards: [Overview],
 	pages: [HouseRules]
 }) {}

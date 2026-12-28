@@ -4,6 +4,7 @@ import { occupies, type Booking, type BookingStatus } from './booking.ts';
 import type { Person, Team } from './directory.ts';
 import type { LocationRecord } from './locations/Locations.ts';
 import { BOOKING_TERM, ONE_TEAM, persons, RARE_PERSON, teams, THREE_TEAMS } from './persons.ts';
+import type { PartRecord } from './parts/part.ts';
 import type { RepairRecord } from './repairs/Repairs.ts';
 import type { Room } from './room.ts';
 
@@ -190,12 +191,29 @@ const STATUSES: BookingStatus[] = [
 ];
 const DURATIONS = [30, 45, 60, 30, 180, 45, 60].map((minutes) => minutes * MINUTE);
 
+const INTERNAL_PART = 'Master key blank';
+const ARCHIVED_PART = 'Fluorescent tube';
+const PART_NAMES = [
+	'Hinge',
+	'Door closer',
+	'LED tube',
+	'Fuse',
+	'Radiator valve',
+	'Tap cartridge',
+	'Rubber seal',
+	'Wood screws',
+	INTERNAL_PART,
+	ARCHIVED_PART
+];
+
 type Repair = (typeof RepairRecord)['schema']['Type'];
+type Part = (typeof PartRecord)['schema']['Type'];
 type Location = (typeof LocationRecord)['schema']['Type'];
 
 export interface FixtureSet {
 	readonly rooms: readonly Room[];
 	readonly repairs: readonly Repair[];
+	readonly parts: readonly Part[];
 	readonly locations: readonly Location[];
 	readonly teams: readonly Team[];
 	readonly persons: readonly Person[];
@@ -267,6 +285,27 @@ const rooms: readonly Room[] = [
 	status: 'open'
 }));
 
+const parts: readonly Part[] = PART_NAMES.map((name, index) => {
+	const archived = name === ARCHIVED_PART;
+	return {
+		id: String(index + 1),
+		name,
+		internal: name === INTERNAL_PART,
+		revision: archived ? 2 : 1,
+		archived
+	};
+});
+
+const REPAIR_PARTS = [
+	['Hinge', 'Wood screws'],
+	['Fuse', 'LED tube'],
+	['Radiator valve'],
+	[],
+	['Door closer', 'Hinge', INTERNAL_PART],
+	['Fluorescent tube', 'Fuse'],
+	['Tap cartridge', 'Rubber seal', 'Wood screws']
+].map((names) => names.map((name) => parts.find((part) => part.name === name)?.id ?? ''));
+
 const repairs: readonly Repair[] = Array.from({ length: 90 }, (_, index) => {
 	const room = cycle(rooms, index * 4);
 	const archived = index % 15 === 14;
@@ -280,6 +319,7 @@ const repairs: readonly Repair[] = Array.from({ length: 90 }, (_, index) => {
 			index % 10 === 9 ? null : new Date(FIRST_DUE + (index % 40) * DAY).toISOString().slice(0, 10),
 		affects: cycle(AFFECTED, index),
 		trades: cycle(TRADES, index),
+		partIds: cycle(REPAIR_PARTS, index),
 		tags: index % 6 === 5 ? INTERNAL_TAGS : cycle(REPAIR_TAGS, index),
 		internal: index % 6 === 5,
 		revision: archived ? 2 : 1,
@@ -443,6 +483,7 @@ export const generateFixtures = Effect.fn(function* (reference: number, bookingC
 	const set: TeamFixtures = {
 		rooms,
 		repairs,
+		parts,
 		locations,
 		teams,
 		persons,

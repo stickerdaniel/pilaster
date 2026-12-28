@@ -1,7 +1,7 @@
 import * as Layer from 'effect/Layer';
 import { Component } from 'effect/ui';
 import { fieldTypes } from '#repo/fields';
-import { CalendarDaysIcon, DoorOpenIcon, MapPinIcon, WrenchIcon } from '#repo/components';
+import { CalendarDaysIcon, DoorOpenIcon, ListIcon, MapPinIcon, WrenchIcon } from '#repo/components';
 import { pagesOf, Sessions, type ViewsOf } from '#repo/ui';
 import { holds, SessionEnded } from './acting.ts';
 import { DemoAdmin } from './admin.ts';
@@ -9,12 +9,13 @@ import { BookingSource } from './bookings/reads.ts';
 import { personWith, ROLES } from './ChoosePerson.ts';
 import { demo, DemoClient } from './connection.ts';
 import { Locations } from './locations/Locations.ts';
+import { Parts } from './parts/Parts.ts';
 import { Repairs } from './repairs/Repairs.ts';
 import { Rooms } from './rooms/Rooms.ts';
 
 export const DemoSources = Layer.mergeAll(
 	BookingSource,
-	demo.sources(Rooms, Repairs, Locations)
+	demo.sources(Rooms, Repairs, Parts, Locations)
 ).pipe(Layer.provide(demo.layer), Layer.provide(DemoClient));
 
 const HouseRulesPage = Component.lazy('HouseRulesPage', () =>
@@ -36,6 +37,7 @@ export const pages = pagesWith({
 	Bookings: { icon: CalendarDaysIcon },
 	Rooms: { icon: DoorOpenIcon },
 	Repairs: { icon: WrenchIcon },
+	Parts: { icon: ListIcon },
 	Locations: { icon: MapPinIcon }
 });
 
