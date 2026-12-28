@@ -239,6 +239,27 @@ describe.each(['memory', 'Postgres'] as const)('the values of a file on %s', (ki
 		30_000
 	);
 
+	test('a value of a wrong kind in a field that may be empty gets the sentence of the other fields', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada } = yield* open;
+				const odd: ReadonlyArray<Row['values']> = [
+					{ supplierId: 5 },
+					{ supplierId: null },
+					{ price: null }
+				];
+				const rows = odd.map((values, at) =>
+					askedOf(at + 1, { name: 'Mug', sku: `M-${at}`, price: 1, ...values })
+				);
+				const checked = yield* ada.PilasterImportCheck({ of: 'Products', rows });
+				expect(checked.map(({ reason }) => reason)).toEqual([
+					'Supplier: Enter a valid supplier.',
+					null,
+					'Price: Enter a valid price.'
+				]);
+			})
+		));
+
 	test('a row without a value meets no record', () =>
 		run(
 			Effect.gen(function* () {
