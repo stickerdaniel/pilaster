@@ -315,3 +315,63 @@ test('a save without an answer goes through the second time, on one record and w
 			]);
 		})
 	));
+
+const withTabs = Effect.gen(function* () {
+	const tabs: Array<{ address: string; opener: unknown; isClosed: boolean }> = [];
+	const open = () => {
+		const tab = { address: '', opener: window as unknown, isClosed: false };
+		tabs.push(tab);
+		return Object.assign(tab, {
+			location: { replace: (address: string) => void (tab.address = address) },
+			close: () => void (tab.isClosed = true)
+		});
+	};
+	yield* Effect.acquireRelease(
+		Effect.sync(() =>
+			Object.assign(globalThis, { window: Object.assign(new EventTarget(), { open }) })
+		),
+		() => Effect.sync(() => Reflect.deleteProperty(globalThis, 'window'))
+	);
+	return tabs;
+});
+
+test('a picture opens in a tab of its own, and the tab closes when the picture is gone', () =>
+	run(
+		Effect.gen(function* () {
+			const { hall, record, kept, edit } = yield* made;
+			const session = yield* edit;
+			yield* session.press('Add picture');
+			yield* session.type(input('About (optional)'), 'front');
+			yield* session.drop(placeFor('File (optional)'), { files: [png('front.png')] });
+			yield* arrives(session);
+			yield* saves(session);
+			const tabs = yield* withTabs;
+			const page = yield* hall.open(`/machines/${record.id}`);
+			const open = button('Download front.png');
+			yield* page.click(open);
+			yield* eventually(page, () => tabs[0]?.address !== '');
+			expect(tabs).toMatchObject([
+				{ address: expect.stringContaining('/api/files?'), opener: null, isClosed: false }
+			]);
+			const { revision = 0 } = (yield* kept) ?? {};
+			const [picture] = (yield* kept)?.pictures ?? [];
+			yield* hall.client.UpdateMachine({
+				id: record.id,
+				revision,
+				changes: {
+					pictures: {
+						added: [],
+						changed: {},
+						removed: [picture?.id ?? ''],
+						moved: false,
+						order: []
+					}
+				}
+			});
+			yield* page.click(open);
+			const alerts = () => textsIn(page, HtmlLocator.role('alert'));
+			yield* eventually(page, () => alerts().length > 0);
+			expect(alerts()).toEqual(['This file is no longer there.']);
+			expect(tabs[1]?.isClosed).toBe(true);
+		})
+	));
