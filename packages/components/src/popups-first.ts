@@ -1,15 +1,14 @@
 import * as Effect from 'effect/Effect';
 import { Component, Mount } from 'effect/ui';
 
-const POPUPS =
-	'[popover]:popover-open:not(:has(> [data-slot=dialog-content], > * > [data-slot=drawer-content]))';
+const DIALOG = ':has(> [data-slot=dialog-content], > * > [data-slot=drawer-content])';
 
-const raisePopups = (messages: HTMLElement) => {
-	for (const popup of document.querySelectorAll<HTMLElement>(POPUPS)) {
-		if (popup === messages) continue;
-		popup.hidePopover();
-		popup.showPopover();
-	}
+const showAgain = (popup: HTMLElement) => {
+	const marked = popup.querySelectorAll('[autofocus]');
+	for (const each of marked) each.removeAttribute('autofocus');
+	popup.hidePopover();
+	popup.showPopover();
+	for (const each of marked) each.setAttribute('autofocus', '');
 };
 
 export const PopupsFirst = Mount.make('PopupsFirst', {}, (messages: HTMLElement) =>
@@ -17,12 +16,24 @@ export const PopupsFirst = Mount.make('PopupsFirst', {}, (messages: HTMLElement)
 		Effect.acquireRelease(
 			Effect.sync(() => {
 				const controller = new AbortController();
-				messages.addEventListener(
+				let opened: readonly HTMLElement[] = [];
+				const raise = () => {
+					opened = opened.filter((popup) => popup.matches(':popover-open'));
+					const dialog = opened.findLastIndex((popup) => popup.matches(DIALOG));
+					for (const popup of opened.slice(dialog + 1)) showAgain(popup);
+				};
+				document.addEventListener(
 					'beforetoggle',
-					({ newState }) => {
-						if (newState === 'open') queueMicrotask(() => raisePopups(messages));
+					({ target, newState }) => {
+						if (!(target instanceof HTMLElement)) return;
+						if (target === messages) {
+							if (newState === 'open') queueMicrotask(raise);
+							return;
+						}
+						const others = opened.filter((popup) => popup !== target);
+						opened = newState === 'open' ? [...others, target] : others;
 					},
-					{ signal: controller.signal }
+					{ capture: true, signal: controller.signal }
 				);
 				return controller;
 			}),
