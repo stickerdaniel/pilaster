@@ -42,10 +42,10 @@ const crashedBefore = Effect.fnUntraced(function* (write: number, version: numbe
 			}
 		)
 	).pipe(Effect.timeout('60 seconds'));
-	if (!ending.isOff()) {
-		yield* Effect.sleep('2 seconds');
+	if (!ending.isOff()) yield* Effect.sleep('2 seconds');
+	yield* ending.rest;
+	if (!ending.isOff())
 		return { write, name: 'no end', names: ending.names, left: yield* places, early: false };
-	}
 	yield* Effect.forkDetach(first.stop);
 	yield* Effect.sleep('1 second');
 	const { ada } = yield* serve({ version });

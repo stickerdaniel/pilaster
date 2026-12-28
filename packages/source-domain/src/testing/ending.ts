@@ -76,6 +76,7 @@ export const endingBefore = (last = Number.POSITIVE_INFINITY) => {
 		names,
 		ended: Deferred.await(ended),
 		begin: Effect.sync(() => void (isCounting = true)),
+		rest: Effect.sync(() => void (isCounting = false)),
 		isOff: () => isOff,
 		seams: { storageOf, isOff: () => isOff },
 		layerStore
