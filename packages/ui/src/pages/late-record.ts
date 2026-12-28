@@ -1,5 +1,6 @@
 import { Component } from 'effect/ui';
 import type { AnyAction } from '#repo/core/internal';
+import { loadCells } from '../cells/late-cells.ts';
 import type { Kit } from './kit.ts';
 import type { AnyRoutes } from './routes.ts';
 
@@ -29,6 +30,7 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 			Component.lazy(`${resourceName}Calendar`, () =>
 				Promise.all([
 					import('./calendar-page.ts'),
+					loadCells(),
 					kit.load([...list, title, ...calendar.name, ...Object.keys(calendar.outlined)])
 				]).then(([{ calendarPageOf }]) => calendarPageOf(kit, calendar, routes))
 			),

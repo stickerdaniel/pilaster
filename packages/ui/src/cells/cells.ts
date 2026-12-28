@@ -44,7 +44,19 @@ export const Told = Schema.Struct({
 });
 export type Told = typeof Told.Type;
 
-export const TypedCell = Schema.Struct({ ...typed, told: Schema.NullOr(Told) });
+const Move = Schema.Struct({
+	values: Schema.Record(Schema.String, Schema.Unknown),
+	labels: Schema.Record(Schema.String, Schema.String),
+	says: Schema.String,
+	undone: Schema.NullOr(Schema.String)
+});
+export type Move = typeof Move.Type;
+
+export const TypedCell = Schema.Struct({
+	...typed,
+	told: Schema.NullOr(Told),
+	move: Schema.optionalKey(Move)
+});
 export type TypedCell = typeof TypedCell.Type;
 
 export const Cell = Schema.Struct({
@@ -64,8 +76,14 @@ export const Cells = Schema.Struct({
 });
 export type Cells = typeof Cells.Type;
 
-export const CellsProps = Schema.Struct({ person: Schema.String, path: Schema.String });
+export const CellsProps = Schema.Struct({
+	person: Schema.String,
+	path: Schema.String,
+	undone: Schema.NullOr(TypedCell)
+});
 export type CellsProps = typeof CellsProps.Type;
+
+export const MOVED = -1;
 
 export const NO_CELLS: Cells = { all: [], turns: 0, said: '', wanted: null };
 
@@ -75,6 +93,7 @@ const Answer = Schema.Unknown as unknown as Schema.Codec<Answer, unknown>;
 export const CellsMessage = UiSchema.TaggedEnum({
 	Typed: { cell: TypedCell },
 	Dropped: { turn: Schema.Int },
+	Resent: { turn: Schema.Int },
 	Wanted: { cell: Schema.NullOr(Cell) },
 	Answered: { turn: Schema.Int, answer: Answer, at: Schema.Number },
 	Faded: { turn: Schema.Int }
@@ -82,10 +101,13 @@ export const CellsMessage = UiSchema.TaggedEnum({
 export type CellsMessage = typeof CellsMessage.Type;
 export type CellsAsked = Extract<CellsMessage, { readonly _tag: (typeof RECEIVES)[number] }>;
 
-export const CellsEvents = UiSchema.TaggedEnum({ Saved: { change: SavedChange } });
+export const CellsEvents = UiSchema.TaggedEnum({
+	Saved: { change: SavedChange },
+	Moved: { undo: TypedCell }
+});
 export type CellsEvents = typeof CellsEvents.Type;
 
-export const RECEIVES = ['Typed', 'Dropped', 'Wanted'] as const;
+export const RECEIVES = ['Typed', 'Dropped', 'Resent', 'Wanted'] as const;
 
 export const TypedCells = Component.sharedKey({
 	name: 'TypedCells',
@@ -94,8 +116,8 @@ export const TypedCells = Component.sharedKey({
 	receives: RECEIVES
 });
 
-export const isUnsaved = ({ stands }: Cell) => stands !== 'saved';
 export const isRefused = ({ stands }: Cell) => stands === 'refused' || stands === 'taken';
+export const isUnsaved = (cell: Cell) => cell.stands !== 'saved' && !(cell.move && isRefused(cell));
 
 export const keyOf = ({ id, field }: CellSpot) => `${id} ${field}`;
 

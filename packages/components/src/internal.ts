@@ -17,7 +17,8 @@ export {
 	entryId,
 	EntryRef,
 	gridRef,
-	type CalendarEntry
+	type CalendarEntry,
+	type Moved
 } from './calendar/entry.ts';
 export { barsIn, blocksOn, spotAfter, weekOfMonth, type Bar } from './calendar/layout.ts';
 export { linesIn, MonthGrid, WatchSize, type MonthWeek } from './calendar/month-grid.ts';
@@ -26,6 +27,7 @@ export {
 	dayOn,
 	headOn,
 	longDayOn,
+	movedText,
 	monthOn,
 	periodText,
 	spokenDayOn,

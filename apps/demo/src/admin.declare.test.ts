@@ -178,6 +178,7 @@ const moveVisit = (...asked: ReadonlyArray<'start' | 'end' | 'roomId'>) =>
 			input: { visitId: Schema.String, ...Struct.pick(Visit.fields, asked) }
 		}) {},
 		right: MayManage,
+		on: Visit,
 		title: 'Move',
 		given: { visitId: 'id' }
 	});

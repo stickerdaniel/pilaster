@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { daysIn, stepFrom } from './days.ts';
-import { periodText, spanText, wholeSpanText } from './times.ts';
+import { movedText, periodText, spanText, wholeSpanText } from './times.ts';
 
 beforeAll(() => vi.stubEnv('TZ', 'Europe/Berlin'));
 afterAll(() => vi.unstubAllEnvs());
@@ -53,4 +53,13 @@ test('a week in two months or two years names both', () => {
 	expect(periodText(daysIn('week', '2026-12-28'))).toBe('Dec 2026 – Jan 2027');
 	expect(periodText(daysIn('week', '2026-12-01'))).toBe('Nov – Dec 2026');
 	expect(periodText(daysIn('week', '2026-12-15'))).toBe('December 2026');
+});
+
+test.each([
+	['2026-12-31T13:00', '2026-12-31T14:30', 'Thu, 1 – 2:30pm'],
+	['2026-12-31T20:00', '2027-01-01T01:30', 'Thu, 8pm – 1:30am'],
+	['2027-01-02T00:00', '2027-01-03T00:00', 'Sat, Jan 2, all day'],
+	['2026-12-28T10:00', '2026-12-30T12:00', 'Mon, Dec 28, 10am – Wed, Dec 30, 12pm']
+])('a move to the time from %s to %s reads "%s"', (from, to, words) => {
+	expect(movedText(span(from, to))).toBe(words);
 });

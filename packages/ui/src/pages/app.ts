@@ -10,6 +10,7 @@ import { Toaster, ToastProvider } from '#repo/components/internal';
 import { linksOf, NOBODY, type AnyAction } from '#repo/core/internal';
 import { initialsOf } from '#repo/fields/internal';
 import { changesAfter, readAt } from '../action/changes.ts';
+import { MOVED, TypedCell } from '../cells/cells.ts';
 import { cellsKeptBy } from '../cells/provider.ts';
 import { Presence, Who } from '../resource/here.ts';
 import { ReadAnswer, ReadPulse, ReadServed, RefreshRows } from '../resource/panel-queries.ts';
@@ -55,7 +56,8 @@ const Undo = Schema.Struct({
 	...OnPage,
 	turn: Schema.Int,
 	action: Schema.String,
-	row: AnyRow
+	row: AnyRow,
+	move: Schema.optionalKey(TypedCell)
 });
 
 const Place = Schema.Struct({ route: RouteValue, index: Schema.Int });
@@ -131,6 +133,7 @@ export const appOf = (
 		asked: Schema.Array(Asked),
 		turns: Schema.Int,
 		undos: Schema.Array(Undo),
+		undone: Schema.NullOr(TypedCell),
 		saved: Schema.Array(SavedChange),
 		going: Schema.Array(GoingRun),
 		ended: Schema.Array(EndedOnPage),
@@ -166,6 +169,7 @@ export const appOf = (
 		AllowedForm: {},
 		RefusedForm: {},
 		Saved: { turn: Schema.Int, change: Schema.NullOr(SavedChange), stays: Schema.Boolean },
+		Moved: { undo: TypedCell },
 		Started: { turn: Schema.Int, id: Schema.String },
 		Repeated: { run: GoingRun },
 		Shown: {
@@ -207,6 +211,8 @@ export const appOf = (
 
 	const pressed = (model: AppModel, turn: number): AppModel => {
 		const undo = model.undos.find((each) => each.turn === turn);
+		if (undo?.move)
+			return { ...model, undone: undo.move, undos: model.undos.filter((each) => each !== undo) };
 		if (!undo || isAsked(model, turn))
 			return again(
 				model,
@@ -548,6 +554,7 @@ export const appOf = (
 				asked: [],
 				turns: 0,
 				undos: [],
+				undone: null,
 				saved: [],
 				going: [],
 				ended: [],
@@ -675,6 +682,13 @@ export const appOf = (
 				};
 				return stays ? model : shut(model, turn);
 			},
+			Moved: ($, { undo }) =>
+				$.evolve({
+					undos: (undos) => [
+						...undos.filter(({ move }) => !move),
+						{ ...undo, turn: MOVED, action: '', opener: '', page: '', move: undo }
+					]
+				}),
 			Started: ($, { turn, id }) => {
 				const going = $.model.asked.flatMap(
 					({ turn: each, resource, action, opener, page, many }) => {
@@ -1148,9 +1162,10 @@ export const appOf = (
 							h.div.class('sr-only').attrs({ 'aria-live': 'polite', lang }).children(here),
 							CellsKept(h, {
 								key: 'cells',
-								props: { person, path: routes.printPath(page) },
+								props: { person, path: routes.printPath(page), undone: model.undone },
 								onEmit: {
-									Saved: ({ change }) => AppMessage.Saved({ turn: EDITING, change, stays: true })
+									Saved: ({ change }) => AppMessage.Saved({ turn: EDITING, change, stays: true }),
+									Moved: ({ undo }) => AppMessage.Moved({ undo })
 								},
 								view: shell
 							}),

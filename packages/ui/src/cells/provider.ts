@@ -29,6 +29,8 @@ export const cellsKeptBy = (kitOf: (resource: string) => Kit | undefined) =>
 		restore: false
 	}).make({
 		init: () => NO_CELLS,
+		onPropsChange: ({ undone }, previous) =>
+			undone && undone !== previous.undone ? CellsMessage.Typed({ cell: undone }) : undefined,
 		update: ($, message) => lateCells()?.save(kitOf, $, message) ?? $.model,
 		subscriptions: ({ model }) => [model.all.some(isUnsaved) && warnBeforeClosing]
 	});

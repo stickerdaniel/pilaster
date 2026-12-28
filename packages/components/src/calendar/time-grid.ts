@@ -4,17 +4,21 @@ import type { Html } from 'effect/ui/html';
 import { CircleAlertIcon, Icon } from '../shadcn/icon.ts';
 import { cn } from '../shadcn/utils.ts';
 import { wallAt } from './days.ts';
+import { EditTimes } from './edit-times.ts';
 import {
 	CalendarDot,
 	EntryButton,
 	gridRef,
+	HOW,
+	inColor,
 	type CalendarEntry,
-	type EntryEvents
+	type EntryEvents,
+	type Moved
 } from './entry.ts';
-import type { Bar, Block } from './layout.ts';
+import { PX } from './ghosts.ts';
+import { blocksOn, type Bar, type Block } from './layout.ts';
 import { spanText, startText } from './times.ts';
 
-const PX = 0.8;
 const LINE = 16;
 const WIDE = 0.6;
 const NARROW = 0.4;
@@ -36,6 +40,7 @@ export interface CalendarColumn {
 	readonly day: string;
 	readonly blocks: ReadonlyArray<Block<CalendarEntry>>;
 	readonly cut?: boolean;
+	readonly closed?: boolean;
 	readonly head:
 		| { readonly weekday: string; readonly date: string; readonly label: string }
 		| {
@@ -118,7 +123,42 @@ const CalendarBlock = <Msg>(
 							.class('shrink-0 overflow-hidden whitespace-nowrap tabular-nums')
 							.children(isWide ? spanText(entry) : startText(entry.from)),
 						hasThird && h.span.class('shrink-0 overflow-hidden whitespace-nowrap').children(third)
-					]
+					],
+			rest.onMove !== undefined &&
+				entry.moves !== undefined &&
+				cut !== 'end' &&
+				h.span.attr('data-slot', 'calendar-end')
+		);
+};
+
+export interface NewEntry extends Omit<Moved, 'id'> {
+	readonly title: string;
+	readonly color: number;
+}
+export const NEW_ENTRY = 'calendar-new-entry';
+
+const NEW =
+	'calendar-entry pointer-events-none absolute left-0 z-40 flex w-full flex-col overflow-hidden rounded-sm pl-2 text-left text-xs';
+const RING = '0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent)';
+
+const newBlock = <Msg>(
+	h: Html.H<Msg>,
+	{ title, color, ...time }: NewEntry,
+	{ top, bottom, cut }: Pick<Block<CalendarEntry>, 'top' | 'bottom' | 'cut'>
+) => {
+	const height = (bottom - top) * PX - 1;
+	const isShort = height < LINE * 2 + 4;
+	return h.div
+		.key(NEW_ENTRY)
+		.id(cut === 'start' ? `${NEW_ENTRY}-rest` : NEW_ENTRY)
+		.class(cn(NEW, isShort ? 'justify-center' : 'py-0.5'))
+		.attr('data-slot', NEW_ENTRY)
+		.style({ ...inColor(color), top: `${top * PX}px`, height: `${height}px`, boxShadow: RING })
+		.children(
+			h.span
+				.class('shrink-0 truncate font-medium')
+				.children(isShort ? `${title}, ${startText(time.from)}` : title),
+			!isShort && h.span.class('shrink-0 truncate tabular-nums').children(spanText(time))
 		);
 };
 
@@ -132,9 +172,12 @@ export const TimeGrid = <Msg, R = never>(
 		readonly now: number;
 		readonly onDay: (picked: { readonly day: string }) => NoInfer<Msg>;
 		readonly notice?: View.Content<NoInfer<Msg>, R>;
+		readonly onNew?: (drawn: Omit<Moved, 'id'>) => NoInfer<Msg>;
+		readonly entered?: NewEntry | undefined;
 	}
 ) => {
-	const { label, zone, columns, bars, now, notice, onDay, ...rest } = options;
+	const { label, zone, columns, bars, now, notice, onDay, onNew, entered, ...rest } = options;
+	const { onMove } = rest;
 	const today = wallAt(now);
 	const isAmongRooms = columns.some(({ head }) => 'name' in head);
 	const rows = Math.max(0, ...bars.map(({ lane }) => lane + 1));
@@ -183,6 +226,10 @@ export const TimeGrid = <Msg, R = never>(
 		.class(cn(FRAME, '@container'))
 		.attr('data-slot', 'calendar-grid')
 		.children(
+			onMove && [
+				h.p.id(HOW).attr('hidden', '').children('Press Space to move it.'),
+				h.p.class('sr-only').attrs({ 'aria-live': 'assertive', 'data-slot': 'calendar-said' })
+			],
 			h.div
 				.ref(gridRef('week'))
 				.class(
@@ -203,73 +250,85 @@ export const TimeGrid = <Msg, R = never>(
 				.children(
 					h.div
 						.class('flex min-w-full flex-col')
+						.onMount(
+							EditTimes().pipe(
+								Mount.map(
+									(edited) =>
+										(edited._tag === 'Moved' ? onMove?.(edited) : onNew?.(edited)) ?? Component.noop
+								)
+							)
+						)
 						.style(
 							isAmongRooms
 								? { width: `max(100%, calc(var(--gutter) + ${columns.length * COLUMN}px))` }
 								: {}
 						)
 						.children(
-							h.div.class('sticky top-0 z-20').children(
-								h.div
-									.class(cn(HEAD, isAmongRooms ? 'h-13' : 'h-10'))
-									.children(
-										h.span
-											.class(
-												cn(
-													GUTTER,
-													'z-10 flex items-end justify-end bg-muted pr-2 pb-1 text-[0.625rem] leading-4 whitespace-nowrap text-muted-foreground dark:bg-background'
+							h.div
+								.class('sticky top-0 z-20')
+								.attr('data-slot', 'calendar-head')
+								.children(
+									h.div
+										.class(cn(HEAD, isAmongRooms ? 'h-13' : 'h-10'))
+										.children(
+											h.span
+												.class(
+													cn(
+														GUTTER,
+														'z-10 flex items-end justify-end bg-muted pr-2 pb-1 text-[0.625rem] leading-4 whitespace-nowrap text-muted-foreground dark:bg-background'
+													)
 												)
-											)
-											.attrs({ title: zone.long })
-											.children(zone.short),
-										heads
-									),
-								notice && h.div.class('sticky left-0 w-[100cqw] max-w-full').children(notice),
-								rows > 0 &&
-									h.div.class('flex max-h-26 overflow-y-auto border-b bg-background').children(
-										h.span
-											.class(
-												cn(
-													GUTTER,
-													'z-10 bg-background pr-2 text-right text-xs leading-7.75 whitespace-nowrap text-muted-foreground'
+												.attrs({ title: zone.long })
+												.children(zone.short),
+											heads
+										),
+									notice && h.div.class('sticky left-0 w-[100cqw] max-w-full').children(notice),
+									rows > 0 &&
+										h.div.class('flex max-h-26 overflow-y-auto border-b bg-background').children(
+											h.span
+												.class(
+													cn(
+														GUTTER,
+														'z-10 bg-background pr-2 text-right text-xs leading-7.75 whitespace-nowrap text-muted-foreground'
+													)
 												)
-											)
-											.children('All day'),
-										h.div
-											.class('relative flex min-w-0 flex-1')
-											.style({ height: `${Math.min(rows, ROWS * 4) * BAR + 7}px` })
-											.children(
-												columns.map(({ key }) =>
-													h.span.key(key).class(cn('border-l', columnClass))
-												),
-												bars.map(({ span: entry, first, last, lane }) =>
-													EntryButton(h, {
-														...shared,
-														entry,
-														place: columns[first]?.key ?? ''
-													})
-														.class(
-															'calendar-entry absolute ml-0.5 h-6 overflow-hidden rounded-sm pr-1 pl-2.5 text-left text-xs font-medium whitespace-nowrap outline-hidden'
-														)
-														.style({
-															'--calendar': `var(--calendar-${entry.color})`,
-															top: `${4 + lane * BAR}px`,
-															left: `${(first / columns.length) * 100}%`,
-															width: `calc(${((last - first + 1) / columns.length) * 100}% - 9px)`
+												.children('All day'),
+											h.div
+												.class('relative flex min-w-0 flex-1')
+												.attr('data-bars', '')
+												.style({ height: `${Math.min(rows, ROWS * 4) * BAR + 7}px` })
+												.children(
+													columns.map(({ key }) =>
+														h.span.key(key).class(cn('border-l', columnClass))
+													),
+													bars.map(({ span: entry, first, last, lane }) =>
+														EntryButton(h, {
+															...shared,
+															entry,
+															place: columns[first]?.key ?? ''
 														})
-														.children(
-															!isAmongRooms && entry.place
-																? `${entry.title}, ${entry.place}`
-																: entry.title
-														)
+															.class(
+																'calendar-entry absolute ml-0.5 h-6 overflow-hidden rounded-sm pr-1 pl-2.5 text-left text-xs font-medium whitespace-nowrap outline-hidden'
+															)
+															.style({
+																'--calendar': `var(--calendar-${entry.color})`,
+																top: `${4 + lane * BAR}px`,
+																left: `${(first / columns.length) * 100}%`,
+																width: `calc(${((last - first + 1) / columns.length) * 100}% - 9px)`
+															})
+															.children(
+																!isAmongRooms && entry.place
+																	? `${entry.title}, ${entry.place}`
+																	: entry.title
+															)
+													)
 												)
-											)
-									)
-							),
+										)
+								),
 							h.div.class('isolate flex h-288').children(
 								h.div
 									.class(cn(GUTTER, 'z-10 bg-background'))
-									.attr('aria-hidden', 'true')
+									.attrs({ 'aria-hidden': 'true', 'data-slot': 'calendar-gutter' })
 									.children(
 										Array.from({ length: HOURS - 1 }, (_, index) => index + 1).map((hour) =>
 											h.span
@@ -282,10 +341,17 @@ export const TimeGrid = <Msg, R = never>(
 										)
 									),
 								h.div.class('calendar-hours flex min-w-0 flex-1').children(
-									columns.map(({ key, day, blocks }, index) =>
+									columns.map(({ key, day, blocks, head, cut, closed }, index) =>
 										h.div
 											.key(key)
-											.class(cn('relative isolate border-l', columnClass))
+											.class(cn('relative isolate border-l select-none', columnClass))
+											.attrs({
+												'data-column': key,
+												'data-day': day,
+												'data-name': 'name' in head ? head.name : undefined,
+												'data-closed': closed ? '' : undefined,
+												'data-free': onNew && !entered && !closed && !cut ? '' : undefined
+											})
 											.children(
 												h.div.class('absolute inset-y-0 right-1.5 left-0.5').children(
 													blocks.map((block) =>
@@ -297,6 +363,18 @@ export const TimeGrid = <Msg, R = never>(
 														})
 													)
 												),
+												h.div
+													.class('absolute inset-y-0 right-1.5 left-0.5 empty:hidden')
+													.attr('data-ghosts', ''),
+												entered && (!isAmongRooms || entered.column === key)
+													? h.div
+															.class('absolute inset-y-0 right-1.5 left-0.5 empty:hidden')
+															.children(
+																blocksOn(day, [{ id: '', ...entered }]).map((block) =>
+																	newBlock(h, entered, block)
+																)
+															)
+													: null,
 												day === today.day &&
 													h.span
 														.key('now')

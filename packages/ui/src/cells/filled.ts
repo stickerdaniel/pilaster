@@ -17,7 +17,7 @@ import {
 import { labelsOf, valuesOf, type AnyRow, type Kit } from '../pages/kit.ts';
 import type { Told, TypedCell } from './cells.ts';
 
-type Draft = Pick<TypedCell, 'row' | 'field' | 'draft'>;
+type Draft = Pick<TypedCell, 'row' | 'field' | 'draft' | 'move'>;
 
 const updateOf = ({ update }: Kit) => update as AnyAction;
 
@@ -32,37 +32,61 @@ export const textIn = (kit: Kit, row: AnyRow, field: string) =>
 		label: labelsOf(row)[field]
 	}) || 'empty';
 
-export const filledWith = (kit: Kit, person: string, { row, field, draft }: Draft) => {
+const draftIn = (kit: Kit, field: string, value: unknown) =>
+	value === null ? '' : (inputAt(kit, field)?.draft(value as never) ?? '');
+
+const typedOver = (kit: Kit, { field, draft, move }: Draft) =>
+	move
+		? Object.fromEntries(
+				Object.entries(move.values).map(([id, value]) => [id, draftIn(kit, id, value)])
+			)
+		: { [field]: draft };
+
+export const isStored = (kit: Kit, { row, field, draft, move }: Draft, now = row) => {
+	const values = valuesOf(now.record);
+	return move
+		? Object.entries(move.values).every(([id, value]) => values[id] === value)
+		: storedDraft(kit, now, field) === draft;
+};
+
+export const filledWith = (kit: Kit, person: string, cell: Draft) => {
+	const { row, move } = cell;
+	const own = typedOver(kit, cell);
+	const isOwn = (id: string) => id in own;
 	const action = updateOf(kit);
 	const { record } = row;
 	const entries = entriesOf(kit, action, record);
 	const before = draftsOf(entries, row);
-	const drafts = { ...before, [field]: draft };
+	const drafts = { ...before, ...own };
 	const found = accessIn(kit, entries, drafts, person, row, row);
 	const open = openIn(entries, found.now);
-	const changed = changedIn(open, drafts, before);
+	const exact = Object.fromEntries(
+		Object.entries(move?.values ?? {}).filter(
+			([id, value]) => valuesOf(record)[id] !== value && open.some((entry) => entry.field.id === id)
+		)
+	);
+	const changed = move ? Object.keys(exact) : changedIn(open, drafts, before);
 	const sent = sentIn(entries, changed, record);
 	const typed = nestedIn(entries, {
 		...lockedIn(sent, found, record),
-		...typedIn(openIn(sent, found.now), drafts, changed, [row])
+		...typedIn(openIn(sent, found.now), drafts, changed, [row]),
+		...exact
 	});
 	const outside = (): Told | null => {
 		const input = inputOf(action, { record: record as never, typed: typed as never, newId: '' });
 		if (Result.isSuccess(input)) return null;
-		const own = refusedInputs(action, input.failure).find(({ input }) => input === field);
-		const invalid = inputAt(kit, field)?.invalid ?? '';
-		return own ? { reason: own.message ?? invalid, elsewhere: false, theirs: null } : null;
+		const refused = refusedInputs(action, input.failure).find(({ input }) => isOwn(input));
+		const invalid = inputAt(kit, refused?.input ?? '')?.invalid ?? '';
+		return refused ? { reason: refused.message ?? invalid, elsewhere: false, theirs: null } : null;
 	};
 	const problem = (): Told | null => {
-		const own = problemsIn(action, open, drafts, before).find(({ inputs }) =>
-			inputs.includes(field)
-		);
-		const [misfit = own] = own ? [] : misfitsIn(kit, entries, drafts, found, record);
+		const mine = problemsIn(action, open, drafts, before).find(({ inputs }) => inputs.some(isOwn));
+		const [misfit = mine] = mine ? [] : misfitsIn(kit, entries, drafts, found, record);
 		if (!misfit) return outside();
-		const elsewhere = misfit.inputs.some((id) => id !== field);
+		const elsewhere = misfit.inputs.some((id) => !isOwn(id));
 		return { reason: misfit.message, elsewhere, theirs: null };
 	};
-	return { action, open, drafts, typed, problem };
+	return { action, open, drafts, own, typed, problem };
 };
 
 const detects = ({ refusals }: AnyAction) =>

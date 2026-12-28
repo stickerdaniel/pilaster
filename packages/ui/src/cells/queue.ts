@@ -81,6 +81,13 @@ export const unanswered = (cells: Cells, sent: Cell, attempt: Attempt) => {
 	return { cells: instead(cells, sent, [again]), again };
 };
 
+export const resent = (cells: Cells, turn: number): Cells => ({
+	...cells,
+	all: cells.all.map((cell) =>
+		cell.turn === turn ? { ...cell, stands: 'waiting', told: null } : cell
+	)
+});
+
 export const without = (cells: Cells, turn: number): Cells => ({
 	...cells,
 	all: cells.all.filter((cell) => cell.turn !== turn)

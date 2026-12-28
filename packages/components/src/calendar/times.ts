@@ -1,4 +1,5 @@
-import { coversDay, lastDayOf, type Span } from './layout.ts';
+import { coversDay, lastDayOf } from './layout.ts';
+import type { Time } from './moves.ts';
 import { instantOf, wallAt } from './days.ts';
 
 const DAY = { weekday: 'short', month: 'short', day: 'numeric' } as const;
@@ -32,7 +33,7 @@ export const startText = (at: number) => {
 	return `${clock(minute)}${halfOf(minute)}`;
 };
 
-export const spanText = ({ from, to }: Pick<Span, 'from' | 'to'>) => {
+export const spanText = ({ from, to }: Time) => {
 	const [start, end] = [wallAt(from), wallAt(to)];
 	const isSameHalf = start.day === end.day && halfOf(start.minute) === halfOf(end.minute);
 	return `${clock(start.minute)}${isSameHalf ? '' : halfOf(start.minute)} – ${startText(to)}`;
@@ -40,15 +41,25 @@ export const spanText = ({ from, to }: Pick<Span, 'from' | 'to'>) => {
 
 const isMidnight = (at: number) => instantOf(wallAt(at).day) === at;
 
-export const isWholeDays = (span: Span) =>
+export const isWholeDays = (span: Time) =>
 	isMidnight(span.from) && isMidnight(span.to) && coversDay(span);
 
-export const wholeSpanText = (span: Span) => {
+export const wholeSpanText = (span: Time) => {
 	const [first, last] = [wallAt(span.from).day, lastDayOf(span)];
 	if (isWholeDays(span))
 		return first === last ? `${dayOn(first)}, all day` : `${dayOn(first)} – ${dayOn(last)}`;
 	if (first === last || !coversDay(span)) return `${dayOn(first)}, ${spanText(span)}`;
 	return `${dayOn(first)}, ${startText(span.from)} – ${dayOn(last)}, ${startText(span.to)}`;
+};
+
+export const movedText = (span: Time) =>
+	coversDay(span) ? wholeSpanText(span) : `${weekdayOn(wallAt(span.from).day)}, ${spanText(span)}`;
+
+export const spokenSpan = (span: Time) => {
+	const [first, last] = [wallAt(span.from).day, lastDayOf(span)];
+	const days =
+		first === last ? spokenDayOn(first) : `${spokenDayOn(first)} to ${spokenDayOn(last)}`;
+	return `${days}, ${isWholeDays(span) ? 'all day' : spanText(span)}`;
 };
 
 export const periodText = (days: readonly string[]) => {

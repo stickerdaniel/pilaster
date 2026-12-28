@@ -2,12 +2,13 @@ import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import {
 	dragged,
 	endedAt,
+	extended,
 	freeAt,
 	freeBetween,
 	movedByDays,
 	movedTo,
 	nextFree,
-	nextStep
+	shifted
 } from './moves.ts';
 
 beforeAll(() => vi.stubEnv('TZ', 'Europe/Berlin'));
@@ -143,8 +144,23 @@ test('a new booking without a place starts at the next half hour of today, else 
 	expect(nextFree(late, TUESDAY).from).toBe(Date.parse('2026-12-30T00:00+01:00'));
 });
 
-test('a key goes to the next quarter of an hour', () => {
-	expect([nextStep(605, 1), nextStep(600, 1), nextStep(605, -1), nextStep(600, -1)]).toEqual([
-		615, 615, 600, 585
-	]);
+test('a key leads to the next quarter of an hour, over the hour that the clock skips too', () => {
+	const at = (from: string) => time(from, from);
+	const steps = (from: string, by: 1 | -1) => shifted(at(from), by).from;
+	expect(steps('2026-12-29T10:05+01:00', 1)).toBe(Date.parse('2026-12-29T10:15+01:00'));
+	expect(steps('2026-12-29T10:05+01:00', -1)).toBe(Date.parse('2026-12-29T10:00+01:00'));
+	expect(steps('2026-12-29T00:00+01:00', -1)).toBe(Date.parse('2026-12-28T23:45+01:00'));
+	expect(steps('2026-03-29T01:45+01:00', 1)).toBe(Date.parse('2026-03-29T03:00+02:00'));
+	expect(steps('2026-03-29T03:00+02:00', -1)).toBe(Date.parse('2026-03-29T01:45+01:00'));
+});
+
+test('a key extends a booking by a quarter of an hour and shortens it to one at least', () => {
+	const night = time('2026-03-29T01:00+01:00', '2026-03-29T01:45+01:00');
+	const longer = extended(night, 1);
+	expect(longer).toEqual({ ...night, to: Date.parse('2026-03-29T03:00+02:00') });
+	expect(extended(longer, -1)).toEqual(night);
+	const least = time('2026-12-29T10:00+01:00', '2026-12-29T10:15+01:00');
+	expect(extended(least, -1)).toEqual(least);
+	const late = time('2026-12-29T23:00+01:00', '2026-12-30T00:00+01:00');
+	expect(extended(late, -1).to).toBe(Date.parse('2026-12-29T23:45+01:00'));
 });

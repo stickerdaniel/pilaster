@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { expect, test, type BrowserContextOptions, type Page } from '@playwright/test';
 import { DIST } from '../src/testing/dist.ts';
+import { fingerOn } from './finger.ts';
 
 const ORIGIN = 'http://localhost';
 const HARBOUR = 'Harbour at night';
@@ -543,50 +544,6 @@ test('rows move and fade alone, and nothing repeats', async ({ page }) => {
 
 test.describe('on a phone', () => {
 	test.use(PHONE satisfies BrowserContextOptions);
-
-	const fingerOn = async (page: Page, browserName: string, x: number, y: number) => {
-		if (browserName === 'chromium') {
-			const finger = await page.context().newCDPSession(page);
-			const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y: number) =>
-				finger.send('Input.dispatchTouchEvent', {
-					type,
-					touchPoints: type === 'touchEnd' ? [] : [{ x, y }]
-				});
-			await touch('touchStart', y);
-			return { move: (y: number) => touch('touchMove', y), end: () => touch('touchEnd', y) };
-		}
-		const target = await page.evaluateHandle(
-			([x, y]) => document.elementFromPoint(x, y) ?? document.body,
-			[x, y] as const
-		);
-		let at = y;
-		const point = (type: string) =>
-			target.evaluate(
-				(target, { type, x, y }) => {
-					target.dispatchEvent(
-						new PointerEvent(type, {
-							bubbles: true,
-							cancelable: true,
-							pointerId: 7,
-							pointerType: 'touch',
-							isPrimary: true,
-							buttons: type === 'pointerup' ? 0 : 1,
-							clientX: x,
-							clientY: y
-						})
-					);
-				},
-				{ type, x, y: at }
-			);
-		await point('pointerdown');
-		return {
-			move: (y: number) => {
-				at = y;
-				return point('pointermove');
-			},
-			end: () => point('pointerup')
-		};
-	};
 
 	test('a finger drags a row by its handle, and the page stays', async ({ page, browserName }) => {
 		await openList(page, 12);

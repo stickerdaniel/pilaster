@@ -6,7 +6,7 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const WHOLE_DAY = 1440;
 export const STEP = 15;
-const CLICK = 30;
+export const HALF = 30;
 const NEW = 60;
 
 export type Time = Pick<Span, 'from' | 'to'>;
@@ -24,7 +24,7 @@ export const stepped = (minute: number, by: number) => {
 	return Math.round((minute + by) / STEP) * STEP;
 };
 
-export const nextStep = (minute: number, by: 1 | -1) =>
+const nextStep = (minute: number, by: 1 | -1) =>
 	by > 0 ? (Math.floor(minute / STEP) + 1) * STEP : (Math.ceil(minute / STEP) - 1) * STEP;
 
 export const movedTo = ({ from, to }: Time, wall: Wall): Time => {
@@ -52,7 +52,7 @@ export const endedAt = ({ from }: Time, wall: Wall): Time => {
 };
 
 export const freeAt = (day: string, minute: number): Time => {
-	const from = instantOf(day, Math.floor(minute / CLICK) * CLICK);
+	const from = instantOf(day, Math.floor(minute / HALF) * HALF);
 	return { from, to: from + NEW * MINUTE };
 };
 
@@ -64,7 +64,7 @@ export const freeBetween = (day: string, one: number, other: number): Time => {
 
 export const nextFree = (now: number, day: string): Time => {
 	const today = wallAt(now);
-	return freeAt(day, today.day === day ? today.minute + CLICK : 9 * 60);
+	return freeAt(day, today.day === day ? today.minute + HALF : 9 * 60);
 };
 
 export interface Grabbed {
@@ -85,3 +85,22 @@ export const dragged = (
 	const next = stepped(minute, Math.min(most, Math.max(least, by)));
 	return movedTo(time, { day: daysAfter(first, daysBetween(piece.day, day)), minute: next });
 };
+
+const towards = (time: Time, end: keyof Time, by: 1 | -1, next: (wall: Wall) => Time): Time => {
+	const { day, minute } = wallAt(time[end]);
+	let at = nextStep(minute, by);
+	let found = next({ day, minute: at });
+	while ((found[end] - time[end]) * by <= 0 && Math.abs(at - minute) < WHOLE_DAY) {
+		at += by * STEP;
+		found = next({ day, minute: at });
+	}
+	return found;
+};
+
+export const shifted = (time: Time, by: 1 | -1) =>
+	towards(time, 'from', by, (wall) => movedTo(time, wall));
+
+export const extended = (time: Time, by: 1 | -1) =>
+	by < 0 && time.to - time.from <= STEP * MINUTE
+		? time
+		: towards(time, 'to', by, (wall) => endedAt(time, wall));
