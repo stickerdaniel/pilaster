@@ -1,52 +1,103 @@
+import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
 import * as KeyValueStore from 'effect/persistence/KeyValueStore';
+import * as Schema from 'effect/Schema';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { generateFixtures } from '../fixtures.ts';
-import { pagesWith } from '../pages.ts';
+import { expect, test } from 'vitest';
+import * as Admin from '#repo/core';
+import { fieldTypes } from '#repo/fields';
+import { pagesOf, queriesOf } from '#repo/ui';
+import { holds, MayOpenRooms } from '../acting.ts';
+import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
 import { visit } from '../testing/app.ts';
-import { bookingsAround, NOON } from '../testing/overview.ts';
-import { startDemo } from '../testing/server.ts';
-import { RoomRecord } from '../room.ts';
-import { Rooms } from './Rooms.ts';
+import { sourceOf } from '../testing/street.ts';
 
-const COLUMN = 'Bookings held, last 7 days';
-const { set } = Effect.runSync(generateFixtures(NOON, 1000));
-const { red, ending, bookingsOf } = bookingsAround(set);
-const two = bookingsOf([ending(-1, { hours: -6 }), ending(0, { hours: -6 })]);
+const right = MayOpenRooms;
 
-beforeEach(() => {
-	vi.useFakeTimers({ toFake: ['Date'] });
-	vi.setSystemTime(NOON);
+class ShelfRecord extends Records.Aggregate('Shelf', {
+	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	right
+}) {}
+class LoanRecord extends Records.Aggregate('Loan', {
+	schema: Schema.Struct({
+		id: Schema.String,
+		shelfId: Schema.String.pipe(Admin.refersTo(() => ShelfRecord.schema)),
+		due: Schema.Int.annotate({ admin: { kind: 'dateTime' } })
+	}),
+	right
+}) {}
+class Loans extends Records.Resource('Loans', {
+	from: LoanRecord,
+	right,
+	title: 'id',
+	filters: ['due']
+}) {}
+class Upstairs extends Records.Lens('Upstairs', { from: ShelfRecord, where: () => ({}) }) {}
+class Shelves extends Records.Resource('Shelves', {
+	from: ShelfRecord,
+	right,
+	title: 'name',
+	lenses: [Upstairs]
+}) {}
+class Due extends Admin.Metric('Due', { of: Loans, title: 'Loans due', period: 'due' }) {}
+class Store extends Domain.Model('Store', Records.all(Shelves, Loans)) {}
+class StoreApi extends Domain.Api('StoreApi', { model: Store }) {}
+class ShelfAdmin extends Admin.Panel('ShelfAdmin', {
+	serves: StoreApi,
+	resources: [Shelves, Loans],
+	cards: [{ inRowsOf: Shelves, through: 'shelfId', metrics: [Due] }]
+}) {}
+
+const absent = { _tag: 'Absent' } as const;
+const onRow = { Edit: absent, Archive: absent, Restore: absent };
+const available = Effect.succeed({ Create: absent });
+const each = [{ id: 'oak', now: 2, steps: [0, 0, 0, 0, 0, 1, 1] }];
+const views = pagesOf(ShelfAdmin, {
+	title: 'Shelves',
+	fieldTypes,
+	sources: Layer.mergeAll(
+		Layer.succeed(queriesOf(Shelves).Source, {
+			...sourceOf('Shelves', [{ id: 'oak', name: 'Oak' }], [], onRow),
+			available
+		}),
+		Layer.succeed(queriesOf(Loans).Source, {
+			...sourceOf('Loans', [{ id: 'l-1', shelfId: 'oak', due: 0 }], [], onRow),
+			available,
+			tally: () => Effect.succeed({ count: 2, before: null, parts: [], each })
+		})
+	),
+	person: personWith,
+	holds,
+	account: ({ name }) => ({ name, detail: '' })
 });
-afterEach(() => void vi.useRealTimers());
+
+const COLUMN = 'Loans due, last 7 days';
 
 test('a lens has the seven days of a metric in its rows, until a person hides them there', () =>
 	Effect.runPromise(
 		Effect.scoped(
 			Effect.gen(function* () {
-				class Every extends Records.Lens('Every', {
-					from: RoomRecord,
-					where: () => ({}),
-					list: ['name']
-				}) {}
-				Object.assign(Object.getPrototypeOf(Rooms), { lenses: [Every] });
-				const { url } = yield* startDemo({ ...set, bookings: two });
 				const store = yield* Effect.provide(KeyValueStore.KeyValueStore, KeyValueStore.layerMemory);
-				yield* store.set('1/columns.Rooms', '{"card Held":false}');
-				const opens = Effect.fn(function* (path: string) {
-					const session = yield* visit(url, { url: path, views: pagesWith({}), store });
+				yield* store.set('1/columns.Shelves', '{"card Due":false}');
+				const tableAt = Effect.fn(function* (url: string) {
+					const session = yield* visit('', { url, person: '1', views, store });
 					yield* session.answered;
-					const headers = session.root.all(HtmlLocator.role('columnheader')).map(Locator.textOf);
-					return { headers, row: session.rows().find((row) => row.startsWith(red.label ?? '')) };
+					return {
+						headers: session.root.all(HtmlLocator.role('columnheader')).map(Locator.textOf),
+						rows: session.rows().join()
+					};
 				});
-				const lens = yield* opens(`/every?search=${red.label}`);
-				expect(lens.headers.slice(0, 3)).toEqual(['', 'Name', COLUMN]);
-				expect(lens.row).toContain('2 bookings in 7 days');
-				yield* store.set('1/columns.Every', '{"card Held":false}');
-				expect((yield* opens('/every')).headers).not.toContain(COLUMN);
+				const lens = yield* tableAt('/upstairs');
+				expect(lens.headers).toContain(COLUMN);
+				expect(lens.rows).toContain('2 loans in 7 days');
+				expect((yield* tableAt('/shelves')).headers).not.toContain(COLUMN);
+				yield* store.set('1/columns.Upstairs', '{"card Due":false}');
+				const hidden = yield* tableAt('/upstairs');
+				expect(hidden.headers).not.toContain(COLUMN);
+				expect(hidden.rows).toContain('Oak');
 			})
 		)
 	));
