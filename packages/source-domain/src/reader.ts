@@ -5,6 +5,7 @@ import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import {
 	acceptsNull,
+	actionsOf,
 	availableOn,
 	filterableIn,
 	hiddenIn,
@@ -266,7 +267,11 @@ export const readerOf = <N extends string>(
 				withheld,
 				locked: lockedFor(sighted, person, record),
 				labels: Object.fromEntries(labels),
-				available: availableOn(resource, record as never, { holds: holds(person as never), now })
+				available: availableOn(resource, record as never, {
+					holds: holds(person as never),
+					now,
+					withheld
+				})
 			};
 		};
 
@@ -443,6 +448,10 @@ export const readerOf = <N extends string>(
 		});
 
 		const count = Effect.fn(function* (asker: Person, filtered: Filtered) {
+			const unread = isOpen(listed, asker)
+				? undefined
+				: hiddenIn(resource, asker, filtered, () => true);
+			if (unread !== undefined) return yield* new FieldUnseen({ field: unread });
 			return yield* own.count(yield* select(asker, filtered));
 		});
 
@@ -562,6 +571,20 @@ export const readerOf = <N extends string>(
 			};
 		});
 
+		const mayChoose = (asker: Person, field: string, target: Listed) => {
+			const holdsIt = holds(asker as never);
+			const { fields } = sighted.schema;
+			return (
+				holdsIt(target.resource().right.list) ||
+				(holdsIt(resource.right.list) && resource.filters.includes(field)) ||
+				actionsOf(resource).some(
+					(action) =>
+						holdsIt(action.right) &&
+						inputOutlinesOf(action, sighted.schema).some(({ id }) => id === ownerOf(fields, field))
+				)
+			);
+		};
+
 		const choices = Effect.fn(function* (
 			asker: Person,
 			{ field, search }: { readonly field: string; readonly search: string }
@@ -573,8 +596,9 @@ export const readerOf = <N extends string>(
 				return yield* new FieldUnseen({ field });
 			if (!reference) return yield* tags(asker, field, termIn(search));
 			const { target, table } = reference;
-			const named = isNamed(target, asker);
 			const term = termIn(search);
+			if (!mayChoose(asker, field, target)) return { entries: [], complete: term === '' };
+			const named = isNamed(target, asker);
 			const { entries, next } = yield* Effect.orDie(
 				table.page(
 					{

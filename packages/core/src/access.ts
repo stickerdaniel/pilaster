@@ -166,9 +166,9 @@ export const hiddenIn = (
 		readonly search?: string;
 		readonly filters: object;
 		readonly sort?: { readonly by: string };
-	}
+	},
+	isHidden = mayHide(resource, person)
 ) => {
-	const isHidden = mayHide(resource, person);
 	const filtered = Object.entries(asked.filters).flatMap(([field, values]) =>
 		values === undefined ? [] : [field]
 	);

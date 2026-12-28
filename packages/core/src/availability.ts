@@ -3,6 +3,7 @@ import type { AnyAction, During } from './action.ts';
 import type { RecordOf } from './record.ts';
 import { actionsOf, type AnyResource } from './resource.ts';
 import type { Right } from './right.ts';
+import { readSeen } from './seen.ts';
 
 const Changes = { changesAt: Schema.optionalKey(Schema.Number) };
 
@@ -84,9 +85,8 @@ export const stateAvailability = (
 	{ when }: Pick<AnyAction, 'when'>,
 	record: object
 ): Availability<never> => {
-	const values = new Map<string, unknown>(Object.entries(record));
 	const belongs = Object.entries(when).every(([field, states]) =>
-		states?.includes(values.get(field))
+		states?.includes(Reflect.get(record, field))
 	);
 	return { _tag: belongs ? 'Open' : 'Absent' };
 };
@@ -133,14 +133,28 @@ export const availableOn = <R extends AnyResource>(
 	{
 		holds,
 		now,
+		withheld = [],
 		blocks = {}
-	}: { readonly holds: Holds; readonly now: number; readonly blocks?: BlocksOf<R> }
+	}: {
+		readonly holds: Holds;
+		readonly now: number;
+		readonly withheld?: readonly string[];
+		readonly blocks?: BlocksOf<R>;
+	}
 ) => {
 	const reasons = new Map<string, (record: never) => Reason | undefined>(Object.entries(blocks));
 	return answer(actionsOn(resource), (action) => {
-		if (!holds(action.right) || stateAvailability(action, record)._tag === 'Absent') return ABSENT;
+		if (!holds(action.right)) return ABSENT;
 		const blockedBy = reasons.get(action.actionName) ?? action.blockedBy;
-		return inTime(action.during?.(record as never) ?? {}, now, () => blockedBy?.(record as never));
+		const answered = readSeen(
+			record,
+			(field) => withheld.includes(field),
+			(seen) =>
+				stateAvailability(action, seen)._tag === 'Absent'
+					? ABSENT
+					: inTime(action.during?.(seen) ?? {}, now, () => blockedBy?.(seen))
+		);
+		return answered ?? ABSENT;
 	}) as AvailableOn<R>;
 };
 

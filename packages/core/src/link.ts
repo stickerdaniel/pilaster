@@ -1,5 +1,6 @@
 import { refuse, repeatedIn } from './declare.ts';
 import type { RecordOf } from './record.ts';
+import { readSeen } from './seen.ts';
 
 export interface Link<S> {
 	readonly title: string;
@@ -46,21 +47,8 @@ export const linksOn = (
 ): readonly Target[] =>
 	links.flatMap(({ title, href }) => {
 		if (typeof href === 'string') return [];
-		let lacks = false;
-		const seen = new Proxy(record, {
-			get: (from, field) => {
-				if (typeof field !== 'string' || !isHidden(field)) return Reflect.get(from, field);
-				lacks = true;
-				return undefined;
-			}
-		});
-		try {
-			const target = targetOf(title, href(seen as never));
-			return lacks || !target ? [] : [target];
-		} catch (failure) {
-			if (!lacks) throw failure;
-			return [];
-		}
+		const target = readSeen(record, isHidden, (seen) => targetOf(title, href(seen)));
+		return target ? [target] : [];
 	});
 
 export const checkLinks = (resourceName: string, { links }: WithLinks) => {

@@ -167,3 +167,72 @@ test('an action with a time waits, runs and goes, and each answer names its next
 	expect(Admin.nextChangeIn([{ A: runs, B: Open }, { A: waits }, {}])).toBe(10);
 	expect(Admin.nextChangeIn([{ A: Open }])).toBeUndefined();
 });
+
+test('a rule that reads a withheld field answers absent, whatever the field holds', () => {
+	const offered = (rule: object, withheld: readonly string[]) => {
+		const resource = Admin.Resource('Ruled', {
+			schema: on,
+			right: MayEnter,
+			reads,
+			title: 'itemId',
+			actions: [
+				Admin.Action('Return', {
+					command: command('ReturnItem', input),
+					right: MayEnter,
+					on,
+					title: 'Return',
+					given,
+					...rule
+				})
+			]
+		});
+		return Admin.availableOn(resource, loan, { ...everyRight, withheld }).Return;
+	};
+	const rules = [
+		{ when: { state: ['open'] } },
+		{ during: ({ copies }: typeof loan) => ({ until: copies }) },
+		{ blockedBy: ({ note }: typeof loan) => (note.trim() ? { _tag: 'Noted' } : undefined) },
+		{ during: () => ({ from: 5 }), blockedBy: ({ fee }: typeof loan) => fee ?? undefined }
+	];
+	expect(rules.map((rule) => offered(rule, []))).toEqual([
+		Open,
+		{ ...Open, changesAt: 1 },
+		Open,
+		{ ...Absent, changesAt: 5 }
+	]);
+	expect(rules.map((rule) => offered(rule, ['state', 'copies', 'note', 'fee']))).toEqual([
+		Absent,
+		Absent,
+		Absent,
+		{ ...Absent, changesAt: 5 }
+	]);
+	expect(offered({ when: { state: ['returned'] } }, ['state'])).toEqual(Absent);
+	expect(offered({ when: { urgent: [false] } }, ['state'])).toEqual(Open);
+});
+
+test('a rule that holds an action back is asked only in the time of the action', () => {
+	const asked: number[] = [];
+	const resource = Admin.Resource('Timed', {
+		schema: on,
+		right: MayEnter,
+		reads,
+		title: 'itemId',
+		actions: [
+			Admin.Action('Return', {
+				command: command('ReturnItem', input),
+				right: MayEnter,
+				on,
+				title: 'Return',
+				given,
+				during: () => ({ from: 5, until: 10 }),
+				blockedBy: () => {
+					asked.push(now);
+					return undefined;
+				}
+			})
+		]
+	});
+	let now = 0;
+	for (now of [4, 5, 9, 10]) Admin.availableOn(resource, loan, { ...everyRight, now });
+	expect(asked).toEqual([5, 9]);
+});

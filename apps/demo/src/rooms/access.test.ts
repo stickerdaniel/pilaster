@@ -233,20 +233,31 @@ test('the history hides a value from a time at which the room hid it', () =>
 		})
 	));
 
-test('a hidden status has no badge, and a hidden name gives way to the id', () =>
+test('a person from whom the status is hidden has no badge and no action that needs it', () =>
 	run(
 		Effect.gen(function* () {
-			define({ access: { status: { hidden: () => true }, name: { hidden: () => true } } });
+			define({ access: { status: { hidden: () => true } } });
+			const { url } = yield* startDemo({ ...few, bookings: [] });
+			const session = yield* visit(url, { url: '/rooms/2' });
+			yield* session.answered;
+			yield* session.expect(button('Edit')).toExist();
+			yield* session.expect(badge).toBeAbsent();
+			yield* session.expect(button('Close room')).toBeAbsent();
+		})
+	));
+
+test('a hidden name gives way to the id', () =>
+	run(
+		Effect.gen(function* () {
+			define({ access: { name: { hidden: () => true } } });
 			const { url } = yield* startDemo({ ...few, bookings: [] });
 			const session = yield* visit(url, { url: '/rooms/2' });
 			yield* session.answered;
 			const { name = '' } = set.rooms.find(({ id }) => id === '2') ?? {};
 			yield* session.expect(heading).toHaveText('2');
-			yield* session.expect(badge).toBeAbsent();
 			yield* session.click(button('Close room'));
 			yield* session.answered;
 			yield* session.expect(Locator.inside(surface, Locator.text('Close 2'))).toExist();
-			yield* session.expect(Locator.inside(surface, badge)).toBeAbsent();
 			yield* session.click(Locator.inside(surface, button('Close room')));
 			yield* session.answered;
 			yield* session.expect(Locator.text('2 closed')).toExist();
