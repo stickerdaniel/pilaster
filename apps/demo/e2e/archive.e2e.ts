@@ -71,6 +71,7 @@ test('the message waits while it has the pointer or the focus, and leaves 10 sec
 	page,
 	start
 }) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await page.clock.install();
 	const { settled } = await open(page, await start(few), { path: PAGE });
 	await settled();
