@@ -88,8 +88,8 @@ export const changesWith =
 			return {
 				field: path,
 				part: title,
-				before: part.before ? title : null,
-				after: part.after ? title : null
+				before: part.before ? (title ?? '') : null,
+				after: part.after ? (title ?? '') : null
 			};
 		});
 	};

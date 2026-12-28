@@ -5,14 +5,23 @@ interface ClassOption {
 	readonly class?: string;
 }
 
-export const Table = <Msg>(h: Html.H<Msg>, options: ClassOption & { readonly container: string }) =>
+interface TableOptions extends ClassOption {
+	readonly container: string;
+	readonly region?: { readonly id: string; readonly title: string };
+}
+
+const REGION =
+	'outline-hidden focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50';
+
+export const Table = <Msg>(h: Html.H<Msg>, { region, ...options }: TableOptions) =>
 	h.table
 		.class(cn('w-full caption-bottom text-sm', options.class))
 		.attr('data-slot', 'table')
 		.forward((table) =>
 			h.div
-				.class(cn('relative w-full overflow-x-auto', options.container))
-				.attrs({ 'data-slot': 'table-container', 'data-scroll': 'table' })
+				.class(cn('relative w-full overflow-x-auto', region && REGION, options.container))
+				.attrs({ 'data-slot': 'table-container', 'data-scroll': region?.id ?? 'table' })
+				.attrs(region ? { role: 'region', tabindex: '0', 'aria-label': region.title } : {})
 				.children(table)
 		);
 

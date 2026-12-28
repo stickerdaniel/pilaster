@@ -8,6 +8,7 @@ import { tags } from './tags.ts';
 import { date } from './date.ts';
 import { dateTime } from './date-time.ts';
 import { duration } from './duration.ts';
+import { parts } from './held-parts.ts';
 import { id } from './id.ts';
 import { late } from './late.ts';
 import { longText } from './long-text.ts';
@@ -37,6 +38,7 @@ export const fieldTypes = {
 	duration,
 	relation,
 	relations,
+	parts,
 	id,
 	badge,
 	person,

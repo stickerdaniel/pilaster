@@ -128,7 +128,8 @@ const HEIGHTS = {
 	wide: 'h-19 [&_.formatted]:line-clamp-3'
 };
 
-const heightOf = ({ size, texts }: AnyBoundField) => (texts.length > 0 ? 'short' : size);
+const heightOf = ({ size, texts, parts }: AnyBoundField) =>
+	texts.length > 0 || parts ? 'short' : size;
 
 const cardOf = (kit: Kit) => {
 	const { resource, queries } = kit;

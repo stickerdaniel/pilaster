@@ -17,6 +17,7 @@ import {
 	refusalText,
 	mayHide,
 	mayRead,
+	partsIn,
 	seenBy,
 	staysClosed,
 	shapeFor,
@@ -89,7 +90,7 @@ const MOST_AT_ONCE = 100;
 
 const standsLast = ({ removes, archives, restores }: AnyAction) => removes || archives || restores;
 
-const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export const valuesOf = (record: object) => record as Values;
 export const labelsOf = ({ labels }: Pick<AnyRow, 'labels'>) => labels as Labels;
@@ -175,8 +176,8 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		above: readonly unknown[] = []
 	): readonly object[] => {
 		if (typeof value !== 'object' || value === null || above.includes(value)) return [];
-		const inner = Object.values(value).flatMap((each) =>
-			objectsIn(each, isWanted, [...above, value])
+		const inner = Object.entries(value).flatMap(([key, each]) =>
+			partsIn(schema.fields[key]) ? [] : objectsIn(each, isWanted, [...above, value])
 		);
 		return isWanted(value) ? [value, ...inner] : inner;
 	};
@@ -204,7 +205,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 				Object.defineProperty(seen, key, { ...own, configurable: true });
 			for (const [key, inner] of Object.entries(value as object))
 				Object.defineProperty(seen, key, {
-					value: over(inner),
+					value: partsIn(schema.fields[key]) ? inner : over(inner),
 					enumerable: true,
 					configurable: true
 				});
