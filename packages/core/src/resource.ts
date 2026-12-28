@@ -7,6 +7,14 @@ import { NO_CHECKS, type RecordChecks } from './check.ts';
 import { checkAction, inputOutlinesOf, type AnyAction } from './action.ts';
 import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
 import { acceptsNull } from './ast.ts';
+import {
+	calendarOf,
+	checkCalendar,
+	type Calendar,
+	type CalendarChecked,
+	type CalendarIn,
+	type CalendarOptions
+} from './calendar.ts';
 import { checkEdits, type EditableIn } from './edit-in-list.ts';
 import { holdsEntries } from './entries.ts';
 import { fieldOf, languagesMistake, outlineOf, referencesIn, targetOf } from './field.ts';
@@ -145,6 +153,8 @@ export interface AnyResource {
 	readonly widths: { readonly [field in string]?: number };
 	readonly detail: readonly string[];
 	readonly editInList: readonly string[];
+	readonly calendar: Calendar | undefined;
+	readonly note: ((record: never) => string) | undefined;
 	readonly sections: AnySections;
 	readonly group: string | undefined;
 	readonly inMenu: boolean;
@@ -175,6 +185,7 @@ export interface ResourceClass<
 	L extends string,
 	D extends string,
 	V extends AnyResource['filterAs'] = Record<never, never>,
+	K extends Calendar | undefined = undefined,
 	Ns extends readonly AnyLens[] = readonly AnyLens[]
 > extends AnyResource {
 	new (_: never): object;
@@ -188,6 +199,7 @@ export interface ResourceClass<
 	readonly sorts: readonly O[];
 	readonly list: readonly L[];
 	readonly detail: readonly D[];
+	readonly calendar: K;
 	readonly create: C;
 	readonly update: U;
 	readonly actions: A;
@@ -195,6 +207,8 @@ export interface ResourceClass<
 	readonly access: { readonly [Field in string]?: Rule<Person, RecordOf<S>> };
 	readonly lenses: Ns;
 }
+
+export type Note<S> = { note(record: RecordOf<S>): string }['note'];
 
 type SortedBy<S, O> = [O] extends [never] ? 'id' & FieldOf<S> : O;
 
@@ -213,6 +227,7 @@ export const Resource = <
 	D extends FieldOf<S> = FieldOf<S>,
 	const Ls extends readonly ListOn[] = readonly [],
 	V extends AnyResource['filterAs'] = Record<never, never>,
+	const K extends CalendarOptions<S> = never,
 	const Ns extends ReadonlyArray<OwnLensOf<S>> = readonly []
 >(
 	resourceName: Name,
@@ -231,6 +246,8 @@ export const Resource = <
 		readonly widths?: { readonly [Field in FieldOf<S>]?: number };
 		readonly detail?: readonly D[];
 		readonly editInList?: ReadonlyArray<EditableIn<S>>;
+		readonly calendar?: K & CalendarChecked<K>;
+		readonly note?: Note<S>;
 		readonly sections?: Sections<S>;
 		readonly group?: string;
 		readonly inMenu?: boolean;
@@ -245,7 +262,7 @@ export const Resource = <
 		readonly checks?: RecordChecks;
 		readonly lenses?: Ns;
 	}
-): ResourceClass<Name, S, R, Q, F, SortedBy<S, O>, C, U, A, Person, L, D, V, Ns> => {
+): ResourceClass<Name, S, R, Q, F, SortedBy<S, O>, C, U, A, Person, L, D, V, CalendarIn<K>, Ns> => {
 	const fields: readonly string[] = Object.keys(options.schema.fields);
 	const right = options.right as Right | RightPair;
 	const resource = declare({
@@ -265,6 +282,8 @@ export const Resource = <
 		widths: options.widths ?? {},
 		detail: options.detail ?? (fields as readonly D[]),
 		editInList: options.editInList ?? [],
+		calendar: calendarOf(resourceName, options.calendar) as CalendarIn<K>,
+		note: options.note,
 		sections: (options.sections ?? {}) as AnySections,
 		group: options.group,
 		inMenu: options.inMenu ?? true,
@@ -314,6 +333,12 @@ export const filterableIn = ({
 	lens
 }: Pick<AnyResource, 'schema' | 'filters' | 'lens'>): readonly string[] =>
 	lens?.kind === 'OwnLens' ? lens.filters : [...new Set([...filters, ...referencesIn(schema)])];
+
+export const askableIn = (
+	resource: Pick<AnyResource, 'schema' | 'filters' | 'calendar'>
+): readonly string[] => [
+	...new Set([...filterableIn(resource), ...(resource.calendar?.asks ?? [])])
+];
 
 export const actionsOf = ({ create, update, actions }: AnyResource): readonly AnyAction[] =>
 	[create, update, ...actions].filter((action) => action !== undefined);
@@ -455,6 +480,7 @@ export const checkResource = (resource: AnyResource) => {
 		if (picked) refuse(needsChoices(`input ${picked.id}`, action.actionName, resourceName));
 	}
 	checkEdits(resource);
+	checkCalendar(resource);
 	const twice = repeatedIn(actions.map(({ actionName }) => actionName));
 	if (twice) refuse(`Two actions are named ${twice}`);
 };

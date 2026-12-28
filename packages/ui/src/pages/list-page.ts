@@ -119,6 +119,7 @@ export const ListProps = Schema.Struct({
 	landings: Schema.Int,
 	person: Schema.String,
 	kept: Kept,
+	letters: Schema.Boolean,
 	available: Schema.NullOr(Alone),
 	ended: Schema.Array(EndedRun)
 });
@@ -771,7 +772,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			const page = Option.getOrUndefined(AsyncResult.value(pageAfter(queries.page, saved)));
 			const next = selects(props.person) ? followedIn(selection, props, queries) : selection;
 			return [
-				!props.within &&
+				props.letters &&
 					needsButton(entriesOf(kit, filtersIn(props))) &&
 					HtmlSubscription.shortcuts(
 						[FILTER_KEY, FILTER_KEY.toLowerCase()].map((key) => ({
@@ -1083,7 +1084,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 								chosen,
 								names,
 								state: model.filter,
-								shortcut: !within,
+								shortcut: h.props.letters,
 								total: known,
 								others:
 									side === null &&

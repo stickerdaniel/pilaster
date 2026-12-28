@@ -44,6 +44,16 @@
 	--success: oklch(0.527 0.154 150.069);
 	--warning: oklch(0.554 0.135 66.442);
 	--chart: oklch(0.398 0.07 227.392);
+	--calendar-0: var(--muted-foreground);
+	--calendar-1: oklch(0.62 0.18 44);
+	--calendar-2: oklch(0.41 0.2 270);
+	--calendar-3: oklch(0.59 0.13 158);
+	--calendar-4: oklch(0.4 0.08 94);
+	--calendar-5: oklch(0.63 0.175 306);
+	--calendar-6: oklch(0.48 0.085 222);
+	--calendar-tint: 12%;
+	--calendar-tint-hover: 20%;
+	--calendar-text: 85%;
 	--destructive-text: color-mix(in oklab, var(--destructive) 85%, black);
 	--success-text: color-mix(in oklab, var(--success) 85%, black);
 	--warning-text: color-mix(in oklab, var(--warning) 85%, black);
@@ -81,6 +91,15 @@
 	--success: oklch(0.723 0.191 149.579);
 	--warning: oklch(0.795 0.184 86.047);
 	--chart: oklch(0.65 0.09 227.392);
+	--calendar-1: oklch(0.67 0.18 45);
+	--calendar-2: oklch(0.66 0.18 272);
+	--calendar-3: oklch(0.84 0.13 160);
+	--calendar-4: oklch(0.8 0.135 90);
+	--calendar-5: oklch(0.85 0.1 310);
+	--calendar-6: oklch(0.72 0.075 205);
+	--calendar-tint: 22%;
+	--calendar-tint-hover: 32%;
+	--calendar-text: 100%;
 	--destructive-text: var(--destructive);
 	--success-text: var(--success);
 	--warning-text: var(--warning);
@@ -168,6 +187,46 @@
 	&:is(.dark *) {
 		--gutter: var(--background);
 	}
+}
+
+@utility calendar-entry {
+	--fill: color-mix(in oklab, var(--calendar) var(--calendar-tint), var(--background));
+	--bar: var(--calendar);
+	color: color-mix(in oklab, var(--calendar) var(--calendar-text), black);
+	background: var(--fill);
+	box-shadow: 0 0 0 1px var(--background);
+
+	&:not([data-bare])::before {
+		content: '';
+		position: absolute;
+		inset: 3px auto 3px 3px;
+		width: 3px;
+		border-radius: 2px;
+		background: var(--bar);
+	}
+	&:hover {
+		--fill: color-mix(in oklab, var(--calendar) var(--calendar-tint-hover), var(--background));
+	}
+	&[data-past] {
+		--fill: color-mix(in oklab, var(--calendar) calc(var(--calendar-tint) / 2), var(--background));
+		--bar: color-mix(in oklab, var(--calendar) 45%, var(--background));
+		color: var(--muted-foreground);
+	}
+	&[data-outlined] {
+		--fill: var(--background);
+		box-shadow:
+			inset 0 0 0 1px color-mix(in oklab, var(--calendar) 55%, var(--background)),
+			0 0 0 1px var(--background);
+	}
+	&:focus-visible {
+		box-shadow:
+			0 0 0 1px var(--ring),
+			0 0 0 4px color-mix(in oklab, var(--ring) 50%, transparent);
+	}
+}
+
+@utility calendar-hours {
+	background: repeating-linear-gradient(to bottom, var(--border) 0 1px, transparent 1px 48px);
 }
 
 @utility transition-control-colors {

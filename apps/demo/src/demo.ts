@@ -91,14 +91,16 @@ export const bookingHistory = (
 	const actors = persons.map(({ id, name }) => ({ id, name }));
 	const nobody = { id: '', name: '' };
 	return Map.groupBy(
-		bookings.flatMap((booking, index) =>
-			eventsOf(
-				booking,
-				actors.find(({ id }) => id === booking.personId) ?? nobody,
-				actors[(index * 7) % actors.length] ?? nobody,
-				until
+		bookings
+			.flatMap((booking, index) =>
+				eventsOf(
+					booking,
+					actors.find(({ id }) => id === booking.personId) ?? nobody,
+					actors[(index * 7) % actors.length] ?? nobody,
+					until
+				)
 			)
-		),
+			.toSorted((one, other) => DateTime.Order(one.at, other.at)),
 		({ event }) => event.booking.roomId
 	);
 };
@@ -232,8 +234,12 @@ export const seed = (set: FixtureSet) =>
 			booked,
 			Effect.fnUntraced(function* (receipt) {
 				yield* BookingIndex.caughtUp(receipt);
-				yield* Effect.forEach(receipt.events, ({ booking }, index) =>
-					details.get(booking.id, { atLeast: { stream: receipt.stream, version: index + 1 } })
+				const placed = receipt.events.map(({ booking }, index) => ({
+					id: booking.id,
+					version: index + 1
+				}));
+				yield* Effect.forEach(placed.toReversed(), ({ id, version }) =>
+					details.get(id, { atLeast: { stream: receipt.stream, version } })
 				);
 			}),
 			{ concurrency: 'unbounded' }

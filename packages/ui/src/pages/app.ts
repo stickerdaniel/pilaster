@@ -26,7 +26,7 @@ import { AnyRow, surfaceTitle, valuesOf, type Board, type Kit } from './kit.ts';
 import { menuOf } from './menu.ts';
 import { navigationOf, opensForm, recordIn, resourceIn } from './navigation.ts';
 import type { OwnPage } from './own-page.ts';
-import { Choice, Keep, Kept, keptAfter, OtherTabs } from './person-store.ts';
+import { Choice, Keep, Kept, keptAfter, LETTERS, lettersIn, OtherTabs } from './person-store.ts';
 import { previewsOf } from './preview.ts';
 import { KeepFolded } from './record-lists.ts';
 import { parseRoute, routeTo, RouteValue, SIGN_OUT, spotOf, type AnyRoutes } from './routes.ts';
@@ -137,6 +137,7 @@ export const appOf = (
 		folded: Schema.Array(Schema.String),
 		kept: Kept,
 		stored: Kept,
+		asksForKeys: Schema.Int,
 		opener: Schema.String,
 		landings: Schema.Record(Schema.String, Schema.Int),
 		leaving: Schema.String,
@@ -161,6 +162,7 @@ export const appOf = (
 		ToggledList: { list: Schema.String },
 		Chose: { key: Schema.String, choice: Schema.NullOr(Choice) },
 		ReadKept: { kept: Kept },
+		AskedForKeys: {},
 		AllowedForm: {},
 		RefusedForm: {},
 		Saved: { turn: Schema.Int, change: Schema.NullOr(SavedChange), stays: Schema.Boolean },
@@ -441,6 +443,7 @@ export const appOf = (
 		if (own) return own.title;
 		const kit = pagesAt(page)?.kit;
 		if (!kit) return 'Page not found';
+		if (spotOf(page)?.screen === 'calendar') return kit.calendarFor(person)?.title ?? kit.title;
 		if (recordIn(page) === undefined) return kit.title;
 		const found = currentAt(model, page);
 		return found ? kit.titleOf(found, person) : kit.one;
@@ -450,6 +453,7 @@ export const appOf = (
 		...[undefined, ...entry.resource.lenses.map(({ lensId }) => lensId)].map(
 			(lens) => routeTo(resource, 'list', { lens })._tag
 		),
+		...(entry.resource.calendar ? [routeTo(resource, 'calendar')._tag] : []),
 		routeTo(resource, 'record')._tag
 	]);
 	const boardAhead = (person: string) => (route: RouteValue) => [
@@ -464,8 +468,29 @@ export const appOf = (
 		const blank = { saved: [], landings: 0, person };
 		if (!pages || (spot?.lens && !pages.kit.mayOpen(person, 'list'))) return [];
 		const id = spot?.id;
+		if (spot?.screen === 'calendar')
+			return pages.CalendarPage && pages.kit.calendarFor(person)
+				? [
+						Router.page(pages.CalendarPage, {
+							...blank,
+							route,
+							kept,
+							letters: lettersIn(kept),
+							busy: false
+						})
+					]
+				: [];
 		return id === undefined
-			? [Router.page(pages.ListAhead, { ...blank, route, kept, available: null, ended: [] })]
+			? [
+					Router.page(pages.ListAhead, {
+						...blank,
+						route,
+						kept,
+						letters: lettersIn(kept),
+						available: null,
+						ended: []
+					})
+				]
 			: [
 					Router.page(pages.RecordPage, {
 						...blank,
@@ -529,6 +554,7 @@ export const appOf = (
 				folded,
 				kept,
 				stored: kept,
+				asksForKeys: 0,
 				opener: PAGE_ITSELF,
 				landings: {},
 				leaving: '',
@@ -635,6 +661,7 @@ export const appOf = (
 					stored: (stored) => keptAfter(stored, key, choice)
 				}).run(Keep.make({ person: $.props.person, key, choice }).pipe(Command.asNoop)),
 			ReadKept: ($, { kept }) => $.evolve({ stored: () => kept }),
+			AskedForKeys: ($) => $.evolve({ asksForKeys: (count) => count + 1 }),
 			AllowedForm: ($) => $.set({ ...$.model, form: { ...$.model.form, held: true } }),
 			RefusedForm: ($) => $.run(replaceWith($.model.page)),
 			Saved: ($, { turn, change, stays }) => {
@@ -662,7 +689,8 @@ export const appOf = (
 			Repeated: ($, { run }) => $.evolve({ going: (going) => [...going, run] }),
 			Shown: ($, { resource, records, side }) => {
 				const { page, lists, turns, ended } = $.model;
-				const isHere = resourceIn(page) === resource && !recordIn(page);
+				const { screen } = spotOf(page) ?? {};
+				const isHere = resourceIn(page) === resource && screen === 'list';
 				const before = isHere ? page : listBefore(resource, lists);
 				const seen = sideOf(before.search);
 				const plain = navigation.listOf(resource);
@@ -1048,13 +1076,21 @@ export const appOf = (
 						},
 						footer
 					},
+					onEmit: { AskedForKeys: () => AppMessage.AskedForKeys() },
 					slots: {
 						tools: [
 							toolOfRuns(),
 							SearchBox(h, {
 								key: 'search',
-								props: { person, here: offersHere() },
+								props: {
+									person,
+									here: offersHere(),
+									letters: lettersIn(model.stored),
+									asks: model.asksForKeys
+								},
 								onEmit: {
+									Toggled: ({ letters }) =>
+										AppMessage.Chose({ key: LETTERS, choice: letters ? 1 : 0 }),
 									Asked: ({ resource, action }) =>
 										AppMessage.AskedForAction({
 											resource,
@@ -1076,6 +1112,8 @@ export const appOf = (
 								kept: model.kept,
 								listed,
 								waiting: model.asked.filter(({ open, tries, sends }) => open && tries > 0 && sends),
+								busy: editing || asked !== undefined,
+								letters: lettersIn(model.stored),
 								who: editing && whoAt(model, page) ? NOBODY : whoAt(model, page),
 								covered:
 									(isFormPlaced && isDocked(edited)) ||

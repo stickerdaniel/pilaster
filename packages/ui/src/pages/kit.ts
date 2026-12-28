@@ -8,6 +8,7 @@ import {
 	accessAfter,
 	actingOn,
 	answersAfter,
+	calendarFor,
 	fieldsOfWhere,
 	filterableIn,
 	hasRecordLinks,
@@ -134,6 +135,10 @@ const listOf = (setup: Setup, whole: AnyResource, lens?: AnyLens) => {
 		seenBy: (person: string) => seenBy(resource, personOf(person)),
 		mayHide: (person: string) => mayHide(resource, personOf(person)),
 		mayShow: (person: string) => mayShow(resource, personOf(person)),
+		calendarFor: (person: string) =>
+			mayRead(resource, 'list', holds(person))
+				? calendarFor(resource, personOf(person))
+				: undefined,
 		mayOpen: (person: string, read: 'list' | 'record') =>
 			mayRead(resource, read, holds(person)) &&
 			(!lens || read === 'record' || mayUse(whole, lens, viewerOf(setup, person))),
@@ -333,6 +338,9 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			}))
 		);
 
+	const relatedBy = (relation: unknown) =>
+		panel.resources.find(({ schema }) => schema === relation);
+
 	const isPlain = (action: AnyAction) => Object.keys(inputs(action)).length === 0 && !action.answer;
 
 	const undoOf = (action: AnyAction, { row, many }: Aim, person: string) => {
@@ -490,9 +498,10 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		links: linksOf(acts),
 		linksOn: ({ record, withheld }: State, person: string) =>
 			linksOn(acts, record, (id) => hiddenOn(acts)(id, person, valuesOf(record), withheld)),
+		relatedBy,
 		recordHref: (id: string) => routes.print(routeTo(whole.resourceName, 'record', { id })),
 		hrefOf: (relation: unknown, id: unknown, person: string) => {
-			const target = panel.resources.find(({ schema }) => schema === relation);
+			const target = relatedBy(relation);
 			return target &&
 				typeof id === 'string' &&
 				id !== '' &&

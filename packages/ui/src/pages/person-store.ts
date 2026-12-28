@@ -16,6 +16,9 @@ export type Kept = typeof Kept.Type;
 export const columnsOf = (list: string) => `columns.${list}`;
 export const pageSizeOf = (list: string) => `page-size.${list}`;
 
+export const LETTERS = 'letters';
+export const lettersIn = (kept: Kept) => kept[LETTERS] !== 0;
+
 export const columnsIn = (kept: Kept, list: string): typeof Columns.Type => {
 	const columns = kept[columnsOf(list)];
 	return typeof columns === 'object' ? columns : {};

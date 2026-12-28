@@ -11,7 +11,6 @@ import {
 	cn,
 	Destination,
 	Icon,
-	LogOutIcon,
 	PanelLeftIcon,
 	ServerCogIcon,
 	Sheet,
@@ -46,8 +45,11 @@ const Crumb = Schema.Struct({
 const ShellMessage = UiSchema.TaggedEnum({
 	ToggledSidebar: {},
 	RequestedOpenSheet: {},
-	RequestedCloseSheet: {}
+	RequestedCloseSheet: {},
+	AskedForKeys: {}
 });
+
+const ShellEvents = UiSchema.TaggedEnum({ AskedForKeys: {} });
 
 const WIDE_TAP = 'relative pointer-coarse:after:absolute pointer-coarse:after:-inset-1.75';
 const SIDEBAR = 'sidebar';
@@ -89,6 +91,7 @@ export const Shell = Html.component({
 	}),
 	model: Schema.Struct({ sidebar: Schema.Boolean, sheet: Schema.Boolean }),
 	message: ShellMessage,
+	events: ShellEvents,
 	slots: ['tools', 'content', 'panel']
 }).make({
 	init: ({ props }) => ({ sidebar: props.sidebar, sheet: false }),
@@ -98,7 +101,8 @@ export const Shell = Html.component({
 			return $.evolve({ sidebar: () => open }).run(KeepSidebar.make({ open }).pipe(Command.asNoop));
 		},
 		RequestedOpenSheet: ($) => $.evolve({ sheet: true }),
-		RequestedCloseSheet: ($) => $.evolve({ sheet: false })
+		RequestedCloseSheet: ($) => $.evolve({ sheet: false }),
+		AskedForKeys: ($) => $.emit(ShellEvents.AskedForKeys())
 	},
 	view: (h, { sidebar, sheet }) => {
 		const way = ({ label, href, active }: Omit<Link, 'icon' | 'group'>, icon?: Link['icon']) =>
@@ -123,15 +127,6 @@ export const Shell = Html.component({
 			);
 		const groups = Map.groupBy(h.props.links, ({ group }) => group);
 		const { name, detail, initials, signOut, links } = h.props.account;
-		const person = () => [
-			Avatar(h, { fallback: initials }),
-			h.span
-				.class('grid min-w-0 flex-1 text-sm leading-tight')
-				.children(
-					h.span.class('truncate font-medium').attr('title', name).children(name),
-					h.span.class('truncate text-xs text-muted-foreground').children(detail)
-				)
-		];
 		const menu = (side: 'right' | 'top') => () => [
 			h.a
 				.class(
@@ -156,22 +151,24 @@ export const Shell = Html.component({
 						)
 					)
 				),
-			links.length > 0
-				? AccountMenu(h, {
-						props: { side, links, signOut },
-						slots: { person: person() },
-						onEmit: { Left: () => ShellMessage.RequestedCloseSheet() }
-					})
-				: h.div.class('flex items-center gap-2 p-2').children(
-						person(),
-						h.a
-							.class(
-								'flex size-8 shrink-0 items-center justify-center rounded-md outline-hidden hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring'
+			AccountMenu(h, {
+				props: { side, links, signOut },
+				slots: {
+					person: [
+						Avatar(h, { fallback: initials }),
+						h.span
+							.class('grid min-w-0 flex-1 text-sm leading-tight')
+							.children(
+								h.span.class('truncate font-medium').attr('title', name).children(name),
+								h.span.class('truncate text-xs text-muted-foreground').children(detail)
 							)
-							.attrs({ href: signOut, 'aria-label': 'Sign out', title: 'Sign out' })
-							.on('click', ShellMessage.RequestedCloseSheet())
-							.children(Icon(h, LogOutIcon, 'size-4'))
-					),
+					]
+				},
+				onEmit: {
+					Left: () => ShellMessage.RequestedCloseSheet(),
+					AskedForKeys: () => ShellMessage.AskedForKeys()
+				}
+			}),
 			h.props.footer &&
 				h.p
 					.class('px-2 pt-1.5 pb-1 text-xs text-pretty text-muted-foreground')

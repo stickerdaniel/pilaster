@@ -62,7 +62,11 @@ export interface RowsPage<R extends AnyResource> {
 }
 
 export interface Offers {
-	readonly entries: ReadonlyArray<{ readonly id: string; readonly label: string }>;
+	readonly entries: ReadonlyArray<{
+		readonly id: string;
+		readonly label: string;
+		readonly note?: string;
+	}>;
 	readonly complete: boolean;
 }
 

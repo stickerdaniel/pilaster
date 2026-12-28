@@ -158,7 +158,92 @@ class TwoQueries extends Domain.Api('TwoQueries', {
 const forgotten = (tag: string) =>
 	`${tag} is served, but no resource names it and leftOut does not list it`;
 
+const aTime = { admin: { kind: 'dateTime' } } as const;
+const Visit = Schema.Struct({
+	id: Schema.String,
+	start: Schema.Int.annotate(aTime),
+	end: Schema.Int.annotate(aTime),
+	left: Schema.NullOr(Schema.Int).annotate(aTime),
+	seats: Schema.Int,
+	note: Schema.String,
+	state: Admin.Choice({ asked: 'Asked', agreed: 'Agreed' }),
+	roomId: Schema.String.pipe(Admin.refersTo(() => Room)),
+	roomIds: Schema.Array(Schema.String.pipe(Admin.refersTo(() => Room))),
+	day: Schema.String.pipe(Admin.refersTo(() => Room))
+});
+const visits = { ...rooms, schema: Visit, title: 'note' } as const;
+const dated = (calendar: object, options: object = {}) =>
+	Admin.Resource('Visits', {
+		...visits,
+		...options,
+		calendar: { start: 'start', end: 'end', ...calendar } as never
+	});
+
 test.each<[string, () => unknown, string]>([
+	[
+		'a calendar over a time that can be empty',
+		() => dated({ end: 'left' }),
+		'The calendar of Visits stands on left, and this field can be empty. A record without it would be in the list and in no week, so use a time that always has a value'
+	],
+	[
+		'a calendar over a number that is no time',
+		() => dated({ start: 'seats' }),
+		"The calendar of Visits needs a time as its start and as its end, and seats is none. Use a number with the annotation admin: { kind: 'dateTime' }"
+	],
+	[
+		'a calendar with one time for both ends',
+		() => dated({ end: 'start' }),
+		'The calendar of Visits has start as its start and as its end. Give it two different times'
+	],
+	[
+		'a calendar beside a field that refers to nothing',
+		() => dated({ beside: 'note' }),
+		'The calendar of Visits puts the records of note side by side, and this field refers to no single record. Declare it with Admin.refersTo'
+	],
+	[
+		'a calendar beside a field that refers to several records',
+		() => dated({ beside: 'roomIds' }),
+		'The calendar of Visits puts the records of roomIds side by side, and this field refers to no single record. Declare it with Admin.refersTo'
+	],
+	[
+		'a calendar beside a relation with the name of a part of its address',
+		() => dated({ beside: 'day' }),
+		'The relation day has the name of a part of the address of a calendar, so give the field another name'
+	],
+	[
+		'a calendar with a name from a field that does not exist',
+		() => dated({ name: ['reason'] }),
+		'The calendar of Visits names the field reason, which the schema does not have'
+	],
+	[
+		'a calendar that chooses its records by a free text',
+		() => dated({ where: { note: ['open'] } }),
+		'The calendar of Visits chooses by note in where, and this field has no fixed set of values. Use a choice or a boolean'
+	],
+	[
+		'a calendar that outlines a value that does not exist',
+		() => dated({ outlined: { state: ['asked', 'gone'] } }),
+		'The calendar of Visits names "gone" in outlined, which is no value of state'
+	],
+	[
+		'a calendar that chooses by a field without a value',
+		() => dated({ where: { state: [] } }),
+		'The calendar of Visits gives no value for state in where. Name at least one, or leave the field out'
+	],
+	[
+		'a calendar over a time whose filter has values of its own',
+		() =>
+			dated(
+				{},
+				{ filters: ['start'], filterAs: { start: Admin.When.annotate({ title: 'Start' }) } }
+			),
+		'The calendar of Visits asks for the values of start, and filterAs gives this filter values of its own. Take start out of filterAs'
+	],
+	[
+		'a calendar with an option that does not exist',
+		() => dated({ besides: 'roomId' }),
+		'The calendar of Visits has no option besides. It takes title, start, end, beside, name, outlined, where'
+	],
 	[
 		'a command chosen from two',
 		() =>
@@ -594,6 +679,16 @@ test.each<[string, () => unknown, string]>([
 
 test.each<[string, () => unknown]>([
 	['a helper that gets the guarded command', () => roomAction(CloseRoom)],
+	[
+		'a calendar over two times, beside a relation and with values of a choice',
+		() =>
+			dated({
+				beside: 'roomId',
+				name: ['note', 'roomId'],
+				outlined: { state: ['asked'] },
+				where: { state: ['asked', 'agreed'] }
+			})
+	],
 	['a dashboard over a resource of the panel', () => showing(Overview)],
 	[
 		'a read chosen from two that carries the right',

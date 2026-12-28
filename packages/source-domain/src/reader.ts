@@ -9,6 +9,7 @@ import {
 	availableOn,
 	fieldsOfWhere,
 	hitOf,
+	holdsReferences,
 	inOrder,
 	inputOutlinesOf,
 	isPeriod,
@@ -23,6 +24,7 @@ import {
 	narrowingIn,
 	ownerOf,
 	partsIn,
+	readSeen,
 	referredIn,
 	textsOf,
 	whereOf,
@@ -117,6 +119,14 @@ const BY_ID: Order = { by: 'id', descending: false };
 
 const textOf = (record: AnyRecord, field: string) => String(record[field] ?? '');
 
+const sightedOf = ({ origin: { sighted }, resource }: Listed): AnySighted => ({
+	schema: sighted.schema,
+	sees: sighted.sees,
+	get access() {
+		return resource().access;
+	}
+});
+
 const titleIn = ({ origin, title }: Listed, record: AnyRecord) => {
 	const languages = textsOf(origin.sighted.schema.fields[title]);
 	return languages.length > 0 ? labelIn(languages, record[title]) : textOf(record, title);
@@ -172,18 +182,24 @@ export const readerOf = <N extends string>(
 	const { needsPast, newestIn } = stampsOf(origin);
 	const { aggregateName } = origin.aggregate;
 	const resource = listed.resource();
-	const sighted: AnySighted = {
-		schema: origin.sighted.schema,
-		sees: origin.sighted.sees,
-		get access() {
-			return resource.access;
-		}
-	};
+	const sighted = sightedOf(listed);
 	const tagged = tagsIn(sighted.schema);
 	const isOpen = ({ resource }: Listed, person: Person) =>
 		holds(person as never)(resource().right.record);
 	const isNamed = (target: Listed, person: Person) =>
 		isOpen(target, person) && !mayHide(target.resource(), person)(target.title);
+	const noteFor = (target: Listed, person: Person) => {
+		const { note } = target.resource();
+		if (!note || !isOpen(target, person)) return () => ({});
+		const lists = Object.entries(target.origin.sighted.schema.fields).flatMap(([field, held]) =>
+			holdsReferences(held) ? [field] : []
+		);
+		return (record: AnyRecord) => {
+			const withheld = [...lists, ...withheldFrom(sightedOf(target), person, record)];
+			const text = readSeen(record, (field) => withheld.includes(field), note);
+			return text ? { note: text } : {};
+		};
+	};
 	const withRight =
 		<Input, A, E, R>(
 			read: keyof AnyResource['reads'],
@@ -800,6 +816,7 @@ export const readerOf = <N extends string>(
 			const viewer = { person: asker, holds: holds(asker as never), now };
 			if (!mayChoose(viewer, field, target)) return { entries: [], complete: term === '' };
 			const named = isNamed(target, asker);
+			const noteOn = noteFor(target, asker);
 			const { entries, next } = yield* Effect.orDie(
 				table.page(
 					{
@@ -814,7 +831,8 @@ export const readerOf = <N extends string>(
 			return {
 				entries: entries.map((record) => ({
 					id: record.id,
-					label: (named && titleIn(target, record)) || record.id
+					label: (named && titleIn(target, record)) || record.id,
+					...noteOn(record)
 				})),
 				complete: term === '' && next === null
 			};

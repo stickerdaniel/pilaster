@@ -10,7 +10,7 @@ type PopoverParts = Component.Headless.Parts<typeof Popover>;
 export const PopoverContent = <Msg>(
 	h: Html.H<Msg>,
 	popover: PopoverParts,
-	options: { readonly class?: string } = {}
+	options: { readonly class?: string; readonly hidesWithAnchor?: boolean } = {}
 ) =>
 	popover
 		.popup(
@@ -25,5 +25,6 @@ export const PopoverContent = <Msg>(
 		.forward((popup) => {
 			const portal = popover.portal(h.div);
 			if (portal === undefined) return h.el('template');
-			return portal.children(popover.positioner(h.div).children(popup));
+			const box = options.hidesWithAnchor ? h.div.class('data-anchor-hidden:invisible') : h.div;
+			return portal.children(popover.positioner(box).children(popup));
 		});

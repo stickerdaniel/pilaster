@@ -112,6 +112,11 @@ export const open = async (
 	return { answer: () => gate.resolve(), settled };
 };
 
+export const signOut = async (page: Page) => {
+	await page.locator('#sidebar').getByRole('button').click();
+	await page.getByRole('menuitem', { name: 'Sign out' }).click();
+};
+
 export const returnToTab = (page: Page) =>
 	page.evaluate(() => {
 		for (const state of ['hidden', 'visible']) {

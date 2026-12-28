@@ -56,6 +56,7 @@ export const plain = (value: unknown): unknown => {
 export interface Place {
 	readonly at: Fragment;
 	readonly kind: Kind | undefined;
+	readonly indexed?: Fragment | undefined;
 }
 
 const COMPARED = { lt: '<', lte: '<=', gt: '>', gte: '>=' } as const;
@@ -106,7 +107,7 @@ export const filtersOn = (sql: SqlClient, placeOf: (field: string) => Place) => 
 		if (kind !== 'string' && kind !== 'number') return never;
 		const at = read(place, kind);
 		if (!at) return never;
-		if (typeof value === 'number') return holds(at, sql`${sign} ${value}::float8`);
+		if (typeof value === 'number') return holds(place.indexed ?? at, sql`${sign} ${value}::float8`);
 		const key = sql`regexp_replace(${at}, ${'([\\uE000-\\uFFFF])'}, ${`${LAST_CODE_POINT}\\1`}, 'g')`;
 		return sql`(${at} IS NOT NULL AND ${key} COLLATE "C" ${sign} ${ordered(String(operand))})`;
 	};

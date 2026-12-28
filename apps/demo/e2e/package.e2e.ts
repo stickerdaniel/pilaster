@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import { expect, test as base } from '@playwright/test';
 import { PRODUCT_NAME } from '#repo/core/internal';
 import { pack } from '../../../release/pack.ts';
+import { signOut } from './demo.ts';
 
 const EXAMPLE = join(import.meta.dirname, '../../../examples/shop');
 const DOCS = join(import.meta.dirname, '../../../docs');
@@ -133,7 +134,7 @@ test('a project of its own installs the package, checks its types and those of t
 		const again = () => page.request.fetch(request).then((answer) => answer.text());
 		expect(await again()).not.toContain('SessionEnded');
 		await page.route('**/api/sign-out', (route) => route.fulfill({ status: 502 }), { times: 1 });
-		await page.getByRole('link', { name: 'Sign out' }).click();
+		await signOut(page);
 		await expect(signIn).toBeVisible();
 		await expect.poll(again).toContain('SessionEnded');
 	} finally {

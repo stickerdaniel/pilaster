@@ -32,6 +32,8 @@ A resource is one kind of record in the admin, such as the products of the shop.
 | `links`            | links on the page, in the menu of a row and above the list                                   | none                                        |
 | `lists`            | the lists of other resources on the page                                                     | none                                        |
 | `lenses`           | [second lists](lenses.md), each for one task                                                 | none                                        |
+| `calendar`         | the two times of a record that place it in a [calendar](calendars.md)                        | no calendar                                 |
+| `note`             | a short text beside the name, such as "3 seats", in a [calendar](calendars.md#options)       | no text                                     |
 | `create`, `update` | an [action](actions.md) of your own in place of the form                                     | the forms made from the schema              |
 | `actions`          | [actions](actions.md) of your own                                                            | archive alone                               |
 | `version`          | a number to raise after a [change of the schema](storage.md)                                 | 0                                           |
@@ -334,6 +336,8 @@ Beside the title a row shows the first three short columns of `list`, such as a 
 | `Enter`                    | opens the marked row, `Ctrl Enter` opens it in a new tab |
 | `Esc`                      | closes the search, and the page is as it was             |
 | `?`                        | shows all keys                                           |
+
+The list behind `?` has a switch that turns off `/`, `?`, `F` and every other key with one letter. A person also finds this list as "Keys" in the menu under their name.
 
 The search asks the query `PilasterSearch`, which `Records.all` adds. Your own code can ask it too. This is `find-lamp.ts`:
 
