@@ -1,7 +1,7 @@
 import type * as Schema from 'effect/Schema';
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
-import type { Field, Language, Size } from '#repo/core/internal';
+import type { Field, Language, Size, StoredFile } from '#repo/core/internal';
 import type { Remedy } from '#repo/components/internal';
 import type { ReadChoices } from './choices.ts';
 
@@ -10,6 +10,8 @@ export type HrefOf = (
 	relation?: Field['relation'],
 	field?: string
 ) => string | undefined;
+
+export type FileOf<Msg, R> = (file: StoredFile, small?: boolean) => View.Content<Msg, R>;
 
 export type IsArchived = (id: string, field?: string) => boolean;
 

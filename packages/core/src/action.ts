@@ -605,19 +605,15 @@ export const checkAction = memoize((action: AnyAction) => {
 		refuse(
 			`The input ${made} of ${command.tag} has a default that is made at each call, and a form would send it empty. Use Effect.succeed for a fixed value, or Schema.optionalKey and make the value in decide`
 		);
-	const needed = inputs.find(
-		([, schema]) =>
-			action.many && (partsTakenBy(schema) || fileIn(schema)) && !SchemaAST.isOptional(schema.ast)
+	const [needed] = inputs.flatMap(([id, schema]) =>
+		action.many && (partsTakenBy(schema) || fileIn(schema)) && !SchemaAST.isOptional(schema.ast)
+			? [id]
+			: []
 	);
-	if (needed) {
-		const [id, schema] = needed;
-		const [what, them, by] = fileIn(schema)
-			? ['a file', 'one', 'Schema.optionalKey']
-			: ['parts', 'them', 'Admin.changesOf or Schema.optionalKey'];
+	if (needed)
 		refuse(
-			`The input ${id} of ${command.tag} holds ${what}, and a form for many records does not ask for ${them}. Make it with ${by}, so that the form may leave it out`
+			`The input ${needed} of ${command.tag} holds parts or a file, and a form for many records does not ask for them. Make it with Admin.changesOf or Schema.optionalKey, so that the form may leave it out`
 		);
-	}
 	const [whole] = inputs.flatMap(([id, schema]) => {
 		const isStored = textsOf(on?.fields[id]).length > 0;
 		const isWhole = textsOf(schema).some(({ schema }) => !SchemaAST.isOptional(schema.ast));

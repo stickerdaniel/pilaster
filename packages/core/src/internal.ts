@@ -121,6 +121,7 @@ export {
 	fileNameIn,
 	filesIn,
 	isAccepted,
+	StoredFile,
 	type FileSetup,
 	type HeldFile,
 	type HoldsFile,

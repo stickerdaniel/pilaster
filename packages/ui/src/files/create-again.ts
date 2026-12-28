@@ -4,17 +4,9 @@ import { isMadeBefore } from '#repo/core/internal';
 import type { AnyRow, Kit, Values } from '../pages/kit.ts';
 import { changedBy, newAttempt, type Attempt } from '../resource/resource-queries.ts';
 import { foundIn } from './form-uploads.ts';
-import type { Made } from './uploads.ts';
+import type { FormUploads } from './uploads.ts';
 
 const NOT_YET = 5;
-
-export interface Creating {
-	readonly action: string;
-	readonly typed: Values;
-	readonly made: Made;
-	readonly attempt: Attempt | null;
-	readonly form: string;
-}
 
 export const createAgainOf = (kit: Kit) => {
 	const { RunAction } = kit.queries;
@@ -29,9 +21,12 @@ export const createAgainOf = (kit: Kit) => {
 		form: string,
 		attempt: Attempt | null = null
 	) => RunAction.use((send) => send({ action, record, typed, attempt, form }));
-	return ({ action, typed, made, attempt: earlier, form }: Creating) =>
+	return ({ made, creating }: FormUploads) =>
+		made &&
+		creating &&
 		Effect.gen(function* () {
-			const attempt = earlier ?? { ...(yield* newAttempt), newId: made.id };
+			const { action, typed, form } = creating;
+			const attempt = creating.attempt ?? { ...(yield* newAttempt), newId: made.id };
 			const answer = yield* run(action, null, typed, form, attempt);
 			if (answer._tag === 'Saved') yield* rereadAll;
 			if (answer._tag !== 'Refused' || !create || !update || made.sent === null) return answer;

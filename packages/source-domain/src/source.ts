@@ -13,6 +13,7 @@ import type {
 	AvailableAlone,
 	Counted,
 	FieldOf,
+	FileFailure,
 	Filtered,
 	Found,
 	LensReads,
@@ -27,7 +28,7 @@ import type {
 	Tally
 } from '#repo/core/internal';
 import type { AnyFailure, Connection, Seen } from './connect.ts';
-import { fileSourceOf, type FileCalls } from './file-source.ts';
+import type { FileCalls } from './file-source.ts';
 
 type Reads<R extends AnyResource> = R['reads'];
 type ReadName = keyof AnyResource['reads'];
@@ -230,7 +231,15 @@ export const sourceOf = <R extends AnyResource>(
 						(answer) => choices.entries(answer, field, asked)
 					)
 				: Effect.succeed({ entries: [], complete: true }),
-		...(files && { files: fileSourceOf(connection, files, noun) }),
+		...(files && {
+			files: Effect.map(
+				Effect.tryPromise({
+					try: () => import('./file-source.ts'),
+					catch: (): FileFailure => ({ _tag: 'Unknown' })
+				}),
+				({ fileSourceOf }) => fileSourceOf(connection, files, noun)
+			)
+		}),
 		run: (action: AnyAction, input: object, { commandId }: { readonly commandId: string }) =>
 			Effect.map(
 				connection.send(action.command as unknown as Domain.Command.Any, input, commandId),

@@ -120,22 +120,20 @@ describe('an own command that takes a file is refused where it is declared', () 
 
 	test('when nothing says for which field the file is', () => {
 		expect(declaring({ paper: Schema.NullOr(Admin.Attachment({ most: '1 MB' })) })).toThrow(
-			'The input paper of Hand takes a file, and nothing says for which field of Tools'
+			'The input paper of Hand takes a file for no field of Tools'
 		);
 		expect(declaring({ paper: fields.manual })).not.toThrow();
 	});
 
 	test('when it names no record that keeps the file', () => {
 		const paper = { paper: fields.manual };
-		expect(declaring(paper, { on: undefined, given: {} })).toThrow(
-			'takes a file, and a file belongs to one record'
-		);
+		expect(declaring(paper, { on: undefined, given: {} })).toThrow('takes a file for no record');
 		expect(declaring(paper, { on: undefined, given: { id: Admin.NewId } })).not.toThrow();
 	});
 
 	test('when it runs on many records and each needs a file', () => {
 		expect(declaring({ paper: fields.manual }, { many: true })).toThrow(
-			'The input paper of HandTool holds a file, and a form for many records does not ask for one. Make it with Schema.optionalKey'
+			'The input paper of HandTool holds parts or a file, and a form for many records does not ask for them'
 		);
 		const optional = { paper: Schema.optionalKey(fields.manual) };
 		expect(declaring(optional, { many: true })).not.toThrow();

@@ -1,19 +1,29 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
+import * as HttpEffect from 'effect/http/HttpEffect';
 import * as Layer from 'effect/Layer';
 import * as Schema from 'effect/Schema';
 import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
-import { connect, RecordStore } from '#repo/source-domain';
+import {
+	connect,
+	FileRefused,
+	RecordArchived,
+	RecordMissing,
+	RecordStore,
+	snapshotOf
+} from '#repo/source-domain';
+import { FolderFiles } from '#repo/source-domain/files';
 import { Caller, pagesOf } from '#repo/ui';
-import { carry, holds, MayChangeRooms, MayOpenRooms } from '../acting.ts';
-import { GuardsLive, Sessions } from '../acting-live.ts';
+import { ActingPerson, carry, holds, MayChangeRooms, MayOpenRooms } from '../acting.ts';
+import { GuardsLive, PeopleLive, Sessions } from '../acting-live.ts';
 import { personWith } from '../ChoosePerson.ts';
 import { FilesLive } from '../files.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
 import { button, visit } from './app.ts';
 import { within } from './forms.ts';
+import { stubUploads } from './uploads.ts';
 
 const OFFICE = '1';
 
@@ -23,20 +33,46 @@ const Picture = Schema.Struct({
 	file: Schema.NullOr(Admin.Attachment({ accept: ['image/*'], most: '5 MB' }))
 });
 
+const Machine = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	manual: Schema.NullOr(Admin.Attachment({ accept: ['application/pdf'], most: '20 MB' })),
+	pictures: Admin.Parts(Picture, { title: 'about' })
+});
+
+class MachineChecked extends Domain.Event('MachineChecked', snapshotOf(Machine)) {}
+
+class CheckMachine extends Domain.Command('CheckMachine', {
+	middleware: [ActingPerson, MayChangeRooms],
+	input: { id: Schema.String, protocol: Schema.optionalKey(Machine.fields.manual) },
+	events: [MachineChecked],
+	rejects: [RecordMissing, RecordArchived, FileRefused]
+}) {}
+
 class MachineRecord extends Records.Aggregate('Machine', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		name: Schema.String,
-		manual: Schema.NullOr(Admin.Attachment({ accept: ['application/pdf'], most: '20 MB' })),
-		pictures: Admin.Parts(Picture, { title: 'about' })
-	}),
-	right: MayChangeRooms
+	schema: Machine,
+	right: MayOpenRooms,
+	access: { manual: { readOnly: ({ person }) => person.role !== 'office' } },
+	commands: [CheckMachine],
+	decide: { CheckMachine: (_, { protocol = null }) => ({ manual: protocol }) }
+}) {}
+
+class Check extends Admin.Action('Check', {
+	command: CheckMachine,
+	right: MayChangeRooms,
+	on: Machine,
+	many: true,
+	title: 'Check',
+	titleOfMany: (count) => `Check ${count} machines`,
+	given: { id: 'id' },
+	done: 'checked'
 }) {}
 
 class Machines extends Records.Resource('Machines', {
 	from: MachineRecord,
 	right: MayOpenRooms,
-	title: 'name'
+	title: 'name',
+	actions: [Check]
 }) {}
 
 const resources = Records.all(Machines);
@@ -49,7 +85,8 @@ const hall = connect(HallApi);
 const server = resources.guards.pipe(
 	Layer.provideMerge(Hall.layer(resources.layer)),
 	Layer.provide(Domain.InMemory),
-	Layer.provide(FilesLive),
+	Layer.provideMerge(FilesLive),
+	Layer.provide(PeopleLive),
 	Layer.provideMerge(GuardsLive),
 	Layer.provideMerge(Layer.mergeAll(Tables.layer, Sessions.layer)),
 	Layer.provideMerge(RecordStore.layerMemory)
@@ -58,8 +95,20 @@ const server = resources.guards.pipe(
 export const openHall = Effect.gen(function* () {
 	const services = yield* Layer.build(server);
 	const { persons } = yield* Effect.provide(Tables, services);
-	const row = { id: OFFICE, name: 'Arlo Ashdown', role: 'office', teamIds: [] } as const;
-	yield* persons.write([{ id: OFFICE, row, stream: 'script', seq: 1 }]);
+	const takeRole = (role: 'office' | 'caretaker', seq = 2) =>
+		persons.write([
+			{
+				id: OFFICE,
+				row: { id: OFFICE, name: 'Arlo Ashdown', role, teamIds: [] },
+				stream: 'script',
+				seq
+			}
+		]);
+	yield* takeRole('office', 1);
+	const { answer } = yield* Effect.provide(FolderFiles, services);
+	const uploads = yield* stubUploads((request) =>
+		HttpEffect.toWebHandler(answer)(request).then(({ status }) => status)
+	);
 	const inProcess = HallApi.layerClientInProcess.pipe(
 		Layer.provide(Layer.succeedContext(services))
 	);
@@ -85,5 +134,5 @@ export const openHall = Effect.gen(function* () {
 			Effect.andThen(session.click(within(button(name))), session.answered);
 		return { ...session, press };
 	});
-	return { client, open };
+	return { client, open, uploads, takeRole };
 });

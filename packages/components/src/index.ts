@@ -25,7 +25,6 @@ export {
 	ArrowUpIcon,
 	BoldIcon,
 	CalendarDaysIcon,
-	CameraIcon,
 	ChevronDownIcon,
 	ChevronLeftIcon,
 	ChevronRightIcon,
@@ -35,12 +34,9 @@ export {
 	CircleAlertIcon,
 	CodeXmlIcon,
 	DoorOpenIcon,
-	DownloadIcon,
 	FileTextIcon,
 	GripVerticalIcon,
 	Icon,
-	ImageIcon,
-	ImagePlusIcon,
 	ItalicIcon,
 	LinkIcon,
 	ListFilterIcon,
@@ -54,12 +50,18 @@ export {
 	SearchIcon,
 	ServerCogIcon,
 	Table2Icon,
-	Trash2Icon,
-	UndoIcon,
 	WrenchIcon,
 	XIcon,
+	Trash2Icon,
 	type IconData
 } from './shadcn/icon.ts';
+export {
+	CameraIcon,
+	DownloadIcon,
+	ImageIcon,
+	ImagePlusIcon,
+	UndoIcon
+} from './shadcn/file-icons.ts';
 export { Input } from './shadcn/input.ts';
 export { Kbd } from './shadcn/kbd.ts';
 export { Popover, PopoverContent } from './shadcn/popover.ts';

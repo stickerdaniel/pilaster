@@ -69,6 +69,7 @@ export {
 	type FileLimits,
 	type RefusedFile
 } from './shadcn/file-drop.ts';
+export { sizeText } from './shadcn/file-size.ts';
 export { FileRow, FileRowsHeader, type FilePicture, type FileState } from './shadcn/file-row.ts';
 export {
 	ArchiveIcon,
@@ -80,7 +81,6 @@ export {
 	CalendarClockIcon,
 	CalendarDaysIcon,
 	CalendarRangeIcon,
-	CameraIcon,
 	CheckIcon,
 	ChevronDownIcon,
 	ChevronLeftIcon,
@@ -98,14 +98,11 @@ export {
 	Columns3Icon,
 	CopyIcon,
 	DoorOpenIcon,
-	DownloadIcon,
 	EllipsisVerticalIcon,
 	ExternalLinkIcon,
 	FileTextIcon,
 	GripVerticalIcon,
 	Icon,
-	ImageIcon,
-	ImagePlusIcon,
 	ItalicIcon,
 	LayoutDashboardIcon,
 	LinkIcon,
@@ -122,16 +119,22 @@ export {
 	SearchIcon,
 	ServerCogIcon,
 	Table2Icon,
-	Trash2Icon,
 	TrendingDownIcon,
 	TrendingUpIcon,
-	UndoIcon,
 	UserPenIcon,
 	WrenchIcon,
 	XIcon,
 	ZapIcon,
+	Trash2Icon,
 	type IconData
 } from './shadcn/icon.ts';
+export {
+	CameraIcon,
+	DownloadIcon,
+	ImageIcon,
+	ImagePlusIcon,
+	UndoIcon
+} from './shadcn/file-icons.ts';
 export { Input } from './shadcn/input.ts';
 export { Kbd } from './shadcn/kbd.ts';
 export { MultiCombobox } from './shadcn/multi-combobox.ts';

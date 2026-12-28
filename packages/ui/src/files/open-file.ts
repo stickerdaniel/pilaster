@@ -1,7 +1,7 @@
 import * as Effect from 'effect/Effect';
 import type { StoredFile } from '#repo/core/internal';
 import type { Kit } from '../pages/kit.ts';
-import { failureText, filesOf } from './form-uploads.ts';
+import { failureText, filesOf } from './source-files.ts';
 
 const GONE = 'This file is no longer there.';
 const BLOCKED = 'The file could not be opened. Try again.';

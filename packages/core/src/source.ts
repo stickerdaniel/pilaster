@@ -206,7 +206,7 @@ export interface Source<R extends AnyResource> {
 		asked: Asking<R>
 	) => Effect.Effect<Offers, ReadFailure<R, 'choices'>>;
 	readonly tally?: (counted: Counted<R>) => Effect.Effect<TallyWithEach, ReadFailure<R, 'tally'>>;
-	readonly files?: FileSource;
+	readonly files?: Effect.Effect<FileSource, FileFailure>;
 	readonly run: <A extends ActionOf<R>>(
 		action: A,
 		input: InputOf<A['command']>,

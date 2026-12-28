@@ -1,34 +1,48 @@
 import * as Schema from 'effect/Schema';
-import { UiSchema } from 'effect/ui';
 import type { AnyResource } from '#repo/core/internal';
-import type { Asks } from '../resource/resource-queries.ts';
+import type { Values } from '../pages/kit.ts';
+import type { Asks, Attempt } from '../resource/resource-queries.ts';
 
 export type AsksSource = Asks<AnyResource, 'Holds'>;
 
-export const UploadState = UiSchema.TaggedEnum({
-	Waiting: {},
-	Sending: { sent: Schema.Number, secondsLeft: Schema.UndefinedOr(Schema.Number) },
-	Failed: { sent: Schema.Number, reason: Schema.String },
-	There: { key: Schema.String }
-});
-export type UploadState = typeof UploadState.Type;
+export type UploadState =
+	| { readonly _tag: 'Waiting' }
+	| {
+			readonly _tag: 'Sending';
+			readonly sent: number;
+			readonly secondsLeft: number | undefined;
+	  }
+	| { readonly _tag: 'Failed'; readonly sent: number; readonly reason: string }
+	| { readonly _tag: 'There'; readonly key: string };
 
-export const Started = Schema.Struct({
-	id: Schema.String,
-	file: Schema.instanceOf(File),
-	path: Schema.String,
-	instead: Schema.String
-});
-export type Started = typeof Started.Type;
+export interface Started {
+	readonly id: string;
+	readonly file: File;
+	readonly path: string;
+	readonly instead: string;
+}
 
-const Upload = Schema.Struct({ ...Started.fields, turn: Schema.Int, state: UploadState });
-export type Upload = typeof Upload.Type;
+export interface Upload extends Started {
+	readonly turn: number;
+	readonly state: UploadState;
+}
+export type Uploads = Readonly<Record<string, Upload>>;
 
-export const Uploads = Schema.Record(Schema.String, Upload);
-export type Uploads = typeof Uploads.Type;
+export interface FormUploads {
+	readonly uploads: Uploads;
+	readonly made: { readonly id: string; readonly sent: Values | null } | null;
+	readonly creating: {
+		readonly action: string;
+		readonly typed: Values;
+		readonly attempt: Attempt | null;
+		readonly form: string;
+	} | null;
+}
+export const NO_UPLOADS: FormUploads = { uploads: {}, made: null, creating: null };
 
-export const Made = Schema.Struct({
-	id: Schema.String,
-	sent: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown))
-});
-export type Made = typeof Made.Type;
+const asGiven = <A>() =>
+	Schema.declare((value: unknown): value is A => value === undefined || typeof value === 'object');
+export const UploadState = asGiven<UploadState>();
+export const Uploads = asGiven<Uploads>();
+export const FormUploads = asGiven<FormUploads>();
+export const MayStart = asGiven<Started | undefined>();

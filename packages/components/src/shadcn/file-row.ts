@@ -8,17 +8,8 @@ import { Avatar as Loaded } from 'effect/ui/kit';
 import { ClippedText } from '../clipped-text.ts';
 import { Button } from './button.ts';
 import { partText, sizeText } from './file-size.ts';
-import {
-	CircleAlertIcon,
-	DownloadIcon,
-	FileTextIcon,
-	Icon,
-	ImageIcon,
-	Trash2Icon,
-	UndoIcon,
-	XIcon,
-	type IconData
-} from './icon.ts';
+import { DownloadIcon, ImageIcon, UndoIcon } from './file-icons.ts';
+import { CircleAlertIcon, FileTextIcon, Icon, Trash2Icon, XIcon, type IconData } from './icon.ts';
 import { Progress } from './progress.ts';
 import { cn } from './utils.ts';
 

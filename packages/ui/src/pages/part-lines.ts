@@ -25,8 +25,8 @@ import {
 } from '#repo/components/internal';
 import { inLanguage } from '#repo/core/internal';
 import { followersOf, type AnyBoundField, type ReadChoices } from '#repo/fields/internal';
-import type { FormFiles } from '../files/form-files.ts';
-import { Started, Uploads, type AsksSource } from '../files/uploads.ts';
+import type { FormFiles } from '../files/late-files.ts';
+import { MayStart, UploadState, Uploads, type AsksSource, type Started } from '../files/uploads.ts';
 import { FocusInput, ShowFocused } from '../focus.ts';
 import { isLine, lackingIn, ownerOf, wholeTitleOf, type Entry, type Problem } from './entries.ts';
 import { capital, valuesOf, type Kit } from './kit.ts';
@@ -105,9 +105,9 @@ const LinesMessage = UiSchema.TaggedEnum({
 		input: Schema.String,
 		draft: Schema.String,
 		name: Schema.String,
-		upload: Schema.optionalKey(Started)
+		upload: MayStart
 	},
-	Retried: { id: Schema.String },
+	MovedUpload: { id: Schema.String, state: UploadState },
 	Moved: { part: Schema.String, step: Step },
 	Asked: { after: Schema.NullOr(Schema.String), like: Schema.NullOr(Schema.String) },
 	Made: {
@@ -125,9 +125,9 @@ const LinesEvents = UiSchema.TaggedEnum({
 	Changed: {
 		draft: Schema.String,
 		label: Schema.String,
-		upload: Schema.optionalKey(Started)
+		upload: MayStart
 	},
-	Retried: { id: Schema.String }
+	MovedUpload: { id: Schema.String, state: UploadState }
 });
 
 const LineMessage = UiSchema.TaggedEnum({
@@ -396,13 +396,7 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 		upload?: Started
 	) => {
 		const next = { ...$.model, said: '', ...more, rows, sent: draftOfRows(rows) };
-		return $.set(next).emit(
-			LinesEvents.Changed({
-				draft: next.sent,
-				label: next.label,
-				...(upload && { upload })
-			})
-		);
+		return $.set(next).emit(LinesEvents.Changed({ draft: next.sent, label: next.label, upload }));
 	};
 
 	const numberOf = (rows: readonly PartRow[], part: string) =>
@@ -539,7 +533,7 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 					focusLine(part, 'line')
 				),
 			Typed: typed,
-			Retried: ($, { id }) => $.emit(LinesEvents.Retried({ id })),
+			MovedUpload: ($, { id, state }) => $.emit(LinesEvents.MovedUpload({ id, state })),
 			Moved: ($, { part, step }) => moved($, part, step),
 			Asked: ($, { after, like }) =>
 				$.run(NewPart.make().pipe(Command.map((id) => LinesMessage.Made({ id, after, like })))),
@@ -614,20 +608,13 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 					remedy: remedyFor(notes, inLanguage(wholeTitleOf(field).toLowerCase(), own))
 				};
 				const typed = (draft: string, name = '', upload?: Started) =>
-					LinesMessage.Typed({
-						part: row.id,
-						input: field.id,
-						draft,
-						name,
-						...(upload && { upload })
-					});
+					LinesMessage.Typed({ part: row.id, input: field.id, draft, name, upload });
 				return h.div
 					.key(field.id)
 					.class(
 						cn(
 							'grid min-w-0',
-							(size !== 'short' || field.kind === 'file' || ownerOf(entry) === parts?.title) &&
-								'@xl:col-span-full'
+							(size !== 'short' || ownerOf(entry) === parts?.title) && '@xl:col-span-full'
 						)
 					)
 					.attr('hidden', own && language !== '' && own.code !== language ? '' : undefined)
@@ -636,13 +623,13 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 							? files.draw(h, {
 									...about,
 									field,
-									path: files.pathFor(`${drafts.field.id}.${field.id}`, field),
-									draft: draft ?? '',
-									before: former ?? '',
+									at: `${drafts.field.id}.${field.id}`,
+									draft,
+									before: former,
 									uploads,
 									record,
-									onChange: (draft, upload) => typed(draft, '', upload),
-									onRetry: (id) => LinesMessage.Retried({ id })
+									onChange: typed,
+									onMoved: (id, state) => LinesMessage.MovedUpload({ id, state })
 								})
 							: field.input(h, {
 									...about,
@@ -828,20 +815,15 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 		draw: <Msg>(
 			h: Html.H<Msg>,
 			{ problems, ...props }: Omit<LinesProps, 'told'> & { readonly problems: readonly Problem[] },
-			{
-				onChange,
-				onRetry
-			}: {
-				readonly onChange: (draft: string, label: string, upload?: Started) => Msg;
-				readonly onRetry: (id: string) => Msg;
-			}
+			onChange: (draft: string, label?: string, upload?: Started) => Msg,
+			onMoved: (id: string, state: UploadState) => Msg
 		): View.Content<Msg, ReadChoices | AsksSource> =>
 			linesView(h, {
 				key: own.id,
 				props: { ...props, told: drafts.toldIn(problems) },
 				onEmit: {
 					Changed: ({ draft, label, upload }) => onChange(draft, label, upload),
-					Retried: ({ id }) => onRetry(id)
+					MovedUpload: ({ id, state }) => onMoved(id, state)
 				}
 			}),
 		show: <Msg>(

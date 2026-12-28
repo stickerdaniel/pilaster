@@ -452,11 +452,11 @@ const checkFiles = (resourceName: string, schema: RecordSchema, action: AnyActio
 	for (const [input, setup] of filesAskedIn(action)) {
 		if (!fileFieldFor(schema, input, setup))
 			refuse(
-				`The input ${input} of ${actionName} takes a file, and nothing says for which field of ${resourceName}. Give the input the name of the field, or its schema`
+				`The input ${input} of ${actionName} takes a file for no field of ${resourceName}. Give the input the name of the field, or its schema`
 			);
 		if (!on && !Object.values(given).includes(NewId))
 			refuse(
-				`The input ${input} of ${actionName} takes a file, and a file belongs to one record. Name the schema of the record with on, or give the new one its id with NewId`
+				`The input ${input} of ${actionName} takes a file for no record. Name the schema of the record with on, or give the new one its id with NewId`
 			);
 	}
 };

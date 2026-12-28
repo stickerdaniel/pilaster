@@ -2,18 +2,17 @@ import * as SecureRandom from 'effect/crypto/SecureRandom';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Stream from 'effect/Stream';
-import { fileFieldFor, fileIn, type FileFailure, type StoredFile } from '#repo/core/internal';
+import type { Html } from 'effect/ui/html';
+import { fileFieldFor, fileIn, type StoredFile } from '#repo/core/internal';
 import type { AnyBoundField } from '#repo/fields/internal';
 import { untilAnswered } from '../action/run.ts';
 import type { Drafts, Entry, Problem } from '../pages/entries.ts';
-import type { Kit } from '../pages/kit.ts';
+import type { AnyRow, Kit } from '../pages/kit.ts';
 import { draftOfRows, keyOfPart, rowsIn } from '../pages/part-drafts.ts';
-import { NO_RIGHT } from '../pages/refusals.ts';
-import { queriesOf } from '../resource/resource-queries.ts';
+import { failureText, filesOf } from './source-files.ts';
 import { sendFile, typeOf, UploadFailed } from './upload.ts';
-import { UploadState, type Upload, type Uploads } from './uploads.ts';
+import type { AsksSource, FormUploads, Started, Upload, Uploads, UploadState } from './uploads.ts';
 
-const LOST = 'The connection was lost.';
 const UNSENT = 'Try this file again, or remove it.';
 const LONGEST_NAME = 255;
 
@@ -33,6 +32,13 @@ export const draftFor = (id: string, file: File) =>
 		type: typeOf(file),
 		size: file.size
 	} satisfies StoredFile);
+
+export interface FormState {
+	readonly drafts: Drafts;
+	readonly files: FormUploads;
+	readonly problems: readonly Problem[];
+	readonly row: AnyRow | null;
+}
 
 export interface Place {
 	readonly input: string;
@@ -68,8 +74,7 @@ const arrivedIn = (uploads: Uploads, draft: string) => {
 
 export const withArrived = (
 	entries: readonly Entry[],
-	drafts: Drafts,
-	uploads: Uploads
+	{ drafts, files: { uploads } }: FormState
 ): Drafts => {
 	const next = entries.flatMap(({ field, lines }): ReadonlyArray<readonly [string, string]> => {
 		const { id } = field;
@@ -96,38 +101,58 @@ export interface Unfinished extends Place {
 	readonly upload: Upload;
 }
 
-const unfinishedIn = (
+export const unfinishedIn = (
 	entries: readonly Entry[],
-	drafts: Drafts,
-	uploads: Uploads
-): readonly Unfinished[] =>
-	placesIn(entries, drafts).flatMap((place) => {
+	{ drafts, files: { uploads } }: FormState
+) => {
+	const running = new Map<string, Unfinished>();
+	const unsent: Problem[] = [];
+	for (const place of placesIn(entries, drafts)) {
 		const id = heldIn(place.draft)?.key ?? '';
 		const upload = uploads[id];
-		return upload && upload.state._tag !== 'There' ? [{ ...place, id, upload }] : [];
-	});
-
-export const onTheirWay = (entries: readonly Entry[], drafts: Drafts, uploads: Uploads) => {
-	const running = unfinishedIn(entries, drafts, uploads).filter(
-		({ upload }) => upload.state._tag !== 'Failed'
-	);
-	return [...new Map(running.map((each) => [each.id, each] as const)).values()];
+		if (!upload || upload.state._tag === 'There') continue;
+		if (upload.state._tag !== 'Failed') running.set(id, { ...place, id, upload });
+		else {
+			const { input, key } = place;
+			unsent.push({
+				inputs: [input],
+				...(key !== undefined && { keys: [key] }),
+				message: UNSENT
+			});
+		}
+	}
+	return { running: [...running.values()], unsent };
 };
 
-export const unsentIn = (
-	entries: readonly Entry[],
-	drafts: Drafts,
-	uploads: Uploads
-): readonly Problem[] =>
-	unfinishedIn(entries, drafts, uploads)
-		.filter(({ upload }) => upload.state._tag === 'Failed')
-		.map(({ input, key }) => ({
-			inputs: [input],
-			...(key !== undefined && { keys: [key] }),
-			message: UNSENT
-		}));
+export const started = (
+	{ row, files }: Pick<FormState, 'row' | 'files'>,
+	upload: Started
+): FormUploads => ({
+	...files,
+	uploads: { ...files.uploads, [upload.id]: { ...upload, turn: 0, state: { _tag: 'Waiting' } } },
+	made: files.made ?? (row ? null : { id: upload.id, sent: null })
+});
 
-export const isUnsent = ({ message }: Problem) => message === UNSENT;
+export const moved = (
+	{ files, problems }: Pick<FormState, 'files' | 'problems'>,
+	id: string,
+	state: UploadState
+) => {
+	const upload = files.uploads[id];
+	if (!upload) return {};
+	const isAgain = state._tag === 'Waiting';
+	const turn = upload.turn + (isAgain ? 1 : 0);
+	return {
+		files: { ...files, uploads: { ...files.uploads, [id]: { ...upload, turn, state } } },
+		problems: isAgain ? problems.filter(({ message }) => message !== UNSENT) : problems
+	};
+};
+
+export const unanswered = ({ made, creating, ...files }: FormUploads): FormUploads => ({
+	...files,
+	made: made && { ...made, sent: made.sent ?? creating?.typed ?? null },
+	creating
+});
 
 const leftOf = (running: readonly Unfinished[]) => {
 	const times = running.map(({ upload: { file, state } }) => {
@@ -141,49 +166,41 @@ const leftOf = (running: readonly Unfinished[]) => {
 	return `, ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} left`;
 };
 
-export const wayText = (
+export const way = <Msg>(
+	h: Html.H<Msg>,
 	entries: readonly Entry[],
-	drafts: Drafts,
-	uploads: Uploads,
-	isAsked: boolean
+	{ submits, ...form }: FormState & { readonly submits: boolean }
 ) => {
-	const running = onTheirWay(entries, drafts, uploads);
-	const { length: failed } = unsentIn(entries, drafts, uploads);
+	const { running, unsent } = unfinishedIn(entries, form);
 	const [are, them] =
-		running.length === 1 ? ['1 file is', 'it'] : [`${running.length} files are`, 'them'];
-	return {
-		way:
-			running.length === 0
-				? ''
-				: `${are} on ${running.length === 1 ? 'its' : 'their'} way${leftOf(running)}. ${isAsked ? `Saving starts after ${them}.` : `Save waits for ${them}.`}`,
-		failed:
-			failed === 0
-				? ''
-				: `${failed} ${failed === 1 ? 'file' : 'files'} failed. Try ${failed === 1 ? 'it' : 'them'} again or remove ${failed === 1 ? 'it' : 'them'}.`
-	};
+		running.length === 1
+			? ['1 file is on its', 'it']
+			: [`${running.length} files are on their`, 'them'];
+	const [failed, those] =
+		unsent.length === 1 ? ['1 file', 'it'] : [`${unsent.length} files`, 'them'];
+	return (
+		running.length + unsent.length > 0 &&
+		h.div.key('files').children(
+			h.p
+				.class('text-muted-foreground tabular-nums empty:hidden')
+				.attr('role', 'status')
+				.children(
+					running.length > 0 &&
+						`${are} way${leftOf(running)}. ${submits ? 'Saving starts after' : 'Save waits for'} ${them}.`
+				),
+			unsent.length > 0 &&
+				h.p
+					.class('text-destructive-text')
+					.children(`${failed} failed. Try ${those} again or remove ${those}.`)
+		)
+	);
 };
 
-export const failureText = (failure: FileFailure) => {
-	if (failure._tag === 'Refused') return failure.text;
-	return failure._tag === 'Denied' ? NO_RIGHT : LOST;
-};
-
-export const filesOf = ({ whole }: Pick<Kit, 'whole'>) => {
-	const { Holds } = queriesOf(whole);
-	const ask = <A>(
-		call: (
-			files: NonNullable<Effect.Success<Effect.Success<typeof Holds>>['source']['files']>
-		) => Effect.Effect<A, FileFailure>
-	) =>
-		Effect.flatMap(Effect.flatten(Holds), ({ source: { files }, whileSignedIn }) =>
-			files
-				? whileSignedIn(untilAnswered(call(files)))
-				: Effect.die(new Error(`The source of ${whole.resourceName} has no files`))
-		);
-	return { Holds: Effect.flatten(Holds), ask };
-};
-
-export const sending = (kit: Kit, record: string, { path, file }: Upload) => {
+const sending = (
+	kit: Kit,
+	record: string,
+	{ path, file }: Upload
+): Stream.Stream<UploadState, never, AsksSource> => {
 	const { ask } = filesOf(kit);
 	let sent = 0;
 	let key = '';
@@ -196,18 +213,26 @@ export const sending = (kit: Kit, record: string, { path, file }: Upload) => {
 	return sendFile(file, allow).pipe(
 		Stream.map((moved) => {
 			({ sent } = moved);
-			return UploadState.Sending(moved);
+			return { _tag: 'Sending', ...moved } as const;
 		}),
-		Stream.concat(Stream.suspend(() => Stream.succeed(UploadState.There({ key })))),
+		Stream.concat(Stream.suspend(() => Stream.succeed({ _tag: 'There', key } as const))),
 		Stream.catch((failure) =>
-			Stream.succeed(
-				UploadState.Failed({
-					sent,
-					reason: failure instanceof UploadFailed ? failure.message : failureText(failure)
-				})
-			)
+			Stream.succeed({
+				_tag: 'Failed',
+				sent,
+				reason: failure instanceof UploadFailed ? failure.message : failureText(failure)
+			} as const)
 		)
 	);
+};
+
+export const running = (kit: Kit, entries: readonly Entry[], form: FormState) => {
+	const record = form.row?.record.id ?? form.files.made?.id ?? '';
+	return unfinishedIn(entries, form).running.map(({ id, upload }) => ({
+		id,
+		turn: upload.turn,
+		states: Stream.suspend(() => sending(kit, record, upload))
+	}));
 };
 
 export const pathFor = ({ whole }: Pick<Kit, 'whole'>, path: string, { schema }: AnyBoundField) =>

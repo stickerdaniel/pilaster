@@ -31,13 +31,14 @@ import {
 	type Language,
 	type Mistake,
 	type RecordOf,
-	type Size
+	type Size,
+	type StoredFile
 } from '#repo/core/internal';
 import type { Remedy } from '#repo/components/internal';
 import type { ReadChoices } from './choices.ts';
 import { Columns } from './parts.ts';
 import { PartsTable } from './held-parts.ts';
-import type { FieldType, Filtered, HrefOf, IsArchived, Note, Told } from './type.ts';
+import type { FieldType, FileOf, Filtered, HrefOf, IsArchived, Note, Told } from './type.ts';
 
 export interface FieldTypes {
 	readonly [name: string]: FieldType<unknown>;
@@ -59,6 +60,10 @@ interface Given<Value> {
 	readonly linked?: boolean;
 	readonly hrefOf?: HrefOf | undefined;
 	readonly isArchived?: IsArchived | undefined;
+}
+
+interface OnPage<Value, Msg, R> extends Given<Value> {
+	readonly fileOf?: FileOf<Msg, R> | undefined;
 }
 
 interface Entry<Msg> extends Note {
@@ -96,7 +101,10 @@ interface BoundField<Value> extends Field {
 	readonly tells: (before: unknown, after: unknown) => string | undefined;
 	readonly skeleton: FieldType<Value>['skeleton'];
 	readonly cell: <Msg>(h: Html.H<Msg>, given: Given<Value>) => View.Content<Msg>;
-	readonly display: <Msg>(h: Html.H<Msg>, given: Given<Value>) => View.Content<Msg>;
+	readonly display: <Msg, R = never>(
+		h: Html.H<Msg>,
+		given: OnPage<Value, Msg, R>
+	) => View.Content<Msg, R>;
 	readonly text: (given: Given<Value>) => string;
 	readonly textOf: (draft: string, label?: string) => string;
 	readonly input: <Msg>(h: Html.H<Msg>, entry: Entry<Msg>) => View.Content<Msg, ReadChoices>;
@@ -207,7 +215,9 @@ const inEachLanguage = (
 			}));
 			return displayAll
 				? displayAll(h, field, each)
-				: Columns(h, each, (value, index) => texts[index]?.display(h, { ...given, value }));
+				: Columns(h, each, (value, index) =>
+						texts[index]?.display(h, { ...given, value, fileOf: undefined })
+					);
 		}
 	};
 };
@@ -312,7 +322,10 @@ export const bindField = <Value>(
 		skeleton: type.skeleton,
 		text: (given) => (isEmpty(given.value) ? '' : type.text(shownOf(given))),
 		cell: draw('cell'),
-		display: draw('display'),
+		display: (h, given) =>
+			field.kind === 'file' && given.fileOf && !isEmpty(given.value)
+				? given.fileOf(given.value as StoredFile)
+				: draw('display')(h, given),
 		textOf,
 		input: (
 			h,

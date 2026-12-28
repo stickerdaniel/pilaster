@@ -1,7 +1,6 @@
 import * as Effect from 'effect/Effect';
 import type * as Scope from 'effect/Scope';
 import { expect, test } from 'vitest';
-import type { FileSource } from '#repo/core/internal';
 import { EMPTY, makeBucket, openTools, PDF, type PersonId } from '../testing/tools.ts';
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
@@ -10,7 +9,7 @@ const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 const open = Effect.gen(function* () {
 	const { ada, sourceAs } = yield* openTools({ files: makeBucket().store });
 	const filesOf = (person: PersonId) =>
-		Effect.map(sourceAs(person), ({ files }) => files as FileSource);
+		Effect.flatMap(sourceAs(person), ({ files = Effect.die('No files') }) => files);
 	return { client: ada, ada: yield* filesOf('ada'), filesOf };
 });
 const manual = { id: 'drill', field: 'manual', ...PDF };

@@ -19,9 +19,9 @@ import { fileIn, type StoredFile } from '#repo/core/internal';
 import type { AnyBoundField } from '#repo/fields/internal';
 import { isInPage, isLost } from '../focus.ts';
 import type { Kit } from '../pages/kit.ts';
-import { draftFor, heldIn } from './form-uploads.ts';
+import { draftFor, heldIn, pathFor } from './form-uploads.ts';
 import { openFile } from './open-file.ts';
-import { Started, UploadState, type Uploads } from './uploads.ts';
+import { MayStart, UploadState, type Started, type Uploads } from './uploads.ts';
 
 const Shown = Schema.Struct({
 	id: Schema.String,
@@ -61,7 +61,7 @@ const Message = UiSchema.TaggedEnum({
 });
 
 const Events = UiSchema.TaggedEnum({
-	Changed: { draft: Schema.String, upload: Schema.optionalKey(Started) },
+	Changed: { draft: Schema.String, upload: MayStart },
 	Retried: { id: Schema.String }
 });
 
@@ -139,11 +139,11 @@ const fileInputOf = (kit: Kit) =>
 					acts: () => true,
 					failure: () => '',
 					taken: (taken) => (isThere ? draft : taken)
-				}).emit(Events.Changed({ draft: isThere ? '' : upload.instead }));
+				}).emit(Events.Changed({ draft: isThere ? '' : upload.instead, upload: undefined }));
 			},
 			Undid: ($) =>
 				$.evolve({ acts: () => true }).emit(
-					Events.Changed({ draft: $.model.taken || $.props.before })
+					Events.Changed({ draft: $.model.taken || $.props.before, upload: undefined })
 				),
 			Retried: ($) => {
 				const next = $.evolve({ acts: () => true });
@@ -184,17 +184,9 @@ const fileInputOf = (kit: Kit) =>
 						text: before === '' ? 'Removed' : 'Removed on save'
 					};
 				if (!upload) return { _tag: 'There' };
-				return UploadState.match(upload.state, {
-					Waiting: (): State => ({ _tag: 'Waiting' }),
-					Sending: ({ sent, secondsLeft }): State => ({ _tag: 'Sending', sent, secondsLeft }),
-					Failed: ({ sent, reason }): State => ({
-						_tag: 'Failed',
-						sent,
-						reason,
-						onRetry: Message.Retried()
-					}),
-					There: (): State => ({ _tag: 'There' })
-				});
+				return upload.state._tag === 'Failed'
+					? { ...upload.state, onRetry: Message.Retried() }
+					: upload.state;
 			};
 			const state = shown && stateOf();
 			const look = (held: Pick<StoredFile, 'type'>) =>
@@ -278,9 +270,9 @@ export interface FileAsked<Msg> {
 	readonly id: string;
 	readonly form: string;
 	readonly field: AnyBoundField;
-	readonly path: string;
-	readonly draft: string;
-	readonly before: string;
+	readonly at: string;
+	readonly draft: string | undefined;
+	readonly before: string | undefined;
 	readonly uploads: Uploads;
 	readonly record: string | null;
 	readonly optional: boolean;
@@ -291,8 +283,8 @@ export interface FileAsked<Msg> {
 	readonly error?: string | undefined;
 	readonly repeats?: boolean;
 	readonly remedy?: Remedy<Msg> | undefined;
-	readonly onChange: (draft: string, upload?: Started) => Msg;
-	readonly onRetry: (id: string) => Msg;
+	readonly onChange: (draft: string, label?: string, upload?: Started) => Msg;
+	readonly onMoved: (id: string, state: UploadState) => Msg;
 }
 
 const uploadIn = (uploads: Uploads, draft: string) => {
@@ -314,15 +306,15 @@ export const drawFileOf = memoize((kit: Kit) => {
 			id,
 			form,
 			field,
-			path,
-			draft,
-			before,
+			at,
+			draft = '',
+			before = '',
 			uploads,
 			record,
 			busy,
 			autofocus = false,
 			onChange,
-			onRetry,
+			onMoved,
 			...notes
 		}: FileAsked<Msg>
 	) => {
@@ -332,7 +324,7 @@ export const drawFileOf = memoize((kit: Kit) => {
 			form,
 			accept,
 			most,
-			path,
+			path: pathFor(kit, at, field),
 			draft,
 			before,
 			upload: uploadIn(uploads, draft),
@@ -347,8 +339,8 @@ export const drawFileOf = memoize((kit: Kit) => {
 				key: id,
 				props,
 				onEmit: {
-					Changed: ({ draft, upload }) => onChange(draft, upload),
-					Retried: ({ id }) => onRetry(id)
+					Changed: ({ draft, upload }) => onChange(draft, '', upload),
+					Retried: ({ id }) => onMoved(id, { _tag: 'Waiting' })
 				}
 			})
 		);

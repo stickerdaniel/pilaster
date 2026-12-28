@@ -9,7 +9,8 @@ import { type ButtonElement, FileDrop as FileDropPrimitive } from 'effect/ui/kit
 import { Button } from './button.ts';
 import { labelOf, noteOf } from './field.ts';
 import { sizeText } from './file-size.ts';
-import { CameraIcon, FileTextIcon, Icon, ImageIcon, ImagePlusIcon, PlusIcon } from './icon.ts';
+import { CameraIcon, ImageIcon, ImagePlusIcon } from './file-icons.ts';
+import { FileTextIcon, Icon, PlusIcon } from './icon.ts';
 import { cn } from './utils.ts';
 
 export interface FileLimits {
@@ -104,6 +105,7 @@ const filesOverPage = Stream.callback<readonly string[] | null>((queue) =>
 		Effect.sync(() => {
 			const listening = new AbortController();
 			const { signal } = listening;
+			const page = globalThis.window;
 			let entered: EventTarget | null = null;
 			const end = () => Queue.offerUnsafe(queue, null);
 			const isOver = (event: DragEvent) => {
@@ -116,17 +118,17 @@ const filesOverPage = Stream.callback<readonly string[] | null>((queue) =>
 				}
 				Queue.offerUnsafe(queue, types);
 			};
-			window.addEventListener('dragenter', isOver, { signal });
-			window.addEventListener('dragover', isOver, { signal });
-			window.addEventListener(
+			page?.addEventListener('dragenter', isOver, { signal });
+			page?.addEventListener('dragover', isOver, { signal });
+			page?.addEventListener(
 				'dragleave',
 				({ target }) => {
 					if (target === entered) end();
 				},
 				{ signal }
 			);
-			window.addEventListener('drop', end, { signal });
-			window.addEventListener('dragend', end, { signal });
+			page?.addEventListener('drop', end, { signal });
+			page?.addEventListener('dragend', end, { signal });
 			return () => listening.abort();
 		}),
 		(release) => Effect.sync(release)
@@ -327,7 +329,7 @@ export const FileDrop = <Msg, R = never>(
 							.children(
 								h.div
 									.class(
-										'grid grid-cols-[2.5rem_minmax(0,1fr)] items-center gap-x-3 px-3 py-2 md:grid-cols-[2.5rem_minmax(0,1fr)_auto] md:pr-2'
+										'grid grid-cols-[2.5rem_minmax(0,1fr)] items-center gap-x-3 px-3 py-2 md:min-h-16 md:grid-cols-[2.5rem_minmax(0,1fr)_auto] md:pr-2'
 									)
 									.children(
 										h.span
