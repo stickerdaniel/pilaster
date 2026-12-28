@@ -366,7 +366,8 @@ test('a lens without an order that everybody may see stops the start, and one wi
 		'Every sort of Prices has an access rule, so a person may be left without an order. Add a sort that everybody may see, such as id.'
 	);
 	const Named = Records.Lens('Named', { from, where, list: ['item'] });
-	expect(startWith(sorts, [Named, ByFee])).not.toThrow();
+	const Dearest = Records.Lens('Dearest', { from, where, list: ['holder'], sort: { by: 'fee' } });
+	expect(startWith(sorts, [Named, Dearest])).not.toThrow();
 });
 
 test('a lens in the order of an address stops the start', () => {

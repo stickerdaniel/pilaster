@@ -303,9 +303,16 @@ test('a lens whose own order is closed to its person while it is open leaves a p
 	run(
 		Effect.gen(function* () {
 			let isClosed = false;
-			define({ access: { due: { hidden: () => isClosed } } });
+			class Priced extends Records.Lens('Priced', {
+				from: RepairRecord,
+				where: () => ({ internal: false }),
+				list: ['title', 'cost'],
+				sort: { by: 'cost' }
+			}) {}
+			define({ access: { cost: { hidden: () => isClosed } }, sorts: ['due'], lenses: [Priced] });
 			const { url } = yield* startDemo(few);
-			const session = yield* openList(url);
+			const session = yield* visit(url, { url: '/priced', views: pagesWith({}) });
+			yield* session.answered;
 			yield* session.expect(link('Late 00')).toExist();
 			isClosed = true;
 			yield* press(session, button('Cost in coins'));
@@ -313,11 +320,11 @@ test('a lens whose own order is closed to its person while it is open leaves a p
 			const inMenuNow = () =>
 				textsOf(session, Locator.inside(area('Menu'), HtmlLocator.role('link')));
 			expect(inMenuNow()).toContain('Repairs');
-			expect(inMenuNow()).not.toContain('Overdue');
+			expect(inMenuNow()).not.toContain('Priced');
 			yield* follow(session, Locator.inside(area('Menu'), link('Repairs')));
 			yield* session.expect(heading).toHaveText('Repairs');
 			yield* session.expect(link('Late 00')).toExist();
-			yield* session.follow('/overdue');
+			yield* session.follow('/priced');
 			yield* session.answered;
 			yield* session.expect(shown('This page does not exist.')).toExist();
 			expect(inMenuNow()).toContain('Repairs');
