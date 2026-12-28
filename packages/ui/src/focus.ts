@@ -51,20 +51,6 @@ const firstInputIn = (element: HTMLElement) =>
 
 export const FocusFirstInput = focusOn('FocusFirstInput', firstInputIn);
 
-export const FocusOpened = Mount.make(
-	'FocusOpened',
-	{ args: { open: Schema.Boolean, field: Schema.NullOr(Schema.String) } },
-	(element: HTMLElement, _, changes) =>
-		Effect.as(
-			Stream.runForEach(changes, ({ open }) =>
-				Effect.sync(() => {
-					if (open) firstInputIn(element)?.focus();
-				})
-			),
-			Component.noop
-		)
-);
-
 const PLACE = 'place';
 const hashOf = (place: string) => `#${encodeURIComponent(place)}`;
 

@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { open, set, test } from './demo.ts';
+import { holdTasks, open, set, test } from './demo.ts';
 
 const few = { ...set, bookings: set.bookings.slice(0, 60) };
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -7,27 +7,6 @@ const filter = (page: Page) => button(page, 'Filter');
 const editor = (page: Page, name: string) => page.getByRole('dialog', { name });
 const option = (page: Page, name: string) => page.getByRole('option', { name, exact: true });
 const rows = (page: Page) => page.locator('tbody tr');
-const holdPopupTasksUntil = (page: Page, key: string) =>
-	page.addInitScript((until) => {
-		let held: Array<() => void> | undefined;
-		const orHold = (run: () => void) => (held ? void held.push(run) : run());
-		Reflect.deleteProperty(window, 'scheduler');
-		const post = MessagePort.prototype.postMessage;
-		MessagePort.prototype.postMessage = function (this: MessagePort, message: unknown) {
-			orHold(() => post.call(this, message));
-		};
-		const frame = window.requestAnimationFrame.bind(window);
-		window.requestAnimationFrame = (run) => frame((time) => orHold(() => run(time)));
-		const isPopup = (target: EventTarget | null) =>
-			target instanceof Element && target.querySelector('[role=dialog]') !== null;
-		addEventListener('beforetoggle', ({ target }) => isPopup(target) && (held ??= []), true);
-		addEventListener('keyup', ({ key }) => {
-			if (key !== until) return;
-			const runs = held ?? [];
-			held = undefined;
-			for (const run of runs) run();
-		});
-	}, key);
 
 test('the keyboard alone sets, changes and removes a filter, and nothing on the page moves', async ({
 	page,
@@ -81,14 +60,16 @@ test('the keyboard alone sets, changes and removes a filter, and nothing on the 
 });
 
 test('the keys pressed right after a chip opens reach its editor', async ({ page, start }) => {
-	await holdPopupTasksUntil(page, 'ArrowDown');
+	const tasks = await holdTasks(page);
 	await open(page, await start(few), { path: '/bookings?status=requested' });
 	const chip = page.getByRole('button', { name: /^Status: / });
 	await chip.focus();
 	for (const text of ['Status: Requested or Confirmed', 'Status: Requested']) {
+		await tasks.fromNextPopup();
 		await page.keyboard.press('Enter');
 		await expect(editor(page, 'Status')).toBeVisible();
 		await page.keyboard.press('ArrowDown');
+		await tasks.release();
 		await page.keyboard.press('ArrowDown');
 		await page.keyboard.press('Enter');
 		await expect(chip).toHaveText(text);

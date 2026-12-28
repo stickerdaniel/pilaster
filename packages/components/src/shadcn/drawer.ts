@@ -1,6 +1,7 @@
 import type { Component } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { Drawer } from 'effect/ui/kit';
+import { FocusTaker } from '../take-focus.ts';
 import { cn } from './utils.ts';
 
 export { Drawer };
@@ -43,6 +44,7 @@ export const DrawerContent = <Msg>(
 							'pointer-events-none fixed inset-x-0 bottom-(--drawer-keyboard-inset,0px) z-50 flex h-[80dvh] max-h-[calc(100dvh-var(--drawer-keyboard-inset,0px)-0.75rem)] items-end'
 						)
 					)
-					.children(popup)
+					.children(popup),
+				FocusTaker(h, drawer)
 			);
 		});

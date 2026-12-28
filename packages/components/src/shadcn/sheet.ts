@@ -1,6 +1,7 @@
 import type { Component, View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { Dialog } from 'effect/ui/kit';
+import { FocusTaker } from '../take-focus.ts';
 import { cn } from './utils.ts';
 
 export { Dialog as Sheet };
@@ -35,6 +36,7 @@ export const SheetContent = <Msg>(
 							)
 						)
 						?.attr('data-slot', 'sheet-overlay'),
-					popup.children(options.children())
+					popup.children(options.children()),
+					FocusTaker(h, sheet)
 				);
 		});
