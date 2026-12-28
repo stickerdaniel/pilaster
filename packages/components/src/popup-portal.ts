@@ -6,9 +6,7 @@ import type { DialogParts } from './shadcn/dialog.ts';
 
 const focusIn = (popup: HTMLElement) => {
 	const all = [...popup.querySelectorAll<HTMLElement>('*')];
-	const marked = all.filter(({ autofocus }) => autofocus);
-	const stops = all.filter(({ tabIndex }) => tabIndex >= 0);
-	for (const element of [...marked, ...stops, popup])
+	for (const element of [...all.filter(({ tabIndex }) => tabIndex >= 0), popup])
 		if (!popup.contains(document.activeElement)) element.focus({ preventScroll: true });
 };
 

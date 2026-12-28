@@ -194,22 +194,33 @@ for (const viewport of [DESKTOP, PHONE]) {
 	});
 }
 
-test('a finger that opens the sidebar moves no focus into its links', async ({
-	browser,
-	start: serve
-}) => {
-	const context = await browser.newContext({ viewport: PHONE, hasTouch: true, isMobile: true });
-	const page = await context.newPage();
-	const { tasks } = await start(page, await serve(few), '/rooms');
-	const links = dialog(page).locator('a:focus, button:focus');
-	await expect(button(page, 'Open sidebar')).toBeVisible();
-	await tasks.fromNextPopup();
-	await button(page, 'Open sidebar').tap();
-	await expect(dialog(page)).toBeVisible();
-	await expect(links).toHaveCount(0);
-	await tasks.release();
-	await expect(dialog(page)).toBeFocused();
-	await expect(links).toHaveCount(0);
-	await page.unrouteAll({ behavior: 'ignoreErrors' });
-	await context.close();
-});
+for (const device of ['phone', 'laptop'])
+	test(`a finger that opens the sidebar on a ${device} moves no focus into its links`, async ({
+		browser,
+		start: serve
+	}) => {
+		const context = await browser.newContext({
+			viewport: PHONE,
+			hasTouch: true,
+			isMobile: device === 'phone'
+		});
+		const page = await context.newPage();
+		if (device === 'laptop')
+			await page.addInitScript(() => {
+				const { matchMedia } = window;
+				window.matchMedia = (query) =>
+					matchMedia.call(window, query.includes('pointer:coarse') ? 'not all' : query);
+			});
+		const { tasks } = await start(page, await serve(few), '/rooms');
+		const links = dialog(page).locator('a:focus, button:focus');
+		await expect(button(page, 'Open sidebar')).toBeVisible();
+		await tasks.fromNextPopup();
+		await button(page, 'Open sidebar').tap();
+		await expect(dialog(page)).toBeVisible();
+		await expect(links).toHaveCount(0);
+		await tasks.release();
+		await expect(dialog(page)).toBeFocused();
+		await expect(links).toHaveCount(0);
+		await page.unrouteAll({ behavior: 'ignoreErrors' });
+		await context.close();
+	});
