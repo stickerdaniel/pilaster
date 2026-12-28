@@ -158,6 +158,27 @@ test.concurrent.for(['replaced', 'removed', 'part', 'handed'] as const)(
 		)
 );
 
+test.concurrent('each file has a day of its own, whatever else the record does', () =>
+	run(({ files, gone, jump, kept, open }) =>
+		Effect.gen(function* () {
+			const { ada } = yield* open();
+			const manual = yield* kept(ada, 'drill');
+			yield* ada.CreateTool({ id: 'drill', ...EMPTY, manual });
+			const left = yield* kept(ada, 'drill', 'gallery.file');
+			yield* jump('20 hours');
+			yield* ada.UpdateTool({ id: 'drill', revision: 1, changes: { manual: null } });
+			yield* jump('6 hours');
+			yield* gone(left.key);
+			expect([...files]).toEqual([manual.key]);
+			yield* jump('16 hours');
+			yield* ada.UpdateTool({ id: 'drill', revision: 2, changes: { name: 'Saw' } });
+			expect([...files]).toEqual([manual.key]);
+			yield* jump('4 hours');
+			yield* gone(manual.key);
+		})
+	)
+);
+
 test.concurrent('a file named again within the day stays, and one named later is refused', () =>
 	run(({ after, files, gone, jump, kept, open }) =>
 		Effect.gen(function* () {
@@ -194,6 +215,8 @@ test.concurrent('a key outside of the folder of the record is neither opened nor
 				by
 			});
 			yield* here(records.import('drill', [created], { commandId: 'import', expectedVersion: 0 }));
+			const details = ada.ToolDetails({ id: 'drill' });
+			yield* eventually(details, (found) => found?.record.manual?.key === foreign.key);
 			expect(yield* ada.ToolFile({ id: 'drill', key: foreign.key })).toBeNull();
 			yield* ada.UpdateTool({ id: 'drill', revision: 1, changes: { manual: null } });
 			yield* after(tools, 60);

@@ -744,8 +744,6 @@ export const inputOf = <A extends AnyAction>(
 	const entries: ReadonlyArray<readonly [string, unknown]> = [
 		...askedOf(action).flatMap(([id, schema]): ReadonlyArray<readonly [string, unknown]> => {
 			const group = groupIn(schema);
-			const isLeftOut = fileIn(schema) && !(id in from.typed);
-			if (isLeftOut && !action.on && acceptsNull(schema)) return [[id, null]];
 			if (!group) return Object.entries(typedIn({ [id]: schema }));
 			const typed = typedIn(group);
 			if (Object.keys(typed).length > 0) return [[id, typed]];
