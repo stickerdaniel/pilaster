@@ -7,6 +7,7 @@ import type { AnyAction, InputOf, RejectionOf } from './action.ts';
 import type { Filtered, Listing, PartOf } from './address.ts';
 import type { ActionOf, AvailableAlone, AvailableOn } from './availability.ts';
 import type { Response } from './description.ts';
+import { TimeZone } from './period.ts';
 import type { FieldOf, RecordOf } from './record.ts';
 import type { AnyResource } from './resource.ts';
 import type { Command, Denied, Rejected, RejectionsOf } from './right.ts';
@@ -57,7 +58,13 @@ export interface Asking<R extends AnyResource> {
 
 export interface Counted<R extends AnyResource> extends Filtered<R> {
 	readonly by: PartOf<R> | null;
+	readonly sum?: string;
+	readonly average?: string;
+	readonly trend?: Trend;
 }
+
+export const Trend = Schema.Struct({ by: Schema.String, zone: TimeZone });
+export type Trend = typeof Trend.Type;
 
 export const Tally = Schema.Struct({
 	count: Schema.Int,
@@ -67,6 +74,22 @@ export const Tally = Schema.Struct({
 	)
 });
 export type Tally = typeof Tally.Type;
+
+const Amount = Schema.NullOr(Schema.Finite);
+
+export const Figure = Schema.Struct({
+	now: Amount,
+	before: Amount,
+	parts: Schema.Array(Amount),
+	steps: Schema.Array(Schema.Struct({ from: Schema.Finite, to: Schema.Finite, amount: Amount }))
+});
+export type Figure = typeof Figure.Type;
+
+export const TallyWithFigure = Schema.Struct({
+	...Tally.fields,
+	figure: Schema.optionalKey(Figure)
+});
+export type TallyWithFigure = typeof TallyWithFigure.Type;
 
 interface Unknown {
 	readonly _tag: 'Unknown';
@@ -108,7 +131,7 @@ export interface Source<R extends AnyResource> {
 		field: FieldOf<R['schema']>,
 		asked: Asking<R>
 	) => Effect.Effect<Offers, ReadFailure<R, 'choices'>>;
-	readonly tally?: (counted: Counted<R>) => Effect.Effect<Tally, ReadFailure<R, 'tally'>>;
+	readonly tally?: (counted: Counted<R>) => Effect.Effect<TallyWithFigure, ReadFailure<R, 'tally'>>;
 	readonly run: <A extends ActionOf<R>>(
 		action: A,
 		input: InputOf<A['command']>,

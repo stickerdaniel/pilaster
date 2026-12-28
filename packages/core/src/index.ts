@@ -24,7 +24,7 @@ export type { Link } from './link.ts';
 export { Metric, type AnyMetric, type MetricClass } from './metric.ts';
 export { Page, type AnyPage, type PageClass } from './page.ts';
 export { Panel, type AnyPanel, type PanelClass } from './panel.ts';
-export { isPeriod, lengthOf, Period, rangeOf, When } from './period.ts';
+export { isPeriod, lengthOf, Period, rangeOf, TimeZone, When } from './period.ts';
 export type { FieldOf, RecordOf, RecordSchema, ReferenceOf, RefersTo } from './record.ts';
 export {
 	Resource,
@@ -39,9 +39,12 @@ export type { Shape } from './shape.ts';
 export {
 	HistoryEntry,
 	Tally,
+	TallyWithFigure,
+	Trend,
 	type Answer,
 	type Asking,
 	type Counted,
+	type Figure,
 	type Found,
 	type ListFailure,
 	type Offers,

@@ -115,7 +115,7 @@ export {
 } from './reference-list.ts';
 export { keyHashOf } from './key.ts';
 export { hasRecordLinks, linksOf, linksOn, type Target } from './link.ts';
-export { askedBy, countedBy, mayCount } from './metric.ts';
+export { askedBy, countedBy, isFigure, mayCount } from './metric.ts';
 export {
 	Chosen,
 	Desk,
@@ -126,7 +126,7 @@ export {
 	OwnRun
 } from './panel-source.ts';
 export type { ListedIn } from './record.ts';
-export { isSpan } from './filter.ts';
+export { isSpan, narrowingOf } from './filter.ts';
 export { isWhen } from './period.ts';
 export { PRODUCT_NAME } from './product-name.ts';
 export {
