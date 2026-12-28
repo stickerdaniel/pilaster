@@ -122,11 +122,11 @@ test('a person presses what a popover shows in the place of a message', async ({
 	await button(page, 'Columns').click();
 	const columns = page.getByRole('dialog', { name: 'Columns' });
 	await expect(columns).toBeInViewport({ ratio: 1 });
-	const states = () =>
-		columns.getByRole('checkbox').evaluateAll((all) => all.map((each) => each.ariaChecked));
-	const before = await states();
-	await pressUnderMessage(page, columns.locator('label'));
-	await expect.poll(states).not.toEqual(before);
+	const hidden = columns
+		.locator('label')
+		.filter({ has: page.getByRole('checkbox', { checked: false }) });
+	const picked = await pressUnderMessage(page, hidden);
+	await expect(columns.getByRole('checkbox', { name: picked, exact: true })).toBeChecked();
 	await expect(message(page)).toBeVisible();
 });
 
