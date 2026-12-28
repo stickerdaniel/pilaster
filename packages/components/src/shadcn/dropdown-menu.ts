@@ -1,6 +1,6 @@
 import * as Schema from 'effect/Schema';
 import { UiSchema } from 'effect/ui';
-import { Html } from 'effect/ui/html';
+import { Html, HtmlCommand } from 'effect/ui/html';
 import { Menu } from 'effect/ui/kit';
 import { Anchor, anchorLabel, Destination } from '../anchor.ts';
 import { Button } from './button.ts';
@@ -10,8 +10,11 @@ import { cn } from './utils.ts';
 const MenuMessage = UiSchema.TaggedEnum({
 	RequestedOpen: {},
 	RequestedClose: {},
-	Chose: { value: Schema.String }
+	Chose: { value: Schema.String },
+	ReturnedFocus: { value: Schema.String }
 });
+
+const Trigger = Html.ref('DropdownMenu.trigger', 'button');
 
 export const MENU_ITEM =
 	'flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm whitespace-nowrap outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground';
@@ -49,7 +52,13 @@ export const DropdownMenu = Html.component({
 	update: {
 		RequestedOpen: ($) => $.evolve({ open: true }),
 		RequestedClose: ($) => $.evolve({ open: false }),
-		Chose: ($, { value }) => $.emit(MenuEvents.Picked({ value }))
+		Chose: ($, { value }) =>
+			$.run(
+				HtmlCommand.focus(Trigger, () => MenuMessage.ReturnedFocus({ value }), {
+					preventScroll: true
+				})
+			),
+		ReturnedFocus: ($, { value }) => $.emit(MenuEvents.Picked({ value }))
 	},
 	view: (h, { open }) =>
 		Menu(h, {
@@ -79,7 +88,7 @@ export const DropdownMenu = Html.component({
 					Button(h, {
 						variant: h.props.variant,
 						size: h.props.size,
-						element: menu.trigger({ element: h.button })
+						element: menu.trigger({ element: h.button.ref(Trigger) })
 					})
 						.attr('aria-label', h.props.label)
 						.children(

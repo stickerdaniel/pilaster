@@ -124,9 +124,7 @@ for (const viewport of [
 			expect(stored?.record.equipment?.en).toContain('One two three ');
 			await button(page, 'Cancel').click();
 			await expect(form(page)).toHaveCount(0);
-			const opener =
-				viewport.width === 390 ? page.getByRole('heading', { level: 1 }) : button(page, 'Edit');
-			await expect(opener).toBeFocused();
+			await expect(button(page, viewport.width === 390 ? 'More actions' : 'Edit')).toBeFocused();
 		});
 
 		test('a wrong pair is told at both inputs, and one correction clears it', async ({
