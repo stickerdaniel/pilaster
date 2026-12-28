@@ -94,7 +94,12 @@ describe.each(['folder', 'S3'] as const)('a storage of the kind %s', (kind) => {
 		const allowed = await permit(sent(key, 'four'));
 		const elsewhere = allowed.url.includes(key)
 			? allowed.url.replace(key, other)
-			: allowed.url.replace(/.(?=\.[^.]*$)/, (sign) => (sign === 'A' ? 'B' : 'A'));
+			: allowed.url.replace(/(?<=Signature=)[^.]+/, (permit) =>
+					Buffer.from(Buffer.from(permit, 'base64url').toString().replace(key, other)).toString(
+						'base64url'
+					)
+				);
+		expect(elsewhere).not.toBe(allowed.url);
 		expect(await put(allowed, 'five!')).toBe(403);
 		expect(await put(allowed, '3 3')).toBe(403);
 		expect(await put(allowed, 'four', { 'content-type': 'text/html' })).toBe(403);
