@@ -47,6 +47,7 @@ export {
 	ChevronDownIcon,
 	ChevronLeftIcon,
 	ChevronRightIcon,
+	ChevronUpIcon,
 	ChevronsLeftIcon,
 	ChevronsRightIcon,
 	CircleAlertIcon,
@@ -59,6 +60,7 @@ export {
 	DoorOpenIcon,
 	DownloadIcon,
 	FileTextIcon,
+	GripVerticalIcon,
 	Icon,
 	ImageIcon,
 	ImagePlusIcon,
@@ -91,6 +93,14 @@ export { Progress } from './shadcn/progress.ts';
 export { Select, SelectContent } from './shadcn/select.ts';
 export { Sheet, SheetContent } from './shadcn/sheet.ts';
 export { Skeleton } from './shadcn/skeleton.ts';
+export {
+	SortableList,
+	SortableListContent,
+	SortableListHandle,
+	SortableListItem,
+	SortableListStatus,
+	SortableListSteps
+} from './shadcn/sortable-list.ts';
 export { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './shadcn/table.ts';
 export { Textarea } from './shadcn/textarea.ts';
 export { Tooltip, TooltipContent } from './shadcn/tooltip.ts';

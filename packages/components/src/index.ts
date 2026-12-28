@@ -22,6 +22,7 @@ export {
 	ChevronDownIcon,
 	ChevronLeftIcon,
 	ChevronRightIcon,
+	ChevronUpIcon,
 	ChevronsLeftIcon,
 	ChevronsRightIcon,
 	CircleAlertIcon,
@@ -29,6 +30,7 @@ export {
 	DoorOpenIcon,
 	DownloadIcon,
 	FileTextIcon,
+	GripVerticalIcon,
 	Icon,
 	ImageIcon,
 	ImagePlusIcon,
@@ -52,4 +54,12 @@ export {
 } from './shadcn/icon.ts';
 export { Input } from './shadcn/input.ts';
 export { Progress } from './shadcn/progress.ts';
+export {
+	SortableList,
+	SortableListContent,
+	SortableListHandle,
+	SortableListItem,
+	SortableListStatus,
+	SortableListSteps
+} from './shadcn/sortable-list.ts';
 export { cn } from './shadcn/utils.ts';
