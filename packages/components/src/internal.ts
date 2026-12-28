@@ -69,6 +69,7 @@ export {
 	ItalicIcon,
 	LayoutDashboardIcon,
 	LinkIcon,
+	ListChecksIcon,
 	ListFilterIcon,
 	ListIcon,
 	ListOrderedIcon,
@@ -95,6 +96,7 @@ export { Input } from './shadcn/input.ts';
 export { Kbd } from './shadcn/kbd.ts';
 export { MultiCombobox } from './shadcn/multi-combobox.ts';
 export { NativeSelect } from './shadcn/native-select.ts';
+export { Popover, PopoverContent } from './shadcn/popover.ts';
 export { PreviewCard, PreviewCardContent } from './shadcn/preview-card.ts';
 export { Progress } from './shadcn/progress.ts';
 export { Select, SelectContent } from './shadcn/select.ts';

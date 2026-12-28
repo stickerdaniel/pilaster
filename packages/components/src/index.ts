@@ -51,5 +51,6 @@ export {
 	type IconData
 } from './shadcn/icon.ts';
 export { Input } from './shadcn/input.ts';
+export { Popover, PopoverContent } from './shadcn/popover.ts';
 export { Progress } from './shadcn/progress.ts';
 export { cn } from './shadcn/utils.ts';

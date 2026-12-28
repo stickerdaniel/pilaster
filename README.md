@@ -56,7 +56,7 @@ A person in front of the screen gets this from `Products`:
 - A page for each product with its fields and its history.
 - An archive action with an undo, and a list of the archived products.
 
-The pictures here show a larger shop with orders, customers and coupons, made with the same parts.
+The pictures here show [`examples/sales`](examples/sales), a larger shop made with the same parts. It has orders, customers, products, coupons, a dashboard, a lens, and a "Ship order" action.
 
 <picture>
 	<source media="(prefers-color-scheme: dark)" srcset=".github/pictures/list-dark.png">
@@ -83,7 +83,7 @@ cd examples/shop && bun install
 node src/server.ts
 ```
 
-Start `bunx vite` in the same folder of a second terminal, open the address that it prints, and sign in as `ada@example.com` with the password `lovelace`. The shop keeps its products in memory, so the list starts empty.
+Start `bunx vite` in the same folder of a second terminal, open the address that it prints, and sign in as `ada@example.com` with the password `lovelace`. `examples/shop` keeps its products in memory, so the list starts empty. [`examples/sales`](examples/sales) runs the same way with the same account and starts with 402 orders in memory, so the lists start full.
 
 With version 0.1, you install `pilaster` with [Effect](https://effect.website) 4 and [Alchemy Domain](https://www.npmjs.com/package/@alchemy.run/domain):
 

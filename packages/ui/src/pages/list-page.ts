@@ -438,7 +438,9 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		const isRead = results.every((result) => AsyncResult.isSuccess(result) && !result.waiting);
 		return followed(selection, {
 			under: underOf(props),
-			ended: props.ended,
+			ended: props.ended.filter(
+				({ shown }) => shown === null || shown === (sideOf(listingIn(props).filters) ?? 'any')
+			),
 			page: isRead ? pageOfRows(props, queries) : undefined
 		});
 	};

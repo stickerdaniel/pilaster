@@ -142,6 +142,13 @@ export const LinkIcon: IconData = [
 	['path', { d: 'm13 18-1.5 1.5a5 5 0 01-8.415-3.51A5 5 0 014.5 12.5L6 11' }],
 	['path', { d: 'm9 15 6-6' }]
 ];
+export const ListChecksIcon: IconData = [
+	['path', { d: 'M13 5h8' }],
+	['path', { d: 'M13 12h8' }],
+	['path', { d: 'M13 19h8' }],
+	['path', { d: 'm3 17 2 2 4-4' }],
+	['path', { d: 'm3 7 2 2 4-4' }]
+];
 export const ListFilterIcon: IconData = [
 	['path', { d: 'M2 5h20' }],
 	['path', { d: 'M6 12h12' }],
