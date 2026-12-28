@@ -1,4 +1,36 @@
 export { AccountMenu } from './account-menu.ts';
+export {
+	daysAfter,
+	daysIn,
+	instantOf,
+	mondaysIn,
+	mondayOf,
+	stepFrom,
+	wallAt,
+	weekFrom,
+	type CalendarView
+} from './calendar/days.ts';
+export {
+	CalendarDot,
+	colorAt,
+	colorOf,
+	entryId,
+	EntryRef,
+	gridRef,
+	type CalendarEntry
+} from './calendar/entry.ts';
+export { barsIn, blocksOn, spotAfter, weekOfMonth, type Bar } from './calendar/layout.ts';
+export { linesIn, MonthGrid, WatchSize, type MonthWeek } from './calendar/month-grid.ts';
+export { TimeGrid, type CalendarColumn } from './calendar/time-grid.ts';
+export {
+	dayOn,
+	longDayOn,
+	monthOn,
+	periodText,
+	spokenDayOn,
+	weekdayOn,
+	wholeSpanText
+} from './calendar/times.ts';
 export { Anchor, anchorLabel, anchorNote, Destination } from './anchor.ts';
 export { ArchivedBadge } from './archived-badge.ts';
 export { ClippedText, RevealClippedText } from './clipped-text.ts';
@@ -7,6 +39,7 @@ export { Alert, AlertDescription, AlertTitle } from './shadcn/alert.ts';
 export { Avatar } from './shadcn/avatar.ts';
 export { Badge, BAR_COLORS, type BadgeVariant } from './shadcn/badge.ts';
 export { Button, buttonClass } from './shadcn/button.ts';
+export { Calendar } from './shadcn/calendar.ts';
 export { Checkbox, TickBox } from './shadcn/checkbox.ts';
 export { Autocomplete } from './shadcn/autocomplete.ts';
 export { Combobox } from './shadcn/combobox.ts';
@@ -43,7 +76,9 @@ export {
 	ArrowUpDownIcon,
 	ArrowUpIcon,
 	BoldIcon,
+	CalendarClockIcon,
 	CalendarDaysIcon,
+	CalendarRangeIcon,
 	CameraIcon,
 	CheckIcon,
 	ChevronDownIcon,
@@ -114,6 +149,8 @@ export {
 	SortableListSteps
 } from './shadcn/sortable-list.ts';
 export { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './shadcn/table.ts';
+export { Switch } from './shadcn/switch.ts';
+export { Tabs, TabsList, TabsTrigger } from './shadcn/tabs.ts';
 export { Textarea } from './shadcn/textarea.ts';
 export { Tooltip, TooltipContent } from './shadcn/tooltip.ts';
 export {

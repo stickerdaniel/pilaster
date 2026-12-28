@@ -28,6 +28,14 @@ export const ArrowUpDownIcon: IconData = [
 export const BoldIcon: IconData = [
 	['path', { d: 'M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8' }]
 ];
+export const CalendarClockIcon: IconData = [
+	['path', { d: 'M16 14v2.2l1.6 1' }],
+	['path', { d: 'M16 2v4' }],
+	['path', { d: 'M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5' }],
+	['path', { d: 'M3 10h5' }],
+	['path', { d: 'M8 2v4' }],
+	['circle', { cx: '16', cy: '16', r: '6' }]
+];
 export const CalendarDaysIcon: IconData = [
 	['path', { d: 'M8 2v3' }],
 	['path', { d: 'M16 2v3' }],
@@ -39,6 +47,16 @@ export const CalendarDaysIcon: IconData = [
 	['path', { d: 'M8 17h.01' }],
 	['path', { d: 'M12 17h.01' }],
 	['path', { d: 'M16 17h.01' }]
+];
+export const CalendarRangeIcon: IconData = [
+	['path', { d: 'M8 2v3' }],
+	['path', { d: 'M16 2v3' }],
+	['rect', { x: '3', y: '3', width: '18', height: '18', rx: '2' }],
+	['path', { d: 'M3 9h18' }],
+	['path', { d: 'M17 13h-6' }],
+	['path', { d: 'M13 17H7' }],
+	['path', { d: 'M7 13h.01' }],
+	['path', { d: 'M17 17h.01' }]
 ];
 export const CameraIcon: IconData = [
 	[
