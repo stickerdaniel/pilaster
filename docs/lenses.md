@@ -210,6 +210,8 @@ The queries take the words `search`, `filters`, `sort`, `take` and `after`, and 
 
 Nobody but your query decides which rows a person gets and what stands in them. `sees` and `access` of the aggregate hold for the page of the record and for the menu of a row, and your rows pass them by. Leave a row out that the person may not see, and leave out a field that they may not see. The count and the last page need the same limit as the rows.
 
+Apply each filter in all three queries, also when you leave its field out of the row. The panel shows the filter as set and cannot tell that a query ignores it.
+
 `Admin.LensPage` needs the `id` of a row and takes each other field as optional. The `id` of each row is unique in the list. A field that is left out is an empty cell.
 
 This query gives the note of a request to the person who wrote it, and to nobody else. This is `requests.ts`:
