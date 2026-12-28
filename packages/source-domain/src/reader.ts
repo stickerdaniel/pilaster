@@ -22,7 +22,8 @@ import {
 	textsOf,
 	wordsOf,
 	type AnyResource,
-	type Contains
+	type Contains,
+	type Counted
 } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
 import { historyOf, type Past } from './history.ts';
@@ -57,6 +58,7 @@ import {
 	type Selection,
 	type Table
 } from './store.ts';
+import { trendOf } from './steps.ts';
 import { tallyOf } from './tally.ts';
 
 declare const asks: unique symbol;
@@ -437,18 +439,43 @@ export const readerOf = <N extends string>(
 
 		const tally = Effect.fn(function* (
 			asker: Person,
-			{ by, ...filtered }: Filtered & { readonly by: string | null }
+			{
+				by,
+				sum,
+				average,
+				trend: asked,
+				...filtered
+			}: Filtered & Pick<Counted<AnyResource>, 'by' | 'sum' | 'average' | 'trend'>
 		) {
-			if (by !== null && mayHide(resource, asker)(by)) return yield* new FieldUnseen({ field: by });
+			const hidden = [by, sum, average, asked?.by].find(
+				(field) => field && mayHide(resource, asker)(field)
+			);
+			if (hidden) return yield* new FieldUnseen({ field: hidden });
+			const { filters } = filtered;
+			const trend =
+				asked && trendOf(asked, filters[asked.by] ?? [], yield* Clock.currentTimeMillis);
 			const selection = yield* select(asker, filtered);
 			const [period, ...others] = Object.values(filtered.filters)
 				.flatMap((values) => values ?? [])
 				.filter(isPeriod);
-			const before =
-				period && others.length === 0
-					? yield* select(asker, filtered, undefined, lengthOf(period))
-					: null;
-			const { parts, ...counted } = yield* tallyOf<AnyRecord>(own, { selection, before, by });
+			const earlier = (): ReturnType<typeof select> | undefined => {
+				if (!trend)
+					return period && others.length === 0
+						? select(asker, filtered, undefined, lengthOf(period))
+						: undefined;
+				const { by, before } = trend;
+				return before
+					? select(asker, { ...filtered, filters: { ...filters, [by]: [before] } })
+					: undefined;
+			};
+			const { parts, ...counted } = yield* tallyOf<AnyRecord>(own, {
+				selection,
+				before: yield* earlier() ?? Effect.succeed(null),
+				by,
+				sum,
+				average,
+				trend
+			});
 			const ids = parts.map(({ value }) => String(value));
 			const names = yield* namesIn(asker, by ?? '', ids);
 			return {

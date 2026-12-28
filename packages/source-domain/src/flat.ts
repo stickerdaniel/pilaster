@@ -26,7 +26,7 @@ import {
 	type TextsOf
 } from '#repo/core/internal';
 
-const KEPT = {
+export const KEPT = {
 	revision: Schema.Int,
 	archived: Schema.Boolean.annotate({ admin: { as: 'archived' } })
 };

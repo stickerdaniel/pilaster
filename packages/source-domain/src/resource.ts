@@ -292,7 +292,10 @@ export const resourceWith =
 				after
 			}),
 			total: filteredOf,
-			tally: ({ by, ...counted }: Counted<AnyResource>) => ({ ...filteredOf(counted), by }),
+			tally: ({ search, filters, ...measured }: Counted<AnyResource>) => ({
+				...filteredOf({ search, filters }),
+				...measured
+			}),
 			lastPage: listingOf,
 			record: (id: string) => ({ id }),
 			row: (entry: object) => entry,

@@ -47,13 +47,27 @@ export interface Write<Row> {
 	readonly seq: number;
 }
 
-export interface Group {
-	readonly value: Cell;
+export interface Amount {
 	readonly count: number;
+	readonly held: number;
+	readonly sum: number;
 }
 
-export interface Tallied {
-	readonly count: number;
+export interface Group extends Amount {
+	readonly value: Cell;
+}
+
+export interface Measure {
+	readonly field: string;
+	readonly as: 'sum' | 'average';
+}
+
+export interface Steps {
+	readonly by: string;
+	readonly starts: readonly number[];
+}
+
+export interface Tallied extends Amount {
 	readonly parts: readonly Group[];
 }
 
@@ -81,8 +95,14 @@ export interface Table<Row> {
 	readonly tally: (
 		selection: Selection<Row>,
 		by: keyof Row & string,
-		most: number
+		most: number,
+		measure?: Measure
 	) => Effect.Effect<Tallied>;
+	readonly amounts: (
+		selection: Selection<Row>,
+		field?: string,
+		steps?: Steps
+	) => Effect.Effect<readonly Amount[]>;
 	readonly words: (
 		selection: Selection<Row>,
 		field: keyof Row & string
@@ -149,8 +169,41 @@ export const sortKindOf = (fields: Fields, by: string) =>
 
 const byId = (a: AnyRow, b: AnyRow) => (a.id < b.id ? -1 : 1);
 
-const bySize = (a: Group, b: Group) => {
-	if (a.count !== b.count) return b.count - a.count;
+export const NOTHING: Amount = { count: 0, held: 0, sum: 0 };
+
+export const amountIn = ({ count, held, sum }: Amount, measure?: Measure) => {
+	if (!measure) return count;
+	if (measure.as === 'sum') return sum;
+	return held === 0 ? null : sum / held;
+};
+
+const EXACT_DIGITS = 15;
+
+export const exact = (sum: number) => Number(sum.toPrecision(EXACT_DIGITS));
+
+const sumOf = (values: readonly number[]) => {
+	let [sum, lost] = [0, 0];
+	for (const value of values) {
+		const next = sum + value;
+		lost += Math.abs(sum) >= Math.abs(value) ? sum - next + value : value - next + sum;
+		sum = next;
+	}
+	return exact(sum + lost);
+};
+
+const amountOf = (rows: readonly AnyRow[], field: string | undefined): Amount => {
+	const values = rows.flatMap((row) => {
+		const value = field === undefined ? null : cellOf(row, field);
+		return typeof value === 'number' ? [value] : [];
+	});
+	return { count: rows.length, held: values.length, sum: sumOf(values) };
+};
+
+const sizeOf = (group: Group, measure?: Measure) => amountIn(group, measure) ?? -Infinity;
+
+export const bySize = (measure?: Measure) => (a: Group, b: Group) => {
+	const [first, second] = [sizeOf(a, measure), sizeOf(b, measure)];
+	if (first !== second) return second - first;
 	if (a.value === null || b.value === null) return a.value === null ? 1 : -1;
 	return a.value < b.value ? -1 : 1;
 };
@@ -187,14 +240,28 @@ const memoryTable = <Row extends AnyRow>({ fields }: RecordSchema): Table<Row> =
 		lastCursor: (selection, order, take) =>
 			Effect.sync(() => pages(selection, order).lastCursor(take)),
 		count: (selection) => Effect.sync(() => rowsIn(selection).length),
-		tally: (selection, by, most) =>
+		tally: (selection, by, most, measure) =>
 			Effect.sync(() => {
 				const rows = rowsIn(selection);
 				const parts = Array.from(
 					Map.groupBy(rows, (row) => cellOf(row, by)),
-					([value, { length }]) => ({ value, count: length })
+					([value, among]) => ({ value, ...amountOf(among, measure?.field) })
 				);
-				return { count: rows.length, parts: parts.sort(bySize).slice(0, most) };
+				return {
+					...amountOf(rows, measure?.field),
+					parts: parts.sort(bySize(measure)).slice(0, most)
+				};
+			}),
+		amounts: (selection, field, steps) =>
+			Effect.sync(() => {
+				const rows = rowsIn(selection);
+				if (!steps) return [amountOf(rows, field)];
+				const { by, starts } = steps;
+				const inStep = Map.groupBy(rows, (row) => {
+					const at = Number(cellOf(row, by));
+					return starts.findLastIndex((start) => start <= at);
+				});
+				return starts.map((_, step) => amountOf(inStep.get(step) ?? [], field));
 			}),
 		words: (selection, field) =>
 			Effect.sync(() => [...new Set(rowsIn(selection).flatMap((row) => wordsIn(row, field)))]),

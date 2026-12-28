@@ -22,15 +22,21 @@ import { openRuns } from './postgres-runs.ts';
 import { ordered, plain, restored, storable, typeOf, filtersOn } from './postgres-where.ts';
 import type { RunRows } from './run-rows.ts';
 import {
+	bySize,
+	exact,
 	kindIn,
+	NOTHING,
 	RecordStore,
 	searchedIn,
 	sortedIn,
 	sortKindOf,
 	termsIn,
+	type Amount,
 	type Group,
+	type Measure,
 	type Order,
 	type Selection,
+	type Steps,
 	type Table,
 	type TableShape,
 	type Tallied,
@@ -259,17 +265,60 @@ const openTable = Effect.fnUntraced(function* (
 			([found]) => found?.count ?? 0
 		);
 
-	const tally = (selection: Selection<AnyRow>, by: string, most: number) =>
-		Effect.map(
-			sql<Group & { readonly total: number }>`
-				SELECT ${named(`value.${by}`)} AS "value", count(*)::int AS "count",
-					(sum(count(*)) OVER ())::int AS "total"
-				FROM ${table} WHERE ${chosen(selection)} GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT ${most}`,
-			(found): Tallied => ({
-				count: found[0]?.total ?? 0,
-				parts: found.map(({ value, count }) => ({ value, count }))
-			})
+	const amountsOf = (field: string | undefined) => {
+		if (field === undefined) return sql`count(*)::int AS "count", 0 AS "held", 0 AS "sum"`;
+		const at = named(`value.${field}`);
+		return sql`count(*)::int AS "count", count(${at})::int AS "held",
+			COALESCE(sum(${at}::numeric), 0)::float8 AS "sum"`;
+	};
+	const exactly = <A extends Amount>(amount: A): A => ({ ...amount, sum: exact(amount.sum) });
+
+	const tally = (selection: Selection<AnyRow>, by: string, most: number, measure?: Measure) => {
+		const size = sql.literal(
+			{ count: '"count"', sum: '"sum"', average: '"sum" / NULLIF("held", 0)' }[
+				measure?.as ?? 'count'
+			]
 		);
+		return Effect.map(
+			sql<Group & { readonly counts: number; readonly holds: number; readonly sums: number }>`
+				SELECT *, (sum("count") OVER ())::int AS "counts", (sum("held") OVER ())::int AS "holds",
+					(sum("sum"::numeric) OVER ())::float8 AS "sums"
+				FROM (
+					SELECT ${named(`value.${by}`)} AS "value", ${amountsOf(measure?.field)}
+					FROM ${table} WHERE ${chosen(selection)} GROUP BY 1
+				) AS part ORDER BY ${size} DESC NULLS LAST, "value" LIMIT ${most}`,
+			(found): Tallied => {
+				const [{ counts, holds, sums } = { counts: 0, holds: 0, sums: 0 }] = found;
+				const parts = found.map(({ value, count, held, sum }) =>
+					exactly({ value, count, held, sum })
+				);
+				return {
+					...exactly({ count: counts, held: holds, sum: sums }),
+					parts: parts.sort(bySize(measure))
+				};
+			}
+		);
+	};
+
+	const amounts = (selection: Selection<AnyRow>, field?: string, steps?: Steps) => {
+		if (!steps)
+			return Effect.map(
+				sql<Amount>`SELECT ${amountsOf(field)} FROM ${table} WHERE ${chosen(selection)}`,
+				(found): readonly Amount[] => found.map(exactly)
+			);
+		const { by, starts } = steps;
+		return Effect.map(
+			sql<Amount & { readonly step: number }>`
+				SELECT width_bucket(${named(`value.${by}`)}, ${starts}::float8[]) AS "step", ${amountsOf(field)}
+				FROM ${table} WHERE ${chosen(selection)} GROUP BY 1`,
+			(found) => {
+				const inStep = new Map(
+					found.map(({ step, ...amount }) => [step - 1, exactly(amount)] as const)
+				);
+				return starts.map((_, step) => inStep.get(step) ?? NOTHING);
+			}
+		);
+	};
 
 	const words = (selection: Selection<AnyRow>, field: string) => {
 		const at = named(`value.${field}`);
@@ -342,6 +391,7 @@ const openTable = Effect.fnUntraced(function* (
 		}),
 		count,
 		tally,
+		amounts,
 		words,
 		all: (selection: Selection<AnyRow>) =>
 			rowsOf(
@@ -399,6 +449,7 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 							lastCursor: (...asked) => use((table) => table.lastCursor(...asked)),
 							count: (selection) => use((table) => table.count(selection)),
 							tally: (...asked) => use((table) => table.tally(...asked)),
+							amounts: (...asked) => use((table) => table.amounts(...asked)),
 							words: (...asked) => use((table) => table.words(...asked)),
 							all: (selection) => use((table) => table.all(selection))
 						};

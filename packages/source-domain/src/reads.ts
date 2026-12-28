@@ -8,7 +8,10 @@ import {
 	filterOf,
 	HistoryEntry,
 	PageSize,
-	Tally,
+	narrowingOf,
+	TallyWithFigure,
+	TimeZone,
+	type Trend,
 	type AnyAction,
 	type AnyResource,
 	type AvailableAlone,
@@ -23,7 +26,7 @@ import {
 	type RightsOf,
 	type RowsPage
 } from '#repo/core/internal';
-import { kindOf, partOf } from './flat.ts';
+import { KEPT, kindOf, partOf } from './flat.ts';
 import { CursorRefused } from './paging.ts';
 import { FieldUnseen, RecordHidden } from './refusals.ts';
 import { onlyThese, StrictQuery } from './strict.ts';
@@ -102,6 +105,21 @@ export const filteredBy = <R extends AnyResource>({ origin, shape }: Listed) => 
 	};
 };
 
+const figuresOf = (numbers: readonly string[], times: readonly string[]) => {
+	const measured = Schema.optionalKey(Schema.Literals(numbers));
+	const by = Schema.Literals(times);
+	return {
+		...(numbers.length > 0 && { sum: measured, average: measured }),
+		...(times.length > 0 && {
+			trend: Schema.optionalKey(Schema.Struct({ by, zone: TimeZone }))
+		})
+	} as unknown as {
+		readonly sum: Schema.optionalKey<Schema.String>;
+		readonly average: Schema.optionalKey<Schema.String>;
+		readonly trend: Schema.optionalKey<typeof Trend>;
+	};
+};
+
 export const queriesOf = <
 	R extends AnyResource,
 	const N extends string,
@@ -134,6 +152,12 @@ export const queriesOf = <
 		const kind = held && kindOf(held);
 		return kind && kind !== 'number';
 	});
+	const isTime = (field: string) => narrowingOf(schema.fields[field] ?? Schema.Never) === 'time';
+	const numbers = Object.keys(schema.fields).filter((field) => {
+		const held = schema.fields[field];
+		return held && kindOf(held) === 'number' && !isTime(field) && !(field in KEPT);
+	});
+	const times = asked.filter(isTime);
 	const filters = filteredBy<R>(listed);
 	const sorted = {
 		...filters,
@@ -196,9 +220,10 @@ export const queriesOf = <
 					middleware: forList,
 					input: {
 						...filters,
-						by: Schema.NullOr(Schema.Literals(plain)) as unknown as Schema.Codec<Counted<R>['by']>
+						by: Schema.NullOr(Schema.Literals(plain)) as unknown as Schema.Codec<Counted<R>['by']>,
+						...figuresOf(numbers, times)
 					},
-					success: Tally,
+					success: TallyWithFigure,
 					rejects: [FieldUnseen] as const
 				},
 				listWaits
