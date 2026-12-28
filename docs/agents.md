@@ -53,6 +53,7 @@ For an aggregate `Product` with a resource, these calls exist:
 | `ProductDetails`                                                     | one product with its history                                                                                   |
 | `ProductChoices`                                                     | the records that a field can point at, or tags in use                                                          |
 | `CreateProduct`, `UpdateProduct`, `ArchiveProduct`, `RestoreProduct` | the same commands as in the admin, with the same rules                                                         |
+| `RequestProductFile`, `ProductUpload`, `ProductFile`                 | announce a [file](files.md#put-a-file-on-a-record), get the address to send it, and open one                   |
 | `DeleteProduct`                                                      | deletes an archived product for good, where the aggregate has [`deletes`](storage.md#delete-a-record-for-good) |
 
 An [action on many records](actions.md#run-it-on-many-records) adds its own call with the ending `OnMany`. Expose `PilasterRunAnswer` and `PilasterCancelRun` with it, so the agent can read how the run stands and stop it.

@@ -2,7 +2,153 @@
 
 Files stay in a storage of your own: a bucket that speaks S3, or a folder while you develop. The browser sends a file straight to the storage, and your server signs the address for it. The bytes stay out of your server, the events and the database.
 
-Version 0.1 has the storage and no input for a file in a form yet. You ask the storage in code of your own.
+A field takes one file. A script or an agent puts it there, and the file stays as long as the record names it. The form of version 0.1 has no input for a file yet: it leaves the field out and keeps the file that is there.
+
+## A field for a file
+
+`Admin.Attachment` is a field for one file. `accept` lists the types it takes, such as `application/pdf` or `image/*`, and `most` is the largest size, up to 5 GB. Without `accept` it takes every type.
+
+```ts tools.ts
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const Picture = Schema.Struct({
+	id: Schema.String,
+	about: Schema.String,
+	file: Schema.NullOr(Admin.Attachment({ accept: ['image/*'], most: '5 MB' }))
+});
+
+export const Tool = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	manual: Schema.NullOr(Admin.Attachment({ accept: ['application/pdf'], most: '20 MB' })),
+	pictures: Admin.Parts(Picture, { title: 'about' })
+});
+
+export class ToolRecord extends Records.Aggregate('Tool', { schema: Tool, right: SignedIn }) {}
+
+export class Tools extends Records.Resource('Tools', {
+	from: ToolRecord,
+	right: SignedIn,
+	title: 'name',
+	search: ['name', 'manual']
+}) {}
+```
+
+- Write `Schema.NullOr` around the field, because the form makes each record without a file.
+- For several files, give the record [parts](fields.md#parts-of-a-record) with one file each.
+- A part holds a file as a field of its own. A file inside another struct is refused.
+- The value is `{ key, name, type, size }`. A list, a page and the history show the name. A search and a filter find it by the name.
+- A field with a file is no title of a resource, and nobody sorts by it.
+- [`access`](rights.md) holds for the file, too. A person who may not read the field gets neither the name nor the key nor an address.
+- The aggregate comes from `Records.Aggregate`. `Records.ByHand` refuses a schema with a file.
+
+The server of this resource needs a storage, and TypeScript names `FileStore` until you provide one. Give it a [bucket](#a-bucket) or a [folder](#a-folder), with `Layer.provide(FilesLive)` beside the layer of `RecordStore`.
+
+`Records.all` also returns a policy with the ending `Files`. It removes files that nobody names. Keep it in the model, or the server stops at the start.
+
+## Put a file on a record
+
+Three calls put a file there. A script makes them with the client of your Api, an agent over [MCP](agents.md) with the same names:
+
+1. `RequestToolFile` announces the file with its field, type and size, and answers with a key. The server refuses a wrong type and a size over the limit here.
+2. `ToolUpload` answers with the address for this key, and the headers. Send the file there with `PUT` within 5 minutes.
+3. `CreateTool` or `UpdateTool` saves the key, the name, the type and the size in the field.
+
+```ts attach.ts
+import * as Domain from '@alchemy.run/domain';
+import * as Effect from 'effect/Effect';
+import { Records } from './records.ts';
+import { Tools } from './tools.ts';
+
+class Shed extends Domain.Model('Shed', Records.all(Tools)) {}
+export class ShedApi extends Domain.Api('ShedApi', { model: Shed }) {}
+
+interface Target {
+	readonly id: string;
+	readonly revision: number;
+}
+
+export const attachManual = Effect.fn('attachManual')(function* (
+	{ id, revision }: Target,
+	name: string,
+	body: Uint8Array<ArrayBuffer>
+) {
+	const client = yield* ShedApi.client;
+	const about = { type: 'application/pdf', size: body.length };
+	const { reply } = yield* client.RequestToolFile({ id, field: 'manual', ...about });
+	const { address, headers } = yield* client.ToolUpload({ id, key: reply.key });
+	const sent = yield* Effect.promise(() => fetch(address, { method: 'PUT', headers, body }));
+	if (!sent.ok) return yield* Effect.die(`The storage answered ${sent.status}`);
+	const manual = { key: reply.key, name, ...about };
+	return yield* client.UpdateTool({ id, revision, changes: { manual } });
+});
+```
+
+- A new record works the same way. Choose its id first, announce the file with it, and take the id for `CreateTool`.
+- A file in a part has the field `pictures.file`.
+- Only the person who announced the file gets its address, for 2 minutes. An upload that failed needs a new key.
+- The save takes a key that somebody announced for this record and this field, with the same type and size. Every other key is refused with `FileRefused`.
+- The save believes that the file arrived, so look at the answer of the storage first.
+- With `layerFolder`, the address is a path of your server, such as `/api/files?Signature=…`. A script puts the origin in front of it.
+
+`ToolFile` opens a file: it takes the id of the record and the key, and answers with the name, the type, the size and an address for 15 to 30 minutes. Whoever has the address can open the file until then. Lists, pages and tools answer without an address.
+
+## What happens to a file that nobody names
+
+A file stays as long as a record names it. This also holds for an archived record and after a release that renamed the field.
+
+| File                                                          | When the server removes it                       |
+| ------------------------------------------------------------- | ------------------------------------------------ |
+| announced and never saved, also for a record that nobody made | about 25 hours after the announcement            |
+| replaced, removed, or in a part that somebody removed         | about 25 hours after that save                   |
+| of a record that was deleted for good                         | with the values, before the deletion counts done |
+
+Within the first 24 hours a save can name the file again, so two people who change one record at once keep it. When the storage is down, the server tries again until the file is gone, at least once an hour, and the log says which record it is.
+
+[Deleting a record for good](storage.md#delete-a-record-for-good) removes its whole folder: files that nobody saved, files of an import, and files under a field that the schema no longer has. An address that somebody got before the deletion may still take a file. So the server empties the folder once more, 70 minutes after the last announcement, and the page says "still being removed" until then. The clocks of your servers may differ by 3 minutes.
+
+- The history keeps the name of a removed file until the record is deleted for good.
+- After a release without any file field, nobody removes the files that are left. Empty their folders with `removeFolder`.
+- A release without the field `manual` leaves its files there until the record is deleted for good.
+- Nobody counts how many files one person announces. Each one is gone after a day.
+
+## A command of your own
+
+A command of your own that takes a file needs `FileRefused` in its `rejects`, and the server says so at its start. The key goes through the same check as in a generated save.
+
+```ts hand.ts
+import * as Domain from '@alchemy.run/domain';
+import * as Schema from 'effect/Schema';
+import { FileRefused, RecordMissing, snapshotOf } from 'pilaster/domain';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+import { Tool } from './tools.ts';
+
+class ToolChecked extends Domain.Event('ToolChecked', snapshotOf(Tool)) {}
+
+class CheckTool extends Domain.Command('CheckTool', {
+	middleware: [SignedIn],
+	input: { id: Schema.String, manual: Tool.fields.manual },
+	events: [ToolChecked],
+	rejects: [RecordMissing, FileRefused]
+}) {}
+
+export class ToolRecord extends Records.Aggregate('Tool', {
+	schema: Tool,
+	right: SignedIn,
+	commands: [CheckTool],
+	decide: { CheckTool: (_, { manual }) => ({ manual }) }
+}) {}
+```
+
+A form cannot send a file yet, so call such a command from a script or an agent.
+
+## An import
+
+A script that imports events puts each file in the folder of its record first, `${folderOf('Tool', id)}/${crypto.randomUUID()}`, and then names the key in the record. `folderOf` comes from `pilaster/domain/files`, and its first word is the name of the aggregate. A file in another folder never opens, and nobody removes it.
 
 ## A bucket
 
@@ -132,9 +278,9 @@ HttpRouter.serve(Layer.mergeAll(OpenSession, folderRoute)).pipe(
 
 Node ends each upload after 5 minutes by itself. `requestTimeout: 0` gives a slow one up to an hour, and then `layerFolder` answers 408. Vite keeps its own 5 minutes while you develop.
 
-## Put a file there and open it
+## The storage in code of your own
 
-`FileStore` has five functions. Each one can fail with `FileStoreFailed`, such as when the storage is down. A wrong key, type or size is a mistake in your code and stops the effect with a defect. Check the right of the person before you ask for an address, because everybody who has the address can use it.
+The field needs none of this. For files outside of a record, `FileStore` has five functions. Each one can fail with `FileStoreFailed`, such as when the storage is down. A wrong key, type or size is a mistake in your code and stops the effect with a defect. Check the right of the person before you ask for an address, because everybody who has the address can use it.
 
 ```ts manual.ts
 import * as Effect from 'effect/Effect';

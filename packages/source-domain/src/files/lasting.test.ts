@@ -105,6 +105,30 @@ test.concurrent(
 );
 
 test.concurrent(
+	'the table finds a record by the name of its file, and by neither its type nor its key',
+	() =>
+		run(({ kept, serve }) =>
+			Effect.gen(function* () {
+				const { ada } = yield* serve();
+				const manual = yield* kept(ada, 'drill', 'manual', 'Bohrer.pdf');
+				yield* ada.CreateTool({ id: 'saw', ...EMPTY });
+				const { commits: atLeast } = yield* ada.CreateTool({ id: 'drill', ...EMPTY, manual });
+				const found = (asked: object) =>
+					Effect.map(ada.ToolPage({ ...LISTING, ...asked }, { atLeast }), ({ entries }) =>
+						entries.map(({ record }) => [record.id, record.manual])
+					);
+				const drill = [['drill', manual]];
+				expect(yield* found({ search: 'bohr' })).toEqual(drill);
+				expect(yield* found({ filters: { manual: [{ contains: 'bohr' }] } })).toEqual(drill);
+				expect(yield* found({ filters: { manual: [null] } })).toEqual([['saw', null]]);
+				expect(yield* found({ search: 'application/pdf' })).toEqual([]);
+				expect(yield* found({ search: manual.key })).toEqual([]);
+			})
+		),
+	LONG
+);
+
+test.concurrent(
 	'a file that nobody saved goes although the server ended in between',
 	() =>
 		run(({ files, gone, kept, later, serve }) =>
