@@ -2,6 +2,7 @@ import * as Schema from 'effect/Schema';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Button, Dialog, DialogContent, Icon, Kbd, XIcon } from '#repo/components/internal';
+import { FILTER_KEY } from '../filters/filter-bar.ts';
 import { modKey } from './search-keys.ts';
 
 const KeysMessage = UiSchema.TaggedEnum({ RequestedClose: {}, SettledClosed: {} });
@@ -27,7 +28,13 @@ const groupsFor = (mod: string) =>
 				['Close the search', ['Esc']]
 			]
 		],
-		['In a list', [['Change the value in a cell', ['F2']]]],
+		[
+			'In a list',
+			[
+				['Open the filters', [FILTER_KEY]],
+				['Change the value in a cell', ['F2']]
+			]
+		],
 		['In a form', [['Save and keep editing', [mod, 'S']]]]
 	] as const;
 

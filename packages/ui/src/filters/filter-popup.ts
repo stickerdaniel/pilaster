@@ -1,7 +1,6 @@
 import * as Schema from 'effect/Schema';
 import { Command, UiSchema, type View } from 'effect/ui';
 import { Html, HtmlSubscription } from 'effect/ui/html';
-import { Popover } from 'effect/ui/kit';
 import {
 	Button,
 	cn,
@@ -9,6 +8,8 @@ import {
 	DrawerContent,
 	DrawerHandle,
 	Icon,
+	Popover,
+	PopoverContent,
 	XIcon
 } from '#repo/components/internal';
 import { countriesIn, filterValueOf, narrowingIn } from '#repo/core/internal';
@@ -263,21 +264,14 @@ export const filterPopupOf = (kit: Kit) => {
 						props: { ...props, anchor: from, align: 'start', sideOffset: 4 },
 						onEmit,
 						view: (popover) =>
-							popover.portal(h.div)?.children(
-								popover.positioner(h.div).children(
-									popover
-										.popup(
-											h.div.class(
-												cn(
-													'flex max-h-(--available-height) flex-col overflow-hidden rounded-md bg-popover text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden transition-opacity duration-100 data-ending-style:opacity-0 data-starting-style:opacity-0',
-													narrowing === 'day' || narrowing === 'time' ? 'w-110' : 'w-64'
-												)
-											)
-										)
-										.attr('aria-label', title)
-										.children(body())
+							PopoverContent(h, popover, {
+								class: cn(
+									'overflow-hidden',
+									narrowing === 'day' || narrowing === 'time' ? 'w-110' : 'w-64'
 								)
-							) ?? h.el('template')
+							})
+								.attr('aria-label', title)
+								.children(body())
 					});
 		}
 	});

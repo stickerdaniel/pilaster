@@ -96,6 +96,41 @@ test('the keyboard sets a text, days and a number, and Enter leads back to the c
 	await expect(page.getByRole('button', { name: /^Due on: from/ })).toBeFocused();
 });
 
+test('a slash leads from a filter to the search of the list, and a list from the search has the filters of its address', async ({
+	page,
+	start
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	const { settled } = await open(page, await start(few), {
+		path: '/bookings?status=requested&end=past'
+	});
+	await settled();
+	const removals = page.getByRole('button', { name: /^Remove the filter/ });
+	await expect(removals).toHaveCount(2);
+	await button(page, 'Status: Requested').focus();
+	await page.keyboard.press('/');
+	await expect(page.getByRole('searchbox', { name: 'Search bookings' })).toBeFocused();
+
+	const goTo = async (title: string) => {
+		await page.keyboard.press('ControlOrMeta+k');
+		await expect(page.getByRole('combobox', { name: 'Search', exact: true })).toBeFocused();
+		await page.keyboard.type(title);
+		await expect(page.locator('[role=option][data-highlighted]')).toContainText(title);
+		await page.keyboard.press('Enter');
+	};
+	await goTo('Bookings');
+	await expect(page).toHaveURL(/\/bookings$/);
+	await expect(removals).toHaveCount(0);
+	await page.goBack();
+	await expect(removals).toHaveCount(2);
+	await button(page, 'Status: Requested').click();
+	await expect(editor(page, 'Status')).toBeVisible();
+	await goTo('Repairs');
+	await expect(page).toHaveURL(/\/repairs$/);
+	await expect(editor(page, 'Status')).toBeHidden();
+	await expect(removals).toHaveCount(0);
+});
+
 test('two presses in the calendar choose the days from the first to the second', async ({
 	page,
 	start
