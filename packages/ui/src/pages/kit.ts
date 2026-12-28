@@ -85,6 +85,8 @@ interface Offer {
 	readonly reason: string | undefined;
 }
 
+const MOST_AT_ONCE = 100;
+
 const standsLast = ({ removes, archives, restores }: AnyAction) => removes || archives || restores;
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -339,8 +341,8 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			const isShown = (value: unknown) => Array.isArray(archived) && archived.includes(value);
 			return manyFor(person).filter(({ when }) => when['archived']?.some(isShown) ?? true);
 		},
-		runsAtOnce: (action: AnyAction) =>
-			action.restores && action.text === undefined && Object.keys(inputs(action)).length === 0,
+		runsAtOnce: (action: AnyAction, many: Many | null) =>
+			!action.ask && (many?.count ?? 1) <= MOST_AT_ONCE,
 		mayCreate: (person: string) => create !== undefined && holds(person)(create.right),
 		mayActAlone: (person: string) => alone.some(({ right }) => holds(person)(right)),
 		mayAct: (person: string) =>

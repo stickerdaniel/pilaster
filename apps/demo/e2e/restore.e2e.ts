@@ -17,7 +17,7 @@ for (const width of [1440, 390]) {
 		await open(page, await start(few), { path: `/repairs/${target.id}` });
 		await tabTo(button(page, 'Restore'));
 		await page.keyboard.press('Enter');
-		await expect(page.getByText(`${target.title} restored`)).toBeVisible();
+		await expect(page.getByText(`${target.title} is restored`)).toBeVisible();
 		await expect(button(page, 'Restore')).toHaveCount(0);
 		await expect(dialog(page)).toHaveCount(0);
 		await expect(heading(page)).toBeFocused();

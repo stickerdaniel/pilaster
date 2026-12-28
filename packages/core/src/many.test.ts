@@ -44,6 +44,27 @@ test('the title of an action on many names the number and the records', () => {
 	expect(Admin.titleOfMany(Print, Items.noun, 46)).toBe('Print 46 labels');
 });
 
+test('an action that needs a question of its own cannot leave the question out', () => {
+	const quiet = (options: object) =>
+		Admin.Action('Reserve', {
+			...reserve,
+			given: { id: 'id', key: Admin.NewId },
+			title: 'Reserve',
+			ask: false,
+			...options
+		} as never);
+	expect(quiet({}).ask).toBe(false);
+	expect(quiet({ ask: undefined }).ask).toBe(true);
+	const mistakes = [
+		[{ given: { id: 'id' } }, 'key'],
+		[{ danger: true }, 'danger'],
+		[{ text: () => 'Sure?' }, 'text'],
+		[{ answer: () => ({ values: {} }) }, 'answer']
+	] as const;
+	for (const [options, name] of mistakes)
+		expect(() => quiet(options)).toThrow(`Reserve has ask: false, and ${name} needs a question`);
+});
+
 test('an action that cannot run on many records is refused where it is declared', () => {
 	expect(() => Admin.Action('Reserve', { ...reserve, given: {}, title: '', many: true })).toThrow(
 		'Reserve runs on many records, so name the schema of these records with on'

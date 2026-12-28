@@ -200,6 +200,17 @@ interface ActionOptions<
 	};
 }
 
+type Asking<C extends Command, G> =
+	| { readonly ask?: true }
+	| ([AskedName<C, G>] extends [never]
+			? {
+					readonly ask: false;
+					readonly danger?: false;
+					readonly text?: never;
+					readonly answer?: never;
+				}
+			: never);
+
 export interface AnyAction {
 	readonly kind: 'Action';
 	readonly actionName: string;
@@ -209,6 +220,7 @@ export interface AnyAction {
 	readonly submit: string | undefined;
 	readonly dismiss: string;
 	readonly danger: boolean;
+	readonly ask: boolean;
 	readonly on: RecordSchema | undefined;
 	readonly many: boolean;
 	readonly titleOfMany: ((count: number) => string) | undefined;
@@ -264,7 +276,7 @@ export const Action = <
 	const M extends boolean = false
 >(
 	actionName: Name,
-	options: ActionOptions<C, R, S, G, B, M>
+	options: ActionOptions<C, R, S, G, B, M> & Asking<C, G>
 ): ActionClass<Name, C, R, S, G, B, M> => {
 	const action = declare({
 		kind: 'Action' as const,
@@ -275,6 +287,7 @@ export const Action = <
 		submit: options.submit,
 		dismiss: options.dismiss ?? 'Cancel',
 		danger: options.danger ?? false,
+		ask: options.ask ?? !(options.restores && !needsQuestion(options)),
 		on: options.on as S,
 		many: (options.many ?? false) as M,
 		titleOfMany: options.titleOfMany,
@@ -337,12 +350,21 @@ const groupIn = (holding: Holding): Schema.Struct.Fields | undefined => {
 	return fields ?? (only && others.length === 0 ? groupIn(only) : undefined);
 };
 
-const askedOf = ({ command, given }: AnyAction) =>
+const askedOf = ({ command, given }: Pick<AnyAction, 'command' | 'given'>) =>
 	Object.entries(command.fields).filter(([name]) => name !== '_tag' && !(name in given));
 
 const askedFields = memoize((action: AnyAction) =>
 	askedOf(action).flatMap(([id, schema]) => Object.entries(groupIn(schema) ?? { [id]: schema }))
 );
+
+const needsQuestion = ({
+	command,
+	given = {},
+	danger,
+	text,
+	answer
+}: Pick<AnyAction, 'command'> & Partial<Pick<AnyAction, 'given' | 'danger' | 'text' | 'answer'>>) =>
+	askedOf({ command, given })[0]?.[0] ?? (danger ? 'danger' : text ? 'text' : answer && 'answer');
 
 const ANY_NAME = Symbol();
 
@@ -457,6 +479,8 @@ export const checkAction = memoize((action: AnyAction) => {
 	checkCarries(command, right);
 	checkMany(action);
 	checkRestores(action);
+	const reason = action.ask ? undefined : needsQuestion(action);
+	if (reason) refuse(`${action.actionName} has ask: false, and ${reason} needs a question`);
 	if (!answer && Object.values(given).includes(NewKey))
 		refuse(`${command.tag} gets a new key that nobody would see. Show it with answer`);
 	if (answer && tells)

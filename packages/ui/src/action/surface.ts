@@ -2,7 +2,6 @@ import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import type * as Scope from 'effect/Scope';
 import * as Stream from 'effect/Stream';
-import * as SubscriptionRef from 'effect/SubscriptionRef';
 import { Command, Router, Subscription, UiSchema, type Component, type View } from 'effect/ui';
 import { Html, HtmlSubscription } from 'effect/ui/html';
 import { Form, FormFocusInvalid } from 'effect/ui/kit';
@@ -26,7 +25,6 @@ import {
 } from '#repo/components/internal';
 import { Focus, KeepFocusInSight, WatchBarHeight } from '../focus.ts';
 import { HEADING, PAGE } from '../pages/parts.ts';
-import { Sessions } from '../session/sessions.ts';
 import { blockLeaving } from './block-leaving.ts';
 import { Run } from './run.ts';
 
@@ -38,7 +36,6 @@ const SurfaceMessage = UiSchema.TaggedEnum({
 	ClickedKeep: {},
 	ClickedDiscard: {},
 	ClickedSubmit: { keeps: Schema.Boolean },
-	WaitedForAnswer: { late: Schema.Boolean },
 	ReceivedAnswer: {},
 	ShowedAnswer: {},
 	StartedToClose: {},
@@ -61,7 +58,6 @@ const PageTitle = Html.ref('PageTitle', 'h1');
 
 const SurfaceProps = Schema.Struct({
 	open: Schema.Boolean,
-	asks: Schema.Boolean,
 	shape: Schema.Literals(['dialog', 'panel', 'page']),
 	docks: Schema.Boolean,
 	wide: Schema.Boolean,
@@ -74,22 +70,17 @@ const SurfaceProps = Schema.Struct({
 	dismiss: Schema.String,
 	danger: Schema.Boolean,
 	dirty: Schema.Boolean,
+	late: Schema.Boolean,
 	run: Run
 });
 
 const SurfaceModel = Schema.Struct({
 	phone: Schema.Boolean,
 	wide: Schema.Boolean,
-	late: Schema.Boolean,
 	leaving: Schema.NullOr(Schema.Struct({ attempt: Schema.NullOr(Router.Attempt) })),
 	released: Schema.Boolean,
 	closing: Schema.Boolean
 });
-
-const isUnseen = (
-	{ asks, answered, run }: typeof SurfaceProps.Type,
-	{ late }: typeof SurfaceModel.Type
-) => !asks && !answered && !late && (run._tag === 'Idle' || run._tag === 'Sending');
 
 const leave = (
 	$: Component.Update<
@@ -105,6 +96,12 @@ const leave = (
 	);
 	return attempt ? left.run(Router.Retry.make({ attempt }).pipe(Command.asNoop)) : left;
 };
+
+export const NO_ANSWER_YET = ['No answer yet', 'Sending it again.'] as const;
+export const UNANSWERED = [
+	'No answer from the server',
+	'It may or may not be saved. You can safely send it again, it counts once.'
+] as const;
 
 const noticeOf = (
 	h: Html.H<SurfaceMessage>,
@@ -124,15 +121,10 @@ const noticeOf = (
 			);
 	return Run.match(run, {
 		Idle: () => null,
-		Sending: () => late && alert('default', 'No answer yet', 'Sending it again.'),
+		Sending: () => late && alert('default', ...NO_ANSWER_YET),
 		Lacking: ({ title, reason }) => alert('destructive', title, reason),
 		Refused: ({ title, reason }) => alert('destructive', title, reason),
-		Unanswered: () =>
-			alert(
-				'default',
-				'No answer from the server',
-				'It may or may not be saved. You can safely send it again, it counts once.'
-			)
+		Unanswered: () => alert('default', ...UNANSWERED)
 	});
 };
 
@@ -148,7 +140,6 @@ export const Surface = Html.component({
 	init: () => ({
 		phone: false,
 		wide: true,
-		late: false,
 		leaving: null,
 		released: false,
 		closing: false
@@ -162,8 +153,7 @@ export const Surface = Html.component({
 			: undefined;
 	},
 	update: {
-		Opened: ($) =>
-			$.set({ ...$.model, late: false, leaving: null, released: false, closing: false }),
+		Opened: ($) => $.set({ ...$.model, leaving: null, released: false, closing: false }),
 		ChangedPhone: ($, { phone }) => $.set({ ...$.model, phone }),
 		ChangedWide: ($, { wide }) => $.set({ ...$.model, wide }),
 		RequestedLeave: ($, { attempt }) => {
@@ -176,9 +166,8 @@ export const Surface = Html.component({
 		ClickedSubmit: ($, { keeps }) => {
 			const { _tag: run } = $.props.run;
 			if (run === 'Sending' || run === 'Refused' || $.props.answered) return $.model;
-			return $.set({ ...$.model, late: !$.props.asks }).emit(SurfaceEvents.Submitted({ keeps }));
+			return $.emit(SurfaceEvents.Submitted({ keeps }));
 		},
-		WaitedForAnswer: ($, { late }) => $.set({ ...$.model, late }),
 		ReceivedAnswer: ($) => $.run(FormFocusInvalid.make({ ref: SurfaceForm })),
 		ShowedAnswer: ($) =>
 			$.run(
@@ -186,10 +175,7 @@ export const Surface = Html.component({
 					Command.asNoop
 				)
 			),
-		StartedToClose: ($) => {
-			const next = $.set({ ...$.model, closing: true });
-			return isUnseen($.props, $.model) ? next.emit(SurfaceEvents.Settled()) : next;
-		},
+		StartedToClose: ($) => $.set({ ...$.model, closing: true }),
 		Released: ($) => $.set({ ...$.model, closing: false }).emit(SurfaceEvents.Released()),
 		SettledClosed: ($) => $.emit(SurfaceEvents.Settled())
 	},
@@ -225,26 +211,10 @@ export const Surface = Html.component({
 						)
 					)
 				)
-			),
-		open &&
-			run._tag === 'Sending' &&
-			Subscription.make('late', [], () =>
-				Stream.unwrap(Effect.map(Sessions, ({ state }) => SubscriptionRef.changes(state))).pipe(
-					Stream.switchMap(({ ended }) =>
-						Stream.fromEffect(
-							Effect.as(
-								Effect.sleep(ended ? 0 : '2 seconds'),
-								SurfaceMessage.WaitedForAnswer({ late: !ended })
-							)
-						)
-					)
-				)
 			)
 	],
-	view: (h, model) => {
-		const { phone, wide, late, leaving } = model;
-		const open = h.props.open && !isUnseen(h.props, model);
-		const { shape, docks, framed, title, text, answered, run } = h.props;
+	view: (h, { phone, wide, leaving }) => {
+		const { open, shape, docks, framed, title, text, answered, late, run } = h.props;
 		const sending = run._tag === 'Sending';
 		const refused = run._tag === 'Refused';
 		const paged = shape === 'page';

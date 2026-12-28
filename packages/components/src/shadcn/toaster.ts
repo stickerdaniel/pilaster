@@ -2,13 +2,24 @@ import type { Component } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { ToastProvider } from 'effect/ui/kit';
 import { cn } from './utils.ts';
-import { CircleCheckIcon, Icon } from './icon.ts';
+import { Button } from './button.ts';
+import { CircleAlertIcon, CircleCheckIcon, Icon, XIcon } from './icon.ts';
 
 export { ToastProvider };
 
 export const successToast = (id: string, title: string, description?: string) => ({
 	_tag: 'RequestedAdd' as const,
 	toast: { id, title, type: 'success', ...(description && { description }) }
+});
+
+export const waitingToast = (
+	id: string,
+	title: string,
+	description: string,
+	isSending: boolean
+) => ({
+	_tag: 'RequestedAdd' as const,
+	toast: { id, title, description, type: isSending ? 'sending' : 'unanswered', timeout: 0 }
 });
 
 const TOAST = cn(
@@ -22,7 +33,8 @@ const TOAST = cn(
 
 export const Toaster = <Msg>(
 	h: Html.H<Msg>,
-	toaster: Component.Headless.Parts<typeof ToastProvider>
+	toaster: Component.Headless.Parts<typeof ToastProvider>,
+	onAgain: (id: string) => NoInfer<Msg>
 ) =>
 	toaster
 		.viewport(
@@ -45,8 +57,12 @@ export const Toaster = <Msg>(
 								toast
 							})
 							.children(
-								Icon(h, CircleCheckIcon, 'mr-1 -ml-0.75 size-4 shrink-0'),
-								h.div.children(
+								Icon(
+									h,
+									toast.type === 'success' ? CircleCheckIcon : CircleAlertIcon,
+									'mr-1 -ml-0.75 size-4 shrink-0'
+								),
+								h.div.class('min-w-0 flex-1').children(
 									toaster
 										.title({ element: h.div.class('leading-normal font-medium'), toast })
 										.children(toast.title),
@@ -57,7 +73,26 @@ export const Toaster = <Msg>(
 												toast
 											})
 											.children(toast.description)
-								)
+								),
+								toast.type !== 'success' &&
+									Button(h, {
+										variant: 'outline',
+										size: 'sm',
+										element: toaster.action({ element: h.button, toast }),
+										props: { disabled: toast.type === 'sending', focusableWhenDisabled: true },
+										onPress: onAgain(toast.id)
+									})
+										.key('again')
+										.children('Try again'),
+								toast.type === 'unanswered' &&
+									Button(h, {
+										variant: 'ghost',
+										size: 'icon-sm',
+										element: toaster.close({ element: h.button, toast })
+									})
+										.key('close')
+										.attr('aria-label', 'Close')
+										.children(Icon(h, XIcon))
 							)
 					)
 			)
