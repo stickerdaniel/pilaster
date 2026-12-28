@@ -55,7 +55,7 @@ test('a booking that ends leaves the upcoming ones without a click', () =>
 			const list = yield* visit(url);
 			yield* list.answered;
 			const choose = Effect.fn(function* (option: string) {
-				yield* list.click(HtmlLocator.role('combobox', { name: 'Time' }));
+				yield* list.click(HtmlLocator.role('combobox', { name: 'End' }));
 				yield* list.click(HtmlLocator.role('option', { name: option }));
 				yield* list.answered;
 			});
@@ -73,7 +73,7 @@ test('a booking that ends leaves the upcoming ones without a click', () =>
 
 			yield* choose('Past');
 			expect(list.codes()).toEqual(['1', '2']);
-			yield* choose('All times');
+			yield* choose('End: any');
 			expect(list.codes()).toEqual(['1', '2', '3']);
 		})
 	));

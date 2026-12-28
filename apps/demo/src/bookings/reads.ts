@@ -64,6 +64,10 @@ export const BookingSource = Layer.effect(
 		watch: { view: BookingDetail, state: ({ record, removed }) => ({ booking: record, removed }) },
 		available: (available) => available,
 		choices: { input: () => ({}), entries: choicesIn },
-		tally: ({ by, ...filtered }) => ({ ...filterOf(filtered), by })
+		tally: ({ by, trend, ...filtered }) => ({
+			...filterOf(filtered),
+			by,
+			...(trend && { trend })
+		})
 	})
 ).pipe(Layer.provide(demo.layer));

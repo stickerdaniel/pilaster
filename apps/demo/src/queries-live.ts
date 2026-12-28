@@ -2,8 +2,15 @@ import type * as Domain from '@alchemy.run/domain';
 import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import { availableAlone, availableOn, isPeriod, lengthOf, rangeOf } from '#repo/core';
-import { historyOf, oneOf, tallyOf, type Selection, type Table } from '#repo/source-domain';
+import { availableAlone, availableOn, isPeriod, lengthOf } from '#repo/core';
+import {
+	historyOf,
+	oneOf,
+	tallyOf,
+	trendOf,
+	type Selection,
+	type Table
+} from '#repo/source-domain';
 import { CurrentPerson, holds, MayListBookings, MayOpenRooms, sees } from './acting.ts';
 import { BookingDetail, BookingHidden, type Booking } from './booking.ts';
 import { Bookings } from './bookings/Bookings.ts';
@@ -99,8 +106,7 @@ const matching = Effect.fn(function* (
 	const term = search.trim().toLowerCase();
 	const now = (yield* Clock.currentTimeMillis) - ago;
 	const where = {
-		AND: [inSightOf(asker), oneOf({ status, roomId, personId, teamId }).where],
-		...(time && { OR: time.map((when) => ({ end: rangeOf(when, now) })) })
+		AND: [inSightOf(asker), oneOf({ status, roomId, personId, teamId, end: time }, now).where]
 	};
 	if (term === '') return { where };
 	const idsIn = (table: Pick<Named, 'all'>) =>
@@ -189,16 +195,25 @@ export const QueriesLive = Layer.mergeAll(
 	),
 	BookingTally.toLayer(
 		Effect.map(Tables, (tables) =>
-			Effect.fn(function* ({ by, ...filter }) {
+			Effect.fn(function* ({ by, trend: asked, ...filter }) {
 				const asker = yield* CurrentPerson;
-				const [period, ...others] = (filter.time ?? []).filter(isPeriod);
+				const { time = [] } = filter;
+				const trend = asked && trendOf(asked, time, yield* Clock.currentTimeMillis);
+				const [period, ...others] = time.filter(isPeriod);
+				const earlier = () => {
+					if (trend)
+						return trend.before
+							? matching(tables, asker, { ...filter, time: [trend.before] })
+							: undefined;
+					return period && others.length === 0
+						? matching(tables, asker, filter, lengthOf(period))
+						: undefined;
+				};
 				const { parts, ...counted } = yield* tallyOf(tables.bookings, {
 					selection: yield* matching(tables, asker, filter),
-					before:
-						period && others.length === 0
-							? yield* matching(tables, asker, filter, lengthOf(period))
-							: null,
-					by
+					before: yield* earlier() ?? Effect.succeed(null),
+					by,
+					trend
 				});
 				const names = yield* namesIn(tables, by, parts);
 				return {

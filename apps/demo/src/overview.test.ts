@@ -8,10 +8,11 @@ import { countedBy, Period } from '#repo/core/internal';
 import { RecordStore } from '#repo/source-domain';
 import { startPostgres } from '#repo/source-domain/testing/postgres';
 import { actAs } from './acting.ts';
+import { Bookings } from './bookings/Bookings.ts';
 import { bookings, BookingSource } from './bookings/reads.ts';
 import { DemoApi } from './demo.ts';
 import { generateFixtures } from './fixtures.ts';
-import { Declined, Held, Overview, PerRoom, ToConfirm } from './overview.ts';
+import { Declined, Held, HeldPerDay, Overview, PerRoom, ToConfirm } from './overview.ts';
 import { bookingsAround, NOON } from './testing/overview.ts';
 import { startDemo } from './testing/server.ts';
 
@@ -43,17 +44,23 @@ test('each number of the overview is the count of the list it leads to, in every
 			const { url } = yield* startDemo(set);
 			const source = yield* sourceFor(url, '1');
 			for (const period of Period.literals)
-				for (const metric of Overview.metrics) {
-					const { by, ...filtered } = countedBy(metric, period);
-					const { count, parts } = yield* source.tally({ ...filtered, by });
+				for (const metric of Overview.metrics.filter(({ of }) => of === Bookings)) {
+					const { by, trend, ...filtered } = countedBy(metric, period);
+					const { count, parts, figure } = yield* source.tally({
+						...filtered,
+						by,
+						...(trend && { trend })
+					});
 					expect(count).toBeGreaterThan(0);
 					expect([metric.title, period, count]).toEqual([
 						metric.title,
 						period,
 						yield* source.total(filtered)
 					]);
+					if (trend)
+						expect(figure?.steps.reduce((sum, { amount }) => sum + (amount ?? 0), 0)).toBe(count);
 					for (const { value, count } of parts.slice(0, 3)) {
-						const filters = { ...filtered.filters, roomId: [String(value)] };
+						const filters = { ...filtered.filters, [by ?? '']: [String(value)] };
 						expect(yield* source.total({ ...filtered, filters })).toBe(count);
 					}
 				}
@@ -110,7 +117,7 @@ test('Postgres gives the same numbers as memory, to each person over the records
 					const { RepairTally } = yield* clientOf(person);
 					return {
 						bookings: yield* Effect.forEach(Period.literals, (period) =>
-							Effect.forEach([ToConfirm, Held, Declined, PerRoom], (metric) =>
+							Effect.forEach([ToConfirm, Held, Declined, HeldPerDay, PerRoom], (metric) =>
 								tally(countedBy(metric, period))
 							)
 						),

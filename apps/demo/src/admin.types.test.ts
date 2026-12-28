@@ -18,7 +18,7 @@ import { Demo } from './demo.ts';
 import { BookingApi as DemoApi } from './testing/booking-api.ts';
 import { Person } from './directory.ts';
 import { Room } from './room.ts';
-import { BookingTime } from './queries.ts';
+const BookingTime = Admin.When.annotate({ title: 'Time' });
 
 class MayManage extends RpcMiddleware.Service<MayManage>()('Demo/MayManage') {}
 class CloseRoom extends Domain.Command('CloseRoom', {

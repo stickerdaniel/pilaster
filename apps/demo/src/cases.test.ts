@@ -64,8 +64,19 @@ test('the page of a room names its lists, and a comparison sees one that is miss
 test('a dashboard names the numbers of each person, and a comparison sees one that is missing', async () => {
 	const overview = { resource: 'Overview', operation: 'dashboard' } as const;
 	const numbersOf = (person: string) => screenOf(caseWith({ ...overview, person })).metrics;
-	const own = ['ToConfirm', 'Held', 'Declined', 'PerRoom'];
-	expect(numbersOf('Office')).toEqual(['ToConfirm', 'OpenRepairs', 'Held', 'Declined', 'PerRoom']);
+	const own = ['ToConfirm', 'Held', 'Declined', 'HeldPerDay', 'PerRoom', 'PerStatus'];
+	expect(numbersOf('Office')).toEqual([
+		'ToConfirm',
+		'OpenRepairs',
+		'Held',
+		'Declined',
+		'RepairCost',
+		'PartPrice',
+		'HeldPerDay',
+		'PerRoom',
+		'PerStatus',
+		'CostPerRoom'
+	]);
 	expect(numbersOf('Member')).toEqual(own);
 	const ofPorter = await Effect.runPromise(demoCases({ persons: justPorter, commands: false }));
 	expect(ofPorter[0]).toMatchObject({
