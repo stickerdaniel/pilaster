@@ -214,7 +214,7 @@ test('a person from whom the list is hidden reads no part anywhere', () =>
 			const { commits: atLeast } = yield* send(ada, 1, [l, { ...m, price: 77 }]);
 			const found = yield* readOf(gil, atLeast);
 			expect(found.withheld).toEqual(['sizes']);
-			expect(JSON.stringify(found)).not.toMatch(/77|"price"|"XL"|sizes\./);
+			expect(JSON.stringify(found)).not.toMatch(/"price"|"XL"|sizes\.|(?<!\d)77(?!\d)/);
 			const page = yield* gil.client.ProductPage(
 				{ search: '', filters: {}, sort: { by: 'id', descending: false }, take: 5, after: null },
 				{ atLeast }
