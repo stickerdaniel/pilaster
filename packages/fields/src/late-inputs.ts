@@ -3,6 +3,8 @@ import { Html } from 'effect/ui/html';
 
 export { CodeInput as code } from './code-input.ts';
 export { CountryInput as country } from './country-input.ts';
+export { EntriesInput as entries } from './entries-input.ts';
+export { LockedInput as address } from './parts.ts';
 export { MoneyInput as money } from './money-input.ts';
 export { SlugInput as slug } from './slug-input.ts';
 export { EmailInput as email, UrlInput as url } from './address-input.ts';

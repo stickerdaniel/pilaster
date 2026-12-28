@@ -29,7 +29,8 @@ export {
 	refusalText,
 	takesUnread,
 	refusedInputs,
-	partsTakenIn,
+	changeIn,
+	heldTakenIn,
 	relationsIn,
 	relationsOf,
 	referredIn,
@@ -47,14 +48,14 @@ export {
 } from './action.ts';
 export { unguarded } from './cell.ts';
 export { labelOf } from './choice.ts';
-export { NO_CHECKS, readIssues, unfitIn, type RecordChecks } from './check.ts';
+export { missingText, NO_CHECKS, readIssues, unfitIn, type RecordChecks } from './check.ts';
 export {
 	addressFields,
 	askedIn,
 	listingOf,
 	PAGE_SIZES,
 	USUAL_SIZE,
-	type Address,
+	type Address as ListAddress,
 	type AddressFields,
 	type PartOf
 } from './address.ts';
@@ -67,7 +68,9 @@ export {
 	type AvailableAlone,
 	type AvailableOn
 } from './availability.ts';
-export { hasDefault, isList, itemsOf } from './ast.ts';
+export { acceptsNull, hasDefault, isList, itemsOf } from './ast.ts';
+export { holdsEntries, mergedEntries, pairsOf } from './entries.ts';
+export { linesOf } from './lines.ts';
 export { refuse, refuseUnknown, repeatedIn, type Mistake } from './declare.ts';
 export {
 	dashboardScreenOf,
@@ -79,7 +82,6 @@ export {
 	type ScreenCase
 } from './description.ts';
 export {
-	acceptsNull,
 	type ChangeIn,
 	type PartIn,
 	partsOf,
@@ -98,7 +100,15 @@ export {
 	unsetOf,
 	type FieldOutline
 } from './field.ts';
-export { labelIn, languageOf, shownIn, inLanguage, withMark, textsOf } from './languages.ts';
+export {
+	labelIn,
+	languageOf,
+	languagesOf,
+	shownIn,
+	inLanguage,
+	withMark,
+	textsOf
+} from './languages.ts';
 export {
 	fieldsOfPart,
 	MOST_PARTS,
@@ -112,12 +122,15 @@ export {
 } from './part-list.ts';
 export {
 	differencesIn,
+	gathered,
 	mergedInto,
 	ownerOf,
 	pathOf,
+	partAt,
 	pathOfPart,
 	pathsOf,
 	remembered,
+	searchedPathsOf,
 	spread,
 	type Difference,
 	type Touched

@@ -10,7 +10,7 @@ export const targetsOf = (fields: readonly Field[]): readonly Target[] =>
 	fields.flatMap((field) => {
 		const { id, title, texts } = field;
 		const [first, ...others] = texts;
-		if (!first) return [{ field, names: [title, id], others: [] }];
+		if (!first?.language) return [{ field, names: [title, id], others: [] }];
 		return [
 			{
 				field: first,

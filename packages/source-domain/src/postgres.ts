@@ -13,6 +13,7 @@ import {
 	isList,
 	partsIn,
 	pathsOf,
+	searchedPathsOf,
 	referencesIn,
 	refuse,
 	type RecordSchema
@@ -98,7 +99,7 @@ const sortNameOf = ({ fields }: RecordSchema, by: string) => {
 const searchPartsOf = ({ fields }: RecordSchema, field: string) =>
 	partsIn(fields[field])
 		? []
-		: pathsOf(field, fields[field]).map((path) => ({ path, name: `search.${path}` }));
+		: searchedPathsOf(field, fields[field]).map((path) => ({ path, name: `search.${path}` }));
 
 const rowOf = ({ fields }: RecordSchema) =>
 	Schema.Struct(

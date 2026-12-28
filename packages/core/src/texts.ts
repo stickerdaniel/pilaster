@@ -2,7 +2,7 @@ import * as Schema from 'effect/Schema';
 import { refuse } from './declare.ts';
 import { withDecimals } from './field.ts';
 
-const matches = (isRight: (text: string) => boolean, message: string) =>
+export const matches = (isRight: (text: string) => boolean, message: string) =>
 	Schema.makeFilter(isRight, { message, whenEntered: true });
 
 export const isWebAddress = (text: string) =>

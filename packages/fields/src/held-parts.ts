@@ -13,24 +13,31 @@ import type { AnyBoundField } from './bind.ts';
 import { LockedInput, TextSkeleton } from './parts.ts';
 import type { FieldType, Shown } from './type.ts';
 
+type Counted = readonly object[];
 type HeldParts = ReadonlyArray<{ readonly id: string }>;
 
-const countOf = ({ field: { parts }, value }: Pick<Shown<HeldParts>, 'field' | 'value'>) => {
+const countOf = ({ field: { parts }, value }: Pick<Shown<Counted>, 'field' | 'value'>) => {
 	const { one = 'entry', other = 'entries' } = parts?.noun ?? {};
 	return `${value.length} ${value.length === 1 ? one : other}`;
 };
 
-export const parts: FieldType<HeldParts> = {
+export const held = <Value extends object>(
+	textOf: (shown: Pick<Shown<Value>, 'field' | 'value'>) => string
+): FieldType<Value> => ({
 	size: 'wide',
 	width: 110,
 	skeleton: TextSkeleton,
-	cell: (h, shown) => ClippedText(h, countOf(shown)),
-	display: (h, shown) => ClippedText(h, countOf(shown)),
-	text: countOf,
+	cell: (h, shown) => ClippedText(h, textOf(shown)),
+	display: (h, shown) => ClippedText(h, textOf(shown)),
+	text: textOf,
 	input: (h, entered) => LockedInput(h, entered),
 	draft: (value) => JSON.stringify(value),
-	parse: (draft) => (draft === '' ? [] : JSON.parse(draft))
-};
+	parse: (draft) => JSON.parse(draft === '' ? '[]' : draft)
+});
+
+export const counted = <Value extends Counted>() => held<Value>(countOf);
+
+export const parts = counted<HeldParts>();
 
 const LINK =
 	'block w-fit rounded-sm underline decoration-foreground/25 underline-offset-4 outline-hidden hover:decoration-foreground focus-visible:ring-3 focus-visible:ring-ring/50';

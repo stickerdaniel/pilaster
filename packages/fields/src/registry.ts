@@ -1,3 +1,5 @@
+import type { Pair } from '#repo/core/internal';
+import type { Lines } from './address.ts';
 import { ago } from './ago.ts';
 import { archived } from './archived.ts';
 import { badge } from './badge.ts';
@@ -8,7 +10,7 @@ import { tags } from './tags.ts';
 import { date } from './date.ts';
 import { dateTime } from './date-time.ts';
 import { duration } from './duration.ts';
-import { parts } from './held-parts.ts';
+import { counted, held, parts } from './held-parts.ts';
 import { id } from './id.ts';
 import { late } from './late.ts';
 import { longText } from './long-text.ts';
@@ -39,6 +41,11 @@ export const fieldTypes = {
 	relation,
 	relations,
 	parts,
+	address: late('address', {
+		...held<Lines>(({ value }) => Object.values(value).filter(Boolean).join(', ')),
+		size: 'short',
+		width: 260
+	}),
 	id,
 	badge,
 	person,
@@ -50,6 +57,10 @@ export const fieldTypes = {
 	slug: late('slug', text),
 	code: late('code', longText),
 	country: late('country', text),
+	entries: late('entries', {
+		...counted<readonly Pair[]>(),
+		invalid: 'Enter each key once and a value for each key.'
+	}),
 	money: late('money', {
 		...number,
 		invalid: 'Enter an amount without a separator for thousands.'

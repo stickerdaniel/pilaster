@@ -42,6 +42,8 @@ const FIELDS = {
 	about: Schema.String.annotate({ admin: { kind: 'markdown' } }),
 	oldText: Admin.Markup(),
 	sizes: Admin.Parts(Size, { title: 'name' }),
+	depot: Admin.Address(),
+	labels: Admin.Entries({ most: 5 }),
 	tagIds: Schema.Array(refers),
 	rating: Schema.Int.annotate({ admin: { kind: 'stars' } })
 };
@@ -144,6 +146,8 @@ test.each([
 	['about', 'About is a formatted text, and an export writes its words alone.'],
 	['oldText', 'Old text is a formatted text, and an export writes its words alone.'],
 	['sizes', 'Sizes is a list of parts, and one cell cannot hold them.'],
+	['depot', 'Depot has several lines, and an export writes them as one text.'],
+	['labels', 'Labels is a list of keys and values, and one cell cannot hold them.'],
 	['tagIds', 'Tags refers to several records, and a comma can stand in the name of one.'],
 	['rating', 'Rating has the kind stars, which no cell can be read as.']
 ])('%s stays out of the import, with a sentence that names it', (head, why) => {

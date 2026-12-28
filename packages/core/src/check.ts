@@ -3,8 +3,11 @@ import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
 import * as SchemaIssue from 'effect/SchemaIssue';
+import { valuesIn } from './languages.ts';
+import { linesOf } from './lines.ts';
 import { pathOf, pathOfPart, pathsAt } from './paths.ts';
 import { byId, partsIn, partsOf } from './part-list.ts';
+import { withArticle } from './words.ts';
 
 type Filter = Extract<SchemaAST.Checks[number], { readonly _tag: 'Filter' }>;
 
@@ -123,6 +126,26 @@ const problemsIn = (
 	}));
 };
 
+export const missingText = (name: string, kind?: string) =>
+	kind === 'country' ? 'Choose a country.' : `Enter ${withArticle(name)}.`;
+
+const unfitLines = (
+	fields: Schema.Struct.Fields,
+	record: Values,
+	stored: Values | null
+): readonly Unfit[] =>
+	Object.entries(fields).flatMap(([field, schema]) => {
+		const [lines, value] = [linesOf(schema), record[field]];
+		if (!lines || !value || Equal.equals(value, stored?.[field])) return [];
+		const texts = valuesIn(value);
+		return lines.flatMap(({ code, name, needed }) => {
+			const at = [pathOf(field, code)];
+			return needed && String(texts[code] ?? '').trim() === ''
+				? [{ at, text: missingText(name.toLowerCase(), code), reads: at }]
+				: [];
+		});
+	});
+
 const unfitParts = (
 	fields: Schema.Struct.Fields,
 	record: Values,
@@ -131,7 +154,7 @@ const unfitParts = (
 	Object.entries(fields).flatMap(([list, schema]) => {
 		const setup = partsIn(schema);
 		const checks = setup && { ...checksOf(setup.checked), fields: setup.part.fields };
-		if (!checks || checks.filters.length === 0) return [];
+		if (!checks) return [];
 		const held = byId(partsOf(stored?.[list]));
 		return partsOf(record[list]).flatMap((part) => {
 			const own = pathOfPart(list, part.id);
@@ -172,5 +195,5 @@ export const unfitIn = (
 		}
 		isBroken ||= filter.aborted;
 	}
-	return [...found, ...unfitParts(fields, record, stored)];
+	return [...found, ...unfitLines(fields, record, stored), ...unfitParts(fields, record, stored)];
 };

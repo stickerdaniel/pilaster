@@ -2,8 +2,9 @@ import { memoize } from 'effect/Function';
 import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
 import * as SchemaGetter from 'effect/SchemaGetter';
-import { hasDefault, isEmpty, itemsOf, present } from './ast.ts';
-import { acceptsNull, holdsReferences, kindSetFor, relationOf } from './field.ts';
+import { acceptsNull, hasDefault, isEmpty, itemsOf, present } from './ast.ts';
+import { holdsEntries, type ListOfEntries } from './entries.ts';
+import { holdsReferences, kindSetFor, relationOf } from './field.ts';
 import { textsOf, type TextsOf } from './languages.ts';
 import { When } from './period.ts';
 import type { TargetOf } from './record.ts';
@@ -29,9 +30,11 @@ type Narrowed<Value, Day = never> = Value extends number
 			: Value
 		: Value;
 
-export type NarrowedField<Field, Value, Day = never> = [TextsOf<Field>] extends [never]
-	? Narrowed<Exclude<Value, undefined>, Day>
-	: TextFilter;
+export type NarrowedField<Field, Value, Day = never> = Field extends ListOfEntries
+	? TextFilter
+	: [TextsOf<Field>] extends [never]
+		? Narrowed<Exclude<Value, undefined>, Day>
+		: TextFilter;
 
 type ValueOf<S extends Schema.Constraint> = [TargetOf<S>] extends [never]
 	? NarrowedField<S, S['Type']>
@@ -128,12 +131,14 @@ const plainIn = (ast: SchemaAST.AST): 'number' | 'text' | undefined => {
 export const narrowingOf = memoize((schema: Schema.Constraint): Narrowing | null => {
 	const kind = kindSetFor(schema);
 	if (relationOf(schema) || kind === 'country') return null;
-	const plain = textsOf(schema).length > 0 ? 'text' : plainIn(Schema.toType(schema).ast);
+	const holdsTexts = textsOf(schema).length > 0 || holdsEntries(schema);
+	const plain = holdsTexts ? 'text' : plainIn(Schema.toType(schema).ast);
 	if (plain === 'number') return kind === 'dateTime' ? 'time' : plain;
 	return plain && kind === 'date' ? 'day' : (plain ?? null);
 });
 
 const mayBeEmpty = (schema: Schema.Constraint) => {
+	if (holdsEntries(schema)) return true;
 	const texts = textsOf(schema).map(({ schema }) => schema);
 	return (texts.length > 0 ? texts : [schema]).every((text) => Schema.is(Schema.toType(text))(''));
 };

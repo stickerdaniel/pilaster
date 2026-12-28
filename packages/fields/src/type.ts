@@ -32,6 +32,12 @@ export interface Note {
 	readonly invalid?: boolean;
 }
 
+export interface Told {
+	readonly key: string;
+	readonly text: string;
+	readonly theirs: { readonly value: string | null } | undefined;
+}
+
 export interface Entered<Msg> extends Note {
 	readonly field: Field;
 	readonly lang: string | undefined;
@@ -49,6 +55,7 @@ export interface Entered<Msg> extends Note {
 	readonly busy: boolean;
 	readonly autofocus: boolean;
 	readonly remedy?: Remedy<Msg> | undefined;
+	readonly told?: readonly Told[];
 	readonly read?: string;
 	readonly onChange: (draft: string, label?: string) => Msg;
 }

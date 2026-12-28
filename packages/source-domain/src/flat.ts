@@ -9,11 +9,13 @@ import {
 	type CONSTRUCTED,
 	defaultMistake,
 	hasDefault,
+	holdsEntries,
 	holdsReferences,
 	initialOf,
 	itemsOf,
 	languagesMistake,
 	limitOf,
+	type ListOfEntries,
 	MOST_REFERENCES,
 	type PartHeldIn,
 	type PartIn,
@@ -85,7 +87,9 @@ type IsKeepable<Kind> = [Kind] extends [never]
 
 type Nested<S extends RecordSchema> = {
 	[F in keyof S['Type']]-?: [
-		TextsOf<S['fields'][F & keyof S['fields']]> | PartHeldIn<S['fields'][F & keyof S['fields']]>
+		| TextsOf<S['fields'][F & keyof S['fields']]>
+		| PartHeldIn<S['fields'][F & keyof S['fields']]>
+		| Extract<S['fields'][F & keyof S['fields']], ListOfEntries>
 	] extends [never]
 		? IsKeepable<KindOf<S['Type'][F]>> extends true
 			? never
@@ -193,7 +197,8 @@ const checkKeepable = (fields: ReadonlyArray<readonly [string, Schema.Constraint
 			continue;
 		}
 		const texts = textsOf(schema).map(({ schema }) => schema);
-		if (!(texts.length > 0 ? texts : [schema]).every(isKeepable)) refuse(nestedMistake(field));
+		if (!holdsEntries(schema) && !(texts.length > 0 ? texts : [schema]).every(isKeepable))
+			refuse(nestedMistake(field));
 		const accepts = Schema.is(Schema.toType(schema));
 		if (holdsReferences(schema) && (!accepts([]) || (limitOf(schema) ?? 0) > MOST_REFERENCES))
 			refuse(listedMistake(field));

@@ -63,7 +63,7 @@ const changedText = (
 	return changes
 		.map(({ field, by = SOMEBODY }) => {
 			const list = Admin.ownerOf(fields, field);
-			if (Admin.partsIn(fields[list]) && list in values) {
+			if ((Admin.partsIn(fields[list]) ?? Admin.holdsEntries(fields[list])) && list in values) {
 				if (field === list) return `${by} changed the order.`;
 				if (!(field in values)) return `${by} removed it.`;
 				if (values[field] instanceof Object) return `${by} changed it.`;
@@ -139,7 +139,8 @@ const titlesAt = (fields: Schema.Struct.Fields, paths: readonly string[]) => {
 		const [, , inner] = path.split('.');
 		const within = field.parts?.fields.find(({ id }) => id === inner);
 		if (within) return `${field.title}, ${within.title}`;
-		return [field, ...field.texts].find(({ id }) => id === path)?.title ?? field.title;
+		const text = field.texts.find(({ id }) => id === path);
+		return text ? `${field.title}, ${text.language?.name ?? text.title}` : field.title;
 	});
 	return titles.length === 0 ? '' : `${unique(titles).join(', ')}: `;
 };

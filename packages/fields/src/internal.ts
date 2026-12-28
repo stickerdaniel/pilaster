@@ -2,6 +2,8 @@ export * from './index.ts';
 export { amountsOf, type Amounts } from './amounts.ts';
 export { bindFields, type DrawsAll } from './bind.ts';
 export { ChoicesUnread, fitted, followersOf } from './choices.ts';
+export { postalOrder } from './postal-order.ts';
+export { valueAt } from './entry-draft.ts';
 export { initialsOf } from './initials.ts';
 export { narrowedText } from './narrowed.ts';
 export { pageLanguage } from './page-language.ts';

@@ -22,6 +22,8 @@ export type Kind =
 	| 'code'
 	| 'country'
 	| 'money'
+	| 'address'
+	| 'entries'
 	| (string & {});
 
 export type Look = 'id' | 'badge' | 'person' | 'ago' | (string & {});

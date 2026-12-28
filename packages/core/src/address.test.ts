@@ -11,7 +11,7 @@ test('an empty address is the default list, and the default list has an empty ad
 	expect(writeAddress(Loans, usual)).toBe('');
 });
 
-test.each<[string, Partial<Admin.Address<typeof Loans>>, string]>([
+test.each<[string, Partial<Admin.ListAddress<typeof Loans>>, string]>([
 	['search', { search: 'saw & drill +1' }, 'search=saw+%26+drill+%2B1'],
 	['a choice', { state: ['returned'] }, 'state=returned'],
 	['two choices', { state: ['open', 'returned'] }, 'state=open&state=returned'],
@@ -61,7 +61,7 @@ const Placed = Admin.Resource('Items', {
 	filterAs: { came: Admin.When, left: Admin.When }
 });
 
-test.each<[string, Partial<Admin.Address<typeof Placed>>]>([
+test.each<[string, Partial<Admin.ListAddress<typeof Placed>>]>([
 	['shelfId=', { shelfId: [null] }],
 	['shelfId=a&shelfId=', { shelfId: ['a', null] }],
 	['shelfId=null', { shelfId: ['null'] }],
@@ -98,7 +98,7 @@ const Offers = Admin.Resource('Items', {
 	filters: ['price', 'copies', 'createdAt', 'due', 'note', 'code']
 });
 
-test.each<[string, Partial<Admin.Address<typeof Offers>>]>([
+test.each<[string, Partial<Admin.ListAddress<typeof Offers>>]>([
 	['price=100..120', { price: [{ from: 100, to: 120 }] }],
 	['price=100..', { price: [{ from: 100 }] }],
 	['price=..120', { price: [{ to: 120 }] }],

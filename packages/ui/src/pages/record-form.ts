@@ -37,7 +37,7 @@ import {
 	type AnyAction,
 	type Section
 } from '#repo/core/internal';
-import { fitted, followersOf, ReadChoices, type Choices } from '#repo/fields/internal';
+import { fitted, followersOf, ReadChoices, valueAt, type Choices } from '#repo/fields/internal';
 import { Run } from '../action/run.ts';
 import { NO_ANSWER_YET, Surface, UNANSWERED } from '../action/surface.ts';
 import { ArriveAtPlace, FocusFirstInput, FocusInput } from '../focus.ts';
@@ -50,6 +50,7 @@ import {
 	changedIn,
 	draftsOf,
 	entriesOf,
+	isLine,
 	lackingIn,
 	languagesIn,
 	lockedIn,
@@ -58,10 +59,13 @@ import {
 	nestedIn,
 	openIn,
 	ownerOf,
+	placeOf,
 	problemsIn,
 	sentIn,
+	stillTold,
 	suggestedIn,
 	typedIn,
+	wholeTitleOf,
 	withoutRefused,
 	type Entry
 } from './entries.ts';
@@ -75,6 +79,7 @@ import {
 	type Labels
 } from './kit.ts';
 import { LanguageSwitch, MissingNote, RefusedNote } from './languages.ts';
+import { inLineGroups, LineGroup } from './line-group.ts';
 import { PlaceLinks } from './places.ts';
 import { applySaved, SavedChange } from './saved.ts';
 import { Many } from './selection.ts';
@@ -127,6 +132,7 @@ const FormModel = Schema.Struct({
 	problems: Schema.Array(
 		Schema.Struct({
 			inputs: Names,
+			keys: Schema.optional(Names),
 			message: Schema.String,
 			theirs: Schema.optional(Schema.Boolean)
 		})
@@ -167,6 +173,7 @@ const GROUP =
 	'grid grid-cols-1 gap-x-7 gap-y-5 p-4 lg:p-6 xl:grid-cols-[13rem_minmax(0,1fr)] xl:gap-x-10';
 const GROUP_TITLE = 'text-base/5 font-medium';
 const GRID = 'grid grid-cols-1 gap-x-7 gap-y-6 xl:grid-cols-2';
+const STACK = 'flex flex-col gap-6';
 
 const NotInUse = <Msg>(h: Html.H<Msg>, text: string, used: boolean) =>
 	h.div
@@ -372,7 +379,7 @@ export const recordFormOf = (kit: Kit) => {
 		const isStuck = never.length > 0;
 		if (!isStuck && !model.named) return model.run;
 		const named = isStuck ? never : missing;
-		const titles = [...new Set(named.map(({ field: { title } }) => `"${title}"`))];
+		const titles = [...new Set(named.map(({ field }) => `"${wholeTitleOf(field)}"`))];
 		const [value, them] = titles.length === 1 ? ['value', 'it'] : ['values', 'them'];
 		const needs = `This needs the ${value} of ${titles.join(' and ')}, and`;
 		const task =
@@ -521,7 +528,9 @@ export const recordFormOf = (kit: Kit) => {
 			labels: { ...model.labels, [input]: label },
 			suggested: [...new Set([...mine, ...Object.keys(suggested)])],
 			waiting: [...new Set([...model.waiting.filter((id) => id !== input), ...followers])],
-			problems: model.problems.filter(({ inputs }) => !inputs.some((id) => touched.includes(id))),
+			problems: model.problems.filter((problem) =>
+				stillTold(problem, touched, model.drafts, drafts)
+			),
 			submits: false,
 			attempt: null,
 			run: Run.Idle()
@@ -693,7 +702,6 @@ export const recordFormOf = (kit: Kit) => {
 				: followed;
 		const { entries, open, changed, lost } = viewOf(idle);
 		const { row, newest } = idle;
-		const isOpen = (input: string) => open.some(({ field: { id } }) => id === input);
 		return Answer.match(answer, {
 			Saved: ({ reply, key, at, sent }) => {
 				const reported = action.saves?.(reply as never, sent as never) ?? null;
@@ -782,14 +790,17 @@ export const recordFormOf = (kit: Kit) => {
 				const shown = (field: string, value: unknown) =>
 					kit.field(field).text({ value: value as never, label: label(field, String(value)) });
 				const about = { label, shown };
-				const told = problemsOf(action, veil.over(refused), about).map(({ at, text }) => ({
-					inputs: at.filter(isOpen),
-					isLocked: at.length > 0 && !at.some(isOpen),
-					message: veil.told(
-						text,
-						`This ${noun.one} has changed, and some of its details are hidden from you.`
-					)
-				}));
+				const told = problemsOf(action, veil.over(refused), about).map(({ at, text }) => {
+					const place = placeOf(open, at);
+					return {
+						...place,
+						isLocked: at.length > 0 && place.inputs.length === 0,
+						message: veil.told(
+							text,
+							`This ${noun.one} has changed, and some of its details are hidden from you.`
+						)
+					};
+				});
 				const locked = told.filter(({ isLocked }) => now && newest && isLocked);
 				const problems = told.filter((problem) => !locked.includes(problem));
 				if (told.length === 0 || problems.some(({ inputs }) => inputs.length === 0)) {
@@ -823,11 +834,12 @@ export const recordFormOf = (kit: Kit) => {
 					suggested: idle.suggested,
 					drafts: { ...fresh.drafts, ...Object.fromEntries(mine(typed.drafts)) },
 					labels: { ...fresh.labels, ...Object.fromEntries(mine(typed.labels)) },
-					problems: problems.map(({ inputs, message }) => {
+					problems: problems.map(({ inputs, keys, message }) => {
 						const isList = inputs.some((id) => kit.field(id).kind === 'relations');
 						const again = isList ? 'add your changes to it' : 'replace it with yours';
 						return {
 							inputs,
+							keys,
 							message: `${message} Save again to ${again}.`,
 							theirs: inputs.some((id) => fresh.drafts[id] !== opened[id])
 						};
@@ -975,13 +987,26 @@ export const recordFormOf = (kit: Kit) => {
 				!changed.includes(entry.field.id) &&
 				!isRefused(entry);
 
+			const toldIn = (input: string) =>
+				problems.flatMap(({ inputs, keys = [], message, theirs }) =>
+					inputs.includes(input)
+						? keys.map((key) => ({
+								key,
+								text: message,
+								theirs: theirs
+									? { value: valueAt(model.base.drafts[input] ?? '', key) ?? null }
+									: undefined
+							}))
+						: []
+				);
+
 			const inputOf = (entry: Entry, section: Section | undefined) => {
 				const { field, optional } = entry;
 				const { id, language, size } = field;
 				const isLost = lost.includes(id);
 				const problem = isLost
 					? { inputs: [id], message: NO_LONGER }
-					: problems.find(({ inputs }) => inputs.includes(id));
+					: problems.find(({ inputs, keys }) => !keys && inputs.includes(id));
 				const [noted] = problem?.inputs ?? [];
 				const input = field.input(h, {
 					id: h.id(id),
@@ -1001,11 +1026,12 @@ export const recordFormOf = (kit: Kit) => {
 						noted === id && problem?.theirs && !busy
 							? {
 									label: 'Use their value',
-									name: `Use their value for ${inLanguage(field.title.toLowerCase(), language)}`,
+									name: `Use their value for ${inLanguage(wholeTitleOf(field).toLowerCase(), language)}`,
 									onPress: FormMessage.TookTheirs({ inputs: problem.inputs, focus: h.id(id) })
 								}
 							: undefined,
 					invalid: problem !== undefined,
+					told: toldIn(id),
 					onChange: (draft, label = '') => FormMessage.Typed({ input: id, draft, label })
 				});
 				return !inGrid
@@ -1025,6 +1051,15 @@ export const recordFormOf = (kit: Kit) => {
 							)
 							.children(input);
 			};
+
+			const inputsOf = (items: readonly Entry[], section: Section | undefined) =>
+				inLineGroups(items).flatMap((group) => {
+					const [first] = group;
+					const inputs = group.map((entry) => inputOf(entry, section));
+					return isLine(first.field)
+						? LineGroup(h, { id: h.id(ownerOf(first)), first, grid: inGrid ? GRID : STACK }, inputs)
+						: inputs;
+				});
 
 			const useOf = (section: Section | undefined) =>
 				section !== undefined &&
@@ -1057,7 +1092,7 @@ export const recordFormOf = (kit: Kit) => {
 															.children(title),
 														useOf(section)
 													),
-												h.div.class(GRID).children(items.map((entry) => inputOf(entry, section)))
+												h.div.class(GRID).children(inputsOf(items, section))
 											)
 									)
 								)
@@ -1067,8 +1102,8 @@ export const recordFormOf = (kit: Kit) => {
 								.children(
 									groups.map(({ id, title, items, section }) => {
 										const inputs = h.div
-											.class(inGrid ? GRID : 'flex flex-col gap-6')
-											.children(items.map((entry) => inputOf(entry, section)));
+											.class(inGrid ? GRID : STACK)
+											.children(inputsOf(items, section));
 										return section === undefined
 											? inputs.key(id)
 											: h.section

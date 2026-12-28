@@ -72,6 +72,7 @@ export {
 } from './shadcn/icon.ts';
 export { Input } from './shadcn/input.ts';
 export { MultiCombobox } from './shadcn/multi-combobox.ts';
+export { NativeSelect } from './shadcn/native-select.ts';
 export { PreviewCard, PreviewCardContent } from './shadcn/preview-card.ts';
 export { Progress } from './shadcn/progress.ts';
 export { Select, SelectContent } from './shadcn/select.ts';
