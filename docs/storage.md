@@ -188,7 +188,7 @@ The layer of `MayDelete` and `holds` say who has the right, as in [Rights](right
 
 `DeleteGuest` answers at once, and from then on the record reads "Deleted". The server then removes the values: it puts `GuestEmptied`, with the ID alone, in the place of each event that held the record, waits for every view and table, deletes the rows from the tables of each `version`, and empties the lines of runs. `GuestErased` is the last event, and it stands only when nothing is left. A server that stops in between goes on after its start, and once an hour it looks for a deletion that got stuck. The log names each record whose removal failed. A second `DeleteGuest` on such a record starts the removal again.
 
-The server keeps two small tables for that. `pilaster_tables` has the name of each table that a resource ever had, and `pilaster_deletions` the ID of each deleted record with the ID of the person who deleted it.
+The server keeps two small tables for that. `pilaster_tables` has the name of each table that a resource ever had, and `pilaster_deletions` the ID of each deleted record with the ID of the person who deleted it. Give a resource no name that a resource over another aggregate had before, or its runs leave out each record that has the ID of a deleted one.
 
 The events, the records that point at it and `pilaster_deletions` keep the ID for good, and a new record cannot take it. Make IDs without personal data, so no name and no email address.
 
@@ -252,20 +252,21 @@ export const ArrivalsLive = Arrivals.toLayer(
 );
 ```
 
-To fill such a table again, give the projection a new name, such as `Arrivals1`, in place of a `version`. Take the ID of the record as its key, and no value of it.
+To fill such a table again, give the projection a new name, such as `Arrivals1`, in place of a `version`. Leave the former projection or view in the model beside the new one. A deletion reaches what Domain stores under the former name only as long as it stands there. Take the ID of the record as its key, and no value of it.
 
 ### Copies that live longer
 
-| Copy                                                                                                    | How long it stays                                          | What to do                                                  |
-| ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------- |
-| the reply of a command of your own, in its receipt                                                      | 30 days on Effect Cluster                                  | reply with IDs. The generated commands do                   |
-| an event in the queue of a policy of your own                                                           | until this policy succeeds                                 | repair a policy that keeps failing                          |
-| the input of a saga of your own, and the answers of its steps                                           | for good                                                   | start it with IDs alone, and let each step answer with IDs  |
-| the search and the filters of a run                                                                     | 7 days after its end                                       | wait, they may hold a name                                  |
-| a value in the [refusal](actions.md#run-it-on-many-records) of a run over records of another resource   | 7 days after its end                                       | give your rejections IDs and no values                      |
-| a table or a view of your own with a `version` of Domain, or with a key made from a value               | until you remove it                                        | a new name in place of the `version`, and the ID as the key |
-| an event in the queue of a table whose newer release [went back](#after-a-rollback) before the deletion | until that release starts again                            | start it again, or raise `version` above its number         |
-| the dead rows, the log and the backups of Postgres                                                      | until the next vacuum, and as long as you keep the backups | keep backups for a limited time                             |
+| Copy                                                                                                    | How long it stays                                          | What to do                                                                                          |
+| ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| the reply of a command of your own, in its receipt                                                      | 30 days on Effect Cluster                                  | reply with IDs. The generated commands do                                                           |
+| an event in the queue of a policy of your own                                                           | until this policy succeeds                                 | repair a policy that keeps failing                                                                  |
+| the input of a saga of your own, and the answers of its steps                                           | for good                                                   | start it with IDs alone, and let each step answer with IDs                                          |
+| the search and the filters of a saved view                                                              | until its person removes it                                | ask this person to remove the view, it may hold a name                                              |
+| the search, the filters and the typed input of a run                                                    | 7 days after its end                                       | wait, each may hold a value                                                                         |
+| a value in the [refusal](actions.md#run-it-on-many-records) of a run over records of another resource   | 7 days after its end                                       | give your rejections IDs and no values                                                              |
+| a table or a view of your own with a `version` of Domain, or with a key made from a value               | until you remove it                                        | a new name in place of the `version`, with the former one still in the model, and the ID as the key |
+| an event in the queue of a table whose newer release [went back](#after-a-rollback) before the deletion | until that release starts again                            | start it again, or raise `version` above its number                                                 |
+| the dead rows, the log and the backups of Postgres                                                      | until the next vacuum, and as long as you keep the backups | keep backups for a limited time                                                                     |
 
 ## Change a schema
 
