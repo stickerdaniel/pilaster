@@ -50,6 +50,7 @@ const yardWith = Effect.fn(function* (
 	const add = Effect.fn(function* (shift: (typeof shifts)[number]) {
 		const { commits } = yield* client.CreateShift({
 			task: shift.id,
+			clientIds: [],
 			bayId: 'a',
 			state: 'agreed',
 			cover: 'found',
@@ -475,6 +476,112 @@ describe('changes that another person makes', () => {
 				yield* session.answered;
 				expect(entries(session).map((said) => said?.split(',')[0])).toEqual(['Later']);
 				yield* session.expect(HtmlLocator.role('dialog', { name: 'Morning' })).toBeAbsent();
+			})
+		));
+});
+
+describe('a record that somebody deletes for good', () => {
+	const card = HtmlLocator.role('dialog', { name: 'Morning' });
+	const removed = Effect.fn(function* (
+		{ client }: Pick<Yard, 'client'>,
+		{ archived = false }: { archived?: boolean } = {}
+	) {
+		if (!archived) yield* client.ArchiveShift({ id: 'Morning' });
+		const { commits } = yield* client.DeleteShift({ id: 'Morning' });
+		yield* client.ShiftDetails({ id: 'Morning' }, { atLeast: commits });
+	});
+	const opened = Effect.gen(function* () {
+		const yard = yield* yardWith([{ id: 'Morning', ...morning }]);
+		const session = yield* yard.open(WEEK);
+		yield* session.click(ENTRY);
+		yield* session.settled;
+		yield* session.expect(card).toExist();
+		return { ...yard, session };
+	});
+
+	test('its entry and its card go at the next read', () =>
+		run(
+			Effect.gen(function* () {
+				const { session, client } = yield* opened;
+				yield* removed({ client });
+				yield* session.setVisible(false);
+				yield* session.setVisible(true);
+				yield* session.answered;
+				expect(entries(session)).toEqual([]);
+				yield* session.expect(card).toBeAbsent();
+			})
+		));
+
+	test('an action of its open card says that it is gone, and the entry goes too', () =>
+		run(
+			Effect.gen(function* () {
+				const { session, client } = yield* opened;
+				yield* removed({ client });
+				yield* session.click(button('Archive'));
+				yield* session.answered;
+				yield* session
+					.expect(HtmlLocator.role('alert'))
+					.toHaveText(/^Morning was not archived\s*This shift is gone\.$/);
+				expect(entries(session)).toEqual([]);
+				yield* session.expect(card).toBeAbsent();
+			})
+		));
+
+	test('Undo of the card says that it is gone, and brings no entry back', () =>
+		run(
+			Effect.gen(function* () {
+				const { session, client } = yield* opened;
+				yield* session.click(button('Archive'));
+				yield* session.answered;
+				expect(entries(session)).toEqual([]);
+				yield* removed({ client }, { archived: true });
+				yield* session.click(button('Undo'));
+				yield* session.answered;
+				yield* session
+					.expect(HtmlLocator.role('alert'))
+					.toHaveText(/^Morning is not restored\s*This shift is gone\.$/);
+				expect(entries(session)).toEqual([]);
+			})
+		));
+
+	test('an entry takes its next name when the first one was deleted, and its bay says so', () =>
+		run(
+			Effect.gen(function* () {
+				const { open, client, add } = yield* yardWith([]);
+				yield* client.CreateClient({ id: 'ada', name: 'Ada Lane' });
+				yield* client.CreateClient({ id: 'ben', name: 'Ben Moss' });
+				yield* add({ id: 'Morning', clientIds: ['ada'], ...morning });
+				yield* add({ id: 'Both', clientIds: ['ada', 'ben'], bayId: 'b', ...morning });
+				const session = yield* open(WEEK);
+				const when = 'Wednesday, January 6, 9 – 10am';
+				expect(entries(session)).toEqual([
+					`Ada Lane, Ben Moss, South, ${when}`,
+					`Ada Lane, North, ${when}`
+				]);
+				yield* client.ArchiveClient({ id: 'ada' });
+				yield* client.ArchiveBay({ id: 'a' });
+				yield* client.DeleteClient({ id: 'ada' });
+				const { commits } = yield* client.DeleteBay({ id: 'a' });
+				yield* client.BayDetails({ id: 'a' }, { atLeast: commits });
+				yield* session.setVisible(false);
+				yield* session.setVisible(true);
+				yield* session.answered;
+				expect(entries(session)).toEqual([
+					`Ben Moss, Deleted, South, ${when}`,
+					`Morning, Deleted, ${when}`
+				]);
+				expect(ticks(session)).toEqual(['South x', 'Deleted x']);
+				yield* session.click(
+					Locator.and(ENTRY, Locator.attr('aria-label', `Morning, Deleted, ${when}`))
+				);
+				yield* session.settled;
+				yield* session.expect(card).toExist();
+				expect(session.root.all(HtmlLocator.role('definition')).map(Locator.textOf)).toEqual([
+					'Wed, Jan 6, 9 – 10am',
+					'Deleted',
+					'Deleted',
+					'Agreed'
+				]);
 			})
 		));
 });

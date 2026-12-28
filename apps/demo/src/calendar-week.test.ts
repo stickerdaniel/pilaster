@@ -101,6 +101,7 @@ const inOwn = Effect.fn(function* (places: ReadonlyArray<Omit<Place, 'status'>>)
 		const shift = {
 			id,
 			task: id,
+			clientIds: [],
 			bayId: 'north',
 			start,
 			end,

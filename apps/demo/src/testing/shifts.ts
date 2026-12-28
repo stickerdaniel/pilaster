@@ -8,7 +8,7 @@ import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
 import { connect, RecordStore } from '#repo/source-domain';
 import { Caller, pagesOf } from '#repo/ui';
-import { carry, holds, MayListBookings, MayOpenRooms } from '../acting.ts';
+import { carry, holds, MayChangeRooms, MayListBookings, MayOpenRooms } from '../acting.ts';
 import { GuardsLive, Sessions } from '../acting-live.ts';
 import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
@@ -36,6 +36,7 @@ export const forReception: Hiding = { hidden: ({ person }) => person.role === 'r
 class BayRecord extends Records.Aggregate('Bay', {
 	schema: Bay,
 	right: MayOpenRooms,
+	deletes: MayChangeRooms,
 	access: {
 		get name() {
 			return closed.bay.name;
@@ -53,9 +54,22 @@ class Bays extends Records.Resource('Bays', {
 	note: ({ width }) => `${width} m wide`
 }) {}
 
+class ClientRecord extends Records.Aggregate('Client', {
+	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	right: MayOpenRooms,
+	deletes: MayChangeRooms
+}) {}
+
+class Clients extends Records.Resource('Clients', {
+	from: ClientRecord,
+	right: MayOpenRooms,
+	title: 'name'
+}) {}
+
 const Shift = Schema.Struct({
 	id: Schema.String,
 	task: Schema.String,
+	clientIds: Schema.Array(Schema.String.pipe(Admin.refersTo(() => ClientRecord.schema))),
 	bayId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => BayRecord.schema))),
 	start: Schema.Int.annotate(aTime),
 	end: Schema.Int.annotate(aTime),
@@ -66,6 +80,7 @@ const Shift = Schema.Struct({
 class ShiftRecord extends Records.Aggregate('Shift', {
 	schema: Shift,
 	right: MayListBookings,
+	deletes: MayChangeRooms,
 	access: {
 		get task() {
 			return closed.shift.task;
@@ -92,25 +107,25 @@ export class Shifts extends Records.Resource('Shifts', {
 	from: ShiftRecord,
 	right: MayListBookings,
 	title: 'task',
-	list: ['task', 'bayId', 'start', 'end', 'state'],
+	list: ['task', 'clientIds', 'bayId', 'start', 'end', 'state'],
 	sorts: ['task'],
 	calendar: {
 		title: 'Shift plan',
 		start: 'start',
 		end: 'end',
 		beside: 'bayId',
-		name: ['task'],
+		name: ['clientIds', 'task'],
 		outlined: { cover: ['open'] },
 		where: { state: ['planned', 'agreed'] }
 	}
 }) {}
 
-const resources = Records.all(Shifts, Bays);
+const resources = Records.all(Shifts, Bays, Clients);
 class Yard extends Domain.Model('Yard', resources) {}
 class YardApi extends Domain.Api('YardApi', { model: Yard }) {}
 class YardAdmin extends Admin.Panel('YardAdmin', {
 	serves: YardApi,
-	resources: [Shifts, Bays]
+	resources: [Shifts, Bays, Clients]
 }) {}
 
 const yard = connect(YardApi);
@@ -138,7 +153,7 @@ export const openShifts = Effect.gen(function* () {
 	const inProcess = YardApi.layerClientInProcess.pipe(
 		Layer.provide(Layer.succeedContext(services))
 	);
-	const sources = yard.sources(Shifts, Bays).pipe(Layer.provide(yard.layer));
+	const sources = yard.sources(Shifts, Bays, Clients).pipe(Layer.provide(yard.layer));
 	const as = (role: Role) => carry(Effect.succeed(`${PEOPLE[role].id}:script`));
 	const client = yield* Effect.provide(
 		YardApi.clientInProcess,

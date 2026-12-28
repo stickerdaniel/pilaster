@@ -121,6 +121,7 @@ A person sees the records that they also see in the list, with the same values. 
 - The calendar is absent for a person without the right to read the list.
 - It is absent for a person from whom `access` may hide `start`, `end`, `beside` or a field of `where`. The place of a record would tell its value.
 - A hidden field of `name` is skipped, and a hidden field of `outlined` draws no outline.
+- A field of `name` is also skipped when the record it refers to was [deleted for good](storage.md#delete-a-record-for-good). The card shows that field as "Deleted".
 
 The address then says that the page does not exist.
 

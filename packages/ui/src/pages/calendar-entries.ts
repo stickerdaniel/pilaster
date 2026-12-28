@@ -97,9 +97,16 @@ export const calendarEntriesOf = (kit: Kit, calendar: Calendar) => {
 		return (id: string) => !kit.isHidden(id, person, values, withheld);
 	};
 
+	const isDeleted = ({ record, deleted }: AnyRow, id: string) => {
+		const ids = deleted?.[id];
+		return (
+			ids !== undefined && [valuesOf(record)[id]].flat().every((held) => ids.includes(`${held}`))
+		);
+	};
+
 	const namesOf = (row: AnyRow, person: string) =>
 		calendar.name.filter(isSeen(row, person)).flatMap((id) => {
-			const text = textOf(row, id);
+			const text = isDeleted(row, id) ? '' : textOf(row, id);
 			return text === '' ? [] : [{ id, text }];
 		});
 
