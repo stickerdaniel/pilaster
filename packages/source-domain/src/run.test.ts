@@ -142,7 +142,7 @@ describe.each([
 				yield* rows.sending('spring', at(1), quick.waits);
 				const open = yield* rows.open('spring', 1);
 				expect(open).toMatchObject([{ id: at(2), tries: 0, cut: false }]);
-				yield* rows.settle('spring', [{ id: at(2), outcome: 'done', reason: null }]);
+				yield* rows.settle('spring', [{ id: at(2), mark: '', outcome: 'done', reason: null }]);
 				expect(yield* rows.open('spring', 1)).toMatchObject([{ id: at(1), tries: 1, cut: true }]);
 			})
 		));
@@ -394,7 +394,7 @@ describe.each([
 				yield* rows.enter('spring', started);
 				yield* rows.plan('spring', lines);
 				expect(yield* kept).toContain(`${at(1)} value`);
-				yield* rows.settle('spring', [{ id: at(1), outcome: 'done', reason: null }]);
+				yield* rows.settle('spring', [{ id: at(1), mark: '', outcome: 'done', reason: null }]);
 				expect(yield* kept).not.toContain(`${at(1)} value`);
 				expect(yield* kept).toContain(`${at(2)} value`);
 				yield* rows.end('spring', { how: 'canceled', reason: null });

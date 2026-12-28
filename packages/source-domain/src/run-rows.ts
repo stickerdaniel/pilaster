@@ -87,7 +87,7 @@ export interface RunRows {
 	readonly left: (run: string) => Effect.Effect<{ readonly count: number; readonly wait: number }>;
 	readonly settle: (
 		run: string,
-		lines: ReadonlyArray<Settled & { readonly id: string }>
+		lines: ReadonlyArray<Settled & Pick<OpenLine, 'id' | 'mark'>>
 	) => Effect.Effect<void>;
 	readonly sending: (run: string, id: string, waits: Waits) => Effect.Effect<void>;
 	readonly later: (run: string, ids: readonly string[], waits: Waits) => Effect.Effect<void>;
@@ -99,6 +99,7 @@ export interface RunRows {
 	readonly own: (person: string) => Effect.Effect<readonly OwnRow[]>;
 	readonly leftOut: (run: string) => Effect.Effect<readonly LeftOutLine[]>;
 	readonly erase: (resource: string, id: string) => Effect.Effect<void>;
+	readonly eraseDeleted: (run: string) => Effect.Effect<void>;
 	readonly erasing: (resource: string) => Effect.Effect<number>;
 	readonly erased: (resource: string) => Effect.Effect<void>;
 	readonly forget: (run: string) => Effect.Effect<void>;
@@ -129,7 +130,10 @@ export interface Held extends Started {
 
 const waitAfter = (waits: Waits, attempts: number) => (waits[attempts - 1] ?? 0) * 1000;
 
-export const memoryRuns = (runs = new Map<string, Held>()): RunRows => {
+export const memoryRuns = (
+	runs = new Map<string, Held>(),
+	deletedFrom: (resource: string) => readonly string[] = () => []
+): RunRows => {
 	let turns = 0;
 	const at = <A>(run: string, otherwise: A, change: (held: Held, now: number) => A) =>
 		Effect.map(Clock.currentTimeMillis, (now) => {
@@ -174,6 +178,15 @@ export const memoryRuns = (runs = new Map<string, Held>()): RunRows => {
 		done: (lines ?? []).filter(({ settled }) => settled?.outcome === 'done').length,
 		left: (lines ?? []).filter(({ settled }) => settled === null).length
 	});
+	const emptied = (held: Held, ids: readonly string[]) => {
+		for (const line of held.lines ?? []) {
+			if (line.id === null || !ids.includes(line.id)) continue;
+			const isDeleted = line.cut && held.action === 'Delete';
+			const outcome = line.settled?.outcome ?? (isDeleted ? 'done' : 'gone');
+			Object.assign(line, { id: null, input: null, settled: { outcome, reason: null } });
+		}
+	};
+	const emptyDeleted = (held: Held) => emptied(held, [...held.reads].flatMap(deletedFrom));
 	const readersOf = (resource: string) =>
 		[...runs.values()].filter(({ reads }) => reads.has(resource));
 
@@ -236,6 +249,7 @@ export const memoryRuns = (runs = new Map<string, Held>()): RunRows => {
 					due: now
 				}));
 				Object.assign(held, { lines, begun: 0, due: now });
+				emptyDeleted(held);
 				return true;
 			}),
 		open: (run, most) =>
@@ -259,11 +273,17 @@ export const memoryRuns = (runs = new Map<string, Held>()): RunRows => {
 			}),
 		settle: (run, settled) =>
 			at(run, undefined, (held) => {
-				const known = new Map(settled.map(({ id, ...outcome }) => [id, outcome]));
+				const known = new Map(
+					settled.map(({ id, outcome, reason }) => [id, { outcome, reason }] as const)
+				);
 				for (const { line, id } of openIn(held)) {
 					const outcome = known.get(id);
 					if (outcome) Object.assign(line, { settled: outcome, input: null });
 				}
+				const done = settled.flatMap(({ mark, outcome }) => (outcome === 'done' ? [mark] : []));
+				for (const line of held.lines ?? [])
+					if (line.id === null && line.settled?.outcome === 'gone' && done.includes(line.mark))
+						line.settled = { outcome: 'done', reason: null };
 			}),
 		sending: (run, id, waits) =>
 			changeOpen(run, [id], ({ tries }, now) => ({
@@ -328,13 +348,10 @@ export const memoryRuns = (runs = new Map<string, Held>()): RunRows => {
 			Effect.sync(() => {
 				for (const held of readersOf(resource)) {
 					held.stale = held.end === null && held.lines === null;
-					for (const line of held.lines ?? []) {
-						if (line.id !== id) continue;
-						const outcome = line.settled?.outcome ?? 'gone';
-						Object.assign(line, { id: null, input: null, settled: { outcome, reason: null } });
-					}
+					emptied(held, [id]);
 				}
 			}),
+		eraseDeleted: (run) => at(run, undefined, emptyDeleted),
 		erasing: (resource) =>
 			Effect.map(
 				Clock.currentTimeMillis,

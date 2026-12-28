@@ -1,4 +1,6 @@
 import type * as Domain from '@alchemy.run/domain';
+import type { PolicyKey } from '@alchemy.run/domain/Policy';
+import type { ProjectionKey } from '@alchemy.run/domain/Projection';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import {
@@ -31,6 +33,7 @@ import {
 } from '#repo/core/internal';
 import { actionsFor, withTexts, type OnMany, type Written } from './actions.ts';
 import type { Setup } from './aggregate.ts';
+import { erasureOf, type ErasureOf } from './deletion.ts';
 import type { Actor } from './flat.ts';
 import { checkLenses } from './lens-checks.ts';
 import type { LensOver } from './lens.ts';
@@ -78,11 +81,12 @@ export type ActionsIn<O, A extends readonly AnyAction[], M extends OnMany = neve
 	MadeOf<O, M> extends {
 		readonly archive: infer Archive;
 		readonly restore: infer Restore;
+		readonly remove: infer Remove;
 	}
-		? Restore extends AnyAction
-			? readonly [...A, Extract<Archive, AnyAction>, Restore]
-			: readonly [...A, Extract<Archive, AnyAction>]
+		? readonly [...A, Extract<Archive, AnyAction>, ...Kept<Restore>, ...Kept<Remove>]
 		: A;
+type Kept<Part> = Part extends AnyAction ? readonly [Part] : readonly [];
+type Lacks<O, Part extends OnMany> = O extends { readonly [P in Part]: Command } ? never : Part;
 export type FiltersIn<O extends From, F extends string> = O extends Written
 	? F | ('archived' & FieldOf<O['schema']>)
 	: F;
@@ -126,11 +130,9 @@ export interface Options<
 	readonly create?: C;
 	readonly update?: U;
 	readonly actions?: A;
-	readonly onMany?: O extends { readonly Restore: Command }
-		? readonly M[]
-		: O extends Written
-			? ReadonlyArray<Exclude<M, 'Restore'>>
-			: never;
+	readonly onMany?: O extends Written
+		? ReadonlyArray<Exclude<M, Lacks<O, 'Restore'> | Lacks<O, 'Delete'>>>
+		: never;
 	readonly lenses?: Ns;
 	readonly version?: number;
 }
@@ -163,6 +165,15 @@ const checkOneWayBack = (
 			`${resourceName} would restore a record with ${other.actionName} and with Restore${aggregate.aggregateName}. Set restores: false on the aggregate, or leave restores out of the action`
 		);
 };
+
+type Erasing<O extends From, Part extends keyof ErasureOf<NameIn<O>>> = O extends {
+	readonly Emptied: unknown;
+}
+	? readonly [ErasureOf<NameIn<O>>[Part]]
+	: readonly [];
+type ErasureKeys<O extends From> = O extends { readonly Emptied: unknown }
+	? PolicyKey<`${NameIn<O>}Erasure`> | ProjectionKey<`${NameIn<O>}Deletions`>
+	: never;
 
 type RunsAlone<A, Id> = A extends {
 	readonly actionName: infer Name extends string;
@@ -232,7 +243,10 @@ export const resourceWith =
 		const update = withTexts(options.update, noun) ?? made?.update;
 		const own = (options.actions ?? []).map((action) => withTexts(action, noun));
 		if (made?.restore) checkOneWayBack(resourceName, origin, own);
-		const actions = [...own, ...(made ? [made.archive, made.restore ?? []].flat() : [])];
+		const actions = [
+			...own,
+			...(made ? [made.archive, made.restore ?? [], made.remove ?? []].flat() : [])
+		];
 		const all = [create, update, ...actions].filter((action) => action !== undefined);
 		if (!made) checkUnfit(origin, all);
 		for (const action of [update, ...own.filter(({ on }) => on)])
@@ -255,6 +269,7 @@ export const resourceWith =
 			...origin,
 			version
 		});
+		const erasure = origin.deletion && erasureOf(name, origin.aggregate, origin.deletion);
 		const listed = list({
 			resourceName,
 			origin,
@@ -263,12 +278,14 @@ export const resourceWith =
 			takesLens: lenses.length > 0,
 			shape: {
 				name: version === 0 ? resourceName : `${resourceName}.${version}`,
+				of: { aggregate: name, resource: resourceName },
 				schema,
 				search,
 				filters: [...new Set([...filters, ...lenses.flatMap((lens) => lens.filters)])],
 				sorts: [...new Set([...sorts, ...lenses.flatMap(({ sort }) => sort?.by ?? [])])]
 			},
-			rows: views.Rows as unknown as Domain.Projection.Any
+			rows: views.Rows as unknown as Domain.Projection.Any,
+			waits: [views.Rows, ...(erasure ? [erasure.Deletions] : [])] as never
 		});
 		const reads = queriesOf<Shown, NameIn<O>, Session, Extract<RightsOf<R>, RightPair>>(
 			name,
@@ -279,7 +296,7 @@ export const resourceWith =
 				listed,
 				views,
 				actions: all,
-				references: () => referencesOf(listed).map(({ target }) => target.rows),
+				references: () => referencesOf(listed).flatMap(({ target }) => target.waits),
 				offers: () => [
 					...offersOf(listed).map(({ target }) => target.rows),
 					...(tagsIn(schema).length > 0 ? [listed.rows] : [])
@@ -365,6 +382,13 @@ export const resourceWith =
 			searched: { listed, log: views.Log as never } satisfies Searched as Searched,
 			views: [views.Log, views.Changes] as const,
 			projection: views.Rows,
+			projections: [
+				views.Rows,
+				...views.former,
+				...(erasure ? [erasure.Deletions] : [])
+			] as unknown as readonly [typeof views.Rows, ...Erasing<O, 'Deletions'>],
+			policies: (erasure ? [erasure.Policy] : []) as unknown as Erasing<O, 'Policy'>,
+			rewrites: (erasure ? [erasure.Erase] : []) as unknown as Erasing<O, 'Erase'>,
 			queries: [
 				reads.list,
 				reads.total,
@@ -377,7 +401,16 @@ export const resourceWith =
 			layer: Layer.unwrap(
 				Effect.map(
 					Effect.promise(() => import('./server.ts')),
-					({ liveOf }) => liveOf<NameIn<O>>(setup as never, listed, { ...views, reads, version })
+					({ erasureLive, liveOf }) => {
+						const live = liveOf<NameIn<O>>(setup as never, listed, { ...views, reads });
+						return (erasure
+							? Layer.merge(live, erasureLive(listed, erasure as never))
+							: live) as unknown as Layer.Layer<
+							Layer.Success<typeof live> | ErasureKeys<O>,
+							Layer.Error<typeof live>,
+							Layer.Services<typeof live>
+						>;
+					}
 				)
 			)
 		});

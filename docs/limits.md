@@ -19,3 +19,10 @@ What version 0.1 does not have, and what to do instead.
 - The form for email and password has no link for a forgotten password. Give `mountAdmin` a component of your own for more.
 - The versions of Effect and Domain are fixed while Domain is in beta. An update of the admin names the versions it needs.
 - TypeScript cannot write the type files of a model with nine resources or more, and stops with TS7056. Resources with parts lower this number, by one in a model where each of them has a list of parts. Leave `declaration` off in the project of the admin.
+
+## After a deletion
+
+- A record that was [deleted for good](storage.md#delete-a-record-for-good) cannot come back, and its ID stays taken.
+- No page lists the deletions that have not ended. The log names each one whose removal failed.
+- After a [rollback](storage.md#after-a-rollback), the queue of a newer table may keep values of a record that the older release deletes, until the newer release or one with a higher `version` starts. The page already says that they are gone.
+- A script that imports values of a record during its deletion or after it brings them back.

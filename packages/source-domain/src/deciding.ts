@@ -2,6 +2,7 @@ import type * as Domain from '@alchemy.run/domain';
 import type * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Equal from 'effect/Equal';
+import * as Option from 'effect/Option';
 import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
@@ -25,12 +26,13 @@ import {
 	type RecordSchema,
 	type Relation
 } from '#repo/core/internal';
-import { checkChosen, type Chosen } from './references.ts';
+import { deletedIn, type DeletedState, type Deletion } from './deletion.ts';
+import { checkChosen, seesDeletion, type Chosen } from './references.ts';
 import { initialsOf, type Actor } from './flat.ts';
 import { fitOf } from './fit.ts';
 import { guardOf } from './guard.ts';
 import { touchedMeanwhile } from './meanwhile.ts';
-import { mayOpenWith, type Listed } from './origin.ts';
+import { listedFor, mayOpenWith, type Listed } from './origin.ts';
 import { addedIn, namedIn, type Holds } from './named.ts';
 import {
 	RecordArchived,
@@ -52,7 +54,7 @@ import {
 	type AnyRecord,
 	type AnySighted
 } from './sight.ts';
-import { Standing, type Lost } from './standing.ts';
+import { Standing, type Gone, type Lost } from './standing.ts';
 
 export interface Held {
 	readonly record: AnyRecord & { readonly revision: number; readonly archived: boolean };
@@ -92,7 +94,7 @@ type Decider = (
 	choices: Choices
 ) => Effect.Effect<readonly unknown[], unknown, unknown>;
 
-export type Step = 'create' | 'update' | 'archive' | 'restore' | 'own';
+export type Step = 'create' | 'update' | 'archive' | 'restore' | 'delete' | 'own';
 
 export interface Sent {
 	readonly held: unknown;
@@ -114,6 +116,7 @@ interface Rules {
 	readonly decide: object;
 	readonly ChangedMeanwhile: ChangedMeanwhile<RecordSchema>;
 	readonly events: Readonly<Record<'Created' | 'Updated' | 'Archived' | 'Restored', unknown>>;
+	readonly deletion: Deletion | undefined;
 	readonly rejects: Readonly<Record<'update' | 'archive' | 'restore', readonly unknown[]>>;
 	readonly restoring: string;
 }
@@ -137,6 +140,10 @@ const standingNow = (tag: string, revision: number) =>
 				);
 	});
 
+const goneNow = Effect.map(Effect.serviceOption(Standing), (standing): readonly Gone[] =>
+	standing._tag === 'None' ? [] : standing.value.gone
+);
+
 export const decidingWith = ({
 	schema,
 	shown,
@@ -148,6 +155,7 @@ export const decidingWith = ({
 	decide,
 	ChangedMeanwhile,
 	events: { Created, Updated, Archived, Restored },
+	deletion,
 	rejects,
 	restoring
 }: Rules) => {
@@ -215,6 +223,16 @@ export const decidingWith = ({
 		return listed ?? many ?? Effect.void;
 	};
 
+	const withoutGone = (record: Values, gone: readonly Gone[]): Values => ({
+		...record,
+		...Object.fromEntries(
+			[...Map.groupBy(gone, ({ field }) => field)].map(([field, among]) => [
+				field,
+				idsIn(record[field]).filter((id) => !among.some((each) => each.id === id))
+			])
+		)
+	});
+
 	const checkFit = fitOf(
 		guarded,
 		checks,
@@ -270,7 +288,7 @@ export const decidingWith = ({
 		const { person, ...found } = yield* open(held, rejects.update);
 		const sent = Object.keys(input.changes);
 		yield* checkLists(person, found.record, input.changes, choices);
-		const edited = next(found, settled(found.record, input.changes));
+		const edited = next(found, withoutGone(settled(found.record, input.changes), yield* goneNow));
 		yield* guard.changes(person, found.record, edited, sent);
 		const compared = Struct.pick(edits, sent);
 		const meanwhile = touchedMeanwhile(compared, {
@@ -333,6 +351,28 @@ export const decidingWith = ({
 		const restored = next(found, { archived: false });
 		yield* checkStored(person, restored);
 		return signed(Restored, restored, person);
+	});
+
+	const remove = Effect.fn(function* (held: Held | null, { id }: { readonly id: string }) {
+		const { person } = yield* open(held, [RecordNotArchived]);
+		return deletion ? [new deletion.Deleted({ id, by: { id: person.id, name: person.name } })] : [];
+	});
+
+	const afterDeletion = Effect.fn(function* (
+		step: Step,
+		{ deletion: state, by }: DeletedState,
+		{ id }: { readonly id: string }
+	) {
+		const listed = listedFor(shown);
+		if (step === 'create')
+			return yield* new RecordIdRefused({
+				reason: `it belonged to a ${listed?.resource().noun.one ?? 'record'} that was deleted for good`
+			});
+		const asker = yield* Effect.serviceOption(asking);
+		const isShown =
+			listed && (Option.isNone(asker) || seesDeletion(holds, asker.value, listed, by));
+		if (step !== 'delete' || !deletion || !isShown) return yield* new RecordMissing();
+		return state === 'running' ? [new deletion.ErasureDue({ id })] : [];
 	});
 
 	const own = (command: Domain.Command.Any) =>
@@ -411,13 +451,15 @@ export const decidingWith = ({
 		};
 	};
 
-	const steps = { create, update, archive, restore };
+	const steps = { create, update, archive, restore, delete: remove };
 
 	return (
 		command: Domain.Command.Any,
 		step: Step,
 		{ held, input, relations, reads }: Sent
 	): Effect.Effect<readonly unknown[], unknown, unknown> => {
+		const deleted = deletedIn(held);
+		if (deleted) return afterDeletion(step, deleted, input as { readonly id: string });
 		const decider = (step === 'own' ? own(command) : steps[step]) as Decider;
 		const asked = command as unknown as Command;
 		return decider(held as never, input as never, choicesIn(asked, relations, input, reads));

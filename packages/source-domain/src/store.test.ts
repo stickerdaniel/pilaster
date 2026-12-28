@@ -1,3 +1,4 @@
+import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
@@ -512,6 +513,73 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 		expect(idsIn(pages).toSorted()).toEqual(HOSTILE.toSorted());
 		await run(table.write(HOSTILE.map((text) => rowOf(part(text, 'late', 2)))));
 		expect(await run(table.count({ where: { name: 'late' } }))).toBe(0);
+	});
+
+	test('nothing brings the values of a deleted record back into a table or a run', async () => {
+		const context = await run(Effect.flatMap(STORES[kind], Layer.build));
+		const { deletions, runs, table: open } = Context.get(context, RecordStore);
+		const of = { aggregate: 'Part', resource: 'Parts' };
+		const table = await run(open({ ...shape, of }));
+		const axle = part('a', 'axle', 1);
+		const bolt = part('b', 'bolt', 1);
+		await run(table.write([axle, bolt].map((row) => rowOf(row))));
+		const lines = ['a', 'b'].map((id) => ({ id, input: `of ${id}`, settled: null }));
+		const started = { person: 'ada', resource: 'Parts', action: 'ArchivePart', chosen: 2 };
+		for (const name of ['before', 'after']) {
+			await run(runs.enter(name, started));
+			await run(runs.reads(name, 'Parts'));
+		}
+		await run(runs.plan('before', lines));
+
+		await run(deletions.begin('Part', { id: 'a', by: 'ada', at: 1 }));
+		await run(table.write([rowOf(part('a', 'late', 2), 2), rowOf(part('b', 'late', 2), 2)]));
+		expect(await run(table.all(everything))).toEqual([axle, part('b', 'late', 2)]);
+		await run(table.write([{ ...rowOf(axle, 3), row: null }]));
+		expect(await run(table.all(everything))).toEqual([part('b', 'late', 2)]);
+		await run(deletions.forget('Part', 'a'));
+		await run(table.write([rowOf(axle)]));
+		expect(await run(table.all(everything))).toEqual([part('b', 'late', 2)]);
+
+		const inputsIn = async (name: string) =>
+			(await run(runs.open(name, 9))).map(({ input }) => input);
+		await run(runs.plan('after', lines));
+		expect(await inputsIn('after')).toEqual(['of b']);
+		expect(await inputsIn('before')).toEqual(['of a', 'of b']);
+		const [ofAxle] = await run(runs.open('before', 1));
+		await run(runs.eraseDeleted('before'));
+		expect(await inputsIn('before')).toEqual(['of b']);
+
+		const line = { id: 'a', mark: ofAxle?.mark ?? '' };
+		await run(runs.settle('before', [{ ...line, outcome: 'refused', reason: 'axle' }]));
+		expect(await run(runs.leftOut('before'))).toEqual([
+			{ id: null, settled: { outcome: 'gone', reason: null } },
+			{ id: 'b', settled: null }
+		]);
+		await run(runs.settle('before', [{ ...line, outcome: 'done', reason: null }]));
+		expect(await run(runs.leftOut('before'))).toEqual([{ id: 'b', settled: null }]);
+		expect(await run(runs.stands('before'))).toMatchObject({ done: 1, settled: 1, total: 2 });
+	});
+
+	test.each([
+		['Delete', 'done'],
+		['Archive', 'gone']
+	])('a deleted record that a run of %s was sending counts as %s', async (action, outcome) => {
+		const context = await run(Effect.flatMap(STORES[kind], Layer.build));
+		const { runs } = Context.get(context, RecordStore);
+		await run(runs.enter('r', { person: 'ada', resource: 'Parts', action, chosen: 2 }));
+		await run(runs.reads('r', 'Parts'));
+		const ids = ['sent', 'unsent'];
+		await run(
+			runs.plan(
+				'r',
+				ids.map((id) => ({ id, input: id, settled: null }))
+			)
+		);
+		await run(runs.sending('r', 'sent', [1]));
+		for (const id of ids) await run(runs.erase('Parts', id));
+		const gone = { id: null, settled: { outcome: 'gone', reason: null } };
+		expect(await run(runs.leftOut('r'))).toEqual(outcome === 'done' ? [gone] : [gone, gone]);
+		expect(await run(runs.stands('r'))).toMatchObject({ settled: 2, total: 2 });
 	});
 
 	test('hostile names of a table and its fields are only names', async () => {

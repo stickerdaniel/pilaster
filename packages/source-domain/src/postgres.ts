@@ -15,9 +15,10 @@ import {
 	pathsOf,
 	searchedPathsOf,
 	referencesIn,
-	refuse,
-	type RecordSchema
+	type RecordSchema,
+	refuse
 } from '#repo/core/internal';
+import type { DeletionRows } from './deletion-rows.ts';
 import { kindOf } from './flat.ts';
 import {
 	cellOf,
@@ -28,16 +29,18 @@ import {
 	type Cell,
 	type Position
 } from './paging.ts';
+import { DELETIONS_NAME, enterTable, openDeletions } from './postgres-deletions.ts';
 import { CLEARED_EVERY, openHere, type PostgresHere } from './postgres-here.ts';
 import { openRuns } from './postgres-runs.ts';
 import {
+	filtersOn,
 	ordered,
 	orderedIn,
 	plain,
+	quoted,
 	restored,
 	storable,
-	typeOf,
-	filtersOn
+	typeOf
 } from './postgres-where.ts';
 import type { RunRows } from './run-rows.ts';
 import {
@@ -84,14 +87,6 @@ class PartUnfit extends Schema.TaggedError<PartUnfit>()('PartUnfit', {
 		return `The table ${this.table} in Postgres holds parts in ${this.list} from before the field ${this.field}. Give ${this.field} a first value with Schema.withDecodingDefaultKey, or make it Schema.NullOr. Nothing was read or written.`;
 	}
 }
-
-const LONGEST_NAME = 63;
-
-const quoted = (name: string) => {
-	if (name.includes('\0') || new TextEncoder().encode(name).length > LONGEST_NAME)
-		refuse(`Postgres takes names of up to ${LONGEST_NAME} bytes, so shorten ${name}`);
-	return `"${name.replaceAll('"', '""')}"`;
-};
 
 const sortable = (value: Cell) => (typeof value === 'string' ? ordered(value) : value);
 
@@ -170,7 +165,7 @@ const UNCOMPRESSED_BYTES = 8160;
 
 const openTable = Effect.fnUntraced(function* (
 	sql: SqlClient,
-	{ name, schema, sorts }: TableShape,
+	{ name, schema, sorts, of }: TableShape,
 	among: (related: Related) => Fragment
 ) {
 	const raw = (text: string) => sql.literal(text);
@@ -187,6 +182,7 @@ const openTable = Effect.fnUntraced(function* (
 
 	const prepare = Effect.gen(function* () {
 		yield* sql`SELECT pg_advisory_xact_lock(hashtextextended(${quoted(name)}, 0))`;
+		if (of) yield* enterTable(sql, name, of);
 		yield* sql`CREATE TABLE IF NOT EXISTS ${table} (
 			${id} text COLLATE "C" PRIMARY KEY,
 			${row} json,
@@ -446,13 +442,18 @@ const openTable = Effect.fnUntraced(function* (
 			value: sql`${written && valueIn(written)}::${raw(type)}`
 		}));
 		const source = storable(stream);
+		const isTaken =
+			written && of
+				? sql`NOT EXISTS (SELECT 1 FROM ${sql(DELETIONS_NAME)} AS deleted
+					WHERE deleted.aggregate = ${of.aggregate} AND deleted.id = ${storable(key)})`
+				: sql`TRUE`;
 		return sql`INSERT INTO ${table} AS kept (${sql.csv([id, row, seen, ...cells.map(({ column }) => column)])})
-			VALUES (${sql.csv([
-				sql`${ordered(key)}`,
+			SELECT ${sql.csv([
+				sql`${ordered(key)}::text`,
 				sql`${written && encode(written)}::json`,
 				sql`${JSON.stringify({ [source]: seq })}::jsonb`,
 				...cells.map(({ value }) => value)
-			])})
+			])} WHERE ${isTaken}
 			ON CONFLICT (${id}) DO UPDATE SET
 				${seen} = kept.${seen} || excluded.${seen},
 				${sql.csv([row, ...cells.map(({ column }) => column)].map((column) => sql`${column} = excluded.${column}`))}
@@ -530,9 +531,9 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 				)
 			);
 			const rowsIn = Effect.fnUntraced(function* <Rows extends object>(
-				open: (sql: SqlClient) => Effect.Effect<unknown, unknown>
+				open: Effect.Effect<unknown, unknown>
 			) {
-				const opened = yield* onceDone(Effect.flatMap(connected, open));
+				const opened = yield* onceDone(open);
 				type Ask = (...asked: readonly never[]) => Effect.Effect<unknown>;
 				return new Proxy({} as Rows, {
 					get:
@@ -545,6 +546,11 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 							)
 				});
 			});
+			const withDeletions = yield* onceDone(
+				Effect.flatMap(connected, (sql) =>
+					Effect.map(openDeletions(sql), (deletions) => ({ sql, deletions }))
+				)
+			);
 			type Opened = Effect.Success<ReturnType<typeof openTable>>;
 			const openings = new Map<string, Effect.Effect<Opened, unknown>>();
 			const ready = new Map<string, Opened>();
@@ -554,15 +560,20 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 				const related = ready.get(table) ?? refuse(`The table ${table} was not opened in time`);
 				return related.chosen({ where, ...(search && { search: { ...search, refers: {} } }) });
 			};
-			const here = yield* rowsIn<PostgresHere>((sql) => openHere(sql, scope));
+			const here = yield* rowsIn<PostgresHere>(
+				Effect.flatMap(connected, (sql) => openHere(sql, scope))
+			);
 			yield* Effect.forkIn(Effect.delay(Effect.ignoreCause(here.clear()), CLEARED_EVERY), scope);
 			return {
-				runs: yield* rowsIn<RunRows>(openRuns),
+				runs: yield* rowsIn<RunRows>(Effect.flatMap(withDeletions, ({ sql }) => openRuns(sql))),
+				deletions: yield* rowsIn<DeletionRows>(
+					Effect.map(withDeletions, ({ deletions }) => deletions)
+				),
 				here,
 				table: <S extends RecordSchema>(shape: TableShape<S>) =>
 					Effect.gen(function* () {
 						const opened = yield* onceDone(
-							Effect.flatMap(connected, (sql) => openTable(sql, shape, among)).pipe(
+							Effect.flatMap(withDeletions, ({ sql }) => openTable(sql, shape, among)).pipe(
 								Effect.tap((table) => Effect.sync(() => ready.set(shape.name, table)))
 							)
 						);

@@ -48,6 +48,11 @@ export const closedWhere = (where: object) => closedWhereUnknown(where as Where)
 export const rowsFor = ({ sees }: AnySighted, person: unknown): Where =>
 	sees ? closedWhereUnknown(sees(person as never) as Where | undefined) : everything;
 
+export const seesAll = ({ sees }: AnySighted, person: unknown) => {
+	const where = sees ? (sees(person as never) as Where | undefined) : everything;
+	return where !== undefined && Object.keys(where).length === 0;
+};
+
 export const isInSight = (sighted: AnySighted, person: unknown, record: AnyRecord) =>
 	matches<{ readonly id: string }>(rowsFor(sighted, person), record);
 

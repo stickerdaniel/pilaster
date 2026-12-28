@@ -153,6 +153,7 @@ const rowFields = (resource: Admin.AnyResource) => {
 		withheld: Schema.optional(Schema.Array(Schema.String)),
 		locked: Schema.optional(Schema.Array(Schema.String)),
 		labels: Schema.Record(Schema.String, Schema.String),
+		deleted: Schema.optionalKey(Schema.Record(Schema.String, Schema.Array(Schema.String))),
 		available: Admin.AvailableIn(actions)
 	};
 };
@@ -194,6 +195,7 @@ const schemasOf = <R extends Admin.AnyResource>(resource: R) => {
 				archivedReferences: Schema.optional(
 					Schema.Record(Schema.String, Schema.Array(Schema.String))
 				),
+				deletion: Schema.optionalKey(Admin.Deletion),
 				history: Schema.Array(Admin.HistoryEntry),
 				...Timed
 			})
