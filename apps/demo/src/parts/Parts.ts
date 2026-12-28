@@ -8,8 +8,8 @@ export class Parts extends Records.Resource('Parts', {
 	right: MayOpenRooms,
 	title: 'name',
 	search: ['name'],
-	sorts: ['name'],
-	list: ['name', 'internal'],
-	detail: ['name', 'internal', 'id'],
+	sorts: ['name', 'price'],
+	list: ['name', 'price', 'madeIn', 'internal'],
+	detail: ['name', 'price', 'madeIn', 'shopPage', 'internal', 'id'],
 	lists: [{ of: () => Repairs, through: 'partIds' }]
 }) {}
