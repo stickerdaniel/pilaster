@@ -151,7 +151,7 @@ An [import](import.md) is a run with an ID that begins with `import-`. Its value
 | `pilaster_run_lines`, for a row that stayed out                    | 7 days after the end, with its cells and its reason              |
 | the names of the file and of its columns, in the events of the run | 7 days after the end                                             |
 
-`PilasterImports` has one stream for each resource, with the IDs of the imports at work. A [deletion for good](#delete-a-record-for-good) reads it and waits until each part that has arrived is empty. It then clears each line that has the ID of the record, that met the record, or that has the same key as a line of it. A line can keep the key for up to 7 days in two cases: the record was deleted between two parts of the file, or more than 10 lines share the key.
+`PilasterImports` has one stream for each resource, with the IDs of the imports at work. A [deletion for good](#delete-a-record-for-good) reads it and waits until each part that has arrived is empty. It then clears each line that has the ID of the record, that met the record, or that has the same key as a line of it. A line can keep the key for up to 7 days in three cases: the record was deleted between two parts of the file, more than 10 lines share the key, or more than 500 records do.
 
 A person can delete a record while a file with its values is on their own disk. The next import of this file makes a new record when its rows have no ID, and leaves the row out when it has the ID of the deleted one.
 
