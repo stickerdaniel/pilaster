@@ -93,6 +93,29 @@ test.each<[readonly string[], readonly string[]]>([
 	expect(refused.map(({ message }) => message)).toEqual(messages);
 });
 
+test('a value that fits no kind of its field is told nothing, and a text of the schema stays', () => {
+	const Told = Schema.NullOr(Schema.Int).annotate({ message: 'Expected delivery is a day.' });
+	const Move = Admin.Action('Move', {
+		command: command('MoveTool', {
+			size: Schema.NullOr(Schema.Int),
+			whole: Schema.NullOr(Schema.Int),
+			told: Told,
+			inner: Schema.Array(Schema.Struct({ name: Schema.NullOr(Schema.String) }))
+		}),
+		right: MayEnter,
+		title: 'Move'
+	});
+	const typed = { size: 'x', whole: 1.5, told: 'x', inner: [{ name: 5 }] };
+	const input = Admin.inputOf(Move, { record: undefined, typed: typed as never, newId: 'n1' });
+	const refused = Result.isFailure(input) ? Admin.refusedInputs(Move, input.failure, typed) : [];
+	expect(refused.map(({ message }) => message)).toEqual([
+		undefined,
+		'Enter a whole number.',
+		'Expected delivery is a day.',
+		undefined
+	]);
+});
+
 test.each<[string, () => unknown, string]>([
 	[
 		'a field with no room for a tag',

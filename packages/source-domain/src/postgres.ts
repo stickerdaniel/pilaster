@@ -165,7 +165,7 @@ const UNCOMPRESSED_BYTES = 8160;
 
 const openTable = Effect.fnUntraced(function* (
 	sql: SqlClient,
-	{ name, schema, sorts, of }: TableShape,
+	{ name, schema, sorts, of, by: key }: TableShape,
 	among: (related: Related) => Fragment
 ) {
 	const raw = (text: string) => sql.literal(text);
@@ -221,6 +221,9 @@ const openTable = Effect.fnUntraced(function* (
 		for (const { name: by, columns } of orders)
 			yield* sql`CREATE INDEX IF NOT EXISTS ${raw(indexName(name, by))}
 				ON ${table} (${sql.csv([...columns.map(named), id])}) WHERE ${row} IS NOT NULL`;
+		if (key !== undefined)
+			yield* sql`CREATE INDEX IF NOT EXISTS ${raw(indexName(name, `${key} exactly`))}
+				ON ${table} USING hash (${named(`value.${key}`)}) WHERE ${row} IS NOT NULL`;
 	});
 	yield* sql.withTransaction(prepare);
 

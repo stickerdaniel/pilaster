@@ -29,6 +29,7 @@ import { FilesLive } from './files.ts';
 import type { FixtureSet } from './fixtures.ts';
 import { ChecklistRecord, Checklists } from './checklists/Checklists.ts';
 import { LocationRecord, Locations } from './locations/Locations.ts';
+import { NewPartsLive } from './parts/new-parts.ts';
 import { PartRecord } from './parts/part.ts';
 import { Parts } from './parts/Parts.ts';
 import { RepairRecord, Repairs } from './repairs/Repairs.ts';
@@ -52,6 +53,7 @@ export const DemoHandlers = Layer.mergeAll(
 	BookingIndexLive,
 	DirectoryIndexLive,
 	QueriesLive,
+	NewPartsLive,
 	RequestsLive,
 	resources.layer
 ).pipe(Layer.provide(PeopleLive));

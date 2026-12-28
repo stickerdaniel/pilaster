@@ -297,13 +297,17 @@ test.each(['memory', 'Postgres'])(
 interface Plan {
 	readonly 'Node Type': string;
 	readonly 'Actual Rows': number;
+	readonly 'Actual Loops': number;
 	readonly 'Rows Removed by Filter'?: number;
+	readonly 'Rows Removed by Join Filter'?: number;
+	readonly 'Shared Hit Blocks': number;
+	readonly 'Shared Read Blocks': number;
 	readonly Plans?: readonly Plan[];
 }
 
 const nodesIn = (plan: Plan): readonly Plan[] => [plan, ...(plan.Plans ?? []).flatMap(nodesIn)];
 
-const watched = async () => {
+const watched = async (isAsked = (text: string) => text.includes('SELECT')) => {
 	const { client } = await run(postgres.emptyDatabase);
 	const context = await run(Layer.build(client));
 	const sql = await run(Effect.provide(SqlClient, context));
@@ -312,10 +316,10 @@ const watched = async () => {
 		Effect.provideService(ask, CurrentTransformer, (statement, sql) =>
 			Effect.gen(function* () {
 				const [text, values] = statement.compile();
-				if (text.includes('SELECT') && !text.startsWith('EXPLAIN')) {
+				if (isAsked(text) && !text.startsWith('EXPLAIN')) {
 					const [found] = yield* Effect.orDie(
 						sql.unsafe<{ readonly 'QUERY PLAN': ReadonlyArray<{ readonly Plan: Plan }> }>(
-							`EXPLAIN (ANALYZE, FORMAT JSON) ${text}`,
+							`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${text}`,
 							values
 						)
 					);
@@ -360,6 +364,40 @@ test('a page in the middle of a long list reads its own rows only, by an index',
 	expect(await run(explained(table.count(everything)))).toBe(ROWS);
 	expect(plans[0]?.['Actual Rows']).toBe(1);
 }, 30_000);
+
+test.each([
+	['a text', Schema.String, (index: number) => `S-${index}`],
+	['a whole number', Schema.Int, (index: number) => index],
+	['a text that may be missing', Schema.NullOr(Schema.String), (index: number) => `S-${index}`]
+] as const)(
+	'the records of 500 rows of a file come from an index by %s',
+	async (_, sku, skuOf) => {
+		const { sql, plans, explained, store } = await watched();
+		const Stored = Schema.Struct({ ...Part.fields, sku });
+		const table = await openTable(store, { name: 'Stored', schema: Stored, by: 'sku' });
+		const [ROWS, ASKED] = [10_000, 500];
+		await run(
+			table.write(
+				Array.from({ length: ROWS }, (_, index) => {
+					const id = `${index}`;
+					const name = `part ${index} ${'of a long name '.repeat(20)}`;
+					const row = { id, name, price: index, sku: skuOf(index) as never };
+					return { id, row, stream: `Stored/${index}`, seq: 1 };
+				})
+			)
+		);
+		await run(sql`ANALYZE`);
+		const keys = Array.from({ length: ASKED }, (_, index) => skuOf(index * 21)) as never[];
+		plans.length = 0;
+		const found = await run(explained(table.all({ where: { AND: [{ sku: { in: keys } }] } })));
+		const there = keys.filter((_, index) => index * 21 < ROWS);
+		expect(found).toHaveLength(there.length);
+		const nodes = plans.flatMap(nodesIn);
+		expect(nodes.map((node) => node['Node Type'])).not.toContain('Seq Scan');
+		for (const node of nodes) expect(node['Actual Rows']).toBeLessThanOrEqual(there.length);
+	},
+	30_000
+);
 
 test('the rows that refer to one record come from an index, and no other row is read', async () => {
 	const { sql, plans, explained, store } = await watched();
@@ -433,6 +471,58 @@ test('the rows of one week come from an index, and no row that ended before it i
 	expect(nodes.map((node) => node['Node Type'])).not.toContain('Seq Scan');
 	for (const node of nodes) expect(node['Rows Removed by Filter'] ?? 0).toBeLessThanOrEqual(10);
 }, 30_000);
+
+test('the lines of a deleted record come from an index, and a plan or a part compares no line with each deletion', async () => {
+	const { sql, plans, explained, store } = await watched((text) =>
+		/^(UPDATE|SELECT).*_(run_lines|deletions)\b/su.test(text)
+	);
+	const { runs, table: open } = Context.get(await run(Layer.build(store)), RecordStore);
+	const of = { aggregate: 'Part', resource: 'Parts' };
+	await run((await run(open({ ...shape, of }))).all(everything));
+	const [LINES, DELETIONS] = [8000, 3000];
+	const named = (kind: string) => sql(`${PRODUCT_NAME}_${kind}`);
+	await run(runs.enter('r', { person: 'ada', resource: 'Parts', action: 'Import', chosen: null }));
+	await run(runs.reads('r', 'Parts'));
+	await run(sql`INSERT INTO ${named('deletions')} (aggregate, id, person, due)
+		SELECT 'Part', 'gone-' || n, 'ada', NULL FROM generate_series(1, ${DELETIONS}::int) AS n`);
+	await run(sql.unsafe('ANALYZE'));
+	const readBy = async (ask: Effect.Effect<unknown>) => {
+		plans.length = 0;
+		await run(explained(ask));
+		expect(plans.length).toBeGreaterThan(0);
+		const rowsIn = (node: Plan) =>
+			node['Actual Loops'] *
+			(node['Actual Rows'] +
+				(node['Rows Removed by Filter'] ?? 0) +
+				(node['Rows Removed by Join Filter'] ?? 0));
+		const pagesIn = (node: Plan) => node['Shared Hit Blocks'] + node['Shared Read Blocks'];
+		return Math.max(...plans.flatMap(nodesIn).flatMap((node) => [rowsIn(node), pagesIn(node)]));
+	};
+	await run(runs.enter('many', { person: 'ada', resource: 'Parts', action: 'Pay', chosen: 9 }));
+	await run(runs.reads('many', 'Parts'));
+	const lines = Array.from({ length: LINES }, (_, index) => ({
+		id: `part-${index}`,
+		input: '{}',
+		settled: null
+	}));
+	expect(await readBy(runs.plan('many', lines))).toBeLessThan(4 * LINES);
+	await run(sql`INSERT INTO ${named('run_lines')} (run, at, line, id, met, input, cells)
+		SELECT 'r', n, n, 'new-' || n, ARRAY['met-' || n], '{}', '[]' FROM generate_series(1, ${LINES}::int) AS n`);
+	await run(sql.unsafe('ANALYZE'));
+	expect(await readBy(runs.erase('Parts', 'met-7'))).toBeLessThan(100);
+	const part = Array.from({ length: 500 }, (_, index) => ({
+		at: LINES + 1 + index,
+		line: LINES + 1 + index,
+		id: `late-${index}`,
+		revision: null,
+		met: [],
+		key: null,
+		input: '{}',
+		cells: '[]',
+		settled: null
+	}));
+	expect(await readBy(runs.take('r', part))).toBeLessThan(2 * DELETIONS);
+});
 
 test('a row whose write began before the deletion goes with it', async () => {
 	const { client } = await run(postgres.emptyDatabase);
@@ -524,6 +614,33 @@ test('a deletion waits for a VACUUM, and a save beside it goes on', () =>
 			yield* endVacuum;
 			yield* Fiber.join(forgetting);
 			expect(yield* table.all(everything)).toEqual([bolt.row]);
+		})
+	));
+
+test('200 deletions, 4 at once, end beside 10 runs that read the resource', () =>
+	run(
+		Effect.gen(function* () {
+			const { runs } = yield* openStore;
+			const ids = Array.from({ length: 200 }, (_, at) => `part-${at}`);
+			const started = { person: 'ada', resource: 'Parts', action: 'Archive', chosen: 200 };
+			const [chosen, choosing] = ['chosen', 'choosing'].map((name) =>
+				Array.from({ length: 5 }, (_, at) => `${name}-${at}`)
+			) as [string[], string[]];
+			for (const name of [...chosen, ...choosing]) {
+				yield* runs.enter(name, started);
+				yield* runs.reads(name, 'Parts');
+			}
+			for (const name of chosen)
+				yield* runs.plan(
+					name,
+					ids.map((id) => ({ id, input: id, settled: null }))
+				);
+			yield* Effect.forEach(
+				ids,
+				(id) => Effect.andThen(runs.erase('Parts', id), runs.erased('Parts')),
+				{ concurrency: 4 }
+			);
+			for (const name of chosen) expect(yield* runs.left(name)).toMatchObject({ count: 0 });
 		})
 	));
 
