@@ -31,6 +31,8 @@ import { CalendarLinks, RoomLink } from './calendar-link.ts';
 import { PersonAdded, PersonRecord, TeamAdded, TeamRecord, type Person } from './directory.ts';
 import type { FixtureSet } from './fixtures.ts';
 import { LocationRecord, Locations } from './locations/Locations.ts';
+import { PartRecord } from './parts/part.ts';
+import { Parts } from './parts/Parts.ts';
 import { RepairRecord, Repairs } from './repairs/Repairs.ts';
 import { RoomAdded, RoomAddition, RoomEdit, RoomRecord } from './room.ts';
 import { Records } from './records.ts';
@@ -56,7 +58,7 @@ import {
 	Tables
 } from './tables.ts';
 
-const resources = Records.all(Rooms, Repairs, Locations);
+const resources = Records.all(Rooms, Repairs, Parts, Locations);
 
 export class Demo extends Domain.Model('Demo', {
 	aggregates: [
@@ -156,7 +158,7 @@ export const bookingHistory = (
 
 export const load = (set: FixtureSet, until = Infinity) =>
 	Effect.gen(function* () {
-		const [calendars, counter, claims, known, rooms, repairs, locations, teams, persons] =
+		const [calendars, counter, claims, known, rooms, repairs, parts, locations, teams, persons] =
 			yield* Effect.all([
 				RoomCalendar,
 				CodeCounter,
@@ -164,6 +166,7 @@ export const load = (set: FixtureSet, until = Infinity) =>
 				BookingCodes,
 				RoomRecord,
 				RepairRecord,
+				PartRecord,
 				LocationRecord,
 				TeamRecord,
 				PersonRecord
@@ -193,6 +196,19 @@ export const load = (set: FixtureSet, until = Infinity) =>
 				});
 				const archived = new RepairRecord.Archived({ record, by: founder });
 				return repairs.import(record.id, record.archived ? [created, archived] : [created], once);
+			},
+			together
+		);
+		const stored = yield* Effect.forEach(
+			set.parts,
+			(record) => {
+				const by = founder;
+				const created = new PartRecord.Created({
+					record: { ...record, revision: 1, archived: false },
+					by
+				});
+				const archived = new PartRecord.Archived({ record, by });
+				return parts.import(record.id, record.archived ? [created, archived] : [created], once);
 			},
 			together
 		);
@@ -232,15 +248,16 @@ export const load = (set: FixtureSet, until = Infinity) =>
 			([roomId, events]) => calendars.import(roomId, events, once),
 			together
 		);
-		return { directory, reported, placed, booked };
+		return { directory, reported, stored, placed, booked };
 	});
 
 export const seed = (set: FixtureSet) =>
 	Effect.gen(function* () {
-		const { directory, reported, placed, booked } = yield* load(set);
+		const { directory, reported, stored, placed, booked } = yield* load(set);
 		yield* Effect.forEach(directory, (receipt) => DirectoryIndex.caughtUp(receipt));
 		yield* Effect.forEach(directory, (receipt) => Rooms.projection.caughtUp(receipt));
 		yield* Effect.forEach(reported, (receipt) => Repairs.projection.caughtUp(receipt));
+		yield* Effect.forEach(stored, (receipt) => Parts.projection.caughtUp(receipt));
 		yield* Effect.forEach(placed, (receipt) => Locations.projection.caughtUp(receipt));
 		const details = yield* BookingDetail;
 		yield* Effect.forEach(

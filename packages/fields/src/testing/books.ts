@@ -51,6 +51,10 @@ const Book = {
 	dueAt: Time,
 	shelfId: Schema.String.annotate({ admin: { relation: () => Named } }),
 	authorId: Schema.String.annotate({ admin: { relation: () => Named, as: 'person' } }),
+	awardIds: Schema.Array(Schema.String.annotate({ admin: { relation: () => Named } })).check(
+		Schema.isMaxLength(2)
+	),
+	editorIds: Schema.Array(Schema.String.annotate({ admin: { relation: () => Named } })),
 	seriesId: Schema.NullOr(Schema.String).annotate({
 		admin: { relation: () => Named, follows: ['authorId'] }
 	}),
@@ -76,6 +80,10 @@ const SHELVES = ['North wall', 'Reading room', 'Archive'].map((label, index) => 
 	id: String(index + 1),
 	label
 }));
+const AWARDS = ['Silver pen', 'Golden pen', 'First page'].map((label, index) => ({
+	id: String(index + 1),
+	label
+}));
 const WORDS = ['Harbour', 'Night watch', 'Slow'].map((word) => ({ id: word, label: word }));
 const SHOWN_FIRST = 20;
 
@@ -95,6 +103,8 @@ const choicesIn = (
 		{
 			shelfId: SHELVES,
 			authorId: AUTHORS,
+			awardIds: AWARDS,
+			editorIds: AUTHORS,
 			tags: WORDS,
 			seriesId: series.map((label) => ({ id: label, label }))
 		}[field] ?? [];
@@ -125,7 +135,7 @@ const Labels = Schema.Record(Schema.String, Schema.String);
 const Look = Schema.Literals(['open', 'readOnly', 'busy', 'help', 'error']);
 
 const FormMessage = UiSchema.TaggedEnum({
-	Typed: { id: Schema.String, draft: Schema.String }
+	Typed: { id: Schema.String, draft: Schema.String, label: Schema.String }
 });
 
 export const BookForm = Html.component({
@@ -136,13 +146,14 @@ export const BookForm = Html.component({
 		labels: Labels,
 		look: Look
 	}),
-	model: Schema.Struct({ drafts: Drafts }),
+	model: Schema.Struct({ drafts: Drafts, labels: Labels }),
 	message: FormMessage,
 	restore: false
 }).make({
-	init: ({ props }) => ({ drafts: props.drafts }),
+	init: ({ props }) => ({ drafts: props.drafts, labels: props.labels }),
 	update: {
-		Typed: ($, { id, draft }) => ({
+		Typed: ($, { id, draft, label }) => ({
+			labels: { ...$.model.labels, [id]: label },
 			drafts: fitted(
 				fields,
 				{
@@ -154,8 +165,8 @@ export const BookForm = Html.component({
 			).drafts
 		})
 	},
-	view: (h, { drafts }) => {
-		const { ids, labels, look } = h.props;
+	view: (h, { drafts, labels }) => {
+		const { ids, look } = h.props;
 		return h.form.class('flex flex-col gap-6').children(
 			ids.map((id) =>
 				h.div.key(id).children(
@@ -167,7 +178,7 @@ export const BookForm = Html.component({
 						busy: look === 'busy',
 						help: look === 'help' ? `About the ${fields[id].title.toLowerCase()}.` : undefined,
 						error: look === 'error' ? `Check the ${fields[id].title.toLowerCase()}.` : undefined,
-						onChange: (draft) => FormMessage.Typed({ id, draft })
+						onChange: (draft, label = '') => FormMessage.Typed({ id, draft, label })
 					})
 				)
 			)

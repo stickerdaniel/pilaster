@@ -48,6 +48,7 @@ const Placed = Admin.Resource('Items', {
 	schema: Schema.Struct({
 		...Item.fields,
 		shelfId: Schema.NullOr(Schema.String).pipe(Admin.refersTo(() => Item)),
+		tagIds: Schema.Array(Schema.String.pipe(Admin.refersTo(() => Item))),
 		size: Schema.NullOr(Schema.Literals(['small', 'large'])),
 		came: Schema.NullOr(Schema.Int),
 		left: Schema.Int
@@ -63,6 +64,7 @@ test.each<[string, Partial<Admin.Address<typeof Placed>>]>([
 	['shelfId=', { shelfId: [null] }],
 	['shelfId=a&shelfId=', { shelfId: ['a', null] }],
 	['shelfId=null', { shelfId: ['null'] }],
+	['tagIds=a&tagIds=b&tagIds=', { tagIds: ['a', 'b', null] }],
 	['size=small&size=&size=large', { size: ['small', null, 'large'] }],
 	['came=last+7+days', { came: ['last 7 days'] }],
 	['came=last+7+days&came=', { came: ['last 7 days', null] }]

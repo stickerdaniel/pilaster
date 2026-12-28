@@ -111,7 +111,10 @@ const isFound = (
 ) =>
 	fields.some((field) =>
 		Object.values(searchedIn(schema, row, field)).some((text) => text.includes(term))
-	) || Object.entries(refers).some(([field, ids]) => ids.includes(String(cellOf(row, field))));
+	) ||
+	Object.entries(refers).some(([field, ids]) =>
+		[cellOf(row, field)].flat().some((held) => ids.includes(String(held)))
+	);
 
 export const kindIn = (fields: Fields, field: string) => {
 	const schema = fields[field];

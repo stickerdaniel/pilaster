@@ -1,7 +1,7 @@
 import { TagPicker } from './tag-picker.ts';
 import { ClippedText, Field } from '#repo/components/internal';
 import { draftOf, listIn, listType, type List } from './list.ts';
-import { controlOf, LockedInput, TextSkeleton } from './parts.ts';
+import { Chips, controlOf, LockedInput, TextSkeleton } from './parts.ts';
 import type { FieldType } from './type.ts';
 
 export const tags: FieldType<List> = {
@@ -9,18 +9,10 @@ export const tags: FieldType<List> = {
 	skeleton: TextSkeleton,
 	cell: (h, { value }) => ClippedText(h, value.join(', ')),
 	display: (h, { value }) =>
-		h.ul
-			.class('flex flex-wrap gap-1')
-			.children(
-				value.map((tag) =>
-					h.li
-						.key(tag)
-						.class(
-							'max-w-full rounded-4xl bg-secondary px-2 py-0.5 text-xs font-medium wrap-anywhere text-secondary-foreground'
-						)
-						.children(tag)
-				)
-			),
+		Chips(
+			h,
+			value.map((tag) => ({ id: tag, name: tag }))
+		),
 	input: (h, entered) => {
 		if (entered.readOnly) return LockedInput(h, entered);
 		const { field, id, draft, resource, form, follows, busy, autofocus, onChange } = entered;

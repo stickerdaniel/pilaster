@@ -22,6 +22,7 @@ import {
 	inLanguage,
 	isInUse,
 	mergedInto,
+	namesIn,
 	pluralOf,
 	problemsOf,
 	sectionsOn,
@@ -37,6 +38,7 @@ import { ArriveAtPlace, FocusFirstInput, FocusInput } from '../focus.ts';
 import { Attempt } from '../resource/resource-queries.ts';
 import {
 	accessIn,
+	carriedOver,
 	changedIn,
 	draftsOf,
 	entriesOf,
@@ -52,6 +54,7 @@ import {
 	sentIn,
 	suggestedIn,
 	typedIn,
+	withoutRefused,
 	type Entry
 } from './entries.ts';
 import {
@@ -569,8 +572,12 @@ export const recordFormOf = (kit: Kit) => {
 	const answered = ($: Step, answer: typeof Answer.Type) => {
 		const { model } = $;
 		const action = actionIn(model);
-		const idle = follow({ ...model, run: Run.Idle() }, $.props);
-		if (!action) return $.set(idle);
+		const followed = follow({ ...model, run: Run.Idle() }, $.props);
+		if (!action) return $.set(followed);
+		const idle =
+			answer._tag === 'Refused' && followed.row
+				? { ...followed, row: withoutRefused(followed.row, answer.rejection) }
+				: followed;
 		const { entries, open, changed, lost } = viewOf(idle);
 		const { row, newest } = idle;
 		const isOpen = (input: string) => open.some(({ field: { id } }) => id === input);
@@ -650,7 +657,9 @@ export const recordFormOf = (kit: Kit) => {
 				const label = (field: string, id: string) =>
 					veil.label(
 						field,
-						labels[field] ??
+						namesIn(model.labels[field] ?? '').get(id) ??
+							namesIn(row ? labelsOf(row)[field] : undefined).get(id) ??
+							labels[field] ??
 							(String(valuesOf(newest?.record ?? {})[field]) === id && newest
 								? labelsOf(newest)[field]
 								: undefined) ??
@@ -691,19 +700,24 @@ export const recordFormOf = (kit: Kit) => {
 				const fresh = startWith({ ...idle.seen, row: merged }, idle.language, idle.round);
 				const mine = (values: Readonly<Record<string, string>>) =>
 					Object.entries(values).filter(([id]) => kept.has(id));
+				const typed = model.row ? carriedOver(entries, model, model.row, merged) : model;
 				const next = {
 					...fresh,
 					seen: idle.seen,
 					writable: idle.writable,
 					told: idle.told,
 					suggested: idle.suggested,
-					drafts: { ...fresh.drafts, ...Object.fromEntries(mine(model.drafts)) },
-					labels: { ...fresh.labels, ...Object.fromEntries(mine(model.labels)) },
-					problems: problems.map(({ inputs, message }) => ({
-						inputs,
-						message: `${message} Save again to replace it with yours.`,
-						theirs: inputs.some((id) => fresh.drafts[id] !== opened[id])
-					}))
+					drafts: { ...fresh.drafts, ...Object.fromEntries(mine(typed.drafts)) },
+					labels: { ...fresh.labels, ...Object.fromEntries(mine(typed.labels)) },
+					problems: problems.map(({ inputs, message }) => {
+						const isList = inputs.some((id) => kit.field(id).kind === 'relations');
+						const again = isList ? 'add your changes to it' : 'replace it with yours';
+						return {
+							inputs,
+							message: `${message} Save again to ${again}.`,
+							theirs: inputs.some((id) => fresh.drafts[id] !== opened[id])
+						};
+					})
 				};
 				const reasons = [
 					...locked.map(({ message }) => message),

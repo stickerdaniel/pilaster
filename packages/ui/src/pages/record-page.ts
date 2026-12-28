@@ -205,7 +205,12 @@ export const recordPageOf = (kit: Kit) => {
 							const own = kit.cells[id];
 							const drawn = own
 								? own(h, { value, label, record: valuesOf(record), now })
-								: field.display(h, { value: value as never, label, now });
+								: field.display(h, {
+										value: value as never,
+										label,
+										now,
+										hrefOf: (id) => kit.hrefOf(relation, id, person)
+									});
 							const href = relation && kit.hrefOf(relation, value, person);
 							return fieldRow(
 								h,

@@ -29,7 +29,11 @@ interface Unfit {
 }
 
 interface Chosen {
-	readonly chosen: ReadonlyArray<{ readonly field: string; readonly id: string }>;
+	readonly chosen: ReadonlyArray<{
+		readonly field: string;
+		readonly id: string;
+		readonly isRemoved?: boolean;
+	}>;
 }
 
 interface Conflict {
@@ -86,7 +90,11 @@ const refusalsFor = ({ one }: Admin.Noun, fields: Schema.Struct.Fields): Refusal
 		at: ({ chosen }: Chosen) => chosen.map(({ field }) => field),
 		text: ({ chosen }: Chosen, { label }: Admin.About) =>
 			chosen
-				.map(({ field, id }) => `${label(field, id)} can no longer be chosen. Choose another one.`)
+				.map(({ field, id, isRemoved }) =>
+					isRemoved
+						? `You can no longer remove ${label(field, id)}. You can still save the rest.`
+						: `${label(field, id)} can no longer be chosen. Choose another one.`
+				)
 				.join(' ')
 	},
 	RecordUnfit: {

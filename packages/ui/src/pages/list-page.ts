@@ -18,6 +18,7 @@ import {
 } from '#repo/components/internal';
 import {
 	filterableIn,
+	idsIn,
 	listingOf,
 	PAGE_SIZES,
 	PageSize,
@@ -26,6 +27,7 @@ import {
 	type AvailableAlone,
 	type Filtered
 } from '#repo/core/internal';
+import { entriesIn } from '#repo/fields/internal';
 import { changesAfter } from '../action/changes.ts';
 import { FocusIfLost } from '../focus.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
@@ -226,12 +228,15 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		const held = valuesOf(record);
 		const chosen = new Map(referencesIn(props));
 		const found = narrowableFor(person, within?.through).flatMap((field) => {
-			const [value, name] = [held[field], labelsOf({ labels })[field]];
+			const label = labelsOf({ labels })[field];
+			if (!label || kit.isHidden(field, person, held, withheld)) return [];
 			const values = chosen.get(field);
-			const isChosen = values?.length === 1 && values[0] === value;
-			return !name || isChosen || kit.isHidden(field, person, held, withheld)
-				? []
-				: [{ field, name, values: [value] }];
+			const isChosen = (id: unknown) => values?.length === 1 && values[0] === id;
+			const each =
+				kit.field(field).kind === 'relations'
+					? entriesIn({ value: idsIn(held[field]), label })
+					: [{ id: held[field], name: label }];
+			return each.flatMap(({ id, name }) => (isChosen(id) ? [] : [{ field, name, values: [id] }]));
 		});
 		return found.map(({ field, name, values }) => {
 			const isShared = found.some((other) => other.field !== field && other.name === name);
@@ -557,8 +562,8 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 								];
 								const items = [
 									...offers,
-									...narrowings.map(({ field, label }, index) => ({
-										value: `${ONLY}${field}`,
+									...narrowings.map(({ label }, index) => ({
+										value: `${ONLY}${index}`,
 										label,
 										danger: false,
 										apart: index === 0 && offers.length > 0
@@ -578,7 +583,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 										onEmit: {
 											Picked: ({ value }) => {
 												const narrowing = narrowings.find(
-													({ field }) => value === `${ONLY}${field}`
+													(_, index) => value === `${ONLY}${index}`
 												);
 												return narrowing
 													? ListMessage.PickedLimit({

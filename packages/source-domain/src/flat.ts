@@ -9,11 +9,15 @@ import {
 	type CONSTRUCTED,
 	defaultMistake,
 	hasDefault,
+	holdsReferences,
 	initialOf,
 	itemsOf,
 	languagesMistake,
+	limitOf,
+	MOST_REFERENCES,
+	type PartIn,
+	partsOf,
 	refuse,
-	relationOf,
 	textsOf,
 	unsetOf,
 	type Mistake,
@@ -34,7 +38,7 @@ const keptMistake = <F extends string>(field: F) =>
 	`The aggregate keeps the field ${field} itself, so leave it out of the schema or give yours another name` as const;
 
 const nestedMistake = <F extends string>(field: F) =>
-	`The field ${field} holds more than Records.Aggregate can keep. It takes texts, numbers, booleans, choices, references and lists of texts, each also as NullOr. Declare an aggregate with other fields by hand` as const;
+	`The field ${field} holds more than Records.Aggregate can keep. It takes texts, numbers, booleans, choices, references and lists of texts or references, each also as NullOr. Declare an aggregate with other fields by hand` as const;
 
 const reservedMistake = <F extends string>(field: F) =>
 	`The name ${field} already has a meaning in events, filters or JavaScript, so give the field another name` as const;
@@ -43,7 +47,7 @@ const changingMistake = <F extends string>(field: F) =>
 	`The field ${field} has a schema that changes its value on the way. Use the schema of the value that you keep, such as Schema.Trimmed for Schema.Trim` as const;
 
 const listedMistake = (field: string) =>
-	`The field ${field} holds a list of references, and nobody would check who may choose them. Let the other record refer to this one, or declare an aggregate by hand`;
+	`The field ${field} holds a list of references, and a person sees only those that they may see. So the list has to accept no record at all, and at most ${MOST_REFERENCES}. Leave a minimum out, and give Schema.isMaxLength no higher number`;
 
 const ID_MISTAKE = 'The field id is the key of the record, so the schema needs it as a text';
 
@@ -165,8 +169,9 @@ const checkFlat = ({ fields }: RecordSchema) => {
 			refuse(reservedMistake(field));
 		const texts = textsOf(schema).map(({ schema }) => schema);
 		if (!(texts.length > 0 ? texts : [schema]).every(isKeepable)) refuse(nestedMistake(field));
-		const items = itemsOf(schema.ast).map((item) => Schema.make(item));
-		if (items.length > 0 && relationOf(schema, ...items)) refuse(listedMistake(field));
+		const accepts = Schema.is(Schema.toType(schema));
+		if (holdsReferences(schema) && (!accepts([]) || (limitOf(schema) ?? 0) > MOST_REFERENCES))
+			refuse(listedMistake(field));
 		if ([schema, ...texts].some(isChanging)) refuse(changingMistake(field));
 		const [mistake] = [schema, ...texts].flatMap(
 			(each) => languagesMistake(each) ?? defaultMistake(each) ?? []
@@ -230,11 +235,16 @@ const withoutDefault = (field: Schema.Constraint) =>
 const mayLack = (field: Schema.Constraint) => Schema.optionalKey(withoutDefault(field));
 
 export type PartOf<S extends RecordSchema> = Schema.Struct<{
-	readonly [F in keyof S['fields']]: ChangeIn<S['fields'][F]>;
+	readonly [F in keyof S['fields']]: PartIn<S['fields'][F]>;
 }>['Type'];
 
+export type Changed<Values, Fields> = {
+	readonly [F in keyof Values]:
+		Values[F] | (F extends keyof Fields ? Extract<Fields[F], Schema.Constraint>['Type'] : never);
+};
+
 export const partOf = <S extends RecordSchema>({ fields }: S) =>
-	Schema.Struct(changesIn(fields)) as unknown as Schema.Codec<PartOf<S>>;
+	Schema.Struct(partsOf(fields)) as unknown as Schema.Codec<PartOf<S>>;
 
 const mapFields = <A>({ fields }: RecordSchema, change: (schema: Schema.Constraint) => A) =>
 	Object.fromEntries(

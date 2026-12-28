@@ -5,7 +5,7 @@ What version 0.1 does not have, and what to do instead.
 | Not in 0.1                                          | Instead                                                                    |
 | --------------------------------------------------- | -------------------------------------------------------------------------- |
 | files and images                                    | a field with the address of the file, and a cell of your own that shows it |
-| links between many records and many others          | a record for each pair, with a relation to both sides                      |
+| a link that has fields of its own                   | a record for each pair, with a relation to both sides                      |
 | saved views of a list                               | a link: the address holds the search, the filters, the sort and the page   |
 | filters by a text, a number, a day or a range       | the search, a choice, yes or no, or a time with its periods                |
 | a search over all resources                         | the search of each list                                                    |

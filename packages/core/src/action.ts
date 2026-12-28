@@ -5,12 +5,13 @@ import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
 import * as Struct from 'effect/Struct';
 import type { UnionToIntersection } from 'effect/Types';
-import { isEmpty } from './ast.ts';
+import { isEmpty, isList } from './ast.ts';
 import { declare, refuse, repeatedIn } from './declare.ts';
 import {
 	acceptsNull,
 	defaultMistake,
 	fieldOf,
+	holdsReferences,
 	isMadeAtEachCall,
 	outlineOf,
 	referencesIn,
@@ -21,6 +22,7 @@ import { readIssues } from './check.ts';
 import { pathsAt, pathsOf, textsOf, type TextsOf } from './languages.ts';
 import type { FieldOf, Label, RecordOf, RecordSchema } from './record.ts';
 import { checkCarries, type Carries, type Command, type Right } from './right.ts';
+import { changeBetween, listChangedBy, type ListChange } from './reference-list.ts';
 import type { Shape } from './shape.ts';
 import type { Noun } from './words.ts';
 import { wordsOf } from './words.ts';
@@ -74,9 +76,17 @@ type Grouped<C extends Command, G> = UnionToIntersection<
 	NonNullable<ValuesOf<C, GroupName<C, G>>[keyof ValuesOf<C, GroupName<C, G>>]>
 >;
 
+type Whole<Values> = {
+	[K in keyof Values]: [Extract<Values[K], ListChange>] extends [never]
+		? Values[K]
+		: Exclude<Values[K], ListChange> | readonly string[];
+};
+
 export type Asked<C extends Command, G> = Partial<
-	ValuesOf<C, Exclude<AskedName<C, G>, GroupName<C, G>>> &
-		([GroupName<C, G>] extends [never] ? unknown : Grouped<C, G>)
+	Whole<
+		ValuesOf<C, Exclude<AskedName<C, G>, GroupName<C, G>>> &
+			([GroupName<C, G>] extends [never] ? unknown : Grouped<C, G>)
+	>
 >;
 type AskedField<C extends Command, G> = Extract<keyof Asked<C, G>, string>;
 type PathIn<Fields> = {
@@ -303,7 +313,7 @@ interface Holding extends Schema.Constraint {
 }
 
 const groupIn = (holding: Holding): Schema.Struct.Fields | undefined => {
-	if (textsOf(holding).length > 0) return undefined;
+	if (textsOf(holding).length > 0 || listChangedBy(holding)) return undefined;
 	const { fields, schema, members = [] } = holding;
 	const [only, ...others] = schema ? [schema] : members.filter(({ ast }) => !isEmpty(ast));
 	return fields ?? (only && others.length === 0 ? groupIn(only) : undefined);
@@ -368,12 +378,13 @@ export const inputValuesOf = (
 	});
 
 const schemasOf = (id: string, schema: Schema.Constraint, record: RecordSchema) =>
-	[schema, record.fields[id]].filter((found) => found !== undefined);
+	[listChangedBy(schema) ?? schema, record.fields[id]].filter((found) => found !== undefined);
 
 export const relationsIn = (command: Command, record: RecordSchema) =>
 	inputsIn(command).flatMap(([field, schema]) => {
-		const relation = relationOf(...schemasOf(field, schema, record));
-		return relation ? [{ field, relation }] : [];
+		const schemas = schemasOf(field, schema, record);
+		const relation = relationOf(...schemas);
+		return relation ? [{ field, relation, isList: schemas.some(isList) }] : [];
 	});
 
 export const strayReferenceIn = (command: Command, record: RecordSchema) => {
@@ -388,6 +399,12 @@ export const strayReferenceIn = (command: Command, record: RecordSchema) => {
 	});
 	return stray;
 };
+
+export const wholeListIn = (command: Command, { fields }: RecordSchema) =>
+	inputsIn(command).find(([id, schema]) => {
+		const held = fields[id];
+		return held && holdsReferences(held) && !listChangedBy(schema);
+	})?.[0];
 
 export const strayTextIn = (command: Command, { fields }: RecordSchema) =>
 	inputsIn(command).find(
@@ -532,13 +549,20 @@ export const inputOf = <A extends AnyAction>(
 		readonly keyHash?: string | undefined;
 	}
 ) => {
-	const typedIn = (names: readonly string[]) =>
-		Object.fromEntries(Object.entries(from.typed).filter(([id]) => names.includes(id)));
+	const stored: Readonly<Record<string, unknown>> = { ...from.record };
+	const typedIn = (fields: Schema.Struct.Fields) =>
+		Object.fromEntries(
+			Object.entries(from.typed).flatMap(([id, value]) => {
+				const schema = fields[id];
+				if (!schema) return [];
+				return [[id, listChangedBy(schema) ? changeBetween(stored[id], value) : value]];
+			})
+		);
 	const entries: ReadonlyArray<readonly [string, unknown]> = [
 		...askedOf(action).flatMap(([id, schema]): ReadonlyArray<readonly [string, unknown]> => {
 			const group = groupIn(schema);
-			if (!group) return Object.entries(typedIn([id]));
-			const typed = typedIn(Object.keys(group));
+			if (!group) return Object.entries(typedIn({ [id]: schema }));
+			const typed = typedIn(group);
 			if (Object.keys(typed).length > 0) return [[id, typed]];
 			if (SchemaAST.isOptional(schema.ast)) return [];
 			return [[id, acceptsNull(schema) ? null : typed]];

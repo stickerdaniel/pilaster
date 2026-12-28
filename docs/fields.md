@@ -4,21 +4,22 @@ The schema of a field decides how a person sees it and how they enter it.
 
 ## From the schema
 
-| Schema                                               | In the form                                 |
-| ---------------------------------------------------- | ------------------------------------------- |
-| `Schema.String`                                      | one line of text                            |
-| `Schema.String.check(Schema.isMaxLength(80))`        | one line, with the characters that are left |
-| `Schema.Int`, `Schema.Number`                        | a number                                    |
-| `Schema.Number.check(Admin.isDecimal(2))`            | a number with at most two decimals          |
-| `Schema.Boolean`                                     | a checkbox                                  |
-| `Schema.NullOr(Schema.Boolean)`                      | a choice of yes, no and nothing             |
-| `Schema.Literals(['open', 'closed'])`                | a choice, with words made from the values   |
-| `Admin.Choice({ open: 'Open for all' })`             | a choice, with your own words               |
-| `Admin.Choices({ store: 'Store', web: 'Web shop' })` | several choices                             |
-| `Admin.Tags({ most: 5 })`                            | tags, with the words that are in use        |
-| `Admin.Markup()`                                     | HTML in a field with several lines          |
-| `Schema.String.pipe(Admin.refersTo(() => Room))`     | a search for another record                 |
-| `Schema.NullOr(...)`                                 | the same input, marked as optional          |
+| Schema                                                        | In the form                                 |
+| ------------------------------------------------------------- | ------------------------------------------- |
+| `Schema.String`                                               | one line of text                            |
+| `Schema.String.check(Schema.isMaxLength(80))`                 | one line, with the characters that are left |
+| `Schema.Int`, `Schema.Number`                                 | a number                                    |
+| `Schema.Number.check(Admin.isDecimal(2))`                     | a number with at most two decimals          |
+| `Schema.Boolean`                                              | a checkbox                                  |
+| `Schema.NullOr(Schema.Boolean)`                               | a choice of yes, no and nothing             |
+| `Schema.Literals(['open', 'closed'])`                         | a choice, with words made from the values   |
+| `Admin.Choice({ open: 'Open for all' })`                      | a choice, with your own words               |
+| `Admin.Choices({ store: 'Store', web: 'Web shop' })`          | several choices                             |
+| `Admin.Tags({ most: 5 })`                                     | tags, with the words that are in use        |
+| `Admin.Markup()`                                              | HTML in a field with several lines          |
+| `Schema.String.pipe(Admin.refersTo(() => Room))`              | a search for another record                 |
+| `Schema.Array(Schema.String.pipe(Admin.refersTo(() => Tag)))` | a search for several other records          |
+| `Schema.NullOr(...)`                                          | the same input, marked as optional          |
 
 ## From an annotation
 
@@ -98,6 +99,93 @@ export const Product = Schema.Struct({
 - The history names what changed: `Sold in: Store added`.
 - A list can be a column and part of the search. It has no filter and no sorting.
 
+## Several other records
+
+A list of references links a record to many others, such as a product to its tags. The tags are records of a resource of their own.
+
+```ts shop.ts
+import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const Tag = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String.check(Schema.isNonEmpty())
+});
+
+export class TagRecord extends Records.Aggregate('Tag', { schema: Tag, right: SignedIn }) {}
+
+export const Item = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String.check(Schema.isNonEmpty()),
+	tagIds: Schema.Array(Schema.String.pipe(Admin.refersTo(() => TagRecord.schema))).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed([]))
+	)
+});
+
+export class ItemRecord extends Records.Aggregate('Item', { schema: Item, right: SignedIn }) {}
+
+export class Items extends Records.Resource('Items', {
+	from: ItemRecord,
+	right: SignedIn,
+	title: 'name',
+	search: ['name', 'tagIds'],
+	list: ['name', 'tagIds']
+}) {}
+
+export class Tags extends Records.Resource('Tags', {
+	from: TagRecord,
+	right: SignedIn,
+	title: 'name',
+	search: ['name'],
+	lists: [{ of: () => Items, through: 'tagIds' }]
+}) {}
+```
+
+- The label comes from the name of the field: `tagIds` becomes "Tags".
+- Lists, pages, forms and the history name the tags in the order of the alphabet. On a page, each name is a link with a [preview](#the-preview-of-a-related-record).
+- The menu of a row narrows the list to one tag. The page of a tag lists its products through `lists`.
+- Give the list a field of its own. Words that a field held before stay on its records, and nobody sees them.
+- A list holds at most 50 records. `Schema.isMaxLength` sets a lower number. The list has to accept no record at all, so a minimum is refused.
+- The server checks each tag that is new in the list. An archived tag stays on the products that have it, and nobody can add it to another.
+- A person sees the tags that they may see. The others stay on the record when this person saves, and the answers of the server leave them out.
+- Of two people who change the same list, the second reads who was first. Their next save adds their changes to the list of the other.
+- `admin.follows` works for a single reference and is refused for a list.
+
+A form sends the tags that a person added and removed. A command of your own takes the same input from `Admin.changesOf`, and its rule answers with it. The server checks each new tag here too, so the command needs `ReferenceRefused` and `RecordUnfit` in `rejects`:
+
+```ts label.ts
+import * as Domain from '@alchemy.run/domain';
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { RecordMissing, RecordUnfit, ReferenceRefused, snapshotOf } from 'pilaster/domain';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+import { Item } from './shop.ts';
+
+const { tagIds } = Admin.changesOf({ tagIds: Item.fields.tagIds });
+
+class ItemLabelled extends Domain.Event('ItemLabelled', snapshotOf(Item)) {}
+
+class LabelItem extends Domain.Command('LabelItem', {
+	middleware: [SignedIn],
+	input: { id: Schema.String, tagIds },
+	events: [ItemLabelled],
+	rejects: [RecordMissing, ReferenceRefused, RecordUnfit]
+}) {}
+
+export class ItemRecord extends Records.Aggregate('Item', {
+	schema: Item,
+	right: SignedIn,
+	commands: [LabelItem],
+	decide: { LabelItem: (_, { tagIds }) => ({ tagIds }) }
+}) {}
+```
+
+A cell of your own gets the names as one text. `Admin.namesIn(label)` turns it into a `Map` from each `id` to its name.
+
 ## Text with markup
 
 `Admin.Markup()` is for a text that another system wrote as HTML, such as a shop or an old website. Pages show it as formatted text. Lists and the history show its words.
@@ -137,7 +225,7 @@ A small card opens beside the name of a related record when the pointer or the f
 
 `detail` of the related resource decides the five fields, so put the ones that people look up most often first. The card obeys the same rights as the page: a field hidden from a person is absent, and a record that they may not open has no card.
 
-A name has a card once its schema belongs to a resource of the panel. A cell of your own draws its value alone.
+A name has a card once its schema belongs to a resource of the panel. A cell of your own draws its value alone, and in a list, several names in one cell have no card.
 
 ## A field type of your own
 

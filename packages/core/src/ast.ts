@@ -12,6 +12,8 @@ export const present = (ast: SchemaAST.AST): SchemaAST.AST => {
 	return only && others.length === 0 ? present(only) : ast;
 };
 
+export const isList = ({ ast }: Schema.Constraint) => SchemaAST.isArrays(present(ast));
+
 export const itemsOf = (ast: SchemaAST.AST): readonly SchemaAST.AST[] => {
 	const list = present(ast);
 	return SchemaAST.isArrays(list) ? [...list.elements, ...list.rest] : [];

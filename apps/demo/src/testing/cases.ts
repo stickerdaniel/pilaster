@@ -16,6 +16,7 @@ import { ApiUrl } from '../connection.ts';
 import type { FixtureSet } from '../fixtures.ts';
 import { Locations } from '../locations/Locations.ts';
 import { DemoSources } from '../pages.ts';
+import { Parts } from '../parts/Parts.ts';
 import { Repairs } from '../repairs/Repairs.ts';
 import { Room } from '../room.ts';
 import { Rooms } from '../rooms/Rooms.ts';
@@ -58,7 +59,16 @@ const repair = (id: string, internal: boolean): FixtureSet['repairs'][number] =>
 	due: null,
 	affects: [],
 	trades: [],
+	partIds: ['1', '2'],
 	tags: [],
+	internal,
+	revision: 1,
+	archived: false
+});
+
+const part = (id: string, internal: boolean): FixtureSet['parts'][number] => ({
+	id,
+	name: `Part ${id}`,
 	internal,
 	revision: 1,
 	archived: false
@@ -87,6 +97,7 @@ const set: FixtureSet = {
 		room('3', 'Cobalt Lab', { status: 'closed' })
 	],
 	repairs: [repair('1', false), repair('2', true)],
+	parts: [part('1', false), part('2', true)],
 	locations: [
 		{
 			id: '1',
@@ -148,6 +159,7 @@ const sourcesOver = Effect.fn(function* (
 		Bookings: Context.get(context, queriesOf(Bookings).Source),
 		Rooms: holdingBack(Context.get(context, queriesOf(Rooms).Source), withheld),
 		Repairs: Context.get(context, queriesOf(Repairs).Source),
+		Parts: Context.get(context, queriesOf(Parts).Source),
 		Locations: Context.get(context, queriesOf(Locations).Source)
 	} satisfies SourcesOf<typeof DemoAdmin>;
 });
@@ -238,6 +250,14 @@ export const demoCases = ({
 							})
 						},
 						Edit: { sent: sent({ cost: 40 }) },
+						Archive: { sent: sent({}) }
+					}
+				},
+				Parts: {
+					states: { 'for everybody': '1', internal: '2' },
+					inputs: {
+						Create: { sent: sent({ name: 'Hinge', internal: false }) },
+						Edit: { sent: sent({ name: 'Long hinge' }) },
 						Archive: { sent: sent({}) }
 					}
 				},

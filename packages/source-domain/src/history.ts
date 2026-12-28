@@ -16,7 +16,7 @@ interface Signed {
 interface Reader<Event> {
 	readonly sees: (event: Event) => boolean;
 	readonly valuesOf: (event: Event) => Readonly<Record<string, Past>>;
-	readonly nameIn: (event: Event, field: string) => string | undefined;
+	readonly nameIn: (event: Event, field: string) => Past | undefined;
 	readonly messageOf: (event: Event) => string | null;
 }
 

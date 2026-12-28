@@ -12,6 +12,7 @@ import {
 	Select,
 	Skeleton
 } from '#repo/components/internal';
+import { previewed } from './previewed.ts';
 import type { Entered, TextIn } from './type.ts';
 
 export const TextSkeleton = <Msg>(h: Html.H<Msg>, share: string): View.Content<Msg> =>
@@ -43,6 +44,38 @@ export const Columns = <Msg>(
 					)
 			)
 		);
+
+export const Chips = <Msg>(
+	h: Html.H<Msg>,
+	chips: ReadonlyArray<{
+		readonly id: string;
+		readonly name: string;
+		readonly lang?: string | undefined;
+		readonly href?: string | undefined;
+	}>,
+	target?: string
+) =>
+	h.ul.class('flex flex-wrap gap-1').children(
+		chips.map(({ id, name, lang, href }) => {
+			const text = previewed(h.span.children(name), target, id);
+			return h.li
+				.key(id)
+				.class(
+					'max-w-full rounded-4xl bg-secondary px-2 py-0.5 text-xs font-medium wrap-anywhere text-secondary-foreground has-focus-visible:ring-3 has-focus-visible:ring-ring/50'
+				)
+				.attr('lang', lang)
+				.children(
+					href === undefined
+						? text
+						: h.a
+								.class(
+									'underline decoration-foreground/25 underline-offset-3 outline-hidden hover:decoration-foreground'
+								)
+								.attr('href', href)
+								.children(text)
+				);
+		})
+	);
 
 export const controlOf = <Msg>(entered: Entered<Msg>) => {
 	const { field, missing, id, draft, readOnly, help, error, repeats, reserved, remedy, read } =

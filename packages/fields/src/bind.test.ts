@@ -16,7 +16,10 @@ const Visit = Schema.Struct({
 	at: Schema.Int.annotate({ admin: { kind: 'dateTime' } }),
 	mood: Schema.String.annotate({ admin: { kind: 'emoji' } }),
 	badges: Schema.Int,
-	roomIds: Schema.Array(Schema.String)
+	roomIds: Schema.Array(Schema.String),
+	helperIds: Schema.Array(
+		Schema.String.annotate({ admin: { relation: () => Person, follows: ['hostId'] } })
+	)
 });
 
 const starts = (
@@ -65,6 +68,12 @@ test('a plain list of texts stops the start, because it says neither choices nor
 test('a filter on a field without one, and choices that follow nothing, stop the start', () => {
 	expect(starts({ list: ['at'], filters: ['at'] })).toThrow(/^The field at of Visits is a filter/);
 	expect(starts({ list: ['hostId'] })).toThrow(/^The field hostId of Visits follows guest/);
+});
+
+test('a list of references that follows another field stops the start', () => {
+	expect(starts({ list: ['helperIds'] })).toThrow(
+		'The field helperIds of Visits holds a list of references, so it cannot follow another field.'
+	);
 });
 
 test('an input that needs a missing kind stops the start, before a form is open', () => {

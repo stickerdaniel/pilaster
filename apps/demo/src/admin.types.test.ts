@@ -428,7 +428,7 @@ const PEOPLE = `const People = Admin.Resource('People', {
 	detail: ['name']
 });
 const panel = Admin.Panel('Demo', { serves: { commands: [] }, resources: [People] });
-const { choices, tags, ...types } = fieldTypes;
+const { choices, tags, relations, ...types } = fieldTypes;
 export const fields = bindFields(panel, types);
 `;
 

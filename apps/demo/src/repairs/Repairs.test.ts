@@ -13,6 +13,8 @@ const few = { ...set, bookings: set.bookings.slice(0, 8) };
 const RECEPTION = '10';
 const nameOf = (id: string) => set.persons.find((person) => person.id === id)?.name ?? '';
 const roomOf = (id: string) => set.rooms.find((room) => room.id === id)?.name ?? '';
+const partsOf = ({ partIds }: (typeof set.repairs)[number]) =>
+	set.parts.flatMap(({ id, name }) => (partIds.includes(id) ? [name] : []));
 const active = set.repairs.filter(({ archived }) => !archived);
 const [target] = active as [(typeof active)[number]];
 const secret = active.find(({ internal }) => internal) as (typeof active)[number];
@@ -62,7 +64,7 @@ test('one flat schema gives a list, a form, a page with its history and an archi
 				'Due on',
 				'Cost in coins',
 				'Trades',
-				'Internal',
+				'Parts',
 				'Actions'
 			]);
 			yield* session.click(button('New repair'));
@@ -81,7 +83,7 @@ test('one flat schema gives a list, a form, a page with its history and an archi
 			yield* session.answered;
 			yield* session.expect(surface).toBeAbsent();
 			yield* session.expect(shown('Blinds torn created')).toExist();
-			expect(session.rows()[0]).toMatch(/^Blinds tornAmber LabJan 5, 2027--No/);
+			expect(session.rows()[0]).toMatch(/^Blinds tornAmber LabJan 5, 2027---/);
 
 			yield* session.follow(hrefs(session)[0] ?? '');
 			yield* session.answered;
@@ -281,7 +283,7 @@ test('changes of two people in different fields both stay', () =>
 			yield* b.expect(surface).toBeAbsent();
 			const details = yield* client.RepairDetails({ id: target.id });
 			expect(details?.record).toMatchObject({ cost: 300, title: 'Heating is out', revision: 3 });
-			expect(details?.labels).toEqual({ roomId: roomOf(target.roomId) });
+			expect(details?.labels).toMatchObject({ roomId: roomOf(target.roomId) });
 		})
 	));
 
@@ -335,7 +337,12 @@ test('the list, the page, the form and the history name several choices in the o
 			yield* session.click(button('Edit'));
 			yield* session.answered;
 			const chips = session.root.all(Locator.attr('data-slot', 'combobox-chip'));
-			expect(chips.map(Locator.textOf)).toEqual(['Electrics', 'Locks', ...target.tags]);
+			expect(chips.map(Locator.textOf)).toEqual([
+				'Electrics',
+				'Locks',
+				...partsOf(target),
+				...target.tags
+			]);
 			yield* session.click(box('Water'));
 			yield* session.click(box('Heating'));
 			yield* session.click(box('Noise'));
@@ -424,7 +431,7 @@ test.each([
 				take: 25,
 				after: null
 			});
-			expect(entries.map(({ labels }) => labels)).toEqual([{ roomId: 'Amber Lab' }]);
+			expect(entries.map(({ labels }) => labels)).toMatchObject([{ roomId: 'Amber Lab' }]);
 		})
 	)
 );

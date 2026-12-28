@@ -4,6 +4,7 @@ import * as Effect from 'effect/Effect';
 import {
 	actionsOf,
 	checksOf,
+	holdsReferences,
 	inputOutlinesOf,
 	itemsOf,
 	mayRead,
@@ -12,6 +13,7 @@ import {
 	refuse,
 	relationOf,
 	type AnyResource,
+	type ListedIn,
 	type RecordChecks,
 	type RecordSchema,
 	type ReferenceOf
@@ -81,16 +83,20 @@ export const rulesWith =
 				Effect.flatMap(asker, (person) =>
 					fits(person, record as AnyRecord, stored as AnyRecord | null, sent)
 				),
-			checkChosen: (chosen: { readonly [F in ReferenceOf<S>]?: Read }) =>
+			checkChosen: (chosen: {
+				readonly [F in ReferenceOf<S>]?: [ListedIn<S, F>] extends [never] ? Read : readonly Read[];
+			}) =>
 				Effect.flatMap(asker, (person) =>
 					checkChosen(
 						holds,
 						person,
-						Object.entries<Read | undefined>(chosen).flatMap(([field, read]) => {
+						Object.entries<Read | readonly Read[] | undefined>(chosen).flatMap(([field, reads]) => {
 							const relation = relationOf(schema.fields[field] ?? schema);
-							return read && relation
-								? [{ field, target: chosenFrom(relation(), field), id: read.id, state: read.state }]
-								: [];
+							return [reads ?? []]
+								.flat()
+								.flatMap(({ id, state }) =>
+									relation ? [{ field, target: chosenFrom(relation(), field), id, state }] : []
+								);
 						})
 					)
 				)
@@ -173,6 +179,7 @@ export const mayOpenWith =
 export interface Reference {
 	readonly field: string;
 	readonly target: Listed;
+	readonly isList: boolean;
 }
 
 export const listedOf = (relation: RecordSchema, field: string) =>
@@ -214,7 +221,7 @@ export const referencesOf = (resource: Listed): readonly Reference[] => {
 				refuse(
 					`${resourceName} cannot sort by ${field}, because the table holds the id of the reference and not its name`
 				);
-			return [{ field, target }];
+			return [{ field, target, isList: holdsReferences(schema) }];
 		});
 	known.set(resource, references);
 	return references;
@@ -225,7 +232,7 @@ export const tagsIn = ({ fields }: RecordSchema): readonly string[] =>
 		outlineOf(field, schema).kind === 'tags' ? [field] : []
 	);
 
-export const offersOf = (resource: Listed): readonly Reference[] => {
+export const offersOf = (resource: Listed): ReadonlyArray<Omit<Reference, 'isList'>> => {
 	const { resourceName, origin } = resource;
 	const references = referencesOf(resource);
 	const named = new Map(references.map(({ field, target }) => [field, target]));

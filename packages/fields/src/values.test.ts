@@ -96,6 +96,20 @@ test('numbers, choices and yes or no read as words, and an empty value is a dash
 		})
 	));
 
+test('several records read by name in the order of the alphabet, and one alone may have a plain name', () =>
+	run(
+		Effect.gen(function* () {
+			const names = '{"1":"Silver pen","2":"golden pen","3":"First page"}';
+			const many = yield* show({ awardIds: ['1', '2', '3'] }, { awardIds: names });
+			expect(many.cell('awardIds')).toBe('First page, golden pen, Silver pen');
+			expect(many.display('awardIds')).toBe('First pagegolden penSilver pen');
+			const alone = yield* show({ awardIds: ['7'] }, { awardIds: 'Bronze pen' });
+			expect(alone.cell('awardIds')).toBe('Bronze pen');
+			expect((yield* show({ awardIds: ['7'] })).cell('awardIds')).toBe('7');
+			expect((yield* show({ awardIds: [] })).cell('awardIds')).toBe('-');
+		})
+	));
+
 test('several choices read in the order of the declaration, and tags in their own', () =>
 	run(
 		Effect.gen(function* () {

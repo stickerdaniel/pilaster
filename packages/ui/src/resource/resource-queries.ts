@@ -340,7 +340,11 @@ const buildQueries = <R extends Admin.AnyResource>(
 	) =>
 		references.find((field) => {
 			const values = filters[field];
-			return values && rows.some(({ record }) => !values.includes(record[field] ?? null));
+			if (!values) return false;
+			return rows.some(({ record }) => {
+				const held = [record[field] ?? []].flat();
+				return !(held.length > 0 ? held : [null]).some((id) => values.includes(id));
+			});
 		});
 
 	const latestFor = (filters: Values) =>

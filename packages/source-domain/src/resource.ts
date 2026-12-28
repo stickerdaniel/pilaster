@@ -41,6 +41,7 @@ import {
 	type Origin
 } from './origin.ts';
 import { filteredBy, queriesOf, viewsOf } from './reads.ts';
+import { checkWhole } from './references.ts';
 import { RecordUnfit } from './refusals.ts';
 import type { Runs, StartsOf } from './run.ts';
 import type { MappingOf } from './source.ts';
@@ -215,6 +216,8 @@ export const resourceWith =
 		const actions = [...own, ...(made ? [made.archive] : [])];
 		const all = [create, update, ...actions].filter((action) => action !== undefined);
 		if (!made) checkUnfit(origin, all);
+		for (const action of [update, ...own.filter(({ on }) => on)])
+			if (action) checkWhole(action.command, schema);
 		const filters = [...new Set([...(options.filters ?? []), ...(made ? ['archived'] : [])])];
 		const filterAs = timesIn(resourceName, schema, filters);
 		const name = origin.aggregate.aggregateName as NameIn<O>;

@@ -6,8 +6,8 @@ import type { Rule } from './access.ts';
 import { NO_CHECKS, type RecordChecks } from './check.ts';
 import { checkAction, inputOutlinesOf, type AnyAction } from './action.ts';
 import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
-import { hasDefault } from './ast.ts';
-import { acceptsNull, languagesMistake, referencesIn, targetOf } from './field.ts';
+import { hasDefault, itemsOf } from './ast.ts';
+import { acceptsNull, holdsReferences, languagesMistake, referencesIn, targetOf } from './field.ts';
 import { checkLinks, type Link } from './link.ts';
 import { checkSections, type AnySections, type Sections } from './sections.ts';
 import { singularOf, wordsOf, type Noun } from './words.ts';
@@ -270,6 +270,8 @@ export const filterSchemaOf = ({ schema, filterAs }: FilterSetup, field: string)
 export const filterValueOf = (resource: FilterSetup, field: string): Schema.Constraint => {
 	const held = resource.schema.fields[field];
 	const value = filterSchemaOf(resource, field);
+	const [item] = held && holdsReferences(held) ? itemsOf(held.ast) : [];
+	if (item) return Schema.NullOr(Schema.make(item));
 	if (field in resource.filterAs) return held && acceptsNull(held) ? Schema.NullOr(value) : value;
 	return hasDefault(value) ? Schema.toType(value) : value;
 };

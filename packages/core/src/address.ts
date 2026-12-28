@@ -3,7 +3,7 @@ import * as Schema from 'effect/Schema';
 import * as SchemaGetter from 'effect/SchemaGetter';
 import { present } from './ast.ts';
 import { acceptsNull } from './field.ts';
-import type { RecordOf, ReferenceOf } from './record.ts';
+import type { ListedIn, RecordOf, ReferenceOf } from './record.ts';
 import { filterableIn, filterValueOf, type AnyResource } from './resource.ts';
 
 export const PageSize = Schema.Literals([5, 25, 50, 100]);
@@ -17,21 +17,30 @@ type Held<R extends AnyResource, Field> = RecordOf<R['schema']>[Field &
 	keyof RecordOf<R['schema']>];
 type FilterValue<R extends AnyResource, Filter> = Filter extends keyof R['filterAs']
 	? Extract<R['filterAs'][Filter], Schema.Constraint>['Type'] | Extract<Held<R, Filter>, null>
-	: Exclude<Held<R, Filter>, undefined>;
+	: [ListedIn<R['schema'], Filter>] extends [never]
+		? Exclude<Held<R, Filter>, undefined>
+		: ListedIn<R['schema'], Filter>[number] | null;
 type FilterSchema<R extends AnyResource, Filter extends string> = Filter extends keyof R['filterAs']
 	? Extract<R['filterAs'][Filter], Schema.Constraint>
-	: R['schema']['fields'][Filter];
+	: [ListedIn<R['schema'], Filter>] extends [never]
+		? R['schema']['fields'][Filter]
+		: Schema.NullOr<Schema.Codec<ListedIn<R['schema'], Filter>[number], string>>;
 type Plain = string | number | boolean | null | undefined;
 type PlainIn<Values, Field> = Field extends keyof Values
 	? Values[Field] extends Plain
 		? Field
 		: never
 	: never;
+type ListOf<S> = S extends unknown
+	? {
+			[F in ReferenceOf<S>]: [ListedIn<S, F>] extends [never] ? never : F;
+		}[ReferenceOf<S>]
+	: never;
 export type PartOf<R extends AnyResource> =
 	| (string extends keyof R['filterAs']
 			? FilterOf<R>
 			: PlainIn<RecordOf<R['schema']>, Exclude<FilterOf<R>, keyof R['filterAs']>>)
-	| ReferenceOf<R['schema']>;
+	| Exclude<ReferenceOf<R['schema']>, ListOf<R['schema']>>;
 type SortOf<R extends AnyResource> = R['sorts'][number];
 type Order<R extends AnyResource> = `${SortOf<R>}.${'asc' | 'desc'}`;
 

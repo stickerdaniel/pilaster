@@ -8,12 +8,18 @@ import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import {
+	changedList,
 	checkCarries,
 	checksOf,
 	hasDefault,
+	holdsReferences,
 	inputNamesOf,
+	idsIn,
 	inputValuesOf,
+	isListChange,
+	limitOf,
 	mergedInto,
+	MOST_REFERENCES,
 	pathsOf,
 	type Command,
 	refuse,
@@ -30,6 +36,8 @@ import {
 } from '#repo/core/internal';
 import {
 	changesOf,
+	type Changed,
+	type Changes,
 	initialsOf,
 	inputsOf,
 	isSnapshotOf,
@@ -44,7 +52,7 @@ import {
 import { fitOf, unfitMistake } from './fit.ts';
 import { guardOf } from './guard.ts';
 import { chosenFrom, mayOpenWith } from './origin.ts';
-import { checkChosen, type Chosen, type Holds } from './references.ts';
+import { checkChosen, checkWhole, type Chosen, type Holds } from './references.ts';
 import {
 	changedMeanwhileOf,
 	FieldClosed,
@@ -70,7 +78,7 @@ export interface Setup<Session extends Right, Person extends Actor> {
 type OwnCommand = Domain.Command.Any & { readonly Type: { readonly id: string } };
 
 type Answer<S extends RecordSchema, C extends OwnCommand> =
-	Omit<PartOf<Recorded<S>>, 'id' | 'revision'> | C['rejects'][number]['Type'];
+	Omit<Changed<PartOf<Recorded<S>>, Changes<S>>, 'id' | 'revision'> | C['rejects'][number]['Type'];
 
 type DecideOne<S extends RecordSchema, C extends OwnCommand> = (
 	record: Recorded<S>['Type'],
@@ -109,6 +117,8 @@ const strayMistake = (tag: string, input: string) =>
 	`${tag} takes a reference inside ${input}, where nobody checks it. Take it as an input of its own or in a plain Schema.Struct`;
 const textMistake = (tag: string, field: string) =>
 	`${tag} takes ${field} without its languages, so nobody can say which text a person changes. Make the input with Admin.changesOf, or give it another name`;
+const longMistake = (tag: string, field: string) =>
+	`${tag} takes ${field}, a list of references, so it needs the rejection RecordUnfit for a list that is too long`;
 const repeatedMistake = (tag: string, field: string) =>
 	`${tag} takes ${field} twice, and only one of the two is checked. Give one of them another name, with refersTo for its record`;
 const ruleMistake = <F extends string>(field: F) =>
@@ -206,22 +216,42 @@ type DecisionsOf<N extends string, Cs extends readonly unknown[]> = {
 };
 
 interface Read {
+	readonly id: string;
 	readonly state: unknown;
 	readonly record: (event: unknown) => unknown;
 }
 
-type Names = (
-	person: Actor,
-	fields: readonly string[]
-) => Effect.Effect<void, InstanceType<typeof ReferenceRefused>>;
+type Values = Readonly<Record<string, unknown>>;
+
+interface Choices {
+	readonly check: (
+		person: Actor,
+		fields: readonly string[],
+		stored?: AnyRecord
+	) => Effect.Effect<void, ReferenceRefused | RecordUnfit>;
+}
 
 type Decider = (
 	held: never,
 	input: never,
-	names: Names
+	choices: Choices
 ) => Effect.Effect<readonly unknown[], unknown, unknown>;
 
 type EventClass = new (snapshot: Snapshot) => object;
+
+const addedIn = (value: unknown): readonly string[] => {
+	if (typeof value === 'string') return [value];
+	return [...new Set(isListChange(value) ? value.added : idsIn(value))];
+};
+
+const removedIn = (value: unknown) => (isListChange(value) ? value.removed : []);
+
+const namedIn = (value: unknown) => [...new Set([...addedIn(value), ...removedIn(value)])];
+
+const readFor = (value: unknown) =>
+	namedIn(value)
+		.filter((id) => id !== '')
+		.slice(0, 2 * MOST_REFERENCES);
 
 const changedPaths = (fields: Schema.Struct.Fields, before: AnyRecord, after: AnyRecord) => {
 	const [former, latter] = [before, after].map((record) => spread(fields, record));
@@ -229,6 +259,16 @@ const changedPaths = (fields: Schema.Struct.Fields, before: AnyRecord, after: An
 		.flatMap(([field, schema]) => pathsOf(field, schema))
 		.filter((path) => !Equal.equals(former?.[path], latter?.[path]));
 };
+
+const tooLong = (field: string, most: number) =>
+	new RecordUnfit({
+		problems: [
+			{
+				fields: [field],
+				text: `This list holds at most ${most}, with those that you may not see.`
+			}
+		]
+	});
 
 const evolveWith =
 	(fields: Schema.Struct.Fields) =>
@@ -281,6 +321,7 @@ const checkOwn = (
 	if (ruled !== undefined && !rejects.includes(FieldClosed)) refuse(closedMistake(tag, ruled));
 	const text = strayTextIn(command, schema);
 	if (text !== undefined) refuse(textMistake(tag, text));
+	checkWhole(command, schema);
 	const stray = strayReferenceIn(command, schema);
 	if (stray !== undefined) refuse(strayMistake(tag, stray));
 	const relations = relationsIn(command, schema);
@@ -288,6 +329,8 @@ const checkOwn = (
 	if (repeated) refuse(repeatedMistake(tag, repeated));
 	const [chosen] = relations;
 	if (chosen && !rejects.includes(ReferenceRefused)) refuse(chosenMistake(tag, chosen.field));
+	const list = relations.find(({ isList }) => isList);
+	if (list && !rejects.includes(RecordUnfit)) refuse(longMistake(tag, list.field));
 	if (reply) refuse(replyMistake(tag));
 	checkCarries(command, session);
 	if (right !== session && middleware.every((each) => each === session)) refuse(rightMistake(tag));
@@ -327,6 +370,7 @@ const buildAggregate = <
 	const ruled = Object.keys(access ?? {}).find((field) => !editable.includes(field));
 	if (ruled !== undefined) refuse(ruleMistake(ruled));
 	const withDefault = editable.filter((field) => hasDefault(schema.fields[field] ?? Schema.Never));
+	const lists = editable.filter((field) => holdsReferences(schema.fields[field] ?? Schema.Never));
 	const readId = Schema.decodeUnknownResult(Schema.toType(schema.fields['id'] ?? Schema.String));
 
 	const ChangedMeanwhile: ChangedMeanwhile<S> = changedMeanwhileOf(record);
@@ -399,6 +443,26 @@ const buildAggregate = <
 			? Effect.void
 			: new RecordOutOfSight({ fields: outOfSightBy(guarded, person, record) });
 
+	const isList = (field: string) => lists.includes(field);
+
+	const settled = (stored: Values, sent: object): Values =>
+		Object.fromEntries(
+			Object.entries(sent).map(([field, value]) => {
+				if (isListChange(value)) return [field, changedList(stored[field], value)];
+				return [field, isList(field) && Array.isArray(value) ? [...new Set(value)] : value];
+			})
+		);
+
+	const checkLength = (record: Values, stored: Values = {}) => {
+		const [long] = lists.flatMap((field) => {
+			const most = limitOf(schema.fields[field] ?? Schema.Never) ?? MOST_REFERENCES;
+			const { length } = idsIn(record[field]);
+			const hasGrown = length > idsIn(stored[field]).length;
+			return hasGrown && length > most ? [tooLong(field, most)] : [];
+		});
+		return long ?? Effect.void;
+	};
+
 	const checkFit = fitOf(
 		guarded,
 		checks,
@@ -411,36 +475,49 @@ const buildAggregate = <
 		return Result.isFailure(read) ? read.failure.message : undefined;
 	};
 
-	const create = Effect.fn(function* (held: Held | null, input: AnyRecord, names: Names) {
+	const create = Effect.fn(function* (held: Held | null, input: AnyRecord, choices: Choices) {
 		const refused = refusalOf(input.id);
 		if (refused !== undefined) return yield* new RecordIdRefused({ reason: refused });
 		const person = yield* asking;
 		const untouched = initialsOf(schema);
 		const sent = editable.filter((field) => input[field] !== undefined);
-		const given = { ...untouched, ...Struct.pick(input, sent) };
+		const given = {
+			...untouched,
+			...settled(untouched, Struct.pick(input, sent))
+		};
 		const record = { ...given, id: input.id, revision: 1, archived: false };
 		const filled = sent.filter(
 			(field) => withDefault.includes(field) || !Equal.equals(given[field], untouched[field])
 		);
 		yield* guard.creates(person, given, filled);
 		yield* checkSight(person, record);
-		yield* names(
+		yield* choices.check(
 			person,
 			sent.filter((field) => filled.includes(field) || guard.opens(person, given, field))
 		);
+		yield* checkLength(record);
 		yield* checkFit(person, record);
 		if (held) return yield* new RecordExists();
 		return signed(Created, record, person);
 	});
 
+	const checkLists = (person: Person, stored: AnyRecord, sent: Values, choices: Choices) => {
+		const named = lists.filter((field) => namedIn(sent[field]).length > 0);
+		return Effect.andThen(
+			guard.changes(person, stored, stored, named),
+			choices.check(person, named, stored)
+		);
+	};
+
 	const update = Effect.fn(function* (
 		held: Held | null,
 		input: { readonly revision: number; readonly changes: Readonly<Record<string, unknown>> },
-		names: Names
+		choices: Choices
 	) {
 		const { person, ...found } = yield* open(held, Update.rejects);
-		const edited = next(found, input.changes);
 		const sent = Object.keys(input.changes);
+		yield* checkLists(person, found.record, input.changes, choices);
+		const edited = next(found, settled(found.record, input.changes));
 		yield* guard.changes(person, found.record, edited, sent);
 		const fields = changedPaths(Struct.pick(edits, sent), found.record, edited);
 		const meanwhile = found.touched.filter(
@@ -449,12 +526,19 @@ const buildAggregate = <
 		if (meanwhile.length > 0)
 			return yield* new ChangedMeanwhile(
 				mayOpen(person)
-					? { record: seenPartOf(guarded, person, found.record) as never, changes: meanwhile }
+					? {
+							record: Struct.omit(seenPartOf(guarded, person, found.record), lists) as never,
+							changes: meanwhile
+						}
 					: { record: {}, changes: meanwhile.map(({ field }) => ({ field })) }
 			);
 		if (fields.length === 0) return [];
 		yield* checkSight(person, edited);
-		yield* names(person, fields);
+		yield* choices.check(
+			person,
+			fields.filter((field) => !isList(field))
+		);
+		yield* checkLength(edited, found.record);
 		yield* checkFit(person, edited, found.record, input.changes);
 		return signed(Updated, edited, person);
 	});
@@ -465,13 +549,15 @@ const buildAggregate = <
 	});
 
 	const own = (command: Domain.Command.Any) =>
-		Effect.fn(function* (held: Held | null, input: never, names: Names) {
+		Effect.fn(function* (held: Held | null, input: never, choices: Choices) {
 			const { person, ...found } = yield* open(held, command.rejects);
 			const sent = Object.fromEntries(inputValuesOf(command as unknown as Command, input));
-			yield* guard.sets(person, found.record, sent);
-			yield* names(
+			const fields = Object.keys(sent).filter((field) => sent[field] !== found.record[field]);
+			yield* checkLists(person, found.record, Struct.pick(sent, fields), choices);
+			yield* guard.sets(person, found.record, settled(found.record, sent));
+			yield* choices.check(
 				person,
-				Object.keys(sent).filter((field) => sent[field] !== found.record[field])
+				fields.filter((field) => !isList(field))
 			);
 			const answer = (decide as Readonly<Record<string, (record: never, input: never) => unknown>>)[
 				command.tag
@@ -481,7 +567,8 @@ const buildAggregate = <
 			) as object;
 			if (command.rejects.some((rejection) => Schema.is(rejection)(changed)))
 				return yield* Effect.fail(changed);
-			const edited = next(found, changed);
+			const edited = next(found, settled(found.record, changed));
+			if (command.rejects.includes(RecordUnfit as never)) yield* checkLength(edited, found.record);
 			yield* checkFit(person, edited, found.record, sent);
 			return signed(command.events[0], edited, person);
 		});
@@ -529,13 +616,40 @@ const buildAggregate = <
 				name: `${field} chosen`,
 				target: chosenFrom(relation(), `The input ${field} of ${command.tag}`)
 			}));
-			const chosenIn = (input: object, reads: Readonly<Record<string, readonly Read[]>>) => {
+			const choicesIn = (
+				input: object,
+				reads: Readonly<Record<string, readonly Read[]>>
+			): Choices => {
 				const values = new Map(inputValuesOf(asked, input));
-				return relations.flatMap(({ field, name, target }): readonly Chosen[] => {
-					const id = values.get(field);
-					const [read] = reads[name] ?? [];
-					return typeof id === 'string' ? [{ field, target, id, state: read?.state ?? null }] : [];
-				});
+				const chosen = (field: string) => relations.filter((each) => each.field === field);
+				const stateOf = (name: string, id: string) =>
+					reads[name]?.find((read) => read.id === id)?.state ?? null;
+				return {
+					check: (person, fields, stored) => {
+						const among = fields.flatMap(chosen);
+						const long = among.find(
+							({ field }) => addedIn(values.get(field)).length > MOST_REFERENCES
+						);
+						if (long) return tooLong(long.field, MOST_REFERENCES);
+						return checkChosen(
+							holds as Holds,
+							person,
+							among.flatMap(({ field, name, target }): readonly Chosen[] => {
+								const value = values.get(field);
+								const added = addedIn(value);
+								const held = idsIn(stored?.[field]);
+								return namedIn(value).map((id) => ({
+									field,
+									target,
+									id,
+									state: stateOf(name, id),
+									isHeld: held.includes(id),
+									isRemoved: !added.includes(id)
+								}));
+							})
+						);
+					}
+				};
 			};
 			return {
 				reads: {
@@ -545,26 +659,17 @@ const buildAggregate = <
 					)
 				},
 				keyOf: (input: { readonly id: string }) => {
-					const chosen = chosenIn(input, {});
+					const values = new Map(inputValuesOf(asked, input));
 					return {
 						record: input.id,
 						...Object.fromEntries(
-							relations.map(({ field, name }) => [
-								name,
-								chosen.flatMap((each) => (each.field === field && each.id !== '' ? [each.id] : []))
-							])
+							relations.map(({ field, name }) => [name, readFor(values.get(field))])
 						)
 					};
 				},
 				decide: ({ record, ...reads }: { readonly record: Read }, input: object) =>
 					Effect.map(
-						decider(record.state as never, input as never, (person, fields) =>
-							checkChosen(
-								holds as Holds,
-								person,
-								chosenIn(input, reads).filter(({ field }) => fields.includes(field))
-							)
-						),
+						decider(record.state as never, input as never, choicesIn(input, reads)),
 						(events) => events.map(record.record)
 					),
 				...(command.reply && {
