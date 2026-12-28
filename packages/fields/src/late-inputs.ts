@@ -1,0 +1,20 @@
+import * as Schema from 'effect/Schema';
+import { Html } from 'effect/ui/html';
+
+export { CodeInput as code } from './code-input.ts';
+export { CountryInput as country } from './country-input.ts';
+export { MoneyInput as money } from './money-input.ts';
+export { SlugInput as slug } from './slug-input.ts';
+export { EmailInput as email, UrlInput as url } from './address-input.ts';
+
+export const LateInput = Html.component({
+	name: 'LateInput',
+	slots: ['input'],
+	model: Schema.Null,
+	message: Schema.Never,
+	restore: false
+}).make({
+	init: () => null,
+	update: {},
+	view: (h) => h.slots.input
+});

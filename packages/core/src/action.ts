@@ -24,6 +24,7 @@ import type { FieldOf, Label, RecordOf, RecordSchema } from './record.ts';
 import { checkCarries, type Carries, type Command, type Right } from './right.ts';
 import { changeBetween, listChangedBy, type ListChange } from './reference-list.ts';
 import type { Shape } from './shape.ts';
+import { slugOf } from './texts.ts';
 import type { Noun } from './words.ts';
 import { wordsOf } from './words.ts';
 
@@ -494,6 +495,7 @@ const describeInputs = (action: AnyAction, record: RecordSchema): readonly Input
 			optional || (mayLack && initial === undefined);
 		return {
 			...asked,
+			isStored: action.on !== undefined && id in record.fields,
 			madeOnSave: action.on === undefined && mayLack && isMadeOnSave(record.fields[id]),
 			optional: isOptional(asked),
 			mayBeLeftOut,
@@ -664,5 +666,19 @@ export const foreseenIn = (action: AnyAction, typed: object) =>
 		.filter(([, refusal]) => refusal?.foreseen?.(typed as never))
 		.map(([_tag]) => refusalText(action, { _tag }));
 
-export const suggestedFor = (action: AnyAction, input: string, typed: object) =>
-	action.suggests[input]?.(typed as never);
+const wordsIn = (value: unknown): string => {
+	if (typeof value === 'string') return value;
+	const texts = typeof value === 'object' && value !== null ? Object.values(value) : [];
+	return texts.map(wordsIn).find((text) => text.trim() !== '') ?? '';
+};
+
+export const suggestedFor = (
+	action: AnyAction,
+	input: string,
+	typed: Readonly<Record<string, unknown>>,
+	{ from, isStored, maxLength }: Pick<Field, 'from' | 'isStored' | 'maxLength'>
+) => {
+	const suggest = action.suggests[input];
+	if (suggest) return suggest(typed as never);
+	return from === undefined || isStored ? undefined : slugOf(wordsIn(typed[from]), maxLength);
+};

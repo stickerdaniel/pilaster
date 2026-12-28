@@ -406,6 +406,50 @@ class Loans extends Records.Resource('Loans', {
 	filters: ['due']
 }) {}
 
+const Stand = Schema.Struct({
+	id: Schema.String,
+	name: Languages.text(Heading),
+	slug: Admin.Slug({ from: 'name' }),
+	page: Schema.NullOr(Admin.Url()),
+	contact: Admin.Email(),
+	country: Admin.Country(),
+	fee: Admin.Money('JPY'),
+	layout: Languages.text(Admin.Code({ language: 'json' }))
+});
+
+class StandMoved extends Domain.Event('StandMoved', snapshotOf(Stand)) {}
+class MoveStand extends Domain.Command('MoveStand', {
+	middleware: [ActingPerson, MayOpenRooms],
+	input: { id: Schema.String, ...Struct.omit(Admin.changesOf(Stand.fields), ['id', 'name']) },
+	events: [StandMoved],
+	rejects: [RecordMissing, RecordUnfit, FieldClosed]
+}) {}
+
+class StandRecord extends Records.Aggregate('Stand', {
+	schema: Stand,
+	right: MayOpenRooms,
+	access: { contact: { readOnly: outsideOffice }, fee: { hidden: outsideOffice } },
+	commands: [MoveStand],
+	decide: { MoveStand: (_, moved) => Struct.omit(moved, ['id']) }
+}) {}
+
+const Move = Admin.Action('Move', {
+	command: MoveStand,
+	right: MayOpenRooms,
+	on: StandRecord.schema,
+	title: 'Move',
+	submit: 'Move stand',
+	given: { id: 'id' }
+});
+
+class Stands extends Records.Resource('Stands', {
+	from: StandRecord,
+	right: MayOpenRooms,
+	title: 'name',
+	sorts: ['name'],
+	actions: [Move]
+}) {}
+
 class Board extends Domain.Model('Board', {
 	aggregates: [
 		TaskRecord,
@@ -414,7 +458,8 @@ class Board extends Domain.Model('Board', {
 		OrderRecord,
 		TripRecord,
 		ExhibitRecord,
-		LoanRecord
+		LoanRecord,
+		StandRecord
 	],
 	decisions: [
 		...TaskRecord.decisions,
@@ -423,7 +468,8 @@ class Board extends Domain.Model('Board', {
 		...OrderRecord.decisions,
 		...TripRecord.decisions,
 		...ExhibitRecord.decisions,
-		...LoanRecord.decisions
+		...LoanRecord.decisions,
+		...StandRecord.decisions
 	],
 	views: [
 		...Tasks.views,
@@ -432,7 +478,8 @@ class Board extends Domain.Model('Board', {
 		...Orders.views,
 		...Trips.views,
 		...Exhibits.views,
-		...Loans.views
+		...Loans.views,
+		...Stands.views
 	],
 	projections: [
 		Tasks.projection,
@@ -441,7 +488,8 @@ class Board extends Domain.Model('Board', {
 		Orders.projection,
 		Trips.projection,
 		Exhibits.projection,
-		Loans.projection
+		Loans.projection,
+		Stands.projection
 	],
 	queries: [
 		...Tasks.queries,
@@ -450,13 +498,14 @@ class Board extends Domain.Model('Board', {
 		...Orders.queries,
 		...Trips.queries,
 		...Exhibits.queries,
-		...Loans.queries
+		...Loans.queries,
+		...Stands.queries
 	]
 }) {}
 class BoardApi extends Domain.Api('BoardApi', { model: Board }) {}
 class BoardAdmin extends Admin.Panel('BoardAdmin', {
 	serves: BoardApi,
-	resources: [Tasks, Places, Wishes, Orders, Trips, Exhibits, Loans]
+	resources: [Tasks, Places, Wishes, Orders, Trips, Exhibits, Loans, Stands]
 }) {}
 
 const board = connect(BoardApi);
@@ -469,7 +518,8 @@ const server = Board.layer(
 		Orders.layer,
 		Trips.layer,
 		Exhibits.layer,
-		Loans.layer
+		Loans.layer,
+		Stands.layer
 	)
 ).pipe(
 	Layer.provide(Domain.InMemory),
@@ -517,7 +567,7 @@ export const buildBoard = Effect.gen(function* () {
 						)
 				}))
 			),
-			board.sources(Places, Wishes, Orders, Exhibits, Loans),
+			board.sources(Places, Wishes, Orders, Exhibits, Loans, Stands),
 			Layer.effect(
 				queriesOf(Trips).Source,
 				Effect.map(board.source(Trips), (source): Admin.Source<typeof Trips> => ({

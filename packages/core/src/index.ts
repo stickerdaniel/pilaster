@@ -51,4 +51,5 @@ export {
 	type Source
 } from './source.ts';
 export { Pulse, RunAnswer, RunEnd, RunLeftOut, type DeskChange } from './panel-source.ts';
+export { Code, Country, Email, Money, Slug, Url } from './texts.ts';
 export { wordsOf, type Noun } from './words.ts';

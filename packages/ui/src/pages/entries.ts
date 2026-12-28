@@ -285,7 +285,8 @@ export const changedIn = (
 const LISTS: { readonly [kind in string]?: string } = {
 	choices: 'Choose at least one.',
 	relations: 'Choose at least one.',
-	tags: 'Enter at least one tag.'
+	tags: 'Enter at least one tag.',
+	country: 'Choose a country.'
 };
 
 const missing = ({ kind, title, language }: AnyBoundField) =>
@@ -325,7 +326,7 @@ export const suggestedIn = (
 			const { field } = entry;
 			const owner = ownerOf(entry);
 			const [value, former] = [typed, earlier].map((values = {}) =>
-				valueIn({ [owner]: suggestedFor(action, owner, values) }, field)
+				valueIn({ [owner]: suggestedFor(action, owner, values, field) }, field)
 			);
 			return value === undefined || value === former
 				? []
