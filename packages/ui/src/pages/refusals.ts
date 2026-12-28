@@ -31,11 +31,14 @@ export const refusalOn = (
 		[row, newest, newest && now && { ...newest, record: now }].flatMap((state) => state ?? []),
 		refused
 	);
+	const linesAt = (path: string) =>
+		open.find(({ field }) => field.id === path.split('.')[0])?.lines;
 	const label = (field: string, id: string) =>
 		veil.label(
 			field,
 			namesIn(typed.labels[field] ?? '').get(id) ??
 				namesIn(row ? labelsOf(row)[field] : undefined).get(id) ??
+				linesAt(field)?.nameAt(field, id, typed.labels, newest ? labelsOf(newest) : {}) ??
 				labels[field] ??
 				(String(valuesOf(newest?.record ?? {})[field]) === id && newest
 					? labelsOf(newest)[field]

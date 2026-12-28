@@ -1,9 +1,8 @@
 import type { Html } from 'effect/ui/html';
 import { RadioGroup } from 'effect/ui/kit';
 import { Badge, cn, type BadgeVariant } from '#repo/components/internal';
-import { inLanguage, isPlural, type Language } from '#repo/core/internal';
+import { isPlural, type Language } from '#repo/core/internal';
 import type { AnyBoundField } from '#repo/fields/internal';
-import { wholeTitleOf } from './entries.ts';
 
 type Fields = readonly AnyBoundField[];
 
@@ -109,11 +108,13 @@ export const MissingNote = <Msg>(
 		);
 };
 
-export const RefusedNote = <Msg>(
-	h: Html.H<Msg>,
-	refused: Fields,
-	goTo: (field: AnyBoundField) => Msg
-) =>
+export interface RefusedPlace<Msg> {
+	readonly id: string;
+	readonly name: string;
+	readonly goTo: Msg;
+}
+
+export const RefusedNote = <Msg>(h: Html.H<Msg>, refused: ReadonlyArray<RefusedPlace<Msg>>) =>
 	h.p
 		.key('refused')
 		.class('text-pretty')
@@ -121,16 +122,16 @@ export const RefusedNote = <Msg>(
 		.children(
 			'Not saved. Check ',
 			LIST.formatToParts(refused.map(({ id }) => id)).map(({ type, value }) => {
-				const field = refused.find(({ id }) => type === 'element' && id === value);
-				return field
+				const place = refused.find(({ id }) => type === 'element' && id === value);
+				return place
 					? h.button
 							.key(value)
 							.class(
 								'rounded-sm underline underline-offset-4 outline-hidden focus-visible:ring-3 focus-visible:ring-ring/50'
 							)
 							.attr('type', 'button')
-							.on('click', goTo(field))
-							.children(inLanguage(wholeTitleOf(field), field.language))
+							.on('click', place.goTo)
+							.children(place.name)
 					: value;
 			}),
 			'.'

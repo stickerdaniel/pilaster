@@ -1,11 +1,19 @@
 import * as Layer from 'effect/Layer';
 import { Component } from 'effect/ui';
 import { fieldTypes } from '#repo/fields';
-import { CalendarDaysIcon, DoorOpenIcon, ListIcon, MapPinIcon, WrenchIcon } from '#repo/components';
+import {
+	CalendarDaysIcon,
+	DoorOpenIcon,
+	ListIcon,
+	ListOrderedIcon,
+	MapPinIcon,
+	WrenchIcon
+} from '#repo/components';
 import { pagesOf, Sessions, type ViewsOf } from '#repo/ui';
 import { holds, SessionEnded } from './acting.ts';
 import { DemoAdmin } from './admin.ts';
 import { BookingSource } from './bookings/reads.ts';
+import { Checklists } from './checklists/Checklists.ts';
 import { personWith, ROLES } from './ChoosePerson.ts';
 import { demo, DemoClient } from './connection.ts';
 import { Locations } from './locations/Locations.ts';
@@ -15,7 +23,7 @@ import { Rooms } from './rooms/Rooms.ts';
 
 export const DemoSources = Layer.mergeAll(
 	BookingSource,
-	demo.sources(Rooms, Repairs, Parts, Locations)
+	demo.sources(Rooms, Repairs, Parts, Locations, Checklists)
 ).pipe(Layer.provide(demo.layer), Layer.provide(DemoClient));
 
 const HouseRulesPage = Component.lazy('HouseRulesPage', () =>
@@ -41,7 +49,8 @@ const views = {
 	Rooms: { icon: DoorOpenIcon },
 	Repairs: { icon: WrenchIcon },
 	Parts: { icon: ListIcon },
-	Locations: { icon: MapPinIcon }
+	Locations: { icon: MapPinIcon },
+	Checklists: { icon: ListOrderedIcon }
 };
 
 export const pagesFrom = (sources: typeof DemoSources) => pagesWith(views, sources);

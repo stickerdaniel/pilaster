@@ -363,7 +363,11 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		inputs,
 		load: (ids: readonly string[]) => bound.load(resource, ids),
 		preload: async (action: AnyAction) => {
-			await Promise.all(Object.values(inputs(action)).map(({ preload }) => preload?.()));
+			const fields = Object.values(inputs(action)).flatMap((field) => [
+				field,
+				...eachText(field.columns)
+			]);
+			await Promise.all(fields.map(({ preload }) => preload?.()));
 		},
 		badge,
 		cells: setup.cellsOf(resourceName),

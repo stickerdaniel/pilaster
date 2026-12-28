@@ -356,6 +356,30 @@ test('what a person types before the first editor or the next page arrives lands
 	expect(await storedOf(demo, await idAt(page, 1))).toMatchObject({ revision: 1 });
 });
 
+test('a key pressed while the editor opens follows the ones before it', async ({ page, start }) => {
+	const demo = await start(few);
+	await list(page, demo);
+	const id = await idAt(page, 0);
+	await page.route('**/*.js', async (route) => {
+		await pause(700);
+		await route.fallback();
+	});
+	await page.evaluate(() => {
+		const press = ({ target }: FocusEvent) => {
+			if (!(target instanceof HTMLInputElement)) return;
+			document.removeEventListener('focusin', press);
+			queueMicrotask(() => document.execCommand('insertText', false, '0'));
+		};
+		document.addEventListener('focusin', press);
+	});
+	await cell(page, 0, 'cost').focus();
+	await page.keyboard.press('Enter');
+	await page.keyboard.type('20');
+	await expect(input(page)).toHaveValue('200');
+	await page.keyboard.press('Enter');
+	await expect.poll(async () => (await storedOf(demo, id))?.cost).toBe(200);
+});
+
 test('a list on the page of a room has the same editors, and a link that a person follows saves what they typed', async ({
 	page,
 	start

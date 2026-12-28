@@ -118,10 +118,14 @@ export {
 	nounOfParts,
 	isPartsChange,
 	byId as partsById,
+	isMoved,
+	joined as joinedOrder,
+	mergedParts,
 	partsIn,
 	partsOf as partsHeldIn,
 	type Part,
-	type PartHeldIn
+	type PartHeldIn,
+	type PartsSetup
 } from './part-list.ts';
 export {
 	differencesIn,

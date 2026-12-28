@@ -14,6 +14,7 @@ import {
 	outlineOf,
 	ownerOf,
 	partAt,
+	pathOf,
 	shownIn,
 	textsOf,
 	typeFor,
@@ -70,6 +71,7 @@ interface Entry<Msg> extends Note {
 	readonly autofocus?: boolean;
 	readonly remedy?: Remedy<Msg> | undefined;
 	readonly told?: readonly Told[];
+	readonly list?: string;
 	readonly onChange: (draft: string, label?: string) => Msg;
 }
 
@@ -215,12 +217,16 @@ export const bindField = <Value>(
 	others: Bound = {},
 	named: readonly Language[] = [],
 	target?: string,
-	bindColumn = (column: Field): AnyBoundField => bindField<unknown>(types, column, resource)
+	bindColumn = (column: Field, others: Bound): AnyBoundField =>
+		bindField<unknown>(types, column, resource, others)
 ): BoundField<Value> => {
 	const type = typeFor(types, field);
 	const { language, relation, title } = field;
 	const texts = field.texts.map((text) => bindField<unknown>(types, text, resource, others));
-	const columns = (field.parts?.fields ?? []).map(bindColumn);
+	const within: Bound = {};
+	const columns = (field.parts?.fields ?? []).map(
+		(column) => (within[column.id] = bindColumn(column, within))
+	);
 	const ofTexts = field.texts.flatMap(({ language }) => language ?? []);
 	const languages = relation && field.kind !== 'relations' ? named : ofTexts;
 	const langOf = (text: string) => language?.code ?? languageOf(languages, text)?.code;
@@ -317,14 +323,16 @@ export const bindField = <Value>(
 				busy = false,
 				autofocus = false,
 				form = '',
+				list,
 				...entry
 			}
 		) => {
 			const draft = drafts[field.id] ?? '';
+			const id = list === undefined ? field.id : pathOf(list, field.id);
 			return type.input(h, {
 				...entry,
 				...followed(drafts),
-				field: { ...field, optional },
+				field: { ...field, id, optional },
 				lang: langOf(label),
 				languages: named.map(({ code, name }) => ({ code, name })),
 				missing,
@@ -438,7 +446,7 @@ export const bindFields = <P extends AnyPanel, T extends FieldTypes>(
 			others,
 			named,
 			target?.resourceName,
-			(column) => bind(resource, column)
+			(column, others) => bind(resource, column, others)
 		);
 	};
 	const bindAll = (resource: AnyResource, fields: readonly Field[]) => {
