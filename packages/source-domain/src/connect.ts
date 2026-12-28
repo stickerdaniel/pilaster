@@ -288,7 +288,7 @@ const checkOwnParts = ({ apiName, model }: Domain.Api.Any) => {
 	const members = { ...model.definitions, sagas } as unknown as Readonly<
 		Record<string, readonly object[]>
 	>;
-	const start = model.decisions.find(({ command }) => 'servesPanel' in command);
+	const start = model.decisions.find(({ command }) => 'startsRun' in command);
 	const lost = MEMBERS.flatMap(([part, key, name]) =>
 		members[part]?.some((member) => (member as Readonly<Record<string, unknown>>)[key] === name)
 			? []
