@@ -145,7 +145,7 @@ test('a deleted record leaves each line of its file that has its SKU', () =>
 					rowOf(3, { name: 'Timbuktu', sku: 'M-2', price: 1 })
 				],
 				[
-					rowOf(4, { name: 'Samarkand', sku: 'M-1', price: -1 }),
+					rowOf(4, { name: 'Samarkand', sku: 'M-1' }, { reason: 'Price: Enter a price.' }),
 					rowOf(5, { name: 'Valparaiso', sku: 'M-2', price: 1 })
 				]
 			]);

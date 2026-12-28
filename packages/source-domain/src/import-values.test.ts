@@ -110,6 +110,7 @@ describe.each(['memory', 'Postgres'] as const)('the values of a file on %s', (ki
 					sizes(null),
 					sizes({ id: 7, name: 'S', price: 1 }),
 					set('Lost'),
+					set('Broken'),
 					set('Last')
 				].map((values, at) => askedOf(at + 1, values as Row['values']));
 				const { said, did, answer } = yield* comparing(files, 'GiftSets', rows);
@@ -123,14 +124,10 @@ describe.each(['memory', 'Postgres'] as const)('the values of a file on %s', (ki
 					[6, 'Sizes: Enter a valid sizes.'],
 					[7, 'Sizes: Enter a valid sizes.'],
 					[8, 'This field does not exist.'],
-					[9, null]
+					[9, UNREAD],
+					[10, null]
 				]);
 				expect(answer).toMatchObject({ stands: { how: 'done' }, done: 3 });
-				const broken = [set('One more'), set('Broken'), set('Another')].map((values, at) =>
-					askedOf(at + 1, values as Row['values'], { own: `more-${at}` })
-				);
-				const checked = yield* files.ada.PilasterImportCheck({ of: 'GiftSets', rows: broken });
-				expect(checked.map(({ reason }) => reason)).toEqual([null, UNREAD, null]);
 			})
 		));
 
@@ -252,13 +249,15 @@ describe.each(['memory', 'Postgres'] as const)('the values of a file on %s', (ki
 					rows: [
 						askedOf(1, {}),
 						askedOf(2, { name: '', supplierId: null }),
-						askedOf(3, { name: 'Mug' })
+						askedOf(3, { supplierId: null }),
+						askedOf(4, { name: 'Mug' })
 					]
 				});
-				const checked = yield* settled(Effect.orDie(check), (rows) => rows[2]?.how === 'values');
+				const checked = yield* settled(Effect.orDie(check), (rows) => rows[3]?.how === 'values');
 				expect(checked.map(({ id, met }) => [id, met])).toEqual([
 					['f1-1', []],
 					['f1-2', []],
+					['f1-3', []],
 					['mug', ['mug']]
 				]);
 			})
