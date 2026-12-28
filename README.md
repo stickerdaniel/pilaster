@@ -65,7 +65,7 @@ A person in front of the screen gets this from `Products`:
 
 ## Start
 
-Pilaster is in development. npm gets it with version 0.1. Until then, build it from a clone and run the shop in [`examples/shop`](examples/shop):
+Pilaster is in development. npm gets it with version 0.1. Until then, build it from a clone with [Bun](https://bun.sh) 1.4 and [Node](https://nodejs.org) 24, and run the shop in [`examples/shop`](examples/shop):
 
 ```sh
 git clone https://github.com/stickerdaniel/pilaster
@@ -74,7 +74,7 @@ cd examples/shop && bun install
 node src/server.ts
 ```
 
-Start `bunx vite` in the same folder of a second terminal and open the address that it prints.
+Start `bunx vite` in the same folder of a second terminal, open the address that it prints, and sign in as `ada@example.com` with the password `lovelace`. The shop keeps its products in memory, so the list starts empty.
 
 With version 0.1, you install `pilaster` with [Effect](https://effect.website) 4 and [Alchemy Domain](https://www.npmjs.com/package/@alchemy.run/domain):
 
