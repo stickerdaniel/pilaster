@@ -2,6 +2,7 @@ import * as Context from 'effect/Context';
 import type * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import type { AnyAction } from './action.ts';
+import type { Command } from './right.ts';
 
 export const RunEnd = Schema.Struct({
 	how: Schema.Literals(['done', 'canceled', 'stopped', 'refused', 'failed']),
@@ -13,7 +14,8 @@ export const RunEnd = Schema.Struct({
 			Schema.TaggedStruct('ListGone', {}),
 			Schema.TaggedStruct('TookTooLong', {}),
 			Schema.TaggedStruct('Died', {}),
-			Schema.TaggedStruct('FieldUnseen', { field: Schema.String })
+			Schema.TaggedStruct('FieldUnseen', { field: Schema.String }),
+			Schema.TaggedStruct('FileMissing', { came: Schema.Int, of: Schema.Int })
 		])
 	)
 });
@@ -75,6 +77,7 @@ export const OwnRun = Schema.Struct({
 	count: Schema.NullOr(Schema.Int),
 	done: Schema.Int,
 	left: Schema.Int,
+	leftOut: Schema.optionalKey(Schema.Int),
 	stands: RunStands
 });
 export type OwnRun = typeof OwnRun.Type;
@@ -138,9 +141,67 @@ export const Chosen = Schema.Union([
 		search: Schema.String,
 		filters: Schema.Record(Schema.String, Schema.UndefinedOr(Schema.Array(Schema.Unknown))),
 		lens: Schema.optionalKey(Schema.String)
-	})
+	}),
+	Schema.Struct({ run: Schema.String })
 ]);
 export type Chosen = typeof Chosen.Type;
+
+const Cells = Schema.Record(Schema.String, Schema.Json);
+
+export const ImportAsked = Schema.Struct({
+	line: Schema.Int,
+	id: Schema.NullOr(Schema.String),
+	own: Schema.String,
+	values: Cells,
+	names: Schema.Record(Schema.String, Schema.String),
+	unread: Schema.Array(Schema.String)
+});
+export type ImportAsked = typeof ImportAsked.Type;
+
+export const ImportChecked = Schema.Struct({
+	line: Schema.Int,
+	id: Schema.String,
+	revision: Schema.NullOr(Schema.Int),
+	met: Schema.Array(Schema.String),
+	how: Schema.NullOr(Schema.Literals(['id', 'key', 'file', 'values'])),
+	values: Cells,
+	record: Schema.NullOr(Cells),
+	labels: Schema.Record(Schema.String, Schema.String),
+	archived: Schema.Boolean,
+	refusals: Schema.Array(
+		Schema.Struct({ fields: Schema.Array(Schema.String), text: Schema.String })
+	),
+	reason: Schema.NullOr(Schema.String)
+});
+export type ImportChecked = typeof ImportChecked.Type;
+
+export interface ImportRow extends Pick<ImportChecked, 'line' | 'id' | 'revision' | 'met'> {
+	readonly values: ImportChecked['values'];
+	readonly cells: readonly string[];
+	readonly reason: string | null;
+}
+
+export const ImportLeft = Schema.Struct({
+	columns: Schema.Array(Schema.String),
+	rows: Schema.Array(
+		Schema.Struct({
+			line: Schema.Int,
+			cells: Schema.Array(Schema.String),
+			reason: Schema.String
+		})
+	),
+	next: Schema.NullOr(Schema.Int)
+});
+export type ImportLeft = typeof ImportLeft.Type;
+
+export interface ImportStart {
+	readonly id: string;
+	readonly file: string;
+	readonly columns: readonly string[];
+	readonly rows: number;
+	readonly parts: number;
+	readonly existing: 'leaveOut' | 'change';
+}
 
 type Failure = { readonly _tag: string };
 
@@ -153,6 +214,20 @@ export interface RunSource {
 	readonly cancel: (id: string) => Effect.Effect<void, Failure>;
 }
 
+export interface ImportSource {
+	readonly check: (
+		resource: string,
+		rows: readonly ImportAsked[]
+	) => Effect.Effect<readonly ImportChecked[], Failure>;
+	readonly start: (command: Command, start: ImportStart) => Effect.Effect<void, Failure>;
+	readonly give: (
+		id: string,
+		part: number,
+		rows: readonly ImportRow[]
+	) => Effect.Effect<void, Failure>;
+	readonly left: (id: string, after: number | null) => Effect.Effect<ImportLeft, Failure>;
+}
+
 interface SearchSource {
 	readonly resources: readonly string[];
 	readonly find: (asked: {
@@ -163,6 +238,7 @@ interface SearchSource {
 
 export interface PanelSources {
 	readonly runs?: RunSource;
+	readonly imports?: ImportSource;
 	readonly search?: SearchSource;
 	readonly arrange?: (
 		person: string,

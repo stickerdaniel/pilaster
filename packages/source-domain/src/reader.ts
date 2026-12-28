@@ -130,7 +130,7 @@ const sightedOf = ({ origin: { sighted }, resource }: Listed): AnySighted => ({
 	}
 });
 
-const titleIn = ({ origin, title }: Listed, record: AnyRecord) => {
+export const titleIn = ({ origin, title }: Listed, record: AnyRecord) => {
 	const languages = textsOf(origin.sighted.schema.fields[title]);
 	return languages.length > 0 ? labelIn(languages, record[title]) : textOf(record, title);
 };
@@ -142,8 +142,10 @@ const heldIn = (record: AnyRecord, reference: Reference) => [
 const byTitle = (title: string, term: string): Pick<Selection<AnyRecord>, 'search'> =>
 	term === '' ? {} : { search: { term, fields: [title], refers: {} } };
 
-const openRows = ({ shape }: Listed) =>
+export const openRows = ({ shape }: Listed) =>
 	openTable(shape) as unknown as Effect.Effect<Rows, never, RecordStore>;
+
+export type Reader = Effect.Success<ReturnType<typeof readerOf<string>>>;
 
 export const writerOf = (listed: Listed) =>
 	Effect.map(openRows(listed), (table) => {
@@ -860,6 +862,7 @@ export const readerOf = <N extends string>(
 			lastPage: withRight('lastPage', lastPage),
 			after: withRight('list', after),
 			known: withRight('list', known),
+			rowsOf,
 			titles: withRight('list', titles),
 			find: withRight('list', find),
 			count: withRight('total', count),

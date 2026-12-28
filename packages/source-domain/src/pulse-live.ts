@@ -7,6 +7,7 @@ import type { Actor } from './flat.ts';
 import { whoIsHere, type Reading } from './here-live.ts';
 import type { Person } from './reader.ts';
 import type { pulseOf } from './pulse.ts';
+import { IMPORT } from './run.ts';
 import { standsOf } from './run-rows.ts';
 import { openRunRows } from './store.ts';
 
@@ -32,7 +33,7 @@ export const pulseLive = (
 
 			const runsOf = (person: Actor) =>
 				Effect.map(rows.own(person.id), (own) =>
-					own.map(({ id, resource, action, began, count, left, end, ...standing }) => ({
+					own.map(({ id, resource, action, began, count, left, leftOut, end, ...standing }) => ({
 						id,
 						resource,
 						action,
@@ -40,6 +41,7 @@ export const pulseLive = (
 						count,
 						done: standing.done,
 						left,
+						...(action === IMPORT && { leftOut }),
 						stands: standsOf(end, standing)
 					}))
 				);

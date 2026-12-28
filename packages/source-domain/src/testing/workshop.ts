@@ -329,7 +329,8 @@ export class Tools extends Records.Resource('Tools', {
 	search: ['name', 'shelfId', 'supplier'],
 	filters: ['secret', 'supplier'],
 	sorts: ['name', 'price', 'note'],
-	actions: [Lend, Move]
+	actions: [Lend, Move],
+	imports: { right: MayBorrow, by: 'name' }
 }) {}
 
 export class ToolsPerShelf extends Admin.Metric('ToolsPerShelf', { of: Tools, by: 'shelfId' }) {}
@@ -421,6 +422,9 @@ export const guardsLive = Layer.mergeAll(
 	Layer.succeed(SignedIn, (effect, { headers }) => {
 		const person = People[headers['person'] as PersonId];
 		return Effect.provideService(effect, Asker, person);
+	}),
+	Layer.succeed(Records.People, {
+		now: (id) => Effect.succeed(People[id as PersonId] ?? null)
 	}),
 	Layer.succeed(MayBorrow, allow(MayBorrow)),
 	Layer.succeed(MaySeeShelves, allow(MaySeeShelves))

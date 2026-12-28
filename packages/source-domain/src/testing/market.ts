@@ -263,13 +263,21 @@ class Quiet extends Records.Resource('Quiet', {
 	title: 'name'
 }) {}
 const quiet = Records.all(Quiet);
+class Brought extends Records.Resource('Brought', {
+	from: ProductRecord,
+	right: SignedIn,
+	title: 'name',
+	imports: SignedIn
+}) {}
+const connected = { some: resources, none: quiet, import: Records.all(Brought) };
 const NAMES = [
 	'aggregateName',
 	'policyName',
 	'sagaName',
 	'rewriteName',
 	'queryName',
-	'compactionName'
+	'compactionName',
+	'decisionName'
 ] as const;
 const nameOf = (member: object) =>
 	NAMES.map((key) => (member as Readonly<Record<string, unknown>>)[key]).find(Boolean);
@@ -284,8 +292,8 @@ const modelWithout = (parts: object, lost: readonly string[]) =>
 			)
 		)
 	});
-export const connectWithout = (runs: 'some' | 'none', ...lost: readonly string[]): void => {
-	const model = modelWithout(runs === 'some' ? resources : quiet, lost);
+export const connectWithout = (runs: keyof typeof connected, ...lost: readonly string[]): void => {
+	const model = modelWithout(connected[runs], lost);
 	connect(class extends Domain.Api('SmallerApi', { model }) {});
 };
 export const serveWithout = (...lost: readonly string[]) =>

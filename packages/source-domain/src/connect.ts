@@ -230,18 +230,36 @@ const servedIn = ({ serves }: Domain.Api.Any, name: string) =>
 		(served) => ('tag' in served ? served.tag : 'queryName' in served && served.queryName) === name
 	);
 
+type Importing = NonNullable<PanelSources['imports']>;
 type Pulsing = NonNullable<PanelSources['pulse']>;
 type Searching = NonNullable<PanelSources['search']>;
 
 const panelSourceOf =
 	(api: Domain.Api.Any, resources: readonly AnyResource[]) =>
 	({ ask, send }: Connection): typeof PanelSource.Service => {
-		const [answer, pulse, search] = ['PilasterRunAnswer', 'PilasterPulse', 'PilasterSearch'].map(
-			(name) => servedIn(api, name) as Domain.Query.Any | undefined
-		);
-		const [cancel, arrange] = ['PilasterCancelRun', 'PilasterArrange'].map(
-			(name) => servedIn(api, name) as Domain.Command.Any | undefined
-		);
+		const [answer, pulse, search, check, left] = [
+			'PilasterRunAnswer',
+			'PilasterPulse',
+			'PilasterSearch',
+			'PilasterImportCheck',
+			'PilasterImportLeft'
+		].map((name) => servedIn(api, name) as Domain.Query.Any | undefined);
+		const [cancel, arrange, give] = [
+			'PilasterCancelRun',
+			'PilasterArrange',
+			'PilasterImportRows'
+		].map((name) => servedIn(api, name) as Domain.Command.Any | undefined);
+		const imports: Importing | undefined = check &&
+			left &&
+			give && {
+				check: (of, rows) => ask(check, { of, rows }) as ReturnType<Importing['check']>,
+				start: (command, start) =>
+					servedIn(api, command.tag)
+						? send(command as unknown as Domain.Command.Any, start as never, `start/${start.id}`)
+						: refuse(`${api.apiName} does not serve ${command.tag}`),
+				give: (id, part, rows) => send(give, { id, part, rows }, `rows/${id}/${part}`),
+				left: (id, after) => ask(left, { id, after }) as ReturnType<Importing['left']>
+			};
 		const runs: RunSource | undefined = answer &&
 			cancel && {
 				start: ({ command }, { id, chosen, input }) => {
@@ -256,6 +274,7 @@ const panelSourceOf =
 			};
 		return {
 			...(runs && { runs }),
+			...(imports && { imports }),
 			...(arrange && {
 				arrange: (id, changes) => send(arrange, { id, changes }, crypto.randomUUID())
 			}),
@@ -275,6 +294,12 @@ const MEMBERS = [
 	['sagas', 'sagaName', 'PilasterRunWork'],
 	['rewrites', 'rewriteName', 'PilasterForgetRun'],
 	['queries', 'queryName', 'PilasterRunAnswer'],
+	['aggregates', 'aggregateName', 'PilasterImports'],
+	['aggregates', 'aggregateName', 'PilasterImportPart'],
+	['decisions', 'decisionName', 'PilasterImportRows'],
+	['rewrites', 'rewriteName', 'PilasterEmptyPart'],
+	['queries', 'queryName', 'PilasterImportCheck'],
+	['queries', 'queryName', 'PilasterImportLeft'],
 	['aggregates', 'aggregateName', 'PilasterDesk'],
 	['compactions', 'compactionName', 'PilasterKeepDesk'],
 	['policies', 'policyName', 'PilasterTidyDesk'],
@@ -298,7 +323,9 @@ const checkOwnParts = ({ apiName, model }: Domain.Api.Any) => {
 	const its = `the model of ${apiName}`;
 	refuse(
 		lostMistake(
-			start ? `${start.decisionName} starts a run on many records, and ${its}` : `T${its.slice(1)}`,
+			start
+				? `${start.decisionName} starts a run in the background, and ${its}`
+				: `T${its.slice(1)}`,
 			lost
 		)
 	);

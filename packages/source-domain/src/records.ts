@@ -7,26 +7,30 @@ import { deskOf } from './desk.ts';
 import type { Actor } from './flat.ts';
 import { lensWith } from './lens.ts';
 import { byHandWith, rulesWith } from './origin.ts';
+import { importsOf } from './import.ts';
 import type { Holds } from './named.ts';
 import { peopleOf } from './people.ts';
 import { pulseOf } from './pulse.ts';
 import { resourceWith } from './resource.ts';
 import { runsOf } from './run.ts';
 import { searchOf } from './search.ts';
+import { isOfImport } from './strict.ts';
 import { openHereRows } from './store.ts';
 
 export const recordsOf = <Session extends Right, Person extends Actor, Id>(
 	setup: Setup<Session, Person> & { readonly person: Context.Key<Id, Person> }
 ) => {
 	const runs = runsOf<Session, Person>(setup);
+	const imports = importsOf<Session, Person>(setup, runs);
 	const desk = deskOf<Session, Person>(setup);
 	return {
 		Aggregate: aggregateWith(setup),
 		Rules: rulesWith(setup.person, setup.holds as Holds),
 		ByHand: byHandWith<Person>(),
-		Resource: resourceWith<Session, Person, Id>(setup, runs),
+		Resource: resourceWith<Session, Person, Id>(setup, { ...runs, ...imports }),
 		Lens: lensWith<Person>(),
 		People: peopleOf<Person>(),
+		isImport: ({ commandId }: { readonly commandId: string }) => isOfImport(commandId),
 		Desk: {
 			forget: (id: string) =>
 				Effect.gen(function* () {
@@ -38,6 +42,7 @@ export const recordsOf = <Session extends Right, Person extends Actor, Id>(
 		},
 		all: allWith(setup, {
 			runs,
+			imports,
 			desk,
 			pulse: pulseOf<Session, Person>(setup),
 			search: searchOf<Session, Person>(setup)

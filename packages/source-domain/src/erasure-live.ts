@@ -14,6 +14,7 @@ import { AFTER_THE_VALUES_ARE_GONE, BEFORE_THE_VALUES_GO } from './erasure-steps
 import { NO_UPLOAD_AFTER } from './files/times.ts';
 import type { Actor } from './flat.ts';
 import { decisionOn, type Listed } from './origin.ts';
+import type { Runs } from './run.ts';
 import { openDeletions, type RecordStore } from './store.ts';
 
 interface Records {
@@ -71,7 +72,11 @@ const importOnce = (records: Records, id: string, event: unknown, commandId: str
 	return at(0);
 };
 
-export const erasureLive = (listed: Listed, { Erase, Policy, Deletions }: Erasure) => {
+export const erasureLive = (
+	listed: Listed,
+	{ Erase, Policy, Deletions }: Erasure,
+	PilasterRun: Runs['PilasterRun']
+) => {
 	const { resourceName, origin } = listed;
 	const { attaching, deletion, aggregate } = origin;
 	if (!deletion) return Layer.empty;
@@ -80,7 +85,7 @@ export const erasureLive = (listed: Listed, { Erase, Policy, Deletions }: Erasur
 	const recordsOf = aggregate as unknown as Context.Key<never, Records>;
 	const stepsOf = (steps: typeof BEFORE_THE_VALUES_GO) =>
 		Effect.map(
-			Effect.forEach(steps, (step) => step(listed)),
+			Effect.forEach(steps, (step) => step(listed, PilasterRun)),
 			(made) => (id: string) => Effect.forEach(made, (step) => step(id), { discard: true })
 		);
 
