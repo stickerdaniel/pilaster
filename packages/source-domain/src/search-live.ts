@@ -42,11 +42,18 @@ export const searchLive = (
 
 			const paced = Effect.fnUntraced(function* ({ atOnce, part, whole }: Pace) {
 				const seats = yield* Semaphore.make(atOnce);
-				const inTime = <A, E>(ask: Effect.Effect<A, E>) =>
+				const lanes = new Map(
+					offered.map(({ listed }) => [listed.resourceName, Semaphore.makeUnsafe(1)])
+				);
+				const laneOf = (name: string) => lanes.get(name) ?? Semaphore.makeUnsafe(1);
+				const inTime = <A, E>(name: string, ask: Effect.Effect<A, E>) =>
 					Effect.gen(function* () {
 						const begun = yield* Deferred.make<void>();
 						const asking = yield* Effect.forkIn(
-							seats.withPermits(1)(Effect.andThen(Deferred.succeed(begun, undefined), ask)),
+							Effect.andThen(Deferred.succeed(begun, undefined), ask).pipe(
+								seats.withPermits(1),
+								laneOf(name).withPermits(1)
+							),
 							scope
 						);
 						return yield* Deferred.await(begun).pipe(
@@ -60,7 +67,7 @@ export const searchLive = (
 						yield* Effect.forEach(
 							asked,
 							({ listed: { resourceName }, find }) =>
-								inTime(find(person, { search: term, take: MOST_HITS })).pipe(
+								inTime(resourceName, find(person, { search: term, take: MOST_HITS })).pipe(
 									Effect.catchTag('FieldUnseen', () => Effect.succeed({ count: 0, hits: [] })),
 									Effect.map((found) => {
 										answers.set(resourceName, { resource: resourceName, ...found });
@@ -69,7 +76,7 @@ export const searchLive = (
 										Effect.logWarning(`The search in ${resourceName} has no answer`, cause)
 									)
 								),
-							{ concurrency: atOnce, discard: true }
+							{ concurrency: 'unbounded', discard: true }
 						).pipe(Effect.timeoutOption(whole));
 						const names = asked.map(({ listed }) => listed.resourceName);
 						return {

@@ -264,7 +264,7 @@ export const findLamp = Effect.gen(function* () {
 });
 ```
 
-A resource with queries of your own is not in this answer, so ask its own list.
+A resource [with queries of your own](dashboards.md#a-resource-with-queries-of-your-own) is not in this answer, so ask its own list.
 
 The text needs two letters. Archived records stay out, as in a list without the filter for them.
 

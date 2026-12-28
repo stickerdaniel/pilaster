@@ -116,6 +116,24 @@ describe.each([
 			})
 		));
 
+	test('a relation is searched without a read of the related records that no hit names', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, loaded } = yield* open;
+				const makers = Array.from({ length: 30 }, (_, at) => maker(`m${at}`, `Elm ${at}`));
+				yield* settled(ada, [
+					...(yield* Effect.forEach(makers, (each) => ada.CreateMaker(each))),
+					yield* ada.CreateDeal({ id: 'd1', makerId: 'm7', note: '' })
+				]);
+				loaded.length = 0;
+				expect((yield* ask(ada, 'elm', 'Deals')).groups).toEqual([
+					{ resource: 'Deals', count: 1, hits: hits(['d1', 'Elm 7']) }
+				]);
+				expect(yield* ada.DealCount({ search: 'elm', filters: {} })).toBe(1);
+				expect(loaded).toHaveLength(1);
+			})
+		));
+
 	test('the answer is the same for what a person may not know and for what does not exist', () =>
 		run(
 			Effect.gen(function* () {
@@ -219,6 +237,30 @@ test('a resource that is too slow or fails is named, holds none of the others, a
 		})
 	));
 
+test('one slow resource takes no other out of the answers of twenty people, nor out of a second try', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, finding } = yield* openFair();
+			yield* settled(ada, [yield* ada.CreateMaker(maker('m1', 'Lime'))]);
+			finding.current = (name, find) => (name === 'Vaults' ? Effect.never : find);
+			const twenty = <A, E>(search: Effect.Effect<A, E>) =>
+				Effect.all(
+					Array.from({ length: 20 }, () => search),
+					{ concurrency: 'unbounded' }
+				);
+			const found = [{ resource: 'Makers', count: 1, hits: hits(['m1', 'Lime']) }];
+			expect(yield* twenty(ask(ada, 'lime'))).toEqual(
+				Array.from({ length: 20 }, () => ({ groups: found, unanswered: ['Vaults'] }))
+			);
+			const crowd = yield* Effect.forkChild(twenty(ask(ada, 'lime', 'Vaults')));
+			yield* Effect.sleep('50 millis');
+			const started = performance.now();
+			expect((yield* ask(ada, 'lime', 'Makers')).groups).toEqual(found);
+			expect(performance.now() - started).toBeLessThan(1000);
+			yield* Fiber.interrupt(crowd);
+		})
+	));
+
 test('a term of one letter asks no table', () =>
 	run(
 		Effect.gen(function* () {
@@ -258,9 +300,10 @@ test('all searches of a server together read at most five tables at a time, and 
 				concurrency: 'unbounded'
 			});
 			expect(most).toBe(5);
-			yield* Effect.all([many(ask(ada, 'oak')), many(ask(ada, 'oak', 'Makers'))], {
-				concurrency: 'unbounded'
-			});
+			yield* Effect.all(
+				[many(ask(ada, 'oak')), many(ask(ada, 'oak', 'Makers')), many(ask(ada, 'oak', 'Deals'))],
+				{ concurrency: 'unbounded' }
+			);
 			expect(most).toBe(7);
 		})
 	));

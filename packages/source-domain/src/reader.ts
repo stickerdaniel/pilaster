@@ -59,13 +59,14 @@ import {
 } from './sight.ts';
 import { stampsOf } from './stamps.ts';
 import {
-	beginsWith,
 	kindIn,
 	openTable,
 	termIn,
 	type Order,
 	type RecordStore,
+	type Related,
 	type Selection,
+	type Sought,
 	type Table
 } from './store.ts';
 import { trendOf } from './steps.ts';
@@ -286,28 +287,19 @@ export const readerOf = <N extends string>(
 			};
 		};
 
-		const refersTo = Effect.fn(function* (
-			person: Person,
-			term: string,
-			fields: readonly string[],
-			isMeant: (target: Listed, record: AnyRecord) => boolean = () => true
-		) {
-			const found = yield* Effect.forEach(
-				references.filter(({ field, target }) => fields.includes(field) && isNamed(target, person)),
-				({ field, target, table }) =>
-					Effect.map(
-						table.all({
-							where: rowsFor(target.origin.sighted, person),
-							...byTitle(target.title, term)
-						}),
-						(records) => {
-							const meant = records.filter((record) => isMeant(target, record));
-							return [field, meant.map(({ id }) => id)] as const;
+		const refersTo = (person: Person, term: string, fields: readonly string[], begins = false) =>
+			Object.fromEntries(
+				references
+					.filter(({ field, target }) => fields.includes(field) && isNamed(target, person))
+					.map(({ field, target }): readonly [string, Related] => [
+						field,
+						{
+							table: target.shape.name,
+							where: rowsFor(target.origin.sighted, person) as Related['where'],
+							search: { term, fields: [target.title], begins }
 						}
-					)
+					])
 			);
-			return Object.fromEntries(found);
-		});
 
 		const ownFields = (fields: readonly string[]) =>
 			fields.filter((id) => !references.some(({ field }) => field === id));
@@ -399,7 +391,7 @@ export const readerOf = <N extends string>(
 			const term = termIn(search);
 			if (term === '') return { where, contains };
 			const searched = resource.search.filter((id) => !mayHide(resource, person)(id));
-			const refers = yield* refersTo(person, term, searched);
+			const refers = refersTo(person, term, searched);
 			return { where, contains, search: { term, fields: ownFields(searched), refers } };
 		});
 
@@ -492,13 +484,11 @@ export const readerOf = <N extends string>(
 			});
 		});
 
-		const beginningWith = Effect.fn(function* (person: Person, term: string) {
+		const beginningWith = (person: Person, term: string): Sought => {
 			const fields = [listed.title];
-			const refers = yield* refersTo(person, term, fields, ({ title, origin }, record) =>
-				beginsWith(origin.sighted.schema.fields, record, title, term)
-			);
-			return { term, fields: ownFields(fields), refers };
-		});
+			const refers = refersTo(person, term, fields, true);
+			return { term, fields: ownFields(fields), refers, begins: true };
+		};
 
 		const titledIn = Effect.fn(function* (person: Person, records: readonly AnyRecord[]) {
 			const named = references.filter(({ field }) => field === listed.title);
@@ -526,7 +516,7 @@ export const readerOf = <N extends string>(
 				selection,
 				ordersByTitle ? listed.title : 'id',
 				take,
-				isVeiled ? undefined : yield* beginningWith(asker, termIn(search))
+				isVeiled ? undefined : beginningWith(asker, termIn(search))
 			);
 			return { count, hits: yield* titledIn(asker, entries) };
 		});

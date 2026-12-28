@@ -110,7 +110,11 @@ connect(FairApi);
 
 type Finding = (name: string, find: Effect.Effect<unknown>) => Effect.Effect<unknown>;
 
-const watched = (store: Layer.Layer<RecordStore>, finding: { current: Finding }) =>
+const watched = (
+	store: Layer.Layer<RecordStore>,
+	finding: { current: Finding },
+	loaded: string[]
+) =>
 	Layer.effect(
 		RecordStore,
 		Effect.map(RecordStore, (kept) => ({
@@ -118,6 +122,10 @@ const watched = (store: Layer.Layer<RecordStore>, finding: { current: Finding })
 			table: ((shape) =>
 				Effect.map(kept.table(shape), (table) => ({
 					...table,
+					all: (...asked: Parameters<(typeof table)['all']>) =>
+						Effect.tap(table.all(...asked), (rows) =>
+							Effect.sync(() => void loaded.push(...rows.map(() => shape.name)))
+						),
 					find: (...asked: Parameters<Table<{ readonly id: string }>['find']>) =>
 						Effect.suspend(() =>
 							finding.current(shape.name, (table.find as (...asked: unknown[]) => never)(...asked))
@@ -130,15 +138,16 @@ export const openFair = Effect.fn(function* (
 	store: Layer.Layer<RecordStore> = RecordStore.layerMemory
 ) {
 	const finding: { current: Finding } = { current: (_, find) => find };
+	const loaded: string[] = [];
 	const context = yield* Layer.build(
 		resources.guards.pipe(
 			Layer.provideMerge(Fair.layer(resources.layer)),
 			Layer.provide(Domain.InMemory),
-			Layer.provideMerge(Layer.merge(watched(store, finding), guardsLive))
+			Layer.provideMerge(Layer.merge(watched(store, finding, loaded), guardsLive))
 		)
 	).pipe(Effect.provideService(References.MinimumLogLevel, 'Error'));
 	const as = (person: PersonId) =>
 		Effect.provide(FairApi.clientInProcess, carry(person)).pipe(Effect.provideContext(context));
 	const [ada, gil, kim, pia] = yield* Effect.all([as('ada'), as('gil'), as('kim'), as('pia')]);
-	return { ada, gil, kim, pia, finding };
+	return { ada, gil, kim, pia, finding, loaded };
 });

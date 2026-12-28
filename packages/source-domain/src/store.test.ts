@@ -186,11 +186,13 @@ const HOSTILE = [
 ];
 
 describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (kind) => {
+	const openStore = () => run(Effect.flatMap(STORES[kind], Layer.build));
 	const openTable = async <S extends RecordSchema>(
 		of: TableShape<S>,
-		rows: ReadonlyArray<S['Type']>
+		rows: ReadonlyArray<S['Type']>,
+		within = openStore()
 	) => {
-		const store = await run(Effect.flatMap(STORES[kind], Layer.build));
+		const store = await within;
 		const table = await run(
 			Effect.provide(
 				Effect.flatMap(RecordStore, (store) => store.table(of)),
@@ -421,8 +423,26 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 	});
 
 	test('a search finds a row by its text or by a record that it refers to', async () => {
-		const table = await openTable(tools, TOOLS);
-		const search = { term: 'drill', fields: ['name'], refers: { id: ['tape'], note: ['sharp'] } };
+		const store = openStore();
+		const Label = Schema.Struct({ id: Schema.String, spare: Schema.Boolean });
+		const labels = [
+			{ id: 'old', spare: true },
+			{ id: 'red', spare: false }
+		];
+		await openTable(
+			{ ...shape, name: 'Labels', schema: Label, search: [], sorts: [] },
+			labels,
+			store
+		);
+		const table = await openTable(tools, TOOLS, store);
+		const search = {
+			term: 'drill',
+			fields: ['name'],
+			refers: {
+				id: { table: tools.name, where: {}, search: { term: 'tape', fields: ['name'] } },
+				marks: { table: 'Labels', where: { spare: true } as Selection<Tool>['where'] }
+			}
+		};
 		expect(idsIn([{ entries: await run(table.all({ where: {}, search })) }])).toEqual([
 			'drill',
 			'saw',
@@ -467,7 +487,14 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 			expect(await run(table.all({ where: {}, search }))).toEqual(only);
 			expect(
 				await run(
-					table.all({ where: {}, search: { term: '\u0001', fields: [], refers: { id: [text] } } })
+					table.all({
+						where: {},
+						search: {
+							term: '\u0001',
+							fields: [],
+							refers: { id: { table: shape.name, where: { id: { in: [text] } } } }
+						}
+					})
 				)
 			).toEqual(only);
 		}
