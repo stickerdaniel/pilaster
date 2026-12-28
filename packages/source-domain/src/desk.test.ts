@@ -43,7 +43,7 @@ const viewOf = (id: string, search = '', resource = 'Products') => ({
 	name: `View ${id}`,
 	resource,
 	search,
-	filters: { state: ['draft', 'onSale'], locked: false },
+	filters: { state: ['draft', 'onSale'], locked: [false], supplierId: [null] },
 	sort: { by: 'name', descending: true }
 });
 const keep = (...view: Parameters<typeof viewOf>): DeskChange => ({
@@ -319,7 +319,11 @@ test.each([
 	['a field it does not know', { ...pin('Products'), color: 'red' }],
 	['a pin without a name', pin('')],
 	['a view longer than 10,000 characters', keep('long', 'a'.repeat(10_000))],
-	['a view with a field it does not know', { ...keep('drafts'), html: '<b>' }]
+	['a view with a field it does not know', { ...keep('drafts'), html: '<b>' }],
+	[
+		'a filter that is no list',
+		{ _tag: 'KeepView', view: { ...viewOf('drafts'), filters: { state: 'draft' } } }
+	]
 ])('a desk refuses %s', (_, change) =>
 	run(
 		Effect.gen(function* () {

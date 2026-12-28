@@ -48,7 +48,7 @@ export const SavedView = Schema.Struct({
 	name: Schema.String,
 	resource: Schema.String,
 	search: Schema.String,
-	filters: Schema.Record(Schema.String, Schema.Json),
+	filters: Schema.Record(Schema.String, Schema.Array(Schema.Json)),
 	sort: Schema.NullOr(Schema.Struct({ by: Schema.String, descending: Schema.Boolean }))
 });
 export type SavedView = typeof SavedView.Type;
