@@ -288,7 +288,6 @@ const panelSourceOf =
 		};
 	};
 
-const GIVES_ROWS = 'PilasterImportRows';
 const MEMBERS = [
 	['aggregates', 'aggregateName', 'PilasterRun'],
 	['policies', 'policyName', 'PilasterRunBegins'],
@@ -297,7 +296,7 @@ const MEMBERS = [
 	['queries', 'queryName', 'PilasterRunAnswer'],
 	['aggregates', 'aggregateName', 'PilasterImports'],
 	['aggregates', 'aggregateName', 'PilasterImportPart'],
-	['decisions', 'decisionName', GIVES_ROWS],
+	['decisions', 'decisionName', 'PilasterImportRows'],
 	['rewrites', 'rewriteName', 'PilasterEmptyPart'],
 	['queries', 'queryName', 'PilasterImportCheck'],
 	['queries', 'queryName', 'PilasterImportLeft'],

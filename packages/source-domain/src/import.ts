@@ -148,7 +148,7 @@ const importCommand = <
 			description: `Import a file with ${many}, under a new id that begins with import-. Send its parts with PilasterImportRows, and ask PilasterRunAnswer for the result.`
 		}
 	);
-	return Object.assign(Start, { servesPanel: true as const });
+	return Object.assign(Start, { servesPanel: true as const, startsRun: true as const });
 };
 
 export type ImportOf<
