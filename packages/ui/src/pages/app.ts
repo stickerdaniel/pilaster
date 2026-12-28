@@ -19,7 +19,7 @@ import { ARCHIVED, hasSides, searchOf, Side, sideOf } from './archive.ts';
 import { contentOf, PAGE_ITSELF, type ListOnPage } from './content.ts';
 import { AvailableResult, FoundResult } from './current.ts';
 import type { DashboardPage } from './dashboard.ts';
-import type { Desk } from './desk.ts';
+import type { Desk, Pages } from './desk.ts';
 import { formFallback } from './fallbacks.ts';
 import { AnyRow, surfaceTitle, type Board, type Kit } from './kit.ts';
 import { menuOf } from './menu.ts';
@@ -807,25 +807,30 @@ export const appOf = (
 				key: string,
 				resource: string,
 				turn: number,
-				props: Omit<Component.Props<ReturnType<Desk['pages']>['Form']>, 'docks' | 'person'>
-			) =>
-				desks
-					.get(resource)
-					?.pages()
-					.Form(h, {
-						key,
-						props: { ...props, docks: isDocked(resource), person },
-						onEmit: {
-							Placed: () => AppMessage.PlacedForm({ key }),
-							Saved: (saved) => AppMessage.Saved({ ...saved, turn }),
-							Started: ({ id }) => AppMessage.Started({ turn, id }),
-							Unanswered: () => AppMessage.Unanswered({ turn }),
-							Closed: () => AppMessage.Closed({ turn }),
-							Released: () => (turn === EDITING ? AppMessage.ReleasedForm() : undefined),
-							Settled: () => AppMessage.Settled({ turn })
-						},
-						fallback: ({ _tag }) => formFallback(h, props.open && _tag === 'Failure')
-					});
+				props: Omit<Component.Props<ReturnType<Pages['formFor']>>, 'docks' | 'person'>
+			) => {
+				const pages = desks.get(resource)?.pages();
+				if (!pages) return undefined;
+				const { create, update, actionNamed } = pages.kit;
+				const Form =
+					turn === EDITING
+						? pages.formFor(create, update)
+						: pages.formFor(actionNamed(props.action ?? ''));
+				return Form(h, {
+					key,
+					props: { ...props, docks: isDocked(resource), person },
+					onEmit: {
+						Placed: () => AppMessage.PlacedForm({ key }),
+						Saved: (saved) => AppMessage.Saved({ ...saved, turn }),
+						Started: ({ id }) => AppMessage.Started({ turn, id }),
+						Unanswered: () => AppMessage.Unanswered({ turn }),
+						Closed: () => AppMessage.Closed({ turn }),
+						Released: () => (turn === EDITING ? AppMessage.ReleasedForm() : undefined),
+						Settled: () => AppMessage.Settled({ turn })
+					},
+					fallback: ({ _tag }) => formFallback(h, props.open && _tag === 'Failure')
+				});
+			};
 			const live = found && {
 				record: found.record,
 				withheld: found.withheld,

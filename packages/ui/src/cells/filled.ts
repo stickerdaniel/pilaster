@@ -54,7 +54,9 @@ export const filledWith = (kit: Kit, person: string, { row, field, draft }: Draf
 		return own ? { reason: own.message ?? invalid, elsewhere: false, theirs: null } : null;
 	};
 	const problem = (): Told | null => {
-		const own = problemsIn(action, open, drafts).find(({ inputs }) => inputs.includes(field));
+		const own = problemsIn(action, open, drafts, before).find(({ inputs }) =>
+			inputs.includes(field)
+		);
 		const [misfit = own] = own ? [] : misfitsIn(kit, entries, drafts, found, record);
 		if (!misfit) return outside();
 		const elsewhere = misfit.inputs.some((id) => id !== field);
