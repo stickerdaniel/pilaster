@@ -95,6 +95,13 @@ test('a span of days covers the days of the person, and a broken one shows every
 				yield* list.expect(button(`Remove the filter ${name}`)).toExist();
 				expect(list.rows().map((row) => /^[A-Z][a-z]+/.exec(row)?.[0])).toEqual(museums);
 			}
+			const board = yield* visit('/returns');
+			yield* board.expect(Locator.tag('main')).toHaveText(/Due in the night2(?!\d)/);
+			const [card] = board.root.all(HtmlLocator.role('link', { name: 'Due in the night' }));
+			yield* board.follow(card && 'attrs' in card ? String(card.attrs?.['href']) : '');
+			yield* board.answered;
+			expect(board.history.current().url).toBe('/loans?due=2026-03-29..2026-03-29');
+			expect(board.rows()).toHaveLength(2);
 			const broken = yield* visit('/loans?due=2026-02-30..');
 			expect(broken.rows()).toHaveLength(5);
 			yield* broken.expect(anyLimit).toBeAbsent();
