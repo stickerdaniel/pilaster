@@ -117,6 +117,20 @@ export const signOut = async (page: Page) => {
 	await page.getByRole('menuitem', { name: 'Sign out' }).click();
 };
 
+export const holdBack = async (page: Page, tag: string) => {
+	const gate = Promise.withResolvers<void>();
+	const held: string[] = [];
+	await page.route('**/api/', async (route) => {
+		const asked = route.request().postData() ?? '';
+		if (asked.includes(`"tag":"${tag}"`)) {
+			held.push(asked);
+			await gate.promise;
+		}
+		await route.fallback();
+	});
+	return { held, release: gate.resolve };
+};
+
 export const returnToTab = (page: Page) =>
 	page.evaluate(() => {
 		for (const state of ['hidden', 'visible']) {

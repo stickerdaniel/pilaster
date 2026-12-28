@@ -443,7 +443,8 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 	};
 
 	const startWith = (seen: FormProps, language = '', round = 0): FormModel => {
-		const { row, given, typed } = seen;
+		const { row, given } = seen;
+		const typed = round === 0 ? seen.typed : undefined;
 		const action = actionIn({ seen });
 		const base = {
 			drafts: {

@@ -48,13 +48,14 @@ export const SmallSurface = surfaceOf((h, { placed, phone, leaving }) => {
 				answered && h.slots.copy
 			]
 		: [
-				Button(h, {
-					variant: 'outline',
-					size: 'default',
-					class: TAP,
-					props,
-					onPress: SurfaceMessage.ClickedSubmit({ keeps: true })
-				}).children('More options'),
+				run._tag !== 'Unanswered' &&
+					Button(h, {
+						variant: 'outline',
+						size: 'default',
+						class: TAP,
+						props,
+						onPress: SurfaceMessage.ClickedSubmit({ keeps: true })
+					}).children('More options'),
 				Button(h, {
 					variant: 'default',
 					size: 'default',
