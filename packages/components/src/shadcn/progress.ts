@@ -1,5 +1,6 @@
 import type { Html } from 'effect/ui/html';
 import { Progress as ProgressPrimitive } from 'effect/ui/kit';
+import { cn } from './utils.ts';
 
 export const Progress = <Msg>(
 	h: Html.H<Msg>,
@@ -7,12 +8,14 @@ export const Progress = <Msg>(
 		label,
 		value,
 		max,
-		text
+		text,
+		color = 'bg-primary'
 	}: {
 		readonly label: string;
 		readonly value: number;
 		readonly max: number;
 		readonly text: string;
+		readonly color?: string;
 	}
 ) =>
 	ProgressPrimitive(h, {
@@ -24,6 +27,6 @@ export const Progress = <Msg>(
 				.children(
 					progress
 						.track(h.div.class('h-1.5 overflow-hidden rounded-full bg-border'))
-						.children(progress.indicator(h.div.class('rounded-full bg-primary')))
+						.children(progress.indicator(h.div.class(cn('rounded-full', color))))
 				)
 	});
