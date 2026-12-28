@@ -32,6 +32,13 @@ const KEPT = {
 };
 export type Kept = typeof KEPT;
 
+const STAMPS = {
+	archivedAt: Schema.optionalKey(Schema.Int.annotate({ admin: { kind: 'dateTime' } })),
+	archivedBy: Schema.optionalKey(Schema.String)
+};
+type Stamps = typeof STAMPS;
+type Own = keyof Kept | keyof Stamps;
+
 const RESERVED = ['_tag', 'AND', 'OR', 'NOT'] as const;
 type Reserved = (typeof RESERVED)[number] | keyof ObjectConstructor['prototype'];
 
@@ -103,7 +110,7 @@ type Constructed<Fields> = {
 		: never;
 }[keyof Fields];
 
-export type Flat<S extends RecordSchema> = [Extract<keyof S['fields'], keyof Kept>] extends [never]
+export type Flat<S extends RecordSchema> = [Extract<keyof S['fields'], Own>] extends [never]
 	? [Extract<keyof S['fields'], Reserved>] extends [never]
 		? [Nested<S>] extends [never]
 			? [Changing<S['fields']>] extends [never]
@@ -113,7 +120,7 @@ export type Flat<S extends RecordSchema> = [Extract<keyof S['fields'], keyof Kep
 				: Mistake<ReturnType<typeof changingMistake<Changing<S['fields']>>>>
 			: Mistake<ReturnType<typeof nestedMistake<Nested<S>>>>
 		: Mistake<ReturnType<typeof reservedMistake<Extract<keyof S['fields'], Reserved>>>>
-	: Mistake<ReturnType<typeof keptMistake<Extract<keyof S['fields'], keyof Kept>>>>;
+	: Mistake<ReturnType<typeof keptMistake<Extract<keyof S['fields'], Own>>>>;
 
 const kindsOf = (ast: SchemaAST.AST): readonly string[] => {
 	if (SchemaAST.isUnion(ast)) return ast.types.flatMap(kindsIn);
@@ -165,7 +172,7 @@ const isText = (schema: Schema.Constraint) => {
 const checkFlat = ({ fields }: RecordSchema) => {
 	if (!fields['id'] || !isText(fields['id'])) refuse(ID_MISTAKE);
 	for (const [field, schema] of Object.entries(fields)) {
-		if (Object.hasOwn(KEPT, field)) refuse(keptMistake(field));
+		if (Object.hasOwn(KEPT, field) || Object.hasOwn(STAMPS, field)) refuse(keptMistake(field));
 		if (field in Object.prototype || RESERVED.some((name) => name === field))
 			refuse(reservedMistake(field));
 		const texts = textsOf(schema).map(({ schema }) => schema);
@@ -185,6 +192,14 @@ export type Recorded<S extends RecordSchema> = Schema.Struct<
 	{ readonly [F in Exclude<keyof S['fields'], keyof Kept>]: S['fields'][F] } & Kept
 > &
 	RecordSchema;
+
+export type Stamped<S extends RecordSchema> = Schema.Struct<
+	{ readonly [F in Exclude<keyof S['fields'], Own>]: S['fields'][F] } & Kept & Stamps
+> &
+	RecordSchema;
+
+export const stampedOf = <S extends RecordSchema>({ fields }: Recorded<S>) =>
+	Schema.Struct({ ...fields, ...STAMPS }) as unknown as Stamped<S>;
 
 const flatOf = new WeakMap<Schema.Constraint, RecordSchema>();
 

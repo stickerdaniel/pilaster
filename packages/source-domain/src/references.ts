@@ -34,6 +34,9 @@ const isAmong = (where: Where, { origin }: Listed, state: unknown) => {
 	return record !== null && matches(where, record);
 };
 
+export const isShownTo = (holds: Holds, person: unknown, target: Listed, state: unknown) =>
+	isAmong(shownTo(holds, person, target), target, state);
+
 export const checkChosen = (holds: Holds, person: unknown, chosen: readonly Chosen[]) => {
 	const refused = chosen.filter(({ target, state, isHeld, isRemoved }) => {
 		const among = isHeld || isRemoved ? shownTo : offeredTo;

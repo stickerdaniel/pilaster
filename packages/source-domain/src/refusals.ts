@@ -9,6 +9,7 @@ export class RecordIdRefused extends Domain.Rejection('RecordIdRefused', {
 }) {}
 export class RecordMissing extends Domain.Rejection('RecordMissing') {}
 export class RecordArchived extends Domain.Rejection('RecordArchived', { by: Schema.String }) {}
+export class RecordNotArchived extends Domain.Rejection('RecordNotArchived') {}
 export class RecordOutOfSight extends Domain.Rejection('RecordOutOfSight', {
 	fields: Schema.Array(Schema.String)
 }) {}

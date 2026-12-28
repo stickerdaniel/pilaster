@@ -183,6 +183,7 @@ const Crate = Schema.Struct({
 class CrateRecord extends Records.Aggregate('Crate', {
 	schema: Crate,
 	right: MayBorrow,
+	restores: false,
 	access: { shelfId: { readOnly: ({ person }) => person.role === 'guest' }, left: staffOnly }
 }) {}
 export class Crates extends Records.Resource('Crates', {
@@ -220,6 +221,7 @@ export const planRule: { current: PlanRule } = { current: () => ({}) };
 class PlanRecord extends Records.Aggregate('Plan', {
 	schema: Plan,
 	right: MayBorrow,
+	restores: false,
 	sees: (person) => planRule.current(person),
 	access: {
 		stage: { hidden: ({ person }) => person.role === 'guest' },
@@ -236,47 +238,10 @@ class Plans extends Records.Resource('Plans', {
 	filters: ['stage', 'code']
 }) {}
 
-const Languages = Admin.Languages({ en: 'English', de: 'German', fr: 'French' });
-const Sign = Schema.Struct({
-	id: Schema.String,
-	title: Languages.text(Schema.String),
-	body: Languages.text(Schema.String.annotate({ admin: { kind: 'markdown' } }))
-});
-class SignRenamed extends Domain.Event('SignRenamed', snapshotOf(Sign)) {}
-class RenameSign extends Domain.Command('RenameSign', {
-	middleware: [SignedIn, MayBorrow],
-	input: { id: Schema.String, ...Admin.changesOf({ title: Sign.fields.title }) },
-	events: [SignRenamed],
-	rejects: [RecordMissing, FieldClosed]
-}) {}
-class SignRecord extends Records.Aggregate('Sign', {
-	schema: Sign,
-	right: MayBorrow,
-	access: { title: { readOnly: ({ person }) => person.role === 'guest' } },
-	commands: [RenameSign],
-	decide: { RenameSign: (_, { title }) => ({ title }) }
-}) {}
-class Signs extends Records.Resource('Signs', {
-	from: SignRecord,
-	right: { list: MayBorrow, record: MaySeeShelves },
-	title: 'title',
-	search: ['title', 'body'],
-	filters: ['title'],
-	sorts: ['title']
-}) {}
-
-class ToolRestored extends Domain.Event('ToolRestored', snapshotOf(Tool)) {}
 class ToolLent extends Domain.Event('ToolLent', snapshotOf(Tool)) {}
 class NothingToLend extends Domain.Rejection('NothingToLend') {}
 
 const guards = [SignedIn, MayBorrow] as const;
-
-class RestoreTool extends Domain.Command('RestoreTool', {
-	middleware: guards,
-	input: { id: Schema.String },
-	events: [ToolRestored],
-	rejects: [RecordMissing]
-}) {}
 
 class LendTool extends Domain.Command('LendTool', {
 	middleware: guards,
@@ -326,9 +291,8 @@ class ToolRecord extends Records.Aggregate('Tool', {
 				values.name === 'Sealed' || values.note?.startsWith('lent to the museum') === true
 		}
 	},
-	commands: [RestoreTool, LendTool, MoveTool, RefitTool],
+	commands: [LendTool, MoveTool, RefitTool],
 	decide: {
-		RestoreTool: () => ({ archived: false }),
 		LendTool: Effect.fn(function* ({ note }, { to }) {
 			if (note === 'broken') return yield* new NothingToLend();
 			const { name } = yield* Asker;
@@ -337,16 +301,6 @@ class ToolRecord extends Records.Aggregate('Tool', {
 		MoveTool: (_, { to }) => ({ shelfId: to }),
 		RefitTool: (_, { note, more }) => ({ note, ...more })
 	}
-}) {}
-
-class Restore extends Admin.Action('Restore', {
-	command: RestoreTool,
-	right: MayBorrow,
-	on: ToolRecord.schema,
-	title: 'Restore',
-	when: { archived: [true] },
-	given: { id: 'id' },
-	sets: { archived: false }
 }) {}
 
 class Lend extends Admin.Action('Lend', {
@@ -375,7 +329,7 @@ export class Tools extends Records.Resource('Tools', {
 	search: ['name', 'shelfId', 'supplier'],
 	filters: ['secret', 'supplier'],
 	sorts: ['name', 'price', 'note'],
-	actions: [Lend, Restore, Move]
+	actions: [Lend, Move]
 }) {}
 
 export class ToolsPerShelf extends Admin.Metric('ToolsPerShelf', { of: Tools, by: 'shelfId' }) {}
@@ -445,7 +399,7 @@ export class Keys extends Records.Resource('Keys', {
 	sorts: ['label']
 }) {}
 
-const resources = Records.all(Shelves, Tools, Keys, Brands, Labels, Crates, Plans, Signs);
+const resources = Records.all(Shelves, Tools, Keys, Brands, Labels, Crates, Plans);
 
 class Workshop extends Domain.Model('Workshop', {
 	...resources,
@@ -482,7 +436,8 @@ export const openWorkshop = Effect.fn(function* (
 	rights: typeof guardsLive = guardsLive
 ) {
 	const context = yield* Layer.build(
-		Workshop.layer(resources.layer).pipe(
+		resources.guards.pipe(
+			Layer.provideMerge(Workshop.layer(resources.layer)),
 			Layer.provide(Domain.InMemory),
 			Layer.provideMerge(Layer.merge(store, rights))
 		)
@@ -498,7 +453,6 @@ export const openWorkshop = Effect.fn(function* (
 					keys: workshop.source(Keys),
 					crates: workshop.source(Crates),
 					plans: workshop.source(Plans),
-					signs: workshop.source(Signs),
 					brands: workshop.source(Brands)
 				}).pipe(
 					Effect.provide(

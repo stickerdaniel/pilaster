@@ -520,18 +520,23 @@ class BoardAdmin extends Admin.Panel('BoardAdmin', {
 
 const board = connect(BoardApi);
 
-const server = Board.layer(
-	Layer.mergeAll(
-		Tasks.layer,
-		Places.layer,
-		Wishes.layer,
-		Orders.layer,
-		Trips.layer,
-		Exhibits.layer,
-		Loans.layer,
-		Stands.layer
-	)
-).pipe(
+const { guards } = Records.all(Tasks, Places, Wishes, Orders, Trips, Exhibits, Loans, Stands);
+
+const server = guards.pipe(
+	Layer.provideMerge(
+		Board.layer(
+			Layer.mergeAll(
+				Tasks.layer,
+				Places.layer,
+				Wishes.layer,
+				Orders.layer,
+				Trips.layer,
+				Exhibits.layer,
+				Loans.layer,
+				Stands.layer
+			)
+		)
+	),
 	Layer.provide(Domain.InMemory),
 	Layer.provideMerge(GuardsLive),
 	Layer.provideMerge(Layer.mergeAll(Tables.layer, Sessions.layer)),

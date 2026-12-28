@@ -71,7 +71,8 @@ class PlanningApi extends Domain.Api('PlanningApi', { model: Planning }) {}
 
 const openPlans = Effect.fn(function* (store: Layer.Layer<RecordStore> = RecordStore.layerMemory) {
 	const context = yield* Layer.build(
-		Planning.layer(resources.layer).pipe(
+		resources.guards.pipe(
+			Layer.provideMerge(Planning.layer(resources.layer)),
 			Layer.provide(Domain.InMemory),
 			Layer.provideMerge(Layer.merge(store, guardsLive))
 		)

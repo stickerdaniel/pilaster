@@ -5,7 +5,7 @@ import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { RecordStore } from './store.ts';
 import { startPostgres } from './testing/postgres.ts';
-import { openWorkshop } from './testing/workshop.ts';
+import { openSigns } from './testing/signs.ts';
 
 const scope = Scope.makeUnsafe();
 const run = <A, E>(effect: Effect.Effect<A, E, Scope.Scope>) =>
@@ -22,12 +22,6 @@ const STORES = {
 	Postgres: Effect.suspend(() => Effect.map(postgres.emptyDatabase, ({ store }) => store))
 };
 
-const signs = Effect.fn(function* (store = RecordStore.layerMemory) {
-	const { as } = yield* openWorkshop(store);
-	const [ada, bo, gil, pia] = yield* Effect.all([as('ada'), as('bo'), as('gil'), as('pia')]);
-	return { ada, bo, gil, pia };
-});
-
 const saw = {
 	id: 'saw',
 	title: { en: 'Saw', de: 'Säge', fr: '' },
@@ -37,7 +31,7 @@ const saw = {
 test('two people who change one language each keep both texts', () =>
 	run(
 		Effect.gen(function* () {
-			const { ada, bo } = yield* signs();
+			const { ada, bo } = yield* openSigns();
 			yield* ada.client.CreateSign(saw);
 			yield* ada.client.UpdateSign({
 				id: 'saw',
@@ -65,7 +59,7 @@ test('two people who change one language each keep both texts', () =>
 test('of two changes in one language the second is refused with the language of the first', () =>
 	run(
 		Effect.gen(function* () {
-			const { ada, bo } = yield* signs();
+			const { ada, bo } = yield* openSigns();
 			yield* ada.client.CreateSign(saw);
 			const change = (session: typeof ada, title: object) =>
 				session.client.UpdateSign({ id: 'saw', revision: 1, changes: { title } });
@@ -81,7 +75,7 @@ test('of two changes in one language the second is refused with the language of 
 test('a rule that closes a text closes it for the update and for an own command', () =>
 	run(
 		Effect.gen(function* () {
-			const { ada, gil } = yield* signs();
+			const { ada, gil } = yield* openSigns();
 			yield* ada.client.CreateSign(saw);
 			const closed = { _tag: 'FieldClosed', field: 'title' };
 			const update = { id: 'saw', revision: 1, changes: { title: { en: 'Axe' } } };
@@ -96,10 +90,23 @@ test('a rule that closes a text closes it for the update and for an own command'
 		})
 	));
 
+test('a restored record has its texts in every language', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada } = yield* openSigns();
+			yield* ada.client.CreateSign(saw);
+			yield* ada.client.ArchiveSign({ id: 'saw' });
+			const { commits: atLeast } = yield* ada.client.RestoreSign({ id: 'saw' });
+			yield* ada.client.SignDetails({ id: 'saw' }, { atLeast });
+			const { record } = Option.getOrThrow(yield* ada.signs.get('saw'));
+			expect(record).toEqual({ ...saw, revision: 3, archived: false });
+		})
+	));
+
 test('a person who may not read a record gets none of its languages back', () =>
 	run(
 		Effect.gen(function* () {
-			const { ada, pia } = yield* signs();
+			const { ada, pia } = yield* openSigns();
 			yield* ada.client.CreateSign(saw);
 			const { reply } = yield* pia.client.UpdateSign({
 				id: 'saw',
@@ -123,7 +130,7 @@ const TITLES = {
 test('a text in several languages is a filter, and nobody can split a count by it', () =>
 	run(
 		Effect.gen(function* () {
-			const { ada } = yield* signs();
+			const { ada } = yield* openSigns();
 			const { commits: atLeast } = yield* ada.client.CreateSign(saw);
 			const counted = { search: '', filters: { title: [{ contains: ' SÄGE' }] } } as const;
 			const tally = (by: null) => ada.client.SignTally({ ...counted, by }, { atLeast });
@@ -139,7 +146,7 @@ test.each(Object.entries(STORES))(
 	(_, openStore) =>
 		run(
 			Effect.gen(function* () {
-				const { ada } = yield* signs(yield* openStore);
+				const { ada } = yield* openSigns(yield* openStore);
 				for (const [id, title] of Object.entries(TITLES)) {
 					const body = { ...saw.body, fr: `Corps ${id}` };
 					const { commits: atLeast } = yield* ada.client.CreateSign({ id, title, body });

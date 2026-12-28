@@ -22,18 +22,23 @@ const isClosing = () =>
 
 const focusOn = (
 	name: string,
-	choose: (element: HTMLElement) => HTMLElement | null | undefined | false
+	choose: (element: HTMLElement) => HTMLElement | null | undefined | false,
+	options?: FocusOptions
 ) =>
 	Command.make(name, { args: { ref: Renderer.Ref } }, ({ ref }) =>
 		Renderer.Refs.use((refs) => refs.lookup(ref)).pipe(
 			Effect.map(Option.filter(isInPage)),
 			Effect.map((element) => {
-				if (Option.isSome(element)) (choose(element.value) || undefined)?.focus();
+				if (Option.isSome(element)) (choose(element.value) || undefined)?.focus(options);
 			})
 		)
 	);
 
 export const FocusIfLost = focusOn('FocusIfLost', (element) => isLost() && element);
+
+export const FocusInPlaceIfLost = focusOn('FocusInPlaceIfLost', (element) => isLost() && element, {
+	preventScroll: true
+});
 
 export const Focus = focusOn('Focus', (element) => element);
 

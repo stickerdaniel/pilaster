@@ -32,7 +32,7 @@ import {
 } from '#repo/core/internal';
 import { entriesIn, narrowedText } from '#repo/fields/internal';
 import { changesAfter } from '../action/changes.ts';
-import { FocusIfLost } from '../focus.ts';
+import { FocusIfLost, FocusInPlaceIfLost } from '../focus.ts';
 import { ReadServed } from '../resource/panel-queries.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 import {
@@ -57,6 +57,7 @@ import {
 	countOf,
 	EndedRun,
 	followed,
+	isEmptied,
 	manyOf,
 	NOTHING,
 	pagePicked,
@@ -412,6 +413,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			landings === previous.landings ? undefined : ListMessage.Landed(),
 		update: ($, message) => {
 			const { route, within } = $.props;
+			const heading = within ? ListHeading.at(within.list) : Heading;
 			const patch = (search: object, history: 'push' | 'replace' = 'push') =>
 				Router.patchSearch(
 					routes,
@@ -461,8 +463,14 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 					}),
 				PickedEverything: () => $.evolve({ selection: allOf }).run(focusBox),
 				ClearedSelection: () => $.evolve({ selection: cleared }).run(focusBox),
-				FollowedRows: () =>
-					$.evolve({ selection: (selection) => followedIn(selection, $.props, $.queries) }),
+				FollowedRows: () => {
+					const before = $.model.selection;
+					const selection = followedIn(before, $.props, $.queries);
+					const next = $.evolve({ selection: () => selection });
+					return isEmptied(before, selection)
+						? next.run(FocusInPlaceIfLost.make({ ref: heading }).pipe(Command.asNoop))
+						: next;
+				},
 				PickedForMany: ({ action }) => {
 					const { rows } = pageOfRows($.props, $.queries);
 					const total = totalIn($.queries.total);
@@ -472,7 +480,6 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				ClickedNew: () => $.emit(PageEvents.OpenedForm({ id: null })),
 				Landed: () => {
 					const next = rowAfter($.model.acted, $.queries.page, $.props.saved);
-					const heading = within ? ListHeading.at(within.list) : Heading;
 					return $.evolve({
 						limit: () => null,
 						acted: (acted) => (next ? null : acted && { ...acted, landed: true })
@@ -566,7 +573,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			const countIn = (result: typeof h.queries.total) =>
 				Option.map(AsyncResult.value(result), ({ count }) => count);
 			const total = countIn(h.queries.total);
-			const offersMany = kit.manyFor(person);
+			const offersMany = kit.manyUnder(person, listing.filters);
 			const isServed = Option.getOrUndefined(AsyncResult.value(h.queries.served))?.runs !== false;
 			const selection = kept.under === underOf(h.props) ? kept : cleared(kept);
 			const known = Option.getOrUndefined(total);

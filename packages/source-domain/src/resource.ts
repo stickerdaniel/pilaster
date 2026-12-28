@@ -8,6 +8,7 @@ import {
 	Resource,
 	type AnyAction,
 	type AnyResource,
+	type Command,
 	type Counted,
 	type EachRefers,
 	type FieldOf,
@@ -25,7 +26,7 @@ import {
 	type RightsOf,
 	type Sections
 } from '#repo/core/internal';
-import { actionsFor, withTexts, type Written } from './actions.ts';
+import { actionsFor, withTexts, type OnMany, type Written } from './actions.ts';
 import type { Setup } from './aggregate.ts';
 import { unfitMistake } from './fit.ts';
 import type { Actor } from './flat.ts';
@@ -57,17 +58,20 @@ const listingOf = ({ sort, take, ...filtered }: Listing<AnyResource>) => ({
 	take
 });
 
-export type OnMany = 'Archive';
-type MadeOf<O, M extends boolean = false> = O extends Written
+export type { OnMany } from './actions.ts';
+type MadeOf<O, M extends OnMany = never> = O extends Written
 	? ReturnType<typeof actionsFor<O, M>>
 	: undefined;
 export type Made<O, Part extends 'create' | 'update'> =
 	MadeOf<O> extends { readonly [P in Part]: infer A } ? Extract<A, AnyAction> : undefined;
 export type ActionsIn<O, A extends readonly AnyAction[], M extends OnMany = never> =
-	MadeOf<O, [M] extends [never] ? false : true> extends {
+	MadeOf<O, M> extends {
 		readonly archive: infer Archive;
+		readonly restore: infer Restore;
 	}
-		? readonly [...A, Extract<Archive, AnyAction>]
+		? Restore extends AnyAction
+			? readonly [...A, Extract<Archive, AnyAction>, Restore]
+			: readonly [...A, Extract<Archive, AnyAction>]
 		: A;
 export type FiltersIn<O extends From, F extends string> = O extends Written
 	? F | ('archived' & FieldOf<O['schema']>)
@@ -104,13 +108,17 @@ export interface Options<
 	readonly create?: C;
 	readonly update?: U;
 	readonly actions?: A;
-	readonly onMany?: O extends Written ? readonly M[] : never;
+	readonly onMany?: O extends { readonly Restore: Command }
+		? readonly M[]
+		: O extends Written
+			? ReadonlyArray<Exclude<M, 'Restore'>>
+			: never;
 	readonly version?: number;
 }
 
 const shownFields = ({ fields }: RecordSchema) => {
 	const own = Object.keys(fields).filter(
-		(field) => !['id', 'revision', 'archived'].includes(field)
+		(field) => !['id', 'revision', 'archived', 'archivedAt', 'archivedBy'].includes(field)
 	);
 	return { list: own, detail: [...own, 'id'] };
 };
@@ -123,6 +131,18 @@ const checkUnfit = ({ checks, sighted }: Origin, actions: readonly AnyAction[]) 
 			!command.rejects.includes(RecordUnfit)
 	);
 	if (stores) refuse(unfitMistake(stores.command.tag));
+};
+
+const checkOneWayBack = (
+	resourceName: string,
+	{ aggregate }: Origin,
+	actions: readonly AnyAction[]
+) => {
+	const other = actions.find(({ restores }) => restores);
+	if (other)
+		refuse(
+			`${resourceName} would restore a record with ${other.actionName} and with Restore${aggregate.aggregateName}. Set restores: false on the aggregate, or leave restores out of the action`
+		);
 };
 
 type RunsAlone<A, Id> = A extends {
@@ -186,13 +206,12 @@ export const resourceWith =
 		const noun = options.noun ?? nounOf(resourceName);
 		const origin = originOf(from);
 		const onMany: readonly OnMany[] = options.onMany ?? [];
-		const made = origin.archives
-			? actionsFor(from as unknown as Written, noun, onMany.includes('Archive'))
-			: undefined;
+		const made = origin.archives ? actionsFor(from as unknown as Written, noun, onMany) : undefined;
 		const create = withTexts(options.create, noun) ?? made?.create;
 		const update = withTexts(options.update, noun) ?? made?.update;
 		const own = (options.actions ?? []).map((action) => withTexts(action, noun));
-		const actions = [...own, ...(made ? [made.archive] : [])];
+		if (made?.restore) checkOneWayBack(resourceName, origin, own);
+		const actions = [...own, ...(made ? [made.archive, made.restore ?? []].flat() : [])];
 		const all = [create, update, ...actions].filter((action) => action !== undefined);
 		if (!made) checkUnfit(origin, all);
 		for (const action of [update, ...own.filter(({ on }) => on)])

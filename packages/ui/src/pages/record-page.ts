@@ -7,6 +7,7 @@ import {
 	Anchor,
 	anchorLabel,
 	ArchiveIcon,
+	ArchiveRestoreIcon,
 	Avatar,
 	Badge,
 	Button,
@@ -57,8 +58,11 @@ const RecordModel = Schema.Struct({
 });
 type RecordModel = typeof RecordModel.Type;
 
-const iconOf = ({ removes, archives }: AnyAction) =>
-	removes ? Trash2Icon : archives ? ArchiveIcon : PencilIcon;
+const iconOf = ({ removes, archives, restores }: AnyAction) => {
+	if (removes) return Trash2Icon;
+	if (archives) return ArchiveIcon;
+	return restores ? ArchiveRestoreIcon : PencilIcon;
+};
 
 const BOX = 'overflow-hidden rounded-md border';
 const FIELDS = 'grid grid-cols-2 max-md:grid-cols-1';

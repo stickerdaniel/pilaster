@@ -183,6 +183,7 @@ interface ActionOptions<
 	readonly sets?: ChangeOf<S>;
 	readonly removes?: boolean;
 	readonly archives?: boolean;
+	readonly restores?: boolean;
 	readonly saves?: { saves(reply: ReplyOf<C>): SavedOf<S> | null }['saves'];
 	readonly done?: string;
 	readonly tells?: { tells(reply: ReplyOf<C>): string }['tells'];
@@ -222,6 +223,7 @@ export interface AnyAction {
 	readonly sets: object;
 	readonly removes: boolean;
 	readonly archives: boolean;
+	readonly restores: boolean;
 	readonly saves: ((reply: never, sent: never) => { readonly id: string } | null) | undefined;
 	readonly done: string | undefined;
 	readonly tells: ((reply: never) => string) | undefined;
@@ -281,12 +283,13 @@ export const Action = <
 		sections: options.sections ?? {},
 		shape: options.shape,
 		suggests: (options.suggests ?? {}) as AnyAction['suggests'],
-		when: options.when ?? {},
+		when: { ...options.when, ...(options.restores && { archived: [true] }) },
 		during: options.during,
 		blockedBy: options.blockedBy,
-		sets: (options.sets ?? {}) as ChangeOf<S>,
+		sets: { ...options.sets, ...(options.restores && { archived: false }) } as ChangeOf<S>,
 		removes: options.removes ?? false,
 		archives: options.archives ?? false,
+		restores: options.restores ?? false,
 		saves: options.saves,
 		done: options.done,
 		tells: options.tells,
@@ -439,10 +442,21 @@ const checkMany = ({ actionName, on, many, given, titleOfMany }: AnyAction) => {
 		refuse(`${actionName} runs on many records, and nobody would see the new key of each`);
 };
 
+const checkRestores = ({ actionName, on, restores, archives, removes }: AnyAction) => {
+	if (!restores) return;
+	if (!on || !('archived' in on.fields))
+		refuse(
+			`${actionName} restores a record, so name the schema of a record that can be archived with on`
+		);
+	if (archives || removes)
+		refuse(`${actionName} restores a record, so leave ${archives ? 'archives' : 'removes'} out`);
+};
+
 export const checkAction = memoize((action: AnyAction) => {
 	const { command, right, on, given, answer, tells } = action;
 	checkCarries(command, right);
 	checkMany(action);
+	checkRestores(action);
 	if (!answer && Object.values(given).includes(NewKey))
 		refuse(`${command.tag} gets a new key that nobody would see. Show it with answer`);
 	if (answer && tells)

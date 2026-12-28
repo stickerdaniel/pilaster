@@ -105,7 +105,11 @@ test('one flat schema gives a list, a form, a page with its history and an archi
 			yield* session.answered;
 			yield* session.expect(shown('Blinds torn archived')).toExist();
 			yield* session.expect(badge).toHaveText('Archived');
-			yield* session.expect(actionsOnPage).toBeAbsent();
+			expect(
+				session.root
+					.all(Locator.inside(actionsOnPage, HtmlLocator.role('button')))
+					.map(Locator.textOf)
+			).toEqual(['Restore']);
 
 			yield* session.follow('/repairs');
 			yield* session.answered;

@@ -40,7 +40,8 @@ export const idsIn = (value: unknown): Ids => (Array.isArray(value) ? value.map(
 export const ChosenReference = Schema.Struct({
 	field: Schema.String,
 	id: Schema.String,
-	isRemoved: Schema.optionalKey(Schema.Boolean)
+	isRemoved: Schema.optionalKey(Schema.Boolean),
+	isGone: Schema.optionalKey(Schema.Boolean)
 });
 const isAboutChosen = Schema.is(Schema.Struct({ chosen: Schema.Array(ChosenReference) }));
 

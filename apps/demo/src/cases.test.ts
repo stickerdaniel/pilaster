@@ -115,15 +115,15 @@ test('every person has every screen of each resource in every state', () => {
 		cases.filter(({ case: asked }) => asked.resource === resource).length / 3;
 	expect(count('Bookings')).toBe(1 + 4 + 5 * (2 + 8 * 2));
 	expect(count('Rooms')).toBe(1 + 2 * 2 + 3 * (2 + 3 * 2));
-	expect(count('Repairs')).toBe(1 + 2 + 2 * (2 + 3 * 2));
-	expect(count('Locations')).toBe(1 + 2 + 2 * (2 + 2 * 2));
+	expect(count('Repairs')).toBe(1 + 2 + 2 * (2 + 4 * 2));
+	expect(count('Locations')).toBe(1 + 2 + 2 * (2 + 3 * 2));
 	expect(count('Overview')).toBe(1);
 	const { clean, counts } = compare({ old: asJson(cases), new: asJson(cases.toReversed()) });
 	expect({ clean, counts }).toMatchObject({
 		clean: true,
 		counts: { cases: cases.length, same: cases.length }
 	});
-	expect(counts.refused).toBeLessThan((cases.length * 3) / 5);
+	expect(counts.refused).toBeLessThan((cases.length * 5) / 8);
 });
 
 test('a requested and a confirmed booking offer different actions', () => {

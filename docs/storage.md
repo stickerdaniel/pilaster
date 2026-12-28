@@ -10,7 +10,8 @@ The admin has two stores:
 `Domain.InMemory` and `RecordStore.layerMemory` keep both in the server's memory. They fit tests and a first look. Everything is gone after a restart.
 
 ```ts src/server.ts
-const ShopLive = Shop.layer(resources.layer).pipe(
+const ShopLive = resources.guards.pipe(
+	Layer.provideMerge(Shop.layer(resources.layer)),
 	Layer.provide([Domain.InMemory, RecordStore.layerMemory]),
 	Layer.provideMerge(SignedInLive)
 );
@@ -56,7 +57,8 @@ const EventsLive = DomainCluster.layerEntities().pipe(
 	Layer.provide(Cluster.layerObjectHost('Shop', { main: import.meta.url, pool: Runners }))
 );
 
-export default Shop.layer(resources.layer).pipe(
+export default resources.guards.pipe(
+	Layer.provideMerge(Shop.layer(resources.layer)),
 	Layer.provide([EventsLive, StoreLive]),
 	Layer.provideMerge(SignedInLive)
 );
@@ -180,4 +182,4 @@ export class Tools extends Records.Resource('Tools', {
 
 The server makes the table `Tools.1` and fills it from all events. Until it is full, the list has fewer records. The old table `Tools` stays as it was. Drop it when no server reads it any more.
 
-Never lower the number. The same steps apply after a new language in `Admin.Languages`, and after a change of the function `record` in `Records.ByHand`.
+Never lower the number. The same steps apply after a new language in `Admin.Languages`, and after a change of the function `record` in `Records.ByHand`. An update of the admin that adds a column needs step 2 alone. `archivedAt` and `archivedBy` are such columns: raise `version` of each resource over a `Records.Aggregate`, and the new table has them for the earlier archives too.
