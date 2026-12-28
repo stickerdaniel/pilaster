@@ -54,7 +54,7 @@ A person in front of the screen gets this from `Products`:
 - Search on `name`, a filter on `state` and sorts on `name` and `price`.
 - A form to create and edit a product.
 - A page for each product with its fields and its history.
-- An archive action and a filter for archived products.
+- An archive action with an undo, and a list of the archived products.
 
 `Admin.Metric` and `Admin.Dashboard` put counts, sums, averages and trends of your lists on a dashboard. Each card links to the list with those records. An open page gets new counts within about five seconds.
 

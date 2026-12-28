@@ -7,8 +7,9 @@ import { Asking, Item, Items, Loans, MayEnter, reads } from './testing/loans.ts'
 const usual = readAddress(Loans, '');
 
 test('an empty address is the default list, and the default list has an empty address', () => {
-	expect(usual).toEqual({ search: '', sort: 'copies.asc', page: 1 });
+	expect(usual).toEqual({ search: '', page: 1 });
 	expect(writeAddress(Loans, usual)).toBe('');
+	expect(Admin.listingOf(Loans, usual).sort).toEqual({ by: 'copies', descending: false });
 });
 
 test.each<[string, Partial<Admin.ListAddress<typeof Loans>>, string]>([

@@ -19,6 +19,7 @@ import {
 	XIcon
 } from '#repo/components/internal';
 import {
+	ARCHIVED_AT,
 	askedIn,
 	filterableIn,
 	idsIn,
@@ -51,6 +52,16 @@ import {
 	type Page,
 	type Sort
 } from '../table/paged-table.ts';
+import {
+	ARCHIVED,
+	archivedColumn,
+	archivedTitle,
+	hasSides,
+	searchOf,
+	Side,
+	sideLinks,
+	sideOf
+} from './archive.ts';
 import {
 	alwaysIn,
 	AnyRow,
@@ -108,8 +119,10 @@ export const ListHeading = Html.ref('ListHeading', 'button');
 const Limit = Schema.Struct({ field: Schema.String, values: Schema.Array(Schema.Unknown) });
 
 const ListMessage = UiSchema.TaggedEnum({
+	ReadFirst: {},
 	Typed: { text: Schema.String },
 	PausedTyping: { text: Schema.String },
+	PickedSide: { side: Side },
 	PickedFilter: Limit.fields,
 	PickedLimit: Limit.fields,
 	ClearedFilters: {},
@@ -191,6 +204,42 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		return { filtered: Struct.omit(listingIn(props), ['sort', 'take']) };
 	};
 
+	const isSided = (person: string) => hasSides(kit, person);
+
+	const sideIn = (props: RowsProps) =>
+		isSided(props.person) ? sideOf(listingIn(props).filters) : undefined;
+
+	const sideAsked = (props: RowsProps, side: Side, isRead: boolean) => {
+		const asked = isSided(props.person) ? filteredIn(props) : undefined;
+		if (!asked || sideIn(props) === side) return asked;
+		const others = Struct.omit(valuesOf(asked.filtered.filters), [ARCHIVED]);
+		return isRead
+			? {
+					filtered: {
+						...asked.filtered,
+						filters: { ...others, ...(side === 'archived' && { [ARCHIVED]: [true] }) }
+					}
+				}
+			: undefined;
+	};
+
+	const sideHref = (props: RowsProps, side: Side) => {
+		const { route, within } = props;
+		const search = {
+			...route.search,
+			...partAs(prefixIn(props), {
+				...searchOf(side),
+				page: 1,
+				cursor: undefined,
+				page_size: within ? addressOf(props).page_size : undefined
+			})
+		};
+		return routes.print({
+			...route,
+			search: Object.fromEntries(Object.entries(search).filter(([, value]) => value !== undefined))
+		});
+	};
+
 	const referencesIn = (props: RowsProps) => {
 		const { filters } = kit.seenBy(props.person);
 		return chosenIn(resource, addressOf(props)).filter(
@@ -270,10 +319,16 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 	const columnsFor = (
 		person: string,
 		shown: readonly string[],
-		results: Results = {}
+		{ side, results = {} }: { readonly side?: Side | null; readonly results?: Results } = {}
 	): ReadonlyArray<Column<TableRow, string>> => {
-		const { sorts } = kit.seenBy(person);
-		return shown.map((id, index): Column<TableRow, string> => {
+		const seen = kit.seenBy(person);
+		const { sorts } = seen;
+		const stamped =
+			side === 'archived' &&
+			kit.mayShow(person)(ARCHIVED_AT) &&
+			ARCHIVED_AT in resource.schema.fields;
+		const own = shown.filter((id) => !stamped || id !== ARCHIVED_AT);
+		const columns = own.map((id, index): Column<TableRow, string> => {
 			const trend = kit.trends.find((trend) => trend.id === id);
 			if (trend) return rowTrendColumn(trend, results[id]);
 			const { title, width, skeleton, cell } = kit.field(id);
@@ -302,6 +357,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				}
 			};
 		});
+		return stamped ? columns.toSpliced(1, 0, archivedColumn(kit, seen, person)) : columns;
 	};
 
 	const narrowableFor = (person: string, through = '') =>
@@ -333,6 +389,11 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 	};
 
 	const selects = (person: string) => kit.manyFor(person).length > 0;
+
+	const startIn = (props: RowsProps): Sort<string> => {
+		const { by, descending } = startOrder(kit.seenBy(props.person), listingIn(props).filters);
+		return `${by}.${descending ? 'desc' : 'asc'}`;
+	};
 
 	const underOf = (props: RowsProps) => {
 		const { search, filters } = listingIn(props);
@@ -421,6 +482,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		name: `${name}List`,
 		props: RowsProps,
 		model: Schema.Struct({
+			isRead: Schema.Boolean,
 			typing: Schema.NullOr(Schema.String),
 			acted: Schema.NullOr(Acted),
 			limit: Schema.NullOr(Limit),
@@ -460,6 +522,14 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				args: ({ props }) => filteredIn(props),
 				dropPrevious: true
 			},
+			active: {
+				query: queries.CountRecords,
+				args: ({ props, model }) => sideAsked(props, 'active', model.isRead)
+			},
+			archived: {
+				query: queries.CountRecords,
+				args: ({ props, model }) => sideAsked(props, 'archived', model.isRead)
+			},
 			lastPage: {
 				query: queries.FindLastPage,
 				args: ({ props }) =>
@@ -470,6 +540,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		}
 	}).make({
 		init: ({ props }) => ({
+			isRead: false,
 			typing: null,
 			acted: null,
 			limit: null,
@@ -502,18 +573,27 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				patch({ [field]: values.length > 0 ? values : undefined });
 			const focusBox = FocusIfLost.make({ ref: PageBox.at(listOf($.props)) }).pipe(Command.asNoop);
 			return ListMessage.match(message, {
+				ReadFirst: () => $.evolve({ isRead: () => true }),
 				Typed: ({ text }) => $.evolve({ typing: () => text }),
 				PausedTyping: ({ text }) =>
 					$.evolve({ typing: () => null }).run(
 						patch({ search: text }, addressOf($.props).search === '' ? 'push' : 'replace')
 					),
+				PickedSide: ({ side }) => $.run(patch(searchOf(side))),
 				PickedFilter: (filter) => $.run(filterBy(filter)),
 				PickedLimit: (limit) => $.evolve({ limit: () => limit }).run(filterBy(limit)),
 				ClearedFilters: () =>
 					$.run(
-						patch(Object.fromEntries(filterableIn(resource).map((field) => [field, undefined])))
+						patch(
+							Object.fromEntries(
+								filterableIn(resource)
+									.filter((field) => field !== ARCHIVED || !isSided($.props.person))
+									.map((field) => [field, undefined])
+							)
+						)
 					),
-				PickedSort: ({ sort }) => $.run(patch({ sort })),
+				PickedSort: ({ sort }) =>
+					$.run(patch({ sort: sort === startIn($.props) ? undefined : sort })),
 				PickedPageSize: ({ size: choice }) =>
 					within
 						? $.run(patch({ page_size: choice }))
@@ -575,12 +655,15 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				}
 			});
 		},
-		subscriptions: ({ model: { typing, acted, limit, selection }, props, queries }) => {
+		subscriptions: ({ model: { isRead, typing, acted, limit, selection }, props, queries }) => {
 			const { saved } = props;
 			const position = positionIn(props);
 			const page = Option.getOrUndefined(AsyncResult.value(pageAfter(queries.page, saved)));
 			const next = selects(props.person) ? followedIn(selection, props, queries) : selection;
 			return [
+				!isRead &&
+					!AsyncResult.isInitial(queries.page) &&
+					Subscription.make('read', null, () => Stream.succeed(ListMessage.ReadFirst())),
 				next !== selection &&
 					Subscription.make('followed', JSON.stringify(next), () =>
 						Stream.succeed(ListMessage.FollowedRows())
@@ -605,7 +688,10 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 					Subscription.make('limited', limit.field, () => Stream.succeed(ListMessage.Landed()))
 			];
 		},
-		head: ({ props: { within } }) => (within ? [] : [Head.title(kit.title)]),
+		head: ({ props }) =>
+			props.within
+				? []
+				: [Head.title(sideIn(props) === 'archived' ? archivedTitle(kit) : kit.title)],
 		view: (h, { typing, columns, selection: kept }) => {
 			const { person, saved, available, within } = h.props;
 			const address = addressOf(h.props);
@@ -618,7 +704,9 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			const shown = shownIn(h.props);
 			const listing = listingOf(seen, address);
 			const { search, sort } = listing;
-			const isOpen = (field: string) => field !== within?.through;
+			const side = sideIn(h.props);
+			const isOpen = (field: string) =>
+				field !== within?.through && (side === undefined || field !== ARCHIVED);
 			const chosen = new Map(chosenIn(seen, address).filter(([field]) => isOpen(field)));
 			const create = available && kit.createOffer(available);
 			const alone = available ? kit.aloneOffers(available) : [];
@@ -643,16 +731,32 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				return filter && !values.some(isSpan) ? [{ field, filter, values }] : [];
 			});
 			const limits = [
+				...(side === null ? [{ field: ARCHIVED, several: true, name: 'Active and archived' }] : []),
 				...references,
-				...seen.filters.flatMap((field) => {
+				...seen.filters.filter(isOpen).flatMap((field) => {
 					const values = chosen.get(field);
 					return values && !drawn.some((each) => each.field === field)
 						? [{ field, several: true, name: narrowedText(kit.field(field), values) }]
 						: [];
 				})
 			];
+			const searches = side ? `${side} ${noun.other}` : noun.other;
+			const unfound = side === 'archived' ? searches : noun.other;
+			const sides =
+				side !== undefined &&
+				sideLinks(h, {
+					side,
+					label: kit.title,
+					countOf: (each) => {
+						const counted = h.queries[each];
+						return refusalIn(counted) ? undefined : totalIn(counted);
+					},
+					hrefOf: (each) => sideHref(h.props, each),
+					onPick: (each) => ListMessage.PickedSide({ side: each })
+				});
 			const failed = AsyncResult.fail<unknown, Page<TableRow>>(refusal);
 			const mayCreate =
+				side !== 'archived' &&
 				kit.mayCreate(person) &&
 				(!within || (kit.create !== undefined && within.through in kit.inputs(kit.create)));
 			const countIn = (result: typeof h.queries.total) =>
@@ -806,28 +910,33 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				)
 				.children(
 					within
-						? h.div.class('flex min-h-8 items-center gap-2').children(
-								h.span.class('mr-auto text-sm text-muted-foreground tabular-nums').children(
-									Option.match(total, {
-										onNone: () => '',
-										onSome: (count) => count.toLocaleString('en')
-									})
-								),
+						? h.div.class('flex min-h-8 items-center justify-end gap-2').children(
+								!sides &&
+									h.span.class('mr-auto text-sm text-muted-foreground tabular-nums').children(
+										Option.match(total, {
+											onNone: () => '',
+											onSome: (count) => count.toLocaleString('en')
+										})
+									),
 								buttons
 							)
 						: listIntro(h, Heading, kit, person),
+					sides && (within ? h.div.class('col-span-full').children(sides) : sides),
 					PagedTable(h, {
 						within: within !== undefined,
 						noun,
-						columns: columnsFor(person, shown, h.queries as object as Results),
-						start: columnsFor(person, startFor(person, within?.through)),
+						columns: columnsFor(person, shown, {
+							side,
+							results: h.queries as object as Results
+						}),
+						start: columnsFor(person, startFor(person, within?.through), { side }),
 						page: refusal ? failed : pageAfter(h.queries.page, saved),
 						position: positionIn(h.props),
 						pageSize: address.page_size,
 						pageSizes: within ? PageSize.literals : PAGE_SIZES,
 						search: seen.search.length === 0 ? undefined : (typing ?? address.search),
 						sort: `${sort.by}.${sort.descending ? 'desc' : 'asc'}`,
-						defaultSort: startOrder(seen) as Sort<string>,
+						defaultSort: startIn(h.props),
 						total,
 						expectedTotal: countIn(h.queries.expectedTotal),
 						lastCursor: AsyncResult.value(h.queries.lastPage),
@@ -867,9 +976,10 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 										onPress: ListMessage.ClearedFilters()
 									}).children(Icon(h, XIcon), 'Clear')
 							),
+						searches,
+						empty: emptyLens(h, kit, unfound) ?? `No ${unfound}.`,
 						narrowed: search !== '' || chosen.size > 0,
 						notice: noticeOn('The list', h.queries.page, saved),
-						empty: emptyLens(h, kit),
 						failure:
 							refusal &&
 							(refusal === 'Denied'

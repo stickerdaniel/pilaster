@@ -340,10 +340,19 @@ export const mayRead = (
 	holds: (right: Right) => boolean
 ) => NEEDS[read].every((needed) => holds(right[needed]));
 
-export const startOrder = ({ sorts, lens }: Pick<AnyResource, 'sorts' | 'lens'>) => {
+export const ARCHIVED_AT = 'archivedAt';
+
+export const showsArchived = ({ archived }: { readonly archived?: readonly unknown[] }) =>
+	archived?.length === 1 && archived[0] === true;
+
+export const startOrder = (
+	{ sorts, lens }: Pick<AnyResource, 'sorts' | 'lens'>,
+	filters: { readonly archived?: readonly unknown[] } = {}
+) => {
+	if (showsArchived(filters) && sorts.includes(ARCHIVED_AT))
+		return { by: ARCHIVED_AT, descending: true };
 	const [by = 'id'] = sorts;
-	const isFalling = lens?.sort?.by === by && lens.sort.descending;
-	return `${by}.${isFalling ? 'desc' : 'asc'}` as const;
+	return { by, descending: lens?.sort?.by === by && lens.sort.descending === true };
 };
 
 export const checkAsked = (name: string, resource: AnyResource) => {

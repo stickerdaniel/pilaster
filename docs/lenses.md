@@ -87,7 +87,7 @@ A column with [seven days of a metric](dashboards.md#show-seven-days-in-each-row
 
 The search, the page of a record and its form are those of the resource. A lens has no button for a new record.
 
-Archived records are left out until `where` names `archived`.
+Archived records are left out until `where` names `archived`. With `archived` in `filters`, a lens has the links "Active" and "Archived" with their numbers, as a [list](actions.md#restore-an-archived-record) does. `sort` then holds for "Active", and "Archived" starts with the last archived record.
 
 `sort` and `filters` may name a field that the resource has neither in `sorts` nor in `filters`. The table stays as it is, and `version` too. A caller of the Api may then sort the whole list by the field of `sort` as well. This holds for each person who may see the field, also when the lens is absent for them.
 

@@ -87,6 +87,11 @@ export interface Filtered {
 	readonly lens?: string;
 }
 
+interface Named {
+	readonly name: string;
+	readonly isArchived: boolean;
+}
+
 interface Sorted extends Filtered {
 	readonly sort: Order;
 	readonly take: number;
@@ -197,21 +202,26 @@ export const readerOf = <N extends string>(
 		);
 
 		const namesIn = Effect.fn(function* (person: Person, field: string, ids: readonly string[]) {
+			const none = new Map<string, Named>();
 			const reference = references.find((each) => each.field === field);
-			if (!reference) return new Map<string, string>();
+			if (!reference) return none;
 			const { target, table, isList } = reference;
 			const named = isNamed(target, person);
-			if (ids.length === 0 || !(isList ? isOpen(target, person) : named))
-				return new Map<string, string>();
+			if (ids.length === 0 || !(isList ? isOpen(target, person) : named)) return none;
 			const found = yield* table.all({
 				where: {
 					AND: [rowsFor(target.origin.sighted, person), { id: { in: [...new Set(ids)] } }]
 				}
 			});
+			const tellsArchived =
+				target.origin.archives && !mayHide(target.resource(), person)('archived');
 			return new Map(
-				found.map((record) => [
+				found.map((record): readonly [string, Named] => [
 					record.id,
-					named ? titleIn(target, record) || (isList ? record.id : '') : record.id
+					{
+						name: named ? titleIn(target, record) || (isList ? record.id : '') : record.id,
+						isArchived: tellsArchived && record['archived'] === true
+					}
 				])
 			);
 		});
@@ -235,13 +245,23 @@ export const readerOf = <N extends string>(
 			);
 			const entriesOf = (record: AnyRecord, reference: Reference) =>
 				heldIn(record, reference).flatMap((id) => {
-					const name = names.get(reference.field)?.get(id);
-					return name === undefined ? [] : [[id, name] as const];
+					const found = names.get(reference.field)?.get(id);
+					return found === undefined ? [] : [[id, found.name] as const];
 				});
 			const lists = references.filter(({ isList }) => isList);
 			return {
 				entriesOf,
-				nameOf: (field: string, id: unknown) => names.get(field)?.get(String(id)),
+				nameOf: (field: string, id: unknown) => names.get(field)?.get(String(id))?.name,
+				archivedIn: (record: AnyRecord, withheld: readonly string[]) =>
+					Object.fromEntries(
+						references.flatMap((reference) => {
+							const { field, input } = reference;
+							const ids = withheld.includes(input)
+								? []
+								: heldIn(record, reference).filter((id) => names.get(field)?.get(id)?.isArchived);
+							return ids.length > 0 ? [[field, ids] as const] : [];
+						})
+					),
 				seen: (record: AnyRecord): AnyRecord => ({
 					...record,
 					...Object.fromEntries(
@@ -585,7 +605,10 @@ export const readerOf = <N extends string>(
 			const names = yield* namesIn(asker, by ?? '', ids);
 			return {
 				...counted,
-				parts: parts.map((part) => ({ ...part, label: names.get(String(part.value)) ?? null }))
+				parts: parts.map((part) => ({
+					...part,
+					label: names.get(String(part.value))?.name ?? null
+				}))
 			};
 		});
 
@@ -626,6 +649,7 @@ export const readerOf = <N extends string>(
 			return {
 				...rowFor(asker, record, names, yield* Clock.currentTimeMillis),
 				removed: origin.removedBy.includes(latest.event._tag),
+				archivedReferences: names.archivedIn(record, withheldNow),
 				history: entriesOf(
 					entries,
 					{

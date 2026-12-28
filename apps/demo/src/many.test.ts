@@ -193,7 +193,7 @@ test('the selection survives another page and order, and a new search or filter 
 			yield* session.expect(count(2)).toExist();
 			yield* press(session, button('Title'));
 			yield* session.expect(count(2)).toExist();
-			yield* session.type(HtmlLocator.label('Search repairs'), names[0] ?? '');
+			yield* session.type(HtmlLocator.label('Search active repairs'), names[0] ?? '');
 			yield* session.wait('300 millis');
 			yield* session.answered;
 			expect(session.rows()).toHaveLength(1);

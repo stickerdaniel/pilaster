@@ -293,6 +293,7 @@ export const queriesOf = <
 						Schema.Struct({
 							...row,
 							removed: Schema.Boolean,
+							archivedReferences: Schema.Record(Schema.String, Schema.Array(Schema.String)),
 							history: Schema.Array(HistoryEntry)
 						})
 					) as unknown as Schema.Codec<Found<R> | null, unknown>

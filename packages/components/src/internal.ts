@@ -1,5 +1,6 @@
 export { AccountMenu } from './account-menu.ts';
 export { Anchor, anchorLabel, anchorNote, Destination } from './anchor.ts';
+export { ArchivedBadge } from './archived-badge.ts';
 export { ClippedText, RevealClippedText } from './clipped-text.ts';
 export { CopyButton } from './copy-button.ts';
 export { Alert, AlertDescription, AlertTitle } from './shadcn/alert.ts';
@@ -28,7 +29,6 @@ export {
 } from './shadcn/field.ts';
 export {
 	ArchiveIcon,
-	ArchiveRestoreIcon,
 	ArrowDownIcon,
 	ArrowRightIcon,
 	ArrowUpDownIcon,
@@ -86,6 +86,7 @@ export {
 	successToast,
 	Toaster,
 	ToastProvider,
+	undoToast,
 	waitingToast
 } from './shadcn/toaster.ts';
 export { cn } from './shadcn/utils.ts';

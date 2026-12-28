@@ -5,34 +5,34 @@ A resource is one kind of record in the admin, such as the products of the shop.
 - a list with columns, a search, filters, sorts and pages of 25, 50 or 100 rows, where they [choose the columns](#columns-and-page-size)
 - a form to create a record and to edit it
 - a page for each record, with its fields and its history
-- an action to archive a record, and a filter that shows the archived ones
+- an action to archive a record, and a list of the [archived ones](actions.md#restore-an-archived-record)
 
 ## Options
 
 `from`, `right` and `title` are required.
 
-| Option             | What it sets                                                                                 | Without it                                   |
-| ------------------ | -------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| `from`             | the aggregate with the schema                                                                |                                              |
-| `right`            | the right to read the list and the page                                                      |                                              |
-| `title`            | the field that names a record in links, headings and choices                                 |                                              |
-| `search`           | the fields that the search reads                                                             | the list has no search                       |
-| `inSearch`         | `false` keeps the records out of the [search over all resources](#search-over-all-resources) | they are in it                               |
-| `filters`          | the fields with a [filter](#filter-a-list), of any kind but a list, parts and a country      | the list has the filter for archived records |
-| `sorts`            | the columns that sort the list, the first one at the start                                   | the list has the order of the `id`           |
-| `list`             | the columns a list starts with                                                               | every field but the `id`                     |
-| `detail`           | the rows of the page                                                                         | every field, and the `id` at the end         |
-| `sections`         | groups of fields on the page and in the form                                                 | one group                                    |
-| `widths`           | the width of a column in pixels                                                              | the width of its field type                  |
-| `noun`             | the words for one record and for many                                                        | made from the name of the resource           |
-| `group`            | a heading in the menu above the resource                                                     | no heading                                   |
-| `inMenu`           | `false` takes the list out of the menu                                                       | in the menu                                  |
-| `links`            | links on the page, in the menu of a row and above the list                                   | none                                         |
-| `lists`            | the lists of other resources on the page                                                     | none                                         |
-| `lenses`           | [second lists](lenses.md) of the same records, each for one task                             | none                                         |
-| `create`, `update` | an [action](actions.md) of your own in place of the form                                     | the forms made from the schema               |
-| `actions`          | [actions](actions.md) of your own                                                            | archive alone                                |
-| `version`          | a number to raise after a [change of the schema](storage.md)                                 | 0                                            |
+| Option             | What it sets                                                                                 | Without it                                  |
+| ------------------ | -------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| `from`             | the aggregate with the schema                                                                |                                             |
+| `right`            | the right to read the list and the page                                                      |                                             |
+| `title`            | the field that names a record in links, headings and choices                                 |                                             |
+| `search`           | the fields that the search reads                                                             | the list has no search                      |
+| `inSearch`         | `false` keeps the records out of the [search over all resources](#search-over-all-resources) | they are in it                              |
+| `filters`          | the fields with a [filter](#filter-a-list), of any kind but a list, parts and a country      | the list has the links for archived records |
+| `sorts`            | the columns that sort the list, the first one at the start                                   | the list has the order of the `id`          |
+| `list`             | the columns a list starts with                                                               | every field but the `id`                    |
+| `detail`           | the rows of the page                                                                         | every field, and the `id` at the end        |
+| `sections`         | groups of fields on the page and in the form                                                 | one group                                   |
+| `widths`           | the width of a column in pixels                                                              | the width of its field type                 |
+| `noun`             | the words for one record and for many                                                        | made from the name of the resource          |
+| `group`            | a heading in the menu above the resource                                                     | no heading                                  |
+| `inMenu`           | `false` takes the list out of the menu                                                       | in the menu                                 |
+| `links`            | links on the page, in the menu of a row and above the list                                   | none                                        |
+| `lists`            | the lists of other resources on the page                                                     | none                                        |
+| `lenses`           | [second lists](lenses.md) of the same records, each for one task                             | none                                        |
+| `create`, `update` | an [action](actions.md) of your own in place of the form                                     | the forms made from the schema              |
+| `actions`          | [actions](actions.md) of your own                                                            | archive alone                               |
+| `version`          | a number to raise after a [change of the schema](storage.md)                                 | 0                                           |
 
 Each record also has `archived`, yes or no, `revision`, a number that grows with each change, and `archivedAt` and `archivedBy`, which say [when it was archived and by whom](actions.md#restore-an-archived-record). A field of your own needs another name.
 

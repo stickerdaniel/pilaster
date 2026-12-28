@@ -228,8 +228,11 @@ test('a resource that names the filter for archived records has it once', () =>
 		const { open } = yield* openBoard;
 		const session = yield* open('/wishes');
 		yield* session.answered;
-		const filters = HtmlLocator.role('combobox', { name: 'Archived' });
-		expect(session.root.all(filters)).toHaveLength(1);
+		const ways = session.root.all(
+			Locator.inside(HtmlLocator.role('navigation', { name: 'Wishes' }), HtmlLocator.role('link'))
+		);
+		expect(ways.map(Locator.textOf)).toEqual(['Active 0', 'Archived 0']);
+		yield* session.expect(HtmlLocator.role('combobox', { name: 'Archived' })).toBeAbsent();
 	}).pipe(Effect.scoped, Effect.runPromise));
 
 test.each([

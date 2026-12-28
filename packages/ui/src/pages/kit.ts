@@ -27,6 +27,7 @@ import {
 	seenBy,
 	staysClosed,
 	shapeFor,
+	stateAvailability,
 	whereOf,
 	withArticle,
 	wordsOf,
@@ -95,6 +96,11 @@ export interface Setup {
 interface Offer {
 	readonly action: AnyAction;
 	readonly reason: string | undefined;
+}
+
+interface Aim {
+	readonly row: AnyRow | null;
+	readonly many: Many | null;
 }
 
 const MOST_AT_ONCE = 100;
@@ -315,15 +321,31 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			}))
 		);
 
+	const isPlain = (action: AnyAction) => Object.keys(inputs(action)).length === 0 && !action.answer;
+
+	const undoOf = (action: AnyAction, { row, many }: Aim, person: string) => {
+		if (!action.archives || !isPlain(action) || !row || many) return undefined;
+		const after = { ...row.record, ...action.sets };
+		return onRecord.find(
+			(back) =>
+				back.restores &&
+				!back.blockedBy &&
+				!back.during &&
+				holds(person)(back.right) &&
+				stateAvailability(back, after)._tag === 'Open'
+		);
+	};
+
 	const manyFor = (person: string) =>
 		entry.mayOpen(person, 'list') ? onMany.filter(({ right }) => holds(person)(right)) : [];
 
 	const isKept = whole.actions.some(({ archives }) => archives);
+	const taskFor = (person: string) => (lens ? whereOf(lens, viewerOf(setup, person)) : {});
+	const namesArchived = (person: string) => fieldsOfWhere(taskFor(person)).includes('archived');
 	const archivedFor = (person: string): readonly unknown[] => {
-		const task = lens ? whereOf(lens, viewerOf(setup, person)) : {};
-		const own = valuesOf(task)['archived'];
+		const own = valuesOf(taskFor(person))['archived'];
 		if (typeof own === 'boolean') return [own];
-		return isKept && !fieldsOfWhere(task).includes('archived') ? [false] : [false, true];
+		return isKept && !namesArchived(person) ? [false] : [false, true];
 	};
 
 	return {
@@ -385,11 +407,25 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			Object.entries(archive.sets).every(([field, value]) => values[field] === value),
 		mainOffers: (available: object) =>
 			offers(
-				onRecord.filter((action) => !standsLast(action)),
+				[
+					...onRecord.filter(({ restores }) => restores),
+					...onRecord.filter((action) => !standsLast(action))
+				],
 				available
 			),
 		otherOffers: (available: object) =>
-			offers([...(update ? [update] : []), ...onRecord.filter(standsLast)], available),
+			offers(
+				[
+					...(update ? [update] : []),
+					...onRecord.filter((action) => standsLast(action) && !action.restores)
+				],
+				available
+			),
+		restoreOffer: (available: object) =>
+			offers(
+				onRecord.filter(({ restores }) => restores),
+				available
+			)[0],
 		aloneOffers: (available: object) => offers(alone, available),
 		createOffer: (available: object) => offers(create ? [create] : [], available)[0],
 		updateOffer: (available: object) => offers(update ? [update] : [], available)[0],
@@ -410,8 +446,12 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			const isShown = (value: unknown) => Array.isArray(archived) && archived.includes(value);
 			return manyFor(person).filter(({ when }) => when['archived']?.some(isShown) ?? true);
 		},
-		runsAtOnce: (action: AnyAction, many: Many | null) =>
-			!action.ask && (many?.count ?? 1) <= MOST_AT_ONCE,
+		namesArchived,
+		isPlain,
+		undoOf,
+		runsAtOnce: (action: AnyAction, { row, many }: Aim, person: string) =>
+			(!action.ask && (many?.count ?? 1) <= MOST_AT_ONCE) ||
+			undoOf(action, { row, many }, person) !== undefined,
 		mayCreate: (person: string) => create !== undefined && holds(person)(create.right),
 		mayActAlone: (person: string) => alone.some(({ right }) => holds(person)(right)),
 		mayAct: (person: string) =>

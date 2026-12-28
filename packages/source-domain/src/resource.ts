@@ -82,6 +82,9 @@ export type ActionsIn<O, A extends readonly AnyAction[], M extends OnMany = neve
 export type FiltersIn<O extends From, F extends string> = O extends Written
 	? F | ('archived' & FieldOf<O['schema']>)
 	: F;
+export type SortsIn<O extends From, B extends string> = O extends Written
+	? B | ('archivedAt' & FieldOf<O['schema']>)
+	: B;
 export interface Options<
 	O extends From,
 	R extends Right | RightPair,
@@ -199,7 +202,7 @@ export const resourceWith =
 				R,
 				AnyResource['reads'],
 				FiltersIn<O, F>,
-				B,
+				SortsIn<O, B>,
 				C,
 				U,
 				ActionsIn<O, A, M>,
@@ -209,7 +212,7 @@ export const resourceWith =
 			>,
 			keyof AnyResource
 		>;
-		const { from, right, title, search = [], sorts = [], lenses = [], version = 0 } = options;
+		const { from, right, title, search = [], lenses = [], version = 0 } = options;
 		const { schema } = from;
 		const noun = options.noun ?? nounOf(resourceName);
 		const origin = originOf(from);
@@ -225,6 +228,12 @@ export const resourceWith =
 		for (const action of [update, ...own.filter(({ on }) => on)])
 			if (action) checkWhole(action.command, schema);
 		const filters = [...new Set([...(options.filters ?? []), ...(made ? ['archived'] : [])])];
+		const sorts = [
+			...new Set([
+				...(options.sorts?.length ? options.sorts : ['id']),
+				...(made ? ['archivedAt'] : [])
+			])
+		];
 		const name = origin.aggregate.aggregateName as NameIn<O>;
 		const rights = ('list' in right ? right : { list: right, record: right }) as unknown as Extract<
 			RightsOf<R>,
@@ -247,12 +256,7 @@ export const resourceWith =
 				schema,
 				search,
 				filters: [...new Set([...filters, ...lenses.flatMap((lens) => lens.filters)])],
-				sorts: [
-					...new Set([
-						...(sorts.length > 0 ? sorts : ['id']),
-						...lenses.flatMap(({ sort }) => sort?.by ?? [])
-					])
-				]
+				sorts: [...new Set([...sorts, ...lenses.flatMap(({ sort }) => sort?.by ?? [])])]
 			},
 			rows: views.Rows as unknown as Domain.Projection.Any
 		});
@@ -278,6 +282,7 @@ export const resourceWith =
 			schema,
 			reads,
 			filters,
+			sorts,
 			list: options.list ?? shown?.list,
 			detail: options.detail ?? shown?.detail,
 			create,
@@ -292,7 +297,7 @@ export const resourceWith =
 			R,
 			typeof reads,
 			FiltersIn<O, F>,
-			B,
+			SortsIn<O, B>,
 			C,
 			U,
 			ActionsIn<O, A, M>,

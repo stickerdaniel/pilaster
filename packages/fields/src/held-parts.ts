@@ -10,8 +10,9 @@ import {
 } from '#repo/components/internal';
 import { namesIn, partsHeldIn, type Field, type Part } from '#repo/core/internal';
 import type { AnyBoundField } from './bind.ts';
+import { besideArchived } from './beside-archived.ts';
 import { LockedInput, TextSkeleton } from './parts.ts';
-import type { FieldType, Shown } from './type.ts';
+import type { FieldType, HrefOf, IsArchived, Shown } from './type.ts';
 
 type Counted = readonly object[];
 type HeldParts = ReadonlyArray<{ readonly id: string }>;
@@ -46,14 +47,15 @@ interface Given {
 	readonly value: unknown;
 	readonly label?: string | undefined;
 	readonly now?: number | undefined;
-	readonly hrefOf?: ((id: string, relation?: Field['relation']) => string | undefined) | undefined;
+	readonly hrefOf?: HrefOf | undefined;
+	readonly isArchived?: IsArchived | undefined;
 }
 
 export const PartsTable = <Msg>(
 	h: Html.H<Msg>,
 	{ id, title }: Field,
 	columns: readonly AnyBoundField[],
-	{ value, label, now, hrefOf }: Given
+	{ value, label, now, hrefOf, isArchived }: Given
 ) => {
 	const labels = namesIn(label);
 	const names = new Map(columns.map((column) => [column.id, namesIn(labels.get(column.id))]));
@@ -63,7 +65,11 @@ export const PartsTable = <Msg>(
 		const name = names.get(column.id)?.get(String(held));
 		const content = column.display(h, { value: held, label: name, now });
 		const href = relation && typeof held === 'string' ? hrefOf?.(held, relation) : undefined;
-		return href === undefined ? content : h.a.class(LINK).attr('href', href).children(content);
+		const named =
+			href === undefined ? content : h.a.class(LINK).attr('href', href).children(content);
+		return relation && typeof held === 'string' && isArchived?.(held, `${id}.${column.id}`)
+			? besideArchived(h, named)
+			: named;
 	};
 	return Table(h, { container: 'rounded-md border', region: { id, title } }).children(
 		TableHeader(h).children(

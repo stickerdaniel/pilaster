@@ -7,6 +7,8 @@ import type { ReadChoices } from './choices.ts';
 
 export type HrefOf = (id: string, relation?: Field['relation']) => string | undefined;
 
+export type IsArchived = (id: string, field?: string) => boolean;
+
 export interface Shown<Value> {
 	readonly field: Field;
 	readonly value: Value;
@@ -17,6 +19,7 @@ export interface Shown<Value> {
 	readonly target: string | undefined;
 	readonly languages: readonly Language[];
 	readonly hrefOf?: HrefOf | undefined;
+	readonly isArchived?: IsArchived | undefined;
 }
 
 export interface TextIn {

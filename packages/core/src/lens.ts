@@ -1,7 +1,7 @@
 import { mayHide } from './access.ts';
 import type { AnyAction } from './action.ts';
 import { holdsReferences } from './field.ts';
-import type { AnyResource } from './resource.ts';
+import { ARCHIVED_AT, type AnyResource } from './resource.ts';
 import type { Right } from './right.ts';
 
 export interface LensAsked<Person> {
@@ -49,7 +49,9 @@ export const fieldsOfWhere = ({ AND = [], OR = [], NOT, ...fields }: Where): rea
 export const lensOn = (resource: AnyResource, lens: AnyLens): Lensed => {
 	const list = lens.list ?? resource.list;
 	const by = lens.sort?.by ?? resource.sorts[0] ?? 'id';
-	const others = resource.sorts.filter((field) => field !== by && list.includes(field));
+	const isSortable = (field: string) =>
+		list.includes(field) || (field === ARCHIVED_AT && lens.filters.includes('archived'));
+	const others = resource.sorts.filter((field) => field !== by && isSortable(field));
 	const actions = lens.actions ?? resource.actions.filter(({ on }) => on);
 	return Object.assign(Object.create(resource), {
 		lens,
