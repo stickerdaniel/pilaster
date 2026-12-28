@@ -140,6 +140,23 @@ docker service update --stop-grace-period 20s shop-local-runners
 
 Seven days after the end the server deletes these rows, and it clears the filter, the inputs and the name from the events. Your model needs `rewrites` of `Records.all` for that, also in a release without such an action.
 
+## Where an import stands
+
+An [import](import.md) is a run with an ID that begins with `import-`. Its values stand in these places:
+
+| Place                                                              | Until when                                                       |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| the events of `PilasterImportPart`, one stream for each part       | the server has written the part into the lines, or the run ended |
+| `pilaster_run_lines`, for a row that went in                       | the row is done                                                  |
+| `pilaster_run_lines`, for a row that stayed out                    | 7 days after the end, with its cells and its reason              |
+| the names of the file and of its columns, in the events of the run | 7 days after the end                                             |
+
+`PilasterImports` has one stream for each resource, with the IDs of the imports at work. A [deletion for good](#delete-a-record-for-good) reads it and waits until each part that has arrived is empty. It then clears each line that has the ID of the record, or that met the record.
+
+A person can delete a record while a file with its values is on their own disk. The next import of this file makes a new record when its rows have no ID, and leaves the row out when it has the ID of the deleted one.
+
+Your model needs `aggregates` and `rewrites` of `Records.all` for that.
+
 ## Where pins and saved views stand
 
 Pins and saved views are events of `PilasterDesk`, one stream per person. They have no table. A person has at most 30 pins and 200 views.
