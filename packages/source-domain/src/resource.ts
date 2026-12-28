@@ -11,6 +11,7 @@ import {
 	type Command,
 	type Counted,
 	type EachRefers,
+	type EditableIn,
 	type FieldOf,
 	type Filtered,
 	type Found,
@@ -108,6 +109,7 @@ export interface Options<
 	readonly sorts?: readonly B[];
 	readonly list?: readonly L[];
 	readonly detail?: readonly D[];
+	readonly editInList?: ReadonlyArray<EditableIn<O['schema']>>;
 	readonly sections?: Sections<O['schema']>;
 	readonly widths?: { readonly [Field in FieldOf<O['schema']>]?: number };
 	readonly group?: string;

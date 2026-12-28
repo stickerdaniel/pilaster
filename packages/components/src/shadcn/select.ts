@@ -67,6 +67,7 @@ export const Select = Html.component({
 		value: Schema.NullOr(Schema.String),
 		readonly: Schema.optionalKey(Schema.Boolean),
 		disabled: Schema.optionalKey(Schema.Boolean),
+		opens: Schema.optionalKey(Schema.Boolean),
 		invalid: Schema.optionalKey(Schema.Boolean),
 		describedBy: Schema.optionalKey(Schema.UndefinedOr(Schema.String)),
 		size: Schema.Literals(['default', 'sm']),
@@ -77,7 +78,7 @@ export const Select = Html.component({
 	events: SelectEvents,
 	restore: false
 }).make({
-	init: () => ({ open: false }),
+	init: ({ props }) => ({ open: props.opens ?? false }),
 	update: {
 		RequestedOpen: ($) => $.evolve({ open: true }),
 		RequestedClose: ($) => $.evolve({ open: false }),
@@ -95,6 +96,7 @@ export const Select = Html.component({
 				disabled: h.props.disabled,
 				alignItemWithTrigger: false,
 				side: h.props.side,
+				align: 'start',
 				sideOffset: 4
 			},
 			onEmit: {

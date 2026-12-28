@@ -25,7 +25,7 @@ for (const width of [1440, 390])
 			await keyboard.press('Enter');
 		};
 		const type = async (label: string, text: string) => {
-			await tabTo(page.getByLabel(label));
+			await tabTo(surface('New room').getByLabel(label));
 			await keyboard.type(text);
 		};
 		const surface = (name: string) => page.getByRole('dialog', { name, exact: true });

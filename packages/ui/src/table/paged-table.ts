@@ -31,6 +31,16 @@ import {
 import { readAt } from '../action/changes.ts';
 import { ROW_ACTIONS, ROW_LINK } from './row-links.ts';
 
+export interface Editors<Msg, R> {
+	readonly cell: (
+		td: ReturnType<Html.H<Msg>['td']['key']>,
+		shown: { readonly id: string; readonly field: string; readonly content: View.Content<Msg> }
+	) => View.Content<Msg, R>;
+	readonly rowClass: (id: string) => string;
+	readonly inFrame: View.Children<Msg, R>;
+	readonly foot: false | View.Content<Msg>;
+}
+
 export interface Column<Row, Field extends string> {
 	readonly id: string;
 	readonly title: string;
@@ -104,7 +114,12 @@ export interface Selecting<Msg, Row> {
 	readonly onPage: (ticked: boolean) => Msg;
 }
 
-export const PagedTable = <Msg, Row extends { readonly id: string }, Field extends string>(
+export const PagedTable = <
+	Msg,
+	Row extends { readonly id: string },
+	Field extends string,
+	R = never
+>(
 	h: Html.H<Msg>,
 	options: {
 		readonly noun: { readonly one: string; readonly other: string };
@@ -136,9 +151,17 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 		readonly onPageSize: (size: number) => Msg;
 		readonly onMove: (position: Position) => Msg;
 		readonly within: boolean;
+		readonly editors?: Editors<Msg, R> | undefined;
+		readonly pencils:
+			| false
+			| {
+					readonly areShown: boolean;
+					readonly of: (field: string) => false | View.Content<Msg>;
+			  };
 	}
 ) => {
-	const { columns, start, position, pageSize, total, actions, within, selecting } = options;
+	const { columns, start, position, pageSize, total, actions, within, selecting, editors } =
+		options;
 	const { one, other } = options.noun;
 	const loaded = Option.getOrUndefined(AsyncResult.value(options.page));
 	const loading = AsyncResult.isInitial(options.page);
@@ -198,7 +221,12 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 						}).children('Try again')
 					)
 			);
-		if (!sort) return head.children(column.title);
+		const { pencils } = options;
+		const pencil = pencils && pencils.of(column.id);
+		const beside = (...content: View.Children<Msg, never>) =>
+			pencil ? h.div.class('flex items-center').children(...content, pencil) : content;
+		const named = pencil && pencils.areShown ? head.attr('aria-label', column.title) : head;
+		if (!sort) return named.children(beside(column.title));
 		const direction =
 			options.sort === `${sort}.asc`
 				? 'ascending'
@@ -210,13 +238,15 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 			ascending: `${sort}.desc`,
 			descending: options.defaultSort === `${sort}.desc` ? `${sort}.asc` : options.defaultSort
 		};
-		return head.attr('aria-sort', direction).children(
-			Button(h, {
-				variant: 'ghost',
-				size: 'sm',
-				class: '-ml-2.75',
-				onPress: options.onSort(next[direction] as Sort<Field>)
-			}).children(column.title, Icon(h, SORT_ICONS[direction], 'ml-2'))
+		return named.attr('aria-sort', direction).children(
+			beside(
+				Button(h, {
+					variant: 'ghost',
+					size: 'sm',
+					class: '-ml-2.75',
+					onPress: options.onSort(next[direction] as Sort<Field>)
+				}).children(column.title, Icon(h, SORT_ICONS[direction], 'ml-2'))
+			)
 		);
 	};
 
@@ -233,7 +263,7 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 					)
 			);
 
-	const body = (): ReadonlyArray<View.Content<Msg>> => {
+	const body = (): ReadonlyArray<View.Content<Msg, R>> => {
 		if (loading && skeletonRows > 0)
 			return Array.from({ length: skeletonRows }, (_, row) =>
 				TableRow(h, { class: ROW })
@@ -258,7 +288,12 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 		return loaded.entries.map((row, position) => {
 			const isTicked = selecting?.isTicked(row);
 			return TableRow(h, {
-				class: `${ROW} cursor-pointer has-data-popup-open:bg-muted/50${isTicked ? ' bg-muted/50' : ''}`
+				class: cn(
+					ROW,
+					'cursor-pointer has-data-popup-open:bg-muted/50',
+					isTicked && 'bg-muted/50',
+					editors?.rowClass(row.id)
+				)
 			})
 				.key(row.id)
 				.attr('aria-selected', isTicked === undefined ? undefined : isTicked ? 'true' : 'false')
@@ -278,19 +313,20 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 							),
 					columns.map((column, index) => {
 						const cell = column.cell(h, row, now);
-						return TableCell(h)
-							.key(column.id)
-							.children(
-								index === 0
-									? h.a
-											.ref(RowLink.at(options.href(row)))
-											.class(
-												'block rounded-sm font-medium outline-hidden hover:underline focus-visible:ring-3 focus-visible:ring-ring/50'
-											)
-											.attrs({ href: options.href(row), [ROW_LINK]: '' })
-											.children(cell)
-									: cell
-							);
+						const td = TableCell(h).key(column.id);
+						const content =
+							index === 0
+								? h.a
+										.ref(RowLink.at(options.href(row)))
+										.class(
+											'block rounded-sm font-medium outline-hidden hover:underline focus-visible:ring-3 focus-visible:ring-ring/50'
+										)
+										.attrs({ href: options.href(row), [ROW_LINK]: '' })
+										.children(cell)
+								: cell;
+						return editors
+							? editors.cell(td, { id: row.id, field: column.id, content })
+							: td.children(content);
 					}),
 					actions &&
 						TableCell(h, { class: 'text-right' })
@@ -352,40 +388,42 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 		)
 	);
 
-	const content: View.Content<Msg> = Table(h, {
+	const content: View.Content<Msg, R> = Table(h, {
 		class: 'min-w-(--least) table-fixed',
 		container: `@container ${within ? 'h-(--box)' : 'max-h-[min(32rem,60dvh)]'} min-h-0 flex-auto scroll-p-1 scroll-pt-11 overflow-x-auto overflow-y-scroll table-header-gutter`
-	}).children(
-		TableHeader(h, { class: 'sticky top-0 z-10 bg-muted dark:bg-background' }).children(
-			TableRow(h, {
-				class: cn(
-					'hover:[&>th]:bg-muted dark:hover:[&>th]:bg-background',
-					!actions && "after:table-cell after:content-['']"
+	})
+		.attr('role', editors && 'grid')
+		.children(
+			TableHeader(h, { class: 'sticky top-0 z-10 bg-muted dark:bg-background' }).children(
+				TableRow(h, {
+					class: cn(
+						'hover:[&>th]:bg-muted dark:hover:[&>th]:bg-background',
+						!actions && "after:table-cell after:content-['']"
+					)
+				}).children(
+					selecting &&
+						TableHead(h, { class: 'pl-3' })
+							.style({ width: spread(TICKS_PX), minWidth: `${TICKS_PX}px` })
+							.children(
+								TickBox(h, {
+									key: 'page',
+									label: 'Select this page',
+									state: pageState,
+									closed: selecting.closed || count === 0,
+									ref: PageBox.at(selecting.list),
+									onKey: pressedAll,
+									onPress: () => selecting.onPage(pageState !== 'ticked')
+								})
+							),
+					columns.map(header),
+					actions &&
+						TableHead(h)
+							.style({ minWidth: `${ACTIONS_PX}px` })
+							.children(h.span.class('sr-only').children('Actions'))
 				)
-			}).children(
-				selecting &&
-					TableHead(h, { class: 'pl-3' })
-						.style({ width: spread(TICKS_PX), minWidth: `${TICKS_PX}px` })
-						.children(
-							TickBox(h, {
-								key: 'page',
-								label: 'Select this page',
-								state: pageState,
-								closed: selecting.closed || count === 0,
-								ref: PageBox.at(selecting.list),
-								onKey: pressedAll,
-								onPress: () => selecting.onPage(pageState !== 'ticked')
-							})
-						),
-				columns.map(header),
-				actions &&
-					TableHead(h)
-						.style({ minWidth: `${ACTIONS_PX}px` })
-						.children(h.span.class('sr-only').children('Actions'))
-			)
-		),
-		TableBody(h, { class: endsEarly ? '*:last:border-b!' : '' }).children(body())
-	);
+			),
+			TableBody(h, { class: endsEarly ? '*:last:border-b!' : '' }).children(body())
+		);
 
 	const frame = h.div.class('flex min-h-0 min-w-0 flex-col overflow-hidden rounded-md border');
 	const table = (selecting ? frame.on('keydown', pressedAll, { preventDefault: true }) : frame)
@@ -401,7 +439,8 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 				.attr('role', 'status')
 				.children(loading && skeletonRows > 0 ? `Loading ${other}...` : ''),
 			content,
-			RevealClippedText(h, {})
+			RevealClippedText(h, {}),
+			editors?.inFrame
 		);
 
 	const isSelecting = selecting !== undefined && selecting.count > 0;
@@ -409,7 +448,8 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 		.class(
 			cn(
 				'hidden flex-1 text-sm text-muted-foreground tabular-nums lg:block',
-				isSelecting && 'lg:hidden'
+				isSelecting && 'lg:hidden',
+				editors?.foot && 'lg:flex-none'
 			)
 		)
 		.children(
@@ -438,10 +478,14 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 
 	const footer = h.div
 		.class(
-			cn('flex shrink-0 items-center justify-between px-2', isSelecting && 'flex-wrap gap-y-3')
+			cn(
+				'flex shrink-0 items-center justify-between px-2',
+				(isSelecting || editors?.foot) && 'flex-wrap gap-y-3'
+			)
 		)
 		.children(
 			counted,
+			editors?.foot,
 			selected,
 			h.div.class('flex w-full items-center gap-8 lg:w-fit').children(
 				h.div.class('hidden items-center gap-2 lg:flex').children(

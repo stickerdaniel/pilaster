@@ -7,6 +7,7 @@ import { NO_CHECKS, type RecordChecks } from './check.ts';
 import { checkAction, inputOutlinesOf, type AnyAction } from './action.ts';
 import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
 import { acceptsNull } from './ast.ts';
+import { checkEdits, type EditableIn } from './edit-in-list.ts';
 import { holdsEntries } from './entries.ts';
 import { fieldOf, languagesMistake, referencesIn, targetOf } from './field.ts';
 import { narrowingOf, valueOf, type Format } from './filter.ts';
@@ -141,6 +142,7 @@ export interface AnyResource {
 	readonly list: readonly string[];
 	readonly widths: { readonly [field in string]?: number };
 	readonly detail: readonly string[];
+	readonly editInList: readonly string[];
 	readonly sections: AnySections;
 	readonly group: string | undefined;
 	readonly inMenu: boolean;
@@ -221,6 +223,7 @@ export const Resource = <
 		readonly list?: readonly L[];
 		readonly widths?: { readonly [Field in FieldOf<S>]?: number };
 		readonly detail?: readonly D[];
+		readonly editInList?: ReadonlyArray<EditableIn<S>>;
 		readonly sections?: Sections<S>;
 		readonly group?: string;
 		readonly inMenu?: boolean;
@@ -252,6 +255,7 @@ export const Resource = <
 		list: options.list ?? (fields as readonly L[]),
 		widths: options.widths ?? {},
 		detail: options.detail ?? (fields as readonly D[]),
+		editInList: options.editInList ?? [],
 		sections: (options.sections ?? {}) as AnySections,
 		group: options.group,
 		inMenu: options.inMenu ?? true,
@@ -417,6 +421,7 @@ export const checkResource = (resource: AnyResource) => {
 				`The input ${picked.id} of ${action.actionName} is chosen from other records, so the reads of ${resourceName} need the query choices`
 			);
 	}
+	checkEdits(resource);
 	const twice = repeatedIn(actions.map(({ actionName }) => actionName));
 	if (twice) refuse(`Two actions are named ${twice}`);
 };

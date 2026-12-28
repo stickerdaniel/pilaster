@@ -10,6 +10,7 @@ import { Toaster, ToastProvider } from '#repo/components/internal';
 import { linksOf, type AnyAction } from '#repo/core/internal';
 import { initialsOf } from '#repo/fields/internal';
 import { changesAfter } from '../action/changes.ts';
+import { cellsKeptBy } from '../cells/provider.ts';
 import { ReadAnswer, ReadPulse, RefreshRows } from '../resource/panel-queries.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 import { SignedInApp, SignOut } from '../session/gate.ts';
@@ -103,6 +104,7 @@ export const appOf = (
 	const menu = menuOf(navigation, desks);
 	const content = contentOf({ desks, routes, navigation, BoardPage });
 	const Previews = previewsOf(desks);
+	const CellsKept = cellsKeptBy((resource) => desks.get(resource)?.pages().kit);
 	const titled = (page: string) => `${page} - ${title}`;
 	const pagesAt = (route: RouteValue) => {
 		const spot = spotOf(route);
@@ -963,7 +965,14 @@ export const appOf = (
 						.onMount(OtherTabs({ person }).pipe(Mount.map((kept) => AppMessage.ReadKept({ kept }))))
 						.children(
 							h.div.class('sr-only').attrs({ 'aria-live': 'polite', lang }).children(here),
-							shell(),
+							CellsKept(h, {
+								key: 'cells',
+								props: { person, path: routes.printPath(page) },
+								onEmit: {
+									Saved: ({ change }) => AppMessage.Saved({ turn: EDITING, change, stays: true })
+								},
+								view: shell
+							}),
 							[...desks].map(([resource, desk]) => read.has(resource) && currentOf(resource, desk)),
 							Previews(h, { props: { person, saved: model.saved } }),
 							Toaster(h, toaster, (id) => AppMessage.PressedAgain({ turn: Number(id) }))

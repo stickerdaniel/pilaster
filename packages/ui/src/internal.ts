@@ -14,3 +14,7 @@ export { searchableIn } from './resource/own-search.ts';
 export { panelQueries, ReadPulse } from './resource/panel-queries.ts';
 export { readAt } from './action/changes.ts';
 export { SearchAgain, searchQueries } from './resource/search-queries.ts';
+export { NO_CELLS, type Cell, type TypedCell } from './cells/cells.ts';
+export { standing, withMissing, type Held } from './cells/held-rows.ts';
+export { spotAfter, spotAtEdge } from './cells/moves.ts';
+export * as CellQueue from './cells/queue.ts';

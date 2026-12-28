@@ -12,6 +12,7 @@ export const Checkbox = <Msg>(
 	options: {
 		readonly id?: string;
 		readonly label: string;
+		readonly word?: string | undefined;
 		readonly class?: string;
 		readonly invalid?: boolean;
 		readonly describedBy?: string | undefined;
@@ -40,7 +41,12 @@ export const Checkbox = <Msg>(
 								.indicator(h.span.class('grid place-content-center data-unchecked:hidden'))
 								.children(Icon(h, CheckIcon, 'size-3.5'))
 						),
-					options.label
+					options.word === undefined
+						? options.label
+						: [
+								h.span.class('sr-only').children(options.label),
+								h.span.attr('aria-hidden', 'true').children(options.word)
+							]
 				)
 	});
 

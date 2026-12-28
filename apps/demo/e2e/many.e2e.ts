@@ -53,7 +53,7 @@ test('a click beside a box ticks it, and the focus returns from the question to 
 	full
 }) => {
 	await open(page, full, { path: '/repairs' });
-	const cell = page.locator('tbody tr').nth(2).getByRole('cell').first();
+	const cell = page.locator('tbody tr').nth(2).getByRole('gridcell').first();
 	await cell.click({ position: { x: 3, y: 3 } });
 	await expect(ticked(page)).toHaveCount(1);
 	await expect(page).toHaveURL(/\/repairs$/);

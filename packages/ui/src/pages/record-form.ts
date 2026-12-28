@@ -21,15 +21,12 @@ import {
 	waitingToast
 } from '#repo/components/internal';
 import {
-	currentAfter,
 	grouped,
 	hasCondition,
 	inLanguage,
 	isInUse,
 	mergedInto,
-	namesIn,
 	pluralOf,
-	problemsOf,
 	sectionsOn,
 	submitOf,
 	submitOfMany,
@@ -61,7 +58,6 @@ import {
 	nestedIn,
 	openIn,
 	ownerOf,
-	placeOf,
 	problemsIn,
 	sentIn,
 	stillTold,
@@ -83,6 +79,7 @@ import {
 import { LanguageSwitch, MissingNote, RefusedNote } from './languages.ts';
 import { inLineGroups, LineGroup } from './line-group.ts';
 import { PlaceLinks } from './places.ts';
+import { NO_RIGHT, NOT_ACCEPTED, refusalOn } from './refusals.ts';
 import { applySaved, SavedChange } from './saved.ts';
 import { Many } from './selection.ts';
 
@@ -207,8 +204,6 @@ const answerOf = <Msg>(h: Html.H<Msg>, values: (typeof Answered.Type)['values'],
 		)
 	);
 
-const NO_RIGHT = 'You do not have the right to do this.';
-const NOT_ACCEPTED = 'The server does not accept what this form sends.';
 const NO_LONGER = 'You can no longer change this. It will not be saved.';
 
 const chosenRecords = <Msg>(
@@ -772,41 +767,12 @@ export const recordFormOf = (kit: Kit) => {
 				return stays ? next.run(FocusFirstInput.make({ ref: Fields }).pipe(Command.asNoop)) : next;
 			},
 			Refused: ({ rejection, labels }) => {
-				const refused = rejection as { readonly _tag: string };
-				const current = currentAfter(action, refused);
-				const now = current ? { ...newest?.record, ...current } : null;
-				const veil = kit.veilOf(
-					model.seen.person,
-					[row, newest, newest && now && { ...newest, record: now }].flatMap(
-						(state) => state ?? []
-					),
-					refused
+				const { refused, current, now, told } = refusalOn(
+					kit,
+					action,
+					{ person: model.seen.person, row, newest, open, typed: model },
+					{ rejection, labels }
 				);
-				const label = (field: string, id: string) =>
-					veil.label(
-						field,
-						namesIn(model.labels[field] ?? '').get(id) ??
-							namesIn(row ? labelsOf(row)[field] : undefined).get(id) ??
-							labels[field] ??
-							(String(valuesOf(newest?.record ?? {})[field]) === id && newest
-								? labelsOf(newest)[field]
-								: undefined) ??
-							((model.drafts[field] === id && model.labels[field]) || id)
-					);
-				const shown = (field: string, value: unknown) =>
-					kit.field(field).text({ value: value as never, label: label(field, String(value)) });
-				const about = { label, shown };
-				const told = problemsOf(action, veil.over(refused), about).map(({ at, text }) => {
-					const place = placeOf(open, at);
-					return {
-						...place,
-						isLocked: at.length > 0 && place.inputs.length === 0,
-						message: veil.told(
-							text,
-							`This ${noun.one} has changed, and some of its details are hidden from you.`
-						)
-					};
-				});
 				const locked = told.filter(({ isLocked }) => now && newest && isLocked);
 				const problems = told.filter((problem) => !locked.includes(problem));
 				if (told.length === 0 || problems.some(({ inputs }) => inputs.length === 0)) {

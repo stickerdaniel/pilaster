@@ -1,0 +1,103 @@
+import * as Schema from 'effect/Schema';
+import { Component, UiSchema } from 'effect/ui';
+import { Html } from 'effect/ui/html';
+import { AnyRow, type Kit } from '../pages/kit.ts';
+import { RouteValue } from '../pages/routes.ts';
+import { SavedChange } from '../pages/saved.ts';
+import { Attempt } from '../resource/resource-queries.ts';
+
+export const CELL = 'data-cell';
+export const CHANGE = 'data-change';
+export const ON_A_PHONE = '(width < 48rem), (pointer: coarse)';
+
+export const CellBox = Html.ref('CellBox', 'td');
+
+export const To = Schema.Literals(['below', 'above', 'next', 'before', 'stay', 'away']);
+export type To = typeof To.Type;
+
+const Spot = { id: Schema.String, field: Schema.String };
+export const CellSpot = Schema.Struct(Spot);
+export type CellSpot = typeof CellSpot.Type;
+
+export const Place = Schema.Struct({
+	route: RouteValue,
+	path: Schema.String,
+	at: Schema.String,
+	index: Schema.Int
+});
+export type Place = typeof Place.Type;
+
+const typed = {
+	resource: Schema.String,
+	...Spot,
+	name: Schema.String,
+	draft: Schema.String,
+	label: Schema.String,
+	row: AnyRow,
+	place: Place
+};
+
+export const Told = Schema.Struct({
+	reason: Schema.String,
+	elsewhere: Schema.Boolean,
+	theirs: Schema.NullOr(Schema.Struct({ by: Schema.String, text: Schema.String }))
+});
+export type Told = typeof Told.Type;
+
+export const TypedCell = Schema.Struct({ ...typed, told: Schema.NullOr(Told) });
+export type TypedCell = typeof TypedCell.Type;
+
+export const Cell = Schema.Struct({
+	...TypedCell.fields,
+	turn: Schema.Int,
+	stands: Schema.Literals(['waiting', 'sending', 'saved', 'refused', 'taken']),
+	late: Schema.Boolean,
+	attempt: Schema.NullOr(Attempt)
+});
+export type Cell = typeof Cell.Type;
+
+export const Cells = Schema.Struct({
+	all: Schema.Array(Cell),
+	turns: Schema.Int,
+	said: Schema.String,
+	wanted: Schema.NullOr(Cell)
+});
+export type Cells = typeof Cells.Type;
+
+export const CellsProps = Schema.Struct({ person: Schema.String, path: Schema.String });
+export type CellsProps = typeof CellsProps.Type;
+
+export const NO_CELLS: Cells = { all: [], turns: 0, said: '', wanted: null };
+
+export type Answer = Kit['queries']['Answer']['Type'];
+const Answer = Schema.Unknown as unknown as Schema.Codec<Answer, unknown>;
+
+export const CellsMessage = UiSchema.TaggedEnum({
+	Typed: { cell: TypedCell },
+	Dropped: { turn: Schema.Int },
+	Wanted: { cell: Schema.NullOr(Cell) },
+	Answered: { turn: Schema.Int, answer: Answer, at: Schema.Number },
+	Faded: { turn: Schema.Int }
+});
+export type CellsMessage = typeof CellsMessage.Type;
+export type CellsAsked = Extract<CellsMessage, { readonly _tag: (typeof RECEIVES)[number] }>;
+
+export const CellsEvents = UiSchema.TaggedEnum({ Saved: { change: SavedChange } });
+export type CellsEvents = typeof CellsEvents.Type;
+
+export const RECEIVES = ['Typed', 'Dropped', 'Wanted'] as const;
+
+export const TypedCells = Component.sharedKey({
+	name: 'TypedCells',
+	schema: Cells,
+	message: CellsMessage,
+	receives: RECEIVES
+});
+
+export const isUnsaved = ({ stands }: Cell) => stands !== 'saved';
+export const isRefused = ({ stands }: Cell) => stands === 'refused' || stands === 'taken';
+
+export const keyOf = ({ id, field }: CellSpot) => `${id} ${field}`;
+
+export const cellAt = (cells: readonly Cell[], spot: CellSpot) =>
+	cells.findLast((cell) => keyOf(cell) === keyOf(spot));
