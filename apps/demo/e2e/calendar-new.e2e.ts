@@ -32,6 +32,7 @@ const roomNote = (page: Page) =>
 const choose = async (page: Page, field: string, option: string) => {
 	await form(page).getByRole('combobox', { name: field }).click();
 	await page.getByRole('option', { name: option }).click();
+	await expect(page.getByRole('listbox')).toHaveCount(0);
 };
 
 const fill = async (page: Page, reason = 'Pricing talk') => {
@@ -60,6 +61,31 @@ test('a click on free time books it, and the booking stands where it was drawn',
 	await expect(form(page)).toHaveCount(0);
 	await page.reload();
 	await expect(made).toBeVisible();
+});
+
+test('the focus reaches the new booking when the week comes late', async ({
+	page,
+	start: serve
+}) => {
+	await start(page, await serve(drawnWeek));
+	await pressAt(day(page, '2026-12-30'), 14.2);
+	await fill(page);
+	await choose(page, 'Room', 'Harbor Room');
+	const reads: Array<() => void> = [];
+	let isHeld = true;
+	await page.route('**/api/', async (route) => {
+		if (isHeld && route.request().postData()?.includes('"tag":"BookingPage"'))
+			await new Promise<void>((go) => reads.push(go));
+		await route.continue();
+	});
+	await form(page).getByRole('button', { name: 'Create booking' }).click();
+	await expect(form(page)).toHaveCount(0);
+	await expect(region(page)).toBeFocused();
+	await expect(added(page)).toHaveText('Pricing talk2 – 3pm');
+	isHeld = false;
+	for (const go of reads) go();
+	await expect(block(page, /^Pricing talk, Harbor Room/)).toBeFocused();
+	await expect(added(page)).toHaveCount(0);
 });
 
 test('a drag over free time names the room, and a changed start keeps the length', async ({
@@ -199,6 +225,7 @@ test('the keyboard alone books, edits and removes', async ({ page, start: serve 
 		await page.keyboard.type(option);
 		await expect(page.getByRole('option', { name: option })).toBeVisible();
 		await page.keyboard.press('Enter');
+		await expect(page.getByRole('listbox')).toHaveCount(0);
 	}
 	await tabTo(form(page).getByRole('button', { name: 'Create booking' }));
 	await page.keyboard.press('Enter');
@@ -241,12 +268,15 @@ test('a member finds no way to book, and the reception books but edits nothing',
 		(role) => drawnWeek.persons.find((person) => person.role === role)?.id
 	);
 	await start(page, demo, '', reception);
+	const visited: string[] = [];
+	page.on('framenavigated', (frame) => visited.push(frame.url()));
 	await block(page, /^Client visit, Loft, Monday/).focus();
 	await page.keyboard.press('e');
 	await page.keyboard.press('Delete');
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await pressAt(day(page, '2026-12-30'), 14.2);
 	await expect(form(page)).toBeVisible();
+	expect(visited.filter((url) => url.includes('/edit'))).toEqual([]);
 	await atNow(page);
 	await open(page, demo, { path: CALENDAR, person: member });
 	await expect(region(page)).toBeVisible();

@@ -21,7 +21,8 @@ export const NewInCalendar = Schema.Struct({
 	leaves: Schema.Boolean,
 	given: Schema.Record(Schema.String, Schema.Struct({ id: Schema.String, label: Schema.String })),
 	typed: TypedAhead,
-	saved: Schema.NullOr(SavedChange)
+	saved: Schema.NullOr(SavedChange),
+	awaits: Schema.Boolean
 });
 type NewInCalendar = typeof NewInCalendar.Type;
 
@@ -52,7 +53,15 @@ export const calendarNewOf = (
 			drafts: mapped(given, ({ id }) => id),
 			labels: mapped(given, ({ label }) => label)
 		};
-		return { turn: (before?.turn ?? 0) + 1, open: true, leaves: false, given, typed, saved: null };
+		return {
+			turn: (before?.turn ?? 0) + 1,
+			open: true,
+			leaves: false,
+			given,
+			typed,
+			saved: null,
+			awaits: false
+		};
 	};
 
 	const roomIn = ({ typed }: NewInCalendar, rooms: ReadonlyMap<string, Room>) => {

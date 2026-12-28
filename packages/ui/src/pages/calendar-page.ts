@@ -197,6 +197,7 @@ const CalendarMessage = UiSchema.TaggedEnum({
 	ClosedNew: {},
 	ReleasedNew: {},
 	SettledNew: {},
+	ArrivedNew: {},
 	PressedKey: { key: Schema.String },
 	Landed: {}
 });
@@ -207,6 +208,16 @@ const ShowNew = Command.make('ShowNew', { args: { phone: Schema.Boolean } }, ({ 
 		document
 			.querySelector(`#${NEW_ENTRY}`)
 			?.scrollIntoView({ block: phone ? 'start' : 'nearest', inline: 'nearest' });
+		return Component.noop;
+	})
+);
+
+const FocusArrived = Command.make('FocusArrived', { args: { id: Schema.String } }, ({ id }) =>
+	Effect.map(nextFrame, () => {
+		const { activeElement, body } = document;
+		const arrived = document.getElementById(id);
+		const grid = arrived?.closest('[role=region]');
+		if (activeElement === body || activeElement === grid) arrived?.focus();
 		return Component.noop;
 	})
 );
@@ -620,9 +631,25 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 						const id = model.entered?.saved?.id;
 						const spot = shown().drawn.spots.find(({ entry }) => entry === id);
 						const ref = spot ? EntryRef.at(spot.id) : gridRef(view);
-						return $.set(spot ? { ...model, focused: spot.id, last: spot.id } : model).run(
-							FocusIfLost.make({ ref }).pipe(Command.asNoop)
-						);
+						const entered = model.entered && {
+							...model.entered,
+							awaits: id !== undefined && !spot
+						};
+						return $.set({
+							...model,
+							entered,
+							...(spot && { focused: spot.id, last: spot.id })
+						}).run(FocusIfLost.make({ ref }).pipe(Command.asNoop));
+					},
+					ArrivedNew: () => {
+						const { entered } = model;
+						const spot = shown().drawn.spots.find(({ entry }) => entry === entered?.saved?.id);
+						const step = $.set({
+							...model,
+							entered: entered && { ...entered, awaits: false },
+							...(spot && { focused: spot.id, last: spot.id })
+						});
+						return spot ? step.run(FocusArrived.make({ id: spot.id })) : step;
 					},
 					Moved: ({ id, from, to, column }) => {
 						const { stored, rows, byId, all, drawn } = shown();
@@ -682,9 +709,14 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 				const { state, mondays } = seenIn(props, model);
 				const isRefused = resultsIn(queries.weeks, mondays).some(refusalIn);
 				const isWaiting = text.trim() !== word;
-				const { isRead, drawn } = opened
+				const awaited = entered?.awaits ? entered.saved?.id : undefined;
+				const {
+					isRead,
+					drawn,
+					rows: found
+				} = opened || awaited !== undefined
 					? shownIn(props, model, queries)
-					: { isRead: false, drawn: undefined };
+					: { isRead: false, drawn: undefined, rows: undefined };
 				const isLost =
 					opened !== null &&
 					isRead &&
@@ -735,6 +767,11 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 						),
 					isLost &&
 						Subscription.make('lost', opened.id, () => Stream.succeed(CalendarMessage.LostEntry())),
+					awaited !== undefined &&
+						found?.has(awaited) === true &&
+						Subscription.make('arrived', awaited, () =>
+							Stream.succeed(CalendarMessage.ArrivedNew())
+						),
 					isRefused &&
 						Subscription.make('refused', null, () =>
 							Stream.fromEffect(Effect.sync(() => CalendarMessage.WasRefused({ at: Date.now() })))

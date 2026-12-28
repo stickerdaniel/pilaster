@@ -259,6 +259,32 @@ test('a lost connection puts the block back, and the next try moves it', async (
 	await expect.poll(() => startOf(demo, 'Client visit')).toBe(hourOn(0, 16));
 });
 
+test('a move whose answer got lost shows as soon as the week is read again', async ({
+	page,
+	start: serve
+}) => {
+	const demo = await serve(drawnWeek);
+	await start(page, demo);
+	const visitOf = block(page, /^Client visit, Loft/);
+	await expect(visitOf).toBeVisible();
+	await page.route('**/api/', async (route) => {
+		if (!route.request().postData()?.includes('"tag":"ChangeBooking"')) return route.continue();
+		await route.fetch();
+		await route.abort();
+	});
+	const lost = page.waitForEvent('requestfailed');
+	const drag = await grab(page, visitOf);
+	await drag.by(0, HOUR * 4);
+	await drag.drop();
+	await lost;
+	await page.waitForResponse((answer) =>
+		Boolean(answer.request().postData()?.includes('"tag":"BookingPage"'))
+	);
+	await expect.poll(() => startOf(demo, 'Client visit')).toBe(hourOn(0, 16));
+	await expect(visitOf).toHaveAccessibleName(/4 – 6:30pm$/);
+	await expect(note(page)).toHaveCount(0);
+});
+
 test('a person whose right ends with the calendar open moves nothing, and hears why', async ({
 	page,
 	start: serve
