@@ -67,6 +67,9 @@ export type Sort<Field extends string> = `${Field}.${'asc' | 'desc'}`;
 
 export const RowLink = Html.ref('RowLink', 'a');
 
+export const rowLink = ({ other }: { readonly other: string }, { id }: { readonly id: string }) =>
+	`${other} ${id}`;
+
 export const FIRST_PAGE: Position = { page: 1, cursor: null };
 
 export const pageBefore = <Row>({ page }: Position, { previous }: Page<Row>): Position =>
@@ -108,7 +111,7 @@ export interface Selecting<Msg, Row> {
 	readonly text: string;
 	readonly closed: boolean;
 	readonly buttons: View.Children<Msg, never>;
-	readonly isTicked: (row: Row) => boolean;
+	readonly isTicked: (row: Row) => boolean | undefined;
 	readonly nameOf: (row: Row) => string;
 	readonly onRow: (row: Row, range: boolean) => Msg;
 	readonly onPage: (ticked: boolean) => Msg;
@@ -118,7 +121,8 @@ export const PagedTable = <
 	Msg,
 	Row extends { readonly id: string },
 	Field extends string,
-	R = never
+	R = never,
+	Needs = never
 >(
 	h: Html.H<Msg>,
 	options: {
@@ -141,9 +145,9 @@ export const PagedTable = <
 		readonly notice: string;
 		readonly failure?: View.Children<Msg, never>[number];
 		readonly empty: View.Children<Msg, never>[number];
-		readonly href: (row: Row) => string;
+		readonly href: (row: Row) => string | undefined;
 		readonly toolbar: View.Children<Msg, never>;
-		readonly actions: false | ((row: Row, index: number) => View.Children<Msg, never>[number]);
+		readonly actions: false | ((row: Row, index: number) => View.Children<Msg, Needs>[number]);
 		readonly selecting: Selecting<Msg, Row> | undefined;
 		readonly onAgain: (resource: string) => Msg;
 		readonly onSearch: (text: string) => Msg;
@@ -182,8 +186,9 @@ export const PagedTable = <
 	};
 
 	const width = columns.length + (actions ? 1 : 0) + (selecting ? 1 : 0);
-	const tickedHere = selecting ? (loaded?.entries.filter(selecting.isTicked).length ?? 0) : 0;
-	const pageState = tickedHere === 0 ? 'none' : tickedHere === count ? 'ticked' : 'some';
+	const boxes = selecting ? (loaded?.entries.map(selecting.isTicked) ?? []) : [];
+	const ticked = boxes.filter((box) => box !== undefined);
+	const pageState = ticked.includes(true) ? (ticked.includes(false) ? 'some' : 'ticked') : 'none';
 
 	const needed = widthOf(start, { actions: !!actions, ticks: !!selecting }) - EDGES_PX;
 	const spread = (px: number) => `max(${px}px, ${((px / needed) * 100).toFixed(3)}cqw)`;
@@ -263,7 +268,7 @@ export const PagedTable = <
 					)
 			);
 
-	const body = (): ReadonlyArray<View.Content<Msg, R>> => {
+	const body = (): ReadonlyArray<View.Content<Msg, R | Needs>> => {
 		if (loading && skeletonRows > 0)
 			return Array.from({ length: skeletonRows }, (_, row) =>
 				TableRow(h, { class: ROW })
@@ -287,10 +292,12 @@ export const PagedTable = <
 			return [message(options.narrowed ? 'No results.' : options.empty, 'text-muted-foreground')];
 		return loaded.entries.map((row, position) => {
 			const isTicked = selecting?.isTicked(row);
+			const href = options.href(row);
 			return TableRow(h, {
 				class: cn(
 					ROW,
-					'cursor-pointer has-data-popup-open:bg-muted/50',
+					'has-data-popup-open:bg-muted/50',
+					href !== undefined && 'cursor-pointer',
 					isTicked && 'bg-muted/50',
 					editors?.rowClass(row.id)
 				)
@@ -302,26 +309,27 @@ export const PagedTable = <
 						TableCell(h, { class: 'pl-3' })
 							.attr(ROW_ACTIONS, '')
 							.children(
-								TickBox(h, {
-									key: `tick ${row.id}`,
-									label: `Select ${selecting.nameOf(row)}`,
-									state: isTicked ? 'ticked' : 'none',
-									closed: selecting.closed,
-									onKey: pressedAll,
-									onPress: ({ range }) => selecting.onRow(row, range)
-								})
+								isTicked !== undefined &&
+									TickBox(h, {
+										key: `tick ${row.id}`,
+										label: `Select ${selecting.nameOf(row)}`,
+										state: isTicked ? 'ticked' : 'none',
+										closed: selecting.closed,
+										onKey: pressedAll,
+										onPress: ({ range }) => selecting.onRow(row, range)
+									})
 							),
 					columns.map((column, index) => {
 						const cell = column.cell(h, row, now);
 						const td = TableCell(h).key(column.id);
 						const content =
-							index === 0
+							index === 0 && href !== undefined
 								? h.a
-										.ref(RowLink.at(options.href(row)))
+										.ref(RowLink.at(rowLink(options.noun, row)))
 										.class(
 											'block rounded-sm font-medium outline-hidden hover:underline focus-visible:ring-3 focus-visible:ring-ring/50'
 										)
-										.attrs({ href: options.href(row), [ROW_LINK]: '' })
+										.attrs({ href, [ROW_LINK]: '' })
 										.children(cell)
 								: cell;
 						return editors
@@ -388,7 +396,7 @@ export const PagedTable = <
 		)
 	);
 
-	const content: View.Content<Msg, R> = Table(h, {
+	const content: View.Content<Msg, R | Needs> = Table(h, {
 		class: 'min-w-(--least) table-fixed',
 		container: `@container ${within ? 'h-(--box)' : 'max-h-[min(32rem,60dvh)]'} min-h-0 flex-auto scroll-p-1 scroll-pt-11 overflow-x-auto overflow-y-scroll table-header-gutter`
 	})
@@ -409,7 +417,7 @@ export const PagedTable = <
 									key: 'page',
 									label: 'Select this page',
 									state: pageState,
-									closed: selecting.closed || count === 0,
+									closed: selecting.closed || ticked.length === 0,
 									ref: PageBox.at(selecting.list),
 									onKey: pressedAll,
 									onPress: () => selecting.onPage(pageState !== 'ticked')

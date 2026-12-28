@@ -138,9 +138,10 @@ const filteredFields = (resource: Admin.AnyResource) => ({
 	search: Schema.String,
 	filters: Schema.Struct(
 		Object.fromEntries(
-			[...Admin.filterableIn(resource), ...resource.lenses.flatMap(({ filters }) => filters)].map(
-				(field) => [field, Schema.optional(Schema.Array(Admin.filterValueOf(resource, field)))]
-			)
+			[
+				...Admin.filterableIn(resource),
+				...Admin.narrowedOf(resource).flatMap(({ filters }) => filters)
+			].map((field) => [field, Schema.optional(Schema.Array(Admin.filterValueOf(resource, field)))])
 		)
 	)
 });
@@ -260,7 +261,7 @@ const rowsOf = (resource: Admin.AnyResource): readonly Reread[] => {
 
 export const changedBy = (resource: Admin.AnyResource): readonly Reread[] => [
 	queriesOf(resource).ReadRecord,
-	...rowsOf(resource),
+	...[resource, ...Admin.ownListsOf(resource)].flatMap(rowsOf),
 	...Admin.listsOf(resource).flatMap(({ resource: listed }) => rowsOf(listed))
 ];
 

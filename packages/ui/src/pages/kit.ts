@@ -6,12 +6,14 @@ import { UiSchema, type View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import {
 	accessAfter,
+	actingOn,
 	answersAfter,
 	fieldsOfWhere,
 	filterableIn,
 	hasRecordLinks,
 	hides,
 	holdsEntries,
+	isOwn,
 	lensOn,
 	linesOf,
 	linksOf,
@@ -48,6 +50,7 @@ import { queriesOf } from '../resource/resource-queries.ts';
 import { Choice } from './person-store.ts';
 import type { RowTrend } from './row-trends.ts';
 import { dashboardTo, pathOf, routeTo, type AnyRoutes } from './routes.ts';
+import { applySaved, type SavedChange } from './saved.ts';
 import { Many } from './selection.ts';
 
 export type AnyRow = Row<AnyResource>;
@@ -124,6 +127,7 @@ const listOf = (setup: Setup, whole: AnyResource, lens?: AnyLens) => {
 	return {
 		whole,
 		resource,
+		acts: lens && isOwn(lens) ? actingOn(whole, lens) : resource,
 		title: lens?.title ?? capital(resource.noun.other),
 		listHref: pathOf(lens?.lensId ?? resource.resourceName),
 		seenBy: (person: string) => seenBy(resource, personOf(person)),
@@ -175,12 +179,14 @@ export const eachText = (fields: readonly AnyBoundField[]) =>
 
 export const kitOf = (setup: Setup, entry: Entry) => {
 	const { panel, fieldTypes, bound, routes, personOf, holds } = setup;
-	const { resource, whole } = entry;
-	const { resourceName, noun, schema, create, update, actions, lens } = resource;
+	const { resource, whole, acts } = entry;
+	const { resourceName, noun, schema, lens } = resource;
+	const { create, update, actions } = acts;
+	const opens = lens && isOwn(lens) ? lens.record.by : undefined;
 	const fields: Record<string, AnyBoundField> = {};
 	const shapes = new Map(
 		[create, update, ...actions].flatMap((action): ReadonlyArray<[AnyAction, Shape]> =>
-			action ? [[action, shapeFor(panel, resource, action, fieldTypes)]] : []
+			action ? [[action, shapeFor(panel, acts, action, fieldTypes)]] : []
 		)
 	);
 
@@ -191,14 +197,12 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		.map(field)
 		.find(({ as }) => as === 'badge');
 
-	const isHidden = (
-		id: string,
-		person: string,
-		values: Values,
-		withheld: readonly string[] = []
-	): boolean =>
-		withheld.includes(id) ||
-		hides(resource as never, id as never, { person: personOf(person), values } as never);
+	const hiddenOn =
+		(on: AnyResource) =>
+		(id: string, person: string, values: Values, withheld: readonly string[] = []): boolean =>
+			withheld.includes(id) ||
+			hides(on as never, id as never, { person: personOf(person), values } as never);
+	const isHidden = hiddenOn(resource);
 
 	const isWhole = Schema.is(Schema.toType(schema));
 	const hasFieldsOnly = (value: object) => {
@@ -301,11 +305,17 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 	const alone = actions.filter(({ on }) => !on);
 	const onMany = actions.filter(({ many }) => many);
 	const onRows = [...(update ? [update] : []), ...onRecord];
+	const inOrder = [
+		...onRecord.filter((action) => !standsLast(action)),
+		...(update ? [update] : []),
+		...onRecord.filter(standsLast)
+	];
 	const archive = actions.find(({ archives }) => archives);
-	const queries = queriesOf<AnyResource>(whole);
+	const records = queriesOf<AnyResource>(whole);
+	const queries = opens === undefined ? records : queriesOf<AnyResource>(resource);
 	const references = filterableIn(resource).filter((id) => !resource.filters.includes(id));
 	const inputs = memoize((action: AnyAction): Readonly<Record<string, AnyBoundField>> => {
-		const inputs: readonly AnyBoundField[] = Object.values(bound.inputs(resource, action));
+		const inputs: readonly AnyBoundField[] = Object.values(bound.inputs(acts, action));
 		return Object.fromEntries(eachText(inputs).map((field) => [field.id, field]));
 	});
 
@@ -357,6 +367,13 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		create,
 		update,
 		queries,
+		selectsAll: opens === undefined,
+		recordIn: ({ record }: Pick<AnyRow, 'record'>): string | undefined => {
+			const id = opens === undefined ? record.id : valuesOf(record)[opens];
+			return typeof id === 'string' && id !== '' ? id : undefined;
+		},
+		afterSaved: <Each extends AnyRow>(row: Each, saved: readonly SavedChange[]) =>
+			opens === undefined ? applySaved(resource, row, saved) : row,
 		field,
 		draws: bound.draws(resource),
 		filter: (id: string) => bound.filters(resource)[id],
@@ -455,16 +472,17 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			(!action.ask && (many?.count ?? 1) <= MOST_AT_ONCE) ||
 			undoOf(action, { row, many }, person) !== undefined,
 		mayChange: (person: string) => update !== undefined && holds(person)(update.right),
+		onRowFor: (person: string) => inOrder.filter(({ right }) => holds(person)(right)),
 		mayCreate: (person: string) => create !== undefined && holds(person)(create.right),
 		mayActAlone: (person: string) => alone.some(({ right }) => holds(person)(right)),
 		mayAct: (person: string) =>
-			hasRecordLinks(resource) || onRows.some(({ right }) => holds(person)(right)),
+			hasRecordLinks(acts) || onRows.some(({ right }) => holds(person)(right)),
 		referencesFor: (person: string) =>
 			references.filter((id) => !mayHide(resource, personOf(person))(id)),
-		links: linksOf(resource),
+		links: linksOf(acts),
 		linksOn: ({ record, withheld }: State, person: string) =>
-			linksOn(resource, record, (id) => isHidden(id, person, valuesOf(record), withheld)),
-		recordHref: (id: string) => routes.print(routeTo(resourceName, 'record', { id })),
+			linksOn(acts, record, (id) => hiddenOn(acts)(id, person, valuesOf(record), withheld)),
+		recordHref: (id: string) => routes.print(routeTo(whole.resourceName, 'record', { id })),
 		hrefOf: (relation: unknown, id: unknown, person: string) => {
 			const target = panel.resources.find(({ schema }) => schema === relation);
 			return target &&

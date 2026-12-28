@@ -60,6 +60,7 @@ export {
 	Columns3Icon,
 	DoorOpenIcon,
 	DownloadIcon,
+	EllipsisVerticalIcon,
 	FileTextIcon,
 	Icon,
 	ImageIcon,

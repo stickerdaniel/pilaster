@@ -1,10 +1,13 @@
 import * as Layer from 'effect/Layer';
 import { Component } from 'effect/ui';
 import {
+	narrowedOf,
+	ownListsOf,
 	printShapeLines,
 	refuse,
 	type AnyPanel,
 	type AnyResource,
+	type OwnLensIn,
 	type Right,
 	type SourceOf
 } from '#repo/core/internal';
@@ -34,7 +37,11 @@ import type { PageViews, ResourceViews, ViewsOf } from './views.ts';
 interface PagesOptions<P extends AnyPanel, T extends FieldTypes, Person, RIn> {
 	readonly title: string;
 	readonly fieldTypes: T & DrawsAll<P, T>;
-	readonly sources: Layer.Layer<SourceOf<P['resources'][number]['resourceName']>, never, RIn>;
+	readonly sources: Layer.Layer<
+		SourceOf<P['resources'][number]['resourceName'] | OwnLensIn<P['resources'][number]>>,
+		never,
+		RIn
+	>;
 	readonly person: (id: string) => Person;
 	readonly holds: (person: Person) => (right: Right) => boolean;
 	readonly account: (person: Person) => Account;
@@ -111,7 +118,8 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 		panel.resources.map((resource) => [resource.resourceName, deskOf(resource)])
 	);
 	const columnsFor = (kept: Kept) => (resource: AnyResource) => {
-		const { resourceName, list, title, schema, lenses } = resource;
+		const { resourceName, list, title, schema } = resource;
+		const lenses = narrowedOf(resource);
 		const each = [resourceName, ...lenses.map(({ lensId }) => lensId)].map((name) =>
 			columnsIn(kept, name)
 		);
@@ -121,10 +129,11 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 		const shown = [...list, title, ...lenses.flatMap(({ list }) => list ?? [])];
 		return [...shown, ...added.filter(setup.bound.draws(resource))];
 	};
+	const lists = panel.resources.flatMap((resource) => [resource, ...ownListsOf(resource)]);
 	const servicesFor = (id: string, kept: Kept) =>
 		Layer.mergeAll(
 			servicesOf(
-				panel.resources,
+				lists,
 				async (resource, place) => {
 					const isList = place === 'list';
 					const edits = isList && resource.editInList.length > 0;
@@ -136,7 +145,7 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 				loadTrends
 			),
 			choicesFrom(panel.resources),
-			panelQueries(panel.resources),
+			panelQueries(lists),
 			SignOut.layer,
 			KeepSidebar.layer,
 			KeepFolded.layer,

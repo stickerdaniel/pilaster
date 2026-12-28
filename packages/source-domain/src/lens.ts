@@ -3,16 +3,16 @@ import {
 	declare,
 	wordsOf,
 	type AnyAction,
-	type AnyLens,
 	type FieldOf,
 	type LensAsked,
 	type ListOf,
+	type NarrowedLens,
 	type RecordSchema,
 	type Right
 } from '#repo/core/internal';
 import type { From } from './origin.ts';
 
-export interface LensOver<S extends RecordSchema> extends AnyLens {
+export interface LensOver<S extends RecordSchema> extends NarrowedLens {
 	readonly from: From & { readonly schema: S };
 }
 

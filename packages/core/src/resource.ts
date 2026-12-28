@@ -12,6 +12,7 @@ import { holdsEntries } from './entries.ts';
 import { fieldOf, languagesMistake, referencesIn, targetOf } from './field.ts';
 import { narrowingOf, valueOf, type Format } from './filter.ts';
 import type { AnyLens } from './lens.ts';
+import type { OwnLensOf } from './own-lens.ts';
 import { checkLinks, type Link } from './link.ts';
 import { When } from './period.ts';
 import { checkSections, type AnySections, type Sections } from './sections.ts';
@@ -171,7 +172,8 @@ export interface ResourceClass<
 	Person,
 	L extends string,
 	D extends string,
-	V extends AnyResource['filterAs'] = Record<never, never>
+	V extends AnyResource['filterAs'] = Record<never, never>,
+	Ns extends readonly AnyLens[] = readonly AnyLens[]
 > extends AnyResource {
 	new (_: never): object;
 	readonly resourceName: Name;
@@ -189,6 +191,7 @@ export interface ResourceClass<
 	readonly actions: A;
 	readonly links: ReadonlyArray<Link<S>>;
 	readonly access: { readonly [Field in string]?: Rule<Person, RecordOf<S>> };
+	readonly lenses: Ns;
 }
 
 type SortedBy<S, O> = [O] extends [never] ? 'id' & FieldOf<S> : O;
@@ -207,7 +210,8 @@ export const Resource = <
 	L extends FieldOf<S> = FieldOf<S>,
 	D extends FieldOf<S> = FieldOf<S>,
 	const Ls extends readonly ListOn[] = readonly [],
-	V extends AnyResource['filterAs'] = Record<never, never>
+	V extends AnyResource['filterAs'] = Record<never, never>,
+	const Ns extends ReadonlyArray<OwnLensOf<S>> = readonly []
 >(
 	resourceName: Name,
 	options: {
@@ -236,8 +240,9 @@ export const Resource = <
 		readonly person?: Context.Key<unknown, Person>;
 		readonly access?: { readonly [Field in keyof S['fields']]?: Rule<Person, RecordOf<S>> };
 		readonly checks?: RecordChecks;
+		readonly lenses?: Ns;
 	}
-): ResourceClass<Name, S, R, Q, F, SortedBy<S, O>, C, U, A, Person, L, D, V> => {
+): ResourceClass<Name, S, R, Q, F, SortedBy<S, O>, C, U, A, Person, L, D, V, Ns> => {
 	const fields: readonly string[] = Object.keys(options.schema.fields);
 	const right = options.right as Right | RightPair;
 	const resource = declare({
@@ -267,7 +272,7 @@ export const Resource = <
 		lists: options.lists ?? [],
 		access: options.access ?? {},
 		checks: options.checks ?? NO_CHECKS,
-		lenses: (options as { readonly lenses?: readonly AnyLens[] }).lenses ?? []
+		lenses: options.lenses ?? ([] as readonly AnyLens[] as Ns)
 	});
 	checkResource(resource);
 	return resource;
@@ -301,10 +306,10 @@ export const filterValueOf = (
 
 export const filterableIn = ({
 	schema,
-	filters
-}: Pick<AnyResource, 'schema' | 'filters'>): readonly string[] => [
-	...new Set([...filters, ...referencesIn(schema)])
-];
+	filters,
+	lens
+}: Pick<AnyResource, 'schema' | 'filters' | 'lens'>): readonly string[] =>
+	lens?.kind === 'OwnLens' ? lens.filters : [...new Set([...filters, ...referencesIn(schema)])];
 
 export const actionsOf = ({ create, update, actions }: AnyResource): readonly AnyAction[] =>
 	[create, update, ...actions].filter((action) => action !== undefined);
