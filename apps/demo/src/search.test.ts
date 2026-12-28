@@ -7,9 +7,9 @@ import { Locator } from 'effect/ui/testing';
 import { describe, expect, test } from 'vitest';
 import { PanelSource, type SearchAnswer } from '#repo/core/internal';
 import { generateFixtures } from './fixtures.ts';
+import { DemoSources, pagesWith } from './pages.ts';
 import { persons } from './persons.ts';
 import { button, visit } from './testing/app.ts';
-import { searchWith } from './testing/search.ts';
 import { startDemo } from './testing/server.ts';
 
 const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
@@ -32,32 +32,53 @@ const few = {
 	]
 };
 const personIn = (role: string) => persons.find((person) => person.role === role)?.id ?? '';
+const roomNamed = (id: string | undefined) => set.rooms.find((room) => room.id === id)?.name ?? '';
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
 
 type Session = Effect.Success<ReturnType<typeof visit>>;
-const box = HtmlLocator.label('Search everything');
-const status = (session: Session) => session.root.all(Locator.tag('output')).map(Locator.textOf);
-const groups = (session: Session) => session.root.all(Locator.tag('li')).map(Locator.textOf);
-const buttons = (session: Session) => session.root.all(Locator.tag('button')).map(Locator.textOf);
-const linksOf = (session: Session) =>
+
+const field = HtmlLocator.role('combobox', { name: 'Search' });
+const option = HtmlLocator.role('option');
+const text = (node: Parameters<typeof Locator.textOf>[0]) =>
+	Locator.textOf(node).replace(/\s+/g, ' ').trim();
+const options = (session: Session) => session.root.all(option).map(text);
+const inGroup = (session: Session, name: string) =>
+	session.root.all(Locator.inside(HtmlLocator.role('group', { name }), option)).map(text);
+const status = (session: Session) =>
 	session.root
-		.all(Locator.tag('a'))
+		.all(Locator.inside(HtmlLocator.role('dialog'), HtmlLocator.role('status')))
+		.map(text)
+		.join('');
+const hrefs = (session: Session, where: Parameters<typeof Locator.inside>[0]) =>
+	session.root
+		.all(Locator.inside(where, Locator.tag('a')))
 		.flatMap((node) => ('attrs' in node ? [String(node.attrs?.['href'])] : []));
-const search = (session: Session, text: string) =>
+
+const openSearch = Effect.fnUntraced(function* (session: Session) {
+	yield* session.answered;
+	yield* session.click(button('Search everything'));
+	yield* session.answered;
+	yield* session.expect(field).toExist();
+});
+const search = (session: Session, typed: string) =>
 	Effect.gen(function* () {
-		yield* session.type(box, text);
+		yield* session.type(field, typed);
 		yield* session.wait('300 millis');
 		yield* session.answered;
 	});
 
 const found = (resource: string, ...titles: readonly string[]): SearchAnswer => ({
-	groups: [{ resource, count: titles.length, hits: titles.map((title) => ({ id: title, title })) }],
+	groups: [
+		{
+			resource,
+			count: titles.length,
+			hits: titles.map((title) => ({ id: title, title, record: {}, labels: {} }))
+		}
+	],
 	unanswered: []
 });
-
-const everything = ['Bookings', 'Rooms', 'Repairs', 'Parts', 'Locations'];
 
 type Asked = Parameters<NonNullable<PanelSource['Service']['search']>['find']>[0];
 
@@ -65,65 +86,67 @@ const openWith = Effect.fnUntraced(function* (
 	answer: (asked: Asked) => Effect.Effect<SearchAnswer, { readonly _tag: string }>
 ) {
 	const asked: Asked[] = [];
-	const session = yield* visit('http://unused', {
-		url: '/',
-		views: searchWith(
-			Layer.succeed(PanelSource, {
-				search: {
-					resources: everything,
-					find: (question) =>
-						Effect.suspend(() => {
-							asked.push(question);
-							return answer(question);
-						})
-				}
-			})
-		)
+	const stub = Layer.succeed(PanelSource, {
+		search: {
+			resources: ['Bookings', 'Rooms', 'Repairs', 'Parts', 'Locations'],
+			find: (question) =>
+				Effect.suspend(() => {
+					asked.push(question);
+					return answer(question);
+				})
+		}
 	});
-	yield* session.answered;
+	const demo = yield* startDemo(few);
+	const session = yield* visit(demo.url, {
+		url: '/house-rules',
+		measured: true,
+		views: pagesWith({}, Layer.merge(DemoSources, stub))
+	});
+	yield* openSearch(session);
 	return { session, asked };
 });
 
-const openDemo = Effect.fnUntraced(function* (role: string) {
+const openDemo = Effect.fnUntraced(function* (role: string, url = '/house-rules') {
 	const demo = yield* startDemo(few);
-	const session = yield* visit(demo.url, { url: '/', person: personIn(role), views: searchWith() });
-	yield* session.answered;
+	const session = yield* visit(demo.url, { url, person: personIn(role), measured: true });
+	yield* openSearch(session);
 	const heard = () => demo.traffic.map(({ answered }) => answered).join('\n');
 	return { session, heard };
 });
 
-describe('the search over all resources', () => {
+describe('what a person types', () => {
 	test('a person who types without a pause asks once, with the last text', () =>
 		run(
 			Effect.gen(function* () {
 				const { session, asked } = yield* openWith(({ term }) =>
 					Effect.succeed(found('Rooms', term))
 				);
-				for (const text of ['at', 'atr', 'atri', 'atrium ']) {
-					yield* session.type(box, text);
+				for (const typed of ['at', 'atr', 'atri', 'atrium ']) {
+					yield* session.type(field, typed);
 					yield* session.wait('1 millis');
 				}
 				expect(asked).toEqual([]);
 				yield* session.wait('300 millis');
 				yield* session.answered;
 				expect(asked).toEqual([{ term: 'atrium', only: null }]);
-				expect(groups(session)).toEqual(['Rooms 1: atrium; ']);
+				expect(inGroup(session, 'Rooms')).toEqual(['atrium']);
+				expect(status(session)).toBe('1 match');
 			})
 		));
 
-	test('one letter asks nothing and shows nothing, also after an answer', () =>
+	test('one letter asks nothing and shows no record, also after an answer', () =>
 		run(
 			Effect.gen(function* () {
 				const { session, asked } = yield* openWith(({ term }) =>
 					Effect.succeed(found('Rooms', term))
 				);
-				yield* search(session, ' a ');
-				expect(status(session)).toEqual(['idle']);
-				yield* search(session, 'at');
-				yield* search(session, 'a');
+				yield* search(session, ' q ');
+				yield* session.expect(Locator.text('Two letters search the records.')).toExist();
+				yield* search(session, 'qq');
+				expect(options(session)).toEqual(['qq']);
+				yield* search(session, 'q');
 				expect(asked).toHaveLength(1);
-				expect(status(session)).toEqual(['idle']);
-				expect(groups(session)).toEqual([]);
+				expect(options(session)).toEqual([]);
 			})
 		));
 
@@ -132,67 +155,51 @@ describe('the search over all resources', () => {
 			Effect.gen(function* () {
 				const late = yield* Deferred.make<void>();
 				const { session, asked } = yield* openWith(({ term }) =>
-					Effect.succeed(found('Rooms', `${term} room`)).pipe(
+					Effect.succeed(found('Rooms', `${term} hall`)).pipe(
 						Effect.tap(() => (term === 'old' ? Deferred.await(late) : Effect.void)),
 						Effect.uninterruptible
 					)
 				);
-				yield* session.type(box, 'old');
+				yield* session.type(field, 'old');
 				yield* session.wait('300 millis');
-				expect(status(session)).toEqual(['asking old']);
-				yield* session.type(box, 'new');
+				expect(status(session)).toBe('Searching...');
+				yield* session.type(field, 'fresh');
 				yield* session.wait('300 millis');
 				yield* Deferred.succeed(late, undefined);
 				yield* session.answered;
-				expect(asked.map(({ term }) => term)).toEqual(['old', 'new']);
-				expect(status(session)).toEqual(['answered new']);
-				expect(groups(session)).toEqual(['Rooms 1: new room; ']);
+				expect(asked.map(({ term }) => term)).toEqual(['old', 'fresh']);
+				expect(inGroup(session, 'Rooms')).toEqual(['fresh hall']);
 			})
 		));
 
-	test('while the next answer is on its way, the last one stays with its own text', () =>
+	test('while the next answer is on its way, the last one stays and cannot be chosen by a key', () =>
 		run(
 			Effect.gen(function* () {
 				const rooms = {
 					resource: 'Rooms',
 					count: 40,
-					hits: ['a', 'b', 'c'].map((id) => ({ id, title: id === 'c' ? null : `Atrium ${id}` }))
+					hits: ['a', 'b', 'c'].map((id) => ({
+						id,
+						title: id === 'c' ? null : `Atrium ${id}`,
+						record: {},
+						labels: {}
+					}))
 				};
 				const { session } = yield* openWith(({ term }) =>
 					term === 'atrium' ? Effect.never : Effect.succeed({ groups: [rooms], unanswered: [] })
 				);
+				const chosen = Locator.and(option, Locator.not(Locator.attr('aria-disabled', 'true')));
 				yield* search(session, 'atr');
-				yield* session.type(box, 'atrium');
+				expect(session.root.all(chosen)).toHaveLength(4);
+				yield* session.type(field, 'atrium');
 				yield* session.wait('300 millis');
-				expect(status(session)).toEqual(['asking atr']);
-				expect(groups(session)).toEqual(['Rooms 40: Atrium a; Atrium b; c; Show all 40 rooms']);
-				expect(linksOf(session)).toEqual(['/rooms/a', '/rooms/b', '/rooms/c', '/rooms?search=atr']);
-			})
-		));
-
-	test('a list that is late is asked alone, and a person tries only this list again', () =>
-		run(
-			Effect.gen(function* () {
-				let isBack = false;
-				const { session, asked } = yield* openWith(({ only }) => {
-					if (only === null)
-						return Effect.succeed({ ...found('Rooms', 'atrium'), unanswered: ['Repairs'] });
-					return Effect.succeed(
-						isBack ? found('Repairs', 'atrium door') : { groups: [], unanswered: ['Repairs'] }
-					);
-				});
-				yield* search(session, 'atrium');
-				expect(groups(session)).toEqual(['Rooms 1: atrium; ']);
-				expect(buttons(session)).toEqual(['Try Repairs again']);
-				isBack = true;
-				yield* session.click(button('Try Repairs again'));
-				yield* session.answered;
-				expect(groups(session)).toEqual(['Rooms 1: atrium; ', 'Repairs 1: atrium door; ']);
-				expect(buttons(session)).toEqual([]);
-				expect(asked).toEqual([
-					{ term: 'atrium', only: null },
-					{ term: 'atrium', only: 'Repairs' },
-					{ term: 'atrium', only: 'Repairs' }
+				expect(options(session)).toEqual(['Atrium a', 'Atrium b', 'c', 'Show all 40 rooms']);
+				expect(session.root.all(chosen)).toEqual([]);
+				expect(hrefs(session, option)).toEqual([
+					'/rooms/a',
+					'/rooms/b',
+					'/rooms/c',
+					'/rooms?search=atr'
 				]);
 			})
 		));
@@ -210,7 +217,61 @@ describe('the search over all resources', () => {
 					})
 				);
 				yield* search(session, 'atrium');
-				expect(groups(session)).toEqual(['Repairs 1: Atrium door; ', 'Rooms 1: The atrium; ']);
+				expect(options(session)).toEqual(['Atrium door', 'The atrium']);
+			})
+		));
+
+	test('a text without a match says so and names the text', () =>
+		run(
+			Effect.gen(function* () {
+				const { session } = yield* openWith(() => Effect.succeed({ groups: [], unanswered: [] }));
+				yield* search(session, 'Brmble');
+				yield* session.expect(Locator.text('No match for "Brmble"')).toExist();
+				yield* session.type(field, '');
+				yield* session.expect(Locator.text('No match for "Brmble"')).toBeAbsent();
+			})
+		));
+});
+
+describe('a server that has trouble', () => {
+	test('a list that is late is asked alone, and a person tries only this list again', () =>
+		run(
+			Effect.gen(function* () {
+				let isBack = false;
+				const { session, asked } = yield* openWith(({ only }) => {
+					if (only === null)
+						return Effect.succeed({ ...found('Rooms', 'atrium'), unanswered: ['Repairs'] });
+					return Effect.succeed(
+						isBack ? found('Repairs', 'atrium door') : { groups: [], unanswered: ['Repairs'] }
+					);
+				});
+				yield* search(session, 'atrium');
+				expect(options(session)).toEqual(['atrium', 'Repairs did not answer. Try again']);
+				isBack = true;
+				yield* session.click(Locator.and(option, Locator.text('did not answer', { exact: false })));
+				yield* session.answered;
+				expect(options(session)).toEqual(['atrium', 'atrium door']);
+				expect(asked).toEqual([
+					{ term: 'atrium', only: null },
+					{ term: 'atrium', only: 'Repairs' },
+					{ term: 'atrium', only: 'Repairs' }
+				]);
+			})
+		));
+
+	test('a list on its way is named beside the records of the others', () =>
+		run(
+			Effect.gen(function* () {
+				const { session } = yield* openWith(({ only }) =>
+					only === null
+						? Effect.succeed({ ...found('Rooms', 'atrium'), unanswered: ['Repairs'] })
+						: Effect.never
+				);
+				yield* session.type(field, 'atrium');
+				yield* session.wait('300 millis');
+				yield* session.progressed;
+				expect(options(session)).toEqual(['atrium', 'Searching Repairs...']);
+				expect(status(session)).toBe('1 match, still searching Repairs');
 			})
 		));
 
@@ -222,26 +283,28 @@ describe('the search over all resources', () => {
 					isBack ? Effect.succeed(found('Rooms', term)) : Effect.fail({ _tag: 'Unknown' })
 				);
 				yield* search(session, 'atrium');
-				expect(status(session)).toEqual(['failed atrium']);
+				expect(status(session)).toBe('No answer from the server, asking again...');
 				isBack = true;
 				yield* session.wait('2 seconds');
 				yield* session.answered;
-				expect(status(session)).toEqual(['answered atrium']);
+				expect(options(session)).toEqual(['atrium']);
 			})
 		));
+});
 
+describe('what a person finds', () => {
 	test('a person finds only the repairs that they see, and the answer names no other', () =>
 		run(
 			Effect.gen(function* () {
 				const office = yield* openDemo('office');
 				yield* search(office.session, 'zeppelin');
-				expect(groups(office.session)).toEqual([
-					'Repairs 2: Zeppelin mast bent; Zeppelin safe code; '
+				expect(inGroup(office.session, 'Repairs')).toEqual([
+					expect.stringMatching(/^Zeppelin mast bent/),
+					expect.stringMatching(/^Zeppelin safe code/)
 				]);
 				const reception = yield* openDemo('reception');
 				yield* search(reception.session, 'zeppelin');
-				expect(groups(reception.session)).toEqual(['Repairs 1: Zeppelin mast bent; ']);
-				expect(linksOf(reception.session)).toEqual(['/repairs/seen']);
+				expect(hrefs(reception.session, option)).toEqual(['/repairs/seen']);
 				expect(reception.heard()).toContain('Zeppelin mast bent');
 				expect(reception.heard()).not.toMatch(/safe code|secret|hangar/);
 			})
@@ -250,21 +313,124 @@ describe('the search over all resources', () => {
 	test('a list with a source of its own is searched too, for a person who may open it', () =>
 		run(
 			Effect.gen(function* () {
-				const room = few.bookings.map(({ roomId }) => roomId)[0];
-				const name = set.rooms.find(({ id }) => id === room)?.name ?? '';
+				const name = roomNamed(few.bookings[0]?.roomId);
 				const office = yield* openDemo('office');
 				yield* search(office.session, name);
-				expect(groups(office.session).filter((text) => text.startsWith('Bookings'))).toHaveLength(
-					1
-				);
-				expect(groups(office.session).filter((text) => text.startsWith('Rooms'))).toHaveLength(1);
+				expect(inGroup(office.session, 'Bookings')[0]).toMatch(new RegExp(`^BK-\\d+ .*${name}`));
+				expect(inGroup(office.session, 'Rooms')[0]).toContain(name);
 				const porter = yield* openDemo('porter');
 				yield* search(porter.session, name);
-				expect(status(porter.session)).toEqual([`answered ${name}`]);
-				expect(groups(porter.session)).toEqual([]);
-				expect(buttons(porter.session)).toEqual([]);
+				yield* porter.session.expect(Locator.text(`No match for "${name}"`)).toExist();
 				expect(porter.heard()).not.toMatch(/Bookings|Rooms|Repairs/);
 				expect(porter.session.inputs('BookingPage')).toEqual([]);
+			})
+		));
+
+	test('a record tells its state and the names of others beside its title', () =>
+		run(
+			Effect.gen(function* () {
+				const { session } = yield* openDemo('office');
+				yield* search(session, 'zeppelin mast');
+				const [row = ''] = inGroup(session, 'Repairs');
+				expect(row).toContain(roomNamed(first.roomId));
+				expect(row).toMatch(/(Open|Planned|Done|In progress|Reported)$/);
+			})
+		));
+
+	test('the link to all matches opens the list with as many rows', () =>
+		run(
+			Effect.gen(function* () {
+				const { session } = yield* openDemo('office');
+				yield* search(session, 'BK-');
+				const [all] = session.root.all(Locator.text('Show all 40 bookings')).map(text);
+				expect(all).toBe('Show all 40 bookings');
+				yield* session.click(HtmlLocator.role('link', { name: 'Show all 40 bookings' }));
+				yield* session.answered;
+				yield* session.expect(field).toBeAbsent();
+				yield* session.expect(Locator.text('40 bookings')).toExist();
+			})
+		));
+});
+
+describe('pages and actions', () => {
+	test('each page of the menu stands in the search before a person types, and answers to its name', () =>
+		run(
+			Effect.gen(function* () {
+				for (const role of ['office', 'reception', 'porter']) {
+					const { session } = yield* openDemo(role);
+					const menu = HtmlLocator.role('navigation', { name: 'Menu' });
+					const pages = hrefs(session, HtmlLocator.role('group', { name: 'Pages' }));
+					expect(pages.toSorted()).toEqual([...new Set(hrefs(session, menu))].toSorted());
+				}
+				const { session } = yield* openDemo('office');
+				yield* session.type(field, 'rules house');
+				expect(options(session)).toEqual([expect.stringMatching(/^House rules/)]);
+			})
+		));
+
+	test('the actions of a record stand first, name it, and leave out what cannot run', () =>
+		run(
+			Effect.gen(function* () {
+				const booking = few.bookings.find(({ status }) => status === 'requested');
+				const { session } = yield* openDemo('office', `/bookings/${booking?.id}`);
+				const name = session.root.all(HtmlLocator.role('heading', { level: 1 })).map(text)[0];
+				const onPage = session.root
+					.all(
+						Locator.inside(HtmlLocator.role('group', { name: 'Actions' }), Locator.tag('button'))
+					)
+					.filter((node) => !('attrs' in node && node.attrs?.['aria-disabled'] === 'true'))
+					.map(text)
+					.filter(Boolean);
+				const offered = inGroup(session, 'On this booking');
+				expect(offered.length).toBeGreaterThan(2);
+				expect(offered.map((each) => each.split(` ${name}`)[0]).toSorted()).toEqual(
+					onPage.toSorted()
+				);
+				yield* session.type(field, `confirm ${name}`);
+				expect(options(session)).toEqual([`Confirm ${name} Opens the form here`]);
+			})
+		));
+
+	test('the actions of a list stand first, and those of another list lead to it', () =>
+		run(
+			Effect.gen(function* () {
+				const { session } = yield* openDemo('office', '/rooms');
+				expect(inGroup(session, 'On this list')).toEqual([
+					'New room Opens the form',
+					'Calendar link Opens the form'
+				]);
+				yield* session.type(field, 'new repair');
+				expect(hrefs(session, option)).toEqual(['/repairs/new']);
+				const other = yield* openDemo('office', '/repairs');
+				yield* other.session.type(field, 'calendar link');
+				expect(options(other.session)).toEqual(['Calendar link Opens the list of rooms first']);
+				expect(hrefs(other.session, option)).toEqual(['/rooms']);
+			})
+		));
+
+	test('a person without the right to an action does not find it', () =>
+		run(
+			Effect.gen(function* () {
+				const { session } = yield* openDemo('reception', '/rooms');
+				yield* session.type(field, 'new room');
+				expect(options(session)).toEqual([]);
+				const porter = yield* openDemo('porter');
+				yield* porter.session.type(field, 'new');
+				expect(options(porter.session)).toEqual([]);
+			})
+		));
+
+	test('an action opens its form, and while the form is open the search offers no action of the page', () =>
+		run(
+			Effect.gen(function* () {
+				const { session } = yield* openDemo('office', '/rooms');
+				yield* session.type(field, 'calendar');
+				yield* session.click(option);
+				yield* session.answered;
+				yield* session.expect(HtmlLocator.role('dialog', { name: 'Calendar link' })).toExist();
+				yield* openSearch(session);
+				expect(inGroup(session, 'On this list')).toEqual([]);
+				expect(inGroup(session, 'Pages')).not.toEqual([]);
 			})
 		));
 });

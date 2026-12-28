@@ -22,11 +22,14 @@ const HouseRulesPage = Component.lazy('HouseRulesPage', () =>
 	import('./house-rules-page.ts').then(({ HouseRulesPage }) => HouseRulesPage)
 );
 
-export const pagesWith = (views: Omit<ViewsOf<typeof DemoAdmin>, 'HouseRules'>) =>
+export const pagesWith = (
+	views: Omit<ViewsOf<typeof DemoAdmin>, 'HouseRules'>,
+	sources = DemoSources
+) =>
 	pagesOf(DemoAdmin, {
 		title: 'Admin Panel',
 		fieldTypes,
-		sources: DemoSources,
+		sources,
 		person: personWith,
 		holds,
 		account: ({ name, role }) => ({ name, detail: ROLES[role].name }),

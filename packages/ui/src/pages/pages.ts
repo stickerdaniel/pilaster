@@ -142,7 +142,7 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 			KeepFolded.layer,
 			Keep.layer
 		).pipe(
-			Layer.provide(sources as unknown as Layer.Layer<SourceOf<string>, never, RIn>),
+			Layer.provideMerge(sources as unknown as Layer.Layer<SourceOf<string>, never, RIn>),
 			Layer.provideMerge(Caller.layer(id))
 		);
 	const boards = panel.dashboards.map((dashboard) => boardOf(setup, dashboard));

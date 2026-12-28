@@ -40,7 +40,7 @@ const codecOf = memoize((schema: Schema.Constraint) =>
 	Schema.toCodecJson(schema as unknown as Schema.Codec<unknown>)
 );
 
-type Hit = SearchAnswer['groups'][number]['hits'][number];
+export type Hit = SearchAnswer['groups'][number]['hits'][number];
 
 export const hitOf = (
 	resource: AnyResource,

@@ -8,6 +8,7 @@ export { Avatar } from './shadcn/avatar.ts';
 export { Badge, BAR_COLORS, type BadgeVariant } from './shadcn/badge.ts';
 export { Button, buttonClass } from './shadcn/button.ts';
 export { Checkbox, TickBox } from './shadcn/checkbox.ts';
+export { Autocomplete } from './shadcn/autocomplete.ts';
 export { Combobox } from './shadcn/combobox.ts';
 export {
 	AlertDialog,
@@ -60,6 +61,7 @@ export {
 	Columns3Icon,
 	DoorOpenIcon,
 	DownloadIcon,
+	ExternalLinkIcon,
 	FileTextIcon,
 	Icon,
 	ImageIcon,
@@ -86,9 +88,11 @@ export {
 	UserPenIcon,
 	WrenchIcon,
 	XIcon,
+	ZapIcon,
 	type IconData
 } from './shadcn/icon.ts';
 export { Input } from './shadcn/input.ts';
+export { Kbd } from './shadcn/kbd.ts';
 export { MultiCombobox } from './shadcn/multi-combobox.ts';
 export { NativeSelect } from './shadcn/native-select.ts';
 export { PreviewCard, PreviewCardContent } from './shadcn/preview-card.ts';

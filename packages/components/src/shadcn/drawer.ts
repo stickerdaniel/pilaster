@@ -13,12 +13,15 @@ export const DrawerHandle = <Msg>(h: Html.H<Msg>) =>
 export const DrawerContent = <Msg>(
 	h: Html.H<Msg>,
 	drawer: DrawerParts,
-	{ dims = true }: { readonly dims?: boolean } = {}
+	{ dims = true, class: extra }: { readonly dims?: boolean; readonly class?: string } = {}
 ) =>
 	drawer
 		.popup(
 			h.div.class(
-				'pointer-events-auto flex max-h-full w-full translate-y-(--drawer-swipe-movement-y) flex-col overflow-hidden rounded-t-xl border-t bg-background text-sm text-foreground outline-hidden select-text motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-[cubic-bezier(0.32,0.72,0,1)] data-ending-style:translate-y-full data-starting-style:translate-y-full data-swiping:duration-0'
+				cn(
+					'pointer-events-auto flex max-h-full w-full translate-y-(--drawer-swipe-movement-y) flex-col overflow-hidden rounded-t-xl border-t bg-background text-sm text-foreground outline-hidden select-text motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-[cubic-bezier(0.32,0.72,0,1)] data-ending-style:translate-y-full data-starting-style:translate-y-full data-swiping:duration-0',
+					extra
+				)
 			)
 		)
 		.attr('data-slot', 'drawer-content')

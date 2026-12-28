@@ -30,6 +30,7 @@ import { previewsOf } from './preview.ts';
 import { KeepFolded } from './record-lists.ts';
 import { parseRoute, routeTo, RouteValue, SIGN_OUT, spotOf, type AnyRoutes } from './routes.ts';
 import { applySaved, SavedChange } from './saved.ts';
+import { searchBoxOf } from './search-box.ts';
 import { EndedRun, Many } from './selection.ts';
 
 export interface Account {
@@ -105,6 +106,7 @@ export const appOf = (
 	const content = contentOf({ desks, routes, navigation, BoardPage });
 	const Previews = previewsOf(desks);
 	const CellsKept = cellsKeptBy((resource) => desks.get(resource)?.pages().kit);
+	const SearchBox = searchBoxOf(desks, routes, navigation);
 	const titled = (page: string) => `${page} - ${title}`;
 	const pagesAt = (route: RouteValue) => {
 		const spot = spotOf(route);
@@ -881,6 +883,17 @@ export const appOf = (
 					...(isFar ? [crumb({ ...kit, title: 'Archived' }, listOn('archived', archive))] : [])
 				];
 			};
+			const isActing = next !== null || editing || asked !== undefined;
+			const offersHere = () => {
+				const resource = resourceIn(page);
+				if (isActing || !resource || spot?.lens) return null;
+				if (spot?.screen === 'record')
+					return live && !found?.removed
+						? { resource, row: live, available: live.available }
+						: null;
+				const available = aloneOf(model, resource);
+				return available && { resource, row: null, available };
+			};
 			const surfaced = [
 				...new Set([
 					resourceIn(place.route),
@@ -924,6 +937,22 @@ export const appOf = (
 						footer
 					},
 					slots: {
+						tools: [
+							SearchBox(h, {
+								key: 'search',
+								props: { person, here: offersHere() },
+								onEmit: {
+									Asked: ({ resource, action }) =>
+										AppMessage.AskedForAction({
+											resource,
+											action,
+											row: spot?.screen === 'record' ? live : null,
+											many: null,
+											opener: PAGE_ITSELF
+										})
+								}
+							})
+						],
 						content: [
 							content(h, {
 								page,

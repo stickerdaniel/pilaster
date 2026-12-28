@@ -41,6 +41,14 @@ export const recordFallback = <Msg>(h: Html.H<Msg>, { one, noun }: Kit, hasFaile
 					)
 			);
 
+export const searchFallback = <Msg>(h: Html.H<Msg>, text: string, hasFailed: boolean) =>
+	h.div
+		.class(
+			'fixed top-3 left-1/2 z-50 flex min-h-13 w-[calc(100%-1.5rem)] max-w-160 -translate-x-1/2 items-center rounded-xl bg-popover px-5 text-base text-popover-foreground shadow-lg ring-1 ring-foreground/10 md:top-22'
+		)
+		.attr('role', 'status')
+		.children(hasFailed ? notArrived(h, 'The search') : text || 'Opening the search...');
+
 export const formFallback = <Msg>(h: Html.H<Msg>, hasFailed: boolean) =>
 	h.div
 		.class('contents')
