@@ -186,11 +186,14 @@ test('nothing moves when the answer comes: the box keeps its size and the mark i
 		return route.continue();
 	});
 	await openSearch(page);
-	const box = await dialog(page).boundingBox();
 	await page.keyboard.type('ro');
 	await expect(page.getByRole('option').nth(1)).toBeVisible();
 	await page.keyboard.press('ArrowDown');
 	const mark = await marked(page).textContent();
+	await dialog(page).evaluate((opened) =>
+		Promise.all(opened.getAnimations().map(({ finished }) => finished))
+	);
+	const box = await dialog(page).boundingBox();
 	const place = await marked(page).boundingBox();
 	await expect(dialog(page).getByRole('status')).toHaveText('Searching...');
 	gate.resolve();
