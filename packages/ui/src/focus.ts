@@ -65,14 +65,24 @@ const boxIn = (scroller: HTMLElement, slot: 'bar' | 'footer') =>
 export const lineIn = (scroller: HTMLElement) =>
 	boxIn(scroller, 'bar')?.bottom ?? scroller.getBoundingClientRect().top;
 
-const goTo = (element: HTMLElement, wanted: string) => {
+const placeAt = (element: HTMLElement, wanted: string) => {
 	const scroller = scrollerOf(element);
-	const found = scroller && placesIn(scroller).find((place) => hashOf(placeOf(place)) === wanted);
-	if (!found) return;
-	found.scrollIntoView();
+	const place = scroller && placesIn(scroller).find((each) => hashOf(placeOf(each)) === wanted);
+	return place ? { scroller, place, target: firstInputIn(place) ?? place } : undefined;
+};
+
+const show = ({ scroller, place }: NonNullable<ReturnType<typeof placeAt>>) => {
+	place.scrollIntoView();
 	if (scroller.dataset['shape'])
-		scroller.scrollBy({ top: found.getBoundingClientRect().top - lineIn(scroller) });
-	(firstInputIn(found) ?? found).focus({ preventScroll: true });
+		scroller.scrollBy({ top: place.getBoundingClientRect().top - lineIn(scroller) });
+};
+
+const goTo = (element: HTMLElement, wanted: string) => {
+	const found = placeAt(element, wanted);
+	if (!found) return undefined;
+	show(found);
+	found.target.focus({ preventScroll: true });
+	return found;
 };
 
 export const GoTo = Command.make(
@@ -94,13 +104,19 @@ const listening = Effect.acquireRelease(
 	(controller) => Effect.sync(() => controller.abort())
 );
 
-export const ArriveAtPlace = Mount.make('ArriveAtPlace', {}, (element: HTMLElement) =>
-	Effect.map(Effect.andThen(nextFrame, listening), ({ signal }) => {
-		const arrive = () => goTo(element, location.hash);
-		arrive();
-		addEventListener('hashchange', arrive, { signal });
-		return Component.noop;
-	})
+export const ArriveAtPlace = Mount.make(
+	'ArriveAtPlace',
+	{ args: { first: Schema.optionalKey(Schema.String) } },
+	(element: HTMLElement, { first }) =>
+		Effect.gen(function* () {
+			const { signal } = yield* listening;
+			const arrived = goTo(element, location.hash);
+			if (!arrived && first !== undefined) document.getElementById(first)?.focus();
+			addEventListener('hashchange', () => goTo(element, location.hash), { signal });
+			yield* nextFrame;
+			if (arrived && document.activeElement === arrived.target) show(arrived);
+			return Component.noop;
+		})
 );
 
 export const WatchBarHeight = Mount.make('WatchBarHeight', {}, (bar: HTMLElement) =>
