@@ -7,7 +7,7 @@ import { Asking, Item, Items, Loans, MayEnter, reads } from './testing/loans.ts'
 const usual = readAddress(Loans, '');
 
 test('an empty address is the default list, and the default list has an empty address', () => {
-	expect(usual).toEqual({ search: '', sort: 'copies.asc', page: 1, page_size: 25 });
+	expect(usual).toEqual({ search: '', sort: 'copies.asc', page: 1 });
 	expect(writeAddress(Loans, usual)).toBe('');
 });
 
@@ -21,7 +21,8 @@ test.each<[string, Partial<Admin.Address<typeof Loans>>, string]>([
 	['two references', { itemId: ['saw 1', 'drill'] }, 'itemId=saw+1&itemId=drill'],
 	['sort', { sort: 'fee.desc' }, 'sort=fee.desc'],
 	['page and cursor', { page: 3, cursor: '12:a b' }, 'page=3&cursor=12%3Aa+b'],
-	['page size', { page_size: 100 }, 'page_size=100']
+	['page size', { page_size: 100 }, 'page_size=100'],
+	['usual page size', { page_size: 25 }, 'page_size=25']
 ])('%s survives the address', (_, part, query) => {
 	const address = { ...usual, ...part };
 	expect(writeAddress(Loans, address)).toBe(query);

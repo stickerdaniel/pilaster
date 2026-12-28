@@ -6,6 +6,7 @@ import { pageFallback, recordFallback } from './fallbacks.ts';
 import type { AnyRow, PageEvents } from './kit.ts';
 import type { Navigation } from './navigation.ts';
 import { listId, listSection } from './record-lists.ts';
+import type { Kept } from './person-store.ts';
 import { routeTo, spotOf, type AnyRoutes, type RouteValue } from './routes.ts';
 import type { SavedChange } from './saved.ts';
 import type { EndedRun, Many } from './selection.ts';
@@ -31,6 +32,7 @@ interface Shown<Msg> {
 	readonly saved: ReadonlyArray<typeof SavedChange.Type>;
 	readonly landings: Readonly<Record<string, number>>;
 	readonly folded: readonly string[];
+	readonly kept: Kept;
 	readonly listed: readonly ListOnPage[];
 	readonly covered: boolean;
 	readonly waiting: readonly Waiting[];
@@ -46,6 +48,7 @@ interface Shown<Msg> {
 		}) => Msg;
 		readonly OpenedForm: (opened: { readonly route: RouteValue; readonly opener: string }) => Msg;
 		readonly ToggledList: (toggled: { readonly list: string }) => Msg;
+		readonly Chose: (chosen: Omit<Extract<PageEvents, { readonly _tag: 'Chose' }>, '_tag'>) => Msg;
 	};
 }
 
@@ -62,7 +65,8 @@ export const contentOf =
 		readonly BoardPage: DashboardPage;
 	}) =>
 	<Msg>(h: Html.H<Msg>, shown: Shown<Msg>) => {
-		const { page, person, folded, listed, covered, waiting, availableFor, endedFor, on } = shown;
+		const { page, person, folded, kept, listed, covered, waiting, availableFor, endedFor, on } =
+			shown;
 		const spot = spotOf(page);
 		const pages = desks.get(spot?.resource ?? '')?.pages();
 
@@ -79,7 +83,9 @@ export const contentOf =
 					route:
 						id === null ? routeTo(resource, 'new', { search }) : routeTo(resource, 'edit', { id }),
 					opener
-				})
+				}),
+			Chose: ({ key, choice }: Extract<PageEvents, { readonly _tag: 'Chose' }>) =>
+				on.Chose({ key, choice })
 		});
 
 		const listsIn = (id: string) =>
@@ -102,6 +108,7 @@ export const contentOf =
 									props: {
 										...about(resourceName, name),
 										route: page,
+										kept: {},
 										available: availableFor(resourceName),
 										ended: endedFor(resourceName, name),
 										within: { list: name, through, id }
@@ -132,6 +139,7 @@ export const contentOf =
 				props: {
 					...props,
 					route: page,
+					kept,
 					available: availableFor(spot.resource),
 					ended: endedFor(spot.resource, PAGE_ITSELF)
 				},

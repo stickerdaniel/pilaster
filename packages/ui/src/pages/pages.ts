@@ -24,6 +24,7 @@ import { boardOf, entryOf, kitOf, type Setup } from './kit.ts';
 import { lateRecordOf } from './late-record.ts';
 import { listPageOf } from './list-page.ts';
 import { ownPageOf } from './own-page.ts';
+import { columnsIn, Keep, type Kept } from './person-store.ts';
 import { KeepFolded } from './record-lists.ts';
 import { routesOf, type AnyRoutes } from './routes.ts';
 import type { PageViews, ResourceViews, ViewsOf } from './views.ts';
@@ -97,14 +98,23 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 	const desks = new Map(
 		panel.resources.map((resource) => [resource.resourceName, deskOf(resource)])
 	);
-	const servicesFor = (id: string) =>
+	const columnsFor = (kept: Kept) => (resource: AnyResource) => {
+		const { resourceName, list, title, schema } = resource;
+		const columns = columnsIn(kept, resourceName);
+		const added = Object.keys(schema.fields).filter((id) => columns[id] === true);
+		return [...list, title, ...added.filter(setup.bound.draws(resource))];
+	};
+	const servicesFor = (id: string, kept: Kept) =>
 		Layer.mergeAll(
-			servicesOf(panel.resources, setup.bound.load),
+			servicesOf(panel.resources, (resource, place) =>
+				setup.bound.load(resource, place === 'list' ? columnsFor(kept)(resource) : undefined)
+			),
 			choicesFrom(panel.resources),
 			panelQueries(panel.resources),
 			SignOut.layer,
 			KeepSidebar.layer,
-			KeepFolded.layer
+			KeepFolded.layer,
+			Keep.layer
 		).pipe(
 			Layer.provide(sources as unknown as Layer.Layer<SourceOf<string>, never, RIn>),
 			Layer.provideMerge(Caller.layer(id))
@@ -122,7 +132,11 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 		desks,
 		{ boards, Page: dashboardOf(setup, boards) },
 		ownPages
-	).pipe(Component.provide(({ person }: typeof SignedInApp.props.Type) => servicesFor(person)));
+	).pipe(
+		Component.provide(({ person, kept }: typeof SignedInApp.props.Type) =>
+			servicesFor(person, kept)
+		)
+	);
 	return {
 		routes,
 		home: '/',

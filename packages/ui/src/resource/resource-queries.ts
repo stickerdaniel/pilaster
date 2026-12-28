@@ -552,7 +552,7 @@ const ASKED = Struct.keys(DRAWS);
 
 type Ask = (args: unknown) => Effect.Effect<unknown>;
 
-type Load = (resource: Admin.AnyResource, ids?: readonly string[]) => Promise<void>;
+type Load = (resource: Admin.AnyResource, place: 'list' | 'record') => Promise<void>;
 
 const servicesFor = Effect.fnUntraced(function* (resource: Admin.AnyResource, load: Load) {
 	const scope = yield* Effect.scope;
@@ -565,10 +565,8 @@ const servicesFor = Effect.fnUntraced(function* (resource: Admin.AnyResource, lo
 	);
 	const looks = {
 		nothing: Effect.void,
-		list: yield* Effect.cached(
-			Effect.promise(() => load(resource, [...resource.list, resource.title]))
-		),
-		record: yield* Effect.cached(Effect.promise(() => load(resource)))
+		list: yield* Effect.cached(Effect.promise(() => load(resource, 'list'))),
+		record: yield* Effect.cached(Effect.promise(() => load(resource, 'record')))
 	};
 	const ask =
 		(name: (typeof ASKED)[number]): Ask =>

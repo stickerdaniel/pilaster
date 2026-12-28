@@ -134,6 +134,9 @@ export const answersAfter = (
 export const mayHide = (resource: AnyResource, person: unknown) => (field: string) =>
 	hidingOver(resource, person, field).includes(true);
 
+export const mayShow = (resource: AnyResource, person: unknown) => (field: string) =>
+	hidingOver(resource, person, field).includes(false);
+
 export const staysClosed = (resource: AnyResource, person: unknown, field: string) =>
 	!answersOver(
 		resource,
@@ -146,7 +149,7 @@ export const seenBy = <R extends AnyResource>(resource: R, person: unknown): R =
 	const mayAskBy = (field: string) => !mayHide(resource, person)(field);
 	const { list, search, filters, sorts } = resource;
 	return Object.assign(Object.create(resource), {
-		list: list.filter((field) => hidingOver(resource, person, field).includes(false)),
+		list: list.filter(mayShow(resource, person)),
 		search: search.filter(mayAskBy),
 		filters: filters.filter(mayAskBy),
 		sorts: sorts.filter(mayAskBy)

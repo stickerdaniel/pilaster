@@ -4,7 +4,7 @@ import * as Option from 'effect/Option';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
-import { Command, Head, Router, Subscription, UiSchema, type Component } from 'effect/ui';
+import { Command, Head, Mount, Router, Subscription, UiSchema, type Component } from 'effect/ui';
 import { Html, HtmlHead } from 'effect/ui/html';
 import { Toaster, ToastProvider } from '#repo/components/internal';
 import { linksOf, type AnyAction } from '#repo/core/internal';
@@ -23,6 +23,7 @@ import { AnyRow, surfaceTitle, type Board, type Kit } from './kit.ts';
 import { menuOf } from './menu.ts';
 import { navigationOf, opensForm, recordIn, resourceIn } from './navigation.ts';
 import type { OwnPage } from './own-page.ts';
+import { Choice, Keep, Kept, keptAfter, OtherTabs } from './person-store.ts';
 import { previewsOf } from './preview.ts';
 import { KeepFolded } from './record-lists.ts';
 import { routeTo, RouteValue, SIGN_OUT, spotOf, type AnyRoutes } from './routes.ts';
@@ -124,6 +125,8 @@ export const appOf = (
 		going: Schema.Array(GoingRun),
 		ended: Schema.Array(Ended),
 		folded: Schema.Array(Schema.String),
+		kept: Kept,
+		stored: Kept,
 		opener: Schema.String,
 		landings: Schema.Record(Schema.String, Schema.Int),
 		leaving: Schema.String,
@@ -145,6 +148,8 @@ export const appOf = (
 		},
 		OpenedForm: { route: RouteValue, opener: Schema.String },
 		ToggledList: { list: Schema.String },
+		Chose: { key: Schema.String, choice: Schema.NullOr(Choice) },
+		ReadKept: { kept: Kept },
 		AllowedForm: {},
 		RefusedForm: {},
 		Saved: { turn: Schema.Int, change: Schema.NullOr(SavedChange), stays: Schema.Boolean },
@@ -252,6 +257,7 @@ export const appOf = (
 			...trail,
 			next: null,
 			slow: false,
+			kept: stays ? model.kept : model.stored,
 			opener: stays ? model.opener : PAGE_ITSELF,
 			form: isNewForm
 				? {
@@ -371,12 +377,12 @@ export const appOf = (
 		const own = navigation.ownPageAt(route, person);
 		return own ? [Router.page(own.view, { person })] : [];
 	};
-	const pagesAhead = (person: string) => (route: RouteValue) => {
+	const pagesAhead = (person: string, kept: Kept) => (route: RouteValue) => {
 		const [pages, id] = [pagesAt(route), recordIn(route)?.id];
 		const blank = { saved: [], landings: 0, person };
 		if (!pages) return [];
 		return id === undefined
-			? [Router.page(pages.ListAhead, { ...blank, route, available: null, ended: [] })]
+			? [Router.page(pages.ListAhead, { ...blank, route, kept, available: null, ended: [] })]
 			: [Router.page(pages.RecordPage, { ...blank, id, lists: [], covered: false, waiting: [] })];
 	};
 
@@ -404,7 +410,7 @@ export const appOf = (
 		}
 	}).make({
 		init: ($) => {
-			const { person, url, index, folded } = $.props;
+			const { person, url, index, folded, kept } = $.props;
 			const route = navigation.parse(url);
 			const model: AppModel = {
 				...navigation.start({ route, index }, person),
@@ -420,6 +426,8 @@ export const appOf = (
 				going: [],
 				ended: [],
 				folded,
+				kept,
+				stored: kept,
 				opener: PAGE_ITSELF,
 				landings: {},
 				leaving: '',
@@ -516,6 +524,12 @@ export const appOf = (
 					KeepFolded.make({ lists }).pipe(Command.asNoop)
 				);
 			},
+			Chose: ($, { key, choice }) =>
+				$.evolve({
+					kept: (kept) => keptAfter(kept, key, choice),
+					stored: (stored) => keptAfter(stored, key, choice)
+				}).run(Keep.make({ person: $.props.person, key, choice }).pipe(Command.asNoop)),
+			ReadKept: ($, { kept }) => $.evolve({ stored: () => kept }),
 			AllowedForm: ($) => $.set({ ...$.model, form: { ...$.model.form, held: true } }),
 			RefusedForm: ($) => $.run(replaceWith($.model.page)),
 			Saved: ($, { turn, change, stays }) => {
@@ -591,7 +605,7 @@ export const appOf = (
 				Router.prefetch(
 					routes,
 					Object.fromEntries([
-						...prefetched.map((tag) => [tag, pagesAhead(person)] as const),
+						...prefetched.map((tag) => [tag, pagesAhead(person, model.stored)] as const),
 						...boards.map(({ tag }) => [tag, boardAhead(person)] as const),
 						...ownPages.map(({ tag }) => [tag, ownPageAhead(person)] as const)
 					])
@@ -807,6 +821,7 @@ export const appOf = (
 								saved: model.saved,
 								landings,
 								folded: model.folded,
+								kept: model.kept,
 								listed,
 								waiting: model.asked.filter(({ open, tries, sends }) => open && tries > 0 && sends),
 								covered:
@@ -835,13 +850,16 @@ export const appOf = (
 			return ToastProvider(h, {
 				onEmit: { Dismissed: ({ id }) => AppMessage.ClosedMessage({ turn: Number(id) }) },
 				view: (toaster) =>
-					h.div.class('contents').children(
-						h.div.class('sr-only').attrs({ 'aria-live': 'polite', lang }).children(here),
-						shell(),
-						[...desks].map(([resource, desk]) => read.has(resource) && currentOf(resource, desk)),
-						Previews(h, { props: { person, saved: model.saved } }),
-						Toaster(h, toaster, (id) => AppMessage.PressedAgain({ turn: Number(id) }))
-					)
+					h.div
+						.class('contents')
+						.onMount(OtherTabs({ person }).pipe(Mount.map((kept) => AppMessage.ReadKept({ kept }))))
+						.children(
+							h.div.class('sr-only').attrs({ 'aria-live': 'polite', lang }).children(here),
+							shell(),
+							[...desks].map(([resource, desk]) => read.has(resource) && currentOf(resource, desk)),
+							Previews(h, { props: { person, saved: model.saved } }),
+							Toaster(h, toaster, (id) => AppMessage.PressedAgain({ turn: Number(id) }))
+						)
 			});
 		}
 	});

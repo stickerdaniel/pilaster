@@ -9,6 +9,8 @@ import { refusalIn } from '../resource/resource-queries.ts';
 export const HEADING = 'text-2xl font-bold outline-hidden';
 export const PAGE = 'flex flex-col gap-6 px-4 py-4 text-sm md:py-6 lg:px-6 xl:px-8 2xl:px-16';
 
+export const COLUMNS_POPUP = 'columns-popup';
+
 export const BLOCKED = { disabled: true, focusableWhenDisabled: true } as const;
 
 export const itemOf = ({

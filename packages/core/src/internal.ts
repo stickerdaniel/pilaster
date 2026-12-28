@@ -8,6 +8,7 @@ export {
 	hides,
 	listsFor,
 	mayHide,
+	mayShow,
 	seenBy,
 	staysClosed,
 	strictest,
@@ -51,6 +52,7 @@ export {
 	askedIn,
 	listingOf,
 	PAGE_SIZES,
+	USUAL_SIZE,
 	type Address,
 	type AddressFields,
 	type PartOf

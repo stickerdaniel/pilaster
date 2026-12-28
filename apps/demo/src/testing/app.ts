@@ -10,7 +10,7 @@ import * as KeyValueStore from 'effect/persistence/KeyValueStore';
 import type * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as TestClock from 'effect/testing/TestClock';
 import { Query, Router, type Component, type Route } from 'effect/ui';
-import { HtmlLocator, HtmlPlay } from 'effect/ui/html/testing';
+import { HtmlLocator, HtmlPlay, TestMediaQueries } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
 import { SessionGate, sessionNow, Sessions, SignIn, type SignInTexts } from '#repo/ui/internal';
 import { SessionEnded, tokenOf } from '../acting.ts';
@@ -88,6 +88,7 @@ export const visit = Effect.fn(function* (
 		};
 		readonly signIn?: Component.Mountable<typeof SignIn.props.Type, never, Sessions>;
 		readonly texts?: Partial<SignInTexts>;
+		readonly measured?: boolean;
 	} = {}
 ) {
 	const history = Router.memoryHistory(options.url ?? '/bookings');
@@ -161,7 +162,11 @@ export const visit = Effect.fn(function* (
 					)
 				)
 			)
-			.pipe(Layer.provideMerge(TestHost.layer()), Layer.provideMerge(TestClock.layer()))
+			.pipe(
+				Layer.provideMerge(options.measured ? TestMediaQueries.layer : Layer.empty),
+				Layer.provideMerge(TestHost.layer()),
+				Layer.provideMerge(TestClock.layer())
+			)
 	);
 	const inApp = Effect.provideContext(context);
 	const router = Context.get(context, Router.Router);

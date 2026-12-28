@@ -12,6 +12,7 @@ export const PageSize = Schema.Literals([5, 25, 50, 100]);
 export type PageSize = typeof PageSize.Type;
 
 export const PAGE_SIZES = [25, 50, 100] as const satisfies readonly PageSize[];
+export const USUAL_SIZE = PAGE_SIZES[0];
 
 type FilterOf<R extends AnyResource> = R['filters'][number];
 type FilterableOf<R extends AnyResource> = FilterOf<R> | ReferenceOf<R['schema']>;
@@ -62,7 +63,7 @@ export type AddressFields<R extends AnyResource> = {
 	readonly search: Schema.withDecodingDefaultKey<Schema.String>;
 	readonly sort: Defaulted<Order<R>>;
 	readonly page: Schema.withDecodingDefaultKey<Schema.Int>;
-	readonly page_size: Defaulted<PageSize>;
+	readonly page_size: Defaulted<PageSize> | Schema.optional<Schema.Literals<readonly PageSize[]>>;
 	readonly cursor: Schema.optional<Schema.String>;
 } & {
 	readonly [Filter in FilterableOf<R>]: Schema.optional<
@@ -74,7 +75,7 @@ export type Address<R extends AnyResource> = {
 	readonly search: string;
 	readonly sort: Order<R>;
 	readonly page: number;
-	readonly page_size: PageSize;
+	readonly page_size?: PageSize | undefined;
 	readonly cursor?: string | undefined;
 } & AskedFilters<R>;
 
@@ -105,7 +106,7 @@ const inAddress = (value: Schema.Constraint) =>
 
 export const addressFields = <R extends AnyResource>(
 	resource: R,
-	sizes: readonly PageSize[] = PAGE_SIZES
+	sizes?: readonly PageSize[]
 ): AddressFields<R> => {
 	const { search, sorts } = resource;
 	const orders = sorts.flatMap((field) => [`${field}.asc`, `${field}.desc`]);
@@ -119,7 +120,9 @@ export const addressFields = <R extends AnyResource>(
 		),
 		sort: defaulted(Schema.Literals(orders), orders[0] ?? ''),
 		page: defaulted(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)), 1),
-		page_size: defaulted(Schema.Literals(sizes), sizes[0] ?? 25),
+		page_size: sizes
+			? defaulted(Schema.Literals(sizes), sizes[0] ?? USUAL_SIZE)
+			: Schema.optional(Schema.Literals(PAGE_SIZES)),
 		cursor: Schema.optional(Schema.String)
 	} as unknown as AddressFields<R>;
 };
@@ -160,6 +163,6 @@ export const listingOf = <R extends AnyResource>(resource: R, address: Address<R
 			by: (known ?? sorts[0]) as SortOf<R>,
 			descending: known !== undefined && order === 'desc'
 		},
-		take: address.page_size
+		take: address.page_size ?? USUAL_SIZE
 	};
 };
