@@ -10,11 +10,18 @@ export type Searched = Pick<ManyAction, 'listed' | 'log'>;
 export const searchOf = <Session extends Right, Person extends Actor>({
 	session
 }: Setup<Session, Person>) =>
-	StrictQuery('PilasterSearch', {
-		middleware: [session] as readonly [Session],
-		input: { term: Schema.String, only: Schema.NullOr(Schema.String) },
-		success: SearchAnswer
-	});
+	StrictQuery(
+		'PilasterSearch',
+		{
+			middleware: [session] as readonly [Session],
+			input: { term: Schema.String, only: Schema.NullOr(Schema.String) },
+			success: SearchAnswer
+		},
+		{
+			description:
+				'Up to three records of each resource that match a text of two letters or more, and the number of all that match. Send null as only for every resource. Send a name from unanswered as only to ask this one again.'
+		}
+	);
 
 type Query<Session extends Right> = ReturnType<typeof searchOf<Session, Actor>>;
 export interface SearchQuery<Session extends Right> extends Query<Session> {

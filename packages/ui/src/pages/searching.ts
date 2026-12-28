@@ -1,7 +1,7 @@
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Option from 'effect/Option';
 import type { Component, Query } from 'effect/ui';
-import { ReadSearch } from '../resource/panel-queries.ts';
+import { ReadSearch } from '../resource/search-queries.ts';
 import { beginsWith } from '../resource/own-search.ts';
 import type { Entry } from './kit.ts';
 import { routeTo, type AnyRoutes } from './routes.ts';
