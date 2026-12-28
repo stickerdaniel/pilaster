@@ -67,7 +67,8 @@ class MarketApi extends Domain.Api('MarketApi', { model: Market }) {}
 
 const openMarket = Effect.fn(function* (store: Layer.Layer<RecordStore> = RecordStore.layerMemory) {
 	const context = yield* Layer.build(
-		Market.layer(resources.layer).pipe(
+		resources.guards.pipe(
+			Layer.provideMerge(Market.layer(resources.layer)),
 			Layer.provide(Domain.InMemory),
 			Layer.provideMerge(Layer.merge(store, guardsLive))
 		)
