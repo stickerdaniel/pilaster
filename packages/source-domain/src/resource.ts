@@ -2,12 +2,10 @@ import type * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import {
-	fieldOf,
 	inputNamesOf,
 	nounOf,
 	refuse,
 	Resource,
-	When,
 	type AnyAction,
 	type AnyResource,
 	type Counted,
@@ -30,7 +28,7 @@ import {
 import { actionsFor, withTexts, type Written } from './actions.ts';
 import type { Setup } from './aggregate.ts';
 import { unfitMistake } from './fit.ts';
-import { kindOf, type Actor } from './flat.ts';
+import type { Actor } from './flat.ts';
 import {
 	list,
 	offersOf,
@@ -74,10 +72,6 @@ export type ActionsIn<O, A extends readonly AnyAction[], M extends OnMany = neve
 export type FiltersIn<O extends From, F extends string> = O extends Written
 	? F | ('archived' & FieldOf<O['schema']>)
 	: F;
-export type TimesIn<S extends RecordSchema, F extends keyof S['Type']> = {
-	readonly [Field in F as number extends S['Type'][Field] ? Field : never]: typeof When;
-};
-
 export interface Options<
 	O extends From,
 	R extends Right | RightPair,
@@ -120,20 +114,6 @@ const shownFields = ({ fields }: RecordSchema) => {
 	);
 	return { list: own, detail: [...own, 'id'] };
 };
-
-const timesIn = (resourceName: string, { fields }: RecordSchema, filters: readonly string[]) =>
-	Object.fromEntries(
-		filters.flatMap((field) => {
-			const schema = fields[field];
-			if (!schema || kindOf(schema) !== 'number') return [];
-			const { kind, title } = fieldOf(field, schema);
-			if (kind !== 'dateTime')
-				refuse(
-					`The filter ${field} of ${resourceName} is a number. A filter takes a choice, yes or no, or a time: a number with the annotation admin: { kind: 'dateTime' }.`
-				);
-			return [[field, When.annotate({ title, admin: { kind: 'when' } })]];
-		})
-	);
 
 const checkUnfit = ({ checks, sighted }: Origin, actions: readonly AnyAction[]) => {
 	if (checks.filters.length === 0) return;
@@ -197,8 +177,7 @@ export const resourceWith =
 				ActionsIn<O, A, M>,
 				Asker,
 				L,
-				D,
-				TimesIn<S, F>
+				D
 			>,
 			keyof AnyResource
 		>;
@@ -219,7 +198,6 @@ export const resourceWith =
 		for (const action of [update, ...own.filter(({ on }) => on)])
 			if (action) checkWhole(action.command, schema);
 		const filters = [...new Set([...(options.filters ?? []), ...(made ? ['archived'] : [])])];
-		const filterAs = timesIn(resourceName, schema, filters);
 		const name = origin.aggregate.aggregateName as NameIn<O>;
 		const rights = ('list' in right ? right : { list: right, record: right }) as unknown as Extract<
 			RightsOf<R>,
@@ -251,7 +229,6 @@ export const resourceWith =
 			rights,
 			{
 				listed,
-				filterAs,
 				views,
 				actions: all,
 				references: () => referencesOf(listed).map(({ target }) => target.rows),
@@ -267,7 +244,6 @@ export const resourceWith =
 			schema,
 			reads,
 			filters,
-			filterAs,
 			list: options.list ?? shown?.list,
 			detail: options.detail ?? shown?.detail,
 			create,
@@ -288,8 +264,7 @@ export const resourceWith =
 			ActionsIn<O, A, M>,
 			Asker,
 			L,
-			D,
-			TimesIn<S, F>
+			D
 		>;
 
 		const mapping = {
@@ -317,9 +292,7 @@ export const resourceWith =
 
 		const many = all
 			.filter((action) => action.many)
-			.map((action) =>
-				startOf({ listed, log: views.Log as never }, action, filteredBy(listed, filterAs))
-			);
+			.map((action) => startOf({ listed, log: views.Log as never }, action, filteredBy(listed)));
 
 		return Object.assign(resource, {
 			from,

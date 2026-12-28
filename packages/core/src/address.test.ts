@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import * as Admin from './internal.ts';
 import { readAddress, writeAddress } from './testing/address.ts';
 import { Asking, Item, Items, Loans, MayEnter, reads } from './testing/loans.ts';
@@ -15,7 +15,7 @@ test.each<[string, Partial<Admin.Address<typeof Loans>>, string]>([
 	['search', { search: 'saw & drill +1' }, 'search=saw+%26+drill+%2B1'],
 	['a choice', { state: ['returned'] }, 'state=returned'],
 	['two choices', { state: ['open', 'returned'] }, 'state=open&state=returned'],
-	['a number', { copies: [0] }, 'copies=0'],
+	['a number', { copies: [{ from: 0, to: 0 }] }, 'copies=0..0'],
 	['yes or no', { urgent: [false] }, 'urgent=false'],
 	['a reference', { itemId: ['saw 1'] }, 'itemId=saw+1'],
 	['two references', { itemId: ['saw 1', 'drill'] }, 'itemId=saw+1&itemId=drill'],
@@ -80,6 +80,128 @@ test.each(['size=null', 'size=small&size=tiny', 'left=', 'left=last+7+days&left=
 		expect(readAddress(Placed, query)).toEqual(readAddress(Placed, ''));
 	}
 );
+
+const Offers = Admin.Resource('Items', {
+	schema: Schema.Struct({
+		...Item.fields,
+		price: Schema.NullOr(Schema.Number),
+		copies: Schema.Int,
+		createdAt: Schema.NullOr(Schema.Int.annotate({ admin: { kind: 'dateTime' } })),
+		due: Schema.NullOr(Schema.String.annotate({ admin: { kind: 'date' } })),
+		note: Schema.String,
+		code: Schema.String.check(Schema.isNonEmpty())
+	}),
+	right: MayEnter,
+	reads: { ...reads, tally: { ...reads.total, queryName: 'OfferTally' } },
+	title: 'name',
+	filters: ['price', 'copies', 'createdAt', 'due', 'note', 'code']
+});
+
+test.each<[string, Partial<Admin.Address<typeof Offers>>]>([
+	['price=100..120', { price: [{ from: 100, to: 120 }] }],
+	['price=100..', { price: [{ from: 100 }] }],
+	['price=..120', { price: [{ to: 120 }] }],
+	['price=-12.5..-0.25', { price: [{ from: -12.5, to: -0.25 }] }],
+	['price=', { price: [null] }],
+	['price=..5&price=90..&price=', { price: [{ to: 5 }, { from: 90 }, null] }],
+	['createdAt=2026-12-01..2026-12-24', { createdAt: [{ from: '2026-12-01', to: '2026-12-24' }] }],
+	['createdAt=last+7+days&createdAt=', { createdAt: ['last 7 days', null] }],
+	['due=2026-12-01..', { due: [{ from: '2026-12-01' }] }],
+	['note=50+%25+off', { note: [{ contains: '50 % off' }] }],
+	['note=1..2', { note: [{ contains: '1..2' }] }],
+	['note=', { note: [null] }]
+])('%s asks for a span, a text or "no value", also after a reload', (query, part) => {
+	const address = { ...readAddress(Offers, ''), ...part };
+	expect(readAddress(Offers, query)).toEqual(address);
+	expect(writeAddress(Offers, address)).toBe(query);
+});
+
+test.each([
+	'price=..',
+	'price=120..100',
+	'price=cheap..',
+	'price=5',
+	'price=1..2..3',
+	'price=+..5',
+	'price=Infinity..',
+	'copies=',
+	'createdAt=2026-02-30..',
+	'createdAt=2026-12-24..2026-12-01',
+	'createdAt=2026-12..',
+	'createdAt=1..2',
+	'createdAt=2026-12-24',
+	'due=last+7+days',
+	'note=+',
+	'code='
+])('%s narrows nothing', (query) => {
+	expect(readAddress(Offers, query)).toEqual(readAddress(Offers, ''));
+});
+
+describe('in Berlin', () => {
+	afterEach(() => vi.unstubAllEnvs());
+
+	test.each([
+		['2026-03-29', '2026-03-28T23:00:00Z', 23],
+		['2026-10-25', '2026-10-24T22:00:00Z', 25],
+		['2026-12-24', '2026-12-23T23:00:00Z', 24]
+	])('%s starts at %s and has %i hours', (day, start, hours) => {
+		vi.stubEnv('TZ', 'Europe/Berlin');
+		const address = readAddress(Offers, `createdAt=${day}..${day}&due=${day}..${day}`);
+		const from = Date.parse(start);
+		expect(Admin.listingOf(Offers, address).filters).toEqual({
+			createdAt: [{ from, to: from + hours * 3_600_000 - 1 }],
+			due: [{ from: day, to: day }]
+		});
+	});
+
+	test('a metric counts the days of its span, and its link keeps them', () => {
+		vi.stubEnv('TZ', 'Europe/Berlin');
+		const days = { from: '2026-12-01', to: '2026-12-24' };
+		const Christmas = Admin.Metric('Christmas', {
+			of: Offers,
+			filters: { price: [{ from: 100 }], due: [days], note: [{ contains: 'off' }] },
+			period: 'createdAt'
+		});
+		const Old = Admin.Metric('Old', { of: Offers, filters: { createdAt: [days, null] } });
+		expect(Admin.countedBy(Christmas, 'last 7 days')).toEqual({
+			search: '',
+			filters: { ...Christmas.filters, createdAt: ['last 7 days'] },
+			by: null
+		});
+		expect(Admin.countedBy(Old, 'last 7 days').filters).toEqual({
+			createdAt: [
+				{ from: Date.parse('2026-11-30T23:00:00Z'), to: Date.parse('2026-12-24T23:00:00Z') - 1 },
+				null
+			]
+		});
+		expect(Admin.askedBy(Old, 'last 7 days')).toEqual({ createdAt: [days, null] });
+	});
+});
+
+test('a metric with a value that its filter lacks, or with a number as its period, stops the start', () => {
+	const metric = (options: object) => () =>
+		Admin.Metric('Late', { of: Offers, ...options } as { of: typeof Offers });
+	expect(metric({ filters: { price: [{ from: 9, to: 1 }] } })).toThrow(
+		'Late has filters: { price: [{"from":9,"to":1}] }, and the filter price of Items takes other values.'
+	);
+	expect(metric({ filters: { createdAt: [{ from: 5 }] } })).toThrow(
+		'the filter createdAt of Items'
+	);
+	expect(metric({ filters: { due: ['last 7 days'] } })).toThrow('the filter due of Items');
+	expect(metric({ filters: { copies: [null] } })).toThrow('the filter copies of Items');
+	expect(metric({ period: 'price' })).toThrow(
+		"Late has the period price, and this field is a number and no time. Annotate it with admin: { kind: 'dateTime' }"
+	);
+	expect(metric({ period: 'createdAt' })).not.toThrow();
+});
+
+test('a span or a text that an address repeats is asked for once', () => {
+	const address = readAddress(Offers, 'price=1..2&note=a&price=1..2&note=a&price=1..');
+	expect(Admin.listingOf(Offers, address).filters).toEqual({
+		price: [{ from: 1, to: 2 }, { from: 1 }],
+		note: [{ contains: 'a' }]
+	});
+});
 
 test('a value that an address repeats is asked for once', () => {
 	const address = readAddress(Loans, 'state=open&state=returned&state=open');

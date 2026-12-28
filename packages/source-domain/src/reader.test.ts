@@ -156,7 +156,7 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 					count: 2,
 					parts: [{ value: 'open', label: 'Wall', count: 2 }]
 				});
-				const ofHartwell = { ...byName, filters: { supplier: ['Hartwell'] } };
+				const ofHartwell = { ...byName, filters: { supplier: [{ contains: 'Hartwell' }] } };
 				const byPrice = { ...byName, sort: { by: 'price', descending: true } } as const;
 				for (const [field, call] of [
 					['supplier', guest.ToolPage({ ...ofHartwell, after: null })],
@@ -325,7 +325,7 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 				expect(yield* found({ search: 'wall', id: 'laser' })).toEqual(['saw']);
 				expect(yield* found({ filters: { archived: [true] } })).toEqual(['axe']);
 				for (const [filters, field] of [
-					[{ supplier: ['Hartwell'] }, 'supplier'],
+					[{ supplier: [{ contains: 'Hartwell' }] }, 'supplier'],
 					[{ OR: [{ supplier: 'Hartwell' }] }, 'OR'],
 					[{ nowhere: [1] }, 'nowhere']
 				] as const)
@@ -371,7 +371,7 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 					expect(last.entries.map(({ record }) => record.id)).toEqual(pages.at(-1));
 					return { ids: pages.flat(), count, parts: tally.parts.map((part) => part.count) };
 				});
-				expect(yield* answers({ code: ['heron', 'finch'] })).toEqual({
+				expect(yield* answers({ code: [{ contains: 'heron' }, { contains: 'finch' }] })).toEqual({
 					ids: ['P-7', 'P-6', 'P-3', 'P-2', 'P-4', 'P-1'],
 					count: 6,
 					parts: [3, 3]
@@ -387,7 +387,11 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 					parts: [3, 2]
 				});
 				expect(
-					yield* answers({ brandId: ['fair', null], stage: ['final'], code: ['heron', 'finch'] })
+					yield* answers({
+						brandId: ['fair', null],
+						stage: ['final'],
+						code: [{ contains: 'heron' }, { contains: 'finch' }]
+					})
 				).toEqual({ ids: ['P-7', 'P-2'], count: 2, parts: [2] });
 				expect(yield* answers({ brandId: [] })).toEqual({ ids: [], count: 0, parts: [] });
 			})

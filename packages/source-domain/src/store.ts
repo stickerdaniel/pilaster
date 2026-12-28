@@ -5,7 +5,14 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Record from 'effect/Record';
 import * as Schedule from 'effect/Schedule';
-import { refuse, shownIn, spread, textsOf, type RecordSchema } from '#repo/core/internal';
+import {
+	refuse,
+	shownIn,
+	spread,
+	textsOf,
+	type Contains,
+	type RecordSchema
+} from '#repo/core/internal';
 import { kindOf } from './flat.ts';
 import { cellOf, pagesIn, type Cell, type CursorRefused } from './paging.ts';
 import type { RunRows } from './run-rows.ts';
@@ -25,6 +32,7 @@ export interface Selection<Row> {
 		readonly fields: readonly string[];
 		readonly refers: { readonly [field in string]: readonly string[] };
 	};
+	readonly contains?: { readonly [field in string]?: ReadonlyArray<Contains | null> };
 }
 
 export interface Order {
@@ -99,6 +107,13 @@ export const searchedIn = (fields: Fields, row: AnyRow, field: string) =>
 		(Array.isArray(value) ? value.join('\n') : String(value ?? '')).toLowerCase()
 	);
 
+export const termIn = (text: string) => text.trim().toLowerCase();
+
+export const termsIn = ({ contains = {} }: Pick<Selection<never>, 'contains'>) =>
+	Object.entries(contains).flatMap(([field, values]) =>
+		values ? [{ field, terms: values.map((value) => value && termIn(value.contains)) }] : []
+	);
+
 const wordsIn = (row: AnyRow, field: string) => {
 	const held: unknown = cellOf(row, field);
 	return Array.isArray(held) ? held.map(String) : [];
@@ -115,6 +130,14 @@ const isFound = (
 	Object.entries(refers).some(([field, ids]) =>
 		[cellOf(row, field)].flat().some((held) => ids.includes(String(held)))
 	);
+
+const holdsTerms = (fields: Fields, row: AnyRow, selection: Pick<Selection<never>, 'contains'>) =>
+	termsIn(selection).every(({ field, terms }) => {
+		const texts = Object.values(searchedIn(fields, row, field));
+		return terms.some((term) =>
+			term === null ? texts.every((text) => text === '') : texts.some((text) => text.includes(term))
+		);
+	});
 
 export const kindIn = (fields: Fields, field: string) => {
 	const schema = fields[field];
@@ -134,9 +157,14 @@ const bySize = (a: Group, b: Group) => {
 
 const memoryTable = <Row extends AnyRow>({ fields }: RecordSchema): Table<Row> => {
 	const kept = new Map<string, { row: Row | null; readonly seen: Map<string, number> }>();
-	const rowsIn = ({ where, search }: Selection<Row>) =>
+	const rowsIn = ({ where, search, contains }: Selection<Row>) =>
 		[...kept.values()].flatMap(({ row }) =>
-			row && matches(where, row) && (!search || isFound(fields, row, search)) ? [row] : []
+			row &&
+			matches(where, row) &&
+			(!search || isFound(fields, row, search)) &&
+			holdsTerms(fields, row, { contains })
+				? [row]
+				: []
 		);
 	const pages = (selection: Selection<Row>, { by, descending }: Order) =>
 		pagesIn(

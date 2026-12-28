@@ -65,7 +65,8 @@ const Product = Schema.Struct({
 	campaign: Schema.String,
 	locked: Schema.Boolean,
 	secret: Schema.Boolean,
-	label: Schema.String
+	label: Schema.String,
+	price: Schema.Number
 });
 type Product = typeof Product.Type;
 
@@ -150,7 +151,7 @@ class Products extends Records.Resource('Products', {
 	right: { list: MayList, record: MayOpen },
 	title: 'name',
 	search: ['name'],
-	filters: ['state', 'locked', 'secret'],
+	filters: ['state', 'locked', 'secret', 'price', 'label'],
 	sorts: ['name'],
 	actions: [Sell, Label],
 	onMany: ['Archive']
@@ -398,6 +399,7 @@ export const openMarket = Effect.fn(function* ({
 					locked: false,
 					secret: false,
 					label: 'new',
+					price: 1,
 					...product,
 					revision: 1,
 					archived: false

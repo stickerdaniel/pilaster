@@ -99,7 +99,7 @@ const matching = Effect.fn(function* (
 	const term = search.trim().toLowerCase();
 	const now = (yield* Clock.currentTimeMillis) - ago;
 	const where = {
-		AND: [inSightOf(asker), oneOf({ status, roomId, personId, teamId })],
+		AND: [inSightOf(asker), oneOf({ status, roomId, personId, teamId }).where],
 		...(time && { OR: time.map((when) => ({ end: rangeOf(when, now) })) })
 	};
 	if (term === '') return { where };

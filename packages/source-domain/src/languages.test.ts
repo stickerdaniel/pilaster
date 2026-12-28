@@ -125,7 +125,7 @@ test('a text in several languages is a filter, and nobody can split a count by i
 		Effect.gen(function* () {
 			const { ada } = yield* signs();
 			const { commits: atLeast } = yield* ada.client.CreateSign(saw);
-			const counted = { search: '', filters: { title: [saw.title] } };
+			const counted = { search: '', filters: { title: [{ contains: ' SÄGE' }] } } as const;
 			const tally = (by: null) => ada.client.SignTally({ ...counted, by }, { atLeast });
 			expect(yield* tally(null)).toMatchObject({ count: 1 });
 			expect(String(yield* Effect.flip(Effect.sandbox(tally('title' as never))))).toContain(

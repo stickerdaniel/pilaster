@@ -1,5 +1,6 @@
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
+import type { Span } from './filter.ts';
 
 const DAY = 86_400_000;
 const DAYS = {
@@ -16,10 +17,15 @@ export const When = Schema.Literals(['upcoming', 'past', ...Period.literals]);
 export type When = typeof When.Type;
 
 export const isPeriod = Schema.is(Period);
+export const isWhen = Schema.is(When);
 
 export const lengthOf = (period: Period) => DAYS[period] * DAY;
 
-export const rangeOf = (when: When, now: number) => {
+export const rangeOf = (when: When | Span<number>, now: number) => {
+	if (typeof when === 'object') {
+		const { from, to } = when;
+		return { ...(from !== undefined && { gte: from }), ...(to !== undefined && { lte: to }) };
+	}
 	if (isPeriod(when)) return { gt: now - lengthOf(when), lte: now };
 	return when === 'past' ? { lte: now } : { gt: now };
 };

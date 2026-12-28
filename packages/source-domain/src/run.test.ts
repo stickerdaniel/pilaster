@@ -577,6 +577,36 @@ test('a run on everything that matches takes a filter with two values', () =>
 		})
 	));
 
+test('a run on a span and a text changes the records that it found, and no other', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, stock, ended, directory } = yield* openMarket({ pace: { inATurn: 1 } });
+			yield* stock([
+				{ id: at(1), price: 100, label: '50 % off' },
+				{ id: at(2), price: 119.5, label: 'Now 50 % OFF' },
+				{ id: at(3), price: 120.5, label: '50 % off' },
+				{ id: at(4), price: 110, label: '50 off' },
+				{ id: at(5), price: 110, label: '' }
+			]);
+			const { answers } = directory;
+			const raise = ada.UpdateProduct({ id: at(2), revision: 1, changes: { price: 500 } });
+			let isRaised = false;
+			directory.answers = (id) => {
+				if (isRaised || rule.asked.length === 0) return answers(id);
+				isRaised = true;
+				return Effect.andThen(raise, answers(id));
+			};
+			const filters = { price: [{ from: 100, to: 120 }], label: [{ contains: '50 % off' }] };
+			yield* ada.PutOnSaleOnMany(chosenBy('spring', { search: '', filters }));
+			expect(yield* ended('spring')).toMatchObject({ done: 2, leftOut: [] });
+			expect(rule.asked).toEqual([at(1), at(2)]);
+			expect((yield* ada.ProductDetails({ id: at(2) }))?.record).toMatchObject({
+				price: 500,
+				state: 'onSale'
+			});
+		})
+	));
+
 test('a filter over a closed field starts no run, and it ends one whose person lost the field', () =>
 	run(
 		Effect.gen(function* () {

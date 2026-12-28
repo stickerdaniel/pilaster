@@ -366,6 +366,8 @@ const adminIn = (schemas: readonly Schema.Constraint[]): Admin =>
 const withTexts = (schemas: readonly Schema.Constraint[]) =>
 	schemas.flatMap((schema) => [schema, ...textsOf(schema).map(({ schema }) => schema)]);
 
+export const kindSetFor = (schema: Schema.Constraint) => adminOf(schema).kind;
+
 export const relationOf = (...schemas: readonly Schema.Constraint[]) => adminIn(schemas).relation;
 
 export const outlineOf = (id: string, ...schemas: readonly Schema.Constraint[]): FieldOutline => {

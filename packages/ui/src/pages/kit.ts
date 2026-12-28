@@ -268,7 +268,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		update,
 		queries,
 		field,
-		filter: (id: string) => bound.filters(resource)[id] ?? field(id),
+		filter: (id: string) => bound.filters(resource)[id],
 		inputs,
 		preload: async (action: AnyAction) => {
 			await Promise.all(Object.values(inputs(action)).map(({ preload }) => preload?.()));

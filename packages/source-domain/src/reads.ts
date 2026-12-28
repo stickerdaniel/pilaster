@@ -6,7 +6,6 @@ import {
 	AvailableIn,
 	filterableIn,
 	filterOf,
-	filterValueOf,
 	HistoryEntry,
 	PageSize,
 	Tally,
@@ -87,28 +86,17 @@ const rowOf = ({ sighted: { schema } }: Origin, actions: readonly AnyAction[]) =
 	available: AvailableIn(actions.filter(({ on }) => on))
 });
 
-const filtersOf = (
-	schema: RecordSchema,
-	filterAs: AnyResource['filterAs'],
-	filters: readonly string[]
-) => {
-	const asked = filters.map((field) => [
-		field,
-		filterOf(filterValueOf({ schema, filterAs }, field))
-	]);
+const filtersOf = ({ fields }: RecordSchema, filters: readonly string[]) => {
+	const asked = filters.map((field) => [field, filterOf(fields[field] ?? Schema.Never)]);
 	return onlyThese(Object.fromEntries(asked) as Schema.Struct.Fields);
 };
 
-export const filteredBy = <R extends AnyResource>(
-	{ origin, shape }: Listed,
-	filterAs: AnyResource['filterAs']
-) => {
+export const filteredBy = <R extends AnyResource>({ origin, shape }: Listed) => {
 	const { schema } = origin.sighted;
 	return {
 		search: Schema.String,
 		filters: filtersOf(
 			schema,
-			filterAs,
 			filterableIn({ schema, filters: shape.filters })
 		) as unknown as Schema.Codec<Filtered<R>['filters']>
 	};
@@ -125,14 +113,12 @@ export const queriesOf = <
 	rights: Rights,
 	{
 		listed,
-		filterAs,
 		views,
 		actions,
 		references,
 		offers
 	}: {
 		readonly listed: Listed;
-		readonly filterAs: AnyResource['filterAs'];
 		readonly views: { readonly Log: Domain.View.Any; readonly Rows: Domain.Projection.Any };
 		readonly actions: readonly AnyAction[];
 		readonly references: () => readonly Domain.Projection.Any[];
@@ -145,9 +131,10 @@ export const queriesOf = <
 	const asked = filterableIn({ schema, filters: shape.filters });
 	const plain = asked.filter((field) => {
 		const held = schema.fields[field];
-		return held && kindOf(held) && !filterAs[field];
+		const kind = held && kindOf(held);
+		return kind && kind !== 'number';
 	});
-	const filters = filteredBy<R>(listed, filterAs);
+	const filters = filteredBy<R>(listed);
 	const sorted = {
 		...filters,
 		sort: Schema.Struct({

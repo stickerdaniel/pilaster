@@ -4,8 +4,8 @@ import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import {
 	actionsOf,
+	chosenFrom,
 	fieldOf,
-	filterSchemaOf,
 	inLanguage,
 	inputOutlinesOf,
 	inputsOf,
@@ -364,7 +364,10 @@ const outlinesOf = (resource: AnyResource) => {
 };
 
 const filtersIn = (resource: AnyResource) =>
-	resource.filters.map((id) => [id, filterSchemaOf(resource, id)] as const);
+	resource.filters.flatMap((id) => {
+		const chosen = chosenFrom(resource, id);
+		return chosen ? [[id, chosen] as const] : [];
+	});
 
 export const bindFields = <P extends AnyPanel, T extends FieldTypes>(
 	panel: P,
