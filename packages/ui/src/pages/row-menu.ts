@@ -62,8 +62,8 @@ export const rowMenuOf = (kit: Kit) => {
 								},
 								onEmit: { Opened: () => undefined, Picked: () => undefined }
 							})
-						: Button(h, { variant: 'ghost', size: 'icon-sm' })
-								.attrs({ 'aria-label': label, disabled: '' })
+						: Button(h, { variant: 'ghost', size: 'icon-sm', props: { disabled: true } })
+								.attr('aria-label', label)
 								.children(Icon(h, EllipsisVerticalIcon))
 			});
 		const { record, withheld, locked, labels, available } = row;
