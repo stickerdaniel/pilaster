@@ -239,6 +239,7 @@ export interface FixtureSet {
 	readonly rooms: readonly Room[];
 	readonly repairs: readonly Repair[];
 	readonly parts: readonly Part[];
+	readonly formerParts: readonly Part[];
 	readonly locations: readonly Location[];
 	readonly teams: readonly Team[];
 	readonly persons: readonly Person[];
@@ -334,12 +335,9 @@ const parts: readonly Part[] = PARTS.map(([name, price, madeIn], index) => {
 	};
 });
 
-export const formerPart = (part: Part): Part => ({
-	...part,
-	sizes: part.name === SIZED_PART ? [SMALL, MEDIUM, LARGE] : part.sizes,
-	revision: 1,
-	archived: false
-});
+const formerParts = parts
+	.filter(({ sizes }) => sizes.length > 0)
+	.map((part): Part => ({ ...part, sizes: [SMALL, MEDIUM, LARGE], revision: 1 }));
 
 const REPAIR_PARTS = [
 	['Hinge', 'Wood screws'],
@@ -529,6 +527,7 @@ export const generateFixtures = Effect.fn(function* (reference: number, bookingC
 		rooms,
 		repairs,
 		parts,
+		formerParts,
 		locations,
 		teams,
 		persons,

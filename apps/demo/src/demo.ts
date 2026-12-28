@@ -29,7 +29,7 @@ import {
 } from './booking.ts';
 import { CalendarLinks, RoomLink } from './calendar-link.ts';
 import { PersonAdded, PersonRecord, TeamAdded, TeamRecord, type Person } from './directory.ts';
-import { formerPart, type FixtureSet } from './fixtures.ts';
+import type { FixtureSet } from './fixtures.ts';
 import { LocationRecord, Locations } from './locations/Locations.ts';
 import { PartRecord } from './parts/part.ts';
 import { Parts } from './parts/Parts.ts';
@@ -203,7 +203,11 @@ export const load = (set: FixtureSet, until = Infinity) =>
 			set.parts,
 			(record) => {
 				const by = founder;
-				const created = new PartRecord.Created({ record: formerPart(record), by });
+				const former = set.formerParts.find(({ id }) => id === record.id) ?? record;
+				const created = new PartRecord.Created({
+					record: { ...former, revision: 1, archived: false },
+					by
+				});
 				const next = record.archived ? PartRecord.Archived : PartRecord.Updated;
 				const later = record.revision > 1 ? [new next({ record, by })] : [];
 				return parts.import(record.id, [created, ...later], once);
