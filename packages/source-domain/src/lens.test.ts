@@ -369,6 +369,19 @@ test('a lens without an order that everybody may see stops the start, and one wi
 	expect(startWith(sorts, [Named, ByFee])).not.toThrow();
 });
 
+test('a lens in the order of an address stops the start', () => {
+	const Yard = Records.Aggregate('Yard', {
+		schema: Schema.Struct({ id: Schema.String, name: Schema.String, address: Admin.Address() }),
+		right: MayBorrow
+	});
+	const Near = Records.Lens('Near', { from: Yard, where, sort: { by: 'address' } });
+	expect(() =>
+		Records.Resource('Yards', { from: Yard, right: MayBorrow, title: 'name', lenses: [Near] })
+	).toThrow(
+		'Near names or sorts its records by address, and this field holds several texts. Use another field for the title and the sorts'
+	);
+});
+
 test('a lens that fits no list stops the start and says what to do', () => {
 	const start = (...some: readonly SomeLens[]) => startWith(['item'], some);
 	expect(start(Records.Lens('Lost', { from: MemberRecord, where }))).toThrow(
