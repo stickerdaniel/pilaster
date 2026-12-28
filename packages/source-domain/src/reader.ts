@@ -16,6 +16,7 @@ import {
 	lengthOf,
 	mayHide,
 	mayRead,
+	mayUse,
 	narrowingIn,
 	ownerOf,
 	partsIn,
@@ -26,7 +27,8 @@ import {
 	type AnyResource,
 	type Contains,
 	type Counted,
-	type ForEach
+	type ForEach,
+	type Viewer
 } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
 import { changesWith } from './history-changes.ts';
@@ -475,10 +477,6 @@ export const readerOf = <N extends string>(
 		});
 
 		const count = Effect.fn(function* (asker: Person, filtered: Filtered) {
-			const unread = isOpen(listed, asker)
-				? undefined
-				: hiddenIn(resource, asker, filtered, () => true);
-			if (unread !== undefined) return yield* new FieldUnseen({ field: unread });
 			return yield* own.count(yield* select(asker, filtered));
 		});
 
@@ -615,12 +613,19 @@ export const readerOf = <N extends string>(
 			};
 		});
 
-		const mayChoose = (asker: Person, field: string, target: Listed) => {
-			const holdsIt = holds(asker as never);
+		const mayFilterBy = (field: string, viewer: Viewer) =>
+			viewer.holds(resource.right.list) &&
+			(resource.filters.includes(field) ||
+				resource.lenses.some(
+					(lens) => lens.filters.includes(field) && mayUse(resource, lens, viewer)
+				));
+
+		const mayChoose = (viewer: Viewer, field: string, target: Listed) => {
+			const { holds: holdsIt } = viewer;
 			const { fields } = sighted.schema;
 			return (
 				holdsIt(target.resource().right.list) ||
-				(holdsIt(resource.right.list) && resource.filters.includes(field)) ||
+				mayFilterBy(field, viewer) ||
 				actionsOf(resource).some(
 					(action) =>
 						holdsIt(action.right) &&
@@ -641,7 +646,9 @@ export const readerOf = <N extends string>(
 			if (!reference) return yield* tags(asker, field, termIn(search));
 			const { target, table } = reference;
 			const term = termIn(search);
-			if (!mayChoose(asker, field, target)) return { entries: [], complete: term === '' };
+			const now = yield* Clock.currentTimeMillis;
+			const viewer = { person: asker, holds: holds(asker as never), now };
+			if (!mayChoose(viewer, field, target)) return { entries: [], complete: term === '' };
 			const named = isNamed(target, asker);
 			const { entries, next } = yield* Effect.orDie(
 				table.page(

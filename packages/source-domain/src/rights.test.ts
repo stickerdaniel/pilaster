@@ -18,6 +18,7 @@ const stocked = Effect.gen(function* () {
 		id: 'lamps',
 		name: 'Lamps',
 		shopId: 'lisbon',
+		depotId: 'lisbon',
 		pieces: 0,
 		start: START,
 		stage: 'police',
@@ -78,6 +79,12 @@ test('a person with the right to the list alone counts all records and none by a
 				{ _tag: 'FieldUnseen', field: 'name' },
 				{ _tag: 'FieldUnseen', field: 'announced' }
 			]);
+			const lens = 'Lamps';
+			expect(yield* Effect.flip(counter.SaleCount({ ...all, lens }))).toMatchObject({
+				_tag: 'LensMissing',
+				lens
+			});
+			expect(yield* (yield* as('reader')).SaleCount({ ...all, lens })).toBe(1);
 		})
 	));
 
@@ -85,13 +92,18 @@ test('a relation offers its records to a person who may list them, filter by the
 	run(
 		Effect.gen(function* () {
 			const { as } = yield* stocked;
-			const offered = Effect.fn(function* (role: Parameters<typeof as>[0]) {
-				const { entries } = yield* (yield* as(role)).SaleChoices({ field: 'shopId', search: '' });
+			const offered = Effect.fn(function* (
+				role: Parameters<typeof as>[0],
+				field: 'shopId' | 'depotId' = 'shopId'
+			) {
+				const { entries } = yield* (yield* as(role)).SaleChoices({ field, search: '' });
 				return entries.map(({ label }) => label);
 			});
 			expect(yield* offered('reader')).toEqual(['Lisbon']);
 			expect(yield* offered('editor')).toEqual(['Lisbon']);
 			expect(yield* offered('driver')).toEqual(['Lisbon']);
 			expect(yield* offered('guide')).toEqual([]);
+			expect(yield* offered('planner', 'depotId')).toEqual(['Lisbon']);
+			expect(yield* offered('driver', 'depotId')).toEqual([]);
 		})
 	));

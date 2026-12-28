@@ -7,7 +7,16 @@ import * as Schema from 'effect/Schema';
 import * as Admin from '#repo/core/internal';
 import { RecordArchived, RecordMissing, recordsOf, RecordStore, snapshotOf } from '../index.ts';
 
-const ROLES = ['office', 'clerk', 'editor', 'reader', 'counter', 'guide', 'driver'] as const;
+const ROLES = [
+	'office',
+	'clerk',
+	'editor',
+	'reader',
+	'counter',
+	'guide',
+	'driver',
+	'planner'
+] as const;
 type Role = (typeof ROLES)[number];
 const Someone = Schema.Struct({
 	id: Schema.String,
@@ -40,6 +49,11 @@ class MayChange extends RpcMiddleware.Service<MayChange, { requires: Asker }>()(
 	refused
 ) {}
 
+class MayPlan extends RpcMiddleware.Service<MayPlan, { requires: Asker }>()(
+	'Sales/MayPlan',
+	refused
+) {}
+
 const LACKS: Readonly<Record<Role, readonly string[]>> = {
 	office: [],
 	clerk: [],
@@ -47,7 +61,8 @@ const LACKS: Readonly<Record<Role, readonly string[]>> = {
 	reader: [MayChange.key],
 	counter: [MayOpen.key, MayChange.key],
 	guide: [MayList.key, MayListShops.key, MayChange.key],
-	driver: [MayListShops.key, MayChange.key]
+	driver: [MayListShops.key, MayChange.key, MayPlan.key],
+	planner: [MayListShops.key, MayChange.key]
 };
 const holds =
 	({ role }: Someone) =>
@@ -68,6 +83,7 @@ const Sale = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
 	shopId: Schema.String.pipe(Admin.refersTo(() => ShopRecord.schema)),
+	depotId: Schema.String.pipe(Admin.refersTo(() => ShopRecord.schema)),
 	pieces: Schema.Int,
 	start: Schema.Int,
 	stage: Schema.Literals(['calm', 'police']),
@@ -103,12 +119,20 @@ const announcing = {
 	given: { id: 'id' }
 } as const;
 
+class Lamps extends Records.Lens('Lamps', {
+	from: SaleRecord,
+	right: MayPlan,
+	where: () => ({ name: 'Lamps' }),
+	filters: ['depotId']
+}) {}
+
 class Sales extends Records.Resource('Sales', {
 	from: SaleRecord,
 	right: { list: MayList, record: MayOpen },
 	title: 'name',
 	search: ['name'],
 	filters: ['name', 'announced', 'shopId'],
+	lenses: [Lamps],
 	actions: [
 		Admin.Action('Announce', { ...announcing, when: { announced: [false] } }),
 		Admin.Action('AnnounceInTime', {
@@ -143,6 +167,7 @@ const guards = Layer.mergeAll(
 	Layer.succeed(MayListShops, allow(MayListShops)),
 	Layer.succeed(MayOpen, allow(MayOpen)),
 	Layer.succeed(MayChange, allow(MayChange)),
+	Layer.succeed(MayPlan, allow(MayPlan)),
 	Layer.succeed(Records.People, { now: () => Effect.succeed(null) })
 );
 

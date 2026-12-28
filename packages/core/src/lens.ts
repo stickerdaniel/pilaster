@@ -65,7 +65,8 @@ export const lensOn = (resource: AnyResource, lens: AnyLens): Lensed => {
 };
 
 export const mayUse = (resource: AnyResource, lens: AnyLens, viewer: Viewer) => {
-	if (lens.right && !viewer.holds(lens.right)) return false;
+	const rights = [resource.right.record, ...(lens.right ? [lens.right] : [])];
+	if (!rights.every(viewer.holds)) return false;
 	const narrowing = fieldsOfWhere(whereOf(lens, viewer));
 	const asked = [...narrowing, ...lens.filters, ...(lens.sort ? [lens.sort.by] : [])];
 	const tellsMore = (field: string) => {

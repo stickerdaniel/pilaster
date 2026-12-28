@@ -22,8 +22,9 @@ export const listAsked = Effect.fnUntraced(function* (
 	const shown = lens === undefined ? resource : lensFor(resource, lens, viewer);
 	if (!shown) return yield* new LensMissing({ lens: lens ?? '' });
 	const filterable = filterableIn(shown);
+	const isOpen = viewer.holds(resource.right.record);
 	const field =
-		hiddenIn(shown, viewer.person, asked) ??
+		hiddenIn(shown, viewer.person, asked, isOpen ? undefined : () => true) ??
 		Object.entries(asked.filters).find(
 			([name, values]) => values && !filterable.includes(name)
 		)?.[0];
