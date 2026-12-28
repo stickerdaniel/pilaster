@@ -88,7 +88,7 @@ const openWith = Effect.fnUntraced(function* (
 	const asked: Asked[] = [];
 	const stub = Layer.succeed(PanelSource, {
 		search: {
-			resources: ['Bookings', 'Rooms', 'Repairs', 'Parts', 'Locations'],
+			resources: ['Bookings', 'Rooms', 'Repairs', 'Parts', 'Locations', 'Checklists'],
 			find: (question) =>
 				Effect.suspend(() => {
 					asked.push(question);

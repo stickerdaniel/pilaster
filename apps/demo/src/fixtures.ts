@@ -1,6 +1,7 @@
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import { occupies, type Booking, type BookingStatus } from './booking.ts';
+import type { ChecklistRecord } from './checklists/Checklists.ts';
 import { dayOf } from './day.ts';
 import type { Person, Team } from './directory.ts';
 import type { LocationRecord } from './locations/Locations.ts';
@@ -237,6 +238,7 @@ const [SMALL, MEDIUM, LARGE, LONG] = [
 type Repair = (typeof RepairRecord)['schema']['Type'];
 type Part = (typeof PartRecord)['schema']['Type'];
 type Location = (typeof LocationRecord)['schema']['Type'];
+type Checklist = (typeof ChecklistRecord)['schema']['Type'];
 
 export interface FixtureSet {
 	readonly rooms: readonly Room[];
@@ -244,6 +246,7 @@ export interface FixtureSet {
 	readonly parts: readonly Part[];
 	readonly formerParts: readonly Part[];
 	readonly locations: readonly Location[];
+	readonly checklists: readonly Checklist[];
 	readonly teams: readonly Team[];
 	readonly persons: readonly Person[];
 	readonly bookings: readonly Booking[];
@@ -308,6 +311,40 @@ const locations: readonly Location[] = PLACES.flatMap((place) =>
 	revision: 1,
 	archived: false
 }));
+
+const QUESTIONS: Readonly<
+	Record<string, ReadonlyArray<readonly [text: string, kind: string, isLeftOpen?: true]>>
+> = {
+	'Room handover': [
+		['Is the key back in the box?', 'yes or no'],
+		['Are all windows closed?', 'yes or no'],
+		['How many chairs are in the room?', 'number'],
+		['What does the whiteboard look like?', 'photo', true],
+		['Is something broken or missing?', 'text', true],
+		['Is the heating turned down?', 'yes or no']
+	],
+	'Workshop handover': [
+		['Is the main switch off?', 'yes or no'],
+		['Which machine did you use last?', 'text'],
+		['How full is the dust bag in percent?', 'number'],
+		['Is the first-aid kit complete?', 'yes or no']
+	],
+	'Stand handover': [['Is the stand clean?', 'yes or no']]
+};
+
+const checklists = Object.entries(QUESTIONS).map(([title, questions], index) => ({
+	id: String(index + 1),
+	title,
+	active: index < 2,
+	questions: questions.map(([text, kind, isLeftOpen], at) => ({
+		id: `q${at + 1}`,
+		text,
+		kind,
+		required: !isLeftOpen
+	})),
+	revision: 1,
+	archived: false
+})) as readonly Checklist[];
 
 const isForMembers = (index: number) => index % 12 !== 11;
 
@@ -555,6 +592,7 @@ export const generateFixtures = Effect.fn(function* (reference: number, bookingC
 		parts,
 		formerParts,
 		locations,
+		checklists,
 		teams,
 		persons,
 		bookings: Array.from({ length: bookingCount }, (_, index) =>

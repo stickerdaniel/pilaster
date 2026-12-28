@@ -471,7 +471,9 @@ const buildQueries = <R extends Admin.AnyResource>(
 							keyHash: yield* hashOf(action, attempt.key)
 						});
 						if (Result.isFailure(input))
-							return Answer.Invalid({ inputs: Admin.refusedInputs(action, input.failure) });
+							return Answer.Invalid({
+								inputs: Admin.refusedInputs(action, input.failure, typed, record)
+							});
 						const send = untilThere(
 							(values: typeof input.success, commandId) =>
 								untilAnswered(source.run(action, values as never, { commandId })),

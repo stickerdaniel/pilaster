@@ -56,8 +56,8 @@ const middleOf = async (page: Page, name: string) => {
 	return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 };
 
-const stands = (page: Page) =>
-	expect
+const stands = async (page: Page) => {
+	await expect
 		.poll(() =>
 			page.evaluate(
 				() =>
@@ -72,6 +72,8 @@ const stands = (page: Page) =>
 			)
 		)
 		.toBe(0);
+	await page.evaluate(() => new Promise(requestAnimationFrame));
+};
 
 const film = async (page: Page) => {
 	await page.evaluate((speed) => {
@@ -146,6 +148,13 @@ const gapOf = async (page: Page, lifted: string) => {
 	return spaces.filter(({ size }) => Math.abs(size) > 1);
 };
 
+const rests = async (page: Page, lifted: string, pointer: number) => {
+	await expect
+		.poll(async () => Math.abs((await middleOf(page, lifted)).y - pointer))
+		.toBeLessThanOrEqual(1);
+	await stands(page);
+};
+
 for (const width of [1440, 390])
 	test.describe(`at ${width} px`, () => {
 		test.use({ viewport: { width, height: 900 } });
@@ -158,18 +167,21 @@ for (const width of [1440, 390])
 			const move = await lift(page, FLOOR);
 			for (const down of [10, 57, 130, 210, -40, 24]) {
 				await move(down, 2);
-				expect((await placeOf(page, FLOOR)).top - start.top).toBeCloseTo(down, 0);
+				await expect
+					.poll(async () => (await placeOf(page, FLOOR)).top - start.top)
+					.toBeCloseTo(down, 0);
 			}
 			const { x } = await middleOf(page, FLOOR);
 			const { top, bottom } = await placeOf(page, FLOOR);
-			const seen = await page.evaluate(
-				([x, ...heights]) =>
-					heights.map((y) =>
-						document.elementFromPoint(x, y)?.closest('li')?.textContent.includes('Floor plan')
-					),
-				[x, top + 4, bottom - 4] as const
-			);
-			expect(seen).toEqual([true, true]);
+			const seen = () =>
+				page.evaluate(
+					([x, ...heights]) =>
+						heights.map((y) =>
+							document.elementFromPoint(x, y)?.closest('li')?.textContent.includes('Floor plan')
+						),
+					[x, top + 4, bottom - 4] as const
+				);
+			await expect.poll(seen).toEqual([true, true]);
 			const shade = () =>
 				row(page, FLOOR).evaluate((row) => {
 					const { opacity, boxShadow } = getComputedStyle(row, '::before');
@@ -227,10 +239,8 @@ for (const width of [1440, 390])
 			await move(300, 30);
 			await move(80, 20);
 			await move(-70, 10);
-			await move(260, 25);
-			await stands(page);
-			await move(260 + (await besideTheGap(page, FLOOR, 20)));
-			await stands(page);
+			await rests(page, FLOOR, await move(260, 25));
+			await rests(page, FLOOR, await move(260 + (await besideTheGap(page, FLOOR, 20))));
 			const released = await length();
 			await page.mouse.up();
 			await expect.poll(() => names(page)).not.toEqual(before);
@@ -261,10 +271,8 @@ test('a drag near the edge scrolls the page, and nothing jumps at the release', 
 	const { y } = await middleOf(page, FLOOR);
 	await move(870 - y);
 	await page.waitForFunction(() => scrollY > 500);
-	await move(600 - y);
-	await stands(page);
-	await move(600 - y + (await besideTheGap(page, FLOOR, 20)));
-	await stands(page);
+	await rests(page, FLOOR, await move(600 - y));
+	await rests(page, FLOOR, await move(600 - y + (await besideTheGap(page, FLOOR, 20))));
 	const released = await length();
 	const scrolled = await page.evaluate(() => scrollY);
 	await page.mouse.up();
@@ -301,9 +309,7 @@ for (const [way, end] of [
 		const start = await placeOf(page, FLOOR);
 		const { since, length } = await film(page);
 		const move = await lift(page, FLOOR);
-		if (way === 'Escape') await move(150);
-		else await move(-60, 6, 700);
-		await stands(page);
+		await rests(page, FLOOR, await (way === 'Escape' ? move(150) : move(-60, 6, 700)));
 		const released = await length();
 		await end(page);
 		await expect
@@ -418,6 +424,7 @@ test.describe('with less motion', () => {
 		await expect.poll(() => names(page)).toEqual([HARBOUR, RULES, KEYS, FLOOR, WORKSHOP]);
 		await button(page, `Make ${WORKSHOP} the first`).click();
 		await expect.poll(() => names(page)).toEqual([WORKSHOP, HARBOUR, RULES, KEYS, FLOOR]);
+		await stands(page);
 		const end = await places(page);
 		const seen = new Set(wayOf(await since(0), WORKSHOP).map(Math.round));
 		const ends = [start, end].map((places) =>
@@ -460,8 +467,7 @@ for (const { change, order } of [
 		const errors: Error[] = [];
 		page.on('pageerror', (error) => errors.push(error));
 		const move = await lift(page, FLOOR);
-		await move(150);
-		await stands(page);
+		await rests(page, FLOOR, await move(150));
 		const { top } = await placeOf(page, FLOOR);
 		await button(page, change).evaluate((button: HTMLElement) => button.click());
 		await expect.poll(async () => (await names(page)).length).toBe(order.length);
