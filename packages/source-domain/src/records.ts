@@ -6,7 +6,7 @@ import { allWith } from './all.ts';
 import { deskOf } from './desk.ts';
 import type { Actor } from './flat.ts';
 import { byHandWith, rulesWith } from './origin.ts';
-import type { Holds } from './references.ts';
+import type { Holds } from './named.ts';
 import { peopleOf } from './people.ts';
 import { pulseOf } from './pulse.ts';
 import { resourceWith } from './resource.ts';

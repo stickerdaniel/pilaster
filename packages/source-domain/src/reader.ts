@@ -27,7 +27,8 @@ import {
 	type Counted
 } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
-import { changesWith, entriesOf, type Past } from './history.ts';
+import { changesWith } from './history-changes.ts';
+import { entriesOf, type Past } from './history.ts';
 import {
 	offersOf,
 	referencesOf,

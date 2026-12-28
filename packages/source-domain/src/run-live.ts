@@ -9,19 +9,21 @@ import * as Option from 'effect/Option';
 import * as Result from 'effect/Result';
 import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
+import * as Struct from 'effect/Struct';
 import { Activity, DurableClock } from 'effect/workflow';
 import {
 	givenFrom,
 	readIssues,
 	refusalText,
 	RunEnd,
+	type AnyAction,
 	type Availability,
 	type RunAnswer,
 	type RunLeftOut
 } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
-import { checkServed } from './lost.ts';
-import { personNow } from './people.ts';
+import { checkServed } from './served.ts';
+import { personNow } from './person-now.ts';
 import { readerOf, RightMissing, type Filtered, type Person } from './reader.ts';
 import { FieldUnseen, RecordMissing } from './refusals.ts';
 import {
@@ -34,7 +36,7 @@ import {
 import {
 	codecOfAsked,
 	codecOfChosen,
-	codecOfGiven,
+	jsonOf,
 	knownRun,
 	PilasterRunForgotten,
 	PilasterRunMissing,
@@ -46,6 +48,18 @@ import {
 } from './run.ts';
 import { rightsIn, withStanding } from './standing.ts';
 import { openRunRows } from './store.ts';
+
+const codecOfGiven = (action: AnyAction) =>
+	Schema.fromJsonString(
+		jsonOf(
+			Schema.Struct(
+				Struct.pick(
+					action.command.fields as Schema.Struct.Fields,
+					Object.keys(action.given)
+				) as Schema.Struct.Fields
+			)
+		) as Schema.Codec<unknown, unknown>
+	);
 
 export const RunPace = Context.Reference('source-domain/RunPace', {
 	defaultValue: () => ({

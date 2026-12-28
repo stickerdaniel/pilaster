@@ -100,6 +100,8 @@ export {
 	fieldsOfPart,
 	MOST_PARTS,
 	nounOfParts,
+	isPartsChange,
+	byId as partsById,
 	partsIn,
 	partsOf as partsHeldIn,
 	type Part,
@@ -109,12 +111,13 @@ export {
 	differencesIn,
 	mergedInto,
 	ownerOf,
+	pathOf,
 	pathOfPart,
 	pathsOf,
 	remembered,
 	spread,
-	touchedMeanwhile,
-	type Difference
+	type Difference,
+	type Touched
 } from './paths.ts';
 export {
 	changeBetween,

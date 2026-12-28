@@ -6,9 +6,6 @@ import { withheldFrom, type AnyRecord, type AnySighted } from './sight.ts';
 
 type Values = Readonly<Record<string, unknown>>;
 
-export const unfitMistake = (tag: string) =>
-	`${tag} may store values that the check on the whole record refuses, so it needs the rejection RecordUnfit`;
-
 export const fitOf =
 	(
 		sighted: AnySighted,

@@ -1,9 +1,12 @@
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import { checkServed } from './lost.ts';
-import { leavesText, type StoreOfPerson } from './desk.ts';
+import { checkServed } from './served.ts';
+import type { DeskChange } from '#repo/core/internal';
+import type { StoreOfPerson } from './desk.ts';
 
 const MOST_EVENTS = 50;
+
+const leavesText = ({ _tag }: DeskChange) => _tag === 'KeepView' || _tag === 'DropView';
 
 export const deskLive = ({ Store, Keep, Tidy }: StoreOfPerson) =>
 	Layer.mergeAll(

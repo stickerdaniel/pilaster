@@ -11,7 +11,6 @@ import {
 	outlineOf,
 	refuse,
 	refuseUnknown,
-	relationOf,
 	relationsOf,
 	type AnyResource,
 	type ListedIn,
@@ -21,11 +20,10 @@ import {
 	type Relation
 } from '#repo/core/internal';
 import type { PartOf } from './flat.ts';
-import { fitOf } from './fit.ts';
-import { guardOf } from './guard.ts';
-import { checkChosen, type Holds } from './references.ts';
+import { late } from './late.ts';
+import type { Holds } from './named.ts';
 import type { TableShape } from './store.ts';
-import { isInSight, type AnyRecord, type AnySighted, type Rules, type Where } from './sight.ts';
+import type { AnyRecord, AnySighted, Rules, Where } from './sight.ts';
 
 export interface ByHand<
 	A extends Domain.Aggregate.Any,
@@ -89,36 +87,27 @@ export const rulesWith =
 		const { schema, checks = NO_CHECKS } = ruled;
 		refuseChecked(schema);
 		const sighted = ruled as unknown as AnySighted;
-		const { sets } = guardOf(sighted);
-		const mayOpen = mayOpenWith(holds, schema);
-		const fits = fitOf(sighted, checks, (person, stored, record) => {
-			const shown = listed.get(schema)?.origin.sighted ?? sighted;
-			return mayOpen(person) && isInSight(shown, person, stored ?? record);
-		});
+		const ruling = late(
+			() => import('./ruling.ts'),
+			({ rulingOf }) => rulingOf({ sighted, checks, holds })
+		);
 		return {
 			...ruled,
 			checkOpen: (stored: S['Type'] | null, sent: PartOf<S>) =>
-				Effect.flatMap(asker, (person) => sets(person, stored as AnyRecord | null, sent)),
+				Effect.flatMap(asker, (person) =>
+					Effect.flatMap(ruling, (rules) => rules.open(person, stored as AnyRecord | null, sent))
+				),
 			checkFit: (stored: S['Type'] | null, record: S['Type'], sent: PartOf<S>) =>
 				Effect.flatMap(asker, (person) =>
-					fits(person, record as AnyRecord, stored as AnyRecord | null, sent)
+					Effect.flatMap(ruling, (rules) =>
+						rules.fit(person, record as AnyRecord, stored as AnyRecord | null, sent)
+					)
 				),
 			checkChosen: (chosen: {
 				readonly [F in ReferenceOf<S>]?: [ListedIn<S, F>] extends [never] ? Read : readonly Read[];
 			}) =>
 				Effect.flatMap(asker, (person) =>
-					checkChosen(
-						holds,
-						person,
-						Object.entries<Read | readonly Read[] | undefined>(chosen).flatMap(([field, reads]) => {
-							const relation = relationOf(schema.fields[field] ?? schema);
-							return [reads ?? []]
-								.flat()
-								.flatMap(({ id, state }) =>
-									relation ? [{ field, target: chosenFrom(relation(), field), id, state }] : []
-								);
-						})
-					)
+					Effect.flatMap(ruling, (rules) => rules.chosen(person, chosen))
 				)
 		};
 	};
@@ -186,6 +175,8 @@ export const list = (resource: Listed) => {
 	listed.set(resource.origin.sighted.schema, resource);
 	return resource;
 };
+
+export const originFor = (schema: RecordSchema) => listed.get(schema)?.origin;
 
 const resourceOf = (schema: RecordSchema) => listed.get(schema)?.resource();
 

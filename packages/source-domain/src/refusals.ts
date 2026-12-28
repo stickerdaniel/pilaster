@@ -45,3 +45,6 @@ export interface ChangedMeanwhile<S extends RecordSchema> extends ReturnType<
 > {
 	readonly kind: 'Rejection';
 }
+
+export const unfitMistake = (tag: string) =>
+	`${tag} may store values that the check on the whole record refuses, so it needs the rejection RecordUnfit`;
