@@ -14,6 +14,7 @@ import { toInput } from './bookings/format.ts';
 import { generateFixtures, type TeamBooking } from './fixtures.ts';
 import { AppRoute, DemoSessions } from './pages.ts';
 import { button, searchField, surface, visit } from './testing/app.ts';
+import { input } from './testing/forms.ts';
 import { startDemo } from './testing/server.ts';
 
 const HOUR = 3_600_000;
@@ -157,7 +158,7 @@ const typeInto = Effect.fn(function* (session: Session) {
 	yield* session.pick(target.id, 'Edit');
 	yield* session.answered;
 	yield* session.type(reason, 'Pitch rehearsal');
-	yield* session.type(HtmlLocator.label('End'), toInput(target.end + HOUR));
+	yield* session.type(input('End'), toInput(target.end + HOUR));
 });
 
 const save = Effect.fn(function* (session: Session) {
@@ -280,8 +281,8 @@ test.each(RETURNS)(
 					);
 				yield* choose('Room', set.rooms[0]?.name ?? '');
 				yield* choose('Person', nameOf('1'));
-				yield* session.type(HtmlLocator.label('Start'), toInput(target.end + HOUR));
-				yield* session.type(HtmlLocator.label('End'), toInput(target.end + 2 * HOUR));
+				yield* session.type(input('Start'), toInput(target.end + HOUR));
+				yield* session.type(input('End'), toInput(target.end + 2 * HOUR));
 				yield* session.type(reason, 'Pitch rehearsal');
 				yield* makeMember('4');
 				if (ends) yield* endSessionsOf('4');
@@ -993,8 +994,8 @@ test('after a withdrawn right the chosen person and their teams stay on offer, a
 			);
 			yield* pick('Room', set.rooms[0]?.name ?? '');
 			yield* pick('Person', chosen.name);
-			yield* session.type(HtmlLocator.label('Start'), toInput(target.end + HOUR));
-			yield* session.type(HtmlLocator.label('End'), toInput(target.end + 2 * HOUR));
+			yield* session.type(input('Start'), toInput(target.end + HOUR));
+			yield* session.type(input('End'), toInput(target.end + 2 * HOUR));
 			yield* makeMember('4');
 			yield* comeBack(session);
 			yield* session.answered;

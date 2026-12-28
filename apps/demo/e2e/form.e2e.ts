@@ -30,7 +30,7 @@ const shape = (page: Page) =>
 	page.getByRole('dialog', { name: /^(Confirm|Decline|Cancel|Remove) BK-/ });
 const question = (page: Page) => page.getByRole('alertdialog');
 const start = (page: Page) => page.getByLabel('Start');
-const end = (page: Page) => page.getByLabel('End');
+const end = (page: Page) => page.locator('input').and(page.getByLabel('End'));
 const reason = (page: Page) => page.getByLabel('Reason');
 const code = (page: Page) => page.getByLabel('Code (optional)');
 const offsets = (page: Page) =>

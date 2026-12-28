@@ -76,9 +76,10 @@ for (const viewport of VIEWPORTS) {
 		await expect(period).toHaveText('Last 7 days');
 		expect(await numberOn(page, 'Bookings held')).toBe(week);
 
-		const parts = card(page, 'Bookings held per room').locator('li a');
+		const rooms = card(page, 'Bookings held per room');
+		const parts = rooms.locator('li a');
 		await expect(parts).toHaveCount(5);
-		const rest = page.getByRole('button', { name: /^\d+ more$/ });
+		const rest = rooms.getByRole('button', { name: /^\d+ more$/ });
 		const folded = Number.parseInt(await rest.innerText(), 10);
 		await tabTo(rest);
 		await page.keyboard.press('Enter');
@@ -94,7 +95,7 @@ for (const viewport of VIEWPORTS) {
 		await page.setViewportSize(viewport);
 		const { answer } = await open(page, await start(set), {
 			path: '/overview',
-			held: ['BookingTally', 'RepairTally']
+			held: ['BookingTally', 'RepairTally', 'PartTally']
 		});
 		const parts = card(page, 'Bookings held per room');
 		await expect(parts).toBeVisible();
@@ -109,13 +110,72 @@ for (const viewport of VIEWPORTS) {
 				);
 		await page.evaluate(() => document.fonts.ready);
 		const before = await places();
-		expect(before).toHaveLength(12);
+		expect(before).toHaveLength(22);
 		answer();
 		await expect(parts.locator('li a')).toHaveCount(5);
+		await expect(page.getByRole('slider')).toHaveCount(1);
 		await expect(page.getByText(spansOf(30))).toBeVisible();
 		expect(await places()).toEqual(before);
 	});
 }
+
+const chart = (page: Page) => card(page, 'Bookings held over time').getByRole('slider');
+const columnsOf = async (page: Page) => {
+	const box = await chart(page).locator('xpath=../..').boundingBox();
+	const { x = 0, y = 0, width = 0, height = 0 } = box ?? {};
+	return (day: number) => ({ x: x + (width * (day + 0.5)) / 30, y: y + height / 2 });
+};
+const dayAt = (index: number) =>
+	new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', timeZone: ZONE }).format(
+		Date.now() - (29 - index) * DAY
+	);
+const says = (page: Page, day: number) =>
+	expect(card(page, 'Bookings held over time')).toContainText(
+		new RegExp(`${dayAt(day)}(, \\d{4})?, \\d+ bookings?`)
+	);
+
+test('the chart is one stop of the keyboard, and a day tells its number to the keys and the mouse', async ({
+	page,
+	start
+}) => {
+	await open(page, await start(set), { path: '/overview' });
+	await tabTo(link(page, 'Bookings held over time'));
+	await page.keyboard.press('Tab');
+	await expect(chart(page)).toBeFocused();
+	await says(page, 29);
+	await page.keyboard.press('ArrowLeft');
+	await says(page, 28);
+	await page.keyboard.press('Home');
+	await says(page, 0);
+	await page.keyboard.press('Tab');
+	await expect(link(page, 'Bookings held per room')).toBeFocused();
+
+	const at = await columnsOf(page);
+	for (const day of [12, 0, 29]) {
+		await page.mouse.move(at(day).x, at(day).y);
+		await says(page, day);
+	}
+	await page.mouse.move(0, 0);
+	await expect(card(page, 'Bookings held over time')).not.toContainText(/\d bookings?$/m);
+});
+
+for (const colorScheme of ['light', 'dark'] as const)
+	test(`a status has one color in the list and in its bar in the ${colorScheme} look`, async ({
+		page,
+		start
+	}) => {
+		await page.emulateMedia({ colorScheme });
+		await open(page, await start(set), { path: '/overview' });
+		const status = card(page, 'Bookings per status').getByRole('link', { name: 'Confirmed' });
+		const bar = status.locator('span > span');
+		const color = await bar.evaluate((node) => getComputedStyle(node).backgroundColor);
+		await status.click();
+		const badge = page
+			.getByRole('cell', { name: 'Confirmed' })
+			.first()
+			.locator('[data-slot=badge]');
+		await expect(badge).toHaveCSS('color', color);
+	});
 
 test('the help of a number opens on hover and on focus', async ({ page, start }) => {
 	await open(page, await start(set), { path: '/overview' });
@@ -134,6 +194,21 @@ test('the help of a number opens on hover and on focus', async ({ page, start })
 
 test.describe('with a finger', () => {
 	test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+	test('a finger reads the day below it and scrolls the page over the chart', async ({
+		page,
+		start
+	}) => {
+		await open(page, await start(set), { path: '/overview' });
+		await chart(page).scrollIntoViewIfNeeded();
+		const at = await columnsOf(page);
+		for (const day of [3, 20, 29]) {
+			await page.touchscreen.tap(at(day).x, at(day).y);
+			await says(page, day);
+		}
+		await expect(chart(page).locator('xpath=../..')).toHaveCSS('touch-action', 'pan-y');
+		await expect(page).toHaveURL(/\/overview$/);
+	});
 
 	test('the help of a number opens at a tap, and the rest of the card opens the list', async ({
 		page,

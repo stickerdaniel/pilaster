@@ -1,28 +1,89 @@
 import * as Effect from 'effect/Effect';
-import type { Selection, Table, Tallied } from './store.ts';
+import type { Figure } from '#repo/core/internal';
+import type { TrendSteps } from './steps.ts';
+import {
+	amountIn,
+	exact,
+	type Amount,
+	type Measure,
+	type Selection,
+	type Steps,
+	type Table,
+	type Tallied
+} from './store.ts';
 
 const MOST_PARTS = 100;
 
+interface Asked<Field extends string> {
+	readonly sum?: Field | undefined;
+	readonly average?: Field | undefined;
+	readonly trend?: Pick<TrendSteps, 'by' | 'steps'> | undefined;
+}
+
+const measureIn = ({ sum, average }: Asked<string>): Measure | undefined => {
+	if (sum !== undefined) return { field: sum, as: 'sum' };
+	return average === undefined ? undefined : { field: average, as: 'average' };
+};
+
+const together = (amounts: readonly Amount[]): Amount => ({
+	count: amounts.reduce((sum, { count }) => sum + count, 0),
+	held: amounts.reduce((sum, { held }) => sum + held, 0),
+	sum: exact(amounts.reduce((total, { sum }) => total + sum, 0))
+});
+
 export const tallyOf = Effect.fn(function* <Row>(
-	table: Pick<Table<Row>, 'count' | 'tally'>,
+	table: Pick<Table<Row>, 'count' | 'tally' | 'amounts'>,
 	{
 		selection,
 		before,
-		by
+		by,
+		...asked
 	}: {
 		readonly selection: Selection<Row>;
 		readonly before: Selection<Row> | null;
 		readonly by: (keyof Row & string) | null;
-	}
+	} & Asked<keyof Row & string>
 ) {
+	const measure = measureIn(asked);
+	const { trend } = asked;
+	const amountsOf = (among: Selection<Row>, steps?: Steps) =>
+		measure || steps
+			? table.amounts(among, measure?.field, steps)
+			: Effect.map(table.count(among), (count) => [{ count, held: 0, sum: 0 }]);
 	const [tallied, earlier] = yield* Effect.all(
 		[
 			by === null
-				? Effect.map(table.count(selection), (count): Tallied => ({ count, parts: [] }))
-				: table.tally(selection, by, MOST_PARTS),
-			before ? table.count(before) : Effect.succeed(null)
+				? Effect.map(
+						amountsOf(
+							selection,
+							trend && trend.steps.length > 0
+								? { by: trend.by, starts: trend.steps.map(({ from }) => from) }
+								: undefined
+						),
+						(steps) => ({ ...together(steps), parts: [], steps })
+					)
+				: Effect.map(table.tally(selection, by, MOST_PARTS, measure), (tallied: Tallied) => ({
+						...tallied,
+						steps: []
+					})),
+			before ? Effect.map(amountsOf(before), together) : Effect.succeed(null)
 		],
 		{ concurrency: 'unbounded' }
 	);
-	return { ...tallied, before: earlier };
+	const counted = {
+		count: tallied.count,
+		before: earlier && earlier.count,
+		parts: tallied.parts.map(({ value, count }) => ({ value, count }))
+	};
+	if (!measure && !trend) return counted;
+	const figure: Figure = {
+		now: amountIn(tallied, measure),
+		before: earlier && amountIn(earlier, measure),
+		parts: tallied.parts.map((part) => amountIn(part, measure)),
+		steps: (trend?.steps ?? []).map((moments, step) => ({
+			...moments,
+			amount: amountIn(tallied.steps[step] ?? tallied, measure)
+		}))
+	};
+	return { ...counted, figure };
 });

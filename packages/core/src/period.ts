@@ -16,6 +16,18 @@ export type Period = typeof Period.Type;
 export const When = Schema.Literals(['upcoming', 'past', ...Period.literals]);
 export type When = typeof When.Type;
 
+const isTimeZone = (name: string) => {
+	try {
+		return Boolean(new Intl.DateTimeFormat('en', { timeZone: name }));
+	} catch {
+		return false;
+	}
+};
+
+export const TimeZone = Schema.String.check(
+	Schema.makeFilter((name) => isTimeZone(name) || `The server does not know the time zone ${name}.`)
+);
+
 export const isPeriod = Schema.is(Period);
 export const isWhen = Schema.is(When);
 

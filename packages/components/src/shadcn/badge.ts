@@ -11,6 +11,14 @@ const variants = {
 
 export type BadgeVariant = keyof typeof variants;
 
+export const BAR_COLORS: Readonly<Record<BadgeVariant, string>> = {
+	outline: 'bg-foreground',
+	secondary: 'bg-muted-foreground',
+	destructive: 'bg-destructive-text',
+	success: 'bg-success-text',
+	warning: 'bg-warning-text'
+};
+
 export const Badge = <Msg>(h: Html.H<Msg>, options: { readonly variant: BadgeVariant }) =>
 	h.span
 		.class(

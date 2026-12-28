@@ -1,7 +1,7 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
-import { Available, filterOf, HistoryEntry, PageSize, Tally, When } from '#repo/core';
+import { Available, filterOf, HistoryEntry, PageSize, TallyWithFigure, Trend } from '#repo/core';
 import { CursorRefused } from '#repo/source-domain';
 import { ActingPerson, MayListBookings } from './acting.ts';
 import { Booking, BookingDetail, NotStarted } from './booking.ts';
@@ -19,12 +19,10 @@ export const BookingRow = Schema.Struct({
 });
 export type BookingRow = typeof BookingRow.Type;
 
-export const BookingTime = When.annotate({ title: 'Time' });
-
 const filter = {
 	search: Schema.String,
 	status: filterOf(Booking.fields.status),
-	time: filterOf(BookingTime),
+	time: filterOf(Booking.fields.end),
 	roomId: filterOf(Booking.fields.roomId),
 	personId: filterOf(Booking.fields.personId),
 	teamId: filterOf(Booking.fields.teamId)
@@ -71,9 +69,10 @@ export class BookingTally extends Domain.Query('BookingTally', {
 	middleware: [ActingPerson, MayListBookings],
 	input: {
 		...filter,
-		by: Schema.NullOr(Schema.Literals(['status', 'roomId', 'personId', 'teamId']))
+		by: Schema.NullOr(Schema.Literals(['status', 'roomId', 'personId', 'teamId'])),
+		trend: Schema.optionalKey(Trend)
 	},
-	success: Tally,
+	success: TallyWithFigure,
 	waitsFor: [BookingIndex, DirectoryIndex]
 }) {}
 

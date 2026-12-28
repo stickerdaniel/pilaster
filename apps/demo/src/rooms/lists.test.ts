@@ -357,7 +357,7 @@ const fillBooking = Effect.fn(function* (session: Session, start: number) {
 	yield* choose(session, picker('Person'), set.persons[0]?.name ?? '');
 	yield* choose(session, picker('Team'), set.teams[0]?.name ?? '');
 	yield* session.type(input('Start'), toInput(start));
-	yield* session.type(input('End'), toInput(start + HOUR));
+	yield* session.type(Locator.inside(surface, input('End')), toInput(start + HOUR));
 });
 
 test('a booking made from the room has the room chosen and stands in its list after the save', () =>

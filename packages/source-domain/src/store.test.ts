@@ -358,7 +358,7 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 		expect(await tally('name', { where: { id: 'none' } })).toEqual(new Map());
 
 		const largest = (by: 'name' | 'price', most: number) => counted(by, { where: {} }, most);
-		expect(await largest('name', 3)).toEqual({
+		expect(await largest('name', 3)).toMatchObject({
 			count: 6,
 			parts: [
 				{ value: 'Säge', count: 2 },
@@ -366,7 +366,7 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 				{ value: 'Laser_x', count: 1 }
 			]
 		});
-		expect((await largest('price', 3)).parts).toEqual([
+		expect((await largest('price', 3)).parts).toMatchObject([
 			{ value: 70, count: 2 },
 			{ value: null, count: 2 },
 			{ value: 0.1, count: 1 }

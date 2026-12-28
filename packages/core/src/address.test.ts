@@ -176,6 +176,31 @@ describe('in Berlin', () => {
 		});
 		expect(Admin.askedBy(Old, 'last 7 days')).toEqual({ createdAt: [days, null] });
 	});
+
+	test('a trend asks for whole days up to the end of today, and its link has the same days', () => {
+		vi.stubEnv('TZ', 'Europe/Berlin');
+		const now = Date.parse('2026-04-01T08:00:00Z');
+		const PerDay = Admin.Metric('PerDay', {
+			of: Offers,
+			period: 'createdAt',
+			trend: true,
+			average: 'price'
+		} as { of: typeof Offers });
+		expect(Admin.countedBy(PerDay, 'last 7 days', now)).toEqual({
+			search: '',
+			filters: {
+				createdAt: [
+					{ from: Date.parse('2026-03-25T23:00:00Z'), to: Date.parse('2026-04-01T22:00:00Z') - 1 }
+				]
+			},
+			by: null,
+			average: 'price',
+			trend: { by: 'createdAt', zone: 'Europe/Berlin' }
+		});
+		expect(Admin.askedBy(PerDay, 'last 7 days', now)).toEqual({
+			createdAt: [{ from: '2026-03-26', to: '2026-04-01' }]
+		});
+	});
 });
 
 test('a metric with a value that its filter lacks, or with a number as its period, stops the start', () => {
@@ -193,6 +218,23 @@ test('a metric with a value that its filter lacks, or with a number as its perio
 		"Late has the period price, which is a number and no time. Annotate it with admin: { kind: 'dateTime' }"
 	);
 	expect(metric({ period: 'createdAt' })).not.toThrow();
+});
+
+test('a sum over a time, a goal of nothing and a trend over words of its own stop the start', () => {
+	const metric =
+		(options: object, of: Admin.AnyResource = Offers) =>
+		() =>
+			Admin.Metric('Late', { of, ...options } as { of: typeof Offers });
+	expect(metric({ sum: 'createdAt' })).toThrow(
+		'Late adds up createdAt, which is a time. Use a field with an amount.'
+	);
+	expect(metric({ average: 'price', goal: 0 })).toThrow(
+		'Late has the goal 0, and a goal is a number above 0.'
+	);
+	expect(metric({ period: 'came', trend: true }, Placed)).toThrow(
+		'Late has a trend over came, and filterAs gives this filter values of its own. A trend asks for a span of days, so leave came out of filterAs.'
+	);
+	expect(metric({ sum: 'price', goal: 0.5 })).not.toThrow();
 });
 
 test('a span or a text that an address repeats is asked for once', () => {

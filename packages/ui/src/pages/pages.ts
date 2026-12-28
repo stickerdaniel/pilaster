@@ -18,7 +18,7 @@ import { KeepSidebar } from '../shell.ts';
 import { appOf, type Account } from './app.ts';
 import { choicesFrom } from './choices.ts';
 import { currentOf } from './current.ts';
-import { dashboardPageOf } from './dashboard-page.ts';
+import { dashboardOf } from './dashboard.ts';
 import type { Desk, Pages } from './desk.ts';
 import { boardOf, entryOf, kitOf, type Setup } from './kit.ts';
 import { listPageOf } from './list-page.ts';
@@ -112,7 +112,7 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 		{ title, account: (id) => account(person(id)), footer },
 		anyRoutes,
 		desks,
-		{ boards, page: once(() => dashboardPageOf(setup, boards)) },
+		{ boards, Page: dashboardOf(setup, boards) },
 		ownPages
 	).pipe(Component.provide(({ person }: typeof SignedInApp.props.Type) => servicesFor(person)));
 	return {

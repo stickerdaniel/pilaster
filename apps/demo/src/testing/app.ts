@@ -77,6 +77,10 @@ export const visit = Effect.fn(function* (
 		readonly person?: string | null;
 		readonly signedIn?: Map<string, string>;
 		readonly renamed?: Readonly<Record<string, string>>;
+		readonly changed?: {
+			readonly asked?: (body: string) => string;
+			readonly answered?: (body: string, tag: string) => string;
+		};
 		readonly views?: Pick<ReturnType<typeof pagesWith>, 'layer'> & {
 			readonly routes: Route.AnyUnion;
 		};
@@ -104,8 +108,12 @@ export const visit = Effect.fn(function* (
 		running += 1;
 		try {
 			const renamed = { ...message, tag: options.renamed?.[tag] ?? tag };
-			const response = await fetch(input, { ...init, body: `${JSON.stringify(renamed)}\n` });
-			const body = await response.text();
+			const { asked, answered } = options.changed ?? {};
+			const text = JSON.stringify(renamed);
+			const asking = { ...init, body: `${asked?.(text) ?? text}\n` };
+			const response = await fetch(input, asking);
+			const answer = await response.text();
+			const body = answered?.(answer, tag) ?? answer;
 			if (delayed && delayed.tag === tag) {
 				const { caught, late } = delayed;
 				delayed = undefined;

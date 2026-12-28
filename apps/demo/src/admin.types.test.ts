@@ -18,7 +18,7 @@ import { Demo } from './demo.ts';
 import { BookingApi as DemoApi } from './testing/booking-api.ts';
 import { Person } from './directory.ts';
 import { Room } from './room.ts';
-import { BookingTime } from './queries.ts';
+const BookingTime = Admin.When.annotate({ title: 'Time' });
 
 class MayManage extends RpcMiddleware.Service<MayManage>()('Demo/MayManage') {}
 class CloseRoom extends Domain.Command('CloseRoom', {
@@ -181,6 +181,39 @@ export const dashboard = Admin.Dashboard('Overview', {
 	periods: ['last 7 days', 'last 30 days'],
 	startsWith: 'last 30 days'
 });
+`;
+
+const FIGURES = `import { MayOpenRooms } from './acting.ts';
+import { Records } from './records.ts';
+import { TallyWithFigure } from '#repo/core';
+const about = { right: MayOpenRooms };
+const Sale = Schema.Struct({
+	id: Schema.String,
+	state: Schema.Literals(['open', 'paid']),
+	price: Schema.NullOr(Admin.Money('EUR')),
+	at: Schema.Int.annotate({ admin: { kind: 'dateTime' } })
+});
+class SaleRecord extends Records.Aggregate('Sale', { ...about, schema: Sale }) {}
+class Sales extends Records.Resource('Sales', {
+	...about,
+	from: SaleRecord,
+	title: 'id',
+	filters: ['state', 'at']
+}) {}
+class SaleTally extends Domain.Query('SaleTally', {
+	middleware: [ActingPerson],
+	success: TallyWithFigure
+}) {}
+const ByHand = Admin.Resource('SalesByHand', {
+	schema: Sale,
+	right: ActingPerson,
+	reads: { ...reads, tally: SaleTally },
+	title: 'id',
+	filters: ['state', 'at']
+});
+export const PerDay = Admin.Metric('PerDay', { of: Sales, sum: 'price', period: 'at', trend: true });
+export const Goal = Admin.Metric('Goal', { of: Sales, average: 'price', goal: 100 });
+export const Hand = Admin.Metric('Hand', { of: ByHand, sum: 'price', period: 'at', trend: true });
 `;
 
 const SPLIT = `import { MayOpenRooms } from './acting.ts';
@@ -786,6 +819,75 @@ const CASES: readonly Case[] = [
 		valid: BY_HAND,
 		change: ["by: 'guest'", "by: 'gest'"],
 		message: `'"gest"' is not assignable`
+	},
+	{
+		name: 'a metric with sum, of a resource by hand whose tally counts alone',
+		valid: FIGURES.replace(
+			"of: ByHand, sum: 'price', period: 'at', trend: true",
+			"of: ByHand, sum: 'price'"
+		),
+		change: ['success: TallyWithFigure', 'success: Admin.Tally'],
+		line: "Admin.Metric('Hand'",
+		message:
+			'The query tally of SalesByHand counts and gives no sum, average or trend. Answer it with Admin.TallyWithFigure'
+	},
+	{
+		name: 'a metric with average, of a resource by hand whose tally counts alone',
+		valid: FIGURES.replace(
+			"of: ByHand, sum: 'price', period: 'at', trend: true",
+			"of: ByHand, average: 'price'"
+		),
+		change: ['success: TallyWithFigure', 'success: Admin.Tally'],
+		line: "Admin.Metric('Hand'",
+		message:
+			'The query tally of SalesByHand counts and gives no sum, average or trend. Answer it with Admin.TallyWithFigure'
+	},
+	{
+		name: 'a metric with trend, of a resource by hand whose tally counts alone',
+		valid: FIGURES.replace(
+			"of: ByHand, sum: 'price', period: 'at', trend: true",
+			"of: ByHand, period: 'at', trend: true"
+		),
+		change: ['success: TallyWithFigure', 'success: Admin.Tally'],
+		line: "Admin.Metric('Hand'",
+		message:
+			'The query tally of SalesByHand counts and gives no sum, average or trend. Answer it with Admin.TallyWithFigure'
+	},
+	{
+		name: 'a sum over a text',
+		valid: FIGURES,
+		change: [
+			"Admin.Metric('Goal', { of: Sales, average: 'price', goal: 100 })",
+			"Admin.Metric('Goal', { of: Sales, sum: 'state', goal: 100 })"
+		],
+		message: `'"state"' is not assignable`
+	},
+	{
+		name: 'a sum and an average at once',
+		valid: FIGURES,
+		change: [
+			"Admin.Metric('Goal', { of: Sales, average: 'price', goal: 100 })",
+			"Admin.Metric('Goal', { of: Sales, sum: 'price', average: 'price', goal: 100 })"
+		],
+		message: "Type 'string' is not assignable to type"
+	},
+	{
+		name: 'a trend without a period',
+		valid: FIGURES,
+		change: [
+			"Admin.Metric('PerDay', { of: Sales, sum: 'price', period: 'at', trend: true })",
+			"Admin.Metric('PerDay', { of: Sales, sum: 'price', trend: true })"
+		],
+		message: "Property 'period' is missing"
+	},
+	{
+		name: 'a goal over parts',
+		valid: FIGURES,
+		change: [
+			"Admin.Metric('Goal', { of: Sales, average: 'price', goal: 100 })",
+			"Admin.Metric('Goal', { of: Sales, average: 'price', goal: 100, by: 'state' })"
+		],
+		message: "Type 'string' is not assignable to type 'PartOf<typeof Sales> | undefined'"
 	},
 	{
 		name: 'a dashboard that starts with a period it does not offer',

@@ -15,7 +15,7 @@ import { SignedInApp, SignOut } from '../session/gate.ts';
 import { Shell } from '../shell.ts';
 import { contentOf, PAGE_ITSELF, type ListOnPage } from './content.ts';
 import { AvailableResult, FoundResult } from './current.ts';
-import type { dashboardPageOf } from './dashboard-page.ts';
+import type { DashboardPage } from './dashboard.ts';
 import type { Desk } from './desk.ts';
 import { AnyRow, surfaceTitle, type Board, type Kit } from './kit.ts';
 import { menuOf } from './menu.ts';
@@ -79,10 +79,10 @@ export const appOf = (
 	desks: ReadonlyMap<string, Desk>,
 	{
 		boards,
-		page: boardPage
+		Page: BoardPage
 	}: {
 		readonly boards: readonly Board[];
-		readonly page: () => ReturnType<typeof dashboardPageOf>;
+		readonly Page: DashboardPage;
 	},
 	ownPages: readonly OwnPage[]
 ) => {
@@ -90,7 +90,7 @@ export const appOf = (
 	const navigation = navigationOf(routes, entries, boards, ownPages);
 	const { samePage, sameRoute } = navigation;
 	const menu = menuOf(navigation, desks);
-	const content = contentOf({ desks, routes, navigation, boardPage });
+	const content = contentOf({ desks, routes, navigation, BoardPage });
 	const Previews = previewsOf(desks);
 	const titled = (page: string) => `${page} - ${title}`;
 	const pagesAt = (route: RouteValue) => desks.get(resourceIn(route) ?? '')?.pages();
@@ -308,7 +308,7 @@ export const appOf = (
 		routeTo(resource, 'record')._tag
 	]);
 	const boardAhead = (person: string) => (route: RouteValue) => [
-		Router.page(boardPage(), { route, person, title: navigation.dashboardTitle(person) })
+		Router.page(BoardPage, { route, person, title: navigation.dashboardTitle(person) })
 	];
 	const ownPageAhead = (person: string) => (route: RouteValue) => {
 		const own = navigation.ownPageAt(route, person);

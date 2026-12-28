@@ -1,5 +1,6 @@
 import * as Admin from '#repo/core';
 import { Bookings } from './bookings/Bookings.ts';
+import { Parts } from './parts/Parts.ts';
 import { Repairs } from './repairs/Repairs.ts';
 
 export class ToConfirm extends Admin.Metric('ToConfirm', {
@@ -35,8 +36,55 @@ export class PerRoom extends Admin.Metric('PerRoom', {
 	by: 'roomId'
 }) {}
 
+export class HeldPerDay extends Admin.Metric('HeldPerDay', {
+	of: Bookings,
+	title: 'Bookings held over time',
+	filters: { status: ['confirmed'] },
+	period: 'end',
+	better: 'more',
+	trend: true
+}) {}
+
+class PerStatus extends Admin.Metric('PerStatus', {
+	of: Bookings,
+	title: 'Bookings per status',
+	period: 'end',
+	by: 'status'
+}) {}
+
+export class RepairCost extends Admin.Metric('RepairCost', {
+	of: Repairs,
+	title: 'Coins for repairs',
+	sum: 'cost',
+	goal: 10_000
+}) {}
+
+export class CostPerRoom extends Admin.Metric('CostPerRoom', {
+	of: Repairs,
+	title: 'Coins for repairs per room',
+	sum: 'cost',
+	by: 'roomId'
+}) {}
+
+export class PartPrice extends Admin.Metric('PartPrice', {
+	of: Parts,
+	title: 'Average price of a part',
+	average: 'price'
+}) {}
+
 export class Overview extends Admin.Dashboard('Overview', {
 	title: 'Dashboard',
-	metrics: [ToConfirm, OpenRepairs, Held, Declined, PerRoom],
+	metrics: [
+		ToConfirm,
+		OpenRepairs,
+		Held,
+		Declined,
+		RepairCost,
+		PartPrice,
+		HeldPerDay,
+		PerRoom,
+		PerStatus,
+		CostPerRoom
+	],
 	startsWith: 'last 30 days'
 }) {}

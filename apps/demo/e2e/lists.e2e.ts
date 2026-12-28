@@ -93,7 +93,9 @@ for (const viewport of VIEWPORTS) {
 		await page.getByRole('option').first().click();
 		const free = (own?.end ?? 0) + HOUR;
 		await page.getByLabel('Start').fill(toInput(free));
-		await page.getByLabel('End').fill(toInput(free + HOUR));
+		await form(page)
+			.getByLabel('End')
+			.fill(toInput(free + HOUR));
 		await button(page, 'Create booking').click();
 		await expect(form(page)).toHaveCount(0);
 		await expect(codesIn(page)).toHaveText([own?.code ?? '', 'BK-9']);

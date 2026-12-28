@@ -157,7 +157,8 @@ test('the parts stand by size under their names, five of them until the rest ope
 				({ roomId }, index) => index % ((Number(roomId) % 7) + 1) === 0
 			);
 			const { url } = yield* startDemo({ ...set, bookings });
-			const session = yield* opens(url, { url: '/overview?period=last+12+months' });
+			const views = panelWith(boardOf('Overview', [PerRoom]));
+			const session = yield* opens(url, { views, url: '/overview?period=last+12+months' });
 			const inRooms = new Map<string, number>();
 			for (const { roomId, status, end } of bookings) {
 				if (status !== 'confirmed' || end > NOON) continue;
@@ -330,17 +331,17 @@ test('a hidden tab asks for nothing, and asks once when it is shown again', () =
 		Effect.gen(function* () {
 			const { url } = yield* startDemo(few);
 			const session = yield* opens(url);
-			expect(session.inputs('BookingTally')).toHaveLength(4);
+			expect(session.inputs('BookingTally')).toHaveLength(6);
 			yield* session.wait('5 seconds');
 			yield* session.answered;
-			expect(session.inputs('BookingTally')).toHaveLength(4);
+			expect(session.inputs('BookingTally')).toHaveLength(5);
 			yield* session.setVisible(false);
 			yield* session.wait('5 seconds');
 			yield* session.wait('10 minutes');
 			expect(session.inputs('BookingTally')).toEqual([]);
 			yield* session.setVisible(true);
 			yield* session.answered;
-			expect(session.inputs('BookingTally')).toHaveLength(4);
+			expect(session.inputs('BookingTally')).toHaveLength(6);
 		})
 	));
 
@@ -360,7 +361,9 @@ test('each person sees the cards of their rights, counted over the records they 
 			const caretaker = yield* opens(url, { person: personIn('caretaker') });
 			const card = `Open repairs${visible.length}repairsNowPrevious -`;
 			expect(cardsOf(caretaker).filter((text) => text.includes('Previous'))).toEqual([card]);
-			yield* caretaker.expect(inParts).toBeAbsent();
+			expect(cardsOf(caretaker, inParts)).toEqual([
+				expect.stringMatching(/^Coins for repairs per room/)
+			]);
 			yield* caretaker.expect(HtmlLocator.role('combobox', { name: 'Period' })).toBeAbsent();
 		})
 	));
@@ -373,7 +376,7 @@ test('a metric that reads a field a rule may hide is absent', () =>
 			Object.assign(Bookings, { access: { roomId: { hidden: () => true } } });
 			const { url } = yield* startDemo(few);
 			const session = yield* opens(url);
-			yield* session.expect(inParts).toBeAbsent();
+			expect(cardOf(session, PerRoom)).toBeUndefined();
 			expect(cardOf(session, Held)).toMatch(/^3bookings/);
 		})
 	));
