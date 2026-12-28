@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import { tokenOf } from '../src/acting.ts';
 import type { Booking } from '../src/booking.ts';
-import { type Demo, open, returnToTab, set, test, write } from './demo.ts';
+import { type Demo, open, returnToTab, set, signOut, test, write } from './demo.ts';
 
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 1024, height: 800 };
@@ -67,7 +67,7 @@ test('a reload and Back show the second person of a tab nothing of the first', a
 	await page.getByRole('link', { name: 'Bookings' }).first().click();
 	await expect(codes).toHaveText(codesOf('6'));
 
-	await page.getByRole('link', { name: 'Sign out' }).click();
+	await signOut(page);
 	const first = page.getByRole('alertdialog', { name: 'Sign in' });
 	await expect(first).toBeVisible();
 	await expect(codes).toHaveCount(0);

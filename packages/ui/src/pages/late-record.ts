@@ -1,12 +1,13 @@
 import { Component } from 'effect/ui';
 import type { AnyAction } from '#repo/core/internal';
 import type { Kit } from './kit.ts';
+import type { AnyRoutes } from './routes.ts';
 
 const load = () => import('./record.ts');
 
-export const lateRecordOf = (kit: Kit) => {
+export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 	const { create, update, resource } = kit;
-	const { resourceName } = resource;
+	const { resourceName, calendar, list, title } = resource;
 	const RecordPage = Component.lazy(`${resourceName}Record`, () =>
 		load().then(({ recordPageOf }) => recordPageOf(kit))
 	);
@@ -23,6 +24,14 @@ export const lateRecordOf = (kit: Kit) => {
 			? FormWithParts
 			: Form;
 	return {
+		CalendarPage:
+			calendar &&
+			Component.lazy(`${resourceName}Calendar`, () =>
+				Promise.all([
+					import('./calendar-page.ts'),
+					kit.load([...list, title, ...calendar.name, ...Object.keys(calendar.outlined)])
+				]).then(([{ calendarPageOf }]) => calendarPageOf(kit, calendar, routes))
+			),
 		RecordPage,
 		formFor,
 		preloadForms: () =>

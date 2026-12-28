@@ -30,9 +30,9 @@ const linksIn = (session: Session, group: string) =>
 		.map(Locator.textOf);
 const inPath = (target: Target) => Locator.inside(area('Breadcrumb'), target);
 
-const underTheName = (session: Session, person: string) => {
+const underTheMenu = (session: Session) => {
 	const [sidebar = ''] = session.root.all(Locator.attr('id', 'sidebar')).map(Locator.textOf);
-	return sidebar.split(personWith(person).name)[1];
+	return sidebar.split('Sign out')[1];
 };
 
 test('the menu shows the lists of a group under its name, for each person only their own', () =>
@@ -67,16 +67,19 @@ test('each person has their own links under their name, and a link without an ad
 			});
 			const { session: office } = yield* openStreet(OFFICE, 'long', account);
 			yield* office.answered;
-			yield* office.click(button(personWith(OFFICE).name));
-			const items = office.root.all(HtmlLocator.role('menuitem'));
-			expect(items.map(Locator.textOf)).toEqual([
+			const itemsFor = Effect.fn(function* (session: Session, person: string) {
+				yield* session.click(button(personWith(person).name));
+				return session.root.all(HtmlLocator.role('menuitem')).map(Locator.textOf);
+			});
+			expect(yield* itemsFor(office, OFFICE)).toEqual([
 				'Trees',
 				'Town hall (opens in a new tab)',
+				'Keys',
 				'Sign out'
 			]);
 			const { session: reception } = yield* openStreet(RECEPTION, 'long', account);
 			yield* reception.answered;
-			yield* reception.expect(HtmlLocator.role('link', { name: 'Sign out' })).toExist();
+			expect(yield* itemsFor(reception, RECEPTION)).toEqual(['Keys', 'Sign out']);
 		})
 	));
 
@@ -86,11 +89,11 @@ test('every person reads the footer under their name, and an app without one sho
 			for (const person of [OFFICE, RECEPTION]) {
 				const { session } = yield* openStreet(person, 'long', undefined, 'Streets 4.2');
 				yield* session.answered;
-				expect(underTheName(session, person)).toBe('Streets 4.2');
+				expect(underTheMenu(session)).toBe('Streets 4.2');
 			}
 			const { session } = yield* openStreet(OFFICE);
 			yield* session.answered;
-			expect(underTheName(session, OFFICE)).toBe('');
+			expect(underTheMenu(session)).toBe('');
 		})
 	));
 

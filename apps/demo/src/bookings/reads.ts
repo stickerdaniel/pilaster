@@ -40,11 +40,15 @@ const choicesIn = (
 	{ search, values }: { readonly search: string; readonly values: { readonly personId?: unknown } }
 ): Offers => {
 	const person = persons.find(({ id }) => id === values.personId);
-	const records =
-		field === 'roomId' ? rooms : field === 'personId' ? persons : (person?.teams ?? []);
+	const seated = rooms.map(({ capacity, ...room }) => ({ ...room, note: `${capacity} seats` }));
+	const records: ReadonlyArray<{
+		readonly id: string;
+		readonly name: string;
+		readonly note?: string;
+	}> = field === 'roomId' ? seated : field === 'personId' ? persons : (person?.teams ?? []);
 	const term = search.trim().toLowerCase();
 	const entries = records
-		.map(({ id, name }) => ({ id, label: name }))
+		.map(({ id, name, note }) => ({ id, label: name, ...(note && { note }) }))
 		.filter(({ label }) => label.toLowerCase().includes(term));
 	return { entries, complete: term === '' };
 };

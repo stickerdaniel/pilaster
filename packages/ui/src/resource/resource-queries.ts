@@ -80,9 +80,9 @@ const fresh = { staleTime: 0, refetchInterval: untilReachable } as const;
 export interface Timed {
 	readonly readAgainIn?: number | undefined;
 }
-const Timed = { readAgainIn: Schema.optional(Schema.Number) };
+export const Timed = { readAgainIn: Schema.optional(Schema.Number) };
 
-const timed = {
+export const timed = {
 	staleTime: 0,
 	refetchInterval: (
 		result:
@@ -107,16 +107,17 @@ const live = {
 	}
 } as const;
 
-const [SECOND, MINUTE, DAY] = [1000, 60_000, 24 * 3_600_000];
+export const MINUTE = 60_000;
+const [SECOND, DAY] = [1000, 24 * 60 * MINUTE];
 
-const timeOf = (rows: ReadonlyArray<{ readonly available: object }>, latest = DAY) =>
+export const timeOf = (rows: ReadonlyArray<{ readonly available: object }>, latest = DAY) =>
 	Effect.map(Clock.currentTimeMillis, (now): Timed => {
 		const next = Admin.nextChangeIn(rows.map(({ available }) => available));
 		if (next === undefined) return latest === DAY ? {} : { readAgainIn: latest };
 		return { readAgainIn: Math.min(Math.max(next - now, SECOND), latest) };
 	});
 
-const failureSchema = <R extends Admin.AnyResource, Read extends keyof Reads>(
+export const failureSchema = <R extends Admin.AnyResource, Read extends keyof Reads>(
 	{ reads }: R,
 	read: Read
 ) => {
@@ -146,7 +147,7 @@ const filteredFields = (resource: Admin.AnyResource) => ({
 	)
 });
 
-const rowFields = (resource: Admin.AnyResource) => {
+export const rowFields = (resource: Admin.AnyResource) => {
 	const actions = Admin.actionsOf(resource).filter(({ on }) => on);
 	return {
 		record: Schema.Struct(Struct.map(resource.schema.fields, Schema.optionalKey)),
@@ -256,9 +257,14 @@ type Reread = Query.Target & {
 	readonly invalidate: () => Effect.Effect<void, never, Query.Cache>;
 };
 
+const late = new WeakMap<Admin.AnyResource, Reread>();
+export const rereadWith = (resource: Admin.AnyResource, query: Reread) => {
+	late.set(resource, query);
+};
+
 const rowsOf = (resource: Admin.AnyResource): readonly Reread[] => {
 	const { ReadPage, CountRecords, FindLastPage, TallyRecords } = queriesOf(resource);
-	return [ReadPage, CountRecords, FindLastPage, TallyRecords];
+	return [ReadPage, CountRecords, FindLastPage, TallyRecords, ...[late.get(resource) ?? []].flat()];
 };
 
 export const changedBy = (resource: Admin.AnyResource): readonly Reread[] => [

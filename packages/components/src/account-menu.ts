@@ -10,11 +10,11 @@ import { cn } from './shadcn/utils.ts';
 const AccountMessage = UiSchema.TaggedEnum({
 	RequestedOpen: {},
 	RequestedClose: {},
-	Chose: {}
+	Chose: { value: Schema.String }
 });
-const AccountEvents = UiSchema.TaggedEnum({ Left: {} });
+const AccountEvents = UiSchema.TaggedEnum({ Left: {}, AskedForKeys: {} });
 
-const SIGN_OUT = 'sign out';
+const [KEYS, SIGN_OUT] = ['keys', 'sign out'];
 
 export const AccountMenu = Html.component({
 	name: 'AccountMenu',
@@ -33,7 +33,10 @@ export const AccountMenu = Html.component({
 	update: {
 		RequestedOpen: ($) => $.evolve({ open: true }),
 		RequestedClose: ($) => $.evolve({ open: false }),
-		Chose: ($) => $.emit(AccountEvents.Left())
+		Chose: ($, { value }) =>
+			value === KEYS
+				? $.emit(AccountEvents.Left(), AccountEvents.AskedForKeys())
+				: $.emit(AccountEvents.Left())
 	},
 	view: (h, { open }) => {
 		const { side, links, signOut } = h.props;
@@ -43,6 +46,7 @@ export const AccountMenu = Html.component({
 				open,
 				items: [
 					...links.map(({ title }) => ({ value: `link ${title}`, label: title })),
+					{ value: KEYS, label: 'Keys' },
 					{ value: SIGN_OUT, label: 'Sign out' }
 				],
 				side,
@@ -52,7 +56,7 @@ export const AccountMenu = Html.component({
 			onEmit: {
 				RequestedOpen: () => AccountMessage.RequestedOpen(),
 				RequestedClose: () => AccountMessage.RequestedClose(),
-				Picked: () => AccountMessage.Chose(),
+				Picked: ({ value }) => AccountMessage.Chose({ value }),
 				Highlighted: () => undefined,
 				RequestedQuery: () => undefined,
 				Settled: () => undefined
@@ -86,6 +90,7 @@ export const AccountMenu = Html.component({
 										})
 										.children(anchorLabel(h, link.title, link))
 								),
+								menu.item({ element: h.div.class(item), value: KEYS }).children('Keys'),
 								menu.separator(h.div.class(MENU_SEPARATOR)),
 								menu
 									.linkItem({

@@ -57,6 +57,7 @@ export const actingOn = (resource: AnyResource, lens: AnyLens): AnyResource => {
 	return Object.assign(Object.create(resource), {
 		links: resource.links.filter(({ href }) => typeof href === 'function'),
 		create: undefined,
+		calendar: undefined,
 		actions: actions.flatMap(
 			(action) => resource.actions.find(({ actionName }) => actionName === action.actionName) ?? []
 		)

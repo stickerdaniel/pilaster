@@ -84,7 +84,7 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 		const own = viewsOf.get(resource.resourceName);
 		const pages = (): Pages => {
 			const kit = kitOf(setup, entry);
-			const late = lateRecordOf(kit);
+			const late = lateRecordOf(kit, anyRoutes);
 			return {
 				kit,
 				Current: currentOf(kit),

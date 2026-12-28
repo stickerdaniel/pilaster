@@ -156,6 +156,12 @@ export const seenBy = <R extends AnyResource>(resource: R, person: unknown): R =
 	});
 };
 
+export const calendarFor = (resource: AnyResource, person: unknown) => {
+	const { calendar } = resource;
+	const stands = calendar && [...calendar.asks, ...(calendar.beside ? [calendar.beside] : [])];
+	return stands?.some(mayHide(resource, person)) ? undefined : calendar;
+};
+
 export const listsFor = (resource: AnyResource, person: unknown) =>
 	listsOf(resource).filter(({ resource: other, through }) => !mayHide(other, person)(through));
 

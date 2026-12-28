@@ -110,6 +110,7 @@ test('the dashboard is the first page after the sign-in and the first entry of t
 			expect(menuOf(session)).toEqual([
 				'Dashboard',
 				'Bookings',
+				'Calendar',
 				'Rooms',
 				'Requests',
 				'Repairs',

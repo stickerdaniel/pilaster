@@ -98,6 +98,7 @@ bun add --dev vite tailwindcss @tailwindcss/vite typescript @types/node
 
 - [Resources](docs/resources.md): lists, pages, forms, relations and views
 - [Lenses](docs/lenses.md): a second list of the same records for one task
+- [Calendars](docs/calendars.md): the records of a resource in a day, a week or a month
 - [Fields](docs/fields.md): schemas, annotations, languages and field types of your own
 - [Actions](docs/actions.md): commands of your own, rules and one-time answers
 - [Import a file](docs/import.md): the rows of a CSV file from a script or an agent

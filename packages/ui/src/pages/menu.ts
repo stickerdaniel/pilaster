@@ -1,4 +1,4 @@
-import { LayoutDashboardIcon, Table2Icon } from '#repo/components/internal';
+import { CalendarClockIcon, LayoutDashboardIcon, Table2Icon } from '#repo/components/internal';
 import type { Desk } from './desk.ts';
 import type { Navigation } from './navigation.ts';
 import { spotOf, type RouteValue } from './routes.ts';
@@ -20,20 +20,38 @@ export const menuOf =
 				icon: LayoutDashboardIcon,
 				group: ''
 			})),
-			...lists.map(({ entry, icon = Table2Icon }) => ({
-				label: entry.title,
-				href: entry.listHref,
-				active: spot?.resource === entry.resource.resourceName && !spot.lens,
-				icon,
-				group: entry.resource.group ?? '',
-				lenses: entry.lenses
-					.filter(({ mayOpen }) => mayOpen(person, 'list'))
-					.map(({ title, listHref, resource }) => ({
-						label: title,
-						href: listHref,
-						active: spot?.lens === resource.lens?.lensId
-					}))
-			})),
+			...lists.flatMap(({ entry, icon = Table2Icon }) => {
+				const { resourceName, group = '' } = entry.resource;
+				const isHere = spot?.resource === resourceName;
+				const calendar = entry.calendarFor(person);
+				return [
+					{
+						label: entry.title,
+						href: entry.listHref,
+						active: isHere && !spot.lens && spot.screen !== 'calendar',
+						icon,
+						group,
+						lenses: entry.lenses
+							.filter(({ mayOpen }) => mayOpen(person, 'list'))
+							.map(({ title, listHref, resource }) => ({
+								label: title,
+								href: listHref,
+								active: spot?.lens === resource.lens?.lensId
+							}))
+					},
+					...(calendar
+						? [
+								{
+									label: calendar.title,
+									href: navigation.calendarHref(resourceName),
+									active: isHere && spot.screen === 'calendar',
+									icon: CalendarClockIcon,
+									group
+								}
+							]
+						: [])
+				];
+			}),
 			...navigation.ownPagesFor(person).map((own) => ({
 				label: own.title,
 				href: own.href,

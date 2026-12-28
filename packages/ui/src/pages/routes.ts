@@ -28,7 +28,7 @@ type ListRoutes<Rs extends readonly AnyResource[]> = {
 };
 
 const FORMS = ['new', 'edit'] as const;
-const SCREENS = ['list', 'record', ...FORMS] as const;
+const SCREENS = ['list', 'calendar', 'record', ...FORMS] as const;
 export type Screen = (typeof SCREENS)[number];
 
 export interface Spot {
@@ -60,11 +60,14 @@ export const partAs = <Value>(prefix: string, part: Readonly<Record<string, Valu
 
 export const prefixOf = (list: string) => `${list}.`;
 
+const Texts = Schema.optional(Schema.Array(Schema.String));
+const Text = Schema.optional(Schema.String);
+
 const routesIn = (resource: AnyResource): Readonly<Record<string, Route.Any>> => {
-	const { resourceName, schema, create, update, lenses } = resource;
+	const { resourceName, schema, create, update, lenses, calendar } = resource;
 	const path = pathOf(resourceName);
 	const params = { id: Schema.String };
-	const parents = referencesIn(schema).map((field) => [field, Schema.optional(Schema.String)]);
+	const parents = referencesIn(schema).map((field) => [field, Text]);
 	const lists = listsOf(resource).map(({ name, resource: other }) =>
 		partAs(prefixOf(name), addressFields(other, PageSize.literals))
 	);
@@ -76,6 +79,15 @@ const routesIn = (resource: AnyResource): Readonly<Record<string, Route.Any>> =>
 				Route.make(pathOf(lens.lensId), { search: addressFields(lensOn(resource, lens)) })
 			])
 		),
+		...(calendar && {
+			[tagOf(resourceName, 'calendar')]: Route.make(`${path}/calendar`, {
+				search: {
+					view: Text,
+					day: Text,
+					...(calendar.beside && { [calendar.beside]: Texts, without: Texts })
+				}
+			})
+		}),
 		...(create && {
 			[tagOf(resourceName, 'new')]: Route.make(`${path}/new`, {
 				search: Object.fromEntries(parents)
@@ -89,12 +101,13 @@ const routesIn = (resource: AnyResource): Readonly<Record<string, Route.Any>> =>
 	};
 };
 
-const tagsIn = ({ resourceName, create, update, lenses }: AnyResource) => [
-	...SCREENS.filter((screen) => (screen === 'new' ? create : screen !== 'edit' || update)).map(
-		(screen) => tagOf(resourceName, screen)
-	),
-	...lenses.map(({ lensId }) => tagOf(resourceName, 'list', lensId))
-];
+const tagsIn = ({ resourceName, create, update, calendar, lenses }: AnyResource) => {
+	const has = { list: true, calendar, record: true, new: create, edit: update };
+	return [
+		...SCREENS.filter((screen) => has[screen]).map((screen) => tagOf(resourceName, screen)),
+		...lenses.map(({ lensId }) => tagOf(resourceName, 'list', lensId))
+	];
+};
 
 export const RouteValue = Schema.Struct({
 	_tag: Schema.String,

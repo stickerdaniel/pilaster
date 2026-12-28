@@ -432,6 +432,42 @@ test('the rows that refer to one record come from an index, and no other row is 
 	expect(most(plans)).toBeLessThanOrEqual(ON_SHELF);
 }, 30_000);
 
+test('the rows of one week come from an index, and no row that ended before it is read', async () => {
+	const { sql, plans, explained, store } = await watched();
+	const time = Schema.Int.annotate({ admin: { kind: 'dateTime' } });
+	const Stay = Schema.Struct({ id: Schema.String, start: time, end: time });
+	const table = await openTable(store, {
+		name: 'Stay',
+		schema: Stay,
+		search: [],
+		filters: ['start', 'end'],
+		sorts: ['end']
+	});
+	const [ROWS, FROM, TO] = [3000, 2000, 2020];
+	await run(
+		table.write(
+			Array.from({ length: ROWS }, (_, start) => ({
+				id: `${start}`,
+				row: { id: `${start}`, start, end: start + 2 },
+				stream: `Stay/${start}`,
+				seq: 1
+			}))
+		)
+	);
+	await run(sql`ANALYZE`);
+	const week = { where: { start: { lte: TO - 1 }, end: { gte: FROM + 1 } } };
+	const { entries, next } = await run(
+		explained(table.page(week, { by: 'end', descending: false }, null, 10))
+	);
+	expect(entries.map(({ start }) => start)).toEqual(
+		Array.from({ length: 10 }, (_, index) => FROM - 1 + index)
+	);
+	await run(explained(table.page(week, { by: 'end', descending: false }, next, 10)));
+	const nodes = plans.flatMap(nodesIn);
+	expect(nodes.map((node) => node['Node Type'])).not.toContain('Seq Scan');
+	for (const node of nodes) expect(node['Rows Removed by Filter'] ?? 0).toBeLessThanOrEqual(10);
+}, 30_000);
+
 test('a row whose write began before the deletion goes with it', async () => {
 	const { client } = await run(postgres.emptyDatabase);
 	const context = await run(Layer.build(client));

@@ -16,13 +16,15 @@ const BoxMessage = UiSchema.TaggedEnum({
 	PressedKeys: {},
 	PressedKey: { key: Schema.String },
 	Asked: { resource: Schema.String, action: Schema.String },
+	Toggled: { letters: Schema.Boolean },
 	Closed: {},
 	Dropped: {},
 	Settled: {}
 });
 
 const BoxEvents = UiSchema.TaggedEnum({
-	Asked: { resource: Schema.String, action: Schema.String }
+	Asked: { resource: Schema.String, action: Schema.String },
+	Toggled: { letters: Schema.Boolean }
 });
 
 const BUTTON = 'open-search';
@@ -50,10 +52,16 @@ export const searchBoxOf = (
 		import('./search.ts').then(({ searchOf }) => searchOf(desks, routes, navigation))
 	);
 	const Keys = Component.lazy('Keys', () => import('./keys.ts').then(({ Keys }) => Keys));
+	const calendar = [...desks.values()].some(({ entry }) => entry.resource.calendar);
 
 	return Html.component({
 		name: 'SearchBox',
-		props: Schema.Struct({ person: Schema.String, here: Schema.NullOr(Here) }),
+		props: Schema.Struct({
+			person: Schema.String,
+			here: Schema.NullOr(Here),
+			letters: Schema.Boolean,
+			asks: Schema.Int
+		}),
 		model: Schema.Struct({
 			shows: Schema.NullOr(Schema.Literals(['search', 'keys'])),
 			open: Schema.Boolean,
@@ -64,6 +72,8 @@ export const searchBoxOf = (
 		events: BoxEvents
 	}).make({
 		init: () => ({ shows: null, open: false, byButton: false, text: '' }),
+		onPropsChange: ({ asks }, previous) =>
+			asks === previous.asks ? undefined : BoxMessage.PressedKeys(),
 		update: {
 			Opened: ($, { byButton }) =>
 				$.model.open && $.model.shows === 'search'
@@ -84,11 +94,12 @@ export const searchBoxOf = (
 					? $.set({ ...$.model, shows: null, open: false })
 					: $.evolve({ text: (text) => after(text, key) }),
 			Asked: ($, asked) => $.emit(BoxEvents.Asked(asked)),
+			Toggled: ($, { letters }) => $.emit(BoxEvents.Toggled({ letters })),
 			Dropped: ($) => $.set({ ...$.model, shows: null, open: false }),
 			Closed: ($) => $.evolve({ open: () => false }),
 			Settled: ($) => ($.model.open ? $.model : $.evolve({ shows: () => null }))
 		},
-		subscriptions: ({ model: { open, shows } }) => [
+		subscriptions: ({ model: { open, shows }, props: { letters } }) => [
 			open &&
 				shows === 'search' &&
 				HtmlSubscription.onDocument(
@@ -111,12 +122,16 @@ export const searchBoxOf = (
 				...(open
 					? [{ key: 'Escape', whileTyping: true, message: BoxMessage.Dropped() } as const]
 					: []),
-				{ key: '/', message: BoxMessage.PressedSlash() },
-				{ key: '?', message: BoxMessage.PressedKeys() }
+				...(letters
+					? [
+							{ key: '/', message: BoxMessage.PressedSlash() },
+							{ key: '?', message: BoxMessage.PressedKeys() }
+						]
+					: [])
 			])
 		],
 		view: (h, { shows, open, byButton, text }) => {
-			const { person, here } = h.props;
+			const { person, here, letters } = h.props;
 			const close = { Closed: () => BoxMessage.Closed(), Settled: () => BoxMessage.Settled() };
 			return h.div.class('contents').children(
 				Button(h, {
@@ -150,8 +165,8 @@ export const searchBoxOf = (
 				shows === 'keys' &&
 					Keys(h, {
 						key: 'keys',
-						props: { open },
-						onEmit: close,
+						props: { open, letters, calendar },
+						onEmit: { ...close, Toggled: (toggled) => BoxMessage.Toggled(toggled) },
 						fallback: ({ _tag }) =>
 							_tag === 'Failure' ? searchFallback(h, text, 'The list of keys') : h.el('template')
 					})

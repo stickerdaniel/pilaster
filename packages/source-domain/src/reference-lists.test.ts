@@ -79,6 +79,29 @@ describe.each(Object.entries(STORES))('in %s', (_, store) => {
 			})
 		));
 
+	test('a note that reads a list of references is left out for everybody, and any other stays', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, gil, shown } = yield* hung;
+				yield* ada.CreatePicture({
+					...sunset,
+					id: 'portrait',
+					name: 'Portrait',
+					moodIds: ['stolen']
+				});
+				const { commits } = yield* ada.CreatePicture({ ...sunset, id: 'study', name: 'Study' });
+				yield* shown(ada, 'study', commits);
+				for (const client of [ada, gil]) {
+					const { entries } = yield* client.WallChoices({ field: 'pictureId', search: '' });
+					expect(entries).toEqual([
+						{ id: 'portrait', label: 'Portrait' },
+						{ id: 'study', label: 'Study', note: 'a study' },
+						{ id: 'sunset', label: 'Sunset' }
+					]);
+				}
+			})
+		));
+
 	test('a change of hidden tags alone names no field in the history', () =>
 		run(
 			Effect.gen(function* () {

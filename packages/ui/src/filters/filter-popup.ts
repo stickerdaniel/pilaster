@@ -14,7 +14,7 @@ import {
 } from '#repo/components/internal';
 import { countriesIn, filterValueOf, narrowingIn } from '#repo/core/internal';
 import { pageLanguage, type ReadChoices } from '#repo/fields/internal';
-import { FocusFirstInput } from '../focus.ts';
+import { FocusFirstInput, FocusOpened } from '../focus.ts';
 import type { Kit } from '../pages/kit.ts';
 import { FilterList, type FilterItem } from './filter-list.ts';
 import { filterOptionsOf } from './filter-options.ts';
@@ -111,7 +111,7 @@ export const filterPopupOf = (kit: Kit) => {
 			Closed: ($) => $.emit(PopupEvents.Moved({ state: { ...$.props.state, open: false } })),
 			OpenedField: ($) => {
 				const next = $.evolve({ text: '' });
-				return $.props.state.open
+				return $.props.state.open && $.model.phone
 					? next.run(FocusFirstInput.make({ ref: Body }).pipe(Command.asNoop))
 					: next;
 			}
@@ -213,6 +213,7 @@ export const filterPopupOf = (kit: Kit) => {
 			const body = () =>
 				h.div
 					.ref(Body)
+					.onMount(FocusOpened({ open: open && !phone, field }))
 					.class('flex min-h-0 flex-auto flex-col')
 					.children(field === null ? menu() : editorOf(field));
 			const props = { id, open, triggerId: openerId(list, stays ? field : null) };

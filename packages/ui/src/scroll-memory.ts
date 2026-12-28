@@ -17,7 +17,8 @@ const offsetsNow = (): Offsets =>
 
 const scrollAll = (offsets: Offsets = {}) => {
 	for (const box of boxes()) {
-		const [left, top] = offsets[nameOf(box)] ?? [0, 0];
+		const stays = box.dataset['stays'] !== undefined;
+		const [left, top] = offsets[nameOf(box)] ?? (stays ? [box.scrollLeft, box.scrollTop] : [0, 0]);
 		box.scrollTo({ left, top, behavior: 'instant' });
 	}
 };
