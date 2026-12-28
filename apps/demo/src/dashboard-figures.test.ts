@@ -296,6 +296,18 @@ test('a sum or a trend whose figure is missing says so, and asks again at a pres
 		})
 	));
 
+test('a day without a value is a gap that the chart names, and a day of zero is a zero', () =>
+	run(
+		Effect.gen(function* () {
+			const answered = (body: string) =>
+				body.replace(/"amount":\d+(?=\}\])/, '"amount":null').replace(/"amount":1\b/, '"amount":0');
+			const session = yield* opens(yield* startDemo(few), [HeldPerDay], { changed: { answered } });
+			const bars = yield* barsOf(session);
+			expect(bars.at(-1)).toBe('Jan 5, 2027, no bookings');
+			expect(bars.at(0)).toBe('Dec 7, 2026, 0 bookings');
+		})
+	));
+
 test('the server refuses a zone it does not know, and the card says that no answer came', () =>
 	run(
 		Effect.gen(function* () {
