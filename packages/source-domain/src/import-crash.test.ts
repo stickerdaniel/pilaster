@@ -12,7 +12,7 @@ import { durableProcessWith } from './testing/one-process.ts';
 import { startPostgres } from './testing/postgres.ts';
 import { makeTime } from './testing/time.ts';
 
-const EVERY_WRITE = process.env['CRASHES'] === 'all';
+const [PART, PARTS] = (process.env['CRASHES'] ?? '').replace('all', '1/1').split('/').map(Number);
 const A_FEW = 8;
 const LEASE_OVER = '70 seconds';
 const AT_ONCE = Math.min(5, availableParallelism());
@@ -114,8 +114,8 @@ test(
 			const { names, name, ...whole } = yield* crashedBefore(Number.POSITIVE_INFINITY);
 			expect(whole, name).toEqual(right);
 			const writes = names.length;
-			const chosen = EVERY_WRITE
-				? lines(1, writes)
+			const chosen = PARTS
+				? lines(1, writes).filter((write) => write % PARTS === Number(PART) % PARTS)
 				: lines(0, A_FEW).map((index) => Math.ceil(((index + 0.5) * writes) / A_FEW));
 			const ends = yield* Effect.forEach(
 				chosen,
@@ -130,5 +130,5 @@ test(
 			);
 			expect(ends).toEqual(ends.map(({ name }) => ({ name, ...right })));
 		}).pipe(Effect.scoped, Effect.runPromise),
-	EVERY_WRITE ? 3_000_000 : 240_000
+	PARTS ? 3_000_000 : 240_000
 );
