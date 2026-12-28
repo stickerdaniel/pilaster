@@ -521,10 +521,10 @@ export const readerOf = <N extends string>(
 		) {
 			const selection = yield* select(asker, { search, filters: {} });
 			const isVeiled = mayHide(resource, asker)(listed.title);
-			const isSorted = !isVeiled && kindIn(sighted.schema.fields, listed.title) !== undefined;
+			const ordersByTitle = !isVeiled && kindIn(sighted.schema.fields, listed.title) !== undefined;
 			const { entries, count } = yield* own.find(
 				selection,
-				isSorted ? listed.title : 'id',
+				ordersByTitle ? listed.title : 'id',
 				take,
 				isVeiled ? undefined : yield* beginningWith(asker, termIn(search))
 			);
