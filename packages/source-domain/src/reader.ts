@@ -8,6 +8,9 @@ import {
 	actionsOf,
 	availableOn,
 	fieldsOfWhere,
+	fileFieldsOf,
+	fileNameIn,
+	filesIn,
 	hitOf,
 	holdsReferences,
 	inOrder,
@@ -146,11 +149,12 @@ export type Reader = Effect.Success<ReturnType<typeof readerOf<string>>>;
 
 export const writerOf = (listed: Listed) =>
 	Effect.map(openRows(listed), (table) => {
-		const { deletion, recordOf, removedBy } = listed.origin;
+		const { attaching, deletion, recordOf, removedBy } = listed.origin;
 		const { needsPast, stamped } = stampsOf(listed.origin);
-		const silent: readonly string[] = deletion
-			? [deletion.ErasureDue, deletion.Emptied, deletion.Erased].map(({ tag }) => tag)
-			: [];
+		const silent: readonly string[] = [
+			...(deletion ? [deletion.ErasureDue, deletion.Emptied, deletion.Erased] : []),
+			...(attaching ? [attaching.FileRequested, attaching.FilesReleased] : [])
+		].map(({ tag }) => tag);
 		return Effect.fn(function* (
 			heard: ReadonlyArray<{
 				readonly event: AnyEvent;
@@ -186,6 +190,7 @@ export const readerOf = <N extends string>(
 	const resource = listed.resource();
 	const sighted = sightedOf(listed);
 	const tagged = tagsIn(sighted.schema);
+	const files = new Set(fileFieldsOf(sighted.schema.fields).map(([field]) => field));
 	const isOpen = ({ resource }: Listed, person: Person) =>
 		holds(person as never)(resource().right.record);
 	const isNamed = (target: Listed, person: Person) =>
@@ -562,6 +567,16 @@ export const readerOf = <N extends string>(
 			);
 		});
 
+		const file = Effect.fn(function* (
+			asker: Person,
+			{ id, key }: { readonly id: string; readonly key: string }
+		) {
+			const record = yield* latestOf(id);
+			if (!record || !isInSight(sighted, asker, record)) return undefined;
+			const seen = filesIn(sighted.schema.fields, seenPartOf(sighted, asker, record));
+			return seen.find(({ file }) => file.key === key)?.file;
+		});
+
 		const known = Effect.fn(function* (
 			asker: Person,
 			{ ids }: { readonly ids: readonly string[] }
@@ -743,6 +758,7 @@ export const readerOf = <N extends string>(
 						.entriesOf(recordOf(event), reference)
 						.map(([, name]) => name)
 						.sort(inOrder);
+				if (files.has(field)) return fileNameIn(value);
 				return names.nameOf(field, value) ?? ((value ?? null) as Past);
 			};
 			return {
@@ -763,6 +779,7 @@ export const readerOf = <N extends string>(
 							const title = parts?.title ?? 'id';
 							const languages = textsOf(parts?.part.fields[title]);
 							if (languages.length > 0) return labelIn(languages, part[title]);
+							if (files.has(`${list}.${title}`)) return fileNameIn(part[title]);
 							const name = names.nameOf(`${list}.${title}`, part[title]);
 							return name ?? ((part[title] ?? null) as Past);
 						}
@@ -851,6 +868,7 @@ export const readerOf = <N extends string>(
 			count: withRight('total', count),
 			tally: withRight('tally', tally),
 			record: withRight('record', record),
+			file: withRight('record', file),
 			choices: withRight('choices', choices)
 		};
 	});

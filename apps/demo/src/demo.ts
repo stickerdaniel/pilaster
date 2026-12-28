@@ -25,6 +25,7 @@ import {
 	type Booking
 } from './booking.ts';
 import { PersonAdded, PersonRecord, TeamAdded, TeamRecord, type Person } from './directory.ts';
+import { FilesLive } from './files.ts';
 import type { FixtureSet } from './fixtures.ts';
 import { ChecklistRecord, Checklists } from './checklists/Checklists.ts';
 import { LocationRecord, Locations } from './locations/Locations.ts';
@@ -255,6 +256,7 @@ export const hostDemo = <Host, HostError, HostNeeds, StoreError, StoreNeeds>(
 	resources.guards.pipe(
 		Layer.provideMerge(Demo.layer(DemoHandlers)),
 		Layer.provide(host),
+		Layer.provide(FilesLive),
 		Layer.provideMerge(GuardsLive),
 		Layer.provideMerge(Layer.mergeAll(Tables.layer, BookingIndexGate.layer, Sessions.layer)),
 		Layer.provideMerge(store)

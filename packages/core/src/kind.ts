@@ -24,6 +24,7 @@ export type Kind =
 	| 'money'
 	| 'address'
 	| 'entries'
+	| 'file'
 	| (string & {});
 
 export type Look = 'id' | 'badge' | 'person' | 'ago' | (string & {});

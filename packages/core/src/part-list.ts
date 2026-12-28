@@ -123,15 +123,18 @@ export const changeOfParts = (list: Schema.Constraint, changed: Schema.Struct.Fi
 
 type Values = Readonly<Record<string, unknown>>;
 
-const isPlain = (value: unknown): value is Values =>
-	typeof value === 'object' && value !== null && !Array.isArray(value);
+const isTexts = (value: unknown): value is Values =>
+	typeof value === 'object' &&
+	value !== null &&
+	!Array.isArray(value) &&
+	Object.values(value).every((text) => typeof text === 'string');
 
 const changedIn = (before: Values, after: Values): Values =>
 	Object.fromEntries(
 		Object.entries(after).flatMap(([field, value]) => {
 			const former = before[field];
 			if (Equal.equals(former, value)) return [];
-			return [[field, isPlain(former) && isPlain(value) ? changedIn(former, value) : value]];
+			return [[field, isTexts(former) && isTexts(value) ? changedIn(former, value) : value]];
 		})
 	);
 

@@ -11,6 +11,7 @@ import * as Option from 'effect/Option';
 import * as Schedule from 'effect/Schedule';
 import { deletedIn, type Erasure } from './deletion.ts';
 import { AFTER_THE_VALUES_ARE_GONE, BEFORE_THE_VALUES_GO } from './erasure-steps.ts';
+import { NO_UPLOAD_AFTER } from './files/times.ts';
 import type { Actor } from './flat.ts';
 import { decisionOn, type Listed } from './origin.ts';
 import type { Runs } from './run.ts';
@@ -23,6 +24,10 @@ interface Records {
 		events: readonly unknown[],
 		options: { readonly commandId: string; readonly expectedVersion: number }
 	) => Effect.Effect<unknown, UnexpectedVersion | ImportOutOfOrder>;
+	readonly schedule: (
+		command: object,
+		options: { readonly after: number; readonly commandId: string }
+	) => Effect.Effect<unknown>;
 	readonly rewrite: (
 		id: string,
 		rewrite: unknown,
@@ -73,7 +78,7 @@ export const erasureLive = (
 	PilasterRun: Runs['PilasterRun']
 ) => {
 	const { resourceName, origin } = listed;
-	const { deletion, aggregate } = origin;
+	const { attaching, deletion, aggregate } = origin;
 	if (!deletion) return Layer.empty;
 	const { Delete, Erased } = deletion;
 	const { aggregateName } = aggregate;
@@ -95,10 +100,17 @@ export const erasureLive = (
 				if (deleted?.deletion !== 'running') return;
 				const at = DateTime.toEpochMillis(envelope.at);
 				yield* rows.begin(aggregateName, { id, by: deleted.by, at });
+				const emptiedAt = yield* Clock.currentTimeMillis;
 				yield* before(id);
 				yield* records.rewritten(yield* records.rewrite(id, new Erase(), ONCE), PATIENTLY);
 				yield* rows.forget(aggregateName, id);
 				yield* after(id);
+				const safeAt = (deleted.lastUploadAt ?? 0) + NO_UPLOAD_AFTER;
+				if (attaching && emptiedAt < safeAt)
+					return yield* records.schedule(new attaching.Sweep({ id }), {
+						after: Math.max(0, safeAt - (yield* Clock.currentTimeMillis)) + 1000,
+						commandId: `last upload ${envelope.seq}`
+					});
 				yield* importOnce(records, id, new Erased({ id }), 'erased');
 			}).pipe(
 				Effect.tapCause((cause) =>

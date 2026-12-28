@@ -157,7 +157,7 @@ const startCommand = <
 			description: `${wordsOf(action.actionName)}, for many ${many} in one run. Choose them by their ids, by a search and filters, or by the id of an import of your own that made them. Give the run an id that is not in use, such as a new UUID, and ask PilasterRunAnswer with it for the result.`
 		}
 	);
-	return Object.assign(Start, { servesPanel: true as const });
+	return Object.assign(Start, { servesPanel: true as const, startsRun: true as const });
 };
 
 type StartOf<

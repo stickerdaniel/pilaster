@@ -31,6 +31,7 @@ export {
 	takesUnread,
 	refusedInputs,
 	changeIn,
+	fileTakenIn,
 	heldTakenIn,
 	relationsIn,
 	relationsOf,
@@ -111,6 +112,17 @@ export {
 	unsetOf,
 	type FieldOutline
 } from './field.ts';
+export {
+	fileFieldsOf,
+	fileIn,
+	fileNameIn,
+	filesIn,
+	isAccepted,
+	type FileSetup,
+	type HeldFile,
+	type HoldsFile,
+	type IsAttachment
+} from './file.ts';
 export {
 	labelIn,
 	languageOf,

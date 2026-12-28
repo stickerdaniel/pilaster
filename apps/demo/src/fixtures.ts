@@ -228,6 +228,7 @@ const PARTS: ReadonlyArray<readonly [name: string, price: number | null, madeIn:
 ];
 
 const SIZED_PART = 'Wood screws';
+const PART_WITH_FILE = 'Radiator valve';
 const [SMALL, MEDIUM, LARGE, LONG] = [
 	{ id: 'small', name: '3.5 × 30 mm', price: 4.6, pack: 200 },
 	{ id: 'medium', name: '4 × 40 mm', price: 11, pack: 200 },
@@ -386,12 +387,22 @@ const rooms: readonly Room[] = [
 const parts: readonly Part[] = PARTS.map(([name, price, madeIn], index) => {
 	const archived = name === ARCHIVED_PART;
 	const isSized = name === SIZED_PART;
+	const id = String(index + 1);
 	return {
-		id: String(index + 1),
+		id,
 		name,
 		price,
 		madeIn,
 		shopPage: madeIn && `https://parts.example/${name.toLowerCase().replaceAll(' ', '-')}`,
+		dataSheet:
+			name === PART_WITH_FILE
+				? {
+						key: `Part/${id}/data-sheet`,
+						name: 'Radiator valve, data sheet.pdf',
+						type: 'application/pdf',
+						size: 184_320
+					}
+				: null,
 		sizes: isSized ? [LONG, LARGE, { ...MEDIUM, price: 12 }] : [],
 		internal: name === INTERNAL_PART,
 		revision: archived || isSized ? 2 : 1,

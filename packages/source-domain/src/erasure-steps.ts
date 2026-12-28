@@ -1,5 +1,6 @@
 import * as Effect from 'effect/Effect';
 import * as Schedule from 'effect/Schedule';
+import { FileStore, folderOf } from './files/store.ts';
 import { partsLeftIn } from './import-receiving.ts';
 import type { Listed } from './origin.ts';
 import type { Runs } from './run.ts';
@@ -34,5 +35,13 @@ const emptyLines: ErasureStep = ({ resourceName, origin }, PilasterRun) =>
 		});
 	});
 
-export const BEFORE_THE_VALUES_GO: readonly ErasureStep[] = [];
+const removeFolder: ErasureStep = ({ origin: { aggregate, attaching } }) =>
+	attaching
+		? Effect.map(
+				FileStore as unknown as Effect.Effect<FileStore['Service']>,
+				(store) => (id) => Effect.orDie(store.removeFolder(folderOf(aggregate.aggregateName, id)))
+			)
+		: Effect.succeed(() => Effect.void);
+
+export const BEFORE_THE_VALUES_GO: readonly ErasureStep[] = [removeFolder];
 export const AFTER_THE_VALUES_ARE_GONE: readonly ErasureStep[] = [emptyLines];

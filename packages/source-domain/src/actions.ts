@@ -2,6 +2,7 @@ import * as Schema from 'effect/Schema';
 import * as Admin from '#repo/core/internal';
 import {
 	FieldClosed,
+	FileRefused,
 	RecordArchived,
 	RecordExists,
 	RecordIdRefused,
@@ -42,6 +43,11 @@ interface Chosen {
 		readonly isRemoved?: boolean;
 		readonly isGone?: boolean;
 	}>;
+}
+
+interface Refused {
+	readonly field: string;
+	readonly text: string;
 }
 
 interface Conflict {
@@ -102,6 +108,10 @@ const refusalsFor = ({ one }: Admin.Noun, fields: Schema.Struct.Fields): Refusal
 	RecordOutOfSight: {
 		at: ({ fields }: { readonly fields: readonly string[] }) => fields,
 		text: () => `With this, you could not open the ${one} yourself any more.`
+	},
+	FileRefused: {
+		at: ({ field }: Refused) => [Admin.ownerOf(fields, field)],
+		text: ({ text }: Refused) => text
 	},
 	ReferenceRefused: {
 		each: (refused: Chosen) => refused.chosen.map((each) => ({ ...refused, chosen: [each] })),
@@ -197,6 +207,7 @@ const refusalsOf = (
 
 const OURS: readonly unknown[] = [
 	FieldClosed,
+	FileRefused,
 	RecordArchived,
 	RecordExists,
 	RecordIdRefused,

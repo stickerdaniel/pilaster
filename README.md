@@ -106,8 +106,8 @@ bun add --dev vite tailwindcss @tailwindcss/vite typescript @types/node
 - [Pages of your own](docs/pages.md): a page beside your lists, drawn by you
 - [Rights](docs/rights.md): roles, record filters and hidden or read-only fields
 - [Storage](docs/storage.md): Postgres in place of memory and schema changes
-- [Files](docs/files.md): a bucket or a folder of your own
+- [Files](docs/files.md): a field for a file, with a bucket or a folder of your own
 
 ## Not for you yet
 
-Skip Pilaster if your app does not use Effect 4 and Alchemy Domain. Skip it if your team needs files or images, exports of a list or an admin in another language than English. The versions of Effect and Domain are fixed while Domain is in beta. [Limits](docs/limits.md) lists the rest and what to do instead.
+Skip Pilaster if your app does not use Effect 4 and Alchemy Domain. Skip it if your team needs to send files from a form, exports of a list or an admin in another language than English. The versions of Effect and Domain are fixed while Domain is in beta. [Limits](docs/limits.md) lists the rest and what to do instead.

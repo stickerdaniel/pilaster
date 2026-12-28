@@ -41,6 +41,7 @@ const FIELDS = {
 	title: text(Schema.String),
 	about: Schema.String.annotate({ admin: { kind: 'markdown' } }),
 	oldText: Admin.Markup(),
+	manual: Admin.Attachment({ most: '5 MB' }),
 	sizes: Admin.Parts(Size, { title: 'name' }),
 	depot: Admin.Address(),
 	labels: Admin.Entries({ most: 5 }),
@@ -148,6 +149,7 @@ test.each([
 	['sizes', 'Sizes is a list of parts, and one cell cannot hold them.'],
 	['depot', 'Depot has several lines, and an export writes them as one text.'],
 	['labels', 'Labels is a list of keys and values, and one cell cannot hold them.'],
+	['manual', 'Manual is a file, and an export writes its name alone.'],
 	['tagIds', 'Tags refers to several records, and a comma can stand in the name of one.'],
 	['rating', 'Rating has the kind stars, which no cell can be read as.']
 ])('%s stays out of the import, with a sentence that names it', (head, why) => {

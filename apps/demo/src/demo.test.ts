@@ -12,6 +12,7 @@ import { RecordStore } from '#repo/source-domain';
 import { ActingPerson, CurrentPerson } from './acting.ts';
 import { RoomCalendar, type Booking } from './booking.ts';
 import { bookingHistory, Demo, DemoApi, DemoHandlers } from './demo.ts';
+import { FilesLive } from './files.ts';
 import { generateFixtures, threeBookings } from './fixtures.ts';
 import { Locations } from './locations/Locations.ts';
 import { BookingList } from './queries.ts';
@@ -87,7 +88,7 @@ test('a model whose resources run nothing on many has these names beside its own
 test('a story reads page 6 of the bookings', { timeout: FULL_SET_TIMEOUT }, () => {
 	const story = Story.make(Demo, {
 		layer: DemoHandlers.pipe(
-			Layer.provide(Layer.merge(Tables.layer, BookingIndexGate.layer)),
+			Layer.provide(Layer.mergeAll(Tables.layer, BookingIndexGate.layer, FilesLive)),
 			Layer.provide(RecordStore.layerMemory)
 		)
 	});
