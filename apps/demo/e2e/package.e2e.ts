@@ -5,7 +5,7 @@ import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { expect, test } from '@playwright/test';
+import { expect, test as base } from '@playwright/test';
 import { PRODUCT_NAME } from '#repo/core/internal';
 import { pack } from '../../../release/pack.ts';
 
@@ -36,11 +36,19 @@ const freePort = async () => {
 	return port;
 };
 
+const test = base.extend<{ folder: string }>({
+	folder: async ({}, use) => {
+		const folder = await mkdtemp(join(tmpdir(), 'shop-'));
+		await use(folder);
+		await rm(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+	}
+});
+
 test('a project of its own installs the package, checks its types and those of the docs, builds, saves a record and signs out', async ({
-	page
+	page,
+	folder
 }) => {
 	test.slow();
-	const folder = await mkdtemp(join(tmpdir(), 'shop-'));
 	const started: ChildProcess[] = [];
 	try {
 		const shop = join(folder, 'shop');
@@ -70,12 +78,14 @@ test('a project of its own installs the package, checks its types and those of t
 						.split('\n')
 						.filter((line) => line.startsWith('src/') || line.includes(`/${PRODUCT_NAME}/dist/`))
 			);
-		const found = await Promise.all([
+		const checks = [
 			mistakes('--skipLibCheck', 'false'),
 			mistakes('--declaration'),
 			run('bunx', ['vite', 'build'], { cwd: shop }),
 			run('bash', ['-c', `${deploy} --help`], { cwd: shop })
-		]);
+		];
+		await Promise.allSettled(checks);
+		const found = await Promise.all(checks);
 		expect(found.slice(0, 2)).toEqual([[], []]);
 		const [api, web] = [await freePort(), await freePort()];
 		const env = { ...process.env, PORT: String(api) };
@@ -128,6 +138,5 @@ test('a project of its own installs the package, checks its types and those of t
 		await expect.poll(again).toContain('SessionEnded');
 	} finally {
 		for (const process of started) process.kill();
-		await rm(folder, { recursive: true, force: true });
 	}
 });
