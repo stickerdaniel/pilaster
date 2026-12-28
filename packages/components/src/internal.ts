@@ -24,11 +24,11 @@ export { linesIn, MonthGrid, WatchSize, type MonthWeek } from './calendar/month-
 export { TimeGrid, type CalendarColumn } from './calendar/time-grid.ts';
 export {
 	dayOn,
+	headOn,
 	longDayOn,
 	monthOn,
 	periodText,
 	spokenDayOn,
-	weekdayOn,
 	wholeSpanText
 } from './calendar/times.ts';
 export { Anchor, anchorLabel, anchorNote, Destination } from './anchor.ts';

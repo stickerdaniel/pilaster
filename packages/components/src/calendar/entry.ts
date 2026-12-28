@@ -8,10 +8,10 @@ const COLORS = 6;
 
 export interface CalendarEntry extends Span {
 	readonly title: string;
-	readonly place: string | undefined;
-	readonly detail: string | undefined;
+	readonly place?: string | undefined;
+	readonly detail?: string | undefined;
 	readonly color: number;
-	readonly outlined: string | undefined;
+	readonly outlined?: string | undefined;
 }
 
 export const colorAt = (index: number) => (index % COLORS) + 1;
@@ -50,8 +50,10 @@ export const CalendarDot = <Msg>(
 
 export interface EntryEvents<Msg> {
 	readonly onOpen: (opened: { readonly id: string; readonly place: string }) => Msg;
-	readonly onFocus: (focused: { readonly id: string; readonly place: string }) => Msg;
-	readonly onArrow: (pressed: { readonly key: string }) => Msg;
+	readonly onFocus?: (focused: { readonly id: string; readonly place: string }) => Msg;
+	readonly onArrow?: (pressed: { readonly key: string }) => Msg;
+	readonly current?: string | undefined;
+	readonly opened?: string | undefined;
 }
 
 const ARROWS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
@@ -62,8 +64,6 @@ export const EntryButton = <Msg>(
 		readonly entry: CalendarEntry;
 		readonly place: string;
 		readonly now: number;
-		readonly current: string | undefined;
-		readonly opened: string | undefined;
 	}
 ) => {
 	const { entry, place, now, current, opened, onOpen, onFocus, onArrow } = options;
@@ -74,7 +74,7 @@ export const EntryButton = <Msg>(
 		.ref(EntryRef.at(id))
 		.attrs({
 			type: 'button',
-			tabindex: id === current ? '0' : '-1',
+			tabindex: !onArrow || id === current ? '0' : '-1',
 			'aria-label': spokenText(entry),
 			'aria-haspopup': 'dialog',
 			'aria-expanded': `${id === opened}`,
@@ -84,11 +84,11 @@ export const EntryButton = <Msg>(
 		})
 		.style(inColor(entry.color))
 		.on('click', onOpen({ id: entry.id, place }))
-		.on('focus', () => (id === current ? undefined : onFocus({ id: entry.id, place })))
+		.on('focus', () => (id === current ? undefined : onFocus?.({ id: entry.id, place })))
 		.on(
 			'keydown',
 			({ key, ctrl, meta, alt, shift }) =>
-				ARROWS.includes(key) && !ctrl && !meta && !alt && !shift ? onArrow({ key }) : undefined,
+				ARROWS.includes(key) && !ctrl && !meta && !alt && !shift ? onArrow?.({ key }) : undefined,
 			{ preventDefault: true }
 		);
 };

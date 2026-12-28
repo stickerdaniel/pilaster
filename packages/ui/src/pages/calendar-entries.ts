@@ -7,12 +7,11 @@ import {
 	daysAfter,
 	daysIn,
 	entryId,
+	headOn,
 	instantOf,
 	longDayOn,
 	mondayOf,
 	mondaysIn,
-	spokenDayOn,
-	weekdayOn,
 	weekFrom,
 	weekOfMonth,
 	type Bar,
@@ -208,12 +207,6 @@ export interface Drawn {
 	readonly weeks: readonly MonthWeek[];
 	readonly spots: readonly Spot[];
 }
-
-const headOn = (day: string) => ({
-	weekday: weekdayOn(day),
-	date: String(Number(day.slice(8))),
-	label: spokenDayOn(day)
-});
 
 const roomKey = (id: string) => id || 'none';
 

@@ -24,7 +24,7 @@ export interface MonthWeek {
 	readonly monday: string;
 	readonly bars: ReadonlyArray<Bar<CalendarEntry>>;
 	readonly days: ReadonlyArray<MonthDay<CalendarEntry>>;
-	readonly cut: boolean;
+	readonly cut?: boolean;
 }
 
 export const WatchSize = Mount.makeStream('WatchSize', {}, (node: Element) =>
@@ -57,8 +57,6 @@ export const MonthGrid = <Msg>(
 		readonly now: number;
 		readonly phone: boolean;
 		readonly counted: (count: number) => string;
-		readonly current: string | undefined;
-		readonly opened: string | undefined;
 		readonly onDay: (picked: { readonly day: string }) => NoInfer<Msg>;
 		readonly onHeight: (measured: { readonly height: number }) => NoInfer<Msg>;
 	}

@@ -14,6 +14,12 @@ export const spokenDayOn = written({ weekday: 'long', month: 'long', day: 'numer
 export const monthOn = written({ month: 'long', year: 'numeric' });
 export const shortMonthOn = written({ month: 'short' });
 
+export const headOn = (day: string) => ({
+	weekday: weekdayOn(day),
+	date: String(Number(day.slice(8))),
+	label: spokenDayOn(day)
+});
+
 const halfOf = (minute: number) => (minute < 720 ? 'am' : 'pm');
 
 const clock = (minute: number) => {

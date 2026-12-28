@@ -35,13 +35,13 @@ export interface CalendarColumn {
 	readonly key: string;
 	readonly day: string;
 	readonly blocks: ReadonlyArray<Block<CalendarEntry>>;
-	readonly cut: boolean;
+	readonly cut?: boolean;
 	readonly head:
 		| { readonly weekday: string; readonly date: string; readonly label: string }
 		| {
 				readonly name: string;
-				readonly note: string | undefined;
-				readonly color: number | undefined;
+				readonly note?: string | undefined;
+				readonly color?: number | undefined;
 		  };
 }
 
@@ -130,8 +130,6 @@ export const TimeGrid = <Msg, R = never>(
 		readonly columns: readonly CalendarColumn[];
 		readonly bars: ReadonlyArray<Bar<CalendarEntry>>;
 		readonly now: number;
-		readonly current: string | undefined;
-		readonly opened: string | undefined;
 		readonly onDay: (picked: { readonly day: string }) => NoInfer<Msg>;
 		readonly notice?: View.Content<NoInfer<Msg>, R>;
 	}
