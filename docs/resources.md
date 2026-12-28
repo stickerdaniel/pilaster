@@ -21,6 +21,7 @@ A resource is one kind of record in the admin, such as the products of the shop.
 | `filters`          | the fields with a [filter](#filter-a-list), of any kind but a list, parts and a country      | the list has the links for archived records |
 | `sorts`            | the columns that sort the list, the first one at the start                                   | the list has the order of the `id`          |
 | `list`             | the columns a list starts with                                                               | every field but the `id`                    |
+| `editInList`       | the columns that a person [changes in the list](#change-a-value-in-the-list)                 | the form alone changes a record             |
 | `detail`           | the rows of the page                                                                         | every field, and the `id` at the end        |
 | `sections`         | groups of fields on the page and in the form                                                 | one group                                   |
 | `widths`           | the width of a column in pixels                                                              | the width of its field type                 |
@@ -186,6 +187,45 @@ The types of the command refuse a second office. A second contract is possible, 
 The browser keeps what the person changed, for this person and this device. A column that you add to `list` later shows itself, and a field that you remove is forgotten. The page size stays too. The address of the second page and each later one holds its size, so a link opens the same rows for everybody.
 
 A list on the page of a record has the columns of the start and no button.
+
+## Change a value in the list
+
+`editInList` names the fields that a person changes in the list, without the form. This is `stock.ts`:
+
+```ts stock.ts
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+import { ProductRecord } from './shop.ts';
+
+export class Stock extends Records.Resource('Stock', {
+	from: ProductRecord,
+	right: SignedIn,
+	title: 'name',
+	sorts: ['name', 'price'],
+	list: ['name', 'price'],
+	editInList: ['name', 'price']
+}) {}
+```
+
+A person points at a value and presses the pencil, or goes to it with Tab and the arrow keys and presses Enter:
+
+| Key                | What it does                                               |
+| ------------------ | ---------------------------------------------------------- |
+| Enter, Shift+Enter | saves, and opens the same value one row below or above     |
+| Tab, Shift+Tab     | saves, and opens the next or the previous value of the row |
+| Escape             | drops what the person typed                                |
+| F2                 | opens the title, where Enter opens the page of the record  |
+
+On a phone the pencil in the head of a column opens the values one after the other, and so does a long touch on a value.
+
+- A save runs the update action of the resource. The rights, the checks and the history are those of the form.
+- A changed row keeps its place, also when it no longer fits the sort or the filter. The foot of the list says so and has a button for the new order.
+- A value that the server refuses stays in its cell with the reason.
+- When two people change one field of a record, the second one sees both values and chooses. An update action of your own needs a refusal with [`current`](actions.md) for this, or the list compares the value with the last one that it read.
+- A person who may not change a record or a field sees a lock.
+- The [lenses](lenses.md) of the resource and its lists on the page of another record have the same editors.
+
+The fields are texts, numbers, amounts of money, yes or no, one choice, days and relations to one record. A field of another kind stops the start, and so does a field that the update action does not ask for.
 
 ## Filter a list
 

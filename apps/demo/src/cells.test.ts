@@ -1,0 +1,165 @@
+import { expect, test } from 'vitest';
+import {
+	CellQueue,
+	NO_CELLS,
+	spotAfter,
+	spotAtEdge,
+	standing,
+	withMissing,
+	type Cell,
+	type Held,
+	type TypedCell
+} from '#repo/ui/internal';
+
+type Row = Cell['row'];
+type Cells = typeof NO_CELLS;
+
+const rowWith = (record: object, id = 'r1') =>
+	({ record: { id, cost: 10, due: null, revision: 1, ...record }, labels: {} }) as unknown as Row;
+
+const typing = (
+	field: string,
+	draft: string,
+	{ row = rowWith({}), id = 'r1' } = {}
+): TypedCell => ({
+	resource: 'Repairs',
+	id,
+	field,
+	name: 'Door',
+	draft,
+	label: '',
+	row,
+	told: null,
+	place: {
+		route: { _tag: 'Repairs', params: {}, search: {} },
+		path: '/repairs',
+		at: 'first',
+		index: 0
+	}
+});
+
+const ATTEMPT = { commandId: 'one' } as unknown as NonNullable<Cell['attempt']>;
+const REFUSED = { reason: 'Too much.', elsewhere: false, theirs: null };
+const TAKEN = { reason: '', elsewhere: false, theirs: { by: 'Fenna', text: '300' } };
+
+const enter = (cells: Cells, ...typed: readonly TypedCell[]) =>
+	CellQueue.sendNext(typed.reduce(CellQueue.typed, cells));
+const looks = ({ all }: Cells) =>
+	all.map(({ field, draft, stands, row }) => [field, draft, stands, row.record]);
+
+test('a value typed over a lost save waits for the answer of that save and builds on it', () => {
+	const first = enter(NO_CELLS, typing('cost', '120'));
+	const [sent] = first.sent as [Cell];
+	const lost = CellQueue.unanswered(first.cells, sent, ATTEMPT);
+	expect(lost.again).toMatchObject({ draft: '120', attempt: ATTEMPT });
+	const second = enter(lost.cells, typing('cost', '300'));
+	expect(second.sent).toEqual([]);
+	const stored = rowWith({ cost: 120, revision: 2 });
+	const next = CellQueue.sendNext(CellQueue.saved(second.cells, lost.again, stored));
+	expect(next.sent.map(({ draft, row, attempt }) => [draft, row, attempt])).toEqual([
+		['300', stored, null]
+	]);
+});
+
+test('two fields of one record go one after the other, and those of two records at once', () => {
+	const { cells, sent } = enter(
+		NO_CELLS,
+		typing('cost', '120'),
+		typing('due', '2027-01-05'),
+		typing('cost', '7', { id: 'r2', row: rowWith({}, 'r2') })
+	);
+	expect(sent.map(({ id, field }) => [id, field])).toEqual([
+		['r1', 'cost'],
+		['r2', 'cost']
+	]);
+	const stored = rowWith({ cost: 120, revision: 2 });
+	const next = CellQueue.sendNext(CellQueue.saved(cells, sent[0] as Cell, stored));
+	expect(next.sent.map(({ field, row }) => [field, row])).toEqual([['due', stored]]);
+});
+
+test('a waiting value keeps the row it was typed on when somebody changed its field', () => {
+	const { cells, sent } = enter(NO_CELLS, typing('cost', '120'), typing('due', '2027-01-05'));
+	const stored = rowWith({ cost: 120, due: '2027-02-02', revision: 3 });
+	const next = CellQueue.sendNext(CellQueue.saved(cells, sent[0] as Cell, stored));
+	expect(next.sent.map(({ row }) => row)).toEqual([rowWith({})]);
+});
+
+test('a value typed over a refused one takes its place and is sent', () => {
+	const { cells, sent } = enter(NO_CELLS, typing('cost', '-1'));
+	const refused = CellQueue.refused(cells, sent[0] as Cell, REFUSED, rowWith({}));
+	expect(looks(refused)).toEqual([['cost', '-1', 'refused', rowWith({}).record]]);
+	const next = enter(refused, typing('cost', '5'));
+	expect(looks(next.cells)).toEqual([['cost', '5', 'sending', rowWith({}).record]]);
+});
+
+test('a conflict asks about the newest typed value, and saving it builds on the new row', () => {
+	const first = enter(NO_CELLS, typing('cost', '120'));
+	const second = enter(first.cells, typing('cost', '140'));
+	const theirs = rowWith({ cost: 300, revision: 2 });
+	const taken = CellQueue.refused(second.cells, first.sent[0] as Cell, TAKEN, theirs);
+	expect(looks(taken)).toEqual([['cost', '140', 'taken', theirs.record]]);
+	const [mine] = taken.all as [Cell];
+	expect(enter(taken, { ...mine, told: null }).sent.map(({ draft, row }) => [draft, row])).toEqual([
+		['140', theirs]
+	]);
+});
+
+const row = (id: string) => ({ ...rowWith({}, id), id });
+const [a, b, c, d] = ['a', 'b', 'c', 'd'].map(row) as [Held['rows'][number], ...Held['rows']];
+const held = (field: string): Held => ({
+	at: 'first',
+	seen: 0,
+	rows: [a, b as typeof a, c as typeof a],
+	edited: [{ id: 'b', field }]
+});
+const fresh = (rows: ReadonlyArray<typeof a | undefined>, near: readonly string[] = []) => ({
+	rows: rows.flatMap((row) => row ?? []),
+	near: new Set(near),
+	narrows: (field: string) => field === 'cost',
+	now: (row: typeof a) => row
+});
+const idsOf = (rows: ReadonlyArray<{ readonly id: string }>) => rows.map(({ id }) => id).join('');
+
+test.each([
+	['in the same order', [a, b, c], [], 'cost', 0, ''],
+	['one place further down', [a, c, b], [], 'cost', 1, ''],
+	['on the page after this one', [a, c, d], ['b'], 'cost', 1, ''],
+	['out of the filter it was changed in', [a, c, d], [], 'cost', 0, 'b'],
+	['far away by a field that no filter asks for', [a, c, d], [], 'title', 1, '']
+] as const)(
+	'a changed row keeps its place, and the list counts it: %s',
+	(_, rows, near, field, moved, unfit) => {
+		const now = standing(held(field), fresh(rows, near));
+		expect([idsOf(now.rows), now.moved, [...now.unfit].join('')]).toEqual(['abc', moved, unfit]);
+	}
+);
+
+test('a row that somebody removed while it was held leaves the list', () => {
+	const now = standing(held('cost'), { ...fresh([a, c]), now: () => null });
+	expect([idsOf(now.rows), now.moved, now.unfit.size]).toEqual(['ac', 0, 0]);
+});
+
+test('a row with an unsaved value comes back at its place', () => {
+	const rows = [a, c as typeof a];
+	const missing = { row: b as typeof a, index: 1 };
+	expect(idsOf(withMissing(rows, [missing, missing, { row: a, index: 0 }]))).toBe('abc');
+});
+
+test('the next value is the one below, above, after or before, past the closed ones', () => {
+	const grid = {
+		rows: [a, b as typeof a, c as typeof a],
+		fields: ['title', 'cost'],
+		stopsAt: ({ id }: { readonly id: string }, field: string) => !(id === 'b' && field === 'cost')
+	};
+	const from = { id: 'a', field: 'cost' };
+	const to = (...[at, way]: [typeof from, Parameters<typeof spotAfter>[2]]) => {
+		const next = spotAfter(grid, at, way);
+		return next && `${next.id} ${next.field}`;
+	};
+	expect(to(from, 'below')).toBe('c cost');
+	expect(to({ id: 'c', field: 'cost' }, 'above')).toBe('a cost');
+	expect(to(from, 'next')).toBe('b title');
+	expect(to({ id: 'c', field: 'title' }, 'before')).toBe('b title');
+	expect(to({ id: 'c', field: 'cost' }, 'next')).toBeUndefined();
+	expect(spotAtEdge(grid, 'cost', true)).toEqual({ id: 'c', field: 'cost' });
+});
