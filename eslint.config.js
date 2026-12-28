@@ -23,6 +23,10 @@ const SERVER = {
 	allowTypeImports: true,
 	message: 'Only the server runs this file. The browser loads yours too, so load it with import().'
 };
+const WHOLE_KIT = {
+	message:
+		'Name what you need: import { Popover } from "effect/ui/kit". A whole import brings every part of the kit to the browser.'
+};
 const guarded = (files, ...patterns) => ({
 	files: files.map((file) => `packages/source-domain/src/${file}.ts`),
 	rules: { '@typescript-eslint/no-restricted-imports': ['error', { patterns }] }
@@ -35,6 +39,14 @@ export default defineConfig(
 	{
 		plugins: { local: saasStarter },
 		rules: {
+			'no-restricted-syntax': [
+				'error',
+				...[
+					'ImportDeclaration[source.value="effect/ui/kit"] > ImportNamespaceSpecifier',
+					'ImportExpression[source.value="effect/ui/kit"]',
+					'ExportAllDeclaration[source.value="effect/ui/kit"]'
+				].map((selector) => ({ ...WHOLE_KIT, selector }))
+			],
 			'no-empty-pattern': ['error', { allowObjectPatternsAsParameters: true }],
 			'@typescript-eslint/no-namespace': ['error', { allowDeclarations: true }],
 			'local/no-literal-control-char': 'error',

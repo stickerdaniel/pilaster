@@ -124,7 +124,10 @@ for (const width of [1440, 390])
 		await expect(page.getByRole('dialog', { name: DIALOG })).toHaveCount(0);
 		const details = await Effect.runPromise(demo.client.RepairDetails({ id: target.id }));
 		expect(details?.record.description).toBe(WRITTEN);
-		await button(page, 'Edit').click();
+		if (width === 390) {
+			await button(page, 'More actions').click();
+			await page.getByRole('menuitem', { name: 'Edit' }).click();
+		} else await button(page, 'Edit').click();
 		await expect(editor(page).getByRole('heading')).toHaveText('Before you come');
 		await toggle(page).click();
 		await expect(editor(page)).toHaveValue(WRITTEN);

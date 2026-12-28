@@ -27,6 +27,8 @@ import {
 	problemsOf,
 	sectionsOn,
 	submitOf,
+	submitOfMany,
+	titleOfMany,
 	withArticle,
 	type AnyAction,
 	type Section
@@ -35,6 +37,7 @@ import { fitted, followersOf, ReadChoices, type Choices } from '#repo/fields/int
 import { Run } from '../action/run.ts';
 import { Surface } from '../action/surface.ts';
 import { ArriveAtPlace, FocusFirstInput, FocusInput } from '../focus.ts';
+import { StartAnswer, StartRun } from '../resource/panel-queries.ts';
 import { Attempt } from '../resource/resource-queries.ts';
 import {
 	accessIn,
@@ -69,6 +72,7 @@ import {
 import { LanguageSwitch, MissingNote, RefusedNote } from './languages.ts';
 import { PlaceLinks } from './places.ts';
 import { applySaved, SavedChange } from './saved.ts';
+import { Many } from './selection.ts';
 
 const Texts = Schema.Record(Schema.String, Schema.String);
 const Names = Schema.Array(Schema.String);
@@ -78,6 +82,7 @@ const FormProps = Schema.Struct({
 	turn: Schema.Int,
 	action: Schema.NullOr(Schema.String),
 	row: Schema.NullOr(AnyRow),
+	many: Schema.NullOr(Many),
 	docks: Schema.Boolean,
 	person: Schema.String,
 	given: Schema.Record(Schema.String, Schema.Struct({ id: Schema.String, label: Schema.String }))
@@ -86,6 +91,7 @@ type FormProps = typeof FormProps.Type;
 
 const FormEvents = UiSchema.TaggedEnum({
 	Saved: { change: Schema.NullOr(SavedChange), stays: Schema.Boolean },
+	Started: { id: Schema.String },
 	Closed: {},
 	Released: {},
 	Settled: {}
@@ -184,7 +190,32 @@ const answerOf = <Msg>(h: Html.H<Msg>, values: (typeof Answered.Type)['values'],
 	);
 
 const NO_RIGHT = 'You do not have the right to do this.';
+const NOT_ACCEPTED = 'The server does not accept what this form sends.';
 const NO_LONGER = 'You can no longer change this. It will not be saved.';
+
+const chosenRecords = <Msg>(
+	h: Html.H<Msg>,
+	{ count, names }: Many,
+	{ one, other }: Kit['noun']
+) => {
+	const others = count - names.length;
+	const named = names.join(', ');
+	return h.div
+		.key('chosen')
+		.class('not-last:mb-5')
+		.children(
+			h.div
+				.class('flex flex-col gap-0.5 rounded-md border bg-muted/50 px-3 py-2')
+				.children(
+					h.p
+						.class('font-medium tabular-nums')
+						.children(`${count.toLocaleString('en')} selected ${count === 1 ? one : other}`),
+					h.p
+						.class('text-pretty wrap-anywhere text-muted-foreground')
+						.children(others > 0 ? `${named} and ${others.toLocaleString('en')} more` : named)
+				)
+		);
+};
 
 export const recordFormOf = (kit: Kit) => {
 	const { resource, queries, noun } = kit;
@@ -203,6 +234,7 @@ export const recordFormOf = (kit: Kit) => {
 		ToggledAgain: { again: Schema.Boolean },
 		Submitted: { keeps: Schema.Boolean },
 		Answered: { answer: Answer },
+		AnsweredStart: { answer: StartAnswer },
 		Closed: { leaving: Schema.Boolean },
 		Released: {},
 		Settled: {}
@@ -224,7 +256,8 @@ export const recordFormOf = (kit: Kit) => {
 		const action = actionIn(model);
 		const record = model.row?.record ?? null;
 		const states = [model.newest, model.row].flatMap((state) => state ?? []);
-		const entries = action ? entriesOf(kit, action, states[0]?.record) : [];
+		const asked = action ? entriesOf(kit, action, states[0]?.record) : [];
+		const entries = model.seen.many ? asked.filter(({ asked }) => asked) : asked;
 		const found = accessIn(kit, entries, model.drafts, model.seen.person, model.row, model.newest);
 		const access = found.now;
 		const open = openIn(entries, access);
@@ -514,6 +547,7 @@ export const recordFormOf = (kit: Kit) => {
 		const action = actionIn(model);
 		const { row, seen } = model;
 		if (!action) return '';
+		if (seen.many) return titleOfMany(action, noun, seen.many.count);
 		return action === kit.create
 			? `New ${noun.one}`
 			: surfaceTitle(action, kit, row ? kit.titleOf(row, seen.person) : '');
@@ -558,7 +592,19 @@ export const recordFormOf = (kit: Kit) => {
 			const reasons = misfits.map(({ message }) => message).join(' ');
 			return $.set(refuse({ ...model, submits: false, problems: [] }, reasons, 'Lacking'));
 		}
-		return $.set({ ...model, submits: false, problems, run: Run.Sending() }).run(
+		const sending = $.set({ ...model, submits: false, problems, run: Run.Sending() });
+		const { many } = model.seen;
+		if (many)
+			return sending.run(
+				StartRun.make({
+					resource: resourceName,
+					action: action.actionName,
+					chosen: many.chosen,
+					typed,
+					attempt: model.attempt
+				}).pipe(Command.map((answer) => FormMessage.AnsweredStart({ answer })))
+			);
+		return sending.run(
 			queries.RunAction.make({
 				action: action.actionName,
 				record: model.row?.record ?? null,
@@ -567,6 +613,45 @@ export const recordFormOf = (kit: Kit) => {
 				form: formOf(model)
 			}).pipe(Command.map((answer) => FormMessage.Answered({ answer })))
 		);
+	};
+
+	const notStarted = (
+		model: FormModel,
+		reason: string,
+		run: 'Refused' | 'Lacking' = 'Refused'
+	) => ({
+		...model,
+		run: Run[run]({ title: 'Nothing has started', reason })
+	});
+
+	const withInvalid = (
+		model: FormModel,
+		inputs: Extract<typeof StartAnswer.Type, { readonly _tag: 'Invalid' }>['inputs']
+	) => {
+		const problems = viewOf(model).open.flatMap(({ field }) => {
+			const wrong = inputs.find(({ input }) => input === field.id);
+			return wrong ? [{ inputs: [field.id], message: wrong.message ?? field.invalid }] : [];
+		});
+		return problems.length > 0 ? { ...model, problems } : undefined;
+	};
+
+	const answeredStart = ($: Step, answer: typeof StartAnswer.Type) => {
+		const idle = { ...$.model, run: Run.Idle() };
+		return StartAnswer.match(answer, {
+			Started: ({ id }) => $.set({ ...$.model, saved: true }).emit(FormEvents.Started({ id })),
+			Refused: ({ field }) =>
+				$.set(
+					notStarted(
+						idle,
+						field === null
+							? 'The server does not start this. Close it and try again.'
+							: `The filter "${kit.field(field).title}" is closed to you.`
+					)
+				),
+			Invalid: ({ inputs }) => $.set(withInvalid(idle, inputs) ?? notStarted(idle, NOT_ACCEPTED)),
+			Denied: () => $.set(notStarted(idle, NO_RIGHT)),
+			Unanswered: ({ attempt }) => $.set({ ...idle, attempt, run: Run.Unanswered() })
+		});
 	};
 
 	const answered = ($: Step, answer: typeof Answer.Type) => {
@@ -730,17 +815,7 @@ export const recordFormOf = (kit: Kit) => {
 					)
 				);
 			},
-			Invalid: ({ inputs }) => {
-				const problems = open.flatMap(({ field }) => {
-					const wrong = inputs.find(({ input }) => input === field.id);
-					return wrong ? [{ inputs: [field.id], message: wrong.message ?? field.invalid }] : [];
-				});
-				return $.set(
-					problems.length > 0
-						? { ...idle, problems }
-						: refuse(idle, 'The server does not accept what this form sends.')
-				);
-			},
+			Invalid: ({ inputs }) => $.set(withInvalid(idle, inputs) ?? refuse(idle, NOT_ACCEPTED)),
 			Denied: () => $.set(refuse({ ...idle, now: { ...newest?.record } }, NO_RIGHT)),
 			Unanswered: ({ attempt }) => {
 				const { changed } = viewOf(model);
@@ -796,6 +871,7 @@ export const recordFormOf = (kit: Kit) => {
 			ToggledAgain: ($, { again }) => $.evolve({ again: () => again }),
 			Submitted: ($, { keeps }) => submit($, { ...$.model, keeps }),
 			Answered: ($, { answer }) => answered($, answer),
+			AnsweredStart: ($, { answer }) => answeredStart($, answer),
 			Closed: ($, { leaving }) => (leaving ? $.model : $.emit(FormEvents.Closed())),
 			Released: ($) => $.emit(FormEvents.Released()),
 			Settled: ($) => $.evolve({ answer: () => null }).emit(FormEvents.Settled())
@@ -908,6 +984,7 @@ export const recordFormOf = (kit: Kit) => {
 				NotInUse(h, section.otherwise, isInUse(section, found.values));
 
 			const body: View.Children<FormMessage, ReadChoices | Scope.Scope> = [
+				seen.many && chosenRecords(h, seen.many, noun),
 				inOrder.length > 0 &&
 					(paged
 						? h.div
@@ -1006,7 +1083,7 @@ export const recordFormOf = (kit: Kit) => {
 				fields: openEntries.map(({ field }) => field),
 				missing: lacking
 			});
-			const text = framed || !action ? '' : kit.textOf(action, row, seen.person);
+			const text = framed || !action || seen.many ? '' : kit.textOf(action, row, seen.person);
 
 			const only = answer?.values.length === 1 ? answer.values[0] : undefined;
 			return Surface(h, {
@@ -1019,7 +1096,11 @@ export const recordFormOf = (kit: Kit) => {
 					title: answer?.title ?? titleOf(model),
 					text: answer?.text ?? text,
 					answered: answer !== null,
-					submit: action ? submitOf(action) : '',
+					submit: !action
+						? ''
+						: seen.many
+							? submitOfMany(action, noun, seen.many.count)
+							: submitOf(action),
 					keeps: paged && action === kit.update && action?.saves !== undefined,
 					dismiss: action?.dismiss ?? 'Cancel',
 					danger: action?.danger ?? false,

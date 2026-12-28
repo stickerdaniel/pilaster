@@ -59,6 +59,7 @@ test('one flat schema gives a list, a form, a page with its history and an archi
 			yield* session.expect(heading).toHaveText('Repairs');
 			yield* session.expect(shown(`${active.length} repairs`)).toExist();
 			expect(session.root.all(HtmlLocator.role('columnheader')).map(Locator.textOf)).toEqual([
+				'',
 				'Title',
 				'Room',
 				'Due on',

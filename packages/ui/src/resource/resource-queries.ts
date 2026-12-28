@@ -27,7 +27,8 @@ export const Attempt = Schema.Struct({
 	newId: Schema.String,
 	key: Schema.String
 });
-const newAttempt = Effect.sync(() => ({
+export type Attempt = typeof Attempt.Type;
+export const newAttempt = Effect.sync(() => ({
 	commandId: SecureRandom.uuidV4Unsafe(),
 	newId: SecureRandom.uuidV4Unsafe(),
 	key: Base64Url.encode(SecureRandom.randomBytesUnsafe(KEY_BYTES))
@@ -231,10 +232,20 @@ const labelsOf = Effect.fn(function* (
 	return { ...known, ...Struct.pick(stored as typeof known, agreed) };
 });
 
-const rowsOf = (resource: Admin.AnyResource): readonly Query.Target[] => {
+type Reread = Query.Target & {
+	readonly invalidate: () => Effect.Effect<void, never, Query.Cache>;
+};
+
+const rowsOf = (resource: Admin.AnyResource): readonly Reread[] => {
 	const { ReadPage, CountRecords, FindLastPage, TallyRecords } = queriesOf(resource);
 	return [ReadPage, CountRecords, FindLastPage, TallyRecords];
 };
+
+export const changedBy = (resource: Admin.AnyResource): readonly Reread[] => [
+	queriesOf(resource).ReadRecord,
+	...rowsOf(resource),
+	...Admin.listsOf(resource).flatMap(({ resource: listed }) => rowsOf(listed))
+];
 
 export interface Asks<R extends Admin.AnyResource, Name extends string> {
 	readonly '~ui/Asks': readonly [resource: R['resourceName'], Name];
@@ -323,11 +334,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 			form: Schema.String
 		},
 		success: Answer,
-		invalidates: () => [
-			ReadRecord,
-			...rowsOf(resource),
-			...Admin.listsOf(resource).flatMap(({ resource: listed }) => rowsOf(listed))
-		]
+		invalidates: () => changedBy(resource)
 	});
 
 	const Follow = Context.Service<Asks<R, 'Follow'>, Followed>()(`${name}/Follow`);

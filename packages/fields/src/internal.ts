@@ -5,4 +5,4 @@ export { initialsOf } from './initials.ts';
 export { chooseOne } from './parts.ts';
 export { nameAt, PREVIEW, relatedBy } from './previewed.ts';
 export { entriesIn } from './relations.ts';
-export { daysIn } from './time.ts';
+export { daysIn, timeOrDay } from './time.ts';

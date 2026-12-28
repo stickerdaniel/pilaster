@@ -56,6 +56,9 @@ const UNITS = [
 
 const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
 
+export const timeOrDay = (at: number, now: number) =>
+	isSameDay(at, now) ? clockTime(at) : dayOfYear(at);
+
 export const timeSince = (at: number, now: number) => {
 	const [unit, length] = UNITS.find(([, size]) => now - at >= size) ?? ['minute', MINUTE];
 	return relative.format(-Math.floor((now - at) / length), unit);

@@ -9,6 +9,7 @@ import { Toaster, ToastProvider } from '#repo/components/internal';
 import { linksOf, type AnyAction } from '#repo/core/internal';
 import { initialsOf } from '#repo/fields/internal';
 import { changesAfter } from '../action/changes.ts';
+import { ReadAnswer, ReadPulse, RefreshRows } from '../resource/panel-queries.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 import { SignedInApp, SignOut } from '../session/gate.ts';
 import { Shell } from '../shell.ts';
@@ -24,6 +25,7 @@ import { previewsOf } from './preview.ts';
 import { KeepFolded } from './record-lists.ts';
 import { routeTo, RouteValue, SIGN_OUT, spotOf, type AnyRoutes } from './routes.ts';
 import { applySaved, SavedChange } from './saved.ts';
+import { EndedRun, Many } from './selection.ts';
 import { surfaces } from './surfaces.ts';
 
 export interface Account {
@@ -36,9 +38,22 @@ const Asked = Schema.Struct({
 	resource: Schema.String,
 	action: Schema.String,
 	row: Schema.NullOr(AnyRow),
+	many: Schema.NullOr(Many),
 	turn: Schema.Int,
 	open: Schema.Boolean
 });
+
+const OnPage = {
+	resource: Schema.String,
+	opener: Schema.String,
+	page: Schema.String
+};
+const GoingRun = Schema.Struct({
+	...OnPage,
+	id: Schema.String,
+	ids: Schema.NullOr(Schema.Array(Schema.String))
+});
+const Ended = Schema.Struct({ ...OnPage, ...EndedRun.fields });
 
 const Place = Schema.Struct({ route: RouteValue, index: Schema.Int });
 
@@ -101,6 +116,8 @@ export const appOf = (
 		}),
 		asked: Schema.NullOr(Asked),
 		saved: Schema.Array(SavedChange),
+		going: Schema.Array(GoingRun),
+		ended: Schema.Array(Ended),
 		folded: Schema.Array(Schema.String),
 		opener: Schema.String,
 		landings: Schema.Record(Schema.String, Schema.Int),
@@ -117,6 +134,7 @@ export const appOf = (
 			resource: Schema.String,
 			action: Schema.String,
 			row: Schema.NullOr(AnyRow),
+			many: Schema.NullOr(Many),
 			opener: Schema.String
 		},
 		OpenedForm: { route: RouteValue, opener: Schema.String },
@@ -125,6 +143,8 @@ export const appOf = (
 		RefusedForm: {},
 		SavedAction: { change: Schema.NullOr(SavedChange), stays: Schema.Boolean },
 		SavedForm: { change: Schema.NullOr(SavedChange), stays: Schema.Boolean },
+		StartedRun: { id: Schema.String },
+		ReadAnswers: {},
 		ClosedAction: {},
 		ClosedForm: {},
 		ReleasedForm: {},
@@ -299,7 +319,7 @@ export const appOf = (
 		const blank = { saved: [], landings: 0, person };
 		if (!pages) return [];
 		return id === undefined
-			? [Router.page(pages.ListAhead, { ...blank, route, available: null })]
+			? [Router.page(pages.ListAhead, { ...blank, route, available: null, ended: [] })]
 			: [Router.page(pages.RecordPage, { ...blank, id, lists: [], covered: false })];
 	};
 
@@ -307,7 +327,24 @@ export const appOf = (
 		name: 'App',
 		props: SignedInApp.props,
 		model: AppModel,
-		message: AppMessage
+		message: AppMessage,
+		queries: {
+			pulse: {
+				query: ReadPulse,
+				args: ({ model: { going } }) =>
+					going.length > 0 ? { desk: null, awaited: going.map(({ id }) => id) } : undefined
+			},
+			answers: {
+				queryMany: ReadAnswer,
+				args: ({ model: { going }, queries: { pulse } }) => {
+					const runs = Option.getOrUndefined(AsyncResult.value(pulse))?.runs ?? [];
+					return going.flatMap(({ id }) =>
+						runs.some((run) => run.id === id && run.stands._tag === 'Ended') ? [{ id }] : []
+					);
+				},
+				onChange: () => AppMessage.ReadAnswers()
+			}
+		}
 	}).make({
 		init: ($) => {
 			const { person, url, index, folded } = $.props;
@@ -321,6 +358,8 @@ export const appOf = (
 				form: { turn: 1, jumps: 0, held: false, closing: false },
 				asked: null,
 				saved: [],
+				going: [],
+				ended: [],
 				folded,
 				opener: PAGE_ITSELF,
 				landings: {},
@@ -367,11 +406,18 @@ export const appOf = (
 				return $.set({ ...$.model, available: [...others, read] });
 			},
 			WaitedForNext: ($) => $.set({ ...$.model, slow: true }),
-			AskedForAction: ($, { resource, action, row, opener }) =>
+			AskedForAction: ($, { resource, action, row, many, opener }) =>
 				$.set({
 					...$.model,
 					opener,
-					asked: { resource, action, row, turn: ($.model.asked?.turn ?? 0) + 1, open: true }
+					asked: {
+						resource,
+						action,
+						row,
+						many,
+						turn: ($.model.asked?.turn ?? 0) + 1,
+						open: true
+					}
 				}),
 			OpenedForm: ($, { route, opener }) =>
 				$.set({ ...$.model, opener }).run(Router.push(routes, route).pipe(Command.asNoop)),
@@ -398,6 +444,40 @@ export const appOf = (
 					saved: [...$.model.saved, ...(change ? [change] : [])],
 					form: { ...$.model.form, closing: !stays }
 				}),
+			StartedRun: ($, { id }) => {
+				const { asked, opener, page, going } = $.model;
+				if (!asked?.many) return $.model;
+				const { resource, many } = asked;
+				const ids = 'ids' in many.chosen ? many.chosen.ids : null;
+				const run = { id, resource, opener, page: routes.printPath(page), ids };
+				return $.set({ ...$.model, going: [...going, run], asked: closed(asked) });
+			},
+			ReadAnswers: ($) => {
+				const over = $.model.going.flatMap((run) => {
+					const answer = Option.getOrUndefined(
+						Option.flatMap($.queries.answers.get({ id: run.id }), ({ result }) =>
+							AsyncResult.value(result)
+						)
+					);
+					if (answer?.stands._tag !== 'Ended') return [];
+					const titles = new Map(
+						answer.leftOut.flatMap(({ records }) => records.map(({ id, title }) => [id, title]))
+					);
+					const again = answer.again.map((id) => ({ id, title: titles.get(id) ?? id }));
+					return [{ ...run, again }];
+				});
+				if (over.length === 0) return $.model;
+				const isOver = new Set(over.map(({ id }) => id));
+				return $.set({
+					...$.model,
+					going: $.model.going.filter(({ id }) => !isOver.has(id)),
+					ended: [...$.model.ended, ...over]
+				}).run(
+					...[...new Set(over.map(({ resource }) => resource))].map((resource) =>
+						RefreshRows.make({ resource }).pipe(Command.asNoop)
+					)
+				);
+			},
 			ClosedAction: ($) => $.set({ ...$.model, asked: closed($.model.asked) }),
 			ClosedForm: ($) => $.set({ ...$.model, form: { ...$.model.form, closing: true } }),
 			ReleasedForm: ($) => {
@@ -599,6 +679,13 @@ export const appOf = (
 									isEdited ||
 									(askedHere !== undefined && pages?.kit.shapeOf(askedHere) !== 'dialog'),
 								availableFor: (resource) => aloneOf(model, resource),
+								endedFor: (resource, opener) =>
+									model.ended.filter(
+										(run) =>
+											run.resource === resource &&
+											run.opener === opener &&
+											run.page === routes.printPath(page)
+									),
 								on: AppMessage
 							})
 						],

@@ -186,7 +186,9 @@ The rule stands in `decide` too, because the record can change after the menu op
 
 ## Run it on many records
 
-`many: true` gives an action a second command with the ending `OnMany`. A script or an agent starts it once, and the server works through the records by itself. `onMany: ['Archive']` does the same for archiving. The admin in the browser has no button for these commands yet.
+`many: true` gives an action a second command with the ending `OnMany`. A person, a script or an agent starts it once, and the server works through the records by itself. `onMany: ['Archive']` does the same for archiving.
+
+The list then has a box in front of each row and the button "Actions". A person ticks up to 1,000 rows on any pages, or takes everything that the search and the filters show. The boxes stand there for a person who has the right of one such action. A record that did not take part stays selected, so the person can start again with these alone.
 
 ```ts parcels.ts
 import * as Domain from '@alchemy.run/domain';
@@ -285,7 +287,7 @@ export const sendAllPacked = Effect.gen(function* () {
 | `Working` | `done` of `total` records are settled                                                                          |
 | `Ended`   | `how` is `done`, `canceled`, `refused`, `stopped` or `failed`, and `reason` says why it was refused or stopped |
 
-`done` counts the records that the command changed. `leftOut` groups the others by their reason, with a sentence, a count and the first 50 records of each. `again` has up to 1,000 ids that a new run can take. `PilasterCancelRun` ends a run. What is done stays done.
+`done` counts the records that the command changed. `leftOut` groups the others by their reason, with a sentence, a count and the first 50 records of each. `again` has up to 1,000 ids that a new run can take, first those that a canceled run did not reach. `input` has the values that the person typed. `PilasterCancelRun` ends a run. What is done stays done.
 
 A record that somebody else changed, archived or closed to the person is left out with its reason. A command that dies is tried four times within 36 seconds, and then the record counts as failed. A record whose own value does not fit the command counts as failed at once, and the log of the server names the record and the field. Each record runs through your command by itself, so your policies see one event for each record.
 

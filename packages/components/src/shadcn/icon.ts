@@ -61,6 +61,14 @@ export const CircleAlertIcon: IconData = [
 	['path', { d: 'M12 8v4' }],
 	['path', { d: 'M12 16h.01' }]
 ];
+export const CircleStopIcon: IconData = [
+	['circle', { cx: '12', cy: '12', r: '10' }],
+	['rect', { x: '9', y: '9', width: '6', height: '6', rx: '1' }]
+];
+export const ClockIcon: IconData = [
+	['circle', { cx: '12', cy: '12', r: '10' }],
+	['path', { d: 'M12 6v6l4 2' }]
+];
 export const CircleQuestionMarkIcon: IconData = [
 	['circle', { cx: '12', cy: '12', r: '10' }],
 	['path', { d: 'M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3' }],
@@ -154,6 +162,7 @@ export const EllipsisVerticalIcon: IconData = [
 	['circle', { cx: '12', cy: '5', r: '1' }],
 	['circle', { cx: '12', cy: '19', r: '1' }]
 ];
+export const MinusIcon: IconData = [['path', { d: 'M5 12h14' }]];
 export const PanelLeftIcon: IconData = [
 	['rect', { width: '18', height: '18', x: '3', y: '3', rx: '2' }],
 	['path', { d: 'M9 3v18' }]

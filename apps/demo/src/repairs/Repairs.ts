@@ -1,12 +1,17 @@
+import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
+import * as Admin from '#repo/core';
 import { Choices, refersTo, Tags } from '#repo/core';
-import { MayOpenRooms } from '../acting.ts';
+import { RecordArchived, RecordMissing, snapshotOf } from '#repo/source-domain';
+import { ActingPerson, MayChangeRooms, MayOpenRooms } from '../acting.ts';
 import { PartRecord } from '../parts/part.ts';
 import { Records } from '../records.ts';
 import { Room } from '../room.ts';
 
 const NOTHING = Effect.succeed([]);
+
+const Day = Schema.String.check(Schema.isPattern(/^\d{4}-\d\d-\d\d$/));
 
 const Repair = Schema.Struct({
 	id: Schema.String.annotate({ title: 'ID', admin: { as: 'id' } }),
@@ -23,7 +28,7 @@ const Repair = Schema.Struct({
 			)
 		)
 	).annotate({ title: 'Cost in coins', admin: { help: 'Leave empty until there is an offer.' } }),
-	due: Schema.NullOr(Schema.String.check(Schema.isPattern(/^\d{4}-\d\d-\d\d$/))).annotate({
+	due: Schema.NullOr(Day).annotate({
 		title: 'Due on',
 		admin: { kind: 'date' }
 	}),
@@ -53,10 +58,36 @@ const Repair = Schema.Struct({
 	internal: Schema.Boolean.annotate({ admin: { help: 'Only the office sees an internal repair.' } })
 });
 
+class RepairPlanned extends Domain.Event('RepairPlanned', snapshotOf(Repair)) {}
+class OfferMissing extends Domain.Rejection('OfferMissing') {}
+
+class PlanRepair extends Domain.Command('PlanRepair', {
+	middleware: [ActingPerson, MayChangeRooms],
+	input: { id: Schema.String, due: Day },
+	events: [RepairPlanned],
+	rejects: [RecordMissing, RecordArchived, OfferMissing]
+}) {}
+
 export class RepairRecord extends Records.Aggregate('Repair', {
 	schema: Repair,
 	right: MayOpenRooms,
-	sees: ({ role }) => (role === 'office' ? {} : { internal: false })
+	sees: ({ role }) => (role === 'office' ? {} : { internal: false }),
+	commands: [PlanRepair],
+	decide: {
+		PlanRepair: ({ cost }, { due }) => (cost === null ? new OfferMissing() : { due })
+	}
+}) {}
+
+class Plan extends Admin.Action('Plan', {
+	command: PlanRepair,
+	right: MayChangeRooms,
+	on: RepairRecord.schema,
+	many: true,
+	title: 'Plan repair',
+	when: { archived: [false] },
+	given: { id: 'id' },
+	done: 'planned',
+	refusals: { OfferMissing: { text: () => 'It has no offer yet.' } }
 }) {}
 
 export class Repairs extends Records.Resource('Repairs', {
@@ -79,5 +110,7 @@ export class Repairs extends Records.Resource('Repairs', {
 		'internal',
 		'description',
 		'id'
-	]
+	],
+	actions: [Plan],
+	onMany: ['Archive']
 }) {}

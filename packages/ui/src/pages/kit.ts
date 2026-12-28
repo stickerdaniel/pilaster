@@ -36,6 +36,7 @@ import {
 import type { AnyBoundField, bindFields, FieldTypes } from '#repo/fields/internal';
 import { queriesOf } from '../resource/resource-queries.ts';
 import { dashboardTo, pathOf, routeTo, type AnyRoutes } from './routes.ts';
+import { Many } from './selection.ts';
 
 export type AnyRow = Row<AnyResource>;
 export type AnyFound = Found<AnyResource>;
@@ -50,7 +51,11 @@ export type Labels = Readonly<Record<string, string | undefined>>;
 export const AnyRow = Schema.Json as unknown as Schema.Codec<AnyRow, unknown>;
 
 export const PageEvents = UiSchema.TaggedEnum({
-	Asked: { action: Schema.String, row: Schema.NullOr(AnyRow) },
+	Asked: {
+		action: Schema.String,
+		row: Schema.NullOr(AnyRow),
+		many: Schema.optional(Many)
+	},
 	OpenedForm: { id: Schema.NullOr(Schema.String) }
 });
 export type PageEvents = typeof PageEvents.Type;
@@ -245,6 +250,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 
 	const onRecord = actions.filter(({ on }) => on);
 	const alone = actions.filter(({ on }) => !on);
+	const onMany = actions.filter(({ many }) => many);
 	const onRows = [...(update ? [update] : []), ...onRecord];
 	const archive = actions.find(({ archives }) => archives);
 	const queries = queriesOf<AnyResource>(resource);
@@ -324,6 +330,8 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			Stream.fromEffect(Effect.delay(queries.Follow, '500 millis')).pipe(
 				Stream.flatMap(({ record }) => record(id))
 			),
+		manyFor: (person: string) =>
+			entry.mayOpen(person, 'list') ? onMany.filter(({ right }) => holds(person)(right)) : [],
 		mayCreate: (person: string) => create !== undefined && holds(person)(create.right),
 		mayActAlone: (person: string) => alone.some(({ right }) => holds(person)(right)),
 		mayAct: (person: string) =>

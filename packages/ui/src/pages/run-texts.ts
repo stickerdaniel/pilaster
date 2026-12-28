@@ -1,0 +1,146 @@
+import { titleOfMany, wordsOf, type OwnRun, type RunLeftOut } from '#repo/core/internal';
+import type { Kit } from './kit.ts';
+
+export type RunKit = Pick<Kit, 'noun' | 'actionNamed' | 'field'>;
+
+export interface Pace {
+	readonly at: number;
+	readonly settled: number;
+}
+
+const number = (count: number) => count.toLocaleString('en');
+const actions = (count: number) => (count === 1 ? '1 action goes' : `${number(count)} actions go`);
+
+export const isOver = ({ stands }: Pick<OwnRun, 'stands'>) => stands._tag === 'Ended';
+
+const nameOf = ({ action }: OwnRun, kit: RunKit | undefined) =>
+	kit?.actionNamed(action)?.title ?? wordsOf(action);
+
+export const titleOfRun = (run: OwnRun, kit: RunKit | undefined) => {
+	const action = kit?.actionNamed(run.action);
+	return kit && action ? titleOfMany(action, kit.noun, run.count) : wordsOf(run.action);
+};
+
+export const leftOutOf = ({ count, done, left, stands }: OwnRun) => {
+	if (stands._tag !== 'Ended' || count === null) return 0;
+	const isCounted = stands.how === 'done' || (stands.how === 'canceled' && done + left > 0);
+	return isCounted ? count - done - left : 0;
+};
+
+const doneIn = (run: OwnRun) => {
+	const leftOut = leftOutOf(run);
+	return `${number(run.done)} done${leftOut > 0 ? `, ${number(leftOut)} left out` : ''}`;
+};
+
+const whyStopped = (run: OwnRun, kit: RunKit | undefined) => {
+	const reason = run.stands._tag === 'Ended' ? run.stands.reason : null;
+	const name = `"${nameOf(run, kit)}"`;
+	switch (reason?._tag) {
+		case 'RightGone':
+			return `you may no longer use ${name}`;
+		case 'PersonGone':
+			return 'your account was closed';
+		case 'ActionGone':
+			return `${name} is no longer there`;
+		case 'TookTooLong':
+			return 'it took more than 7 days';
+		case 'FieldUnseen':
+			return kit
+				? `the filter "${kit.field(reason.field).title}" is closed to you`
+				: 'a filter is closed to you';
+		default:
+			return 'the server ended it';
+	}
+};
+
+export const answerOfRun = (run: OwnRun, kit: RunKit | undefined) => {
+	const { stands, done, left } = run;
+	if (stands._tag === 'Waiting')
+		return stands.before === 0
+			? 'Waiting for its turn.'
+			: `Waiting. ${actions(stands.before)} first.`;
+	if (stands._tag === 'Working') return progressOf(stands);
+	switch (stands.how) {
+		case 'done':
+			return `${doneIn(run)}.`;
+		case 'canceled':
+			return done === 0
+				? 'You canceled it. Nothing has changed.'
+				: `You stopped it. ${doneIn(run)}, ${number(left)} left.`;
+		case 'failed':
+			return 'Failed. The server has the reason in its log.';
+		default: {
+			const rest = left === 0 ? '' : ` ${number(left)} ${left === 1 ? 'is' : 'are'} left.`;
+			return `Stopped, because ${whyStopped(run, kit)}.${rest}`;
+		}
+	}
+};
+
+type Working = Extract<OwnRun['stands'], { readonly _tag: 'Working' }>;
+
+export const progressOf = ({ done, total }: Pick<Working, 'done' | 'total'>) =>
+	`${number(done)} of ${number(total)}`;
+
+export const turnsOf = ({ beside }: Pick<Working, 'beside'>) =>
+	beside === 0
+		? ''
+		: `, in turns with ${beside === 1 ? '1 other action' : `${number(beside)} other actions`}`;
+
+const about = (count: number, unit: string) =>
+	`About ${number(count)} ${unit}${count === 1 ? '' : 's'} left`;
+
+export const timeLeft = (
+	{ done, total }: Pick<Working, 'done' | 'total'>,
+	pace: Pace | null,
+	at: number
+) => {
+	const settled = done - (pace?.settled ?? done);
+	const took = at - (pace?.at ?? at);
+	if (settled <= 0 || took <= 0) return undefined;
+	const seconds = ((total - done) * took) / settled / 1000;
+	if (seconds < 8) return 'A few seconds left';
+	if (seconds < 55) return about(Math.ceil(seconds / 10) * 10, 'second');
+	if (seconds < 55 * 60) return about(Math.round(seconds / 60), 'minute');
+	return about(Math.round(seconds / 3600), 'hour');
+};
+
+export const reasonOf = (
+	{ outcome, text, count }: Pick<RunLeftOut, 'outcome' | 'text' | 'count'>,
+	run: OwnRun,
+	kit: RunKit | undefined
+): { readonly text: string; readonly counts: boolean } => {
+	if (outcome === 'gone')
+		return {
+			text: `${number(count)} ${count === 1 ? 'was' : 'were'} removed or hidden meanwhile.`,
+			counts: true
+		};
+	if (outcome === 'failed')
+		return { text: `${number(count)} failed. The server has the reason in its log.`, counts: true };
+	if (text !== null) return { text, counts: false };
+	return {
+		text:
+			outcome === 'notNow'
+				? `"${nameOf(run, kit)}" is not possible for ${count === 1 ? 'it' : 'them'} now.`
+				: `The server refused ${count === 1 ? 'it' : 'them'}.`,
+		counts: false
+	};
+};
+
+export const againText = (verb: 'Continue with' | 'Try', count: number, of: number) => {
+	const many = `${verb} ${number(count)}${of > count ? ` of ${number(of)}` : ''}`;
+	return verb === 'Try' ? `${many} again` : many;
+};
+
+export const newsOf = (
+	before: ReadonlyMap<string, boolean> | null,
+	runs: readonly OwnRun[],
+	kitOf: (resource: string) => RunKit | undefined
+) =>
+	runs.flatMap((run) => {
+		const wasOver = before?.get(run.id);
+		if (before === null || wasOver) return [];
+		const kit = kitOf(run.resource);
+		const title = titleOfRun(run, kit);
+		if (isOver(run)) return [`${title}: ${answerOfRun(run, kit)}`];
+		return wasOver === undefined ? [`${title}: started.`] : [];
+	});

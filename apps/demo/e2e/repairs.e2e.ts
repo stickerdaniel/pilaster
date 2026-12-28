@@ -45,9 +45,11 @@ for (const width of [1440, 390])
 		start
 	}) => {
 		await page.setViewportSize({ width, height: 900 });
-		await open(page, await start(few), { path: '/repairs' });
+		const demo = await start(few);
+		await open(page, demo, { path: '/repairs' });
 		await button(page, `Actions for ${target.title}`).first().click();
 		await expect(page.getByRole('menuitem')).toHaveText([
+			'Plan repair',
 			'Edit',
 			'Archive',
 			`Only ${set.rooms.find(({ id }) => id === target.roomId)?.name}`,
@@ -55,7 +57,7 @@ for (const width of [1440, 390])
 			'Only Wood screws'
 		]);
 		await page.keyboard.press('Escape');
-		await page.getByRole('link', { name: target.title }).first().click();
+		await open(page, demo, { path: `/parts/${target.partIds[0]}` });
 		await expect(button(page, 'Edit')).toBeVisible();
 		const [edit, archive] = await Promise.all(
 			['Edit', 'Archive'].map((name) => button(page, name).boundingBox())

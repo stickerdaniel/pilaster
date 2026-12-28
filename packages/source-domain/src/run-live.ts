@@ -453,8 +453,8 @@ const workOf = (
 			const until = (yield* Clock.currentTimeMillis) + pace.part;
 			const run = knownRun(yield* runs.get(key));
 			if (!run) return ends('canceled');
-			const { by, resource, action } = run;
-			yield* rows.enter(key, { person: by.id, resource, action });
+			const { by, resource, action, chosen } = run;
+			yield* rows.enter(key, { person: by.id, resource, action, chosen: countIn(chosen) });
 			const ended = yield* rows.ended(key);
 			if (ended) return ended;
 			let checked = 0;
@@ -517,6 +517,15 @@ const workOf = (
 			yield* step('forget', Schema.Void, forget(key, `forgotten/${mark}`));
 		});
 	});
+
+const countIn = (chosen: Schema.Json) =>
+	Option.match(
+		Schema.decodeUnknownOption(Schema.Struct({ ids: Schema.Array(Schema.String) }))(chosen),
+		{
+			onNone: () => null,
+			onSome: ({ ids }) => new Set(ids).size
+		}
+	);
 
 const UNSEEN = 'It needs a value that is closed to you.';
 
@@ -604,7 +613,12 @@ const answerOf = (
 				leftOut: groups.sort(
 					(a, b) => ORDER.indexOf(a.outcome) - ORDER.indexOf(b.outcome) || b.count - a.count
 				),
-				again: seen.flatMap(({ id }) => (id === null ? [] : [id])).slice(0, TRIED_AGAIN)
+				again: [
+					...seen.filter(({ outcome }) => outcome === 'left'),
+					...seen.filter(({ outcome }) => outcome !== 'left')
+				]
+					.flatMap(({ id }) => (id === null ? [] : [id]))
+					.slice(0, TRIED_AGAIN)
 			};
 		});
 
@@ -612,11 +626,11 @@ const answerOf = (
 			const person = yield* asking as unknown as Effect.Effect<Person>;
 			const run = knownRun(yield* runs.get(id));
 			if (run?.by.id !== person.id) return yield* new PilasterRunMissing();
-			const { resource, action } = run;
+			const { resource, action, input } = run;
 			const end = yield* rows.ended(id);
 			const { done, ...standing } = yield* rows.stands(id);
 			const stands = standsOf(end, standing);
-			const answer = { resource, action, stands, done, leftOut: [], again: [] };
+			const answer = { resource, action, input, stands, done, leftOut: [], again: [] };
 			if (!end) return answer satisfies RunAnswer;
 			const lines = yield* rows.leftOut(id);
 			const offered = offers.get(keyOf(resource, action));

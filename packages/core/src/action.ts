@@ -297,14 +297,28 @@ export const Action = <
 	return action;
 };
 
-export const titleOfMany = ({ title, titleOfMany }: AnyAction, noun: Noun, count: number) => {
-	if (titleOfMany) return titleOfMany(count);
+const withNumber = (title: string, { one, other }: Noun, count: number | null) => {
 	const [first = '', ...others] = title.split(' ');
-	const records = `${count.toLocaleString('en')} ${count === 1 ? noun.one : noun.other}`;
-	return [first, records, ...others].join(' ');
+	const rest = ` ${others.join(' ')} `;
+	const isNamed = rest.toLowerCase().startsWith(` ${one.toLowerCase()} `);
+	const records =
+		count === null ? other : `${count.toLocaleString('en')} ${count === 1 ? one : other}`;
+	return `${first} ${records} ${rest.slice(isNamed ? one.length + 2 : 1)}`.trim();
+};
+
+export const titleOfMany = (
+	{ title, titleOfMany }: AnyAction,
+	noun: Noun,
+	count: number | null
+) => {
+	if (!titleOfMany) return withNumber(title, noun, count);
+	return count === null ? title : titleOfMany(count);
 };
 
 export const submitOf = ({ submit, title }: Pick<AnyAction, 'submit' | 'title'>) => submit ?? title;
+
+export const submitOfMany = (action: AnyAction, noun: Noun, count: number) =>
+	action.titleOfMany?.(count) ?? withNumber(submitOf(action), noun, count);
 
 interface Holding extends Schema.Constraint {
 	readonly fields?: Schema.Struct.Fields;
@@ -540,6 +554,23 @@ export const givenFrom = (
 	);
 };
 
+const typedFor =
+	(typed: object, stored: Readonly<Record<string, unknown>> = {}) =>
+	(fields: Schema.Struct.Fields) =>
+		Object.fromEntries(
+			Object.entries(typed).flatMap(([id, value]) => {
+				const schema = fields[id];
+				if (!schema) return [];
+				return [[id, listChangedBy(schema) ? changeBetween(stored[id], value) : value]];
+			})
+		);
+
+const checkedBy = (
+	fields: Schema.Struct.Fields,
+	input: object
+): Result.Result<object, Schema.SchemaError> =>
+	Schema.decodeUnknownResult(Schema.toType(Schema.Struct(fields)))(input, { errors: 'all' });
+
 export const inputOf = <A extends AnyAction>(
 	action: A,
 	from: {
@@ -549,15 +580,7 @@ export const inputOf = <A extends AnyAction>(
 		readonly keyHash?: string | undefined;
 	}
 ) => {
-	const stored: Readonly<Record<string, unknown>> = { ...from.record };
-	const typedIn = (fields: Schema.Struct.Fields) =>
-		Object.fromEntries(
-			Object.entries(from.typed).flatMap(([id, value]) => {
-				const schema = fields[id];
-				if (!schema) return [];
-				return [[id, listChangedBy(schema) ? changeBetween(stored[id], value) : value]];
-			})
-		);
+	const typedIn = typedFor(from.typed, { ...from.record });
 	const entries: ReadonlyArray<readonly [string, unknown]> = [
 		...askedOf(action).flatMap(([id, schema]): ReadonlyArray<readonly [string, unknown]> => {
 			const group = groupIn(schema);
@@ -569,11 +592,23 @@ export const inputOf = <A extends AnyAction>(
 		}),
 		...givenFrom(action, from)
 	];
-	const schema = Schema.toType(Schema.Struct(Struct.omit(action.command.fields, ['_tag'])));
-	return Schema.decodeUnknownResult(schema)(Object.fromEntries(entries), {
-		errors: 'all'
-	}) as Result.Result<InputOf<A['command']>, Schema.SchemaError>;
+	return checkedBy(
+		Struct.omit(action.command.fields, ['_tag']),
+		Object.fromEntries(entries)
+	) as Result.Result<InputOf<A['command']>, Schema.SchemaError>;
 };
+
+export const inputOfMany = (action: AnyAction, typed: Readonly<Record<string, unknown>>) => {
+	const fields = Object.fromEntries(askedFields(action));
+	return checkedBy(fields, typedFor(typed)(fields));
+};
+
+export const inputAgain = (action: AnyAction, input: Schema.Json) =>
+	Schema.decodeUnknownResult(
+		Schema.toCodecJson(
+			Schema.Struct(Object.fromEntries(askedOf(action)))
+		) as unknown as Schema.Codec<object>
+	)(input);
 
 export const refusedInputs = (action: AnyAction, { issue }: Schema.SchemaError) => {
 	const asked = new Map(askedOf(action));

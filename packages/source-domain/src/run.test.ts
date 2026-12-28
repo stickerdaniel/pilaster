@@ -40,7 +40,7 @@ const chosenBy = (id: string, chosen: object = everything) => ({
 });
 const escaped = (text: string) => text.replace(/[.[\]]/g, '\\$&');
 const quick = { waits: [0, 0, 0] };
-const started = { person: 'ada', resource: 'Products', action: 'PutOnSale' };
+const started = { person: 'ada', resource: 'Products', action: 'PutOnSale', chosen: null };
 const eventually = <A, E>(ask: Effect.Effect<A, E>, isThere: (found: A) => boolean) =>
 	ask.pipe(
 		Effect.repeat({ until: isThere, schedule: Schedule.spaced('10 millis') }),
@@ -72,6 +72,7 @@ describe.each([
 				expect(answer).toMatchObject({
 					resource: 'Products',
 					action: 'PutOnSale',
+					input: { campaign: 'spring' },
 					stands: { how: 'done', reason: null },
 					done: 43,
 					leftOut: [
@@ -98,6 +99,9 @@ describe.each([
 					isFailure: false,
 					result: JSON.parse(JSON.stringify(answer))
 				});
+				expect((yield* ada.PilasterPulse({ desk: null })).runs).toMatchObject([
+					{ id: 'spring', count: 46, done: 43, left: 0, stands: { _tag: 'Ended' } }
+				]);
 				const sold = yield* ada.ProductDetails({ id: at(46) });
 				expect(sold?.record).toMatchObject({ state: 'onSale', campaign: 'spring' });
 				expect(sold?.history).toHaveLength(2);
@@ -640,7 +644,8 @@ test('a hidden id and an unknown id read the same', () =>
 			expect(hidden.leftOut).toEqual([
 				{ outcome: 'gone', text: null, rejection: null, count: 1, records: [] }
 			]);
-			expect(yield* ended('unknown', cy)).toEqual(hidden);
+			const unknown = yield* ended('unknown', cy);
+			expect(unknown).toEqual({ ...hidden, input: unknown.input });
 		})
 	));
 
@@ -648,21 +653,28 @@ test('a run that is canceled names 1,000 of the records it left, and a new run t
 	run(
 		Effect.gen(function* () {
 			const { ada, stock, ended, rows } = yield* openMarket({ pace: { inATurn: 200 } });
-			yield* stock(some(1500));
+			yield* stock(some(1500).map((product, index) => ({ ...product, locked: index === 0 })));
 			yield* ada.PutOnSaleOnMany(chosenBy('spring'));
 			yield* eventually(ada.PilasterRunAnswer({ id: 'spring' }), ({ done }) => done > 0);
 			yield* ada.PilasterCancelRun({ id: 'spring' });
 			const answer = yield* ended('spring');
-			const left = 1500 - answer.done;
+			const left = 1499 - answer.done;
 			expect(left).toBeGreaterThan(1000);
 			expect(answer).toMatchObject({
 				stands: { how: 'canceled', reason: null },
-				leftOut: [{ outcome: 'left', count: left }]
+				leftOut: [
+					{ outcome: 'refused', count: 1 },
+					{ outcome: 'left', count: left }
+				]
 			});
 			const lines = yield* rows.open('spring', left);
 			expect(new Set(lines.map(({ input }) => input))).toEqual(new Set(['']));
-			expect(answer.leftOut[0]?.records).toHaveLength(50);
+			expect(answer.leftOut[1]?.records).toHaveLength(50);
 			expect(answer.again).toHaveLength(1000);
+			expect(answer.again).not.toContain(at(1));
+			expect((yield* ada.PilasterPulse({ desk: null })).runs).toMatchObject([
+				{ count: 1500, done: answer.done, left }
+			]);
 			yield* ada.PutOnSaleOnMany(chosenBy('rest', { ids: answer.again }));
 			expect(yield* ended('rest')).toMatchObject({ done: 1000, leftOut: [] });
 		})

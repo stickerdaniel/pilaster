@@ -7,6 +7,7 @@ import type { Navigation } from './navigation.ts';
 import { listId, listSection } from './record-lists.ts';
 import { routeTo, spotOf, type AnyRoutes, type RouteValue } from './routes.ts';
 import type { SavedChange } from './saved.ts';
+import type { EndedRun, Many } from './selection.ts';
 
 export const PAGE_ITSELF = '';
 
@@ -25,12 +26,14 @@ interface Shown<Msg> {
 	readonly folded: readonly string[];
 	readonly listed: readonly ListOnPage[];
 	readonly covered: boolean;
+	readonly endedFor: (resource: string, opener: string) => readonly EndedRun[];
 	readonly availableFor: (resource: string) => object | null;
 	readonly on: {
 		readonly AskedForAction: (asked: {
 			readonly resource: string;
 			readonly action: string;
 			readonly row: typeof AnyRow.Type | null;
+			readonly many: Many | null;
 			readonly opener: string;
 		}) => Msg;
 		readonly OpenedForm: (opened: { readonly route: RouteValue; readonly opener: string }) => Msg;
@@ -51,7 +54,7 @@ export const contentOf =
 		readonly boardPage: () => ReturnType<typeof dashboardPageOf>;
 	}) =>
 	<Msg>(h: Html.H<Msg>, shown: Shown<Msg>) => {
-		const { page, person, folded, listed, covered, availableFor, on } = shown;
+		const { page, person, folded, listed, covered, availableFor, endedFor, on } = shown;
 		const spot = spotOf(page);
 		const pages = desks.get(spot?.resource ?? '')?.pages();
 
@@ -61,8 +64,8 @@ export const contentOf =
 			person
 		});
 		const onEmit = (resource: string, opener = PAGE_ITSELF, search: RouteValue['search'] = {}) => ({
-			Asked: ({ action, row }: Extract<PageEvents, { readonly _tag: 'Asked' }>) =>
-				on.AskedForAction({ resource, action, row, opener }),
+			Asked: ({ action, row, many }: Extract<PageEvents, { readonly _tag: 'Asked' }>) =>
+				on.AskedForAction({ resource, action, row, many: many ?? null, opener }),
 			OpenedForm: ({ id }: Extract<PageEvents, { readonly _tag: 'OpenedForm' }>) =>
 				on.OpenedForm({
 					route:
@@ -92,6 +95,7 @@ export const contentOf =
 										...about(resourceName, name),
 										route: page,
 										available: availableFor(resourceName),
+										ended: endedFor(resourceName, name),
 										within: { list: name, through, id }
 									},
 									onEmit: onEmit(resourceName, name, { [through]: id })
@@ -114,7 +118,12 @@ export const contentOf =
 		if (spot.id === undefined)
 			return pages.ListPage(h, {
 				key,
-				props: { ...props, route: page, available: availableFor(spot.resource) },
+				props: {
+					...props,
+					route: page,
+					available: availableFor(spot.resource),
+					ended: endedFor(spot.resource, PAGE_ITSELF)
+				},
 				onEmit: onEmit(spot.resource)
 			});
 		const lists = listsIn(spot.id);

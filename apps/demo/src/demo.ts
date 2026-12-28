@@ -3,7 +3,7 @@ import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import { RecordStore } from '#repo/source-domain';
-import { GuardsLive, Sessions } from './acting-live.ts';
+import { GuardsLive, PeopleLive, Sessions } from './acting-live.ts';
 import {
 	BookingCanceled,
 	BookingCodes,
@@ -106,7 +106,7 @@ export const DemoHandlers = Layer.mergeAll(
 	DirectoryIndexLive,
 	QueriesLive,
 	resources.layer
-);
+).pipe(Layer.provide(PeopleLive));
 
 const DAY = 24 * 3_600_000;
 

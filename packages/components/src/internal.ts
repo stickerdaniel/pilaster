@@ -6,7 +6,7 @@ export { Alert, AlertDescription, AlertTitle } from './shadcn/alert.ts';
 export { Avatar } from './shadcn/avatar.ts';
 export { Badge, type BadgeVariant } from './shadcn/badge.ts';
 export { Button, buttonClass } from './shadcn/button.ts';
-export { Checkbox } from './shadcn/checkbox.ts';
+export { Checkbox, TickBox } from './shadcn/checkbox.ts';
 export { Combobox } from './shadcn/combobox.ts';
 export {
 	AlertDialog,
@@ -40,7 +40,10 @@ export {
 	ChevronsLeftIcon,
 	ChevronsRightIcon,
 	CircleAlertIcon,
+	CircleCheckIcon,
 	CircleQuestionMarkIcon,
+	CircleStopIcon,
+	ClockIcon,
 	CodeXmlIcon,
 	DoorOpenIcon,
 	FileTextIcon,
@@ -68,6 +71,7 @@ export {
 export { Input } from './shadcn/input.ts';
 export { MultiCombobox } from './shadcn/multi-combobox.ts';
 export { PreviewCard, PreviewCardContent } from './shadcn/preview-card.ts';
+export { Progress } from './shadcn/progress.ts';
 export { Select, SelectContent } from './shadcn/select.ts';
 export { Sheet, SheetContent } from './shadcn/sheet.ts';
 export { Skeleton } from './shadcn/skeleton.ts';
