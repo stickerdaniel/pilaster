@@ -422,7 +422,7 @@ export const sendAllPacked = Effect.gen(function* () {
 ```
 
 - `chosen` takes `{ search, filters }` for everything that matches when the run begins, or `{ ids }` for at most 1,000 records.
-- `id` is the name of the run, and each is good for one run. A script that runs each week puts the week into it, such as `weekly-2027-01-04`. A second start with the same `id` answers `PilasterRunIdTaken`, so a script that starts twice sends nothing twice.
+- `id` is the name of the run, and each is good for one run. A script that runs each week puts the week into it, such as `weekly-2027-01-04`. A second start with the same `id` answers `PilasterRunIdTaken`, so a script that starts twice sends nothing twice. `PilasterRunNotYours` says that somebody else took the `id`, or that nobody knows after 7 days whose run it was. Nothing was sent then. Look at the records before you take another `id`: when the first run was yours, a second one does its work twice.
 - The other inputs are those that the action asks a person for. `given` fills the rest from each record.
 
 `PilasterRunAnswer` says how the run stands. An agent gets the same command and the same query as tools.

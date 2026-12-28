@@ -56,6 +56,9 @@ export class PilasterRunForgotten extends Domain.Event('PilasterRunForgotten', {
 export class PilasterRunIdTaken extends Domain.Rejection('PilasterRunIdTaken', {
 	id: Schema.String
 }) {}
+export class PilasterRunNotYours extends Domain.Rejection('PilasterRunNotYours', {
+	id: Schema.String
+}) {}
 export class PilasterRunMissing extends Domain.Rejection('PilasterRunMissing') {}
 
 const Forgotten = Schema.Struct({ forgotten: Schema.Literal(true) });
@@ -113,7 +116,7 @@ const startCommand = <
 		],
 		input: { id: RunId, chosen, ...(askedFields(action) as AskedFields<A>) },
 		events: [PilasterRunStarted],
-		rejects: [PilasterRunIdTaken, FieldUnseen]
+		rejects: [PilasterRunIdTaken, PilasterRunNotYours, FieldUnseen]
 	});
 	return Object.assign(Start, { servesPanel: true as const });
 };
@@ -266,8 +269,11 @@ export const runsOf = <Session extends Right, Person extends Actor>({
 					start: { readonly _tag: string; readonly id: string; readonly chosen: Chosen }
 				) {
 					const { id, chosen: asked } = start;
-					if (run.state !== null) return yield* new PilasterRunIdTaken({ id });
 					const person = yield* asking;
+					if (run.state !== null)
+						return yield* knownRun(run.state)?.by.id === person.id
+							? new PilasterRunIdTaken({ id })
+							: new PilasterRunNotYours({ id });
 					const field = 'ids' in asked ? undefined : hiddenIn(listed.resource(), person, asked);
 					if (field !== undefined) return yield* new FieldUnseen({ field });
 					return [

@@ -133,7 +133,7 @@ export const PeopleLive = Layer.succeed(Records.People, {
 });
 ```
 
-Read the person from the place where you change roles, and answer with `null` or `undefined` for one who left. The server asks at least every second while a run works. It passes the answer to `holds` with the right of the session, both rights of the resource and each right of the command. The run stops once one of them is gone, and the rest of its records is left out.
+Read the person from the place where you change roles, and answer with `null` or `undefined` for one who left. The server asks at least every second while a run works. It passes the answer to `holds` with the right of the session, both rights of the resource and each right of the command. Once one of them is gone, the run begins no other record. A command that has begun ends, and the rest of the records is left out.
 
 Let `holds` answer `false` for the right of the session when an account is closed. A run has no token that could end.
 
@@ -170,4 +170,5 @@ The browser keeps the token of a session in its local storage until the person s
 - A check that reads a list of references reads the hidden ones too. Write its text so that it names none of them, and make no check that only a hidden one can fail.
 - A command that you write by hand answers with what you put into `reply`. No rule removes hidden fields from it.
 - `holds` in the browser decides only what the page shows. The middleware on the server is the protection.
+- An open page of a record hears of each change until its connection closes, also after the person lost the right. It gets the number of the change and no value, and the server refuses to read the record again.
 - On the server, a list and a record ask `holds` as well. Use `holds` in the middleware, as `MayChangeLive` does, so that both give the same answer. A person who passes the middleware and is refused by `holds` gets an error, and no record.
