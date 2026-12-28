@@ -321,4 +321,6 @@ An older release writes its changes into the older table alone. After the way ba
 
 On a release without `deletes`, the address of a deleted record answers "Internal server error". The lists and all other records work. A deletion that had not ended goes on once a release with `deletes` starts again.
 
+On a release without any [file field](files.md#what-happens-to-a-file-that-nobody-names), the deletion for good of a record with an announced file does not end, and the log says `Unknown event 'ToolFileRequested'`. Go back to a release that has one file field at least, or keep one and hide it with `access`.
+
 A newer release that started and went back may leave events in the queue of its table. When the older release then deletes one of these records, the page says that its values are gone, and the queue still holds them until the newer release starts again. That release empties the queue and leaves the record out of its table. When you never go back to it, raise `version` above the number it had, in the release that you keep. The server then empties the queues of all lower numbers.

@@ -91,7 +91,9 @@ export const attachManual = Effect.fn('attachManual')(function* (
 - A file in a part has the field `pictures.file`.
 - Only the person who announced the file gets its address, for 2 minutes. An upload that failed needs a new key.
 - The save takes a key that somebody announced for this record and this field, with the same type and size. Every other key is refused with `FileRefused`.
+- Each person who has the key and may change the record can save the file first, so an agent with an account of its own can upload for a person. The key is random, and no answer tells it to anybody else.
 - The save believes that the file arrived, so look at the answer of the storage first.
+- The server believes the type that somebody announces, and checks neither the bytes nor the ending of the name. A field for PDFs can hand out `Invoice.exe`.
 - With `layerFolder`, the address is a path of your server, such as `/api/files?Signature=…`. A script puts the origin in front of it.
 
 `ToolFile` opens a file: it takes the id of the record and the key, and answers with the name, the type, the size and an address for 15 to 30 minutes. Whoever has the address can open the file until then. Lists, pages and tools answer without an address.
@@ -111,8 +113,8 @@ Within the first 24 hours a save can name the file again, so two people who chan
 [Deleting a record for good](storage.md#delete-a-record-for-good) removes its whole folder: files that nobody saved, files of an import, and files under a field that the schema no longer has. An address that somebody got before the deletion may still take a file. So the server empties the folder once more, 70 minutes after the last announcement, and the page says "still being removed" until then. The clocks of your servers may differ by 3 minutes.
 
 - The history keeps the name of a removed file until the record is deleted for good.
-- After a release without any file field, nobody removes the files that are left. Empty their folders with `removeFolder`.
-- A release without the field `manual` leaves its files there until the record is deleted for good.
+- Keep one file field in the schema as long as there are records with announced files. A release without any cannot read the announcements: with a higher `version`, its list stays empty, and a deletion for good does not end. Hide the field with [`access`](rights.md) when nobody shall see it.
+- A release without the field `manual` leaves its files there until the record is deleted for good. When the field comes back, a file that no record names goes a day after the next save.
 - Nobody counts how many files one person announces. Each one is gone after a day.
 
 ## A command of your own
