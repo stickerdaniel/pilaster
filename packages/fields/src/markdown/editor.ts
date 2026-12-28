@@ -1,8 +1,7 @@
 import * as Effect from 'effect/Effect';
-import * as Queue from 'effect/Queue';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
-import { Command, Mount, Renderer, UiSchema } from 'effect/ui';
+import { Command, Component, Mount, Renderer, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Popover, Select, Toggle, Toolbar } from 'effect/ui/kit';
 import type { Node } from 'prosemirror-model';
@@ -32,11 +31,12 @@ import { goTo, placeIn } from './place.ts';
 import { isLink } from './text.ts';
 import { wordLists } from './word-lists.ts';
 
-interface Edit {
-	readonly text: string | null;
-	readonly format: typeof Format.Type;
-}
-type Report = Edit | 'link';
+const Edit = Schema.Struct({ text: Schema.NullOr(Schema.String), format: Format });
+
+const FormattedText = Html.customElement({
+	tag: 'formatted-text',
+	events: { edited: Edit, linked: Schema.Struct({}) }
+});
 
 const Given = Schema.Struct({ text: Schema.NullOr(Schema.String), busy: Schema.Boolean });
 
@@ -55,11 +55,9 @@ const shownAs = (id: string) => {
 	return element instanceof HTMLTextAreaElement ? element : editorOf(id)?.view;
 };
 
-const attach = (
-	node: HTMLElement,
-	first: typeof Given.Type,
-	report: (report: Report) => unknown
-) => {
+const attach = (node: HTMLElement, first: typeof Given.Type) => {
+	const report = (event: keyof typeof FormattedText.events, detail?: typeof Edit.Type) =>
+		node.dispatchEvent(new CustomEvent(event, { detail }));
 	const known: Array<{ readonly text: string; readonly doc: Node }> = [];
 	const awaited: string[] = [];
 	const learn = (text: string) => {
@@ -74,14 +72,15 @@ const attach = (
 	const tell = (text: string | null) => {
 		const edit = { text, format: formatOf(view.state) };
 		const next = JSON.stringify(edit);
-		if (next !== last) report(edit);
+		if (next === last) return;
 		last = next;
+		report('edited', edit);
 	};
 	const view: EditorView = new EditorView(
 		{ mount: node },
 		{
 			state: start(learn(current) ?? schema.topNodeType.createAndFill()!, () => {
-				report('link');
+				report('linked');
 				return true;
 			}),
 			editable: () => !busy,
@@ -135,19 +134,18 @@ const attach = (
 	};
 };
 
-const AttachEditor = Mount.makeStream(
+const AttachEditor = Mount.make(
 	'AttachEditor',
 	{ args: Given.fields },
 	(node: HTMLElement, first, changes) =>
-		Stream.callback<Report>(
-			Effect.fnUntraced(function* (queue) {
-				const { give } = yield* Effect.acquireRelease(
-					Effect.sync(() => attach(node, first, (report) => Queue.offerUnsafe(queue, report))),
-					({ end }) => Effect.sync(end)
-				);
-				yield* Stream.runForEach(changes, (given) => Effect.sync(() => give(given)));
-			})
-		)
+		Effect.gen(function* () {
+			const { give } = yield* Effect.acquireRelease(
+				Effect.sync(() => attach(node, first)),
+				({ end }) => Effect.sync(end)
+			);
+			yield* Stream.runForEach(changes, (given) => Effect.sync(() => give(given)));
+			return Component.noop;
+		})
 );
 
 const Act = Command.make(
@@ -212,7 +210,7 @@ const PLAIN: typeof Format.Type = {
 
 const EditorEvents = UiSchema.TaggedEnum({ Edited: { text: Schema.String } });
 
-const Text = Html.ref('MarkdownText', 'div');
+const Text = Renderer.ref<HTMLElement>('MarkdownText');
 
 const act = (id: string, step: typeof Step.Type | null, stays = false) =>
 	Act.make({ ref: Text, id, step, stays }).pipe(Command.asNoop);
@@ -534,10 +532,10 @@ export const FormattedEditor = Html.component({
 							.children(
 								`This text has ${foreign}, which the editor cannot show, so it stays Markdown.`
 							),
-					h.div
+					FormattedText(h)
 						.key('text')
 						.ref(Text)
-						.class(cn('formatted grow whitespace-break-spaces', TEXT))
+						.class(cn('formatted block grow whitespace-break-spaces', TEXT))
 						.attrs({
 							...own,
 							id: isSource ? undefined : id,
@@ -549,13 +547,9 @@ export const FormattedEditor = Html.component({
 							'aria-invalid': invalid && !isSource ? 'true' : undefined,
 							'aria-labelledby': isSource ? undefined : labelOf(id)
 						})
-						.onMount(
-							AttachEditor({ text: isSource ? null : text, busy }).pipe(
-								Mount.map((report) =>
-									report === 'link' ? EditorMessage.OpenedLink() : EditorMessage.Reported(report)
-								)
-							)
-						),
+						.on('edited', (edit) => EditorMessage.Reported(edit))
+						.on('linked', () => EditorMessage.OpenedLink())
+						.onMount(AttachEditor({ text: isSource ? null : text, busy })),
 					isSource &&
 						Textarea(h, {
 							class: cn(
