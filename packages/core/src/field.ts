@@ -32,10 +32,14 @@ declare module 'effect/Schema' {
 						readonly relation?: () => RecordSchema;
 						readonly follows?: readonly string[];
 						readonly help?: string;
+						readonly from?: string;
+						readonly syntax?: string;
+						readonly currency?: string;
 				  }
 				| undefined;
 			readonly decimals?: number | undefined;
 			readonly holdsMarkup?: true | undefined;
+			readonly whenEntered?: true | undefined;
 		}
 	}
 }
@@ -48,6 +52,7 @@ export interface FieldOutline {
 	readonly as: Look | undefined;
 	readonly relation: RecordSchema | undefined;
 	readonly follows: readonly string[];
+	readonly from: string | undefined;
 	readonly schema: Schema.Constraint;
 }
 
@@ -64,6 +69,9 @@ export interface Field extends FieldOutline {
 	readonly labels: Labels;
 	readonly unit: Unit | undefined;
 	readonly decimals: number;
+	readonly currency: string | undefined;
+	readonly syntax: string | undefined;
+	readonly isStored: boolean;
 	readonly whenEmpty: string | undefined;
 	readonly initial: unknown;
 	readonly language: (Language & { readonly of: string }) | undefined;
@@ -140,15 +148,22 @@ const limitIn = (annotations: unknown) => {
 
 const MOST_DECIMALS = 15;
 
+export const withDecimals = (decimals: number, annotations?: { readonly whenEntered: true }) =>
+	Schema.makeFilter<number>((value) => Number(value.toFixed(decimals)) === value, {
+		...annotations,
+		message:
+			decimals === 0
+				? 'Enter a number without decimals.'
+				: `Enter at most ${decimals} ${decimals === 1 ? 'decimal' : 'decimals'}.`,
+		decimals
+	});
+
 export const isDecimal = (decimals: number) => {
 	if (!Number.isInteger(decimals) || decimals < 1 || decimals > MOST_DECIMALS)
 		refuse(
 			`A decimal number has 1 to ${MOST_DECIMALS} decimals, and ${decimals} is none of them. Use Schema.Int for a whole number`
 		);
-	return Schema.makeFilter<number>((value) => Number(value.toFixed(decimals)) === value, {
-		message: `Enter at most ${decimals} ${decimals === 1 ? 'decimal' : 'decimals'}.`,
-		decimals
-	});
+	return withDecimals(decimals);
 };
 
 export const Markup = () => Schema.String.annotate({ holdsMarkup: true });
@@ -190,6 +205,37 @@ const kindOf = (ast: SchemaAST.AST): Kind | undefined => {
 
 const mayLack = (schema: Schema.Constraint) =>
 	Schema.optionalKey(hasDefault(schema) ? Schema.toType(schema) : schema);
+
+const copyOf = <A extends SchemaAST.AST>(ast: A, changes: Partial<A>): A =>
+	Object.assign(Object.create(Object.getPrototypeOf(ast)), ast, changes);
+
+const keptOf = (ast: SchemaAST.AST): SchemaAST.AST => {
+	const [check, ...others] = (ast.checks ?? []).map((check) =>
+		check.annotations?.whenEntered
+			? new SchemaAST.Filter<unknown>(() => undefined, check.annotations)
+			: check
+	);
+	const [link, ...links] = (ast.encoding ?? []).map(
+		({ to, transformation }) => new SchemaAST.Link(keptOf(to), transformation)
+	);
+	const changes = {
+		checks: check && ([check, ...others] as const),
+		encoding: link && ([link, ...links] as const)
+	};
+	return SchemaAST.isUnion(ast)
+		? copyOf(ast, { ...changes, types: ast.types.map(keptOf) })
+		: copyOf(ast, changes);
+};
+
+const storedOf = <S extends Schema.Constraint>(schema: S): S =>
+	annotationsOf(schema).some((found) => found?.whenEntered)
+		? (Schema.make(keptOf(schema.ast)) as unknown as S)
+		: schema;
+
+export const storedIn = <Fields extends Schema.Struct.Fields>(fields: Fields) =>
+	Object.fromEntries(
+		Object.entries(fields).map(([id, schema]) => [id, storedOf(schema)])
+	) as unknown as Fields;
 
 const partOf = (schema: Schema.Constraint) => {
 	const texts = textsOf(schema);
@@ -284,7 +330,7 @@ export const initialOf = (schema: Schema.Constraint): unknown =>
 export const unsetOf = (schema: Schema.Constraint): unknown =>
 	isMadeAtEachCall(schema) ? emptyOf(schema) : initialOf(schema);
 
-const TYPED: readonly Kind[] = ['text', 'longText', 'markdown', 'markup'];
+const TYPED: readonly Kind[] = ['text', 'longText', 'markdown', 'markup', 'code'];
 
 const inItemsOf = ({ ast }: Schema.Constraint) =>
 	itemsOf(ast).flatMap((item) => annotationsOf(Schema.make(item)));
@@ -336,7 +382,8 @@ export const outlineOf = (id: string, ...schemas: readonly Schema.Constraint[]):
 			: text && kindOf(present(text.ast)));
 	if (!schema || !kind) throw new KindUnknown({ field: id });
 	if (kind === 'duration' && !admin.unit) throw new UnitMissing({ field: id });
-	return { id, kind, as: admin.as, relation, follows: admin.follows ?? [], schema };
+	const { as, from, follows = [] } = admin;
+	return { id, kind, as, relation, follows, from, schema };
 };
 
 export const limitOf = (...schemas: readonly Schema.Constraint[]) => {
@@ -359,6 +406,7 @@ export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): F
 		[...annotations, ...inItemsOf(schema)].find((found) => found?.labels)?.labels ?? {};
 	const decimals = annotations.find((found) => found?.decimals)?.decimals ?? 0;
 	const { variants = {}, unit, whenEmpty } = adminIn(schemas);
+	const { currency, syntax } = adminIn(withTexts(schemas));
 	const accepts = Schema.is(Schema.toType(schema));
 	const holdsMany = isList(schema);
 	const about = { title: title ?? wordsOf(relation ? nameOf(id) : id), help };
@@ -391,6 +439,9 @@ export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): F
 		variants,
 		unit,
 		decimals,
+		currency,
+		syntax,
+		isStored: false,
 		whenEmpty,
 		initial: schemas
 			.filter((each) => !isMadeAtEachCall(each))

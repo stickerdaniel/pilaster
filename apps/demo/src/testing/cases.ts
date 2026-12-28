@@ -69,6 +69,9 @@ const repair = (id: string, internal: boolean): FixtureSet['repairs'][number] =>
 const part = (id: string, internal: boolean): FixtureSet['parts'][number] => ({
 	id,
 	name: `Part ${id}`,
+	price: null,
+	madeIn: null,
+	shopPage: null,
 	internal,
 	revision: 1,
 	archived: false
@@ -103,11 +106,24 @@ const set: FixtureSet = {
 			id: '1',
 			name: 'Amber Kitchen',
 			floor: 'Level 1, wing A',
+			slug: null,
+			contact: null,
+			doorSign: '',
 			oldText: '',
 			revision: 1,
 			archived: false
 		},
-		{ id: '2', name: 'Amber Terrace', floor: null, oldText: '', revision: 1, archived: false }
+		{
+			id: '2',
+			name: 'Amber Terrace',
+			slug: null,
+			contact: null,
+			doorSign: '',
+			floor: null,
+			oldText: '',
+			revision: 1,
+			archived: false
+		}
 	],
 	teams: ['1', '2', '3', '4', '6'].map((id) => ({ id, name: `Team ${id}` })),
 	persons: [office, manager, member, reception, porter],

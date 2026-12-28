@@ -347,7 +347,7 @@ const checkAll = (
 		if (isFilter && !type.filter) refuse(field.id, 'is a filter, and its field type has none');
 		if (field.kind === 'relations' && field.follows.length > 0)
 			refuse(field.id, 'holds a list of references, so it cannot follow another field');
-		for (const followed of field.follows)
+		for (const followed of field.follows.concat(field.from ?? []))
 			if (!(followed in schema.fields) && !fields.some(({ id }) => id === followed))
 				refuse(field.id, `follows ${followed}, which is no field`);
 	}

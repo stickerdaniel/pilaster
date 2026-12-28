@@ -1,0 +1,145 @@
+import { expect, type Page } from '@playwright/test';
+import { firstFocus, open, set, tabTo, test, write } from './demo.ts';
+
+const few = { ...set, bookings: set.bookings.slice(0, 8) };
+const LINES = Array.from({ length: 500 }, (_, index) => `\t"${index + 1}": 0,`);
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+
+const fits = async (page: Page) => {
+	const [content, room] = await page.evaluate(() => {
+		const { scrollWidth, clientWidth } = document.documentElement;
+		return [scrollWidth, clientWidth] as const;
+	});
+	expect(content).toBeLessThanOrEqual(room);
+};
+
+for (const width of [1440, 390]) {
+	test(`500 pasted lines stand beside their numbers, and Tab leaves the code at ${width} px`, async ({
+		page,
+		start,
+		browserName
+	}) => {
+		await page.setViewportSize({ width, height: 900 });
+		await open(page, await start(few), { path: '/locations/2/edit' });
+		await firstFocus(page);
+		const code = page.getByRole('textbox', { name: 'Door sign' });
+		await tabTo(code);
+		await page.keyboard.insertText(LINES.join('\n'));
+		const numbers = page.locator('pre').filter({ hasText: /^1\s/ });
+		const box = page.locator('div:has(> pre)').filter({ has: code }).first();
+		await expect(numbers).toHaveText(LINES.map((_, index) => index + 1).join('\n'));
+		const [inCode, inNumbers] = await Promise.all(
+			[code, numbers].map((part) =>
+				part.evaluate((node) => ({
+					height: node.scrollHeight,
+					top: node.getBoundingClientRect().top,
+					line: getComputedStyle(node).lineHeight
+				}))
+			)
+		);
+		expect(inCode).toEqual(inNumbers);
+		if (browserName === 'webkit') {
+			await page.keyboard.press('Enter');
+			await page.keyboard.press('Backspace');
+		}
+		await expect
+			.poll(() => box.evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop))
+			.toBeLessThan(20);
+		await fits(page);
+
+		await page.keyboard.press('Shift+Tab');
+		await expect(page.getByRole('textbox', { name: 'Contact' })).toBeFocused();
+		await page.keyboard.press('Tab');
+		await expect(code).toBeFocused();
+		await page.keyboard.press('Tab');
+		await expect(code).not.toBeFocused();
+		await expect(code).toHaveValue(LINES.join('\n'));
+		await button(page, 'Save').click();
+		await expect(code).toHaveCount(0);
+
+		const region = page.getByRole('region', { name: 'Door sign, json' });
+		await tabTo(region);
+		await page.keyboard.press('End');
+		await expect.poll(() => region.evaluate((node) => node.scrollTop)).toBeGreaterThan(5000);
+		await fits(page);
+	});
+
+	test(`the keyboard alone makes a part with a price and a country at ${width} px`, async ({
+		page,
+		start
+	}) => {
+		await page.setViewportSize({ width, height: 900 });
+		await open(page, await start(few), { path: '/parts/new' });
+		await write(page.getByRole('textbox', { name: 'Name' }), 'Latch');
+		await tabTo(page.getByRole('textbox', { name: 'Price' }));
+		await page.keyboard.type('1.234,56 €');
+		await page.keyboard.press('Tab');
+		const country = page.locator('button').and(page.getByRole('combobox', { name: 'Made in' }));
+		await expect(country).toBeFocused();
+		await page.keyboard.press('Enter');
+		await page.keyboard.type('germ');
+		await expect(page.getByRole('option')).toHaveText(['Germany']);
+		await expect(page.getByRole('listbox')).toBeInViewport({ ratio: 1 });
+		await page.keyboard.press('Enter');
+		await expect(country).toHaveText('Germany');
+		await tabTo(page.getByRole('textbox', { name: 'Shop page' }));
+		await page.keyboard.type('https://parts.example/latch');
+		await fits(page);
+		await tabTo(button(page, 'Create part'));
+		await page.keyboard.press('Enter');
+		await expect(country).toHaveCount(0);
+		const row = page.getByRole('row').filter({ hasText: 'Latch' });
+		await expect(row).toContainText('€1,234.56');
+		await expect(row).toContainText('Germany');
+	});
+}
+
+test('a person reaches the whole bar of the form above a long code on a phone', async ({
+	page,
+	start
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await open(page, await start(few), { path: '/locations/1/edit' });
+	await firstFocus(page);
+	const code = page.getByRole('textbox', { name: 'Door sign' });
+	await expect(code).toBeVisible();
+	const cancel = button(page, 'Cancel');
+	const edgeOf = async (part: typeof code) => (await part.boundingBox()) ?? { y: 0, height: 0 };
+	const [behind, bar] = await Promise.all([edgeOf(code), edgeOf(cancel)]);
+	expect(behind.y + behind.height).toBeGreaterThan(bar.y + bar.height);
+	const isFree = await cancel.evaluate((node) => {
+		const { left, top, height } = node.getBoundingClientRect();
+		return node.contains(document.elementFromPoint(left + 10, top + height / 2));
+	});
+	expect(isFree).toBe(true);
+});
+
+test('the button beside a stored slug opens it and puts the cursor into it', async ({
+	page,
+	start
+}) => {
+	await open(page, await start(few), { path: '/locations/1/edit' });
+	await firstFocus(page);
+	const slug = page.getByRole('textbox', { name: 'Slug' });
+	await expect(slug).not.toBeEditable();
+	await tabTo(button(page, 'Change the slug'));
+	await page.keyboard.press('Enter');
+	await expect(slug).toBeFocused();
+	await expect(slug).toBeEditable();
+	await page.keyboard.press('End');
+	await page.keyboard.type('-1');
+	await expect(slug).toHaveValue('amber-kitchen-1');
+});
+
+test('the page of a shop opens in a new tab, and the record stays', async ({ page, start }) => {
+	await page
+		.context()
+		.route('https://parts.example/**', (route) => route.fulfill({ body: 'Shop' }));
+	await open(page, await start(few), { path: '/parts/1' });
+	const link = page.getByRole('link', { name: 'https://parts.example/hinge' });
+	const [shop] = await Promise.all([page.context().waitForEvent('page'), link.click()]);
+	await expect(shop).toHaveURL('https://parts.example/hinge');
+	expect(await shop.evaluate(() => window.opener)).toBeNull();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hinge');
+});

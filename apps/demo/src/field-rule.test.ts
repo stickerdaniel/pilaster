@@ -47,7 +47,13 @@ test('an edit opens a field only when the stored and the typed values both do', 
 test('an own action sends the stored value of a field that its form locks, and takes no other', () =>
 	Effect.gen(function* () {
 		const { client, open } = yield* openBoard;
-		yield* client.CreateTask({ id: 'paint', title: 'Paint', done: false, note: 'White' });
+		const made = yield* client.CreateTask({
+			id: 'paint',
+			title: 'Paint',
+			done: false,
+			note: 'White'
+		});
+		yield* client.TaskDetails({ id: 'paint' }, { atLeast: made.commits });
 		const session = yield* open('/repairs/paint');
 		const within = (locator: Parameters<typeof session.type>[0]) =>
 			Locator.inside(surface, locator);
@@ -116,7 +122,8 @@ test.each([
 	Effect.gen(function* () {
 		refusal.current = rejection;
 		const { client, open } = yield* openBoard;
-		yield* client.CreateTask({ ...task, placeId: null });
+		const made = yield* client.CreateTask({ ...task, placeId: null });
+		yield* client.TaskDetails({ id: 'paint' }, { atLeast: made.commits });
 		const session = yield* open('/repairs/paint');
 		yield* session.answered;
 		yield* session.click(button('Finish'));

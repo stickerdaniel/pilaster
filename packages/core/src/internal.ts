@@ -85,6 +85,7 @@ export {
 	outlineOf,
 	referencesIn,
 	relationOf,
+	storedIn,
 	typeFor,
 	unsetOf,
 	type FieldOutline
@@ -140,4 +141,5 @@ export { checkCarries, startTagOf, type RejectionsOf, type RightsOf } from './ri
 export { grouped, hasCondition, isInUse, sectionsOn } from './sections.ts';
 export { printShapeLines, shapeFor, shapeLines, shapeOf } from './shape.ts';
 export { sourceServiceOf, type SourceOf } from './source.ts';
+export { countryIn, isEmailAddress, isWebAddress } from './texts.ts';
 export { isPlural, pluralOf, withArticle } from './words.ts';

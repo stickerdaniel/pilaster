@@ -16,6 +16,12 @@ export type Kind =
 	| 'longText'
 	| 'markdown'
 	| 'markup'
+	| 'url'
+	| 'email'
+	| 'slug'
+	| 'code'
+	| 'country'
+	| 'money'
 	| (string & {});
 
 export type Look = 'id' | 'badge' | 'person' | 'ago' | (string & {});

@@ -18,6 +18,7 @@ import {
 	type PartIn,
 	partsOf,
 	refuse,
+	storedIn,
 	textsOf,
 	unsetOf,
 	type Mistake,
@@ -189,7 +190,7 @@ const flatOf = new WeakMap<Schema.Constraint, RecordSchema>();
 
 export const recordOf = <S extends RecordSchema>(schema: S & Flat<S>): Recorded<S> => {
 	checkFlat(schema);
-	const record = Schema.Struct({ ...schema.fields, ...KEPT }) as unknown as Recorded<S>;
+	const record = Schema.Struct({ ...storedIn(schema.fields), ...KEPT }) as unknown as Recorded<S>;
 	flatOf.set(record, schema);
 	return record;
 };
@@ -244,7 +245,7 @@ export type Changed<Values, Fields> = {
 };
 
 export const partOf = <S extends RecordSchema>({ fields }: S) =>
-	Schema.Struct(partsOf(fields)) as unknown as Schema.Codec<PartOf<S>>;
+	Schema.Struct(partsOf(storedIn(fields))) as unknown as Schema.Codec<PartOf<S>>;
 
 const mapFields = <A>({ fields }: RecordSchema, change: (schema: Schema.Constraint) => A) =>
 	Object.fromEntries(

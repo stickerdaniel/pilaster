@@ -17,6 +17,12 @@ The schema of a field decides how a person sees it and how they enter it.
 | `Admin.Choices({ store: 'Store', web: 'Web shop' })`          | several choices                             |
 | `Admin.Tags({ most: 5 })`                                     | tags, with the words that are in use        |
 | `Admin.Markup()`                                              | HTML in a field with several lines          |
+| `Admin.Url()`                                                 | the address of a page                       |
+| `Admin.Email()`                                               | an email address                            |
+| `Admin.Slug({ from: 'name' })`                                | a slug that follows another field           |
+| `Admin.Code({ language: 'json' })`                            | code with a number for each line            |
+| `Admin.Country()`                                             | a search for a country                      |
+| `Admin.Money('EUR')`                                          | an amount with the sign of its currency     |
 | `Schema.String.pipe(Admin.refersTo(() => Room))`              | a search for another record                 |
 | `Schema.Array(Schema.String.pipe(Admin.refersTo(() => Tag)))` | a search for several other records          |
 | `Schema.NullOr(...)`                                          | the same input, marked as optional          |
@@ -98,6 +104,41 @@ export const Product = Schema.Struct({
 - `Admin.Tags` takes words that a person types, with Enter or by leaving the field, and `most` limits their number. The form offers the words of the records that the person may see and that are not archived. A new word is offered after the save.
 - The history names what changed: `Sold in: Store added`.
 - A list can be a column and part of the search. It has no filter and no sorting.
+
+## Addresses, slugs, code, countries and money
+
+```ts suppliers.ts
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+
+export const Supplier = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String.check(Schema.isNonEmpty()),
+	slug: Admin.Slug({ from: 'name' }).check(Schema.isMaxLength(60)),
+	website: Schema.NullOr(Admin.Url()),
+	contact: Admin.Email(),
+	country: Admin.Country(),
+	deliveryFee: Schema.NullOr(Admin.Money('EUR')),
+	import: Admin.Code({ language: 'json' })
+});
+```
+
+| Field           | Stored as                      | A person                                                                     |
+| --------------- | ------------------------------ | ---------------------------------------------------------------------------- |
+| `Admin.Url`     | a string                       | opens the page in a new tab. The address starts with `https://` or `http://` |
+| `Admin.Email`   | a string                       | opens their mail program, or copies the address                              |
+| `Admin.Slug`    | a string such as `spare-parts` | gets it from the name of a new record, and can type another one              |
+| `Admin.Code`    | a string                       | reads and writes lines of a fixed width. Tab moves on to the next input      |
+| `Admin.Country` | two letters such as `DE`       | finds a country by its name in the language of the page                      |
+| `Admin.Money`   | a number such as `12.5`        | reads the sign and the decimals of the currency in the language of the page  |
+
+- The slug of a stored record is locked, and a button beside it opens it. It has the letters from a to z, digits and single hyphens. An accent goes, so `Küche` becomes `kuche`, and `ß` becomes `ss`. Letters of other scripts and emoji go as well. When nothing is left, a person types the slug.
+- `from` can name a text in several languages. The slug takes the first language that has a text.
+- The admin does not check code, and shows it without colours. Give the schema a check of your own when the code has to be valid.
+- An amount can be typed or pasted as `12,50`, `12.50` or `1.234,56 €`. The form refuses `1,234` in euros, because it can mean two amounts.
+- A field has one currency. When each record has its own, store the amount as a number with `Admin.isDecimal(2)`, and the currency as an `Admin.Choice` beside it.
+- `Languages.text` takes `Admin.Code`. An address, a slug or a country is the same in every language, so it stands beside the texts.
+- When a field with old values gets one of these kinds, the old values stay readable, and an address that does not fit is shown as a text. The check holds for each new value. A handwritten event keeps the check, so take its record from `snapshotOf`.
 
 ## Several other records
 

@@ -9,6 +9,7 @@ import { date } from './date.ts';
 import { dateTime } from './date-time.ts';
 import { duration } from './duration.ts';
 import { id } from './id.ts';
+import { late } from './late.ts';
 import { longText } from './long-text.ts';
 import { markdown } from './markdown.ts';
 import { markup } from './markup.ts';
@@ -41,5 +42,14 @@ export const fieldTypes = {
 	person,
 	ago,
 	archived,
-	when
+	when,
+	url: late('url', text),
+	email: late('email', text),
+	slug: late('slug', text),
+	code: late('code', longText),
+	country: late('country', text),
+	money: late('money', {
+		...number,
+		invalid: 'Enter an amount without a separator for thousands.'
+	})
 };

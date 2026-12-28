@@ -171,6 +171,23 @@ const OLD_TEXTS = [
 	'',
 	'<p>The key is at the <em>reception</em>.<br>Bring it back the same day.</p>'
 ];
+const DOOR_SIGNS = [
+	`{
+  "display": "kitchen-1",
+  "language": "en",
+  "brightness": { "day": 80, "night": 15 },
+  "messages": [
+    "Wipe the table when you go",
+    "The dishwasher runs at 18:00"
+  ],
+  "showNextBooking": false
+}`,
+	'',
+	`{
+  "display": "corridor-1",
+  "showNextBooking": true
+}`
+];
 const LEVELS = 5;
 const WINGS = ['A', 'B', 'C', 'D', 'E', 'F'];
 const AFTER_ALL = '~';
@@ -193,17 +210,17 @@ const DURATIONS = [30, 45, 60, 30, 180, 45, 60].map((minutes) => minutes * MINUT
 
 const INTERNAL_PART = 'Master key blank';
 const ARCHIVED_PART = 'Fluorescent tube';
-const PART_NAMES = [
-	'Hinge',
-	'Door closer',
-	'LED tube',
-	'Fuse',
-	'Radiator valve',
-	'Tap cartridge',
-	'Rubber seal',
-	'Wood screws',
-	INTERNAL_PART,
-	ARCHIVED_PART
+const PARTS: ReadonlyArray<readonly [name: string, price: number | null, madeIn: string | null]> = [
+	['Hinge', 4.9, 'DE'],
+	['Door closer', 89, 'SE'],
+	['LED tube', 12.5, 'NL'],
+	['Fuse', 0.35, 'CZ'],
+	['Radiator valve', 27.95, 'IT'],
+	['Tap cartridge', 18.4, 'DE'],
+	['Rubber seal', null, null],
+	['Wood screws', 6.2, 'AT'],
+	[INTERNAL_PART, 1250, 'CH'],
+	[ARCHIVED_PART, 7.8, null]
 ];
 
 type Repair = (typeof RepairRecord)['schema']['Type'];
@@ -242,7 +259,15 @@ const locations: readonly Location[] = PLACES.flatMap((place) =>
 ).map((name, index) => ({
 	id: String(index + 1),
 	name,
+	slug: name.toLowerCase().replaceAll(' ', '-'),
 	floor: index === 0 ? null : cycle(floors, index * 7),
+	contact:
+		index % 4 === 3
+			? null
+			: `${cycle(PLACES, Math.floor(index / WINGS.length))
+					.toLowerCase()
+					.replace(' ', '.')}@northwharf.example`,
+	doorSign: cycle(DOOR_SIGNS, index),
 	oldText: cycle(OLD_TEXTS, index),
 	revision: 1,
 	archived: false
@@ -285,11 +310,14 @@ const rooms: readonly Room[] = [
 	status: 'open'
 }));
 
-const parts: readonly Part[] = PART_NAMES.map((name, index) => {
+const parts: readonly Part[] = PARTS.map(([name, price, madeIn], index) => {
 	const archived = name === ARCHIVED_PART;
 	return {
 		id: String(index + 1),
 		name,
+		price,
+		madeIn,
+		shopPage: madeIn && `https://parts.example/${name.toLowerCase().replaceAll(' ', '-')}`,
 		internal: name === INTERNAL_PART,
 		revision: archived ? 2 : 1,
 		archived

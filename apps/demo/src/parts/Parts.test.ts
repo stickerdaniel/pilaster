@@ -275,3 +275,125 @@ test('a part that a person may remove again comes back into the form, and its me
 			expect(yield* stored).toEqual([partCalled('Wood screws')]);
 		})
 	));
+
+const FORMER = {
+	price: 12.345,
+	madeIn: 'ZZ',
+	shopPage: 'javascript:alert(1)//https://parts.example'
+};
+const withFormer = {
+	...few,
+	parts: set.parts.map((part) => (part.id === HINGE ? { ...part, ...FORMER } : part))
+};
+const label = (name: string) => HtmlLocator.label(`${name} (optional)`);
+const country = HtmlLocator.role('combobox', { name: 'Made in (optional)' });
+const valuesOf = (session: Session) => textsOf(session, Locator.tag('dd'));
+
+test('values from before stay readable without a link, and stay when a person changes another field', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client } = yield* startDemo(withFormer);
+			const session = yield* visit(url, { url: `/parts/${HINGE}` });
+			yield* session.answered;
+			expect(valuesOf(session)).toEqual(
+				expect.arrayContaining(
+					Object.values({
+						...FORMER,
+						price: '€12.345'
+					})
+				)
+			);
+			expect(textsOf(session, HtmlLocator.role('link')).join()).not.toContain('javascript');
+			yield* session.follow('/parts');
+			yield* session.answered;
+			expect(session.rows().find((row) => row.startsWith('Hinge'))).toContain('€12.345ZZ');
+
+			yield* session.follow(`/parts/${HINGE}/edit`);
+			yield* session.answered;
+			yield* session.type(HtmlLocator.label('Name'), 'Old hinge');
+			yield* save(session);
+			yield* session.expect(surface).toBeAbsent();
+			const found = yield* client.PartDetails({ id: HINGE });
+			expect(found?.record).toMatchObject({ ...FORMER, name: 'Old hinge' });
+		})
+	));
+
+test('the form and the server refuse an address that runs code', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client } = yield* startDemo(few);
+			const session = yield* visit(url, { url: `/parts/${HINGE}/edit` });
+			yield* session.answered;
+			yield* session.type(label('Shop page'), 'javascript:alert(1)');
+			yield* save(session);
+			expect(textsOf(session, alert)).toEqual([
+				'Enter an address that starts with https:// or http://.'
+			]);
+			const changes = [{ shopPage: 'javascript:alert(1)' }, { madeIn: 'ZZ' }, { price: 12.345 }];
+			for (const change of changes) {
+				const sent = client.UpdatePart({ id: HINGE, revision: 1, changes: change });
+				expect((yield* Effect.exit(sent))._tag).toBe('Failure');
+			}
+			const found = yield* client.PartDetails({ id: HINGE });
+			expect(found?.record).toMatchObject({ revision: 1, madeIn: 'DE', price: 4.9 });
+		})
+	));
+
+test('a person makes a part with a price, a country and a page of the shop', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client } = yield* startDemo(few);
+			const session = yield* visit(url, { url: '/parts/new' });
+			yield* session.answered;
+			yield* session.type(HtmlLocator.label('Name'), 'Latch');
+			yield* session.type(label('Price'), '1,234');
+			yield* session.click(button('Create part'));
+			expect(textsOf(session, alert)).toEqual([
+				'Enter an amount without a separator for thousands.'
+			]);
+			yield* session.type(label('Price'), '12.345');
+			yield* session.click(button('Create part'));
+			expect(textsOf(session, alert)).toEqual(['Enter at most 2 decimals.']);
+			yield* session.type(label('Price'), '1.234,56 €');
+			yield* session.expect(country).toHaveText('Choose a country');
+			yield* session.click(country);
+			yield* session.type(HtmlLocator.label('Search made in'), 'germany');
+			yield* session.click(HtmlLocator.role('option', { name: 'Germany' }));
+			yield* session.type(label('Shop page'), 'https://parts.example/latch');
+			yield* session.click(button('Create part'));
+			yield* session.answered;
+			yield* session.expect(surface).toBeAbsent();
+			const { entries } = yield* client.PartPage({
+				search: 'Latch',
+				filters: {},
+				sort: { by: 'name', descending: false },
+				take: 25,
+				after: null
+			});
+			expect(entries.map(({ record }) => record)).toMatchObject([
+				{ price: 1234.56, madeIn: 'DE', shopPage: 'https://parts.example/latch' }
+			]);
+		})
+	));
+
+test('the reception finds no trace of a price, and its save keeps the price', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client, traffic } = yield* startDemo(withFormer);
+			const session = yield* visit(url, { person: RECEPTION, url: '/parts' });
+			yield* session.answered;
+			yield* session.expect(shown('Price')).toBeAbsent();
+			yield* session.follow(`/parts/${HINGE}/edit`);
+			yield* session.answered;
+			yield* session.expect(label('Price')).toBeAbsent();
+			yield* session.click(country);
+			yield* session.type(HtmlLocator.label('Search made in'), 'swed');
+			expect(offered(session)).toEqual(['Sweden']);
+			yield* session.click(HtmlLocator.role('option', { name: 'Sweden' }));
+			yield* save(session);
+			yield* session.expect(surface).toBeAbsent();
+			expect(traffic.map(({ answered }) => answered).join()).not.toContain('12.345');
+			const found = yield* client.PartDetails({ id: HINGE });
+			expect(found?.record).toMatchObject({ ...FORMER, madeIn: 'SE' });
+		})
+	));
