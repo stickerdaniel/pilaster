@@ -36,6 +36,7 @@ const RunStands = Schema.TaggedUnion({
 export const RunAnswer = Schema.Struct({
 	resource: Schema.String,
 	action: Schema.String,
+	input: Schema.Json,
 	stands: RunStands,
 	done: Schema.Int,
 	leftOut: Schema.Array(RunLeftOut),
@@ -65,15 +66,20 @@ export const Desk = Schema.Struct({
 });
 export type Desk = typeof Desk.Type;
 
+export const OwnRun = Schema.Struct({
+	id: Schema.String,
+	resource: Schema.String,
+	action: Schema.String,
+	began: Schema.Number,
+	count: Schema.NullOr(Schema.Int),
+	done: Schema.Int,
+	left: Schema.Int,
+	stands: RunStands
+});
+export type OwnRun = typeof OwnRun.Type;
+
 export const Pulse = Schema.Struct({
-	runs: Schema.Array(
-		Schema.Struct({
-			id: Schema.String,
-			resource: Schema.String,
-			action: Schema.String,
-			stands: RunStands
-		})
-	),
+	runs: Schema.Array(OwnRun),
 	desk: Schema.NullOr(Schema.Struct({ revision: Schema.String, ...Desk.fields }))
 });
 export type Pulse = typeof Pulse.Type;

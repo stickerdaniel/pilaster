@@ -39,10 +39,10 @@ const signIn = (page: Page, person = '1') => {
 const fileFor = (pathname: string, page = 'index.html') =>
 	join(DIST, pathname.startsWith('/assets/') ? pathname : page);
 
-export const openBoard = async (page: Page, path: string) => {
+export const openBoard = async (page: Page, path: string, file = 'e2e/board.html') => {
 	await signIn(page);
 	await page.route(`${ORIGIN}/**`, (route) =>
-		route.fulfill({ path: fileFor(new URL(route.request().url()).pathname, 'e2e/board.html') })
+		route.fulfill({ path: fileFor(new URL(route.request().url()).pathname, file) })
 	);
 	await page.goto(`${ORIGIN}${path}`);
 };

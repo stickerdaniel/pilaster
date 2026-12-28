@@ -8,11 +8,13 @@ import { Command, Query, UiSchema } from 'effect/ui';
 import {
 	actionsOf,
 	Chosen,
+	inputAgain,
 	inputOfMany,
 	PanelSource,
 	Pulse,
 	refusedInputs,
 	RunAnswer,
+	type AnyAction,
 	type AnyResource
 } from '#repo/core/internal';
 import { untilAnswered } from '../action/run.ts';
@@ -78,6 +80,24 @@ export class RefreshRows extends Command.Service<RefreshRows>()('ui/RefreshRows'
 	args: { resource: Schema.String }
 }) {}
 
+export class RepeatRun extends Command.Service<RepeatRun>()('ui/RepeatRun', {
+	args: {
+		resource: Schema.String,
+		action: Schema.String,
+		ids: Schema.Array(Schema.String),
+		input: Schema.Json,
+		attempt: Schema.NullOr(Attempt)
+	},
+	success: StartAnswer,
+	invalidates: () => [ReadPulse]
+}) {}
+
+export class CancelRun extends Command.Service<CancelRun>()('ui/CancelRun', {
+	args: { id: Schema.String },
+	success: Schema.Struct({ answered: Schema.Boolean }),
+	invalidates: () => [ReadPulse]
+}) {}
+
 const Refusal = Schema.Struct({ rejection: Schema.Struct({ field: Schema.String }) });
 
 export const panelQueries = (resources: readonly AnyResource[]) =>
@@ -95,6 +115,43 @@ export const panelQueries = (resources: readonly AnyResource[]) =>
 				call
 					? Effect.mapError(whileSignedIn(call), () => new PanelUnread())
 					: Effect.fail(new PanelUnread());
+			const start = Effect.fn(function* (
+				{
+					resource: name,
+					action: actionName,
+					chosen,
+					attempt
+				}: {
+					readonly resource: string;
+					readonly action: string;
+					readonly chosen: Chosen;
+					readonly attempt: Attempt | null;
+				},
+				inputFor: (action: AnyAction) => ReturnType<typeof inputOfMany>
+			) {
+				const resource = resourceOf(name);
+				const action =
+					resource && actionsOf(resource).find((each) => each.actionName === actionName);
+				if (!runs || !action) return StartAnswer.Refused({ field: null });
+				const input = inputFor(action);
+				if (Result.isFailure(input))
+					return StartAnswer.Invalid({ inputs: refusedInputs(action, input.failure) });
+				const once = attempt ?? (yield* newAttempt);
+				const { commandId: id } = once;
+				const sent = yield* Effect.result(
+					whileSignedIn(untilAnswered(runs.start(action, { id, chosen, input: input.success })))
+				);
+				if (Result.isSuccess(sent)) return StartAnswer.Started({ id });
+				if (sent.failure._tag === 'Denied') return StartAnswer.Denied();
+				if (sent.failure._tag !== 'Rejected') return StartAnswer.Unanswered({ attempt: once });
+				const refusal = Schema.decodeUnknownOption(Refusal)(sent.failure);
+				return StartAnswer.Refused({
+					field: Option.match(refusal, {
+						onNone: () => null,
+						onSome: ({ rejection }) => rejection.field
+					})
+				});
+			});
 			return Layer.mergeAll(
 				ReadServed.toLayer(() => Effect.succeed({ runs: runs !== undefined })),
 				ReadPulse.toLayer(({ desk }) => read(pulse?.({ desk }))),
@@ -107,31 +164,17 @@ export const panelQueries = (resources: readonly AnyResource[]) =>
 						{ discard: true }
 					).pipe(Effect.provideService(Query.Cache, cache));
 				}),
-				StartRun.toLayer(
-					Effect.fn(function* ({ resource: name, action: actionName, chosen, typed, attempt }) {
-						const resource = resourceOf(name);
-						const action =
-							resource && actionsOf(resource).find((each) => each.actionName === actionName);
-						if (!runs || !action) return StartAnswer.Refused({ field: null });
-						const input = inputOfMany(action, typed);
-						if (Result.isFailure(input))
-							return StartAnswer.Invalid({ inputs: refusedInputs(action, input.failure) });
-						const once = attempt ?? (yield* newAttempt);
-						const { commandId: id } = once;
-						const sent = yield* Effect.result(
-							whileSignedIn(untilAnswered(runs.start(action, { id, chosen, input: input.success })))
-						);
-						if (Result.isSuccess(sent)) return StartAnswer.Started({ id });
-						if (sent.failure._tag === 'Denied') return StartAnswer.Denied();
-						if (sent.failure._tag !== 'Rejected') return StartAnswer.Unanswered({ attempt: once });
-						const refusal = Schema.decodeUnknownOption(Refusal)(sent.failure);
-						return StartAnswer.Refused({
-							field: Option.match(refusal, {
-								onNone: () => null,
-								onSome: ({ rejection }) => rejection.field
+				StartRun.toLayer(({ typed, ...run }) => start(run, (action) => inputOfMany(action, typed))),
+				RepeatRun.toLayer(({ ids, input, ...run }) =>
+					start({ ...run, chosen: { ids } }, (action) => inputAgain(action, input))
+				),
+				CancelRun.toLayer(({ id }) =>
+					runs
+						? Effect.match(whileSignedIn(untilAnswered(runs.cancel(id))), {
+								onSuccess: () => ({ answered: true }),
+								onFailure: () => ({ answered: false })
 							})
-						});
-					})
+						: Effect.succeed({ answered: false })
 				)
 			);
 		})

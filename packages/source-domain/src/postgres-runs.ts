@@ -50,7 +50,10 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 				due timestamptz NOT NULL DEFAULT ${now},
 				busy timestamptz,
 				begun int NOT NULL DEFAULT 0,
+				chosen int,
 				total int,
+				done int,
+				unsent int,
 				ended json,
 				reads text[] NOT NULL DEFAULT '{}',
 				stale boolean NOT NULL DEFAULT false
@@ -84,9 +87,9 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 		Effect.orDie(Effect.asVoid(statement));
 
 	const rows: RunRows = {
-		enter: (run, { person, resource, action }) =>
-			done(sql`INSERT INTO ${runs} (id, person, resource, action, turn)
-				VALUES (${run}, ${person}, ${resource}, ${action}, ${nextTurn}) ON CONFLICT DO NOTHING`),
+		enter: (run, { person, resource, action, chosen }) =>
+			done(sql`INSERT INTO ${runs} (id, person, resource, action, chosen, turn)
+				VALUES (${run}, ${person}, ${resource}, ${action}, ${chosen}, ${nextTurn}) ON CONFLICT DO NOTHING`),
 		turn: (run) =>
 			sql
 				.withTransaction(
@@ -204,8 +207,13 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 				.withTransaction(
 					Effect.andThen(
 						sql`UPDATE ${lines} SET input = NULL WHERE run = ${run} AND input IS NOT NULL`,
-						sql`UPDATE ${runs} SET ended = COALESCE(ended, ${JSON.stringify(end)}::json),
-							busy = NULL, stale = false WHERE id = ${run}`
+						sql`UPDATE ${runs} AS mine SET ended = COALESCE(mine.ended, ${JSON.stringify(end)}::json),
+							done = COALESCE(mine.done, tally.done), unsent = COALESCE(mine.unsent, tally.unsent),
+							busy = NULL, stale = false
+							FROM (SELECT (count(*) FILTER (WHERE outcome = 'done'))::int AS done,
+								(count(*) - count(outcome))::int AS unsent
+								FROM ${lines} WHERE run = ${run}) AS tally
+							WHERE mine.id = ${run}`
 					)
 				)
 				.pipe(done),
@@ -236,10 +244,15 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 		own: (person) =>
 			sql<Omit<OwnRow, 'end'> & { ended: string | null }>`
 				SELECT mine.id, mine.resource, mine.action, mine.ended::text AS ended, mine.total,
-					counted.settled, others.before, others.beside
+					(extract(epoch FROM mine.began) * 1000)::float8 AS began,
+					COALESCE(mine.total, mine.chosen) AS count,
+					COALESCE(mine.done, counted.done) AS done,
+					COALESCE(mine.unsent, counted.unsent) AS left, counted.settled, others.before, others.beside
 				FROM (SELECT * FROM ${runs} WHERE person = ${person}
 					ORDER BY ended IS NOT NULL, began DESC, turn DESC LIMIT ${MOST_OWN}) AS mine
-				CROSS JOIN LATERAL (SELECT count(outcome)::int AS settled FROM ${lines}
+				CROSS JOIN LATERAL (SELECT count(outcome)::int AS settled,
+					(count(*) FILTER (WHERE outcome = 'done'))::int AS done,
+					(count(*) - count(outcome))::int AS unsent FROM ${lines}
 					WHERE mine.ended IS NULL AND run = mine.id) AS counted
 				CROSS JOIN LATERAL (${othersThan(sql`mine.id`)}) AS others
 				ORDER BY mine.ended IS NOT NULL, mine.began DESC, mine.turn DESC`.pipe(

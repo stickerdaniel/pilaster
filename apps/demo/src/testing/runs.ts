@@ -1,0 +1,105 @@
+import * as Layer from 'effect/Layer';
+import * as Option from 'effect/Option';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
+import * as Schema from 'effect/Schema';
+import { Component, UiSchema } from 'effect/ui';
+import { Html } from 'effect/ui/html';
+import type { PanelSource } from '#repo/core/internal';
+import { bindFields } from '#repo/fields/internal';
+import {
+	Caller,
+	entryOf,
+	kitOf,
+	panelQueries,
+	readAt,
+	ReadPulse,
+	runNewsOf,
+	runRowOf,
+	SignedInApp
+} from '#repo/ui/internal';
+import { fieldTypes } from '#repo/fields';
+import { holds } from '../acting.ts';
+import { DemoAdmin } from '../admin.ts';
+import { personWith } from '../ChoosePerson.ts';
+import { AppRoute, HOME } from '../pages.ts';
+
+const setup = {
+	panel: DemoAdmin,
+	fieldTypes,
+	bound: bindFields(DemoAdmin, fieldTypes),
+	routes: AppRoute,
+	personOf: personWith,
+	holds: (id: string) => holds(personWith(id)),
+	cellsOf: () => ({})
+} as unknown as Parameters<typeof kitOf>[0];
+
+const kits = new Map(
+	setup.panel.resources.map((resource) => [
+		resource.resourceName,
+		kitOf(setup, entryOf(setup, resource))
+	])
+);
+
+const RunRow = runRowOf((resource) => kits.get(resource));
+const RunNews = runNewsOf((resource) => kits.get(resource));
+
+const PageMessage = UiSchema.TaggedEnum({
+	Told: { text: Schema.String }
+});
+
+const RunsPage = Html.component({
+	name: 'RunsPage',
+	props: SignedInApp.props,
+	model: Schema.Struct({ told: Schema.String }),
+	message: PageMessage,
+	queries: { pulse: { query: ReadPulse, args: () => ({ desk: null, awaited: [] }) } }
+}).make({
+	init: () => ({ told: '' }),
+	update: { Told: (_, { text }) => ({ told: text }) },
+	view: (h, { told }) => {
+		const { pulse } = h.queries;
+		const runs = Option.getOrNull(AsyncResult.value(pulse))?.runs ?? null;
+		return h.main.class('min-h-dvh bg-muted/40 p-4').children(
+			RunNews(h, { props: { runs } }),
+			h.ol
+				.class('w-110 max-w-full overflow-hidden rounded-xl border bg-popover shadow-md')
+				.children(
+					(runs ?? []).map((run) =>
+						RunRow(h, {
+							key: run.id,
+							props: {
+								run,
+								at: readAt(pulse),
+								person: h.props.person,
+								opens: run.id === 'opens',
+								staysSelected: run.id === 'opens'
+							},
+							onEmit: {
+								Repeated: ({ ids }) => PageMessage.Told({ text: `Again: ${ids.length}` }),
+								Shown: ({ records }) =>
+									PageMessage.Told({
+										text: `Shown: ${records.map(({ title }) => title).join(', ')}`
+									})
+							}
+						})
+					)
+				),
+			h.output.class('block p-4 text-sm').children(told)
+		);
+	}
+});
+
+export const runsWith = <Needs>(sources: Layer.Layer<PanelSource, never, Needs>) => ({
+	routes: AppRoute,
+	home: HOME,
+	layer: SignedInApp.toLayer(
+		RunsPage.pipe(
+			Component.provide(({ person }: typeof SignedInApp.props.Type) =>
+				panelQueries(DemoAdmin.resources).pipe(
+					Layer.provide(sources),
+					Layer.provideMerge(Caller.layer(person))
+				)
+			)
+		)
+	)
+});

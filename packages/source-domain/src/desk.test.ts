@@ -285,6 +285,10 @@ describe.each([
 						id: 'second',
 						resource: 'Products',
 						action: 'PutOnSale',
+						began: expect.any(Number),
+						count: 1,
+						done: 0,
+						left: 0,
 						stands: { _tag: 'Waiting', before: 1 }
 					}
 				]);
@@ -303,7 +307,11 @@ describe.each([
 					yield* ended(id, client);
 				}
 				const [last] = yield* runsOf(bo);
-				expect(last?.stands).toEqual({ _tag: 'Ended', how: 'canceled', reason: null });
+				expect(last).toMatchObject({
+					count: 1,
+					done: 0,
+					stands: { _tag: 'Ended', how: 'canceled', reason: null }
+				});
 			})
 		));
 });

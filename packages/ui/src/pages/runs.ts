@@ -1,0 +1,459 @@
+import * as Option from 'effect/Option';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
+import * as Schema from 'effect/Schema';
+import { Command, UiSchema } from 'effect/ui';
+import { Html } from 'effect/ui/html';
+import {
+	Button,
+	ChevronDownIcon,
+	ChevronRightIcon,
+	CircleAlertIcon,
+	CircleCheckIcon,
+	CircleStopIcon,
+	ClockIcon,
+	cn,
+	Icon,
+	Progress,
+	Skeleton
+} from '#repo/components/internal';
+import { OwnRun, type RunAnswer, type RunLeftOut } from '#repo/core/internal';
+import { timeOrDay } from '#repo/fields/internal';
+import { FocusIfLost } from '../focus.ts';
+import { CancelRun, ReadAnswer, RepeatRun, StartAnswer } from '../resource/panel-queries.ts';
+import { Attempt } from '../resource/resource-queries.ts';
+import type { Kit } from './kit.ts';
+import {
+	againText,
+	answerOfRun,
+	isOver,
+	leftOutOf,
+	newsOf,
+	progressOf,
+	reasonOf,
+	timeLeft,
+	titleOfRun,
+	turnsOf
+} from './run-texts.ts';
+
+type KitOf = (resource: string) => Kit | undefined;
+
+const RunEvents = UiSchema.TaggedEnum({
+	Repeated: { id: Schema.String, resource: Schema.String, ids: Schema.Array(Schema.String) },
+	Shown: {
+		id: Schema.String,
+		resource: Schema.String,
+		records: Schema.Array(Schema.Struct({ id: Schema.String, title: Schema.String }))
+	}
+});
+
+const RowMessage = UiSchema.TaggedEnum({
+	ToggledReasons: {},
+	PressedCancel: {},
+	AnsweredCancel: { answered: Schema.Boolean },
+	Followed: {},
+	PressedAgain: { ids: Schema.Array(Schema.String) },
+	AnsweredAgain: { ids: Schema.Array(Schema.String), answer: StartAnswer },
+	PressedShow: {}
+});
+
+const Pace = Schema.Struct({ at: Schema.Number, settled: Schema.Int });
+
+const BUTTON = 'max-md:h-10';
+const TROUBLES = {
+	unanswered: 'The server gives no answer. You can press the button again, it counts once.',
+	uncanceled: 'The server gives no answer. Press the button again.',
+	refused: 'The server does not start this again.',
+	denied: 'You do not have the right to do this.'
+};
+
+const paceIn = ({ stands }: OwnRun, at: number) =>
+	stands._tag === 'Working' ? { at, settled: stands.done } : null;
+
+const triedAgain = ({ leftOut, again }: RunAnswer) => {
+	const countOf = (outcomes: ReadonlyArray<RunLeftOut['outcome']>) =>
+		leftOut.reduce((sum, { outcome, count }) => sum + (outcomes.includes(outcome) ? count : 0), 0);
+	const left = countOf(['left']);
+	return {
+		left: { ids: again.slice(0, left), of: left },
+		others: { ids: again.slice(left), of: countOf(['refused', 'notNow', 'failed']) }
+	};
+};
+
+const ring = <Msg>(h: Html.H<Msg>, share: number, className: string) =>
+	h.svg
+		.class(cn('-rotate-90', className))
+		.attrs({
+			viewBox: '0 0 16 16',
+			fill: 'none',
+			'stroke-width': '2.5',
+			'aria-hidden': 'true'
+		})
+		.children(
+			h.el('circle').attrs({
+				class: 'stroke-muted-foreground/30',
+				cx: '8',
+				cy: '8',
+				r: '6.5'
+			}),
+			h.el('circle').attrs({
+				class: 'stroke-primary',
+				cx: '8',
+				cy: '8',
+				r: '6.5',
+				pathLength: '100',
+				'stroke-dasharray': `${share} 100`
+			})
+		);
+
+const markOf = <Msg>(h: Html.H<Msg>, run: OwnRun) => {
+	const { stands } = run;
+	const place = cn(
+		'absolute left-4 size-4',
+		stands._tag === 'Working' ? 'top-4 max-md:top-5' : 'top-3.5'
+	);
+	if (stands._tag === 'Waiting') return Icon(h, ClockIcon, place);
+	if (stands._tag === 'Working')
+		return ring(h, Math.round((stands.done / Math.max(stands.total, 1)) * 100), place);
+	if (stands.how === 'canceled') return Icon(h, CircleStopIcon, place);
+	if (stands.how === 'stopped' || stands.how === 'refused')
+		return Icon(h, CircleStopIcon, cn(place, 'text-warning'));
+	return stands.how === 'done' && leftOutOf(run) === 0
+		? Icon(h, CircleCheckIcon, cn(place, 'text-success'))
+		: Icon(h, CircleAlertIcon, cn(place, 'text-warning'));
+};
+
+export const runRowOf = (kitOf: KitOf) => {
+	const Title = Html.ref('RunTitle', 'h3');
+
+	return Html.component({
+		name: 'RunRow',
+		props: Schema.Struct({
+			run: OwnRun,
+			at: Schema.Number,
+			person: Schema.String,
+			opens: Schema.Boolean,
+			staysSelected: Schema.Boolean
+		}),
+		model: Schema.Struct({
+			open: Schema.Boolean,
+			canceling: Schema.Boolean,
+			pace: Schema.NullOr(Pace),
+			sending: Schema.Boolean,
+			attempt: Schema.NullOr(Attempt),
+			repeated: Schema.Boolean,
+			trouble: Schema.NullOr(Schema.Literals(['unanswered', 'uncanceled', 'refused', 'denied']))
+		}),
+		message: RowMessage,
+		events: RunEvents,
+		restore: false,
+		queries: {
+			answer: {
+				query: ReadAnswer,
+				args: ({ props: { run }, model: { open } }) =>
+					(open && leftOutOf(run) > 0) ||
+					(run.stands._tag === 'Ended' && run.stands.how === 'canceled' && run.left > 0)
+						? { id: run.id }
+						: undefined
+			}
+		}
+	}).make({
+		init: ({ props: { run, at, opens } }) => ({
+			open: opens,
+			canceling: false,
+			pace: paceIn(run, at),
+			sending: false,
+			attempt: null,
+			repeated: false,
+			trouble: null
+		}),
+		onPropsChange: () => RowMessage.Followed(),
+		update: {
+			ToggledReasons: ($) => $.evolve({ open: (open) => !open }),
+			PressedCancel: ($) =>
+				$.set({ ...$.model, canceling: true, trouble: null }).run(
+					CancelRun.make({ id: $.props.run.id }).pipe(
+						Command.map(({ answered }) => RowMessage.AnsweredCancel({ answered }))
+					)
+				),
+			AnsweredCancel: ($, { answered }) =>
+				answered || isOver($.props.run)
+					? $.model
+					: $.set({ ...$.model, canceling: false, trouble: 'uncanceled' as const }),
+			Followed: ($) => {
+				const { run, at } = $.props;
+				const next = { ...$.model, pace: $.model.pace ?? paceIn(run, at) };
+				if (!isOver(run) || !next.canceling) return next;
+				return $.set({ ...next, canceling: false, trouble: null }).run(
+					FocusIfLost.make({ ref: Title.at(run.id) }).pipe(Command.asNoop)
+				);
+			},
+			PressedAgain: ($, { ids }) => {
+				const answer = Option.getOrUndefined(AsyncResult.value($.queries.answer));
+				if (!answer || $.model.sending) return $.model;
+				const { resource, action } = $.props.run;
+				const { input } = answer;
+				const { attempt } = $.model;
+				return $.set({ ...$.model, sending: true, trouble: null }).run(
+					RepeatRun.make({ resource, action, ids, input, attempt }).pipe(
+						Command.map((answer) => RowMessage.AnsweredAgain({ ids, answer }))
+					)
+				);
+			},
+			AnsweredAgain: ($, { ids, answer }) => {
+				const { run } = $.props;
+				const idle = { ...$.model, sending: false, attempt: null };
+				return StartAnswer.match(answer, {
+					Started: ({ id }) =>
+						$.set({ ...idle, repeated: true })
+							.run(FocusIfLost.make({ ref: Title.at(run.id) }).pipe(Command.asNoop))
+							.emit(RunEvents.Repeated({ id, resource: run.resource, ids })),
+					Refused: () => $.set({ ...idle, trouble: 'refused' as const }),
+					Invalid: () => $.set({ ...idle, trouble: 'refused' as const }),
+					Denied: () => $.set({ ...idle, trouble: 'denied' as const }),
+					Unanswered: ({ attempt }) => $.set({ ...idle, attempt, trouble: 'unanswered' as const })
+				});
+			},
+			PressedShow: ($) => {
+				const answer = Option.getOrUndefined(AsyncResult.value($.queries.answer));
+				if (!answer) return $.model;
+				const titles = new Map(
+					answer.leftOut.flatMap(({ records }) => records.map(({ id, title }) => [id, title]))
+				);
+				const records = answer.again.map((id) => ({ id, title: titles.get(id) ?? id }));
+				const { id, resource } = $.props.run;
+				return $.emit(RunEvents.Shown({ id, resource, records }));
+			}
+		},
+		view: (h, { open, canceling, pace, sending, repeated, trouble }) => {
+			const { run, at, person, staysSelected } = h.props;
+			const { stands } = run;
+			const kit = kitOf(run.resource);
+			const title = titleOfRun(run, kit);
+			const leftOut = leftOutOf(run);
+			const answer = Option.getOrUndefined(AsyncResult.value(h.queries.answer));
+			const mayRepeat =
+				!repeated && kit?.manyFor(person).some(({ actionName }) => actionName === run.action);
+			const again = answer && triedAgain(answer);
+
+			const small = (text: string, onPress: typeof RowMessage.Type, isBusy = false) =>
+				Button(h, {
+					variant: 'outline',
+					size: 'sm',
+					class: BUTTON,
+					props: { disabled: isBusy, focusableWhenDisabled: true },
+					onPress
+				}).children(text);
+			const cancel = (text: 'Stop' | 'Cancel') =>
+				small(text, RowMessage.PressedCancel(), canceling).attr('aria-label', `${text}: ${title}`);
+			const repeat = (
+				verb: Parameters<typeof againText>[0],
+				{ ids, of }: { readonly ids: readonly string[]; readonly of: number }
+			) =>
+				mayRepeat &&
+				ids.length > 0 &&
+				small(againText(verb, ids.length, of), RowMessage.PressedAgain({ ids }), sending);
+
+			const heading = h.h3
+				.ref(Title.at(run.id))
+				.class('min-w-0 flex-1 rounded-sm font-medium wrap-anywhere outline-hidden')
+				.attr('tabindex', '-1')
+				.children(title);
+			const notice =
+				trouble !== null &&
+				h.p
+					.key('trouble')
+					.class('mt-2 text-pretty text-destructive-text')
+					.attr('role', 'alert')
+					.children(TROUBLES[trouble]);
+			const row = h.li
+				.attr('data-slot', 'run')
+				.class('relative border-t py-3 pr-4 pl-10.5 text-sm first:border-t-0');
+
+			if (stands._tag === 'Waiting')
+				return row.children(
+					markOf(h, run),
+					h.div
+						.class('flex items-start justify-between gap-3')
+						.children(
+							h.div
+								.class('min-w-0 flex-1')
+								.children(
+									heading,
+									h.p.class('text-pretty text-muted-foreground').children(answerOfRun(run, kit))
+								),
+							cancel('Cancel')
+						),
+					notice
+				);
+
+			if (stands._tag === 'Working') {
+				const text = progressOf(stands);
+				return row.children(
+					markOf(h, run),
+					h.div
+						.class('-mt-1 mb-1.5 flex items-center justify-between gap-3')
+						.children(heading, cancel('Stop')),
+					Progress(h, { label: title, value: stands.done, max: Math.max(stands.total, 1), text }),
+					h.p
+						.class('mt-1.5 flex flex-wrap justify-between gap-x-3 tabular-nums')
+						.children(
+							h.span.children(`${text}${turnsOf(stands)}`),
+							h.span
+								.class('text-muted-foreground')
+								.children(canceling ? 'Stopping' : timeLeft(stands, pace, at))
+						),
+					notice
+				);
+			}
+
+			const nameOf = ({ id, title }: RunLeftOut['records'][number]) => {
+				const name = h.span
+					.class('truncate')
+					.attr('lang', title === null ? undefined : kit?.langOf(title))
+					.children(title ?? id);
+				const line = 'flex h-9 items-center justify-between gap-2 pr-2 pl-3 max-md:h-10';
+				return h.li
+					.key(id)
+					.class('border-t first:border-t-0')
+					.children(
+						kit?.mayOpen(person, 'record')
+							? h.a
+									.class(
+										cn(
+											line,
+											'font-medium outline-hidden hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset'
+										)
+									)
+									.attr('href', kit.recordHref(id))
+									.children(
+										name,
+										Icon(h, ChevronRightIcon, 'size-4 shrink-0 text-muted-foreground')
+									)
+							: h.span.class(line).children(name)
+					);
+			};
+			const reasons = () => {
+				if (!answer) return Skeleton(h, { class: 'h-15 w-full' });
+				return h.div.class('flex flex-col gap-4').children(
+					answer.leftOut
+						.filter(({ outcome }) => outcome !== 'left')
+						.map((group, index) => {
+							const { text, counts } = reasonOf(group, run, kit);
+							const more = group.count - group.records.length;
+							return h.section
+								.key(String(index))
+								.children(
+									h.h4
+										.class('flex gap-2')
+										.children(
+											h.span.class('min-w-0 flex-1 text-pretty wrap-anywhere').children(text),
+											!counts &&
+												h.span
+													.class('shrink-0 text-muted-foreground tabular-nums')
+													.children(group.count.toLocaleString('en'))
+										),
+									group.records.length > 0 &&
+										h.ul
+											.class('mt-1.5 overflow-hidden rounded-md border')
+											.children(group.records.map(nameOf)),
+									group.records.length > 0 &&
+										more > 0 &&
+										h.p
+											.class('mt-1.5 text-muted-foreground')
+											.children(`and ${more.toLocaleString('en')} more`)
+								);
+						})
+				);
+			};
+
+			const isCanceled = stands.how === 'canceled';
+			const act = isCanceled && run.left > 0 && again ? repeat('Continue with', again.left) : false;
+			const toggle =
+				leftOut > 0 &&
+				Button(h, {
+					variant: 'outline',
+					size: 'sm',
+					class: BUTTON,
+					onPress: RowMessage.ToggledReasons()
+				})
+					.attr('aria-expanded', open ? 'true' : 'false')
+					.children(
+						`${open ? 'Hide' : 'Show'} ${leftOut.toLocaleString('en')} left out`,
+						Icon(h, ChevronDownIcon, cn(open && 'rotate-180'))
+					);
+			const stays =
+				staysSelected && leftOut > 0
+					? ` ${leftOut === 1 ? 'It stays' : `The ${leftOut.toLocaleString('en')} stay`} selected in the list.`
+					: '';
+			return row.children(
+				markOf(h, run),
+				h.div
+					.class('flex items-start justify-between gap-3')
+					.children(
+						heading,
+						h.time
+							.class('shrink-0 text-xs leading-5 text-muted-foreground tabular-nums')
+							.attr('datetime', new Date(run.began).toISOString())
+							.children(timeOrDay(run.began, at))
+					),
+				h.div
+					.class('mt-0.5 flex flex-wrap items-start justify-end gap-x-3 gap-y-2')
+					.children(
+						h.p
+							.class('min-w-36 flex-1 text-pretty text-muted-foreground')
+							.children(`${answerOfRun(run, kit)}${stays}`),
+						(act || toggle) && h.div.class('flex flex-wrap justify-end gap-2').children(act, toggle)
+					),
+				open &&
+					leftOut > 0 &&
+					h.div
+						.key('reasons')
+						.class('mt-4 flex flex-col gap-4')
+						.children(
+							reasons(),
+							again &&
+								again.others.ids.length > 0 &&
+								h.div
+									.class('flex flex-wrap gap-2')
+									.children(
+										repeat('Try', again.others),
+										kit?.mayOpen(person, 'list') && small('Show in list', RowMessage.PressedShow())
+									)
+						),
+				notice
+			);
+		}
+	});
+};
+
+const NewsMessage = UiSchema.TaggedEnum({ Followed: {} });
+const NewsProps = Schema.Struct({ runs: Schema.NullOr(Schema.Array(OwnRun)) });
+
+const seenIn = ({ runs }: typeof NewsProps.Type) =>
+	runs && runs.map((run) => ({ id: run.id, over: isOver(run) }));
+
+export const runNewsOf = (kitOf: KitOf) =>
+	Html.component({
+		name: 'RunNews',
+		props: NewsProps,
+		model: Schema.Struct({
+			seen: Schema.NullOr(Schema.Array(Schema.Struct({ id: Schema.String, over: Schema.Boolean }))),
+			text: Schema.String
+		}),
+		message: NewsMessage,
+		restore: false
+	}).make({
+		init: ({ props }) => ({ seen: seenIn(props), text: '' }),
+		onPropsChange: () => NewsMessage.Followed(),
+		update: {
+			Followed: ($) => {
+				const { seen, text } = $.model;
+				const { runs } = $.props;
+				if (!runs) return $.model;
+				const before = seen && new Map(seen.map(({ id, over }) => [id, over]));
+				const news = newsOf(before, runs, kitOf);
+				return { seen: seenIn($.props), text: news.length > 0 ? news.join(' ') : text };
+			}
+		},
+		view: (h, { text }) => h.p.class('sr-only').attr('role', 'status').children(text)
+	});

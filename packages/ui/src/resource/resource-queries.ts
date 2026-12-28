@@ -27,6 +27,7 @@ export const Attempt = Schema.Struct({
 	newId: Schema.String,
 	key: Schema.String
 });
+export type Attempt = typeof Attempt.Type;
 export const newAttempt = Effect.sync(() => ({
 	commandId: SecureRandom.uuidV4Unsafe(),
 	newId: SecureRandom.uuidV4Unsafe(),

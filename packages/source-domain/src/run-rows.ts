@@ -49,10 +49,14 @@ interface Started {
 	readonly person: string;
 	readonly resource: string;
 	readonly action: string;
+	readonly chosen: number | null;
 }
 
-export interface OwnRow extends Omit<Started, 'person'>, Omit<Standing, 'done'> {
+export interface OwnRow extends Omit<Started, 'person' | 'chosen'>, Standing {
 	readonly id: string;
+	readonly began: number;
+	readonly count: number | null;
+	readonly left: number;
 	readonly end: RunEnd | null;
 }
 
@@ -117,7 +121,7 @@ export interface Held extends Started {
 	due: number;
 	busy: number;
 	begun: number;
-	end: RunEnd | null;
+	end: (RunEnd & Pick<OwnRow, 'done' | 'left'>) | null;
 	reads: ReadonlySet<string>;
 	stale: boolean;
 	lines: Line[] | null;
@@ -166,6 +170,10 @@ export const memoryRuns = (runs = new Map<string, Held>()): RunRows => {
 			beside: beside.length
 		};
 	};
+	const tallyOf = ({ lines }: Held) => ({
+		done: (lines ?? []).filter(({ settled }) => settled?.outcome === 'done').length,
+		left: (lines ?? []).filter(({ settled }) => settled === null).length
+	});
 	const readersOf = (resource: string) =>
 		[...runs.values()].filter(({ reads }) => reads.has(resource));
 
@@ -279,9 +287,10 @@ export const memoryRuns = (runs = new Map<string, Held>()): RunRows => {
 		end: (run, end) =>
 			at(run, undefined, (held) => {
 				for (const line of held.lines ?? []) line.input = null;
-				Object.assign(held, { end: held.end ?? end, busy: 0, stale: false });
+				const ended = held.end ?? { ...end, ...tallyOf(held) };
+				Object.assign(held, { end: ended, busy: 0, stale: false });
 			}),
-		ended: (run) => at(run, null, ({ end }) => end),
+		ended: (run) => at(run, null, ({ end }) => end && { how: end.how, reason: end.reason }),
 		stands: (run) =>
 			Effect.map(Clock.currentTimeMillis, (now) => standingOf(run, runs.get(run), now)),
 		own: (person) =>
@@ -296,8 +305,17 @@ export const memoryRuns = (runs = new Map<string, Held>()): RunRows => {
 					)
 					.slice(0, MOST_OWN)
 					.map(([id, held]) => {
-						const { resource, action, end } = held;
-						return { id, resource, action, end, ...standingOf(id, held, now) };
+						const { resource, action, began, chosen, end, lines } = held;
+						return {
+							id,
+							resource,
+							action,
+							began,
+							count: lines?.length ?? chosen,
+							...standingOf(id, held, now),
+							...(end ? { done: end.done, left: end.left } : tallyOf(held)),
+							end: end && { how: end.how, reason: end.reason }
+						};
 					})
 			),
 		leftOut: (run) =>

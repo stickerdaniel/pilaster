@@ -297,16 +297,23 @@ export const Action = <
 	return action;
 };
 
-const withNumber = (title: string, { one, other }: Noun, count: number) => {
+const withNumber = (title: string, { one, other }: Noun, count: number | null) => {
 	const [first = '', ...others] = title.split(' ');
 	const rest = ` ${others.join(' ')} `;
 	const isNamed = rest.toLowerCase().startsWith(` ${one.toLowerCase()} `);
-	const records = `${count.toLocaleString('en')} ${count === 1 ? one : other}`;
+	const records =
+		count === null ? other : `${count.toLocaleString('en')} ${count === 1 ? one : other}`;
 	return `${first} ${records} ${rest.slice(isNamed ? one.length + 2 : 1)}`.trim();
 };
 
-export const titleOfMany = ({ title, titleOfMany }: AnyAction, noun: Noun, count: number) =>
-	titleOfMany ? titleOfMany(count) : withNumber(title, noun, count);
+export const titleOfMany = (
+	{ title, titleOfMany }: AnyAction,
+	noun: Noun,
+	count: number | null
+) => {
+	if (!titleOfMany) return withNumber(title, noun, count);
+	return count === null ? title : titleOfMany(count);
+};
 
 export const submitOf = ({ submit, title }: Pick<AnyAction, 'submit' | 'title'>) => submit ?? title;
 
@@ -595,6 +602,13 @@ export const inputOfMany = (action: AnyAction, typed: Readonly<Record<string, un
 	const fields = Object.fromEntries(askedFields(action));
 	return checkedBy(fields, typedFor(typed)(fields));
 };
+
+export const inputAgain = (action: AnyAction, input: Schema.Json) =>
+	Schema.decodeUnknownResult(
+		Schema.toCodecJson(
+			Schema.Struct(Object.fromEntries(askedOf(action)))
+		) as unknown as Schema.Codec<object>
+	)(input);
 
 export const refusedInputs = (action: AnyAction, { issue }: Schema.SchemaError) => {
 	const asked = new Map(askedOf(action));

@@ -18,6 +18,7 @@ export {
 	foreseenIn,
 	givenFrom,
 	inputNamesOf,
+	inputAgain,
 	inputOf,
 	inputOfMany,
 	inputOutlinesOf,
@@ -119,7 +120,8 @@ export {
 	PanelSource,
 	SavedView,
 	type PanelSources,
-	type RunSource
+	type RunSource,
+	OwnRun
 } from './panel-source.ts';
 export type { ListedIn } from './record.ts';
 export { PRODUCT_NAME } from './product-name.ts';

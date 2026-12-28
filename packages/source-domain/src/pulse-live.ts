@@ -28,10 +28,14 @@ export const pulseLive = (
 
 			const runsOf = (person: Actor) =>
 				Effect.map(rows.own(person.id), (own) =>
-					own.map(({ id, resource, action, end, ...standing }) => ({
+					own.map(({ id, resource, action, began, count, left, end, ...standing }) => ({
 						id,
 						resource,
 						action,
+						began,
+						count,
+						done: standing.done,
+						left,
 						stands: standsOf(end, standing)
 					}))
 				);

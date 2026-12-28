@@ -287,7 +287,7 @@ export const sendAllPacked = Effect.gen(function* () {
 | `Working` | `done` of `total` records are settled                                                                          |
 | `Ended`   | `how` is `done`, `canceled`, `refused`, `stopped` or `failed`, and `reason` says why it was refused or stopped |
 
-`done` counts the records that the command changed. `leftOut` groups the others by their reason, with a sentence, a count and the first 50 records of each. `again` has up to 1,000 ids that a new run can take. `PilasterCancelRun` ends a run. What is done stays done.
+`done` counts the records that the command changed. `leftOut` groups the others by their reason, with a sentence, a count and the first 50 records of each. `again` has up to 1,000 ids that a new run can take, first those that a canceled run did not reach. `input` has the values that the person typed. `PilasterCancelRun` ends a run. What is done stays done.
 
 A record that somebody else changed, archived or closed to the person is left out with its reason. A command that dies is tried four times within 36 seconds, and then the record counts as failed. A record whose own value does not fit the command counts as failed at once, and the log of the server names the record and the field. Each record runs through your command by itself, so your policies see one event for each record.
 
