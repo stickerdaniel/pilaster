@@ -30,7 +30,7 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 		sql`SELECT count(*)::int AS beside,
 			(count(*) FILTER (WHERE mine.id IS NULL OR other.busy > ${now}
 				OR (other.turn < mine.turn AND NOT other.stale AND other.due <= ${now})))::int AS before
-			FROM ${runs} AS other WHERE other.ended IS NULL AND other.id <> ${run}
+			FROM ${runs} AS other WHERE mine.ended IS NULL AND other.ended IS NULL AND other.id <> ${run}
 			AND (other.busy > ${now} OR other.asked > ${now} - ${seconds(ALIVE)})`;
 	const isOpen = (run: string, ids: readonly string[]) =>
 		sql`run = ${run} AND id = ANY (${[...ids]}::text[]) AND outcome IS NULL`;

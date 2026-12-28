@@ -144,10 +144,13 @@ describe.each([
 	test('refuses a change by another person, with one answer whether the desk exists', () =>
 		run(
 			Effect.gen(function* () {
-				const { as, ada, deskOf } = yield* open;
+				const { as, ada, deskOf, people } = yield* open;
 				yield* arrangeAs(ada, 'ada')(pin('Products'), keep('drafts', 'lamp'));
 				const held = yield* deskOf('ada');
-				for (const other of [yield* as('bo'), yield* as('cy')]) {
+				const cy = people.get('cy');
+				if (!cy) throw new Error('cy is missing');
+				people.set('Ada', { ...cy, id: 'Ada' });
+				for (const other of [yield* as('bo'), yield* as('cy'), yield* as('Ada')]) {
 					const existing = yield* told(arrangeAs(other, 'ada')(unpin('Products')));
 					const missing = yield* told(arrangeAs(other, 'nobody-has-this')(unpin('Products')));
 					expect(existing).toEqual({ _tag: 'PilasterDeskOfAnother' });
@@ -323,12 +326,13 @@ test.each([
 	[
 		'a filter that is no list',
 		{ _tag: 'KeepView', view: { ...viewOf('drafts'), filters: { state: 'draft' } } }
-	]
-])('a desk refuses %s', (_, change) =>
+	],
+	['201 changes in one command', some(201, () => pin('Products'))]
+])('a desk refuses %s', (_, sent) =>
 	run(
 		Effect.gen(function* () {
 			const { tool, deskOf } = yield* openMarket();
-			const answer = yield* tool('ada', 'PilasterArrange', { id: 'ada', changes: [change] });
+			const answer = yield* tool('ada', 'PilasterArrange', { id: 'ada', changes: [sent].flat() });
 			expect(answer).toMatchObject({ isFailure: true });
 			expect(yield* deskOf('ada')).toEqual({ pins: null, views: [] });
 		})
