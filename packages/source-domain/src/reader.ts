@@ -482,7 +482,7 @@ export const readerOf = <N extends string>(
 				...filtered
 			}: Filtered & Pick<Counted<AnyResource>, 'by' | 'sum' | 'average' | 'trend' | 'each'>
 		) {
-			const hidden = [by, sum, average, asked?.by, each?.through, each?.by].find(
+			const hidden = [by, sum, average, asked?.by, each?.by].find(
 				(field) => field && mayHide(resource, asker)(field)
 			);
 			if (hidden) return yield* new FieldUnseen({ field: hidden });

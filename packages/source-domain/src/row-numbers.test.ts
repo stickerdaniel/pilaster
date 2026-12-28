@@ -57,17 +57,21 @@ class ProductRecord extends Records.Aggregate('Product', {
 		sellerIds: Schema.Array(Supplied),
 		secret: Schema.Boolean,
 		price: Schema.NullOr(Money('EUR')),
-		at: Schema.Int.annotate({ admin: { kind: 'dateTime' } })
+		at: Schema.Int.annotate({ admin: { kind: 'dateTime' } }),
+		paidAt: Schema.Int.annotate({ admin: { kind: 'dateTime' } })
 	}),
 	right: MayBorrow,
 	sees: ({ role }) => (role === 'staff' ? {} : { secret: false }),
-	access: { makerId: { hidden: ({ person }) => person.role === 'guest' } }
+	access: {
+		makerId: { hidden: ({ person }) => person.role === 'guest' },
+		paidAt: { hidden: ({ person }) => person.role === 'guest' }
+	}
 }) {}
 class Products extends Records.Resource('Products', {
 	from: ProductRecord,
 	right: MayBorrow,
 	title: 'id',
-	filters: ['secret', 'at']
+	filters: ['secret', 'at', 'paidAt']
 }) {}
 
 const resources = Records.all(Suppliers, Products);
@@ -107,6 +111,7 @@ const stock = Effect.fn(function* (
 			secret: false,
 			price: null,
 			at: Date.now(),
+			paidAt: Date.now(),
 			...product
 		})
 	);
@@ -222,19 +227,23 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 		));
 });
 
-test('a relation that is hidden from a person counts nothing for them', () =>
+test.each([
+	['relation', 'makerId', { through: 'makerId' }],
+	['time', 'paidAt', { by: 'paidAt' }]
+] as const)('a %s that is hidden from a person counts nothing for them', (_, field, hidden) =>
 	run(
 		Effect.gen(function* () {
 			const { ada, gil } = yield* openShop(RecordStore.layerMemory);
 			yield* stock(ada, { oak: OPEN }, [{ makerId: 'oak' }]);
-			const asked = { ...week, each: { through: 'makerId', by: 'at', ids: ['oak'] } } as const;
+			const asked = { ...week, each: { ...rows('oak').each, ...hidden } };
 			expect((yield* ada.ProductTally(asked)).each?.[0]?.now).toBe(1);
 			expect(yield* Effect.flip(Effect.asVoid(gil.ProductTally(asked)))).toMatchObject({
 				_tag: 'FieldUnseen',
-				field: 'makerId'
+				field
 			});
 		})
-	));
+	)
+);
 
 test('a query takes the rows of one page, through a field with one reference', () =>
 	run(
