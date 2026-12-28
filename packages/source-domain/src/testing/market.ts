@@ -5,6 +5,7 @@ import type * as Cause from 'effect/Cause';
 import * as Clock from 'effect/Clock';
 import * as Context from 'effect/Context';
 import * as Deferred from 'effect/Deferred';
+import type * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Headers from 'effect/http/Headers';
 import * as Layer from 'effect/Layer';
@@ -101,9 +102,10 @@ class LabelProduct extends Domain.Command('LabelProduct', {
 export const rule: {
 	dies: (product: Product) => boolean;
 	hangs: (product: Product) => boolean;
+	takes: Duration.Input;
 	asked: string[];
 	askers: string[];
-} = { dies: () => false, hangs: () => false, asked: [], askers: [] };
+} = { dies: () => false, hangs: () => false, takes: 0, asked: [], askers: [] };
 
 class ProductRecord extends Records.Aggregate('Product', {
 	schema: Loose,
@@ -121,6 +123,7 @@ class ProductRecord extends Records.Aggregate('Product', {
 			rule.askers.push((yield* Asker).name);
 			if (rule.dies(product)) return yield* Effect.die('The rule itself is broken');
 			if (rule.hangs(product)) return yield* Effect.never;
+			yield* Effect.sleep(rule.takes);
 			if (product.locked) return yield* new ProductLocked();
 			return { state: 'onSale' as const, campaign };
 		})
@@ -317,7 +320,13 @@ export const openMarket = Effect.fn(function* ({
 	readonly host?: ReturnType<typeof InMemory.make>['layer'];
 	readonly pace?: Partial<typeof RunPace.Service>;
 } = {}) {
-	Object.assign(rule, { dies: () => false, hangs: () => false, asked: [], askers: [] });
+	Object.assign(rule, {
+		dies: () => false,
+		hangs: () => false,
+		takes: 0,
+		asked: [],
+		askers: []
+	});
 	const time = yield* makeTime;
 	const broken = yield* Deferred.make<never>();
 	const listener = Logger.make(({ cause }) => {

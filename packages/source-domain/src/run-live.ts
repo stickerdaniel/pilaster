@@ -245,6 +245,9 @@ const workOf = (
 			return holdsAll ? { run, offered, person } : ends('stopped', 'RightGone');
 		});
 
+		const refused = (key: string) =>
+			eachSecond(Effect.map(allowed(key), (may) => (isEnd(may) ? may : null)));
+
 		const watched = <A>(key: string, job: Effect.Effect<A>) =>
 			Effect.raceFirst(
 				job,
@@ -256,7 +259,7 @@ const workOf = (
 							return said ?? (stale ? AWAY : null);
 						})
 					),
-					eachSecond(Effect.map(allowed(key), (may) => (isEnd(may) ? may : null)))
+					refused(key)
 				)
 			);
 
@@ -411,8 +414,14 @@ const workOf = (
 				reason: null
 			}));
 			const settle = Effect.suspend(() => rows.settle(key, known));
+			let isRefused = false;
+			yield* Effect.forkScoped(
+				Effect.map(refused(key), () => {
+					isRefused = true;
+				})
+			);
 			const sendOne = Effect.fnUntraced(function* ({ id, mark, input }: (typeof open)[number]) {
-				if ((yield* Clock.currentTimeMillis) > until) return [];
+				if (isRefused || (yield* Clock.currentTimeMillis) > until) return [];
 				const command = yield* Schema.decodeEffect(codecOfGiven(action))(input).pipe(
 					Effect.map((given) => new Command({ ...(asked.value as object), ...(given as object) })),
 					Effect.exit
@@ -467,7 +476,7 @@ const workOf = (
 				{ concurrency: 'unbounded', discard: true }
 			).pipe(Effect.timeout(pace.listed), Effect.ignore);
 			return null;
-		});
+		}, Effect.scoped);
 
 		const work = Effect.fnUntraced(function* (key: string) {
 			const may = yield* allowed(key);

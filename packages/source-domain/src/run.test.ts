@@ -166,7 +166,7 @@ describe.each([
 				});
 				yield* time.jump('1 day');
 				expect(yield* told(ada.PutOnSaleOnMany(chosenBy('spring')))).toMatchObject({
-					_tag: 'PilasterRunIdTaken',
+					_tag: 'PilasterRunNotYours',
 					id: 'spring'
 				});
 			})
@@ -510,6 +510,32 @@ test.each(taken)('a run stops before its next turn when its person %s', (_, reas
 	)
 );
 
+test('a run asks within its turn too, so a slow command is the last one after a second', () =>
+	run(
+		Effect.gen(function* () {
+			const market = yield* openMarket({ pace: { turn: 60_000, atOnce: 1 } });
+			const { as, people, stock, ended } = market;
+			yield* stock(some(40));
+			rule.takes = '300 millis';
+			const bo = yield* as('bo');
+			yield* bo.PutOnSaleOnMany(chosenBy('spring'));
+			yield* eventually(
+				Effect.sync(() => rule.asked.length),
+				(asked) => asked > 0
+			);
+			people.set('bo', { id: 'bo', name: 'bo', role: 'nobody', lacks: [] });
+			yield* eventually(market.rows.ended('spring'), (end) => end !== null);
+			const { asked } = rule;
+			expect(asked.length).toBeLessThan(10);
+			people.set('bo', { id: 'bo', name: 'bo', role: 'seller', lacks: [] });
+			expect(yield* ended('spring', bo)).toMatchObject({
+				stands: { how: 'stopped', reason: { _tag: 'RightGone' } },
+				done: asked.length,
+				leftOut: [{ outcome: 'left', count: 40 - asked.length }]
+			});
+		})
+	));
+
 const blocked = Effect.fn(function* ({ ada, stock, rows }: Market, count = 5) {
 	yield* stock(some(count));
 	rule.hangs = ({ id }) => id === at(1);
@@ -807,7 +833,7 @@ test.each([
 test('an id is good for one run', () =>
 	run(
 		Effect.gen(function* () {
-			const { ada, stock, ended } = yield* openMarket();
+			const { ada, as, stock, ended } = yield* openMarket();
 			yield* stock(some(100));
 			const start = chosenBy('spring', { ids: [at(1)] });
 			yield* ada.PutOnSaleOnMany(start, { commandId: 'one' });
@@ -817,6 +843,11 @@ test('an id is good for one run', () =>
 			expect(yield* ended('spring')).toMatchObject({ done: 1, leftOut: [] });
 			expect(yield* told(ada.PutOnSaleOnMany(chosenBy('spring')))).toEqual(isTaken);
 			expect(rule.asked).toEqual([at(1)]);
+			const bo = yield* as('bo');
+			expect(yield* told(bo.PutOnSaleOnMany(chosenBy('spring')))).toEqual({
+				_tag: 'PilasterRunNotYours',
+				id: 'spring'
+			});
 		})
 	));
 

@@ -15,7 +15,12 @@ export {
 	ReferenceRefused
 } from './refusals.ts';
 export type { MappingOf } from './source.ts';
-export { PilasterRunCanceled, PilasterRunIdTaken, PilasterRunMissing } from './run.ts';
+export {
+	PilasterRunCanceled,
+	PilasterRunIdTaken,
+	PilasterRunMissing,
+	PilasterRunNotYours
+} from './run.ts';
 export {
 	openTable,
 	RecordStore,
