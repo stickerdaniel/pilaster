@@ -51,6 +51,7 @@ export const presence = Effect.fnUntraced(function* (
 	const tab = SecureRandom.uuidV4Unsafe();
 	let isGone = false;
 	let typed = false;
+	let turn = 0;
 	let before: Effect.Effect<unknown> = Effect.void;
 	let edited: Spot | null = null;
 	let last: { readonly word: HereWord; readonly at: number; readonly known: Known } | null = null;
@@ -99,7 +100,9 @@ export const presence = Effect.fnUntraced(function* (
 					if (last && isSame(last.word, word) && now - last.at < REPEATED)
 						return { ...(yield* ask()), ...last.known };
 					if (edits) edited = spot;
+					const asked = turn;
 					const answer = yield* ask(word);
+					if (asked !== turn) return answer;
 					const at = yield* Clock.currentTimeMillis;
 					const { here } = answer;
 					if (here) yield* SubscriptionRef.set(told, { ...spot, ...here });
@@ -136,7 +139,13 @@ export const presence = Effect.fnUntraced(function* (
 					Stream.fromEffect(Effect.as(Effect.sleep(`${SHOWN_FOR} seconds`), null))
 				)
 			),
-			Stream.ensuring(SubscriptionRef.set(told, null))
+			Stream.ensuring(
+				Effect.suspend(() => {
+					turn += 1;
+					last = null;
+					return SubscriptionRef.set(told, null);
+				})
+			)
 		)
 	};
 });

@@ -250,6 +250,58 @@ test('a person who goes on to another record reads nobody of the first one there
 		})
 	));
 
+test('a person who comes back to a record within 25 seconds reads at once who edits it', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			yield* open(url, BEN, form);
+			const ada = yield* open(url, ADA, page);
+			yield* go(ada, list);
+			yield* ada.wait('5 seconds');
+			yield* go(ada, page);
+			expect(lines(ada)).toEqual([`${nameOf(BEN)} is editing`]);
+		})
+	));
+
+test('a person who closes the form of another record over the page reads at once who edits the page', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const room = `/rooms/${first.roomId}`;
+			yield* open(url, BEN, `${room}/edit`);
+			const ada = yield* open(url, ADA, room);
+			yield* ada.click(button('New repair'));
+			yield* ada.answered;
+			yield* ada.wait('5 seconds');
+			yield* go(ada, room);
+			expect(lines(ada)).toContain(`${nameOf(BEN)} is editing`);
+		})
+	));
+
+test('an answer that comes after a person left the record names nobody on the next visit', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const ben = yield* open(url, BEN, form);
+			const ada = yield* open(url, ADA, list);
+			const slow = yield* ada.delayNext('PilasterPulse');
+			yield* ada.follow(page);
+			yield* ada.until(slow.caught);
+			yield* ada.follow(list);
+			yield* slow.release;
+			yield* ada.answered;
+			yield* go(ben, list);
+			yield* later(ada, 20);
+			const next = yield* ada.delayNext('PilasterPulse');
+			yield* ada.follow(page);
+			yield* ada.until(next.caught);
+			expect(lines(ada)).toEqual(['']);
+			yield* next.release;
+			yield* ada.answered;
+			expect(lines(ada)).toEqual(['']);
+		})
+	));
+
 test('a tab that leaves while its first request is on the way says so after it', () =>
 	run(
 		Effect.gen(function* () {
