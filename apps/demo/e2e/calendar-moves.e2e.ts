@@ -341,6 +341,42 @@ test('a block dragged to another room leaves the room that somebody else chose m
 	expect(await visitIn(demo)).toMatchObject({ roomId: '4', start: hourOn(0, 12) });
 });
 
+test('a drag in time is refused when somebody else chose another room meanwhile', async ({
+	page,
+	start: serve
+}) => {
+	const demo = await serve(drawnWeek);
+	await start(page, demo);
+	const drag = await grab(page, block(page, /^Client visit, Loft/));
+	await drag.by(0, HOUR * 4);
+	await changeVisit(demo, { roomId: '4' });
+	await returnToTab(page);
+	const visitOf = block(page, /^Client visit, Workshop/);
+	await expect(visitOf).toBeVisible();
+	await drag.drop();
+	await expect(note(page).getByRole('alert')).toHaveText(/changed the room to Workshop/);
+	await expect(visitOf).toHaveAccessibleName(/12 – 2:30pm$/);
+	expect(await visitIn(demo)).toMatchObject({ roomId: '4', start: hourOn(0, 12) });
+});
+
+test('a drag in time keeps the reason that somebody else wrote meanwhile', async ({
+	page,
+	start: serve
+}) => {
+	const demo = await serve(drawnWeek);
+	await start(page, demo);
+	const drag = await grab(page, block(page, /^Client visit, Loft/));
+	await drag.by(0, HOUR * 4);
+	await changeVisit(demo, { reason: 'Client tour' });
+	await returnToTab(page);
+	const visitOf = block(page, /^Client tour, Loft/);
+	await expect(visitOf).toBeVisible();
+	await drag.drop();
+	await expect(visitOf).toHaveAccessibleName(/4 – 6:30pm$/);
+	await expect(page.getByText('Moved to Mon, 4 – 6:30pm')).toBeVisible();
+	expect(await visitIn(demo)).toMatchObject({ reason: 'Client tour', start: hourOn(0, 16) });
+});
+
 test('a drag goes through when the week is read again without a change', async ({
 	page,
 	start: serve
