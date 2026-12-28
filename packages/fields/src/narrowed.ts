@@ -5,8 +5,9 @@ import { daySpan } from './time.ts';
 type Bound = number | string | undefined;
 
 export const narrowedText = (
-	{ title, text }: Pick<AnyBoundField, 'title' | 'text'>,
-	values: readonly unknown[]
+	{ text }: Pick<AnyBoundField, 'text'>,
+	values: readonly unknown[],
+	nameOf: (value: string | boolean) => string = String
 ) => {
 	const wordOf = (bound: Bound) =>
 		typeof bound === 'string' ? daySpan(bound) : text({ value: bound });
@@ -17,11 +18,12 @@ export const narrowedText = (
 		return from === to ? wordOf(from) : `${wordOf(from)} to ${wordOf(to)}`;
 	};
 	const wordsOf = (value: unknown) => {
+		if (value === null) return 'none';
 		if (isSpan(value)) return spanOf(value.from, value.to);
-		return typeof value === 'string' ? value : `contains ${(value as Contains).contains}`;
+		return typeof value === 'object'
+			? `contains "${(value as Contains).contains}"`
+			: nameOf(value as string | boolean);
 	};
-	const given = values.filter((value) => value !== null).map(wordsOf);
-	const none = `o ${title.toLowerCase()}`;
-	if (given.length === 0) return `N${none}`;
-	return `${title} ${[...given, ...(values.includes(null) ? [`n${none}`] : [])].join(' or ')}`;
+	const given = values.filter((value) => value !== null);
+	return [...given, ...(values.includes(null) ? [null] : [])].map(wordsOf).join(' or ');
 };

@@ -88,7 +88,7 @@ test('one definition and one source give a list with search, filters, sorts and 
 			expect(session.rows()[0]).toContain(
 				ringing.toSorted((a, b) => b.capacity - a.capacity || (a.id < b.id ? 1 : -1))[0]?.name
 			);
-			yield* session.click(button('Clear'));
+			yield* session.click(button('Clear all'));
 			yield* session.answered;
 			yield* session.expect(shown('35 rooms')).toExist();
 		})

@@ -9,7 +9,7 @@ import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
 import { acceptsNull } from './ast.ts';
 import { checkEdits, type EditableIn } from './edit-in-list.ts';
 import { holdsEntries } from './entries.ts';
-import { fieldOf, languagesMistake, referencesIn, targetOf } from './field.ts';
+import { fieldOf, languagesMistake, outlineOf, referencesIn, targetOf } from './field.ts';
 import { narrowingOf, valueOf, type Format } from './filter.ts';
 import type { AnyLens } from './lens.ts';
 import { checkLinks, type Link } from './link.ts';
@@ -138,6 +138,7 @@ export interface AnyResource {
 	readonly search: readonly string[];
 	readonly filters: readonly string[];
 	readonly filterAs: { readonly [field in string]?: Schema.Constraint };
+	readonly filterGroups: { readonly [title in string]?: readonly string[] };
 	readonly sorts: readonly string[];
 	readonly list: readonly string[];
 	readonly widths: { readonly [field in string]?: number };
@@ -220,6 +221,7 @@ export const Resource = <
 		readonly search?: ReadonlyArray<FieldOf<S>>;
 		readonly filters?: readonly F[] & FreeInAddress<F>;
 		readonly filterAs?: V & EachFilters<V, F>;
+		readonly filterGroups?: { readonly [title: string]: ReadonlyArray<NoInfer<F>> };
 		readonly sorts?: readonly O[];
 		readonly list?: readonly L[];
 		readonly widths?: { readonly [Field in FieldOf<S>]?: number };
@@ -252,6 +254,7 @@ export const Resource = <
 		search: options.search ?? [],
 		filters: options.filters ?? [],
 		filterAs: (options.filterAs ?? {}) as V,
+		filterGroups: options.filterGroups ?? {},
 		sorts: (options.sorts?.length ? options.sorts : ['id']) as ReadonlyArray<SortedBy<S, O>>,
 		list: options.list ?? (fields as readonly L[]),
 		widths: options.widths ?? {},
@@ -385,10 +388,37 @@ export const checkAsked = (name: string, resource: AnyResource) => {
 		);
 };
 
+const needsChoices = (what: string, owner: string, resourceName: string) =>
+	`The ${what} of ${owner} is chosen from other records, so the reads of ${resourceName} need the query choices`;
+
+const checkGroups = ({ resourceName, schema, filters, filterAs, filterGroups }: AnyResource) => {
+	const [taken] = Object.keys(filterGroups).filter((title) => title in schema.fields);
+	if (taken)
+		refuse(`A group of filters of ${resourceName} is named ${taken}, as one of its fields`);
+	const grouped = Object.values(filterGroups).flatMap((fields = []) => fields);
+	const stray = grouped.find((field) => !filters.includes(field));
+	if (stray)
+		refuse(
+			`The field ${stray} of ${resourceName} is in a group and is no filter, so add it to filters`
+		);
+	const unfit = grouped.find((field) => {
+		const held = schema.fields[field];
+		return !held || filterAs[field] || outlineOf(field, held).kind !== 'boolean';
+	});
+	if (unfit)
+		refuse(`The filter ${unfit} of ${resourceName} is no yes or no, so it cannot be in a group`);
+	const twice = repeatedIn(grouped);
+	if (twice) refuse(`The filter ${twice} of ${resourceName} is in a group twice`);
+};
+
 export const checkResource = (resource: AnyResource) => {
 	const { resourceName, schema, reads, right, filters, filterAs } = resource;
+	const chosen = referencesIn(schema).find((field) => filters.includes(field));
+	if (chosen && !reads.choices)
+		refuse(needsChoices(`filter ${chosen}`, resourceName, resourceName));
 	const stray = Object.keys(filterAs).find((field) => !filters.includes(field));
 	if (stray) refuse(strayMistake(stray));
+	checkGroups(resource);
 	for (const [field, text] of Object.entries(schema.fields)) {
 		const mistake = languagesMistake(text);
 		if (mistake) refuse(`The field ${field} of ${resourceName} ${mistake}`);
@@ -417,10 +447,7 @@ export const checkResource = (resource: AnyResource) => {
 				`The input ${suggested.id} of ${action.actionName} is chosen from other records, so the action cannot suggest a value for it`
 			);
 		const [picked] = reads.choices ? [] : relations;
-		if (picked)
-			refuse(
-				`The input ${picked.id} of ${action.actionName} is chosen from other records, so the reads of ${resourceName} need the query choices`
-			);
+		if (picked) refuse(needsChoices(`input ${picked.id}`, action.actionName, resourceName));
 	}
 	checkEdits(resource);
 	const twice = repeatedIn(actions.map(({ actionName }) => actionName));

@@ -5,9 +5,6 @@ import type { FieldType } from './type.ts';
 
 const wordOf = (value: boolean) => (value ? 'Yes' : 'No');
 
-const filterWordOf = (value: boolean | null) =>
-	value === null ? 'not set' : wordOf(value).toLowerCase();
-
 const WORDS = [true, false].map((value) => ({ value: String(value), label: wordOf(value) }));
 
 const draw: FieldType<boolean>['cell'] = (h, { value }) =>
@@ -43,15 +40,14 @@ export const boolean: FieldType<boolean> = {
 				!options.bare && FieldNotes(h, options)
 			);
 	},
-	filter: (h, filtered) => {
-		const nameOf = (values: ReadonlyArray<boolean | null>) =>
-			`${filtered.field.title}: ${values.map(filterWordOf).join(', ')}`;
-		return FilterSelect(h, filtered, {
+	filter: (h, filtered) =>
+		FilterSelect(h, filtered, {
 			any: `${filtered.field.title}: any`,
-			items: [true, false].map((value) => ({ value, label: nameOf([value]) })),
-			nameOf
-		});
-	},
+			items: [true, false].map((value) => ({
+				value,
+				label: `${filtered.field.title}: ${wordOf(value).toLowerCase()}`
+			}))
+		}),
 	draft: String,
 	parse: (draft) => (draft === '' ? undefined : draft === 'true')
 };

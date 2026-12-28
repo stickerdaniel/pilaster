@@ -8,7 +8,6 @@ import {
 	accessAfter,
 	answersAfter,
 	fieldsOfWhere,
-	filterableIn,
 	hasRecordLinks,
 	hides,
 	holdsEntries,
@@ -24,6 +23,7 @@ import {
 	mayShow,
 	mayUse,
 	partsIn,
+	referencesIn,
 	seenBy,
 	staysClosed,
 	shapeFor,
@@ -303,7 +303,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 	const onRows = [...(update ? [update] : []), ...onRecord];
 	const archive = actions.find(({ archives }) => archives);
 	const queries = queriesOf<AnyResource>(whole);
-	const references = filterableIn(resource).filter((id) => !resource.filters.includes(id));
+	const references = referencesIn(schema);
 	const inputs = memoize((action: AnyAction): Readonly<Record<string, AnyBoundField>> => {
 		const inputs: readonly AnyBoundField[] = Object.values(bound.inputs(resource, action));
 		return Object.fromEntries(eachText(inputs).map((field) => [field.id, field]));

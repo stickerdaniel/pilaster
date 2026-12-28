@@ -376,7 +376,9 @@ const checkAll = (
 	};
 	for (const field of fields) {
 		const type = typeFor(types, field);
-		if (isFilter && !type.filter) refuse(field.id, 'is a filter, and its field type has none');
+		const isChosen = field.relation !== undefined || field.kind === 'country';
+		if (isFilter && !type.filter && !isChosen)
+			refuse(field.id, 'is a filter, and its field type has none');
 		if (field.kind === 'relations' && field.follows.length > 0)
 			refuse(field.id, 'holds a list of references, so it cannot follow another field');
 		for (const followed of field.follows.concat(field.from ?? []))

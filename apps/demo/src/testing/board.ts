@@ -446,8 +446,32 @@ class Stands extends Records.Resource('Stands', {
 	from: StandRecord,
 	right: MayOpenRooms,
 	title: 'name',
+	filters: ['country'],
 	sorts: ['name'],
 	actions: [Move]
+}) {}
+
+const Parcel = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	fragile: Schema.Boolean,
+	oversized: Schema.Boolean,
+	insured: Schema.Boolean,
+	signed: Schema.Boolean
+});
+
+class ParcelRecord extends Records.Aggregate('Parcel', {
+	schema: Parcel,
+	right: MayOpenRooms,
+	access: { insured: { hidden: outsideOffice }, signed: { hidden: outsideOffice } }
+}) {}
+
+class Parcels extends Records.Resource('Parcels', {
+	from: ParcelRecord,
+	right: MayOpenRooms,
+	title: 'name',
+	filters: ['name', 'fragile', 'oversized', 'insured', 'signed'],
+	filterGroups: { Delivery: ['fragile', 'oversized', 'insured'], Cover: ['signed'] }
 }) {}
 
 class DueInTheNight extends Admin.Metric('DueInTheNight', {
@@ -468,7 +492,8 @@ class Board extends Domain.Model('Board', {
 		TripRecord,
 		ExhibitRecord,
 		LoanRecord,
-		StandRecord
+		StandRecord,
+		ParcelRecord
 	],
 	decisions: [
 		...TaskRecord.decisions,
@@ -478,7 +503,8 @@ class Board extends Domain.Model('Board', {
 		...TripRecord.decisions,
 		...ExhibitRecord.decisions,
 		...LoanRecord.decisions,
-		...StandRecord.decisions
+		...StandRecord.decisions,
+		...ParcelRecord.decisions
 	],
 	views: [
 		...Tasks.views,
@@ -488,7 +514,8 @@ class Board extends Domain.Model('Board', {
 		...Trips.views,
 		...Exhibits.views,
 		...Loans.views,
-		...Stands.views
+		...Stands.views,
+		...Parcels.views
 	],
 	projections: [
 		Tasks.projection,
@@ -498,7 +525,8 @@ class Board extends Domain.Model('Board', {
 		Trips.projection,
 		Exhibits.projection,
 		Loans.projection,
-		Stands.projection
+		Stands.projection,
+		Parcels.projection
 	],
 	queries: [
 		...Tasks.queries,
@@ -508,19 +536,30 @@ class Board extends Domain.Model('Board', {
 		...Trips.queries,
 		...Exhibits.queries,
 		...Loans.queries,
-		...Stands.queries
+		...Stands.queries,
+		...Parcels.queries
 	]
 }) {}
 class BoardApi extends Domain.Api('BoardApi', { model: Board }) {}
 class BoardAdmin extends Admin.Panel('BoardAdmin', {
 	serves: BoardApi,
-	resources: [Tasks, Places, Wishes, Orders, Trips, Exhibits, Loans, Stands],
+	resources: [Tasks, Places, Wishes, Orders, Trips, Exhibits, Loans, Stands, Parcels],
 	dashboards: [Returns]
 }) {}
 
 const board = connect(BoardApi);
 
-const { guards } = Records.all(Tasks, Places, Wishes, Orders, Trips, Exhibits, Loans, Stands);
+const { guards } = Records.all(
+	Tasks,
+	Places,
+	Wishes,
+	Orders,
+	Trips,
+	Exhibits,
+	Loans,
+	Stands,
+	Parcels
+);
 
 const server = guards.pipe(
 	Layer.provideMerge(
@@ -533,7 +572,8 @@ const server = guards.pipe(
 				Trips.layer,
 				Exhibits.layer,
 				Loans.layer,
-				Stands.layer
+				Stands.layer,
+				Parcels.layer
 			)
 		)
 	),
@@ -582,7 +622,7 @@ export const buildBoard = Effect.gen(function* () {
 						)
 				}))
 			),
-			board.sources(Places, Wishes, Orders, Exhibits, Loans, Stands),
+			board.sources(Places, Wishes, Orders, Exhibits, Loans, Stands, Parcels),
 			Layer.effect(
 				queriesOf(Trips).Source,
 				Effect.map(board.source(Trips), (source): Admin.Source<typeof Trips> => ({

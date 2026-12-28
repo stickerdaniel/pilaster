@@ -28,23 +28,23 @@ const within = (from: number, value: number | null, to: number) =>
 const repairs = set.repairs.filter(({ archived }) => !archived);
 
 test.each<[string, string, (repair: Repair) => boolean]>([
-	['cost=50..100', 'Cost in coins 50 to 100', ({ cost }) => within(50, cost, 100)],
-	['cost=50..', 'Cost in coins from 50', ({ cost }) => within(50, cost, Infinity)],
-	['cost=..60', 'Cost in coins up to 60', ({ cost }) => within(0, cost, 60)],
-	['cost=', 'No cost in coins', ({ cost }) => cost === null],
+	['cost=50..100', 'Cost in coins: 50 to 100', ({ cost }) => within(50, cost, 100)],
+	['cost=50..', 'Cost in coins: from 50', ({ cost }) => within(50, cost, Infinity)],
+	['cost=..60', 'Cost in coins: up to 60', ({ cost }) => within(0, cost, 60)],
+	['cost=', 'Cost in coins: none', ({ cost }) => cost === null],
 	[
 		'due=2027-01-01..2027-01-20',
-		'Due on 1 to 20 Jan 2027',
+		'Due on: 1 to 20 Jan 2027',
 		({ due }) => due !== null && due >= '2027-01-01' && due <= '2027-01-20'
 	],
-	['due=', 'No due on', ({ due }) => due === null],
+	['due=', 'Due on: none', ({ due }) => due === null],
 	[
 		'description=THE+DOOR',
-		'Description contains THE DOOR',
+		'Description: contains "THE DOOR"',
 		({ description }) => description.toLowerCase().includes('the door')
 	],
-	['description=', 'No description', ({ description }) => description === '']
-])('%s lists its repairs, and a button names the filter and removes it', (query, name, holds) =>
+	['description=', 'Description: none', ({ description }) => description === '']
+])('%s lists its repairs, and a chip names the filter and removes it', (query, name, holds) =>
 	run(
 		Effect.gen(function* () {
 			const { url } = yield* startDemo(set);
@@ -53,7 +53,7 @@ test.each<[string, string, (repair: Repair) => boolean]>([
 			const count = repairs.filter(holds).length;
 			expect([0, repairs.length]).not.toContain(count);
 			expect(list.rows()).toHaveLength(count);
-			yield* list.expect(Locator.text(name)).toExist();
+			yield* list.expect(button(name)).toExist();
 			yield* list.click(button(`Remove the filter ${name}`));
 			yield* list.answered;
 			expect(list.history.current().url).toBe('/repairs?page_size=100');
@@ -87,9 +87,9 @@ test('a span of days covers the days of the person, and a broken one shows every
 			const atLeast = sent.flatMap(({ commits }) => commits);
 			yield* client.LoanCount({ search: '', filters: {} }, { atLeast });
 			for (const [query, name, museums] of [
-				['2026-03-29..2026-03-29', 'Due back 29 Mar 2026', ['First', 'Last']],
-				['2026-03-29..', 'Due back from 29 Mar 2026', ['First', 'Last', 'Tomorrow']],
-				['last+7+days&due=..2026-03-28', 'Due back last 7 days or up to 28 Mar 2026', ['Early']]
+				['2026-03-29..2026-03-29', 'Due back: 29 Mar 2026', ['First', 'Last']],
+				['2026-03-29..', 'Due back: from 29 Mar 2026', ['First', 'Last', 'Tomorrow']],
+				['last+7+days&due=..2026-03-28', 'Due back: Last 7 days or up to 28 Mar 2026', ['Early']]
 			] as const) {
 				const list = yield* visit(`/loans?due=${query}`);
 				yield* list.expect(button(`Remove the filter ${name}`)).toExist();
@@ -116,7 +116,7 @@ test('a person from whom the rate is hidden has no filter by it, in the bar or i
 			};
 			Object.assign(Object.getPrototypeOf(Rooms), { access: { rate: closed } });
 			const { url } = yield* startDemo(set);
-			const name = 'Remove the filter Coins per hour 9 to 12';
+			const name = 'Remove the filter Coins per hour: 9 to 12';
 			const office = yield* visit(url, { url: '/rooms?rate=9..12' });
 			yield* office.answered;
 			yield* office.expect(button(name)).toExist();

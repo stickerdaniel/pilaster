@@ -107,6 +107,7 @@ export interface Options<
 	readonly title: FieldOf<O['schema']>;
 	readonly search?: ReadonlyArray<FieldOf<O['schema']>>;
 	readonly filters?: readonly F[];
+	readonly filterGroups?: { readonly [title: string]: ReadonlyArray<NoInfer<F>> };
 	readonly sorts?: readonly B[];
 	readonly list?: readonly L[];
 	readonly detail?: readonly D[];

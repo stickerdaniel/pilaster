@@ -112,7 +112,7 @@ test.each<[string, (values: Partial<Room>) => boolean]>([
 			expect(session.history.current().url).toBe('/rooms?sort=rate.desc');
 			expect(session.rows()[0]).toContain(`${Math.max(...set.rooms.map(({ rate }) => rate ?? 0))}`);
 			yield* session.expect(button('Name')).toExist();
-			yield* session.expect(HtmlLocator.role('combobox', { name: 'Intercom' })).toExist();
+			yield* session.expect(button('Intercom: any')).toExist();
 			yield* session.follow('/rooms?icom=true');
 			yield* session.answered;
 			expect(session.history.current().url).toBe('/rooms?icom=true');

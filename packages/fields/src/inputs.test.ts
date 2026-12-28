@@ -528,29 +528,3 @@ test.each([
 		})
 	)
 );
-
-test.each([
-	['cover', 'Cover', ['hardcover', null], 'Hardcover, No cover', 'Paperback', '["paperback"]'],
-	['cover', 'Cover', [null], 'No cover', 'Hardcover', '["hardcover"]'],
-	['cover', 'Cover', ['hardcover', 'paperback'], 'Hardcover, Paperback', 'All covers', '[]'],
-	['reserved', 'Reserved', [true, false], 'Reserved: yes, no', 'Reserved: yes', '[true]'],
-	['reserved', 'Reserved', [null], 'Reserved: not set', 'Reserved: any', '[]']
-])(
-	'a filter on %s names each value it has, and one click replaces them',
-	(id, label, values, all, one, kept) =>
-		run(
-			Effect.gen(function* () {
-				const context = yield* Layer.build(TestHost.layer());
-				const filter = yield* Effect.provideContext(
-					HtmlPlay.make(BookFilter, { id, values }),
-					context
-				);
-				yield* filter.expect(trigger(label)).toHaveText(all);
-				yield* filter.click(trigger(label));
-				yield* filter.expect(HtmlLocator.role('option', { name: all })).toExist();
-				yield* filter.click(HtmlLocator.role('option', { name: one }));
-				yield* filter.expect(trigger(label)).toHaveText(one);
-				yield* filter.expect(Locator.tag('output')).toHaveText(kept);
-			})
-		)
-);
