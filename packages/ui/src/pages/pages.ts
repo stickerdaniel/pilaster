@@ -110,10 +110,15 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 		panel.resources.map((resource) => [resource.resourceName, deskOf(resource)])
 	);
 	const columnsFor = (kept: Kept) => (resource: AnyResource) => {
-		const { resourceName, list, title, schema } = resource;
-		const columns = columnsIn(kept, resourceName);
-		const added = Object.keys(schema.fields).filter((id) => columns[id] === true);
-		return [...list, title, ...added.filter(setup.bound.draws(resource))];
+		const { resourceName, list, title, schema, lenses } = resource;
+		const each = [resourceName, ...lenses.map(({ lensId }) => lensId)].map((name) =>
+			columnsIn(kept, name)
+		);
+		const added = Object.keys(schema.fields).filter((id) =>
+			each.some((columns) => columns[id] === true)
+		);
+		const shown = [...list, title, ...lenses.flatMap(({ list }) => list ?? [])];
+		return [...shown, ...added.filter(setup.bound.draws(resource))];
 	};
 	const servicesFor = (id: string, kept: Kept) =>
 		Layer.mergeAll(

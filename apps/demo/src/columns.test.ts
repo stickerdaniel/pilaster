@@ -379,6 +379,41 @@ test('a list within a record opens as the developer named it and has no button',
 		})
 	));
 
+test('two lenses and their list each keep their own columns and page size', () =>
+	run(
+		Effect.gen(function* () {
+			const store = yield* storeWith();
+			const lists = [
+				{ url: '/repairs', start: START, adds: 'Tags', size: undefined },
+				{
+					url: '/overdue',
+					start: ['Title', 'Due on', 'Room', 'Cost in coins'],
+					adds: 'Internal',
+					size: 50
+				},
+				{
+					url: '/archived-by-me',
+					start: ['Title', 'Room', 'Archived at'],
+					adds: 'Trades',
+					size: 100
+				}
+			];
+			for (const { url, start, adds, size } of lists) {
+				const session = yield* openList({ url, store });
+				expect(columnsIn(session)).toEqual(start);
+				yield* openColumns(session);
+				yield* toggle(session, adds);
+				if (size) yield* pick(session, size);
+			}
+			for (const { url, start, adds, size = 25 } of lists) {
+				const session = yield* openList({ url, store });
+				expect(columnsIn(session)).toEqual([...start, adds]);
+				const sizes = session.inputs('RepairPage').map(({ take }) => take);
+				expect(new Set(sizes)).toEqual(new Set([size]));
+			}
+		})
+	));
+
 test('a cell that the project wrote keeps its look when a person hides and shows its column', () =>
 	run(
 		Effect.gen(function* () {

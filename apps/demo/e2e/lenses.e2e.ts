@@ -11,6 +11,25 @@ const titles = (page: Page) => page.locator('tbody td a[href^="/repairs/"]');
 const across = (page: Page) =>
 	page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 
+test('a formatted text in a column of a lens has no marks from the first look', async ({
+	page,
+	start
+}) => {
+	await page.addInitScript(() => {
+		localStorage.setItem('admin/1/columns.Overdue', JSON.stringify({ description: true }));
+		new MutationObserver(() => {
+			if (document.querySelector('table')?.textContent.includes('## '))
+				Object.assign(window, { sawMarks: true });
+		}).observe(document, { childList: true, characterData: true, subtree: true });
+	});
+	const { settled } = await open(page, await start(set), { path: '/overdue' });
+	await expect(
+		page.locator('tbody').getByText('Before the technician comes').first()
+	).toBeVisible();
+	await settled();
+	expect(await page.evaluate(() => Reflect.get(window, 'sawMarks'))).toBe(undefined);
+});
+
 for (const viewport of [
 	{ width: 1440, height: 900 },
 	{ width: 390, height: 844 }
