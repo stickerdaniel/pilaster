@@ -1,7 +1,9 @@
 import * as Effect from 'effect/Effect';
+import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import { describe, expect, test } from 'vitest';
 import * as Admin from './internal.ts';
+import { command, MayEnter } from './testing/loans.ts';
 
 const Size = Schema.Struct({
 	id: Schema.String,
@@ -171,5 +173,53 @@ describe('the check of a part and of its record', () => {
 		const same = { id: 'p', sizes: [priced('s', 2, 9), priced('m', 5, 1)] };
 		expect(Admin.unfitIn(checks, other, old)).toEqual([]);
 		expect(Admin.unfitIn(checks, same, old)).toHaveLength(1);
+	});
+});
+
+describe('an input of a part that the server refuses', () => {
+	const Named = Schema.Struct({ ...Size.fields, name: Schema.String.check(Schema.isNonEmpty()) });
+	const taken = { sizes: Admin.Parts(Named, { title: 'name', most: 200 }) };
+	const Shelf = Schema.Struct({ id: Schema.String, sizes: fields.sizes });
+	const Add = Admin.Action('Add', {
+		command: command('AddShelf', taken),
+		right: MayEnter,
+		title: 'Add'
+	});
+	const Change = Admin.Action('Change', {
+		command: command('ChangeShelf', {
+			id: Schema.String,
+			changes: Schema.Struct(Admin.changesOf(taken))
+		}),
+		right: MayEnter,
+		on: Shelf,
+		title: 'Change',
+		given: { id: 'id' }
+	});
+	const refusedIn = (action: Admin.AnyAction, typed: object, record: object | null) => {
+		const input = Admin.inputOf(action, { record, typed, newId: 'n' } as never);
+		return Result.isSuccess(input)
+			? []
+			: Admin.refusedInputs(action, input.failure, typed, record).map(({ input }) => input);
+	};
+	const unnamed = (id: string) => ({ ...size(id), name: '' });
+	const record = { id: 's', sizes: [size('a'), size('b.c')] };
+
+	test('is named with the id of its part, in a new record and in a stored one', () => {
+		expect(refusedIn(Add, { sizes: [size('a'), unnamed('b')] }, null)).toEqual(['sizes.b.name']);
+		expect(refusedIn(Change, { sizes: [size('a'), unnamed('b.c')] }, record)).toEqual([
+			'sizes.b%2Ec.name'
+		]);
+		expect(refusedIn(Change, { sizes: [...record.sizes, unnamed('n')] }, record)).toEqual([
+			'sizes.n.name'
+		]);
+	});
+
+	test('names the list when the list itself is refused', () => {
+		const many = Array.from({ length: 201 }, (_, index) => size(`n${index}`));
+		expect(refusedIn(Change, { sizes: [...record.sizes, ...many] }, record)).toEqual(['sizes']);
+	});
+
+	test('a form asks for the parts of a new record', () => {
+		expect(Admin.inputsOf(Add, Shelf).map(({ id }) => id)).toEqual(['sizes']);
 	});
 });
