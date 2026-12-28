@@ -466,6 +466,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			),
 		manyFor,
 		manyUnder: (person: string, filters: Values) => {
+			if (opens !== undefined) return manyFor(person);
 			const { archived = archivedFor(person) } = filters;
 			const isShown = (value: unknown) => Array.isArray(archived) && archived.includes(value);
 			return manyFor(person).filter(({ when }) => when['archived']?.some(isShown) ?? true);
