@@ -96,6 +96,7 @@ const FormProps = Schema.Struct({
 type FormProps = typeof FormProps.Type;
 
 const FormEvents = UiSchema.TaggedEnum({
+	Placed: {},
 	Saved: { change: Schema.NullOr(SavedChange), stays: Schema.Boolean },
 	Started: { id: Schema.String },
 	Unanswered: {},
@@ -244,6 +245,7 @@ export const recordFormOf = (kit: Kit) => {
 		Answered: { answer: Answer },
 		AnsweredStart: { answer: StartAnswer },
 		WaitedForAnswer: { late: Schema.Boolean },
+		Placed: {},
 		Closed: { leaving: Schema.Boolean },
 		Released: {},
 		Settled: {}
@@ -313,11 +315,10 @@ export const recordFormOf = (kit: Kit) => {
 				: [];
 		});
 
-	const choicesIn = (
-		model: FormModel,
-		results: Component.KeyedResults<typeof ReadChoices>,
-		id: string
-	): Choices | undefined => {
+	type ReadSoFar = Pick<Component.KeyedResults<typeof ReadChoices>, 'get'>;
+	const NOTHING_YET: ReadSoFar = { get: () => Option.none() };
+
+	const choicesIn = (model: FormModel, results: ReadSoFar, id: string): Choices | undefined => {
 		const { open } = viewOf(model);
 		const asked = choicesAsked(model, open).find(({ field }) => field === id);
 		if (!asked) return { entries: [], complete: true };
@@ -330,7 +331,7 @@ export const recordFormOf = (kit: Kit) => {
 		model: FormModel,
 		{ field }: Entry,
 		before: string | undefined,
-		results: Component.KeyedResults<typeof ReadChoices>
+		results: ReadSoFar
 	) => {
 		const { id, title, help, follows, textOf } = field;
 		const isEdited = before !== undefined && model.drafts[id] !== before;
@@ -342,10 +343,7 @@ export const recordFormOf = (kit: Kit) => {
 		return count > 1 ? `${count} ${pluralOf(title.toLowerCase())} to choose from` : undefined;
 	};
 
-	const withHelp = (
-		model: FormModel,
-		results: Component.KeyedResults<typeof ReadChoices>
-	): FormModel => {
+	const withHelp = (model: FormModel, results: ReadSoFar): FormModel => {
 		const { entries, before } = viewOf(model);
 		const help = Object.fromEntries(
 			entries.flatMap((entry) => {
@@ -482,10 +480,7 @@ export const recordFormOf = (kit: Kit) => {
 			: next;
 	};
 
-	const settle = (
-		model: FormModel,
-		results: Component.KeyedResults<typeof ReadChoices>
-	): FormModel => {
+	const settle = (model: FormModel, results: ReadSoFar): FormModel => {
 		const action = actionIn(model);
 		if (!action || model.waiting.length === 0) return withHelp(model, results);
 		const { drafts, labels, waiting } = fitted(kit.inputs(action), model, (id, drafts) =>
@@ -502,7 +497,7 @@ export const recordFormOf = (kit: Kit) => {
 
 	const type = (
 		model: FormModel,
-		results: Component.KeyedResults<typeof ReadChoices>,
+		results: ReadSoFar,
 		{
 			input,
 			draft,
@@ -534,11 +529,7 @@ export const recordFormOf = (kit: Kit) => {
 		return settle({ ...typed, writable: writableIn(typed, viewOf(typed).lost) }, results);
 	};
 
-	const takeTheirs = (
-		model: FormModel,
-		results: Component.KeyedResults<typeof ReadChoices>,
-		taken: readonly string[]
-	) => {
+	const takeTheirs = (model: FormModel, results: ReadSoFar, taken: readonly string[]) => {
 		const action = actionIn(model);
 		const followers = action ? taken.flatMap((id) => followersOf(kit.inputs(action), id)) : [];
 		const next = {
@@ -874,7 +865,10 @@ export const recordFormOf = (kit: Kit) => {
 			}
 		}
 	}).make({
-		init: ({ props }) => startWith(props),
+		init: ({ props }) => {
+			const model = startWith(props);
+			return model.open ? withHelp(model, NOTHING_YET) : model;
+		},
 		onPropsChange: () => FormMessage.ChangedProps(),
 		update: {
 			ChangedProps: ($) => {
@@ -906,6 +900,7 @@ export const recordFormOf = (kit: Kit) => {
 				const step = $.evolve({ late: () => late });
 				return late && $.model.seen.tries > 0 ? tell(step, $.model, NO_ANSWER_YET, true) : step;
 			},
+			Placed: ($) => $.emit(FormEvents.Placed()),
 			Closed: ($, { leaving }) => (leaving ? $.model : $.emit(FormEvents.Closed())),
 			Released: ($) => $.emit(FormEvents.Released()),
 			Settled: ($) => $.evolve({ answer: () => null }).emit(FormEvents.Settled())
@@ -1162,6 +1157,7 @@ export const recordFormOf = (kit: Kit) => {
 					run
 				},
 				onEmit: {
+					Placed: () => FormMessage.Placed(),
 					Submitted: ({ keeps }) => FormMessage.Submitted({ keeps }),
 					Closed: ({ leaving }) => FormMessage.Closed({ leaving }),
 					Released: () => FormMessage.Released(),

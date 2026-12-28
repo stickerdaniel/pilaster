@@ -539,36 +539,43 @@ export const queriesOf = <R extends Admin.AnyResource>(resource: R) =>
 
 type AnyQueries = Queries<Admin.AnyResource>;
 
-const ASKED = [
-	'ReadPage',
-	'CountRecords',
-	'FindLastPage',
-	'TallyRecords',
-	'ReadRecord',
-	'ReadAvailable',
-	'RunAction'
-] as const satisfies ReadonlyArray<keyof AnyQueries>;
+const DRAWS = {
+	ReadPage: 'list',
+	CountRecords: 'nothing',
+	FindLastPage: 'nothing',
+	TallyRecords: 'record',
+	ReadRecord: 'record',
+	ReadAvailable: 'nothing',
+	RunAction: 'record'
+} as const satisfies Partial<Record<keyof AnyQueries, 'list' | 'nothing' | 'record'>>;
+const ASKED = Struct.keys(DRAWS);
 
 type Ask = (args: unknown) => Effect.Effect<unknown>;
 
-type Load = (resource: Admin.AnyResource) => Promise<void>;
+type Load = (resource: Admin.AnyResource, ids?: readonly string[]) => Promise<void>;
 
 const servicesFor = Effect.fnUntraced(function* (resource: Admin.AnyResource, load: Load) {
 	const scope = yield* Effect.scope;
 	const context = yield* Effect.context<Layer.Services<AnyQueries['layer']>>();
 	const queries = queriesOf(resource);
 	const services = yield* Effect.cached(
-		Effect.promise(() => load(resource)).pipe(
-			Effect.andThen(Effect.suspend(() => Layer.buildWithScope(queries.layer, scope))),
+		Effect.suspend(() => Layer.buildWithScope(queries.layer, scope)).pipe(
 			Effect.provideContext(context)
 		)
 	);
+	const looks = {
+		nothing: Effect.void,
+		list: yield* Effect.cached(
+			Effect.promise(() => load(resource, [...resource.list, resource.title]))
+		),
+		record: yield* Effect.cached(Effect.promise(() => load(resource)))
+	};
 	const ask =
 		(name: (typeof ASKED)[number]): Ask =>
 		(args) =>
 			Effect.flatMap(services, (all) =>
 				Context.get(all, queries[name] as unknown as Context.Key<never, Ask>)(args)
-			);
+			).pipe(Effect.zipWith(looks[DRAWS[name]], (answer) => answer, { concurrent: true }));
 	const follow: AnyQueries['Follow']['Service'] = {
 		record: (id) =>
 			Stream.unwrap(Effect.map(services, (all) => Context.get(all, queries.Follow).record(id)))

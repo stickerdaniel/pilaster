@@ -3,11 +3,11 @@ import * as Effect from 'effect/Effect';
 import * as Queue from 'effect/Queue';
 import * as Stream from 'effect/Stream';
 import { Mount, UiSchema } from 'effect/ui';
-import { Html, Markdown } from 'effect/ui/html';
+import { Html } from 'effect/ui/html';
 import { ChevronDownIcon, cn, Icon } from '#repo/components/internal';
 import { Columns, Language } from '../parts.ts';
 import { drawMarkup } from '../markup/on-demand.ts';
-import { isLink, parsed } from './text.ts';
+import { Formatted } from './on-demand.ts';
 
 export const BOX =
 	'@container flex min-w-0 flex-col rounded-md border border-input shadow-xs transition-field-colors dark:bg-input/30';
@@ -17,17 +17,6 @@ export const BAR =
 
 export const TEXT =
 	'min-h-26 px-3.5 pt-3 pb-4 text-base/6.25 outline-hidden select-text md:text-sm/5.5';
-
-export const Formatted = <Msg>(h: Html.H<Msg>, text: string) =>
-	Markdown.viewBlocks(h, parsed(text).document, {
-		views: {
-			Heading: (h, { level }, content) =>
-				(h[`h${level === 1 ? 2 : level}`] as typeof h.h2).children(content),
-			Image: (h, { alt }) => h.span.children(alt),
-			Link: (h, { url }, content) =>
-				isLink(url) ? h.a.attr('href', url).children(content) : h.span.children(content)
-		}
-	});
 
 const WatchLength = Mount.makeStream('WatchLength', {}, (texts: HTMLElement) =>
 	Stream.callback<boolean>((queue) =>

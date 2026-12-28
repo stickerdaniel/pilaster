@@ -2,6 +2,7 @@
 	"name": "@pilaster/source-domain",
 	"private": true,
 	"type": "module",
+	"sideEffects": false,
 	"exports": {
 		".": "./src/index.ts",
 		"./postgres": "./src/postgres.ts",

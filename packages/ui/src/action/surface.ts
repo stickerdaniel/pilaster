@@ -29,6 +29,7 @@ import { blockLeaving } from './block-leaving.ts';
 import { Run } from './run.ts';
 
 const SurfaceMessage = UiSchema.TaggedEnum({
+	Placed: {},
 	Opened: {},
 	ChangedPhone: { phone: Schema.Boolean },
 	ChangedWide: { wide: Schema.Boolean },
@@ -46,6 +47,7 @@ type SurfaceMessage = typeof SurfaceMessage.Type;
 type Contents = View.Children<SurfaceMessage, Scope.Scope>;
 
 const SurfaceEvents = UiSchema.TaggedEnum({
+	Placed: {},
 	Submitted: { keeps: Schema.Boolean },
 	Closed: { leaving: Schema.Boolean },
 	Released: {},
@@ -75,6 +77,7 @@ const SurfaceProps = Schema.Struct({
 });
 
 const SurfaceModel = Schema.Struct({
+	placed: Schema.Boolean,
 	phone: Schema.Boolean,
 	wide: Schema.Boolean,
 	leaving: Schema.NullOr(Schema.Struct({ attempt: Schema.NullOr(Router.Attempt) })),
@@ -138,6 +141,7 @@ export const Surface = Html.component({
 	restore: false
 }).make({
 	init: () => ({
+		placed: false,
 		phone: false,
 		wide: true,
 		leaving: null,
@@ -153,6 +157,7 @@ export const Surface = Html.component({
 			: undefined;
 	},
 	update: {
+		Placed: ($) => $.set({ ...$.model, placed: true }).emit(SurfaceEvents.Placed()),
 		Opened: ($) => $.set({ ...$.model, leaving: null, released: false, closing: false }),
 		ChangedPhone: ($, { phone }) => $.set({ ...$.model, phone }),
 		ChangedWide: ($, { wide }) => $.set({ ...$.model, wide }),
@@ -186,6 +191,7 @@ export const Surface = Html.component({
 		HtmlSubscription.onMediaQuery('(width >= 80rem)', (wide) =>
 			SurfaceMessage.ChangedWide({ wide })
 		),
+		Subscription.make('placed', [], () => Stream.succeed(SurfaceMessage.Placed())),
 		open &&
 			!released &&
 			(dirty || run._tag === 'Sending') &&
@@ -213,8 +219,9 @@ export const Surface = Html.component({
 				)
 			)
 	],
-	view: (h, { phone, wide, leaving }) => {
-		const { open, shape, docks, framed, title, text, answered, late, run } = h.props;
+	view: (h, { placed, phone, wide, leaving }) => {
+		const { shape, docks, framed, title, text, answered, late, run } = h.props;
+		const open = h.props.open && placed;
 		const sending = run._tag === 'Sending';
 		const refused = run._tag === 'Refused';
 		const paged = shape === 'page';

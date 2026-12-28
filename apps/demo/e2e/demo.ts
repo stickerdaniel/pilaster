@@ -49,9 +49,12 @@ export const openBoard = async (page: Page, path: string, file = 'e2e/board.html
 
 const isStream = (request: Request) => /"tag":"\w+\.watch"/.test(request.postData() ?? '');
 
+const RECORD_CODE = /\/assets\/record-[^/]+\.js$/;
+
 const settles = (page: Page) => {
 	const loading = new Set<Request>();
 	let changed = Date.now();
+	let hasCode = false;
 	const ends = (request: Request) => {
 		if (loading.delete(request)) changed = Date.now();
 	};
@@ -60,9 +63,13 @@ const settles = (page: Page) => {
 		loading.add(request);
 		changed = Date.now();
 	});
-	page.on('requestfinished', ends);
+	page.on('requestfinished', (request) => {
+		hasCode ||= RECORD_CODE.test(request.url());
+		ends(request);
+	});
 	page.on('requestfailed', ends);
-	return () => expect.poll(() => loading.size === 0 && Date.now() - changed >= 500).toBe(true);
+	return () =>
+		expect.poll(() => hasCode && loading.size === 0 && Date.now() - changed >= 500).toBe(true);
 };
 
 export const visit = (page: Page, path: string) => page.goto(new URL(path, page.url()).href);

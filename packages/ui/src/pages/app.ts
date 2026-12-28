@@ -18,6 +18,7 @@ import { contentOf, PAGE_ITSELF, type ListOnPage } from './content.ts';
 import { AvailableResult, FoundResult } from './current.ts';
 import type { DashboardPage } from './dashboard.ts';
 import type { Desk } from './desk.ts';
+import { formFallback } from './fallbacks.ts';
 import { AnyRow, surfaceTitle, type Board, type Kit } from './kit.ts';
 import { menuOf } from './menu.ts';
 import { navigationOf, opensForm, recordIn, resourceIn } from './navigation.ts';
@@ -116,6 +117,7 @@ export const appOf = (
 			held: Schema.Boolean,
 			closing: Schema.Boolean
 		}),
+		placed: Schema.Array(Schema.String),
 		asked: Schema.Array(Asked),
 		turns: Schema.Int,
 		saved: Schema.Array(SavedChange),
@@ -124,7 +126,8 @@ export const appOf = (
 		folded: Schema.Array(Schema.String),
 		opener: Schema.String,
 		landings: Schema.Record(Schema.String, Schema.Int),
-		leaving: Schema.String
+		leaving: Schema.String,
+		isNear: Schema.Boolean
 	});
 	type AppModel = typeof AppModel.Type;
 
@@ -147,12 +150,14 @@ export const appOf = (
 		Saved: { turn: Schema.Int, change: Schema.NullOr(SavedChange), stays: Schema.Boolean },
 		Started: { turn: Schema.Int, id: Schema.String },
 		Unanswered: { turn: Schema.Int },
+		PlacedForm: { key: Schema.String },
 		Closed: { turn: Schema.Int },
 		Settled: { turn: Schema.Int },
 		PressedAgain: { turn: Schema.Number },
 		ClosedMessage: { turn: Schema.Number },
 		ReleasedForm: {},
-		ReadAnswers: {}
+		ReadAnswers: {},
+		CameNear: {}
 	});
 
 	type AppMessage = typeof AppMessage.Type;
@@ -318,6 +323,10 @@ export const appOf = (
 		return offer && offer.reason === undefined ? 'allowed' : 'refused';
 	};
 
+	const formKeyOf = ({ form }: AppModel, resource: string) => `form ${resource} ${form.jumps}`;
+	const askedKeyOf = ({ resource, turn }: Pick<Asked, 'resource' | 'turn'>) =>
+		`${resource} ${turn}`;
+
 	const showsForm = (model: AppModel) => {
 		const { place, next, form } = model;
 		return (
@@ -404,6 +413,7 @@ export const appOf = (
 				available: [],
 				slow: false,
 				form: { turn: 1, jumps: 0, held: false, closing: false },
+				placed: [],
 				asked: [],
 				turns: 0,
 				saved: [],
@@ -412,7 +422,8 @@ export const appOf = (
 				folded,
 				opener: PAGE_ITSELF,
 				landings: {},
-				leaving: ''
+				leaving: '',
+				isNear: false
 			};
 			if (route._tag === SIGN_OUT) return $.set(model).run(SignOut.make({ person }));
 			const visible = navigation.visible(route, person);
@@ -520,7 +531,9 @@ export const appOf = (
 				return shut({ ...$.model, going: [...$.model.going, ...going] }, turn);
 			},
 			Unanswered: ($, { turn }) => withAsked($.model, turn, { sends: false }),
+			PlacedForm: ($, { key }) => $.evolve({ placed: (placed) => [...placed, key] }),
 			Closed: ($, { turn }) => shut($.model, turn),
+			CameNear: ($) => $.evolve({ isNear: () => true }),
 			ReadAnswers: ($) => {
 				const over = $.model.going.flatMap((run) => {
 					const answer = Option.getOrUndefined(
@@ -565,11 +578,12 @@ export const appOf = (
 			}
 		},
 		subscriptions: ({ model, props: { person } }) => {
-			const { place, next, slow, form } = model;
+			const { place, page, next, slow, form } = model;
 			const verdict = !next && !form.held && !form.closing && verdictOn(model, place.route);
 			const found = foundAt(model, place.route);
 			const spot = recordIn(place.route);
 			const ahead = formAheadOf(model);
+			const isAnswered = foundAt(model, page) ?? aloneOf(model, resourceIn(page));
 			return [
 				Router.subscription(routes, (next ?? place).route, (route, { action, index }) =>
 					AppMessage.ChangedRoute({ place: { route, index }, popped: action === 'pop' })
@@ -593,6 +607,14 @@ export const appOf = (
 					Subscription.make('ahead', ahead.kit.resource.resourceName, () =>
 						Stream.drain(Stream.fromEffect(Effect.promise(() => ahead.kit.preload(ahead.action))))
 					),
+				isAnswered &&
+					Subscription.make('near', resourceIn(page) ?? '', () =>
+						Stream.fromEffect(
+							Effect.promise(async () => pagesAt(page)?.comeNear()).pipe(
+								Effect.as(AppMessage.CameNear())
+							)
+						)
+					),
 				verdict === 'allowed' &&
 					Subscription.make('allowed', form.turn, () => Stream.succeed(AppMessage.AllowedForm())),
 				verdict === 'refused' &&
@@ -615,7 +637,7 @@ export const appOf = (
 		},
 		view: (h, model) => {
 			const { person, sidebar } = h.props;
-			const { place, page, next, slow, lists, behind, form, landings, leaving } = model;
+			const { place, page, next, slow, lists, behind, form, placed, landings, leaving } = model;
 			const spot = spotOf(page);
 			const pages = pagesAt(page);
 			const editing = showsForm(model);
@@ -639,7 +661,9 @@ export const appOf = (
 
 			const askedHere =
 				asked && isDocked(asked.resource) ? pages?.kit.actionNamed(asked.action) : undefined;
-			const isEdited = editing && isDocked(resourceIn(place.route) ?? '');
+			const edited = resourceIn(place.route) ?? '';
+			const isFormPlaced = editing && placed.includes(formKeyOf(model, edited));
+			const isAskedPlaced = asked !== undefined && placed.includes(askedKeyOf(asked));
 
 			const target = (next ?? place).route;
 			const alone = aloneIn(model, person);
@@ -674,13 +698,15 @@ export const appOf = (
 						key,
 						props: { ...props, docks: isDocked(resource), person },
 						onEmit: {
+							Placed: () => AppMessage.PlacedForm({ key }),
 							Saved: (saved) => AppMessage.Saved({ ...saved, turn }),
 							Started: ({ id }) => AppMessage.Started({ turn, id }),
 							Unanswered: () => AppMessage.Unanswered({ turn }),
 							Closed: () => AppMessage.Closed({ turn }),
 							Released: () => (turn === EDITING ? AppMessage.ReleasedForm() : undefined),
 							Settled: () => AppMessage.Settled({ turn })
-						}
+						},
+						fallback: ({ _tag }) => formFallback(h, props.open && _tag === 'Failure')
 					});
 			const live = found && {
 				record: found.record,
@@ -692,7 +718,7 @@ export const appOf = (
 			const editOf = (resource: string) => {
 				const isHere = resourceIn(place.route) === resource;
 				const parent = isHere ? navigation.parentOf(place.route, person) : undefined;
-				return surfaceOf(`form ${resource} ${form.jumps}`, resource, EDITING, {
+				return surfaceOf(formKeyOf(model, resource), resource, EDITING, {
 					open: isHere && editing,
 					turn: form.turn,
 					tries: 0,
@@ -704,9 +730,10 @@ export const appOf = (
 						: {}
 				});
 			};
-			const askedOf = ({ resource, open, turn, tries, action, row, many }: Asked) => {
+			const askedOf = (each: Asked) => {
+				const { resource, open, turn, tries, action, row, many } = each;
 				const isLive = resource === resourceIn(place.route) && live?.record.id === row?.record.id;
-				return surfaceOf(`${resource} ${turn}`, resource, turn, {
+				return surfaceOf(askedKeyOf(each), resource, turn, {
 					open,
 					turn,
 					tries,
@@ -718,7 +745,7 @@ export const appOf = (
 			};
 
 			const readyOf = (resource: string) =>
-				surfaceOf(`${resource} ${model.turns + 1}`, resource, model.turns + 1, {
+				surfaceOf(askedKeyOf({ resource, turn: model.turns + 1 }), resource, model.turns + 1, {
 					open: false,
 					turn: 0,
 					tries: 0,
@@ -758,7 +785,9 @@ export const appOf = (
 						page: formPage ? (isNew ? 'New' : formPage.title) : here,
 						lang: formPage ? undefined : lang,
 						slow,
-						covered: (formPage ?? actionPage) !== undefined,
+						covered:
+							(isFormPlaced && formPage !== undefined) ||
+							(isAskedPlaced && actionPage !== undefined),
 						sidebar,
 						links: menu(page, person),
 						account: {
@@ -781,8 +810,10 @@ export const appOf = (
 								listed,
 								waiting: model.asked.filter(({ open, tries, sends }) => open && tries > 0 && sends),
 								covered:
-									isEdited ||
-									(askedHere !== undefined && pages?.kit.shapeOf(askedHere) !== 'dialog'),
+									(isFormPlaced && isDocked(edited)) ||
+									(isAskedPlaced &&
+										askedHere !== undefined &&
+										pages?.kit.shapeOf(askedHere) !== 'dialog'),
 								availableFor: (resource) => aloneOf(model, resource),
 								endedFor: (resource, opener) =>
 									model.ended.filter(
@@ -794,7 +825,11 @@ export const appOf = (
 								on: AppMessage
 							})
 						],
-						panel: [...surfaced.map(editOf), ...surfaced.map(readyOf), ...model.asked.map(askedOf)]
+						panel: [
+							...(model.isNear || editing ? surfaced.map(editOf) : []),
+							...(model.isNear ? surfaced.map(readyOf) : []),
+							...model.asked.map(askedOf)
+						]
 					}
 				});
 			return ToastProvider(h, {

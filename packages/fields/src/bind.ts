@@ -433,26 +433,29 @@ export const bindFields = <P extends AnyPanel, T extends FieldTypes>(
 	const asked = memoize((resource: AnyResource) =>
 		memoize((action: AnyAction) => bindAll(resource, inputsOf(action, resource.schema)))
 	);
+	const fieldAt = (resource: AnyResource, path: string) => {
+		const { fields } = resource.schema;
+		const id = ownerOf(fields, path);
+		const field = shown(resource)[id] ?? bind(resource, fieldOf(id, fields[id] ?? Schema.Never));
+		const [, , inner, ...within] = path.split('.');
+		const column = field.columns.find((column) => column.id === inner);
+		const text = column ? [inner, ...within].join('.') : path;
+		const among = column ?? field;
+		return among.texts.find(({ id }) => id === text) ?? among;
+	};
 	return {
-		field: (resource: AnyResource, path: string) => {
-			const { fields } = resource.schema;
-			const id = ownerOf(fields, path);
-			const field = shown(resource)[id] ?? bind(resource, fieldOf(id, fields[id] ?? Schema.Never));
-			const [, , inner, ...within] = path.split('.');
-			const column = field.columns.find((column) => column.id === inner);
-			const text = column ? [inner, ...within].join('.') : path;
-			const among = column ?? field;
-			return among.texts.find(({ id }) => id === text) ?? among;
-		},
+		field: fieldAt,
 		of: <R extends ResourceOf<P>>(resource: R) =>
 			shown(resource) as {
 				readonly [Id in Listed<R>]: BoundField<RecordOf<R['schema']>[Id]>;
 			},
 		filters,
-		load: async (resource: AnyResource) => {
+		load: async (resource: AnyResource, ids?: readonly string[]) => {
 			const all = [shown(resource), ...actionsOf(resource).map(asked(resource))];
-			for (const field of all.flatMap(Object.values<AnyBoundField>))
-				for (const each of [field, ...field.columns]) await typeFor(types, each).load?.();
+			const drawn =
+				ids?.map((id) => fieldAt(resource, id)) ?? all.flatMap(Object.values<AnyBoundField>);
+			const each = drawn.flatMap((field) => [field, ...field.columns]);
+			await Promise.all(each.map((field) => typeFor(types, field).load?.()));
 		},
 		inputs: <R extends ResourceOf<P>, A extends ActionOf<R>>(resource: R, action: A) =>
 			asked(resource)(action) as {
