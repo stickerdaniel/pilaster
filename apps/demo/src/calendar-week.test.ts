@@ -16,7 +16,8 @@ import { DemoApi } from './demo.ts';
 import { generateFixtures, type TeamBooking } from './fixtures.ts';
 import type { Room } from './room.ts';
 import { startDemo } from './testing/server.ts';
-import { closed, forReception, openShifts, Shifts, type Role } from './testing/shifts.ts';
+import { openShifts } from './testing/shifts.ts';
+import { closed, forReception, Shifts, type Role } from './testing/yard.ts';
 
 const shifts = queriesOf(Shifts);
 const [weeks, shiftWeeks] = [weeksOf(Bookings), weeksOf(Shifts)];

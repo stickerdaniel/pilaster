@@ -9,7 +9,8 @@ import { Bookings } from './bookings/Bookings.ts';
 import { generateFixtures, type TeamBooking } from './fixtures.ts';
 import { button, visit } from './testing/app.ts';
 import { startDemo } from './testing/server.ts';
-import { closed, forReception, openShifts } from './testing/shifts.ts';
+import { openShifts } from './testing/shifts.ts';
+import { closed, forReception } from './testing/yard.ts';
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
