@@ -173,7 +173,6 @@ export const appOf = (
 		AllowedForm: {},
 		RefusedForm: {},
 		Saved: { turn: Schema.Int, change: Schema.NullOr(SavedChange), stays: Schema.Boolean },
-		Moved: {},
 		Started: { turn: Schema.Int, id: Schema.String },
 		Repeated: { run: GoingRun },
 		Shown: {
@@ -240,6 +239,8 @@ export const appOf = (
 		change: SavedChange | null,
 		person: string
 	): AppModel['undos'] => {
+		if (turn === MOVED)
+			return [{ resource: '', action: '', opener: '', page: '', turn, row: null }];
 		const asked = model.asked.find((each) => each.turn === turn);
 		const kit = asked && desks.get(asked.resource)?.pages().kit;
 		const action = asked && kit?.actionNamed(asked.action);
@@ -686,14 +687,6 @@ export const appOf = (
 				};
 				return stays ? model : shut(model, turn);
 			},
-			Moved: ($) =>
-				$.set({
-					...$.model,
-					undos: [
-						...$.model.undos,
-						{ resource: '', action: '', opener: '', page: '', turn: MOVED, row: null }
-					]
-				}),
 			Started: ($, { turn, id }) => {
 				const going = $.model.asked.flatMap(
 					({ turn: each, resource, action, opener, page, many }) => {
@@ -1171,8 +1164,8 @@ export const appOf = (
 								key: 'cells',
 								props: { person, path: routes.printPath(page), undone: model.undone },
 								onEmit: {
-									Saved: ({ change }) => AppMessage.Saved({ turn: EDITING, change, stays: true }),
-									Moved: () => AppMessage.Moved()
+									Saved: ({ change, undoable }) =>
+										AppMessage.Saved({ turn: undoable ? MOVED : EDITING, change, stays: true })
 								},
 								view: shell
 							}),

@@ -104,8 +104,7 @@ export type CellsMessage = typeof CellsMessage.Type;
 export type CellsAsked = Extract<CellsMessage, { readonly _tag: (typeof RECEIVES)[number] }>;
 
 export const CellsEvents = UiSchema.TaggedEnum({
-	Saved: { change: SavedChange },
-	Moved: {}
+	Saved: { change: SavedChange, undoable: Schema.Boolean }
 });
 export type CellsEvents = typeof CellsEvents.Type;
 

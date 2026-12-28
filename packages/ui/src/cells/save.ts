@@ -149,7 +149,7 @@ const refuse = (
 	const next = settle(kitOf, $, { ...cells, said });
 	const isNews = told.theirs !== null || (move !== undefined && row !== cell.row);
 	const change = changeOf(cell, at, valuesOf(row.record), labelsOf(row));
-	const seen = isNews ? next.emit(CellsEvents.Saved({ change })) : next;
+	const seen = isNews ? next.emit(CellsEvents.Saved({ change, undoable: false })) : next;
 	return isAlike || props.path === cell.place.path
 		? seen
 		: seen.send(
@@ -214,10 +214,10 @@ const answered = (
 		const next = { ...Queue.saved(model, cell, row), said, ...(move && { back }) };
 		const step = settle(kitOf, $, next)
 			.run(Fade.make().pipe(Command.as(CellsMessage.Faded({ turn }))))
-			.emit(CellsEvents.Saved({ change }));
+			.emit(CellsEvents.Saved({ change, undoable: back !== null }));
 		if (!move) return step;
 		return back
-			? step.send(ToastProvider, undoToast(String(MOVED), move.says)).emit(CellsEvents.Moved())
+			? step.send(ToastProvider, undoToast(String(MOVED), move.says))
 			: step.send(ToastProvider, successToast(String(MOVED), move.says));
 	}
 	return refuse(kitOf, $, cell, { ...toldBy(kit, props.person, cell, answer), at });
