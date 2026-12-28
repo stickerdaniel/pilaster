@@ -304,7 +304,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 	});
 
 	const trends = panel.cards
-		.filter(({ inRowsOf }) => inRowsOf === resource)
+		.filter(({ inRowsOf }) => inRowsOf.resourceName === resourceName)
 		.flatMap(({ through, metrics }) =>
 			metrics.map((metric): RowTrend => ({
 				id: `card ${metric.metricName}`,

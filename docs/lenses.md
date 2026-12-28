@@ -83,6 +83,8 @@ The lens then says `where: ({ now }) => ({ dueOn: { lt: dayOf(now) } })`.
 | `filters` | the fields with a [filter](resources.md#filter-a-list) | no filter                      |
 | `actions` | some of the [actions](actions.md) of the resource      | every action on a record       |
 
+A column with [seven days of a metric](dashboards.md#show-seven-days-in-each-row) stands in the lenses of a resource too. A person hides it in each list with the button "Columns".
+
 The search, the page of a record and its form are those of the resource. A lens has no button for a new record.
 
 Archived records are left out until `where` names `archived`.
