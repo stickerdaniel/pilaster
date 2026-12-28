@@ -241,14 +241,14 @@ test('on a phone the editor is a drawer with targets of 40 px, and the chips scr
 	const small = () =>
 		page.evaluate(() =>
 			[
-				...document.querySelectorAll(
+				...document.querySelectorAll<HTMLElement>(
 					'[aria-label=Filters] button, [role=dialog] button, [role=dialog] [role=option]'
 				)
 			]
 				.filter((element) => element.checkVisibility())
 				.map((element) => ({
 					text: element.textContent,
-					height: element.getBoundingClientRect().height
+					height: element.offsetHeight
 				}))
 				.filter(({ height }) => height < 40)
 		);
