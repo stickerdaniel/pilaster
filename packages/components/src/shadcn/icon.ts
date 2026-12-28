@@ -53,6 +53,7 @@ export const CheckIcon: IconData = [['path', { d: 'M20 6 9 17l-5-5' }]];
 export const ChevronDownIcon: IconData = [['path', { d: 'm6 9 6 6 6-6' }]];
 export const ChevronLeftIcon: IconData = [['path', { d: 'm15 18-6-6 6-6' }]];
 export const ChevronRightIcon: IconData = [['path', { d: 'm9 18 6-6-6-6' }]];
+export const ChevronUpIcon: IconData = [['path', { d: 'm18 15-6-6-6 6' }]];
 export const ChevronsLeftIcon: IconData = [
 	['path', { d: 'm11 17-5-5 5-5' }],
 	['path', { d: 'm18 17-5-5 5-5' }]
@@ -108,6 +109,14 @@ export const DownloadIcon: IconData = [
 	['path', { d: 'M12 15V3' }],
 	['path', { d: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4' }],
 	['path', { d: 'm7 10 5 5 5-5' }]
+];
+export const GripVerticalIcon: IconData = [
+	['circle', { cx: '9', cy: '12', r: '1' }],
+	['circle', { cx: '9', cy: '5', r: '1' }],
+	['circle', { cx: '9', cy: '19', r: '1' }],
+	['circle', { cx: '15', cy: '12', r: '1' }],
+	['circle', { cx: '15', cy: '5', r: '1' }],
+	['circle', { cx: '15', cy: '19', r: '1' }]
 ];
 export const ImageIcon: IconData = [
 	['rect', { width: '18', height: '18', x: '3', y: '3', rx: '2', ry: '2' }],

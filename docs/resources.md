@@ -410,7 +410,7 @@ export const views: ViewsOf<typeof ShopAdmin> = {
 };
 ```
 
-`h` makes HTML, as in `effect/ui/html`: a tag, then `class`, `attrs` and `children`. The classes of Tailwind work. A cell gets the `value`, the whole `record`, the `label` of a related record and the time in `now`. `pilaster/shadcn` has the parts of the admin for your own components, such as `Button`, `Input`, `Field` and the icons.
+`h` makes HTML, as in `effect/ui/html`: a tag, then `class`, `attrs` and `children`. The classes of Tailwind work. A cell gets the `value`, the whole `record`, the `label` of a related record and the time in `now`. `pilaster/shadcn` has the parts of the admin for your own components, such as `Button`, `Input`, `Field`, the icons and [a list that a person sorts](pages.md#a-list-that-a-person-sorts).
 
 ### Files in a component of your own
 
