@@ -167,9 +167,15 @@ export { askedBy, countedBy, countedForEach, isFigure, mayCount } from './metric
 export {
 	Chosen,
 	Desk,
+	ImportAsked,
+	ImportChecked,
+	ImportLeft,
 	PanelSource,
 	SavedView,
 	SearchAnswer,
+	type ImportRow,
+	type ImportSource,
+	type ImportStart,
 	type PanelSources,
 	type RunSource,
 	OwnRun
@@ -191,6 +197,7 @@ export {
 	showsArchived,
 	startOrder,
 	type EachRefers,
+	type Imports,
 	type Reads
 } from './resource.ts';
 export { checkCarries, startTagOf, type RejectionsOf, type RightsOf } from './right.ts';

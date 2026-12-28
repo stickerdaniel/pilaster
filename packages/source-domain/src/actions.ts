@@ -134,7 +134,7 @@ const refusalsFor = ({ one }: Admin.Noun, fields: Schema.Struct.Fields): Refusal
 
 const unique = (texts: readonly string[]) => [...new Set(texts)];
 
-const titlesAt = (fields: Schema.Struct.Fields, paths: readonly string[]) => {
+export const titlesAt = (fields: Schema.Struct.Fields, paths: readonly string[]) => {
 	const titles = paths.map((path) => {
 		const owner = Admin.ownerOf(fields, path);
 		const field = Admin.fieldOf(owner, fields[owner] ?? Schema.Never);

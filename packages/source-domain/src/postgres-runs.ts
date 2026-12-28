@@ -3,11 +3,22 @@ import type { SqlClient } from 'effect/sql/SqlClient';
 import type { Fragment } from 'effect/sql/Statement';
 import { PRODUCT_NAME, type RunEnd } from '#repo/core/internal';
 import { DELETIONS_NAME, TABLES_NAME } from './postgres-deletions.ts';
-import { ALIVE, LEASE, MOST_OWN, type LeftOutLine, type OwnRow, type RunRows } from './run-rows.ts';
+import {
+	ALIVE,
+	LEASE,
+	MOST_OWN,
+	type LeftOutLine,
+	type OpenLine,
+	type OwnRow,
+	type Repeated,
+	type RunRows,
+	type StrayLine
+} from './run-rows.ts';
 
 const endIn = (ended: string | null) => (ended === null ? null : (JSON.parse(ended) as RunEnd));
 
 const LOCK = `${PRODUCT_NAME}_runs`;
+const LINES = `${PRODUCT_NAME}_run_lines`;
 
 export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 	const [runs, lines, turns] = ['runs', 'run_lines', 'run_turns'].map((name) =>
@@ -55,6 +66,7 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 				total int,
 				done int,
 				unsent int,
+				left_out int,
 				ended json,
 				reads text[] NOT NULL DEFAULT '{}',
 				stale boolean NOT NULL DEFAULT false
@@ -70,8 +82,20 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 				tries int NOT NULL DEFAULT 0,
 				cut boolean NOT NULL DEFAULT false,
 				due timestamptz NOT NULL DEFAULT ${now},
+				line int,
+				revision int,
+				key text,
+				met text[] NOT NULL DEFAULT '{}',
+				cells text,
 				PRIMARY KEY (run, at)
 			)`;
+			const [old] = yield* sql`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM pg_attribute
+				WHERE attrelid = to_regclass(${LINES}) AND attname = 'cells')`;
+			if (old) {
+				yield* sql`ALTER TABLE ${runs} ADD COLUMN left_out int`;
+				yield* sql`ALTER TABLE ${lines} ADD COLUMN line int, ADD COLUMN revision int,
+					ADD COLUMN key text, ADD COLUMN met text[] NOT NULL DEFAULT '{}', ADD COLUMN cells text`;
+			}
 			yield* sql`CREATE INDEX IF NOT EXISTS ${sql(`${PRODUCT_NAME}_runs_person`)} ON ${runs} (person)`;
 			yield* sql`CREATE INDEX IF NOT EXISTS ${sql(`${PRODUCT_NAME}_run_lines_open`)}
 				ON ${lines} (run, cut, at) WHERE outcome IS NULL`;
@@ -79,7 +103,7 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 		})
 	);
 
-	const emptied = sql`id = NULL, input = NULL, reason = NULL, outcome = COALESCE(outcome,
+	const emptied = sql`id = NULL, input = NULL, key = NULL, met = '{}', cells = NULL, reason = NULL, outcome = COALESCE(outcome,
 		CASE WHEN cut AND reader.action = 'Delete' THEN 'done' ELSE 'gone' END)`;
 	const first = <Row, A>(
 		rows: Effect.Effect<readonly Row[], unknown>,
@@ -93,7 +117,7 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 		sql`UPDATE ${lines} AS kept SET ${emptied}
 			FROM ${runs} AS reader, ${sql(TABLES_NAME)} AS opened, ${sql(DELETIONS_NAME)} AS deleted
 			WHERE kept.run = ${run} AND reader.id = kept.run AND opened.resource = ANY (reader.reads)
-			AND deleted.aggregate = opened.aggregate AND kept.id = deleted.id`;
+			AND deleted.aggregate = opened.aggregate AND deleted.id = ANY (array_append(kept.met, kept.id))`;
 
 	const rows: RunRows = {
 		enter: (run, { person, resource, action, chosen }) =>
@@ -177,10 +201,66 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 					})
 				)
 				.pipe(Effect.orDie),
+		take: (run, taken) =>
+			done(sql`INSERT INTO ${lines} (run, at, line, id, revision, key, met, input, cells, outcome, reason)
+				SELECT ${run}, at, line, id, revision, key,
+					ARRAY(SELECT jsonb_array_elements_text(met::jsonb)), input, cells, outcome, reason
+				FROM unnest(
+					${taken.map(({ at }) => at)}::int[],
+					${taken.map(({ line }) => line)}::int[],
+					${taken.map(({ id }) => id)}::text[],
+					${taken.map(({ revision }) => revision)}::int[],
+					${taken.map(({ key }) => key)}::text[],
+					${taken.map(({ met }) => JSON.stringify(met))}::text[],
+					${taken.map(({ input }) => input)}::text[],
+					${taken.map(({ cells }) => cells)}::text[],
+					${taken.map(({ settled }) => settled?.outcome ?? null)}::text[],
+					${taken.map(({ settled }) => settled?.reason ?? null)}::text[]
+				) AS given (at, line, id, revision, key, met, input, cells, outcome, reason)
+				ON CONFLICT DO NOTHING`),
+		seal: (run, reasonOf) =>
+			sql
+				.withTransaction(
+					Effect.gen(function* () {
+						const [waiting] = yield* sql<{ open: number }>`
+							SELECT (SELECT count(*)::int FROM ${lines} WHERE run = ${run} AND outcome IS NULL) AS open
+							FROM ${runs} WHERE id = ${run} AND total IS NULL AND ended IS NULL FOR UPDATE`;
+						if (!waiting) return;
+						const repeated = yield* sql<Repeated & { at: number }>`SELECT at, id,
+								CASE WHEN key IS NOT NULL AND with_key < at THEN key END AS key,
+								CASE WHEN key IS NOT NULL AND with_key < at THEN line_of_key ELSE line_of_id END AS line
+							FROM (SELECT at, id, key, min(at) OVER keyed AS with_key, min(at) OVER named AS with_id,
+									first_value(line) OVER (keyed ORDER BY at) AS line_of_key,
+									first_value(line) OVER (named ORDER BY at) AS line_of_id
+								FROM ${lines} WHERE run = ${run} AND outcome IS NULL
+								WINDOW keyed AS (PARTITION BY key), named AS (PARTITION BY id)) AS open
+							WHERE (key IS NOT NULL AND with_key < at) OR with_id < at`;
+						yield* sql`UPDATE ${lines} AS kept
+							SET outcome = 'refused', reason = given.reason, input = NULL, key = NULL
+							FROM unnest(
+								${repeated.map(({ at }) => at)}::int[],
+								${repeated.map(reasonOf)}::text[]
+							) AS given (at, reason) WHERE kept.run = ${run} AND kept.at = given.at`;
+						yield* sql`UPDATE ${runs} SET total = ${waiting.open}, due = ${now} WHERE id = ${run}`;
+					})
+				)
+				.pipe(Effect.orDie),
+		drop: (run) => done(sql`DELETE FROM ${lines} WHERE run = ${run}`),
+		made: (run) =>
+			sql<{ id: string }>`SELECT id FROM ${lines}
+				WHERE run = ${run} AND outcome = 'done' AND revision IS NULL AND id IS NOT NULL ORDER BY at`.pipe(
+				Effect.map((found) => found.map(({ id }) => id)),
+				Effect.orDie
+			),
+		stray: (run, after, take) =>
+			Effect.orDie(
+				sql<StrayLine>`SELECT at, line, cells, outcome, reason FROM ${lines}
+					WHERE run = ${run} AND at > ${after} AND cells IS NOT NULL ORDER BY at LIMIT ${take}`
+			),
 		open: (run, most) =>
 			Effect.orDie(
-				sql<{ id: string; mark: string; input: string; tries: number; cut: boolean }>`
-					SELECT id, mark, input, tries, cut FROM ${lines}
+				sql<OpenLine>`
+					SELECT id, revision, mark, input, tries, cut FROM ${lines}
 					WHERE run = ${run} AND outcome IS NULL AND due <= ${now} ORDER BY cut, at LIMIT ${most}`
 			),
 		left: (run) =>
@@ -195,12 +275,15 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 			done(
 				Effect.andThen(
 					sql`UPDATE ${lines} AS kept
-						SET outcome = given.outcome, reason = given.reason, input = NULL
+						SET outcome = given.outcome, reason = given.reason, input = NULL, key = NULL,
+							met = kept.met || ARRAY(SELECT jsonb_array_elements_text(given.met::jsonb)),
+							cells = CASE WHEN given.outcome = 'done' THEN NULL ELSE kept.cells END
 						FROM unnest(
 							${settled.map(({ id }) => id)}::text[],
 							${settled.map(({ outcome }) => outcome)}::text[],
-							${settled.map(({ reason }) => reason)}::text[]
-						) AS given (id, outcome, reason)
+							${settled.map(({ reason }) => reason)}::text[],
+							${settled.map(({ met = [] }) => JSON.stringify(met))}::text[]
+						) AS given (id, outcome, reason, met)
 						WHERE kept.run = ${run} AND kept.id = given.id AND kept.outcome IS NULL`,
 					sql`UPDATE ${lines} SET outcome = 'done'
 						WHERE run = ${run} AND id IS NULL AND outcome = 'gone' AND mark::text = ANY (
@@ -226,13 +309,15 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 					Effect.andThen(
 						Effect.andThen(
 							sql`SELECT 1 FROM ${runs} WHERE id = ${run} FOR UPDATE`,
-							sql`UPDATE ${lines} SET input = NULL WHERE run = ${run} AND input IS NOT NULL`
+							sql`UPDATE ${lines} SET input = NULL, key = NULL
+								WHERE run = ${run} AND (input IS NOT NULL OR key IS NOT NULL)`
 						),
 						sql`UPDATE ${runs} AS mine SET ended = COALESCE(mine.ended, ${JSON.stringify(end)}::json),
 							done = COALESCE(mine.done, tally.done), unsent = COALESCE(mine.unsent, tally.unsent),
+							left_out = COALESCE(mine.left_out, tally.settled - tally.done),
 							busy = NULL, stale = false
 							FROM (SELECT (count(*) FILTER (WHERE outcome = 'done'))::int AS done,
-								(count(*) - count(outcome))::int AS unsent
+								(count(*) - count(outcome))::int AS unsent, count(outcome)::int AS settled
 								FROM ${lines} WHERE run = ${run}) AS tally
 							WHERE mine.id = ${run}`
 					)
@@ -253,9 +338,9 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 					before: number;
 					beside: number;
 				}>`
-					SELECT mine.total, counted.settled, counted.done, others.before, others.beside
+					SELECT mine.total, COALESCE(mine.total - counted.open, 0) AS settled, counted.done, others.before, others.beside
 					FROM (SELECT 1) AS one LEFT JOIN ${runs} AS mine ON mine.id = ${run}
-					CROSS JOIN LATERAL (SELECT count(outcome)::int AS settled,
+					CROSS JOIN LATERAL (SELECT (count(*) - count(outcome))::int AS open,
 						(count(*) FILTER (WHERE outcome = 'done'))::int AS done
 						FROM ${lines} WHERE run = ${run}) AS counted
 					CROSS JOIN LATERAL (${othersThan(sql`${run}`)}) AS others`,
@@ -268,7 +353,9 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 					(extract(epoch FROM mine.began) * 1000)::float8 AS began,
 					COALESCE(mine.total, mine.chosen) AS count,
 					COALESCE(mine.done, counted.done) AS done,
-					COALESCE(mine.unsent, counted.unsent) AS left, counted.settled, others.before, others.beside
+					COALESCE(mine.unsent, counted.unsent) AS left,
+					COALESCE(mine.left_out, counted.settled - counted.done) AS "leftOut",
+					COALESCE(mine.total - counted.unsent, 0) AS settled, others.before, others.beside
 				FROM (SELECT * FROM ${runs} WHERE person = ${person}
 					ORDER BY ended IS NOT NULL, began DESC, turn DESC LIMIT ${MOST_OWN}) AS mine
 				CROSS JOIN LATERAL (SELECT count(outcome)::int AS settled,
@@ -298,7 +385,8 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 					Effect.andThen(
 						sql`UPDATE ${runs} SET stale = ended IS NULL AND total IS NULL WHERE ${resource} = ANY (reads)`,
 						sql`UPDATE ${lines} AS kept SET ${emptied} FROM ${runs} AS reader
-							WHERE kept.run = reader.id AND ${resource} = ANY (reader.reads) AND kept.id = ${id}`
+							WHERE kept.run = reader.id AND ${resource} = ANY (reader.reads)
+							AND (kept.id = ${id} OR ${id} = ANY (kept.met))`
 					)
 				)
 				.pipe(done),

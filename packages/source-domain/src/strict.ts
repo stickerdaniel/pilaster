@@ -15,6 +15,16 @@ export const onlyThese = <F extends Fields>(fields: F) => {
 	]) as unknown as Schema.Codec<Schema.Struct<F>['Type'], Schema.Struct<F>['Encoded']>;
 };
 
+export const isOfImport = (id: string) => id.startsWith('import-');
+
+export const notOfImport = (what: string) =>
+	Schema.makeFilter(
+		(id: string) =>
+			!isOfImport(id) || `${what} that begins with import- belongs to an import. Give another one`
+	);
+
+const CallerId = Schema.optional(Schema.String.check(notOfImport('A command id')));
+
 const sentenceOf = SchemaIssue.makeFormatterDefault();
 
 const explaining = (payload: Payload) =>
@@ -34,7 +44,11 @@ const strict = (call: unknown) => {
 	let served: Served | undefined;
 	const refusing = () => {
 		const { input, ...rest } = Declared.rpc.payloadSchema.fields;
-		const payload = Schema.Struct({ ...rest, input: onlyThese(input.fields) });
+		const payload = Schema.Struct({
+			...rest,
+			...('commandId' in rest && { commandId: CallerId }),
+			input: onlyThese(input.fields)
+		});
 		return Declared.rpc.setPayload(explaining(payload as unknown as Payload)) as unknown as Served;
 	};
 	return class extends Declared {

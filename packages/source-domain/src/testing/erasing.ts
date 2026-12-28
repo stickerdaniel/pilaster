@@ -58,7 +58,7 @@ const steppedBy = (before: (step: Step) => Effect.Effect<void>, fillsTables: boo
 	);
 };
 
-export const openDatabase = Effect.fn(function* ({ emptyDatabase }: Postgres) {
+export const openPlaces = Effect.fn(function* ({ emptyDatabase }: Postgres) {
 	const { client } = yield* emptyDatabase;
 	const context = yield* Layer.build(client);
 	const database: typeof client = Layer.succeedContext(context);
@@ -89,6 +89,11 @@ export const openDatabase = Effect.fn(function* ({ emptyDatabase }: Postgres) {
 			Effect.map((found) => found.map(({ id }) => id)),
 			Effect.orElseSucceed((): readonly string[] => [])
 		);
+	return { sql, database, tables, placesOf, idsIn };
+});
+
+export const openDatabase = Effect.fn(function* (postgres: Postgres) {
+	const { sql, database, tables, placesOf, idsIn } = yield* openPlaces(postgres);
 	const serve = Effect.fn(function* ({
 		ending,
 		hold,

@@ -116,7 +116,7 @@ const BY_ID: Order = { by: 'id', descending: false };
 
 const textOf = (record: AnyRecord, field: string) => String(record[field] ?? '');
 
-const titleIn = ({ origin, title }: Listed, record: AnyRecord) => {
+export const titleIn = ({ origin, title }: Listed, record: AnyRecord) => {
 	const languages = textsOf(origin.sighted.schema.fields[title]);
 	return languages.length > 0 ? labelIn(languages, record[title]) : textOf(record, title);
 };
@@ -128,7 +128,7 @@ const heldIn = (record: AnyRecord, reference: Reference) => [
 const byTitle = (title: string, term: string): Pick<Selection<AnyRecord>, 'search'> =>
 	term === '' ? {} : { search: { term, fields: [title], refers: {} } };
 
-const openRows = ({ shape }: Listed) =>
+export const openRows = ({ shape }: Listed) =>
 	openTable(shape) as unknown as Effect.Effect<Rows, never, RecordStore>;
 
 export const writerOf = (listed: Listed) =>

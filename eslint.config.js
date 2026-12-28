@@ -72,5 +72,6 @@ export default defineConfig(
 	},
 	guarded(['index', 'postgres'], RULES, SERVER),
 	guarded(['references'], TABLES, SERVER),
+	guarded(['import-looks'], TABLES),
 	guarded(['live', '*-live', 'server'], TABLES, RULES)
 );

@@ -47,6 +47,7 @@ import {
 import { filteredBy, queriesOf, viewsOf } from './reads.ts';
 import { checkWhole } from './named.ts';
 import { RecordUnfit, unfitMistake } from './refusals.ts';
+import type { DeclaredImport, ImportOf, ImportParts } from './import.ts';
 import type { Runs, StartsOf } from './run.ts';
 import type { Searched } from './search.ts';
 import type { MappingOf } from './source.ts';
@@ -90,6 +91,14 @@ export type FiltersIn<O extends From, F extends string> = O extends Written
 export type SortsIn<O extends From, B extends string> = O extends Written
 	? B | ('archivedAt' & FieldOf<O['schema']>)
 	: B;
+type KeyField<S extends RecordSchema> = {
+	[F in FieldOf<S>]: [Exclude<S['Type'][F & keyof S['Type']], string | null>] extends [never]
+		? F
+		: [Exclude<S['Type'][F & keyof S['Type']], number | null>] extends [never]
+			? F
+			: never;
+}[FieldOf<S>];
+
 export interface Options<
 	O extends From,
 	R extends Right | RightPair,
@@ -102,7 +111,8 @@ export interface Options<
 	D extends FieldOf<O['schema']>,
 	Ls extends readonly ListOn[],
 	Name extends string,
-	M extends OnMany
+	M extends OnMany,
+	I extends Right
 > {
 	readonly from: O;
 	readonly right: R;
@@ -127,9 +137,17 @@ export interface Options<
 	readonly onMany?: O extends Written
 		? ReadonlyArray<Exclude<M, Lacks<O, 'Restore'> | Lacks<O, 'Delete'>>>
 		: never;
+	readonly imports?: O extends Written
+		? I | { readonly right: I; readonly by?: KeyField<O['schema']> }
+		: never;
 	readonly lenses?: ReadonlyArray<LensOver<O['schema']>>;
 	readonly version?: number;
 }
+
+const NOTHING = { imports: undefined };
+
+const importIn = (imports: Right | DeclaredImport | undefined): DeclaredImport | undefined =>
+	imports === undefined || 'right' in imports ? imports : { right: imports };
 
 const shownFields = ({ fields }: RecordSchema) => {
 	const own = Object.keys(fields).filter(
@@ -185,7 +203,12 @@ type KeyOf<Provided> = Provided extends { readonly key: infer Key extends string
 export const resourceWith =
 	<Session extends Right, Asker extends Actor, Id>(
 		setup: Setup<Session, Asker>,
-		{ startOf }: Pick<Runs, 'startOf'>
+		{
+			startOf,
+			importOf,
+			PilasterRun
+		}: Pick<Runs, 'startOf'> &
+			Pick<ImportParts, 'importOf'> & { readonly PilasterRun: Domain.Aggregate.Any }
 	) =>
 	<
 		const Name extends string,
@@ -199,10 +222,11 @@ export const resourceWith =
 		L extends FieldOf<O['schema']> = FieldOf<O['schema']>,
 		D extends FieldOf<O['schema']> = FieldOf<O['schema']>,
 		const Ls extends readonly ListOn[] = readonly [],
-		const M extends OnMany = never
+		const M extends OnMany = never,
+		I extends Right = never
 	>(
 		resourceName: Name,
-		options: Options<O, R, F, B, C, U, A, L, D, Ls, Name, M> & {
+		options: Options<O, R, F, B, C, U, A, L, D, Ls, Name, M, I> & {
 			readonly update?: RunsAlone<U, Id>;
 			readonly actions?: { readonly [I in keyof A]: RunsAlone<A[I], Id> };
 		}
@@ -257,6 +281,8 @@ export const resourceWith =
 		>;
 		const shown = made ? shownFields(schema) : undefined;
 
+		const declared = importIn(options.imports as Right | DeclaredImport | undefined);
+
 		const views = viewsOf<NameIn<O>, Session, R>(name, setup.session, rights, {
 			...origin,
 			version
@@ -274,7 +300,8 @@ export const resourceWith =
 				schema,
 				search,
 				filters: [...new Set([...filters, ...lenses.flatMap((lens) => lens.filters)])],
-				sorts: [...new Set([...sorts, ...lenses.flatMap(({ sort }) => sort?.by ?? [])])]
+				sorts: [...new Set([...sorts, ...lenses.flatMap(({ sort }) => sort?.by ?? [])])],
+				...(declared?.by !== undefined && { by: declared.by })
 			},
 			rows: views.Rows as unknown as Domain.Projection.Any,
 			waits: [views.Rows, ...(erasure ? [erasure.Deletions] : [])] as never
@@ -356,16 +383,32 @@ export const resourceWith =
 		const many = all
 			.filter((action) => action.many)
 			.map((action) => startOf({ listed, log: views.Log as never }, action, filteredBy(listed)));
+		if (declared && !made)
+			refuse(
+				`${resourceName} imports records that Records.Aggregate does not write. Make its aggregate with Records.Aggregate, or leave imports out`
+			);
+		const { imports, ...importing } =
+			declared && made ? importOf({ listed, log: views.Log as never }, declared, made) : NOTHING;
 
 		return Object.assign(resource, {
 			from,
 			many,
-			starts: many.map(({ start }) => start) as unknown as StartsOf<
-				Session,
-				Extract<RightsOf<R>, RightPair>,
-				Filtered<Shown>['filters'],
-				readonly [...(U extends AnyAction ? readonly [U] : readonly []), ...ActionsIn<O, A, M>]
-			>,
+			imports,
+			importing: 'start' in importing ? [importing] : [],
+			starts: [
+				...many.map(({ start }) => start),
+				...('start' in importing ? [importing.start] : [])
+			] as unknown as readonly [
+				...StartsOf<
+					Session,
+					Extract<RightsOf<R>, RightPair>,
+					Filtered<Shown>['filters'],
+					readonly [...(U extends AnyAction ? readonly [U] : readonly []), ...ActionsIn<O, A, M>]
+				>,
+				...([I] extends [never]
+					? readonly []
+					: readonly [ImportOf<Session, Extract<RightsOf<R>, RightPair>, I, NameIn<O>>])
+			],
 			mapping,
 			searched: { listed, log: views.Log as never } satisfies Searched as Searched,
 			views: [views.Log, views.Changes] as const,
@@ -392,7 +435,7 @@ export const resourceWith =
 					({ erasureLive, liveOf }) => {
 						const live = liveOf<NameIn<O>>(setup as never, listed, { ...views, reads });
 						return (erasure
-							? Layer.merge(live, erasureLive(listed, erasure as never))
+							? Layer.merge(live, erasureLive(listed, erasure as never, PilasterRun as never))
 							: live) as unknown as Layer.Layer<
 							Layer.Success<typeof live> | ErasureKeys<O>,
 							Layer.Error<typeof live>,

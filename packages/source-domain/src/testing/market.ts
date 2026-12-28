@@ -259,7 +259,8 @@ const NAMES = [
 	'sagaName',
 	'rewriteName',
 	'queryName',
-	'compactionName'
+	'compactionName',
+	'decisionName'
 ] as const;
 const nameOf = (member: object) =>
 	NAMES.map((key) => (member as Readonly<Record<string, unknown>>)[key]).find(Boolean);
