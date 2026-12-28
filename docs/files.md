@@ -91,7 +91,7 @@ export const attachManual = Effect.fn('attachManual')(function* (
 - A file in a part has the field `pictures.file`.
 - Only the person who announced the file gets its address, for 2 minutes. An upload that failed needs a new key.
 - The save takes a key that somebody announced for this record and this field, with the same type and size. Every other key is refused with `FileRefused`.
-- Each person who has the key and may change the record can save the file first, so an agent with an account of its own can upload for a person. The key is random, and no answer tells it to anybody else.
+- Each person who has the key and may change the record can save the file first, so an agent with an account of its own can upload for a person. The key is random, and until that save no answer tells it to anybody else.
 - The save believes that the file arrived, so look at the answer of the storage first.
 - The server believes the type that somebody announces, and checks neither the bytes nor the ending of the name. A field for PDFs can hand out `Invoice.exe`.
 - With `layerFolder`, the address is a path of your server, such as `/api/files?Signature=…`. A script puts the origin in front of it.
