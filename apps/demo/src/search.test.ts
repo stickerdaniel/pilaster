@@ -419,7 +419,7 @@ describe('pages and actions', () => {
 					expect(inGroup(session, 'On this room').length).toBeGreaterThan(0);
 					yield* session.type(field, 'close room');
 					expect(options(session)).toEqual(
-						rings ? [] : [expect.stringMatching(/^Close room .*Opens the form here$/)]
+						rings ? [] : [`Close ${room?.name} Opens the form here`]
 					);
 				}
 			})
