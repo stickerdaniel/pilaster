@@ -150,6 +150,7 @@ for (const [width, shape] of [
 		const parts = dialog.locator('label, input, textarea');
 		await expect(parts.first()).toBeVisible();
 		await expect(line(page, 'editing')).toHaveCount(0);
+		await expect(dialog.and(page.locator('[data-starting-style]'))).toHaveCount(0);
 		await dialog.evaluate((node) =>
 			Promise.all(node.getAnimations({ subtree: true }).map(({ finished }) => finished))
 		);
