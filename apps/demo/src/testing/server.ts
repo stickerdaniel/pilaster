@@ -10,6 +10,7 @@ import * as HttpEffect from 'effect/http/HttpEffect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as References from 'effect/References';
+import * as SchemaIssue from 'effect/SchemaIssue';
 import * as Tracer from 'effect/Tracer';
 import type { RecordStore } from '#repo/source-domain';
 import { actAs } from '../acting.ts';
@@ -121,8 +122,17 @@ const observeReads = () => {
 	};
 };
 
+const readable = (defect: unknown) =>
+	defect instanceof Error && SchemaIssue.isIssue(defect.cause)
+		? Object.assign(defect, {
+				message: SchemaIssue.makeFormatterDefault()(defect.cause),
+				cause: undefined
+			})
+		: defect;
+
 export const startDemo = Effect.fn(function* (set: FixtureSet, store?: Layer.Layer<RecordStore>) {
 	const services = yield* Layer.build(layerDemo(set, store)).pipe(
+		Effect.catchDefect((defect) => Effect.die(readable(defect))),
 		Effect.provideService(References.MinimumLogLevel, 'Warn')
 	);
 	const { fetch } = yield* Effect.provide(DemoApi, services);
