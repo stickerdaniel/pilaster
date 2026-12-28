@@ -288,6 +288,28 @@ test('each card and each part leads to a list with as many records as it counts'
 		})
 	));
 
+test('a card that counts a span, a text or no value leads to a list with as many records', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const metrics = [
+				Admin.Metric('Dear', { of: Repairs, filters: { cost: [{ from: 60, to: 100 }] } }),
+				Admin.Metric('Free', { of: Repairs, filters: { cost: [null] } }),
+				Admin.Metric('Door', { of: Repairs, filters: { description: [{ contains: 'The Door' }] } }),
+				Admin.Metric('Soon', { of: Repairs, filters: { due: [{ to: '2027-01-15' }] } })
+			];
+			const views = panelWith(boardOf('Money', metrics));
+			const session = yield* opens(url, { views });
+			for (const metric of metrics) {
+				const count = Number.parseInt(cardOf(session, metric) ?? '', 10);
+				expect(count, metric.title).toBeGreaterThan(0);
+				const list = yield* opens(url, { views, url: hrefOf(session, link(metric.title)) });
+				yield* list.expect(Locator.text(`${count} repairs`)).toExist();
+				yield* list.expect(HtmlLocator.role('button', { name: /^Remove the filter/ })).toExist();
+			}
+		})
+	));
+
 test('a booking of another person changes the numbers within seconds', () =>
 	run(
 		Effect.gen(function* () {

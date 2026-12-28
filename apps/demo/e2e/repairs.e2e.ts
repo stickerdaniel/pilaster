@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import { firstFocus, open, set, tabTo, test, write } from './demo.ts';
 
@@ -163,3 +163,28 @@ test('the keyboard alone fills a list, and Escape closes the list before the dia
 	await page.keyboard.press('Escape');
 	await expect(form(page)).toHaveCount(0);
 });
+
+for (const width of [1440, 390])
+	test(`a span and a text from the address survive a reload, and the keyboard removes them at ${width} px`, async ({
+		page,
+		full
+	}) => {
+		await page.setViewportSize({ width, height: 844 });
+		const text = 'the technician needs the room for two hours';
+		const path = `/repairs?cost=20..100&description=${text.replaceAll(' ', '+')}`;
+		await open(page, full, { path });
+		const [cost, description] = ['Cost in coins 20 to 100', `Description contains ${text}`].map(
+			(name) => page.getByRole('button', { name: `Remove the filter ${name}` })
+		) as [Locator, Locator];
+		await expect(description).toBeVisible();
+		await page.reload();
+		await expect(cost).toHaveText('Cost in coins 20 to 100');
+		const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+		expect(wide).toBe(0);
+		await cost.press('Enter');
+		await expect(page).toHaveURL(new RegExp(`/repairs\\?description=[^&]+$`));
+		await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+		await description.press('Enter');
+		await expect(page).toHaveURL(/\/repairs$/);
+		await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+	});
