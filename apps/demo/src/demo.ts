@@ -234,8 +234,12 @@ export const seed = (set: FixtureSet) =>
 			booked,
 			Effect.fnUntraced(function* (receipt) {
 				yield* BookingIndex.caughtUp(receipt);
-				yield* Effect.forEach(receipt.events, ({ booking }, index) =>
-					details.get(booking.id, { atLeast: { stream: receipt.stream, version: index + 1 } })
+				const placed = receipt.events.map(({ booking }, index) => ({
+					id: booking.id,
+					version: index + 1
+				}));
+				yield* Effect.forEach(placed.toReversed(), ({ id, version }) =>
+					details.get(id, { atLeast: { stream: receipt.stream, version } })
 				);
 			}),
 			{ concurrency: 'unbounded' }
