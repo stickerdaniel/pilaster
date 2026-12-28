@@ -19,6 +19,7 @@ A resource is one kind of record in the admin, such as the products of the shop.
 | `search`           | the fields that the search reads                                                             | the list has no search                      |
 | `inSearch`         | `false` keeps the records out of the [search over all resources](#search-over-all-resources) | they are in it                              |
 | `filters`          | the fields with a [filter](#filter-a-list), of any kind but a list and parts                 | the list has the links for archived records |
+| `filterGroups`     | filters by yes or no that [stand together](#filter-a-list)                                   | each filter stands alone                    |
 | `sorts`            | the columns that sort the list, the first one at the start                                   | the list has the order of the `id`          |
 | `list`             | the columns a list starts with                                                               | every field but the `id`                    |
 | `editInList`       | the columns that a person [changes in the list](#change-a-value-in-the-list)                 | the form alone changes a record             |
@@ -262,6 +263,36 @@ An empty value asks for the records without a value. It works for a field that c
 Up to three `filters` stand above the list. From four on, one button "Filter" offers them all, and the key `F` presses it outside of a field. Each filter that is set stands beside it with its words, such as "Pieces: 10 to 50". A press on the words changes the filter, and the `×` removes it. Back in the browser takes back one filter at a time.
 
 A relation in `filters` needs the query `choices`, which `Records.Resource` brings. Without an entry in `filters`, the menu of a row still has "Only Desk lamp", which limits the list to this product. An `id` that the person cannot see finds nothing.
+
+`filterGroups` puts several filters by yes or no behind one word:
+
+```ts parcels.ts
+import * as Schema from 'effect/Schema';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const Parcel = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	fragile: Schema.Boolean,
+	oversized: Schema.Boolean
+});
+
+export class ParcelRecord extends Records.Aggregate('Parcel', {
+	schema: Parcel,
+	right: SignedIn
+}) {}
+
+export class Parcels extends Records.Resource('Parcels', {
+	from: ParcelRecord,
+	right: SignedIn,
+	title: 'name',
+	filters: ['fragile', 'oversized'],
+	filterGroups: { Delivery: ['fragile', 'oversized'] }
+}) {}
+```
+
+A person opens "Delivery" and picks "Any", "Yes" or "No" for each field. The filter then says "Delivery: Fragile, not oversized". The address and the queries stay as they are without the group, such as `/parcels?fragile=true&oversized=false`. A field that is hidden from a person is absent from the group.
 
 A query of your own takes the same lists. `Admin.filterOf` is the input for one filter, and `oneOf` turns the lists into the selection for the table. This is `order-count.ts`:
 
