@@ -370,7 +370,7 @@ const groupIn = (holding: Holding): Schema.Struct.Fields | undefined => {
 const askedOf = ({ command, given }: Pick<AnyAction, 'command' | 'given'>) =>
 	Object.entries(command.fields).filter(([name]) => name !== '_tag' && !(name in given));
 
-const askedFields = memoize((action: AnyAction) =>
+export const askedFields = memoize((action: AnyAction) =>
 	askedOf(action).flatMap(([id, schema]) => Object.entries(groupIn(schema) ?? { [id]: schema }))
 );
 

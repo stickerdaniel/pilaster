@@ -210,15 +210,14 @@ const answered = (
 		const row = applySaved(kit.resource, cell.row, [change]) ?? cell.row;
 		const { move } = cell;
 		const said = move ? '' : `${titleOf(kit, cell)} saved.`;
-		const step = settle(kitOf, $, { ...Queue.saved(model, cell, row), said })
+		const back = undoOf(cell, row) ?? null;
+		const next = { ...Queue.saved(model, cell, row), said, ...(move && { back }) };
+		const step = settle(kitOf, $, next)
 			.run(Fade.make().pipe(Command.as(CellsMessage.Faded({ turn }))))
 			.emit(CellsEvents.Saved({ change }));
 		if (!move) return step;
-		const undo = undoOf(cell, row);
-		return undo
-			? step
-					.send(ToastProvider, undoToast(String(MOVED), move.says))
-					.emit(CellsEvents.Moved({ undo }))
+		return back
+			? step.send(ToastProvider, undoToast(String(MOVED), move.says)).emit(CellsEvents.Moved())
 			: step.send(ToastProvider, successToast(String(MOVED), move.says));
 	}
 	return refuse(kitOf, $, cell, { ...toldBy(kit, props.person, cell, answer), at });
@@ -226,11 +225,14 @@ const answered = (
 
 export const save = (kitOf: KitOf, $: Step, message: CellsMessage) =>
 	CellsMessage.match(message, {
-		Typed: ({ cell }) => {
-			const step = settle(kitOf, $, Queue.typed($.model, cell));
-			return cell.move?.undone === null
-				? step.send(ToastProvider, { _tag: 'RequestedClose', id: String(MOVED) })
-				: step;
+		Typed: ({ cell }) => settle(kitOf, $, Queue.typed($.model, cell)),
+		Undone: () => {
+			const { back } = $.model;
+			if (!back) return $.set($.model);
+			return settle(kitOf, $, Queue.typed({ ...$.model, back: null }, back)).send(ToastProvider, {
+				_tag: 'RequestedClose',
+				id: String(MOVED)
+			});
 		},
 		Dropped: ({ turn }) => $.set(Queue.without($.model, turn)),
 		Resent: ({ turn }) => settle(kitOf, $, Queue.resent($.model, turn)),

@@ -44,13 +44,13 @@ export const Told = Schema.Struct({
 });
 export type Told = typeof Told.Type;
 
-const Move = Schema.Struct({
-	values: Schema.Record(Schema.String, Schema.Unknown),
-	labels: Schema.Record(Schema.String, Schema.String),
-	says: Schema.String,
-	undone: Schema.NullOr(Schema.String)
-});
-export type Move = typeof Move.Type;
+export interface Move {
+	readonly values: Readonly<Record<string, unknown>>;
+	readonly labels: Readonly<Record<string, string>>;
+	readonly says: string;
+	readonly undone: string | null;
+}
+const Move = Schema.Unknown as unknown as Schema.Codec<Move, unknown>;
 
 export const TypedCell = Schema.Struct({
 	...typed,
@@ -72,20 +72,21 @@ export const Cells = Schema.Struct({
 	all: Schema.Array(Cell),
 	turns: Schema.Int,
 	said: Schema.String,
-	wanted: Schema.NullOr(Cell)
+	wanted: Schema.NullOr(Cell),
+	back: Schema.NullOr(TypedCell)
 });
 export type Cells = typeof Cells.Type;
 
 export const CellsProps = Schema.Struct({
 	person: Schema.String,
 	path: Schema.String,
-	undone: Schema.NullOr(TypedCell)
+	undone: Schema.Int
 });
 export type CellsProps = typeof CellsProps.Type;
 
 export const MOVED = -1;
 
-export const NO_CELLS: Cells = { all: [], turns: 0, said: '', wanted: null };
+export const NO_CELLS: Cells = { all: [], turns: 0, said: '', wanted: null, back: null };
 
 export type Answer = Kit['queries']['Answer']['Type'];
 const Answer = Schema.Unknown as unknown as Schema.Codec<Answer, unknown>;
@@ -94,6 +95,7 @@ export const CellsMessage = UiSchema.TaggedEnum({
 	Typed: { cell: TypedCell },
 	Dropped: { turn: Schema.Int },
 	Resent: { turn: Schema.Int },
+	Undone: {},
 	Wanted: { cell: Schema.NullOr(Cell) },
 	Answered: { turn: Schema.Int, answer: Answer, at: Schema.Number },
 	Faded: { turn: Schema.Int }
@@ -103,7 +105,7 @@ export type CellsAsked = Extract<CellsMessage, { readonly _tag: (typeof RECEIVES
 
 export const CellsEvents = UiSchema.TaggedEnum({
 	Saved: { change: SavedChange },
-	Moved: { undo: TypedCell }
+	Moved: {}
 });
 export type CellsEvents = typeof CellsEvents.Type;
 

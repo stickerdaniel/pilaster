@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { inputOutlinesOf } from './action.ts';
+import { askedFields } from './action.ts';
 import type { ListOf } from './address.ts';
 import { acceptsNull } from './ast.ts';
 import { refuse, refuseUnknown, type Mistake } from './declare.ts';
@@ -102,13 +102,12 @@ const isPresent = (field: Schema.Constraint) =>
 
 export const checkCalendar = ({
 	resourceName,
-	schema,
+	schema: { fields },
 	filterAs,
 	update,
 	calendar
 }: Pick<AnyResource, 'resourceName' | 'schema' | 'filterAs' | 'update' | 'calendar'>) => {
 	if (!calendar) return;
-	const { fields } = schema;
 	const { start, end, beside, name, outlined, where, asks } = calendar;
 	const whose = `The calendar of ${resourceName}`;
 	if (start === end)
@@ -157,10 +156,10 @@ export const checkCalendar = ({
 			`${whose} asks for the values of ${own}, and filterAs gives this filter values of its own. Take ${own} out of filterAs`
 		);
 	if (!update) return;
-	const inputs = inputOutlinesOf(update, schema).map(({ id }) => id);
-	const fixed = [start, end, beside].find((field) => field && !inputs.includes(field));
+	const asked = new Map(askedFields(update));
+	const fixed = [start, end, beside].find((field) => field && !asked.has(field));
 	if (fixed)
 		refuse(
-			`${whose} moves a record by its ${fixed}, and its update action ${update.actionName} does not ask for it. Let the update action ask for it`
+			`${whose} moves a record by its ${fixed}, so its update action ${update.actionName} needs to ask for it`
 		);
 };

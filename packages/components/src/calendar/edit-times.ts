@@ -1,5 +1,4 @@
 import * as Effect from 'effect/Effect';
-import * as FiberHandle from 'effect/FiberHandle';
 import * as Queue from 'effect/Queue';
 import * as Stream from 'effect/Stream';
 import { Mount } from 'effect/ui';
@@ -50,7 +49,15 @@ const dress = dressIn(`@layer components {
 export const EditTimes = Mount.makeStream('EditTimes', {}, (grid: HTMLElement) =>
 	Stream.callback<Dragged>((queue) =>
 		Effect.gen(function* () {
-			const run = yield* FiberHandle.makeRuntime<never>();
+			const holds = yield* Queue.unbounded<Effect.Effect<void>>();
+			const hold = (next: Effect.Effect<void>) => {
+				Queue.offerUnsafe(holds, next);
+			};
+			yield* Stream.fromQueue(holds).pipe(
+				Stream.switchMap(Stream.fromEffect),
+				Stream.runDrain,
+				Effect.forkScoped
+			);
 			yield* Effect.acquireRelease(
 				Effect.sync(() => {
 					const region = grid.closest<HTMLElement>('[role=region]') ?? grid;
@@ -58,7 +65,7 @@ export const EditTimes = Mount.makeStream('EditTimes', {}, (grid: HTMLElement) =
 					const listening = new AbortController();
 					const offer = (dragged: Dragged) => Queue.offerUnsafe(queue, dragged);
 					const stops = [
-						dragIn(region, listening.signal, offer, run),
+						dragIn(region, listening.signal, offer, hold),
 						liftIn(region, listening.signal, offer)
 					];
 					return () => {
