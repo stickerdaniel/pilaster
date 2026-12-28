@@ -11,26 +11,26 @@ A resource is one kind of record in the admin, such as the products of the shop.
 
 `from`, `right` and `title` are required.
 
-| Option             | What it sets                                                               | Without it                                   |
-| ------------------ | -------------------------------------------------------------------------- | -------------------------------------------- |
-| `from`             | the aggregate with the schema                                              |                                              |
-| `right`            | the right to read the list and the page                                    |                                              |
-| `title`            | the field that names a record in links, headings and choices               |                                              |
-| `search`           | the fields that the search reads                                           | the list has no search                       |
-| `filters`          | the fields with a [filter](#filter-a-list): a choice, yes or no, or a time | the list has the filter for archived records |
-| `sorts`            | the columns that sort the list, the first one at the start                 | the list has the order of the `id`           |
-| `list`             | the columns of the list                                                    | every field but the `id`                     |
-| `detail`           | the rows of the page                                                       | every field, and the `id` at the end         |
-| `sections`         | groups of fields on the page and in the form                               | one group                                    |
-| `widths`           | the width of a column in pixels                                            | the width of its field type                  |
-| `noun`             | the words for one record and for many                                      | made from the name of the resource           |
-| `group`            | a heading in the menu above the resource                                   | no heading                                   |
-| `inMenu`           | `false` takes the list out of the menu                                     | in the menu                                  |
-| `links`            | links on the page, in the menu of a row and above the list                 | none                                         |
-| `lists`            | the lists of other resources on the page                                   | none                                         |
-| `create`, `update` | an [action](actions.md) of your own in place of the form                   | the forms made from the schema               |
-| `actions`          | [actions](actions.md) of your own                                          | archive alone                                |
-| `version`          | a number to raise after a [change of the schema](storage.md)               | 0                                            |
+| Option             | What it sets                                                       | Without it                                   |
+| ------------------ | ------------------------------------------------------------------ | -------------------------------------------- |
+| `from`             | the aggregate with the schema                                      |                                              |
+| `right`            | the right to read the list and the page                            |                                              |
+| `title`            | the field that names a record in links, headings and choices       |                                              |
+| `search`           | the fields that the search reads                                   | the list has no search                       |
+| `filters`          | the fields with a [filter](#filter-a-list), of any kind but a list | the list has the filter for archived records |
+| `sorts`            | the columns that sort the list, the first one at the start         | the list has the order of the `id`           |
+| `list`             | the columns of the list                                            | every field but the `id`                     |
+| `detail`           | the rows of the page                                               | every field, and the `id` at the end         |
+| `sections`         | groups of fields on the page and in the form                       | one group                                    |
+| `widths`           | the width of a column in pixels                                    | the width of its field type                  |
+| `noun`             | the words for one record and for many                              | made from the name of the resource           |
+| `group`            | a heading in the menu above the resource                           | no heading                                   |
+| `inMenu`           | `false` takes the list out of the menu                             | in the menu                                  |
+| `links`            | links on the page, in the menu of a row and above the list         | none                                         |
+| `lists`            | the lists of other resources on the page                           | none                                         |
+| `create`, `update` | an [action](actions.md) of your own in place of the form           | the forms made from the schema               |
+| `actions`          | [actions](actions.md) of your own                                  | archive alone                                |
+| `version`          | a number to raise after a [change of the schema](storage.md)       | 0                                            |
 
 Each record also has `archived`, yes or no, and `revision`, a number that grows with each change.
 
@@ -61,7 +61,7 @@ export class Orders extends Records.Resource('Orders', {
 	from: OrderRecord,
 	right: SignedIn,
 	title: 'productId',
-	filters: ['paid'],
+	filters: ['paid', 'pieces'],
 	sorts: ['pieces']
 }) {}
 ```
@@ -104,19 +104,38 @@ export class ShopAdmin extends Admin.Panel('ShopAdmin', {
 
 A filter holds a list of values. A record is in the list when it has one of them, and two filters narrow each other. The address of a list repeats the name of the field for each value:
 
-| Address                              | The list has                                     |
-| ------------------------------------ | ------------------------------------------------ |
-| `/orders?paid=false`                 | the orders to pay                                |
-| `/products?state=draft&state=onSale` | the products that are a draft or on sale         |
-| `/orders?productId=p1&productId=p2`  | the orders of two products                       |
-| `/orders?productId=p1&productId=`    | the orders of one product, and those without one |
-| `/orders?at=last+7+days`             | the orders of the last seven days                |
+| Address                              | The list has                                      |
+| ------------------------------------ | ------------------------------------------------- |
+| `/orders?paid=false`                 | the orders to pay                                 |
+| `/products?state=draft&state=onSale` | the products that are a draft or on sale          |
+| `/orders?productId=p1&productId=p2`  | the orders of two products                        |
+| `/orders?productId=p1&productId=`    | the orders of one product, and those without one  |
+| `/orders?pieces=10..50`              | the orders of 10 to 50 pieces, both ends included |
+| `/orders?pieces=10..`                | the orders of 10 pieces or more                   |
+| `/orders?at=last+7+days`             | the orders of the last seven days                 |
+| `/orders?at=2026-12-01..2026-12-24`  | the orders of 1 to 24 December                    |
+| `/products?note=50+%25+off`          | the products whose note contains "50 % off"       |
+| `/products?note=`                    | the products without a note                       |
 
-An empty value asks for the records without a value. It works for a field that can be `null`. When a value does not fit the field, the list opens without this filter.
+The schema of the field decides what its filter takes:
+
+| Field                           | In the address                                            | In your code                                                                 |
+| ------------------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| a number                        | `10..50`, `10..` or `..50`                                | `{ from: 10, to: 50 }`, or one of the two                                    |
+| a day                           | `2026-12-01..2026-12-24`                                  | `{ from: '2026-12-01', to: '2026-12-24' }`                                   |
+| a time                          | a span of days, or `last 7 days`, `upcoming` and the like | the same span or word in a metric, `{ from, to }` in milliseconds in a query |
+| a text                          | `50 % off`                                                | `{ contains: '50 % off' }`                                                   |
+| a choice, yes or no, a relation | the value                                                 | the value                                                                    |
+
+A text is found as the search finds it, in upper and lower case. The days of a time begin and end in the zone of the person who reads the list.
+
+An empty value asks for the records without a value. It works for a field that can be `null`, and for a text that can be empty. When a value does not fit the field, the list opens without this filter.
+
+The list shows a span or a text as a button with its words, such as "Pieces 10 to 50". A press on it removes the filter.
 
 A relation needs no entry in `filters`. The menu of a row has "Only Desk lamp", which limits the list to this product. The list then names the product, and a press on its name removes the limit. An `id` that the person cannot see finds nothing.
 
-A query of your own takes the same lists. `Admin.filterOf` is the input for one filter, and `oneOf` turns the lists into the condition for the table. This is `order-count.ts`:
+A query of your own takes the same lists. `Admin.filterOf` is the input for one filter, and `oneOf` turns the lists into the selection for the table. This is `order-count.ts`:
 
 ```ts order-count.ts
 import * as Domain from '@alchemy.run/domain';
@@ -125,10 +144,11 @@ import * as Admin from 'pilaster';
 import { oneOf, type Table } from 'pilaster/domain';
 import { OrderRecord } from './orders.ts';
 
-const { productId, paid } = OrderRecord.schema.fields;
+const { productId, paid, pieces } = OrderRecord.schema.fields;
 const filters = Schema.Struct({
 	productId: Admin.filterOf(productId),
-	paid: Admin.filterOf(paid)
+	paid: Admin.filterOf(paid),
+	pieces: Admin.filterOf(pieces)
 });
 
 export class OrderCount extends Domain.Query('OrderCount', {
@@ -137,10 +157,10 @@ export class OrderCount extends Domain.Query('OrderCount', {
 }) {}
 
 export const count = (orders: Table<typeof OrderRecord.schema.Type>, asked: typeof filters.Type) =>
-	orders.count({ where: oneOf(asked) });
+	orders.count(oneOf(asked));
 ```
 
-`count` with `{ productId: ['p1', 'p2'], paid: [false] }` counts the unpaid orders of both products.
+`count` with `{ productId: ['p1', 'p2'], pieces: [{ from: 10 }] }` counts the orders of both products with 10 pieces or more. With the time of now as its second argument, `oneOf(asked, now)` also reads words such as `last 7 days`.
 
 ## Group the fields
 
