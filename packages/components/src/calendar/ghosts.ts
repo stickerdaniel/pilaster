@@ -8,7 +8,9 @@ export const ENTRY = '[data-slot=calendar-entry]';
 const SHORT = 36;
 
 export type Dragged =
-	({ readonly _tag: 'Moved' } & Moved) | ({ readonly _tag: 'Drew' } & Omit<Moved, 'id'>);
+	| ({ readonly _tag: 'Lifted' } & Pick<Moved, 'id'>)
+	| ({ readonly _tag: 'Moved' } & Moved)
+	| ({ readonly _tag: 'Drew' } & Omit<Moved, 'id'>);
 
 export interface Column {
 	readonly key: string;
@@ -48,6 +50,10 @@ export const isSame = (one: Going, other: Going) =>
 export const mayTake = ({ dataset }: HTMLElement, { name, node }: Column) =>
 	name === undefined || (dataset['moves'] === 'anywhere' && node.dataset['closed'] === undefined);
 
+const idOf = ({ dataset: { entry = '' } }: HTMLElement) => entry;
+
+export const liftedAs = (source: HTMLElement): Dragged => ({ _tag: 'Lifted', id: idOf(source) });
+
 export const movedAs = (
 	source: HTMLElement,
 	before: Going,
@@ -55,7 +61,7 @@ export const movedAs = (
 ): Dragged | undefined =>
 	isSame(before, { time, column })
 		? undefined
-		: { _tag: 'Moved', id: source.dataset['entry'] ?? '', ...time, column };
+		: { _tag: 'Moved', id: idOf(source), ...time, column };
 
 const partOf = (className: string, text: string) => {
 	const part = document.createElement('span');

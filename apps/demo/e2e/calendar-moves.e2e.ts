@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import { atNow, block, bookedSet, CALENDAR, drawnRooms, drawnWeek, hourOn } from './calendar.ts';
-import { open, test, type Demo } from './demo.ts';
+import { holdBack, open, returnToTab, test, type Demo } from './demo.ts';
 import { fingerOn } from './finger.ts';
 
 test.use({ timezoneId: 'Europe/Berlin', viewport: { width: 1440, height: 900 } });
@@ -236,6 +236,192 @@ test('a booking that somebody changed meanwhile goes back and says so', async ({
 	expect(await startOf(demo, 'Client visit')).toBe(hourOn(0, 13));
 });
 
+const visitIn = (demo: Demo) =>
+	Effect.runPromise(demo.client.BookingRecord({ bookingId: planned('Client visit').id }));
+const changeVisit = (demo: Demo, changes: object, revision = 1) => {
+	const { id: bookingId, roomId } = planned('Client visit');
+	return Effect.runPromise(demo.client.ChangeBooking({ bookingId, roomId, revision, changes }));
+};
+const EVENING = { start: hourOn(0, 18), end: hourOn(0, 19) };
+const press = async (page: Page, ...keys: readonly string[]) => {
+	for (const key of keys) await page.keyboard.press(key);
+};
+const readAgain = async (page: Page) => {
+	const read = page.waitForResponse((answer) =>
+		Boolean(answer.request().postData()?.includes('"tag":"BookingPage"'))
+	);
+	await returnToTab(page);
+	await read;
+};
+
+test('a second move that waits behind a refused one goes back with it', async ({
+	page,
+	start: serve
+}) => {
+	const demo = await serve(drawnWeek);
+	await start(page, demo);
+	const visitOf = block(page, /^Client visit, Loft/);
+	await visitOf.focus();
+	await changeVisit(demo, EVENING);
+	const saves = await holdBack(page, 'ChangeBooking');
+	await press(page, 'Space', 'ArrowDown', 'Enter');
+	await expect.poll(() => saves.held.length).toBe(1);
+	await expect(visitOf).toHaveAccessibleName(/12:15 – 2:45pm$/);
+	await expect(visitOf).toBeFocused();
+	await press(page, 'Space', 'ArrowDown', 'Enter');
+	await expect(visitOf).toHaveAccessibleName(/12:30 – 3pm$/);
+	saves.release();
+	await expect(note(page).getByRole('alert')).toHaveText(/changed the time to .* 6:00\sPM/);
+	await expect(visitOf).toHaveAccessibleName(/6 – 7pm$/);
+	expect(await visitIn(demo)).toMatchObject(EVENING);
+});
+
+test('an Undo that waits behind a refused move brings nothing back', async ({
+	page,
+	start: serve
+}) => {
+	const demo = await serve(drawnWeek);
+	await start(page, demo);
+	const visitOf = block(page, /^Client visit, Loft/);
+	await visitOf.focus();
+	await press(page, 'Space', 'ArrowDown', 'Enter');
+	await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+	const { revision = 0 } = (await visitIn(demo)) ?? {};
+	await changeVisit(demo, EVENING, revision);
+	const saves = await holdBack(page, 'ChangeBooking');
+	await expect(visitOf).toBeFocused();
+	await press(page, 'Space', 'ArrowDown', 'Enter');
+	await expect.poll(() => saves.held.length).toBe(1);
+	await press(page, 'Control+z');
+	await expect(visitOf).toHaveAccessibleName(/12 – 2:30pm$/);
+	saves.release();
+	await expect(note(page).getByRole('alert')).toHaveText(/changed the time to .* 6:00\sPM/);
+	expect(await visitIn(demo)).toMatchObject(EVENING);
+});
+
+for (const way of ['pointer', 'keyboard'] as const)
+	test(`a block held with the ${way} while the week is read again leaves the change of somebody else`, async ({
+		page,
+		start: serve
+	}) => {
+		const demo = await serve(drawnWeek);
+		await start(page, demo);
+		const visitOf = block(page, /^Client visit, Loft/);
+		const drag = way === 'pointer' ? await grab(page, visitOf) : undefined;
+		if (drag) await drag.by(0, HOUR);
+		else {
+			await visitOf.focus();
+			await press(page, 'Space', 'ArrowDown');
+		}
+		await expect(ghost(page)).toBeVisible();
+		await changeVisit(demo, EVENING);
+		await returnToTab(page);
+		await expect(visitOf).toHaveAccessibleName(/6 – 7pm$/);
+		if (drag) await drag.drop();
+		else await press(page, 'Enter');
+		await expect(note(page).getByRole('alert')).toHaveText(/changed the time to .* 6:00\sPM/);
+		await expect(visitOf).toHaveAccessibleName(/6 – 7pm$/);
+		expect(await visitIn(demo)).toMatchObject(EVENING);
+	});
+
+test('a block dragged to another room leaves the room that somebody else chose meanwhile', async ({
+	page,
+	start: serve
+}) => {
+	const demo = await serve(drawnWeek);
+	await start(page, demo, '?view=day&day=2026-12-28');
+	const [from, to] = await Promise.all([boxOf(room(page, 'Loft')), boxOf(room(page, 'Studio'))]);
+	const drag = await grab(page, block(page, /^Client visit, /));
+	await drag.by(to.x - from.x, 0);
+	await changeVisit(demo, { roomId: '4' });
+	await returnToTab(page);
+	await expect(block(page, /^Client visit, Workshop/)).toBeVisible();
+	await drag.drop();
+	await expect(note(page).getByRole('alert')).toHaveText(/changed the room to Workshop/);
+	expect(await visitIn(demo)).toMatchObject({ roomId: '4', start: hourOn(0, 12) });
+});
+
+test('a drag goes through when the week is read again without a change', async ({
+	page,
+	start: serve
+}) => {
+	const demo = await serve(drawnWeek);
+	await start(page, demo);
+	const visitOf = block(page, /^Client visit, Loft/);
+	const drag = await grab(page, visitOf);
+	await drag.by(0, HOUR * 4);
+	await readAgain(page);
+	await drag.drop();
+	await expect(page.getByText('Moved to Mon, 4 – 6:30pm')).toBeVisible();
+	expect(await visitIn(demo)).toMatchObject({ start: hourOn(0, 16) });
+});
+
+test('a block lifted before the move before it is saved goes on from there', async ({
+	page,
+	start: serve
+}) => {
+	const demo = await serve(drawnWeek);
+	await start(page, demo);
+	const visitOf = block(page, /^Client visit, Loft/);
+	await visitOf.focus();
+	const saves = await holdBack(page, 'ChangeBooking');
+	await press(page, 'Space', 'ArrowDown', 'Enter');
+	await expect.poll(() => saves.held.length).toBe(1);
+	await expect(visitOf).toBeFocused();
+	await press(page, 'Space', 'ArrowDown');
+	saves.release();
+	await expect(page.getByText('Moved to Mon, 12:15 – 2:45pm')).toBeVisible();
+	await press(page, 'Enter');
+	await expect(page.getByText('Moved to Mon, 12:30 – 3pm')).toBeVisible();
+	expect(await visitIn(demo)).toMatchObject({ start: hourOn(0, 12.5), end: hourOn(0, 15) });
+});
+
+test('a block lifted over a move that is refused then leaves the change of somebody else', async ({
+	page,
+	start: serve
+}) => {
+	const demo = await serve(drawnWeek);
+	await start(page, demo);
+	const visitOf = block(page, /^Client visit, Loft/);
+	await visitOf.focus();
+	const saves = await holdBack(page, 'ChangeBooking');
+	await press(page, 'Space', 'ArrowDown', 'Enter');
+	await expect.poll(() => saves.held.length).toBe(1);
+	await changeVisit(demo, EVENING);
+	await readAgain(page);
+	await expect(visitOf).toHaveAccessibleName(/12:15 – 2:45pm$/);
+	await expect(visitOf).toBeFocused();
+	await press(page, 'Space', 'ArrowDown');
+	saves.release();
+	await expect(visitOf).toHaveAccessibleName(/6 – 7pm$/);
+	await expect(ghost(page)).toBeVisible();
+	await press(page, 'Enter');
+	await expect(ghost(page)).toHaveCount(0);
+	await expect.poll(() => saves.held.length).toBe(2);
+	await expect(note(page).getByRole('alert')).toHaveText(/changed the time to .* 6:00\sPM/);
+	expect(await visitIn(demo)).toMatchObject(EVENING);
+});
+
+test('a refused move counts as no unsaved value on another page', async ({
+	page,
+	start: serve
+}) => {
+	const demo = await serve(drawnWeek);
+	await start(page, demo);
+	await block(page, /^Client visit, Loft/).focus();
+	await changeVisit(demo, EVENING);
+	const saves = await holdBack(page, 'ChangeBooking');
+	await press(page, 'Space', 'ArrowDown', 'Enter');
+	await expect.poll(() => saves.held.length).toBe(1);
+	await page.getByRole('link', { name: 'Rooms', exact: true }).first().click();
+	await expect(page.getByRole('heading', { level: 1, name: 'Rooms' })).toBeVisible();
+	await expect(page.locator('[data-cell]').first()).toBeVisible();
+	saves.release();
+	await expect(page.getByText('Client visit was not moved')).toBeVisible();
+	await expect(page.getByText(/not saved/)).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Go to next', exact: true })).toHaveCount(0);
+});
+
 test('a lost connection puts the block back, and the next try moves it', async ({
 	page,
 	start: serve
@@ -257,6 +443,27 @@ test('a lost connection puts the block back, and the next try moves it', async (
 	await expect(visitOf).toHaveAccessibleName(/4 – 6:30pm$/);
 	await expect(note(page)).toHaveCount(0);
 	await expect.poll(() => startOf(demo, 'Client visit')).toBe(hourOn(0, 16));
+});
+
+test('a next try that comes after a change of somebody else is refused for good', async ({
+	page,
+	start: serve
+}) => {
+	const demo = await serve(drawnWeek);
+	await start(page, demo);
+	const visitOf = block(page, /^Client visit, Loft/);
+	await visitOf.focus();
+	await page.route('**/api/', (route) =>
+		route.request().postData()?.includes('"tag":"ChangeBooking"') ? route.abort() : route.continue()
+	);
+	await press(page, 'Space', 'ArrowDown', 'Enter');
+	await expect(note(page).getByRole('alert')).toHaveText(/^No answer from the server/);
+	await page.unroute('**/api/');
+	await changeVisit(demo, EVENING);
+	await note(page).getByRole('button', { name: 'Try again' }).click();
+	await expect(note(page).getByRole('alert')).toHaveText(/changed the time to .* 6:00\sPM/);
+	await expect(note(page).getByRole('button', { name: 'Try again' })).toHaveCount(0);
+	expect(await visitIn(demo)).toMatchObject(EVENING);
 });
 
 test('a move whose answer got lost shows as soon as the week is read again', async ({

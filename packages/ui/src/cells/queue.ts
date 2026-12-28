@@ -3,6 +3,8 @@ import { valuesOf, type AnyRow } from '../pages/kit.ts';
 import type { Attempt } from '../resource/resource-queries.ts';
 import type { Cell, Cells, Told, TypedCell } from './cells.ts';
 
+type Lifted = NonNullable<Cells['lifted']>;
+
 type Of = Pick<Cell, 'resource' | 'id'>;
 
 const recordOf = ({ resource, id }: Of) => `${resource} ${id}`;
@@ -13,9 +15,16 @@ const isSame = (one: TypedCell, other: TypedCell) =>
 const standsAs = (told: Told | null): Cell['stands'] =>
 	told === null ? 'waiting' : told.theirs ? 'taken' : 'refused';
 
+const isOpen = ({ stands }: Cell) => stands === 'waiting' || stands === 'sending';
+
+export const lifted = (cells: Cells, { row, ...lifted }: Lifted): Cells => {
+	const open = cells.all.findLast((cell) => cell.move && isOpen(cell) && isInRecord(cell, lifted));
+	return { ...cells, lifted: { ...lifted, row: open?.row ?? row } };
+};
+
 export const typed = (cells: Cells, cell: TypedCell): Cells => {
 	const before = cells.all.filter((each) => isSame(each, cell));
-	const open = before.findLast(({ stands }) => stands === 'waiting' || stands === 'sending');
+	const open = before.findLast(isOpen);
 	const turn = cells.turns + 1;
 	const next: Cell = {
 		...cell,
@@ -53,7 +62,22 @@ const instead = (cells: Cells, sent: Cell, next: readonly Cell[]): Cells => ({
 
 const holds = ({ record }: AnyRow, field: string) => valuesOf(record)[field];
 
-export const saved = (cells: Cells, sent: Cell, row: AnyRow): Cells => {
+const fieldsOf = ({ field, move }: TypedCell) => (move ? Object.keys(move.values) : [field]);
+
+export const saved = (
+	cells: Cells,
+	sent: Cell,
+	row: AnyRow,
+	isTold: (field: string) => boolean = () => true
+): Cells => {
+	const own = fieldsOf(sent);
+	const after = (before: AnyRow, fields: readonly string[]) =>
+		fields.every(
+			(id) => own.includes(id) || (isTold(id) && Equal.equals(holds(row, id), holds(before, id)))
+		)
+			? row
+			: before;
+	const { lifted } = cells;
 	const next = instead(
 		cells,
 		sent,
@@ -61,18 +85,23 @@ export const saved = (cells: Cells, sent: Cell, row: AnyRow): Cells => {
 	);
 	return {
 		...next,
-		all: next.all.map((cell) => {
-			if (cell.stands !== 'waiting' || !isInRecord(cell, sent)) return cell;
-			const isUntouched = Equal.equals(holds(row, cell.field), holds(cell.row, cell.field));
-			return isSame(cell, sent) || isUntouched ? { ...cell, row } : cell;
-		})
+		lifted:
+			lifted && isInRecord(lifted, sent)
+				? { ...lifted, row: after(lifted.row, lifted.fields) }
+				: lifted,
+		all: next.all.map((cell) =>
+			cell.stands === 'waiting' && isInRecord(cell, sent)
+				? { ...cell, row: after(cell.row, fieldsOf(cell)) }
+				: cell
+		)
 	};
 };
 
 export const refused = (cells: Cells, sent: Cell, told: Told, row: AnyRow): Cells => {
 	const newer = newerThan(cells, sent);
 	if (!newer) return instead(cells, sent, [{ ...sent, row, told, stands: standsAs(told) }]);
-	const next = told.theirs ? { ...newer, row, told, stands: standsAs(told) } : { ...newer, row };
+	const isNews = told.theirs !== null || (sent.move !== undefined && row !== sent.row);
+	const next = isNews ? { ...newer, row, told, stands: standsAs(told) } : { ...newer, row };
 	return instead(instead(cells, sent, []), newer, [next]);
 };
 

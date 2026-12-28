@@ -14,7 +14,7 @@ import {
 	type EntryEvents,
 	type Moved
 } from './entry.ts';
-import { PX } from './ghosts.ts';
+import { PX, type Dragged } from './ghosts.ts';
 import { blocksOn, type Bar, type Block } from './layout.ts';
 import { spanText, startText } from './times.ts';
 
@@ -176,7 +176,11 @@ export const TimeGrid = <Msg, R = never>(
 	}
 ) => {
 	const { label, zone, columns, bars, now, notice, onDay, onNew, entered, ...rest } = options;
-	const { onMove } = rest;
+	const { onMove, onLift } = rest;
+	const edit = (edited: Dragged) => {
+		if (edited._tag === 'Lifted') return onLift?.(edited);
+		return edited._tag === 'Moved' ? onMove?.(edited) : onNew?.(edited);
+	};
 	const today = wallAt(now);
 	const isAmongRooms = columns.some(({ head }) => 'name' in head);
 	const rows = Math.max(0, ...bars.map(({ lane }) => lane + 1));
@@ -249,14 +253,7 @@ export const TimeGrid = <Msg, R = never>(
 				.children(
 					h.div
 						.class('flex min-w-full flex-col')
-						.onMount(
-							EditTimes().pipe(
-								Mount.map(
-									(edited) =>
-										(edited._tag === 'Moved' ? onMove?.(edited) : onNew?.(edited)) ?? Component.noop
-								)
-							)
-						)
+						.onMount(EditTimes().pipe(Mount.map((edited) => edit(edited) ?? Component.noop)))
 						.style(
 							isAmongRooms
 								? { width: `max(100%, calc(var(--gutter) + ${columns.length * COLUMN}px))` }

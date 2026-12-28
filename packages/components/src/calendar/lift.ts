@@ -4,6 +4,7 @@ import {
 	ENTRY,
 	ghostsOf,
 	isBar,
+	liftedAs,
 	mayTake,
 	movedAs,
 	daysTo,
@@ -95,6 +96,7 @@ export const liftIn = (
 				const column = source.dataset['in'] ?? '';
 				const from = { time: timeOf(source), column };
 				lifted = { source, ghosts: ghostsOf(region, source), from, going: from };
+				offer(liftedAs(source));
 				show(columns);
 				return say(LIFTED);
 			}

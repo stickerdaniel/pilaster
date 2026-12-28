@@ -104,6 +104,56 @@ test('a conflict asks about the newest typed value, and saving it builds on the 
 	]);
 });
 
+const moving = (values: object, row = rowWith({})): TypedCell => ({
+	...typing('', '', { row }),
+	move: { values: { ...values }, labels: {}, says: 'Moved', undone: 'Moved back' }
+});
+const lift = (cells: Cells, row = rowWith({})) =>
+	CellQueue.lifted(cells, { resource: 'Repairs', id: 'r1', fields: ['due', 'room'], row });
+
+test('a move that waits behind a refused one is refused with it once a new row came', () => {
+	const one = enter(NO_CELLS, moving({ due: 1 }));
+	const [first] = one.sent as [Cell];
+	const { cells } = enter(one.cells, moving({ due: 2 }));
+	const theirs = rowWith({ due: 9, revision: 2 });
+	const news = CellQueue.sendNext(CellQueue.refused(cells, first, REFUSED, theirs));
+	expect(news.sent).toEqual([]);
+	expect(news.cells.all.map(({ stands, row }) => [stands, row])).toEqual([['refused', theirs]]);
+	const same = CellQueue.sendNext(CellQueue.refused(cells, first, REFUSED, first.row));
+	expect(same.sent.map(({ move, row }) => [move?.values, row])).toEqual([[{ due: 2 }, first.row]]);
+});
+
+test('a move that waits keeps its row when somebody changed one of its fields', () => {
+	const begun = rowWith({ due: 0, room: 'Loft' });
+	const one = enter(NO_CELLS, moving({ due: 1 }, begun));
+	const [first] = one.sent as [Cell];
+	const { cells } = enter(one.cells, moving({ due: 2, room: 'Attic' }, begun));
+	const rowsOf = (stored: Row, isTold?: (field: string) => boolean) =>
+		CellQueue.saved(cells, first, stored, isTold)
+			.all.filter(({ stands }) => stands === 'waiting')
+			.map(({ row }) => row);
+	const theirs = rowWith({ due: 1, room: 'Studio', revision: 3 });
+	expect(rowsOf(theirs)).toEqual([begun]);
+	const own = rowWith({ due: 1, room: 'Loft', revision: 2 });
+	expect(rowsOf(own)).toEqual([own]);
+	expect(rowsOf(own, (field) => field !== 'room')).toEqual([begun]);
+});
+
+test('a lifted record counts from the last answer to an own move, never from an unseen change', () => {
+	const begun = rowWith({ due: 0, room: 'Loft' });
+	const { cells, sent } = enter(NO_CELLS, moving({ due: 1 }, begun));
+	const [first] = sent as [Cell];
+	const unseen = rowWith({ due: 9, room: 'Loft', revision: 2 });
+	const lifted = lift(cells, unseen);
+	expect(lifted.lifted?.row).toEqual(begun);
+	const own = rowWith({ due: 1, room: 'Loft', revision: 2 });
+	expect(CellQueue.saved(lifted, first, own).lifted?.row).toEqual(own);
+	const theirs = rowWith({ due: 1, room: 'Studio', revision: 3 });
+	expect(CellQueue.saved(lifted, first, theirs).lifted?.row).toEqual(begun);
+	expect(CellQueue.refused(lifted, first, REFUSED, unseen).lifted?.row).toEqual(begun);
+	expect(lift(NO_CELLS, unseen).lifted?.row).toEqual(unseen);
+});
+
 const row = (id: string) => ({ ...rowWith({}, id), id });
 const [a, b, c, d] = ['a', 'b', 'c', 'd'].map(row) as [Held['rows'][number], ...Held['rows']];
 const held = (field: string): Held => ({

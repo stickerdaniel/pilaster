@@ -181,6 +181,7 @@ const CalendarMessage = UiSchema.TaggedEnum({
 	LostEntry: {},
 	WasRefused: { at: Schema.Number },
 	PickedAction: { action: Schema.String },
+	Lifted: { id: Schema.String },
 	Moved: {
 		id: Schema.String,
 		from: Schema.Number,
@@ -651,10 +652,15 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 						});
 						return spot ? step.run(FocusArrived.make({ id: spot.id })) : step;
 					},
+					Lifted: ({ id }) => {
+						const row = shown().stored.get(id);
+						return row ? $.send(TypedCells, CellsMessage.Lifted(moves.liftedFrom(row))) : model;
+					},
 					Moved: ({ id, from, to, column }) => {
-						const { stored, rows, byId, all, drawn } = shown();
-						const [row, now] = [stored.get(id), rows.get(id)];
-						if (!row || !now) return model;
+						const { byId, all, drawn } = shown();
+						const begun = moves.beginsIn($.reads.cells, id);
+						if (!begun) return model;
+						const { row, now } = begun;
 						const before = byId.get(entries.roomIn(now));
 						const isAmongRooms = drawn.columns.some(({ head }) => 'name' in head);
 						const after = isAmongRooms
@@ -881,6 +887,7 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 				const isAwaited =
 					entered?.saved &&
 					!rows.has(entered.saved.id) &&
+					!h.props.saved.some(({ id }) => id === entered.saved?.id) &&
 					results.some((result) => changesAfter(saved, result).length > 0);
 				const added =
 					entered && (entered.open || isAwaited) ? news.entryIn(entered, byId, person) : undefined;
@@ -916,6 +923,7 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 								bars: drawn.bars,
 								notice: noticeRow || undefined,
 								...(kit.mayChange(person) && {
+									onLift: ({ id }: Pick<Moved, 'id'>) => CalendarMessage.Lifted({ id }),
 									onMove: (moved: Moved) => CalendarMessage.Moved(moved)
 								}),
 								...(takesNew(h.props, model) &&

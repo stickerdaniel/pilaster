@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { atNow, block, CALENDAR, drawnWeek } from './calendar.ts';
-import { open, tabTo, test, type Demo } from './demo.ts';
+import { atNow, block, CALENDAR, drawnWeek, fromNow } from './calendar.ts';
+import { holdBack, open, tabTo, test, type Demo } from './demo.ts';
 
 test.use({ timezoneId: 'Europe/Berlin', viewport: { width: 1440, height: 900 } });
 
@@ -167,6 +167,45 @@ test('"More options" takes along what is typed, and Cancel leads back to the wee
 	await expect(whole.getByLabel('Reason')).toHaveValue('');
 });
 
+test('"Create another" after "More options" starts with an empty form', async ({
+	page,
+	start: serve
+}) => {
+	await start(page, await serve(drawnWeek), '?view=day&day=2026-12-30');
+	await pressAt(room(page, 'Loft'), 14.2);
+	await fill(page);
+	await form(page).getByRole('button', { name: 'More options' }).click();
+	await expect(page).toHaveURL(/\/bookings\/new$/);
+	await form(page).getByText('Create another').click();
+	await form(page).getByRole('button', { name: 'Create booking' }).click();
+	await expect(form(page).getByLabel('Reason')).toHaveValue('');
+	await expect(form(page).getByLabel('Start')).toHaveValue('');
+	await expect(form(page).getByRole('combobox', { name: 'Room' })).toHaveText('Choose a room');
+});
+
+test('a new booking that somebody removes at once is gone before the week is read', async ({
+	page,
+	start: serve
+}) => {
+	await fromNow(page);
+	await open(page, await serve(drawnWeek), { path: `${CALENDAR}?view=day&day=2026-12-30` });
+	await pressAt(room(page, 'Loft'), 14.2);
+	await fill(page);
+	await form(page).getByRole('button', { name: 'Create booking' }).click();
+	const made = block(page, /^Pricing talk, Loft/);
+	await expect(made).toBeFocused();
+	await expect(added(page)).toHaveCount(0);
+	const weeks = await holdBack(page, 'BookingPage');
+	await page.keyboard.press('Delete');
+	const question = page.getByRole('dialog', { name: /^Remove/ });
+	await question.getByRole('button', { name: 'Remove booking' }).click();
+	await expect(made).toHaveCount(0);
+	await expect.poll(() => weeks.held.length).toBeGreaterThan(0);
+	await expect(question).toHaveCount(0);
+	await expect(added(page)).toHaveCount(0);
+	weeks.release();
+});
+
 test('an occupied time stands at the times, and the form keeps what is typed', async ({
 	page,
 	start: serve
@@ -201,6 +240,7 @@ test('an answer that never comes keeps the form, and sending again books once', 
 	const again = form(page).getByRole('button', { name: 'Send again' });
 	await expect(again).toBeVisible({ timeout: 20_000 });
 	await expect(form(page).getByText('No answer from the server')).toBeVisible();
+	await expect(form(page).getByRole('button', { name: 'More options' })).toHaveCount(0);
 	await page.unroute('**/api/');
 	await again.click();
 	await expect(form(page)).toHaveCount(0);

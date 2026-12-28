@@ -68,12 +68,20 @@ export const Cell = Schema.Struct({
 });
 export type Cell = typeof Cell.Type;
 
+const Lifted = {
+	resource: Schema.String,
+	id: Schema.String,
+	fields: Schema.Array(Schema.String),
+	row: AnyRow
+};
+
 export const Cells = Schema.Struct({
 	all: Schema.Array(Cell),
 	turns: Schema.Int,
 	said: Schema.String,
 	wanted: Schema.NullOr(Cell),
-	back: Schema.NullOr(TypedCell)
+	back: Schema.NullOr(TypedCell),
+	lifted: Schema.NullOr(Schema.Struct(Lifted))
 });
 export type Cells = typeof Cells.Type;
 
@@ -86,12 +94,20 @@ export type CellsProps = typeof CellsProps.Type;
 
 export const MOVED = -1;
 
-export const NO_CELLS: Cells = { all: [], turns: 0, said: '', wanted: null, back: null };
+export const NO_CELLS: Cells = {
+	all: [],
+	turns: 0,
+	said: '',
+	wanted: null,
+	back: null,
+	lifted: null
+};
 
 export type Answer = Kit['queries']['Answer']['Type'];
 const Answer = Schema.Unknown as unknown as Schema.Codec<Answer, unknown>;
 
 export const CellsMessage = UiSchema.TaggedEnum({
+	Lifted,
 	Typed: { cell: TypedCell },
 	Dropped: { turn: Schema.Int },
 	Resent: { turn: Schema.Int },
@@ -108,7 +124,7 @@ export const CellsEvents = UiSchema.TaggedEnum({
 });
 export type CellsEvents = typeof CellsEvents.Type;
 
-export const RECEIVES = ['Typed', 'Dropped', 'Resent', 'Wanted'] as const;
+export const RECEIVES = ['Lifted', 'Typed', 'Dropped', 'Resent', 'Wanted'] as const;
 
 export const TypedCells = Component.sharedKey({
 	name: 'TypedCells',
@@ -118,6 +134,7 @@ export const TypedCells = Component.sharedKey({
 });
 
 export const isRefused = ({ stands }: Cell) => stands === 'refused' || stands === 'taken';
+export const isLost = (cell: Cell) => isRefused(cell) && !cell.move;
 export const isUnsaved = (cell: Cell) => cell.stands !== 'saved' && !(cell.move && isRefused(cell));
 
 export const keyOf = ({ id, field }: CellSpot) => `${id} ${field}`;

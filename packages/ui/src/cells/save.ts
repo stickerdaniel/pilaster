@@ -76,6 +76,18 @@ const savedAs = (
 	return { ...kit.update?.sets, ...(reported ?? Struct.pick(sent, asked)) };
 };
 
+const toldIn =
+	({ update }: Kit, before: AnyRow, after: AnyRow, told: object) =>
+	(field: string) => {
+		const [seen, now] = [before, after].map(({ record }) => valuesOf(record));
+		const isNext = Object.values(update?.given ?? {}).every((id) => {
+			if (typeof id !== 'string') return true;
+			const [from, to] = [seen?.[id], now?.[id]];
+			return typeof from !== 'number' || typeof to !== 'number' || to - from <= 1;
+		});
+		return isNext || field in told;
+	};
+
 const refusedAs = (
 	kit: Kit,
 	person: string,
@@ -209,9 +221,10 @@ const answered = (
 		const change = changeOf(cell, at, savedAs(kit, cell, answer), labelOf(cell));
 		const row = applySaved(kit.resource, cell.row, [change]) ?? cell.row;
 		const { move } = cell;
+		const isTold = toldIn(kit, cell.row, row, change.record ?? {});
 		const said = move ? '' : `${titleOf(kit, cell)} saved.`;
 		const back = undoOf(cell, row) ?? null;
-		const next = { ...Queue.saved(model, cell, row), said, ...(move && { back }) };
+		const next = { ...Queue.saved(model, cell, row, isTold), said, ...(move && { back }) };
 		const step = settle(kitOf, $, next)
 			.run(Fade.make().pipe(Command.as(CellsMessage.Faded({ turn }))))
 			.emit(CellsEvents.Saved({ change, undoable: back !== null }));
@@ -220,11 +233,17 @@ const answered = (
 			? step.send(ToastProvider, undoToast(String(MOVED), move.says))
 			: step.send(ToastProvider, successToast(String(MOVED), move.says));
 	}
-	return refuse(kitOf, $, cell, { ...toldBy(kit, props.person, cell, answer), at });
+	return refuse(
+		kitOf,
+		$,
+		{ ...cell, late: false },
+		{ ...toldBy(kit, props.person, cell, answer), at }
+	);
 };
 
 export const save = (kitOf: KitOf, $: Step, message: CellsMessage) =>
 	CellsMessage.match(message, {
+		Lifted: (lifted) => $.set(Queue.lifted($.model, lifted)),
 		Typed: ({ cell }) => settle(kitOf, $, Queue.typed($.model, cell)),
 		Undone: () => {
 			const { back } = $.model;

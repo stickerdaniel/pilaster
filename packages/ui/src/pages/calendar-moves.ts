@@ -1,5 +1,5 @@
 import { movedText, type Moved } from '#repo/components/internal';
-import type { Calendar } from '#repo/core/internal';
+import type { AnyAction, Calendar } from '#repo/core/internal';
 import { isRefused, type Cell, type Cells, type Move, type TypedCell } from '../cells/cells.ts';
 import { filledWith } from '../cells/filled.ts';
 import type { CalendarEntries } from './calendar-entries.ts';
@@ -14,11 +14,13 @@ export const calendarMovesOf = (
 	{ start, end, beside }: Calendar,
 	{ roomIn }: CalendarEntries
 ) => {
-	const { resourceName } = kit.resource;
+	const { resourceName, schema } = kit.resource;
+	const asked = kit.update ? Object.entries(kit.inputs(kit.update as AnyAction)) : [];
+	const asksMore = asked.some(([id, { optional }]) => !optional && !(id in schema.fields));
 
 	const movesOf = (row: AnyRow, person: string): Moves => {
 		const offer = kit.updateOffer(row.available);
-		if (!offer || offer.reason !== undefined) return undefined;
+		if (asksMore || !offer || offer.reason !== undefined) return undefined;
 		const isOpen = (field: string) =>
 			kit.accessOf(field, person, valuesOf(row.record), row) === 'open';
 		if (!isOpen(start) || !isOpen(end)) return undefined;
@@ -30,9 +32,10 @@ export const calendarMovesOf = (
 
 	const withMoves = (rows: ReadonlyMap<string, AnyRow>, cells: Cells | undefined) => {
 		const moved = new Map(rows);
-		for (const { id, stands, move } of ownIn(cells)) {
-			const row = moved.get(id);
-			if (!row || !move || !['waiting', 'sending'].includes(stands)) continue;
+		for (const { id, stands, move, row: begun } of ownIn(cells)) {
+			const drawn = moved.get(id);
+			if (!drawn || !move || !['waiting', 'sending'].includes(stands)) continue;
+			const row = drawn === rows.get(id) ? begun : drawn;
 			moved.set(id, {
 				...row,
 				record: { ...row.record, ...move.values },
@@ -40,6 +43,20 @@ export const calendarMovesOf = (
 			});
 		}
 		return moved;
+	};
+
+	const liftedFrom = (row: AnyRow) => ({
+		resource: resourceName,
+		id: row.record.id,
+		fields: [start, end, ...(beside === undefined ? [] : [beside])],
+		row
+	});
+
+	const beginsIn = (cells: Cells | undefined, id: string) => {
+		const lifted = cells?.lifted;
+		if (lifted?.resource !== resourceName || lifted.id !== id) return undefined;
+		const { row } = lifted;
+		return { row, now: withMoves(new Map([[id, row]]), cells).get(id) ?? row };
 	};
 
 	const refusedIn = (cells: Cells | undefined) => ownIn(cells).findLast(isRefused);
@@ -90,5 +107,5 @@ export const calendarMovesOf = (
 		return { ...cell, told: filledWith(kit, person, cell).problem() };
 	};
 
-	return { movesOf, withMoves, refusedIn, isStoredIn, cellFor };
+	return { movesOf, withMoves, liftedFrom, beginsIn, refusedIn, isStoredIn, cellFor };
 };

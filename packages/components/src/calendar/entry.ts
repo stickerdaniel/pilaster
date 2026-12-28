@@ -49,6 +49,7 @@ export interface EntryEvents<Msg> {
 	readonly current?: string | undefined;
 	readonly opened?: string | undefined;
 	readonly onMove?: (moved: Moved) => Msg;
+	readonly onLift?: (lifted: Pick<Moved, 'id'>) => Msg;
 }
 
 const ARROWS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];

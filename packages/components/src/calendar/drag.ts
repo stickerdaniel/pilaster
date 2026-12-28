@@ -6,6 +6,7 @@ import {
 	ghostsOf,
 	isBar,
 	isSame,
+	liftedAs,
 	mayTake,
 	movedAs,
 	PX,
@@ -218,6 +219,7 @@ export const dragIn = (
 		point = { x: clientX, y: clientY };
 		wasFree = target.closest('[data-free]') !== null;
 		pressed = { event, drag: dragOf(target, point, columns, isTouch) };
+		if (pressed.drag?.source) offer(liftedAs(pressed.drag.source));
 		if (!isTouch || !pressed.drag) return;
 		heldAt = performance.now() + HOLD;
 		hold();

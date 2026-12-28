@@ -14,6 +14,7 @@ import {
 	CellBox,
 	cellAt,
 	CellsMessage,
+	isLost,
 	isRefused,
 	isUnsaved,
 	keyOf,
@@ -181,7 +182,7 @@ export const editorsOf = (kit: Kit) => {
 				sends: CellsMessage.Typed({ cell: { ...cell, told: null } })
 			}),
 			SoughtNext: () => {
-				const lost = cells.all.filter(isRefused);
+				const lost = cells.all.filter(isLost);
 				const from = lost.findIndex((cell) => edits.at && keyOf(cell) === keyOf(edits.at));
 				const cell = lost[(from + 1) % lost.length];
 				if (!cell) return stay(edits);
@@ -434,7 +435,7 @@ export const editorsOf = (kit: Kit) => {
 				noun,
 				moved,
 				unfit: unfit.size,
-				unsaved: cells.all.filter(isRefused).length,
+				unsaved: cells.all.filter(isLost).length,
 				lost: edits.lost,
 				on: { again: on(Act.Updated()), next: on(Act.SoughtNext()) }
 			})

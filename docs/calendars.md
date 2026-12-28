@@ -126,11 +126,11 @@ With the keyboard, `Space` lifts the record that has the focus, and `Enter` or `
 | `Shift` and `↑`, `↓` | changes its end by 15 minutes                            |
 | `Esc`                | puts it back                                             |
 
-A move runs the action to edit with `start`, `end` and `beside`. So this action has to ask for these three inputs. The start stops when it leaves one out. A resource without an action to edit has a calendar that only shows records.
+A move runs the action to edit with `start`, `end` and `beside`. So this action has to ask for these three inputs. The start stops when it leaves one out. A resource without an action to edit has a calendar that only shows records. When the action asks for another value that a person has to fill in, such as a reason, no record moves, and `e` opens the form.
 
 The length of a record stays the same over a change of the clock. A record above the hours moves by whole days. A time that the clock skips becomes the next one that exists.
 
-After a move, a message has "Undo" for 10 seconds. `Ctrl Z` does the same. When the server refuses the move, the block goes back, and the person reads the reason of the [refusal](actions.md) beside it. When no answer arrives, the block goes back too, and "Try again" sends the same move once more. It counts once.
+After a move, a message has "Undo" for 10 seconds. `Ctrl Z` does the same. A move counts from what the person saw when they began it. So a change that somebody else made to the same fields meanwhile stays, and the person reads who made it. When the server refuses the move, the block goes back, and the person reads the reason of the [refusal](actions.md) beside it. When no answer arrives, the block goes back too, and "Try again" sends the same move once more. It counts once.
 
 ## The address
 
@@ -233,11 +233,12 @@ export const ShiftsPage = Html.component({
 });
 ```
 
-Four more options of `TimeGrid` let a person change something:
+Five more options of `TimeGrid` let a person change something:
 
 | Option    | What it does                                                                            |
 | --------- | --------------------------------------------------------------------------------------- |
 | `onMove`  | gets `id`, `from`, `to` and `column` after a move. An entry takes part with `moves`     |
+| `onLift`  | gets the `id` of an entry when a person takes hold of it                                |
 | `onNew`   | gets `from`, `to` and `column` of the free time a person chose                          |
 | `entered` | draws a new entry that has no record yet                                                |
 | `onKey`   | gets each other key that a person presses on an entry, and returns a message or nothing |
