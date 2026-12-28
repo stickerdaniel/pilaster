@@ -30,6 +30,7 @@ const WatchClippedText = Mount.makeStream('WatchClippedText', {}, (marker: HTMLE
 				const { signal } = listening;
 				let ids = 0;
 				let shown: HTMLElement | null = null;
+				let dismissed: HTMLElement | null = null;
 				const show = (cell: HTMLElement | null) => {
 					const next = cell && isClipped(cell) ? cell : null;
 					if (next === shown) return;
@@ -41,6 +42,7 @@ const WatchClippedText = Mount.makeStream('WatchClippedText', {}, (marker: HTMLE
 					const cell = target instanceof Element && target.closest<HTMLElement>(SELECTOR);
 					if (cell) show(cell);
 				};
+				const focused = () => node.querySelector<HTMLElement>(`${SELECTOR}:focus-visible`);
 				const measure = () => {
 					const cells = [...node.querySelectorAll<HTMLElement>(SELECTOR)];
 					const clipped = cells.map(isClipped);
@@ -60,10 +62,29 @@ const WatchClippedText = Mount.makeStream('WatchClippedText', {}, (marker: HTMLE
 				node.addEventListener('click', reach, { signal });
 				node.addEventListener(
 					'pointerout',
-					() => show(node.querySelector<HTMLElement>(`${SELECTOR}:focus-visible`)),
+					() => {
+						const cell = focused();
+						show(cell === dismissed ? null : cell);
+					},
 					{ signal }
 				);
-				node.addEventListener('focusout', () => show(null), { signal });
+				node.addEventListener(
+					'keydown',
+					({ key }) => {
+						if (key !== 'Escape') return;
+						dismissed = focused();
+						shown = null;
+					},
+					{ signal }
+				);
+				node.addEventListener(
+					'focusout',
+					() => {
+						dismissed = null;
+						show(null);
+					},
+					{ signal }
+				);
 				measure();
 				return () => {
 					listening.abort();

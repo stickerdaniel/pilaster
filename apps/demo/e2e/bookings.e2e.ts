@@ -233,7 +233,13 @@ test('clipped text shows in full on hover and keyboard focus, fitting text stays
 	await page.keyboard.press('Escape');
 	await expect(tooltip(page)).toHaveCount(0);
 
+	await clipped.hover();
+	await expect(tooltip(page)).toHaveText(LONG_NAME);
 	await fitting.hover();
+	await page.mouse.move(0, 0);
+	await expect(clipped).toBeFocused();
+	await expect(tooltip(page)).toHaveCount(0);
+
 	await clipped.hover();
 	await expect(tooltip(page)).toHaveText(LONG_NAME);
 	const [booking] = three.bookings;
