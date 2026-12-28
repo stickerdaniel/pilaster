@@ -96,7 +96,7 @@ test('an open menu closes when its row names another room, and the focus stays a
 	});
 	await open(page, demo, { path: '/requests' });
 	const close = page.getByRole('menuitem', { name: 'Close room', exact: true });
-	await expect(menuOf(page, 'Room 1')).toBeEnabled();
+	await expect(menuOf(page, 'Room 1')).toHaveAttribute('aria-expanded', 'false');
 	await menuOf(page, 'Room 1').focus();
 	await page.keyboard.press('Enter');
 	await expect(close).not.toHaveAttribute('aria-disabled', 'true');
