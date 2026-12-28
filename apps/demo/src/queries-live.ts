@@ -47,7 +47,7 @@ const namesIn = (
 	);
 };
 
-const namesFor = Effect.fn(function* (
+export const namesFor = Effect.fn(function* (
 	{ rooms, persons, teams }: Tables['Service'],
 	bookings: readonly Booking[]
 ) {
@@ -98,16 +98,27 @@ const sightOf = Effect.fn(function* ({ rooms }: Tables['Service'], asker: Asker)
 
 const inSightOf = (asker: Asker) => (sees(asker, null) ? {} : { personId: asker.id });
 
-const matching = Effect.fn(function* (
+export const matching = Effect.fn(function* (
 	{ rooms, persons, teams }: Tables['Service'],
 	asker: Asker,
-	{ search, status, time, roomId, personId, teamId }: Filter,
+	{
+		search,
+		status,
+		time,
+		start,
+		roomId,
+		personId,
+		teamId
+	}: Filter & { readonly start?: Filter['time'] },
 	ago = 0
 ): Effect.fn.Return<Selection<Booking>> {
 	const term = search.trim().toLowerCase();
 	const now = (yield* Clock.currentTimeMillis) - ago;
 	const where = {
-		AND: [inSightOf(asker), oneOf({ status, roomId, personId, teamId, end: time }, now).where]
+		AND: [
+			inSightOf(asker),
+			oneOf({ status, roomId, personId, teamId, start, end: time }, now).where
+		]
 	};
 	if (term === '') return { where };
 	const idsIn = (table: Pick<Named, 'all'>) =>

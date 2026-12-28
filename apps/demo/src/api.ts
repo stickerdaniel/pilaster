@@ -14,6 +14,7 @@ import { Parts } from './parts/Parts.ts';
 import { Repairs } from './repairs/Repairs.ts';
 import { RoomAddition, RoomEdit } from './room.ts';
 import { Records } from './records.ts';
+import { RequestCount, RequestLastPage, RequestPage } from './rooms/requests.ts';
 import { Rooms } from './rooms/Rooms.ts';
 import {
 	BookingActions,
@@ -60,6 +61,9 @@ export class Demo extends Domain.Model('Demo', {
 		BookingRecord,
 		BookingActions,
 		BookingOptions,
+		RequestPage,
+		RequestCount,
+		RequestLastPage,
 		...resources.queries
 	],
 	policies: resources.policies,
