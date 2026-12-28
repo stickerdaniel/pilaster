@@ -27,7 +27,14 @@ import { checkImport } from './import-checks.ts';
 import { mayImport, rightsFor } from './import-deciding.ts';
 import { keyIn, looksOf } from './import-looks.ts';
 import { hostOf } from './import-receiving.ts';
-import { importTextsOf, saidIn, saying, type Built, type Refusals } from './import-texts.ts';
+import {
+	importTextsOf,
+	saidIn,
+	saying,
+	type Built,
+	type Refusals,
+	type Today
+} from './import-texts.ts';
 import {
 	ImportInput,
 	isUsableId,
@@ -93,8 +100,8 @@ export const importerOf = (
 				)
 			);
 
-		const builtFrom = (given: Parameters<typeof texts.commandFor>[0]) =>
-			Result.flatMap(texts.commandFor(given), (built) => {
+		const builtFrom = (given: Parameters<typeof texts.commandFor>[0], today: Today = {}) =>
+			Result.flatMap(texts.commandFor(given, today), (built) => {
 				const { keyOf } = definitions[built.action === create ? 'create' : 'update'];
 				const odd = Object.values(keyOf(built.command))
 					.flat()
@@ -105,6 +112,9 @@ export const importerOf = (
 				);
 				return odd.length > 0 ? Result.fail(texts.nobodyWith(at)) : Result.succeed(built);
 			});
+
+		const storedAmong = (states: readonly unknown[]) =>
+			states.flatMap((state) => listed.origin.storedIn(state) ?? []);
 
 		const inputIn = (run: KnownRun) => Schema.decodeUnknownOption(ImportInput)(run.input);
 
@@ -120,6 +130,14 @@ export const importerOf = (
 				revision === null ? (keyIn(by, values) ?? []) : []
 			);
 			const found = yield* looks.byKey(person, keys);
+			const states = yield* looks.statesNow(
+				open.flatMap(({ id, revision, values }) =>
+					revision !== null && texts.hasList(values) ? [id] : []
+				)
+			);
+			const seen = [...states.values()].filter((state) => looks.isSeen(person, state));
+			const rows = yield* reader.rowsOf(person, storedAmong(seen));
+			const today = new Map(rows.map(({ record }) => [record.id, record]));
 			const lineOf = Effect.fnUntraced(function* (line: (typeof open)[number]) {
 				const met =
 					line.revision === null
@@ -133,7 +151,7 @@ export const importerOf = (
 					return [line.id, Result.fail({ ...settled, met })] as const;
 				}
 				const made = yield* read(`the row of ${line.id}`, () =>
-					Result.mapBoth(builtFrom(line), {
+					Result.mapBoth(builtFrom(line, today.get(line.id)), {
 						onFailure: (refusals) => ({ ...refusedBy(refusals), met }),
 						onSuccess: (built) => ({
 							...built,
@@ -308,10 +326,9 @@ export const importerOf = (
 					: { met: [], how: null };
 			};
 			const meetings = rows.map((row) => ({ row, ...meet(row) }));
-			const stored = meetings.flatMap(({ met: [id, ...others] }) => {
-				const record = others.length === 0 && listed.origin.storedIn(held.get(id ?? ''));
-				return record ? [record] : [];
-			});
+			const stored = storedAmong(
+				meetings.map(({ met: [id = '', ...others] }) => (others.length === 0 ? held.get(id) : null))
+			);
 			const seen = new Map(
 				(yield* reader.rowsOf(person, stored)).map((row) => [row.record.id, row])
 			);
@@ -343,7 +360,7 @@ export const importerOf = (
 					lost: Refusals,
 					[closed]: readonly string[] = []
 				) {
-					const made = builtFrom(given);
+					const made = builtFrom(given, today?.record);
 					const isKnown = (at: readonly string[]) =>
 						at.length > 0 &&
 						at.every(
@@ -376,6 +393,8 @@ export const importerOf = (
 					row.names[field] !== undefined &&
 					(labels as Readonly<Record<string, string>>)[field] === row.names[field];
 				const isEqual = (field: string, value: unknown) => {
+					const change = texts.listChange(field, value, record);
+					if (change) return change.added.length + change.removed.length === 0;
 					if (!(value instanceof Object)) return Equal.equals(value, record[field]);
 					if (textsOf(fields[field]).length === 0 && !fits(field, value)) return false;
 					const given = spread(fields, { [field]: value });

@@ -2,7 +2,10 @@ import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import {
+	acceptsNull,
+	changeBetween,
 	fieldOf,
+	holdsReferences,
 	mergedInto,
 	missingText,
 	ownerOf,
@@ -19,6 +22,7 @@ import type { ChangedMeanwhile, FieldClosed, ReferenceRefused } from './refusals
 
 export type Refusals = ImportChecked['refusals'];
 export type Values = ImportRow['values'];
+export type Today = Readonly<Record<string, unknown>>;
 
 export interface Said {
 	readonly text: string;
@@ -84,26 +88,55 @@ export const importTextsOf = ({ listed, by, create, update }: Importing) => {
 		return CHOSEN.includes(kind) ? `Choose ${withArticle(name)}.` : missingText(name, kind);
 	};
 
-	const wholeOf = (values: Values) =>
+	const lists = Object.keys(fields).filter((field) =>
+		holdsReferences(fields[field] ?? Schema.Never)
+	);
+	const isListOfIds = Schema.is(Schema.Array(Schema.String));
+	const wantedIn = (field: string, value: unknown) => {
+		if (!lists.includes(field)) return undefined;
+		if (value === null || value === '') return [];
+		return isListOfIds(value) ? value : undefined;
+	};
+	const listChange = (field: string, value: unknown, today: Today) => {
+		const wanted = wantedIn(field, value);
+		return wanted && changeBetween(today[field], wanted);
+	};
+	const changesOf = (values: Values, today: Today) =>
 		Object.fromEntries(
 			Object.entries(values).map(([field, value]) => [
 				field,
-				textsOf(fields[field]).length > 0 && value instanceof Object
-					? mergedInto(fields, initials, { [field]: value })[field]
-					: value
+				listChange(field, value, today) ?? value
 			])
+		);
+
+	const wholeOf = (values: Values) =>
+		Object.fromEntries(
+			Object.entries(values).map(([field, value]) => {
+				const wanted = wantedIn(field, value);
+				if (wanted) {
+					const isUnset = wanted.length === 0 && acceptsNull(fields[field] ?? Schema.Never);
+					return [field, isUnset ? null : wanted];
+				}
+				const isPart = textsOf(fields[field]).length > 0 && value instanceof Object;
+				return [field, isPart ? mergedInto(fields, initials, { [field]: value })[field] : value];
+			})
 		);
 
 	const strange = (names: readonly string[]): Refusals => [
 		{ fields: [], text: `An import of ${noun.other} does not take ${names.join(', ')}.` }
 	];
 
-	const commandFor = ({ id, revision, values }: Pick<ImportRow, 'id' | 'revision' | 'values'>) => {
+	const commandFor = (
+		{ id, revision, values }: Pick<ImportRow, 'id' | 'revision' | 'values'>,
+		today: Today
+	) => {
 		const stray = Object.keys(values).filter((field) => !editable.includes(field));
 		if (stray.length > 0) return Result.fail(strange(stray));
 		const action = revision === null ? create : update;
 		const input =
-			revision === null ? { id, ...wholeOf(values) } : { id, revision, changes: values };
+			revision === null
+				? { id, ...wholeOf(values) }
+				: { id, revision, changes: changesOf(values, today) };
 		const { command } = action;
 		return Schema.decodeUnknownResult(
 			Schema.toType(Schema.Struct(Struct.omit(command.fields, ['_tag']))) as Schema.Codec<object>
@@ -133,6 +166,8 @@ export const importTextsOf = ({ listed, by, create, update }: Importing) => {
 		sentenceOf,
 		refusalsOf,
 		commandFor,
+		listChange,
+		hasList: (values: Values) => lists.some((field) => Object.hasOwn(values, field)),
 		unread: { text: 'The server could not read this row. It has the reason in its log.' } as Said,
 		there: { text: `This ${noun.one} is there already.` } as Said,
 		gone: { text: `This ${noun.one} is gone.` } as Said,

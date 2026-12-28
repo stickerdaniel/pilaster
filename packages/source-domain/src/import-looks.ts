@@ -55,17 +55,20 @@ export const looksOf = (
 		const inUse = (person: Person, ...where: readonly Where[]) =>
 			own.all({ where: { AND: [rowsFor(sighted, person), origin.choosable, ...where] } });
 
+		const statesNow = (ids: readonly string[]) =>
+			Effect.map(
+				Effect.forEach(ids, (id) => Effect.map(host.get(id), (state) => [id, state] as const), {
+					concurrency: 20
+				}),
+				(states) => new Map(states)
+			);
+
 		const statesOf = Effect.fnUntraced(function* (ids: readonly string[]) {
 			const asked = [...new Set(ids)];
 			const held = yield* own.all({ where: { id: { in: asked } } as Where });
 			const deleted = yield* deletions.among(origin.aggregate.aggregateName, asked);
 			const known = [...held, ...deleted].map(({ id }) => id);
-			const states = yield* Effect.forEach(
-				known,
-				(id) => Effect.map(host.get(id), (state) => [id, state] as const),
-				{ concurrency: 20 }
-			);
-			return new Map(states);
+			return yield* statesNow(known);
 		});
 
 		const isSeen = (person: Person, state: unknown) => {
@@ -149,5 +152,5 @@ export const looksOf = (
 			return { found, noun };
 		});
 
-		return { fields, statesOf, isSeen, byKey, alike, called };
+		return { fields, statesOf, statesNow, isSeen, byKey, alike, called };
 	});

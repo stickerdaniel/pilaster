@@ -150,7 +150,7 @@ A row stays out when two records share its SKU, or when a name fits two records.
 
 ## Rows whose record is there
 
-`existing: 'leaveOut'` creates new records alone, and the server refuses a part that has a row with a `revision`. The script above leaves these rows out by itself. `existing: 'change'` also changes the records that a row found. A row changes the fields it sends and keeps the others. When somebody else changed one of these fields after the check, the row stays out and its reason has their name.
+`existing: 'leaveOut'` creates new records alone, and the server refuses a part that has a row with a `revision`. The script above leaves these rows out by itself. `existing: 'change'` also changes the records that a row found. A row changes the fields it sends and keeps the others. For a list of references, send the whole list: a reference that this person may not see stays on the record, and neither the check nor the reason names it. When somebody else changed one of these fields after the check, the row stays out and its reason has their name.
 
 The server looks for the SKU once more before each row. A record that somebody made meanwhile stays as it is, and the row reads "already there". A SKU that stands twice in one file makes one record, and the later line names the earlier one.
 
