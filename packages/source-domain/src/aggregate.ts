@@ -24,6 +24,8 @@ import {
 	strayReferenceIn,
 	strayTextIn,
 	takesUnread,
+	withArticle,
+	wordsOf,
 	type Mistake,
 	type RecordSchema,
 	type Relation,
@@ -357,57 +359,78 @@ const buildAggregate = <
 	const Archived = Domain.Event(`${name}Archived` as `${N}Archived`, snapshot);
 	const Restored = Domain.Event(`${name}Restored` as `${N}Restored`, snapshot);
 
-	const Create = StrictCommand(`Create${name}` as `Create${N}`, {
-		middleware,
-		input: { id: Schema.String, ...inputsOf(schema) },
-		events: [Created],
-		rejects: [
-			RecordIdRefused,
-			RecordExists,
-			FieldClosed,
-			RecordOutOfSight,
-			ReferenceRefused,
-			RecordUnfit
-		],
-		reply
-	});
-	const Update = StrictCommand(`Update${name}` as `Update${N}`, {
-		middleware,
-		input: {
-			id: Schema.String,
-			revision: Schema.Int,
-			changes: onlyThese(changes)
+	const one = withArticle(wordsOf(name).toLowerCase());
+	const Create = StrictCommand(
+		`Create${name}` as `Create${N}`,
+		{
+			middleware,
+			input: { id: Schema.String, ...inputsOf(schema) },
+			events: [Created],
+			rejects: [
+				RecordIdRefused,
+				RecordExists,
+				FieldClosed,
+				RecordOutOfSight,
+				ReferenceRefused,
+				RecordUnfit
+			],
+			reply
 		},
-		events: [Updated],
-		rejects: [
-			RecordMissing,
-			RecordArchived,
-			ChangedMeanwhile,
-			FieldClosed,
-			RecordOutOfSight,
-			ReferenceRefused,
-			RecordUnfit
-		],
-		reply
-	});
-	const Archive = StrictCommand(`Archive${name}` as `Archive${N}`, {
-		middleware,
-		input: { id: Schema.String },
-		events: [Archived],
-		rejects: [RecordMissing, RecordArchived]
-	});
+		{ description: `Create ${one}. Give it an id that is not in use, such as a new UUID.` }
+	);
+	const Update = StrictCommand(
+		`Update${name}` as `Update${N}`,
+		{
+			middleware,
+			input: {
+				id: Schema.String,
+				revision: Schema.Int,
+				changes: onlyThese(changes)
+			},
+			events: [Updated],
+			rejects: [
+				RecordMissing,
+				RecordArchived,
+				ChangedMeanwhile,
+				FieldClosed,
+				RecordOutOfSight,
+				ReferenceRefused,
+				RecordUnfit
+			],
+			reply
+		},
+		{
+			description: `Change ${one}. Send only the fields that change, and the revision that you read last.`
+		}
+	);
+	const Archive = StrictCommand(
+		`Archive${name}` as `Archive${N}`,
+		{
+			middleware,
+			input: { id: Schema.String },
+			events: [Archived],
+			rejects: [RecordMissing, RecordArchived]
+		},
+		{
+			description: `Archive ${one}. It leaves the list, and nobody can change it while it is archived.`
+		}
+	);
 	const standing = standingFor({
 		aggregate: () => aggregate as unknown as Domain.Aggregate.Any,
 		schema,
 		holds: holds as Holds
 	});
 	const Restore = needsStanding(
-		StrictCommand(`Restore${name}` as `Restore${N}`, {
-			middleware: [...middleware, Standings] as const,
-			input: { id: Schema.String },
-			events: [Restored],
-			rejects: [RecordMissing, RecordNotArchived, ReferenceRefused, RecordUnfit]
-		}),
+		StrictCommand(
+			`Restore${name}` as `Restore${N}`,
+			{
+				middleware: [...middleware, Standings] as const,
+				input: { id: Schema.String },
+				events: [Restored],
+				rejects: [RecordMissing, RecordNotArchived, ReferenceRefused, RecordUnfit]
+			},
+			{ description: `Bring back ${one} from the archive, with each value that it had.` }
+		),
 		standing
 	);
 

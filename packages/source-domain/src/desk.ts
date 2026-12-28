@@ -85,10 +85,12 @@ const storeOf = <
 	{
 		name,
 		command,
+		description,
 		mayArrange
 	}: {
 		readonly name: Name;
 		readonly command: Tag;
+		readonly description: string;
 		readonly mayArrange: (person: Person, id: string) => boolean;
 	}
 ) => {
@@ -103,12 +105,16 @@ const storeOf = <
 	const Full = Domain.Rejection(`Pilaster${name}Full`, { reason: Schema.String });
 
 	const Arrange = Object.assign(
-		StrictCommand(command, {
-			middleware: [session] as readonly [Session],
-			input: { id: Schema.String, changes: Changes },
-			events: [Arranged],
-			rejects: [OfAnother, Full]
-		}),
+		StrictCommand(
+			command,
+			{
+				middleware: [session] as readonly [Session],
+				input: { id: Schema.String, changes: Changes },
+				events: [Arranged],
+				rejects: [OfAnother, Full]
+			},
+			{ description }
+		),
 		{ servesPanel: true as const }
 	);
 	const Store = Domain.Aggregate(`Pilaster${name}`, {
@@ -154,6 +160,7 @@ export const deskOf = <Session extends Right, Person extends Actor>(
 	storeOf(setup, {
 		name: 'Desk',
 		command: 'PilasterArrange',
+		description: 'Change your own pins and saved views. The id is your own id as a person.',
 		mayArrange: (person, id) => person.id === id
 	});
 
