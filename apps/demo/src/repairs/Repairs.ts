@@ -95,7 +95,7 @@ export class Repairs extends Records.Resource('Repairs', {
 	right: MayOpenRooms,
 	title: 'title',
 	search: ['title', 'roomId', 'partIds'],
-	filters: ['internal'],
+	filters: ['internal', 'cost', 'due', 'description'],
 	sorts: ['due', 'title', 'cost'],
 	list: ['title', 'roomId', 'due', 'cost', 'trades', 'partIds'],
 	detail: [
