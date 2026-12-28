@@ -215,7 +215,7 @@ test('clipped text shows in full on hover and keyboard focus, fitting text stays
 	const demo = await start({ ...three, persons });
 	await open(page, demo);
 	const clipped = rows(page).nth(0).getByText(LONG_NAME, { exact: true });
-	const fitting = rows(page).nth(0).getByText('Amber Studio', { exact: true });
+	const fitting = rows(page).nth(0).getByText('Team Heron', { exact: true });
 	await expect(clipped).toHaveAttribute('tabindex', '0');
 
 	await clipped.hover();
