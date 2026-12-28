@@ -60,6 +60,7 @@ export const lensOn = (resource: AnyResource, lens: AnyLens): Lensed => {
 		filters: lens.filters,
 		links: resource.links.filter(({ href }) => typeof href === 'function'),
 		create: undefined,
+		calendar: undefined,
 		actions: actions.flatMap(
 			(action) => resource.actions.find(({ actionName }) => actionName === action.actionName) ?? []
 		)

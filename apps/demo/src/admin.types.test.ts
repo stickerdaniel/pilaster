@@ -82,6 +82,46 @@ const RESOURCE = `export const resource = Admin.Resource('Bookings', {
 });
 `;
 
+const DATED = RESOURCE.replace(
+	'	create: Create,',
+	`	calendar: {
+		start: 'start',
+		end: 'end',
+		beside: 'roomId',
+		name: ['reason', 'teamId'],
+		outlined: { status: ['requested'] },
+		where: { status: ['requested', 'confirmed'] }
+	},
+	create: Create,`
+);
+
+const WEEK = `${DATED}
+type Asked = Admin.Listing<typeof resource>;
+export const week: Asked = {
+	search: '',
+	filters: { start: [{ to: 2 }], end: [{ from: 1 }], status: ['confirmed'] },
+	sort: { by: 'end', descending: false },
+	take: 100
+};
+`;
+
+const BESIDE_DAY = `const Visit = Schema.Struct({
+	id: Schema.String,
+	start: Schema.Int.annotate({ admin: { kind: 'dateTime' } }),
+	end: Schema.Int.annotate({ admin: { kind: 'dateTime' } }),
+	left: Schema.NullOr(Schema.Int).annotate({ admin: { kind: 'dateTime' } }),
+	day: Schema.String.pipe(Admin.refersTo(() => Room)),
+	bay: Schema.String.pipe(Admin.refersTo(() => Room))
+});
+export const Visits = Admin.Resource('Visits', {
+	schema: Visit,
+	title: 'id',
+	right: MayOpen,
+	reads: { list: RoomRecord, total: RoomRecord, lastPage: RoomRecord, record: RoomRecord },
+	calendar: { start: 'start', end: 'end', beside: 'bay' }
+});
+`;
+
 const RULED = RESOURCE.replace(
 	'	create: Create,',
 	`	access: {
@@ -1118,6 +1158,55 @@ const CASES: readonly Case[] = [
 		change: ["	list: ['name'],\n", ''],
 		line: 'bindFields(panel, types)',
 		message: 'The registry has no field type for teamIds'
+	},
+	{
+		name: 'a calendar starts at a field that the schema does not have',
+		valid: DATED,
+		change: ["start: 'start'", "start: 'begin'"],
+		message: `Type '"begin"' is not assignable to type '"`
+	},
+	{
+		name: 'a calendar starts at a text',
+		valid: DATED,
+		change: ["start: 'start'", "start: 'code'"],
+		message: `Type '"code"' is not assignable to type '"`
+	},
+	{
+		name: 'a calendar ends at a time that can be empty',
+		valid: BESIDE_DAY,
+		change: ["end: 'end', beside", "end: 'left', beside"],
+		message: `Type '"left"' is not assignable to type`
+	},
+	{
+		name: 'a calendar stands beside a field that is no relation',
+		valid: DATED,
+		change: ["beside: 'roomId'", "beside: 'code'"],
+		message: `Type '"code"' is not assignable to type`
+	},
+	{
+		name: 'a calendar stands beside a relation with the name of a part of its address',
+		valid: BESIDE_DAY,
+		change: ["beside: 'bay'", "beside: 'day'"],
+		message:
+			'The relation day has the name of a part of the address of a calendar, so give the field another name'
+	},
+	{
+		name: 'a calendar outlines a value that the field does not have',
+		valid: DATED,
+		change: ["outlined: { status: ['requested'] }", "outlined: { status: ['asked'] }"],
+		message: `Type '"asked"' is not assignable to type`
+	},
+	{
+		name: 'a calendar has an option that does not exist',
+		valid: DATED,
+		change: ["name: ['reason', 'teamId']", "names: ['reason', 'teamId']"],
+		message: 'A calendar has no option names'
+	},
+	{
+		name: 'the times of a calendar are filters for its source, and other fields are none',
+		valid: WEEK,
+		change: ['start: [{ to: 2 }]', 'begin: [{ to: 2 }]'],
+		message: "'begin' does not exist in type"
 	},
 	{
 		name: 'a filter with the name of a part of the address',

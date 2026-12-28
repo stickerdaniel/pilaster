@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 import {
-	filterableIn,
+	askableIn,
 	hiddenIn,
 	lensOn,
 	mayUse,
@@ -21,7 +21,7 @@ export const listAsked = Effect.fnUntraced(function* (
 ) {
 	const shown = lens === undefined ? resource : lensFor(resource, lens, viewer);
 	if (!shown) return yield* new LensMissing({ lens: lens ?? '' });
-	const filterable = filterableIn(shown);
+	const filterable = askableIn(shown);
 	const isOpen = viewer.holds(resource.right.record);
 	const field =
 		hiddenIn(shown, viewer.person, asked, isOpen ? undefined : () => true) ??

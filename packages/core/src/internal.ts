@@ -4,6 +4,7 @@ export {
 	accessAfter,
 	accessOf,
 	answersAfter,
+	calendarFor,
 	hiddenIn,
 	hides,
 	listsFor,
@@ -46,6 +47,13 @@ export {
 	type Input,
 	type Relation
 } from './action.ts';
+export type {
+	AnyCalendarOptions,
+	Calendar,
+	CalendarChecked,
+	CalendarIn,
+	CalendarOptions
+} from './calendar.ts';
 export { unguarded } from './cell.ts';
 export { labelOf } from './choice.ts';
 export { missingText, NO_CHECKS, readIssues, unfitIn, type RecordChecks } from './check.ts';
@@ -180,6 +188,7 @@ export { isWhen } from './period.ts';
 export { PRODUCT_NAME } from './product-name.ts';
 export {
 	actionsOf,
+	askableIn,
 	checkAsked,
 	chosenFrom,
 	filterableIn,
@@ -191,9 +200,11 @@ export {
 	showsArchived,
 	startOrder,
 	type EachRefers,
+	type Note,
 	type Reads
 } from './resource.ts';
 export { checkCarries, startTagOf, type RejectionsOf, type RightsOf } from './right.ts';
+export { readSeen } from './seen.ts';
 export { grouped, hasCondition, isInUse, sectionsOn } from './sections.ts';
 export { printShapeLines, shapeFor, shapeLines, shapeOf } from './shape.ts';
 export { sourceServiceOf, type SourceOf } from './source.ts';

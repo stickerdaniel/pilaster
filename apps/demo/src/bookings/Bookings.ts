@@ -311,6 +311,14 @@ export class Bookings extends Admin.Resource('Bookings', {
 	sorts: ['start', 'end'],
 	list: ['code', 'roomId', 'personId', 'teamId', 'start', 'end', 'status'],
 	widths: { code: 80, teamId: 120 },
+	calendar: {
+		start: 'start',
+		end: 'end',
+		beside: 'roomId',
+		name: ['reason', 'teamId', 'personId'],
+		outlined: { status: ['requested'] },
+		where: { status: ['requested', 'confirmed'] }
+	},
 	detail: ['code', 'status', 'roomId', 'teamId', 'personId', 'start', 'end', 'reason', 'id'],
 	person: CurrentPerson,
 	access: { roomId: { readOnly: ({ person }) => person.role === 'member' } },

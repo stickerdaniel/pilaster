@@ -319,7 +319,13 @@ export const queriesOf = <
 					middleware: forRecord,
 					input: { field: Schema.String, search: Schema.String },
 					success: Schema.Struct({
-						entries: Schema.Array(Schema.Struct({ id: Schema.String, label: Schema.String })),
+						entries: Schema.Array(
+							Schema.Struct({
+								id: Schema.String,
+								label: Schema.String,
+								note: Schema.optionalKey(Schema.String)
+							})
+						),
 						complete: Schema.Boolean
 					}) as unknown as Schema.Codec<Offers, unknown>,
 					rejects: [FieldUnseen] as const

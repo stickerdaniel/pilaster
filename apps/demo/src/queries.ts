@@ -30,6 +30,7 @@ export type BookingRow = typeof BookingRow.Type;
 const filter = {
 	search: Schema.String,
 	status: filterOf(Booking.fields.status),
+	start: filterOf(Booking.fields.start),
 	time: filterOf(Booking.fields.end),
 	roomId: filterOf(Booking.fields.roomId),
 	personId: filterOf(Booking.fields.personId),
@@ -98,7 +99,9 @@ export class BookingActions extends Domain.Query('BookingActions', {
 }) {}
 
 export const Directory = Schema.Struct({
-	rooms: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
+	rooms: Schema.Array(
+		Schema.Struct({ id: Schema.String, name: Schema.String, capacity: Schema.Int })
+	),
 	persons: Schema.Array(
 		Schema.Struct({ id: Schema.String, name: Schema.String, teams: Schema.Array(Team) })
 	)

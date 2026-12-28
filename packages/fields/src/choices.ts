@@ -3,7 +3,11 @@ import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
 import { Query } from 'effect/ui';
 
-export const Choice = Schema.Struct({ id: Schema.String, label: Schema.String });
+export const Choice = Schema.Struct({
+	id: Schema.String,
+	label: Schema.String,
+	note: Schema.optionalKey(Schema.String)
+});
 
 export const Choices = Schema.Struct({
 	entries: Schema.Array(Choice),

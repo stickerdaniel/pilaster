@@ -186,6 +186,14 @@ const schemasOf = <R extends Admin.AnyResource>(resource: R) => {
 			next: Cursor,
 			...Timed
 		}) as unknown as Schema.Codec<Admin.RowsPage<R> & Timed, unknown>,
+		week: Schema.Struct({
+			entries: Schema.Array(Schema.Struct(row)),
+			more: Schema.Boolean,
+			...Timed
+		}) as unknown as Schema.Codec<
+			{ readonly entries: ReadonlyArray<Admin.Row<R>>; readonly more: boolean } & Timed,
+			unknown
+		>,
 		found: Schema.NullOr(
 			Schema.Struct({
 				...row,
@@ -254,8 +262,8 @@ type Reread = Query.Target & {
 };
 
 const rowsOf = (resource: Admin.AnyResource): readonly Reread[] => {
-	const { ReadPage, CountRecords, FindLastPage, TallyRecords } = queriesOf(resource);
-	return [ReadPage, CountRecords, FindLastPage, TallyRecords];
+	const { ReadPage, ReadWeek, CountRecords, FindLastPage, TallyRecords } = queriesOf(resource);
+	return [ReadPage, ReadWeek, CountRecords, FindLastPage, TallyRecords];
 };
 
 export const changedBy = (resource: Admin.AnyResource): readonly Reread[] => [
@@ -277,16 +285,39 @@ const buildQueries = <R extends Admin.AnyResource>(
 	Source: ReturnType<typeof Admin.sourceServiceOf<R>>
 ) => {
 	const name = resource.resourceName as R['resourceName'];
-	const { filtered, listing, counted, row, page, found, available, record, reply, rejection } =
-		schemasOf(resource);
+	const {
+		filtered,
+		listing,
+		counted,
+		row,
+		page,
+		week,
+		found,
+		available,
+		record,
+		reply,
+		rejection
+	} = schemasOf(resource);
+	const listFailure = failureSchema(resource, 'list') as unknown as Schema.Codec<
+		Admin.ListFailure<R>,
+		unknown
+	>;
 
 	const ReadPage = Query.Service<Asks<R, 'ReadPage'>>()(`${name}/ReadPage`, {
 		args: { listing, cursor: Cursor },
 		success: page,
-		error: failureSchema(resource, 'list') as unknown as Schema.Codec<
-			Admin.ListFailure<R>,
-			unknown
-		>,
+		error: listFailure,
+		...timed
+	});
+
+	const ReadWeek = Query.Service<Asks<R, 'ReadWeek'>>()(`${name}/ReadWeek`, {
+		args: {
+			from: Schema.Number,
+			to: Schema.Number,
+			beside: Schema.NullOr(Schema.Array(Schema.NullOr(Schema.String)))
+		},
+		success: week,
+		error: listFailure,
 		...timed
 	});
 
@@ -434,6 +465,19 @@ const buildQueries = <R extends Admin.AnyResource>(
 						)
 					)
 				),
+				ReadWeek.toLayer((asked) =>
+					Effect.flatMap(
+						Effect.promise(() => import('./week.ts')),
+						({ readWeek }) =>
+							readWeek(resource, asked, (listing, after) =>
+								whileSignedIn(source.list(listing, after))
+							)
+					).pipe(
+						Effect.flatMap((read) =>
+							Effect.map(timeOf(read.entries, MINUTE), (time) => ({ ...read, ...time }))
+						)
+					)
+				),
 				CountRecords.toLayer(({ filtered }) =>
 					Effect.flatMap(whileSignedIn(source.total(filtered)), (count) =>
 						Effect.map(timeOf([], latestFor(filtered)), (time) => ({ count, ...time }))
@@ -516,6 +560,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 		Row: row,
 		Found: found,
 		ReadPage,
+		ReadWeek,
 		CountRecords,
 		FindLastPage,
 		TallyRecords,
@@ -547,6 +592,7 @@ type AnyQueries = Queries<Admin.AnyResource>;
 
 const DRAWS = {
 	ReadPage: 'list',
+	ReadWeek: 'list',
 	CountRecords: 'nothing',
 	FindLastPage: 'nothing',
 	TallyRecords: 'record',

@@ -7,7 +7,11 @@ import {
 	refuse,
 	Resource,
 	type AnyAction,
+	type AnyCalendarOptions,
 	type AnyResource,
+	type CalendarChecked,
+	type CalendarIn,
+	type CalendarOptions,
 	type Command,
 	type Counted,
 	type EachRefers,
@@ -19,6 +23,7 @@ import {
 	type Listing,
 	type ListOn,
 	type Mistake,
+	type Note,
 	type Noun,
 	type RecordSchema,
 	type ResourceClass,
@@ -98,7 +103,8 @@ export interface Options<
 	D extends FieldOf<O['schema']>,
 	Ls extends readonly ListOn[],
 	Name extends string,
-	M extends OnMany
+	M extends OnMany,
+	K extends CalendarOptions<O['schema']>
 > {
 	readonly from: O;
 	readonly right: R;
@@ -110,6 +116,8 @@ export interface Options<
 	readonly list?: readonly L[];
 	readonly detail?: readonly D[];
 	readonly editInList?: ReadonlyArray<EditableIn<O['schema']>>;
+	readonly calendar?: K & CalendarChecked<K>;
+	readonly note?: Note<O['schema']>;
 	readonly sections?: Sections<O['schema']>;
 	readonly widths?: { readonly [Field in FieldOf<O['schema']>]?: number };
 	readonly group?: string;
@@ -188,10 +196,11 @@ export const resourceWith =
 		L extends FieldOf<O['schema']> = FieldOf<O['schema']>,
 		D extends FieldOf<O['schema']> = FieldOf<O['schema']>,
 		const Ls extends readonly ListOn[] = readonly [],
-		const M extends OnMany = never
+		const M extends OnMany = never,
+		const K extends CalendarOptions<O['schema']> = never
 	>(
 		resourceName: Name,
-		options: Options<O, R, F, B, C, U, A, L, D, Ls, Name, M> & {
+		options: Options<O, R, F, B, C, U, A, L, D, Ls, Name, M, K> & {
 			readonly update?: RunsAlone<U, Id>;
 			readonly actions?: { readonly [I in keyof A]: RunsAlone<A[I], Id> };
 		}
@@ -210,11 +219,14 @@ export const resourceWith =
 				ActionsIn<O, A, M>,
 				Asker,
 				L,
-				D
+				D,
+				Record<never, never>,
+				CalendarIn<K>
 			>,
 			keyof AnyResource
 		>;
 		const { from, right, title, search = [], lenses = [], version = 0 } = options;
+		const calendar: AnyCalendarOptions | undefined = options.calendar;
 		const { schema } = from;
 		const noun = options.noun ?? nounOf(resourceName);
 		const origin = originOf(from);
@@ -257,8 +269,22 @@ export const resourceWith =
 				name: version === 0 ? resourceName : `${resourceName}.${version}`,
 				schema,
 				search,
-				filters: [...new Set([...filters, ...lenses.flatMap((lens) => lens.filters)])],
-				sorts: [...new Set([...sorts, ...lenses.flatMap(({ sort }) => sort?.by ?? [])])]
+				filters: [
+					...new Set([
+						...filters,
+						...lenses.flatMap((lens) => lens.filters),
+						...(calendar
+							? [calendar.start, calendar.end, ...Object.keys(calendar.where ?? {})]
+							: [])
+					])
+				],
+				sorts: [
+					...new Set([
+						...sorts,
+						...lenses.flatMap(({ sort }) => sort?.by ?? []),
+						...(calendar ? [calendar.end] : [])
+					])
+				]
 			},
 			rows: views.Rows as unknown as Domain.Projection.Any
 		});
@@ -305,7 +331,9 @@ export const resourceWith =
 			ActionsIn<O, A, M>,
 			Asker,
 			L,
-			D
+			D,
+			Record<never, never>,
+			CalendarIn<K>
 		>;
 
 		checkLenses(listed);

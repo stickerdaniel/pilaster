@@ -30,8 +30,9 @@ type FilterValue<R extends AnyResource, Filter, Day = never> = Filter extends ke
 			? Exclude<Held<R, Filter>, undefined>
 			: ListedIn<R['schema'], Filter>[number] | null
 		: NarrowedField<R['schema']['fields'][Filter & string], Held<R, Filter>, Day>;
-type FiltersOf<R extends AnyResource, Day = never> = {
-	readonly [Filter in FilterableOf<R>]?: ReadonlyArray<FilterValue<R, Filter, Day>>;
+type CalendarOf<R extends AnyResource> = NonNullable<R['calendar']>;
+type FiltersOf<R extends AnyResource, Day = never, Filterable extends string = FilterableOf<R>> = {
+	readonly [Filter in Filterable]?: ReadonlyArray<FilterValue<R, Filter, Day>>;
 };
 export type AskedFilters<R extends AnyResource> = FiltersOf<R, Span<string>>;
 export type PeriodIn<R extends AnyResource> = {
@@ -86,12 +87,15 @@ export type Address<R extends AnyResource> = {
 
 export interface Filtered<R extends AnyResource> {
 	readonly search: string;
-	readonly filters: FiltersOf<R>;
+	readonly filters: FiltersOf<R, never, FilterableOf<R> | CalendarOf<R>['asks'][number]>;
 	readonly lens?: string;
 }
 
 export interface Listing<R extends AnyResource> extends Filtered<R> {
-	readonly sort: { readonly by: SortOf<R>; readonly descending: boolean };
+	readonly sort: {
+		readonly by: SortOf<R> | CalendarOf<R>['end'];
+		readonly descending: boolean;
+	};
 	readonly take: PageSize;
 }
 

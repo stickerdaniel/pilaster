@@ -1,0 +1,158 @@
+import * as Domain from '@alchemy.run/domain';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
+import * as References from 'effect/References';
+import * as Schema from 'effect/Schema';
+import * as Admin from '#repo/core';
+import { fieldTypes } from '#repo/fields';
+import { connect, RecordStore } from '#repo/source-domain';
+import { Caller, pagesOf } from '#repo/ui';
+import { carry, holds, MayListBookings, MayOpenRooms } from '../acting.ts';
+import { GuardsLive, Sessions } from '../acting-live.ts';
+import { personWith } from '../ChoosePerson.ts';
+import { Records } from '../records.ts';
+import { Tables } from '../tables.ts';
+import { visit } from './app.ts';
+
+const PEOPLE = {
+	office: { id: '1', name: 'Arlo Ashdown', role: 'office', teamIds: [] },
+	reception: { id: '10', name: 'Bea Birch', role: 'reception', teamIds: [] },
+	member: { id: '2', name: 'Cleo Crane', role: 'member', teamIds: [] }
+} as const;
+export type Role = keyof typeof PEOPLE;
+
+const aTime = { admin: { kind: 'dateTime' } } as const;
+
+const Bay = Schema.Struct({ id: Schema.String, name: Schema.String, width: Schema.Int });
+
+type Hiding = Admin.Rule<{ readonly role: string }, never>;
+export const closed: { bay: Record<string, Hiding>; shift: Record<string, Hiding> } = {
+	bay: {},
+	shift: {}
+};
+export const forReception: Hiding = { hidden: ({ person }) => person.role === 'reception' };
+
+class BayRecord extends Records.Aggregate('Bay', {
+	schema: Bay,
+	right: MayOpenRooms,
+	access: {
+		get name() {
+			return closed.bay.name;
+		},
+		get width() {
+			return closed.bay.width;
+		}
+	}
+}) {}
+
+class Bays extends Records.Resource('Bays', {
+	from: BayRecord,
+	right: MayOpenRooms,
+	title: 'name',
+	note: ({ width }) => `${width} m wide`
+}) {}
+
+const Shift = Schema.Struct({
+	id: Schema.String,
+	task: Schema.String,
+	bayId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => BayRecord.schema))),
+	start: Schema.Int.annotate(aTime),
+	end: Schema.Int.annotate(aTime),
+	state: Admin.Choice({ planned: 'Planned', agreed: 'Agreed', dropped: 'Dropped' })
+});
+
+class ShiftRecord extends Records.Aggregate('Shift', {
+	schema: Shift,
+	right: MayListBookings,
+	access: {
+		get task() {
+			return closed.shift.task;
+		},
+		get bayId() {
+			return closed.shift.bayId;
+		},
+		get start() {
+			return closed.shift.start;
+		},
+		get state() {
+			return closed.shift.state;
+		}
+	}
+}) {}
+
+export class Shifts extends Records.Resource('Shifts', {
+	from: ShiftRecord,
+	right: MayListBookings,
+	title: 'task',
+	list: ['task', 'bayId', 'start', 'end', 'state'],
+	sorts: ['task'],
+	calendar: {
+		title: 'Shift plan',
+		start: 'start',
+		end: 'end',
+		beside: 'bayId',
+		name: ['task'],
+		outlined: { state: ['planned'] },
+		where: { state: ['planned', 'agreed'] }
+	}
+}) {}
+
+const resources = Records.all(Shifts, Bays);
+class Yard extends Domain.Model('Yard', resources) {}
+class YardApi extends Domain.Api('YardApi', { model: Yard }) {}
+class YardAdmin extends Admin.Panel('YardAdmin', {
+	serves: YardApi,
+	resources: [Shifts, Bays]
+}) {}
+
+const yard = connect(YardApi);
+
+const server = resources.guards.pipe(
+	Layer.provideMerge(Yard.layer(resources.layer)),
+	Layer.provide(Domain.InMemory),
+	Layer.provideMerge(GuardsLive),
+	Layer.provideMerge(Layer.mergeAll(Tables.layer, Sessions.layer)),
+	Layer.provideMerge(RecordStore.layerMemory)
+);
+
+export const openShifts = Effect.gen(function* () {
+	const services = yield* Layer.build(server).pipe(
+		Effect.provideService(References.MinimumLogLevel, 'Warn')
+	);
+	const { persons } = yield* Effect.provide(Tables, services);
+	yield* persons.write(
+		Object.values(PEOPLE).map((row) => ({ id: row.id, row, stream: 'script', seq: 1 }))
+	);
+	const inProcess = YardApi.layerClientInProcess.pipe(
+		Layer.provide(Layer.succeedContext(services))
+	);
+	const sources = yard.sources(Shifts, Bays).pipe(Layer.provide(yard.layer));
+	const as = (role: Role) => carry(Effect.succeed(`${PEOPLE[role].id}:script`));
+	const client = yield* Effect.provide(
+		YardApi.clientInProcess,
+		Layer.merge(Layer.succeedContext(services), as('office'))
+	);
+	const sourcesFor = (role: Role) =>
+		sources.pipe(Layer.provide(inProcess.pipe(Layer.provide(as(role)))));
+	const asCaller = Layer.unwrap(
+		Effect.map(Caller, ({ token }) => inProcess.pipe(Layer.provide(carry(token))))
+	);
+	const views = pagesOf(YardAdmin, {
+		title: 'Yard',
+		fieldTypes,
+		sources: sources.pipe(Layer.provide(asCaller)),
+		person: personWith,
+		holds,
+		account: ({ name }) => ({ name, detail: 'Yard' })
+	});
+	const open = Effect.fn(function* (
+		url: string,
+		role: Role = 'office',
+		options: Omit<NonNullable<Parameters<typeof visit>[1]>, 'url' | 'person' | 'views'> = {}
+	) {
+		const session = yield* visit('', { ...options, url, person: PEOPLE[role].id, views });
+		yield* session.answered;
+		return session;
+	});
+	return { client, sourcesFor, open };
+});

@@ -101,13 +101,16 @@ const inSightOf = (asker: Asker) => (sees(asker, null) ? {} : { personId: asker.
 const matching = Effect.fn(function* (
 	{ rooms, persons, teams }: Tables['Service'],
 	asker: Asker,
-	{ search, status, time, roomId, personId, teamId }: Filter,
+	{ search, status, start, time, roomId, personId, teamId }: Filter,
 	ago = 0
 ): Effect.fn.Return<Selection<Booking>> {
 	const term = search.trim().toLowerCase();
 	const now = (yield* Clock.currentTimeMillis) - ago;
 	const where = {
-		AND: [inSightOf(asker), oneOf({ status, roomId, personId, teamId, end: time }, now).where]
+		AND: [
+			inSightOf(asker),
+			oneOf({ status, roomId, personId, teamId, start, end: time }, now).where
+		]
 	};
 	if (term === '') return { where };
 	const idsIn = (table: Pick<Named, 'all'>) =>
@@ -294,7 +297,7 @@ export const QueriesLive = Layer.mergeAll(
 					: [];
 				const seen = yield* persons.all({ where: { id: personId } });
 				return {
-					rooms: open.toSorted(byName).map(({ id, name }) => ({ id, name })),
+					rooms: open.toSorted(byName).map(({ id, name, capacity }) => ({ id, name, capacity })),
 					persons: seen.toSorted(byName).map(({ id, name, teamIds }) => ({
 						id,
 						name,
