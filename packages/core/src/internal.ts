@@ -163,6 +163,7 @@ export {
 	Desk,
 	PanelSource,
 	SavedView,
+	SearchAnswer,
 	type PanelSources,
 	type RunSource,
 	OwnRun

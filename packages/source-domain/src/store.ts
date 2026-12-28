@@ -25,13 +25,25 @@ export interface TableShape<S extends RecordSchema = RecordSchema> {
 	readonly sorts: readonly string[];
 }
 
+interface Text {
+	readonly term: string;
+	readonly fields: readonly string[];
+	readonly begins?: boolean;
+}
+
+export interface Related {
+	readonly table: string;
+	readonly where: Domain.Filter<AnyRow>;
+	readonly search?: Text;
+}
+
+export interface Sought extends Text {
+	readonly refers: { readonly [field in string]: readonly string[] | Related };
+}
+
 export interface Selection<Row> {
 	readonly where: Domain.Filter<Row>;
-	readonly search?: {
-		readonly term: string;
-		readonly fields: readonly string[];
-		readonly refers: { readonly [field in string]: readonly string[] };
-	};
+	readonly search?: Sought;
 	readonly contains?: { readonly [field in string]?: ReadonlyArray<Contains | null> };
 }
 
@@ -97,6 +109,12 @@ export interface Table<Row> {
 		take: number
 	) => Effect.Effect<string | null>;
 	readonly count: (selection: Selection<Row>) => Effect.Effect<number>;
+	readonly find: (
+		selection: Selection<Row>,
+		by: string,
+		take: number,
+		beginning?: Sought
+	) => Effect.Effect<{ readonly entries: readonly Row[]; readonly count: number }>;
 	readonly tally: (
 		selection: Selection<Row>,
 		by: keyof Row & string,
@@ -162,17 +180,24 @@ const wordsIn = (row: AnyRow, field: string) => {
 	return Array.isArray(held) ? held.map(String) : [];
 };
 
-const isFound = (
-	schema: Fields,
-	row: AnyRow,
-	{ term, fields, refers }: NonNullable<Selection<AnyRow>['search']>
-) =>
-	fields.some((field) =>
-		Object.values(searchedIn(schema, row, field)).some((text) => text.includes(term))
-	) ||
-	Object.entries(refers).some(([field, ids]) =>
-		[cellOf(row, field)].flat().some((held) => ids.includes(String(held)))
+const beginsWith = (fields: Fields, row: AnyRow, field: string, term: string) =>
+	Object.values(searchedIn(fields, row, field)).some((text) => text.startsWith(term));
+
+const holdsTerm = (fields: Fields, row: AnyRow, field: string, term: string) =>
+	Object.values(searchedIn(fields, row, field)).some((text) => text.includes(term));
+
+type RowsOf = (related: Related) => readonly AnyRow[];
+
+const finds = (schema: Fields, rowsOf: RowsOf, { term, fields, refers, begins }: Sought) => {
+	const matches = begins ? beginsWith : holdsTerm;
+	const meant = Object.entries(refers).map(
+		([field, related]) =>
+			[field, new Set('table' in related ? rowsOf(related).map(({ id }) => id) : related)] as const
 	);
+	return (row: AnyRow) =>
+		fields.some((field) => matches(schema, row, field, term)) ||
+		meant.some(([field, ids]) => [cellOf(row, field)].flat().some((held) => ids.has(String(held))));
+};
 
 const holdsTerms = (fields: Fields, row: AnyRow, selection: Pick<Selection<never>, 'contains'>) =>
 	termsIn(selection).every(({ field, terms }) => {
@@ -236,17 +261,19 @@ const stepIn = (row: AnyRow, { by, starts }: Steps) => {
 	return starts.findLastIndex((start) => start <= at);
 };
 
-const memoryTable = <Row extends AnyRow>({ fields }: RecordSchema): Table<Row> => {
+const memoryTable = <Row extends AnyRow>({ fields }: RecordSchema, rowsOf: RowsOf) => {
 	const kept = new Map<string, { row: Row | null; readonly seen: Map<string, number> }>();
-	const rowsIn = ({ where, search, contains }: Selection<Row>) =>
-		[...kept.values()].flatMap(({ row }) =>
+	const rowsIn = ({ where, search, contains }: Selection<Row>) => {
+		const isFound = search && finds(fields, rowsOf, search);
+		return [...kept.values()].flatMap(({ row }) =>
 			row &&
 			matches(where, row) &&
-			(!search || isFound(fields, row, search)) &&
+			(!isFound || isFound(row)) &&
 			holdsTerms(fields, row, { contains })
 				? [row]
 				: []
 		);
+	};
 	const pages = (selection: Selection<Row>, { by, descending }: Order) =>
 		pagesIn(
 			rowsIn(selection),
@@ -254,7 +281,7 @@ const memoryTable = <Row extends AnyRow>({ fields }: RecordSchema): Table<Row> =
 			descending,
 			sortKindOf(fields, by)
 		);
-	return {
+	const table: Table<Row> = {
 		write: (writes) =>
 			Effect.sync(() => {
 				for (const { id, row, stream, seq } of writes) {
@@ -268,6 +295,18 @@ const memoryTable = <Row extends AnyRow>({ fields }: RecordSchema): Table<Row> =
 		lastCursor: (selection, order, take) =>
 			Effect.sync(() => pages(selection, order).lastCursor(take)),
 		count: (selection) => Effect.sync(() => rowsIn(selection).length),
+		find: (selection, by, take, beginning) =>
+			Effect.sync(() => {
+				const rows = rowsIn(selection);
+				const inOrder = (among: readonly Row[]) =>
+					pagesIn(among, (row) => sortedIn(fields, row, by), false, sortKindOf(fields, by)).all;
+				const isFirst = beginning ? finds(fields, rowsOf, beginning) : () => false;
+				const sorted = [
+					...inOrder(rows.filter(isFirst)),
+					...inOrder(rows.filter((row) => !isFirst(row)))
+				];
+				return { entries: sorted.slice(0, take), count: rows.length };
+			}),
 		tally: (selection, by, most, measure) =>
 			Effect.sync(() => {
 				const rows = rowsIn(selection);
@@ -302,6 +341,7 @@ const memoryTable = <Row extends AnyRow>({ fields }: RecordSchema): Table<Row> =
 			Effect.sync(() => [...new Set(rowsIn(selection).flatMap((row) => wordsIn(row, field)))]),
 		all: (selection) => Effect.sync(() => rowsIn(selection).sort(byId))
 	};
+	return { table, rowsIn };
 };
 
 export class RecordStore extends Context.Service<
@@ -318,14 +358,18 @@ export class RecordStore extends Context.Service<
 		Effect.map(
 			Effect.promise(() => import('./server.ts')),
 			({ memoryRuns }) => {
-				const tables = new Map<string, Table<AnyRow>>();
+				const tables = new Map<string, ReturnType<typeof memoryTable<AnyRow>>>();
+				const rowsOf: RowsOf = ({ table, where, search }) =>
+					tables
+						.get(table)
+						?.rowsIn({ where, ...(search && { search: { ...search, refers: {} } }) }) ?? [];
 				return {
 					runs: memoryRuns(),
 					table: <S extends RecordSchema>({ name, schema }: TableShape<S>) =>
 						Effect.sync(() => {
-							const table = tables.get(name) ?? memoryTable<AnyRow>(schema);
-							tables.set(name, table);
-							return table as unknown as Table<S['Type']>;
+							const opened = tables.get(name) ?? memoryTable<AnyRow>(schema, rowsOf);
+							tables.set(name, opened);
+							return opened.table as unknown as Table<S['Type']>;
 						})
 				};
 			}

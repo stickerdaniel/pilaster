@@ -23,7 +23,7 @@ import { Attempt, changedBy, newAttempt } from './resource-queries.ts';
 
 const [SOON, LATER] = ['2 seconds', '30 seconds'] as const;
 
-class PanelUnread extends Schema.TaggedError<PanelUnread>()('PanelUnread', {}) {}
+export class PanelUnread extends Schema.TaggedError<PanelUnread>()('PanelUnread', {}) {}
 
 export class ReadServed extends Query.Service<ReadServed>()('ui/ReadServed', {
 	success: Schema.Struct({ runs: Schema.Boolean }),

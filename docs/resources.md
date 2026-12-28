@@ -11,27 +11,28 @@ A resource is one kind of record in the admin, such as the products of the shop.
 
 `from`, `right` and `title` are required.
 
-| Option             | What it sets                                                                            | Without it                                   |
-| ------------------ | --------------------------------------------------------------------------------------- | -------------------------------------------- |
-| `from`             | the aggregate with the schema                                                           |                                              |
-| `right`            | the right to read the list and the page                                                 |                                              |
-| `title`            | the field that names a record in links, headings and choices                            |                                              |
-| `search`           | the fields that the search reads                                                        | the list has no search                       |
-| `filters`          | the fields with a [filter](#filter-a-list), of any kind but a list, parts and a country | the list has the filter for archived records |
-| `sorts`            | the columns that sort the list, the first one at the start                              | the list has the order of the `id`           |
-| `list`             | the columns a list starts with                                                          | every field but the `id`                     |
-| `detail`           | the rows of the page                                                                    | every field, and the `id` at the end         |
-| `sections`         | groups of fields on the page and in the form                                            | one group                                    |
-| `widths`           | the width of a column in pixels                                                         | the width of its field type                  |
-| `noun`             | the words for one record and for many                                                   | made from the name of the resource           |
-| `group`            | a heading in the menu above the resource                                                | no heading                                   |
-| `inMenu`           | `false` takes the list out of the menu                                                  | in the menu                                  |
-| `links`            | links on the page, in the menu of a row and above the list                              | none                                         |
-| `lists`            | the lists of other resources on the page                                                | none                                         |
-| `lenses`           | [second lists](lenses.md) of the same records, each for one task                        | none                                         |
-| `create`, `update` | an [action](actions.md) of your own in place of the form                                | the forms made from the schema               |
-| `actions`          | [actions](actions.md) of your own                                                       | archive alone                                |
-| `version`          | a number to raise after a [change of the schema](storage.md)                            | 0                                            |
+| Option             | What it sets                                                                                 | Without it                                   |
+| ------------------ | -------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `from`             | the aggregate with the schema                                                                |                                              |
+| `right`            | the right to read the list and the page                                                      |                                              |
+| `title`            | the field that names a record in links, headings and choices                                 |                                              |
+| `search`           | the fields that the search reads                                                             | the list has no search                       |
+| `inSearch`         | `false` keeps the records out of the [search over all resources](#search-over-all-resources) | they are in it                               |
+| `filters`          | the fields with a [filter](#filter-a-list), of any kind but a list, parts and a country      | the list has the filter for archived records |
+| `sorts`            | the columns that sort the list, the first one at the start                                   | the list has the order of the `id`           |
+| `list`             | the columns a list starts with                                                               | every field but the `id`                     |
+| `detail`           | the rows of the page                                                                         | every field, and the `id` at the end         |
+| `sections`         | groups of fields on the page and in the form                                                 | one group                                    |
+| `widths`           | the width of a column in pixels                                                              | the width of its field type                  |
+| `noun`             | the words for one record and for many                                                        | made from the name of the resource           |
+| `group`            | a heading in the menu above the resource                                                     | no heading                                   |
+| `inMenu`           | `false` takes the list out of the menu                                                       | in the menu                                  |
+| `links`            | links on the page, in the menu of a row and above the list                                   | none                                         |
+| `lists`            | the lists of other resources on the page                                                     | none                                         |
+| `lenses`           | [second lists](lenses.md) of the same records, each for one task                             | none                                         |
+| `create`, `update` | an [action](actions.md) of your own in place of the form                                     | the forms made from the schema               |
+| `actions`          | [actions](actions.md) of your own                                                            | archive alone                                |
+| `version`          | a number to raise after a [change of the schema](storage.md)                                 | 0                                            |
 
 Each record also has `archived`, yes or no, `revision`, a number that grows with each change, and `archivedAt` and `archivedBy`, which say [when it was archived and by whom](actions.md#restore-an-archived-record). A field of your own needs another name.
 
@@ -247,6 +248,31 @@ export const count = (orders: Table<typeof OrderRecord.schema.Type>, asked: type
 ```
 
 `count` with `{ productId: ['p1', 'p2'], pieces: [{ from: 10 }] }` counts the orders of both products with 10 pieces or more. With the time of now as its second argument, `oneOf(asked, now)` also reads words such as `last 7 days`. For a sum or a trend over a query of your own, see [Dashboards](dashboards.md#a-resource-with-queries-of-your-own).
+
+## Search over all resources
+
+`Records.all` adds the query `PilasterSearch`. One question goes through every resource that has `search`, and the answer has up to three records of each, with the number of all that match. A record whose title begins with the text stands first. This is `find-lamp.ts`:
+
+```ts find-lamp.ts
+import * as Effect from 'effect/Effect';
+import { ShopApi } from './panel.ts';
+
+export const findLamp = Effect.gen(function* () {
+	const shop = yield* ShopApi.client;
+	const { groups, unanswered } = yield* shop.PilasterSearch({ term: 'lamp', only: null });
+	return { found: groups.map(({ resource, count }) => `${resource}: ${count}`), unanswered };
+});
+```
+
+A resource [with queries of your own](dashboards.md#a-resource-with-queries-of-your-own) is not in this answer, so ask its own list.
+
+The text needs two letters. Archived records stay out, as in a list without the filter for them.
+
+A resource gets one second. One that needs longer or fails is named in `unanswered`, and the answer has the records of the others. `only` takes its name and asks it alone, with five seconds.
+
+All searches of a server together use seven connections to Postgres at most. The pool of `@effect/sql-pg` has ten, so give it more than seven when you set `maxConnections`.
+
+`inSearch: false` keeps a resource out, such as a log that nobody looks through. Its own list keeps its search.
 
 ## Group the fields
 

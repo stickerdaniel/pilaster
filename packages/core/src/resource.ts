@@ -144,6 +144,7 @@ export interface AnyResource {
 	readonly sections: AnySections;
 	readonly group: string | undefined;
 	readonly inMenu: boolean;
+	readonly inSearch: boolean;
 	readonly create: AnyAction | undefined;
 	readonly update: AnyAction | undefined;
 	readonly actions: readonly AnyAction[];
@@ -223,6 +224,7 @@ export const Resource = <
 		readonly sections?: Sections<S>;
 		readonly group?: string;
 		readonly inMenu?: boolean;
+		readonly inSearch?: boolean;
 		readonly create?: C;
 		readonly update?: U & (U extends AnyAction ? Named<U, NameOf<C>> : unknown);
 		readonly actions?: A & NamedOnce<A, NameOf<C> | NameOf<U>>;
@@ -253,6 +255,7 @@ export const Resource = <
 		sections: (options.sections ?? {}) as AnySections,
 		group: options.group,
 		inMenu: options.inMenu ?? true,
+		inSearch: options.inSearch ?? true,
 		create: options.create as C,
 		update: options.update as U,
 		actions: options.actions ?? ([] as readonly AnyAction[] as A),

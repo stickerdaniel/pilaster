@@ -29,7 +29,15 @@ import {
 	type Position
 } from './paging.ts';
 import { openRuns } from './postgres-runs.ts';
-import { ordered, plain, restored, storable, typeOf, filtersOn } from './postgres-where.ts';
+import {
+	ordered,
+	orderedIn,
+	plain,
+	restored,
+	storable,
+	typeOf,
+	filtersOn
+} from './postgres-where.ts';
 import type { RunRows } from './run-rows.ts';
 import {
 	bySize,
@@ -46,7 +54,9 @@ import {
 	type InRow,
 	type Measure,
 	type Order,
+	type Related,
 	type Selection,
+	type Sought,
 	type Steps,
 	type Table,
 	type TableShape,
@@ -159,7 +169,8 @@ const UNCOMPRESSED_BYTES = 8160;
 
 const openTable = Effect.fnUntraced(function* (
 	sql: SqlClient,
-	{ name, schema, sorts }: TableShape
+	{ name, schema, sorts }: TableShape,
+	among: (related: Related) => Fragment
 ) {
 	const raw = (text: string) => sql.literal(text);
 	const named = (column: string) => raw(quoted(column));
@@ -226,25 +237,39 @@ const openTable = Effect.fnUntraced(function* (
 	const textHolds = (name: string, term: string) =>
 		sql`strpos(${named(name)}, ${storable(term)}) > 0`;
 
+	const textBegins = (name: string, term: string) =>
+		sql`starts_with(${named(name)}, ${storable(term)})`;
+
+	const listed = (at: Fragment) =>
+		sql`jsonb_array_elements_text(CASE WHEN jsonb_typeof(${at}) = 'array' THEN ${at} ELSE '[]' END)`;
+
+	const sought = ({ term, fields, refers, begins }: Sought) => {
+		const matches = begins ? textBegins : textHolds;
+		return some([
+			...fields
+				.flatMap((field) => searchPartsOf(schema, field))
+				.map(({ name }) => matches(name, term)),
+			...Object.entries(refers).map(([field, related]) => {
+				const at = sql`${table}.${named(`value.${field}`)}`;
+				if (!('table' in related)) {
+					const ids = sql`${related.map(storable)}::text[]`;
+					return sql`COALESCE(${holdsList(field) ? sql`${at} ?| ${ids}` : sql`${at}::text = ANY(${ids})`}, FALSE)`;
+				}
+				const [from, held] = holdsList(field)
+					? [sql`${listed(at)} AS held(word), `, sql`held.word`]
+					: [sql``, sql`${at}::text`];
+				return sql`EXISTS (SELECT 1 FROM ${from}${named(related.table)} AS related
+					WHERE related.${id} = ${orderedIn(sql, held)} AND ${among(related)})`;
+			})
+		]);
+	};
+
 	const chosen = ({ where, search, contains }: Selection<AnyRow>) =>
 		sql.and([
 			sql`${row} IS NOT NULL`,
 			...(isAmong(where.id) ? [sql`${id} = ANY(${where.id.in.map(ordered)}::text[])`] : []),
 			matching(where),
-			...(search
-				? [
-						some([
-							...search.fields
-								.flatMap((field) => searchPartsOf(schema, field))
-								.map(({ name }) => textHolds(name, search.term)),
-							...Object.entries(search.refers).map(([field, ids]) => {
-								const at = named(`value.${field}`);
-								const among = sql`${ids.map(storable)}::text[]`;
-								return sql`COALESCE(${holdsList(field) ? sql`${at} ?| ${among}` : sql`${at}::text = ANY(${among})`}, FALSE)`;
-							})
-						])
-					]
-				: []),
+			...(search ? [sought(search)] : []),
 			...termsIn({ contains }).map(({ field, terms }) => {
 				const names = searchPartsOf(schema, field).map(({ name }) => name);
 				return some(
@@ -313,6 +338,24 @@ const openTable = Effect.fnUntraced(function* (
 				SELECT count(*)::int AS count FROM ${table} WHERE ${chosen(selection)}`,
 			([found]) => found?.count ?? 0
 		);
+
+	const find = (selection: Selection<AnyRow>, by: string, take: number, beginning?: Sought) => {
+		const key = named(sortNameOf(schema, by));
+		const isFirst = beginning ? sought(beginning) : sql`FALSE`;
+		return Effect.map(
+			sql<{ readonly row: string; readonly count: number }>`
+				SELECT kept.${row}::text AS "row", found."count" FROM (
+					SELECT ${id}, count(*) OVER ()::int AS "count", ${isFirst} AS "first", ${key} AS "key"
+					FROM ${table} WHERE ${chosen(selection)}
+					ORDER BY "first" DESC, "key" NULLS LAST, ${id} LIMIT ${take}
+				) AS found JOIN ${table} AS kept ON kept.${id} = found.${id}
+				ORDER BY found."first" DESC, found."key" NULLS LAST, found.${id}`,
+			(found) => ({
+				entries: found.map(({ row }) => decode(row)),
+				count: found[0]?.count ?? 0
+			})
+		);
+	};
 
 	const amountsOf = (field: string | undefined) => {
 		if (field === undefined) return sql`count(*)::int AS "count", 0 AS "held", 0 AS "sum"`;
@@ -388,9 +431,7 @@ const openTable = Effect.fnUntraced(function* (
 		const at = named(`value.${field}`);
 		return Effect.map(
 			sql<{ readonly word: string }>`
-				SELECT DISTINCT item.word FROM ${table}, jsonb_array_elements_text(
-					CASE WHEN jsonb_typeof(${at}) = 'array' THEN ${at} ELSE '[]' END
-				) AS item(word) WHERE ${chosen(selection)}`,
+				SELECT DISTINCT item.word FROM ${table}, ${listed(at)} AS item(word) WHERE ${chosen(selection)}`,
 			(found) => found.map(({ word }) => restored(word))
 		);
 	};
@@ -418,6 +459,7 @@ const openTable = Effect.fnUntraced(function* (
 	};
 
 	return {
+		chosen,
 		write: (writes: ReadonlyArray<Write<AnyRow>>) =>
 			Effect.forEach(writes, write, { discard: true }),
 		page: Effect.fnUntraced(function* (
@@ -454,6 +496,7 @@ const openTable = Effect.fnUntraced(function* (
 			return cursorAt(order, before);
 		}),
 		count,
+		find,
 		tally,
 		amounts,
 		amountsInRows,
@@ -496,28 +539,57 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 							)
 						)
 			});
+			type Opened = Effect.Success<ReturnType<typeof openTable>>;
+			const openings = new Map<string, Effect.Effect<Opened, unknown>>();
+			const ready = new Map<string, Opened>();
+			const openingOf = (name: string) =>
+				openings.get(name) ?? Effect.die(new Error(`The table ${name} was never opened`));
+			const among = ({ table, where, search }: Related) => {
+				const related = ready.get(table) ?? refuse(`The table ${table} was not opened in time`);
+				return related.chosen({ where, ...(search && { search: { ...search, refers: {} } }) });
+			};
 			return {
 				runs,
 				table: <S extends RecordSchema>(shape: TableShape<S>) =>
 					Effect.gen(function* () {
 						const opened = yield* onceDone(
-							Effect.flatMap(connected, (sql) => openTable(sql, shape))
+							Effect.flatMap(connected, (sql) => openTable(sql, shape, among)).pipe(
+								Effect.tap((table) => Effect.sync(() => ready.set(shape.name, table)))
+							)
 						);
-						type Opened = Effect.Success<typeof opened>;
-						const use = <A, Failure>(ask: (table: Opened) => Effect.Effect<A, Failure>) =>
-							Effect.catch(Effect.flatMap(opened, ask), (failure) =>
-								failure instanceof CursorRefused ? Effect.fail(failure) : Effect.die(failure)
+						openings.set(shape.name, opened);
+						const use = <A, Failure>(
+							ask: (table: Opened) => Effect.Effect<A, Failure>,
+							...sought: ReadonlyArray<Sought | undefined>
+						) => {
+							const refers = sought.flatMap((each) => Object.values(each?.refers ?? {}));
+							const related = Effect.forEach(refers, (each) =>
+								'table' in each ? openingOf(each.table) : Effect.void
+							);
+							return Effect.catch(
+								Effect.andThen(related, Effect.flatMap(opened, ask)),
+								(failure) =>
+									failure instanceof CursorRefused ? Effect.fail(failure) : Effect.die(failure)
 							) as Effect.Effect<A, Extract<Failure, CursorRefused>>;
+						};
 						const table: Table<AnyRow> = {
 							write: (writes) => use((table) => table.write(writes)),
-							page: (...asked) => use((table) => table.page(...asked)),
-							lastCursor: (...asked) => use((table) => table.lastCursor(...asked)),
-							count: (selection) => use((table) => table.count(selection)),
-							tally: (...asked) => use((table) => table.tally(...asked)),
-							amounts: (...asked) => use((table) => table.amounts(...asked)),
-							amountsInRows: (...asked) => use((table) => table.amountsInRows(...asked)),
-							words: (...asked) => use((table) => table.words(...asked)),
-							all: (selection) => use((table) => table.all(selection))
+							page: (chosen, ...asked) =>
+								use((table) => table.page(chosen, ...asked), chosen.search),
+							lastCursor: (chosen, ...asked) =>
+								use((table) => table.lastCursor(chosen, ...asked), chosen.search),
+							count: (chosen) => use((table) => table.count(chosen), chosen.search),
+							find: (chosen, by, take, beginning) =>
+								use((table) => table.find(chosen, by, take, beginning), chosen.search, beginning),
+							tally: (chosen, ...asked) =>
+								use((table) => table.tally(chosen, ...asked), chosen.search),
+							amounts: (chosen, ...asked) =>
+								use((table) => table.amounts(chosen, ...asked), chosen.search),
+							words: (chosen, ...asked) =>
+								use((table) => table.words(chosen, ...asked), chosen.search),
+							amountsInRows: (chosen, ...asked) =>
+								use((table) => table.amountsInRows(chosen, ...asked), chosen.search),
+							all: (chosen) => use((table) => table.all(chosen), chosen.search)
 						};
 						return table as unknown as Table<S['Type']>;
 					})

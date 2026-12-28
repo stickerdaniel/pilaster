@@ -12,6 +12,7 @@ import { peopleOf } from './people.ts';
 import { pulseOf } from './pulse.ts';
 import { resourceWith } from './resource.ts';
 import { runsOf } from './run.ts';
+import { searchOf } from './search.ts';
 
 export const recordsOf = <Session extends Right, Person extends Actor, Id>(
 	setup: Setup<Session, Person> & { readonly person: Context.Key<Id, Person> }
@@ -33,6 +34,11 @@ export const recordsOf = <Session extends Right, Person extends Actor, Id>(
 					yield* Effect.orDie(desks.rewritten(receipt));
 				})
 		},
-		all: allWith(setup, { runs, desk, pulse: pulseOf<Session, Person>(setup) })
+		all: allWith(setup, {
+			runs,
+			desk,
+			pulse: pulseOf<Session, Person>(setup),
+			search: searchOf<Session, Person>(setup)
+		})
 	};
 };

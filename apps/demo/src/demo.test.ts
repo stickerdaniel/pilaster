@@ -67,6 +67,7 @@ test('a model whose resources run nothing on many has these names beside its own
 		'PilasterDesk',
 		'PilasterRunAnswer',
 		'PilasterPulse',
+		'PilasterSearch',
 		'PilasterRunBegins',
 		'PilasterTidyDesk',
 		'PilasterRunWork',

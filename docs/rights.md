@@ -117,6 +117,14 @@ An empty filter lets a person see every record.
 
 A command of your own that takes such a field needs `FieldClosed` in its `rejects`. The definition says so at the start of the server.
 
+## What a search tells
+
+The [search over all resources](resources.md#search-over-all-resources) follows the rules of each list. A person gets the same empty answer for a record that does not exist and for one that they may not see.
+
+- A resource is searched when the person has both of its rights. The answer has no name of any other, also when that one is slow or fails.
+- A record outside of `sees` is in no hit and in no number.
+- A field with a rule `hidden` that can apply to this person is not searched. A title with such a rule sorts nothing. A hit whose title is hidden has `null` in its place.
+
 ## Who a run works for
 
 An [action on many records](actions.md#run-it-on-many-records) goes on after its caller has left. `Records.People` tells the server who this person is now.
