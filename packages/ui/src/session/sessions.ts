@@ -10,6 +10,7 @@ import * as Semaphore from 'effect/Semaphore';
 import * as Stream from 'effect/Stream';
 import * as SubscriptionRef from 'effect/SubscriptionRef';
 import { Query, QueryPersistence, Router } from 'effect/ui';
+import { layerWithoutNarrowedCounts } from './kept-counts.ts';
 
 const STORED = 'session';
 const KEPT = 'signed-in/';
@@ -208,6 +209,7 @@ export class Caller extends Context.Service<
 		);
 		const cache = Query.layer({ idleTimeToLive: '1 hour' }).pipe(
 			Layer.provide(QueryPersistence.layerKvs({ prefix: 'counts', maxAge: '30 days' })),
+			Layer.provide(layerWithoutNarrowedCounts),
 			Layer.provide(keptFor(person))
 		);
 		return Layer.merge(caller, cache);

@@ -2,7 +2,7 @@
 
 The admin has two stores:
 
-- **The events.** Domain keeps each change of a record as an event. They are the truth, and they never change.
+- **The events.** Domain keeps each change of a record as an event. They are the truth. They change in two cases alone: when a person [deletes a record for good](#delete-a-record-for-good), and when the server clears what a run or a desk kept.
 - **The tables.** Each resource has one table, filled from the events. The list, the search, the filters and the counts read it.
 
 ## In memory
@@ -148,6 +148,125 @@ Domain folds the stream into one event after every 50 changes. After each view t
 
 Your model needs `policies`, `compactions` and `rewrites` of `Records.all` for that. [Rights](rights.md#when-a-person-leaves) has the way to delete the stream of one person.
 
+## Delete a record for good
+
+`deletes` on an aggregate takes the right to delete its records. A person who has it can delete an archived record. An active one is refused.
+
+```ts guests.ts
+import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
+import * as Schema from 'effect/Schema';
+import { Records } from './records.ts';
+import { SignedIn, type CurrentPerson } from './session.ts';
+
+export class NotAllowed extends Schema.TaggedError<NotAllowed>()('NotAllowed', {}) {}
+
+export class MayDelete extends RpcMiddleware.Service<MayDelete, { requires: CurrentPerson }>()(
+	'MayDelete',
+	{ error: NotAllowed }
+) {}
+
+const Guest = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String.check(Schema.isNonEmpty())
+});
+
+export class GuestRecord extends Records.Aggregate('Guest', {
+	schema: Guest,
+	right: SignedIn,
+	deletes: MayDelete
+}) {}
+
+export class Guests extends Records.Resource('Guests', {
+	from: GuestRecord,
+	right: SignedIn,
+	title: 'name',
+	onMany: ['Archive', 'Restore', 'Delete']
+}) {}
+```
+
+The layer of `MayDelete` and `holds` say who has the right, as in [Rights](rights.md).
+
+`DeleteGuest` answers at once, and from then on the record reads "Deleted". The server then removes the values: it puts `GuestEmptied`, with the ID alone, in the place of each event that held the record, waits for every view and table, deletes the rows from the tables of each `version`, and empties the lines of runs. `GuestErased` is the last event, and it stands only when nothing is left. A server that stops in between goes on after its start, and once an hour it looks for a deletion that got stuck. The log names each record whose removal failed. A second `DeleteGuest` on such a record starts the removal again.
+
+The server keeps two small tables for that. `pilaster_tables` has the name of each table that a resource ever had, and `pilaster_deletions` the ID of each deleted record with the ID of the person who deleted it.
+
+The events, the records that point at it and `pilaster_deletions` keep the ID for good, and a new record cannot take it. Make IDs without personal data, so no name and no email address.
+
+Your model needs `policies`, `rewrites` and `projections` of `Records.all` for that. Put your own policy beside them, or the page does not start:
+
+```ts farewell.ts
+import * as Domain from '@alchemy.run/domain';
+import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
+import { GuestRecord, Guests } from './guests.ts';
+import { Records } from './records.ts';
+
+const resources = Records.all(Guests);
+
+class Farewell extends Domain.Policy('Farewell', {
+	from: GuestRecord,
+	on: [GuestRecord.Deleted]
+}) {}
+
+export const FarewellLive = Farewell.toLayer(
+	Effect.succeed(({ event }) => Effect.logInfo(`${event.id} is gone`))
+);
+
+class Hotel extends Domain.Model('Hotel', {
+	...resources,
+	policies: [...resources.policies, Farewell]
+}) {}
+
+export class HotelApi extends Domain.Api('HotelApi', { model: Hotel }) {}
+```
+
+### A table or a view of your own
+
+A projection or a view that reads an event of the record also hears `Emptied` and lets go of the values there. `rewrite` answers for the events that changed.
+
+```ts arrivals.ts
+import * as Domain from '@alchemy.run/domain';
+import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
+import { GuestRecord } from './guests.ts';
+
+const names = new Map<string, string>();
+
+export class Arrivals extends Domain.Projection('Arrivals', {
+	from: [GuestRecord],
+	key: Schema.String,
+	keyOf: { Guest: ({ event }) => ('record' in event ? event.record.id : event.id) },
+	on: [GuestRecord.Created, GuestRecord.Emptied]
+}) {}
+
+export const ArrivalsLive = Arrivals.toLayer(
+	Effect.succeed({
+		write: (batch) =>
+			Effect.sync(() => {
+				for (const { event } of batch)
+					if ('record' in event) names.set(event.record.id, event.record.name);
+					else names.delete(event.id);
+			}),
+		rewrite: () => Effect.void
+	})
+);
+```
+
+To fill such a table again, give the projection a new name, such as `Arrivals1`, in place of a `version`. Take the ID of the record as its key, and no value of it.
+
+### Copies that live longer
+
+| Copy                                                                                                    | How long it stays                                          | What to do                                                  |
+| ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------- |
+| the reply of a command of your own, in its receipt                                                      | 30 days on Effect Cluster                                  | reply with IDs. The generated commands do                   |
+| an event in the queue of a policy of your own                                                           | until this policy succeeds                                 | repair a policy that keeps failing                          |
+| the input of a saga of your own, and the answers of its steps                                           | for good                                                   | start it with IDs alone, and let each step answer with IDs  |
+| the search and the filters of a run                                                                     | 7 days after its end                                       | wait, they may hold a name                                  |
+| a value in the [refusal](actions.md#run-it-on-many-records) of a run over records of another resource   | 7 days after its end                                       | give your rejections IDs and no values                      |
+| a table or a view of your own with a `version` of Domain, or with a key made from a value               | until you remove it                                        | a new name in place of the `version`, and the ID as the key |
+| an event in the queue of a table whose newer release [went back](#after-a-rollback) before the deletion | until that release starts again                            | start it again, or raise `version` above its number         |
+| the dead rows, the log and the backups of Postgres                                                      | until the next vacuum, and as long as you keep the backups | keep backups for a limited time                             |
+
 ## Change a schema
 
 A table has a column for each field. After a change of the schema, the old table does not fit, and the server says so in its log with `TableUnfit`. The list fails, and so does each list with a relation to it. Two steps bring them back:
@@ -180,6 +299,14 @@ export class Tools extends Records.Resource('Tools', {
 }) {}
 ```
 
-The server makes the table `Tools.1` and fills it from all events. Until it is full, the list has fewer records. The page of a listed record can say for a moment that it does not exist. The old table `Tools` stays as it was. Drop it when no server reads it any more.
+The server makes the table `Tools.1` and fills it from all events. Until it is full, the list has fewer records. The page of a listed record can say for a moment that it does not exist. The old table `Tools` stays as it was. Drop it when no server reads it any more, because it keeps the rows of all records.
 
 Never lower the number. The same steps apply after a new language in `Admin.Languages`, and after a change of the function `record` in `Records.ByHand`. An update of the admin that adds a column needs step 2 alone. `archivedAt` and `archivedBy` are such columns: raise `version` of each resource over a `Records.Aggregate`, and the new table has them for the earlier archives too.
+
+### After a rollback
+
+An older release writes its changes into the older table alone. After the way back, the newer table lacks them. Raise `version` by one more, and the new table fills from all events. The same step helps when a row stays old after a deploy with several runners, because an older one served beside a newer one.
+
+On a release without `deletes`, the address of a deleted record answers "Internal server error". The lists and all other records work. A deletion that had not ended goes on once a release with `deletes` starts again.
+
+A newer release that started and went back may leave events in the queue of its table. When the older release then deletes one of these records, the page says that its values are gone, and the queue still holds them until the newer release starts again. That release empties the queue and leaves the record out of its table. When you never go back to it, raise `version` above the number it had, in the release that you keep. The server then empties the queues of all lower numbers.

@@ -410,11 +410,14 @@ const workOf = (
 			const ready = open.filter((line) => !spent.includes(line));
 			const fresh = ready.filter(({ cut }) => !cut);
 			const oneByOne = fresh.length === 0;
-			const known = spent.map(({ id }): Settled & { readonly id: string } => ({
-				id,
-				outcome: 'failed',
-				reason: null
-			}));
+			const known = spent.map(
+				({ id, mark }): Settled & Pick<(typeof open)[number], 'id' | 'mark'> => ({
+					id,
+					mark,
+					outcome: 'failed',
+					reason: null
+				})
+			);
 			const settle = Effect.suspend(() => rows.settle(key, known));
 			let isRefused = false;
 			yield* Effect.forkScoped(
@@ -432,14 +435,14 @@ const workOf = (
 					yield* Effect.logError(
 						`${key}/${id} does not fit ${action.command.tag} in ${unfitFields(Cause.squash(command.cause))}`
 					);
-					known.push({ id, outcome: 'failed', reason: null });
+					known.push({ id, mark, outcome: 'failed', reason: null });
 					return [];
 				}
 				const exit = yield* rows.sending(key, id, waits).pipe(
 					Effect.andThen(
 						sending
 							.send(command.value, { commandId: `${key}/${id}/${mark}` })
-							.pipe(withStanding(action.command, person, id))
+							.pipe(withStanding(action.command, person, command.value as never))
 					),
 					Effect.provideService(asking as unknown as Context.Key<never, unknown>, person),
 					Effect.result,
@@ -455,7 +458,7 @@ const workOf = (
 				const settled: Settled = Result.isSuccess(said)
 					? { outcome: 'done', reason: null }
 					: yield* settledBy(offered, said.failure);
-				known.push({ id, ...settled });
+				known.push({ id, mark, ...settled });
 				if (oneByOne) yield* surely(settle);
 				return [{ id, isDead: false, commits: Result.isSuccess(said) ? said.success.commits : [] }];
 			});

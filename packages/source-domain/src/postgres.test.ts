@@ -1,5 +1,8 @@
+import * as Context from 'effect/Context';
+import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
+import * as Fiber from 'effect/Fiber';
 import * as Layer from 'effect/Layer';
 import * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
@@ -393,3 +396,42 @@ test('the rows that refer to one record come from an index, and no other row is 
 	expect(await run(explained(table.count(onShelf)))).toBe(ON_SHELF);
 	expect(most(plans)).toBeLessThanOrEqual(ON_SHELF);
 }, 30_000);
+
+test('a row whose write began before the deletion goes with it', async () => {
+	const { client } = await run(postgres.emptyDatabase);
+	const context = await run(Layer.build(client));
+	const sql = Context.get(context, SqlClient);
+	const store = await run(Layer.build(layerPostgres(Layer.succeedContext(context))));
+	const { deletions, table: open } = Context.get(store, RecordStore);
+	const of = { aggregate: 'Part', resource: 'Parts' };
+	const table = await run(open({ ...shape, of }));
+	expect(await run(table.count(everything))).toBe(0);
+	const waiting = sql<{ readonly count: number }>`SELECT count(*)::int AS count FROM pg_locks
+		WHERE NOT granted AND pid IN (SELECT pid FROM pg_locks WHERE relation = '"Parts"'::regclass)`;
+	const ids = sql<{ readonly id: string }>`SELECT id FROM "Parts"`;
+	const left = await run(
+		Effect.gen(function* () {
+			const release = yield* Deferred.make<void>();
+			const holding = yield* Effect.forkScoped(
+				sql.withTransaction(
+					sql`INSERT INTO "Parts" (id, seen) VALUES ('a', '{}')`.pipe(
+						Effect.andThen(Deferred.await(release)),
+						Effect.andThen(Effect.fail('rolled back'))
+					)
+				)
+			);
+			yield* Effect.sleep('200 millis');
+			const writing = yield* Effect.forkScoped(table.write([write(1, 1)]));
+			yield* Effect.repeat(waiting, { until: ([found]) => found?.count === 1 });
+			yield* deletions.begin('Part', { id: 'a', by: 'ada', at: 1 });
+			const forgetting = yield* Effect.forkScoped(deletions.forget('Part', 'a'));
+			yield* Effect.sleep('500 millis');
+			yield* Deferred.succeed(release, undefined);
+			yield* Effect.exit(Fiber.join(holding));
+			yield* Fiber.join(writing);
+			yield* Fiber.join(forgetting);
+			return yield* ids;
+		})
+	);
+	expect(left).toEqual([]);
+});

@@ -4,6 +4,7 @@ import * as Schema from 'effect/Schema';
 import {
 	Available,
 	AvailableIn,
+	Deletion,
 	filterableIn,
 	filterOf,
 	ForEach,
@@ -48,22 +49,34 @@ export const viewsOf = <const N extends string, Session extends Right, R extends
 	name: N,
 	session: Session,
 	rights: RightsOf<R>,
-	{ aggregate, recordOf, sighted, version }: Origin & { readonly version: number }
+	{
+		aggregate,
+		archives,
+		deletion,
+		recordOf,
+		sighted,
+		version
+	}: Origin & { readonly version: number }
 ) => {
 	const { aggregateName } = aggregate;
 	const from = [aggregate] as const;
 	const keyOf = {
 		[aggregateName]: ({ event }: { readonly event: AnyEvent }) => recordOf(event).id
 	} as never;
-	const Log = Domain.View(`${name}Log` as `${N}Log`, {
+	const release = version === 0 ? '' : String(version);
+	const Log = Domain.View(`${name}Log${archives ? '' : release}` as `${N}Log`, {
 		from,
-		version,
 		rejects: [RecordHidden],
 		key: Schema.String,
 		keyOf,
 		state: Schema.NullOr(sighted.schema as unknown as Schema.Codec<object>),
 		initial: null,
-		evolve: { [aggregateName]: (_: unknown, event: AnyEvent) => recordOf(event) } as never
+		evolve: {
+			[aggregateName]: (held: unknown, event: AnyEvent) => {
+				if (!deletion || 'record' in event) return recordOf(event);
+				return event._tag === deletion.Emptied.tag ? held : null;
+			}
+		} as never
 	});
 	const Changes = Domain.View(`${name}Changes` as `${N}Changes`, {
 		from,
@@ -77,13 +90,20 @@ export const viewsOf = <const N extends string, Session extends Right, R extends
 		events: [RecordTouched],
 		emit: { [aggregateName]: () => new RecordTouched() } as never
 	});
-	const Rows = Domain.Projection(`${name}Rows` as `${N}Rows`, {
-		from,
-		key: Schema.String,
-		keyOf,
-		on: aggregate.definition.events
-	});
-	return { Log, Changes, Rows };
+	const rowsOf = (release: string, on: readonly Domain.Event.Any[]) =>
+		Domain.Projection(`${name}Rows${release}` as `${N}Rows`, {
+			from,
+			key: Schema.String,
+			keyOf,
+			on
+		});
+	const Rows = rowsOf(release, aggregate.definition.events);
+	const former = deletion
+		? Array.from({ length: version }, (_, at) =>
+				rowsOf(at === 0 ? '' : String(at), [deletion.Deleted, deletion.Emptied])
+			)
+		: [];
+	return { Log, Changes, Rows, former };
 };
 
 const rowOf = ({ sighted: { schema } }: Origin, actions: readonly AnyAction[]) => ({
@@ -91,6 +111,7 @@ const rowOf = ({ sighted: { schema } }: Origin, actions: readonly AnyAction[]) =
 	withheld: Schema.Array(Schema.String),
 	locked: Schema.Array(Schema.String),
 	labels: Schema.Record(Schema.String, Schema.String),
+	deleted: Schema.optionalKey(Schema.Array(Schema.String)),
 	available: AvailableIn(actions.filter(({ on }) => on))
 });
 
@@ -294,6 +315,7 @@ export const queriesOf = <
 							...row,
 							removed: Schema.Boolean,
 							archivedReferences: Schema.Record(Schema.String, Schema.Array(Schema.String)),
+							deletion: Schema.optionalKey(Deletion),
 							history: Schema.Array(HistoryEntry)
 						})
 					) as unknown as Schema.Codec<Found<R> | null, unknown>

@@ -1,0 +1,80 @@
+import * as Effect from 'effect/Effect';
+import type { SqlClient } from 'effect/sql/SqlClient';
+import { PRODUCT_NAME } from '#repo/core/internal';
+import type { DeletedRow, DeletionRows, OfAggregate } from './deletion-rows.ts';
+import { ordered, quoted, restored, storable } from './postgres-where.ts';
+
+export const TABLES_NAME = `${PRODUCT_NAME}_tables`;
+export const DELETIONS_NAME = `${PRODUCT_NAME}_deletions`;
+
+export const enterTable = (sql: SqlClient, name: string, { aggregate, resource }: OfAggregate) =>
+	sql`INSERT INTO ${sql(TABLES_NAME)} (name, aggregate, resource)
+		VALUES (${name}, ${aggregate}, ${resource}) ON CONFLICT DO NOTHING`;
+
+export const openDeletions = Effect.fnUntraced(function* (sql: SqlClient) {
+	const [tables, deletions] = [sql(TABLES_NAME), sql(DELETIONS_NAME)];
+	const at = (millis: number) => sql`to_timestamp(${millis}::float8 / 1000)`;
+	const done = (statement: Effect.Effect<unknown, unknown>) =>
+		Effect.orDie(Effect.asVoid(statement));
+
+	yield* sql.withTransaction(
+		Effect.gen(function* () {
+			yield* sql`SELECT pg_advisory_xact_lock(hashtextextended(${DELETIONS_NAME}, 0))`;
+			yield* sql`CREATE TABLE IF NOT EXISTS ${tables} (
+				name text, aggregate text NOT NULL, resource text NOT NULL,
+				PRIMARY KEY (name, aggregate, resource)
+			)`;
+			yield* sql`CREATE TABLE IF NOT EXISTS ${deletions} (
+				aggregate text, id text, person text NOT NULL, due timestamptz,
+				PRIMARY KEY (aggregate, id)
+			)`;
+		})
+	);
+
+	const rows: DeletionRows = {
+		begin: (aggregate, deleted) =>
+			done(sql`INSERT INTO ${deletions} (aggregate, id, person, due) VALUES
+				(${aggregate}, ${storable(deleted.id)}, ${storable(deleted.by)}, ${at(deleted.at)})
+				ON CONFLICT DO NOTHING`),
+		finish: (aggregate, id) =>
+			done(sql`UPDATE ${deletions} SET due = NULL
+				WHERE aggregate = ${aggregate} AND id = ${storable(id)}`),
+		due: (aggregate, before) =>
+			sql<{ readonly id: string }>`SELECT id FROM ${deletions} WHERE aggregate = ${aggregate}
+				AND ${before === undefined ? sql`due IS NOT NULL` : sql`due <= ${at(before)}`}
+				ORDER BY due, id`.pipe(
+				Effect.map((found) => found.map(({ id }) => restored(id))),
+				Effect.orDie
+			),
+		among: (aggregate, ids) =>
+			sql<DeletedRow>`SELECT id, person AS by FROM ${deletions} WHERE aggregate = ${aggregate}
+				AND ${ids ? sql`id = ANY (${ids.map(storable)}::text[])` : sql`TRUE`}`.pipe(
+				Effect.map((found) => found.map(({ id, by }) => ({ id: restored(id), by: restored(by) }))),
+				Effect.orDie
+			),
+		resourcesOf: (aggregate) =>
+			sql<{ readonly resource: string }>`SELECT DISTINCT resource FROM ${tables}
+				WHERE aggregate = ${aggregate}`.pipe(
+				Effect.map((found) => found.map(({ resource }) => resource)),
+				Effect.orDie
+			),
+		forget: (aggregate, id) =>
+			Effect.gen(function* () {
+				const opened = yield* sql<{ readonly name: string }>`SELECT DISTINCT name FROM ${tables}
+					WHERE aggregate = ${aggregate}`;
+				for (const { name } of opened) {
+					const [found] = yield* sql<{ readonly stands: boolean }>`
+						SELECT to_regclass(${quoted(name)}) IS NOT NULL AS stands`;
+					if (!found?.stands) continue;
+					const table = sql.literal(quoted(name));
+					yield* sql.withTransaction(
+						Effect.andThen(
+							sql`LOCK TABLE ${table} IN SHARE ROW EXCLUSIVE MODE`,
+							sql`DELETE FROM ${table} WHERE id = ${ordered(id)}`
+						)
+					);
+				}
+			}).pipe(done)
+	};
+	return rows;
+});

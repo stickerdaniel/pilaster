@@ -76,6 +76,7 @@ const Truck = Schema.Struct({
 class TruckRecord extends Records.Aggregate('Truck', {
 	schema: Truck,
 	right: MayOpenRooms,
+	deletes: MayChangeRooms,
 	access: { spareIds: { hidden: ({ person }) => person.role !== 'office' } }
 }) {}
 
@@ -89,8 +90,10 @@ class Yard extends Domain.Model('Yard', {
 	aggregates: [CrateRecord, TruckRecord],
 	decisions: [...CrateRecord.decisions, ...TruckRecord.decisions],
 	views: [...Crates.views, ...Trucks.views],
-	projections: [Crates.projection, Trucks.projection],
-	queries: [...Crates.queries, ...Trucks.queries]
+	projections: [...Crates.projections, ...Trucks.projections],
+	queries: [...Crates.queries, ...Trucks.queries],
+	policies: Trucks.policies,
+	rewrites: Trucks.rewrites
 }) {}
 class YardApi extends Domain.Api('YardApi', { model: Yard }) {}
 class YardAdmin extends Admin.Panel('YardAdmin', {

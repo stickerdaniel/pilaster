@@ -1,0 +1,171 @@
+import type * as Domain from '@alchemy.run/domain';
+import type { ImportOutOfOrder, UnexpectedVersion } from '@alchemy.run/domain/Aggregate';
+import type { Receipt } from '@alchemy.run/domain/Rewrite';
+import * as Cause from 'effect/Cause';
+import * as Clock from 'effect/Clock';
+import * as Context from 'effect/Context';
+import * as DateTime from 'effect/DateTime';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
+import * as Option from 'effect/Option';
+import * as Schedule from 'effect/Schedule';
+import { deletedIn, type Erasure } from './deletion.ts';
+import { AFTER_THE_VALUES_ARE_GONE, BEFORE_THE_VALUES_GO } from './erasure-steps.ts';
+import type { Actor } from './flat.ts';
+import { decisionOn, type Listed } from './origin.ts';
+import { openDeletions, type RecordStore } from './store.ts';
+
+interface Records {
+	readonly get: (id: string) => Effect.Effect<unknown>;
+	readonly import: (
+		id: string,
+		events: readonly unknown[],
+		options: { readonly commandId: string; readonly expectedVersion: number }
+	) => Effect.Effect<unknown, UnexpectedVersion | ImportOutOfOrder>;
+	readonly rewrite: (
+		id: string,
+		rewrite: unknown,
+		options: { readonly rewriteId: string }
+	) => Effect.Effect<Receipt, unknown>;
+	readonly rewritten: (
+		receipt: Receipt,
+		options: { readonly timeout: '10 minutes' }
+	) => Effect.Effect<void, unknown>;
+}
+
+interface Sender {
+	readonly send: (
+		command: object,
+		options: { readonly commandId: string }
+	) => Effect.Effect<unknown, unknown>;
+}
+
+interface Heard {
+	readonly event: { readonly _tag: string; readonly id: string; readonly by?: Actor };
+	readonly envelope: Domain.Aggregate.Envelope;
+}
+
+type Declared = {
+	readonly toLayer: (build: unknown) => Layer.Layer<never, never, RecordStore>;
+};
+
+class RunnerHost extends Context.Service<RunnerHost, unknown>()('Cluster.RunnerHost') {}
+
+const ONCE = { rewriteId: 'deleted' };
+const PATIENTLY = { timeout: '10 minutes' } as const;
+const HOUR = 3_600_000;
+const LOOK_AGAIN = Schedule.min([Schedule.exponential('1 second'), Schedule.spaced('1 minute')]);
+
+const importOnce = (records: Records, id: string, event: unknown, commandId: string) => {
+	const at = (expectedVersion: number): Effect.Effect<void> =>
+		records.import(id, [event], { commandId, expectedVersion }).pipe(
+			Effect.catchTag('UnexpectedVersion', ({ version }) => at(version)),
+			Effect.orDie,
+			Effect.asVoid
+		);
+	return at(0);
+};
+
+export const erasureLive = (listed: Listed, { Erase, Policy, Deletions }: Erasure) => {
+	const { resourceName, origin } = listed;
+	const { deletion, aggregate } = origin;
+	if (!deletion) return Layer.empty;
+	const { Delete, Erased } = deletion;
+	const { aggregateName } = aggregate;
+	const recordsOf = aggregate as unknown as Context.Key<never, Records>;
+	const stepsOf = (steps: typeof BEFORE_THE_VALUES_GO) =>
+		Effect.map(
+			Effect.forEach(steps, (step) => step(listed)),
+			(made) => (id: string) => Effect.forEach(made, (step) => step(id), { discard: true })
+		);
+
+	const erase = Effect.gen(function* () {
+		const records = yield* recordsOf;
+		const rows = yield* openDeletions;
+		const before = yield* stepsOf(BEFORE_THE_VALUES_GO);
+		const after = yield* stepsOf(AFTER_THE_VALUES_ARE_GONE);
+		return ({ event: { id }, envelope }: Heard) =>
+			Effect.gen(function* () {
+				const deleted = deletedIn(yield* records.get(id));
+				if (deleted?.deletion !== 'running') return;
+				const at = DateTime.toEpochMillis(envelope.at);
+				yield* rows.begin(aggregateName, { id, by: deleted.by, at });
+				yield* before(id);
+				yield* records.rewritten(yield* records.rewrite(id, new Erase(), ONCE), PATIENTLY);
+				yield* rows.forget(aggregateName, id);
+				yield* after(id);
+				yield* importOnce(records, id, new Erased({ id }), 'erased');
+			}).pipe(
+				Effect.tapCause((cause) =>
+					Cause.hasInterruptsOnly(cause)
+						? Effect.void
+						: Effect.logWarning(`${aggregateName} ${id} was deleted and still holds values`, cause)
+				),
+				Effect.orDie
+			);
+	});
+
+	const enter = Effect.map(
+		openDeletions,
+		(rows) => (batch: readonly Heard[]) =>
+			Effect.forEach(
+				batch,
+				({ event: { id, by }, envelope }) =>
+					by
+						? rows.begin(aggregateName, { id, by: by.id, at: DateTime.toEpochMillis(envelope.at) })
+						: rows.finish(aggregateName, id),
+				{ discard: true }
+			)
+	);
+
+	const look = Effect.gen(function* () {
+		const isRunner = Option.isSome(yield* Effect.serviceOption(RunnerHost));
+		if (isRunner) return;
+		const records = yield* recordsOf;
+		const sending = yield* decisionOn(aggregate, Delete) as unknown as Context.Key<never, Sender>;
+		const rows = yield* openDeletions;
+		const lookAt = (before?: number) =>
+			Effect.gen(function* () {
+				const due = yield* rows.due(aggregateName, before);
+				if (due.length > 0)
+					yield* Effect.logInfo(
+						`${due.length} deleted ${due.length === 1 ? 'record' : 'records'} of ${resourceName} may still hold values. Their removal goes on`
+					);
+				yield* Effect.forEach(
+					due,
+					(id) =>
+						Effect.gen(function* () {
+							const deleted = deletedIn(yield* records.get(id));
+							if (deleted?.deletion === 'finished') yield* rows.finish(aggregateName, id);
+							if (deleted?.deletion === 'running')
+								yield* sending.send(new Delete({ id }), {
+									commandId: `due ${crypto.randomUUID()}`
+								});
+						}),
+					{ concurrency: 4, discard: true }
+				);
+			}).pipe(
+				Effect.sandbox,
+				Effect.tapError((cause) =>
+					Effect.logWarning(`Nobody could look for deleted records of ${resourceName}`, cause)
+				),
+				Effect.retry(LOOK_AGAIN),
+				Effect.orDie
+			);
+		const hourly = Effect.gen(function* () {
+			yield* Effect.sleep(HOUR);
+			yield* lookAt((yield* Clock.currentTimeMillis) - HOUR);
+		});
+		yield* Effect.sleep('1 second').pipe(
+			Effect.andThen(lookAt()),
+			Effect.andThen(Effect.forever(hourly)),
+			Effect.forkScoped
+		);
+	});
+
+	return Layer.mergeAll(
+		(Policy as unknown as Declared).toLayer(erase),
+		(Deletions as unknown as Declared).toLayer(enter),
+		Layer.effectDiscard(look)
+	);
+};

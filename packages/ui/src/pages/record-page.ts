@@ -188,7 +188,9 @@ export const recordPageOf = (kit: Kit) => {
 			readonly unfolded: readonly string[];
 		}
 	) => {
-		const { record, labels } = found;
+		const { record, labels, deleted = [] } = found;
+		const hrefOf = (of: unknown, id: unknown) =>
+			deleted.includes(String(id)) ? undefined : kit.hrefOf(of, id, person);
 		const values = valuesIn(found);
 		const { id: name, title, items, section } = group;
 		const isFolding = section !== undefined && !isInUse(section, values);
@@ -217,10 +219,10 @@ export const recordPageOf = (kit: Kit) => {
 										value: value as never,
 										label,
 										now,
-										hrefOf: (id, of = relation) => kit.hrefOf(of, id, person),
+										hrefOf: (id, of = relation) => hrefOf(of, id),
 										isArchived
 									});
-							const href = relation && kit.hrefOf(relation, value, person);
+							const href = relation && hrefOf(relation, value);
 							const named = href ? h.a.class(LINK).attr('href', href).children(drawn) : drawn;
 							const isMarked = relation && typeof value === 'string' && isArchived(value);
 							return fieldRow(

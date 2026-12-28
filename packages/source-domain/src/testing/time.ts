@@ -3,16 +3,17 @@ import * as Deferred from 'effect/Deferred';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 
-export const makeTime = Effect.map(Clock.clockWith(Effect.succeed), (real) => {
+const timeOver = (speed: number) => (real: Clock.Clock) => {
+	const began = real.currentTimeMillisUnsafe();
 	let ahead = 0;
 	let jumped = Deferred.makeUnsafe<void>();
-	const now = () => real.currentTimeMillisUnsafe() + ahead;
+	const now = () => Math.floor(began + (real.currentTimeMillisUnsafe() - began) * speed) + ahead;
 	const sleepUntil = (due: number): Effect.Effect<void> =>
 		Effect.suspend(() => {
 			const left = due - now();
 			return left <= 0
 				? Effect.void
-				: Effect.raceFirst(real.sleep(Duration.millis(left)), Deferred.await(jumped)).pipe(
+				: Effect.raceFirst(real.sleep(Duration.millis(left / speed)), Deferred.await(jumped)).pipe(
 						Effect.andThen(sleepUntil(due))
 					);
 		});
@@ -33,4 +34,8 @@ export const makeTime = Effect.map(Clock.clockWith(Effect.succeed), (real) => {
 			Deferred.doneUnsafe(before, Effect.void);
 		});
 	return { clock, now, jump };
-});
+};
+
+export const makeTimeAt = (speed: number) =>
+	Effect.map(Clock.clockWith(Effect.succeed), timeOver(speed));
+export const makeTime = makeTimeAt(1);

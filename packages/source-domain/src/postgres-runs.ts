@@ -2,6 +2,7 @@ import * as Effect from 'effect/Effect';
 import type { SqlClient } from 'effect/sql/SqlClient';
 import type { Fragment } from 'effect/sql/Statement';
 import { PRODUCT_NAME, type RunEnd } from '#repo/core/internal';
+import { DELETIONS_NAME, TABLES_NAME } from './postgres-deletions.ts';
 import { ALIVE, LEASE, MOST_OWN, type LeftOutLine, type OwnRow, type RunRows } from './run-rows.ts';
 
 const endIn = (ended: string | null) => (ended === null ? null : (JSON.parse(ended) as RunEnd));
@@ -78,6 +79,7 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 		})
 	);
 
+	const emptied = sql`id = NULL, input = NULL, reason = NULL, outcome = COALESCE(outcome, 'gone')`;
 	const first = <Row, A>(
 		rows: Effect.Effect<readonly Row[], unknown>,
 		otherwise: A,
@@ -85,6 +87,12 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 	) => Effect.orDie(Effect.map(rows, ([row]) => (row === undefined ? otherwise : of(row))));
 	const done = (statement: Effect.Effect<unknown, unknown>) =>
 		Effect.orDie(Effect.asVoid(statement));
+
+	const emptyDeleted = (run: string) =>
+		sql`UPDATE ${lines} AS kept SET ${emptied}
+			FROM ${runs} AS reader, ${sql(TABLES_NAME)} AS opened, ${sql(DELETIONS_NAME)} AS deleted
+			WHERE kept.run = ${run} AND reader.id = kept.run AND opened.resource = ANY (reader.reads)
+			AND deleted.aggregate = opened.aggregate AND kept.id = deleted.id`;
 
 	const rows: RunRows = {
 		enter: (run, { person, resource, action, chosen }) =>
@@ -163,6 +171,7 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 								${planned.map(({ settled }) => settled?.outcome ?? null)}::text[],
 								${planned.map(({ settled }) => settled?.reason ?? null)}::text[]
 							) WITH ORDINALITY AS given (id, input, outcome, reason, at)`;
+						yield* emptyDeleted(run);
 						return true;
 					})
 				)
@@ -182,14 +191,22 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 				({ count, wait }) => ({ count, wait })
 			),
 		settle: (run, settled) =>
-			done(sql`UPDATE ${lines} AS kept
-				SET outcome = given.outcome, reason = given.reason, input = NULL
-				FROM unnest(
-					${settled.map(({ id }) => id)}::text[],
-					${settled.map(({ outcome }) => outcome)}::text[],
-					${settled.map(({ reason }) => reason)}::text[]
-				) AS given (id, outcome, reason)
-				WHERE kept.run = ${run} AND kept.id = given.id AND kept.outcome IS NULL`),
+			done(
+				Effect.andThen(
+					sql`UPDATE ${lines} AS kept
+						SET outcome = given.outcome, reason = given.reason, input = NULL
+						FROM unnest(
+							${settled.map(({ id }) => id)}::text[],
+							${settled.map(({ outcome }) => outcome)}::text[],
+							${settled.map(({ reason }) => reason)}::text[]
+						) AS given (id, outcome, reason)
+						WHERE kept.run = ${run} AND kept.id = given.id AND kept.outcome IS NULL`,
+					sql`UPDATE ${lines} SET outcome = 'done'
+						WHERE run = ${run} AND id IS NULL AND outcome = 'gone' AND mark::text = ANY (
+							${settled.flatMap(({ mark, outcome }) => (outcome === 'done' ? [mark] : []))}::text[]
+						)`
+				)
+			),
 		sending: (run, id, waits) =>
 			done(sql`UPDATE ${lines} SET tries = tries + 1, cut = true, due = ${waitAfter(waits, nextTry)}
 				WHERE ${isOpen(run, [id])}`),
@@ -276,12 +293,12 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 				.withTransaction(
 					Effect.andThen(
 						sql`UPDATE ${runs} SET stale = ended IS NULL AND total IS NULL WHERE ${resource} = ANY (reads)`,
-						sql`UPDATE ${lines} AS kept SET id = NULL, input = NULL, reason = NULL,
-							outcome = COALESCE(outcome, 'gone') FROM ${runs} AS reader
+						sql`UPDATE ${lines} AS kept SET ${emptied} FROM ${runs} AS reader
 							WHERE kept.run = reader.id AND ${resource} = ANY (reader.reads) AND kept.id = ${id}`
 					)
 				)
 				.pipe(done),
+		eraseDeleted: (run) => done(emptyDeleted(run)),
 		erasing: (resource) =>
 			first(
 				sql<{ busy: number }>`SELECT count(*)::int AS busy FROM ${runs}

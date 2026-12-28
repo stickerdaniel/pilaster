@@ -37,7 +37,9 @@ export interface Registered {
 	readonly many: readonly ManyAction[];
 	readonly starts: readonly unknown[];
 	readonly views: readonly Domain.View.Any[];
-	readonly projection: Domain.Projection.Any;
+	readonly projections: readonly Domain.Projection.Any[];
+	readonly policies: readonly Domain.Policy.Any[];
+	readonly rewrites: readonly Domain.Rewrite.Any[];
 	readonly queries: readonly Domain.Query.Any[];
 	readonly layer: AnyLayer;
 }
@@ -96,16 +98,24 @@ export interface All<
 		...Joined<{ [I in keyof Rs]: Rs[I]['starts'] }>
 	];
 	readonly views: Joined<{ [I in keyof Rs]: Rs[I]['views'] }>;
-	readonly projections: { readonly [I in keyof Rs]: Rs[I]['projection'] };
+	readonly projections: Joined<{ [I in keyof Rs]: Rs[I]['projections'] }>;
 	readonly queries: readonly [
 		...Joined<{ [I in keyof Rs]: Rs[I]['queries'] }>,
 		RunAnswers<Session>,
 		PulseQuery<Session>,
 		SearchQuery<Session>
 	];
-	readonly policies: readonly [RunBegins<Session>, DeskTidy<Session>];
+	readonly policies: readonly [
+		RunBegins<Session>,
+		DeskTidy<Session>,
+		...Joined<{ [I in keyof Rs]: Rs[I]['policies'] }>
+	];
 	readonly sagas: readonly [typeof PilasterRunWork];
-	readonly rewrites: readonly [RunForget<Session>, DeskForget<Session>];
+	readonly rewrites: readonly [
+		RunForget<Session>,
+		DeskForget<Session>,
+		...Joined<{ [I in keyof Rs]: Rs[I]['rewrites'] }>
+	];
 	readonly compactions: readonly [DeskKeep<Session>];
 	readonly layer: Layer.Layer<
 		Layer.Success<Rs[number]['layer'] | OwnLayer<Rs, Person>>,
@@ -155,16 +165,24 @@ export const allWith =
 				...many.map(({ start }) => start)
 			],
 			views: resources.flatMap(({ views }) => views),
-			projections: resources.map(({ projection }) => projection),
+			projections: resources.flatMap(({ projections }) => projections),
 			queries: [
 				...resources.flatMap(({ queries }) => queries),
 				runs.PilasterRunAnswer,
 				pulse,
 				search
 			],
-			policies: [runs.PilasterRunBegins, desk.Tidy],
+			policies: [
+				runs.PilasterRunBegins,
+				desk.Tidy,
+				...resources.flatMap(({ policies }) => policies)
+			],
 			sagas: [PilasterRunWork],
-			rewrites: [runs.PilasterForgetRun, desk.Forget],
+			rewrites: [
+				runs.PilasterForgetRun,
+				desk.Forget,
+				...resources.flatMap(({ rewrites }) => rewrites)
+			],
 			compactions: [desk.Keep],
 			guards: guardsWith(setup.person),
 			layer: resources.reduce<AnyLayer>((merged, { layer }) => Layer.merge(merged, layer), layer)

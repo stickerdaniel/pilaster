@@ -108,6 +108,19 @@ Use generated ids where an `id` like `royal-palace` says too much.
 
 An empty filter lets a person see every record.
 
+## Who sees that a record was deleted
+
+`deletes` on an aggregate takes the right to [delete a record for good](storage.md#delete-a-record-for-good). It is a right of its own: a person who may change a record archives and restores it, and needs this one to delete it. The values are gone after that, so the server can no longer ask `sees` about them. It goes by the person:
+
+| Person                                                                       | At the address of the record       | In a field that points at it |
+| ---------------------------------------------------------------------------- | ---------------------------------- | ---------------------------- |
+| may read the resource, and `sees` is missing or answers with an empty filter | "Deleted", with the person and day | "Deleted", as text           |
+| deleted the record, and may read the resource                                | the same                           | the same                     |
+| may read the resource, and `sees` answers with a filter                      | the answer for no record           | nothing, as for a hidden one |
+| may not read the resource                                                    | refused, as before                 | nothing                      |
+
+A person with a filter gets no record, also when they saw it before. A person with the right to delete who reads "Deleted" also learns whether the values are still being removed, or since when they are gone.
+
 ## Which fields a person sees
 
 `access` has a rule for a field, asked with the person and the values of the record.
@@ -165,6 +178,8 @@ export const leave = Effect.fn(function* <E, R>(
 Close the account first. A tab that is still signed in can save a view after the deletion.
 
 The database keeps the `id` of the person. A run on many records keeps its filter and the name of the person until 7 days after its end. The history of a record keeps the name of each person who changed it.
+
+`Records.Desk.forget` deletes what a person kept for themselves. It changes no record. When a record is about this person, such as a customer, [delete that record](storage.md#delete-a-record-for-good) as well. That takes its history along, and it leaves the pins and views of everybody as they are.
 
 ## How long a session lasts
 
