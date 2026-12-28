@@ -160,11 +160,49 @@ test('a span whose end lies before its start stays at its field and out of the a
 			yield* type(session, 'At most', '15');
 			yield* session.expect(alert).toBeAbsent();
 			expect(addressOf(session)).toBe('/rooms?rate=12..15');
+			yield* type(session, 'At most', 'many');
+			yield* session.expect(alert).toExist();
+			expect(addressOf(session)).toBe('/rooms?rate=12..15');
+			yield* type(session, 'At most', '15');
 			yield* session.expect(button('Coins per hour: 12 to 15')).toExist();
 			yield* press(session, HtmlLocator.role('checkbox', { name: 'No coins per hour' }));
 			const held = set.rooms.filter(({ rate }) => rate === null || (rate >= 12 && rate <= 15));
 			yield* session.expect(Locator.text(`${held.length} rooms`)).toExist();
 			yield* session.expect(button('Coins per hour: 12 to 15 or none')).toExist();
+			yield* type(session, 'At most', '18');
+			yield* session.expect(button('Coins per hour: 12 to 18 or none')).toExist();
+		})
+	));
+
+test('a person who picks the last 7 days gets seven days', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const session = yield* opened(url, '/repairs');
+			yield* edits(session, 'Due on');
+			yield* press(session, button('Last 7 days'));
+			const [, from = '', to = ''] = /due=([\d-]+)\.\.([\d-]+)$/.exec(addressOf(session)) ?? [];
+			expect((Date.parse(to) - Date.parse(from)) / 86_400_000).toBe(6);
+		})
+	));
+
+test('a value that a person takes away stays in the list until they are done', () =>
+	run(
+		Effect.gen(function* () {
+			const beyond = { ...set.persons[0], id: '999', name: 'Zora Zander' };
+			const { url } = yield* startDemo({
+				...few,
+				persons: [...set.persons, beyond],
+				bookings: [{ ...first, personId: beyond.id }, ...few.bookings.slice(1)]
+			} as typeof few);
+			const session = yield* opened(url, `/bookings?personId=${beyond.id}`);
+			yield* press(session, button(`Person: ${beyond.name}`));
+			yield* session.expect(option(nameOf(first.personId))).toExist();
+			yield* press(session, option(beyond.name));
+			expect(addressOf(session)).toBe('/bookings');
+			yield* session.expect(option(beyond.name)).toHaveAttribute('aria-selected', 'false');
+			yield* press(session, option(beyond.name));
+			expect(addressOf(session)).toBe(`/bookings?personId=${beyond.id}`);
 		})
 	));
 
@@ -297,8 +335,17 @@ test('a person from whom a field is hidden meets no filter by it and no name of 
 			yield* session.answered;
 			for (const title of ['Intercom', 'Type'])
 				yield* session.expect(Locator.text(title)).toBeAbsent();
+			expect(
+				textsOf(session, HtmlLocator.role('button', { name: /^(Intercom|Type|Clear)/ }))
+			).toEqual([]);
 			const office = yield* opened(url, '/rooms');
 			yield* office.expect(button('Filter')).toExist();
 			yield* office.expect(button('Intercom: any')).toExist();
+			Object.assign(Object.getPrototypeOf(Rooms), { access: { icom: closed } });
+			const three = yield* opened(url, '/rooms', { person: RECEPTION });
+			yield* three.expect(button('Filter')).toBeAbsent();
+			const bare = yield* startDemo({ ...few, rooms: [], bookings: [], repairs: [] });
+			const none = yield* opened(bare.url, '/rooms?icom=true', { person: RECEPTION });
+			yield* none.expect(Locator.text('No rooms.')).toExist();
 		})
 	));
