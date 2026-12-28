@@ -1,5 +1,6 @@
 import * as Effect from 'effect/Effect';
 import * as FetchHttpClient from 'effect/http/FetchHttpClient';
+import type * as HttpClient from 'effect/http/HttpClient';
 import * as Layer from 'effect/Layer';
 import * as KeyValueStore from 'effect/persistence/KeyValueStore';
 import * as Stream from 'effect/Stream';
@@ -47,6 +48,10 @@ const storeOfAdmin = Layer.effect(
 
 const fontLoaded = Effect.promise(() => Promise.allSettled([document.fonts.load("1em 'Geist'")]));
 
+const outlivesTheTab = FetchHttpClient.layer.pipe(
+	Layer.provideMerge(Layer.succeed(FetchHttpClient.RequestInit, { keepalive: true }))
+);
+
 export const mountAdmin = <PagesNeed, SignInNeeds>(
 	pages: {
 		readonly routes: Route.AnyUnion;
@@ -56,9 +61,11 @@ export const mountAdmin = <PagesNeed, SignInNeeds>(
 	{
 		root,
 		signIn,
+		signOut,
 		...session
-	}: Omit<SessionOptions, 'home'> & {
+	}: Omit<SessionOptions, 'home' | 'signOut'> & {
 		readonly root: Element;
+		readonly signOut?: (token: string) => Effect.Effect<unknown, unknown, HttpClient.HttpClient>;
 		readonly signIn: Component.Mountable<typeof SignIn.props.Type, never, SignInNeeds>;
 	}
 ) =>
@@ -74,6 +81,12 @@ export const mountAdmin = <PagesNeed, SignInNeeds>(
 		)
 	).pipe(
 		Layer.provide(Layer.merge(pages.layer, SignIn.toLayer(signIn))),
-		Layer.provide(Sessions.layer({ ...session, home: pages.home })),
+		Layer.provide(
+			Sessions.layer({
+				...session,
+				home: pages.home,
+				...(signOut && { signOut: (token) => Effect.provide(signOut(token), outlivesTheTab) })
+			})
+		),
 		Layer.provide([browserRouter({ routes: pages.routes }), FetchHttpClient.layer, storeOfAdmin])
 	);

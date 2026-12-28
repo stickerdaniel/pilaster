@@ -1,4 +1,5 @@
 import * as Context from 'effect/Context';
+import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as KeyValueStore from 'effect/persistence/KeyValueStore';
@@ -9,6 +10,7 @@ import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { expect, test } from 'vitest';
 import { Sessions } from '#repo/ui';
+import { SessionEnded } from './acting.ts';
 import type { Booking } from './booking.ts';
 import { toInput } from './bookings/format.ts';
 import { generateFixtures, type TeamBooking } from './fixtures.ts';
@@ -659,6 +661,82 @@ test('a sign-out leaves a person signed in who came in another tab meanwhile', (
 			expect(yield* store.get('session')).toContain('second');
 			const { session } = yield* SubscriptionRef.get(first.state);
 			expect(session?.person).toBe('9');
+		}).pipe(Effect.provide(KeyValueStore.layerMemory))
+	));
+
+const signOutTold = (answer: (token: string) => Effect.Effect<unknown, unknown>) =>
+	Sessions.layer({ ended: SessionEnded, home: '/overview', signOut: answer }).pipe(
+		Layer.provide(Router.memory({ routes: AppRoute, history: Router.memoryHistory('/bookings') }))
+	);
+const personIn = ({ state }: typeof Sessions.Service) =>
+	Effect.map(SubscriptionRef.get(state), ({ session }) => session?.person);
+
+test('the server hears once of a sign-out, from the tab where the person signed out', () =>
+	run(
+		Effect.gen(function* () {
+			const told: string[] = [];
+			const tab = Effect.map(
+				Layer.build(signOutTold((token) => Effect.sync(() => told.push(token)))),
+				Context.get(Sessions)
+			);
+			const first = yield* tab;
+			const second = yield* tab;
+			yield* first.signIn({ person: '12', token: 'first' });
+			yield* second.followStore;
+			yield* first.signOut('9');
+			expect(told).toEqual([]);
+			yield* first.signOut('12');
+			yield* second.followStore;
+			yield* second.signOut('12');
+			yield* first.signOut('12');
+			expect(yield* personIn(second)).toBeUndefined();
+			yield* Effect.sleep('20 millis');
+			expect(told).toEqual(['first']);
+		}).pipe(Effect.provide(KeyValueStore.layerMemory))
+	));
+
+test('a person is signed out at once, also when the server fails twice and never answers', () =>
+	run(
+		Effect.gen(function* () {
+			const store = yield* KeyValueStore.KeyValueStore;
+			let asked = 0;
+			const answered = yield* Deferred.make<void>();
+			const sessions = yield* Effect.map(
+				Layer.build(
+					signOutTold(() =>
+						Effect.suspend(() => {
+							asked += 1;
+							return asked < 3
+								? Effect.fail('away')
+								: Effect.andThen(Deferred.succeed(answered, undefined), Effect.never);
+						})
+					)
+				),
+				Context.get(Sessions)
+			);
+			yield* sessions.signIn({ person: '12', token: 'first' });
+			yield* sessions.signOut('12').pipe(Effect.timeout('900 millis'));
+			expect(yield* personIn(sessions)).toBeUndefined();
+			expect(yield* store.get('session')).toBeUndefined();
+			yield* Deferred.await(answered).pipe(Effect.timeout('10 seconds'));
+			expect(asked).toBe(3);
+		}).pipe(Effect.provide(KeyValueStore.layerMemory))
+	));
+
+test('a person is signed out although the function of the developer throws', () =>
+	run(
+		Effect.gen(function* () {
+			const sessions = yield* Effect.map(
+				Layer.build(
+					signOutTold(() => {
+						throw new Error('no such token');
+					})
+				),
+				Context.get(Sessions)
+			);
+			yield* sessions.signIn({ person: '12', token: 'first' });
+			yield* sessions.signOut('12');
+			expect(yield* personIn(sessions)).toBeUndefined();
 		}).pipe(Effect.provide(KeyValueStore.layerMemory))
 	));
 

@@ -85,7 +85,7 @@ export class ShopAdmin extends Admin.Panel('ShopAdmin', {
 
 ## Serve it
 
-`src/sign-in.ts` opens a session for an email and a password, and finds the person of each request by the token of that session.
+`src/sign-in.ts` opens a session for an email and a password, closes it when the person signs out, and finds the person of each request by the token of that session.
 
 ```ts src/sign-in.ts
 export const SignedInLive = Layer.succeed(SignedIn, (effect, { headers }) => {
@@ -139,12 +139,18 @@ const signIn = emailSignIn(({ email, password }) =>
 );
 ```
 
-`mountAdmin` opens the admin in an element of your page. When the server answers with the error in `ended`, the person signs in again over the open page and keeps what they typed.
+`mountAdmin` opens the admin in an element of your page. When the server answers with the error in `ended`, the person signs in again over the open page and keeps what they typed. `signOut` gets the token of a person who signs out, so that your server can end the session. When it fails, the admin asks twice more, and then logs a warning.
 
 ```ts src/main.ts
+const signOut = (session: string) =>
+	HttpClient.post(`${API}/sign-out`, { headers: { session } }).pipe(
+		Effect.flatMap(HttpClientResponse.filterStatusOk)
+	);
+
 mountAdmin(pages, {
 	root: document.getElementById('app') ?? document.body,
 	signIn,
+	signOut,
 	ended: SessionEnded
 }).pipe(Layer.launch, Effect.runFork);
 ```
