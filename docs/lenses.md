@@ -2,6 +2,8 @@
 
 A lens is a second list of the same records for one task, such as the orders that are late. It has columns, an order, filters and actions of its own. It stands under its resource in the menu.
 
+A lens can also have [rows of its own](#rows-of-your-own-queries), such as one row for each request with the room that it asks for.
+
 ## Declare a lens
 
 `Records.Lens` names what differs from the resource, and `lenses` puts it there. This is `invoices.ts`:
@@ -117,3 +119,133 @@ The server refuses a query for such a lens with `LensMissing`, the same answer a
 A run on "Select all" reads the records of the lens once, before it changes the first one. It then goes on with these records, also when one of them leaves the lens or the person loses the right of the lens. The [rights of a run](rights.md#who-a-run-works-for) are asked until its end.
 
 A run stops before its first record when the lens is gone by then, such as after a release that renamed it. The person reads that its list is no longer there for them.
+
+## Rows of your own queries
+
+`Admin.Lens` declares a list whose rows come from three queries of yours. Each row names a record of the resource. This list has one row for each request, and each request names a room. This is `rooms.ts`:
+
+```ts rooms.ts
+import * as Domain from '@alchemy.run/domain';
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { CursorRefused } from 'pilaster/domain';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+export class RoomRecord extends Records.Aggregate('Room', {
+	schema: Schema.Struct({ id: Schema.String, name: Schema.String.check(Schema.isNonEmpty()) }),
+	right: SignedIn
+}) {}
+
+export const Request = Schema.Struct({
+	id: Schema.String,
+	roomId: Schema.String.pipe(Admin.refersTo(() => RoomRecord.schema)),
+	day: Schema.String.annotate({ admin: { kind: 'date' } }),
+	personId: Schema.String,
+	note: Schema.String
+});
+
+const middleware = [SignedIn] as const;
+const filters = Schema.Struct({ day: Admin.filterOf(Request.fields.day) });
+const listing = {
+	filters,
+	sort: Schema.Struct({ by: Schema.Literal('day'), descending: Schema.Boolean }),
+	take: Admin.PageSize
+};
+const Cursor = Schema.NullOr(Schema.String);
+
+export class RequestPage extends Domain.Query('RequestPage', {
+	middleware,
+	input: { ...listing, after: Cursor },
+	success: Admin.LensPage(Request),
+	rejects: [CursorRefused]
+}) {}
+export class RequestCount extends Domain.Query('RequestCount', {
+	middleware,
+	input: { filters },
+	success: Schema.Int
+}) {}
+export class RequestLastPage extends Domain.Query('RequestLastPage', {
+	middleware,
+	input: listing,
+	success: Cursor
+}) {}
+
+class Requests extends Admin.Lens('Requests', {
+	schema: Request,
+	reads: { list: RequestPage, total: RequestCount, lastPage: RequestLastPage },
+	record: { of: RoomRecord.schema, by: 'roomId' },
+	list: ['day', 'note'],
+	sort: { by: 'day' },
+	filters: ['day']
+}) {}
+
+export class Rooms extends Records.Resource('Rooms', {
+	from: RoomRecord,
+	right: SignedIn,
+	title: 'name',
+	lenses: [Requests]
+}) {}
+```
+
+Put the three queries into the model beside those of `Records.all`. `connect(api).sources(Rooms)` asks them. For an `Admin.Resource` with sources by hand, add the layer `connect(api).lenses(Rooms)`.
+
+The queries take the words `search`, `filters`, `sort`, `take` and `after`, and each query gets the words that its `input` names. The types refuse a lens that offers a search, a filter or a sort that its queries do not take.
+
+| Option    | What it sets                                                           | Without it                     |
+| --------- | ---------------------------------------------------------------------- | ------------------------------ |
+| `schema`  | the fields of a row                                                    |                                |
+| `reads`   | the queries for a page, the count and the last page                    |                                |
+| `record`  | `of`, the schema of the resource, and `by`, the relation to its record |                                |
+| `list`    | the columns after the one of `by`                                      |                                |
+| `sort`    | the order at the start                                                 |                                |
+| `sorts`   | more fields with a sort                                                | the field of `sort` alone      |
+| `search`  | `true` shows the search                                                | no search                      |
+| `filters` | the fields with a filter                                               | no filter                      |
+| `noun`    | the words for one row and for several                                  | made from the name of the lens |
+
+`title`, `help`, `right` and `actions` work as in the other lenses.
+
+### What your query answers
+
+Nobody but your query decides which rows a person gets and what stands in them. `sees` and `access` of the aggregate hold for the page of the record and for the menu of a row, and your rows pass them by. Leave a row out that the person may not see, and leave out a field that they may not see. `Admin.LensPage` needs the `id` of a row and takes each other field as optional. A field that is left out is an empty cell.
+
+This query gives the note of a request to the person who wrote it, and to nobody else. This is `requests.ts`:
+
+```ts requests.ts
+import * as Effect from 'effect/Effect';
+import { oneOf, type Table } from 'pilaster/domain';
+import type { Request, RequestPage } from './rooms.ts';
+import { CurrentPerson } from './session.ts';
+
+export const pageOf = Effect.fn(function* (
+	requests: Table<typeof Request.Type>,
+	nameOf: (roomId: string) => string,
+	{ filters, sort, take, after }: (typeof RequestPage)['~input']
+) {
+	const { id } = yield* CurrentPerson;
+	const page = yield* requests.page(oneOf(filters), sort, after, take);
+	return {
+		...page,
+		entries: page.entries.map(({ note, ...request }) => ({
+			record: request.personId === id ? { ...request, note } : request,
+			labels: { roomId: nameOf(request.roomId) }
+		}))
+	};
+});
+```
+
+A search or a sort by a field tells about its value too. Offer them for fields that everybody with the rights of the lens may see.
+
+`labels` has the name of each record that the row refers to.
+
+### The rights of the queries
+
+Each of the three queries carries both rights of the resource and the `right` of the lens in its `middleware`. The types refuse a query without the `right` of the lens. The start refuses a query without any of the three, and names the query and the right.
+
+### What a person does with a row
+
+- The first column names the record and opens it. A row whose `by` is `null` has no link, no box and no menu.
+- The menu of a row reads the record when it opens, and then offers the actions that fit it.
+- An action on ticked rows runs on their records. Two rows of one record are ticked together and count as one.
+- An action takes up to 1,000 records that a person ticked. The list has no "Select all" for the rows of all pages, because the server reads the records of a run by itself and your rows are unknown to it.
