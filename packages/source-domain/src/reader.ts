@@ -142,6 +142,8 @@ const byTitle = (title: string, term: string): Pick<Selection<AnyRecord>, 'searc
 export const openRows = ({ shape }: Listed) =>
 	openTable(shape) as unknown as Effect.Effect<Rows, never, RecordStore>;
 
+export type Reader = Effect.Success<ReturnType<typeof readerOf<string>>>;
+
 export const writerOf = (listed: Listed) =>
 	Effect.map(openRows(listed), (table) => {
 		const { deletion, recordOf, removedBy } = listed.origin;
@@ -843,6 +845,7 @@ export const readerOf = <N extends string>(
 			lastPage: withRight('lastPage', lastPage),
 			after: withRight('list', after),
 			known: withRight('list', known),
+			rowsOf,
 			titles: withRight('list', titles),
 			find: withRight('list', find),
 			count: withRight('total', count),

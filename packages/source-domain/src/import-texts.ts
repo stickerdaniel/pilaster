@@ -5,13 +5,14 @@ import {
 	fieldOf,
 	mergedInto,
 	missingText,
+	ownerOf,
 	problemsOf,
 	refusedInputs,
 	textsOf,
 	withArticle,
 	type ImportChecked
 } from '#repo/core/internal';
-import { titlesAt } from './actions.ts';
+import { fieldAt, titlesAt } from './actions.ts';
 import { initialsOf } from './flat.ts';
 import type { Importing, ImportRow } from './import.ts';
 import type { ChangedMeanwhile, FieldClosed, ReferenceRefused } from './refusals.ts';
@@ -27,6 +28,7 @@ export interface Said {
 const NUMBERS = ['Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
 const manyOf = (count: number) => NUMBERS[count - 2] ?? count.toLocaleString('en');
 const CHOSEN = ['choice', 'relation', 'boolean'];
+const unfitId: Refusals = [{ fields: ['id'], text: 'Enter a valid ID.' }];
 
 export const importTextsOf = ({ listed, by, create, update }: Importing) => {
 	const { noun, schema } = listed.resource();
@@ -75,7 +77,8 @@ export const importTextsOf = ({ listed, by, create, update }: Importing) => {
 		);
 
 	const unfitText = (field: string, isMissing: boolean) => {
-		const { title, kind } = fieldOf(field, fields[field] ?? Schema.Never);
+		const { field: whole, within } = fieldAt(fields, field);
+		const { title, kind } = within ?? whole;
 		const name = title.toLowerCase();
 		if (!isMissing) return `Enter a valid ${name}.`;
 		return CHOSEN.includes(kind) ? `Choose ${withArticle(name)}.` : missingText(name, kind);
@@ -91,12 +94,13 @@ export const importTextsOf = ({ listed, by, create, update }: Importing) => {
 			])
 		);
 
+	const strange = (names: readonly string[]): Refusals => [
+		{ fields: [], text: `An import of ${noun.other} does not take ${names.join(', ')}.` }
+	];
+
 	const commandFor = ({ id, revision, values }: Pick<ImportRow, 'id' | 'revision' | 'values'>) => {
 		const stray = Object.keys(values).filter((field) => !editable.includes(field));
-		if (stray.length > 0)
-			return Result.fail([
-				{ fields: [], text: `An import of ${noun.other} does not take ${stray.join(', ')}.` }
-			] satisfies Refusals);
+		if (stray.length > 0) return Result.fail(strange(stray));
 		const action = revision === null ? create : update;
 		const input =
 			revision === null ? { id, ...wholeOf(values) } : { id, revision, changes: values };
@@ -108,16 +112,22 @@ export const importTextsOf = ({ listed, by, create, update }: Importing) => {
 				action,
 				command: new (command as unknown as new (input: object) => { readonly id: string })(given)
 			})),
-			Result.mapError((error): Refusals =>
-				refusedInputs(action, error, values).map(({ input: field, message }) => ({
+			Result.mapError((error): Refusals => {
+				const refused = refusedInputs(action, error, values).map(({ input: field, message }) => ({
 					fields: [field],
-					text: message ?? unfitText(field, !(field in values))
-				}))
-			)
+					text: message ?? unfitText(field, !(ownerOf(fields, field) in values))
+				}));
+				return refused.length > 0 ? refused : unfitId;
+			})
 		);
 	};
 
 	return {
+		strange,
+		unfitId,
+		nobodyWith: (at: readonly string[]): Refusals => [
+			{ fields: at, text: 'No record has the ID named here.' }
+		],
 		titleOf,
 		closed,
 		sentenceOf,

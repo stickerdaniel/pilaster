@@ -5,6 +5,7 @@ import type * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Equal from 'effect/Equal';
+import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as Result from 'effect/Result';
@@ -13,6 +14,7 @@ import * as Struct from 'effect/Struct';
 import {
 	refuse,
 	spread,
+	textsOf,
 	type ImportAsked,
 	type ImportChecked,
 	type ImportLeft,
@@ -28,6 +30,7 @@ import { hostOf } from './import-receiving.ts';
 import { importTextsOf, saidIn, saying, type Built, type Refusals } from './import-texts.ts';
 import {
 	ImportInput,
+	isUsableId,
 	PilasterImportRefused,
 	type Importing,
 	type ImportParts,
@@ -41,6 +44,7 @@ import { withStanding } from './standing.ts';
 import { openRunRows } from './store.ts';
 
 type Rejected = { readonly _tag: string };
+const UNREAD = { outcome: 'failed', reason: null } as const satisfies Settled;
 
 export interface Sender {
 	readonly send: (
@@ -63,20 +67,44 @@ export const importerOf = (
 	Effect.gen(function* () {
 		const { listed, log, by, create, update } = importing;
 		const asking = setup.person as Context.Key<never, Person>;
-		const looks = yield* looksOf(setup, importing);
 		const reader = yield* readerOf(setup, listed, log);
+		const looks = yield* looksOf(setup, importing, reader);
 		const texts = importTextsOf(importing);
 		const [creates, updates] = [senderIn(importing, create), senderIn(importing, update)];
 		const sends = {
 			create: yield* creates as unknown as Context.Key<never, Sender>,
 			update: yield* updates as unknown as Context.Key<never, Sender>
 		};
-		const { fields } = looks.sighted.schema;
+		const definitions: Readonly<Record<keyof typeof sends, AnyDefinition>> = {
+			create: creates.definition,
+			update: updates.definition
+		};
+		const { fields } = looks;
 
 		const refusedBy = (refusals: Refusals): Settled => ({
 			outcome: 'refused',
 			reason: saying({ text: texts.sentenceOf(refusals) })
 		});
+
+		const read = <A>(what: string, reading: () => A): Effect.Effect<A | null> =>
+			Effect.sync(reading).pipe(
+				Effect.catchDefect((defect) =>
+					Effect.as(Effect.logError(`The server could not read ${what}`, defect), null)
+				)
+			);
+
+		const builtFrom = (given: Parameters<typeof texts.commandFor>[0]) =>
+			Result.flatMap(texts.commandFor(given), (built) => {
+				const { keyOf } = definitions[built.action === create ? 'create' : 'update'];
+				const odd = Object.values(keyOf(built.command))
+					.flat()
+					.filter((id) => !isUsableId(id))
+					.map((id) => JSON.stringify(id));
+				const at = Object.entries(given.values).flatMap(([field, value]) =>
+					odd.some((id) => JSON.stringify(value).includes(id)) ? [field] : []
+				);
+				return odd.length > 0 ? Result.fail(texts.nobodyWith(at)) : Result.succeed(built);
+			});
 
 		const inputIn = (run: KnownRun) => Schema.decodeUnknownOption(ImportInput)(run.input);
 
@@ -84,39 +112,38 @@ export const importerOf = (
 			rightsFor(importing, Option.getOrNull(inputIn(run))?.existing ?? 'change');
 
 		const begin = Effect.fnUntraced(function* (person: Person, lines: readonly OpenLine[]) {
-			const read = lines.map((line) => ({
+			const open = lines.map((line) => ({
 				...line,
 				values: JSON.parse(line.input) as ImportRow['values']
 			}));
-			const keys = read.flatMap(({ revision, values }) =>
+			const keys = open.flatMap(({ revision, values }) =>
 				revision === null ? (keyIn(by, values) ?? []) : []
 			);
 			const found = yield* looks.byKey(person, keys);
-			return new Map(
-				read.map((line) => {
-					const met =
-						line.revision === null
-							? (found.get(keyIn(by, line.values)) ?? []).filter((id) => id !== line.id)
-							: [];
-					if (met.length > 0) {
-						const settled: Settled =
-							met.length === 1
-								? { outcome: 'notNow', reason: saying(texts.there) }
-								: refusedBy(texts.severalWith(keyIn(by, line.values), met.length));
-						return [line.id, Result.fail({ ...settled, met })] as const;
-					}
-					const made = texts.commandFor(line);
-					return [
-						line.id,
-						Result.isFailure(made)
-							? Result.fail({ ...refusedBy(made.failure), met })
-							: Result.succeed({
-									...made.success,
-									sending: made.success.action === create ? sends.create : sends.update
-								})
-					] as const;
-				})
-			);
+			const lineOf = Effect.fnUntraced(function* (line: (typeof open)[number]) {
+				const met =
+					line.revision === null
+						? (found.get(keyIn(by, line.values)) ?? []).filter((id) => id !== line.id)
+						: [];
+				if (met.length > 0) {
+					const settled: Settled =
+						met.length === 1
+							? { outcome: 'notNow', reason: saying(texts.there) }
+							: refusedBy(texts.severalWith(keyIn(by, line.values), met.length));
+					return [line.id, Result.fail({ ...settled, met })] as const;
+				}
+				const made = yield* read(`the row of ${line.id}`, () =>
+					Result.mapBoth(builtFrom(line), {
+						onFailure: (refusals) => ({ ...refusedBy(refusals), met }),
+						onSuccess: (built) => ({
+							...built,
+							sending: built.action === create ? sends.create : sends.update
+						})
+					})
+				);
+				return [line.id, made ?? Result.fail({ ...UNREAD, met })] as const;
+			});
+			return new Map(yield* Effect.forEach(open, lineOf));
 		});
 
 		const settledBy = Effect.fnUntraced(function* (
@@ -127,7 +154,7 @@ export const importerOf = (
 			const known = [...create.command.rejects, ...update.command.rejects];
 			if (!known.some((rejection) => Schema.is(rejection)(failure))) {
 				yield* Effect.logError(`An import ended with an unknown failure`, failure);
-				return { outcome: 'failed', reason: null } as const;
+				return UNREAD;
 			}
 			if (failure._tag === 'RecordMissing')
 				return { outcome: 'gone', reason: saying(texts.gone) } as const;
@@ -136,13 +163,14 @@ export const importerOf = (
 				if (looks.isSeen(person, states.get(id)))
 					return { outcome: 'notNow', reason: saying(texts.there) } as const;
 			}
-			return refusedBy(texts.refusalsOf(failure));
+			return (
+				(yield* read(`the answer for ${id}`, () => refusedBy(texts.refusalsOf(failure)))) ?? UNREAD
+			);
 		});
 
-		const definitions = { create: creates.definition, update: updates.definition };
-		const read = new Set(Object.values(definitions).flatMap(({ reads }) => Object.values(reads)));
+		const readBy = new Set(Object.values(definitions).flatMap(({ reads }) => Object.values(reads)));
 		const hosts = new Map(
-			yield* Effect.forEach(read, (aggregate) =>
+			yield* Effect.forEach(readBy, (aggregate) =>
 				Effect.map(hostOf(aggregate), (host) => [aggregate as unknown, host] as const)
 			)
 		);
@@ -152,8 +180,7 @@ export const importerOf = (
 			{ action, command }: Built,
 			stateOf: (aggregate: unknown, id: string) => Effect.Effect<unknown>
 		) {
-			const { reads, keyOf, decide }: AnyDefinition =
-				definitions[action === create ? 'create' : 'update'];
+			const { reads, keyOf, decide } = definitions[action === create ? 'create' : 'update'];
 			const readAt = (name: string) => (id: string) =>
 				Effect.map(stateOf(reads[name], id), (state): Read => ({
 					id,
@@ -180,7 +207,34 @@ export const importerOf = (
 			return Result.isFailure(said) ? said.failure : null;
 		});
 
-		const check = Effect.fnUntraced(function* (person: Person, asked: readonly ImportAsked[]) {
+		const fits = (field: string, value: unknown) =>
+			Schema.is(Schema.toType(fields[field] ?? Schema.Never))(value);
+		const told = (refusals: Refusals) => ({
+			refusals,
+			reason: refusals.length === 0 ? null : texts.sentenceOf(refusals)
+		});
+		const freshOf = ({ line, own }: Pick<ImportAsked, 'line' | 'own'>) =>
+			({
+				line,
+				id: own,
+				revision: null,
+				met: [],
+				how: null,
+				values: {},
+				record: null,
+				labels: {},
+				archived: false
+			}) as const;
+
+		const unfitIn = ({ id, own, values, names, unread }: ImportAsked): Refusals => {
+			if (!isUsableId(id ?? own)) return texts.unfitId;
+			const strange = [...Object.keys(values), ...Object.keys(names), ...unread].filter(
+				(field) => !Object.hasOwn(fields, field)
+			);
+			return strange.length > 0 ? texts.strange([...new Set(strange)]) : [];
+		};
+
+		const checkFit = Effect.fnUntraced(function* (person: Person, asked: readonly ImportAsked[]) {
 			const named = Map.groupBy(
 				asked.flatMap(({ names }) => Object.entries(names)),
 				([field]) => field
@@ -214,43 +268,52 @@ export const importerOf = (
 				];
 				return { ...row, values: Object.fromEntries(values), lost, matched };
 			});
-			const states = yield* looks.statesOf(rows.map(({ id, own }) => id ?? own));
+			type Row = (typeof rows)[number];
 			const keyed = yield* looks.byKey(
 				person,
 				rows.flatMap(({ id, values }) => (id === null ? (keyIn(by, values) ?? []) : []))
 			);
-			const isWhole = ({ lost, unread }: (typeof rows)[number]) =>
-				lost.length === 0 && unread.length === 0;
 			const strangers = rows.filter(
-				(row) =>
-					row.id === null &&
-					keyIn(by, row.values) === undefined &&
-					!states.has(row.own) &&
-					isWhole(row)
+				({ id, values, lost, unread }) =>
+					id === null && keyIn(by, values) === undefined && lost.length === 0 && unread.length === 0
 			);
 			const alike = yield* looks.alike(
 				person,
 				strangers.map(({ values }) => values)
 			);
-			const meet = (row: (typeof rows)[number]): Pick<ImportChecked, 'met' | 'how'> => {
-				const isMet = (id: string) => looks.isSeen(person, states.get(id));
+			const candidates = new Map(
+				rows.map((row) => [
+					row,
+					{
+						key: row.id === null ? (keyed.get(keyIn(by, row.values)) ?? []) : [],
+						same: strangers.includes(row) ? alike(row.values) : undefined
+					}
+				])
+			);
+			const held = yield* looks.statesOf(
+				[...candidates].flatMap(([{ id, own }, { key, same }]) =>
+					[id ?? own, ...key, same ?? []].flat()
+				)
+			);
+			const isMet = (id: string) => looks.isSeen(person, held.get(id));
+			const meet = (row: Row): Pick<ImportChecked, 'met' | 'how'> => {
 				if (row.id !== null)
 					return isMet(row.id) ? { met: [row.id], how: 'id' } : { met: [], how: null };
-				const met = keyed.get(keyIn(by, row.values));
-				if (met) return { met, how: 'key' };
+				const { key = [], same } = candidates.get(row) ?? {};
+				const met = key.filter(isMet);
+				if (met.length > 0) return { met, how: 'key' };
 				if (isMet(row.own)) return { met: [row.own], how: 'file' };
-				const same = strangers.includes(row) ? alike(row.values) : undefined;
-				return same === undefined ? { met: [], how: null } : { met: [same], how: 'values' };
+				return same !== undefined && !held.has(row.own) && isMet(same)
+					? { met: [same], how: 'values' }
+					: { met: [], how: null };
 			};
 			const meetings = rows.map((row) => ({ row, ...meet(row) }));
-			const single = meetings.flatMap(({ met }) => (met.length === 1 ? met : []));
-			const others = yield* looks.statesOf(single.filter((id) => !states.has(id)));
-			const held = new Map([...states, ...others]);
-			const known = new Map(
-				(yield* Effect.orDie(reader.known(person, { ids: single }))).map((row) => [
-					row.record.id,
-					row
-				])
+			const stored = meetings.flatMap(({ met: [id, ...others] }) => {
+				const record = others.length === 0 && listed.origin.storedIn(held.get(id ?? ''));
+				return record ? [record] : [];
+			});
+			const seen = new Map(
+				(yield* reader.rowsOf(person, stored)).map((row) => [row.record.id, row])
 			);
 			const answers = new Map<string, unknown>();
 			const stateOf = Effect.fnUntraced(function* (aggregate: unknown, id: string) {
@@ -268,17 +331,11 @@ export const importerOf = (
 
 			const answerOf = Effect.fnUntraced(function* ({ row, met, how }: (typeof meetings)[number]) {
 				const { line, values, lost, matched, unread } = row;
-				const told = (refusals: Refusals) => ({
-					refusals,
-					reason: refusals.length === 0 ? null : texts.sentenceOf(refusals)
-				});
-				const fresh = { line, revision: null, met, record: null, labels: {}, archived: false };
+				const fresh = { ...freshOf(row), met };
 				if (met.length > 1)
 					return {
 						...fresh,
 						how,
-						id: row.own,
-						values: {},
 						...told(texts.severalWith(keyIn(by, values), met.length))
 					} satisfies ImportChecked;
 				const refused = Effect.fnUntraced(function* (
@@ -286,7 +343,7 @@ export const importerOf = (
 					lost: Refusals,
 					[closed]: readonly string[] = []
 				) {
-					const made = texts.commandFor(given);
+					const made = builtFrom(given);
 					const isKnown = (at: readonly string[]) =>
 						at.length > 0 &&
 						at.every(
@@ -302,29 +359,27 @@ export const importerOf = (
 					return rejection ? texts.refusalsOf(rejection) : [];
 				});
 				const [id] = met;
-				const stored = id === undefined ? null : listed.origin.storedIn(held.get(id));
-				if (id === undefined || !stored) {
+				const today = id === undefined ? undefined : seen.get(id);
+				if (id === undefined || !today) {
 					const given = { id: row.id ?? row.own, revision: null, values };
 					return {
 						...fresh,
-						how: null,
 						id: given.id,
 						values,
 						...told(yield* refused(given, lost))
 					} satisfies ImportChecked;
 				}
-				const hidden = looks.hiddenIn(person, stored);
-				const shown = matched.filter((field) => !hidden.includes(field));
-				const today = Struct.pick(stored as ImportRow['values'], shown);
-				const revision = Number(stored['revision']);
-				const { labels = {} } = known.get(id) ?? {};
+				const { record, withheld, labels } = today;
+				const shown = matched.filter((field) => !withheld.includes(field));
+				const revision = Number(record['revision']);
 				const isUntouched = (field: string) =>
 					row.names[field] !== undefined &&
 					(labels as Readonly<Record<string, string>>)[field] === row.names[field];
 				const isEqual = (field: string, value: unknown) => {
-					if (!(value instanceof Object)) return Equal.equals(value, stored[field]);
+					if (!(value instanceof Object)) return Equal.equals(value, record[field]);
+					if (textsOf(fields[field]).length === 0 && !fits(field, value)) return false;
 					const given = spread(fields, { [field]: value });
-					const held = spread(fields, { [field]: stored[field] });
+					const held = spread(fields, { [field]: record[field] });
 					return Equal.equals(given, Struct.pick(held, Object.keys(given)));
 				};
 				const changes = Object.fromEntries(
@@ -334,7 +389,7 @@ export const importerOf = (
 					)
 				);
 				const stillLost = lost.filter(({ fields: [field = ''] }) => !isUntouched(field));
-				const closed = matched.filter((field) => hidden.includes(field));
+				const closed = matched.filter((field) => withheld.includes(field));
 				const isWanted =
 					closed.length > 0 || (mayChange && Object.keys(changes).length + stillLost.length > 0);
 				const refusals = isWanted
@@ -351,13 +406,37 @@ export const importerOf = (
 					met,
 					how,
 					values: changes,
-					record: today,
+					record: Struct.pick(record as ImportRow['values'], shown),
 					labels: Struct.pick(labels as Record<string, string>, shown),
-					archived: stored['archived'] === true,
+					archived: record['archived'] === true,
 					...told(refusals)
 				} satisfies ImportChecked;
 			});
-			return yield* Effect.forEach(meetings, answerOf, { concurrency: 10 });
+			const answer = Effect.fnUntraced(function* (meeting: (typeof meetings)[number]) {
+				const said = yield* Effect.exit(answerOf(meeting));
+				if (Exit.isSuccess(said)) return said.value;
+				yield* looks.statesOf([meeting.row.own]);
+				const { line } = meeting.row;
+				yield* Effect.logError(`The server could not read the row in line ${line}`, said.cause);
+				const refusals = [{ fields: [], text: texts.unread.text }];
+				return { ...freshOf(meeting.row), ...told(refusals) } satisfies ImportChecked;
+			});
+			return yield* Effect.forEach(meetings, answer, { concurrency: 10 });
+		});
+
+		const check = Effect.fnUntraced(function* (person: Person, asked: readonly ImportAsked[]) {
+			const unfit = asked.map(unfitIn);
+			const fit = yield* checkFit(
+				person,
+				asked.filter((_, at) => unfit[at]?.length === 0)
+			);
+			const answers = fit.values();
+			return asked.flatMap((row, at): readonly ImportChecked[] => {
+				const refusals = unfit[at] ?? [];
+				if (refusals.length > 0) return [{ ...freshOf(row), ...told(refusals) }];
+				const { value } = answers.next();
+				return value ? [value] : [];
+			});
 		});
 
 		return {

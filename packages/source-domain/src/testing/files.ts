@@ -137,7 +137,30 @@ class Notes extends Records.Resource('Notes', {
 	imports: MayImport
 }) {}
 
-const resources = Records.all(Suppliers, Products, Notes);
+const Size = Schema.Struct({ id: Schema.String, name: Schema.String, price: Schema.Int });
+const GiftSet = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	title: Admin.Languages({ en: 'English', de: 'German' }).text(Schema.String),
+	sizes: Admin.Parts(Size, { title: 'name', most: 5 }),
+	supplierIds: Schema.Array(Schema.String.pipe(Admin.refersTo(() => SupplierRecord.schema))).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed([]))
+	)
+}).check(
+	Schema.makeFilter(({ name }) => {
+		if (name === 'Broken') throw new Error('This check has a mistake');
+		return name !== 'Lost' || { path: ['nowhere'], issue: 'This field does not exist.' };
+	})
+);
+class GiftSetRecord extends Records.Aggregate('GiftSet', { schema: GiftSet, right: MayCreate }) {}
+class GiftSets extends Records.Resource('GiftSets', {
+	from: GiftSetRecord,
+	right: MayList,
+	title: 'name',
+	imports: MayImport
+}) {}
+
+const resources = Records.all(Suppliers, Products, Notes, GiftSets);
 const Greeting = Domain.Policy('Greeting', {
 	from: ProductRecord,
 	on: [ProductRecord.Created]

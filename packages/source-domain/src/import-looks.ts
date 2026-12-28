@@ -7,7 +7,7 @@ import { kindOf } from './flat.ts';
 import type { Importing } from './import.ts';
 import type { Values } from './import-texts.ts';
 import { offersOf } from './origin.ts';
-import { openRows, titleIn, type Person } from './reader.ts';
+import { openRows, titleIn, type Person, type Reader } from './reader.ts';
 import { offeredTo } from './references.ts';
 import { isInSight, rowsFor, withheldFrom, type AnyRecord, type Where } from './sight.ts';
 import { openDeletions, termIn } from './store.ts';
@@ -23,6 +23,8 @@ export const keyIn = (by: string | undefined, values: Values) => {
 		: undefined;
 };
 
+const isGiven = (value: unknown) => value !== null && value !== '';
+
 const grouped = <Key, Item>(items: ReadonlyArray<readonly [Key, Item]>) =>
 	new Map(
 		[...Map.groupBy(items, ([key]) => key)].map(([key, among]) => [
@@ -33,7 +35,8 @@ const grouped = <Key, Item>(items: ReadonlyArray<readonly [Key, Item]>) =>
 
 export const looksOf = (
 	{ holds }: Pick<Setup<never, never>, 'holds'>,
-	{ listed, by }: Pick<Importing, 'listed' | 'by'>
+	{ listed, by }: Pick<Importing, 'listed' | 'by'>,
+	{ rowsOf }: Pick<Reader, 'rowsOf'>
 ) =>
 	Effect.gen(function* () {
 		const { origin } = listed;
@@ -85,19 +88,24 @@ export const looksOf = (
 
 		const alike = Effect.fnUntraced(function* (person: Person, rows: readonly Values[]) {
 			const isPlain = (field: string) => fields[field] && kindOf(fields[field]) !== undefined;
-			const asked = rows.map((values) =>
-				Object.fromEntries(Object.entries(values).filter(([field]) => isPlain(field)))
-			);
-			const wanted = asked.filter((values) => Object.keys(values).length > 0);
+			const wanted = rows.flatMap((values) => {
+				const plain = Object.entries(values).filter(([field]) => isPlain(field));
+				const isAsked =
+					plain.some(([, value]) => isGiven(value)) &&
+					plain.every(([, value]) => !(value instanceof Object));
+				return isAsked ? [Object.fromEntries(plain)] : [];
+			});
 			if (wanted.length === 0) return () => undefined;
 			const found = yield* inUse(person, { OR: wanted as readonly Where[] });
+			const seen = yield* rowsOf(person, found);
 			return (values: Values) =>
-				found.find((record) => {
-					const hidden = hiddenIn(person, record);
-					return Object.entries(values).every(
-						([field, value]) => !hidden.includes(field) && Equal.equals(record[field], value)
-					);
-				})?.id;
+				Object.values(values).some(isGiven)
+					? seen.find(({ record, withheld }) =>
+							Object.entries(values).every(
+								([field, value]) => !withheld.includes(field) && Equal.equals(record[field], value)
+							)
+						)?.record.id
+					: undefined;
 		});
 
 		const called = Effect.fnUntraced(function* (
@@ -141,5 +149,5 @@ export const looksOf = (
 			return { found, noun };
 		});
 
-		return { sighted, statesOf, isSeen, byKey, alike, called, hiddenIn };
+		return { fields, statesOf, isSeen, byKey, alike, called };
 	});

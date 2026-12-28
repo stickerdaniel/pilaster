@@ -315,6 +315,29 @@ describe.each([
 		60_000
 	);
 
+	test('an import names its 50 most frequent reasons and counts the other rows', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, bring } = yield* open;
+				const out = (line: number, reason: string) => rowOf(line, {}, { cells: ['x'], reason });
+				const answer = yield* bring('import-spring', [
+					[
+						...Array.from({ length: 70 }, (_, at) => out(at + 1, `Reason ${at + 1}`)),
+						...Array.from({ length: 3 }, (_, at) => out(at + 71, 'Reason 70'))
+					]
+				]);
+				expect(answer.leftOut).toHaveLength(51);
+				expect(answer.leftOut[0]).toMatchObject({ outcome: 'refused', text: null, count: 20 });
+				expect(answer.leftOut[1]).toMatchObject({
+					outcome: 'refused',
+					text: 'Reason 70',
+					count: 4
+				});
+				const { rows } = yield* ada.PilasterImportLeft({ id: 'import-spring', after: null });
+				expect(rows.map(({ reason }) => reason)).toContain('Reason 69');
+			})
+		));
+
 	test('7 days after its end an import has left its id and nothing else', () =>
 		run(
 			Effect.gen(function* () {

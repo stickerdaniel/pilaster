@@ -41,10 +41,9 @@ const ImportId = Schema.String.check(
 	)
 );
 
+export const isUsableId = (id: string) => /^[^\0]{1,400}$/u.test(id) && id.isWellFormed();
 const RowId = Schema.String.check(
-	Schema.makeFilter(
-		(id) => (/^[^\0]{1,400}$/u.test(id) && id.isWellFormed()) || 'An id has 1 to 400 characters'
-	)
+	Schema.makeFilter((id) => isUsableId(id) || 'An id has 1 to 400 characters')
 );
 const ImportRow = Schema.Struct({
 	line: whole(1),

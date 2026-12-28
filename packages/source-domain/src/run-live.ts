@@ -30,7 +30,7 @@ import { saidIn } from './import-texts.ts';
 import { PilasterImportPart, PilasterImports, type Importing } from './import.ts';
 import { checkServed } from './served.ts';
 import { personNow } from './person-now.ts';
-import { readerOf, RightMissing, type Filtered, type Person } from './reader.ts';
+import { readerOf, RightMissing, type Filtered, type Person, type Reader } from './reader.ts';
 import { FieldUnseen, LensMissing, RecordMissing } from './refusals.ts';
 import {
 	standsOf,
@@ -92,8 +92,6 @@ const NAMED = 50;
 const TRIED_AGAIN = 1000;
 const GROUPS = 50;
 const ORDER = ['refused', 'notNow', 'failed', 'left', 'gone'] as const;
-
-type Reader = Effect.Success<ReturnType<typeof readerOf<string>>>;
 
 interface Offered extends ManyAction {
 	readonly reader: Reader;
@@ -674,23 +672,48 @@ const countIn = (run: KnownRun) =>
 			'chosen' in counted ? new Set(counted.chosen.ids).size : counted.input.rows
 	});
 
-const importGroupsOf = (lines: readonly LeftOutLine[], isTold: boolean): RunAnswer['leftOut'] =>
-	[
-		...Map.groupBy(
-			lines.map(({ settled }) => {
-				const said = isTold ? saidIn(settled?.reason ?? null) : null;
-				return {
-					outcome: settled?.outcome ?? 'left',
-					text: said && (said.among ?? said.text)
-				} as Pick<RunLeftOut, 'outcome' | 'text'>;
-			}),
-			({ outcome, text }) => JSON.stringify([outcome, text])
-		).values()
-	]
-		.flatMap(([first, ...others]) =>
-			first ? [{ ...first, rejection: null, count: others.length + 1, records: [] }] : []
-		)
-		.sort((a, b) => ORDER.indexOf(a.outcome) - ORDER.indexOf(b.outcome) || b.count - a.count);
+interface Reasoned {
+	readonly outcome: Outcome | 'left';
+	readonly reason: string | null;
+}
+
+const groupedByReason = <Line extends Reasoned>(lines: readonly Line[]) => {
+	const nameOf = ({ outcome, reason }: Reasoned) => `${outcome} ${reason ?? ''}`;
+	const often = new Set(
+		[...Map.groupBy(lines, nameOf)]
+			.sort(([, a], [, b]) => b.length - a.length)
+			.slice(0, GROUPS)
+			.map(([name]) => name)
+	);
+	const reasonOf = (line: Line) => (often.has(nameOf(line)) ? line.reason : null);
+	const grouped = Map.groupBy(lines, (line) => nameOf({ ...line, reason: reasonOf(line) }));
+	return [...grouped.values()].flatMap((among) => {
+		const [first] = among;
+		const outcome = first?.outcome as RunLeftOut['outcome'];
+		return first ? [{ outcome, reason: reasonOf(first), among }] : [];
+	});
+};
+
+const inOrder = (groups: ReadonlyArray<RunAnswer['leftOut'][number]>) =>
+	groups.toSorted(
+		(a, b) => ORDER.indexOf(a.outcome) - ORDER.indexOf(b.outcome) || b.count - a.count
+	);
+
+const importGroupsOf = (lines: readonly LeftOutLine[], isTold: boolean): RunAnswer['leftOut'] => {
+	const told = lines.map(({ settled }): Reasoned => {
+		const said = isTold ? saidIn(settled?.reason ?? null) : null;
+		return { outcome: settled?.outcome ?? 'left', reason: said && (said.among ?? said.text) };
+	});
+	return inOrder(
+		groupedByReason(told).map(({ outcome, reason, among }) => ({
+			outcome,
+			text: reason,
+			rejection: null,
+			count: among.length,
+			records: []
+		}))
+	);
+};
 
 const UNSEEN = 'It needs a value that is closed to you.';
 
@@ -746,24 +769,11 @@ const answerOf = (
 					? { id, outcome, reason }
 					: { id: null, outcome: 'gone' as const, reason: null };
 			});
-			const byReason = Map.groupBy(seen, ({ outcome, reason }) => `${outcome} ${reason ?? ''}`);
-			const often = new Set(
-				[...byReason]
-					.sort(([, a], [, b]) => b.length - a.length)
-					.slice(0, GROUPS)
-					.map(([name]) => name)
-			);
-			const grouped = Map.groupBy(seen, ({ outcome, reason }) => {
-				const name = `${outcome} ${reason ?? ''}`;
-				return often.has(name) ? name : `${outcome} `;
-			});
-			const groups = yield* Effect.forEach(grouped, ([name, among]) =>
-				Effect.gen(function* () {
-					const [{ outcome } = { outcome: 'gone' as const }] = among;
-					const reason = name.slice(outcome.length + 1) || null;
+			const groups = yield* Effect.forEach(groupedByReason(seen), ({ outcome, reason, among }) =>
+				Effect.map(textOf(offered, reason), (text) => {
 					return {
-						outcome: outcome as RunLeftOut['outcome'],
-						text: yield* textOf(offered, reason),
+						outcome,
+						text,
 						rejection: reason === null ? null : (JSON.parse(reason) as RunLeftOut['rejection']),
 						count: among.length,
 						records: among
@@ -773,9 +783,7 @@ const answerOf = (
 				})
 			);
 			return {
-				leftOut: groups.sort(
-					(a, b) => ORDER.indexOf(a.outcome) - ORDER.indexOf(b.outcome) || b.count - a.count
-				),
+				leftOut: inOrder(groups),
 				again: [
 					...seen.filter(({ outcome }) => outcome === 'left'),
 					...seen.filter(({ outcome }) => outcome !== 'left')
