@@ -22,24 +22,30 @@ const HouseRulesPage = Component.lazy('HouseRulesPage', () =>
 	import('./house-rules-page.ts').then(({ HouseRulesPage }) => HouseRulesPage)
 );
 
-export const pagesWith = (views: Omit<ViewsOf<typeof DemoAdmin>, 'HouseRules'>) =>
+export const pagesWith = (
+	views: Omit<ViewsOf<typeof DemoAdmin>, 'HouseRules'>,
+	sources: typeof DemoSources = DemoSources
+) =>
 	pagesOf(DemoAdmin, {
 		title: 'Admin Panel',
 		fieldTypes,
-		sources: DemoSources,
+		sources,
 		person: personWith,
 		holds,
 		account: ({ name, role }) => ({ name, detail: ROLES[role].name }),
 		views: { ...views, HouseRules: { page: HouseRulesPage } }
 	});
 
-export const pages = pagesWith({
+const views = {
 	Bookings: { icon: CalendarDaysIcon },
 	Rooms: { icon: DoorOpenIcon },
 	Repairs: { icon: WrenchIcon },
 	Parts: { icon: ListIcon },
 	Locations: { icon: MapPinIcon }
-});
+};
+
+export const pagesFrom = (sources: typeof DemoSources) => pagesWith(views, sources);
+export const pages = pagesFrom(DemoSources);
 
 export const { routes: AppRoute, home: HOME } = pages;
 

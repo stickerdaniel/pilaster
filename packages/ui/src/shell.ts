@@ -89,7 +89,7 @@ export const Shell = Html.component({
 	}),
 	model: Schema.Struct({ sidebar: Schema.Boolean, sheet: Schema.Boolean }),
 	message: ShellMessage,
-	slots: ['content', 'panel']
+	slots: ['tools', 'content', 'panel']
 }).make({
 	init: ({ props }) => ({ sidebar: props.sidebar, sheet: false }),
 	update: {
@@ -280,7 +280,10 @@ export const Shell = Html.component({
 															.attrs({ 'aria-current': 'page', lang: h.props.lang })
 															.children(h.props.page)
 													)
-											)
+											),
+										h.div
+											.class('ml-auto flex shrink-0 items-center gap-2 pl-2')
+											.children(h.slots.tools)
 									),
 								h.div
 									.class(
