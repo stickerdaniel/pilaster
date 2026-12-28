@@ -79,7 +79,8 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 		})
 	);
 
-	const emptied = sql`id = NULL, input = NULL, reason = NULL, outcome = COALESCE(outcome, 'gone')`;
+	const emptied = sql`id = NULL, input = NULL, reason = NULL, outcome = COALESCE(outcome,
+		CASE WHEN cut AND reader.action = 'Delete' THEN 'done' ELSE 'gone' END)`;
 	const first = <Row, A>(
 		rows: Effect.Effect<readonly Row[], unknown>,
 		otherwise: A,
@@ -223,7 +224,10 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 			sql
 				.withTransaction(
 					Effect.andThen(
-						sql`UPDATE ${lines} SET input = NULL WHERE run = ${run} AND input IS NOT NULL`,
+						Effect.andThen(
+							sql`SELECT 1 FROM ${runs} WHERE id = ${run} FOR UPDATE`,
+							sql`UPDATE ${lines} SET input = NULL WHERE run = ${run} AND input IS NOT NULL`
+						),
 						sql`UPDATE ${runs} AS mine SET ended = COALESCE(mine.ended, ${JSON.stringify(end)}::json),
 							done = COALESCE(mine.done, tally.done), unsent = COALESCE(mine.unsent, tally.unsent),
 							busy = NULL, stale = false
@@ -315,8 +319,8 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 			sql
 				.withTransaction(
 					Effect.andThen(
-						sql`DELETE FROM ${lines} WHERE run = ${run}`,
-						sql`DELETE FROM ${runs} WHERE id = ${run}`
+						sql`DELETE FROM ${runs} WHERE id = ${run}`,
+						sql`DELETE FROM ${lines} WHERE run = ${run}`
 					)
 				)
 				.pipe(done)

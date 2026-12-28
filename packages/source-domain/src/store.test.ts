@@ -560,6 +560,28 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 		expect(await run(runs.stands('before'))).toMatchObject({ done: 1, settled: 1, total: 2 });
 	});
 
+	test.each([
+		['Delete', 'done'],
+		['Archive', 'gone']
+	])('a deleted record that a run of %s was sending counts as %s', async (action, outcome) => {
+		const context = await run(Effect.flatMap(STORES[kind], Layer.build));
+		const { runs } = Context.get(context, RecordStore);
+		await run(runs.enter('r', { person: 'ada', resource: 'Parts', action, chosen: 2 }));
+		await run(runs.reads('r', 'Parts'));
+		const ids = ['sent', 'unsent'];
+		await run(
+			runs.plan(
+				'r',
+				ids.map((id) => ({ id, input: id, settled: null }))
+			)
+		);
+		await run(runs.sending('r', 'sent', [1]));
+		for (const id of ids) await run(runs.erase('Parts', id));
+		const gone = { id: null, settled: { outcome: 'gone', reason: null } };
+		expect(await run(runs.leftOut('r'))).toEqual(outcome === 'done' ? [gone] : [gone, gone]);
+		expect(await run(runs.stands('r'))).toMatchObject({ settled: 2, total: 2 });
+	});
+
 	test('hostile names of a table and its fields are only names', async () => {
 		const names = [`x"; DROP TABLE "Parts"; --`, 'a.b', '$1', `it's`, 'id text', '__proto', 'row'];
 		const schema = Schema.Struct({

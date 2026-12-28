@@ -13,6 +13,7 @@ import {
 	countedBy,
 	Languages,
 	Parts,
+	PRODUCT_NAME,
 	refersTo,
 	When,
 	type RecordSchema
@@ -435,3 +436,90 @@ test('a row whose write began before the deletion goes with it', async () => {
 	);
 	expect(left).toEqual([]);
 });
+
+const untilBlocked = (sql: SqlClient, connections: number) =>
+	Effect.repeat(
+		sql<{ readonly count: number }>`SELECT count(*)::int AS count FROM pg_stat_activity
+			WHERE wait_event_type = 'Lock'`,
+		{ until: ([found]) => found?.count === connections }
+	);
+
+const openStore = Effect.gen(function* () {
+	const { client } = yield* postgres.emptyDatabase;
+	const context = yield* Layer.build(client);
+	const sql = Context.get(context, SqlClient);
+	const store = yield* Layer.build(layerPostgres(Layer.succeedContext(context)));
+	return { sql, ...Context.get(store, RecordStore) };
+});
+
+const holdWith = Effect.fnUntraced(function* (
+	sql: SqlClient,
+	statement: Effect.Effect<unknown, unknown>
+) {
+	const [held, release] = [yield* Deferred.make<void>(), yield* Deferred.make<void>()];
+	const holding = yield* Effect.forkScoped(
+		sql.withTransaction(
+			statement.pipe(
+				Effect.andThen(Deferred.succeed(held, undefined)),
+				Effect.andThen(Deferred.await(release))
+			)
+		)
+	);
+	yield* Deferred.await(held);
+	return Effect.andThen(Deferred.succeed(release, undefined), Fiber.join(holding));
+});
+
+test('a deletion waits for a VACUUM, and a save beside it goes on', () =>
+	run(
+		Effect.gen(function* () {
+			const { sql, deletions, table: open } = yield* openStore;
+			const of = { aggregate: 'Part', resource: 'Parts' };
+			const table = yield* open({ ...shape, of });
+			yield* table.write([write(1, 1)]);
+			const asVacuum = sql`LOCK TABLE "Parts" IN SHARE UPDATE EXCLUSIVE MODE`;
+			const endVacuum = yield* holdWith(sql, asVacuum);
+			yield* deletions.begin('Part', { id: 'a', by: 'ada', at: 1 });
+			const forgetting = yield* Effect.forkScoped(deletions.forget('Part', 'a'));
+			yield* untilBlocked(sql, 1);
+			const bolt = { id: 'b', row: { id: 'b', name: 'bolt', price: 2 }, stream: 'Part/b', seq: 1 };
+			yield* table.write([bolt]).pipe(Effect.timeout('3 seconds'));
+			expect(yield* table.count(everything)).toBe(2);
+			expect(forgetting.pollUnsafe()).toBeUndefined();
+			yield* endVacuum;
+			yield* Fiber.join(forgetting);
+			expect(yield* table.all(everything)).toEqual([bolt.row]);
+		})
+	));
+
+test.each(['end', 'forget'] as const)(
+	'a deletion that begins while a server is at the %s of a run waits for it',
+	(step) =>
+		run(
+			Effect.gen(function* () {
+				const { sql, runs } = yield* openStore;
+				const ids = ['a', 'b'];
+				yield* runs.enter('r', { person: 'ada', resource: 'Parts', action: 'Archive', chosen: 2 });
+				yield* runs.reads('r', 'Parts');
+				yield* runs.plan(
+					'r',
+					ids.map((id) => ({ id, input: id, settled: null }))
+				);
+				const lines = sql(`${PRODUCT_NAME}_run_lines`);
+				const letGo = yield* holdWith(sql, sql`SELECT 1 FROM ${lines} WHERE id = 'b' FOR UPDATE`);
+				const stepping = yield* Effect.forkScoped(
+					step === 'end' ? runs.end('r', { how: 'canceled', reason: null }) : runs.forget('r')
+				);
+				yield* untilBlocked(sql, 1);
+				const erasing = yield* Effect.forkScoped(runs.erase('Parts', 'a'));
+				yield* untilBlocked(sql, 2);
+				yield* letGo;
+				yield* Fiber.join(stepping);
+				yield* Fiber.join(erasing);
+				const left = [
+					{ id: null, settled: { outcome: 'gone', reason: null } },
+					{ id: 'b', settled: null }
+				];
+				expect(yield* runs.leftOut('r')).toEqual(step === 'end' ? left : []);
+			})
+		)
+);

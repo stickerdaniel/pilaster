@@ -181,7 +181,8 @@ export const memoryRuns = (
 	const emptied = (held: Held, ids: readonly string[]) => {
 		for (const line of held.lines ?? []) {
 			if (line.id === null || !ids.includes(line.id)) continue;
-			const outcome = line.settled?.outcome ?? 'gone';
+			const isDeleted = line.cut && held.action === 'Delete';
+			const outcome = line.settled?.outcome ?? (isDeleted ? 'done' : 'gone');
 			Object.assign(line, { id: null, input: null, settled: { outcome, reason: null } });
 		}
 	};

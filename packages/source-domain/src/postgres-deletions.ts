@@ -1,4 +1,5 @@
 import * as Effect from 'effect/Effect';
+import * as Schedule from 'effect/Schedule';
 import type { SqlClient } from 'effect/sql/SqlClient';
 import { PRODUCT_NAME } from '#repo/core/internal';
 import type { DeletedRow, DeletionRows, OfAggregate } from './deletion-rows.ts';
@@ -67,12 +68,22 @@ export const openDeletions = Effect.fnUntraced(function* (sql: SqlClient) {
 						SELECT to_regclass(${quoted(name)}) IS NOT NULL AS stands`;
 					if (!found?.stands) continue;
 					const table = sql.literal(quoted(name));
-					yield* sql.withTransaction(
-						Effect.andThen(
-							sql`LOCK TABLE ${table} IN SHARE ROW EXCLUSIVE MODE`,
-							sql`DELETE FROM ${table} WHERE id = ${ordered(id)}`
+					yield* sql
+						.withTransaction(
+							Effect.andThen(
+								Effect.andThen(
+									sql`SET LOCAL lock_timeout = '500ms'`,
+									sql`LOCK TABLE ${table} IN SHARE ROW EXCLUSIVE MODE`
+								),
+								sql`DELETE FROM ${table} WHERE id = ${ordered(id)}`
+							)
 						)
-					);
+						.pipe(
+							Effect.retry({
+								while: ({ reason }) => reason._tag === 'LockTimeoutError',
+								schedule: Schedule.spaced('1 second')
+							})
+						);
 				}
 			}).pipe(done)
 	};
