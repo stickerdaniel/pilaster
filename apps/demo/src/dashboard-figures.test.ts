@@ -11,6 +11,7 @@ import { Bookings } from './bookings/Bookings.ts';
 import { personWith } from './ChoosePerson.ts';
 import { DemoApi } from './demo.ts';
 import { generateFixtures } from './fixtures.ts';
+import { Checklists } from './checklists/Checklists.ts';
 import { Locations } from './locations/Locations.ts';
 import { CostPerRoom, Held, HeldPerDay, PartPrice, RepairCost } from './overview.ts';
 import { DemoSources } from './pages.ts';
@@ -53,7 +54,7 @@ const showing = (...metrics: readonly Admin.AnyMetric[]) =>
 	pagesOf(
 		class extends Admin.Panel('TestAdmin', {
 			serves: DemoApi,
-			resources: [Bookings, Rooms, Repairs, Parts, Locations],
+			resources: [Bookings, Rooms, Repairs, Parts, Locations, Checklists],
 			dashboards: [class extends Admin.Dashboard('Overview', { metrics }) {}]
 		}) {},
 		{
