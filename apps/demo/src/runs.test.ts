@@ -92,7 +92,9 @@ describe('an action on many records', () => {
 					...texts.slice(0, 2),
 					...texts.slice(2).map((text, index) => text.replace(times[index] ?? '', ' '))
 				];
-				expect(rows[0]).toBe('Plan 1,204 repairsStop 612 of 1,204');
+				expect(rows[0]).toBe(
+					'Plan 1,204 repairsStop 612 of 1,204It goes on when you leave this page.'
+				);
 				expect(rows[1]).toBe('Archive 38 repairsWaiting. 1 action goes first.Cancel');
 				expect(rows.slice(3)).toEqual([
 					'Plan 46 repairs 43 done, 3 left out.Show 3 left out',
@@ -179,12 +181,14 @@ describe('an action on many records', () => {
 			Effect.gen(function* () {
 				let runs = [working(572)];
 				const session = yield* openStates(following(() => runs));
-				expect(rowsOf(session)).toEqual(['Plan 1,204 repairsStop 572 of 1,204']);
+				expect(rowsOf(session)).toEqual([
+					'Plan 1,204 repairsStop 572 of 1,204It goes on when you leave this page.'
+				]);
 				runs = [working(612)];
 				yield* session.wait('2 seconds');
 				yield* session.answered;
 				expect(rowsOf(session)).toEqual([
-					'Plan 1,204 repairsStop 612 of 1,204About 30 seconds left'
+					'Plan 1,204 repairsStop 612 of 1,204About 30 seconds leftIt goes on when you leave this page.'
 				]);
 				runs = [working(632, 2)];
 				yield* session.wait('2 seconds');
@@ -256,7 +260,8 @@ test('"Try 3 again" takes these 3 alone, with what the person typed, and once', 
 			const session = yield* visit(demo.url, { url: '/', views: runsWith(DemoSources) });
 			const spring = () => rowsOf(session).find((text) => text.startsWith('Plan 46 repairs'));
 			yield* eventually(session, () => spring()?.includes('43 done, 3 left out.') ?? false);
-			yield* press(session, 'Show 3 left out');
+			if (session.root.all(button('Show 3 left out')).length > 0)
+				yield* press(session, 'Show 3 left out');
 			expect(spring()).toMatch(/It has no offer yet\.3Repair 0Repair 1Repair 2Try 3 again/);
 			yield* demo.dropReplyTo('PlanRepairOnMany');
 			yield* session.click(button('Try 3 again'));

@@ -36,7 +36,7 @@ export class ReadPulse extends Query.Service<ReadPulse>()('ui/ReadPulse', {
 	error: PanelUnread,
 	staleTime: 0,
 	refetchInterval: (result, { awaited }) => {
-		if (AsyncResult.isFailure(result)) return SOON;
+		if (AsyncResult.isFailure(result)) return awaited.length > 0 ? SOON : LATER;
 		const { runs } = result.value;
 		const isOver = (id: string) => runs.some((run) => run.id === id && run.stands._tag === 'Ended');
 		return awaited.every(isOver) && runs.every(({ id }) => isOver(id)) ? LATER : SOON;
@@ -153,7 +153,9 @@ export const panelQueries = (resources: readonly AnyResource[]) =>
 				});
 			});
 			return Layer.mergeAll(
-				ReadServed.toLayer(() => Effect.succeed({ runs: runs !== undefined })),
+				ReadServed.toLayer(() =>
+					Effect.succeed({ runs: runs !== undefined && pulse !== undefined })
+				),
 				ReadPulse.toLayer(({ desk }) => read(pulse?.({ desk }))),
 				ReadAnswer.toLayer(({ id }) => read(runs?.answer(id))),
 				RefreshRows.toLayer(({ resource: name }) => {
