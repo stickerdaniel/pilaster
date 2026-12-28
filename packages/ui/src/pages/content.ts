@@ -18,6 +18,12 @@ export interface ListOnPage {
 	readonly kept: string;
 }
 
+interface Waiting {
+	readonly resource: string;
+	readonly action: string;
+	readonly row: typeof AnyRow.Type | null;
+}
+
 interface Shown<Msg> {
 	readonly page: RouteValue;
 	readonly person: string;
@@ -26,6 +32,7 @@ interface Shown<Msg> {
 	readonly folded: readonly string[];
 	readonly listed: readonly ListOnPage[];
 	readonly covered: boolean;
+	readonly waiting: readonly Waiting[];
 	readonly endedFor: (resource: string, opener: string) => readonly EndedRun[];
 	readonly availableFor: (resource: string) => object | null;
 	readonly on: {
@@ -54,7 +61,7 @@ export const contentOf =
 		readonly BoardPage: DashboardPage;
 	}) =>
 	<Msg>(h: Html.H<Msg>, shown: Shown<Msg>) => {
-		const { page, person, folded, listed, covered, availableFor, endedFor, on } = shown;
+		const { page, person, folded, listed, covered, waiting, availableFor, endedFor, on } = shown;
 		const spot = spotOf(page);
 		const pages = desks.get(spot?.resource ?? '')?.pages();
 
@@ -136,7 +143,10 @@ export const contentOf =
 				...props,
 				id: spot.id,
 				lists: lists.map(({ name, title }) => ({ id: listId(name), title })),
-				covered
+				covered,
+				waiting: waiting.flatMap(({ resource, action, row }) =>
+					resource === spot.resource && row?.record.id === spot.id ? [action] : []
+				)
 			},
 			onEmit: onEmit(spot.resource),
 			slots: { lists: lists.map((list) => listSection(h, list)) }

@@ -100,6 +100,7 @@ export class Coupons extends Records.Resource('Coupons', {
 | `when`              | the values of a record that offers the action. Other records do not show it                                           |
 | `given`             | the inputs that the record fills, such as its `id`. `Admin.NewId` makes a new one. The form asks for the other inputs |
 | `sets`              | the values that the page shows at once, before the server has answered                                                |
+| `ask`               | `false` [runs the action on the click](#run-it-on-the-click), without a dialog                                        |
 | `text`              | the question in the dialog                                                                                            |
 | `done`              | the last word of the success message, such as `stopped` in "T-1 stopped"                                              |
 | `tells`             | the second line of that message, a function of the reply                                                              |
@@ -185,9 +186,77 @@ export class Sales extends Records.Resource('Sales', {
 
 The rule stands in `decide` too, because the record can change after the menu opened. Here both call `blocksAnnouncing`.
 
+## Run it on the click
+
+`ask: false` leaves the dialog out. A click runs the action, and a message says "Blue mug is on sale":
+
+```ts mugs.ts
+import * as Domain from '@alchemy.run/domain';
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { RecordArchived, RecordMissing, snapshotOf } from 'pilaster/domain';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const Mug = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	price: Schema.NullOr(Admin.Money('EUR')),
+	onSale: Schema.Boolean
+});
+
+class MugOnSale extends Domain.Event('MugOnSale', snapshotOf(Mug)) {}
+class PriceMissing extends Domain.Rejection('PriceMissing') {}
+
+class SellMug extends Domain.Command('SellMug', {
+	middleware: [SignedIn],
+	input: { id: Schema.String },
+	events: [MugOnSale],
+	rejects: [RecordMissing, RecordArchived, PriceMissing]
+}) {}
+
+class MugRecord extends Records.Aggregate('Mug', {
+	schema: Mug,
+	right: SignedIn,
+	commands: [SellMug],
+	decide: { SellMug: ({ price }) => (price === null ? new PriceMissing() : { onSale: true }) }
+}) {}
+
+class Sell extends Admin.Action('Sell', {
+	command: SellMug,
+	right: SignedIn,
+	on: MugRecord.schema,
+	many: true,
+	ask: false,
+	title: 'Put on sale',
+	when: { onSale: [false], archived: [false] },
+	given: { id: 'id' },
+	sets: { onSale: true },
+	done: 'on sale',
+	refusals: { PriceMissing: { text: () => 'It has no price yet.' } }
+}) {}
+
+export class Mugs extends Records.Resource('Mugs', {
+	from: MugRecord,
+	right: SignedIn,
+	title: 'name',
+	filters: ['onSale'],
+	actions: [Sell]
+}) {}
+```
+
+`given` fills each input of such an action. TypeScript refuses `ask: false` beside an input that a person types, `danger`, `text` or `answer`, and the start names it in a declaration without types.
+
+| What happens                      | What the person sees                                                                              |
+| --------------------------------- | ------------------------------------------------------------------------------------------------- |
+| the command is refused            | a dialog with the sentence from `refusals`. The record keeps its value                            |
+| no answer comes                   | a message that offers "Try again". It sends the same command again, and the server counts it once |
+| a selection has up to 100 records | the run starts on the click                                                                       |
+| a selection has more              | a dialog asks once, with the number of records                                                    |
+
 ## Restore an archived record
 
-Archive takes a record out of the list, and nobody can change it. The filter "Archived" shows it with the action Restore. A person with the `right` of the aggregate restores it on its page, in the menu of its row, or for a selection of archived records. It runs at once, without a question. Each value is back, and the history says "Restored" with the name.
+Archive takes a record out of the list, and nobody can change it. The filter "Archived" shows it with the action Restore. A person with the `right` of the aggregate restores it on its page, in the menu of its row, or for a selection of archived records. It [runs on the click](#run-it-on-the-click). Each value is back, and the history says "Restored" with the name.
 
 The rules of today decide, not those of the day when the record was made:
 

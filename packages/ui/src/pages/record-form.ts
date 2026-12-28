@@ -1,3 +1,4 @@
+import * as Effect from 'effect/Effect';
 import * as Equal from 'effect/Equal';
 import * as Option from 'effect/Option';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
@@ -5,7 +6,9 @@ import * as Record from 'effect/Record';
 import * as Schema from 'effect/Schema';
 import type * as Scope from 'effect/Scope';
 import * as Struct from 'effect/Struct';
-import { Command, UiSchema, type Component, type View } from 'effect/ui';
+import * as Stream from 'effect/Stream';
+import * as SubscriptionRef from 'effect/SubscriptionRef';
+import { Command, Subscription, UiSchema, type Component, type View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import {
 	Badge,
@@ -13,7 +16,8 @@ import {
 	cn,
 	CopyButton,
 	successToast,
-	ToastProvider
+	ToastProvider,
+	waitingToast
 } from '#repo/components/internal';
 import {
 	currentAfter,
@@ -35,8 +39,9 @@ import {
 } from '#repo/core/internal';
 import { fitted, followersOf, ReadChoices, type Choices } from '#repo/fields/internal';
 import { Run } from '../action/run.ts';
-import { Surface } from '../action/surface.ts';
+import { NO_ANSWER_YET, Surface, UNANSWERED } from '../action/surface.ts';
 import { ArriveAtPlace, FocusFirstInput, FocusInput } from '../focus.ts';
+import { Sessions } from '../session/sessions.ts';
 import { StartAnswer, StartRun } from '../resource/panel-queries.ts';
 import { Attempt } from '../resource/resource-queries.ts';
 import {
@@ -80,6 +85,7 @@ const Names = Schema.Array(Schema.String);
 const FormProps = Schema.Struct({
 	open: Schema.Boolean,
 	turn: Schema.Int,
+	tries: Schema.Int,
 	action: Schema.NullOr(Schema.String),
 	row: Schema.NullOr(AnyRow),
 	many: Schema.NullOr(Many),
@@ -92,6 +98,7 @@ type FormProps = typeof FormProps.Type;
 const FormEvents = UiSchema.TaggedEnum({
 	Saved: { change: Schema.NullOr(SavedChange), stays: Schema.Boolean },
 	Started: { id: Schema.String },
+	Unanswered: {},
 	Closed: {},
 	Released: {},
 	Settled: {}
@@ -135,6 +142,7 @@ const FormModel = Schema.Struct({
 	kept: Schema.Boolean,
 	attempt: Schema.NullOr(Attempt),
 	answer: Schema.NullOr(Answered),
+	late: Schema.Boolean,
 	run: Run
 });
 type FormModel = typeof FormModel.Type;
@@ -235,6 +243,7 @@ export const recordFormOf = (kit: Kit) => {
 		Submitted: { keeps: Schema.Boolean },
 		Answered: { answer: Answer },
 		AnsweredStart: { answer: StartAnswer },
+		WaitedForAnswer: { late: Schema.Boolean },
 		Closed: { leaving: Schema.Boolean },
 		Released: {},
 		Settled: {}
@@ -251,8 +260,6 @@ export const recordFormOf = (kit: Kit) => {
 	const actionIn = ({ seen }: Pick<FormModel, 'seen'>): AnyAction | undefined =>
 		(seen.action === null ? undefined : kit.actionNamed(seen.action)) ?? fallback;
 	const isForm = (action: AnyAction | undefined) => action === kit.create || action === kit.update;
-	const runsAtOnce = (action: AnyAction | undefined) =>
-		action !== undefined && kit.runsAtOnce(action);
 
 	const viewOf = (model: FormModel) => {
 		const action = actionIn(model);
@@ -422,6 +429,7 @@ export const recordFormOf = (kit: Kit) => {
 			kept: false,
 			attempt: null,
 			answer: null,
+			late: false,
 			run: Run.Idle()
 		};
 		return { ...started, writable: writableIn(started) };
@@ -566,8 +574,34 @@ export const recordFormOf = (kit: Kit) => {
 		const gone = now === null && seen.row !== null && action.removes;
 		const [state] = Object.entries(action.sets);
 		const already = state !== undefined && now?.[state[0]] === state[1];
-		const title = `${nameOf(model)} ${already || gone ? 'is already' : 'was not'} ${doneWith(action)}`;
+		const stands = already || gone ? 'is already' : action.ask ? 'was not' : 'is not';
+		const title = `${nameOf(model)} ${stands} ${doneWith(action)}`;
 		return { ...model, run: Run[run]({ title, reason }) };
+	};
+
+	const tell = <R>(
+		step: Component.Step<FormModel, FormMessage, typeof FormEvents.Type, R>,
+		model: FormModel,
+		[title, text]: readonly [string, string],
+		isSending = false
+	) =>
+		step.send(
+			ToastProvider,
+			waitingToast(String(model.seen.turn), title, `${titleOf(model)}. ${text}`, isSending)
+		);
+
+	const toldAtOnce = <R>(
+		$: Step,
+		step: Component.Step<FormModel, FormMessage, typeof FormEvents.Type, R>,
+		answer: (typeof Answer.Type | typeof StartAnswer.Type)['_tag']
+	) => {
+		const { tries, turn } = $.model.seen;
+		if (tries === 0) return step;
+		if (answer === 'Unanswered')
+			return tell(step, $.model, UNANSWERED).emit(FormEvents.Unanswered());
+		if (answer === 'Saved') return step.emit(FormEvents.Settled());
+		const known = step.send(ToastProvider, { _tag: 'RequestedClose', id: String(turn) });
+		return answer === 'Started' ? known.emit(FormEvents.Settled()) : known;
 	};
 
 	const submit = ($: Step, model: FormModel) => {
@@ -594,7 +628,8 @@ export const recordFormOf = (kit: Kit) => {
 			const reasons = misfits.map(({ message }) => message).join(' ');
 			return $.set(refuse({ ...model, submits: false, problems: [] }, reasons, 'Lacking'));
 		}
-		const sending = $.set({ ...model, submits: false, problems, run: Run.Sending() });
+		const sent = $.set({ ...model, submits: false, problems, late: false, run: Run.Sending() });
+		const sending = model.seen.tries > 1 ? tell(sent, model, NO_ANSWER_YET, true) : sent;
 		const { many } = model.seen;
 		if (many)
 			return sending.run(
@@ -683,6 +718,7 @@ export const recordFormOf = (kit: Kit) => {
 				const title = !row && !('id' in typed) && named === id ? nameOf(model) : named;
 				const done =
 					action === kit.create ? 'created' : action === kit.update ? 'saved' : doneWith(action);
+				const says = action.ask ? done : `is ${done}`;
 				const change = id === undefined ? null : { resource: resourceName, id, at, record, labels };
 				const current = newest && change && applySaved(resource, newest, [change]);
 				const shown = action.answer?.(reply as never, key as never);
@@ -722,8 +758,8 @@ export const recordFormOf = (kit: Kit) => {
 					.send(
 						ToastProvider,
 						successToast(
-							`${resourceName} ${id}`,
-							`${title} ${done}`,
+							model.seen.tries > 0 ? String(model.seen.turn) : `${resourceName} ${id}`,
+							`${title} ${says}`,
 							action.tells?.(reply as never)
 						)
 					)
@@ -844,9 +880,7 @@ export const recordFormOf = (kit: Kit) => {
 			ChangedProps: ($) => {
 				const model = follow($.model, $.props);
 				if (!model.open) return model;
-				const isAsked = !$.model.open || $.model.seen.turn !== model.seen.turn;
-				const next = withHelp(model, $.queries.choices);
-				return isAsked && runsAtOnce(actionIn(model)) ? submit($, next) : next;
+				return withHelp(model, $.queries.choices);
 			},
 			LoadedChoices: ($) => {
 				if (!$.model.open || $.model.saved) return $.model;
@@ -866,12 +900,35 @@ export const recordFormOf = (kit: Kit) => {
 				),
 			ToggledAgain: ($, { again }) => $.evolve({ again: () => again }),
 			Submitted: ($, { keeps }) => submit($, { ...$.model, keeps }),
-			Answered: ($, { answer }) => answered($, answer),
-			AnsweredStart: ($, { answer }) => answeredStart($, answer),
+			Answered: ($, { answer }) => toldAtOnce($, answered($, answer), answer._tag),
+			AnsweredStart: ($, { answer }) => toldAtOnce($, answeredStart($, answer), answer._tag),
+			WaitedForAnswer: ($, { late }) => {
+				const step = $.evolve({ late: () => late });
+				return late && $.model.seen.tries > 0 ? tell(step, $.model, NO_ANSWER_YET, true) : step;
+			},
 			Closed: ($, { leaving }) => (leaving ? $.model : $.emit(FormEvents.Closed())),
 			Released: ($) => $.emit(FormEvents.Released()),
 			Settled: ($) => $.evolve({ answer: () => null }).emit(FormEvents.Settled())
 		},
+		subscriptions: ({ model }) => [
+			model.seen.tries > 0 &&
+				Subscription.make('at once', model.seen.tries, () =>
+					Stream.succeed(FormMessage.Submitted({ keeps: false }))
+				),
+			model.run._tag === 'Sending' &&
+				Subscription.make('late', [], () =>
+					Stream.unwrap(Effect.map(Sessions, ({ state }) => SubscriptionRef.changes(state))).pipe(
+						Stream.switchMap(({ ended }) =>
+							Stream.fromEffect(
+								Effect.as(
+									Effect.sleep(ended ? 0 : '2 seconds'),
+									FormMessage.WaitedForAnswer({ late: !ended })
+								)
+							)
+						)
+					)
+				)
+		],
 		view: (h, model) => {
 			const { open, seen, row, newest, now, help, notes, problems, again, answer } = model;
 			const { action, entries, found, access, open: openEntries, changed, lost } = viewOf(model);
@@ -1084,8 +1141,7 @@ export const recordFormOf = (kit: Kit) => {
 			const only = answer?.values.length === 1 ? answer.values[0] : undefined;
 			return Surface(h, {
 				props: {
-					open,
-					asks: !runsAtOnce(action),
+					open: open && (seen.tries === 0 || run._tag === 'Refused' || run._tag === 'Lacking'),
 					shape,
 					docks: seen.docks && languages.length === 0,
 					wide: languages.length > 0,
@@ -1102,6 +1158,7 @@ export const recordFormOf = (kit: Kit) => {
 					dismiss: action?.dismiss ?? 'Cancel',
 					danger: action?.danger ?? false,
 					dirty: isDirty(model),
+					late: model.late,
 					run
 				},
 				onEmit: {

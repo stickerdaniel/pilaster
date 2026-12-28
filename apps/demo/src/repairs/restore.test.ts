@@ -21,6 +21,7 @@ const active = few.repairs.length - gone.length;
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
 const shown = (text: string) => Locator.text(text);
+const message = Locator.attr('data-slot', 'toast');
 const badge = Locator.attr('data-slot', 'badge');
 const item = (name: string) => HtmlLocator.role('menuitem', { name });
 const close = Locator.and(button('Close'), shown('Close'));
@@ -52,7 +53,7 @@ test('Restore on the page of an archived repair runs without a question and give
 			yield* session.expect(surface).toBeAbsent();
 			yield* session.answered;
 			yield* session.expect(surface).toBeAbsent();
-			yield* session.expect(shown(`${target.title} restored`)).toExist();
+			yield* session.expect(shown(`${target.title} is restored`)).toExist();
 			yield* session.expect(badge).toBeAbsent();
 			yield* session.expect(button('Restore')).toBeAbsent();
 			yield* session.expect(button('Edit')).toExist();
@@ -71,7 +72,7 @@ test('the menu of a row restores an archived repair, and its row leaves the arch
 			yield* session.click(button(`Actions for ${target.title}`));
 			expect(itemsIn(session).filter((name) => !name.startsWith('Only '))).toEqual(['Restore']);
 			yield* press(session, item('Restore'));
-			yield* session.expect(shown(`${target.title} restored`)).toExist();
+			yield* session.expect(shown(`${target.title} is restored`)).toExist();
 			yield* session.expect(shown(`${gone.length - 1} repairs`)).toExist();
 			expect(session.rows().filter((row) => row.includes(target.title))).toEqual([]);
 			yield* press(session, button('Clear'));
@@ -130,13 +131,13 @@ test('a repair with an archived part stays archived, and a dialog names the part
 			yield* session
 				.expect(HtmlLocator.role('alert'))
 				.toHaveText(
-					`${target.title} was not restoredParts: ${name} is archived. Restore that one first.`
+					`${target.title} is not restoredParts: ${name} is archived. Restore that one first.`
 				);
 			yield* press(session, close);
 			yield* session.expect(surface).toBeAbsent();
 			yield* client.RestorePart({ id });
 			yield* press(session, button('Restore'));
-			yield* session.expect(shown(`${target.title} restored`)).toExist();
+			yield* session.expect(shown(`${target.title} is restored`)).toExist();
 		})
 	));
 
@@ -167,16 +168,17 @@ test('a restore without an answer says so, and sending it again restores the rep
 			yield* session.wait('1 second');
 			yield* session.expect(surface).toBeAbsent();
 			yield* session.wait('2 seconds');
-			yield* session.expect(Locator.inside(surface, shown('No answer yet'))).toExist();
+			yield* session.expect(surface).toBeAbsent();
+			yield* session.expect(Locator.inside(message, shown('No answer yet'))).toExist();
 			for (let left = 10; left > 0; left -= 1) yield* session.wait('5 seconds');
-			yield* session.expect(Locator.inside(surface, shown('No answer from the server'))).toExist();
+			yield* session.expect(Locator.inside(message, shown('No answer from the server'))).toExist();
 			yield* restore;
 			yield* session.hold(['RestoreRepair']);
-			yield* session.click(button('Send again'));
+			yield* session.click(button('Try again'));
 			yield* session.settled;
-			yield* session.expect(surface).toExist();
+			yield* session.expect(Locator.inside(message, shown('No answer yet'))).toExist();
 			yield* session.answered;
-			yield* session.expect(shown(`${target.title} restored`)).toExist();
+			yield* session.expect(shown(`${target.title} is restored`)).toExist();
 			yield* session.expect(surface).toBeAbsent();
 			const found = yield* client.RepairDetails({ id: target.id });
 			expect(found?.record.revision).toBe(target.revision + 1);

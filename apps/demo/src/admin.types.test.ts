@@ -52,6 +52,8 @@ const ACTION = `export const action = Admin.Action('Confirm', {
 });
 `;
 
+const AT_ONCE = ACTION.replace("	title: 'Confirm',", "	title: 'Confirm',\n	ask: false,");
+
 const SUGGESTING = `export const action = Admin.Action('Create', {
 	command: SubmitBooking,
 	right: MayCreate,
@@ -692,6 +694,27 @@ const CASES: readonly Case[] = [
 	lacking(RESOURCE, ["list: ['code']", "list: ['code', 'room']"]),
 	lacking(RESOURCE, ["detail: ['code']", "detail: ['room']"]),
 	lacking(ACTION, ["bookingId: 'id'", "bookingId: 'room'"]),
+	{
+		name: 'an action without a question that asks for an input',
+		valid: AT_ONCE,
+		change: [", roomId: 'roomId' }", ' }'],
+		line: 'ask: false,',
+		message: "'false' is not assignable to type 'true'"
+	},
+	...[
+		{ asks: 'danger: true,', type: "'true' is not assignable to type 'false'" },
+		{ asks: "text: () => 'Sure?',", type: "'() => string' is not assignable to type 'undefined'" },
+		{
+			asks: 'answer: () => ({ values: {} }),',
+			type: "'() => { values: {}; }' is not assignable to type 'undefined'"
+		}
+	].map(({ asks, type }): Case => ({
+		name: `an action without a question that has ${asks}`,
+		valid: AT_ONCE,
+		change: ['ask: false,', `ask: false, ${asks}`],
+		line: "Admin.Action('Confirm'",
+		message: type
+	})),
 	{
 		name: 'a state the schema lacks',
 		valid: ACTION,

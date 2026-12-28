@@ -1,7 +1,9 @@
+import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import { Country, Money, Url } from '#repo/core';
-import { MayOpenRooms } from '../acting.ts';
+import { RecordArchived, RecordMissing, snapshotOf } from '#repo/source-domain';
+import { ActingPerson, MayChangeRooms, MayOpenRooms } from '../acting.ts';
 import { Records } from '../records.ts';
 
 const NOTHING = Effect.succeed(null);
@@ -17,9 +19,27 @@ const Part = Schema.Struct({
 	internal: Schema.Boolean.annotate({ admin: { help: 'Only the office sees an internal part.' } })
 });
 
+class PartShown extends Domain.Event('PartShown', snapshotOf(Part)) {}
+class PriceMissing extends Domain.Rejection('PriceMissing') {}
+class AlreadyShown extends Domain.Rejection('AlreadyShown') {}
+
+export class ShowPart extends Domain.Command('ShowPart', {
+	middleware: [ActingPerson, MayChangeRooms],
+	input: { id: Schema.String },
+	events: [PartShown],
+	rejects: [RecordMissing, RecordArchived, PriceMissing, AlreadyShown]
+}) {}
+
 export class PartRecord extends Records.Aggregate('Part', {
 	schema: Part,
 	right: MayOpenRooms,
 	access: { price: { hidden: ({ person }) => person.role !== 'office' } },
-	sees: ({ role }) => (role === 'office' ? {} : { internal: false })
+	sees: ({ role }) => (role === 'office' ? {} : { internal: false }),
+	commands: [ShowPart],
+	decide: {
+		ShowPart: ({ internal, price }) => {
+			if (!internal) return new AlreadyShown();
+			return price === null ? new PriceMissing() : { internal: false };
+		}
+	}
 }) {}

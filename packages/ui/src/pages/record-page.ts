@@ -47,6 +47,7 @@ export const RecordProps = Schema.Struct({
 	saved: Schema.Array(SavedChange),
 	lists: Schema.Array(Place),
 	covered: Schema.Boolean,
+	waiting: Schema.Array(Schema.String),
 	landings: Schema.Int,
 	person: Schema.String
 });
@@ -369,8 +370,16 @@ export const recordPageOf = (kit: Kit) => {
 			);
 	};
 
-	const actionsOf = (h: H, row: AnyRow, person: string): Contents[number] => {
+	const actionsOf = (
+		h: H,
+		row: AnyRow,
+		person: string,
+		waiting: readonly string[]
+	): Contents[number] => {
 		const { record, withheld, locked, labels, available } = row;
+		const busy = (action: string) => (waiting.includes(action) ? 'true' : undefined);
+		const stateOf = (action: string, reason: string | undefined) =>
+			reason !== undefined || waiting.includes(action) ? { props: BLOCKED } : {};
 		const click = (action: string) =>
 			RecordMessage.ClickedAction({
 				action,
@@ -402,10 +411,11 @@ export const recordPageOf = (kit: Kit) => {
 							variant: index === 0 && !danger && reason === undefined ? 'default' : 'outline',
 							size: 'default',
 							class: cn('max-md:flex-1', rail),
-							...(reason !== undefined && { props: BLOCKED }),
+							...stateOf(actionName, reason),
 							onPress: click(actionName)
 						})
 							.key(actionName)
+							.attr('aria-busy', busy(actionName))
 							.attr('aria-describedby', describe(actionName, reason))
 							.children(title),
 						reasonOf(actionName, reason, rail)
@@ -424,10 +434,11 @@ export const recordPageOf = (kit: Kit) => {
 									variant,
 									size: 'default',
 									class: RAIL_ITEM,
-									...(reason !== undefined && { props: BLOCKED }),
+									...stateOf(action.actionName, reason),
 									onPress: click(action.actionName)
 								})
 									.key(action.actionName)
+									.attr('aria-busy', busy(action.actionName))
 									.attr('aria-describedby', describe(action.actionName, reason))
 									.children(Icon(h, iconOf(action)), action.title),
 								reasonOf(action.actionName, reason)
@@ -538,7 +549,7 @@ export const recordPageOf = (kit: Kit) => {
 			)
 		],
 		view: (h, model) => {
-			const { id, lists, covered, person } = h.props;
+			const { id, lists, covered, waiting, person } = h.props;
 			const result = h.queries.found;
 			const refusal = refusalIn(result);
 			if (refusal === 'Denied' || !kit.mayOpen(person, 'record'))
@@ -612,7 +623,7 @@ export const recordPageOf = (kit: Kit) => {
 							)
 							.attr('inert', covered ? '' : undefined)
 							.children(
-								!removed && actionsOf(h, current, person),
+								!removed && actionsOf(h, current, person, waiting),
 								historyOf(h, current, person, now, model)
 							),
 						hasLists &&

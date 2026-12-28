@@ -1,9 +1,10 @@
 import * as Effect from 'effect/Effect';
+import * as Equal from 'effect/Equal';
 import * as Option from 'effect/Option';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
-import { Command, Head, Router, Subscription, UiSchema } from 'effect/ui';
+import { Command, Head, Router, Subscription, UiSchema, type Component } from 'effect/ui';
 import { Html, HtmlHead } from 'effect/ui/html';
 import { Toaster, ToastProvider } from '#repo/components/internal';
 import { linksOf, type AnyAction } from '#repo/core/internal';
@@ -26,7 +27,6 @@ import { KeepFolded } from './record-lists.ts';
 import { routeTo, RouteValue, SIGN_OUT, spotOf, type AnyRoutes } from './routes.ts';
 import { applySaved, SavedChange } from './saved.ts';
 import { EndedRun, Many } from './selection.ts';
-import { surfaces } from './surfaces.ts';
 
 export interface Account {
 	readonly name: string;
@@ -34,20 +34,22 @@ export interface Account {
 	readonly links?: ReadonlyArray<{ readonly title: string; readonly href: string }>;
 }
 
-const Asked = Schema.Struct({
-	resource: Schema.String,
-	action: Schema.String,
-	row: Schema.NullOr(AnyRow),
-	many: Schema.NullOr(Many),
-	turn: Schema.Int,
-	open: Schema.Boolean
-});
-
 const OnPage = {
 	resource: Schema.String,
 	opener: Schema.String,
 	page: Schema.String
 };
+const Asked = Schema.Struct({
+	...OnPage,
+	turn: Schema.Int,
+	tries: Schema.Int,
+	sends: Schema.Boolean,
+	open: Schema.Boolean,
+	action: Schema.String,
+	row: Schema.NullOr(AnyRow),
+	many: Schema.NullOr(Many)
+});
+type Asked = typeof Asked.Type;
 const GoingRun = Schema.Struct({
 	...OnPage,
 	id: Schema.String,
@@ -63,7 +65,7 @@ const RecordRead = Schema.Struct({
 	result: FoundResult
 });
 
-const closed = (asked: typeof Asked.Type | null) => asked && { ...asked, open: false };
+const EDITING = 0;
 
 export const appOf = (
 	{
@@ -114,7 +116,8 @@ export const appOf = (
 			held: Schema.Boolean,
 			closing: Schema.Boolean
 		}),
-		asked: Schema.NullOr(Asked),
+		asked: Schema.Array(Asked),
+		turns: Schema.Int,
 		saved: Schema.Array(SavedChange),
 		going: Schema.Array(GoingRun),
 		ended: Schema.Array(Ended),
@@ -141,15 +144,58 @@ export const appOf = (
 		ToggledList: { list: Schema.String },
 		AllowedForm: {},
 		RefusedForm: {},
-		SavedAction: { change: Schema.NullOr(SavedChange), stays: Schema.Boolean },
-		SavedForm: { change: Schema.NullOr(SavedChange), stays: Schema.Boolean },
-		StartedRun: { id: Schema.String },
-		ReadAnswers: {},
-		ClosedAction: {},
-		ClosedForm: {},
+		Saved: { turn: Schema.Int, change: Schema.NullOr(SavedChange), stays: Schema.Boolean },
+		Started: { turn: Schema.Int, id: Schema.String },
+		Unanswered: { turn: Schema.Int },
+		Closed: { turn: Schema.Int },
+		Settled: { turn: Schema.Int },
+		PressedAgain: { turn: Schema.Number },
+		ClosedMessage: { turn: Schema.Number },
 		ReleasedForm: {},
-		Settled: {}
+		ReadAnswers: {}
 	});
+
+	type AppMessage = typeof AppMessage.Type;
+
+	const withAsked = (model: AppModel, turn: number, change: Partial<Asked>): AppModel => ({
+		...model,
+		asked: model.asked.map((each) => (each.turn === turn ? { ...each, ...change } : each))
+	});
+
+	const shut = (model: AppModel, turn: number): AppModel =>
+		turn === EDITING
+			? { ...model, form: { ...model.form, closing: true } }
+			: withAsked(model, turn, { open: false });
+
+	const again = (model: AppModel, asked: Asked | undefined) =>
+		!asked || asked.sends
+			? model
+			: withAsked(model, asked.turn, { tries: asked.tries + 1, sends: true });
+
+	const land = (
+		$: Component.Update<AppModel, AppMessage, never, typeof SignedInApp.props.Type>,
+		model: AppModel,
+		opener: string
+	) => {
+		const { place, page, lists, listAt, saved, landings } = model;
+		const shown = recordIn(page);
+		const gone =
+			shown &&
+			samePage(place.route, page) &&
+			(isGone(model, page) ||
+				saved.some(
+					({ resource, id, record }) =>
+						record === null && resource === shown.resource && id === shown.id
+				));
+		if (!gone)
+			return $.set({
+				...model,
+				landings: { ...landings, [opener]: (landings[opener] ?? 0) + 1 }
+			});
+		return listAt !== null && place.index === listAt + 1
+			? $.set(model).run(Router.Back.make({}).pipe(Command.asNoop))
+			: $.set(model).run(replaceWith(listBefore(shown.resource, lists)));
+	};
 
 	const isAt = ({ resource, id }: typeof RecordRead.Type, route: RouteValue) => {
 		const spot = recordIn(route);
@@ -210,7 +256,9 @@ export const appOf = (
 						closing: false
 					}
 				: { ...model.form, closing: false },
-			asked: stays && !isForm ? model.asked : closed(model.asked)
+			asked: model.asked.map((each) =>
+				each.tries > 0 || (stays && !isForm) ? each : { ...each, open: false }
+			)
 		};
 		return withReads(arrived, place.route, person);
 	};
@@ -320,7 +368,7 @@ export const appOf = (
 		if (!pages) return [];
 		return id === undefined
 			? [Router.page(pages.ListAhead, { ...blank, route, available: null, ended: [] })]
-			: [Router.page(pages.RecordPage, { ...blank, id, lists: [], covered: false })];
+			: [Router.page(pages.RecordPage, { ...blank, id, lists: [], covered: false, waiting: [] })];
 	};
 
 	return Html.component({
@@ -356,7 +404,8 @@ export const appOf = (
 				available: [],
 				slow: false,
 				form: { turn: 1, jumps: 0, held: false, closing: false },
-				asked: null,
+				asked: [],
+				turns: 0,
 				saved: [],
 				going: [],
 				ended: [],
@@ -406,18 +455,44 @@ export const appOf = (
 				return $.set({ ...$.model, available: [...others, read] });
 			},
 			WaitedForNext: ($) => $.set({ ...$.model, slow: true }),
-			AskedForAction: ($, { resource, action, row, many, opener }) =>
+			AskedForAction: ($, { resource, action, row, many, opener }) => {
+				const { model } = $;
+				const kit = desks.get(resource)?.pages().kit;
+				const declared = kit?.actionNamed(action);
+				const isAtOnce = declared !== undefined && kit?.runsAtOnce(declared, many) === true;
+				const same = model.asked.find(
+					(each) =>
+						each.open &&
+						each.resource === resource &&
+						each.action === action &&
+						each.row?.record.id === row?.record.id &&
+						Equal.equals(each.many, many)
+				);
+				if (same) return again(model, same);
+				const turn = model.turns + 1;
+				const asked = {
+					resource,
+					action,
+					row,
+					many,
+					opener,
+					turn,
+					page: routes.printPath(model.page),
+					tries: isAtOnce ? 1 : 0,
+					sends: true,
+					open: true
+				};
+				return $.set({ ...model, turns: turn, asked: [...model.asked, asked] });
+			},
+			PressedAgain: ($, { turn }) =>
+				again(
+					$.model,
+					$.model.asked.find((each) => each.turn === turn)
+				),
+			ClosedMessage: ($, { turn }) =>
 				$.set({
 					...$.model,
-					opener,
-					asked: {
-						resource,
-						action,
-						row,
-						many,
-						turn: ($.model.asked?.turn ?? 0) + 1,
-						open: true
-					}
+					asked: $.model.asked.filter((each) => each.sends || each.turn !== turn)
 				}),
 			OpenedForm: ($, { route, opener }) =>
 				$.set({ ...$.model, opener }).run(Router.push(routes, route).pipe(Command.asNoop)),
@@ -432,26 +507,20 @@ export const appOf = (
 			},
 			AllowedForm: ($) => $.set({ ...$.model, form: { ...$.model.form, held: true } }),
 			RefusedForm: ($) => $.run(replaceWith($.model.page)),
-			SavedAction: ($, { change, stays }) =>
-				$.set({
-					...$.model,
-					saved: [...$.model.saved, ...(change ? [change] : [])],
-					asked: stays ? $.model.asked : closed($.model.asked)
-				}),
-			SavedForm: ($, { change, stays }) =>
-				$.set({
-					...$.model,
-					saved: [...$.model.saved, ...(change ? [change] : [])],
-					form: { ...$.model.form, closing: !stays }
-				}),
-			StartedRun: ($, { id }) => {
-				const { asked, opener, page, going } = $.model;
-				if (!asked?.many) return $.model;
-				const { resource, many } = asked;
-				const ids = 'ids' in many.chosen ? many.chosen.ids : null;
-				const run = { id, resource, opener, page: routes.printPath(page), ids };
-				return $.set({ ...$.model, going: [...going, run], asked: closed(asked) });
+			Saved: ($, { turn, change, stays }) => {
+				const model = { ...$.model, saved: [...$.model.saved, ...(change ? [change] : [])] };
+				return stays ? model : shut(model, turn);
 			},
+			Started: ($, { turn, id }) => {
+				const going = $.model.asked.flatMap(({ turn: each, resource, opener, page, many }) =>
+					each === turn && many
+						? [{ id, resource, opener, page, ids: 'ids' in many.chosen ? many.chosen.ids : null }]
+						: []
+				);
+				return shut({ ...$.model, going: [...$.model.going, ...going] }, turn);
+			},
+			Unanswered: ($, { turn }) => withAsked($.model, turn, { sends: false }),
+			Closed: ($, { turn }) => shut($.model, turn),
 			ReadAnswers: ($) => {
 				const over = $.model.going.flatMap((run) => {
 					const answer = Option.getOrUndefined(
@@ -478,8 +547,6 @@ export const appOf = (
 					)
 				);
 			},
-			ClosedAction: ($) => $.set({ ...$.model, asked: closed($.model.asked) }),
-			ClosedForm: ($) => $.set({ ...$.model, form: { ...$.model.form, closing: true } }),
 			ReleasedForm: ($) => {
 				const { form, pageIsBefore, page, lists } = $.model;
 				if (!form.closing) return $.model;
@@ -489,25 +556,12 @@ export const appOf = (
 					? $.run(Router.Back.make({}).pipe(Command.asNoop))
 					: $.run(replaceWith(page));
 			},
-			Settled: ($) => {
-				const { place, page, lists, listAt, saved, landings, opener } = $.model;
-				const shown = recordIn(page);
-				const gone =
-					shown &&
-					samePage(place.route, page) &&
-					(isGone($.model, page) ||
-						saved.some(
-							({ resource, id, record }) =>
-								record === null && resource === shown.resource && id === shown.id
-						));
-				if (!gone)
-					return $.set({
-						...$.model,
-						landings: { ...landings, [opener]: (landings[opener] ?? 0) + 1 }
-					});
-				return listAt !== null && place.index === listAt + 1
-					? $.run(Router.Back.make({}).pipe(Command.asNoop))
-					: $.run(replaceWith(listBefore(shown.resource, lists)));
+			Settled: ($, { turn }) => {
+				const settled = $.model.asked.find((each) => each.turn === turn);
+				const model = { ...$.model, asked: $.model.asked.filter((each) => each !== settled) };
+				return settled && settled.page !== routes.printPath(model.page)
+					? $.set(model)
+					: land($, model, settled?.opener ?? model.opener);
 			}
 		},
 		subscriptions: ({ model, props: { person } }) => {
@@ -561,7 +615,7 @@ export const appOf = (
 		},
 		view: (h, model) => {
 			const { person, sidebar } = h.props;
-			const { place, page, next, slow, lists, behind, form, asked, landings, leaving } = model;
+			const { place, page, next, slow, lists, behind, form, landings, leaving } = model;
 			const spot = spotOf(page);
 			const pages = pagesAt(page);
 			const editing = showsForm(model);
@@ -576,14 +630,15 @@ export const appOf = (
 			const isNew = spotOf(place.route)?.screen === 'new';
 			const formAction = isNew ? formKit?.create : formKit?.update;
 			const formPage = editing ? paged(formKit, formAction) : undefined;
-			const askedKit = asked?.open ? kitOf(asked.resource) : undefined;
+			const asked = model.asked.findLast(({ open }) => open);
+			const askedKit = kitOf(asked?.resource);
 			const actionPage = paged(askedKit, askedKit?.actionNamed(asked?.action ?? ''));
 			const { name, detail, links = [] } = account(person);
 			const listed = listsOn(page, person);
 			const isDocked = (resource: string) => docks && resource === spot.resource;
 
-			const isAsked = asked?.open && isDocked(asked.resource);
-			const askedHere = isAsked ? pages?.kit.actionNamed(asked.action) : undefined;
+			const askedHere =
+				asked && isDocked(asked.resource) ? pages?.kit.actionNamed(asked.action) : undefined;
 			const isEdited = editing && isDocked(resourceIn(place.route) ?? '');
 
 			const target = (next ?? place).route;
@@ -606,34 +661,83 @@ export const appOf = (
 			};
 			const read = new Set([resourceIn(target), resourceIn(page), ...alone]);
 
-			const surfacesOf = (resource: string, { pages }: Desk) => {
+			const surfaceOf = (
+				key: string,
+				resource: string,
+				turn: number,
+				props: Omit<Component.Props<ReturnType<Desk['pages']>['Form']>, 'docks' | 'person'>
+			) =>
+				desks
+					.get(resource)
+					?.pages()
+					.Form(h, {
+						key,
+						props: { ...props, docks: isDocked(resource), person },
+						onEmit: {
+							Saved: (saved) => AppMessage.Saved({ ...saved, turn }),
+							Started: ({ id }) => AppMessage.Started({ turn, id }),
+							Unanswered: () => AppMessage.Unanswered({ turn }),
+							Closed: () => AppMessage.Closed({ turn }),
+							Released: () => (turn === EDITING ? AppMessage.ReleasedForm() : undefined),
+							Settled: () => AppMessage.Settled({ turn })
+						}
+					});
+			const live = found && {
+				record: found.record,
+				withheld: found.withheld,
+				locked: found.locked,
+				labels: found.labels,
+				available: found.available
+			};
+			const editOf = (resource: string) => {
 				const isHere = resourceIn(place.route) === resource;
 				const parent = isHere ? navigation.parentOf(place.route, person) : undefined;
-				return surfaces(h, pages(), {
-					person,
-					docks: isDocked(resource),
-					found: isHere ? found : null,
-					asked: asked?.resource === resource ? asked : null,
-					form: {
-						open: isHere && editing,
-						turn: form.turn,
-						jumps: form.jumps,
-						action: (isHere && formAction?.actionName) || null,
-						given: parent
-							? { [parent.through]: { id: parent.id, label: pageTitle(model, person) } }
-							: {}
-					},
-					on: AppMessage
+				return surfaceOf(`form ${resource} ${form.jumps}`, resource, EDITING, {
+					open: isHere && editing,
+					turn: form.turn,
+					tries: 0,
+					action: (isHere && formAction?.actionName) || null,
+					row: isHere ? live : null,
+					many: null,
+					given: parent
+						? { [parent.through]: { id: parent.id, label: pageTitle(model, person) } }
+						: {}
+				});
+			};
+			const askedOf = ({ resource, open, turn, tries, action, row, many }: Asked) => {
+				const isLive = resource === resourceIn(place.route) && live?.record.id === row?.record.id;
+				return surfaceOf(`${resource} ${turn}`, resource, turn, {
+					open,
+					turn,
+					tries,
+					action,
+					many,
+					row: isLive ? live : row,
+					given: {}
 				});
 			};
 
+			const readyOf = (resource: string) =>
+				surfaceOf(`${resource} ${model.turns + 1}`, resource, model.turns + 1, {
+					open: false,
+					turn: 0,
+					tries: 0,
+					action: null,
+					row: null,
+					many: null,
+					given: {}
+				});
+
 			const listHref = (resource: string) => routes.print(listBefore(resource, lists));
-			const surfaced = new Set([
-				resourceIn(place.route),
-				resourceIn(page),
-				behind,
-				...listed.map(({ resource }) => resource.resourceName)
-			]);
+			const surfaced = [
+				...new Set([
+					resourceIn(place.route),
+					resourceIn(page),
+					behind,
+					...listed.map(({ resource }) => resource.resourceName)
+				])
+			].flatMap((resource) => resource ?? []);
+
 			const shell = () =>
 				Shell(h, {
 					props: {
@@ -675,6 +779,7 @@ export const appOf = (
 								landings,
 								folded: model.folded,
 								listed,
+								waiting: model.asked.filter(({ open, tries, sends }) => open && tries > 0 && sends),
 								covered:
 									isEdited ||
 									(askedHere !== undefined && pages?.kit.shapeOf(askedHere) !== 'dialog'),
@@ -689,19 +794,18 @@ export const appOf = (
 								on: AppMessage
 							})
 						],
-						panel: [...desks].flatMap(([resource, desk]) =>
-							surfaced.has(resource) ? surfacesOf(resource, desk) : []
-						)
+						panel: [...surfaced.map(editOf), ...surfaced.map(readyOf), ...model.asked.map(askedOf)]
 					}
 				});
 			return ToastProvider(h, {
+				onEmit: { Dismissed: ({ id }) => AppMessage.ClosedMessage({ turn: Number(id) }) },
 				view: (toaster) =>
 					h.div.class('contents').children(
 						h.div.class('sr-only').attrs({ 'aria-live': 'polite', lang }).children(here),
 						shell(),
 						[...desks].map(([resource, desk]) => read.has(resource) && currentOf(resource, desk)),
 						Previews(h, { props: { person, saved: model.saved } }),
-						Toaster(h, toaster)
+						Toaster(h, toaster, (id) => AppMessage.PressedAgain({ turn: Number(id) }))
 					)
 			});
 		}
