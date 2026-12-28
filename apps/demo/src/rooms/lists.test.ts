@@ -105,7 +105,7 @@ test('a list of a room searches, sorts, filters and pages like the list page, wi
 			const { url } = yield* startDemo(set);
 			const page = yield* visit(url);
 			yield* page.answered;
-			const session = yield* openRoom(url);
+			const session = yield* openRoom(url, { measured: true });
 			const columns = page.root.all(HtmlLocator.role('columnheader')).map(Locator.textOf);
 			expect(columns).toContain('Room');
 			expect(headersIn(session, 'Bookings')).toEqual(columns.filter((title) => title !== 'Room'));
@@ -133,11 +133,11 @@ test('a list of a room searches, sorts, filters and pages like the list page, wi
 			yield* press(session, within('Bookings', button('Start')));
 			expect(idsIn(session, 'Bookings')).toEqual(idsOf(own.toReversed().slice(0, 5)));
 
-			yield* choose(session, within('Bookings', picker('Status')), 'Requested');
+			yield* choose(session, within('Bookings', button('All statuses')), 'Requested');
 			const requested = own.filter(({ status }) => status === 'requested').toReversed();
 			expect(idsIn(session, 'Bookings')).toEqual(idsOf(requested.slice(0, 5)));
 			yield* session.expect(within('Bookings', shown(`${requested.length}`))).toExist();
-			yield* press(session, within('Bookings', button('Clear')));
+			yield* press(session, within('Bookings', button('Clear all')));
 
 			const person = set.persons.find(({ id }) => id === first.personId);
 			yield* session.type(within('Bookings', input('Search bookings')), person?.name ?? '');
@@ -169,10 +169,10 @@ test('the address keeps each list apart, and reload, Back and a second window sh
 	run(
 		Effect.gen(function* () {
 			const { url } = yield* startDemo(ofTwoRooms);
-			const session = yield* openRoom(url);
+			const session = yield* openRoom(url, { measured: true });
 			const before = rowsIn(session, 'Repairs');
 			expect(before.length).toBeGreaterThan(1);
-			yield* choose(session, within('Bookings', picker('Status')), 'Confirmed');
+			yield* choose(session, within('Bookings', button('All statuses')), 'Confirmed');
 			yield* press(session, within('Bookings', button('Go to next page')));
 			const second = idsIn(session, 'Bookings');
 			const confirmed = own.filter(({ status }) => status === 'confirmed');

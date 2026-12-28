@@ -474,6 +474,48 @@ test.each<[string, () => unknown, string]>([
 		'The field start has values to filter by and is no filter, so add it to filters'
 	],
 	[
+		'a group with a field that is no filter',
+		() =>
+			Admin.Resource('Rooms', {
+				...rooms,
+				filters: [],
+				filterGroups: { Access: ['icom' as never] }
+			}),
+		'The field icom of Rooms is in a group and is no filter, so add it to filters'
+	],
+	[
+		'a group with a filter that is no yes or no',
+		() =>
+			Admin.Resource('Rooms', { ...rooms, filters: ['type'], filterGroups: { Access: ['type'] } }),
+		'The filter type of Rooms is no yes or no, so it cannot be in a group'
+	],
+	[
+		'a filter in two groups',
+		() =>
+			Admin.Resource('Rooms', {
+				...rooms,
+				filters: ['icom'],
+				filterGroups: { Access: ['icom'], Doors: ['icom'] }
+			}),
+		'The filter icom of Rooms is in a group twice'
+	],
+	[
+		'a group with the name of a field',
+		() =>
+			Admin.Resource('Rooms', { ...rooms, filters: ['icom'], filterGroups: { type: ['icom'] } }),
+		'A group of filters of Rooms is named type, as one of its fields'
+	],
+	[
+		'a filter by a relation without the query that reads its choices',
+		() =>
+			Admin.Resource('Bookings', {
+				...bookings,
+				reads: Struct.omit(bookings.reads, ['choices']),
+				filters: ['roomId']
+			}),
+		'The filter roomId of Bookings is chosen from other records, so the reads of Bookings need the query choices'
+	],
+	[
 		'a suggestion for an input that a person chooses from other records',
 		() =>
 			Admin.Resource('Bookings', {

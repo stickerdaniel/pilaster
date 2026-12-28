@@ -7,22 +7,6 @@ import type { FieldType } from './type.ts';
 const itemsOf = (field: Field) =>
 	field.choices.map((value) => ({ value, label: labelOf(field, value) }));
 
-export const filterWith =
-	(any: (field: Field) => string): NonNullable<FieldType<string>['filter']> =>
-	(h, filtered) => {
-		const { field } = filtered;
-		return FilterSelect(h, filtered, {
-			any: any(field),
-			items: itemsOf(field),
-			nameOf: (values) =>
-				values
-					.map((value) =>
-						value === null ? `No ${field.title.toLowerCase()}` : labelOf(field, value)
-					)
-					.join(', ')
-		});
-	};
-
 export const choice: FieldType<string> = {
 	size: 'short',
 	skeleton: TextSkeleton,
@@ -30,7 +14,11 @@ export const choice: FieldType<string> = {
 	display: (h, { field, value }) => h.span.children(labelOf(field, value)),
 	text: ({ field, value }) => labelOf(field, value),
 	input: (h, entered) => SelectInput(h, entered, itemsOf(entered.field)),
-	filter: filterWith(({ title }) => `All ${pluralOf(title.toLowerCase())}`),
+	filter: (h, filtered) =>
+		FilterSelect(h, filtered, {
+			any: `All ${pluralOf(filtered.field.title.toLowerCase())}`,
+			items: itemsOf(filtered.field)
+		}),
 	draft: (value) => value,
 	parse: (draft) => draft || undefined
 };

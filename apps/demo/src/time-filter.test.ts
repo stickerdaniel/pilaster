@@ -1,10 +1,9 @@
 import * as Effect from 'effect/Effect';
-import { HtmlLocator } from 'effect/ui/html/testing';
 import { expect, test } from 'vitest';
+import { button } from './testing/app.ts';
 import { openForms } from './testing/forms.ts';
 
 const DAY = 86_400_000;
-const due = HtmlLocator.role('combobox', { name: 'Due back' });
 
 test('a list filters by a time of its schema, and the address keeps the choice', () =>
 	Effect.gen(function* () {
@@ -24,19 +23,19 @@ test('a list filters by a time of its schema, and the address keeps the choice',
 		const list = yield* visit('/loans');
 		const museums = () => list.rows().map((row) => /^[A-Z][a-z]+/.exec(row)?.[0]);
 		expect(museums()).toHaveLength(4);
+		yield* list.press('Due back: any');
 		for (const [option, shown] of [
 			['Upcoming', ['North']],
 			['Past', ['East', 'South']],
-			['Last 7 days', ['South']],
-			['Due back: any', ['East', 'North', 'South', 'West']]
+			['Last 7 days', ['South']]
 		] as const) {
-			yield* list.click(due);
-			yield* list.click(HtmlLocator.role('option', { name: option }));
-			yield* list.expect(due).toHaveText(option);
-			yield* list.answered;
+			yield* list.press(option);
+			yield* list.expect(button(`Due back: ${option}`)).toExist();
 			expect(museums()).toEqual(shown);
 		}
+		yield* list.press('Last 7 days');
+		expect(museums()).toHaveLength(4);
 		const link = yield* visit('/loans?due=last+30+days');
-		yield* link.expect(due).toHaveText('Last 30 days');
+		yield* link.expect(button('Due back: Last 30 days')).toExist();
 		expect(link.rows()).toHaveLength(2);
 	}).pipe(Effect.scoped, Effect.runPromise));

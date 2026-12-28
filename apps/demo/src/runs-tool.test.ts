@@ -5,7 +5,7 @@ import type * as Scope from 'effect/Scope';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { describe, expect, test } from 'vitest';
-import { PanelSource, type OwnRun } from '#repo/core/internal';
+import { PanelSource, type OwnRun, type RunSource } from '#repo/core/internal';
 import { generateFixtures } from './fixtures.ts';
 import { DemoSources, pagesFrom } from './pages.ts';
 import { button, visit } from './testing/app.ts';
@@ -97,19 +97,26 @@ const working = (done: number): OwnRun => ({
 
 const following = Effect.fn(function* (
 	pulse: () => readonly OwnRun[],
-	options: Parameters<typeof visit>[1] = {}
+	{
+		path = '/repairs',
+		start = () => Effect.void,
+		...options
+	}: Parameters<typeof visit>[1] & {
+		readonly path?: string;
+		readonly start?: RunSource['start'];
+	} = {}
 ) {
 	const { url } = yield* startDemo(with46(3));
 	const panelSource = Layer.succeed(PanelSource, {
 		pulse: () => Effect.sync(() => ({ runs: pulse(), desk: null })),
 		runs: {
-			start: () => Effect.void,
+			start,
 			cancel: () => Effect.void,
 			answer: () => Effect.fail({ _tag: 'Unknown' })
 		}
 	});
 	const views = pagesFrom(Layer.merge(DemoSources, panelSource) as typeof DemoSources);
-	return yield* openAt(url, '/repairs', { ...options, views });
+	return yield* openAt(url, path, { ...options, views });
 });
 
 describe('the button of the own actions', () => {
@@ -202,12 +209,20 @@ describe('an action on repairs of the list', () => {
 	test('one that ends while the person is elsewhere waits as a number in the button', () =>
 		run(
 			Effect.gen(function* () {
-				const demo = yield* startDemo(with46(1));
-				const session = yield* openAt(demo.url, '/repairs?sort=title.asc');
+				let runs: readonly OwnRun[] = [];
+				const session = yield* following(() => runs, {
+					path: '/repairs?sort=title.asc',
+					start: (_, { id }) => Effect.sync(() => void (runs = [{ ...working(1), id }]))
+				});
 				yield* planOnMany(session, ['Repair 00', 'Repair 05']);
 				yield* session.follow('/rooms');
-				yield* eventually(session, () => label(session) === 'Your actions, 1 left out');
+				expect(label(session)).toBe('Your actions, 1 of 1,204 done');
+				runs = runs.map(({ id }) => ({ ...stateOf('partly'), id }));
+				yield* eventually(session, () => label(session) === 'Your actions, 3 left out');
 				yield* session.expect(panel).toBeAbsent();
+				yield* session.follow('/bookings');
+				yield* session.answered;
+				expect(label(session)).toBe('Your actions, 3 left out');
 			})
 		));
 

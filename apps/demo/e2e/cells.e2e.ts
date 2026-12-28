@@ -416,7 +416,9 @@ test('a choice, a yes or no and a relation are picked in the cell and saved at o
 	await page.keyboard.press('Space');
 	await page.keyboard.press('Enter');
 	await expect.poll(async () => (await storedOf(demo, id))?.internal).toBe(!before?.internal);
+	await expect(cell(page, 1, 'internal').getByRole('checkbox')).toBeFocused();
 	await page.keyboard.press('Escape');
+	await expect(cell(page, 1, 'internal')).toBeFocused();
 	await cell(page, 0, 'roomId').focus();
 	await page.keyboard.press('Enter');
 	await expect(page.getByLabel('Search room')).toBeFocused();

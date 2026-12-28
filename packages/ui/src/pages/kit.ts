@@ -26,6 +26,7 @@ import {
 	mayShow,
 	mayUse,
 	partsIn,
+	referencesIn,
 	seenBy,
 	staysClosed,
 	shapeFor,
@@ -313,7 +314,8 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 	const archive = actions.find(({ archives }) => archives);
 	const records = queriesOf<AnyResource>(whole);
 	const queries = opens === undefined ? records : queriesOf<AnyResource>(resource);
-	const references = filterableIn(resource).filter((id) => !resource.filters.includes(id));
+	const filterable = filterableIn(resource);
+	const references = referencesIn(schema).filter((id) => filterable.includes(id));
 	const inputs = memoize((action: AnyAction): Readonly<Record<string, AnyBoundField>> => {
 		const inputs: readonly AnyBoundField[] = Object.values(bound.inputs(acts, action));
 		return Object.fromEntries(eachText(inputs).map((field) => [field.id, field]));

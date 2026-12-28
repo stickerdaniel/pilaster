@@ -1,4 +1,5 @@
 export { ClippedText } from './clipped-text.ts';
+export { FilterButton, FilterChip } from './filter-chip.ts';
 export { Alert, AlertDescription, AlertTitle } from './shadcn/alert.ts';
 export { Button, buttonClass } from './shadcn/button.ts';
 export { Checkbox } from './shadcn/checkbox.ts';
@@ -36,6 +37,7 @@ export {
 	ImagePlusIcon,
 	ItalicIcon,
 	LinkIcon,
+	ListFilterIcon,
 	ListIcon,
 	ListOrderedIcon,
 	LogOutIcon,
@@ -53,6 +55,7 @@ export {
 	type IconData
 } from './shadcn/icon.ts';
 export { Input } from './shadcn/input.ts';
+export { Kbd } from './shadcn/kbd.ts';
 export { Popover, PopoverContent } from './shadcn/popover.ts';
 export { Progress } from './shadcn/progress.ts';
 export {
