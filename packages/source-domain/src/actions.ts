@@ -85,7 +85,6 @@ const changedText = (
 
 const refusalsFor = ({ one }: Admin.Noun, fields: Schema.Struct.Fields): Refusals => ({
 	RecordExists: {
-		exists: true,
 		text: () => `Another ${one} has this ID already. Close this form and create the ${one} again.`
 	},
 	RecordIdRefused: {

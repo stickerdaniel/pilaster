@@ -1,7 +1,6 @@
 import * as Schema from 'effect/Schema';
 import type { AnyResource } from '#repo/core/internal';
-import type { Values } from '../pages/kit.ts';
-import type { Asks, Attempt } from '../resource/resource-queries.ts';
+import type { Asks } from '../resource/resource-queries.ts';
 
 export type AsksSource = Asks<AnyResource, 'Holds'>;
 
@@ -30,15 +29,9 @@ export type Uploads = Readonly<Record<string, Upload>>;
 
 export interface FormUploads {
 	readonly uploads: Uploads;
-	readonly made: { readonly id: string; readonly sent: Values | null } | null;
-	readonly creating: {
-		readonly action: string;
-		readonly typed: Values;
-		readonly attempt: Attempt | null;
-		readonly form: string;
-	} | null;
+	readonly newId: string | undefined;
 }
-export const NO_UPLOADS: FormUploads = { uploads: {}, made: null, creating: null };
+export const NO_UPLOADS: FormUploads = { uploads: {}, newId: undefined };
 
 const asGiven = <A>() =>
 	Schema.declare((value: unknown): value is A => value === undefined || typeof value === 'object');

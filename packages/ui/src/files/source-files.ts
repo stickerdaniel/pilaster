@@ -20,5 +20,5 @@ export const filesOf = ({ whole }: Pick<Kit, 'whole'>) => {
 				? whileSignedIn(untilAnswered(Effect.flatMap(files, call)))
 				: Effect.die(new Error(`The source of ${whole.resourceName} has no files`))
 		);
-	return { Holds: Effect.flatten(Holds), ask };
+	return ask;
 };

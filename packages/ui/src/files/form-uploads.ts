@@ -1,11 +1,9 @@
 import * as SecureRandom from 'effect/crypto/SecureRandom';
 import * as Effect from 'effect/Effect';
-import * as Option from 'effect/Option';
 import * as Stream from 'effect/Stream';
 import type { Html } from 'effect/ui/html';
 import { fileFieldFor, fileIn, type StoredFile } from '#repo/core/internal';
 import type { AnyBoundField } from '#repo/fields/internal';
-import { untilAnswered } from '../action/run.ts';
 import type { Drafts, Entry, Problem } from '../pages/entries.ts';
 import type { AnyRow, Kit } from '../pages/kit.ts';
 import { draftOfRows, keyOfPart, rowsIn } from '../pages/part-drafts.ts';
@@ -130,7 +128,7 @@ export const started = (
 ): FormUploads => ({
 	...files,
 	uploads: { ...files.uploads, [upload.id]: { ...upload, turn: 0, state: { _tag: 'Waiting' } } },
-	made: files.made ?? (row ? null : { id: upload.id, sent: null })
+	newId: files.newId ?? (row ? undefined : upload.id)
 });
 
 export const moved = (
@@ -147,12 +145,6 @@ export const moved = (
 		problems: isAgain ? problems.filter(({ message }) => message !== UNSENT) : problems
 	};
 };
-
-export const unanswered = ({ made, creating, ...files }: FormUploads): FormUploads => ({
-	...files,
-	made: made && { ...made, sent: made.sent ?? creating?.typed ?? null },
-	creating
-});
 
 const leftOf = (running: readonly Unfinished[]) => {
 	const times = running.map(({ upload: { file, state } }) => {
@@ -201,7 +193,7 @@ const sending = (
 	record: string,
 	{ path, file }: Upload
 ): Stream.Stream<UploadState, never, AsksSource> => {
-	const { ask } = filesOf(kit);
+	const ask = filesOf(kit);
 	let sent = 0;
 	let key = '';
 	const allow = Effect.gen(function* () {
@@ -227,7 +219,7 @@ const sending = (
 };
 
 export const running = (kit: Kit, entries: readonly Entry[], form: FormState) => {
-	const record = form.row?.record.id ?? form.files.made?.id ?? '';
+	const record = form.row?.record.id ?? form.files.newId ?? '';
 	return unfinishedIn(entries, form).running.map(({ id, upload }) => ({
 		id,
 		turn: upload.turn,
@@ -237,11 +229,3 @@ export const running = (kit: Kit, entries: readonly Entry[], form: FormState) =>
 
 export const pathFor = ({ whole }: Pick<Kit, 'whole'>, path: string, { schema }: AnyBoundField) =>
 	fileFieldFor(whole.schema, path, fileIn(schema)) ?? path;
-
-export const foundIn = ({ whole }: Pick<Kit, 'whole'>, id: string) =>
-	Effect.flatMap(filesOf({ whole }).Holds, ({ source, whileSignedIn }) =>
-		Effect.map(
-			Effect.orElseSucceed(whileSignedIn(untilAnswered(source.get(id))), Option.none),
-			Option.getOrUndefined
-		)
-	);

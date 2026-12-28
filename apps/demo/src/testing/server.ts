@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs';
-import { createServer } from 'node:http';
+import { createServer, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { basename, extname, join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -14,7 +14,7 @@ import * as References from 'effect/References';
 import * as SchemaIssue from 'effect/SchemaIssue';
 import * as Tracer from 'effect/Tracer';
 import type { RecordStore } from '#repo/source-domain';
-import { FolderFiles } from '#repo/source-domain/files';
+import { FileStore, FolderFiles } from '#repo/source-domain/files';
 import { actAs } from '../acting.ts';
 import { endSessionsOf } from '../acting-live.ts';
 import { DemoApi, layerDemo } from '../demo.ts';
@@ -34,6 +34,18 @@ type Handle = (request: Request) => Promise<Response>;
 
 const listenOnLoopback = Effect.fn(function* (handle: Handle, files: Handle, filesAt: string) {
 	let droppedCommand: string | undefined;
+	let uploadStopsAt = Infinity;
+	const arriving = async function* (chunks: IncomingMessage) {
+		let bytes = 0;
+		for await (const chunk of chunks) {
+			bytes += chunk.length;
+			if (bytes >= uploadStopsAt) {
+				chunks.socket.destroy();
+				throw new Error('The connection of the upload ends here');
+			}
+			yield chunk;
+		}
+	};
 	const traffic: Array<{ readonly asked: string; answered: string }> = [];
 	const server = createServer(async (incoming, outgoing) => {
 		try {
@@ -47,7 +59,7 @@ const listenOnLoopback = Effect.fn(function* (handle: Handle, files: Handle, fil
 						method: incoming.method,
 						headers,
 						...(incoming.method === 'PUT' && {
-							body: Readable.toWeb(incoming) as ReadableStream<Uint8Array<ArrayBuffer>>,
+							body: Readable.toWeb(Readable.from(arriving(incoming))),
 							duplex: 'half'
 						})
 					} as RequestInit)
@@ -106,6 +118,10 @@ const listenOnLoopback = Effect.fn(function* (handle: Handle, files: Handle, fil
 		cut,
 		traffic,
 		restore: listen(port),
+		stopUploadAt: (bytes: number) =>
+			Effect.sync(() => {
+				uploadStopsAt = bytes;
+			}),
 		dropReplyTo: (command: string) =>
 			Effect.sync(() => {
 				droppedCommand = command;
@@ -173,6 +189,8 @@ export const startDemo = Effect.fn(function* (set: FixtureSet, store?: Layer.Lay
 	return {
 		...connection,
 		client,
+		stored: (key: string) =>
+			Effect.flatMap(Effect.provide(FileStore, services), ({ head }) => head(key)),
 		clientOf,
 		bookingIndex,
 		nextRead,

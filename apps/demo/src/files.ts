@@ -7,7 +7,7 @@ import * as Layer from 'effect/Layer';
 import * as Redacted from 'effect/Redacted';
 import { FileStore, FolderFiles, layerFolder } from '#repo/source-domain/files';
 
-export const MOST_BYTES = 20_000_000;
+const MOST_BYTES = 20_000_000;
 
 export class FirstFiles extends Context.Service<
 	FirstFiles,

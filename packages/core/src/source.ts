@@ -161,7 +161,7 @@ export type FileFailure =
 	| { readonly _tag: 'Denied' }
 	| { readonly _tag: 'Unknown' };
 
-export interface FileToSend {
+interface FileToSend {
 	readonly id: string;
 	readonly field: string;
 	readonly type: string;

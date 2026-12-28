@@ -702,21 +702,13 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles) =
 					attempt: model.attempt
 				}).pipe(Command.map((answer) => FormMessage.AnsweredStart({ answer })))
 			);
-		if (model.files.made) {
-			const creating = {
-				action: action.actionName,
-				typed,
-				attempt: model.attempt,
-				form: formOf(model)
-			};
-			return sending.evolve({ files: (held) => ({ ...held, creating }) });
-		}
 		return sending.run(
 			queries.RunAction.make({
 				action: action.actionName,
 				record: model.row?.record ?? null,
 				typed,
 				attempt: model.attempt,
+				newId: model.files.newId,
 				form: formOf(model)
 			}).pipe(Command.map((answer) => FormMessage.Answered({ answer })))
 		);
@@ -911,13 +903,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles) =
 			},
 			Invalid: ({ inputs }) => $.set(withInvalid(idle, inputs) ?? refuse(idle, NOT_ACCEPTED)),
 			Denied: () => $.set(refuse({ ...idle, now: { ...newest?.record } }, NO_RIGHT)),
-			Unanswered: ({ attempt }) =>
-				$.set({
-					...model,
-					attempt,
-					files: files?.unanswered(model.files) ?? model.files,
-					run: Run.Unanswered()
-				})
+			Unanswered: ({ attempt }) => $.set({ ...model, attempt, run: Run.Unanswered() })
 		});
 	};
 
@@ -993,12 +979,6 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles) =
 					Stream.succeed(FormMessage.Submitted({ keeps: false }))
 				),
 			model.seen.tries > 0 && model.run._tag === 'Sending' && warnBeforeClosing,
-			model.run._tag === 'Sending' &&
-				Subscription.make('create', [], () =>
-					Stream.map(Stream.fromEffect(files?.createAgain(model.files) ?? Effect.never), (answer) =>
-						FormMessage.Answered({ answer })
-					)
-				),
 			...((model.open && !model.saved && files?.running(viewOf(model).open, model)) || []).map(
 				({ id, turn, states }) =>
 					Subscription.make('upload', [id, turn], () =>

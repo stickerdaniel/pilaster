@@ -140,7 +140,6 @@ interface Refusal<Rejection, Input extends string, S, Typed, Given> {
 		? { foreseen(typed: Typed): boolean }['foreseen']
 		: never;
 	readonly sendAgain?: { sendAgain(rejection: Rejection): Partial<Given> }['sendAgain'];
-	readonly exists?: boolean;
 }
 
 interface AnyRefusal {
@@ -150,7 +149,6 @@ interface AnyRefusal {
 	readonly current?: ((rejection: never) => object | null | undefined) | undefined;
 	readonly foreseen?: ((typed: never) => boolean) | undefined;
 	readonly sendAgain?: ((rejection: never) => object) | undefined;
-	readonly exists?: boolean | undefined;
 }
 
 export interface During<Reason> {
@@ -846,9 +844,6 @@ export const currentAfter = (action: AnyAction, rejection: Rejected) =>
 
 export const sentAgainAfter = (action: AnyAction, rejection: Rejected) =>
 	action.refusals[rejection._tag]?.sendAgain?.(rejection as never);
-
-export const isMadeBefore = (action: AnyAction, rejection: Rejected) =>
-	action.refusals[rejection._tag]?.exists === true;
 
 export const foreseenIn = (action: AnyAction, typed: object) =>
 	Object.entries(action.refusals)

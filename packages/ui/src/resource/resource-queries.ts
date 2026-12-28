@@ -277,11 +277,6 @@ export interface Asks<R extends Admin.AnyResource, Name extends string> {
 	readonly '~ui/Asks': readonly [resource: R['resourceName'], Name];
 }
 
-export interface Held<R extends Admin.AnyResource> {
-	readonly source: Admin.Source<R>;
-	readonly whileSignedIn: Caller['Service']['whileSignedIn'];
-}
-
 export interface Followed {
 	readonly record: (id: string) => Stream.Stream<never>;
 }
@@ -362,6 +357,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 			record,
 			typed: Schema.Record(Schema.String, Schema.Unknown),
 			attempt: Schema.NullOr(Attempt),
+			newId: Schema.optional(Schema.String),
 			form: Schema.String
 		},
 		success: Answer,
@@ -369,7 +365,13 @@ const buildQueries = <R extends Admin.AnyResource>(
 	});
 
 	const Follow = Context.Service<Asks<R, 'Follow'>, Followed>()(`${name}/Follow`);
-	const Holds = Context.Service<Asks<R, 'Holds'>, Effect.Effect<Held<R>>>()(`${name}/Holds`);
+	const Holds = Context.Service<
+		Asks<R, 'Holds'>,
+		Effect.Effect<{
+			readonly source: Admin.Source<R>;
+			readonly whileSignedIn: Caller['Service']['whileSignedIn'];
+		}>
+	>()(`${name}/Holds`);
 
 	const relations = relationsOf(resource);
 	const references = Admin.referencesIn(resource.schema);
@@ -475,11 +477,19 @@ const buildQueries = <R extends Admin.AnyResource>(
 				),
 				ReadAvailable.toLayer(() => whileSignedIn(source.available)),
 				RunAction.toLayer(
-					Effect.fn(function* ({ action: name, record, typed, attempt: earlier, form }) {
+					Effect.fn(function* ({
+						action: name,
+						record,
+						typed,
+						attempt: earlier,
+						newId: kept,
+						form
+					}) {
 						const action = Admin.actionsOf(resource).find(
 							({ actionName }) => actionName === name
 						) as Admin.ActionOf<R>;
-						const attempt = earlier ?? (yield* newAttempt);
+						const fresh = yield* newAttempt;
+						const attempt = earlier ?? { ...fresh, newId: kept ?? fresh.newId };
 						const input = Admin.inputOf<Admin.AnyAction>(action, {
 							record: record as never,
 							typed,

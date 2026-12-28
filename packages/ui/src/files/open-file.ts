@@ -26,17 +26,15 @@ export const openFile = (kit: Kit, id: string, { key, type }: StoredFile) =>
 		const tab = IN_A_TAB.includes(type) ? window.open('', '_blank') : undefined;
 		if (tab === null) return Effect.succeed(BLOCKED);
 		if (tab) tab.opener = null;
-		return filesOf(kit)
-			.ask(({ open }) => open({ id, key }))
-			.pipe(
-				Effect.flatMap((found) => {
-					if (!found) return Effect.succeed(GONE);
-					if (!tab) return Effect.as(download(found.address), '');
-					tab.location.replace(found.address);
-					return Effect.succeed('');
-				}),
-				Effect.catch((failure) => Effect.succeed(failureText(failure))),
-				Effect.tap((failure) => Effect.sync(() => (failure === '' ? undefined : tab?.close()))),
-				Effect.onInterrupt(() => Effect.sync(() => tab?.close()))
-			);
+		return filesOf(kit)(({ open }) => open({ id, key })).pipe(
+			Effect.flatMap((found) => {
+				if (!found) return Effect.succeed(GONE);
+				if (!tab) return Effect.as(download(found.address), '');
+				tab.location.replace(found.address);
+				return Effect.succeed('');
+			}),
+			Effect.catch((failure) => Effect.succeed(failureText(failure))),
+			Effect.tap((failure) => Effect.sync(() => (failure === '' ? undefined : tab?.close()))),
+			Effect.onInterrupt(() => Effect.sync(() => tab?.close()))
+		);
 	});

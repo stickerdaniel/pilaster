@@ -5,7 +5,8 @@ import { extname, join } from 'node:path';
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import { DIST } from '../src/testing/dist.ts';
 import { tabTo } from './demo.ts';
-import { openByClick } from './picker.ts';
+import { catchPickers } from './picker.ts';
+import { drag, drop, paste, transferOf } from './transfer.ts';
 
 const TYPES: Readonly<Record<string, string>> = {
 	'.html': 'text/html',
@@ -94,7 +95,7 @@ type Storage = Awaited<ReturnType<typeof startStorage>>;
 const test = base.extend<{ storage: Storage }>({
 	storage: async ({ page, browserName }, use) => {
 		const storage = await startStorage();
-		if (browserName === 'webkit') await page.addInitScript(openByClick);
+		await catchPickers(page, browserName);
 		await page.goto(storage.url);
 		await expect(page.getByRole('group', { name: 'Gallery' })).toBeVisible();
 		await use(storage);
@@ -107,62 +108,6 @@ const rows = (at: Locator) => at.getByRole('listitem');
 const rowOf = (page: Page, name: string) => page.getByRole('listitem').filter({ hasText: name });
 const bar = (row: Locator) => row.getByRole('progressbar');
 const percentOf = async (row: Locator) => Number(await bar(row).getAttribute('aria-valuenow'));
-
-interface Sample {
-	readonly name: string;
-	readonly type?: string;
-	readonly size?: number;
-	readonly picture?: string;
-}
-
-const transferOf = (page: Page, samples: readonly Sample[]) =>
-	page.evaluateHandle(async (samples) => {
-		const transfer = new DataTransfer();
-		for (const { name, type = 'image/png', size, picture } of samples) {
-			let body: BlobPart = new Uint8Array(size ?? 1000);
-			if (picture) {
-				const canvas = document.createElement('canvas');
-				canvas.width = 300;
-				canvas.height = 200;
-				const pen = canvas.getContext('2d');
-				if (pen) {
-					pen.fillStyle = picture;
-					pen.fillRect(0, 0, 300, 200);
-				}
-				body = await new Promise<Blob>((done) => canvas.toBlob((blob) => done(blob ?? new Blob())));
-			}
-			transfer.items.add(new File([body], name, { type }));
-		}
-		return transfer;
-	}, samples);
-
-const drag = async (
-	page: Page,
-	target: Locator,
-	samples: readonly Sample[],
-	...steps: readonly string[]
-) => {
-	const dataTransfer = await transferOf(page, samples);
-	for (const step of steps) await target.dispatchEvent(step, { dataTransfer });
-};
-const drop = (page: Page, target: Locator, samples: readonly Sample[]) =>
-	drag(page, target, samples, 'dragenter', 'dragover', 'drop');
-
-const paste = async (page: Page, samples: readonly Sample[], text = '') => {
-	const clipboard = await transferOf(page, samples);
-	return page.evaluate(
-		([clipboard, text]) => {
-			if (text) clipboard.setData('text/plain', text);
-			const event = new ClipboardEvent('paste', {
-				bubbles: true,
-				cancelable: true,
-				clipboardData: clipboard
-			});
-			return !(document.activeElement ?? document.body).dispatchEvent(event);
-		},
-		[clipboard, text] as const
-	);
-};
 
 const pngs = (...names: readonly string[]) =>
 	names.map((name) => ({ name, mimeType: 'image/png', buffer: Buffer.alloc(1000) }));

@@ -4,13 +4,17 @@ import type * as Scope from 'effect/Scope';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { expect, test } from 'vitest';
-import { button, surface } from './testing/app.ts';
+import { generateFixtures } from './fixtures.ts';
+import { button, surface, visit } from './testing/app.ts';
 import { alert, input, within } from './testing/forms.ts';
 import { openHall } from './testing/machines.ts';
-import { placeFor, pdf, png } from './testing/uploads.ts';
+import { startDemo } from './testing/server.ts';
+import { placeFor, pdf, png, stubUploads } from './testing/uploads.ts';
 
 type Hall = Effect.Success<typeof openHall>;
 type Session = Effect.Success<ReturnType<Hall['open']>>;
+
+const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
@@ -252,5 +256,56 @@ test('a storage that stays silent for a minute counts as lost', () =>
 			yield* session.wait('1 minute');
 			expect(chosen(session)).toEqual([expect.stringContaining('The connection was lost.')]);
 			expect(hall.uploads.cut).toHaveLength(1);
+		})
+	));
+
+test('a save without an answer goes through the second time, on one record and with the same file', () =>
+	run(
+		Effect.gen(function* () {
+			const demo = yield* startDemo({
+				...set,
+				bookings: set.bookings.slice(0, 8),
+				repairs: [],
+				parts: []
+			});
+			const uploads = yield* stubUploads(async (request) => {
+				const { pathname, search } = new URL(request.url);
+				const { method, headers } = request;
+				const body = await request.arrayBuffer();
+				const answer = await fetch(`${demo.url}${pathname}${search}`, { method, headers, body });
+				return answer.status;
+			});
+			const session = yield* visit(demo.url, { url: '/parts/new' });
+			yield* session.answered;
+			const sheet = placeFor('Data sheet (optional)');
+			const name = input('Name');
+			yield* session.type(name, 'Hinge');
+			yield* session.drop(sheet, { files: [pdf('Rechnung März.pdf')] });
+			yield* arrives(session);
+			yield* demo.dropReplyTo('CreatePart');
+			yield* session.click(within(button('Create part')));
+			yield* session.progressed;
+			yield* demo.cut;
+			yield* Effect.andThen(session.progressed, session.wait('5 seconds')).pipe(
+				Effect.repeat({ times: 4 })
+			);
+			yield* session.expect(within(Locator.text('No answer from the server'))).toExist();
+			yield* session.expect(name).toHaveAttribute('readonly', '');
+			expect(chosen(session, sheet)).toEqual([expect.stringMatching(/^Rechnung März\.pdf/)]);
+			yield* demo.restore;
+			yield* session.click(within(button('Send again')));
+			yield* eventually(session, () => !isOpen(session));
+			expect(uploads.sent).toEqual(['Rechnung März.pdf']);
+			expect(new Set(session.commandIds('CreatePart')).size).toBe(1);
+			const { entries } = yield* demo.client.PartPage({
+				search: '',
+				filters: {},
+				sort: { by: 'name', descending: false },
+				take: 25,
+				after: null
+			});
+			expect(entries.map(({ record }) => record)).toMatchObject([
+				{ name: 'Hinge', dataSheet: { name: 'Rechnung März.pdf', size: 900 } }
+			]);
 		})
 	));
