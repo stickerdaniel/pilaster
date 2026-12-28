@@ -87,6 +87,11 @@ test('a new end is at least 15 minutes after the start', () => {
 	);
 });
 
+test('a hold of the lower edge without a move leaves the second 2:30 of a day', () => {
+	const night = time('2026-10-25T00:00+02:00', '2026-10-25T02:30+01:00');
+	expect(endedAt(night, { day: '2026-10-25', minute: 2.5 * HOUR })).toEqual(night);
+});
+
 test('a new end at a time that comes twice is the one after the start', () => {
 	const late = time('2026-10-25T02:15+01:00', '2026-10-25T04:00+01:00');
 	expect(endedAt(late, { day: '2026-10-25', minute: 2.75 * HOUR }).to).toBe(

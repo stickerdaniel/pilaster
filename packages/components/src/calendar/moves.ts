@@ -43,8 +43,10 @@ export const movedByDays = ({ from, to }: Time, days: number): Time => {
 	return { from: start, to: end };
 };
 
-export const endedAt = ({ from }: Time, wall: Wall): Time => {
+export const endedAt = ({ from, to }: Time, wall: Wall): Time => {
 	const { day, minute } = placed(wall);
+	const now = wallAt(to);
+	if (to > from && now.day === day && now.minute === minute) return { from, to };
 	const first = instantOf(day, minute);
 	const isTwice = wallAt(first + HOUR).minute === minute;
 	const end = first <= from && isTwice ? first + HOUR : first;
