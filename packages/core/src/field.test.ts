@@ -100,12 +100,12 @@ test('a value that fits no kind of its field is told nothing, and a text of the 
 			size: Schema.NullOr(Schema.Int),
 			whole: Schema.NullOr(Schema.Int),
 			told: Told,
-			inner: Schema.Array(Schema.Struct({ size: Schema.NullOr(Schema.Int) }))
+			inner: Schema.Array(Schema.Struct({ name: Schema.NullOr(Schema.String) }))
 		}),
 		right: MayEnter,
 		title: 'Move'
 	});
-	const typed = { size: 'x', whole: 1.5, told: 'x', inner: [{ size: 'x' }] };
+	const typed = { size: 'x', whole: 1.5, told: 'x', inner: [{ name: 5 }] };
 	const input = Admin.inputOf(Move, { record: undefined, typed: typed as never, newId: 'n1' });
 	const refused = Result.isFailure(input) ? Admin.refusedInputs(Move, input.failure, typed) : [];
 	expect(refused.map(({ message }) => message)).toEqual([
