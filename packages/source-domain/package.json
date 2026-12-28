@@ -5,6 +5,7 @@
 	"sideEffects": false,
 	"exports": {
 		".": "./src/index.ts",
+		"./files": "./src/files/index.ts",
 		"./postgres": "./src/postgres.ts",
 		"./testing/postgres": "./src/testing/postgres.ts"
 	},
@@ -21,6 +22,7 @@
 	},
 	"devDependencies": {
 		"@alchemy.run/effect-cluster": "2.0.0-beta.88",
+		"@effect/platform-node": "4.2.1",
 		"@effect/sql-pg": "4.2.1",
 		"alchemy": "2.0.0-beta.88"
 	}

@@ -95,6 +95,7 @@ bun add --dev vite tailwindcss @tailwindcss/vite typescript @types/node
 - [Pages of your own](docs/pages.md): a page beside your lists, drawn by you
 - [Rights](docs/rights.md): roles, record filters and hidden or read-only fields
 - [Storage](docs/storage.md): Postgres in place of memory and schema changes
+- [Files](docs/files.md): a bucket or a folder of your own
 
 ## Not for you yet
 
