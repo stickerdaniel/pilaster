@@ -31,5 +31,7 @@ test(`the first list needs at most ${MOST} kB of code and styles`, async ({ page
 	);
 	const largest = sizes.toSorted((a, b) => b.kB - a.kB).map(({ file, kB }) => `${kB} kB ${file}`);
 	const total = sizes.reduce((sum, { kB }) => sum + kB, 0);
-	expect(total, largest.join('\n')).toBeLessThanOrEqual(MOST);
+	const measured = [`${total.toFixed(1)} of ${MOST} kB`, ...largest].join('\n');
+	console.log(measured);
+	expect(total, measured).toBeLessThanOrEqual(MOST);
 });

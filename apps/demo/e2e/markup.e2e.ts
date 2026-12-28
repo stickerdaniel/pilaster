@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { expect, test as base, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import { DIST } from '../src/testing/dist.ts';
-import { firstFocus, open, set, test, write } from './demo.ts';
+import { firstFocus, open, set, test, visit, write } from './demo.ts';
 
 const ORIGIN = 'http://localhost';
 
@@ -259,7 +259,7 @@ test('without the code that cleans it a text stays plain, tags included', async 
 		const code = await readFile(join(DIST, new URL(route.request().url()).pathname), 'utf8');
 		return code.includes(CUT) ? route.abort() : route.fallback();
 	});
-	await page.goto(`${ORIGIN}${PAGE}`);
+	await visit(page, PAGE);
 	await expect(shown(page)).toContainText('<h1>A kitchen for everybody</h1>');
 	await expect(shown(page).locator('*')).toHaveCount(0);
 });

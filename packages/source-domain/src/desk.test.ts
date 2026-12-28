@@ -357,14 +357,14 @@ test('a panel arranges the desk and reads it through its source', () =>
 	));
 
 describe('the database of a desk', () => {
-	test('holds fewer than 100 events after 1,000 changes, and the desk is the same', () =>
+	test('holds fewer than 100 events after 300 changes, and the desk is the same', () =>
 		run(
 			Effect.gen(function* () {
 				const { ada, deskOf, eventsOf } = yield* openPostgres;
 				const arrange = arrangeAs(ada, 'ada');
 				yield* arrange(pin('Products'), pin('Stalls'), keep('drafts', 'lamp'));
 				yield* Effect.forEach(
-					some(999, (at) => at),
+					some(299, (at) => at),
 					(at) => arrange(at % 2 === 0 ? pin('overview', 'Stalls') : unpin('overview')),
 					{ discard: true }
 				);

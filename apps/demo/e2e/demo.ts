@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { expect, test as base, type Locator, type Page } from '@playwright/test';
+import { expect, test as base, type Locator, type Page, type Request } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Scope from 'effect/Scope';
@@ -47,6 +47,26 @@ export const openBoard = async (page: Page, path: string) => {
 	await page.goto(`${ORIGIN}${path}`);
 };
 
+const isStream = (request: Request) => /"tag":"\w+\.watch"/.test(request.postData() ?? '');
+
+const settles = (page: Page) => {
+	const loading = new Set<Request>();
+	let changed = Date.now();
+	const ends = (request: Request) => {
+		if (loading.delete(request)) changed = Date.now();
+	};
+	page.on('request', (request) => {
+		if (isStream(request)) return;
+		loading.add(request);
+		changed = Date.now();
+	});
+	page.on('requestfinished', ends);
+	page.on('requestfailed', ends);
+	return () => expect.poll(() => loading.size === 0 && Date.now() - changed >= 500).toBe(true);
+};
+
+export const visit = (page: Page, path: string) => page.goto(new URL(path, page.url()).href);
+
 export const open = async (
 	page: Page,
 	{ url }: Pick<Demo, 'url'>,
@@ -54,40 +74,35 @@ export const open = async (
 		readonly path?: string;
 		readonly held?: boolean | readonly string[];
 		readonly person?: string;
-		readonly live?: boolean;
 		readonly editor?: () => Promise<'loads' | 'fails'>;
 		readonly shape?: 'dialog' | 'panel' | undefined;
 	} = {}
 ) => {
 	await signIn(page, options.person);
-	const path = options.path ?? '/bookings';
 	const gate = Promise.withResolvers<void>();
-	if (options.live) {
-		await page.goto(`${url}${path}`);
-		return { answer: () => gate.resolve() };
-	}
-	const { held = false, shape } = options;
-	if (shape) await page.addInitScript((shape) => sessionStorage.setItem('shape', shape), shape);
-	const isEditor = async (path: string) =>
-		path.endsWith('.js') && (await readFile(path, 'utf8')).includes('ProseMirror');
-	const waits = (body: string) =>
-		typeof held === 'boolean' ? held : held.some((tag) => body.includes(`"tag":"${tag}"`));
-	await page.route(`${ORIGIN}/**`, async (route) => {
-		const { pathname } = new URL(route.request().url());
-		if (pathname === '/api/') {
+	const { held = false, shape, editor, path = '/bookings' } = options;
+	if (held)
+		await page.route(`${url}/api/`, async (route) => {
 			const body = route.request().postData() ?? '';
-			if (/"tag":"\w+\.watch"/.test(body)) return route.abort();
-			if (waits(body)) await gate.promise;
-			const response = await route.fetch({ url: `${url}/api/` }).catch(() => undefined);
-			return response ? route.fulfill({ response }) : route.abort('connectionrefused');
-		}
-		const file = fileFor(pathname, shape && 'e2e/shaped.html');
-		if (options.editor && (await isEditor(file)) && (await options.editor()) === 'fails')
-			return route.abort();
-		return route.fulfill({ path: file });
-	});
-	await page.goto(`${ORIGIN}${path}`);
-	return { answer: () => gate.resolve() };
+			if (held === true || held.some((tag) => body.includes(`"tag":"${tag}"`))) await gate.promise;
+			return route.continue();
+		});
+	if (editor)
+		await page.route(`${url}/assets/*.js`, async (route) => {
+			const file = fileFor(new URL(route.request().url()).pathname);
+			const isEditor = (await readFile(file, 'utf8')).includes('ProseMirror');
+			return isEditor && (await editor()) === 'fails' ? route.abort() : route.continue();
+		});
+	if (shape) {
+		await page.addInitScript((shape) => sessionStorage.setItem('shape', shape), shape);
+		await page.route(
+			(address) => address.origin === url && !/^\/(api|assets)\//.test(address.pathname),
+			(route) => route.fulfill({ path: join(DIST, 'e2e/shaped.html') })
+		);
+	}
+	const settled = settles(page);
+	await page.goto(`${url}${path}`);
+	return { answer: () => gate.resolve(), settled };
 };
 
 export const firstFocus = (page: Page) =>
@@ -136,7 +151,7 @@ export const test = base.extend<
 >({
 	page: async ({ page }, use) => {
 		await use(page);
-		await page.unrouteAll({ behavior: 'ignoreErrors' });
+		void page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => undefined);
 	},
 	full: [({}, use) => serve(set, use), { scope: 'worker', timeout: 60_000 }],
 	few: ({}, use) => serve(three, use),
