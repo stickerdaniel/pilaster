@@ -57,7 +57,7 @@ export class Invoices extends Records.Resource('Invoices', {
 
 `archivedBy` holds the name of a person, so two people with one name share the lens `ArchivedByMe`.
 
-A field with a day, such as `2027-01-05`, needs the day in the zone of your project. The server may run in another one:
+A field that holds a day, such as a `dueOn` of `2027-01-05`, needs the day in the zone of your project. The server may run in another one:
 
 ```ts day.ts
 const format = new Intl.DateTimeFormat('sv', { timeZone: 'Europe/Berlin', dateStyle: 'short' });
@@ -65,7 +65,7 @@ const format = new Intl.DateTimeFormat('sv', { timeZone: 'Europe/Berlin', dateSt
 export const dayOf = (at: number) => format.format(at);
 ```
 
-The lens then says `where: ({ now }) => ({ due: { lt: dayOf(now) } })`.
+The lens then says `where: ({ now }) => ({ dueOn: { lt: dayOf(now) } })`.
 
 ## Options
 
