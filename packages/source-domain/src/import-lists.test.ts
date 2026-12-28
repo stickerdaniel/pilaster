@@ -23,7 +23,7 @@ const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 
 const losingTheFirstOutcome = () => {
 	const sent: string[] = [];
-	const then: Array<Effect.Effect<void>> = [];
+	const meanwhile: Array<Effect.Effect<void>> = [];
 	const layer = Layer.effect(
 		RecordStore,
 		Effect.map(RecordStore, (store) => {
@@ -33,7 +33,7 @@ const losingTheFirstOutcome = () => {
 			};
 			const settle: typeof store.runs.settle = (run, lines) => {
 				if (sent.length > 1) return store.runs.settle(run, lines);
-				return lines.length === 0 ? Effect.void : (then.pop() ?? Effect.void);
+				return lines.length === 0 ? Effect.void : (meanwhile.pop() ?? Effect.void);
 			};
 			const runs = new Proxy(store.runs, {
 				get: (rows, method) => Reflect.get({ sending, settle }, method) ?? Reflect.get(rows, method)
@@ -41,7 +41,7 @@ const losingTheFirstOutcome = () => {
 			return RecordStore.of({ ...store, runs });
 		})
 	);
-	return { sent, then, layer };
+	return { sent, meanwhile, layer };
 };
 
 const many = Array.from({ length: 51 }, (_, at) => `m${at}`);
@@ -221,11 +221,11 @@ describe.each(['memory', 'Postgres'] as const)('a list of references in a file o
 	test('a row whose outcome got lost after its save counts as done, and undoes no later change', () =>
 		run(
 			Effect.gen(function* () {
-				const { sent, then, layer } = losingTheFirstOutcome();
+				const { sent, meanwhile, layer } = losingTheFirstOutcome();
 				const { ada, add, inside, send } = yield* open(layer);
 				yield* add('box');
 				const changes = { supplierIds: { added: ['fir'], removed: [] } };
-				then.push(
+				meanwhile.push(
 					Effect.orDie(Effect.asVoid(ada.UpdateGiftSet({ id: 'box', revision: 2, changes })))
 				);
 				const row = rowOf(1, { supplierIds: ['tin'] }, { id: 'box', revision: 1, met: ['box'] });
