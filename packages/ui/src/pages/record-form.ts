@@ -74,6 +74,7 @@ import {
 	doneWith,
 	labelsOf,
 	surfaceTitle,
+	TypedAhead,
 	valuesOf,
 	type Kit,
 	type Labels
@@ -98,12 +99,15 @@ const FormProps = Schema.Struct({
 	who: Schema.NullOr(WhoIsHere),
 	docks: Schema.Boolean,
 	person: Schema.String,
-	given: Schema.Record(Schema.String, Schema.Struct({ id: Schema.String, label: Schema.String }))
+	given: Schema.Record(Schema.String, Schema.Struct({ id: Schema.String, label: Schema.String })),
+	typed: Schema.optional(TypedAhead),
+	anchor: Schema.optional(Schema.String)
 });
 type FormProps = typeof FormProps.Type;
 
 const FormEvents = UiSchema.TaggedEnum({
 	Placed: {},
+	Typed: { typed: TypedAhead, leaves: Schema.Boolean },
 	Saved: { change: Schema.NullOr(SavedChange), stays: Schema.Boolean },
 	Started: { id: Schema.String },
 	Unanswered: {},
@@ -111,6 +115,9 @@ const FormEvents = UiSchema.TaggedEnum({
 	Released: {},
 	Settled: {}
 });
+
+const Draft = Schema.Struct({ input: Schema.String, draft: Schema.String, label: Schema.String });
+type Draft = typeof Draft.Type;
 
 const Answered = Schema.Struct({
 	title: Schema.String,
@@ -246,7 +253,22 @@ const chosenRecords = <Msg>(
 		);
 };
 
-export const recordFormOf = (kit: Kit, linesFor?: LinesFor) => {
+export interface FormInLook<Msg> {
+	readonly model: typeof FormModel.Type;
+	readonly entries: readonly Entry[];
+	readonly isOpen: (id: string) => boolean;
+	readonly busy: boolean;
+	readonly idOf: (id: string) => string;
+	readonly inputOf: (entry: Entry) => View.Content<Msg, ReadChoices>;
+	readonly onTyped: (typed: Draft, then?: Draft) => Msg;
+}
+
+export interface Look {
+	readonly Frame: typeof Surface;
+	readonly bodyOf: <Msg>(h: Html.H<Msg>, form: FormInLook<Msg>) => View.Children<Msg, ReadChoices>;
+}
+
+export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 	const { resource, queries, noun } = kit;
 	const { resourceName } = resource;
 	const { Answer } = queries;
@@ -256,7 +278,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor) => {
 	const FormMessage = UiSchema.TaggedEnum({
 		ChangedProps: {},
 		LoadedChoices: {},
-		Typed: { input: Schema.String, draft: Schema.String, label: Schema.String },
+		Typed: { ...Draft.fields, then: Schema.optional(Draft) },
 		TookTheirs: { inputs: Names, focus: Schema.String },
 		PickedLanguage: { language: Schema.String },
 		WentTo: {
@@ -421,7 +443,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor) => {
 	};
 
 	const startWith = (seen: FormProps, language = '', round = 0): FormModel => {
-		const { row, given } = seen;
+		const { row, given, typed } = seen;
 		const action = actionIn({ seen });
 		const base = {
 			drafts: {
@@ -438,7 +460,8 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor) => {
 			row,
 			newest: row,
 			now: null,
-			...base,
+			drafts: { ...base.drafts, ...typed?.drafts },
+			labels: { ...base.labels, ...typed?.labels },
 			base,
 			help: {},
 			notes: {},
@@ -447,7 +470,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor) => {
 			writable: [],
 			told: [],
 			suggested: [],
-			waiting: Object.keys(given),
+			waiting: Object.keys(given).filter((id) => kit.field(id).relation),
 			submits: false,
 			named: false,
 			again: false,
@@ -527,15 +550,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor) => {
 		return withHelp({ ...next, writable: writableIn(next, viewOf(next).lost) }, results);
 	};
 
-	const type = (
-		model: FormModel,
-		results: ReadSoFar,
-		{
-			input,
-			draft,
-			label
-		}: { readonly input: string; readonly draft: string; readonly label: string }
-	) => {
+	const type = (model: FormModel, results: ReadSoFar, { input, draft, label }: Draft) => {
 		const action = actionIn(model);
 		const drafts = { ...model.drafts, [input]: draft };
 		const mine = model.suggested.filter((id) => id !== input);
@@ -627,6 +642,12 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor) => {
 		if (answer === 'Saved') return step.emit(FormEvents.Settled());
 		const known = step.send(ToastProvider, { _tag: 'RequestedClose', id: String(turn) });
 		return answer === 'Started' ? known.emit(FormEvents.Settled()) : known;
+	};
+
+	const told = ($: Step, model: FormModel, leaves = false) => {
+		const { drafts, labels } = model;
+		const step = $.set(model);
+		return look ? step.emit(FormEvents.Typed({ typed: { drafts, labels }, leaves })) : step;
 	};
 
 	const submit = ($: Step, model: FormModel) => {
@@ -897,10 +918,16 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor) => {
 			LoadedChoices: ($) => {
 				if (!$.model.open || $.model.saved) return $.model;
 				const model = settle($.model, $.queries.choices);
-				return model.submits && model.waiting.length === 0 ? submit($, model) : model;
+				return model.submits && model.waiting.length === 0 ? submit($, model) : told($, model);
 			},
-			Typed: ($, typed) =>
-				type(follow({ ...$.model, run: Run.Idle() }, $.props), $.queries.choices, typed),
+			Typed: ($, { then, ...typed }) =>
+				told(
+					$,
+					[typed, then].reduce<FormModel>(
+						(model, each) => (each ? type(model, $.queries.choices, each) : model),
+						follow({ ...$.model, run: Run.Idle() }, $.props)
+					)
+				),
 			TookTheirs: ($, { inputs, focus }) =>
 				$.set(takeTheirs($.model, $.queries.choices, inputs)).run(
 					FocusInput.make({ ref: Fields, id: focus }).pipe(Command.asNoop)
@@ -917,11 +944,13 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor) => {
 			},
 			ToggledAgain: ($, { again }) => $.evolve({ again: () => again }),
 			Submitted: ($, { keeps }) =>
-				submit($, {
-					...$.model,
-					keeps,
-					went: { turn: $.model.went.turn + 1, key: null }
-				}),
+				look && keeps
+					? told($, $.model, true)
+					: submit($, {
+							...$.model,
+							keeps,
+							went: { turn: $.model.went.turn + 1, key: null }
+						}),
 			Answered: ($, { answer }) => toldAtOnce($, answered($, answer), answer._tag),
 			AnsweredStart: ($, { answer }) => toldAtOnce($, answeredStart($, answer), answer._tag),
 			WaitedForAnswer: ($, { late }) => {
@@ -960,7 +989,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor) => {
 			const busy = run._tag !== 'Idle' && run._tag !== 'Lacking';
 			const framed = isForm(action);
 			const shape = action ? kit.shapeOf(action) : 'dialog';
-			const paged = shape === 'page';
+			const paged = !look && shape === 'page';
 			const isLeftOut = (entry: Entry) =>
 				action === kit.create &&
 				!(entry.field.id in seen.given) &&
@@ -1101,7 +1130,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor) => {
 					told: toldIn(id),
 					onChange: (draft, label = '') => FormMessage.Typed({ input: id, draft, label })
 				});
-				return !inGrid
+				return look || !inGrid
 					? input
 					: h.div
 							.key(id)
@@ -1140,7 +1169,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor) => {
 				section.otherwise !== '' &&
 				NotInUse(h, section.otherwise, isInUse(section, found.values));
 
-			const body: View.Children<FormMessage, ReadChoices | Scope.Scope> = [
+			const bodyOf = (): View.Children<FormMessage, ReadChoices | Scope.Scope> => [
 				seen.many && chosenRecords(h, seen.many, noun),
 				inOrder.length > 0 &&
 					(paged
@@ -1259,7 +1288,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor) => {
 			const text = framed || !action || seen.many ? '' : kit.textOf(action, row, seen.person);
 
 			const only = answer?.values.length === 1 ? answer.values[0] : undefined;
-			return Surface(h, {
+			return (look?.Frame ?? Surface)(h, {
 				props: {
 					open: open && (seen.tries === 0 || run._tag === 'Refused' || run._tag === 'Lacking'),
 					shape,
@@ -1279,6 +1308,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor) => {
 					danger: action?.danger ?? false,
 					dirty: isDirty(model),
 					late: model.late,
+					anchor: h.props.anchor,
 					who: h.props.who,
 					run
 				},
@@ -1310,7 +1340,17 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor) => {
 					: {
 							copy: [],
 							status,
-							body,
+							body: look
+								? look.bodyOf(h, {
+										model,
+										entries: visible,
+										isOpen: (id) => access.get(id) === 'open',
+										busy,
+										idOf: (id) => h.id(id),
+										inputOf: (entry) => inputOf(entry, undefined, false),
+										onTyped: (typed, then) => FormMessage.Typed({ ...typed, then })
+									})
+								: bodyOf(),
 							bar: [
 								hasLinks &&
 									PlaceLinks(h, {

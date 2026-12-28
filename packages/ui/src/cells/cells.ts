@@ -50,7 +50,7 @@ export interface Move {
 	readonly says: string;
 	readonly undone: string | null;
 }
-const Move = Schema.Unknown as unknown as Schema.Codec<Move, unknown>;
+const Move = AnyRow as unknown as Schema.Codec<Move, unknown>;
 
 export const TypedCell = Schema.Struct({
 	...typed,

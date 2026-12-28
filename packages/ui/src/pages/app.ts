@@ -23,7 +23,7 @@ import { AvailableResult, FoundResult } from './current.ts';
 import type { DashboardPage } from './dashboard.ts';
 import type { Desk, Pages } from './desk.ts';
 import { formFallback } from './fallbacks.ts';
-import { AnyRow, surfaceTitle, valuesOf, type Board, type Kit } from './kit.ts';
+import { AnyRow, surfaceTitle, TypedAhead, valuesOf, type Board, type Kit } from './kit.ts';
 import { menuOf } from './menu.ts';
 import { navigationOf, opensForm, recordIn, resourceIn } from './navigation.ts';
 import type { OwnPage } from './own-page.ts';
@@ -128,6 +128,7 @@ export const appOf = (
 			held: Schema.Boolean,
 			closing: Schema.Boolean
 		}),
+		typed: Schema.optional(TypedAhead),
 		placed: Schema.Array(Schema.String),
 		asked: Schema.Array(Asked),
 		turns: Schema.Int,
@@ -160,7 +161,11 @@ export const appOf = (
 			many: Schema.NullOr(Many),
 			opener: Schema.String
 		},
-		OpenedForm: { route: RouteValue, opener: Schema.String },
+		OpenedForm: {
+			route: RouteValue,
+			opener: Schema.String,
+			typed: Schema.optional(TypedAhead)
+		},
 		ToggledList: { list: Schema.String },
 		Chose: { key: Schema.String, choice: Schema.NullOr(Choice) },
 		ReadKept: { kept: Kept },
@@ -209,13 +214,8 @@ export const appOf = (
 	const isAsked = ({ asked }: AppModel, turn: number) => asked.some((each) => each.turn === turn);
 
 	const pressed = (model: AppModel, turn: number): AppModel => {
+		if (turn === MOVED) return { ...model, undone: model.undone + 1 };
 		const undo = model.undos.find((each) => each.turn === turn);
-		if (turn === MOVED)
-			return {
-				...model,
-				undone: model.undone + 1,
-				undos: model.undos.filter((each) => each !== undo)
-			};
 		if (!undo || isAsked(model, turn))
 			return again(
 				model,
@@ -340,6 +340,7 @@ export const appOf = (
 						closing: false
 					}
 				: { ...model.form, closing: false },
+			typed: opensForm(model.place.route) ? undefined : model.typed,
 			ended: model.ended.filter(
 				({ shown, page }) => shown === null || page === routes.printPath(trail.page)
 			),
@@ -654,8 +655,8 @@ export const appOf = (
 					undos: $.model.undos.filter((undo) => undo.turn !== turn),
 					asked: $.model.asked.filter((each) => each.sends || each.turn !== turn)
 				}),
-			OpenedForm: ($, { route, opener }) =>
-				$.set({ ...$.model, opener }).run(Router.push(routes, route).pipe(Command.asNoop)),
+			OpenedForm: ($, { route, opener, typed }) =>
+				$.set({ ...$.model, opener, typed }).run(Router.push(routes, route).pipe(Command.asNoop)),
 			ToggledList: ($, { list }) => {
 				const { folded, place } = $.model;
 				const lists = folded.includes(list)
@@ -686,10 +687,11 @@ export const appOf = (
 				return stays ? model : shut(model, turn);
 			},
 			Moved: ($) =>
-				$.evolve({
-					undos: (undos) => [
-						...undos.filter(({ turn }) => turn !== MOVED),
-						{ resource: '', opener: '', page: '', turn: MOVED, action: '', row: null }
+				$.set({
+					...$.model,
+					undos: [
+						...$.model.undos,
+						{ resource: '', action: '', opener: '', page: '', turn: MOVED, row: null }
 					]
 				}),
 			Started: ($, { turn, id }) => {
@@ -917,6 +919,7 @@ export const appOf = (
 					props: { ...props, docks: isDocked(resource), person },
 					onEmit: {
 						Placed: () => AppMessage.PlacedForm({ key }),
+						Typed: () => undefined,
 						Saved: (saved) => AppMessage.Saved({ ...saved, turn }),
 						Started: ({ id }) => AppMessage.Started({ turn, id }),
 						Unanswered: () => AppMessage.Unanswered({ turn }),
@@ -947,7 +950,8 @@ export const appOf = (
 					who: isHere ? whoAt(model, place.route) : null,
 					given: parent
 						? { [parent.through]: { id: parent.id, label: pageTitle(model, person) } }
-						: {}
+						: {},
+					typed: model.typed
 				});
 			};
 			const askedOf = (each: Asked) => {

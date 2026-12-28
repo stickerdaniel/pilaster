@@ -253,12 +253,12 @@ test.each<[string, () => unknown, string]>([
 	[
 		'a calendar whose update action does not ask for the end',
 		() => dated({}, { update: moveVisit('start') }),
-		'The calendar of Visits moves a record by its end, so its update action Move needs to ask for it'
+		'The calendar of Visits moves records, and Move does not ask for end'
 	],
 	[
 		'a calendar whose update action does not ask for the relation of its columns',
 		() => dated({ beside: 'roomId' }, { update: moveVisit('start', 'end') }),
-		'The calendar of Visits moves a record by its roomId, so its update action Move needs to ask for it'
+		'The calendar of Visits moves records, and Move does not ask for roomId'
 	],
 	[
 		'a calendar with an option that does not exist',

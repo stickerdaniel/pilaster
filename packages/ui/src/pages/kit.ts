@@ -67,13 +67,19 @@ export type Labels = Readonly<Record<string, string | undefined>>;
 
 export const AnyRow = Schema.Json as unknown as Schema.Codec<AnyRow, unknown>;
 
+export interface TypedAhead {
+	readonly drafts: Readonly<Record<string, string>>;
+	readonly labels: Readonly<Record<string, string>>;
+}
+export const TypedAhead = AnyRow as unknown as Schema.Codec<TypedAhead, unknown>;
+
 export const PageEvents = UiSchema.TaggedEnum({
 	Asked: {
 		action: Schema.String,
 		row: Schema.NullOr(AnyRow),
 		many: Schema.optional(Many)
 	},
-	OpenedForm: { id: Schema.NullOr(Schema.String) },
+	OpenedForm: { id: Schema.NullOr(Schema.String), typed: Schema.optional(TypedAhead) },
 	Chose: { key: Schema.String, choice: Schema.NullOr(Choice) }
 });
 export type PageEvents = typeof PageEvents.Type;

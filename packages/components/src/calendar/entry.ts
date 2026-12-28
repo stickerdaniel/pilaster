@@ -1,6 +1,6 @@
 import { Html } from 'effect/ui/html';
-import { cn } from '../shadcn/utils.ts';
 import type { CalendarView } from './days.ts';
+import { inColor } from './dot.ts';
 import type { Span } from './layout.ts';
 import { spokenSpan } from './times.ts';
 
@@ -23,8 +23,6 @@ export const colorOf = (id: string) => {
 	return colorAt(hash);
 };
 
-export const inColor = (color: number) => ({ '--calendar': `var(--calendar-${color})` });
-
 export const EntryRef = Html.ref('CalendarEntry', 'button');
 const GridRef = Html.ref('CalendarGrid', 'div');
 export const gridRef = (view: CalendarView) => GridRef.at(view === 'month' ? 'month' : 'time');
@@ -33,15 +31,6 @@ export const entryId = (place: string, id: string) => `entry ${place} ${id}`;
 
 const spokenText = (entry: CalendarEntry) =>
 	[entry.title, entry.place, spokenSpan(entry), entry.outlined].filter(Boolean).join(', ');
-
-export const CalendarDot = <Msg>(
-	h: Html.H<Msg>,
-	{ color, class: extra }: { readonly color: number; readonly class?: string }
-) =>
-	h.span
-		.class(cn('size-2 shrink-0 rounded-full bg-(--calendar)', extra))
-		.style(inColor(color))
-		.attr('data-slot', 'calendar-dot');
 
 export interface Moved {
 	readonly id: string;
@@ -56,6 +45,7 @@ export interface EntryEvents<Msg> {
 	readonly onOpen: (opened: { readonly id: string; readonly place: string }) => Msg;
 	readonly onFocus?: (focused: { readonly id: string; readonly place: string }) => Msg;
 	readonly onArrow?: (pressed: { readonly key: string }) => Msg;
+	readonly onKey?: (pressed: { readonly key: string }) => Msg | undefined;
 	readonly current?: string | undefined;
 	readonly opened?: string | undefined;
 	readonly onMove?: (moved: Moved) => Msg;
@@ -71,7 +61,7 @@ export const EntryButton = <Msg>(
 		readonly now: number;
 	}
 ) => {
-	const { entry, place, now, current, opened, onOpen, onFocus, onArrow, onMove } = options;
+	const { entry, place, now, current, opened, onOpen, onFocus, onArrow, onKey, onMove } = options;
 	const id = entryId(place, entry.id);
 	return h.button
 		.key(id)
@@ -107,7 +97,9 @@ export const EntryButton = <Msg>(
 		.on(
 			'keydown',
 			({ key, ctrl, meta, alt, shift }) =>
-				ARROWS.includes(key) && !ctrl && !meta && !alt && !shift ? onArrow?.({ key }) : undefined,
+				ctrl || meta || alt || shift
+					? undefined
+					: (ARROWS.includes(key) ? onArrow : onKey)?.({ key }),
 			{ preventDefault: true }
 		);
 };

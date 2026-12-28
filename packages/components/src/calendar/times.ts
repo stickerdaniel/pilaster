@@ -41,8 +41,7 @@ export const spanText = ({ from, to }: Time) => {
 
 const isMidnight = (at: number) => instantOf(wallAt(at).day) === at;
 
-export const isWholeDays = (span: Time) =>
-	isMidnight(span.from) && isMidnight(span.to) && coversDay(span);
+const isWholeDays = (span: Time) => isMidnight(span.from) && isMidnight(span.to) && coversDay(span);
 
 export const wholeSpanText = (span: Time) => {
 	const [first, last] = [wallAt(span.from).day, lastDayOf(span)];

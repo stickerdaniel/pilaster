@@ -3,7 +3,7 @@ import type { AnyResource, WhoIsHere } from '#repo/core/internal';
 import type { DashboardPage } from './dashboard.ts';
 import type { Desk } from './desk.ts';
 import { pageFallback, recordFallback } from './fallbacks.ts';
-import type { AnyRow, PageEvents } from './kit.ts';
+import type { AnyRow, PageEvents, TypedAhead } from './kit.ts';
 import type { Navigation } from './navigation.ts';
 import { listId, listSection } from './record-lists.ts';
 import type { Kept } from './person-store.ts';
@@ -49,7 +49,11 @@ interface Shown<Msg> {
 			readonly many: Many | null;
 			readonly opener: string;
 		}) => Msg;
-		readonly OpenedForm: (opened: { readonly route: RouteValue; readonly opener: string }) => Msg;
+		readonly OpenedForm: (opened: {
+			readonly route: RouteValue;
+			readonly opener: string;
+			readonly typed: TypedAhead | undefined;
+		}) => Msg;
 		readonly ToggledList: (toggled: { readonly list: string }) => Msg;
 		readonly Chose: (chosen: Omit<Extract<PageEvents, { readonly _tag: 'Chose' }>, '_tag'>) => Msg;
 	};
@@ -80,11 +84,12 @@ export const contentOf =
 		const onEmit = (resource: string, opener = PAGE_ITSELF, search: RouteValue['search'] = {}) => ({
 			Asked: ({ action, row, many }: Extract<PageEvents, { readonly _tag: 'Asked' }>) =>
 				on.AskedForAction({ resource, action, row, many: many ?? null, opener }),
-			OpenedForm: ({ id }: Extract<PageEvents, { readonly _tag: 'OpenedForm' }>) =>
+			OpenedForm: ({ id, typed }: Extract<PageEvents, { readonly _tag: 'OpenedForm' }>) =>
 				on.OpenedForm({
 					route:
 						id === null ? routeTo(resource, 'new', { search }) : routeTo(resource, 'edit', { id }),
-					opener
+					opener,
+					typed
 				}),
 			Chose: ({ key, choice }: Extract<PageEvents, { readonly _tag: 'Chose' }>) =>
 				on.Chose({ key, choice })
@@ -140,7 +145,14 @@ export const contentOf =
 			const title = pages.kit.calendarFor(person)?.title ?? pages.kit.title;
 			return pages.CalendarPage?.(h, {
 				key,
-				props: { ...props, route: page, kept, letters: shown.letters, busy: shown.busy },
+				props: {
+					...props,
+					route: page,
+					kept,
+					letters: shown.letters,
+					available: availableFor(spot.resource),
+					busy: shown.busy
+				},
 				onEmit: onEmit(spot.resource),
 				fallback: ({ _tag }) => pageFallback(h, title, _tag === 'Failure')
 			});

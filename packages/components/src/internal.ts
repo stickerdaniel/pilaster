@@ -11,7 +11,6 @@ export {
 	type CalendarView
 } from './calendar/days.ts';
 export {
-	CalendarDot,
 	colorAt,
 	colorOf,
 	entryId,
@@ -22,7 +21,9 @@ export {
 } from './calendar/entry.ts';
 export { barsIn, blocksOn, spotAfter, weekOfMonth, type Bar } from './calendar/layout.ts';
 export { linesIn, MonthGrid, WatchSize, type MonthWeek } from './calendar/month-grid.ts';
-export { TimeGrid, type CalendarColumn } from './calendar/time-grid.ts';
+export { CalendarDot, inColor } from './calendar/dot.ts';
+export { nextFree } from './calendar/moves.ts';
+export { NEW_ENTRY, TimeGrid, type CalendarColumn, type NewEntry } from './calendar/time-grid.ts';
 export {
 	dayOn,
 	headOn,
@@ -37,6 +38,7 @@ export { Anchor, anchorLabel, anchorNote, Destination } from './anchor.ts';
 export { ArchivedBadge } from './archived-badge.ts';
 export { ClippedText, RevealClippedText } from './clipped-text.ts';
 export { CopyButton } from './copy-button.ts';
+export { dressIn } from './dress.ts';
 export { FilterButton, FilterChip } from './filter-chip.ts';
 export { Alert, AlertDescription, AlertTitle } from './shadcn/alert.ts';
 export { Avatar } from './shadcn/avatar.ts';

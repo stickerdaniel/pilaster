@@ -164,8 +164,8 @@ export const dragIn = (
 	let wasFree = false;
 	let isOver = false;
 	const hover = document.createElement('div');
-	hover.className = 'pointer-events-none absolute -right-1.5 -left-0.5 bg-muted/50';
-	hover.style.height = `${HALF * PX}px`;
+	hover.className = 'pointer-events-none absolute bg-muted/50';
+	hover.style.cssText = `inset-inline: -2px -6px; height: ${HALF * PX}px`;
 
 	const draw = () => {
 		const columns = columnsIn(region);

@@ -5,12 +5,11 @@ import { CircleAlertIcon, Icon } from '../shadcn/icon.ts';
 import { cn } from '../shadcn/utils.ts';
 import { wallAt } from './days.ts';
 import { EditTimes } from './edit-times.ts';
+import { CalendarDot, inColor } from './dot.ts';
 import {
-	CalendarDot,
 	EntryButton,
 	gridRef,
 	HOW,
-	inColor,
 	type CalendarEntry,
 	type EntryEvents,
 	type Moved
@@ -138,7 +137,7 @@ export interface NewEntry extends Omit<Moved, 'id'> {
 export const NEW_ENTRY = 'calendar-new-entry';
 
 const NEW =
-	'calendar-entry pointer-events-none absolute left-0 z-40 flex w-full flex-col overflow-hidden rounded-sm pl-2 text-left text-xs';
+	'calendar-entry pointer-events-none absolute left-0 z-50 flex w-full flex-col overflow-hidden rounded-sm pl-2 text-left text-xs';
 const RING = '0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent)';
 
 const newBlock = <Msg>(

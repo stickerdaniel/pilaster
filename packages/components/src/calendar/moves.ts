@@ -5,7 +5,7 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const WHOLE_DAY = 1440;
-export const STEP = 15;
+const STEP = 15;
 export const HALF = 30;
 const NEW = 60;
 

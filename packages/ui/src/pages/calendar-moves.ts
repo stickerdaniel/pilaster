@@ -1,6 +1,6 @@
 import { movedText, type Moved } from '#repo/components/internal';
 import type { Calendar } from '#repo/core/internal';
-import { isRefused, type Cell, type Cells, type TypedCell } from '../cells/cells.ts';
+import { isRefused, type Cell, type Cells, type Move, type TypedCell } from '../cells/cells.ts';
 import { filledWith } from '../cells/filled.ts';
 import type { CalendarEntries } from './calendar-entries.ts';
 import type { Room } from './calendar-rooms.ts';
@@ -69,6 +69,12 @@ export const calendarMovesOf = (
 		const textAt = (time: Pick<Moved, 'from' | 'to'>, room: Room | undefined) =>
 			[movedText(time), ...(isAside && room ? [room.name] : [])].join(', ');
 		const earlier = { from: Number(values[start]), to: Number(values[end]) };
+		const move: Move = {
+			values: { [start]: from, [end]: to, ...room },
+			labels: isAside && after ? { [beside]: after.id === NO_ROOM ? '' : after.name } : {},
+			says: `Moved to ${textAt({ from, to }, after)}`,
+			undone: `Moved back to ${textAt(earlier, before)}`
+		};
 		const cell: TypedCell = {
 			resource: resourceName,
 			id: row.record.id,
@@ -79,12 +85,7 @@ export const calendarMovesOf = (
 			row,
 			place,
 			told: null,
-			move: {
-				values: { [start]: from, [end]: to, ...room },
-				labels: isAside && after ? { [beside]: after.id === NO_ROOM ? '' : after.name } : {},
-				says: `Moved to ${textAt({ from, to }, after)}`,
-				undone: `Moved back to ${textAt(earlier, before)}`
-			}
+			move
 		};
 		return { ...cell, told: filledWith(kit, person, cell).problem() };
 	};

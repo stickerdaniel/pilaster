@@ -155,11 +155,7 @@ export const checkCalendar = ({
 		refuse(
 			`${whose} asks for the values of ${own}, and filterAs gives this filter values of its own. Take ${own} out of filterAs`
 		);
-	if (!update) return;
-	const asked = new Map(askedFields(update));
-	const fixed = [start, end, beside].find((field) => field && !asked.has(field));
-	if (fixed)
-		refuse(
-			`${whose} moves a record by its ${fixed}, so its update action ${update.actionName} needs to ask for it`
-		);
+	for (const field of [start, end, beside])
+		if (update && field && !askedFields(update).some(([id]) => id === field))
+			refuse(`${whose} moves records, and ${update.actionName} does not ask for ${field}`);
 };

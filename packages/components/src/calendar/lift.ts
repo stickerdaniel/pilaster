@@ -25,7 +25,7 @@ const WAYS: { readonly [key in string]?: 1 | -1 } = {
 	ArrowRight: 1
 };
 const PLACES = ['Enter', ' '];
-export const LIFTED =
+const LIFTED =
 	'Lifted. The arrows move it, Shift with the arrows up and down changes its end, Enter places it, Escape puts it back.';
 
 const steppedTo = (
