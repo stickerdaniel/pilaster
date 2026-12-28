@@ -119,7 +119,7 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import { Records } from './rights.ts';
 
-const employees = [{ id: 'ada', name: 'Ada', role: 'office' as const, shopId: 'aachen' }];
+const employees = [{ id: 'ada', name: 'Ada', role: 'office' as const, shopId: 'lisbon' }];
 
 export const PeopleLive = Layer.succeed(Records.People, {
 	now: (id) => Effect.sync(() => employees.find((employee) => employee.id === id))

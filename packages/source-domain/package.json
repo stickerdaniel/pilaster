@@ -11,7 +11,7 @@
 		"#repo/*": "@pilaster/*"
 	},
 	"scripts": {
-		"types": "tsc -p tsconfig.json && tsc -p tsconfig.shipped.json"
+		"types": "tsc -p tsconfig.json"
 	},
 	"dependencies": {
 		"@alchemy.run/domain": "2.0.0-beta.88",

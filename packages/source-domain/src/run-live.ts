@@ -96,19 +96,23 @@ interface Allowed {
 
 const patient = Schedule.min([Schedule.exponential('100 millis'), Schedule.spaced('2 seconds')]);
 
-const surely = <A>(effect: Effect.Effect<A>) =>
-	effect.pipe(Effect.sandbox, Effect.retry(patient), Effect.orDie);
+const untilItWorks =
+	(name: string) =>
+	<A>(effect: Effect.Effect<A>) =>
+		effect.pipe(
+			Effect.sandbox,
+			Effect.tapError((cause) => Effect.logWarning(`${name} runs again`, cause)),
+			Effect.retry(patient),
+			Effect.orDie
+		);
+
+const surely = untilItWorks('A statement of a run');
 
 const step = <A, I>(name: string, success: Schema.Codec<A, I>, execute: Effect.Effect<A>) =>
 	Activity.make({
 		name,
 		success,
-		execute: execute.pipe(
-			Effect.sandbox,
-			Effect.tapError((cause) => Effect.logWarning(`The step ${name} runs again`, cause)),
-			Effect.retry(patient),
-			Effect.orDie
-		)
+		execute: untilItWorks(`The step ${name}`)(execute)
 	});
 
 type Reason = NonNullable<RunEnd['reason']>;

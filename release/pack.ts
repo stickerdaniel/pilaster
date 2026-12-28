@@ -3,7 +3,7 @@ import { cp, glob, readFile, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import manifest from './package.json' with { type: 'json' };
 
-const ROOT = join(import.meta.dirname, '..');
+export const ROOT = join(import.meta.dirname, '..');
 const RAW = manifest.repository.url.replace(
 	/^git\+https:\/\/github\.com\/(.*)\.git$/,
 	'https://raw.githubusercontent.com/$1/HEAD/'
@@ -12,6 +12,9 @@ const PARTS = ['core', 'components', 'fields', 'ui', 'source-domain'];
 
 const run = (cwd: string, ...[command = '', ...args]: readonly string[]) =>
 	execFileSync(command, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
+
+export const compile = (cwd: string, ...options: readonly string[]) =>
+	execFileSync('bunx', ['tsc', ...options], { cwd, stdio: ['ignore', 'inherit', 'inherit'] });
 
 const dependencies = async () => {
 	const parts = await Promise.all(
@@ -31,14 +34,8 @@ const dependencies = async () => {
 	);
 };
 
-export const pack = async (folder: string) => {
-	const dist = join(folder, 'dist');
-	run(ROOT, 'bunx', 'tsc', '-p', 'release/tsconfig.json', '--outDir', dist);
-	for (const part of PARTS)
-		await cp(join(ROOT, 'packages', part, 'src'), join(dist, part, 'src'), {
-			recursive: true,
-			filter: (path) => !path.endsWith('.ts') && basename(path) !== 'testing'
-		});
+export const build = async (dist: string, ...options: readonly string[]) => {
+	compile(ROOT, '-p', 'release/tsconfig.json', '--outDir', dist, ...options);
 	for await (const file of glob('**/*.d.ts', { cwd: dist })) {
 		const types = await readFile(join(dist, file), 'utf8');
 		await writeFile(
@@ -46,6 +43,16 @@ export const pack = async (folder: string) => {
 			types.replaceAll(`import("@${manifest.name}/`, 'import("#repo/')
 		);
 	}
+};
+
+export const pack = async (folder: string) => {
+	const dist = join(folder, 'dist');
+	await build(dist);
+	for (const part of PARTS)
+		await cp(join(ROOT, 'packages', part, 'src'), join(dist, part, 'src'), {
+			recursive: true,
+			filter: (path) => !path.endsWith('.ts') && basename(path) !== 'testing'
+		});
 	await cp(join(ROOT, 'LICENSE'), join(folder, 'LICENSE'));
 	const readme = await readFile(join(ROOT, 'README.md'), 'utf8');
 	await writeFile(join(folder, 'README.md'), readme.replaceAll(/(?<=src(set)?=")(?!https:)/g, RAW));

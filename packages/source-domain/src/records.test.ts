@@ -1472,3 +1472,17 @@ test('an own command offers records under a name that is no field of the schema'
 			expect(record.shelfId).toBe('locked');
 		})
 	));
+
+test('an option that nobody reads stops the start', () => {
+	const schema = Schema.Struct({ id: Schema.String, name: Schema.String });
+	const see = () => ({ name: 'Ada' });
+	expect(() =>
+		// @ts-expect-error The types refuse it too
+		Records.Aggregate('Secret', { schema, right: MayBorrow, see })
+	).toThrow('Secret has no option see. It takes schema, right, restores, sees');
+	const aggregate = Records.Aggregate('Secret', { schema, right: MayBorrow });
+	expect(() =>
+		// @ts-expect-error The types refuse it too
+		Records.ByHand({ aggregate, schema, record: () => null, see })
+	).toThrow('Records.ByHand has no option see. It takes aggregate, schema, record');
+});

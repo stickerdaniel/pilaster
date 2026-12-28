@@ -11,6 +11,7 @@ import {
 	NO_CHECKS,
 	outlineOf,
 	refuse,
+	refuseUnknown,
 	relationOf,
 	type AnyResource,
 	type ListedIn,
@@ -39,6 +40,23 @@ export interface ByHand<
 	readonly message?: (event: Domain.Aggregate.EventOf<A>) => string | null;
 }
 
+const OPTIONS: Record<keyof ByHand<Domain.Aggregate.Any, RecordSchema, never>, true> = {
+	aggregate: true,
+	schema: true,
+	record: true,
+	checks: true,
+	choosable: true,
+	removedBy: true,
+	message: true,
+	sees: true,
+	access: true
+};
+
+const RULES = ['checkOpen', 'checkFit', 'checkChosen'];
+
+const withoutRules = (origin: object) =>
+	Object.fromEntries(Object.entries(origin).filter(([option]) => !RULES.includes(option)));
+
 const refuseChecked = (schema: RecordSchema) => {
 	if (checksOf(schema).filters.length > 0)
 		refuse(
@@ -49,6 +67,7 @@ const refuseChecked = (schema: RecordSchema) => {
 export const byHandWith =
 	<Person>() =>
 	<A extends Domain.Aggregate.Any, S extends RecordSchema>(origin: ByHand<A, S, Person>) => {
+		refuseUnknown('Records.ByHand', withoutRules(origin), OPTIONS);
 		refuseChecked(origin.schema);
 		return origin;
 	};

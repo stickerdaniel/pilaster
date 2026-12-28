@@ -31,6 +31,8 @@ const READS: readonly string[] = [
 	'BookingRecord'
 ];
 
+const READ_ONLY = Locator.attr('readonly');
+
 const TOAST_TIMER = 'WaitBeforeDismissal';
 
 const observedHttpClient = (observe: (cache: Query.Cache['Service']) => void) =>
@@ -193,6 +195,12 @@ export const visit = Effect.fn(function* (
 	return {
 		...play,
 		play,
+		type: (where: Locator.Locator, text: string) =>
+			Effect.suspend(() =>
+				play.root.all(Locator.and(where, READ_ONLY)).length > 0
+					? Effect.die(new Error('Nobody can type into this input, because it is read-only'))
+					: play.type(where, text)
+			),
 		history,
 		watched,
 		cached: <Args, A, E>(query: Stored<Args, A, E>, args: Args) =>

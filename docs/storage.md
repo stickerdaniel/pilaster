@@ -142,7 +142,7 @@ Seven days after the end the server deletes these rows, and it clears the filter
 
 ## Where pins and saved views stand
 
-What a person pins and saves are events of `PilasterDesk`, one stream per person. They have no table. A person has at most 30 pins and 200 views.
+Pins and saved views are events of `PilasterDesk`, one stream per person. They have no table. A person has at most 30 pins and 200 views.
 
 Domain folds the stream into one event after every 50 changes. After each view that is saved or removed, the server folds it at once, and the earlier search and filter leave the database within seconds. A backup from before still has them.
 
