@@ -40,7 +40,6 @@ import {
 	accessIn,
 	carriedOver,
 	changedIn,
-	comparedWith,
 	draftsOf,
 	entriesOf,
 	lackingIn,
@@ -55,6 +54,7 @@ import {
 	sentIn,
 	suggestedIn,
 	typedIn,
+	withoutRefused,
 	type Entry
 } from './entries.ts';
 import {
@@ -435,12 +435,7 @@ export const recordFormOf = (kit: Kit) => {
 		const isNewer = props.action === kit.update?.actionName && !isSame(props.row, model.row);
 		const next = withNewest({ ...model, seen: props }, props.row);
 		return isNewer && !isDirty(next)
-			? {
-					...startWith(props, model.language, model.round),
-					notes: model.notes,
-					problems: model.problems.filter(({ theirs }) => theirs === undefined),
-					kept: model.kept
-				}
+			? { ...startWith(props, model.language, model.round), notes: model.notes, kept: model.kept }
 			: next;
 	};
 
@@ -566,8 +561,7 @@ export const recordFormOf = (kit: Kit) => {
 		return $.set({ ...model, submits: false, problems, run: Run.Sending() }).run(
 			queries.RunAction.make({
 				action: action.actionName,
-				record:
-					model.row && comparedWith(entries, model.drafts, model.row, model.newest ?? model.row),
+				record: model.row?.record ?? null,
 				typed,
 				attempt: model.attempt,
 				form: formOf(model)
@@ -578,8 +572,12 @@ export const recordFormOf = (kit: Kit) => {
 	const answered = ($: Step, answer: typeof Answer.Type) => {
 		const { model } = $;
 		const action = actionIn(model);
-		const idle = follow({ ...model, run: Run.Idle() }, $.props);
-		if (!action) return $.set(idle);
+		const followed = follow({ ...model, run: Run.Idle() }, $.props);
+		if (!action) return $.set(followed);
+		const idle =
+			answer._tag === 'Refused' && followed.row
+				? { ...followed, row: withoutRefused(followed.row, answer.rejection) }
+				: followed;
 		const { entries, open, changed, lost } = viewOf(idle);
 		const { row, newest } = idle;
 		const isOpen = (input: string) => open.some(({ field: { id } }) => id === input);

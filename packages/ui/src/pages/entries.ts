@@ -4,6 +4,7 @@ import {
 	acceptsNull,
 	changeBetween,
 	changedList,
+	chosenIn,
 	foreseenIn,
 	idsIn,
 	initialOf,
@@ -137,24 +138,16 @@ export const carriedOver = (
 	};
 };
 
-const parsed = ({ field }: Entry, drafts: Drafts) => field.parse(drafts[field.id] ?? '');
-
-export const comparedWith = (
-	entries: readonly Entry[],
-	drafts: Drafts,
-	{ record }: AnyRow,
-	newest: State
-): AnyRow['record'] => {
-	const lists = entries.flatMap((entry) => {
-		const { field } = entry;
-		if (field.kind !== 'relations') return [];
-		const left = [valueIn(newest.record, field), parsed(entry, drafts)].flatMap(idsIn);
-		const before = idsIn(valueIn(record, field));
-		const after = before.filter((id) => left.includes(id));
-		return after.length === before.length ? [] : [[field.id, after]];
+export const withoutRefused = (row: AnyRow, rejection: unknown): AnyRow => {
+	const chosen = chosenIn(rejection);
+	const record = Object.entries(row.record).map(([field, value]) => {
+		const removed = chosen.flatMap((each) => (each.field === field ? [each.id] : []));
+		return [field, changedList(value, { added: [], removed })];
 	});
-	return { ...record, ...Object.fromEntries(lists) };
+	return { ...row, record: Object.fromEntries(record) };
 };
+
+const parsed = ({ field }: Entry, drafts: Drafts) => field.parse(drafts[field.id] ?? '');
 
 const orNull = (entry: Entry, value: unknown) => value ?? (accepts(entry, null) ? null : undefined);
 

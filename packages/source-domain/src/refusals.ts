@@ -1,6 +1,6 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Schema from 'effect/Schema';
-import type { RecordSchema } from '#repo/core/internal';
+import { ChosenReference, type RecordSchema } from '#repo/core/internal';
 import { partOf, type Recorded } from './flat.ts';
 
 export class RecordExists extends Domain.Rejection('RecordExists') {}
@@ -19,13 +19,7 @@ export class RecordUnfit extends Domain.Rejection('RecordUnfit', {
 	)
 }) {}
 export class ReferenceRefused extends Domain.Rejection('ReferenceRefused', {
-	chosen: Schema.Array(
-		Schema.Struct({
-			field: Schema.String,
-			id: Schema.String,
-			isRemoved: Schema.optionalKey(Schema.Boolean)
-		})
-	)
+	chosen: Schema.Array(ChosenReference)
 }) {}
 export class FieldUnseen extends Domain.Rejection('FieldUnseen', { field: Schema.String }) {}
 export class RecordHidden extends Domain.Rejection('RecordHidden') {}

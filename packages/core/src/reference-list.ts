@@ -37,6 +37,15 @@ export const isListChange = Schema.is(
 
 export const idsIn = (value: unknown): Ids => (Array.isArray(value) ? value.map(String) : []);
 
+export const ChosenReference = Schema.Struct({
+	field: Schema.String,
+	id: Schema.String,
+	isRemoved: Schema.optionalKey(Schema.Boolean)
+});
+const isAboutChosen = Schema.is(Schema.Struct({ chosen: Schema.Array(ChosenReference) }));
+
+export const chosenIn = (rejection: unknown) => (isAboutChosen(rejection) ? rejection.chosen : []);
+
 const without = (ids: Ids, others: Ids) => ids.filter((id) => !others.includes(id));
 
 export const changeBetween = (before: unknown, after: unknown): ListChange => {

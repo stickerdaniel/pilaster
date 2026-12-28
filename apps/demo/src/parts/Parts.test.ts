@@ -26,6 +26,7 @@ const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
 
 type Session = Effect.Success<ReturnType<typeof visit>>;
+type Demo = Effect.Success<ReturnType<typeof startDemo>>;
 
 const shown = (text: string) => Locator.text(text);
 const alert = HtmlLocator.role('alert');
@@ -226,29 +227,51 @@ test.each([
 	)
 );
 
+const hideHinge = (client: Demo['client'], internal: boolean, revision: number) =>
+	client.UpdatePart({ id: HINGE, revision, changes: { internal } });
+const HINGE_STAYS = 'You can no longer remove Hinge. You can still save the rest.';
+
 test.each([
-	[
-		'and the next save keeps the rest',
-		['fuse'],
-		['Fuse', 'Wood screws'],
-		[...target.partIds, FUSE]
-	],
-	['and stays when nothing else has changed', [], ['Wood screws'], target.partIds]
-])('a part that turns hidden while a person removes it is named, %s', (_, added, left, saved) =>
+	['the next save keeps the rest', ['fuse'], ['Fuse', 'Wood screws'], [...target.partIds, FUSE]],
+	['it stays when nothing else has changed', [], ['Wood screws'], target.partIds]
+])('a part that turns hidden while a person removes it is named, and %s', (_, added, left, saved) =>
 	run(
 		Effect.gen(function* () {
 			const { session, client, stored } = yield* opened(target, RECEPTION);
 			yield* session.click(button('Remove Hinge'));
 			yield* Effect.forEach(added, (name) => pick(session, name));
-			yield* client.UpdatePart({ id: HINGE, revision: 1, changes: { internal: true } });
-			yield* save(session);
-			expect(textsOf(session, alert)).toEqual([
-				'You can no longer remove Hinge. You can still save the rest.'
-			]);
+			yield* hideHinge(client, true, 1);
+			yield* session.hold();
+			yield* session.click(button('Save'));
+			yield* session.progressed;
+			expect(textsOf(session, alert)).toEqual([HINGE_STAYS]);
 			expect(chips(session)).toEqual(left);
-			yield* save(session);
+			yield* session.click(button('Save'));
+			yield* session.progressed;
 			yield* session.expect(surface).toBeAbsent();
 			expect(yield* stored).toEqual(saved);
 		})
 	)
 );
+
+test('a part that a person may remove again comes back into the form, and its message goes', () =>
+	run(
+		Effect.gen(function* () {
+			const { session, client, stored } = yield* opened(target, RECEPTION);
+			yield* session.streamed;
+			yield* session.click(button('Remove Hinge'));
+			yield* hideHinge(client, true, 1);
+			yield* save(session);
+			expect(textsOf(session, alert)).toEqual([HINGE_STAYS]);
+			yield* hideHinge(client, false, 2);
+			yield* client.UpdateRepair({ id: target.id, revision: 1, changes: { title: 'Cold room' } });
+			yield* Effect.repeat(session.streamed, {
+				until: () => chips(session).includes('Hinge')
+			});
+			yield* session.expect(alert).toBeAbsent();
+			yield* session.click(button('Remove Hinge'));
+			yield* save(session);
+			yield* session.expect(surface).toBeAbsent();
+			expect(yield* stored).toEqual([partCalled('Wood screws')]);
+		})
+	));

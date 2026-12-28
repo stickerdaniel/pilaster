@@ -101,6 +101,8 @@ export {
 export {
 	changeBetween,
 	changedList,
+	chosenIn,
+	ChosenReference,
 	idsIn,
 	inOrder,
 	isListChange,
