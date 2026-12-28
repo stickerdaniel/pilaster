@@ -23,6 +23,7 @@ import {
 	SignedIn,
 	Tools
 } from './testing/workshop.ts';
+import { openSigns } from './testing/signs.ts';
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
@@ -72,6 +73,22 @@ test('a restored record is back with every value, a revision more, and the perso
 				['Archived', 'Ada'],
 				['Created', 'Ada']
 			]);
+		})
+	));
+
+test('a restored record has its texts in every language', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada } = yield* openSigns();
+			const texts = {
+				title: { en: 'Exit', de: 'Ausgang', fr: 'Sortie' },
+				body: { en: '**Keep** clear', de: '**Frei** halten', fr: '' }
+			};
+			yield* ada.client.CreateSign({ id: 'exit', ...texts });
+			yield* ada.client.ArchiveSign({ id: 'exit' });
+			const { commits: atLeast } = yield* ada.client.RestoreSign({ id: 'exit' });
+			const found = yield* ada.client.SignDetails({ id: 'exit' }, { atLeast });
+			expect(found?.record).toEqual({ id: 'exit', ...texts, revision: 3, archived: false });
 		})
 	));
 
