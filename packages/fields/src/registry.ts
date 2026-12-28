@@ -22,7 +22,6 @@ import { relation } from './relation.ts';
 import { relations } from './relations.ts';
 import { text } from './text.ts';
 import { time } from './time-of-day.ts';
-import { when } from './when.ts';
 
 export const fieldTypes = {
 	text,
@@ -51,7 +50,7 @@ export const fieldTypes = {
 	person,
 	ago,
 	archived,
-	when,
+	when: choice,
 	url: late('url', text),
 	email: late('email', text),
 	slug: late('slug', text),

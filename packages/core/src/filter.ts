@@ -8,6 +8,7 @@ import { holdsReferences, kindSetFor, relationOf } from './field.ts';
 import { textsOf, type TextsOf } from './languages.ts';
 import { When } from './period.ts';
 import type { TargetOf } from './record.ts';
+import type { CountryField } from './texts.ts';
 
 export interface Span<Bound extends number | string> {
 	readonly from?: Bound;
@@ -30,11 +31,22 @@ type Narrowed<Value, Day = never> = Value extends number
 			: Value
 		: Value;
 
+type HoldsCountry<Field> = Field extends CountryField
+	? true
+	: Field extends
+				| { readonly schema: infer Inner }
+				| { readonly to: infer Inner }
+				| { readonly members: readonly [infer Inner, Schema.Null] }
+		? HoldsCountry<Inner>
+		: false;
+
 export type NarrowedField<Field, Value, Day = never> = Field extends ListOfEntries
 	? TextFilter
-	: [TextsOf<Field>] extends [never]
-		? Narrowed<Exclude<Value, undefined>, Day>
-		: TextFilter;
+	: HoldsCountry<Field> extends true
+		? Exclude<Value, undefined>
+		: [TextsOf<Field>] extends [never]
+			? Narrowed<Exclude<Value, undefined>, Day>
+			: TextFilter;
 
 type ValueOf<S extends Schema.Constraint> = [TargetOf<S>] extends [never]
 	? NarrowedField<S, S['Type']>

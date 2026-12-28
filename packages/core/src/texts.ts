@@ -76,10 +76,15 @@ export const Slug = ({ from }: { readonly from: string }) =>
 export const Code = ({ language }: { readonly language: string }) =>
 	Schema.String.annotate({ admin: { kind: 'code', syntax: language } });
 
+export interface CountryField extends Schema.String {
+	readonly Rebuild: CountryField;
+	readonly '~admin/Country': true;
+}
+
 export const Country = () =>
 	Schema.String.annotate({ admin: { kind: 'country' } }).check(
 		matches((code) => countryIn('en', code) !== undefined, 'Choose a country.')
-	);
+	) as unknown as CountryField;
 
 export const Money = (currency: string) => {
 	if (!/^[A-Z]{3}$/.test(currency))

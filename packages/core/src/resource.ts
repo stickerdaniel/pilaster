@@ -384,8 +384,14 @@ export const checkAsked = (name: string, resource: AnyResource) => {
 		);
 };
 
+const needsChoices = (what: string, owner: string, resourceName: string) =>
+	`The ${what} of ${owner} is chosen from other records, so the reads of ${resourceName} need the query choices`;
+
 export const checkResource = (resource: AnyResource) => {
 	const { resourceName, schema, reads, right, filters, filterAs } = resource;
+	const chosen = referencesIn(schema).find((field) => filters.includes(field));
+	if (chosen && !reads.choices)
+		refuse(needsChoices(`filter ${chosen}`, resourceName, resourceName));
 	const stray = Object.keys(filterAs).find((field) => !filters.includes(field));
 	if (stray) refuse(strayMistake(stray));
 	for (const [field, text] of Object.entries(schema.fields)) {
@@ -416,10 +422,7 @@ export const checkResource = (resource: AnyResource) => {
 				`The input ${suggested.id} of ${action.actionName} is chosen from other records, so the action cannot suggest a value for it`
 			);
 		const [picked] = reads.choices ? [] : relations;
-		if (picked)
-			refuse(
-				`The input ${picked.id} of ${action.actionName} is chosen from other records, so the reads of ${resourceName} need the query choices`
-			);
+		if (picked) refuse(needsChoices(`input ${picked.id}`, action.actionName, resourceName));
 	}
 	checkEdits(resource);
 	const twice = repeatedIn(actions.map(({ actionName }) => actionName));

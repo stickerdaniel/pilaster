@@ -336,7 +336,7 @@ test('a copied address restores search, filter, sort, size and page without the 
 
 			yield* second.click(button('End'));
 			yield* second.answered;
-			yield* second.click(button('Clear'));
+			yield* second.click(button('Clear all'));
 			yield* second.answered;
 			yield* second.type(searchField, '');
 			yield* second.wait('300 millis');
