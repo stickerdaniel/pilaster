@@ -223,6 +223,14 @@ const PARTS: ReadonlyArray<readonly [name: string, price: number | null, madeIn:
 	[ARCHIVED_PART, 7.8, null]
 ];
 
+const SIZED_PART = 'Wood screws';
+const [SMALL, MEDIUM, LARGE, LONG] = [
+	{ id: 'small', name: '3.5 × 30 mm', price: 4.6, pack: 200 },
+	{ id: 'medium', name: '4 × 40 mm', price: 11, pack: 200 },
+	{ id: 'large', name: '5 × 60 mm', price: 14.9, pack: 100 },
+	{ id: 'long', name: '6 × 120 mm', price: 19.5, pack: 50 }
+];
+
 type Repair = (typeof RepairRecord)['schema']['Type'];
 type Part = (typeof PartRecord)['schema']['Type'];
 type Location = (typeof LocationRecord)['schema']['Type'];
@@ -312,16 +320,25 @@ const rooms: readonly Room[] = [
 
 const parts: readonly Part[] = PARTS.map(([name, price, madeIn], index) => {
 	const archived = name === ARCHIVED_PART;
+	const isSized = name === SIZED_PART;
 	return {
 		id: String(index + 1),
 		name,
 		price,
 		madeIn,
 		shopPage: madeIn && `https://parts.example/${name.toLowerCase().replaceAll(' ', '-')}`,
+		sizes: isSized ? [LONG, LARGE, { ...MEDIUM, price: 12 }] : [],
 		internal: name === INTERNAL_PART,
-		revision: archived ? 2 : 1,
+		revision: archived || isSized ? 2 : 1,
 		archived
 	};
+});
+
+export const formerPart = (part: Part): Part => ({
+	...part,
+	sizes: part.name === SIZED_PART ? [SMALL, MEDIUM, LARGE] : part.sizes,
+	revision: 1,
+	archived: false
 });
 
 const REPAIR_PARTS = [
