@@ -48,7 +48,7 @@ const PressedKey = {
 
 const EditorMessage = UiSchema.TaggedEnum({
 	Typed: { draft: Schema.String, label: Schema.String },
-	TypedAhead: { text: Schema.String, to: Schema.NullOr(To) },
+	TypedAhead: { to: Schema.NullOr(To) },
 	StartedToPick: {},
 	Pressed: PressedKey,
 	Dropped: {},
@@ -211,10 +211,8 @@ export const cellEditorOf = (kit: Kit) => {
 					? commit($, next, { ...LEFT, to: 'stay' })
 					: next;
 			},
-			TypedAhead: ($, { text, to }) => {
-				const next = text === '' ? $.model : { ...$.model, draft: text, label: '' };
-				return to === null ? next : commit($, next, { ...SAVE, to });
-			},
+			TypedAhead: ($, { to }) =>
+				to === null ? $.model : commit($, $.model, { ...SAVE, to, bad: isUnfinished($.props.box) }),
 			Settled: ($, { cell }) => {
 				const { draft } = $.model;
 				if (cell.stands === 'saved') return { ...$.model, row: cell.row, base: cell.draft };
