@@ -97,7 +97,8 @@ export const SignedInLive = Layer.succeed(SignedIn, (effect, { headers }) => {
 `src/server.ts` serves the records. They live in memory and are gone after a restart. [Storage](storage.md) has the way to Postgres.
 
 ```ts src/server.ts
-const ShopLive = Shop.layer(resources.layer).pipe(
+const ShopLive = resources.guards.pipe(
+	Layer.provideMerge(Shop.layer(resources.layer)),
 	Layer.provide([Domain.InMemory, RecordStore.layerMemory]),
 	Layer.provideMerge(SignedInLive)
 );

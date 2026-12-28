@@ -9,7 +9,16 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import * as Admin from '#repo/core/internal';
 import { RecordMissing, RecordUnfit, ReferenceRefused, snapshotOf } from './index.ts';
 import { RecordStore } from './store.ts';
-import { carry, guards, Hang, openGallery, Picture, Records, TAGS } from './testing/gallery.ts';
+import {
+	carry,
+	guards,
+	Hang,
+	openGallery,
+	Picture,
+	Pictures,
+	Records,
+	TAGS
+} from './testing/gallery.ts';
 import { startPostgres } from './testing/postgres.ts';
 
 const scope = Scope.makeUnsafe();
@@ -90,6 +99,56 @@ describe.each(Object.entries(STORES))('in %s', (_, store) => {
 				const { commits } = yield* change(gil, { added: ['blue'], removed: ['red', 'old'] });
 				expect((yield* shown(ada, 'sunset', commits)).record.tagIds).toEqual(['stolen', 'blue']);
 				expect((yield* shown(gil, 'sunset')).record.tagIds).toEqual(['blue']);
+			})
+		));
+
+	test('a restored record has its list again, with the tags that the person may not see', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, gil, shown } = yield* hung;
+				yield* gil.ArchivePicture({ id: 'sunset' });
+				const { commits } = yield* gil.RestorePicture({ id: 'sunset' });
+				expect((yield* shown(ada, 'sunset', commits)).record).toMatchObject({
+					...sunset,
+					revision: 3
+				});
+			})
+		));
+
+	test('an archived tag keeps its record archived, and only a person who sees the tag gets its name', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, gil, hal } = yield* hung;
+				yield* ada.ArchivePicture({ id: 'sunset' });
+				yield* ada.ArchiveTag({ id: 'stolen' });
+				const restore = (client: typeof ada) =>
+					Effect.map(Effect.flip(client.RestorePicture({ id: 'sunset' })), (refusal) =>
+						JSON.parse(JSON.stringify(refusal))
+					);
+				expect(yield* restore(ada)).toMatchObject(refused('stolen'));
+				expect(yield* restore(gil)).toEqual(refused(''));
+				expect(yield* restore(hal)).toEqual({
+					_tag: 'ReferenceRefused',
+					chosen: [{ field: '', id: '' }]
+				});
+			})
+		));
+
+	test('a record stays archived when one of its tags is gone', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, context } = yield* hung;
+				const pictures = yield* Effect.provideContext(Pictures.from, context);
+				const record = { ...sunset, id: 'lost', tagIds: ['red', 'nowhere'], revision: 1 };
+				const event = new Pictures.from.Archived({
+					record: { ...record, archived: true },
+					by: { id: 'ada', name: 'Ada' }
+				});
+				yield* pictures.import('lost', [event], { commandId: 'lost' });
+				expect(yield* Effect.flip(ada.RestorePicture({ id: 'lost' }))).toMatchObject({
+					_tag: 'ReferenceRefused',
+					chosen: [{ field: 'tagIds', id: '', isGone: true }]
+				});
 			})
 		));
 
@@ -371,7 +430,10 @@ const libraryWith = (labelIds: Schema.Codec<readonly string[]>, version: number)
 	const resources = Records.all(Books, Labels);
 	class Library extends Domain.Model('Library', resources) {}
 	class LibraryApi extends Domain.Api('LibraryApi', { model: Library }) {}
-	return { LibraryApi, live: Library.layer(resources.layer) };
+	return {
+		LibraryApi,
+		live: resources.guards.pipe(Layer.provideMerge(Library.layer(resources.layer)))
+	};
 };
 
 test('a list that held more words than it takes references keeps its record in use', () =>

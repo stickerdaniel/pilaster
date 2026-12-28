@@ -44,6 +44,7 @@ import {
 	type ManyAction,
 	type Runs
 } from './run.ts';
+import { rightsIn, withStanding } from './standing.ts';
 import { openRunRows } from './store.ts';
 
 export const RunPace = Context.Reference('source-domain/RunPace', {
@@ -203,7 +204,12 @@ const workOf = (
 			if (isEnd(said)) return said;
 			const { run, offered } = said;
 			const { right } = offered.listed.resource();
-			const rights = [session, right.list, right.record, ...offered.action.command.middleware];
+			const rights = [
+				session,
+				right.list,
+				right.record,
+				...rightsIn(offered.action.command.middleware)
+			];
 			const found = yield* directory(run.by.id).pipe(
 				Effect.map((person) => ({
 					person,
@@ -401,7 +407,11 @@ const workOf = (
 					return [];
 				}
 				const exit = yield* rows.sending(key, id, waits).pipe(
-					Effect.andThen(sending.send(command.value, { commandId: `${key}/${id}/${mark}` })),
+					Effect.andThen(
+						sending
+							.send(command.value, { commandId: `${key}/${id}/${mark}` })
+							.pipe(withStanding(action.command, person, id))
+					),
 					Effect.provideService(asking as unknown as Context.Key<never, unknown>, person),
 					Effect.result,
 					Effect.timeout(pace.command),

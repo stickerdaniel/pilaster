@@ -3,6 +3,7 @@ import type { CompactionKey } from '@alchemy.run/domain/Compaction';
 import type { ImplementationKey } from '@alchemy.run/domain/Saga';
 import type { PolicyKey } from '@alchemy.run/domain/Policy';
 import type { QueryKey } from '@alchemy.run/domain/Query';
+import type * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import type { WorkflowEngine } from 'effect/workflow/WorkflowEngine';
@@ -22,6 +23,7 @@ import {
 	type runsOf,
 	type RunStore
 } from './run.ts';
+import { guardsWith, type Standings } from './standing.ts';
 import type { RecordStore } from './store.ts';
 
 type AnyLayer = Layer.Layer<never, unknown, unknown>;
@@ -39,6 +41,7 @@ export interface Registered {
 }
 
 type AggregateOf<O> = O extends { readonly aggregate: infer A } ? A : O;
+type HostOf<A> = A extends Context.Key<infer Host, unknown> ? Host : never;
 type DecisionsOf<O> = O extends { readonly decisions: infer D extends readonly unknown[] }
 	? D
 	: readonly [];
@@ -104,6 +107,7 @@ export interface All<
 		Layer.Error<Rs[number]['layer']>,
 		Layer.Services<Rs[number]['layer'] | OwnLayer<Rs, Person>>
 	>;
+	readonly guards: Layer.Layer<Standings, never, HostOf<AggregateOf<Rs[number]['from']>>>;
 }
 
 export const allWith =
@@ -147,6 +151,7 @@ export const allWith =
 			sagas: [PilasterRunWork],
 			rewrites: [runs.PilasterForgetRun, desk.Forget],
 			compactions: [desk.Keep],
+			guards: guardsWith(setup.person),
 			layer: resources.reduce<AnyLayer>((merged, { layer }) => Layer.merge(merged, layer), layer)
 		} as unknown as All<Rs, Session, Person>;
 	};

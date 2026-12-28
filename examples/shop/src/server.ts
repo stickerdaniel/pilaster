@@ -9,7 +9,8 @@ import { RecordStore } from 'pilaster/domain';
 import { resources, Shop, ShopApi } from './shop.ts';
 import { OpenSession, SignedInLive } from './sign-in.ts';
 
-const ShopLive = Shop.layer(resources.layer).pipe(
+const ShopLive = resources.guards.pipe(
+	Layer.provideMerge(Shop.layer(resources.layer)),
 	Layer.provide([Domain.InMemory, RecordStore.layerMemory]),
 	Layer.provideMerge(SignedInLive)
 );

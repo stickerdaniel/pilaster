@@ -18,6 +18,7 @@ import { Actor } from './flat.ts';
 import type { Listed, Origin } from './origin.ts';
 import type { Filtered, Log } from './reader.ts';
 import { FieldUnseen } from './refusals.ts';
+import { rightsIn, type Standings } from './standing.ts';
 import { onlyThese, StrictCommand, StrictQuery } from './strict.ts';
 
 const MOST_CHOSEN = 1000;
@@ -102,13 +103,13 @@ const startCommand = <
 		{ readonly ids: readonly string[] } | { readonly search: string; readonly filters: Filters }
 	>
 ) => {
-	const guards = [session, rights.list, rights.record, ...action.command.middleware];
+	const guards = [session, rights.list, rights.record, ...rightsIn(action.command.middleware)];
 	const Start = StrictCommand(startTagOf<A['command']>(action.command), {
 		middleware: [...new Set(guards)] as unknown as readonly [
 			Session,
 			Rights['list'],
 			Rights['record'],
-			...A['command']['middleware']
+			...Array<Exclude<A['command']['middleware'][number], typeof Standings>>
 		],
 		input: { id: RunId, chosen, ...(askedFields(action) as AskedFields<A>) },
 		events: [PilasterRunStarted],

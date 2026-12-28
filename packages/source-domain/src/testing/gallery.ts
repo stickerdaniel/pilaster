@@ -100,7 +100,7 @@ export const Hang = Admin.Action('HangPicture', {
 	given: { id: 'id' }
 });
 
-class Pictures extends Records.Resource('Pictures', {
+export class Pictures extends Records.Resource('Pictures', {
 	from: PictureRecord,
 	right: SignedIn,
 	title: 'name',
@@ -158,7 +158,8 @@ export const openGallery = Effect.fn(function* (
 	store: Layer.Layer<RecordStore, unknown> = RecordStore.layerMemory
 ) {
 	const context = yield* Layer.build(
-		Gallery.layer(resources.layer).pipe(
+		resources.guards.pipe(
+			Layer.provideMerge(Gallery.layer(resources.layer)),
 			Layer.provide(Domain.InMemory),
 			Layer.provideMerge(store),
 			Layer.provideMerge(guards)
@@ -195,5 +196,5 @@ export const openGallery = Effect.fn(function* (
 			})
 		);
 	});
-	return { ada, gil, lin, rob, hal, shown, stockTags, all };
+	return { ada, gil, lin, rob, hal, shown, stockTags, all, context };
 });

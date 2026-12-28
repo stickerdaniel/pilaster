@@ -10,7 +10,8 @@ The admin has two stores:
 `Domain.InMemory` and `RecordStore.layerMemory` keep both in the server's memory. They fit tests and a first look. Everything is gone after a restart.
 
 ```ts src/server.ts
-const ShopLive = Shop.layer(resources.layer).pipe(
+const ShopLive = resources.guards.pipe(
+	Layer.provideMerge(Shop.layer(resources.layer)),
 	Layer.provide([Domain.InMemory, RecordStore.layerMemory]),
 	Layer.provideMerge(SignedInLive)
 );
@@ -56,7 +57,8 @@ const EventsLive = DomainCluster.layerEntities().pipe(
 	Layer.provide(Cluster.layerObjectHost('Shop', { main: import.meta.url, pool: Runners }))
 );
 
-export default Shop.layer(resources.layer).pipe(
+export default resources.guards.pipe(
+	Layer.provideMerge(Shop.layer(resources.layer)),
 	Layer.provide([EventsLive, StoreLive]),
 	Layer.provideMerge(SignedInLive)
 );

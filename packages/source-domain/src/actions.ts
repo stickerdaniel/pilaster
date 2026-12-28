@@ -1,4 +1,4 @@
-import type * as Schema from 'effect/Schema';
+import * as Schema from 'effect/Schema';
 import * as Admin from '#repo/core/internal';
 import {
 	FieldClosed,
@@ -6,6 +6,7 @@ import {
 	RecordExists,
 	RecordIdRefused,
 	RecordMissing,
+	RecordNotArchived,
 	RecordOutOfSight,
 	RecordUnfit,
 	ReferenceRefused
@@ -19,7 +20,11 @@ export interface Written {
 	readonly Create: Admin.Command;
 	readonly Update: Admin.Command;
 	readonly Archive: Admin.Command;
+	readonly Restore?: Admin.Command;
 }
+
+export type OnMany = 'Archive' | 'Restore';
+type Offers<M, Name> = [Name] extends [M] ? true : false;
 
 interface Unfit {
 	readonly problems: ReadonlyArray<{
@@ -33,6 +38,7 @@ interface Chosen {
 		readonly field: string;
 		readonly id: string;
 		readonly isRemoved?: boolean;
+		readonly isGone?: boolean;
 	}>;
 }
 
@@ -77,6 +83,10 @@ const refusalsFor = ({ one }: Admin.Noun, fields: Schema.Struct.Fields): Refusal
 		text: ({ by }: { readonly by: string }) =>
 			`${by || SOMEBODY} archived it. Nobody can change an archived ${one}.`
 	},
+	RecordNotArchived: {
+		current: () => ({ archived: false }),
+		text: () => `This ${one} is back already, so there is nothing to restore.`
+	},
 	FieldClosed: {
 		at: ({ field }: { readonly field: string }) => [field],
 		text: () => 'You do not have the right to set this.'
@@ -114,12 +124,49 @@ const refusalsFor = ({ one }: Admin.Noun, fields: Schema.Struct.Fields): Refusal
 	}
 });
 
+const unique = (texts: readonly string[]) => [...new Set(texts)];
+
+const titlesAt = (fields: Schema.Struct.Fields, paths: readonly string[]) => {
+	const titles = paths.map((path) => {
+		const owner = Admin.ownerOf(fields, path);
+		const field = Admin.fieldOf(owner, fields[owner] ?? Schema.Never);
+		return [field, ...field.texts].find(({ id }) => id === path)?.title ?? field.title;
+	});
+	return titles.length === 0 ? '' : `${unique(titles).join(', ')}: `;
+};
+
+const refusalsToRestore = (noun: Admin.Noun, fields: Schema.Struct.Fields): Refusals => ({
+	...refusalsFor(noun, fields),
+	ReferenceRefused: {
+		text: ({ chosen }: Chosen, { label }: Admin.About) =>
+			unique(
+				chosen.map(({ field, id, isGone }) => {
+					const at = titlesAt(fields, field === '' ? [] : [field]);
+					if (isGone)
+						return `${at}The record named here is gone. Create a new ${noun.one} without it.`;
+					if (id === '')
+						return `${at}You may not see the archived record named here. Ask somebody who may see it to restore it first.`;
+					const name = label(field, id);
+					return `${at}${name === id ? 'The record named here' : name} is archived. Restore that one first.`;
+				})
+			).join(' ')
+	},
+	RecordUnfit: {
+		text: ({ problems }: Unfit) =>
+			[
+				...problems.map(({ fields: at, text }) => `${titlesAt(fields, at)}${text ?? UNSEEN}`),
+				`Nobody can change an archived ${noun.one}, so create a new one.`
+			].join(' ')
+	}
+});
+
 const refusalsOf = (
 	{ rejects }: Pick<Admin.Command, 'rejects'>,
 	noun: Admin.Noun,
-	fields: Schema.Struct.Fields = {}
+	fields: Schema.Struct.Fields = {},
+	refusalsWith = refusalsFor
 ) => {
-	const texts = Object.entries(refusalsFor(noun, fields));
+	const texts = Object.entries(refusalsWith(noun, fields));
 	const named = rejects.map((rejection) => (rejection as unknown as { tag: string }).tag);
 	return Object.fromEntries(texts.filter(([tag]) => named.includes(tag)));
 };
@@ -130,6 +177,7 @@ const OURS: readonly unknown[] = [
 	RecordExists,
 	RecordIdRefused,
 	RecordMissing,
+	RecordNotArchived,
 	RecordOutOfSight,
 	RecordUnfit,
 	ReferenceRefused
@@ -217,18 +265,55 @@ const archiveWith = <
 		refusals: refusalsOf(command, noun)
 	} as never);
 
-export const actionsFor = <const O extends Written, M extends boolean = false>(
-	{ schema, writes, Create, Update, Archive }: O,
+const restoreWith = <
+	C extends Admin.Command,
+	W extends Admin.Right,
+	S extends Admin.RecordSchema,
+	M extends boolean
+>(
+	command: C,
+	right: W,
+	on: S,
 	noun: Admin.Noun,
 	many: M
-) => ({
-	create: createWith<O['Create'], O['writes']>(Create, writes, noun),
-	update: updateWith<O['Update'], O['writes'], O['schema']>(Update, writes, schema, noun),
-	archive: archiveWith<O['Archive'], O['writes'], O['schema'], M>(
-		Archive,
-		writes,
-		schema,
-		noun,
-		many
-	)
-});
+) =>
+	Admin.Action<'Restore', C, W, S, never, never, M>('Restore', {
+		command,
+		right,
+		on,
+		many,
+		title: 'Restore',
+		submit: `Restore ${noun.one}`,
+		given: { id: 'id' },
+		restores: true,
+		refusals: refusalsOf(command, noun, on.fields, refusalsToRestore)
+	} as never);
+
+export const actionsFor = <const O extends Written, M extends OnMany = never>(
+	{ schema, writes, Create, Update, Archive, Restore }: O,
+	noun: Admin.Noun,
+	onMany: readonly M[]
+) => {
+	const isOnMany = (name: OnMany) => onMany.some((each) => each === name);
+	return {
+		create: createWith<O['Create'], O['writes']>(Create, writes, noun),
+		update: updateWith<O['Update'], O['writes'], O['schema']>(Update, writes, schema, noun),
+		archive: archiveWith<O['Archive'], O['writes'], O['schema'], Offers<M, 'Archive'>>(
+			Archive,
+			writes,
+			schema,
+			noun,
+			isOnMany('Archive') as Offers<M, 'Archive'>
+		),
+		restore: (Restore &&
+			restoreWith(
+				Restore,
+				writes,
+				schema,
+				noun,
+				isOnMany('Restore') as Offers<M, 'Restore'>
+			)) as O extends { readonly Restore: infer C extends Admin.Command }
+			? ReturnType<typeof restoreWith<C, O['writes'], O['schema'], Offers<M, 'Restore'>>>
+			: undefined
+	};
+};

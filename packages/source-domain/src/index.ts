@@ -10,6 +10,7 @@ export {
 	FieldUnseen,
 	RecordArchived,
 	RecordMissing,
+	RecordNotArchived,
 	RecordUnfit,
 	ReferenceRefused
 } from './refusals.ts';

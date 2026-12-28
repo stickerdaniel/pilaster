@@ -36,7 +36,13 @@ const depotWith = (fields: typeof plain) => {
 	const resources = Records.all(Parts);
 	class Depot extends Domain.Model('Depot', resources) {}
 	class DepotApi extends Domain.Api('DepotApi', { model: Depot }) {}
-	return { DepotApi, live: Depot.layer(resources.layer).pipe(Layer.provideMerge(guardsLive)) };
+	return {
+		DepotApi,
+		live: resources.guards.pipe(
+			Layer.provideMerge(Depot.layer(resources.layer)),
+			Layer.provideMerge(guardsLive)
+		)
+	};
 };
 
 const former = {

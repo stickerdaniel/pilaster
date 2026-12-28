@@ -965,9 +965,9 @@ test('an own command joins rule, revision, history and availability, with its re
 			expect(namesIn(yield* bo.tools.list(listing, null))).toContain('Drill');
 			expect(Tools.actions.map(({ actionName }) => actionName)).toEqual([
 				'Lend',
-				'Restore',
 				'Move',
-				'Archive'
+				'Archive',
+				'Restore'
 			]);
 		})
 	));

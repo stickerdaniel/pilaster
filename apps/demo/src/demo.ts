@@ -276,7 +276,8 @@ export const hostDemo = <Host, HostError, HostNeeds, StoreError, StoreNeeds>(
 	host: Layer.Layer<Host, HostError, HostNeeds>,
 	store: Layer.Layer<RecordStore, StoreError, StoreNeeds>
 ) =>
-	Demo.layer(DemoHandlers).pipe(
+	resources.guards.pipe(
+		Layer.provideMerge(Demo.layer(DemoHandlers)),
 		Layer.provide(host),
 		Layer.provideMerge(GuardsLive),
 		Layer.provideMerge(Layer.mergeAll(Tables.layer, BookingIndexGate.layer, Sessions.layer)),

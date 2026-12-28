@@ -154,7 +154,7 @@ class Products extends Records.Resource('Products', {
 	filters: ['state', 'locked', 'secret', 'price', 'label'],
 	sorts: ['name'],
 	actions: [Sell, Label],
-	onMany: ['Archive']
+	onMany: ['Archive', 'Restore']
 }) {}
 
 const Stall = Schema.Struct({ id: Schema.String, place: Schema.String, open: Schema.Boolean });
@@ -291,6 +291,7 @@ const allow = (right: Admin.Right) =>
 const TOOLS = [
 	'PutOnSaleOnMany',
 	'ArchiveProductOnMany',
+	'RestoreProductOnMany',
 	'PilasterCancelRun',
 	'PilasterRunAnswer',
 	'PilasterArrange',
@@ -344,7 +345,8 @@ export const openMarket = Effect.fn(function* ({
 		Layer.succeed(Clock.Clock, time.clock)
 	);
 	const context = yield* Layer.build(
-		Market.layer(resources.layer).pipe(
+		resources.guards.pipe(
+			Layer.provideMerge(Market.layer(resources.layer)),
 			Layer.provide(host ? Layer.empty : WorkflowEngine.layerMemory),
 			Layer.provide(host ?? InMemory.make({ now: time.now }).layer),
 			Layer.provideMerge(store),
