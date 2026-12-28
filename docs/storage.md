@@ -148,6 +148,16 @@ Domain folds the stream into one event after every 50 changes. After each view t
 
 Your model needs `policies`, `compactions` and `rewrites` of `Records.all` for that. [Rights](rights.md#when-a-person-leaves) has the way to delete the stream of one person.
 
+## Where the names of those who edit stand
+
+The table `pilaster_here` has a row for each tab with the form of a record open: the `id` and the name of the person, the tab, the resource, the record, and the end of the row. A person who only reads has no row. The server makes the table at the first of these requests.
+
+A row ends after 75 seconds, or after 150 for a hidden tab with typed input, unless the tab asks again. No answer has a row that has ended, and the server deletes it within 150 seconds more. Each server looks every 150 seconds, and so deletes the rows of a server that has stopped too. A person has at most 20 rows, and the oldest goes first.
+
+The table is `UNLOGGED`. Postgres writes no row of it to the write-ahead log, and it empties the table after a crash. A `pg_dump` has the rows of that moment, unless you pass `--exclude-table-data=pilaster_here`.
+
+`RecordStore.layerMemory` keeps the same in the memory of the process.
+
 ## Change a schema
 
 A table has a column for each field. After a change of the schema, the old table does not fit, and the server says so in its log with `TableUnfit`. The list fails, and so does each list with a relation to it. Two steps bring them back:
