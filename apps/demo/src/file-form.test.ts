@@ -122,7 +122,7 @@ test('a canceled upload ends its request, and the file from before is back', () 
 			const session = yield* edit;
 			yield* hall.uploads.hold;
 			yield* session.drop(manual, { files: [pdf('second.pdf')] });
-			yield* session.wait('1 second');
+			yield* eventually(session, () => hall.uploads.sent.includes('second.pdf'));
 			expect(chosen(session)).toEqual([expect.stringMatching(/^second\.pdf/)]);
 			yield* session.press('Cancel second.pdf');
 			expect(hall.uploads.cut).toHaveLength(1);
@@ -257,8 +257,9 @@ test('a storage that stays silent for a minute counts as lost', () =>
 			yield* hall.uploads.hold;
 			const session = yield* hall.open('/machines/new');
 			yield* session.drop(manual, { files: [pdf('saw.pdf')] });
+			yield* eventually(session, () => chosen(session).some((row) => row.includes('50 %')));
 			yield* session.wait('30 seconds');
-			expect(chosen(session)).toEqual([expect.stringContaining('50 %')]);
+			expect(said(session)).toEqual([]);
 			yield* session.wait('1 minute');
 			expect(chosen(session)).toEqual([expect.stringContaining('The connection was lost.')]);
 			expect(hall.uploads.cut).toHaveLength(1);
