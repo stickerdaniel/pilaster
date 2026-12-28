@@ -637,6 +637,13 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 		expect((await kept()).filter((cells) => cells !== '[]')).toEqual(['cells 3']);
 	});
 
+	test('a part that comes after a deletion leaves neither the record nor what met it in a line', async () => {
+		const { take, remove, kept } = await importing();
+		await remove('gone');
+		await take({ at: 1, id: 'gone' }, { at: 2, met: ['gone'] }, { at: 3 });
+		expect((await kept()).filter((cells) => cells !== '[]')).toEqual(['cells 3']);
+	});
+
 	test('an import that ended takes no line, and one that ended before its last part keeps none', async () => {
 		const { runs, take, seal, kept } = await importing();
 		await take({ at: 1, settled: out, input: null });
