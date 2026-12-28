@@ -11,26 +11,26 @@ A resource is one kind of record in the admin, such as the products of the shop.
 
 `from`, `right` and `title` are required.
 
-| Option             | What it sets                                                                     | Without it                                   |
-| ------------------ | -------------------------------------------------------------------------------- | -------------------------------------------- |
-| `from`             | the aggregate with the schema                                                    |                                              |
-| `right`            | the right to read the list and the page                                          |                                              |
-| `title`            | the field that names a record in links, headings and choices                     |                                              |
-| `search`           | the fields that the search reads                                                 | the list has no search                       |
-| `filters`          | the fields with a [filter](#filter-a-list), of any kind but a list and a country | the list has the filter for archived records |
-| `sorts`            | the columns that sort the list, the first one at the start                       | the list has the order of the `id`           |
-| `list`             | the columns of the list                                                          | every field but the `id`                     |
-| `detail`           | the rows of the page                                                             | every field, and the `id` at the end         |
-| `sections`         | groups of fields on the page and in the form                                     | one group                                    |
-| `widths`           | the width of a column in pixels                                                  | the width of its field type                  |
-| `noun`             | the words for one record and for many                                            | made from the name of the resource           |
-| `group`            | a heading in the menu above the resource                                         | no heading                                   |
-| `inMenu`           | `false` takes the list out of the menu                                           | in the menu                                  |
-| `links`            | links on the page, in the menu of a row and above the list                       | none                                         |
-| `lists`            | the lists of other resources on the page                                         | none                                         |
-| `create`, `update` | an [action](actions.md) of your own in place of the form                         | the forms made from the schema               |
-| `actions`          | [actions](actions.md) of your own                                                | archive alone                                |
-| `version`          | a number to raise after a [change of the schema](storage.md)                     | 0                                            |
+| Option             | What it sets                                                                            | Without it                                   |
+| ------------------ | --------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `from`             | the aggregate with the schema                                                           |                                              |
+| `right`            | the right to read the list and the page                                                 |                                              |
+| `title`            | the field that names a record in links, headings and choices                            |                                              |
+| `search`           | the fields that the search reads                                                        | the list has no search                       |
+| `filters`          | the fields with a [filter](#filter-a-list), of any kind but a list, parts and a country | the list has the filter for archived records |
+| `sorts`            | the columns that sort the list, the first one at the start                              | the list has the order of the `id`           |
+| `list`             | the columns of the list                                                                 | every field but the `id`                     |
+| `detail`           | the rows of the page                                                                    | every field, and the `id` at the end         |
+| `sections`         | groups of fields on the page and in the form                                            | one group                                    |
+| `widths`           | the width of a column in pixels                                                         | the width of its field type                  |
+| `noun`             | the words for one record and for many                                                   | made from the name of the resource           |
+| `group`            | a heading in the menu above the resource                                                | no heading                                   |
+| `inMenu`           | `false` takes the list out of the menu                                                  | in the menu                                  |
+| `links`            | links on the page, in the menu of a row and above the list                              | none                                         |
+| `lists`            | the lists of other resources on the page                                                | none                                         |
+| `create`, `update` | an [action](actions.md) of your own in place of the form                                | the forms made from the schema               |
+| `actions`          | [actions](actions.md) of your own                                                       | archive alone                                |
+| `version`          | a number to raise after a [change of the schema](storage.md)                            | 0                                            |
 
 Each record also has `archived`, yes or no, `revision`, a number that grows with each change, and `archivedAt` and `archivedBy`, which say [when it was archived and by whom](actions.md#restore-an-archived-record). A field of your own needs another name.
 
@@ -99,6 +99,77 @@ export class ShopAdmin extends Admin.Panel('ShopAdmin', {
 	resources: [Products, Orders]
 }) {}
 ```
+
+## When a part is a record of its own
+
+[Parts](fields.md#parts-of-a-record) stand inside a record, and a [relation](#refer-to-another-record) leads to another one. Make it a record of its own as soon as one row of this table asks for it:
+
+| Question                                             | Parts           | A record of its own  |
+| ---------------------------------------------------- | --------------- | -------------------- |
+| Does another record refer to it?                     | no              | yes                  |
+| Does a person search, filter or sort a list of them? | no              | yes                  |
+| Do other people have the right to see or change it?  | the same people | rights of its own    |
+| Does it stay when the record is archived?            | no              | yes                  |
+| How many does a record have?                         | at most 200     | any number           |
+| Where does a person read its history?                | with the record | on a page of its own |
+
+The sizes of a mug are parts. The orders of a mug are records.
+
+A record can also have one of something. The contract of a supplier has a page of its own, so it is a record, and the page of the supplier shows a list with one row. The office of a supplier needs no page, so it is a list of parts with `most: 1`:
+
+```ts suppliers.ts
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const Office = Schema.Struct({
+	id: Schema.String,
+	street: Schema.String.check(Schema.isNonEmpty()),
+	city: Schema.String.check(Schema.isNonEmpty())
+});
+
+const Supplier = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String.check(Schema.isNonEmpty()),
+	office: Admin.Parts(Office, {
+		title: 'city',
+		most: 1,
+		noun: { one: 'office', other: 'offices' }
+	})
+});
+
+export class SupplierRecord extends Records.Aggregate('Supplier', {
+	schema: Supplier,
+	right: SignedIn
+}) {}
+
+const Contract = Schema.Struct({
+	id: Schema.String,
+	supplierId: Schema.String.pipe(Admin.refersTo(() => SupplierRecord.schema)),
+	endsOn: Schema.String.annotate({ admin: { kind: 'date' } })
+});
+
+export class ContractRecord extends Records.Aggregate('Contract', {
+	schema: Contract,
+	right: SignedIn
+}) {}
+
+export class Contracts extends Records.Resource('Contracts', {
+	from: ContractRecord,
+	right: SignedIn,
+	title: 'supplierId'
+}) {}
+
+export class Suppliers extends Records.Resource('Suppliers', {
+	from: SupplierRecord,
+	right: SignedIn,
+	title: 'name',
+	lists: [{ of: () => Contracts, through: 'supplierId' }]
+}) {}
+```
+
+The types of the command refuse a second office. A second contract is possible, and the list then has two rows.
 
 ## Filter a list
 

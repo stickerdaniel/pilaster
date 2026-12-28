@@ -2,7 +2,8 @@ import * as DateTime from 'effect/DateTime';
 import * as Equal from 'effect/Equal';
 import type { HistoryEntry } from '#repo/core/internal';
 
-export type Past = HistoryEntry['changes'][number]['before'];
+export type Changes = HistoryEntry['changes'];
+export type Past = Changes[number]['before'];
 
 interface Recorded<Event> {
 	readonly event: Event;
@@ -13,21 +14,39 @@ interface Signed {
 	readonly by: { readonly name: string };
 }
 
-interface Reader<Event> {
+interface Seen<Event> {
 	readonly sees: (event: Event) => boolean;
-	readonly valuesOf: (event: Event) => Readonly<Record<string, Past>>;
-	readonly nameIn: (event: Event, field: string) => Past | undefined;
 	readonly messageOf: (event: Event) => string | null;
 }
 
+interface Reader<Event> extends Seen<Event> {
+	readonly valuesOf: (event: Event) => Readonly<Record<string, Past>>;
+	readonly nameIn: (event: Event, field: string) => Past | undefined;
+}
+
+export const entriesOf = <Event extends Signed>(
+	newestFirst: ReadonlyArray<Recorded<Event>>,
+	{ sees, messageOf }: Seen<Event>,
+	changesBetween: (before: Event, after: Event) => Changes
+) =>
+	newestFirst.map(({ event, envelope }, index) => {
+		const former = newestFirst[index + 1]?.event ?? event;
+		return {
+			event,
+			person: event.by.name,
+			message: sees(event) ? messageOf(event) : null,
+			changes: sees(former) && sees(event) ? changesBetween(former, event) : [],
+			at: DateTime.toEpochMillis(envelope.at)
+		};
+	});
+
 export const historyOf = <Event extends Signed>(
 	newestFirst: ReadonlyArray<Recorded<Event>>,
-	{ sees, valuesOf, nameIn, messageOf }: Reader<Event>
-) => {
-	const shownIn = (event: Event) => (sees(event) ? valuesOf(event) : {});
-	const changesBetween = (before: Event, after: Event): HistoryEntry['changes'] => {
-		const earlier = shownIn(before);
-		return Object.entries(shownIn(after)).flatMap(([field, value]) => {
+	{ valuesOf, nameIn, ...seen }: Reader<Event>
+) =>
+	entriesOf(newestFirst, seen, (before, after) => {
+		const earlier = valuesOf(before);
+		return Object.entries(valuesOf(after)).flatMap(([field, value]) => {
 			const former = earlier[field];
 			return former === undefined || Equal.equals(former, value)
 				? []
@@ -39,12 +58,4 @@ export const historyOf = <Event extends Signed>(
 						}
 					];
 		});
-	};
-	return newestFirst.map(({ event, envelope }, index) => ({
-		event,
-		person: event.by.name,
-		message: sees(event) ? messageOf(event) : null,
-		changes: changesBetween(newestFirst[index + 1]?.event ?? event, event),
-		at: DateTime.toEpochMillis(envelope.at)
-	}));
-};
+	});

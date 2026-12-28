@@ -821,19 +821,22 @@ test('the refusal for an old revision tells no more than the keyed read tells th
 		})
 	));
 
-test('a check in a command written by hand has its text only for a person who may open the record', () => {
+test('a check in a command written by hand has its text only for a person who may open the record', async () => {
 	const spare = { id: 'attic', label: 'Attic', spare: true };
 	const sent = { label: 'A' };
 	const told = (person: PersonId, stored: typeof spare | null) =>
 		KeyRules.checkFit(stored, { ...spare, ...sent }, sent).pipe(
 			Effect.flip,
 			Effect.provideService(Asker, People[person]),
-			Effect.runSync
-		).problems;
+			Effect.map(({ problems }) => problems),
+			Effect.runPromise
+		);
 	for (const stored of [spare, null]) {
-		expect(told('ada', stored)).toEqual([{ fields: ['label'], text: 'This key is a spare one.' }]);
+		expect(await told('ada', stored)).toEqual([
+			{ fields: ['label'], text: 'This key is a spare one.' }
+		]);
 		for (const person of ['gil', 'kim'] as const)
-			expect(told(person, stored)).toEqual([{ fields: ['label'], text: null }]);
+			expect(await told(person, stored)).toEqual([{ fields: ['label'], text: null }]);
 	}
 });
 

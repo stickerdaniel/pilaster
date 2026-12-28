@@ -1,0 +1,83 @@
+import type { Html } from 'effect/ui/html';
+import {
+	ClippedText,
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow
+} from '#repo/components/internal';
+import { namesIn, partsHeldIn, type Field, type Part } from '#repo/core/internal';
+import type { AnyBoundField } from './bind.ts';
+import { LockedInput, TextSkeleton } from './parts.ts';
+import type { FieldType, Shown } from './type.ts';
+
+type HeldParts = ReadonlyArray<{ readonly id: string }>;
+
+const countOf = ({ field: { parts }, value }: Pick<Shown<HeldParts>, 'field' | 'value'>) => {
+	const { one = 'entry', other = 'entries' } = parts?.noun ?? {};
+	return `${value.length} ${value.length === 1 ? one : other}`;
+};
+
+export const parts: FieldType<HeldParts> = {
+	size: 'wide',
+	width: 110,
+	skeleton: TextSkeleton,
+	cell: (h, shown) => ClippedText(h, countOf(shown)),
+	display: (h, shown) => ClippedText(h, countOf(shown)),
+	text: countOf,
+	input: (h, entered) => LockedInput(h, entered),
+	draft: (value) => JSON.stringify(value),
+	parse: (draft) => (draft === '' ? [] : JSON.parse(draft))
+};
+
+const LINK =
+	'block w-fit rounded-sm underline decoration-foreground/25 underline-offset-4 outline-hidden hover:decoration-foreground focus-visible:ring-3 focus-visible:ring-ring/50';
+
+interface Given {
+	readonly value: unknown;
+	readonly label?: string | undefined;
+	readonly now?: number | undefined;
+	readonly hrefOf?: ((id: string, relation?: Field['relation']) => string | undefined) | undefined;
+}
+
+export const PartsTable = <Msg>(
+	h: Html.H<Msg>,
+	{ id, title }: Field,
+	columns: readonly AnyBoundField[],
+	{ value, label, now, hrefOf }: Given
+) => {
+	const labels = namesIn(label);
+	const names = new Map(columns.map((column) => [column.id, namesIn(labels.get(column.id))]));
+	const drawn = (column: AnyBoundField, part: Part) => {
+		const { relation } = column;
+		const held = part[column.id];
+		const name = names.get(column.id)?.get(String(held));
+		const content = column.display(h, { value: held, label: name, now });
+		const href = relation && typeof held === 'string' ? hrefOf?.(held, relation) : undefined;
+		return href === undefined ? content : h.a.class(LINK).attr('href', href).children(content);
+	};
+	return Table(h, { container: 'rounded-md border', region: { id, title } }).children(
+		TableHeader(h).children(
+			TableRow(h).children(
+				columns.map((column) =>
+					TableHead(h).key(column.id).attr('scope', 'col').children(column.title)
+				)
+			)
+		),
+		TableBody(h).children(
+			partsHeldIn(value).map((part) =>
+				TableRow(h)
+					.key(part.id)
+					.children(
+						columns.map((column) =>
+							TableCell(h, { class: 'max-w-80 min-w-20 align-top whitespace-normal' })
+								.key(column.id)
+								.children(drawn(column, part))
+						)
+					)
+			)
+		)
+	);
+};

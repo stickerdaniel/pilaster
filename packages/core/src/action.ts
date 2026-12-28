@@ -19,10 +19,20 @@ import {
 	type Field
 } from './field.ts';
 import { readIssues } from './check.ts';
-import { pathsAt, pathsOf, textsOf, type TextsOf } from './languages.ts';
+import { textsOf, type TextsOf } from './languages.ts';
+import { pathOfPart, pathOf, pathsAt, pathsOf } from './paths.ts';
+import {
+	fieldsOfPart,
+	isPartsChange,
+	partsChange,
+	partsIn,
+	partsOf,
+	type Part,
+	type PartsChange
+} from './part-list.ts';
 import type { FieldOf, Label, RecordOf, RecordSchema } from './record.ts';
 import { checkCarries, type Carries, type Command, type Right } from './right.ts';
-import { changeBetween, listChangedBy, type ListChange } from './reference-list.ts';
+import { changeBetween, idsIn, listChangedBy, type ListChange } from './reference-list.ts';
 import type { Shape } from './shape.ts';
 import { slugOf } from './texts.ts';
 import type { Noun } from './words.ts';
@@ -77,10 +87,14 @@ type Grouped<C extends Command, G> = UnionToIntersection<
 	NonNullable<ValuesOf<C, GroupName<C, G>>[keyof ValuesOf<C, GroupName<C, G>>]>
 >;
 
+type AnyPartsChange = PartsChange<{ readonly id: string }, object>;
+
 type Whole<Values> = {
-	[K in keyof Values]: [Extract<Values[K], ListChange>] extends [never]
-		? Values[K]
-		: Exclude<Values[K], ListChange> | readonly string[];
+	[K in keyof Values]: [Extract<Values[K], AnyPartsChange>] extends [never]
+		? [Extract<Values[K], ListChange>] extends [never]
+			? Values[K]
+			: Exclude<Values[K], ListChange> | readonly string[]
+		: Exclude<Values[K], AnyPartsChange> | Extract<Values[K], AnyPartsChange>['added'];
 };
 
 export type Asked<C extends Command, G> = Partial<
@@ -389,6 +403,8 @@ const holdsWithin = (
 	);
 };
 
+const partsTakenBy = (schema: Schema.Constraint) => partsIn(listChangedBy(schema) ?? schema);
+
 const inputsIn = ({ fields }: Command) =>
 	Object.entries(fields).flatMap(([id, schema]) =>
 		Object.entries(groupIn(schema) ?? { [id]: schema })
@@ -402,8 +418,10 @@ export const takesUnread = ({ fields }: Command, name: string) =>
 		const group = groupIn(schema);
 		return (
 			(group && id === name) ||
-			Object.values(group ?? { schema }).some((each) =>
-				holdsWithin(Schema.toType(each).ast, (_, found) => found === name || found === ANY_NAME)
+			Object.values(group ?? { schema }).some(
+				(each) =>
+					!partsTakenBy(each) &&
+					holdsWithin(Schema.toType(each).ast, (_, found) => found === name || found === ANY_NAME)
 			)
 		);
 	});
@@ -420,17 +438,76 @@ export const inputValuesOf = (
 const schemasOf = (id: string, schema: Schema.Constraint, record: RecordSchema) =>
 	[listChangedBy(schema) ?? schema, record.fields[id]].filter((found) => found !== undefined);
 
-export const relationsIn = (command: Command, record: RecordSchema) =>
+export interface Relation {
+	readonly field: string;
+	readonly input: string;
+	readonly inner: string | undefined;
+	readonly relation: () => RecordSchema;
+	readonly isList: boolean;
+}
+
+const relationsWithin = (list: string, schema: Schema.Constraint): readonly Relation[] => {
+	const parts = partsIn(schema);
+	return Object.entries(parts ? fieldsOfPart(parts) : {}).flatMap(([inner, each]) => {
+		const relation = relationOf(each);
+		return relation
+			? [{ field: pathOf(list, inner), input: list, inner, relation, isList: false }]
+			: [];
+	});
+};
+
+export const relationsIn = (command: Command, record: RecordSchema): readonly Relation[] =>
 	inputsIn(command).flatMap(([field, schema]) => {
+		if (partsTakenBy(schema)) return relationsWithin(field, listChangedBy(schema) ?? schema);
 		const schemas = schemasOf(field, schema, record);
 		const relation = relationOf(...schemas);
-		return relation ? [{ field, relation, isList: schemas.some(isList) }] : [];
+		return relation
+			? [{ field, input: field, inner: undefined, relation, isList: schemas.some(isList) }]
+			: [];
 	});
+
+export const relationsOf = ({ fields }: RecordSchema): readonly Relation[] =>
+	Object.entries(fields).flatMap(([field, schema]) => {
+		const relation = relationOf(schema);
+		return relation
+			? [{ field, input: field, inner: undefined, relation, isList: holdsReferences(schema) }]
+			: relationsWithin(field, schema);
+	});
+
+interface Referred {
+	readonly path: string;
+	readonly id: string;
+	readonly part?: string;
+}
+
+export const referredIn = (
+	{ input, inner, isList }: Pick<Relation, 'input' | 'inner' | 'isList'>,
+	value: unknown
+): readonly Referred[] => {
+	if (inner === undefined)
+		return (isList ? idsIn(value) : [String(value ?? '')])
+			.filter((id) => id !== '')
+			.map((id) => ({ path: input, id }));
+	const held: ReadonlyArray<readonly [string, Readonly<Record<string, unknown>>]> = [
+		...(isPartsChange(value) ? value.added : partsOf(value)).map(
+			(part: Part) => [part.id, part] as const
+		),
+		...(isPartsChange(value) ? Object.entries(value.changed) : [])
+	];
+	return held.flatMap(([part, fields]) => {
+		const id = fields[inner];
+		const path = pathOf(pathOfPart(input, part), inner);
+		return typeof id === 'string' && id !== '' ? [{ part, path, id }] : [];
+	});
+};
+
+export const partsTakenIn = (command: Command) =>
+	inputsIn(command).find(([, schema]) => partsTakenBy(schema))?.[0];
 
 export const strayReferenceIn = (command: Command, record: RecordSchema) => {
 	const references = referencesIn(record);
 	const [stray] = inputsIn(command).flatMap(([id, schema]) => {
-		if (relationOf(...schemasOf(id, schema, record))) return [];
+		if (partsTakenBy(schema) || relationOf(...schemasOf(id, schema, record))) return [];
 		const isStray = holdsWithin(
 			Schema.toType(schema).ast,
 			(type, name) => references.includes(String(name)) || !!relationOf(Schema.make(type))
@@ -499,6 +576,13 @@ export const checkAction = memoize((action: AnyAction) => {
 		refuse(
 			`The input ${made} of ${command.tag} has a default that is made at each call, and a form would send it empty. Use Effect.succeed for a fixed value, or Schema.optionalKey and make the value in decide`
 		);
+	const [needed] = inputs.flatMap(([id, schema]) =>
+		partsTakenBy(schema) && !SchemaAST.isOptional(schema.ast) ? [id] : []
+	);
+	if (needed)
+		refuse(
+			`The input ${needed} of ${command.tag} holds parts, and a form does not ask for them. Make it with Admin.changesOf or Schema.optionalKey, so that the form may leave it out`
+		);
 	const [whole] = inputs.flatMap(([id, schema]) => {
 		const isStored = textsOf(on?.fields[id]).length > 0;
 		const isWhole = textsOf(schema).some(({ schema }) => !SchemaAST.isOptional(schema.ast));
@@ -550,9 +634,10 @@ const describeInputs = (action: AnyAction, record: RecordSchema): readonly Input
 	return askedOf(action).flatMap(([id, schema]) => {
 		const group = groupIn(schema);
 		const mayBeLeftOut = SchemaAST.isOptional(schema.ast);
-		if (!group) return [input(id, schema, mayBeLeftOut)];
+		if (!group) return partsTakenBy(schema) ? [] : [input(id, schema, mayBeLeftOut)];
 		const mayLack = mayBeLeftOut || acceptsNull(schema);
-		return Object.entries(group).map(([inner, field]) =>
+		const asked = Object.entries(group).filter(([, field]) => !partsTakenBy(field));
+		return asked.map(([inner, field]) =>
 			input(
 				inner,
 				field,
@@ -601,7 +686,11 @@ const typedFor =
 			Object.entries(typed).flatMap(([id, value]) => {
 				const schema = fields[id];
 				if (!schema) return [];
-				return [[id, listChangedBy(schema) ? changeBetween(stored[id], value) : value]];
+				if (!listChangedBy(schema)) return [[id, value]];
+				const change = partsTakenBy(schema)
+					? partsChange(partsOf(stored[id]), partsOf(value))
+					: changeBetween(stored[id], value);
+				return [[id, change]];
 			})
 		);
 

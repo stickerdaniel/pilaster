@@ -28,7 +28,6 @@ import {
 } from '#repo/core/internal';
 import { actionsFor, withTexts, type OnMany, type Written } from './actions.ts';
 import type { Setup } from './aggregate.ts';
-import { unfitMistake } from './fit.ts';
 import type { Actor } from './flat.ts';
 import {
 	list,
@@ -40,8 +39,8 @@ import {
 	type Origin
 } from './origin.ts';
 import { filteredBy, queriesOf, viewsOf } from './reads.ts';
-import { checkWhole } from './references.ts';
-import { RecordUnfit } from './refusals.ts';
+import { checkWhole } from './named.ts';
+import { RecordUnfit, unfitMistake } from './refusals.ts';
 import type { Runs, StartsOf } from './run.ts';
 import type { MappingOf } from './source.ts';
 

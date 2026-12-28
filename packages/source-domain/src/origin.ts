@@ -4,7 +4,6 @@ import * as Effect from 'effect/Effect';
 import {
 	actionsOf,
 	checksOf,
-	holdsReferences,
 	inputOutlinesOf,
 	itemsOf,
 	mayRead,
@@ -12,19 +11,19 @@ import {
 	outlineOf,
 	refuse,
 	refuseUnknown,
-	relationOf,
+	relationsOf,
 	type AnyResource,
 	type ListedIn,
 	type RecordChecks,
 	type RecordSchema,
-	type ReferenceOf
+	type ReferenceOf,
+	type Relation
 } from '#repo/core/internal';
 import type { PartOf } from './flat.ts';
-import { fitOf } from './fit.ts';
-import { guardOf } from './guard.ts';
-import { checkChosen, type Holds } from './references.ts';
+import { late } from './late.ts';
+import type { Holds } from './named.ts';
 import type { TableShape } from './store.ts';
-import { isInSight, type AnyRecord, type AnySighted, type Rules, type Where } from './sight.ts';
+import type { AnyRecord, AnySighted, Rules, Where } from './sight.ts';
 
 export interface ByHand<
 	A extends Domain.Aggregate.Any,
@@ -88,36 +87,27 @@ export const rulesWith =
 		const { schema, checks = NO_CHECKS } = ruled;
 		refuseChecked(schema);
 		const sighted = ruled as unknown as AnySighted;
-		const { sets } = guardOf(sighted);
-		const mayOpen = mayOpenWith(holds, schema);
-		const fits = fitOf(sighted, checks, (person, stored, record) => {
-			const shown = listed.get(schema)?.origin.sighted ?? sighted;
-			return mayOpen(person) && isInSight(shown, person, stored ?? record);
-		});
+		const ruling = late(
+			() => import('./ruling.ts'),
+			({ rulingOf }) => rulingOf({ sighted, checks, holds })
+		);
 		return {
 			...ruled,
 			checkOpen: (stored: S['Type'] | null, sent: PartOf<S>) =>
-				Effect.flatMap(asker, (person) => sets(person, stored as AnyRecord | null, sent)),
+				Effect.flatMap(asker, (person) =>
+					Effect.flatMap(ruling, (rules) => rules.open(person, stored as AnyRecord | null, sent))
+				),
 			checkFit: (stored: S['Type'] | null, record: S['Type'], sent: PartOf<S>) =>
 				Effect.flatMap(asker, (person) =>
-					fits(person, record as AnyRecord, stored as AnyRecord | null, sent)
+					Effect.flatMap(ruling, (rules) =>
+						rules.fit(person, record as AnyRecord, stored as AnyRecord | null, sent)
+					)
 				),
 			checkChosen: (chosen: {
 				readonly [F in ReferenceOf<S>]?: [ListedIn<S, F>] extends [never] ? Read : readonly Read[];
 			}) =>
 				Effect.flatMap(asker, (person) =>
-					checkChosen(
-						holds,
-						person,
-						Object.entries<Read | readonly Read[] | undefined>(chosen).flatMap(([field, reads]) => {
-							const relation = relationOf(schema.fields[field] ?? schema);
-							return [reads ?? []]
-								.flat()
-								.flatMap(({ id, state }) =>
-									relation ? [{ field, target: chosenFrom(relation(), field), id, state }] : []
-								);
-						})
-					)
+					Effect.flatMap(ruling, (rules) => rules.chosen(person, chosen))
 				)
 		};
 	};
@@ -186,6 +176,8 @@ export const list = (resource: Listed) => {
 	return resource;
 };
 
+export const originFor = (schema: RecordSchema) => listed.get(schema)?.origin;
+
 const resourceOf = (schema: RecordSchema) => listed.get(schema)?.resource();
 
 export const mayOpenWith =
@@ -195,10 +187,8 @@ export const mayOpenWith =
 		return resource !== undefined && mayRead(resource, 'record', holds(person as never));
 	};
 
-export interface Reference {
-	readonly field: string;
+export interface Reference extends Omit<Relation, 'relation'> {
 	readonly target: Listed;
-	readonly isList: boolean;
 }
 
 export const listedOf = (relation: RecordSchema, field: string) =>
@@ -228,20 +218,20 @@ const known = new WeakMap<Listed, readonly Reference[]>();
 
 export const referencesOf = (resource: Listed): readonly Reference[] => {
 	const { origin, resourceName, shape } = resource;
-	const references =
-		known.get(resource) ??
-		Object.entries(origin.sighted.schema.fields).flatMap(([field, schema]) => {
-			const { relation } = outlineOf(field, schema);
-			if (shape.sorts.includes(field) && itemsOf(schema.ast).length > 0)
-				refuse(`${resourceName} cannot sort by ${field}, because it holds a list`);
-			if (!relation) return [];
-			const target = listedOf(relation, `The field ${field} of ${resourceName}`);
-			if (shape.sorts.includes(field))
-				refuse(
-					`${resourceName} cannot sort by ${field}, because the table holds the id of the reference and not its name`
-				);
-			return [{ field, target, isList: holdsReferences(schema) }];
-		});
+	const found = known.get(resource);
+	if (found) return found;
+	const { schema } = origin.sighted;
+	const listed = shape.sorts.find((field) => itemsOf((schema.fields[field] ?? schema).ast).length);
+	if (listed) refuse(`${resourceName} cannot sort by ${listed}, because it holds a list`);
+	const references = relationsOf(schema).map(({ relation, ...reference }) => {
+		const { field } = reference;
+		const target = listedOf(relation(), `The field ${field} of ${resourceName}`);
+		if (shape.sorts.includes(field))
+			refuse(
+				`${resourceName} cannot sort by ${field}, because the table holds the id of the reference and not its name`
+			);
+		return { ...reference, target };
+	});
 	known.set(resource, references);
 	return references;
 };
@@ -251,7 +241,7 @@ export const tagsIn = ({ fields }: RecordSchema): readonly string[] =>
 		outlineOf(field, schema).kind === 'tags' ? [field] : []
 	);
 
-export const offersOf = (resource: Listed): ReadonlyArray<Omit<Reference, 'isList'>> => {
+export const offersOf = (resource: Listed): ReadonlyArray<Pick<Reference, 'field' | 'target'>> => {
 	const { resourceName, origin } = resource;
 	const references = referencesOf(resource);
 	const named = new Map(references.map(({ field, target }) => [field, target]));

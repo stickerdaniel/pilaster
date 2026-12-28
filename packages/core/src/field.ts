@@ -9,15 +9,23 @@ import { refuse } from './declare.ts';
 import { UNITS, type Kind, type Look, type Unit, type Variant } from './kind.ts';
 import {
 	languagesOf,
-	pathOf,
 	textsOf,
 	type InLanguages,
 	type Language,
 	type TextsOf
 } from './languages.ts';
+import { pathOf } from './paths.ts';
+import {
+	changeOfParts,
+	fieldsOfPart,
+	nounOfParts,
+	partsIn,
+	type ChangeOfParts,
+	type PartHeldIn
+} from './part-list.ts';
 import type { RecordSchema, RefersTo, TargetOf } from './record.ts';
 import { changeOfList, MOST_REFERENCES, type ChangeOfList } from './reference-list.ts';
-import { pluralOf, wordsOf } from './words.ts';
+import { pluralOf, wordsOf, type Noun } from './words.ts';
 
 declare module 'effect/Schema' {
 	namespace Annotations {
@@ -76,6 +84,13 @@ export interface Field extends FieldOutline {
 	readonly initial: unknown;
 	readonly language: (Language & { readonly of: string }) | undefined;
 	readonly texts: readonly Field[];
+	readonly parts: PartsShown | undefined;
+}
+
+interface PartsShown {
+	readonly noun: Noun;
+	readonly title: string;
+	readonly fields: readonly Field[];
 }
 
 class KindUnknown extends Schema.TaggedError<KindUnknown>()('KindUnknown', {
@@ -222,9 +237,15 @@ const keptOf = (ast: SchemaAST.AST): SchemaAST.AST => {
 		checks: check && ([check, ...others] as const),
 		encoding: link && ([link, ...links] as const)
 	};
-	return SchemaAST.isUnion(ast)
-		? copyOf(ast, { ...changes, types: ast.types.map(keptOf) })
-		: copyOf(ast, changes);
+	if (SchemaAST.isUnion(ast)) return copyOf(ast, { ...changes, types: ast.types.map(keptOf) });
+	if (SchemaAST.isArrays(ast)) return copyOf(ast, { ...changes, rest: ast.rest.map(keptOf) });
+	if (!SchemaAST.isObjects(ast)) return copyOf(ast, changes);
+	return copyOf(ast, {
+		...changes,
+		propertySignatures: ast.propertySignatures.map(
+			({ name, type }) => new SchemaAST.PropertySignature(name, keptOf(type))
+		)
+	});
 };
 
 const storedOf = <S extends Schema.Constraint>(schema: S): S =>
@@ -244,8 +265,11 @@ const partOf = (schema: Schema.Constraint) => {
 	return Schema.optionalKey(Schema.Struct(each).annotate({ ...present(schema.ast).annotations }));
 };
 
-const changeOf = (schema: Schema.Constraint) =>
-	holdsReferences(schema) ? Schema.optionalKey(changeOfList(schema)) : partOf(schema);
+const changeOf = (schema: Schema.Constraint): Schema.Constraint => {
+	const parts = partsIn(schema);
+	if (parts) return Schema.optionalKey(changeOfParts(schema, changesOf(fieldsOfPart(parts))));
+	return holdsReferences(schema) ? Schema.optionalKey(changeOfList(schema)) : partOf(schema);
+};
 
 export type PartIn<Field extends Schema.Constraint> = [TextsOf<Field>] extends [never]
 	? Schema.optionalKey<Field>
@@ -261,9 +285,11 @@ type HeldIn<Field extends Schema.Constraint> = [TargetOf<Field>] extends [never]
 	? never
 	: Extract<Field['Type'], readonly unknown[]>;
 
-export type ChangeIn<Field extends Schema.Constraint> = [HeldIn<Field>] extends [never]
-	? PartIn<Field>
-	: Schema.optionalKey<ChangeOfList>;
+export type ChangeIn<Field extends Schema.Constraint> = [PartHeldIn<Field>] extends [never]
+	? [HeldIn<Field>] extends [never]
+		? PartIn<Field>
+		: Schema.optionalKey<ChangeOfList>
+	: Schema.optionalKey<ChangeOfParts<Extract<PartHeldIn<Field>, RecordSchema>>>;
 
 export const partsOf = <Fields extends Schema.Struct.Fields>(fields: Fields) =>
 	Object.fromEntries(
@@ -411,6 +437,7 @@ export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): F
 	const { currency, syntax } = adminIn(withTexts(schemas));
 	const accepts = Schema.is(Schema.toType(schema));
 	const holdsMany = isList(schema);
+	const parts = partsIn(schema);
 	const about = { title: title ?? wordsOf(relation ? nameOf(id) : id), help };
 	const limit = limitOf(...schemas) ?? (relation && holdsMany ? MOST_REFERENCES : undefined);
 	const texts = textsOf(schema).map(({ code, name }) => {
@@ -450,6 +477,13 @@ export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): F
 			.map(defaultOf)
 			.find((found) => found !== undefined),
 		language: undefined,
-		texts
+		texts,
+		parts: parts && {
+			noun: nounOfParts(id, parts),
+			title: parts.title,
+			fields: Object.entries(parts.part.fields).flatMap(([inner, each]) =>
+				inner === 'id' && parts.title !== inner ? [] : [fieldOf(inner, each)]
+			)
+		}
 	};
 };

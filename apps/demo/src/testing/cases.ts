@@ -72,6 +72,7 @@ const part = (id: string, internal: boolean): FixtureSet['parts'][number] => ({
 	price: null,
 	madeIn: null,
 	shopPage: null,
+	sizes: [],
 	internal,
 	revision: 1,
 	archived: false
@@ -101,6 +102,7 @@ const set: FixtureSet = {
 	],
 	repairs: [repair('1', false), repair('2', true)],
 	parts: [part('1', false), part('2', true)],
+	formerParts: [],
 	locations: [
 		{
 			id: '1',

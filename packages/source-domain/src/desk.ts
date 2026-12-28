@@ -75,8 +75,6 @@ const overfull = (held: Desk, next: Desk) => {
 	return undefined;
 };
 
-export const leavesText = ({ _tag }: DeskChange) => _tag === 'KeepView' || _tag === 'DropView';
-
 const storeOf = <
 	Session extends Right,
 	Person extends Actor,

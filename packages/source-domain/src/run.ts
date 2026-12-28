@@ -151,7 +151,7 @@ export interface ManyAction {
 	readonly start: Domain.Decision.Any;
 }
 
-const jsonOf = (schema: Schema.Constraint) =>
+export const jsonOf = (schema: Schema.Constraint) =>
 	Schema.toCodecJson(schema as unknown as Schema.Codec<unknown>) as Schema.Codec<
 		unknown,
 		Schema.Json
@@ -161,18 +161,6 @@ export const codecOfChosen = ({ chosen }: Pick<ManyAction, 'chosen'>) =>
 	jsonOf(chosen) as Schema.Codec<Chosen, Schema.Json>;
 
 export const codecOfAsked = (action: AnyAction) => jsonOf(Schema.Struct(askedFields(action)));
-
-export const codecOfGiven = (action: AnyAction) =>
-	Schema.fromJsonString(
-		jsonOf(
-			Schema.Struct(
-				Struct.pick(
-					action.command.fields as Schema.Struct.Fields,
-					Object.keys(action.given)
-				) as Schema.Struct.Fields
-			)
-		) as Schema.Codec<unknown, unknown>
-	);
 
 const senderOf = (
 	{ aggregate }: Origin,

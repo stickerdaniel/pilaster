@@ -33,8 +33,8 @@ export class Parts extends Records.Resource('Parts', {
 	search: ['name'],
 	filters: ['internal'],
 	sorts: ['name', 'price', 'internal'],
-	list: ['name', 'price', 'madeIn', 'internal'],
-	detail: ['name', 'price', 'madeIn', 'shopPage', 'internal', 'id'],
+	list: ['name', 'price', 'madeIn', 'sizes', 'internal'],
+	detail: ['name', 'price', 'madeIn', 'shopPage', 'sizes', 'internal', 'id'],
 	actions: [Show],
 	lists: [{ of: () => Repairs, through: 'partIds' }]
 }) {}

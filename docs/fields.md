@@ -227,6 +227,106 @@ export class ItemRecord extends Records.Aggregate('Item', {
 
 A cell of your own gets the names as one text. `Admin.namesIn(label)` turns it into a `Map` from each `id` to its name.
 
+## Parts of a record
+
+`Admin.Parts` keeps a list of entries inside the record, such as the sizes of a mug. Each entry has an `id` and fields of its own.
+
+```ts mugs.ts
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const Size = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String.check(Schema.isNonEmpty()),
+	price: Schema.Number.check(Admin.isDecimal(2)).annotate({ title: 'Price in €' }),
+	barcode: Schema.NullOr(Schema.String)
+});
+
+export const Mug = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String.check(Schema.isNonEmpty()),
+	sizes: Admin.Parts(Size, { title: 'name', most: 20 })
+});
+
+export class MugRecord extends Records.Aggregate('Mug', { schema: Mug, right: SignedIn }) {}
+
+export class Mugs extends Records.Resource('Mugs', {
+	from: MugRecord,
+	right: SignedIn,
+	title: 'name',
+	list: ['name', 'sizes']
+}) {}
+```
+
+- `title` is the field that names a part. The history says "Size Large added" and "Size Small, Price in € 11.00 → 12.00".
+- `most` is 50 without a number of your own, and at most 200.
+- `noun` gives the words for one part and for many, such as `{ one: 'size', other: 'sizes' }`. Without it, they come from the name of the field.
+- The page of a record shows the parts as a table. A cell in a list says "3 sizes".
+- A part holds each kind of field that a record holds, except lists of references, parts and files. The server names a field of another kind when it starts.
+- A record from before the list existed has no parts.
+- The server checks each part like a record. A [check over several fields](resources.md#check-several-fields-together) of the part gets the values of one part. A check of the record can name a part with the path `['sizes', 1, 'price']`.
+- `access` holds for the whole list. A person who may not read `sizes` finds no part on the page, in the list and in the history.
+- Two people can change the same record at once. Changes to different parts, and to different fields of one part, both stay. When both change the same field, the second one reads who was first.
+
+The form leaves the parts out, and a save in the form keeps them. The generated commands take them. A new record takes the list, and an update takes what changed, which `Admin.partsChange` finds between two lists:
+
+```ts prices.ts
+import type * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import type { Mug } from './mugs.ts';
+
+type Mug = Schema.Schema.Type<typeof Mug>;
+
+export const dearer = ({ id, sizes }: Mug, revision: number) => ({
+	id,
+	revision,
+	changes: {
+		sizes: Admin.partsChange(
+			sizes,
+			sizes.map((size) => ({ ...size, price: size.price + 1 }))
+		)
+	}
+});
+```
+
+A command of your own takes the same input from `Admin.changesOf`, and its rule answers with it:
+
+```ts resize.ts
+import * as Domain from '@alchemy.run/domain';
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { RecordMissing, RecordUnfit, snapshotOf } from 'pilaster/domain';
+import { Mug } from './mugs.ts';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const { sizes } = Admin.changesOf({ sizes: Mug.fields.sizes });
+
+class MugResized extends Domain.Event('MugResized', snapshotOf(Mug)) {}
+
+class ResizeMug extends Domain.Command('ResizeMug', {
+	middleware: [SignedIn],
+	input: { id: Schema.String, sizes },
+	events: [MugResized],
+	rejects: [RecordMissing, RecordUnfit]
+}) {}
+
+export class MugRecord extends Records.Aggregate('Mug', {
+	schema: Mug,
+	right: SignedIn,
+	commands: [ResizeMug],
+	decide: { ResizeMug: (_, { sizes }) => ({ sizes }) }
+}) {}
+```
+
+A part that refers to other records needs `ReferenceRefused` in `rejects` too.
+
+A field that you add to the part later is empty on the parts from before when it accepts no value, such as `Schema.NullOr(Schema.String)`. Any other field needs a first value from `Schema.withDecodingDefaultKey`. The server says so in its log with `PartUnfit` when it reads the first list with such parts. The table of the list keeps its form, so `version` stays as it is.
+
+[When a part is a record of its own](resources.md#when-a-part-is-a-record-of-its-own) helps to choose between parts and a relation.
+
 ## Text with markup
 
 `Admin.Markup()` is for a text that another system wrote as HTML, such as a shop or an old website. Pages show it as formatted text. Lists and the history show its words.

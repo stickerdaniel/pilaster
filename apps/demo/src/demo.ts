@@ -203,12 +203,14 @@ export const load = (set: FixtureSet, until = Infinity) =>
 			set.parts,
 			(record) => {
 				const by = founder;
+				const former = set.formerParts.find(({ id }) => id === record.id) ?? record;
 				const created = new PartRecord.Created({
-					record: { ...record, revision: 1, archived: false },
+					record: { ...former, revision: 1, archived: false },
 					by
 				});
-				const archived = new PartRecord.Archived({ record, by });
-				return parts.import(record.id, record.archived ? [created, archived] : [created], once);
+				const next = record.archived ? PartRecord.Archived : PartRecord.Updated;
+				const later = record.revision > 1 ? [new next({ record, by })] : [];
+				return parts.import(record.id, [created, ...later], once);
 			},
 			together
 		);

@@ -5,6 +5,8 @@ import type { Field, Language, Size } from '#repo/core/internal';
 import type { Remedy } from '#repo/components/internal';
 import type { ReadChoices } from './choices.ts';
 
+export type HrefOf = (id: string, relation?: Field['relation']) => string | undefined;
+
 export interface Shown<Value> {
 	readonly field: Field;
 	readonly value: Value;
@@ -14,7 +16,7 @@ export interface Shown<Value> {
 	readonly linked: boolean;
 	readonly target: string | undefined;
 	readonly languages: readonly Language[];
-	readonly hrefOf?: ((id: string) => string | undefined) | undefined;
+	readonly hrefOf?: HrefOf | undefined;
 }
 
 export interface TextIn {

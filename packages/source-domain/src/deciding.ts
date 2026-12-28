@@ -1,0 +1,423 @@
+import type * as Domain from '@alchemy.run/domain';
+import type * as Context from 'effect/Context';
+import * as Effect from 'effect/Effect';
+import * as Equal from 'effect/Equal';
+import * as Result from 'effect/Result';
+import * as Schema from 'effect/Schema';
+import * as Struct from 'effect/Struct';
+import {
+	differencesIn,
+	hasDefault,
+	holdsReferences,
+	idsIn,
+	inputValuesOf,
+	limitOf,
+	mergedInto,
+	MOST_REFERENCES,
+	ownerOf,
+	partsHeldIn,
+	partsIn,
+	referredIn,
+	refuse,
+	type Command,
+	type RecordChecks,
+	type RecordSchema,
+	type Relation
+} from '#repo/core/internal';
+import { checkChosen, type Chosen } from './references.ts';
+import { initialsOf, type Actor } from './flat.ts';
+import { fitOf } from './fit.ts';
+import { guardOf } from './guard.ts';
+import { touchedMeanwhile } from './meanwhile.ts';
+import { mayOpenWith, type Listed } from './origin.ts';
+import { addedIn, namedIn, type Holds } from './named.ts';
+import {
+	RecordArchived,
+	RecordExists,
+	RecordIdRefused,
+	RecordMissing,
+	RecordNotArchived,
+	RecordOutOfSight,
+	RecordUnfit,
+	ReferenceRefused,
+	type ChangedMeanwhile,
+	type Touch
+} from './refusals.ts';
+import {
+	isInSight,
+	outOfSightBy,
+	seenPartOf,
+	withheldFrom,
+	type AnyRecord,
+	type AnySighted
+} from './sight.ts';
+import { Standing, type Lost } from './standing.ts';
+
+export interface Held {
+	readonly record: AnyRecord & { readonly revision: number; readonly archived: boolean };
+	readonly touched: readonly Touch[];
+	readonly archivedBy: string | null;
+}
+
+export interface Snapshot {
+	readonly record: Held['record'];
+	readonly by: Actor;
+}
+
+export interface Read {
+	readonly id: string;
+	readonly state: unknown;
+	readonly record: (event: unknown) => unknown;
+}
+
+export interface Asked extends Relation {
+	readonly name: string;
+	readonly target: Listed;
+}
+
+type Values = Readonly<Record<string, unknown>>;
+
+interface Choices {
+	readonly check: (
+		person: Actor,
+		fields: readonly string[],
+		stored?: AnyRecord
+	) => Effect.Effect<void, ReferenceRefused | RecordUnfit>;
+}
+
+type Decider = (
+	held: never,
+	input: never,
+	choices: Choices
+) => Effect.Effect<readonly unknown[], unknown, unknown>;
+
+export type Step = 'create' | 'update' | 'archive' | 'restore' | 'own';
+
+export interface Sent {
+	readonly held: unknown;
+	readonly input: object;
+	readonly relations: readonly Asked[];
+	readonly reads: Readonly<Record<string, readonly Read[]>>;
+}
+
+type EventClass = new (snapshot: Snapshot) => object;
+
+interface Rules {
+	readonly schema: RecordSchema;
+	readonly shown: RecordSchema;
+	readonly guarded: AnySighted;
+	readonly checks: RecordChecks;
+	readonly edits: Schema.Struct.Fields;
+	readonly asking: Context.Key<never, Actor>;
+	readonly holds: Holds;
+	readonly decide: object;
+	readonly ChangedMeanwhile: ChangedMeanwhile<RecordSchema>;
+	readonly events: Readonly<Record<'Created' | 'Updated' | 'Archived' | 'Restored', unknown>>;
+	readonly rejects: Readonly<Record<'update' | 'archive' | 'restore', readonly unknown[]>>;
+	readonly restoring: string;
+}
+
+const tooLong = (field: string, text: string) =>
+	new RecordUnfit({ problems: [{ fields: [field], text }] });
+
+const tooManyReferences = (field: string, most: number) =>
+	tooLong(field, `This list holds at most ${most}, with those that you may not see.`);
+
+const standingNow = (tag: string, revision: number) =>
+	Effect.flatMap(Effect.serviceOption(Standing), (standing) => {
+		if (standing._tag === 'None')
+			return refuse(
+				`${tag} came without the state of the records that it refers to. Provide Standings, or send it through the Api of the model`
+			);
+		return standing.value.revision === revision
+			? Effect.succeed(standing.value.lost)
+			: Effect.die(
+					new Error(`${tag} read revision ${standing.value.revision}, and it is ${revision}`)
+				);
+	});
+
+export const decidingWith = ({
+	schema,
+	shown,
+	guarded,
+	checks,
+	edits,
+	asking,
+	holds,
+	decide,
+	ChangedMeanwhile,
+	events: { Created, Updated, Archived, Restored },
+	rejects,
+	restoring
+}: Rules) => {
+	const editable = Object.keys(edits);
+	const guard = guardOf({ schema, access: guarded.access } as never);
+	const readId = Schema.decodeUnknownResult(Schema.toType(schema.fields['id'] ?? Schema.String));
+	const withDefault = editable.filter((field) => hasDefault(schema.fields[field] ?? Schema.Never));
+	const lists = editable.filter((field) => holdsReferences(schema.fields[field] ?? Schema.Never));
+	const parted = editable.flatMap((field) => {
+		const parts = partsIn(schema.fields[field]);
+		return parts ? [{ field, most: parts.most }] : [];
+	});
+	const mayOpen = mayOpenWith(holds, shown);
+
+	const open = Effect.fn(function* (held: Held | null, rejects: readonly unknown[]) {
+		const person = yield* asking;
+		if (!held || !isInSight(guarded, person, held.record)) return yield* new RecordMissing();
+		if (held.record.archived && rejects.includes(RecordArchived))
+			return yield* new RecordArchived({ by: (mayOpen(person) && held.archivedBy) || '' });
+		if (!held.record.archived && rejects.includes(RecordNotArchived))
+			return yield* new RecordNotArchived();
+		return { ...held, person };
+	});
+
+	const signed = (Event: unknown, record: Held['record'], { id, name }: Actor) => [
+		new (Event as EventClass)({ record, by: { id, name } })
+	];
+
+	const next = ({ record }: Held, changed: object) => ({
+		...record,
+		...mergedInto(schema.fields, record, changed),
+		revision: record.revision + 1
+	});
+
+	const checkSight = (person: Actor, record: AnyRecord) =>
+		isInSight(guarded, person, record)
+			? Effect.void
+			: new RecordOutOfSight({ fields: outOfSightBy(guarded, person, record) });
+
+	const isList = (field: string) => lists.includes(field);
+
+	const settled = (stored: Values, sent: object): Values =>
+		Object.fromEntries(
+			Object.entries(mergedInto(schema.fields, stored, sent)).map(([field, value]) => [
+				field,
+				isList(field) && Array.isArray(value) ? [...new Set(value)] : value
+			])
+		);
+
+	const checkLength = (record: Values, stored: Values = {}) => {
+		const [long] = lists.flatMap((field) => {
+			const most = limitOf(schema.fields[field] ?? Schema.Never) ?? MOST_REFERENCES;
+			const { length } = idsIn(record[field]);
+			const hasGrown = length > idsIn(stored[field]).length;
+			return hasGrown && length > most ? [tooManyReferences(field, most)] : [];
+		});
+		const [many] = parted.flatMap(({ field, most }) => {
+			const { length } = partsHeldIn(record[field]);
+			const hasGrown = length > partsHeldIn(stored[field]).length;
+			return hasGrown && length > most
+				? [tooLong(field, `This list holds at most ${most} ${most === 1 ? 'entry' : 'entries'}.`)]
+				: [];
+		});
+		return long ?? many ?? Effect.void;
+	};
+
+	const checkFit = fitOf(
+		guarded,
+		checks,
+		(person, stored) => stored === null || mayOpen(person as Actor)
+	);
+	const checkStored = fitOf(guarded, checks, mayOpen);
+
+	const refusalOf = (id: string) => {
+		if (id === '') return 'Expected a text that is not empty';
+		const read = readId(id);
+		return Result.isFailure(read) ? read.failure.message : undefined;
+	};
+
+	const create = Effect.fn(function* (held: Held | null, input: AnyRecord, choices: Choices) {
+		const refused = refusalOf(input.id);
+		if (refused !== undefined) return yield* new RecordIdRefused({ reason: refused });
+		const person = yield* asking;
+		const untouched = initialsOf(schema);
+		const sent = editable.filter((field) => input[field] !== undefined);
+		const given = {
+			...untouched,
+			...settled(untouched, Struct.pick(input, sent))
+		};
+		const record = { ...given, id: input.id, revision: 1, archived: false };
+		const filled = sent.filter(
+			(field) => withDefault.includes(field) || !Equal.equals(given[field], untouched[field])
+		);
+		yield* guard.creates(person, given, filled);
+		yield* checkSight(person, record);
+		yield* choices.check(
+			person,
+			sent.filter((field) => filled.includes(field) || guard.opens(person, given, field))
+		);
+		yield* checkLength(record);
+		yield* checkFit(person, record);
+		if (held) return yield* new RecordExists();
+		return signed(Created, record, person);
+	});
+
+	const checkLists = (person: Actor, stored: AnyRecord, sent: Values, choices: Choices) => {
+		const named = lists.filter((field) => namedIn(sent[field]).length > 0);
+		return Effect.andThen(
+			guard.changes(person, stored, stored, named),
+			choices.check(person, named, stored)
+		);
+	};
+
+	const update = Effect.fn(function* (
+		held: Held | null,
+		input: { readonly revision: number; readonly changes: Readonly<Record<string, unknown>> },
+		choices: Choices
+	) {
+		const { person, ...found } = yield* open(held, rejects.update);
+		const sent = Object.keys(input.changes);
+		yield* checkLists(person, found.record, input.changes, choices);
+		const edited = next(found, settled(found.record, input.changes));
+		yield* guard.changes(person, found.record, edited, sent);
+		const compared = Struct.pick(edits, sent);
+		const meanwhile = touchedMeanwhile(compared, {
+			stored: found.record,
+			edited,
+			changes: input.changes,
+			touched: found.touched,
+			since: input.revision
+		});
+		if (meanwhile.length > 0)
+			return yield* new ChangedMeanwhile(
+				mayOpen(person)
+					? {
+							record: Struct.omit(seenPartOf(guarded, person, found.record), lists) as never,
+							changes: meanwhile
+						}
+					: { record: {}, changes: meanwhile.map(({ field }) => ({ field })) }
+			);
+		const fields = new Set(
+			differencesIn(compared, found.record, edited).map(({ path }) => ownerOf(compared, path))
+		);
+		if (fields.size === 0) return [];
+		yield* checkSight(person, edited);
+		yield* choices.check(
+			person,
+			[...fields].filter((field) => !isList(field)),
+			found.record
+		);
+		yield* checkLength(edited, found.record);
+		yield* checkFit(person, edited, found.record, input.changes);
+		return signed(Updated, edited, person);
+	});
+
+	const archive = Effect.fn(function* (held: Held | null) {
+		const { person, ...found } = yield* open(held, rejects.archive);
+		return signed(Archived, next(found, { archived: true }), person);
+	});
+
+	const checkLost = (person: Actor, record: AnyRecord, lost: readonly Lost[]) => {
+		if (lost.length === 0) return Effect.void;
+		const withheld = mayOpen(person)
+			? withheldFrom(guarded, person, record)
+			: Object.keys(schema.fields);
+		return new ReferenceRefused({
+			chosen: lost.map(({ field, id, isGone, isSeen }) => {
+				const isKnown = !withheld.includes(ownerOf(schema.fields, field));
+				return {
+					field: isKnown ? field : '',
+					id: isKnown && isSeen ? id : '',
+					...(isGone && { isGone })
+				};
+			})
+		});
+	};
+
+	const restore = Effect.fn(function* (held: Held | null) {
+		const { person, ...found } = yield* open(held, rejects.restore);
+		const lost = yield* standingNow(restoring, found.record.revision);
+		yield* checkLost(person, found.record, lost);
+		const restored = next(found, { archived: false });
+		yield* checkStored(person, restored);
+		return signed(Restored, restored, person);
+	});
+
+	const own = (command: Domain.Command.Any) =>
+		Effect.fn(function* (held: Held | null, input: never, choices: Choices) {
+			const { person, ...found } = yield* open(held, command.rejects);
+			const sent = Object.fromEntries(inputValuesOf(command as unknown as Command, input));
+			const fields = Object.keys(sent).filter((field) => sent[field] !== found.record[field]);
+			yield* checkLists(person, found.record, Struct.pick(sent, fields), choices);
+			yield* guard.sets(person, found.record, settled(found.record, sent));
+			yield* choices.check(
+				person,
+				fields.filter((field) => !isList(field)),
+				found.record
+			);
+			const answer = (decide as Readonly<Record<string, (record: never, input: never) => unknown>>)[
+				command.tag
+			]?.(found.record as never, input);
+			const changed = (
+				Effect.isEffect(answer) ? yield* answer as Effect.Effect<object> : answer
+			) as object;
+			if (command.rejects.some((rejection) => Schema.is(rejection)(changed)))
+				return yield* Effect.fail(changed);
+			const edited = next(found, settled(found.record, changed));
+			if (command.rejects.includes(RecordUnfit as never)) yield* checkLength(edited, found.record);
+			yield* checkFit(person, edited, found.record, sent);
+			return signed(command.events[0], edited, person);
+		});
+
+	const choicesIn = (
+		command: Command,
+		relations: readonly Asked[],
+		input: object,
+		reads: Readonly<Record<string, readonly Read[]>>
+	): Choices => {
+		const values = new Map(inputValuesOf(command, input));
+		const chosen = (field: string) => relations.filter(({ input }) => input === field);
+		const stateOf = (name: string, id: string) =>
+			reads[name]?.find((read) => read.id === id)?.state ?? null;
+		return {
+			check: (person, fields, stored) => {
+				const among = fields.flatMap(chosen);
+				const long = among.find(({ field }) => addedIn(values.get(field)).length > MOST_REFERENCES);
+				if (long) return tooManyReferences(long.field, MOST_REFERENCES);
+				return checkChosen(
+					holds,
+					person,
+					among.flatMap((relation): readonly Chosen[] => {
+						const { field, input, inner, name, target } = relation;
+						const value = values.get(input);
+						if (inner !== undefined) {
+							const parts = new Map(
+								partsHeldIn(stored?.[input]).map((part) => [part.id, part[inner]])
+							);
+							return referredIn(relation, value)
+								.filter(({ part = '', id }) => parts.get(part) !== id)
+								.map(({ path, id }) => ({
+									field: path,
+									target,
+									id,
+									state: stateOf(name, id)
+								}));
+						}
+						const added = addedIn(value);
+						const held = idsIn(stored?.[field]);
+						return namedIn(value).map((id) => ({
+							field,
+							target,
+							id,
+							state: stateOf(name, id),
+							isHeld: held.includes(id),
+							isRemoved: !added.includes(id)
+						}));
+					})
+				);
+			}
+		};
+	};
+
+	const steps = { create, update, archive, restore };
+
+	return (
+		command: Domain.Command.Any,
+		step: Step,
+		{ held, input, relations, reads }: Sent
+	): Effect.Effect<readonly unknown[], unknown, unknown> => {
+		const decider = (step === 'own' ? own(command) : steps[step]) as Decider;
+		const asked = command as unknown as Command;
+		return decider(held as never, input as never, choicesIn(asked, relations, input, reads));
+	};
+};

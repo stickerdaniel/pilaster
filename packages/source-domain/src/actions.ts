@@ -62,6 +62,12 @@ const changedText = (
 	const values = Admin.spread(fields, record);
 	return changes
 		.map(({ field, by = SOMEBODY }) => {
+			const list = Admin.ownerOf(fields, field);
+			if (Admin.partsIn(fields[list]) && list in values) {
+				if (field === list) return `${by} changed the order.`;
+				if (!(field in values)) return `${by} removed it.`;
+				if (values[field] instanceof Object) return `${by} changed it.`;
+			}
 			if (!(field in values)) return `${by} changed it.`;
 			const value = shown(field, values[field]);
 			return value === '' ? `${by} emptied it.` : `${by} changed it to ${shortened(value)}.`;
@@ -130,6 +136,9 @@ const titlesAt = (fields: Schema.Struct.Fields, paths: readonly string[]) => {
 	const titles = paths.map((path) => {
 		const owner = Admin.ownerOf(fields, path);
 		const field = Admin.fieldOf(owner, fields[owner] ?? Schema.Never);
+		const [, , inner] = path.split('.');
+		const within = field.parts?.fields.find(({ id }) => id === inner);
+		if (within) return `${field.title}, ${within.title}`;
 		return [field, ...field.texts].find(({ id }) => id === path)?.title ?? field.title;
 	});
 	return titles.length === 0 ? '' : `${unique(titles).join(', ')}: `;

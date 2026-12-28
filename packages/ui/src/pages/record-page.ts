@@ -25,7 +25,7 @@ import { initialsOf, pastTime, type AnyBoundField } from '#repo/fields/internal'
 import { changesAfter, readAt } from '../action/changes.ts';
 import { ArriveAtPlace, FocusIfLost } from '../focus.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
-import { AnyRow, labelsOf, PageEvents, valuesOf, type AnyFound, type Kit } from './kit.ts';
+import { AnyRow, capital, labelsOf, PageEvents, valuesOf, type AnyFound, type Kit } from './kit.ts';
 import { BLOCKED, HEADING, itemOf, linkItemOf, message, noticeOn, PAGE } from './parts.ts';
 import { Place, PlaceLinks } from './places.ts';
 import { recordFieldsOf, usedIn, valuesIn, type Group } from './record-fields.ts';
@@ -89,6 +89,7 @@ const fieldRow = (
 
 const SHOWN = 60;
 const NEWEST = 3;
+const LINES = 10;
 
 const shortened = (text: string) => {
 	if (text.length <= SHOWN + 20) return text;
@@ -214,7 +215,7 @@ export const recordPageOf = (kit: Kit) => {
 										value: value as never,
 										label,
 										now,
-										hrefOf: (id) => kit.hrefOf(relation, id, person)
+										hrefOf: (id, of = relation) => kit.hrefOf(of, id, person)
 									});
 							const href = relation && kit.hrefOf(relation, value, person);
 							return fieldRow(
@@ -251,11 +252,22 @@ export const recordPageOf = (kit: Kit) => {
 		);
 	};
 
-	const changeIn = ({ field, before, after }: HistoryEntry['changes'][number]) => {
+	const changeIn = ({ field, part, before, after }: HistoryEntry['changes'][number]) => {
 		const { title, language, changeOf, tells, langOf } = kit.field(field);
 		const [from, to] = changeOf(before, after);
 		const named = language ? `${title} (${language.name})` : title;
-		return { field, title: named, from, to, told: tells(before, after), langOf };
+		const change = { field, title: named, from, to, told: tells(before, after), langOf };
+		const { parts, columns } = kit.field(ownerOf(resource.schema.fields, field));
+		if (!parts) return change;
+		if (part === undefined) return { ...change, told: 'Order changed' };
+		const naming = columns.find(({ id }) => id === parts.title);
+		const isText = !naming || naming.relation || naming.texts.length > 0;
+		const text = isText ? String(part ?? '') : naming.text({ value: part });
+		const name = `${capital(parts.noun.one)} ${text}`.trim();
+		const isWhole = field.split('.').length === 2;
+		return isWhole
+			? { ...change, title: '', told: `${name} ${after === null ? 'removed' : 'added'}` }
+			: { ...change, title: `${name}, ${named}` };
 	};
 
 	const entryOf = (
@@ -268,10 +280,12 @@ export const recordPageOf = (kit: Kit) => {
 		}: { readonly entry: number; readonly opened: boolean; readonly now: number }
 	) => {
 		const made = changes.map(changeIn);
-		const isLong = [
-			message ?? '',
-			...made.flatMap(({ from, to, told }) => told ?? [from, to])
-		].some((text) => shortened(text) !== text);
+		const hasMany = made.length > LINES + 1;
+		const isLong =
+			hasMany ||
+			[message ?? '', ...made.flatMap(({ from, to, told }) => told ?? [from, to])].some(
+				(text) => shortened(text) !== text
+			);
 		const shown = opened ? (text: string) => text : shortened;
 		const text = cn('text-pretty wrap-anywhere', opened && 'whitespace-pre-line');
 		const time = (space = '') =>
@@ -279,12 +293,12 @@ export const recordPageOf = (kit: Kit) => {
 		return h.div.class('min-w-0 flex-1 pt-0.5').children(
 			h.p.class('truncate font-medium').attr('title', person).children(person),
 			(title !== null || made.length === 0) && h.p.children(title ?? 'Changed'),
-			made.map(({ field, title, from, to, told, langOf }) => {
+			made.slice(0, hasMany && !opened ? LINES : undefined).map((change) => {
+				const { field, title, from, to, told, langOf } = change;
 				const line = h.p.key(field).class(text);
 				if (told !== undefined)
 					return line.children(
-						h.span.class('text-muted-foreground').children(`${title}:`),
-						' ',
+						title !== '' && [h.span.class('text-muted-foreground').children(`${title}:`), ' '],
 						shown(told)
 					);
 				return line.children(

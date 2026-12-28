@@ -13,10 +13,10 @@ export const pluralOf = (noun: string) =>
 		? noun.replace(/y$/i, 'ies')
 		: `${noun}${/(s|x|z|ch|sh)$/i.test(noun) ? 'es' : 's'}`;
 
-export const singularOf = (noun: string) =>
+const singularOf = (noun: string) =>
 	noun
 		.replace(/ies$/i, 'y')
-		.replace(/(ss|x|z|ch|sh)es$/i, '$1')
+		.replace(/(ss|x|[^aeiou]z|ch|sh)es$/i, '$1')
 		.replace(/(?<!s)s$/i, '');
 
 export const isPlural = (noun: string) =>
@@ -27,4 +27,9 @@ const startsWithVowelSound = (noun: string) => /^((?!eu|one|uni|use)[aeiou]|hour
 export const withArticle = (noun: string) => {
 	const [head = noun] = noun.split(/ (?:at|by|for|from|in|of|on|per|to|with) /);
 	return isPlural(head) ? noun : `${startsWithVowelSound(noun) ? 'an' : 'a'} ${noun}`;
+};
+
+export const nounOf = (name: string): Noun => {
+	const other = wordsOf(name).toLowerCase();
+	return { one: singularOf(other), other };
 };

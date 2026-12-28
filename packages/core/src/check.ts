@@ -3,7 +3,8 @@ import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
 import * as SchemaIssue from 'effect/SchemaIssue';
-import { pathsAt } from './languages.ts';
+import { pathOf, pathOfPart, pathsAt } from './paths.ts';
+import { byId, partsIn, partsOf } from './part-list.ts';
 
 type Filter = Extract<SchemaAST.Checks[number], { readonly _tag: 'Filter' }>;
 
@@ -103,11 +104,16 @@ const answerOf = (
 	}
 };
 
-const problemsIn = ({ issue }: Schema.SchemaError, fields: Schema.Struct.Fields) => {
+const problemsIn = (
+	{ issue }: Schema.SchemaError,
+	fields: Schema.Struct.Fields,
+	values: Values
+) => {
 	const issues = readIssues(issue).issues.map(({ path = [], message }) => ({
 		at: pathsAt(
 			fields,
-			path.map((step) => String(typeof step === 'object' ? step.key : step))
+			path.map((step) => String(typeof step === 'object' ? step.key : step)),
+			values
 		),
 		text: message || NO_REASON
 	}));
@@ -116,6 +122,27 @@ const problemsIn = ({ issue }: Schema.SchemaError, fields: Schema.Struct.Fields)
 		at: issues.flatMap((issue) => (issue.text === text ? issue.at : []))
 	}));
 };
+
+const unfitParts = (
+	fields: Schema.Struct.Fields,
+	record: Values,
+	stored: Values | null
+): readonly Unfit[] =>
+	Object.entries(fields).flatMap(([list, schema]) => {
+		const setup = partsIn(schema);
+		const checks = setup && { ...checksOf(setup.checked), fields: setup.part.fields };
+		if (!checks || checks.filters.length === 0) return [];
+		const held = byId(partsOf(stored?.[list]));
+		return partsOf(record[list]).flatMap((part) => {
+			const own = pathOfPart(list, part.id);
+			const within = (field: string) => pathOf(own, field);
+			return unfitIn(checks, part, held.get(part.id) ?? null).map(({ at, text, reads }) => ({
+				at: at.length === 0 ? [own] : at.map(within),
+				text,
+				reads: reads.map(within)
+			}));
+		});
+	});
 
 export const unfitIn = (
 	{ fields, filters }: RecordChecks,
@@ -137,11 +164,13 @@ export const unfitIn = (
 			const isOld =
 				stored !== null && reads.every((field) => Equal.equals(values[field], stored[field]));
 			if (!isOld) {
-				found.push(...problemsIn(answer.failure, fields).map((each) => ({ ...each, reads })));
+				found.push(
+					...problemsIn(answer.failure, fields, values).map((each) => ({ ...each, reads }))
+				);
 				if (filter.aborted) break;
 			}
 		}
 		isBroken ||= filter.aborted;
 	}
-	return found;
+	return [...found, ...unfitParts(fields, record, stored)];
 };

@@ -31,7 +31,8 @@ import {
 import type { Remedy } from '#repo/components/internal';
 import type { ReadChoices } from './choices.ts';
 import { Columns } from './parts.ts';
-import type { FieldType, Filtered, Note } from './type.ts';
+import { PartsTable } from './held-parts.ts';
+import type { FieldType, Filtered, HrefOf, Note } from './type.ts';
 
 export interface FieldTypes {
 	readonly [name: string]: FieldType<unknown>;
@@ -51,7 +52,7 @@ interface Given<Value> {
 	readonly now?: number | undefined;
 	readonly record?: string;
 	readonly linked?: boolean;
-	readonly hrefOf?: ((id: string) => string | undefined) | undefined;
+	readonly hrefOf?: HrefOf | undefined;
 }
 
 interface Entry<Msg> extends Note {
@@ -75,6 +76,7 @@ interface BoundField<Value> extends Field {
 	readonly width: number;
 	readonly wholeRow: boolean;
 	readonly texts: readonly AnyBoundField[];
+	readonly columns: readonly AnyBoundField[];
 	readonly langOf: (text: string) => string | undefined;
 	readonly empty: string;
 	readonly invalid: string;
@@ -201,11 +203,13 @@ export const bindField = <Value>(
 	resource = '',
 	others: Bound = {},
 	named: readonly Language[] = [],
-	target?: string
+	target?: string,
+	bindColumn = (column: Field): AnyBoundField => bindField<unknown>(types, column, resource)
 ): BoundField<Value> => {
 	const type = typeFor(types, field);
 	const { language, relation, title } = field;
 	const texts = field.texts.map((text) => bindField<unknown>(types, text, resource, others));
+	const columns = (field.parts?.fields ?? []).map(bindColumn);
 	const ofTexts = field.texts.flatMap(({ language }) => language ?? []);
 	const languages = relation && field.kind !== 'relations' ? named : ofTexts;
 	const langOf = (text: string) => language?.code ?? languageOf(languages, text)?.code;
@@ -258,6 +262,7 @@ export const bindField = <Value>(
 	const bound: BoundField<Value> = {
 		...field,
 		texts,
+		columns,
 		langOf,
 		size: type.size,
 		width: type.width ?? USUAL_WIDTH,
@@ -328,6 +333,12 @@ export const bindField = <Value>(
 		draft: (value) => (isEmpty(value) ? '' : type.draft(value, field)),
 		parse: (draft) => type.parse(draft, field) as Plain<Value> | undefined
 	};
+	if (field.parts)
+		return {
+			...bound,
+			display: (h, given) =>
+				isEmpty(given.value) ? none(h, field) : PartsTable(h, field, columns, given)
+		};
 	return texts.length > 0
 		? { ...bound, wholeRow: true, ...inEachLanguage(field, texts, type.displayAll) }
 		: bound;
@@ -388,10 +399,19 @@ export const bindFields = <P extends AnyPanel, T extends FieldTypes>(
 		for (const action of actionsOf(resource))
 			checkAll(types, resource, inputOutlinesOf(action, resource.schema));
 	}
-	const bind = ({ resourceName }: AnyResource, field: Field, others?: Bound) => {
+	const bind = (resource: AnyResource, field: Field, others?: Bound): AnyBoundField => {
+		const { resourceName } = resource;
 		const target = targetIn(panel, field);
 		const named = textsOf(target?.schema.fields[target.title]);
-		return bindField<unknown>(types, field, resourceName, others, named, target?.resourceName);
+		return bindField<unknown>(
+			types,
+			field,
+			resourceName,
+			others,
+			named,
+			target?.resourceName,
+			(column) => bind(resource, column)
+		);
 	};
 	const bindAll = (resource: AnyResource, fields: readonly Field[]) => {
 		const bound: Bound = {};
@@ -418,7 +438,11 @@ export const bindFields = <P extends AnyPanel, T extends FieldTypes>(
 			const { fields } = resource.schema;
 			const id = ownerOf(fields, path);
 			const field = shown(resource)[id] ?? bind(resource, fieldOf(id, fields[id] ?? Schema.Never));
-			return field.texts.find((text) => text.id === path) ?? field;
+			const [, , inner, ...within] = path.split('.');
+			const column = field.columns.find((column) => column.id === inner);
+			const text = column ? [inner, ...within].join('.') : path;
+			const among = column ?? field;
+			return among.texts.find(({ id }) => id === text) ?? among;
 		},
 		of: <R extends ResourceOf<P>>(resource: R) =>
 			shown(resource) as {
@@ -428,7 +452,7 @@ export const bindFields = <P extends AnyPanel, T extends FieldTypes>(
 		load: async (resource: AnyResource) => {
 			const all = [shown(resource), ...actionsOf(resource).map(asked(resource))];
 			for (const field of all.flatMap(Object.values<AnyBoundField>))
-				await typeFor(types, field).load?.();
+				for (const each of [field, ...field.columns]) await typeFor(types, each).load?.();
 		},
 		inputs: <R extends ResourceOf<P>, A extends ActionOf<R>>(resource: R, action: A) =>
 			asked(resource)(action) as {

@@ -4,7 +4,6 @@ import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
 import { hasDefault, present } from './ast.ts';
 import { refuse, type Mistake } from './declare.ts';
-import { changedList, isListChange } from './reference-list.ts';
 
 export interface Language {
 	readonly code: string;
@@ -105,7 +104,7 @@ const textsIn = memoize((schema: Schema.Constraint) => {
 
 type Values = Readonly<Record<string, unknown>>;
 
-const valuesIn = (value: unknown): Values =>
+export const valuesIn = (value: unknown): Values =>
 	typeof value === 'object' && value !== null ? (value as Values) : {};
 
 export const textsOf = (schema: Schema.Constraint | undefined) => (schema ? textsIn(schema) : []);
@@ -134,45 +133,3 @@ export const languageOf = (languages: readonly Language[], label: string) =>
 
 export const inLanguage = (name: string, language: Language | undefined) =>
 	language ? `${name} in ${language.name}` : name;
-
-export const pathOf = (field: string, code: string) => `${field}.${code}`;
-
-export const pathsOf = (field: string, schema: Schema.Constraint | undefined) => {
-	const texts = textsOf(schema);
-	return texts.length === 0 ? [field] : texts.map(({ code }) => pathOf(field, code));
-};
-
-export const pathsAt = (
-	fields: Schema.Struct.Fields,
-	[field = '', code = '']: readonly string[]
-): readonly string[] => {
-	if (!Object.hasOwn(fields, field)) return [];
-	const paths = pathsOf(field, fields[field]);
-	const path = pathOf(field, code);
-	return paths.includes(path) ? [path] : paths;
-};
-
-export const ownerOf = (fields: Schema.Struct.Fields, path: string) =>
-	Object.keys(fields).find((field) => pathsOf(field, fields[field]).includes(path)) ?? path;
-
-export const spread = (fields: Schema.Struct.Fields, values: object): Values =>
-	Object.fromEntries(
-		Object.entries(values).flatMap(([field, value]) => {
-			const texts = textsOf(fields[field]);
-			const found = valuesIn(value);
-			return texts.length === 0
-				? [[field, value]]
-				: texts.flatMap(({ code }) =>
-						code in found ? [[pathOf(field, code), found[code]] as const] : []
-					);
-		})
-	);
-
-export const mergedInto = (fields: Schema.Struct.Fields, stored: Values, changes: object): Values =>
-	Object.fromEntries(
-		Object.entries(changes).map(([field, value]) => {
-			const isWhole = textsOf(fields[field]).length === 0;
-			if (isListChange(value)) return [field, changedList(stored[field], value)];
-			return [field, isWhole ? value : { ...valuesIn(stored[field]), ...valuesIn(value) }];
-		})
-	);
