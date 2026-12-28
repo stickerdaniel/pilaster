@@ -1,4 +1,5 @@
 import * as Domain from '@alchemy.run/domain';
+import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Schema from 'effect/Schema';
@@ -22,10 +23,8 @@ const Loan = Schema.Struct({
 	reader: Schema.String
 });
 
-class SealShelf extends Domain.Command('SealShelf', {
-	middleware: [MayChangeRooms],
-	input: { id: Schema.String }
-}) {}
+const seals = { middleware: [MayChangeRooms], input: { id: Schema.String } } as const;
+class SealShelf extends Domain.Command('SealShelf', seals) {}
 const seal = {
 	command: SealShelf,
 	right: MayChangeRooms,
@@ -189,6 +188,172 @@ test('the menu of a record that is out of sight says so, and offers nothing', ()
 			yield* session.expect(items).toHaveAttribute('aria-disabled', 'true');
 		})
 	));
+
+const Box = Schema.Struct({ id: Schema.String, name: Schema.String, archived: Schema.Boolean });
+const toBox = Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => Box)));
+const Move = Schema.Struct({ id: Schema.String, boxId: toBox, nextId: toBox });
+class MarkBox extends Domain.Command('MarkBox', seals) {}
+class StoreBox extends Domain.Command('StoreBox', seals) {}
+class FetchBox extends Domain.Command('FetchBox', seals) {}
+const onBox = { right: MayChangeRooms, on: Box, given: { id: 'id' } } as const;
+class Mark extends Admin.Action('Mark', {
+	...onBox,
+	command: MarkBox,
+	title: 'Mark',
+	ask: false
+}) {}
+class Archive extends Admin.Action('Archive', {
+	...onBox,
+	command: StoreBox,
+	title: 'Archive',
+	many: true,
+	archives: true,
+	when: { archived: [false] }
+}) {}
+class Restore extends Admin.Action('Restore', {
+	...onBox,
+	command: FetchBox,
+	title: 'Restore',
+	many: true,
+	restores: true
+}) {}
+class Moves extends Admin.Lens('Moves', {
+	schema: Move,
+	reads,
+	record: { of: Box, by: 'boxId' },
+	list: ['nextId'],
+	sort: { by: 'id' },
+	filters: ['nextId']
+}) {}
+class Boxes extends Admin.Resource('Boxes', {
+	noun: { one: 'box', other: 'boxes' },
+	schema: Box,
+	right: MayOpenRooms,
+	reads: { ...reads, record, choices },
+	title: 'name',
+	lenses: [Moves],
+	actions: [Mark, Archive, Restore]
+}) {}
+const onMany = <const Tag extends string>(tag: Tag) => ({
+	...MarkBox,
+	tag,
+	servesPanel: true as const
+});
+class BoxAdmin extends Admin.Panel('BoxAdmin', {
+	serves: {
+		commands: [MarkBox, StoreBox, FetchBox, onMany('StoreBoxOnMany'), onMany('FetchBoxOnMany')]
+	},
+	resources: [Boxes]
+}) {}
+const boxes = ['oak', 'elm'].map((id) => ({ id, name: `Box ${id}`, archived: true }));
+const moveOf = (id: string, boxId: string, nextId?: string) => ({
+	record: { id, boxId, ...(nextId !== undefined && { nextId }) },
+	labels: { boxId: `Box ${boxId}` } as Readonly<Record<string, string>>,
+	available: {}
+});
+
+const openMoves = Effect.fn(function* (
+	moves: () => ReadonlyArray<ReturnType<typeof moveOf>>,
+	{ url = '/moves', elm = Effect.void }: { url?: string; elm?: Effect.Effect<void> } = {}
+) {
+	const marked: unknown[] = [];
+	const source = sourceOf('Boxes', boxes, [], {
+		Mark: { _tag: 'Open' as const },
+		Archive: { _tag: 'Open' as const },
+		Restore: { _tag: 'Open' as const }
+	});
+	const session = yield* visit('', {
+		url,
+		views: pagesOf(BoxAdmin, {
+			...setup,
+			sources: Layer.mergeAll(
+				Layer.succeed(PanelSource, { runs, pulse }),
+				Layer.succeed(queriesOf(Boxes).Source, {
+					...source,
+					get: (id: string) => Effect.andThen(id === 'elm' ? elm : Effect.void, source.get(id)),
+					run: (_: unknown, input: unknown) =>
+						Effect.sync(() => {
+							marked.push(input);
+							return { reply: undefined, response: { kind: 'nothing', refers: [] } };
+						})
+				} as never),
+				Layer.succeed(Moves.Source, {
+					list: () => Effect.sync(() => ({ entries: moves(), previous: null, next: null })),
+					total: () => Effect.sync(() => moves().length),
+					lastPage: () => Effect.succeed(null)
+				})
+			)
+		})
+	});
+	yield* session.progressed;
+	return { session, marked };
+});
+
+test('an action without a question waits for the record that a row names now', () =>
+	run(
+		Effect.gen(function* () {
+			const arrives = yield* Deferred.make<void>();
+			let boxId = 'oak';
+			const { session, marked } = yield* openMoves(() => [moveOf('m-1', boxId)], {
+				elm: Deferred.await(arrives)
+			});
+			const mark = HtmlLocator.role('menuitem', { name: 'Mark' });
+			yield* session.click(button('Actions for Box oak'));
+			yield* session.progressed;
+			yield* session.expect(mark).toHaveAttribute('aria-disabled', false);
+			yield* session.click(button('Actions for Box oak'));
+			yield* session.progressed;
+			boxId = 'elm';
+			yield* session.setVisible(false);
+			yield* session.setVisible(true);
+			yield* session.progressed;
+			yield* session.click(button('Actions for Box elm'));
+			yield* session.progressed;
+			yield* session.expect(mark).toHaveAttribute('aria-disabled', 'true');
+			yield* Deferred.succeed(arrives, undefined);
+			yield* session.answered;
+			yield* session.click(mark);
+			yield* session.answered;
+			expect(marked).toEqual([{ id: 'elm' }]);
+		})
+	));
+
+test('ticked rows offer each action on many records, also the way back from the archive', () =>
+	run(
+		Effect.gen(function* () {
+			const { session } = yield* openMoves(() => [moveOf('m-1', 'oak'), moveOf('m-2', 'elm')]);
+			yield* session.click(HtmlLocator.role('checkbox', { name: 'Select this page' }));
+			yield* session.answered;
+			yield* session.click(button('Actions for 2 selected boxes'));
+			yield* session.answered;
+			expect(session.root.all(items).map(Locator.textOf)).toEqual([
+				'Archive 2 boxes',
+				'Restore 2 boxes'
+			]);
+		})
+	));
+
+const toElm = '/moves?nextId=elm';
+
+test('a row that leaves out the field of a filter stays in the list', () =>
+	run(
+		Effect.gen(function* () {
+			const moves = [moveOf('m-1', 'oak'), moveOf('m-2', 'oak', 'elm')];
+			const { session } = yield* openMoves(() => moves, { url: toElm });
+			yield* session.answered;
+			expect(session.rows()).toHaveLength(2);
+		})
+	));
+
+test('a query that ignores its filter fails and names it', () =>
+	expect(
+		run(
+			Effect.flatMap(
+				openMoves(() => [moveOf('m-1', 'oak', 'oak')], { url: toElm }),
+				({ session }) => session.answered
+			)
+		)
+	).rejects.toThrow('The source of Moves ignores the filter nextId'));
 
 const panelWith = (changed: object, on: object = {}) => {
 	const Changed = Admin.Lens('Changed', { ...lens, ...changed } as typeof lens);

@@ -359,6 +359,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 
 	const relations = relationsOf(resource);
 	const references = Admin.referencesIn(resource.schema);
+	const leavesOut = resource.lens !== undefined && Admin.isOwn(resource.lens);
 	const ignoredIn = (
 		filters: Readonly<Record<string, readonly unknown[] | undefined>>,
 		rows: ReadonlyArray<{ readonly record: Values }>
@@ -367,6 +368,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 			const values = filters[field];
 			if (!values) return false;
 			return rows.some(({ record }) => {
+				if (leavesOut && record[field] === undefined) return false;
 				const held = [record[field] ?? []].flat();
 				return !(held.length > 0 ? held : [null]).some((id) => values.includes(id));
 			});

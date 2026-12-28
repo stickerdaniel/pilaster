@@ -330,10 +330,14 @@ test('a record with three lists has a row of links to them, in the order of the 
 		})
 	));
 
-test('a list whose source ignores the filter fails and names it', () =>
+test.each([
+	['a record of another street', 'short'],
+	['a record that leaves its street out', null]
+])('a list fails and names the filter that its source ignores, for %s', (_, streetOfOak) =>
 	expect(
-		run(Effect.flatMap(openStreet(OFFICE, 'short'), ({ session }) => session.answered))
-	).rejects.toThrow('The source of Trees ignores the filter streetId'));
+		run(Effect.flatMap(openStreet(OFFICE, streetOfOak), ({ session }) => session.answered))
+	).rejects.toThrow('The source of Trees ignores the filter streetId')
+);
 
 test('a folded list reads nothing, and the browser keeps it folded for every room', () =>
 	run(
