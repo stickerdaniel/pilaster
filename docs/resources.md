@@ -160,7 +160,7 @@ export const count = (orders: Table<typeof OrderRecord.schema.Type>, asked: type
 	orders.count(oneOf(asked));
 ```
 
-`count` with `{ productId: ['p1', 'p2'], pieces: [{ from: 10 }] }` counts the orders of both products with 10 pieces or more. With the time of now as its second argument, `oneOf(asked, now)` also reads words such as `last 7 days`.
+`count` with `{ productId: ['p1', 'p2'], pieces: [{ from: 10 }] }` counts the orders of both products with 10 pieces or more. With the time of now as its second argument, `oneOf(asked, now)` also reads words such as `last 7 days`. For a sum or a trend over a query of your own, see [Dashboards](dashboards.md#a-resource-with-queries-of-your-own).
 
 ## Group the fields
 

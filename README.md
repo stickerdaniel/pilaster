@@ -56,7 +56,7 @@ A person in front of the screen gets this from `Products`:
 - A page for each product with its fields and its history.
 - An archive action and a filter for archived products.
 
-`Admin.Metric` and `Admin.Dashboard` put counts from your lists on a dashboard. Each card links to the list with those records. An open page gets new numbers within about five seconds.
+`Admin.Metric` and `Admin.Dashboard` put counts, sums, averages and trends of your lists on a dashboard. Each card links to the list with those records. An open page gets new counts within about five seconds.
 
 <picture>
 	<source media="(prefers-color-scheme: dark)" srcset=".github/pictures/dashboard-dark.png">
@@ -84,7 +84,7 @@ bunx vite
 - [Resources](docs/resources.md): lists, pages, forms, relations and views
 - [Fields](docs/fields.md): schemas, annotations, languages and field types of your own
 - [Actions](docs/actions.md): commands of your own, rules and one-time answers
-- [Dashboards](docs/dashboards.md): metrics, periods and splits over your lists
+- [Dashboards](docs/dashboards.md): counts, sums, trends, goals and splits over your lists
 - [Pages of your own](docs/pages.md): a page beside your lists, drawn by you
 - [Rights](docs/rights.md): roles, record filters and hidden or read-only fields
 - [Storage](docs/storage.md): Postgres in place of memory and schema changes
