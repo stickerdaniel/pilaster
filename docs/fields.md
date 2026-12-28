@@ -131,6 +131,14 @@ An editor for HTML is not part of the admin. For a text that people write in the
 
 Call `Admin.Languages` once and use it for every text, because one form has one set of languages.
 
+## The preview of a related record
+
+A small card opens beside the name of a related record when the pointer or the focus rests on it for half a second. The card has the title of the record and the first five fields of its page. Escape, a scroll and a press close it. A touch opens the record at once.
+
+`detail` of the related resource decides the five fields, so put the ones that people look up most often first. The card obeys the same rights as the page: a field hidden from a person is absent, and a record that they may not open has no card.
+
+A name has a card once its schema belongs to a resource of the panel. A cell of your own draws its value alone.
+
 ## A field type of your own
 
 `kind` can have a name of your own. A field type draws the value in a list and on a page, and its input in a form.

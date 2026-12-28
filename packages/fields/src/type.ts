@@ -12,6 +12,7 @@ export interface Shown<Value> {
 	readonly now: number | undefined;
 	readonly record: string;
 	readonly linked: boolean;
+	readonly target: string | undefined;
 }
 
 export interface TextIn {

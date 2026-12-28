@@ -19,28 +19,15 @@ import {
 	Skeleton,
 	Trash2Icon
 } from '#repo/components/internal';
-import {
-	fieldOf,
-	grouped,
-	isInUse,
-	ownerOf,
-	sectionsOn,
-	type AnyAction,
-	type HistoryEntry
-} from '#repo/core/internal';
-import {
-	bindField,
-	fieldTypes,
-	initialsOf,
-	pastTime,
-	type AnyBoundField
-} from '#repo/fields/internal';
+import { isInUse, ownerOf, type AnyAction, type HistoryEntry } from '#repo/core/internal';
+import { initialsOf, pastTime, type AnyBoundField } from '#repo/fields/internal';
 import { changesAfter, readAt } from '../action/changes.ts';
 import { ArriveAtPlace, FocusIfLost } from '../focus.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 import { AnyRow, labelsOf, PageEvents, valuesOf, type AnyFound, type Kit } from './kit.ts';
 import { BLOCKED, HEADING, itemOf, linkItemOf, message, noticeOn, PAGE } from './parts.ts';
 import { Place, PlaceLinks } from './places.ts';
+import { recordFieldsOf, usedIn, valuesIn, type Group } from './record-fields.ts';
 import { applySaved, SavedChange } from './saved.ts';
 
 const RecordMessage = UiSchema.TaggedEnum({
@@ -69,11 +56,6 @@ const RecordModel = Schema.Struct({
 	unfolded: Schema.Array(Schema.String)
 });
 type RecordModel = typeof RecordModel.Type;
-
-const Moment = Schema.Number.annotate({ admin: { kind: 'dateTime', as: 'ago' } });
-const [created, updated] = (['created', 'updated'] as const).map((id) =>
-	bindField<unknown>(fieldTypes, fieldOf(id, Moment))
-) as [AnyBoundField, AnyBoundField];
 
 const iconOf = ({ removes, archives }: AnyAction) =>
 	removes ? Trash2Icon : archives ? ArchiveIcon : PencilIcon;
@@ -154,21 +136,7 @@ export const recordPageOf = (kit: Kit) => {
 	const hasLists = resource.lists.length > 0;
 	const Heading = Html.ref(`${resourceName}RecordHeading`, 'h1');
 
-	const shown = resource.detail
-		.map(kit.field)
-		.filter(({ id, texts }) => id !== resource.title || texts.length > 0);
-	const listed = shown.filter((field) => field !== kit.badge);
-	const lastIds = listed.length - listed.findLastIndex(({ as }) => as !== 'id') - 1;
-	const rows = [...listed];
-	rows.splice(listed.length - lastIds, 0, created, updated);
-
-	const visibleTo = (person: string, values: object, withheld?: readonly string[]) =>
-		rows.filter(({ id }) => !kit.isHidden(id, person, valuesOf(values), withheld));
-
-	const sections = sectionsOn(resource);
-	const groupsOf = (person: string, values: object, withheld?: readonly string[]) =>
-		grouped(sections, visibleTo(person, values, withheld), ({ id }) => id);
-	type Group = ReturnType<typeof groupsOf>[number];
+	const groupsOf = recordFieldsOf(kit);
 
 	const placesRow = (h: H, groups: readonly Group[], lists: readonly Place[]) => {
 		const places = [
@@ -201,7 +169,7 @@ export const recordPageOf = (kit: Kit) => {
 
 	const fieldGroup = (
 		h: H,
-		{ record, labels, history }: AnyFound,
+		found: AnyFound,
 		{
 			group,
 			person,
@@ -214,15 +182,12 @@ export const recordPageOf = (kit: Kit) => {
 			readonly unfolded: readonly string[];
 		}
 	) => {
-		const values: Readonly<Record<string, unknown>> = {
-			...record,
-			[created.id]: history.at(-1)?.at,
-			[updated.id]: history[0]?.at
-		};
+		const { record, labels } = found;
+		const values = valuesIn(found);
 		const { id: name, title, items, section } = group;
 		const isFolding = section !== undefined && !isInUse(section, values);
 		const isFolded = isFolding && !unfolded.includes(name);
-		const used = isFolding ? items.filter(({ id }) => id in section.when) : items;
+		const used = usedIn(group, values);
 		const visible = isFolded ? used : items;
 		const others = items.length - used.length;
 		const wide = wideAmong(visible);
