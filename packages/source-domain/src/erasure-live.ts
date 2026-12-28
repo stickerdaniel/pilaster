@@ -104,7 +104,7 @@ export const erasureLive = (listed: Listed, { Erase, Policy, Deletions }: Erasur
 				if (attaching && rest > 0)
 					return yield* records.schedule(new attaching.Sweep({ id }), {
 						after: rest + 1000,
-						commandId: 'last upload'
+						commandId: `last upload ${envelope.seq}`
 					});
 				yield* importOnce(records, id, new Erased({ id }), 'erased');
 			}).pipe(

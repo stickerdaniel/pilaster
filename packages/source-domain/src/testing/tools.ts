@@ -62,7 +62,7 @@ const Picture = Schema.Struct({
 	about: Schema.String,
 	file: Schema.NullOr(Admin.Attachment({ accept: ['image/*'], most: 1000 }))
 });
-export const Tool = Schema.Struct({
+const Tool = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
 	isHidden: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),

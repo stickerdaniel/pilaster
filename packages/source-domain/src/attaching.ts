@@ -41,7 +41,7 @@ export const heldFilesIn = (state: unknown): readonly HeldFile[] =>
 		? (state as FilesAlone).files
 		: [];
 
-export class NotAllowed extends Schema.TaggedError<NotAllowed>()('NotAllowed', {}) {
+class NotAllowed extends Schema.TaggedError<NotAllowed>()('NotAllowed', {}) {
 	override get message() {
 		return 'Only the server sends this command.';
 	}
