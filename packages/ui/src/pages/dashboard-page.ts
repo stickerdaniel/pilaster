@@ -5,6 +5,7 @@ import * as Schema from 'effect/Schema';
 import { Command, Head, Router, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import {
+	BAR_COLORS,
 	CircleQuestionMarkIcon,
 	Icon,
 	Select,
@@ -14,44 +15,52 @@ import {
 import {
 	askedBy,
 	countedBy,
+	isFigure,
 	isPeriod,
 	lengthOf,
 	narrowingIn,
 	type AnyMetric,
 	type Period
 } from '#repo/core/internal';
-import { daysIn } from '#repo/fields/internal';
+import { amountsOf, daysIn } from '#repo/fields/internal';
 import { readAt } from '../action/changes.ts';
+import { RefreshRows } from '../resource/panel-queries.ts';
 import { queriesOf, refusalIn } from '../resource/resource-queries.ts';
-import { numberCard, partsCard } from './dashboard-cards.ts';
+import { numberCard, partsCard, trendCard } from './dashboard-cards.ts';
 import type { Board, Setup } from './kit.ts';
 import { HEADING, message, PAGE } from './parts.ts';
 import { dashboardTo, routeTo, RouteValue } from './routes.ts';
 
-const DashboardProps = Schema.Struct({
+export const DashboardProps = Schema.Struct({
 	route: RouteValue,
 	person: Schema.String,
 	title: Schema.String
 });
-type DashboardProps = typeof DashboardProps.Type;
+export type DashboardProps = typeof DashboardProps.Type;
 
 const DashboardMessage = UiSchema.TaggedEnum({
 	PickedPeriod: { period: Schema.String },
 	ToggledParts: { metric: Schema.String },
+	AskedAgain: { resource: Schema.String },
 	OpenedHelp: { metric: Schema.String },
 	ClosedHelp: {}
 });
 type H = Html.H<typeof DashboardMessage.Type>;
 
+const DAY = 86_400_000;
+
 const wordsFor = (period: Period) => period.charAt(0).toUpperCase() + period.slice(1);
 
-const spansOf = (period: Period, at: number) => {
+const spansOf = (period: Period, at: number, isInDays: boolean) => {
 	const length = lengthOf(period);
-	const [before, start, end] = daysIn([at - 2 * length, at - length, at]);
-	return `${start} to ${end} compared with ${before} to ${start}`;
+	const own = isInDays ? DAY : 0;
+	const start = at - length + own;
+	const [before, last, first, end] = daysIn([start - length, start - own, start, at]);
+	return `${first} to ${end} compared with ${before} to ${last}`;
 };
 
-const isWaiting = ({ period, by }: AnyMetric) => period === undefined && by === undefined;
+const isWaiting = (metric: AnyMetric) =>
+	metric.period === undefined && metric.by === undefined && !isFigure(metric);
 
 const hasPeriod = (metrics: readonly AnyMetric[]) =>
 	metrics.some(({ period }) => period !== undefined);
@@ -140,6 +149,7 @@ export const dashboardPageOf = ({ bound, routes }: Setup, boards: readonly Board
 							? unfolded.filter((each) => each !== metric)
 							: [...unfolded, metric]
 				}),
+			AskedAgain: ($, { resource }) => $.run(RefreshRows.make({ resource }).pipe(Command.asNoop)),
 			OpenedHelp: ($, { metric }) => $.evolve({ help: () => metric }),
 			ClosedHelp: ($) => $.evolve({ help: () => null })
 		},
@@ -206,6 +216,7 @@ export const dashboardPageOf = ({ bound, routes }: Setup, boards: readonly Board
 			const cardOf = (metric: AnyMetric) => {
 				const counted = countedBy(metric, period);
 				const result = resultOf(board, metric);
+				const measured = metric.sum ?? metric.average;
 				return {
 					metric,
 					result,
@@ -214,11 +225,14 @@ export const dashboardPageOf = ({ bound, routes }: Setup, boards: readonly Board
 						(tally) => !Equal.equals(tally.counted, counted)
 					),
 					href: listHref(metric, askedBy(metric, period)),
-					help: help(h, metric, helped === metric.metricName)
+					help: help(h, metric, helped === metric.metricName),
+					amounts: amountsOf(measured === undefined ? undefined : bound.field(metric.of, measured)),
+					onRetry: DashboardMessage.AskedAgain({ resource: metric.of.resourceName })
 				};
 			};
 
-			const numbers = seen.filter(({ by }) => by === undefined);
+			const numbers = seen.filter(({ by, trend }) => by === undefined && !trend);
+			const trends = seen.filter(({ trend }) => trend);
 			const inParts = seen.flatMap((metric) =>
 				metric.by === undefined ? [] : [{ metric, by: metric.by }]
 			);
@@ -236,7 +250,14 @@ export const dashboardPageOf = ({ bound, routes }: Setup, boards: readonly Board
 							.class(
 								'order-last min-h-5 basis-full text-muted-foreground lg:order-none lg:basis-auto'
 							)
-							.children(times.length > 0 && spansOf(period, Math.max(...times))),
+							.children(
+								times.length > 0 &&
+									spansOf(
+										period,
+										Math.max(...times),
+										seen.every((metric) => metric.trend || metric.period === undefined)
+									)
+							),
 						h.div
 							.key('period')
 							.class('w-40')
@@ -265,12 +286,16 @@ export const dashboardPageOf = ({ bound, routes }: Setup, boards: readonly Board
 							.children(
 								numbers.map((metric) => numberCard(h, cardOf(metric)).key(metric.metricName))
 							),
-					inParts.length > 0 &&
+					trends.length + inParts.length > 0 &&
 						h.div.class('flex flex-wrap gap-3 md:gap-4').children(
+							trends.map((metric) =>
+								trendCard(h, { ...cardOf(metric), period }).key(metric.metricName)
+							),
 							inParts.map(({ metric, by }) => {
 								const filters = askedBy(metric, period);
 								const narrowing = narrowingIn(metric.of, by);
-								const { text, relation } = bound.field(metric.of, by);
+								const { text, relation, variants } = bound.field(metric.of, by);
+								const isColored = Object.keys(variants).length > 0;
 								return partsCard(h, {
 									...cardOf(metric),
 									nameOf: ({ value, label }) =>
@@ -286,6 +311,10 @@ export const dashboardPageOf = ({ bound, routes }: Setup, boards: readonly Board
 											[by]: [isDay ? { from: value, to: value } : value]
 										});
 									},
+									colorOf: ({ value }) =>
+										isColored && value !== null
+											? BAR_COLORS[variants[String(value)] ?? 'secondary']
+											: 'bg-chart',
 									unfolded: unfolded.includes(metric.metricName),
 									onToggle: DashboardMessage.ToggledParts({ metric: metric.metricName })
 								}).key(metric.metricName);
