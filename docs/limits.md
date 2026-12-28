@@ -9,6 +9,7 @@ What version 0.1 does not have, and what to do instead.
 | a search, a filter or a sort by a field of a part                             | a [record of its own](resources.md#when-a-part-is-a-record-of-its-own) for each part                    |
 | a link that has fields of its own                                             | a record for each pair, with a relation to both sides                                                   |
 | saved views of a list                                                         | a link: the address holds the search, the filters, the sort and the page                                |
+| a filter of a [lens](lenses.md) by a list of relations                        | a field of the record that says the same, which a command of yours sets                                 |
 | an input in the list for a filter by a text, a number or a day                | a link with the filter in its [address](resources.md#filter-a-list), or a metric that leads to the list |
 | a search over all resources                                                   | the search of each list                                                                                 |
 | an export of a list                                                           | a link to an address of your own server                                                                 |

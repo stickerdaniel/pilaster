@@ -88,7 +88,8 @@ export const Chosen = Schema.Union([
 	Schema.Struct({ ids: Schema.Array(Schema.String) }),
 	Schema.Struct({
 		search: Schema.String,
-		filters: Schema.Record(Schema.String, Schema.UndefinedOr(Schema.Array(Schema.Unknown)))
+		filters: Schema.Record(Schema.String, Schema.UndefinedOr(Schema.Array(Schema.Unknown))),
+		lens: Schema.optionalKey(Schema.String)
 	})
 ]);
 export type Chosen = typeof Chosen.Type;

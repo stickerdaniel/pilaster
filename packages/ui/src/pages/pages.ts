@@ -94,7 +94,17 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 				}
 			};
 		};
-		return { entry, icon: own?.icon, pages: once(pages) };
+		const whole = once(pages);
+		const lenses = new Map(
+			entry.lenses.map((each) => [
+				each.resource.lens?.lensId,
+				once((): Pages => {
+					const kit = kitOf(setup, each);
+					return { ...whole(), kit, ...listPageOf(kit, anyRoutes) };
+				})
+			])
+		);
+		return { entry, icon: own?.icon, pages: (lens) => (lenses.get(lens) ?? whole)() };
 	};
 	const desks = new Map(
 		panel.resources.map((resource) => [resource.resourceName, deskOf(resource)])

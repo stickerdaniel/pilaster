@@ -166,6 +166,7 @@ export interface Listed {
 	readonly resource: () => AnyResource;
 	readonly title: string;
 	readonly shape: TableShape;
+	readonly takesLens: boolean;
 	readonly rows: Domain.Projection.Any;
 }
 

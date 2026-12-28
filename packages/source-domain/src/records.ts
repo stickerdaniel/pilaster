@@ -5,6 +5,7 @@ import { aggregateWith, type Setup } from './aggregate.ts';
 import { allWith } from './all.ts';
 import { deskOf } from './desk.ts';
 import type { Actor } from './flat.ts';
+import { lensWith } from './lens.ts';
 import { byHandWith, rulesWith } from './origin.ts';
 import type { Holds } from './named.ts';
 import { peopleOf } from './people.ts';
@@ -22,6 +23,7 @@ export const recordsOf = <Session extends Right, Person extends Actor, Id>(
 		Rules: rulesWith(setup.person, setup.holds as Holds),
 		ByHand: byHandWith<Person>(),
 		Resource: resourceWith<Session, Person, Id>(setup, runs),
+		Lens: lensWith<Person>(),
 		People: peopleOf<Person>(),
 		Desk: {
 			forget: (id: string) =>

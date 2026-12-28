@@ -97,7 +97,10 @@ export const appOf = (
 	const content = contentOf({ desks, routes, navigation, BoardPage });
 	const Previews = previewsOf(desks);
 	const titled = (page: string) => `${page} - ${title}`;
-	const pagesAt = (route: RouteValue) => desks.get(resourceIn(route) ?? '')?.pages();
+	const pagesAt = (route: RouteValue) => {
+		const spot = spotOf(route);
+		return desks.get(spot?.resource ?? '')?.pages(spot?.lens);
+	};
 	const signOut = routes.print({ _tag: SIGN_OUT, params: {}, search: {} });
 	const replaceWith = (route: RouteValue) => Router.replace(routes, route).pipe(Command.asNoop);
 
@@ -366,8 +369,10 @@ export const appOf = (
 		return found ? kit.titleOf(found, person) : kit.one;
 	};
 
-	const prefetched = [...desks.keys()].flatMap((resource) => [
-		routeTo(resource, 'list')._tag,
+	const prefetched = [...desks].flatMap(([resource, { entry }]) => [
+		...[undefined, ...entry.resource.lenses.map(({ lensId }) => lensId)].map(
+			(lens) => routeTo(resource, 'list', { lens })._tag
+		),
 		routeTo(resource, 'record')._tag
 	]);
 	const boardAhead = (person: string) => (route: RouteValue) => [
@@ -378,9 +383,10 @@ export const appOf = (
 		return own ? [Router.page(own.view, { person })] : [];
 	};
 	const pagesAhead = (person: string, kept: Kept) => (route: RouteValue) => {
-		const [pages, id] = [pagesAt(route), recordIn(route)?.id];
+		const [pages, spot] = [pagesAt(route), spotOf(route)];
 		const blank = { saved: [], landings: 0, person };
-		if (!pages) return [];
+		if (!pages || (spot?.lens && !pages.kit.mayOpen(person, 'list'))) return [];
+		const id = spot?.id;
 		return id === undefined
 			? [Router.page(pages.ListAhead, { ...blank, route, kept, available: null, ended: [] })]
 			: [Router.page(pages.RecordPage, { ...blank, id, lists: [], covered: false, waiting: [] })];
@@ -769,7 +775,12 @@ export const appOf = (
 					given: {}
 				});
 
-			const listHref = (resource: string) => routes.print(listBefore(resource, lists));
+			const listAbove = () => {
+				if (!pages || !spot || !(docks || spot.lens)) return [];
+				const list = docks ? listBefore(spot.resource, lists) : navigation.listOf(spot.resource);
+				const { title: label, mayOpen } = pagesAt(list)?.kit ?? pages.kit;
+				return [{ label, href: mayOpen(person, 'list') ? routes.print(list) : null }];
+			};
 			const surfaced = [
 				...new Set([
 					resourceIn(place.route),
@@ -786,14 +797,7 @@ export const appOf = (
 						home: navigation.homeHref(person),
 						root: 'Admin',
 						parents: [
-							...(pages && spot && docks
-								? [
-										{
-											label: pages.kit.title,
-											href: pages.kit.mayOpen(person, 'list') ? listHref(spot.resource) : null
-										}
-									]
-								: []),
+							...listAbove(),
 							...(formPage ? [{ label: here, href: routes.print(page), lang }] : [])
 						],
 						page: formPage ? (isNew ? 'New' : formPage.title) : here,

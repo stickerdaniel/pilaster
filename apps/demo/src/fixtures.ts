@@ -158,7 +158,9 @@ Try the repair once and write here what is still missing.`,
 1. The light flickers in the morning.
 2. The switch by the door stays warm.`
 ];
-const FIRST_DUE = Date.UTC(2027, 0, 6);
+const DAYS_OVERDUE = 3;
+const dueAt = (reference: number, index: number) =>
+	new Date(reference + ((index % 40) - DAYS_OVERDUE) * DAY).toISOString().slice(0, 10);
 const PLACES = ['Kitchen', 'Corridor', 'Print corner', 'Storage', 'Terrace'];
 const OLD_TEXTS = [
 	`<div class="content">
@@ -373,7 +375,7 @@ const REPAIR_PARTS = [
 	['Tap cartridge', 'Rubber seal', 'Wood screws']
 ].map((names) => names.map((name) => parts.find((part) => part.name === name)?.id ?? ''));
 
-const repairs: readonly Repair[] = Array.from({ length: 90 }, (_, index) => {
+const repairAt = (reference: number, index: number): Repair => {
 	const room = cycle(rooms, index * 4);
 	const archived = index % 15 === 14;
 	return {
@@ -382,8 +384,7 @@ const repairs: readonly Repair[] = Array.from({ length: 90 }, (_, index) => {
 		roomId: room.id,
 		description: cycle(REPAIR_NOTES, index),
 		cost: index % 4 === 3 ? null : 20 * (1 + (index % 6)),
-		due:
-			index % 10 === 9 ? null : new Date(FIRST_DUE + (index % 40) * DAY).toISOString().slice(0, 10),
+		due: index % 10 === 9 ? null : dueAt(reference, index),
 		affects: cycle(AFFECTED, index),
 		trades: cycle(TRADES, index),
 		partIds: cycle(REPAIR_PARTS, index),
@@ -392,7 +393,7 @@ const repairs: readonly Repair[] = Array.from({ length: 90 }, (_, index) => {
 		revision: archived ? 2 : 1,
 		archived
 	};
-});
+};
 
 const frequentPersons = persons.filter(({ id }) => id !== RARE_PERSON);
 const officePersons = persons.filter(({ role }) => role === 'office');
@@ -549,7 +550,7 @@ const manifestOf = Effect.fn(function* (reference: number, set: FixtureSet) {
 export const generateFixtures = Effect.fn(function* (reference: number, bookingCount: number) {
 	const set: TeamFixtures = {
 		rooms,
-		repairs,
+		repairs: Array.from({ length: 90 }, (_, index) => repairAt(reference, index)),
 		parts,
 		formerParts,
 		locations,

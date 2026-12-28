@@ -10,6 +10,7 @@ import {
 	inputOutlinesOf,
 	inputsOf,
 	languageOf,
+	lensOn,
 	outlineOf,
 	ownerOf,
 	partAt,
@@ -382,9 +383,15 @@ const targetIn = ({ resources }: AnyPanel, { relation }: Field) =>
 	resources.find(({ schema }) => relation !== undefined && schema === relation);
 
 const outlinesOf = (resource: AnyResource) => {
-	const { schema, title, list, detail } = resource;
+	const { schema, title, list, detail, lenses } = resource;
 	const shows = actionsOf(resource).flatMap((action) => action.shows);
-	const ids = new Set([title, ...list, ...detail, ...shows]);
+	const ids = new Set([
+		title,
+		...list,
+		...detail,
+		...shows,
+		...lenses.flatMap(({ list }) => list ?? [])
+	]);
 	return [...ids].map((id) => [id, schema.fields[id] ?? Schema.Never] as const);
 };
 
@@ -407,7 +414,9 @@ export const bindFields = <P extends AnyPanel, T extends FieldTypes>(
 		checkAll(
 			types,
 			resource,
-			filtersIn(resource).map((filter) => outlineOf(...filter)),
+			[resource, ...resource.lenses.map((lens) => lensOn(resource, lens))]
+				.flatMap(filtersIn)
+				.map((filter) => outlineOf(...filter)),
 			true
 		);
 		for (const action of actionsOf(resource))

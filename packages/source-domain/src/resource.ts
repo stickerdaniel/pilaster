@@ -29,6 +29,8 @@ import {
 import { actionsFor, withTexts, type OnMany, type Written } from './actions.ts';
 import type { Setup } from './aggregate.ts';
 import type { Actor } from './flat.ts';
+import { checkLenses } from './lens-checks.ts';
+import type { LensOver } from './lens.ts';
 import {
 	list,
 	offersOf,
@@ -50,7 +52,11 @@ export type NameIn<O extends From> = O extends { readonly aggregateName: infer N
 		? N
 		: never;
 
-const filteredOf = ({ search, filters }: Filtered<AnyResource>) => ({ search, filters });
+const filteredOf = ({ search, filters, lens }: Filtered<AnyResource>) => ({
+	search,
+	filters,
+	...(lens !== undefined && { lens })
+});
 const listingOf = ({ sort, take, ...filtered }: Listing<AnyResource>) => ({
 	...filteredOf(filtered),
 	sort,
@@ -112,6 +118,7 @@ export interface Options<
 		: O extends Written
 			? ReadonlyArray<Exclude<M, 'Restore'>>
 			: never;
+	readonly lenses?: ReadonlyArray<LensOver<O['schema']>>;
 	readonly version?: number;
 }
 
@@ -200,7 +207,7 @@ export const resourceWith =
 			>,
 			keyof AnyResource
 		>;
-		const { from, right, title, search = [], sorts = [], version = 0 } = options;
+		const { from, right, title, search = [], sorts = [], lenses = [], version = 0 } = options;
 		const { schema } = from;
 		const noun = options.noun ?? nounOf(resourceName);
 		const origin = originOf(from);
@@ -232,12 +239,18 @@ export const resourceWith =
 			origin,
 			resource: () => resource as unknown as AnyResource,
 			title,
+			takesLens: lenses.length > 0,
 			shape: {
 				name: version === 0 ? resourceName : `${resourceName}.${version}`,
 				schema,
 				search,
-				filters,
-				sorts: sorts.length > 0 ? sorts : ['id']
+				filters: [...new Set([...filters, ...lenses.flatMap((lens) => lens.filters)])],
+				sorts: [
+					...new Set([
+						...(sorts.length > 0 ? sorts : ['id']),
+						...lenses.flatMap(({ sort }) => sort?.by ?? [])
+					])
+				]
 			},
 			rows: views.Rows as unknown as Domain.Projection.Any
 		});
@@ -286,14 +299,16 @@ export const resourceWith =
 			D
 		>;
 
+		checkLenses(listed);
+
 		const mapping = {
 			list: (listing: Listing<AnyResource>, after: string | null) => ({
 				...listingOf(listing),
 				after
 			}),
 			total: filteredOf,
-			tally: ({ search, filters, ...measured }: Counted<AnyResource>) => ({
-				...filteredOf({ search, filters }),
+			tally: ({ search, filters, lens, ...measured }: Counted<AnyResource>) => ({
+				...filteredOf({ search, filters, ...(lens !== undefined && { lens }) }),
 				...measured
 			}),
 			lastPage: listingOf,

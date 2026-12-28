@@ -7,10 +7,12 @@ import type { Html } from 'effect/ui/html';
 import {
 	accessAfter,
 	answersAfter,
+	fieldsOfWhere,
 	filterableIn,
 	hasRecordLinks,
 	hides,
 	holdsEntries,
+	lensOn,
 	linesOf,
 	linksOf,
 	linksOn,
@@ -20,15 +22,18 @@ import {
 	mayHide,
 	mayRead,
 	mayShow,
+	mayUse,
 	partsIn,
 	seenBy,
 	staysClosed,
 	shapeFor,
+	whereOf,
 	withArticle,
 	wordsOf,
 	type Access,
 	type AnyAction,
 	type AnyDashboard,
+	type AnyLens,
 	type AnyPanel,
 	type AnyResource,
 	type Availability,
@@ -101,23 +106,47 @@ export const capital = (text: string) => text.charAt(0).toUpperCase() + text.sli
 export const valuesOf = (record: object) => record as Values;
 export const labelsOf = ({ labels }: Pick<AnyRow, 'labels'>) => labels as Labels;
 
-export const entryOf = ({ panel, personOf, holds }: Setup, resource: AnyResource) => ({
-	resource,
-	title: capital(resource.noun.other),
-	listHref: pathOf(resource.resourceName),
-	seenBy: (person: string) => seenBy(resource, personOf(person)),
-	mayHide: (person: string) => mayHide(resource, personOf(person)),
-	mayShow: (person: string) => mayShow(resource, personOf(person)),
-	mayOpen: (person: string, read: 'list' | 'record') => mayRead(resource, read, holds(person)),
-	lists: (person: string) =>
-		mayRead(resource, 'record', holds(person))
-			? listsFor(resource, personOf(person)).filter(
-					({ resource: other }) =>
-						panel.resources.includes(other) && mayRead(other, 'list', holds(person))
-				)
-			: []
+const viewerOf = ({ personOf, holds }: Setup, person: string) => ({
+	person: personOf(person),
+	holds: holds(person),
+	now: Date.now()
 });
-export type Entry = ReturnType<typeof entryOf>;
+
+const listOf = (setup: Setup, whole: AnyResource, lens?: AnyLens) => {
+	const { panel, personOf, holds } = setup;
+	const resource = lens ? lensOn(whole, lens) : whole;
+	return {
+		whole,
+		resource,
+		title: lens?.title ?? capital(resource.noun.other),
+		listHref: pathOf(lens?.lensId ?? resource.resourceName),
+		seenBy: (person: string) => seenBy(resource, personOf(person)),
+		mayHide: (person: string) => mayHide(resource, personOf(person)),
+		mayShow: (person: string) => mayShow(resource, personOf(person)),
+		mayOpen: (person: string, read: 'list' | 'record') =>
+			mayRead(resource, read, holds(person)) &&
+			(!lens || read === 'record' || mayUse(whole, lens, viewerOf(setup, person))),
+		lists: (person: string) =>
+			mayRead(resource, 'record', holds(person))
+				? listsFor(resource, personOf(person)).filter(
+						({ resource: other }) =>
+							panel.resources.includes(other) && mayRead(other, 'list', holds(person))
+					)
+				: []
+	};
+};
+type Listed = ReturnType<typeof listOf>;
+export interface Entry extends Listed {
+	readonly lenses: readonly Entry[];
+}
+
+export const entryOf = (setup: Setup, resource: AnyResource): Entry => ({
+	...listOf(setup, resource),
+	lenses: resource.lenses.map((lens) => ({ ...listOf(setup, resource, lens), lenses: [] }))
+});
+
+export const lensOf = ({ lenses }: Entry, name: string | undefined) =>
+	lenses.find(({ resource }) => resource.lens?.lensId === name);
 
 export const boardOf = ({ personOf, holds }: Setup, dashboard: AnyDashboard) => {
 	const { dashboardName, title, metrics, periods, startsWith } = dashboard;
@@ -140,8 +169,8 @@ export const eachText = (fields: readonly AnyBoundField[]) =>
 
 export const kitOf = (setup: Setup, entry: Entry) => {
 	const { panel, fieldTypes, bound, routes, personOf, holds } = setup;
-	const { resource } = entry;
-	const { resourceName, noun, schema, create, update, actions } = resource;
+	const { resource, whole } = entry;
+	const { resourceName, noun, schema, create, update, actions, lens } = resource;
 	const fields: Record<string, AnyBoundField> = {};
 	const shapes = new Map(
 		[create, update, ...actions].flatMap((action): ReadonlyArray<[AnyAction, Shape]> =>
@@ -267,7 +296,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 	const onMany = actions.filter(({ many }) => many);
 	const onRows = [...(update ? [update] : []), ...onRecord];
 	const archive = actions.find(({ archives }) => archives);
-	const queries = queriesOf<AnyResource>(resource);
+	const queries = queriesOf<AnyResource>(whole);
 	const references = filterableIn(resource).filter((id) => !resource.filters.includes(id));
 	const inputs = memoize((action: AnyAction): Readonly<Record<string, AnyBoundField>> => {
 		const inputs: readonly AnyBoundField[] = Object.values(bound.inputs(resource, action));
@@ -288,6 +317,14 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 
 	const manyFor = (person: string) =>
 		entry.mayOpen(person, 'list') ? onMany.filter(({ right }) => holds(person)(right)) : [];
+
+	const isKept = whole.actions.some(({ archives }) => archives);
+	const archivedFor = (person: string): readonly unknown[] => {
+		const task = lens ? whereOf(lens, viewerOf(setup, person)) : {};
+		const own = valuesOf(task)['archived'];
+		if (typeof own === 'boolean') return [own];
+		return isKept && !fieldsOfWhere(task).includes('archived') ? [false] : [false, true];
+	};
 
 	return {
 		...entry,
@@ -369,7 +406,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			),
 		manyFor,
 		manyUnder: (person: string, filters: Values) => {
-			const { archived = archive ? [false] : [false, true] } = filters;
+			const { archived = archivedFor(person) } = filters;
 			const isShown = (value: unknown) => Array.isArray(archived) && archived.includes(value);
 			return manyFor(person).filter(({ when }) => when['archived']?.some(isShown) ?? true);
 		},

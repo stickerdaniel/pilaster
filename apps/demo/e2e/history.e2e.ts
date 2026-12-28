@@ -198,7 +198,8 @@ const goesBack = async (page: Page) => {
 			location.href === 'about:blank' ||
 			(history.state !== null &&
 				JSON.stringify(history.state) !== from &&
-				document.querySelector('h1') !== null),
+				(document.querySelector('h1') !== null ||
+					document.body.innerText.includes('This page does not exist.'))),
 		from
 	);
 	return page.url() !== 'about:blank';

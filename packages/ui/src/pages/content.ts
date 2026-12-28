@@ -68,7 +68,7 @@ export const contentOf =
 		const { page, person, folded, kept, listed, covered, waiting, availableFor, endedFor, on } =
 			shown;
 		const spot = spotOf(page);
-		const pages = desks.get(spot?.resource ?? '')?.pages();
+		const pages = desks.get(spot?.resource ?? '')?.pages(spot?.lens);
 
 		const about = (resource: string, opener: string) => ({
 			saved: shown.saved.filter((change) => change.resource === resource),

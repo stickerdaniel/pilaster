@@ -33,7 +33,7 @@ import {
 } from '#repo/core/internal';
 import { KEPT, kindOf, partOf } from './flat.ts';
 import { CursorRefused } from './paging.ts';
-import { FieldUnseen, RecordHidden } from './refusals.ts';
+import { FieldUnseen, LensMissing, RecordHidden } from './refusals.ts';
 import { onlyThese, StrictQuery } from './strict.ts';
 import type { AnyEvent, Listed, Origin } from './origin.ts';
 
@@ -99,9 +99,11 @@ const filtersOf = ({ fields }: RecordSchema, filters: readonly string[]) => {
 	return onlyThese(Object.fromEntries(asked) as Schema.Struct.Fields);
 };
 
-export const filteredBy = <R extends AnyResource>({ origin, shape }: Listed) => {
+export const filteredBy = <R extends AnyResource>({ origin, shape, takesLens }: Listed) => {
 	const { schema } = origin.sighted;
+	const lens = Schema.optionalKey(Schema.String);
 	return {
+		...((takesLens && { lens }) as { readonly lens: typeof lens }),
 		search: Schema.String,
 		filters: filtersOf(
 			schema,
@@ -226,7 +228,7 @@ export const queriesOf = <
 						previous: Cursor,
 						next: Cursor
 					}) as unknown as Schema.Codec<RowsPage<R>, unknown>,
-					rejects: [CursorRefused, FieldUnseen] as const
+					rejects: [CursorRefused, FieldUnseen, LensMissing] as const
 				},
 				listWaits
 			),
@@ -241,7 +243,7 @@ export const queriesOf = <
 					middleware: forTotals,
 					input: filters,
 					success: Schema.Int,
-					rejects: [FieldUnseen] as const
+					rejects: [FieldUnseen, LensMissing] as const
 				},
 				listWaits
 			),
@@ -260,7 +262,7 @@ export const queriesOf = <
 						...figuresOf(numbers, times, throughs)
 					},
 					success: TallyWithEach,
-					rejects: [FieldUnseen] as const
+					rejects: [FieldUnseen, LensMissing] as const
 				},
 				listWaits
 			),
@@ -275,7 +277,7 @@ export const queriesOf = <
 					middleware: forList,
 					input: sorted,
 					success: Cursor,
-					rejects: [FieldUnseen] as const
+					rejects: [FieldUnseen, LensMissing] as const
 				},
 				listWaits
 			),

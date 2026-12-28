@@ -90,6 +90,26 @@ class Plan extends Admin.Action('Plan', {
 	refusals: { OfferMissing: { text: () => 'It has no offer yet.' } }
 }) {}
 
+class Overdue extends Records.Lens('Overdue', {
+	from: RepairRecord,
+	help: 'The day that they were due on has passed.',
+	right: MayChangeRooms,
+	where: ({ now }) => ({ due: { lt: new Date(now).toISOString().slice(0, 10) } }),
+	list: ['title', 'due', 'roomId', 'cost'],
+	sort: { by: 'due' },
+	filters: ['cost', 'internal'],
+	actions: [Plan]
+}) {}
+
+class ArchivedByMe extends Records.Lens('ArchivedByMe', {
+	from: RepairRecord,
+	title: 'Archived by me',
+	right: MayChangeRooms,
+	where: ({ person }) => ({ archived: true, archivedBy: person.name }),
+	sort: { by: 'archivedAt', descending: true },
+	list: ['title', 'roomId', 'archivedAt']
+}) {}
+
 export class Repairs extends Records.Resource('Repairs', {
 	from: RepairRecord,
 	right: MayOpenRooms,
@@ -112,5 +132,6 @@ export class Repairs extends Records.Resource('Repairs', {
 		'id'
 	],
 	actions: [Plan],
-	onMany: ['Archive', 'Restore']
+	onMany: ['Archive', 'Restore'],
+	lenses: [Overdue, ArchivedByMe]
 }) {}

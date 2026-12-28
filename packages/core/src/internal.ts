@@ -57,6 +57,7 @@ export {
 	USUAL_SIZE,
 	type Address as ListAddress,
 	type AddressFields,
+	type ListOf,
 	type PartOf
 } from './address.ts';
 export {
@@ -71,7 +72,7 @@ export {
 export { acceptsNull, hasDefault, isList, itemsOf } from './ast.ts';
 export { holdsEntries, mergedEntries, pairsOf } from './entries.ts';
 export { linesOf } from './lines.ts';
-export { refuse, refuseUnknown, repeatedIn, type Mistake } from './declare.ts';
+export { declare, refuse, refuseUnknown, repeatedIn, type Mistake } from './declare.ts';
 export {
 	dashboardScreenOf,
 	Description,
@@ -146,6 +147,15 @@ export {
 	MOST_REFERENCES
 } from './reference-list.ts';
 export { keyHashOf } from './key.ts';
+export {
+	fieldsOfWhere,
+	lensOn,
+	mayUse,
+	whereOf,
+	type AnyLens,
+	type LensAsked,
+	type Viewer
+} from './lens.ts';
 export { hasRecordLinks, linksOf, linksOn, type Target } from './link.ts';
 export { askedBy, countedBy, countedForEach, isFigure, mayCount } from './metric.ts';
 export {
@@ -163,12 +173,14 @@ export { isWhen } from './period.ts';
 export { PRODUCT_NAME } from './product-name.ts';
 export {
 	actionsOf,
+	checkAsked,
 	chosenFrom,
 	filterableIn,
 	filterValueOf,
 	listsOf,
 	mayRead,
 	narrowingIn,
+	startOrder,
 	type EachRefers,
 	type Reads
 } from './resource.ts';

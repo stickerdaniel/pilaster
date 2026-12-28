@@ -13,5 +13,5 @@ export interface Pages extends ReturnType<typeof listPageOf>, LateRecord {
 export interface Desk {
 	readonly entry: Entry;
 	readonly icon: IconData | undefined;
-	readonly pages: () => Pages;
+	readonly pages: (lens?: string) => Pages;
 }

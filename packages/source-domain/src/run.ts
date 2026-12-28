@@ -1,11 +1,11 @@
 import * as Domain from '@alchemy.run/domain';
 import type { DecisionClass } from '@alchemy.run/domain/Decision';
+import * as Clock from 'effect/Clock';
 import type * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import {
-	hiddenIn,
 	refuse,
 	RunAnswer,
 	startTagOf,
@@ -16,9 +16,10 @@ import {
 } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
 import { Actor } from './flat.ts';
+import { late } from './late.ts';
 import type { Listed, Origin } from './origin.ts';
 import type { Filtered, Log } from './reader.ts';
-import { FieldUnseen } from './refusals.ts';
+import { FieldUnseen, LensMissing } from './refusals.ts';
 import { rightsIn, type Standings } from './standing.ts';
 import { onlyThese, StrictCommand, StrictQuery } from './strict.ts';
 
@@ -76,12 +77,22 @@ export const knownRun = (held: RunState): KnownRun | undefined =>
 
 export class PilasterRunWork extends Domain.Saga('PilasterRunWork', { key: Schema.String }) {}
 
+const asksList = late(
+	() => import('./list-asked.ts'),
+	({ listAsked }) => listAsked
+);
+
+type ChosenBy<Filters> =
+	| { readonly ids: readonly string[] }
+	| { readonly search: string; readonly filters: Filters; readonly lens?: string };
+
 const chosenOf = <Filters>(filtered: {
 	readonly search: typeof Schema.String;
 	readonly filters: Schema.Codec<Filters, unknown>;
+	readonly lens: Schema.optionalKey<typeof Schema.String>;
 }) =>
 	Schema.Union([onlyThese({ ids: ChosenIds }), onlyThese(filtered)]) as unknown as Schema.Codec<
-		{ readonly ids: readonly string[] } | { readonly search: string; readonly filters: Filters }
+		ChosenBy<Filters>
 	>;
 
 export type Chosen = ReturnType<typeof chosenOf<Filtered['filters']>>['Type'];
@@ -103,9 +114,7 @@ const startCommand = <
 	session: Session,
 	rights: Rights,
 	action: A,
-	chosen: Schema.Codec<
-		{ readonly ids: readonly string[] } | { readonly search: string; readonly filters: Filters }
-	>,
+	chosen: Schema.Codec<ChosenBy<Filters>>,
 	many: string
 ) => {
 	const guards = [session, rights.list, rights.record, ...rightsIn(action.command.middleware)];
@@ -120,7 +129,7 @@ const startCommand = <
 			],
 			input: { id: RunId, chosen, ...(askedFields(action) as AskedFields<A>) },
 			events: [PilasterRunStarted],
-			rejects: [PilasterRunIdTaken, PilasterRunNotYours, FieldUnseen]
+			rejects: [PilasterRunIdTaken, PilasterRunNotYours, FieldUnseen, LensMissing]
 		},
 		{
 			description: `${wordsOf(action.actionName)}, for many ${many} in one run. Choose them by their ids, or by a search and filters. Give the run an id that is not in use, such as a new UUID, and ask PilasterRunAnswer with it for the result.`
@@ -190,7 +199,8 @@ const senderOf = (
 
 export const runsOf = <Session extends Right, Person extends Actor>({
 	session,
-	person: asker
+	person: asker,
+	holds
 }: Setup<Session, Person>) => {
 	const asking = asker as Context.Key<never, Person>;
 
@@ -293,8 +303,11 @@ export const runsOf = <Session extends Right, Person extends Actor>({
 						return yield* knownRun(run.state)?.by.id === person.id
 							? new PilasterRunIdTaken({ id })
 							: new PilasterRunNotYours({ id });
-					const field = 'ids' in asked ? undefined : hiddenIn(listed.resource(), person, asked);
-					if (field !== undefined) return yield* new FieldUnseen({ field });
+					if (!('ids' in asked)) {
+						const now = yield* Clock.currentTimeMillis;
+						const listAsked = yield* asksList;
+						yield* listAsked(listed.resource(), asked, { person, holds: holds(person), now });
+					}
 					return [
 						run.record(
 							new PilasterRunStarted({

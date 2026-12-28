@@ -38,6 +38,7 @@ export const DropdownMenu = Html.component({
 		text: Schema.optional(Schema.String),
 		variant: Schema.Literals(['ghost', 'outline']),
 		size: Schema.Literals(['default', 'sm', 'icon', 'icon-sm']),
+		align: Schema.optionalKey(Schema.Literals(['start', 'end'])),
 		items: Schema.Array(MenuItem)
 	}),
 	model: Schema.Struct({ open: Schema.Boolean }),
@@ -60,7 +61,7 @@ export const DropdownMenu = Html.component({
 					label,
 					...(note !== undefined && { disabled: true })
 				})),
-				align: 'end',
+				align: h.props.align ?? 'end',
 				sideOffset: 4
 			},
 			onEmit: {

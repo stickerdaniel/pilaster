@@ -21,12 +21,12 @@ import {
 const IconShapes = Schema.Array(
 	Schema.Tuple([Schema.String, Schema.Record(Schema.String, Schema.String)])
 );
+const Way = { label: Schema.String, href: Schema.String, active: Schema.Boolean };
 const Link = Schema.Struct({
-	label: Schema.String,
-	href: Schema.String,
-	active: Schema.Boolean,
+	...Way,
 	icon: IconShapes,
-	group: Schema.String
+	group: Schema.String,
+	lenses: Schema.optionalKey(Schema.Array(Schema.Struct(Way)))
 });
 type Link = typeof Link.Type;
 const Account = Schema.Struct({
@@ -100,18 +100,25 @@ export const Shell = Html.component({
 		RequestedCloseSheet: ($) => $.evolve({ sheet: false })
 	},
 	view: (h, { sidebar, sheet }) => {
-		const entry = ({ label, href, active, icon }: Link) =>
-			h.li.key(href).children(
-				h.a
-					.class(
-						'flex h-8 items-center gap-2 rounded-md p-2 text-sm outline-hidden hover:bg-sidebar-accent/65 focus-visible:ring-2 focus-visible:ring-sidebar-ring aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground'
-					)
-					.attrs({ href, 'aria-current': active ? 'page' : undefined })
-					.on('click', ShellMessage.RequestedCloseSheet())
-					.children(
-						Icon(h, icon, 'size-4 shrink-0'),
-						h.span.class('min-w-0 truncate').children(label)
-					)
+		const way = ({ label, href, active }: Omit<Link, 'icon' | 'group'>, icon?: Link['icon']) =>
+			h.a
+				.class(
+					'flex h-8 items-center gap-2 rounded-md p-2 text-sm outline-hidden hover:bg-sidebar-accent/65 focus-visible:ring-2 focus-visible:ring-sidebar-ring aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground'
+				)
+				.attrs({ href, 'aria-current': active ? 'page' : undefined })
+				.on('click', ShellMessage.RequestedCloseSheet())
+				.children(
+					icon && Icon(h, icon, 'size-4 shrink-0'),
+					h.span.class('min-w-0 truncate').children(label)
+				);
+		const entry = ({ icon, lenses = [], ...link }: Link) =>
+			h.li.key(link.href).children(
+				way(link, icon),
+				lenses.length > 0 &&
+					h.ul
+						.class('mt-1 mr-3.5 ml-3.75 flex flex-col gap-1 border-l px-2.5 py-0.5')
+						.attr('aria-label', `Lenses of ${link.label}`)
+						.children(lenses.map((lens) => h.li.key(lens.href).children(way(lens))))
 			);
 		const groups = Map.groupBy(h.props.links, ({ group }) => group);
 		const { name, detail, initials, signOut, links } = h.props.account;
