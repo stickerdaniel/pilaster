@@ -38,7 +38,7 @@ export interface Related {
 }
 
 export interface Sought extends Text {
-	readonly refers: { readonly [field in string]: Related };
+	readonly refers: { readonly [field in string]: readonly string[] | Related };
 }
 
 export interface Selection<Row> {
@@ -191,7 +191,8 @@ type RowsOf = (related: Related) => readonly AnyRow[];
 const finds = (schema: Fields, rowsOf: RowsOf, { term, fields, refers, begins }: Sought) => {
 	const matches = begins ? beginsWith : holdsTerm;
 	const meant = Object.entries(refers).map(
-		([field, related]) => [field, new Set(rowsOf(related).map(({ id }) => id))] as const
+		([field, related]) =>
+			[field, new Set('table' in related ? rowsOf(related).map(({ id }) => id) : related)] as const
 	);
 	return (row: AnyRow) =>
 		fields.some((field) => matches(schema, row, field, term)) ||

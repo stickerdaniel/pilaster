@@ -251,8 +251,12 @@ const openTable = Effect.fnUntraced(function* (
 				.map(({ name }) => matches(name, term)),
 			...Object.entries(refers).map(([field, related]) => {
 				const at = sql`${table}.${named(`value.${field}`)}`;
+				if (!('table' in related)) {
+					const ids = sql`${related.map(storable)}::text[]`;
+					return sql`COALESCE(${holdsList(field) ? sql`${at} ?| ${ids}` : sql`${at}::text = ANY(${ids})`}, FALSE)`;
+				}
 				const [from, held] = holdsList(field)
-					? [sql`${listed(at)} AS held(id), `, sql`held.id`]
+					? [sql`${listed(at)} AS held(word), `, sql`held.word`]
 					: [sql``, sql`${at}::text`];
 				return sql`EXISTS (SELECT 1 FROM ${from}${named(related.table)} AS related
 					WHERE related.${id} = ${orderedIn(sql, held)} AND ${among(related)})`;
@@ -559,7 +563,9 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 							...sought: ReadonlyArray<Sought | undefined>
 						) => {
 							const refers = sought.flatMap((each) => Object.values(each?.refers ?? {}));
-							const related = Effect.forEach(refers, ({ table }) => openingOf(table));
+							const related = Effect.forEach(refers, (each) =>
+								'table' in each ? openingOf(each.table) : Effect.void
+							);
 							return Effect.catch(
 								Effect.andThen(related, Effect.flatMap(opened, ask)),
 								(failure) =>
