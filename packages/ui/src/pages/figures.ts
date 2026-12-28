@@ -60,7 +60,7 @@ export const GoalBar = <Msg>(
 ) =>
 	Progress(h, {
 		label,
-		value: Math.min(Math.max(now, 0), goal),
+		value: now,
 		max: goal,
 		text: `${reached(now, goal)} ${of}`,
 		color: 'bg-chart'
