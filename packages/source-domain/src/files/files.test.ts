@@ -1,6 +1,7 @@
 import { readdir } from 'node:fs/promises';
 import { request } from 'node:http';
 import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Scope from 'effect/Scope';
@@ -110,6 +111,15 @@ describe.each(['folder', 'S3'] as const)('a storage of the kind %s', (kind) => {
 		expect(await put(allowed, 'four')).toBe(200);
 	});
 
+	test('a file opens with the size that its address allowed', async () => {
+		const key = `${folder()}/zipped`;
+		const body = gzipSync(new Uint8Array(1_000_000));
+		const { url, headers } = await permit({ key, type: 'application/pdf', size: body.length });
+		await fetch(url, { method: 'PUT', headers: { ...headers, 'content-encoding': 'gzip' }, body });
+		const opened = await openAs(key, 'application/pdf');
+		expect((await opened.arrayBuffer()).byteLength).toBe(body.length);
+	});
+
 	test('an address without its signature opens nothing', async () => {
 		const key = `${folder()}/front`;
 		await store(key);
@@ -190,6 +200,35 @@ describe.each(['folder', 'S3'] as const)('a storage of the kind %s', (kind) => {
 		}
 	});
 
+	test('a record with a long id has a folder of its own', async () => {
+		const shelf = crypto.randomUUID();
+		const long = 'a'.repeat(250);
+		const ids = [
+			long,
+			`${long}+`,
+			`${long}.`,
+			`${long}..`,
+			`${long}b`,
+			`${long}/b`,
+			'資料'.repeat(50)
+		];
+		const keys = ids.map((id) => `${folderOf(shelf, id)}/${crypto.randomUUID()}`);
+		expect(await Promise.all(keys.map((key) => store(key)))).toEqual(ids.map(() => 200));
+		for (const [index, id] of ids.entries()) {
+			await run(storage.store.removeFolder(folderOf(shelf, id)));
+			const left = await Promise.all(keys.map(head));
+			expect(left.map((file) => file !== null)).toEqual(ids.map((_, each) => each > index));
+		}
+	});
+
+	test('a record whose id is too long takes no file, and its removal goes on', async () => {
+		const at = folderOf('Product', '資料'.repeat(500));
+		await expect(run(storage.store.upload(sent(`${at}/front`)))).rejects.toThrow(
+			'is no key for a file'
+		);
+		await run(storage.store.removeFolder(at));
+	});
+
 	test('a key that could leave its folder or name everything stops before the storage', async () => {
 		const kept = `${folder()}/front`;
 		await store(kept);
@@ -205,7 +244,10 @@ describe.each(['folder', 'S3'] as const)('a storage of the kind %s', (kind) => {
 			'./a',
 			'a\\..\\b',
 			'a\nb',
-			'\ud800'
+			'\ud800',
+			'\uffff',
+			'\ufffe',
+			'k'.repeat(256)
 		])
 			for (const effect of [
 				upload(sent(key)),
@@ -215,7 +257,9 @@ describe.each(['folder', 'S3'] as const)('a storage of the kind %s', (kind) => {
 				removeFolder(key)
 			])
 				await expect(run(effect), key).rejects.toThrow('is no key for a file');
-		await expect(run(remove('k'.repeat(1025)))).rejects.toThrow('up to 1024 bytes');
+		await expect(run(remove(Array(6).fill('k'.repeat(200)).join('/')))).rejects.toThrow(
+			'A key has up to 1024 bytes'
+		);
 		for (const type of ['', 'image', 'image/png\r\nx-a: b', 'text/html; charset=utf-8'])
 			await expect(run(upload({ ...sent('a/b'), type }))).rejects.toThrow('is no type of a file');
 		for (const size of [-1, 1.5, NaN, Infinity])

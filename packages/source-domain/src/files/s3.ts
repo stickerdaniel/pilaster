@@ -57,12 +57,25 @@ const isEndpoint = (text: string) => {
 	return /^https?:$/.test(protocol) && [search, hash, username, password].join('') === '';
 };
 
+const hasBucket = ({ endpoint, bucket }: Bucket) => {
+	const { hostname, pathname } = new URL(endpoint);
+	return (
+		pathname.replace(/\/+$/, '').endsWith(`/${bucket}`) ||
+		(hostname.startsWith(`${bucket}.`) && /\.(amazonaws|cloudflarestorage)\.com$/.test(hostname))
+	);
+};
+
 const checkedBucket = Effect.fnUntraced(function* (bucket: Bucket) {
 	const values = { ...bucket, secretKey: Redacted.value(bucket.secretKey) };
 	const empty = Object.entries(values).flatMap(([name, value]) => (value.trim() ? [] : [name]));
 	if (empty.length > 0) return yield* failed('start', `${empty.join(' and ')} is empty`);
 	if (!isEndpoint(bucket.endpoint))
 		return yield* failed('start', 'endpoint is no address such as "https://s3.example.com"');
+	if (hasBucket(bucket))
+		return yield* failed(
+			'start',
+			`endpoint has the bucket "${bucket.bucket}" in it, so take it out. The bucket is a setting of its own`
+		);
 	return bucket;
 });
 
@@ -154,6 +167,7 @@ const openBucket = Effect.fnUntraced(function* (options: Config.Wrap<Bucket>) {
 		open: ({ key, type, name }) => {
 			const query = {
 				'response-cache-control': CACHE_CONTROL,
+				'response-content-encoding': 'identity',
 				'response-content-disposition': dispositionOf({ type, name }),
 				'response-content-type': type
 			};

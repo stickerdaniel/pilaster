@@ -27,6 +27,8 @@ export const FilesLive = layerS3({
 | Cloudflare R2 | `https://<account>.r2.cloudflarestorage.com` | `auto`            |
 | your own      | the address that the browser reaches         | the one you chose |
 
+The endpoint leaves the bucket out. With `https://my-files.s3.eu-central-1.amazonaws.com` or `https://s3.example.com/my-files` for the bucket `my-files`, the start stops.
+
 The secret stays on your server. The access key and the key of a file are part of each address, so a person who gets an address can read both.
 
 ### The rights of its key
@@ -92,13 +94,17 @@ A backup of the bucket keeps a removed file as long as the backup itself.
 
 ## A folder
 
-`layerFolder` keeps the files in a folder of your server. It fits tests and one server on your machine. A restart ends all addresses, and the files stay.
+`layerFolder` keeps the files in a folder of your server. It fits tests and one server on your machine. A restart ends all addresses and drops the uploads that were under way. The files stay.
 
 ```ts folder.ts
 import { layerFolder } from 'pilaster/domain/files';
 
-export const FilesLive = layerFolder({ folder: 'files' });
+export const FilesLive = layerFolder({ folder: '../shop-files' });
 ```
+
+Name a folder outside of your project, and in a monorepo outside of the whole workspace. Vite gives out each file inside of them to whoever knows its path, without a signed address. An uploaded page would then run beside the session of a person. Outside, the files also stay out of Git.
+
+`layerFolder` makes the folder for the account of your server alone. A folder that exists already keeps its rights, so close it with `chmod 700`.
 
 The folder needs one more line in the router, `folderRoute`. It answers at `/api/files`, and `at` names another path. Here it stands beside the sign-in:
 
@@ -112,24 +118,31 @@ import { folderRoute } from 'pilaster/domain/files';
 import { FilesLive } from './folder.ts';
 import { OpenSession } from './sign-in.ts';
 
+const WebServer = () => createServer({ requestTimeout: 0, headersTimeout: 60_000 });
+
 HttpRouter.serve(Layer.mergeAll(OpenSession, folderRoute)).pipe(
 	Layer.provide(FilesLive),
-	Layer.provide(NodeHttpServer.layer(createServer, { host: '127.0.0.1', port: 3000 })),
+	Layer.provide(NodeHttpServer.layer(WebServer, { host: '127.0.0.1', port: 3000 })),
 	Layer.launch,
 	NodeRuntime.runMain
 );
 ```
 
+Node ends each upload after 5 minutes by itself. `requestTimeout: 0` lets a slow one finish.
+
 ## Put a file there and open it
 
-`FileStore` has five functions. Each one can fail with `FileStoreFailed`, such as when the storage is down. Check the right of the person before you ask for an address, because everybody who has the address can use it.
+`FileStore` has five functions. Each one can fail with `FileStoreFailed`, such as when the storage is down. A wrong key, type or size is a mistake in your code and stops the effect with a defect. Check the right of the person before you ask for an address, because everybody who has the address can use it.
 
 ```ts manual.ts
 import * as Effect from 'effect/Effect';
 import * as Redacted from 'effect/Redacted';
 import { FileStore, folderOf } from 'pilaster/domain/files';
 
+const LARGEST = 20_000_000;
+
 export const allowUpload = Effect.fn('allowUpload')(function* (productId: string, size: number) {
+	if (size > LARGEST) return null;
 	const files = yield* FileStore;
 	const key = `${folderOf('Product', productId)}/${crypto.randomUUID()}`;
 	const { address, headers } = yield* files.upload({ key, type: 'application/pdf', size });
@@ -148,7 +161,9 @@ export const removeManuals = Effect.fn('removeManuals')(function* (productId: st
 });
 ```
 
-The browser sends the file with `fetch(address, { method: 'PUT', headers, body: file })`.
+The browser sends the file with `fetch(address, { method: 'PUT', headers, body: file })`. `File.type` is empty for an ending that the browser does not know. Ask for `application/octet-stream` then, and send the `headers` as they are.
+
+Give each upload a new key, as here. After `remove`, the first address of the key takes a file again until its 5 minutes end.
 
 | Function       | Result                                                                                             |
 | -------------- | -------------------------------------------------------------------------------------------------- |
@@ -160,9 +175,9 @@ The browser sends the file with `fetch(address, { method: 'PUT', headers, body: 
 
 The storage answers 403 for another size or type and after the time, and 412 for a second upload to the same key. PNG, JPEG, WebP, GIF and AVIF open in the page. Every other type is a download.
 
-An upload that began in time may arrive after its address has ended. Remove a folder once more an hour later when somebody could still have been uploading to it.
+An upload that began in time may arrive after its address has ended. Remove the file or the folder once more an hour later when somebody could still have been uploading to it.
 
-`folderOf` escapes the id of a record, so each id has a folder of its own. On a disk that ignores upper and lower case, such as the one of a Mac, `layerFolder` gives `Mug` and `mug` the same folder.
+`folderOf` escapes the id of a record, so each id has a folder of its own. A long id becomes several folders inside each other. A key has up to 1,024 bytes. An id of 900 letters from a to z leaves room for a file, and so does one of 100 signs such as `資`. A longer one can take no file: `upload` refuses it, and `removeFolder` has nothing to remove. On a disk that ignores upper and lower case, such as the one of a Mac, `layerFolder` gives `Mug` and `mug` the same folder.
 
 ## Another storage
 

@@ -13,6 +13,7 @@ import type { PlatformError } from 'effect/PlatformError';
 import * as Redacted from 'effect/Redacted';
 import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
+import * as Semaphore from 'effect/Semaphore';
 import * as Stream from 'effect/Stream';
 import {
 	CACHE_CONTROL,
@@ -81,7 +82,14 @@ const openFolder = Effect.fnUntraced(function* ({ folder, at = '/api/files' }: F
 			'verify'
 		])
 	);
-	yield* files.makeDirectory(arriving, { recursive: true }).pipe(failing('start'));
+	const alone = (yield* Semaphore.make(1)).withPermit;
+	yield* files
+		.makeDirectory(folder, { recursive: true, mode: 0o700 })
+		.pipe(
+			Effect.andThen(files.remove(arriving, { recursive: true, force: true })),
+			Effect.andThen(files.makeDirectory(arriving)),
+			failing('start')
+		);
 
 	const pathsOf = (key: string) => ({
 		content: paths.join(contents, key),
@@ -139,16 +147,15 @@ const openFolder = Effect.fnUntraced(function* ({ folder, at = '/api/files' }: F
 		);
 		yield* Stream.run(request.stream, files.sink(arrived));
 		if (Number((yield* files.stat(arrived)).size) !== size) return status(400);
-		for (const path of [at.content, at.type])
-			yield* files.makeDirectory(paths.dirname(path), { recursive: true });
-		return yield* files.link(arrived, at.content).pipe(
-			Effect.andThen(files.writeFileString(at.type, type)),
-			Effect.as(status(200)),
-			Effect.catchIf(
-				({ reason }) => reason._tag === 'AlreadyExists',
-				() => Effect.succeed(status(412))
-			)
-		);
+		const publish = Effect.gen(function* () {
+			if (yield* infoOf(at.content)) return status(412);
+			for (const path of [at.content, at.type])
+				yield* files.makeDirectory(paths.dirname(path), { recursive: true });
+			yield* files.writeFileString(at.type, type);
+			yield* files.rename(arrived, at.content);
+			return status(200);
+		});
+		return yield* alone(publish);
 	}, Effect.scoped);
 
 	const give = Effect.fnUntraced(function* ({ key, type, disposition }: OpenPermit) {
@@ -191,15 +198,23 @@ const openFolder = Effect.fnUntraced(function* ({ folder, at = '/api/files' }: F
 				)
 			),
 		head: Effect.fn('FileStore.head')((key: string) => fileAt(key).pipe(failing('head'))),
-		remove: Effect.fn('FileStore.remove')(function* (key: string) {
-			if (yield* fileAt(key))
-				for (const path of Object.values(pathsOf(key))) yield* files.remove(path, { force: true });
-		}, failing('remove')),
-		removeFolder: Effect.fn('FileStore.removeFolder')(function* (key: string) {
-			for (const path of Object.values(pathsOf(key)))
-				if ((yield* infoOf(path))?.type === 'Directory')
-					yield* files.remove(path, { recursive: true });
-		}, failing('remove'))
+		remove: Effect.fn('FileStore.remove')(
+			function* (key: string) {
+				for (const path of Object.values(pathsOf(key)))
+					if ((yield* infoOf(path))?.type === 'File') yield* files.remove(path);
+			},
+			alone,
+			failing('remove')
+		),
+		removeFolder: Effect.fn('FileStore.removeFolder')(
+			function* (key: string) {
+				for (const path of Object.values(pathsOf(key)))
+					if ((yield* infoOf(path))?.type === 'Directory')
+						yield* files.remove(path, { recursive: true });
+			},
+			alone,
+			failing('remove')
+		)
 	});
 
 	return Context.make(FileStore, store).pipe(Context.add(FolderFiles, { at, answer }));

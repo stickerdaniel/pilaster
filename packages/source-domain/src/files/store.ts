@@ -69,23 +69,34 @@ const SHOWN = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif
 export const dispositionOf = ({ type, name }: Omit<NamedFile, 'key'>) =>
 	`${SHOWN.includes(type) ? 'inline' : 'attachment'}; filename*=UTF-8''${escaped(name.toWellFormed())}`;
 
-const segmentOf = (text: string) =>
-	escaped(text).replace(/^\.+$/, (dots) => '%2E'.repeat(dots.length));
-
-export const folderOf = (resource: string, id: string) => `${segmentOf(resource)}/${segmentOf(id)}`;
-
 const LONGEST_KEY = 1024;
-const SEGMENT = /^(?!\.{1,2}$)[^/\\\p{Cc}\p{Cs}]+$/u;
+const LONGEST_NAME = 255;
+const SEGMENT = /^(?!\.{1,2}$)[^/\\\p{Cc}\p{Cs}\uFFFE\uFFFF]+$/u;
+
+const segmentsOf = (text: string) =>
+	escaped(text)
+		.replace(/.{250}(?=.)/g, '$&+/')
+		.replace(/(?<=^|\/)\.{1,2}$/, (dots) => '%2E'.repeat(dots.length));
+
+export const folderOf = (resource: string, id: string) =>
+	`${segmentsOf(resource)}/${segmentsOf(id)}`;
+
+const bytesIn = (text: string) => new TextEncoder().encode(text).length;
+const holdsKeys = (folder: string) => bytesIn(`${folder}/`) < LONGEST_KEY;
+
 const TYPE = /^[\w!#$&^.+-]+\/[\w!#$&^.+-]+$/;
 
-const checkPath = (path: string) => {
-	if (
-		!path.split('/').every((segment) => SEGMENT.test(segment)) ||
-		new TextEncoder().encode(path).length > LONGEST_KEY
-	)
+const checkNames = (path: string) => {
+	if (!path.split('/').every((name) => SEGMENT.test(name) && bytesIn(name) <= LONGEST_NAME))
 		refuse(
-			`${JSON.stringify(path)} is no key for a file. A key has names with a slash between them, up to ${LONGEST_KEY} bytes, and none of the names is empty, "." or ".."`
+			`${JSON.stringify(path)} is no key for a file. A key has names of up to ${LONGEST_NAME} bytes with a slash between them, and none of the names is empty, "." or ".."`
 		);
+};
+
+const checkKey = (key: string) => {
+	checkNames(key);
+	if (bytesIn(key) > LONGEST_KEY)
+		refuse(`${JSON.stringify(key)} is no key for a file. A key has up to ${LONGEST_KEY} bytes`);
 };
 
 const checkType = (type: string) => {
@@ -109,15 +120,17 @@ const after =
 
 export const checked = (store: FileStore['Service']): FileStore['Service'] => ({
 	upload: after(({ key, type, size }) => {
-		checkPath(key);
+		checkKey(key);
 		checkType(type);
 		checkSize(size);
 	}, store.upload),
 	open: after(({ key, type }) => {
-		checkPath(key);
+		checkKey(key);
 		checkType(type);
 	}, store.open),
-	head: after(checkPath, store.head),
-	remove: after(checkPath, store.remove),
-	removeFolder: after(checkPath, store.removeFolder)
+	head: after(checkKey, store.head),
+	remove: after(checkKey, store.remove),
+	removeFolder: after(checkNames, (folder) =>
+		holdsKeys(folder) ? store.removeFolder(folder) : Effect.void
+	)
 });

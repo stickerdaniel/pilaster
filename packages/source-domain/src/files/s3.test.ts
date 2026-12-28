@@ -255,6 +255,24 @@ test('a wrong setting stops the start with its name and without its value', asyn
 	}
 });
 
+test.each([
+	'https://s3.example.com/shop',
+	'https://example.com/s3/shop/',
+	'https://shop.s3.eu-central-1.amazonaws.com',
+	'https://shop.account.r2.cloudflarestorage.com'
+])('the endpoint %s has the bucket in it and stops the start', async (endpoint) => {
+	await expect(started({ ENDPOINT: endpoint })).rejects.toThrow(
+		'endpoint has the bucket "shop" in it, so take it out'
+	);
+});
+
+test.each(['https://shop.example.com', 'https://example.com/shop/s3'])(
+	'the endpoint %s starts beside a bucket with the same word',
+	async (endpoint) => {
+		await started({ ENDPOINT: endpoint });
+	}
+);
+
 test('an address for a download stays the same for 15 minutes', async () => {
 	const store = await started({});
 	const { clock, jump } = await Effect.runPromise(makeTime);
