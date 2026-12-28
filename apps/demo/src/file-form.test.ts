@@ -68,7 +68,7 @@ const made = Effect.gen(function* () {
 	return { hall, record, kept, edit: hall.open(`/machines/${record.id}/edit`) };
 });
 
-test('a person makes a record with a file, and the save waits for it', () =>
+test('a person makes a record with two files, and the save waits for both', () =>
 	run(
 		Effect.gen(function* () {
 			const hall = yield* openHall;
@@ -76,14 +76,20 @@ test('a person makes a record with a file, and the save waits for it', () =>
 			const session = yield* hall.open('/machines/new');
 			yield* session.type(input('Name (optional)'), 'Drill');
 			yield* session.drop(manual, { files: [pdf('Rechnung März.pdf')] });
+			yield* session.press('Add picture');
+			yield* session.drop(placeFor('File (optional)'), { files: [png('front.png')] });
 			yield* session.click(within(button('Create machine')));
 			yield* session.wait('1 second');
-			yield* session.expect(within(Locator.text('Saving starts after it.'))).toExist();
+			yield* session.expect(within(Locator.text('Saving starts after them.'))).toExist();
 			expect(yield* recordsOf(hall)).toEqual([]);
 			yield* release;
 			yield* eventually(session, () => !isOpen(session));
 			expect(yield* recordsOf(hall)).toMatchObject([
-				{ name: 'Drill', manual: { name: 'Rechnung März.pdf', type: 'application/pdf', size: 900 } }
+				{
+					name: 'Drill',
+					manual: { name: 'Rechnung März.pdf', type: 'application/pdf', size: 900 },
+					pictures: [{ file: { name: 'front.png' } }]
+				}
 			]);
 		})
 	));
