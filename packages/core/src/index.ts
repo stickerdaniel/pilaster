@@ -67,6 +67,8 @@ export {
 	type Asking,
 	type Counted,
 	type Figure,
+	type FileFailure,
+	type FileSource,
 	type Found,
 	type ListFailure,
 	type Offers,

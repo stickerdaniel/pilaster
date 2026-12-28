@@ -156,6 +156,36 @@ export interface Answer<C extends Command> {
 	readonly response: Response;
 }
 
+export type FileFailure =
+	| { readonly _tag: 'Refused'; readonly text: string }
+	| { readonly _tag: 'Denied' }
+	| { readonly _tag: 'Unknown' };
+
+export interface FileToSend {
+	readonly id: string;
+	readonly field: string;
+	readonly type: string;
+	readonly size: number;
+}
+
+export interface FileSource {
+	readonly announce: (
+		file: FileToSend,
+		options: { readonly commandId: string }
+	) => Effect.Effect<{ readonly key: string }, FileFailure>;
+	readonly upload: (file: {
+		readonly id: string;
+		readonly key: string;
+	}) => Effect.Effect<
+		{ readonly address: string; readonly headers: Readonly<Record<string, string>> },
+		FileFailure
+	>;
+	readonly open: (file: {
+		readonly id: string;
+		readonly key: string;
+	}) => Effect.Effect<{ readonly address: string } | null, FileFailure>;
+}
+
 export interface Source<R extends AnyResource> {
 	readonly list: (
 		listing: Listing<R>,
@@ -176,6 +206,7 @@ export interface Source<R extends AnyResource> {
 		asked: Asking<R>
 	) => Effect.Effect<Offers, ReadFailure<R, 'choices'>>;
 	readonly tally?: (counted: Counted<R>) => Effect.Effect<TallyWithEach, ReadFailure<R, 'tally'>>;
+	readonly files?: FileSource;
 	readonly run: <A extends ActionOf<R>>(
 		action: A,
 		input: InputOf<A['command']>,

@@ -31,6 +31,7 @@ export {
 	takesUnread,
 	refusedInputs,
 	changeIn,
+	filesAskedIn,
 	fileTakenIn,
 	heldTakenIn,
 	relationsIn,
@@ -113,6 +114,7 @@ export {
 	type FieldOutline
 } from './field.ts';
 export {
+	fileFieldFor,
 	fileFieldsOf,
 	fileIn,
 	fileNameIn,

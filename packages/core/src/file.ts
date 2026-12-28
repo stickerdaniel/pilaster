@@ -118,6 +118,17 @@ export const fileFieldsOf = (
 			: [];
 	});
 
+export const fileFieldFor = (
+	{ fields }: { readonly fields: Schema.Struct.Fields },
+	input: string,
+	setup: FileSetup | undefined
+) => {
+	const held = fileFieldsOf(fields);
+	const named = held.find(([field]) => field === input);
+	const [[field] = [], ...others] = named ? [named] : held.filter(([, each]) => each === setup);
+	return others.length === 0 ? field : undefined;
+};
+
 export const filesIn = (
 	fields: Schema.Struct.Fields,
 	values: Readonly<Record<string, unknown>>
