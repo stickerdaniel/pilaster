@@ -7,6 +7,7 @@ import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
 import * as Admin from '#repo/core/internal';
 import {
+	FieldClosed,
 	RecordArchived,
 	RecordMissing,
 	recordsOf,
@@ -27,7 +28,9 @@ type Someone = typeof Someone.Type;
 const PEOPLE: Readonly<Record<string, Someone>> = {
 	ada: { id: 'ada', name: 'Ada', seesAll: true, opensTags: true },
 	gil: { id: 'gil', name: 'Gil', seesAll: false, opensTags: true },
-	lin: { id: 'lin', name: 'Lin', seesAll: false, opensTags: false }
+	lin: { id: 'lin', name: 'Lin', seesAll: false, opensTags: false },
+	rob: { id: 'rob', name: 'Rob', seesAll: false, opensTags: true },
+	hal: { id: 'hal', name: 'Hal', seesAll: false, opensTags: true }
 };
 
 class Asker extends Domain.RequestContext<Asker>()('Gallery/Asker', Someone) {}
@@ -68,12 +71,18 @@ class HangPicture extends Domain.Command('HangPicture', {
 	middleware: [SignedIn],
 	input: { id: Schema.String, tagIds, alsoIds: Schema.optionalKey(Tags) },
 	events: [PictureHung],
-	rejects: [RecordMissing, RecordArchived, ReferenceRefused, RecordUnfit]
+	rejects: [RecordMissing, RecordArchived, ReferenceRefused, RecordUnfit, FieldClosed]
 }) {}
 
 class PictureRecord extends Records.Aggregate('Picture', {
 	schema: Picture,
 	right: SignedIn,
+	access: {
+		tagIds: {
+			readOnly: ({ person }) => person.id === 'rob',
+			hidden: ({ person }) => person.id === 'hal'
+		}
+	},
 	commands: [HangPicture],
 	decide: {
 		HangPicture: (_, { tagIds = { added: [], removed: [] }, alsoIds = [] }) => ({
@@ -123,6 +132,28 @@ export const TAGS = [
 	{ ...named('Forged'), secret: true }
 ];
 
+export const guards = Layer.mergeAll(
+	Layer.succeed(SignedIn, (effect, { headers }) =>
+		Effect.provideService(
+			effect,
+			Asker,
+			PEOPLE[headers['person'] ?? ''] ?? (PEOPLE['lin'] as Someone)
+		)
+	),
+	Layer.succeed(
+		MayOpenTags,
+		Effect.fn(function* (effect) {
+			return yield* (yield* Asker).opensTags ? effect : new NotAllowed();
+		})
+	),
+	Layer.succeed(Records.People, { now: (id) => Effect.succeed(PEOPLE[id] ?? null) })
+);
+
+export const carry = (person: string) =>
+	RpcMiddleware.layerClient(SignedIn, ({ request, next }) =>
+		next({ ...request, headers: Headers.set(request.headers, 'person', person) })
+	);
+
 export const openGallery = Effect.fn(function* (
 	store: Layer.Layer<RecordStore, unknown> = RecordStore.layerMemory
 ) {
@@ -130,37 +161,18 @@ export const openGallery = Effect.fn(function* (
 		Gallery.layer(resources.layer).pipe(
 			Layer.provide(Domain.InMemory),
 			Layer.provideMerge(store),
-			Layer.provideMerge(
-				Layer.mergeAll(
-					Layer.succeed(SignedIn, (effect, { headers }) =>
-						Effect.provideService(
-							effect,
-							Asker,
-							PEOPLE[headers['person'] ?? ''] ?? (PEOPLE['lin'] as Someone)
-						)
-					),
-					Layer.succeed(
-						MayOpenTags,
-						Effect.fn(function* (effect) {
-							return yield* (yield* Asker).opensTags ? effect : new NotAllowed();
-						})
-					),
-					Layer.succeed(Records.People, { now: (id) => Effect.succeed(PEOPLE[id] ?? null) })
-				)
-			)
+			Layer.provideMerge(guards)
 		)
 	);
 	const as = (person: string) =>
-		Effect.provideContext(
-			Effect.provide(
-				GalleryApi.clientInProcess,
-				RpcMiddleware.layerClient(SignedIn, ({ request, next }) =>
-					next({ ...request, headers: Headers.set(request.headers, 'person', person) })
-				)
-			),
-			context
-		);
-	const [ada, gil, lin] = yield* Effect.all([as('ada'), as('gil'), as('lin')]);
+		Effect.provideContext(Effect.provide(GalleryApi.clientInProcess, carry(person)), context);
+	const [ada, gil, lin, rob, hal] = yield* Effect.all([
+		as('ada'),
+		as('gil'),
+		as('lin'),
+		as('rob'),
+		as('hal')
+	]);
 	const all = { search: '', filters: {} };
 	const shown = Effect.fn(function* (
 		client: typeof ada,
@@ -183,5 +195,5 @@ export const openGallery = Effect.fn(function* (
 			})
 		);
 	});
-	return { ada, gil, lin, shown, stockTags, all };
+	return { ada, gil, lin, rob, hal, shown, stockTags, all };
 });

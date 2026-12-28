@@ -1,6 +1,7 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
+import * as Layer from 'effect/Layer';
 import * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
 import * as Tracer from 'effect/Tracer';
@@ -8,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import * as Admin from '#repo/core/internal';
 import { RecordMissing, RecordUnfit, ReferenceRefused, snapshotOf } from './index.ts';
 import { RecordStore } from './store.ts';
-import { Hang, openGallery, Picture, Records, TAGS } from './testing/gallery.ts';
+import { carry, guards, Hang, openGallery, Picture, Records, TAGS } from './testing/gallery.ts';
 import { startPostgres } from './testing/postgres.ts';
 
 const scope = Scope.makeUnsafe();
@@ -95,13 +96,18 @@ describe.each(Object.entries(STORES))('in %s', (_, store) => {
 	test('a guessed tag is answered the same, whether the record has it or not', () =>
 		run(
 			Effect.gen(function* () {
-				const { ada, gil, shown, change } = yield* hung;
-				for (const id of ['stolen', 'forged', 'nowhere']) {
-					expect(yield* Effect.flip(change(gil, { added: ['blue', id] }))).toMatchObject(
-						refused(id)
-					);
-					expect((yield* change(gil, { removed: [id] })).reply).toEqual({ record: null });
-				}
+				const { ada, gil, rob, shown, change } = yield* hung;
+				yield* ada.UpdateTag({ id: 'forged', revision: 1, changes: { name: 'Copied' } });
+				for (const id of ['stolen', 'forged', 'nowhere'])
+					for (const person of [gil, rob])
+						for (const guess of [{ added: ['blue', id] }, { removed: ['red', id] }]) {
+							expect(yield* Effect.flip(change(person, guess))).toMatchObject(refused(id));
+							expect(
+								yield* Effect.flip(
+									person.HangPicture({ id: 'sunset', tagIds: { ...NONE, ...guess } })
+								)
+							).toMatchObject(refused(id));
+						}
 				const { commits } = yield* change(ada, { added: ['blue'] });
 				for (const id of ['stolen', 'forged'])
 					expect(yield* Effect.flip(change(gil, { added: [id] }))).toMatchObject(refused(id));
@@ -111,6 +117,21 @@ describe.each(Object.entries(STORES))('in %s', (_, store) => {
 					'old',
 					'blue'
 				]);
+			})
+		));
+
+	test('a person who may not change or see the list learns nothing of it', () =>
+		run(
+			Effect.gen(function* () {
+				const { rob, hal, shown, change } = yield* hung;
+				for (const person of [rob, hal])
+					expect(yield* Effect.flip(change(person, { added: ['blue'] }))).toMatchObject({
+						_tag: 'FieldClosed',
+						field: 'tagIds'
+					});
+				expect((yield* shown(rob, 'sunset')).record.tagIds).toEqual(['red', 'old']);
+				const page = yield* hal.PicturePage({ search: '', filters: {}, ...listing });
+				expect(JSON.stringify([page, yield* shown(hal, 'sunset')])).not.toMatch(/red|old|stolen/i);
 			})
 		));
 
@@ -124,6 +145,7 @@ describe.each(Object.entries(STORES))('in %s', (_, store) => {
 				expect((yield* shown(gil, 'sunset', kept.commits)).record.tagIds).toEqual(['old', 'blue']);
 				expect(Admin.namesIn((yield* shown(gil, 'sunset')).labels.tagIds).get('old')).toBe('Old');
 				yield* change(gil, { removed: ['old'] }, 3);
+				expect((yield* change(ada, { removed: ['old'] }, 3)).reply).toEqual({ record: null });
 				expect(yield* Effect.flip(change(gil, { added: ['red', 'old'] }, 4))).toMatchObject(
 					refused('old')
 				);
@@ -170,6 +192,8 @@ describe.each(Object.entries(STORES))('in %s', (_, store) => {
 				expect(yield* Effect.flip(change(ada, { added: ['blue'] }, 2))).toMatchObject(
 					tooMany('tagIds', 50)
 				);
+				const hang = { id: 'sunset', tagIds: { ...NONE, added: ['blue'] } };
+				expect(yield* Effect.flip(ada.HangPicture(hang))).toMatchObject(tooMany('tagIds', 50));
 				expect(
 					yield* Effect.flip(ada.CreatePicture({ ...sunset, id: 'next', tagIds: many }))
 				).toMatchObject(tooMany('tagIds', 50));
@@ -203,7 +227,7 @@ describe.each(Object.entries(STORES))('in %s', (_, store) => {
 				const { ada, gil, shown, all } = yield* hung;
 				const { commits } = yield* ada.CreatePicture({ ...sunset, id: 'b', tagIds: ['blue'] });
 				yield* shown(ada, 'b', commits);
-				const send = { id: 'sunset', tagIds: { added: ['blue'], removed: ['stolen', 'red'] } };
+				const send = { id: 'sunset', tagIds: { added: ['blue'], removed: ['red'] } };
 				expect(
 					yield* Effect.flip(gil.HangPicture({ ...send, alsoIds: ['blue', 'forged'] }))
 				).toMatchObject({ chosen: [{ field: 'alsoIds', id: 'forged' }] });
@@ -307,6 +331,79 @@ test('a list of 20 pictures asks Postgres as often as a list of five', () =>
 		})
 	));
 
+const Label = Schema.Struct({ id: Schema.String, name: Schema.String });
+class LabelRecord extends Records.Aggregate('Label', { schema: Label, right: Hang.right }) {}
+
+const libraryWith = (labelIds: Schema.Codec<readonly string[]>, version: number) => {
+	class BookRecord extends Records.Aggregate('Book', {
+		schema: Schema.Struct({ ...Label.fields, labelIds }),
+		right: Hang.right
+	}) {}
+	const { right } = Hang;
+	class Books extends Records.Resource('Books', {
+		from: BookRecord,
+		right,
+		title: 'name',
+		filters: ['labelIds'],
+		sorts: ['name'],
+		version
+	}) {}
+	class Labels extends Records.Resource('Labels', {
+		from: LabelRecord,
+		right,
+		title: 'name',
+		version
+	}) {}
+	const resources = Records.all(Books, Labels);
+	class Library extends Domain.Model('Library', resources) {}
+	class LibraryApi extends Domain.Api('LibraryApi', { model: Library }) {}
+	return { LibraryApi, live: Library.layer(resources.layer) };
+};
+
+test('a list that held more words than it takes references keeps its record in use', () =>
+	run(
+		Effect.gen(function* () {
+			const host = Layer.succeedContext(yield* Layer.build(Domain.InMemory));
+			const store = Layer.succeedContext(yield* Layer.build(RecordStore.layerMemory));
+			const open = ({ LibraryApi, live }: ReturnType<typeof libraryWith>) =>
+				Effect.flatMap(
+					Layer.build(live.pipe(Layer.provide([host, store]), Layer.provideMerge(guards))),
+					(context) =>
+						LibraryApi.clientInProcess.pipe(
+							Effect.provide(carry('ada')),
+							Effect.provideContext(context)
+						)
+				);
+			const words = Array.from({ length: 60 }, (_, at) => `word-${at}`);
+			yield* Effect.gen(function* () {
+				const before = yield* open(libraryWith(Admin.Tags({ most: 60 }), 0));
+				yield* before.CreateBook({ id: 'atlas', name: 'Atlas', labelIds: words });
+			}).pipe(Effect.scoped);
+
+			const references = Schema.Array(Schema.String.pipe(Admin.refersTo(() => LabelRecord.schema)));
+			const after = yield* open(libraryWith(references, 1));
+			yield* after.CreateLabel({ id: 'red', name: 'Red' });
+			const change = (revision: number, changes: object) =>
+				after.UpdateBook({ id: 'atlas', revision, changes });
+			expect((yield* change(1, { name: 'World' })).reply.record).toMatchObject({ revision: 2 });
+			expect(
+				yield* Effect.flip(change(2, { labelIds: { ...NONE, added: ['red'] } }))
+			).toMatchObject({ _tag: 'RecordUnfit' });
+
+			yield* after.CreateBook({ id: 'blank', name: 'Blank', labelIds: [] });
+			const { commits } = yield* after.CreateBook({
+				id: 'novel',
+				name: 'Novel',
+				labelIds: ['red']
+			});
+			const page = yield* after.BookPage(
+				{ search: '', filters: { labelIds: [null] as never }, ...listing },
+				{ atLeast: commits }
+			);
+			expect(page.entries.map(({ record }) => record.id)).toEqual(['blank']);
+		})
+	));
+
 test('a form sends only what a person added and removed', () => {
 	const typed = { tagIds: ['red', 'blue'] };
 	const sent = (record: { readonly tagIds: readonly string[] }) =>
@@ -314,6 +411,40 @@ test('a form sends only what a person added and removed', () => {
 	expect(sent({ ...sunset, tagIds: ['red', 'old'] })).toMatchObject({
 		success: { id: 'sunset', tagIds: { added: ['blue'], removed: ['old'] } }
 	});
+});
+
+test('a resource by hand is refused when a command takes the whole list', () => {
+	class PictureSet extends Domain.Event('PictureSet', snapshotOf(Picture)) {}
+	class SetPicture extends Domain.Command('SetPicture', {
+		middleware: [Hang.right],
+		input: Picture.fields,
+		events: [PictureSet]
+	}) {}
+	const from = Records.ByHand({
+		schema: Picture,
+		aggregate: Domain.Aggregate('Wall', {
+			id: Schema.String,
+			state: Schema.Null,
+			initial: null,
+			events: [PictureSet],
+			evolve: { PictureSet: () => null }
+		}),
+		record: ({ record }) => record
+	});
+	const edit = Admin.Action('SetPicture', {
+		command: SetPicture,
+		right: Hang.right,
+		on: Picture,
+		title: 'Edit',
+		given: { id: 'id' }
+	});
+	const declare = (options: object) => () =>
+		Records.Resource('Walls', { from, right: Hang.right, title: 'name', ...options });
+	const text =
+		'SetPicture takes tagIds as a whole list, so a save would drop each record that the person may not see. Make the input with Admin.changesOf, or give it another name';
+	expect(declare({ update: edit })).toThrow(text);
+	expect(declare({ actions: [edit] })).toThrow(text);
+	expect(declare({ create: edit })).not.toThrow();
 });
 
 test('a declaration that could drop or betray a hidden tag is refused with the way out', () => {

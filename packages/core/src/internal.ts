@@ -98,7 +98,14 @@ export {
 	spread,
 	textsOf
 } from './languages.ts';
-export { changedList, idsIn, inOrder, isListChange, MOST_REFERENCES } from './reference-list.ts';
+export {
+	changeBetween,
+	changedList,
+	idsIn,
+	inOrder,
+	isListChange,
+	MOST_REFERENCES
+} from './reference-list.ts';
 export { keyHashOf } from './key.ts';
 export { hasRecordLinks, linksOf, linksOn, type Target } from './link.ts';
 export { countedBy, mayCount } from './metric.ts';

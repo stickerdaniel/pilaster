@@ -2,9 +2,14 @@ import * as Equal from 'effect/Equal';
 import * as Schema from 'effect/Schema';
 import {
 	acceptsNull,
+	changeBetween,
+	changedList,
 	foreseenIn,
+	idsIn,
 	initialOf,
 	inLanguage,
+	labelOfList,
+	namesIn,
 	strictest,
 	suggestedFor,
 	unfitIn,
@@ -15,7 +20,15 @@ import {
 	type Input
 } from '#repo/core/internal';
 import { chooseOne, type AnyBoundField } from '#repo/fields/internal';
-import { eachText, valuesOf, type Kit, type State, type Values } from './kit.ts';
+import {
+	eachText,
+	labelsOf,
+	valuesOf,
+	type AnyRow,
+	type Kit,
+	type State,
+	type Values
+} from './kit.ts';
 
 export type Drafts = Readonly<Record<string, string>>;
 
@@ -98,6 +111,31 @@ export const draftsOf = (entries: readonly Entry[], state: State | null): Drafts
 			state === null ? entry.field.empty : startOf(entry, state)
 		])
 	);
+
+export interface Typed {
+	readonly drafts: Drafts;
+	readonly labels: Readonly<Record<string, string>>;
+}
+
+export const carriedOver = (
+	entries: readonly Entry[],
+	{ drafts, labels }: Typed,
+	from: State,
+	to: State & Pick<AnyRow, 'labels'>
+): Typed => {
+	const lists = entries.flatMap(({ field }) => {
+		const { id, kind } = field;
+		if (kind !== 'relations') return [];
+		const [former, latter] = [from, to].map(({ record }) => valueIn(record, field));
+		const next = changedList(latter, changeBetween(former, field.parse(drafts[id] ?? '')));
+		const names = [...namesIn(labels[id]), ...namesIn(labelsOf(to)[id])];
+		return [{ id, draft: field.draft(idsIn(next) as never), label: labelOfList(names) }];
+	});
+	return {
+		drafts: { ...drafts, ...Object.fromEntries(lists.map(({ id, draft }) => [id, draft])) },
+		labels: { ...labels, ...Object.fromEntries(lists.map(({ id, label }) => [id, label])) }
+	};
+};
 
 const parsed = ({ field }: Entry, drafts: Drafts) => field.parse(drafts[field.id] ?? '');
 

@@ -31,6 +31,7 @@ const shown = (text: string) => Locator.text(text);
 const alert = HtmlLocator.role('alert');
 const parts = HtmlLocator.role('combobox', { name: 'Parts (optional)' });
 const box = Locator.attr('aria-label', 'Parts');
+const onPage = Locator.inside(Locator.tag('dd'), Locator.tag('a'));
 const textsOf = (session: Session, target: Locator.Locator) =>
 	session.root.all(target).map(Locator.textOf);
 const chips = (session: Session) =>
@@ -193,22 +194,34 @@ test('the reception finds no trace of an internal part, and its save keeps the p
 		})
 	));
 
-test('two people who change the parts of one repair keep both changes after a second save', () =>
+test.each([
+	['has not followed the other change', false],
+	['has followed the other change', true]
+])('a second save keeps the changes of both people when the page %s', (_, follows) =>
 	run(
 		Effect.gen(function* () {
 			const { session, client, stored } = yield* opened(target);
+			if (follows) yield* session.streamed;
 			yield* pick(session, 'fuse');
 			yield* client.UpdateRepair({
 				id: target.id,
 				revision: 1,
 				changes: { partIds: { added: [SECRET], removed: [HINGE] } }
 			});
+			if (follows)
+				yield* Effect.repeat(session.streamed, {
+					until: () => textsOf(session, onPage).includes('Master key blank')
+				});
 			yield* save(session);
 			yield* session
 				.expect(alert)
 				.toHaveText(/ changed it\. Save again to add your changes to it\.$/);
+			expect(chips(session)).toEqual(
+				follows ? ['Fuse', 'Master key blank', 'Wood screws'] : ['Fuse', 'Hinge', 'Wood screws']
+			);
 			yield* save(session);
 			yield* session.expect(surface).toBeAbsent();
 			expect(yield* stored).toEqual([partCalled('Wood screws'), SECRET, FUSE]);
 		})
-	));
+	)
+);

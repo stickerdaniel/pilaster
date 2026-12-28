@@ -38,6 +38,7 @@ import { ArriveAtPlace, FocusFirstInput, FocusInput } from '../focus.ts';
 import { Attempt } from '../resource/resource-queries.ts';
 import {
 	accessIn,
+	carriedOver,
 	changedIn,
 	draftsOf,
 	entriesOf,
@@ -693,14 +694,15 @@ export const recordFormOf = (kit: Kit) => {
 				const fresh = startWith({ ...idle.seen, row: merged }, idle.language, idle.round);
 				const mine = (values: Readonly<Record<string, string>>) =>
 					Object.entries(values).filter(([id]) => kept.has(id));
+				const typed = model.row ? carriedOver(entries, model, model.row, merged) : model;
 				const next = {
 					...fresh,
 					seen: idle.seen,
 					writable: idle.writable,
 					told: idle.told,
 					suggested: idle.suggested,
-					drafts: { ...fresh.drafts, ...Object.fromEntries(mine(model.drafts)) },
-					labels: { ...fresh.labels, ...Object.fromEntries(mine(model.labels)) },
+					drafts: { ...fresh.drafts, ...Object.fromEntries(mine(typed.drafts)) },
+					labels: { ...fresh.labels, ...Object.fromEntries(mine(typed.labels)) },
 					problems: problems.map(({ inputs, message }) => {
 						const isList = inputs.some((id) => kit.field(id).kind === 'relations');
 						const again = isList ? 'add your changes to it' : 'replace it with yours';
