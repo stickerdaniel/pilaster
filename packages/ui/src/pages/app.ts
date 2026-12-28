@@ -7,9 +7,9 @@ import * as Stream from 'effect/Stream';
 import { Command, Component, Head, Mount, Router, Subscription, UiSchema } from 'effect/ui';
 import { Html, HtmlHead, HtmlSubscription } from 'effect/ui/html';
 import { Toaster, ToastProvider } from '#repo/components/internal';
-import { linksOf, NOBODY, OwnRun, type AnyAction } from '#repo/core/internal';
+import { linksOf, NOBODY, type AnyAction } from '#repo/core/internal';
 import { initialsOf } from '#repo/fields/internal';
-import { changesAfter } from '../action/changes.ts';
+import { changesAfter, readAt } from '../action/changes.ts';
 import { cellsKeptBy } from '../cells/provider.ts';
 import { Presence, Who } from '../resource/here.ts';
 import { ReadAnswer, ReadPulse, ReadServed, RefreshRows } from '../resource/panel-queries.ts';
@@ -57,8 +57,6 @@ const Undo = Schema.Struct({
 	action: Schema.String,
 	row: AnyRow
 });
-
-const ReadRuns = Schema.Struct({ runs: Schema.Array(OwnRun), at: Schema.Number });
 
 const Place = Schema.Struct({ route: RouteValue, index: Schema.Int });
 
@@ -143,8 +141,7 @@ export const appOf = (
 		landings: Schema.Record(Schema.String, Schema.Int),
 		leaving: Schema.String,
 		isNear: Schema.Boolean,
-		who: Schema.NullOr(Who),
-		read: Schema.NullOr(ReadRuns)
+		who: Schema.NullOr(Who)
 	});
 	type AppModel = typeof AppModel.Type;
 
@@ -184,8 +181,7 @@ export const appOf = (
 		ReleasedForm: {},
 		ReadAnswers: {},
 		CameNear: {},
-		ReadWho: { who: Schema.NullOr(Who) },
-		ReadRuns: ReadRuns.fields
+		ReadWho: { who: Schema.NullOr(Who) }
 	});
 
 	type AppMessage = typeof AppMessage.Type;
@@ -499,18 +495,16 @@ export const appOf = (
 					const spot = heldBy(model);
 					const here = spot && { ...spot, edits: showsForm(model) };
 					return awaited || here ? { awaited, here } : undefined;
-				},
-				onChange: (result) =>
-					AsyncResult.isSuccess(result)
-						? AppMessage.ReadRuns({ runs: result.value.runs, at: result.timestamp })
-						: undefined
+				}
 			},
 			answers: {
 				queryMany: ReadAnswer,
-				args: ({ model: { going, read } }) =>
-					going.flatMap(({ id }) =>
-						read?.runs.some((run) => run.id === id && run.stands._tag === 'Ended') ? [{ id }] : []
-					),
+				args: ({ model: { going }, queries: { pulse } }) => {
+					const runs = Option.getOrUndefined(AsyncResult.value(pulse))?.runs ?? [];
+					return going.flatMap(({ id }) =>
+						runs.some((run) => run.id === id && run.stands._tag === 'Ended') ? [{ id }] : []
+					);
+				},
 				onChange: () => AppMessage.ReadAnswers()
 			}
 		}
@@ -539,8 +533,7 @@ export const appOf = (
 				landings: {},
 				leaving: '',
 				isNear: false,
-				who: null,
-				read: null
+				who: null
 			};
 			if (route._tag === SIGN_OUT) return $.set(model).run(SignOut.make({ person }));
 			const visible = navigation.visible(route, person);
@@ -694,7 +687,6 @@ export const appOf = (
 			Closed: ($, { turn }) => shut($.model, turn),
 			CameNear: ($) => $.evolve({ isNear: () => true }),
 			ReadWho: ($, { who }) => $.evolve({ who: () => who }),
-			ReadRuns: ($, read) => $.set({ ...$.model, read }),
 			ReadAnswers: ($) => {
 				const over = $.model.going.flatMap((run) => {
 					const answer = Option.getOrUndefined(
@@ -997,14 +989,15 @@ export const appOf = (
 			].flatMap((resource) => resource ?? []);
 
 			const toolOfRuns = () => {
+				const { pulse } = h.queries;
 				const { going, ended, asked, stored } = model;
-				const runs = model.read?.runs ?? null;
+				const runs = Option.getOrNull(AsyncResult.value(pulse))?.runs ?? null;
 				if (!runs?.length && !going.length && !asked.some(({ many }) => many)) return false;
 				return RunsTool(h, {
 					key: 'runs',
 					props: {
 						runs,
-						at: model.read?.at ?? Infinity,
+						at: readAt(pulse),
 						person,
 						page: routes.printPath(page),
 						stored,
