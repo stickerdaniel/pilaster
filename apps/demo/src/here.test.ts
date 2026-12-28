@@ -492,6 +492,25 @@ test('a hidden tab with typed input falls silent when the person signs out in an
 		})
 	));
 
+test('a hidden tab keeps the typed text for a person who signs out and in again in another tab', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const signedIn = new Map<string, string>();
+			const hidden = yield* open(url, ADA, form, signedIn);
+			const session = signedIn.get('session') ?? '';
+			yield* hidden.type(title, 'A new title');
+			yield* hidden.setVisible(false);
+			yield* hidden.answered;
+			signedIn.delete('session');
+			yield* later(hidden, 4);
+			signedIn.set('session', session);
+			yield* hidden.setVisible(true);
+			yield* hidden.answered;
+			yield* hidden.expect(title).toHaveValue('A new title');
+		})
+	));
+
 test('a person who signs out from a record is gone from it at once', () =>
 	run(
 		Effect.gen(function* () {

@@ -114,7 +114,7 @@ export const panelQueries = (resources: readonly AnyResource[]) =>
 				runs: undefined,
 				pulse: undefined
 			}));
-			const { whileSignedIn, followStore } = yield* Caller;
+			const { whileSignedIn, isStored } = yield* Caller;
 			const cache = yield* Query.Cache;
 			const resourceOf = (name: string) =>
 				resources.find(({ resourceName }) => resourceName === name);
@@ -132,10 +132,7 @@ export const panelQueries = (resources: readonly AnyResource[]) =>
 					: Effect.succeed({ runs: [], desk: null });
 			const told = yield* presence(
 				ask,
-				Effect.andThen(
-					followStore,
-					Effect.provideService(ReadPulse.invalidate(), Query.Cache, cache)
-				)
+				Effect.when(Effect.provideService(ReadPulse.invalidate(), Query.Cache, cache), isStored)
 			);
 			const start = Effect.fn(function* (
 				{
