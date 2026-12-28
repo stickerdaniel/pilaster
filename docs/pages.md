@@ -74,6 +74,81 @@ With `Component.lazy`, the browser loads the code of the page when a person goes
 
 A person without the right has no entry in the menu, and the address says that the page does not exist. The code of the page is still public, as all code in the browser. Check the right on the server for each query that the page sends.
 
+## A list that a person sorts
+
+`SortableList` of `pilaster/shadcn` is a list that a person brings into order by dragging, with the keyboard or with two taps. The rows make room while one of them is on its way. This is `route.ts`, a page with the stops of a delivery:
+
+```ts route.ts
+import * as Schema from 'effect/Schema';
+import { UiSchema } from 'effect/ui';
+import { Html } from 'effect/ui/html';
+import {
+	SortableList,
+	SortableListContent,
+	SortableListHandle,
+	SortableListItem,
+	SortableListStatus,
+	SortableListSteps
+} from 'pilaster/shadcn';
+
+const Message = UiSchema.TaggedEnum({ MovedStop: { from: Schema.Number, to: Schema.Number } });
+
+const STEPS = { up: 'Up', down: 'Down', putBack: 'Put back', placeHere: 'Place here' };
+const SAYS = { PickedUp: 'lifted', Moved: 'moved', Dropped: 'placed', Cancelled: 'put back' };
+
+export const RoutePage = Html.component({
+	name: 'RoutePage',
+	props: Schema.Struct({ person: Schema.String }),
+	model: Schema.Struct({ stops: Schema.Array(Schema.String) }),
+	message: Message
+}).make({
+	init: () => ({ stops: ['Harbour', 'Market', 'Station'] }),
+	update: {
+		MovedStop: ($, { from, to }) => {
+			const stops = [...$.model.stops];
+			stops.splice(to, 0, ...stops.splice(from, 1));
+			return { stops };
+		}
+	},
+	view: (h, { stops }) =>
+		SortableList(h, {
+			props: { items: stops },
+			onEmit: ({ from, to }) => Message.MovedStop({ from, to }),
+			view: (list) =>
+				h.div.children(
+					SortableListContent(h, list).children(
+						stops.map((id) =>
+							SortableListItem(h, list, {
+								id,
+								class: 'flex flex-wrap items-center gap-2'
+							}).children(
+								SortableListHandle(h, list, { id, label: `Move ${id}` }),
+								id,
+								SortableListSteps(h, list, { ...STEPS, id })
+							)
+						)
+					),
+					SortableListStatus(
+						h,
+						list,
+						({ _tag, id, position, count }) =>
+							`${id} ${SAYS[_tag]}, place ${position} of ${count}. Arrows move, Enter places, Escape puts back.`
+					)
+				)
+		})
+});
+```
+
+`items` has one id per row, in the order of the rows, and the list runs from top to bottom. Your component keeps the order: the list asks for a move with `from` and `to`, and the rows slide to whatever order you draw next. A move by a button of your own, or by another person, slides as well. In a list of 50 rows or more, draw what stands in a row with `h.lazy`, so that a drag draws the handles alone again.
+
+| Part                  | What it is                                                                     |
+| --------------------- | ------------------------------------------------------------------------------ |
+| `SortableListContent` | the list itself                                                                |
+| `SortableListItem`    | one row. `class` sets its look, and its background covers the rows it passes   |
+| `SortableListHandle`  | the button that lifts the row, with 44 pixels for a finger                     |
+| `SortableListSteps`   | four buttons in a row that was lifted by a tap or a key. Leave them out freely |
+| `SortableListStatus`  | what a screen reader says after each step                                      |
+
 ## Keep a list out of the menu
 
 `inMenu: false` on a [resource](resources.md) takes its list out of the menu. The list keeps its address, and links to its records still work. Use it for records that a person only opens from another record, such as the lines of an order. Its [lenses](lenses.md) stand behind a button beside the title.

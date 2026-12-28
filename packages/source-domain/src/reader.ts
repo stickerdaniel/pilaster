@@ -8,12 +8,14 @@ import {
 	actionsOf,
 	availableOn,
 	fieldsOfWhere,
+	hitOf,
 	inOrder,
 	inputOutlinesOf,
 	isPeriod,
 	labelIn,
 	labelOfList,
 	lengthOf,
+	lineOf,
 	mayHide,
 	mayRead,
 	mayUse,
@@ -318,8 +320,7 @@ export const readerOf = <N extends string>(
 
 		type Names = Effect.Success<ReturnType<typeof namesFor>>;
 
-		const rowFor = (person: Person, record: AnyRecord, names: Names, now: number) => {
-			const withheld = withheldFrom(sighted, person, record);
+		const labelsFor = (record: AnyRecord, withheld: readonly string[], names: Names) => {
 			const labels = new Map<string, string>();
 			const within = new Map<string, Array<readonly [string, string]>>();
 			const deleted = new Set<string>();
@@ -336,11 +337,18 @@ export const readerOf = <N extends string>(
 			}
 			for (const [input, each] of within) labels.set(input, labelOfList(each));
 			return {
+				labels: Object.fromEntries(labels),
+				...(deleted.size > 0 && { deleted: [...deleted] })
+			};
+		};
+
+		const rowFor = (person: Person, record: AnyRecord, names: Names, now: number) => {
+			const withheld = withheldFrom(sighted, person, record);
+			return {
 				record: names.seen(seenPartOf(sighted, person, record)),
 				withheld,
 				locked: lockedFor(sighted, person, record),
-				labels: Object.fromEntries(labels),
-				...(deleted.size > 0 && { deleted: [...deleted] }),
+				...labelsFor(record, withheld, names),
 				available: availableOn(resource, record as never, {
 					holds: holds(person as never),
 					now,
@@ -554,18 +562,18 @@ export const readerOf = <N extends string>(
 			return { term, fields: ownFields(fields), refers, begins: true };
 		};
 
-		const titledIn = Effect.fn(function* (person: Person, records: readonly AnyRecord[]) {
-			const named = references.filter(({ field }) => field === listed.title);
-			const names = yield* namesFor(person, records, named);
+		const hitsIn = Effect.fn(function* (person: Person, records: readonly AnyRecord[]) {
+			const { badge, line, searched } = lineOf(resource);
+			const shown = [listed.title, badge, ...line, ...searched];
+			const among = references.filter(({ field }) => shown.includes(field));
+			const names = yield* namesFor(person, records, among);
 			return records.map((record) => {
-				const { id } = record;
-				if (withheldFrom(sighted, person, record).includes(listed.title))
-					return { id, title: null };
-				if (named.length === 0) return { id, title: titleIn(listed, record) || null };
-				const related = named.flatMap((reference) =>
-					names.entriesOf(record, reference).map(([, name]) => name)
-				);
-				return { id, title: related.join(', ') || null };
+				const seen = seenPartOf(sighted, person, record);
+				const { labels } = labelsFor(record, withheldFrom(sighted, person, record), names);
+				const isReference = references.some(({ field }) => field === listed.title);
+				const named = isReference ? labels[listed.title] : titleIn(listed, record);
+				const title = listed.title in seen ? named || null : null;
+				return hitOf(resource, title, { record: seen, labels });
 			});
 		});
 
@@ -582,7 +590,7 @@ export const readerOf = <N extends string>(
 				take,
 				isVeiled ? undefined : beginningWith(asker, termIn(search))
 			);
-			return { count, hits: yield* titledIn(asker, entries) };
+			return { count, hits: yield* hitsIn(asker, entries) };
 		});
 
 		const count = Effect.fn(function* (asker: Person, filtered: Filtered) {

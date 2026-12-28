@@ -27,6 +27,7 @@ interface FieldOptions<Msg> extends Notes<Msg> {
 	readonly missing?: boolean;
 	readonly left?: number | undefined;
 	readonly read?: string | undefined;
+	readonly bare?: boolean | undefined;
 }
 
 export const labelOf = (id: string) => `${id}-label`;
@@ -72,9 +73,20 @@ const lettersLeft = (left: number) =>
 
 export const Field = <Msg, R = never>(
 	h: Html.H<Msg>,
-	{ label, language, optional, isGroup, missing, left, read, ...notes }: FieldOptions<Msg>,
+	{ label, language, optional, isGroup, missing, left, read, bare, ...notes }: FieldOptions<Msg>,
 	...control: View.Children<Msg, R>
 ) => {
+	if (bare)
+		return h.div
+			.class('contents')
+			.attr('data-slot', 'field')
+			.children(
+				h.label
+					.class('sr-only')
+					.attrs({ id: labelOf(notes.id), for: notes.id })
+					.children(label),
+				...control
+			);
 	const about = [language, optional === true && 'optional'].filter(Boolean).join(', ');
 	return h.div
 		.class('relative flex min-w-0 flex-col gap-3')

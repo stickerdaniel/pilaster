@@ -4,22 +4,36 @@ export { Button, buttonClass } from './shadcn/button.ts';
 export { Checkbox } from './shadcn/checkbox.ts';
 export { Field } from './shadcn/field.ts';
 export {
+	FileDrop,
+	type ChosenFiles,
+	type FileDropParts,
+	type FileLimits,
+	type RefusedFile
+} from './shadcn/file-drop.ts';
+export { FileRow, FileRowsHeader, type FilePicture, type FileState } from './shadcn/file-row.ts';
+export {
 	ArchiveIcon,
 	ArrowDownIcon,
 	ArrowUpDownIcon,
 	ArrowUpIcon,
 	BoldIcon,
 	CalendarDaysIcon,
+	CameraIcon,
 	ChevronDownIcon,
 	ChevronLeftIcon,
 	ChevronRightIcon,
+	ChevronUpIcon,
 	ChevronsLeftIcon,
 	ChevronsRightIcon,
 	CircleAlertIcon,
 	CodeXmlIcon,
 	DoorOpenIcon,
+	DownloadIcon,
 	FileTextIcon,
+	GripVerticalIcon,
 	Icon,
+	ImageIcon,
+	ImagePlusIcon,
 	ItalicIcon,
 	LinkIcon,
 	ListIcon,
@@ -33,10 +47,20 @@ export {
 	ServerCogIcon,
 	Table2Icon,
 	Trash2Icon,
+	UndoIcon,
 	WrenchIcon,
 	XIcon,
 	type IconData
 } from './shadcn/icon.ts';
 export { Input } from './shadcn/input.ts';
+export { Popover, PopoverContent } from './shadcn/popover.ts';
 export { Progress } from './shadcn/progress.ts';
+export {
+	SortableList,
+	SortableListContent,
+	SortableListHandle,
+	SortableListItem,
+	SortableListStatus,
+	SortableListSteps
+} from './shadcn/sortable-list.ts';
 export { cn } from './shadcn/utils.ts';

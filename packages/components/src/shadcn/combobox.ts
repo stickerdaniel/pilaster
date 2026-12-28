@@ -71,14 +71,15 @@ export const Combobox = Html.component({
 		readonly: Schema.Boolean,
 		invalid: Schema.Boolean,
 		describedBy: Schema.UndefinedOr(Schema.String),
-		autofocus: Schema.Boolean
+		autofocus: Schema.Boolean,
+		opens: Schema.optionalKey(Schema.Boolean)
 	}),
 	model: Schema.Struct({ open: Schema.Boolean, text: Schema.String }),
 	message: ComboboxMessage,
 	events: ComboboxEvents,
 	restore: false
 }).make({
-	init: () => ({ open: false, text: '' }),
+	init: ({ props }) => ({ open: props.opens ?? false, text: '' }),
 	update: {
 		RequestedOpen: ($) => $.evolve({ open: true }),
 		RequestedClose: ($) => $.evolve({ open: false }),
@@ -102,6 +103,7 @@ export const Combobox = Html.component({
 				placeholder: h.props.placeholder,
 				disabled: h.props.disabled,
 				readOnly: h.props.readonly,
+				align: 'start',
 				sideOffset: 4
 			},
 			onEmit: {

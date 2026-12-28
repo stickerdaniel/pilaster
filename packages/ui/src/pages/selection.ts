@@ -4,7 +4,7 @@ import { Chosen } from '#repo/core/internal';
 const MOST = 1000;
 const NAMED = 3;
 
-const Named = Schema.Struct({ id: Schema.String, title: Schema.String });
+export const Named = Schema.Struct({ id: Schema.String, title: Schema.String });
 type Named = typeof Named.Type;
 
 export const Many = Schema.Struct({
@@ -17,9 +17,25 @@ export type Many = typeof Many.Type;
 export const EndedRun = Schema.Struct({
 	id: Schema.String,
 	ids: Schema.NullOr(Schema.Array(Schema.String)),
-	again: Schema.Array(Named)
+	again: Schema.Array(Named),
+	shown: Schema.NullOr(Schema.Literals(['active', 'archived', 'any']))
 });
 export type EndedRun = typeof EndedRun.Type;
+
+export const OnPage = {
+	resource: Schema.String,
+	opener: Schema.String,
+	page: Schema.String
+};
+export const GoingRun = Schema.Struct({
+	...OnPage,
+	id: Schema.String,
+	action: Schema.String,
+	count: Schema.Int,
+	ids: Schema.NullOr(Schema.Array(Schema.String))
+});
+export type GoingRun = typeof GoingRun.Type;
+export const EndedOnPage = Schema.Struct({ ...OnPage, ...EndedRun.fields });
 
 export const Selection = Schema.Struct({
 	under: Schema.String,
@@ -87,12 +103,11 @@ export const rowPicked = (
 	return tick(selection, { at, rows: picked }, !isTicked, id);
 };
 
-const afterRun = (selection: Selection, { id, ids, again }: EndedRun): Selection => {
+const afterRun = (selection: Selection, { id, ids, again, shown }: EndedRun): Selection => {
 	const ended = [...selection.ended, id];
-	if (ids === null)
-		return selection.everything
-			? { ...cleared(selection), ended, ticked: again.map((row) => ({ ...row, at: '' })) }
-			: { ...selection, ended };
+	if (shown !== null || (ids === null && selection.everything))
+		return { ...cleared(selection), ended, ticked: again.map((row) => ({ ...row, at: '' })) };
+	if (ids === null) return { ...selection, ended };
 	const done = new Set(ids);
 	for (const { id } of again) done.delete(id);
 	return { ...selection, ended, ticked: selection.ticked.filter(({ id }) => !done.has(id)) };

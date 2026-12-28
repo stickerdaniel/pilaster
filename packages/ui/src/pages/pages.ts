@@ -9,6 +9,7 @@ import {
 	type SourceOf
 } from '#repo/core/internal';
 import { bindFields, type DrawsAll, type FieldTypes } from '#repo/fields/internal';
+import { loadInList } from '../cells/late-list.ts';
 import { once } from '../on-demand.ts';
 import { panelQueries } from '../resource/panel-queries.ts';
 import { servicesOf } from '../resource/resource-queries.ts';
@@ -124,8 +125,14 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 		Layer.mergeAll(
 			servicesOf(
 				panel.resources,
-				(resource, place) =>
-					setup.bound.load(resource, place === 'list' ? columnsFor(kept)(resource) : undefined),
+				async (resource, place) => {
+					const isList = place === 'list';
+					const edits = isList && resource.editInList.length > 0;
+					await Promise.all([
+						setup.bound.load(resource, isList ? columnsFor(kept)(resource) : undefined),
+						edits && loadInList()
+					]);
+				},
 				loadTrends
 			),
 			choicesFrom(panel.resources),
@@ -135,7 +142,7 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 			KeepFolded.layer,
 			Keep.layer
 		).pipe(
-			Layer.provide(sources as unknown as Layer.Layer<SourceOf<string>, never, RIn>),
+			Layer.provideMerge(sources as unknown as Layer.Layer<SourceOf<string>, never, RIn>),
 			Layer.provideMerge(Caller.layer(id))
 		);
 	const boards = panel.dashboards.map((dashboard) => boardOf(setup, dashboard));

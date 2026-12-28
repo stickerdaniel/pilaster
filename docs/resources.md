@@ -21,6 +21,7 @@ A resource is one kind of record in the admin, such as the products of the shop.
 | `filters`          | the fields with a [filter](#filter-a-list), of any kind but a list, parts and a country      | the list has the links for archived records |
 | `sorts`            | the columns that sort the list, the first one at the start                                   | the list has the order of the `id`          |
 | `list`             | the columns a list starts with                                                               | every field but the `id`                    |
+| `editInList`       | the columns that a person [changes in the list](#change-a-value-in-the-list)                 | the form alone changes a record             |
 | `detail`           | the rows of the page                                                                         | every field, and the `id` at the end        |
 | `sections`         | groups of fields on the page and in the form                                                 | one group                                   |
 | `widths`           | the width of a column in pixels                                                              | the width of its field type                 |
@@ -187,6 +188,45 @@ The browser keeps what the person changed, for this person and this device. A co
 
 A list on the page of a record has the columns of the start and no button.
 
+## Change a value in the list
+
+`editInList` names the fields that a person changes in the list, without the form. This is `stock.ts`:
+
+```ts stock.ts
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+import { ProductRecord } from './shop.ts';
+
+export class Stock extends Records.Resource('Stock', {
+	from: ProductRecord,
+	right: SignedIn,
+	title: 'name',
+	sorts: ['name', 'price'],
+	list: ['name', 'price'],
+	editInList: ['name', 'price']
+}) {}
+```
+
+A person points at a value and presses the pencil, or goes to it with Tab and the arrow keys and presses Enter:
+
+| Key                | What it does                                               |
+| ------------------ | ---------------------------------------------------------- |
+| Enter, Shift+Enter | saves, and opens the same value one row below or above     |
+| Tab, Shift+Tab     | saves, and opens the next or the previous value of the row |
+| Escape             | drops what the person typed                                |
+| F2                 | opens the title, where Enter opens the page of the record  |
+
+On a phone the pencil in the head of a column opens the values one after the other, and so does a long touch on a value.
+
+- A save runs the update action of the resource. The rights, the checks and the history are those of the form.
+- A changed row keeps its place, also when it no longer fits the sort or the filter. The foot of the list says so and has a button for the new order.
+- A value that the server refuses stays in its cell with the reason.
+- When two people change one field of a record, the second one sees both values and chooses. An update action of your own needs a refusal with [`current`](actions.md) for this, or the list compares the value with the last one that it read.
+- A person who may not change a record or a field sees a lock.
+- The [lenses](lenses.md) of the resource and its lists on the page of another record have the same editors.
+
+The fields are texts, numbers, amounts of money, yes or no, one choice, days and relations to one record. A field of another kind stops the start, and so does a field that the update action does not ask for.
+
 ## Filter a list
 
 A filter holds a list of values. A record is in the list when it has one of them, and two filters narrow each other. The address of a list repeats the name of the field for each value:
@@ -251,7 +291,19 @@ export const count = (orders: Table<typeof OrderRecord.schema.Type>, asked: type
 
 ## Search over all resources
 
-`Records.all` adds the query `PilasterSearch`. One question goes through every resource that has `search`, and the answer has up to three records of each, with the number of all that match. A record whose title begins with the text stands first. This is `find-lamp.ts`:
+The header of every page has a search over the whole admin. A person finds pages, actions and the records of every resource that has `search`, and only what their rights allow. Up to three records of each resource are shown, with a link to the list of all matches. A record whose title begins with the text stands first.
+
+Beside the title a row shows the first three short columns of `list`, such as a name, a number or a date, and the first field of `detail` that is a badge. A text that matches in another field of `search` is shown too.
+
+| Key                        | What it does                                             |
+| -------------------------- | -------------------------------------------------------- |
+| `Ctrl K`, on a Mac `Cmd K` | opens the search, also from a form                       |
+| `/`                        | goes to the search of the list, or opens this one        |
+| `Enter`                    | opens the marked row, `Ctrl Enter` opens it in a new tab |
+| `Esc`                      | closes the search, and the page is as it was             |
+| `?`                        | shows all keys                                           |
+
+The search asks the query `PilasterSearch`, which `Records.all` adds. Your own code can ask it too. This is `find-lamp.ts`:
 
 ```ts find-lamp.ts
 import * as Effect from 'effect/Effect';
@@ -264,7 +316,7 @@ export const findLamp = Effect.gen(function* () {
 });
 ```
 
-A resource [with queries of your own](dashboards.md#a-resource-with-queries-of-your-own) is not in this answer, so ask its own list.
+A resource [with queries of your own](dashboards.md#a-resource-with-queries-of-your-own) is not in this answer. The admin asks its own list, and your code can do the same.
 
 The text needs two letters. Archived records stay out, as in a list without the filter for them.
 
@@ -370,4 +422,64 @@ export const views: ViewsOf<typeof ShopAdmin> = {
 };
 ```
 
-`h` makes HTML, as in `effect/ui/html`: a tag, then `class`, `attrs` and `children`. The classes of Tailwind work. A cell gets the `value`, the whole `record`, the `label` of a related record and the time in `now`. `pilaster/shadcn` has the parts of the admin for your own components, such as `Button`, `Input`, `Field` and the icons.
+`h` makes HTML, as in `effect/ui/html`: a tag, then `class`, `attrs` and `children`. The classes of Tailwind work. A cell gets the `value`, the whole `record`, the `label` of a related record and the time in `now`. `pilaster/shadcn` has the parts of the admin for your own components, such as `Button`, `Input`, `Field`, the icons and [a list that a person sorts](pages.md#a-list-that-a-person-sorts).
+
+### Files in a component of your own
+
+`FileDrop` is a field that takes files: a person chooses, drops or pastes them, and takes a photo on a phone. `FileRow` shows one file.
+
+```ts pictures.ts
+import * as ByteSize from 'effect/ByteSize';
+import type { Html } from 'effect/ui/html';
+import { Field, FileDrop, FileRow, type ChosenFiles, type FileState } from 'pilaster/shadcn';
+
+interface Picture<Msg> {
+	readonly id: string;
+	readonly file: File;
+	readonly state: FileState<Msg>;
+	readonly onRemove: Msg;
+}
+
+export const Pictures = <Msg>(
+	h: Html.H<Msg>,
+	pictures: readonly Picture<Msg>[],
+	onChoose: (chosen: ChosenFiles) => Msg
+) =>
+	Field(
+		h,
+		{ id: 'pictures', label: 'Pictures', isGroup: true },
+		FileDrop(h, {
+			id: 'pictures',
+			noun: 'pictures',
+			accept: ['image/jpeg', 'image/png'],
+			maxSize: ByteSize.megabytes(5),
+			most: 12,
+			count: pictures.length,
+			rows:
+				pictures.length === 0
+					? undefined
+					: () => [
+							h.ul.children(
+								pictures.map(({ id, file, state, onRemove }) =>
+									FileRow(h, {
+										look: 'gallery',
+										name: file.name,
+										type: file.type,
+										size: file.size,
+										picture: { file },
+										state,
+										onRemove
+									}).key(id)
+								)
+							)
+						],
+			onChoose
+		})
+	);
+```
+
+`onChoose` gets the files that fit in `files`, in the order in which the person chose them. The others are in `refused`, each with a sentence for the person. A field takes one file without `most`, and any file without `accept`.
+
+Your component keeps the list, gives each file an `id` and sends the files. Two photos of a phone can have the same name. `state` of a row is `Waiting`, `Sending`, `Failed`, `Refused`, `There` or `Removed`. A row draws the picture of a JPG, PNG, WebP, GIF or AVIF, and an icon for every other type.
+
+The limits help the person in the browser. Check the type and the size on your server too.

@@ -40,7 +40,8 @@ export const Picker = Html.component({
 		readonly: Schema.Boolean,
 		invalid: Schema.Boolean,
 		describedBy: Schema.UndefinedOr(Schema.String),
-		autofocus: Schema.Boolean
+		autofocus: Schema.Boolean,
+		opens: Schema.Boolean
 	}),
 	model: Schema.Struct({ term: Schema.String, taken: Schema.Array(Taken) }),
 	message: PickerMessage,
@@ -119,7 +120,8 @@ export const Picker = Html.component({
 				readonly: control.readonly,
 				invalid: control.invalid,
 				describedBy: control.describedBy,
-				autofocus: control.autofocus
+				autofocus: control.autofocus,
+				opens: control.opens
 			},
 			onEmit: {
 				Typed: ({ text }) => PickerMessage.Typed({ text }),

@@ -1,12 +1,10 @@
 import * as Effect from 'effect/Effect';
 import {
+	hitOf,
 	labelIn,
-	mayRead,
-	seenBy,
 	sourceServiceOf,
 	textsOf,
 	type AnyResource,
-	type Right,
 	type Row,
 	type SearchAnswer
 } from '#repo/core/internal';
@@ -14,16 +12,6 @@ import { Caller } from '../session/sessions.ts';
 import { isFinal } from './resource-queries.ts';
 
 const [MOST_HITS, READ] = [3, 5] as const;
-
-export const searchableIn = (
-	resources: readonly AnyResource[],
-	person: unknown,
-	holds: (right: Right) => boolean
-) =>
-	resources
-		.filter((resource) => resource.inSearch && mayRead(resource, 'list', holds))
-		.map((resource) => seenBy(resource, person))
-		.filter(({ search }) => search.length > 0);
 
 const titleOf = (
 	{ title, schema }: AnyResource,
@@ -54,7 +42,7 @@ export const findIn = Effect.fnUntraced(function* (resource: AnyResource) {
 		return whileSignedIn(asked).pipe(
 			Effect.timeout(only === null ? '1 second' : '5 seconds'),
 			Effect.map(([{ entries }, count]): SearchAnswer => {
-				const hits = entries.map((row) => ({ id: row.record.id, title: titleOf(resource, row) }));
+				const hits = entries.map((row) => hitOf(resource, titleOf(resource, row), row));
 				const [first, others] = [true, false].map((begins) =>
 					hits.filter(({ title }) => beginsWith(title, term) === begins)
 				) as [typeof hits, typeof hits];

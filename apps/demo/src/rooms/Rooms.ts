@@ -108,6 +108,7 @@ export class Rooms extends Records.Resource('Rooms', {
 	filters: ['type', 'icom', 'status', 'rate'],
 	sorts: ['name', 'capacity', 'rate'],
 	list: ['name', 'capacity', 'icom', 'rate', 'type', 'longestBooking', 'status'],
+	editInList: ['capacity', 'type'],
 	detail: [
 		'name',
 		'status',

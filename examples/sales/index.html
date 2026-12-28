@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Shop</title>
+		<style>
+			#not-loaded {
+				position: fixed;
+				inset: 0;
+				margin: 0;
+				padding: 1rem;
+				color-scheme: light dark;
+				background: Canvas;
+				color: CanvasText;
+				font: 1rem / 1.5 system-ui;
+			}
+			#not-loaded button {
+				min-height: 2.75rem;
+				padding: 0 0.75rem;
+				border: 1px solid;
+				border-radius: 0.5rem;
+				background: none;
+				color: inherit;
+				font: inherit;
+			}
+			#not-loaded[hidden],
+			#app:not(:empty) ~ #not-loaded {
+				display: none;
+			}
+		</style>
+	</head>
+	<body>
+		<div id="app"></div>
+		<p id="not-loaded" role="alert" hidden>
+			This page did not arrive.
+			<button type="button" onclick="location.reload()">Load it again</button>
+		</p>
+		<script>
+			addEventListener(
+				'error',
+				({ target }) => {
+					const isExtra = target instanceof HTMLLinkElement || target instanceof HTMLImageElement;
+					if (!isExtra) document.getElementById('not-loaded').hidden = false;
+				},
+				true
+			);
+		</script>
+		<script type="module" src="/src/main.ts"></script>
+	</body>
+</html>
