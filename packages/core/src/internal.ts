@@ -32,6 +32,7 @@ export {
 	refusedInputs,
 	changeIn,
 	filesAskedIn,
+	isMadeBefore,
 	fileTakenIn,
 	heldTakenIn,
 	relationsIn,

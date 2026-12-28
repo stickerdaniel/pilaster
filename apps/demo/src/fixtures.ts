@@ -6,6 +6,7 @@ import { dayOf } from './day.ts';
 import type { Person, Team } from './directory.ts';
 import type { LocationRecord } from './locations/Locations.ts';
 import { BOOKING_TERM, ONE_TEAM, persons, RARE_PERSON, teams, THREE_TEAMS } from './persons.ts';
+import { dataSheet } from './parts/data-sheet.ts';
 import type { PartRecord } from './parts/part.ts';
 import type { RepairRecord } from './repairs/Repairs.ts';
 import type { Room } from './room.ts';
@@ -400,7 +401,7 @@ const parts: readonly Part[] = PARTS.map(([name, price, madeIn], index) => {
 						key: `Part/${id}/data-sheet`,
 						name: 'Radiator valve, data sheet.pdf',
 						type: 'application/pdf',
-						size: 184_320
+						size: dataSheet.length
 					}
 				: null,
 		sizes: isSized ? [LONG, LARGE, { ...MEDIUM, price: 12 }] : [],

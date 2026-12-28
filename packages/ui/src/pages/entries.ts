@@ -86,7 +86,8 @@ export const entriesOf = (
 	kit: Kit,
 	action: AnyAction,
 	record: object | null = null,
-	linesFor?: LinesFor
+	linesFor?: LinesFor,
+	asksFiles = false
 ): readonly Entry[] => {
 	const isKept = (field: AnyBoundField) =>
 		field.draft(valueIn(record ?? {}, field) as never) !== '' &&
@@ -95,6 +96,7 @@ export const entriesOf = (
 	const asked = Object.values(kit.inputs(action)).flatMap((field) => {
 		const { mayBeLeftOut, group } = field as unknown as Input;
 		const optional = field.optional && !(mayBeLeftOut && isKept(field));
+		if (field.kind === 'file' && !asksFiles) return [];
 		const lines = field.parts && linesFor?.(field);
 		if (field.parts && !lines) return [];
 		return [{ field: lines?.field ?? field, asked: true, optional, mayBeLeftOut, group, lines }];

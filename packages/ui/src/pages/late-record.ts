@@ -11,18 +11,32 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 	const RecordPage = Component.lazy(`${resourceName}Record`, () =>
 		load().then(({ recordPageOf }) => recordPageOf(kit))
 	);
-	const Form = Component.lazy(`${resourceName}Form`, () =>
-		load().then(({ recordFormOf }) => recordFormOf(kit))
-	);
-	const FormWithParts = Component.lazy(`${resourceName}FormWithParts`, () =>
-		Promise.all([load(), import('./part-lines.ts')]).then(([{ recordFormOf }, { linesFor }]) =>
-			recordFormOf(kit, linesFor(kit))
-		)
-	);
-	const formFor = (...actions: ReadonlyArray<AnyAction | undefined>) =>
-		actions.some((action) => action && Object.values(kit.inputs(action)).some(({ parts }) => parts))
-			? FormWithParts
-			: Form;
+	const formWith = (parts: boolean, files: boolean) =>
+		Component.lazy(
+			`${resourceName}Form${parts ? 'WithParts' : ''}${files ? 'WithFiles' : ''}`,
+			() =>
+				Promise.all([
+					load(),
+					parts ? import('./part-lines.ts') : undefined,
+					files ? import('../files/form-files.ts') : undefined
+				]).then(([{ recordFormOf }, lines, held]) => {
+					const files = held?.filesFor(kit);
+					return recordFormOf(kit, lines?.linesFor(kit, files), files);
+				})
+		);
+	const forms = new Map<string, ReturnType<typeof formWith>>();
+	const formFor = (...actions: ReadonlyArray<AnyAction | undefined>) => {
+		const inputs = actions.flatMap((action) => (action ? Object.values(kit.inputs(action)) : []));
+		const parts = inputs.some((input) => input.parts);
+		const files = inputs.some(({ kind, columns }) =>
+			[kind, ...columns.map((column) => column.kind)].includes('file')
+		);
+		const name = `${parts} ${files}`;
+		const form = forms.get(name) ?? formWith(parts, files);
+		forms.set(name, form);
+		return form;
+	};
+	const Form = formFor();
 	return {
 		CalendarPage:
 			calendar &&

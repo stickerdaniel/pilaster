@@ -8,7 +8,7 @@ import {
 	TableHeader,
 	TableRow
 } from '#repo/components/internal';
-import { namesIn, partsHeldIn, type Field, type Part } from '#repo/core/internal';
+import { namesIn, partsHeldIn, type Field, type Part, type StoredFile } from '#repo/core/internal';
 import type { AnyBoundField } from './bind.ts';
 import { besideArchived } from './beside-archived.ts';
 import { LockedInput, TextSkeleton } from './parts.ts';
@@ -39,6 +39,13 @@ export const held = <Value extends object>(
 export const counted = <Value extends Counted>() => held<Value>(countOf);
 
 export const parts = counted<HeldParts>();
+
+export const file: FieldType<StoredFile> = {
+	...held<StoredFile>(({ value }) => value.name),
+	size: 'short',
+	width: 180,
+	parse: (draft) => (draft === '' ? undefined : JSON.parse(draft))
+};
 
 const LINK =
 	'block w-fit rounded-sm underline decoration-foreground/25 underline-offset-4 outline-hidden hover:decoration-foreground focus-visible:ring-3 focus-visible:ring-ring/50';

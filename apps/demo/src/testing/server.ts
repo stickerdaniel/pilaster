@@ -2,6 +2,7 @@ import { createReadStream } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { basename, extname, join } from 'node:path';
+import { Readable } from 'node:stream';
 import { text } from 'node:stream/consumers';
 import { pipeline } from 'node:stream/promises';
 import * as Effect from 'effect/Effect';
@@ -13,6 +14,7 @@ import * as References from 'effect/References';
 import * as SchemaIssue from 'effect/SchemaIssue';
 import * as Tracer from 'effect/Tracer';
 import type { RecordStore } from '#repo/source-domain';
+import { FolderFiles } from '#repo/source-domain/files';
 import { actAs } from '../acting.ts';
 import { endSessionsOf } from '../acting-live.ts';
 import { DemoApi, layerDemo } from '../demo.ts';
@@ -28,12 +30,32 @@ const TYPES: Readonly<Record<string, string>> = {
 	'.woff2': 'font/woff2'
 };
 
-const listenOnLoopback = Effect.fn(function* (handle: (request: Request) => Promise<Response>) {
+type Handle = (request: Request) => Promise<Response>;
+
+const listenOnLoopback = Effect.fn(function* (handle: Handle, files: Handle, filesAt: string) {
 	let droppedCommand: string | undefined;
 	const traffic: Array<{ readonly asked: string; answered: string }> = [];
 	const server = createServer(async (incoming, outgoing) => {
 		try {
 			const path = incoming.url ?? '/';
+			const headers = Object.fromEntries(
+				Object.entries(incoming.headers).map(([name, value]) => [name, `${value}`])
+			);
+			if (path.startsWith(`${filesAt}?`)) {
+				const answered = await files(
+					new Request(`http://${LOOPBACK}${path}`, {
+						method: incoming.method,
+						headers,
+						...(incoming.method === 'PUT' && {
+							body: Readable.toWeb(incoming) as ReadableStream<Uint8Array<ArrayBuffer>>,
+							duplex: 'half'
+						})
+					} as RequestInit)
+				);
+				outgoing.writeHead(answered.status, Object.fromEntries(answered.headers));
+				await pipeline(answered.body ?? [], outgoing);
+				return;
+			}
 			if (incoming.method === 'GET') {
 				const file = path.startsWith('/assets/') ? join('assets', basename(path)) : 'index.html';
 				outgoing.setHeader('content-type', TYPES[extname(file)] ?? 'application/octet-stream');
@@ -43,11 +65,10 @@ const listenOnLoopback = Effect.fn(function* (handle: (request: Request) => Prom
 			const body = await text(incoming);
 			const exchange = { asked: body, answered: '' };
 			traffic.push(exchange);
-			const headers = Object.entries(incoming.headers).map(([name, value]) => [name, `${value}`]);
 			const response = await handle(
 				new Request(`http://${LOOPBACK}${incoming.url}`, {
 					method: incoming.method,
-					headers: Object.fromEntries(headers),
+					headers,
 					body
 				})
 			);
@@ -137,8 +158,11 @@ export const startDemo = Effect.fn(function* (set: FixtureSet, store?: Layer.Lay
 	);
 	const { fetch } = yield* Effect.provide(DemoApi, services);
 	const { tracer, nextRead } = observeReads();
+	const { at, answer } = yield* Effect.provide(FolderFiles, services);
 	const connection = yield* listenOnLoopback(
-		HttpEffect.toWebHandler(Effect.provideService(fetch, Tracer.Tracer, tracer))
+		HttpEffect.toWebHandler(Effect.provideService(fetch, Tracer.Tracer, tracer)),
+		HttpEffect.toWebHandler(answer),
+		at
 	);
 	const client = yield* DemoApi.clientHttp(connection.url).pipe(
 		Effect.provide([FetchHttpClient.layer, actAs('1')])

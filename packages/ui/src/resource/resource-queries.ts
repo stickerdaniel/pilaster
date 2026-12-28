@@ -277,6 +277,11 @@ export interface Asks<R extends Admin.AnyResource, Name extends string> {
 	readonly '~ui/Asks': readonly [resource: R['resourceName'], Name];
 }
 
+export interface Held<R extends Admin.AnyResource> {
+	readonly source: Admin.Source<R>;
+	readonly whileSignedIn: Caller['Service']['whileSignedIn'];
+}
+
 export interface Followed {
 	readonly record: (id: string) => Stream.Stream<never>;
 }
@@ -364,6 +369,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 	});
 
 	const Follow = Context.Service<Asks<R, 'Follow'>, Followed>()(`${name}/Follow`);
+	const Holds = Context.Service<Asks<R, 'Holds'>, Effect.Effect<Held<R>>>()(`${name}/Holds`);
 
 	const relations = relationsOf(resource);
 	const references = Admin.referencesIn(resource.schema);
@@ -429,6 +435,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 			};
 			return Layer.mergeAll(
 				Layer.succeed(Follow, { record: follow }),
+				Layer.succeed(Holds, Effect.succeed({ source, whileSignedIn })),
 				ReadPage.toLayer(({ listing, cursor }) =>
 					whileSignedIn(source.list(listing, cursor)).pipe(
 						Effect.tap(({ entries }) => {
@@ -535,6 +542,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 		RunAction,
 		Answer,
 		Follow,
+		Holds,
 		layer
 	};
 };
@@ -606,9 +614,14 @@ const servicesFor = Effect.fnUntraced(function* (
 		record: (id) =>
 			Stream.unwrap(Effect.map(services, (all) => Context.get(all, queries.Follow).record(id)))
 	};
-	return [...ASKED.map((name) => [name, ask(name)] as const), ['Follow', follow] as const].map(
-		([name, service]) => [`${resource.resourceName}/${name}`, service] as const
+	const holds: AnyQueries['Holds']['Service'] = Effect.flatMap(services, (all) =>
+		Context.get(all, queries.Holds)
 	);
+	return [
+		...ASKED.map((name) => [name, ask(name)] as const),
+		['Follow', follow] as const,
+		['Holds', holds] as const
+	].map(([name, service]) => [`${resource.resourceName}/${name}`, service] as const);
 });
 
 export const servicesOf = (

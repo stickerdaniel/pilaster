@@ -98,12 +98,12 @@ export interface Setup {
 	readonly cellsOf: (resourceName: string) => { readonly [field in string]?: Cell };
 }
 
-interface Offer {
+export interface Offer {
 	readonly action: AnyAction;
 	readonly reason: string | undefined;
 }
 
-interface Aim {
+export interface Aim {
 	readonly row: AnyRow | null;
 	readonly many: Many | null;
 }

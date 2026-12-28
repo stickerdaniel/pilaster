@@ -25,10 +25,11 @@ import {
 	type Booking
 } from './booking.ts';
 import { PersonAdded, PersonRecord, TeamAdded, TeamRecord, type Person } from './directory.ts';
-import { FilesLive } from './files.ts';
+import { FilesLive, FirstFiles } from './files.ts';
 import type { FixtureSet } from './fixtures.ts';
 import { ChecklistRecord, Checklists } from './checklists/Checklists.ts';
 import { LocationRecord, Locations } from './locations/Locations.ts';
+import { dataSheet } from './parts/data-sheet.ts';
 import { PartRecord } from './parts/part.ts';
 import { Parts } from './parts/Parts.ts';
 import { RepairRecord, Repairs } from './repairs/Repairs.ts';
@@ -161,6 +162,10 @@ export const load = (set: FixtureSet, until = Infinity) =>
 			},
 			together
 		);
+		const { put } = yield* FirstFiles;
+		yield* Effect.forEach(set.parts, ({ dataSheet: file }) =>
+			file ? put(file, dataSheet) : Effect.void
+		);
 		const stored = yield* Effect.forEach(
 			set.parts,
 			(record) => {
@@ -254,7 +259,7 @@ export const hostDemo = <Host, HostError, HostNeeds, StoreError, StoreNeeds>(
 	resources.guards.pipe(
 		Layer.provideMerge(Demo.layer(DemoHandlers)),
 		Layer.provide(host),
-		Layer.provide(FilesLive),
+		Layer.provideMerge(FilesLive),
 		Layer.provideMerge(GuardsLive),
 		Layer.provideMerge(Layer.mergeAll(Tables.layer, BookingIndexGate.layer, Sessions.layer)),
 		Layer.provideMerge(store)

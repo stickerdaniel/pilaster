@@ -25,6 +25,8 @@ import {
 } from '#repo/components/internal';
 import { inLanguage } from '#repo/core/internal';
 import { followersOf, type AnyBoundField, type ReadChoices } from '#repo/fields/internal';
+import type { FormFiles } from '../files/form-files.ts';
+import { Started, Uploads, type AsksSource } from '../files/uploads.ts';
 import { FocusInput, ShowFocused } from '../focus.ts';
 import { isLine, lackingIn, ownerOf, wholeTitleOf, type Entry, type Problem } from './entries.ts';
 import { capital, valuesOf, type Kit } from './kit.ts';
@@ -71,7 +73,9 @@ const LinesProps = Schema.Struct({
 	autofocus: Schema.Boolean,
 	leads: Schema.Boolean,
 	told: Schema.Array(Told),
-	went: Went
+	went: Went,
+	uploads: Uploads,
+	record: Schema.NullOr(Schema.String)
 });
 type LinesProps = typeof LinesProps.Type;
 
@@ -96,7 +100,14 @@ type Step = typeof Step.Type;
 const LinesMessage = UiSchema.TaggedEnum({
 	ChangedProps: {},
 	Toggled: { part: Schema.String },
-	Typed: { part: Schema.String, input: Schema.String, draft: Schema.String, name: Schema.String },
+	Typed: {
+		part: Schema.String,
+		input: Schema.String,
+		draft: Schema.String,
+		name: Schema.String,
+		upload: Schema.optionalKey(Started)
+	},
+	Retried: { id: Schema.String },
 	Moved: { part: Schema.String, step: Step },
 	Asked: { after: Schema.NullOr(Schema.String), like: Schema.NullOr(Schema.String) },
 	Made: {
@@ -111,7 +122,12 @@ const LinesMessage = UiSchema.TaggedEnum({
 type LinesMessage = typeof LinesMessage.Type;
 
 const LinesEvents = UiSchema.TaggedEnum({
-	Changed: { draft: Schema.String, label: Schema.String }
+	Changed: {
+		draft: Schema.String,
+		label: Schema.String,
+		upload: Schema.optionalKey(Started)
+	},
+	Retried: { id: Schema.String }
 });
 
 const LineMessage = UiSchema.TaggedEnum({
@@ -307,7 +323,7 @@ const PartLine = Html.component({
 	}
 });
 
-const partLinesOf = ({ resource }: Kit, own: AnyBoundField) => {
+const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) => {
 	const drafts = partDraftsOf(own);
 	const { inner, noun, field } = drafts;
 	const { title, columns } = own;
@@ -376,10 +392,17 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField) => {
 	const change = (
 		$: Update,
 		rows: readonly PartRow[],
-		more: Partial<Pick<LinesModel, 'open' | 'said' | 'label'>> = {}
+		more: Partial<Pick<LinesModel, 'open' | 'said' | 'label'>> = {},
+		upload?: Started
 	) => {
 		const next = { ...$.model, said: '', ...more, rows, sent: draftOfRows(rows) };
-		return $.set(next).emit(LinesEvents.Changed({ draft: next.sent, label: next.label }));
+		return $.set(next).emit(
+			LinesEvents.Changed({
+				draft: next.sent,
+				label: next.label,
+				...(upload && { upload })
+			})
+		);
 	};
 
 	const numberOf = (rows: readonly PartRow[], part: string) =>
@@ -456,7 +479,7 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField) => {
 
 	const typed = (
 		$: Update,
-		{ part, input, draft, name }: Extract<LinesMessage, { readonly _tag: 'Typed' }>
+		{ part, input, draft, name, upload }: Extract<LinesMessage, { readonly _tag: 'Typed' }>
 	) => {
 		const emptied = Object.fromEntries(followersOf(byInput, input).map((id) => [id, '']));
 		const rows = $.model.rows.map((row) =>
@@ -464,9 +487,12 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField) => {
 		);
 		const { label } = $.model;
 		const isNamed = name !== '' && byInput[input]?.relation;
-		return change($, rows, {
-			label: isNamed ? labelWith(label, input, [[draft, name]]) : label
-		});
+		return change(
+			$,
+			rows,
+			{ label: isNamed ? labelWith(label, input, [[draft, name]]) : label },
+			upload
+		);
 	};
 
 	const tookTheirs = ($: Update, key: string) => {
@@ -513,6 +539,7 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField) => {
 					focusLine(part, 'line')
 				),
 			Typed: typed,
+			Retried: ($, { id }) => $.emit(LinesEvents.Retried({ id })),
 			Moved: ($, { part, step }) => moved($, part, step),
 			Asked: ($, { after, like }) =>
 				$.run(NewPart.make().pipe(Command.map((id) => LinesMessage.Made({ id, after, like })))),
@@ -542,6 +569,7 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField) => {
 		},
 		view: (h, { rows, label, open, said }) => {
 			const { id, form, named, help, before, language, busy, autofocus, told } = h.props;
+			const { uploads, record } = h.props;
 			const held = new Map(rowsIn(before).map((row) => [row.id, row]));
 			const there = thereIn(rows);
 			const [top] = there;
@@ -572,35 +600,59 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField) => {
 				const former = held.get(row.id)?.drafts[field.id];
 				const was = former === undefined || former === draft ? undefined : former;
 				const error = textsOf(notes);
+				const isTaken = field.kind === 'file' && draft === '';
+				const about = {
+					id: inputId(id, row.id, field.id),
+					form,
+					optional,
+					busy,
+					help:
+						was === undefined || isTaken
+							? field.help
+							: `Was ${field.textOf(was, nameIn(label, field.id, was)) || 'empty'}`,
+					error,
+					remedy: remedyFor(notes, inLanguage(wholeTitleOf(field).toLowerCase(), own))
+				};
+				const typed = (draft: string, name = '', upload?: Started) =>
+					LinesMessage.Typed({
+						part: row.id,
+						input: field.id,
+						draft,
+						name,
+						...(upload && { upload })
+					});
 				return h.div
 					.key(field.id)
 					.class(
 						cn(
 							'grid min-w-0',
-							(size !== 'short' || ownerOf(entry) === parts?.title) && '@xl:col-span-full'
+							(size !== 'short' || field.kind === 'file' || ownerOf(entry) === parts?.title) &&
+								'@xl:col-span-full'
 						)
 					)
 					.attr('hidden', own && language !== '' && own.code !== language ? '' : undefined)
 					.children(
-						field.input(h, {
-							id: inputId(id, row.id, field.id),
-							form,
-							list: drafts.field.id,
-							drafts: row.drafts,
-							label: nameIn(label, field.id, draft ?? ''),
-							optional,
-							missing: lacking.includes(entry),
-							busy,
-							help:
-								was === undefined
-									? field.help
-									: `Was ${field.textOf(was, nameIn(label, field.id, was)) || 'empty'}`,
-							error,
-							remedy: remedyFor(notes, inLanguage(wholeTitleOf(field).toLowerCase(), own)),
-							invalid: error !== undefined,
-							onChange: (draft, name = '') =>
-								LinesMessage.Typed({ part: row.id, input: field.id, draft, name })
-						})
+						files && field.kind === 'file'
+							? files.draw(h, {
+									...about,
+									field,
+									path: files.pathFor(`${drafts.field.id}.${field.id}`, field),
+									draft: draft ?? '',
+									before: former ?? '',
+									uploads,
+									record,
+									onChange: (draft, upload) => typed(draft, '', upload),
+									onRetry: (id) => LinesMessage.Retried({ id })
+								})
+							: field.input(h, {
+									...about,
+									list: drafts.field.id,
+									drafts: row.drafts,
+									label: nameIn(label, field.id, draft ?? ''),
+									missing: lacking.includes(entry),
+									invalid: error !== undefined,
+									onChange: typed
+								})
 					);
 			};
 
@@ -776,12 +828,21 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField) => {
 		draw: <Msg>(
 			h: Html.H<Msg>,
 			{ problems, ...props }: Omit<LinesProps, 'told'> & { readonly problems: readonly Problem[] },
-			onChange: (draft: string, label: string) => Msg
-		): View.Content<Msg, ReadChoices> =>
+			{
+				onChange,
+				onRetry
+			}: {
+				readonly onChange: (draft: string, label: string, upload?: Started) => Msg;
+				readonly onRetry: (id: string) => Msg;
+			}
+		): View.Content<Msg, ReadChoices | AsksSource> =>
 			linesView(h, {
 				key: own.id,
 				props: { ...props, told: drafts.toldIn(problems) },
-				onEmit: { Changed: ({ draft, label }) => onChange(draft, label) }
+				onEmit: {
+					Changed: ({ draft, label, upload }) => onChange(draft, label, upload),
+					Retried: ({ id }) => onRetry(id)
+				}
 			}),
 		show: <Msg>(
 			h: Html.H<Msg>,
@@ -797,4 +858,5 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField) => {
 };
 export type PartLines = ReturnType<typeof partLinesOf>;
 
-export const linesFor = (kit: Kit) => memoize((field: AnyBoundField) => partLinesOf(kit, field));
+export const linesFor = (kit: Kit, files?: FormFiles) =>
+	memoize((field: AnyBoundField) => partLinesOf(kit, field, files));

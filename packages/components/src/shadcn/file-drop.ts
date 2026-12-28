@@ -204,6 +204,7 @@ export const FileDrop = <Msg, R = never>(
 		invites = 'Drop to add it',
 		foot = 'inside',
 		disabled = false,
+		autofocus = false,
 		rows,
 		onChoose,
 		...limits
@@ -213,6 +214,7 @@ export const FileDrop = <Msg, R = never>(
 		readonly invites?: string;
 		readonly foot?: 'inside' | 'below';
 		readonly disabled?: boolean;
+		readonly autofocus?: boolean;
 		readonly rows?: ((drop: FileDropParts<Msg>) => View.Children<Msg, R>) | undefined;
 		readonly onChoose: (chosen: ChosenFiles) => NoInfer<Msg>;
 	}
@@ -276,6 +278,10 @@ export const FileDrop = <Msg, R = never>(
 						})
 							.attr('aria-describedby', `${id}-takes ${noteOf(id)}`)
 							.children(...text);
+					const photoButton = () =>
+						photo(buttonOf(Icon(h, CameraIcon), 'Take photo'))
+							.key('photo')
+							.class(cn(NO_PHONE, PHONE_BUTTON));
 					const buttons = [
 						drop
 							.trigger(
@@ -296,11 +302,9 @@ export const FileDrop = <Msg, R = never>(
 											)
 										: buttonOf(Icon(h, PlusIcon), `Add ${noun}`)
 							)
-							.key('choose'),
-						hasPictures &&
-							photo(buttonOf(Icon(h, CameraIcon), 'Take photo'))
-								.key('photo')
-								.class(cn(NO_PHONE, PHONE_BUTTON))
+							.key('choose')
+							.attr('autofocus', autofocus ? '' : undefined),
+						hasPictures && photoButton()
 					];
 					const root = drop
 						.root(h.div)
@@ -357,8 +361,21 @@ export const FileDrop = <Msg, R = never>(
 								)
 							)
 							.children(h.div.class('flex gap-2').children(buttons), hint);
+					const replaces =
+						!adds &&
+						!isSeveral &&
+						h.div
+							.class(cn('flex gap-2 border-t p-3', NO_PHONE))
+							.children(
+								drop
+									.trigger(buttonOf('Replace'))
+									.key('replace')
+									.attr('aria-label', `Replace ${noun}`),
+								hasPictures && photoButton(),
+								h.span.class('sr-only').children(hint)
+							);
 					return foot === 'inside'
-						? root.class(box).children(...rows({ trigger: drop.trigger }), adds)
+						? root.class(box).children(...rows({ trigger: drop.trigger }), adds || replaces)
 						: root
 								.class(cn('min-w-0 rounded-md outline-hidden', LIT[lit]))
 								.children(

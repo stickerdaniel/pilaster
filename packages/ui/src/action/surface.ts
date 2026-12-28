@@ -75,6 +75,7 @@ const SurfaceProps = Schema.Struct({
 	danger: Schema.Boolean,
 	dirty: Schema.Boolean,
 	late: Schema.Boolean,
+	waits: Schema.Boolean,
 	who: Schema.NullOr(WhoIsHere),
 	run: Run
 });
@@ -312,7 +313,7 @@ export const Surface = Html.component({
 				size: 'default',
 				props: { type: 'submit', disabled: sending, focusableWhenDisabled: true }
 			})
-				.attr('aria-busy', sending ? 'true' : undefined)
+				.attr('aria-busy', sending || h.props.waits ? 'true' : undefined)
 				.children(run._tag === 'Unanswered' ? 'Send again' : h.props.submit);
 			const notice = noticeOf(h, run, late, inBar);
 			const head = h.div
