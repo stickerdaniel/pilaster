@@ -5,6 +5,8 @@ import {
 	Available,
 	AvailableIn,
 	filterableIn,
+	filterOf,
+	filterValueOf,
 	HistoryEntry,
 	PageSize,
 	Tally,
@@ -86,13 +88,13 @@ const rowOf = ({ sighted: { schema } }: Origin, actions: readonly AnyAction[]) =
 });
 
 const filtersOf = (
-	{ fields }: RecordSchema,
+	schema: RecordSchema,
 	filterAs: AnyResource['filterAs'],
 	filters: readonly string[]
 ) => {
 	const asked = filters.map((field) => [
 		field,
-		Schema.optional(Schema.NullOr(filterAs[field] ?? fields[field] ?? Schema.Never))
+		filterOf(filterValueOf({ schema, filterAs }, field))
 	]);
 	return onlyThese(Object.fromEntries(asked) as Schema.Struct.Fields);
 };

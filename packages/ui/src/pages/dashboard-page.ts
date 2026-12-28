@@ -261,17 +261,17 @@ export const dashboardPageOf = ({ bound, routes }: Setup, boards: readonly Board
 						h.div.class('flex flex-wrap gap-3 md:gap-4').children(
 							inParts.map(({ metric, by }) => {
 								const { filters } = countedBy(metric, period);
-								const { text } = bound.field(metric.of, by);
+								const { text, relation } = bound.field(metric.of, by);
 								return partsCard(h, {
 									...cardOf(metric),
 									nameOf: ({ value, label }) =>
 										value === null || value === ''
 											? 'Not set'
 											: text({ value: value as never, label: label ?? undefined }),
-									hrefOf: ({ value }) =>
-										value === null || value === ''
+									hrefOf: ({ value, label }) =>
+										value === '' || (relation && value !== null && label === null)
 											? undefined
-											: listHref(metric, { ...filters, [by]: value }),
+											: listHref(metric, { ...filters, [by]: [value] }),
 									unfolded: unfolded.includes(metric.metricName),
 									onToggle: DashboardMessage.ToggledParts({ metric: metric.metricName })
 								}).key(metric.metricName);

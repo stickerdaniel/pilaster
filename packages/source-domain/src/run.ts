@@ -16,7 +16,7 @@ import {
 import type { Setup } from './aggregate.ts';
 import { Actor } from './flat.ts';
 import type { Listed, Origin } from './origin.ts';
-import type { Log } from './reader.ts';
+import type { Filtered, Log } from './reader.ts';
 import { FieldUnseen } from './refusals.ts';
 import { onlyThese, StrictCommand, StrictQuery } from './strict.ts';
 
@@ -79,7 +79,7 @@ const chosenOf = <Filters>(filtered: {
 		{ readonly ids: readonly string[] } | { readonly search: string; readonly filters: Filters }
 	>;
 
-export type Chosen = ReturnType<typeof chosenOf<Readonly<Record<string, unknown>>>>['Type'];
+export type Chosen = ReturnType<typeof chosenOf<Filtered['filters']>>['Type'];
 
 type AskedFields<A extends AnyAction> = Omit<
 	A['command']['fields'],
@@ -252,7 +252,7 @@ export const runsOf = <Session extends Right, Person extends Actor>({
 	const startOf = (
 		{ listed, log }: Pick<ManyAction, 'listed' | 'log'>,
 		action: AnyAction,
-		filtered: Parameters<typeof chosenOf<Readonly<Record<string, unknown>>>>[0]
+		filtered: Parameters<typeof chosenOf<Filtered['filters']>>[0]
 	): ManyAction => {
 		const { actionName } = action;
 		const taken = ['id', 'chosen'].find((name) => name in askedFields(action));

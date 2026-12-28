@@ -3,7 +3,7 @@ import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Menu } from 'effect/ui/kit';
 import { Anchor, anchorLabel, Destination } from './anchor.ts';
-import { MENU_ITEM, MENU_POPUP, MENU_POSITIONER } from './shadcn/dropdown-menu.ts';
+import { MENU_ITEM, MENU_POPUP, MENU_POSITIONER, MENU_SEPARATOR } from './shadcn/dropdown-menu.ts';
 import { ChevronsUpDownIcon, Icon } from './shadcn/icon.ts';
 import { cn } from './shadcn/utils.ts';
 
@@ -86,7 +86,7 @@ export const AccountMenu = Html.component({
 										})
 										.children(anchorLabel(h, link.title, link))
 								),
-								menu.separator(h.div.class('-mx-1 my-1 h-px bg-border')),
+								menu.separator(h.div.class(MENU_SEPARATOR)),
 								menu
 									.linkItem({
 										element: h.a.attr('href', signOut).class(item),

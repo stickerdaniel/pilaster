@@ -202,6 +202,12 @@ export interface FixtureSet {
 	readonly bookings: readonly Booking[];
 }
 
+export type TeamBooking = Booking & { readonly teamId: string };
+
+interface TeamFixtures extends FixtureSet {
+	readonly bookings: readonly TeamBooking[];
+}
+
 class ManifestBroken extends Schema.TaggedError<ManifestBroken>()('ManifestBroken', {
 	task: Schema.String,
 	expected: Schema.String
@@ -302,7 +308,7 @@ const takesMember = (room: Room, { start, end }: Period) => {
 	);
 };
 
-const bookingAt = (reference: number, index: number, count: number): Booking => {
+const bookingAt = (reference: number, index: number, count: number): TeamBooking => {
 	const offset = index - Math.floor(count / 2);
 	const id = String(index + 1);
 	const start = reference + offset * HOUR - 15 * MINUTE;
@@ -362,7 +368,7 @@ const manifestOf = Effect.fn(function* (reference: number, set: FixtureSet) {
 	const [hitRooms, hitPersons, hitTeams] = [set.rooms, set.persons, set.teams].map(hitIds);
 	const hits = byStart.filter(
 		({ roomId, personId, teamId }) =>
-			hitRooms?.has(roomId) || hitPersons?.has(personId) || hitTeams?.has(teamId)
+			hitRooms?.has(roomId) || hitPersons?.has(personId) || (teamId && hitTeams?.has(teamId))
 	);
 	if (hits.length !== 3) return yield* broken('B3', '3 bookings for the search term');
 
@@ -434,7 +440,7 @@ const manifestOf = Effect.fn(function* (reference: number, set: FixtureSet) {
 });
 
 export const generateFixtures = Effect.fn(function* (reference: number, bookingCount: number) {
-	const set: FixtureSet = {
+	const set: TeamFixtures = {
 		rooms,
 		repairs,
 		locations,

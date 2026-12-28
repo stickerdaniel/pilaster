@@ -113,7 +113,7 @@ test('a tally counts the records a person sees, and names only the ones they may
 				before: null,
 				parts: [{ value: 'locked', label: null, count: 1 }, wallHas(1)]
 			});
-			const secrets = { search: '', filters: { secret: true }, by: null };
+			const secrets = { search: '', filters: { secret: [true] }, by: null };
 			expect(yield* ada.client.ToolTally(secrets)).toEqual({ count: 1, before: null, parts: [] });
 			expect(yield* gil.client.ToolTally(secrets)).toEqual({ count: 0, before: null, parts: [] });
 
@@ -122,7 +122,7 @@ test('a tally counts the records a person sees, and names only the ones they may
 			});
 			for (const hidden of [
 				{ ...everything, by: 'supplier' } as const,
-				{ search: '', filters: { supplier: 'Hartwell' }, by: null }
+				{ search: '', filters: { supplier: ['Hartwell'] }, by: null }
 			])
 				expect(yield* Effect.flip(Effect.asVoid(gil.client.ToolTally(hidden)))).toMatchObject({
 					_tag: 'FieldUnseen',
@@ -141,7 +141,7 @@ test('a mistyped word is refused by its name, and nothing is read or written', (
 			const refusal = (call: Effect.Effect<unknown, unknown>) =>
 				Effect.map(Effect.flip(Effect.sandbox(call)), Cause.pretty);
 			const mistyped: Record<string, typeof everything> = {
-				suplier: { ...everything, filters: { suplier: 'Hartwell' } as object },
+				suplier: { ...everything, filters: { suplier: ['Hartwell'] } as object },
 				serch: { ...everything, serch: 'drill' } as typeof everything
 			};
 			for (const [word, asked] of Object.entries(mistyped))
@@ -194,7 +194,7 @@ test('a row the rule hides is absent from list, count, last page, search, choice
 			const hits = { ...listing, search: 'laser' };
 			expect(namesIn(yield* gil.tools.list(hits, null))).toEqual([]);
 			expect(yield* gil.tools.total(hits)).toBe(0);
-			const secrets = { ...listing, filters: { secret: true } };
+			const secrets = { ...listing, filters: { secret: [true] } };
 			expect(namesIn(yield* gil.tools.list(secrets, null))).toEqual([]);
 			expect(yield* gil.tools.get('laser')).toEqual(Option.none());
 
@@ -337,8 +337,8 @@ test('a hidden field leaves the server on no way', () =>
 
 			const refused = [
 				client.ToolPage({ ...listing, sort: { by: 'price', descending: false }, after: null }),
-				client.ToolPage({ ...listing, filters: { supplier: 'Zoller' }, after: null }),
-				client.ToolCount({ ...everything, filters: { supplier: 'Zoller' } }),
+				client.ToolPage({ ...listing, filters: { supplier: ['Zoller'] }, after: null }),
+				client.ToolCount({ ...everything, filters: { supplier: ['Zoller'] } }),
 				client.ToolLastPage({ ...listing, sort: { by: 'price', descending: true } })
 			];
 			for (const call of refused)
@@ -533,7 +533,7 @@ test.each<[string, typeof locks, boolean]>([
 				const calls = [
 					Effect.map(client.ShelfPage({ ...byId, after: null }), namesIn),
 					client.ShelfLastPage(byId),
-					client.ShelfCount({ ...everything, filters: { name: 'Safe' } }),
+					client.ShelfCount({ ...everything, filters: { name: ['Safe'] } }),
 					client.ShelfCount({ ...everything, search: 'safe' })
 				];
 				const answers = yield* Effect.forEach(calls, (call) =>
@@ -908,7 +908,7 @@ test('an archived record leaves the list, stays under the filter and takes no ch
 			yield* after(ada.client.ArchiveTool({ id: 'drill' }));
 			expect(namesIn(yield* ada.tools.list(listing, null))).toEqual(['Laser', 'Saw']);
 			expect(yield* ada.tools.total(everything)).toBe(2);
-			const archived = { ...listing, filters: { archived: true } };
+			const archived = { ...listing, filters: { archived: [true] } };
 			const { entries } = yield* ada.tools.list(archived, null);
 			expect(entries).toMatchObject([
 				{
@@ -1002,7 +1002,7 @@ test('a write that comes twice, a replay from the start and a late projection sh
 			yield* ada.client.UpdateTool({ id: 'drill', revision: 1, changes: { price: 50 } });
 			yield* ada.client.ArchiveTool({ id: 'drill' });
 			yield* ada.client.CreateTool({ id: 'saw', ...tool, name: 'Saw' });
-			const all = { ...listing, filters: { archived: true } };
+			const all = { ...listing, filters: { archived: [true] } };
 			const { run: send } = ada.tools;
 			yield* Latch.close(gate);
 			yield* send(
@@ -1327,7 +1327,7 @@ test('a field that a record can hide is neither sorted, filtered nor searched', 
 			const { entries } = yield* gil.plans.list(byName, null);
 			expect(entries.map(({ record }) => record.budget)).toEqual([undefined, 71]);
 			const byBudget = { ...byName, sort: { by: 'budget', descending: false } } as const;
-			const ofCode = { ...byName, filters: { code: 'heron' } };
+			const ofCode = { ...byName, filters: { code: ['heron'] } };
 			const calls = ({ client }: Session) => [
 				client.PlanPage({ ...byBudget, after: null }),
 				client.PlanPage({ ...byBudget, after: '71:P-1' }),

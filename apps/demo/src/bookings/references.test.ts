@@ -3,7 +3,7 @@ import type * as Scope from 'effect/Scope';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { afterEach, expect, test } from 'vitest';
-import { generateFixtures } from '../fixtures.ts';
+import { generateFixtures, type TeamBooking } from '../fixtures.ts';
 import { Repairs } from '../repairs/Repairs.ts';
 import { button, visit } from '../testing/app.ts';
 import { startDemo } from '../testing/server.ts';
@@ -92,13 +92,73 @@ test('a member who names another person in the address sees none of their bookin
 		})
 	));
 
-test('an address with an empty record opens the whole list', () =>
+test('an address with an empty value lists the records without that one, alone and beside others', () =>
+	run(
+		Effect.gen(function* () {
+			const [alone, other] = set.bookings as [TeamBooking, TeamBooking];
+			const bookings = [
+				{ ...alone, teamId: null },
+				{ ...other, status: 'declined' as const },
+				...some.bookings.slice(2, 12)
+			];
+			const team = set.teams.find(({ id }) => id === other.teamId)?.name;
+			const { url } = yield* startDemo({ ...set, bookings });
+			for (const [address, limit, wanted] of [
+				['teamId=', 'Team: none', bookings.slice(0, 1)],
+				[
+					`teamId=${other.teamId}&teamId=`,
+					`Team: ${team}, none`,
+					bookings.filter(({ teamId }) => teamId === null || teamId === other.teamId)
+				]
+			] as const) {
+				const list = yield* visit(url, { url: `/bookings?${address}` });
+				yield* list.answered;
+				expect(list.history.current().url).toBe(`/bookings?${address}`);
+				expect(list.codes()).toEqual(wanted.map(({ id }) => id));
+				yield* list.expect(button(`Remove the filter ${limit}`)).toExist();
+			}
+			const statuses = ['requested', 'declined'];
+			const list = yield* visit(url, { url: '/bookings?status=requested&status=declined' });
+			yield* list.answered;
+			expect(list.codes()).toEqual(
+				bookings.filter(({ status }) => statuses.includes(status)).map(({ id }) => id)
+			);
+			yield* list
+				.expect(HtmlLocator.role('combobox', { name: 'Status' }))
+				.toHaveText('Requested, Declined');
+		})
+	));
+
+test('the menu of a row limits the list to one of its related records', () =>
 	run(
 		Effect.gen(function* () {
 			const { url } = yield* startDemo(some);
-			const list = yield* visit(url, { url: '/rooms?locationId=null' });
+			const list = yield* visit(url, {
+				person: '6',
+				url: '/bookings?status=requested&page_size=50'
+			});
 			yield* list.answered;
-			expect(list.rows()).toHaveLength(25);
+			const booking = some.bookings.find(({ id }) => id === list.codes()[0]);
+			const roomOf = set.rooms.find(({ id }) => id === booking?.roomId);
+			yield* list.click(button(`Actions for ${booking?.code}`));
+			yield* list.expect(HtmlLocator.role('separator')).toHaveCount(1);
+			yield* list.click(HtmlLocator.role('menuitem', { name: `Only ${roomOf?.name}` }));
+			yield* list.answered;
+			expect(list.history.current().url).toBe(
+				`/bookings?status=requested&roomId=${roomOf?.id}&page_size=50`
+			);
+			expect(list.codes()).toEqual(
+				some.bookings
+					.filter(
+						({ status, roomId, personId }) =>
+							status === 'requested' && roomId === roomOf?.id && personId === '6'
+					)
+					.map(({ id }) => id)
+			);
+			yield* list.click(button(`Actions for ${booking?.code}`));
+			yield* list
+				.expect(HtmlLocator.role('menuitem', { name: `Only ${roomOf?.name}` }))
+				.toBeAbsent();
 		})
 	));
 

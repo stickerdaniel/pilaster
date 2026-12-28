@@ -50,8 +50,8 @@ export interface Entered<Msg> extends Note {
 
 export interface Filtered<Msg, Value> {
 	readonly field: Field;
-	readonly value: Value | undefined;
-	onPick(value: Value | undefined): Msg;
+	readonly values: ReadonlyArray<Value | null>;
+	onPick(values: ReadonlyArray<Value | null>): Msg;
 }
 
 export interface FieldType<Value> {

@@ -172,7 +172,7 @@ const METRIC = `const Counted = Admin.Resource('Bookings', {
 });
 export const metric = Admin.Metric('PerRoom', {
 	of: Counted,
-	filters: { status: 'requested' },
+	filters: { status: ['requested'] },
 	period: 'end',
 	by: 'roomId'
 });
@@ -202,7 +202,7 @@ class Notes extends Records.Resource('Notes', {
 }) {}
 export const metric = Admin.Metric('OpenNotes', {
 	of: Notes,
-	filters: { read: true },
+	filters: { read: [true] },
 	by: 'open'
 });
 `;
@@ -237,7 +237,7 @@ export const decline = (source: Source) =>
 	source.run(Decline, { bookingId: 'b1', roomId: 'r1', message: 'Closed' }, { commandId: 'c1' });
 export const list = (source: Source) =>
 	source.list(
-		{ search: '', filters: { status: 'requested' }, sort: { by: 'start', descending: false }, take: 25 },
+		{ search: '', filters: { status: ['requested'] }, sort: { by: 'start', descending: false }, take: 25 },
 		null
 	);
 `;
@@ -348,6 +348,13 @@ export const source = connect(RowsApi).source(
 	mapping
 );
 `;
+
+const OWN_COUNT = ANSWERING.replace(
+	'	success: Schema.Int',
+	'	input: { status: Admin.filterOf(Booking.fields.status) },\n	success: Schema.Int'
+)
+	.replace("'Listed', {\n", "'Listed', {\n	filters: ['status'],\n")
+	.replace('	mapping\n', '	{ ...mapping, total: ({ filters: { status } }) => ({ status }) }\n');
 
 const ALONE = ANSWERING.replace(
 	'const Listed',
@@ -681,13 +688,13 @@ const CASES: readonly Case[] = [
 	{
 		name: 'a metric with a value that its filter does not have',
 		valid: METRIC,
-		change: ["status: 'requested'", "status: 'lost'"],
+		change: ["status: ['requested']", "status: ['lost']"],
 		message: '"lost"'
 	},
 	{
-		name: 'a metric with an empty value, which no filter has',
-		valid: SPLIT,
-		change: ['read: true', 'read: null'],
+		name: 'a metric with an empty value of a field that always has one',
+		valid: SPLIT.replace('read: [true]', 'open: [true]'),
+		change: ['open: [true]', 'open: [null]'],
 		message: "'null' is not assignable"
 	},
 	{
@@ -910,14 +917,21 @@ const CASES: readonly Case[] = [
 	{
 		name: 'a source gets a filter the list does not offer',
 		valid: SOURCE,
-		change: ["status: 'requested'", "status: 'lost'"],
+		change: ["status: ['requested']", "status: ['lost']"],
 		message: '"lost"'
 	},
 	{
 		name: 'a source gets a value of the field where the filter has its own',
-		valid: SOURCE.replace("status: 'requested'", "end: 'past'"),
-		change: ["end: 'past'", 'end: 5'],
+		valid: SOURCE.replace("status: ['requested']", "end: ['past']"),
+		change: ["end: ['past']", 'end: [5]'],
 		message: "Type 'number' is not assignable"
+	},
+	{
+		name: 'a query of its own that takes one value where a filter gives several',
+		valid: OWN_COUNT,
+		change: ['Admin.filterOf(Booking.fields.status)', 'Schema.optional(Booking.fields.status)'],
+		line: 'total: (',
+		message: 'is not assignable'
 	},
 	{
 		name: 'values for a field that is no filter',

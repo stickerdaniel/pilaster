@@ -75,6 +75,13 @@ test('the page shows the fields and who did what', () =>
 		})
 	));
 
+const narrowingsOf = ({ roomId, personId, teamId }: Booking) =>
+	[
+		set.rooms.find(({ id }) => id === roomId),
+		set.persons.find(({ id }) => id === personId),
+		set.teams.find(({ id }) => id === teamId)
+	].map((record) => `Only ${record?.name}`);
+
 test('the page and the menu of the row offer the actions of the status', () =>
 	run(
 		Effect.gen(function* () {
@@ -87,7 +94,10 @@ test('the page and the menu of the row offer the actions of the status', () =>
 				const session = yield* visit(url);
 				yield* session.answered;
 				yield* session.click(button(`Actions for ${booking.code}`));
-				expect(session.root.all(HtmlLocator.role('menuitem')).map(Locator.textOf)).toEqual(offered);
+				expect(session.root.all(HtmlLocator.role('menuitem')).map(Locator.textOf)).toEqual([
+					...offered,
+					...narrowingsOf(booking)
+				]);
 				yield* session.follow(pageOf(booking));
 				yield* session.answered;
 				const buttons = session.root
@@ -313,7 +323,8 @@ test('a confirmed booking offers its next action before the list answers', () =>
 				'Repeat',
 				'Resend code',
 				'Edit',
-				'Remove'
+				'Remove',
+				...narrowingsOf(requested)
 			]);
 			yield* session.answered;
 		})

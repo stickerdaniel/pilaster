@@ -102,6 +102,44 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 		return { context, as, client };
 	});
 
+	const planned = Effect.gen(function* () {
+		const { as } = yield* openWorkshop(yield* STORES[kind]);
+		const [ada, gil, pia] = [
+			(yield* as('ada')).client,
+			(yield* as('gil')).client,
+			(yield* as('pia')).client
+		];
+		const brands = [
+			yield* ada.CreateBrand({ id: 'fair', name: 'Fair' }),
+			yield* ada.CreateBrand({ id: 'heist', name: 'Heist', secret: true })
+		];
+		const plans = yield* Effect.forEach(
+			[
+				['fair', 'draft', 10, 'heron'],
+				['fair', 'final', 40, 'finch'],
+				['heist', 'final', 50, 'heron'],
+				[null, 'draft', 30, 'heron'],
+				[null, 'draft', 70, 'stork'],
+				['heist', 'draft', 80, 'finch'],
+				[null, 'final', 90, 'heron']
+			] as const,
+			([brandId, stage, budget, code], index) =>
+				ada.CreatePlan({
+					id: `P-${index + 1}`,
+					name: `Plan ${index + 1}`,
+					team: 'red',
+					brandId,
+					stage,
+					budget,
+					code
+				})
+		);
+		const atLeast = [...brands, ...plans].flatMap(({ commits }) => commits);
+		yield* ada.PlanCount(everything, { atLeast });
+		yield* ada.PlanChoices({ field: 'brandId', search: '' }, { atLeast });
+		return { ada, gil, pia };
+	});
+
 	test('a rule, the archive and a hidden field narrow each answer for this person', () =>
 		run(
 			Effect.gen(function* () {
@@ -113,12 +151,12 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 					);
 				expect(yield* listed(client)).toEqual(['drill', 'laser', 'saw']);
 				expect(yield* listed(guest)).toEqual(['drill', 'saw']);
-				expect(yield* listed(guest, { archived: true })).toEqual(['axe']);
+				expect(yield* listed(guest, { archived: [true] })).toEqual(['axe']);
 				expect(yield* guest.ToolTally({ ...everything, by: 'shelfId' })).toMatchObject({
 					count: 2,
 					parts: [{ value: 'open', label: 'Wall', count: 2 }]
 				});
-				const ofHartwell = { ...byName, filters: { supplier: 'Hartwell' } };
+				const ofHartwell = { ...byName, filters: { supplier: ['Hartwell'] } };
 				const byPrice = { ...byName, sort: { by: 'price', descending: true } } as const;
 				for (const [field, call] of [
 					['supplier', guest.ToolPage({ ...ofHartwell, after: null })],
@@ -285,11 +323,11 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 				expect(yield* found({})).toEqual(['drill', 'laser', 'saw']);
 				expect(yield* found({ id: 'drill', take: 1 })).toEqual(['laser']);
 				expect(yield* found({ search: 'wall', id: 'laser' })).toEqual(['saw']);
-				expect(yield* found({ filters: { archived: true } })).toEqual(['axe']);
+				expect(yield* found({ filters: { archived: [true] } })).toEqual(['axe']);
 				for (const [filters, field] of [
-					[{ supplier: 'Hartwell' }, 'supplier'],
+					[{ supplier: ['Hartwell'] }, 'supplier'],
 					[{ OR: [{ supplier: 'Hartwell' }] }, 'OR'],
-					[{ nowhere: 1 }, 'nowhere']
+					[{ nowhere: [1] }, 'nowhere']
 				] as const)
 					for (const call of [
 						reader.after(gil, { search: '', filters, ...from }),
@@ -301,6 +339,106 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 							_tag: 'FieldUnseen',
 							field
 						});
+			})
+		));
+
+	test('several values of one filter widen a list, two filters narrow it, and each answer agrees', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada } = yield* planned;
+				const answers = Effect.fn(function* (filters: object) {
+					const listing = {
+						search: '',
+						filters,
+						sort: { by: 'budget', descending: true },
+						take: 5
+					} as const;
+					const pages: string[][] = [];
+					let after: string | null = null;
+					do {
+						const page: Effect.Success<ReturnType<typeof ada.PlanPage>> = yield* ada.PlanPage({
+							...listing,
+							after
+						});
+						pages.push(page.entries.map(({ record }) => record.id));
+						after = page.next;
+					} while (after);
+					const count = yield* ada.PlanCount({ search: '', filters });
+					const tally = yield* ada.PlanTally({ search: '', filters, by: 'stage' });
+					const cursor = yield* ada.PlanLastPage(listing);
+					const last = yield* ada.PlanPage({ ...listing, after: cursor });
+					expect(tally.count).toBe(count);
+					expect(last.entries.map(({ record }) => record.id)).toEqual(pages.at(-1));
+					return { ids: pages.flat(), count, parts: tally.parts.map((part) => part.count) };
+				});
+				expect(yield* answers({ code: ['heron', 'finch'] })).toEqual({
+					ids: ['P-7', 'P-6', 'P-3', 'P-2', 'P-4', 'P-1'],
+					count: 6,
+					parts: [3, 3]
+				});
+				expect(yield* answers({ brandId: [null] })).toEqual({
+					ids: ['P-7', 'P-5', 'P-4'],
+					count: 3,
+					parts: [2, 1]
+				});
+				expect(yield* answers({ brandId: ['fair', null] })).toEqual({
+					ids: ['P-7', 'P-5', 'P-2', 'P-4', 'P-1'],
+					count: 5,
+					parts: [3, 2]
+				});
+				expect(
+					yield* answers({ brandId: ['fair', null], stage: ['final'], code: ['heron', 'finch'] })
+				).toEqual({ ids: ['P-7', 'P-2'], count: 2, parts: [2] });
+				expect(yield* answers({ brandId: [] })).toEqual({ ids: [], count: 0, parts: [] });
+			})
+		));
+
+	test('a related record out of sight is no choice, and a filter by its id finds nothing', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, gil, pia } = yield* planned;
+				const offered = (client: typeof ada) =>
+					Effect.map(client.PlanChoices({ field: 'brandId', search: '' }), ({ entries }) =>
+						entries.map(({ id }) => id)
+					);
+				expect(yield* offered(ada)).toEqual(['fair', 'heist']);
+				expect(yield* offered(gil)).toEqual(['fair']);
+				const answers = Effect.fn(function* (client: typeof ada, brandId: readonly unknown[]) {
+					const filters: object = { brandId };
+					const listing = { ...byName, filters };
+					const { entries } = yield* client.PlanPage({ ...listing, after: null });
+					return {
+						ids: entries.map(({ record }) => record.id),
+						count: yield* client.PlanCount({ search: '', filters }),
+						tally: (yield* client.PlanTally({ search: '', filters, by: null })).count,
+						last: yield* client.PlanLastPage({ ...listing, take: 5 })
+					};
+				});
+				const nothing = { ids: [], count: 0, tally: 0, last: null };
+				expect(yield* answers(ada, ['heist'])).toMatchObject({ ids: ['P-3', 'P-6'], count: 2 });
+				for (const client of [gil, pia]) {
+					expect(yield* answers(client, ['heist'])).toEqual(nothing);
+					expect(yield* answers(client, ['nowhere'])).toEqual(nothing);
+					expect(yield* answers(client, ['heist', null])).toEqual({
+						ids: ['P-4', 'P-5', 'P-7'],
+						count: 3,
+						tally: 3,
+						last: null
+					});
+				}
+				expect(
+					yield* failureOf(gil.PlanCount({ search: '', filters: { stage: ['draft'] } }))
+				).toMatchObject({ _tag: 'FieldUnseen', field: 'stage' });
+			})
+		));
+
+	test('a person who may not open the related records finds nothing by one of them', () =>
+		run(
+			Effect.gen(function* () {
+				const { as, client } = yield* opened;
+				const onWall = { search: '', filters: { shelfId: ['open'] } };
+				expect(yield* client.ToolCount(onWall)).toBe(3);
+				expect(yield* (yield* as('pia')).client.ToolCount(onWall)).toBe(0);
 			})
 		));
 

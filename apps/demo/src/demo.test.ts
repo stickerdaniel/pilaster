@@ -30,7 +30,6 @@ const bookingOf = (id: string) => set.bookings.find((booking) => booking.id === 
 
 const everything = {
 	search: '',
-	status: null,
 	sortBy: 'start',
 	descending: false
 } as const;
@@ -125,7 +124,7 @@ test(
 						.map(({ id }) => id)
 				);
 
-				const confirmed = { ...everything, status: 'confirmed' } as const;
+				const confirmed = { ...everything, status: ['confirmed'] } as const;
 				expect(idsOf(yield* client.BookingList(confirmed))).toEqual(manifest.B8.bookingIds);
 
 				const refused = yield* client.BookingList(everything, { after: 'x' }).pipe(Effect.flip);
@@ -157,7 +156,7 @@ test(
 					size: 4,
 					next: null
 				});
-				expect(yield* lastPage({ status: 'confirmed', descending: true })).toMatchObject({
+				expect(yield* lastPage({ status: ['confirmed'], descending: true })).toMatchObject({
 					total: 500,
 					size: 25,
 					next: null

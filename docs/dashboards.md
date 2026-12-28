@@ -43,7 +43,7 @@ import { Orders } from './orders.ts';
 export class ToPay extends Admin.Metric('ToPay', {
 	of: Orders,
 	title: 'Orders to pay',
-	filters: { paid: false }
+	filters: { paid: [false] }
 }) {}
 
 export class Ordered extends Admin.Metric('Ordered', {
@@ -95,7 +95,7 @@ export class ShopAdmin extends Admin.Panel('ShopAdmin', {
 | `of`      | the resource with the records                                     |                                  |
 | `title`   | the heading of the card                                           | made from the name of the metric |
 | `help`    | a sentence behind the button next to the heading                  | no button                        |
-| `filters` | fixed values for filters of the resource                          | all records                      |
+| `filters` | a list of values for each filter that the metric needs            | all records                      |
 | `period`  | the time that falls into the period, one of the `filters`         | the count of now                 |
 | `better`  | `'more'` or `'less'`, the direction with the green number         | a change without a color         |
 | `by`      | a choice, yes or no, or a relation that splits the count in parts | one number                       |

@@ -1,7 +1,10 @@
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
+import * as SchemaGetter from 'effect/SchemaGetter';
+import { present } from './ast.ts';
+import { acceptsNull } from './field.ts';
 import type { RecordOf, ReferenceOf } from './record.ts';
-import { filterableIn, filterSchemaOf, type AnyResource } from './resource.ts';
+import { filterableIn, filterValueOf, type AnyResource } from './resource.ts';
 
 export const PageSize = Schema.Literals([5, 25, 50, 100]);
 export type PageSize = typeof PageSize.Type;
@@ -10,9 +13,11 @@ export const PAGE_SIZES = [25, 50, 100] as const satisfies readonly PageSize[];
 
 type FilterOf<R extends AnyResource> = R['filters'][number];
 type FilterableOf<R extends AnyResource> = FilterOf<R> | ReferenceOf<R['schema']>;
+type Held<R extends AnyResource, Field> = RecordOf<R['schema']>[Field &
+	keyof RecordOf<R['schema']>];
 type FilterValue<R extends AnyResource, Filter> = Filter extends keyof R['filterAs']
-	? Extract<R['filterAs'][Filter], Schema.Constraint>['Type']
-	: Exclude<RecordOf<R['schema']>[Filter & keyof RecordOf<R['schema']>], null>;
+	? Extract<R['filterAs'][Filter], Schema.Constraint>['Type'] | Extract<Held<R, Filter>, null>
+	: Exclude<Held<R, Filter>, undefined>;
 type FilterSchema<R extends AnyResource, Filter extends string> = Filter extends keyof R['filterAs']
 	? Extract<R['filterAs'][Filter], Schema.Constraint>
 	: R['schema']['fields'][Filter];
@@ -30,6 +35,11 @@ export type PartOf<R extends AnyResource> =
 type SortOf<R extends AnyResource> = R['sorts'][number];
 type Order<R extends AnyResource> = `${SortOf<R>}.${'asc' | 'desc'}`;
 
+type FilterOfSchema<S extends Schema.Constraint> = Schema.optional<Schema.$Array<S>>;
+
+export const filterOf = <S extends Schema.Constraint>(schema: S): FilterOfSchema<S> =>
+	Schema.optional(Schema.Array(schema));
+
 type Defaulted<Value extends string | number> = Schema.withDecodingDefaultKey<
 	Schema.Literals<readonly Value[]>
 >;
@@ -41,7 +51,7 @@ export type AddressFields<R extends AnyResource> = {
 	readonly page_size: Defaulted<PageSize>;
 	readonly cursor: Schema.optional<Schema.String>;
 } & {
-	readonly [Filter in FilterableOf<R>]: Schema.optional<FilterSchema<R, Filter>>;
+	readonly [Filter in FilterableOf<R>]: FilterOfSchema<FilterSchema<R, Filter>>;
 };
 
 export type Address<R extends AnyResource> = {
@@ -55,7 +65,7 @@ export type Address<R extends AnyResource> = {
 export interface Filtered<R extends AnyResource> {
 	readonly search: string;
 	readonly filters: {
-		readonly [Filter in FilterableOf<R>]?: FilterValue<R, Filter>;
+		readonly [Filter in FilterableOf<R>]?: ReadonlyArray<FilterValue<R, Filter>>;
 	};
 }
 
@@ -69,10 +79,15 @@ const defaulted = <S extends Schema.Constraint>(schema: S, value: S['Encoded']) 
 
 const isGiven = Schema.refine((value: unknown): value is NonNullable<unknown> => value !== null);
 
-const givenOf = (resource: AnyResource, field: string) => {
-	const schema = filterSchemaOf(resource, field);
-	return field in resource.filterAs ? schema : isGiven(schema);
-};
+const NoValue = Schema.Literal('').pipe(
+	Schema.decodeTo(Schema.Null, {
+		decode: SchemaGetter.transform(() => null),
+		encode: SchemaGetter.transform(() => '' as const)
+	})
+);
+
+const inAddress = (value: Schema.Constraint) =>
+	acceptsNull(value) ? Schema.Union([NoValue, isGiven(Schema.make(present(value.ast)))]) : value;
 
 export const addressFields = <R extends AnyResource>(
 	resource: R,
@@ -83,7 +98,10 @@ export const addressFields = <R extends AnyResource>(
 	return {
 		search: defaulted(search.length > 0 ? Schema.String : Schema.Literal(''), ''),
 		...Object.fromEntries(
-			filterableIn(resource).map((field) => [field, Schema.optional(givenOf(resource, field))])
+			filterableIn(resource).map((field) => [
+				field,
+				filterOf(inAddress(filterValueOf(resource, field)))
+			])
 		),
 		sort: defaulted(Schema.Literals(orders), orders[0] ?? ''),
 		page: defaulted(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)), 1),
@@ -100,10 +118,10 @@ export const listingOf = <R extends AnyResource>(resource: R, address: Address<R
 	return {
 		search: search.length > 0 ? address.search.trim() : '',
 		filters: Object.fromEntries(
-			Object.entries(address).filter(
-				([key, value]) => filterable.includes(key) && value !== undefined
+			Object.entries(address).flatMap(([key, values]) =>
+				filterable.includes(key) && Array.isArray(values) ? [[key, [...new Set(values)]]] : []
 			)
-		) as Listing<R>['filters'],
+		) as unknown as Listing<R>['filters'],
 		sort: {
 			by: (known ?? sorts[0]) as SortOf<R>,
 			descending: known !== undefined && order === 'desc'

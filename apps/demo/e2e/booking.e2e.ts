@@ -209,7 +209,7 @@ test('a click on a row opens it, a selection does not, and Ctrl opens a new tab'
 	full
 }) => {
 	await open(page, full);
-	const cell = page.getByText('Amber Studio').first();
+	const cell = page.getByText('Amber Studio', { exact: true }).first();
 	const box = await cell.boundingBox();
 	if (!box) throw new Error('the cell has no box');
 	await page.mouse.move(box.x + 1, box.y + box.height / 2);
@@ -226,11 +226,11 @@ test('a click on a row opens it, a selection does not, and Ctrl opens a new tab'
 	await page
 		.getByRole('row')
 		.nth(1)
-		.getByText('Amber Studio')
+		.getByText('Amber Studio', { exact: true })
 		.click({ modifiers: ['Control'] });
 	expect((await tab).isNavigationRequest()).toBe(true);
 	await expect(page).toHaveURL(/\/bookings$/);
-	await page.getByRole('row').nth(1).getByText('Amber Studio').click();
+	await page.getByRole('row').nth(1).getByText('Amber Studio', { exact: true }).click();
 	await expect(page).toHaveURL(/\/bookings\/1$/);
 });
 

@@ -210,9 +210,9 @@ test.each(['memory', 'Postgres'])(
 					})
 				);
 				const atLeast = crates.flatMap(({ commits }) => commits);
-				const came = (when: When) => ({ search: '', filters: { came: when } });
+				const came = (when: When) => ({ search: '', filters: { came: [when] } });
 				yield* client.CrateCount({ search: '', filters: {} }, { atLeast });
-				const both = { came: 'last 30 days', left: 'last 7 days' } as const;
+				const both = { came: ['last 30 days'], left: ['last 7 days'] } as const;
 				return {
 					counts: yield* Effect.forEach(When.literals, (when) =>
 						Effect.map(client.CrateCount(came(when)), (count) => [when, count])
@@ -224,10 +224,15 @@ test.each(['memory', 'Postgres'])(
 						after: null
 					}),
 					month: yield* client.CrateTally(countedBy(CratesPerShelf, 'last 30 days')),
+					lately: yield* client.CrateCount({
+						search: '',
+						filters: { came: ['last 7 days', 'upcoming'] }
+					}),
+					unsent: yield* client.CrateCount({ search: '', filters: { came: ['upcoming', null] } }),
 					past: yield* client.CrateTally({ ...came('past'), by: null }),
 					both: yield* client.CrateTally({ search: '', filters: both, by: null }),
 					refused: yield* Effect.flip(
-						guest.client.CrateCount({ search: '', filters: { left: 'past' } })
+						guest.client.CrateCount({ search: '', filters: { left: ['past'] } })
 					)
 				};
 			})
@@ -249,6 +254,8 @@ test.each(['memory', 'Postgres'])(
 				{ value: 'wall', label: 'wall', count: 1 }
 			]
 		});
+		expect(found.lately).toBe(2);
+		expect(found.unsent).toBe(2);
 		expect(found.past).toMatchObject({ count: 3, before: null });
 		expect(found.both).toMatchObject({ count: 0, before: null });
 		expect(found.refused).toMatchObject({ _tag: 'FieldUnseen', field: 'left' });

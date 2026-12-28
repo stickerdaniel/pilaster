@@ -131,7 +131,7 @@ const filteredFields = (resource: Admin.AnyResource) => ({
 		Object.fromEntries(
 			Admin.filterableIn(resource).map((field) => [
 				field,
-				Schema.optional(Admin.filterSchemaOf(resource, field))
+				Admin.filterOf(Admin.filterValueOf(resource, field))
 			])
 		)
 	)
@@ -334,11 +334,14 @@ const buildQueries = <R extends Admin.AnyResource>(
 
 	const relations = relationsOf(resource);
 	const references = Admin.referencesIn(resource.schema);
-	const ignoredIn = (filters: Values, rows: ReadonlyArray<{ readonly record: Values }>) =>
-		references.find(
-			(field) =>
-				filters[field] !== undefined && rows.some(({ record }) => record[field] !== filters[field])
-		);
+	const ignoredIn = (
+		filters: Readonly<Record<string, readonly unknown[] | undefined>>,
+		rows: ReadonlyArray<{ readonly record: Values }>
+	) =>
+		references.find((field) => {
+			const values = filters[field];
+			return values && rows.some(({ record }) => !values.includes(record[field] ?? null));
+		});
 
 	const latestFor = (filters: Values) =>
 		Object.keys(resource.filterAs).some((field) => filters[field] !== undefined) ? MINUTE : DAY;

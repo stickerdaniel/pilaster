@@ -4,7 +4,7 @@ import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Booking } from '../booking.ts';
-import { generateFixtures } from '../fixtures.ts';
+import { generateFixtures, type TeamBooking } from '../fixtures.ts';
 import { button, visit } from '../testing/app.ts';
 import { startDemo } from '../testing/server.ts';
 import { momentOf } from './format.ts';
@@ -16,7 +16,7 @@ beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'] }));
 afterEach(() => void vi.useRealTimers());
 
 const seeded = set.bookings.slice(0, 8);
-const confirmed = seeded.find(({ status }) => status === 'confirmed') as Booking;
+const confirmed = seeded.find(({ status }) => status === 'confirmed') as TeamBooking;
 const requested = seeded.find(({ status }) => status === 'requested') as Booking;
 const { id: bookingId, roomId, code, start } = confirmed;
 const end = start + HOUR;

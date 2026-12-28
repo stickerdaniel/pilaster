@@ -17,6 +17,7 @@ export const MENU_ITEM =
 	'flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm whitespace-nowrap outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground';
 export const MENU_POPUP =
 	'min-w-32 rounded-md bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden transition-opacity duration-100 data-ending-style:opacity-0 data-starting-style:opacity-0';
+export const MENU_SEPARATOR = '-mx-1 my-1 h-px bg-border';
 export const MENU_POSITIONER = 'z-50 overflow-visible border-0 bg-transparent p-0 outline-hidden';
 
 const MenuEvents = UiSchema.TaggedEnum({ Picked: { value: Schema.String } });
@@ -25,6 +26,7 @@ const MenuItem = Schema.Struct({
 	value: Schema.String,
 	label: Schema.String,
 	danger: Schema.Boolean,
+	apart: Schema.optionalKey(Schema.Boolean),
 	note: Schema.optionalKey(Schema.String),
 	link: Schema.optionalKey(Destination)
 });
@@ -85,7 +87,8 @@ export const DropdownMenu = Html.component({
 							.popup(h.div.class(MENU_POPUP))
 							.attr('data-slot', 'dropdown-menu-content')
 							.children(
-								h.props.items.map(({ value, label, danger, note, link }) =>
+								h.props.items.flatMap(({ value, label, danger, apart, note, link }) => [
+									...(apart ? [menu.separator(h.div.class(MENU_SEPARATOR))] : []),
 									link
 										? menu
 												.linkItem({
@@ -100,8 +103,8 @@ export const DropdownMenu = Html.component({
 														cn(
 															MENU_ITEM,
 															'data-[variant=destructive]:text-destructive-text data-[variant=destructive]:data-highlighted:bg-destructive/10 dark:data-[variant=destructive]:data-highlighted:bg-destructive/20',
-															note !== undefined &&
-																'max-w-64 flex-col items-start gap-0.5 whitespace-normal'
+															'max-w-64 wrap-anywhere whitespace-normal',
+															note !== undefined && 'flex-col items-start gap-0.5'
 														)
 													),
 													value
@@ -117,7 +120,7 @@ export const DropdownMenu = Html.component({
 																	.children(note)
 															]
 												)
-								)
+								])
 							)
 					)
 				)

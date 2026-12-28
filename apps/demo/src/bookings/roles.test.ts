@@ -40,7 +40,6 @@ const before = ({ start }: Booking) =>
 
 const listing = {
 	search: '',
-	status: null,
 	sortBy: 'start',
 	descending: false,
 	after: null,
@@ -122,8 +121,8 @@ test('a porter opens the booking of a room with an intercom and no other, and ge
 				failureOf(porter.BookingPage(listing)),
 				failureOf(porter.BookingPageWithoutWait(listing)),
 				failureOf(porter.BookingLastPage(Struct.omit(listing, ['after']))),
-				failureOf(porter.BookingCount(Struct.pick(listing, ['search', 'status']))),
-				failureOf(porter.BookingTally({ search: '', status: null, by: null })),
+				failureOf(porter.BookingCount(Struct.pick(listing, ['search']))),
+				failureOf(porter.BookingTally({ search: '', by: null })),
 				failureOf(porter.BookingOptions({})),
 				failureOf(porter.BookingActions({})),
 				failureOf(porter.RemoveBooking(place))

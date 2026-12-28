@@ -183,23 +183,23 @@ const Value = Schema.Union([
 	Schema.Array(Schema.String)
 ]);
 
-const FilterMessage = UiSchema.TaggedEnum({ Filtered: { value: Schema.UndefinedOr(Value) } });
+const FilterMessage = UiSchema.TaggedEnum({ Filtered: { values: Schema.Array(Value) } });
 
 export const BookFilter = Html.component({
 	name: 'BookFilter',
-	props: Schema.Struct({ id: Schema.String }),
-	model: Schema.Struct({ value: Schema.UndefinedOr(Value) }),
+	props: Schema.Struct({ id: Schema.String, values: Schema.Array(Value) }),
+	model: Schema.Struct({ values: Schema.Array(Value) }),
 	message: FilterMessage
 }).make({
-	init: () => ({ value: undefined }),
-	update: { Filtered: (_, { value }) => ({ value }) },
-	view: (h, { value }) =>
+	init: ({ props: { values } }) => ({ values }),
+	update: { Filtered: (_, { values }) => ({ values }) },
+	view: (h, { values }) =>
 		h.div.children(
 			fields[h.props.id]?.filter(h, {
-				value: value ?? undefined,
-				onPick: (picked) => FilterMessage.Filtered({ value: picked as typeof value })
+				values,
+				onPick: (picked) => FilterMessage.Filtered({ values: picked as typeof values })
 			}),
-			h.output.children(JSON.stringify(value) ?? 'everything')
+			h.output.children(JSON.stringify(values))
 		)
 });
 

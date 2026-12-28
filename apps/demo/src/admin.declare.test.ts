@@ -250,7 +250,7 @@ test.each<[string, () => unknown, string]>([
 	],
 	[
 		'a metric whose filter and period are one field',
-		() => Admin.Metric('Late', { of: Bookings, filters: { end: 'upcoming' }, period: 'end' }),
+		() => Admin.Metric('Late', { of: Bookings, filters: { end: ['upcoming'] }, period: 'end' }),
 		'Late has end in filters and as its period, and a person chooses the period. Keep one of the two.'
 	],
 	[

@@ -18,7 +18,7 @@ import {
 	type Booking
 } from '../booking.ts';
 import { Demo, DemoHandlers } from '../demo.ts';
-import { generateFixtures } from '../fixtures.ts';
+import { generateFixtures, type TeamBooking } from '../fixtures.ts';
 import { BookingList, BookingRecord, type BookingDetails } from '../queries.ts';
 import { RoomAdded, RoomRecord } from '../room.ts';
 import { BookingIndexGate, Tables } from '../tables.ts';
@@ -33,7 +33,7 @@ const few = { ...set, bookings: set.bookings.slice(0, 8) };
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
 
-const target = few.bookings.find(({ status }) => status === 'confirmed') as Booking;
+const target = few.bookings.find(({ status }) => status === 'confirmed') as TeamBooking;
 const other = few.bookings.find(
 	({ id, status }) => id !== target.id && status === 'confirmed'
 ) as Booking;
@@ -45,7 +45,7 @@ const [to, third] = set.rooms.slice(20).flatMap(({ id, icom }) => (icom ? [] : [
 const roomNamed = (id: string) => set.rooms.find((room) => room.id === id)?.name ?? '';
 const personNamed = (id: string) => set.persons.find((person) => person.id === id)?.name ?? '';
 
-const everything = { search: '', status: null, sortBy: 'start', descending: false } as const;
+const everything = { search: '', sortBy: 'start', descending: false } as const;
 
 type Client = Effect.Success<ReturnType<typeof startDemo>>['client'];
 type Changes = Parameters<Client['ChangeBooking']>[0]['changes'];

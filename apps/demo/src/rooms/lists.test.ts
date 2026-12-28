@@ -118,7 +118,13 @@ test('a list of a room searches, sorts, filters and pages like the list page, wi
 				yield* at.click(button(`Actions for ${first.code}`));
 				return items;
 			});
-			expect(yield* itemsFor(session)).toEqual(yield* itemsFor(page));
+			const inRoom = yield* itemsFor(session);
+			const [room = '', ...others] = (yield* itemsFor(page)).filter((item) =>
+				item.startsWith('Only ')
+			);
+			expect(room).toBe(`Only ${set.rooms.find(({ id }) => id === ROOM)?.name}`);
+			expect(others).toHaveLength(2);
+			expect([...inRoom, room].toSorted()).toEqual((yield* itemsFor(page)).toSorted());
 
 			yield* press(session, within('Bookings', button('Go to last page')));
 			const rest = own.length % 5 || 5;
@@ -230,9 +236,9 @@ test('a list of a room answers as if the rows that it leaves out did not exist',
 				const demo = yield* startDemo(given);
 				const theirs = yield* demo.clientOf(member);
 				const reception = yield* demo.clientOf(RECEPTION);
-				const bookings = { search: '', status: null, roomId: ROOM } as const;
+				const bookings = { search: '', roomId: [ROOM] } as const;
 				const byStart = { ...bookings, sortBy: 'start', descending: false, take: 5 } as const;
-				const repairs = { search: '', filters: { roomId: room } } as const;
+				const repairs = { search: '', filters: { roomId: [room] } } as const;
 				const byDue = { ...repairs, sort: { by: 'due', descending: false }, take: 5 } as const;
 				const first = yield* theirs.BookingPage({ ...byStart, after: null });
 				return {
@@ -288,7 +294,7 @@ test('a person from whom a repair can hide its room gets no list of repairs, als
 			const reads = ['RepairPage', 'RepairCount', 'RepairLastPage'];
 			expect(reads.flatMap((tag) => session.commandIds(tag))).toEqual([]);
 
-			const repairs = { search: '', filters: { roomId: ROOM } } as const;
+			const repairs = { search: '', filters: { roomId: [ROOM] } } as const;
 			const byDue = { ...repairs, sort: { by: 'due', descending: false }, take: 5 } as const;
 			const reception = yield* demo.clientOf(RECEPTION);
 			const calls = [
@@ -453,7 +459,7 @@ test('a list is read again after an action in it, an action on the room, on focu
 			expect(reads()).toBeGreaterThan(0);
 
 			const receipt = yield* demo.client.CancelBooking({ bookingId: second.id, roomId: ROOM });
-			yield* demo.client.BookingCount({ search: '', status: null }, { atLeast: receipt });
+			yield* demo.client.BookingCount({ search: '' }, { atLeast: receipt });
 			yield* refocus(session);
 			expect(rowOf(second.code)).toContain('Canceled');
 			expect(reads()).toBeGreaterThan(0);

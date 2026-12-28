@@ -1,6 +1,7 @@
-import { ClippedText, Select } from '#repo/components/internal';
+import { ClippedText } from '#repo/components/internal';
 import { labelOf, pluralOf, type Field } from '#repo/core/internal';
-import { ANY, SelectInput, TextSkeleton } from './parts.ts';
+import { FilterSelect } from './filter-select.ts';
+import { SelectInput, TextSkeleton } from './parts.ts';
 import type { FieldType } from './type.ts';
 
 const itemsOf = (field: Field) =>
@@ -8,18 +9,19 @@ const itemsOf = (field: Field) =>
 
 export const filterWith =
 	(any: (field: Field) => string): NonNullable<FieldType<string>['filter']> =>
-	(h, { field, value, onPick }) =>
-		Select(h, {
-			key: field.id,
-			props: {
-				label: field.title,
-				items: [{ value: ANY, label: any(field) }, ...itemsOf(field)],
-				value: value ?? ANY,
-				size: 'default',
-				side: 'bottom'
-			},
-			onEmit: { Picked: ({ value }) => onPick(value === ANY ? undefined : value) }
+	(h, filtered) => {
+		const { field } = filtered;
+		return FilterSelect(h, filtered, {
+			any: any(field),
+			items: itemsOf(field),
+			nameOf: (values) =>
+				values
+					.map((value) =>
+						value === null ? `No ${field.title.toLowerCase()}` : labelOf(field, value)
+					)
+					.join(', ')
 		});
+	};
 
 export const choice: FieldType<string> = {
 	size: 'short',

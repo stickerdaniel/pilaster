@@ -8,7 +8,7 @@ import { DemoAdmin } from './admin.ts';
 import type { Booking } from './booking.ts';
 import { Bookings, Cancel, Confirm, Create, Decline, Edit, Remove } from './bookings/Bookings.ts';
 
-const booking: Booking = {
+const booking = {
 	id: 'b1',
 	code: 'BK-1',
 	roomId: 'r1',
@@ -19,7 +19,7 @@ const booking: Booking = {
 	start: 1_000,
 	end: 2_000,
 	revision: 3
-};
+} as const satisfies Booking;
 
 const availableFor = (record: Booking) =>
 	Object.fromEntries(

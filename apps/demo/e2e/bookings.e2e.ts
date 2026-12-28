@@ -68,6 +68,37 @@ for (const viewport of [
 		for (const { title, value } of starts) expect(title).toBeCloseTo(value, 1);
 	});
 
+	test(`a limit from the menu of a row, set and removed by keyboard, survives a reload at ${viewport.width} px`, async ({
+		page,
+		full
+	}) => {
+		await page.setViewportSize(viewport);
+		await open(page, full, { path: '/bookings?status=requested&status=confirmed' });
+		await expect(page.getByRole('combobox', { name: 'Status' })).toHaveText('Requested, Confirmed');
+		await next(page).click();
+		const actions = page.getByRole('button', { name: /^Actions for/ });
+		await expect(page).toHaveURL(/page=2/);
+		await expect(rows(page)).toHaveCount(25);
+		await actions.nth(5).press('Enter');
+		const limit = page.getByRole('menuitem', { name: /^Only (?!Team)/ }).nth(1);
+		const name = (await limit.innerText()).replace('Only ', '');
+		await limit.press('Enter');
+		await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+		await expect(page).toHaveURL(/\?status=requested&status=confirmed&personId=\d+$/);
+
+		await page.reload();
+		await expect(page.getByRole('combobox', { name: 'Status' })).toHaveText('Requested, Confirmed');
+		const chip = page.getByRole('button', { name: `Remove the filter Person: ${name}` });
+		await expect(chip).toBeVisible();
+		const people = await rows(page).locator('td:nth-child(3)').allInnerTexts();
+		expect(new Set(people.map((text) => text.split('\n').at(-1)))).toEqual(new Set([name]));
+		const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+		expect(wide).toBe(0);
+		await chip.press('Enter');
+		await expect(page).toHaveURL(/\?status=requested&status=confirmed$/);
+		await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+	});
+
 	test(`placeholders have the box of the loaded row at ${viewport.width} px`, async ({
 		page,
 		full
@@ -179,8 +210,8 @@ test('clipped text shows in full on hover and keyboard focus, fitting text stays
 	);
 	const demo = await start({ ...three, persons });
 	await open(page, demo);
-	const clipped = rows(page).nth(0).getByText(LONG_NAME);
-	const fitting = rows(page).nth(0).getByText('Amber Studio');
+	const clipped = rows(page).nth(0).getByText(LONG_NAME, { exact: true });
+	const fitting = rows(page).nth(0).getByText('Amber Studio', { exact: true });
 	await expect(clipped).toHaveAttribute('tabindex', '0');
 
 	await clipped.hover();
