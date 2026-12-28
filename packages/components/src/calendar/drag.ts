@@ -1,4 +1,3 @@
-import * as Effect from 'effect/Effect';
 import { daysAfter, wallAt } from './days.ts';
 import {
 	columnsIn,
@@ -147,8 +146,7 @@ const dragOf = (
 export const dragIn = (
 	region: HTMLElement,
 	signal: AbortSignal,
-	offer: (dragged: Dragged) => void,
-	hold: (held: Effect.Effect<void>) => void
+	offer: (dragged: Dragged) => void
 ) => {
 	const on = <Name extends keyof HTMLElementEventMap>(
 		target: Window | HTMLElement,
@@ -162,6 +160,7 @@ export const dragIn = (
 	let going: Going | undefined;
 	let point: Point = { x: 0, y: 0 };
 	let frame = 0;
+	let heldAt = 0;
 	let wasFree = false;
 	let isOver = false;
 	const hover = document.createElement('div');
@@ -185,14 +184,17 @@ export const dragIn = (
 		if (frame === 0) frame = requestAnimationFrame(follow);
 	};
 	const lift = () => {
-		hold(Effect.void);
+		frame = 0;
 		hover.remove();
 		lifted = ghostsOf(region, pressed?.drag?.source);
 		region.setAttribute('data-dragging', '');
 		again();
 	};
+	const hold = () => {
+		if (performance.now() < heldAt) frame = requestAnimationFrame(hold);
+		else lift();
+	};
 	const end = () => {
-		hold(Effect.void);
 		cancelAnimationFrame(frame);
 		frame = 0;
 		isOver = lifted !== undefined;
@@ -216,7 +218,9 @@ export const dragIn = (
 		point = { x: clientX, y: clientY };
 		wasFree = target.closest('[data-free]') !== null;
 		pressed = { event, drag: dragOf(target, point, columns, isTouch) };
-		if (isTouch && pressed.drag) hold(Effect.delay(Effect.sync(lift), HOLD));
+		if (!isTouch || !pressed.drag) return;
+		heldAt = performance.now() + HOLD;
+		hold();
 	});
 	on(window, 'pointermove', (event) => {
 		if (!pressed || !isPressed(event)) return;

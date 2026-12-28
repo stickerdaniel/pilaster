@@ -48,33 +48,22 @@ const dress = dressIn(`@layer components {
 
 export const EditTimes = Mount.makeStream('EditTimes', {}, (grid: HTMLElement) =>
 	Stream.callback<Dragged>((queue) =>
-		Effect.gen(function* () {
-			const holds = yield* Queue.unbounded<Effect.Effect<void>>();
-			const hold = (next: Effect.Effect<void>) => {
-				Queue.offerUnsafe(holds, next);
-			};
-			yield* Stream.fromQueue(holds).pipe(
-				Stream.switchMap(Stream.fromEffect),
-				Stream.runDrain,
-				Effect.forkScoped
-			);
-			yield* Effect.acquireRelease(
-				Effect.sync(() => {
-					const region = grid.closest<HTMLElement>('[role=region]') ?? grid;
-					dress(region.ownerDocument);
-					const listening = new AbortController();
-					const offer = (dragged: Dragged) => Queue.offerUnsafe(queue, dragged);
-					const stops = [
-						dragIn(region, listening.signal, offer, hold),
-						liftIn(region, listening.signal, offer)
-					];
-					return () => {
-						for (const stop of stops) stop();
-						listening.abort();
-					};
-				}),
-				(stop) => Effect.sync(stop)
-			);
-		})
+		Effect.acquireRelease(
+			Effect.sync(() => {
+				const region = grid.closest<HTMLElement>('[role=region]') ?? grid;
+				dress(region.ownerDocument);
+				const listening = new AbortController();
+				const offer = (dragged: Dragged) => Queue.offerUnsafe(queue, dragged);
+				const stops = [
+					dragIn(region, listening.signal, offer),
+					liftIn(region, listening.signal, offer)
+				];
+				return () => {
+					for (const stop of stops) stop();
+					listening.abort();
+				};
+			}),
+			(stop) => Effect.sync(stop)
+		)
 	)
 );
