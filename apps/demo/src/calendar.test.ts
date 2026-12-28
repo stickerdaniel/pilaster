@@ -441,6 +441,28 @@ test('a person moves an entry in its form, and the next week has it at once', ()
 		})
 	));
 
+test('the form of an entry tells two people that the other one edits it', () =>
+	run(
+		Effect.gen(function* () {
+			const { open } = yield* yardWith([{ id: 'Morning', ...morning }]);
+			const edit = Effect.fn(function* (role: 'office' | 'reception') {
+				const session = yield* open(WEEK, role);
+				yield* session.click(ENTRY);
+				yield* session.settled;
+				yield* session.click(button('Edit'));
+				yield* session.answered;
+				return session;
+			});
+			const told = (session: Session) => notes(session).filter((said) => said.includes('editing'));
+			const arlo = yield* edit('office');
+			const bea = yield* edit('reception');
+			expect(told(bea)).toEqual(['Arlo Ashdown is editing']);
+			yield* arlo.wait('30 seconds');
+			yield* arlo.answered;
+			expect(told(arlo)).toEqual(['Bea Birch is editing']);
+		})
+	));
+
 describe('changes that another person makes', () => {
 	test('the page reads again as soon as it is seen again', () =>
 		run(

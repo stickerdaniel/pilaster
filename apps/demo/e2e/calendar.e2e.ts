@@ -195,6 +195,10 @@ test('the switch turns the keys with one letter off on each page, also after a r
 	await deaf();
 	const filter = page.getByRole('button', { name: 'Filter', exact: true });
 	await expect(filter).toHaveText('Filter');
+	await page.evaluate(
+		() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)))
+	);
+	await expect(filter).toHaveAttribute('aria-expanded', 'false');
 
 	await openKeys();
 	await toggle.click();
