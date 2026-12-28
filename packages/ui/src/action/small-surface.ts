@@ -130,7 +130,7 @@ export const SmallSurface = surfaceOf((h, { placed, phone, leaving }) => {
 				onEmit,
 				view: (popover) =>
 					PopoverContent(h, popover, {
-						class: 'relative w-110 overflow-hidden rounded-lg'
+						class: 'relative w-108 overflow-hidden rounded-lg'
 					}).children(contents(popover))
 			});
 });
