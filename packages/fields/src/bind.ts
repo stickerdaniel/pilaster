@@ -452,7 +452,7 @@ export const bindFields = <P extends AnyPanel, T extends FieldTypes>(
 		load: async (resource: AnyResource) => {
 			const all = [shown(resource), ...actionsOf(resource).map(asked(resource))];
 			for (const field of all.flatMap(Object.values<AnyBoundField>))
-				await typeFor(types, field).load?.();
+				for (const each of [field, ...field.columns]) await typeFor(types, each).load?.();
 		},
 		inputs: <R extends ResourceOf<P>, A extends ActionOf<R>>(resource: R, action: A) =>
 			asked(resource)(action) as {
