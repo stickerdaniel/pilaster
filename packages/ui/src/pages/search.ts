@@ -159,7 +159,7 @@ const groupView = (h: H, parts: Parts, { id, title, context = '', rows }: Group)
 				.class('flex min-w-0 items-baseline gap-2 px-2 pt-2.5 pb-1 text-xs font-medium')
 				.children(
 					parts
-						.groupLabel({ element: h.span, group: id })
+						.groupLabel({ element: h.div, group: id })
 						.class('shrink-0 text-foreground/70')
 						.children(title),
 					context !== '' && h.span.class(`truncate font-normal ${MUTED}`).children(context)
