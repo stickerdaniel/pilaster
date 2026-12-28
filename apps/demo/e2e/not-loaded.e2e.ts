@@ -65,7 +65,8 @@ test('a person whose app has opened reads nothing of a mistake that comes later'
 	await page.route('**/assets/*.css', (route) => route.abort());
 	await open(page, few);
 	await expect(heading(page)).toBeVisible();
+	const mistake = page.waitForEvent('pageerror');
 	await page.evaluate(() => void setTimeout(() => Reflect.get(window, 'nothing').at()));
-	await page.waitForEvent('pageerror');
+	await mistake;
 	await expect(sentence(page)).toHaveCount(0);
 });
