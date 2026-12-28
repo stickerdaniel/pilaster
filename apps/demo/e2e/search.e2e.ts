@@ -161,6 +161,20 @@ test('a person reads that the search did not arrive, and closes it', async ({ pa
 	await expect(told).toHaveCount(0);
 });
 
+test('the search opens after the list of keys did not arrive', async ({ page, start }) => {
+	await page.route('**/assets/keys-*.js', (route) => route.abort());
+	await openList(page, await start(few), '/rooms');
+	await page.keyboard.press('?');
+	const told = page.getByText('The list of keys did not arrive.');
+	await expect(told).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(told).toHaveCount(0);
+	await page.keyboard.press('?');
+	await expect(told).toBeVisible();
+	await openSearch(page);
+	await expect(told).toHaveCount(0);
+});
+
 test('nothing moves when the answer comes: the box keeps its size and the mark its row', async ({
 	page,
 	start

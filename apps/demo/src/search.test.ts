@@ -275,6 +275,18 @@ describe('a server that has trouble', () => {
 			})
 		));
 
+	test('nobody reads that nothing matches while a list left no answer', () =>
+		run(
+			Effect.gen(function* () {
+				const { session } = yield* openWith(() =>
+					Effect.succeed({ groups: [], unanswered: ['Repairs'] })
+				);
+				yield* search(session, 'brmble');
+				expect(options(session)).toEqual(['Repairs did not answer. Try again']);
+				yield* session.expect(Locator.text('No match for "brmble"')).toBeAbsent();
+			})
+		));
+
 	test('a server without an answer is asked again until it has one', () =>
 		run(
 			Effect.gen(function* () {

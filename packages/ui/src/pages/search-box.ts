@@ -17,6 +17,7 @@ const BoxMessage = UiSchema.TaggedEnum({
 	PressedKey: { key: Schema.String },
 	Asked: { resource: Schema.String, action: Schema.String },
 	Closed: {},
+	Dropped: {},
 	Settled: {}
 });
 
@@ -65,7 +66,9 @@ export const searchBoxOf = (
 		init: () => ({ shows: null, open: false, byButton: false, text: '' }),
 		update: {
 			Opened: ($, { byButton }) =>
-				$.model.open ? $.model : $.set({ shows: 'search', open: true, byButton, text: '' }),
+				$.model.open && $.model.shows === 'search'
+					? $.model
+					: $.set({ shows: 'search', open: true, byButton, text: '' }),
 			PressedKeys: ($) =>
 				$.model.open ? $.model : $.set({ shows: 'keys', open: true, byButton: false, text: '' }),
 			PressedSlash: ($) =>
@@ -81,6 +84,7 @@ export const searchBoxOf = (
 					? $.set({ ...$.model, shows: null, open: false })
 					: $.evolve({ text: (text) => after(text, key) }),
 			Asked: ($, asked) => $.emit(BoxEvents.Asked(asked)),
+			Dropped: ($) => $.set({ ...$.model, shows: null, open: false }),
 			Closed: ($) => $.evolve({ open: () => false }),
 			Settled: ($) => ($.model.open ? $.model : $.evolve({ shows: () => null }))
 		},
@@ -104,6 +108,9 @@ export const searchBoxOf = (
 					whileModal: true,
 					message: BoxMessage.Opened({ byButton: false })
 				})),
+				...(open
+					? [{ key: 'Escape', whileTyping: true, message: BoxMessage.Dropped() } as const]
+					: []),
 				{ key: '/', message: BoxMessage.PressedSlash() },
 				{ key: '?', message: BoxMessage.PressedKeys() }
 			])
@@ -137,9 +144,17 @@ export const searchBoxOf = (
 							...close,
 							Asked: (asked) => BoxMessage.Asked(asked)
 						},
-						fallback: ({ _tag }) => searchFallback(h, text, _tag === 'Failure')
+						fallback: ({ _tag }) =>
+							searchFallback(h, text, _tag === 'Failure' ? 'The search' : null)
 					}),
-				shows === 'keys' && Keys(h, { key: 'keys', props: { open }, onEmit: close })
+				shows === 'keys' &&
+					Keys(h, {
+						key: 'keys',
+						props: { open },
+						onEmit: close,
+						fallback: ({ _tag }) =>
+							_tag === 'Failure' ? searchFallback(h, text, 'The list of keys') : h.el('template')
+					})
 			);
 		}
 	});

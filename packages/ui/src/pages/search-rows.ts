@@ -349,7 +349,7 @@ export const searchRowsOf = (
 		const isNothing =
 			stands === 'answered' &&
 			known.length + searching.groups.length === 0 &&
-			!unanswered.some(({ isAsking }) => isAsking);
+			unanswered.length === 0;
 		const isShort = typed !== '' && stands === 'idle' && groups.length === 0;
 		return {
 			groups,
