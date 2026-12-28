@@ -130,11 +130,8 @@ test('without the code of the line the form tries again after 30 seconds, and se
 	await expect.poll(() => readsNames(demo)).toEqual([]);
 });
 
-for (const [width, rows] of [
-	[1440, 1],
-	[390, 2]
-] as const)
-	test(`at ${width} px nothing on a record moves when a name comes, and five people take ${rows} rows`, async ({
+for (const width of [390, 768, 1440])
+	test(`at ${width} px nothing on a record moves when one name or five come, and the words stay whole`, async ({
 		page,
 		start
 	}) => {
@@ -156,13 +153,16 @@ for (const [width, rows] of [
 		const told = line(page, `${editors[0]?.name} is editing`);
 		await expect(told).toBeVisible();
 		expect(await tops(parts)).toEqual(before);
-		const [one] = await tops(told);
 		await edit(demo, editors);
 		await page.reload();
-		const five = line(page, /, .+, .+ and 2 others are editing$/);
-		await expect(five).toBeVisible();
-		const [many] = await tops(five);
-		expect(many?.[1]).toBe((one?.[1] ?? 0) * rows);
+		const three = editors
+			.map(({ name }) => name)
+			.sort()
+			.slice(0, 3);
+		const five = line(page, 'others are editing');
+		await expect(five).toHaveText(`${three.join(', ')} and 2 others are editing`);
+		await expect.poll(() => tops(parts)).toEqual(before);
+		await expect(five.getByText(/^ and 2 others are editing$/)).toBeInViewport({ ratio: 1 });
 	});
 
 for (const [width, shape] of [
@@ -204,7 +204,7 @@ for (const [width, shape] of [
 		const told = line(dialog, `${LONG} is editing`);
 		await expect(told).toBeVisible();
 		expect(await tops(parts)).toEqual(before);
-		const name = told.getByText(LONG, { exact: true });
+		const name = told.getByTitle(LONG);
 		const words = told.getByText(/^ is editing$/);
 		const widths = await name.evaluate(({ scrollWidth, clientWidth }) => [
 			scrollWidth,
