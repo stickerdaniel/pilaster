@@ -19,19 +19,19 @@ export interface Contains {
 
 type IsAnyText<Text extends string> =
 	Record<never, never> extends Readonly<Record<Text, 1>> ? true : false;
-type OfText = Contains | Span<string> | null;
+type TextFilter = Contains | Span<string> | null;
 
 type Narrowed<Value, Day = never> = Value extends number
 	? When | Span<number> | Day
 	: Value extends string
 		? IsAnyText<Value> extends true
-			? OfText
+			? TextFilter
 			: Value
 		: Value;
 
 export type NarrowedField<Field, Value, Day = never> = [TextsOf<Field>] extends [never]
 	? Narrowed<Exclude<Value, undefined>, Day>
-	: OfText;
+	: TextFilter;
 
 type ValueOf<S extends Schema.Constraint> = [TargetOf<S>] extends [never]
 	? NarrowedField<S, S['Type']>
@@ -47,28 +47,22 @@ const DAY = 86_400_000;
 
 const midnight = (day: string) => Date.parse(`${day}T00:00:00Z`);
 
-const isDay = (text: string) =>
-	/^\d{4}-\d\d-\d\d$/.test(text) &&
-	!Number.isNaN(midnight(text)) &&
-	new Date(midnight(text)).toISOString().startsWith(text);
+const isDay = (text: string) => {
+	const at = midnight(text);
+	return !Number.isNaN(at) && new Date(at).toISOString().slice(0, 10) === text;
+};
 
 const spanOf = <Bound extends number | string>(bound: Schema.Codec<Bound>) =>
 	Schema.Struct({ from: Schema.optionalKey(bound), to: Schema.optionalKey(bound) }).check(
-		Schema.makeFilter(
-			({ from, to }) =>
-				(from === undefined ? to !== undefined : to === undefined || from <= to) ||
-				'A span has a start, an end or both, and it starts before it ends'
+		Schema.makeFilter(({ from, to }) =>
+			from === undefined ? to !== undefined : to === undefined || from <= to
 		)
 	);
 
 const Numbers = spanOf(Schema.Finite);
-const Days = spanOf(
-	Schema.String.check(Schema.makeFilter((text) => isDay(text) || 'A day is written as 2026-12-24'))
-);
+const Days = spanOf(Schema.String.check(Schema.makeFilter(isDay)));
 const Text = Schema.Struct({
-	contains: Schema.String.check(
-		Schema.makeFilter((text) => text.trim() !== '' || 'A text to look for is not empty')
-	)
+	contains: Schema.String.check(Schema.isPattern(/\S/))
 });
 
 const written = <Value, Encoded>(
@@ -102,9 +96,10 @@ const spanWritten = <Bound extends number | string>(
 
 const daysWritten = spanWritten(Days, (text) => text);
 
+const sent = { number: Numbers, day: Days, time: Schema.Union([When, Numbers]), text: Text };
 const FORMATS = {
-	sent: { number: Numbers, day: Days, time: Schema.Union([When, Numbers]), text: Text },
-	asked: { number: Numbers, day: Days, time: Schema.Union([When, Days]), text: Text },
+	sent,
+	asked: { ...sent, time: Schema.Union([When, Days]) },
 	written: {
 		number: spanWritten(Numbers, (text) => (text.trim() === '' ? NaN : Number(text))),
 		day: daysWritten,
@@ -117,7 +112,7 @@ const FORMATS = {
 	}
 } as const;
 export type Format = keyof typeof FORMATS;
-type Narrowing = keyof (typeof FORMATS)['sent'];
+type Narrowing = keyof typeof sent;
 
 const plainIn = (ast: SchemaAST.AST): 'number' | 'text' | undefined => {
 	const only = present(ast);
@@ -158,7 +153,7 @@ export const filterOf = <S extends Schema.Constraint>(field: S) =>
 	Schema.optional(Schema.Array(valueOf(field, 'sent'))) as unknown as FilterOf<S>;
 
 const startOf = (day: string, later = 0) =>
-	Date.parse(new Date(midnight(day) + later).toISOString().replace('.000Z', ''));
+	Date.parse(new Date(midnight(day) + later).toISOString().slice(0, 19));
 
 export const isSpan = (value: unknown): value is Span<never> =>
 	typeof value === 'object' && value !== null && !('contains' in value);

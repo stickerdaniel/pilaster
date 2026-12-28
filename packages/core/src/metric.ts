@@ -56,7 +56,7 @@ export const Metric = <const Name extends string, R extends AnyResource>(
 		);
 	if (period !== undefined && (narrowingIn(options.of, period) ?? 'time') !== 'time')
 		refuse(
-			`${metricName} has the period ${period}, and this field is a number and no time. Annotate it with admin: { kind: 'dateTime' }, or give ${metricName} another period.`
+			`${metricName} has the period ${period}, which is a number and no time. Annotate it with admin: { kind: 'dateTime' }.`
 		);
 	const unfit = Object.entries(filters).find(([field, values = []]) => {
 		const value = Schema.toType(filterValueOf(options.of, field, 'asked'));
@@ -64,7 +64,7 @@ export const Metric = <const Name extends string, R extends AnyResource>(
 	});
 	if (unfit)
 		refuse(
-			`${metricName} has filters: { ${unfit[0]}: ${JSON.stringify(unfit[1])} }, and the filter ${unfit[0]} of ${options.of.resourceName} takes other values.`
+			`${metricName} has filters: { ${unfit[0]}: ${JSON.stringify(unfit[1])} }, and this filter of ${options.of.resourceName} takes other values.`
 		);
 	return declare({
 		kind: 'Metric' as const,

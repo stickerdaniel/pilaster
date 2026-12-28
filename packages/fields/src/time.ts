@@ -37,14 +37,11 @@ export const fullDay = withoutZone(startOf, { weekday: 'short', ...DAY, year: 'n
 const monthOf = withoutZone(startOf, { month: 'short' });
 
 export const daySpan = (from: string, to = from) => {
-	const [first, last] = [from, to].map((day) => [
-		String(Number(day.slice(8))),
-		monthOf(day),
-		day.slice(0, 4)
-	]) as [string[], string[]];
+	const partsOf = (day: string) => [Number(day.slice(8)), monthOf(day), day.slice(0, 4)];
+	const [first, last] = [partsOf(from), partsOf(to)];
 	const differs = first.findLastIndex((part, index) => part !== last[index]);
 	const start = first.slice(0, differs + 1).join(' ');
-	return [start, last.join(' ')].filter(Boolean).join(' to ');
+	return (start && `${start} to `) + last.join(' ');
 };
 
 export const timeOfDay = withoutZone(onAnyDay, CLOCK);

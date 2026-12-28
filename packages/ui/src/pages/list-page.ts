@@ -20,6 +20,7 @@ import {
 	askedIn,
 	filterableIn,
 	idsIn,
+	isSpan,
 	listingOf,
 	PAGE_SIZES,
 	PageSize,
@@ -117,11 +118,7 @@ const WIDE = 'max-w-full min-w-48';
 const ONLY = 'only ';
 
 const chosenIn = (resource: AnyResource, address: Address<AnyResource>) =>
-	Object.entries(askedIn(resource, address)).flatMap(([field, values]) =>
-		values ? [[field, values] as const] : []
-	);
-
-const isShaped = (value: unknown) => typeof value === 'object' && value !== null;
+	Object.entries(askedIn(resource, address));
 
 const isAsked = ({ field, values }: typeof Limit.Type, address: object) =>
 	JSON.stringify(valuesOf(address)[field] ?? []) === JSON.stringify(values);
@@ -551,7 +548,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			const drawn = seen.filters.filter(isOpen).flatMap((field) => {
 				const filter = kit.filter(field);
 				const values = chosen.get(field) ?? [];
-				return filter && !values.some(isShaped) ? [{ field, filter, values }] : [];
+				return filter && !values.some(isSpan) ? [{ field, filter, values }] : [];
 			});
 			const limits = [
 				...references,

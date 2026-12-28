@@ -130,11 +130,11 @@ const once = (values: readonly unknown[]) => [
 	...new Map(values.map((value) => [JSON.stringify(value), value])).values()
 ];
 
-export const askedIn = (resource: AnyResource, address: object): Values => {
+export const askedIn = (resource: AnyResource, address: object) => {
 	const filterable = filterableIn(resource);
 	return Object.fromEntries(
 		Object.entries(address).flatMap(([key, values]) =>
-			filterable.includes(key) && Array.isArray(values) ? [[key, once(values)]] : []
+			filterable.includes(key) && Array.isArray(values) ? [[key, once(values)] as const] : []
 		)
 	);
 };

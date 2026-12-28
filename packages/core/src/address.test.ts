@@ -182,15 +182,15 @@ test('a metric with a value that its filter lacks, or with a number as its perio
 	const metric = (options: object) => () =>
 		Admin.Metric('Late', { of: Offers, ...options } as { of: typeof Offers });
 	expect(metric({ filters: { price: [{ from: 9, to: 1 }] } })).toThrow(
-		'Late has filters: { price: [{"from":9,"to":1}] }, and the filter price of Items takes other values.'
+		'Late has filters: { price: [{"from":9,"to":1}] }, and this filter of Items takes other values.'
 	);
 	expect(metric({ filters: { createdAt: [{ from: 5 }] } })).toThrow(
-		'the filter createdAt of Items'
+		'Late has filters: { createdAt: '
 	);
-	expect(metric({ filters: { due: ['last 7 days'] } })).toThrow('the filter due of Items');
-	expect(metric({ filters: { copies: [null] } })).toThrow('the filter copies of Items');
+	expect(metric({ filters: { due: ['last 7 days'] } })).toThrow('Late has filters: { due: ');
+	expect(metric({ filters: { copies: [null] } })).toThrow('Late has filters: { copies: ');
 	expect(metric({ period: 'price' })).toThrow(
-		"Late has the period price, and this field is a number and no time. Annotate it with admin: { kind: 'dateTime' }"
+		"Late has the period price, which is a number and no time. Annotate it with admin: { kind: 'dateTime' }"
 	);
 	expect(metric({ period: 'createdAt' })).not.toThrow();
 });
