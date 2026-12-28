@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { open, set, test } from './demo.ts';
+import * as Effect from 'effect/Effect';
+import { open, returnToTab, set, test } from './demo.ts';
 
 const HOUR = 3_600_000;
 const [booking] = set.bookings as [(typeof set.bookings)[number]];
@@ -82,6 +83,44 @@ test('a range with Shift follows the rows, and the rows of one room stay ticked 
 	await boxes.nth(3).click({ modifiers: ['Shift'] });
 	await expect(page.getByText('3 rooms selected')).toBeVisible();
 	expect(await ticks()).toEqual([true, true, true, true]);
+});
+
+test('an open menu closes when its row names another room, and the focus stays at its button', async ({
+	page,
+	start
+}) => {
+	const demo = await start(twice);
+	const closed: unknown[] = [];
+	page.on('request', (request) => {
+		if (/"tag":"CloseRoom/.test(request.postData() ?? '')) closed.push(request.postData());
+	});
+	await open(page, demo, { path: '/requests' });
+	const close = page.getByRole('menuitem', { name: 'Close room', exact: true });
+	await expect(menuOf(page, 'Room 1')).toBeEnabled();
+	await menuOf(page, 'Room 1').focus();
+	await page.keyboard.press('Enter');
+	await expect(close).not.toHaveAttribute('aria-disabled', 'true');
+	await page.keyboard.press('ArrowDown');
+	await expect(page.locator('[role=menuitem]:focus')).toHaveCount(1);
+	await Effect.runPromise(
+		demo.client.ChangeBooking({
+			bookingId: 'r001',
+			roomId: 'room-1',
+			revision: 1,
+			changes: { roomId: 'room-3' }
+		})
+	);
+	await returnToTab(page);
+	const button = menuOf(page, 'Room 3');
+	await expect(button).toHaveAttribute('aria-expanded', 'false');
+	await expect(page.getByRole('menuitem')).toHaveCount(0);
+	await expect(button).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(close).not.toHaveAttribute('aria-disabled', 'true');
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	expect(closed).toEqual([]);
+	await close.click();
+	await expect(page.getByRole('dialog', { name: 'Close Room 3' })).toBeVisible();
 });
 
 for (const viewport of [

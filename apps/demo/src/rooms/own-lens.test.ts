@@ -318,6 +318,25 @@ test('an action without a question waits for the record that a row names now', (
 		})
 	));
 
+test('an open menu closes when its row names another record, and its action runs on neither', () =>
+	run(
+		Effect.gen(function* () {
+			let boxId = 'oak';
+			const { session, marked } = yield* openMoves(() => [moveOf('m-1', boxId)]);
+			yield* session.click(button('Actions for Box oak'));
+			yield* session.answered;
+			yield* session.expect(button('Actions for Box oak')).toHaveAttribute('aria-expanded', 'true');
+			boxId = 'elm';
+			yield* session.setVisible(false);
+			yield* session.setVisible(true);
+			yield* session.answered;
+			yield* session
+				.expect(button('Actions for Box elm'))
+				.toHaveAttribute('aria-expanded', 'false');
+			expect(marked).toEqual([]);
+		})
+	));
+
 test('ticked rows offer each action on many records, also the way back from the archive', () =>
 	run(
 		Effect.gen(function* () {

@@ -73,7 +73,7 @@ export const recordMenuOf = (kit: Kit) => {
 			}
 		},
 		view: (h) => {
-			const { label, person, saved, others } = h.props;
+			const { id, label, person, saved, others } = h.props;
 			const result = h.queries.found;
 			const answer = Option.getOrUndefined(AsyncResult.value(result));
 			const found = answer && applySaved(whole, answer, changesAfter(saved, result));
@@ -116,6 +116,7 @@ export const recordMenuOf = (kit: Kit) => {
 				key: 'menu',
 				props: {
 					label,
+					subject: id,
 					variant: 'ghost',
 					size: 'icon-sm',
 					items: [

@@ -45,6 +45,7 @@ export const DropdownMenu = Html.component({
 	name: 'DropdownMenu',
 	props: Schema.Struct({
 		label: Schema.String,
+		subject: Schema.optionalKey(Schema.String),
 		text: Schema.optional(Schema.String),
 		variant: Schema.Literals(['ghost', 'outline']),
 		size: Schema.Literals(['default', 'sm', 'icon', 'icon-sm']),
@@ -57,6 +58,8 @@ export const DropdownMenu = Html.component({
 	restore: false
 }).make({
 	init: () => ({ open: false }),
+	onPropsChange: ({ subject }, previous) =>
+		subject === previous.subject ? undefined : MenuMessage.RequestedClose(),
 	update: {
 		RequestedOpen: ($) => $.evolve({ open: true }).emit(MenuEvents.Opened()),
 		RequestedClose: ($) => $.evolve({ open: false }),

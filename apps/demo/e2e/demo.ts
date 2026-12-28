@@ -112,6 +112,14 @@ export const open = async (
 	return { answer: () => gate.resolve(), settled };
 };
 
+export const returnToTab = (page: Page) =>
+	page.evaluate(() => {
+		for (const state of ['hidden', 'visible']) {
+			Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+			document.dispatchEvent(new Event('visibilitychange'));
+		}
+	});
+
 export const firstFocus = (page: Page) =>
 	expect(page.locator('[role=dialog] :focus')).toHaveCount(1);
 
