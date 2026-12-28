@@ -6,7 +6,14 @@ import * as Scope from 'effect/Scope';
 import { SqlClient } from 'effect/sql/SqlClient';
 import { CurrentTransformer } from 'effect/sql/Statement';
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import { countedBy, Languages, refersTo, When, type RecordSchema } from '#repo/core/internal';
+import {
+	countedBy,
+	Languages,
+	Parts,
+	refersTo,
+	When,
+	type RecordSchema
+} from '#repo/core/internal';
 import { layerPostgres } from './postgres.ts';
 import { RecordStore, type TableShape } from './store.ts';
 import { startPostgres } from './testing/postgres.ts';
@@ -113,6 +120,27 @@ test.each([
 	const changed = await open(languages);
 	const asked = await run(Effect.exit(changed.all(everything)));
 	expect(String(asked)).toContain(`It lacks [${missing}]`);
+});
+
+test('a field that comes to stored parts needs a first value, and the table says so', async () => {
+	const { client } = await run(postgres.emptyDatabase);
+	const Size = Schema.Struct({ id: Schema.String, name: Schema.String });
+	const open = (more: Schema.Struct.Fields) => {
+		const part = Schema.Struct({ ...Size.fields, ...more }) as unknown as typeof Size;
+		const schema = Schema.Struct({ id: Schema.String, sizes: Parts(part, { title: 'name' }) });
+		return openTable(layerPostgres(Layer.fresh(client)), { schema, sorts: ['id'] });
+	};
+	const sizes = [{ id: 'm', name: 'M' }];
+	const old = await open({});
+	await run(old.write([{ ...write(3, 1), row: { id: 'a', sizes } }]));
+	const filled = await open({ weight: Schema.NullOr(Schema.Int) });
+	expect(await run(filled.all(everything))).toEqual([
+		{ id: 'a', sizes: [{ id: 'm', name: 'M', weight: null }] }
+	]);
+	const lacking = await open({ weight: Schema.Int });
+	expect(String(await run(Effect.exit(lacking.all(everything))))).toContain(
+		'holds parts in sizes from before the field weight. Give weight a first value with Schema.withDecodingDefaultKey, or make it Schema.NullOr'
+	);
 });
 
 test('a new sort on the same fields keeps the rows', async () => {

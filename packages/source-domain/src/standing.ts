@@ -5,7 +5,13 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import * as Schema from 'effect/Schema';
-import { idsIn, outlineOf, refuse, type RecordSchema, type Right } from '#repo/core/internal';
+import {
+	referredIn,
+	refuse,
+	relationsOf,
+	type RecordSchema,
+	type Right
+} from '#repo/core/internal';
 import { chosenFrom } from './origin.ts';
 import { isShownTo, type Holds } from './references.ts';
 import type { AnyRecord } from './sight.ts';
@@ -56,13 +62,17 @@ export const standingFor =
 			const held = (yield* (yield* hostOf(own)).get(id)) as Held | null;
 			if (!held) return { revision: null, lost: [] };
 			const { record } = held;
-			const named = Object.entries(schema.fields).flatMap(([field, each]) => {
-				const { relation } = outlineOf(field, each);
-				if (!relation) return [];
-				const target = chosenFrom(relation, `The field ${field} of ${own.aggregateName}`);
-				const value = record[field];
-				const ids = typeof value === 'string' ? [value] : idsIn(value);
-				return ids.filter((each) => each !== '').map((id) => ({ field, id, target }));
+			const named = relationsOf(schema).flatMap((relation) => {
+				const { field, input } = relation;
+				const target = chosenFrom(
+					relation.relation(),
+					`The field ${field} of ${own.aggregateName}`
+				);
+				return referredIn(relation, record[input]).map(({ path, id }) => ({
+					field: path,
+					id,
+					target
+				}));
 			});
 			const found = yield* Effect.forEach(
 				named,

@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 import * as Equal from 'effect/Equal';
-import { pathsOf, spread, unfitIn, type RecordChecks } from '#repo/core/internal';
+import { ownerOf, spread, unfitIn, type RecordChecks } from '#repo/core/internal';
 import { RecordUnfit } from './refusals.ts';
 import { withheldFrom, type AnyRecord, type AnySighted } from './sight.ts';
 
@@ -17,6 +17,8 @@ export const fitOf =
 	) =>
 	(person: unknown, record: AnyRecord, stored: AnyRecord | null = null, sent: object = {}) => {
 		const { fields } = sighted.schema;
+		const found = unfitIn({ fields, filters: checks.filters }, record, stored);
+		if (found.length === 0) return Effect.void;
 		const [own, all] = [sent, record].map((values) => ({
 			...values,
 			...spread(fields, values)
@@ -24,15 +26,12 @@ export const fitOf =
 		const isOwn = (field: string) => field in own && Equal.equals(own[field], all[field]);
 		const mayKnow = mayRead(person, stored, record) ? () => true : isOwn;
 		const withheld = [record, ...(stored ? [stored] : [])].flatMap((each) =>
-			withheldFrom(sighted, person, each).flatMap((field) => [
-				field,
-				...pathsOf(field, fields[field])
-			])
+			withheldFrom(sighted, person, each)
 		);
-		const isSeen = (field: string) => mayKnow(field) && !withheld.includes(field);
-		const problems = unfitIn(checks, record, stored).map(({ at, text, reads }) => ({
+		const isSeen = (field: string) => mayKnow(field) && !withheld.includes(ownerOf(fields, field));
+		const problems = found.map(({ at, text, reads }) => ({
 			fields: at.filter(isSeen),
 			text: [...reads, ...at].every(isSeen) ? text : null
 		}));
-		return problems.length === 0 ? Effect.void : new RecordUnfit({ problems });
+		return new RecordUnfit({ problems });
 	};

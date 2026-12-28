@@ -4,7 +4,6 @@ import * as Effect from 'effect/Effect';
 import {
 	actionsOf,
 	checksOf,
-	holdsReferences,
 	inputOutlinesOf,
 	itemsOf,
 	mayRead,
@@ -13,11 +12,13 @@ import {
 	refuse,
 	refuseUnknown,
 	relationOf,
+	relationsOf,
 	type AnyResource,
 	type ListedIn,
 	type RecordChecks,
 	type RecordSchema,
-	type ReferenceOf
+	type ReferenceOf,
+	type Relation
 } from '#repo/core/internal';
 import type { PartOf } from './flat.ts';
 import { fitOf } from './fit.ts';
@@ -195,10 +196,8 @@ export const mayOpenWith =
 		return resource !== undefined && mayRead(resource, 'record', holds(person as never));
 	};
 
-export interface Reference {
-	readonly field: string;
+export interface Reference extends Omit<Relation, 'relation'> {
 	readonly target: Listed;
-	readonly isList: boolean;
 }
 
 export const listedOf = (relation: RecordSchema, field: string) =>
@@ -228,20 +227,20 @@ const known = new WeakMap<Listed, readonly Reference[]>();
 
 export const referencesOf = (resource: Listed): readonly Reference[] => {
 	const { origin, resourceName, shape } = resource;
-	const references =
-		known.get(resource) ??
-		Object.entries(origin.sighted.schema.fields).flatMap(([field, schema]) => {
-			const { relation } = outlineOf(field, schema);
-			if (shape.sorts.includes(field) && itemsOf(schema.ast).length > 0)
-				refuse(`${resourceName} cannot sort by ${field}, because it holds a list`);
-			if (!relation) return [];
-			const target = listedOf(relation, `The field ${field} of ${resourceName}`);
-			if (shape.sorts.includes(field))
-				refuse(
-					`${resourceName} cannot sort by ${field}, because the table holds the id of the reference and not its name`
-				);
-			return [{ field, target, isList: holdsReferences(schema) }];
-		});
+	const found = known.get(resource);
+	if (found) return found;
+	const { schema } = origin.sighted;
+	const listed = shape.sorts.find((field) => itemsOf((schema.fields[field] ?? schema).ast).length);
+	if (listed) refuse(`${resourceName} cannot sort by ${listed}, because it holds a list`);
+	const references = relationsOf(schema).map(({ relation, ...reference }) => {
+		const { field } = reference;
+		const target = listedOf(relation(), `The field ${field} of ${resourceName}`);
+		if (shape.sorts.includes(field))
+			refuse(
+				`${resourceName} cannot sort by ${field}, because the table holds the id of the reference and not its name`
+			);
+		return { ...reference, target };
+	});
 	known.set(resource, references);
 	return references;
 };
@@ -251,7 +250,7 @@ export const tagsIn = ({ fields }: RecordSchema): readonly string[] =>
 		outlineOf(field, schema).kind === 'tags' ? [field] : []
 	);
 
-export const offersOf = (resource: Listed): ReadonlyArray<Omit<Reference, 'isList'>> => {
+export const offersOf = (resource: Listed): ReadonlyArray<Pick<Reference, 'field' | 'target'>> => {
 	const { resourceName, origin } = resource;
 	const references = referencesOf(resource);
 	const named = new Map(references.map(({ field, target }) => [field, target]));

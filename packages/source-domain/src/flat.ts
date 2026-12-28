@@ -15,7 +15,9 @@ import {
 	languagesMistake,
 	limitOf,
 	MOST_REFERENCES,
+	type PartHeldIn,
 	type PartIn,
+	partsIn,
 	partsOf,
 	refuse,
 	storedIn,
@@ -82,7 +84,9 @@ type IsKeepable<Kind> = [Kind] extends [never]
 		: false;
 
 type Nested<S extends RecordSchema> = {
-	[F in keyof S['Type']]-?: [TextsOf<S['fields'][F & keyof S['fields']]>] extends [never]
+	[F in keyof S['Type']]-?: [
+		TextsOf<S['fields'][F & keyof S['fields']]> | PartHeldIn<S['fields'][F & keyof S['fields']]>
+	] extends [never]
 		? IsKeepable<KindOf<S['Type'][F]>> extends true
 			? never
 			: F & string
@@ -171,10 +175,23 @@ const isText = (schema: Schema.Constraint) => {
 
 const checkFlat = ({ fields }: RecordSchema) => {
 	if (!fields['id'] || !isText(fields['id'])) refuse(ID_MISTAKE);
-	for (const [field, schema] of Object.entries(fields)) {
+	for (const field of Object.keys(fields))
 		if (Object.hasOwn(KEPT, field) || Object.hasOwn(STAMPS, field)) refuse(keptMistake(field));
+	checkKeepable(Object.entries(fields));
+};
+
+const checkKeepable = (fields: ReadonlyArray<readonly [string, Schema.Constraint]>): void => {
+	for (const [field, schema] of fields) {
 		if (field in Object.prototype || RESERVED.some((name) => name === field))
 			refuse(reservedMistake(field));
+		const parts = partsIn(schema);
+		if (parts) {
+			const inner = Object.entries(parts.part.fields);
+			const reserved = inner.find(([name]) => name in Object.prototype)?.[0];
+			if (reserved) refuse(reservedMistake(reserved));
+			checkKeepable(inner.map(([name, each]) => [`${field}.${name}`, each]));
+			continue;
+		}
 		const texts = textsOf(schema).map(({ schema }) => schema);
 		if (!(texts.length > 0 ? texts : [schema]).every(isKeepable)) refuse(nestedMistake(field));
 		const accepts = Schema.is(Schema.toType(schema));

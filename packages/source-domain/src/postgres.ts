@@ -7,7 +7,16 @@ import * as Layer from 'effect/Layer';
 import * as Schema from 'effect/Schema';
 import { SqlClient } from 'effect/sql/SqlClient';
 import type { Fragment, Statement } from 'effect/sql/Statement';
-import { isList, pathsOf, referencesIn, refuse, type RecordSchema } from '#repo/core/internal';
+import {
+	fieldsOfPart,
+	hasDefault,
+	isList,
+	partsIn,
+	pathsOf,
+	referencesIn,
+	refuse,
+	type RecordSchema
+} from '#repo/core/internal';
 import { kindOf } from './flat.ts';
 import {
 	cellOf,
@@ -53,6 +62,16 @@ class TableUnfit extends Schema.TaggedError<TableUnfit>()('TableUnfit', {
 	}
 }
 
+class PartUnfit extends Schema.TaggedError<PartUnfit>()('PartUnfit', {
+	table: Schema.String,
+	list: Schema.String,
+	field: Schema.String
+}) {
+	override get message() {
+		return `The table ${this.table} in Postgres holds parts in ${this.list} from before the field ${this.field}. Give ${this.field} a first value with Schema.withDecodingDefaultKey, or make it Schema.NullOr. Nothing was read or written.`;
+	}
+}
+
 const LONGEST_NAME = 63;
 
 const quoted = (name: string) => {
@@ -77,7 +96,29 @@ const sortNameOf = ({ fields }: RecordSchema, by: string) => {
 };
 
 const searchPartsOf = ({ fields }: RecordSchema, field: string) =>
-	pathsOf(field, fields[field]).map((path) => ({ path, name: `search.${path}` }));
+	partsIn(fields[field])
+		? []
+		: pathsOf(field, fields[field]).map((path) => ({ path, name: `search.${path}` }));
+
+const rowOf = ({ fields }: RecordSchema) =>
+	Schema.Struct(
+		Object.fromEntries(
+			Object.entries(fields).map(([field, schema]) => [
+				field,
+				partsIn(schema) ? schema : Schema.toType(schema)
+			])
+		)
+	) as unknown as Schema.Codec<AnyRow>;
+
+const neededInParts = ({ fields }: RecordSchema) =>
+	Object.entries(fields).flatMap(([list, schema]) => {
+		const parts = partsIn(schema);
+		return Object.entries(parts ? fieldsOfPart(parts) : {}).flatMap(([field, each]) =>
+			hasDefault(each) ? [] : [{ list, field }]
+		);
+	});
+
+const SAMPLED = 100;
 
 const columnsOf = (record: RecordSchema): readonly Column[] => {
 	const { fields } = record;
@@ -124,9 +165,7 @@ const openTable = Effect.fnUntraced(function* (
 	const [id, row, seen] = ['id', 'row', 'seen'].map(named) as [Fragment, Fragment, Fragment];
 	const columns = columnsOf(schema);
 	const holdsList = (field: string) => isList(schema.fields[field] ?? Schema.Never);
-	const codec = Schema.fromJsonString(
-		Schema.toCodecJson(Schema.toType(schema as unknown as Schema.Codec<AnyRow>))
-	);
+	const codec = Schema.fromJsonString(Schema.toCodecJson(rowOf(schema)));
 	const unchecked = { disableChecks: true };
 	const encode = Schema.encodeSync(codec, unchecked);
 	const decode = Schema.decodeSync(codec, unchecked);
@@ -151,6 +190,14 @@ const openTable = Effect.fnUntraced(function* (
 		const unknown = held.filter((column) => !wanted.includes(column));
 		if (missing.length + unknown.length > 0)
 			return yield* new TableUnfit({ table: name, missing, unknown });
+		for (const { list, field } of neededInParts(schema)) {
+			const at = named(`value.${list}`);
+			const [unfit] = yield* sql`SELECT 1 FROM (
+					SELECT ${at} FROM ${table} WHERE jsonb_array_length(${at}) > 0 LIMIT ${SAMPLED}
+				) AS held, jsonb_array_elements(${at}) AS part(value)
+				WHERE NOT part.value ? ${field}::text LIMIT 1`;
+			if (unfit) return yield* new PartUnfit({ table: name, list, field });
+		}
 		const first = sorts.slice(0, 1);
 		const orders = [
 			...sorts.map((by) => ({ name: by, columns: [sortNameOf(schema, by)] })),

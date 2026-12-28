@@ -8,9 +8,8 @@ import {
 	availableOn,
 	filterableIn,
 	hiddenIn,
-	idsIn,
 	inOrder,
-	inputsOf,
+	inputOutlinesOf,
 	isPeriod,
 	labelIn,
 	labelOfList,
@@ -18,7 +17,9 @@ import {
 	mayHide,
 	mayRead,
 	narrowingIn,
-	spread,
+	ownerOf,
+	partsIn,
+	referredIn,
 	textsOf,
 	wordsOf,
 	type AnyResource,
@@ -26,7 +27,7 @@ import {
 	type Counted
 } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
-import { historyOf, type Past } from './history.ts';
+import { changesWith, entriesOf, type Past } from './history.ts';
 import {
 	offersOf,
 	referencesOf,
@@ -99,8 +100,9 @@ const titleIn = ({ origin, title }: Listed, record: AnyRecord) => {
 	return languages.length > 0 ? labelIn(languages, record[title]) : textOf(record, title);
 };
 
-const heldIn = (record: AnyRecord, { field, isList }: Pick<Reference, 'field' | 'isList'>) =>
-	isList ? idsIn(record[field]) : [textOf(record, field)];
+const heldIn = (record: AnyRecord, reference: Reference) => [
+	...new Set(referredIn(reference, record[reference.input]).map(({ id }) => id))
+];
 
 const byTitle = (title: string, term: string): Pick<Selection<AnyRecord>, 'search'> =>
 	term === '' ? {} : { search: { term, fields: [title], refers: {} } };
@@ -169,7 +171,7 @@ export const readerOf = <N extends string>(
 
 	return Effect.gen(function* () {
 		const compared = resource.update
-			? inputsOf(resource.update, sighted.schema).flatMap(({ id }) =>
+			? inputOutlinesOf(resource.update, sighted.schema).flatMap(({ id }) =>
 					id in sighted.schema.fields ? [id] : []
 				)
 			: [];
@@ -225,6 +227,7 @@ export const readerOf = <N extends string>(
 			const lists = references.filter(({ isList }) => isList);
 			return {
 				entriesOf,
+				nameOf: (field: string, id: unknown) => names.get(field)?.get(String(id)),
 				seen: (record: AnyRecord): AnyRecord => ({
 					...record,
 					...Object.fromEntries(
@@ -245,18 +248,23 @@ export const readerOf = <N extends string>(
 
 		const rowFor = (person: Person, record: AnyRecord, names: Names, now: number) => {
 			const withheld = withheldFrom(sighted, person, record);
+			const labels = new Map<string, string>();
+			const within = new Map<string, Array<readonly [string, string]>>();
+			for (const reference of references) {
+				const { input, inner, isList } = reference;
+				const entries = withheld.includes(input) ? [] : names.entriesOf(record, reference);
+				const [first] = entries;
+				if (!first) continue;
+				const label = isList || inner !== undefined ? labelOfList(entries) : first[1];
+				if (inner === undefined) labels.set(input, label);
+				else within.set(input, [...(within.get(input) ?? []), [inner, label]]);
+			}
+			for (const [input, each] of within) labels.set(input, labelOfList(each));
 			return {
 				record: names.seen(seenPartOf(sighted, person, record)),
 				withheld,
 				locked: lockedFor(sighted, person, record),
-				labels: Object.fromEntries(
-					references.flatMap((reference) => {
-						const { field, isList } = reference;
-						const entries = withheld.includes(field) ? [] : names.entriesOf(record, reference);
-						const [first] = entries;
-						return first ? [[field, isList ? labelOfList(entries) : first[1]]] : [];
-					})
-				),
+				labels: Object.fromEntries(labels),
 				available: availableOn(resource, record as never, { holds: holds(person as never), now })
 			};
 		};
@@ -507,24 +515,39 @@ export const readerOf = <N extends string>(
 				const shown = compared.flatMap((field) =>
 					withheld.includes(field) ? [] : [[field, record[field] ?? null] as const]
 				);
-				return spread(sighted.schema.fields, Object.fromEntries(shown)) as Readonly<
-					Record<string, Past>
-				>;
+				return Object.fromEntries(shown);
+			};
+			const told = (event: AnyEvent, field: string, value: unknown): Past => {
+				const reference = references.find((each) => each.field === field);
+				if (reference?.isList)
+					return names
+						.entriesOf(recordOf(event), reference)
+						.map(([, name]) => name)
+						.sort(inOrder);
+				return names.nameOf(field, value) ?? ((value ?? null) as Past);
 			};
 			return {
 				...rowFor(asker, record, names, yield* Clock.currentTimeMillis),
 				removed: origin.removedBy.includes(latest.event._tag),
-				history: historyOf(entries, {
-					sees: (event) => isInSight(sighted, asker, recordOf(event)),
-					valuesOf,
-					nameIn: (event, field) => {
-						const reference = references.find((each) => each.field === field);
-						if (!reference) return undefined;
-						const held = names.entriesOf(recordOf(event), reference).map(([, name]) => name);
-						return reference.isList ? held.sort(inOrder) : held[0];
+				history: entriesOf(
+					entries,
+					{
+						sees: (event) => isInSight(sighted, asker, recordOf(event)),
+						messageOf: origin.messageOf
 					},
-					messageOf: origin.messageOf
-				}).map(({ event, ...entry }) => ({ ...entry, title: titleOf(event) }))
+					changesWith(sighted.schema.fields, {
+						valuesOf,
+						told,
+						titleOf: (list, part) => {
+							const parts = partsIn(sighted.schema.fields[list]);
+							const title = parts?.title ?? 'id';
+							const languages = textsOf(parts?.part.fields[title]);
+							if (languages.length > 0) return labelIn(languages, part[title]);
+							const name = names.nameOf(`${list}.${title}`, part[title]);
+							return name ?? ((part[title] ?? null) as Past);
+						}
+					})
+				).map(({ event, ...entry }) => ({ ...entry, title: titleOf(event) }))
 			};
 		});
 
@@ -544,7 +567,8 @@ export const readerOf = <N extends string>(
 		) {
 			const reference = offers.find((each) => each.field === field);
 			const isTagged = !reference && tagged.includes(field);
-			if ((!reference && !isTagged) || mayHide(resource, asker)(field))
+			const owner = ownerOf(sighted.schema.fields, field);
+			if ((!reference && !isTagged) || mayHide(resource, asker)(owner))
 				return yield* new FieldUnseen({ field });
 			if (!reference) return yield* tags(asker, field, termIn(search));
 			const { target, table } = reference;
