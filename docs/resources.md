@@ -337,6 +337,8 @@ Beside the title a row shows the first three short columns of `list`, such as a 
 | `Esc`                      | closes the search, and the page is as it was             |
 | `?`                        | shows all keys                                           |
 
+The list behind `?` has a switch that turns off `/`, `?`, `F` and every other key with one letter. A person also finds this list as "Keys" in the menu under their name.
+
 The search asks the query `PilasterSearch`, which `Records.all` adds. Your own code can ask it too. This is `find-lamp.ts`:
 
 ```ts find-lamp.ts
