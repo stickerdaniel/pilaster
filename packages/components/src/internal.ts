@@ -28,6 +28,14 @@ export {
 	type Remedy
 } from './shadcn/field.ts';
 export {
+	FileDrop,
+	type ChosenFiles,
+	type FileDropParts,
+	type FileLimits,
+	type RefusedFile
+} from './shadcn/file-drop.ts';
+export { FileRow, FileRowsHeader, type FilePicture, type FileState } from './shadcn/file-row.ts';
+export {
 	ArchiveIcon,
 	ArrowDownIcon,
 	ArrowRightIcon,
@@ -35,6 +43,7 @@ export {
 	ArrowUpIcon,
 	BoldIcon,
 	CalendarDaysIcon,
+	CameraIcon,
 	ChevronDownIcon,
 	ChevronLeftIcon,
 	ChevronRightIcon,
@@ -48,8 +57,11 @@ export {
 	CodeXmlIcon,
 	Columns3Icon,
 	DoorOpenIcon,
+	DownloadIcon,
 	FileTextIcon,
 	Icon,
+	ImageIcon,
+	ImagePlusIcon,
 	ItalicIcon,
 	LayoutDashboardIcon,
 	LinkIcon,
@@ -66,6 +78,7 @@ export {
 	Trash2Icon,
 	TrendingDownIcon,
 	TrendingUpIcon,
+	UndoIcon,
 	WrenchIcon,
 	XIcon,
 	type IconData
