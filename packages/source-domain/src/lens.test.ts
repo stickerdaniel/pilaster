@@ -49,6 +49,7 @@ class LoanRecord extends Records.Aggregate('Loan', {
 		due: Schema.Int.annotate({ admin: { kind: 'dateTime' } }),
 		fee: Schema.Int,
 		secret: Schema.Boolean,
+		lenderId: Schema.String.pipe(Admin.refersTo(() => MemberRecord.schema)),
 		memberIds: Schema.Array(Schema.String.pipe(Admin.refersTo(() => MemberRecord.schema)))
 	}),
 	right: MayBorrow,
@@ -149,8 +150,9 @@ const stocked = Effect.fn(function* (kind: keyof typeof STORES) {
 		{ ...loan, id: 'fan' },
 		{ ...loan, id: 'gem', due: now + 9 * HOUR }
 	] as const;
+	yield* ada.CreateMember({ id: 'desk', name: 'Desk' });
 	const sent = yield* Effect.forEach(lent, (one) =>
-		ada.CreateLoan({ ...one, item: one.id, memberIds: [] })
+		ada.CreateLoan({ ...one, item: one.id, lenderId: 'desk', memberIds: [] })
 	);
 	const { commits } = yield* ada.ArchiveLoan({ id: 'fan' });
 	const atLeast = [...sent.flatMap((receipt) => receipt.commits), ...commits];
@@ -164,6 +166,11 @@ const askedOf = (client: Client, lens: string) => {
 		list: client.LoanPage({ ...filtered, sort, take: 5, after: null }),
 		count: client.LoanCount(filtered),
 		tally: client.LoanTally({ ...filtered, by: null }),
+		'numbers of rows': client.LoanTally({
+			...filtered,
+			by: null,
+			each: { through: 'lenderId', by: 'due', ids: ['desk'] }
+		}),
 		'last page': client.LoanLastPage({ ...filtered, sort, take: 5 })
 	} satisfies Record<string, Effect.Effect<unknown, unknown>>;
 };
@@ -194,6 +201,9 @@ describe.each(KINDS)('a lens over rows in %s', (kind) => {
 				expect((yield* ada.LoanTally({ ...all, sum: 'fee' })).figure?.now).toBe(55);
 				expect((yield* ada.LoanTally({ ...all, trend })).count).toBe(3);
 				expect((yield* gil.LoanTally({ ...all, trend })).count).toBe(2);
+				const each = { through: 'lenderId', by: 'due', ids: ['desk'] } as const;
+				expect((yield* ada.LoanTally({ ...all, each })).each?.[0]?.now).toBe(3);
+				expect((yield* gil.LoanTally({ ...all, each })).each?.[0]?.now).toBe(2);
 
 				const last = { ...everything, sort, take: 5 } as const;
 				expect(yield* ada.LoanLastPage({ ...last, lens })).toBeNull();
