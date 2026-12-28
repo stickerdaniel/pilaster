@@ -392,7 +392,8 @@ export const TimeGrid = <Msg, R = never>(
 									)
 								)
 							)
-						)
+						),
+					entered && h.div.class('md:hidden').style({ height: '60dvh' })
 				)
 		);
 };

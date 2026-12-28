@@ -259,6 +259,35 @@ test('a lost connection puts the block back, and the next try moves it', async (
 	await expect.poll(() => startOf(demo, 'Client visit')).toBe(hourOn(0, 16));
 });
 
+test('a person whose right ends with the calendar open moves nothing, and hears why', async ({
+	page,
+	start: serve
+}) => {
+	const { id } = planned('Client visit');
+	const demo = await serve({
+		...drawnWeek,
+		bookings: drawnWeek.bookings.map((booking) =>
+			booking.id === id ? { ...booking, personId: '2' } : booking
+		)
+	});
+	await start(page, demo);
+	const visitOf = block(page, /^Client visit, Loft, Monday/);
+	await expect(visitOf).toBeVisible();
+	await Effect.runPromise(demo.makeMember('1'));
+	const drag = await grab(page, visitOf);
+	await drag.by(0, HOUR * 4);
+	await drag.drop();
+	await expect(visitOf).toHaveCount(0);
+	await expect(page.getByText('Client visit was not moved')).toBeVisible();
+	await expect(note(page)).toHaveCount(0);
+	const kept = await Effect.runPromise(
+		Effect.scoped(
+			Effect.flatMap(demo.clientOf('2'), (owner) => owner.BookingRecord({ bookingId: id }))
+		)
+	);
+	expect(kept?.start).toBe(hourOn(0, 12));
+});
+
 test('a member moves their own booking in time, and it stays in its room', async ({
 	page,
 	start: serve

@@ -268,6 +268,10 @@ test.describe('on a phone', () => {
 		await room(page, 'Harbor Room').tap({ position: { x: 30, y: 14.2 * HOUR } });
 		await expect(form(page).getByRole('combobox', { name: 'Room' })).toHaveText('Harbor Room');
 		await expect.poll(() => roomNote(page)).toBe('"12 seats"');
+		const topOf = async (part: Locator) => (await part.boundingBox())?.y ?? 0;
+		await expect
+			.poll(async () => (await topOf(form(page))) - (await topOf(added(page))))
+			.toBeGreaterThan(20);
 		await fill(page);
 		await form(page).getByRole('button', { name: 'Create booking' }).tap();
 		await expect(block(page, /^Pricing talk, Harbor Room, .* 2 – 3pm/)).toBeVisible();

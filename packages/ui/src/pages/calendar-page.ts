@@ -1012,6 +1012,7 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 				const refusedMove = moves.refusedIn(h.reads.cells);
 				const back = refusedMove && spots.find(({ entry }) => entry === refusedMove.id);
 				const hasArrived = refusedMove?.late && moves.isStoredIn(shown.stored, refusedMove);
+				const isGone = !back && refusedMove?.place.path === pathOf(h.props);
 				return h.div
 					.class(
 						cn(
@@ -1137,7 +1138,7 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 						refusedMove &&
 							h
 								.el('template')
-								.key(`${hasArrived ? 'arrived' : 'came back'} ${refusedMove.turn}`)
+								.key(`${hasArrived ? 'arrived' : isGone ? 'gone' : 'back'} ${refusedMove.turn}`)
 								.onMount(
 									Drawn().pipe(
 										Mount.map(() =>

@@ -260,7 +260,7 @@ export interface FormInLook<Msg> {
 	readonly busy: boolean;
 	readonly idOf: (id: string) => string;
 	readonly inputOf: (entry: Entry) => View.Content<Msg, ReadChoices>;
-	readonly onTyped: (typed: Draft, then?: Draft) => Msg;
+	readonly onTyped: (typed: Draft, also?: Draft) => Msg;
 }
 
 export interface Look {
@@ -278,7 +278,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 	const FormMessage = UiSchema.TaggedEnum({
 		ChangedProps: {},
 		LoadedChoices: {},
-		Typed: { ...Draft.fields, then: Schema.optional(Draft) },
+		Typed: { ...Draft.fields, also: Schema.optional(Draft) },
 		TookTheirs: { inputs: Names, focus: Schema.String },
 		PickedLanguage: { language: Schema.String },
 		WentTo: {
@@ -920,10 +920,10 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 				const model = settle($.model, $.queries.choices);
 				return model.submits && model.waiting.length === 0 ? submit($, model) : told($, model);
 			},
-			Typed: ($, { then, ...typed }) =>
+			Typed: ($, { also, ...typed }) =>
 				told(
 					$,
-					[typed, then].reduce<FormModel>(
+					[typed, also].reduce<FormModel>(
 						(model, each) => (each ? type(model, $.queries.choices, each) : model),
 						follow({ ...$.model, run: Run.Idle() }, $.props)
 					)
@@ -1348,7 +1348,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 										busy,
 										idOf: (id) => h.id(id),
 										inputOf: (entry) => inputOf(entry, undefined, false),
-										onTyped: (typed, then) => FormMessage.Typed({ ...typed, then })
+										onTyped: (typed, also) => FormMessage.Typed({ ...typed, also })
 									})
 								: bodyOf(),
 							bar: [

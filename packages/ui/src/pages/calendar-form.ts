@@ -13,7 +13,7 @@ import type { FormInLook, Look } from './record-form.ts';
 
 const ROW = 'col-span-full';
 
-const dress = dressIn(`@layer components {
+const dress = dressIn(`
 	[data-small-form] {
 		[data-slot='field'] {
 			gap: 8px;
@@ -24,13 +24,19 @@ const dress = dressIn(`@layer components {
 		}
 		[data-times] {
 			column-gap: 8px;
-			@media (width >= 48rem) {
+		}
+		@media (width >= 48rem) {
+			[data-times] {
 				grid-template-columns: 1.11fr 1fr 1fr;
 			}
-			@media (width < 48rem) {
-				> :first-child {
-					grid-column: 1 / -1;
-				}
+		}
+		@media (width < 48rem) {
+			[data-times] > :first-child {
+				grid-column: 1 / -1;
+			}
+			[data-slot='textarea'],
+			[data-slot='combobox-trigger'] {
+				min-height: 40px;
 			}
 		}
 	}
@@ -49,7 +55,7 @@ const dress = dressIn(`@layer components {
 			content: var(--note);
 		}
 	}
-}`);
+`);
 
 const Dress = Mount.make('Dress', {}, ({ ownerDocument }: Element) =>
 	Effect.sync(() => {
