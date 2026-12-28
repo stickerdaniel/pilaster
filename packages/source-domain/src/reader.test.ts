@@ -483,7 +483,7 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 				const by = { id: 'ada', name: 'Ada' };
 				const made = { id: 'old', label: 'Old gate', spare: false };
 				const front = { id: 'front', label: 'Front door', spare: false };
-				yield* Effect.flatMap(KeyRing, (ring) =>
+				const removed = yield* Effect.flatMap(KeyRing, (ring) =>
 					ring.import(
 						'ring',
 						[
@@ -494,15 +494,9 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 						{ commandId: 'seed' }
 					)
 				).pipe(Effect.provide(context));
+				yield* Effect.provide(Keys.projection.caughtUp(removed), context);
 				const reader = yield* openReader(context, Keys);
-				const known = yield* reader.known(ada, { ids: ['old', 'front'] }).pipe(
-					Effect.delay('5 millis'),
-					Effect.repeat({
-						until: (rows) => idsOf(rows).join() === 'front',
-						times: 1000
-					})
-				);
-				expect(idsOf(known)).toEqual(['front']);
+				expect(idsOf(yield* reader.known(ada, { ids: ['old', 'front'] }))).toEqual(['front']);
 			})
 		));
 

@@ -1010,7 +1010,7 @@ test('a server that stops in the middle of its commands spends no attempt of a r
 			const { client, store } = yield* postgres.emptyDatabase;
 			const { runs: rows } = Context.get(yield* Layer.build(layerPostgres(client)), RecordStore);
 			const server = yield* Scope.make();
-			const { ada, stock } = yield* openMarket({ store, pace: quick, stopsItsWork: true }).pipe(
+			const { ada, stock } = yield* openMarket({ store, pace: quick }).pipe(
 				Effect.provideService(Scope.Scope, server)
 			);
 			yield* stock(some(3));
@@ -1037,7 +1037,7 @@ test('a server that stops while a run reads its rows spends no attempt of the ru
 				return Effect.never;
 			});
 			const server = yield* Scope.make();
-			const { ada, rows } = yield* openMarket({ store, stopsItsWork: true }).pipe(
+			const { ada, rows } = yield* openMarket({ store }).pipe(
 				Effect.provideService(Scope.Scope, server)
 			);
 			yield* ada.PutOnSaleOnMany(chosenBy('spring'));

@@ -299,13 +299,11 @@ const TOOLS = [
 export const openMarket = Effect.fn(function* ({
 	store = RecordStore.layerMemory,
 	host,
-	pace = {},
-	stopsItsWork = false
+	pace = {}
 }: {
 	readonly store?: Layer.Layer<RecordStore, unknown>;
 	readonly host?: ReturnType<typeof InMemory.make>['layer'];
 	readonly pace?: Partial<typeof RunPace.Service>;
-	readonly stopsItsWork?: boolean;
 } = {}) {
 	Object.assign(rule, { dies: () => false, hangs: () => false, asked: [], askers: [] });
 	const time = yield* makeTime;
@@ -346,7 +344,7 @@ export const openMarket = Effect.fn(function* ({
 	);
 	const context = yield* Layer.build(
 		Market.layer(resources.layer).pipe(
-			Layer.provide(stopsItsWork ? WorkflowEngine.layerMemory : Layer.empty),
+			Layer.provide(host ? Layer.empty : WorkflowEngine.layerMemory),
 			Layer.provide(host ?? InMemory.make({ now: time.now }).layer),
 			Layer.provideMerge(store),
 			Layer.provideMerge(guards)
