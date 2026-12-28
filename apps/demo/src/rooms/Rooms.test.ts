@@ -57,6 +57,7 @@ test('one definition and one source give a list with search, filters, sorts and 
 			yield* session.expect(link('Rooms')).toHaveAttribute('aria-current', 'page');
 			yield* session.expect(shown('35 rooms')).toExist();
 			expect(headers(session)).toEqual([
+				'',
 				'Name',
 				'Capacity',
 				'Intercom',

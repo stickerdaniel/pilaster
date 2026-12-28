@@ -3,6 +3,7 @@ import type { AnyResource, Found } from '#repo/core/internal';
 import type { Pages } from './desk.ts';
 import type { AnyRow } from './kit.ts';
 import type { SavedChange } from './saved.ts';
+import type { Many } from './selection.ts';
 
 interface Saved {
 	readonly change: typeof SavedChange.Type | null;
@@ -18,6 +19,7 @@ interface Shown<Msg> {
 		readonly turn: number;
 		readonly action: string;
 		readonly row: typeof AnyRow.Type | null;
+		readonly many: Many | null;
 	} | null;
 	readonly form: {
 		readonly open: boolean;
@@ -28,6 +30,7 @@ interface Shown<Msg> {
 	};
 	readonly on: {
 		readonly SavedAction: (saved: Saved) => Msg;
+		readonly StartedRun: (started: { readonly id: string }) => Msg;
 		readonly ClosedAction: () => Msg;
 		readonly SavedForm: (saved: Saved) => Msg;
 		readonly ClosedForm: () => Msg;
@@ -36,7 +39,7 @@ interface Shown<Msg> {
 	};
 }
 
-const NOTHING_ASKED = { open: false, turn: 0, action: null, row: null };
+const NOTHING_ASKED = { open: false, turn: 0, action: null, row: null, many: null };
 
 export const surfaces = <Msg>(
 	h: Html.H<Msg>,
@@ -51,15 +54,16 @@ export const surfaces = <Msg>(
 		labels: found.labels,
 		available: found.available
 	};
-	const { open, turn, action, row } = asked ?? NOTHING_ASKED;
+	const { open, turn, action, row, many } = asked ?? NOTHING_ASKED;
 	const isLive = live !== null && live.record.id === row?.record.id;
 	const shared = { docks, person };
 	return [
 		Form(h, {
 			key: `action ${resourceName}`,
-			props: { open, turn, action, row: isLive ? live : row, given: {}, ...shared },
+			props: { open, turn, action, row: isLive ? live : row, many, given: {}, ...shared },
 			onEmit: {
 				Saved: ({ change, stays }) => on.SavedAction({ change, stays }),
+				Started: ({ id }) => on.StartedRun({ id }),
 				Closed: () => on.ClosedAction(),
 				Released: () => undefined,
 				Settled: () => on.Settled()
@@ -72,11 +76,13 @@ export const surfaces = <Msg>(
 				turn: form.turn,
 				action: form.action,
 				row: live,
+				many: null,
 				given: form.given,
 				...shared
 			},
 			onEmit: {
 				Saved: ({ change, stays }) => on.SavedForm({ change, stays }),
+				Started: () => undefined,
 				Closed: () => on.ClosedForm(),
 				Released: () => on.ReleasedForm(),
 				Settled: () => on.Settled()

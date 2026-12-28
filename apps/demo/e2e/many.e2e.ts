@@ -1,0 +1,67 @@
+import { expect, type Page } from '@playwright/test';
+import { open, set, tabTo, test } from './demo.ts';
+
+const eight = {
+	...set,
+	bookings: set.bookings.slice(0, 8),
+	repairs: set.repairs.slice(0, 8).map((repair) => ({ ...repair, archived: false }))
+};
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const boxes = (page: Page) => page.locator('tbody').getByRole('checkbox');
+const ticked = (page: Page) => page.locator('tbody').getByRole('checkbox', { checked: true });
+const status = (page: Page) => page.getByRole('status').filter({ hasText: 'selected' });
+const pageBox = (page: Page) => page.getByRole('checkbox', { name: 'Select this page' });
+
+for (const width of [1440, 390])
+	test(`a person selects with Shift, Space and Ctrl A at ${width} px`, async ({ page, start }) => {
+		await page.setViewportSize({ width, height: 900 });
+		await open(page, await start(eight), { path: '/repairs' });
+		await expect(boxes(page)).toHaveCount(8);
+		await boxes(page).nth(1).click();
+		await boxes(page)
+			.nth(4)
+			.click({ modifiers: ['Shift'] });
+		await expect(ticked(page)).toHaveCount(4);
+		await expect(status(page)).toHaveText('4 of 8 repairs selected');
+		expect(await page.evaluate(() => String(getSelection()))).toBe('');
+		await expect(boxes(page).nth(4)).toBeFocused();
+
+		await page.keyboard.press('Space');
+		await expect(ticked(page)).toHaveCount(3);
+		await expect(pageBox(page)).toHaveAttribute('aria-checked', 'mixed');
+		await page.keyboard.press('Control+a');
+		await expect(ticked(page)).toHaveCount(8);
+		await expect(pageBox(page)).toBeChecked();
+		expect(await page.evaluate(() => String(getSelection()))).toBe('');
+		await expect(status(page)).toBeVisible();
+
+		await tabTo(boxes(page).first());
+		await page.keyboard.press('Space');
+		await tabTo(button(page, 'Select all 8'));
+		await page.keyboard.press('Enter');
+		await expect(status(page)).toHaveText('8 of 8 repairs selected');
+		await expect(pageBox(page)).toBeFocused();
+		await tabTo(button(page, 'Clear the selection'));
+		await page.keyboard.press('Enter');
+		await expect(ticked(page)).toHaveCount(0);
+		await expect(pageBox(page)).toBeFocused();
+	});
+
+test('a click beside a box ticks it, and the focus returns from the question to Actions', async ({
+	page,
+	full
+}) => {
+	await open(page, full, { path: '/repairs' });
+	const cell = page.locator('tbody tr').nth(2).getByRole('cell').first();
+	await cell.click({ position: { x: 3, y: 3 } });
+	await expect(ticked(page)).toHaveCount(1);
+	await expect(page).toHaveURL(/\/repairs$/);
+	await button(page, 'Actions for 1 selected repair').click();
+	await page.getByRole('menuitem', { name: 'Archive 1 repair' }).click();
+	const question = page.getByRole('dialog', { name: 'Archive 1 repair' });
+	await expect(question).toContainText('1 selected repair');
+	await page.keyboard.press('Escape');
+	await expect(question).toHaveCount(0);
+	await expect(button(page, 'Actions for 1 selected repair')).toBeFocused();
+});

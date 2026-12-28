@@ -78,8 +78,14 @@ export const Pulse = Schema.Struct({
 });
 export type Pulse = typeof Pulse.Type;
 
-type Chosen =
-	{ readonly ids: readonly string[] } | { readonly search: string; readonly filters: object };
+export const Chosen = Schema.Union([
+	Schema.Struct({ ids: Schema.Array(Schema.String) }),
+	Schema.Struct({
+		search: Schema.String,
+		filters: Schema.Record(Schema.String, Schema.UndefinedOr(Schema.Array(Schema.Unknown)))
+	})
+]);
+export type Chosen = typeof Chosen.Type;
 
 type Failure = { readonly _tag: string };
 

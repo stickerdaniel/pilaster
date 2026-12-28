@@ -154,6 +154,7 @@ export const EllipsisVerticalIcon: IconData = [
 	['circle', { cx: '12', cy: '5', r: '1' }],
 	['circle', { cx: '12', cy: '19', r: '1' }]
 ];
+export const MinusIcon: IconData = [['path', { d: 'M5 12h14' }]];
 export const PanelLeftIcon: IconData = [
 	['rect', { width: '18', height: '18', x: '3', y: '3', rx: '2' }],
 	['path', { d: 'M9 3v18' }]

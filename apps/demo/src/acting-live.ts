@@ -17,6 +17,7 @@ import {
 	SessionEnded,
 	tokenOf
 } from './acting.ts';
+import { Records } from './records.ts';
 import { Tables } from './tables.ts';
 
 export class Sessions extends Context.Service<
@@ -48,6 +49,13 @@ const ActingPersonLive = Layer.effect(
 			return yield* Effect.provideService(effect, CurrentPerson, person);
 		});
 	})
+);
+
+export const PeopleLive = Layer.effect(
+	Records.People,
+	Effect.map(Tables, ({ persons }) => ({
+		now: (id: string) => Effect.map(persons.all({ where: { id } }), ([person]) => person)
+	}))
 );
 
 const guarded = <A, E, R>(right: Right, effect: Effect.Effect<A, E, R>) =>

@@ -1,0 +1,153 @@
+import * as Schema from 'effect/Schema';
+import { Chosen } from '#repo/core/internal';
+
+const MOST = 1000;
+const NAMED = 3;
+
+const Named = Schema.Struct({ id: Schema.String, title: Schema.String });
+type Named = typeof Named.Type;
+
+export const Many = Schema.Struct({
+	count: Schema.Int,
+	names: Schema.Array(Schema.String),
+	chosen: Chosen
+});
+export type Many = typeof Many.Type;
+
+export const EndedRun = Schema.Struct({
+	id: Schema.String,
+	ids: Schema.NullOr(Schema.Array(Schema.String)),
+	again: Schema.Array(Named)
+});
+export type EndedRun = typeof EndedRun.Type;
+
+export const Selection = Schema.Struct({
+	under: Schema.String,
+	everything: Schema.Boolean,
+	ticked: Schema.Array(Schema.Struct({ ...Named.fields, at: Schema.String })),
+	last: Schema.NullOr(Schema.String),
+	refused: Schema.Boolean,
+	ended: Schema.Array(Schema.String)
+});
+export type Selection = typeof Selection.Type;
+
+export interface PageOfRows {
+	readonly at: string;
+	readonly rows: readonly Named[];
+	readonly near: ReadonlySet<string>;
+}
+
+export const NOTHING: Selection = {
+	under: '',
+	everything: false,
+	ticked: [],
+	last: null,
+	refused: false,
+	ended: []
+};
+
+export const cleared = ({ under, ended }: Selection): Selection => ({ ...NOTHING, under, ended });
+
+export const allOf = (selection: Selection): Selection => ({
+	...cleared(selection),
+	everything: true
+});
+
+const nowUnder = (selection: Selection, under: string) =>
+	selection.under === under ? selection : { ...cleared(selection), under };
+
+const tick = (
+	selection: Selection,
+	{ at, rows }: Pick<PageOfRows, 'at' | 'rows'>,
+	ticked: boolean,
+	last: string | null
+): Selection => {
+	const touched = new Set(rows.map(({ id }) => id));
+	const others = selection.ticked.filter(({ id }) => !touched.has(id));
+	const next = ticked ? [...others, ...rows.map(({ id, title }) => ({ id, title, at }))] : others;
+	return next.length > MOST
+		? { ...selection, refused: true }
+		: { ...selection, ticked: next, last, refused: false };
+};
+
+export const pagePicked = (selection: Selection, page: PageOfRows, ticked: boolean) =>
+	tick(selection, page, ticked, null);
+
+export const rowPicked = (
+	selection: Selection,
+	{ at, rows }: PageOfRows,
+	{ id, range }: { readonly id: string; readonly range: boolean }
+) => {
+	const isTicked = selection.ticked.some((row) => row.id === id);
+	const [here, last] = [id, selection.last].map((sought) =>
+		rows.findIndex((row) => row.id === sought)
+	) as [number, number];
+	const from = range && last >= 0 ? last : here;
+	const picked = rows.slice(Math.min(from, here), Math.max(from, here) + 1);
+	return tick(selection, { at, rows: picked }, !isTicked, id);
+};
+
+const afterRun = (selection: Selection, { id, ids, again }: EndedRun): Selection => {
+	const ended = [...selection.ended, id];
+	if (ids === null)
+		return selection.everything
+			? { ...cleared(selection), ended, ticked: again.map((row) => ({ ...row, at: '' })) }
+			: { ...selection, ended };
+	const done = new Set(ids);
+	for (const { id } of again) done.delete(id);
+	return { ...selection, ended, ticked: selection.ticked.filter(({ id }) => !done.has(id)) };
+};
+
+const seenOn = (selection: Selection, { at, rows, near }: PageOfRows): Selection => {
+	const here = new Set(rows.map(({ id }) => id));
+	const isGone = (row: Selection['ticked'][number]) =>
+		row.at === at && !here.has(row.id) && !near.has(row.id);
+	const hasMoved = (row: Selection['ticked'][number]) => row.at !== at && here.has(row.id);
+	return selection.ticked.some((row) => isGone(row) || hasMoved(row))
+		? {
+				...selection,
+				ticked: selection.ticked.flatMap((row) =>
+					isGone(row) ? [] : [hasMoved(row) ? { ...row, at } : row]
+				)
+			}
+		: selection;
+};
+
+export const followed = (
+	selection: Selection,
+	{
+		under,
+		ended,
+		page
+	}: {
+		readonly under: string;
+		readonly ended: readonly EndedRun[];
+		readonly page: PageOfRows | undefined;
+	}
+) => {
+	const settled = ended
+		.filter(({ id }) => !selection.ended.includes(id))
+		.reduce(afterRun, nowUnder(selection, under));
+	return page ? seenOn(settled, page) : settled;
+};
+
+export const countOf = ({ everything, ticked }: Selection, total: number | undefined) =>
+	everything ? (total ?? 0) : ticked.length;
+
+export const manyOf = (
+	selection: Selection,
+	filtered: { readonly search: string; readonly filters: object },
+	total: number | undefined,
+	shown: readonly Named[]
+): Many => {
+	const { everything, ticked } = selection;
+	return {
+		count: countOf(selection, total),
+		names: (everything ? shown : ticked).slice(0, NAMED).map(({ title }) => title),
+		chosen: (everything
+			? { search: filtered.search, filters: filtered.filters }
+			: { ids: ticked.map(({ id }) => id) }) as Chosen
+	};
+};
+
+export const REFUSED = `An action takes ${MOST.toLocaleString('en')} ticked rows.`;

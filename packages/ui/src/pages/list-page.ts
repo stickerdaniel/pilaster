@@ -22,6 +22,7 @@ import {
 	listingOf,
 	PAGE_SIZES,
 	PageSize,
+	titleOfMany,
 	type Address,
 	type AnyResource,
 	type AvailableAlone,
@@ -30,9 +31,11 @@ import {
 import { entriesIn } from '#repo/fields/internal';
 import { changesAfter } from '../action/changes.ts';
 import { FocusIfLost } from '../focus.ts';
+import { ReadServed } from '../resource/panel-queries.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 import {
 	FIRST_PAGE,
+	PageBox,
 	pageBefore,
 	PagedTable,
 	Position,
@@ -46,6 +49,20 @@ import { AnyRow, labelsOf, PageEvents, valuesOf, type Kit } from './kit.ts';
 import { BLOCKED, HEADING, itemOf, linkItemOf, message, noticeOn } from './parts.ts';
 import { partAs, partOf, prefixOf, RouteValue, type AnyRoutes } from './routes.ts';
 import { applySaved, SavedChange } from './saved.ts';
+import {
+	allOf,
+	cleared,
+	countOf,
+	EndedRun,
+	followed,
+	manyOf,
+	NOTHING,
+	pagePicked,
+	REFUSED,
+	rowPicked,
+	Selection,
+	type PageOfRows
+} from './selection.ts';
 
 const Alone = Schema.Json as unknown as Schema.Codec<AvailableAlone<AnyResource>, unknown>;
 
@@ -54,7 +71,8 @@ export const ListProps = Schema.Struct({
 	saved: Schema.Array(SavedChange),
 	landings: Schema.Int,
 	person: Schema.String,
-	available: Schema.NullOr(Alone)
+	available: Schema.NullOr(Alone),
+	ended: Schema.Array(EndedRun)
 });
 
 const RowsProps = Schema.Struct({
@@ -82,6 +100,12 @@ const ListMessage = UiSchema.TaggedEnum({
 	EmptiedPage: { position: Position },
 	PickedAction: { action: Schema.String, row: AnyRow, index: Schema.Int },
 	PickedAlone: { action: Schema.String },
+	PickedRow: { id: Schema.String, range: Schema.Boolean },
+	PickedPage: { ticked: Schema.Boolean },
+	PickedEverything: {},
+	ClearedSelection: {},
+	FollowedRows: {},
+	PickedForMany: { action: Schema.String },
 	ClickedNew: {},
 	Landed: {}
 });
@@ -245,6 +269,55 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		});
 	};
 
+	const selects = (person: string) => kit.manyFor(person).length > 0;
+
+	const underOf = (props: RowsProps) => {
+		const { search, filters } = listingIn(props);
+		return JSON.stringify([search, filters]);
+	};
+
+	const listOf = ({ within }: RowsProps) => within?.list ?? '';
+
+	const pageOfRows = (
+		props: RowsProps,
+		{
+			page,
+			neighbours
+		}: {
+			readonly page: PageResult;
+			readonly neighbours: ReadonlyArray<{ readonly result: PageResult }>;
+		}
+	): PageOfRows => {
+		const { sort, take } = listingIn(props);
+		const entriesIn = (result: PageResult) =>
+			Option.match(AsyncResult.value(pageAfter(result, props.saved)), {
+				onNone: () => [],
+				onSome: ({ entries }) => entries
+			});
+		return {
+			at: JSON.stringify([sort, take, positionIn(props).cursor]),
+			rows: entriesIn(page).map((row) => ({ id: row.id, title: kit.titleOf(row, props.person) })),
+			near: new Set(neighbours.flatMap(({ result }) => entriesIn(result).map(({ id }) => id)))
+		};
+	};
+
+	const followedIn = (
+		selection: Selection,
+		props: RowsProps,
+		queries: Parameters<typeof pageOfRows>[1]
+	) => {
+		const results = [queries.page, ...queries.neighbours.map(({ result }) => result)];
+		const isRead = results.every((result) => AsyncResult.isSuccess(result) && !result.waiting);
+		return followed(selection, {
+			under: underOf(props),
+			ended: props.ended,
+			page: isRead ? pageOfRows(props, queries) : undefined
+		});
+	};
+
+	const totalIn = (result: Query.Result<typeof queries.CountRecords>) =>
+		Option.getOrUndefined(AsyncResult.value(result))?.count;
+
 	const pageAt = (props: RowsProps) =>
 		kit.mayOpen(props.person, 'list')
 			? { listing: listingIn(props), cursor: positionIn(props).cursor }
@@ -283,11 +356,16 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		model: Schema.Struct({
 			typing: Schema.NullOr(Schema.String),
 			acted: Schema.NullOr(Acted),
-			limit: Schema.NullOr(Limit)
+			limit: Schema.NullOr(Limit),
+			selection: Selection
 		}),
 		message: ListMessage,
 		events: PageEvents,
 		queries: {
+			served: {
+				query: ReadServed,
+				args: ({ props }) => (selects(props.person) ? {} : undefined)
+			},
 			page: {
 				query: queries.ReadPage,
 				args: ({ props }) => pageAt(props),
@@ -322,7 +400,12 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			}
 		}
 	}).make({
-		init: () => ({ typing: null, acted: null, limit: null }),
+		init: ({ props }) => ({
+			typing: null,
+			acted: null,
+			limit: null,
+			selection: { ...NOTHING, under: underOf(props) }
+		}),
 		onPropsChange: ({ landings }, previous) =>
 			landings === previous.landings ? undefined : ListMessage.Landed(),
 		update: ($, message) => {
@@ -336,6 +419,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				).pipe(Command.asNoop);
 			const filterBy = ({ field, values }: typeof Limit.Type) =>
 				patch({ [field]: values.length > 0 ? values : undefined });
+			const focusBox = FocusIfLost.make({ ref: PageBox.at(listOf($.props)) }).pipe(Command.asNoop);
 			return ListMessage.match(message, {
 				Typed: ({ text }) => $.evolve({ typing: () => text }),
 				PausedTyping: ({ text }) =>
@@ -362,6 +446,27 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 							: PageEvents.Asked({ action, row })
 					),
 				PickedAlone: ({ action }) => $.emit(PageEvents.Asked({ action, row: null })),
+				PickedRow: (picked) =>
+					$.evolve({
+						selection: (selection) => rowPicked(selection, pageOfRows($.props, $.queries), picked)
+					}),
+				PickedPage: ({ ticked }) =>
+					$.evolve({
+						selection: (selection) =>
+							selection.everything
+								? selection
+								: pagePicked(selection, pageOfRows($.props, $.queries), ticked)
+					}),
+				PickedEverything: () => $.evolve({ selection: allOf }).run(focusBox),
+				ClearedSelection: () => $.evolve({ selection: cleared }).run(focusBox),
+				FollowedRows: () =>
+					$.evolve({ selection: (selection) => followedIn(selection, $.props, $.queries) }),
+				PickedForMany: ({ action }) => {
+					const { rows } = pageOfRows($.props, $.queries);
+					const total = totalIn($.queries.total);
+					const many = manyOf($.model.selection, listingIn($.props), total, rows);
+					return $.emit(PageEvents.Asked({ action, row: null, many }));
+				},
 				ClickedNew: () => $.emit(PageEvents.OpenedForm({ id: null })),
 				Landed: () => {
 					const next = rowAfter($.model.acted, $.queries.page, $.props.saved);
@@ -377,11 +482,16 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				}
 			});
 		},
-		subscriptions: ({ model: { typing, acted, limit }, props, queries }) => {
+		subscriptions: ({ model: { typing, acted, limit, selection }, props, queries }) => {
 			const { saved } = props;
 			const position = positionIn(props);
 			const page = Option.getOrUndefined(AsyncResult.value(pageAfter(queries.page, saved)));
+			const next = selects(props.person) ? followedIn(selection, props, queries) : selection;
 			return [
+				next !== selection &&
+					Subscription.make('followed', JSON.stringify(next), () =>
+						Stream.succeed(ListMessage.FollowedRows())
+					),
 				typing !== null &&
 					Subscription.make('typing', typing, (text) =>
 						Stream.fromEffect(
@@ -403,7 +513,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			];
 		},
 		head: ({ props: { within } }) => (within ? [] : [Head.title(kit.title)]),
-		view: (h, { typing }) => {
+		view: (h, { typing, selection: kept }) => {
 			const { person, saved, available, within } = h.props;
 			const address = addressOf(h.props);
 			const refusal = refusalIn(h.queries.page);
@@ -441,6 +551,48 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			const countIn = (result: typeof h.queries.total) =>
 				Option.map(AsyncResult.value(result), ({ count }) => count);
 			const total = countIn(h.queries.total);
+			const offersMany = kit.manyFor(person);
+			const isServed = Option.getOrUndefined(AsyncResult.value(h.queries.served))?.runs !== false;
+			const selection = kept.under === underOf(h.props) ? kept : cleared(kept);
+			const known = Option.getOrUndefined(total);
+			const count = countOf(selection, known);
+			const isTicked = new Set(selection.ticked.map(({ id }) => id));
+			const { everything, refused } = selection;
+			const all = `Select all ${(known ?? 0).toLocaleString('en')}`;
+			const selected = `${count.toLocaleString('en')} of ${Math.max(count, known ?? 0).toLocaleString('en')} ${noun.other} selected`;
+			const selecting = offersMany.length > 0 &&
+				isServed && {
+					list: listOf(h.props),
+					count,
+					text: refused ? REFUSED : selected,
+					closed: everything,
+					isTicked: ({ id }: TableRow) => everything || isTicked.has(id),
+					nameOf: (row: TableRow) => kit.titleOf(row, person),
+					onRow: ({ id }: TableRow, range: boolean) => ListMessage.PickedRow({ id, range }),
+					onPage: (ticked: boolean) => ListMessage.PickedPage({ ticked }),
+					buttons: [
+						!everything &&
+							known !== undefined &&
+							known > count &&
+							Button(h, {
+								variant: 'ghost',
+								size: 'sm',
+								class: 'px-2',
+								onPress: ListMessage.PickedEverything()
+							})
+								.key('everything')
+								.children(refused ? `${all} instead` : all),
+						Button(h, {
+							variant: 'ghost',
+							size: 'sm',
+							class: 'px-2',
+							onPress: ListMessage.ClearedSelection()
+						})
+							.key('clear')
+							.attr('aria-label', 'Clear the selection')
+							.children('Clear')
+					]
+				};
 			const buttons = [
 				...(within
 					? []
@@ -450,6 +602,28 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 								.class(buttonClass({ variant: 'outline', size: 'default' }))
 								.children(anchorLabel(h, link.title, link))
 						)),
+				selecting &&
+					count > 0 &&
+					h.div
+						.key('many')
+						.class('contents')
+						.children(
+							DropdownMenu(h, {
+								key: 'many',
+								props: {
+									label: `Actions for ${count.toLocaleString('en')} selected ${count === 1 ? noun.one : noun.other}`,
+									text: 'Actions',
+									variant: 'outline',
+									size: within ? 'sm' : 'default',
+									items: offersMany.map((action) => ({
+										value: action.actionName,
+										label: titleOfMany(action, noun, count),
+										danger: action.danger
+									}))
+								},
+								onEmit: { Picked: ({ value }) => ListMessage.PickedForMany({ action: value }) }
+							})
+						),
 				(available ? alone.length > 0 : kit.mayActAlone(person)) &&
 					h.div
 						.key('alone')
@@ -551,6 +725,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 							(refusal === 'Denied' ? denial : `The server refuses this list of ${noun.other}.`),
 						href: ({ id }) => kit.recordHref(id),
 						toolbar: within ? [] : buttons,
+						selecting: selecting || undefined,
 						actions:
 							offersMenu(person, within?.through) &&
 							((row, index) => {
@@ -614,6 +789,9 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		ListAhead,
 		RecordList: ListPage,
 		widthFor: (person: string, through: string) =>
-			widthOf(columnsFor(person, through), offersMenu(person, through))
+			widthOf(columnsFor(person, through), {
+				actions: offersMenu(person, through),
+				ticks: selects(person)
+			})
 	};
 };

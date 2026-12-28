@@ -32,6 +32,8 @@ test('the title of an action on many names the number and the records', () => {
 		'Reserve 46 items for a club',
 		'Reserve 1,204 items for a club'
 	]);
+	const Repair = Admin.Action('Repair', { ...reserve, on: Item, title: 'Repair item', many: true });
+	expect(Admin.titleOfMany(Repair, Items.noun, 46)).toBe('Repair 46 items');
 	const Print = Admin.Action('Print', {
 		...reserve,
 		on: Item,

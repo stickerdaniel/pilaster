@@ -10,6 +10,7 @@ import {
 } from '#repo/core/internal';
 import { bindFields, type DrawsAll, type FieldTypes } from '#repo/fields/internal';
 import { once } from '../on-demand.ts';
+import { panelQueries } from '../resource/panel-queries.ts';
 import { servicesOf } from '../resource/resource-queries.ts';
 import { SignedInApp, SignOut } from '../session/gate.ts';
 import { Caller } from '../session/sessions.ts';
@@ -92,6 +93,7 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 		Layer.mergeAll(
 			servicesOf(panel.resources, setup.bound.load),
 			choicesFrom(panel.resources),
+			panelQueries(panel.resources),
 			SignOut.layer,
 			KeepSidebar.layer,
 			KeepFolded.layer

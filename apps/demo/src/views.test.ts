@@ -123,7 +123,7 @@ test('a column has the width of its field type or its title, and the definition 
 		]);
 		yield* session.follow('/rooms');
 		yield* session.answered;
-		const [capacity, , rate] = widthsIn(session).slice(1);
+		const [capacity, , rate] = widthsIn(session).slice(2);
 		expect(capacity).toBe(120);
 		expect(rate).toBeGreaterThan(150);
 	}).pipe(Effect.scoped, Effect.runPromise));

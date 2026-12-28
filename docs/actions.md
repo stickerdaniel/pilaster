@@ -186,7 +186,9 @@ The rule stands in `decide` too, because the record can change after the menu op
 
 ## Run it on many records
 
-`many: true` gives an action a second command with the ending `OnMany`. A script or an agent starts it once, and the server works through the records by itself. `onMany: ['Archive']` does the same for archiving. The admin in the browser has no button for these commands yet.
+`many: true` gives an action a second command with the ending `OnMany`. A person, a script or an agent starts it once, and the server works through the records by itself. `onMany: ['Archive']` does the same for archiving.
+
+The list then has a box in front of each row and the button "Actions". A person ticks up to 1,000 rows on any pages, or takes everything that the search and the filters show. The boxes stand there for a person who has the right of one such action. A record that did not take part stays selected, so the person can start again with these alone.
 
 ```ts parcels.ts
 import * as Domain from '@alchemy.run/domain';

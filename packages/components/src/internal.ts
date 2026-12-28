@@ -6,7 +6,7 @@ export { Alert, AlertDescription, AlertTitle } from './shadcn/alert.ts';
 export { Avatar } from './shadcn/avatar.ts';
 export { Badge, type BadgeVariant } from './shadcn/badge.ts';
 export { Button, buttonClass } from './shadcn/button.ts';
-export { Checkbox } from './shadcn/checkbox.ts';
+export { Checkbox, TickBox } from './shadcn/checkbox.ts';
 export { Combobox } from './shadcn/combobox.ts';
 export {
 	AlertDialog,

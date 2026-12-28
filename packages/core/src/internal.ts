@@ -19,6 +19,7 @@ export {
 	givenFrom,
 	inputNamesOf,
 	inputOf,
+	inputOfMany,
 	inputOutlinesOf,
 	inputsOf,
 	inputValuesOf,
@@ -32,6 +33,7 @@ export {
 	strayTextIn,
 	wholeListIn,
 	submitOf,
+	submitOfMany,
 	suggestedFor,
 	titleOfMany,
 	type Asked,
@@ -111,7 +113,14 @@ export {
 export { keyHashOf } from './key.ts';
 export { hasRecordLinks, linksOf, linksOn, type Target } from './link.ts';
 export { countedBy, mayCount } from './metric.ts';
-export { Desk, PanelSource, SavedView, type PanelSources, type RunSource } from './panel-source.ts';
+export {
+	Chosen,
+	Desk,
+	PanelSource,
+	SavedView,
+	type PanelSources,
+	type RunSource
+} from './panel-source.ts';
 export type { ListedIn } from './record.ts';
 export { PRODUCT_NAME } from './product-name.ts';
 export {

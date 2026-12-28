@@ -4,7 +4,7 @@ import { Html } from 'effect/ui/html';
 import { Menu } from 'effect/ui/kit';
 import { Anchor, anchorLabel, Destination } from '../anchor.ts';
 import { Button } from './button.ts';
-import { EllipsisVerticalIcon, Icon } from './icon.ts';
+import { ChevronDownIcon, EllipsisVerticalIcon, Icon } from './icon.ts';
 import { cn } from './utils.ts';
 
 const MenuMessage = UiSchema.TaggedEnum({
@@ -35,8 +35,9 @@ export const DropdownMenu = Html.component({
 	name: 'DropdownMenu',
 	props: Schema.Struct({
 		label: Schema.String,
+		text: Schema.optional(Schema.String),
 		variant: Schema.Literals(['ghost', 'outline']),
-		size: Schema.Literals(['icon', 'icon-sm']),
+		size: Schema.Literals(['default', 'sm', 'icon', 'icon-sm']),
 		items: Schema.Array(MenuItem)
 	}),
 	model: Schema.Struct({ open: Schema.Boolean }),
@@ -81,7 +82,11 @@ export const DropdownMenu = Html.component({
 						element: menu.trigger({ element: h.button })
 					})
 						.attr('aria-label', h.props.label)
-						.children(Icon(h, EllipsisVerticalIcon)),
+						.children(
+							h.props.text === undefined
+								? Icon(h, EllipsisVerticalIcon)
+								: [h.props.text, Icon(h, ChevronDownIcon)]
+						),
 					menu.positioner(h.div.class(MENU_POSITIONER)).children(
 						menu
 							.popup(h.div.class(MENU_POPUP))

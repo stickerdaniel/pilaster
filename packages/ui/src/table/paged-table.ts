@@ -13,6 +13,7 @@ import {
 	ChevronsLeftIcon,
 	ChevronsRightIcon,
 	CircleAlertIcon,
+	cn,
 	Icon,
 	Input,
 	RevealClippedText,
@@ -24,7 +25,8 @@ import {
 	TableCell,
 	TableHead,
 	TableHeader,
-	TableRow
+	TableRow,
+	TickBox
 } from '#repo/components/internal';
 import { readAt } from '../action/changes.ts';
 import { ROW_ACTIONS, ROW_LINK } from './row-links.ts';
@@ -74,11 +76,32 @@ const ROW = 'h-12.25';
 const ROW_PX = 49;
 const HEAD_PX = 41;
 const ACTIONS_PX = 52;
+const TICKS_PX = 40;
 const EDGES_PX = 17;
 const SIDEWAYS = 'clamp(0px, (var(--needs) - 100cqw) * 9999, var(--scrollbar-w))';
 
-export const widthOf = (columns: ReadonlyArray<{ readonly width: number }>, actions: boolean) =>
-	columns.reduce((sum, { width }) => sum + width, EDGES_PX + (actions ? ACTIONS_PX : 0));
+export const widthOf = (
+	columns: ReadonlyArray<{ readonly width: number }>,
+	{ actions, ticks }: { readonly actions: boolean; readonly ticks: boolean }
+) =>
+	columns.reduce(
+		(sum, { width }) => sum + width,
+		EDGES_PX + (actions ? ACTIONS_PX : 0) + (ticks ? TICKS_PX : 0)
+	);
+
+export const PageBox = Html.ref('PageBox', 'button');
+
+export interface Selecting<Msg, Row> {
+	readonly list: string;
+	readonly count: number;
+	readonly text: string;
+	readonly closed: boolean;
+	readonly buttons: View.Children<Msg, never>;
+	readonly isTicked: (row: Row) => boolean;
+	readonly nameOf: (row: Row) => string;
+	readonly onRow: (row: Row, range: boolean) => Msg;
+	readonly onPage: (ticked: boolean) => Msg;
+}
 
 export const PagedTable = <Msg, Row extends { readonly id: string }, Field extends string>(
 	h: Html.H<Msg>,
@@ -102,6 +125,7 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 		readonly href: (row: Row) => string;
 		readonly toolbar: View.Children<Msg, never>;
 		readonly actions: false | ((row: Row, index: number) => View.Children<Msg, never>[number]);
+		readonly selecting: Selecting<Msg, Row> | undefined;
 		readonly onSearch: (text: string) => Msg;
 		readonly onSort: (sort: Sort<Field>) => Msg;
 		readonly onPageSize: (size: number) => Msg;
@@ -109,7 +133,7 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 		readonly within: boolean;
 	}
 ) => {
-	const { columns, position, pageSize, total, actions, within } = options;
+	const { columns, position, pageSize, total, actions, within, selecting } = options;
 	const { one, other } = options.noun;
 	const loaded = Option.getOrUndefined(AsyncResult.value(options.page));
 	const loading = AsyncResult.isInitial(options.page);
@@ -123,6 +147,15 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 	const pageCount = Option.map(total, (count) =>
 		Math.max(position.page, Math.ceil(count / pageSize))
 	);
+
+	const pressedAll = (pressed: Html.Events['keydown']) => {
+		const isAll = pressed.key.toLowerCase() === 'a' && (pressed.ctrl || pressed.meta);
+		return isAll && !pressed.shift && !pressed.alt ? selecting?.onPage(true) : undefined;
+	};
+
+	const width = columns.length + (actions ? 1 : 0) + (selecting ? 1 : 0);
+	const tickedHere = selecting ? (loaded?.entries.filter(selecting.isTicked).length ?? 0) : 0;
+	const pageState = tickedHere === 0 ? 'none' : tickedHere === count ? 'ticked' : 'some';
 
 	const header = (column: Column<Row, Field>): View.Content<Msg> => {
 		const head = TableHead(h)
@@ -156,7 +189,7 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 			.key('message')
 			.children(
 				TableCell(h, { class: `p-0 ${within ? 'h-[calc(var(--box)-3.75rem)]' : 'h-24'} ${tone}` })
-					.attr('colspan', String(columns.length + (actions ? 1 : 0)))
+					.attr('colspan', String(width))
 					.children(
 						h.div
 							.class('sticky left-0 w-[100cqw] px-2 text-center whitespace-normal')
@@ -171,6 +204,7 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 					.key(`skeleton-${row}`)
 					.attr('aria-hidden', 'true')
 					.children(
+						selecting && TableCell(h, { class: 'pl-3' }).children(Skeleton(h, { class: 'size-4' })),
 						columns.map((column, index) =>
 							TableCell(h)
 								.key(column.id)
@@ -185,10 +219,27 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 			];
 		if (!loaded?.entries.length)
 			return [message(options.narrowed ? 'No results.' : `No ${other}.`, 'text-muted-foreground')];
-		return loaded.entries.map((row, position) =>
-			TableRow(h, { class: `${ROW} cursor-pointer has-data-popup-open:bg-muted/50` })
+		return loaded.entries.map((row, position) => {
+			const isTicked = selecting?.isTicked(row);
+			return TableRow(h, {
+				class: `${ROW} cursor-pointer has-data-popup-open:bg-muted/50${isTicked ? ' bg-muted/50' : ''}`
+			})
 				.key(row.id)
+				.attr('aria-selected', isTicked === undefined ? undefined : isTicked ? 'true' : 'false')
 				.children(
+					selecting &&
+						TableCell(h, { class: 'pl-3' })
+							.attr(ROW_ACTIONS, '')
+							.children(
+								TickBox(h, {
+									key: `tick ${row.id}`,
+									label: `Select ${selecting.nameOf(row)}`,
+									state: isTicked ? 'ticked' : 'none',
+									closed: selecting.closed,
+									onKey: pressedAll,
+									onPress: ({ range }) => selecting.onRow(row, range)
+								})
+							),
 					columns.map((column, index) => {
 						const cell = column.cell(h, row, now);
 						return TableCell(h)
@@ -206,8 +257,8 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 							);
 					}),
 					actions && TableCell(h).attr(ROW_ACTIONS, '').children(actions(row, position))
-				)
-		);
+				);
+		});
 	};
 
 	const move = (label: string, icon: typeof SearchIcon, target: Position | undefined, wide = '') =>
@@ -270,6 +321,20 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 			TableRow(h, {
 				class: 'hover:[&>th]:bg-muted dark:hover:[&>th]:bg-background'
 			}).children(
+				selecting &&
+					TableHead(h, { class: 'pl-3' })
+						.style({ width: `${TICKS_PX}px`, minWidth: `${TICKS_PX}px` })
+						.children(
+							TickBox(h, {
+								key: 'page',
+								label: 'Select this page',
+								state: pageState,
+								closed: selecting.closed || count === 0,
+								ref: PageBox.at(selecting.list),
+								onKey: pressedAll,
+								onPress: () => selecting.onPage(pageState !== 'ticked')
+							})
+						),
 				columns.map(header),
 				actions &&
 					TableHead(h)
@@ -280,8 +345,8 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 		TableBody(h, { class: endsEarly ? '*:last:border-b!' : '' }).children(body())
 	);
 
-	const table = h.div
-		.class('flex min-h-0 min-w-0 flex-col overflow-hidden rounded-md border')
+	const frame = h.div.class('flex min-h-0 min-w-0 flex-col overflow-hidden rounded-md border');
+	const table = (selecting ? frame.on('keydown', pressedAll, { preventDefault: true }) : frame)
 		.style(
 			within ? { '--box': `min(32rem, 60dvh, ${HEAD_PX + pageSize * ROW_PX}px + ${SIDEWAYS})` } : {}
 		)
@@ -294,55 +359,86 @@ export const PagedTable = <Msg, Row extends { readonly id: string }, Field exten
 			RevealClippedText(h, {})
 		);
 
-	const footer = h.div.class('flex shrink-0 items-center justify-between px-2').children(
-		h.div.class('hidden flex-1 text-sm text-muted-foreground tabular-nums lg:block').children(
+	const isSelecting = selecting !== undefined && selecting.count > 0;
+	const counted = h.div
+		.class(
+			cn(
+				'hidden flex-1 text-sm text-muted-foreground tabular-nums lg:block',
+				isSelecting && 'lg:hidden'
+			)
+		)
+		.children(
 			Option.match(total, {
 				onNone: () => '',
 				onSome: (count) =>
 					within ? '' : `${count.toLocaleString('en')} ${count === 1 ? one : other}`
 			})
-		),
-		h.div.class('flex w-full items-center gap-8 lg:w-fit').children(
-			h.div.class('hidden items-center gap-2 lg:flex').children(
-				h.span.class('text-sm font-medium').children('Rows per page'),
-				h.div.class('w-20').children(
-					Select(h, {
-						key: 'page-size',
-						props: {
-							label: 'Rows per page',
-							items: options.pageSizes.map((size) => ({
-								value: String(size),
-								label: String(size)
-							})),
-							value: String(pageSize),
-							size: 'sm',
-							side: 'top'
-						},
-						onEmit: { Picked: ({ value }) => options.onPageSize(Number(value)) }
-					})
+		);
+	const selected =
+		selecting &&
+		h.div
+			.class(
+				cn(
+					'flex flex-wrap items-center gap-x-2',
+					isSelecting && 'min-h-8 basis-full lg:min-h-0 lg:flex-1'
 				)
-			),
-			h.div.class('text-sm font-medium tabular-nums lg:min-w-32').children(
-				Option.match(pageCount, {
-					onNone: () => `Page ${position.page}`,
-					onSome: (count) => `Page ${position.page} of ${count}`
-				})
-			),
-			h.div
-				.class('ml-auto flex items-center gap-2 lg:ml-0')
-				.children(
-					move(
-						'Go to first page',
-						ChevronsLeftIcon,
-						position.page > 1 ? FIRST_PAGE : undefined,
-						'hidden lg:flex'
-					),
-					move('Go to previous page', ChevronLeftIcon, previous),
-					move('Go to next page', ChevronRightIcon, next),
-					move('Go to last page', ChevronsRightIcon, last, 'hidden lg:flex')
-				)
+			)
+			.children(
+				h.p
+					.class('text-sm text-pretty text-muted-foreground tabular-nums')
+					.attr('role', 'status')
+					.children(isSelecting ? selecting.text : ''),
+				isSelecting && selecting.buttons
+			);
+
+	const footer = h.div
+		.class(
+			cn('flex shrink-0 items-center justify-between px-2', isSelecting && 'flex-wrap gap-y-3')
 		)
-	);
+		.children(
+			counted,
+			selected,
+			h.div.class('flex w-full items-center gap-8 lg:w-fit').children(
+				h.div.class('hidden items-center gap-2 lg:flex').children(
+					h.span.class('text-sm font-medium').children('Rows per page'),
+					h.div.class('w-20').children(
+						Select(h, {
+							key: 'page-size',
+							props: {
+								label: 'Rows per page',
+								items: options.pageSizes.map((size) => ({
+									value: String(size),
+									label: String(size)
+								})),
+								value: String(pageSize),
+								size: 'sm',
+								side: 'top'
+							},
+							onEmit: { Picked: ({ value }) => options.onPageSize(Number(value)) }
+						})
+					)
+				),
+				h.div.class('text-sm font-medium tabular-nums lg:min-w-32').children(
+					Option.match(pageCount, {
+						onNone: () => `Page ${position.page}`,
+						onSome: (count) => `Page ${position.page} of ${count}`
+					})
+				),
+				h.div
+					.class('ml-auto flex items-center gap-2 lg:ml-0')
+					.children(
+						move(
+							'Go to first page',
+							ChevronsLeftIcon,
+							position.page > 1 ? FIRST_PAGE : undefined,
+							'hidden lg:flex'
+						),
+						move('Go to previous page', ChevronLeftIcon, previous),
+						move('Go to next page', ChevronRightIcon, next),
+						move('Go to last page', ChevronsRightIcon, last, 'hidden lg:flex')
+					)
+			)
+		);
 
 	return h.div
 		.class(`flex min-h-0 min-w-0 flex-col ${within ? '@container col-span-full gap-3' : 'gap-6'}`)
