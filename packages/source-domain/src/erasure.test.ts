@@ -134,10 +134,16 @@ test.concurrent(
 				const gate = yield* held;
 				const { ada, as } = yield* database.serve({ before: () => gate.wait });
 				const bo = yield* as('bo');
+				const answersTo = (term: string) =>
+					Effect.all([ada, bo].map((client) => client.PilasterSearch({ term, only: null })));
 				const found = (term: string) =>
-					Effect.map(
-						Effect.all([ada, bo].map((client) => client.PilasterSearch({ term, only: null }))),
-						(answers) => answers.map(({ groups }) => groups)
+					Effect.map(answersTo(term), (answers) =>
+						answers.map(({ groups }) =>
+							groups.map(({ hits, ...group }) => ({
+								...group,
+								hits: hits.map(({ id, title }) => ({ id, title }))
+							}))
+						)
 					);
 				const both = <Group>(...groups: readonly Group[]) => [groups, groups];
 				const customer = { resource: 'Customers', count: 1, hits: [{ id: 'mug', title: SECRET }] };
@@ -161,6 +167,7 @@ test.concurrent(
 				yield* ada.CustomerCount({ search: '', filters: {} }, { atLeast });
 				expect(yield* found(SECRET)).toEqual(both());
 				expect(yield* found('first')).toEqual(both(order));
+				expect(JSON.stringify(yield* answersTo('first'))).not.toContain(SECRET);
 				expect(yield* progressOf(ada, 'mug')).toBe('running');
 				yield* gate.open;
 				yield* isFinished(ada, 'mug');
