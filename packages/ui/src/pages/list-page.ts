@@ -17,8 +17,10 @@ import {
 	XIcon
 } from '#repo/components/internal';
 import {
+	askedIn,
 	filterableIn,
 	idsIn,
+	isSpan,
 	listingOf,
 	PAGE_SIZES,
 	PageSize,
@@ -28,7 +30,7 @@ import {
 	type AvailableAlone,
 	type Filtered
 } from '#repo/core/internal';
-import { entriesIn } from '#repo/fields/internal';
+import { entriesIn, narrowedText } from '#repo/fields/internal';
 import { changesAfter } from '../action/changes.ts';
 import { FocusIfLost } from '../focus.ts';
 import { ReadServed } from '../resource/panel-queries.ts';
@@ -115,8 +117,8 @@ const Acted = Schema.Struct({ id: Schema.String, row: Schema.Int, landed: Schema
 const WIDE = 'max-w-full min-w-48';
 const ONLY = 'only ';
 
-const chosenIn = ({ filters }: Filtered<AnyResource>) =>
-	Object.entries(filters).flatMap(([field, values]) => (values ? [[field, values] as const] : []));
+const chosenIn = (resource: AnyResource, address: Address<AnyResource>) =>
+	Object.entries(askedIn(resource, address));
 
 const isAsked = ({ field, values }: typeof Limit.Type, address: object) =>
 	JSON.stringify(valuesOf(address)[field] ?? []) === JSON.stringify(values);
@@ -160,7 +162,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 
 	const referencesIn = (props: RowsProps) => {
 		const { filters } = kit.seenBy(props.person);
-		return chosenIn(listingOf(resource, addressOf(props))).filter(
+		return chosenIn(resource, addressOf(props)).filter(
 			([field]) => !filters.includes(field) && field !== props.within?.through
 		);
 	};
@@ -525,8 +527,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			const listing = listingOf(seen, address);
 			const { search, sort } = listing;
 			const isOpen = (field: string) => field !== within?.through;
-			const filterable = seen.filters.filter(isOpen);
-			const chosen = new Map(chosenIn(listing).filter(([field]) => isOpen(field)));
+			const chosen = new Map(chosenIn(seen, address).filter(([field]) => isOpen(field)));
 			const create = available && kit.createOffer(available);
 			const alone = available ? kit.aloneOffers(available) : [];
 			const named = namedIn(h.props);
@@ -544,6 +545,20 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				several: values.length > 1,
 				name: `${kit.field(field).title}: ${values.map((value) => nameOf(field, value)).join(', ')}`
 			}));
+			const drawn = seen.filters.filter(isOpen).flatMap((field) => {
+				const filter = kit.filter(field);
+				const values = chosen.get(field) ?? [];
+				return filter && !values.some(isSpan) ? [{ field, filter, values }] : [];
+			});
+			const limits = [
+				...references,
+				...seen.filters.flatMap((field) => {
+					const values = chosen.get(field);
+					return values && !drawn.some((each) => each.field === field)
+						? [{ field, several: true, name: narrowedText(kit.field(field), values) }]
+						: [];
+				})
+			];
 			const failed = AsyncResult.fail<unknown, Page<TableRow>>(refusal);
 			const mayCreate =
 				kit.mayCreate(person) &&
@@ -683,20 +698,20 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						expectedTotal: countIn(h.queries.expectedTotal),
 						lastCursor: AsyncResult.value(h.queries.lastPage),
 						filters:
-							(filterable.length > 0 || references.length > 0) &&
+							(drawn.length > 0 || limits.length > 0) &&
 							h.div.class('flex flex-wrap items-center gap-2').children(
-								filterable.map((field) =>
+								drawn.map(({ field, filter, values }) =>
 									h.div
 										.key(field)
-										.class((chosen.get(field)?.length ?? 0) > 1 ? WIDE : 'w-32.5')
+										.class(values.length > 1 ? WIDE : 'w-32.5')
 										.children(
-											kit.filter(field).filter(h, {
-												values: (chosen.get(field) ?? []) as never,
+											filter.filter(h, {
+												values: values as never,
 												onPick: (values) => ListMessage.PickedFilter({ field, values })
 											})
 										)
 								),
-								references.map(({ field, several, name }) =>
+								limits.map(({ field, several, name }) =>
 									Button(h, {
 										variant: 'outline',
 										size: 'default',

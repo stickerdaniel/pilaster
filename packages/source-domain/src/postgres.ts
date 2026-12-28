@@ -27,6 +27,7 @@ import {
 	searchedIn,
 	sortedIn,
 	sortKindOf,
+	termsIn,
 	type Group,
 	type Order,
 	type Selection,
@@ -160,14 +161,17 @@ const openTable = Effect.fnUntraced(function* (
 	});
 	yield* sql.withTransaction(prepare);
 
-	const { matching, some } = filtersOn(sql, (field) => {
+	const { matching, every, some } = filtersOn(sql, (field) => {
 		const schemaOf = schema.fields[field];
 		return schemaOf
 			? { at: named(`value.${field}`), kind: kindOf(schemaOf) }
 			: { at: sql`NULL::jsonb`, kind: undefined };
 	});
 
-	const chosen = ({ where, search }: Selection<AnyRow>) =>
+	const textHolds = (name: string, term: string) =>
+		sql`strpos(${named(name)}, ${storable(term)}) > 0`;
+
+	const chosen = ({ where, search, contains }: Selection<AnyRow>) =>
 		sql.and([
 			sql`${row} IS NOT NULL`,
 			...(isAmong(where.id) ? [sql`${id} = ANY(${where.id.in.map(ordered)}::text[])`] : []),
@@ -177,7 +181,7 @@ const openTable = Effect.fnUntraced(function* (
 						some([
 							...search.fields
 								.flatMap((field) => searchPartsOf(schema, field))
-								.map(({ name }) => sql`strpos(${named(name)}, ${storable(search.term)}) > 0`),
+								.map(({ name }) => textHolds(name, search.term)),
 							...Object.entries(search.refers).map(([field, ids]) => {
 								const at = named(`value.${field}`);
 								const among = sql`${ids.map(storable)}::text[]`;
@@ -185,7 +189,17 @@ const openTable = Effect.fnUntraced(function* (
 							})
 						])
 					]
-				: [])
+				: []),
+			...termsIn({ contains }).map(({ field, terms }) => {
+				const names = searchPartsOf(schema, field).map(({ name }) => name);
+				return some(
+					terms.map((term) =>
+						term === null
+							? every(names.map((name) => sql`${named(name)} = ''`))
+							: some(names.map((name) => textHolds(name, term)))
+					)
+				);
+			})
 		]);
 
 	const rowsOf = (statement: Statement<{ readonly row: string }>) =>

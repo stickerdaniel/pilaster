@@ -6,9 +6,10 @@ import type { Rule } from './access.ts';
 import { NO_CHECKS, type RecordChecks } from './check.ts';
 import { checkAction, inputOutlinesOf, type AnyAction } from './action.ts';
 import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
-import { hasDefault, itemsOf } from './ast.ts';
-import { acceptsNull, holdsReferences, languagesMistake, referencesIn, targetOf } from './field.ts';
+import { acceptsNull, fieldOf, languagesMistake, referencesIn, targetOf } from './field.ts';
+import { narrowingOf, valueOf, type Format } from './filter.ts';
 import { checkLinks, type Link } from './link.ts';
+import { When } from './period.ts';
 import { checkSections, type AnySections, type Sections } from './sections.ts';
 import { singularOf, wordsOf, type Noun } from './words.ts';
 import type { FieldOf, RecordOf, RecordSchema, ReferenceOf } from './record.ts';
@@ -264,16 +265,28 @@ export const Resource = <
 
 type FilterSetup = Pick<AnyResource, 'schema' | 'filterAs'>;
 
-export const filterSchemaOf = ({ schema, filterAs }: FilterSetup, field: string) =>
-	filterAs[field] ?? schema.fields[field] ?? Schema.Never;
+export const narrowingIn = ({ schema, filterAs }: FilterSetup, field: string) => {
+	const held = schema.fields[field];
+	return held && !filterAs[field] ? narrowingOf(held) : null;
+};
 
-export const filterValueOf = (resource: FilterSetup, field: string): Schema.Constraint => {
-	const held = resource.schema.fields[field];
-	const value = filterSchemaOf(resource, field);
-	const [item] = held && holdsReferences(held) ? itemsOf(held.ast) : [];
-	if (item) return Schema.NullOr(Schema.make(item));
-	if (field in resource.filterAs) return held && acceptsNull(held) ? Schema.NullOr(value) : value;
-	return hasDefault(value) ? Schema.toType(value) : value;
+export const chosenFrom = (resource: FilterSetup, field: string): Schema.Constraint | undefined => {
+	const { schema, filterAs } = resource;
+	const held = schema.fields[field] ?? Schema.Never;
+	const narrowing = narrowingIn(resource, field);
+	if (narrowing !== 'time') return narrowing ? undefined : (filterAs[field] ?? held);
+	return When.annotate({ title: fieldOf(field, held).title, admin: { kind: 'when' } });
+};
+
+export const filterValueOf = (
+	{ schema, filterAs }: FilterSetup,
+	field: string,
+	format: Format = 'sent'
+): Schema.Constraint => {
+	const held = schema.fields[field] ?? Schema.Never;
+	const own = filterAs[field];
+	if (!own) return valueOf(held, format);
+	return acceptsNull(held) ? Schema.NullOr(own) : own;
 };
 
 export const filterableIn = ({

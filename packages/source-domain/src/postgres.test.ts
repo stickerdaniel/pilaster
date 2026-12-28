@@ -10,7 +10,7 @@ import { countedBy, Languages, refersTo, When, type RecordSchema } from '#repo/c
 import { layerPostgres } from './postgres.ts';
 import { RecordStore, type TableShape } from './store.ts';
 import { startPostgres } from './testing/postgres.ts';
-import { MayBorrow, openWorkshop, Records, CratesPerShelf } from './testing/workshop.ts';
+import { openWorkshop, CratesPerShelf } from './testing/workshop.ts';
 
 const Part = Schema.Struct({
 	id: Schema.String,
@@ -261,19 +261,6 @@ test.each(['memory', 'Postgres'])(
 		expect(found.refused).toMatchObject({ _tag: 'FieldUnseen', field: 'left' });
 	}
 );
-
-test('a number that is no time is refused as a filter where it is declared', () => {
-	const Book = Schema.Struct({ id: Schema.String, pages: Schema.Int });
-	const BookRecord = Records.Aggregate('Book', { schema: Book, right: MayBorrow });
-	expect(() =>
-		Records.Resource('Books', {
-			from: BookRecord,
-			right: MayBorrow,
-			title: 'id',
-			filters: ['pages']
-		})
-	).toThrow('The filter pages of Books is a number');
-});
 
 interface Plan {
 	readonly 'Node Type': string;

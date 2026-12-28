@@ -5,7 +5,7 @@ import * as Schema from 'effect/Schema';
 import { Route } from 'effect/ui';
 import {
 	addressFields,
-	filterSchemaOf,
+	filterValueOf,
 	listsOf,
 	PageSize,
 	referencesIn,
@@ -182,7 +182,8 @@ export const routesOf = <P extends AnyPanel>({ resources, dashboards, pages }: P
 	const routes: AnyRoutes['routes'] = { ...frame.routes };
 	for (const resource of resources) {
 		const { resourceName, filters } = resource;
-		for (const field of filters) Schema.toCodecStringTree(filterSchemaOf(resource, field));
+		for (const field of filters)
+			Schema.toCodecStringTree(filterValueOf(resource, field, 'written'));
 		if (resourceName in frame || resourceName === 'then')
 			refuse(`The routes have a member ${resourceName}, so give the resource another name`);
 		const { path } = Route.make(pathOf(resourceName));

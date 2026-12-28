@@ -4,7 +4,7 @@ A dashboard has numbers from your lists, such as the orders of the last 30 days.
 
 ## Count the records of a resource
 
-A metric belongs to one resource. `Orders` is the resource from [Resources](resources.md) with the time of the order, and `filters` has this time. This is `orders.ts`:
+A metric belongs to one resource. `Orders` is the resource from [Resources](resources.md) with the time of the order, and `filters` has this time and the pieces. This is `orders.ts`:
 
 ```ts orders.ts
 import * as Schema from 'effect/Schema';
@@ -17,6 +17,7 @@ const Order = Schema.Struct({
 	id: Schema.String,
 	productId: Schema.String.pipe(Admin.refersTo(() => ProductRecord.schema)),
 	at: Schema.Int.annotate({ title: 'Ordered', admin: { kind: 'dateTime' } }),
+	pieces: Schema.Int,
 	paid: Schema.Boolean
 });
 
@@ -29,7 +30,7 @@ export class Orders extends Records.Resource('Orders', {
 	from: OrderRecord,
 	right: SignedIn,
 	title: 'productId',
-	filters: ['paid', 'at'],
+	filters: ['paid', 'at', 'pieces'],
 	sorts: ['at']
 }) {}
 ```
@@ -53,6 +54,13 @@ export class Ordered extends Admin.Metric('Ordered', {
 	better: 'more'
 }) {}
 
+export class Bulk extends Admin.Metric('Bulk', {
+	of: Orders,
+	title: 'Orders of 50 pieces or more',
+	filters: { pieces: [{ from: 50 }] },
+	period: 'at'
+}) {}
+
 export class PerProduct extends Admin.Metric('PerProduct', {
 	of: Orders,
 	title: 'New orders per product',
@@ -61,7 +69,7 @@ export class PerProduct extends Admin.Metric('PerProduct', {
 }) {}
 
 export class Sales extends Admin.Dashboard('Sales', {
-	metrics: [ToPay, Ordered, PerProduct],
+	metrics: [ToPay, Ordered, Bulk, PerProduct],
 	startsWith: 'last 30 days'
 }) {}
 ```
@@ -90,15 +98,15 @@ export class ShopAdmin extends Admin.Panel('ShopAdmin', {
 
 `of` is required.
 
-| Option    | What it sets                                                      | Without it                       |
-| --------- | ----------------------------------------------------------------- | -------------------------------- |
-| `of`      | the resource with the records                                     |                                  |
-| `title`   | the heading of the card                                           | made from the name of the metric |
-| `help`    | a sentence behind the button next to the heading                  | no button                        |
-| `filters` | a list of values for each filter that the metric needs            | all records                      |
-| `period`  | the time that falls into the period, one of the `filters`         | the count of now                 |
-| `better`  | `'more'` or `'less'`, the direction with the green number         | a change without a color         |
-| `by`      | a choice, yes or no, or a relation that splits the count in parts | one number                       |
+| Option    | What it sets                                                                         | Without it                       |
+| --------- | ------------------------------------------------------------------------------------ | -------------------------------- |
+| `of`      | the resource with the records                                                        |                                  |
+| `title`   | the heading of the card                                                              | made from the name of the metric |
+| `help`    | a sentence behind the button next to the heading                                     | no button                        |
+| `filters` | a list of [values](resources.md#filter-a-list) for each filter that the metric needs | all records                      |
+| `period`  | the time that falls into the period, one of the `filters`                            | the count of now                 |
+| `better`  | `'more'` or `'less'`, the direction with the green number                            | a change without a color         |
+| `by`      | a choice, yes or no, or a relation that splits the count in parts                    | one number                       |
 
 ## Options of a dashboard
 

@@ -185,5 +185,5 @@ export const filtersOn = (sql: SqlClient, placeOf: (field: string) => Place) => 
 		]);
 	};
 
-	return { matching: (filter: Domain.Filter<unknown>) => matching(filter), some };
+	return { matching: (filter: Domain.Filter<unknown>) => matching(filter), every, some };
 };

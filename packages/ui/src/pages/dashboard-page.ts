@@ -11,7 +11,15 @@ import {
 	Tooltip,
 	TooltipContent
 } from '#repo/components/internal';
-import { countedBy, isPeriod, lengthOf, type AnyMetric, type Period } from '#repo/core/internal';
+import {
+	askedBy,
+	countedBy,
+	isPeriod,
+	lengthOf,
+	narrowingIn,
+	type AnyMetric,
+	type Period
+} from '#repo/core/internal';
 import { daysIn } from '#repo/fields/internal';
 import { readAt } from '../action/changes.ts';
 import { queriesOf, refusalIn } from '../resource/resource-queries.ts';
@@ -205,7 +213,7 @@ export const dashboardPageOf = ({ bound, routes }: Setup, boards: readonly Board
 						AsyncResult.value(result),
 						(tally) => !Equal.equals(tally.counted, counted)
 					),
-					href: listHref(metric, counted.filters),
+					href: listHref(metric, askedBy(metric, period)),
 					help: help(h, metric, helped === metric.metricName)
 				};
 			};
@@ -260,7 +268,8 @@ export const dashboardPageOf = ({ bound, routes }: Setup, boards: readonly Board
 					inParts.length > 0 &&
 						h.div.class('flex flex-wrap gap-3 md:gap-4').children(
 							inParts.map(({ metric, by }) => {
-								const { filters } = countedBy(metric, period);
+								const filters = askedBy(metric, period);
+								const narrowing = narrowingIn(metric.of, by);
 								const { text, relation } = bound.field(metric.of, by);
 								return partsCard(h, {
 									...cardOf(metric),
@@ -268,10 +277,15 @@ export const dashboardPageOf = ({ bound, routes }: Setup, boards: readonly Board
 										value === null || value === ''
 											? 'Not set'
 											: text({ value: value as never, label: label ?? undefined }),
-									hrefOf: ({ value, label }) =>
-										value === '' || (relation && value !== null && label === null)
-											? undefined
-											: listHref(metric, { ...filters, [by]: [value] }),
+									hrefOf: ({ value, label }) => {
+										const isUnseen = relation && value !== null && label === null;
+										if (value === '' || narrowing === 'text' || isUnseen) return undefined;
+										const isDay = narrowing !== null && value !== null;
+										return listHref(metric, {
+											...filters,
+											[by]: [isDay ? { from: value, to: value } : value]
+										});
+									},
 									unfolded: unfolded.includes(metric.metricName),
 									onToggle: DashboardMessage.ToggledParts({ metric: metric.metricName })
 								}).key(metric.metricName);

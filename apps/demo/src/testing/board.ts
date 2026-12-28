@@ -450,6 +450,15 @@ class Stands extends Records.Resource('Stands', {
 	actions: [Move]
 }) {}
 
+class DueInTheNight extends Admin.Metric('DueInTheNight', {
+	of: Loans,
+	filters: { due: [{ from: '2026-03-29', to: '2026-03-29' }] }
+}) {}
+class Returns extends Admin.Dashboard('Returns', {
+	metrics: [DueInTheNight],
+	startsWith: 'last 30 days'
+}) {}
+
 class Board extends Domain.Model('Board', {
 	aggregates: [
 		TaskRecord,
@@ -505,7 +514,8 @@ class Board extends Domain.Model('Board', {
 class BoardApi extends Domain.Api('BoardApi', { model: Board }) {}
 class BoardAdmin extends Admin.Panel('BoardAdmin', {
 	serves: BoardApi,
-	resources: [Tasks, Places, Wishes, Orders, Trips, Exhibits, Loans, Stands]
+	resources: [Tasks, Places, Wishes, Orders, Trips, Exhibits, Loans, Stands],
+	dashboards: [Returns]
 }) {}
 
 const board = connect(BoardApi);

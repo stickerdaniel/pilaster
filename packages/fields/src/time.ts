@@ -34,6 +34,16 @@ const withoutZone = (instantOf: typeof startOf, options: Intl.DateTimeFormatOpti
 
 export const mediumDay = withoutZone(startOf, { dateStyle: 'medium' });
 export const fullDay = withoutZone(startOf, { weekday: 'short', ...DAY, year: 'numeric' });
+const monthOf = withoutZone(startOf, { month: 'short' });
+
+export const daySpan = (from: string, to = from) => {
+	const partsOf = (day: string) => [Number(day.slice(8)), monthOf(day), day.slice(0, 4)];
+	const [first, last] = [partsOf(from), partsOf(to)];
+	const differs = first.findLastIndex((part, index) => part !== last[index]);
+	const start = first.slice(0, differs + 1).join(' ');
+	return (start && `${start} to `) + last.join(' ');
+};
+
 export const timeOfDay = withoutZone(onAnyDay, CLOCK);
 
 export const dayOf = (text: string) =>

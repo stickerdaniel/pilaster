@@ -207,6 +207,36 @@ export const metric = Admin.Metric('OpenNotes', {
 });
 `;
 
+const SPANS = `import { MayOpenRooms } from './acting.ts';
+import { Records } from './records.ts';
+import { oneOf, type Table } from '#repo/source-domain';
+const about = { right: MayOpenRooms };
+const Offer = Schema.Struct({
+	id: Schema.String,
+	price: Schema.NullOr(Schema.Number),
+	came: Schema.Int.annotate({ admin: { kind: 'dateTime' } }),
+	note: Schema.String
+});
+class OfferRecord extends Records.Aggregate('Offer', { ...about, schema: Offer }) {}
+class Offers extends Records.Resource('Offers', {
+	...about,
+	from: OfferRecord,
+	title: 'id',
+	filters: ['price', 'came', 'note']
+}) {}
+export const metric = Admin.Metric('Dear', {
+	of: Offers,
+	filters: { price: [{ from: 100 }, null], came: [{ to: '2026-12-24' }], note: [{ contains: 'new' }] }
+});
+const Asked = Schema.Struct({
+	price: Admin.filterOf(Offer.fields.price),
+	came: Admin.filterOf(Offer.fields.came),
+	note: Admin.filterOf(Offer.fields.note)
+});
+export const count = (offers: Table<typeof Offer.Type>, asked: typeof Asked.Type) =>
+	offers.count(oneOf(asked, 0));
+`;
+
 const BY_HAND = `import { tallyOf, type Table } from '#repo/source-domain';
 declare const visits: Table<{ readonly id: string; readonly guest: string }>;
 export const counted = tallyOf(visits, {
@@ -728,6 +758,28 @@ const CASES: readonly Case[] = [
 		change: ['filterAs: { end: BookingTime }', 'filterAs: { end: Schema.String }'],
 		line: "period: 'end'",
 		message: 'Bookings has no filter by a time'
+	},
+	{
+		name: 'a metric with a number in the place of a span',
+		valid: SPANS,
+		change: ['price: [{ from: 100 }, null]', 'price: [100]'],
+		message: "Type 'number' is not assignable to type"
+	},
+	{
+		name: 'a metric with a bare text in the place of a text to look for',
+		valid: SPANS,
+		change: ["note: [{ contains: 'new' }]", "note: ['new']"],
+		message: "Type 'string' is not assignable to type 'TextFilter'"
+	},
+	{
+		name: 'a query by hand for a number that the row holds as a text',
+		valid: SPANS,
+		change: [
+			'Table<typeof Offer.Type>',
+			'Table<{ readonly id: string; readonly price: string; readonly came: number; readonly note: string }>'
+		],
+		line: '	offers.count(oneOf(asked, 0));',
+		message: "Types of property 'price' are incompatible"
 	},
 	{
 		name: 'a tally by hand in parts of a field that the row lacks',

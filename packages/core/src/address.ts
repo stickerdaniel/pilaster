@@ -3,8 +3,10 @@ import * as Schema from 'effect/Schema';
 import * as SchemaGetter from 'effect/SchemaGetter';
 import { present } from './ast.ts';
 import { acceptsNull } from './field.ts';
+import { isSpan, momentsOf, type NarrowedField, type Span } from './filter.ts';
+import type { Period } from './period.ts';
 import type { ListedIn, RecordOf, ReferenceOf } from './record.ts';
-import { filterableIn, filterValueOf, type AnyResource } from './resource.ts';
+import { filterableIn, filterValueOf, narrowingIn, type AnyResource } from './resource.ts';
 
 export const PageSize = Schema.Literals([5, 25, 50, 100]);
 export type PageSize = typeof PageSize.Type;
@@ -15,17 +17,25 @@ type FilterOf<R extends AnyResource> = R['filters'][number];
 type FilterableOf<R extends AnyResource> = FilterOf<R> | ReferenceOf<R['schema']>;
 type Held<R extends AnyResource, Field> = RecordOf<R['schema']>[Field &
 	keyof RecordOf<R['schema']>];
-type FilterValue<R extends AnyResource, Filter> = Filter extends keyof R['filterAs']
+type FilterValue<R extends AnyResource, Filter, Day = never> = Filter extends keyof R['filterAs']
 	? Extract<R['filterAs'][Filter], Schema.Constraint>['Type'] | Extract<Held<R, Filter>, null>
-	: [ListedIn<R['schema'], Filter>] extends [never]
-		? Exclude<Held<R, Filter>, undefined>
-		: ListedIn<R['schema'], Filter>[number] | null;
-type FilterSchema<R extends AnyResource, Filter extends string> = Filter extends keyof R['filterAs']
-	? Extract<R['filterAs'][Filter], Schema.Constraint>
-	: [ListedIn<R['schema'], Filter>] extends [never]
-		? R['schema']['fields'][Filter]
-		: Schema.NullOr<Schema.Codec<ListedIn<R['schema'], Filter>[number], string>>;
-type Plain = string | number | boolean | null | undefined;
+	: Filter extends ReferenceOf<R['schema']>
+		? [ListedIn<R['schema'], Filter>] extends [never]
+			? Exclude<Held<R, Filter>, undefined>
+			: ListedIn<R['schema'], Filter>[number] | null
+		: NarrowedField<R['schema']['fields'][Filter & string], Held<R, Filter>, Day>;
+type FiltersOf<R extends AnyResource, Day = never> = {
+	readonly [Filter in FilterableOf<R>]?: ReadonlyArray<FilterValue<R, Filter, Day>>;
+};
+export type AskedFilters<R extends AnyResource> = FiltersOf<R, Span<string>>;
+export type PeriodIn<R extends AnyResource> = {
+	[Filter in FilterOf<R>]: string extends FilterValue<R, Filter>
+		? never
+		: Period extends FilterValue<R, Filter>
+			? Filter
+			: never;
+}[FilterOf<R>];
+type Plain = string | boolean | null | undefined;
 type PlainIn<Values, Field> = Field extends keyof Values
 	? Values[Field] extends Plain
 		? Field
@@ -44,11 +54,6 @@ export type PartOf<R extends AnyResource> =
 type SortOf<R extends AnyResource> = R['sorts'][number];
 type Order<R extends AnyResource> = `${SortOf<R>}.${'asc' | 'desc'}`;
 
-type FilterOfSchema<S extends Schema.Constraint> = Schema.optional<Schema.$Array<S>>;
-
-export const filterOf = <S extends Schema.Constraint>(schema: S): FilterOfSchema<S> =>
-	Schema.optional(Schema.Array(schema));
-
 type Defaulted<Value extends string | number> = Schema.withDecodingDefaultKey<
 	Schema.Literals<readonly Value[]>
 >;
@@ -60,7 +65,9 @@ export type AddressFields<R extends AnyResource> = {
 	readonly page_size: Defaulted<PageSize>;
 	readonly cursor: Schema.optional<Schema.String>;
 } & {
-	readonly [Filter in FilterableOf<R>]: FilterOfSchema<FilterSchema<R, Filter>>;
+	readonly [Filter in FilterableOf<R>]: Schema.optional<
+		Schema.$Array<Schema.Codec<FilterValue<R, Filter, Span<string>>, string>>
+	>;
 };
 
 export type Address<R extends AnyResource> = {
@@ -69,13 +76,11 @@ export type Address<R extends AnyResource> = {
 	readonly page: number;
 	readonly page_size: PageSize;
 	readonly cursor?: string | undefined;
-} & Filtered<R>['filters'];
+} & AskedFilters<R>;
 
 export interface Filtered<R extends AnyResource> {
 	readonly search: string;
-	readonly filters: {
-		readonly [Filter in FilterableOf<R>]?: ReadonlyArray<FilterValue<R, Filter>>;
-	};
+	readonly filters: FiltersOf<R>;
 }
 
 export interface Listing<R extends AnyResource> extends Filtered<R> {
@@ -109,7 +114,7 @@ export const addressFields = <R extends AnyResource>(
 		...Object.fromEntries(
 			filterableIn(resource).map((field) => [
 				field,
-				filterOf(inAddress(filterValueOf(resource, field)))
+				Schema.optional(Schema.Array(inAddress(filterValueOf(resource, field, 'written'))))
 			])
 		),
 		sort: defaulted(Schema.Literals(orders), orders[0] ?? ''),
@@ -119,18 +124,38 @@ export const addressFields = <R extends AnyResource>(
 	} as unknown as AddressFields<R>;
 };
 
+type Values = Readonly<Record<string, readonly unknown[] | undefined>>;
+
+const once = (values: readonly unknown[]) => [
+	...new Map(values.map((value) => [JSON.stringify(value), value])).values()
+];
+
+export const askedIn = (resource: AnyResource, address: object) => {
+	const filterable = filterableIn(resource);
+	return Object.fromEntries(
+		Object.entries(address).flatMap(([key, values]) =>
+			filterable.includes(key) && Array.isArray(values) ? [[key, once(values)] as const] : []
+		)
+	);
+};
+
+export const sentAs = <R extends AnyResource>(resource: R, asked: Values) =>
+	Object.fromEntries(
+		Object.entries(asked).map(([field, values]) => [
+			field,
+			narrowingIn(resource, field) === 'time'
+				? values?.map((value) => (isSpan(value) ? momentsOf(value) : value))
+				: values
+		])
+	) as unknown as Filtered<R>['filters'];
+
 export const listingOf = <R extends AnyResource>(resource: R, address: Address<R>): Listing<R> => {
 	const { search, sorts } = resource;
-	const filterable = filterableIn(resource);
 	const [by, order] = address.sort.split('.');
 	const known = sorts.find((field) => field === by);
 	return {
 		search: search.length > 0 ? address.search.trim() : '',
-		filters: Object.fromEntries(
-			Object.entries(address).flatMap(([key, values]) =>
-				filterable.includes(key) && Array.isArray(values) ? [[key, [...new Set(values)]]] : []
-			)
-		) as unknown as Listing<R>['filters'],
+		filters: sentAs(resource, askedIn(resource, address)),
 		sort: {
 			by: (known ?? sorts[0]) as SortOf<R>,
 			descending: known !== undefined && order === 'desc'

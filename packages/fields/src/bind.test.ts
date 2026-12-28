@@ -17,6 +17,7 @@ const Visit = Schema.Struct({
 	mood: Schema.String.annotate({ admin: { kind: 'emoji' } }),
 	badges: Schema.Int,
 	slug: Admin.Slug({ from: 'guest' }),
+	country: Admin.Country(),
 	roomIds: Schema.Array(Schema.String),
 	helperIds: Schema.Array(
 		Schema.String.annotate({ admin: { relation: () => Person, follows: ['hostId'] } })
@@ -29,7 +30,7 @@ const starts = (
 		...options
 	}: {
 		readonly list: ReadonlyArray<Admin.FieldOf<typeof Visit>>;
-		readonly filters?: ReadonlyArray<'at'>;
+		readonly filters?: ReadonlyArray<'at' | 'guestId' | 'country'>;
 		readonly create?: Admin.AnyAction;
 	},
 	types: Parameters<typeof bindFields>[1] = fieldTypes
@@ -67,7 +68,13 @@ test('a plain list of texts stops the start, because it says neither choices nor
 });
 
 test('a filter on a field without one, and a field that follows nothing, stop the start', () => {
-	expect(starts({ list: ['at'], filters: ['at'] })).toThrow(/^The field at of Visits is a filter/);
+	expect(starts({ list: ['id'], filters: ['guestId'] })).toThrow(
+		/^The field guestId of Visits is a filter/
+	);
+	expect(starts({ list: ['id'], filters: ['country'] })).toThrow(
+		/^The field country of Visits is a filter/
+	);
+	expect(starts({ list: ['at'], filters: ['at'] })).not.toThrow();
 	expect(starts({ list: ['hostId'] })).toThrow(/^The field hostId of Visits follows guest/);
 	expect(starts({ list: ['slug'] })).toThrow(
 		'The field slug of Visits follows guest, which is no field.'

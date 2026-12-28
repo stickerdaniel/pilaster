@@ -122,7 +122,7 @@ test('a tally counts the records a person sees, and names only the ones they may
 			});
 			for (const hidden of [
 				{ ...everything, by: 'supplier' } as const,
-				{ search: '', filters: { supplier: ['Hartwell'] }, by: null }
+				{ search: '', filters: { supplier: [{ contains: 'Hartwell' }] }, by: null }
 			])
 				expect(yield* Effect.flip(Effect.asVoid(gil.client.ToolTally(hidden)))).toMatchObject({
 					_tag: 'FieldUnseen',
@@ -337,8 +337,12 @@ test('a hidden field leaves the server on no way', () =>
 
 			const refused = [
 				client.ToolPage({ ...listing, sort: { by: 'price', descending: false }, after: null }),
-				client.ToolPage({ ...listing, filters: { supplier: ['Zoller'] }, after: null }),
-				client.ToolCount({ ...everything, filters: { supplier: ['Zoller'] } }),
+				client.ToolPage({
+					...listing,
+					filters: { supplier: [{ contains: 'Zoller' }] },
+					after: null
+				}),
+				client.ToolCount({ ...everything, filters: { supplier: [{ contains: 'Zoller' }] } }),
 				client.ToolLastPage({ ...listing, sort: { by: 'price', descending: true } })
 			];
 			for (const call of refused)
@@ -533,7 +537,7 @@ test.each<[string, typeof locks, boolean]>([
 				const calls = [
 					Effect.map(client.ShelfPage({ ...byId, after: null }), namesIn),
 					client.ShelfLastPage(byId),
-					client.ShelfCount({ ...everything, filters: { name: ['Safe'] } }),
+					client.ShelfCount({ ...everything, filters: { name: [{ contains: 'Safe' }] } }),
 					client.ShelfCount({ ...everything, search: 'safe' })
 				];
 				const answers = yield* Effect.forEach(calls, (call) =>
@@ -1327,7 +1331,7 @@ test('a field that a record can hide is neither sorted, filtered nor searched', 
 			const { entries } = yield* gil.plans.list(byName, null);
 			expect(entries.map(({ record }) => record.budget)).toEqual([undefined, 71]);
 			const byBudget = { ...byName, sort: { by: 'budget', descending: false } } as const;
-			const ofCode = { ...byName, filters: { code: ['heron'] } };
+			const ofCode = { ...byName, filters: { code: [{ contains: 'heron' }] } };
 			const calls = ({ client }: Session) => [
 				client.PlanPage({ ...byBudget, after: null }),
 				client.PlanPage({ ...byBudget, after: '71:P-1' }),

@@ -17,12 +17,12 @@ import {
 	lengthOf,
 	mayHide,
 	mayRead,
-	rangeOf,
+	narrowingIn,
 	spread,
 	textsOf,
 	wordsOf,
 	type AnyResource,
-	type When
+	type Contains
 } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
 import { historyOf, type Past } from './history.ts';
@@ -48,7 +48,14 @@ import {
 	type AnySighted,
 	type Where
 } from './sight.ts';
-import { openTable, type Order, type RecordStore, type Selection, type Table } from './store.ts';
+import {
+	openTable,
+	termIn,
+	type Order,
+	type RecordStore,
+	type Selection,
+	type Table
+} from './store.ts';
 import { tallyOf } from './tally.ts';
 
 declare const asks: unique symbol;
@@ -81,8 +88,6 @@ export class RightMissing extends Schema.TaggedError<RightMissing>()('RightMissi
 const FIRST_CHOICES = 50;
 const LOOKUPS_AT_ONCE = 10;
 const BY_ID: Order = { by: 'id', descending: false };
-
-const termIn = (search: string) => search.trim().toLowerCase();
 
 const textOf = (record: AnyRecord, field: string) => String(record[field] ?? '');
 
@@ -288,7 +293,7 @@ export const readerOf = <N extends string>(
 		) {
 			const reference = references.find((each) => each.field === field && each.isList);
 			const seen = yield* inSightAmong(person, field, values);
-			if (!reference) return oneOf({ [field]: seen }) as Where;
+			if (!reference) return oneOf({ [field]: seen }).where as Where;
 			const { target, table } = reference;
 			const given = seen.flatMap((id) => (id === null ? [] : [{ [field]: { has: id } }]));
 			if (!values.includes(null)) return { OR: given } as Where;
@@ -314,25 +319,28 @@ export const readerOf = <N extends string>(
 				asked.map(([name]) => name).find((name) => !filterable.includes(name));
 			if (field !== undefined) return yield* new FieldUnseen({ field });
 			const now = (yield* Clock.currentTimeMillis) - ago;
-			const timed = asked.flatMap(([field, values]) =>
-				resource.filterAs[field]
-					? [{ OR: values.map((value) => ({ [field]: value && rangeOf(value as When, now) })) }]
-					: []
-			);
-			const given = yield* Effect.forEach(
-				asked.filter(([field]) => !resource.filterAs[field]),
-				([field, values]) => holding(person, field, values)
+			const timed: Where[] = [];
+			const held: Array<(typeof asked)[number]> = [];
+			const contains: Record<string, ReadonlyArray<Contains | null>> = {};
+			for (const [field, values] of asked) {
+				const narrowing = narrowingIn(resource, field);
+				if (narrowing === 'text') contains[field] = values as (typeof contains)[string];
+				else if (narrowing !== 'time') held.push([field, values]);
+				else timed.push(oneOf({ [field]: values }, now).where as Where);
+			}
+			const given = yield* Effect.forEach(held, ([field, values]) =>
+				holding(person, field, values)
 			);
 			const kept = origin.archives && !filters['archived'] ? [{ archived: false }] : [];
 			const where: Where = {
-				AND: [rowsFor(sighted, person), ...([...kept, ...timed] as readonly Where[]), ...given]
+				AND: [rowsFor(sighted, person), ...(kept as readonly Where[]), ...timed, ...given]
 			};
 			const term = termIn(search);
-			if (term === '') return { where };
+			if (term === '') return { where, contains };
 			const searched = resource.search.filter((id) => !mayHide(resource, person)(id));
 			const refers = yield* refersTo(person, term, searched);
 			const fields = searched.filter((id) => !references.some(({ field }) => field === id));
-			return { where, search: { term, fields, refers } };
+			return { where, contains, search: { term, fields, refers } };
 		});
 
 		const rowsOf = Effect.fn(function* (asker: Person, records: readonly AnyRecord[]) {

@@ -132,7 +132,7 @@ const filteredFields = (resource: Admin.AnyResource) => ({
 		Object.fromEntries(
 			Admin.filterableIn(resource).map((field) => [
 				field,
-				Admin.filterOf(Admin.filterValueOf(resource, field))
+				Schema.optional(Schema.Array(Admin.filterValueOf(resource, field)))
 			])
 		)
 	)
@@ -354,8 +354,12 @@ const buildQueries = <R extends Admin.AnyResource>(
 			});
 		});
 
-	const latestFor = (filters: Values) =>
-		Object.keys(resource.filterAs).some((field) => filters[field] !== undefined) ? MINUTE : DAY;
+	const latestFor = (filters: Readonly<Record<string, readonly unknown[] | undefined>>) =>
+		Object.entries(filters).some(
+			([field, values = []]) => values.some(Admin.isWhen) || field in resource.filterAs
+		)
+			? MINUTE
+			: DAY;
 
 	const layer = Layer.unwrap(
 		Effect.gen(function* () {

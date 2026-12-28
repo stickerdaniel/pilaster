@@ -44,6 +44,7 @@ export { labelOf } from './choice.ts';
 export { NO_CHECKS, readIssues, unfitIn, type RecordChecks } from './check.ts';
 export {
 	addressFields,
+	askedIn,
 	listingOf,
 	PAGE_SIZES,
 	type Address,
@@ -114,7 +115,7 @@ export {
 } from './reference-list.ts';
 export { keyHashOf } from './key.ts';
 export { hasRecordLinks, linksOf, linksOn, type Target } from './link.ts';
-export { countedBy, mayCount } from './metric.ts';
+export { askedBy, countedBy, mayCount } from './metric.ts';
 export {
 	Chosen,
 	Desk,
@@ -125,14 +126,17 @@ export {
 	OwnRun
 } from './panel-source.ts';
 export type { ListedIn } from './record.ts';
+export { isSpan } from './filter.ts';
+export { isWhen } from './period.ts';
 export { PRODUCT_NAME } from './product-name.ts';
 export {
 	actionsOf,
+	chosenFrom,
 	filterableIn,
-	filterSchemaOf,
 	filterValueOf,
 	listsOf,
 	mayRead,
+	narrowingIn,
 	nounOf,
 	type EachRefers,
 	type Reads
