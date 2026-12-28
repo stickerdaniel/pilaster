@@ -8,6 +8,7 @@ export { Avatar } from './shadcn/avatar.ts';
 export { Badge, BAR_COLORS, type BadgeVariant } from './shadcn/badge.ts';
 export { Button, buttonClass } from './shadcn/button.ts';
 export { Checkbox, TickBox } from './shadcn/checkbox.ts';
+export { Autocomplete } from './shadcn/autocomplete.ts';
 export { Combobox } from './shadcn/combobox.ts';
 export {
 	AlertDialog,
@@ -48,6 +49,7 @@ export {
 	ChevronDownIcon,
 	ChevronLeftIcon,
 	ChevronRightIcon,
+	ChevronUpIcon,
 	ChevronsLeftIcon,
 	ChevronsRightIcon,
 	CircleAlertIcon,
@@ -61,7 +63,9 @@ export {
 	DoorOpenIcon,
 	DownloadIcon,
 	EllipsisVerticalIcon,
+	ExternalLinkIcon,
 	FileTextIcon,
+	GripVerticalIcon,
 	Icon,
 	ImageIcon,
 	ImagePlusIcon,
@@ -88,9 +92,11 @@ export {
 	UserPenIcon,
 	WrenchIcon,
 	XIcon,
+	ZapIcon,
 	type IconData
 } from './shadcn/icon.ts';
 export { Input } from './shadcn/input.ts';
+export { Kbd } from './shadcn/kbd.ts';
 export { MultiCombobox } from './shadcn/multi-combobox.ts';
 export { NativeSelect } from './shadcn/native-select.ts';
 export { Popover, PopoverContent } from './shadcn/popover.ts';
@@ -99,6 +105,14 @@ export { Progress } from './shadcn/progress.ts';
 export { Select, SelectContent } from './shadcn/select.ts';
 export { Sheet, SheetContent } from './shadcn/sheet.ts';
 export { Skeleton } from './shadcn/skeleton.ts';
+export {
+	SortableList,
+	SortableListContent,
+	SortableListHandle,
+	SortableListItem,
+	SortableListStatus,
+	SortableListSteps
+} from './shadcn/sortable-list.ts';
 export { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './shadcn/table.ts';
 export { Textarea } from './shadcn/textarea.ts';
 export { Tooltip, TooltipContent } from './shadcn/tooltip.ts';

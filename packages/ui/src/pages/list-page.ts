@@ -936,7 +936,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 								}
 							})
 						),
-				(available ? alone.length > 0 : kit.mayActAlone(person)) &&
+				(available ? alone.length > 0 : kit.aloneFor(person).length > 0) &&
 					h.div
 						.key('alone')
 						.class(available ? 'contents' : 'invisible contents')

@@ -378,6 +378,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		draws: bound.draws(resource),
 		filter: (id: string) => bound.filters(resource)[id],
 		inputs,
+		load: (ids: readonly string[]) => bound.load(resource, ids),
 		preload: async (action: AnyAction) => {
 			await Promise.all(Object.values(inputs(action)).map(({ preload }) => preload?.()));
 		},
@@ -474,7 +475,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		mayChange: (person: string) => update !== undefined && holds(person)(update.right),
 		onRowFor: (person: string) => inOrder.filter(({ right }) => holds(person)(right)),
 		mayCreate: (person: string) => create !== undefined && holds(person)(create.right),
-		mayActAlone: (person: string) => alone.some(({ right }) => holds(person)(right)),
+		aloneFor: (person: string) => alone.filter(({ right }) => holds(person)(right)),
 		mayAct: (person: string) =>
 			hasRecordLinks(acts) || onRows.some(({ right }) => holds(person)(right)),
 		referencesFor: (person: string) =>

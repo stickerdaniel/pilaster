@@ -6,7 +6,6 @@ import { Html } from 'effect/ui/html';
 import {
 	Anchor,
 	anchorLabel,
-	ArchiveIcon,
 	ArchivedBadge,
 	Avatar,
 	Badge,
@@ -16,11 +15,9 @@ import {
 	cn,
 	DropdownMenu,
 	Icon,
-	PencilIcon,
-	Skeleton,
-	Trash2Icon
+	Skeleton
 } from '#repo/components/internal';
-import { isInUse, ownerOf, type AnyAction, type HistoryEntry } from '#repo/core/internal';
+import { isInUse, ownerOf, type HistoryEntry } from '#repo/core/internal';
 import { besideArchived, initialsOf, pastTime, type AnyBoundField } from '#repo/fields/internal';
 import { changesAfter, readAt } from '../action/changes.ts';
 import { ArriveAtPlace, FocusIfLost } from '../focus.ts';
@@ -30,6 +27,7 @@ import { AnyRow, capital, labelsOf, PageEvents, valuesOf, type AnyFound, type Ki
 import { BLOCKED, HEADING, itemOf, linkItemOf, message, noticeOn, PAGE } from './parts.ts';
 import { Place, PlaceLinks } from './places.ts';
 import { recordFieldsOf, usedIn, valuesIn, type Group } from './record-fields.ts';
+import { iconOf } from './action-icon.ts';
 import { applySaved, SavedChange } from './saved.ts';
 
 const RecordMessage = UiSchema.TaggedEnum({
@@ -59,11 +57,6 @@ const RecordModel = Schema.Struct({
 	unfolded: Schema.Array(Schema.String)
 });
 type RecordModel = typeof RecordModel.Type;
-
-const iconOf = ({ removes, archives }: AnyAction) => {
-	if (removes) return Trash2Icon;
-	return archives ? ArchiveIcon : PencilIcon;
-};
 
 const BOX = 'overflow-hidden rounded-md border';
 const FIELDS = 'grid grid-cols-2 max-md:grid-cols-1';

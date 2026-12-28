@@ -449,14 +449,14 @@ test('a canceled upload and a page that a person leaves end the request', async 
 		{ name: 'two.png', size: 40 * MB }
 	]);
 	await expect.poll(() => storage.puts.length).toBe(2);
-	const states = () => storage.puts.map(({ state }) => state);
-	expect(states()).toEqual(['open', 'open']);
+	const states = () => Object.fromEntries(storage.puts.map(({ name, state }) => [name, state]));
+	expect(states()).toEqual({ 'one.png': 'open', 'two.png': 'open' });
 	await page.getByRole('button', { name: 'Cancel one.png' }).click();
 	await expect(rowOf(page, 'one.png')).toHaveCount(0);
-	await expect.poll(states).toEqual(['cut', 'open']);
+	await expect.poll(states).toEqual({ 'one.png': 'cut', 'two.png': 'open' });
 	await page.getByRole('button', { name: 'Leave the page' }).click();
 	await expect(page.getByText('Another page')).toBeVisible();
-	await expect.poll(states).toEqual(['cut', 'cut']);
+	await expect.poll(states).toEqual({ 'one.png': 'cut', 'two.png': 'cut' });
 });
 
 test('each field that takes a dragged file lights up', async ({ page, storage }) => {
