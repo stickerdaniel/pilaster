@@ -122,6 +122,26 @@ test('a hidden record with the SKU of a row leaves no sign, and its ID is taken'
 		})
 	));
 
+test('a person who may not see a SKU cannot find out which ones are in use', () =>
+	run(
+		Effect.gen(function* () {
+			const { as, lacking, bring } = yield* openChecking();
+			lacking('bo', 'sku');
+			const bo = yield* as('bo');
+			const rows = [askedOf(1, mug(1)), askedOf(2, mug(77))];
+			const [used, free] = yield* bo.PilasterImportCheck({ of: 'Products', rows });
+			expect(used).toMatchObject({ id: 'f1-1', met: [], how: null, record: null });
+			expect(used && { ...plain(used), values: {} }).toEqual(
+				free && { ...plain(free), values: {} }
+			);
+			const sent = rows.map(({ line, values }) => rowOf(line, values));
+			expect(yield* bring('import-guess', [sent], { client: bo })).toMatchObject({
+				done: 0,
+				leftOut: [{ count: 2, text: 'SKU: You do not have the right to set this.' }]
+			});
+		})
+	));
+
 test('a guess at a hidden label gets one answer, which holds no value of it', () =>
 	run(
 		Effect.gen(function* () {

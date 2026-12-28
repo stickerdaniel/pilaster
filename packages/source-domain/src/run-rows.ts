@@ -136,7 +136,6 @@ export interface RunRows {
 	readonly own: (person: string) => Effect.Effect<readonly OwnRow[]>;
 	readonly leftOut: (run: string) => Effect.Effect<readonly LeftOutLine[]>;
 	readonly erase: (resource: string, id: string) => Effect.Effect<void>;
-	readonly eraseDeleted: (run: string) => Effect.Effect<void>;
 	readonly erasing: (resource: string) => Effect.Effect<number>;
 	readonly erased: (resource: string) => Effect.Effect<void>;
 	readonly forget: (run: string) => Effect.Effect<void>;
@@ -318,6 +317,7 @@ export const memoryRuns = (
 					if (!known.has(line.at))
 						lines.push({ ...line, mark: crypto.randomUUID(), tries: 0, cut: false, due });
 				lines.sort((a, b) => a.at - b.at);
+				emptyDeleted(held);
 			}),
 		seal: (run, reasonOf) =>
 			at(run, undefined, (held, due) => {
@@ -470,7 +470,6 @@ export const memoryRuns = (
 					emptied(held, [id]);
 				}
 			}),
-		eraseDeleted: (run) => at(run, undefined, emptyDeleted),
 		erasing: (resource) =>
 			Effect.map(
 				Clock.currentTimeMillis,

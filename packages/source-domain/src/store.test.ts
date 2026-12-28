@@ -546,7 +546,7 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 		expect(await inputsIn('after')).toEqual(['of b']);
 		expect(await inputsIn('before')).toEqual(['of a', 'of b']);
 		const [ofAxle] = await run(runs.open('before', 1));
-		await run(runs.eraseDeleted('before'));
+		await run(runs.take('before', []));
 		expect(await inputsIn('before')).toEqual(['of b']);
 
 		const line = { id: 'a', mark: ofAxle?.mark ?? '' };

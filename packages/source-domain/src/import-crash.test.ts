@@ -21,7 +21,6 @@ const WRITES = [
 	'reads',
 	'rest',
 	'take',
-	'eraseDeleted',
 	'seal',
 	'sending',
 	'settle',

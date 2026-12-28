@@ -202,22 +202,30 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 				)
 				.pipe(Effect.orDie),
 		take: (run, taken) =>
-			done(sql`INSERT INTO ${lines} (run, at, line, id, revision, key, met, input, cells, outcome, reason)
-				SELECT ${run}, at, line, id, revision, key,
-					ARRAY(SELECT jsonb_array_elements_text(met::jsonb)), input, cells, outcome, reason
-				FROM unnest(
-					${taken.map(({ at }) => at)}::int[],
-					${taken.map(({ line }) => line)}::int[],
-					${taken.map(({ id }) => id)}::text[],
-					${taken.map(({ revision }) => revision)}::int[],
-					${taken.map(({ key }) => key)}::text[],
-					${taken.map(({ met }) => JSON.stringify(met))}::text[],
-					${taken.map(({ input }) => input)}::text[],
-					${taken.map(({ cells }) => cells)}::text[],
-					${taken.map(({ settled }) => settled?.outcome ?? null)}::text[],
-					${taken.map(({ settled }) => settled?.reason ?? null)}::text[]
-				) AS given (at, line, id, revision, key, met, input, cells, outcome, reason)
-				ON CONFLICT DO NOTHING`),
+			sql
+				.withTransaction(
+					Effect.gen(function* () {
+						yield* sql`SELECT 1 FROM ${runs} WHERE id = ${run} FOR UPDATE`;
+						yield* sql`INSERT INTO ${lines} (run, at, line, id, revision, key, met, input, cells, outcome, reason)
+							SELECT ${run}, at, line, id, revision, key,
+								ARRAY(SELECT jsonb_array_elements_text(met::jsonb)), input, cells, outcome, reason
+							FROM unnest(
+								${taken.map(({ at }) => at)}::int[],
+								${taken.map(({ line }) => line)}::int[],
+								${taken.map(({ id }) => id)}::text[],
+								${taken.map(({ revision }) => revision)}::int[],
+								${taken.map(({ key }) => key)}::text[],
+								${taken.map(({ met }) => JSON.stringify(met))}::text[],
+								${taken.map(({ input }) => input)}::text[],
+								${taken.map(({ cells }) => cells)}::text[],
+								${taken.map(({ settled }) => settled?.outcome ?? null)}::text[],
+								${taken.map(({ settled }) => settled?.reason ?? null)}::text[]
+							) AS given (at, line, id, revision, key, met, input, cells, outcome, reason)
+							ON CONFLICT DO NOTHING`;
+						yield* emptyDeleted(run);
+					})
+				)
+				.pipe(Effect.orDie),
 		seal: (run, reasonOf) =>
 			sql
 				.withTransaction(
@@ -390,7 +398,6 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 					)
 				)
 				.pipe(done),
-		eraseDeleted: (run) => done(emptyDeleted(run)),
 		erasing: (resource) =>
 			first(
 				sql<{ busy: number }>`SELECT count(*)::int AS busy FROM ${runs}

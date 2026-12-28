@@ -102,7 +102,10 @@ class ProductRecord extends Records.Aggregate('Product', {
 	right: MayCreate,
 	deletes: MayCreate,
 	sees,
-	access: { label: { hidden: ({ person }) => person.lacks.includes('label') } },
+	access: {
+		label: { hidden: ({ person }) => person.lacks.includes('label') },
+		sku: { hidden: ({ person }) => person.lacks.includes('sku') }
+	},
 	commands: [RenameProduct],
 	decide: { RenameProduct: (_, { name }) => ({ name }) }
 }) {}

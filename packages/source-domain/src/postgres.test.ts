@@ -361,6 +361,40 @@ test('a page in the middle of a long list reads its own rows only, by an index',
 	expect(plans[0]?.['Actual Rows']).toBe(1);
 }, 30_000);
 
+test.each([
+	['a text', Schema.String, (index: number) => `S-${index}`],
+	['a whole number', Schema.Int, (index: number) => index],
+	['a text that may be missing', Schema.NullOr(Schema.String), (index: number) => `S-${index}`]
+] as const)(
+	'the records of 500 rows of a file come from an index by %s',
+	async (_, sku, skuOf) => {
+		const { sql, plans, explained, store } = await watched();
+		const Stored = Schema.Struct({ ...Part.fields, sku });
+		const table = await openTable(store, { name: 'Stored', schema: Stored, by: 'sku' });
+		const [ROWS, ASKED] = [10_000, 500];
+		await run(
+			table.write(
+				Array.from({ length: ROWS }, (_, index) => {
+					const id = `${index}`;
+					const name = `part ${index} ${'of a long name '.repeat(20)}`;
+					const row = { id, name, price: index, sku: skuOf(index) as never };
+					return { id, row, stream: `Stored/${index}`, seq: 1 };
+				})
+			)
+		);
+		await run(sql`ANALYZE`);
+		const keys = Array.from({ length: ASKED }, (_, index) => skuOf(index * 21)) as never[];
+		plans.length = 0;
+		const found = await run(explained(table.all({ where: { AND: [{ sku: { in: keys } }] } })));
+		const there = keys.filter((_, index) => index * 21 < ROWS);
+		expect(found).toHaveLength(there.length);
+		const nodes = plans.flatMap(nodesIn);
+		expect(nodes.map((node) => node['Node Type'])).not.toContain('Seq Scan');
+		for (const node of nodes) expect(node['Actual Rows']).toBeLessThanOrEqual(there.length);
+	},
+	30_000
+);
+
 test('the rows that refer to one record come from an index, and no other row is read', async () => {
 	const { sql, plans, explained, store } = await watched();
 	const Shelf = Schema.Struct({ id: Schema.String, name: Schema.String });

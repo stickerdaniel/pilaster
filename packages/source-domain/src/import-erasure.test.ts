@@ -73,6 +73,21 @@ test('after the end a good value stands in its record alone, a bad one in the li
 		})
 	));
 
+test('an import that a person stops before the server took its part leaves no value of it', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, directory, start, ended, settled, placesOf } = yield* open;
+			directory.isAway = true;
+			yield* start('import-spring', 2);
+			const rows = [rowOf(1, { name: 'Zanzibar', sku: 'M-1', price: 1 })];
+			yield* ada.PilasterImportRows({ id: 'import-spring', part: 0, rows });
+			expect((yield* placesOf('Zanzibar')).length).toBeGreaterThan(0);
+			yield* ada.PilasterCancelRun({ id: 'import-spring' });
+			expect(yield* ended('import-spring')).toMatchObject({ stands: { how: 'canceled' }, done: 0 });
+			yield* settled(placesOf('Zanzibar'), (places) => places.length === 0);
+		})
+	));
+
 test('a deleted record leaves the line that it refused and each line that met it, and their outcomes stay', () =>
 	run(
 		Effect.gen(function* () {

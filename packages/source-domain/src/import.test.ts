@@ -126,6 +126,40 @@ describe.each([
 			})
 		));
 
+	test('ten new rows without ID and SKU in an exported file make ten records when two people bring it in at once', () =>
+		run(
+			Effect.gen(function* () {
+				const { as, ada, bring, listed, settled } = yield* open;
+				const old = mugs(1, 5);
+				yield* bring('import-before', [old]);
+				yield* settled(Effect.orDie(listed()), (records) => records.length === 5);
+				const file = [
+					...old.map(({ line, id, values }) => askedOf(line, values, { id })),
+					...mugs(6, 15).map(({ line, values }) => askedOf(line, { ...values, sku: '' }))
+				];
+				const clients = [ada, yield* as('bo')];
+				const checked = yield* Effect.forEach(
+					clients,
+					(client) => client.PilasterImportCheck({ of: 'Products', rows: file }),
+					{ concurrency: 2 }
+				);
+				expect(checked[0]).toEqual(checked[1]);
+				const both = yield* Effect.forEach(
+					clients,
+					(client, at) => {
+						const rows = (checked[at] ?? [])
+							.filter(({ revision }) => revision === null)
+							.map(({ line, id, values }) => rowOf(line, values, { id }));
+						return bring(`import-${at}-exported`, [rows], { client });
+					},
+					{ concurrency: 2 }
+				);
+				expect(both.reduce((sum, { done }) => sum + done, 0)).toBe(10);
+				const records = yield* settled(Effect.orDie(listed()), (found) => found.length === 15);
+				expect(records).toHaveLength(15);
+			})
+		));
+
 	test(
 		'"Change them" writes the 100 rows of 500 that differ, and names Bo for the row that Bo changed',
 		() =>
@@ -297,6 +331,30 @@ describe.each([
 				expect(yield* refusalOf(left)).toBe('PilasterRunMissing');
 			})
 		));
+
+	test('an action on many takes the records that an import made, and none that it changed', () =>
+		run(
+			Effect.gen(function* () {
+				const { as, ada, bring, ended, listed, settled } = yield* open;
+				yield* ada.CreateProduct({ id: 'old', ...mug(50) });
+				const changed = rowOf(4, { price: 9 }, { id: 'old', revision: 1, met: ['old'] });
+				yield* bring('import-spring', [[...mugs(1, 3), changed]], { existing: 'change' });
+				yield* settled(Effect.orDie(listed()), (records) => records.length === 4);
+				const chosen = { run: 'import-spring' };
+				const bo = yield* as('bo');
+				expect(yield* refusalOf(bo.ArchiveProductOnMany({ id: 'of-bo', chosen }))).toBe(
+					'PilasterRunMissing'
+				);
+				yield* ada.ArchiveProductOnMany({ id: 'clean', chosen });
+				expect(yield* ended('clean')).toMatchObject({ done: 3, leftOut: [] });
+				const stands = yield* Effect.forEach(['f1-1', 'f1-3', 'old'], (id) =>
+					Effect.map(ada.ProductDetails({ id }), (found) => found?.record.archived)
+				);
+				expect(stands).toEqual([true, true, false]);
+				const other = ada.ArchiveProductOnMany({ id: 'of-a-run', chosen: { run: 'clean' } });
+				expect(yield* refusalOf(other)).toBe('PilasterRunMissing');
+			})
+		));
 });
 
 test('the check, the start and each part are refused without any one of five rights, and without the right to change for changes', () =>
@@ -388,30 +446,6 @@ test('a policy knows the records of an import, and nobody else can use their ids
 			expect(Exit.isFailure(yield* Effect.exit(bring('spring-import', [[]])))).toBe(true);
 			expect((yield* ada.ProductDetails({ id: 'by-hand' }))?.record.archived).toBe(false);
 			expect(yield* ada.ProductDetails({ id: 'x' })).toBeNull();
-		})
-	));
-
-test('an action on many takes the records that an import made, and none that it changed', () =>
-	run(
-		Effect.gen(function* () {
-			const { as, ada, bring, ended, listed, settled } = yield* openFiles();
-			yield* ada.CreateProduct({ id: 'old', ...mug(50) });
-			const changed = rowOf(4, { price: 9 }, { id: 'old', revision: 1, met: ['old'] });
-			yield* bring('import-spring', [[...mugs(1, 3), changed]], { existing: 'change' });
-			yield* settled(Effect.orDie(listed()), (records) => records.length === 4);
-			const chosen = { run: 'import-spring' };
-			const bo = yield* as('bo');
-			expect(yield* refusalOf(bo.ArchiveProductOnMany({ id: 'of-bo', chosen }))).toBe(
-				'PilasterRunMissing'
-			);
-			yield* ada.ArchiveProductOnMany({ id: 'clean', chosen });
-			expect(yield* ended('clean')).toMatchObject({ done: 3, leftOut: [] });
-			const stands = yield* Effect.forEach(['f1-1', 'f1-3', 'old'], (id) =>
-				Effect.map(ada.ProductDetails({ id }), (found) => found?.record.archived)
-			);
-			expect(stands).toEqual([true, true, false]);
-			const other = ada.ArchiveProductOnMany({ id: 'of-a-run', chosen: { run: 'clean' } });
-			expect(yield* refusalOf(other)).toBe('PilasterRunMissing');
 		})
 	));
 

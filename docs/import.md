@@ -124,7 +124,7 @@ export const restock = Effect.gen(function* () {
 
 1. **`PilasterImportCheck`** says what would happen to up to 500 rows and writes nothing. `own` is the ID that a new record gets, so take one that stays the same for the same row of the same file. `names` has the name of another record for a field that points at one, such as `{ supplierId: 'Hollow Oak Goods' }`. `unread` names the fields whose cell no reader understood.
 2. **`ProductImport`** starts the import. Its `id` begins with `import-` and has 8 to 200 characters. A second start with the same `id` answers `PilasterRunIdTaken`, so a script that starts twice imports once.
-3. **`PilasterImportRows`** sends one part with at most 500 rows. `parts` says how many come, up to 1,000. A part that arrives twice counts once. An import ends when 10 minutes pass without a new part, and then no row was written.
+3. **`PilasterImportRows`** sends one part with at most 500 rows. `parts` says how many come, up to 1,000. A part that arrives twice counts once. An import ends when 10 minutes pass without a new part, and then no row was written. Take fewer rows for a part when your proxy refuses it: 500 rows of 8 long fields have about 0.8 MB, and nginx takes 1 MB unless you raise `client_max_body_size`.
 4. **`PilasterRunAnswer`** says how the import stands, and `PilasterCancelRun` stops it.
 5. **`PilasterImportLeft`** has the cells and the reason of each row that stayed out. Send `next` as `after` for the page that follows.
 

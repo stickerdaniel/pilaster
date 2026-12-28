@@ -38,16 +38,12 @@ interface Asking {
 }
 
 export const rightsFor = (
-	{ listed, create, update, start }: Importing,
+	{ listed, update, start }: Importing,
 	existing: ImportInput['existing']
-): readonly Right[] => {
-	const resource = listed.resource();
-	return [
-		...rightsIn(start.command.middleware),
-		...rightsOf(resource.create ?? create, create),
-		...(existing === 'change' ? rightsOf(resource.update ?? update, update) : [])
-	];
-};
+): readonly Right[] => [
+	...rightsIn(start.command.middleware),
+	...(existing === 'change' ? rightsOf(listed.resource().update ?? update, update) : [])
+];
 
 export const mayImport = (
 	holds: Holds,

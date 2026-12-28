@@ -101,7 +101,6 @@ export const receivingOf = (PilasterRun: Runs['PilasterRun']) =>
 				const given = yield* rowsIn(key, part);
 				if (given) {
 					yield* rows.take(key, given.map(lineOf(part, importing.by)));
-					yield* rows.eraseDeleted(key);
 					yield* empty(key, part);
 				}
 				taken.add(part);
