@@ -33,7 +33,9 @@ export const Booking = Schema.Struct({
 	}),
 	roomId: Schema.String.pipe(refersTo(() => Room)),
 	personId: Schema.String.annotate({ admin: { as: 'person' } }).pipe(refersTo(() => Person)),
-	teamId: Schema.String.annotate({ admin: { follows: ['personId'] } }).pipe(refersTo(() => Team)),
+	teamId: Schema.NullOr(Schema.String)
+		.annotate({ admin: { follows: ['personId'] } })
+		.pipe(refersTo(() => Team)),
 	reason: Reason.annotate({ admin: { kind: 'longText' } }),
 	status: BookingStatus.annotate({
 		admin: {
@@ -572,8 +574,9 @@ export class BookingEdit extends Domain.Decision(ChangeBooking, {
 		const { booking, statusSet } = found;
 		const asker = yield* CurrentPerson;
 		if (!sees(asker, { ...booking, ...changes })) return yield* new PersonRefused();
-		const { teamId = booking.teamId } = changes;
-		if (teamId !== booking.teamId && !booksFor(asker, teamId)) return yield* new TeamRefused();
+		const { teamId } = changes;
+		if (teamId !== undefined && teamId !== booking.teamId && !booksFor(asker, teamId))
+			return yield* new TeamRefused();
 		const { code, claims } = yield* claimCode(codes, changes.code ?? booking.code, bookingId);
 		const edited = { ...booking, ...changes, code, revision: booking.revision + 1 };
 		const fields = changedFields(booking, edited);

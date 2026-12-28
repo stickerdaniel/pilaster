@@ -12,7 +12,7 @@ export {
 } from './action.ts';
 export { Choice, Choices, Tags } from './choice.ts';
 export { checksOf } from './check.ts';
-export { PageSize, type Filtered, type Listing } from './address.ts';
+export { filterOf, PageSize, type Filtered, type Listing } from './address.ts';
 export { Available, availableAlone, availableOn, type Availability } from './availability.ts';
 export { Dashboard, type AnyDashboard, type DashboardClass } from './dashboard.ts';
 export { changesOf, fieldOf, isDecimal, Markup, refersTo, type Field } from './field.ts';

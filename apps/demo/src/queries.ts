@@ -1,10 +1,10 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
-import { Available, HistoryEntry, PageSize, Tally, When } from '#repo/core';
+import { Available, filterOf, HistoryEntry, PageSize, Tally, When } from '#repo/core';
 import { CursorRefused } from '#repo/source-domain';
 import { ActingPerson, MayListBookings } from './acting.ts';
-import { Booking, BookingDetail, BookingStatus, NotStarted } from './booking.ts';
+import { Booking, BookingDetail, NotStarted } from './booking.ts';
 import { Team } from './directory.ts';
 import { BookingIndex, DirectoryIndex } from './tables.ts';
 
@@ -23,11 +23,11 @@ export const BookingTime = When.annotate({ title: 'Time' });
 
 const filter = {
 	search: Schema.String,
-	status: Schema.NullOr(BookingStatus),
-	time: Schema.optional(BookingTime),
-	roomId: Schema.optional(Schema.String),
-	personId: Schema.optional(Schema.String),
-	teamId: Schema.optional(Schema.String)
+	status: filterOf(Booking.fields.status),
+	time: filterOf(BookingTime),
+	roomId: filterOf(Booking.fields.roomId),
+	personId: filterOf(Booking.fields.personId),
+	teamId: filterOf(Booking.fields.teamId)
 };
 const sort = { sortBy: Schema.Literals(['start', 'end']), descending: Schema.Boolean };
 

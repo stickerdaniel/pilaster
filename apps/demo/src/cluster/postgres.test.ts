@@ -12,7 +12,7 @@ const { set, manifest } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 1
 const some = { ...set, bookings: set.bookings.slice(0, 60), repairs: set.repairs.slice(0, 5) };
 const OFFICE = '1';
 const MEMBER = '3';
-const everything = { search: '', status: null, sortBy: 'start', descending: false } as const;
+const everything = { search: '', sortBy: 'start', descending: false } as const;
 
 const answersFrom = Effect.fn(function* (store: Layer.Layer<RecordStore>) {
 	const services = yield* Layer.build(
@@ -31,7 +31,7 @@ const answersFrom = Effect.fn(function* (store: Layer.Layer<RecordStore>) {
 			last: yield* client.BookingLastPage({ ...page, descending: true }),
 			latest: yield* client.BookingPage({ ...page, sortBy: 'end', descending: true, after: null }),
 			found: yield* client.BookingPage({ ...page, search: ' ASHDOWN', after: null }),
-			confirmed: yield* client.BookingCount({ search: 'studio', status: 'confirmed' }),
+			confirmed: yield* client.BookingCount({ search: 'studio', status: ['confirmed'] }),
 			options: yield* client.BookingOptions({}),
 			record: yield* client.BookingRecord({ bookingId: '3' })
 		};

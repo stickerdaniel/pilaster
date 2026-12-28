@@ -166,8 +166,8 @@ export const hiddenIn = (
 	}
 ) => {
 	const isHidden = mayHide(resource, person);
-	const filtered = Object.entries(asked.filters).flatMap(([field, value]) =>
-		value === undefined || value === null ? [] : [field]
+	const filtered = Object.entries(asked.filters).flatMap(([field, values]) =>
+		values === undefined ? [] : [field]
 	);
 	const searched = asked.search?.trim() && resource.search.every(isHidden) ? resource.search : [];
 	return [...filtered, ...(asked.sort ? [asked.sort.by] : []), ...searched].find(isHidden);

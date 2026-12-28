@@ -34,7 +34,7 @@ test('a booking is past from its end on, in the list, in its count and on the la
 		Effect.gen(function* () {
 			const { client } = yield* startDemo(few);
 			const read = Effect.fn(function* (time: 'past' | 'upcoming') {
-				const filter = { search: '', status: null, time };
+				const filter = { search: '', time: [time] };
 				const listing = { ...filter, sortBy: 'start', descending: false, take: 25 } as const;
 				const { entries } = yield* client.BookingPage({ ...listing, after: null });
 				return {

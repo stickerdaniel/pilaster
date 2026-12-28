@@ -1,6 +1,6 @@
-import { Badge, Select } from '#repo/components/internal';
+import { Badge } from '#repo/components/internal';
 import { boolean } from './boolean.ts';
-import { ANY } from './parts.ts';
+import { FilterSelect } from './filter-select.ts';
 import type { FieldType } from './type.ts';
 
 const KEPT = 'Active';
@@ -16,19 +16,14 @@ export const archived: FieldType<boolean> = {
 	cell: draw,
 	display: draw,
 	text: ({ value }) => wordOf(value),
-	filter: (h, { field, value, onPick }) =>
-		Select(h, {
-			key: field.id,
-			props: {
-				label: field.title,
-				items: [
-					{ value: ANY, label: KEPT },
-					{ value: 'true', label: ARCHIVED }
-				],
-				value: value === true ? 'true' : ANY,
-				size: 'default',
-				side: 'bottom'
-			},
-			onEmit: { Picked: ({ value }) => onPick(value === ANY ? undefined : true) }
-		})
+	filter: (h, { values, ...filtered }) =>
+		FilterSelect(
+			h,
+			{ ...filtered, values: values.includes(true) ? values : [] },
+			{
+				any: KEPT,
+				items: [{ value: true, label: ARCHIVED }],
+				nameOf: (values) => values.map((value) => wordOf(value === true)).join(', ')
+			}
+		)
 };

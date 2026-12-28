@@ -111,7 +111,7 @@ const theirs = (field: BookingField, booking: Booking, { label }: Admin.About) =
 	const { roomId, personId, teamId, start, end, code, reason } = booking;
 	return {
 		room: `the room to ${label('roomId', roomId)}`,
-		people: `the person to ${label('personId', personId)}, ${label('teamId', teamId)}`,
+		people: `the person to ${label('personId', personId)}, ${teamId ? label('teamId', teamId) : 'no team'}`,
 		period: `the time to ${period(start, end)}`,
 		code: `the code to ${code}`,
 		reason: reason ? `the reason to "${reason}"` : 'the reason to nothing'
@@ -174,7 +174,7 @@ export class Confirm extends Admin.Action('Confirm', {
 	given: place,
 	sets: { status: 'confirmed' },
 	text: ({ start, end }, label) =>
-		`${label('roomId')} is then booked for ${label('teamId')} on ${period(start, end)}.`,
+		`${label('roomId')} is then booked for ${label('teamId') || label('personId')} on ${period(start, end)}.`,
 	refusals: {
 		BookingMissing: missing,
 		BookingMoved: elsewhere,

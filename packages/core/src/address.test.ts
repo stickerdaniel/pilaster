@@ -13,10 +13,12 @@ test('an empty address is the default list, and the default list has an empty ad
 
 test.each<[string, Partial<Admin.Address<typeof Loans>>, string]>([
 	['search', { search: 'saw & drill +1' }, 'search=saw+%26+drill+%2B1'],
-	['a choice', { state: 'returned' }, 'state=returned'],
-	['a number', { copies: 0 }, 'copies=0'],
-	['yes or no', { urgent: false }, 'urgent=false'],
-	['a reference', { itemId: 'saw 1' }, 'itemId=saw+1'],
+	['a choice', { state: ['returned'] }, 'state=returned'],
+	['two choices', { state: ['open', 'returned'] }, 'state=open&state=returned'],
+	['a number', { copies: [0] }, 'copies=0'],
+	['yes or no', { urgent: [false] }, 'urgent=false'],
+	['a reference', { itemId: ['saw 1'] }, 'itemId=saw+1'],
+	['two references', { itemId: ['saw 1', 'drill'] }, 'itemId=saw+1&itemId=drill'],
 	['sort', { sort: 'fee.desc' }, 'sort=fee.desc'],
 	['page and cursor', { page: 3, cursor: '12:a b' }, 'page=3&cursor=12%3Aa+b'],
 	['page size', { page_size: 100 }, 'page_size=100']
@@ -35,27 +37,51 @@ test.each([
 	'page=0',
 	'page=abc',
 	'page_size=7',
-	'state=open&state=returned',
+	'state=open&state=lost',
+	'state=',
 	'note=x'
 ])('%s falls back to the default', (query) => {
 	expect(readAddress(Loans, query)).toEqual(usual);
 });
 
-test('an empty value is no filter', () => {
-	const Placed = Admin.Resource('Items', {
-		schema: Schema.Struct({
-			...Item.fields,
-			shelfId: Schema.NullOr(Schema.String).pipe(Admin.refersTo(() => Item)),
-			size: Schema.NullOr(Schema.Literals(['small', 'large']))
-		}),
-		right: MayEnter,
-		reads,
-		title: 'name',
-		filters: ['size']
-	});
-	const everything = readAddress(Placed, '');
-	expect(readAddress(Placed, 'shelfId=null&size=null')).toEqual(everything);
-	expect(readAddress(Placed, 'shelfId=a')).toEqual({ ...everything, shelfId: 'a' });
+const Placed = Admin.Resource('Items', {
+	schema: Schema.Struct({
+		...Item.fields,
+		shelfId: Schema.NullOr(Schema.String).pipe(Admin.refersTo(() => Item)),
+		size: Schema.NullOr(Schema.Literals(['small', 'large'])),
+		came: Schema.NullOr(Schema.Int),
+		left: Schema.Int
+	}),
+	right: MayEnter,
+	reads,
+	title: 'name',
+	filters: ['size', 'came', 'left'],
+	filterAs: { came: Admin.When, left: Admin.When }
+});
+
+test.each<[string, Partial<Admin.Address<typeof Placed>>]>([
+	['shelfId=', { shelfId: [null] }],
+	['shelfId=a&shelfId=', { shelfId: ['a', null] }],
+	['shelfId=null', { shelfId: ['null'] }],
+	['size=small&size=&size=large', { size: ['small', null, 'large'] }],
+	['came=last+7+days', { came: ['last 7 days'] }],
+	['came=last+7+days&came=', { came: ['last 7 days', null] }]
+])('an empty value in %s asks for the records without one', (query, part) => {
+	const address = { ...readAddress(Placed, ''), ...part };
+	expect(readAddress(Placed, query)).toEqual(address);
+	expect(writeAddress(Placed, address)).toBe(query);
+});
+
+test.each(['size=null', 'size=small&size=tiny', 'left=', 'left=last+7+days&left='])(
+	'%s is no filter',
+	(query) => {
+		expect(readAddress(Placed, query)).toEqual(readAddress(Placed, ''));
+	}
+);
+
+test('a value that an address repeats is asked for once', () => {
+	const address = readAddress(Loans, 'state=open&state=returned&state=open');
+	expect(Admin.listingOf(Loans, address).filters).toEqual({ state: ['open', 'returned'] });
 });
 
 test('one broken value leaves the others alone', () => {
@@ -86,7 +112,7 @@ test('the source gets search, filters and sort apart', () => {
 	const address = readAddress(Loans, 'search=+saw+&state=open&itemId=7&sort=fee.desc&page=2');
 	expect(Admin.listingOf(Loans, address)).toEqual({
 		search: 'saw',
-		filters: { state: 'open', itemId: '7' },
+		filters: { state: ['open'], itemId: ['7'] },
 		sort: { by: 'fee', descending: true },
 		take: 25
 	});
@@ -102,7 +128,7 @@ test('a filter with values of its own takes these and none of its field', () => 
 		filterAs: { copies: Schema.Literals(['few', 'many']) }
 	});
 	const address = readAddress(Sized, 'copies=few');
-	expect(Admin.listingOf(Sized, address).filters).toEqual({ copies: 'few' });
+	expect(Admin.listingOf(Sized, address).filters).toEqual({ copies: ['few'] });
 	expect(writeAddress(Sized, address)).toBe('copies=few');
 	expect(readAddress(Sized, 'copies=3')).toEqual(readAddress(Sized, ''));
 });
@@ -135,9 +161,11 @@ test('a person who may not see a field has no column, filter or sort for it', ()
 
 	const asked = (by: string, filters = {}) => ({ filters, sort: { by } });
 	expect(Admin.hiddenIn(Secret, guest, asked('fee'))).toBe('fee');
-	expect(Admin.hiddenIn(Secret, guest, asked('copies', { fee: 3 }))).toBe('fee');
-	expect(Admin.hiddenIn(Secret, guest, asked('copies', { fee: null, copies: 1 }))).toBeUndefined();
-	expect(Admin.hiddenIn(Secret, staff, asked('fee', { fee: 3 }))).toBeUndefined();
+	expect(Admin.hiddenIn(Secret, guest, asked('copies', { fee: [3] }))).toBe('fee');
+	expect(
+		Admin.hiddenIn(Secret, guest, asked('copies', { fee: undefined, copies: [1] }))
+	).toBeUndefined();
+	expect(Admin.hiddenIn(Secret, staff, asked('fee', { fee: [3] }))).toBeUndefined();
 });
 
 interface Viewed {

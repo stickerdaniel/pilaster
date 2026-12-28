@@ -47,7 +47,11 @@ for (const width of [1440, 390])
 		await page.setViewportSize({ width, height: 900 });
 		await open(page, await start(few), { path: '/repairs' });
 		await button(page, `Actions for ${target.title}`).first().click();
-		await expect(page.getByRole('menuitem')).toHaveText(['Edit', 'Archive']);
+		await expect(page.getByRole('menuitem')).toHaveText([
+			'Edit',
+			'Archive',
+			`Only ${set.rooms.find(({ id }) => id === target.roomId)?.name}`
+		]);
 		await page.keyboard.press('Escape');
 		await page.getByRole('link', { name: target.title }).first().click();
 		await expect(button(page, 'Edit')).toBeVisible();

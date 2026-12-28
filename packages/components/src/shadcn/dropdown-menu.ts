@@ -100,8 +100,8 @@ export const DropdownMenu = Html.component({
 														cn(
 															MENU_ITEM,
 															'data-[variant=destructive]:text-destructive-text data-[variant=destructive]:data-highlighted:bg-destructive/10 dark:data-[variant=destructive]:data-highlighted:bg-destructive/20',
-															note !== undefined &&
-																'max-w-64 flex-col items-start gap-0.5 whitespace-normal'
+															'max-w-64 wrap-anywhere whitespace-normal',
+															note !== undefined && 'flex-col items-start gap-0.5'
 														)
 													),
 													value

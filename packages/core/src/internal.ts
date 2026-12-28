@@ -102,6 +102,7 @@ export {
 	actionsOf,
 	filterableIn,
 	filterSchemaOf,
+	filterValueOf,
 	listsOf,
 	mayRead,
 	nounOf,

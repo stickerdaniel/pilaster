@@ -14,7 +14,7 @@ const { set, manifest } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 1
 const three = threeBookings(set);
 const sevenPages = { ...set, bookings: set.bookings.slice(0, 175) };
 
-const everything = { search: '', status: null, sortBy: 'start', descending: false } as const;
+const everything = { search: '', sortBy: 'start', descending: false } as const;
 const ofPage = (page: number, size = 25) => set.bookings.slice((page - 1) * size, page * size);
 const idsOnPage = (page: number, size?: number) => ofPage(page, size).map(({ id }) => id);
 const cursorOfPage = (page: number, size = 25) => {

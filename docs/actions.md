@@ -260,7 +260,7 @@ export const sendAllPacked = Effect.gen(function* () {
 	const id = 'weekly-2027-01-04';
 	yield* depot.SendParcelOnMany({
 		id,
-		chosen: { search: '', filters: { state: 'packed' } },
+		chosen: { search: '', filters: { state: ['packed'] } },
 		by: 'Bike'
 	});
 	const answer = yield* depot

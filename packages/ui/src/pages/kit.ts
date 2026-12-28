@@ -7,6 +7,7 @@ import type { Html } from 'effect/ui/html';
 import {
 	accessAfter,
 	answersAfter,
+	filterableIn,
 	hasRecordLinks,
 	hides,
 	linksOf,
@@ -247,6 +248,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 	const onRows = [...(update ? [update] : []), ...onRecord];
 	const archive = actions.find(({ archives }) => archives);
 	const queries = queriesOf<AnyResource>(resource);
+	const references = filterableIn(resource).filter((id) => !resource.filters.includes(id));
 	const inputs = memoize((action: AnyAction): Readonly<Record<string, AnyBoundField>> => {
 		const inputs: readonly AnyBoundField[] = Object.values(bound.inputs(resource, action));
 		return Object.fromEntries(eachText(inputs).map((field) => [field.id, field]));
@@ -326,6 +328,8 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		mayActAlone: (person: string) => alone.some(({ right }) => holds(person)(right)),
 		mayAct: (person: string) =>
 			hasRecordLinks(resource) || onRows.some(({ right }) => holds(person)(right)),
+		referencesFor: (person: string) =>
+			references.filter((id) => !mayHide(resource, personOf(person))(id)),
 		links: linksOf(resource),
 		linksOn: ({ record, withheld }: State, person: string) =>
 			linksOn(resource, record, (id) => isHidden(id, person, valuesOf(record), withheld)),

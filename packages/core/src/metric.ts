@@ -13,7 +13,7 @@ export interface AnyMetric {
 	readonly title: string;
 	readonly help: string | undefined;
 	readonly of: AnyResource;
-	readonly filters: { readonly [field in string]?: unknown };
+	readonly filters: { readonly [field in string]?: readonly unknown[] };
 	readonly period: string | undefined;
 	readonly better: 'more' | 'less' | undefined;
 	readonly by: string | undefined;
@@ -84,7 +84,7 @@ export const countedBy = <M extends AnyMetric>(
 ): Counted<M['of']> =>
 	({
 		search: '',
-		filters: period === undefined ? filters : { ...filters, [period]: chosen },
+		filters: period === undefined ? filters : { ...filters, [period]: [chosen] },
 		by: by ?? null
 	}) as unknown as Counted<M['of']>;
 

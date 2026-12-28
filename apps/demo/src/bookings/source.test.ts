@@ -10,7 +10,7 @@ import { expect, test } from 'vitest';
 import { actAs, tokenOf } from '../acting.ts';
 import type { Booking } from '../booking.ts';
 import { DemoApi } from '../demo.ts';
-import { generateFixtures } from '../fixtures.ts';
+import { generateFixtures, type TeamBooking } from '../fixtures.ts';
 import { startDemo } from '../testing/server.ts';
 import { Cancel, Confirm, Create, Decline, Edit, Remove } from './Bookings.ts';
 import { bookings, BookingSource } from './reads.ts';
@@ -41,7 +41,7 @@ const idsOf = ({
 	readonly entries: ReadonlyArray<{ readonly record: { readonly id: string } }>;
 }) => entries.map(({ record }) => record.id);
 const once = (commandId: string) => ({ commandId });
-const target = few.bookings.find(({ status }) => status === 'requested') as Booking;
+const target = few.bookings.find(({ status }) => status === 'requested') as TeamBooking;
 const place = { bookingId: target.id, roomId: target.roomId };
 const nameOf = (records: ReadonlyArray<{ id: string; name: string }>, wanted: string) =>
 	records.find(({ id }) => id === wanted)?.name;
@@ -57,7 +57,7 @@ test('a source reads pages, totals, one record and the choices of a field', () =
 			const second = yield* source.list(listing, first.next);
 			expect(idsOf(second)).toEqual(set.bookings.slice(25, 50).map(({ id }) => id));
 
-			const confirmed = { ...listing, filters: { status: 'confirmed' } } as const;
+			const confirmed = { ...listing, filters: { status: ['confirmed'] } } as const;
 			expect(yield* source.total(confirmed)).toBe(100);
 			const last = yield* source.lastPage(confirmed);
 			expect(idsOf(yield* source.list(confirmed, last))).toHaveLength(25);

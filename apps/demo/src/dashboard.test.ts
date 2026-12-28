@@ -184,7 +184,7 @@ test('the parts stand by size under their names, five of them until the rest ope
 		})
 	));
 
-test('a part is named by the label of its choice, an empty one reads "Not set"', () =>
+test('a part is named by the label of its choice, an empty one reads "Not set" and leads to its records', () =>
 	run(
 		Effect.gen(function* () {
 			class PerType extends Admin.Metric('PerType', { of: Rooms, by: 'type' }) {}
@@ -201,6 +201,11 @@ test('a part is named by the label of its choice, an empty one reads "Not set"',
 			expect(types).toContain(`Test lab${labs}`);
 			const nowhere = set.rooms.filter(({ locationId }) => locationId === null).length;
 			expect(places).toContain(`Not set${nowhere}`);
+			const list = yield* opens(url, {
+				url: hrefOf(session, HtmlLocator.role('link', { name: /^Not set/ }))
+			});
+			expect(list.history.current().url).toBe('/rooms?locationId=');
+			expect(list.rows()).toHaveLength(nowhere);
 		})
 	));
 

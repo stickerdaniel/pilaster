@@ -23,7 +23,7 @@ import {
 import type { Setup } from './aggregate.ts';
 import { lostMistake } from './lost.ts';
 import { personNow } from './people.ts';
-import { readerOf, RightMissing, type Person } from './reader.ts';
+import { readerOf, RightMissing, type Filtered, type Person } from './reader.ts';
 import { FieldUnseen, RecordMissing } from './refusals.ts';
 import type { LeftOutLine, Outcome, PlannedLine, Settled } from './run-rows.ts';
 import {
@@ -285,7 +285,7 @@ const workOf = (
 		const matchingLines = Effect.fnUntraced(function* (
 			key: string,
 			{ offered, person }: Allowed,
-			filtered: { readonly search: string; readonly filters: Readonly<Record<string, unknown>> }
+			filtered: Filtered
 		) {
 			const lines: PlannedLine[] = [];
 			let id: string | null = null;

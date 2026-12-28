@@ -11,7 +11,7 @@ import { expect, test } from 'vitest';
 import { Sessions } from '#repo/ui';
 import type { Booking } from './booking.ts';
 import { toInput } from './bookings/format.ts';
-import { generateFixtures } from './fixtures.ts';
+import { generateFixtures, type TeamBooking } from './fixtures.ts';
 import { AppRoute, DemoSessions } from './pages.ts';
 import { button, searchField, surface, visit } from './testing/app.ts';
 import { startDemo } from './testing/server.ts';
@@ -20,7 +20,7 @@ const HOUR = 3_600_000;
 const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
 const few = { ...set, bookings: set.bookings.slice(0, 8) };
 const some = { ...set, bookings: set.bookings.slice(0, 200) };
-const target = few.bookings[0] as Booking;
+const target = few.bookings[0] as TeamBooking;
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
@@ -34,7 +34,7 @@ const signIn = HtmlLocator.role('alertdialog');
 const ended = Locator.inside(signIn, Locator.text('Your session has ended'));
 const reason = HtmlLocator.label('Reason (optional)');
 const newBooking = button('New booking');
-const everything = { search: '', status: null } as const;
+const everything = { search: '' } as const;
 const heading = HtmlLocator.role('heading', { level: 1 });
 const badge = Locator.attr('data-slot', 'badge');
 

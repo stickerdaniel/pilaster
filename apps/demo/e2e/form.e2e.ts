@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { toInput } from '../src/bookings/format.ts';
 import type { Booking } from '../src/booking.ts';
+import type { TeamBooking } from '../src/fixtures.ts';
 import { firstFocus, open, set, tabTo, test, write } from './demo.ts';
 
 const PHONE = { width: 390, height: 844 };
@@ -19,7 +20,7 @@ const nameOf = (
 	id: string
 ) => records.find((record) => record.id === id)?.name ?? '';
 const free = target.end + HOUR;
-const grouped = few.bookings[1] as Booking;
+const grouped = few.bookings[1] as TeamBooking;
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });

@@ -552,12 +552,32 @@ test('a run whose person becomes nobody while it waits reads no row', () =>
 		})
 	));
 
+test('a run on everything that matches takes a filter with two values', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, stock, ended } = yield* openMarket();
+			yield* stock([
+				{ id: at(1), state: 'draft' },
+				{ id: at(2), state: 'soldOut' },
+				{ id: at(3), state: 'onSale' },
+				{ id: at(4), state: 'draft', locked: true }
+			]);
+			const filters = { state: ['draft', 'soldOut'], locked: [false] } as const;
+			yield* ada.PutOnSaleOnMany(chosenBy('spring', { search: '', filters }));
+			expect(yield* ended('spring')).toMatchObject({
+				done: 1,
+				leftOut: [{ outcome: 'notNow', count: 1, records: [{ id: at(2) }] }]
+			});
+			expect(rule.asked).toEqual([at(1)]);
+		})
+	));
+
 test('a filter over a closed field starts no run, and it ends one whose person lost the field', () =>
 	run(
 		Effect.gen(function* () {
 			const market = yield* openMarket();
 			const { as, people, ended } = market;
-			const bySecret = { search: '', filters: { secret: false } };
+			const bySecret = { search: '', filters: { secret: [false] } };
 			const cy = yield* as('cy');
 			expect(yield* told(cy.PutOnSaleOnMany(chosenBy('closed', bySecret)))).toEqual({
 				_tag: 'FieldUnseen',

@@ -35,7 +35,6 @@ const listed = ({ client }: Demo) =>
 	Effect.map(
 		client.BookingPage({
 			search: '',
-			status: null,
 			sortBy: 'start',
 			descending: false,
 			after: null,

@@ -53,7 +53,7 @@ test('each number of the overview is the count of the list it leads to, in every
 						yield* source.total(filtered)
 					]);
 					for (const { value, count } of parts.slice(0, 3)) {
-						const filters = { ...filtered.filters, roomId: String(value) };
+						const filters = { ...filtered.filters, roomId: [String(value)] };
 						expect(yield* source.total({ ...filtered, filters })).toBe(count);
 					}
 				}

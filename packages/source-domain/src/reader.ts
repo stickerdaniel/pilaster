@@ -23,6 +23,7 @@ import {
 import type { Setup } from './aggregate.ts';
 import { historyOf, type Past } from './history.ts';
 import { offersOf, referencesOf, tagsIn, type AnyEvent, type Listed } from './origin.ts';
+import { oneOf } from './one-of.ts';
 import { positionOf, print } from './paging.ts';
 import { offeredTo } from './references.ts';
 import { FieldUnseen } from './refusals.ts';
@@ -48,9 +49,9 @@ export type Log<N extends string> = Effect.Effect<
 	ViewKey<`${N}Log`>
 >;
 
-interface Filtered {
+export interface Filtered {
 	readonly search: string;
-	readonly filters: Readonly<Record<string, unknown>>;
+	readonly filters: { readonly [field in string]?: readonly unknown[] };
 }
 
 interface Sorted extends Filtered {
@@ -69,8 +70,6 @@ export class RightMissing extends Schema.TaggedError<RightMissing>()('RightMissi
 const FIRST_CHOICES = 50;
 const LOOKUPS_AT_ONCE = 10;
 const BY_ID: Order = { by: 'id', descending: false };
-
-const isGiven = (value: unknown) => value !== null && value !== undefined;
 
 const termIn = (search: string) => search.trim().toLowerCase();
 
@@ -219,27 +218,58 @@ export const readerOf = <N extends string>(
 			return Object.fromEntries(found);
 		});
 
+		const inSightAmong = Effect.fn(function* (
+			person: Person,
+			field: string,
+			values: readonly unknown[]
+		) {
+			const reference = references.find((each) => each.field === field);
+			if (!reference) return values;
+			const { target, table } = reference;
+			if (!isOpen(target, person)) return values.filter((value) => value === null);
+			if (!target.origin.sighted.sees) return values;
+			const seen = yield* table.all({
+				where: {
+					AND: [
+						rowsFor(target.origin.sighted, person),
+						{ id: { in: values.filter((value) => typeof value === 'string') } }
+					]
+				}
+			});
+			return values.filter((value) => value === null || seen.some(({ id }) => id === value));
+		});
+
 		const select = Effect.fn(function* (
 			person: Person,
 			{ search, filters }: Filtered,
 			sort?: Order,
 			ago = 0
 		) {
-			const asked = Object.entries(filters).filter(([, value]) => isGiven(value));
+			const asked = Object.entries(filters).flatMap(([field, values]) =>
+				values ? [[field, values] as const] : []
+			);
 			const field =
 				hiddenIn(resource, person, { search, filters, sort }) ??
 				asked.map(([name]) => name).find((name) => !filterable.includes(name));
 			if (field !== undefined) return yield* new FieldUnseen({ field });
 			const now = (yield* Clock.currentTimeMillis) - ago;
-			const given = Object.fromEntries(
-				asked.map(([field, value]) => [
-					field,
-					resource.filterAs[field] ? rangeOf(value as When, now) : value
-				])
+			const timed = asked.flatMap(([field, values]) =>
+				resource.filterAs[field]
+					? [{ OR: values.map((value) => ({ [field]: value && rangeOf(value as When, now) })) }]
+					: []
 			);
-			const kept = origin.archives ? { archived: false } : {};
+			const given = yield* Effect.forEach(
+				asked.filter(([field]) => !resource.filterAs[field]),
+				([field, values]) =>
+					Effect.map(inSightAmong(person, field, values), (seen) => [field, seen] as const)
+			);
+			const kept = origin.archives && !filters['archived'] ? [{ archived: false }] : [];
 			const where: Where = {
-				AND: [rowsFor(sighted, person), { ...kept, ...given } as Where]
+				AND: [
+					rowsFor(sighted, person),
+					...([...kept, ...timed] as readonly Where[]),
+					oneOf(Object.fromEntries(given)) as Where
+				]
 			};
 			const term = termIn(search);
 			if (term === '') return { where };
@@ -335,7 +365,9 @@ export const readerOf = <N extends string>(
 		) {
 			if (by !== null && mayHide(resource, asker)(by)) return yield* new FieldUnseen({ field: by });
 			const selection = yield* select(asker, filtered);
-			const [period, ...others] = Object.values(filtered.filters).filter(isPeriod);
+			const [period, ...others] = Object.values(filtered.filters)
+				.flatMap((values) => values ?? [])
+				.filter(isPeriod);
 			const before =
 				period && others.length === 0
 					? yield* select(asker, filtered, undefined, lengthOf(period))

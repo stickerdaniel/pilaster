@@ -65,10 +65,13 @@ type RowsProps = typeof RowsProps.Type;
 
 export const ListHeading = Html.ref('ListHeading', 'button');
 
+const Limit = Schema.Struct({ field: Schema.String, values: Schema.Array(Schema.Unknown) });
+
 const ListMessage = UiSchema.TaggedEnum({
 	Typed: { text: Schema.String },
 	PausedTyping: { text: Schema.String },
-	PickedFilter: { field: Schema.String, value: Schema.Unknown },
+	PickedFilter: Limit.fields,
+	PickedLimit: Limit.fields,
 	ClearedFilters: {},
 	PickedSort: { sort: Schema.String },
 	PickedPageSize: { size: Schema.Number },
@@ -82,6 +85,15 @@ const ListMessage = UiSchema.TaggedEnum({
 });
 
 const Acted = Schema.Struct({ id: Schema.String, row: Schema.Int, landed: Schema.Boolean });
+
+const WIDE = 'max-w-full min-w-48';
+const ONLY = 'only ';
+
+const chosenIn = ({ filters }: Filtered<AnyResource>) =>
+	Object.entries(filters).flatMap(([field, values]) => (values ? [[field, values] as const] : []));
+
+const isAsked = ({ field, values }: typeof Limit.Type, address: object) =>
+	JSON.stringify(valuesOf(address)[field] ?? []) === JSON.stringify(values);
 
 const headerWidth = (title: string, sorts: boolean) => title.length * 8 + (sorts ? 48 : 16);
 
@@ -110,7 +122,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		const { person, within } = props;
 		const listing = listingOf(kit.seenBy(person), addressOf(props));
 		return within
-			? { ...listing, filters: { ...listing.filters, [within.through]: within.id } }
+			? { ...listing, filters: { ...listing.filters, [within.through]: [within.id] } }
 			: listing;
 	};
 
@@ -122,17 +134,22 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 
 	const referencesIn = (props: RowsProps) => {
 		const { filters } = kit.seenBy(props.person);
-		return Object.entries<unknown>(listingOf(resource, addressOf(props)).filters).filter(
+		return chosenIn(listingOf(resource, addressOf(props))).filter(
 			([field]) => !filters.includes(field) && field !== props.within?.through
 		);
 	};
 
+	const namedIn = (props: RowsProps) =>
+		referencesIn(props).flatMap(([field, values]) =>
+			values.flatMap((value) => (value === null ? [] : [{ field, value }]))
+		);
+
 	const namesIn = (props: RowsProps) => {
 		const [by = 'id'] = kit.seenBy(props.person).sorts;
-		return referencesIn(props).map(([field, value]) => ({
+		return namedIn(props).map(({ field, value }) => ({
 			listing: {
 				search: '',
-				filters: { [field]: value } as Filtered<AnyResource>['filters'],
+				filters: { [field]: [value] } as Filtered<AnyResource>['filters'],
 				sort: { by, descending: false },
 				take: PageSize.literals[0]
 			},
@@ -198,6 +215,31 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		});
 	};
 
+	const narrowableFor = (person: string, through = '') =>
+		kit.referencesFor(person).filter((field) => field !== through);
+
+	const hasMenu = (person: string, through?: string) =>
+		kit.mayAct(person) || narrowableFor(person, through).length > 0;
+
+	const narrowingsOn = ({ record, labels, withheld }: TableRow, props: RowsProps) => {
+		const { person, within } = props;
+		const held = valuesOf(record);
+		const chosen = new Map(referencesIn(props));
+		const found = narrowableFor(person, within?.through).flatMap((field) => {
+			const [value, name] = [held[field], labelsOf({ labels })[field]];
+			const values = chosen.get(field);
+			const isChosen = values?.length === 1 && values[0] === value;
+			return !name || isChosen || kit.isHidden(field, person, held, withheld)
+				? []
+				: [{ field, name, values: [value] }];
+		});
+		return found.map(({ field, name, values }) => {
+			const isShared = found.some((other) => other.field !== field && other.name === name);
+			const label = `Only ${name}${isShared ? ` (${kit.field(field).title.toLowerCase()})` : ''}`;
+			return { field, values, label };
+		});
+	};
+
 	const pageAt = (props: RowsProps) =>
 		kit.mayOpen(props.person, 'list')
 			? { listing: listingIn(props), cursor: positionIn(props).cursor }
@@ -235,7 +277,8 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		props: RowsProps,
 		model: Schema.Struct({
 			typing: Schema.NullOr(Schema.String),
-			acted: Schema.NullOr(Acted)
+			acted: Schema.NullOr(Acted),
+			limit: Schema.NullOr(Limit)
 		}),
 		message: ListMessage,
 		events: PageEvents,
@@ -274,7 +317,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			}
 		}
 	}).make({
-		init: () => ({ typing: null, acted: null }),
+		init: () => ({ typing: null, acted: null, limit: null }),
 		onPropsChange: ({ landings }, previous) =>
 			landings === previous.landings ? undefined : ListMessage.Landed(),
 		update: ($, message) => {
@@ -286,13 +329,16 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 					partAs(prefixIn($.props), { page: undefined, cursor: undefined, ...search }),
 					{ history }
 				).pipe(Command.asNoop);
+			const filterBy = ({ field, values }: typeof Limit.Type) =>
+				patch({ [field]: values.length > 0 ? values : undefined });
 			return ListMessage.match(message, {
 				Typed: ({ text }) => $.evolve({ typing: () => text }),
 				PausedTyping: ({ text }) =>
 					$.evolve({ typing: () => null }).run(
 						patch({ search: text }, addressOf($.props).search === '' ? 'push' : 'replace')
 					),
-				PickedFilter: ({ field, value }) => $.run(patch({ [field]: value })),
+				PickedFilter: (filter) => $.run(filterBy(filter)),
+				PickedLimit: (limit) => $.evolve({ limit: () => limit }).run(filterBy(limit)),
 				ClearedFilters: () =>
 					$.run(
 						patch(Object.fromEntries(filterableIn(resource).map((field) => [field, undefined])))
@@ -316,6 +362,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 					const next = rowAfter($.model.acted, $.queries.page, $.props.saved);
 					const heading = within ? ListHeading.at(within.list) : Heading;
 					return $.evolve({
+						limit: () => null,
 						acted: (acted) => (next ? null : acted && { ...acted, landed: true })
 					}).run(
 						FocusIfLost.make({
@@ -325,7 +372,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				}
 			});
 		},
-		subscriptions: ({ model: { typing, acted }, props, queries }) => {
+		subscriptions: ({ model: { typing, acted, limit }, props, queries }) => {
 			const { saved } = props;
 			const position = positionIn(props);
 			const page = Option.getOrUndefined(AsyncResult.value(pageAfter(queries.page, saved)));
@@ -343,7 +390,11 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 					),
 				acted?.landed &&
 					rowAfter(acted, queries.page, saved) &&
-					Subscription.make('lost', acted.id, () => Stream.succeed(ListMessage.Landed()))
+					Subscription.make('lost', acted.id, () => Stream.succeed(ListMessage.Landed())),
+				limit &&
+					page &&
+					isAsked(limit, addressOf(props)) &&
+					Subscription.make('limited', limit.field, () => Stream.succeed(ListMessage.Landed()))
 			];
 		},
 		head: ({ props: { within } }) => (within ? [] : [Head.title(kit.title)]),
@@ -356,22 +407,28 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				return message(h, Heading, kit.title, denial);
 
 			const seen = kit.seenBy(person);
-			const { search, filters, sort } = listingOf(seen, address);
+			const listing = listingOf(seen, address);
+			const { search, sort } = listing;
 			const isOpen = (field: string) => field !== within?.through;
 			const filterable = seen.filters.filter(isOpen);
-			const chosen = new Map<string, unknown>(
-				Object.entries(filters).filter(([field]) => isOpen(field))
-			);
+			const chosen = new Map(chosenIn(listing).filter(([field]) => isOpen(field)));
 			const create = available && kit.createOffer(available);
 			const alone = available ? kit.aloneOffers(available) : [];
-			const references = referencesIn(h.props).map(([field, value], index) => {
-				const { title, text } = kit.field(field);
-				const named = h.queries.named[index]?.result;
-				const page = named && Option.getOrUndefined(AsyncResult.value(named));
+			const named = namedIn(h.props);
+			const nameOf = (field: string, value: unknown) => {
+				if (value === null) return 'none';
+				const at = named.findIndex((each) => each.field === field && each.value === value);
+				const result = h.queries.named[at]?.result;
+				const page = result && Option.getOrUndefined(AsyncResult.value(result));
 				const [row] = page?.entries ?? [];
 				const label = row && labelsOf(row)[field];
-				return { field, name: `${title}: ${page ? text({ value: value as never, label }) : ''}` };
-			});
+				return page ? kit.field(field).text({ value: value as never, label }) : '';
+			};
+			const references = referencesIn(h.props).map(([field, values]) => ({
+				field,
+				several: values.length > 1,
+				name: `${kit.field(field).title}: ${values.map((value) => nameOf(field, value)).join(', ')}`
+			}));
 			const failed = AsyncResult.fail<unknown, Page<TableRow>>(refusal);
 			const mayCreate =
 				kit.mayCreate(person) &&
@@ -452,20 +509,20 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 								filterable.map((field) =>
 									h.div
 										.key(field)
-										.class('w-32.5')
+										.class((chosen.get(field)?.length ?? 0) > 1 ? WIDE : 'w-32.5')
 										.children(
 											kit.filter(field).filter(h, {
-												value: chosen.get(field) as never,
-												onPick: (value) => ListMessage.PickedFilter({ field, value })
+												values: (chosen.get(field) ?? []) as never,
+												onPick: (values) => ListMessage.PickedFilter({ field, values })
 											})
 										)
 								),
-								references.map(({ field, name }) =>
+								references.map(({ field, several, name }) =>
 									Button(h, {
 										variant: 'outline',
 										size: 'default',
-										class: 'w-48 justify-between font-normal',
-										onPress: ListMessage.PickedFilter({ field, value: undefined })
+										class: `${several ? WIDE : 'w-48'} justify-between font-normal`,
+										onPress: ListMessage.PickedLimit({ field, values: [] })
 									})
 										.key(`only ${field}`)
 										.attrs({ title: name, 'aria-label': `Remove the filter ${name}` })
@@ -490,12 +547,18 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						href: ({ id }) => kit.recordHref(id),
 						toolbar: within ? [] : buttons,
 						actions:
-							kit.mayAct(person) &&
+							hasMenu(person, within?.through) &&
 							((row, index) => {
+								const narrowings = narrowingsOn(row, h.props);
 								const items = [
 									...kit.mainOffers(row.available).map(itemOf),
 									...kit.otherOffers(row.available).map(itemOf),
-									...kit.linksOn(row, person).map(linkItemOf)
+									...kit.linksOn(row, person).map(linkItemOf),
+									...narrowings.map(({ field, label }) => ({
+										value: `${ONLY}${field}`,
+										label,
+										danger: false
+									}))
 								];
 								const { id, record, withheld, locked, labels, available } = row;
 								return (
@@ -509,12 +572,21 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 											items
 										},
 										onEmit: {
-											Picked: ({ value }) =>
-												ListMessage.PickedAction({
-													action: value,
-													row: { record, withheld, locked, labels, available },
-													index
-												})
+											Picked: ({ value }) => {
+												const narrowing = narrowings.find(
+													({ field }) => value === `${ONLY}${field}`
+												);
+												return narrowing
+													? ListMessage.PickedLimit({
+															field: narrowing.field,
+															values: narrowing.values
+														})
+													: ListMessage.PickedAction({
+															action: value,
+															row: { record, withheld, locked, labels, available },
+															index
+														});
+											}
 										}
 									})
 								);
@@ -533,6 +605,6 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		ListAhead,
 		RecordList: ListPage,
 		widthFor: (person: string, through: string) =>
-			widthOf(columnsFor(person, through), kit.mayAct(person))
+			widthOf(columnsFor(person, through), hasMenu(person, through))
 	};
 };

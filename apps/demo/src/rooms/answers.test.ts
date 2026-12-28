@@ -256,7 +256,8 @@ test('a person who may not open bookings is offered no calendar link, and the se
 			yield* session.expect(button('Actions')).toBeAbsent();
 			yield* session.click(button(`Actions for ${room.name}`));
 			expect(session.root.all(HtmlLocator.role('menuitem')).map(Locator.textOf)).toEqual([
-				'Room on the website (opens in a new tab)'
+				'Room on the website (opens in a new tab)',
+				`Only ${set.locations.find(({ id }) => id === room.locationId)?.name}`
 			]);
 			yield* session.follow(PAGE);
 			yield* session.answered;

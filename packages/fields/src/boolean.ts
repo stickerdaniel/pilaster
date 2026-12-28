@@ -1,8 +1,12 @@
-import { Checkbox, FieldNotes, Select } from '#repo/components/internal';
-import { ANY, controlOf, SelectInput, TextSkeleton } from './parts.ts';
+import { Checkbox, FieldNotes } from '#repo/components/internal';
+import { FilterSelect } from './filter-select.ts';
+import { controlOf, SelectInput, TextSkeleton } from './parts.ts';
 import type { FieldType } from './type.ts';
 
 const wordOf = (value: boolean) => (value ? 'Yes' : 'No');
+
+const filterWordOf = (value: boolean | null) =>
+	value === null ? 'not set' : wordOf(value).toLowerCase();
 
 const WORDS = [true, false].map((value) => ({ value: String(value), label: wordOf(value) }));
 
@@ -37,24 +41,15 @@ export const boolean: FieldType<boolean> = {
 				FieldNotes(h, options)
 			);
 	},
-	filter: (h, { field, value, onPick }) =>
-		Select(h, {
-			key: field.id,
-			props: {
-				label: field.title,
-				items: [
-					{ value: ANY, label: `${field.title}: any` },
-					{ value: 'true', label: `${field.title}: yes` },
-					{ value: 'false', label: `${field.title}: no` }
-				],
-				value: value === undefined ? ANY : String(value),
-				size: 'default',
-				side: 'bottom'
-			},
-			onEmit: {
-				Picked: ({ value }) => onPick(value === ANY ? undefined : value === 'true')
-			}
-		}),
+	filter: (h, filtered) => {
+		const nameOf = (values: ReadonlyArray<boolean | null>) =>
+			`${filtered.field.title}: ${values.map(filterWordOf).join(', ')}`;
+		return FilterSelect(h, filtered, {
+			any: `${filtered.field.title}: any`,
+			items: [true, false].map((value) => ({ value, label: nameOf([value]) })),
+			nameOf
+		});
+	},
 	draft: String,
 	parse: (draft) => (draft === '' ? undefined : draft === 'true')
 };

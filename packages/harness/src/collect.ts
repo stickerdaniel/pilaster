@@ -364,7 +364,7 @@ const collectAll = Effect.fn(function* <E, R>(panel: AnyPanel, collecting: AnyCo
 						`The list ${name} of ${resourceName}`,
 						(sources[other.resourceName] as AnySource).total({
 							search: '',
-							filters: { [through]: id }
+							filters: { [through]: [id] }
 						})
 					);
 					if (Result.isSuccess(total)) lists.push(name);

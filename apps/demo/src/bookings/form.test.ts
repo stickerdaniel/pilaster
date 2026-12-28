@@ -218,7 +218,7 @@ for (const { kind, command, save, open, start, toast, count } of KINDS) {
 				const [first, ...resent] = session.commandIds(command);
 				expect(resent).toEqual([first]);
 				expect(session.codes()).toHaveLength(count);
-				const total = yield* demo.client.BookingCount({ search: '', status: null });
+				const total = yield* demo.client.BookingCount({ search: '' });
 				expect(total).toBe(count);
 			})
 		));
