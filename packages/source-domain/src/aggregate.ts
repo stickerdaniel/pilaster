@@ -246,8 +246,10 @@ const addedIn = (value: unknown): readonly string[] => {
 
 const removedIn = (value: unknown) => (isListChange(value) ? value.removed : []);
 
+const namedIn = (value: unknown) => [...new Set([...addedIn(value), ...removedIn(value)])];
+
 const readFor = (value: unknown) =>
-	[...new Set([...addedIn(value), ...removedIn(value)])]
+	namedIn(value)
 		.filter((id) => id !== '')
 		.slice(0, 2 * MOST_REFERENCES);
 
@@ -499,6 +501,14 @@ const buildAggregate = <
 		return signed(Created, record, person);
 	});
 
+	const checkLists = (person: Person, stored: AnyRecord, sent: Values, choices: Choices) => {
+		const named = lists.filter((field) => namedIn(sent[field]).length > 0);
+		return Effect.andThen(
+			guard.changes(person, stored, stored, named),
+			choices.check(person, named, stored)
+		);
+	};
+
 	const update = Effect.fn(function* (
 		held: Held | null,
 		input: { readonly revision: number; readonly changes: Readonly<Record<string, unknown>> },
@@ -506,7 +516,7 @@ const buildAggregate = <
 	) {
 		const { person, ...found } = yield* open(held, Update.rejects);
 		const sent = Object.keys(input.changes);
-		yield* choices.check(person, sent.filter(isList), found.record);
+		yield* checkLists(person, found.record, input.changes, choices);
 		const edited = next(found, settled(found.record, input.changes));
 		yield* guard.changes(person, found.record, edited, sent);
 		const fields = changedPaths(Struct.pick(edits, sent), found.record, edited);
@@ -543,7 +553,7 @@ const buildAggregate = <
 			const { person, ...found } = yield* open(held, command.rejects);
 			const sent = Object.fromEntries(inputValuesOf(command as unknown as Command, input));
 			const fields = Object.keys(sent).filter((field) => sent[field] !== found.record[field]);
-			yield* choices.check(person, fields.filter(isList), found.record);
+			yield* checkLists(person, found.record, Struct.pick(sent, fields), choices);
 			yield* guard.sets(person, found.record, settled(found.record, sent));
 			yield* choices.check(
 				person,
@@ -626,14 +636,15 @@ const buildAggregate = <
 							person,
 							among.flatMap(({ field, name, target }): readonly Chosen[] => {
 								const value = values.get(field);
-								const removed = removedIn(value);
-								const known = [...removed, ...idsIn(stored?.[field])];
-								return [...new Set([...addedIn(value), ...removed])].map((id) => ({
+								const added = addedIn(value);
+								const held = idsIn(stored?.[field]);
+								return namedIn(value).map((id) => ({
 									field,
 									target,
 									id,
 									state: stateOf(name, id),
-									isKnown: known.includes(id)
+									isHeld: held.includes(id),
+									isRemoved: !added.includes(id)
 								}));
 							})
 						);

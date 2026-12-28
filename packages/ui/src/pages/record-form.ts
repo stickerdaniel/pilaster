@@ -40,6 +40,7 @@ import {
 	accessIn,
 	carriedOver,
 	changedIn,
+	comparedWith,
 	draftsOf,
 	entriesOf,
 	lackingIn,
@@ -434,7 +435,12 @@ export const recordFormOf = (kit: Kit) => {
 		const isNewer = props.action === kit.update?.actionName && !isSame(props.row, model.row);
 		const next = withNewest({ ...model, seen: props }, props.row);
 		return isNewer && !isDirty(next)
-			? { ...startWith(props, model.language, model.round), notes: model.notes, kept: model.kept }
+			? {
+					...startWith(props, model.language, model.round),
+					notes: model.notes,
+					problems: model.problems.filter(({ theirs }) => theirs === undefined),
+					kept: model.kept
+				}
 			: next;
 	};
 
@@ -560,7 +566,8 @@ export const recordFormOf = (kit: Kit) => {
 		return $.set({ ...model, submits: false, problems, run: Run.Sending() }).run(
 			queries.RunAction.make({
 				action: action.actionName,
-				record: model.row?.record ?? null,
+				record:
+					model.row && comparedWith(entries, model.drafts, model.row, model.newest ?? model.row),
 				typed,
 				attempt: model.attempt,
 				form: formOf(model)
@@ -653,6 +660,7 @@ export const recordFormOf = (kit: Kit) => {
 					veil.label(
 						field,
 						namesIn(model.labels[field] ?? '').get(id) ??
+							namesIn(row ? labelsOf(row)[field] : undefined).get(id) ??
 							labels[field] ??
 							(String(valuesOf(newest?.record ?? {})[field]) === id && newest
 								? labelsOf(newest)[field]

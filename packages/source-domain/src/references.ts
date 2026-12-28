@@ -25,7 +25,8 @@ export interface Chosen {
 	readonly target: Listed;
 	readonly id: string;
 	readonly state: unknown;
-	readonly isKnown?: boolean;
+	readonly isHeld?: boolean;
+	readonly isRemoved?: boolean;
 }
 
 const isAmong = (where: Where, { origin }: Listed, state: unknown) => {
@@ -34,13 +35,19 @@ const isAmong = (where: Where, { origin }: Listed, state: unknown) => {
 };
 
 export const checkChosen = (holds: Holds, person: unknown, chosen: readonly Chosen[]) => {
-	const refused = chosen.filter(({ target, state, isKnown }) => {
-		const among = isKnown ? shownTo : offeredTo;
+	const refused = chosen.filter(({ target, state, isHeld, isRemoved }) => {
+		const among = isHeld || isRemoved ? shownTo : offeredTo;
 		return !isAmong(among(holds, person, target), target, state);
 	});
 	return refused.length === 0
 		? Effect.void
-		: new ReferenceRefused({ chosen: refused.map(({ field, id }) => ({ field, id })) });
+		: new ReferenceRefused({
+				chosen: refused.map(({ field, id, isRemoved = false }) => ({
+					field,
+					id,
+					...(isRemoved && { isRemoved })
+				}))
+			});
 };
 
 export const checkWhole = (command: Command, schema: RecordSchema) => {

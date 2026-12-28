@@ -225,3 +225,30 @@ test.each([
 		})
 	)
 );
+
+test.each([
+	[
+		'and the next save keeps the rest',
+		['fuse'],
+		['Fuse', 'Wood screws'],
+		[...target.partIds, FUSE]
+	],
+	['and stays when nothing else has changed', [], ['Wood screws'], target.partIds]
+])('a part that turns hidden while a person removes it is named, %s', (_, added, left, saved) =>
+	run(
+		Effect.gen(function* () {
+			const { session, client, stored } = yield* opened(target, RECEPTION);
+			yield* session.click(button('Remove Hinge'));
+			yield* Effect.forEach(added, (name) => pick(session, name));
+			yield* client.UpdatePart({ id: HINGE, revision: 1, changes: { internal: true } });
+			yield* save(session);
+			expect(textsOf(session, alert)).toEqual([
+				'You can no longer remove Hinge. You can still save the rest.'
+			]);
+			expect(chips(session)).toEqual(left);
+			yield* save(session);
+			yield* session.expect(surface).toBeAbsent();
+			expect(yield* stored).toEqual(saved);
+		})
+	)
+);

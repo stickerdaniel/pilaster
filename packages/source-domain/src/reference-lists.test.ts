@@ -96,18 +96,19 @@ describe.each(Object.entries(STORES))('in %s', (_, store) => {
 	test('a guessed tag is answered the same, whether the record has it or not', () =>
 		run(
 			Effect.gen(function* () {
-				const { ada, gil, rob, shown, change } = yield* hung;
+				const { ada, gil, shown, change } = yield* hung;
 				yield* ada.UpdateTag({ id: 'forged', revision: 1, changes: { name: 'Copied' } });
 				for (const id of ['stolen', 'forged', 'nowhere'])
-					for (const person of [gil, rob])
-						for (const guess of [{ added: ['blue', id] }, { removed: ['red', id] }]) {
-							expect(yield* Effect.flip(change(person, guess))).toMatchObject(refused(id));
-							expect(
-								yield* Effect.flip(
-									person.HangPicture({ id: 'sunset', tagIds: { ...NONE, ...guess } })
-								)
-							).toMatchObject(refused(id));
-						}
+					for (const guess of [
+						{ added: ['blue', id] },
+						{ removed: ['red', id] },
+						{ added: [id], removed: [id] }
+					]) {
+						expect(yield* Effect.flip(change(gil, guess))).toMatchObject(refused(id));
+						expect(
+							yield* Effect.flip(gil.HangPicture({ id: 'sunset', tagIds: { ...NONE, ...guess } }))
+						).toMatchObject(refused(id));
+					}
 				const { commits } = yield* change(ada, { added: ['blue'] });
 				for (const id of ['stolen', 'forged'])
 					expect(yield* Effect.flip(change(gil, { added: [id] }))).toMatchObject(refused(id));
@@ -123,12 +124,19 @@ describe.each(Object.entries(STORES))('in %s', (_, store) => {
 	test('a person who may not change or see the list learns nothing of it', () =>
 		run(
 			Effect.gen(function* () {
-				const { rob, hal, shown, change } = yield* hung;
+				const { ada, rob, hal, shown, change } = yield* hung;
+				yield* ada.ArchiveTag({ id: 'old' });
+				yield* ada.ArchiveTag({ id: 'blue' });
+				const closed = { _tag: 'FieldClosed', field: 'tagIds' };
 				for (const person of [rob, hal])
-					expect(yield* Effect.flip(change(person, { added: ['blue'] }))).toMatchObject({
-						_tag: 'FieldClosed',
-						field: 'tagIds'
-					});
+					for (const id of ['red', 'old', 'blue', 'stolen', 'forged', 'nowhere'])
+						for (const guess of [{ added: [id] }, { removed: [id] }]) {
+							const tagIds = { ...NONE, ...guess };
+							expect(yield* Effect.flip(change(person, guess))).toMatchObject(closed);
+							expect(
+								yield* Effect.flip(person.HangPicture({ id: 'sunset', tagIds }))
+							).toMatchObject(closed);
+						}
 				expect((yield* shown(rob, 'sunset')).record.tagIds).toEqual(['red', 'old']);
 				const page = yield* hal.PicturePage({ search: '', filters: {}, ...listing });
 				expect(JSON.stringify([page, yield* shown(hal, 'sunset')])).not.toMatch(/red|old|stolen/i);
@@ -146,9 +154,15 @@ describe.each(Object.entries(STORES))('in %s', (_, store) => {
 				expect(Admin.namesIn((yield* shown(gil, 'sunset')).labels.tagIds).get('old')).toBe('Old');
 				yield* change(gil, { removed: ['old'] }, 3);
 				expect((yield* change(ada, { removed: ['old'] }, 3)).reply).toEqual({ record: null });
-				expect(yield* Effect.flip(change(gil, { added: ['red', 'old'] }, 4))).toMatchObject(
-					refused('old')
-				);
+				for (const tagIds of [
+					{ added: ['red', 'old'], removed: [] },
+					{ added: ['old'], removed: ['old'] }
+				]) {
+					expect(yield* Effect.flip(change(gil, tagIds, 4))).toMatchObject(refused('old'));
+					expect(yield* Effect.flip(gil.HangPicture({ id: 'sunset', tagIds }))).toMatchObject(
+						refused('old')
+					);
+				}
 				const next = { ...sunset, id: 'sunrise', tagIds: ['red', 'old', 'nowhere'] };
 				expect(yield* Effect.flip(ada.CreatePicture(next))).toMatchObject(
 					refused('old', 'nowhere')
@@ -431,13 +445,14 @@ test('a resource by hand is refused when a command takes the whole list', () => 
 		}),
 		record: ({ record }) => record
 	});
+	const set = { command: SetPicture, right: Hang.right };
 	const edit = Admin.Action('SetPicture', {
-		command: SetPicture,
-		right: Hang.right,
+		...set,
 		on: Picture,
 		title: 'Edit',
 		given: { id: 'id' }
 	});
+	const add = Admin.Action('SetPicture', { ...set, title: 'Add' });
 	const declare = (options: object) => () =>
 		Records.Resource('Walls', { from, right: Hang.right, title: 'name', ...options });
 	const text =
@@ -445,6 +460,7 @@ test('a resource by hand is refused when a command takes the whole list', () => 
 	expect(declare({ update: edit })).toThrow(text);
 	expect(declare({ actions: [edit] })).toThrow(text);
 	expect(declare({ create: edit })).not.toThrow();
+	expect(declare({ actions: [add] })).not.toThrow();
 });
 
 test('a declaration that could drop or betray a hidden tag is refused with the way out', () => {

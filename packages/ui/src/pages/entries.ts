@@ -139,6 +139,23 @@ export const carriedOver = (
 
 const parsed = ({ field }: Entry, drafts: Drafts) => field.parse(drafts[field.id] ?? '');
 
+export const comparedWith = (
+	entries: readonly Entry[],
+	drafts: Drafts,
+	{ record }: AnyRow,
+	newest: State
+): AnyRow['record'] => {
+	const lists = entries.flatMap((entry) => {
+		const { field } = entry;
+		if (field.kind !== 'relations') return [];
+		const left = [valueIn(newest.record, field), parsed(entry, drafts)].flatMap(idsIn);
+		const before = idsIn(valueIn(record, field));
+		const after = before.filter((id) => left.includes(id));
+		return after.length === before.length ? [] : [[field.id, after]];
+	});
+	return { ...record, ...Object.fromEntries(lists) };
+};
+
 const orNull = (entry: Entry, value: unknown) => value ?? (accepts(entry, null) ? null : undefined);
 
 const isEmpty = ({ field: { id } }: Entry, drafts: Drafts) => (drafts[id] ?? '').trim() === '';
