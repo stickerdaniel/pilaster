@@ -140,7 +140,7 @@ export const count = (orders: Table<typeof OrderRecord.schema.Type>, asked: type
 	orders.count({ where: oneOf(asked) });
 ```
 
-`count` with `{ productId: ['p1', 'p2'], paid: [false] }` counts the open orders of both products.
+`count` with `{ productId: ['p1', 'p2'], paid: [false] }` counts the unpaid orders of both products.
 
 ## Group the fields
 

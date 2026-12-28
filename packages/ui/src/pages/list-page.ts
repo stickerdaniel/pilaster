@@ -550,14 +550,18 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 							hasMenu(person, within?.through) &&
 							((row, index) => {
 								const narrowings = narrowingsOn(row, h.props);
-								const items = [
+								const offers = [
 									...kit.mainOffers(row.available).map(itemOf),
 									...kit.otherOffers(row.available).map(itemOf),
-									...kit.linksOn(row, person).map(linkItemOf),
-									...narrowings.map(({ field, label }) => ({
+									...kit.linksOn(row, person).map(linkItemOf)
+								];
+								const items = [
+									...offers,
+									...narrowings.map(({ field, label }, index) => ({
 										value: `${ONLY}${field}`,
 										label,
-										danger: false
+										danger: false,
+										apart: index === 0 && offers.length > 0
 									}))
 								];
 								const { id, record, withheld, locked, labels, available } = row;

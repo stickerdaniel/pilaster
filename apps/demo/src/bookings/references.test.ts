@@ -141,6 +141,7 @@ test('the menu of a row limits the list to one of its related records', () =>
 			const booking = some.bookings.find(({ id }) => id === list.codes()[0]);
 			const roomOf = set.rooms.find(({ id }) => id === booking?.roomId);
 			yield* list.click(button(`Actions for ${booking?.code}`));
+			yield* list.expect(HtmlLocator.role('separator')).toHaveCount(1);
 			yield* list.click(HtmlLocator.role('menuitem', { name: `Only ${roomOf?.name}` }));
 			yield* list.answered;
 			expect(list.history.current().url).toBe(
