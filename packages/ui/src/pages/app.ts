@@ -20,6 +20,7 @@ import { AnyRow, surfaceTitle, type Board, type Kit } from './kit.ts';
 import { menuOf } from './menu.ts';
 import { navigationOf, opensForm, recordIn, resourceIn } from './navigation.ts';
 import type { OwnPage } from './own-page.ts';
+import { previewsOf } from './preview.ts';
 import { KeepFolded } from './record-lists.ts';
 import { routeTo, RouteValue, SIGN_OUT, spotOf, type AnyRoutes } from './routes.ts';
 import { applySaved, SavedChange } from './saved.ts';
@@ -75,6 +76,7 @@ export const appOf = (
 	const { samePage, sameRoute } = navigation;
 	const menu = menuOf(navigation, desks);
 	const content = contentOf({ desks, routes, navigation, boardPage });
+	const Previews = previewsOf(desks);
 	const titled = (page: string) => `${page} - ${title}`;
 	const pagesAt = (route: RouteValue) => desks.get(resourceIn(route) ?? '')?.pages();
 	const signOut = routes.print({ _tag: SIGN_OUT, params: {}, search: {} });
@@ -611,6 +613,7 @@ export const appOf = (
 						h.div.class('sr-only').attrs({ 'aria-live': 'polite', lang }).children(here),
 						shell(),
 						[...desks].map(([resource, desk]) => read.has(resource) && currentOf(resource, desk)),
+						Previews(h, { props: { person, saved: model.saved } }),
 						Toaster(h, toaster)
 					)
 			});

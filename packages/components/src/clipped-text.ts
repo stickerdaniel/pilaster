@@ -110,7 +110,10 @@ export const RevealClippedText = Html.component({
 							RequestedClose: () => ClippedTextMessage.RequestedClose()
 						},
 						view: (tooltip) =>
-							TooltipContent(h, tooltip).attr('aria-hidden', 'true').children(reached.text)
+							TooltipContent(h, tooltip)
+								.class('[body:has([data-slot=preview-card-content])_&]:hidden')
+								.attr('aria-hidden', 'true')
+								.children(reached.text)
 					})
 			)
 });

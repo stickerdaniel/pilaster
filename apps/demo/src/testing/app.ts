@@ -184,6 +184,7 @@ export const visit = Effect.fn(function* (
 		play.root.pending().every((task) => 'name' in task && task.name === TOAST_TIMER);
 	return {
 		...play,
+		play,
 		history,
 		watched,
 		cached: <Args, A, E>(query: Stored<Args, A, E>, args: Args) =>

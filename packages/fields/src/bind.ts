@@ -199,7 +199,8 @@ export const bindField = <Value>(
 	field: Field,
 	resource = '',
 	others: Bound = {},
-	named: readonly Language[] = []
+	named: readonly Language[] = [],
+	target?: string
 ): BoundField<Value> => {
 	const type = typeFor(types, field);
 	const { language, relation, title } = field;
@@ -212,7 +213,8 @@ export const bindField = <Value>(
 		label,
 		now,
 		record,
-		linked
+		linked,
+		target
 	});
 	const draw =
 		(how: 'cell' | 'display') =>
@@ -338,10 +340,8 @@ const checkAll = (
 	}
 };
 
-const languagesNaming = ({ resources }: AnyPanel, { relation }: Field) => {
-	const target = resources.find(({ schema }) => relation !== undefined && schema === relation);
-	return textsOf(target?.schema.fields[target.title]);
-};
+const targetIn = ({ resources }: AnyPanel, { relation }: Field) =>
+	resources.find(({ schema }) => relation !== undefined && schema === relation);
 
 const outlinesOf = (resource: AnyResource) => {
 	const { schema, title, list, detail } = resource;
@@ -372,8 +372,11 @@ export const bindFields = <P extends AnyPanel, T extends FieldTypes>(
 		for (const action of actionsOf(resource))
 			checkAll(types, resource, inputOutlinesOf(action, resource.schema));
 	}
-	const bind = ({ resourceName }: AnyResource, field: Field, others?: Bound) =>
-		bindField<unknown>(types, field, resourceName, others, languagesNaming(panel, field));
+	const bind = ({ resourceName }: AnyResource, field: Field, others?: Bound) => {
+		const target = targetIn(panel, field);
+		const named = textsOf(target?.schema.fields[target.title]);
+		return bindField<unknown>(types, field, resourceName, others, named, target?.resourceName);
+	};
 	const bindAll = (resource: AnyResource, fields: readonly Field[]) => {
 		const bound: Bound = {};
 		for (const field of fields) bound[field.id] = bind(resource, field, bound);

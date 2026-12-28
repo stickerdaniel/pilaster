@@ -1,0 +1,39 @@
+import * as Schema from 'effect/Schema';
+import { fieldOf, grouped, isInUse, sectionsOn } from '#repo/core/internal';
+import { bindField, fieldTypes, type AnyBoundField } from '#repo/fields/internal';
+import { valuesOf, type AnyFound, type Kit, type Values } from './kit.ts';
+
+const Moment = Schema.Number.annotate({ admin: { kind: 'dateTime', as: 'ago' } });
+const [created, updated] = (['created', 'updated'] as const).map((id) =>
+	bindField<unknown>(fieldTypes, fieldOf(id, Moment))
+) as [AnyBoundField, AnyBoundField];
+
+export const valuesIn = ({ record, history }: AnyFound): Values => ({
+	...record,
+	[created.id]: history.at(-1)?.at,
+	[updated.id]: history[0]?.at
+});
+
+export const recordFieldsOf = (kit: Kit) => {
+	const { resource } = kit;
+	const shown = resource.detail
+		.map(kit.field)
+		.filter(({ id, texts }) => id !== resource.title || texts.length > 0);
+	const listed = shown.filter((field) => field !== kit.badge);
+	const lastIds = listed.length - listed.findLastIndex(({ as }) => as !== 'id') - 1;
+	const rows = [...listed];
+	rows.splice(listed.length - lastIds, 0, created, updated);
+
+	const visibleTo = (person: string, values: object, withheld?: readonly string[]) =>
+		rows.filter(({ id }) => !kit.isHidden(id, person, valuesOf(values), withheld));
+
+	const sections = sectionsOn(resource);
+	return (person: string, values: object, withheld?: readonly string[]) =>
+		grouped(sections, visibleTo(person, values, withheld), ({ id }) => id);
+};
+export type Group = ReturnType<ReturnType<typeof recordFieldsOf>>[number];
+
+export const usedIn = ({ items, section }: Group, values: Values) =>
+	section === undefined || isInUse(section, values)
+		? items
+		: items.filter(({ id }) => id in section.when);
