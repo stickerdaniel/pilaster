@@ -70,6 +70,7 @@ export const STATES: readonly OwnRun[] = [
 		left: 51,
 		stands: ended('stopped', { _tag: 'RightGone' })
 	}),
+	run('renamed', { began: 51, count: 80, stands: ended('stopped', { _tag: 'ListGone' }) }),
 	run('closed', {
 		began: 52,
 		count: null,

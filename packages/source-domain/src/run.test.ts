@@ -718,11 +718,26 @@ test('a run on a lens that the person lacks never begins, and it stops when the 
 			yield* bo.PutOnSaleOnMany(chosenBy('second', unsold));
 			people.set('bo', lacking);
 			expect(yield* ended('second', bo)).toMatchObject({
-				stands: { how: 'stopped', reason: { _tag: 'RightGone' } },
+				stands: { how: 'stopped', reason: { _tag: 'ListGone' } },
 				done: 0,
 				leftOut: []
 			});
 			expect(rule.asked).toEqual([at(1)]);
+		})
+	));
+
+test('a run whose lens has another name since the last release says that its list is gone', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, stock, ended, startedEarlier } = yield* openMarket();
+			yield* stock(some(1));
+			yield* startedEarlier({ id: 'old', chosen: { ...unsold, lens: 'Unsorted' } });
+			expect(yield* ended('old')).toMatchObject({
+				stands: { how: 'stopped', reason: { _tag: 'ListGone' } },
+				done: 0
+			});
+			yield* ada.PutOnSaleOnMany(chosenBy('new', unsold));
+			expect(yield* ended('new')).toMatchObject({ done: 1 });
 		})
 	));
 

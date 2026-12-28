@@ -10,6 +10,7 @@ export const RunEnd = Schema.Struct({
 			Schema.TaggedStruct('RightGone', {}),
 			Schema.TaggedStruct('PersonGone', {}),
 			Schema.TaggedStruct('ActionGone', {}),
+			Schema.TaggedStruct('ListGone', {}),
 			Schema.TaggedStruct('TookTooLong', {}),
 			Schema.TaggedStruct('Died', {}),
 			Schema.TaggedStruct('FieldUnseen', { field: Schema.String })

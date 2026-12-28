@@ -42,6 +42,8 @@ const whyStopped = (run: OwnRun, kit: RunKit | undefined) => {
 			return 'your account was closed';
 		case 'ActionGone':
 			return `${name} is no longer there`;
+		case 'ListGone':
+			return 'its list is no longer there for you';
 		case 'TookTooLong':
 			return 'it took more than 7 days';
 		case 'FieldUnseen':

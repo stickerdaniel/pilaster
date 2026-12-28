@@ -350,8 +350,8 @@ const workOf = (
 			}).pipe(
 				Effect.catch((failure) => {
 					if (isEnd(failure)) return Effect.succeed(failure);
-					if (failure instanceof RightMissing || failure instanceof LensMissing)
-						return Effect.succeed(ends('stopped', 'RightGone'));
+					if (failure instanceof RightMissing) return Effect.succeed(ends('stopped', 'RightGone'));
+					if (failure instanceof LensMissing) return Effect.succeed(ends('stopped', 'ListGone'));
 					return failure instanceof FieldUnseen
 						? Effect.succeed(closed(failure.field))
 						: Effect.die(failure);
