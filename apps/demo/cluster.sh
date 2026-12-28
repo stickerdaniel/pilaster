@@ -35,7 +35,7 @@ answer() {
 		asked+="{\"_tag\":\"Request\",\"id\":\"$id\",\"tag\":\"BookingRecord\",\"payload\":{\"input\":{\"bookingId\":\"$id\"}},\"headers\":[[\"session\",\"1:cluster\"]]}"$'\n'
 	done
 	until [ "$(curl --silent --max-time 60 --data-binary "$asked" "http://$port/api" | grep -c '"_tag":"Success"')" = 100 ]; do
-		[ $((tries -= 1)) -gt 0 ] || fail "The demo does not answer. 'docker exec $NAME docker service logs <name>' shows why."
+		[ $((tries -= 1)) -gt 0 ] || fail "The demo does not answer. 'docker exec $NAME sh -c \"docker ps -aqf name=<name> | xargs -n 1 docker logs\"' shows why."
 		sleep 0.2
 	done
 }
@@ -87,7 +87,7 @@ start() {
 				--max-time 300 --retry 60 --retry-delay 1 --retry-max-time 600 --retry-all-errors "http://127.0.0.1:$port/seed")
 	} || {
 		inside service ls >&2
-		fail "The demo did not come up. 'docker exec $NAME docker service logs <name>' shows what a service in the list wrote."
+		fail "The demo did not come up. 'docker exec $NAME sh -c \"docker ps -aqf name=<name> | xargs -n 1 docker logs\"' shows what a service in the list wrote."
 	}
 	work loaded "$loading"
 	answer

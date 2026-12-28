@@ -276,38 +276,6 @@ test('the dialog of an action sends the value of a locked field that somebody el
 		expect(session.inputs('AddRoom')).toMatchObject([{ capacity: 333, notes: 'Mind your head.' }]);
 	}).pipe(Effect.scoped, Effect.runPromise));
 
-test('typing after a save without an answer sends the value of a locked field that is saved by now', () =>
-	Effect.gen(function* () {
-		setsRoom({ capacity: { readOnly: () => true } });
-		const { url, client, cut, restore } = yield* startDemo(few);
-		const session = yield* app.visit(url, { person: '4', url: '/rooms/2/edit' });
-		yield* session.answered;
-		yield* session.streamed;
-		yield* session.type(notes, 'Mind your head.');
-		yield* cut;
-		yield* session.click(app.button('Save'));
-		yield* session.progressed;
-		yield* Effect.andThen(session.progressed, session.wait('2 seconds')).pipe(
-			Effect.repeat({ times: 4 })
-		);
-		yield* session.progressed;
-		yield* session.expect(Locator.text('No answer from the server')).toExist();
-		yield* restore;
-		yield* client.ChangeRoom({ roomId: '2', changes: { capacity: 333 } });
-		yield* session.wait('2 seconds');
-		yield* session.streamed;
-		yield* session.streamed;
-		yield* session.type(notes, 'Mind your head. Really.');
-		yield* session.expect(capacity).toHaveValue('333');
-		yield* session.click(app.button('Save'));
-		yield* session.answered;
-		expect(session.inputs('AddRoom').at(-1)).toMatchObject({
-			capacity: 333,
-			notes: 'Mind your head. Really.'
-		});
-		expect((yield* client.RoomDetails({ id: '2' }))?.record).toMatchObject({ capacity: 333 });
-	}).pipe(Effect.scoped, Effect.runPromise));
-
 test('a locked field goes out with the value of a refusal that is newer than the page', () =>
 	Effect.gen(function* () {
 		const [booking] = few.bookings;

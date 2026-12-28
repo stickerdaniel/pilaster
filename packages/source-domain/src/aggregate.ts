@@ -23,6 +23,7 @@ import {
 	pathsOf,
 	type Command,
 	refuse,
+	refuseUnknown,
 	relationsIn,
 	repeatedIn,
 	spread,
@@ -357,6 +358,20 @@ const checkOwn = (
 		refuse(decideMistake(tag));
 };
 
+const OPTIONS: Record<
+	| keyof Options<string, RecordSchema, Right, Right, never, readonly OwnCommand[], boolean>
+	| 'decide',
+	true
+> = {
+	schema: true,
+	right: true,
+	restores: true,
+	sees: true,
+	access: true,
+	commands: true,
+	decide: true
+};
+
 const buildAggregate = <
 	const N extends string,
 	S extends RecordSchema,
@@ -370,6 +385,7 @@ const buildAggregate = <
 	name: N,
 	options: Options<N, S, Session, W, Person, Cs, Restores>
 ) => {
+	refuseUnknown(name, options, OPTIONS);
 	const { right, sees, access, commands = [], decide = {}, restores = true } = options;
 	const asking = asker as Context.Key<never, Person>;
 	const schema: S = options.schema;

@@ -61,7 +61,7 @@ export {
 	type AvailableOn
 } from './availability.ts';
 export { hasDefault, isList, itemsOf } from './ast.ts';
-export { refuse, repeatedIn, type Mistake } from './declare.ts';
+export { refuse, refuseUnknown, repeatedIn, type Mistake } from './declare.ts';
 export {
 	dashboardScreenOf,
 	Description,

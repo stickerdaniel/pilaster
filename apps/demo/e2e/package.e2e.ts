@@ -44,10 +44,8 @@ test('a project of its own installs the package, checks its types and those of t
 	const started: ChildProcess[] = [];
 	try {
 		const shop = join(folder, 'shop');
-		const [file] = await Promise.all([
-			pack(join(folder, 'package')),
-			cp(EXAMPLE, shop, { recursive: true, filter: (path) => !path.includes('node_modules') })
-		]);
+		await cp(EXAMPLE, shop, { recursive: true, filter: (path) => !path.includes('node_modules') });
+		const file = await pack(join(folder, 'package'));
 		const readme = await readFile(join(folder, 'package/README.md'), 'utf8');
 		const pictures = [...readme.matchAll(/src(?:set)?="([^"]+)/g)].map(([, source]) => source);
 		expect(pictures.filter((source) => !source?.startsWith(RAW))).toEqual([]);

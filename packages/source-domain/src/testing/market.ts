@@ -1,15 +1,20 @@
 import * as Domain from '@alchemy.run/domain';
 import { toToolkit } from '@alchemy.run/domain/Ai';
 import * as InMemory from '@alchemy.run/domain/InMemory';
+import type * as Cause from 'effect/Cause';
 import * as Clock from 'effect/Clock';
 import * as Context from 'effect/Context';
+import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 import * as Headers from 'effect/http/Headers';
 import * as Layer from 'effect/Layer';
+import * as Logger from 'effect/Logger';
 import * as Option from 'effect/Option';
+import * as References from 'effect/References';
 import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
+import * as SqlError from 'effect/sql/SqlError';
 import * as Stream from 'effect/Stream';
 import { WorkflowEngine } from 'effect/workflow';
 import * as Admin from '#repo/core/internal';
@@ -298,6 +303,11 @@ const TOOLS = [
 	'PilasterPulse'
 ] as const;
 
+const brokenStatementIn = (cause: Cause.Cause<unknown>) =>
+	cause.reasons
+		.map((reason) => (reason._tag === 'Die' ? reason.defect : undefined))
+		.find((defect) => SqlError.isSqlError(defect) && !defect.isRetryable);
+
 export const openMarket = Effect.fn(function* ({
 	store = RecordStore.layerMemory,
 	host,
@@ -309,6 +319,11 @@ export const openMarket = Effect.fn(function* ({
 } = {}) {
 	Object.assign(rule, { dies: () => false, hangs: () => false, asked: [], askers: [] });
 	const time = yield* makeTime;
+	const broken = yield* Deferred.make<never>();
+	const listener = Logger.make(({ cause }) => {
+		const statement = brokenStatementIn(cause);
+		if (statement) Deferred.doneUnsafe(broken, Effect.die(statement));
+	});
 	const people = new Map(
 		[person('ada', 'seller'), person('bo', 'seller'), person('cy', 'clerk')].map((one) => [
 			one.id,
@@ -350,9 +365,10 @@ export const openMarket = Effect.fn(function* ({
 			Layer.provide(host ? Layer.empty : WorkflowEngine.layerMemory),
 			Layer.provide(host ?? InMemory.make({ now: time.now }).layer),
 			Layer.provideMerge(store),
-			Layer.provideMerge(guards)
+			Layer.provideMerge(guards),
+			Layer.provide(Logger.layer([listener], { mergeWithExisting: true }))
 		)
-	);
+	).pipe(Effect.provideService(References.MinimumLogLevel, 'Warn'));
 	const here = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provide(effect, context);
 	const carry = (id: string) =>
 		RpcMiddleware.layerClient(SignedIn, ({ request, next }) =>
@@ -387,7 +403,8 @@ export const openMarket = Effect.fn(function* ({
 				until: ({ stands }) => stands._tag === 'Ended',
 				schedule: Schedule.spaced('20 millis')
 			}),
-			Effect.timeout('60 seconds')
+			Effect.timeout('60 seconds'),
+			Effect.raceFirst(Deferred.await(broken))
 		);
 	const stock = Effect.fn(function* (products: ReadonlyArray<Partial<Product> & { id: string }>) {
 		const records = yield* here(ProductRecord);

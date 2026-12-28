@@ -819,16 +819,7 @@ export const recordFormOf = (kit: Kit) => {
 			},
 			Invalid: ({ inputs }) => $.set(withInvalid(idle, inputs) ?? refuse(idle, NOT_ACCEPTED)),
 			Denied: () => $.set(refuse({ ...idle, now: { ...newest?.record } }, NO_RIGHT)),
-			Unanswered: ({ attempt }) => {
-				const { changed } = viewOf(model);
-				const drafts = row ? Struct.omit(model.base.drafts, changed) : model.base.drafts;
-				return $.set({
-					...model,
-					base: { ...model.base, drafts },
-					attempt,
-					run: Run.Unanswered()
-				});
-			}
+			Unanswered: ({ attempt }) => $.set({ ...model, attempt, run: Run.Unanswered() })
 		});
 	};
 
