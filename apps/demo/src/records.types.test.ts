@@ -70,6 +70,8 @@ const REFUSED = {
 	],
 	revision: ['revision: Schema.Int', { revision: Schema.Int }, kept('revision')],
 	archived: ['archived: Schema.Boolean', { archived: Schema.Boolean }, kept('archived')],
+	archivedAt: ['archivedAt: Schema.Int', { archivedAt: Schema.Int }, kept('archivedAt')],
+	archivedBy: ['archivedBy: Schema.String', { archivedBy: Schema.String }, kept('archivedBy')],
 	tag: ['_tag: Schema.String', { _tag: Schema.String }, reserved('_tag')],
 	and: ['AND: Schema.String', { AND: Schema.String }, reserved('AND')],
 	or: ['OR: Schema.Boolean', { OR: Schema.Boolean }, reserved('OR')],

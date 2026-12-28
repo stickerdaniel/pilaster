@@ -115,7 +115,7 @@ type Drawable<T> = {
 }[keyof T];
 type EachText<Value> = Value extends Readonly<Record<string, string | undefined>> ? string : Value;
 type Lacking<Values, All> = {
-	[Id in keyof Values]: [EachText<NonNullable<Values[Id]>>] extends [All] ? never : Id;
+	[Id in keyof Values]-?: [EachText<NonNullable<Values[Id]>>] extends [All] ? never : Id;
 }[keyof Values];
 type InInputs<A, All> = A extends AnyAction ? Lacking<InputsOf<A>, All> : never;
 type InResource<R, All> = R extends AnyResource

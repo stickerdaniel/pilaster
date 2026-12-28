@@ -48,6 +48,7 @@ import {
 	type AnySighted,
 	type Where
 } from './sight.ts';
+import { stampsOf } from './stamps.ts';
 import {
 	openTable,
 	termIn,
@@ -106,23 +107,30 @@ const openRows = ({ shape }: Listed) =>
 	openTable(shape) as unknown as Effect.Effect<Rows, never, RecordStore>;
 
 export const writerOf = (listed: Listed) =>
-	Effect.map(
-		openRows(listed),
-		(table) =>
-			(
-				batch: ReadonlyArray<{
-					readonly event: AnyEvent;
-					readonly envelope: Domain.Aggregate.Envelope;
-				}>
-			) =>
-				table.write(
-					batch.map(({ event, envelope: { stream, seq } }) => {
-						const record = listed.origin.recordOf(event);
-						const row = listed.origin.removedBy.includes(event._tag) ? null : record;
-						return { id: record.id, row, stream, seq };
-					})
-				)
-	);
+	Effect.map(openRows(listed), (table) => {
+		const { recordOf, removedBy } = listed.origin;
+		const { needsPast, stamped } = stampsOf(listed.origin);
+		return Effect.fn(function* (
+			batch: ReadonlyArray<{
+				readonly event: AnyEvent;
+				readonly envelope: Domain.Aggregate.Envelope;
+			}>
+		) {
+			const ids = batch.flatMap(({ event }) => (needsPast(event) ? [recordOf(event).id] : []));
+			const held =
+				ids.length === 0 ? [] : yield* table.all({ where: { id: { in: ids } } as Where });
+			const latest = new Map(held.map((record) => [record.id, record]));
+			const writes = batch.map((entry) => {
+				const { event, envelope } = entry;
+				const { id } = recordOf(event);
+				const row = stamped(latest.get(id), entry);
+				latest.set(id, row);
+				const { stream, seq } = envelope;
+				return { id, row: removedBy.includes(event._tag) ? null : row, stream, seq };
+			});
+			yield* table.write(writes);
+		});
+	});
 
 export const readerOf = <N extends string>(
 	{ holds }: Pick<Setup<never, never>, 'holds'>,
@@ -131,6 +139,7 @@ export const readerOf = <N extends string>(
 ) => {
 	const { origin, resourceName } = listed;
 	const { recordOf } = origin;
+	const { needsPast, newestIn } = stampsOf(origin);
 	const { aggregateName } = origin.aggregate;
 	const resource = listed.resource();
 	const sighted: AnySighted = {
@@ -379,10 +388,13 @@ export const readerOf = <N extends string>(
 			return yield* rowsOf(asker, entries);
 		});
 
-		const latestOf = (id: string) =>
-			Effect.map(history.list(id, { order: 'desc', take: 1 }), ({ entries: [latest] }) =>
-				latest && !origin.removedBy.includes(latest.event._tag) ? recordOf(latest.event) : undefined
-			);
+		const latestOf = Effect.fn(function* (id: string) {
+			const { entries } = yield* history.list(id, { order: 'desc', take: 1 });
+			const [latest] = entries;
+			if (!latest || origin.removedBy.includes(latest.event._tag)) return undefined;
+			if (!needsPast(latest.event)) return newestIn(entries);
+			return newestIn((yield* history.list(id, { order: 'desc' })).entries);
+		});
 
 		const inSight = Effect.fn(function* (asker: Person, ids: readonly string[]) {
 			const asked = [...new Set(ids)];
@@ -455,12 +467,13 @@ export const readerOf = <N extends string>(
 		const record = Effect.fn(function* (asker: Person, { id }: { readonly id: string }) {
 			const { entries } = yield* history.list(id, { order: 'desc' });
 			const [latest] = entries;
-			if (!latest || !isInSight(sighted, asker, recordOf(latest.event))) return null;
+			const record = newestIn(entries);
+			if (!latest || !record || !isInSight(sighted, asker, record)) return null;
 			const names = yield* namesFor(
 				asker,
 				entries.map(({ event }) => recordOf(event))
 			);
-			const withheldNow = withheldFrom(sighted, asker, recordOf(latest.event));
+			const withheldNow = withheldFrom(sighted, asker, record);
 			const valuesOf = (event: AnyEvent) => {
 				const record = names.seen(recordOf(event));
 				const withheld = [...withheldNow, ...withheldFrom(sighted, asker, recordOf(event))];
@@ -472,7 +485,7 @@ export const readerOf = <N extends string>(
 				>;
 			};
 			return {
-				...rowFor(asker, recordOf(latest.event), names, yield* Clock.currentTimeMillis),
+				...rowFor(asker, record, names, yield* Clock.currentTimeMillis),
 				removed: origin.removedBy.includes(latest.event._tag),
 				history: historyOf(entries, {
 					sees: (event) => isInSight(sighted, asker, recordOf(event)),

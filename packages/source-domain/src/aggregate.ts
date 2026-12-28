@@ -44,6 +44,7 @@ import {
 	type PartOf,
 	recordOf,
 	snapshotOf,
+	stampedOf,
 	type Actor,
 	type Flat,
 	type Kept,
@@ -371,6 +372,7 @@ const buildAggregate = <
 	const asking = asker as Context.Key<never, Person>;
 	const schema: S = options.schema;
 	const record = recordOf<S>(options.schema);
+	const shown = stampedOf<S>(record);
 	const snapshot = snapshotOf<S>(options.schema);
 	const middleware = [...new Set<Right>([session, right])] as unknown as readonly [Session, W];
 	const checks = checksOf(schema);
@@ -450,7 +452,7 @@ const buildAggregate = <
 		standing
 	);
 
-	const mayOpen = mayOpenWith(holds as Holds, record);
+	const mayOpen = mayOpenWith(holds as Holds, shown);
 
 	const open = Effect.fn(function* (held: Held | null, rejects: readonly unknown[]) {
 		const person = yield* asking;
@@ -757,9 +759,12 @@ const buildAggregate = <
 	]);
 
 	const made = Object.assign(aggregate, {
-		schema: record,
+		schema: shown,
 		sees,
-		access,
+		access: Object.defineProperties(
+			{ archivedBy: { hidden: ({ person }: { readonly person: Person }) => !mayOpen(person) } },
+			Object.getOwnPropertyDescriptors(access ?? {})
+		),
 		checks,
 		writes: right,
 		editable,

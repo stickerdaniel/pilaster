@@ -118,7 +118,7 @@ export interface Options<
 
 const shownFields = ({ fields }: RecordSchema) => {
 	const own = Object.keys(fields).filter(
-		(field) => !['id', 'revision', 'archived'].includes(field)
+		(field) => !['id', 'revision', 'archived', 'archivedAt', 'archivedBy'].includes(field)
 	);
 	return { list: own, detail: [...own, 'id'] };
 };

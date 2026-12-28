@@ -1,0 +1,239 @@
+import * as Domain from '@alchemy.run/domain';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
+import * as References from 'effect/References';
+import * as Schedule from 'effect/Schedule';
+import * as Schema from 'effect/Schema';
+import type * as Scope from 'effect/Scope';
+import { expect, test } from 'vitest';
+import { RecordMissing, RecordStore, snapshotOf } from './index.ts';
+import { startPostgres } from './testing/postgres.ts';
+import {
+	carry,
+	guardsLive,
+	MayBorrow,
+	MaySeeShelves,
+	Records,
+	SignedIn,
+	type PersonId
+} from './testing/workshop.ts';
+
+const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
+	Effect.runPromise(Effect.scoped(scenario));
+
+const Poster = Schema.Struct({ id: Schema.String, title: Schema.String });
+class PosterStained extends Domain.Event('PosterStained', snapshotOf(Poster)) {}
+class StainPoster extends Domain.Command('StainPoster', {
+	middleware: [SignedIn, MayBorrow],
+	input: { id: Schema.String },
+	events: [PosterStained],
+	rejects: [RecordMissing]
+}) {}
+class PosterRecord extends Records.Aggregate('Poster', {
+	schema: Poster,
+	right: MayBorrow,
+	commands: [StainPoster],
+	decide: { StainPoster: ({ title }) => ({ title: `${title} (stained)` }) }
+}) {}
+
+const right = { list: MayBorrow, record: MaySeeShelves };
+class Posters extends Records.Resource('Posters', {
+	from: PosterRecord,
+	right,
+	title: 'title',
+	search: ['title', 'archivedBy'],
+	filters: ['archivedBy'],
+	sorts: ['title', 'archivedAt', 'archivedBy'],
+	version: 1
+}) {}
+const resources = Records.all(Posters);
+class Hall extends Domain.Model('Hall', resources) {}
+class HallApi extends Domain.Api('HallApi', { model: Hall }) {}
+const live = resources.guards.pipe(
+	Layer.provideMerge(Hall.layer(resources.layer)),
+	Layer.provideMerge(guardsLive)
+);
+
+const Before = Schema.Struct({
+	...Poster.fields,
+	revision: Schema.Int,
+	archived: Schema.Boolean.annotate({ admin: { as: 'archived' } })
+});
+class FormerPosters extends Records.Resource('Posters', {
+	from: Records.ByHand({
+		schema: Before,
+		aggregate: PosterRecord,
+		record: ({ record }) => record
+	}),
+	right,
+	title: 'title'
+}) {}
+const former = Records.all(FormerPosters);
+class FormerHall extends Domain.Model('Hall', {
+	...former,
+	decisions: [...former.decisions, ...PosterRecord.decisions]
+}) {}
+class FormerHallApi extends Domain.Api('HallApi', { model: FormerHall }) {}
+const formerLive = former.guards.pipe(
+	Layer.provideMerge(FormerHall.layer(former.layer)),
+	Layer.provideMerge(guardsLive)
+);
+
+const openHall = Effect.fn(function* (
+	base: Layer.Layer<RecordStore | Layer.Success<typeof Domain.InMemory>> = Layer.merge(
+		RecordStore.layerMemory,
+		Domain.InMemory
+	)
+) {
+	const context = yield* Layer.build(live.pipe(Layer.provide(base))).pipe(
+		Effect.provideService(References.MinimumLogLevel, 'Warn')
+	);
+	const as = (person: PersonId) =>
+		HallApi.clientInProcess.pipe(Effect.provide(carry(person)), Effect.provideContext(context));
+	const [ada, bo, pia] = yield* Effect.all([as('ada'), as('bo'), as('pia')]);
+	return { ada, bo, pia };
+});
+
+type Client = Effect.Success<ReturnType<typeof openHall>>['ada'];
+
+const sortedBy = (by: 'title' | 'archivedAt' | 'archivedBy', filters: object = {}) => ({
+	search: '',
+	filters: { archived: [true, false], ...filters },
+	sort: { by, descending: true },
+	take: 25 as const,
+	after: null
+});
+
+const rowsOf = Effect.fn(function* (
+	client: Client,
+	atLeast: ReadonlyArray<{ readonly stream: string; readonly version: number }>
+) {
+	yield* client.PosterCount({ search: '', filters: {} }, { atLeast });
+	const { entries } = yield* client.PosterPage(sortedBy('archivedAt'));
+	return entries.map(({ record }) => record);
+});
+
+const waited = <A, E, R>(change: Effect.Effect<A, E, R>) =>
+	Effect.tap(change, () => Effect.sleep('5 millis'));
+
+const hung = Effect.fn(function* ({ ada, bo }: { readonly ada: Client; readonly bo: Client }) {
+	yield* ada.CreatePoster({ id: 'fair', title: 'Fair' });
+	yield* ada.CreatePoster({ id: 'gala', title: 'Gala' });
+	yield* ada.CreatePoster({ id: 'open', title: 'Open day' });
+	const gala = yield* waited(ada.ArchivePoster({ id: 'gala' }));
+	const fair = yield* waited(bo.ArchivePoster({ id: 'fair' }));
+	return [...gala.commits, ...fair.commits];
+});
+
+test('a list sorts by the day of the archive, and each row names the person', () =>
+	run(
+		Effect.gen(function* () {
+			const people = yield* openHall();
+			const rows = yield* rowsOf(people.ada, yield* hung(people));
+			expect(rows.map(({ id, archivedBy }) => [id, archivedBy])).toEqual([
+				['fair', 'Bo'],
+				['gala', 'Ada'],
+				['open', undefined]
+			]);
+			const [fair, gala, open] = rows;
+			expect(fair?.archivedAt).toBeGreaterThan(gala?.archivedAt ?? Infinity);
+			expect(open).not.toHaveProperty('archivedAt');
+			const details = yield* people.ada.PosterDetails({ id: 'fair' });
+			expect(details?.record).toEqual(fair);
+		})
+	));
+
+test('a restored record has no day of an archive, and the next archive gives it a new one', () =>
+	run(
+		Effect.gen(function* () {
+			const people = yield* openHall();
+			const { ada, bo } = people;
+			const [, before] = yield* rowsOf(ada, yield* hung(people));
+			const { commits: restored } = yield* waited(bo.RestorePoster({ id: 'gala' }));
+			const back = (yield* rowsOf(ada, restored)).find(({ id }) => id === 'gala');
+			expect(back).toEqual({ id: 'gala', title: 'Gala', revision: 3, archived: false });
+			const { commits } = yield* bo.ArchivePoster({ id: 'gala' });
+			const [again] = yield* rowsOf(ada, commits);
+			expect(again).toMatchObject({ id: 'gala', archivedBy: 'Bo' });
+			expect(again?.archivedAt).toBeGreaterThan(before?.archivedAt ?? Infinity);
+		})
+	));
+
+test('a later change of an archived record keeps the day and the person of the archive', () =>
+	run(
+		Effect.gen(function* () {
+			const people = yield* openHall();
+			const { ada, bo } = people;
+			const [, before] = yield* rowsOf(ada, yield* hung(people));
+			const { commits } = yield* bo.StainPoster({ id: 'gala' });
+			const rows = yield* rowsOf(ada, commits);
+			const stained = { ...before, title: 'Gala (stained)', revision: 3 };
+			expect(rows.find(({ id }) => id === 'gala')).toEqual(stained);
+			expect((yield* ada.PosterDetails({ id: 'gala' }))?.record).toEqual(stained);
+		})
+	));
+
+test('a person who may not open a record cannot find out who archived it', () =>
+	run(
+		Effect.gen(function* () {
+			const people = yield* openHall();
+			const { ada, pia } = people;
+			yield* rowsOf(ada, yield* hung(people));
+			const everywhere = { archived: [true] };
+			const found = (client: Client, search: string, filters: object = {}) =>
+				client.PosterCount({ search, filters: { ...everywhere, ...filters } });
+			expect(yield* found(ada, 'Bo')).toBe(1);
+			expect(yield* found(pia, 'Bo')).toBe(0);
+			expect(yield* found(ada, '', { archivedBy: ['Bo'] })).toBe(1);
+			expect(yield* Effect.flip(found(pia, '', { archivedBy: ['Bo'] }))).toMatchObject({
+				_tag: 'FieldUnseen',
+				field: 'archivedBy'
+			});
+		})
+	));
+
+test(
+	'a table with a higher version has the day and the person of every earlier archive',
+	() =>
+		run(
+			Effect.gen(function* () {
+				const { store } = yield* Effect.flatMap(startPostgres, (server) => server.emptyDatabase);
+				const base = Layer.succeedContext(yield* Layer.build(Layer.merge(store, Domain.InMemory)));
+				yield* Effect.gen(function* () {
+					const context = yield* Layer.build(formerLive.pipe(Layer.provide(base)));
+					const early = yield* FormerHallApi.clientInProcess.pipe(
+						Effect.provide(carry('bo')),
+						Effect.provideContext(context)
+					);
+					yield* early.CreatePoster({ id: 'fair', title: 'Fair' });
+					yield* early.ArchivePoster({ id: 'fair' });
+					const { commits: atLeast } = yield* early.StainPoster({ id: 'fair' });
+					yield* early.PosterCount({ search: '', filters: {} }, { atLeast });
+				}).pipe(Effect.scoped);
+				const { ada } = yield* openHall(base);
+				const { entries } = yield* ada.PosterPage(sortedBy('archivedAt')).pipe(
+					Effect.repeat({
+						until: ({ entries: [row] }) => row?.record.revision === 3,
+						schedule: Schedule.spaced('20 millis')
+					})
+				);
+				const [row] = entries.map(({ record }) => record);
+				expect(row).toMatchObject({ title: 'Fair (stained)', archived: true, archivedBy: 'Bo' });
+				const { history = [] } = (yield* ada.PosterDetails({ id: 'fair' })) ?? {};
+				const archive = history.find(({ title }) => title === 'Archived');
+				expect(row?.archivedAt).toBe(archive?.at);
+			})
+		),
+	60_000
+);
+
+test.each(['archivedAt', 'archivedBy'])('an own field %s stops the start and is named', (name) => {
+	expect(() =>
+		Records.Aggregate('Notice', {
+			schema: Schema.Struct({ id: Schema.String, [name]: Schema.String }) as never,
+			right: MayBorrow
+		} as never)
+	).toThrow(
+		`The aggregate keeps the field ${name} itself, so leave it out of the schema or give yours another name`
+	);
+});
