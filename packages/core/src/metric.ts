@@ -44,8 +44,10 @@ type Periods<R extends AnyResource> = [PeriodIn<R>] extends [never]
 
 type AnswerOf<Q> = Q extends { readonly '~result': infer Answer } ? Answer : TallyWithFigure;
 
-type GivesFigures<R extends AnyResource> = 'figure' extends keyof AnswerOf<R['reads']['tally']>
-	? unknown
+type WithFigures<R extends AnyResource, Asked> = 'figure' extends keyof AnswerOf<
+	R['reads']['tally']
+>
+	? Asked
 	: Mistake<`The query tally of ${R['resourceName']} counts and gives no sum, average or trend. Answer it with Admin.TallyWithFigure`>;
 
 type NumbersIn<Values> = {
@@ -56,7 +58,7 @@ type NumbersIn<Values> = {
 		: never;
 }[keyof Values & string];
 
-type Measured<R extends AnyResource> = NumbersIn<RecordOf<R['schema']>> & GivesFigures<R>;
+type Measured<R extends AnyResource> = WithFigures<R, NumbersIn<RecordOf<R['schema']>>>;
 
 type Measure<R extends AnyResource> =
 	| { readonly sum?: Measured<R>; readonly average?: never }
@@ -76,7 +78,7 @@ type Drawn<R extends AnyResource> =
 			readonly goal: number;
 	  }
 	| {
-			readonly trend: true & GivesFigures<R>;
+			readonly trend: true & WithFigures<R, unknown>;
 			readonly period: Periods<R>;
 			readonly by?: never;
 			readonly goal?: never;
@@ -122,7 +124,7 @@ export const Metric = <const Name extends string, R extends AnyResource>(
 		refuse(
 			`${metricName} has a trend over ${period}, and filterAs gives this filter values of its own. A trend asks for a span of days, so leave ${period} out of filterAs.`
 		);
-	const [sum, average]: ReadonlyArray<string | undefined> = [options.sum, options.average];
+	const [sum, average] = [options.sum, options.average] as ReadonlyArray<string | undefined>;
 	const measured = sum ?? average;
 	const held = measured === undefined ? undefined : options.of.schema.fields[measured];
 	if (measured !== undefined && held && fieldOf(measured, held).kind === 'dateTime')
