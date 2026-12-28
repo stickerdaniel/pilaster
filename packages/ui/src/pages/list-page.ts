@@ -139,7 +139,7 @@ const ListMessage = UiSchema.TaggedEnum({
 	EmptiedPage: { position: Position },
 	PickedAction: { action: Schema.String, row: AnyRow, index: Schema.Int },
 	PickedAlone: { action: Schema.String },
-	PickedRow: { id: Schema.String, range: Schema.Boolean },
+	PickedRow: { row: Schema.String, range: Schema.Boolean },
 	PickedPage: { ticked: Schema.Boolean },
 	PickedEverything: {},
 	ClearedSelection: {},
@@ -423,22 +423,21 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		const { sort, take } = listingIn(props);
 		const recordsIn = (result: PageResult) =>
 			Option.match(AsyncResult.value(pageAfter(result, props.saved)), {
-				onNone: () => new Map<string, TableRow>(),
+				onNone: () => [],
 				onSome: ({ entries }) =>
-					new Map(
-						entries.flatMap((row) => {
-							const id = kit.recordIn(row);
-							return id === undefined ? [] : [[id, row]];
-						})
-					)
+					entries.flatMap((row) => {
+						const id = kit.recordIn(row);
+						return id === undefined ? [] : [{ id, row }];
+					})
 			});
 		return {
 			at: JSON.stringify([sort, take, positionIn(props).cursor]),
-			rows: [...recordsIn(page)].map(([id, row]) => ({
+			rows: recordsIn(page).map(({ id, row }) => ({
 				id,
-				title: kit.titleOf(row, props.person)
+				title: kit.titleOf(row, props.person),
+				row: row.id
 			})),
-			near: new Set(neighbours.flatMap(({ result }) => [...recordsIn(result).keys()]))
+			near: new Set(neighbours.flatMap(({ result }) => recordsIn(result).map(({ id }) => id)))
 		};
 	};
 
@@ -867,8 +866,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						return id === undefined ? undefined : everything || isTicked.has(id);
 					},
 					nameOf: (row: TableRow) => kit.titleOf(row, person),
-					onRow: (row: TableRow, range: boolean) =>
-						ListMessage.PickedRow({ id: kit.recordIn(row) ?? '', range }),
+					onRow: (row: TableRow, range: boolean) => ListMessage.PickedRow({ row: row.id, range }),
 					onPage: (ticked: boolean) => ListMessage.PickedPage({ ticked }),
 					buttons: [
 						kit.selectsAll &&

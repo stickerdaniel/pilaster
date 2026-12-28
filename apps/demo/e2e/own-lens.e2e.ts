@@ -26,6 +26,14 @@ const requests = {
 	}))
 };
 
+const twice = {
+	...requests,
+	bookings: requests.bookings.slice(0, 4).map((each, index) => ({
+		...each,
+		roomId: `room-${[0, 1, 0, 2][index]}`
+	}))
+};
+
 const names = (page: Page) => page.locator('tbody td a[href^="/rooms/"]');
 const menuOf = (page: Page, name: string) =>
 	page.getByRole('button', { name: `Actions for ${name}`, exact: true });
@@ -54,6 +62,26 @@ test('a menu that does not load says so', async ({ page, start }) => {
 	await page.keyboard.press('Escape');
 	await names(page).first().click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Room 0');
+});
+
+test('a range with Shift follows the rows, and the rows of one room stay ticked together', async ({
+	page,
+	start
+}) => {
+	await open(page, await start(twice), { path: '/requests' });
+	const boxes = page.locator('tbody').getByRole('checkbox');
+	const ticks = () =>
+		boxes.evaluateAll((all) => all.map((box) => box.getAttribute('aria-checked') === 'true'));
+	await expect(boxes).toHaveCount(4);
+	await boxes.nth(3).click();
+	await boxes.nth(2).click({ modifiers: ['Shift'] });
+	await expect(page.getByText('2 rooms selected')).toBeVisible();
+	expect(await ticks()).toEqual([true, false, true, true]);
+	await page.getByRole('button', { name: 'Clear the selection' }).click();
+	await boxes.nth(1).click();
+	await boxes.nth(3).click({ modifiers: ['Shift'] });
+	await expect(page.getByText('3 rooms selected')).toBeVisible();
+	expect(await ticks()).toEqual([true, true, true, true]);
 });
 
 for (const viewport of [
