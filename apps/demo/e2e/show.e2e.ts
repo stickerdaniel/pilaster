@@ -151,8 +151,9 @@ test('a message without an answer leaves with its close button, and the next cli
 	start
 }) => {
 	const demo = await start(four);
-	await open(page, demo, { path: '/parts' });
+	const { settled } = await open(page, demo, { path: '/parts' });
 	await expect(titles(page)).toHaveText(NAMES);
+	await settled();
 	const sent = commands(page);
 	await Effect.runPromise(demo.cut);
 	await showFromRow(page, 'Clamp');

@@ -1,7 +1,8 @@
 import type { Html } from 'effect/ui/html';
 import type { AnyResource } from '#repo/core/internal';
-import { dashboardFallback, type DashboardPage } from './dashboard.ts';
+import type { DashboardPage } from './dashboard.ts';
 import type { Desk } from './desk.ts';
+import { pageFallback, recordFallback } from './fallbacks.ts';
 import type { AnyRow, PageEvents } from './kit.ts';
 import type { Navigation } from './navigation.ts';
 import { listId, listSection } from './record-lists.ts';
@@ -116,7 +117,7 @@ export const contentOf =
 			return BoardPage(h, {
 				key: 'dashboard',
 				props: { route: page, person, title },
-				fallback: ({ _tag }) => dashboardFallback(h, title, _tag === 'Failure')
+				fallback: ({ _tag }) => pageFallback(h, title, _tag === 'Failure')
 			});
 		}
 		const own = navigation.ownPageAt(page, person);
@@ -149,6 +150,7 @@ export const contentOf =
 				)
 			},
 			onEmit: onEmit(spot.resource),
-			slots: { lists: lists.map((list) => listSection(h, list)) }
+			slots: { lists: lists.map((list) => listSection(h, list)) },
+			fallback: ({ _tag }) => recordFallback(h, pages.kit, _tag === 'Failure')
 		});
 	};

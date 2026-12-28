@@ -21,11 +21,10 @@ import { currentOf } from './current.ts';
 import { dashboardOf } from './dashboard.ts';
 import type { Desk, Pages } from './desk.ts';
 import { boardOf, entryOf, kitOf, type Setup } from './kit.ts';
+import { lateRecordOf } from './late-record.ts';
 import { listPageOf } from './list-page.ts';
 import { ownPageOf } from './own-page.ts';
-import { recordFormOf } from './record-form.ts';
 import { KeepFolded } from './record-lists.ts';
-import { recordPageOf } from './record-page.ts';
 import { routesOf, type AnyRoutes } from './routes.ts';
 import type { PageViews, ResourceViews, ViewsOf } from './views.ts';
 
@@ -75,13 +74,22 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 		const own = viewsOf.get(resource.resourceName);
 		const pages = (): Pages => {
 			const kit = kitOf(setup, entry);
+			const late = lateRecordOf(kit);
 			return {
 				kit,
 				Current: currentOf(kit),
 				...listPageOf(kit, anyRoutes),
 				...(own?.list && listInPlace(own.list)),
-				RecordPage: (own?.record as Pages['RecordPage'] | undefined) ?? recordPageOf(kit),
-				Form: recordFormOf(kit)
+				...late,
+				...(own?.record && { RecordPage: own.record as unknown as Pages['RecordPage'] }),
+				comeNear: async () => {
+					const looks = setup.bound.load(resource);
+					await Promise.all([
+						late.Form.preload(),
+						!own?.record && late.RecordPage.preload(),
+						looks
+					]);
+				}
 			};
 		};
 		return { entry, icon: own?.icon, pages: once(pages) };

@@ -1,0 +1,151 @@
+import { expect, type Page } from '@playwright/test';
+import { firstFocus, open, set, test, three } from './demo.ts';
+
+const [booking] = three.bookings as [(typeof three.bookings)[number]];
+const [room] = set.rooms as [(typeof set.rooms)[number]];
+const [repair] = set.repairs as [(typeof set.repairs)[number]];
+const part = set.parts.find(
+	({ internal, price, archived }) => internal && price !== null && !archived
+) as (typeof set.parts)[number];
+const CODE = '**/assets/record-*.js';
+
+const hold = async (page: Page) => {
+	const { promise, resolve } = Promise.withResolvers<void>();
+	await page.route(CODE, async (route) => {
+		await promise;
+		await route.continue();
+	});
+	return resolve;
+};
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+
+test('a skeleton stands in the place of a record until its code has arrived', async ({
+	page,
+	few
+}) => {
+	const release = await hold(page);
+	await open(page, few);
+	await page.getByRole('link', { name: booking.code }).click();
+	await expect(page.getByText('Loading booking...')).toBeAttached();
+	release();
+	await expect(page.getByRole('heading', { level: 1, name: booking.code })).toBeVisible();
+	await expect(page.getByText('Loading booking...')).toHaveCount(0);
+});
+
+test('a form that a person asks for early opens with its code, and closes to its button', async ({
+	page,
+	few
+}) => {
+	const release = await hold(page);
+	await open(page, few);
+	await button(page, 'New booking').click();
+	await expect(page).toHaveURL(/\/bookings\/new$/);
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	release();
+	await firstFocus(page);
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(button(page, 'New booking')).toBeFocused();
+});
+
+test('a page stays in sight until the form that covers it has its code, and gets the focus back', async ({
+	page,
+	few
+}) => {
+	const release = await hold(page);
+	await open(page, few, { path: '/rooms' });
+	await button(page, 'New room').click();
+	await expect(page).toHaveURL(/\/rooms\/new$/);
+	await expect(page.getByRole('heading', { level: 1, name: 'Rooms' })).toBeVisible();
+	await expect(button(page, 'New room')).toBeFocused();
+	release();
+	await firstFocus(page);
+	await expect(button(page, 'New room')).toHaveCount(0);
+	await button(page, 'Cancel').click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(button(page, 'New room')).toBeFocused();
+});
+
+const path = (page: Page) => page.getByRole('navigation', { name: 'Breadcrumb' });
+
+for (const width of [1440, 1024, 390])
+	test(`a form whose code comes after its record opens with the focus in it at ${width} px`, async ({
+		page,
+		few
+	}) => {
+		await page.setViewportSize({ width, height: 844 });
+		const release = await hold(page);
+		await open(page, few, { path: `/bookings/${booking.id}/edit` });
+		await expect(path(page)).toContainText(booking.code);
+		release();
+		await firstFocus(page);
+	});
+
+test('a form whose code comes after its record tells its help before its choices', async ({
+	page,
+	few
+}) => {
+	const release = await hold(page);
+	const { answer } = await open(page, few, {
+		path: `/rooms/${room.id}/edit`,
+		held: ['RoomChoices']
+	});
+	await expect(path(page)).toContainText(room.name);
+	release();
+	await firstFocus(page);
+	await expect(page.getByLabel('Bookable by members')).toHaveAccessibleDescription(
+		'The office can book every open room.'
+	);
+	answer();
+});
+
+test('an action without a question runs once its code has arrived', async ({ page, few }) => {
+	const release = await hold(page);
+	await open(page, few, { path: '/parts' });
+	await button(page, `Actions for ${part.name}`).click();
+	await page.getByRole('menuitem', { name: 'Show to everybody', exact: true }).click();
+	release();
+	await expect(page.getByText(`${part.name} is shown to everybody`)).toBeVisible();
+});
+
+test('a person reads that a form or a record did not arrive', async ({ page, few }) => {
+	await page.route(CODE, (route) => route.abort());
+	await open(page, few);
+	await button(page, 'New booking').click();
+	await expect(page.getByRole('alert')).toHaveText(
+		'The form did not arrive. Reload the page to try again.'
+	);
+	await page.goBack();
+	await expect(page.getByRole('alert')).toHaveCount(0);
+	await page.getByRole('link', { name: booking.code }).click();
+	await expect(page.getByRole('alert')).toHaveText(
+		'This page did not arrive. Reload it to try again.'
+	);
+	await page.unroute(CODE);
+	await page.reload();
+	await expect(page.getByRole('heading', { level: 1, name: booking.code })).toBeVisible();
+});
+
+test('formatted text waits for its reader, and a person never sees its marks', async ({
+	page,
+	full
+}) => {
+	const { promise, resolve } = Promise.withResolvers<void>();
+	let held = 0;
+	await page.route('**/assets/*.js', async (route) => {
+		const response = await route.fetch();
+		if ((await response.text()).includes('CounterClockwiseContourIntegral')) {
+			held += 1;
+			await promise;
+		}
+		await route.fulfill({ response });
+	});
+	const { settled } = await open(page, full, { path: `/repairs/${repair.id}` });
+	await expect.poll(() => held).toBe(1);
+	await expect(page.getByText('Loading repair...')).toBeAttached();
+	await expect(page.getByText('## Before')).toHaveCount(0);
+	resolve();
+	await settled();
+	await expect(page.getByRole('heading', { name: 'Before the technician comes' })).toBeVisible();
+	await expect(page.getByText('## Before')).toHaveCount(0);
+});

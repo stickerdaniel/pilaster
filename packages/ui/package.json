@@ -2,6 +2,9 @@
 	"name": "@pilaster/ui",
 	"private": true,
 	"type": "module",
+	"sideEffects": [
+		"**/*.css"
+	],
 	"exports": {
 		".": "./src/index.ts",
 		"./internal": "./src/internal.ts",

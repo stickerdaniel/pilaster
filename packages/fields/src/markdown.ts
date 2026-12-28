@@ -1,8 +1,8 @@
 import { Component } from 'effect/ui';
 import { cn, Field, labelOf, Textarea } from '#repo/components/internal';
 import { formattedType } from './formatted-type.ts';
-import { BAR, BOX, Formatted, TEXT } from './markdown/formatted.ts';
-import { plain } from './markdown/text.ts';
+import { BAR, BOX, TEXT } from './markdown/formatted.ts';
+import { Formatted, loadReader, wordsOf } from './markdown/on-demand.ts';
 import { controlOf, LOCKED } from './parts.ts';
 import { text } from './text.ts';
 import type { FieldType } from './type.ts';
@@ -13,7 +13,8 @@ const Editor = Component.lazy('FormattedEditor', () =>
 
 export const markdown: FieldType<string> = {
 	...text,
-	...formattedType(plain),
+	...formattedType(wordsOf),
+	load: loadReader,
 	input: (h, entered) => {
 		const { field, id, lang, draft, readOnly, busy, autofocus, onChange } = entered;
 		const { options, invalid, describedBy } = controlOf(entered);
