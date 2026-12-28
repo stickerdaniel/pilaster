@@ -91,13 +91,20 @@ export class Vouchers extends Records.Resource('Vouchers', {
 }) {}
 ```
 
-`right` of a resource also takes two rights, `{ list, record }`. The first opens the list, and the second the page of a record. A person who holds only the second opens a record by its address, such as a room by the link on their booking.
+`right` of a resource also takes two rights, `{ list, record }`. The first opens the list, and the second the page of a record. A person who holds only the second opens a record by its address, such as a room by the link on their booking. A person who holds only the first gets one number: how many records the list has.
+
+A relation offers its records to a person who may list them, and to everybody who may send the form with this field. In a filter, it offers them to everybody who may open the list with this filter.
 
 A command of your own names its right after the session: `middleware: [SignedIn, MayChange]`.
 
 ## Which records a person sees
 
-`sees` answers with a filter. A clerk sees the vouchers of their own shop. The server applies it to the list, the search, the counts, the page, the history and the choices of a relation. A record outside of it answers like a record that does not exist.
+`sees` answers with a filter. A clerk sees the vouchers of their own shop. The server applies it to the list, the search, the counts, the page, the history and the choices of a relation. A record outside of it answers like a record that does not exist, with two exceptions:
+
+- A create with the `id` of such a record is refused, because two records cannot have one `id`.
+- A record that refers to it shows its `id`, and no name.
+
+Use generated ids where an `id` like `royal-palace` says too much.
 
 An empty filter lets a person see every record.
 
@@ -105,7 +112,7 @@ An empty filter lets a person see every record.
 
 `access` has a rule for a field, asked with the person and the values of the record.
 
-- `hidden` keeps the value on the server. The browser gets the name of the field and no value. The list has no filter, search or sort by a field that is hidden from this person.
+- `hidden` keeps the value on the server. The browser gets the name of the field and no value. The list has no filter, search or sort by a field that is hidden from this person. An action whose `when`, `during` or `blockedBy` reads such a field is not offered to them.
 - `readOnly` shows the value without an input. A command that changes it anyway is refused with `FieldClosed`.
 
 A command of your own that takes such a field needs `FieldClosed` in its `rejects`. The definition says so at the start of the server.
@@ -158,6 +165,8 @@ The browser keeps the token of a session in its local storage until the person s
 ## What to watch
 
 - Write no check that compares a hidden field with one that the person may edit. The refusal tells whether their value is above or below the hidden one, so a few tries find it.
+- A `readOnly` rule that reads a hidden field tells something about its value, because the page shows the lock.
+- A person can send the command of an action that they are not offered, and its refusal tells the reason. Give the command a right that they lack.
 - A check that reads a list of references reads the hidden ones too. Write its text so that it names none of them, and make no check that only a hidden one can fail.
 - A command that you write by hand answers with what you put into `reply`. No rule removes hidden fields from it.
 - `holds` in the browser decides only what the page shows. The middleware on the server is the protection.
