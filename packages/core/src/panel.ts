@@ -3,6 +3,8 @@ import { checkCards, type AnyCard, type EachForRows } from './cards.ts';
 import { checkDashboards, type AnyDashboard } from './dashboard.ts';
 import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
 import { languagesOf, type Language } from './languages.ts';
+import { ownListsOf } from './lens.ts';
+import { checkOwnLens, isOwn } from './own-lens.ts';
 import { checkPages, type AnyPage } from './page.ts';
 import { actionsOf, checkLists, checkResource, type AnyResource } from './resource.ts';
 import { startTagOf, type Command } from './right.ts';
@@ -79,10 +81,11 @@ const checkPanel = (
 			);
 		checkResource(resource);
 		checkLists(resource, resources);
+		for (const lens of resource.lenses.filter(isOwn)) checkOwnLens(resource, lens);
 	}
 	const twice = repeatedIn(resources.map(({ resourceName }) => resourceName));
 	if (twice) refuse(`Two resources are named ${twice}`);
-	checkLanguages(resources);
+	checkLanguages(resources.flatMap((resource) => [resource, ...ownListsOf(resource)]));
 	checkDashboards({ panelName, dashboards, resources });
 	checkCards({ panelName, cards, resources });
 	checkPages(panelName, pages);

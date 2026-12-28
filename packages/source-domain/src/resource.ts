@@ -5,6 +5,7 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import {
 	inputNamesOf,
+	narrowedOf,
 	nounOf,
 	refuse,
 	Resource,
@@ -22,6 +23,7 @@ import {
 	type ListOn,
 	type Mistake,
 	type Noun,
+	type OwnLensOf,
 	type RecordSchema,
 	type ResourceClass,
 	type Right,
@@ -100,6 +102,7 @@ type KeyField<S extends RecordSchema> = {
 			: never;
 }[FieldOf<S>];
 
+type LensesOver<S extends RecordSchema> = ReadonlyArray<LensOver<S> | OwnLensOf<S>>;
 export interface Options<
 	O extends From,
 	R extends Right | RightPair,
@@ -113,7 +116,8 @@ export interface Options<
 	Ls extends readonly ListOn[],
 	Name extends string,
 	M extends OnMany,
-	I extends Right
+	I extends Right,
+	Ns extends LensesOver<O['schema']>
 > {
 	readonly from: O;
 	readonly right: R;
@@ -142,7 +146,7 @@ export interface Options<
 	readonly imports?: O extends Written
 		? I | { readonly right: I; readonly by?: KeyField<O['schema']> }
 		: never;
-	readonly lenses?: ReadonlyArray<LensOver<O['schema']>>;
+	readonly lenses?: Ns;
 	readonly version?: number;
 }
 
@@ -225,10 +229,11 @@ export const resourceWith =
 		D extends FieldOf<O['schema']> = FieldOf<O['schema']>,
 		const Ls extends readonly ListOn[] = readonly [],
 		const M extends OnMany = never,
-		I extends Right = never
+		I extends Right = never,
+		const Ns extends LensesOver<O['schema']> = readonly []
 	>(
 		resourceName: Name,
-		options: Options<O, R, F, B, C, U, A, L, D, Ls, Name, M, I> & {
+		options: Options<O, R, F, B, C, U, A, L, D, Ls, Name, M, I, Ns> & {
 			readonly update?: RunsAlone<U, Id>;
 			readonly actions?: { readonly [I in keyof A]: RunsAlone<A[I], Id> };
 		}
@@ -251,7 +256,8 @@ export const resourceWith =
 			>,
 			keyof AnyResource
 		>;
-		const { from, right, title, search = [], lenses = [], version = 0 } = options;
+		const { from, right, title, search = [], version = 0 } = options;
+		const lenses = narrowedOf({ lenses: options.lenses ?? [] });
 		const { schema } = from;
 		const noun = options.noun ?? nounOf(resourceName);
 		const origin = originOf(from);
@@ -351,7 +357,9 @@ export const resourceWith =
 			ActionsIn<O, A, M>,
 			Asker,
 			L,
-			D
+			D,
+			Record<never, never>,
+			Ns
 		>;
 
 		checkLenses(listed);

@@ -140,11 +140,11 @@ describe('what a person types', () => {
 				const { session, asked } = yield* openWith(({ term }) =>
 					Effect.succeed(found('Rooms', term))
 				);
-				yield* search(session, ' q ');
+				yield* search(session, ' z ');
 				yield* session.expect(Locator.text('Two letters search the records.')).toExist();
-				yield* search(session, 'qq');
-				expect(options(session)).toEqual(['qq']);
-				yield* search(session, 'q');
+				yield* search(session, 'zz');
+				expect(options(session)).toEqual(['zz']);
+				yield* search(session, 'z');
 				expect(asked).toHaveLength(1);
 				expect(options(session)).toEqual([]);
 			})
@@ -456,6 +456,27 @@ describe('pages and actions', () => {
 				const onLens = yield* openDemo('office', href);
 				yield* onLens.session.type(field, 'new repair');
 				expect(hrefs(onLens.session, option)).toEqual(['/repairs/new']);
+			})
+		));
+
+	test('a person with both rights finds the requests, and one of the two finds only the own lists', () =>
+		run(
+			Effect.gen(function* () {
+				for (const role of ['office', 'reception']) {
+					const { session } = yield* openDemo(role);
+					yield* session.type(field, 'requests');
+					expect(options(session)).toEqual(['Requests Lens of Rooms']);
+					expect(hrefs(session, option)).toEqual(['/requests']);
+				}
+				for (const [role, list] of [
+					['caretaker', '/rooms'],
+					['member', '/bookings']
+				] as const) {
+					const { session } = yield* openDemo(role);
+					expect(hrefs(session, HtmlLocator.role('group', { name: 'Pages' }))).toContain(list);
+					yield* session.type(field, 'requests');
+					expect(options(session)).toEqual([]);
+				}
 			})
 		));
 

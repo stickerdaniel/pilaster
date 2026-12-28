@@ -4,7 +4,7 @@ import { Html, HtmlCommand } from 'effect/ui/html';
 import { Menu } from 'effect/ui/kit';
 import { Anchor, anchorLabel, Destination } from '../anchor.ts';
 import { Button } from './button.ts';
-import { ChevronDownIcon, EllipsisVerticalIcon, Icon } from './icon.ts';
+import { ChevronDownIcon, EllipsisVerticalIcon, ExternalLinkIcon, Icon } from './icon.ts';
 import { cn } from './utils.ts';
 
 const MenuMessage = UiSchema.TaggedEnum({
@@ -21,23 +21,31 @@ export const MENU_ITEM =
 export const MENU_POPUP =
 	'min-w-32 rounded-md bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden transition-opacity duration-100 data-ending-style:opacity-0 data-starting-style:opacity-0';
 export const MENU_SEPARATOR = '-mx-1 my-1 h-px bg-border';
+const FOOT = 'text-xs text-pretty text-muted-foreground in-data-[side=top]:order-first';
 export const MENU_POSITIONER = 'z-50 overflow-visible border-0 bg-transparent p-0 outline-hidden';
 
-const MenuEvents = UiSchema.TaggedEnum({ Picked: { value: Schema.String } });
+const placeOfIcon = <Msg>(h: Html.H<Msg>) =>
+	Icon(h, ExternalLinkIcon, 'invisible ml-auto size-3.5');
+
+const MenuEvents = UiSchema.TaggedEnum({ Opened: {}, Picked: { value: Schema.String } });
 
 const MenuItem = Schema.Struct({
 	value: Schema.String,
 	label: Schema.String,
 	danger: Schema.Boolean,
 	apart: Schema.optionalKey(Schema.Boolean),
+	closed: Schema.optionalKey(Schema.Boolean),
+	atFoot: Schema.optionalKey(Schema.Boolean),
 	note: Schema.optionalKey(Schema.String),
-	link: Schema.optionalKey(Destination)
+	link: Schema.optionalKey(Destination),
+	keepsIcon: Schema.optionalKey(Schema.Boolean)
 });
 
 export const DropdownMenu = Html.component({
 	name: 'DropdownMenu',
 	props: Schema.Struct({
 		label: Schema.String,
+		subject: Schema.optionalKey(Schema.String),
 		text: Schema.optional(Schema.String),
 		variant: Schema.Literals(['ghost', 'outline']),
 		size: Schema.Literals(['default', 'sm', 'icon', 'icon-sm']),
@@ -50,8 +58,10 @@ export const DropdownMenu = Html.component({
 	restore: false
 }).make({
 	init: () => ({ open: false }),
+	onPropsChange: ({ subject }, previous) =>
+		subject === previous.subject ? undefined : MenuMessage.RequestedClose(),
 	update: {
-		RequestedOpen: ($) => $.evolve({ open: true }),
+		RequestedOpen: ($) => $.evolve({ open: true }).emit(MenuEvents.Opened()),
 		RequestedClose: ($) => $.evolve({ open: false }),
 		Chose: ($, { value }) =>
 			$.run(
@@ -65,10 +75,10 @@ export const DropdownMenu = Html.component({
 		Menu(h, {
 			props: {
 				open,
-				items: h.props.items.map(({ value, label, note }) => ({
+				items: h.props.items.map(({ value, label, note, closed }) => ({
 					value,
 					label,
-					...(note !== undefined && { disabled: true })
+					...((closed || note !== undefined) && { disabled: true })
 				})),
 				align: h.props.align ?? 'end',
 				sideOffset: 4
@@ -99,43 +109,52 @@ export const DropdownMenu = Html.component({
 						),
 					menu.positioner(h.div.class(MENU_POSITIONER)).children(
 						menu
-							.popup(h.div.class(MENU_POPUP))
+							.popup(h.div.class(cn(MENU_POPUP, 'flex flex-col text-left')))
 							.attr('data-slot', 'dropdown-menu-content')
 							.children(
-								h.props.items.flatMap(({ value, label, danger, apart, note, link }) => [
-									...(apart ? [menu.separator(h.div.class(MENU_SEPARATOR))] : []),
-									link
-										? menu
-												.linkItem({
-													element: Anchor(h, link).class(MENU_ITEM),
-													value,
-													closeOnClick: true
-												})
-												.children(anchorLabel(h, label, link))
-										: menu
-												.item({
-													element: h.div.class(
-														cn(
-															MENU_ITEM,
-															'data-[variant=destructive]:text-destructive-text data-[variant=destructive]:data-highlighted:bg-destructive/10 dark:data-[variant=destructive]:data-highlighted:bg-destructive/20',
-															'max-w-64 wrap-anywhere whitespace-normal',
-															note !== undefined && 'flex-col items-start gap-0.5'
-														)
-													),
-													value
-												})
-												.attr('data-variant', danger ? 'destructive' : 'default')
-												.children(
-													note === undefined
-														? label
-														: [
-																h.span.class('opacity-50').children(label),
-																h.span
-																	.class('text-xs text-pretty text-muted-foreground')
-																	.children(note)
-															]
-												)
-								])
+								h.props.items.flatMap(
+									({ value, label, danger, apart, closed, atFoot, note, link, keepsIcon }) => [
+										...(apart ? [menu.separator(h.div.class(MENU_SEPARATOR))] : []),
+										link
+											? menu
+													.linkItem({
+														element: Anchor(h, link).class(MENU_ITEM),
+														value,
+														closeOnClick: true
+													})
+													.children(
+														anchorLabel(h, label, link),
+														keepsIcon && link.opens === 'here' && placeOfIcon(h)
+													)
+											: menu
+													.item({
+														element: h.div.class(
+															cn(
+																MENU_ITEM,
+																'data-[variant=destructive]:text-destructive-text data-[variant=destructive]:data-highlighted:bg-destructive/10 dark:data-[variant=destructive]:data-highlighted:bg-destructive/20',
+																'max-w-64 wrap-anywhere whitespace-normal',
+																note !== undefined && 'flex-col items-start gap-0.5',
+																atFoot && [FOOT, h.props.items.length > 1 && 'w-0 min-w-full']
+															)
+														),
+														value
+													})
+													.attr('data-variant', danger ? 'destructive' : 'default')
+													.children(
+														note === undefined
+															? closed && !atFoot
+																? h.span.class('opacity-50').children(label)
+																: label
+															: [
+																	h.span.class('opacity-50').children(label),
+																	h.span
+																		.class('text-xs text-pretty text-muted-foreground')
+																		.children(note)
+																],
+														keepsIcon && placeOfIcon(h)
+													)
+									]
+								)
 							)
 					)
 				)

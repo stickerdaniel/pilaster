@@ -6,7 +6,7 @@ import { Focus } from '../focus.ts';
 import { valuesOf, type Kit } from '../pages/kit.ts';
 import type { AnyRoutes } from '../pages/routes.ts';
 import { applySaved, type SavedChange } from '../pages/saved.ts';
-import { RowLink, type Position } from '../table/paged-table.ts';
+import { RowLink, rowLink, type Position } from '../table/paged-table.ts';
 import { ROW_ACTIONS } from '../table/row-links.ts';
 import { Act, NO_EDITS, type Edits, type Listing } from './acts.ts';
 import {
@@ -122,7 +122,7 @@ export const editorsOf = (kit: Kit) => {
 	});
 
 	const focusOn = ({ id, field }: CellSpot, { fields }: Listed): FocusedRef =>
-		fields[0] === field ? RowLink.at(kit.recordHref(id)) : CellBox.at(keyOf({ id, field }));
+		fields[0] === field ? RowLink.at(rowLink(kit.noun, { id })) : CellBox.at(keyOf({ id, field }));
 
 	const nextAfter = (edits: Edits, act: Act, listed: Listed, cells: Cells): Next => {
 		const { rows, held } = shownIn(edits, listed, cells);

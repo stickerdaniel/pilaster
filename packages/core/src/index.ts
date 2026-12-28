@@ -38,6 +38,7 @@ export {
 	type PartsChange
 } from './part-list.ts';
 export { Parts } from './parts.ts';
+export { Lens, LensPage, type LensSource, type OwnLens, type OwnLensClass } from './own-lens.ts';
 export { Metric, type AnyMetric, type MetricClass } from './metric.ts';
 export { Page, type AnyPage, type PageClass } from './page.ts';
 export { Panel, type AnyPanel, type PanelClass } from './panel.ts';

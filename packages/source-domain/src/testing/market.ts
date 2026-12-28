@@ -205,8 +205,17 @@ class StallLog extends Domain.Aggregate('Stall', {
 	evolve: { StallChanged: (_, { stall }) => stall }
 }) {}
 
+const stalls = Records.ByHand({
+	schema: Stall,
+	aggregate: StallLog,
+	record: ({ stall }) => stall
+});
+class OpenStalls extends Records.Lens('OpenStalls', {
+	from: stalls,
+	where: () => ({ open: true })
+}) {}
 class Stalls extends Records.Resource('Stalls', {
-	from: Records.ByHand({ schema: Stall, aggregate: StallLog, record: ({ stall }) => stall }),
+	from: stalls,
 	right: MayList,
 	title: 'place',
 	actions: [
@@ -220,7 +229,8 @@ class Stalls extends Records.Resource('Stalls', {
 			given: { id: 'id' },
 			refusals: { StallMissing: { text: () => 'It is gone.' } }
 		})
-	]
+	],
+	lenses: [OpenStalls]
 }) {}
 
 const resources = Records.all(Products, Stalls);

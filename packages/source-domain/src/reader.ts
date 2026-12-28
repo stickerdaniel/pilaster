@@ -19,6 +19,7 @@ import {
 	mayHide,
 	mayRead,
 	mayUse,
+	narrowedOf,
 	narrowingIn,
 	ownerOf,
 	partsIn,
@@ -765,7 +766,7 @@ export const readerOf = <N extends string>(
 		const mayFilterBy = (field: string, viewer: Viewer) =>
 			viewer.holds(resource.right.list) &&
 			(resource.filters.includes(field) ||
-				resource.lenses.some(
+				narrowedOf(resource).some(
 					(lens) => lens.filters.includes(field) && mayUse(resource, lens, viewer)
 				));
 

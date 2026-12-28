@@ -478,7 +478,7 @@ export const recordPageOf = (kit: Kit) => {
 								size: 'icon',
 								items: [...[...inMenu, ...others].map(itemOf), ...links.map(linkItemOf)]
 							},
-							onEmit: { Picked: ({ value }) => click(value) }
+							onEmit: { Opened: () => undefined, Picked: ({ value }) => click(value) }
 						})
 					)
 			);
