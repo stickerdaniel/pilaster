@@ -31,6 +31,7 @@ type Goal =
 export interface Row {
 	readonly id: string;
 	readonly title: string;
+	readonly alias?: string;
 	readonly lang?: string | undefined;
 	readonly meta?: string;
 	readonly verb?: string;
@@ -59,7 +60,10 @@ const wordsIn = (text: string) => text.toLowerCase().split(/\s+/).filter(Boolean
 
 const fits = (typed: string) => {
 	const words = wordsIn(typed);
-	return ({ title }: Row) => words.every((word) => title.toLowerCase().includes(word));
+	return ({ title, alias = '' }: Row) => {
+		const names = `${title} ${alias}`.toLowerCase();
+		return words.every((word) => names.includes(word));
+	};
 };
 
 const link = (href: string, opens: Target['opens'] = 'here'): Goal => ({
@@ -151,6 +155,7 @@ export const searchRowsOf = (
 							{
 								id: `act ${action.actionName}`,
 								title: surfaceTitle(action, kit, name),
+								alias: action.title,
 								...(!isEdit && kit.runsAtOnce(action, { row, many: null }, person)
 									? AT_ONCE
 									: { ...FORM, meta: 'Opens the form here' }),
