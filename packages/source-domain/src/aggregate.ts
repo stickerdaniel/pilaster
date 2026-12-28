@@ -9,12 +9,15 @@ import {
 	checkCarries,
 	checksOf,
 	differencesIn,
+	holdsReferences,
 	inputNamesOf,
 	inputValuesOf,
 	MOST_PARTS,
 	MOST_REFERENCES,
 	heldTakenIn,
 	type Command,
+	type ListedIn,
+	type ReferenceOf,
 	referredIn,
 	refuse,
 	refuseUnknown,
@@ -33,6 +36,14 @@ import {
 	type Rule
 } from '#repo/core/internal';
 import type { Held, Read, Snapshot, Step } from './deciding.ts';
+import {
+	DELETION_PASTS,
+	DeletedState,
+	deletionOf,
+	evolveDeleted,
+	type Deletion,
+	type DeletionOf
+} from './deletion.ts';
 import {
 	changesOf,
 	inputsOf,
@@ -67,7 +78,7 @@ import {
 	type ChangedMeanwhile
 } from './refusals.ts';
 
-import { needsStanding, standingFor, Standings } from './standing.ts';
+import { goneFor, needsStanding, standingFor, Standings } from './standing.ts';
 import { onlyThese, StrictCommand } from './strict.ts';
 
 export interface Setup<Session extends Right, Person extends Actor> {
@@ -94,8 +105,14 @@ type Decide<S extends RecordSchema, Cs extends readonly OwnCommand[]> = {
 
 const PARTS = ['Create', 'Update', 'Archive'] as const;
 const PASTS = ['Created', 'Updated', 'Archived'] as const;
-type PartOfName<Restores> = (typeof PARTS)[number] | (Restores extends false ? never : 'Restore');
-type PastOfName<Restores> = (typeof PASTS)[number] | (Restores extends false ? never : 'Restored');
+type PartOfName<Restores, Deletes> =
+	| (typeof PARTS)[number]
+	| (Restores extends false ? never : 'Restore')
+	| ([Deletes] extends [never] ? never : 'Delete');
+type PastOfName<Restores, Deletes> =
+	| (typeof PASTS)[number]
+	| (Restores extends false ? never : 'Restored')
+	| ([Deletes] extends [never] ? never : (typeof DELETION_PASTS)[number]);
 
 const takenMistake = <Tag extends string>(tag: Tag) =>
 	`The aggregate makes ${tag} itself, so give yours another name` as const;
@@ -152,11 +169,12 @@ type Fits<
 	Session extends Right,
 	W extends Right,
 	C extends OwnCommand,
-	Restores extends boolean
-> = C['tag'] extends `${PartOfName<Restores>}${N}`
+	Restores extends boolean,
+	Deletes extends Right
+> = C['tag'] extends `${PartOfName<Restores, Deletes>}${N}`
 	? Mistake<ReturnType<typeof takenMistake<C['tag']>>>
 	: C['events'] extends readonly [infer E extends Domain.Event.Any]
-		? E['tag'] extends `${N}${PastOfName<Restores>}`
+		? E['tag'] extends `${N}${PastOfName<Restores, Deletes>}`
 			? Mistake<ReturnType<typeof takenMistake<E['tag']>>>
 			: IsSnapshot<S, E['Type']> extends true
 				? [Extract<C['rejects'][number]['Type'], Missing>] extends [never]
@@ -177,8 +195,9 @@ type EachFits<
 	Session extends Right,
 	W extends Right,
 	Cs extends readonly OwnCommand[],
-	Restores extends boolean
-> = { readonly [I in keyof Cs]: Fits<N, S, Session, W, Cs[I], Restores> };
+	Restores extends boolean,
+	Deletes extends Right
+> = { readonly [I in keyof Cs]: Fits<N, S, Session, W, Cs[I], Restores, Deletes> };
 
 export interface Options<
 	N extends string,
@@ -187,16 +206,18 @@ export interface Options<
 	W extends Right,
 	Person,
 	Cs extends readonly OwnCommand[],
-	Restores extends boolean
+	Restores extends boolean,
+	Deletes extends Right
 > {
 	readonly schema: S & Flat<S>;
 	readonly right: W;
 	readonly restores?: Restores;
+	readonly deletes?: Deletes;
 	readonly sees?: (person: Person) => Domain.Filter<S['Type'] & Schema.Struct.Type<Kept>>;
 	readonly access?: {
 		readonly [F in Exclude<keyof S['fields'], 'id'>]?: Rule<Person, Recorded<S>['Type']>;
 	};
-	readonly commands?: Cs & EachFits<N, S, Session, W, Cs, Restores>;
+	readonly commands?: Cs & EachFits<N, S, Session, W, Cs, Restores, Deletes>;
 	readonly decide?: Decide<S, Cs>;
 }
 
@@ -215,6 +236,10 @@ type DecisionsOf<N extends string, Cs extends readonly unknown[]> = {
 	readonly [I in keyof Cs]: DecisionFor<N, Cs[I]>;
 };
 
+type Listing<S extends RecordSchema> = [ListedIn<S, ReferenceOf<S>>] extends [never]
+	? readonly []
+	: readonly [typeof Standings];
+
 const readFor = (relation: Relation, value: unknown) =>
 	relation.inner === undefined
 		? namedIn(value)
@@ -224,7 +249,8 @@ const readFor = (relation: Relation, value: unknown) =>
 
 const evolveWith =
 	(fields: Schema.Struct.Fields) =>
-	(held: Held | null, { record, by }: Snapshot): Held => {
+	(before: Held | DeletedState | null, { record, by }: Snapshot): Held => {
+		const held = before && 'record' in before ? before : null;
 		const touched = new Set(
 			held ? differencesIn(fields, held.record, record).map(({ path }) => path) : []
 		);
@@ -246,13 +272,15 @@ const checkOwn = (
 		right,
 		access = {},
 		decide = {},
-		restores = true
+		restores = true,
+		deletes
 	}: {
 		readonly schema: RecordSchema;
 		readonly right: Right;
 		readonly access?: object;
 		readonly decide?: object;
 		readonly restores?: boolean;
+		readonly deletes?: Right;
 	},
 	session: Right
 ) => {
@@ -260,12 +288,8 @@ const checkOwn = (
 	const [event, ...others] = events as ReadonlyArray<
 		Domain.Event.Any & { readonly fields: Schema.Struct.Fields }
 	>;
-	const [parts, pasts] = restores
-		? [
-				[...PARTS, 'Restore'],
-				[...PASTS, 'Restored']
-			]
-		: [PARTS, PASTS];
+	const parts = [...PARTS, ...(restores ? ['Restore'] : []), ...(deletes ? ['Delete'] : [])];
+	const pasts = [...PASTS, ...(restores ? ['Restored'] : []), ...(deletes ? DELETION_PASTS : [])];
 	if (parts.some((part) => tag === `${part}${name}`)) refuse(takenMistake(tag));
 	if (!('id' in command.fields)) refuse(`${tag} needs the input id`);
 	if (!event || others.length > 0) return refuse(eventMistake(tag));
@@ -306,13 +330,14 @@ const checkOwn = (
 };
 
 const OPTIONS: Record<
-	| keyof Options<string, RecordSchema, Right, Right, never, readonly OwnCommand[], boolean>
+	| keyof Options<string, RecordSchema, Right, Right, never, readonly OwnCommand[], boolean, Right>
 	| 'decide',
 	true
 > = {
 	schema: true,
 	right: true,
 	restores: true,
+	deletes: true,
 	sees: true,
 	access: true,
 	commands: true,
@@ -326,14 +351,15 @@ const buildAggregate = <
 	W extends Right,
 	Person extends Actor,
 	const Cs extends readonly OwnCommand[],
-	const Restores extends boolean
+	const Restores extends boolean,
+	Deletes extends Right
 >(
 	{ session, person: asker, holds }: Setup<Session, Person>,
 	name: N,
-	options: Options<N, S, Session, W, Person, Cs, Restores>
+	options: Options<N, S, Session, W, Person, Cs, Restores, Deletes>
 ) => {
 	refuseUnknown(name, options, OPTIONS);
-	const { right, sees, access, commands = [], decide = {}, restores = true } = options;
+	const { right, sees, access, commands = [], decide = {}, restores = true, deletes } = options;
 	const asking = asker as Context.Key<never, Person>;
 	const schema: S = options.schema;
 	const record = recordOf<S>(options.schema);
@@ -360,6 +386,11 @@ const buildAggregate = <
 	const Restored = Domain.Event(`${name}Restored` as `${N}Restored`, snapshot);
 
 	const one = withArticle(wordsOf(name).toLowerCase());
+	const asked = {
+		aggregate: () => aggregate as unknown as Domain.Aggregate.Any,
+		schema,
+		holds: holds as Holds
+	};
 	const Create = StrictCommand(
 		`Create${name}` as `Create${N}`,
 		{
@@ -378,10 +409,13 @@ const buildAggregate = <
 		},
 		{ description: `Create ${one}. Give it an id that is not in use, such as a new UUID.` }
 	);
-	const Update = StrictCommand(
+	const listing = Object.values(schema.fields).some(holdsReferences)
+		? [...middleware, Standings]
+		: middleware;
+	const Updating = StrictCommand(
 		`Update${name}` as `Update${N}`,
 		{
-			middleware,
+			middleware: listing as unknown as readonly [Session, W, ...Listing<S>],
 			input: {
 				id: Schema.String,
 				revision: Schema.Int,
@@ -403,6 +437,7 @@ const buildAggregate = <
 			description: `Change ${one}. Send only the fields that change, and the revision that you read last.`
 		}
 	);
+	const Update = listing === middleware ? Updating : needsStanding(Updating, goneFor(asked));
 	const Archive = StrictCommand(
 		`Archive${name}` as `Archive${N}`,
 		{
@@ -415,11 +450,6 @@ const buildAggregate = <
 			description: `Archive ${one}. It leaves the list, and nobody can change it while it is archived.`
 		}
 	);
-	const standing = standingFor({
-		aggregate: () => aggregate as unknown as Domain.Aggregate.Any,
-		schema,
-		holds: holds as Holds
-	});
 	const Restore = needsStanding(
 		StrictCommand(
 			`Restore${name}` as `Restore${N}`,
@@ -431,10 +461,12 @@ const buildAggregate = <
 			},
 			{ description: `Bring back ${one} from the archive, with each value that it had.` }
 		),
-		standing
+		standingFor(asked)
 	);
 
 	const mayOpen = mayOpenWith(holds as Holds, shown);
+	const deletion = (deletes && deletionOf(name, session, deletes)) as unknown as
+		Deletion | undefined;
 
 	const replyTo = (
 		held: Held | null,
@@ -445,17 +477,24 @@ const buildAggregate = <
 
 	const evolve = evolveWith(edits);
 	const events = commands.flatMap(({ events }) => events);
+	const held = Schema.Struct({
+		record,
+		touched: Schema.Array(Touch),
+		archivedBy: Schema.NullOr(Schema.String)
+	});
 	const state = Schema.NullOr(
-		Schema.Struct({
-			record,
-			touched: Schema.Array(Touch),
-			archivedBy: Schema.NullOr(Schema.String)
-		})
-	);
+		deletion ? Schema.Union([DeletedState, held]) : held
+	) as unknown as Schema.NullOr<
+		[Deletes] extends [never]
+			? typeof held
+			: Schema.Union<readonly [typeof DeletedState, typeof held]>
+	>;
+	type Gone = DeletionOf<N, Session, Deletes>;
 	type Back<Part> = Restores extends false ? readonly [] : readonly [Part];
 	type Decisions = readonly [
 		...DecisionsOf<N, readonly [typeof Create, typeof Update, typeof Archive]>,
 		...Back<DecisionFor<N, typeof Restore>>,
+		...([Deletes] extends [never] ? readonly [] : readonly [DecisionFor<N, Gone['Delete']>]),
 		...DecisionsOf<N, Cs>
 	];
 	type Events = readonly [
@@ -463,6 +502,9 @@ const buildAggregate = <
 		typeof Updated,
 		typeof Archived,
 		...Back<typeof Restored>,
+		...([Deletes] extends [never]
+			? readonly []
+			: readonly [Gone['Deleted'], Gone['ErasureDue'], Gone['Emptied'], Gone['Erased']]),
 		...ReadonlyArray<Cs[number]['events'][number]>
 	];
 	const recorded = [Created, Updated, Archived, ...(restores ? [Restored] : []), ...events];
@@ -472,8 +514,11 @@ const buildAggregate = <
 			id: Schema.String,
 			state,
 			initial: null,
-			events: recorded,
-			evolve: Object.fromEntries(recorded.map(({ tag }) => [tag, evolve]))
+			events: [...recorded, ...(deletion ? DELETION_PASTS.map((past) => deletion[past]) : [])],
+			evolve: {
+				...Object.fromEntries(recorded.map(({ tag }) => [tag, evolve])),
+				...(deletion && evolveDeleted(deletion))
+			}
 		} as never
 	);
 
@@ -491,6 +536,7 @@ const buildAggregate = <
 				decide,
 				ChangedMeanwhile: ChangedMeanwhile as never,
 				events: { Created, Updated, Archived, Restored },
+				deletion,
 				rejects: { update: Update.rejects, archive: Archive.rejects, restore: Restore.rejects },
 				restoring: Restore.tag
 			})
@@ -542,6 +588,7 @@ const buildAggregate = <
 		decisionOn(self, Update, 'update'),
 		decisionOn(self, Archive, 'archive'),
 		...(restores ? [decisionOn(self, Restore as Domain.Command.Any, 'restore')] : []),
+		...(deletion ? [decisionOn(self, deletion.Delete, 'delete')] : []),
 		...commands.map((command) => decisionOn(self, command, 'own'))
 	]);
 
@@ -563,7 +610,8 @@ const buildAggregate = <
 		Archive,
 		...((restores ? { Restored, Restore } : {}) as Restores extends false
 			? object
-			: { readonly Restored: typeof Restored; readonly Restore: typeof Restore })
+			: { readonly Restored: typeof Restored; readonly Restore: typeof Restore }),
+		...((deletion ?? {}) as [Deletes] extends [never] ? object : Gone)
 	});
 	return Object.defineProperty(made, 'decisions', {
 		get(this: Domain.Aggregate.Any) {
@@ -579,9 +627,10 @@ export const aggregateWith =
 		S extends RecordSchema,
 		W extends Right,
 		const Cs extends readonly OwnCommand[] = readonly [],
-		const Restores extends boolean = true
+		const Restores extends boolean = true,
+		Deletes extends Right = never
 	>(
 		name: N,
-		options: Options<N, S, Session, W, Person, Cs, Restores> & WithDecide<S, Cs>
+		options: Options<N, S, Session, W, Person, Cs, Restores, Deletes> & WithDecide<S, Cs>
 	) =>
 		buildAggregate(setup, name, options);

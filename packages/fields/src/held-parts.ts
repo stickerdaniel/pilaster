@@ -64,10 +64,11 @@ export const PartsTable = <Msg>(
 		const held = part[column.id];
 		const name = names.get(column.id)?.get(String(held));
 		const content = column.display(h, { value: held, label: name, now });
-		const href = relation && typeof held === 'string' ? hrefOf?.(held, relation) : undefined;
+		const at = `${id}.${column.id}`;
+		const href = relation && typeof held === 'string' ? hrefOf?.(held, relation, at) : undefined;
 		const named =
 			href === undefined ? content : h.a.class(LINK).attr('href', href).children(content);
-		return relation && typeof held === 'string' && isArchived?.(held, `${id}.${column.id}`)
+		return relation && typeof held === 'string' && isArchived?.(held, at)
 			? besideArchived(h, named)
 			: named;
 	};

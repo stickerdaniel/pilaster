@@ -336,7 +336,7 @@ export class Repairs extends Records.Resource('Repairs', {
 
 ## Run it on many records
 
-`many: true` gives an action a second command with the ending `OnMany`. A person, a script or an agent starts it once, and the server works through the records by itself. `onMany: ['Archive', 'Restore']` does the same for archiving and restoring. Restore stands there in the list "Archived".
+`many: true` gives an action a second command with the ending `OnMany`. A person, a script or an agent starts it once, and the server works through the records by itself. `onMany: ['Archive', 'Restore']` does the same for archiving and restoring, and `'Delete'` for an aggregate with [`deletes`](storage.md#delete-a-record-for-good). Restore and Delete stand there in the list "Archived".
 
 The list then has a box in front of each row and the button "Actions". A person ticks up to 1,000 rows on any pages, or takes everything that the search and the filters show. The boxes stand there for a person who has the right of one such action. A record that did not take part stays selected, so the person can start again with these alone.
 
@@ -441,7 +441,7 @@ export const sendAllPacked = Effect.gen(function* () {
 
 `done` counts the records that the command changed. `leftOut` groups the others by their reason, with a sentence, a count and the first 50 records of each. `again` has up to 1,000 ids that a new run can take, first those that a canceled run did not reach. `input` has the values that the person typed. `PilasterCancelRun` ends a run. What is done stays done.
 
-A record that somebody else changed, archived or closed to the person is left out with its reason. A command that dies is tried four times within 36 seconds, and then the record counts as failed. A record whose own value does not fit the command counts as failed at once, and the log of the server names the record and the field. Each record runs through your command by itself, so your policies see one event for each record.
+A record that somebody else changed, archived or closed to the person is left out with its reason. A command that dies is tried four times within 36 seconds, and then the record counts as failed. A record whose own value does not fit the command counts as failed at once, and the log of the server names the record and the field. The run keeps the values of a rejection of your own for 7 days, so give it IDs and no names. Each record runs through your command by itself, so your policies see one event for each record.
 
 Runs take turns of 40 records on all servers together. Give a server [20 seconds to stop](storage.md#where-a-run-stands). One that is killed earlier costs each run at work one of its four attempts.
 

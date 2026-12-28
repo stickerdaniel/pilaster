@@ -1,4 +1,3 @@
-import type * as Domain from '@alchemy.run/domain';
 import type { ProjectionKey } from '@alchemy.run/domain/Projection';
 import type { QueryKey } from '@alchemy.run/domain/Query';
 import type { Mode, ValidatorKey } from '@alchemy.run/domain/Read';
@@ -9,13 +8,15 @@ import * as Option from 'effect/Option';
 import { availableAlone, type AnyResource } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
 import type { Listed } from './origin.ts';
+import { deletionIn } from './deletion.ts';
+import { seesDeletion } from './references.ts';
 import { readerOf, RightMissing, writerOf, type Log as LogOf, type Person } from './reader.ts';
 import { RecordHidden } from './refusals.ts';
 import { isInSight } from './sight.ts';
 import type { RecordStore } from './store.ts';
 
 interface Declared {
-	readonly toLayer: (build: unknown, options?: Domain.Projection.Options) => Layer.Layer<never>;
+	readonly toLayer: (build: unknown) => Layer.Layer<never>;
 }
 
 export interface Declarations {
@@ -23,7 +24,7 @@ export interface Declarations {
 	readonly Changes: unknown;
 	readonly Rows: unknown;
 	readonly reads: { readonly [read in keyof AnyResource['reads']]-?: unknown };
-	readonly version: number;
+	readonly former: readonly unknown[];
 }
 
 type Served<N extends string> =
@@ -38,20 +39,21 @@ type Served<N extends string> =
 	| QueryKey<`${N}Actions`>
 	| QueryKey<`${N}Choices`>;
 
+const NO_ENTRIES = { entries: [] };
 const WITHOUT_COMMAND_IDS: readonly Mode[] = ['get', 'watch'];
 
-const implement = (
-	declared: unknown,
-	build: Effect.Effect<unknown, never, unknown>,
-	options?: Domain.Projection.Options
-) => (declared as Declared).toLayer(build, options);
+const implement = (declared: unknown, build: Effect.Effect<unknown, never, unknown>) =>
+	(declared as Declared).toLayer(build);
+
+const nothing = () => Effect.void;
+const DRAINED = Effect.succeed({ write: nothing, rewrite: nothing });
 
 export const liveOf = <N extends string>(
 	{ person: asking, holds }: Setup<never, never>,
 	listed: Listed,
-	{ Log, Changes, Rows, reads, version }: Declarations
+	{ Log, Changes, Rows, reads, former }: Declarations
 ) => {
-	const { sighted } = listed.origin;
+	const { sighted, deletion } = listed.origin;
 	const person = asking as unknown as Effect.Effect<Person>;
 	const log = Log as LogOf<N>;
 	const reader = readerOf({ holds }, listed, log);
@@ -80,12 +82,20 @@ export const liveOf = <N extends string>(
 						Effect.gen(function* () {
 							if (!WITHOUT_COMMAND_IDS.includes(mode)) return yield* new RecordHidden();
 							const record = Option.getOrUndefined(yield* Effect.orDie(host.get(key)));
-							if (!record || !isInSight(sighted, yield* person, record))
+							const asker = yield* person;
+							if (record && isInSight(sighted, asker, record)) return;
+							const { entries } = record || !deletion ? NO_ENTRIES : yield* host.list(key);
+							const deleted = deletion && deletionIn(entries, deletion);
+							if (!deleted || !seesDeletion(holds, asker, listed, deleted.by.id))
 								return yield* new RecordHidden();
 						})
 			)
 		),
-		implement(Rows, writerOf(listed), { version }),
+		implement(
+			Rows,
+			Effect.map(writerOf(listed), (write) => (deletion ? { write, rewrite: nothing } : write))
+		),
+		...former.map((each) => implement(each, DRAINED)),
 		implement(reads.list, answer('page')),
 		implement(reads.total, answer('count')),
 		implement(reads.tally, answer('tally')),

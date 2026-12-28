@@ -1,0 +1,74 @@
+import * as Effect from 'effect/Effect';
+
+export interface OfAggregate {
+	readonly aggregate: string;
+	readonly resource: string;
+}
+
+export interface DeletedRow {
+	readonly id: string;
+	readonly by: string;
+}
+
+export interface DeletionRows {
+	readonly begin: (
+		aggregate: string,
+		deleted: DeletedRow & { readonly at: number }
+	) => Effect.Effect<void>;
+	readonly finish: (aggregate: string, id: string) => Effect.Effect<void>;
+	readonly due: (aggregate: string, before?: number) => Effect.Effect<readonly string[]>;
+	readonly among: (
+		aggregate: string,
+		ids?: readonly string[]
+	) => Effect.Effect<readonly DeletedRow[]>;
+	readonly resourcesOf: (aggregate: string) => Effect.Effect<readonly string[]>;
+	readonly forget: (aggregate: string, id: string) => Effect.Effect<void>;
+}
+
+export interface OpenedTable extends OfAggregate {
+	readonly forget: (id: string) => void;
+}
+
+interface Kept extends DeletedRow {
+	readonly aggregate: string;
+	due: number | null;
+}
+
+export const memoryDeletions = (tables: ReadonlyMap<string, OpenedTable>) => {
+	const kept = new Map<string, Kept>();
+	const keyOf = (aggregate: string, id: string) => JSON.stringify([aggregate, id]);
+	const deletedFrom = (aggregate: string) =>
+		[...kept.values()].filter((row) => row.aggregate === aggregate);
+	const tablesOf = (aggregate: string) =>
+		[...tables.values()].filter((table) => table.aggregate === aggregate);
+	const idsFrom = (resource: string) =>
+		[...tables.values()]
+			.filter((table) => table.resource === resource)
+			.flatMap(({ aggregate }) => deletedFrom(aggregate).map(({ id }) => id));
+	const rows: DeletionRows = {
+		begin: (aggregate, { id, by, at }) =>
+			Effect.sync(() => {
+				const key = keyOf(aggregate, id);
+				if (!kept.has(key)) kept.set(key, { aggregate, id, by, due: at });
+			}),
+		finish: (aggregate, id) =>
+			Effect.sync(() => {
+				const row = kept.get(keyOf(aggregate, id));
+				if (row) row.due = null;
+			}),
+		due: (aggregate, before = Infinity) =>
+			Effect.sync(() =>
+				deletedFrom(aggregate).flatMap(({ id, due }) => (due !== null && due <= before ? [id] : []))
+			),
+		among: (aggregate, ids) =>
+			Effect.sync(() => deletedFrom(aggregate).filter(({ id }) => ids?.includes(id) ?? true)),
+		resourcesOf: (aggregate) =>
+			Effect.sync(() => [...new Set(tablesOf(aggregate).map(({ resource }) => resource))]),
+		forget: (aggregate, id) =>
+			Effect.sync(() => {
+				for (const table of tablesOf(aggregate)) table.forget(id);
+			})
+	};
+	const isDeleted = (aggregate: string, id: string) => kept.has(keyOf(aggregate, id));
+	return { rows, deletedFrom: idsFrom, isDeleted };
+};

@@ -21,9 +21,11 @@ export interface Written {
 	readonly Update: Admin.Command;
 	readonly Archive: Admin.Command;
 	readonly Restore?: Admin.Command;
+	readonly deletes?: Admin.Right;
+	readonly Delete?: Admin.Command;
 }
 
-export type OnMany = 'Archive' | 'Restore';
+export type OnMany = 'Archive' | 'Restore' | 'Delete';
 type Offers<M, Name> = [Name] extends [M] ? true : false;
 
 interface Unfit {
@@ -170,6 +172,14 @@ const refusalsToRestore = (noun: Admin.Noun, fields: Schema.Struct.Fields): Refu
 	}
 });
 
+const refusalsToDelete = (noun: Admin.Noun, fields: Schema.Struct.Fields): Refusals => ({
+	...refusalsFor(noun, fields),
+	RecordNotArchived: {
+		current: () => ({ archived: false }),
+		text: () => `This ${noun.one} is active. Archive it before you delete it.`
+	}
+});
+
 const refusalsOf = (
 	{ rejects }: Pick<Admin.Command, 'rejects'>,
 	noun: Admin.Noun,
@@ -299,8 +309,37 @@ const restoreWith = <
 		refusals: refusalsOf(command, noun, on.fields, refusalsToRestore)
 	} as never);
 
+const deleteWith = <
+	C extends Admin.Command,
+	W extends Admin.Right,
+	S extends Admin.RecordSchema,
+	M extends boolean
+>(
+	command: C,
+	right: W,
+	on: S,
+	noun: Admin.Noun,
+	many: M
+) =>
+	Admin.Action<'Delete', C, W, S, never, never, M>('Delete', {
+		command,
+		right,
+		on,
+		many,
+		title: 'Delete',
+		submit: `Delete ${noun.one}`,
+		dismiss: `Keep ${noun.one}`,
+		danger: true,
+		when: { archived: [true] },
+		given: { id: 'id' },
+		removes: true,
+		done: 'deleted',
+		text: () => 'Its values are removed for good. Nobody can bring them back.',
+		refusals: refusalsOf(command, noun, on.fields, refusalsToDelete)
+	} as never);
+
 export const actionsFor = <const O extends Written, M extends OnMany = never>(
-	{ schema, writes, Create, Update, Archive, Restore }: O,
+	{ schema, writes, Create, Update, Archive, Restore, deletes, Delete }: O,
 	noun: Admin.Noun,
 	onMany: readonly M[]
 ) => {
@@ -324,6 +363,20 @@ export const actionsFor = <const O extends Written, M extends OnMany = never>(
 				isOnMany('Restore') as Offers<M, 'Restore'>
 			)) as O extends { readonly Restore: infer C extends Admin.Command }
 			? ReturnType<typeof restoreWith<C, O['writes'], O['schema'], Offers<M, 'Restore'>>>
+			: undefined,
+		remove: (Delete &&
+			deletes &&
+			deleteWith(
+				Delete,
+				deletes,
+				schema,
+				noun,
+				isOnMany('Delete') as Offers<M, 'Delete'>
+			)) as O extends {
+			readonly Delete: infer C extends Admin.Command;
+			readonly deletes: infer D extends Admin.Right;
+		}
+			? ReturnType<typeof deleteWith<C, D, O['schema'], Offers<M, 'Delete'>>>
 			: undefined
 	};
 };

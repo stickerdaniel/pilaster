@@ -5,7 +5,11 @@ import type { Field, Language, Size } from '#repo/core/internal';
 import type { Remedy } from '#repo/components/internal';
 import type { ReadChoices } from './choices.ts';
 
-export type HrefOf = (id: string, relation?: Field['relation']) => string | undefined;
+export type HrefOf = (
+	id: string,
+	relation?: Field['relation'],
+	field?: string
+) => string | undefined;
 
 export type IsArchived = (id: string, field?: string) => boolean;
 

@@ -7,6 +7,7 @@ import * as Schema from 'effect/Schema';
 import { type RecordSchema, type Right } from '#repo/core/internal';
 import { late } from './late.ts';
 import type { Holds } from './named.ts';
+import type * as StandingOf from './standing-of.ts';
 
 const Lost = Schema.Struct({
 	field: Schema.String,
@@ -16,9 +17,16 @@ const Lost = Schema.Struct({
 });
 export type Lost = typeof Lost.Type;
 
+const Gone = Schema.Struct({ field: Schema.String, id: Schema.String });
+export type Gone = typeof Gone.Type;
+
 export class Standing extends Domain.RequestContext<Standing>()(
 	'source-domain/Standing',
-	Schema.Struct({ revision: Schema.NullOr(Schema.Int), lost: Schema.Array(Lost) })
+	Schema.Struct({
+		revision: Schema.NullOr(Schema.Int),
+		lost: Schema.Array(Lost),
+		gone: Schema.Array(Gone)
+	})
 ) {}
 
 export interface Asked {
@@ -27,17 +35,19 @@ export interface Asked {
 	readonly holds: Holds;
 }
 
-export type StandingFor = (person: unknown, id: string) => Effect.Effect<typeof Standing.Service>;
+export type Input = { readonly id: string } & { readonly [input in string]?: unknown };
+
+export type StandingFor = (person: unknown, input: Input) => Effect.Effect<typeof Standing.Service>;
 
 export const standings = new WeakMap<object, StandingFor>();
 
-export const standingFor = (asked: Asked): StandingFor => {
-	const standing = late(
-		() => import('./standing-of.ts'),
-		({ standingOf }) => standingOf(asked)
-	);
-	return (person, id) => Effect.flatMap(standing, (read) => read(person, id));
+const readLate = (make: (module: typeof StandingOf) => StandingFor): StandingFor => {
+	const standing = late(() => import('./standing-of.ts'), make);
+	return (person, input) => Effect.flatMap(standing, (read) => read(person, input));
 };
+
+export const standingFor = (asked: Asked) => readLate(({ standingOf }) => standingOf(asked));
+export const goneFor = (asked: Asked) => readLate(({ goneOf }) => goneOf(asked));
 
 export class Standings extends RpcMiddleware.Service<Standings, { provides: Standing }>()(
 	'source-domain/Standings'
@@ -64,11 +74,11 @@ export const rightsIn = (middleware: readonly Right[]) =>
 	middleware.filter((each) => each !== Standings);
 
 export const withStanding =
-	(command: object, person: unknown, id: string) =>
+	(command: object, person: unknown, input: Input) =>
 	<A, E, R>(send: Effect.Effect<A, E, R>) => {
 		const read = standings.get(command);
 		if (!read) return send;
-		return Effect.flatMap(read(person, id), (standing) =>
+		return Effect.flatMap(read(person, input), (standing) =>
 			Effect.provideService(send, Standing, standing)
 		);
 	};

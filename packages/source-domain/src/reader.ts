@@ -33,6 +33,7 @@ import {
 	type Viewer
 } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
+import { deletionIn } from './deletion.ts';
 import { changesWith } from './history-changes.ts';
 import { entriesOf, type Past } from './history.ts';
 import {
@@ -46,7 +47,7 @@ import {
 import { oneOf } from './one-of.ts';
 import { listAsked } from './list-asked.ts';
 import { positionOf, print } from './paging.ts';
-import { offeredTo } from './references.ts';
+import { offeredTo, seesDeletion } from './references.ts';
 import { FieldUnseen } from './refusals.ts';
 import {
 	closedWhere,
@@ -62,6 +63,7 @@ import {
 import { stampsOf } from './stamps.ts';
 import {
 	kindIn,
+	openDeletions,
 	openTable,
 	termIn,
 	type Order,
@@ -109,6 +111,7 @@ export class RightMissing extends Schema.TaggedError<RightMissing>()('RightMissi
 
 const FIRST_CHOICES = 50;
 const LOOKUPS_AT_ONCE = 10;
+const DELETED = 'Deleted';
 const BY_ID: Order = { by: 'id', descending: false };
 
 const textOf = (record: AnyRecord, field: string) => String(record[field] ?? '');
@@ -130,14 +133,18 @@ const openRows = ({ shape }: Listed) =>
 
 export const writerOf = (listed: Listed) =>
 	Effect.map(openRows(listed), (table) => {
-		const { recordOf, removedBy } = listed.origin;
+		const { deletion, recordOf, removedBy } = listed.origin;
 		const { needsPast, stamped } = stampsOf(listed.origin);
+		const silent: readonly string[] = deletion
+			? [deletion.ErasureDue, deletion.Emptied, deletion.Erased].map(({ tag }) => tag)
+			: [];
 		return Effect.fn(function* (
-			batch: ReadonlyArray<{
+			heard: ReadonlyArray<{
 				readonly event: AnyEvent;
 				readonly envelope: Domain.Aggregate.Envelope;
 			}>
 		) {
+			const batch = heard.filter(({ event }) => !silent.includes(event._tag));
 			const ids = batch.flatMap(({ event }) => (needsPast(event) ? [recordOf(event).id] : []));
 			const held =
 				ids.length === 0 ? [] : yield* table.all({ where: { id: { in: ids } } as Where });
@@ -194,6 +201,7 @@ export const readerOf = <N extends string>(
 			: [];
 		const own = yield* openRows(listed);
 		const history = yield* log;
+		const deletions = yield* openDeletions;
 		const offers = yield* Effect.forEach(offersOf(listed), ({ field, target }) =>
 			Effect.map(openRows(target), (table) => ({ field, target, table }))
 		);
@@ -203,13 +211,25 @@ export const readerOf = <N extends string>(
 			)
 		);
 
-		const namesIn = Effect.fn(function* (person: Person, field: string, ids: readonly string[]) {
-			const none = new Map<string, Named>();
-			const reference = references.find((each) => each.field === field);
-			if (!reference) return none;
-			const { target, table, isList } = reference;
+		const deletedAmong = Effect.fn(function* (
+			person: Person,
+			target: Listed,
+			ids?: readonly string[]
+		) {
+			const { aggregate, deletion } = target.origin;
+			if (!deletion || ids?.length === 0 || !isOpen(target, person)) return [];
+			const found = yield* deletions.among(aggregate.aggregateName, ids);
+			return found.flatMap(({ id, by }) => (seesDeletion(holds, person, target, by) ? [id] : []));
+		});
+
+		const namesOf = Effect.fn(function* (
+			person: Person,
+			{ target, table, isList }: (typeof references)[number],
+			ids: readonly string[]
+		) {
 			const named = isNamed(target, person);
-			if (ids.length === 0 || !(isList ? isOpen(target, person) : named)) return none;
+			if (ids.length === 0 || !(isList ? isOpen(target, person) : named))
+				return new Map<string, Named>();
 			const found = yield* table.all({
 				where: {
 					AND: [rowsFor(target.origin.sighted, person), { id: { in: [...new Set(ids)] } }]
@@ -226,6 +246,21 @@ export const readerOf = <N extends string>(
 					}
 				])
 			);
+		});
+
+		const namesIn = Effect.fn(function* (person: Person, field: string, ids: readonly string[]) {
+			const reference = references.find((each) => each.field === field);
+			if (!reference) return { names: new Map<string, Named>(), deleted: [] };
+			const names = yield* namesOf(person, reference, ids);
+			const unnamed = [...new Set(ids)].filter((id) => !names.has(id));
+			const deleted = yield* deletedAmong(person, reference.target, unnamed);
+			return {
+				names: new Map([
+					...names,
+					...deleted.map((id) => [id, { name: DELETED, isArchived: false }] as const)
+				]),
+				deleted
+			};
 		});
 
 		const namesFor = Effect.fn(function* (
@@ -247,23 +282,33 @@ export const readerOf = <N extends string>(
 			);
 			const entriesOf = (record: AnyRecord, reference: Reference) =>
 				heldIn(record, reference).flatMap((id) => {
-					const found = names.get(reference.field)?.get(id);
+					const found = names.get(reference.field)?.names.get(id);
 					return found === undefined ? [] : [[id, found.name] as const];
 				});
 			const lists = references.filter(({ isList }) => isList);
+			const idsWhere = (
+				record: AnyRecord,
+				withheld: readonly string[],
+				isMeant: (found: Effect.Success<ReturnType<typeof namesIn>>, id: string) => boolean
+			) =>
+				Object.fromEntries(
+					references.flatMap((reference) => {
+						const { field, input } = reference;
+						const found = names.get(field);
+						const ids =
+							found && !withheld.includes(input)
+								? heldIn(record, reference).filter((id) => isMeant(found, id))
+								: [];
+						return ids.length > 0 ? [[field, ids] as const] : [];
+					})
+				);
 			return {
 				entriesOf,
-				nameOf: (field: string, id: unknown) => names.get(field)?.get(String(id))?.name,
+				nameOf: (field: string, id: unknown) => names.get(field)?.names.get(String(id))?.name,
 				archivedIn: (record: AnyRecord, withheld: readonly string[]) =>
-					Object.fromEntries(
-						references.flatMap((reference) => {
-							const { field, input } = reference;
-							const ids = withheld.includes(input)
-								? []
-								: heldIn(record, reference).filter((id) => names.get(field)?.get(id)?.isArchived);
-							return ids.length > 0 ? [[field, ids] as const] : [];
-						})
-					),
+					idsWhere(record, withheld, ({ names }, id) => names.get(id)?.isArchived === true),
+				deletedAt: (record: AnyRecord, withheld: readonly string[]) =>
+					idsWhere(record, withheld, ({ deleted }, id) => deleted.includes(id)),
 				seen: (record: AnyRecord): AnyRecord => ({
 					...record,
 					...Object.fromEntries(
@@ -295,7 +340,11 @@ export const readerOf = <N extends string>(
 				else within.set(input, [...(within.get(input) ?? []), [inner, label]]);
 			}
 			for (const [input, each] of within) labels.set(input, labelOfList(each));
-			return Object.fromEntries(labels);
+			const deleted = names.deletedAt(record, withheld);
+			return {
+				labels: Object.fromEntries(labels),
+				...(Object.keys(deleted).length > 0 && { deleted })
+			};
 		};
 
 		const rowFor = (person: Person, record: AnyRecord, names: Names, now: number) => {
@@ -304,7 +353,7 @@ export const readerOf = <N extends string>(
 				record: names.seen(seenPartOf(sighted, person, record)),
 				withheld,
 				locked: lockedFor(sighted, person, record),
-				labels: labelsFor(record, withheld, names),
+				...labelsFor(record, withheld, names),
 				available: availableOn(resource, record as never, {
 					holds: holds(person as never),
 					now,
@@ -365,8 +414,10 @@ export const readerOf = <N extends string>(
 			if (!isOpen(target, person)) return {};
 			const { sighted: aimed, removedBy } = target.origin;
 			const isWhole = !aimed.sees && removedBy.length === 0;
-			const known = isWhole ? [] : yield* table.all({ where: rowsFor(aimed, person) });
-			const none = isWhole ? { isEmpty: true } : { none: { in: known.map(({ id }) => id) } };
+			const rows = isWhole ? [] : yield* table.all({ where: rowsFor(aimed, person) });
+			const deleted = yield* deletedAmong(person, target);
+			const known = [...rows.map(({ id }) => id), ...deleted];
+			const none = isWhole ? { isEmpty: true } : { none: { in: known } };
 			return { OR: [...given, { [field]: null }, { [field]: none }] } as Where;
 		});
 
@@ -523,7 +574,7 @@ export const readerOf = <N extends string>(
 			const names = yield* namesFor(person, records, among);
 			return records.map((record) => {
 				const seen = names.seen(seenPartOf(sighted, person, record));
-				const labels = labelsFor(record, withheldFrom(sighted, person, record), names);
+				const { labels } = labelsFor(record, withheldFrom(sighted, person, record), names);
 				const isReference = references.some(({ field }) => field === listed.title);
 				const named = isReference ? labels[listed.title] : titleIn(listed, record);
 				const title = listed.title in seen ? named || null : null;
@@ -608,7 +659,7 @@ export const readerOf = <N extends string>(
 				trend
 			});
 			const ids = parts.map(({ value }) => String(value));
-			const names = yield* namesIn(asker, by ?? '', ids);
+			const { names } = yield* namesIn(asker, by ?? '', ids);
 			return {
 				...counted,
 				parts: parts.map((part) => ({
@@ -625,9 +676,32 @@ export const readerOf = <N extends string>(
 				? null
 				: wordsOf(_tag.startsWith(aggregateName) ? _tag.slice(aggregateName.length) : _tag);
 
+		const deletedFor = (
+			asker: Person,
+			id: string,
+			{ by, at, progress }: NonNullable<ReturnType<typeof deletionIn>>
+		) => {
+			if (!seesDeletion(holds, asker, listed, by.id)) return null;
+			const { deletion } = origin;
+			const mayDelete = deletion !== undefined && holds(asker as never)(deletion.deletes);
+			return {
+				record: { id },
+				withheld: [],
+				locked: [],
+				labels: {},
+				available: availableOn(resource, { id } as never, { holds: () => false, now: at }),
+				removed: true,
+				archivedReferences: {},
+				...(mayDelete && { deletion: progress }),
+				history: [{ title: DELETED, person: by.name, message: null, changes: [], at }]
+			};
+		};
+
 		const record = Effect.fn(function* (asker: Person, { id }: { readonly id: string }) {
 			const { entries } = yield* history.list(id, { order: 'desc' });
 			const [latest] = entries;
+			const gone = origin.deletion && deletionIn(entries, origin.deletion);
+			if (gone) return deletedFor(asker, id, gone);
 			const record = newestIn(entries);
 			if (!latest || !record || !isInSight(sighted, asker, record)) return null;
 			const names = yield* namesFor(

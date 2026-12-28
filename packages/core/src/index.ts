@@ -54,6 +54,7 @@ export type { Command, Denied, Query, Rejected, Rejection, Right, RightPair } fr
 export type { Section, Sections } from './sections.ts';
 export type { Shape } from './shape.ts';
 export {
+	Deletion,
 	ForEach,
 	HistoryEntry,
 	Tally,

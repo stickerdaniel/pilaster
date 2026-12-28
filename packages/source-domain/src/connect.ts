@@ -23,6 +23,7 @@ import {
 	type Right,
 	type SourceOf
 } from '#repo/core/internal';
+import { checkDeletions } from './deleting-parts.ts';
 import { lostMistake } from './lost.ts';
 import { sourceOf, type Fits, type MappingOf } from './source.ts';
 
@@ -313,6 +314,7 @@ type MappingFor<R extends AnyResource> = R extends Bound
 
 export const connect = <A extends Domain.Api.Any>(api: A) => {
 	checkOwnParts(api);
+	checkDeletions(api);
 	const Connected = Context.Service<ConnectionTo<A['apiName']>, Connection>()(
 		`source-domain/${api.apiName}`
 	);

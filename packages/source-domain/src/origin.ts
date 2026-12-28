@@ -19,6 +19,7 @@ import {
 	type ReferenceOf,
 	type Relation
 } from '#repo/core/internal';
+import { DELETION_PASTS, type Deletion } from './deletion.ts';
 import type { PartOf } from './flat.ts';
 import { late } from './late.ts';
 import type { Holds } from './named.ts';
@@ -127,6 +128,7 @@ export interface Origin {
 	readonly recordOf: (event: AnyEvent) => AnyRecord;
 	readonly messageOf: (event: AnyEvent) => string | null;
 	readonly storedIn: (state: unknown) => AnyRecord | null;
+	readonly deletion?: Deletion | undefined;
 }
 
 export type From = { readonly schema: RecordSchema } & (
@@ -134,18 +136,27 @@ export type From = { readonly schema: RecordSchema } & (
 );
 
 export const originOf = (from: From): Origin => {
-	if ('aggregateName' in from)
+	if ('aggregateName' in from) {
+		const deletion = 'Emptied' in from ? (from as unknown as Deletion) : undefined;
 		return {
 			aggregate: from as unknown as Domain.Aggregate.Any,
 			sighted: from as unknown as AnySighted,
 			archives: true,
 			checks: (from as unknown as { readonly checks: RecordChecks }).checks,
 			choosable: { archived: false } as Where,
-			removedBy: [],
-			recordOf: (event) => (event as unknown as { readonly record: AnyRecord }).record,
+			deletion,
+			removedBy: deletion ? DELETION_PASTS.map((past) => deletion[past].tag) : [],
+			recordOf: (event) => {
+				const { id, record } = event as unknown as {
+					readonly id: string;
+					readonly record?: AnyRecord;
+				};
+				return record ?? { id };
+			},
 			messageOf: () => null,
-			storedIn: (held) => (held as { readonly record: AnyRecord } | null)?.record ?? null
+			storedIn: (held) => (held as { readonly record?: AnyRecord } | null)?.record ?? null
 		};
+	}
 	const origin = from as unknown as ByHand<Domain.Aggregate.Any, RecordSchema, never>;
 	return {
 		aggregate: origin.aggregate,
@@ -168,6 +179,7 @@ export interface Listed {
 	readonly shape: TableShape;
 	readonly takesLens: boolean;
 	readonly rows: Domain.Projection.Any;
+	readonly waits: readonly Domain.Projection.Any[];
 }
 
 const listed = new WeakMap<RecordSchema, Listed>();
@@ -178,6 +190,8 @@ export const list = (resource: Listed) => {
 };
 
 export const originFor = (schema: RecordSchema) => listed.get(schema)?.origin;
+
+export const listedFor = (schema: RecordSchema) => listed.get(schema);
 
 const resourceOf = (schema: RecordSchema) => listed.get(schema)?.resource();
 
@@ -251,4 +265,9 @@ export const offersOf = (resource: Listed): ReadonlyArray<Pick<Reference, 'field
 			if (relation && !named.has(id))
 				named.set(id, listedOf(relation, `The field ${id} of ${resourceName}`));
 	return [...named].map(([field, target]) => ({ field, target }));
+};
+
+export const decisionOn = (aggregate: object, command: unknown) => {
+	const { decisions = [] } = aggregate as { readonly decisions?: readonly Domain.Decision.Any[] };
+	return decisions.find((each) => (each.command as unknown) === command);
 };
