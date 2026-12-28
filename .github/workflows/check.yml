@@ -41,6 +41,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: npm install --global "$(node -p "require('./package.json').packageManager")"
       - run: bun install --frozen-lockfile
       - run: bunx playwright test --project="$PROJECT" --shard="$SHARD" --trace=retain-on-failure
