@@ -27,6 +27,7 @@ const groupsFor = (mod: string) =>
 				['Close the search', ['Esc']]
 			]
 		],
+		['In a list', [['Change the value in a cell', ['F2']]]],
 		['In a form', [['Save and keep editing', [mod, 'S']]]]
 	] as const;
 
