@@ -95,6 +95,26 @@ for (const width of [1440, 390]) {
 	});
 }
 
+test('a person reaches the whole bar of the form above a long code on a phone', async ({
+	page,
+	start
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await open(page, await start(few), { path: '/locations/1/edit' });
+	await firstFocus(page);
+	const code = page.getByRole('textbox', { name: 'Door sign' });
+	await expect(code).toBeVisible();
+	const cancel = button(page, 'Cancel');
+	const edgeOf = async (part: typeof code) => (await part.boundingBox()) ?? { y: 0, height: 0 };
+	const [behind, bar] = await Promise.all([edgeOf(code), edgeOf(cancel)]);
+	expect(behind.y + behind.height).toBeGreaterThan(bar.y + bar.height);
+	const isFree = await cancel.evaluate((node) => {
+		const { left, top, height } = node.getBoundingClientRect();
+		return node.contains(document.elementFromPoint(left + 10, top + height / 2));
+	});
+	expect(isFree).toBe(true);
+});
+
 test('the button beside a stored slug opens it and puts the cursor into it', async ({
 	page,
 	start

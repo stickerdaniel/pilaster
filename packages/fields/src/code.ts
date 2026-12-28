@@ -2,7 +2,7 @@ import type { FieldType } from './type.ts';
 
 export const LINES = 'px-2.5 py-2 font-mono text-xs/5 tab-4';
 export const NUMBERS =
-	'sticky left-0 z-10 h-fit shrink-0 border-r bg-muted text-right text-muted-foreground select-none';
+	'sticky left-0 h-fit shrink-0 border-r bg-muted text-right text-muted-foreground select-none';
 
 export const numbersFor = (code: string) =>
 	code
