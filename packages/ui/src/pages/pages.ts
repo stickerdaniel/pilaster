@@ -10,7 +10,8 @@ import {
 } from '#repo/core/internal';
 import { bindFields, type DrawsAll, type FieldTypes } from '#repo/fields/internal';
 import { once } from '../on-demand.ts';
-import { panelQueries } from '../resource/panel-queries.ts';
+import { panelQueries, searchQueries } from '../resource/panel-queries.ts';
+import { searchableIn } from '../resource/own-search.ts';
 import { servicesOf } from '../resource/resource-queries.ts';
 import { SignedInApp, SignOut } from '../session/gate.ts';
 import { Caller } from '../session/sessions.ts';
@@ -130,6 +131,7 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 			),
 			choicesFrom(panel.resources),
 			panelQueries(panel.resources),
+			searchQueries(searchableIn(panel.resources, person(id), holds(person(id)))),
 			SignOut.layer,
 			KeepSidebar.layer,
 			KeepFolded.layer,

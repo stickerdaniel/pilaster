@@ -23,6 +23,7 @@ import {
 	type runsOf,
 	type RunStore
 } from './run.ts';
+import type { Searched, SearchQuery, searchOf } from './search.ts';
 import { guardsWith, type Standings } from './standing.ts';
 import type { RecordStore } from './store.ts';
 
@@ -32,6 +33,7 @@ export interface Registered {
 	readonly from: From;
 	readonly resourceName: string;
 	readonly right: RightPair;
+	readonly searched: Searched;
 	readonly many: readonly ManyAction[];
 	readonly starts: readonly unknown[];
 	readonly views: readonly Domain.View.Any[];
@@ -62,6 +64,7 @@ interface Own<Session extends Right, Person extends Actor> {
 	readonly runs: RunsFor<Session, Person>;
 	readonly desk: DeskFor<Session, Person>;
 	readonly pulse: ReturnType<typeof pulseOf<Session, Person>>;
+	readonly search: ReturnType<typeof searchOf<Session, Person>>;
 }
 
 type OwnLayer<Rs extends readonly Registered[], Person> = Layer.Layer<
@@ -70,7 +73,8 @@ type OwnLayer<Rs extends readonly Registered[], Person> = Layer.Layer<
 	| QueryKey<'PilasterRunAnswer'>
 	| PolicyKey<'PilasterTidyDesk'>
 	| CompactionKey<'PilasterKeepDesk'>
-	| QueryKey<'PilasterPulse'>,
+	| QueryKey<'PilasterPulse'>
+	| QueryKey<'PilasterSearch'>,
 	never,
 	| RecordStore
 	| WorkflowEngine
@@ -96,7 +100,8 @@ export interface All<
 	readonly queries: readonly [
 		...Joined<{ [I in keyof Rs]: Rs[I]['queries'] }>,
 		RunAnswers<Session>,
-		PulseQuery<Session>
+		PulseQuery<Session>,
+		SearchQuery<Session>
 	];
 	readonly policies: readonly [RunBegins<Session>, DeskTidy<Session>];
 	readonly sagas: readonly [typeof PilasterRunWork];
@@ -113,7 +118,7 @@ export interface All<
 export const allWith =
 	<Session extends Right, Person extends Actor>(
 		setup: Setup<Session, Person>,
-		{ runs, desk, pulse }: Own<Session, Person>
+		{ runs, desk, pulse, search }: Own<Session, Person>
 	) =>
 	<const Rs extends readonly Registered[]>(...resources: Rs) => {
 		const many = resources.flatMap(({ many }) => many);
@@ -126,11 +131,16 @@ export const allWith =
 		const layer = Layer.unwrap(
 			Effect.map(
 				Effect.promise(() => import('./server.ts')),
-				({ deskLive, pulseLive, runsLive }) =>
+				({ deskLive, pulseLive, runsLive, searchLive }) =>
 					Layer.mergeAll(
 						runsLive(setup as never, runs as never, many),
 						deskLive(desk as never),
-						pulseLive(setup as never, pulse as never, desk as never, rights)
+						pulseLive(setup as never, pulse as never, desk as never, rights),
+						searchLive(
+							setup as never,
+							search as never,
+							resources.map(({ searched }) => searched)
+						)
 					)
 			)
 		);
@@ -146,7 +156,12 @@ export const allWith =
 			],
 			views: resources.flatMap(({ views }) => views),
 			projections: resources.map(({ projection }) => projection),
-			queries: [...resources.flatMap(({ queries }) => queries), runs.PilasterRunAnswer, pulse],
+			queries: [
+				...resources.flatMap(({ queries }) => queries),
+				runs.PilasterRunAnswer,
+				pulse,
+				search
+			],
 			policies: [runs.PilasterRunBegins, desk.Tidy],
 			sagas: [PilasterRunWork],
 			rewrites: [runs.PilasterForgetRun, desk.Forget],

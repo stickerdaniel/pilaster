@@ -47,6 +47,7 @@ import {
 	type Measure,
 	type Order,
 	type Selection,
+	type Sought,
 	type Steps,
 	type Table,
 	type TableShape,
@@ -226,25 +227,27 @@ const openTable = Effect.fnUntraced(function* (
 	const textHolds = (name: string, term: string) =>
 		sql`strpos(${named(name)}, ${storable(term)}) > 0`;
 
+	const textBegins = (name: string, term: string) =>
+		sql`starts_with(${named(name)}, ${storable(term)})`;
+
+	const sought = ({ term, fields, refers }: Sought, matches = textHolds) =>
+		some([
+			...fields
+				.flatMap((field) => searchPartsOf(schema, field))
+				.map(({ name }) => matches(name, term)),
+			...Object.entries(refers).map(([field, ids]) => {
+				const at = named(`value.${field}`);
+				const among = sql`${ids.map(storable)}::text[]`;
+				return sql`COALESCE(${holdsList(field) ? sql`${at} ?| ${among}` : sql`${at}::text = ANY(${among})`}, FALSE)`;
+			})
+		]);
+
 	const chosen = ({ where, search, contains }: Selection<AnyRow>) =>
 		sql.and([
 			sql`${row} IS NOT NULL`,
 			...(isAmong(where.id) ? [sql`${id} = ANY(${where.id.in.map(ordered)}::text[])`] : []),
 			matching(where),
-			...(search
-				? [
-						some([
-							...search.fields
-								.flatMap((field) => searchPartsOf(schema, field))
-								.map(({ name }) => textHolds(name, search.term)),
-							...Object.entries(search.refers).map(([field, ids]) => {
-								const at = named(`value.${field}`);
-								const among = sql`${ids.map(storable)}::text[]`;
-								return sql`COALESCE(${holdsList(field) ? sql`${at} ?| ${among}` : sql`${at}::text = ANY(${among})`}, FALSE)`;
-							})
-						])
-					]
-				: []),
+			...(search ? [sought(search)] : []),
 			...termsIn({ contains }).map(({ field, terms }) => {
 				const names = searchPartsOf(schema, field).map(({ name }) => name);
 				return some(
@@ -313,6 +316,24 @@ const openTable = Effect.fnUntraced(function* (
 				SELECT count(*)::int AS count FROM ${table} WHERE ${chosen(selection)}`,
 			([found]) => found?.count ?? 0
 		);
+
+	const find = (selection: Selection<AnyRow>, by: string, take: number, beginning?: Sought) => {
+		const key = named(sortNameOf(schema, by));
+		const isFirst = beginning ? sought(beginning, textBegins) : sql`FALSE`;
+		return Effect.map(
+			sql<{ readonly row: string; readonly count: number }>`
+				SELECT kept.${row}::text AS "row", found."count" FROM (
+					SELECT ${id}, count(*) OVER ()::int AS "count", ${isFirst} AS "first", ${key} AS "key"
+					FROM ${table} WHERE ${chosen(selection)}
+					ORDER BY "first" DESC, "key" NULLS LAST, ${id} LIMIT ${take}
+				) AS found JOIN ${table} AS kept ON kept.${id} = found.${id}
+				ORDER BY found."first" DESC, found."key" NULLS LAST, found.${id}`,
+			(found) => ({
+				entries: found.map(({ row }) => decode(row)),
+				count: found[0]?.count ?? 0
+			})
+		);
+	};
 
 	const amountsOf = (field: string | undefined) => {
 		if (field === undefined) return sql`count(*)::int AS "count", 0 AS "held", 0 AS "sum"`;
@@ -454,6 +475,7 @@ const openTable = Effect.fnUntraced(function* (
 			return cursorAt(order, before);
 		}),
 		count,
+		find,
 		tally,
 		amounts,
 		amountsInRows,
@@ -513,6 +535,7 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 							page: (...asked) => use((table) => table.page(...asked)),
 							lastCursor: (...asked) => use((table) => table.lastCursor(...asked)),
 							count: (selection) => use((table) => table.count(selection)),
+							find: (...asked) => use((table) => table.find(...asked)),
 							tally: (...asked) => use((table) => table.tally(...asked)),
 							amounts: (...asked) => use((table) => table.amounts(...asked)),
 							amountsInRows: (...asked) => use((table) => table.amountsInRows(...asked)),

@@ -59,6 +59,8 @@ import {
 } from './sight.ts';
 import { stampsOf } from './stamps.ts';
 import {
+	beginsWith,
+	kindIn,
 	openTable,
 	termIn,
 	type Order,
@@ -213,9 +215,13 @@ export const readerOf = <N extends string>(
 			);
 		});
 
-		const namesFor = Effect.fn(function* (person: Person, records: readonly AnyRecord[]) {
+		const namesFor = Effect.fn(function* (
+			person: Person,
+			records: readonly AnyRecord[],
+			among: typeof references = references
+		) {
 			const names = new Map(
-				yield* Effect.forEach(references, (reference) =>
+				yield* Effect.forEach(among, (reference) =>
 					Effect.map(
 						namesIn(
 							person,
@@ -280,7 +286,12 @@ export const readerOf = <N extends string>(
 			};
 		};
 
-		const refersTo = Effect.fn(function* (person: Person, term: string, fields: readonly string[]) {
+		const refersTo = Effect.fn(function* (
+			person: Person,
+			term: string,
+			fields: readonly string[],
+			isMeant: (target: Listed, record: AnyRecord) => boolean = () => true
+		) {
 			const found = yield* Effect.forEach(
 				references.filter(({ field, target }) => fields.includes(field) && isNamed(target, person)),
 				({ field, target, table }) =>
@@ -289,11 +300,17 @@ export const readerOf = <N extends string>(
 							where: rowsFor(target.origin.sighted, person),
 							...byTitle(target.title, term)
 						}),
-						(records) => [field, records.map(({ id }) => id)] as const
+						(records) => {
+							const meant = records.filter((record) => isMeant(target, record));
+							return [field, meant.map(({ id }) => id)] as const;
+						}
 					)
 			);
 			return Object.fromEntries(found);
 		});
+
+		const ownFields = (fields: readonly string[]) =>
+			fields.filter((id) => !references.some(({ field }) => field === id));
 
 		const inSightAmong = Effect.fn(function* (
 			person: Person,
@@ -383,8 +400,7 @@ export const readerOf = <N extends string>(
 			if (term === '') return { where, contains };
 			const searched = resource.search.filter((id) => !mayHide(resource, person)(id));
 			const refers = yield* refersTo(person, term, searched);
-			const fields = searched.filter((id) => !references.some(({ field }) => field === id));
-			return { where, contains, search: { term, fields, refers } };
+			return { where, contains, search: { term, fields: ownFields(searched), refers } };
 		});
 
 		const rowsOf = Effect.fn(function* (asker: Person, records: readonly AnyRecord[]) {
@@ -474,6 +490,45 @@ export const readerOf = <N extends string>(
 				const isWithheld = withheldFrom(sighted, asker, record).includes(listed.title);
 				return { id: record.id, title: isWithheld ? null : titleIn(listed, record) };
 			});
+		});
+
+		const beginningWith = Effect.fn(function* (person: Person, term: string) {
+			const fields = [listed.title];
+			const refers = yield* refersTo(person, term, fields, ({ title, origin }, record) =>
+				beginsWith(origin.sighted.schema.fields, record, title, term)
+			);
+			return { term, fields: ownFields(fields), refers };
+		});
+
+		const titledIn = Effect.fn(function* (person: Person, records: readonly AnyRecord[]) {
+			const named = references.filter(({ field }) => field === listed.title);
+			const names = yield* namesFor(person, records, named);
+			return records.map((record) => {
+				const { id } = record;
+				if (withheldFrom(sighted, person, record).includes(listed.title))
+					return { id, title: null };
+				if (named.length === 0) return { id, title: titleIn(listed, record) || null };
+				const related = named.flatMap((reference) =>
+					names.entriesOf(record, reference).map(([, name]) => name)
+				);
+				return { id, title: related.join(', ') || null };
+			});
+		});
+
+		const find = Effect.fn(function* (
+			asker: Person,
+			{ search, take }: { readonly search: string; readonly take: number }
+		) {
+			const selection = yield* select(asker, { search, filters: {} });
+			const isVeiled = mayHide(resource, asker)(listed.title);
+			const isSorted = !isVeiled && kindIn(sighted.schema.fields, listed.title) !== undefined;
+			const { entries, count } = yield* own.find(
+				selection,
+				isSorted ? listed.title : 'id',
+				take,
+				isVeiled ? undefined : yield* beginningWith(asker, termIn(search))
+			);
+			return { count, hits: yield* titledIn(asker, entries) };
 		});
 
 		const count = Effect.fn(function* (asker: Person, filtered: Filtered) {
@@ -676,6 +731,7 @@ export const readerOf = <N extends string>(
 			after: withRight('list', after),
 			known: withRight('list', known),
 			titles: withRight('list', titles),
+			find: withRight('list', find),
 			count: withRight('total', count),
 			tally: withRight('tally', tally),
 			record: withRight('record', record),

@@ -85,6 +85,18 @@ export const Pulse = Schema.Struct({
 });
 export type Pulse = typeof Pulse.Type;
 
+export const SearchAnswer = Schema.Struct({
+	groups: Schema.Array(
+		Schema.Struct({
+			resource: Schema.String,
+			count: Schema.Int,
+			hits: Schema.Array(Schema.Struct({ id: Schema.String, title: Schema.NullOr(Schema.String) }))
+		})
+	),
+	unanswered: Schema.Array(Schema.String)
+});
+export type SearchAnswer = typeof SearchAnswer.Type;
+
 export const Chosen = Schema.Union([
 	Schema.Struct({ ids: Schema.Array(Schema.String) }),
 	Schema.Struct({
@@ -106,8 +118,17 @@ export interface RunSource {
 	readonly cancel: (id: string) => Effect.Effect<void, Failure>;
 }
 
+export interface SearchSource {
+	readonly resources: readonly string[];
+	readonly find: (asked: {
+		readonly term: string;
+		readonly only: string | null;
+	}) => Effect.Effect<SearchAnswer, Failure>;
+}
+
 export interface PanelSources {
 	readonly runs?: RunSource;
+	readonly search?: SearchSource;
 	readonly arrange?: (
 		person: string,
 		changes: readonly DeskChange[]

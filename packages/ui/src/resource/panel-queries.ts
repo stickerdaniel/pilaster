@@ -14,11 +14,13 @@ import {
 	Pulse,
 	refusedInputs,
 	RunAnswer,
+	SearchAnswer,
 	type AnyAction,
 	type AnyResource
 } from '#repo/core/internal';
 import { untilAnswered } from '../action/run.ts';
 import { Caller } from '../session/sessions.ts';
+import { findIn } from './own-search.ts';
 import { Attempt, changedBy, newAttempt } from './resource-queries.ts';
 
 const [SOON, LATER] = ['2 seconds', '30 seconds'] as const;
@@ -50,6 +52,19 @@ export class ReadAnswer extends Query.Service<ReadAnswer>()('ui/ReadAnswer', {
 	staleTime: 0,
 	refetchInterval: (result) =>
 		AsyncResult.isSuccess(result) && result.value.stands._tag === 'Ended' ? undefined : SOON
+}) {}
+
+export class ReadSearch extends Query.Service<ReadSearch>()('ui/ReadSearch', {
+	args: { term: Schema.String, only: Schema.NullOr(Schema.String) },
+	success: Schema.Struct({ term: Schema.String, ...SearchAnswer.fields }),
+	error: PanelUnread,
+	staleTime: 0,
+	refetchInterval: (result, { only }) =>
+		AsyncResult.isFailure(result) && only === null ? SOON : undefined
+}) {}
+
+export class SearchAgain extends Command.Service<SearchAgain>()('ui/SearchAgain', {
+	args: { term: Schema.String, only: Schema.String }
 }) {}
 
 export const StartAnswer = UiSchema.TaggedEnum({
@@ -175,6 +190,47 @@ export const panelQueries = (resources: readonly AnyResource[]) =>
 								onFailure: () => ({ answered: false })
 							})
 						: Effect.succeed({ answered: false })
+				)
+			);
+		})
+	);
+
+export const searchQueries = (searchable: readonly AnyResource[]) =>
+	Layer.unwrap(
+		Effect.gen(function* () {
+			const search = Option.getOrUndefined(yield* Effect.serviceOption(PanelSource))?.search;
+			const { whileSignedIn } = yield* Caller;
+			const cache = yield* Query.Cache;
+			const own = yield* Effect.forEach(
+				searchable.filter(({ resourceName }) => !search?.resources.includes(resourceName)),
+				(resource) => Effect.map(findIn(resource), (find) => ({ resource, find }))
+			);
+			return Layer.mergeAll(
+				ReadSearch.toLayer(
+					Effect.fnUntraced(function* (asked) {
+						const { term, only } = asked;
+						const among = own.filter(
+							({ resource }) => only === null || only === resource.resourceName
+						);
+						const isServed = search !== undefined && (only === null || among.length === 0);
+						const answers = yield* Effect.all(
+							[
+								...(isServed
+									? [Effect.mapError(whileSignedIn(search.find(asked)), () => new PanelUnread())]
+									: []),
+								...among.map(({ find }) => find(asked))
+							],
+							{ concurrency: 'unbounded' }
+						);
+						return {
+							term,
+							groups: answers.flatMap(({ groups }) => groups),
+							unanswered: answers.flatMap(({ unanswered }) => unanswered)
+						};
+					})
+				),
+				SearchAgain.toLayer((asked) =>
+					Effect.provideService(ReadSearch.invalidate(asked), Query.Cache, cache)
 				)
 			);
 		})

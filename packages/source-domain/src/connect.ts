@@ -220,11 +220,12 @@ const servedIn = ({ serves }: Domain.Api.Any, name: string) =>
 	);
 
 type Pulsing = NonNullable<PanelSources['pulse']>;
+type Searching = NonNullable<PanelSources['search']>;
 
 const panelSourceOf =
-	(api: Domain.Api.Any) =>
+	(api: Domain.Api.Any, resources: readonly AnyResource[]) =>
 	({ ask, send }: Connection): typeof PanelSource.Service => {
-		const [answer, pulse] = ['PilasterRunAnswer', 'PilasterPulse'].map(
+		const [answer, pulse, search] = ['PilasterRunAnswer', 'PilasterPulse', 'PilasterSearch'].map(
 			(name) => servedIn(api, name) as Domain.Query.Any | undefined
 		);
 		const [cancel, arrange] = ['PilasterCancelRun', 'PilasterArrange'].map(
@@ -247,6 +248,12 @@ const panelSourceOf =
 			...(arrange && {
 				arrange: (id, changes) => send(arrange, { id, changes }, crypto.randomUUID())
 			}),
+			...(search && {
+				search: {
+					resources: resources.map(({ resourceName }) => resourceName),
+					find: (asked) => ask(search, asked) as ReturnType<Searching['find']>
+				}
+			}),
 			...(pulse && { pulse: (held) => ask(pulse, held) as ReturnType<Pulsing> })
 		};
 	};
@@ -261,7 +268,8 @@ const MEMBERS = [
 	['compactions', 'compactionName', 'PilasterKeepDesk'],
 	['policies', 'policyName', 'PilasterTidyDesk'],
 	['rewrites', 'rewriteName', 'PilasterForgetDesk'],
-	['queries', 'queryName', 'PilasterPulse']
+	['queries', 'queryName', 'PilasterPulse'],
+	['queries', 'queryName', 'PilasterSearch']
 ] as const;
 
 const checkOwnParts = ({ apiName, model }: Domain.Api.Any) => {
@@ -332,7 +340,7 @@ export const connect = <A extends Domain.Api.Any>(api: A) => {
 				)
 				.reduce<Layer.Layer<never, never, never>>(
 					(all, one) => Layer.merge(all, one) as never,
-					Layer.effect(PanelSource, Effect.map(Connected, panelSourceOf(api))) as never
+					Layer.effect(PanelSource, Effect.map(Connected, panelSourceOf(api, resources))) as never
 				)
 				.pipe(Layer.provide(layer)) as Layer.Layer<
 				SourceOf<Rs[number]['resourceName']> | PanelSource,

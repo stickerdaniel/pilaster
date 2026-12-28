@@ -44,6 +44,7 @@ import { filteredBy, queriesOf, viewsOf } from './reads.ts';
 import { checkWhole } from './named.ts';
 import { RecordUnfit, unfitMistake } from './refusals.ts';
 import type { Runs, StartsOf } from './run.ts';
+import type { Searched } from './search.ts';
 import type { MappingOf } from './source.ts';
 
 export type NameIn<O extends From> = O extends { readonly aggregateName: infer N extends string }
@@ -108,6 +109,7 @@ export interface Options<
 	readonly widths?: { readonly [Field in FieldOf<O['schema']>]?: number };
 	readonly group?: string;
 	readonly inMenu?: boolean;
+	readonly inSearch?: boolean;
 	readonly links?: ReadonlyArray<Link<O['schema']>>;
 	readonly lists?: Ls & EachRefers<Ls, O['schema'], Name>;
 	readonly create?: C;
@@ -341,6 +343,7 @@ export const resourceWith =
 				readonly [...(U extends AnyAction ? readonly [U] : readonly []), ...ActionsIn<O, A, M>]
 			>,
 			mapping,
+			searched: { listed, log: views.Log as never } satisfies Searched as Searched,
 			views: [views.Log, views.Changes] as const,
 			projection: views.Rows,
 			queries: [

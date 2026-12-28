@@ -25,13 +25,15 @@ export interface TableShape<S extends RecordSchema = RecordSchema> {
 	readonly sorts: readonly string[];
 }
 
+export interface Sought {
+	readonly term: string;
+	readonly fields: readonly string[];
+	readonly refers: { readonly [field in string]: readonly string[] };
+}
+
 export interface Selection<Row> {
 	readonly where: Domain.Filter<Row>;
-	readonly search?: {
-		readonly term: string;
-		readonly fields: readonly string[];
-		readonly refers: { readonly [field in string]: readonly string[] };
-	};
+	readonly search?: Sought;
 	readonly contains?: { readonly [field in string]?: ReadonlyArray<Contains | null> };
 }
 
@@ -97,6 +99,12 @@ export interface Table<Row> {
 		take: number
 	) => Effect.Effect<string | null>;
 	readonly count: (selection: Selection<Row>) => Effect.Effect<number>;
+	readonly find: (
+		selection: Selection<Row>,
+		by: string,
+		take: number,
+		beginning?: Sought
+	) => Effect.Effect<{ readonly entries: readonly Row[]; readonly count: number }>;
 	readonly tally: (
 		selection: Selection<Row>,
 		by: keyof Row & string,
@@ -162,14 +170,19 @@ const wordsIn = (row: AnyRow, field: string) => {
 	return Array.isArray(held) ? held.map(String) : [];
 };
 
+export const beginsWith = (fields: Fields, row: AnyRow, field: string, term: string) =>
+	Object.values(searchedIn(fields, row, field)).some((text) => text.startsWith(term));
+
+const holdsTerm = (fields: Fields, row: AnyRow, field: string, term: string) =>
+	Object.values(searchedIn(fields, row, field)).some((text) => text.includes(term));
+
 const isFound = (
 	schema: Fields,
 	row: AnyRow,
-	{ term, fields, refers }: NonNullable<Selection<AnyRow>['search']>
+	{ term, fields, refers }: Sought,
+	matches = holdsTerm
 ) =>
-	fields.some((field) =>
-		Object.values(searchedIn(schema, row, field)).some((text) => text.includes(term))
-	) ||
+	fields.some((field) => matches(schema, row, field, term)) ||
 	Object.entries(refers).some(([field, ids]) =>
 		[cellOf(row, field)].flat().some((held) => ids.includes(String(held)))
 	);
@@ -268,6 +281,19 @@ const memoryTable = <Row extends AnyRow>({ fields }: RecordSchema): Table<Row> =
 		lastCursor: (selection, order, take) =>
 			Effect.sync(() => pages(selection, order).lastCursor(take)),
 		count: (selection) => Effect.sync(() => rowsIn(selection).length),
+		find: (selection, by, take, beginning) =>
+			Effect.sync(() => {
+				const rows = rowsIn(selection);
+				const inOrder = (among: readonly Row[]) =>
+					pagesIn(among, (row) => sortedIn(fields, row, by), false, sortKindOf(fields, by)).all;
+				const isFirst = (row: Row) =>
+					beginning !== undefined && isFound(fields, row, beginning, beginsWith);
+				const sorted = [
+					...inOrder(rows.filter(isFirst)),
+					...inOrder(rows.filter((row) => !isFirst(row)))
+				];
+				return { entries: sorted.slice(0, take), count: rows.length };
+			}),
 		tally: (selection, by, most, measure) =>
 			Effect.sync(() => {
 				const rows = rowsIn(selection);

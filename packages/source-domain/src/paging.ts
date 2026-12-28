@@ -63,6 +63,7 @@ export const pagesIn = <Row extends { readonly id: string }>(
 		return at ? print(at) : null;
 	};
 	return {
+		all: sorted.map(({ row }) => row),
 		page: Effect.fn(function* (after: string | null, take: number) {
 			const position = after === null ? undefined : parse(after, kind);
 			if (after !== null && !position) return yield* new CursorRefused();

@@ -1250,7 +1250,8 @@ const PARTS = [
 	['compactions', 'PilasterKeepDesk'],
 	['policies', 'PilasterTidyDesk'],
 	['rewrites', 'PilasterForgetDesk'],
-	['queries', 'PilasterPulse']
+	['queries', 'PilasterPulse'],
+	['queries', 'PilasterSearch']
 ] as const;
 const lacking = (part: string, name: string) =>
 	`lacks ${name}. Add what Records.all returned to the model: ${part}: [...resources.${part}]`;

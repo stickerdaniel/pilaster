@@ -1,0 +1,293 @@
+import * as Deferred from 'effect/Deferred';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Fiber from 'effect/Fiber';
+import * as Scope from 'effect/Scope';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { RecordStore } from './store.ts';
+import { openFair } from './testing/fair.ts';
+import { openMarket } from './testing/market.ts';
+import { startPostgres } from './testing/postgres.ts';
+
+const scope = Scope.makeUnsafe();
+let postgres: Effect.Success<typeof startPostgres>;
+beforeAll(async () => {
+	postgres = await Effect.runPromise(Effect.provideService(startPostgres, Scope.Scope, scope));
+}, 120_000);
+afterAll(() => Effect.runPromise(Scope.close(scope, Exit.void)));
+
+const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
+	Effect.runPromise(Effect.scoped(scenario));
+
+type Fair = Effect.Success<ReturnType<typeof openFair>>;
+type Client = Fair['ada'];
+type Receipt = { readonly commits: ReadonlyArray<{ stream: string; version: number }> };
+
+const ask = (client: Client, term: string, only: string | null = null) =>
+	client.PilasterSearch({ term, only });
+const bodyOf = (client: Client, term: string, only: string | null = null) =>
+	Effect.map(ask(client, term, only), (answer) => JSON.stringify(answer));
+const NOTHING = JSON.stringify({ groups: [], unanswered: [] });
+
+const everything = { search: '', filters: {} } as const;
+const settled = (client: Client, receipts: readonly Receipt[]) => {
+	const options = { atLeast: receipts.flatMap(({ commits }) => commits) };
+	return Effect.all([
+		client.MakerCount(everything, options),
+		client.DealCount(everything, options),
+		client.LetterCount(everything, options),
+		client.PosterCount(everything, options),
+		client.VaultCount(everything, options),
+		client.DrawerCount(everything, options),
+		client.DraftCount(everything, options)
+	]);
+};
+
+const maker = (id: string, name: string, more: { phone?: string; secret?: boolean } = {}) => ({
+	id,
+	name,
+	phone: '',
+	secret: false,
+	...more
+});
+
+const hits = (...titles: ReadonlyArray<readonly [string, string | null]>) =>
+	titles.map(([id, title]) => ({ id, title }));
+
+describe.each([
+	['memory', Effect.succeed(RecordStore.layerMemory)],
+	['Postgres', Effect.suspend(() => Effect.map(postgres.emptyDatabase, ({ store }) => store))]
+] as const)('one search in %s', (_, store) => {
+	const open = Effect.flatMap(store, openFair);
+
+	test('finds records of each resource, counts them all, and puts a title that begins with the term first', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada } = yield* open;
+				yield* settled(ada, [
+					yield* ada.CreateMaker(maker('m1', 'Ash and Oak')),
+					yield* ada.CreateMaker(maker('m2', 'Big Oak')),
+					yield* ada.CreateMaker(maker('m3', 'oakwood')),
+					yield* ada.CreateMaker(maker('m4', 'Cold Oak')),
+					yield* ada.CreateMaker(maker('m5', 'Oak & Sons')),
+					yield* ada.CreateMaker(maker('m6', 'Birch')),
+					yield* ada.CreatePoster({ id: 'p1', title: { en: 'Spring', de: 'Eiche und Oak' } }),
+					yield* ada.CreatePoster({ id: 'p2', title: { en: 'Summer', de: 'Oakfest' } }),
+					yield* ada.CreateVault({ id: 'v1', name: 'Under the oak' })
+				]);
+				expect(yield* ask(ada, '  OAK ')).toEqual({
+					groups: [
+						{
+							resource: 'Makers',
+							count: 5,
+							hits: hits(['m5', 'Oak & Sons'], ['m3', 'oakwood'], ['m1', 'Ash and Oak'])
+						},
+						{ resource: 'Posters', count: 2, hits: hits(['p2', 'Summer'], ['p1', 'Spring']) },
+						{ resource: 'Vaults', count: 1, hits: hits(['v1', 'Under the oak']) }
+					],
+					unanswered: []
+				});
+				expect(yield* bodyOf(ada, 'willow')).toBe(NOTHING);
+			})
+		));
+
+	test('a related record names a hit, and one out of sight neither finds nor names it', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, gil } = yield* open;
+				yield* settled(ada, [
+					yield* ada.CreateMaker(maker('m1', 'North Elm')),
+					yield* ada.CreateMaker(maker('m2', 'Elm Works')),
+					yield* ada.CreateMaker(maker('m3', 'Elm Heist', { secret: true })),
+					yield* ada.CreateDeal({ id: 'd1', makerId: 'm1', note: 'spring' }),
+					yield* ada.CreateDeal({ id: 'd2', makerId: 'm2', note: '' }),
+					yield* ada.CreateDeal({ id: 'd3', makerId: 'm3', note: 'spring' })
+				]);
+				const found = (yield* ask(ada, 'elm', 'Deals')).groups;
+				expect(found).toMatchObject([{ count: 3 }]);
+				expect(found[0]?.hits.at(-1)).toEqual({ id: 'd1', title: 'North Elm' });
+				expect((yield* ask(gil, 'elm', 'Deals')).groups).toEqual([
+					{ resource: 'Deals', count: 2, hits: hits(['d2', 'Elm Works'], ['d1', 'North Elm']) }
+				]);
+				expect((yield* ask(gil, 'spring')).groups).toEqual([
+					{ resource: 'Deals', count: 2, hits: hits(['d1', 'North Elm'], ['d3', null]) }
+				]);
+				expect(yield* bodyOf(gil, 'heist')).toBe(NOTHING);
+			})
+		));
+
+	test('the answer is the same for what a person may not know and for what does not exist', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, gil, kim, pia } = yield* open;
+				const archived = [
+					yield* ada.CreateMaker(maker('old', 'Quarry Past')),
+					yield* ada.ArchiveMaker({ id: 'old' })
+				];
+				yield* settled(ada, [
+					...archived,
+					yield* ada.CreateMaker(maker('open', 'Quarry One', { phone: '555-0101' })),
+					yield* ada.CreateMaker(maker('veiled', 'Quarry Two', { secret: true })),
+					yield* ada.CreateVault({ id: 'v1', name: 'Vault of gold' }),
+					yield* ada.CreateDrawer({ id: 'w1', name: 'Drawer of maps' }),
+					yield* ada.CreateDraft({ id: 'r1', name: 'Rough plan' })
+				]);
+				expect((yield* ask(ada, 'quarry')).groups).toMatchObject([{ count: 2 }]);
+				expect(yield* bodyOf(gil, 'quarry')).toBe(
+					JSON.stringify({
+						groups: [{ resource: 'Makers', count: 1, hits: hits(['open', 'Quarry One']) }],
+						unanswered: []
+					})
+				);
+				expect((yield* ask(ada, '555-01')).groups).toMatchObject([{ count: 1 }]);
+				expect(yield* bodyOf(gil, '555-01')).toBe(NOTHING);
+				expect(yield* bodyOf(ada, 'past')).toBe(NOTHING);
+				expect(yield* bodyOf(gil, 'quarry two')).toBe(NOTHING);
+				expect((yield* ask(gil, 'vault')).groups).toMatchObject([{ resource: 'Vaults' }]);
+				expect((yield* ask(gil, 'drawer')).groups).toMatchObject([{ resource: 'Drawers' }]);
+				for (const only of [null, 'Vaults', 'Drawers', 'Drafts', 'Nowhere'])
+					for (const term of ['vault', 'drawer', 'rough'])
+						expect(yield* bodyOf(pia, term, only)).toBe(NOTHING);
+				expect(yield* bodyOf(kim, 'quarry')).toBe(NOTHING);
+				expect(yield* bodyOf(ada, 'rough')).toBe(NOTHING);
+			})
+		));
+
+	test('a title that may be hidden is not searched and does not sort, and a hidden one is not told', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, gil } = yield* open;
+				const letter = (id: string, subject: string, sealed: boolean) => ({
+					id,
+					subject,
+					place: 'Harbour',
+					sealed
+				});
+				yield* settled(ada, [
+					yield* ada.CreateLetter(letter('l1', 'Zinc', false)),
+					yield* ada.CreateLetter(letter('l2', 'Harbour sale', true)),
+					yield* ada.CreateLetter(letter('l3', 'Amber', false))
+				]);
+				expect((yield* ask(ada, 'harbour')).groups[0]?.hits).toEqual(
+					hits(['l2', 'Harbour sale'], ['l3', 'Amber'], ['l1', 'Zinc'])
+				);
+				expect(yield* ask(gil, 'harbour')).toEqual({
+					groups: [
+						{
+							resource: 'Letters',
+							count: 3,
+							hits: hits(['l1', 'Zinc'], ['l2', null], ['l3', 'Amber'])
+						}
+					],
+					unanswered: []
+				});
+				expect(yield* bodyOf(gil, 'harbour sale')).toBe(NOTHING);
+				expect(yield* bodyOf(gil, 'zinc')).toBe(NOTHING);
+			})
+		));
+});
+
+test('a resource that is too slow or fails is named, holds none of the others, and is asked alone', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, pia, finding } = yield* openFair();
+			yield* settled(ada, [
+				yield* ada.CreateMaker(maker('m1', 'Lime')),
+				yield* ada.CreateVault({ id: 'v1', name: 'Lime' }),
+				yield* ada.CreateDrawer({ id: 'w1', name: 'Lime' })
+			]);
+			let isBroken = true;
+			finding.current = (name, find) => {
+				if (!isBroken) return find;
+				if (name === 'Vaults') return Effect.never;
+				return name === 'Drawers' ? Effect.die('The table is gone') : find;
+			};
+			const found = { resource: 'Makers', count: 1, hits: hits(['m1', 'Lime']) };
+			const started = performance.now();
+			expect(yield* ask(ada, 'lime')).toEqual({
+				groups: [found],
+				unanswered: ['Vaults', 'Drawers']
+			});
+			expect(performance.now() - started).toBeLessThan(2500);
+			expect(yield* ask(pia, 'lime')).toEqual({ groups: [found], unanswered: [] });
+			expect(yield* ask(pia, 'lime', 'Drawers')).toEqual({ groups: [], unanswered: [] });
+			expect(yield* ask(ada, 'lime', 'Drawers')).toEqual({ groups: [], unanswered: ['Drawers'] });
+			isBroken = false;
+			expect((yield* ask(ada, 'lime', 'Drawers')).groups).toMatchObject([
+				{ resource: 'Drawers', count: 1 }
+			]);
+		})
+	));
+
+test('a term of one letter asks no table', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, finding } = yield* openFair();
+			const asked: string[] = [];
+			finding.current = (name, find) => {
+				asked.push(name);
+				return find;
+			};
+			expect(yield* bodyOf(ada, ' o ')).toBe(NOTHING);
+			expect(asked).toEqual([]);
+			yield* ask(ada, 'oa');
+			expect(asked.length).toBeGreaterThan(0);
+		})
+	));
+
+test('all searches of a server together read at most five tables at a time, and two more for one asked alone', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, gil, finding } = yield* openFair();
+			let [reading, most] = [0, 0];
+			finding.current = (_, find) =>
+				Effect.acquireUseRelease(
+					Effect.sync(() => {
+						reading += 1;
+						most = Math.max(most, reading);
+					}),
+					() => Effect.andThen(Effect.sleep('20 millis'), find),
+					() => Effect.sync(() => (reading -= 1))
+				);
+			const many = <A, E>(search: Effect.Effect<A, E>) =>
+				Effect.all(
+					Array.from({ length: 6 }, () => search),
+					{ concurrency: 'unbounded' }
+				);
+			yield* Effect.all([many(ask(ada, 'oak')), many(ask(gil, 'oak'))], {
+				concurrency: 'unbounded'
+			});
+			expect(most).toBe(5);
+			yield* Effect.all([many(ask(ada, 'oak')), many(ask(ada, 'oak', 'Makers'))], {
+				concurrency: 'unbounded'
+			});
+			expect(most).toBe(7);
+		})
+	));
+
+test('a search that nobody waits for any more reads no further', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, finding } = yield* openFair();
+			const [begun, stopped] = [yield* Deferred.make<void>(), yield* Deferred.make<void>()];
+			finding.current = () =>
+				Effect.andThen(Deferred.succeed(begun, undefined), Effect.never).pipe(
+					Effect.onInterrupt(() => Deferred.succeed(stopped, undefined))
+				);
+			const asking = yield* Effect.forkChild(ask(ada, 'oak'));
+			yield* Deferred.await(begun);
+			yield* Fiber.interrupt(asking);
+			yield* Effect.timeout(Deferred.await(stopped), '500 millis');
+		})
+	));
+
+test('a person without a session gets no answer', () =>
+	run(
+		Effect.gen(function* () {
+			const { as } = yield* openMarket();
+			const refused = yield* Effect.flip(
+				(yield* as('zoe')).PilasterSearch({ term: 'lamp', only: null })
+			);
+			expect(refused).toMatchObject({ _tag: 'NotAllowed' });
+		})
+	));

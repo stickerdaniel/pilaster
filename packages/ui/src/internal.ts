@@ -9,5 +9,7 @@ export { NearName } from './pages/preview.ts';
 export { RecordProps } from './pages/record-page.ts';
 export { SessionGate, SignedInApp, sessionNow } from './session/gate.ts';
 export { entryOf, kitOf } from './pages/kit.ts';
-export { panelQueries, ReadPulse } from './resource/panel-queries.ts';
+export { searchingOf, type Searching } from './pages/searching.ts';
+export { searchableIn } from './resource/own-search.ts';
+export { panelQueries, ReadPulse, SearchAgain, searchQueries } from './resource/panel-queries.ts';
 export { readAt } from './action/changes.ts';
