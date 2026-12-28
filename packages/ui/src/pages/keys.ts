@@ -21,7 +21,7 @@ const groupsFor = (mod: string) =>
 		[
 			'In the search',
 			[
-				['Go to the next or the last result', ['↑', '↓']],
+				['Go to the next or the previous result', ['↑', '↓']],
 				['Open the result', ['↵']],
 				['Open the result in a new tab', [mod, '↵']],
 				['Close the search', ['Esc']]

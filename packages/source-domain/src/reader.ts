@@ -8,8 +8,6 @@ import {
 	actionsOf,
 	availableOn,
 	fieldsOfWhere,
-	filterableIn,
-	hiddenIn,
 	hitOf,
 	inOrder,
 	inputOutlinesOf,

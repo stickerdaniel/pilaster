@@ -106,8 +106,8 @@ const openWith = Effect.fnUntraced(function* (
 	return { session, asked };
 });
 
-const openDemo = Effect.fnUntraced(function* (role: string, url = '/house-rules') {
-	const demo = yield* startDemo(few);
+const openDemo = Effect.fnUntraced(function* (role: string, url = '/house-rules', held = few) {
+	const demo = yield* startDemo(held);
 	const session = yield* visit(demo.url, { url, person: personIn(role), measured: true });
 	yield* openSearch(session);
 	const heard = () => demo.traffic.map(({ answered }) => answered).join('\n');
@@ -248,7 +248,7 @@ describe('a server that has trouble', () => {
 				yield* search(session, 'atrium');
 				expect(options(session)).toEqual(['atrium', 'Repairs did not answer. Try again']);
 				isBack = true;
-				yield* session.click(Locator.and(option, Locator.text('did not answer', { exact: false })));
+				yield* session.click(Locator.text('Try again'));
 				yield* session.answered;
 				expect(options(session)).toEqual(['atrium', 'atrium door']);
 				expect(asked).toEqual([
@@ -333,15 +333,19 @@ describe('what a person finds', () => {
 				yield* search(session, 'zeppelin mast');
 				const [row = ''] = inGroup(session, 'Repairs');
 				expect(row).toContain(roomNamed(first.roomId));
-				expect(row).toMatch(/(Open|Planned|Done|In progress|Reported)$/);
+				const open = set.rooms.find(({ status }) => status === 'open')?.name ?? '';
+				yield* search(session, open);
+				expect(inGroup(session, 'Rooms')[0]).toMatch(new RegExp(`^${open} .*Open$`));
 			})
 		));
 
 	test('the link to all matches opens the list with as many rows', () =>
 		run(
 			Effect.gen(function* () {
-				const { session } = yield* openDemo('office');
-				yield* search(session, 'BK-');
+				const { roomId } = set.bookings[0] ?? {};
+				const bookings = set.bookings.filter((each) => each.roomId === roomId).slice(0, 40);
+				const { session } = yield* openDemo('office', '/house-rules', { ...few, bookings });
+				yield* search(session, roomNamed(roomId));
 				const [all] = session.root.all(Locator.text('Show all 40 bookings')).map(text);
 				expect(all).toBe('Show all 40 bookings');
 				yield* session.click(HtmlLocator.role('link', { name: 'Show all 40 bookings' }));
@@ -397,7 +401,8 @@ describe('pages and actions', () => {
 				const { session } = yield* openDemo('office', '/rooms');
 				expect(inGroup(session, 'On this list')).toEqual([
 					'New room Opens the form',
-					'Calendar link Opens the form'
+					'Calendar link Opens the form',
+					'Website (opens in a new tab)'
 				]);
 				yield* session.type(field, 'new repair');
 				expect(hrefs(session, option)).toEqual(['/repairs/new']);
@@ -405,6 +410,22 @@ describe('pages and actions', () => {
 				yield* other.session.type(field, 'calendar link');
 				expect(options(other.session)).toEqual(['Calendar link Opens the list of rooms first']);
 				expect(hrefs(other.session, option)).toEqual(['/rooms']);
+			})
+		));
+
+	test('a lens is found by its title and names the list it belongs to', () =>
+		run(
+			Effect.gen(function* () {
+				const { session } = yield* openDemo('office', '/repairs');
+				yield* session.type(field, 'archived by me');
+				expect(options(session)).toEqual(['Archived by me Lens of Repairs']);
+				const [href = ''] = hrefs(session, option);
+				yield* session.click(Locator.inside(option, Locator.tag('a')));
+				yield* session.answered;
+				yield* session.expect(HtmlLocator.role('heading', { name: 'Archived by me' })).toExist();
+				const onLens = yield* openDemo('office', href);
+				yield* onLens.session.type(field, 'new repair');
+				expect(hrefs(onLens.session, option)).toEqual(['/repairs/new']);
 			})
 		));
 

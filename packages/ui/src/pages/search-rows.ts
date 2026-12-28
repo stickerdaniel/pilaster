@@ -33,6 +33,7 @@ export interface Row {
 	readonly title: string;
 	readonly lang?: string | undefined;
 	readonly meta?: string;
+	readonly verb?: string;
 	readonly found?: string;
 	readonly badge?: { readonly kit: Kit; readonly value: unknown };
 	readonly icon: IconData;
@@ -66,6 +67,9 @@ const link = (href: string, opens: Target['opens'] = 'here'): Goal => ({
 	href,
 	opens
 });
+
+const FORM = { meta: 'Opens the form', verb: 'Open the form' };
+const AT_ONCE = { meta: 'Runs at once', verb: 'Run' };
 
 const listed = (names: readonly string[]) =>
 	names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
@@ -104,7 +108,7 @@ export const searchRowsOf = (
 							{
 								id: 'new',
 								title: `New ${kit.noun.one}`,
-								meta: 'Opens the form',
+								...FORM,
 								icon: PlusIcon,
 								goal: link(newHref(resource))
 							}
@@ -116,9 +120,7 @@ export const searchRowsOf = (
 								{
 									id: `act ${action.actionName}`,
 									title: action.title,
-									meta: kit.runsAtOnce(action, { row: null, many: null }, person)
-										? 'Runs at once'
-										: 'Opens the form',
+									...(kit.runsAtOnce(action, { row: null, many: null }, person) ? AT_ONCE : FORM),
 									icon: iconOf(action, ZapIcon),
 									goal: { _tag: 'Act', action: action.actionName }
 								}
@@ -147,15 +149,13 @@ export const searchRowsOf = (
 					({ action, reason }): readonly Row[] => {
 						if (reason !== undefined) return [];
 						const isEdit = action === kit.update;
-						const opens = 'Opens the form here';
 						return [
 							{
 								id: `act ${action.actionName}`,
 								title: surfaceTitle(action, kit, name),
-								meta:
-									!isEdit && kit.runsAtOnce(action, { row, many: null }, person)
-										? 'Runs at once'
-										: opens,
+								...(!isEdit && kit.runsAtOnce(action, { row, many: null }, person)
+									? AT_ONCE
+									: { ...FORM, meta: 'Opens the form here' }),
 								icon: iconOf(action, isEdit ? PencilIcon : ZapIcon),
 								goal: isEdit
 									? link(
@@ -220,7 +220,7 @@ export const searchRowsOf = (
 							{
 								id: `new ${resource}`,
 								title: `New ${kit.noun.one}`,
-								meta: 'Opens the form',
+								...FORM,
 								icon: PlusIcon,
 								goal: link(newHref(resource))
 							}
@@ -357,7 +357,7 @@ export const searchRowsOf = (
 			hint: isNothing
 				? {
 						title: `No match for "${typed}"`,
-						text: 'Check the spelling, or try a code or an email address.'
+						text: 'Check the spelling, or type fewer letters.'
 					}
 				: isShort
 					? { title: 'Type one more letter', text: 'Two letters search the records.' }

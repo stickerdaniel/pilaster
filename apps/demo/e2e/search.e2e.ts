@@ -14,7 +14,7 @@ const opener = (page: Page) => page.getByRole('button', { name: 'Search everythi
 const marked = (page: Page) => page.locator('[role=option][data-highlighted]');
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
 const openSearch = async (page: Page) => {
-	await page.keyboard.press('ControlOrMeta+K');
+	await page.keyboard.press('ControlOrMeta+k');
 	await expect(field(page)).toBeFocused();
 };
 
@@ -56,7 +56,8 @@ test('Ctrl and Enter open the marked row in a new tab, and the search stays', as
 
 for (const [way, opens] of [
 	['the button', (page: Page) => opener(page).click()],
-	['the key', (page: Page) => page.keyboard.press('ControlOrMeta+K')]
+	['the key', (page: Page) => page.keyboard.press('ControlOrMeta+k')],
+	['the key with Caps Lock', (page: Page) => page.keyboard.press('ControlOrMeta+K')]
 ] as const)
 	test(`Escape closes the search that ${way} opened, and the focus goes back`, async ({
 		page,
@@ -65,7 +66,7 @@ for (const [way, opens] of [
 		await open(page, await start(few), { path: '/rooms' });
 		const before =
 			way === 'the button' ? opener(page) : page.getByRole('link', { name: room.name }).first();
-		if (way === 'the key') await before.focus();
+		if (way !== 'the button') await before.focus();
 		await opens(page);
 		await expect(field(page)).toBeFocused();
 		await page.keyboard.type('zz');
@@ -133,7 +134,7 @@ test('the key works while the search is on its way, and no letter goes into the 
 	await open(page, await start(few), { path: `/rooms/${room.id}/edit` });
 	const name = page.getByRole('textbox', { name: 'Name', exact: true });
 	await name.focus();
-	await page.keyboard.press('ControlOrMeta+K');
+	await page.keyboard.press('ControlOrMeta+k');
 	await expect(page.getByText('Opening the search...')).toBeVisible();
 	await page.keyboard.type('locatix');
 	await page.keyboard.press('Backspace');

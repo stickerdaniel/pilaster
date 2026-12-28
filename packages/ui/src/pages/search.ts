@@ -155,11 +155,13 @@ const groupView = (h: H, parts: Parts, { id, title, context = '', rows }: Group)
 		.group({ element: h.div, group: id })
 		.key(id)
 		.children(
-			parts
-				.groupLabel({ element: h.div, group: id })
+			h.div
 				.class('flex min-w-0 items-baseline gap-2 px-2 pt-2.5 pb-1 text-xs font-medium')
 				.children(
-					h.span.class('shrink-0 text-foreground/70').children(title),
+					parts
+						.groupLabel({ element: h.span, group: id })
+						.class('shrink-0 text-foreground/70')
+						.children(title),
 					context !== '' && h.span.class(`truncate font-normal ${MUTED}`).children(context)
 				),
 			rows.map((row) => rowView(h, parts, row))
@@ -168,9 +170,9 @@ const groupView = (h: H, parts: Parts, { id, title, context = '', rows }: Group)
 const keysFor = (row: Row | undefined): ReadonlyArray<readonly [string, readonly string[]]> => {
 	const close = ['Close', ['Esc']] as const;
 	if (!row || row.isStale) return [close];
-	const { _tag } = row.goal;
-	if (_tag === 'Link') return [['Open', ['↵']], ['New tab', [modKey(), '↵']], close];
-	return [[_tag === 'Try' ? 'Try again' : 'Start', ['↵']], close];
+	const { goal, verb = goal._tag === 'Try' ? 'Try again' : 'Open' } = row;
+	const newTab = ['New tab', [modKey(), '↵']] as const;
+	return [[verb, ['↵']], ...(goal._tag === 'Link' ? [newTab] : []), close];
 };
 
 export const searchOf = (
@@ -210,8 +212,10 @@ export const searchOf = (
 	})
 		.make({
 			init: ({ props: { text } }) => ({ term: text, phone: null }),
-			onPropsChange: ({ text }, previous) =>
-				text === previous.text ? undefined : SearchMessage.Typed({ text }),
+			onPropsChange: ({ open, text }, previous) =>
+				open && (text !== previous.text || !previous.open)
+					? SearchMessage.Typed({ text })
+					: undefined,
 			update: {
 				ChangedPhone: ($, { phone }) => $.evolve({ phone: () => phone }),
 				Typed: ($, { text }) => $.evolve({ term: () => text }),

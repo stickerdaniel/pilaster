@@ -99,13 +99,14 @@ export const searchBoxOf = (
 						{ capture: true, preventDefault: true }
 					)
 				: HtmlSubscription.shortcuts([
-						{
-							key: 'k',
+						...['k', 'K'].map((key) => ({
+							key,
 							mod: true,
+							shift: false,
 							whileTyping: true,
 							whileModal: true,
 							message: BoxMessage.Opened({ byButton: false })
-						},
+						})),
 						{ key: '/', message: BoxMessage.PressedSlash() },
 						{ key: '?', message: BoxMessage.PressedKeys() }
 					])
@@ -118,7 +119,7 @@ export const searchBoxOf = (
 					variant: 'ghost',
 					size: 'icon-sm',
 					class:
-						'relative pointer-coarse:after:absolute pointer-coarse:after:-inset-1.75 md:w-48 md:justify-start md:bg-sidebar-accent md:px-2.5 md:font-normal md:text-muted-foreground lg:w-56 xl:w-64',
+						'relative pointer-coarse:after:absolute pointer-coarse:after:-inset-1.75 md:w-48 md:justify-start md:bg-sidebar-accent md:px-2.5 lg:w-56 xl:w-64',
 					onPress: BoxMessage.Opened({ byButton: true })
 				})
 					.id(BUTTON)
