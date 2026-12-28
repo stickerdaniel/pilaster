@@ -18,13 +18,11 @@ import {
 	mayHide,
 	mayRead,
 	narrowingIn,
-	rangeOf,
 	spread,
 	textsOf,
 	wordsOf,
 	type AnyResource,
-	type Contains,
-	type When
+	type Contains
 } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
 import { historyOf, type Past } from './history.ts';
@@ -328,10 +326,7 @@ export const readerOf = <N extends string>(
 				const narrowing = narrowingIn(resource, field);
 				if (narrowing === 'text') contains[field] = values as (typeof contains)[string];
 				else if (narrowing !== 'time') held.push([field, values]);
-				else
-					timed.push({
-						OR: values.map((value) => ({ [field]: value && rangeOf(value as When, now) }))
-					} as Where);
+				else timed.push(oneOf({ [field]: values }, now).where as Where);
 			}
 			const given = yield* Effect.forEach(held, ([field, values]) =>
 				holding(person, field, values)

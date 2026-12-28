@@ -4,7 +4,9 @@ import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
 import * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
+import { filterOf } from '#repo/core/internal';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { oneOf } from './one-of.ts';
 import { RecordStore } from './store.ts';
 import { startPostgres } from './testing/postgres.ts';
 import { carry, guardsLive, MayBorrow, Records } from './testing/workshop.ts';
@@ -49,6 +51,20 @@ class Plans extends Records.Resource('Plans', {
 	sorts: ['id', 'budget'],
 	filters: ['stage', 'budget', 'code', 'offer', 'due', 'came']
 }) {}
+const Offer = Schema.Struct({
+	id: Schema.String,
+	price: Schema.NullOr(Schema.Number),
+	came: Schema.Int.annotate({ admin: { kind: 'dateTime' } }),
+	state: Schema.Literals(['open', 'past']),
+	note: Schema.String
+});
+const AskedOffers = Schema.Struct({
+	price: filterOf(Offer.fields.price),
+	came: filterOf(Offer.fields.came),
+	state: filterOf(Offer.fields.state),
+	note: filterOf(Offer.fields.note)
+});
+
 const resources = Records.all(Plans);
 class Planning extends Domain.Model('Planning', resources) {}
 class PlanningApi extends Domain.Api('PlanningApi', { model: Planning }) {}
@@ -213,6 +229,40 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 					'no',
 					'now'
 				]);
+			})
+		));
+
+	test('a query by hand finds them with the same values', () =>
+		run(
+			Effect.gen(function* () {
+				const { table } = yield* RecordStore.pipe(
+					Effect.provide(yield* Layer.build(yield* STORES[kind]))
+				);
+				const offers = yield* table({
+					name: 'Offers',
+					schema: Offer,
+					search: [],
+					filters: [],
+					sorts: ['id']
+				});
+				const now = Date.UTC(2026, 11, 28);
+				const rows = [
+					{ id: 'a', price: 100, came: now - 1, state: 'past', note: '50 % off' },
+					{ id: 'b', price: 120, came: now + 1, state: 'open', note: 'Now 50 % OFF' },
+					{ id: 'c', price: null, came: now - 9 * 86_400_000, state: 'open', note: '' }
+				] as const;
+				yield* offers.write(rows.map((row) => ({ id: row.id, row, stream: row.id, seq: 1 })));
+				const found = (asked: typeof AskedOffers.Type, at?: number) =>
+					Effect.map(offers.all(oneOf(Schema.decodeSync(AskedOffers)(asked), at)), (all) =>
+						all.map(({ id }) => id).toSorted()
+					);
+				expect(yield* found({ price: [{ from: 100, to: 119 }, null] })).toEqual(['a', 'c']);
+				expect(yield* found({ note: [{ contains: '50 % off' }] })).toEqual(['a', 'b']);
+				expect(yield* found({ note: [{ contains: 'now' }, null], price: [null] })).toEqual(['c']);
+				expect(yield* found({ note: [null] })).toEqual(['c']);
+				expect(yield* found({ came: ['upcoming', { to: now - 5 }] }, now)).toEqual(['b', 'c']);
+				expect(yield* found({ state: ['past'] })).toEqual(['a']);
+				expect(yield* found({})).toEqual(['a', 'b', 'c']);
 			})
 		));
 });
