@@ -120,6 +120,21 @@ test('the card stays inside the window, and a scroll closes it', async ({ page, 
 	}
 });
 
+test('a scroll that moves other names under the pointer leaves no card', async ({ page, few }) => {
+	await open(page, few);
+	await room(page, 0).hover();
+	await expect(card(page)).toContainText('Photo studio');
+	await room(page, 1).evaluate((name) => {
+		const over = () => new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' });
+		document.dispatchEvent(new Event('scroll'));
+		name.dispatchEvent(over());
+		name.closest('tr')?.dispatchEvent(over());
+	});
+	await expect(card(page)).toHaveCount(0);
+	await page.waitForTimeout(PAUSE + 200);
+	await expect(card(page)).toHaveCount(0);
+});
+
 test('a touch opens the record, and a finger that rests on a name opens nothing', async ({
 	browser,
 	few

@@ -28,29 +28,21 @@ const Related = Schema.Struct({
 });
 type Related = typeof Related.Type;
 
-interface Wish {
-	readonly name: HTMLElement | undefined;
-	readonly atOnce: boolean;
-}
-
 export const WatchNames = Mount.makeStream('WatchNames', {}, () => {
 	let ids = 0;
 	let wanted: HTMLElement | undefined;
 	let shown: HTMLElement | undefined;
+	let closesAtOnce = false;
 	const show = (name: HTMLElement | undefined): Related | null => {
 		shown = name?.isConnected ? name : undefined;
+		closesAtOnce = false;
 		if (!shown) return null;
 		shown.id ||= `related-${++ids}`;
 		return { ...relatedBy(shown), anchor: shown.id };
 	};
 	const after = (millis: number, name?: HTMLElement) =>
-		Stream.fromEffect(
-			Effect.delay(
-				Effect.sync(() => show(name)),
-				millis
-			)
-		);
-	return Stream.callback<Wish>((queue) =>
+		Stream.fromEffect(Effect.delay(Effect.succeed(name), millis));
+	return Stream.callback<HTMLElement | undefined>((queue) =>
 		Effect.acquireRelease(
 			Effect.sync(() => {
 				const listening = new AbortController();
@@ -60,16 +52,17 @@ export const WatchNames = Mount.makeStream('WatchNames', {}, () => {
 				const want = (name: HTMLElement | undefined) => {
 					if (name === wanted) return;
 					wanted = name;
-					Queue.offerUnsafe(queue, { name, atOnce: false });
+					Queue.offerUnsafe(queue, name);
 				};
 				const close = ({ target }: Event) => {
 					if (isInCard(target)) return;
 					wanted = undefined;
-					Queue.offerUnsafe(queue, { name: undefined, atOnce: true });
+					closesAtOnce = true;
+					Queue.offerUnsafe(queue, undefined);
 				};
 				const scrolled = (event: Event) => {
 					if (shown) close(event);
-					else if (wanted) Queue.offerUnsafe(queue, { name: wanted, atOnce: false });
+					else if (wanted) Queue.offerUnsafe(queue, wanted);
 				};
 				const focused = () => nameAt(document.querySelector(':focus-visible'));
 				const point = ({ target, pointerType }: PointerEvent) => {
@@ -103,12 +96,13 @@ export const WatchNames = Mount.makeStream('WatchNames', {}, () => {
 			(listening) => Effect.sync(() => listening.abort())
 		)
 	).pipe(
-		Stream.switchMap(({ name, atOnce }) => {
-			if (atOnce) return Stream.succeed(show(undefined));
-			if (name === shown) return Stream.empty;
-			const closed = shown ? after(CLOSES) : Stream.empty;
+		Stream.switchMap((name) => {
+			if (name === shown && !closesAtOnce) return Stream.empty;
+			const closes = closesAtOnce ? Stream.succeed(undefined) : after(CLOSES);
+			const closed = shown ? closes : Stream.empty;
 			return name ? Stream.merge(closed, after(OPENS, name)) : closed;
-		})
+		}),
+		Stream.map(show)
 	);
 });
 
