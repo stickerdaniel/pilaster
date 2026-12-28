@@ -13,8 +13,8 @@ const listing = { ...all, sort: { by: 'id', descending: false }, take: 25, after
 const stocked = Effect.gen(function* () {
 	const as = yield* openSales;
 	const office = yield* as('office');
-	yield* office.CreateShop({ id: 'lisbon', name: 'Lisbon' });
-	const atLeast = yield* office.CreateSale({
+	const shop = yield* office.CreateShop({ id: 'lisbon', name: 'Lisbon' });
+	const sale = yield* office.CreateSale({
 		id: 'lamps',
 		name: 'Lamps',
 		shopId: 'lisbon',
@@ -24,6 +24,7 @@ const stocked = Effect.gen(function* () {
 		stage: 'police',
 		announced: false
 	});
+	const atLeast = [...shop.commits, ...sale.commits];
 	yield* office.SaleCount(all, { atLeast });
 	yield* office.SaleDetails({ id: 'lamps' }, { atLeast });
 	return { as, office };

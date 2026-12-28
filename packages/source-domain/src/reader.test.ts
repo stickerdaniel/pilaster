@@ -91,12 +91,13 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 	const opened = Effect.gen(function* () {
 		const { context, as } = yield* openWorkshop(yield* STORES[kind]);
 		const { client } = yield* as('ada');
-		yield* client.CreateShelf({ id: 'open', name: 'Wall', locked: false });
+		const shelf = yield* client.CreateShelf({ id: 'open', name: 'Wall', locked: false });
 		yield* client.CreateTool({ id: 'drill', name: 'Drill', ...tool });
 		yield* client.CreateTool({ id: 'saw', name: 'Saw', ...tool, price: 60 });
 		yield* client.CreateTool({ id: 'laser', name: 'Laser', ...tool, secret: true });
 		yield* client.CreateTool({ id: 'axe', name: 'Axe', ...tool });
-		const { commits: atLeast } = yield* client.ArchiveTool({ id: 'axe' });
+		const archived = yield* client.ArchiveTool({ id: 'axe' });
+		const atLeast = [...shelf.commits, ...archived.commits];
 		yield* client.ToolCount(everything, { atLeast });
 		yield* client.ToolDetails({ id: 'axe' }, { atLeast });
 		return { context, as, client };

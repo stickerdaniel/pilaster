@@ -213,16 +213,18 @@ test(
 					yield* early.PosterCount({ search: '', filters: {} }, { atLeast });
 				}).pipe(Effect.scoped);
 				const { ada } = yield* openHall(base);
-				const { entries } = yield* ada.PosterPage(sortedBy('archivedAt')).pipe(
-					Effect.repeat({
-						until: ({ entries: [row] }) => row?.record.revision === 3,
-						schedule: Schedule.spaced('20 millis')
-					})
-				);
+				const schedule = Schedule.spaced('20 millis');
+				const { entries } = yield* ada
+					.PosterPage(sortedBy('archivedAt'))
+					.pipe(
+						Effect.repeat({ until: ({ entries: [row] }) => row?.record.revision === 3, schedule })
+					);
 				const [row] = entries.map(({ record }) => record);
 				expect(row).toMatchObject({ title: 'Fair (stained)', archived: true, archivedBy: 'Bo' });
-				const { history = [] } = (yield* ada.PosterDetails({ id: 'fair' })) ?? {};
-				const archive = history.find(({ title }) => title === 'Archived');
+				const details = yield* ada
+					.PosterDetails({ id: 'fair' })
+					.pipe(Effect.repeat({ until: (found) => found?.record.revision === 3, schedule }));
+				const archive = details?.history.find(({ title }) => title === 'Archived');
 				expect(row?.archivedAt).toBe(archive?.at);
 			})
 		),
