@@ -18,7 +18,7 @@ export const stampsOf = ({
 	const stamped = (before: AnyRecord | undefined, { event, envelope }: Entry): AnyRecord => {
 		const record = recordOf(event);
 		if (!archives || record['archived'] !== true) return record;
-		const { archivedAt, archivedBy } = (needsPast(event) ? before : undefined) ?? { id: '' };
+		const { archivedAt, archivedBy } = before ?? { id: '' };
 		return {
 			...record,
 			archivedAt: archivedAt ?? DateTime.toEpochMillis(envelope.at),

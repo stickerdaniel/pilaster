@@ -217,11 +217,13 @@ interface Snapshot {
 
 type Known<C> = Extract<C, Domain.Command.Any>;
 
+type DecisionFor<N extends string, C> = DecisionClass<
+	Known<C>,
+	{ readonly record: Domain.Aggregate.Any & { readonly aggregateName: N } }
+>;
+
 type DecisionsOf<N extends string, Cs extends readonly unknown[]> = {
-	readonly [I in keyof Cs]: DecisionClass<
-		Known<Cs[I]>,
-		{ readonly record: Domain.Aggregate.Any & { readonly aggregateName: N } }
-	>;
+	readonly [I in keyof Cs]: DecisionFor<N, Cs[I]>;
 };
 
 interface Read {
@@ -653,12 +655,10 @@ const buildAggregate = <
 		})
 	);
 	type Back<Part> = Restores extends false ? readonly [] : readonly [Part];
-	type Commands = readonly [
-		typeof Create,
-		typeof Update,
-		typeof Archive,
-		...Back<typeof Restore>,
-		...Cs
+	type Decisions = readonly [
+		...DecisionsOf<N, readonly [typeof Create, typeof Update, typeof Archive]>,
+		...Back<DecisionFor<N, typeof Restore>>,
+		...DecisionsOf<N, Cs>
 	];
 	type Events = readonly [
 		typeof Created,
@@ -782,7 +782,7 @@ const buildAggregate = <
 		get(this: Domain.Aggregate.Any) {
 			return decisionsOn(this);
 		}
-	}) as typeof made & { readonly decisions: DecisionsOf<N, Commands> };
+	}) as typeof made & { readonly decisions: Decisions };
 };
 
 export const aggregateWith =
