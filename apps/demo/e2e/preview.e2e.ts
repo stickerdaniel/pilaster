@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { manifest, open, set, tabTo, test } from './demo.ts';
+import { manifest, open, set, tabTo, test, visit } from './demo.ts';
 
 const LONG_NAME = 'Amber Lab with two fume hoods and a sink behind the door';
 const { roomId: ROOM, name: ROOM_NAME } = manifest.R4;
@@ -18,6 +18,9 @@ const roomReads = (page: Page) => {
 	return reads;
 };
 
+const stopTime = async (page: Page) =>
+	page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+
 const middleOf = async (target: ReturnType<typeof card>) => {
 	const box = await target.boundingBox();
 	if (!box) throw new Error('nothing is shown there');
@@ -29,11 +32,19 @@ test('a name shows its record beside it, and the pointer moves into the card', a
 	few
 }) => {
 	const reads = roomReads(page);
+	await page.clock.install();
 	await open(page, few);
+	await room(page, 1).hover();
+	await expect(card(page)).toBeVisible();
+	await page.mouse.move(5, 5);
+	await expect(card(page)).toHaveCount(0);
+	reads.length = 0;
+	await stopTime(page);
 	await room(page, 0).hover();
-	await page.waitForTimeout(PAUSE - 200);
+	await page.clock.runFor(PAUSE - 200);
 	await expect(card(page)).toHaveCount(0);
 	expect(reads).toHaveLength(0);
+	await page.clock.resume();
 	await expect(card(page)).toContainText('Capacity');
 	expect((await card(page).boundingBox())?.width).toBe(304);
 	expect(reads).toHaveLength(1);
@@ -61,6 +72,7 @@ test('a name shows its record beside it, and the pointer moves into the card', a
 
 test('moving over ten names asks for no room', async ({ page, full }) => {
 	const reads = roomReads(page);
+	await page.clock.install();
 	await open(page, full);
 	await room(page, 0).hover();
 	await expect(card(page)).toBeVisible();
@@ -68,18 +80,25 @@ test('moving over ten names asks for no room', async ({ page, full }) => {
 	await expect(card(page)).toHaveCount(0);
 	reads.length = 0;
 	const { x, y } = await middleOf(room(page, 0));
+	await stopTime(page);
 	for (let index = 0; index < 10; index += 1) {
 		await page.mouse.move(x, y + index * 49);
-		await page.waitForTimeout(60);
+		await page.clock.runFor(60);
 	}
 	await page.mouse.move(5, 5);
-	await page.waitForTimeout(PAUSE + 200);
+	await page.clock.runFor(PAUSE + 200);
 	expect(reads).toHaveLength(0);
 	await expect(card(page)).toHaveCount(0);
 
 	await row(page, 0).getByRole('cell').nth(3).getByText(/^Team/).hover();
-	await page.waitForTimeout(PAUSE + 200);
+	await page.clock.runFor(PAUSE + 200);
 	await expect(card(page)).toHaveCount(0);
+
+	await room(page, 0).hover();
+	await page.clock.runFor(PAUSE + 200);
+	await expect(card(page)).toBeVisible();
+	await page.clock.resume();
+	await expect.poll(() => reads.length).toBe(1);
 });
 
 test('the card keeps its size when the answer arrives', async ({ page, few }) => {
@@ -172,7 +191,7 @@ test('the keyboard gets the card at a link and no new stop in a list', async ({ 
 	await expect(row(page, 0).getByRole('button', { name: /^Actions/ })).toBeFocused();
 
 	await page.setViewportSize({ width: 390, height: 380 });
-	await page.goto(`http://localhost/rooms/${ROOM}`);
+	await visit(page, `/rooms/${ROOM}`);
 	await expect(page.getByRole('heading', { level: 1, name: ROOM_NAME })).toBeVisible();
 	const link = page.locator('dl').getByRole('link').first();
 	await expect(link).toHaveAccessibleName('Amber Terrace');

@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import type { Room } from '../src/room.ts';
-import { manifest, open, set, test } from './demo.ts';
+import { manifest, open, set, test, visit } from './demo.ts';
 
 const few = { ...set, bookings: set.bookings.slice(0, 8) };
 const room = few.rooms.find(({ id }) => id === manifest.R6.roomId) as Room;
@@ -60,16 +60,16 @@ for (const [width, height] of [
 		await dialog.getByText('Close', { exact: true }).click();
 		await expect(dialog).toHaveCount(0);
 		await expect(menu).toBeFocused();
-		expect(page.url()).toBe('http://localhost/rooms');
+		expect(new URL(page.url()).pathname).toBe('/rooms');
 		expect(await keptIn(page)).not.toContain(key);
 
-		await page.goto(`http://localhost/rooms/${room.id}`);
+		await visit(page, `/rooms/${room.id}`);
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText(room.name);
 		await expect(page.getByRole('region', { name: 'History' })).toBeVisible();
 		expect(await keptIn(page)).not.toContain(key);
 		expect(logged.join('\n')).not.toContain(key);
 
-		await page.goto('http://localhost/rooms');
+		await visit(page, '/rooms');
 		const search = page.getByRole('searchbox', { name: 'Search rooms' });
 		await search.focus();
 		await page.keyboard.press('ControlOrMeta+V');
@@ -121,14 +121,16 @@ for (const [width, height] of [
 		if (!(await item.isVisible())) await menu.click();
 		await lands(() => item.click(), `rooms/${room.id}`);
 		await expect(item).toBeHidden();
+		await page.mouse.move(0, 0);
 		await menu.focus();
 		await page.keyboard.press('Enter');
 		await expect(item).toBeVisible();
 		await lands(async () => {
 			await page.keyboard.press('End');
+			await page.keyboard.press('ArrowUp');
 			await expect(item).toBeFocused();
 			await page.keyboard.press('Enter');
 		}, `rooms/${room.id}`);
-		expect(page.url()).toBe('http://localhost/rooms');
+		expect(new URL(page.url()).pathname).toBe('/rooms');
 	});
 }

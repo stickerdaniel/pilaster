@@ -479,7 +479,7 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 	test('a record that was removed is no known row', () =>
 		run(
 			Effect.gen(function* () {
-				const { context, as } = yield* opened;
+				const { context } = yield* opened;
 				const by = { id: 'ada', name: 'Ada' };
 				const made = { id: 'old', label: 'Old gate', spare: false };
 				const front = { id: 'front', label: 'Front door', spare: false };
@@ -494,15 +494,15 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 						{ commandId: 'seed' }
 					)
 				).pipe(Effect.provide(context));
-				const { keys } = yield* as('ada');
-				yield* keys.get('old').pipe(
+				const reader = yield* openReader(context, Keys);
+				const known = yield* reader.known(ada, { ids: ['old', 'front'] }).pipe(
 					Effect.delay('5 millis'),
 					Effect.repeat({
-						until: (key) => key._tag === 'Some' && key.value.removed
+						until: (rows) => idsOf(rows).join() === 'front',
+						times: 1000
 					})
 				);
-				const reader = yield* openReader(context, Keys);
-				expect(idsOf(yield* reader.known(ada, { ids: ['old', 'front'] }))).toEqual(['front']);
+				expect(idsOf(known)).toEqual(['front']);
 			})
 		));
 

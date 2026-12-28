@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
-import { firstFocus, manifest, open, set, test } from './demo.ts';
+import { firstFocus, manifest, open, set, test, visit } from './demo.ts';
 
 const few = { ...set, bookings: set.bookings.slice(0, 8) };
 const [target] = set.repairs as [(typeof set.repairs)[number]];
@@ -363,7 +363,7 @@ test('each text of the demo comes back from the editor as it was', async ({ page
 	const texts = new Map(kept.map(({ id, description }) => [description, id]));
 	expect(texts.size).toBeGreaterThan(3);
 	for (const [text, id] of texts) {
-		await page.goto(`http://localhost/repairs/${id}/edit`);
+		await visit(page, `/repairs/${id}/edit`);
 		await ready(page);
 		await editor(page).click();
 		await page.keyboard.press('ControlOrMeta+End');
@@ -470,10 +470,14 @@ for (const [who, person, loads] of [
 			return 'loads' as const;
 		};
 		const { roomId, name } = manifest.R4;
-		await open(page, await start(few), { path: `/rooms/${roomId}`, person, editor });
+		const { settled } = await open(page, await start(few), {
+			path: `/rooms/${roomId}`,
+			person,
+			editor
+		});
 		await expect(page.getByRole('heading', { name })).toBeVisible();
 		if (loads) await expect.poll(() => asked).toBe(1);
-		await page.waitForLoadState('networkidle');
+		await settled();
 		expect(asked).toBe(loads ? 1 : 0);
 	});
 

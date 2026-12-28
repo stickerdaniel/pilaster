@@ -33,14 +33,14 @@ test('the first text already has its font', async ({ page, full }) => {
 			Reflect.set(window, 'hadFont', document.fonts.check("1em 'Geist'"));
 		}).observe(document, { childList: true, subtree: true });
 	});
-	await open(page, full, { live: true });
+	await open(page, full);
 	await expect(heading(page)).toBeVisible();
 	expect(await page.evaluate(() => Reflect.get(window, 'hadFont'))).toBe(true);
 });
 
 test('the page opens without its font', async ({ page, full }) => {
 	await page.route('**/*.woff2', (route) => route.abort());
-	await open(page, full, { live: true });
+	await open(page, full);
 	await expect(heading(page)).toBeVisible();
 });
 
@@ -51,7 +51,7 @@ test('a second tab opens signed in, with the folded lists of the first', async (
 }) => {
 	const path = '/rooms/4';
 	const bookings = (tab: Page) => tab.getByRole('button', { name: 'Bookings', exact: true });
-	await open(page, full, { live: true, path });
+	await open(page, full, { path });
 	await bookings(page).click();
 	await expect(bookings(page)).toHaveAttribute('aria-expanded', 'false');
 	const second = await context.newPage();
@@ -68,7 +68,7 @@ test('a sign-out in one tab closes the other, and the next sign-in opens it agai
 }) => {
 	const title = (tab: Page) => tab.getByRole('heading', { level: 1 });
 	const [room] = set.rooms;
-	await open(page, full, { live: true, path: '/rooms' });
+	await open(page, full, { path: '/rooms' });
 	await page.getByRole('link', { name: room?.name, exact: true }).click();
 	await expect(title(page)).toHaveText(room?.name ?? '');
 	const second = await context.newPage();
@@ -89,7 +89,7 @@ test('a tab that is still loading at the sign-out opens closed and asks for noth
 	context,
 	full
 }) => {
-	await open(page, full, { live: true });
+	await open(page, full);
 	await expect(heading(page)).toBeVisible();
 	const token = await page.evaluate(
 		() => JSON.parse(localStorage.getItem('admin/session') ?? '{}').token
@@ -110,7 +110,7 @@ test('a tab that is still loading at the sign-out opens closed and asks for noth
 	font.resolve();
 	await expect(signIn(second)).toBeVisible();
 	expect(calls.filter((body) => body?.includes(token))).toEqual([]);
-	expect(await second.evaluate(() => Object.keys(localStorage))).toEqual([]);
+	await expect.poll(() => second.evaluate(() => Object.keys(localStorage))).toEqual([]);
 });
 
 test('a browser that blocks the data of the site opens the admin for the tab', async ({

@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
-import { firstFocus, open, openBoard, placesIn, set, test } from './demo.ts';
+import { firstFocus, open, openBoard, placesIn, set, test, visit } from './demo.ts';
 
 const few = { ...set, bookings: [], repairs: [] };
 const [studio] = set.rooms;
@@ -71,13 +71,13 @@ for (const viewport of [
 			await page.evaluate(() => (location.hash = 'texts'));
 			await expect(page.getByLabel('Title (English)')).toBeFocused();
 			expect(await isBelowTheRow(page, 'Texts')).toBe(true);
-			await page.goto(`http://localhost${PAGE}#booking-rules`);
+			await visit(page, `${PAGE}#booking-rules`);
 			const heading = page.getByRole('heading', { name: 'Booking rules' });
 			await expect(heading).toBeFocused();
 			await expect(heading).toBeInViewport({ ratio: 1 });
 			await page.getByRole('link', { name: 'Texts', exact: true }).click();
 			await expect(page.getByRole('heading', { name: 'Texts' })).toBeFocused();
-			await expect(page).toHaveURL(`http://localhost${PAGE}#texts`);
+			await expect(page).toHaveURL(new RegExp(`${PAGE}#texts$`));
 		});
 
 		test('save and keep editing twice leaves the scroll, the focus and the caret', async ({

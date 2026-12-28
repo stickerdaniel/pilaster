@@ -90,8 +90,12 @@ for (const viewport of [
 		await expect(page.getByRole('combobox', { name: 'Status' })).toHaveText('Requested, Confirmed');
 		const chip = page.getByRole('button', { name: `Remove the filter Person: ${name}` });
 		await expect(chip).toBeVisible();
-		const people = await rows(page).locator('td:nth-child(3)').allInnerTexts();
-		expect(new Set(people.map((text) => text.split('\n').at(-1)))).toEqual(new Set([name]));
+		await expect
+			.poll(async () => {
+				const people = await rows(page).locator('td:nth-child(3)').allInnerTexts();
+				return [...new Set(people.map((text) => text.split('\n').at(-1)))];
+			})
+			.toEqual([name]);
 		const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 		expect(wide).toBe(0);
 		await chip.press('Enter');

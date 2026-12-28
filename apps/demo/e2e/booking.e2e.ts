@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { manifest, open, set, test } from './demo.ts';
+import { manifest, open, set, test, visit } from './demo.ts';
 
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 1024, height: 800 };
@@ -141,13 +141,13 @@ test('a booking removed from its page returns to the list and leaves no entry be
 	await expect(page.locator('tbody tr')).toHaveCount(25);
 	await expect(page).toHaveURL(/\/bookings$/);
 
-	await page.goto('http://localhost/bookings?status=confirmed');
+	await visit(page, '/bookings?status=confirmed');
 	await page.getByRole('link', { name: 'BK-1', exact: true }).click();
 	await remove();
 	await expect(page.getByRole('link', { name: 'BK-3', exact: true })).toBeVisible();
 	await expect(page).toHaveURL(/\/bookings\?status=confirmed$/);
 
-	await page.goto('http://localhost/bookings/3');
+	await visit(page, '/bookings/3');
 	await remove();
 	await expect(page.locator('tbody tr')).toHaveCount(23);
 	await expect(page).toHaveURL(/\/bookings$/);

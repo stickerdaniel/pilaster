@@ -166,7 +166,7 @@ test('an open booking shows what another person does, without a move of this one
 	start
 }) => {
 	const demo = await start(few);
-	await open(page, demo, { path: `/bookings/${requested.id}`, live: true });
+	await open(page, demo, { path: `/bookings/${requested.id}` });
 	await expect(status(page)).toHaveText('Requested');
 	await button(page, 'Edit').focus();
 	const { id: bookingId, roomId } = requested;
@@ -190,7 +190,7 @@ test('each step sends no more requests than the pages written by hand did', asyn
 	const row = (code: string) => page.getByRole('link', { name: code, exact: true }).waitFor();
 	const toast = (text: string) => page.getByText(text).waitFor();
 	const steps: ReadonlyArray<readonly [string, number, () => Promise<unknown>]> = [
-		['open the list', 5, () => open(page, demo, { live: true }).then(() => row('BK-1'))],
+		['open the list', 5, () => open(page, demo).then(() => row('BK-1'))],
 		[
 			'move one page',
 			3,

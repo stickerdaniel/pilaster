@@ -2,7 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { toInput } from '../src/bookings/format.ts';
 import type { Booking } from '../src/booking.ts';
 import type { TeamBooking } from '../src/fixtures.ts';
-import { firstFocus, open, set, tabTo, test, write } from './demo.ts';
+import { firstFocus, open, set, tabTo, test, visit, write } from './demo.ts';
 
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 1024, height: 800 };
@@ -136,7 +136,7 @@ test('after an action whose button is gone, the focus stands on the heading', as
 	await act('Confirm', 'Confirm booking');
 	await act('Cancel booking', 'Cancel booking');
 	const second = few.bookings.filter(({ status }) => status === 'requested')[1] as Booking;
-	await page.goto(`http://localhost/bookings/${second.id}`);
+	await visit(page, `/bookings/${second.id}`);
 	await act('Decline', 'Decline booking');
 	await act('Remove', 'Remove booking');
 	await expect(heading(page)).toHaveText('Bookings');
@@ -223,7 +223,7 @@ test('after a failed check, the focus stands on the first input with an error', 
 	await expect(reason(page)).toBeFocused();
 	await page.keyboard.press('Escape');
 
-	await page.goto('http://localhost/bookings/new');
+	await visit(page, '/bookings/new');
 	await choose(page, 'Room', nameOf(set.rooms, target.roomId));
 	await button(page, 'Create booking').click();
 	await expect(picker(page, 'Person')).toBeFocused();
@@ -253,7 +253,7 @@ test('a toast names what happened inside a live region that was there before', a
 	await expect(region.getByText(`${requested.code} confirmed`)).toBeVisible();
 	expect(await region.evaluate((node) => node === Reflect.get(window, 'region'))).toBe(true);
 
-	await page.goto('http://localhost/bookings/new');
+	await visit(page, '/bookings/new');
 	await fill(page, free);
 	await page.getByRole('checkbox', { name: 'Create another' }).click();
 	await button(page, 'Create booking').click();
@@ -309,7 +309,7 @@ for (const shape of ['docked panel', 'side panel', 'bottom sheet'])
 		start: serve
 	}) => {
 		await page.setViewportSize(DESKTOP);
-		await open(page, await serve(few));
+		const { settled } = await open(page, await serve(few));
 		let answer = Promise.withResolvers<void>();
 		let held = /^$/;
 		await page.route('**/api/', async (route) => {
@@ -321,7 +321,7 @@ for (const shape of ['docked panel', 'side panel', 'bottom sheet'])
 			answer = Promise.withResolvers();
 			held = waits ? /"BookingOptions"/ : /"(Submit|Change)Booking"/;
 			await page.setViewportSize(viewport);
-			await page.goto(`http://localhost${path}`);
+			await visit(page, `${path}`);
 			if (path === EDIT) await expect(picker(page, 'Person')).toContainText('Brisa Ashdown');
 			if (path === EDIT && !waits)
 				await expect(page.getByText('3 teams to choose from')).toBeVisible();
@@ -349,7 +349,7 @@ for (const shape of ['docked panel', 'side panel', 'bottom sheet'])
 				await expect(page.locator('tbody tr')).toHaveCount(few.bookings.length + 1);
 			if (click === 'Save')
 				await expect(page.locator('ol li', { hasText: 'changed to' })).toHaveCount(1);
-			await page.waitForLoadState('networkidle');
+			await settled();
 			expect(await drawnIn(page), `${click}, with the new data behind it`).toEqual(before);
 		}
 	});
@@ -451,7 +451,7 @@ test('a link to the form opens it over its booking, and Back asks before input i
 }) => {
 	await open(page, full);
 	await expect(heading(page)).toHaveText('Bookings');
-	await page.goto(`http://localhost/bookings/${confirmed.id}/edit`);
+	await visit(page, `/bookings/${confirmed.id}/edit`);
 	await expect(heading(page)).toHaveText(confirmed.code);
 	await expect(form(page)).toBeVisible();
 	await expect(page).toHaveTitle(`Edit ${confirmed.code} - Admin Panel`);
@@ -557,7 +557,7 @@ test('every way out of a form leaves its address, also while the browser draws s
 	await button(page, 'New booking').click();
 	await fill(page, free + 24 * HOUR);
 	await leave('Create booking');
-	await page.goto(`http://localhost/bookings/${target.id}/edit`);
+	await visit(page, `/bookings/${target.id}/edit`);
 	await write(reason(page), 'Quarterly review');
 	await button(page, 'Save').click();
 	await expect(page).toHaveURL(new RegExp(`/bookings/${target.id}$`));

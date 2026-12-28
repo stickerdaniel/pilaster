@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { expect, test as base, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import { DIST } from '../src/testing/dist.ts';
-import { firstFocus, open, set, test, write } from './demo.ts';
+import { firstFocus, open, set, test, visit, write } from './demo.ts';
 
 const ORIGIN = 'http://localhost';
 
@@ -106,17 +106,16 @@ const display = (page: Page, at: number) =>
 const cell = (page: Page, at: number) => page.locator(`[data-part=blurb-cell-${at}]`);
 
 const show = async (page: Page, texts: readonly string[], headers = {}) => {
+	const requests: string[] = [];
 	await page.route('**/*', (route) => {
-		const { origin, pathname } = new URL(route.request().url());
-		return origin === ORIGIN && /^\/(assets|e2e\/markup)/.test(pathname)
-			? route.fulfill({ path: join(DIST, pathname), headers })
-			: route.fulfill({ contentType: 'text/javascript', body: 'hit()' });
+		const { href, origin, pathname } = new URL(route.request().url());
+		if (origin === ORIGIN && /^\/(assets|e2e\/markup)/.test(pathname))
+			return route.fulfill({ path: join(DIST, pathname), headers });
+		requests.push(href);
+		return route.fulfill({ contentType: 'text/javascript', body: 'hit()' });
 	});
 	await page.goto(`${ORIGIN}/e2e/markup.html`);
 	await page.waitForFunction(() => 'show' in window);
-	await page.waitForLoadState('networkidle');
-	const requests: string[] = [];
-	page.on('request', (request) => requests.push(request.url()));
 	await page.evaluate((texts) => {
 		const shared = window as unknown as {
 			hits: number;
@@ -259,7 +258,7 @@ test('without the code that cleans it a text stays plain, tags included', async 
 		const code = await readFile(join(DIST, new URL(route.request().url()).pathname), 'utf8');
 		return code.includes(CUT) ? route.abort() : route.fallback();
 	});
-	await page.goto(`${ORIGIN}${PAGE}`);
+	await visit(page, PAGE);
 	await expect(shown(page)).toContainText('<h1>A kitchen for everybody</h1>');
 	await expect(shown(page).locator('*')).toHaveCount(0);
 });
