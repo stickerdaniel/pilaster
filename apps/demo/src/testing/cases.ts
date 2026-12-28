@@ -14,6 +14,7 @@ import { Bookings } from '../bookings/Bookings.ts';
 import { personWith } from '../ChoosePerson.ts';
 import { ApiUrl } from '../connection.ts';
 import type { FixtureSet } from '../fixtures.ts';
+import { Checklists } from '../checklists/Checklists.ts';
 import { Locations } from '../locations/Locations.ts';
 import { DemoSources } from '../pages.ts';
 import { Parts } from '../parts/Parts.ts';
@@ -131,6 +132,16 @@ const set: FixtureSet = {
 			archived: false
 		}
 	],
+	checklists: [
+		{
+			id: '1',
+			title: 'Room handover',
+			active: true,
+			questions: [{ id: 'q1', text: 'Is the key back?', kind: 'yes or no', required: true }],
+			revision: 1,
+			archived: false
+		}
+	],
 	teams: ['1', '2', '3', '4', '6'].map((id) => ({ id, name: `Team ${id}` })),
 	persons: [office, manager, member, reception, porter],
 	bookings: [
@@ -182,7 +193,8 @@ const sourcesOver = Effect.fn(function* (
 		Rooms: holdingBack(Context.get(context, queriesOf(Rooms).Source), withheld),
 		Repairs: Context.get(context, queriesOf(Repairs).Source),
 		Parts: Context.get(context, queriesOf(Parts).Source),
-		Locations: Context.get(context, queriesOf(Locations).Source)
+		Locations: Context.get(context, queriesOf(Locations).Source),
+		Checklists: Context.get(context, queriesOf(Checklists).Source)
 	} satisfies SourcesOf<typeof DemoAdmin>;
 });
 
@@ -288,6 +300,14 @@ export const demoCases = ({
 					inputs: {
 						Create: { sent: sent({ name: 'Birch Kitchen', floor: null }) },
 						Edit: { sent: sent({ floor: 'Level 2, wing A' }) },
+						Archive: { sent: sent({}) }
+					}
+				},
+				Checklists: {
+					states: { 'with a question': '1' },
+					inputs: {
+						Create: { sent: sent({ title: 'Stand handover', active: true, questions: [] }) },
+						Edit: { sent: sent({ active: false }) },
 						Archive: { sent: sent({}) }
 					}
 				}

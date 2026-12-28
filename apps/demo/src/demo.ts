@@ -26,6 +26,7 @@ import {
 } from './booking.ts';
 import { PersonAdded, PersonRecord, TeamAdded, TeamRecord, type Person } from './directory.ts';
 import type { FixtureSet } from './fixtures.ts';
+import { ChecklistRecord, Checklists } from './checklists/Checklists.ts';
 import { LocationRecord, Locations } from './locations/Locations.ts';
 import { PartRecord } from './parts/part.ts';
 import { Parts } from './parts/Parts.ts';
@@ -102,19 +103,31 @@ export const bookingHistory = (
 
 export const load = (set: FixtureSet, until = Infinity) =>
 	Effect.gen(function* () {
-		const [calendars, counter, claims, known, rooms, repairs, parts, locations, teams, persons] =
-			yield* Effect.all([
-				RoomCalendar,
-				CodeCounter,
-				CodeClaim,
-				BookingCodes,
-				RoomRecord,
-				RepairRecord,
-				PartRecord,
-				LocationRecord,
-				TeamRecord,
-				PersonRecord
-			]);
+		const [
+			calendars,
+			counter,
+			claims,
+			known,
+			rooms,
+			repairs,
+			parts,
+			locations,
+			checklists,
+			teams,
+			persons
+		] = yield* Effect.all([
+			RoomCalendar,
+			CodeCounter,
+			CodeClaim,
+			BookingCodes,
+			RoomRecord,
+			RepairRecord,
+			PartRecord,
+			LocationRecord,
+			ChecklistRecord,
+			TeamRecord,
+			PersonRecord
+		]);
 		const once = { commandId: 'seed' };
 		const together = { concurrency: 'unbounded' } as const;
 		const { id = '', name = '' } = set.persons[0] ?? {};
@@ -164,6 +177,12 @@ export const load = (set: FixtureSet, until = Infinity) =>
 				locations.import(record.id, [new LocationRecord.Created({ record, by: founder })], once),
 			together
 		);
+		const listed = yield* Effect.forEach(
+			set.checklists,
+			(record) =>
+				checklists.import(record.id, [new ChecklistRecord.Created({ record, by: founder })], once),
+			together
+		);
 		const numbers = set.bookings.flatMap(({ code }) => numberIn(code) ?? []);
 		yield* counter.import(
 			EVERY_NUMBER,
@@ -194,17 +213,18 @@ export const load = (set: FixtureSet, until = Infinity) =>
 			([roomId, events]) => calendars.import(roomId, events, once),
 			together
 		);
-		return { directory, reported, stored, placed, booked };
+		return { directory, reported, stored, placed, listed, booked };
 	});
 
 export const seed = (set: FixtureSet) =>
 	Effect.gen(function* () {
-		const { directory, reported, stored, placed, booked } = yield* load(set);
+		const { directory, reported, stored, placed, listed, booked } = yield* load(set);
 		yield* Effect.forEach(directory, (receipt) => DirectoryIndex.caughtUp(receipt));
 		yield* Effect.forEach(directory, (receipt) => Rooms.projection.caughtUp(receipt));
 		yield* Effect.forEach(reported, (receipt) => Repairs.projection.caughtUp(receipt));
 		yield* Effect.forEach(stored, (receipt) => Parts.projection.caughtUp(receipt));
 		yield* Effect.forEach(placed, (receipt) => Locations.projection.caughtUp(receipt));
+		yield* Effect.forEach(listed, (receipt) => Checklists.projection.caughtUp(receipt));
 		const details = yield* BookingDetail;
 		yield* Effect.forEach(
 			booked,
