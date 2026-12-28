@@ -45,6 +45,8 @@ const changed = lines(11, 10).map((line) =>
 	rowOf(line, { price: 1000 + line }, { id: `old-${line}`, revision: 1, met: [`old-${line}`] })
 );
 
+const leftOut = [rowOf(21, mug(1)), rowOf(22, mug(11))];
+
 const crashedBefore = Effect.fnUntraced(function* (write: number) {
 	const { database } = yield* openPlaces(postgres);
 	const serve = Effect.fnUntraced(function* (ending?: Ending) {
@@ -62,9 +64,9 @@ const crashedBefore = Effect.fnUntraced(function* (write: number) {
 	});
 	const send = ({ ada }: Pick<Effect.Success<ReturnType<typeof serve>>, 'ada'>) =>
 		Effect.gen(function* () {
-			const file = { file: 'mugs.csv', columns: [], rows: 20, existing: 'change' } as const;
+			const file = { file: 'mugs.csv', columns: [], rows: 22, existing: 'change' } as const;
 			yield* ada.ProductImport({ id, parts: 2, ...file }, { commandId: `start/${id}` });
-			for (const [part, rows] of [created, changed].entries())
+			for (const [part, rows] of [created, [...changed, ...leftOut]].entries())
 				yield* ada.PilasterImportRows({ id, part, rows }, { commandId: `rows/${id}/${part}` });
 		});
 	const ending = endingBefore(write, WRITES);
@@ -98,7 +100,11 @@ const crashedBefore = Effect.fnUntraced(function* (write: number) {
 	return {
 		names: ending.names,
 		name: ending.names.at(-1) ?? 'no end',
-		told: { how: answer.stands, done: answer.done, leftOut: answer.leftOut },
+		told: {
+			how: answer.stands,
+			done: answer.done,
+			leftOut: answer.leftOut.map(({ text }) => text)
+		},
 		events
 	};
 }, Effect.scoped);
@@ -108,7 +114,11 @@ test(
 	() =>
 		Effect.gen(function* () {
 			const right = {
-				told: { how: { _tag: 'Ended', how: 'done', reason: null }, done: 20, leftOut: [] },
+				told: {
+					how: { _tag: 'Ended', how: 'done', reason: null },
+					done: 20,
+					leftOut: ['The SKU stands in an earlier line too.', 'This product is there already.']
+				},
 				events: [...created.map(() => 1), ...changed.map(() => 2)]
 			};
 			const { names, name, ...whole } = yield* crashedBefore(Number.POSITIVE_INFINITY);
