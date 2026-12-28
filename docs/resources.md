@@ -292,7 +292,19 @@ export const count = (orders: Table<typeof OrderRecord.schema.Type>, asked: type
 
 ## Search over all resources
 
-`Records.all` adds the query `PilasterSearch`. One question goes through every resource that has `search`, and the answer has up to three records of each, with the number of all that match. A record whose title begins with the text stands first. This is `find-lamp.ts`:
+The header of every page has a search over the whole admin. A person finds pages, actions and the records of every resource that has `search`, and only what their rights allow. Up to three records of each resource are shown, with a link to the list of all matches. A record whose title begins with the text stands first.
+
+Beside the title a row shows the first three short columns of `list`, such as a name, a number or a date, and the first field of `detail` that is a badge. A text that matches in another field of `search` is shown too.
+
+| Key                        | What it does                                             |
+| -------------------------- | -------------------------------------------------------- |
+| `Ctrl K`, on a Mac `Cmd K` | opens the search, also from a form                       |
+| `/`                        | goes to the search of the list, or opens this one        |
+| `Enter`                    | opens the marked row, `Ctrl Enter` opens it in a new tab |
+| `Esc`                      | closes the search, and the page is as it was             |
+| `?`                        | shows all keys                                           |
+
+The search asks the query `PilasterSearch`, which `Records.all` adds. Your own code can ask it too. This is `find-lamp.ts`:
 
 ```ts find-lamp.ts
 import * as Effect from 'effect/Effect';
@@ -305,7 +317,7 @@ export const findLamp = Effect.gen(function* () {
 });
 ```
 
-A resource [with queries of your own](dashboards.md#a-resource-with-queries-of-your-own) is not in this answer, so ask its own list.
+A resource [with queries of your own](dashboards.md#a-resource-with-queries-of-your-own) is not in this answer. The admin asks its own list, and your code can do the same.
 
 The text needs two letters. Archived records stay out, as in a list without the filter for them.
 
@@ -411,7 +423,7 @@ export const views: ViewsOf<typeof ShopAdmin> = {
 };
 ```
 
-`h` makes HTML, as in `effect/ui/html`: a tag, then `class`, `attrs` and `children`. The classes of Tailwind work. A cell gets the `value`, the whole `record`, the `label` of a related record and the time in `now`. `pilaster/shadcn` has the parts of the admin for your own components, such as `Button`, `Input`, `Field` and the icons. `FilterButton` and `FilterChip` are the button and the words of a filter, and `Kbd` shows a key.
+`h` makes HTML, as in `effect/ui/html`: a tag, then `class`, `attrs` and `children`. The classes of Tailwind work. A cell gets the `value`, the whole `record`, the `label` of a related record and the time in `now`. `pilaster/shadcn` has the parts of the admin for your own components, such as `Button`, `Input`, `Field`, the icons and [a list that a person sorts](pages.md#a-list-that-a-person-sorts). `FilterButton` and `FilterChip` are the button and the words of a filter, and `Kbd` shows a key.
 
 ### Files in a component of your own
 

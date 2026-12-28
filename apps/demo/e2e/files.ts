@@ -312,7 +312,7 @@ const Uploads = Html.component({
 						rows:
 							fields.papers.length === 0
 								? undefined
-								: () => [h.ul.children(fields.papers.map((item) => rowOf(item, 'document')))],
+								: () => [h.ul.children(fields.papers.map((item) => rowOf(item, 'single')))],
 						onChoose: onChoose('papers')
 					})
 				)

@@ -53,6 +53,7 @@ export const CheckIcon: IconData = [['path', { d: 'M20 6 9 17l-5-5' }]];
 export const ChevronDownIcon: IconData = [['path', { d: 'm6 9 6 6 6-6' }]];
 export const ChevronLeftIcon: IconData = [['path', { d: 'm15 18-6-6 6-6' }]];
 export const ChevronRightIcon: IconData = [['path', { d: 'm9 18 6-6-6-6' }]];
+export const ChevronUpIcon: IconData = [['path', { d: 'm18 15-6-6-6 6' }]];
 export const ChevronsLeftIcon: IconData = [
 	['path', { d: 'm11 17-5-5 5-5' }],
 	['path', { d: 'm18 17-5-5 5-5' }]
@@ -109,6 +110,14 @@ export const DownloadIcon: IconData = [
 	['path', { d: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4' }],
 	['path', { d: 'm7 10 5 5 5-5' }]
 ];
+export const GripVerticalIcon: IconData = [
+	['circle', { cx: '9', cy: '12', r: '1' }],
+	['circle', { cx: '9', cy: '5', r: '1' }],
+	['circle', { cx: '9', cy: '19', r: '1' }],
+	['circle', { cx: '15', cy: '12', r: '1' }],
+	['circle', { cx: '15', cy: '5', r: '1' }],
+	['circle', { cx: '15', cy: '19', r: '1' }]
+];
 export const ImageIcon: IconData = [
 	['rect', { width: '18', height: '18', x: '3', y: '3', rx: '2', ry: '2' }],
 	['circle', { cx: '9', cy: '9', r: '2' }],
@@ -141,6 +150,13 @@ export const LinkIcon: IconData = [
 	['path', { d: 'm11 6 1.5-1.5a5 5 0 018.415 3.51A5 5 0 0119.5 11.5L18 13' }],
 	['path', { d: 'm13 18-1.5 1.5a5 5 0 01-8.415-3.51A5 5 0 014.5 12.5L6 11' }],
 	['path', { d: 'm9 15 6-6' }]
+];
+export const ListChecksIcon: IconData = [
+	['path', { d: 'M13 5h8' }],
+	['path', { d: 'M13 12h8' }],
+	['path', { d: 'M13 19h8' }],
+	['path', { d: 'm3 17 2 2 4-4' }],
+	['path', { d: 'm3 7 2 2 4-4' }]
 ];
 export const ListFilterIcon: IconData = [
 	['path', { d: 'M2 5h20' }],
@@ -293,6 +309,15 @@ export const WrenchIcon: IconData = [
 export const XIcon: IconData = [
 	['path', { d: 'M18 6 6 18' }],
 	['path', { d: 'm6 6 12 12' }]
+];
+
+export const ZapIcon: IconData = [
+	[
+		'path',
+		{
+			d: 'M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z'
+		}
+	]
 ];
 
 export const Icon = <Msg>(h: Html.H<Msg>, icon: IconData, className?: string) =>

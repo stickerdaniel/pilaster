@@ -81,7 +81,7 @@ export const answerOfRun = (run: OwnRun, kit: RunKit | undefined) => {
 type Working = Extract<OwnRun['stands'], { readonly _tag: 'Working' }>;
 
 export const progressOf = ({ done, total }: Pick<Working, 'done' | 'total'>) =>
-	`${number(done)} of ${number(total)}`;
+	total === 0 ? 'Starting' : `${number(done)} of ${number(total)}`;
 
 export const turnsOf = ({ beside }: Pick<Working, 'beside'>) =>
 	beside === 0

@@ -5,10 +5,10 @@ import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import { Command, Component, Mount, Renderer, Router } from 'effect/ui';
 
-const isInPage = (element: unknown): element is HTMLElement =>
+export const isInPage = (element: unknown): element is HTMLElement =>
 	typeof HTMLElement !== 'undefined' && element instanceof HTMLElement;
 
-const nextFrame = Effect.callback<void>((resume) => {
+export const nextFrame = Effect.callback<void>((resume) => {
 	requestAnimationFrame(() => resume(Effect.void));
 });
 

@@ -459,7 +459,9 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		const isRead = results.every((result) => AsyncResult.isSuccess(result) && !result.waiting);
 		return followed(selection, {
 			under: underOf(props),
-			ended: props.ended,
+			ended: props.ended.filter(
+				({ shown }) => shown === null || shown === (sideOf(listingIn(props).filters) ?? 'any')
+			),
 			page: isRead ? pageOfRows(props, queries) : undefined
 		});
 	};
@@ -935,7 +937,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 								onEmit: { Picked: ({ value }) => ListMessage.PickedForMany({ action: value }) }
 							})
 						),
-				(available ? alone.length > 0 : kit.mayActAlone(person)) &&
+				(available ? alone.length > 0 : kit.aloneFor(person).length > 0) &&
 					h.div
 						.key('alone')
 						.class(available ? 'contents' : 'invisible contents')
