@@ -11,6 +11,7 @@ import { CalendarLinks, RoomLink } from './calendar-link.ts';
 import { PersonRecord, TeamRecord } from './directory.ts';
 import { Checklists } from './checklists/Checklists.ts';
 import { Locations } from './locations/Locations.ts';
+import { NewParts } from './parts/new-parts.ts';
 import { Parts } from './parts/Parts.ts';
 import { Repairs } from './repairs/Repairs.ts';
 import { RoomAddition, RoomEdit } from './room.ts';
@@ -63,7 +64,7 @@ export class Demo extends Domain.Model('Demo', {
 		BookingOptions,
 		...resources.queries
 	],
-	policies: resources.policies,
+	policies: [...resources.policies, NewParts],
 	sagas: resources.sagas,
 	rewrites: resources.rewrites,
 	compactions: resources.compactions

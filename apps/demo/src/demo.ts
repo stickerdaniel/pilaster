@@ -28,6 +28,7 @@ import { PersonAdded, PersonRecord, TeamAdded, TeamRecord, type Person } from '.
 import type { FixtureSet } from './fixtures.ts';
 import { ChecklistRecord, Checklists } from './checklists/Checklists.ts';
 import { LocationRecord, Locations } from './locations/Locations.ts';
+import { NewPartsLive } from './parts/new-parts.ts';
 import { PartRecord } from './parts/part.ts';
 import { Parts } from './parts/Parts.ts';
 import { RepairRecord, Repairs } from './repairs/Repairs.ts';
@@ -50,6 +51,7 @@ export const DemoHandlers = Layer.mergeAll(
 	BookingIndexLive,
 	DirectoryIndexLive,
 	QueriesLive,
+	NewPartsLive,
 	resources.layer
 ).pipe(Layer.provide(PeopleLive));
 
@@ -247,7 +249,7 @@ export const hostDemo = <Host, HostError, HostNeeds, StoreError, StoreNeeds>(
 		Layer.provide(host),
 		Layer.provideMerge(GuardsLive),
 		Layer.provideMerge(Layer.mergeAll(Tables.layer, BookingIndexGate.layer, Sessions.layer)),
-		Layer.provide(store)
+		Layer.provideMerge(store)
 	);
 
 export const layerDemo = (
