@@ -177,6 +177,7 @@ A trend needs a time of the record in `filters`, and `filterAs` leaves this filt
 - A metric with `average`, with `by` or without a `period` stops the start, and the error names the metric.
 - The numbers arrive after the rows. A failed answer leaves the rows as they are, and the head of the column has the button "Try again".
 - A person sees the column with both rights of the counted resource, unless a [rule for `hidden`](rights.md) can close the field of `through` or another field that the metric reads. Records outside the sight of the person are in no number, so a row with only such records shows zeros.
+- A person hides and shows the column with the button ["Columns"](resources.md#columns-and-page-size). A hidden column asks the server for nothing.
 - A list within a record has the column too.
 
 ## Colors of a status

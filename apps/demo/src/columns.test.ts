@@ -12,9 +12,12 @@ import { startDemo } from './testing/server.ts';
 
 const { set, manifest } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
 const [COLLEAGUE, RECEPTION] = ['4', '10'];
+const CARETAKER = set.persons.find(({ role }) => role === 'caretaker')?.id ?? '';
 const START = ['Title', 'Room', 'Due on', 'Cost in coins', 'Trades', 'Parts'];
+const HELD = 'Bookings held, last 7 days';
 const ROOMS = [
 	'Name',
+	HELD,
 	'Capacity',
 	'Intercom',
 	'Coins per hour',
@@ -147,6 +150,56 @@ test('the store keeps what a person changed and forgets a column that is gone', 
 			yield* toggle(session, 'Parts');
 			const kept = yield* store.get('1/columns.Repairs');
 			expect(JSON.parse(kept ?? '')).toEqual({ roomId: false, tags: true });
+		})
+	));
+
+test('a person hides the days of a metric like a column, and hidden days ask the server for nothing', () =>
+	run(
+		Effect.gen(function* () {
+			const store = yield* storeWith();
+			const session = yield* openList({ url: '/rooms', store });
+			expect(session.inputs('BookingTally')).toHaveLength(1);
+			yield* openColumns(session);
+			expect(offeredIn(session, { checked: true })).toEqual(ROOMS);
+			yield* toggle(session, HELD);
+			const others = ROOMS.filter((title) => title !== HELD);
+			expect(columnsIn(session)).toEqual(others);
+			yield* press(session, button('Go to next page'));
+			yield* session.wait('10 minutes');
+			yield* session.answered;
+			expect(session.inputs('BookingTally')).toEqual([]);
+
+			const again = yield* openList({ url: '/rooms', store });
+			expect(columnsIn(again)).toEqual(others);
+			expect(again.inputs('BookingTally')).toEqual([]);
+			yield* openColumns(again);
+			expect(offeredIn(again, { checked: true })).toEqual(others);
+			yield* toggle(again, HELD);
+			expect(columnsIn(again)).toEqual(ROOMS);
+			expect(again.inputs('BookingTally')).toHaveLength(1);
+			expect(again.rows()[0]).toMatch(/\d bookings? in 7 days/);
+		})
+	));
+
+test('the store forgets a metric that is gone, and keeps one that this person may not see today', () =>
+	run(
+		Effect.gen(function* () {
+			const kept = '{"card Gone":false,"card Lost":true,"card Held":false}';
+			const store = yield* storeWith({
+				'1/columns.Rooms': kept,
+				[`${CARETAKER}/columns.Rooms`]: kept
+			});
+			for (const person of ['1', CARETAKER]) {
+				const session = yield* openList({ url: '/rooms', store, person });
+				const start = columnsIn(session);
+				expect(start.slice(0, 2)).toEqual(['Name', 'Capacity']);
+				expect(ROOMS).toEqual(expect.arrayContaining(start));
+				yield* openColumns(session);
+				expect(offeredIn(session).includes(HELD)).toBe(person === '1');
+				yield* toggle(session, 'Capacity');
+				const now = yield* store.get(`${person}/columns.Rooms`);
+				expect(JSON.parse(now ?? '')).toEqual({ 'card Held': false, capacity: false });
+			}
 		})
 	));
 

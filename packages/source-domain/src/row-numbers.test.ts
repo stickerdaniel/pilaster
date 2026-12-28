@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 import { Money, refersTo } from '#repo/core/internal';
 import { RecordStore } from './store.ts';
 import { startPostgres } from './testing/postgres.ts';
-import { carry, guardsLive, MayBorrow, Records } from './testing/workshop.ts';
+import { carry, guardsLive, MayBorrow, MaySeeShelves, Records } from './testing/workshop.ts';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -69,7 +69,7 @@ class ProductRecord extends Records.Aggregate('Product', {
 }) {}
 class Products extends Records.Resource('Products', {
 	from: ProductRecord,
-	right: MayBorrow,
+	right: { list: MayBorrow, record: MaySeeShelves },
 	title: 'id',
 	filters: ['secret', 'at', 'paidAt']
 }) {}
@@ -86,9 +86,9 @@ const openShop = Effect.fn(function* (store: Layer.Layer<RecordStore>) {
 			Layer.provideMerge(Layer.merge(store, guardsLive))
 		)
 	);
-	const as = (person: 'ada' | 'gil') =>
+	const as = (person: 'ada' | 'gil' | 'pia') =>
 		ShopApi.clientInProcess.pipe(Effect.provide(carry(person)), Effect.provide(context));
-	return { ada: yield* as('ada'), gil: yield* as('gil') };
+	return { ada: yield* as('ada'), gil: yield* as('gil'), pia: yield* as('pia') };
 });
 
 type Client = Effect.Success<ReturnType<typeof openShop>>['ada'];
@@ -244,6 +244,19 @@ test.each([
 		})
 	)
 );
+
+test('the right to the list alone counts all records and none for a row', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, pia } = yield* openShop(RecordStore.layerMemory);
+			yield* stock(ada, { oak: OPEN }, [{}]);
+			expect(yield* pia.ProductCount({ search: '', filters: {} })).toBe(1);
+			expect(yield* Effect.flip(Effect.asVoid(pia.ProductTally(rows('oak'))))).toMatchObject({
+				_tag: 'NotAllowed'
+			});
+			expect(yield* Effect.flip(listed(pia, 'oak'))).toMatchObject({ _tag: 'FieldUnseen' });
+		})
+	));
 
 test('a query takes the rows of one page, through a field with one reference', () =>
 	run(
