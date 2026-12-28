@@ -1,6 +1,7 @@
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Option from 'effect/Option';
 import type { Component, Query } from 'effect/ui';
+import type { Hit } from '#repo/core/internal';
 import { ReadSearch } from '../resource/search-queries.ts';
 import { beginsWith } from '../resource/own-search.ts';
 import type { Entry } from './kit.ts';
@@ -23,8 +24,7 @@ export interface Searching {
 		readonly title: string;
 		readonly count: number;
 		readonly hits: ReadonlyArray<{
-			readonly id: string;
-			readonly title: string;
+			readonly hit: Hit;
 			readonly href: string;
 		}>;
 		readonly all: { readonly text: string; readonly href: string } | null;
@@ -58,10 +58,9 @@ export const searchingOf = (entries: ReadonlyMap<string, Entry>, routes: AnyRout
 				resource,
 				title: entry.title,
 				count,
-				hits: hits.map(({ id, title }) => ({
-					id,
-					title: title ?? id,
-					href: hrefTo(resource, 'record', { id })
+				hits: hits.map((hit) => ({
+					hit,
+					href: hrefTo(resource, 'record', { id: hit.id })
 				})),
 				all:
 					count > hits.length

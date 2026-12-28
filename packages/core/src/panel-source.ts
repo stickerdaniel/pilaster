@@ -118,7 +118,14 @@ export const SearchAnswer = Schema.Struct({
 		Schema.Struct({
 			resource: Schema.String,
 			count: Schema.Int,
-			hits: Schema.Array(Schema.Struct({ id: Schema.String, title: Schema.NullOr(Schema.String) }))
+			hits: Schema.Array(
+				Schema.Struct({
+					id: Schema.String,
+					title: Schema.NullOr(Schema.String),
+					record: Schema.Record(Schema.String, Schema.Json),
+					labels: Schema.Record(Schema.String, Schema.String)
+				})
+			)
 		})
 	),
 	unanswered: Schema.Array(Schema.String)

@@ -49,7 +49,8 @@ export const RelationInput = <Msg>(
 				readonly: busy,
 				invalid,
 				describedBy,
-				autofocus
+				autofocus,
+				opens: entered.opens ?? false
 			},
 			onEmit: { Picked: ({ choice }) => onChange(choice.id, choice.label) }
 		})

@@ -5,7 +5,7 @@ import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import * as Struct from 'effect/Struct';
 import { Command, Component, Head, type Query, Router, Subscription, UiSchema } from 'effect/ui';
-import { Html } from 'effect/ui/html';
+import { Html, HtmlSubscription } from 'effect/ui/html';
 import {
 	Anchor,
 	anchorLabel,
@@ -37,6 +37,8 @@ import {
 } from '#repo/core/internal';
 import { entriesIn, narrowedText } from '#repo/fields/internal';
 import { changesAfter } from '../action/changes.ts';
+import { ON_A_PHONE, TypedCells } from '../cells/cells.ts';
+import { AnyAct, editorsIn, isEditedInList, KeptEdits, pencilsIn } from '../cells/late-list.ts';
 import { FocusIfLost, FocusInPlaceIfLost } from '../focus.ts';
 import { ReadServed, RefreshRows } from '../resource/panel-queries.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
@@ -143,7 +145,9 @@ const ListMessage = UiSchema.TaggedEnum({
 	PickedForMany: { action: Schema.String },
 	ClickedNew: {},
 	AskedAgain: { resource: Schema.String },
-	Landed: {}
+	Landed: {},
+	Edited: { act: AnyAct },
+	ChangedPhone: { phone: Schema.Boolean }
 });
 
 const Acted = Schema.Struct({ id: Schema.String, row: Schema.Int, landed: Schema.Boolean });
@@ -434,9 +438,51 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		const isRead = results.every((result) => AsyncResult.isSuccess(result) && !result.waiting);
 		return followed(selection, {
 			under: underOf(props),
-			ended: props.ended,
+			ended: props.ended.filter(
+				({ shown }) => shown === null || shown === (sideOf(listingIn(props).filters) ?? 'any')
+			),
 			page: isRead ? pageOfRows(props, queries) : undefined
 		});
+	};
+
+	const editorsFor = editorsIn(kit);
+	const edited = (act: typeof AnyAct.Type) => ListMessage.Edited({ act });
+
+	const listedIn = (
+		props: RowsProps,
+		queries: Parameters<typeof pageOfRows>[1] & {
+			readonly total: Query.Result<typeof kit.queries.CountRecords>;
+		}
+	) => {
+		const { person, route, saved } = props;
+		const { search, filters } = listingIn(props);
+		const seen = kit.seenBy(person);
+		const position = positionIn(props);
+		const page = Option.getOrUndefined(AsyncResult.value(pageAfter(queries.page, saved)));
+		const results = [queries.page, ...queries.neighbours.map(({ result }) => result)];
+		const { at, near } = pageOfRows(props, queries);
+		const path = routes.printPath(route);
+		const narrowing = [...kit.narrowedBy(person), ...Object.keys(filters)];
+		return {
+			person,
+			list: listOf(props),
+			route,
+			path,
+			at: JSON.stringify([path, listOf(props), underOf(props), at]),
+			rows: page?.entries,
+			fields: shownIn(props),
+			near,
+			narrows: (field: string) =>
+				narrowing.includes(field) || (search !== '' && seen.search.includes(field)),
+			saved,
+			isSettled:
+				results.every((result) => AsyncResult.isSuccess(result) && !result.waiting) &&
+				changesAfter(saved, queries.page).length === 0,
+			first: (position.page - 1) * addressOf(props).page_size + 1,
+			total: totalIn(queries.total),
+			previous: page && position.page > 1 ? pageBefore(position, page) : undefined,
+			next: page?.next ? { page: position.page + 1, cursor: page.next } : undefined
+		};
 	};
 
 	const totalIn = (result: Query.Result<typeof queries.CountRecords>) =>
@@ -487,8 +533,12 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			acted: Schema.NullOr(Acted),
 			limit: Schema.NullOr(Limit),
 			columns: Schema.NullOr(Schema.Boolean),
-			selection: Selection
+			selection: Selection,
+			edits: KeptEdits,
+			phone: Schema.Boolean
 		}),
+		reads: { cells: { provider: TypedCells, optional: true } },
+		restore: (model) => ({ ...model, edits: null }),
 		message: ListMessage,
 		events: PageEvents,
 		queries: {
@@ -545,7 +595,9 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			acted: null,
 			limit: null,
 			columns: null,
-			selection: { ...NOTHING, under: underOf(props) }
+			selection: { ...NOTHING, under: underOf(props) },
+			edits: null,
+			phone: false
 		}),
 		onPropsChange: ({ landings }, previous) =>
 			landings === previous.landings ? undefined : ListMessage.Landed(),
@@ -652,6 +704,21 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 							ref: next ? RowLink.at(kit.recordHref(next.id)) : heading
 						}).pipe(Command.asNoop)
 					);
+				},
+				ChangedPhone: ({ phone }) => $.evolve({ phone: () => phone }),
+				Edited: ({ act }) => {
+					const editors = editorsFor($.props.person);
+					if (!editors) return $.model;
+					const listed = listedIn($.props, $.queries);
+					const { cells } = $.reads;
+					const next = editors.update($.model.edits, act, listed, { cells, routes, on: edited });
+					const { edits, page, form, sends, commands } = next;
+					const step = $.evolve({ edits: () => edits }).run(
+						...commands,
+						...(page ? [patch({ page: page.page, cursor: page.cursor ?? undefined })] : [])
+					);
+					const sent = sends ? step.send(TypedCells, sends) : step;
+					return form === undefined ? sent : sent.emit(PageEvents.OpenedForm({ id: form }));
 				}
 			});
 		},
@@ -685,14 +752,16 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				limit &&
 					page &&
 					isAsked(limit, addressOf(props)) &&
-					Subscription.make('limited', limit.field, () => Stream.succeed(ListMessage.Landed()))
+					Subscription.make('limited', limit.field, () => Stream.succeed(ListMessage.Landed())),
+				isEditedInList(kit, props.person) &&
+					HtmlSubscription.onMediaQuery(ON_A_PHONE, (phone) => ListMessage.ChangedPhone({ phone }))
 			];
 		},
 		head: ({ props }) =>
 			props.within
 				? []
 				: [Head.title(sideIn(props) === 'archived' ? archivedTitle(kit) : kit.title)],
-		view: (h, { typing, columns, selection: kept }) => {
+		view: (h, { typing, columns, selection: kept, edits, phone }) => {
 			const { person, saved, available, within } = h.props;
 			const address = addressOf(h.props);
 			const refusal = refusalIn(h.queries.page);
@@ -804,6 +873,14 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 							.children('Clear')
 					]
 				};
+			const editors = editorsFor(person)?.view(
+				h,
+				edits,
+				listedIn(h.props, h.queries),
+				h.reads.cells,
+				edited
+			);
+			const page = pageAfter(h.queries.page, saved);
 			const buttons = [
 				...(within
 					? []
@@ -835,7 +912,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 								onEmit: { Picked: ({ value }) => ListMessage.PickedForMany({ action: value }) }
 							})
 						),
-				(available ? alone.length > 0 : kit.mayActAlone(person)) &&
+				(available ? alone.length > 0 : kit.aloneFor(person).length > 0) &&
 					h.div
 						.key('alone')
 						.class(available ? 'contents' : 'invisible contents')
@@ -930,7 +1007,17 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 							results: h.queries as object as Results
 						}),
 						start: columnsFor(person, startFor(person, within?.through), { side }),
-						page: refusal ? failed : pageAfter(h.queries.page, saved),
+						page: refusal
+							? failed
+							: AsyncResult.map(page, (page) => ({
+									...page,
+									entries: editors?.rows ?? page.entries
+								})),
+						editors,
+						pencils: side !== 'archived' && {
+							areShown: phone,
+							of: pencilsIn(h, kit, person, editors?.starts)
+						},
 						position: positionIn(h.props),
 						pageSize: address.page_size,
 						pageSizes: within ? PageSize.literals : PAGE_SIZES,

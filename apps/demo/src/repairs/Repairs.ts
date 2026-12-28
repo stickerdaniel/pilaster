@@ -119,6 +119,7 @@ export class Repairs extends Records.Resource('Repairs', {
 	filters: ['internal', 'cost', 'due', 'description'],
 	sorts: ['due', 'title', 'cost'],
 	list: ['title', 'roomId', 'due', 'cost', 'trades', 'partIds'],
+	editInList: ['title', 'roomId', 'due', 'cost', 'internal'],
 	detail: [
 		'title',
 		'roomId',

@@ -98,6 +98,22 @@ class Posters extends Records.Resource('Posters', {
 	search: ['title']
 }) {}
 
+class StallRecord extends Records.Aggregate('Stall', {
+	schema: Schema.Struct({
+		...Named,
+		makerIds: Schema.Array(Schema.String)
+			.annotate({ admin: { as: 'badge' } })
+			.pipe(Admin.refersTo(() => MakerRecord.schema))
+	}),
+	right: MayBorrow
+}) {}
+class Stalls extends Records.Resource('Stalls', {
+	from: StallRecord,
+	right: MayBorrow,
+	title: 'name',
+	search: ['name']
+}) {}
+
 const plain = { schema: Schema.Struct(Named), right: MayBorrow } as const;
 class VaultRecord extends Records.Aggregate('Vault', plain) {}
 class Vaults extends Records.Resource('Vaults', {
@@ -122,7 +138,17 @@ class Drafts extends Records.Resource('Drafts', {
 	inSearch: false
 }) {}
 
-const resources = Records.all(Makers, Deals, Letters, Replies, Posters, Vaults, Drawers, Drafts);
+const resources = Records.all(
+	Makers,
+	Deals,
+	Letters,
+	Replies,
+	Posters,
+	Stalls,
+	Vaults,
+	Drawers,
+	Drafts
+);
 class Fair extends Domain.Model('Fair', resources) {}
 class FairApi extends Domain.Api('FairApi', { model: Fair }) {}
 connect(FairApi);

@@ -1,5 +1,4 @@
 import * as Effect from 'effect/Effect';
-import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { expect, test } from 'vitest';
 import { generateFixtures } from '../fixtures.ts';
@@ -24,7 +23,7 @@ test('a lens that lists a formatted text shows it without marks from the first l
 				const { url } = yield* startDemo(set);
 				const session = yield* visit(url, { url: '/described', views: pagesWith({}) });
 				yield* session.answered;
-				const [table] = session.root.all(HtmlLocator.role('table')).map(Locator.textOf);
+				const [table] = session.root.all(Locator.tag('table')).map(Locator.textOf);
 				expect(table).toContain('Before the technician comes');
 				expect(table).not.toContain('## ');
 			})

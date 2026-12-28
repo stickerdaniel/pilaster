@@ -508,6 +508,21 @@ test.each<[string, () => unknown, string]>([
 		'The input roomId of Create is chosen from other records, so the reads of Bookings need the query choices'
 	],
 	[
+		'a list that changes a field its update action leaves alone',
+		() => Admin.Resource('Bookings', { ...bookings, editInList: ['roomId', 'status'] }),
+		'Bookings changes status in its list, and its update action Edit does not ask for it. Take status out of editInList, or let the update action ask for it'
+	],
+	[
+		'a list that changes a field without an update action',
+		() => Admin.Resource('Rooms', { ...rooms, editInList: ['capacity'] }),
+		'Rooms changes capacity in its list, and it has no update action. Take capacity out of editInList, or let the update action ask for it'
+	],
+	[
+		'a list that changes a field no cell has an editor for',
+		() => Admin.Resource('Bookings', { ...bookings, editInList: ['start'] }),
+		'Bookings changes start in its list, and a cell has no editor for the kind dateTime. It has one for text, number, money, boolean, choice, date, relation. Take start out of editInList'
+	],
+	[
 		'a field in two sections',
 		() =>
 			Admin.Resource('Rooms', {

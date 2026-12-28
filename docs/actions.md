@@ -340,6 +340,8 @@ export class Repairs extends Records.Resource('Repairs', {
 
 The list then has a box in front of each row and the button "Actions". A person ticks up to 1,000 rows on any pages, or takes everything that the search and the filters show. The boxes stand there for a person who has the right of one such action. A record that did not take part stays selected, so the person can start again with these alone.
 
+A button in the header shows how far the run is, on every page, after a reload and on another device. It opens "Your actions" with the runs of this person from the last 7 days. The person stops a run there, reads why a record was left out, tries these again or shows them in the list. A run of more than 40 records opens "Your actions" by itself, and so does a run that left records out while the person is still on its page. A person without a run has no button.
+
 ```ts parcels.ts
 import * as Domain from '@alchemy.run/domain';
 import * as Schema from 'effect/Schema';

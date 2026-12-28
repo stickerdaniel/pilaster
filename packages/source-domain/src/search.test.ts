@@ -23,10 +23,18 @@ type Fair = Effect.Success<ReturnType<typeof openFair>>;
 type Client = Fair['ada'];
 type Receipt = { readonly commits: ReadonlyArray<{ stream: string; version: number }> };
 
-const ask = (client: Client, term: string, only: string | null = null) =>
+const answerTo = (client: Client, term: string, only: string | null = null) =>
 	client.PilasterSearch({ term, only });
+const ask = (client: Client, term: string, only: string | null = null) =>
+	Effect.map(answerTo(client, term, only), ({ groups, unanswered }) => ({
+		groups: groups.map((group) => ({
+			...group,
+			hits: group.hits.map(({ id, title }) => ({ id, title }))
+		})),
+		unanswered
+	}));
 const bodyOf = (client: Client, term: string, only: string | null = null) =>
-	Effect.map(ask(client, term, only), (answer) => JSON.stringify(answer));
+	Effect.map(answerTo(client, term, only), (answer) => JSON.stringify(answer));
 const NOTHING = JSON.stringify({ groups: [], unanswered: [] });
 
 const everything = { search: '', filters: {} } as const;
@@ -38,6 +46,7 @@ const settled = (client: Client, receipts: readonly Receipt[]) => {
 		client.LetterCount(everything, options),
 		client.ReplyCount(everything, options),
 		client.PosterCount(everything, options),
+		client.StallCount(everything, options),
 		client.VaultCount(everything, options),
 		client.DrawerCount(everything, options),
 		client.DraftCount(everything, options)
@@ -131,6 +140,57 @@ describe.each([
 			})
 		));
 
+	test('a hit tells its short columns with the names of related records, and no value that is hidden', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, gil } = yield* open;
+				const letter = { id: 'l1', subject: 'Oak sale', place: 'Harbour', sealed: true };
+				yield* settled(ada, [
+					yield* ada.CreateMaker(maker('m1', 'Oak Works', { phone: '555-0101' })),
+					yield* ada.CreateMaker(maker('m2', 'Oak Vault', { secret: true })),
+					yield* ada.CreateDeal({ id: 'd1', makerId: 'm1', note: 'oak planks' }),
+					yield* ada.CreateDeal({ id: 'd2', makerId: 'm2', note: 'oak beams' }),
+					yield* ada.CreateLetter(letter)
+				]);
+				const told = (client: Client, only: string, term = 'oak') =>
+					Effect.map(answerTo(client, term, only), ({ groups }) =>
+						groups.flatMap(({ hits }) => hits.map(({ record, labels }) => ({ record, labels })))
+					);
+				expect(yield* told(ada, 'Makers')).toContainEqual({
+					record: { phone: '555-0101' },
+					labels: {}
+				});
+				expect(yield* told(gil, 'Makers')).toEqual([{ record: {}, labels: {} }]);
+				expect(yield* told(gil, 'Deals', 'beams')).toEqual([
+					{ record: { note: 'oak beams' }, labels: {} }
+				]);
+				expect(yield* bodyOf(gil, 'beams')).not.toMatch(/Vault|m2/);
+				expect(yield* told(gil, 'Letters', 'harbour')).toEqual([
+					{ record: { place: 'Harbour' }, labels: {} }
+				]);
+				expect(yield* bodyOf(gil, 'harbour')).not.toContain('sale');
+			})
+		));
+
+	test('a hit with several related records leaves out each one out of sight, as a row does', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, gil } = yield* open;
+				yield* settled(ada, [
+					yield* ada.CreateMaker(maker('m1', 'Oak Works')),
+					yield* ada.CreateMaker(maker('m2', 'Oak Vault', { secret: true })),
+					yield* ada.CreateStall({ id: 's1', name: 'Pier', makerIds: ['m1', 'm2'] })
+				]);
+				const told = (client: Client) =>
+					Effect.map(answerTo(client, 'pier'), ({ groups }) =>
+						groups.flatMap(({ hits }) => hits.map(({ record }) => record))
+					);
+				expect(yield* told(ada)).toEqual([{ makerIds: ['m1', 'm2'] }]);
+				expect(yield* told(gil)).toEqual([{ makerIds: ['m1'] }]);
+				expect(yield* bodyOf(gil, 'pier')).not.toMatch(/Vault|m2/);
+			})
+		));
+
 	test('a relation is searched without a read of the related records that no hit names', () =>
 		run(
 			Effect.gen(function* () {
@@ -168,7 +228,13 @@ describe.each([
 				expect((yield* ask(ada, 'quarry')).groups).toMatchObject([{ count: 2 }]);
 				expect(yield* bodyOf(gil, 'quarry')).toBe(
 					JSON.stringify({
-						groups: [{ resource: 'Makers', count: 1, hits: hits(['open', 'Quarry One']) }],
+						groups: [
+							{
+								resource: 'Makers',
+								count: 1,
+								hits: [{ id: 'open', title: 'Quarry One', record: {}, labels: {} }]
+							}
+						],
 						unanswered: []
 					})
 				);

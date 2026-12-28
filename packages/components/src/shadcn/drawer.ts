@@ -1,6 +1,7 @@
 import type { Component } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { Drawer } from 'effect/ui/kit';
+import { cn } from './utils.ts';
 
 export { Drawer };
 
@@ -9,11 +10,18 @@ type DrawerParts = Component.Headless.Parts<typeof Drawer>;
 export const DrawerHandle = <Msg>(h: Html.H<Msg>) =>
 	h.div.class('mx-auto mt-4 h-1.5 w-25 shrink-0 rounded-full bg-muted').attr('aria-hidden', 'true');
 
-export const DrawerContent = <Msg>(h: Html.H<Msg>, drawer: DrawerParts) =>
+export const DrawerContent = <Msg>(
+	h: Html.H<Msg>,
+	drawer: DrawerParts,
+	{ dims = true, class: extra }: { readonly dims?: boolean; readonly class?: string } = {}
+) =>
 	drawer
 		.popup(
 			h.div.class(
-				'pointer-events-auto flex max-h-full w-full translate-y-(--drawer-swipe-movement-y) flex-col overflow-hidden rounded-t-xl border-t bg-background text-sm text-foreground outline-hidden select-text motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-[cubic-bezier(0.32,0.72,0,1)] data-ending-style:translate-y-full data-starting-style:translate-y-full data-swiping:duration-0'
+				cn(
+					'pointer-events-auto flex max-h-full w-full translate-y-(--drawer-swipe-movement-y) flex-col overflow-hidden rounded-t-xl border-t bg-background text-sm text-foreground outline-hidden select-text motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-[cubic-bezier(0.32,0.72,0,1)] data-ending-style:translate-y-full data-starting-style:translate-y-full data-swiping:duration-0',
+					extra
+				)
 			)
 		)
 		.attr('data-slot', 'drawer-content')
@@ -23,7 +31,10 @@ export const DrawerContent = <Msg>(h: Html.H<Msg>, drawer: DrawerParts) =>
 			return portal.children(
 				drawer.backdrop(
 					h.div.class(
-						'fixed inset-0 z-50 bg-black/10 opacity-[calc(1-var(--drawer-swipe-progress,0))] transition-opacity duration-300 data-ending-style:opacity-0 data-starting-style:opacity-0 data-swiping:duration-0'
+						cn(
+							'fixed inset-0 z-50 opacity-[calc(1-var(--drawer-swipe-progress,0))] transition-opacity duration-300 data-ending-style:opacity-0 data-starting-style:opacity-0 data-swiping:duration-0',
+							dims && 'bg-black/10'
+						)
 					)
 				),
 				drawer

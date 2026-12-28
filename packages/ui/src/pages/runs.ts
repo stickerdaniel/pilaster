@@ -34,23 +34,32 @@ import {
 	titleOfRun,
 	turnsOf
 } from './run-texts.ts';
+import { Named } from './selection.ts';
 
 type KitOf = (resource: string) => Kit | undefined;
 
-const RunEvents = UiSchema.TaggedEnum({
-	Repeated: { id: Schema.String, resource: Schema.String, ids: Schema.Array(Schema.String) },
+export const RunEventFields = {
+	Repeated: {
+		id: Schema.String,
+		resource: Schema.String,
+		action: Schema.String,
+		ids: Schema.Array(Schema.String),
+		after: Schema.String
+	},
 	Shown: {
 		id: Schema.String,
 		resource: Schema.String,
-		records: Schema.Array(Schema.Struct({ id: Schema.String, title: Schema.String }))
+		records: Schema.Array(Named)
 	}
-});
+};
+
+const RunEvents = UiSchema.TaggedEnum(RunEventFields);
 
 const RowMessage = UiSchema.TaggedEnum({
 	ToggledReasons: {},
 	PressedCancel: {},
 	AnsweredCancel: { answered: Schema.Boolean },
-	Followed: {},
+	Followed: { ended: Schema.Boolean },
 	PressedAgain: { ids: Schema.Array(Schema.String) },
 	AnsweredAgain: { ids: Schema.Array(Schema.String), answer: StartAnswer },
 	PressedShow: {}
@@ -67,7 +76,7 @@ const TROUBLES = {
 };
 
 const paceIn = ({ stands }: OwnRun, at: number) =>
-	stands._tag === 'Working' ? { at, settled: stands.done } : null;
+	stands._tag === 'Working' && stands.done > 0 ? { at, settled: stands.done } : null;
 
 const triedAgain = ({ leftOut, again }: RunAnswer) => {
 	const countOf = (outcomes: ReadonlyArray<RunLeftOut['outcome']>) =>
@@ -79,7 +88,7 @@ const triedAgain = ({ leftOut, again }: RunAnswer) => {
 	};
 };
 
-const ring = <Msg>(h: Html.H<Msg>, share: number, className: string) =>
+export const ring = <Msg>(h: Html.H<Msg>, share: number, className: string) =>
 	h.svg
 		.class(cn('-rotate-90', className))
 		.attrs({
@@ -166,7 +175,8 @@ export const runRowOf = (kitOf: KitOf) => {
 			repeated: false,
 			trouble: null
 		}),
-		onPropsChange: () => RowMessage.Followed(),
+		onPropsChange: ({ run }, previous) =>
+			RowMessage.Followed({ ended: isOver(run) && !isOver(previous.run) }),
 		update: {
 			ToggledReasons: ($) => $.evolve({ open: (open) => !open }),
 			PressedCancel: ($) =>
@@ -179,9 +189,13 @@ export const runRowOf = (kitOf: KitOf) => {
 				answered || isOver($.props.run)
 					? $.model
 					: $.set({ ...$.model, canceling: false, trouble: 'uncanceled' as const }),
-			Followed: ($) => {
+			Followed: ($, { ended }) => {
 				const { run, at } = $.props;
-				const next = { ...$.model, pace: $.model.pace ?? paceIn(run, at) };
+				const next = {
+					...$.model,
+					open: $.model.open || (ended && leftOutOf(run) > 0),
+					pace: $.model.pace ?? paceIn(run, at)
+				};
 				if (!isOver(run) || !next.canceling) return next;
 				return $.set({ ...next, canceling: false, trouble: null }).run(
 					FocusIfLost.make({ ref: Title.at(run.id) }).pipe(Command.asNoop)
@@ -206,7 +220,15 @@ export const runRowOf = (kitOf: KitOf) => {
 					Started: ({ id }) =>
 						$.set({ ...idle, repeated: true })
 							.run(FocusIfLost.make({ ref: Title.at(run.id) }).pipe(Command.asNoop))
-							.emit(RunEvents.Repeated({ id, resource: run.resource, ids })),
+							.emit(
+								RunEvents.Repeated({
+									id,
+									resource: run.resource,
+									action: run.action,
+									ids,
+									after: run.id
+								})
+							),
 					Refused: () => $.set({ ...idle, trouble: 'refused' as const }),
 					Invalid: () => $.set({ ...idle, trouble: 'refused' as const }),
 					Denied: () => $.set({ ...idle, trouble: 'denied' as const }),
@@ -302,6 +324,9 @@ export const runRowOf = (kitOf: KitOf) => {
 								.class('text-muted-foreground')
 								.children(canceling ? 'Stopping' : timeLeft(stands, pace, at))
 						),
+					h.p
+						.class('mt-1.5 text-pretty text-muted-foreground')
+						.children('It goes on when you leave this page.'),
 					notice
 				);
 			}

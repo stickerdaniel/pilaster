@@ -1,14 +1,16 @@
 import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import type * as Scope from 'effect/Scope';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { afterEach, expect, test } from 'vitest';
+import { PanelSource } from '#repo/core/internal';
 import { ReadPulse } from '#repo/ui/internal';
 import { DemoAdmin } from './admin.ts';
 import { generateFixtures } from './fixtures.ts';
-import { pagesWith } from './pages.ts';
+import { DemoSources, pagesWith } from './pages.ts';
 import { Repairs } from './repairs/Repairs.ts';
 import { button, surface, visit } from './testing/app.ts';
 import { startDemo } from './testing/server.ts';
@@ -37,6 +39,23 @@ afterEach(() => {
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
 
+const works = JSON.stringify({
+	id: 'elsewhere',
+	resource: 'Repairs',
+	action: 'Archive',
+	began: Date.now(),
+	count: 1204,
+	done: 1,
+	left: 0,
+	stands: { _tag: 'Working', done: 1, total: 1204, beside: 0 }
+});
+const elsewhere = {
+	answered: (body: string, tag: string) =>
+		tag === 'PilasterPulse'
+			? body.replaceAll(/"runs":\[.*?\],"desk"/g, `"runs":[${works}],"desk"`)
+			: body
+};
+
 type Session = Effect.Success<ReturnType<typeof visit>>;
 
 const open = Effect.fn(function* (
@@ -61,7 +80,7 @@ const lines = (session: Session) =>
 const wordsOf = (session: Session) =>
 	session
 		.inputs('PilasterPulse')
-		.map(({ here }) => here as Readonly<Record<string, unknown>> | undefined);
+		.flatMap(({ here }) => (here ? [here as Readonly<Record<string, unknown>>] : []));
 const go = (session: Session, href: string) =>
 	Effect.andThen(session.follow(href), session.answered);
 const later = (session: Session, halfMinutes = 1) =>
@@ -316,7 +335,7 @@ test('a tab with typed input that closes says nothing after its last word', () =
 		})
 	));
 
-test('a record whose resource knows nobody costs no request and has no line', () =>
+test('a record whose resource knows nobody sends no word about itself and has no line', () =>
 	run(
 		Effect.gen(function* () {
 			const { url } = yield* startDemo(few);
@@ -446,35 +465,99 @@ test('a request names the last answer about pins and views, so that the server s
 			yield* go(session, list);
 			expect(session.inputs('PilasterPulse').map((asked) => asked['desk'])).toEqual([
 				null,
+				desk?.revision,
 				desk?.revision
 			]);
 		})
 	));
 
+test('a panel without actions on many records asks who edits twice a minute, and a list asks nothing', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const alone = Layer.effect(
+				PanelSource,
+				Effect.map(PanelSource, (source) => ({ ...source, runs: undefined }))
+			).pipe(Layer.provideMerge(DemoSources));
+			const session = yield* visit(url, {
+				person: ADA,
+				url: list,
+				views: pagesWith({}, alone as typeof DemoSources)
+			});
+			yield* session.answered;
+			yield* later(session, 2);
+			expect(session.inputs('PilasterPulse')).toEqual([]);
+			yield* go(session, page);
+			yield* open(url, BEN, form);
+			for (let passed = 0; passed < 60; passed += 2) {
+				yield* session.wait('2 seconds');
+				yield* session.answered;
+			}
+			expect(lines(session)).toEqual([`${nameOf(BEN)} is editing`]);
+			expect(session.inputs('PilasterPulse')).toHaveLength(3);
+		})
+	));
+
+test('the button of the own actions stays while a record and its form open', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const session = yield* visit(url, { person: ADA, url: list, changed: elsewhere });
+			yield* session.answered;
+			const opener = HtmlLocator.role('button', { name: 'Your actions, 1 of 1,204 done' });
+			yield* session.expect(opener).toExist();
+			for (const href of [page, form, page, list]) {
+				const slow = yield* session.delayNext('PilasterPulse');
+				yield* session.follow(href);
+				yield* session.until(slow.caught);
+				yield* session.expect(opener).toExist();
+				yield* slow.release;
+				yield* session.answered;
+			}
+		})
+	));
+
+test.each([
+	['Plan', []],
+	['New room', []],
+	['Edit', [`Edits ${first.id}`]]
+] as const)(
+	'on a record, "%s" of the search counts as editing only when it is the form of this record',
+	(found, edits) =>
+		run(
+			Effect.gen(function* () {
+				const { url } = yield* startDemo(few);
+				const session = yield* visit(url, { person: ADA, url: page, measured: true });
+				yield* session.answered;
+				yield* session.click(button('Search everything'));
+				yield* session.answered;
+				yield* session.type(HtmlLocator.role('combobox', { name: 'Search' }), found);
+				const name = new RegExp(`^${found}`);
+				const option = HtmlLocator.role('option', { name });
+				const [link] = session.root.all(Locator.inside(option, Locator.tag('a')));
+				if (link && 'attrs' in link) yield* session.follow(String(link.attrs?.['href']));
+				else yield* session.click(option);
+				yield* session.answered;
+				yield* session.expect(HtmlLocator.role('dialog', { name })).toExist();
+				yield* later(session);
+				const told = wordsOf(session).filter(({ _tag }) => _tag !== 'Reads');
+				expect([...new Set(told.map(({ _tag, id }) => `${_tag} ${id}`))]).toEqual(edits);
+				expect(lines(yield* open(url, BEN, page))).toEqual([
+					edits.length > 0 ? `${nameOf(ADA)} is editing` : ''
+				]);
+			})
+		)
+);
+
 test('a page asks who edits twice a minute while a run works, and names them the whole time', () =>
 	run(
 		Effect.gen(function* () {
-			const works = JSON.stringify({
-				id: 'elsewhere',
-				resource: 'Repairs',
-				action: 'Archive',
-				began: Date.now(),
-				count: 1204,
-				done: 1,
-				left: 0,
-				stands: { _tag: 'Working', done: 1, total: 1204, beside: 0 }
-			});
 			const { url } = yield* startDemo(few);
 			yield* open(url, BEN, `/repairs/${far.id}/edit`);
 			const session = yield* visit(url, {
 				person: ADA,
 				url: list,
-				changed: {
-					answered: (body, tag) =>
-						tag === 'PilasterPulse'
-							? body.replaceAll(/"runs":\[.*?\],"desk"/g, `"runs":[${works}],"desk"`)
-							: body
-				}
+				changed: elsewhere
 			});
 			yield* session.answered;
 			const choose = (where: Locator.Locator) =>
@@ -491,8 +574,8 @@ test('a page asks who edits twice a minute while a run works, and names them the
 				yield* session.answered;
 				expect(lines(session)).toEqual([`${nameOf(BEN)} is editing`]);
 			}
-			const words = wordsOf(session);
-			expect(words.length).toBeGreaterThanOrEqual(30);
-			expect(words.filter((word) => word)).toHaveLength(2);
+			const asked = session.inputs('PilasterPulse');
+			expect(asked.length).toBeGreaterThanOrEqual(30);
+			expect(asked.filter(({ here }) => here)).toHaveLength(2);
 		})
 	));

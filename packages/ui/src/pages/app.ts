@@ -4,18 +4,19 @@ import * as Option from 'effect/Option';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
-import { Command, Head, Mount, Router, Subscription, UiSchema, type Component } from 'effect/ui';
+import { Command, Component, Head, Mount, Router, Subscription, UiSchema } from 'effect/ui';
 import { Html, HtmlHead, HtmlSubscription } from 'effect/ui/html';
 import { Toaster, ToastProvider } from '#repo/components/internal';
-import { linksOf, NOBODY, type AnyAction } from '#repo/core/internal';
+import { linksOf, NOBODY, OwnRun, type AnyAction } from '#repo/core/internal';
 import { initialsOf } from '#repo/fields/internal';
 import { changesAfter } from '../action/changes.ts';
+import { cellsKeptBy } from '../cells/provider.ts';
 import { Presence, Who } from '../resource/here.ts';
-import { ReadAnswer, ReadPulse, RefreshRows } from '../resource/panel-queries.ts';
+import { ReadAnswer, ReadPulse, ReadServed, RefreshRows } from '../resource/panel-queries.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 import { SignedInApp, SignOut } from '../session/gate.ts';
 import { Shell } from '../shell.ts';
-import { ARCHIVED, hasSides, sideOf, type Side } from './archive.ts';
+import { ARCHIVED, hasSides, searchOf, Side, sideOf } from './archive.ts';
 import { contentOf, PAGE_ITSELF, type ListOnPage } from './content.ts';
 import { AvailableResult, FoundResult } from './current.ts';
 import type { DashboardPage } from './dashboard.ts';
@@ -30,7 +31,8 @@ import { previewsOf } from './preview.ts';
 import { KeepFolded } from './record-lists.ts';
 import { parseRoute, routeTo, RouteValue, SIGN_OUT, spotOf, type AnyRoutes } from './routes.ts';
 import { applySaved, SavedChange } from './saved.ts';
-import { EndedRun, Many } from './selection.ts';
+import { searchBoxOf } from './search-box.ts';
+import { EndedOnPage, GoingRun, Many, Named, OnPage } from './selection.ts';
 
 export interface Account {
 	readonly name: string;
@@ -38,11 +40,6 @@ export interface Account {
 	readonly links?: ReadonlyArray<{ readonly title: string; readonly href: string }>;
 }
 
-const OnPage = {
-	resource: Schema.String,
-	opener: Schema.String,
-	page: Schema.String
-};
 const Asked = Schema.Struct({
 	...OnPage,
 	turn: Schema.Int,
@@ -60,12 +57,8 @@ const Undo = Schema.Struct({
 	action: Schema.String,
 	row: AnyRow
 });
-const GoingRun = Schema.Struct({
-	...OnPage,
-	id: Schema.String,
-	ids: Schema.NullOr(Schema.Array(Schema.String))
-});
-const Ended = Schema.Struct({ ...OnPage, ...EndedRun.fields });
+
+const ReadRuns = Schema.Struct({ runs: Schema.Array(OwnRun), at: Schema.Number });
 
 const Place = Schema.Struct({ route: RouteValue, index: Schema.Int });
 
@@ -106,6 +99,11 @@ export const appOf = (
 	const menu = menuOf(navigation, desks);
 	const content = contentOf({ desks, routes, navigation, BoardPage });
 	const Previews = previewsOf(desks);
+	const CellsKept = cellsKeptBy((resource) => desks.get(resource)?.pages().kit);
+	const SearchBox = searchBoxOf(desks, routes, navigation);
+	const RunsTool = Component.lazy('RunsTool', () =>
+		import('./runs-tool.ts').then(({ runsToolOf }) => runsToolOf(desks))
+	);
 	const titled = (page: string) => `${page} - ${title}`;
 	const pagesAt = (route: RouteValue) => {
 		const spot = spotOf(route);
@@ -137,7 +135,7 @@ export const appOf = (
 		undos: Schema.Array(Undo),
 		saved: Schema.Array(SavedChange),
 		going: Schema.Array(GoingRun),
-		ended: Schema.Array(Ended),
+		ended: Schema.Array(EndedOnPage),
 		folded: Schema.Array(Schema.String),
 		kept: Kept,
 		stored: Kept,
@@ -145,7 +143,8 @@ export const appOf = (
 		landings: Schema.Record(Schema.String, Schema.Int),
 		leaving: Schema.String,
 		isNear: Schema.Boolean,
-		who: Schema.NullOr(Who)
+		who: Schema.NullOr(Who),
+		read: Schema.NullOr(ReadRuns)
 	});
 	type AppModel = typeof AppModel.Type;
 
@@ -169,6 +168,12 @@ export const appOf = (
 		RefusedForm: {},
 		Saved: { turn: Schema.Int, change: Schema.NullOr(SavedChange), stays: Schema.Boolean },
 		Started: { turn: Schema.Int, id: Schema.String },
+		Repeated: { run: GoingRun },
+		Shown: {
+			resource: Schema.String,
+			records: Schema.Array(Named),
+			side: Schema.NullOr(Side)
+		},
 		Unanswered: { turn: Schema.Int },
 		PlacedForm: { key: Schema.String },
 		Closed: { turn: Schema.Int },
@@ -179,7 +184,8 @@ export const appOf = (
 		ReleasedForm: {},
 		ReadAnswers: {},
 		CameNear: {},
-		ReadWho: { who: Schema.NullOr(Who) }
+		ReadWho: { who: Schema.NullOr(Who) },
+		ReadRuns: ReadRuns.fields
 	});
 
 	type AppMessage = typeof AppMessage.Type;
@@ -327,6 +333,9 @@ export const appOf = (
 						closing: false
 					}
 				: { ...model.form, closing: false },
+			ended: model.ended.filter(
+				({ shown, page }) => shown === null || page === routes.printPath(trail.page)
+			),
 			asked: model.asked.map((each) =>
 				each.tries > 0 || (stays && !isForm) ? each : { ...each, open: false }
 			)
@@ -479,23 +488,29 @@ export const appOf = (
 		model: AppModel,
 		message: AppMessage,
 		queries: {
+			served: { query: ReadServed, args: () => ({}) },
 			pulse: {
 				query: ReadPulse,
-				args: ({ model }) => {
-					const awaited = model.going.map(({ id }) => id);
+				args: ({ model, queries: { served } }) => {
+					const serves = Option.getOrUndefined(AsyncResult.value(served));
+					if (!serves) return undefined;
+					const own = [...model.going, ...model.ended.filter(({ shown }) => shown === null)];
+					const awaited = serves.runs ? own.map(({ id }) => id).toSorted() : null;
 					const spot = heldBy(model);
 					const here = spot && { ...spot, edits: showsForm(model) };
-					return here || awaited.length > 0 ? { awaited, here } : undefined;
-				}
+					return awaited || here ? { awaited, here } : undefined;
+				},
+				onChange: (result) =>
+					AsyncResult.isSuccess(result)
+						? AppMessage.ReadRuns({ runs: result.value.runs, at: result.timestamp })
+						: undefined
 			},
 			answers: {
 				queryMany: ReadAnswer,
-				args: ({ model: { going }, queries: { pulse } }) => {
-					const runs = Option.getOrUndefined(AsyncResult.value(pulse))?.runs ?? [];
-					return going.flatMap(({ id }) =>
-						runs.some((run) => run.id === id && run.stands._tag === 'Ended') ? [{ id }] : []
-					);
-				},
+				args: ({ model: { going, read } }) =>
+					going.flatMap(({ id }) =>
+						read?.runs.some((run) => run.id === id && run.stands._tag === 'Ended') ? [{ id }] : []
+					),
 				onChange: () => AppMessage.ReadAnswers()
 			}
 		}
@@ -524,7 +539,8 @@ export const appOf = (
 				landings: {},
 				leaving: '',
 				isNear: false,
-				who: null
+				who: null,
+				read: null
 			};
 			if (route._tag === SIGN_OUT) return $.set(model).run(SignOut.make({ person }));
 			const visible = navigation.visible(route, person);
@@ -640,18 +656,45 @@ export const appOf = (
 				return stays ? model : shut(model, turn);
 			},
 			Started: ($, { turn, id }) => {
-				const going = $.model.asked.flatMap(({ turn: each, resource, opener, page, many }) =>
-					each === turn && many
-						? [{ id, resource, opener, page, ids: 'ids' in many.chosen ? many.chosen.ids : null }]
-						: []
+				const going = $.model.asked.flatMap(
+					({ turn: each, resource, action, opener, page, many }) => {
+						if (each !== turn || !many) return [];
+						const { count, chosen } = many;
+						const ids = 'ids' in chosen ? chosen.ids : null;
+						return [{ id, resource, action, opener, page, count, ids }];
+					}
 				);
 				return shut({ ...$.model, going: [...$.model.going, ...going] }, turn);
+			},
+			Repeated: ($, { run }) => $.evolve({ going: (going) => [...going, run] }),
+			Shown: ($, { resource, records, side }) => {
+				const { page, lists, turns, ended } = $.model;
+				const isHere = resourceIn(page) === resource && !recordIn(page);
+				const before = isHere ? page : listBefore(resource, lists);
+				const seen = sideOf(before.search);
+				const plain = navigation.listOf(resource);
+				const route =
+					!side || !seen || seen === side
+						? before
+						: { ...plain, search: { ...plain.search, ...searchOf(side) } };
+				const shown = {
+					id: `shown ${turns}`,
+					resource,
+					opener: PAGE_ITSELF,
+					page: routes.printPath(route),
+					ids: null,
+					again: records,
+					shown: sideOf(route.search) ?? ('any' as const)
+				};
+				const next = $.set({ ...$.model, turns: turns + 1, ended: [...ended, shown] });
+				return route === page ? next : next.run(Router.push(routes, route).pipe(Command.asNoop));
 			},
 			Unanswered: ($, { turn }) => withAsked($.model, turn, { sends: false }),
 			PlacedForm: ($, { key }) => $.evolve({ placed: (placed) => [...placed, key] }),
 			Closed: ($, { turn }) => shut($.model, turn),
 			CameNear: ($) => $.evolve({ isNear: () => true }),
 			ReadWho: ($, { who }) => $.evolve({ who: () => who }),
+			ReadRuns: ($, read) => $.set({ ...$.model, read }),
 			ReadAnswers: ($) => {
 				const over = $.model.going.flatMap((run) => {
 					const answer = Option.getOrUndefined(
@@ -664,7 +707,7 @@ export const appOf = (
 						answer.leftOut.flatMap(({ records }) => records.map(({ id, title }) => [id, title]))
 					);
 					const again = answer.again.map((id) => ({ id, title: titles.get(id) ?? id }));
-					return [{ ...run, again }];
+					return [{ ...run, again, shown: null }];
 				});
 				if (over.length === 0) return $.model;
 				const isOver = new Set(over.map(({ id }) => id));
@@ -933,6 +976,17 @@ export const appOf = (
 					...(isFar ? [crumb({ ...kit, title: 'Archived' }, listOn('archived', archive))] : [])
 				];
 			};
+			const isActing = next !== null || editing || asked !== undefined;
+			const offersHere = () => {
+				const resource = resourceIn(page);
+				if (isActing || !resource || spot?.lens) return null;
+				if (spot?.screen === 'record')
+					return live && !found?.removed
+						? { resource, row: live, available: live.available }
+						: null;
+				const available = aloneOf(model, resource);
+				return available && { resource, row: null, available };
+			};
 			const surfaced = [
 				...new Set([
 					resourceIn(place.route),
@@ -941,6 +995,27 @@ export const appOf = (
 					...listed.map(({ resource }) => resource.resourceName)
 				])
 			].flatMap((resource) => resource ?? []);
+
+			const toolOfRuns = () => {
+				const { going, ended, asked, stored } = model;
+				const runs = model.read?.runs ?? null;
+				if (!runs?.length && !going.length && !asked.some(({ many }) => many)) return false;
+				return RunsTool(h, {
+					key: 'runs',
+					props: {
+						runs,
+						at: model.read?.at ?? Infinity,
+						person,
+						page: routes.printPath(page),
+						stored,
+						going,
+						ended,
+						busy: editing || asked.some(({ open }) => open)
+					},
+					onEmit: (event) => event,
+					fallback: () => h.el('template')
+				});
+			};
 
 			const shell = () =>
 				Shell(h, {
@@ -976,6 +1051,23 @@ export const appOf = (
 						footer
 					},
 					slots: {
+						tools: [
+							toolOfRuns(),
+							SearchBox(h, {
+								key: 'search',
+								props: { person, here: offersHere() },
+								onEmit: {
+									Asked: ({ resource, action }) =>
+										AppMessage.AskedForAction({
+											resource,
+											action,
+											row: spot?.screen === 'record' ? live : null,
+											many: null,
+											opener: PAGE_ITSELF
+										})
+								}
+							})
+						],
 						content: [
 							content(h, {
 								page,
@@ -1018,7 +1110,14 @@ export const appOf = (
 						.onMount(OtherTabs({ person }).pipe(Mount.map((kept) => AppMessage.ReadKept({ kept }))))
 						.children(
 							h.div.class('sr-only').attrs({ 'aria-live': 'polite', lang }).children(here),
-							shell(),
+							CellsKept(h, {
+								key: 'cells',
+								props: { person, path: routes.printPath(page) },
+								onEmit: {
+									Saved: ({ change }) => AppMessage.Saved({ turn: EDITING, change, stays: true })
+								},
+								view: shell
+							}),
 							[...desks].map(([resource, desk]) => read.has(resource) && currentOf(resource, desk)),
 							Previews(h, { props: { person, saved: model.saved } }),
 							Toaster(h, toaster, (id) => AppMessage.PressedAgain({ turn: Number(id) }))

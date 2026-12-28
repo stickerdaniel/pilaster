@@ -24,7 +24,10 @@ export class SearchAgain extends Command.Service<SearchAgain>()('ui/SearchAgain'
 	args: { term: Schema.String, only: Schema.String }
 }) {}
 
-export const searchQueries = (searchable: readonly AnyResource[]) =>
+export const searchQueries = (
+	searchable: readonly AnyResource[],
+	load: (resource: string) => Promise<void>
+) =>
 	Layer.unwrap(
 		Effect.gen(function* () {
 			const search = Option.getOrUndefined(yield* Effect.serviceOption(PanelSource))?.search;
@@ -51,9 +54,11 @@ export const searchQueries = (searchable: readonly AnyResource[]) =>
 							],
 							{ concurrency: 'unbounded' }
 						);
+						const groups = answers.flatMap((answer) => answer.groups);
+						yield* Effect.promise(() => Promise.all(groups.map(({ resource }) => load(resource))));
 						return {
 							term,
-							groups: answers.flatMap(({ groups }) => groups),
+							groups,
 							unanswered: answers.flatMap(({ unanswered }) => unanswered)
 						};
 					})

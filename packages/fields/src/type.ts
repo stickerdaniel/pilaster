@@ -33,6 +33,8 @@ export interface Note {
 	readonly repeats?: boolean | undefined;
 	readonly reserved?: readonly string[] | undefined;
 	readonly invalid?: boolean;
+	readonly bare?: boolean | undefined;
+	readonly opens?: boolean | undefined;
 }
 
 export interface Told {

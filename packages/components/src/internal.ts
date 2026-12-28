@@ -8,6 +8,7 @@ export { Avatar } from './shadcn/avatar.ts';
 export { Badge, BAR_COLORS, type BadgeVariant } from './shadcn/badge.ts';
 export { Button, buttonClass } from './shadcn/button.ts';
 export { Checkbox, TickBox } from './shadcn/checkbox.ts';
+export { Autocomplete } from './shadcn/autocomplete.ts';
 export { Combobox } from './shadcn/combobox.ts';
 export {
 	AlertDialog,
@@ -28,6 +29,14 @@ export {
 	type Remedy
 } from './shadcn/field.ts';
 export {
+	FileDrop,
+	type ChosenFiles,
+	type FileDropParts,
+	type FileLimits,
+	type RefusedFile
+} from './shadcn/file-drop.ts';
+export { FileRow, FileRowsHeader, type FilePicture, type FileState } from './shadcn/file-row.ts';
+export {
 	ArchiveIcon,
 	ArrowDownIcon,
 	ArrowRightIcon,
@@ -35,26 +44,38 @@ export {
 	ArrowUpIcon,
 	BoldIcon,
 	CalendarDaysIcon,
+	CameraIcon,
+	CheckIcon,
 	ChevronDownIcon,
 	ChevronLeftIcon,
 	ChevronRightIcon,
+	ChevronUpIcon,
 	ChevronsLeftIcon,
 	ChevronsRightIcon,
 	CircleAlertIcon,
 	CircleCheckIcon,
+	CircleDashedIcon,
 	CircleQuestionMarkIcon,
 	CircleStopIcon,
 	ClockIcon,
 	CodeXmlIcon,
 	Columns3Icon,
 	DoorOpenIcon,
+	DownloadIcon,
+	ExternalLinkIcon,
 	FileTextIcon,
+	GripVerticalIcon,
 	Icon,
+	ImageIcon,
+	ImagePlusIcon,
 	ItalicIcon,
 	LayoutDashboardIcon,
 	LinkIcon,
+	ListChecksIcon,
+	ListFilterIcon,
 	ListIcon,
 	ListOrderedIcon,
+	LockIcon,
 	LogOutIcon,
 	MapPinIcon,
 	PanelLeftIcon,
@@ -66,18 +87,31 @@ export {
 	Trash2Icon,
 	TrendingDownIcon,
 	TrendingUpIcon,
+	UndoIcon,
+	UserPenIcon,
 	WrenchIcon,
 	XIcon,
+	ZapIcon,
 	type IconData
 } from './shadcn/icon.ts';
 export { Input } from './shadcn/input.ts';
+export { Kbd } from './shadcn/kbd.ts';
 export { MultiCombobox } from './shadcn/multi-combobox.ts';
 export { NativeSelect } from './shadcn/native-select.ts';
+export { Popover, PopoverContent } from './shadcn/popover.ts';
 export { PreviewCard, PreviewCardContent } from './shadcn/preview-card.ts';
 export { Progress } from './shadcn/progress.ts';
 export { Select, SelectContent } from './shadcn/select.ts';
 export { Sheet, SheetContent } from './shadcn/sheet.ts';
 export { Skeleton } from './shadcn/skeleton.ts';
+export {
+	SortableList,
+	SortableListContent,
+	SortableListHandle,
+	SortableListItem,
+	SortableListStatus,
+	SortableListSteps
+} from './shadcn/sortable-list.ts';
 export { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './shadcn/table.ts';
 export { Textarea } from './shadcn/textarea.ts';
 export { Tooltip, TooltipContent } from './shadcn/tooltip.ts';

@@ -3,8 +3,8 @@
 The admin panel for Effect. Describe a resource once, get tables, forms, actions and metrics.
 
 <picture>
-	<source media="(prefers-color-scheme: dark)" srcset=".github/pictures/list-dark.png">
-	<img alt="The list of products with a search, a filter by state and a button for a new product" src=".github/pictures/list-light.png">
+	<source media="(prefers-color-scheme: dark)" srcset=".github/pictures/dashboard-dark.png">
+	<img alt="A dashboard with the income and its goal, the new orders, the average order, the income of each day and the orders of each product" src=".github/pictures/dashboard-light.png">
 </picture>
 
 ## One resource
@@ -56,16 +56,25 @@ A person in front of the screen gets this from `Products`:
 - A page for each product with its fields and its history.
 - An archive action with an undo, and a list of the archived products.
 
-`Admin.Metric` and `Admin.Dashboard` put counts, sums, averages and trends of your lists on a dashboard. Each card links to the list with those records. An open page gets new counts within about five seconds.
+The pictures here show [`examples/sales`](examples/sales), a larger shop made with the same parts. It has orders, customers, products, coupons, a dashboard, a lens, and a "Ship order" action.
 
 <picture>
-	<source media="(prefers-color-scheme: dark)" srcset=".github/pictures/dashboard-dark.png">
-	<img alt="A dashboard with the orders to pay, the new orders and the orders per product" src=".github/pictures/dashboard-light.png">
+	<source media="(prefers-color-scheme: dark)" srcset=".github/pictures/list-dark.png">
+	<img alt="A list of orders with a search, two filters, three chosen orders, and badges for the payment and the shipping" src=".github/pictures/list-light.png">
+</picture>
+
+`Admin.Metric` and `Admin.Dashboard` put counts, sums, averages and trends of your lists on a dashboard. Each card links to the list with those records. An open page gets new counts within about five seconds.
+
+The page of a product has its fields, who changed what, and its orders.
+
+<picture>
+	<source media="(prefers-color-scheme: dark)" srcset=".github/pictures/record-dark.png">
+	<img alt="The page of a desk lamp with its fields, the history of its price and its stock, and its orders" src=".github/pictures/record-light.png">
 </picture>
 
 ## Start
 
-Pilaster is in development. npm gets it with version 0.1. Until then, build it from a clone and run the shop in [`examples/shop`](examples/shop):
+Pilaster is in development. npm gets it with version 0.1. Until then, build it from a clone with [Bun](https://bun.sh) 1.4 and [Node](https://nodejs.org) 24, and run the shop in [`examples/shop`](examples/shop):
 
 ```sh
 git clone https://github.com/stickerdaniel/pilaster
@@ -74,7 +83,7 @@ cd examples/shop && bun install
 node src/server.ts
 ```
 
-Start `bunx vite` in the same folder of a second terminal and open the address that it prints.
+Start `bunx vite` in the same folder of a second terminal, open the address that it prints, and sign in as `ada@example.com` with the password `lovelace`. `examples/shop` keeps its products in memory, so the list starts empty. [`examples/sales`](examples/sales) runs the same way with the same account and starts with 402 orders in memory, so the lists start full.
 
 With version 0.1, you install `pilaster` with [Effect](https://effect.website) 4 and [Alchemy Domain](https://www.npmjs.com/package/@alchemy.run/domain):
 
