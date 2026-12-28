@@ -175,7 +175,8 @@ test.each([
 			yield* form.expect(shown('1 character left')).toExist();
 			yield* form.type(input, 'x'.repeat(limit));
 			yield* form.expect(shown('0 characters left')).toExist();
-			yield* form.expect(input).toHaveAttribute('maxlength', String(limit));
+			yield* form.type(input, 'x'.repeat(limit + 1));
+			yield* form.expect(shown('1 character too many')).toExist();
 		})
 	)
 );

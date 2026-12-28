@@ -25,7 +25,6 @@ export const longText: FieldType<string> = {
 				lang,
 				placeholder: placeholderOf(field),
 				autofocus: autofocus ? '' : undefined,
-				maxlength: field.maxLength === undefined ? undefined : String(field.maxLength),
 				'aria-describedby': describedBy
 			})
 		);

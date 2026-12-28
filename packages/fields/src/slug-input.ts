@@ -21,7 +21,6 @@ const LockedSlug = Html.component({
 		id: Schema.String,
 		title: Schema.String,
 		draft: Schema.String,
-		maxLength: Schema.UndefinedOr(Schema.Number),
 		busy: Schema.Boolean,
 		autofocus: Schema.Boolean,
 		invalid: Schema.Boolean,
@@ -39,7 +38,7 @@ const LockedSlug = Html.component({
 			$.set({ isLocked: false }).run(FocusOpened.make({ id: $.props.id }).pipe(Command.asNoop))
 	},
 	view: (h, { isLocked }) => {
-		const { id, title, draft, maxLength, busy, autofocus, invalid, describedBy } = h.props;
+		const { id, title, draft, busy, autofocus, invalid, describedBy } = h.props;
 		return h.div.class('flex gap-2').children(
 			Input(h, {
 				class: isLocked ? LOCKED : '',
@@ -48,7 +47,6 @@ const LockedSlug = Html.component({
 			}).attrs({
 				...PLAIN,
 				id,
-				maxlength: maxLength === undefined ? undefined : String(maxLength),
 				autofocus: autofocus ? '' : undefined,
 				readonly: isLocked || busy ? '' : undefined,
 				'aria-invalid': invalid ? 'true' : undefined,
@@ -69,7 +67,7 @@ const LockedSlug = Html.component({
 
 export const SlugInput = <Msg>(h: Html.H<Msg>, entered: Entered<Msg>) => {
 	const { field, id, draft, readOnly, busy, autofocus, onChange } = entered;
-	const { title, maxLength, isStored } = field;
+	const { title, isStored } = field;
 	if (readOnly || !isStored) return LineInput(h, entered, PLAIN);
 	const { options, invalid, describedBy } = controlOf(entered);
 	return Field(
@@ -77,7 +75,7 @@ export const SlugInput = <Msg>(h: Html.H<Msg>, entered: Entered<Msg>) => {
 		options,
 		LockedSlug(h, {
 			key: 'locked',
-			props: { id, title, draft, maxLength, busy, autofocus, invalid, describedBy },
+			props: { id, title, draft, busy, autofocus, invalid, describedBy },
 			onEmit: { Changed: ({ draft }) => onChange(draft) }
 		})
 	);

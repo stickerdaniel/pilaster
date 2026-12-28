@@ -64,7 +64,7 @@ for (const viewport of SIZES)
 			await german.fill('x'.repeat(2001));
 			await button(page, 'Save').click();
 			await expect(german).toBeFocused();
-			await expect(page.getByRole('alert')).toHaveText('Shorten this to 2000 characters.');
+			await expect(page.getByRole('alert')).toHaveText('Shorten this to 2,000 characters.');
 			await german.fill('Kurz.');
 			await text(page, 'Title (English)').fill('');
 			await text(page, 'Name').focus();

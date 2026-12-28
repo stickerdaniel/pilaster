@@ -2,6 +2,7 @@ import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { Badge } from './badge.ts';
 import { Button } from './button.ts';
+import { cn } from './utils.ts';
 
 export interface Remedy<Msg> {
 	readonly label: string;
@@ -67,7 +68,7 @@ export const MissingBadge = <Msg>(h: Html.H<Msg>) =>
 	Badge(h, { variant: 'warning' }).attr('data-slot', 'missing').children('Missing');
 
 const lettersLeft = (left: number) =>
-	`${Math.abs(left)} ${Math.abs(left) === 1 ? 'character' : 'characters'} ${left < 0 ? 'too many' : 'left'}`;
+	`${Math.abs(left).toLocaleString('en')} ${Math.abs(left) === 1 ? 'character' : 'characters'} ${left < 0 ? 'too many' : 'left'}`;
 
 export const Field = <Msg, R = never>(
 	h: Html.H<Msg>,
@@ -92,7 +93,12 @@ export const Field = <Msg, R = never>(
 					? h.span.class('-my-1').id(leftOf(notes.id)).children(MissingBadge(h))
 					: (read ?? left) !== undefined &&
 							h.span
-								.class('shrink-0 text-xs text-muted-foreground tabular-nums')
+								.class(
+									cn(
+										'shrink-0 text-xs text-muted-foreground tabular-nums',
+										left !== undefined && left < 0 && 'text-destructive'
+									)
+								)
 								.id(leftOf(notes.id))
 								.attr('aria-live', read === undefined ? undefined : 'polite')
 								.children(read ?? lettersLeft(left ?? 0))
