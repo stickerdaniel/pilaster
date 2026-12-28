@@ -29,6 +29,8 @@ export const FilesLive = layerS3({
 
 The endpoint leaves the bucket out. With `https://my-files.s3.eu-central-1.amazonaws.com` or `https://s3.example.com/my-files` for the bucket `my-files`, the start stops. With the bucket in the host at another provider, the start goes on, and `removeFolder` fails with 404.
 
+An endpoint with `http://` is for a storage on your own machine. Over a network, files and their addresses then travel unencrypted, so take `https://` there.
+
 The secret stays on your server. The access key and the key of a file are part of each address, so a person who gets an address can read both.
 
 ### The rights of its key
