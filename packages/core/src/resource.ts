@@ -157,6 +157,7 @@ export interface AnyResource {
 	readonly checks: RecordChecks;
 	readonly lenses: readonly AnyLens[];
 	readonly lens?: AnyLens;
+	readonly tellsWhoIsHere?: boolean;
 }
 
 export interface ResourceClass<

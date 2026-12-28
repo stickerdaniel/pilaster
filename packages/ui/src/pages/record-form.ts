@@ -31,6 +31,7 @@ import {
 	submitOf,
 	submitOfMany,
 	titleOfMany,
+	WhoIsHere,
 	withArticle,
 	type AnyAction,
 	type Section
@@ -94,6 +95,7 @@ const FormProps = Schema.Struct({
 	action: Schema.NullOr(Schema.String),
 	row: Schema.NullOr(AnyRow),
 	many: Schema.NullOr(Many),
+	who: Schema.NullOr(WhoIsHere),
 	docks: Schema.Boolean,
 	person: Schema.String,
 	given: Schema.Record(Schema.String, Schema.Struct({ id: Schema.String, label: Schema.String }))
@@ -1277,6 +1279,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor) => {
 					danger: action?.danger ?? false,
 					dirty: isDirty(model),
 					late: model.late,
+					who: h.props.who,
 					run
 				},
 				onEmit: {

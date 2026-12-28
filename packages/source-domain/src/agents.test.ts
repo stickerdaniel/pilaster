@@ -40,7 +40,7 @@ test('an agent reads how to run an action on many records and what belongs to it
 		'Put on sale, for many products in one run. Choose them by their ids, or by a search and filters. Give the run an id that is not in use, such as a new UUID, and ask PilasterRunAnswer with it for the result.',
 		'Archive, for many products in one run. Choose them by their ids, or by a search and filters. Give the run an id that is not in use, such as a new UUID, and ask PilasterRunAnswer with it for the result.',
 		'Ask the PilasterRunAnswer query. Where a run of your own stands: how many runs go first, how many records are done, or how it ended, with each record that was left out and the reason.',
-		'Ask the PilasterPulse query. Your own runs on many records, and your pins and saved views. Send null as desk to read them, or the revision that you read last to get them only when they changed.'
+		'Ask the PilasterPulse query. Your own runs on many records, and your pins and saved views. Send null as desk to read them, or the revision that you read last to get them only when they changed. Leave here out, because only the page of a record sends it.'
 	]);
 });
 

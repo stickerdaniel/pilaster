@@ -11,6 +11,7 @@ import { refuse, repeatedIn, type Right, type RightPair } from '#repo/core/inter
 import type { Setup } from './aggregate.ts';
 import type { DeskForget, DeskKeep, DeskStore, DeskTidy, deskOf } from './desk.ts';
 import type { Actor } from './flat.ts';
+import type { Reading } from './here-live.ts';
 import type { From } from './origin.ts';
 import type { PeopleOf } from './people.ts';
 import type { PulseQuery, pulseOf } from './pulse.ts';
@@ -34,6 +35,7 @@ export interface Registered {
 	readonly resourceName: string;
 	readonly right: RightPair;
 	readonly searched: Searched;
+	readonly reading: Reading;
 	readonly many: readonly ManyAction[];
 	readonly starts: readonly unknown[];
 	readonly views: readonly Domain.View.Any[];
@@ -128,6 +130,7 @@ export const allWith =
 				`Two actions on many records would start with ${twice}. Let one of them run on one record, or give it a command of its own`
 			);
 		const rights = new Map(resources.map(({ resourceName, right }) => [resourceName, right.list]));
+		const readings = new Map(resources.map(({ resourceName, reading }) => [resourceName, reading]));
 		const layer = Layer.unwrap(
 			Effect.map(
 				Effect.promise(() => import('./server.ts')),
@@ -135,7 +138,7 @@ export const allWith =
 					Layer.mergeAll(
 						runsLive(setup as never, runs as never, many),
 						deskLive(desk as never),
-						pulseLive(setup as never, pulse as never, desk as never, rights),
+						pulseLive(setup as never, pulse as never, desk as never, rights, readings),
 						searchLive(
 							setup as never,
 							search as never,
