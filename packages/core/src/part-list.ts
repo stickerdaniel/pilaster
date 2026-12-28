@@ -164,7 +164,7 @@ export const partsChange = <P extends { readonly id: string }>(
 	};
 };
 
-const joined = (leading: readonly string[], other: readonly string[]) => {
+export const joined = (leading: readonly string[], other: readonly string[]) => {
 	const order = [...leading];
 	other.forEach((id, index) => {
 		if (order.includes(id)) return;

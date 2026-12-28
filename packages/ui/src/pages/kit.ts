@@ -10,6 +10,8 @@ import {
 	filterableIn,
 	hasRecordLinks,
 	hides,
+	holdsEntries,
+	linesOf,
 	linksOf,
 	linksOn,
 	mayCount,
@@ -167,6 +169,10 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		const keys = Object.keys(value);
 		return isWhole(value) || (keys.length > 0 && keys.every((key) => key in schema.fields));
 	};
+	const holdsOwn = (key: string) => {
+		const held = schema.fields[key];
+		return held !== undefined && Boolean(partsIn(held) ?? linesOf(held) ?? holdsEntries(held));
+	};
 	const fits = (id: string, value: unknown) =>
 		Schema.is(Schema.toType(schema.fields[id] ?? Schema.Never))(value);
 	const isRecord = (value: object) =>
@@ -181,7 +187,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 	): readonly object[] => {
 		if (typeof value !== 'object' || value === null || above.includes(value)) return [];
 		const inner = Object.entries(value).flatMap(([key, each]) =>
-			partsIn(schema.fields[key]) ? [] : objectsIn(each, isWanted, [...above, value])
+			holdsOwn(key) ? [] : objectsIn(each, isWanted, [...above, value])
 		);
 		return isWanted(value) ? [value, ...inner] : inner;
 	};
@@ -209,7 +215,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 				Object.defineProperty(seen, key, { ...own, configurable: true });
 			for (const [key, inner] of Object.entries(value as object))
 				Object.defineProperty(seen, key, {
-					value: partsIn(schema.fields[key]) ? inner : over(inner),
+					value: holdsOwn(key) ? inner : over(inner),
 					enumerable: true,
 					configurable: true
 				});

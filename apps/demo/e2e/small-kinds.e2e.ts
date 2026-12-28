@@ -49,7 +49,7 @@ for (const width of [1440, 390]) {
 		await fits(page);
 
 		await page.keyboard.press('Shift+Tab');
-		await expect(page.getByRole('textbox', { name: 'Contact' })).toBeFocused();
+		await expect(button(page, 'Add a line to details')).toBeFocused();
 		await page.keyboard.press('Tab');
 		await expect(code).toBeFocused();
 		await page.keyboard.press('Tab');

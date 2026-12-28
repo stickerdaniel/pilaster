@@ -1,21 +1,17 @@
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
-import { hasDefault } from './ast.ts';
+import { acceptsNull, hasDefault } from './ast.ts';
+import { holdsEntries } from './entries.ts';
 import { refuse } from './declare.ts';
-import {
-	acceptsNull,
-	defaultMistake,
-	holdsReferences,
-	languagesMistake,
-	outlineOf
-} from './field.ts';
+import { defaultMistake, holdsReferences, languagesMistake, outlineOf } from './field.ts';
 import { textsOf } from './languages.ts';
 import { atMostParts, eachPartOnce, MOST_PARTS, partsIn, type ListOfParts } from './part-list.ts';
 import type { FieldOf, RecordSchema } from './record.ts';
 import type { Noun } from './words.ts';
 
-const HOLDS = 'A part holds the fields of a record, except lists of references, parts and files';
+const HOLDS =
+	'A part holds the fields of a record, except lists of references, parts, keys and values, and files';
 
 const emptyIn = (schema: Schema.Constraint) => {
 	const accepts = Schema.is(Schema.toType(schema));
@@ -24,6 +20,7 @@ const emptyIn = (schema: Schema.Constraint) => {
 
 const mistakeIn = (field: string, schema: Schema.Constraint) => {
 	if (partsIn(schema)) return `holds parts. ${HOLDS}`;
+	if (holdsEntries(schema)) return `holds keys and values. ${HOLDS}`;
 	if (holdsReferences(schema)) return `holds a list of references. ${HOLDS}`;
 	if (SchemaAST.isOptional(schema.ast))
 		return 'may be left out, and a table shows each field of a part. Use Schema.NullOr';
@@ -40,7 +37,9 @@ const mistakeIn = (field: string, schema: Schema.Constraint) => {
 const orEmpty = (field: string, schema: Schema.Constraint): Schema.Constraint => {
 	const texts = textsOf(schema);
 	const empty =
-		texts.length > 0 ? Object.fromEntries(texts.map(({ code }) => [code, ''])) : emptyIn(schema);
+		texts.length > 0 && !acceptsNull(schema)
+			? Object.fromEntries(texts.map(({ code }) => [code, '']))
+			: emptyIn(schema);
 	if (hasDefault(schema)) return schema;
 	if (empty !== undefined)
 		return (schema as Schema.Codec<unknown>).pipe(

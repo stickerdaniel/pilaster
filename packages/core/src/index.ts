@@ -19,6 +19,14 @@ export { Dashboard, type AnyDashboard, type DashboardClass } from './dashboard.t
 export { labelOfList, namesIn, type ChangeOfList, type ListChange } from './reference-list.ts';
 export { changesOf, fieldOf, isDecimal, Markup, refersTo, type Field } from './field.ts';
 export { filterOf, type Contains, type NarrowedField, type Span } from './filter.ts';
+export {
+	entriesChange,
+	Entries,
+	type ChangeOfEntries,
+	type EntriesChange,
+	type ListOfEntries,
+	type Pair
+} from './entries.ts';
 export type { Kind, Size, Unit, Variant } from './kind.ts';
 export { Languages, type InLanguages, type Language, type TextsOf } from './languages.ts';
 export type { Link } from './link.ts';
@@ -63,5 +71,6 @@ export {
 	type Source
 } from './source.ts';
 export { Pulse, RunAnswer, RunEnd, RunLeftOut, type DeskChange } from './panel-source.ts';
+export { Address, type AddressField, type AddressLine } from './postal-address.ts';
 export { Code, Country, Email, Money, Slug, Url } from './texts.ts';
 export { wordsOf, type Noun } from './words.ts';

@@ -3,9 +3,15 @@ import { memoize } from 'effect/Function';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
-import { hasDefault, isList, itemsOf, present } from './ast.ts';
+import { acceptsNull, hasDefault, isList, itemsOf, present } from './ast.ts';
 import type { Labels } from './choice.ts';
 import { refuse } from './declare.ts';
+import {
+	changeOfEntries,
+	holdsEntries,
+	type ChangeOfEntries,
+	type ListOfEntries
+} from './entries.ts';
 import { UNITS, type Kind, type Look, type Unit, type Variant } from './kind.ts';
 import {
 	languagesOf,
@@ -14,6 +20,7 @@ import {
 	type Language,
 	type TextsOf
 } from './languages.ts';
+import { linesOf } from './lines.ts';
 import { pathOf } from './paths.ts';
 import {
 	changeOfParts,
@@ -82,9 +89,18 @@ export interface Field extends FieldOutline {
 	readonly isStored: boolean;
 	readonly whenEmpty: string | undefined;
 	readonly initial: unknown;
-	readonly language: (Language & { readonly of: string }) | undefined;
+	readonly within: Within | undefined;
+	readonly language: Language | undefined;
+	readonly autofill: string | undefined;
 	readonly texts: readonly Field[];
 	readonly parts: PartsShown | undefined;
+}
+
+interface Within {
+	readonly of: string;
+	readonly code: string;
+	readonly title: string;
+	readonly help: string | undefined;
 }
 
 interface PartsShown {
@@ -127,8 +143,6 @@ export const typeFor = <T>(
 	if (!type) throw new TypeMissing({ field: id, type: name });
 	return type;
 };
-
-export const acceptsNull = (schema: Schema.Constraint) => Schema.is(Schema.toType(schema))(null);
 
 const checksOf = (ast: SchemaAST.AST) => (ast.checks ?? []).map(({ annotations }) => annotations);
 
@@ -262,34 +276,40 @@ const partOf = (schema: Schema.Constraint) => {
 	const texts = textsOf(schema);
 	if (texts.length === 0) return mayLack(schema);
 	const each = Object.fromEntries(texts.map(({ code, schema }) => [code, mayLack(schema)]));
-	return Schema.optionalKey(Schema.Struct(each).annotate({ ...present(schema.ast).annotations }));
+	const part = Schema.Struct(each).annotate({ ...present(schema.ast).annotations });
+	return Schema.optionalKey(acceptsNull(schema) ? Schema.NullOr(part) : part);
 };
 
 const changeOf = (schema: Schema.Constraint): Schema.Constraint => {
 	const parts = partsIn(schema);
 	if (parts) return Schema.optionalKey(changeOfParts(schema, changesOf(fieldsOfPart(parts))));
+	if (holdsEntries(schema)) return Schema.optionalKey(changeOfEntries(schema));
 	return holdsReferences(schema) ? Schema.optionalKey(changeOfList(schema)) : partOf(schema);
 };
 
 export type PartIn<Field extends Schema.Constraint> = [TextsOf<Field>] extends [never]
 	? Schema.optionalKey<Field>
 	: Schema.optionalKey<
-			InLanguages<{
-				readonly [Code in keyof TextsOf<Field>]: Schema.optionalKey<
-					Extract<TextsOf<Field>[Code], Schema.Constraint>
-				>;
-			}>
+			null extends Field['Type'] ? Schema.NullOr<SomeTexts<Field>> : SomeTexts<Field>
 		>;
+
+type SomeTexts<Field extends Schema.Constraint> = InLanguages<{
+	readonly [Code in keyof TextsOf<Field>]: Schema.optionalKey<
+		Extract<TextsOf<Field>[Code], Schema.Constraint>
+	>;
+}>;
 
 type HeldIn<Field extends Schema.Constraint> = [TargetOf<Field>] extends [never]
 	? never
 	: Extract<Field['Type'], readonly unknown[]>;
 
-export type ChangeIn<Field extends Schema.Constraint> = [PartHeldIn<Field>] extends [never]
-	? [HeldIn<Field>] extends [never]
-		? PartIn<Field>
-		: Schema.optionalKey<ChangeOfList>
-	: Schema.optionalKey<ChangeOfParts<Extract<PartHeldIn<Field>, RecordSchema>>>;
+export type ChangeIn<Field extends Schema.Constraint> = Field extends ListOfEntries
+	? Schema.optionalKey<ChangeOfEntries>
+	: [PartHeldIn<Field>] extends [never]
+		? [HeldIn<Field>] extends [never]
+			? PartIn<Field>
+			: Schema.optionalKey<ChangeOfList>
+		: Schema.optionalKey<ChangeOfParts<Extract<PartHeldIn<Field>, RecordSchema>>>;
 
 export const partsOf = <Fields extends Schema.Struct.Fields>(fields: Fields) =>
 	Object.fromEntries(
@@ -322,6 +342,8 @@ export const CONSTRUCTED =
 	'has a default from Schema.withConstructorDefault, which only code that calls make gets. Use Schema.withDecodingDefaultKey, so that forms and commands get it too';
 
 export const languagesMistake = (field: Schema.Constraint) => {
+	if (holdsEntries(field) && acceptsNull(field))
+		return 'holds keys and values or none at all. An empty list has none, so leave Schema.NullOr out';
 	if (!languagesOf(field)) return undefined;
 	if (acceptsNull(field) || SchemaAST.isOptional(field.ast))
 		return 'is a text in several languages or none at all. An empty text is a missing one, so leave Schema.NullOr and Schema.optionalKey out';
@@ -345,7 +367,7 @@ const inEachLanguage = (
 	valueOf: (text: Schema.Constraint) => unknown
 ) => {
 	const texts = textsOf(schema);
-	return texts.length === 0
+	return texts.length === 0 || acceptsNull(schema)
 		? valueOf(schema)
 		: Object.fromEntries(texts.map(({ code, schema }) => [code, valueOf(schema)]));
 };
@@ -440,21 +462,28 @@ export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): F
 	const parts = partsIn(schema);
 	const about = { title: title ?? wordsOf(relation ? nameOf(id) : id), help };
 	const limit = limitOf(...schemas) ?? (relation && holdsMany ? MOST_REFERENCES : undefined);
-	const texts = textsOf(schema).map(({ code, name }) => {
+	const texts = textsOf(schema).map(({ code, name }): Field => {
 		const own = schemas.flatMap(textsOf).filter((text) => text.code === code);
-		return {
-			...fieldOf(id, ...own.map(({ schema }) => schema), ...schemas),
-			...about,
-			id: pathOf(id, code),
-			language: { code, name, of: id }
-		};
+		const line = linesOf(schema)?.find((line) => line.code === code);
+		const place = { id: pathOf(id, code), within: { of: id, code, ...about } };
+		const text = own.map(({ schema }) => schema);
+		return line
+			? {
+					...fieldOf(id, ...text),
+					...place,
+					title: name,
+					optional: !line.needed,
+					nullable: schemas.some(acceptsNull),
+					autofill: `section-${id} ${line.autofill}`
+				}
+			: { ...fieldOf(id, ...text, ...schemas), ...about, ...place, language: { code, name } };
 	});
 	return {
 		...outline,
 		...about,
 		optional:
 			texts.length > 0
-				? texts.every(({ optional }) => optional)
+				? accepts(null) || texts.every(({ optional }) => optional)
 				: accepts(null) ||
 					accepts(undefined) ||
 					(TYPED.includes(kind) && accepts('')) ||
@@ -476,7 +505,9 @@ export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): F
 			.filter((each) => !isMadeAtEachCall(each))
 			.map(defaultOf)
 			.find((found) => found !== undefined),
+		within: undefined,
 		language: undefined,
+		autofill: undefined,
 		texts,
 		parts: parts && {
 			noun: nounOfParts(id, parts),

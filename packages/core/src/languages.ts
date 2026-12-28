@@ -4,6 +4,7 @@ import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
 import { hasDefault, present } from './ast.ts';
 import { refuse, type Mistake } from './declare.ts';
+import { linesOf } from './lines.ts';
 
 export interface Language {
 	readonly code: string;
@@ -18,15 +19,23 @@ declare module 'effect/Schema' {
 	}
 }
 
-export interface InLanguages<Texts extends Schema.Struct.Fields> extends Schema.Struct<Texts> {
+export interface TextsWithin<Texts> {
+	readonly '~admin/TextsWithin': Texts;
+}
+
+export interface InLanguages<Texts extends Schema.Struct.Fields>
+	extends Schema.Struct<Texts>, TextsWithin<Texts> {
 	readonly Rebuild: InLanguages<Texts>;
 	readonly '~admin/InLanguages': Extract<keyof Texts, string>;
 }
 
 export type TextsOf<Field> =
-	Field extends InLanguages<infer Texts>
+	Field extends TextsWithin<infer Texts>
 		? Texts
-		: Field extends { readonly schema: infer Inner } | { readonly to: infer Inner }
+		: Field extends
+					| { readonly schema: infer Inner }
+					| { readonly to: infer Inner }
+					| { readonly members: readonly [infer Inner, Schema.Null] }
 			? TextsOf<Inner>
 			: never;
 
@@ -93,11 +102,13 @@ export const languagesOf = ({ ast }: Schema.Constraint) => present(ast).annotati
 
 const textsIn = memoize((schema: Schema.Constraint) => {
 	const ast = present(schema.ast);
-	const languages = languagesOf(schema) ?? [];
+	const languages = languagesOf(schema) ?? linesOf(schema) ?? [];
 	return SchemaAST.isObjects(ast)
 		? ast.propertySignatures.flatMap(({ name: code, type }) => {
 				const language = languages.find((language) => language.code === code);
-				return language ? [{ ...language, schema: Schema.make(type) }] : [];
+				return language
+					? [{ code: language.code, name: language.name, schema: Schema.make(type) }]
+					: [];
 			})
 		: [];
 });

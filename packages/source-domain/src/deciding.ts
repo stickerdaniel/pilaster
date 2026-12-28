@@ -8,6 +8,7 @@ import * as Struct from 'effect/Struct';
 import {
 	differencesIn,
 	hasDefault,
+	holdsEntries,
 	holdsReferences,
 	idsIn,
 	inputValuesOf,
@@ -155,9 +156,10 @@ export const decidingWith = ({
 	const readId = Schema.decodeUnknownResult(Schema.toType(schema.fields['id'] ?? Schema.String));
 	const withDefault = editable.filter((field) => hasDefault(schema.fields[field] ?? Schema.Never));
 	const lists = editable.filter((field) => holdsReferences(schema.fields[field] ?? Schema.Never));
-	const parted = editable.flatMap((field) => {
-		const parts = partsIn(schema.fields[field]);
-		return parts ? [{ field, most: parts.most }] : [];
+	const long = editable.flatMap((field) => {
+		const held = schema.fields[field];
+		const most = partsIn(held)?.most ?? (held && holdsEntries(held) ? limitOf(held) : undefined);
+		return most === undefined ? [] : [{ field, most }];
 	});
 	const mayOpen = mayOpenWith(holds, shown);
 
@@ -197,20 +199,20 @@ export const decidingWith = ({
 		);
 
 	const checkLength = (record: Values, stored: Values = {}) => {
-		const [long] = lists.flatMap((field) => {
+		const [listed] = lists.flatMap((field) => {
 			const most = limitOf(schema.fields[field] ?? Schema.Never) ?? MOST_REFERENCES;
 			const { length } = idsIn(record[field]);
 			const hasGrown = length > idsIn(stored[field]).length;
 			return hasGrown && length > most ? [tooManyReferences(field, most)] : [];
 		});
-		const [many] = parted.flatMap(({ field, most }) => {
+		const [many] = long.flatMap(({ field, most }) => {
 			const { length } = partsHeldIn(record[field]);
 			const hasGrown = length > partsHeldIn(stored[field]).length;
 			return hasGrown && length > most
 				? [tooLong(field, `This list holds at most ${most} ${most === 1 ? 'entry' : 'entries'}.`)]
 				: [];
 		});
-		return long ?? many ?? Effect.void;
+		return listed ?? many ?? Effect.void;
 	};
 
 	const checkFit = fitOf(

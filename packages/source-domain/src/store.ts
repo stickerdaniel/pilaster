@@ -3,13 +3,13 @@ import { matches } from '@alchemy.run/domain/Filter';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import * as Record from 'effect/Record';
 import * as Schedule from 'effect/Schedule';
 import {
 	refuse,
 	shownIn,
 	spread,
-	textsOf,
+	languagesOf,
+	searchedPathsOf,
 	type Contains,
 	type RecordSchema
 } from '#repo/core/internal';
@@ -116,16 +116,28 @@ interface AnyRow {
 
 type Fields = RecordSchema['fields'];
 
+const languagesIn = (fields: Fields, field: string) => {
+	const schema = fields[field];
+	return (schema && languagesOf(schema)) ?? [];
+};
+
 export const sortedIn = (fields: Fields, row: AnyRow, field: string): Cell => {
-	const languages = textsOf(fields[field]);
+	const languages = languagesIn(fields, field);
 	const value = cellOf(row, field);
 	return languages.length === 0 ? value : (shownIn(languages, value)?.text ?? null);
 };
 
-export const searchedIn = (fields: Fields, row: AnyRow, field: string) =>
-	Record.map(spread(fields, { [field]: cellOf(row, field) }), (value) =>
-		(Array.isArray(value) ? value.join('\n') : String(value ?? '')).toLowerCase()
+const textIn = (value: unknown): string => {
+	if (Array.isArray(value)) return value.map(textIn).join('\n');
+	return value instanceof Object ? textIn(Object.values(value)) : String(value ?? '');
+};
+
+export const searchedIn = (fields: Fields, row: AnyRow, field: string) => {
+	const texts = spread(fields, { [field]: cellOf(row, field) });
+	return Object.fromEntries(
+		searchedPathsOf(field, fields[field]).map((path) => [path, textIn(texts[path]).toLowerCase()])
 	);
+};
 
 export const termIn = (text: string) => text.trim().toLowerCase();
 
@@ -161,7 +173,7 @@ const holdsTerms = (fields: Fields, row: AnyRow, selection: Pick<Selection<never
 
 export const kindIn = (fields: Fields, field: string) => {
 	const schema = fields[field];
-	return textsOf(schema).length > 0 ? 'string' : schema && kindOf(schema);
+	return languagesIn(fields, field).length > 0 ? 'string' : schema && kindOf(schema);
 };
 
 export const sortKindOf = (fields: Fields, by: string) =>

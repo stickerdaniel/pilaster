@@ -3,6 +3,7 @@ import { RadioGroup } from 'effect/ui/kit';
 import { Badge, cn, type BadgeVariant } from '#repo/components/internal';
 import { inLanguage, isPlural, type Language } from '#repo/core/internal';
 import type { AnyBoundField } from '#repo/fields/internal';
+import { wholeTitleOf } from './entries.ts';
 
 type Fields = readonly AnyBoundField[];
 
@@ -129,7 +130,7 @@ export const RefusedNote = <Msg>(
 							)
 							.attr('type', 'button')
 							.on('click', goTo(field))
-							.children(inLanguage(field.title, field.language))
+							.children(inLanguage(wholeTitleOf(field), field.language))
 					: value;
 			}),
 			'.'

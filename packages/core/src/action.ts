@@ -5,10 +5,9 @@ import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
 import * as Struct from 'effect/Struct';
 import type { UnionToIntersection } from 'effect/Types';
-import { isEmpty, isList } from './ast.ts';
+import { acceptsNull, isEmpty, isList } from './ast.ts';
 import { declare, refuse, repeatedIn } from './declare.ts';
 import {
-	acceptsNull,
 	defaultMistake,
 	fieldOf,
 	holdsReferences,
@@ -19,7 +18,9 @@ import {
 	type Field
 } from './field.ts';
 import { readIssues } from './check.ts';
+import { entriesChange, holdsEntries, pairsOf, type EntriesChange } from './entries.ts';
 import { textsOf, type TextsOf } from './languages.ts';
+import { linesOf } from './lines.ts';
 import { pathOfPart, pathOf, pathsAt, pathsOf } from './paths.ts';
 import {
 	fieldsOfPart,
@@ -91,9 +92,11 @@ type AnyPartsChange = PartsChange<{ readonly id: string }, object>;
 
 type Whole<Values> = {
 	[K in keyof Values]: [Extract<Values[K], AnyPartsChange>] extends [never]
-		? [Extract<Values[K], ListChange>] extends [never]
-			? Values[K]
-			: Exclude<Values[K], ListChange> | readonly string[]
+		? [Extract<Values[K], EntriesChange>] extends [never]
+			? [Extract<Values[K], ListChange>] extends [never]
+				? Values[K]
+				: Exclude<Values[K], ListChange> | readonly string[]
+			: Exclude<Values[K], EntriesChange> | EntriesChange['set']
 		: Exclude<Values[K], AnyPartsChange> | Extract<Values[K], AnyPartsChange>['added'];
 };
 
@@ -405,6 +408,11 @@ const holdsWithin = (
 
 const partsTakenBy = (schema: Schema.Constraint) => partsIn(listChangedBy(schema) ?? schema);
 
+const holdsOwnNames = (schema: Schema.Constraint) =>
+	partsTakenBy(schema) !== undefined ||
+	holdsEntries(listChangedBy(schema) ?? schema) ||
+	linesOf(schema) !== undefined;
+
 const inputsIn = ({ fields }: Command) =>
 	Object.entries(fields).flatMap(([id, schema]) =>
 		Object.entries(groupIn(schema) ?? { [id]: schema })
@@ -420,7 +428,7 @@ export const takesUnread = ({ fields }: Command, name: string) =>
 			(group && id === name) ||
 			Object.values(group ?? { schema }).some(
 				(each) =>
-					!partsTakenBy(each) &&
+					!holdsOwnNames(each) &&
 					holdsWithin(Schema.toType(each).ast, (_, found) => found === name || found === ANY_NAME)
 			)
 		);
@@ -501,13 +509,15 @@ export const referredIn = (
 	});
 };
 
-export const partsTakenIn = (command: Command) =>
-	inputsIn(command).find(([, schema]) => partsTakenBy(schema))?.[0];
+export const heldTakenIn = (command: Command) =>
+	inputsIn(command)
+		.filter(([, schema]) => holdsOwnNames(schema))
+		.map(([field, schema]) => ({ field, isParts: partsTakenBy(schema) !== undefined }))[0];
 
 export const strayReferenceIn = (command: Command, record: RecordSchema) => {
 	const references = referencesIn(record);
 	const [stray] = inputsIn(command).flatMap(([id, schema]) => {
-		if (partsTakenBy(schema) || relationOf(...schemasOf(id, schema, record))) return [];
+		if (holdsOwnNames(schema) || relationOf(...schemasOf(id, schema, record))) return [];
 		const isStray = holdsWithin(
 			Schema.toType(schema).ast,
 			(type, name) => references.includes(String(name)) || !!relationOf(Schema.make(type))
@@ -526,7 +536,8 @@ export const wholeListIn = (command: Command, { fields }: RecordSchema) =>
 export const strayTextIn = (command: Command, { fields }: RecordSchema) =>
 	inputsIn(command).find(
 		([id, schema]) =>
-			textsOf(fields[id]).length > 0 && (textsOf(schema).length === 0 || acceptsNull(schema))
+			textsOf(fields[id]).length > 0 &&
+			(textsOf(schema).length === 0 || (acceptsNull(schema) && !linesOf(schema)))
 	)?.[0];
 
 export const inputOutlinesOf = (action: AnyAction, record: RecordSchema) =>
@@ -588,9 +599,13 @@ export const checkAction = memoize((action: AnyAction) => {
 		const isWhole = textsOf(schema).some(({ schema }) => !SchemaAST.isOptional(schema.ast));
 		return isStored && isWhole ? [id] : [];
 	});
+	const [every, one] =
+		on && whole && linesOf(on.fields[whole] ?? Schema.Never)
+			? ['with every line', 'of one line']
+			: ['in every language', 'in one language'];
 	if (whole)
 		refuse(
-			`${command.tag} takes ${whole} in every language at once, so a change in one language would overwrite the others. Make its inputs with Admin.changesOf`
+			`${command.tag} takes ${whole} ${every} at once, so a change ${one} would overwrite the others. Make its inputs with Admin.changesOf`
 		);
 	return action;
 });
@@ -624,7 +639,8 @@ const describeInputs = (action: AnyAction, record: RecordSchema): readonly Input
 			group,
 			texts: asked.texts.map((text) => ({
 				...text,
-				optional: isOptional(text),
+				optional: linesOf(asked.schema) ? text.optional : isOptional(text),
+				nullable: text.nullable || mayLack,
 				mayBeLeftOut: SchemaAST.isOptional(text.schema.ast),
 				group: group ?? (mayBeLeftOut ? { id, mayBeLeftOut } : undefined),
 				texts: []
@@ -679,6 +695,13 @@ export const givenFrom = (
 	);
 };
 
+export const changeIn = (schema: Schema.Constraint, before: unknown, after: unknown) => {
+	if (partsTakenBy(schema)) return partsChange(partsOf(before), partsOf(after));
+	return holdsEntries(listChangedBy(schema) ?? schema)
+		? entriesChange(pairsOf(before), pairsOf(after))
+		: changeBetween(before, after);
+};
+
 const typedFor =
 	(typed: object, stored: Readonly<Record<string, unknown>> = {}) =>
 	(fields: Schema.Struct.Fields) =>
@@ -687,10 +710,7 @@ const typedFor =
 				const schema = fields[id];
 				if (!schema) return [];
 				if (!listChangedBy(schema)) return [[id, value]];
-				const change = partsTakenBy(schema)
-					? partsChange(partsOf(stored[id]), partsOf(value))
-					: changeBetween(stored[id], value);
-				return [[id, change]];
+				return [[id, changeIn(schema, stored[id], value)]];
 			})
 		);
 

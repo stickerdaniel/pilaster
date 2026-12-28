@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
-import { Code, Email, Markup, Slug } from '#repo/core';
+import { Address, Code, Email, Entries, Markup, Slug } from '#repo/core';
 import { MayOpenRooms } from '../acting.ts';
 import { Records } from '../records.ts';
 
@@ -12,6 +12,10 @@ const Location = Schema.Struct({
 		Schema.withDecodingDefaultKey(Effect.succeed(null))
 	),
 	contact: Schema.NullOr(Email()).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	address: Schema.NullOr(Address())
+		.annotate({ title: 'Delivery address' })
+		.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	details: Entries({ most: 20 }),
 	doorSign: Code({ language: 'json' })
 		.check(Schema.isMaxLength(10_000))
 		.pipe(Schema.withDecodingDefaultKey(Effect.succeed(''))),
@@ -37,5 +41,5 @@ export class Locations extends Records.Resource('Locations', {
 	search: ['name'],
 	sorts: ['name', 'floor'],
 	list: ['name', 'floor', 'contact'],
-	detail: ['name', 'slug', 'floor', 'contact', 'doorSign', 'oldText', 'id']
+	detail: ['name', 'slug', 'floor', 'contact', 'address', 'details', 'doorSign', 'oldText', 'id']
 }) {}

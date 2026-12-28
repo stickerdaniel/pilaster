@@ -13,7 +13,7 @@ import {
 	inputValuesOf,
 	MOST_PARTS,
 	MOST_REFERENCES,
-	partsTakenIn,
+	heldTakenIn,
 	type Command,
 	referredIn,
 	refuse,
@@ -120,6 +120,8 @@ const textMistake = (tag: string, field: string) =>
 	`${tag} takes ${field} without its languages, so nobody can say which text a person changes. Make the input with Admin.changesOf, or give it another name`;
 const longMistake = (tag: string, field: string, held: string) =>
 	`${tag} takes ${field}, a list of ${held}, so it needs the rejection RecordUnfit for a list that is too long`;
+const heldMistake = (tag: string, field: string) =>
+	`${tag} takes ${field}, which holds several values, so it needs the rejection RecordUnfit for a list that is too long or a value that is missing`;
 const repeatedMistake = (tag: string, field: string) =>
 	`${tag} takes ${field} twice, and only one of the two is checked. Give one of them another name, with refersTo for its record`;
 const ruleMistake = <F extends string>(field: F) =>
@@ -288,10 +290,12 @@ const checkOwn = (
 	const [chosen] = relations;
 	if (chosen && !rejects.includes(ReferenceRefused)) refuse(chosenMistake(tag, chosen.field));
 	const list = relations.find(({ isList }) => isList)?.field;
-	const held = partsTakenIn(command);
-	const long = list ?? held;
-	if (long !== undefined && !rejects.includes(RecordUnfit))
-		refuse(longMistake(tag, long, list === undefined ? 'parts' : 'references'));
+	const held = heldTakenIn(command);
+	if (!rejects.includes(RecordUnfit)) {
+		if (list !== undefined) refuse(longMistake(tag, list, 'references'));
+		if (held)
+			refuse(held.isParts ? longMistake(tag, held.field, 'parts') : heldMistake(tag, held.field));
+	}
 	if (reply) refuse(replyMistake(tag));
 	checkCarries(command, session);
 	if (right !== session && middleware.every((each) => each === session)) refuse(rightMistake(tag));

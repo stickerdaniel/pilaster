@@ -253,9 +253,10 @@ export const recordPageOf = (kit: Kit) => {
 	};
 
 	const changeIn = ({ field, part, before, after }: HistoryEntry['changes'][number]) => {
-		const { title, language, changeOf, tells, langOf } = kit.field(field);
+		const { title, language, within, changeOf, tells, langOf } = kit.field(field);
 		const [from, to] = changeOf(before, after);
-		const named = language ? `${title} (${language.name})` : title;
+		const line = within ? `${within.title}, ${title}` : title;
+		const named = language ? `${title} (${language.name})` : line;
 		const change = { field, title: named, from, to, told: tells(before, after), langOf };
 		const { parts, columns } = kit.field(ownerOf(resource.schema.fields, field));
 		if (!parts) return change;

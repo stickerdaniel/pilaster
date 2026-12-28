@@ -14,6 +14,8 @@ export const present = (ast: SchemaAST.AST): SchemaAST.AST => {
 
 export const isList = ({ ast }: Schema.Constraint) => SchemaAST.isArrays(present(ast));
 
+export const acceptsNull = (schema: Schema.Constraint) => Schema.is(Schema.toType(schema))(null);
+
 export const itemsOf = (ast: SchemaAST.AST): readonly SchemaAST.AST[] => {
 	const list = present(ast);
 	return SchemaAST.isArrays(list) ? [...list.elements, ...list.rest] : [];

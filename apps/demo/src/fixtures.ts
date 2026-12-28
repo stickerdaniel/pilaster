@@ -263,6 +263,28 @@ const floors = Array.from({ length: LEVELS }, (_, level) =>
 	WINGS.map((wing) => `Level ${level}, wing ${wing}`)
 ).flat();
 
+const ADDRESSES: ReadonlyArray<Location['address']> = [
+	{
+		street: 'Pier Road 4',
+		line2: 'Gate B',
+		postalCode: 'E16 2QU',
+		city: 'London',
+		country: 'GB'
+	},
+	{ street: 'Hafenstraße 12', line2: '', postalCode: '20457', city: 'Hamburg', country: 'DE' },
+	null
+];
+
+const DETAILS: ReadonlyArray<Location['details']> = [
+	[
+		{ key: 'Wi-Fi', value: 'Northwharf Guest' },
+		{ key: 'Lift', value: 'Up to 630 kg' },
+		{ key: 'Quiet hours', value: '12:00 to 14:00' }
+	],
+	[{ key: 'Wi-Fi', value: 'Northwharf Guest' }],
+	[]
+];
+
 const locations: readonly Location[] = PLACES.flatMap((place) =>
 	ROOM_WORDS.slice(0, WINGS.length).map((word) => `${word} ${place}`)
 ).map((name, index) => ({
@@ -276,6 +298,8 @@ const locations: readonly Location[] = PLACES.flatMap((place) =>
 			: `${cycle(PLACES, Math.floor(index / WINGS.length))
 					.toLowerCase()
 					.replace(' ', '.')}@northwharf.example`,
+	address: cycle(ADDRESSES, index),
+	details: cycle(DETAILS, index),
 	doorSign: cycle(DOOR_SIGNS, index),
 	oldText: cycle(OLD_TEXTS, index),
 	revision: 1,

@@ -6,11 +6,14 @@ import type { Rule } from './access.ts';
 import { NO_CHECKS, type RecordChecks } from './check.ts';
 import { checkAction, inputOutlinesOf, type AnyAction } from './action.ts';
 import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
-import { acceptsNull, fieldOf, languagesMistake, referencesIn, targetOf } from './field.ts';
+import { acceptsNull } from './ast.ts';
+import { holdsEntries } from './entries.ts';
+import { fieldOf, languagesMistake, referencesIn, targetOf } from './field.ts';
 import { narrowingOf, valueOf, type Format } from './filter.ts';
 import { checkLinks, type Link } from './link.ts';
 import { When } from './period.ts';
 import { checkSections, type AnySections, type Sections } from './sections.ts';
+import { linesOf } from './lines.ts';
 import { partsIn } from './part-list.ts';
 import { nounOf, type Noun } from './words.ts';
 import type { FieldOf, RecordOf, RecordSchema, ReferenceOf } from './record.ts';
@@ -345,6 +348,14 @@ export const checkResource = (resource: AnyResource) => {
 		if (mistake) refuse(`The field ${field} of ${resourceName} ${mistake}`);
 	}
 	const { title, search } = resource;
+	const plain = [title, ...sorts].find((field) => {
+		const held = schema.fields[field];
+		return held && (linesOf(held) || holdsEntries(held));
+	});
+	if (plain)
+		refuse(
+			`${resourceName} names or sorts its records by ${plain}, and this field holds several texts. Use another field for the title and the sorts`
+		);
 	const parts = [title, ...search, ...filters, ...sorts].find((field) =>
 		partsIn(schema.fields[field])
 	);

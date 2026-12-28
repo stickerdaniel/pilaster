@@ -23,6 +23,8 @@ The schema of a field decides how a person sees it and how they enter it.
 | `Admin.Code({ language: 'json' })`                            | code with a number for each line            |
 | `Admin.Country()`                                             | a search for a country                      |
 | `Admin.Money('EUR')`                                          | an amount with the sign of its currency     |
+| `Admin.Address()`                                             | five inputs that the browser can fill       |
+| `Admin.Entries({ most: 50 })`                                 | rows with a key and a value                 |
 | `Schema.String.pipe(Admin.refersTo(() => Room))`              | a search for another record                 |
 | `Schema.Array(Schema.String.pipe(Admin.refersTo(() => Tag)))` | a search for several other records          |
 | `Schema.NullOr(...)`                                          | the same input, marked as optional          |
@@ -139,6 +141,77 @@ export const Supplier = Schema.Struct({
 - A field has one currency. When each record has its own, store the amount as a number with `Admin.isDecimal(2)`, and the currency as an `Admin.Choice` beside it.
 - `Languages.text` takes `Admin.Code`. An address, a slug or a country is the same in every language, so it stands beside the texts.
 - When a field with old values gets one of these kinds, the old values stay readable, and an address that does not fit is shown as a text. The check holds for each new value. A handwritten event keeps the check, so take its record from `snapshotOf`.
+
+## Postal addresses, keys and values
+
+`Admin.Address()` keeps a postal address in one field. `Admin.Entries` keeps a list of keys and values that a person makes up, such as the labels of a crate.
+
+```ts depots.ts
+import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const Depot = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String.check(Schema.isNonEmpty()),
+	address: Admin.Address(),
+	billing: Schema.NullOr(Admin.Address())
+		.annotate({ title: 'Address for bills' })
+		.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	labels: Admin.Entries({ most: 50 })
+}).check(
+	Schema.makeFilter(({ address }) =>
+		address.country === 'DE' && !/^\d{5}$/.test(address.postalCode)
+			? { path: ['address', 'postalCode'], issue: 'A German postal code has five digits.' }
+			: undefined
+	)
+);
+
+export class DepotRecord extends Records.Aggregate('Depot', { schema: Depot, right: SignedIn }) {}
+
+export class Depots extends Records.Resource('Depots', {
+	from: DepotRecord,
+	right: SignedIn,
+	title: 'name',
+	search: ['name', 'address', 'labels'],
+	list: ['name', 'address', 'labels']
+}) {}
+```
+
+An address is stored as `{ street, line2, postalCode, city, country }`. Each line is a text, an empty one is `''`, and `country` has two letters such as `DE`.
+
+- The browser fills all five lines at once from the address that it knows.
+- The lines stand in the order that the country of the page's language uses. The page of a record and its cell in a list keep the same order.
+- Street, city and country are needed. The postal code is optional, because some countries have none. A check of the record, as above, asks for more.
+- `Schema.NullOr(Admin.Address())` is an address that a person can leave out. It is `null` as soon as every line is empty.
+- A state or a province goes into the line of the city, such as `Portland, OR`.
+- A search finds a street, a second line, a postal code and a city.
+
+Entries are stored as a list such as `[{ key: 'color', value: 'red' }]`.
+
+- A form refuses a key that stands there twice, a key without a value and a value without a key, each at its row. It leaves an empty row out.
+- `most` is at most 200.
+- A record from before the field existed has no entries.
+- A search finds a key and a value.
+
+Both kinds hold for people who work at the same time. When one person changes the street and another the city, both changes stay, and so do changes of two keys. When both change the same line or the same key, the second one reads who was first at this input. The history names each line and each key: `Address, City Hamburg → Bremen`.
+
+Neither kind is a title or a sort. A part can hold an address, and it cannot hold entries.
+
+The generated commands take only what changed: the lines of an address, and for entries what `Admin.entriesChange` finds between two lists. A command of your own takes the same input from `Admin.changesOf`, needs `RecordUnfit` in `rejects`, and its rule answers with the input:
+
+```ts relabel.ts
+import * as Admin from 'pilaster';
+
+const before = [{ key: 'color', value: 'red' }];
+
+export const changes = {
+	address: { city: 'Bremen' },
+	labels: Admin.entriesChange(before, [...before, { key: 'size', value: 'L' }])
+};
+```
 
 ## Several other records
 
@@ -264,7 +337,7 @@ export class Mugs extends Records.Resource('Mugs', {
 - `most` is 50 without a number of your own, and at most 200.
 - `noun` gives the words for one part and for many, such as `{ one: 'size', other: 'sizes' }`. Without it, they come from the name of the field.
 - The page of a record shows the parts as a table. A cell in a list says "3 sizes".
-- A part holds each kind of field that a record holds, except lists of references, parts and files. The server names a field of another kind when it starts.
+- A part holds each kind of field that a record holds, except lists of references, parts, keys and values, and files. The server names a field of another kind when it starts.
 - A record from before the list existed has no parts.
 - The server checks each part like a record. A [check over several fields](resources.md#check-several-fields-together) of the part gets the values of one part. A check of the record can name a part with the path `['sizes', 1, 'price']`.
 - `access` holds for the whole list. A person who may not read `sizes` finds no part on the page, in the list and in the history.

@@ -1,8 +1,7 @@
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import * as SchemaGetter from 'effect/SchemaGetter';
-import { present } from './ast.ts';
-import { acceptsNull } from './field.ts';
+import { acceptsNull, present } from './ast.ts';
 import { isSpan, momentsOf, type NarrowedField, type Span } from './filter.ts';
 import type { Period } from './period.ts';
 import type { ListedIn, RecordOf, ReferenceOf } from './record.ts';

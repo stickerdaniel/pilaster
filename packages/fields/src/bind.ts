@@ -12,6 +12,7 @@ import {
 	languageOf,
 	outlineOf,
 	ownerOf,
+	partAt,
 	shownIn,
 	textsOf,
 	typeFor,
@@ -32,7 +33,7 @@ import type { Remedy } from '#repo/components/internal';
 import type { ReadChoices } from './choices.ts';
 import { Columns } from './parts.ts';
 import { PartsTable } from './held-parts.ts';
-import type { FieldType, Filtered, HrefOf, Note } from './type.ts';
+import type { FieldType, Filtered, HrefOf, Note, Told } from './type.ts';
 
 export interface FieldTypes {
 	readonly [name: string]: FieldType<unknown>;
@@ -66,6 +67,7 @@ interface Entry<Msg> extends Note {
 	readonly busy?: boolean;
 	readonly autofocus?: boolean;
 	readonly remedy?: Remedy<Msg> | undefined;
+	readonly told?: readonly Told[];
 	readonly onChange: (draft: string, label?: string) => Msg;
 }
 
@@ -145,11 +147,18 @@ type Bound = Record<string, AnyBoundField>;
 
 const USUAL_WIDTH = 150;
 
+const holdsNothing = (value: object) => {
+	const held = Object.values(value);
+	return Array.isArray(value)
+		? held.length === 0
+		: held.length > 0 && held.every((text) => text === '');
+};
+
 const isEmpty = (value: unknown) =>
 	value === null ||
 	value === undefined ||
 	value === '' ||
-	(Array.isArray(value) && value.length === 0);
+	(typeof value === 'object' && holdsNothing(value));
 
 const NOTHING = '-';
 
@@ -339,7 +348,7 @@ export const bindField = <Value>(
 			display: (h, given) =>
 				isEmpty(given.value) ? none(h, field) : PartsTable(h, field, columns, given)
 		};
-	return texts.length > 0
+	return ofTexts.length > 0
 		? { ...bound, wholeRow: true, ...inEachLanguage(field, texts, type.displayAll) }
 		: bound;
 };
@@ -363,6 +372,11 @@ const checkAll = (
 				refuse(field.id, `follows ${followed}, which is no field`);
 	}
 };
+
+const entryAt = ({ title }: Field, path: string): Field => ({
+	...fieldOf(path, Schema.String),
+	title: `${title}, ${partAt(path)}`
+});
 
 const targetIn = ({ resources }: AnyPanel, { relation }: Field) =>
 	resources.find(({ schema }) => relation !== undefined && schema === relation);
@@ -443,7 +457,9 @@ export const bindFields = <P extends AnyPanel, T extends FieldTypes>(
 		memoize((action: AnyAction) => bindAll(resource, inputsOf(action, resource.schema)))
 	);
 	const fieldAt = (resource: AnyResource, path: string) => {
-		const field = drawn(resource, ownerOf(resource.schema.fields, path));
+		const id = ownerOf(resource.schema.fields, path);
+		const field = drawn(resource, id);
+		if (field.kind === 'entries' && path !== id) return bind(resource, entryAt(field, path));
 		const [, , inner, ...within] = path.split('.');
 		const column = field.columns.find((column) => column.id === inner);
 		const text = column ? [inner, ...within].join('.') : path;

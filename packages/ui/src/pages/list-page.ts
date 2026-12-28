@@ -27,7 +27,7 @@ import {
 	PageSize,
 	titleOfMany,
 	USUAL_SIZE,
-	type Address,
+	type ListAddress as Address,
 	type AnyResource,
 	type AvailableAlone,
 	type Filtered

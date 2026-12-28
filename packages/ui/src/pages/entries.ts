@@ -5,22 +5,27 @@ import {
 	changeBetween,
 	changedList,
 	chosenIn,
+	entriesChange,
 	foreseenIn,
+	gathered,
 	idsIn,
 	initialOf,
 	inLanguage,
 	labelOfList,
+	mergedEntries,
+	missingText,
 	namesIn,
+	pairsOf,
+	partAt,
 	strictest,
 	suggestedFor,
 	unfitIn,
 	unsetOf,
-	withArticle,
 	type AnyAction,
 	type Access as AccessTo,
 	type Input
 } from '#repo/core/internal';
-import { chooseOne, type AnyBoundField } from '#repo/fields/internal';
+import { chooseOne, postalOrder, valueAt, type AnyBoundField } from '#repo/fields/internal';
 import {
 	eachText,
 	labelsOf,
@@ -35,6 +40,7 @@ export type Drafts = Readonly<Record<string, string>>;
 
 export interface Problem {
 	readonly inputs: readonly string[];
+	readonly keys?: readonly string[] | undefined;
 	readonly message: string;
 }
 
@@ -46,21 +52,27 @@ export interface Entry {
 	readonly group: Input['group'];
 }
 
-export const ownerOf = ({ field: { id, language } }: Entry) => language?.of ?? id;
+export const ownerOf = ({ field: { id, within } }: Entry) => within?.of ?? id;
 
-const valueIn = (record: object, { id, language }: AnyBoundField) => {
+export const isLine = ({ within, language }: AnyBoundField) =>
+	within !== undefined && language === undefined;
+
+export const wholeTitleOf = ({ title, within, language }: AnyBoundField) =>
+	within && !language ? `${within.title}, ${title.toLowerCase()}` : title;
+
+const valueIn = (record: object, { id, within }: AnyBoundField) => {
 	const values = valuesOf(record);
-	return language ? valuesOf(values[language.of] ?? {})[language.code] : values[id];
+	return within ? valuesOf(values[within.of] ?? {})[within.code] : values[id];
 };
 
 export const nestedIn = (entries: readonly Entry[], flat: Values): Values => {
 	const nested: Record<string, unknown> = {};
 	for (const entry of entries) {
-		const { id, language } = entry.field;
+		const { id, within } = entry.field;
 		const owner = ownerOf(entry);
 		if (id in flat)
-			nested[owner] = language
-				? { ...valuesOf(nested[owner] ?? {}), [language.code]: flat[id] }
+			nested[owner] = within
+				? { ...valuesOf(nested[owner] ?? {}), [within.code]: flat[id] }
 				: flat[id];
 	}
 	return nested;
@@ -81,7 +93,7 @@ export const entriesOf = (
 		return { field, asked: true, optional, mayBeLeftOut, group };
 	});
 	const shown = action.shows.filter((id) => !asked.some((entry) => ownerOf(entry) === id));
-	return [
+	return inPostalOrder([
 		...eachText(shown.map(kit.field)).map((field) => ({
 			field,
 			asked: false,
@@ -90,8 +102,18 @@ export const entriesOf = (
 			group: undefined
 		})),
 		...asked
-	];
+	]);
 };
+
+const inPostalOrder = (entries: readonly Entry[]) =>
+	entries.flatMap((entry) => {
+		if (!isLine(entry.field)) return [entry];
+		const lines = entries.filter(
+			(other) => isLine(other.field) && ownerOf(other) === ownerOf(entry)
+		);
+		const at = (code: string) => lines.filter(({ field }) => field.within?.code === code);
+		return lines[0] === entry ? postalOrder().flatMap(at) : [];
+	});
 
 const accepts = ({ field: { schema } }: Entry, value: unknown) =>
 	Schema.is(Schema.toType(schema))(value);
@@ -126,9 +148,15 @@ export const carriedOver = (
 ): Typed => {
 	const lists = entries.flatMap(({ field }) => {
 		const { id, kind } = field;
-		if (kind !== 'relations') return [];
 		const [former, latter] = [from, to].map(({ record }) => valueIn(record, field));
-		const next = changedList(latter, changeBetween(former, field.parse(drafts[id] ?? '')));
+		const typed = field.parse(drafts[id] ?? '');
+		if (kind === 'entries') {
+			const change = entriesChange(pairsOf(former), pairsOf(typed));
+			const draft = field.draft(mergedEntries(pairsOf(latter), change) as never);
+			return [{ id, draft, label: '' }];
+		}
+		if (kind !== 'relations') return [];
+		const next = changedList(latter, changeBetween(former, typed));
 		const names = [...namesIn(labels[id]), ...namesIn(labelsOf(to)[id])];
 		return [{ id, draft: field.draft(idsIn(next) as never), label: labelOfList(names) }];
 	});
@@ -142,14 +170,15 @@ export const withoutRefused = (row: AnyRow, rejection: unknown): AnyRow => {
 	const chosen = chosenIn(rejection);
 	const record = Object.entries(row.record).map(([field, value]) => {
 		const removed = chosen.flatMap((each) => (each.field === field ? [each.id] : []));
-		return [field, changedList(value, { added: [], removed })];
+		return [field, removed.length === 0 ? value : changedList(value, { added: [], removed })];
 	});
 	return { ...row, record: Object.fromEntries(record) };
 };
 
 const parsed = ({ field }: Entry, drafts: Drafts) => field.parse(drafts[field.id] ?? '');
 
-const orNull = (entry: Entry, value: unknown) => value ?? (accepts(entry, null) ? null : undefined);
+const orNull = (entry: Entry, value: unknown) =>
+	value ?? (accepts(entry, null) ? null : isLine(entry.field) ? '' : undefined);
 
 const isEmpty = ({ field: { id } }: Entry, drafts: Drafts) => (drafts[id] ?? '').trim() === '';
 
@@ -197,7 +226,12 @@ const valuesIn = (
 		return untouched && (entry.mayBeLeftOut || sent === undefined) ? untouched.value : sent;
 	};
 	const flat = Object.fromEntries(entries.map((entry) => [entry.field.id, valueOf(entry)]));
-	return { ...states[0]?.record, ...nestedIn(entries, flat) };
+	const nested = nestedIn(entries, flat);
+	const whole = entries
+		.filter(({ field }) => isLine(field))
+		.map(ownerOf)
+		.map((owner) => [owner, gathered(fields[owner], valuesOf(nested[owner] ?? {}))] as const);
+	return { ...states[0]?.record, ...nested, ...Object.fromEntries(whole) };
 };
 
 const accessTo = (
@@ -285,15 +319,14 @@ export const changedIn = (
 const LISTS: { readonly [kind in string]?: string } = {
 	choices: 'Choose at least one.',
 	relations: 'Choose at least one.',
-	tags: 'Enter at least one tag.',
-	country: 'Choose a country.'
+	tags: 'Enter at least one tag.'
 };
 
 const missing = ({ kind, title, language }: AnyBoundField) =>
 	LISTS[kind] ??
 	(kind === 'choice' || kind === 'relation' || kind === 'boolean'
 		? `${chooseOne(title)}.`
-		: `Enter ${withArticle(inLanguage(title.toLowerCase(), language))}.`);
+		: missingText(inLanguage(title.toLowerCase(), language), kind));
 
 export const languagesIn = (entries: readonly Entry[]) => {
 	const languages = entries.flatMap(({ field: { language } }) => language ?? []);
@@ -351,13 +384,32 @@ export const problemsIn = (
 			return isLong ? [{ inputs: [id], message: `Shorten this to ${most} characters.` }] : [];
 		}
 		const waits = field.followed(drafts).waitsFor !== undefined;
-		return optional || waits ? [] : [{ inputs: [id], message: missing(field) }];
+		const isLeftOut =
+			isLine(field) &&
+			field.nullable &&
+			open.every((other) => ownerOf(other) !== ownerOf(entry) || isEmpty(other, drafts));
+		return optional || waits || isLeftOut ? [] : [{ inputs: [id], message: missing(field) }];
 	});
 	const named = new Set(own.flatMap(({ inputs }) => inputs));
 	const foreseen = foreseenIn(action, nestedIn(open, typed))
 		.filter(({ at }) => !at.some((input) => named.has(input)))
 		.map(({ at, text }) => ({ inputs: at, message: text }));
 	return [...own, ...foreseen];
+};
+
+export const placeOf = (open: readonly Entry[], at: readonly string[]) => {
+	const [inputs, keys] = [new Set<string>(), new Set<string>()];
+	for (const path of at) {
+		const [owner] = path.split('.');
+		const isNamed = open.some(({ field: { id } }) => id === path);
+		const holder = open.find(({ field: { id, kind } }) => kind === 'entries' && id === owner);
+		if (isNamed) inputs.add(path);
+		else if (holder) {
+			inputs.add(holder.field.id);
+			keys.add(partAt(path));
+		}
+	}
+	return { inputs: [...inputs], keys: keys.size === 0 ? undefined : [...keys] };
 };
 
 export const misfitsIn = (
@@ -372,9 +424,22 @@ export const misfitsIn = (
 	);
 	const isKnown = (id: string) =>
 		!made.includes(id) && now.get(id) !== 'hidden' && kit.fits(id, values[id]);
+	const open = openIn(entries, now);
 	return unfitIn(kit.resource.checks, values, stored && valuesOf(stored), isKnown).map(
-		({ at, text }) => ({ inputs: at.filter((id) => now.get(id) === 'open'), message: text })
+		({ at, text }) => ({ ...placeOf(open, at), message: text })
 	);
+};
+
+export const stillTold = (
+	{ inputs, keys }: Problem,
+	touched: readonly string[],
+	former: Drafts,
+	drafts: Drafts
+) => {
+	const [input = ''] = inputs;
+	return keys && touched.includes(input)
+		? keys.every((key) => valueAt(former[input] ?? '', key) === valueAt(drafts[input] ?? '', key))
+		: !inputs.some((id) => touched.includes(id));
 };
 
 export const sentIn = (

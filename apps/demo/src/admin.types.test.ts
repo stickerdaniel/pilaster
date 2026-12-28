@@ -470,7 +470,7 @@ export const resource = Admin.Resource('Paged', {
 });
 `;
 
-const UNSORTED = `import type { Address } from '#repo/core/internal';
+const UNSORTED = `import type { ListAddress } from '#repo/core/internal';
 const usual = {
 	schema: Room,
 	right: ActingPerson,
@@ -481,7 +481,7 @@ const Nothing = Admin.Resource('Nothing', usual);
 const Empty = Admin.Resource('Empty', { ...usual, sorts: [] });
 export const same: typeof Nothing.sorts = Empty.sorts;
 export const back: typeof Empty.sorts = Nothing.sorts;
-export const order: Address<typeof Empty>['sort'] = 'id.asc';
+export const order: ListAddress<typeof Empty>['sort'] = 'id.asc';
 `;
 
 const PEOPLE = `const People = Admin.Resource('People', {

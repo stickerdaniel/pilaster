@@ -138,6 +138,7 @@ export const LineInput = <Msg>(
 			readonly: readOnly || busy ? '' : undefined,
 			'aria-invalid': invalid ? 'true' : undefined,
 			'aria-describedby': describedBy,
+			autocomplete: field.autofill,
 			...attrs
 		})
 	);
