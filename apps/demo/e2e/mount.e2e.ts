@@ -110,7 +110,7 @@ test('a tab that is still loading at the sign-out opens closed and asks for noth
 	font.resolve();
 	await expect(signIn(second)).toBeVisible();
 	expect(calls.filter((body) => body?.includes(token))).toEqual([]);
-	expect(await second.evaluate(() => Object.keys(localStorage))).toEqual([]);
+	await expect.poll(() => second.evaluate(() => Object.keys(localStorage))).toEqual([]);
 });
 
 test('a browser that blocks the data of the site opens the admin for the tab', async ({
