@@ -149,13 +149,13 @@ Let `holds` answer `false` for the right of the session when an account is close
 
 While a person has the form of a record open, the panel tells the others who open this record that person's name. It tells nobody who only reads a record, and the server keeps nothing about them.
 
-The page and the form of a record ask at once and then about every 30 seconds who else edits it. Up to three names stand under the title of the page. The form shows one name and counts the others. The line blocks nothing, and both people can save.
+The page and the form of a record ask at once and then about every 30 seconds who else edits it. Up to three names stand in one row under the title of the page, and names that do not fit end in an ellipsis. The form shows one name and counts the others. The line blocks nothing, and both people can save.
 
 - A person gets names only for a record that they see, and only with both rights of the resource, `list` and `record`. Any other record answers with no names, like a record that does not exist.
 - The server keeps a name only with the right of the `update` command. A person who loses a right goes with their next request.
 - The name goes at once when the form or the tab closes, and when the person signs out there. After a crash of the browser it stays for up to 75 seconds. It can also stay that long when a tab closes while one of its requests is on the way.
 - A hidden tab stops asking, and its name goes after 75 seconds. With typed input that is not saved, the tab goes on once a minute, and the name stays. After a crash of the browser the name of such a tab stays for up to 150 seconds.
-- After a sign-out in another tab the name stays for up to 75 seconds, or for up to 150 when the tab with the form is hidden and has typed input.
+- After a sign-out in another tab the name stays for up to 75 seconds, or for up to 150 when the tab with the form is hidden and has typed input. This holds when [`signOut` ends the session on your server](#how-long-a-session-lasts).
 - A tab that gets no answer for 75 seconds names nobody.
 
 The name is the `name` of the person in your session. The resource comes from `Records.Resource`. A record of an `Admin.Resource` with queries of your own has no names, because the server cannot ask who sees it. The pages of a panel with `showsWhoIsHere: false` ask for nobody and have no such line. The server still answers a request that somebody writes by hand.
