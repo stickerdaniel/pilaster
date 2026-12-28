@@ -9,6 +9,7 @@ import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as HttpRouter from 'effect/http/HttpRouter';
 import * as HttpServer from 'effect/http/HttpServer';
+import * as HttpServerResponse from 'effect/http/HttpServerResponse';
 import * as Layer from 'effect/Layer';
 import * as Redacted from 'effect/Redacted';
 import type * as Scope from 'effect/Scope';
@@ -36,14 +37,16 @@ const temporary = Effect.acquireRelease(
 	(folder) => Effect.promise(() => rm(folder, { recursive: true }))
 );
 
+const EveryOtherAddress = HttpRouter.add('*', '/api/*', HttpServerResponse.empty({ status: 418 }));
+
 const openFolder: Effect.Effect<Opened, unknown, Scope.Scope> = Effect.gen(function* () {
 	const folder = yield* temporary;
 	const server = NodeHttpServer.layer(createServer, { host: '127.0.0.1', port: 0 });
 	const context = yield* Layer.build(
-		HttpRouter.serve(folderRoute, { disableLogger: true, disableListenLog: true }).pipe(
-			Layer.provideMerge(layerFolder({ folder })),
-			Layer.provideMerge(server)
-		)
+		HttpRouter.serve(Layer.merge(EveryOtherAddress, folderRoute), {
+			disableLogger: true,
+			disableListenLog: true
+		}).pipe(Layer.provideMerge(layerFolder({ folder })), Layer.provideMerge(server))
 	);
 	const { address } = Context.get(context, HttpServer.HttpServer);
 	const port = address._tag === 'UnixPathAddress' ? 0 : address.port;
