@@ -11,26 +11,29 @@ import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import {
+	refuse,
 	spread,
 	type ImportAsked,
 	type ImportChecked,
 	type ImportLeft,
+	type AnyAction,
 	type Right
 } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
 import type { Read } from './deciding.ts';
-import { mayImport } from './import-deciding.ts';
+import { checkImport } from './import-checks.ts';
+import { mayImport, rightsFor } from './import-deciding.ts';
 import { keyIn, looksOf } from './import-looks.ts';
 import { hostOf } from './import-receiving.ts';
 import { importTextsOf, saidIn, saying, type Built, type Refusals } from './import-texts.ts';
 import {
 	ImportInput,
 	PilasterImportRefused,
-	senderIn,
 	type Importing,
 	type ImportParts,
 	type ImportRow
 } from './import.ts';
+import { decisionOn } from './origin.ts';
 import { readerOf, type Person } from './reader.ts';
 import type { OpenLine, Settled } from './run-rows.ts';
 import { IMPORT, knownRun, PilasterRunMissing, type KnownRun, type Runs } from './run.ts';
@@ -49,12 +52,16 @@ export interface Sender {
 	>;
 }
 
+const senderIn = ({ listed: { origin } }: Importing, { command }: AnyAction) =>
+	decisionOn(origin.aggregate, command) ??
+	refuse(`${origin.aggregate.aggregateName} does not take ${command.tag}`);
+
 export const importerOf = (
 	setup: Pick<Setup<never, never>, 'holds'> & { readonly person: unknown },
 	importing: Importing
 ) =>
 	Effect.gen(function* () {
-		const { listed, log, by, create, update, rights } = importing;
+		const { listed, log, by, create, update } = importing;
 		const asking = setup.person as Context.Key<never, Person>;
 		const looks = yield* looksOf(setup, importing);
 		const reader = yield* readerOf(setup, listed, log);
@@ -73,10 +80,8 @@ export const importerOf = (
 
 		const inputIn = (run: KnownRun) => Schema.decodeUnknownOption(ImportInput)(run.input);
 
-		const rightsFor = (run: KnownRun): readonly Right[] => [
-			...rights.create,
-			...(Option.getOrNull(inputIn(run))?.existing === 'change' ? rights.change : [])
-		];
+		const rightsOfRun = (run: KnownRun): readonly Right[] =>
+			rightsFor(importing, Option.getOrNull(inputIn(run))?.existing ?? 'change');
 
 		const begin = Effect.fnUntraced(function* (person: Person, lines: readonly OpenLine[]) {
 			const read = lines.map((line) => ({
@@ -360,7 +365,7 @@ export const importerOf = (
 			importing,
 			texts,
 			list: yield* listed.rows.Progress as Context.Key<never, Progress>,
-			rightsFor,
+			rightsFor: rightsOfRun,
 			begin,
 			settledBy,
 			check
@@ -376,6 +381,7 @@ export const importsLive = (
 	{ PilasterImportCheck, PilasterImportLeft }: ImportParts,
 	imports: readonly Importing[]
 ) => {
+	imports.forEach(checkImport);
 	const asking = setup.person as unknown as Context.Key<never, Person>;
 	const importers = Effect.forEach(imports, (importing) => importerOf(setup, importing));
 	const importerFor = (among: readonly Importer[], resource: string, person: Person) =>

@@ -15,7 +15,7 @@ class InTransaction extends Context.Reference<boolean>('ending/InTransaction', {
 
 const WRITES = ['begin', 'finish', 'forget', 'erase', 'erased', 'write'];
 
-export const endingBefore = (last = Number.POSITIVE_INFINITY) => {
+export const endingBefore = (last = Number.POSITIVE_INFINITY, writes = WRITES) => {
 	const names: string[] = [];
 	const ended = Deferred.makeUnsafe<void>();
 	let isCounting = false;
@@ -54,7 +54,7 @@ export const endingBefore = (last = Number.POSITIVE_INFINITY) => {
 		new Proxy(rows, {
 			get: (_, method: string) => {
 				const call = rows[method as keyof Rows] as Method;
-				const isWrite = WRITES.includes(method);
+				const isWrite = writes.includes(method);
 				return (...args: readonly unknown[]) =>
 					isWrite
 						? step(`${name} ${method}`)(Effect.suspend(() => call(...args)))

@@ -4,23 +4,18 @@ import type * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import {
-	fieldOf,
 	ImportAsked,
 	ImportChecked,
 	ImportLeft,
-	refuse,
 	type AnyAction,
-	type AnyResource,
 	type Imports,
 	type Right,
 	type RightPair
 } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
-import { kindOf, type Actor } from './flat.ts';
+import type { Actor } from './flat.ts';
 import { late } from './late.ts';
-import { decisionOn } from './origin.ts';
 import {
-	ChosenId,
 	PilasterPartGiven,
 	PilasterRunIdTaken,
 	PilasterRunMissing,
@@ -31,10 +26,9 @@ import {
 import { rightsIn } from './standing.ts';
 import { isOfImport, StrictCommand, StrictQuery } from './strict.ts';
 
-const REASON_TITLE = 'Why this row stayed out';
-const [MOST_ROWS, MOST_PARTS, MOST_COLUMNS, MOST_MET] = [500, 1000, 100, 500];
+const [MOST_ROWS, MOST_PARTS, MOST_COLUMNS, MOST_WHOLE] = [500, 1000, 100, 2 ** 31 - 1];
 
-const whole = (minimum: number, maximum = Number.MAX_SAFE_INTEGER) =>
+const whole = (minimum: number, maximum = MOST_WHOLE) =>
 	Schema.Int.check(Schema.isBetween({ minimum, maximum }));
 const upTo = <Item extends Schema.Constraint>(item: Item, most: number) =>
 	Schema.Array(item).check(Schema.isMaxLength(most));
@@ -47,14 +41,16 @@ const ImportId = Schema.String.check(
 	)
 );
 
-const RowId = ChosenId.check(
-	Schema.makeFilter((id) => id.isWellFormed() || 'An id is a text without half a character')
+const RowId = Schema.String.check(
+	Schema.makeFilter(
+		(id) => (/^[^\0]{1,400}$/u.test(id) && id.isWellFormed()) || 'An id has 1 to 400 characters'
+	)
 );
 const ImportRow = Schema.Struct({
 	line: whole(1),
 	id: RowId,
-	revision: Schema.NullOr(Schema.Int),
-	met: upTo(RowId, MOST_MET),
+	revision: Schema.NullOr(whole(1)),
+	met: upTo(RowId, MOST_ROWS),
 	values: Schema.Record(Schema.String, Schema.Json),
 	cells: upTo(Schema.String, MOST_COLUMNS),
 	reason: Schema.NullOr(Schema.String)
@@ -115,11 +111,9 @@ const deciding = late(
 	({ importDecidingWith }) => importDecidingWith
 );
 
-export interface Importing extends Pick<ManyAction, 'listed' | 'log'> {
-	readonly by: string | undefined;
+export interface Importing extends Pick<ManyAction, 'listed' | 'log'>, DeclaredImport {
 	readonly create: AnyAction;
 	readonly update: AnyAction;
-	readonly rights: Readonly<Record<'create' | 'change', readonly Right[]>>;
 	readonly start: Domain.Decision.Any;
 }
 
@@ -151,7 +145,7 @@ const importCommand = <
 			rejects: [PilasterRunIdTaken, PilasterRunNotYours, PilasterImportRefused]
 		},
 		{
-			description: `Import a file with ${many}. Give the import an id that begins with import- and is not in use, and the number of parts. Then send each part with PilasterImportRows, and ask PilasterRunAnswer for the result.`
+			description: `Import a file with ${many}, under a new id that begins with import-. Send its parts with PilasterImportRows, and ask PilasterRunAnswer for the result.`
 		}
 	);
 	return Object.assign(Start, { servesPanel: true as const });
@@ -170,40 +164,13 @@ export type ImportOf<
 	}
 >;
 
+export const rightsOf = (...actions: readonly AnyAction[]) =>
+	actions.flatMap(({ right, command }) => [right, ...rightsIn(command.middleware)]);
+
 export interface DeclaredImport {
 	readonly right: Right;
 	readonly by?: string | undefined;
 }
-
-interface Editing {
-	readonly editable: readonly string[];
-}
-
-const checkImport = (
-	{ resourceName, schema }: AnyResource,
-	by: string | undefined,
-	editable: readonly string[]
-) => {
-	const taken = Object.entries(schema.fields).find(
-		([field, held]) => fieldOf(field, held).title === REASON_TITLE
-	);
-	if (taken)
-		refuse(
-			`The field ${taken[0]} of ${resourceName} has the title "${REASON_TITLE}", which an import gives to its last column. Give the field another title`
-		);
-	if (by === undefined) return;
-	if (!editable.includes(by))
-		refuse(
-			`${resourceName} would find the record of a row by ${by}, which nobody can set. Use a field of the form, or leave by out`
-		);
-	const held = schema.fields[by];
-	const isWhole = held && !Schema.is(Schema.toType(held))(0.5);
-	const kind = held && kindOf(held);
-	if (kind !== 'string' && !(kind === 'number' && isWhole))
-		refuse(
-			`${resourceName} would find the record of a row by ${by}, and this field holds no text and no whole number. Use such a field, or leave by out`
-		);
-};
 
 const [Rows, Checked] = [upTo(ImportAsked, MOST_ROWS), Schema.Array(ImportChecked)];
 
@@ -225,7 +192,7 @@ export const importsOf = <Session extends Right, Person extends Actor>(
 				rejects: [PilasterRunMissing, PilasterRunOver, PilasterImportRefused]
 			},
 			{
-				description: `One part of the rows of an import that you started, with at most ${MOST_ROWS} rows. The first part is 0. A part that is sent twice counts once.`
+				description: `A part of an import of your own, with at most ${MOST_ROWS} rows. The first part is 0.`
 			}
 		),
 		{ servesPanel: true as const }
@@ -239,7 +206,7 @@ export const importsOf = <Session extends Right, Person extends Actor>(
 			rejects: [PilasterImportRefused]
 		},
 		{
-			description: `What an import would do with up to ${MOST_ROWS} rows: the record that each row meets, its values of today, and why a row would stay out. Nothing is written.`
+			description: `What an import would do with up to ${MOST_ROWS} rows. Nothing is written.`
 		}
 	);
 	const PilasterImportLeft = StrictQuery(
@@ -252,7 +219,7 @@ export const importsOf = <Session extends Right, Person extends Actor>(
 		},
 		{
 			description:
-				'The rows that stayed out of an import of your own, with their cells and the reason. Send next as after for the page that follows.'
+				'The rows that stayed out of an import of your own. Send next as after for the page that follows.'
 		}
 	);
 
@@ -261,11 +228,8 @@ export const importsOf = <Session extends Right, Person extends Actor>(
 		{ right, by }: DeclaredImport,
 		made: Pick<Importing, 'create' | 'update'>
 	): Importing & { readonly imports: Imports } => {
-		checkImport(listed.resource(), by, (listed.origin.aggregate as never as Editing).editable);
-		const { noun, right: rights, create = made.create, update = made.update } = listed.resource();
+		const { noun, right: rights, create = made.create } = listed.resource();
 		const { aggregateName } = listed.origin.aggregate;
-		const rightsOf = (...actions: readonly AnyAction[]) =>
-			actions.flatMap(({ right, command }) => [right, ...rightsIn(command.middleware)]);
 		const creates = rightsOf(create, made.create);
 		const Start = importCommand(session, rights, right, creates, aggregateName, noun.other);
 		const start = Domain.Decision(
@@ -277,17 +241,7 @@ export const importsOf = <Session extends Right, Person extends Actor>(
 					Effect.flatMap(rules, ({ start }) => start(importing, reads, input))
 			} as never
 		) as unknown as Domain.Decision.Any;
-		const importing: Importing = {
-			listed,
-			log,
-			by,
-			...made,
-			rights: {
-				create: [...new Set([session, rights.list, rights.record, right, ...creates])],
-				change: [...new Set(rightsOf(update, made.update))]
-			},
-			start
-		};
+		const importing: Importing = { listed, log, right, by, ...made, start };
 		return { ...importing, imports: { right, by, command: Start as never } };
 	};
 
@@ -324,7 +278,3 @@ export interface ImportCheck<Session extends Right> extends Part<Session, 'Pilas
 export interface ImportLeftOut<Session extends Right> extends Part<Session, 'PilasterImportLeft'> {
 	readonly queryName: 'PilasterImportLeft';
 }
-
-export const senderIn = ({ listed: { origin } }: Importing, { command }: AnyAction) =>
-	decisionOn(origin.aggregate, command) ??
-	refuse(`${origin.aggregate.aggregateName} does not take ${command.tag}`);

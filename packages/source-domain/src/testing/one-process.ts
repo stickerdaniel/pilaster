@@ -11,9 +11,18 @@ import {
 	type ObjectStorage
 } from 'alchemy/Workers/ObjectHost';
 import { storageCallbacks } from 'alchemy/Workers/StorageCallbacks';
+import * as ClusterWorkflowEngine from 'effect/cluster/ClusterWorkflowEngine';
+import * as MessageStorage from 'effect/cluster/MessageStorage';
+import * as RunnerHealth from 'effect/cluster/RunnerHealth';
+import * as Runners from 'effect/cluster/Runners';
+import * as RunnerStorage from 'effect/cluster/RunnerStorage';
+import * as Sharding from 'effect/cluster/Sharding';
+import * as ShardingConfig from 'effect/cluster/ShardingConfig';
+import * as SqlMessageStorage from 'effect/cluster/SqlMessageStorage';
 import * as Cache from 'effect/Cache';
 import * as Clock from 'effect/Clock';
 import type * as Context from 'effect/Context';
+import * as Digest from 'effect/crypto/Digest';
 import * as SecureRandom from 'effect/crypto/SecureRandom';
 import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
@@ -156,14 +165,45 @@ const layerPlatform = ({ storageOf, hold, isOff }: Seams) =>
 		})
 	);
 
-const layerEngine = Layer.effect(
-	WorkflowEngine.WorkflowEngine,
-	Effect.map(WorkflowEngine.WorkflowEngine, sagaEngine)
-).pipe(Layer.provide(WorkflowEngine.layerMemory));
+const silentOnceOff = (isOff: () => boolean) =>
+	Layer.effect(
+		MessageStorage.MessageStorage,
+		Effect.map(MessageStorage.MessageStorage, (storage) =>
+			MessageStorage.MessageStorage.of({
+				...storage,
+				unprocessedMessages: (shards) =>
+					Effect.suspend(() => (isOff() ? Effect.never : storage.unprocessedMessages(shards)))
+			})
+		)
+	);
+
+const layerDurable = (isOff: () => boolean) =>
+	ClusterWorkflowEngine.layer.pipe(
+		Layer.provide(Sharding.layer),
+		Layer.provide(Runners.layerNoop),
+		Layer.provide(silentOnceOff(isOff)),
+		Layer.provide(SqlMessageStorage.layer),
+		Layer.provide([RunnerStorage.layerMemory, RunnerHealth.layerNoop]),
+		Layer.provide(ShardingConfig.layer({ entityMessagePollInterval: '200 millis' })),
+		Layer.provide(Digest.layerWebCrypto),
+		Layer.orDie
+	);
+
+const processWith = <R>(
+	seams: Partial<Seams>,
+	engine: Layer.Layer<WorkflowEngine.WorkflowEngine, never, R>
+) =>
+	Layer.merge(
+		layerPlatform({ ...UNTOUCHED, ...seams }),
+		Layer.effect(
+			WorkflowEngine.WorkflowEngine,
+			Effect.map(WorkflowEngine.WorkflowEngine, sagaEngine)
+		).pipe(Layer.provide(engine))
+	).pipe(Layer.provideMerge(SecureRandom.layerWebCrypto));
 
 export const oneProcessWith = (seams: Partial<Seams>) =>
-	Layer.merge(layerPlatform({ ...UNTOUCHED, ...seams }), layerEngine).pipe(
-		Layer.provideMerge(SecureRandom.layerWebCrypto)
-	);
+	processWith(seams, WorkflowEngine.layerMemory);
+export const durableProcessWith = (seams: Partial<Seams>) =>
+	processWith(seams, layerDurable(seams.isOff ?? UNTOUCHED.isOff));
 
 export const layerOneProcess = oneProcessWith({});

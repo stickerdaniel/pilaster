@@ -32,7 +32,7 @@ const RunId = Schema.String.check(
 	)
 );
 const OwnRunId = RunId.check(notOfImport('An id of a run'));
-export const ChosenId = Schema.String.check(
+const ChosenId = Schema.String.check(
 	Schema.makeFilter((id) => /^[^\0]+$/u.test(id) || 'An id of a record is a text that is not empty')
 );
 const ChosenIds = Schema.Array(ChosenId).check(

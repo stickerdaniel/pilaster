@@ -65,13 +65,19 @@ test('a model whose resources run nothing on many has these names beside its own
 	expect(names.filter((name) => !name.includes('Location'))).toEqual([
 		'PilasterRun',
 		'PilasterDesk',
+		'PilasterImports',
+		'PilasterImportPart',
+		'PilasterImportRows',
 		'PilasterRunAnswer',
+		'PilasterImportCheck',
+		'PilasterImportLeft',
 		'PilasterPulse',
 		'PilasterSearch',
 		'PilasterRunBegins',
 		'PilasterTidyDesk',
 		'PilasterRunWork',
 		'PilasterForgetRun',
+		'PilasterEmptyPart',
 		'PilasterForgetDesk',
 		'PilasterKeepDesk'
 	]);

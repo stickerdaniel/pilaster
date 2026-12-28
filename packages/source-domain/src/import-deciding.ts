@@ -5,11 +5,13 @@ import * as Struct from 'effect/Struct';
 import type { Right } from '#repo/core/internal';
 import type { Actor } from './flat.ts';
 import type { Holds } from './named.ts';
+import { rightsIn } from './standing.ts';
 import {
 	PilasterImportOpened,
 	PilasterImportRefused,
 	PilasterRowsGiven,
 	PilasterRunOver,
+	rightsOf,
 	type Importing,
 	type ImportInput,
 	type ImportRow
@@ -35,17 +37,24 @@ interface Asking {
 	readonly holds: Holds;
 }
 
-const isLacking = (holds: Holds, person: Actor, rights: readonly Right[]) =>
-	!rights.every(holds(person as never));
+export const rightsFor = (
+	{ listed, create, update, start }: Importing,
+	existing: ImportInput['existing']
+): readonly Right[] => {
+	const resource = listed.resource();
+	return [
+		...rightsIn(start.command.middleware),
+		...rightsOf(resource.create ?? create, create),
+		...(existing === 'change' ? rightsOf(resource.update ?? update, update) : [])
+	];
+};
 
 export const mayImport = (
 	holds: Holds,
 	person: Actor,
-	{ rights }: Importing,
+	importing: Importing,
 	existing: ImportInput['existing'] = 'leaveOut'
-) =>
-	!isLacking(holds, person, rights.create) &&
-	(existing === 'leaveOut' || !isLacking(holds, person, rights.change));
+) => rightsFor(importing, existing).every(holds(person as never));
 
 export const importDecidingWith = ({ asking, holds }: Asking) => ({
 	start: Effect.fn(function* (

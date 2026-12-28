@@ -77,7 +77,7 @@ class Suppliers extends Records.Resource('Suppliers', {
 const Product = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(40)),
-	sku: Schema.String,
+	sku: Schema.String.annotate({ title: 'SKU' }),
 	price: Schema.Number.check(Schema.isGreaterThanOrEqualTo(0)),
 	supplierId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => SupplierRecord.schema))).pipe(
 		Schema.withDecodingDefaultKey(Effect.succeed(null))
@@ -123,6 +123,7 @@ class Products extends Records.Resource('Products', {
 	onMany: ['Archive'],
 	imports: { right: MayImport, by: 'sku' }
 }) {}
+export const importCommand = Products.imports?.command;
 
 const Note = Schema.Struct({ id: Schema.String, text: Schema.String });
 class NoteRecord extends Records.Aggregate('Note', { schema: Note, right: MayCreate }) {}
@@ -144,6 +145,56 @@ class Files extends Domain.Model('Files', {
 }) {}
 class FilesApi extends Domain.Api('FilesApi', { model: Files }) {}
 const connected = connect(FilesApi);
+
+const patience = '150 seconds';
+
+const Mistaken = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	price: Schema.Number,
+	reason: Schema.String.annotate({ title: 'Reason' })
+});
+export const startServerWith = (mistake: 'price' | 'title' | 'action' | 'none') => {
+	const fields = {
+		...Mistaken.fields,
+		...(mistake === 'title' && {
+			reason: Schema.String.annotate({ title: 'Why this row stayed out' })
+		})
+	};
+	class SaleRecord extends Records.Aggregate('Sale', {
+		schema: Schema.Struct(fields),
+		right: MayCreate
+	}) {}
+	const Import = Admin.Action('Import', {
+		command: SaleRecord.Archive,
+		right: MayCreate,
+		on: SaleRecord.schema,
+		title: 'Import',
+		given: { id: 'id' }
+	});
+	class Sales extends Records.Resource('Sales', {
+		from: SaleRecord,
+		right: MayList,
+		title: 'name',
+		actions: mistake === 'action' ? [Import] : [],
+		imports: { right: MayImport, by: mistake === 'price' ? 'price' : 'name' }
+	}) {}
+	const sales = Records.all(Sales);
+	return Layer.build(
+		(
+			Domain.Model('Sales', { ...sales }).layer(sales.layer) as Layer.Layer<
+				never,
+				never,
+				RecordStore
+			>
+		).pipe(
+			Layer.provide(WorkflowEngine.layerMemory),
+			Layer.provide(InMemory.make().layer),
+			Layer.provide(RecordStore.layerMemory),
+			Layer.provide(Layer.succeed(Records.People, { now: () => Effect.succeed(null) }))
+		)
+	);
+};
 
 const allow = (right: Admin.Right) =>
 	Effect.fn(function* <A, E, R>(effect: Effect.Effect<A, E, R>) {
@@ -196,6 +247,7 @@ export const openFiles = Effect.fn(function* ({
 	);
 	const lacking = (id: string, ...lacks: readonly string[]) =>
 		void people.set(id, { id, name: id, lacks });
+	const directory = { isAway: false };
 	const greeted: Array<{ id: string; isImport: boolean }> = [];
 	const greeting = Greeting.toLayer(
 		Effect.succeed(({ event, envelope }) =>
@@ -216,7 +268,12 @@ export const openFiles = Effect.fn(function* ({
 		Layer.succeed(MayCreate, allow(MayCreate)),
 		Layer.succeed(MayChange, allow(MayChange)),
 		Layer.succeed(MayImport, allow(MayImport)),
-		Layer.succeed(Records.People, { now: (id) => Effect.sync(() => people.get(id) ?? null) }),
+		Layer.succeed(Records.People, {
+			now: (id) =>
+				Effect.suspend(() =>
+					directory.isAway ? Effect.fail('away') : Effect.succeed(people.get(id) ?? null)
+				)
+		}),
 		Layer.effect(
 			RunPace,
 			Effect.map(RunPace, (usual) => ({ ...usual, ...pace }))
@@ -254,7 +311,7 @@ export const openFiles = Effect.fn(function* ({
 				until: ({ stands }) => stands._tag === 'Ended',
 				schedule: Schedule.spaced('20 millis')
 			}),
-			Effect.timeout('60 seconds')
+			Effect.timeout(patience)
 		);
 	const start = (
 		id: string,
@@ -292,13 +349,14 @@ export const openFiles = Effect.fn(function* ({
 	const settled = <A>(wanted: Effect.Effect<A>, isThere: (found: A) => boolean) =>
 		wanted.pipe(
 			Effect.repeat({ until: isThere, schedule: Schedule.spaced('20 millis') }),
-			Effect.timeout('60 seconds')
+			Effect.timeout(patience)
 		);
 	const rows = yield* here(Effect.map(RecordStore, ({ runs }) => runs));
 	return {
 		time,
 		people,
 		lacking,
+		directory,
 		greeted,
 		here,
 		as,
