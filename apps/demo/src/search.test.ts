@@ -153,14 +153,20 @@ describe('the search over all resources', () => {
 	test('while the next answer is on its way, the last one stays with its own text', () =>
 		run(
 			Effect.gen(function* () {
+				const rooms = {
+					resource: 'Rooms',
+					count: 40,
+					hits: ['a', 'b', 'c'].map((id) => ({ id, title: id === 'c' ? null : `Atrium ${id}` }))
+				};
 				const { session } = yield* openWith(({ term }) =>
-					term === 'atrium' ? Effect.never : Effect.succeed(found('Rooms', term, 'a', 'b', 'c'))
+					term === 'atrium' ? Effect.never : Effect.succeed({ groups: [rooms], unanswered: [] })
 				);
 				yield* search(session, 'atr');
 				yield* session.type(box, 'atrium');
 				yield* session.wait('300 millis');
 				expect(status(session)).toEqual(['asking atr']);
-				expect(linksOf(session)).toContain('/rooms/atr');
+				expect(groups(session)).toEqual(['Rooms 40: Atrium a; Atrium b; c; Show all 40 rooms']);
+				expect(linksOf(session)).toEqual(['/rooms/a', '/rooms/b', '/rooms/c', '/rooms?search=atr']);
 			})
 		));
 

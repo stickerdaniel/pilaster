@@ -118,7 +118,7 @@ export interface RunSource {
 	readonly cancel: (id: string) => Effect.Effect<void, Failure>;
 }
 
-export interface SearchSource {
+interface SearchSource {
 	readonly resources: readonly string[];
 	readonly find: (asked: {
 		readonly term: string;
