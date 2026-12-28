@@ -41,6 +41,7 @@ import { AnyAct, editorsIn, isEditedInList, KeptEdits, pencilsIn } from '../cell
 import {
 	CLOSED,
 	FILTER_KEY,
+	entriesOf,
 	filterBar,
 	FilterOpener,
 	FilterState,
@@ -759,7 +760,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			const next = selects(props.person) ? followedIn(selection, props, queries) : selection;
 			return [
 				!props.within &&
-					needsButton(filtersIn(props)) &&
+					needsButton(entriesOf(kit, filtersIn(props))) &&
 					HtmlSubscription.shortcuts(
 						[FILTER_KEY, FILTER_KEY.toLowerCase()].map((key) => ({
 							key,

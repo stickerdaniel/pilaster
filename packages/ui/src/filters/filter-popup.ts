@@ -19,8 +19,9 @@ import type { Kit } from '../pages/kit.ts';
 import { FilterList, type FilterItem } from './filter-list.ts';
 import { filterOptionsOf } from './filter-options.ts';
 import { filterSpanOf } from './filter-span.ts';
-import { FilterState, openerId, quickIn } from './filter-bar.ts';
-import { nameKey, wordsIn } from './filter-words.ts';
+import { entriesOf, FilterState, openerId, quickIn } from './filter-bar.ts';
+import { FilterGroup } from './filter-group.ts';
+import { entryWords, isGroup, membersOf, nameKey, titleOf } from './filter-words.ts';
 
 const Values = Schema.Array(Schema.Unknown);
 const Texts = Schema.Record(Schema.String, Schema.String);
@@ -29,7 +30,7 @@ const PopupMessage = UiSchema.TaggedEnum({
 	ChangedPhone: { phone: Schema.Boolean },
 	Typed: { text: Schema.String },
 	Picked: { field: Schema.String },
-	Changed: { values: Values, names: Texts },
+	Changed: { field: Schema.String, values: Values, names: Texts },
 	Removed: {},
 	Closed: {},
 	OpenedField: {}
@@ -99,14 +100,10 @@ export const filterPopupOf = (kit: Kit) => {
 			ChangedPhone: ($, { phone }) => $.evolve({ phone }),
 			Typed: ($, { text }) => $.evolve({ text }),
 			Picked: ($, { field }) => $.emit(PopupEvents.Moved({ state: { ...$.props.state, field } })),
-			Changed: ($, { values, names }) => {
-				const { field } = $.props.state;
-				return field === null
-					? $.model
-					: $.evolve({ picked: { ...$.model.picked, ...names } }).emit(
-							PopupEvents.Changed({ field, values })
-						);
-			},
+			Changed: ($, { field, values, names }) =>
+				$.evolve({ picked: { ...$.model.picked, ...names } }).emit(
+					PopupEvents.Changed({ field, values })
+				),
 			Removed: ($) => {
 				const { field } = $.props.state;
 				return field === null ? $.model : $.emit(PopupEvents.Removed({ field }));
@@ -129,12 +126,14 @@ export const filterPopupOf = (kit: Kit) => {
 			const { id, list, state, fields, folded, chosen, names, total } = h.props;
 			const { open, field, from } = state;
 			const values = field === null ? [] : (chosen[field] ?? []);
+			const entries = entriesOf(kit, fields);
+			const given = field === null ? [] : membersOf(kit, field, Object.keys(chosen));
 			const stays =
 				field !== null &&
 				!folded.includes(field) &&
-				(field in chosen || quickIn(fields, chosen).includes(field));
-			const title = field === null ? 'Filters' : kit.field(field).title;
-			const narrowing = field === null ? null : narrowingIn(resource, field);
+				(given.length > 0 || quickIn(entries, chosen).includes(field));
+			const title = field === null ? 'Filters' : titleOf(kit, field);
+			const narrowing = field === null || isGroup(kit, field) ? null : narrowingIn(resource, field);
 
 			const menu = () =>
 				FilterList(h, {
@@ -142,12 +141,11 @@ export const filterPopupOf = (kit: Kit) => {
 					label: 'Find a filter',
 					placeholder: 'Find a filter...',
 					empty: 'No filter has this name.',
-					items: fields.map((each) => {
-						const given = chosen[each];
-						const note = given && wordsIn(kit, each, given, names);
+					items: entries.map((each) => {
+						const note = entryWords(kit, each, chosen, names);
 						return {
 							value: each,
-							label: kit.field(each).title,
+							label: titleOf(kit, each),
 							...(note !== undefined && { note })
 						};
 					}),
@@ -159,13 +157,22 @@ export const filterPopupOf = (kit: Kit) => {
 				});
 
 			const editorOf = (field: string): View.Content<typeof PopupMessage.Type, ReadChoices> => {
+				if (isGroup(kit, field))
+					return FilterGroup(h, {
+						rows: membersOf(kit, field, fields).map((each) => ({
+							field: each,
+							title: kit.field(each).title,
+							values: chosen[each] ?? []
+						})),
+						onPick: (each, values) => PopupMessage.Changed({ field: each, values, names: {} })
+					});
 				const none = noneOf(field);
 				if (narrowing !== null)
 					return FilterSpan(h, {
 						key: field,
 						props: { field, kind: narrowing, values, none, phone },
 						onEmit: {
-							Changed: ({ values }) => PopupMessage.Changed({ values, names: {} }),
+							Changed: ({ values }) => PopupMessage.Changed({ field, values, names: {} }),
 							Finished: () => PopupMessage.Closed()
 						}
 					});
@@ -193,6 +200,7 @@ export const filterPopupOf = (kit: Kit) => {
 					onEmit: {
 						Picked: ({ items }) =>
 							PopupMessage.Changed({
+								field,
 								values: items.map(({ value }): unknown => JSON.parse(value)),
 								names: Object.fromEntries(
 									items.map(({ value, label }) => [nameKey(field, JSON.parse(value)), label])
@@ -235,7 +243,7 @@ export const filterPopupOf = (kit: Kit) => {
 								body(),
 								field !== null &&
 									h.div.class('flex shrink-0 gap-2 border-t p-4').children(
-										values.length > 0 &&
+										given.length > 0 &&
 											Button(h, {
 												variant: 'outline',
 												size: 'default',

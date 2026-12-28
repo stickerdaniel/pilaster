@@ -195,7 +195,17 @@ test('a value that a person takes away stays in the list until they are done', (
 				persons: [...set.persons, beyond],
 				bookings: [{ ...first, personId: beyond.id }, ...few.bookings.slice(1)]
 			} as typeof few);
-			const session = yield* opened(url, `/bookings?personId=${beyond.id}`);
+			const session = yield* opened(url, `/bookings?personId=${beyond.id}`, {
+				changed: {
+					answered: (body, tag) =>
+						tag === 'BookingOptions'
+							? body.replace(
+									`{"id":"${beyond.id}","name":"${beyond.name}"`,
+									`{"id":"998","name":"Zoe"`
+								)
+							: body
+				}
+			});
 			yield* press(session, button(`Person: ${beyond.name}`));
 			yield* session.expect(option(nameOf(first.personId))).toExist();
 			yield* press(session, option(beyond.name));

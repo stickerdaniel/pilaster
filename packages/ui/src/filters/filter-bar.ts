@@ -5,7 +5,16 @@ import { Button, cn, FilterButton, FilterChip, Icon, XIcon } from '#repo/compone
 import type { ReadChoices } from '#repo/fields/internal';
 import { popupFallback } from '../pages/fallbacks.ts';
 import type { Kit } from '../pages/kit.ts';
-import { anyOf, selectIn, wordsIn, type Names } from './filter-words.ts';
+import {
+	anyOf,
+	entryOf,
+	entryWords,
+	membersOf,
+	selectIn,
+	titleOf,
+	type Chosen,
+	type Names
+} from './filter-words.ts';
 
 export const FILTER_KEY = 'F';
 const MOST_SELECTS = 3;
@@ -34,17 +43,19 @@ export const CLOSED: FilterState = {
 	unfolded: false
 };
 
-type Chosen = Readonly<Record<string, readonly unknown[]>>;
-
 export const latePopup = (kit: Kit) =>
 	Component.lazy('Filters', () =>
 		import('./filter-popup.ts').then(({ filterPopupOf }) => filterPopupOf(kit))
 	);
 
-export const needsButton = (fields: readonly string[]) => fields.length > MOST_SELECTS;
+export const entriesOf = (kit: Kit, fields: readonly string[]) => [
+	...new Set(fields.map((field) => entryOf(kit, field)))
+];
 
-export const quickIn = (fields: readonly string[], chosen: Chosen) =>
-	needsButton(fields) ? (Object.keys(chosen).length > 0 ? [] : fields.slice(0, QUICK)) : fields;
+export const needsButton = (entries: readonly string[]) => entries.length > MOST_SELECTS;
+
+export const quickIn = (entries: readonly string[], chosen: Chosen) =>
+	needsButton(entries) ? (Object.keys(chosen).length > 0 ? [] : entries.slice(0, QUICK)) : entries;
 
 export const openerId = (list: string, field: string | null) => `filter-${list}-${field ?? ''}`;
 
@@ -85,7 +96,9 @@ export const filterBar = <Msg>(
 ): View.Content<Msg, ReadChoices> => {
 	const { kit, list, fields, chosen, names, state, Popup, onState } = options;
 	const { open, field: opened, from, unfolded } = state;
-	const hasButton = needsButton(fields);
+	const entries = entriesOf(kit, fields);
+	const set = entriesOf(kit, Object.keys(chosen));
+	const hasButton = needsButton(entries);
 	const button = openerId(list, null);
 	const popup = `${button}popup`;
 	const openerOf = (field: string | null) => {
@@ -97,11 +110,14 @@ export const filterBar = <Msg>(
 			onPress: onState(openedBy(state, field, id, chosen))
 		};
 	};
-	const removes = (field: string) =>
-		options.onRemove([field], hasButton ? button : openerId(list, field));
-	const quick = quickIn(fields, open && state.atRest ? {} : chosen);
-	const shown = [...new Set([...fields, ...Object.keys(chosen)])].filter(
-		(field) => field in chosen || quick.includes(field) || (open && opened === field)
+	const removes = (entry: string) =>
+		options.onRemove(
+			membersOf(kit, entry, Object.keys(chosen)),
+			hasButton ? button : openerId(list, entry)
+		);
+	const quick = quickIn(entries, open && state.atRest ? {} : chosen);
+	const shown = [...new Set([...entries, ...set])].filter(
+		(field) => set.includes(field) || quick.includes(field) || (open && opened === field)
 	);
 	const folds = hasButton && shown.length >= FOLDS_FROM;
 	const folded = folds && !unfolded ? shown.slice(BEFORE_FOLD) : [];
@@ -110,7 +126,7 @@ export const filterBar = <Msg>(
 		const select =
 			!hasButton &&
 			!(open && opened === field) &&
-			fields.includes(field) &&
+			entries.includes(field) &&
 			selectIn(
 				kit,
 				field,
@@ -123,8 +139,8 @@ export const filterBar = <Msg>(
 			? h.div.key(field).class('w-32.5').children(select)
 			: FilterChip(h, {
 					...openerOf(field),
-					title: kit.field(field).title,
-					text: field in chosen ? wordsIn(kit, field, values, names) : undefined,
+					title: titleOf(kit, field),
+					text: entryWords(kit, field, chosen, names),
 					any: anyOf(kit, field),
 					class: folded.includes(field) ? 'md:hidden' : '',
 					onRemove: removes(field)
@@ -145,7 +161,7 @@ export const filterBar = <Msg>(
 			hasButton &&
 				FilterButton(h, {
 					...openerOf(null),
-					count: Object.keys(chosen).length,
+					count: set.length,
 					shortcut: options.shortcut ? FILTER_KEY : undefined
 				}).key('button'),
 			chips,
@@ -160,7 +176,7 @@ export const filterBar = <Msg>(
 					.attr('aria-expanded', `${unfolded}`)
 					.children(unfolded ? 'Fewer' : `${shown.length - BEFORE_FOLD} more`),
 			options.others,
-			Object.keys(chosen).length > 0 &&
+			set.length > 0 &&
 				Button(h, {
 					variant: 'ghost',
 					size: 'default',
