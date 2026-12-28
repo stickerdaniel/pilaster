@@ -25,19 +25,20 @@ const ways: ReadonlyArray<
 	]
 ];
 
+const readsNames = async (demo: Demo) => {
+	const { here } = await Effect.runPromise(
+		Effect.scoped(
+			Effect.flatMap(demo.clientOf(BEN), (ben) =>
+				ben.PilasterPulse({ desk: null, here: { _tag: 'Reads', ...at } })
+			)
+		)
+	);
+	return here?.others;
+};
+
 for (const [does, act] of ways)
 	test(`a person who ${does} is gone for the others at once`, async ({ page, start }) => {
 		const demo = await start(few);
-		const readsNames = async () => {
-			const { here } = await Effect.runPromise(
-				Effect.scoped(
-					Effect.flatMap(demo.clientOf(BEN), (ben) =>
-						ben.PilasterPulse({ desk: null, here: { _tag: 'Reads', ...at } })
-					)
-				)
-			);
-			return here?.others;
-		};
 		const forms = () =>
 			demo.traffic.filter(({ asked, answered }) => asked.includes('"_tag":"Edits"') && answered)
 				.length;
@@ -53,9 +54,9 @@ for (const [does, act] of ways)
 			tabs.push(await opened);
 			await expect.poll(forms).toBe(count);
 		}
-		expect(await readsNames()).toEqual([nameOf(ADA)]);
+		expect(await readsNames(demo)).toEqual([nameOf(ADA)]);
 		await act(page, tabs);
-		await expect.poll(readsNames, { timeout: 5000 }).toEqual([]);
+		await expect.poll(() => readsNames(demo), { timeout: 5000 }).toEqual([]);
 	});
 
 const LONG = `Maximiliane ${'Featherstonehaugh-'.repeat(12)}Cholmondeley`;
@@ -84,6 +85,50 @@ const tops = (parts: Locator) =>
 			return [top, height];
 		})
 	);
+
+const loseLine = async (page: Page, demo: Demo, isLost: (load: number) => boolean) => {
+	let loads = 0;
+	await page.route(`${demo.url}/assets/*.js`, async (route) => {
+		const response = await route.fetch();
+		if (!(await response.text()).includes('You are editing this in another tab'))
+			return route.fulfill({ response });
+		loads += 1;
+		return isLost(loads) ? route.abort() : route.fulfill({ response });
+	});
+	return () => loads;
+};
+
+test('the line comes at once when its code fails to load one time', async ({ page, start }) => {
+	const demo = await start(few);
+	const loads = await loseLine(page, demo, (load) => load === 1);
+	await edit(demo, editors.slice(0, 1));
+	await open(page, demo, { path: `/repairs/${repair.id}`, person: ADA });
+	await expect.poll(loads).toBe(2);
+	await expect(line(page, `${editors[0]?.name} is editing`)).toBeVisible({ timeout: 10_000 });
+});
+
+test('without the code of the line the form tries again after 30 seconds, and sends its last word', async ({
+	page,
+	start
+}) => {
+	const demo = await start(few);
+	const [other] = editors;
+	let isLost = true;
+	const loads = await loseLine(page, demo, () => isLost);
+	await edit(demo, editors.slice(0, 1));
+	await page.clock.install();
+	await open(page, demo, { path: `/repairs/${repair.id}/edit`, person: ADA });
+	const dialog = page.getByRole('dialog');
+	await expect(dialog.getByLabel('Title')).toBeVisible();
+	await expect.poll(loads).toBeGreaterThan(0);
+	await page.clock.runFor(5_000);
+	isLost = false;
+	await page.clock.runFor(31_000);
+	await expect(line(dialog, `${other?.name} is editing`)).toBeVisible();
+	expect(await readsNames(demo)).toEqual([nameOf(ADA)]);
+	await dialog.getByRole('button', { name: 'Cancel' }).click();
+	await expect.poll(() => readsNames(demo)).toEqual([]);
+});
 
 for (const [width, rows] of [
 	[1440, 1],

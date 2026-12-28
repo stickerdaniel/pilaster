@@ -1,5 +1,7 @@
 import * as Context from 'effect/Context';
+import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
+import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
 import * as Semaphore from 'effect/Semaphore';
@@ -41,20 +43,40 @@ export const lateHere = () => late;
 export const presence = Effect.fnUntraced(function* (ask: Ask, again: Effect.Effect<void>) {
 	const scope = yield* Effect.scope;
 	const once = yield* Semaphore.make(1);
+	const ready = yield* Deferred.make<typeof Presence.Service>();
 	let begun: typeof Presence.Service | undefined;
+	let missed = false;
 	const begin = once.withPermits(1)(
 		Effect.gen(function* () {
 			const loaded = yield* Effect.promise(load);
-			if (loaded) begun ??= yield* Scope.provide(loaded.presence(ask, again), scope);
+			if (!loaded) return;
+			begun ??= yield* Scope.provide(loaded.presence(ask, again), scope);
+			yield* Deferred.succeed(ready, begun);
 			return begun;
 		})
 	);
+	const found = Effect.gen(function* () {
+		const tries = Effect.repeat(begin, Schedule.spaced('30 seconds'));
+		const begun = yield* Effect.raceFirst(
+			Deferred.await(ready),
+			Effect.andThen(tries, Effect.never)
+		);
+		if (missed) {
+			missed = false;
+			yield* again;
+		}
+		return begun;
+	});
 	const streamOf = <A, R>(
 		from: (begun: typeof Presence.Service) => Stream.Stream<A, never, R>
-	): Stream.Stream<A, never, R> =>
-		Stream.unwrap(Effect.map(begin, (begun) => (begun ? from(begun) : Stream.empty)));
+	): Stream.Stream<A, never, R> => Stream.unwrap(Effect.map(found, from));
 	return Presence.of({
-		open: (at) => Effect.flatMap(begin, (begun) => begun?.open(at) ?? ask()),
+		open: (at) =>
+			Effect.flatMap(begin, (begun) => {
+				if (begun) return begun.open(at);
+				missed = true;
+				return ask();
+			}),
 		hold: (at) => streamOf(({ hold }) => hold(at)),
 		who: streamOf(({ who }) => who),
 		leave: Effect.suspend(() => begun?.leave ?? Effect.void)
