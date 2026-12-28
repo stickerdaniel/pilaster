@@ -19,6 +19,17 @@ export const countryIn = (language: string, code: string) =>
 		? new Intl.DisplayNames(language, { type: 'region', fallback: 'none' }).of(code)
 		: undefined;
 
+const ALPHABET = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+
+export const countriesIn = (language: string) =>
+	ALPHABET.flatMap((first) =>
+		ALPHABET.flatMap((second) => {
+			const code = first + second;
+			const name = countryIn(language, code);
+			return name === undefined ? [] : [{ code, name }];
+		})
+	);
+
 const LETTERS: Readonly<Record<string, string>> = {
 	ß: 'ss',
 	æ: 'ae',

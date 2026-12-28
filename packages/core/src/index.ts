@@ -11,6 +11,7 @@ export {
 	type RejectionOf
 } from './action.ts';
 export { Choice, Choices, Tags } from './choice.ts';
+export { cell } from './cell.ts';
 export { checksOf } from './check.ts';
 export { PageSize, type AskedFilters, type Filtered, type Listing } from './address.ts';
 export { Available, availableAlone, availableOn, type Availability } from './availability.ts';

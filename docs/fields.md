@@ -406,10 +406,18 @@ const stars: FieldType<number> = {
 		);
 	},
 	draft: String,
-	parse: (draft) => (draft === '' ? undefined : Number(draft))
+	parse: (draft) => (draft === '' ? undefined : Number(draft)),
+	read: (cell) => {
+		const [, count] = /^([0-5]) of 5 stars$/.exec(cell) ?? [];
+		return count === undefined ? undefined : Number(count);
+	}
 };
 
 export const ownTypes = { ...fieldTypes, stars };
 ```
 
 Give `ownTypes` to `pagesOf` in place of `fieldTypes`.
+
+`read` is optional. It turns the text of a cell in a CSV file back into the value, so it takes what `text` writes. `undefined` refuses the cell. Without `read`, an import of a file leaves the field out.
+
+`Admin.cell(value)` writes one cell of a CSV file. It doubles the quotes, and puts a `'` in front of a text that a spreadsheet would run as a formula. The import takes this `'` away again.

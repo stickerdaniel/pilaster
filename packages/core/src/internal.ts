@@ -44,6 +44,7 @@ export {
 	type Input,
 	type Relation
 } from './action.ts';
+export { unguarded } from './cell.ts';
 export { labelOf } from './choice.ts';
 export { NO_CHECKS, readIssues, unfitIn, type RecordChecks } from './check.ts';
 export {
@@ -160,5 +161,5 @@ export { checkCarries, startTagOf, type RejectionsOf, type RightsOf } from './ri
 export { grouped, hasCondition, isInUse, sectionsOn } from './sections.ts';
 export { printShapeLines, shapeFor, shapeLines, shapeOf } from './shape.ts';
 export { sourceServiceOf, type SourceOf } from './source.ts';
-export { countryIn, isEmailAddress, isWebAddress } from './texts.ts';
+export { countriesIn, countryIn, isEmailAddress, isWebAddress } from './texts.ts';
 export { isPlural, nounOf, pluralOf, withArticle } from './words.ts';
