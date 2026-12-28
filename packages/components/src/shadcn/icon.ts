@@ -311,6 +311,15 @@ export const XIcon: IconData = [
 	['path', { d: 'm6 6 12 12' }]
 ];
 
+export const ZapIcon: IconData = [
+	[
+		'path',
+		{
+			d: 'M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z'
+		}
+	]
+];
+
 export const Icon = <Msg>(h: Html.H<Msg>, icon: IconData, className?: string) =>
 	h.svg
 		.class(className ?? '')
