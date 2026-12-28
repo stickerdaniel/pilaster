@@ -25,6 +25,7 @@ export const boolean: FieldType<boolean> = {
 		const { nullable, madeOnSave } = entered.field;
 		if (nullable || madeOnSave) return SelectInput(h, entered, WORDS);
 		const { options, invalid, describedBy } = controlOf(entered);
+		const checked = entered.draft === 'true';
 		return h.div
 			.class('flex min-w-0 flex-col')
 			.attr('data-slot', 'field')
@@ -32,13 +33,14 @@ export const boolean: FieldType<boolean> = {
 				Checkbox(h, {
 					id: options.id,
 					label: options.label,
-					checked: entered.draft === 'true',
+					word: options.bare ? wordOf(checked) : undefined,
+					checked,
 					readonly: entered.readOnly || entered.busy,
 					invalid,
 					describedBy,
 					onToggle: ({ checked }) => entered.onChange(String(checked))
 				}),
-				FieldNotes(h, options)
+				!options.bare && FieldNotes(h, options)
 			);
 	},
 	filter: (h, filtered) => {

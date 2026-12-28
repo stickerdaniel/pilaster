@@ -86,8 +86,20 @@ export const Chips = <Msg>(
 	);
 
 export const controlOf = <Msg>(entered: Entered<Msg>) => {
-	const { field, missing, id, draft, readOnly, help, error, repeats, reserved, remedy, read } =
-		entered;
+	const {
+		field,
+		missing,
+		id,
+		draft,
+		readOnly,
+		help,
+		error,
+		repeats,
+		reserved,
+		remedy,
+		read,
+		bare
+	} = entered;
 	const left =
 		readOnly || field.maxLength === undefined ? undefined : field.maxLength - draft.length;
 	const note = (error ?? help) ? noteOf(id) : undefined;
@@ -104,7 +116,8 @@ export const controlOf = <Msg>(entered: Entered<Msg>) => {
 			reserved,
 			remedy,
 			left,
-			read
+			read,
+			bare
 		},
 		invalid: entered.invalid === true || error !== undefined,
 		describedBy:
@@ -165,7 +178,7 @@ export const SelectInput = <Msg>(
 	entered: Entered<Msg>,
 	items: ReadonlyArray<{ readonly value: string; readonly label: string }>
 ) => {
-	const { field, id, draft, readOnly, busy, onChange } = entered;
+	const { field, id, draft, readOnly, busy, opens, onChange } = entered;
 	if (readOnly) return LockedInput(h, entered);
 	const { options, invalid, describedBy } = controlOf(entered);
 	const none = { ...NONE, label: placeholderOf(field) ?? NONE.label };
@@ -183,7 +196,8 @@ export const SelectInput = <Msg>(
 				invalid,
 				describedBy,
 				size: 'default',
-				side: 'bottom'
+				side: 'bottom',
+				...(opens && { opens })
 			},
 			onEmit: { Picked: ({ value }) => onChange(value) }
 		})
