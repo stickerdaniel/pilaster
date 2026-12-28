@@ -264,6 +264,7 @@ describe('the search over all resources', () => {
 				expect(groups(porter.session)).toEqual([]);
 				expect(buttons(porter.session)).toEqual([]);
 				expect(porter.heard()).not.toMatch(/Bookings|Rooms|Repairs/);
+				expect(porter.session.inputs('BookingPage')).toEqual([]);
 			})
 		));
 });
