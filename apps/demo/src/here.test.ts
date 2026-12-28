@@ -217,8 +217,12 @@ test('a person who goes on to another record reads nobody of the first one there
 			const slow = yield* session.delayNext('PilasterPulse');
 			yield* session.follow(page);
 			yield* session.until(slow.caught);
+			const next = yield* session.delayNext('PilasterPulse');
 			yield* session.follow(`/repairs/${second.id}`);
 			yield* slow.release;
+			yield* session.until(next.caught);
+			expect(lines(session)).toEqual(['']);
+			yield* next.release;
 			yield* session.answered;
 			expect(lines(session)).toEqual(['']);
 			yield* go(session, page);
