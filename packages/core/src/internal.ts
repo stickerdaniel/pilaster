@@ -70,6 +70,7 @@ export {
 	type AvailableOn
 } from './availability.ts';
 export { acceptsNull, hasDefault, isList, itemsOf } from './ast.ts';
+export { hitOf, lineOf, valueIn } from './hit.ts';
 export { holdsEntries, mergedEntries, pairsOf } from './entries.ts';
 export { linesOf } from './lines.ts';
 export { declare, refuse, refuseUnknown, repeatedIn, type Mistake } from './declare.ts';

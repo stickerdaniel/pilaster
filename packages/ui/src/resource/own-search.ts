@@ -1,5 +1,6 @@
 import * as Effect from 'effect/Effect';
 import {
+	hitOf,
 	labelIn,
 	mayRead,
 	seenBy,
@@ -54,7 +55,7 @@ export const findIn = Effect.fnUntraced(function* (resource: AnyResource) {
 		return whileSignedIn(asked).pipe(
 			Effect.timeout(only === null ? '1 second' : '5 seconds'),
 			Effect.map(([{ entries }, count]): SearchAnswer => {
-				const hits = entries.map((row) => ({ id: row.record.id, title: titleOf(resource, row) }));
+				const hits = entries.map((row) => hitOf(resource, titleOf(resource, row), row));
 				const [first, others] = [true, false].map((begins) =>
 					hits.filter(({ title }) => beginsWith(title, term) === begins)
 				) as [typeof hits, typeof hits];
