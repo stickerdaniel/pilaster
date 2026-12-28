@@ -39,7 +39,8 @@ const namesIn = (
 	by: (typeof BookingTally)['~input']['by'],
 	parts: ReadonlyArray<{ readonly value: unknown }>
 ) => {
-	if (by === null || by === 'status') return Effect.succeed(new Map<string, string>());
+	if (by === null || by === 'status' || by === 'reason')
+		return Effect.succeed(new Map<string, string>());
 	const named: Pick<Named, 'all'> = { roomId: rooms, personId: persons, teamId: teams }[by];
 	return Effect.map(
 		named.all({ where: { id: { in: parts.map(({ value }) => String(value)) } } }),
@@ -101,15 +102,15 @@ const inSightOf = (asker: Asker) => (sees(asker, null) ? {} : { personId: asker.
 const matching = Effect.fn(function* (
 	{ rooms, persons, teams }: Tables['Service'],
 	asker: Asker,
-	{ search, status, time, roomId, personId, teamId }: Filter,
+	{ search, status, time, roomId, personId, teamId, reason }: Filter,
 	ago = 0
 ): Effect.fn.Return<Selection<Booking>> {
 	const term = search.trim().toLowerCase();
 	const now = (yield* Clock.currentTimeMillis) - ago;
-	const where = {
-		AND: [inSightOf(asker), oneOf({ status, roomId, personId, teamId, end: time }, now).where]
-	};
-	if (term === '') return { where };
+	const asked = oneOf({ status, roomId, personId, teamId, reason, end: time }, now);
+	const { contains } = asked;
+	const where = { AND: [inSightOf(asker), asked.where] };
+	if (term === '') return { where, contains };
 	const idsIn = (table: Pick<Named, 'all'>) =>
 		Effect.map(table.all({ where: {}, search: { term, fields: ['name'], refers: {} } }), (rows) =>
 			rows.map(({ id }) => id)
@@ -118,7 +119,7 @@ const matching = Effect.fn(function* (
 		{ roomId: idsIn(rooms), personId: idsIn(persons), teamId: idsIn(teams) },
 		{ concurrency: 'unbounded' }
 	);
-	return { where, search: { term, fields: [], refers } };
+	return { where, contains, search: { term, fields: [], refers } };
 });
 
 const orderOf = ({ sortBy, descending }: Listing) => ({ by: sortBy, descending });

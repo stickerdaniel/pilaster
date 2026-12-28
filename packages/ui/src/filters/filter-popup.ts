@@ -1,0 +1,284 @@
+import * as Schema from 'effect/Schema';
+import { Command, UiSchema, type View } from 'effect/ui';
+import { Html, HtmlSubscription } from 'effect/ui/html';
+import { Popover } from 'effect/ui/kit';
+import {
+	Button,
+	cn,
+	Drawer,
+	DrawerContent,
+	DrawerHandle,
+	Icon,
+	XIcon
+} from '#repo/components/internal';
+import { countriesIn, filterValueOf, narrowingIn } from '#repo/core/internal';
+import { pageLanguage, type ReadChoices } from '#repo/fields/internal';
+import { FocusFirstInput } from '../focus.ts';
+import type { Kit } from '../pages/kit.ts';
+import { FilterList, type FilterItem } from './filter-list.ts';
+import { filterOptionsOf } from './filter-options.ts';
+import { filterSpanOf } from './filter-span.ts';
+import { FilterState, openerId, quickIn } from './filter-bar.ts';
+import { nameKey, wordsIn } from './filter-words.ts';
+
+const Values = Schema.Array(Schema.Unknown);
+const Texts = Schema.Record(Schema.String, Schema.String);
+
+const PopupMessage = UiSchema.TaggedEnum({
+	ChangedPhone: { phone: Schema.Boolean },
+	Typed: { text: Schema.String },
+	Picked: { field: Schema.String },
+	Changed: { values: Values, names: Texts },
+	Removed: {},
+	Closed: {},
+	OpenedField: {}
+});
+const PopupEvents = UiSchema.TaggedEnum({
+	Moved: { state: FilterState },
+	Changed: { field: Schema.String, values: Values },
+	Removed: { field: Schema.String }
+});
+
+const Body = Html.ref('FilterBody', 'div');
+
+export const filterPopupOf = (kit: Kit) => {
+	const { resource } = kit;
+	const [FilterOptions, FilterSpan] = [filterOptionsOf(kit), filterSpanOf(kit)];
+
+	const drawnAs = (field: string) => kit.filter(field) ?? kit.field(field);
+
+	const itemsOf = (field: string): readonly FilterItem[] => {
+		const { kind, choices, text } = drawnAs(field);
+		if (kind === 'country') {
+			const language = pageLanguage();
+			return countriesIn(language)
+				.map(({ code, name }) => ({ value: JSON.stringify(code), label: name }))
+				.sort((one, other) => one.label.localeCompare(other.label, language));
+		}
+		return (kind === 'boolean' || kind === 'archived' ? [true, false] : choices).map((value) => ({
+			value: JSON.stringify(value),
+			label: text({ value })
+		}));
+	};
+
+	const noneOf = (field: string) => {
+		const value = Schema.toType(filterValueOf(resource, field) as Schema.Codec<unknown>);
+		if (!Schema.is(value)(null)) return null;
+		const { kind, title } = drawnAs(field);
+		return kind === 'boolean' ? 'Not set' : `No ${title.toLowerCase()}`;
+	};
+
+	return Html.component({
+		name: 'FilterPopup',
+		props: Schema.Struct({
+			id: Schema.String,
+			list: Schema.String,
+			state: FilterState,
+			fields: Schema.Array(Schema.String),
+			folded: Schema.Array(Schema.String),
+			chosen: Schema.Record(Schema.String, Values),
+			names: Texts,
+			total: Schema.UndefinedOr(Schema.Number)
+		}),
+		model: Schema.Struct({
+			phone: Schema.NullOr(Schema.Boolean),
+			text: Schema.String,
+			picked: Texts
+		}),
+		message: PopupMessage,
+		events: PopupEvents,
+		restore: false
+	}).make({
+		init: () => ({ phone: null, text: '', picked: {} }),
+		onPropsChange: ({ state: { field, open } }, { state: previous }) =>
+			open !== previous.open || (open && field !== previous.field)
+				? PopupMessage.OpenedField()
+				: undefined,
+		update: {
+			ChangedPhone: ($, { phone }) => $.evolve({ phone }),
+			Typed: ($, { text }) => $.evolve({ text }),
+			Picked: ($, { field }) => $.emit(PopupEvents.Moved({ state: { ...$.props.state, field } })),
+			Changed: ($, { values, names }) => {
+				const { field } = $.props.state;
+				return field === null
+					? $.model
+					: $.evolve({ picked: { ...$.model.picked, ...names } }).emit(
+							PopupEvents.Changed({ field, values })
+						);
+			},
+			Removed: ($) => {
+				const { field } = $.props.state;
+				return field === null ? $.model : $.emit(PopupEvents.Removed({ field }));
+			},
+			Closed: ($) => $.emit(PopupEvents.Moved({ state: { ...$.props.state, open: false } })),
+			OpenedField: ($) => {
+				const next = $.evolve({ text: '' });
+				return $.props.state.open
+					? next.run(FocusFirstInput.make({ ref: Body }).pipe(Command.asNoop))
+					: next;
+			}
+		},
+		subscriptions: () => [
+			HtmlSubscription.onMediaQuery('(width < 48rem)', (phone) =>
+				PopupMessage.ChangedPhone({ phone })
+			)
+		],
+		view: (h, { phone, text, picked }) => {
+			if (phone === null) return h.el('template');
+			const { id, list, state, fields, folded, chosen, names, total } = h.props;
+			const { open, field, from } = state;
+			const values = field === null ? [] : (chosen[field] ?? []);
+			const stays =
+				field !== null &&
+				!folded.includes(field) &&
+				(field in chosen || quickIn(fields, chosen).includes(field));
+			const title = field === null ? 'Filters' : kit.field(field).title;
+			const narrowing = field === null ? null : narrowingIn(resource, field);
+
+			const menu = () =>
+				FilterList(h, {
+					key: 'menu',
+					label: 'Find a filter',
+					placeholder: 'Find a filter...',
+					empty: 'No filter has this name.',
+					items: fields.map((each) => {
+						const given = chosen[each];
+						const note = given && wordsIn(kit, each, given, names);
+						return {
+							value: each,
+							label: kit.field(each).title,
+							...(note !== undefined && { note })
+						};
+					}),
+					text,
+					searchable: true,
+					filtered: false,
+					onType: (text) => PopupMessage.Typed({ text }),
+					onPick: ([field = '']) => PopupMessage.Picked({ field })
+				});
+
+			const editorOf = (field: string): View.Content<typeof PopupMessage.Type, ReadChoices> => {
+				const none = noneOf(field);
+				if (narrowing !== null)
+					return FilterSpan(h, {
+						key: field,
+						props: { field, kind: narrowing, values, none, phone },
+						onEmit: {
+							Changed: ({ values }) => PopupMessage.Changed({ values, names: {} }),
+							Finished: () => PopupMessage.Closed()
+						}
+					});
+				const asks = kit.field(field).relation !== undefined;
+				const items = asks ? [] : itemsOf(field);
+				const keyed = values.map((value) => JSON.stringify(value));
+				return FilterOptions(h, {
+					key: field,
+					props: {
+						field,
+						asks,
+						none: none === null ? null : { value: 'null', label: none, apart: true },
+						items,
+						chosen: keyed.map((value) => ({
+							value,
+							label:
+								value === 'null'
+									? (none ?? 'None')
+									: (items.find((item) => item.value === value)?.label ??
+										picked[nameKey(field, JSON.parse(value))] ??
+										names[nameKey(field, JSON.parse(value))] ??
+										value)
+						}))
+					},
+					onEmit: {
+						Picked: ({ items }) =>
+							PopupMessage.Changed({
+								values: items.map(({ value }): unknown => JSON.parse(value)),
+								names: Object.fromEntries(
+									items.map(({ value, label }) => [nameKey(field, JSON.parse(value)), label])
+								)
+							})
+					}
+				});
+			};
+
+			const body = () =>
+				h.div
+					.ref(Body)
+					.class('flex min-h-0 flex-auto flex-col')
+					.children(field === null ? menu() : editorOf(field));
+			const props = { id, open, triggerId: openerId(list, stays ? field : null) };
+			const onEmit = {
+				RequestedOpen: () => undefined,
+				RequestedClose: () => PopupMessage.Closed(),
+				Settled: () => undefined
+			};
+			return phone
+				? Drawer(h, {
+						key: 'drawer',
+						props,
+						onEmit: { ...onEmit, Snapped: () => undefined },
+						view: (drawer) =>
+							DrawerContent(h, drawer).children(
+								DrawerHandle(h),
+								h.div.class('flex shrink-0 items-center justify-between pt-3 pr-3 pl-4').children(
+									drawer.title(h.h2.class('text-base font-medium')).children(title),
+									Button(h, {
+										variant: 'ghost',
+										size: 'icon',
+										class: 'max-md:size-10',
+										element: drawer.close(h.button)
+									})
+										.attr('aria-label', 'Close')
+										.children(Icon(h, XIcon))
+								),
+								body(),
+								field !== null &&
+									h.div.class('flex shrink-0 gap-2 border-t p-4').children(
+										values.length > 0 &&
+											Button(h, {
+												variant: 'outline',
+												size: 'default',
+												class: 'h-10',
+												onPress: PopupMessage.Removed()
+											}).children('Remove'),
+										Button(h, {
+											variant: 'default',
+											size: 'default',
+											class: 'h-10 flex-1',
+											onPress: PopupMessage.Closed()
+										}).children(
+											[
+												'Show',
+												total?.toLocaleString('en'),
+												total === 1 ? kit.noun.one : kit.noun.other
+											]
+												.filter(Boolean)
+												.join(' ')
+										)
+									)
+							)
+					})
+				: Popover(h, {
+						key: 'popover',
+						props: { ...props, anchor: from, align: 'start', sideOffset: 4 },
+						onEmit,
+						view: (popover) =>
+							popover.portal(h.div)?.children(
+								popover.positioner(h.div).children(
+									popover
+										.popup(
+											h.div.class(
+												cn(
+													'flex max-h-(--available-height) flex-col overflow-hidden rounded-md bg-popover text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden transition-opacity duration-100 data-ending-style:opacity-0 data-starting-style:opacity-0',
+													narrowing === 'day' || narrowing === 'time' ? 'w-110' : 'w-64'
+												)
+											)
+										)
+										.attr('aria-label', title)
+										.children(body())
+								)
+							) ?? h.el('template')
+					});
+		}
+	});
+};

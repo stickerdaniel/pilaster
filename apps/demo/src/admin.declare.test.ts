@@ -474,6 +474,16 @@ test.each<[string, () => unknown, string]>([
 		'The field start has values to filter by and is no filter, so add it to filters'
 	],
 	[
+		'a filter by a relation without the query that reads its choices',
+		() =>
+			Admin.Resource('Bookings', {
+				...bookings,
+				reads: Struct.omit(bookings.reads, ['choices']),
+				filters: ['roomId']
+			}),
+		'The filter roomId of Bookings is chosen from other records, so the reads of Bookings need the query choices'
+	],
+	[
 		'a suggestion for an input that a person chooses from other records',
 		() =>
 			Admin.Resource('Bookings', {

@@ -3,6 +3,7 @@ export { Anchor, anchorLabel, anchorNote, Destination } from './anchor.ts';
 export { ArchivedBadge } from './archived-badge.ts';
 export { ClippedText, RevealClippedText } from './clipped-text.ts';
 export { CopyButton } from './copy-button.ts';
+export { FilterButton, FilterChip } from './filter-chip.ts';
 export { Alert, AlertDescription, AlertTitle } from './shadcn/alert.ts';
 export { Avatar } from './shadcn/avatar.ts';
 export { Badge, BAR_COLORS, type BadgeVariant } from './shadcn/badge.ts';
@@ -89,6 +90,7 @@ export {
 	type IconData
 } from './shadcn/icon.ts';
 export { Input } from './shadcn/input.ts';
+export { Kbd } from './shadcn/kbd.ts';
 export { MultiCombobox } from './shadcn/multi-combobox.ts';
 export { NativeSelect } from './shadcn/native-select.ts';
 export { PreviewCard, PreviewCardContent } from './shadcn/preview-card.ts';

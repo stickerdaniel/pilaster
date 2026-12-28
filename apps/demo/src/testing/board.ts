@@ -446,6 +446,7 @@ class Stands extends Records.Resource('Stands', {
 	from: StandRecord,
 	right: MayOpenRooms,
 	title: 'name',
+	filters: ['country'],
 	sorts: ['name'],
 	actions: [Move]
 }) {}

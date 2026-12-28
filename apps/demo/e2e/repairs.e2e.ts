@@ -173,18 +173,19 @@ for (const width of [1440, 390])
 		const text = 'the technician needs the room for two hours';
 		const path = `/repairs?cost=20..100&description=${text.replaceAll(' ', '+')}`;
 		await open(page, full, { path });
-		const [cost, description] = ['Cost in coins 20 to 100', `Description contains ${text}`].map(
+		const [cost, description] = ['Cost in coins: 20 to 100', `Description: contains "${text}"`].map(
 			(name) => page.getByRole('button', { name: `Remove the filter ${name}` })
 		) as [Locator, Locator];
+		const filter = page.getByRole('button', { name: 'Filter', exact: true });
 		await expect(description).toBeVisible();
 		await page.reload();
-		await expect(cost).toHaveText('Cost in coins 20 to 100');
+		await expect(cost).toBeVisible();
 		const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 		expect(wide).toBe(0);
 		await cost.press('Enter');
 		await expect(page).toHaveURL(new RegExp(`/repairs\\?description=[^&]+$`));
-		await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+		await expect(filter).toBeFocused();
 		await description.press('Enter');
 		await expect(page).toHaveURL(/\/repairs$/);
-		await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+		await expect(filter).toBeFocused();
 	});

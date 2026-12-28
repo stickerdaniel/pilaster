@@ -18,7 +18,7 @@ A resource is one kind of record in the admin, such as the products of the shop.
 | `title`            | the field that names a record in links, headings and choices                                 |                                             |
 | `search`           | the fields that the search reads                                                             | the list has no search                      |
 | `inSearch`         | `false` keeps the records out of the [search over all resources](#search-over-all-resources) | they are in it                              |
-| `filters`          | the fields with a [filter](#filter-a-list), of any kind but a list, parts and a country      | the list has the links for archived records |
+| `filters`          | the fields with a [filter](#filter-a-list), of any kind but a list and parts                 | the list has the links for archived records |
 | `sorts`            | the columns that sort the list, the first one at the start                                   | the list has the order of the `id`          |
 | `list`             | the columns a list starts with                                                               | every field but the `id`                    |
 | `editInList`       | the columns that a person [changes in the list](#change-a-value-in-the-list)                 | the form alone changes a record             |
@@ -253,14 +253,15 @@ The schema of the field decides what its filter takes:
 | a time                          | a span of days, or `last 7 days`, `upcoming` and the like | the same span or word in a metric, `{ from, to }` in milliseconds in a query |
 | a text                          | `50 % off`                                                | `{ contains: '50 % off' }`                                                   |
 | a choice, yes or no, a relation | the value                                                 | the value                                                                    |
+| a country                       | its code, such as `DE`                                    | the same code                                                                |
 
 A text is found as the search finds it, in upper and lower case. The days of a time begin and end in the zone of the person who reads the list.
 
 An empty value asks for the records without a value. It works for a field that can be `null`, and for a text that can be empty. When a value does not fit the field, the list opens without this filter.
 
-The list shows a span or a text as a button with its words, such as "Pieces 10 to 50". A press on it removes the filter.
+Up to three `filters` stand above the list. From four on, one button "Filter" offers them all, and the key `F` presses it outside of a field. Each filter that is set stands beside it with its words, such as "Pieces: 10 to 50". A press on the words changes the filter, and the `×` removes it. Back in the browser takes back one filter at a time.
 
-A relation needs no entry in `filters`. The menu of a row has "Only Desk lamp", which limits the list to this product. The list then names the product, and a press on its name removes the limit. An `id` that the person cannot see finds nothing.
+A relation in `filters` needs the query `choices`, which `Records.Resource` brings. Without an entry in `filters`, the menu of a row still has "Only Desk lamp", which limits the list to this product. An `id` that the person cannot see finds nothing.
 
 A query of your own takes the same lists. `Admin.filterOf` is the input for one filter, and `oneOf` turns the lists into the selection for the table. This is `order-count.ts`:
 
@@ -410,7 +411,7 @@ export const views: ViewsOf<typeof ShopAdmin> = {
 };
 ```
 
-`h` makes HTML, as in `effect/ui/html`: a tag, then `class`, `attrs` and `children`. The classes of Tailwind work. A cell gets the `value`, the whole `record`, the `label` of a related record and the time in `now`. `pilaster/shadcn` has the parts of the admin for your own components, such as `Button`, `Input`, `Field` and the icons.
+`h` makes HTML, as in `effect/ui/html`: a tag, then `class`, `attrs` and `children`. The classes of Tailwind work. A cell gets the `value`, the whole `record`, the `label` of a related record and the time in `now`. `pilaster/shadcn` has the parts of the admin for your own components, such as `Button`, `Input`, `Field` and the icons. `FilterButton` and `FilterChip` are the button and the words of a filter, and `Kbd` shows a key.
 
 ### Files in a component of your own
 
