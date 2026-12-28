@@ -8,10 +8,11 @@ import * as Admin from '#repo/core';
 import { routesOf } from '../../../../packages/ui/src/pages/routes.ts';
 import { MayOpenRooms } from '../acting.ts';
 import { generateFixtures } from '../fixtures.ts';
+import { pagesWith } from '../pages.ts';
 import { Records } from '../records.ts';
 import { button, surface, visit } from '../testing/app.ts';
 import { startDemo } from '../testing/server.ts';
-import { Repairs } from './Repairs.ts';
+import { RepairRecord, Repairs } from './Repairs.ts';
 
 const DAY = 24 * 3_600_000;
 const RECEPTION = '10';
@@ -44,8 +45,9 @@ const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 type Session = Effect.Success<ReturnType<typeof visit>>;
 type Target = Parameters<typeof Locator.inside>[1];
 
-const { inMenu } = Repairs;
-afterEach(() => void Object.assign(Object.getPrototypeOf(Repairs), { inMenu }));
+const { inMenu, access, sorts, lenses } = Repairs;
+const define = (changes: object) => Object.assign(Object.getPrototypeOf(Repairs), changes);
+afterEach(() => void define({ inMenu, access, sorts, lenses }));
 
 const heading = HtmlLocator.role('heading', { level: 1 });
 const shown = (text: string) => Locator.text(text);
@@ -274,7 +276,7 @@ test('a lens by person holds the repairs that this person archived, and offers t
 test('a list outside the menu offers its lenses beside its title', () =>
 	run(
 		Effect.gen(function* () {
-			Object.assign(Object.getPrototypeOf(Repairs), { inMenu: false });
+			define({ inMenu: false });
 			const { url } = yield* startDemo(one);
 			const session = yield* openList(url, '/repairs');
 			yield* session.click(button('Lenses'));
@@ -283,6 +285,70 @@ test('a list outside the menu offers its lenses beside its title', () =>
 			const reception = yield* openList(url, '/repairs', RECEPTION);
 			yield* reception.expect(heading).toHaveText('Repairs');
 			yield* reception.expect(button('Lenses')).toBeAbsent();
+		})
+	));
+
+test.each([
+	['in Berlin after midnight', '2026-12-28T23:30:00Z', '2026-12-29'],
+	['in Berlin before midnight', '2026-12-28T22:30:00Z', '2026-12-28'],
+	['in Berlin before midnight in summer', '2026-07-01T21:59:00Z', '2026-07-01'],
+	['in Berlin after midnight in summer', '2026-07-01T22:00:00Z', '2026-07-02']
+])('a repair is overdue from the day of the house on, %s', (_, moment, day) => {
+	const [overdue] = Repairs.lenses;
+	const asked = { person: undefined as never, now: Date.parse(moment) };
+	expect(overdue?.where(asked)).toEqual({ due: { lt: day } });
+});
+
+test('a lens whose own order is closed to its person while it is open leaves a page and the menu', () =>
+	run(
+		Effect.gen(function* () {
+			let isClosed = false;
+			define({ access: { due: { hidden: () => isClosed } } });
+			const { url } = yield* startDemo(few);
+			const session = yield* openList(url);
+			yield* session.expect(link('Late 00')).toExist();
+			isClosed = true;
+			yield* press(session, button('Cost in coins'));
+			yield* session.expect(shown('This page does not exist.')).toExist();
+			const inMenuNow = () =>
+				textsOf(session, Locator.inside(area('Menu'), HtmlLocator.role('link')));
+			expect(inMenuNow()).toContain('Repairs');
+			expect(inMenuNow()).not.toContain('Overdue');
+			yield* follow(session, Locator.inside(area('Menu'), link('Repairs')));
+			yield* session.expect(heading).toHaveText('Repairs');
+			yield* session.expect(link('Late 00')).toExist();
+			yield* session.follow('/overdue');
+			yield* session.answered;
+			yield* session.expect(shown('This page does not exist.')).toExist();
+			expect(inMenuNow()).toContain('Repairs');
+		})
+	));
+
+test('a lens without an order of its own takes the first one that its person may see', () =>
+	run(
+		Effect.gen(function* () {
+			class Open extends Records.Lens('Open', {
+				from: RepairRecord,
+				where: () => ({ internal: false }),
+				list: ['title', 'trades']
+			}) {}
+			define({
+				access: {
+					cost: { hidden: ({ person }: { person: { role: string } }) => person.role !== 'office' }
+				},
+				sorts: ['cost', 'title'],
+				lenses: [Open]
+			});
+			const { url } = yield* startDemo(few);
+			const sortFor = Effect.fn(function* (person: string) {
+				const session = yield* visit(url, { url: '/open', person, views: pagesWith({}) });
+				yield* session.answered;
+				yield* session.expect(heading).toHaveText('Open');
+				yield* session.expect(shown(`${LATE + 2} repairs`)).toExist();
+				return new Set(session.inputs('RepairPage').map(({ sort }) => JSON.stringify(sort)));
+			});
+			expect([...(yield* sortFor('2'))]).toEqual(['{"by":"cost","descending":false}']);
+			expect([...(yield* sortFor(RECEPTION))]).toEqual(['{"by":"title","descending":false}']);
 		})
 	));
 

@@ -1,6 +1,7 @@
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import { occupies, type Booking, type BookingStatus } from './booking.ts';
+import { dayOf } from './day.ts';
 import type { Person, Team } from './directory.ts';
 import type { LocationRecord } from './locations/Locations.ts';
 import { BOOKING_TERM, ONE_TEAM, persons, RARE_PERSON, teams, THREE_TEAMS } from './persons.ts';
@@ -160,7 +161,7 @@ Try the repair once and write here what is still missing.`,
 ];
 const DAYS_OVERDUE = 3;
 const dueAt = (reference: number, index: number) =>
-	new Date(reference + ((index % 40) - DAYS_OVERDUE) * DAY).toISOString().slice(0, 10);
+	dayOf(reference + ((index % 40) - DAYS_OVERDUE) * DAY);
 const PLACES = ['Kitchen', 'Corridor', 'Print corner', 'Storage', 'Terrace'];
 const OLD_TEXTS = [
 	`<div class="content">

@@ -5,6 +5,7 @@ import * as Admin from '#repo/core';
 import { Choices, refersTo, Tags } from '#repo/core';
 import { RecordArchived, RecordMissing, snapshotOf } from '#repo/source-domain';
 import { ActingPerson, MayChangeRooms, MayOpenRooms } from '../acting.ts';
+import { dayOf } from '../day.ts';
 import { PartRecord } from '../parts/part.ts';
 import { Records } from '../records.ts';
 import { Room } from '../room.ts';
@@ -94,7 +95,7 @@ class Overdue extends Records.Lens('Overdue', {
 	from: RepairRecord,
 	help: 'The day that they were due on has passed.',
 	right: MayChangeRooms,
-	where: ({ now }) => ({ due: { lt: new Date(now).toISOString().slice(0, 10) } }),
+	where: ({ now }) => ({ due: { lt: dayOf(now) } }),
 	list: ['title', 'due', 'roomId', 'cost'],
 	sort: { by: 'due' },
 	filters: ['cost', 'internal'],
