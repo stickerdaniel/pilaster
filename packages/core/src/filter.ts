@@ -48,12 +48,12 @@ type FilterOf<S extends Schema.Constraint> = Schema.optional<
 
 const DAY = 86_400_000;
 
-const midnight = (day: string) => Date.parse(`${day}T00:00:00Z`);
-
-const isDay = (text: string) => {
-	const at = midnight(text);
-	return !Number.isNaN(at) && new Date(at).toISOString().slice(0, 10) === text;
+export const midnight = (day: string) => {
+	const at = Date.parse(`${day}T00:00:00Z`);
+	return !Number.isNaN(at) && new Date(at).toISOString().slice(0, 10) === day ? at : Number.NaN;
 };
+
+export const isDay = (text: string) => !Number.isNaN(midnight(text));
 
 const spanOf = <Bound extends number | string>(bound: Schema.Codec<Bound>) =>
 	Schema.Struct({ from: Schema.optionalKey(bound), to: Schema.optionalKey(bound) }).check(

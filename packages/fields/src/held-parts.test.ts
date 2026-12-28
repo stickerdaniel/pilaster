@@ -85,3 +85,31 @@ test('one part is one of its noun, and no part is a dash', () =>
 		const none = yield* show([]);
 		expect([none.textsOf('p')[0], none.textsOf('section')[0]]).toEqual(['-', '-']);
 	}).pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise));
+
+const Office = Schema.Struct({ id: Schema.String, street: Schema.String, city: Schema.String });
+const office = Parts(Office, { title: 'city', most: 1, noun: { one: 'office', other: 'offices' } });
+
+test('a record that has one of something reads it as one row, and takes no second', () =>
+	Effect.gen(function* () {
+		const one = { id: 'a', street: '4 Mill Lane', city: 'Aachen' };
+		const shownOffice = bindField<unknown>(fieldTypes, fieldOf('office', office));
+		const Page = Html.component({
+			name: 'Page',
+			model: Schema.Null,
+			message: Schema.Never
+		}).make({
+			init: () => null,
+			update: {},
+			view: (h) =>
+				h.div.children(
+					h.p.children(shownOffice.cell(h, { value: [one] })),
+					h.section.children(shownOffice.display(h, { value: [one] }))
+				)
+		});
+		const { root } = yield* HtmlPlay.make(Page, {});
+		const textsOf = (tag: string) => root.all(Locator.tag(tag)).map(Locator.textOf);
+		expect(textsOf('p')[0]).toBe('1 office');
+		expect(textsOf('td')).toEqual(['4 Mill Lane', 'Aachen']);
+		const takes = Schema.is(office);
+		expect([takes([one]), takes([one, { ...one, id: 'b' }])]).toEqual([true, false]);
+	}).pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise));

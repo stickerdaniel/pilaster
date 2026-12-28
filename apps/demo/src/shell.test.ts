@@ -30,6 +30,11 @@ const linksIn = (session: Session, group: string) =>
 		.map(Locator.textOf);
 const inPath = (target: Target) => Locator.inside(area('Breadcrumb'), target);
 
+const underTheName = (session: Session, person: string) => {
+	const [sidebar = ''] = session.root.all(Locator.attr('id', 'sidebar')).map(Locator.textOf);
+	return sidebar.split(personWith(person).name)[1];
+};
+
 test('the menu shows the lists of a group under its name, for each person only their own', () =>
 	run(
 		Effect.gen(function* () {
@@ -72,6 +77,20 @@ test('each person has their own links under their name, and a link without an ad
 			const { session: reception } = yield* openStreet(RECEPTION, 'long', account);
 			yield* reception.answered;
 			yield* reception.expect(HtmlLocator.role('link', { name: 'Sign out' })).toExist();
+		})
+	));
+
+test('every person reads the footer under their name, and an app without one shows no line there', () =>
+	run(
+		Effect.gen(function* () {
+			for (const person of [OFFICE, RECEPTION]) {
+				const { session } = yield* openStreet(person, 'long', undefined, 'Streets 4.2');
+				yield* session.answered;
+				expect(underTheName(session, person)).toBe('Streets 4.2');
+			}
+			const { session } = yield* openStreet(OFFICE);
+			yield* session.answered;
+			expect(underTheName(session, OFFICE)).toBe('');
 		})
 	));
 

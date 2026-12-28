@@ -459,6 +459,24 @@ test('a list and a record wait for no editor, and its form keeps text, place and
 	);
 });
 
+test('a person who comes before the editor reads that it is still loading', async ({
+	page,
+	start
+}) => {
+	const { editor: held, release } = heldEditor();
+	await open(page, await start(withText('')), { path: FORM, editor: held });
+	await firstFocus(page);
+	await editor(page).click();
+	const waits = page.getByRole('status').filter({ hasText: 'Loading the editor...' });
+	await expect(waits).toBeInViewport({ ratio: 1 });
+	await expect(editor(page)).toHaveAccessibleDescription(/Loading the editor\.\.\.$/);
+	release();
+	await expect(waits).toHaveCount(0);
+	await expect(editor(page)).toBeFocused();
+	await page.keyboard.type('Bring a ladder.');
+	await expect(editor(page)).toHaveText('Bring a ladder.');
+});
+
 for (const [who, person, loads] of [
 	['who may edit it', '1', true],
 	['who may only read it', '10', false]

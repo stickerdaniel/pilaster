@@ -38,7 +38,7 @@ export const MoneyInput = <Msg>(h: Html.H<Msg>, entered: Entered<Msg>) => {
 				.attrs({
 					id,
 					type: 'text',
-					inputmode: 'decimal',
+					inputmode: field.mayBeNegative ? 'text' : 'decimal',
 					autocomplete: 'off',
 					autofocus: autofocus ? '' : undefined,
 					readonly: busy ? '' : undefined,

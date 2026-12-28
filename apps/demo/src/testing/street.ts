@@ -102,7 +102,8 @@ type AccountOf = (person: Person) => {
 export const openStreet = (
 	person: string,
 	streetOfOak = 'long',
-	account: AccountOf = ({ name }) => ({ name, detail: '' })
+	account: AccountOf = ({ name }) => ({ name, detail: '' }),
+	footer?: string
 ) =>
 	Effect.gen(function* () {
 		const asked: string[] = [];
@@ -121,7 +122,8 @@ export const openStreet = (
 			),
 			person: personWith,
 			holds,
-			account
+			account,
+			...(footer !== undefined && { footer })
 		});
 		return { asked, session: yield* visit('', { url: '/streets/long', person, views }) };
 	});

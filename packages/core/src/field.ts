@@ -80,6 +80,7 @@ export interface Field extends FieldOutline {
 	readonly madeOnSave: boolean;
 	readonly maxLength: number | undefined;
 	readonly most: number | undefined;
+	readonly mayBeNegative: boolean;
 	readonly choices: readonly string[];
 	readonly labels: Labels;
 	readonly unit: Unit | undefined;
@@ -173,6 +174,27 @@ const limitIn = (annotations: unknown) => {
 	if (!isLimit(annotations)) return [];
 	const { payload } = annotations.representation;
 	return ['maxLength' in payload ? payload.maxLength : payload.maximum];
+};
+
+const Floor = Schema.Struct({
+	representation: Schema.Union([
+		Schema.Struct({
+			id: Schema.Literals(['effect/schema/isGreaterThanOrEqualTo', 'effect/schema/isBetween']),
+			payload: Schema.Struct({ minimum: Schema.Finite })
+		}),
+		Schema.Struct({
+			id: Schema.Literal('effect/schema/isGreaterThan'),
+			payload: Schema.Struct({ exclusiveMinimum: Schema.Finite })
+		})
+	])
+});
+
+const isFloor = Schema.is(Floor);
+
+const floorIn = (annotations: unknown) => {
+	if (!isFloor(annotations)) return [];
+	const { payload } = annotations.representation;
+	return ['minimum' in payload ? payload.minimum : payload.exclusiveMinimum];
 };
 
 const MOST_DECIMALS = 15;
@@ -436,8 +458,11 @@ export const outlineOf = (id: string, ...schemas: readonly Schema.Constraint[]):
 	return { id, kind, as, relation, follows, from, schema };
 };
 
+const eachCheck = (schemas: readonly Schema.Constraint[]) =>
+	schemas.flatMap(({ ast }) => checksOf(present(ast)));
+
 export const limitOf = (...schemas: readonly Schema.Constraint[]) => {
-	const limits = schemas.flatMap(({ ast }) => checksOf(present(ast)).flatMap(limitIn));
+	const limits = eachCheck(schemas).flatMap(limitIn);
 	return limits.length > 0 ? Math.min(...limits) : undefined;
 };
 
@@ -492,6 +517,9 @@ export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): F
 		madeOnSave: false,
 		maxLength: holdsMany ? undefined : limit,
 		most: holdsMany ? limit : undefined,
+		mayBeNegative: !eachCheck(schemas)
+			.flatMap(floorIn)
+			.some((floor) => floor >= 0),
 		choices: literalsOf(present(schema.ast)),
 		labels,
 		variants,

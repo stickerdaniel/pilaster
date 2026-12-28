@@ -48,6 +48,7 @@ const ShellMessage = UiSchema.TaggedEnum({
 	RequestedCloseSheet: {}
 });
 
+const WIDE_TAP = 'relative pointer-coarse:after:absolute pointer-coarse:after:-inset-1.75';
 const SIDEBAR = 'sidebar';
 const COLLAPSED = 'collapsed';
 
@@ -206,7 +207,7 @@ export const Shell = Html.component({
 										Button(h, {
 											variant: 'ghost',
 											size: 'icon-sm',
-											class: '-ml-1 hidden md:inline-flex',
+											class: `-ml-1 hidden md:inline-flex ${WIDE_TAP}`,
 											onPress: ShellMessage.ToggledSidebar()
 										})
 											.attrs({
@@ -218,7 +219,7 @@ export const Shell = Html.component({
 										Button(h, {
 											variant: 'ghost',
 											size: 'icon-sm',
-											class: '-ml-1 md:hidden',
+											class: `-ml-1 md:hidden ${WIDE_TAP}`,
 											element: parts.trigger(h.button)
 										})
 											.attr('aria-label', 'Open sidebar')

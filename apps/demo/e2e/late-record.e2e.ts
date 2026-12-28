@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { firstFocus, open, set, test, three } from './demo.ts';
+import { firstFocus, open, set, tabTo, test, three } from './demo.ts';
 
 const [booking] = three.bookings as [(typeof three.bookings)[number]];
 const [room] = set.rooms as [(typeof set.rooms)[number]];
@@ -112,17 +112,14 @@ test('a person reads that a form or a record did not arrive', async ({ page, few
 	await page.route(CODE, (route) => route.abort());
 	await open(page, few);
 	await button(page, 'New booking').click();
-	await expect(page.getByRole('alert')).toHaveText(
-		'The form did not arrive. Reload the page to try again.'
-	);
+	await expect(page.getByRole('alert')).toHaveText('The form did not arrive. Load it again');
 	await page.goBack();
 	await expect(page.getByRole('alert')).toHaveCount(0);
 	await page.getByRole('link', { name: booking.code }).click();
-	await expect(page.getByRole('alert')).toHaveText(
-		'This page did not arrive. Reload it to try again.'
-	);
+	await expect(page.getByRole('alert')).toHaveText('This page did not arrive. Load it again');
 	await page.unroute(CODE);
-	await page.reload();
+	await tabTo(page.getByRole('link', { name: 'Load it again' }));
+	await page.keyboard.press('Enter');
 	await expect(page.getByRole('heading', { level: 1, name: booking.code })).toBeVisible();
 });
 

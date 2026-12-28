@@ -3,16 +3,28 @@ import { Skeleton } from '#repo/components/internal';
 import type { Kit } from './kit.ts';
 import { HEADING, PAGE } from './parts.ts';
 
+const notArrived = <Msg>(h: Html.H<Msg>, what: string) =>
+	h.p
+		.attr('role', 'alert')
+		.children(
+			`${what} did not arrive. `,
+			h.a
+				.class(
+					'rounded-sm font-medium text-foreground underline underline-offset-4 outline-hidden focus-visible:ring-3 focus-visible:ring-ring/50'
+				)
+				.attrs({ href: '', rel: 'external' })
+				.children('Load it again')
+		);
+
+export const pageNotArrived = <Msg>(h: Html.H<Msg>) =>
+	notArrived(h, 'This page').class('text-muted-foreground');
+
 export const pageFallback = <Msg>(h: Html.H<Msg>, title: string, hasFailed: boolean) =>
 	h.div
 		.class(PAGE)
 		.children(
 			h.h1.class(`${HEADING} flex min-h-9 items-center`).attr('tabindex', '-1').children(title),
-			hasFailed &&
-				h.p
-					.class('text-muted-foreground')
-					.attr('role', 'alert')
-					.children('This page did not arrive. Reload it to try again.')
+			hasFailed && pageNotArrived(h)
 		);
 
 export const recordFallback = <Msg>(h: Html.H<Msg>, { one, noun }: Kit, hasFailed: boolean) =>
@@ -34,10 +46,7 @@ export const formFallback = <Msg>(h: Html.H<Msg>, hasFailed: boolean) =>
 		.class('contents')
 		.children(
 			hasFailed &&
-				h.p
-					.class(
-						'fixed right-4 bottom-4 z-50 max-w-[calc(100vw-2rem)] rounded-lg border bg-popover p-4 text-sm text-popover-foreground shadow-lg'
-					)
-					.attr('role', 'alert')
-					.children('The form did not arrive. Reload the page to try again.')
+				notArrived(h, 'The form').class(
+					'fixed right-4 bottom-4 z-50 max-w-[calc(100vw-2rem)] rounded-lg border bg-popover p-4 text-sm text-popover-foreground shadow-lg'
+				)
 		);

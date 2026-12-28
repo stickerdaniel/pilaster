@@ -15,6 +15,8 @@ bun add --dev vite tailwindcss @tailwindcss/vite typescript @types/node
 
 Set `"type": "module"` in `package.json`, and copy `index.html`, `vite.config.ts` and `tsconfig.json` from the example. The code on this page leaves out the imports and some small declarations. The example has them.
 
+`index.html` also has the sentence for a person whose browser gets no script of your app, with a button that loads the page again. Change its words and its look there. A page with a [Content Security Policy](https://developer.mozilla.org/docs/Web/HTTP/Guides/CSP) has to allow the short script and the button, because both stand in the page itself.
+
 ## Say who asks
 
 `src/session.ts` has a class for the person of a request and one for the session. The server and the browser both use them.

@@ -197,9 +197,7 @@ test('the code of a page loads when a person points at it, and a failure says so
 			yield* session.expect(Locator.text('Quiet from ten.')).toExist();
 			yield* session.follow('/keys');
 			yield* session.answered;
-			expect(pageOf(session)).toEqual([
-				'Keys and locksThis page did not open. Reload it to try again.'
-			]);
+			expect(pageOf(session)).toEqual(['Keys and locksThis page did not arrive. Load it again']);
 		})
 	));
 

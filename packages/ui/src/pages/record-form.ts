@@ -40,6 +40,7 @@ import {
 import { fitted, followersOf, ReadChoices, valueAt, type Choices } from '#repo/fields/internal';
 import { Run } from '../action/run.ts';
 import { NO_ANSWER_YET, Surface, UNANSWERED } from '../action/surface.ts';
+import { warnBeforeClosing } from '../action/warn-before-closing.ts';
 import { ArriveAtPlace, FocusFirstInput, FocusInput } from '../focus.ts';
 import { Sessions } from '../session/sessions.ts';
 import { StartAnswer, StartRun } from '../resource/panel-queries.ts';
@@ -922,6 +923,7 @@ export const recordFormOf = (kit: Kit) => {
 				Subscription.make('at once', model.seen.tries, () =>
 					Stream.succeed(FormMessage.Submitted({ keeps: false }))
 				),
+			model.seen.tries > 0 && model.run._tag === 'Sending' && warnBeforeClosing,
 			model.run._tag === 'Sending' &&
 				Subscription.make('late', [], () =>
 					Stream.unwrap(Effect.map(Sessions, ({ state }) => SubscriptionRef.changes(state))).pipe(

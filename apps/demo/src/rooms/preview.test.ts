@@ -5,7 +5,7 @@ import { Locator } from 'effect/ui/testing';
 import { afterEach, expect, test } from 'vitest';
 import { NearName, WatchNames } from '#repo/ui/internal';
 import { generateFixtures } from '../fixtures.ts';
-import { visit } from '../testing/app.ts';
+import { button, visit } from '../testing/app.ts';
 import { startDemo } from '../testing/server.ts';
 import { Rooms } from './Rooms.ts';
 
@@ -25,6 +25,7 @@ const setAccess = (changes: object) =>
 afterEach(() => setAccess({}));
 
 type Session = Effect.Success<ReturnType<typeof visit>>;
+type Booking = (typeof set.bookings)[number];
 type Seen = { readonly person: { readonly role: string } };
 
 const { roomId: ROOM, name: ROOM_NAME } = manifest.R4;
@@ -154,5 +155,22 @@ test('a name out of sight opens no card before its answer', () =>
 			yield* session.expect(card).toBeAbsent();
 			yield* session.answered;
 			expect(texts(session, inCard('p'))).toEqual([ROOM_NAME]);
+		})
+	));
+
+test('a record that this person has just removed opens no card while its answer is on the way', () =>
+	run(
+		Effect.gen(function* () {
+			const session = yield* open(OFFICE);
+			const [gone, stays] = few.bookings as [Booking, Booking];
+			yield* session.click(button(`Actions for ${gone.code}`));
+			yield* session.click(HtmlLocator.role('menuitem', { name: 'Remove' }));
+			yield* session.click(button('Remove booking'));
+			yield* session.answered;
+			yield* session.hold(['BookingRecord']);
+			yield* point(session, { resource: 'Bookings', id: gone.id, name: gone.code });
+			yield* session.expect(card).toBeAbsent();
+			yield* point(session, { resource: 'Bookings', id: stays.id, name: stays.code });
+			expect(texts(session, inCard('p'))).toEqual([stays.code]);
 		})
 	));

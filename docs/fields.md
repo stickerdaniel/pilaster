@@ -138,6 +138,7 @@ export const Supplier = Schema.Struct({
 - `from` can name a text in several languages. The slug takes the first language that has a text.
 - The admin does not check code, and shows it without colours. Give the schema a check of your own when the code has to be valid.
 - An amount can be typed or pasted as `12,50`, `12.50` or `1.234,56 €`. The form refuses `1,234` in euros, because it can mean two amounts.
+- A phone shows a pad of digits for an amount that starts at 0 or more, such as `Admin.Money('EUR').check(Schema.isGreaterThanOrEqualTo(0))`. Every other amount can be negative, and gets the keyboard with a minus.
 - A field has one currency. When each record has its own, store the amount as a number with `Admin.isDecimal(2)`, and the currency as an `Admin.Choice` beside it.
 - `Languages.text` takes `Admin.Code`. An address, a slug or a country is the same in every language, so it stands beside the texts.
 - When a field with old values gets one of these kinds, the old values stay readable, and an address that does not fit is shown as a text. The check holds for each new value. A handwritten event keeps the check, so take its record from `snapshotOf`.

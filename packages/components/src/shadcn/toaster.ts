@@ -12,6 +12,11 @@ export const successToast = (id: string, title: string, description?: string) =>
 	toast: { id, title, type: 'success', ...(description && { description }) }
 });
 
+export const failedToast = (id: string, title: string, description: string) => ({
+	_tag: 'RequestedAdd' as const,
+	toast: { id, title, description, type: 'failed' }
+});
+
 export const waitingToast = (
 	id: string,
 	title: string,
@@ -39,7 +44,10 @@ export const Toaster = <Msg>(
 	toaster
 		.viewport(
 			h.div.class(
-				'fixed inset-auto right-4 bottom-30 m-0 w-[calc(100vw-2rem)] overflow-visible border-0 bg-transparent p-0 outline-hidden md:right-6 md:bottom-20 md:w-89'
+				cn(
+					'fixed inset-auto right-4 bottom-30 m-0 w-[calc(100vw-2rem)] overflow-visible border-0 bg-transparent p-0 outline-hidden md:right-6 md:w-89',
+					'md:[@media(min-height:54.5rem)]:bottom-4 md:[@media(min-height:54.5rem)]:[body:has([data-slot=dialog-content][data-open]_[data-slot=footer])_&]:bottom-20'
+				)
 			)
 		)
 		.attr('data-slot', 'toaster')
@@ -74,7 +82,7 @@ export const Toaster = <Msg>(
 											})
 											.children(toast.description)
 								),
-								toast.type !== 'success' &&
+								(toast.type === 'sending' || toast.type === 'unanswered') &&
 									Button(h, {
 										variant: 'outline',
 										size: 'sm',
@@ -84,7 +92,7 @@ export const Toaster = <Msg>(
 									})
 										.key('again')
 										.children('Try again'),
-								toast.type === 'unanswered' &&
+								(toast.type === 'unanswered' || toast.type === 'failed') &&
 									Button(h, {
 										variant: 'ghost',
 										size: 'icon-sm',

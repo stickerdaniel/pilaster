@@ -159,7 +159,8 @@ const cardOf = (kit: Kit) => {
 			const stored = Option.getOrNull(answer);
 			const own = saved.filter((change) => change.resource === resource.resourceName);
 			const found = stored && applySaved(resource, stored, changesAfter(own, result));
-			const isLoading = Option.isNone(answer) && related.name !== '';
+			const isRemoved = own.some(({ id, record }) => id === related.id && record === null);
+			const isLoading = Option.isNone(answer) && related.name !== '' && !isRemoved;
 			const isOpen =
 				kit.mayOpen(person, 'record') &&
 				!refusalIn(result) &&
@@ -172,6 +173,11 @@ const cardOf = (kit: Kit) => {
 				.flatMap((group) => usedIn(group, values))
 				.slice(0, FIRST);
 			const title = found ? kit.titleOf(found, person) : related.name;
+			const shapeOf = (field: AnyBoundField) => {
+				const value = values[field.id] as never;
+				const isEmpty = found !== null && !kit.cells[field.id] && field.text({ value }) === '';
+				return isEmpty ? 'short' : heightOf(field);
+			};
 			const drawn = (field: AnyBoundField) => {
 				const { id, cell, display } = field;
 				if (!found) return Skeleton(h, { class: 'my-0.5 h-4 w-3/5' });
@@ -182,7 +188,7 @@ const cardOf = (kit: Kit) => {
 				};
 				const own = kit.cells[id];
 				if (own) return own(h, { ...given, record: valuesOf(found.record) });
-				return heightOf(field) === 'short' ? cell(h, given) : display(h, given);
+				return shapeOf(field) === 'short' ? cell(h, given) : display(h, given);
 			};
 			return PreviewCard(h, {
 				props: {
@@ -225,7 +231,7 @@ const cardOf = (kit: Kit) => {
 											.class(
 												cn(
 													'grid grid-cols-[6rem_minmax(0,1fr)] gap-x-3',
-													heightOf(field) === 'wide' && 'grid-cols-1'
+													shapeOf(field) === 'wide' && 'grid-cols-1'
 												)
 											)
 											.children(
@@ -238,7 +244,7 @@ const cardOf = (kit: Kit) => {
 													),
 												h.dd
 													.class(
-														cn('min-w-0 overflow-hidden wrap-anywhere', HEIGHTS[heightOf(field)])
+														cn('min-w-0 overflow-hidden wrap-anywhere', HEIGHTS[shapeOf(field)])
 													)
 													.children(drawn(field))
 											)

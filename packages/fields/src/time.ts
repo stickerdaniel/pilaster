@@ -1,3 +1,5 @@
+import { isDay, midnight } from '#repo/core/internal';
+
 const format = (options: Intl.DateTimeFormatOptions) => {
 	const formatter = new Intl.DateTimeFormat('en', options);
 	return (at: number) => formatter.format(at);
@@ -21,10 +23,9 @@ const mediumDate = format({ dateStyle: 'medium' });
 export const daysIn = (times: readonly number[]) =>
 	times.map(new Set(times.map(year)).size > 1 ? mediumDate : dayOfYear);
 
-const startOf = (day: string) => Date.parse(`${day}T00:00:00Z`);
 const onAnyDay = (time: string) => Date.parse(`1970-01-01T${time}Z`);
 
-const withoutZone = (instantOf: typeof startOf, options: Intl.DateTimeFormatOptions) => {
+const withoutZone = (instantOf: typeof midnight, options: Intl.DateTimeFormatOptions) => {
 	const formatter = new Intl.DateTimeFormat('en', { ...options, timeZone: 'UTC' });
 	return (value: string) => {
 		const at = instantOf(value);
@@ -32,9 +33,9 @@ const withoutZone = (instantOf: typeof startOf, options: Intl.DateTimeFormatOpti
 	};
 };
 
-export const mediumDay = withoutZone(startOf, { dateStyle: 'medium' });
-export const fullDay = withoutZone(startOf, { weekday: 'short', ...DAY, year: 'numeric' });
-const monthOf = withoutZone(startOf, { month: 'short' });
+export const mediumDay = withoutZone(midnight, { dateStyle: 'medium' });
+export const fullDay = withoutZone(midnight, { weekday: 'short', ...DAY, year: 'numeric' });
+const monthOf = withoutZone(midnight, { month: 'short' });
 
 export const daySpan = (from: string, to = from) => {
 	const partsOf = (day: string) => [Number(day.slice(8)), monthOf(day), day.slice(0, 4)];
@@ -46,8 +47,7 @@ export const daySpan = (from: string, to = from) => {
 
 export const timeOfDay = withoutZone(onAnyDay, CLOCK);
 
-export const dayOf = (text: string) =>
-	/^\d{4}-\d\d-\d\d$/.test(text) && !Number.isNaN(startOf(text)) ? text : undefined;
+export const dayOf = (text: string) => (isDay(text) ? text : undefined);
 
 export const timeOf = (text: string) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(text) ? text : undefined);
 
@@ -78,4 +78,4 @@ export const toInput = (at: number) =>
 	new Date(at - new Date(at).getTimezoneOffset() * MINUTE).toISOString().slice(0, 16);
 
 export const fromInput = (text: string) =>
-	/^\d{4}-/.test(text) ? new Date(text).getTime() : Number.NaN;
+	isDay(text.slice(0, 10)) ? new Date(text).getTime() : Number.NaN;

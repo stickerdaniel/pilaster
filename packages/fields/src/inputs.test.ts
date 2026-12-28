@@ -1,11 +1,15 @@
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
+import * as Schema from 'effect/Schema';
 import type * as Scope from 'effect/Scope';
 import * as TestClock from 'effect/testing/TestClock';
 import { Component } from 'effect/ui';
 import { HtmlLocator, HtmlPlay } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
 import { expect, test } from 'vitest';
+import { fieldOf } from '#repo/core/internal';
+import { bindField } from './bind.ts';
+import { fieldTypes } from './registry.ts';
 import { AUTHORS, bookChoices, BookFilter, BookForm, fields } from './testing/books.ts';
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
@@ -213,6 +217,7 @@ test.each([
 	['cover', '', undefined],
 	['dueAt', '2027-01-04T12:30', new Date('2027-01-04T12:30').getTime()],
 	['dueAt', '', undefined],
+	['dueAt', '2026-02-30T12:30', undefined],
 	['authorId', '7', '7']
 ])('%s reads the draft "%s"', (id, draft, value) => {
 	const field = fields[id];
@@ -248,6 +253,15 @@ test.each([
 	['lending', '1 h']
 ])('%s does not understand "%s"', (id, draft) => {
 	expect(fields[id]?.parse(draft)).toBeUndefined();
+});
+
+test('a day that no calendar has is no value, and a stored one is shown as it stands', () => {
+	const schema = Schema.String.annotate({ admin: { kind: 'date' } });
+	const { parse, text } = bindField<string>(fieldTypes, fieldOf('boughtOn', schema));
+	expect(['2026-02-30', '2026-02-29', '2026-04-31'].map(parse)).toEqual(Array(3).fill(undefined));
+	expect(['2026-02-28', '2028-02-29'].map(parse)).toEqual(['2026-02-28', '2028-02-29']);
+	expect(text({ value: '2026-02-30' })).toBe('2026-02-30');
+	expect(text({ value: '2026-02-28' })).toBe('Feb 28, 2026');
 });
 
 const chip = (name: string) => HtmlLocator.role('button', { name: `Remove ${name}` });
