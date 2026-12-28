@@ -141,7 +141,7 @@ const guardsLive = Layer.mergeAll(
 export const makeBucket = () => {
 	const files = new Set<string>();
 	const opened: string[] = [];
-	const state = { isDown: false };
+	const state = { isDown: false, refused: 0 };
 	const address = (kind: string, key: string) =>
 		Effect.sync(() => {
 			opened.push(key);
@@ -149,7 +149,10 @@ export const makeBucket = () => {
 		});
 	const removing = (within: (key: string) => boolean) =>
 		Effect.suspend(() => {
-			if (state.isDown) return new FileStoreFailed({ during: 'remove', reason: 'it is down' });
+			if (state.isDown) {
+				state.refused += 1;
+				return new FileStoreFailed({ during: 'remove', reason: 'it is down' });
+			}
 			for (const key of files) if (within(key)) files.delete(key);
 			return Effect.void;
 		});
@@ -167,14 +170,16 @@ export const makeBucket = () => {
 	return { files, opened, state, store };
 };
 
-export const hostAt = (now: () => number) =>
-	Layer.merge(InMemory.make({ now }).layer, WorkflowEngine.layerMemory);
-type Host = ReturnType<typeof hostAt>;
+export const hostAt = (now: () => number) => {
+	const { layer, control } = InMemory.make({ now });
+	return { layer: Layer.merge(layer, WorkflowEngine.layerMemory), idle: control.idle };
+};
+type Host = ReturnType<typeof hostAt>['layer'];
 
 export const openTools = Effect.fn(function* ({
 	store = RecordStore.layerMemory,
 	files,
-	host = hostAt(Date.now),
+	host = hostAt(Date.now).layer,
 	clock,
 	...release
 }: Release & {

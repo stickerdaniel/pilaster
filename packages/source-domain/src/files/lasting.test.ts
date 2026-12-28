@@ -3,6 +3,7 @@ import type * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
+import * as Schedule from 'effect/Schedule';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { layerPostgres } from '../postgres.ts';
@@ -56,12 +57,13 @@ const begin = Effect.gen(function* () {
 		yield* jump(by);
 		yield* Effect.sleep('1 second');
 	});
-	const gone = (key: string) =>
-		eventually(
-			Effect.sync(() => files.has(key)),
-			(isThere) => !isThere
+	const inDays = (isSo: () => boolean) =>
+		Effect.suspend(() => (isSo() ? Effect.void : Effect.fail('not yet'))).pipe(
+			Effect.tapError(() => jump('26 hours')),
+			Effect.retry({ schedule: Schedule.spaced('1 second'), times: 30 })
 		);
-	return { clock, files, gone, kept, later, placesOf, serve, state };
+	const gone = (key: string) => inDays(() => !files.has(key));
+	return { clock, files, gone, inDays, kept, later, placesOf, serve, state };
 });
 type Begun = Effect.Success<typeof begin>;
 
@@ -149,17 +151,16 @@ test.concurrent(
 test.concurrent(
 	'a storage that is down keeps the file, the record can be saved, and the file goes later',
 	() =>
-		run(({ files, gone, kept, later, serve, state }) =>
+		run(({ files, gone, inDays, kept, serve, state }) =>
 			Effect.gen(function* () {
 				const { ada } = yield* serve();
 				const { key } = yield* kept(ada, 'drill');
 				state.isDown = true;
-				yield* later('26 hours');
+				yield* inDays(() => state.refused > 0);
 				yield* ada.CreateTool({ id: 'drill', ...EMPTY });
 				yield* eventually(ada.ToolPage(LISTING), ({ entries }) => entries.length === 1);
 				expect(files.has(key)).toBe(true);
 				state.isDown = false;
-				yield* later('1 hour');
 				yield* gone(key);
 			})
 		),
@@ -250,7 +251,10 @@ test.concurrent(
 				yield* later('2 hours');
 				state.isDown = true;
 				yield* deleted(ada, 'drill');
-				yield* Effect.sleep('3 seconds');
+				yield* eventually(
+					Effect.sync(() => state.refused),
+					(refused) => refused > 0
+				);
 				expect(yield* deletionOf(ada, 'drill')).toBe('running');
 				expect([...files]).toEqual([manual.key]);
 				state.isDown = false;

@@ -30,10 +30,14 @@ const begin = Effect.gen(function* () {
 		currentTimeMillisUnsafe: now,
 		currentTimeMillis: Effect.sync(now)
 	};
+	const { layer, idle } = hostAt(now);
 	const host = Layer.succeedContext(
-		yield* Layer.build(Layer.provideMerge(hostAt(now), Layer.succeed(Clock.Clock, late)))
+		yield* Layer.build(Layer.provideMerge(layer, Layer.succeed(Clock.Clock, late)))
 	);
-	const settled = Effect.provideService(Effect.sleep('300 millis'), Clock.Clock, clock);
+	const settled = Effect.sleep('50 millis').pipe(
+		Effect.andThen(eventually(idle, (isIdle) => isIdle)),
+		Effect.provideService(Clock.Clock, clock)
+	);
 	const jump = Effect.fn(function* (...by: Parameters<typeof ahead>) {
 		yield* settled;
 		yield* ahead(...by);
