@@ -31,6 +31,8 @@ A resource is one kind of record in the admin, such as the products of the shop.
 | `links`            | links on the page, in the menu of a row and above the list                                   | none                                        |
 | `lists`            | the lists of other resources on the page                                                     | none                                        |
 | `lenses`           | [second lists](lenses.md) of the same records, each for one task                             | none                                        |
+| `calendar`         | the two times of a record that place it in a [calendar](calendars.md)                        | no calendar                                 |
+| `note`             | a short text beside the name, such as "3 seats", in a [calendar](calendars.md#options)       | no text                                     |
 | `create`, `update` | an [action](actions.md) of your own in place of the form                                     | the forms made from the schema              |
 | `actions`          | [actions](actions.md) of your own                                                            | archive alone                               |
 | `version`          | a number to raise after a [change of the schema](storage.md)                                 | 0                                           |

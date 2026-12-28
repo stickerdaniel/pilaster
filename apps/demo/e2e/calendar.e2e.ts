@@ -103,8 +103,12 @@ test('the keyboard reaches each booking, opens its card and comes back', async (
 	const press = async (key: string) => {
 		const before = await focusedId();
 		await page.keyboard.press(key);
-		await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
-		return (await focusedId()) !== before;
+		return page
+			.waitForFunction((id) => document.activeElement?.id !== id, before, { timeout: 1000 })
+			.then(
+				() => true,
+				() => false
+			);
 	};
 	while (await press('ArrowUp'));
 	do reached.add(await focusedId());
@@ -118,7 +122,7 @@ test('the keyboard reaches each booking, opens its card and comes back', async (
 	await expect(opened.locator(':focus')).toHaveCount(1);
 	await page.keyboard.press('Escape');
 	await expect(opened).toHaveCount(0);
-	expect(await focused()).toBe(label);
+	await expect.poll(focused).toBe(label);
 });
 
 test('single letters move through the time and the views, and a field keeps its letters', async ({

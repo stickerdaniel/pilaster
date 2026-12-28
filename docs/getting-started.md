@@ -177,6 +177,7 @@ Open the address that Vite prints, and sign in as `ada@example.com` with the pas
 
 - [Resources](resources.md): lists, pages, forms and relations
 - [Lenses](lenses.md): a second list of the same records for one task
+- [Calendars](calendars.md): the records in a day, a week or a month
 - [Dashboards](dashboards.md): numbers over the lists
 - [Pages of your own](pages.md): a page beside the lists
 - [Fields](fields.md): which schema gives which input
