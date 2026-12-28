@@ -42,6 +42,8 @@ export const recordIn = (route: RouteValue) => {
 export const opensForm = (route: RouteValue) => isForm(spotOf(route));
 
 const isList = (route: RouteValue) => spotOf(route)?.screen === 'list';
+const isCalendar = (route: RouteValue) => spotOf(route)?.screen === 'calendar';
+const showsMany = (route: RouteValue) => isList(route) || isCalendar(route);
 
 export const navigationOf = (
 	routes: AnyRoutes,
@@ -54,6 +56,8 @@ export const navigationOf = (
 
 	const listOf = (resource: string) =>
 		parseRoute(routes, entries.get(resource)?.listHref ?? NOT_FOUND._tag);
+
+	const calendarHref = (resource: string) => routes.print(routeTo(resource, 'calendar'));
 
 	const boardAt = ({ _tag }: RouteValue) => boards.find(({ tag }) => tag === _tag);
 	const boardsFor = (person: string) =>
@@ -99,7 +103,7 @@ export const navigationOf = (
 		if (route._tag === HOME || board?.metricsFor(person).length === 0) return homeOf(person);
 		const spot = spotOf(route);
 		const entry = entries.get(spot?.resource ?? '');
-		if (!entry || isForm(spot)) return route;
+		if (!entry || isForm(spot) || isCalendar(route)) return route;
 		if (isList(route)) {
 			const listed = lensOf(entry, spot?.lens) ?? entry;
 			if (spot?.lens && !listed.mayOpen(person, 'list')) return route;
@@ -131,7 +135,7 @@ export const navigationOf = (
 
 	const showsRowsOf = (page: RouteValue, resource: string, person: string) => {
 		const shown = resourceIn(page) ?? '';
-		if (isList(page)) return shown === resource;
+		if (showsMany(page)) return shown === resource;
 		const lists = entries.get(shown)?.lists(person) ?? [];
 		return lists.some(({ resource: { resourceName } }) => resourceName === resource);
 	};
@@ -145,7 +149,9 @@ export const navigationOf = (
 		if (!spot) return [HOME, SIGN_OUT].includes(route._tag) ? (page ?? homeOf(person)) : route;
 		const entry = entries.get(spot.resource);
 		const lens = entry && lensOf(entry, spot.lens);
-		if (lens && !lens.mayOpen(person, 'list')) return parseRoute(routes, NOT_FOUND._tag);
+		const isClosed =
+			(lens && !lens.mayOpen(person, 'list')) || (isCalendar(route) && !entry?.calendarFor(person));
+		if (isClosed) return parseRoute(routes, NOT_FOUND._tag);
 		if (!isForm(spot)) return route;
 		if (spot.screen === 'new') {
 			const parent = parentOf(route, person);
@@ -189,7 +195,7 @@ export const navigationOf = (
 			lists: listsWith(trail.lists, page),
 			listAt: stays
 				? trail.listAt
-				: isList(trail.page) && here === before && follows
+				: showsMany(trail.page) && here === before && follows
 					? trail.place.index
 					: null,
 			pageIsBefore: opensForm(place.route) && stays && follows,
@@ -210,6 +216,7 @@ export const navigationOf = (
 		parse: (url: string) => parseRoute(routes, url),
 		samePage,
 		sameRoute,
+		calendarHref,
 		listOf,
 		boardAt,
 		boardsFor,

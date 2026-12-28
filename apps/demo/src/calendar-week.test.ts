@@ -8,7 +8,9 @@ import * as Struct from 'effect/Struct';
 import { Query } from 'effect/ui';
 import { expect, test } from 'vitest';
 import { Caller, queriesOf } from '#repo/ui';
+import { weeksOf } from '#repo/ui/internal';
 import { actAs } from './acting.ts';
+import { Bookings } from './bookings/Bookings.ts';
 import { bookings, BookingSource } from './bookings/reads.ts';
 import { DemoApi } from './demo.ts';
 import { generateFixtures, type TeamBooking } from './fixtures.ts';
@@ -17,6 +19,7 @@ import { startDemo } from './testing/server.ts';
 import { closed, forReception, openShifts, Shifts, type Role } from './testing/shifts.ts';
 
 const shifts = queriesOf(Shifts);
+const [weeks, shiftWeeks] = [weeksOf(Bookings), weeksOf(Shifts)];
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -80,28 +83,36 @@ const inDemo = Effect.fn(function* (
 		Layer.provide([FetchHttpClient.layer, actAs('1')])
 	);
 	const services = yield* Layer.build(
-		bookings.layer.pipe(
+		weeks.layer.pipe(
 			Layer.provide(Layer.effect(bookings.Source, Effect.map(bookings.Source, changed))),
 			Layer.provide(source),
 			Layer.provideMerge(asked)
 		)
 	);
 	return (week: Partial<typeof WEEK> = {}) =>
-		Effect.provide(bookings.ReadWeek.get({ ...WEEK, ...week }), services);
+		Effect.provide(weeks.ReadWeek.get({ ...WEEK, ...week }), services);
 });
 
 const inOwn = Effect.fn(function* (places: ReadonlyArray<Omit<Place, 'status'>>) {
 	const { client, sourcesFor } = yield* openShifts;
 	yield* client.CreateBay({ id: 'north', name: 'North', width: 4 });
 	for (const { id, start, end } of places) {
-		const shift = { id, task: id, bayId: 'north', start, end, state: 'agreed' } as const;
+		const shift = {
+			id,
+			task: id,
+			bayId: 'north',
+			start,
+			end,
+			state: 'agreed',
+			cover: 'found'
+		} as const;
 		const { commits } = yield* client.CreateShift(shift);
 		yield* client.ShiftDetails({ id }, { atLeast: commits });
 	}
 	const services = yield* Layer.build(
-		shifts.layer.pipe(Layer.provide(sourcesFor('office')), Layer.provideMerge(asked))
+		shiftWeeks.layer.pipe(Layer.provide(sourcesFor('office')), Layer.provideMerge(asked))
 	);
-	return () => Effect.provide(shifts.ReadWeek.get(WEEK), services);
+	return () => Effect.provide(shiftWeeks.ReadWeek.get(WEEK), services);
 });
 
 const idsIn = ({
@@ -194,9 +205,9 @@ test('a time that a rule can hide from a person is no question they may ask', ()
 			const read = (role: Role) =>
 				Effect.flatMap(
 					Layer.build(
-						shifts.layer.pipe(Layer.provide(sourcesFor(role)), Layer.provideMerge(asked))
+						shiftWeeks.layer.pipe(Layer.provide(sourcesFor(role)), Layer.provideMerge(asked))
 					),
-					(services) => Effect.exit(Effect.provide(shifts.ReadWeek.get(WEEK), services))
+					(services) => Effect.exit(Effect.provide(shiftWeeks.ReadWeek.get(WEEK), services))
 				);
 			expect(yield* read('office')).toMatchObject({ value: { entries: [], more: false } });
 			const refused = yield* read('reception');

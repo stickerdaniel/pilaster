@@ -1,5 +1,6 @@
 import {
 	ArrowRightIcon,
+	CalendarClockIcon,
 	CircleAlertIcon,
 	ExternalLinkIcon,
 	LayoutDashboardIcon,
@@ -195,6 +196,12 @@ export const searchRowsOf = (
 				.filter(({ entry }) => entry.mayOpen(person, 'list'))
 				.flatMap(({ entry, icon = Table2Icon }) => [
 					{ title: entry.title, href: entry.listHref, icon, group: entry.resource.group ?? '' },
+					...[entry.calendarFor(person) ?? []].flat().map(({ title }) => ({
+						title,
+						href: navigation.calendarHref(entry.resource.resourceName),
+						icon: CalendarClockIcon,
+						group: entry.title
+					})),
 					...entry.lenses
 						.filter(({ mayOpen }) => mayOpen(person, 'list'))
 						.map(({ title, listHref }) => ({

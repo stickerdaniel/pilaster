@@ -1,39 +1,80 @@
 import * as Schema from 'effect/Schema';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { Button, Dialog, DialogContent, Icon, Kbd, XIcon } from '#repo/components/internal';
+import {
+	Button,
+	cn,
+	Dialog,
+	DialogContent,
+	Icon,
+	Kbd,
+	Switch,
+	XIcon
+} from '#repo/components/internal';
 import { modKey } from './search-keys.ts';
 
-const KeysMessage = UiSchema.TaggedEnum({ RequestedClose: {}, SettledClosed: {} });
-const KeysEvents = UiSchema.TaggedEnum({ Closed: {}, Settled: {} });
+const KeysMessage = UiSchema.TaggedEnum({
+	Toggled: { checked: Schema.Boolean },
+	RequestedClose: {},
+	SettledClosed: {}
+});
+const KeysEvents = UiSchema.TaggedEnum({
+	Toggled: { letters: Schema.Boolean },
+	Closed: {},
+	Settled: {}
+});
 
-const groupsFor = (mod: string) =>
+type Group = readonly [string, ReadonlyArray<readonly [string, readonly string[]]>];
+
+const LETTERS = 'keys-with-one-letter';
+
+const IN_CALENDAR: Group = [
+	'In a calendar',
 	[
+		['Go forward', ['J', 'N']],
+		['Go back', ['K', 'P']],
+		['Go to today', ['T']],
+		['Show the day', ['D', '1']],
+		['Show the week', ['W', '2']],
+		['Show the month', ['M', '3']],
+		['Go to the small month', ['G']],
+		['Go to the next entry', ['↑', '↓', '←', '→']]
+	]
+];
+
+const groupsFor = (mod: string, calendar: boolean): readonly Group[] => [
+	[
+		'Everywhere',
 		[
-			'Everywhere',
-			[
-				['Search everything', [mod, 'K']],
-				['Search this list', ['/']],
-				['Undo the last archive', [mod, 'Z']],
-				['Show all keys', ['?']]
-			]
-		],
+			['Search everything', [mod, 'K']],
+			['Search this list', ['/']],
+			['Undo the last archive', [mod, 'Z']],
+			['Show all keys', ['?']]
+		]
+	],
+	[
+		'In the search',
 		[
-			'In the search',
-			[
-				['Go to the next or the previous result', ['↑', '↓']],
-				['Open the result', ['↵']],
-				['Open the result in a new tab', [mod, '↵']],
-				['Close the search', ['Esc']]
-			]
-		],
-		['In a list', [['Change the value in a cell', ['F2']]]],
-		['In a form', [['Save and keep editing', [mod, 'S']]]]
-	] as const;
+			['Go to the next or the previous result', ['↑', '↓']],
+			['Open the result', ['↵']],
+			['Open the result in a new tab', [mod, '↵']],
+			['Close the search', ['Esc']]
+		]
+	],
+	['In a list', [['Change the value in a cell', ['F2']]]],
+	['In a form', [['Save and keep editing', [mod, 'S']]]],
+	...(calendar ? [IN_CALENDAR] : [])
+];
+
+const isLetter = (key: string) => /^[\dA-Z/?]$/.test(key);
 
 export const Keys = Html.component({
 	name: 'Keys',
-	props: Schema.Struct({ open: Schema.Boolean }),
+	props: Schema.Struct({
+		open: Schema.Boolean,
+		letters: Schema.Boolean,
+		calendar: Schema.Boolean
+	}),
 	model: Schema.Null,
 	message: KeysMessage,
 	events: KeysEvents,
@@ -41,49 +82,91 @@ export const Keys = Html.component({
 }).make({
 	init: () => null,
 	update: {
+		Toggled: ($, { checked }) => $.emit(KeysEvents.Toggled({ letters: checked })),
 		RequestedClose: ($) => $.emit(KeysEvents.Closed()),
 		SettledClosed: ($) => $.emit(KeysEvents.Settled())
 	},
-	view: (h) =>
-		Dialog(h, {
-			props: { open: h.props.open },
+	view: (h) => {
+		const { open, letters, calendar } = h.props;
+		return Dialog(h, {
+			props: { open },
 			onEmit: {
 				RequestedOpen: () => undefined,
 				RequestedClose: () => KeysMessage.RequestedClose(),
 				Settled: ({ open }) => (open ? undefined : KeysMessage.SettledClosed())
 			},
 			view: (dialog) =>
-				DialogContent(h, dialog, { shape: 'dialog', class: 'gap-5 p-6' }).children(
+				DialogContent(h, dialog, {
+					shape: 'dialog',
+					class: cn('gap-5 p-6', calendar && 'md:max-w-2xl')
+				}).children(
 					dialog.title(h.h2.class('text-base font-medium')).children('Keys'),
-					groupsFor(modKey()).map(([title, rows]) =>
-						h.div
-							.key(title)
-							.class('flex flex-col gap-2')
-							.children(
-								h.h3.class('text-xs font-medium text-muted-foreground').children(title),
-								h.dl.class('flex flex-col gap-2').children(
-									rows.map(([name, keys]) =>
-										h.div
-											.key(name)
-											.class('flex items-center justify-between gap-4')
-											.children(
-												h.dt.children(name),
-												h.dd
-													.class('flex gap-1')
-													.children(keys.map((key) => Kbd(h).key(key).children(key)))
-											)
-									)
-								)
+					h.div
+						.class(
+							cn(
+								'-my-1 min-h-0 overflow-y-auto py-1',
+								calendar ? 'gap-10 max-md:space-y-5 md:columns-2' : 'space-y-5'
 							)
+						)
+						.children(
+							groupsFor(modKey(), calendar).map(([title, rows]) =>
+								h.div
+									.key(title)
+									.class(
+										cn('flex break-inside-avoid flex-col gap-2', calendar && 'md:not-last:pb-5')
+									)
+									.children(
+										h.h3.class('text-xs font-medium text-muted-foreground').children(title),
+										h.dl.class('flex flex-col gap-2').children(
+											rows.map(([name, keys]) =>
+												h.div
+													.key(name)
+													.class('flex items-center justify-between gap-4')
+													.children(
+														h.dt
+															.class(
+																cn(
+																	!letters &&
+																		keys.every(isLetter) &&
+																		'text-muted-foreground line-through'
+																)
+															)
+															.children(name),
+														h.dd
+															.class('flex gap-1')
+															.children(keys.map((key) => Kbd(h).key(key).children(key)))
+													)
+											)
+										)
+									)
+							)
+						),
+					h.div.class('flex shrink-0 items-center justify-between gap-4 border-t pt-5').children(
+						h.div.class('flex flex-col gap-1').children(
+							h.label.attr('for', LETTERS).class('font-medium').children('Keys with one letter'),
+							h.p
+								.id(`${LETTERS}-note`)
+								.class('text-muted-foreground')
+								.children(
+									calendar ? 'Such as /, ? and the letters of a calendar.' : 'Such as / and ?.'
+								)
+						),
+						Switch(h, {
+							id: LETTERS,
+							checked: letters,
+							describedBy: `${LETTERS}-note`,
+							onToggle: KeysMessage.Toggled
+						})
 					),
 					Button(h, {
 						variant: 'ghost',
 						size: 'icon-sm',
 						class: 'absolute top-4 right-4',
-						element: dialog.close(h.button)
+						element: dialog.initialFocus(dialog.close(h.button))
 					})
 						.attr('aria-label', 'Close')
 						.children(Icon(h, XIcon))
 				)
-		})
+		});
+	}
 });

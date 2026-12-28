@@ -15,3 +15,4 @@ export { NO_CELLS, type Cell, type TypedCell } from './cells/cells.ts';
 export { standing, withMissing, type Held } from './cells/held-rows.ts';
 export { spotAfter, spotAtEdge } from './cells/moves.ts';
 export * as CellQueue from './cells/queue.ts';
+export { weeksOf } from './resource/week.ts';

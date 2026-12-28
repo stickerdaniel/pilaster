@@ -80,9 +80,9 @@ const fresh = { staleTime: 0, refetchInterval: untilReachable } as const;
 export interface Timed {
 	readonly readAgainIn?: number | undefined;
 }
-const Timed = { readAgainIn: Schema.optional(Schema.Number) };
+export const Timed = { readAgainIn: Schema.optional(Schema.Number) };
 
-const timed = {
+export const timed = {
 	staleTime: 0,
 	refetchInterval: (
 		result:
@@ -107,16 +107,17 @@ const live = {
 	}
 } as const;
 
-const [SECOND, MINUTE, DAY] = [1000, 60_000, 24 * 3_600_000];
+export const MINUTE = 60_000;
+const [SECOND, DAY] = [1000, 24 * 60 * MINUTE];
 
-const timeOf = (rows: ReadonlyArray<{ readonly available: object }>, latest = DAY) =>
+export const timeOf = (rows: ReadonlyArray<{ readonly available: object }>, latest = DAY) =>
 	Effect.map(Clock.currentTimeMillis, (now): Timed => {
 		const next = Admin.nextChangeIn(rows.map(({ available }) => available));
 		if (next === undefined) return latest === DAY ? {} : { readAgainIn: latest };
 		return { readAgainIn: Math.min(Math.max(next - now, SECOND), latest) };
 	});
 
-const failureSchema = <R extends Admin.AnyResource, Read extends keyof Reads>(
+export const failureSchema = <R extends Admin.AnyResource, Read extends keyof Reads>(
 	{ reads }: R,
 	read: Read
 ) => {
@@ -145,7 +146,7 @@ const filteredFields = (resource: Admin.AnyResource) => ({
 	)
 });
 
-const rowFields = (resource: Admin.AnyResource) => {
+export const rowFields = (resource: Admin.AnyResource) => {
 	const actions = Admin.actionsOf(resource).filter(({ on }) => on);
 	return {
 		record: Schema.Struct(Struct.map(resource.schema.fields, Schema.optionalKey)),
@@ -186,14 +187,6 @@ const schemasOf = <R extends Admin.AnyResource>(resource: R) => {
 			next: Cursor,
 			...Timed
 		}) as unknown as Schema.Codec<Admin.RowsPage<R> & Timed, unknown>,
-		week: Schema.Struct({
-			entries: Schema.Array(Schema.Struct(row)),
-			more: Schema.Boolean,
-			...Timed
-		}) as unknown as Schema.Codec<
-			{ readonly entries: ReadonlyArray<Admin.Row<R>>; readonly more: boolean } & Timed,
-			unknown
-		>,
 		found: Schema.NullOr(
 			Schema.Struct({
 				...row,
@@ -261,9 +254,14 @@ type Reread = Query.Target & {
 	readonly invalidate: () => Effect.Effect<void, never, Query.Cache>;
 };
 
+const late = new WeakMap<Admin.AnyResource, Reread>();
+export const rereadWith = (resource: Admin.AnyResource, query: Reread) => {
+	late.set(resource, query);
+};
+
 const rowsOf = (resource: Admin.AnyResource): readonly Reread[] => {
-	const { ReadPage, ReadWeek, CountRecords, FindLastPage, TallyRecords } = queriesOf(resource);
-	return [ReadPage, ReadWeek, CountRecords, FindLastPage, TallyRecords];
+	const { ReadPage, CountRecords, FindLastPage, TallyRecords } = queriesOf(resource);
+	return [ReadPage, CountRecords, FindLastPage, TallyRecords, ...[late.get(resource) ?? []].flat()];
 };
 
 export const changedBy = (resource: Admin.AnyResource): readonly Reread[] => [
@@ -285,39 +283,16 @@ const buildQueries = <R extends Admin.AnyResource>(
 	Source: ReturnType<typeof Admin.sourceServiceOf<R>>
 ) => {
 	const name = resource.resourceName as R['resourceName'];
-	const {
-		filtered,
-		listing,
-		counted,
-		row,
-		page,
-		week,
-		found,
-		available,
-		record,
-		reply,
-		rejection
-	} = schemasOf(resource);
-	const listFailure = failureSchema(resource, 'list') as unknown as Schema.Codec<
-		Admin.ListFailure<R>,
-		unknown
-	>;
+	const { filtered, listing, counted, row, page, found, available, record, reply, rejection } =
+		schemasOf(resource);
 
 	const ReadPage = Query.Service<Asks<R, 'ReadPage'>>()(`${name}/ReadPage`, {
 		args: { listing, cursor: Cursor },
 		success: page,
-		error: listFailure,
-		...timed
-	});
-
-	const ReadWeek = Query.Service<Asks<R, 'ReadWeek'>>()(`${name}/ReadWeek`, {
-		args: {
-			from: Schema.Number,
-			to: Schema.Number,
-			beside: Schema.NullOr(Schema.Array(Schema.NullOr(Schema.String)))
-		},
-		success: week,
-		error: listFailure,
+		error: failureSchema(resource, 'list') as unknown as Schema.Codec<
+			Admin.ListFailure<R>,
+			unknown
+		>,
 		...timed
 	});
 
@@ -465,19 +440,6 @@ const buildQueries = <R extends Admin.AnyResource>(
 						)
 					)
 				),
-				ReadWeek.toLayer((asked) =>
-					Effect.flatMap(
-						Effect.promise(() => import('./week.ts')),
-						({ readWeek }) =>
-							readWeek(resource, asked, (listing, after) =>
-								whileSignedIn(source.list(listing, after))
-							)
-					).pipe(
-						Effect.flatMap((read) =>
-							Effect.map(timeOf(read.entries, MINUTE), (time) => ({ ...read, ...time }))
-						)
-					)
-				),
 				CountRecords.toLayer(({ filtered }) =>
 					Effect.flatMap(whileSignedIn(source.total(filtered)), (count) =>
 						Effect.map(timeOf([], latestFor(filtered)), (time) => ({ count, ...time }))
@@ -560,7 +522,6 @@ const buildQueries = <R extends Admin.AnyResource>(
 		Row: row,
 		Found: found,
 		ReadPage,
-		ReadWeek,
 		CountRecords,
 		FindLastPage,
 		TallyRecords,
@@ -592,7 +553,6 @@ type AnyQueries = Queries<Admin.AnyResource>;
 
 const DRAWS = {
 	ReadPage: 'list',
-	ReadWeek: 'list',
 	CountRecords: 'nothing',
 	FindLastPage: 'nothing',
 	TallyRecords: 'record',

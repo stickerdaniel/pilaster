@@ -35,6 +35,8 @@ interface Shown<Msg> {
 	readonly kept: Kept;
 	readonly listed: readonly ListOnPage[];
 	readonly covered: boolean;
+	readonly busy: boolean;
+	readonly letters: boolean;
 	readonly waiting: readonly Waiting[];
 	readonly endedFor: (resource: string, opener: string) => readonly EndedRun[];
 	readonly availableFor: (resource: string) => object | null;
@@ -65,8 +67,7 @@ export const contentOf =
 		readonly BoardPage: DashboardPage;
 	}) =>
 	<Msg>(h: Html.H<Msg>, shown: Shown<Msg>) => {
-		const { page, person, folded, kept, listed, covered, waiting, availableFor, endedFor, on } =
-			shown;
+		const { page, person, folded, kept, listed, waiting, availableFor, endedFor, on } = shown;
 		const spot = spotOf(page);
 		const pages = desks.get(spot?.resource ?? '')?.pages(spot?.lens);
 
@@ -133,6 +134,15 @@ export const contentOf =
 			return h.p.class('p-4 text-muted-foreground lg:p-6').children('This page does not exist.');
 		const props = about(spot.resource, PAGE_ITSELF);
 		const key = routes.printPath(page);
+		if (spot.screen === 'calendar') {
+			const title = pages.kit.calendarFor(person)?.title ?? pages.kit.title;
+			return pages.CalendarPage?.(h, {
+				key,
+				props: { ...props, route: page, kept, letters: shown.letters, busy: shown.busy },
+				onEmit: onEmit(spot.resource),
+				fallback: ({ _tag }) => pageFallback(h, title, _tag === 'Failure')
+			});
+		}
 		if (spot.id === undefined)
 			return pages.ListPage(h, {
 				key,
@@ -152,7 +162,7 @@ export const contentOf =
 				...props,
 				id: spot.id,
 				lists: lists.map(({ name, title }) => ({ id: listId(name), title })),
-				covered,
+				covered: shown.covered,
 				waiting: waiting.flatMap(({ resource, action, row }) =>
 					resource === spot.resource && row?.record.id === spot.id ? [action] : []
 				)

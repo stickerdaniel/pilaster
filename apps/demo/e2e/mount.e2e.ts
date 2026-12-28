@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { open, set, test } from './demo.ts';
+import { open, set, signOut, test } from './demo.ts';
 
 const heading = (page: Page) => page.getByRole('heading', { level: 1, name: 'Bookings' });
 
@@ -73,7 +73,7 @@ test('a sign-out in one tab closes the other, and the next sign-in opens it agai
 	await expect(title(page)).toHaveText(room?.name ?? '');
 	const second = await context.newPage();
 	await second.goto(`${full.url}/bookings`);
-	await second.getByRole('link', { name: 'Sign out' }).click();
+	await signOut(second);
 	await expect(signIn(second)).toBeVisible();
 	await expect(signIn(page)).toBeVisible();
 	await expect(page.locator('body')).not.toContainText(room?.name ?? '');
@@ -105,7 +105,7 @@ test('a tab that is still loading at the sign-out opens closed and asks for noth
 	second.on('request', (request) => calls.push(request.postData()));
 	await second.goto(`${full.url}/bookings`, { waitUntil: 'commit' });
 	await asked.promise;
-	await page.getByRole('link', { name: 'Sign out' }).click();
+	await signOut(page);
 	await expect(signIn(page)).toBeVisible();
 	font.resolve();
 	await expect(signIn(second)).toBeVisible();

@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
-import { manifest, open, set, test, three } from './demo.ts';
+import { manifest, open, returnToTab, set, test, three } from './demo.ts';
 
 const LONG_NAME = 'Theodora Wilhelmina Vandersteen-Okonkwo';
 
@@ -28,14 +28,6 @@ const boxes = (page: Page, selector: string) =>
 			return { x, y, width, height };
 		})
 	);
-
-const returnToTab = (page: Page) =>
-	page.evaluate(() => {
-		for (const state of ['hidden', 'visible']) {
-			Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
-			document.dispatchEvent(new Event('visibilitychange'));
-		}
-	});
 
 for (const viewport of [
 	{ width: 1440, height: 900 },

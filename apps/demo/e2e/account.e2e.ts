@@ -24,6 +24,8 @@ test.describe('at 1440 px', () => {
 		await expect(item(page, 'Museum shop')).toBeFocused();
 		await expect(item(page, 'Museum shop')).toHaveAttribute('target', '_blank');
 		await page.keyboard.press('ArrowDown');
+		await expect(item(page, 'Keys')).toBeFocused();
+		await page.keyboard.press('ArrowDown');
 		await expect(item(page, 'Sign out')).toBeFocused();
 		await page.keyboard.press('Escape');
 		await expect(menu(page)).toHaveCount(0);

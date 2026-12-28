@@ -183,7 +183,7 @@ const walk = (page: Page, moves: number) =>
 		for (let step = 0; step < moves; step += 1) {
 			const link = links.at((step + 1) % links.length);
 			link?.click();
-			while (document.querySelector('h1')?.textContent !== link?.textContent)
+			while (!document.title.startsWith(`${link?.textContent} - `))
 				await new Promise(requestAnimationFrame);
 		}
 	}, moves);
@@ -237,6 +237,8 @@ for (const reloaded of [false, true])
 		await expect(page.locator('tbody a').first()).toBeVisible();
 		expect(await left()).toContain(leaver?.name);
 
+		await page.locator('#sidebar').getByRole('button').click();
+		await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeVisible();
 		await Promise.all([
 			reloaded && page.waitForEvent('load'),
 			page.evaluate((reloaded) => {

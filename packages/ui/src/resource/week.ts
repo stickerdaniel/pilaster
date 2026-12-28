@@ -1,20 +1,36 @@
 import * as Effect from 'effect/Effect';
+import { memoize } from 'effect/Function';
+import * as Schema from 'effect/Schema';
+import { Query } from 'effect/ui';
 import type * as Admin from '#repo/core/internal';
+import { Caller } from '../session/sessions.ts';
+import {
+	failureSchema,
+	MINUTE,
+	queriesOf,
+	rereadWith,
+	rowFields,
+	timed,
+	Timed,
+	timeOf,
+	type Asks
+} from './resource-queries.ts';
 
 const PAGE = 100;
 const PAGES = 10;
 
-export interface Asked {
-	readonly from: number;
-	readonly to: number;
-	readonly beside: ReadonlyArray<string | null> | null;
-}
+const Asked = {
+	from: Schema.Number,
+	to: Schema.Number,
+	beside: Schema.NullOr(Schema.Array(Schema.NullOr(Schema.String)))
+};
+export type AskedWeek = Schema.Struct<typeof Asked>['Type'];
 
 type Values = Readonly<Record<string, unknown>>;
 
 const strayIn = (
 	{ start, end, where }: Admin.Calendar,
-	{ from, to }: Asked,
+	{ from, to }: AskedWeek,
 	rows: ReadonlyArray<{ readonly record: Values }>
 ) => {
 	if (rows.some(({ record }) => Number(record[start]) >= to)) return start;
@@ -24,9 +40,9 @@ const strayIn = (
 	);
 };
 
-export const readWeek = Effect.fnUntraced(function* <R extends Admin.AnyResource, E, S>(
+const readWeek = Effect.fnUntraced(function* <R extends Admin.AnyResource, E, S>(
 	resource: R,
-	asked: Asked,
+	asked: AskedWeek,
 	list: (listing: Admin.Listing<R>, after: string | null) => Effect.Effect<Admin.RowsPage<R>, E, S>
 ) {
 	const { resourceName, calendar } = resource;
@@ -58,3 +74,47 @@ export const readWeek = Effect.fnUntraced(function* <R extends Admin.AnyResource
 	}
 	return { entries: [...rows.values()], more: after !== null };
 });
+
+const buildWeeks = <R extends Admin.AnyResource>(resource: R) => {
+	const ReadWeek = Query.Service<Asks<R, 'ReadWeek'>>()(
+		`${resource.resourceName as R['resourceName']}/ReadWeek`,
+		{
+			args: Asked,
+			success: Schema.Struct({
+				entries: Schema.Array(Schema.Struct(rowFields(resource))),
+				more: Schema.Boolean,
+				...Timed
+			}) as unknown as Schema.Codec<
+				{ readonly entries: ReadonlyArray<Admin.Row<R>>; readonly more: boolean } & Timed,
+				unknown
+			>,
+			error: failureSchema(resource, 'list') as unknown as Schema.Codec<
+				Admin.ListFailure<R>,
+				unknown
+			>,
+			...timed
+		}
+	);
+	rereadWith(resource, ReadWeek);
+	const { Source } = queriesOf(resource);
+	const layer = ReadWeek.toLayer(
+		Effect.gen(function* () {
+			const source = yield* Source;
+			const { whileSignedIn } = yield* Caller;
+			return (asked) =>
+				readWeek(resource, asked, (listing, after) =>
+					whileSignedIn(source.list(listing, after))
+				).pipe(
+					Effect.flatMap((read) =>
+						Effect.map(timeOf(read.entries, MINUTE), (time) => ({ ...read, ...time }))
+					)
+				);
+		})
+	);
+	return { ReadWeek, layer };
+};
+
+const built = memoize((resource: Admin.AnyResource) => buildWeeks(resource));
+
+export const weeksOf = <R extends Admin.AnyResource>(resource: R) =>
+	built(resource) as unknown as ReturnType<typeof buildWeeks<R>>;

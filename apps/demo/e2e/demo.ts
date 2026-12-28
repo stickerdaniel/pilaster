@@ -112,6 +112,19 @@ export const open = async (
 	return { answer: () => gate.resolve(), settled };
 };
 
+export const signOut = async (page: Page) => {
+	await page.locator('#sidebar').getByRole('button').click();
+	await page.getByRole('menuitem', { name: 'Sign out' }).click();
+};
+
+export const returnToTab = (page: Page) =>
+	page.evaluate(() => {
+		for (const state of ['hidden', 'visible']) {
+			Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+			document.dispatchEvent(new Event('visibilitychange'));
+		}
+	});
+
 export const firstFocus = (page: Page) =>
 	expect(page.locator('[role=dialog] :focus')).toHaveCount(1);
 

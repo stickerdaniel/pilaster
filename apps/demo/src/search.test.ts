@@ -475,7 +475,7 @@ describe('pages and actions', () => {
 		run(
 			Effect.gen(function* () {
 				const { session } = yield* openDemo('office', '/rooms');
-				yield* session.type(field, 'calendar');
+				yield* session.type(field, 'calendar link');
 				yield* session.click(option);
 				yield* session.answered;
 				yield* session.expect(HtmlLocator.role('dialog', { name: 'Calendar link' })).toExist();

@@ -155,7 +155,7 @@ export const RoutePage = Html.component({
 
 ## Links under the name, and a line at the foot
 
-`account` of `pagesOf` says what stands beside the initials of the signed-in person. With `links`, the name opens a menu with these links and "Sign out". `footer` is a line of text under the name, such as the version.
+`account` of `pagesOf` says what stands beside the initials of the signed-in person. The name opens a menu with "Keys", the list of all keys, and "Sign out". `links` puts your own links above them. `footer` is a line of text under the name, such as the version.
 
 ```ts account.ts
 export const account = ({ name }: { readonly name: string }) => ({

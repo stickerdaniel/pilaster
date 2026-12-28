@@ -25,7 +25,7 @@ const aTime = { admin: { kind: 'dateTime' } } as const;
 
 const Bay = Schema.Struct({ id: Schema.String, name: Schema.String, width: Schema.Int });
 
-type Hiding = Admin.Rule<{ readonly role: string }, never>;
+type Hiding = Admin.Rule<{ readonly role: string }, { readonly id: string }>;
 export const closed: { bay: Record<string, Hiding>; shift: Record<string, Hiding> } = {
 	bay: {},
 	shift: {}
@@ -58,7 +58,8 @@ const Shift = Schema.Struct({
 	bayId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => BayRecord.schema))),
 	start: Schema.Int.annotate(aTime),
 	end: Schema.Int.annotate(aTime),
-	state: Admin.Choice({ planned: 'Planned', agreed: 'Agreed', dropped: 'Dropped' })
+	state: Admin.Choice({ planned: 'Planned', agreed: 'Agreed', dropped: 'Dropped' }),
+	cover: Admin.Choice({ open: 'Open', found: 'Found' })
 });
 
 class ShiftRecord extends Records.Aggregate('Shift', {
@@ -74,8 +75,14 @@ class ShiftRecord extends Records.Aggregate('Shift', {
 		get start() {
 			return closed.shift.start;
 		},
+		get end() {
+			return closed.shift.end;
+		},
 		get state() {
 			return closed.shift.state;
+		},
+		get cover() {
+			return closed.shift.cover;
 		}
 	}
 }) {}
@@ -92,7 +99,7 @@ export class Shifts extends Records.Resource('Shifts', {
 		end: 'end',
 		beside: 'bayId',
 		name: ['task'],
-		outlined: { state: ['planned'] },
+		outlined: { cover: ['open'] },
 		where: { state: ['planned', 'agreed'] }
 	}
 }) {}
