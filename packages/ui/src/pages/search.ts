@@ -339,7 +339,9 @@ export const searchOf = (
 										.children(Icon(h, XIcon))
 							];
 							const list = h.div
-								.class('min-h-0 flex-1 scroll-py-2 overflow-y-auto overscroll-contain px-2 pb-2')
+								.class(
+									'min-h-0 flex-1 scroll-py-2 overflow-y-auto overscroll-contain px-2 pb-2 [scrollbar-gutter:stable]'
+								)
 								.children(
 									hint &&
 										h.div
