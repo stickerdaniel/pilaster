@@ -134,7 +134,7 @@ test('the card stays inside the window, and a scroll closes it', async ({ page, 
 			).length;
 		});
 		expect(outside).toBe(0);
-		await page.mouse.wheel(0, 120);
+		await page.locator('[data-slot=table-container]').evaluate((list) => list.scrollBy(0, 4));
 		await expect(card(page)).toHaveCount(0);
 	}
 });
