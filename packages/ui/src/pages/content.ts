@@ -1,6 +1,6 @@
 import type { Html } from 'effect/ui/html';
 import type { AnyResource } from '#repo/core/internal';
-import type { dashboardPageOf } from './dashboard-page.ts';
+import { dashboardFallback, type DashboardPage } from './dashboard.ts';
 import type { Desk } from './desk.ts';
 import type { AnyRow, PageEvents } from './kit.ts';
 import type { Navigation } from './navigation.ts';
@@ -46,12 +46,12 @@ export const contentOf =
 		desks,
 		routes,
 		navigation,
-		boardPage
+		BoardPage
 	}: {
 		readonly desks: ReadonlyMap<string, Desk>;
 		readonly routes: AnyRoutes;
 		readonly navigation: Navigation;
-		readonly boardPage: () => ReturnType<typeof dashboardPageOf>;
+		readonly BoardPage: DashboardPage;
 	}) =>
 	<Msg>(h: Html.H<Msg>, shown: Shown<Msg>) => {
 		const { page, person, folded, listed, covered, availableFor, endedFor, on } = shown;
@@ -104,11 +104,14 @@ export const contentOf =
 				];
 			});
 
-		if (navigation.boardAt(page))
-			return boardPage()(h, {
+		if (navigation.boardAt(page)) {
+			const title = navigation.dashboardTitle(person);
+			return BoardPage(h, {
 				key: 'dashboard',
-				props: { route: page, person, title: navigation.dashboardTitle(person) }
+				props: { route: page, person, title },
+				fallback: ({ _tag }) => dashboardFallback(h, title, _tag === 'Failure')
 			});
+		}
 		const own = navigation.ownPageAt(page, person);
 		if (own) return own.Page(h, { key: own.href, props: { person } });
 		if (!pages || !spot)
