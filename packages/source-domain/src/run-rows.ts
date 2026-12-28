@@ -1,9 +1,10 @@
 import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
-import type { RunEnd } from '#repo/core/internal';
+import type { Pulse, RunEnd } from '#repo/core/internal';
 
 export const LEASE = 30;
 export const ALIVE = 15;
+export const MOST_OWN = 100;
 
 export type Outcome = 'done' | 'refused' | 'notNow' | 'gone' | 'failed';
 
@@ -44,10 +45,31 @@ interface Standing {
 	readonly beside: number;
 }
 
+interface Started {
+	readonly person: string;
+	readonly resource: string;
+	readonly action: string;
+}
+
+export interface OwnRow extends Omit<Started, 'person'>, Omit<Standing, 'done'> {
+	readonly id: string;
+	readonly end: RunEnd | null;
+}
+
+export const standsOf = (
+	end: RunEnd | null,
+	{ total, settled, before, beside }: Omit<Standing, 'done'>
+): Pulse['runs'][number]['stands'] => {
+	if (end) return { _tag: 'Ended', ...end };
+	return total === null
+		? { _tag: 'Waiting', before }
+		: { _tag: 'Working', done: settled, total, beside };
+};
+
 type Waits = readonly number[];
 
 export interface RunRows {
-	readonly enter: (run: string) => Effect.Effect<void>;
+	readonly enter: (run: string, started: Started) => Effect.Effect<void>;
 	readonly turn: (run: string) => Effect.Effect<Turn>;
 	readonly hold: (run: string, waits: Waits) => Effect.Effect<{ readonly stale: boolean }>;
 	readonly leave: (run: string) => Effect.Effect<void>;
@@ -70,6 +92,7 @@ export interface RunRows {
 	readonly end: (run: string, end: RunEnd) => Effect.Effect<void>;
 	readonly ended: (run: string) => Effect.Effect<RunEnd | null>;
 	readonly stands: (run: string) => Effect.Effect<Standing>;
+	readonly own: (person: string) => Effect.Effect<readonly OwnRow[]>;
 	readonly leftOut: (run: string) => Effect.Effect<readonly LeftOutLine[]>;
 	readonly erase: (resource: string, id: string) => Effect.Effect<void>;
 	readonly erasing: (resource: string) => Effect.Effect<number>;
@@ -87,7 +110,7 @@ interface Line {
 	due: number;
 }
 
-export interface Held {
+export interface Held extends Started {
 	turn: number;
 	readonly began: number;
 	asked: number;
@@ -132,14 +155,26 @@ export const memoryRuns = (runs = new Map<string, Held>()): RunRows => {
 		);
 	const isBefore = (one: Held, other: Held, now: number) =>
 		one.busy > now || (one.turn < other.turn && !one.stale && one.due <= now);
+	const standingOf = (run: string, held: Held | undefined, now: number): Standing => {
+		const beside = others(run, now);
+		const lines = held?.lines ?? [];
+		return {
+			total: held?.lines ? lines.length : null,
+			settled: lines.filter(({ settled }) => settled !== null).length,
+			done: lines.filter(({ settled }) => settled?.outcome === 'done').length,
+			before: beside.filter((other) => !held || isBefore(other, held, now)).length,
+			beside: beside.length
+		};
+	};
 	const readersOf = (resource: string) =>
 		[...runs.values()].filter(({ reads }) => reads.has(resource));
 
 	return {
-		enter: (run) =>
+		enter: (run, started) =>
 			Effect.map(Clock.currentTimeMillis, (now) => {
 				if (runs.has(run)) return;
 				runs.set(run, {
+					...started,
 					turn: (turns += 1),
 					began: now,
 					asked: now,
@@ -248,18 +283,23 @@ export const memoryRuns = (runs = new Map<string, Held>()): RunRows => {
 			}),
 		ended: (run) => at(run, null, ({ end }) => end),
 		stands: (run) =>
-			Effect.map(Clock.currentTimeMillis, (now) => {
-				const held = runs.get(run);
-				const beside = others(run, now);
-				const lines = held?.lines ?? [];
-				return {
-					total: held?.lines ? lines.length : null,
-					settled: lines.filter(({ settled }) => settled !== null).length,
-					done: lines.filter(({ settled }) => settled?.outcome === 'done').length,
-					before: beside.filter((other) => !held || isBefore(other, held, now)).length,
-					beside: beside.length
-				};
-			}),
+			Effect.map(Clock.currentTimeMillis, (now) => standingOf(run, runs.get(run), now)),
+		own: (person) =>
+			Effect.map(Clock.currentTimeMillis, (now) =>
+				[...runs]
+					.filter(([, held]) => held.person === person)
+					.sort(
+						([, a], [, b]) =>
+							Number(a.end !== null) - Number(b.end !== null) ||
+							b.began - a.began ||
+							b.turn - a.turn
+					)
+					.slice(0, MOST_OWN)
+					.map(([id, held]) => {
+						const { resource, action, end } = held;
+						return { id, resource, action, end, ...standingOf(id, held, now) };
+					})
+			),
 		leftOut: (run) =>
 			at(run, [], ({ lines }) =>
 				(lines ?? []).flatMap(({ id, settled }) =>

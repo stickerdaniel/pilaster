@@ -92,7 +92,8 @@ export class Demo extends Domain.Model('Demo', {
 	],
 	policies: resources.policies,
 	sagas: resources.sagas,
-	rewrites: resources.rewrites
+	rewrites: resources.rewrites,
+	compactions: resources.compactions
 }) {}
 
 export class DemoApi extends Domain.Api('DemoApi', { model: Demo }) {}

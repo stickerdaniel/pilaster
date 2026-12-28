@@ -49,5 +49,5 @@ export {
 	type RunFailure,
 	type Source
 } from './source.ts';
-export { RunAnswer, RunEnd, RunLeftOut } from './panel-source.ts';
+export { Pulse, RunAnswer, RunEnd, RunLeftOut, type DeskChange } from './panel-source.ts';
 export { wordsOf, type Noun } from './words.ts';

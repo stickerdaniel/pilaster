@@ -1,7 +1,10 @@
 import * as Effect from 'effect/Effect';
 import type { SqlClient } from 'effect/sql/SqlClient';
+import type { Fragment } from 'effect/sql/Statement';
 import { PRODUCT_NAME, type RunEnd } from '#repo/core/internal';
-import { ALIVE, LEASE, type LeftOutLine, type RunRows } from './run-rows.ts';
+import { ALIVE, LEASE, MOST_OWN, type LeftOutLine, type OwnRow, type RunRows } from './run-rows.ts';
+
+const endIn = (ended: string | null) => (ended === null ? null : (JSON.parse(ended) as RunEnd));
 
 const LOCK = `${PRODUCT_NAME}_runs`;
 
@@ -23,6 +26,12 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 		ReturnType<typeof sql.literal>
 	];
 	const isAsking = sql`(busy > ${now} OR asked > ${now} - ${seconds(ALIVE)})`;
+	const othersThan = (run: Fragment) =>
+		sql`SELECT count(*)::int AS beside,
+			(count(*) FILTER (WHERE mine.id IS NULL OR other.busy > ${now}
+				OR (other.turn < mine.turn AND NOT other.stale AND other.due <= ${now})))::int AS before
+			FROM ${runs} AS other WHERE mine.ended IS NULL AND other.ended IS NULL AND other.id <> ${run}
+			AND (other.busy > ${now} OR other.asked > ${now} - ${seconds(ALIVE)})`;
 	const isOpen = (run: string, ids: readonly string[]) =>
 		sql`run = ${run} AND id = ANY (${[...ids]}::text[]) AND outcome IS NULL`;
 
@@ -32,6 +41,9 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 			yield* sql`CREATE SEQUENCE IF NOT EXISTS ${turns}`;
 			yield* sql`CREATE TABLE IF NOT EXISTS ${runs} (
 				id text PRIMARY KEY,
+				person text NOT NULL,
+				resource text NOT NULL,
+				action text NOT NULL,
 				turn bigint NOT NULL,
 				began timestamptz NOT NULL DEFAULT ${now},
 				asked timestamptz NOT NULL DEFAULT ${now},
@@ -56,6 +68,7 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 				due timestamptz NOT NULL DEFAULT ${now},
 				PRIMARY KEY (run, at)
 			)`;
+			yield* sql`CREATE INDEX IF NOT EXISTS ${sql(`${PRODUCT_NAME}_runs_person`)} ON ${runs} (person)`;
 			yield* sql`CREATE INDEX IF NOT EXISTS ${sql(`${PRODUCT_NAME}_run_lines_open`)}
 				ON ${lines} (run, cut, at) WHERE outcome IS NULL`;
 			yield* sql`CREATE INDEX IF NOT EXISTS ${sql(`${PRODUCT_NAME}_run_lines_id`)} ON ${lines} (run, id)`;
@@ -71,8 +84,9 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 		Effect.orDie(Effect.asVoid(statement));
 
 	const rows: RunRows = {
-		enter: (run) =>
-			done(sql`INSERT INTO ${runs} (id, turn) VALUES (${run}, ${nextTurn}) ON CONFLICT DO NOTHING`),
+		enter: (run, { person, resource, action }) =>
+			done(sql`INSERT INTO ${runs} (id, person, resource, action, turn)
+				VALUES (${run}, ${person}, ${resource}, ${action}, ${nextTurn}) ON CONFLICT DO NOTHING`),
 		turn: (run) =>
 			sql
 				.withTransaction(
@@ -199,7 +213,7 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 			first(
 				sql<{ ended: string | null }>`SELECT ended::text AS ended FROM ${runs} WHERE id = ${run}`,
 				null,
-				({ ended }) => (ended === null ? null : (JSON.parse(ended) as RunEnd))
+				({ ended }) => endIn(ended)
 			),
 		stands: (run) =>
 			first(
@@ -215,13 +229,22 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 					CROSS JOIN LATERAL (SELECT count(outcome)::int AS settled,
 						(count(*) FILTER (WHERE outcome = 'done'))::int AS done
 						FROM ${lines} WHERE run = ${run}) AS counted
-					CROSS JOIN LATERAL (SELECT count(*)::int AS beside,
-						(count(*) FILTER (WHERE mine.id IS NULL OR other.busy > ${now}
-							OR (other.turn < mine.turn AND NOT other.stale AND other.due <= ${now})))::int AS before
-						FROM ${runs} AS other WHERE other.ended IS NULL AND other.id <> ${run}
-						AND (other.busy > ${now} OR other.asked > ${now} - ${seconds(ALIVE)})) AS others`,
+					CROSS JOIN LATERAL (${othersThan(sql`${run}`)}) AS others`,
 				{ total: null, settled: 0, done: 0, before: 0, beside: 0 },
 				(standing) => standing
+			),
+		own: (person) =>
+			sql<Omit<OwnRow, 'end'> & { ended: string | null }>`
+				SELECT mine.id, mine.resource, mine.action, mine.ended::text AS ended, mine.total,
+					counted.settled, others.before, others.beside
+				FROM (SELECT * FROM ${runs} WHERE person = ${person}
+					ORDER BY ended IS NOT NULL, began DESC, turn DESC LIMIT ${MOST_OWN}) AS mine
+				CROSS JOIN LATERAL (SELECT count(outcome)::int AS settled FROM ${lines}
+					WHERE mine.ended IS NULL AND run = mine.id) AS counted
+				CROSS JOIN LATERAL (${othersThan(sql`mine.id`)}) AS others
+				ORDER BY mine.ended IS NOT NULL, mine.began DESC, mine.turn DESC`.pipe(
+				Effect.map((found) => found.map(({ ended, ...row }) => ({ ...row, end: endIn(ended) }))),
+				Effect.orDie
 			),
 		leftOut: (run) =>
 			sql<{ id: string | null; outcome: 'refused' | null; reason: string | null }>`

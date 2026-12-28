@@ -233,23 +233,32 @@ class Quiet extends Records.Resource('Quiet', {
 	title: 'name'
 }) {}
 const quiet = Records.all(Quiet);
-type Part = 'aggregates' | 'policies' | 'sagas' | 'rewrites' | 'queries';
-const isOfRuns = (member: object) =>
-	['aggregateName', 'policyName', 'sagaName', 'rewriteName', 'queryName'].some((key) =>
-		/^Pilaster(Forget)?Run/.test(String((member as Readonly<Record<string, unknown>>)[key]))
-	);
-const modelWithout = (parts: Readonly<Record<Part, readonly object[]>>, lost: readonly Part[]) =>
+const NAMES = [
+	'aggregateName',
+	'policyName',
+	'sagaName',
+	'rewriteName',
+	'queryName',
+	'compactionName'
+] as const;
+const nameOf = (member: object) =>
+	NAMES.map((key) => (member as Readonly<Record<string, unknown>>)[key]).find(Boolean);
+const modelWithout = (parts: object, lost: readonly string[]) =>
 	Domain.Model('Smaller', {
 		...(parts as typeof quiet),
 		...Object.fromEntries(
-			lost.map((part) => [part, parts[part].filter((member) => !isOfRuns(member))])
+			Object.entries(parts).flatMap(([part, members]) =>
+				Array.isArray(members)
+					? [[part, members.filter((member) => !lost.includes(String(nameOf(member))))]]
+					: []
+			)
 		)
 	});
-export const connectWithout = (runs: 'some' | 'none', ...lost: readonly Part[]): void => {
+export const connectWithout = (runs: 'some' | 'none', ...lost: readonly string[]): void => {
 	const model = modelWithout(runs === 'some' ? resources : quiet, lost);
 	connect(class extends Domain.Api('SmallerApi', { model }) {});
 };
-export const serveWithout = (...lost: readonly Part[]) =>
+export const serveWithout = (...lost: readonly string[]) =>
 	Layer.build(
 		(
 			modelWithout(quiet, lost).layer(quiet.layer as never) as Layer.Layer<
@@ -282,15 +291,19 @@ const TOOLS = [
 	'PutOnSaleOnMany',
 	'ArchiveProductOnMany',
 	'PilasterCancelRun',
-	'PilasterRunAnswer'
+	'PilasterRunAnswer',
+	'PilasterArrange',
+	'PilasterPulse'
 ] as const;
 
 export const openMarket = Effect.fn(function* ({
 	store = RecordStore.layerMemory,
+	host,
 	pace = {},
 	stopsItsWork = false
 }: {
 	readonly store?: Layer.Layer<RecordStore, unknown>;
+	readonly host?: ReturnType<typeof InMemory.make>['layer'];
 	readonly pace?: Partial<typeof RunPace.Service>;
 	readonly stopsItsWork?: boolean;
 } = {}) {
@@ -334,7 +347,7 @@ export const openMarket = Effect.fn(function* ({
 	const context = yield* Layer.build(
 		Market.layer(resources.layer).pipe(
 			Layer.provide(stopsItsWork ? WorkflowEngine.layerMemory : Layer.empty),
-			Layer.provide(InMemory.make({ now: time.now }).layer),
+			Layer.provide(host ?? InMemory.make({ now: time.now }).layer),
 			Layer.provideMerge(store),
 			Layer.provideMerge(guards)
 		)
@@ -358,7 +371,7 @@ export const openMarket = Effect.fn(function* ({
 			expose: TOOLS,
 			headers: Effect.succeed({ person: id })
 		});
-		const call = name === 'PilasterRunAnswer' ? 'ask' : 'send';
+		const call = ['PilasterRunAnswer', 'PilasterPulse'].includes(name) ? 'ask' : 'send';
 		return Effect.gen(function* () {
 			const { handle } = yield* toolkit;
 			const answers = yield* handle(`MarketApi_${name}_${call}`, { input } as never);
@@ -441,8 +454,13 @@ export const openMarket = Effect.fn(function* ({
 			})
 		);
 	};
+	const deskOf = (id: string) =>
+		here(Effect.flatMap(resources.aggregates[3], (desks) => desks.get(id)));
+	const forget = (id: string) => here(Records.Desk.forget(id));
 	return {
 		time,
+		deskOf,
+		forget,
 		people,
 		directory,
 		rows,

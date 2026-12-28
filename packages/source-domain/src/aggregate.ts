@@ -33,7 +33,6 @@ import {
 	initialsOf,
 	inputsOf,
 	isSnapshotOf,
-	partOf,
 	type PartOf,
 	recordOf,
 	snapshotOf,
@@ -47,6 +46,7 @@ import { guardOf } from './guard.ts';
 import { chosenFrom, mayOpenWith } from './origin.ts';
 import { checkChosen, type Chosen, type Holds } from './references.ts';
 import {
+	changedMeanwhileOf,
 	FieldClosed,
 	RecordArchived,
 	RecordExists,
@@ -55,8 +55,8 @@ import {
 	RecordOutOfSight,
 	RecordUnfit,
 	ReferenceRefused,
-	Told,
-	Touch
+	Touch,
+	type ChangedMeanwhile
 } from './refusals.ts';
 import { isInSight, outOfSightBy, seenPartOf, type AnyRecord } from './sight.ts';
 import { onlyThese, StrictCommand } from './strict.ts';
@@ -329,10 +329,7 @@ const buildAggregate = <
 	const withDefault = editable.filter((field) => hasDefault(schema.fields[field] ?? Schema.Never));
 	const readId = Schema.decodeUnknownResult(Schema.toType(schema.fields['id'] ?? Schema.String));
 
-	const ChangedMeanwhile = Domain.Rejection('ChangedMeanwhile', {
-		record: partOf(record),
-		changes: Schema.Array(Told)
-	});
+	const ChangedMeanwhile: ChangedMeanwhile<S> = changedMeanwhileOf(record);
 	const Created = Domain.Event(`${name}Created` as `${N}Created`, snapshot);
 	const Updated = Domain.Event(`${name}Updated` as `${N}Updated`, snapshot);
 	const Archived = Domain.Event(`${name}Archived` as `${N}Archived`, snapshot);

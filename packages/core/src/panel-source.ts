@@ -27,19 +27,56 @@ export const RunLeftOut = Schema.Struct({
 });
 export type RunLeftOut = typeof RunLeftOut.Type;
 
+const RunStands = Schema.TaggedUnion({
+	Waiting: { before: Schema.Int },
+	Working: { done: Schema.Int, total: Schema.Int, beside: Schema.Int },
+	Ended: RunEnd.fields
+});
+
 export const RunAnswer = Schema.Struct({
 	resource: Schema.String,
 	action: Schema.String,
-	stands: Schema.TaggedUnion({
-		Waiting: { before: Schema.Int },
-		Working: { done: Schema.Int, total: Schema.Int, beside: Schema.Int },
-		Ended: RunEnd.fields
-	}),
+	stands: RunStands,
 	done: Schema.Int,
 	leftOut: Schema.Array(RunLeftOut),
 	again: Schema.Array(Schema.String)
 });
 export type RunAnswer = typeof RunAnswer.Type;
+
+export const SavedView = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	resource: Schema.String,
+	search: Schema.String,
+	filters: Schema.Record(Schema.String, Schema.Array(Schema.Json)),
+	sort: Schema.NullOr(Schema.Struct({ by: Schema.String, descending: Schema.Boolean }))
+});
+export type SavedView = typeof SavedView.Type;
+
+export type DeskChange =
+	| { readonly _tag: 'Pin'; readonly entry: string; readonly before: string | null }
+	| { readonly _tag: 'Unpin'; readonly entry: string }
+	| { readonly _tag: 'KeepView'; readonly view: SavedView }
+	| { readonly _tag: 'DropView'; readonly id: string };
+
+export const Desk = Schema.Struct({
+	pins: Schema.NullOr(Schema.Array(Schema.String)),
+	views: Schema.Array(SavedView)
+});
+export type Desk = typeof Desk.Type;
+
+export const Pulse = Schema.Struct({
+	runs: Schema.Array(
+		Schema.Struct({
+			id: Schema.String,
+			resource: Schema.String,
+			action: Schema.String,
+			stands: RunStands
+		})
+	),
+	desk: Schema.NullOr(Schema.Struct({ revision: Schema.String, ...Desk.fields }))
+});
+export type Pulse = typeof Pulse.Type;
 
 type Chosen =
 	{ readonly ids: readonly string[] } | { readonly search: string; readonly filters: object };
@@ -55,6 +92,13 @@ export interface RunSource {
 	readonly cancel: (id: string) => Effect.Effect<void, Failure>;
 }
 
-export class PanelSource extends Context.Service<PanelSource, { readonly runs?: RunSource }>()(
-	'Panel/Source'
-) {}
+export interface PanelSources {
+	readonly runs?: RunSource;
+	readonly arrange?: (
+		person: string,
+		changes: readonly DeskChange[]
+	) => Effect.Effect<void, Failure>;
+	readonly pulse?: (held: { readonly desk: string | null }) => Effect.Effect<Pulse, Failure>;
+}
+
+export class PanelSource extends Context.Service<PanelSource, PanelSources>()('Panel/Source') {}

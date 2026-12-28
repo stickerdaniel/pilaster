@@ -86,7 +86,9 @@
         "effect": "4.2.1",
       },
       "devDependencies": {
+        "@alchemy.run/effect-cluster": "2.0.0-beta.88",
         "@effect/sql-pg": "4.2.1",
+        "alchemy": "2.0.0-beta.88",
       },
     },
     "packages/ui": {

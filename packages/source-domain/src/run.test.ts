@@ -40,6 +40,7 @@ const chosenBy = (id: string, chosen: object = everything) => ({
 });
 const escaped = (text: string) => text.replace(/[.[\]]/g, '\\$&');
 const quick = { waits: [0, 0, 0] };
+const started = { person: 'ada', resource: 'Products', action: 'PutOnSale' };
 const eventually = <A, E>(ask: Effect.Effect<A, E>, isThere: (found: A) => boolean) =>
 	ask.pipe(
 		Effect.repeat({ until: isThere, schedule: Schedule.spaced('10 millis') }),
@@ -123,7 +124,7 @@ describe.each([
 		run(
 			Effect.gen(function* () {
 				const { rows } = yield* openMarket({ store: yield* database });
-				yield* rows.enter('spring');
+				yield* rows.enter('spring', started);
 				const lines = [at(1), at(2)].map((id) => ({ id, input: '{}', settled: null }));
 				yield* rows.plan('spring', lines);
 				yield* rows.sending('spring', at(1), quick.waits);
@@ -183,7 +184,7 @@ describe.each([
 				]);
 
 				const line = { id: at(1), input: '{}', settled: null };
-				yield* rows.enter('reads');
+				yield* rows.enter('reads', started);
 				yield* rows.turn('reads');
 				yield* rows.reads('reads', 'Products');
 				yield* rows.erase('Products', at(1));
@@ -378,7 +379,7 @@ describe.each([
 		run(
 			Effect.gen(function* () {
 				const { rows, kept } = yield* open;
-				yield* rows.enter('spring');
+				yield* rows.enter('spring', started);
 				yield* rows.plan('spring', lines);
 				expect(yield* kept).toContain(`${at(1)} value`);
 				yield* rows.settle('spring', [{ id: at(1), outcome: 'done', reason: null }]);
@@ -396,7 +397,7 @@ describe.each([
 				const marksOf = (name: string) =>
 					Effect.map(rows.open(name, 9), (found) => found.map(({ mark }) => mark).sort());
 				for (const name of ['spring', 'summer']) {
-					yield* rows.enter(name);
+					yield* rows.enter(name, started);
 					yield* rows.plan(name, lines);
 				}
 				const marks = yield* marksOf('spring');
@@ -410,8 +411,8 @@ describe.each([
 		run(
 			Effect.gen(function* () {
 				const { rows, goBack } = yield* open;
-				yield* rows.enter('first');
-				yield* rows.enter('second');
+				yield* rows.enter('first', started);
+				yield* rows.enter('second', started);
 				expect(yield* rows.turn('first')).toEqual({ ahead: 0, wait: 0 });
 				yield* goBack('first', 25);
 				expect(yield* rows.turn('second')).toEqual({ ahead: 1, wait: 0 });
@@ -424,8 +425,8 @@ describe.each([
 		run(
 			Effect.gen(function* () {
 				const { rows, goBack } = yield* open;
-				yield* rows.enter('first');
-				yield* rows.enter('second');
+				yield* rows.enter('first', started);
+				yield* rows.enter('second', started);
 				yield* goBack('first', 10);
 				expect(yield* rows.turn('second')).toEqual({ ahead: 1, wait: 0 });
 				yield* goBack('first', 6);
@@ -921,7 +922,7 @@ test('two servers on one database give a turn to one run at a time', () =>
 			);
 			const servers = [yield* openServer, yield* openServer] as const;
 			const names = ['a', 'b', 'c', 'd', 'e', 'f'];
-			yield* Effect.forEach(names, servers[0].enter);
+			yield* Effect.forEach(names, (name) => servers[0].enter(name, started));
 			let atWork = 0;
 			const turns: string[] = [];
 			const work = Effect.fn(function* (name: string, index: number) {
@@ -959,8 +960,8 @@ test('a run gets no turn while another server decides on the turn of another run
 					AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`,
 				([found]) => found?.count ?? 0
 			);
-			yield* Effect.forEach([one, other], (rows) => rows.enter('first'));
-			yield* one.enter('second');
+			yield* Effect.forEach([one, other], (rows) => rows.enter('first', started));
+			yield* one.enter('second', started);
 			yield* one.rest('first', 60);
 			yield* sql`CREATE FUNCTION wait_for_the_test() RETURNS trigger LANGUAGE plpgsql AS
 				'BEGIN PERFORM pg_advisory_xact_lock(42); RETURN NEW; END'`;
@@ -1063,16 +1064,21 @@ const PARTS = [
 	['policies', 'PilasterRunBegins'],
 	['sagas', 'PilasterRunWork'],
 	['rewrites', 'PilasterForgetRun'],
-	['queries', 'PilasterRunAnswer']
+	['queries', 'PilasterRunAnswer'],
+	['aggregates', 'PilasterDesk'],
+	['compactions', 'PilasterKeepDesk'],
+	['policies', 'PilasterTidyDesk'],
+	['rewrites', 'PilasterForgetDesk'],
+	['queries', 'PilasterPulse']
 ] as const;
 const lacking = (part: string, name: string) =>
 	`lacks ${name}. Add what Records.all returned to the model: ${part}: [...resources.${part}]`;
 
-describe.each(PARTS)('a model without the %s of the runs', (part, name) => {
+describe.each(PARTS)('a model that lacks of the %s its %s', (part, name) => {
 	const missing = lacking(part, name);
 
 	test('is refused with an action on many', () => {
-		expect(() => connectWithout('some', part)).toThrow(
+		expect(() => connectWithout('some', name)).toThrow(
 			new RegExp(
 				`^\\S+OnMany starts a run on many records, and the model of SmallerApi ${escaped(missing)}$`
 			)
@@ -1080,25 +1086,26 @@ describe.each(PARTS)('a model without the %s of the runs', (part, name) => {
 	});
 
 	test('is refused without an action on many', () => {
-		expect(() => connectWithout('none', part)).toThrow(`The model of SmallerApi ${missing}`);
+		expect(() => connectWithout('none', name)).toThrow(`The model of SmallerApi ${missing}`);
 	});
 });
 
-test('a model connects with all parts of the runs, and with none of them', () => {
+test('a model connects with all parts of Records.all, and with none of them', () => {
 	expect(() => connectWithout('none')).not.toThrow();
-	expect(() => connectWithout('none', ...PARTS.map(([part]) => part))).not.toThrow();
+	expect(() => connectWithout('none', ...PARTS.map(([, name]) => name))).not.toThrow();
 });
 
 test.each([
-	['aggregates', 'PilasterRun', ['aggregates', 'policies', 'rewrites']],
-	['sagas', 'PilasterRunWork', ['sagas']]
+	['aggregates', 'PilasterRun', ['PilasterRunBegins', 'PilasterForgetRun']],
+	['sagas', 'PilasterRunWork', []],
+	['aggregates', 'PilasterDesk', ['PilasterTidyDesk', 'PilasterKeepDesk', 'PilasterForgetDesk']]
 ] as const)(
-	'a server whose model lacks the %s of the runs says at its start what to add',
-	(part, name, lost) =>
+	'a server whose model lacks of the %s its %s says at its start what to add',
+	(part, name, others) =>
 		run(
 			Effect.gen(function* () {
 				yield* serveWithout();
-				const exit = yield* Effect.exit(serveWithout(...lost));
+				const exit = yield* Effect.exit(serveWithout(name, ...others));
 				expect(Exit.isFailure(exit) && Cause.pretty(exit.cause)).toContain(
 					`The model of this server ${lacking(part, name)}`
 				);

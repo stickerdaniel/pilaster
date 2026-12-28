@@ -51,21 +51,28 @@ const submission = {
 };
 
 test('a model whose resources run nothing on many has these names beside its own', () => {
-	const { aggregates, decisions, queries, policies, sagas, rewrites } = Records.all(Locations);
+	const { aggregates, decisions, queries, policies, sagas, rewrites, compactions } =
+		Records.all(Locations);
 	const names = [
 		...aggregates.map(({ aggregateName }) => aggregateName),
 		...decisions.map(({ decisionName }) => decisionName),
 		...queries.map(({ queryName }) => queryName),
 		...policies.map(({ policyName }) => policyName),
 		...sagas.map(({ sagaName }) => sagaName),
-		...rewrites.map(({ rewriteName }) => rewriteName)
+		...rewrites.map(({ rewriteName }) => rewriteName),
+		...compactions.map(({ compactionName }) => compactionName)
 	];
 	expect(names.filter((name) => !name.includes('Location'))).toEqual([
 		'PilasterRun',
+		'PilasterDesk',
 		'PilasterRunAnswer',
+		'PilasterPulse',
 		'PilasterRunBegins',
+		'PilasterTidyDesk',
 		'PilasterRunWork',
-		'PilasterForgetRun'
+		'PilasterForgetRun',
+		'PilasterForgetDesk',
+		'PilasterKeepDesk'
 	]);
 	expect(names.filter((name) => name.endsWith('OnMany'))).toEqual([]);
 });

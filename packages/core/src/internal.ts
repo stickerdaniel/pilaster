@@ -96,7 +96,7 @@ export {
 export { keyHashOf } from './key.ts';
 export { hasRecordLinks, linksOf, linksOn, type Target } from './link.ts';
 export { countedBy, mayCount } from './metric.ts';
-export { PanelSource, type RunSource } from './panel-source.ts';
+export { Desk, PanelSource, SavedView, type PanelSources, type RunSource } from './panel-source.ts';
 export { PRODUCT_NAME } from './product-name.ts';
 export {
 	actionsOf,
