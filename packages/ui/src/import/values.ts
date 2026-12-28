@@ -421,6 +421,7 @@ const LOSES_FORMAT = 'is a formatted text, and an export writes its words alone'
 const WHY_NOT: { readonly [kind in string]?: string } = {
 	address: 'has several lines, and an export writes them as one text',
 	entries: 'is a list of keys and values, and one cell cannot hold them',
+	file: 'is a file, and an export writes its name alone',
 	markdown: LOSES_FORMAT,
 	markup: LOSES_FORMAT,
 	parts: 'is a list of parts, and one cell cannot hold them',

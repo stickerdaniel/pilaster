@@ -404,7 +404,7 @@ const buildAggregate = <
 	const reply = {
 		record: Schema.NullOr(Schema.Struct({ id: Schema.String, revision: Schema.Int }))
 	};
-	const guarded = { schema: record, sees, access } as never;
+	const guarded = { schema: record, sees, access: access ?? {} } as never;
 	for (const command of commands as readonly unknown[])
 		checkOwn(command as OwnCommand & Command, name, options, session);
 	const ruled = Object.keys(access ?? {}).find((field) => !editable.includes(field));
