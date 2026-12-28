@@ -46,6 +46,7 @@ for (const viewport of [
 		}) => {
 			await open(page, await start(few), { path: EDIT });
 			await ready(page);
+			await expect(page.getByLabel('Name', { exact: true })).toBeFocused();
 			await expect(link(page, 'Details')).toHaveAttribute('aria-current', 'true');
 			for (const [name, first] of [
 				['Booking rules', page.getByRole('checkbox', { name: 'Bookable by members' })],
@@ -125,6 +126,43 @@ for (const viewport of [
 			await button(page, 'Cancel').click();
 			await expect(form(page)).toHaveCount(0);
 			await expect(button(page, viewport.width === 390 ? 'More actions' : 'Edit')).toBeFocused();
+		});
+
+		test('what a person types at once into a form opened at a group is saved', async ({
+			page,
+			start
+		}) => {
+			const demo = await start(few);
+			await page.addInitScript(() => {
+				const native = window.requestAnimationFrame.bind(window);
+				const held: FrameRequestCallback[] = [];
+				let holds = false;
+				addEventListener('focusin', ({ target }) => {
+					if (target instanceof Element && target.closest('[role=dialog]')) holds = true;
+				});
+				window.requestAnimationFrame = (draw) =>
+					native((time) => (holds ? held.push(draw) : draw(time)));
+				Object.assign(window, {
+					drawHeld: () => {
+						window.requestAnimationFrame = native;
+						for (const draw of held) draw(performance.now());
+					}
+				});
+			});
+			await open(page, demo, { path: `${EDIT}#booking-rules` });
+			await firstFocus(page);
+			const shortest = page.getByLabel('Shortest booking');
+			await shortest.click();
+			await page.keyboard.press('ControlOrMeta+a');
+			await page.evaluate(() => Reflect.get(window, 'drawHeld')());
+			await page.keyboard.type('2 h');
+			await expect(shortest).toBeFocused();
+			await expect(shortest).toHaveValue('2 h');
+			await expect(page.getByText('1 unsaved change')).toBeVisible();
+			await button(page, 'Save').click();
+			await expect(form(page)).toHaveCount(0);
+			const stored = await Effect.runPromise(demo.client.RoomDetails({ id: studio.id }));
+			expect(stored?.record).toMatchObject({ shortestBooking: 120, bookable: studio.bookable });
 		});
 
 		test('a wrong pair is told at both inputs, and one correction clears it', async ({

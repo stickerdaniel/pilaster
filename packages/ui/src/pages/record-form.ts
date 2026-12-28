@@ -981,6 +981,7 @@ export const recordFormOf = (kit: Kit) => {
 			const refused = inOrder.filter(isRefused).map(({ field }) => field);
 			const hasLinks = paged && groups.length > 2;
 			const startsBelow = firstOpen > 0 || (paged && (hasLinks || isSwitched));
+			const first = startsBelow ? inOrder[firstOpen] : undefined;
 
 			const isUnused = (entry: Entry, section: Section | undefined) =>
 				section !== undefined &&
@@ -1019,7 +1020,7 @@ export const recordFormOf = (kit: Kit) => {
 					missing: lacking.includes(field),
 					readOnly: access.get(id) !== 'open' || isUnused(entry, section),
 					busy,
-					autofocus: startsBelow && entry === inOrder[firstOpen],
+					autofocus: !paged && entry === first,
 					help: isLost ? undefined : help[id],
 					reserved: isLost ? undefined : notes[id],
 					error: problem?.message,
@@ -1075,7 +1076,7 @@ export const recordFormOf = (kit: Kit) => {
 						? h.div
 								.ref(Fields)
 								.class('divide-y')
-								.onMount(ArriveAtPlace())
+								.onMount(ArriveAtPlace(first ? { first: h.id(first.field.id) } : {}))
 								.children(
 									groups.map(({ id, title, items, section }) =>
 										h.section
