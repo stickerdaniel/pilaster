@@ -26,7 +26,8 @@ import {
 import { rightsIn } from './standing.ts';
 import { isOfImport, StrictCommand, StrictQuery } from './strict.ts';
 
-const [MOST_ROWS, MOST_PARTS, MOST_COLUMNS, MOST_WHOLE] = [500, 1000, 100, 2 ** 31 - 1];
+export const MOST_ROWS = 500;
+const [MOST_PARTS, MOST_COLUMNS, MOST_WHOLE] = [1000, 100, 2 ** 31 - 1];
 
 const whole = (minimum: number, maximum = MOST_WHOLE) =>
 	Schema.Int.check(Schema.isBetween({ minimum, maximum }));

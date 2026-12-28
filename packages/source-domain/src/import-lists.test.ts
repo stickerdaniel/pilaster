@@ -8,6 +8,7 @@ import { layerPostgres } from './postgres.ts';
 import { RecordStore } from './store.ts';
 import { openPlaces } from './testing/erasing.ts';
 import { askedOf, openFiles, rowOf, type Row } from './testing/files.ts';
+import { losingTheFirstOutcome } from './testing/lost-outcome.ts';
 import { layerOneProcess } from './testing/one-process.ts';
 import { startPostgres } from './testing/postgres.ts';
 
@@ -20,29 +21,6 @@ afterAll(() => Effect.runPromise(Scope.close(scope, Exit.void)));
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
-
-const losingTheFirstOutcome = () => {
-	const sent: string[] = [];
-	const meanwhile: Array<Effect.Effect<void>> = [];
-	const layer = Layer.effect(
-		RecordStore,
-		Effect.map(RecordStore, (store) => {
-			const sending: typeof store.runs.sending = (run, id, waits) => {
-				sent.push(id);
-				return store.runs.sending(run, id, waits);
-			};
-			const settle: typeof store.runs.settle = (run, lines) => {
-				if (sent.length > 1) return store.runs.settle(run, lines);
-				return lines.length === 0 ? Effect.void : (meanwhile.pop() ?? Effect.void);
-			};
-			const runs = new Proxy(store.runs, {
-				get: (rows, method) => Reflect.get({ sending, settle }, method) ?? Reflect.get(rows, method)
-			});
-			return RecordStore.of({ ...store, runs });
-		})
-	);
-	return { sent, meanwhile, layer };
-};
 
 const many = Array.from({ length: 51 }, (_, at) => `m${at}`);
 const LISTS: ReadonlyArray<readonly [Row['values'][string], string | null, readonly string[]]> = [

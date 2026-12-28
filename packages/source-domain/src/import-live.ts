@@ -38,6 +38,7 @@ import {
 import {
 	ImportInput,
 	isUsableId,
+	MOST_ROWS,
 	PilasterImportRefused,
 	type Importing,
 	type ImportParts,
@@ -139,11 +140,8 @@ export const importerOf = (
 			const rows = yield* reader.rowsOf(person, storedAmong(seen));
 			const today = new Map(rows.map(({ record }) => [record.id, record]));
 			const lineOf = Effect.fnUntraced(function* (line: (typeof open)[number]) {
-				const met =
-					line.revision === null
-						? (found.get(keyIn(by, line.values)) ?? []).filter((id) => id !== line.id)
-						: [];
-				if (met.length > 0) {
+				const met = line.revision === null ? (found.get(keyIn(by, line.values)) ?? []) : [];
+				if (met.length > 0 && !met.includes(line.id)) {
 					const settled: Settled =
 						met.length === 1
 							? { outcome: 'notNow', reason: saying(texts.there) }
@@ -348,7 +346,7 @@ export const importerOf = (
 
 			const answerOf = Effect.fnUntraced(function* ({ row, met, how }: (typeof meetings)[number]) {
 				const { line, values, lost, matched, unread } = row;
-				const fresh = { ...freshOf(row), met };
+				const fresh = { ...freshOf(row), met: met.slice(0, MOST_ROWS) };
 				if (met.length > 1)
 					return {
 						...fresh,

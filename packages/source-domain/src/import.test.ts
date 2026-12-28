@@ -1,6 +1,7 @@
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
+import * as Layer from 'effect/Layer';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { RecordStore } from './store.ts';
@@ -12,6 +13,7 @@ import {
 	startServerWith,
 	type Row
 } from './testing/files.ts';
+import { losingTheFirstOutcome } from './testing/lost-outcome.ts';
 import { startPostgres } from './testing/postgres.ts';
 
 const scope = Scope.makeUnsafe();
@@ -225,6 +227,24 @@ describe.each([
 						{ outcome: 'notNow', text: 'This product is there already.', count: 1 }
 					]
 				});
+			})
+		));
+
+	test('a row whose outcome got lost after its save counts as done, also when somebody then makes a record with its SKU', () =>
+		run(
+			Effect.gen(function* () {
+				const { sent, meanwhile, layer } = losingTheFirstOutcome();
+				const store = Layer.provide(layer, yield* database);
+				const { ada, bring, listed, settled } = yield* openFiles({ store });
+				const byHand = Effect.andThen(
+					ada.CreateProduct({ id: 'by-hand', ...mug(1) }),
+					settled(Effect.orDie(listed()), (records) => records.length === 2)
+				);
+				meanwhile.push(Effect.orDie(Effect.asVoid(byHand)));
+				const answer = yield* bring('import-spring', [mugs(1, 1)]);
+				expect(answer).toMatchObject({ stands: { how: 'done' }, done: 1, leftOut: [] });
+				expect(sent).toEqual(['f1-1', 'f1-1']);
+				expect((yield* listed()).map(({ id }) => id)).toEqual(['by-hand', 'f1-1']);
 			})
 		));
 
@@ -469,6 +489,36 @@ test('a policy knows the records of an import, and nobody else can use their ids
 			expect(Exit.isFailure(yield* Effect.exit(bring('spring-import', [[]])))).toBe(true);
 			expect((yield* ada.ProductDetails({ id: 'by-hand' }))?.record.archived).toBe(false);
 			expect(yield* ada.ProductDetails({ id: 'x' })).toBeNull();
+		})
+	));
+
+test('a key that more than 500 records share keeps its row out, and the good rows of the part go in', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, bring, settled } = yield* openFiles();
+			const sharing = Array.from({ length: 501 }, (_, at) => `shares-${at}`);
+			yield* Effect.forEach(
+				sharing,
+				(id) => ada.CreateProduct({ id, name: 'Mug', sku: 'none', price: 1 }),
+				{ concurrency: 16 }
+			);
+			const values = [
+				{ name: 'Cup', sku: 'none', price: 1 },
+				{ name: 'Pot', sku: 'P', price: 1 }
+			];
+			const reason = 'SKU: 501 products have the SKU none. Write the ID.';
+			const rows = values.map((values, at) => askedOf(at + 1, values));
+			const checked = yield* settled(
+				Effect.orDie(ada.PilasterImportCheck({ of: 'Products', rows })),
+				([shared]) => shared?.reason === reason
+			);
+			const part = checked.map(({ line, id, revision, met, reason }, at) =>
+				rowOf(line, values[at] ?? {}, { id, revision, met, reason })
+			);
+			expect(yield* bring('import-spring', [part])).toMatchObject({
+				done: 1,
+				leftOut: [{ outcome: 'refused', text: reason, count: 1 }]
+			});
 		})
 	));
 
