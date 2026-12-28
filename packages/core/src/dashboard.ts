@@ -1,5 +1,5 @@
 import { declare, refuse, repeatedIn } from './declare.ts';
-import type { AnyMetric } from './metric.ts';
+import { checkMetrics, type AnyMetric } from './metric.ts';
 import { Period } from './period.ts';
 import type { AnyResource } from './resource.ts';
 import { wordsOf } from './words.ts';
@@ -60,14 +60,7 @@ export const checkDashboards = ({
 			refuse(
 				`A dashboard of ${panelName} is no dashboard. A spread copies nothing from a class, so declare it with Admin.Dashboard.`
 			);
-		for (const { kind, metricName, of } of metrics) {
-			if (kind !== 'Metric')
-				refuse(
-					`A metric of ${dashboardName} is no metric. A spread copies nothing from a class, so declare it with Admin.Metric.`
-				);
-			if (!resources.includes(of))
-				refuse(`${metricName} counts ${of.resourceName}, which is no resource of the panel`);
-		}
+		checkMetrics(`of ${dashboardName}`, metrics, resources);
 		const twice = repeatedIn(metrics.map(({ metricName }) => metricName));
 		if (twice) refuse(`${dashboardName} shows ${twice} twice`);
 	}

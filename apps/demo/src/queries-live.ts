@@ -4,6 +4,7 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import { availableAlone, availableOn, isPeriod, lengthOf } from '#repo/core';
 import {
+	eachOf,
 	historyOf,
 	oneOf,
 	tallyOf,
@@ -195,8 +196,14 @@ export const QueriesLive = Layer.mergeAll(
 	),
 	BookingTally.toLayer(
 		Effect.map(Tables, (tables) =>
-			Effect.fn(function* ({ by, trend: asked, ...filter }) {
+			Effect.fn(function* ({ by, trend: asked, each, ...filter }) {
 				const asker = yield* CurrentPerson;
+				if (each)
+					return yield* eachOf(tables.bookings, {
+						selection: yield* matching(tables, asker, filter),
+						each,
+						now: yield* Clock.currentTimeMillis
+					});
 				const { time = [] } = filter;
 				const trend = asked && trendOf(asked, time, yield* Clock.currentTimeMillis);
 				const [period, ...others] = time.filter(isPeriod);

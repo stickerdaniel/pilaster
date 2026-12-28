@@ -61,8 +61,9 @@ test('one replaced cell stands in the generated list and on the generated page',
 		const session = yield* visit(url, { url: '/rooms', views });
 		yield* session.answered;
 		expect(session.rows()).toHaveLength(25);
+		expect(session.rows()[0]).toMatch(new RegExp(`^${first?.name}`));
 		expect(session.rows()[0]).toContain(
-			`${first?.name}${first?.capacity} seats${first?.icom ? ' and an intercom' : ''}`
+			`0${first?.capacity} seats${first?.icom ? ' and an intercom' : ''}`
 		);
 		yield* session.follow('/rooms?sort=capacity.desc');
 		yield* session.answered;
@@ -123,7 +124,7 @@ test('a column has the width of its field type or its title, and the definition 
 		]);
 		yield* session.follow('/rooms');
 		yield* session.answered;
-		const [capacity, , rate] = widthsIn(session).slice(2);
+		const [capacity, , rate] = widthsIn(session).slice(3);
 		expect(capacity).toBe(120);
 		expect(rate).toBeGreaterThan(150);
 	}).pipe(Effect.scoped, Effect.runPromise));

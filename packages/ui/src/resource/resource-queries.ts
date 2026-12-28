@@ -91,9 +91,7 @@ const timed = {
 	) => (AsyncResult.isSuccess(result) ? result.value?.readAgainIn : untilReachable(result))
 } as const;
 
-interface Tallied {
-	readonly figure?: Admin.Figure;
-}
+type Tallied = Pick<Admin.TallyWithEach, 'figure' | 'each'>;
 
 const live = {
 	staleTime: 0,
@@ -103,7 +101,8 @@ const live = {
 			| AsyncResult.Failure<Tallied, { readonly _tag: string }>
 	) => {
 		if (refusalIn(result)) return undefined;
-		const isTrend = AsyncResult.isSuccess(result) && result.value.figure?.steps.length;
+		const isTrend =
+			AsyncResult.isSuccess(result) && (result.value.figure?.steps.length || result.value.each);
 		return isTrend ? '1 minute' : '5 seconds';
 	}
 } as const;
@@ -167,7 +166,8 @@ const schemasOf = <R extends Admin.AnyResource>(resource: R) => {
 		by: Schema.NullOr(Schema.String),
 		sum: Schema.optionalKey(Schema.String),
 		average: Schema.optionalKey(Schema.String),
-		trend: Schema.optionalKey(Admin.Trend)
+		trend: Schema.optionalKey(Admin.Trend),
+		each: Schema.optionalKey(Admin.ForEach)
 	});
 	const alone = Admin.actionsOf(resource).filter(({ on }) => !on);
 	const commands = Admin.actionsOf(resource).map(({ command }) => command);
@@ -304,7 +304,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 
 	const TallyRecords = Query.Service<Asks<R, 'TallyRecords'>>()(`${name}/TallyRecords`, {
 		args: { counted },
-		success: Schema.Struct({ ...Admin.TallyWithFigure.fields, counted }),
+		success: Schema.Struct({ ...Admin.TallyWithEach.fields, counted }),
 		error: failureSchema(resource, 'tally'),
 		...live
 	});
@@ -550,11 +550,17 @@ const DRAWS = {
 } as const satisfies Partial<Record<keyof AnyQueries, 'list' | 'nothing' | 'record'>>;
 const ASKED = Struct.keys(DRAWS);
 
+const isForRows = Schema.is(Schema.Struct({ counted: Schema.Struct({ each: Admin.ForEach }) }));
+
 type Ask = (args: unknown) => Effect.Effect<unknown>;
 
 type Load = (resource: Admin.AnyResource, place: 'list' | 'record') => Promise<void>;
 
-const servicesFor = Effect.fnUntraced(function* (resource: Admin.AnyResource, load: Load) {
+const servicesFor = Effect.fnUntraced(function* (
+	resource: Admin.AnyResource,
+	load: Load,
+	loadRows: () => Promise<void>
+) {
 	const scope = yield* Effect.scope;
 	const context = yield* Effect.context<Layer.Services<AnyQueries['layer']>>();
 	const queries = queriesOf(resource);
@@ -565,6 +571,7 @@ const servicesFor = Effect.fnUntraced(function* (resource: Admin.AnyResource, lo
 	);
 	const looks = {
 		nothing: Effect.void,
+		rows: Effect.promise(loadRows),
 		list: yield* Effect.cached(Effect.promise(() => load(resource, 'list'))),
 		record: yield* Effect.cached(Effect.promise(() => load(resource, 'record')))
 	};
@@ -573,7 +580,11 @@ const servicesFor = Effect.fnUntraced(function* (resource: Admin.AnyResource, lo
 		(args) =>
 			Effect.flatMap(services, (all) =>
 				Context.get(all, queries[name] as unknown as Context.Key<never, Ask>)(args)
-			).pipe(Effect.zipWith(looks[DRAWS[name]], (answer) => answer, { concurrent: true }));
+			).pipe(
+				Effect.zipWith(looks[isForRows(args) ? 'rows' : DRAWS[name]], (answer) => answer, {
+					concurrent: true
+				})
+			);
 	const follow: AnyQueries['Follow']['Service'] = {
 		record: (id) =>
 			Stream.unwrap(Effect.map(services, (all) => Context.get(all, queries.Follow).record(id)))
@@ -583,10 +594,14 @@ const servicesFor = Effect.fnUntraced(function* (resource: Admin.AnyResource, lo
 	);
 });
 
-export const servicesOf = (resources: readonly Admin.AnyResource[], load: Load) =>
+export const servicesOf = (
+	resources: readonly Admin.AnyResource[],
+	load: Load,
+	loadRows: () => Promise<void>
+) =>
 	Layer.effectContext(
 		Effect.map(
-			Effect.forEach(resources, (resource) => servicesFor(resource, load)),
+			Effect.forEach(resources, (resource) => servicesFor(resource, load, loadRows)),
 			(entries) =>
 				Context.makeUnsafe<Layer.Success<AnyQueries['layer']>>(
 					new Map<string, unknown>(entries.flat())

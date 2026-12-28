@@ -10,6 +10,7 @@ const VIEWPORTS = [
 ];
 
 const RECEPTION = '10';
+const HELD = 'Bookings held, last 7 days';
 
 const button = (page: Page) => page.getByRole('button', { name: 'Columns', exact: true });
 const popup = (page: Page) => page.getByRole('dialog', { name: 'Columns' });
@@ -161,6 +162,9 @@ for (const [person, path, width, hides, adds] of [
 	['1', '/repairs', 1920, 'Room', 'Tags'],
 	['1', '/repairs', 1440, 'Room', 'Tags'],
 	['1', '/repairs', 390, 'Room', 'Tags'],
+	['1', '/rooms', 1920, 'Capacity', 'Slot length'],
+	['1', '/rooms', 1440, 'Capacity', 'Slot length'],
+	['1', '/rooms', 390, HELD, 'Slot length'],
 	[RECEPTION, '/locations', 1440, 'Floor', 'Slug']
 ] as const)
 	test(`columns that stay keep their width in ${path} at ${width} px for ${person}`, async ({
@@ -172,7 +176,7 @@ for (const [person, path, width, hides, adds] of [
 		await expect(page.locator('tbody a').first()).toBeVisible();
 		const before = await boxesOf(page);
 		const scrolls = await scrollsOf(page);
-		if (path === '/locations') expect(scrolls).toBe(0);
+		if (path === '/locations' || (path === '/rooms' && width === 1920)) expect(scrolls).toBe(0);
 		const menu = page.getByRole('button', { name: /^Actions for/ }).first();
 		const place = (await menu.count()) > 0 && scrolls === 0 ? await menu.boundingBox() : null;
 		await button(page).click();

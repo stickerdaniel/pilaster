@@ -178,11 +178,12 @@ The types of the command refuse a second office. A second contract is possible, 
 - The columns of `list` have a tick, and every other field of the record follows without one.
 - The `title` always shows. When it is not in `list`, the first column does.
 - A field that [`access`](rights.md) always hides from the person is not offered.
+- [Seven days of a metric](dashboards.md#show-seven-days-in-each-row) are a column with a tick.
 - "Reset" brings the columns of `list` back.
 
 The browser keeps what the person changed, for this person and this device. A column that you add to `list` later shows itself, and a field that you remove is forgotten. The page size stays too. The address of the second page and each later one holds its size, so a link opens the same rows for everybody.
 
-A list on the page of a record has the columns of `list` and no button.
+A list on the page of a record has the columns of the start and no button.
 
 ## Filter a list
 

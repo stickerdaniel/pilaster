@@ -7,7 +7,7 @@ import { lengthOf, type Period } from './period.ts';
 import type { RecordOf } from './record.ts';
 import { filterValueOf, mayRead, narrowingIn, type AnyResource } from './resource.ts';
 import type { Query, Right } from './right.ts';
-import type { Counted, TallyWithFigure } from './source.ts';
+import type { Counted, TallyWithEach } from './source.ts';
 import { wordsOf } from './words.ts';
 
 export interface AnyMetric {
@@ -42,7 +42,7 @@ type Periods<R extends AnyResource> = [PeriodIn<R>] extends [never]
 	? Mistake<`${R['resourceName']} has no filter by a time. Add a time to its filters, or give one in filterAs the values of Admin.When`>
 	: PeriodIn<R>;
 
-type AnswerOf<Q> = Q extends { readonly '~result': infer Answer } ? Answer : TallyWithFigure;
+export type AnswerOf<Q> = Q extends { readonly '~result': infer Answer } ? Answer : TallyWithEach;
 
 type WithFigures<R extends AnyResource, Asked> = 'figure' extends keyof AnswerOf<
 	R['reads']['tally']
@@ -187,6 +187,22 @@ export const countedBy = <M extends AnyMetric>(
 	} as unknown as Counted<M['of']>;
 };
 
+export const countedForEach = <M extends AnyMetric>(
+	{ of, filters, period, sum }: M,
+	through: string,
+	ids: readonly string[]
+) =>
+	({
+		search: '',
+		filters: sentAs(of, {
+			...filters,
+			...(period !== undefined && { [period]: ['last 7 days'] })
+		}),
+		by: null,
+		...(sum !== undefined && { sum }),
+		each: { through, by: period, ids }
+	}) as unknown as Counted<M['of']>;
+
 export const mayCount = (
 	{ of, filters, period, by, sum, average }: AnyMetric,
 	person: unknown,
@@ -197,4 +213,19 @@ export const mayCount = (
 		(field) => field !== undefined
 	);
 	return mayRead(of, 'tally', holds) && !read.some(isHidden);
+};
+
+export const checkMetrics = (
+	place: string,
+	metrics: readonly AnyMetric[],
+	resources: readonly AnyResource[]
+) => {
+	for (const { kind, metricName, of } of metrics) {
+		if (kind !== 'Metric')
+			refuse(
+				`A metric ${place} is no metric. A spread copies nothing from a class, so declare it with Admin.Metric.`
+			);
+		if (!resources.includes(of))
+			refuse(`${metricName} counts ${of.resourceName}, which is no resource of the panel`);
+	}
 };

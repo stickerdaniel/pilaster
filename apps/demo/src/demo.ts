@@ -4,17 +4,14 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import { RecordStore } from '#repo/source-domain';
 import { GuardsLive, PeopleLive, Sessions } from './acting-live.ts';
+import { Demo, DemoApi, resources } from './api.ts';
 import {
 	BookingCanceled,
 	BookingCodes,
 	BookingConfirmed,
 	BookingDeclined,
 	BookingDetail,
-	BookingEdit,
-	BookingRepetition,
-	BookingSubmission,
 	BookingSubmitted,
-	codeAggregates,
 	CodeClaim,
 	CodeClaimed,
 	CodeCounter,
@@ -27,27 +24,14 @@ import {
 	shardOf,
 	type Booking
 } from './booking.ts';
-import { CalendarLinks, RoomLink } from './calendar-link.ts';
 import { PersonAdded, PersonRecord, TeamAdded, TeamRecord, type Person } from './directory.ts';
 import type { FixtureSet } from './fixtures.ts';
 import { LocationRecord, Locations } from './locations/Locations.ts';
 import { PartRecord } from './parts/part.ts';
 import { Parts } from './parts/Parts.ts';
 import { RepairRecord, Repairs } from './repairs/Repairs.ts';
-import { RoomAdded, RoomAddition, RoomEdit, RoomRecord } from './room.ts';
-import { Records } from './records.ts';
+import { RoomAdded, RoomRecord } from './room.ts';
 import { Rooms } from './rooms/Rooms.ts';
-import {
-	BookingActions,
-	BookingCount,
-	BookingLastPage,
-	BookingList,
-	BookingOptions,
-	BookingPage,
-	BookingPageWithoutWait,
-	BookingRecord,
-	BookingTally
-} from './queries.ts';
 import { BookingDetailLive, QueriesLive } from './queries-live.ts';
 import {
 	BookingIndex,
@@ -58,47 +42,7 @@ import {
 	Tables
 } from './tables.ts';
 
-const resources = Records.all(Rooms, Repairs, Parts, Locations);
-
-export class Demo extends Domain.Model('Demo', {
-	aggregates: [
-		RoomCalendar,
-		...codeAggregates,
-		CalendarLinks,
-		TeamRecord,
-		PersonRecord,
-		...resources.aggregates
-	],
-	decisions: [
-		BookingSubmission,
-		BookingEdit,
-		BookingRepetition,
-		RoomAddition,
-		RoomEdit,
-		RoomLink,
-		...resources.decisions
-	],
-	views: [BookingDetail, ...resources.views],
-	projections: [BookingIndex, DirectoryIndex, ...resources.projections],
-	queries: [
-		BookingList,
-		BookingPage,
-		BookingPageWithoutWait,
-		BookingCount,
-		BookingTally,
-		BookingLastPage,
-		BookingRecord,
-		BookingActions,
-		BookingOptions,
-		...resources.queries
-	],
-	policies: resources.policies,
-	sagas: resources.sagas,
-	rewrites: resources.rewrites,
-	compactions: resources.compactions
-}) {}
-
-export class DemoApi extends Domain.Api('DemoApi', { model: Demo }) {}
+export { Demo, DemoApi };
 
 export const DemoHandlers = Layer.mergeAll(
 	BookingDetailLive,

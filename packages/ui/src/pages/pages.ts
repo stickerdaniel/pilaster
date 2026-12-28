@@ -26,6 +26,7 @@ import { listPageOf } from './list-page.ts';
 import { ownPageOf } from './own-page.ts';
 import { columnsIn, Keep, type Kept } from './person-store.ts';
 import { KeepFolded } from './record-lists.ts';
+import { loadTrends } from './row-trends.ts';
 import { routesOf, type AnyRoutes } from './routes.ts';
 import type { PageViews, ResourceViews, ViewsOf } from './views.ts';
 
@@ -106,8 +107,11 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 	};
 	const servicesFor = (id: string, kept: Kept) =>
 		Layer.mergeAll(
-			servicesOf(panel.resources, (resource, place) =>
-				setup.bound.load(resource, place === 'list' ? columnsFor(kept)(resource) : undefined)
+			servicesOf(
+				panel.resources,
+				(resource, place) =>
+					setup.bound.load(resource, place === 'list' ? columnsFor(kept)(resource) : undefined),
+				loadTrends
 			),
 			choicesFrom(panel.resources),
 			panelQueries(panel.resources),

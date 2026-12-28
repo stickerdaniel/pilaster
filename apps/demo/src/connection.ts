@@ -4,7 +4,7 @@ import * as Layer from 'effect/Layer';
 import { connect } from '#repo/source-domain';
 import { Caller } from '#repo/ui';
 import { carry } from './acting.ts';
-import { DemoApi } from './demo.ts';
+import { DemoApi } from './api.ts';
 
 export const demo = connect(DemoApi);
 

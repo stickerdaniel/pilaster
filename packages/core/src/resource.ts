@@ -100,7 +100,7 @@ export interface ListOn {
 	readonly through: string;
 }
 
-const listMistake = <Field extends string, Of extends string, Name extends string>(
+export const listMistake = <Field extends string, Of extends string, Name extends string>(
 	field: Field,
 	of: Of,
 	name: Name

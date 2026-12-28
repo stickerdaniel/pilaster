@@ -4,7 +4,7 @@ import type * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import type * as Stream from 'effect/Stream';
 import type { AnyAction, InputOf, RejectionOf } from './action.ts';
-import type { Filtered, Listing, PartOf } from './address.ts';
+import { PageSize, type Filtered, type Listing, type PartOf } from './address.ts';
 import type { ActionOf, AvailableAlone, AvailableOn } from './availability.ts';
 import type { Response } from './description.ts';
 import { TimeZone } from './period.ts';
@@ -68,10 +68,20 @@ export interface Counted<R extends AnyResource> extends Filtered<R> {
 	readonly sum?: string;
 	readonly average?: string;
 	readonly trend?: Trend;
+	readonly each?: ForEach;
 }
 
 export const Trend = Schema.Struct({ by: Schema.String, zone: TimeZone });
 export type Trend = typeof Trend.Type;
+
+const MOST_ROWS = Math.max(...PageSize.literals);
+
+export const ForEach = Schema.Struct({
+	through: Schema.String,
+	by: Schema.String,
+	ids: Schema.Array(Schema.String).check(Schema.isMaxLength(MOST_ROWS))
+});
+export type ForEach = typeof ForEach.Type;
 
 export const Tally = Schema.Struct({
 	count: Schema.Int,
@@ -97,6 +107,20 @@ export const TallyWithFigure = Schema.Struct({
 	figure: Schema.optionalKey(Figure)
 });
 export type TallyWithFigure = typeof TallyWithFigure.Type;
+
+export const TallyWithEach = Schema.Struct({
+	...TallyWithFigure.fields,
+	each: Schema.optionalKey(
+		Schema.Array(
+			Schema.Struct({
+				id: Schema.String,
+				now: Schema.Finite,
+				steps: Schema.Array(Schema.Finite)
+			})
+		)
+	)
+});
+export type TallyWithEach = typeof TallyWithEach.Type;
 
 interface Unknown {
 	readonly _tag: 'Unknown';
@@ -138,7 +162,7 @@ export interface Source<R extends AnyResource> {
 		field: FieldOf<R['schema']>,
 		asked: Asking<R>
 	) => Effect.Effect<Offers, ReadFailure<R, 'choices'>>;
-	readonly tally?: (counted: Counted<R>) => Effect.Effect<TallyWithFigure, ReadFailure<R, 'tally'>>;
+	readonly tally?: (counted: Counted<R>) => Effect.Effect<TallyWithEach, ReadFailure<R, 'tally'>>;
 	readonly run: <A extends ActionOf<R>>(
 		action: A,
 		input: InputOf<A['command']>,

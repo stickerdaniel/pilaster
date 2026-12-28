@@ -41,7 +41,7 @@ type PlainIn<Values, Field> = Field extends keyof Values
 		? Field
 		: never
 	: never;
-type ListOf<S> = S extends unknown
+export type ListOf<S> = S extends unknown
 	? {
 			[F in ReferenceOf<S>]: [ListedIn<S, F>] extends [never] ? never : F;
 		}[ReferenceOf<S>]

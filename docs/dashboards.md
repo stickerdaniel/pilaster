@@ -104,7 +104,7 @@ import * as Domain from '@alchemy.run/domain';
 import * as Admin from 'pilaster';
 import { Orders } from './orders.ts';
 import { Records } from './records.ts';
-import { Sales } from './sales.ts';
+import { Ordered, Sales } from './sales.ts';
 import { Products } from './shop.ts';
 
 export const resources = Records.all(Products, Orders);
@@ -113,7 +113,8 @@ export class ShopApi extends Domain.Api('ShopApi', { model: Shop }) {}
 export class ShopAdmin extends Admin.Panel('ShopAdmin', {
 	serves: ShopApi,
 	resources: [Products, Orders],
-	dashboards: [Sales]
+	dashboards: [Sales],
+	cards: [{ inRowsOf: Products, through: 'productId', metrics: [Ordered] }]
 }) {}
 ```
 
@@ -160,6 +161,24 @@ The number of the card is the sum of its bars, or the average over all of its re
 A metric with a trend counts whole days, today among them. A metric without one counts back from this moment. At 14:00, "last 30 days" without a trend begins 30 days ago at 14:00, and with a trend at the midnight after that. An order from 15:00 of that day is in the first number and not in the second. Each card leads to the list with as many records as it counted.
 
 A trend needs a time of the record in `filters`, and `filterAs` leaves this filter as it is.
+
+## Show seven days in each row
+
+`cards` of the panel puts a metric in the rows of a list. In `panel.ts` above, the list of products has the column "New orders, last 7 days" behind the title, with seven bars and their sum for each product.
+
+| Option     | What it sets                                                           |
+| ---------- | ---------------------------------------------------------------------- |
+| `inRowsOf` | the resource whose rows get the column                                 |
+| `through`  | the field of the counted record with one reference to the row          |
+| `metrics`  | the metrics with a `period`, one column each, that count or have `sum` |
+
+- A bar is 24 hours, and the last bar ends now. The sum is the number of records that the list of orders shows for this product with the filter "last 7 days".
+- Each row has a scale of its own. A small gray dash is a day with zero.
+- A metric with `average`, with `by` or without a `period` stops the start, and the error names the metric.
+- The numbers arrive after the rows. A failed answer leaves the rows as they are, and the head of the column has the button "Try again".
+- A person sees the column with both rights of the counted resource, unless a [rule for `hidden`](rights.md) can close the field of `through` or another field that the metric reads. Records outside the sight of the person are in no number, so a row with only such records shows zeros.
+- A person hides and shows the column with the button ["Columns"](resources.md#columns-and-page-size). A hidden column asks the server for nothing.
+- A list within a record has the column too.
 
 ## Colors of a status
 
@@ -230,5 +249,42 @@ export const tally = Effect.fn(function* (
 	return { ...counted, parts: parts.map((part) => ({ ...part, label: null })) };
 });
 ```
+
+For the rows of a list, the query takes `each: Schema.optionalKey(Admin.ForEach)` and answers with `Admin.TallyWithEach`. The filters of the question hold the last seven days, and `eachOf` counts for each row. This is `visits-of-rows.ts`:
+
+```ts visits-of-rows.ts
+import * as Domain from '@alchemy.run/domain';
+import * as Clock from 'effect/Clock';
+import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { eachOf, oneOf, type Table } from 'pilaster/domain';
+
+const RoomVisit = Schema.Struct({
+	id: Schema.String,
+	roomId: Schema.String,
+	at: Schema.Int.annotate({ admin: { kind: 'dateTime' } })
+});
+
+export class RoomVisitTally extends Domain.Query('RoomVisitTally', {
+	input: {
+		search: Schema.String,
+		filters: Schema.Struct({ at: Schema.optionalKey(Admin.filterOf(RoomVisit.fields.at)) }),
+		by: Schema.Null,
+		each: Admin.ForEach
+	},
+	success: Admin.TallyWithEach
+}) {}
+
+export const tallyOfRows = Effect.fn(function* (
+	visits: Table<typeof RoomVisit.Type>,
+	{ filters, each }: (typeof RoomVisitTally)['~input']
+) {
+	const now = yield* Clock.currentTimeMillis;
+	return yield* eachOf(visits, { selection: oneOf(filters, now), each, now });
+});
+```
+
+Put what the person may see into the `selection`, as for a list. `eachOf` answers for every row of the question, with zeros where the selection has no record.
 
 `trendOf` makes the steps of a span in the zone of the person, and gives the days before it as `before`. `tallyOf` counts, adds up and fills the steps.

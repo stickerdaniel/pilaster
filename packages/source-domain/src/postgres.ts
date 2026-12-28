@@ -43,6 +43,7 @@ import {
 	termsIn,
 	type Amount,
 	type Group,
+	type InRow,
 	type Measure,
 	type Order,
 	type Selection,
@@ -368,6 +369,21 @@ const openTable = Effect.fnUntraced(function* (
 		);
 	};
 
+	const amountsInRows = (
+		selection: Selection<AnyRow>,
+		through: string,
+		{ by, starts }: Steps,
+		field?: string
+	) =>
+		Effect.map(
+			sql<InRow>`
+				SELECT ${named(`value.${through}`)} AS "id",
+					width_bucket(${named(`value.${by}`)}, ${starts}::float8[]) - 1 AS "step", ${amountsOf(field)}
+				FROM ${table} WHERE ${chosen(selection)} GROUP BY 1, 2`,
+			(found): readonly InRow[] =>
+				found.map((amount) => exactly({ ...amount, id: restored(amount.id) }))
+		);
+
 	const words = (selection: Selection<AnyRow>, field: string) => {
 		const at = named(`value.${field}`);
 		return Effect.map(
@@ -440,6 +456,7 @@ const openTable = Effect.fnUntraced(function* (
 		count,
 		tally,
 		amounts,
+		amountsInRows,
 		words,
 		all: (selection: Selection<AnyRow>) =>
 			rowsOf(
@@ -498,6 +515,7 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 							count: (selection) => use((table) => table.count(selection)),
 							tally: (...asked) => use((table) => table.tally(...asked)),
 							amounts: (...asked) => use((table) => table.amounts(...asked)),
+							amountsInRows: (...asked) => use((table) => table.amountsInRows(...asked)),
 							words: (...asked) => use((table) => table.words(...asked)),
 							all: (selection) => use((table) => table.all(selection))
 						};
