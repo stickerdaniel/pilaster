@@ -83,7 +83,6 @@ export interface NumberCard {
 	readonly metric: AnyMetric;
 	readonly through: string | undefined;
 	readonly startsWith: Period | undefined;
-	readonly measured: AnyBoundField | undefined;
 }
 
 export interface TypedAhead {

@@ -18,6 +18,7 @@ import { startDemo } from './testing/server.ts';
 
 const { set } = Effect.runSync(generateFixtures(NOON, 1000));
 const { red, blue, ending, bookingsOf } = bookingsAround(set);
+const { access } = Bookings;
 const caretaker = set.persons.find(({ role }) => role === 'caretaker')?.id ?? '';
 const few = {
 	...set,
@@ -40,7 +41,7 @@ beforeEach(() => {
 	vi.setSystemTime(NOON);
 });
 afterEach(() => {
-	Object.assign(Object.getPrototypeOf(Bookings), { access: Bookings.access });
+	Object.assign(Object.getPrototypeOf(Bookings), { access });
 	vi.useRealTimers();
 });
 

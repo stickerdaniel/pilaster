@@ -159,15 +159,15 @@ test('an answer for a card leaves the cell alone in which a person types', async
 	});
 	await expect(page.locator('tbody [data-row-link]').first()).toBeVisible();
 	await expect(column(page).getByRole('listitem')).toHaveCount(1);
-	await page.locator('tbody tr').first().locator('[data-cell="title"]').focus();
+	await page.locator('tbody tr').first().locator('[data-cell="cost"]').focus();
 	await page.keyboard.press('Enter');
 	const field = page.locator('[data-cell-value] input');
 	await expect(field).toBeFocused();
-	await page.keyboard.type('Half a word');
+	await page.keyboard.type('140');
 	const place = await placeOf(field);
 	answer();
 	await expect(column(page).getByRole('progressbar')).toBeVisible();
-	await expect(field).toHaveValue(/Half a word$/);
+	await expect(field).toHaveValue('140');
 	expect(await placeOf(field)).toEqual(place);
 });
 

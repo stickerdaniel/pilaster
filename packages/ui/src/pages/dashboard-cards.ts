@@ -427,10 +427,13 @@ export const columnCard = <Msg>(h: Html.H<Msg>, card: ColumnCard<Msg>) => {
 					h.h2.children(
 						h.a
 							.class(
-								'inline-flex items-center gap-1.5 rounded-sm underline-offset-4 outline-hidden after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50 [[href]]:group-hover:underline [[href]]:after:absolute [[href]]:after:inset-0'
+								'rounded-sm underline-offset-4 outline-hidden after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50 [[href]]:group-hover:underline [[href]]:after:absolute [[href]]:after:inset-0'
 							)
 							.attrs({ href, tabindex: href === undefined ? '-1' : undefined })
-							.children(title, href !== undefined && Icon(h, ArrowRightIcon, 'size-3.5 shrink-0'))
+							.children(
+								title,
+								href !== undefined && Icon(h, ArrowRightIcon, 'ml-1.5 inline size-3.5')
+							)
 					),
 					help
 				),

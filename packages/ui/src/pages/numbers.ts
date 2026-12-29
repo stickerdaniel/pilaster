@@ -25,7 +25,8 @@ import { routeTo, RouteValue, type AnyRoutes } from './routes.ts';
 const NumbersProps = Schema.Struct({
 	person: Schema.String,
 	route: RouteValue,
-	drawer: Schema.NullOr(Schema.Boolean)
+	drawer: Schema.NullOr(Schema.Boolean),
+	asks: Schema.Boolean
 });
 type NumbersProps = typeof NumbersProps.Type;
 
@@ -81,7 +82,7 @@ export const numbersOf = (kit: Kit, routes: AnyRoutes, place: 'list' | 'record')
 			{
 				query: queriesOf(card.metric.of).TallyRecords,
 				args: ({ props }: { readonly props: NumbersProps }) =>
-					cardsFor(props.person).includes(card)
+					props.asks && cardsFor(props.person).includes(card)
 						? { counted: hereIn(props, card).counted }
 						: undefined
 			}

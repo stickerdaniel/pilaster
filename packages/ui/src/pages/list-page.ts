@@ -1148,7 +1148,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			const cards = (drawer: boolean | null) =>
 				Numbers(h, {
 					key: 'numbers',
-					props: { person, route: h.props.route, drawer },
+					props: { person, route: h.props.route, drawer, asks: true },
 					onEmit: {
 						Closed: () => ListMessage.ToggledNumbers({ open: false }),
 						Left: () => ListMessage.LeftNumbers()

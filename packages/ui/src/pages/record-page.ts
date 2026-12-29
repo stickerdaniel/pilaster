@@ -511,25 +511,24 @@ export const recordPageOf = (
 	};
 
 	let Numbers: ReturnType<typeof numbersOf> | undefined;
-	const numbersOn = (h: H, id: string, person: string, wide: string) => {
+	const numbersOn = (h: H, { id, person }: typeof RecordProps.Type, asks: boolean) => {
 		if (!buildNumbers || kit.numbersFor(person, 'record').length === 0) return null;
 		Numbers ??= buildNumbers();
 		return h.div
 			.key('numbers')
-			.class(cn('order-first', wide))
+			.class(cn('order-first', asks ? 'min-[1100px]:order-none' : 'min-[1100px]:hidden'))
+			.attr('inert', asks ? undefined : '')
 			.children(
 				Numbers(h, {
 					key: 'numbers',
-					props: { person, route: routeTo(resourceName, 'record', { id }), drawer: null },
+					props: { person, route: routeTo(resourceName, 'record', { id }), drawer: null, asks },
 					onEmit: { Closed: () => undefined, Left: () => undefined }
 				})
 			);
 	};
 
-	const loading = (
-		h: H,
-		{ id, person, lists, who }: Pick<typeof RecordProps.Type, 'id' | 'person' | 'lists' | 'who'>
-	) => {
+	const loading = (h: H, props: typeof RecordProps.Type) => {
+		const { person, lists, who } = props;
 		const bar = Skeleton(h, { class: 'my-0.5 h-4 w-3/5' });
 		const groups = groupsOf(person, {});
 		return h.div.class(PAGE).children(
@@ -543,7 +542,7 @@ export const recordPageOf = (
 					Skeleton(h, {
 						class: 'order-first -mb-2 h-9 md:w-52 min-[1100px]:hidden'
 					}).attr('aria-hidden', 'true'),
-				numbersOn(h, id, person, 'min-[1100px]:hidden'),
+				numbersOn(h, props, false),
 				h.div
 					.class(STACK)
 					.attr('aria-hidden', 'true')
@@ -695,7 +694,7 @@ export const recordPageOf = (
 							.attr('inert', covered ? '' : undefined)
 							.children(
 								!removed && actionsOf(h, current, person, waiting),
-								!removed && numbersOn(h, id, person, 'min-[1100px]:order-none'),
+								!removed && numbersOn(h, h.props, true),
 								historyOf(h, current, person, now, model)
 							),
 						hasLists &&
