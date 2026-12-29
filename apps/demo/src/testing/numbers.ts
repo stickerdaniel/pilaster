@@ -21,6 +21,12 @@ export class EndedPerDay extends Admin.Metric('EndedPerDay', {
 	trend: true
 }) {}
 
+export class AllBookings extends Admin.Metric('AllBookings', {
+	of: Bookings,
+	title: 'All bookings',
+	goal: 5
+}) {}
+
 export class InternalCost extends Admin.Metric('InternalCost', {
 	of: Repairs,
 	title: 'Coins for internal repairs',

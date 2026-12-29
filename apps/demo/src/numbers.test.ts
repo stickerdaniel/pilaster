@@ -12,7 +12,7 @@ import { Held, HeldPerDay, RepairCost } from './overview.ts';
 import { Repairs } from './repairs/Repairs.ts';
 import { Rooms } from './rooms/Rooms.ts';
 import { button, visit } from './testing/app.ts';
-import { CARDS, EndedPerDay, InternalCost, numbersPages } from './testing/numbers.ts';
+import { AllBookings, CARDS, EndedPerDay, InternalCost, numbersPages } from './testing/numbers.ts';
 import { bookingsAround, NOON } from './testing/overview.ts';
 import { startDemo } from './testing/server.ts';
 
@@ -217,6 +217,22 @@ test('a card keeps its own filter against another one in the list, and its link 
 			yield* session.follow(linkOf(session, Held) ?? '');
 			yield* session.answered;
 			expect(footOf(session)).toBe('5 bookings');
+		})
+	));
+
+test('a goal says how far the rows of the list are from it', () =>
+	run(
+		Effect.gen(function* () {
+			const demo = yield* startDemo(few);
+			const cards = [{ besideListOf: Bookings, metrics: [AllBookings] }];
+			for (const [asked, said] of [
+				['', '200%10of 55 above the goal'],
+				['?status=declined', '20%1of 54 to go'],
+				[`?end=last+30+days&roomId=${red.value}`, '100%5of 5Goal reached']
+			] as const) {
+				const session = yield* opens(demo, `/bookings${asked}`, { cards });
+				expect(cardOf(session, AllBookings)).toBe(`All bookings${said}`);
+			}
 		})
 	));
 
