@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, type Page } from '@playwright/test';
+import * as Effect from 'effect/Effect';
 import { holdBack, open, set, test, visit } from './demo.ts';
 
 const [first] = set.repairs as [(typeof set.repairs)[number]];
@@ -109,6 +110,27 @@ test('the person goes on in the admin while the file is made, a closed tab asks 
 	await button(page, 'Close: Exported repairs').press('Enter');
 	await expect(opener(page)).toHaveCount(0);
 	await expect(page.getByRole('heading', { level: 1, name: 'Rooms' })).toBeFocused();
+});
+
+test('a panel that closes takes a saved export along and keeps a stopped one', async ({
+	page,
+	start
+}) => {
+	const demo = await start(fixtures);
+	await open(page, demo, { path: '/repairs' });
+	await fileAfter(page, () => button(page, 'Export 3 repairs').click());
+	await expect(panel(page)).toContainText('The file with 3 rows is saved.');
+	await opener(page).click();
+	await expect(opener(page)).toHaveCount(0);
+
+	await Effect.runPromise(demo.makeMember('1'));
+	await button(page, 'Export 3 repairs').click();
+	await expect(panel(page)).toContainText('you may no longer export repairs');
+	await opener(page).click();
+	await expect(panel(page)).toHaveCount(0);
+	await page.getByRole('link', { name: 'Rooms', exact: true }).click();
+	await expect(page.getByRole('heading', { level: 1, name: 'Rooms' })).toBeVisible();
+	await expect(opener(page)).toHaveText(/Export stopped/);
 });
 
 for (const { width, words } of [
