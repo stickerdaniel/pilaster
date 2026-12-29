@@ -589,6 +589,10 @@ test('Escape right after a form opened gives the focus back to its button, also 
 	await expect(button(page, 'New booking')).toBeFocused();
 });
 
+const LONG_FADE = '[role=dialog][data-ending-style] { transition-duration: 60s !important; }';
+const endFade = (page: Page) =>
+	form(page).evaluate((faded) => faded.getAnimations().forEach((fade) => fade.finish()));
+
 test('a person opens a form again while it fades away after they saved it', async ({
 	page,
 	full
@@ -596,11 +600,10 @@ test('a person opens a form again while it fades away after they saved it', asyn
 	await open(page, full, { path: `/bookings/${requested.id}/edit` });
 	await firstFocus(page);
 	await write(reason(page), 'Quarterly review');
-	await page.addStyleTag({
-		content: '[role=dialog][data-ending-style] { transition-duration: 1.5s !important; }'
-	});
+	const slow = await page.addStyleTag({ content: LONG_FADE });
 	await button(page, 'Save').click();
 	await expect(form(page)).toHaveAttribute('data-ending-style');
+	await slow.evaluate((style) => style.remove());
 	await button(page, 'Edit').press('Enter');
 	await firstFocus(page);
 	await write(reason(page), 'Monthly review');
@@ -618,15 +621,11 @@ test('a person who follows a link before the page has left a closed form stays t
 	await open(page, full, { path: `/bookings/${requested.id}/edit` });
 	await firstFocus(page);
 	await write(reason(page), 'Quarterly review');
-	await page.addStyleTag({
-		content: '[role=dialog][data-ending-style] { transition-duration: 0.5s !important; }'
-	});
+	await page.addStyleTag({ content: LONG_FADE });
 	await button(page, 'Save').click();
 	await expect(form(page)).toHaveAttribute('data-ending-style');
 	await tasks.fromNow();
-	await form(page).evaluate((faded) =>
-		Promise.all(faded.getAnimations().map(({ finished }) => finished))
-	);
+	await endFade(page);
 	await page.getByRole('link', { name: 'Rooms', exact: true }).press('Enter');
 	await expect(page).toHaveURL(/\/rooms$/);
 	await tasks.release();

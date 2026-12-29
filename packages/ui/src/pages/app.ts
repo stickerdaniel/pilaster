@@ -35,6 +35,7 @@ import {
 	type Kit
 } from './kit.ts';
 import { menuOf } from './menu.ts';
+import { moveOn, Place } from './move-on.ts';
 import { navigationOf, opensForm, recordIn, resourceIn } from './navigation.ts';
 import type { OwnPage } from './own-page.ts';
 import { Choice, Keep, Kept, keptAfter, LETTERS, lettersIn, OtherTabs } from './person-store.ts';
@@ -68,21 +69,6 @@ const Undo = Schema.Struct({
 	action: Schema.String,
 	row: Schema.NullOr(AnyRow)
 });
-
-const Place = Schema.Struct({ route: RouteValue, index: Schema.Int });
-
-const MoveOn = Command.make(
-	'MoveOn',
-	{ args: { index: Schema.Int, to: Schema.NullOr(RouteValue) } },
-	({ index, to }) =>
-		Router.Router.use((router) => {
-			if (router.location().index !== index) return Effect.void;
-			return to === null ? router.back : router.replace(to);
-		})
-);
-
-const moveOn = ({ index }: typeof Place.Type, to: RouteValue | null) =>
-	MoveOn.make({ index, to }).pipe(Command.asNoop);
 
 const RecordRead = Schema.Struct({
 	resource: Schema.String,
