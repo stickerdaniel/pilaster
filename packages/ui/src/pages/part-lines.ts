@@ -149,6 +149,22 @@ const LineEvents = UiSchema.TaggedEnum({ Did: { what: Schema.String } });
 
 type SortableListParts = Component.Headless.Parts<typeof SortableList>;
 
+type LinesHtml = Html.H<LinesMessage>;
+type LinesContent = View.Content<LinesMessage, never>;
+type Look = readonly [
+	row: PartRow,
+	number: number,
+	count: number,
+	last: boolean,
+	body: string,
+	start: string | undefined,
+	autofocus: boolean,
+	busy: boolean,
+	full: string,
+	fresh: boolean,
+	label: string
+];
+
 const Lines = Html.ref('PartLines', 'div');
 
 const FocusLine = Command.make(
@@ -412,6 +428,8 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 		return $.set(next).emit(LinesEvents.Changed({ draft: next.sent, label: next.label, upload }));
 	};
 
+	const numbersOf = (rows: readonly PartRow[]): Readonly<Record<string, number>> =>
+		Object.fromEntries(thereIn(rows).map(({ id }, at) => [id, at + 1]));
 	const numberOf = (rows: readonly PartRow[], part: string) =>
 		thereIn(rows).findIndex(({ id }) => id === part) + 1;
 
@@ -549,6 +567,98 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 		return change($, rows.with(at, taken)).run(focusAt($.props, key));
 	};
 
+	const did = (part: string, what: string) => {
+		if (what === 'up' || what === 'down') return LinesMessage.Moved({ part, step: what });
+		if (what === 'below') return LinesMessage.Asked({ after: part, like: null });
+		if (what === 'copy') return LinesMessage.Asked({ after: part, like: part });
+		if (what === 'remove') return LinesMessage.Removed({ part });
+		if (what === 'restore') return LinesMessage.Restored({ part });
+		return LinesMessage.Toggled({ part });
+	};
+	const lists = new WeakMap<LinesHtml, SortableListParts>();
+	const withList = (h: LinesHtml, list: SortableListParts) => {
+		lists.set(h, list);
+		return list;
+	};
+
+	const line = (
+		h: LinesHtml,
+		look: Look,
+		problems: number,
+		isOpen: boolean,
+		[notes, fields]: readonly [LinesContent, LinesContent]
+	) => {
+		const list = lists.get(h);
+		const [row, number, count, last, body, start, autofocus, busy, full, fresh, label] = look;
+		const isRemoved = row.removed === true;
+		const { title, summary } = shownOf(row, label);
+		return (
+			list &&
+			SortableListItem(h, list, {
+				id: row.id,
+				class:
+					'border-t first:border-transparent data-dragging:z-20 sm:first:rounded-t-[calc(var(--radius-md)-1px)] sm:last:rounded-b-[calc(var(--radius-md)-1px)]'
+			})
+				.attr('data-part', row.id)
+				.onMount(DragByHandle())
+				.children(
+					h.div
+						.class(
+							cn(
+								'flex px-1 py-0.5 md:py-1.25',
+								isOpen && 'rounded-t-[inherit] border-b bg-muted/50',
+								isRemoved ? 'items-center pr-4' : 'items-start'
+							)
+						)
+						.children(
+							isRemoved || count < 2
+								? h.span.class('size-8 shrink-0')
+								: SortableListHandle(h, list, {
+										id: row.id,
+										label: `Move ${noun.one} ${number}`,
+										class: 'size-8 max-md:h-10 pointer-coarse:after:-inset-1.5'
+									}),
+							PartLine(h, {
+								key: row.id,
+								props: {
+									id: body,
+									noun: noun.one,
+									number,
+									title,
+									summary,
+									problems,
+									open: isOpen,
+									fresh,
+									removed: isRemoved,
+									last,
+									busy,
+									start,
+									autofocus,
+									full
+								},
+								onEmit: { Did: ({ what }) => did(row.id, what) }
+							})
+						),
+					SortableListSteps(h, list, {
+						...STEPS,
+						id: row.id,
+						class: 'px-4 pt-1 pb-3 md:pointer-fine:hidden'
+					}),
+					h.div.children(
+						!isOpen && notes,
+						isOpen &&
+							h.div
+								.key('fields')
+								.id(body)
+								.class('@container')
+								.attrs({ role: 'group', 'aria-label': `${capital(noun.one)} ${number}` })
+								.children(notes, fields)
+					)
+				)
+		);
+	};
+	const closedLine = (h: LinesHtml, ...look: Look) => line(h, look, 0, false, [false, false]);
+
 	const linesView = Html.component({
 		name: `${resource.resourceName} ${own.id}`,
 		props: LinesProps,
@@ -602,6 +712,7 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 			const held = new Map(rowsIn(before).map((row) => [row.id, row]));
 			const there = thereIn(rows);
 			const [top] = there;
+			const numbers = numbersOf(rows);
 			const isFull = there.length >= most;
 			const full = isFull ? fullText : '';
 			const noteAt = (key: string) => told.filter((each) => each.key === key);
@@ -694,14 +805,6 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 				});
 			};
 
-			const did = (part: string, what: string) => {
-				if (what === 'up' || what === 'down') return LinesMessage.Moved({ part, step: what });
-				if (what === 'below') return LinesMessage.Asked({ after: part, like: null });
-				if (what === 'copy') return LinesMessage.Asked({ after: part, like: part });
-				if (what === 'remove') return LinesMessage.Removed({ part });
-				if (what === 'restore') return LinesMessage.Restored({ part });
-				return LinesMessage.Toggled({ part });
-			};
 			const footButton = (row: PartRow, what: 'copy' | 'remove', text: string, icon: IconData) => {
 				const isOff = busy || (what === 'copy' && isFull);
 				const number = numberOf(rows, row.id);
@@ -756,82 +859,40 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 				return `${name} goes to ${place}${below}.`;
 			};
 
-			const lineOf = (list: SortableListParts, row: PartRow) => {
-				const isOpen = row.id === open;
-				const isRemoved = row.removed === true;
-				const number = numberOf(rows, row.id);
-				const { title, summary } = shownOf(row, label);
-				const body = inputId(id, row.id, 'fields');
-				return SortableListItem(h, list, {
-					id: row.id,
-					class:
-						'border-t first:border-transparent data-dragging:z-20 sm:first:rounded-t-[calc(var(--radius-md)-1px)] sm:last:rounded-b-[calc(var(--radius-md)-1px)]'
-				})
-					.attr('data-part', row.id)
-					.onMount(DragByHandle())
-					.children(
+			const lineOf = (list: SortableListParts, row: PartRow, index: number) => {
+				const { moving, dragging } = list;
+				const problems = told.filter(({ key }) => partIn(key) === row.id).length;
+				const start = row === top ? id : undefined;
+				const look = [
+					row,
+					numbers[row.id] ?? 0,
+					there.length,
+					row === there.at(-1),
+					inputId(id, row.id, 'fields'),
+					start,
+					autofocus && row === top,
+					busy,
+					full,
+					!held.has(row.id),
+					label
+				] as const;
+				const isStill =
+					row.id !== open &&
+					problems === 0 &&
+					(!moving || (dragging && moving.id !== row.id && moving.to !== index));
+				if (isStill) return h.lazy(closedLine, ...look);
+				return line(h, look, problems, row.id === open, [
+					partNotes(row),
+					row.id === open && [
+						h.div.class(cn(GRID, 'p-4')).children(inputsOf(row)),
 						h.div
-							.class(
-								cn(
-									'flex px-1 py-0.5 md:py-1.25',
-									isOpen && 'rounded-t-[inherit] border-b bg-muted/50',
-									isRemoved ? 'items-center pr-4' : 'items-start'
-								)
-							)
+							.class('flex gap-2 border-t px-4 py-3')
 							.children(
-								isRemoved || there.length < 2
-									? h.span.class('size-8 shrink-0')
-									: SortableListHandle(h, list, {
-											id: row.id,
-											label: `Move ${noun.one} ${number}`,
-											class: 'size-8 max-md:h-10 pointer-coarse:after:-inset-1.5'
-										}),
-								PartLine(h, {
-									key: row.id,
-									props: {
-										id: body,
-										noun: noun.one,
-										number,
-										title,
-										summary,
-										problems: told.filter(({ key }) => partIn(key) === row.id).length,
-										open: isOpen,
-										fresh: !held.has(row.id),
-										removed: isRemoved,
-										last: number === there.length,
-										busy,
-										start: row === top ? id : undefined,
-										autofocus: autofocus && row === top,
-										full
-									},
-									onEmit: { Did: ({ what }) => did(row.id, what) }
-								})
-							),
-						SortableListSteps(h, list, {
-							...STEPS,
-							id: row.id,
-							class: 'px-4 pt-1 pb-3 md:pointer-fine:hidden'
-						}),
-						h.div.children(
-							!isOpen && partNotes(row),
-							isOpen &&
-								h.div
-									.key('fields')
-									.id(body)
-									.class('@container')
-									.attrs({ role: 'group', 'aria-label': `${capital(noun.one)} ${number}` })
-									.children(
-										partNotes(row),
-										h.div.class(cn(GRID, 'p-4')).children(inputsOf(row)),
-										h.div
-											.class('flex gap-2 border-t px-4 py-3')
-											.children(
-												footButton(row, 'copy', 'Duplicate', CopyIcon),
-												footButton(row, 'remove', 'Remove', Trash2Icon)
-											)
-									)
-						)
-					);
+								footButton(row, 'copy', 'Duplicate', CopyIcon),
+								footButton(row, 'remove', 'Remove', Trash2Icon)
+							)
+					]
+				]);
 			};
 
 			const error = textsOf(elsewhere);
@@ -862,10 +923,10 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 							onEmit: ({ from, to }) => LinesMessage.Sorted({ from, to }),
 							view: (list) =>
 								h.div.children(
-									SortableListContent(h, list, {
+									SortableListContent(h, withList(h, list), {
 										class:
 											'isolation-auto -mx-4 border-y has-[>[data-dragging]]:after:fixed has-[>[data-dragging]]:after:inset-0 has-[>[data-dragging]]:after:z-10 sm:mx-0 sm:rounded-md sm:border sm:not-has-[>[data-raised]]:overflow-clip'
-									}).children(rows.map((row) => lineOf(list, row))),
+									}).children(rows.map((row, index) => lineOf(list, row, index))),
 									SortableListStatus(h, list, saidOf)
 								)
 						}),
