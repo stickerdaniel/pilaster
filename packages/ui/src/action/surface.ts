@@ -78,6 +78,7 @@ const SurfaceProps = Schema.Struct({
 	late: Schema.Boolean,
 	waits: Schema.Boolean,
 	anchor: Schema.optional(Schema.String),
+	nested: Schema.Boolean,
 	who: Schema.NullOr(WhoIsHere),
 	run: Run
 });
@@ -231,7 +232,7 @@ export const surfaceOf = (
 						Command.asNoop
 					)
 				),
-			StartedToClose: ($) => $.set({ ...$.model, closing: true }),
+			StartedToClose: ($) => $.set({ ...$.model, closing: !$.props.nested }),
 			Released: ($) => $.set({ ...$.model, closing: false }).emit(SurfaceEvents.Released()),
 			SettledClosed: ($) => $.emit(SurfaceEvents.Settled())
 		},

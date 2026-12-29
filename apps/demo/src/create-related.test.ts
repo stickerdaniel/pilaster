@@ -1,0 +1,292 @@
+import * as Effect from 'effect/Effect';
+import * as Latch from 'effect/Latch';
+import { HtmlLocator } from 'effect/ui/html/testing';
+import { Locator } from 'effect/ui/testing';
+import { expect, test } from 'vitest';
+import { button, visit } from './testing/app.ts';
+import { openVenue, type Role } from './testing/venue.ts';
+
+const dialog = (name: string) => HtmlLocator.role('dialog', { name });
+const inside = (name: string, locator: Parameters<typeof Locator.inside>[1]) =>
+	Locator.inside(dialog(name), locator);
+const label = HtmlLocator.label;
+const field = (name: string) =>
+	HtmlLocator.role('combobox', { name: new RegExp(`^${name}( \\(optional\\))?$`) });
+const popup = Locator.make('the open popup', (root) =>
+	Locator.elements(root).filter(
+		(node) => 'popover' in node.attrs && HtmlLocator.popoverState(node) === 'open'
+	)
+);
+const option = (name: string | RegExp) =>
+	Locator.inside(popup, HtmlLocator.role('option', { name }));
+const alert = HtmlLocator.role('alert');
+
+const ROOM = 'New room';
+const SPONSOR = 'New sponsor';
+const EVENT = 'New event';
+const LOCATION = 'New location';
+const NEW = /^New /;
+
+const open = (
+	url: string,
+	{
+		role = 'office',
+		has = []
+	}: {
+		readonly role?: Role;
+		readonly has?: ReadonlyArray<readonly [id: string, name: string, secret?: boolean]>;
+	} = {}
+) =>
+	Effect.gen(function* () {
+		const venue = yield* openVenue;
+		yield* Effect.forEach([['annex', 'North Annex'] as const, ...has], (each) =>
+			venue.addLocation(...each)
+		);
+		const session = yield* visit('', { url, person: venue.idOf(role), views: venue.views });
+		yield* session.answered;
+		const press = (locator: Parameters<typeof session.click>[0]) =>
+			Effect.andThen(session.click(locator), session.answered);
+		const search = Effect.fn(function* (picker: Locator.Locator, title: string, text: string) {
+			yield* session.click(picker);
+			yield* session.type(
+				title === '' ? picker : Locator.inside(popup, label(`Search ${title}`)),
+				text
+			);
+			yield* session.wait('300 millis');
+			yield* session.answered;
+		});
+		const ask = Effect.fn(function* (picker: Locator.Locator, one: string, text: string) {
+			yield* search(picker, one === 'sponsor' ? '' : one, text);
+			yield* press(option(`New ${one} “${text}”`));
+		});
+		return { ...venue, ...session, press, search, ask };
+	});
+
+const name = inside(LOCATION, label('Name'));
+const create = inside(LOCATION, button('Create location'));
+
+test('a missing location is created on the way, and the room keeps what was typed', () =>
+	Effect.gen(function* () {
+		const page = yield* open('/rooms/new');
+		const [title, location] = [inside(ROOM, label('Name')), inside(ROOM, field('Location'))];
+		yield* page.type(title, 'Studio');
+		yield* page.ask(location, 'location', 'Harbour');
+		yield* page.expect(name).toHaveValue('Harbour');
+		yield* page.expect(inside(LOCATION, label('Create another'))).toBeAbsent();
+		yield* page.press(create);
+		yield* page.expect(dialog(LOCATION)).toBeAbsent();
+		yield* page.expect(location).toHaveText('Harbour');
+		yield* page.expect(title).toHaveValue('Studio');
+		yield* page.expect(Locator.text('Created. It stays, even if you cancel this room.')).toExist();
+		expect(page.sent).toHaveLength(1);
+
+		yield* page.press(inside(ROOM, button('Create room')));
+		const { entries } = yield* page.client.RoomPage({
+			search: '',
+			filters: {},
+			sort: { by: 'id', descending: false },
+			take: 25,
+			after: null
+		});
+		const [made] = page.sent as ReadonlyArray<{ readonly input: { readonly id: string } }>;
+		expect(entries.map(({ record }) => record)).toMatchObject([
+			{ name: 'Studio', locationId: made?.input.id }
+		]);
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('the first of all rows wins, and the last row creates without a name', () =>
+	Effect.gen(function* () {
+		const page = yield* open('/rooms/new');
+		yield* page.search(inside(ROOM, field('Location')), 'location', 'north');
+		yield* page.expect(option('North Annex')).toHaveAttribute('data-highlighted', '');
+		yield* page.expect(option('New location “north”')).toExist();
+		yield* page.type(Locator.inside(popup, label('Search location')), '');
+		yield* page.settled;
+		yield* page.press(option('New location'));
+		yield* page.expect(name).toHaveValue('');
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('a refused name stays in the second form, and the first form hears nothing', () =>
+	Effect.gen(function* () {
+		const page = yield* open('/rooms/new');
+		yield* page.search(inside(ROOM, field('Location')), 'location', '');
+		yield* page.press(option('New location'));
+		yield* page.press(create);
+		yield* page.expect(inside(LOCATION, alert)).toHaveText('Enter a name.');
+		yield* page.expect(inside(ROOM, alert)).toBeAbsent();
+		expect(page.sent).toEqual([]);
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('a slow answer sends one command, and Enter counts as one press', () =>
+	Effect.gen(function* () {
+		const page = yield* open('/rooms/new');
+		yield* page.ask(inside(ROOM, field('Location')), 'location', 'Harbour');
+		yield* Latch.close(page.gates.creates);
+		yield* page.submit(name);
+		yield* page.settled;
+		yield* page.submit(name);
+		yield* page.click(create);
+		yield* page.play.expectIgnored();
+		yield* page.settled;
+		expect(page.sent).toHaveLength(1);
+		yield* page.expect(inside(ROOM, field('Location'))).toHaveText('Choose a location');
+		yield* Latch.open(page.gates.creates);
+		yield* page.answered;
+		yield* page.expect(inside(ROOM, field('Location'))).toHaveText('Harbour');
+		expect(page.sent).toHaveLength(1);
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('the second person reads who was faster and takes that location with one press', () =>
+	Effect.gen(function* () {
+		const page = yield* open('/rooms/new');
+		yield* page.ask(inside(ROOM, field('Location')), 'location', 'Harbour');
+		yield* page.addLocation('port', 'Harbour');
+		yield* page.press(create);
+		yield* page.expect(inside(LOCATION, alert)).toHaveText(/Someone just created Harbour\./);
+		yield* page.expect(inside(ROOM, alert)).toBeAbsent();
+		yield* page.press(inside(LOCATION, button('Use Harbour')));
+		yield* page.expect(dialog(LOCATION)).toBeAbsent();
+		yield* page.expect(inside(ROOM, field('Location'))).toHaveText('Harbour');
+		yield* page.expect(Locator.text('It stays')).toBeAbsent();
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('a taken name of a hidden location shows no name and no way to it', () =>
+	Effect.gen(function* () {
+		const page = yield* open('/rooms/new', {
+			role: 'reception',
+			has: [['vault', 'Vault Nine', true]]
+		});
+		yield* page.ask(inside(ROOM, field('Location')), 'location', 'vault nine');
+		yield* page.press(create);
+		yield* page.expect(inside(LOCATION, alert)).toHaveText('This name is taken.');
+		yield* page.expect(Locator.text('Vault Nine')).toBeAbsent();
+		yield* page.expect(HtmlLocator.role('button', { name: /^Use / })).toBeAbsent();
+		yield* page.expect(dialog(LOCATION)).toExist();
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('a location that its creator cannot see leaves the field empty and says so', () =>
+	Effect.gen(function* () {
+		const page = yield* open('/rooms/new', { role: 'reception' });
+		yield* page.ask(inside(ROOM, field('Location')), 'location', 'Vault');
+		yield* page.press(inside(LOCATION, HtmlLocator.role('checkbox', { name: 'Secret' })));
+		yield* page.press(create);
+		yield* page.expect(dialog(LOCATION)).toBeAbsent();
+		yield* page.expect(inside(ROOM, field('Location'))).toHaveText('Choose a location');
+		yield* page
+			.expect(Locator.text('The location exists, and you cannot choose it here.'))
+			.toExist();
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('a person who may choose but not create reads that, and finds no way to a form', () =>
+	Effect.gen(function* () {
+		const page = yield* open('/events/new', { role: 'caretaker' });
+		yield* page.search(inside(EVENT, field('Location')), 'location', 'Harbour');
+		yield* page.expect(Locator.text('You can choose a location, but not create one.')).toExist();
+		yield* page.expect(option(NEW)).toBeAbsent();
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('the server refuses a person who lost the right with the second form open', () =>
+	Effect.gen(function* () {
+		const page = yield* open('/rooms/new', { role: 'reception' });
+		yield* page.ask(inside(ROOM, field('Location')), 'location', 'Harbour');
+		yield* page.rank('reception', 'caretaker');
+		yield* page.press(create);
+		yield* page
+			.expect(inside(LOCATION, alert))
+			.toHaveText('The location was not savedYou do not have the right to do this.');
+		yield* page.expect(name).toHaveValue('Harbour');
+		expect(yield* page.client.LocationCount({ search: '', filters: {} })).toBe(1);
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('a reference with create: false, a cell and a filter have no such row', () =>
+	Effect.gen(function* () {
+		const page = yield* open('/events/new');
+		yield* page.click(field('Location for rain'));
+		yield* page.expect(option('North Annex')).toExist();
+		yield* page.expect(option(NEW)).toBeAbsent();
+		yield* page.press(option('North Annex'));
+		yield* page.click(field('Location'));
+		yield* page.expect(option('New location')).toExist();
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('three forms stand on each other, and the third has no way to a fourth', () =>
+	Effect.gen(function* () {
+		const page = yield* open('/events/new');
+		yield* page.ask(inside(EVENT, field('Sponsors')), 'sponsor', 'Acme');
+		yield* page.ask(inside(SPONSOR, field('Room')), 'room', 'Hall');
+		yield* page.expect(inside(ROOM, label('Name'))).toHaveValue('Hall');
+		yield* page.click(inside(ROOM, field('Location')));
+		yield* page.expect(option('North Annex')).toExist();
+		yield* page.expect(option(NEW)).toBeAbsent();
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('a taken ID leads to the sponsor that has it', () =>
+	Effect.gen(function* () {
+		const page = yield* open('/events/new');
+		yield* page.ask(inside(EVENT, field('Sponsors')), 'sponsor', 'Acme');
+		const made = yield* page.client.CreateSponsor({ id: 'acme', name: 'Acme Ltd', roomId: null });
+		yield* page.client.SponsorDetails({ id: 'acme' }, { atLeast: made.commits });
+		yield* page.type(inside(SPONSOR, label('ID')), 'acme');
+		yield* page.press(inside(SPONSOR, button('Create sponsor')));
+		yield* page.press(inside(SPONSOR, button('Use Acme Ltd')));
+		yield* page.expect(dialog(SPONSOR)).toBeAbsent();
+		yield* page.expect(Locator.text('Acme Ltd')).toExist();
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('a part of a record gets its new location, and its sibling stays empty', () =>
+	Effect.gen(function* () {
+		const page = yield* open('/events/new');
+		yield* page.press(button('Add talk'));
+		const inPart = Locator.and(field('Location'), Locator.attr('id', /-talks-.*-locationId$/));
+		const ofEvent = Locator.and(field('Location'), Locator.not(inPart));
+		yield* page.ask(inPart, 'location', 'Harbour');
+		yield* page.press(create);
+		yield* page.expect(ofEvent).toHaveText('Choose a location');
+		yield* page.expect(inPart).toHaveText('Harbour');
+		yield* page.expect(Locator.text('Created. It stays, even if you cancel this event.')).toExist();
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('an action gets the way to a new location as well', () =>
+	Effect.gen(function* () {
+		const page = yield* open('/rooms');
+		const event = { title: 'Fair', locationId: null, roomId: null, rainId: null, sponsorIds: [] };
+		const rest = { start: 0, end: 3_600_000, talks: [], note: '' };
+		const made = yield* page.client.CreateEvent({ id: 'fair', ...event, ...rest });
+		yield* page.client.EventDetails({ id: 'fair' }, { atLeast: made.commits });
+		yield* page.follow('/events/fair');
+		yield* page.answered;
+		yield* page.press(button('Move'));
+		yield* page.ask(inside('Move Fair', field('Location')), 'location', 'Harbour');
+		yield* page.press(create);
+		yield* page.expect(inside('Move Fair', field('Location'))).toHaveText('Harbour');
+		yield* page.expect(Locator.text('Created. It stays, even if you cancel this form.')).toExist();
+		yield* page.press(inside('Move Fair', button('Move event')));
+		const found = yield* page.client.EventDetails({ id: 'fair' });
+		expect(found?.record.locationId).toEqual(expect.any(String));
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('nobody leaves the page before the answer, and a late name changes no other form', () =>
+	Effect.gen(function* () {
+		const page = yield* open('/rooms/new');
+		yield* page.ask(inside(ROOM, field('Location')), 'location', 'Harbour');
+		yield* Latch.close(page.gates.creates);
+		yield* page.click(create);
+		yield* page.settled;
+		yield* page.follow('/sponsors');
+		yield* page.expect(dialog(LOCATION)).toExist();
+		yield* Latch.close(page.gates.choices);
+		yield* Latch.open(page.gates.creates);
+		yield* page.until(
+			Effect.repeat(
+				Effect.sync(() => page.play.root.all(dialog(LOCATION)).length),
+				{ until: (count) => count === 0 }
+			).pipe(Effect.asVoid)
+		);
+		yield* page.follow('/sponsors');
+		yield* page.click(button('Discard'));
+		yield* page.follow('/rooms/new');
+		yield* Latch.open(page.gates.choices);
+		yield* page.answered;
+		yield* page.expect(inside(ROOM, field('Location'))).toHaveText('Choose a location');
+		yield* page.expect(Locator.text('It stays')).toBeAbsent();
+	}).pipe(Effect.scoped, Effect.runPromise));

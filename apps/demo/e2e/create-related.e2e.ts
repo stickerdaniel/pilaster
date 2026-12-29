@@ -1,0 +1,198 @@
+import { expect, type Locator, type Page } from '@playwright/test';
+import { openBoard, tabTo, test } from './demo.ts';
+
+const PHONE = { width: 390, height: 844 };
+
+const form = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true });
+const room = (page: Page) => form(page, 'New room');
+const location = (page: Page) => form(page, 'New location');
+const field = (within: Locator, name = 'Location') =>
+	within.getByRole('combobox', { name: new RegExp(`^${name}( \\(optional\\))?$`) });
+const discard = (page: Page) => page.getByRole('alertdialog', { name: 'Discard what you typed?' });
+const row = (page: Page, name: string) => page.getByRole('option', { name, exact: true });
+const note = (page: Page, one: string) =>
+	page.getByText(`Created. It stays, even if you cancel this ${one}.`);
+
+const openAt = (page: Page, path: string, person?: string) =>
+	openBoard(page, path, 'e2e/venue.html', person);
+
+const ask = async (page: Page, picker: Locator, text: string) => {
+	await picker.focus();
+	await page.keyboard.press('Enter');
+	await expect(
+		page
+			.getByRole('textbox', { name: 'Search location' })
+			.or(page.getByRole('combobox', { name: 'Search location' }))
+			.filter({ visible: true })
+	).toBeFocused();
+	await page.keyboard.type(text);
+	const added = row(page, `New location “${text}”`);
+	await expect(added).toHaveAttribute('data-highlighted', '');
+	await page.keyboard.press('Enter');
+	await expect(location(page).getByLabel('Name')).toBeFocused();
+};
+
+const boxOf = async (locator: Locator) => {
+	const box = await locator.boundingBox();
+	if (!box) throw new Error('The element has no box');
+	return box;
+};
+
+for (const [name, size] of [
+	['on a wide screen', { width: 1440, height: 900 }],
+	['on a phone', PHONE]
+] as const)
+	test.describe(name, () => {
+		test.use({ viewport: size });
+
+		test('the keyboard alone creates a location and goes on in the room', async ({ page }) => {
+			await openAt(page, '/rooms/new');
+			await room(page).getByLabel('Name').fill('Studio');
+			const picker = field(room(page));
+			const before = await boxOf(picker);
+			await ask(page, picker, 'Harbour');
+			await page.keyboard.type(' View');
+			await expect(location(page).getByLabel('Name')).toHaveValue('Harbour View');
+			await page.keyboard.press('Enter');
+			await expect(location(page)).toHaveCount(0);
+			await expect(picker).toBeFocused();
+			await expect(picker).toHaveText('Harbour View');
+			await expect(note(page, 'room')).toBeVisible();
+			await expect(room(page).getByLabel('Name')).toHaveValue('Studio');
+			const after = await boxOf(picker);
+			expect([after.x, after.y]).toEqual([before.x, before.y]);
+			await page.keyboard.press('Tab');
+			await expect(room(page).getByLabel('Seats')).toBeFocused();
+			expect(await page.evaluate(() => window.venue.sent())).toBe(1);
+		});
+
+		test('Escape closes one form at a time, and asks where something was typed', async ({
+			page
+		}) => {
+			await openAt(page, '/rooms/new');
+			await ask(page, field(room(page)), 'Harbour');
+			await page.keyboard.press('Escape');
+			await expect(discard(page)).toBeVisible();
+			await page.keyboard.press('Escape');
+			await expect(discard(page)).toHaveCount(0);
+			await expect(location(page)).toBeVisible();
+			await page.keyboard.press('Escape');
+			await discard(page).getByRole('button', { name: 'Discard' }).click();
+			await expect(location(page)).toHaveCount(0);
+			await expect(room(page)).toBeVisible();
+			await expect(field(room(page))).toBeFocused();
+
+			await field(room(page)).click();
+			await row(page, 'New location').click();
+			await expect(location(page).getByLabel('Name')).toBeFocused();
+			await page.keyboard.press('Escape');
+			await expect(location(page)).toHaveCount(0);
+			await expect(room(page)).toBeVisible();
+			await page.keyboard.press('Escape');
+			await expect(room(page)).toHaveCount(0);
+		});
+
+		test('the calendar keeps its small form behind the new location', async ({ page }) => {
+			await openAt(page, '/events/calendar');
+			await page.getByRole('button', { name: 'New event' }).click();
+			const event = form(page, 'New event');
+			await event.getByLabel('Title').fill('Fair');
+			await ask(page, field(event), 'Harbour');
+			await page.keyboard.press('Enter');
+			await expect(location(page)).toHaveCount(0);
+			await expect(field(event)).toHaveText('Harbour');
+			await expect(event.getByLabel('Title')).toHaveValue('Fair');
+		});
+	});
+
+test('the first form stands still and in sight behind a dialog, and a room comes as a panel', async ({
+	page
+}) => {
+	await openAt(page, '/rooms/new');
+	await ask(page, field(room(page)), 'Harbour');
+	await expect(location(page)).toHaveAttribute('data-shape', 'dialog');
+	await openAt(page, '/events/new');
+	await field(form(page, 'New event'), 'Room').click();
+	await row(page, 'New room').click();
+	await expect(room(page)).toHaveAttribute('data-shape', 'panel');
+});
+
+test('on a phone both forms are sheets', async ({ page }) => {
+	await page.setViewportSize(PHONE);
+	await openAt(page, '/events/new');
+	await field(form(page, 'New event'), 'Room').click();
+	await row(page, 'New room').click();
+	await ask(page, field(room(page)), 'Harbour');
+	for (const sheet of [room(page), location(page)])
+		await expect(sheet).toHaveAttribute('data-slot', 'drawer-content');
+});
+
+test('a mouse that rests on the list leaves the highlighted row to the keyboard', async ({
+	page
+}) => {
+	await openAt(page, '/rooms/new');
+	const picker = field(room(page));
+	await picker.click();
+	const { x, y } = await boxOf(row(page, 'Annex'));
+	await page.mouse.move(x + 40, y + 10);
+	await page.keyboard.type('Harbour');
+	await expect(row(page, 'New location “Harbour”')).toHaveAttribute('data-highlighted', '');
+	await page.keyboard.press('Enter');
+	await expect(location(page).getByLabel('Name')).toHaveValue('Harbour');
+});
+
+test('the last row stays in sight while the list scrolls', async ({ page }) => {
+	await openAt(page, '/rooms/new');
+	await page.evaluate(async () => {
+		for (let nth = 0; nth < 30; nth += 1) await window.venue.add(`more-${nth}`, `Place ${nth}`);
+	});
+	await field(room(page)).click();
+	const last = row(page, 'New location');
+	await expect(last).toBeInViewport({ ratio: 1 });
+	for (let presses = 0; presses < 9; presses += 1) await page.keyboard.press('ArrowDown');
+	const highlighted = page.locator('[role=option][data-highlighted]').filter({ visible: true });
+	const [item, foot] = [await boxOf(highlighted), await boxOf(last)];
+	expect(item.y + item.height).toBeLessThanOrEqual(foot.y);
+	await expect(last).toBeInViewport({ ratio: 1 });
+});
+
+test('Back asks in the upper form first, and then in the lower one', async ({ page }) => {
+	await openAt(page, '/rooms');
+	await page.getByRole('button', { name: 'New room' }).click();
+	await room(page).getByLabel('Name').fill('Studio');
+	await ask(page, field(room(page)), 'Harbour');
+	await page.goBack();
+	await expect(discard(page)).toHaveCount(1);
+	await discard(page).getByRole('button', { name: 'Discard' }).click();
+	await expect(location(page)).toHaveCount(0);
+	await expect(room(page).getByLabel('Name')).toHaveValue('Studio');
+	await expect(discard(page)).toHaveCount(1);
+	await discard(page).getByRole('button', { name: 'Keep editing' }).click();
+	await expect(room(page)).toBeVisible();
+});
+
+test('a slow answer takes one command, whatever is pressed', async ({ page }) => {
+	await openAt(page, '/rooms/new');
+	await ask(page, field(room(page)), 'Harbour');
+	await page.evaluate(() => window.venue.close('creates'));
+	for (let presses = 0; presses < 3; presses += 1) await page.keyboard.press('Enter');
+	await page.keyboard.press('Escape');
+	await expect(location(page)).toBeVisible();
+	await page.evaluate(() => window.venue.open('creates'));
+	await expect(location(page)).toHaveCount(0);
+	await expect(field(room(page))).toHaveText('Harbour');
+	expect(await page.evaluate(() => window.venue.sent())).toBe(1);
+});
+
+test('the keyboard reaches "Use …" after somebody else was faster', async ({ page }) => {
+	await openAt(page, '/rooms/new');
+	await ask(page, field(room(page)), 'Harbour');
+	await page.evaluate(() => window.venue.add('port', 'Harbour'));
+	await page.keyboard.press('Enter');
+	const use = location(page).getByRole('button', { name: 'Use Harbour' });
+	await tabTo(use);
+	await page.keyboard.press('Enter');
+	await expect(location(page)).toHaveCount(0);
+	await expect(field(room(page))).toHaveText('Harbour');
+	await expect(field(room(page))).toBeFocused();
+});

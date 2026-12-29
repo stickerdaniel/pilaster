@@ -1468,6 +1468,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 					late: model.late,
 					waits: model.submits,
 					anchor: h.props.anchor,
+					nested: nested !== undefined,
 					who: h.props.who,
 					run
 				},

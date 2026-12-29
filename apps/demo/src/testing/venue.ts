@@ -24,7 +24,7 @@ import { Tables } from '../tables.ts';
 const PEOPLE = {
 	office: { id: '1', name: 'Arlo Ashdown', role: 'office', teamIds: [] },
 	reception: { id: '10', name: 'Bea Birch', role: 'reception', teamIds: [] },
-	caretaker: { id: '3', name: 'Dana Dale', role: 'caretaker', teamIds: [] }
+	caretaker: { id: '26', name: 'Dana Dale', role: 'caretaker', teamIds: [] }
 } as const;
 export type Role = keyof typeof PEOPLE;
 
@@ -112,15 +112,25 @@ const Sponsor = Schema.Struct({
 		title: 'ID',
 		admin: { as: 'id' }
 	}),
-	name: Filled
+	name: Filled,
+	roomId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => RoomRecord.schema)))
 });
 
 class SponsorRecord extends Records.Aggregate('Sponsor', { schema: Sponsor, right: MayCreate }) {}
 
+class CreateSponsor extends Admin.Action('Create', {
+	command: SponsorRecord.Create,
+	right: MayCreate,
+	title: 'New sponsor',
+	submit: 'Create sponsor',
+	saves: ({ record }, sent) => record && { ...sent, ...record }
+}) {}
+
 class Sponsors extends Records.Resource('Sponsors', {
 	from: SponsorRecord,
 	right: MayOpenRooms,
-	title: 'name'
+	title: 'name',
+	create: CreateSponsor
 }) {}
 
 const Talk = Schema.Struct({
@@ -224,10 +234,10 @@ export const openVenue = Effect.gen(function* () {
 	const asCaller = Layer.unwrap(
 		Effect.map(Caller, ({ token }) => inProcess.pipe(Layer.provide(carry(token))))
 	);
-	const gates = { creates: Latch.makeUnsafe(true), saves: Latch.makeUnsafe(true) };
+	const gates = { creates: Latch.makeUnsafe(true), choices: Latch.makeUnsafe(true) };
 	const sent: Array<{ readonly name: string; readonly input: unknown }> = [];
 	const { Source } = queriesOf(Locations);
-	const { Source: EventSource } = queriesOf(Events);
+	const { Source: RoomSource } = queriesOf(Rooms);
 	const gated = Layer.merge(
 		Layer.effect(
 			Source,
@@ -240,11 +250,14 @@ export const openVenue = Effect.gen(function* () {
 			}))
 		),
 		Layer.effect(
-			EventSource,
-			Effect.map(EventSource, (source) => ({
+			RoomSource,
+			Effect.map(RoomSource, (source) => ({
 				...source,
-				run: ((...asked) =>
-					Effect.andThen(Latch.await(gates.saves), source.run(...asked))) as typeof source.run
+				choices: ((...asked) =>
+					Effect.andThen(
+						Latch.await(gates.choices),
+						source.choices(...asked)
+					)) as typeof source.choices
 			}))
 		)
 	);
