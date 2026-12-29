@@ -3,6 +3,7 @@ import * as Effect from 'effect/Effect';
 import { tokenOf } from '../src/acting.ts';
 import type { Booking } from '../src/booking.ts';
 import { type Demo, open, returnToTab, set, signOut, test, write } from './demo.ts';
+import { giveEachTaskItsFrames } from './slow.ts';
 
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 1024, height: 800 };
@@ -144,24 +145,26 @@ const own = some.bookings.find(
 	({ personId, status }) => Number(personId) % 3 === 0 && status === 'requested'
 ) as Booking;
 
+const giveAway = ({ client }: Demo) =>
+	Effect.runPromise(
+		client.ChangeBooking({
+			bookingId: own.id,
+			roomId: own.roomId,
+			revision: 1,
+			changes: {
+				personId: '1',
+				teamId: set.persons.find(({ id }) => id === '1')?.teamIds[0] ?? ''
+			}
+		})
+	);
+
 for (const { action, submit, when, person, lose, refusal } of [
 	{
 		action: 'Edit',
 		submit: 'Save',
 		when: 'that another person has now',
 		person: own.personId,
-		lose: ({ client }: Demo) =>
-			Effect.runPromise(
-				client.ChangeBooking({
-					bookingId: own.id,
-					roomId: own.roomId,
-					revision: 1,
-					changes: {
-						personId: '1',
-						teamId: set.persons.find(({ id }) => id === '1')?.teamIds[0] ?? ''
-					}
-				})
-			),
+		lose: giveAway,
 		refusal: 'This booking is no longer available to you.'
 	},
 	{
@@ -194,3 +197,20 @@ for (const { action, submit, when, person, lose, refusal } of [
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bookings');
 		await expect(page.getByText('Booking not found')).toHaveCount(0);
 	});
+
+test('a form keeps the input when another person takes the booking as soon as it opened', async ({
+	page,
+	start
+}) => {
+	const slowDown = await giveEachTaskItsFrames(page);
+	const demo = await start(some);
+	await open(page, demo, { path: `/bookings/${own.id}`, person: own.personId });
+	await expect(button(page, 'Edit')).toBeVisible();
+	await giveAway(demo);
+	await slowDown();
+	await button(page, 'Edit').click();
+	await write(reason(page), 'Pitch rehearsal');
+	await returnToTab(page);
+	await expect(page.getByText('Booking not found')).toBeVisible();
+	await expect(reason(page)).toHaveValue('Pitch rehearsal');
+});
