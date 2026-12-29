@@ -144,7 +144,7 @@ export const beginsWith = <
 			tag,
 			{
 				middleware: [...new Set<Right>(guards)] as unknown as Guards,
-				input: { id: OwnRunId, ...input },
+				input: { ...input, id: OwnRunId },
 				events: [PilasterRunStarted],
 				rejects: [PilasterRunIdTaken, PilasterRunNotYours, ...rejects]
 			},
