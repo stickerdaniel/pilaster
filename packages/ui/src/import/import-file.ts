@@ -1,11 +1,13 @@
 import * as Effect from 'effect/Effect';
+import * as Schedule from 'effect/Schedule';
 import { cell, REASON_TITLE, unguarded, type ImportLeft } from '#repo/core/internal';
 import { writesComma } from '../pages/cell-text.ts';
 import { END, MARK, save } from '../pages/save-file.ts';
-import { ImportCalls } from '../resource/panel-queries.ts';
-import { correctedIn, reasonOf, summaryOf, type Book, type Row } from './book.ts';
-import { patiently, troubleOf } from './checking.ts';
+import { FileCalls } from '../resource/panel-queries.ts';
+import { correctedIn, reasonOf, summaryOf, type Book, type Parts, type Row } from './book.ts';
+import { ANSWERED_WITHIN, isLost, patiently, troubleOf } from './checking.ts';
 import type { Example } from './example.ts';
+import { paced } from './pace.ts';
 import { ownerIn } from './takes.ts';
 
 interface Left {
@@ -62,7 +64,7 @@ export const saveCorrected = (book: Book) =>
 
 export const saveLeft = Effect.fnUntraced(
 	function* (id: string, file: string) {
-		const { imports, whileSignedIn } = yield* ImportCalls;
+		const { imports, whileSignedIn } = yield* FileCalls;
 		if (!imports) return 'unanswered' as const;
 		const rows: Left[] = [];
 		const pageAfter = (after: number | null) => whileSignedIn(patiently(imports.left(id, after)));
@@ -80,3 +82,30 @@ export const saveLeft = Effect.fnUntraced(
 
 export const saveExample = (name: string, { heads, cells }: Example) =>
 	save(name, writtenFile(heads, [cells]));
+
+const AT_ONCE = 2;
+const AGAIN = Schedule.min([Schedule.exponential('1 second'), Schedule.spaced('10 seconds')]);
+
+export const sent = (id: string, parts: Parts) =>
+	Effect.gen(function* () {
+		const { imports, whileSignedIn } = yield* FileCalls;
+		if (!imports) return;
+		const pace = paced();
+		const give = Effect.fnUntraced(function* (part: number) {
+			yield* pace.rest;
+			const rows = parts.at(part);
+			const call = Effect.suspend(() => imports.give(id, part, rows)).pipe(
+				Effect.timeoutOrElse({
+					duration: ANSWERED_WITHIN,
+					orElse: () => Effect.fail({ _tag: 'Unknown' } as const)
+				}),
+				Effect.retry({ while: isLost, schedule: AGAIN })
+			);
+			yield* whileSignedIn(call);
+		});
+		yield* Effect.forEach(
+			Array.from({ length: parts.count }, (_, part) => part),
+			give,
+			{ concurrency: AT_ONCE, discard: true }
+		);
+	}).pipe(Effect.ignore);

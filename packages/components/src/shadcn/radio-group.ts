@@ -27,7 +27,7 @@ export const RadioGroup = <Msg>(
 		onEmit: { Picked: ({ value }) => options.onPick(value) },
 		view: (group) =>
 			group
-				.root(h.div.class(cn('flex flex-col gap-4', options.class)))
+				.root(h.div.class(cn('flex gap-4', options.class ?? 'flex-col')))
 				.attrs({
 					'data-slot': 'radio-group',
 					'aria-label': options.label,
@@ -37,12 +37,12 @@ export const RadioGroup = <Msg>(
 					options.items.map(({ value, label, text }) =>
 						h.label
 							.key(value)
-							.class('flex w-fit cursor-pointer items-start gap-3 text-sm max-md:min-h-10')
+							.class('flex w-fit cursor-pointer items-start gap-3 text-sm max-md:min-h-11')
 							.children(
 								group
 									.radio({
 										element: h.button.class(
-											'relative mt-0.5 grid size-4 shrink-0 place-content-center rounded-full border border-input bg-background shadow-xs outline-hidden transition-control-colors after:absolute after:-inset-x-3 after:-inset-y-2 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-checked:border-primary data-checked:bg-primary data-readonly:opacity-50 dark:bg-input/30 dark:data-checked:bg-primary'
+											'relative mt-0.5 grid size-4 shrink-0 place-content-center rounded-full border border-foreground/24 bg-background shadow-xs outline-hidden transition-control-colors after:absolute after:-inset-x-3 after:-inset-y-2 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-checked:border-primary data-checked:bg-primary data-readonly:opacity-50 dark:bg-input/30 dark:data-checked:bg-primary'
 										),
 										value
 									})
@@ -50,7 +50,7 @@ export const RadioGroup = <Msg>(
 									.children(
 										group
 											.indicator({
-												element: h.span.class('size-1.5 rounded-full bg-primary-foreground'),
+												element: h.span.class('size-2 rounded-full bg-background'),
 												value
 											})
 											?.children()

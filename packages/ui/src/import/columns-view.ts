@@ -4,7 +4,7 @@ import { Button, CircleAlertIcon, cn, Icon, RadioGroup, Select } from '#repo/com
 import type { Kit } from '../pages/kit.ts';
 import type { Book } from './book.ts';
 import { lettersOf, type Target, type Way } from './columns.ts';
-import { counted, listed, named, number, SIDES } from './frame.ts';
+import { counted, listed, named, number, SIDES, TRIGGERS } from './frame.ts';
 import { ID, isIn, missingIn, type FileColumn, type Takes } from './takes.ts';
 import type { Reading } from './values.ts';
 
@@ -95,8 +95,8 @@ export const goingText = (book: Pick<Book, 'columns'>) => {
 	return going === 1 ? 'The column goes in' : `All ${number(going)} columns go in`;
 };
 
-const GRID =
-	'@min-[60rem]:grid @min-[60rem]:grid-cols-[13.75rem_repeat(var(--examples),minmax(0,1fr))_12rem] @min-[60rem]:items-center @min-[60rem]:gap-x-4';
+const HEAD = 'min-w-0 shrink-0 font-medium wrap-anywhere lg:w-56';
+const FIELD = 'min-w-0 shrink-0 md:w-48';
 
 export const columnsTable = <Msg>(
 	h: Html.H<Msg>,
@@ -145,76 +145,75 @@ export const columnsTable = <Msg>(
 		return h.li
 			.key(id)
 			.class(cn('border-t py-2.5', SIDES, isOpen && 'bg-warning/5'))
-			.attr('style', `--examples:${examples.length}`)
 			.children(
-				h.div.class(GRID).children(
-					h.p.id(`${id}-head`).class('min-w-0 font-medium wrap-anywhere').children(headOf(column)),
+				h.div.class('items-center gap-x-4 xl:flex').children(
+					h.p.id(`${id}-head`).class(HEAD).children(headOf(column)),
 					h.p
 						.class(
-							'line-clamp-2 min-w-0 pb-1.5 wrap-anywhere text-muted-foreground @min-[60rem]:hidden'
+							'line-clamp-(--most) min-w-0 pb-1.5 wrap-anywhere text-muted-foreground xl:hidden'
 						)
+						.attr('style', '--most:2')
 						.children(cells.filter((cell) => cell.trim() !== '').join(', ')),
 					cells.map((cell, index) =>
 						h.p
 							.key(`${index}`)
-							.class('hidden min-w-0 truncate @min-[60rem]:block')
+							.class('hidden min-w-0 flex-1 truncate xl:block')
 							.attr('title', cell.length > 20 ? cell : undefined)
 							.children(cell)
 					),
-					h.div
-						.class(
-							'min-w-0 [&_[data-slot=select-trigger]]:h-10 md:[&_[data-slot=select-trigger]]:h-9'
-						)
-						.children(
-							Select(h, {
-								key: id,
-								props: {
-									id,
-									label: `Field for ${headOf(column)}`,
-									placeholder: 'Choose a field',
-									items,
-									value: stands._tag === 'Left' ? LEFT : index < 0 ? null : `${index}`,
-									invalid: false,
-									describedBy: text === undefined ? undefined : `${id}-note`,
-									size: 'default',
-									side: 'bottom'
-								},
-								onEmit: {
-									Picked: ({ value }) =>
-										on.Matched({ at, target: value === LEFT ? null : Number(value) })
-								}
-							})
-						)
+					h.div.class(cn(FIELD, TRIGGERS)).children(
+						Select(h, {
+							key: id,
+							props: {
+								id,
+								label: `Field for ${headOf(column)}`,
+								placeholder: 'Choose a field',
+								items,
+								value: stands._tag === 'Left' ? LEFT : index < 0 ? null : `${index}`,
+								invalid: false,
+								describedBy: text === undefined ? undefined : `${id}-note`,
+								size: 'default',
+								side: 'bottom'
+							},
+							onEmit: {
+								Picked: ({ value }) =>
+									on.Matched({ at, target: value === LEFT ? null : Number(value) })
+							}
+						})
+					)
 				),
 				(text !== undefined || asked) &&
 					h.div
 						.key('note')
-						.class('flex flex-col gap-2 pt-2 @min-[60rem]:pl-[14.75rem]')
+						.class('flex gap-x-4 pt-2')
 						.children(
-							text !== undefined &&
-								h.p
-									.id(`${id}-note`)
-									.class(cn('flex gap-2 text-pretty', !isOpen && 'text-muted-foreground'))
-									.children(
-										isOpen && Icon(h, CircleAlertIcon, 'mt-0.5 size-4 shrink-0 text-warning'),
-										h.span.class('min-w-0 wrap-anywhere').children(text)
-									),
-							asked &&
-								target &&
-								RadioGroup(h, {
-									key: 'ways',
-									label: `How to read ${headOf(column)}`,
-									class: 'gap-x-6 gap-y-1 md:flex-row md:flex-wrap',
-									value: way ?? null,
-									items: asked.readings.map(({ way, reading }) => ({
-										value: way,
-										label: [
-											readText(takes, target, reading, asked.cell),
-											h.span.class('text-muted-foreground').children(`, ${WAYS[way][1]}`)
-										]
-									})),
-									onPick: (picked) => on.Chose({ at, way: picked as Way })
-								})
+							h.span.class('hidden shrink-0 lg:w-56 xl:block'),
+							h.div.class('flex min-w-0 flex-1 flex-col gap-2').children(
+								text !== undefined &&
+									h.p
+										.id(`${id}-note`)
+										.class(cn('flex gap-2 text-pretty', !isOpen && 'text-muted-foreground'))
+										.children(
+											isOpen && Icon(h, CircleAlertIcon, 'mt-0.5 size-4 shrink-0 text-warning'),
+											h.span.class('min-w-0 wrap-anywhere').children(text)
+										),
+								asked &&
+									target &&
+									RadioGroup(h, {
+										key: 'ways',
+										label: `How to read ${headOf(column)}`,
+										class: 'flex-wrap gap-x-6 gap-y-1',
+										value: way ?? null,
+										items: asked.readings.map(({ way, reading }) => ({
+											value: way,
+											label: [
+												readText(takes, target, reading, asked.cell),
+												h.span.class('text-muted-foreground').children(`, ${WAYS[way][1]}`)
+											]
+										})),
+										onPick: (picked) => on.Chose({ at, way: picked as Way })
+									})
+							)
 						)
 			);
 	};
@@ -223,7 +222,7 @@ export const columnsTable = <Msg>(
 		missing.length > 0 &&
 			h.p
 				.key('missing')
-				.class(cn('flex gap-2.5 border-t bg-warning/7 py-3', SIDES))
+				.class(cn('flex gap-2.5 border-t bg-warning/5 py-3', SIDES))
 				.children(
 					Icon(h, CircleAlertIcon, 'mt-0.5 size-4 shrink-0 text-warning'),
 					h.span
@@ -241,16 +240,16 @@ export const columnsTable = <Msg>(
 				),
 		h.div
 			.key('head')
-			.class(cn('hidden h-10 border-t bg-muted font-medium @min-[60rem]:grid', SIDES, GRID))
-			.attrs({ style: `--examples:${examples.length}`, 'aria-hidden': 'true' })
+			.class(cn('hidden h-10 items-center gap-x-4 border-t bg-muted font-medium xl:flex', SIDES))
+			.attr('aria-hidden', 'true')
 			.children(
-				h.span.children('In the file'),
+				h.span.class(HEAD).children('In the file'),
 				examples.map(({ line }) =>
 					h.span
-						.class('truncate font-normal text-muted-foreground tabular-nums')
+						.class('flex-1 truncate font-normal text-muted-foreground tabular-nums')
 						.children(`Line ${number(line)}`)
 				),
-				h.span.children('Goes to')
+				h.span.class(FIELD).children('Goes to')
 			),
 		h.ul.key('rows').attr('aria-label', 'Columns of the file').children(inOrder.map(rowOf))
 	);

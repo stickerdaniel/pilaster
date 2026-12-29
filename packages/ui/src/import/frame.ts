@@ -14,7 +14,9 @@ export const named = (words: readonly string[]) =>
 		? listed([...words.slice(0, MOST_NAMED - 1), `${number(words.length - MOST_NAMED + 1)} more`])
 		: listed(words);
 
-export const SIDES = 'px-4 @min-[44rem]:px-6';
+export const TRIGGERS =
+	'rounded-md bg-background max-md:[&_[data-slot$=trigger]]:h-10 [&_[aria-invalid]:not(:focus-visible)]:ring-0';
+export const SIDES = 'px-4 lg:px-6';
 
 export const sectionOf = <Msg, R = never>(
 	h: Html.H<Msg>,
@@ -33,37 +35,16 @@ export const sectionOf = <Msg, R = never>(
 ) =>
 	h.div
 		.key(key)
-		.class(
-			cn(
-				SIDES,
-				'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-5 @min-[44rem]:grid-cols-[13.75rem_minmax(0,1fr)_auto] @min-[44rem]:gap-x-7'
-			)
-		)
+		.class(cn(SIDES, 'flex items-center gap-4 py-4.5'))
 		.children(
-			h.h2
-				.id(id ?? `import-${key}`)
-				.class(
-					cn(
-						'text-base font-medium @max-[44rem]:col-start-1',
-						action === undefined && '@max-[44rem]:col-span-2',
-						'@min-[44rem]:self-start'
-					)
-				)
-				.children(title),
-			h.div
-				.class(
-					cn(
-						'min-w-0 @max-[44rem]:col-start-1',
-						action === undefined && '@max-[44rem]:col-span-2 @min-[44rem]:col-span-2'
-					)
-				)
-				.children(...children),
-			action !== undefined &&
-				h.div
-					.class(
-						'@max-[44rem]:col-start-2 @max-[44rem]:row-span-2 @max-[44rem]:row-start-1 @min-[44rem]:self-center'
-					)
-					.children(action)
+			h.div.class('min-w-0 flex-1 gap-x-4 lg:flex').children(
+				h.h2
+					.id(id ?? `import-${key}`)
+					.class('shrink-0 pb-1 text-base font-medium lg:w-56')
+					.children(title),
+				h.div.class('min-w-0 flex-1').children(...children)
+			),
+			action !== undefined && h.div.children(action)
 		);
 
 export const said = <Msg>(h: Html.H<Msg>, title: string, text?: string) => [
@@ -72,4 +53,4 @@ export const said = <Msg>(h: Html.H<Msg>, title: string, text?: string) => [
 ];
 
 export const verdictOf = <Msg>(h: Html.H<Msg>, text: string) =>
-	h.p.class('text-lg leading-7 font-semibold text-pretty').children(text);
+	h.p.class('text-lg leading-6 font-semibold text-pretty').children(text);

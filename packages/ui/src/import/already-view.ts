@@ -118,12 +118,12 @@ export const alreadySection = <Msg>(
 										return h.li
 											.key(field)
 											.class(
-												'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-t px-3 py-0.5 first:border-t-0 @max-[44rem]:pb-2 @min-[44rem]:grid-cols-[minmax(0,11rem)_minmax(0,1fr)_minmax(0,1.2fr)]'
+												'flex flex-wrap items-center gap-x-4 border-t px-3 py-0.5 first:border-t-0'
 											)
 											.children(
 												Checkbox(h, {
 													label: title,
-													class: 'min-w-0 max-md:min-h-10',
+													class: 'min-w-0 max-md:min-h-11 max-md:flex-1 md:w-48',
 													checked: !book.unticked.has(field),
 													readonly: false,
 													onToggle: ({ checked }) => onTick({ field, isTicked: checked })
@@ -133,7 +133,7 @@ export const alreadySection = <Msg>(
 													.children(`changes in ${counted(rows, 'row')}`),
 												h.span
 													.class(
-														'min-w-0 truncate tabular-nums @max-[44rem]:col-span-2 @max-[44rem]:pl-6 @min-[44rem]:text-right'
+														'min-w-0 flex-1 truncate pl-6 tabular-nums max-md:basis-full max-md:pb-1 md:text-right'
 													)
 													.attr('title', `${today} → ${next}`)
 													.children(

@@ -23,7 +23,7 @@ import {
 	type Row
 } from './book.ts';
 import { readText } from './columns-view.ts';
-import { counted, named, number, SIDES } from './frame.ts';
+import { counted, named, number, SIDES, TRIGGERS } from './frame.ts';
 import { isIn, ownerIn, type FileColumn } from './takes.ts';
 
 const MOST_COLUMNS = 8;
@@ -38,10 +38,10 @@ export interface RowsSeen {
 	readonly faultsOf: (row: Row) => readonly Fault[];
 }
 
-const GRID =
-	'grid items-center gap-x-3 grid-cols-[2.75rem_minmax(0,1fr)_minmax(0,1.1fr)] @min-[48rem]:grid-cols-[3.5rem_repeat(var(--cells),minmax(0,1fr))] @min-[48rem]:gap-x-4';
-const WIDE = 'hidden @min-[48rem]:block';
-const NARROW = '@min-[48rem]:hidden';
+const CELLS = 'items-center gap-x-3';
+const LINE = 'w-15 shrink-0 truncate max-md:w-10';
+const CELL = 'min-w-0 flex-1';
+const WIDE = 'hidden lg:block';
 
 const leadersIn = ({ columns, takes: { by } }: Book, kit: Kit) =>
 	[kit.resource.title, by, 'id'].flatMap(
@@ -89,18 +89,19 @@ const headOf = <Msg>(
 ): View.Content<Msg> =>
 	h.div
 		.key('head')
-		.class(cn(GRID, SIDES, 'hidden h-10 border-t bg-muted font-medium @min-[48rem]:grid'))
-		.attrs({ role: 'row', style: `--cells:${columns.length + (last === undefined ? 0 : 1)}` })
+		.class(cn(CELLS, SIDES, 'hidden h-10 border-t bg-muted font-medium lg:flex'))
+		.attr('role', 'row')
 		.children(
-			h.span.attr('role', 'columnheader').children('Line'),
+			h.span.attr('role', 'columnheader').class(LINE).children('Line'),
 			columns.map(({ at, target, head }) =>
 				h.span
 					.key(`${at}`)
-					.class('truncate')
+					.class(cn(CELL, 'truncate'))
 					.attr('role', 'columnheader')
 					.children(target?.title ?? head)
 			),
-			last !== undefined && h.span.attr('role', 'columnheader').children(last)
+			last !== undefined &&
+				h.span.attr('role', 'columnheader').class(cn(CELL, 'truncate')).children(last)
 		);
 
 const ROW = 'min-h-13 border-t py-1.5';
@@ -108,7 +109,7 @@ const ROW = 'min-h-13 border-t py-1.5';
 const lineCell = <Msg>(h: Html.H<Msg>, { line }: Row) =>
 	h.span
 		.attr('role', 'cell')
-		.class('truncate text-muted-foreground tabular-nums')
+		.class(cn(LINE, 'text-muted-foreground tabular-nums'))
 		.children(number(line));
 
 const nameCell = <Msg>(
@@ -123,7 +124,7 @@ const nameCell = <Msg>(
 	const isTitle = first?.target && ownerIn(first.target) === kit.resource.title;
 	return h.span
 		.attr('role', 'cell')
-		.class(cn(NARROW, 'min-w-0 truncate', !isTitle && 'text-muted-foreground'))
+		.class(cn(CELL, 'truncate lg:hidden', !isTitle && 'text-muted-foreground'))
 		.children(
 			first && `${isTitle ? '' : `${first.target?.title} `}${unguarded(cells[first.at] ?? '')}`
 		);
@@ -137,7 +138,7 @@ const moreButton = <Msg>(h: Html.H<Msg>, left: number, what: string, onPress: Ms
 			Button(h, {
 				variant: 'ghost',
 				size: 'sm',
-				class: '-ml-2.5 text-muted-foreground max-md:h-10',
+				class: '-ml-2.75 text-muted-foreground max-md:h-10',
 				onPress
 			})
 				.attr('aria-label', `Show ${number(Math.min(left, MORE))} more: ${what}`)
@@ -176,8 +177,8 @@ export const goodRows = <Msg>(
 			rows.slice(0, shown).map((row) =>
 				h.div
 					.key(`${row.line}`)
-					.class(cn(GRID, SIDES, ROW))
-					.attrs({ role: 'row', style: `--cells:${columns.length + 1}` })
+					.class(cn('flex', CELLS, SIDES, ROW))
+					.attr('role', 'row')
 					.children(
 						lineCell(h, row),
 						nameCell(h, seen, row, new Set()),
@@ -185,13 +186,13 @@ export const goodRows = <Msg>(
 							h.span
 								.key(`${column.at}`)
 								.attr('role', 'cell')
-								.class(cn(WIDE, 'truncate'))
+								.class(cn(CELL, WIDE, 'truncate'))
 								.children(cellOf(h, seen.book, column, row.cells[column.at] ?? ''))
 						),
 						h.span
 							.key('happens')
 							.attr('role', 'cell')
-							.class('truncate text-muted-foreground')
+							.class(cn(CELL, 'truncate text-muted-foreground'))
 							.children(happensTo(seen.book, row))
 					)
 			)
@@ -300,7 +301,7 @@ const controlOf = <Msg>(
 			},
 			onEmit: { Picked: ({ value }) => onEnter({ column: at, field, text: value }) }
 		});
-	return Input(h, { props: {} })
+	return Input(h, { class: 'max-md:h-10', props: {} })
 		.key(id)
 		.attrs({
 			id,
@@ -314,9 +315,6 @@ const controlOf = <Msg>(
 		})
 		.on('change', ({ value }) => onEnter({ column: at, field, text: value }));
 };
-
-const FIXED =
-	'min-w-0 [&_:is(input,button)[data-slot]]:h-10 [&_:is(input,button)[data-slot]]:ring-0 md:[&_:is(input,button)[data-slot]]:h-9';
 
 export interface GroupOn<Msg> {
 	readonly Corrected: (corrected: {
@@ -347,7 +345,6 @@ export const wrongRows = <Msg>(
 	const { book } = seen;
 	const faulty = new Set(groups.flatMap(({ column }) => column ?? []));
 	const columns = columnsFor(seen, faulty);
-	const style = `--cells:${columns.length}`;
 
 	const rowOf = (group: Group, row: Row) => {
 		const faults = seen.faultsOf(row);
@@ -370,8 +367,8 @@ export const wrongRows = <Msg>(
 			.class(cn(SIDES, ROW))
 			.children(
 				h.div
-					.class(GRID)
-					.attrs({ role: 'row', style })
+					.class(cn('flex', CELLS))
+					.attr('role', 'row')
 					.children(
 						lineCell(h, row),
 						nameCell(h, seen, row, new Set(main ? [main.at] : [])),
@@ -380,15 +377,18 @@ export const wrongRows = <Msg>(
 							const text = row.cells[at] ?? '';
 							const cell = h.div.key(`${at}`).attr('role', 'cell');
 							if (!fixed.has(at))
-								return cell.class(cn(WIDE, 'truncate')).children(cellOf(h, book, column, text));
+								return cell
+									.class(cn(CELL, WIDE, 'truncate'))
+									.children(cellOf(h, book, column, text));
 							const isGood = row.checked !== undefined && !wrong.has(at);
 							return cell
 								.class(
 									cn(
-										FIXED,
+										CELL,
+										TRIGGERS,
 										'relative',
 										at !== main?.at && WIDE,
-										isGood && '[&_input]:pr-8 [&_[data-slot=select-trigger]]:pr-8'
+										isGood && '[&_[data-slot$=trigger]]:pr-8 [&_[data-slot=input]]:pr-8'
 									)
 								)
 								.children(
@@ -414,11 +414,16 @@ export const wrongRows = <Msg>(
 						})
 					),
 				notes.length > 0 &&
-					h.p
+					h.div
 						.key('note')
-						.id(noteId)
-						.class('pt-1 pl-14 text-pretty wrap-anywhere text-muted-foreground @min-[48rem]:pl-18')
-						.children(notes.map(({ whole }) => whole).join(' '))
+						.class('flex gap-x-3 pt-1')
+						.children(
+							h.span.class(LINE),
+							h.p
+								.id(noteId)
+								.class('min-w-0 flex-1 text-pretty wrap-anywhere text-muted-foreground')
+								.children(notes.map(({ whole }) => whole).join(' '))
+						)
 			);
 	};
 
@@ -431,7 +436,7 @@ export const wrongRows = <Msg>(
 		if (!isOne || picksFrom(book, column) === undefined) return false;
 		return h.div
 			.key('all')
-			.class(cn(FIXED, 'w-full @min-[44rem]:w-64'))
+			.class(cn(TRIGGERS, 'w-full sm:w-64'))
 			.children(
 				controlOf(h, seen, {
 					id: `import-all-${key}`,
@@ -503,12 +508,7 @@ export const choicesView = <Msg>(
 			const column = seen.book.columns.find((each) => each.at === at);
 			return h.li
 				.key(key)
-				.class(
-					cn(
-						SIDES,
-						'flex min-h-13 flex-wrap items-center gap-x-2.5 gap-y-2 border-t py-2 @min-[44rem]:flex-nowrap'
-					)
-				)
+				.class(cn(SIDES, 'flex min-h-13 flex-wrap items-center gap-x-2.5 gap-y-2 border-t py-2'))
 				.children(
 					Icon(h, CircleCheckIcon, 'size-4 shrink-0 text-success'),
 					h.p
@@ -522,7 +522,7 @@ export const choicesView = <Msg>(
 					changing === key && column
 						? h.div
 								.key('choose')
-								.class(cn(FIXED, 'w-full @min-[44rem]:w-64'))
+								.class(cn(TRIGGERS, 'w-full sm:w-64'))
 								.children(
 									controlOf(h, seen, {
 										id: `import-change-${key}`,

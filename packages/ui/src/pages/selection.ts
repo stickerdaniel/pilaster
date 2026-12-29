@@ -1,5 +1,6 @@
 import * as Schema from 'effect/Schema';
 import { Chosen } from '#repo/core/internal';
+import { PartsOfImport } from './importing.ts';
 
 const MOST = 1000;
 const NAMED = 3;
@@ -32,7 +33,8 @@ export const GoingRun = Schema.Struct({
 	id: Schema.String,
 	action: Schema.String,
 	count: Schema.Int,
-	ids: Schema.NullOr(Schema.Array(Schema.String))
+	ids: Schema.NullOr(Schema.Array(Schema.String)),
+	parts: Schema.optionalKey(PartsOfImport)
 });
 export type GoingRun = typeof GoingRun.Type;
 export const EndedOnPage = Schema.Struct({ ...OnPage, ...EndedRun.fields });

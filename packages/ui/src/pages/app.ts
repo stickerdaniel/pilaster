@@ -7,7 +7,7 @@ import * as Stream from 'effect/Stream';
 import { Command, Component, Head, Mount, Router, Subscription, UiSchema } from 'effect/ui';
 import { Html, HtmlHead, HtmlSubscription } from 'effect/ui/html';
 import { Toaster, ToastProvider } from '#repo/components/internal';
-import { IMPORT, linksOf, NOBODY, type AnyAction } from '#repo/core/internal';
+import { linksOf, NOBODY, type AnyAction } from '#repo/core/internal';
 import { initialsOf } from '#repo/fields/internal';
 import { changesAfter, readAt } from '../action/changes.ts';
 import { MOVED } from '../cells/cells.ts';
@@ -24,7 +24,6 @@ import type { DashboardPage } from './dashboard.ts';
 import type { Desk, Pages } from './desk.ts';
 import { StartedExport } from './exporting.ts';
 import { formFallback } from './fallbacks.ts';
-import { Sending } from './importing.ts';
 import {
 	AnyRow,
 	importTitle,
@@ -149,7 +148,6 @@ export const appOf = (
 		going: Schema.Array(GoingRun),
 		ended: Schema.Array(EndedOnPage),
 		exporting: StartedExport,
-		sending: Schema.Array(Sending),
 		folded: Schema.Array(Schema.String),
 		kept: Kept,
 		stored: Kept,
@@ -204,9 +202,7 @@ export const appOf = (
 		ReadAnswers: {},
 		CameNear: {},
 		ReadWho: { who: Schema.NullOr(Who) },
-		SetExport: { exporting: StartedExport },
-		StartedImport: { resource: Schema.String, count: Schema.Int, sending: Sending },
-		Sent: { id: Schema.String }
+		SetExport: { exporting: StartedExport }
 	});
 
 	type AppMessage = typeof AppMessage.Type;
@@ -588,7 +584,6 @@ export const appOf = (
 				going: [],
 				ended: [],
 				exporting: null,
-				sending: [],
 				folded,
 				kept,
 				stored: kept,
@@ -754,25 +749,6 @@ export const appOf = (
 			CameNear: ($) => $.evolve({ isNear: () => true }),
 			ReadWho: ($, { who }) => $.evolve({ who: () => who }),
 			SetExport: ($, { exporting }) => $.evolve({ exporting: () => exporting }),
-			StartedImport: ($, { resource, count, sending }) => {
-				const list = listBefore(resource, $.model.lists);
-				const run = {
-					id: sending.id,
-					resource,
-					action: IMPORT,
-					opener: PAGE_ITSELF,
-					page: routes.printPath(list),
-					count,
-					ids: null
-				};
-				return $.set({
-					...$.model,
-					going: [...$.model.going, run],
-					sending: [...$.model.sending, sending]
-				}).run(Router.push(routes, list).pipe(Command.asNoop));
-			},
-			Sent: ($, { id }) =>
-				$.evolve({ sending: (sending) => sending.filter((each) => each.id !== id) }),
 			ReadAnswers: ($) => {
 				const over = $.model.going.flatMap((run) => {
 					const answer = Option.getOrUndefined(
@@ -785,7 +761,7 @@ export const appOf = (
 						answer.leftOut.flatMap(({ records }) => records.map(({ id, title }) => [id, title]))
 					);
 					const again = answer.again.map((id) => ({ id, title: titles.get(id) ?? id }));
-					return [{ ...run, again, shown: null }];
+					return [{ ...run, parts: undefined, again, shown: null }];
 				});
 				if (over.length === 0) return $.model;
 				const isOver = new Set(over.map(({ id }) => id));
@@ -1029,24 +1005,24 @@ export const appOf = (
 			const listCrumbs = (): Component.Props<typeof Shell>['parents'] => {
 				if (!pages || !spot) return [];
 				const isArchived = pageSide === 'archived';
-				const list = docks ? listBefore(spot.resource, lists) : page;
+				const isBelow = docks || imports;
+				const list = isBelow ? listBefore(spot.resource, lists) : page;
 				const { kit } = pagesAt(list) ?? pages;
 				const crumb = ({ title, mayOpen }: Pick<Kit, 'title' | 'mayOpen'>, route: RouteValue) => ({
 					label: title,
 					href: mayOpen(person, 'list') ? routes.print(route) : null
 				});
-				if (imports) return [crumb(kit, listBefore(spot.resource, lists))];
 				const whole = entries.get(spot.resource);
 				const above =
-					!docks && spot.lens && whole
+					!isBelow && spot.lens && whole
 						? [{ ...crumb(whole, navigation.listOf(spot.resource)), far: isArchived }]
 						: [];
-				if (!docks && !isArchived) return above;
+				if (!isBelow && !isArchived) return above;
 				const plain = parseRoute(routes, kit.listHref);
 				const archive = { ...plain, search: { ...plain.search, [ARCHIVED]: [true] } };
 				const hasArchive = listSide(archive) === 'archived';
 				const listOn = (side: Side, otherwise: RouteValue) =>
-					docks && (listSide(list) ?? side) === side ? list : otherwise;
+					isBelow && (listSide(list) ?? side) === side ? list : otherwise;
 				const isFar = docks && isArchived && hasArchive;
 				return [
 					...above,
@@ -1079,7 +1055,7 @@ export const appOf = (
 
 			const toolOfRuns = () => {
 				const { pulse } = h.queries;
-				const { going, ended, asked, stored, exporting, sending } = model;
+				const { going, ended, asked, stored, exporting } = model;
 				const runs = Option.getOrNull(AsyncResult.value(pulse))?.runs ?? null;
 				const isAsked = asked.some(({ many }) => many);
 				if (!runs?.length && !going.length && !isAsked && !exporting) return false;
@@ -1094,13 +1070,9 @@ export const appOf = (
 						going,
 						ended,
 						exporting,
-						sending,
 						busy: editing || asked.some(({ open }) => open)
 					},
-					onEmit: (event) =>
-						event._tag === 'AskedForMany'
-							? AppMessage.AskedForAction({ ...event, row: null, opener: PAGE_ITSELF })
-							: event,
+					onEmit: (event) => event,
 					fallback: () => h.el('template')
 				});
 			};

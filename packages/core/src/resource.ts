@@ -398,14 +398,8 @@ export const mayExport = (resource: AnyResource, holds: (right: Right) => boolea
 	mayRead(resource, 'list', holds) &&
 	holds(resource.exports.right);
 
-export const mayImport = (
-	{ imports, update }: AnyResource,
-	holds: (right: Right) => boolean,
-	existing: 'leaveOut' | 'change' = 'leaveOut'
-) => {
-	if (!imports || !imports.command.middleware.every(holds)) return false;
-	return existing === 'leaveOut' || (update !== undefined && holds(update.right));
-};
+export const mayImport = ({ imports }: AnyResource, holds: (right: Right) => boolean) =>
+	imports !== undefined && imports.command.middleware.every(holds);
 
 export const ARCHIVED_AT = 'archivedAt';
 

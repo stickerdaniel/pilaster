@@ -3,9 +3,9 @@ import * as Fiber from 'effect/Fiber';
 import * as TestClock from 'effect/testing/TestClock';
 import { expect, test } from 'vitest';
 import type { ImportSource } from '#repo/core/internal';
-import { ImportCalls } from '../resource/panel-queries.ts';
+import { FileCalls } from '../resource/panel-queries.ts';
 import { patiently, troubleOf } from './checking.ts';
-import { sent } from './sending.ts';
+import { sent } from './import-file.ts';
 
 const lost = Effect.fail({ _tag: 'Unknown' });
 const closed = Effect.fail({ _tag: 'NotAllowed' });
@@ -56,7 +56,7 @@ const given = (answers: (part: number, turn: number) => Effect.Effect<void, unkn
 					);
 				});
 			const fiber = yield* Effect.forkChild(
-				Effect.provideService(sent(sending), ImportCalls, {
+				Effect.provideService(sent(sending.id, sending.parts), FileCalls, {
 					imports: { give } as unknown as ImportSource,
 					whileSignedIn: (call) => call
 				})

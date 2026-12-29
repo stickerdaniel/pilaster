@@ -54,7 +54,7 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 				Promise.all([
 					import('../import/page.ts'),
 					kit.load(Object.keys(resource.schema.fields))
-				]).then(([{ importPageOf }]) => importPageOf(kit))
+				]).then(([{ importPageOf }]) => importPageOf(kit, routes))
 			),
 		RecordPage,
 		formFor,

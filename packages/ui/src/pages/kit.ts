@@ -158,8 +158,7 @@ const listOf = (setup: Setup, whole: AnyResource, lens?: AnyLens) => {
 		mayOpen: (person: string, read: 'list' | 'record') =>
 			mayRead(resource, read, holds(person)) &&
 			(!lens || read === 'record' || mayUse(whole, lens, viewerOf(setup, person))),
-		mayImport: (person: string, existing?: 'change') =>
-			!lens && mayImport(whole, holds(person), existing),
+		mayImport: (person: string) => !lens && mayImport(whole, holds(person)),
 		lists: (person: string) =>
 			mayRead(resource, 'record', holds(person))
 				? listsFor(resource, personOf(person)).filter(

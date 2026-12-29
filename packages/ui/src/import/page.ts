@@ -23,17 +23,19 @@ import {
 	UploadIcon,
 	type FileDropParts
 } from '#repo/components/internal';
+import { IMPORT } from '#repo/core/internal';
 import type { ReadChoices } from '#repo/fields/internal';
 import { blockLeaving } from '../action/block-leaving.ts';
 import { untilAnswered } from '../action/run.ts';
 import { warnBeforeClosing } from '../action/warn-before-closing.ts';
 import { FocusIfLost } from '../focus.ts';
-import { Sending } from '../pages/importing.ts';
+import { PAGE_ITSELF } from '../pages/content.ts';
+import { GoingRun } from '../pages/selection.ts';
 import { importTitle, type Kit } from '../pages/kit.ts';
 import { HEADING, PAGE } from '../pages/parts.ts';
-import { pathOf } from '../pages/routes.ts';
+import { parseRoute, pathOf, type AnyRoutes } from '../pages/routes.ts';
 import { timeLeft } from '../pages/run-texts.ts';
-import { ImportCalls } from '../resource/panel-queries.ts';
+import { FileCalls } from '../resource/panel-queries.ts';
 import { alreadySection } from './already-view.ts';
 import {
 	bookOf,
@@ -178,7 +180,7 @@ const Message = UiSchema.TaggedEnum({
 type Message = typeof Message.Type;
 
 const Events = UiSchema.TaggedEnum({
-	Started: { count: Schema.Int, sending: Sending }
+	Started: { run: GoingRun }
 });
 
 const FILE = 'import-file';
@@ -205,7 +207,7 @@ const SIGNS: { readonly [sign in string]?: string } = {
 const hasCorrections = ({ book }: Model) =>
 	book !== null && (correctedIn(book).length > 0 || book.choices.length > 0);
 
-export const importPageOf = (kit: Kit) => {
+export const importPageOf = (kit: Kit, routes: AnyRoutes) => {
 	const { noun } = kit;
 	const { resourceName, imports } = kit.whole;
 	const Heading = Html.ref('ImportHeading', 'h1');
@@ -234,7 +236,7 @@ export const importPageOf = (kit: Kit) => {
 
 	const checking = (book: Book) =>
 		Stream.unwrap(
-			Effect.map(ImportCalls, ({ imports, whileSignedIn }) =>
+			Effect.map(FileCalls, ({ imports, whileSignedIn }) =>
 				checked(book, (rows) =>
 					imports
 						? whileSignedIn(imports.check(resourceName, rows))
@@ -244,7 +246,7 @@ export const importPageOf = (kit: Kit) => {
 		).pipe(Stream.map((step) => Message.Stepped({ step, at: Date.now() })));
 
 	const started = Effect.fnUntraced(function* (book: Book) {
-		const calls = yield* ImportCalls;
+		const calls = yield* FileCalls;
 		if (!calls.imports || !imports) return 'refused' as const;
 		const { id, existing, parts } = startOf(book);
 		const sent = yield* Effect.result(
@@ -280,7 +282,7 @@ export const importPageOf = (kit: Kit) => {
 		const { by } = takesFor(person).takes;
 		const names = by === undefined ? ['ID'] : ['ID', kit.field(by).title];
 		const [either, finds] = [names.join(' or its '), names.join(' or the ')];
-		if (!kit.mayImport(person, 'change'))
+		if (!kit.mayChange(person))
 			return `A row with the ${finds} of a ${noun.one} that exists stays out.`;
 		return kit.mayExport(person)
 			? `To change ${noun.other} that exist, export them from the list and import the file again. The ${finds} finds each one.`
@@ -430,9 +432,22 @@ export const importPageOf = (kit: Kit) => {
 					if (!book) return model;
 					if (answer !== 'started') return { ...model, starting: answer };
 					const { id, parts } = startOf(book);
-					return $.set({ ...model, free: true }).emit(
-						Events.Started({ count: parts.good, sending: { id, parts } })
-					);
+					return $.set({ ...model, free: true })
+						.emit(
+							Events.Started({
+								run: {
+									id,
+									resource: resourceName,
+									action: IMPORT,
+									opener: PAGE_ITSELF,
+									page: kit.listHref,
+									count: parts.good,
+									ids: null,
+									parts
+								}
+							})
+						)
+						.run(Router.push(routes, parseRoute(routes, kit.listHref)).pipe(Command.asNoop));
 				},
 				StoppedLeaving: ({ attempt }) => ({ ...model, leaving: { attempt } }),
 				ClickedKeep: () => ({ ...model, leaving: null }),
@@ -506,15 +521,15 @@ export const importPageOf = (kit: Kit) => {
 					.class(
 						cn(
 							SIDES,
-							'sticky bottom-0 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-b-md border-t bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))] py-4'
+							'sticky bottom-0 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))] py-4'
 						)
 					)
 					.children(
 						h.div
 							.id('import-foot')
-							.class('min-w-0 flex-1 basis-72 text-pretty text-muted-foreground')
+							.class('min-w-0 flex-1 text-pretty text-muted-foreground max-md:basis-full')
 							.children(...text),
-						h.div.class('flex gap-2 max-md:w-full').children(...buttons)
+						h.div.class('flex gap-2 max-md:basis-full').children(...buttons)
 					);
 			const alert = (
 				key: string,
@@ -580,14 +595,14 @@ export const importPageOf = (kit: Kit) => {
 										`CSV, up to ${sizeText(MOST_BYTES)}, ${number(MOST_ROWS)} rows and ${MOST_COLUMNS} columns.`
 									)
 								),
-							h.div.class('max-md:col-span-2').children(
+							h.div.class('grid max-md:col-span-2').children(
 								stage === 'reading'
-									? cancelButton().class('max-md:w-full')
+									? cancelButton()
 									: trigger(
 											Button(h, {
 												variant: 'default',
 												size: 'default',
-												class: cn(TALL, 'max-md:w-full')
+												class: TALL
 											})
 										)
 											.key('choose')
@@ -816,6 +831,8 @@ export const importPageOf = (kit: Kit) => {
 				};
 				const { by } = book.takes;
 				const what = [kit.field(kit.resource.title).title, ...(by ? [kit.field(by).title] : [])];
+				const nothingHere = (text: string) =>
+					h.p.key('none').class(cn('border-t py-4 text-muted-foreground', SIDES)).children(text);
 				const wrongView = () => [
 					choicesView(h, seen, {
 						changing: model.changing,
@@ -828,7 +845,7 @@ export const importPageOf = (kit: Kit) => {
 							.class(cn('border-t py-3', SIDES))
 							.children(
 								Input(h, {
-									class: cn(TALL, 'md:max-w-80'),
+									class: cn(TALL, 'md:w-89'),
 									props: {},
 									onUpdate: ({ value }) => Message.Sought({ text: value })
 								}).attrs({
@@ -838,10 +855,7 @@ export const importPageOf = (kit: Kit) => {
 								})
 							),
 					sought !== '' && found.length === 0
-						? h.p
-								.key('none')
-								.class(cn('border-t py-4 text-muted-foreground', SIDES))
-								.children('No wrong row fits.')
+						? nothingHere('No wrong row fits.')
 						: wrongRows(h, seen, { groups: found.slice(0, most), shown: model.shown, on }),
 					found.length > most &&
 						h.div
@@ -851,7 +865,7 @@ export const importPageOf = (kit: Kit) => {
 								Button(h, {
 									variant: 'ghost',
 									size: 'sm',
-									class: cn(TALL, '-ml-2.5'),
+									class: cn(TALL, '-ml-2.75'),
 									onPress: Message.ShowedMore({ key: 'groups', first: most })
 								}).children(`Show ${number(found.length - most)} more reasons`)
 							)
@@ -872,7 +886,7 @@ export const importPageOf = (kit: Kit) => {
 							onChange: (key) => Message.PressedChangeChoice({ key }),
 							onChoose: Message.ChoseForAll
 						}),
-						goodView()
+						good.length > 0 && goodView()
 					);
 				return Tabs(h, {
 					key: 'rows',
@@ -885,7 +899,10 @@ export const importPageOf = (kit: Kit) => {
 							tabs
 								.tab({
 									element: h.button.class(
-										'-mb-px flex h-11 items-center gap-1.5 border-b-2 border-transparent font-medium text-muted-foreground outline-hidden hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-active:border-foreground data-active:text-foreground'
+										cn(
+											'-mb-px flex h-11 items-center gap-1.5 border-b-2 font-medium text-muted-foreground outline-hidden hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset data-active:text-foreground',
+											tab === value ? 'border-primary' : 'border-transparent'
+										)
 									),
 									value
 								})
@@ -900,7 +917,11 @@ export const importPageOf = (kit: Kit) => {
 								),
 							tabs
 								.panel({ element: h.div.class('outline-hidden'), value: tab })
-								?.children(...(tab === 'wrong' ? wrongView() : [goodView()]))
+								?.children(
+									...(tab === 'wrong'
+										? wrongView()
+										: [good.length > 0 ? goodView() : nothingHere('No row is good yet.')])
+								)
 						);
 					}
 				});
@@ -916,14 +937,14 @@ export const importPageOf = (kit: Kit) => {
 					Button(h, {
 						variant: 'outline',
 						size: 'default',
-						class: cn(TALL, 'max-md:w-full'),
+						class: cn(TALL, 'max-md:basis-full'),
 						onPress
 					})
 						.key(text.includes('corrected') ? 'corrected' : 'wrong')
 						.children(Icon(h, DownloadIcon), text);
 				return h.div
 					.key('files')
-					.class(cn('flex flex-wrap items-center gap-x-4 gap-y-2.5 border-t py-4', SIDES))
+					.class(cn('flex flex-wrap items-center gap-x-4 gap-y-2 border-t py-4', SIDES))
 					.children(
 						wrong > 0 &&
 							save(
@@ -1069,7 +1090,7 @@ export const importPageOf = (kit: Kit) => {
 									book,
 									summary,
 									noun,
-									mayChange: kit.mayImport(person, 'change'),
+									mayChange: kit.mayChange(person),
 									onTreat: (way) => Message.Treated({ way }),
 									onTick: Message.Ticked
 								})
@@ -1088,7 +1109,7 @@ export const importPageOf = (kit: Kit) => {
 				h.p.key('status').class('sr-only').attr('role', 'status').children(status),
 				h.div
 					.key('card')
-					.class('@container rounded-md border')
+					.class('overflow-clip rounded-md border')
 					.children(
 						FileDrop(h, {
 							id: FILE,

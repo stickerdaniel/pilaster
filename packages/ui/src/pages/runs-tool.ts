@@ -36,7 +36,6 @@ import {
 } from './export-texts.ts';
 import { StartedExport } from './exporting.ts';
 import { ShrinkInto } from './fly.ts';
-import { Sending } from './importing.ts';
 import type { Kit } from './kit.ts';
 import { PAGE_ITSELF } from './content.ts';
 import { Choice, Kept } from './person-store.ts';
@@ -64,7 +63,6 @@ const ToolProps = Schema.Struct({
 	going: Schema.Array(GoingRun),
 	ended: Schema.Array(EndedOnPage),
 	exporting: StartedExport,
-	sending: Schema.Array(Sending),
 	busy: Schema.Boolean
 });
 type ToolProps = typeof ToolProps.Type;
@@ -78,8 +76,7 @@ const ToolEvents = UiSchema.TaggedEnum({
 	},
 	Chose: { key: Schema.String, choice: Schema.NullOr(Choice) },
 	SetExport: { exporting: StartedExport },
-	Sent: { id: Schema.String },
-	AskedForMany: RunEventFields.AskedForMany
+	AskedForAction: { ...RunEventFields.AskedForMany, row: Schema.Null, opener: Schema.String }
 });
 
 const ToolMessage = UiSchema.TaggedEnum({
@@ -154,10 +151,13 @@ export const runsNow = ({
 const overIn = ({ runs, going }: Pick<ToolProps, 'runs' | 'going'>) =>
 	(runs ?? []).filter((run) => isOver(run) && !going.some(({ id }) => id === run.id));
 
-const arrivesFrom = ({ runs, sending }: ToolProps, run: OwnRun) => {
+const sendingIn = ({ going }: ToolProps, given: readonly string[]) =>
+	going.flatMap(({ id, parts }) => (parts && !given.includes(id) ? [{ id, parts }] : []));
+
+const arrivesFrom = (props: ToolProps, given: readonly string[], run: OwnRun) => {
 	if (!isImport(run) || isOver(run)) return null;
-	if (sending.some(({ id }) => id === run.id)) return 'here';
-	const stands = runs?.find(({ id }) => id === run.id)?.stands;
+	if (sendingIn(props, given).some(({ id }) => id === run.id)) return 'here';
+	const stands = props.runs?.find(({ id }) => id === run.id)?.stands;
 	return stands?._tag === 'Working' && stands.total > 0 ? null : 'elsewhere';
 };
 
@@ -278,7 +278,8 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 			leaves: Schema.Boolean,
 			exporting: Schema.NullOr(Exporting),
 			top: Schema.Array(Schema.String),
-			told: Schema.Array(Schema.String)
+			told: Schema.Array(Schema.String),
+			given: Schema.Array(Schema.String)
 		}),
 		message: ToolMessage,
 		events: ToolEvents,
@@ -292,7 +293,8 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 				leaves: false,
 				exporting: start($.props.exporting),
 				top: [],
-				told: []
+				told: [],
+				given: []
 			}).run(
 				...$.props.going.map(arrive),
 				...reread(overIn($.props).filter(({ began }) => began > $.props.at - JUST))
@@ -354,7 +356,7 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 						? wrote({ done: model.exporting.done, stands: { _tag: 'Canceled' } })
 						: model,
 				ClosedExport: () => left(model),
-				GaveRows: ({ id }) => $.emit(ToolEvents.Sent({ id })),
+				GaveRows: ({ id }) => $.set({ ...model, given: [...model.given, id] }),
 				Arrived: ({ opens }) => $.set(opens && !model.open && !$.props.busy ? opened(true) : model),
 				Saw: ({ ids }) => {
 					const runs = new Set($.props.runs?.map(({ id }) => id));
@@ -396,7 +398,8 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 						ToolEvents.Repeated({ run: { ...run, opener, page: began, count: run.ids.length } })
 					);
 				},
-				AskedForMany: (asked) => $.emit(ToolEvents.AskedForMany(asked)),
+				AskedForMany: (asked) =>
+					$.emit(ToolEvents.AskedForAction({ ...asked, row: null, opener: PAGE_ITSELF })),
 				Shown: ({ id, resource, records }) => {
 					const run = $.props.runs?.find((each) => each.id === id);
 					const action = run && kitOf(resource)?.actionNamed(run.action);
@@ -411,7 +414,8 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 				}
 			});
 		},
-		subscriptions: ({ model: { open, exporting }, props }) => {
+		subscriptions: ({ model: { open, exporting, given }, props }) => {
+			const sending = sendingIn(props, given);
 			const seen = unreadIn(props).filter(
 				(run) =>
 					open || (run.stands._tag === 'Ended' && run.stands.how === 'done' && leftOutOf(run) === 0)
@@ -421,14 +425,14 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 				HtmlSubscription.onMediaQuery('(width < 48rem)', (phone) =>
 					ToolMessage.ChangedPhone({ phone })
 				),
-				((exporting && isWorking(exporting)) || props.sending.length > 0) && warnBeforeClosing,
-				...props.sending.map((sending) =>
-					Subscription.make('send', sending.id, () =>
+				((exporting && isWorking(exporting)) || sending.length > 0) && warnBeforeClosing,
+				...sending.map(({ id, parts }) =>
+					Subscription.make('send', id, () =>
 						Stream.fromEffect(
-							Effect.tryPromise(() => import('../import/sending.ts')).pipe(
-								Effect.flatMap(({ sent }) => sent(sending)),
+							Effect.tryPromise(() => import('../import/import-file.ts')).pipe(
+								Effect.flatMap(({ sent }) => sent(id, parts)),
 								Effect.ignore,
-								Effect.as(ToolMessage.GaveRows({ id: sending.id }))
+								Effect.as(ToolMessage.GaveRows({ id }))
 							)
 						)
 					)
@@ -450,7 +454,7 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 					Subscription.make('saw', ids.join(' '), () => Stream.succeed(ToolMessage.Saw({ ids })))
 			];
 		},
-		view: (h, { phone, open, byItself, leaves, exporting, top, told }) => {
+		view: (h, { phone, open, byItself, leaves, exporting, top, told, given }) => {
 			const { at, person, page, ended } = h.props;
 			const runs = runsNow(h.props);
 			const unread = new Set(unreadIn(h.props).map(({ id }) => id));
@@ -511,7 +515,7 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 									(each) =>
 										each.id === run.id && each.page === page && each.again.length === leftOutOf(run)
 								),
-								arrives: arrivesFrom(h.props, run)
+								arrives: arrivesFrom(h.props, given, run)
 							},
 							onEmit: {
 								Repeated: (repeated) => ToolMessage.Repeated(repeated),
