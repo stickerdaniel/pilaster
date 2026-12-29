@@ -147,11 +147,18 @@ test('with the last 30 days in the list, card and foot say the same, from the fi
 test('a list without an end shows a plain number', () =>
 	run(
 		Effect.gen(function* () {
-			const session = yield* opens(yield* startDemo(few), '/bookings?end=past');
-			expect(footOf(session)).toBe('9 bookings');
-			expect(cardOf(session, EndedPerDay)).toBe('Bookings ended9bookings');
-			expect(session.root.all(chart)).toHaveLength(0);
-			expect(tallies(session).every(({ trend }) => trend === undefined)).toBe(true);
+			const demo = yield* startDemo(few);
+			for (const [end, count] of [
+				['past', 9],
+				['2026-12-25..', 3],
+				['..2026-12-25', 7]
+			] as const) {
+				const session = yield* opens(demo, `/bookings?end=${end}`);
+				expect(footOf(session)).toBe(`${count} bookings`);
+				expect(cardOf(session, EndedPerDay)).toBe(`Bookings ended${count}bookings`);
+				expect(session.root.all(chart)).toHaveLength(0);
+				expect(tallies(session).every(({ trend }) => trend === undefined)).toBe(true);
+			}
 		})
 	));
 
