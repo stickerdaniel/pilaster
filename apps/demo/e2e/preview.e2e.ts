@@ -47,7 +47,7 @@ test('a name shows its record beside it, and the pointer moves into the card', a
 	await page.clock.resume();
 	await expect(card(page)).toContainText('Capacity');
 	expect((await card(page).boundingBox())?.width).toBe(304);
-	expect(reads).toHaveLength(1);
+	await expect.poll(() => reads.length).toBe(1);
 	expect(new URL(page.url()).pathname).toBe('/bookings');
 
 	const { x, y } = await middleOf(card(page));
@@ -86,18 +86,17 @@ test('moving over ten names asks for no room', async ({ page, full }) => {
 		await page.clock.runFor(60);
 	}
 	await page.mouse.move(5, 5);
-	await page.clock.runFor(PAUSE + 200);
+	await page.clock.resume();
+	await page.waitForTimeout(PAUSE + 200);
 	expect(reads).toHaveLength(0);
 	await expect(card(page)).toHaveCount(0);
 
 	await row(page, 0).getByRole('cell').nth(3).getByText(/^Team/).hover();
-	await page.clock.runFor(PAUSE + 200);
+	await page.waitForTimeout(PAUSE + 200);
 	await expect(card(page)).toHaveCount(0);
 
 	await room(page, 0).hover();
-	await page.clock.runFor(PAUSE + 200);
 	await expect(card(page)).toBeVisible();
-	await page.clock.resume();
 	await expect.poll(() => reads.length).toBe(1);
 });
 
