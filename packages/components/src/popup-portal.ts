@@ -1,24 +1,17 @@
 import * as Effect from 'effect/Effect';
-import * as Schema from 'effect/Schema';
 import { Component, Mount, type View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import type { DialogParts } from './shadcn/dialog.ts';
 
-const focusIn = (popup: HTMLElement) => {
-	const all = [...popup.querySelectorAll<HTMLElement>('*')];
-	for (const element of [...all.filter(({ tabIndex }) => tabIndex >= 0), popup])
-		if (!popup.contains(document.activeElement)) element.focus({ preventScroll: true });
-};
-
-const TakeFocus = Mount.make(
-	'TakeFocus',
-	{ args: { always: Schema.Boolean } },
-	(marker: HTMLElement, { always }) =>
-		Effect.sync(() => {
-			const popup = marker.parentElement?.querySelector<HTMLElement>('[role$=dialog]');
-			if (popup && (always || !matchMedia('(pointer:coarse)').matches)) focusIn(popup);
-			return Component.noop;
-		})
+const TakeFocus = Mount.make('TakeFocus', {}, (marker: HTMLElement) =>
+	Effect.sync(() => {
+		const popup = marker.parentElement?.querySelector<HTMLElement>('[role$=dialog]');
+		if (popup && marker.autofocus)
+			for (const element of [...popup.querySelectorAll<HTMLElement>('*'), popup])
+				if ((element.tabIndex >= 0 || element === popup) && !popup.contains(document.activeElement))
+					element.focus({ preventScroll: true });
+		return Component.noop;
+	})
 );
 
 export const PopupPortal = <Msg>(
@@ -28,21 +21,16 @@ export const PopupPortal = <Msg>(
 	shows?: string
 ) => {
 	const { open, openMethod } = parts;
-	const always = openMethod === 'keyboard' || shows !== undefined;
+	const isTyped = () =>
+		openMethod === 'keyboard' || (openMethod === null && !matchMedia('(pointer:coarse)').matches);
 	return (
 		parts
 			.portal(h.div)
 			?.children(
 				contents(),
 				open &&
-					(always || openMethod === null) &&
-					parts
-						.initialFocus(h.span)
-						.forward(({ elementAttrs }) =>
-							elementAttrs['autofocus'] === undefined
-								? h.span
-								: h.span.key(`${shows}`).onMount(TakeFocus({ always }))
-						)
+					(shows !== undefined || isTyped()) &&
+					parts.initialFocus(h.span.key(`${shows}`)).onMount(TakeFocus())
 			) ?? h.el('template')
 	);
 };

@@ -121,6 +121,14 @@ const PLACES: readonly Place[] = [
 		from: (page) => block(page, /^Client visit, Loft/)
 	},
 	{
+		what: 'the small form of the calendar',
+		on: [DESKTOP, PHONE],
+		path: CALENDAR,
+		booked: drawnWeek,
+		from: (page) => button(page, 'New booking'),
+		returnsTo: (page) => page.getByRole('region', { name: /^Calendar, / })
+	},
+	{
 		what: 'the sidebar',
 		on: [PHONE],
 		path: '/rooms',
