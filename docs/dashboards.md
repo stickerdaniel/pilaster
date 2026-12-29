@@ -104,7 +104,7 @@ import * as Domain from '@alchemy.run/domain';
 import * as Admin from 'pilaster';
 import { Orders } from './orders.ts';
 import { Records } from './records.ts';
-import { Ordered, Sales } from './sales.ts';
+import { Income, Ordered, PerDay, Sales } from './sales.ts';
 import { Products } from './shop.ts';
 
 export const resources = Records.all(Products, Orders);
@@ -114,7 +114,11 @@ export class ShopAdmin extends Admin.Panel('ShopAdmin', {
 	serves: ShopApi,
 	resources: [Products, Orders],
 	dashboards: [Sales],
-	cards: [{ inRowsOf: Products, through: 'productId', metrics: [Ordered] }]
+	cards: [
+		{ inRowsOf: Products, through: 'productId', metrics: [Ordered] },
+		{ besideListOf: Orders, metrics: [PerDay, Income] },
+		{ onRecordsOf: Products, through: 'productId', metrics: [PerDay] }
+	]
 }) {}
 ```
 
@@ -179,6 +183,44 @@ A trend needs a time of the record in `filters`, and `filterAs` leaves this filt
 - A person sees the column with both rights of the counted resource, unless a [rule for `hidden`](rights.md) can close the field of `through` or another field that the metric reads. Records outside the sight of the person are in no number, so a row with only such records shows zeros.
 - A person hides and shows the column with the button ["Columns"](resources.md#columns-and-page-size). A hidden column asks the server for nothing.
 - A list within a record has the column too.
+
+## Show numbers beside a list
+
+An entry of `cards` with `besideListOf` puts cards beside the list that they count. In `panel.ts` above, the list of orders has the cards "Orders over time" and "Income".
+
+| Option         | What it sets                                         | Without it     |
+| -------------- | ---------------------------------------------------- | -------------- |
+| `besideListOf` | the resource with the list                           |                |
+| `metrics`      | the metrics of this resource, one card each          |                |
+| `startsWith`   | the period while the list has no filter by this time | `last 30 days` |
+
+A card counts the records of the list under its search and its filters. The filter by the `period` of the metric decides the days:
+
+| This filter in the list                         | The card counts                                                            |
+| ----------------------------------------------- | -------------------------------------------------------------------------- |
+| none                                            | the days of `startsWith`, and its name says them. A click sets this filter |
+| "last 30 days", or days with a first and a last | the records of the list, with the change against as many days before       |
+| any other, such as "past"                       | the records of the list, as a number without bars and without a change     |
+
+- The `filters` of a metric hold in its card as well. Where the list has another value, the card has a link that sets them.
+- "Last 30 days" in the list begins 30 days ago at this time of day, so a trend has 31 bars and the first one is a part of a day.
+- The column stands beside the table from a width of 1,100 px. The button "Numbers" closes and opens it, and the page keeps this for the person in this browser. On a narrow page the button opens the cards from the bottom.
+- The rows arrive without waiting for a card. Closed numbers ask the server for nothing.
+- A [lens](lenses.md) shows each card whose `period` and `filters` are among its own `filters`. To get a card beside a lens, add these fields to `filters` of the lens.
+- A metric of another resource or with `by` stops the start, and the error names the metric.
+
+## Show numbers on a record
+
+An entry with `onRecordsOf` puts cards on each record, between its actions and its history. In `panel.ts` above, a product has the card "Orders over time" with its own orders.
+
+| Option        | What it sets                                       | Without it     |
+| ------------- | -------------------------------------------------- | -------------- |
+| `onRecordsOf` | the resource whose records get the cards           |                |
+| `through`     | the field of the counted record with the reference |                |
+| `metrics`     | the metrics, one card each                         |                |
+| `startsWith`  | the period of the cards                            | `last 30 days` |
+
+The link of a card opens the list with the records that it counted. A person sees a card, on a record or beside a list, with both rights of the counted resource, unless a [rule for `hidden`](rights.md) can close a field that it reads.
 
 ## Colors of a status
 

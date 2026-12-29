@@ -4,14 +4,7 @@ import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
 import { Command, Head, Router, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import {
-	BAR_COLORS,
-	CircleQuestionMarkIcon,
-	Icon,
-	Select,
-	Tooltip,
-	TooltipContent
-} from '#repo/components/internal';
+import { BAR_COLORS, Select } from '#repo/components/internal';
 import {
 	askedBy,
 	countedBy,
@@ -28,6 +21,7 @@ import { RefreshRows } from '../resource/panel-queries.ts';
 import { queriesOf, refusalIn } from '../resource/resource-queries.ts';
 import { numberCard, partsCard, trendCard } from './dashboard-cards.ts';
 import type { Board, Setup } from './kit.ts';
+import { metricHelp } from './metric-help.ts';
 import { HEADING, message, PAGE } from './parts.ts';
 import { dashboardTo, routeTo, RouteValue } from './routes.ts';
 
@@ -45,7 +39,6 @@ const DashboardMessage = UiSchema.TaggedEnum({
 	OpenedHelp: { metric: Schema.String },
 	ClosedHelp: {}
 });
-type H = Html.H<typeof DashboardMessage.Type>;
 
 const DAY = 86_400_000;
 
@@ -103,30 +96,6 @@ export const dashboardPageOf = ({ bound, routes }: Setup, boards: readonly Board
 
 	const listHref = ({ of }: AnyMetric, filters: object) =>
 		routes.print(routes.make(routeTo(of.resourceName, 'list', { search: { ...filters } })));
-
-	const help = (h: H, { metricName, title, help }: AnyMetric, isOpen: boolean) =>
-		help !== undefined &&
-		Tooltip(h, {
-			key: `help ${metricName}`,
-			props: { open: isOpen, sideOffset: 8, closeOnClick: false, describesTrigger: true },
-			onEmit: {
-				RequestedOpen: () => DashboardMessage.OpenedHelp({ metric: metricName }),
-				RequestedClose: () => DashboardMessage.ClosedHelp()
-			},
-			view: (tooltip) =>
-				h.span.class('relative z-10 inline-flex').children(
-					tooltip
-						.trigger(
-							h.button.class(
-								'relative rounded-full outline-hidden after:absolute after:-inset-2.5 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50'
-							)
-						)
-						.attrs({ type: 'button', 'aria-label': `About ${title}` })
-						.on('click', DashboardMessage.OpenedHelp({ metric: metricName }))
-						.children(Icon(h, CircleQuestionMarkIcon, 'size-3.5')),
-					TooltipContent(h, tooltip).children(help)
-				)
-		});
 
 	return Html.component({
 		name: 'Dashboard',
@@ -225,7 +194,11 @@ export const dashboardPageOf = ({ bound, routes }: Setup, boards: readonly Board
 						(tally) => !Equal.equals(tally.counted, counted)
 					),
 					href: listHref(metric, askedBy(metric, period)),
-					help: help(h, metric, helped === metric.metricName),
+					help: metricHelp(h, metric, {
+						open: helped === metric.metricName,
+						onOpen: DashboardMessage.OpenedHelp({ metric: metric.metricName }),
+						onClose: DashboardMessage.ClosedHelp()
+					}),
 					amounts: amountsOf(measured === undefined ? undefined : bound.field(metric.of, measured)),
 					onRetry: DashboardMessage.AskedAgain({ resource: metric.of.resourceName })
 				};

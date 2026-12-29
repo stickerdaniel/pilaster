@@ -35,6 +35,7 @@ import {
 	staysClosed,
 	shapeFor,
 	stateAvailability,
+	takesHere,
 	whereOf,
 	withArticle,
 	wordsOf,
@@ -42,10 +43,12 @@ import {
 	type AnyAction,
 	type AnyDashboard,
 	type AnyLens,
+	type AnyMetric,
 	type AnyPanel,
 	type AnyResource,
 	type Availability,
 	type Found,
+	type Period,
 	type Right,
 	type Row,
 	type Shape
@@ -76,6 +79,12 @@ export const plainRow = (row: AnyRow): AnyRow =>
 	Struct.pick(row, ['record', 'withheld', 'locked', 'labels', 'available', 'seenAt']);
 
 export const AnyRow = Schema.Json as unknown as Schema.Codec<AnyRow, unknown>;
+
+export interface NumberCard {
+	readonly metric: AnyMetric;
+	readonly through?: string;
+	readonly startsWith?: Period;
+}
 
 export interface TypedAhead {
 	readonly drafts: Readonly<Record<string, string>>;
@@ -345,17 +354,32 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		return Object.fromEntries(eachText(inputs).map((field) => [field.id, field]));
 	});
 
-	const trends = panel.cards
-		.filter(({ inRowsOf }) => inRowsOf.resourceName === resourceName)
-		.flatMap(({ through, metrics }) =>
-			metrics.map((metric): RowTrend => ({
-				id: `card ${metric.metricName}`,
-				title: `${metric.title}, last 7 days`,
-				metric,
-				through,
-				measured: metric.sum === undefined ? undefined : bound.field(metric.of, metric.sum)
-			}))
-		);
+	const measuredIn = ({ of, sum, average }: AnyMetric) => {
+		const measured = sum ?? average;
+		return measured === undefined ? undefined : bound.field(of, measured);
+	};
+
+	const cardsOn = (place: 'inRowsOf' | 'besideListOf' | 'onRecordsOf') =>
+		panel.cards.flatMap((card) => {
+			const { [place]: on }: { readonly [Place in typeof place]?: AnyResource } = card;
+			return on?.resourceName === resourceName
+				? card.metrics.map((metric): NumberCard => ({ ...card, metric }))
+				: [];
+		});
+	const trends = cardsOn('inRowsOf').map(({ metric, through = '' }): RowTrend => ({
+		id: `card ${metric.metricName}`,
+		title: `${metric.title}, last 7 days`,
+		metric,
+		through,
+		measured: measuredIn(metric)
+	}));
+	const numbers = { list: cardsOn('besideListOf'), record: cardsOn('onRecordsOf') };
+
+	const isSeenBy =
+		(person: string) =>
+		({ metric, through }: Pick<NumberCard, 'metric' | 'through'>) =>
+			mayCount(metric, personOf(person), holds(person)) &&
+			(through === undefined || !mayHide(metric.of, personOf(person))(through));
 
 	const relatedBy = (relation: unknown) =>
 		panel.resources.find(({ schema }) => schema === relation);
@@ -492,12 +516,15 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			),
 		mayExport: (person: string) => opens === undefined && mayExport(whole, holds(person)),
 		trends,
-		trendsFor: (person: string) =>
-			trends.filter(
-				({ metric, through }) =>
-					mayCount(metric, personOf(person), holds(person)) &&
-					!mayHide(metric.of, personOf(person))(through)
-			),
+		trendsFor: (person: string) => trends.filter(isSeenBy(person)),
+		numbers,
+		measuredIn,
+		numbersFor: (person: string, place: 'list' | 'record') =>
+			numbers[place]
+				.filter(isSeenBy(person))
+				.filter(
+					({ metric }) => opens === undefined && (place === 'record' || takesHere(metric, resource))
+				),
 		manyFor,
 		manyUnder: (person: string, filters: Values) => {
 			if (opens !== undefined) return manyFor(person);
