@@ -27,11 +27,9 @@ const afterClosing = Effect.andThen(
 
 const doneOn = (name: string, run: (element: HTMLElement) => void, first = Effect.void) =>
 	Command.make(name, { args: { ref: Renderer.Ref } }, ({ ref }) =>
-		Effect.andThen(
-			first,
-			Renderer.Refs.use((refs) => refs.lookup(ref))
-		).pipe(
+		Renderer.Refs.use((refs) => refs.lookup(ref)).pipe(
 			Effect.map(Option.filter(isInPage)),
+			Effect.tap((element) => (Option.isSome(element) ? first : Effect.void)),
 			Effect.map((element) => {
 				if (Option.isSome(element)) run(element.value);
 			})
