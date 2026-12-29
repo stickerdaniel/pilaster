@@ -62,7 +62,7 @@ interface Next {
 	readonly sends?: CellsAsked;
 }
 
-type FocusedRef = Parameters<typeof Focus.make>[0]['ref'];
+type FocusedRef = Parameters<typeof FocusInPlace.make>[0]['ref'];
 type Td<Msg> = ReturnType<Html.H<Msg>['td']['key']>;
 
 const LoadEditor = Command.make('LoadEditor', {}, () =>
