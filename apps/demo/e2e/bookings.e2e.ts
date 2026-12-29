@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
-import { manifest, open, returnToTab, set, test, three } from './demo.ts';
+import { holdTasks, manifest, open, returnToTab, set, test, three } from './demo.ts';
 
 const LONG_NAME = 'Theodora Wilhelmina Vandersteen-Okonkwo';
 
@@ -286,6 +286,16 @@ test('nothing on the page keeps repainting while it loads or after', async ({ pa
 	answer();
 	await expect(firstCode(page)).toHaveText('BK-1');
 	expect(await running()).toEqual([]);
+});
+
+test('a person closes the sidebar as soon as they see it, and it is closed after a reload', async ({
+	page,
+	full
+}) => {
+	await holdTasks(page, '[aria-label="Toggle sidebar"]');
+	await open(page, full);
+	await page.getByRole('button', { name: 'Toggle sidebar' }).click();
+	expect(await page.evaluate(() => localStorage.getItem('admin/sidebar'))).toBe('collapsed');
 });
 
 test('the sidebar closes on a wide page and opens as a sheet on a phone', async ({
