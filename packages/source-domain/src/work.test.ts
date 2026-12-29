@@ -4,6 +4,7 @@ import * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
 import * as Stream from 'effect/Stream';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { Attachment } from '#repo/core';
 import { PRODUCT_NAME } from '#repo/core/internal';
 import {
 	PilasterResultClosed,
@@ -16,8 +17,10 @@ import {
 	csvOf,
 	lineOf,
 	makeStorage,
+	MayReport,
 	openReports,
 	Products,
+	Records,
 	Suppliers,
 	type OpenReports,
 	type Running
@@ -555,6 +558,14 @@ describe.each([
 				expect(result).not.toContain('900000');
 			})
 		));
+});
+
+test.each([
+	['id', Schema.String, 'has an input named id'],
+	['list', Schema.NullOr(Attachment({})), 'takes a file in list']
+])('a work with the input %s is refused', (name, schema, said) => {
+	const input = { [name]: schema } as never;
+	expect(() => Records.Work('Odd', { right: MayReport, input })).toThrow(said);
 });
 
 const inTime = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>

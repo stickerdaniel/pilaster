@@ -43,7 +43,7 @@ const needs = { error: NotAllowed };
 class MayList extends RpcMiddleware.Service<MayList, { requires: Asker }>()('MayList', needs) {}
 class MayOpen extends RpcMiddleware.Service<MayOpen, { requires: Asker }>()('MayOpen', needs) {}
 class MayWrite extends RpcMiddleware.Service<MayWrite, { requires: Asker }>()('MayWrite', needs) {}
-class MayReport extends RpcMiddleware.Service<MayReport, { requires: Asker }>()(
+export class MayReport extends RpcMiddleware.Service<MayReport, { requires: Asker }>()(
 	'MayReport',
 	needs
 ) {}
@@ -53,7 +53,7 @@ const holds =
 	({ key }: Admin.Right) =>
 		!lacks.includes(key);
 
-const Records = recordsOf({ session: SignedIn, person: Asker, holds });
+export const Records = recordsOf({ session: SignedIn, person: Asker, holds });
 
 class ProductRecord extends Records.Aggregate('Product', {
 	schema: Schema.Struct({
@@ -110,6 +110,7 @@ class Reports extends Domain.Model('Reports', resources) {}
 const withoutWorks = Records.all(ProductsAlone, Suppliers);
 class ReportsWithoutWorks extends Domain.Model('Reports', withoutWorks) {}
 export class ReportsApi extends Domain.Api('ReportsApi', { model: Reports }) {}
+class ReportsWithoutWorksApi extends Domain.Api('ReportsApi', { model: ReportsWithoutWorks }) {}
 
 export type Running = RunningFor<Someone>;
 export type SeenProduct = SeenRow<typeof Products>;
@@ -262,7 +263,8 @@ export const openReports = Effect.fn(function* ({
 		RpcMiddleware.layerClient(SignedIn, ({ request, next }) =>
 			next({ ...request, headers: Headers.set(request.headers, 'person', id) })
 		);
-	const as = (id: string) => here(Effect.provide(ReportsApi.clientInProcess, carry(id)));
+	const api = hasWorks ? ReportsApi : (ReportsWithoutWorksApi as unknown as typeof ReportsApi);
+	const as = (id: string) => here(Effect.provide(api.clientInProcess, carry(id)));
 	const ada = yield* as('ada');
 	type Client = typeof ada;
 	const settled = <A, E, R>(

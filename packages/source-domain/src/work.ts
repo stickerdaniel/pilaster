@@ -7,6 +7,7 @@ import type * as Schema from 'effect/Schema';
 import type * as Stream from 'effect/Stream';
 import {
 	Action,
+	fileTakenIn,
 	NewId,
 	refuse,
 	wordsOf,
@@ -181,6 +182,11 @@ export const workWith =
 			input,
 			`${title}. It runs in the background. Give the run an id that is not in use, such as a new UUID. Ask PilasterRunAnswer with it until it has ended, and then PilasterResult for ${RESULTS[gives]}.`
 		);
+		const file = fileTakenIn(command);
+		if (file !== undefined)
+			refuse(
+				`${name} takes a file in ${file}, and a work belongs to no record that could keep it. Take the id of a record that has the file`
+			);
 		const works = Context.Service<WorkOf<Name>, Work>()(`source-domain/Work/${name}`);
 		return Object.assign(
 			Action(name, {

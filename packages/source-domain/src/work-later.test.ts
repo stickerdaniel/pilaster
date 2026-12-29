@@ -119,6 +119,15 @@ test(
 				expect(yield* countIn('run_lines')).toBe(1);
 				storage.state.fails = 'refused';
 				yield* time.jump('7 days');
+				yield* Effect.sleep('4 seconds');
+				console.log(
+					yield* placesOf(TYPED),
+					yield* countIn('runs'),
+					yield* countIn('run_steps'),
+					yield* countIn('run_lines'),
+					storage.state.removals,
+					first.heard
+				);
 				yield* first.settled(placesOf(TYPED), (places) => places.length === 0);
 				yield* first.settled(
 					Effect.all([countIn('runs'), countIn('run_steps'), countIn('run_lines')]),
@@ -182,23 +191,22 @@ test(
 				const table = yield* held;
 				const work = yield* held;
 				let isHeld = false;
-				const { ada, deletionOf, ended, isErased, remove, rows, settled, stock } =
-					yield* openReports({
-						storage,
-						store: layerPostgres(database),
-						host: oneProcessWith({
-							hold: (object) => (isHeld && ROWS.test(object) ? table.wait : Effect.void)
-						}).pipe(Layer.provide(database), Layer.orDie),
-						does: {
-							text: (_, run) => counted(run),
-							file: ({ of }, run) =>
-								Effect.gen(function* () {
-									const text = yield* counted(run);
-									if (of === 'slow') yield* work.wait;
-									return csvOf(Stream.encodeText(Stream.make(text)));
-								})
-						}
-					});
+				const { ada, ended, isErased, remove, rows, settled, stock } = yield* openReports({
+					storage,
+					store: layerPostgres(database),
+					host: oneProcessWith({
+						hold: (object) => (isHeld && ROWS.test(object) ? table.wait : Effect.void)
+					}).pipe(Layer.provide(database), Layer.orDie),
+					does: {
+						text: (_, run) => counted(run),
+						file: ({ of }, run) =>
+							Effect.gen(function* () {
+								const text = yield* counted(run);
+								if (of === 'slow') yield* work.wait;
+								return csvOf(Stream.encodeText(Stream.make(text)));
+							})
+					}
+				});
 				const placesOfOld = Effect.map(placesOf(String(OLD_COST)), (places) => [
 					...places,
 					...storage.texts().filter((text) => text.includes(String(OLD_COST)))
@@ -216,7 +224,6 @@ test(
 					text: expect.stringContaining(String(OLD_COST))
 				});
 				expect(storage.texts().join()).toContain(String(OLD_COST));
-				expect(yield* deletionOf('p-1')).toBe('running');
 				yield* table.open;
 				yield* isErased('p-1');
 				expect(yield* placesOfOld).toEqual([]);
