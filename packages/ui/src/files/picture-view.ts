@@ -30,7 +30,7 @@ const Events = UiSchema.TaggedEnum({ Closed: {}, Settled: {} });
 
 const UNSHOWN = 'The picture could not be shown.';
 const WHOLE =
-	'max-sm:inset-0 max-sm:h-dvh max-sm:max-h-none max-sm:max-w-none max-sm:translate-0 max-sm:rounded-none sm:h-[calc(100dvh-5rem)] sm:max-w-[min(70rem,calc(100%-5rem))]';
+	'max-sm:inset-0 max-sm:h-dvh max-sm:max-h-none max-sm:max-w-none max-sm:translate-0 max-sm:rounded-none sm:h-[90dvh] sm:max-w-[78vw]';
 
 export const pictureViewOf = (kit: Whole) =>
 	Html.component({

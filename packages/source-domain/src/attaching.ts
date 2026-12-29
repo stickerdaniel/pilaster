@@ -85,7 +85,7 @@ export const filesOf = <const N extends string, Session extends Right, W extends
 	const pictures = pictureFieldsOf(fields);
 	const small =
 		pictures.length > 0
-			? ` The field ${pictures.join(' and ')} holds a picture, so make a small copy of it, a JPEG of up to 320 pixels and 200 kB, and give its size as small. Send it to the second address.`
+			? ` A picture in ${pictures.join(' and ')} needs a small JPEG of up to 320 pixels and 200 kB, with its size as small.`
 			: '';
 	const RequestFile = Object.assign(
 		StrictCommand(

@@ -18,16 +18,12 @@ type Place = <Msg>(
 	}
 ) => View.Content<Msg>;
 
-const lateIn = (whole: Whole) =>
-	Component.lazy('Picture', () =>
+export const pictureCells = (whole: Whole) => {
+	const Picture = Component.lazy('Picture', () =>
 		import('./picture.ts').then(({ pictureOf }) => pictureOf(whole))
 	) as unknown as Place;
-
-export const pictureCells = (whole: Whole) => {
-	let place: Place | undefined;
 	return (field: AnyBoundField): AnyBoundField => {
 		if (field.as !== 'picture') return field;
-		const Picture = (place ??= lateIn(whole));
 		return {
 			...field,
 			cell: (h, given) => {

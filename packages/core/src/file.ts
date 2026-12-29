@@ -57,14 +57,16 @@ type Is<Field, Marked> = Field extends Marked
 		: false;
 export type IsAttachment<Field> = Is<Field, AttachmentField>;
 
-type HoldsIn<Fields, Marked> = {
-	readonly [Field in keyof Fields]: [PartHeldIn<Fields[Field]>] extends [never]
+export type HoldsIn<Fields, Marked> = {
+	readonly [Field in keyof Fields as string extends Field ? never : Field]: [
+		PartHeldIn<Fields[Field]>
+	] extends [never]
 		? Is<Fields[Field], Marked>
 		: Holds<PartHeldIn<Fields[Field]>, Marked>;
-}[keyof Fields];
+};
 
 type Holds<S, Marked> = S extends { readonly fields: infer Fields }
-	? true extends HoldsIn<Fields, Marked>
+	? true extends HoldsIn<Fields, Marked>[keyof HoldsIn<Fields, Marked>]
 		? true
 		: false
 	: false;

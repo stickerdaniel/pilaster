@@ -74,7 +74,7 @@ export const filePartsOf = <
 			rejects: [FileRefused] as const
 		},
 		{
-			description: `The address for a file that Request${name}File announced, and the headers to send. Send the file there with PUT within 5 minutes. Only the person who announced the file gets it, for 2 minutes.${holdsPictures ? ' small has the same for the small copy of a picture.' : ''}`
+			description: `The address for a file that Request${name}File announced, and the headers to send. Send the file there with PUT within 5 minutes. Only the person who announced the file gets it, for 2 minutes.${holdsPictures ? ' small is the same for its small JPEG.' : ''}`
 		}
 	);
 	const Open = StrictQuery(
@@ -107,7 +107,7 @@ export const filePartsOf = <
 			waitsFor: [rows, log] as const
 		},
 		{
-			description: `The addresses of the small copies of up to ${MOST_PICTURES} pictures, by the id of ${withArticle(one)} and the key in its field. They end after 15 to 30 minutes, and whoever has one can open the small copy. A picture that the person may not see is left out.`
+			description: `The addresses of the small JPEGs of up to ${MOST_PICTURES} pictures, by the id of ${withArticle(one)} and the key in its field. They end after 15 to 30 minutes. A picture that the person may not see is left out.`
 		}
 	);
 	return { Policy, Upload, Open, Pictures };
