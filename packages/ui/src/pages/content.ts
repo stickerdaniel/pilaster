@@ -37,6 +37,7 @@ interface Shown<Msg> {
 	readonly covered: boolean;
 	readonly busy: boolean;
 	readonly letters: boolean;
+	readonly exporting: boolean;
 	readonly who: WhoIsHere | null;
 	readonly waiting: readonly Waiting[];
 	readonly endedFor: (resource: string, opener: string) => readonly EndedRun[];
@@ -56,6 +57,11 @@ interface Shown<Msg> {
 		}) => Msg;
 		readonly ToggledList: (toggled: { readonly list: string }) => Msg;
 		readonly Chose: (chosen: Omit<Extract<PageEvents, { readonly _tag: 'Chose' }>, '_tag'>) => Msg;
+		readonly StartedExport: (
+			asked: Omit<Extract<PageEvents, { readonly _tag: 'Exported' }>, '_tag'> & {
+				readonly resource: string;
+			}
+		) => Msg;
 	};
 }
 
@@ -92,7 +98,9 @@ export const contentOf =
 					typed
 				}),
 			Chose: ({ key, choice }: Extract<PageEvents, { readonly _tag: 'Chose' }>) =>
-				on.Chose({ key, choice })
+				on.Chose({ key, choice }),
+			Exported: ({ columns, listing, total }: Extract<PageEvents, { readonly _tag: 'Exported' }>) =>
+				on.StartedExport({ resource, columns, listing, total })
 		});
 
 		const listsIn = (id: string) =>
@@ -119,6 +127,7 @@ export const contentOf =
 										letters: false,
 										available: availableFor(resourceName),
 										ended: endedFor(resourceName, name),
+										exporting: shown.exporting,
 										within: { list: name, through, id }
 									},
 									onEmit: onEmit(resourceName, name, { [through]: id })
@@ -166,7 +175,8 @@ export const contentOf =
 					kept,
 					letters: shown.letters,
 					available: availableFor(spot.resource),
-					ended: endedFor(spot.resource, PAGE_ITSELF)
+					ended: endedFor(spot.resource, PAGE_ITSELF),
+					exporting: shown.exporting
 				},
 				onEmit: onEmit(spot.resource)
 			});

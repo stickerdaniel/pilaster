@@ -10,8 +10,10 @@ import { Toaster, ToastProvider } from '#repo/components/internal';
 import { linksOf, NOBODY, type AnyAction } from '#repo/core/internal';
 import { initialsOf } from '#repo/fields/internal';
 import { changesAfter, readAt } from '../action/changes.ts';
+import { warnBeforeClosing } from '../action/warn-before-closing.ts';
 import { MOVED } from '../cells/cells.ts';
 import { cellsKeptBy } from '../cells/provider.ts';
+import { FocusHeadingIfLost } from '../focus.ts';
 import { Presence, Who } from '../resource/here.ts';
 import { ReadAnswer, ReadPulse, ReadServed, RefreshRows } from '../resource/panel-queries.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
@@ -22,6 +24,7 @@ import { contentOf, PAGE_ITSELF, type ListOnPage } from './content.ts';
 import { AvailableResult, FoundResult } from './current.ts';
 import type { DashboardPage } from './dashboard.ts';
 import type { Desk, Pages } from './desk.ts';
+import { ExportAsk, Exporting, ExportStands, isWorking, UNMADE } from './exporting.ts';
 import { formFallback } from './fallbacks.ts';
 import {
 	AnyRow,
@@ -145,6 +148,7 @@ export const appOf = (
 		saved: Schema.Array(SavedChange),
 		going: Schema.Array(GoingRun),
 		ended: Schema.Array(EndedOnPage),
+		exporting: Schema.NullOr(Exporting),
 		folded: Schema.Array(Schema.String),
 		kept: Kept,
 		stored: Kept,
@@ -198,7 +202,11 @@ export const appOf = (
 		ReleasedForm: {},
 		ReadAnswers: {},
 		CameNear: {},
-		ReadWho: { who: Schema.NullOr(Who) }
+		ReadWho: { who: Schema.NullOr(Who) },
+		StartedExport: { resource: Schema.String, ...ExportAsk },
+		WroteExport: { done: Schema.Int, stands: ExportStands },
+		CanceledExport: {},
+		LeftExport: {}
 	});
 
 	type AppMessage = typeof AppMessage.Type;
@@ -507,7 +515,8 @@ export const appOf = (
 						kept,
 						letters: lettersIn(kept),
 						available: null,
-						ended: []
+						ended: [],
+						exporting: false
 					})
 				]
 			: [
@@ -571,6 +580,7 @@ export const appOf = (
 				saved: [],
 				going: [],
 				ended: [],
+				exporting: null,
 				folded,
 				kept,
 				stored: kept,
@@ -735,6 +745,26 @@ export const appOf = (
 			Closed: ($, { turn }) => shut($.model, turn),
 			CameNear: ($) => $.evolve({ isNear: () => true }),
 			ReadWho: ($, { who }) => $.evolve({ who: () => who }),
+			StartedExport: ($, asked) => {
+				const { exporting, turns } = $.model;
+				if (isWorking(exporting)) return $.model;
+				const stands = ExportStands.cases.Working.make({});
+				const turn = turns + 1;
+				return { ...$.model, turns: turn, exporting: { ...asked, turn, done: 0, stands } };
+			},
+			WroteExport: ($, step) =>
+				$.evolve({ exporting: (exporting) => exporting && { ...exporting, ...step } }),
+			CanceledExport: ($) =>
+				$.evolve({
+					exporting: (exporting) =>
+						isWorking(exporting)
+							? { ...exporting, stands: ExportStands.cases.Canceled.make({}) }
+							: exporting
+				}),
+			LeftExport: ($) =>
+				$.evolve({
+					exporting: (exporting) => (isWorking(exporting) ? exporting : null)
+				}).run(FocusHeadingIfLost.make({}).pipe(Command.asNoop)),
 			ReadAnswers: ($) => {
 				const over = $.model.going.flatMap((run) => {
 					const answer = Option.getOrUndefined(
@@ -780,6 +810,7 @@ export const appOf = (
 		},
 		subscriptions: ({ model, props: { person } }) => {
 			const { place, page, next, slow, form } = model;
+			const exporting = isWorking(model.exporting) ? model.exporting : undefined;
 			const verdict = !next && !form.held && !form.closing && verdictOn(model, place.route);
 			const found = foundAt(model, place.route);
 			const spot = recordIn(place.route);
@@ -826,6 +857,20 @@ export const appOf = (
 							Effect.promise(async () => pagesAt(page)?.comeNear()).pipe(
 								Effect.as(AppMessage.CameNear())
 							)
+						)
+					),
+				exporting && warnBeforeClosing,
+				exporting &&
+					Subscription.make('export', exporting.turn, () =>
+						Stream.unwrap(
+							Effect.map(
+								Effect.tryPromise(() => import('./export.ts')),
+								({ exportedFrom }) =>
+									exportedFrom(desks.get(exporting.resource)?.pages().kit, exporting)
+							)
+						).pipe(
+							Stream.catch(() => Stream.succeed({ done: 0, stands: UNMADE })),
+							Stream.map((step) => AppMessage.WroteExport(step))
 						)
 					),
 				verdict === 'allowed' &&
@@ -1039,9 +1084,10 @@ export const appOf = (
 
 			const toolOfRuns = () => {
 				const { pulse } = h.queries;
-				const { going, ended, asked, stored } = model;
+				const { going, ended, asked, stored, exporting } = model;
 				const runs = Option.getOrNull(AsyncResult.value(pulse))?.runs ?? null;
-				if (!runs?.length && !going.length && !asked.some(({ many }) => many)) return false;
+				const isAsked = asked.some(({ many }) => many);
+				if (!runs?.length && !going.length && !isAsked && !exporting) return false;
 				return RunsTool(h, {
 					key: 'runs',
 					props: {
@@ -1052,6 +1098,7 @@ export const appOf = (
 						stored,
 						going,
 						ended,
+						exporting,
 						busy: editing || asked.some(({ open }) => open)
 					},
 					onEmit: (event) => event,
@@ -1130,6 +1177,7 @@ export const appOf = (
 								waiting: model.asked.filter(({ open, tries, sends }) => open && tries > 0 && sends),
 								busy: editing || asked !== undefined,
 								letters: lettersIn(model.stored),
+								exporting: isWorking(model.exporting),
 								who: editing && whoAt(model, page) ? NOBODY : whoAt(model, page),
 								covered:
 									(isFormPlaced && isDocked(edited)) ||

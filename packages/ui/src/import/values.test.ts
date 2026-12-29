@@ -2,6 +2,7 @@ import * as Schema from 'effect/Schema';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import * as Admin from '#repo/core/internal';
 import { fieldTypes, type FieldType } from '#repo/fields';
+import { boundIn, cellsOf, fileOf } from '../testing/written.ts';
 import { matched, targetsOf, type Way } from './columns.ts';
 import { columnIn, type Reading } from './values.ts';
 
@@ -91,63 +92,74 @@ afterEach(() => {
 
 const AT = Date.UTC(2026, 11, 27, 13, 2);
 
-const SAME = [
-	['name', ["'=1+1", '+49 241 80', "it's", ' spaced '], ['=1+1', '+49 241 80', "it's", ' spaced ']],
-	['note', ['two\nlines, "quoted"'], ['two\nlines, "quoted"']],
-	['setup', ['{\n\t"a": 1 }\n'], ['{\n\t"a": 1 }\n']],
-	['id', ['r-17'], ['r-17']],
-	['website', ['https://example.com/a?b=1'], ['https://example.com/a?b=1']],
-	['contact', ['ada@example.com'], ['ada@example.com']],
-	['slug', ['spare-parts'], ['spare-parts']],
-	['isNew', ['Yes', 'No'], [true, false]],
-	['archived', ['Archived', 'Active'], [true, false]],
-	['status', ['Open', 'In progress'], ['new', 'open']],
-	['badge', ['On sale', 'Sold out'], ['onSale', 'soldOut']],
-	['soldIn', ['Store, Fair', 'Web shop'], [['store', 'fair'], ['web']]],
-	['colours', ['green, Blue, dark'], [['green', 'blue']]],
-	['tags', ['Slow', 'Harbour'], [['Slow'], ['Harbour']]],
-	['addedOn', ['2026-12-27', '2026-02-01'], ['2026-12-27', '2026-02-01']],
-	['soldAt', ['2026-12-27 14:02'], [AT]],
-	['seenAt', ['2026-12-27 14:02'], [AT]],
-	['opensAt', ['14:02', '09:30'], ['14:02', '09:30']],
-	['supplierId', ['Acme, Inc.'], [{ name: 'Acme, Inc.' }]],
-	['ownerId', ['Ada'], [{ name: 'Ada' }]],
-	['title', ['Chair'], ['Chair']]
+const field = await boundIn(FIELDS, types);
+
+const writtenIn = (lang: string, id: string, values: readonly unknown[]) => {
+	const rows = values.map((value, at) => {
+		const isNamed = value instanceof Object && 'name' in value;
+		const record = { id: String(at), [id]: isNamed ? 'r1' : value };
+		return {
+			record: id === 'id' ? { id: value } : record,
+			labels: isNamed ? { [id]: `${value.name}` } : {}
+		};
+	});
+	const hasComma = lang === 'de';
+	const [head = [], ...lines] = cellsOf(
+		fileOf([field(id)], rows, { hasComma }),
+		hasComma ? ';' : ','
+	);
+	return { head: head.join(), cells: lines.flat() };
+};
+
+const EXPORTS = [
+	['name', ['=1+1', '+49 241 80', "it's", ' spaced ', "'=1"]],
+	['note', ['two\nlines, "quoted"; x']],
+	['about', ['# Warm\n\n- *one*', '- first']],
+	['setup', ['{\n\t"a": 1 }\n']],
+	['id', ['r-17']],
+	['website', ['https://example.com/a?b=1']],
+	['contact', ['ada@example.com']],
+	['slug', ['spare-parts']],
+	['weight', [1234.5, -5, 0.25]],
+	['stock', [1234567, 0]],
+	['price', [1250.5, -5]],
+	['lasts', [90, 1530]],
+	['isNew', [true, false]],
+	['archived', [true, false]],
+	['status', ['new', 'open']],
+	['badge', ['onSale', 'soldOut']],
+	['soldIn', [['store', 'fair'], ['web']]],
+	['colours', [['green', 'blue']]],
+	['tags', [['Slow'], ['Harbour']]],
+	['addedOn', ['2026-12-27', '2026-02-01']],
+	['soldAt', [AT]],
+	['seenAt', [AT]],
+	['opensAt', ['14:02', '09:30']],
+	['country', ['DE', 'CI', 'AT']],
+	['supplierId', [{ name: 'Acme, Inc.' }]],
+	['ownerId', [{ name: 'Ada' }]]
 ] as const;
 
-const EXPORTS = {
-	en: [
-		...SAME,
-		['weight', ['1234.5', '-5', '0.25'], [1234.5, -5, 0.25]],
-		['stock', ['1234567', '0', ''], [1234567, 0, 'Empty']],
-		['price', ['1250.5', '-5'], [1250.5, -5]],
-		['lasts', ['90', '1530'], [90, 1530]],
-		['country', ['Germany', 'Côte d’Ivoire'], ['DE', 'CI']]
-	],
-	de: [
-		...SAME,
-		['weight', ['1234,5', '-5', '0,25'], [1234.5, -5, 0.25]],
-		['stock', ['1234567', '0', ''], [1234567, 0, 'Empty']],
-		['price', ['1250,5', '-5'], [1250.5, -5]],
-		['lasts', ['90', '1530'], [90, 1530]],
-		['country', ['Deutschland', 'Germany', 'Österreich'], ['DE', 'DE', 'AT']]
-	]
-} as const;
-
 test.each(
-	Object.entries(EXPORTS).flatMap(([lang, columns]) =>
-		columns.map(([head, cells, values]) => [head, lang, cells, values] as const)
-	)
-)('%s reads what an export in %s writes for it: %j', (head, lang, cells, values) => {
+	['en', 'de'].flatMap((lang) => EXPORTS.map(([id, values]) => [id, lang, values] as const))
+)('%s reads what the export in %s writes for %j', (id, lang, values) => {
 	speak(lang);
-	expect(read(head, cells)).toEqual(values);
+	const { cells } = writtenIn(lang, id, values);
+	expect(cells).toHaveLength(values.length);
+	expect(read(id, cells)).toEqual(values);
+});
+
+test('a text in two languages and an empty number come back from an export', () => {
+	const title = writtenIn('en', 'title', [{ en: 'Chair', de: 'Stuhl' }]);
+	expect(read(title.head, title.cells)).toEqual(['Chair']);
+	const stock = writtenIn('en', 'stock', [null]);
+	expect(read(stock.head, stock.cells)).toEqual(['Empty']);
 });
 
 test.each([
-	['about', 'About is a formatted text, and an export writes its words alone.'],
 	['oldText', 'Old text is a formatted text, and an export writes its words alone.'],
 	['sizes', 'Sizes is a list of parts, and one cell cannot hold them.'],
-	['depot', 'Depot has several lines, and an export writes them as one text.'],
+	['depot', 'Depot has several lines, and an export writes a column for each.'],
 	['labels', 'Labels is a list of keys and values, and one cell cannot hold them.'],
 	['manual', 'Manual is a file, and an export writes its name alone.'],
 	['tagIds', 'Tags refers to several records, and a comma can stand in the name of one.'],

@@ -13,6 +13,7 @@ import {
 	buttonClass,
 	ClippedText,
 	Columns3Icon,
+	DownloadIcon,
 	DropdownMenu,
 	Icon,
 	PlusIcon,
@@ -69,6 +70,7 @@ import {
 } from '../table/paged-table.ts';
 import {
 	ARCHIVED,
+	ARCHIVED_BY,
 	archivedColumn,
 	archivedTitle,
 	hasSides,
@@ -87,6 +89,7 @@ import {
 	withTrends,
 	type Kit
 } from './kit.ts';
+import { exportClosed } from './exporting.ts';
 import { popupFallback } from './fallbacks.ts';
 import { emptyLens, listIntro } from './list-intro.ts';
 import { BLOCKED, COLUMNS_POPUP, itemOf, message, noticeOn } from './parts.ts';
@@ -121,7 +124,8 @@ export const ListProps = Schema.Struct({
 	kept: Kept,
 	letters: Schema.Boolean,
 	available: Schema.NullOr(Alone),
-	ended: Schema.Array(EndedRun)
+	ended: Schema.Array(EndedRun),
+	exporting: Schema.Boolean
 });
 
 const RowsProps = Schema.Struct({
@@ -161,6 +165,7 @@ const ListMessage = UiSchema.TaggedEnum({
 	FollowedRows: {},
 	PickedForMany: { action: Schema.String },
 	ClickedNew: {},
+	PressedExport: {},
 	AskedAgain: { resource: Schema.String },
 	Landed: {},
 	Edited: { act: AnyAct },
@@ -389,6 +394,18 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			};
 		});
 		return stamped ? columns.toSpliced(1, 0, archivedColumn(kit, seen, person)) : columns;
+	};
+
+	const exportedIn = (props: RowsProps) => {
+		const { person } = props;
+		const shown = shownIn(props);
+		return columnsFor(person, shown, { side: sideIn(props) ?? null }).flatMap(({ id }, index) => {
+			if (!(id in resource.schema.fields)) return [];
+			const isStamp = id === ARCHIVED_AT && index === 1 && sideIn(props) === 'archived';
+			return isStamp && !shown.includes(ARCHIVED_BY) && kit.mayShow(person)(ARCHIVED_BY)
+				? [id, ARCHIVED_BY]
+				: [id];
+		});
 	};
 
 	const narrowableFor = (person: string, through = '') =>
@@ -732,6 +749,14 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 					const many = manyOf($.model.selection, listingIn($.props), total, rows);
 					return $.emit(PageEvents.Asked({ action, row: null, many }));
 				},
+				PressedExport: () =>
+					$.emit(
+						PageEvents.Exported({
+							columns: exportedIn($.props),
+							listing: listingIn($.props),
+							total: totalIn($.queries.total) ?? null
+						})
+					),
 				ClickedNew: () => $.emit(PageEvents.OpenedForm({ id: null })),
 				AskedAgain: ({ resource }) => $.run(RefreshRows.make({ resource }).pipe(Command.asNoop)),
 				Landed: () => {
@@ -874,6 +899,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			const isServed = Option.getOrUndefined(AsyncResult.value(h.queries.served))?.runs !== false;
 			const selection = kept.under === underOf(h.props) ? kept : cleared(kept);
 			const known = Option.getOrUndefined(total);
+			const closed = exportClosed(h.props.exporting, known);
 			const count = countOf(selection, known);
 			const isTicked = new Set(selection.ticked.map(({ id }) => id));
 			const { everything, refused } = selection;
@@ -979,6 +1005,30 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 									Picked: ({ value }) => ListMessage.PickedAlone({ action: value })
 								}
 							})
+						),
+				kit.mayExport(person) &&
+					Button(h, {
+						variant: 'outline',
+						size: within ? 'sm' : 'default',
+						...(closed !== undefined && { props: BLOCKED }),
+						onPress: ListMessage.PressedExport()
+					})
+						.key('export')
+						.attrs({
+							title: closed,
+							'aria-label': [
+								'Export',
+								known?.toLocaleString('en'),
+								known === 1 ? noun.one : noun.other
+							]
+								.filter(Boolean)
+								.join(' ')
+						})
+						.children(
+							Icon(h, DownloadIcon),
+							h.span.class('max-md:sr-only').children('Export'),
+							known !== undefined &&
+								h.span.class('tabular-nums').children(known.toLocaleString('en'))
 						),
 				...(within
 					? []

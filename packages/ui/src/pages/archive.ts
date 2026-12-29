@@ -14,7 +14,7 @@ import type { Column } from '../table/paged-table.ts';
 import { capital, valuesOf, type AnyRow, type Kit, type State } from './kit.ts';
 
 export const ARCHIVED = 'archived';
-const ARCHIVED_BY = 'archivedBy';
+export const ARCHIVED_BY = 'archivedBy';
 
 export const Side = Schema.Literals(['active', 'archived']);
 export type Side = typeof Side.Type;

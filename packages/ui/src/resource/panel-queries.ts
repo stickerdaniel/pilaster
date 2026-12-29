@@ -1,8 +1,10 @@
+import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Result from 'effect/Result';
+import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
 import { Command, Query, UiSchema } from 'effect/ui';
 import {
@@ -16,9 +18,12 @@ import {
 	RunAnswer,
 	type AnyAction,
 	type AnyResource,
+	type ExportAsked,
+	type ExportPage,
 	type HereWord
 } from '#repo/core/internal';
 import { untilAnswered } from '../action/run.ts';
+import { ExportStands } from '../pages/exporting.ts';
 import { Caller } from '../session/sessions.ts';
 import { HereArgs, Presence, presence } from './here.ts';
 import { Attempt, changedBy, newAttempt } from './resource-queries.ts';
@@ -105,15 +110,28 @@ export class CancelRun extends Command.Service<CancelRun>()('ui/CancelRun', {
 	invalidates: () => [ReadPulse]
 }) {}
 
+export class ExportPages extends Context.Service<
+	ExportPages,
+	{
+		readonly ask: (resource: string, asked: ExportAsked) => Effect.Effect<ExportPage, ExportStands>;
+	}
+>()('ui/ExportPages') {}
+
+const ANSWERED_WITHIN = '30 seconds';
+
 const Refusal = Schema.Struct({ rejection: Schema.Struct({ field: Schema.String }) });
 
 export const panelQueries = (resources: readonly AnyResource[]) =>
 	Layer.unwrap(
 		Effect.gen(function* () {
-			const { runs, pulse } = Option.getOrElse(yield* Effect.serviceOption(PanelSource), () => ({
-				runs: undefined,
-				pulse: undefined
-			}));
+			const { runs, pulse, exported } = Option.getOrElse(
+				yield* Effect.serviceOption(PanelSource),
+				() => ({
+					runs: undefined,
+					pulse: undefined,
+					exported: undefined
+				})
+			);
 			const { whileSignedIn, isStored } = yield* Caller;
 			const cache = yield* Query.Cache;
 			const resourceOf = (name: string) =>
@@ -171,7 +189,32 @@ export const panelQueries = (resources: readonly AnyResource[]) =>
 					})
 				});
 			});
+			const stopped = (failure: { readonly _tag: string }) => {
+				const refusal = Option.getOrUndefined(Schema.decodeUnknownOption(Refusal)(failure));
+				const why = { Denied: 'right', Rejected: refusal ? 'field' : 'lens' } as const;
+				return ExportStands.cases.Stopped.make({
+					why: why[failure._tag as keyof typeof why] ?? 'unanswered',
+					field: refusal?.rejection.field ?? null
+				});
+			};
+			const askExport = (name: string, asked: ExportAsked) => {
+				const exports = resourceOf(name)?.exports;
+				if (!exported || !exports) return Effect.fail(stopped({ _tag: 'Unserved' }));
+				const page = exported(exports, asked).pipe(
+					Effect.timeoutOrElse({
+						duration: ANSWERED_WITHIN,
+						orElse: () => Effect.fail({ _tag: 'Unknown' })
+					}),
+					Effect.retry({
+						while: ({ _tag }) => _tag === 'Unknown' || _tag === 'TimedOut',
+						times: 3,
+						schedule: Schedule.exponential('1 second')
+					})
+				);
+				return Effect.mapError(whileSignedIn(page), stopped);
+			};
 			return Layer.mergeAll(
+				Layer.succeed(ExportPages, { ask: askExport }),
 				ReadServed.toLayer(() =>
 					Effect.succeed({ runs: runs !== undefined && pulse !== undefined })
 				),

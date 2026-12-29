@@ -1,6 +1,6 @@
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
-import { Command, Subscription, UiSchema, type View } from 'effect/ui';
+import { Command, Component, Subscription, UiSchema, type View } from 'effect/ui';
 import { Html, HtmlSubscription } from 'effect/ui/html';
 import {
 	Button,
@@ -23,6 +23,8 @@ import { OwnRun } from '#repo/core/internal';
 import { RefreshRows } from '../resource/panel-queries.ts';
 import { Side } from './archive.ts';
 import type { Desk } from './desk.ts';
+import { newsOfExport, rowsOf, shareOf, titleOfExport } from './export-texts.ts';
+import { Exporting, isWorking } from './exporting.ts';
 import { ShrinkInto } from './fly.ts';
 import type { Kit } from './kit.ts';
 import { PAGE_ITSELF } from './content.ts';
@@ -46,6 +48,7 @@ const ToolProps = Schema.Struct({
 	stored: Kept,
 	going: Schema.Array(GoingRun),
 	ended: Schema.Array(EndedOnPage),
+	exporting: Schema.NullOr(Exporting),
 	busy: Schema.Boolean
 });
 type ToolProps = typeof ToolProps.Type;
@@ -57,13 +60,18 @@ const ToolEvents = UiSchema.TaggedEnum({
 		records: RunEventFields.Shown.records,
 		side: Schema.NullOr(Side)
 	},
-	Chose: { key: Schema.String, choice: Schema.NullOr(Choice) }
+	Chose: { key: Schema.String, choice: Schema.NullOr(Choice) },
+	CanceledExport: {},
+	LeftExport: {}
 });
 
 const ToolMessage = UiSchema.TaggedEnum({
 	ChangedPhone: { phone: Schema.Boolean },
 	Pressed: {},
 	Closed: {},
+	Settled: {},
+	CanceledExport: {},
+	ClosedExport: {},
 	Arrived: { count: Schema.Int },
 	Saw: { ids: Schema.Array(Schema.String) },
 	Followed: {
@@ -71,7 +79,8 @@ const ToolMessage = UiSchema.TaggedEnum({
 		over: Schema.Array(OwnRun),
 		moved: Schema.Boolean,
 		shown: Schema.Boolean,
-		leftOut: Schema.Boolean
+		leftOut: Schema.Boolean,
+		exports: Schema.Boolean
 	},
 	...RunEventFields
 });
@@ -131,6 +140,9 @@ const readIn = ({ stored }: ToolProps) => {
 	return typeof read === 'object' ? read : {};
 };
 
+const mayLeave = ({ exporting }: ToolProps) =>
+	exporting?.stands._tag === 'Saved' || exporting?.stands._tag === 'Canceled';
+
 const unreadIn = (props: ToolProps) =>
 	runsNow(props).filter((run) => isOver(run) && !(run.id in readIn(props)));
 
@@ -143,11 +155,18 @@ interface Label {
 }
 
 const labelOf = (
+	exporting: Exporting | null,
 	runs: readonly OwnRun[],
 	isNew: (run: OwnRun) => boolean,
-	kitOf: (resource: string) => Pick<Kit, 'noun'> | undefined
+	kitOf: (resource: string) => Pick<Kit, 'noun' | 'field'> | undefined
 ): Label => {
 	const waiting = runs.filter(({ stands }) => stands._tag === 'Waiting').length;
+	if (exporting && isWorking(exporting)) {
+		const share = shareOf(exporting);
+		const short = share === undefined ? rowsOf(exporting) : `${share}%`;
+		const long = `${titleOfExport(exporting, kitOf(exporting.resource))} ${short}`;
+		return { icon: { share: share ?? 0 }, long, short, waiting };
+	}
 	for (const { stands } of runs)
 		if (stands._tag === 'Working') {
 			const share = Math.floor((stands.done / Math.max(stands.total, 1)) * 100);
@@ -157,6 +176,22 @@ const labelOf = (
 		const text = `${number(waiting)} waiting`;
 		return { icon: ClockIcon, long: text, short: text, waiting: 0 };
 	}
+	if (exporting?.stands._tag === 'Stopped')
+		return {
+			icon: CircleStopIcon,
+			color: 'text-warning',
+			long: 'Export stopped',
+			short: 'Stopped',
+			waiting: 0
+		};
+	if (exporting?.stands._tag === 'Saved')
+		return {
+			icon: CircleCheckIcon,
+			color: 'text-success',
+			long: 'File saved',
+			short: 'Saved',
+			waiting: 0
+		};
 	const ended = runs.filter(
 		(run) => isNew(run) && run.stands._tag === 'Ended' && run.stands.how !== 'canceled'
 	);
@@ -188,6 +223,9 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 	const kitOf = (resource: string) => desks.get(resource)?.pages().kit;
 	const RunRow = runRowOf(kitOf);
 	const RunNews = runNewsOf(kitOf);
+	const ExportRow = Component.lazy('ExportRow', () =>
+		import('./export-row.ts').then(({ exportRowOf }) => exportRowOf(kitOf))
+	);
 	const Trigger = Html.ref('RunsTrigger', 'button');
 
 	const arrive = (count: number) =>
@@ -216,8 +254,8 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 		init: ($) =>
 			$.set({
 				phone: null,
-				open: false,
-				byItself: false,
+				open: isWorking($.props.exporting),
+				byItself: true,
 				leaves: false,
 				top: [],
 				told: []
@@ -239,6 +277,7 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 					? overIn(props).filter(({ id }) => !before.has(id) && !overBefore.has(id))
 					: [],
 				moved: props.page !== previous.page,
+				exports: isWorking(props.exporting) && props.exporting.turn !== previous.exporting?.turn,
 				shown: here.some(({ shown }) => shown !== null),
 				leftOut: here.some(({ id, shown }) => {
 					const run = runs.get(id);
@@ -260,6 +299,9 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 				ChangedPhone: ({ phone }) => $.set({ ...model, phone }),
 				Pressed: () => $.set(model.open ? { ...model, open: false } : opened(false)),
 				Closed: () => $.set({ ...model, open: false }),
+				Settled: () => (!model.open && mayLeave($.props) ? $.emit(ToolEvents.LeftExport()) : model),
+				CanceledExport: () => $.emit(ToolEvents.CanceledExport()),
+				ClosedExport: () => $.emit(ToolEvents.LeftExport()),
 				Arrived: ({ count }) =>
 					$.set(count > ONE_TURN && !model.open && !$.props.busy ? opened(true) : model),
 				Saw: ({ ids }) => {
@@ -279,15 +321,23 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 						})
 					);
 				},
-				Followed: ({ started, over, moved, shown, leftOut }) => {
-					const next = moved
-						? { ...model, open: false, leaves: true, told: [] }
-						: shown
-							? { ...model, open: false }
-							: leftOut && !model.open && !$.props.busy
-								? opened(true)
-								: model;
-					return $.set(next).run(...started.map(({ count }) => arrive(count)), ...reread(over));
+				Followed: ({ started, over, moved, shown, leftOut, exports }) => {
+					const next = exports
+						? opened(true)
+						: moved
+							? { ...model, open: false, leaves: true, told: [] }
+							: shown
+								? { ...model, open: false }
+								: leftOut && !model.open && !$.props.busy
+									? opened(true)
+									: model;
+					const followed = $.set(next).run(
+						...started.map(({ count }) => arrive(count)),
+						...reread(over)
+					);
+					return moved && !model.open && mayLeave($.props)
+						? followed.emit(ToolEvents.LeftExport())
+						: followed;
 				},
 				Repeated: ({ after, ...run }) => {
 					const { ended, page } = $.props;
@@ -326,10 +376,15 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 			];
 		},
 		view: (h, { phone, open, byItself, leaves, top, told }) => {
-			const { at, person, page, ended } = h.props;
+			const { at, person, page, ended, exporting } = h.props;
 			const runs = runsNow(h.props);
 			const unread = new Set(unreadIn(h.props).map(({ id }) => id));
-			const label = labelOf(runs, ({ id }) => unread.has(id) || told.includes(id), kitOf);
+			const label = labelOf(
+				exporting,
+				runs,
+				({ id }) => unread.has(id) || told.includes(id),
+				kitOf
+			);
 			const { icon, color, long, short, waiting } = label;
 			const isStarting = runs.some(({ stands }) => stands._tag === 'Working' && stands.total === 0);
 			const name = [
@@ -367,7 +422,7 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 				);
 
 			const isNew = (run: OwnRun) => !isOver(run) || unread.has(run.id) || top.includes(run.id);
-			const rowsOf = (shown: readonly OwnRun[]) =>
+			const listOf = (shown: readonly OwnRun[]) =>
 				h.ol.children(
 					shown.map((run) =>
 						RunRow(h, {
@@ -397,20 +452,31 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 				h.div
 					.class('flex shrink-0 items-center border-b py-2.5 pr-2.5 pl-4')
 					.children(title, close),
-				h.div
-					.class('min-h-0 flex-auto overflow-y-auto overscroll-contain')
-					.children(
-						recent.length > 0 && rowsOf(recent),
-						recent.length > 0 &&
-							earlier.length > 0 &&
-							h.h3
-								.class('border-t px-4 pt-3 text-xs font-medium text-muted-foreground')
-								.children('Earlier'),
-						earlier.length > 0 && rowsOf(earlier)
-					),
-				h.p
-					.class('shrink-0 border-t bg-muted/50 px-4 py-2.5 text-xs text-muted-foreground')
-					.children('Only you see them. Each one stays for 7 days.')
+				h.div.class('min-h-0 flex-auto overflow-y-auto overscroll-contain').children(
+					exporting &&
+						ExportRow(h, {
+							key: 'export',
+							props: { exporting },
+							onEmit: {
+								Canceled: () => ToolMessage.CanceledExport(),
+								Closed: () => ToolMessage.ClosedExport()
+							},
+							fallback: () => h.div.class('h-29')
+						}),
+					recent.length > 0 && listOf(recent),
+					recent.length > 0 &&
+						earlier.length > 0 &&
+						h.h3
+							.class('border-t px-4 pt-3 text-xs font-medium text-muted-foreground')
+							.children('Earlier'),
+					earlier.length > 0 && listOf(earlier)
+				),
+				runs.length > 0 &&
+					h.p
+						.class('shrink-0 border-t bg-muted/50 px-4 py-2.5 text-xs text-muted-foreground')
+						.children(
+							`Only you see them. ${exporting ? 'An action' : 'Each one'} stays for 7 days.`
+						)
 			];
 			const heading = h.h2.class('flex-1 text-base font-medium');
 			const props = {
@@ -420,7 +486,7 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 				initialFocus: !byItself,
 				finalFocus: !leaves
 			};
-			const settled = { RequestedOpen: () => undefined, Settled: () => undefined };
+			const settled = { RequestedOpen: () => undefined, Settled: () => ToolMessage.Settled() };
 			const panel =
 				phone === null
 					? false
@@ -470,12 +536,17 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 										)
 									)
 							});
-			return h.div
-				.class('contents')
-				.children(
-					RunNews(h, { key: 'news', props: { runs: h.props.runs && runs } }),
-					runs.length > 0 && [trigger, panel]
-				);
+			return h.div.class('contents').children(
+				RunNews(h, { key: 'news', props: { runs: h.props.runs && runs } }),
+				h.p
+					.key('export-news')
+					.class('sr-only')
+					.attr('role', 'status')
+					.children(
+						phone !== null && exporting && newsOfExport(exporting, kitOf(exporting.resource))
+					),
+				(runs.length > 0 || exporting !== null) && [trigger, panel]
+			);
 		}
 	});
 };
