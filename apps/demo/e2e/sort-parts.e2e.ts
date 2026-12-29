@@ -189,7 +189,7 @@ test('only the handle lifts: a mouse selects text in an open question and leaves
 	await expectSteps(page, [1, 2, 3, 4]);
 });
 
-test('a drag to the edge of a long list goes on over the bar with "Save"', async ({
+test('a drag to the end of a long list goes on over the bar with "Save" and past the last question', async ({
 	page,
 	start
 }) => {
@@ -198,16 +198,15 @@ test('a drag to the edge of a long list goes on over the bar with "Save"', async
 	const { x } = await middleOf(page, 2);
 	const move = await liftByMouse(page, 2);
 	await move(880);
-	await expect(lines(page).nth(29)).toBeInViewport();
 	const isSeen = await handle(page, 2).evaluate(
 		(handle, [x, y]) => handle.contains(document.elementFromPoint(x, y)),
 		[x, 880] as const
 	);
 	expect(isSeen).toBe(true);
+	await expect.poll(async () => (await placeOf(page, 40)).middle).toBeLessThan(800);
 	await page.mouse.up();
-	await expect.poll(async () => (await steps(page)).indexOf(2)).toBeGreaterThan(20);
-	const order = await steps(page);
-	expect(order.toSorted((a, b) => a - b)).toEqual(Array.from({ length: 40 }, (_, at) => at + 1));
+	const order = [1, ...Array.from({ length: 38 }, (_, at) => at + 3), 2];
+	await expectSteps(page, order);
 	expect(await saved(page, demo)).toEqual(order);
 });
 

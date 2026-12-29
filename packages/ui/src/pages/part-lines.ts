@@ -864,7 +864,7 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 								h.div.children(
 									SortableListContent(h, list, {
 										class:
-											'isolation-auto -mx-4 border-y sm:mx-0 sm:rounded-md sm:border sm:not-has-[>[data-raised]]:overflow-clip'
+											'isolation-auto -mx-4 border-y has-[>[data-dragging]]:after:fixed has-[>[data-dragging]]:after:inset-0 has-[>[data-dragging]]:after:z-10 sm:mx-0 sm:rounded-md sm:border sm:not-has-[>[data-raised]]:overflow-clip'
 									}).children(rows.map((row) => lineOf(list, row))),
 									SortableListStatus(h, list, saidOf)
 								)

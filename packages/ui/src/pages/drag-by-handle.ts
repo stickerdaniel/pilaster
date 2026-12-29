@@ -4,22 +4,15 @@ import { listening } from '../focus.ts';
 
 const HANDLE = '[data-sortable-handle]';
 
-const handleAt = ({ target }: Event) =>
-	target instanceof Element ? target.closest<HTMLElement>(HANDLE) : null;
+const isOnHandle = ({ target }: Event) =>
+	target instanceof Element && target.closest(HANDLE) !== null;
 
 export const DragByHandle = Mount.make('DragByHandle', {}, (row: HTMLElement) =>
 	Effect.map(listening, ({ signal }) => {
 		row.addEventListener(
 			'pointerdown',
 			(event) => {
-				if (!handleAt(event)) event.stopPropagation();
-			},
-			{ signal }
-		);
-		row.addEventListener(
-			'click',
-			(event) => {
-				if (!document.activeElement?.closest(HANDLE)) handleAt(event)?.focus();
+				if (!isOnHandle(event)) event.stopPropagation();
 			},
 			{ signal }
 		);
