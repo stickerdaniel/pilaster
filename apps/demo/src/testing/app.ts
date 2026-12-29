@@ -307,6 +307,6 @@ export const visit = Effect.fn(function* (
 				| '1 minute'
 				| '10 minutes'
 				| '1 hour'
-		) => Effect.andThen(pass(duration), settled)
+		) => Effect.andThen(pass(duration), turn)
 	};
 });
