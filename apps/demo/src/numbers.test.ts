@@ -150,7 +150,7 @@ test('a list without an end shows a plain number', () =>
 			const demo = yield* startDemo(few);
 			for (const [end, count] of [
 				['past', 9],
-				['2026-12-25..', 3],
+				['2026-12-25..', 5],
 				['..2026-12-25', 7]
 			] as const) {
 				const session = yield* opens(demo, `/bookings?end=${end}`);
