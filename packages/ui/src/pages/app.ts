@@ -688,7 +688,10 @@ export const appOf = (
 				const { form, place } = $.model;
 				const model = { ...$.model, opener, typed };
 				return form.closing && !form.left && sameRoute(route, place.route)
-					? $.set({ ...model, form: { ...form, turn: form.turn + 1, held: false, closing: false } })
+					? holding({
+							...model,
+							form: { ...form, turn: form.turn + 1, held: false, closing: false }
+						})
 					: $.set(model).run(Router.push(routes, route).pipe(Command.asNoop));
 			},
 			ToggledList: ($, { list }) => {
