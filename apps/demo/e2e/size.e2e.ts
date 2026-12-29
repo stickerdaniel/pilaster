@@ -70,7 +70,8 @@ test(`the first list needs at most ${MOST.list} kB of code and styles, and its f
 			`${total.toFixed(1)} of ${MOST[step]} kB`,
 			...largest.map(({ file, kB }) => `${kB.toFixed(1)} kB ${file}`)
 		];
-		if (total > MOST[step]) measured.push(await whatGrew(loaded, (dist) => loadedFrom(dist, step)));
+		if (total > MOST[step] || process.env['GROWN'])
+			measured.push(await whatGrew(loaded, (dist) => loadedFrom(dist, step)));
 		console.log(measured.join('\n'));
 		expect(total, measured.join('\n')).toBeLessThanOrEqual(MOST[step]);
 	});
