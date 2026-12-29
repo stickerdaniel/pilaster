@@ -18,6 +18,8 @@ const TAKES_ENTER = 'button, a, [role=dialog]';
 
 let kept: readonly Key[] = [];
 let isKeeping = false;
+let hasLeft = false;
+let after: ReadonlyArray<KeyboardEvent | MouseEvent> = [];
 
 const isMeant = (target: EventTarget | null) =>
 	target instanceof Element &&
@@ -32,15 +34,40 @@ const stopKeeping = () => {
 	isKeeping = false;
 };
 
+const goOn = () => {
+	const events = after;
+	hasLeft = false;
+	after = [];
+	for (const event of events) {
+		const { target, type } = event;
+		if (!(target instanceof Element) || !target.isConnected) continue;
+		target.dispatchEvent(
+			event instanceof KeyboardEvent ? new KeyboardEvent(type, event) : new MouseEvent(type, event)
+		);
+	}
+};
+
 export const forgetKeys = () => {
 	stopKeeping();
 	kept = [];
+	goOn();
+};
+
+const holdBack = (event: KeyboardEvent | MouseEvent) => {
+	after = [...after, event];
+	event.preventDefault();
+	event.stopImmediatePropagation();
 };
 
 const keep = (event: KeyboardEvent) => {
-	if (!isKeeping) return forgetKeys();
 	const { key, shiftKey, ctrlKey, metaKey, altKey, repeat, target } = event;
-	if (ctrlKey || metaKey || altKey || !isMeant(target)) return;
+	const isPlain = !ctrlKey && !metaKey && !altKey;
+	if (hasLeft) {
+		const isOnCell = target instanceof Element && target.matches(`[${CELL}]`);
+		return isOnCell && isPlain && key !== 'Tab' ? holdBack(event) : undefined;
+	}
+	if (!isKeeping) return forgetKeys();
+	if (!isPlain || !isMeant(target)) return;
 	if (key === 'Backspace') kept = kept.slice(0, -1);
 	else if (key !== 'Enter' && key.length > 1) return;
 	else if (key !== 'Enter' || !repeat) kept = [...kept, { key, shiftKey }];
@@ -48,16 +75,32 @@ const keep = (event: KeyboardEvent) => {
 	event.stopPropagation();
 };
 
+const leave = () => {
+	if (kept.length === 0) return forgetKeys();
+	hasLeft = true;
+};
+
 export const keepWhileAsked = (signal: AbortSignal) => {
 	document.addEventListener('keydown', keep, { signal, capture: true });
-	document.addEventListener('pointerdown', forgetKeys, { signal, capture: true });
+	document.addEventListener('pointerdown', leave, { signal, capture: true });
+	document.addEventListener(
+		'click',
+		(event) => {
+			if (kept.length === 0) return;
+			hasLeft = true;
+			holdBack(event);
+		},
+		{ signal, capture: true }
+	);
 	document.addEventListener(
 		'focusin',
 		({ target }) => {
+			if (hasLeft) return;
 			if (target instanceof Element && target.matches(`[${CELL}], [${CELL}] a`)) forgetKeys();
 		},
 		{ signal }
 	);
+	signal.addEventListener('abort', forgetKeys);
 };
 
 export const KeepKeys = Mount.makeStream('KeepKeys', {}, () =>
@@ -74,8 +117,9 @@ export const takeKeys = (): Ahead => {
 	const last = kept[end];
 	kept = end === -1 ? [] : kept.slice(end + 1);
 	stopKeeping();
+	const isAway = hasLeft && kept.length === 0;
 	return {
 		text: typed.map(({ key }) => key).join(''),
-		to: last ? (last.shiftKey ? 'above' : 'below') : null
+		to: isAway ? 'away' : last ? (last.shiftKey ? 'above' : 'below') : null
 	};
 };

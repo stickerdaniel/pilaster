@@ -186,6 +186,7 @@ export const holdTasks = async (page: Page, from?: string) => {
 			held = [];
 		}).observe(document, { subtree: true, childList: true });
 		addEventListener('hold', () => (armed = true));
+		addEventListener('hold now', () => (held ??= []));
 		addEventListener('release', () => {
 			armed = false;
 			const runs = held ?? [];
@@ -193,9 +194,13 @@ export const holdTasks = async (page: Page, from?: string) => {
 			for (const run of runs) run();
 		});
 	}, from);
-	const tell = (name: 'hold' | 'release') =>
+	const tell = (name: 'hold' | 'hold now' | 'release') =>
 		page.evaluate((name) => void dispatchEvent(new Event(name)), name);
-	return { fromNextPopup: () => tell('hold'), release: () => tell('release') };
+	return {
+		fromNow: () => tell('hold now'),
+		fromNextPopup: () => tell('hold'),
+		release: () => tell('release')
+	};
 };
 
 export const tabTo = async (target: Locator) => {

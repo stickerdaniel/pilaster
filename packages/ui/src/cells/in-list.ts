@@ -31,7 +31,7 @@ import { CellHints } from './hints.ts';
 import { HoldCell } from './hold-cell.ts';
 import { lateCells, loadCells } from './late-cells.ts';
 import { spotAfter, spotAtEdge, type Grid } from './moves.ts';
-import { KeepKeys } from './typed-ahead.ts';
+import { ForgetKeys, KeepKeys } from './typed-ahead.ts';
 import { Tell, WatchCells } from './watch-cells.ts';
 
 const NOWHERE: CellSpot = { id: '', field: '' };
@@ -55,6 +55,7 @@ export interface Listed extends Listing {
 interface Next {
 	readonly edits: Edits;
 	readonly loads?: boolean;
+	readonly strands?: boolean;
 	readonly focus?: FocusedRef | undefined;
 	readonly page?: Position;
 	readonly goes?: Listed['route'];
@@ -177,9 +178,9 @@ export const editorsOf = (kit: Kit) => {
 				return spot ? openAt(spot, true) : stay(edits);
 			},
 			Loaded: ({ arrived }) =>
-				stay(
-					arrived ? { ...edits, ready: true } : { ...edits, open: null, lost: edits.open !== null }
-				),
+				arrived
+					? stay({ ...edits, ready: true })
+					: { edits: { ...edits, open: null, lost: edits.open !== null }, strands: true },
 			Closed: ({ to }) => {
 				const { open } = edits;
 				if (!open) return stay(edits);
@@ -190,14 +191,14 @@ export const editorsOf = (kit: Kit) => {
 					held: { ...holding, edited: [...holding.edited, { id, field }] }
 				};
 				const focus = to === 'away' && !phone ? undefined : focusOn(open, listed);
-				if (to === 'stay' || to === 'away') return { edits: closed, focus };
+				if (to === 'stay' || to === 'away') return { edits: closed, focus, strands: true };
 				const grid = gridOf(rows, listed, phone);
 				const next = spotAfter(grid, open, to);
 				if (next) return { edits: { ...closed, open: { ...next, phone }, at: next } };
 				const last = to === 'above' || to === 'before';
 				const page = last ? listed.previous : listed.next;
 				const from = isAtEnd(rows, listed, open, last) ? { spot: { id, field }, to } : undefined;
-				if (!page && !from) return { edits: closed, focus };
+				if (!page && !from) return { edits: closed, focus, strands: true };
 				const [first = field] = last ? grid.fields.toReversed() : grid.fields;
 				const isAlong = to === 'next' || to === 'before';
 				const arriving = { left: at, field: isAlong ? first : field, phone, last };
@@ -232,7 +233,8 @@ export const editorsOf = (kit: Kit) => {
 				if (spot) return openAt(spot, phone);
 				return {
 					edits: { ...edits, arriving: null },
-					focus: from && focusOn(from.spot, listed)
+					focus: from && focusOn(from.spot, listed),
+					strands: true
 				};
 			},
 			Updated: () => stay({ ...edits, held: null })
@@ -253,7 +255,7 @@ export const editorsOf = (kit: Kit) => {
 			readonly on: (act: Act) => Msg;
 		}
 	) => {
-		const { loads, focus, goes, ...next } = nextAfter(
+		const { loads, strands, focus, goes, ...next } = nextAfter(
 			edits ?? NO_EDITS,
 			act,
 			placed(listed),
@@ -265,6 +267,7 @@ export const editorsOf = (kit: Kit) => {
 				...(loads
 					? [LoadEditor.make({}).pipe(Command.map((arrived) => on(Act.Loaded({ arrived }))))]
 					: []),
+				...(strands ? [ForgetKeys.make({}).pipe(Command.asNoop)] : []),
 				...(focus ? [FocusInPlace.make({ ref: focus }).pipe(Command.asNoop)] : []),
 				...(goes ? [Router.push(routes, goes).pipe(Command.asNoop)] : [])
 			]
