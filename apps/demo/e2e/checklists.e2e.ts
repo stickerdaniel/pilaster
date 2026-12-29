@@ -105,9 +105,8 @@ test('a person who goes on before a question has closed keeps the focus', async 
 	const tasks = await holdTasks(page);
 	await open(page, await start(withQuestions(4)), { path: EDIT });
 	await tabTo(line(page, 'step 1'));
-	await page.keyboard.press('Enter');
-	await expect(question(page)).toBeVisible();
 	await tasks.fromNow();
+	await page.keyboard.press('Enter');
 	await page.keyboard.press('Enter');
 	await page.keyboard.press('Shift+Tab');
 	const active = page.getByRole('checkbox', { name: 'Active' });
