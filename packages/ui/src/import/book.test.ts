@@ -199,6 +199,44 @@ test('a row that exists stays as it is until a person chooses to change it, fiel
 	expect(sentIn(book).flat()[0]?.values).not.toHaveProperty('price');
 });
 
+test('a row that its SKU finds stays with its record when another cell cannot be read', async () => {
+	const book = await bookWith([['Mug 1', 'M-1', 'x', '']]);
+	const met = ({ values }: Asked): Partial<Answer> =>
+		values['sku'] === 'M-1'
+			? {
+					id: 'r1',
+					revision: 4,
+					how: 'key',
+					values: {},
+					record: Object.fromEntries(
+						Object.keys(values).map((name) => [name, values[name] ?? null])
+					)
+				}
+			: {};
+	answers(book, met);
+	expect(summaryOf(book).counts).toMatchObject({ there: 1, new: 0, wrong: 0 });
+	treat(book, 'change');
+	expect(groupsIn(book).map(({ field, rows }) => [field, rows.length])).toEqual([['price', 1]]);
+	tick(book, 'price', false);
+	answers(book, met);
+	expect(summaryOf(book).counts).toMatchObject({ same: 1, new: 0, wrong: 0 });
+});
+
+test('a field without its tick is asked for again in a row that comes in as new', async () => {
+	const book = await bookWith([['Mug', 'M-1', 'x', '']]);
+	const once = ({ own }: Asked) =>
+		own.startsWith('file-') ? { revision: 2, how: 'file' as const, values: {} } : {};
+	answers(book, once);
+	treat(book, 'change');
+	tick(book, 'price', false);
+	answers(book, once);
+	expect(summaryOf(book).counts).toMatchObject({ same: 1, wrong: 0 });
+	treat(book, 'asNew');
+	answers(book, once);
+	expect(summaryOf(book).counts).toMatchObject({ new: 0, wrong: 1 });
+	expect(groupsIn(book).map(({ field }) => field)).toEqual(['price']);
+});
+
 test('rows that only the file finds come in as new under IDs of their own', async () => {
 	const book = await bookWith([mug(1), mug(2)]);
 	const once = ({ own, line }: Asked) =>
@@ -268,6 +306,31 @@ test('a wrong row leaves with the ID of the supplier that a person chose among t
 		'"Cup","M-1","x","mill-2","Price: Enter a number, such as 1234.5."'
 	);
 	expect(sentIn(book)[0]?.map(({ cells }) => cells[3])).toEqual(['mill-2', 'mill-2']);
+});
+
+test('two choices for one wrong name both stay, and each is changed by itself', async () => {
+	const book = await bookWith([mug(1, 'ACME'), mug(2, 'ACME'), mug(3, 'ACME')]);
+	const [first, ...others] = book.rows;
+	const to = (id: string) => ({
+		column: 3,
+		field: 'supplierId',
+		text: id,
+		named: { id, label: id }
+	});
+	const chosen = () => book.choices.map(({ to, rows }) => [to, rows.length]);
+	chooseForAll(book, { key: 'k', rows: first ? [first] : [], from: 'ACME' }, to('reed'));
+	chooseForAll(book, { key: 'k', rows: others, from: 'ACME' }, to('oak'));
+	expect(chosen()).toEqual([
+		['reed', 1],
+		['oak', 2]
+	]);
+	const [one] = book.choices;
+	if (one) chooseForAll(book, one, to('mill'));
+	expect(chosen()).toEqual([
+		['mill', 1],
+		['oak', 2]
+	]);
+	expect(answers(book).map(({ names }) => names['supplierId'])).toEqual(['mill', 'oak', 'oak']);
 });
 
 test('another field for a column forgets what was corrected by hand in the old one', async () => {

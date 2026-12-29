@@ -238,8 +238,15 @@ export const chooseForAll = (
 ) => {
 	for (const row of rows) enter(row, entered);
 	const { column, field, text: to } = entered;
-	const choice = { key, column, field, from, to, rows };
 	const isKnown = book.choices.some((each) => each.key === key);
+	const choice = {
+		key: isKnown ? key : `${key}|${book.choices.length}`,
+		column,
+		field,
+		from,
+		to,
+		rows
+	};
 	book.choices = isKnown
 		? book.choices.map((each) => (each.key === key ? choice : each))
 		: [...book.choices, choice];
@@ -372,8 +379,14 @@ export const settle = (book: Book, row: Row, answer: ImportChecked): 'settled' |
 	const { id, revision, met, how, record, labels, refusals } = answer;
 	const read = readRow(book, row, row.without);
 	const wide = tooWide(book, row);
+	if (revision === null && row.without) {
+		row.without = undefined;
+		return 'again';
+	}
 	const without = new Set(row.without);
-	if (revision !== null) for (const owner of untouchedIn(book, row, answer)) without.add(owner);
+	const finds = how === 'key' ? book.takes.by : undefined;
+	if (revision !== null)
+		for (const owner of untouchedIn(book, row, answer)) if (owner !== finds) without.add(owner);
 	const isMore = without.size > (row.without?.size ?? 0);
 	if (isMore && refusals.length + read.faults.length > 0) {
 		row.without = without;
