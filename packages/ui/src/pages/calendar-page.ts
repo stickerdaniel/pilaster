@@ -28,15 +28,20 @@ import {
 	colorOf,
 	entryId,
 	EntryRef,
+	failedToast,
 	gridRef,
 	Icon,
 	instantOf,
 	daysAfter,
+	daysIn,
 	linesIn,
 	mondaysIn,
 	MonthGrid,
 	monthOn,
 	periodText,
+	NEW_ENTRY,
+	nextFree,
+	PlusIcon,
 	Popover,
 	PopoverContent,
 	Select,
@@ -47,27 +52,36 @@ import {
 	TabsList,
 	TabsTrigger,
 	TimeGrid,
+	ToastProvider,
 	wallAt,
 	WatchSize,
-	XIcon
+	XIcon,
+	type Moved
 } from '#repo/components/internal';
-import type { AnyResource, Calendar } from '#repo/core/internal';
+import type { AnyAction, AnyResource, AvailableAlone, Calendar } from '#repo/core/internal';
 import { ReadChoices } from '#repo/fields/internal';
+import { changesAfter } from '../action/changes.ts';
+import { CellsMessage, TypedCells, type Cells } from '../cells/cells.ts';
 import { FocusIfLost, nextFrame } from '../focus.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 import { weeksOf } from '../resource/week.ts';
 import { calendarCardOf } from './calendar-card.ts';
+import { SmallFormBox, smallLookOf } from './calendar-form.ts';
 import {
 	calendarEntriesOf,
 	drawnFor,
 	mondaysOf,
 	narrowedTo,
+	roomKey,
 	titleFor,
 	weekAt,
 	type Offered,
 	type Weeks
 } from './calendar-entries.ts';
-import { roomsFound, type OfferedRoom } from './calendar-rooms.ts';
+import { roomsFound, type OfferedRoom, type Room } from './calendar-rooms.ts';
+import { calendarMovesOf } from './calendar-moves.ts';
+import { calendarNewOf, NewInCalendar } from './calendar-new.ts';
+import { CalendarNote, Drawn } from './calendar-note.ts';
 import { calendarSide, SIDE } from './calendar-side.ts';
 import {
 	choiceOf,
@@ -82,14 +96,18 @@ import {
 	tickedAfter,
 	type CalendarState
 } from './calendar-state.ts';
-import { capital, PageEvents, type Kit } from './kit.ts';
-import { HEADING, message, noticeOn } from './parts.ts';
+import { capital, PageEvents, plainRow, TypedAhead, type AnyRow, type Kit } from './kit.ts';
+import { BLOCKED, HEADING, message, noticeOn } from './parts.ts';
 import { Kept } from './person-store.ts';
 import { RouteValue, type AnyRoutes } from './routes.ts';
+import { recordFormOf } from './record.ts';
 import { SavedChange } from './saved.ts';
 
 const [PHONE, WIDE] = [672, 960];
+const DAY = 86_400_000;
 const POPUP = 'calendar-month-and-rooms';
+const NEW_BUTTON = 'calendar-new';
+const REMOVES = ['Delete', 'Backspace'];
 const NO_CHOICES: Offered = { entries: [], complete: false };
 const VIEWS = [
 	{ value: 'day', label: 'Day' },
@@ -100,6 +118,8 @@ const VIEWS = [
 const View = Schema.Literals(['day', 'week', 'month']);
 const Block = Schema.Struct({ id: Schema.String, place: Schema.String });
 
+const Alone = Schema.Json as unknown as Schema.Codec<AvailableAlone<AnyResource>, unknown>;
+
 const CalendarProps = Schema.Struct({
 	route: RouteValue,
 	saved: Schema.Array(SavedChange),
@@ -107,6 +127,7 @@ const CalendarProps = Schema.Struct({
 	person: Schema.String,
 	kept: Kept,
 	letters: Schema.Boolean,
+	available: Schema.optional(Schema.NullOr(Alone)),
 	busy: Schema.Boolean
 });
 type CalendarProps = typeof CalendarProps.Type;
@@ -126,6 +147,7 @@ const CalendarModel = Schema.Struct({
 	opened: Schema.NullOr(Block),
 	last: Schema.NullOr(Schema.String),
 	aside: Schema.Boolean,
+	entered: Schema.NullOr(NewInCalendar),
 	text: Schema.String,
 	word: Schema.String,
 	named: Schema.Array(Named),
@@ -159,9 +181,47 @@ const CalendarMessage = UiSchema.TaggedEnum({
 	LostEntry: {},
 	WasRefused: { at: Schema.Number },
 	PickedAction: { action: Schema.String },
+	Lifted: { id: Schema.String },
+	Moved: {
+		id: Schema.String,
+		from: Schema.Number,
+		to: Schema.Number,
+		column: Schema.String
+	},
+	CameBack: { turn: Schema.Int },
+	ClosedNote: { turn: Schema.Int },
+	PressedAgain: { turn: Schema.Int },
+	PressedNew: {},
+	DrewNew: { from: Schema.Number, to: Schema.Number, column: Schema.String },
+	TypedNew: { typed: TypedAhead, leaves: Schema.Boolean },
+	SavedNew: { change: Schema.NullOr(SavedChange), stays: Schema.Boolean },
+	ClosedNew: {},
+	ReleasedNew: {},
+	SettledNew: {},
+	ArrivedNew: {},
+	PressedKey: { key: Schema.String },
 	Landed: {}
 });
 type CalendarMessage = typeof CalendarMessage.Type;
+
+const ShowNew = Command.make('ShowNew', { args: { phone: Schema.Boolean } }, ({ phone }) =>
+	Effect.map(nextFrame, () => {
+		document
+			.querySelector(`#${NEW_ENTRY}`)
+			?.scrollIntoView({ block: phone ? 'start' : 'nearest', inline: 'nearest' });
+		return Component.noop;
+	})
+);
+
+const FocusArrived = Command.make('FocusArrived', { args: { id: Schema.String } }, ({ id }) =>
+	Effect.map(nextFrame, () => {
+		const { activeElement, body } = document;
+		const arrived = document.getElementById(id);
+		const grid = arrived?.closest('[role=region]');
+		if (activeElement === body || activeElement === grid) arrived?.focus();
+		return Component.noop;
+	})
+);
 
 const FocusSmallMonth = Command.make('FocusSmallMonth', {}, () =>
 	Effect.map(nextFrame, () => {
@@ -195,6 +255,9 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 	const { ReadWeek, layer } = weeksOf<AnyResource>(kit.whole);
 	const entries = calendarEntriesOf(kit, calendar);
 	const rooms = entries.noun;
+	const moves = calendarMovesOf(kit, calendar, entries);
+	const news = calendarNewOf(kit, calendar, entries);
+	const Form = kit.create && recordFormOf(kit, undefined, undefined, smallLookOf(calendar));
 	const Card = calendarCardOf(kit, calendar, entries);
 	const Heading = Html.ref(`${resourceName}CalendarHeading`, 'h1');
 	const key = keptKey(resourceName);
@@ -203,6 +266,25 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 	const RereadWeeks = Command.make('RereadWeeks', {}, () =>
 		Effect.as(ReadWeek.invalidate(), Component.noop)
 	);
+
+	const newOffer = ({ available }: CalendarProps) =>
+		!available ? undefined : kit.createOffer(available);
+	const takesNew = (props: CalendarProps, { entered }: CalendarModel) => {
+		const offer = newOffer(props);
+		return (
+			Form !== undefined &&
+			offer !== undefined &&
+			offer.reason === undefined &&
+			!props.busy &&
+			!entered?.open
+		);
+	};
+
+	const removing = (row: AnyRow) => {
+		const open = kit.otherOffers(row.available).filter(({ reason }) => reason === undefined);
+		return (open.find(({ action }) => action.removes) ?? open.find(({ action }) => action.archives))
+			?.action;
+	};
 
 	const isOpen = ({ person }: CalendarProps) => kit.calendarFor(person) !== undefined;
 
@@ -224,6 +306,9 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 	interface Queries {
 		readonly offered: AsyncResult.AsyncResult<Offered, unknown>;
 		readonly weeks: Weeks;
+	}
+	interface Reads {
+		readonly cells: Cells | undefined;
 	}
 
 	const pickedIn = ({ only, ids }: CalendarState['ticks'], named: readonly OfferedRoom[]) =>
@@ -249,13 +334,18 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 	const shownIn = (
 		props: CalendarProps,
 		model: CalendarModel,
-		queries: Queries & { readonly narrowed: Weeks }
+		queries: Queries & { readonly narrowed: Weeks },
+		{ cells }: Partial<Reads> = {}
 	) => {
 		const seen = seenIn(props, model);
 		const { state, phone, view, mondays } = seen;
 		const { ticks, day } = state;
 		const offered = offeredIn(queries.offered);
-		const { rows, cut, isRead } = entries.readIn(mondays, {
+		const {
+			rows: stored,
+			cut,
+			isRead
+		} = entries.readIn(mondays, {
 			weeks: queries.weeks,
 			narrowed: queries.narrowed,
 			beside: askedIn(props, model, queries).beside,
@@ -263,6 +353,7 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 			saved: props.saved,
 			refusedAt: model.refusedAt
 		});
+		const rows = moves.withMoves(stored, cells);
 		const isReady =
 			beside === undefined || !isOpen(props) || !AsyncResult.isInitial(queries.offered);
 		const all = isReady ? entries.roomsAmong(offered, rows, pickedIn(ticks, model.named)) : [];
@@ -280,19 +371,40 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 				rooms: ticked,
 				entries: drawnRows.map((row) => {
 					const room = entries.roomIn(row);
-					return { ...entries.entryOf(row, props.person, byId.get(room)), room };
+					return {
+						...entries.entryOf(row, props.person, byId.get(room)),
+						moves: moves.movesOf(row, props.person),
+						room
+					};
 				}),
 				cut,
-				lines: linesIn(model.height, weeks, phone)
+				lines: linesIn(model.height, weeks, phone),
+				takesNone: kit.update !== undefined && takesNone(kit.update)
 			}
 		);
-		return { ...seen, offered, rows, cut, isRead: isRead && isReady, all, byId, ticked, drawn };
+		return {
+			...seen,
+			offered,
+			stored,
+			rows,
+			cut,
+			isRead: isRead && isReady,
+			all,
+			byId,
+			ticked,
+			drawn
+		};
 	};
 
 	const resultsIn = (weeks: Weeks, mondays: readonly string[]) =>
 		mondays.flatMap((monday) =>
 			Option.toArray(Option.map(weeks.get(weekAt(monday)), ({ result }) => result))
 		);
+
+	const pathOf = ({ route }: CalendarProps) => routes.printPath(route);
+
+	const takesNone = (action: AnyAction) =>
+		beside !== undefined && kit.inputs(action)[beside]?.optional === true;
 
 	const routeAt = (props: CalendarProps, state: CalendarState): RouteValue => ({
 		...props.route,
@@ -305,7 +417,8 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 		model: CalendarModel,
 		message: CalendarMessage,
 		events: PageEvents,
-		restore: (model) => ({ ...model, opened: null, aside: false }),
+		reads: { cells: { provider: TypedCells, optional: true } },
+		restore: (model) => ({ ...model, opened: null, aside: false, entered: null }),
 		queries: {
 			offered: {
 				query: ReadChoices,
@@ -350,6 +463,7 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 					opened: null,
 					last: null,
 					aside: false,
+					entered: null,
 					text: '',
 					word: '',
 					named: [],
@@ -367,7 +481,23 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 				const write = (change: Partial<CalendarState> = {}) =>
 					Router.replace(routes, routeAt(props, { ...state, ...change })).pipe(Command.asNoop);
 				const toGrid = () => HtmlCommand.focus(gridRef(view), () => Component.noop);
-				const shown = () => shownIn(props, model, $.queries);
+				const shown = () => shownIn(props, model, $.queries, $.reads);
+				const begin = (time: Pick<Moved, 'from' | 'to'>, room?: Room) =>
+					takesNew(props, model)
+						? $.set({
+								...model,
+								opened: null,
+								aside: false,
+								entered: news.begun(model.entered, time, room, props.person)
+							}).run(ShowNew.make({ phone }))
+						: model;
+				const askFor = (row: AnyRow, action: string) => {
+					return $.set({ ...model, opened: null }).emit(
+						action === kit.update?.actionName
+							? PageEvents.OpenedForm({ id: row.record.id })
+							: PageEvents.Asked({ action, row: plainRow(row) })
+					);
+				};
 				return CalendarMessage.match(asked, {
 					Measured: ({ width }) =>
 						width === 0 || width === model.width
@@ -433,17 +563,139 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 						),
 					PickedAction: ({ action }) => {
 						const row = model.opened && shown().rows.get(model.opened.id);
+						return row ? askFor(row, action) : model;
+					},
+					PressedKey: ({ key }) => {
+						const { drawn, rows } = shown();
+						const id =
+							model.opened?.id ?? drawn.spots.find(({ id }) => id === model.focused)?.entry;
+						const row = id === undefined ? undefined : rows.get(id);
 						if (!row) return model;
-						const { record, withheld, locked, labels, available } = row;
-						return $.set({ ...model, opened: null }).emit(
-							action === kit.update?.actionName
-								? PageEvents.OpenedForm({ id: record.id })
-								: PageEvents.Asked({
-										action,
-										row: { record, withheld, locked, labels, available }
-									})
+						const edit = kit.updateOffer(row.available);
+						const action = REMOVES.includes(key)
+							? removing(row)
+							: edit?.reason === undefined
+								? edit?.action
+								: undefined;
+						return action ? askFor(row, action.actionName) : model;
+					},
+					PressedNew: () => {
+						const days = daysIn(view, state.day);
+						const [first = state.day] = days;
+						return begin(
+							nextFree(
+								model.now,
+								days.includes(today) ? today : view === 'month' ? state.day : first
+							)
 						);
 					},
+					DrewNew: ({ from, to, column }) => {
+						const { drawn, all } = shown();
+						const isAmongRooms = drawn.columns.some(({ head }) => 'name' in head);
+						return begin(
+							{ from, to },
+							isAmongRooms ? all.find(({ id }) => roomKey(id) === column) : undefined
+						);
+					},
+					TypedNew: ({ typed, leaves }) => {
+						if (!model.entered?.open) return model;
+						const entered = { ...model.entered, typed, leaves, open: !leaves };
+						const next = $.set({ ...model, entered });
+						const { from = 0 } = news.entryIn(entered, new Map(), props.person) ?? {};
+						if (leaves || from <= 0) return next;
+						const { day } = wallAt(from);
+						const { search } = routeAt(props, { ...state, day });
+						return daysIn(view, state.day).includes(day)
+							? next.run(ShowNew.make({ phone }))
+							: next.run(
+									Router.patchSearch(routes, props.route, search).pipe(Command.asNoop),
+									ShowNew.make({ phone })
+								);
+					},
+					SavedNew: ({ change, stays }) => ({
+						...model,
+						entered: model.entered && { ...model.entered, open: stays, saved: change }
+					}),
+					ClosedNew: () =>
+						$.set({ ...model, entered: model.entered && { ...model.entered, open: false } }),
+					ReleasedNew: () =>
+						model.entered?.leaves
+							? $.set({ ...model, entered: null }).emit(
+									PageEvents.OpenedForm({ id: null, typed: model.entered.typed })
+								)
+							: model,
+					SettledNew: () => {
+						const id = model.entered?.saved?.id;
+						const spot = shown().drawn.spots.find(({ entry }) => entry === id);
+						const ref = spot ? EntryRef.at(spot.id) : gridRef(view);
+						const entered = model.entered && {
+							...model.entered,
+							awaits: id !== undefined && !spot
+						};
+						return $.set({
+							...model,
+							entered,
+							...(spot && { focused: spot.id, last: spot.id })
+						}).run(FocusIfLost.make({ ref }).pipe(Command.asNoop));
+					},
+					ArrivedNew: () => {
+						const { entered } = model;
+						const spot = shown().drawn.spots.find(({ entry }) => entry === entered?.saved?.id);
+						const step = $.set({
+							...model,
+							entered: entered && { ...entered, awaits: false },
+							...(spot && { focused: spot.id, last: spot.id })
+						});
+						return spot ? step.run(FocusArrived.make({ id: spot.id })) : step;
+					},
+					Lifted: ({ id }) => {
+						const row = shown().stored.get(id);
+						return row ? $.send(TypedCells, CellsMessage.Lifted(moves.liftedFrom(row))) : model;
+					},
+					Moved: ({ id, from, to, column }) => {
+						const { byId, all, drawn } = shown();
+						const begun = moves.beginsIn($.reads.cells, id);
+						if (!begun) return model;
+						const { row, now } = begun;
+						const before = byId.get(entries.roomIn(now));
+						const isAmongRooms = drawn.columns.some(({ head }) => 'name' in head);
+						const after = isAmongRooms
+							? all.find((room) => roomKey(room.id) === column)
+							: undefined;
+						const cell = moves.cellFor(
+							{ row, now, name: entries.entryOf(now, props.person, before).title },
+							{ from, to },
+							{ before, after },
+							{
+								person: props.person,
+								place: { route: props.route, path: pathOf(props), at: 'calendar', index: 0 }
+							}
+						);
+						if (!cell) return model;
+						const next = entryId(column, id);
+						return $.set({ ...model, opened: null, focused: next, last: next })
+							.send(TypedCells, CellsMessage.Typed({ cell }))
+							.run(HtmlCommand.focus(EntryRef.at(next), () => Component.noop));
+					},
+					CameBack: ({ turn }) => {
+						const refused = moves.refusedIn($.reads.cells);
+						if (refused?.turn !== turn) return model;
+						const spot = shown().drawn.spots.find(({ entry }) => entry === refused.id);
+						if (spot)
+							return $.set({ ...model, focused: spot.id, last: spot.id }).run(
+								FocusIfLost.make({ ref: EntryRef.at(spot.id) }).pipe(Command.asNoop),
+								RereadWeeks.make({})
+							);
+						const { name, told } = refused;
+						return $.set(model)
+							.send(TypedCells, CellsMessage.Dropped({ turn }))
+							.send(
+								ToastProvider,
+								failedToast(`cell ${turn}`, `${name} was not moved`, told?.reason ?? '')
+							);
+					},
+					ClosedNote: ({ turn }) => $.send(TypedCells, CellsMessage.Dropped({ turn })),
+					PressedAgain: ({ turn }) => $.send(TypedCells, CellsMessage.Resent({ turn })),
 					Landed: () => {
 						const { last } = model;
 						const isThere = shown().drawn.spots.some(({ id }) => id === last);
@@ -454,14 +706,19 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 			},
 			subscriptions: ({ model, props, queries }) => {
 				if (!isOpen(props)) return [];
-				const { now, opened, text, word, aside } = model;
+				const { now, opened, text, word, aside, entered } = model;
 				const { route, kept, letters, busy } = props;
 				const { state, mondays } = seenIn(props, model);
 				const isRefused = resultsIn(queries.weeks, mondays).some(refusalIn);
 				const isWaiting = text.trim() !== word;
-				const { isRead, drawn } = opened
+				const awaited = entered?.awaits ? entered.saved?.id : undefined;
+				const {
+					isRead,
+					drawn,
+					rows: found
+				} = opened || awaited !== undefined
 					? shownIn(props, model, queries)
-					: { isRead: false, drawn: undefined };
+					: { isRead: false, drawn: undefined, rows: undefined };
 				const isLost =
 					opened !== null &&
 					isRead &&
@@ -472,6 +729,7 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 					['k', CalendarMessage.Stepped({ by: -1 })],
 					['p', CalendarMessage.Stepped({ by: -1 })],
 					['t', CalendarMessage.PickedToday()],
+					['c', CalendarMessage.PressedNew()],
 					['g', CalendarMessage.WentToMonth()],
 					...VIEWS.flatMap(({ value }, index) =>
 						[value.slice(0, 1), String(index + 1)].map(
@@ -479,6 +737,12 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 						)
 					)
 				];
+				const onCard = [...REMOVES, ...(letters ? ['e'] : [])].map(
+					(key) => [key, CalendarMessage.PressedKey({ key })] as const
+				);
+				const keys = busy
+					? []
+					: [...(letters && !aside && !entered?.open ? rows : []), ...(opened ? onCard : [])];
 				return [
 					Subscription.make('minute', now, () =>
 						Stream.fromEffect(
@@ -505,21 +769,26 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 						),
 					isLost &&
 						Subscription.make('lost', opened.id, () => Stream.succeed(CalendarMessage.LostEntry())),
+					awaited !== undefined &&
+						found?.has(awaited) === true &&
+						Subscription.make('arrived', awaited, () =>
+							Stream.succeed(CalendarMessage.ArrivedNew())
+						),
 					isRefused &&
 						Subscription.make('refused', null, () =>
 							Stream.fromEffect(Effect.sync(() => CalendarMessage.WasRefused({ at: Date.now() })))
 						),
-					letters &&
-						!busy &&
-						!aside &&
-						HtmlSubscription.shortcuts(rows.map(([key, message]) => ({ key, message })))
+					keys.length > 0 &&
+						HtmlSubscription.shortcuts(keys.map(([key, message]) => ({ key, message })))
 				];
 			},
 			head: () => [Head.title(calendar.title)],
 			view: (h, model) => {
-				const { person, saved } = h.props;
-				const { now, width, focused, opened, aside, text, word } = model;
-				const shown = shownIn(h.props, model, h.queries);
+				const { person, letters, busy } = h.props;
+				const own = model.entered?.saved ?? [];
+				const saved = h.props.saved.concat(own);
+				const { now, width, focused, opened, aside, entered, text, word } = model;
+				const shown = shownIn(h.props, model, h.queries, h.reads);
 				const { state, phone, view, mondays, drawn, all, ticked, byId, rows, cut } = shown;
 				const results = resultsIn(h.queries.weeks, mondays);
 				const [refused] = results.flatMap((result) => refusalIn(result) ?? []);
@@ -601,12 +870,30 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 					onOpen: (picked: typeof Block.Type) => CalendarMessage.OpenedEntry(picked),
 					onFocus: (picked: typeof Block.Type) => CalendarMessage.FocusedEntry(picked),
 					onArrow: (pressed: { readonly key: string }) => CalendarMessage.PressedArrow(pressed),
+					onKey: ({ key }: { readonly key: string }) =>
+						!opened && !busy && (REMOVES.includes(key) || (letters && key === 'e'))
+							? CalendarMessage.PressedKey({ key })
+							: undefined,
 					onDay: ({ day }: { readonly day: string }) => CalendarMessage.OpenedDay({ day }),
 					current: current ?? undefined,
 					opened: opened ? entryId(opened.place, opened.id) : undefined,
 					now
 				};
 				const label = `${calendar.title}, ${spoken}`;
+				const isAwaited =
+					entered?.saved &&
+					!rows.has(entered.saved.id) &&
+					!h.props.saved.some(({ id }) => id === entered.saved?.id) &&
+					results.some((result) => changesAfter(saved, result).length > 0);
+				const added =
+					entered && (entered.open || isAwaited) ? news.entryIn(entered, byId, person) : undefined;
+				const isAdded =
+					added !== undefined &&
+					view !== 'month' &&
+					days.includes(wallAt(added.from).day) &&
+					added.to - added.from < DAY &&
+					(!drawn.columns.some(({ head }) => 'name' in head) ||
+						drawn.columns.some(({ key }) => key === added.column));
 				const grid =
 					view === 'month'
 						? h.div.class('flex h-full min-h-0 flex-col gap-3').children(
@@ -630,7 +917,16 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 								zone: zoneOn(from),
 								columns: drawn.columns,
 								bars: drawn.bars,
-								notice: noticeRow || undefined
+								notice: noticeRow || undefined,
+								...(kit.mayChange(person) && {
+									onLift: ({ id }: Pick<Moved, 'id'>) => CalendarMessage.Lifted({ id }),
+									onMove: (moved: Moved) => CalendarMessage.Moved(moved)
+								}),
+								...(takesNew(h.props, model) &&
+									!opened && {
+										onNew: (drawn: Omit<Moved, 'id'>) => CalendarMessage.DrewNew(drawn)
+									}),
+								entered: added
 							});
 
 				const month = model.month?.of === day ? model.month.month : day;
@@ -727,6 +1023,21 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 						.attrs({ 'aria-label': `Next ${view}`, title: `Next ${view}` })
 						.children(Icon(h, ChevronRightIcon))
 				];
+				const offer = newOffer(h.props);
+				const addButton =
+					kit.mayCreate(person) &&
+					(!h.props.available || offer) &&
+					Button(h, {
+						variant: 'default',
+						size: 'default',
+						class: cn(tap, 'shrink-0', !offer && 'invisible'),
+						...(offer?.reason !== undefined && { props: BLOCKED }),
+						onPress: CalendarMessage.PressedNew()
+					})
+						.key('new')
+						.id(NEW_BUTTON)
+						.attr('title', offer?.reason)
+						.children(Icon(h, PlusIcon), `New ${noun.one}`);
 				const onView = (value: string) => {
 					const picked = VIEWS.find((each) => each.value === value);
 					return picked && CalendarMessage.PickedView({ view: picked.value });
@@ -739,6 +1050,10 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 
 				const row = opened && rows.get(opened.id);
 				const room = row ? byId.get(entries.roomIn(row)) : undefined;
+				const refusedMove = moves.refusedIn(h.reads.cells);
+				const back = refusedMove && spots.find(({ entry }) => entry === refusedMove.id);
+				const hasArrived = refusedMove?.late && moves.isStoredIn(shown.stored, refusedMove);
+				const isGone = !back && refusedMove?.place.path === pathOf(h.props);
 				return h.div
 					.class(
 						cn(
@@ -763,7 +1078,9 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 									.key('phone')
 									.class('contents')
 									.children(
-										heading,
+										h.div
+											.class('flex shrink-0 items-center justify-between gap-2')
+											.children(heading, addButton),
 										h.div.class('flex shrink-0 items-center gap-2').children(
 											buttons,
 											h.div.class('min-w-28 flex-1 [&_[data-slot=select-trigger]]:h-10').children(
@@ -800,7 +1117,8 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 																)
 															)
 													)
-											})
+											}),
+											addButton
 										)
 									),
 						h.div
@@ -858,6 +1176,60 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 												.attr('aria-label', asideTitle)
 												.children(side(popover))
 									})),
+						refusedMove &&
+							h
+								.el('template')
+								.key(`${hasArrived ? 'arrived' : isGone ? 'gone' : 'back'} ${refusedMove.turn}`)
+								.onMount(
+									Drawn().pipe(
+										Mount.map(() =>
+											(hasArrived ? CalendarMessage.ClosedNote : CalendarMessage.CameBack)({
+												turn: refusedMove.turn
+											})
+										)
+									)
+								),
+						refusedMove &&
+							back &&
+							!hasArrived &&
+							CalendarNote(h, {
+								anchor: back.id,
+								reason: refusedMove.told?.reason ?? '',
+								onAgain: refusedMove.late
+									? CalendarMessage.PressedAgain({ turn: refusedMove.turn })
+									: undefined,
+								onClose: CalendarMessage.ClosedNote({ turn: refusedMove.turn })
+							}),
+						entered &&
+							Form &&
+							SmallFormBox(h, news.roomIn(entered, byId)).children(
+								Form(h, {
+									key: 'new',
+									props: {
+										open: entered.open,
+										turn: entered.turn,
+										tries: 0,
+										action: kit.create?.actionName ?? null,
+										row: null,
+										many: null,
+										who: null,
+										docks: false,
+										person,
+										given: entered.given,
+										anchor: isAdded ? NEW_ENTRY : NEW_BUTTON
+									},
+									onEmit: {
+										Placed: () => undefined,
+										Typed: (typed) => CalendarMessage.TypedNew(typed),
+										Saved: (saved) => CalendarMessage.SavedNew(saved),
+										Started: () => undefined,
+										Unanswered: () => undefined,
+										Closed: () => CalendarMessage.ClosedNew(),
+										Released: () => CalendarMessage.ReleasedNew(),
+										Settled: () => CalendarMessage.SettledNew()
+									}
+								})
+							),
 						opened &&
 							row &&
 							Card(h, {

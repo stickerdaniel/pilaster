@@ -3,7 +3,7 @@ import { Command, Mount, Router, type View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { cn } from '#repo/components/internal';
 import { Focus } from '../focus.ts';
-import { valuesOf, type Kit } from '../pages/kit.ts';
+import { plainRow, valuesOf, type Kit } from '../pages/kit.ts';
 import type { AnyRoutes } from '../pages/routes.ts';
 import { applySaved, type SavedChange } from '../pages/saved.ts';
 import { RowLink, rowLink, type Position } from '../table/paged-table.ts';
@@ -14,6 +14,7 @@ import {
 	CellBox,
 	cellAt,
 	CellsMessage,
+	isLost,
 	isRefused,
 	isUnsaved,
 	keyOf,
@@ -181,7 +182,7 @@ export const editorsOf = (kit: Kit) => {
 				sends: CellsMessage.Typed({ cell: { ...cell, told: null } })
 			}),
 			SoughtNext: () => {
-				const lost = cells.all.filter(isRefused);
+				const lost = cells.all.filter(isLost);
 				const from = lost.findIndex((cell) => edits.at && keyOf(cell) === keyOf(edits.at));
 				const cell = lost[(from + 1) % lost.length];
 				if (!cell) return stay(edits);
@@ -277,10 +278,9 @@ export const editorsOf = (kit: Kit) => {
 							label: row.labels[other as never]
 						});
 			const place = total === undefined ? `${first + index}` : `${first + index} of ${total}`;
-			const { record, labels, withheld, locked, available } = row;
 			return {
 				person,
-				row: { record, labels, withheld, locked, available },
+				row: plainRow(row),
 				field,
 				cell: cellAt(own, { id, field }) ?? null,
 				place: { route, path, at, index },
@@ -434,7 +434,7 @@ export const editorsOf = (kit: Kit) => {
 				noun,
 				moved,
 				unfit: unfit.size,
-				unsaved: cells.all.filter(isRefused).length,
+				unsaved: cells.all.filter(isLost).length,
 				lost: edits.lost,
 				on: { again: on(Act.Updated()), next: on(Act.SoughtNext()) }
 			})

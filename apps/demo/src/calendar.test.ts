@@ -9,7 +9,8 @@ import { Bookings } from './bookings/Bookings.ts';
 import { generateFixtures, type TeamBooking } from './fixtures.ts';
 import { button, visit } from './testing/app.ts';
 import { startDemo } from './testing/server.ts';
-import { closed, forReception, openShifts } from './testing/shifts.ts';
+import { openShifts } from './testing/shifts.ts';
+import { closed, forReception } from './testing/yard.ts';
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
@@ -33,6 +34,7 @@ const attr = (session: Session, where: Locator.Locator, name: string) =>
 		.map((node) => ('attrs' in node ? node.attrs?.[name] : undefined))
 		.map((value) => (value === undefined ? undefined : String(value)));
 const ENTRY = Locator.attr('data-slot', 'calendar-entry');
+const HANDLE = Locator.attr('data-slot', 'calendar-end');
 const entries = (session: Session) => attr(session, ENTRY, 'aria-label');
 const menu = HtmlLocator.role('navigation', { name: 'Menu' });
 const link = (name: string) => Locator.inside(menu, HtmlLocator.role('link', { name }));
@@ -135,6 +137,38 @@ describe('what a person has no right to', () => {
 				yield* refused.expect(link('Shift plan')).toBeAbsent();
 				yield* refused.expect(Locator.text('This page does not exist.')).toExist();
 				expect(entries(refused)).toEqual([]);
+			})
+		)
+	);
+
+	const locked: typeof forReception = { readOnly: ({ person }) => person.role === 'reception' };
+	const lockedForOne: typeof forReception = {
+		readOnly: ({ person, values }) => person.role === 'reception' && values?.id === 'Morning'
+	};
+	test.each([
+		['the start', { start: locked }, [undefined, undefined]],
+		['the end', { end: locked }, [undefined, undefined]],
+		['the start of one record', { start: lockedForOne }, [undefined, 'anywhere']],
+		['the room', { bayId: locked }, ['in time', 'in time']],
+		['the room of one record', { bayId: lockedForOne }, ['in time', 'anywhere']]
+	] as const)('a lock on %s holds the entry there', (_, shift, moves) =>
+		run(
+			Effect.gen(function* () {
+				const later = { start: at(2, 14), end: at(2, 15) };
+				const { open } = yield* yardWith(
+					[
+						{ id: 'Morning', ...morning },
+						{ id: 'Noon', ...later }
+					],
+					{ rules: { shift } }
+				);
+				const allowed = yield* open(WEEK, 'office');
+				expect(attr(allowed, ENTRY, 'data-moves')).toEqual(['anywhere', 'anywhere']);
+				const bound = yield* open(WEEK, 'reception');
+				expect(entries(bound)).toHaveLength(2);
+				expect(attr(bound, ENTRY, 'data-moves')).toEqual(moves);
+				expect(attr(bound, ENTRY, 'aria-describedby').map(Boolean)).toEqual(moves.map(Boolean));
+				expect(bound.root.all(HANDLE)).toHaveLength(moves.filter(Boolean).length);
 			})
 		)
 	);
@@ -646,6 +680,32 @@ describe('the bookings of the demo', () => {
 
 	const TOO_MANY =
 		'Too many bookings for this week, so some are missing. Choose fewer rooms to see each of them.';
+
+	test('a person without the right to edit finds no entry that moves, and no free time without the right to create', () =>
+		run(
+			Effect.gen(function* () {
+				const free = (session: Session) => session.root.all(Locator.attr('data-free')).length;
+				const mine = { start: at(1, 9), end: at(1, 11), personId: MEMBER };
+				const seen = Effect.fn(function* (person: string) {
+					const session = yield* openDemo([{ ...mine, id: '1' }], { person });
+					return [attr(session, ENTRY, 'data-moves'), free(session)] as const;
+				});
+				expect(yield* seen('1')).toEqual([['anywhere'], 7]);
+				expect(yield* seen(personIn('reception'))).toEqual([[undefined], 7]);
+				const [[moves], places] = yield* seen(MEMBER);
+				expect(moves).toBe('in time');
+				expect(places).toBe(0);
+			})
+		));
+
+	test('a week with too many bookings offers no free time', () =>
+		run(
+			Effect.gen(function* () {
+				const session = yield* openDemo(many(1001));
+				expect(notes(session)).toContain(TOO_MANY);
+				expect(session.root.all(Locator.attr('data-free'))).toHaveLength(0);
+			})
+		));
 
 	test('a room that a person can no longer choose still shows with its bookings', () =>
 		run(

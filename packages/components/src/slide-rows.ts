@@ -1,5 +1,6 @@
 import * as Effect from 'effect/Effect';
 import { Component, Mount } from 'effect/ui';
+import { dressIn } from './dress.ts';
 
 const LIST = '[data-sortable-list]';
 const ROW = '[data-sortable-item]';
@@ -228,14 +229,7 @@ const ownToEachRow = ['--sortable-drag-x', OFFSET].map((name) =>
 	Effect.ignore(Effect.try(() => CSS.registerProperty({ name, syntax: '*', inherits: false })))
 );
 
-let looks: CSSStyleSheet | undefined;
-
-const dress = ({ adoptedStyleSheets }: Document) => {
-	if (looks && adoptedStyleSheets.includes(looks)) return;
-	looks = new CSSStyleSheet();
-	looks.replaceSync(LOOKS);
-	adoptedStyleSheets.push(looks);
-};
+const dress = dressIn(LOOKS);
 
 export const SlideRows = Mount.make('SlideRows', {}, (list: HTMLElement) =>
 	Effect.all([...ownToEachRow, Effect.sync(() => dress(list.ownerDocument))], {

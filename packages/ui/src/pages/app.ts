@@ -10,6 +10,7 @@ import { Toaster, ToastProvider } from '#repo/components/internal';
 import { linksOf, NOBODY, type AnyAction } from '#repo/core/internal';
 import { initialsOf } from '#repo/fields/internal';
 import { changesAfter, readAt } from '../action/changes.ts';
+import { MOVED } from '../cells/cells.ts';
 import { cellsKeptBy } from '../cells/provider.ts';
 import { Presence, Who } from '../resource/here.ts';
 import { ReadAnswer, ReadPulse, ReadServed, RefreshRows } from '../resource/panel-queries.ts';
@@ -22,7 +23,15 @@ import { AvailableResult, FoundResult } from './current.ts';
 import type { DashboardPage } from './dashboard.ts';
 import type { Desk, Pages } from './desk.ts';
 import { formFallback } from './fallbacks.ts';
-import { AnyRow, surfaceTitle, valuesOf, type Board, type Kit } from './kit.ts';
+import {
+	AnyRow,
+	plainRow,
+	surfaceTitle,
+	TypedAhead,
+	valuesOf,
+	type Board,
+	type Kit
+} from './kit.ts';
 import { menuOf } from './menu.ts';
 import { navigationOf, opensForm, recordIn, resourceIn } from './navigation.ts';
 import type { OwnPage } from './own-page.ts';
@@ -55,7 +64,7 @@ const Undo = Schema.Struct({
 	...OnPage,
 	turn: Schema.Int,
 	action: Schema.String,
-	row: AnyRow
+	row: Schema.NullOr(AnyRow)
 });
 
 const Place = Schema.Struct({ route: RouteValue, index: Schema.Int });
@@ -127,10 +136,12 @@ export const appOf = (
 			held: Schema.Boolean,
 			closing: Schema.Boolean
 		}),
+		typed: Schema.optional(TypedAhead),
 		placed: Schema.Array(Schema.String),
 		asked: Schema.Array(Asked),
 		turns: Schema.Int,
 		undos: Schema.Array(Undo),
+		undone: Schema.Int,
 		saved: Schema.Array(SavedChange),
 		going: Schema.Array(GoingRun),
 		ended: Schema.Array(EndedOnPage),
@@ -158,7 +169,11 @@ export const appOf = (
 			many: Schema.NullOr(Many),
 			opener: Schema.String
 		},
-		OpenedForm: { route: RouteValue, opener: Schema.String },
+		OpenedForm: {
+			route: RouteValue,
+			opener: Schema.String,
+			typed: Schema.optional(TypedAhead)
+		},
 		ToggledList: { list: Schema.String },
 		Chose: { key: Schema.String, choice: Schema.NullOr(Choice) },
 		ReadKept: { kept: Kept },
@@ -206,6 +221,7 @@ export const appOf = (
 	const isAsked = ({ asked }: AppModel, turn: number) => asked.some((each) => each.turn === turn);
 
 	const pressed = (model: AppModel, turn: number): AppModel => {
+		if (turn === MOVED) return { ...model, undone: model.undone + 1 };
 		const undo = model.undos.find((each) => each.turn === turn);
 		if (!undo || isAsked(model, turn))
 			return again(
@@ -231,6 +247,8 @@ export const appOf = (
 		change: SavedChange | null,
 		person: string
 	): AppModel['undos'] => {
+		if (turn === MOVED)
+			return [{ resource: '', action: '', opener: '', page: '', turn, row: null }];
 		const asked = model.asked.find((each) => each.turn === turn);
 		const kit = asked && desks.get(asked.resource)?.pages().kit;
 		const action = asked && kit?.actionNamed(asked.action);
@@ -331,6 +349,7 @@ export const appOf = (
 						closing: false
 					}
 				: { ...model.form, closing: false },
+			typed: opensForm(model.place.route) ? undefined : model.typed,
 			ended: model.ended.filter(
 				({ shown, page }) => shown === null || page === routes.printPath(trail.page)
 			),
@@ -548,6 +567,7 @@ export const appOf = (
 				asked: [],
 				turns: 0,
 				undos: [],
+				undone: 0,
 				saved: [],
 				going: [],
 				ended: [],
@@ -644,8 +664,8 @@ export const appOf = (
 					undos: $.model.undos.filter((undo) => undo.turn !== turn),
 					asked: $.model.asked.filter((each) => each.sends || each.turn !== turn)
 				}),
-			OpenedForm: ($, { route, opener }) =>
-				$.set({ ...$.model, opener }).run(Router.push(routes, route).pipe(Command.asNoop)),
+			OpenedForm: ($, { route, opener, typed }) =>
+				$.set({ ...$.model, opener, typed }).run(Router.push(routes, route).pipe(Command.asNoop)),
 			ToggledList: ($, { list }) => {
 				const { folded, place } = $.model;
 				const lists = folded.includes(list)
@@ -900,6 +920,7 @@ export const appOf = (
 					props: { ...props, docks: isDocked(resource), person },
 					onEmit: {
 						Placed: () => AppMessage.PlacedForm({ key }),
+						Typed: () => undefined,
 						Saved: (saved) => AppMessage.Saved({ ...saved, turn }),
 						Started: ({ id }) => AppMessage.Started({ turn, id }),
 						Unanswered: () => AppMessage.Unanswered({ turn }),
@@ -910,13 +931,7 @@ export const appOf = (
 					fallback: ({ _tag }) => formFallback(h, props.open && _tag === 'Failure')
 				});
 			};
-			const live = found && {
-				record: found.record,
-				withheld: found.withheld,
-				locked: found.locked,
-				labels: found.labels,
-				available: found.available
-			};
+			const live = found && plainRow(found);
 			const editOf = (resource: string) => {
 				const isHere = resourceIn(place.route) === resource;
 				const parent = isHere ? navigation.parentOf(place.route, person) : undefined;
@@ -930,7 +945,8 @@ export const appOf = (
 					who: isHere ? whoAt(model, place.route) : null,
 					given: parent
 						? { [parent.through]: { id: parent.id, label: pageTitle(model, person) } }
-						: {}
+						: {},
+					typed: model.typed
 				});
 			};
 			const askedOf = (each: Asked) => {
@@ -1148,9 +1164,10 @@ export const appOf = (
 							h.div.class('sr-only').attrs({ 'aria-live': 'polite', lang }).children(here),
 							CellsKept(h, {
 								key: 'cells',
-								props: { person, path: routes.printPath(page) },
+								props: { person, path: routes.printPath(page), undone: model.undone },
 								onEmit: {
-									Saved: ({ change }) => AppMessage.Saved({ turn: EDITING, change, stays: true })
+									Saved: ({ change, undoable }) =>
+										AppMessage.Saved({ turn: undoable ? MOVED : EDITING, change, stays: true })
 								},
 								view: shell
 							}),

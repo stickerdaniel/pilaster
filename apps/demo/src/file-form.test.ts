@@ -280,6 +280,46 @@ test('a file that somebody replaced meanwhile is named at the field, and the nex
 		})
 	));
 
+test('a file that somebody added is named, also when the page heard of it only by its own save', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client } = yield* startDemo({
+				...set,
+				bookings: set.bookings.slice(0, 8),
+				repairs: []
+			});
+			yield* stubUploads(async () => 200);
+			const id = set.parts.find(({ name }) => name === 'Hinge')?.id ?? '';
+			const kept = Effect.map(client.PartDetails({ id }), (found) => found?.record);
+			const session = yield* visit(url, { url: `/parts/${id}/edit` });
+			yield* session.answered;
+			yield* session.hold(['PartDetails']);
+			const about = { type: 'application/pdf', size: 100 };
+			const { reply } = yield* client.RequestPartFile({ id, field: 'dataSheet', ...about });
+			yield* client.UpdatePart({
+				id,
+				revision: (yield* kept)?.revision ?? 0,
+				changes: { dataSheet: { key: reply.key, name: 'theirs.pdf', ...about } }
+			});
+			const sheet = placeFor('Data sheet (optional)');
+			yield* session.type(input('Name'), 'Strap hinge');
+			yield* session.click(within(button('Save and keep editing')));
+			yield* passes(session, () => statuses(session).includes('All changes saved'));
+			expect(chosen(session, sheet)).toEqual([]);
+			yield* session.drop(sheet, { files: [pdf('mine.pdf')] });
+			yield* arrives(session);
+			yield* session.click(within(button('Save')));
+			yield* passes(session, () => said(session).length > 0 || !isOpen(session));
+			expect(said(session)).toEqual([
+				expect.stringMatching(/changed it.*Save again to replace it with yours\.$/)
+			]);
+			expect(yield* kept).toMatchObject({
+				name: 'Strap hinge',
+				dataSheet: { name: 'theirs.pdf' }
+			});
+		})
+	));
+
 test('a storage that stays silent for a minute counts as lost', () =>
 	run(
 		Effect.gen(function* () {

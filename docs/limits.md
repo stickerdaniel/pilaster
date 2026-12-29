@@ -10,6 +10,8 @@ What version 0.1 does not have, and what to do instead.
 | saved views of a list                                                      | a link: the address holds the search, the filters, the sort and the page             |
 | a filter of a [lens](lenses.md) by a list of relations                     | a field of the record that says the same, which a command of yours sets              |
 | a [calendar](calendars.md) over days without a time                        | two times at midnight, which the calendar shows as a whole day                       |
+| a record that repeats in a [calendar](calendars.md)                        | one record for each time                                                             |
+| an input for a file in the small form of a [calendar](calendars.md)        | "More options", which opens the whole form                                           |
 | "Select all" in a [lens](lenses.md#rows-of-your-own-queries) with own rows | ticks on up to 1,000 records, or a command of your own that finds them               |
 | an export of a list                                                        | a link to an address of your own server                                              |
 | words of the admin in another language than English                        | none, only the titles and texts of your fields                                       |

@@ -5,14 +5,8 @@ import { Mount } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { cn } from '../shadcn/utils.ts';
 import { wallAt } from './days.ts';
-import {
-	CalendarDot,
-	EntryButton,
-	gridRef,
-	inColor,
-	type CalendarEntry,
-	type EntryEvents
-} from './entry.ts';
+import { CalendarDot, inColor } from './dot.ts';
+import { EntryButton, gridRef, type CalendarEntry, type EntryEvents } from './entry.ts';
 import type { MonthDay, Bar } from './layout.ts';
 import { spokenDayOn, shortMonthOn, startText, weekdayOn } from './times.ts';
 import { FRAME, HEAD, REGION, TODAY } from './time-grid.ts';

@@ -39,7 +39,11 @@ const IN_CALENDAR: Group = [
 		['Show the week', ['W', '2']],
 		['Show the month', ['M', '3']],
 		['Go to the small month', ['G']],
-		['Go to the next entry', ['↑', '↓', '←', '→']]
+		['Go to the next entry', ['↑', '↓', '←', '→']],
+		['Add an entry', ['C']],
+		['Edit the entry', ['E']],
+		['Move the entry', ['Space']],
+		['Delete the entry', ['Del']]
 	]
 ];
 
@@ -49,7 +53,7 @@ const groupsFor = (mod: string, calendar: boolean): readonly Group[] => [
 		[
 			['Search everything', [mod, 'K']],
 			['Search this list', ['/']],
-			['Undo the last archive', [mod, 'Z']],
+			[`Undo the last archive${calendar ? ' or move' : ''}`, [mod, 'Z']],
 			['Show all keys', ['?']]
 		]
 	],

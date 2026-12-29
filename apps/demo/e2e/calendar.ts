@@ -150,5 +150,6 @@ export const drawnWeek = bookedSet(
 
 export const CALENDAR = '/bookings/calendar';
 export const atNow = (page: Page) => page.clock.setFixedTime(NOW);
+export const fromNow = (page: Page) => page.clock.install({ time: NOW });
 export const block = (page: Page, name: string | RegExp) =>
 	page.locator('[data-slot=calendar-entry]').and(page.getByRole('button', { name }));

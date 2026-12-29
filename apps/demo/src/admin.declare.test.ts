@@ -171,6 +171,17 @@ const Visit = Schema.Struct({
 	roomIds: Schema.Array(Schema.String.pipe(Admin.refersTo(() => Room))),
 	day: Schema.String.pipe(Admin.refersTo(() => Room))
 });
+const moveVisit = (...asked: ReadonlyArray<'start' | 'end' | 'roomId'>) =>
+	Admin.Action('Move', {
+		command: class MoveVisit extends Domain.Command('MoveVisit', {
+			middleware: [MayManage],
+			input: { visitId: Schema.String, ...Struct.pick(Visit.fields, asked) }
+		}) {},
+		right: MayManage,
+		on: Visit,
+		title: 'Move',
+		given: { visitId: 'id' }
+	});
 const visits = { ...rooms, schema: Visit, title: 'note' } as const;
 const dated = (calendar: object, options: object = {}) =>
 	Admin.Resource('Visits', {
@@ -238,6 +249,16 @@ test.each<[string, () => unknown, string]>([
 				{ filters: ['start'], filterAs: { start: Admin.When.annotate({ title: 'Start' }) } }
 			),
 		'The calendar of Visits asks for the values of start, and filterAs gives this filter values of its own. Take start out of filterAs'
+	],
+	[
+		'a calendar whose update action does not ask for the end',
+		() => dated({}, { update: moveVisit('start') }),
+		'The calendar of Visits moves records, and Move does not ask for end'
+	],
+	[
+		'a calendar whose update action does not ask for the relation of its columns',
+		() => dated({ beside: 'roomId' }, { update: moveVisit('start', 'end') }),
+		'The calendar of Visits moves records, and Move does not ask for roomId'
 	],
 	[
 		'a calendar with an option that does not exist',
@@ -688,6 +709,10 @@ test.each<[string, () => unknown]>([
 				outlined: { state: ['asked'] },
 				where: { state: ['asked', 'agreed'] }
 			})
+	],
+	[
+		'a calendar without a relation whose update action asks for both times',
+		() => dated({}, { update: moveVisit('start', 'end') })
 	],
 	['a dashboard over a resource of the panel', () => showing(Overview)],
 	[

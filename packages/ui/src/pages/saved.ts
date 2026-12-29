@@ -1,6 +1,8 @@
 import * as Schema from 'effect/Schema';
+import * as Equal from 'effect/Equal';
+import * as Struct from 'effect/Struct';
 import { availableAfter, mergedInto, type AnyResource } from '#repo/core/internal';
-import type { AnyRow } from './kit.ts';
+import type { AnyRow, Values } from './kit.ts';
 
 export const SavedChange = Schema.Struct({
 	resource: Schema.String,
@@ -11,6 +13,61 @@ export const SavedChange = Schema.Struct({
 });
 export type SavedChange = typeof SavedChange.Type;
 
+const valuesOf = (record: object) => record as Values;
+type Seen = NonNullable<AnyRow['seenAt']>;
+interface Stored {
+	readonly record: Values;
+	readonly seenAt: Seen;
+}
+
+export const revisionIn = ({ update }: AnyResource, record: object) =>
+	Object.values(update?.given ?? {}).find(
+		(id): id is string => typeof id === 'string' && typeof valuesOf(record)[id] === 'number'
+	);
+
+const landed = (resource: AnyResource, { record, seenAt }: Stored, saved: Values): Stored => {
+	const { fields } = resource.schema;
+	const revision = revisionIn(resource, record) ?? '';
+	const before = Number(record[revision]);
+	const now = Number(saved[revision]);
+	const news = Object.fromEntries(
+		Object.entries(saved).filter(([id]) => !(now < (seenAt[id] ?? before)))
+	);
+	const missed = now - before > 1 ? Object.keys(fields).map((id) => [id, before]) : [];
+	const merged = mergedInto(fields, record, news);
+	const told = Object.keys(news).filter((id) => Equal.equals(merged[id], news[id]));
+	const late = now < before ? told.map((id) => [id, now]) : [];
+	return {
+		record: { ...record, ...merged },
+		seenAt: {
+			...Struct.omit({ ...Object.fromEntries(missed), ...seenAt }, told),
+			...Object.fromEntries(late)
+		}
+	};
+};
+
+export const sentFrom = (
+	resource: AnyResource,
+	{ record, seenAt = {} }: AnyRow,
+	changed: readonly string[] = Object.keys(seenAt)
+): AnyRow['record'] => {
+	const revision = revisionIn(resource, record);
+	const seen = changed.flatMap((id) => seenAt[id] ?? []);
+	return revision === undefined || seen.length === 0
+		? record
+		: { ...record, [revision]: Math.min(...seen) };
+};
+
+export const goesOn = (
+	resource: AnyResource,
+	row: AnyRow,
+	now: AnyRow,
+	changed: readonly string[]
+): boolean =>
+	sentFrom(resource, row, changed) !== row.record &&
+	sentFrom(resource, now, changed) === now.record &&
+	changed.every((id) => Equal.equals(valuesOf(row.record)[id], valuesOf(now.record)[id]));
+
 export const applySaved = <Each extends AnyRow>(
 	resource: AnyResource,
 	row: Each,
@@ -19,17 +76,18 @@ export const applySaved = <Each extends AnyRow>(
 	const own = saved.filter(({ id }) => id === row.record.id);
 	if (own.length === 0) return row;
 	if (own.some(({ record }) => record === null)) return null;
-	const { fields } = resource.schema;
-	const record = own.reduce(
-		(stored, { record }) => ({ ...stored, ...mergedInto(fields, stored, record ?? {}) }),
-		row.record as Readonly<Record<string, unknown>>
-	) as Each['record'];
+	const { record: now, seenAt } = own.reduce<Stored>(
+		(stored, { record }) => landed(resource, stored, record ?? {}),
+		{ record: { ...row.record }, seenAt: row.seenAt ?? {} }
+	);
+	const record = now as Each['record'];
 	const labels = Object.assign({}, row.labels, ...own.map(({ labels }) => labels));
 	return {
-		...row,
+		...Struct.omit(row, ['seenAt']),
+		...(Object.keys(seenAt).length > 0 && { seenAt }),
 		record,
 		labels,
 		locked: undefined,
 		available: availableAfter(resource, row.available, record)
-	};
+	} as unknown as Each;
 };

@@ -55,7 +55,7 @@ test('a value typed over a lost save waits for the answer of that save and build
 	const second = enter(lost.cells, typing('cost', '300'));
 	expect(second.sent).toEqual([]);
 	const stored = rowWith({ cost: 120, revision: 2 });
-	const next = CellQueue.sendNext(CellQueue.saved(second.cells, lost.again, stored));
+	const next = CellQueue.sendNext(CellQueue.saved(second.cells, lost.again, stored, () => stored));
 	expect(next.sent.map(({ draft, row, attempt }) => [draft, row, attempt])).toEqual([
 		['300', stored, null]
 	]);
@@ -73,15 +73,8 @@ test('two fields of one record go one after the other, and those of two records 
 		['r2', 'cost']
 	]);
 	const stored = rowWith({ cost: 120, revision: 2 });
-	const next = CellQueue.sendNext(CellQueue.saved(cells, sent[0] as Cell, stored));
+	const next = CellQueue.sendNext(CellQueue.saved(cells, sent[0] as Cell, stored, () => stored));
 	expect(next.sent.map(({ field, row }) => [field, row])).toEqual([['due', stored]]);
-});
-
-test('a waiting value keeps the row it was typed on when somebody changed its field', () => {
-	const { cells, sent } = enter(NO_CELLS, typing('cost', '120'), typing('due', '2027-01-05'));
-	const stored = rowWith({ cost: 120, due: '2027-02-02', revision: 3 });
-	const next = CellQueue.sendNext(CellQueue.saved(cells, sent[0] as Cell, stored));
-	expect(next.sent.map(({ row }) => row)).toEqual([rowWith({})]);
 });
 
 test('a value typed over a refused one takes its place and is sent', () => {
@@ -102,6 +95,63 @@ test('a conflict asks about the newest typed value, and saving it builds on the 
 	expect(enter(taken, { ...mine, told: null }).sent.map(({ draft, row }) => [draft, row])).toEqual([
 		['140', theirs]
 	]);
+});
+
+const moving = (values: object, row = rowWith({})): TypedCell => ({
+	...typing('', '', { row }),
+	move: { values: { ...values }, labels: {}, says: 'Moved', undone: 'Moved back' }
+});
+const lift = (cells: Cells, row = rowWith({})) =>
+	CellQueue.lifted(cells, { resource: 'Repairs', id: 'r1', row });
+
+test('a move that waits behind a refused one is refused with it once a new row came', () => {
+	const one = enter(NO_CELLS, moving({ due: 1 }));
+	const [first] = one.sent as [Cell];
+	const { cells } = enter(one.cells, moving({ due: 2 }));
+	const theirs = rowWith({ due: 9, revision: 2 });
+	const news = CellQueue.sendNext(CellQueue.refused(cells, first, REFUSED, theirs));
+	expect(news.sent).toEqual([]);
+	expect(news.cells.all.map(({ stands, row }) => [stands, row])).toEqual([['refused', theirs]]);
+	const same = CellQueue.sendNext(CellQueue.refused(cells, first, REFUSED, first.row));
+	expect(same.sent.map(({ move, row }) => [move?.values, row])).toEqual([[{ due: 2 }, first.row]]);
+});
+
+test('a refused move is told when the one behind it leaves out what was refused', () => {
+	const one = enter(NO_CELLS, moving({ due: 1, room: 'Attic' }));
+	const [first] = one.sent as [Cell];
+	const { cells } = enter(one.cells, moving({ due: 2 }));
+	const told = CellQueue.sendNext(CellQueue.refused(cells, first, REFUSED, first.row));
+	expect(told.sent).toEqual([]);
+	expect(told.cells.all.map(({ stands }) => stands)).toEqual(['refused']);
+});
+
+test('a move over one that waits keeps what the newer one leaves out', () => {
+	const one = enter(NO_CELLS, moving({ due: 1 }));
+	const two = enter(one.cells, moving({ due: 1, room: 'Attic' }));
+	const three = enter(two.cells, moving({ due: 2 }));
+	const waiting = three.cells.all.filter(({ stands }) => stands === 'waiting');
+	expect(waiting.map(({ move }) => move?.values)).toEqual([{ due: 2, room: 'Attic' }]);
+});
+
+test('a move that is asked again leaves out what it never changed', () => {
+	const begun = rowWith({ due: 0, room: 'Loft' });
+	const { cells, sent } = enter(NO_CELLS, moving({ due: 1, room: 'Loft' }, begun));
+	const now = rowWith({ due: 0, room: 'Studio', revision: 3 });
+	const next = CellQueue.sendNext(CellQueue.again(cells, sent[0] as Cell, now));
+	expect(next.sent.map(({ move, row }) => [move?.values, row])).toEqual([[{ due: 1 }, now]]);
+});
+
+test('a lifted record counts from the own move before it, never from an unseen change', () => {
+	const begun = rowWith({ due: 0, room: 'Loft' });
+	const { cells, sent } = enter(NO_CELLS, moving({ due: 1 }, begun));
+	const [first] = sent as [Cell];
+	const unseen = rowWith({ due: 9, room: 'Loft', revision: 2 });
+	const lifted = lift(cells, unseen);
+	expect(lifted.lifted?.row).toEqual(begun);
+	const own = rowWith({ due: 1, room: 'Loft', revision: 2 });
+	expect(CellQueue.saved(lifted, first, own, () => own).lifted?.row).toEqual(own);
+	expect(CellQueue.refused(lifted, first, REFUSED, unseen).lifted?.row).toEqual(begun);
+	expect(lift(NO_CELLS, unseen).lifted?.row).toEqual(unseen);
 });
 
 const row = (id: string) => ({ ...rowWith({}, id), id });
