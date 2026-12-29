@@ -8,7 +8,9 @@ export type RulesOn<F extends PropertyKey, Person, Values> = {
 };
 
 export type Checked<Ac, F extends PropertyKey, Person, Values> = {
-	readonly [Field in keyof Ac]: Field extends F ? Ac[Field] & Rule<Person, Values> : never;
+	readonly [Field in keyof Ac]: Field extends F
+		? (Ac[Field] & Rule<Person, Values>) | Extract<Ac[Field], undefined>
+		: `Nobody asks an access rule for ${Field & string}`;
 };
 
 export interface Rules<S extends RecordSchema, Person> {

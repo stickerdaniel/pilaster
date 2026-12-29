@@ -433,7 +433,7 @@ test('an action on many whose command needs more than the person is a type error
 test.each(RULED)(
 	'an access rule for %s, which nobody asks, is a type error, and declaring it names the field',
 	(field) => {
-		expect(told(`rule-${field}`)).toContain(`'${field}' does not exist`);
+		expect(told(`rule-${field}`)).toContain(`Nobody asks an access rule for ${field}`);
 		const access = { [field]: { hidden: () => true } };
 		expect(() =>
 			Records.Aggregate('Thing', { schema: Thing, right: MayOpenRooms, access } as never)
