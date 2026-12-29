@@ -549,6 +549,20 @@ export const readerOf = <N extends string>(
 			return yield* rowsOf(asker, entries);
 		});
 
+		const seen = Effect.fn(function* (
+			asker: Person,
+			{ id, take, at, ...filtered }: Parameters<typeof after>[1]
+		) {
+			const { entries } = yield* byIdAfter(
+				yield* select(asker, filtered, { sort: BY_ID, ...(at !== undefined && { at }) }),
+				id,
+				take
+			);
+			const lists = references.filter(({ isList }) => isList);
+			const names = yield* namesFor(asker, entries, lists);
+			return entries.map((record) => names.seen(seenPartOf(sighted, asker, record)));
+		});
+
 		const exported = Effect.fn(function* (
 			asker: Person,
 			{ after: id, fields, sort, ...filtered }: ExportAsked
@@ -893,6 +907,10 @@ export const readerOf = <N extends string>(
 			page: withRight('list', page),
 			lastPage: withRight('lastPage', lastPage),
 			after: withRight('list', after),
+			seen: (asker: Person, asked: Parameters<typeof seen>[1]) =>
+				mayRead(resource, 'record', holds(asker as never))
+					? withRight('list', seen)(asker, asked)
+					: Effect.fail(new RightMissing({ resource: resourceName })),
 			exported: (asker: Person, asked: ExportAsked) =>
 				mayExport(resource, holds(asker as never))
 					? exported(asker, asked)

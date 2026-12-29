@@ -4,6 +4,7 @@ import * as Clock from 'effect/Clock';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
+import * as Fiber from 'effect/Fiber';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as Result from 'effect/Result';
@@ -38,6 +39,7 @@ import {
 	type OpenLine,
 	type Outcome,
 	type PlannedLine,
+	type Progress as Moved,
 	type Settled,
 	type SettledLine
 } from './run-rows.ts';
@@ -47,16 +49,20 @@ import {
 	IMPORT,
 	jsonOf,
 	knownRun,
+	PilasterResultClosed,
 	PilasterRunForgotten,
 	PilasterRunMissing,
 	PilasterRunWork,
 	type PilasterRunStarted,
 	type KnownRun,
 	type ManyAction,
-	type Runs
+	type Runs,
+	type Working
 } from './run.ts';
+import type { Searched } from './search.ts';
 import { rightsIn, withStanding } from './standing.ts';
 import { openRunRows } from './store.ts';
+import { openedFor, worksOf, type WorkDoing } from './work-live.ts';
 
 const codecOfGiven = (action: AnyAction) =>
 	Schema.fromJsonString(
@@ -84,13 +90,16 @@ export const RunPace = Context.Reference('source-domain/RunPace', {
 		longest: 7 * 86_400_000,
 		kept: 7 * 86_400_000,
 		read: 1000,
-		silent: 600_000
+		silent: 600_000,
+		away: 30,
+		again: 3_600_000
 	})
 });
 
 const NAMED = 50;
 const TRIED_AGAIN = 1000;
 const GROUPS = 50;
+const LONGEST_AGAIN = 24;
 const ORDER = ['refused', 'notNow', 'failed', 'left', 'gone'] as const;
 
 interface Offered extends ManyAction {
@@ -150,7 +159,7 @@ const step = <A, I>(name: string, success: Schema.Codec<A, I>, execute: Effect.E
 	});
 
 type Reason = NonNullable<RunEnd['reason']>;
-type Plain = Exclude<Reason['_tag'], 'FieldUnseen' | 'FileMissing'>;
+type Plain = Exclude<Reason['_tag'], 'FieldUnseen' | 'FileMissing' | 'StorageRefused'>;
 
 const ends = (how: RunEnd['how'], reason: Plain | null = null): RunEnd => ({
 	how,
@@ -161,7 +170,11 @@ const closed = (field: string): RunEnd => ({
 	reason: { _tag: 'FieldUnseen', field }
 });
 const isEnd = (said: object | null): said is RunEnd => said !== null && 'how' in said;
-const AWAY = { away: true } as const;
+interface Away {
+	readonly away: true;
+	readonly rest?: number;
+}
+const AWAY: Away = { away: true };
 
 const isOneOf = (rejects: readonly Schema.Constraint[], failure: unknown) =>
 	rejects.some((rejection) => Schema.is(rejection)(failure));
@@ -268,11 +281,17 @@ const importDoing = (importer: Importer): Doing => {
 	};
 };
 
+interface Offers {
+	readonly many: readonly ManyAction[];
+	readonly importing: readonly Importing[];
+	readonly works: readonly Working[];
+	readonly searched: readonly Searched[];
+}
+
 const workOf = (
 	{ session, person: asking, holds }: Setup<never, never>,
 	{ PilasterRun, PilasterForgetRun }: Runs,
-	many: readonly ManyAction[],
-	importing: readonly Importing[]
+	{ many, importing, works, searched }: Offers
 ) =>
 	Effect.gen(function* () {
 		const pace = yield* RunPace;
@@ -284,7 +303,15 @@ const workOf = (
 		const importers = yield* Effect.forEach(importing, (each) =>
 			importerOf({ holds, person: asking }, each)
 		);
-		const doings = new Map<string, Doing>([
+		const { begun, dropped, ...working } = yield* worksOf(
+			{ session, holds },
+			{ works, searched },
+			{ rows, pace }
+		);
+		const doings = new Map<string, Doing | WorkDoing>([
+			...working.doings.map(
+				([resource, action, doing]) => [keyOf(resource, action), doing] as const
+			),
 			...[...(yield* offeredOf({ holds }, many))].map(
 				([name, offered]) => [name, manyDoing(session, offered)] as const
 			),
@@ -338,19 +365,29 @@ const workOf = (
 		const refused = (key: string) =>
 			eachSecond(Effect.map(allowed(key), (may) => (isEnd(may) ? may : null)));
 
-		const watched = <A>(key: string, job: Effect.Effect<A>) =>
-			Effect.raceFirst(
-				job,
-				Effect.raceFirst(
-					eachSecond(
-						Effect.gen(function* () {
-							const said = yield* ending(key);
-							const { stale } = yield* rows.hold(key, waits);
-							return said ?? (stale ? AWAY : null);
-						})
+		const watched = <A, B = never>(
+			key: string,
+			job: Effect.Effect<A>,
+			beside: Effect.Effect<B> = Effect.never,
+			moved: () => Moved | null = () => null
+		) =>
+			Effect.acquireUseRelease(
+				Effect.forkChild(job),
+				(fiber) =>
+					Fiber.join(fiber).pipe(
+						Effect.raceFirst(beside),
+						Effect.raceFirst(
+							eachSecond(
+								Effect.gen(function* () {
+									const said = yield* ending(key);
+									const { stale } = yield* rows.hold(key, waits, moved());
+									return said ?? (stale ? AWAY : null);
+								})
+							)
+						),
+						Effect.raceFirst(refused(key))
 					),
-					refused(key)
-				)
+				Fiber.interrupt
 			);
 
 		const databaseAnswers = (key: string) =>
@@ -462,24 +499,51 @@ const workOf = (
 				Effect.orDie
 			);
 
-		const readRows = Effect.fnUntraced(function* (key: string, may: Allowed<Offered>) {
+		const attempted = Effect.fnUntraced(function* (
+			key: string,
+			job: Effect.Effect<RunEnd | Away | null>
+		) {
 			const begun = yield* rows.begin(key, waits);
 			if (begun > waits.length + 1) return ends('failed', 'Died');
 			return yield* Effect.gen(function* () {
-				const exit = yield* Effect.exit(watched(key, plan(key, may)));
+				const exit = yield* Effect.exit(job);
 				if (Exit.isSuccess(exit)) {
 					if (exit.value === null || isEnd(exit.value)) return exit.value;
 					yield* surely(rows.giveBack(key));
+					if (exit.value.rest !== undefined) yield* surely(rows.rest(key, exit.value.rest));
 					return null;
 				}
 				if (!(yield* databaseAnswers(key))) {
 					yield* surely(rows.giveBack(key));
 					return null;
 				}
-				yield* Effect.logError(`The run ${key} could not read its rows`, exit.cause);
+				yield* Effect.logError(`An attempt of the run ${key} failed`, exit.cause);
 				yield* rows.again(key, waits);
 				return null;
 			}).pipe(Effect.onInterrupt(() => rows.giveBack(key)));
+		});
+
+		const readRows = (key: string, may: Allowed<Offered>) =>
+			attempted(key, watched(key, plan(key, may)));
+
+		const makeResult = Effect.fnUntraced(function* (
+			key: string,
+			taken: number,
+			{ run, offered }: Allowed<WorkDoing>
+		) {
+			const ended = yield* rows.ended(key);
+			if (ended) return ended;
+			const job = Effect.gen(function* () {
+				const { made, ended, moved } = yield* begun({
+					key,
+					taken,
+					run,
+					offered,
+					asker: Effect.map(allowed(key), (may) => ('person' in may ? may.person : may))
+				});
+				return yield* watched(key, made, ended, moved);
+			});
+			return yield* attempted(key, job);
 		});
 
 		const sendTurn = Effect.fnUntraced(function* (key: string, { run, offered, person }: Allowed) {
@@ -565,15 +629,17 @@ const workOf = (
 			return null;
 		}, Effect.scoped);
 
-		const work = Effect.fnUntraced(function* (key: string) {
+		const work = Effect.fnUntraced(function* (key: string, taken: number) {
 			const may = yield* allowed(key);
 			if (isEnd(may)) return may;
 			if ('away' in may) return AWAY;
+			const { offered } = may;
+			if ('working' in offered) return yield* makeResult(key, taken, { ...may, offered });
 			const { total } = yield* rows.stands(key);
-			const { reads } = may.offered;
+			const { reads } = offered;
 			return yield* total === null && 'many' in reads
 				? readRows(key, { ...may, offered: reads.many })
-				: sendTurn(key, may);
+				: sendTurn(key, { ...may, offered });
 		});
 
 		const forAWhile = Effect.fnUntraced(function* (key: string) {
@@ -581,7 +647,9 @@ const workOf = (
 			const run = knownRun(yield* runs.get(key));
 			if (!run) return ends('canceled');
 			const { by, resource, action } = run;
-			yield* rows.enter(key, { person: by.id, resource, action, chosen: countIn(run) });
+			const doing = doings.get(keyOf(resource, action));
+			const lane = doing && 'working' in doing ? 'works' : 'actions';
+			yield* rows.enter(key, { person: by.id, resource, action, chosen: countIn(run), lane });
 			const ended = yield* rows.ended(key);
 			if (ended) return ended;
 			const taken = new Set<number>();
@@ -601,8 +669,8 @@ const workOf = (
 						continue;
 					}
 					checked = yield* Clock.currentTimeMillis;
-					const { reads } = said.offered;
-					importer = 'file' in reads ? reads.file : null;
+					const { offered } = said;
+					importer = 'reads' in offered && 'file' in offered.reads ? offered.reads.file : null;
 				}
 				if (receives && importer) {
 					const said = yield* receiving.receive(key, importer, taken, pace.silent);
@@ -611,18 +679,25 @@ const workOf = (
 					else receives = false;
 					continue;
 				}
-				const { ahead, wait } = yield* rows.turn(key);
+				const { ahead, wait, taken: turn } = yield* rows.turn(key);
 				if (ahead > 0 || wait > 0) {
 					yield* Effect.sleep(
 						ahead > 0 ? Math.min(ahead * 100, 2000) : Math.min(wait * 1000, 1000)
 					);
 					continue;
 				}
-				const said = yield* Effect.ensuring(work(key), rows.leave(key));
+				const said = yield* Effect.ensuring(work(key, turn), rows.leave(key));
 				if (said && isEnd(said)) return said;
 				if (said) checked = 0;
 			}
 			return null;
+		});
+
+		const close = Effect.fnUntraced(function* (key: string, end: RunEnd) {
+			yield* receiving.close(key);
+			yield* rows.end(key, end);
+			const ended = yield* rows.ended(key);
+			if (ended?.how !== 'done' && (yield* rows.holdsFile(key))) yield* dropped(key);
 		});
 
 		const forget = Effect.fnUntraced(function* (key: string, commandId: string) {
@@ -650,7 +725,7 @@ const workOf = (
 			let end: RunEnd | null = null;
 			for (let part = 1; end === null; part += 1)
 				end = yield* step(`part ${part}`, Schema.NullOr(RunEnd), forAWhile(key));
-			yield* step('end', Schema.Void, Effect.andThen(receiving.close(key), rows.end(key, end)));
+			yield* step('end', Schema.Void, close(key, end));
 			yield* DurableClock.sleep({ name: 'kept', duration: pace.kept });
 			const mark = yield* step(
 				'mark',
@@ -658,6 +733,13 @@ const workOf = (
 				Effect.sync(() => crypto.randomUUID())
 			);
 			yield* step('forget', Schema.Void, forget(key, `forgotten/${mark}`));
+			let hasFile = yield* step('left', Schema.Boolean, rows.holdsFile(key));
+			for (let ask = 1; hasFile; ask += 1) {
+				hasFile = !(yield* step(`file ${ask}`, Schema.Boolean, dropped(key)));
+				if (!hasFile) return;
+				const hours = Math.min(2 ** (ask - 1), LONGEST_AGAIN);
+				yield* DurableClock.sleep({ name: `again ${ask}`, duration: hours * pace.again });
+			}
 		});
 	});
 
@@ -720,8 +802,7 @@ const UNSEEN = 'It needs a value that is closed to you.';
 const answerOf = (
 	{ person: asking, holds }: Setup<never, never>,
 	{ PilasterRun }: Runs,
-	many: readonly ManyAction[],
-	importing: readonly Importing[]
+	{ many, importing }: Offers
 ) =>
 	Effect.gen(function* () {
 		const runs = yield* PilasterRun;
@@ -822,18 +903,38 @@ const answerOf = (
 		});
 	});
 
+const resultOf = (
+	{ session, person: asking, holds }: Setup<never, never>,
+	{ PilasterRun }: Runs,
+	works: readonly Working[]
+) =>
+	Effect.gen(function* () {
+		const runs = yield* PilasterRun;
+		const rows = yield* openRunRows;
+		const opened = yield* openedFor(rows);
+		return Effect.fn(function* ({ id }: { readonly id: string }) {
+			const person = yield* asking as unknown as Effect.Effect<Person>;
+			const run = knownRun(yield* runs.get(id));
+			const work = works.find(
+				({ listed, action }) =>
+					run && listed.resourceName === run.resource && action.actionName === run.action
+			);
+			if (!work || run?.by.id !== person.id) return yield* new PilasterRunMissing();
+			const closed = [session, ...rightsIn(work.action.command.middleware)].find(
+				(right) => !holds(person as never)(right)
+			);
+			if (closed) return yield* new PilasterResultClosed({ right: closed.key });
+			return yield* opened(id);
+		});
+	});
+
 interface Declared {
 	readonly toLayer: (build: unknown) => Layer.Layer<never>;
 }
 
 const implement = (declared: unknown, build: unknown) => (declared as Declared).toLayer(build);
 
-export const runsLive = (
-	setup: Setup<never, never>,
-	runs: Runs,
-	many: readonly ManyAction[],
-	importing: readonly Importing[]
-) =>
+export const runsLive = (setup: Setup<never, never>, runs: Runs, offers: Offers) =>
 	Layer.mergeAll(
 		checkServed(
 			['aggregates', 'PilasterRun', runs.PilasterRun as never],
@@ -850,6 +951,7 @@ export const runsLive = (
 						Effect.asVoid(work.start(event.id, {}))
 			)
 		),
-		implement(PilasterRunWork, workOf(setup, runs, many, importing)),
-		implement(runs.PilasterRunAnswer, answerOf(setup, runs, many, importing))
+		implement(PilasterRunWork, workOf(setup, runs, offers)),
+		implement(runs.PilasterRunAnswer, answerOf(setup, runs, offers)),
+		implement(runs.PilasterResult, resultOf(setup, runs, offers.works))
 	);

@@ -1,0 +1,277 @@
+import * as Clock from 'effect/Clock';
+import type * as Context from 'effect/Context';
+import * as Deferred from 'effect/Deferred';
+import * as Effect from 'effect/Effect';
+import * as Option from 'effect/Option';
+import * as Redacted from 'effect/Redacted';
+import * as Schema from 'effect/Schema';
+import * as Stream from 'effect/Stream';
+import type { AnyResource, Right, RunEnd } from '#repo/core/internal';
+import type { Setup } from './aggregate.ts';
+import { FileWriter, StorageAway, StorageRefused } from './files/writer.ts';
+import { readerOf, RightMissing, type Filtered, type Person, type Reader } from './reader.ts';
+import { FieldUnseen } from './refusals.ts';
+import type { Progress, RunRows } from './run-rows.ts';
+import { codecOfAsked, type KnownRun, type Working } from './run.ts';
+import type { Searched } from './search.ts';
+import { rightsIn } from './standing.ts';
+import { fileOf } from './work-files.ts';
+import type { Gives, Running, Work } from './work.ts';
+
+const MOST_TEXT = 10_000;
+const MOST_SAID = 300;
+
+export interface WorkDoing {
+	readonly rightsFor: () => readonly Right[];
+	readonly working: Working;
+	readonly work: Work;
+}
+
+export interface Attempt {
+	readonly key: string;
+	readonly taken: number;
+	readonly run: KnownRun;
+	readonly offered: WorkDoing;
+	readonly asker: Effect.Effect<Person | RunEnd | { readonly away: true }>;
+}
+
+export interface Given {
+	readonly rows: RunRows;
+	readonly pace: { readonly read: number; readonly silent: number; readonly away: number };
+}
+
+type Said = RunEnd | { readonly away: true; readonly rest?: number };
+
+const failed = (reason: NonNullable<RunEnd['reason']>): RunEnd => ({ how: 'failed', reason });
+
+const wholeOf = (count: number) => (count > 0 ? Math.floor(count) : 0);
+
+export const worksOf = Effect.fnUntraced(function* (
+	{ session, holds }: Pick<Setup<never, never>, 'session' | 'holds'>,
+	{
+		works,
+		searched
+	}: { readonly works: readonly Working[]; readonly searched: readonly Searched[] },
+	{ rows, pace }: Given
+) {
+	const storage = yield* Effect.serviceOption(FileWriter);
+	const readers = new Map<string, Reader>(
+		works.length === 0
+			? []
+			: yield* Effect.forEach(searched, ({ listed, log }) =>
+					Effect.map(
+						readerOf({ holds }, listed, log),
+						(reader) => [listed.resourceName, reader] as const
+					)
+				)
+	);
+	const doings = yield* Effect.forEach(works, (working) => {
+		const { listed, action } = working;
+		const rights = [session, ...rightsIn(action.command.middleware)];
+		return Effect.map(
+			action.works as Context.Key<never, Work>,
+			(work) =>
+				[
+					listed.resourceName,
+					action.actionName,
+					{ working, work, rightsFor: () => rights } satisfies WorkDoing
+				] as const
+		);
+	});
+
+	const begun = Effect.fnUntraced(function* ({ key, taken, run, offered, asker }: Attempt) {
+		const { action } = offered.working;
+		const stopped = yield* Deferred.make<Said>();
+		const stop = (said: Said) => Effect.andThen(Deferred.succeed(stopped, said), Effect.never);
+		const steps = new Set<string>();
+		let heardAt = yield* Clock.currentTimeMillis;
+		let moved: Progress | null = null;
+		const heard = Effect.map(Clock.currentTimeMillis, (now) => void (heardAt = now));
+
+		const person: Effect.Effect<Person> = Effect.gen(function* () {
+			while (true) {
+				const found = yield* asker;
+				if ('how' in found) return yield* stop(found);
+				if (!('away' in found)) return found;
+				yield* heard;
+				yield* Effect.sleep('1 second');
+			}
+		});
+
+		const rowsIn = ({ resourceName }: AnyResource, filters: Filtered['filters'] = {}) => {
+			const reader = readers.get(resourceName);
+			if (!reader)
+				return Stream.die(
+					`${action.actionName} reads ${resourceName}, which is no resource of this model. Give it to Records.all`
+				);
+			const pageAfter = Effect.fnUntraced(function* (id: string | null, at: number) {
+				const asker = yield* person;
+				if (id === null) yield* rows.reads(key, resourceName);
+				return yield* reader.seen(asker, { search: '', filters, id, at, take: pace.read }).pipe(
+					Effect.catch((failure) => {
+						if (failure instanceof RightMissing)
+							return stop({ how: 'stopped', reason: { _tag: 'RightGone' } });
+						return failure instanceof FieldUnseen
+							? stop({ how: 'refused', reason: { _tag: 'FieldUnseen', field: failure.field } })
+							: Effect.die(failure);
+					})
+				);
+			});
+			return Stream.unwrap(
+				Effect.map(Clock.currentTimeMillis, (at) =>
+					Stream.paginate(null as string | null, (id) =>
+						Effect.map(
+							pageAfter(id, at),
+							(found) =>
+								[
+									found,
+									found.length < pace.read
+										? Option.none<string>()
+										: Option.fromUndefinedOr(found.at(-1)?.id)
+								] as const
+						)
+					)
+				)
+			).pipe(
+				Stream.rechunk(1),
+				Stream.tap(() => heard)
+			);
+		};
+
+		const step: Running<never>['step'] = (name, schema, execute) =>
+			Effect.gen(function* () {
+				if (steps.has(name))
+					return yield* Effect.die(
+						`${action.actionName} has two steps named ${name}. Give each a name of its own`
+					);
+				steps.add(name);
+				const codec = Schema.fromJsonString(Schema.toCodecJson(schema));
+				const kept = yield* rows.answer(key, name);
+				const known = kept === null ? Option.none() : yield* readBack(codec, kept);
+				yield* heard;
+				if (Option.isSome(known)) return known.value;
+				const answer = yield* Effect.onError(execute, () => Effect.sync(() => steps.delete(name)));
+				yield* heard;
+				const text = yield* Effect.orDie(Schema.encodeEffect(codec)(answer));
+				const isKept = yield* rows.remember(key, taken, name, text);
+				return isKept ? answer : yield* stop({ away: true });
+			});
+
+		const running = {
+			person,
+			rows: rowsIn,
+			step,
+			progress: (done: number, of: number) =>
+				Effect.andThen(
+					heard,
+					Effect.sync(() => {
+						const goal = wholeOf(of);
+						moved = { done: Math.min(wholeOf(done), goal), of: goal };
+					})
+				)
+		} as unknown as Running<never>;
+
+		const finished = (result: Parameters<RunRows['finish']>[2]) =>
+			Effect.map(rows.finish(key, taken, result), (isDone): Said =>
+				isDone ? { how: 'done', reason: null } : { away: true }
+			);
+
+		const written = Effect.fnUntraced(function* ({ name, type, content }: Gives['file']) {
+			if (Option.isNone(storage))
+				return yield* Effect.die(
+					`${action.actionName} gives a file, and nobody provides the storage for it`
+				);
+			if (!(yield* rows.writes(key, taken))) return { away: true } as const;
+			const size = yield* storage.value
+				.write({
+					key: yield* fileOf(key),
+					type,
+					content: Stream.tap(content, () => heard)
+				})
+				.pipe(
+					Effect.catch((failure): Effect.Effect<Said, unknown> => {
+						if (failure instanceof StorageAway)
+							return Effect.as(Effect.logWarning(`The run ${key} waits for the storage`, failure), {
+								away: true,
+								rest: pace.away
+							} as const);
+						return failure instanceof StorageRefused
+							? Effect.as(
+									Effect.logError(`The storage refused the file of the run ${key}`, failure),
+									failed({ _tag: 'StorageRefused', said: failure.reason.slice(0, MOST_SAID) })
+								)
+							: Effect.fail(failure);
+					})
+				);
+			return typeof size === 'number' ? yield* finished({ name, type, size }) : size;
+		});
+
+		const made = Effect.gen(function* () {
+			const input = yield* Effect.option(Schema.decodeEffect(codecOfAsked(action))(run.input));
+			if (Option.isNone(input))
+				return { how: 'stopped', reason: { _tag: 'ActionGone' } } satisfies RunEnd;
+			const result = yield* offered.work(input.value as never, running);
+			if (typeof result !== 'string') return yield* written(result);
+			const size = new TextEncoder().encode(result).length;
+			if (size <= MOST_TEXT) return yield* finished({ text: result });
+			yield* Effect.logError(
+				`${action.actionName} gave a text of ${size} bytes, and a text has at most ${MOST_TEXT}. Give it as a file`
+			);
+			return failed({ _tag: 'Died' });
+		});
+
+		const stoodStill = Effect.gen(function* () {
+			while ((yield* Clock.currentTimeMillis) - heardAt < pace.silent)
+				yield* Effect.sleep('1 second');
+			return failed({ _tag: 'StoodStill' });
+		});
+
+		return {
+			moved: () => moved,
+			made: Effect.orDie(made),
+			ended: Effect.raceFirst(Deferred.await(stopped), stoodStill)
+		};
+	});
+
+	const dropped = Effect.fnUntraced(function* (key: string) {
+		const file = yield* fileOf(key);
+		if (Option.isNone(storage)) {
+			yield* Effect.logWarning(
+				`The file ${file} of a run stays, because nobody provides its storage`
+			);
+			return false;
+		}
+		return yield* storage.value.remove(file).pipe(
+			Effect.timeout('30 seconds'),
+			Effect.andThen(rows.fileGone(key)),
+			Effect.as(true),
+			Effect.catchCause((cause) =>
+				Effect.as(Effect.logWarning(`The storage did not remove the file ${file}`, cause), false)
+			)
+		);
+	});
+
+	return { doings, begun, dropped };
+});
+
+export const openedFor = (rows: RunRows) =>
+	Effect.map(Effect.serviceOption(FileWriter), (storage) =>
+		Effect.fnUntraced(function* (key: string) {
+			const { result, erased } = yield* rows.result(key);
+			if (result === null) {
+				const ended = yield* rows.ended(key);
+				return ended?.how === 'done' && erased ? ({ _tag: 'Erased' } as const) : null;
+			}
+			if ('text' in result) return { _tag: 'Text', text: result.text } as const;
+			if (Option.isNone(storage))
+				return yield* Effect.die('A run has a file, and nobody provides its storage');
+			const { name, type } = result;
+			const address = yield* Effect.orDie(
+				storage.value.open({ key: yield* fileOf(key), name, type })
+			);
+			return { _tag: 'File', ...result, address: Redacted.value(address) } as const;
+		})
+	);
+
+const readBack = <A, I>(codec: Schema.Codec<A, I>, kept: I) =>
+	Effect.option(Schema.decodeEffect(codec)(kept));

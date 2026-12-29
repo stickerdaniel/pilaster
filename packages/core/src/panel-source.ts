@@ -17,6 +17,8 @@ export const RunEnd = Schema.Struct({
 			Schema.TaggedStruct('ListGone', {}),
 			Schema.TaggedStruct('TookTooLong', {}),
 			Schema.TaggedStruct('Died', {}),
+			Schema.TaggedStruct('StoodStill', {}),
+			Schema.TaggedStruct('StorageRefused', { said: Schema.String }),
 			Schema.TaggedStruct('FieldUnseen', { field: Schema.String }),
 			Schema.TaggedStruct('FileMissing', { came: Schema.Int, of: Schema.Int })
 		])
@@ -50,6 +52,18 @@ export const RunAnswer = Schema.Struct({
 	made: Schema.optionalKey(Schema.Int)
 });
 export type RunAnswer = typeof RunAnswer.Type;
+
+export const RunResult = Schema.TaggedUnion({
+	Text: { text: Schema.String },
+	File: {
+		name: Schema.String,
+		type: Schema.String,
+		size: Schema.Int,
+		address: Schema.String
+	},
+	Erased: {}
+});
+export type RunResult = typeof RunResult.Type;
 
 export const SavedView = Schema.Struct({
 	id: Schema.String,

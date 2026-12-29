@@ -5,6 +5,7 @@ import { partsLeftIn } from './import-receiving.ts';
 import type { Listed } from './origin.ts';
 import type { Runs } from './run.ts';
 import { openDeletions, openRunRows, type RecordStore } from './store.ts';
+import { removeErased } from './work-files.ts';
 
 export type ErasureStep = (
 	listed: Listed,
@@ -14,6 +15,7 @@ export type ErasureStep = (
 const emptyLines: ErasureStep = ({ resourceName, origin }, PilasterRun) =>
 	Effect.gen(function* () {
 		const rows = yield* openRunRows;
+		const removeFiles = yield* removeErased(rows);
 		const { resourcesOf } = yield* openDeletions;
 		const partsLeft = yield* partsLeftIn(PilasterRun);
 		const emptyIn = (id: string) =>
@@ -27,7 +29,9 @@ const emptyLines: ErasureStep = ({ resourceName, origin }, PilasterRun) =>
 					until: (busy) => busy === 0,
 					schedule: Schedule.spaced('250 millis')
 				});
+				const removed = yield* Effect.exit(removeFiles(resource));
 				yield* rows.erased(resource);
+				yield* removed;
 			});
 		return Effect.fn(function* (id: string) {
 			const named = yield* resourcesOf(origin.aggregate.aggregateName);

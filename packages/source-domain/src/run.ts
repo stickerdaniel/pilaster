@@ -9,6 +9,7 @@ import {
 	IMPORT,
 	refuse,
 	RunAnswer,
+	RunResult,
 	startTagOf,
 	wordsOf,
 	type AnyAction,
@@ -23,6 +24,7 @@ import type { Filtered, Log } from './reader.ts';
 import { FieldUnseen, LensMissing } from './refusals.ts';
 import { rightsIn, type Standings } from './standing.ts';
 import { notOfImport, onlyThese, StrictCommand, StrictQuery } from './strict.ts';
+import type { AnyWork, WorkStart } from './work.ts';
 
 export { IMPORT };
 const MOST_CHOSEN = 1000;
@@ -32,7 +34,7 @@ const RunId = Schema.String.check(
 		(id) => /^[^/\0]{1,200}$/u.test(id) || 'An id of a run has 1 to 200 characters and no slash'
 	)
 );
-const OwnRunId = RunId.check(notOfImport('An id of a run'));
+export const OwnRunId = RunId.check(notOfImport('An id of a run'));
 const ChosenId = Schema.String.check(
 	Schema.makeFilter((id) => /^[^\0]+$/u.test(id) || 'An id of a record is a text that is not empty')
 );
@@ -73,6 +75,9 @@ export class PilasterRunNotYours extends Domain.Rejection('PilasterRunNotYours',
 	id: Schema.String
 }) {}
 export class PilasterRunMissing extends Domain.Rejection('PilasterRunMissing') {}
+export class PilasterResultClosed extends Domain.Rejection('PilasterResultClosed', {
+	right: Schema.String
+}) {}
 
 const Forgotten = Schema.Struct({ forgotten: Schema.Literal(true) });
 const Known = Schema.Struct({
@@ -182,7 +187,9 @@ export type StartsOf<
 				StartOf<Session, Rights, Filters, First>,
 				...StartsOf<Session, Rights, Filters, Others>
 			]
-		: StartsOf<Session, Rights, Filters, Others>
+		: First extends Pick<AnyWork, 'works' | 'command'>
+			? readonly [WorkStart<First['command']>, ...StartsOf<Session, Rights, Filters, Others>]
+			: StartsOf<Session, Rights, Filters, Others>
 	: readonly [];
 
 export interface ManyAction {
@@ -192,6 +199,10 @@ export interface ManyAction {
 	readonly sender: Context.Key<unknown, unknown>;
 	readonly chosen: Schema.Codec<Chosen>;
 	readonly start: Domain.Decision.Any;
+}
+
+export interface Working extends Pick<ManyAction, 'listed' | 'start'> {
+	readonly action: AnyWork;
 }
 
 export const jsonOf = (schema: Schema.Constraint) =>
@@ -218,6 +229,19 @@ const senderOf = (
 				`${actionName} runs on many records, and ${aggregate.aggregateName} does not take its command ${command.tag}. Give the command to this aggregate`
 			);
 };
+
+interface Read {
+	readonly state: RunState;
+	readonly record: (event: object) => object;
+}
+
+interface Begun<Person> {
+	readonly id: string;
+	readonly person: Person;
+	readonly resource: string;
+	readonly chosen: Schema.Json;
+	readonly asked: object;
+}
 
 export const runsOf = <Session extends Right, Person extends Actor>({
 	session,
@@ -291,6 +315,19 @@ export const runsOf = <Session extends Right, Person extends Actor>({
 				'Where a run of your own stands: how many runs go first, how many records are done, or how it ended, with each record that was left out and the reason.'
 		}
 	);
+	const PilasterResult = StrictQuery(
+		'PilasterResult',
+		{
+			middleware: [session] as readonly [Session],
+			input: { id: Schema.String },
+			success: Schema.NullOr(RunResult),
+			rejects: [PilasterRunMissing, PilasterResultClosed]
+		},
+		{
+			description:
+				'What a run of your own has made: a text, or a file with an address that opens for 15 minutes. It is null while the run is at work and when it ended without a result. It is Erased when a record that it read was deleted for good.'
+		}
+	);
 	const PilasterRunBegins = Domain.Policy('PilasterRunBegins', {
 		from: PilasterRun,
 		on: [PilasterRunStarted]
@@ -303,6 +340,25 @@ export const runsOf = <Session extends Right, Person extends Actor>({
 			PilasterPartGiven: () => null,
 			PilasterRunClosed: () => null
 		}
+	});
+
+	const checkFree = (held: RunState, id: string, person: Person) => {
+		if (held === null) return Effect.void;
+		const isTheirs = knownRun(held)?.by.id === person.id;
+		return Effect.fail(isTheirs ? new PilasterRunIdTaken({ id }) : new PilasterRunNotYours({ id }));
+	};
+	const started = Effect.fnUntraced(function* (
+		run: Read,
+		action: AnyAction,
+		{ id, person, resource, chosen, asked }: Begun<Person>
+	) {
+		const input = yield* Effect.orDie(Schema.encodeEffect(codecOfAsked(action))(asked));
+		const by = { id: person.id, name: person.name };
+		return [
+			run.record(
+				new PilasterRunStarted({ id, by, resource, action: action.actionName, chosen, input })
+			)
+		];
 	});
 
 	const startOf = (
@@ -332,17 +388,14 @@ export const runsOf = <Session extends Right, Person extends Actor>({
 						run,
 						chosen: [from]
 					}: {
-						readonly run: { readonly state: RunState; readonly record: (event: object) => object };
+						readonly run: Read;
 						readonly chosen: ReadonlyArray<{ readonly state: RunState }>;
 					},
 					start: { readonly _tag: string; readonly id: string; readonly chosen: Chosen }
 				) {
 					const { id, chosen: asked } = start;
 					const person = yield* asking;
-					if (run.state !== null)
-						return yield* knownRun(run.state)?.by.id === person.id
-							? new PilasterRunIdTaken({ id })
-							: new PilasterRunNotYours({ id });
+					yield* checkFree(run.state, id, person);
 					if ('run' in asked) {
 						const made = knownRun(from?.state ?? null);
 						const isMeant = made?.resource === resourceName && made.action === IMPORT;
@@ -352,35 +405,54 @@ export const runsOf = <Session extends Right, Person extends Actor>({
 						const listAsked = yield* asksList;
 						yield* listAsked(listed.resource(), asked, { person, holds: holds(person), now });
 					}
-					return [
-						run.record(
-							new PilasterRunStarted({
-								id,
-								by: { id: person.id, name: person.name },
-								resource: resourceName,
-								action: actionName,
-								chosen: yield* Effect.orDie(Schema.encodeEffect(codecOfChosen({ chosen }))(asked)),
-								input: yield* Effect.orDie(
-									Schema.encodeEffect(codecOfAsked(action))(
-										Struct.omit(start, ['_tag', 'id', 'chosen'])
-									)
-								)
-							})
-						)
-					];
+					return yield* started(run, action, {
+						id,
+						person,
+						resource: resourceName,
+						chosen: yield* Effect.orDie(Schema.encodeEffect(codecOfChosen({ chosen }))(asked)),
+						asked: Struct.omit(start, ['_tag', 'id', 'chosen'])
+					});
 				})
 			} as never
 		) as unknown as Domain.Decision.Any;
 		return { listed, log, action, sender: senderOf(listed.origin, action), chosen, start };
 	};
 
+	const workOf = (listed: Listed, action: AnyWork): Working => {
+		const start = Domain.Decision(
+			action.command as unknown as Domain.Command.Any,
+			{
+				reads: { run: PilasterRun },
+				keyOf: ({ id }: { readonly id: string }) => ({ run: id }),
+				decide: Effect.fn(function* (
+					{ run }: { readonly run: Read },
+					start: { readonly _tag: string; readonly id: string }
+				) {
+					const { id } = start;
+					const person = yield* asking;
+					yield* checkFree(run.state, id, person);
+					return yield* started(run, action, {
+						id,
+						person,
+						resource: listed.resourceName,
+						chosen: null,
+						asked: Struct.omit(start, ['_tag', 'id'])
+					});
+				})
+			} as never
+		) as unknown as Domain.Decision.Any;
+		return { listed, action, start };
+	};
+
 	return {
 		PilasterRun,
 		PilasterCancelRun,
 		PilasterRunAnswer,
+		PilasterResult,
 		PilasterRunBegins,
 		PilasterForgetRun,
-		startOf
+		startOf,
+		workOf
 	};
 };
 
@@ -391,6 +463,9 @@ export interface RunStore<Session extends Right> extends Part<Session, 'Pilaster
 }
 export interface RunAnswers<Session extends Right> extends Part<Session, 'PilasterRunAnswer'> {
 	readonly queryName: 'PilasterRunAnswer';
+}
+export interface RunResults<Session extends Right> extends Part<Session, 'PilasterResult'> {
+	readonly queryName: 'PilasterResult';
 }
 export interface RunBegins<Session extends Right> extends Part<Session, 'PilasterRunBegins'> {
 	readonly policyName: 'PilasterRunBegins';
