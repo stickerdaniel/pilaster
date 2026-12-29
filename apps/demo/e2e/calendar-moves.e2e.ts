@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page, type Request } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import { atNow, block, bookedSet, CALENDAR, drawnRooms, drawnWeek, hourOn } from './calendar.ts';
 import { holdBack, open, returnToTab, test, type Demo } from './demo.ts';
@@ -360,28 +360,26 @@ for (const when of ['while the earlier one is on its way', 'when the earlier one
 		await start(page, demo);
 		const visitOf = block(page, /^Client visit, Loft/);
 		const lunch = block(page, /^Team lunch, Kiln Hall/);
-		const { held, release } = await holdBack(
-			page,
-			'ChangeBooking',
-			`"bookingId":"${planned('Client visit').id}"`
-		);
+		const visit = `"bookingId":"${planned('Client visit').id}"`;
+		const { held, release } = await holdBack(page, 'ChangeBooking', visit);
 		await nudge(page, visitOf);
 		await expect.poll(() => held.length).toBe(1);
 		await nudge(page, lunch);
 		await expect(page.getByText('Moved to Mon, 11:15am – 12:15pm')).toBeVisible();
-		const saved = page.waitForEvent('requestfinished', (request) =>
-			Boolean(request.postData()?.includes('"tag":"ChangeBooking"'))
-		);
 		if (when.startsWith('when')) {
+			const isVisit = (request: Request) => Boolean(request.postData()?.includes(visit));
+			const saved = Promise.race([
+				page.waitForEvent('requestfinished', isVisit),
+				page.waitForEvent('requestfailed', isVisit)
+			]);
 			release();
 			await saved;
 		}
 		await press(page, 'Control+z');
 		await expect(lunch).toHaveAccessibleName(/11am – 12pm$/);
-		await saved;
+		await expect.poll(() => startOf(demo, 'Team lunch')).toBe(hourOn(0, 11));
 		release();
 		await expect.poll(() => startOf(demo, 'Client visit')).toBe(hourOn(0, 12.25));
-		await expect.poll(() => startOf(demo, 'Team lunch')).toBe(hourOn(0, 11));
 	});
 
 test('Undo right after the first move takes it back, and a second one does nothing', async ({
