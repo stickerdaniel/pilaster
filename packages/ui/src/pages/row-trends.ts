@@ -1,4 +1,3 @@
-import * as Option from 'effect/Option';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import type { Query } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
@@ -18,8 +17,10 @@ export interface RowTrend {
 	readonly measured: AnyBoundField | undefined;
 }
 
-type Result = Query.Result<ReturnType<typeof queriesOf<AnyResource>>['TallyRecords']>;
-export type Results = { readonly [id in string]?: Result };
+export type Result = Query.Result<ReturnType<typeof queriesOf<AnyResource>>['TallyRecords']>;
+export type Results = {
+	readonly [id in string]?: Result | ReadonlyArray<{ readonly result: Result }>;
+};
 export type Numbers = NonNullable<TallyWithEach['each']>[number];
 
 let drawn: typeof Drawn | undefined;
@@ -28,52 +29,55 @@ export const loadTrends = async () => {
 	drawn ??= await import('./trend-in-row.ts').catch(() => undefined);
 };
 
-export const rowTrendQueries = <Props, Page>(
+const inLong = (id: string) => `${id} all`;
+
+export const trendResults = ({ id }: RowTrend, results: Results): readonly Result[] =>
+	[id, inLong(id)].flatMap((key) => {
+		const found = results[key] ?? [];
+		return 'length' in found ? found.map(({ result }) => result) : [found];
+	});
+
+interface At {
+	readonly props: unknown;
+	readonly model: { readonly long: unknown };
+}
+
+export const rowTrendQueries = <Where extends At>(
 	trends: readonly RowTrend[],
-	shownTo: (props: Props) => readonly RowTrend[],
-	idsIn: (page: Page) => readonly string[]
+	shownTo: (props: Where['props']) => readonly RowTrend[],
+	idsIn: (at: Where) => ReadonlyArray<readonly string[]>
 ) =>
 	Object.fromEntries(
-		trends.map((trend) => [
-			trend.id,
-			{
-				query: queriesOf(trend.metric.of).TallyRecords,
-				args: ({
-					props,
-					queries
-				}: {
-					readonly props: Props;
-					readonly queries: { readonly page: AsyncResult.AsyncResult<Page, unknown> };
-				}) => {
-					const page = Option.getOrUndefined(AsyncResult.value(queries.page));
-					const ids = page ? idsIn(page) : [];
-					return ids.length > 0 && shownTo(props).includes(trend)
-						? { counted: countedForEach(trend.metric, trend.through, ids) }
-						: undefined;
-				}
-			}
-		])
+		trends.flatMap((trend) => {
+			const query = queriesOf(trend.metric.of).TallyRecords;
+			const asked = (at: Where) =>
+				(shownTo(at.props).includes(trend) ? idsIn(at) : []).flatMap((ids) =>
+					ids.length > 0 ? [{ counted: countedForEach(trend.metric, trend.through, ids) }] : []
+				);
+			return [
+				[trend.id, { query, args: (at: Where) => (at.model.long ? undefined : asked(at)[0]) }],
+				[
+					inLong(trend.id),
+					{ queryMany: query, args: (at: Where) => (at.model.long ? asked(at) : []) }
+				]
+			];
+		})
 	);
 
 export const rowTrendColumn = (
 	trend: RowTrend,
-	result: Result = AsyncResult.initial()
+	results: readonly Result[] = []
 ): Column<{ readonly id: string }, never> => {
 	const { id, title, metric } = trend;
-	const each = Option.getOrUndefined(AsyncResult.value(result))?.each;
-	const isLost =
-		!AsyncResult.isInitial(result) && !(AsyncResult.isSuccess(result) && each && drawn);
 	const skeleton = <Msg>(h: Html.H<Msg>) => Skeleton(h, { class: 'h-6 w-24' });
+	const isLost = results.some((result) => !AsyncResult.isInitial(result));
 	return {
 		id,
 		title,
 		width: Math.max(208, title.length * 8 + 16),
-		...(isLost && { again: metric.of.resourceName }),
 		skeleton,
-		cell: (h, row) => {
-			const numbers = each?.find(({ id }) => id === row.id);
-			if (numbers && drawn) return drawn.TrendInRow(h, trend, numbers);
-			return isLost ? h.span : skeleton(h);
-		}
+		cell: isLost ? (h) => h.span : skeleton,
+		...(isLost && { again: metric.of.resourceName }),
+		...drawn?.numbersIn(trend, results, skeleton)
 	};
 };

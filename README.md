@@ -50,7 +50,7 @@ export class ShopAdmin extends Admin.Panel('ShopAdmin', {
 
 A person in front of the screen gets this from `Products`:
 
-- A list of `name`, `price` and `state` with pages of 25, 50 or 100 rows.
+- A list of `name`, `price` and `state` with pages of 25, 50 or 100 rows, or all rows on one page.
 - Search on `name`, a filter on `state` and sorts on `name` and `price`.
 - A form to create and edit a product.
 - A page for each product with its fields and its history.

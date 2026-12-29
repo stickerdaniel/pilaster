@@ -6,6 +6,7 @@ import { Focus } from '../focus.ts';
 import { plainRow, valuesOf, type Kit } from '../pages/kit.ts';
 import type { AnyRoutes } from '../pages/routes.ts';
 import { applySaved, type SavedChange } from '../pages/saved.ts';
+import type { Long } from '../table/late-long.ts';
 import { RowLink, rowLink, type Position } from '../table/paged-table.ts';
 import { ROW_ACTIONS } from '../table/row-links.ts';
 import { Act, NO_EDITS, type Edits, type Listing } from './acts.ts';
@@ -44,6 +45,7 @@ export interface Listed extends Listing {
 	readonly narrows: (field: string) => boolean;
 	readonly saved: readonly SavedChange[];
 	readonly isSettled: boolean;
+	readonly long?: Long | undefined;
 	readonly first: number;
 	readonly total: number | undefined;
 	readonly previous: Position | undefined;
@@ -87,6 +89,15 @@ export const editorsOf = (kit: Kit) => {
 		return drawn;
 	};
 
+	const placed = ({ long, ...listed }: Listed): Listed => ({
+		...listed,
+		...(long && {
+			long,
+			at: JSON.stringify([listed.path, listed.list, long.under]),
+			first: long.at + 1
+		})
+	});
+
 	const isChanged = (field: string) => editInList.includes(field);
 
 	const lockOf = (person: string, row: Row, field: string) => {
@@ -101,15 +112,20 @@ export const editorsOf = (kit: Kit) => {
 	const ownIn = ({ all }: Cells) => all.filter((cell) => cell.resource === resourceName);
 
 	const shownIn = (edits: Edits, listed: Listed, cells: Cells) => {
-		const { rows = [], at, saved } = listed;
+		const { rows = [], at, saved, first } = listed;
+		const isLong = !!listed.long;
+		const above = isLong ? first - 1 : 0;
 		const missing = ownIn(cells)
 			.filter((cell) => isUnsaved(cell) && cell.place.at === at)
-			.map(({ row, id, place }) => ({ row: { ...row, id }, index: place.index }));
+			.map(({ row, id, place }) => ({ row: { ...row, id }, index: place.index - above }))
+			.filter(({ index }) => !isLong || (index >= 0 && index <= rows.length));
 		const held = edits.held?.at === at ? edits.held : null;
 		const stands = held
 			? standing(held, {
 					...listed,
+					isLong,
 					rows,
+					open: edits.open?.id,
 					now: (row) => applySaved(resource, row, saved.slice(held.seen))
 				})
 			: { rows, moved: 0, unfit: new Set<string>() };
@@ -122,13 +138,24 @@ export const editorsOf = (kit: Kit) => {
 		stopsAt: (row, field) => phone || lockOf(person, row, field) === null
 	});
 
+	const isAtEnd = (
+		rows: readonly Row[],
+		{ first, total = 0, long }: Listed,
+		{ id }: CellSpot,
+		last: boolean
+	) =>
+		!!long &&
+		rows.at(last ? 0 : -1)?.id === id &&
+		(last ? first > 1 : first - 1 + rows.length < total);
+
 	const focusOn = ({ id, field }: CellSpot, { fields }: Listed): FocusedRef =>
 		fields[0] === field ? RowLink.at(rowLink(kit.noun, { id })) : CellBox.at(keyOf({ id, field }));
 
 	const nextAfter = (edits: Edits, act: Act, listed: Listed, cells: Cells): Next => {
 		const { rows, held } = shownIn(edits, listed, cells);
 		const { at } = listed;
-		const holding = held ?? { at, seen: listed.saved.length, rows, edited: [] };
+		const now = { at, seen: listed.saved.length, rows, edited: held?.edited ?? [] };
+		const holding = listed.long ? now : (held ?? now);
 		const openAt = (spot: CellSpot, phone: boolean): Next => ({
 			edits: {
 				...edits,
@@ -169,11 +196,14 @@ export const editorsOf = (kit: Kit) => {
 				if (next) return { edits: { ...closed, open: { ...next, phone }, at: next } };
 				const last = to === 'above' || to === 'before';
 				const page = last ? listed.previous : listed.next;
-				if (!page) return { edits: closed, focus };
+				const from = isAtEnd(rows, listed, open, last) ? { spot: { id, field }, to } : undefined;
+				if (!page && !from) return { edits: closed, focus };
 				const [first = field] = last ? grid.fields.toReversed() : grid.fields;
 				const isAlong = to === 'next' || to === 'before';
 				const arriving = { left: at, field: isAlong ? first : field, phone, last };
-				return { edits: { ...closed, arriving }, page };
+				return from
+					? { edits: { ...closed, arriving: { ...arriving, from } } }
+					: { edits: { ...closed, arriving }, ...(page && { page }) };
 			},
 			OpenedForm: () => ({ edits: { ...edits, open: null }, form: edits.at?.id }),
 			Dropped: ({ turn }) => ({ edits, sends: CellsMessage.Dropped({ turn }) }),
@@ -196,9 +226,14 @@ export const editorsOf = (kit: Kit) => {
 			Arrived: () => {
 				const { arriving } = edits;
 				if (!arriving) return stay(edits);
-				const { field, phone, last } = arriving;
-				const spot = spotAtEdge(gridOf(rows, listed, false), field, last);
-				return spot ? openAt(spot, phone) : stay({ ...edits, arriving: null });
+				const { field, phone, last, from } = arriving;
+				const grid = gridOf(rows, listed, false);
+				const spot = from ? spotAfter(grid, from.spot, from.to) : spotAtEdge(grid, field, last);
+				if (spot) return openAt(spot, phone);
+				return {
+					edits: { ...edits, arriving: null },
+					focus: from && focusOn(from.spot, listed)
+				};
 			},
 			Updated: () => stay({ ...edits, held: null })
 		});
@@ -218,7 +253,12 @@ export const editorsOf = (kit: Kit) => {
 			readonly on: (act: Act) => Msg;
 		}
 	) => {
-		const { loads, focus, goes, ...next } = nextAfter(edits ?? NO_EDITS, act, listed, cells);
+		const { loads, focus, goes, ...next } = nextAfter(
+			edits ?? NO_EDITS,
+			act,
+			placed(listed),
+			cells
+		);
 		return {
 			...next,
 			commands: [
@@ -234,12 +274,14 @@ export const editorsOf = (kit: Kit) => {
 	const view = <Msg>(
 		h: Html.H<Msg>,
 		kept: Edits | null,
-		listed: Listed,
+		asked: Listed,
 		cells: Cells = NO_CELLS,
 		on: (act: Act) => Msg
 	) => {
+		const listed = placed(asked);
 		const edits = kept ?? NO_EDITS;
 		const { person, list, fields, at, route, path, first, total } = listed;
+		const isLong = !!listed.long;
 		const { rows, moved, unfit, held } = shownIn(edits, listed, cells);
 		const own = ownIn(cells);
 		const { open } = edits;
@@ -283,7 +325,7 @@ export const editorsOf = (kit: Kit) => {
 				row: plainRow(row),
 				field,
 				cell: cellAt(own, { id, field }) ?? null,
-				place: { route, path, at, index },
+				place: { route, path, at, index: isLong ? first - 1 + index : index },
 				box: phone ? `${boxOf(spot)}-drawer` : boxOf(spot),
 				drawer: phone
 					? {
@@ -326,7 +368,7 @@ export const editorsOf = (kit: Kit) => {
 				return placed.attr(ROW_ACTIONS, '').children(
 					late.CellEditor(h, {
 						key: box,
-						props: propsOf(spot, row, index, false),
+						props: { ...propsOf(spot, row, index, false), leaves: open?.leaves === true },
 						onEmit: closes
 					})
 				);
@@ -377,29 +419,49 @@ export const editorsOf = (kit: Kit) => {
 		const starts = (field: string) =>
 			spotAtEdge(gridOf(rows, listed, false), field, false) && on(Act.Started({ field }));
 
-		const wanted = cells.wanted;
+		const wanted =
+			cells.wanted?.place.at === at && cells.wanted.resource === resourceName
+				? cells.wanted
+				: undefined;
+		const isHere = wanted && (!isLong || places.has(wanted.id));
 		const isOver =
 			held !== null &&
 			open === null &&
+			edits.arriving === null &&
 			listed.isSettled &&
 			moved === 0 &&
 			unfit.size === 0 &&
 			!own.some(isUnsaved);
+		const { arriving } = edits;
+		const hasArrived =
+			arriving &&
+			(arriving.left !== at ||
+				(arriving.from && !isAtEnd(rows, listed, arriving.from.spot, arriving.last)));
 		const due =
 			listed.rows &&
-			((wanted?.place.at === at &&
-				wanted.resource === resourceName && {
-					key: `found ${wanted.turn}`,
-					act: ({ phone }: { readonly phone: boolean }) => Act.Found({ cell: wanted, phone })
+			((isHere && {
+				key: `found ${wanted.turn}`,
+				act: ({ phone }: { readonly phone: boolean }) => Act.Found({ cell: wanted, phone })
+			}) ||
+				(hasArrived && {
+					key: `arrived ${at} ${first} ${rows.length}`,
+					act: () => Act.Arrived()
 				}) ||
-				(edits.arriving &&
-					edits.arriving.left !== at && { key: `arrived ${at}`, act: () => Act.Arrived() }) ||
 				(isOver && { key: 'over', act: () => Act.Updated() }));
 		const Drawer = editors()?.CellDrawer;
-		const isAwaited = open ? !open.phone && !Drawer : edits.arriving?.phone === false;
+		const isAwaited = open ? !open.phone && !Drawer : arriving?.phone === false;
+
+		const sought =
+			wanted && !isHere
+				? { index: wanted.place.index, turn: `found ${wanted.turn}`, isOpen: false }
+				: openRow
+					? { index: first - 1 + openRow.index, turn: `open ${open?.id}`, isOpen: true }
+					: undefined;
 
 		return {
 			rows: overlaid,
+			sought,
+			holds: held !== null,
 			cell,
 			starts,
 			rowClass: (id: string) =>

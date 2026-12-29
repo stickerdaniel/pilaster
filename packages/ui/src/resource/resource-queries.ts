@@ -161,6 +161,12 @@ export const rowFields = (resource: Admin.AnyResource) => {
 
 const Cursor = Schema.NullOr(Schema.String);
 
+type ReadRows<R extends Admin.AnyResource> = Admin.RowsPage<R> &
+	Timed & {
+		readonly before?: string | null;
+		readonly places: boolean;
+	};
+
 const schemasOf = <R extends Admin.AnyResource>(resource: R) => {
 	const filtered = filteredFields(resource);
 	const row = rowFields(resource);
@@ -186,9 +192,11 @@ const schemasOf = <R extends Admin.AnyResource>(resource: R) => {
 		page: Schema.Struct({
 			entries: Schema.Array(Schema.Struct(row)),
 			previous: Cursor,
+			before: Schema.optional(Cursor),
 			next: Cursor,
+			places: Schema.Boolean,
 			...Timed
-		}) as unknown as Schema.Codec<Admin.RowsPage<R> & Timed, unknown>,
+		}) as unknown as Schema.Codec<ReadRows<R>, unknown>,
 		found: Schema.NullOr(
 			Schema.Struct({
 				...row,
@@ -290,7 +298,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 		schemasOf(resource);
 
 	const ReadPage = Query.Service<Asks<R, 'ReadPage'>>()(`${name}/ReadPage`, {
-		args: { listing, cursor: Cursor },
+		args: { listing, cursor: Admin.After },
 		success: page,
 		error: failureSchema(resource, 'list') as unknown as Schema.Codec<
 			Admin.ListFailure<R>,
@@ -439,7 +447,11 @@ const buildQueries = <R extends Admin.AnyResource>(
 				Layer.succeed(Follow, { record: follow }),
 				Layer.succeed(Holds, Effect.succeed({ source, whileSignedIn })),
 				ReadPage.toLayer(({ listing, cursor }) =>
-					whileSignedIn(source.list(listing, cursor)).pipe(
+					whileSignedIn(
+						source.listAt && cursor !== null && typeof cursor !== 'string'
+							? source.listAt(listing, cursor)
+							: source.list(listing, cursor as string | null)
+					).pipe(
 						Effect.tap(({ entries }) => {
 							const ignored = ignoredIn(listing.filters, entries);
 							return ignored === undefined
@@ -449,6 +461,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 						Effect.flatMap((read) =>
 							Effect.map(timeOf(read.entries, latestFor(listing)), (time) => ({
 								...read,
+								places: source.listAt !== undefined,
 								...time
 							}))
 						)

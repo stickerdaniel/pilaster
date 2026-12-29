@@ -615,7 +615,7 @@ export const buildBoard = Effect.gen(function* () {
 			Layer.effect(
 				queriesOf(Tasks).Source,
 				Effect.map(board.source(Tasks), (source) => ({
-					...Struct.omit(source, ['watch']),
+					...Struct.omit(source, ['watch', 'listAt']),
 					get: (id: string) =>
 						Effect.suspend(() =>
 							isCut ? Effect.fail({ _tag: 'Unknown' as const }) : source.get(id)

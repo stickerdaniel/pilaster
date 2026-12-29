@@ -61,9 +61,12 @@ export { labelOf } from './choice.ts';
 export { missingText, NO_CHECKS, readIssues, unfitIn, type RecordChecks } from './check.ts';
 export {
 	addressFields,
+	ALL_ROWS,
 	askedIn,
 	listingOf,
+	MOST_AT_A_TIME,
 	PAGE_SIZES,
+	SIZES,
 	USUAL_SIZE,
 	type Address as ListAddress,
 	type AddressFields,

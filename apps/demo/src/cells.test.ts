@@ -166,7 +166,9 @@ const fresh = (rows: ReadonlyArray<typeof a | undefined>, near: readonly string[
 	rows: rows.flatMap((row) => row ?? []),
 	near: new Set(near),
 	narrows: (field: string) => field === 'cost',
-	now: (row: typeof a) => row
+	now: (row: typeof a) => row,
+	open: undefined,
+	isLong: false
 });
 const idsOf = (rows: ReadonlyArray<{ readonly id: string }>) => rows.map(({ id }) => id).join('');
 
@@ -183,6 +185,25 @@ test.each([
 		expect([idsOf(now.rows), now.moved, [...now.unfit].join('')]).toEqual(['abc', moved, unfit]);
 	}
 );
+
+const [e, x] = [row('e'), row('x')];
+
+test.each([
+	['rows read above, between and below', [x, a, b, d, c, e], 'xabdce', 0],
+	['the changed row on a page that is not read', [a, c, d], 'abcd', 1],
+	['the changed row further down', [a, c, d, b], 'abcd', 1],
+	['a row that somebody removed', [b, c, d], 'bcd', 0],
+	['the page above let go', [d, e], 'de', 0]
+] as const)('a long list with a changed row goes on with %s', (_, rows, ids, moved) => {
+	const now = standing(held('title'), { ...fresh(rows), isLong: true });
+	expect([idsOf(now.rows), now.moved]).toEqual([ids, moved]);
+});
+
+test('changed rows at the end of a long list stay above the rows that arrive below', () => {
+	const last = { ...held('title'), rows: [a, b as typeof a] };
+	const now = standing(last, { ...fresh([a, c, d, e]), isLong: true });
+	expect(idsOf(now.rows)).toBe('abcde');
+});
 
 test('a row that somebody removed while it was held leaves the list', () => {
 	const now = standing(held('cost'), { ...fresh([a, c]), now: () => null });

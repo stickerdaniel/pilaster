@@ -151,8 +151,7 @@ const refusedAs = (refusedCursor: string | undefined) => (failed: unknown) => {
 
 const takesPlaces = (query: LensReads['list']) => {
 	const { after } = (query as Domain.Query.Any).definition.input as Schema.Struct.Fields;
-	const takes = Schema.is(after as Schema.Codec<After>);
-	return takes(0) && takes({ before: '' });
+	return Schema.is(after as Schema.Codec<After>)({ before: '' });
 };
 
 export const lensSourceOf = (connection: Connection, reads: LensReads) => {

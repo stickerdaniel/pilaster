@@ -43,8 +43,8 @@ const WatchClippedText = Mount.makeStream('WatchClippedText', {}, (marker: HTMLE
 					if (cell) show(cell);
 				};
 				const focused = () => node.querySelector<HTMLElement>(`${SELECTOR}:focus-visible`);
-				const measure = () => {
-					const cells = [...node.querySelectorAll<HTMLElement>(SELECTOR)];
+				const measure = (within: readonly Element[] = [node]) => {
+					const cells = within.flatMap((each) => [...each.querySelectorAll<HTMLElement>(SELECTOR)]);
 					const clipped = cells.map(isClipped);
 					cells.forEach((cell, index) => {
 						if (clipped[index]) cell.tabIndex = 0;
@@ -52,11 +52,19 @@ const WatchClippedText = Mount.makeStream('WatchClippedText', {}, (marker: HTMLE
 					});
 					if (shown && !shown.isConnected) show(null);
 				};
-				const resized = new ResizeObserver(measure);
-				const changed = new MutationObserver(measure);
+				const resized = new ResizeObserver(() => measure());
+				const changed = new MutationObserver((changes) =>
+					measure(
+						changes.every(({ target }) => target instanceof HTMLTableSectionElement)
+							? changes.flatMap(({ addedNodes }) =>
+									[...addedNodes].filter((node) => node instanceof HTMLElement)
+								)
+							: undefined
+					)
+				);
 				resized.observe(node);
 				changed.observe(node, { childList: true, characterData: true, subtree: true });
-				document.fonts.addEventListener('loadingdone', measure, { signal });
+				document.fonts.addEventListener('loadingdone', () => measure(), { signal });
 				node.addEventListener('pointerover', reach, { signal });
 				node.addEventListener('focusin', reach, { signal });
 				node.addEventListener('click', reach, { signal });
