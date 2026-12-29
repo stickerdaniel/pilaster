@@ -108,7 +108,7 @@ export const numbersOf = (kit: Kit, routes: AnyRoutes, place: 'list' | 'record')
 		view: (h, { help }) => {
 			const { person, drawer } = h.props;
 			const cardOf = (card: NumberCard) => {
-				const { metric, measured } = card;
+				const { metric } = card;
 				const { metricName, of } = metric;
 				const result = h.queries[metricName] ?? AsyncResult.initial();
 				if (refusalIn(result) === 'Denied') return false;
@@ -128,7 +128,7 @@ export const numbersOf = (kit: Kit, routes: AnyRoutes, place: 'list' | 'record')
 						onOpen: NumbersMessage.OpenedHelp({ metric: metricName }),
 						onClose: NumbersMessage.ClosedHelp()
 					}),
-					amounts: amountsOf(measured),
+					amounts: amountsOf(kit.measuredIn(metric)),
 					onRetry: NumbersMessage.AskedAgain({ resource: of.resourceName })
 				}).key(metricName);
 			};

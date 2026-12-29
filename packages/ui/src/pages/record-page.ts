@@ -153,7 +153,7 @@ const FLOATED_FIELDS =
 export const recordPageOf = (
 	kit: Kit,
 	File?: RecordFile,
-	Numbers?: ReturnType<typeof numbersOf>
+	buildNumbers?: () => ReturnType<typeof numbersOf>
 ) => {
 	const { resource, queries, noun } = kit;
 	const { resourceName } = resource;
@@ -510,22 +510,44 @@ export const recordPageOf = (
 			);
 	};
 
-	const loading = (h: H, person: string, lists: readonly Place[], names: boolean) => {
+	let Numbers: ReturnType<typeof numbersOf> | undefined;
+	const numbersOn = (h: H, id: string, person: string, wide: string) => {
+		if (!buildNumbers || kit.numbersFor(person, 'record').length === 0) return null;
+		Numbers ??= buildNumbers();
+		return h.div
+			.key('numbers')
+			.class(cn('order-first', wide))
+			.children(
+				Numbers(h, {
+					key: 'numbers',
+					props: { person, route: routeTo(resourceName, 'record', { id }), drawer: null },
+					onEmit: { Closed: () => undefined, Left: () => undefined }
+				})
+			);
+	};
+
+	const loading = (
+		h: H,
+		{ id, person, lists, who }: Pick<typeof RecordProps.Type, 'id' | 'person' | 'lists' | 'who'>
+	) => {
 		const bar = Skeleton(h, { class: 'my-0.5 h-4 w-3/5' });
 		const groups = groupsOf(person, {});
 		return h.div.class(PAGE).children(
 			h.div.class('sr-only').attr('role', 'status').children(`Loading ${noun.one}...`),
 			h.div
-				.class(cn('flex h-8 items-center', names && 'mb-3.5'))
+				.class(cn('flex h-8 items-center', who !== null && 'mb-3.5'))
 				.children(Skeleton(h, { class: 'h-6 w-28' })),
 			placesRow(h, groups, lists),
-			h.div
-				.class(SPLIT)
-				.attr('aria-hidden', 'true')
-				.children(
-					kit.mayAct(person) &&
-						Skeleton(h, { class: 'order-first -mb-2 h-9 md:w-52 min-[1100px]:hidden' }),
-					h.div.class(STACK).children(
+			h.div.class(SPLIT).children(
+				kit.mayAct(person) &&
+					Skeleton(h, {
+						class: 'order-first -mb-2 h-9 md:w-52 min-[1100px]:hidden'
+					}).attr('aria-hidden', 'true'),
+				numbersOn(h, id, person, 'min-[1100px]:hidden'),
+				h.div
+					.class(STACK)
+					.attr('aria-hidden', 'true')
+					.children(
 						groups.map((group) => {
 							const wide = wideAmong(group.items);
 							const rows = group.items.map((field) =>
@@ -534,10 +556,11 @@ export const recordPageOf = (
 							return groupOf(h, group, h.dl.class(FIELDS).children(rows));
 						})
 					),
-					h.div
-						.class('flex flex-col gap-3 max-[1099px]:hidden')
-						.children([1, 2, 3].map((row) => Skeleton(h, { class: 'h-9' }).key(String(row))))
-				)
+				h.div
+					.class('flex flex-col gap-3 max-[1099px]:hidden')
+					.attr('aria-hidden', 'true')
+					.children([1, 2, 3].map((row) => Skeleton(h, { class: 'h-9' }).key(String(row))))
+			)
 		);
 	};
 
@@ -601,7 +624,7 @@ export const recordPageOf = (
 				return message(h, Heading, kit.one, `You do not have the right to see this ${noun.one}.`);
 			if (refusal)
 				return message(h, Heading, kit.one, `The server refuses to show this ${noun.one}.`);
-			if (AsyncResult.isInitial(result)) return loading(h, person, lists, who !== null);
+			if (AsyncResult.isInitial(result)) return loading(h, h.props);
 			const answer = AsyncResult.value(result);
 			if (Option.isNone(answer))
 				return message(h, Heading, kit.one, `Failed to load this ${noun.one}. Trying again.`);
@@ -672,23 +695,7 @@ export const recordPageOf = (
 							.attr('inert', covered ? '' : undefined)
 							.children(
 								!removed && actionsOf(h, current, person, waiting),
-								Numbers &&
-									!removed &&
-									kit.numbersFor(person, 'record').length > 0 &&
-									h.div
-										.key('numbers')
-										.class('order-first min-[1100px]:order-none')
-										.children(
-											Numbers(h, {
-												key: 'numbers',
-												props: {
-													person,
-													route: routeTo(resourceName, 'record', { id }),
-													drawer: null
-												},
-												onEmit: { Closed: () => undefined, Left: () => undefined }
-											})
-										),
+								!removed && numbersOn(h, id, person, 'min-[1100px]:order-none'),
 								historyOf(h, current, person, now, model)
 							),
 						hasLists &&

@@ -26,6 +26,10 @@ import { ApiUrl } from '../connection.ts';
 import { AppRoute, DemoSessions, HOME, pages, type pagesWith } from '../pages.ts';
 
 export const button = (name: string) => HtmlLocator.role('button', { name });
+export const badge = Locator.and(
+	Locator.attr('data-slot', 'badge'),
+	Locator.not(Locator.inside(Locator.tag('li'), Locator.attr('data-slot', 'badge')))
+);
 export const searchField = HtmlLocator.label('Search bookings');
 export const surface = Locator.and(
 	HtmlLocator.role('dialog'),
@@ -191,7 +195,7 @@ export const visit = Effect.fn(function* (
 	const setWide = (wide: boolean) =>
 		Effect.provideContext(
 			TestMediaQueries.set('(min-width: 1100px)', wide),
-			context as Context.Context<TestMediaQueries.TestMediaQueries>
+			context as unknown as Context.Context<TestMediaQueries.TestMediaQueries>
 		);
 	if (options.wide) yield* setWide(true);
 	const play = yield* inApp(HtmlPlay.make(SessionGate, sessionNow));

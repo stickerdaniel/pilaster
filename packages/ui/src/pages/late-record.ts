@@ -20,7 +20,11 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 			loadFiles(holdsFile(detail.map(kit.field))),
 			kit.numbers.record.length > 0 ? import('./numbers.ts') : undefined
 		]).then(([{ recordPageOf }, held, numbers]) =>
-			recordPageOf(kit, held?.recordFileOf(kit), numbers?.numbersOf(kit, routes, 'record'))
+			recordPageOf(
+				kit,
+				held?.recordFileOf(kit),
+				numbers && (() => numbers.numbersOf(kit, routes, 'record'))
+			)
 		)
 	);
 	const formWith = (parts: boolean, files: boolean) =>

@@ -109,7 +109,7 @@ test('a list without its period counts the last 30 days, and a click brings the 
 			const session = yield* opens(yield* startDemo(few), '/bookings');
 			expect(footOf(session)).toBe('10 bookings');
 			expect(cardOf(session, EndedPerDay)).toMatch(
-				/^Bookings ended, last 30 days\+200%.*5 bookingsPrevious/
+				/^Bookings ended, last 30 days\+67%.*5bookingsPrevious 3/
 			);
 			const [bars] = [yield* barsOf(session)];
 			expect(bars).toHaveLength(30);
@@ -118,7 +118,7 @@ test('a list without its period counts the last 30 days, and a click brings the 
 			yield* session.answered;
 			expect(footOf(session)).toBe('5 bookings');
 			expect(session.rows()).toHaveLength(5);
-			expect(cardOf(session, EndedPerDay)).toContain('5 bookingsPrevious');
+			expect(cardOf(session, EndedPerDay)).toContain('5bookingsPrevious');
 			expect(linkOf(session, EndedPerDay)).toBeUndefined();
 		})
 	));
@@ -129,7 +129,7 @@ test('with the last 30 days in the list, card and foot say the same, from the fi
 			const session = yield* opens(yield* startDemo(few), '/bookings?end=last+30+days');
 			expect(footOf(session)).toBe('6 bookings');
 			expect(cardOf(session, EndedPerDay)).toMatch(
-				/^Bookings ended, last 30 days.*6 bookingsPrevious 1/
+				/^Bookings ended, last 30 days\+200%.*6bookingsPrevious 2/
 			);
 			const bars = yield* barsOf(session);
 			expect(bars).toHaveLength(31);
@@ -139,7 +139,7 @@ test('with the last 30 days in the list, card and foot say the same, from the fi
 			yield* session.follow(linkOf(session, Held) ?? '');
 			yield* session.answered;
 			expect(footOf(session)).toBe('5 bookings');
-			expect(cardOf(session, Held)).toContain('5 bookingsPrevious 1');
+			expect(cardOf(session, Held)).toContain('5bookingsPrevious 2');
 		})
 	));
 
@@ -163,7 +163,7 @@ test('a span of days compares with the days before, with bars and without', () =
 			);
 			expect(footOf(session)).toBe('3 bookings');
 			for (const metric of [EndedPerDay, Held])
-				expect(cardOf(session, metric)).toMatch(/25 Dec 2026 to 4 Jan 2027.*3 bookingsPrevious 0/);
+				expect(cardOf(session, metric)).toMatch(/25 Dec 2026 to 4 Jan 2027.*3bookingsPrevious 0/);
 			expect(yield* barsOf(session)).toHaveLength(11);
 		})
 	));
@@ -178,10 +178,10 @@ test('the entry of the card chooses the period that a list without one starts wi
 				{ onRecordsOf: Rooms, through: 'roomId', metrics: [HeldPerDay], startsWith }
 			];
 			const list = yield* opens(demo, '/bookings', { cards });
-			expect(cardOf(list, EndedPerDay)).toMatch(/^Bookings ended, last 90 days.*9 bookings/);
+			expect(cardOf(list, EndedPerDay)).toMatch(/^Bookings ended, last 90 days.*9bookings/);
 			expect(yield* barsOf(list)).toHaveLength(13);
 			const record = yield* opens(demo, `/rooms/${red.value}`, { cards });
-			expect(cardOf(record, HeldPerDay)).toMatch(/, last 90 days.*6 bookings/);
+			expect(cardOf(record, HeldPerDay)).toMatch(/, last 90 days.*6bookings/);
 		})
 	));
 
@@ -195,7 +195,7 @@ test('the search and each filter of the list change the card', () =>
 				['status=declined', 1]
 			] as const) {
 				const session = yield* opens(demo, `/bookings?${asked}`);
-				expect(cardOf(session, EndedPerDay)).toMatch(new RegExp(`(?<!\\d)${count} bookings?Prev`));
+				expect(cardOf(session, EndedPerDay)).toMatch(new RegExp(`(?<!\\d)${count}bookings?Prev`));
 				yield* session.follow(linkOf(session, EndedPerDay) ?? '');
 				yield* session.answered;
 				expect(session.rows()).toHaveLength(count);
@@ -211,7 +211,7 @@ test('a card keeps its own filter against another one in the list, and its link 
 				'/bookings?end=last+30+days&status=declined'
 			);
 			expect(footOf(session)).toBe('1 booking');
-			expect(cardOf(session, Held)).toContain('5 bookingsPrevious');
+			expect(cardOf(session, Held)).toContain('5bookingsPrevious');
 			expect(linkOf(session, Held)).toContain('status=confirmed');
 			yield* session.follow(linkOf(session, Held) ?? '');
 			yield* session.answered;
@@ -224,7 +224,7 @@ test('the cards of a room count its rows alone, and their links open these rows'
 		Effect.gen(function* () {
 			const demo = yield* startDemo(few);
 			const session = yield* opens(demo, `/rooms/${blue.value}`);
-			expect(cardOf(session, HeldPerDay)).toMatch(/, last 30 days.*1 bookingPrevious 1/);
+			expect(cardOf(session, HeldPerDay)).toMatch(/, last 30 days.*1bookingPrevious 1/);
 			expect(cardOf(session, RepairCost)).toMatch(/of 10,000/);
 			const href = linkOf(session, HeldPerDay) ?? '';
 			const list = yield* opens(demo, href);
@@ -304,7 +304,7 @@ test('a narrow page asks for the numbers when a person opens them', () =>
 			yield* session.click(numbers);
 			yield* session.answered;
 			expect(attrOf(session, numbers, 'aria-expanded')).toBe('true');
-			expect(cardOf(session, EndedPerDay)).toContain('5 bookings');
+			expect(cardOf(session, EndedPerDay)).toContain('5bookings');
 			yield* session.click(button('Close'));
 			yield* session.answered;
 			tallies(session);
@@ -336,7 +336,7 @@ test('the rows and the foot stand while a card waits, and a missing number leave
 			fails = false;
 			yield* session.click(Locator.inside(cardAt(EndedPerDay), button('Try again')));
 			yield* session.answered;
-			expect(cardOf(session, EndedPerDay)).toContain('5 bookingsPrevious');
+			expect(cardOf(session, EndedPerDay)).toContain('5bookingsPrevious');
 		})
 	));
 

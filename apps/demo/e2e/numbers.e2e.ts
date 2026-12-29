@@ -125,7 +125,7 @@ test('a person reads the days of a trend with the keyboard and leaves the drawer
 	await expect(button(page)).toBeFocused();
 });
 
-test('a person at a wide page tabs from the button to the cards and their link keeps its focus', async ({
+test('a person at a wide page tabs from the button to the cards and their link brings the list to the number', async ({
 	page,
 	start
 }) => {
@@ -144,7 +144,7 @@ test('a person at a wide page tabs from the button to the cards and their link k
 	await expect(column(page).getByRole('listitem').first()).toContainText(
 		count?.split(' ')[0] ?? '-'
 	);
-	expect(await page.evaluate(() => document.activeElement?.textContent)).toMatch(/^Bookings ended/);
+	await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
 });
 
 test('an answer for a card leaves the cell alone in which a person types', async ({
@@ -159,10 +159,10 @@ test('an answer for a card leaves the cell alone in which a person types', async
 	});
 	await expect(page.locator('tbody [data-row-link]').first()).toBeVisible();
 	await expect(column(page).getByRole('listitem')).toHaveCount(1);
-	const cell = page.locator('tbody tr').first().getByRole('gridcell').nth(1);
-	await cell.dblclick();
-	const field = page.locator('tbody input:focus');
-	await expect(field).toHaveCount(1);
+	await page.locator('tbody tr').first().locator('[data-cell="title"]').focus();
+	await page.keyboard.press('Enter');
+	const field = page.locator('[data-cell-value] input');
+	await expect(field).toBeFocused();
 	await page.keyboard.type('Half a word');
 	const place = await placeOf(field);
 	answer();

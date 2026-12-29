@@ -379,8 +379,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			return card.metrics.map((metric) => ({
 				metric,
 				through: 'through' in card ? card.through : undefined,
-				startsWith: card.startsWith,
-				measured: measuredIn(metric)
+				startsWith: card.startsWith
 			}));
 		});
 	const numbers = { list: numbersAt('list'), record: numbersAt('record') };
@@ -525,6 +524,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		trends,
 		trendsFor: (person: string) => trends.filter(isSeenBy(person)),
 		numbers,
+		measuredIn,
 		numbersFor: (person: string, place: 'list' | 'record') =>
 			numbers[place]
 				.filter(isSeenBy(person))
