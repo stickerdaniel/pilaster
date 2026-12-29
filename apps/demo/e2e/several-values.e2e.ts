@@ -73,6 +73,7 @@ for (const width of [1440, 390])
 		await page.keyboard.press('Enter');
 		await expect(add).toBeFocused();
 		await page.keyboard.press('Enter');
+		await expect(inLine(page, 1, 'Key')).toBeFocused();
 		await page.keyboard.type('Wi-Fi');
 		await page.keyboard.press('Tab');
 		await page.keyboard.type('Guest');

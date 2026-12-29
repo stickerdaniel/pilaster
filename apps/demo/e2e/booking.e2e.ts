@@ -128,7 +128,7 @@ test('a booking removed from its page returns to the list and leaves no entry be
 }) => {
 	await open(page, await start({ ...set, bookings: set.bookings.slice(0, 26) }));
 	const remove = async () => {
-		await page.getByRole('button', { name: 'Remove' }).click();
+		await page.getByRole('button', { name: 'Remove', exact: true }).click();
 		await page.getByRole('button', { name: 'Remove booking' }).click();
 	};
 	await expect(firstCode(page)).toHaveText('BK-1');
