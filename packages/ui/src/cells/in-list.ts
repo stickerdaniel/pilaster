@@ -480,7 +480,11 @@ export const editorsOf = (kit: Kit) => {
 					.class('contents')
 					.onMount(HoldCell().pipe(Mount.map(on))),
 				CellHints(h, { key: 'hints' }),
-				isAwaited && h.el('template').key('awaited').onMount(KeepKeys()),
+				isAwaited &&
+					h
+						.el('template')
+						.key('awaited')
+						.onMount(KeepKeys().pipe(Mount.map(() => on(Act.Loaded({ arrived: false }))))),
 				due &&
 					h
 						.el('template')

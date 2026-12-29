@@ -1,5 +1,5 @@
 import { setTimeout as pause } from 'node:timers/promises';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import { generateFixtures } from '../src/fixtures.ts';
 import { holdBack, holdTasks, open, tabTo, test, type Demo } from './demo.ts';
@@ -548,6 +548,26 @@ for (const { way, leaves, ends } of [
 		const typed = way.startsWith('another cell') ? 55 : other;
 		await expect.poll(async () => (await storedOf(demo, second))?.cost).toBe(typed);
 	});
+
+test('a person who presses elsewhere while the editor never arrives reads that and leaves the page', async ({
+	page,
+	start
+}) => {
+	const demo = await start(few);
+	const { settled } = await list(page, demo);
+	await settled();
+	await page.route('**/*.js', () => undefined);
+	const typeAndPress = async (target: Locator) => {
+		await cell(page, 0, 'cost').focus();
+		await page.keyboard.press('Enter');
+		await page.keyboard.type('77');
+		await target.click();
+	};
+	await typeAndPress(page.getByRole('heading', { level: 1 }));
+	await expect(page.getByRole('alert')).toContainText('The editor did not arrive.');
+	await typeAndPress(page.getByRole('link', { name: 'Locations', exact: true }));
+	await expect(page).toHaveURL(/\/locations$/);
+});
 
 test('a choice, a yes or no and a relation are picked in the cell and saved at once', async ({
 	page,

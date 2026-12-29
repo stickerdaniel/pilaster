@@ -1,4 +1,5 @@
 import * as Effect from 'effect/Effect';
+import * as Queue from 'effect/Queue';
 import * as Stream from 'effect/Stream';
 import { Command, Mount } from 'effect/ui';
 import { CELL, type To } from './cells.ts';
@@ -15,10 +16,12 @@ interface Ahead {
 
 const TAKES_TEXT = 'input, textarea, select, [contenteditable]';
 const TAKES_ENTER = 'button, a, [role=dialog]';
+const HELD_AT_MOST = '5 seconds';
 
 let kept: readonly Key[] = [];
 let isKeeping = false;
 let hasLeft = false;
+let startLimit: (() => void) | undefined;
 let after: ReadonlyArray<KeyboardEvent | MouseEvent> = [];
 
 const isMeant = (target: EventTarget | null) =>
@@ -53,6 +56,12 @@ export const forgetKeys = () => {
 	goOn();
 };
 
+const wait = () => {
+	if (hasLeft) return;
+	hasLeft = true;
+	startLimit?.();
+};
+
 const holdBack = (event: KeyboardEvent | MouseEvent) => {
 	after = [...after, event];
 	event.preventDefault();
@@ -77,7 +86,7 @@ const keep = (event: KeyboardEvent) => {
 
 const leave = () => {
 	if (kept.length === 0) return forgetKeys();
-	hasLeft = true;
+	wait();
 };
 
 export const keepWhileAsked = (signal: AbortSignal) => {
@@ -87,7 +96,7 @@ export const keepWhileAsked = (signal: AbortSignal) => {
 		'click',
 		(event) => {
 			if (kept.length === 0) return;
-			hasLeft = true;
+			wait();
 			holdBack(event);
 		},
 		{ signal, capture: true }
@@ -104,8 +113,22 @@ export const keepWhileAsked = (signal: AbortSignal) => {
 };
 
 export const KeepKeys = Mount.makeStream('KeepKeys', {}, () =>
-	Stream.callback<never>(() =>
-		Effect.acquireRelease(Effect.sync(startKeeping), () => Effect.sync(stopKeeping))
+	Stream.callback<void>((queue) =>
+		Effect.acquireRelease(
+			Effect.sync(() => {
+				startKeeping();
+				startLimit = () => void Queue.offerUnsafe(queue, undefined);
+				if (hasLeft) startLimit();
+			}),
+			() =>
+				Effect.sync(() => {
+					stopKeeping();
+					startLimit = undefined;
+				})
+		)
+	).pipe(
+		Stream.mapEffect(() => Effect.sleep(HELD_AT_MOST)),
+		Stream.filter(() => hasLeft)
 	)
 );
 
