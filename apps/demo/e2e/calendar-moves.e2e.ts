@@ -284,6 +284,7 @@ test('an Undo that waits behind a refused move brings nothing back', async ({
 	await start(page, demo);
 	const visitOf = block(page, /^Client visit, Loft/);
 	await visitOf.focus();
+	const weeks = await holdBack(page, 'BookingPage');
 	await press(page, 'Space', 'ArrowDown', 'Enter');
 	await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
 	const { revision = 0 } = (await visitIn(demo)) ?? {};
@@ -293,10 +294,150 @@ test('an Undo that waits behind a refused move brings nothing back', async ({
 	await press(page, 'Space', 'ArrowDown', 'Enter');
 	await expect.poll(() => saves.held.length).toBe(1);
 	await press(page, 'Control+z');
-	await expect(visitOf).toHaveAccessibleName(/12 – 2:30pm$/);
+	await expect(visitOf).toHaveAccessibleName(/12:15 – 2:45pm$/);
 	saves.release();
 	await expect(note(page).getByRole('alert')).toHaveText(/changed the time to .* 6:00\sPM/);
+	weeks.release();
+	await expect(visitOf).toHaveAccessibleName(/6 – 7pm$/);
 	expect(await visitIn(demo)).toMatchObject(EVENING);
+});
+
+const nudge = async (page: Page, target: Locator) => {
+	await target.focus();
+	await press(page, 'Space', 'ArrowDown', 'Enter');
+};
+
+test('Undo takes back a move on its way, and what somebody else set before it stays', async ({
+	page,
+	start: serve
+}) => {
+	const demo = await serve(drawnWeek);
+	await start(page, demo);
+	const visitOf = block(page, /^Client visit, Loft/);
+	await visitOf.focus();
+	const weeks = await holdBack(page, 'BookingPage');
+	await nudge(page, visitOf);
+	await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+	const { revision = 0 } = (await visitIn(demo)) ?? {};
+	await changeVisit(demo, EVENING, revision);
+	weeks.release();
+	await expect(visitOf).toHaveAccessibleName(/6 – 7pm$/);
+	const saves = await holdBack(page, 'ChangeBooking');
+	await nudge(page, visitOf);
+	await expect(visitOf).toHaveAccessibleName(/6:15 – 7:15pm$/);
+	await press(page, 'Control+z');
+	await expect(visitOf).toHaveAccessibleName(/6 – 7pm$/);
+	saves.release();
+	await expect(page.getByText('Moved back to Mon, 6 – 7pm')).toBeVisible();
+	expect(await visitIn(demo)).toMatchObject(EVENING);
+});
+
+test('Undo takes back the move on its way, and the one before it of another booking stays', async ({
+	page,
+	start: serve
+}) => {
+	const demo = await serve(drawnWeek);
+	await start(page, demo);
+	const visitOf = block(page, /^Client visit, Loft/);
+	const lunch = block(page, /^Team lunch, Kiln Hall/);
+	await nudge(page, visitOf);
+	await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+	const saves = await holdBack(page, 'ChangeBooking');
+	await nudge(page, lunch);
+	await expect(lunch).toHaveAccessibleName(/11:15am – 12:15pm$/);
+	await press(page, 'Control+z');
+	await expect(lunch).toHaveAccessibleName(/11am – 12pm$/);
+	saves.release();
+	await expect(page.getByText('Moved back to Mon, 11am – 12pm')).toBeVisible();
+	await expect(visitOf).toHaveAccessibleName(/12:15 – 2:45pm$/);
+	expect(await startOf(demo, 'Team lunch')).toBe(hourOn(0, 11));
+	expect(await startOf(demo, 'Client visit')).toBe(hourOn(0, 12.25));
+});
+
+for (const when of ['while the earlier one is on its way', 'when the earlier one is saved last'])
+	test(`Undo takes back the later of two moves ${when}`, async ({ page, start: serve }) => {
+		const demo = await serve(drawnWeek);
+		await start(page, demo);
+		const visitOf = block(page, /^Client visit, Loft/);
+		const lunch = block(page, /^Team lunch, Kiln Hall/);
+		const { held, release } = await holdBack(
+			page,
+			'ChangeBooking',
+			`"bookingId":"${planned('Client visit').id}"`
+		);
+		await nudge(page, visitOf);
+		await expect.poll(() => held.length).toBe(1);
+		await nudge(page, lunch);
+		await expect(page.getByText('Moved to Mon, 11:15am – 12:15pm')).toBeVisible();
+		const saved = page.waitForEvent('requestfinished', (request) =>
+			Boolean(request.postData()?.includes('"tag":"ChangeBooking"'))
+		);
+		if (when.startsWith('when')) {
+			release();
+			await saved;
+		}
+		await press(page, 'Control+z');
+		await expect(lunch).toHaveAccessibleName(/11am – 12pm$/);
+		await saved;
+		release();
+		await expect.poll(() => startOf(demo, 'Client visit')).toBe(hourOn(0, 12.25));
+		await expect.poll(() => startOf(demo, 'Team lunch')).toBe(hourOn(0, 11));
+	});
+
+test('Undo right after the first move takes it back, and a second one does nothing', async ({
+	page,
+	start: serve
+}) => {
+	const demo = await serve(drawnWeek);
+	await start(page, demo);
+	const visitOf = block(page, /^Client visit, Loft/);
+	const saves = await holdBack(page, 'ChangeBooking');
+	await nudge(page, visitOf);
+	await expect(visitOf).toHaveAccessibleName(/12:15 – 2:45pm$/);
+	await press(page, 'Control+z');
+	await expect(visitOf).toHaveAccessibleName(/12 – 2:30pm$/);
+	await press(page, 'Control+z');
+	saves.release();
+	await expect(page.getByText('Moved back to Mon, 12 – 2:30pm')).toBeVisible();
+	await expect(visitOf).toHaveAccessibleName(/12 – 2:30pm$/);
+	expect(await startOf(demo, 'Client visit')).toBe(hourOn(0, 12));
+});
+
+test('Undo of the third of three quick moves leaves the second', async ({ page, start: serve }) => {
+	const demo = await serve(drawnWeek);
+	await start(page, demo);
+	const visitOf = block(page, /^Client visit, Loft/);
+	const saves = await holdBack(page, 'ChangeBooking');
+	for (const place of [/12:15 – 2:45pm$/, /12:30 – 3pm$/, /12:45 – 3:15pm$/]) {
+		await nudge(page, visitOf);
+		await expect(visitOf).toHaveAccessibleName(place);
+	}
+	await press(page, 'Control+z');
+	await expect(visitOf).toHaveAccessibleName(/12:30 – 3pm$/);
+	saves.release();
+	await expect.poll(() => startOf(demo, 'Client visit')).toBe(hourOn(0, 12.5));
+});
+
+test('Undo of a move that waited behind a refused one leads to the last saved place', async ({
+	page,
+	start: serve
+}) => {
+	const demo = await serve(drawnWeek);
+	await start(page, demo);
+	const planning = block(page, /^Week planning, Harbor Room/);
+	const saves = await holdBack(page, 'ChangeBooking');
+	await planning.focus();
+	const occupied = Array.from({ length: 14 }, () => 'ArrowDown');
+	await press(page, 'Space', ...occupied, 'Enter');
+	await expect(planning).toHaveAccessibleName(/1 – 2:30pm$/);
+	await planning.focus();
+	await press(page, 'Space', 'ArrowUp', 'ArrowUp', 'Enter');
+	saves.release();
+	await expect(page.getByText('Moved to Mon, 12:30 – 2pm')).toBeVisible();
+	await press(page, 'Control+z');
+	await expect(planning).toHaveAccessibleName(/9:30 – 11am$/);
+	await expect.poll(() => startOf(demo, 'Week planning')).toBe(hourOn(0, 9.5));
+	await expect(note(page)).toHaveCount(0);
 });
 
 for (const way of ['pointer', 'keyboard'] as const)

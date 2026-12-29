@@ -122,12 +122,12 @@ export const signOut = async (page: Page) => {
 	await page.getByRole('menuitem', { name: 'Sign out' }).click();
 };
 
-export const holdBack = async (page: Page, tag: string) => {
+export const holdBack = async (page: Page, tag: string, only = '') => {
 	const gate = Promise.withResolvers<void>();
 	const held: string[] = [];
 	await page.route('**/api/', async (route) => {
 		const asked = route.request().postData() ?? '';
-		if (asked.includes(`"tag":"${tag}"`)) {
+		if (asked.includes(`"tag":"${tag}"`) && asked.includes(only)) {
 			held.push(asked);
 			await gate.promise;
 		}

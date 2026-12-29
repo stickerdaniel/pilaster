@@ -1,11 +1,19 @@
 import { movedText, type Moved } from '#repo/components/internal';
 import type { AnyAction, Calendar } from '#repo/core/internal';
-import { isRefused, type Cell, type Cells, type Move, type TypedCell } from '../cells/cells.ts';
+import {
+	isOpen,
+	isRefused,
+	movedBy,
+	type Cell,
+	type Cells,
+	type Move,
+	type TypedCell
+} from '../cells/cells.ts';
 import { filledWith } from '../cells/filled.ts';
 import type { CalendarEntries } from './calendar-entries.ts';
 import type { Room } from './calendar-rooms.ts';
 import { NO_ROOM } from './calendar-state.ts';
-import { labelsOf, valuesOf, type AnyRow, type Kit } from './kit.ts';
+import { valuesOf, type AnyRow, type Kit } from './kit.ts';
 
 export type Moves = 'in time' | 'anywhere' | undefined;
 
@@ -32,15 +40,11 @@ export const calendarMovesOf = (
 
 	const withMoves = (rows: ReadonlyMap<string, AnyRow>, cells: Cells | undefined) => {
 		const moved = new Map(rows);
-		for (const { id, stands, move, row: begun } of ownIn(cells)) {
+		for (const cell of ownIn(cells)) {
+			const { id, move, row: begun } = cell;
 			const drawn = moved.get(id);
-			if (!drawn || !move || !['waiting', 'sending'].includes(stands)) continue;
-			const row = drawn === rows.get(id) ? begun : drawn;
-			moved.set(id, {
-				...row,
-				record: { ...row.record, ...move.values },
-				labels: { ...labelsOf(row), ...move.labels } as AnyRow['labels']
-			});
+			if (!drawn || !move || !isOpen(cell)) continue;
+			moved.set(id, movedBy(drawn === rows.get(id) ? begun : drawn, move));
 		}
 		return moved;
 	};

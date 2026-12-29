@@ -10,12 +10,12 @@ import {
 	CellsEvents,
 	CellsMessage,
 	MOVED,
+	openMove,
 	type Answer,
 	type Cell,
 	type Cells,
 	type CellsProps,
-	type Told,
-	type TypedCell
+	type Told
 } from './cells.ts';
 import { filledWith, inputAt, isStored, textIn } from './filled.ts';
 import * as Queue from './queue.ts';
@@ -195,18 +195,17 @@ const NO_ANSWER = {
 	}
 };
 
-const undoOf = (cell: Cell, row: AnyRow): TypedCell | undefined => {
-	const { move } = cell;
-	if (!move || move.undone === null) return undefined;
+const undoOf = (cell: Cell, row: AnyRow): Cell | null => {
+	const { move, before } = cell;
+	if (!move || move.undone === null) return null;
 	const ids = Object.keys(move.values);
-	const before = { values: valuesOf(cell.row.record), labels: labelsOf(cell.row) };
-	const labels = Object.keys(move.labels).map((id) => [id, before.labels[id] ?? '']);
+	const seen = before ?? cell.row;
+	const labels = Object.keys(move.labels).map((id) => [id, labelsOf(seen)[id] ?? '']);
 	return {
-		...Struct.omit(cell, ['turn', 'stands', 'late', 'attempt']),
+		...cell,
 		row,
-		told: null,
 		move: {
-			values: Struct.pick(before.values, ids),
+			values: Struct.pick(valuesOf(seen.record), ids),
 			labels: Object.fromEntries(labels),
 			says: move.undone,
 			undone: null
@@ -243,12 +242,13 @@ const answered = (
 		const { move } = cell;
 		const after = savedOver(kit, cell, change);
 		const said = move ? '' : `${titleOf(kit, cell)} saved.`;
-		const back = undoOf(cell, after(cell.row)) ?? null;
-		const next = { ...Queue.saved(model, cell, row, after), said, ...(move && { back }) };
+		const isLast = move !== undefined && turn > (model.back?.turn ?? 0);
+		const back = isLast ? undoOf(cell, after(cell.row)) : model.back;
+		const next = { ...Queue.saved(model, cell, row, after), said, back };
 		const step = settle(kitOf, $, next)
 			.run(Fade.make().pipe(Command.as(CellsMessage.Faded({ turn }))))
-			.emit(CellsEvents.Saved({ change, undoable: back !== null }));
-		if (!move) return step;
+			.emit(CellsEvents.Saved({ change, undoable: isLast && back !== null }));
+		if (!isLast) return step;
 		return back
 			? step.send(ToastProvider, undoToast(String(MOVED), move.says))
 			: step.send(ToastProvider, successToast(String(MOVED), move.says));
@@ -259,12 +259,14 @@ const answered = (
 	return refuse(kitOf, $, { ...cell, late: false }, { ...refusal, at });
 };
 
-export const save = (kitOf: KitOf, $: Step, message: CellsMessage) =>
+const stepped = (kitOf: KitOf, $: Step, message: CellsMessage) =>
 	CellsMessage.match(message, {
 		Lifted: (lifted) => $.set(Queue.lifted($.model, lifted)),
 		Typed: ({ cell }) => settle(kitOf, $, Queue.typed($.model, cell)),
 		Undone: () => {
-			const { back } = $.model;
+			const last = openMove($.model);
+			const { back: saved } = $.model;
+			const back = last && last.turn > (saved?.turn ?? 0) ? undoOf(last, last.row) : saved;
 			if (!back) return $.set($.model);
 			return settle(kitOf, $, Queue.typed({ ...$.model, back: null }, back)).send(ToastProvider, {
 				_tag: 'RequestedClose',
@@ -277,3 +279,9 @@ export const save = (kitOf: KitOf, $: Step, message: CellsMessage) =>
 		Wanted: ({ cell }) => $.set({ ...$.model, wanted: cell }),
 		Answered: (answer) => answered(kitOf, $, answer)
 	});
+
+export const save = (kitOf: KitOf, $: Step, message: CellsMessage) => {
+	const next = stepped(kitOf, $, message);
+	const is = openMove(next.model) !== undefined;
+	return is === (openMove($.model) !== undefined) ? next : next.emit(CellsEvents.Moving({ is }));
+};
