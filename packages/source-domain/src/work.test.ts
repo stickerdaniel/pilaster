@@ -562,7 +562,7 @@ describe.each([
 
 test.each([
 	['id', Schema.String, 'has an input named id'],
-	['list', Schema.NullOr(Attachment({})), 'takes a file in list']
+	['list', Schema.NullOr(Attachment({ most: '1 MB' })), 'takes a file in list']
 ])('a work with the input %s is refused', (name, schema, said) => {
 	const input = { [name]: schema } as never;
 	expect(() => Records.Work('Odd', { right: MayReport, input })).toThrow(said);
