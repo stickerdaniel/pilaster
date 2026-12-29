@@ -150,11 +150,6 @@ type WorkNeeds<A> = A extends {
 	: never;
 export type NeededBy<Works extends readonly unknown[]> = WorkNeeds<Works[number]>;
 
-const RESULTS = {
-	text: 'a text',
-	file: 'the name, the size and the address of its file'
-} satisfies Record<keyof Gives, string>;
-
 export const workWith =
 	<Session extends Right, Person>(session: Session) =>
 	<
@@ -174,18 +169,17 @@ export const workWith =
 	): WorkClass<Name, Session, Person, R, Fields, G> => {
 		const { right, title = wordsOf(name), submit, input = {} } = options;
 		const gives: keyof Gives = options.gives ?? 'text';
-		if ('id' in input)
-			refuse(`${name} has an input named id, which is the id of its run. Give it another name`);
+		if ('id' in input) refuse(`${name} has an input named id, the id of its run. Rename it`);
 		const command = workCommand(
 			name,
 			[session, right],
 			input,
-			`${title}. It runs in the background. Give the run an id that is not in use, such as a new UUID. Ask PilasterRunAnswer with it until it has ended, and then PilasterResult for ${RESULTS[gives]}.`
+			`${title}, in the background. Give the run an id that is not in use, such as a new UUID, and ask PilasterRunAnswer with it until it has ended, then PilasterResult for its ${gives}.`
 		);
 		const file = fileTakenIn(command);
 		if (file !== undefined)
 			refuse(
-				`${name} takes a file in ${file}, and a work belongs to no record that could keep it. Take the id of a record that has the file`
+				`${name} takes a file in ${file}, and no record would keep it. Take the id of its record`
 			);
 		const works = Context.Service<WorkOf<Name>, Work>()(`source-domain/Work/${name}`);
 		return Object.assign(

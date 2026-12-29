@@ -1,6 +1,5 @@
 import * as Domain from '@alchemy.run/domain';
 import type { DecisionClass } from '@alchemy.run/domain/Decision';
-import * as Clock from 'effect/Clock';
 import type * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
@@ -17,6 +16,7 @@ import {
 	type RightPair
 } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
+import type { beginRun, Read, Start } from './begin-run.ts';
 import { Actor } from './flat.ts';
 import { late } from './late.ts';
 import { decisionOn, type Listed, type Origin } from './origin.ts';
@@ -96,9 +96,9 @@ export const knownRun = (held: RunState): KnownRun | undefined =>
 
 export class PilasterRunWork extends Domain.Saga('PilasterRunWork', { key: Schema.String }) {}
 
-const asksList = late(
-	() => import('./list-asked.ts'),
-	({ listAsked }) => listAsked
+const begins = late(
+	() => import('./begin-run.ts'),
+	({ beginRun }) => beginRun
 );
 
 type ChosenBy<Filters> =
@@ -124,7 +124,7 @@ type AskedFields<A extends AnyAction> = Omit<
 	'_tag' | Extract<keyof A['given'], string>
 >;
 
-const askedFields = ({ command, given }: AnyAction) =>
+export const askedFields = ({ command, given }: AnyAction) =>
 	Struct.omit(command.fields, ['_tag', ...Object.keys(given)]) as Schema.Struct.Fields;
 
 const startCommand = <
@@ -205,17 +205,6 @@ export interface Working extends Pick<ManyAction, 'listed' | 'start'> {
 	readonly action: AnyWork;
 }
 
-export const jsonOf = (schema: Schema.Constraint) =>
-	Schema.toCodecJson(schema as unknown as Schema.Codec<unknown>) as Schema.Codec<
-		unknown,
-		Schema.Json
-	>;
-
-export const codecOfChosen = ({ chosen }: Pick<ManyAction, 'chosen'>) =>
-	jsonOf(chosen) as Schema.Codec<Chosen, Schema.Json>;
-
-export const codecOfAsked = (action: AnyAction) => jsonOf(Schema.Struct(askedFields(action)));
-
 const senderOf = (
 	{ aggregate }: Origin,
 	{ actionName, command }: AnyAction
@@ -229,19 +218,6 @@ const senderOf = (
 				`${actionName} runs on many records, and ${aggregate.aggregateName} does not take its command ${command.tag}. Give the command to this aggregate`
 			);
 };
-
-interface Read {
-	readonly state: RunState;
-	readonly record: (event: object) => object;
-}
-
-interface Begun<Person> {
-	readonly id: string;
-	readonly person: Person;
-	readonly resource: string;
-	readonly chosen: Schema.Json;
-	readonly asked: object;
-}
 
 export const runsOf = <Session extends Right, Person extends Actor>({
 	session,
@@ -325,7 +301,7 @@ export const runsOf = <Session extends Right, Person extends Actor>({
 		},
 		{
 			description:
-				'What a run of your own has made: a text, or a file with an address that opens for 15 minutes. It is null while the run is at work and when it ended without a result. It is Erased when a record that it read was deleted for good.'
+				'What a run of your own has made: a text, or a file with an address that opens for 15 minutes. It is null while the run is at work or when it ended with nothing, and Erased when a record it read was deleted for good.'
 		}
 	);
 	const PilasterRunBegins = Domain.Policy('PilasterRunBegins', {
@@ -342,24 +318,23 @@ export const runsOf = <Session extends Right, Person extends Actor>({
 		}
 	});
 
-	const checkFree = (held: RunState, id: string, person: Person) => {
-		if (held === null) return Effect.void;
-		const isTheirs = knownRun(held)?.by.id === person.id;
-		return Effect.fail(isTheirs ? new PilasterRunIdTaken({ id }) : new PilasterRunNotYours({ id }));
-	};
-	const started = Effect.fnUntraced(function* (
-		run: Read,
-		action: AnyAction,
-		{ id, person, resource, chosen, asked }: Begun<Person>
-	) {
-		const input = yield* Effect.orDie(Schema.encodeEffect(codecOfAsked(action))(asked));
-		const by = { id: person.id, name: person.name };
-		return [
-			run.record(
-				new PilasterRunStarted({ id, by, resource, action: action.actionName, chosen, input })
-			)
-		];
-	});
+	const beginning = (
+		{ command, ...offer }: Parameters<typeof beginRun>[0] & { readonly command: unknown },
+		reads: object,
+		keyOf: (start: never) => object
+	) =>
+		Domain.Decision(
+			command as Domain.Command.Any,
+			{
+				reads: { run: PilasterRun, ...reads },
+				keyOf,
+				decide: Effect.fn(function* (read: Read, start: Start) {
+					const begin = yield* begins;
+					const person = yield* asking;
+					return yield* begin(offer, read, start, { person, holds: holds(person) });
+				})
+			} as never
+		) as unknown as Domain.Decision.Any;
 
 	const startOf = (
 		{ listed, log }: Pick<ManyAction, 'listed' | 'log'>,
@@ -373,76 +348,26 @@ export const runsOf = <Session extends Right, Person extends Actor>({
 				`${actionName} runs on many records and asks the person for ${taken}, which is the name of a part of its start. Fill ${taken} with given, or give the input another name`
 			);
 		const chosen = chosenOf(filtered);
-		const { right, resourceName, noun } = listed.resource();
-		const Start = startCommand(session, right, action, chosen as never, noun.other);
-		const start = Domain.Decision(
-			Start as unknown as Domain.Command.Any,
-			{
-				reads: { run: PilasterRun, chosen: PilasterRun },
-				keyOf: ({ id, chosen }: { readonly id: string; readonly chosen: Chosen }) => ({
-					run: id,
-					chosen: 'run' in chosen && chosen.run !== id ? [chosen.run] : []
-				}),
-				decide: Effect.fn(function* (
-					{
-						run,
-						chosen: [from]
-					}: {
-						readonly run: Read;
-						readonly chosen: ReadonlyArray<{ readonly state: RunState }>;
-					},
-					start: { readonly _tag: string; readonly id: string; readonly chosen: Chosen }
-				) {
-					const { id, chosen: asked } = start;
-					const person = yield* asking;
-					yield* checkFree(run.state, id, person);
-					if ('run' in asked) {
-						const made = knownRun(from?.state ?? null);
-						const isMeant = made?.resource === resourceName && made.action === IMPORT;
-						if (made?.by.id !== person.id || !isMeant) return yield* new PilasterRunMissing();
-					} else if (!('ids' in asked)) {
-						const now = yield* Clock.currentTimeMillis;
-						const listAsked = yield* asksList;
-						yield* listAsked(listed.resource(), asked, { person, holds: holds(person), now });
-					}
-					return yield* started(run, action, {
-						id,
-						person,
-						resource: resourceName,
-						chosen: yield* Effect.orDie(Schema.encodeEffect(codecOfChosen({ chosen }))(asked)),
-						asked: Struct.omit(start, ['_tag', 'id', 'chosen'])
-					});
-				})
-			} as never
-		) as unknown as Domain.Decision.Any;
+		const { right, noun } = listed.resource();
+		const command = startCommand(session, right, action, chosen as never, noun.other);
+		const start = beginning(
+			{ listed, action, chosen, command },
+			{ chosen: PilasterRun },
+			({ id, chosen }: { readonly id: string; readonly chosen: Chosen }) => ({
+				run: id,
+				chosen: 'run' in chosen && chosen.run !== id ? [chosen.run] : []
+			})
+		);
 		return { listed, log, action, sender: senderOf(listed.origin, action), chosen, start };
 	};
 
-	const workOf = (listed: Listed, action: AnyWork): Working => {
-		const start = Domain.Decision(
-			action.command as unknown as Domain.Command.Any,
-			{
-				reads: { run: PilasterRun },
-				keyOf: ({ id }: { readonly id: string }) => ({ run: id }),
-				decide: Effect.fn(function* (
-					{ run }: { readonly run: Read },
-					start: { readonly _tag: string; readonly id: string }
-				) {
-					const { id } = start;
-					const person = yield* asking;
-					yield* checkFree(run.state, id, person);
-					return yield* started(run, action, {
-						id,
-						person,
-						resource: listed.resourceName,
-						chosen: null,
-						asked: Struct.omit(start, ['_tag', 'id'])
-					});
-				})
-			} as never
-		) as unknown as Domain.Decision.Any;
-		return { listed, action, start };
-	};
+	const workOf = (listed: Listed, action: AnyWork): Working => ({
+		listed,
+		action,
+		start: beginning({ listed, action, command: action.command }, {}, ({ id }: Start) => ({
+			run: id
+		}))
+	});
 
 	return {
 		PilasterRun,

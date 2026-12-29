@@ -54,9 +54,9 @@ test('an agent reads how to start a work and how to get its text or its file', (
 			.map(({ description }) => description)
 			.toSorted()
 	).toEqual([
-		'Ask the PilasterResult query. What a run of your own has made: a text, or a file with an address that opens for 15 minutes. It is null while the run is at work and when it ended without a result. It is Erased when a record that it read was deleted for good.',
-		'Count the stock. It runs in the background. Give the run an id that is not in use, such as a new UUID. Ask PilasterRunAnswer with it until it has ended, and then PilasterResult for a text.',
-		'Stock file. It runs in the background. Give the run an id that is not in use, such as a new UUID. Ask PilasterRunAnswer with it until it has ended, and then PilasterResult for the name, the size and the address of its file.'
+		'Ask the PilasterResult query. What a run of your own has made: a text, or a file with an address that opens for 15 minutes. It is null while the run is at work or when it ended with nothing, and Erased when a record it read was deleted for good.',
+		'Count the stock, in the background. Give the run an id that is not in use, such as a new UUID, and ask PilasterRunAnswer with it until it has ended, then PilasterResult for its text.',
+		'Stock file, in the background. Give the run an id that is not in use, such as a new UUID, and ask PilasterRunAnswer with it until it has ended, then PilasterResult for its file.'
 	]);
 });
 
