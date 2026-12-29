@@ -134,11 +134,11 @@ for (const wait of [0, 40])
 	});
 
 for (const viewport of [PHONE, DESKTOP])
-	test(`a form gives the focus back after Discard while each task is late at ${viewport.width} px`, async ({
+	test(`a form gives the focus back after a Discard as fast as the question at ${viewport.width} px`, async ({
 		page,
 		start
 	}) => {
-		await stall(page, 60);
+		await stall(page, 200);
 		await page.setViewportSize(viewport);
 		await open(page, await start(few), { path: `/bookings/${confirmed.id}` });
 		const [menu, edit] = [button(page, 'More actions'), button(page, 'Edit')];
