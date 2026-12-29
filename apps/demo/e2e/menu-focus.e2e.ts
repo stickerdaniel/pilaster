@@ -1,6 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { firstFocus, open, set, test } from './demo.ts';
-import { stall } from './stall.ts';
+import { firstFocus, holdTasks, open, set, test } from './demo.ts';
 
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1440, height: 900 };
@@ -134,11 +133,11 @@ for (const wait of [0, 40])
 	});
 
 for (const viewport of [PHONE, DESKTOP])
-	test(`a form gives the focus back after Discard while each task is late at ${viewport.width} px`, async ({
+	test(`a form gives the focus back after a Discard as fast as the question at ${viewport.width} px`, async ({
 		page,
 		start
 	}) => {
-		await stall(page, 60);
+		const tasks = await holdTasks(page);
 		await page.setViewportSize(viewport);
 		await open(page, await start(few), { path: `/bookings/${confirmed.id}` });
 		const [menu, edit] = [button(page, 'More actions'), button(page, 'Edit')];
@@ -148,8 +147,10 @@ for (const viewport of [PHONE, DESKTOP])
 		else await edit.click();
 		await firstFocus(page);
 		await page.getByLabel('Reason').fill('Another reason');
+		await tasks.fromNextPopup();
 		await button(page, 'Cancel').click();
 		await button(page, 'Discard').click();
+		await tasks.release();
 		await expect(surface(page)).toHaveCount(0);
 		await expect(opener).toBeFocused();
 	});
