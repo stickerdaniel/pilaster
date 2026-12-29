@@ -248,6 +248,30 @@ test.describe('on a phone', () => {
 		await expect(question(page)).toHaveValue('Is step 3 done now?!');
 	});
 
+	test('a finger at the edge scrolls a long list, and the input with the focus stays where it is', async ({
+		page,
+		start,
+		browserName
+	}) => {
+		const demo = await start(withQuestions(40));
+		await open(page, demo, { path: EDIT });
+		const title = page.getByRole('textbox', { name: 'Title' });
+		await title.tap();
+		await title.press('Home');
+		await title.press('ArrowRight');
+		await handle(page, 2).scrollIntoViewIfNeeded();
+		const { x, y } = await middleOf(page, 2);
+		const finger = await fingerOn(page, browserName, x, y);
+		for (const to of [y + 20, 700, 834]) await finger.move(to);
+		await expect.poll(async () => (await placeOf(page, 40)).middle).toBeLessThan(800);
+		await finger.end();
+		const order = [1, ...Array.from({ length: 38 }, (_, at) => at + 3), 2];
+		await expectSteps(page, order);
+		await expect(title).toBeFocused();
+		expect(await title.evaluate((input: HTMLInputElement) => input.selectionStart)).toBe(1);
+		expect(await saved(page, demo)).toEqual(order);
+	});
+
 	test('a lifted question has steps for a thumb, and two taps sort', async ({ page, start }) => {
 		await open(page, await start(withQuestions(4)), { path: EDIT });
 		await handle(page, 3).tap();
