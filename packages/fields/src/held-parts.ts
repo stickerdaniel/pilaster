@@ -78,7 +78,7 @@ export const PartsTable = <Msg, R = never>(
 			value: held,
 			label: name,
 			now,
-			fileOf: fileOf && ((file) => fileOf(file, true))
+			fileOf: fileOf && ((file) => fileOf(file, `${part.id} ${column.id}`))
 		});
 		const at = `${id}.${column.id}`;
 		const href = relation && typeof held === 'string' ? hrefOf?.(held, relation, at) : undefined;

@@ -226,8 +226,11 @@ export const recordPageOf = (kit: Kit, File?: RecordFile) => {
 										isArchived,
 										fileOf:
 											File &&
-											((file: StoredFile, small = false) =>
-												File(h, { key: file.key, props: { record: record.id, file, small } }))
+											((file: StoredFile, part = '') =>
+												File(h, {
+													key: `${id} ${part} ${file.key}`,
+													props: { record: record.id, file, small: part !== '' }
+												}))
 									});
 							const href = relation && hrefOf(value);
 							const named = href ? h.a.class(LINK).attr('href', href).children(drawn) : drawn;

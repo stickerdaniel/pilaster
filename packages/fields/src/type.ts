@@ -11,7 +11,7 @@ export type HrefOf = (
 	field?: string
 ) => string | undefined;
 
-export type FileOf<Msg, R> = (file: StoredFile, small?: boolean) => View.Content<Msg, R>;
+export type FileOf<Msg, R> = (file: StoredFile, part?: string) => View.Content<Msg, R>;
 
 export type IsArchived = (id: string, field?: string) => boolean;
 
