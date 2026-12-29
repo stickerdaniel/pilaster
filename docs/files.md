@@ -49,13 +49,43 @@ The server of this resource needs a storage, and TypeScript names `FileStore` un
 
 `Records.all` also returns a policy with the ending `Files`. It removes files that nobody names. Keep it in the model, or the server stops at the start.
 
+## A field for a picture
+
+`Admin.Picture` is a field for one picture. A list, a page and a form show the picture itself, and one press opens it in full size.
+
+```ts photos.ts
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+
+const Photo = Schema.NullOr(Admin.Picture({ most: '5 MB' }));
+
+const View = Schema.Struct({ id: Schema.String, about: Schema.String, photo: Photo });
+
+export const Product = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	photo: Photo,
+	views: Admin.Parts(View, { title: 'about' })
+});
+```
+
+- The field takes PNG, JPEG, WebP, GIF and AVIF, and refuses SVG. The value is `{ key, name, type, size }`, as for each file.
+- The browser makes a small copy of up to 320 pixels while a person uploads the picture. It is a JPEG, without the place and the camera that a phone writes into a photo. The original keeps both.
+- The small copy lies beside the picture, under its key with the ending `.small`, and the server removes both together.
+- A list shows its small copies after one more request, `ProductPictures`. The original travels when a person opens the full size or presses "Download original".
+- The list needs the right `list`, and the full size needs the right `record`. [`access`](rights.md) and `sees` hold for both.
+- A picture that the storage no longer has leaves a mark with its name. A [lens](lenses.md#rows-of-your-own-queries) with own rows shows the name alone.
+- The server checks neither the bytes of the picture nor those of the small copy. A person who may change the record can send two different pictures with a client of their own. Look at the full size when it counts.
+- The browser keeps a picture for 15 minutes, also after the person signs out.
+- A picture field takes the files of a former `Admin.Attachment`. They have no small copy, so the list shows the mark, and the full size still opens.
+
 ## In the form
 
 - The upload starts when a person has chosen the file, and "Save" waits for it. A wrong type and a size over the limit are refused before the upload, with the limit.
 - The storage gets the file from the browser. A minute without progress counts as a lost connection, and "Try again" sends the file once more, with a new key.
 - "Cancel" and a form that a person closes end the upload. "Remove" takes the file off with the next save, and "Undo" brings it back before.
 - On a phone, a field that takes pictures has a button for the camera. Write `image/*` or a type such as `image/jpeg` in `accept` for it.
-- The page of the record and the form have a button that asks for a fresh address. PNG, JPEG, WebP, GIF and AVIF open in a new tab, and every other type is a download.
+- The page of the record and the form have a button that asks for a fresh address. PNG, JPEG, WebP, GIF and AVIF open in a new tab, and every other type is a download. A field for a picture opens it in the page.
 - When the storage does not give the file, the field says "The file could not be opened. Try again." In Safari, a download whose connection breaks shows nothing, because the browser does not report it.
 
 ## Put a file on a record
@@ -98,6 +128,7 @@ export const attachManual = Effect.fn('attachManual')(function* (
 
 - A new record works the same way. Choose its id first, announce the file with it, and take the id for `CreateTool`.
 - A file in a part has the field `pictures.file`.
+- A picture needs its small copy. Give the size of the copy as `small`, up to 200 kB, and send the copy to `small.address` with `small.headers`, which `ToolUpload` answers beside the first address.
 - Only the person who announced the file gets its address, for 2 minutes. An upload that failed needs a new key.
 - The save takes a key that somebody announced for this record and this field, with the same type and size. Every other key is refused with `FileRefused`.
 - Each person who has the key and may change the record can save the file first, so an agent with an account of its own can upload for a person. The key is random, and until that save no answer tells it to anybody else.
@@ -105,7 +136,9 @@ export const attachManual = Effect.fn('attachManual')(function* (
 - The server believes the type that somebody announces, and checks neither the bytes nor the ending of the name. A field for PDFs can hand out `Invoice.exe`.
 - With `layerFolder`, the address is a path of your server, such as `/api/files?Signature=…`. A script puts the origin in front of it.
 
-`ToolFile` opens a file: it takes the id of the record and the key, and answers with the name, the type, the size and an address for 15 to 30 minutes. Whoever has the address can open the file until then. Lists, pages and tools answer without an address.
+`ToolFile` opens a file: it takes the id of the record and the key, and answers with the name, the type, the size and an address for 15 to 30 minutes. Whoever has the address can open the file until then. Lists, pages and tools answer without an address. With `saves: true` a browser saves a picture instead of showing it.
+
+A resource with a picture has one more query, such as `ProductPictures`. It takes up to 100 pairs of an id and a key, and answers with the addresses of their small copies, for the same time.
 
 ## What happens to a file that nobody names
 
@@ -159,7 +192,7 @@ The form of an [action](actions.md) for this command has the same input. The inp
 
 ## An import
 
-A script that imports events puts each file in the folder of its record first, `${folderOf('Tool', id)}/${crypto.randomUUID()}`, and then names the key in the record. `folderOf` comes from `pilaster/domain/files`, and its first word is the name of the aggregate. A file in another folder never opens, and nobody removes it.
+A script that imports events puts each file in the folder of its record first, `${folderOf('Tool', id)}/${crypto.randomUUID()}`, and then names the key in the record. `folderOf` comes from `pilaster/domain/files`, and its first word is the name of the aggregate. A file in another folder never opens, and nobody removes it. The small copy of a picture goes under the same key with the ending `.small`.
 
 ## A bucket
 
@@ -327,13 +360,13 @@ The browser sends the file with `fetch(address, { method: 'PUT', headers, body: 
 
 Give each upload a new key, as here. After `remove`, the first address of the key takes a file again until its 5 minutes end.
 
-| Function       | Result                                                                                             |
-| -------------- | -------------------------------------------------------------------------------------------------- |
-| `upload`       | an address for one file of this key, type and exact size, for 5 minutes, and its headers           |
-| `open`         | an address that opens the file under its name, for 15 to 30 minutes                                |
-| `head`         | the type and the size of the file, or `null` when there is none                                    |
-| `remove`       | removes the file with this key                                                                     |
-| `removeFolder` | removes each file in the folder. `Product/mug` takes `Product/mug/front` and leaves `Product/mugs` |
+| Function       | Result                                                                                                   |
+| -------------- | -------------------------------------------------------------------------------------------------------- |
+| `upload`       | an address for one file of this key, type and exact size, for 5 minutes, and its headers                 |
+| `open`         | an address that opens the file under its name, for 15 to 30 minutes. With `saves: true` it is a download |
+| `head`         | the type and the size of the file, or `null` when there is none                                          |
+| `remove`       | removes the file with this key, and the small copy under the key with the ending `.small`                |
+| `removeFolder` | removes each file in the folder. `Product/mug` takes `Product/mug/front` and leaves `Product/mugs`       |
 
 The storage answers 403 for another size or type and after the time, and 412 for a second upload to the same key. PNG, JPEG, WebP, GIF and AVIF open in the page. Every other type is a download.
 
@@ -343,4 +376,4 @@ An upload that began in time may arrive after its address has ended, in `layerFo
 
 ## Another storage
 
-A storage with another interface is a `Layer` of `FileStore` with these five functions.
+A storage with another interface is a `Layer` of `FileStore` with these five functions. Its `remove` takes the key with the ending `.small` too, or the small copy of a removed picture stays.
