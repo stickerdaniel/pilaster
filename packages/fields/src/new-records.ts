@@ -1,45 +1,49 @@
 import * as Schema from 'effect/Schema';
 import { Component, UiSchema } from 'effect/ui';
 import { withArticle } from '#repo/core/internal';
-import { Choice, Follows } from './choices.ts';
+import type { Choice, Follows } from './choices.ts';
 
-const Place = { form: Schema.String, at: Schema.String };
+export interface Place {
+	readonly form: string;
+	readonly at: string;
+}
 
-export const Wanted = Schema.Struct({
-	...Place,
-	resource: Schema.String,
-	field: Schema.String,
-	follows: Follows,
-	draft: Schema.String,
-	to: Schema.String,
-	text: Schema.String
-});
-export type Wanted = typeof Wanted.Type;
+export interface Wanted extends Place {
+	readonly resource: string;
+	readonly field: string;
+	readonly follows: typeof Follows.Type;
+	readonly draft: string;
+	readonly to: string;
+	readonly text: string;
+}
 
-const Offer = Schema.Struct({ one: Schema.String, may: Schema.Boolean });
+export interface NewRecords {
+	readonly offers: {
+		readonly [resource in string]?: { readonly one: string; readonly may: boolean };
+	};
+	readonly turns: number;
+	readonly open: ReadonlyArray<Wanted & { readonly turn: number }>;
+	readonly chosen: (Place & { readonly choice: Choice }) | null;
+	readonly notes: ReadonlyArray<Place & { readonly held: string; readonly text: string | null }>;
+}
 
-export const NewRecords = Schema.Struct({
-	offers: Schema.Record(Schema.String, Offer),
-	turns: Schema.Int,
-	open: Schema.Array(Schema.Struct({ ...Wanted.fields, turn: Schema.Int })),
-	chosen: Schema.NullOr(Schema.Struct({ ...Place, choice: Choice })),
-	notes: Schema.Array(
-		Schema.Struct({ ...Place, held: Schema.String, hidden: Schema.NullOr(Schema.String) })
-	)
-});
-export type NewRecords = typeof NewRecords.Type;
+const kept = <A>() => Schema.Unknown as unknown as Schema.Codec<A, unknown>;
+
+export const Wanted = kept<Wanted>();
+export const NewRecords = kept<NewRecords>();
 
 export const NewRecordsMessage = UiSchema.TaggedEnum({
 	Asked: { wanted: Wanted },
-	Took: {},
-	Chose: { turn: Schema.Int, choice: Choice, created: Schema.Boolean },
-	StayedHidden: { turn: Schema.Int },
+	Answered: {
+		chosen: kept<NewRecords['chosen']>(),
+		note: kept<NewRecords['notes'][number] | null>()
+	},
 	Left: { turn: Schema.Int },
 	Moved: {}
 });
 export type NewRecordsMessage = typeof NewRecordsMessage.Type;
 
-export const RECEIVES = ['Asked', 'Took', 'Chose', 'StayedHidden', 'Left'] as const;
+export const RECEIVES = ['Asked', 'Answered', 'Left'] as const;
 
 export const NewRecordsKept = Component.sharedKey({
 	name: 'NewRecords',
@@ -50,32 +54,27 @@ export const NewRecordsKept = Component.sharedKey({
 
 const MOST_LAYERS = 3;
 
-export const offerIn = (news: NewRecords | undefined, to: string | undefined) =>
-	news && to !== undefined && news.open.length < MOST_LAYERS - 1 ? news.offers[to] : undefined;
-
-export const addingIn = (offer: ReturnType<typeof offerIn>, ready: boolean) => ({
-	adds: offer?.may ? { label: `New ${offer.one}`, ready } : undefined,
-	hint:
-		offer && !offer.may && ready
-			? `You can choose ${withArticle(offer.one)}, but not create one.`
-			: undefined
-});
-
-export const isAt = (
-	place: { readonly form: string; readonly at: string },
-	{ form, at }: { readonly form: string; readonly at: string }
-) => place.form === form && place.at === at;
-
-export const noteOn = (
+export const addingIn = (
 	news: NewRecords | undefined,
-	place: { readonly form: string; readonly at: string },
-	draft: string,
-	what: string
+	to: string | undefined,
+	isSettled: boolean
 ) => {
-	const note = news?.notes.find((each) => isAt(each, place));
-	if (!note || (draft !== note.held && !draft.includes(JSON.stringify(note.held))))
-		return undefined;
-	return note.hidden === null
-		? `Created. It stays, even if you cancel this ${what}.`
-		: `The ${note.hidden} exists, and you cannot choose it here.`;
+	const offer = news && news.open.length < MOST_LAYERS - 1 ? news.offers[to ?? ''] : undefined;
+	if (!offer) return undefined;
+	return offer.may
+		? { adds: `New ${offer.one}`, waits: !isSettled }
+		: isSettled
+			? { hint: `You can choose ${withArticle(offer.one)}, but not create one.` }
+			: undefined;
+};
+
+export const newlyChosen = (
+	news: NewRecords | undefined,
+	form: string,
+	at: string,
+	taken: ReadonlyArray<{ readonly choice: Choice }>
+) => {
+	const chosen = news?.chosen;
+	const isNew = chosen?.form === form && chosen.at === at;
+	return isNew && !taken.some(({ choice }) => choice === chosen.choice) ? chosen.choice : undefined;
 };

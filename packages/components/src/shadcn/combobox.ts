@@ -30,22 +30,19 @@ const ComboboxItem = Schema.Struct({
 type ComboboxParts = Component.Headless.Parts<typeof ComboboxPrimitive>;
 
 export const Adding = {
-	adds: Schema.optional(Schema.Struct({ label: Schema.String, ready: Schema.Boolean })),
+	adds: Schema.optional(Schema.String),
+	waits: Schema.optional(Schema.Boolean),
 	hint: Schema.optional(Schema.String)
 };
-type Adds = Schema.Schema.Type<(typeof Adding)['adds']>;
 
 export const NEW = '+';
 
-export const newItem = (adds: Adds, text: string) =>
+export const newItem = (
+	{ adds, waits = false }: { readonly adds?: string; readonly waits?: boolean },
+	text: string
+) =>
 	adds
-		? [
-				{
-					value: NEW,
-					label: text.trim() === '' ? adds.label : `${adds.label} “${text.trim()}”`,
-					disabled: !adds.ready
-				}
-			]
+		? [{ value: NEW, label: text.trim() ? `${adds} “${text.trim()}”` : adds, disabled: waits }]
 		: [];
 
 export const ComboboxPopup = <Msg>(
@@ -161,10 +158,7 @@ export const Combobox = Html.component({
 			props: {
 				id,
 				open,
-				items: [
-					...items.map(({ value, label }) => ({ value, label })),
-					...newItem(h.props.adds, text)
-				],
+				items: [...items.map(({ value, label }) => ({ value, label })), ...newItem(h.props, text)],
 				value: chosen?.value ?? null,
 				inputValue: text,
 				inputInPopup: true,

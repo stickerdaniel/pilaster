@@ -7,7 +7,7 @@ import { MultiCombobox } from '#repo/components/internal';
 import { labelOfList, languageOf } from '#repo/core/internal';
 import { Choice, isRefused, ReadChoices } from './choices.ts';
 import { draftOf } from './list.ts';
-import { addingIn, isAt, NewRecordsKept, NewRecordsMessage, offerIn } from './new-records.ts';
+import { addingIn, newlyChosen, NewRecordsKept, NewRecordsMessage } from './new-records.ts';
 import { Language } from './parts.ts';
 
 const Ids = Schema.Array(Schema.String);
@@ -95,11 +95,11 @@ export const RelationsPicker = Html.component({
 				.emit(RelationsEvents.Asked());
 		},
 		Received: ($) => {
-			const chosen = $.reads.news?.chosen;
-			if (!chosen || !isAt(chosen, { form: $.props.form, at: $.props.id })) return $.model;
-			const others = $.props.chosen.filter(({ id }) => id !== chosen.choice.id);
-			const all = [...others, chosen.choice];
-			return $.send(NewRecordsKept, NewRecordsMessage.Took()).emit(
+			const { id, form, chosen } = $.props;
+			const choice = newlyChosen($.reads.news, form, id, $.model.taken);
+			if (!choice) return $.model;
+			const all = [...chosen.filter(({ id }) => id !== choice.id), choice];
+			return $.evolve({ taken: (taken) => [...taken, { form, choice }] }).emit(
 				RelationsEvents.Picked({
 					ids: all.map(({ id }) => id).sort(),
 					label: labelOfList(all.map(({ id, label }) => [id, label]))
@@ -119,7 +119,6 @@ export const RelationsPicker = Html.component({
 			({ id }, index, all) => all.findIndex((each) => each.id === id) === index
 		);
 		const isFull = most !== undefined && chosen.length >= most;
-		const offer = isFull ? undefined : offerIn(h.reads.news, h.props.adds);
 		const isChosen = (id: string) => chosen.some((each) => each.id === id);
 		const itemOf = ({ id, label }: typeof Choice.Type) => ({
 			value: id,
@@ -147,7 +146,7 @@ export const RelationsPicker = Html.component({
 				invalid: control.invalid,
 				describedBy: control.describedBy,
 				autofocus: control.autofocus,
-				...addingIn(offer, settled)
+				...(!isFull && addingIn(h.reads.news, h.props.adds, settled))
 			},
 			onEmit: {
 				Typed: ({ text }) => RelationsMessage.Typed({ text }),

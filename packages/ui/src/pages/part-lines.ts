@@ -27,13 +27,13 @@ import { inLanguage } from '#repo/core/internal';
 import {
 	followersOf,
 	NewRecordsKept,
-	noteOn,
 	type AnyBoundField,
 	type ReadChoices
 } from '#repo/fields/internal';
 import type { FormFiles } from '../files/late-files.ts';
 import { MayStart, UploadState, Uploads, type AsksSource, type Started } from '../files/uploads.ts';
 import { FocusInput, ShowFocused } from '../focus.ts';
+import { createdNote } from './created-note.ts';
 import { isLine, lackingIn, ownerOf, wholeTitleOf, type Entry, type Problem } from './entries.ts';
 import { capital, valuesOf, type Kit } from './kit.ts';
 import { inLineGroups, LineGroup } from './line-group.ts';
@@ -610,7 +610,7 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 					optional,
 					busy,
 					help:
-						noteOn(h.reads.news, { form, at }, draft ?? '', h.props.stays) ??
+						createdNote(h.reads.news, { form, at }, draft ?? '', h.props.stays) ??
 						(was === undefined || isTaken
 							? field.help
 							: `Was ${field.textOf(was, nameIn(label, field.id, was)) || 'empty'}`),

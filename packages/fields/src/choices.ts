@@ -9,6 +9,7 @@ export const Choice = Schema.Struct({
 	note: Schema.optionalKey(Schema.String)
 });
 
+export type Choice = typeof Choice.Type;
 export const Choices = Schema.Struct({
 	entries: Schema.Array(Choice),
 	complete: Schema.Boolean

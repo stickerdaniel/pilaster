@@ -40,7 +40,6 @@ import {
 	fitted,
 	followersOf,
 	NewRecordsKept,
-	noteOn,
 	ReadChoices,
 	valueAt,
 	type Choices
@@ -97,6 +96,7 @@ import {
 	type Labels
 } from './kit.ts';
 import { LanguageSwitch, MissingNote, RefusedNote } from './languages.ts';
+import { createdNote } from './created-note.ts';
 import { inLineGroups, LineGroup } from './line-group.ts';
 import { PlaceLinks } from './places.ts';
 import { NO_RIGHT, NOT_ACCEPTED, refusalOn, takenBy } from './refusals.ts';
@@ -1239,7 +1239,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 				const [noted] = problem?.inputs ?? [];
 				const exists = problem && nested?.exists?.field === id ? nested.exists.label : undefined;
 				const place = { form: formOf(model), at: h.id(id) };
-				const told = noteOn(h.reads.news, place, drafts[id] ?? '', framed ? noun.one : 'form');
+				const told = createdNote(h.reads.news, place, drafts[id] ?? '', framed ? noun.one : 'form');
 				const about = {
 					id: h.id(id),
 					form: formOf(model),

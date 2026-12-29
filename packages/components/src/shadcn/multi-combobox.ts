@@ -94,7 +94,7 @@ export const MultiCombobox = Html.component({
 						label,
 						disabled: refused !== undefined
 					})),
-					...newItem(h.props.adds, text)
+					...newItem(h.props, text)
 				],
 				value: chosen.map(({ value }) => value),
 				inputValue: text,

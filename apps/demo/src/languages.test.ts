@@ -223,7 +223,8 @@ test('a list, a page, a history and a choice show the first text that exists, wi
 		expect(form.root.all(HtmlLocator.role('option')).map(Locator.textOf)).toEqual([
 			'None',
 			'Hafenlaterne (German)',
-			'Pocket compass'
+			'Pocket compass',
+			'New exhibit'
 		]);
 	}).pipe(Effect.scoped, Effect.runPromise));
 

@@ -8,7 +8,7 @@ import { Combobox } from '#repo/components/internal';
 import { languageOf } from '#repo/core/internal';
 import { Choice, Follows, isRefused, ReadChoices } from './choices.ts';
 import { initialsOf } from './initials.ts';
-import { addingIn, isAt, NewRecordsKept, NewRecordsMessage, offerIn } from './new-records.ts';
+import { addingIn, newlyChosen, NewRecordsKept, NewRecordsMessage } from './new-records.ts';
 import { Language, NONE } from './parts.ts';
 
 const FEW = 7;
@@ -91,23 +91,23 @@ export const Picker = Html.component({
 			return $.send(NewRecordsKept, NewRecordsMessage.Asked({ wanted })).emit(PickerEvents.Asked());
 		},
 		Received: ($) => {
-			const chosen = $.reads.news?.chosen;
-			if (!chosen || !isAt(chosen, { form: $.props.form, at: $.props.id })) return $.model;
-			const { form, follows } = $.props;
-			const { choice } = chosen;
-			return $.evolve({ taken: (taken) => [...taken, { form, follows, choice }] })
-				.send(NewRecordsKept, NewRecordsMessage.Took())
-				.emit(PickerEvents.Picked({ choice }));
+			const { id, form, follows } = $.props;
+			const choice = newlyChosen($.reads.news, form, id, $.model.taken);
+			return choice
+				? $.evolve({ taken: (taken) => [...taken, { form, follows, choice }] }).emit(
+						PickerEvents.Picked({ choice })
+					)
+				: $.model;
 		}
 	},
 	view: (h, { term, taken }) => {
 		const { title, optional, avatars, languages, form, follows, value, label, ...control } =
 			h.props;
-		const offer = offerIn(h.reads.news, h.props.adds);
 		const first = Option.getOrUndefined(AsyncResult.value(h.queries.first));
 		const asks = term !== '' && first?.complete === false;
 		const answer = asks ? h.queries.found : h.queries.first;
 		const settled = AsyncResult.isSuccess(answer) && !(asks && answer.waiting);
+		const adding = addingIn(h.reads.news, h.props.adds, settled);
 		const found = Option.getOrUndefined(AsyncResult.value(answer))?.entries ?? first?.entries ?? [];
 		const own = taken.flatMap((each) =>
 			each.form === form && Equal.equals(each.follows, follows) ? [each.choice] : []
@@ -141,14 +141,14 @@ export const Picker = Html.component({
 				items: [...(optional && chosen && !asks ? [NONE] : []), ...choices.map(itemOf)],
 				chosen: chosen && itemOf(chosen),
 				filtered: asks && settled,
-				searchable: offer?.may === true || !first?.complete || first.entries.length > FEW,
+				searchable: adding?.adds !== undefined || !first?.complete || first.entries.length > FEW,
 				disabled: control.disabled,
 				readonly: control.readonly,
 				invalid: control.invalid,
 				describedBy: control.describedBy,
 				autofocus: control.autofocus,
 				opens: control.opens,
-				...addingIn(offer, settled)
+				...adding
 			},
 			onEmit: {
 				Typed: ({ text }) => PickerMessage.Typed({ text }),

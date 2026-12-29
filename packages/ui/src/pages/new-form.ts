@@ -18,7 +18,7 @@ import type { AnyRow, Kit } from './kit.ts';
 import { SavedChange } from './saved.ts';
 
 const NewFormProps = Schema.Struct({
-	...Wanted.fields,
+	wanted: Wanted,
 	turn: Schema.Int,
 	person: Schema.String
 });
@@ -63,11 +63,14 @@ const beginningOf = ({ create, resource, inputs }: Kit, text: string) => {
 	return input ? { input: input.id, draft: text } : null;
 };
 
+const hiddenNote = (desk: Desk | undefined) =>
+	`The ${desk?.entry.resource.noun.one} exists, and you cannot choose it here.`;
+
 type Sought = typeof Named.Type;
 const soughtIn = ({ made, taken }: NewFormModel): Sought | null => made ?? taken;
 
 const askedFor = (
-	{ resource, form, field, follows, turn }: NewFormProps,
+	{ wanted: { resource, form, field, follows }, turn }: NewFormProps,
 	{ id }: Sought,
 	search: string
 ) => ({ resource, form: `${form} new ${turn} ${id}`, field, follows, search });
@@ -128,8 +131,10 @@ export const newFormOf = (desks: ReadonlyMap<string, Desk>) =>
 			Arrived: ($) => $.evolve({ ready: () => true }),
 			Read: ($) => {
 				const { model, queries } = $;
-				const { turn } = $.props;
+				const { turn, wanted } = $.props;
+				const { form, at, draft, to } = wanted;
 				const { made, taken, told } = model;
+				const place = { form, at };
 				const sought = soughtIn(model);
 				if (!sought || told) return model;
 				const found = foundIn([queries.first, queries.second], sought.id);
@@ -142,18 +147,23 @@ export const newFormOf = (desks: ReadonlyMap<string, Desk>) =>
 				const next = $.set({ ...model, told: true, open: model.open && model.stays }).send(
 					NewRecordsKept,
 					found === 'hidden'
-						? NewRecordsMessage.StayedHidden({ turn })
-						: NewRecordsMessage.Chose({
-								turn,
-								choice: found === 'unread' ? { id: made.id, label: made.name } : found,
-								created: true
+						? NewRecordsMessage.Answered({
+								chosen: null,
+								note: { ...place, held: draft, text: hiddenNote(desks.get(to)) }
+							})
+						: NewRecordsMessage.Answered({
+								chosen: {
+									...place,
+									choice: found === 'unread' ? { id: made.id, label: made.name } : found
+								},
+								note: { ...place, held: made.id, text: null }
 							})
 				);
 				return model.left ? next.send(NewRecordsKept, NewRecordsMessage.Left({ turn })) : next;
 			},
 			Saved: ($, { change, stays }) => {
 				if (!change) return $.evolve({ open: () => false });
-				const kit = desks.get($.props.to)?.pages().kit;
+				const kit = desks.get($.props.wanted.to)?.pages().kit;
 				const { id, record, labels } = change;
 				const row = { record: { ...record, id }, labels } as unknown as AnyRow;
 				const name = kit?.titleOf(row, $.props.person) ?? id;
@@ -165,11 +175,11 @@ export const newFormOf = (desks: ReadonlyMap<string, Desk>) =>
 				$.set({ ...$.model, taken: { field, id, name: text }, other: null }),
 			Used: ($) => {
 				const { other } = $.model;
-				const { turn } = $.props;
+				const { form, at } = $.props.wanted;
 				return other
 					? $.set({ ...$.model, told: true, open: false }).send(
 							NewRecordsKept,
-							NewRecordsMessage.Chose({ turn, choice: other, created: false })
+							NewRecordsMessage.Answered({ chosen: { form, at, choice: other }, note: null })
 						)
 					: $.model;
 			},
@@ -181,7 +191,11 @@ export const newFormOf = (desks: ReadonlyMap<string, Desk>) =>
 					: $.send(NewRecordsKept, NewRecordsMessage.Left({ turn: $.props.turn }));
 			}
 		},
-		subscriptions: ({ props: { to } }) => [
+		subscriptions: ({
+			props: {
+				wanted: { to }
+			}
+		}) => [
 			Subscription.make('arrive', to, () =>
 				Stream.fromEffect(
 					Effect.promise(async () => {
@@ -195,7 +209,8 @@ export const newFormOf = (desks: ReadonlyMap<string, Desk>) =>
 			)
 		],
 		view: (h, { ready, open, taken, other }) => {
-			const { to, turn, person, text } = h.props;
+			const { turn, person } = h.props;
+			const { to, text } = h.props.wanted;
 			const pages = desks.get(to)?.pages();
 			const create = pages?.kit.create;
 			if (!ready || !pages || !create) return h.el('template');

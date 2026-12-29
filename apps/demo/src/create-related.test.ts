@@ -14,7 +14,7 @@ const field = (name: string) =>
 	HtmlLocator.role('combobox', { name: new RegExp(`^${name}( \\(optional\\))?$`) });
 const popup = Locator.make('the open popup', (root) =>
 	Locator.elements(root).filter(
-		(node) => 'popover' in node.attrs && HtmlLocator.popoverState(node) === 'open'
+		(node) => node.attrs?.['popover'] !== undefined && HtmlLocator.popoverState(node) === 'open'
 	)
 );
 const option = (name: string | RegExp) =>

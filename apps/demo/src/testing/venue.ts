@@ -54,7 +54,7 @@ class AddLocation extends Domain.Command('AddLocation', {
 	input: Location.fields,
 	events: [LocationRecord.Created, NameTaken],
 	rejects: [RecordTaken],
-	reply: { location: LocationRecord.schema }
+	reply: { location: Schema.NullOr(LocationRecord.schema) }
 }) {}
 
 class LocationAddition extends Domain.Decision(AddLocation, {
@@ -68,7 +68,10 @@ class LocationAddition extends Domain.Decision(AddLocation, {
 			name.record(new NameTaken({ id: input.id }))
 		];
 	}),
-	reply: (_, [created]) => ({ location: { ...created.record, addedAt: 0, changedAt: 0 } })
+	reply: (_, [created]) => ({
+		location:
+			created && 'record' in created ? { ...created.record, addedAt: 0, changedAt: 0 } : null
+	})
 }) {}
 
 class CreateLocation extends Admin.Action('Create', {
@@ -123,7 +126,7 @@ class CreateSponsor extends Admin.Action('Create', {
 	right: MayCreate,
 	title: 'New sponsor',
 	submit: 'Create sponsor',
-	saves: ({ record }, sent) => record && { ...sent, ...record }
+	saves: ({ record }) => record
 }) {}
 
 class Sponsors extends Records.Resource('Sponsors', {

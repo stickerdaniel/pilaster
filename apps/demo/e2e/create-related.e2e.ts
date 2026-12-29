@@ -33,6 +33,14 @@ const ask = async (page: Page, picker: Locator, text: string) => {
 };
 
 const boxOf = async (locator: Locator) => {
+	await locator.evaluate((node) =>
+		Promise.all(
+			node.ownerDocument
+				.getAnimations()
+				.filter(({ playState }) => playState === 'running')
+				.map(({ finished }) => finished.catch(() => undefined))
+		)
+	);
 	const box = await locator.boundingBox();
 	if (!box) throw new Error('The element has no box');
 	return box;

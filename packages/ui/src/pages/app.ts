@@ -1182,7 +1182,7 @@ export const appOf = (
 							...open.map((wanted) =>
 								NewForm(h, {
 									key: `new ${wanted.turn}`,
-									props: { ...wanted, person },
+									props: { wanted, turn: wanted.turn, person },
 									onEmit: {
 										Saved: ({ change }) => AppMessage.Saved({ turn: EDITING, change, stays: true })
 									},
