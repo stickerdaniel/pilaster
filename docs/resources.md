@@ -194,7 +194,7 @@ A list on the page of a record has the columns of the start and no button.
 
 ### All rows on one page
 
-"Rows per page" below the list has "All" as its last entry. The arrows between the pages go, and the person scrolls through every row. The foot says which rows are in view and how many there are, such as "Rows 501 to 510 of 1,000".
+"Rows per page" below the list has "All" as its last entry. The person then scrolls through every row, and the arrows between the pages are gone. The foot says which rows are in view and how many there are, such as "Rows 501 to 510 of 1,000".
 
 - The list reads 100 rows at a time, where the person scrolls to. Each refresh reads the first 100 rows and up to 400 rows around the ones in view.
 - A row that somebody adds or removes further up moves nothing on the screen.
