@@ -36,14 +36,7 @@ import {
 	type AnyAction,
 	type Section
 } from '#repo/core/internal';
-import {
-	fitted,
-	followersOf,
-	NewRecordsKept,
-	ReadChoices,
-	valueAt,
-	type Choices
-} from '#repo/fields/internal';
+import { fitted, followersOf, ReadChoices, valueAt, type Choices } from '#repo/fields/internal';
 import { Run } from '../action/run.ts';
 import type { FormFiles } from '../files/late-files.ts';
 import {
@@ -82,6 +75,7 @@ import {
 	typedIn,
 	wholeTitleOf,
 	withoutRefused,
+	type Drafts,
 	type Entry,
 	type LinesFor
 } from './entries.ts';
@@ -96,8 +90,9 @@ import {
 	type Labels
 } from './kit.ts';
 import { LanguageSwitch, MissingNote, RefusedNote } from './languages.ts';
-import { createdNote } from './created-note.ts';
+import { drawInput } from './draw-input.ts';
 import { inLineGroups, LineGroup } from './line-group.ts';
+import { kept } from './new-records.ts';
 import { PlaceLinks } from './places.ts';
 import { NO_RIGHT, NOT_ACCEPTED, refusalOn } from './refusals.ts';
 import { applySaved, SavedChange, sentFrom } from './saved.ts';
@@ -105,6 +100,21 @@ import { Many } from './selection.ts';
 
 const Texts = Schema.Record(Schema.String, Schema.String);
 const Names = Schema.Array(Schema.String);
+
+interface Nested {
+	readonly begins: {
+		readonly input: string;
+		readonly draft: string;
+		readonly label: string;
+	} | null;
+	readonly other: {
+		readonly field: string;
+		readonly error: string;
+		readonly label: string;
+		readonly name: string;
+	} | null;
+}
+const Nested = kept<Nested>();
 
 const FormProps = Schema.Struct({
 	open: Schema.Boolean,
@@ -119,12 +129,7 @@ const FormProps = Schema.Struct({
 	given: Schema.Record(Schema.String, Schema.Struct({ id: Schema.String, label: Schema.String })),
 	typed: Schema.optional(TypedAhead),
 	anchor: Schema.optional(Schema.String),
-	nested: Schema.optional(
-		Schema.Struct({
-			begins: Schema.NullOr(Schema.Struct({ input: Schema.String, draft: Schema.String })),
-			exists: Schema.NullOr(Schema.Struct({ field: Schema.String, label: Schema.String }))
-		})
-	)
+	nested: Schema.optional(Nested)
 });
 type FormProps = typeof FormProps.Type;
 
@@ -134,7 +139,7 @@ const FormEvents = UiSchema.TaggedEnum({
 	Saved: { change: Schema.NullOr(SavedChange), stays: Schema.Boolean },
 	Started: { id: Schema.String },
 	Unanswered: {},
-	Refused: { rejection: Schema.Unknown, drafts: Schema.Record(Schema.String, Schema.String) },
+	Refused: { rejection: Schema.Unknown, drafts: kept<Drafts>() },
 	Used: {},
 	Closed: {},
 	Released: {},
@@ -988,7 +993,6 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 		model: FormModel,
 		message: FormMessage,
 		events: FormEvents,
-		reads: { news: { provider: NewRecordsKept, optional: true } },
 		restore: false,
 		queries: {
 			choices: {
@@ -1001,7 +1005,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 		init: ({ props }) => {
 			const begun = startWith(props);
 			const begins = props.nested?.begins;
-			const model = begins ? type(begun, NOTHING_YET, { ...begins, label: '' }) : begun;
+			const model = begins ? type(begun, NOTHING_YET, begins) : begun;
 			return model.open ? withHelp(model, NOTHING_YET) : model;
 		},
 		onPropsChange: () => FormMessage.ChangedProps(),
@@ -1211,7 +1215,8 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 						problems,
 						went: model.went,
 						uploads: model.files.uploads,
-						record: row?.record.id ?? null
+						record: row?.record.id ?? null,
+						person: seen.person
 					},
 					typedFrom(id),
 					onMoved
@@ -1233,21 +1238,20 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 					? { inputs: [id], message: NO_LONGER }
 					: problems.find(({ inputs, keys }) => !keys && inputs.includes(id));
 				const [noted] = problem?.inputs ?? [];
-				const exists = problem && nested?.exists?.field === id ? nested.exists.label : undefined;
-				const told = createdNote(h.reads.news, formOf(model), h.id(id), drafts[id]);
+				const other = problem && nested?.other?.field === id ? nested.other : undefined;
 				const about = {
 					id: h.id(id),
 					form: formOf(model),
 					optional,
 					busy,
 					autofocus: !paged && entry === first,
-					help: isLost ? undefined : (told ?? help[id]),
+					help: isLost ? undefined : help[id],
 					reserved: isLost ? undefined : notes[id],
-					error: exists === undefined ? problem?.message : `Someone just created ${exists}.`,
+					error: other?.error ?? problem?.message,
 					repeats: noted !== id,
 					remedy:
-						exists !== undefined && !busy
-							? { label: `Use ${exists}`, name: `Use ${exists}`, onPress: FormMessage.UsedOther() }
+						other && !busy
+							? { ...other, onPress: FormMessage.UsedOther() }
 							: noted === id && problem?.theirs && !busy
 								? {
 										label: 'Use their value',
@@ -1269,17 +1273,20 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 								onChange: typedFrom(id),
 								onMoved
 							})
-						: field.input(h, {
-								...about,
-								drafts,
-								label: labels[id],
-								missing: lacking.includes(field),
-								readOnly: isLocked,
-								invalid: problem !== undefined,
-								told: toldIn(id),
-								adds: true,
-								onChange: typedFrom(id)
-							});
+						: drawInput(
+								h,
+								{ kit, field, person: seen.person },
+								{
+									...about,
+									drafts,
+									label: labels[id],
+									missing: lacking.includes(field),
+									readOnly: isLocked,
+									invalid: problem !== undefined,
+									told: toldIn(id),
+									onChange: typedFrom(id)
+								}
+							);
 				return look || !inGrid
 					? input
 					: h.div

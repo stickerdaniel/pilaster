@@ -73,7 +73,7 @@ export const relations: FieldType<List> = {
 					invalid,
 					describedBy,
 					autofocus,
-					adds: entered.adds
+					...entered.adds
 				},
 				onEmit: { Picked: ({ ids, label }) => onChange(draftOf(ids), label) }
 			})

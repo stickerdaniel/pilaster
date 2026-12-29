@@ -68,7 +68,7 @@ export interface FieldOutline {
 	readonly kind: Kind;
 	readonly as: Look | undefined;
 	readonly relation: RecordSchema | undefined;
-	readonly creates: boolean;
+	readonly creates: boolean | undefined;
 	readonly follows: readonly string[];
 	readonly from: string | undefined;
 	readonly schema: Schema.Constraint;
@@ -431,7 +431,7 @@ export const refersTo =
 	) =>
 	<S extends Schema.Top>(schema: S) =>
 		schema.annotate({
-			admin: { ...adminOf(schema), relation, ...(!create && { creates: false }) }
+			admin: { ...adminOf(schema), relation, creates: create }
 		}) as unknown as S & RefersTo<Target>;
 
 export const targetOf = (schema: Schema.Constraint | undefined) =>
@@ -467,7 +467,7 @@ export const outlineOf = (id: string, ...schemas: readonly Schema.Constraint[]):
 			: text && kindOf(present(text.ast)));
 	if (!schema || !kind) throw new KindUnknown({ field: id });
 	if (kind === 'duration' && !admin.unit) throw new UnitMissing({ field: id });
-	const { as, from, follows = [], creates = true } = admin;
+	const { as, from, follows = [], creates } = admin;
 	return { id, kind, as, relation, creates, follows, from, schema };
 };
 

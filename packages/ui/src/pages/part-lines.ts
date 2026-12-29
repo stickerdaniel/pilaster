@@ -24,18 +24,13 @@ import {
 	type IconData
 } from '#repo/components/internal';
 import { inLanguage } from '#repo/core/internal';
-import {
-	followersOf,
-	NewRecordsKept,
-	type AnyBoundField,
-	type ReadChoices
-} from '#repo/fields/internal';
+import { followersOf, type AnyBoundField, type ReadChoices } from '#repo/fields/internal';
 import type { FormFiles } from '../files/late-files.ts';
 import { MayStart, UploadState, Uploads, type AsksSource, type Started } from '../files/uploads.ts';
 import { FocusInput, ShowFocused } from '../focus.ts';
-import { createdNote } from './created-note.ts';
 import { isLine, lackingIn, ownerOf, wholeTitleOf, type Entry, type Problem } from './entries.ts';
 import { capital, valuesOf, type Kit } from './kit.ts';
+import { drawInput } from './draw-input.ts';
 import { inLineGroups, LineGroup } from './line-group.ts';
 import {
 	draftOfRows,
@@ -81,7 +76,8 @@ const LinesProps = Schema.Struct({
 	told: Schema.Array(Told),
 	went: Went,
 	uploads: Uploads,
-	record: Schema.NullOr(Schema.String)
+	record: Schema.NullOr(Schema.String),
+	person: Schema.String
 });
 type LinesProps = typeof LinesProps.Type;
 
@@ -329,7 +325,8 @@ const PartLine = Html.component({
 	}
 });
 
-const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) => {
+const partLinesOf = (kit: Kit, own: AnyBoundField, files?: FormFiles) => {
+	const { resource } = kit;
 	const drafts = partDraftsOf(own);
 	const { inner, noun, field } = drafts;
 	const { title, columns } = own;
@@ -528,7 +525,6 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 		model: LinesModel,
 		message: LinesMessage,
 		events: LinesEvents,
-		reads: { news: { provider: NewRecordsKept, optional: true } },
 		restore: false
 	}).make({
 		init: ({ props }) => startWith(props),
@@ -602,17 +598,15 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 				const was = former === undefined || former === draft ? undefined : former;
 				const error = textsOf(notes);
 				const isTaken = field.kind === 'file' && draft === '';
-				const at = inputId(id, row.id, field.id);
 				const about = {
-					id: at,
+					id: inputId(id, row.id, field.id),
 					form,
 					optional,
 					busy,
 					help:
-						createdNote(h.reads.news, form, at, draft) ??
-						(was === undefined || isTaken
+						was === undefined || isTaken
 							? field.help
-							: `Was ${field.textOf(was, nameIn(label, field.id, was)) || 'empty'}`),
+							: `Was ${field.textOf(was, nameIn(label, field.id, was)) || 'empty'}`,
 					error,
 					remedy: remedyFor(notes, inLanguage(wholeTitleOf(field).toLowerCase(), own))
 				};
@@ -640,16 +634,19 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 									onChange: typed,
 									onMoved: (id, state) => LinesMessage.MovedUpload({ id, state })
 								})
-							: field.input(h, {
-									...about,
-									list: drafts.field.id,
-									drafts: row.drafts,
-									label: nameIn(label, field.id, draft ?? ''),
-									missing: lacking.includes(entry),
-									invalid: error !== undefined,
-									adds: true,
-									onChange: typed
-								})
+							: drawInput(
+									h,
+									{ kit, field, person: h.props.person },
+									{
+										...about,
+										list: drafts.field.id,
+										drafts: row.drafts,
+										label: nameIn(label, field.id, draft ?? ''),
+										missing: lacking.includes(entry),
+										invalid: error !== undefined,
+										onChange: typed
+									}
+								)
 					);
 			};
 

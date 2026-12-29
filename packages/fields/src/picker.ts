@@ -4,20 +4,17 @@ import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { Combobox, NEW } from '#repo/components/internal';
+import { Adds, Combobox, NEW, newRow } from '#repo/components/internal';
 import { languageOf } from '#repo/core/internal';
 import { Choice, Follows, isRefused, ReadChoices } from './choices.ts';
 import { initialsOf } from './initials.ts';
-import { asked, lastAt, newRow, NewRecordsKept, offerIn } from './new-records.ts';
 import { Language, NONE } from './parts.ts';
 
 const FEW = 7;
 
 const PickerMessage = UiSchema.TaggedEnum({
 	Typed: { text: Schema.String },
-	Picked: { choice: Choice },
-	Added: {},
-	Received: {}
+	Picked: { choice: Choice }
 });
 
 const Taken = Schema.Struct({ form: Schema.String, follows: Follows, choice: Choice });
@@ -45,18 +42,11 @@ export const Picker = Html.component({
 		describedBy: Schema.UndefinedOr(Schema.String),
 		autofocus: Schema.Boolean,
 		opens: Schema.Boolean,
-		adds: Schema.optional(Schema.String)
+		...Adds
 	}),
 	model: Schema.Struct({ term: Schema.String, taken: Schema.Array(Taken) }),
 	message: PickerMessage,
 	events: PickerEvents,
-	reads: {
-		news: {
-			provider: NewRecordsKept,
-			optional: true,
-			onChange: () => PickerMessage.Received()
-		}
-	},
 	restore: false,
 	queries: {
 		first: {
@@ -84,31 +74,15 @@ export const Picker = Html.component({
 			return $.evolve({ taken: (taken) => [...taken, ...now] }).emit(
 				PickerEvents.Picked({ choice })
 			);
-		},
-		Added: ($) => {
-			const { id, resource, form, field, follows, value, adds = '' } = $.props;
-			const text = $.model.term;
-			const now = { form, at: id, resource, field, follows, draft: value, to: adds, text };
-			return $.send(NewRecordsKept, asked($.reads.news, now));
-		},
-		Received: ($) => {
-			const { id, form, follows } = $.props;
-			const choice = lastAt($.reads.news, form, id, 'choice');
-			return !choice || $.model.taken.some((each) => each.choice === choice)
-				? $.model
-				: $.evolve({ taken: (taken) => [...taken, { form, follows, choice }] }).emit(
-						PickerEvents.Picked({ choice })
-					);
 		}
 	},
 	view: (h, { term, taken }) => {
-		const { title, optional, avatars, languages, form, follows, value, label, ...control } =
+		const { title, optional, avatars, languages, form, follows, value, label, adds, ...control } =
 			h.props;
 		const first = Option.getOrUndefined(AsyncResult.value(h.queries.first));
 		const asks = term !== '' && first?.complete === false;
 		const answer = asks ? h.queries.found : h.queries.first;
 		const settled = AsyncResult.isSuccess(answer) && !(asks && answer.waiting);
-		const { adds, empty = 'No matches.' } = offerIn(h.reads.news, h.props.adds) ?? {};
 		const found = Option.getOrUndefined(AsyncResult.value(answer))?.entries ?? first?.entries ?? [];
 		const own = taken.flatMap((each) =>
 			each.form === form && Equal.equals(each.follows, follows) ? [each.choice] : []
@@ -116,7 +90,10 @@ export const Picker = Html.component({
 		const known = [...found, ...own, { id: value, label }];
 		const offered = known.filter(
 			({ id, label }, index) =>
-				id !== '' && label !== '' && known.findIndex((each) => each.id === id) === index
+				id !== NEW &&
+				id !== '' &&
+				label !== '' &&
+				known.findIndex((each) => each.id === id) === index
 		);
 		const choices = asks || !first ? found : offered;
 		const itemOf = ({ id, label }: typeof Choice.Type) => ({
@@ -137,7 +114,7 @@ export const Picker = Html.component({
 					: AsyncResult.isFailure(answer)
 						? 'Failed to load. Trying again.'
 						: settled
-							? empty
+							? (control.empty ?? 'No matches.')
 							: 'Loading...',
 				items: [
 					...(optional && chosen && !asks ? [NONE] : []),
@@ -157,11 +134,9 @@ export const Picker = Html.component({
 			onEmit: {
 				Typed: ({ text }) => PickerMessage.Typed({ text }),
 				Picked: ({ value }) =>
-					value === NEW
-						? PickerMessage.Added()
-						: PickerMessage.Picked({
-								choice: choices.find(({ id }) => id === value) ?? { id: value, label: '' }
-							})
+					PickerMessage.Picked({
+						choice: choices.find(({ id }) => id === value) ?? { id: value, label: value && term }
+					})
 			}
 		});
 	}

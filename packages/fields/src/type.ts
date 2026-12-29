@@ -49,6 +49,11 @@ export interface Told {
 	readonly theirs: { readonly value: string | null } | undefined;
 }
 
+export interface Adds {
+	readonly adds?: string;
+	readonly empty?: string;
+}
+
 export interface Entered<Msg> extends Note {
 	readonly field: Field;
 	readonly lang: string | undefined;
@@ -65,7 +70,7 @@ export interface Entered<Msg> extends Note {
 	readonly readOnly: boolean;
 	readonly busy: boolean;
 	readonly autofocus: boolean;
-	readonly adds?: string | undefined;
+	readonly adds?: Adds | undefined;
 	readonly remedy?: Remedy<Msg> | undefined;
 	readonly told?: readonly Told[];
 	readonly read?: string;

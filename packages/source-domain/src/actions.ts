@@ -92,7 +92,7 @@ const refusalsFor = ({ one }: Admin.Noun, fields: Schema.Struct.Fields): Refusal
 	RecordTaken: {
 		at: ({ field }: { readonly field: string }) => [field],
 		text: ({ field }: { readonly field: string }) =>
-			`This ${field === 'id' ? 'ID' : Admin.wordsOf(field).toLowerCase()} is taken.`
+			`This ${Admin.wordsOf(field).toLowerCase()} is taken.`
 	},
 	RecordIdRefused: {
 		at: ['id'],

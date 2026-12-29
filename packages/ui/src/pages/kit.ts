@@ -53,6 +53,7 @@ import {
 import type { AnyBoundField, bindFields, FieldTypes } from '#repo/fields/internal';
 import { queriesOf } from '../resource/resource-queries.ts';
 import { AskedExport } from './exporting.ts';
+import { Adding } from './late-adding.ts';
 import { Choice } from './person-store.ts';
 import type { RowTrend } from './row-trends.ts';
 import { dashboardTo, pathOf, routeTo, type AnyRoutes } from './routes.ts';
@@ -142,12 +143,10 @@ const viewerOf = ({ personOf, holds }: Setup, person: string) => ({
 const listOf = (setup: Setup, whole: AnyResource, lens?: AnyLens) => {
 	const { panel, personOf, holds } = setup;
 	const resource = lens ? lensOn(whole, lens) : whole;
-	const acts = lens && isOwn(lens) ? actingOn(whole, lens) : resource;
 	return {
 		whole,
 		resource,
-		acts,
-		mayCreate: (person: string) => acts.create !== undefined && holds(person)(acts.create.right),
+		acts: lens && isOwn(lens) ? actingOn(whole, lens) : resource,
 		title: lens?.title ?? capital(resource.noun.other),
 		listHref: pathOf(lens?.lensId ?? resource.resourceName),
 		seenBy: (person: string) => seenBy(resource, personOf(person)),
@@ -414,10 +413,16 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 				field,
 				...eachText(field.columns)
 			]);
-			await Promise.all(fields.map(({ preload }) => preload?.()));
+			await Promise.all([
+				...fields.map(({ preload }) => preload?.()),
+				fields.some(({ creates }) => creates) && Adding.preload()
+			]);
 		},
 		badge,
 		cells: setup.cellsOf(resourceName),
+		holds,
+		targetOf: ({ relation }: Pick<AnyBoundField, 'relation'>) =>
+			panel.resources.find(({ schema }) => schema === relation),
 		shapeOf: (action: AnyAction) => shapes.get(action) ?? 'dialog',
 		actionNamed: (name: string) =>
 			[create, update, ...actions].find((action) => action?.actionName === name),
@@ -510,6 +515,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			undoOf(action, { row, many }, person) !== undefined,
 		mayChange: (person: string) => update !== undefined && holds(person)(update.right),
 		onRowFor: (person: string) => inOrder.filter(({ right }) => holds(person)(right)),
+		mayCreate: (person: string) => create !== undefined && holds(person)(create.right),
 		aloneFor: (person: string) => alone.filter(({ right }) => holds(person)(right)),
 		mayAct: (person: string) =>
 			hasRecordLinks(acts) || onRows.some(({ right }) => holds(person)(right)),

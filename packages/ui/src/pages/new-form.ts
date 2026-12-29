@@ -5,20 +5,16 @@ import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import { Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import {
-	NewRecordsKept,
-	NewRecordsMessage,
-	ReadChoices,
-	Layer,
-	type Choices
-} from '#repo/fields/internal';
+import { ReadChoices, type Choices } from '#repo/fields/internal';
 import type { Desk } from './desk.ts';
+import type { Drafts } from './entries.ts';
 import { formFallback } from './fallbacks.ts';
 import type { AnyRow, Kit } from './kit.ts';
+import { changed, kept, NewRecordsKept, type Layer } from './new-records.ts';
 import { SavedChange } from './saved.ts';
 
 const NewFormProps = Schema.Struct({
-	layer: Layer,
+	layer: kept<Layer>(),
 	turn: Schema.Int,
 	person: Schema.String
 });
@@ -42,7 +38,7 @@ const NewFormMessage = UiSchema.TaggedEnum({
 	Arrived: {},
 	Read: {},
 	Saved: { change: Schema.NullOr(SavedChange), stays: Schema.Boolean },
-	Refused: { rejection: Schema.Unknown, drafts: Schema.Record(Schema.String, Schema.String) },
+	Refused: { rejection: Schema.Unknown, drafts: kept<Drafts>() },
 	Used: {},
 	Closed: {},
 	Settled: {}
@@ -60,7 +56,7 @@ const beginningOf = ({ create, resource, inputs }: Kit, text: string) => {
 		Object.values(inputs(create)).find(
 			({ id, within, kind }) => (within?.of ?? id) === resource.title && TYPED.includes(kind)
 		);
-	return input ? { input: input.id, draft: text } : null;
+	return input ? { input: input.id, draft: text, label: '' } : null;
 };
 
 const hiddenNote = (desk: Desk | undefined) =>
@@ -168,7 +164,7 @@ export const newFormOf = (desks: ReadonlyMap<string, Desk>) =>
 							};
 				return $.set({ ...model, told: true, open: model.open && model.stays }).send(
 					NewRecordsKept,
-					NewRecordsMessage.Changed({ turn, now: { ...now, left: model.left } })
+					changed(turn, { ...now, left: model.left })
 				);
 			},
 			Saved: ($, { change, stays }) => {
@@ -194,7 +190,7 @@ export const newFormOf = (desks: ReadonlyMap<string, Desk>) =>
 				return other
 					? $.set({ ...$.model, told: true, open: false }).send(
 							NewRecordsKept,
-							NewRecordsMessage.Changed({ turn: $.props.turn, now: { choice: other } })
+							changed($.props.turn, { choice: other })
 						)
 					: $.model;
 			},
@@ -203,10 +199,7 @@ export const newFormOf = (desks: ReadonlyMap<string, Desk>) =>
 				const { made, told } = $.model;
 				return made && !told
 					? $.evolve({ left: () => true })
-					: $.send(
-							NewRecordsKept,
-							NewRecordsMessage.Changed({ turn: $.props.turn, now: { left: true } })
-						);
+					: $.send(NewRecordsKept, changed($.props.turn, { left: true }));
 			}
 		},
 		subscriptions: ({
@@ -247,7 +240,13 @@ export const newFormOf = (desks: ReadonlyMap<string, Desk>) =>
 					given: {},
 					nested: {
 						begins: beginningOf(pages.kit, text),
-						exists: taken && other && { field: taken.field, label: other.label }
+						other: taken &&
+							other && {
+								field: taken.field,
+								error: `Someone just created ${other.label}.`,
+								label: `Use ${other.label}`,
+								name: `Use ${other.label}`
+							}
 					}
 				},
 				onEmit: {

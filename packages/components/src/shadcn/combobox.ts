@@ -19,6 +19,9 @@ const ComboboxEvents = UiSchema.TaggedEnum({
 	Picked: { value: Schema.String }
 });
 
+const ROW =
+	'relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground';
+
 const ComboboxItem = Schema.Struct({
 	value: Schema.String,
 	label: Schema.String,
@@ -30,6 +33,14 @@ const ComboboxItem = Schema.Struct({
 type ComboboxParts = Component.Headless.Parts<typeof ComboboxPrimitive>;
 
 export const NEW = '+';
+
+export const Adds = {
+	adds: Schema.optional(Schema.String),
+	empty: Schema.optional(Schema.String)
+};
+
+export const newRow = (adds: string | undefined, term: string, isSettled: boolean) =>
+	adds ? [{ value: NEW, label: term ? `${adds} “${term}”` : adds, disabled: !isSettled }] : [];
 
 export const ComboboxPopup = <Msg>(
 	h: Html.H<Msg>,
@@ -83,14 +94,12 @@ export const ComboboxPopup = <Msg>(
 									.children(
 										combobox
 											.item({
-												element: h.div.class(
-													'flex w-full cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground'
-												),
+												element: h.div.class(ROW),
 												value: NEW
 											})
 											.attr('data-slot', 'combobox-item')
 											.children(
-												Icon(h, PlusIcon, 'size-4 shrink-0 text-muted-foreground'),
+												Icon(h, PlusIcon, 'size-4'),
 												h.span.class('min-w-0 truncate').children(added.label)
 											)
 									)
@@ -213,9 +222,7 @@ export const Combobox = Html.component({
 							const { initials, lang } = items.find(({ value }) => value === item.value) ?? {};
 							return combobox
 								.item({
-									element: h.div.class(
-										'relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground'
-									),
+									element: h.div.class(ROW),
 									value: item.value
 								})
 								.attr('data-slot', 'combobox-item')

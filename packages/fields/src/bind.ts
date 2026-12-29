@@ -38,7 +38,7 @@ import type { Remedy } from '#repo/components/internal';
 import type { ReadChoices } from './choices.ts';
 import { Columns } from './parts.ts';
 import { PartsTable } from './held-parts.ts';
-import type { FieldType, FileOf, Filtered, HrefOf, IsArchived, Note, Told } from './type.ts';
+import type { Adds, FieldType, FileOf, Filtered, HrefOf, IsArchived, Note, Told } from './type.ts';
 
 export interface FieldTypes {
 	readonly [name: string]: FieldType<unknown>;
@@ -66,7 +66,7 @@ interface OnPage<Value, Msg, R> extends Given<Value> {
 	readonly fileOf?: FileOf<Msg, R> | undefined;
 }
 
-interface Entry<Msg> extends Note {
+export interface Entry<Msg> extends Note {
 	readonly id: string;
 	readonly form?: string;
 	readonly drafts: Drafts;
@@ -76,7 +76,7 @@ interface Entry<Msg> extends Note {
 	readonly readOnly?: boolean;
 	readonly busy?: boolean;
 	readonly autofocus?: boolean;
-	readonly adds?: boolean;
+	readonly adds?: Adds | undefined;
 	readonly remedy?: Remedy<Msg> | undefined;
 	readonly told?: readonly Told[];
 	readonly list?: string;
@@ -339,7 +339,6 @@ export const bindField = <Value>(
 				busy = false,
 				autofocus = false,
 				form = '',
-				adds = false,
 				list,
 				...entry
 			}
@@ -355,7 +354,6 @@ export const bindField = <Value>(
 				missing,
 				resource,
 				form,
-				adds: adds && field.creates ? target : undefined,
 				draft,
 				get text() {
 					return textOf(draft, label);

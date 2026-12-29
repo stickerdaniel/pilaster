@@ -27,7 +27,8 @@ const Item = Schema.Struct({
 	label: Schema.String,
 	lang: Schema.optionalKey(Schema.UndefinedOr(Schema.String)),
 	detail: Schema.optionalKey(Schema.String),
-	refused: Schema.optionalKey(Schema.String)
+	refused: Schema.optionalKey(Schema.String),
+	disabled: Schema.optionalKey(Schema.Boolean)
 });
 
 const PassEscapeOn = Command.make('PassEscapeOn', {}, () =>
@@ -84,10 +85,10 @@ export const MultiCombobox = Html.component({
 				id,
 				open,
 				multiple: true,
-				items: items.map(({ value, label, refused }) => ({
+				items: items.map(({ value, label, refused, disabled }) => ({
 					value,
 					label: value === NEW ? text : label,
-					disabled: refused !== undefined
+					disabled: disabled ?? refused !== undefined
 				})),
 				value: chosen.map(({ value }) => value),
 				inputValue: text,

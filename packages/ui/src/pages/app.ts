@@ -8,7 +8,7 @@ import { Command, Component, Head, Mount, Router, Subscription, UiSchema } from 
 import { Html, HtmlHead, HtmlSubscription } from 'effect/ui/html';
 import { Toaster, ToastProvider } from '#repo/components/internal';
 import { linksOf, NOBODY, type AnyAction } from '#repo/core/internal';
-import { initialsOf, isOpen } from '#repo/fields/internal';
+import { initialsOf } from '#repo/fields/internal';
 import { changesAfter, readAt } from '../action/changes.ts';
 import { MOVED, MOVING } from '../cells/cells.ts';
 import { cellsKeptBy } from '../cells/provider.ts';
@@ -35,7 +35,7 @@ import {
 	type Kit
 } from './kit.ts';
 import { menuOf } from './menu.ts';
-import { newRecordsKeptBy } from './new-records.ts';
+import { isOpen, NewRecords } from './new-records.ts';
 import { navigationOf, opensForm, recordIn, resourceIn } from './navigation.ts';
 import type { OwnPage } from './own-page.ts';
 import { Choice, Keep, Kept, keptAfter, LETTERS, lettersIn, OtherTabs } from './person-store.ts';
@@ -110,7 +110,6 @@ export const appOf = (
 	const content = contentOf({ desks, routes, navigation, BoardPage });
 	const Previews = previewsOf(desks);
 	const CellsKept = cellsKeptBy((resource) => desks.get(resource)?.pages().kit);
-	const NewRecords = newRecordsKeptBy(desks);
 	const NewForm = Component.lazy('NewForm', () =>
 		import('./new-form.ts').then(({ newFormOf }) => newFormOf(desks))
 	);
@@ -1217,7 +1216,7 @@ export const appOf = (
 								view: () =>
 									NewRecords(h, {
 										key: 'new',
-										props: { person, path: routes.printPath(place.route) },
+										props: { path: routes.printPath(place.route) },
 										view: shell
 									})
 							}),
