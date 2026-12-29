@@ -26,7 +26,20 @@ What version 0.1 does not have, and what to do instead.
 ## Files
 
 - An action on many records asks for no [file](files.md).
-- A CSV file has the names of the files alone, so nobody can import a file from it.
+
+## Import a file
+
+- The page takes CSV. A person saves an `.xlsx` or `.ods` file as CSV in their spreadsheet first.
+- The page needs `https` or `localhost`. Over plain `http` the browser has no hash for it.
+- A column with several references, [parts](fields.md#parts-of-a-record), keys and values, a text with markup or a [file](files.md) is left out. Fill these fields in the form, or send them from a [script](import.md#import-from-a-script).
+- An empty cell leaves the value of a record as it is. Clear a field in the form of the record.
+- A supplier that is missing is not made. Import the suppliers first.
+- One value for all rows, such as "new" for each status, needs a column in the file.
+- The page forgets which field a person chose for a column. Name the words of your files in [`headings`](import.md#other-headings).
+- Nothing imports a file again by itself. Let a job of yours call the [script](import.md#import-from-a-script).
+- A record that is hidden from the person leaves no sign, so a row with its SKU makes a second record.
+- Two people who import files with the same new SKU at the same moment can make two records with it.
+- A file is known again by its bytes. A file that was sorted or saved again is another one, and rows without a SKU or an ID in it go in once more.
 
 ## After a deletion
 

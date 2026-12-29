@@ -347,6 +347,8 @@ The button "Export" stands above the list, above each of its [lenses](lenses.md)
 
 The browser reads 1,000 rows at a time and writes the file. The person goes on in the admin meanwhile, and the header shows how far it is. The export ends without a file when they close the tab. One export runs at a time in a tab, and it has at most 100,000 rows.
 
+A resource with [`imports`](import.md) also gets the column "ID" in front, which finds each record again when the file comes back.
+
 A value stands in the file as a spreadsheet reads it:
 
 | Value                                                            | In the file                                                              |

@@ -18,6 +18,8 @@ const SPREADSHEETS = [
 	[0x50, 0x4b, 0x03, 0x04],
 	[0xd0, 0xcf, 0x11, 0xe0]
 ];
+const NEEDS_HTTPS =
+	'Files are read over https alone. Open this page with https:// and choose the file again.';
 const ENDINGS = /\.(xlsx?|xlsm|xlsb|ods|numbers)$/i;
 
 export const whyRefused = ({ name }: Pick<File, 'name'>, reason: string) =>
@@ -50,6 +52,7 @@ export const opened = Effect.fnUntraced(function* (file: File, resource: string)
 	});
 	if (SPREADSHEETS.some((mark) => mark.every((byte, at) => bytes[at] === byte)))
 		return yield* refused(SPREADSHEET);
+	if (globalThis.crypto?.subtle === undefined) return yield* refused(NEEDS_HTTPS);
 	const key = yield* Effect.promise(() => keyOf(resource, bytes));
 	const { text } = textIn(bytes);
 	if (text.trim() === '') return yield* refused('It is empty.');

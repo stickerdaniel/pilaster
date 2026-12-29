@@ -36,6 +36,7 @@ export class Parts extends Records.Resource('Parts', {
 	list: ['name', 'price', 'madeIn', 'sizes', 'internal'],
 	detail: ['name', 'price', 'madeIn', 'shopPage', 'dataSheet', 'sizes', 'internal', 'id'],
 	actions: [Show],
+	exports: MayChangeRooms,
 	imports: { right: MayChangeRooms, by: 'name' },
 	lists: [{ of: () => Repairs, through: 'partIds' }]
 }) {}
