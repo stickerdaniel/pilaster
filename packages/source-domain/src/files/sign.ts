@@ -12,7 +12,7 @@ export interface Bucket {
 }
 
 interface Asked {
-	readonly method: 'GET' | 'HEAD' | 'PUT' | 'DELETE';
+	readonly method: 'GET' | 'HEAD' | 'PUT' | 'POST' | 'DELETE';
 	readonly key: string;
 	readonly now: number;
 	readonly seconds: number;

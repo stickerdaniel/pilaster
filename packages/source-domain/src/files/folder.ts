@@ -27,6 +27,7 @@ import {
 	UPLOAD_SECONDS,
 	windowOf
 } from './store.ts';
+import { FileWriter, folderWriter } from './writer.ts';
 
 const HMAC = { name: 'HMAC', hash: 'SHA-256' };
 const SIGNATURE = 'Signature';
@@ -226,7 +227,12 @@ const openFolder = Effect.fnUntraced(function* ({ folder, at = '/api/files' }: F
 		)
 	});
 
-	return Context.make(FileStore, store).pipe(Context.add(FolderFiles, { at, answer }));
+	const { remove } = store;
+	const writer = folderWriter({ files, paths, arriving, pathsOf, alone, addressFor, remove });
+	return Context.make(FileStore, store).pipe(
+		Context.add(FolderFiles, { at, answer }),
+		Context.add(FileWriter, writer)
+	);
 });
 
 export const layerFolder = (options: Folder) => Layer.effectContext(openFolder(options));
