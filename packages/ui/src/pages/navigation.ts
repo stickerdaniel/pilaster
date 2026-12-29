@@ -155,7 +155,10 @@ export const navigationOf = (
 		if (!isForm(spot)) return route;
 		if (spot.screen === 'new') {
 			const parent = parentOf(route, person);
-			if (!parent) return lists[spot.resource] ?? listOf(spot.resource);
+			if (!parent)
+				return page && isCalendar(page) && resourceIn(page) === spot.resource
+					? page
+					: (lists[spot.resource] ?? listOf(spot.resource));
 			return page && samePage(page, parent.page) ? page : parent.page;
 		}
 		const own = routes.make(routeTo(spot.resource, 'record', { id: spot.id }));

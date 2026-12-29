@@ -17,3 +17,8 @@ export { standing, withMissing, type Held } from './cells/held-rows.ts';
 export { spotAfter, spotAtEdge } from './cells/moves.ts';
 export * as CellQueue from './cells/queue.ts';
 export { weeksOf } from './resource/week.ts';
+export { CellsMessage, isRefused, type Cells } from './cells/cells.ts';
+export { save as saveCells } from './cells/save.ts';
+export { calendarEntriesOf } from './pages/calendar-entries.ts';
+export { calendarMovesOf } from './pages/calendar-moves.ts';
+export { applySaved, sentFrom } from './pages/saved.ts';

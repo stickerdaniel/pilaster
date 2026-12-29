@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
-import { firstFocus, open, set, tabTo, test, write } from './demo.ts';
+import { firstFocus, holdBack, open, set, tabTo, test, write } from './demo.ts';
 
 const few = { ...set, bookings: set.bookings.slice(0, 8) };
 const [target] = set.repairs as [(typeof set.repairs)[number]];
@@ -38,6 +38,29 @@ for (const width of [1440, 390])
 		await button(page, 'Save').click();
 		await expect(form(page)).toHaveCount(0);
 	});
+
+test('a form that stays open after a save names the change that no read showed yet', async ({
+	page,
+	start
+}) => {
+	const demo = await start(few);
+	const { id } = target;
+	await open(page, demo, { path: FORM });
+	await expect(cost(page)).toHaveValue('20');
+	const reads = await holdBack(page, 'RepairDetails');
+	const changes = { cost: 300 };
+	await Effect.runPromise(demo.client.UpdateRepair({ id, revision: 1, changes }));
+	await page.getByLabel('Title').fill('Hinge is loose');
+	await button(page, 'Save and keep editing').click();
+	await expect(page.getByRole('heading', { name: 'Edit Hinge is loose' })).toBeVisible();
+	await expect.poll(() => reads.held.length).toBeGreaterThan(0);
+	await expect(cost(page)).toHaveValue('20');
+	await write(cost(page), '140');
+	await button(page, 'Save').click();
+	await expect(page.getByRole('alert')).toHaveText(/ changed it to 300\. Save again/);
+	const found = await Effect.runPromise(demo.client.RepairDetails({ id }));
+	expect(found?.record).toMatchObject({ cost: 300, title: 'Hinge is loose' });
+});
 
 for (const width of [1440, 390])
 	test(`Edit stands before Archive on the page and in the row menu at ${width} px`, async ({

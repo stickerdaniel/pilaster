@@ -80,6 +80,8 @@ interface Spot {
 	readonly at: number;
 }
 
+export const roomKey = (id: string) => id || 'none';
+
 export const calendarEntriesOf = (kit: Kit, calendar: Calendar) => {
 	const { resource } = kit;
 	const { start, end, beside, where } = calendar;
@@ -220,8 +222,6 @@ export interface Drawn {
 	readonly spots: readonly Spot[];
 }
 
-const roomKey = (id: string) => id || 'none';
-
 const weekDrawn = (
 	days: readonly string[],
 	entries: readonly CalendarEntry[],
@@ -241,7 +241,8 @@ const dayDrawn = (
 	day: string,
 	rooms: readonly Room[],
 	entries: ReadonlyArray<CalendarEntry & { readonly room: string }>,
-	cut: ReadonlySet<string>
+	cut: ReadonlySet<string>,
+	takesNone: boolean
 ) => {
 	const isCut = cut.has(mondayOf(day));
 	const own = rooms.map(({ id }) => entries.filter(({ room }) => room === id));
@@ -250,6 +251,7 @@ const dayDrawn = (
 		day,
 		blocks: blocksOn(day, own[index] ?? []),
 		cut: isCut,
+		closed: id === NO_ROOM && !takesNone,
 		head: { name, note, color }
 	}));
 	const bars = own.flatMap((entries, index) =>
@@ -302,12 +304,14 @@ export const drawnFor = (
 		rooms,
 		entries,
 		cut,
-		lines
+		lines,
+		takesNone
 	}: {
 		readonly rooms: readonly Room[];
 		readonly entries: ReadonlyArray<CalendarEntry & { readonly room: string }>;
 		readonly cut: ReadonlySet<string>;
 		readonly lines: number;
+		readonly takesNone: boolean;
 	}
 ): Drawn => {
 	const days = daysIn(view, day);
@@ -321,7 +325,7 @@ export const drawnFor = (
 	}
 	const { columns, bars } =
 		view === 'day' && rooms.length > 0
-			? dayDrawn(day, rooms, entries, cut)
+			? dayDrawn(day, rooms, entries, cut, takesNone)
 			: weekDrawn(days, entries, cut);
 	return { view, days, columns, bars, weeks: [], spots: spotsOnGrid(columns, bars) };
 };
