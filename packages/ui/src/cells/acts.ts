@@ -20,7 +20,7 @@ export const Act = UiSchema.TaggedEnum({
 export type Act = typeof Act.Type;
 
 export interface Edits {
-	readonly open: (CellSpot & { readonly phone: boolean }) | null;
+	readonly open: (CellSpot & { readonly phone: boolean; readonly leaves?: boolean }) | null;
 	readonly at: CellSpot | null;
 	readonly held: Held | null;
 	readonly arriving: {
@@ -28,6 +28,7 @@ export interface Edits {
 		readonly field: string;
 		readonly phone: boolean;
 		readonly last: boolean;
+		readonly from?: { readonly spot: CellSpot; readonly to: To };
 	} | null;
 	readonly ready: boolean;
 	readonly lost: boolean;

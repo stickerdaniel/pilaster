@@ -1,8 +1,10 @@
+import * as Option from 'effect/Option';
+import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { cn } from '#repo/components/internal';
 import { amountsOf } from '#repo/fields/internal';
-import type { Numbers, RowTrend } from './row-trends.ts';
+import type { Numbers, Result, RowTrend } from './row-trends.ts';
 
 const percent = (share: number) => `${share * 100}%`;
 
@@ -33,7 +35,7 @@ const Bars = <Msg>(h: Html.H<Msg>, steps: readonly number[]) => {
 		);
 };
 
-export const TrendInRow = <Msg>(
+const TrendInRow = <Msg>(
 	h: Html.H<Msg>,
 	{ metric: { of, sum }, measured }: RowTrend,
 	{ now, steps }: Numbers
@@ -53,4 +55,26 @@ export const TrendInRow = <Msg>(
 						.children(`${noun} in 7 days, day by day: ${steps.map(text).join(', ')}`)
 				)
 		);
+};
+
+export const numbersIn = (
+	trend: RowTrend,
+	results: readonly Result[],
+	skeleton: <Msg>(h: Html.H<Msg>) => View.Content<Msg>
+) => {
+	const each = results.flatMap(
+		(result) => Option.getOrUndefined(AsyncResult.value(result))?.each ?? []
+	);
+	const isLost = results.some(
+		(result) =>
+			!AsyncResult.isInitial(result) && !(AsyncResult.isSuccess(result) && result.value.each)
+	);
+	return {
+		...(!isLost && { again: undefined }),
+		cell: <Msg>(h: Html.H<Msg>, row: { readonly id: string }) => {
+			const numbers = each.find(({ id }) => id === row.id);
+			if (numbers) return TrendInRow(h, trend, numbers);
+			return isLost ? h.span : skeleton(h);
+		}
+	};
 };

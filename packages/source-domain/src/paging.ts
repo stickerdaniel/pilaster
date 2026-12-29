@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 import { CursorRefused } from './refusals.ts';
-import { orderOf, type SortPlace, type PlaceValue } from '#repo/core/internal';
+import { orderOf, type After, type SortPlace, type PlaceValue } from '#repo/core/internal';
 import type { Kind } from './flat.ts';
 
 export type Cell = PlaceValue;
@@ -18,6 +18,9 @@ const emptied = (value: Cell) => {
 };
 
 export const positionOf = (value: Cell, id: string): Position => ({ value: emptied(value), id });
+
+export const cursorIn = (after: After) =>
+	typeof after === 'object' ? after?.before : typeof after === 'string' ? after : undefined;
 
 export const print = ({ value, id }: Position) =>
 	`${value ?? ''}:${id.replaceAll('%', '%25').replaceAll(':', '%3A')}`;
@@ -53,15 +56,24 @@ export const pagesIn = <Row extends { readonly id: string }>(
 	};
 	return {
 		all: sorted.map(({ row }) => row),
-		page: Effect.fn(function* (after: string | null, take: number) {
-			const position = after === null ? undefined : parse(after, kind);
-			if (after !== null && !position) return yield* new CursorRefused();
-			const start = position ? sorted.filter(({ at }) => compare(at, position) <= 0).length : 0;
-			const end = start + take;
+		page: Effect.fn(function* (after: After, take: number) {
+			const cursor = cursorIn(after);
+			const position = cursor === undefined ? undefined : parse(cursor, kind);
+			if (cursor !== undefined && !position) return yield* new CursorRefused();
+			const isUp = cursor !== undefined && cursor !== after;
+			const skipped = position
+				? sorted.filter(({ at }) => compare(at, position) < (isUp ? 0 : 1)).length
+				: Number(after);
+			const start = isUp ? Math.max(skipped - take, 0) : skipped;
+			const end = isUp ? skipped : start + take;
+			const entries = sorted.slice(start, end).map(({ row }) => row);
+			const hasAbove = isUp ? start > 0 : after !== null && after !== 0;
+			const hasBelow = isUp ? entries.length > 0 : end < sorted.length;
 			return {
-				entries: sorted.slice(start, end).map(({ row }) => row),
-				previous: cursorAt(start - take - 1),
-				next: end < sorted.length ? cursorAt(end - 1) : null
+				entries,
+				previous: entries.length > 0 || cursor === after ? cursorAt(start - take - 1) : null,
+				before: hasAbove ? cursorAt(start) : null,
+				next: hasBelow ? cursorAt(end - 1) : null
 			};
 		}),
 		lastCursor: (take: number) => cursorAt(Math.floor((sorted.length - 1) / take) * take - 1)

@@ -57,6 +57,12 @@ test('a source reads pages, totals, one record and the choices of a field', () =
 			const second = yield* source.list(listing, first.next);
 			expect(idsOf(second)).toEqual(set.bookings.slice(25, 50).map(({ id }) => id));
 
+			const listAt = source.listAt ?? (() => Effect.die('no page at a position'));
+			const there = yield* listAt(listing, 40);
+			expect(idsOf(there)).toEqual(set.bookings.slice(40, 65).map(({ id }) => id));
+			const above = yield* listAt(listing, { before: there.before ?? '' });
+			expect(idsOf(above)).toEqual(set.bookings.slice(15, 40).map(({ id }) => id));
+
 			const confirmed = { ...listing, filters: { status: ['confirmed'] } } as const;
 			expect(yield* source.total(confirmed)).toBe(100);
 			const last = yield* source.lastPage(confirmed);

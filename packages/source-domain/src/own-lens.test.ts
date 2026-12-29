@@ -71,7 +71,7 @@ const answers = <Answer>(answer: Answer) =>
 	);
 const entries = [{ record: { id: 'v', roomId: 'oak' }, labels: { roomId: 'Oak' } }];
 const handlers = Layer.mergeAll(
-	VisitPage.toLayer(answers({ entries, previous: null, next: null })),
+	VisitPage.toLayer(answers({ entries, previous: null, before: null, next: null })),
 	VisitCount.toLayer(answers(1)),
 	VisitLastPage.toLayer(answers(null))
 );

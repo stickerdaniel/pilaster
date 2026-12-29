@@ -22,3 +22,5 @@ export { save as saveCells } from './cells/save.ts';
 export { calendarEntriesOf } from './pages/calendar-entries.ts';
 export { calendarMovesOf } from './pages/calendar-moves.ts';
 export { applySaved, sentFrom } from './pages/saved.ts';
+export * as Stretch from './table/stretch.ts';
+export { longestRun } from './table/longest-run.ts';

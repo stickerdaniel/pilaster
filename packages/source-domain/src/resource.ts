@@ -10,6 +10,7 @@ import {
 	nounOf,
 	refuse,
 	Resource,
+	type After,
 	type AnyAction,
 	type AnyCalendarOptions,
 	type AnyResource,
@@ -450,11 +451,13 @@ export const resourceWith =
 
 		checkLenses(listed);
 
+		const pageOf = (listing: Listing<AnyResource>, after: After) => ({
+			...listingOf(listing),
+			after
+		});
 		const mapping = {
-			list: (listing: Listing<AnyResource>, after: string | null) => ({
-				...listingOf(listing),
-				after
-			}),
+			list: pageOf,
+			listAt: pageOf,
 			total: filteredOf,
 			tally: ({ search, filters, lens, ...measured }: Counted<AnyResource>) => ({
 				...filteredOf({ search, filters, ...(lens !== undefined && { lens }) }),

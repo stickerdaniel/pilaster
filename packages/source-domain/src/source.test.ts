@@ -135,6 +135,11 @@ test('fields of one form that offer the same records read them once, also on a s
 	expect(choicesRead).toBe(1);
 });
 
+test('a source reads a position only when its mapping says how', async () => {
+	const { listAt } = await Effect.runPromise(Effect.provide(rooms, connected));
+	expect(listAt).toBeUndefined();
+});
+
 class Painted extends Domain.Event('Painted') {}
 class PaintRoom extends Domain.Command('PaintRoom', { events: [Painted] }) {}
 class Painting extends Domain.Aggregate('Painting', {

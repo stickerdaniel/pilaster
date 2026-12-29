@@ -2,7 +2,7 @@
 
 A resource is one kind of record in the admin, such as the products of the shop. You describe it once with `Records.Resource`, and a person gets:
 
-- a list with columns, a search, filters, sorts and pages of 25, 50 or 100 rows, where they [choose the columns](#columns-and-page-size)
+- a list with columns, a search, filters, sorts and pages of 25, 50, 100 or [all rows](#all-rows-on-one-page), where they [choose the columns](#columns-and-page-size)
 - a form to create a record and to edit it
 - a page for each record, with its fields and its history
 - an action to archive a record, and a list of the [archived ones](actions.md#restore-an-archived-record)
@@ -191,6 +191,64 @@ The types of the command refuse a second office. A second contract is possible, 
 The browser keeps what the person changed, for this person and this device. A column that you add to `list` later shows itself, and a field that you remove is forgotten. The page size stays too. The address of the second page and each later one holds its size, so a link opens the same rows for everybody.
 
 A list on the page of a record has the columns of the start and no button.
+
+### All rows on one page
+
+"Rows per page" below the list has "All" as its last entry. The person then scrolls through every row, and the arrows between the pages are gone. The foot says which rows are in view and how many there are, such as "Rows 501 to 510 of 1,000".
+
+- The list reads 100 rows at a time, where the person scrolls to. Each refresh reads the first 100 rows and up to 400 rows around the ones in view.
+- A row that somebody adds or removes further up moves nothing on the screen.
+- Home, End and the arrow keys reach each row from a link or a button in a row.
+- The box in the head takes every row that matches.
+- "All" goes up to 10,000 rows. In a longer list its place says "All, up to 10,000", and nobody can choose it. A search or a filter makes the list shorter.
+- A list on the page of a record has no "All".
+
+A `Records.Resource` needs nothing for it. An `Admin.Resource` with queries of your own offers "All" once its source has `listAt`. The query for a page then takes `Admin.After` and answers `before`. This is `deliveries.ts`:
+
+```ts deliveries.ts
+import * as Domain from '@alchemy.run/domain';
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { SignedIn } from './session.ts';
+
+const Cursor = Schema.NullOr(Schema.String);
+
+export class DeliveryPage extends Domain.Query('DeliveryPage', {
+	middleware: [SignedIn],
+	input: { search: Schema.String, take: Admin.PageSize, after: Admin.After },
+	success: Schema.Struct({
+		entries: Schema.Array(Schema.Struct({ id: Schema.String, day: Schema.String })),
+		previous: Cursor,
+		before: Cursor,
+		next: Cursor
+	})
+}) {}
+
+interface Asked {
+	readonly search: string;
+	readonly take: number;
+}
+
+export const pages = {
+	list: ({ search, take }: Asked, cursor: string | null) => ({ search, take, after: cursor }),
+	listAt: ({ search, take }: Asked, place: number | { readonly before: string }) => ({
+		search,
+		take,
+		after: place
+	})
+};
+```
+
+Put both functions into the mapping that you give to `connect(api).source`. The query answers each `after` in the order of the list:
+
+| `after`              | The page                                                      |
+| -------------------- | ------------------------------------------------------------- |
+| `null`               | the first rows                                                |
+| a cursor             | the rows behind it                                            |
+| a number             | the rows behind that many rows, so `5000` starts at row 5,001 |
+| `{ before: cursor }` | the last rows in front of it, from the top to the bottom      |
+
+`before` is the cursor of the first row of the page, and `null` when no row is in front of it. `page` of a `Table` from `pilaster/domain` answers all four. The types refuse `listAt` when the query does not answer `before`. Without `listAt` the list has the sizes up to 100.
 
 ## Change a value in the list
 

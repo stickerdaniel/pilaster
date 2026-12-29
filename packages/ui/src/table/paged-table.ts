@@ -30,6 +30,8 @@ import {
 } from '#repo/components/internal';
 import type { ReadChoices } from '#repo/fields/internal';
 import { readAt } from '../action/changes.ts';
+import { sizeItems, type Offered } from './late-long.ts';
+import type { Drawing } from './long-table.ts';
 import { ROW_ACTIONS, ROW_LINK } from './row-links.ts';
 
 export interface Editors<Msg, R> {
@@ -111,6 +113,7 @@ export interface Selecting<Msg, Row> {
 	readonly count: number;
 	readonly text: string;
 	readonly closed: boolean;
+	readonly all: 'none' | 'some' | 'ticked' | 'absent' | undefined;
 	readonly buttons: View.Children<Msg, never>;
 	readonly isTicked: (row: Row) => boolean | undefined;
 	readonly nameOf: (row: Row) => string;
@@ -118,9 +121,22 @@ export interface Selecting<Msg, Row> {
 	readonly onPage: (ticked: boolean) => Msg;
 }
 
+export interface LongList<Msg, Row> {
+	readonly offered: Offered;
+	readonly size: number;
+	readonly draw:
+		| undefined
+		| ((
+				rows: readonly Row[],
+				drawing: Drawing<Msg, unknown, Row>
+		  ) =>
+				| { readonly content: View.Content<Msg, unknown>; readonly foot: View.Content<Msg> }
+				| undefined);
+}
+
 export const PagedTable = <
 	Msg,
-	Row extends { readonly id: string },
+	Row extends { readonly id: string; readonly readAt?: number },
 	Field extends string,
 	R = never,
 	Needs = never
@@ -134,6 +150,7 @@ export const PagedTable = <
 		readonly position: Position;
 		readonly pageSize: number;
 		readonly pageSizes: readonly number[];
+		readonly long?: LongList<Msg, Row> | undefined;
 		readonly search: string | undefined;
 		readonly sort: Sort<Field>;
 		readonly defaultSort: Sort<Field>;
@@ -183,13 +200,17 @@ export const PagedTable = <
 
 	const pressedAll = (pressed: Html.Events['keydown']) => {
 		const isAll = pressed.key.toLowerCase() === 'a' && (pressed.ctrl || pressed.meta);
-		return isAll && !pressed.shift && !pressed.alt ? selecting?.onPage(true) : undefined;
+		return isAll && !pressed.shift && !pressed.alt && selecting?.all !== 'absent'
+			? selecting?.onPage(true)
+			: undefined;
 	};
 
 	const width = columns.length + (actions ? 1 : 0) + (selecting ? 1 : 0);
 	const boxes = selecting ? (loaded?.entries.map(selecting.isTicked) ?? []) : [];
 	const ticked = boxes.filter((box) => box !== undefined);
-	const pageState = ticked.includes(true) ? (ticked.includes(false) ? 'some' : 'ticked') : 'none';
+	const pageState =
+		selecting?.all ??
+		(ticked.includes(true) ? (ticked.includes(false) ? 'some' : 'ticked') : 'none');
 
 	const needed = widthOf(start, { actions: !!actions, ticks: !!selecting }) - EDGES_PX;
 	const spread = (px: number) => `max(${px}px, ${((px / needed) * 100).toFixed(3)}cqw)`;
@@ -269,32 +290,33 @@ export const PagedTable = <
 					)
 			);
 
-	const body = (): ReadonlyArray<View.Content<Msg, R | Needs>> => {
-		if (loading && skeletonRows > 0)
-			return Array.from({ length: skeletonRows }, (_, row) =>
-				TableRow(h, { class: ROW })
-					.key(`skeleton-${row}`)
-					.attr('aria-hidden', 'true')
-					.children(
-						selecting && TableCell(h, { class: 'pl-3' }).children(Skeleton(h, { class: 'size-4' })),
-						columns.map((column, index) =>
-							TableCell(h)
-								.key(column.id)
-								.children(column.skeleton(h, shareOf(row, index)))
-						),
-						actions && TableCell(h).children(Skeleton(h, { class: 'ml-auto size-8' }))
-					)
+	type Tr = ReturnType<typeof TableRow<Msg>>;
+	const asItIs = (tr: Tr) => tr;
+
+	const blank = (row: number, place = asItIs) =>
+		place(TableRow(h, { class: ROW }))
+			.key(`skeleton-${row}`)
+			.attr('aria-hidden', 'true')
+			.children(
+				selecting && TableCell(h, { class: 'pl-3' }).children(Skeleton(h, { class: 'size-4' })),
+				columns.map((column, index) =>
+					TableCell(h)
+						.key(column.id)
+						.children(column.skeleton(h, shareOf(row, index)))
+				),
+				actions && TableCell(h).children(Skeleton(h, { class: 'ml-auto size-8' }))
 			);
-		if (!loading && !loaded)
-			return [
-				message(options.failure ?? `Failed to load ${other}. Trying again.`, 'text-destructive')
-			];
-		if (!loaded?.entries.length)
-			return [message(options.narrowed ? 'No results.' : options.empty, 'text-muted-foreground')];
-		return loaded.entries.map((row, position) => {
-			const isTicked = selecting?.isTicked(row);
-			const href = options.href(row);
-			return TableRow(h, {
+
+	const drawnRow = (
+		row: Row,
+		position: number,
+		place = asItIs,
+		menu?: View.Content<Msg>
+	): View.Content<Msg, R | Needs> => {
+		const isTicked = selecting?.isTicked(row);
+		const href = options.href(row);
+		return place(
+			TableRow(h, {
 				class: cn(
 					ROW,
 					'has-data-popup-open:bg-muted/50',
@@ -303,46 +325,58 @@ export const PagedTable = <
 					editors?.rowClass(row.id)
 				)
 			})
-				.key(row.id)
-				.attr('aria-selected', isTicked === undefined ? undefined : isTicked ? 'true' : 'false')
-				.children(
-					selecting &&
-						TableCell(h, { class: 'pl-3' })
-							.attr(ROW_ACTIONS, '')
-							.children(
-								isTicked !== undefined &&
-									TickBox(h, {
-										key: `tick ${row.id}`,
-										label: `Select ${selecting.nameOf(row)}`,
-										state: isTicked ? 'ticked' : 'none',
-										closed: selecting.closed,
-										onKey: pressedAll,
-										onPress: ({ range }) => selecting.onRow(row, range)
-									})
-							),
-					columns.map((column, index) => {
-						const cell = column.cell(h, row, now);
-						const td = TableCell(h).key(column.id);
-						const content =
-							index === 0 && href !== undefined
-								? h.a
-										.ref(RowLink.at(rowLink(options.noun, row)))
-										.class(
-											'block rounded-sm font-medium outline-hidden hover:underline focus-visible:ring-3 focus-visible:ring-ring/50'
-										)
-										.attrs({ href, [ROW_LINK]: '' })
-										.children(cell)
-								: cell;
-						return editors
-							? editors.cell(td, { id: row.id, field: column.id, content })
-							: td.children(content);
-					}),
-					actions &&
-						TableCell(h, { class: 'text-right' })
-							.attr(ROW_ACTIONS, '')
-							.children(actions(row, position))
-				);
-		});
+		)
+			.key(row.id)
+			.attr('aria-selected', isTicked === undefined ? undefined : isTicked ? 'true' : 'false')
+			.children(
+				selecting &&
+					TableCell(h, { class: 'pl-3' })
+						.attr(ROW_ACTIONS, '')
+						.children(
+							isTicked !== undefined &&
+								TickBox(h, {
+									key: `tick ${row.id}`,
+									label: `Select ${selecting.nameOf(row)}`,
+									state: isTicked ? 'ticked' : 'none',
+									closed: selecting.closed,
+									onKey: pressedAll,
+									onPress: ({ range }) => selecting.onRow(row, range)
+								})
+						),
+				columns.map((column, index) => {
+					const cell = column.cell(h, row, row.readAt ?? now);
+					const td = TableCell(h).key(column.id);
+					const content =
+						index === 0 && href !== undefined
+							? h.a
+									.ref(RowLink.at(rowLink(options.noun, row)))
+									.class(
+										'block rounded-sm font-medium outline-hidden hover:underline focus-visible:ring-3 focus-visible:ring-ring/50'
+									)
+									.attrs({ href, [ROW_LINK]: '' })
+									.children(cell)
+							: cell;
+					return editors
+						? editors.cell(td, { id: row.id, field: column.id, content })
+						: td.children(content);
+				}),
+				actions &&
+					TableCell(h, { class: 'text-right' })
+						.attr(ROW_ACTIONS, '')
+						.children(menu ?? actions(row, position))
+			);
+	};
+
+	const body = (): ReadonlyArray<View.Content<Msg, R | Needs>> => {
+		if (loading && skeletonRows > 0)
+			return Array.from({ length: skeletonRows }, (_, row) => blank(row));
+		if (!loading && !loaded)
+			return [
+				message(options.failure ?? `Failed to load ${other}. Trying again.`, 'text-destructive')
+			];
+		if (!loaded?.entries.length)
+			return [message(options.narrowed ? 'No results.' : options.empty, 'text-muted-foreground')];
+		return loaded.entries.map((row, position) => drawnRow(row, position));
 	};
 
 	const move = (label: string, icon: typeof SearchIcon, target: Position | undefined, wide = '') =>
@@ -397,45 +431,55 @@ export const PagedTable = <
 		)
 	);
 
-	const content: View.Content<Msg, R | Needs> = Table(h, {
+	const head = TableHeader(h, { class: 'sticky top-0 z-10 bg-muted dark:bg-background' }).children(
+		TableRow(h, {
+			class: cn(
+				'hover:[&>th]:bg-muted dark:hover:[&>th]:bg-background',
+				!actions && "after:table-cell after:content-['']"
+			)
+		}).children(
+			selecting &&
+				TableHead(h, { class: 'pl-3' })
+					.style({ width: spread(TICKS_PX), minWidth: `${TICKS_PX}px` })
+					.children(
+						pageState !== 'absent' &&
+							TickBox(h, {
+								key: 'page',
+								label: selecting.all ? 'Select all rows' : 'Select this page',
+								state: pageState,
+								closed: selecting.all ? count === 0 : selecting.closed || ticked.length === 0,
+								ref: PageBox.at(selecting.list),
+								onKey: pressedAll,
+								onPress: () => selecting.onPage(pageState !== 'ticked')
+							})
+					),
+			columns.map(header),
+			actions &&
+				TableHead(h)
+					.style({ minWidth: `${ACTIONS_PX}px` })
+					.children(h.span.class('sr-only').children('Actions'))
+		)
+	);
+
+	const table = Table(h, {
 		class: 'min-w-(--least) table-fixed',
 		container: `@container ${within ? 'h-(--box)' : 'max-h-128 max-md:max-h-[min(32rem,60dvh)]'} min-h-0 flex-auto scroll-p-1 scroll-pt-11 overflow-x-auto overflow-y-scroll table-header-gutter`
-	})
-		.attr('role', editors && 'grid')
-		.children(
-			TableHeader(h, { class: 'sticky top-0 z-10 bg-muted dark:bg-background' }).children(
-				TableRow(h, {
-					class: cn(
-						'hover:[&>th]:bg-muted dark:hover:[&>th]:bg-background',
-						!actions && "after:table-cell after:content-['']"
-					)
-				}).children(
-					selecting &&
-						TableHead(h, { class: 'pl-3' })
-							.style({ width: spread(TICKS_PX), minWidth: `${TICKS_PX}px` })
-							.children(
-								TickBox(h, {
-									key: 'page',
-									label: 'Select this page',
-									state: pageState,
-									closed: selecting.closed || ticked.length === 0,
-									ref: PageBox.at(selecting.list),
-									onKey: pressedAll,
-									onPress: () => selecting.onPage(pageState !== 'ticked')
-								})
-							),
-					columns.map(header),
-					actions &&
-						TableHead(h)
-							.style({ minWidth: `${ACTIONS_PX}px` })
-							.children(h.span.class('sr-only').children('Actions'))
-				)
-			),
-			TableBody(h, { class: endsEarly ? '*:last:border-b!' : '' }).children(body())
-		);
+	}).attr('role', editors && 'grid');
+	const tbody = TableBody(h, { class: endsEarly ? '*:last:border-b!' : '' });
+
+	const long = options.long?.draw?.(loaded?.entries ?? [], {
+		row: drawnRow,
+		blank,
+		head,
+		table,
+		body: tbody
+	});
+	const content: View.Content<Msg, R | Needs> =
+		(long?.content as View.Content<Msg, R | Needs> | undefined) ??
+		table.children(head, tbody.children(body()));
 
 	const frame = h.div.class('flex min-h-0 min-w-0 flex-col overflow-hidden rounded-md border');
-	const table = (selecting ? frame.on('keydown', pressedAll, { preventDefault: true }) : frame)
+	const framed = (selecting ? frame.on('keydown', pressedAll, { preventDefault: true }) : frame)
 		.style({
 			'--least': `calc(${least})`,
 			...(within && {
@@ -504,11 +548,8 @@ export const PagedTable = <
 							key: 'page-size',
 							props: {
 								label: 'Rows per page',
-								items: options.pageSizes.map((size) => ({
-									value: String(size),
-									label: String(size)
-								})),
-								value: String(pageSize),
+								items: sizeItems(options.pageSizes, options.long?.offered),
+								value: String(options.long?.size ?? pageSize),
 								size: 'sm',
 								side: 'top'
 							},
@@ -517,28 +558,30 @@ export const PagedTable = <
 					)
 				),
 				h.div.class('text-sm font-medium tabular-nums lg:min-w-32').children(
-					Option.match(pageCount, {
-						onNone: () => `Page ${position.page}`,
-						onSome: (count) => `Page ${position.page} of ${count}`
-					})
+					long?.foot ??
+						Option.match(pageCount, {
+							onNone: () => `Page ${position.page}`,
+							onSome: (count) => `Page ${position.page} of ${count}`
+						})
 				),
-				h.div
-					.class('ml-auto flex items-center gap-2 lg:ml-0')
-					.children(
-						move(
-							'Go to first page',
-							ChevronsLeftIcon,
-							position.page > 1 ? FIRST_PAGE : undefined,
-							'hidden lg:flex'
-						),
-						move('Go to previous page', ChevronLeftIcon, previous),
-						move('Go to next page', ChevronRightIcon, next),
-						move('Go to last page', ChevronsRightIcon, last, 'hidden lg:flex')
-					)
+				!long &&
+					h.div
+						.class('ml-auto flex items-center gap-2 lg:ml-0')
+						.children(
+							move(
+								'Go to first page',
+								ChevronsLeftIcon,
+								position.page > 1 ? FIRST_PAGE : undefined,
+								'hidden lg:flex'
+							),
+							move('Go to previous page', ChevronLeftIcon, previous),
+							move('Go to next page', ChevronRightIcon, next),
+							move('Go to last page', ChevronsRightIcon, last, 'hidden lg:flex')
+						)
 			)
 		);
 
 	return h.div
 		.class(`flex min-h-0 min-w-0 flex-col ${within ? '@container col-span-full gap-3' : 'gap-6'}`)
-		.children(toolbar, table, footer);
+		.children(toolbar, framed, footer);
 };

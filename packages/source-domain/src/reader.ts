@@ -35,6 +35,7 @@ import {
 	textsOf,
 	whereOf,
 	wordsOf,
+	type After,
 	type AnyResource,
 	type Contains,
 	type Counted,
@@ -511,7 +512,7 @@ export const readerOf = <N extends string>(
 
 		const page = Effect.fn(function* (
 			asker: Person,
-			{ after, take, sort, ...filtered }: Sorted & { readonly after: string | null }
+			{ after, take, sort, ...filtered }: Sorted & { readonly after: After }
 		) {
 			const { entries, ...cursors } = yield* own.page(
 				yield* select(asker, filtered, { sort }),

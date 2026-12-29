@@ -156,7 +156,7 @@ const Cursor = Schema.NullOr(Schema.String);
 
 export class RequestPage extends Domain.Query('RequestPage', {
 	middleware,
-	input: { ...listing, after: Cursor },
+	input: { ...listing, after: Admin.After },
 	success: Admin.LensPage(Request),
 	rejects: [CursorRefused]
 }) {}
@@ -190,7 +190,7 @@ export class Rooms extends Records.Resource('Rooms', {
 
 Put the three queries into the model beside those of `Records.all`. `connect(api).sources(Rooms)` asks them. For an `Admin.Resource` with sources by hand, add the layer `connect(api).lenses(Rooms)`.
 
-The queries take the words `search`, `filters`, `sort`, `take` and `after`, and each query gets the words that its `input` names. The types refuse a lens that offers a search, a filter or a sort that its queries do not take.
+The queries take the words `search`, `filters`, `sort`, `take` and `after`, and each query gets the words that its `input` names. The types refuse a lens that offers a search, a filter or a sort that its queries do not take. With `Admin.After` for `after`, the list can show [all rows on one page](resources.md#all-rows-on-one-page).
 
 | Option         | What it sets                                                           | Without it                     |
 | -------------- | ---------------------------------------------------------------------- | ------------------------------ |

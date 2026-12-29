@@ -18,6 +18,11 @@ export type PageSize = typeof PageSize.Type;
 
 export const PAGE_SIZES = [25, 50, 100] as const satisfies readonly PageSize[];
 export const USUAL_SIZE = PAGE_SIZES[0];
+export const ALL_ROWS = 10_000;
+export const SIZES = [...PAGE_SIZES, ALL_ROWS] as const;
+export const MOST_AT_A_TIME = 100 satisfies PageSize;
+
+type SizeAsked = PageSize | typeof ALL_ROWS;
 
 type FilterOf<R extends AnyResource> = R['filters'][number];
 type FilterableOf<R extends AnyResource> = FilterOf<R> | ReferenceOf<R['schema']>;
@@ -69,7 +74,7 @@ export type AddressFields<R extends AnyResource> = {
 	readonly search: Schema.withDecodingDefaultKey<Schema.String>;
 	readonly sort: Schema.optional<Schema.Literals<ReadonlyArray<Order<R>>>>;
 	readonly page: Schema.withDecodingDefaultKey<Schema.Int>;
-	readonly page_size: Defaulted<PageSize> | Schema.optional<Schema.Literals<readonly PageSize[]>>;
+	readonly page_size: Defaulted<PageSize> | Schema.optional<Schema.Literals<readonly SizeAsked[]>>;
 	readonly cursor: Schema.optional<Schema.String>;
 } & {
 	readonly [Filter in FilterableOf<R>]: Schema.optional<
@@ -81,7 +86,7 @@ export type Address<R extends AnyResource> = {
 	readonly search: string;
 	readonly sort?: Order<R> | undefined;
 	readonly page: number;
-	readonly page_size?: PageSize | undefined;
+	readonly page_size?: SizeAsked | undefined;
 	readonly cursor?: string | undefined;
 } & AskedFilters<R>;
 
@@ -132,7 +137,7 @@ export const addressFields = <R extends AnyResource>(
 		page: defaulted(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)), 1),
 		page_size: sizes
 			? defaulted(Schema.Literals(sizes), sizes[0] ?? USUAL_SIZE)
-			: Schema.optional(Schema.Literals(PAGE_SIZES)),
+			: Schema.optional(Schema.Literals(SIZES)),
 		cursor: Schema.optional(Schema.String)
 	} as unknown as AddressFields<R>;
 };
@@ -174,6 +179,6 @@ export const listingOf = <R extends AnyResource>(resource: R, address: Address<R
 		sort: (known
 			? { by: known, descending: order === 'desc' }
 			: startOrder(resource, filters)) as Listing<R>['sort'],
-		take: address.page_size ?? USUAL_SIZE
+		take: Math.min(address.page_size ?? USUAL_SIZE, MOST_AT_A_TIME) as PageSize
 	};
 };

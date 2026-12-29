@@ -59,6 +59,7 @@ export const BookingSource = Layer.effect(
 	bookings.Source,
 	demo.source(Bookings, {
 		list: (listing, after) => ({ ...listingOf(listing), after }),
+		listAt: (listing, place) => ({ ...listingOf(listing), after: place }),
 		total: filterOf,
 		lastPage: listingOf,
 		record: (bookingId) => ({ bookingId }),
