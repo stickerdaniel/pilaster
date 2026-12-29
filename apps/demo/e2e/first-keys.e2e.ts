@@ -53,7 +53,7 @@ const planOnAll = async (page: Page) => {
 	await dialog(page).getByLabel('Due on').fill('2027-03-01');
 	await dialog(page)
 		.getByRole('button', { name: /^Plan / })
-		.click();
+		.press('Enter');
 	await expect(dialog(page)).toHaveCount(0);
 	await expect(button(page, /^Your actions/)).toBeVisible();
 };
@@ -226,6 +226,43 @@ test('a key reaches the sidebar that opens while the page still loads', async ({
 	await page.keyboard.press('Escape');
 	await expect(dialog(page)).toHaveCount(0);
 	await expect(button(page, 'Open sidebar')).toBeFocused();
+});
+
+test('Escape leads back to the runs while the list lets go of its selection', async ({
+	page,
+	start: serve
+}) => {
+	await page.setViewportSize(PHONE);
+	await open(page, await serve(few), { path: '/repairs' });
+	await expect(page.locator('tbody').getByRole('checkbox').first()).toBeVisible();
+	const list = Promise.withResolvers<void>();
+	await page.route('**/api/', async (route) => {
+		if (/"tag":"(PilasterRunAnswer|RepairPage)"/.test(route.request().postData() ?? ''))
+			await list.promise;
+		return route.continue();
+	});
+	await planOnAll(page);
+	const selected = page.getByRole('button', { name: /^Actions for \d+ selected repairs$/ });
+	await button(page, /^Your actions/).focus();
+	await page.keyboard.press('Enter');
+	await expect(dialog(page).locator(':focus')).toHaveCount(1);
+	await expect(selected).toHaveCount(1);
+	const frames = await page.evaluateHandle(() => {
+		const frame = window.requestAnimationFrame.bind(window);
+		const held: FrameRequestCallback[] = [];
+		window.requestAnimationFrame = (run) => held.push(run);
+		return () => {
+			window.requestAnimationFrame = frame;
+			for (const run of held) frame(run);
+		};
+	});
+	await page.keyboard.press('Escape');
+	await expect(page.locator('[role=dialog][inert]')).toHaveCount(1);
+	list.resolve();
+	await expect(selected).toHaveCount(0);
+	await frames.evaluate((release) => release());
+	await expect(dialog(page)).toHaveCount(0);
+	await expect(button(page, /^Your actions/)).toBeFocused();
 });
 
 const AWAY: ReadonlyArray<readonly [string, (row: Locator) => Promise<void>]> = [

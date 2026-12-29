@@ -25,7 +25,7 @@ export const PopupPortal = <Msg>(
 ) => {
 	const by = () =>
 		parts.openMethod ??
-		(globalThis.window?.matchMedia('(pointer:coarse)').matches ? 'touch' : 'keyboard');
+		(globalThis.matchMedia?.('(pointer:coarse)').matches ? 'touch' : 'keyboard');
 	return (
 		parts
 			.portal(h.div)
