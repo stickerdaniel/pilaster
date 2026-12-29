@@ -77,7 +77,8 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 		routes: anyRoutes,
 		personOf: person,
 		holds: (id) => holds(person(id)),
-		cellsOf: (name) => (viewsOf.get(name)?.cells ?? {}) as ReturnType<Setup['cellsOf']>
+		cellsOf: (name) => (viewsOf.get(name)?.cells ?? {}) as ReturnType<Setup['cellsOf']>,
+		pagesOf: (name) => desks.get(name)?.pages()
 	};
 	const deskOf = (resource: AnyResource): Desk => {
 		const entry = entryOf(setup, resource);

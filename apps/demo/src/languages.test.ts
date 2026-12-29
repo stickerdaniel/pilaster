@@ -220,11 +220,11 @@ test('a list, a page, a history and a choice show the first text that exists, wi
 		yield* form.expect(Locator.inside(picker('Exhibit (optional)'), german)).toExist();
 		yield* form.click(picker('Exhibit (optional)'));
 		yield* form.expect(Locator.inside(HtmlLocator.role('option'), german)).toExist();
-		expect(form.root.all(HtmlLocator.role('option')).map(Locator.textOf)).toEqual([
+		const options = form.root.all(HtmlLocator.role('option')).map(Locator.textOf);
+		expect(options.filter((text) => text !== 'New exhibit')).toEqual([
 			'None',
 			'Hafenlaterne (German)',
-			'Pocket compass',
-			'New exhibit'
+			'Pocket compass'
 		]);
 	}).pipe(Effect.scoped, Effect.runPromise));
 

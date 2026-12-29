@@ -1,7 +1,9 @@
 import * as Schema from 'effect/Schema';
 import * as Equal from 'effect/Equal';
 import * as Struct from 'effect/Struct';
+import type { Remedy } from '#repo/components/internal';
 import { availableAfter, mergedInto, type AnyResource } from '#repo/core/internal';
+import type { Adding } from './adding.ts';
 import type { AnyRow, Values } from './kit.ts';
 
 export const SavedChange = Schema.Struct({
@@ -12,6 +14,32 @@ export const SavedChange = Schema.Struct({
 	labels: Schema.Record(Schema.String, Schema.UndefinedOr(Schema.String))
 });
 export type SavedChange = typeof SavedChange.Type;
+
+export const kept = <A>() => Schema.Unknown as unknown as Schema.Codec<A, unknown>;
+
+export interface News {
+	readonly adding?: Adding;
+	readonly saved?: SavedChange;
+	readonly refused?: unknown;
+	readonly drafts?: Readonly<Record<string, string>>;
+	readonly isUsed?: boolean;
+}
+export const News = kept<News>();
+
+export interface Nested {
+	readonly depth: number;
+	readonly begins: {
+		readonly input: string;
+		readonly draft: string;
+		readonly label: string;
+	} | null;
+	readonly about: <Msg>(
+		field: string,
+		busy: boolean,
+		told: (news: News) => Msg
+	) => { readonly error?: string; readonly remedy?: Remedy<Msg> | undefined } | null;
+}
+export const Nested = kept<Nested>();
 
 const valuesOf = (record: object) => record as Values;
 type Seen = NonNullable<AnyRow['seenAt']>;

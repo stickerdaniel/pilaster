@@ -125,7 +125,7 @@ test('a person types and picks in a list that opens over a message', async ({ pa
 	await room.click();
 	await expect(page.getByRole('combobox', { name: 'Search room' })).toBeFocused();
 	await pressUnderMessage(page, page.getByRole('option', { name: 'New room' }));
-	await expect(page.getByRole('dialog', { name: 'Create room' })).toBeVisible();
+	await expect(page.getByRole('dialog', { name: 'New room' })).toBeVisible();
 });
 
 test('a person presses what a popover shows in the place of a message', async ({ page, start }) => {

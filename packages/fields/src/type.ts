@@ -1,8 +1,8 @@
 import type * as Schema from 'effect/Schema';
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
-import type { AnyPanel, Field, Language, Right, Size, StoredFile } from '#repo/core/internal';
-import type { Remedy } from '#repo/components/internal';
+import type { Field, Language, Size, StoredFile } from '#repo/core/internal';
+import type { newRow, Remedy } from '#repo/components/internal';
 import type { ReadChoices } from './choices.ts';
 
 export type HrefOf = (
@@ -49,9 +49,9 @@ export interface Told {
 	readonly theirs: { readonly value: string | null } | undefined;
 }
 
-export interface Adds {
-	readonly panel: AnyPanel;
-	readonly may: (right: Right) => boolean;
+export interface Offer {
+	readonly row?: (term: string, isSettled: boolean) => ReturnType<typeof newRow>;
+	readonly empty?: string;
 }
 
 export interface Entered<Msg> extends Note {
@@ -70,8 +70,7 @@ export interface Entered<Msg> extends Note {
 	readonly readOnly: boolean;
 	readonly busy: boolean;
 	readonly autofocus: boolean;
-	readonly adds?: Adds | undefined;
-	readonly offer?: { readonly adds?: string; readonly empty?: string } | undefined;
+	readonly offer?: Offer | undefined;
 	readonly remedy?: Remedy<Msg> | undefined;
 	readonly told?: readonly Told[];
 	readonly read?: string;

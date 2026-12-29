@@ -4,11 +4,11 @@ import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { Adds, Combobox, NEW, newRow } from '#repo/components/internal';
+import { Combobox, NEW } from '#repo/components/internal';
 import { languageOf } from '#repo/core/internal';
 import { Choice, Follows, isRefused, ReadChoices } from './choices.ts';
 import { initialsOf } from './initials.ts';
-import { Language, NONE } from './parts.ts';
+import { Language, NONE, Offered } from './parts.ts';
 
 const FEW = 7;
 
@@ -42,7 +42,7 @@ export const Picker = Html.component({
 		describedBy: Schema.UndefinedOr(Schema.String),
 		autofocus: Schema.Boolean,
 		opens: Schema.Boolean,
-		...Adds
+		offer: Offered
 	}),
 	model: Schema.Struct({ term: Schema.String, taken: Schema.Array(Taken) }),
 	message: PickerMessage,
@@ -77,7 +77,7 @@ export const Picker = Html.component({
 		}
 	},
 	view: (h, { term, taken }) => {
-		const { title, optional, avatars, languages, form, follows, value, label, adds, ...control } =
+		const { title, optional, avatars, languages, form, follows, value, label, offer, ...control } =
 			h.props;
 		const first = Option.getOrUndefined(AsyncResult.value(h.queries.first));
 		const asks = term !== '' && first?.complete === false;
@@ -114,16 +114,16 @@ export const Picker = Html.component({
 					: AsyncResult.isFailure(answer)
 						? 'Failed to load. Trying again.'
 						: settled
-							? (control.empty ?? 'No matches.')
+							? (offer?.empty ?? 'No matches.')
 							: 'Loading...',
 				items: [
 					...(optional && chosen && !asks ? [NONE] : []),
 					...choices.map(itemOf),
-					...newRow(adds, term, settled)
+					...(offer?.row ? [offer.row(term, settled)] : [])
 				],
 				chosen: chosen && itemOf(chosen),
 				filtered: asks && settled,
-				searchable: adds !== undefined || !first?.complete || first.entries.length > FEW,
+				searchable: offer?.row !== undefined || !first?.complete || first.entries.length > FEW,
 				disabled: control.disabled,
 				readonly: control.readonly,
 				invalid: control.invalid,

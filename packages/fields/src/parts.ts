@@ -15,7 +15,7 @@ import {
 	Skeleton
 } from '#repo/components/internal';
 import { previewed } from './previewed.ts';
-import type { Entered, TextIn } from './type.ts';
+import type { Entered, Offer, TextIn } from './type.ts';
 
 export const TextSkeleton = <Msg>(h: Html.H<Msg>, share: string): View.Content<Msg> =>
 	h.div
@@ -23,6 +23,8 @@ export const TextSkeleton = <Msg>(h: Html.H<Msg>, share: string): View.Content<M
 		.children(Skeleton(h, { class: 'h-4' }).style({ width: share }));
 
 export const Language = Schema.Struct({ code: Schema.String, name: Schema.String });
+
+export const Offered = Schema.optional(Schema.Unknown as unknown as Schema.Codec<Offer, unknown>);
 
 export const Columns = <Msg>(
 	h: Html.H<Msg>,

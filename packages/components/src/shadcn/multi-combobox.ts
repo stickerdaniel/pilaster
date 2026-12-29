@@ -3,7 +3,7 @@ import * as Schema from 'effect/Schema';
 import { Command, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Combobox as ComboboxPrimitive } from 'effect/ui/kit';
-import { ComboboxPopup, NEW } from './combobox.ts';
+import { ComboboxPopup, Drawn, NEW } from './combobox.ts';
 import { CheckIcon, Icon, XIcon } from './icon.ts';
 import { cn } from './utils.ts';
 
@@ -28,7 +28,7 @@ const Item = Schema.Struct({
 	lang: Schema.optionalKey(Schema.UndefinedOr(Schema.String)),
 	detail: Schema.optionalKey(Schema.String),
 	refused: Schema.optionalKey(Schema.String),
-	disabled: Schema.optionalKey(Schema.Boolean)
+	...Drawn
 });
 
 const PassEscapeOn = Command.make('PassEscapeOn', {}, () =>
@@ -165,43 +165,51 @@ export const MultiCombobox = Html.component({
 									placeholder: chosen.length === 0 ? h.props.placeholder : undefined
 								})
 						),
-					ComboboxPopup(h, combobox, { label, empty: h.props.empty, items }, null, (item) => {
-						const { lang, detail, refused } = items.find(({ value }) => value === item.value) ?? {};
-						const mark = combobox.itemIndicator({ element: h.span, value: item.value });
-						return combobox
-							.item({
-								element: h.div.class(
-									'flex w-full cursor-default items-start gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground'
-								),
-								value: item.value
-							})
-							.attr('data-slot', 'combobox-item')
-							.children(
-								h.span
-									.class(
-										cn(
-											'mt-0.5 grid size-4 shrink-0 place-content-center rounded-[4px] border shadow-xs',
-											mark
-												? 'border-primary bg-primary text-primary-foreground'
-												: 'border-input bg-background dark:bg-input/30',
-											refused !== undefined && 'opacity-50'
+					ComboboxPopup(
+						h,
+						combobox,
+						{ label, empty: h.props.empty },
+						null,
+						combobox.items.map((item) => {
+							const { lang, detail, refused, draw } =
+								items.find(({ value }) => value === item.value) ?? {};
+							if (draw) return draw(h, combobox);
+							const mark = combobox.itemIndicator({ element: h.span, value: item.value });
+							return combobox
+								.item({
+									element: h.div.class(
+										'flex w-full cursor-default items-start gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground'
+									),
+									value: item.value
+								})
+								.attr('data-slot', 'combobox-item')
+								.children(
+									h.span
+										.class(
+											cn(
+												'mt-0.5 grid size-4 shrink-0 place-content-center rounded-[4px] border shadow-xs',
+												mark
+													? 'border-primary bg-primary text-primary-foreground'
+													: 'border-input bg-background dark:bg-input/30',
+												refused !== undefined && 'opacity-50'
+											)
+										)
+										.attr('aria-hidden', 'true')
+										.children(mark?.children(Icon(h, CheckIcon, 'size-3.5'))),
+									h.span.class('grid min-w-0 flex-1').children(
+										h.span
+											.class(cn('truncate', refused !== undefined && 'text-muted-foreground'))
+											.attr('lang', lang)
+											.children(item.label),
+										[detail, refused].map(
+											(line) =>
+												line !== undefined &&
+												h.span.class('text-xs text-pretty text-muted-foreground').children(line)
 										)
 									)
-									.attr('aria-hidden', 'true')
-									.children(mark?.children(Icon(h, CheckIcon, 'size-3.5'))),
-								h.span.class('grid min-w-0 flex-1').children(
-									h.span
-										.class(cn('truncate', refused !== undefined && 'text-muted-foreground'))
-										.attr('lang', lang)
-										.children(item.label),
-									[detail, refused].map(
-										(line) =>
-											line !== undefined &&
-											h.span.class('text-xs text-pretty text-muted-foreground').children(line)
-									)
-								)
-							);
-					})
+								);
+						})
+					)
 				)
 		});
 	}

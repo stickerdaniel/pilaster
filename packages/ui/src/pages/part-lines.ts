@@ -28,6 +28,7 @@ import { followersOf, type AnyBoundField, type ReadChoices } from '#repo/fields/
 import type { FormFiles } from '../files/late-files.ts';
 import { MayStart, UploadState, Uploads, type AsksSource, type Started } from '../files/uploads.ts';
 import { FocusInput, ShowFocused } from '../focus.ts';
+import type { Adding } from './adding.ts';
 import { isLine, lackingIn, ownerOf, wholeTitleOf, type Entry, type Problem } from './entries.ts';
 import { capital, valuesOf, type Kit } from './kit.ts';
 import { inLineGroups, LineGroup } from './line-group.ts';
@@ -44,6 +45,7 @@ import {
 	thereIn,
 	type PartRow
 } from './part-drafts.ts';
+import { kept } from './saved.ts';
 
 const Row = Schema.Struct({
 	id: Schema.String,
@@ -76,7 +78,7 @@ const LinesProps = Schema.Struct({
 	went: Went,
 	uploads: Uploads,
 	record: Schema.NullOr(Schema.String),
-	person: Schema.String
+	adding: kept<Adding | null>()
 });
 type LinesProps = typeof LinesProps.Type;
 
@@ -483,12 +485,10 @@ const partLinesOf = (kit: Kit, own: AnyBoundField, files?: FormFiles) => {
 		);
 		const { label } = $.model;
 		const isNamed = name !== '' && byInput[input]?.relation;
-		return change(
-			$,
-			rows,
-			{ label: isNamed ? labelWith(label, input, [[draft, name]]) : label },
-			upload
-		);
+		const next = isNamed ? labelWith(label, input, [[draft, name]]) : label;
+		return $.props.adding?.asks(byInput[input], draft)
+			? $.emit(LinesEvents.Changed({ draft: draftOfRows(rows), label: next, upload }))
+			: change($, rows, { label: next }, upload);
 	};
 
 	const tookTheirs = ($: Update, key: string) => {
@@ -603,9 +603,10 @@ const partLinesOf = (kit: Kit, own: AnyBoundField, files?: FormFiles) => {
 					optional,
 					busy,
 					help:
-						was === undefined || isTaken
+						h.props.adding?.help(`${drafts.field.id} ${row.id} ${field.id}`, draft) ??
+						(was === undefined || isTaken
 							? field.help
-							: `Was ${field.textOf(was, nameIn(label, field.id, was)) || 'empty'}`,
+							: `Was ${field.textOf(was, nameIn(label, field.id, was)) || 'empty'}`),
 					error,
 					remedy: remedyFor(notes, inLanguage(wholeTitleOf(field).toLowerCase(), own))
 				};
@@ -641,7 +642,7 @@ const partLinesOf = (kit: Kit, own: AnyBoundField, files?: FormFiles) => {
 									missing: lacking.includes(entry),
 									invalid: error !== undefined,
 									onChange: typed,
-									adds: { panel: kit.panel, may: kit.holds(h.props.person) }
+									offer: h.props.adding?.offer(field)
 								})
 					);
 			};

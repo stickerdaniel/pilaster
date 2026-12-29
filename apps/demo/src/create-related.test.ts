@@ -3,7 +3,7 @@ import * as Effect from 'effect/Effect';
 import * as Latch from 'effect/Latch';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
-import { expect, test } from 'vitest';
+import { beforeAll, expect, test } from 'vitest';
 import { button, visit } from './testing/app.ts';
 import { pdf, placeFor, stubUploads } from './testing/uploads.ts';
 import { openVenue, type Role } from './testing/venue.ts';
@@ -64,6 +64,17 @@ const open = (
 		return { ...venue, ...session, press, search, ask };
 	});
 
+beforeAll(() =>
+	Effect.gen(function* () {
+		const page = yield* open('/rooms/new');
+		yield* page.click(inside(ROOM, field('Location')));
+		while (page.root.all(option('New location')).length === 0) {
+			yield* Effect.promise(() => pause(20));
+			yield* page.settled;
+		}
+	}).pipe(Effect.scoped, Effect.runPromise)
+);
+
 const name = inside(LOCATION, label('Name'));
 const create = inside(LOCATION, button('Create location'));
 
@@ -103,6 +114,8 @@ test('the first of all rows wins, and the last row creates without a name', () =
 		yield* page.search(inside(ROOM, field('Location')), 'location', 'north');
 		yield* page.expect(option('North Annex')).toHaveAttribute('data-highlighted', '');
 		yield* page.expect(option('New location “north”')).toExist();
+		yield* page.type(Locator.inside(popup, label('Search location')), 'Harbour ');
+		yield* page.expect(option('New location “Harbour”')).toHaveAttribute('data-highlighted', '');
 		yield* page.type(Locator.inside(popup, label('Search location')), '');
 		yield* page.settled;
 		yield* page.press(option('New location'));

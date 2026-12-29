@@ -52,6 +52,7 @@ import {
 } from '#repo/core/internal';
 import type { AnyBoundField, bindFields, FieldTypes } from '#repo/fields/internal';
 import { queriesOf } from '../resource/resource-queries.ts';
+import type { Pages } from './desk.ts';
 import { AskedExport } from './exporting.ts';
 import { Choice } from './person-store.ts';
 import type { RowTrend } from './row-trends.ts';
@@ -112,6 +113,7 @@ export interface Setup {
 	readonly personOf: (id: string) => unknown;
 	readonly holds: (person: string) => (right: Right) => boolean;
 	readonly cellsOf: (resourceName: string) => { readonly [field in string]?: Cell };
+	readonly pagesOf: (resourceName: string) => Pages | undefined;
 }
 
 export interface Offer {
@@ -418,6 +420,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		cells: setup.cellsOf(resourceName),
 		panel,
 		holds,
+		pagesOf: setup.pagesOf,
 		shapeOf: (action: AnyAction) => shapes.get(action) ?? 'dialog',
 		actionNamed: (name: string) =>
 			[create, update, ...actions].find((action) => action?.actionName === name),

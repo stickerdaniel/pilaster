@@ -3,7 +3,7 @@ import { UiSchema, type Component, type View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Combobox as ComboboxPrimitive } from 'effect/ui/kit';
 import { Avatar } from './avatar.ts';
-import { CheckIcon, ChevronsUpDownIcon, Icon, PlusIcon, SearchIcon } from './icon.ts';
+import { CheckIcon, ChevronsUpDownIcon, Icon, SearchIcon } from './icon.ts';
 import { TRIGGER } from './select.ts';
 
 const ComboboxMessage = UiSchema.TaggedEnum({
@@ -18,43 +18,33 @@ const ComboboxEvents = UiSchema.TaggedEnum({
 	Picked: { value: Schema.String }
 });
 
-const ROW =
+export const ROW =
 	'relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground';
+
+export type ComboboxParts = Component.Headless.Parts<typeof ComboboxPrimitive>;
+
+export const NEW = '+';
+
+type DrawRow = <Msg>(h: Html.H<Msg>, combobox: ComboboxParts) => View.Content<Msg>;
+export const Drawn = {
+	disabled: Schema.optionalKey(Schema.Boolean),
+	draw: Schema.optionalKey(Schema.Unknown as unknown as Schema.Codec<DrawRow, unknown>)
+};
 
 const ComboboxItem = Schema.Struct({
 	value: Schema.String,
 	label: Schema.String,
 	lang: Schema.optional(Schema.String),
 	initials: Schema.optionalKey(Schema.String),
-	disabled: Schema.optionalKey(Schema.Boolean)
+	...Drawn
 });
-
-type ComboboxParts = Component.Headless.Parts<typeof ComboboxPrimitive>;
-
-export const NEW = '+';
-
-export const Adds = {
-	adds: Schema.optional(Schema.String),
-	empty: Schema.optional(Schema.String)
-};
-
-export const newRow = (adds: string | undefined, term: string, isSettled: boolean) =>
-	adds ? [{ value: NEW, label: term ? `${adds} “${term}”` : adds, disabled: !isSettled }] : [];
 
 export const ComboboxPopup = <Msg>(
 	h: Html.H<Msg>,
 	combobox: ComboboxParts,
-	{
-		label,
-		empty,
-		items
-	}: {
-		readonly label: string;
-		readonly empty: string;
-		readonly items: ReadonlyArray<{ readonly label: string }>;
-	},
+	{ label, empty }: { readonly label: string; readonly empty: string },
 	search: View.Children<Msg, never>[number],
-	drawn: (item: ComboboxParts['items'][number]) => View.Content<Msg>
+	items: ReadonlyArray<View.Content<Msg>>
 ) =>
 	combobox.positioner(h.div.class('m-0 overflow-visible border-0 bg-transparent p-0')).children(
 		combobox
@@ -77,24 +67,7 @@ export const ComboboxPopup = <Msg>(
 						)
 					)
 					.attr('aria-label', label)
-					.children(
-						combobox.items.map((item) =>
-							item.value === NEW
-								? h.div
-										.key(NEW)
-										.class('sticky bottom-0 -mx-1 -mb-1 border-t bg-popover p-1 not-first:mt-1')
-										.children(
-											combobox
-												.item({ element: h.div.class(ROW), value: NEW })
-												.attr('data-slot', 'combobox-item')
-												.children(
-													Icon(h, PlusIcon, 'size-4'),
-													h.span.class('min-w-0 truncate').children(items.at(-1)?.label)
-												)
-										)
-								: drawn(item)
-						)
-					)
+					.children(items)
 			)
 	);
 
@@ -186,7 +159,7 @@ export const Combobox = Html.component({
 					ComboboxPopup(
 						h,
 						combobox,
-						{ label, empty: h.props.empty, items },
+						{ label, empty: h.props.empty },
 						h.div
 							.class(
 								searchable
@@ -208,8 +181,10 @@ export const Combobox = Html.component({
 										placeholder: 'Search...'
 									})
 							),
-						(item) => {
-							const { initials, lang } = items.find(({ value }) => value === item.value) ?? {};
+						combobox.items.map((item) => {
+							const { initials, lang, draw } =
+								items.find(({ value }) => value === item.value) ?? {};
+							if (draw) return draw(h, combobox);
 							return combobox
 								.item({
 									element: h.div.class(ROW),
@@ -226,7 +201,7 @@ export const Combobox = Html.component({
 										})
 										?.children(Icon(h, CheckIcon, 'size-4'))
 								);
-						}
+						})
 					)
 				)
 		});

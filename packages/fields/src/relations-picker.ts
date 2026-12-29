@@ -3,10 +3,10 @@ import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { Adds, MultiCombobox, NEW, newRow } from '#repo/components/internal';
+import { MultiCombobox, NEW } from '#repo/components/internal';
 import { labelOfList, languageOf } from '#repo/core/internal';
 import { Choice, isRefused, ReadChoices } from './choices.ts';
-import { Language } from './parts.ts';
+import { Language, Offered } from './parts.ts';
 
 const Ids = Schema.Array(Schema.String);
 const Taken = Schema.Struct({ form: Schema.String, choice: Choice });
@@ -33,7 +33,7 @@ export const RelationsPicker = Html.component({
 		invalid: Schema.Boolean,
 		describedBy: Schema.UndefinedOr(Schema.String),
 		autofocus: Schema.Boolean,
-		...Adds
+		offer: Offered
 	}),
 	model: Schema.Struct({ term: Schema.String, taken: Schema.Array(Taken) }),
 	message: RelationsMessage,
@@ -103,11 +103,11 @@ export const RelationsPicker = Html.component({
 					: AsyncResult.isFailure(answer)
 						? 'Failed to load. Trying again.'
 						: settled
-							? (control.empty ?? 'No matches.')
+							? (control.offer?.empty ?? 'No matches.')
 							: 'Loading...',
 				items: [
 					...(asks || !first ? found : known).map(itemOf),
-					...newRow(isFull ? undefined : control.adds, term, settled)
+					...(control.offer?.row && !isFull ? [control.offer.row(term, settled)] : [])
 				],
 				chosen: chosen.map(itemOf),
 				filtered: asks && settled,

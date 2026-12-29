@@ -176,9 +176,7 @@ test('a cell and a filter offer the locations that exist, and no new one', async
 	await expect(page.getByText('No matches.')).toBeVisible();
 	await expect(page.getByRole('option', { name: /^New / })).toHaveCount(0);
 	await openAt(page, '/events');
-	await page.keyboard.press('f');
-	await page.keyboard.type('Location');
-	await page.keyboard.press('Enter');
+	await page.getByRole('button', { name: 'All locations' }).click();
 	await expect(row(page, 'Annex')).toBeVisible();
 	await expect(page.getByRole('option', { name: /^New / })).toHaveCount(0);
 });
