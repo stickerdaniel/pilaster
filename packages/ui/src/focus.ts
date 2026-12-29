@@ -12,7 +12,7 @@ export const nextFrame = Effect.callback<void>((resume) => {
 	requestAnimationFrame(() => resume(Effect.void));
 });
 
-const isLost = () => {
+export const isLost = () => {
 	const active = document.activeElement;
 	return active === null || active === document.body || active.closest('[inert]') !== null;
 };

@@ -449,7 +449,15 @@ export const resourceWith =
 			choices: {
 				input: (field: string, { search }: { readonly search: string }) => ({ field, search }),
 				entries: (choices: object) => choices
-			}
+			},
+			...(origin.attaching &&
+				files && {
+					files: {
+						request: origin.attaching.RequestFile,
+						upload: files.Upload,
+						open: files.Open
+					}
+				})
 		} as unknown as MappingOf<typeof resource>;
 
 		const many = all

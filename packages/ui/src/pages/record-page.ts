@@ -17,9 +17,17 @@ import {
 	Icon,
 	Skeleton
 } from '#repo/components/internal';
-import { isInUse, ownerOf, WhoIsHere, type HistoryEntry } from '#repo/core/internal';
+import {
+	isInUse,
+	ownerOf,
+	WhoIsHere,
+	type HistoryEntry,
+	type StoredFile
+} from '#repo/core/internal';
 import { besideArchived, initialsOf, pastTime, type AnyBoundField } from '#repo/fields/internal';
 import { changesAfter, readAt } from '../action/changes.ts';
+import type { RecordFile } from '../files/record-file.ts';
+import type { AsksSource } from '../files/uploads.ts';
 import { ArriveAtPlace, FocusIfLost } from '../focus.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 import { archivedNote } from './archive.ts';
@@ -49,7 +57,7 @@ const RecordMessage = UiSchema.TaggedEnum({
 });
 type RecordMessage = typeof RecordMessage.Type;
 type H = Html.H<RecordMessage>;
-type Contents = View.Children<RecordMessage, never>;
+type Contents = View.Children<RecordMessage, AsksSource>;
 
 export const RecordProps = Schema.Struct({
 	id: Schema.String,
@@ -140,7 +148,7 @@ const FLOATED = 'flex flex-col gap-8 min-[1100px]:-mb-8 min-[1100px]:flow-root';
 const FLOATED_FIELDS =
 	'min-[1100px]:float-left min-[1100px]:mb-8 min-[1100px]:w-[calc(100%-20rem)]';
 
-export const recordPageOf = (kit: Kit) => {
+export const recordPageOf = (kit: Kit, File?: RecordFile) => {
 	const { resource, queries, noun } = kit;
 	const { resourceName } = resource;
 	const hasLists = resource.lists.length > 0;
@@ -224,7 +232,14 @@ export const recordPageOf = (kit: Kit) => {
 										label,
 										now,
 										hrefOf,
-										isArchived
+										isArchived,
+										fileOf:
+											File &&
+											((file: StoredFile, part = '') =>
+												File(h, {
+													key: `${id} ${part} ${file.key}`,
+													props: { record: record.id, file, small: part !== '' }
+												}))
 									});
 							const href = relation && hrefOf(value);
 							const named = href ? h.a.class(LINK).attr('href', href).children(drawn) : drawn;

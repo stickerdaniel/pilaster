@@ -15,7 +15,7 @@ import * as Redacted from 'effect/Redacted';
 import * as Schema from 'effect/Schema';
 import { FileStore, folderRoute, layerFolder } from '#repo/source-domain/files';
 import { DIST } from '../src/testing/dist.ts';
-import { openByClick } from './picker.ts';
+import { catchPickers } from './picker.ts';
 
 const TYPES: Readonly<Record<string, string>> = {
 	'.html': 'text/html',
@@ -55,7 +55,7 @@ test('a folder takes the chosen file once and gives it back', async ({
 	page,
 	browserName
 }, info) => {
-	if (browserName === 'webkit') await page.addInitScript(openByClick);
+	await catchPickers(page, browserName);
 	const folder = info.outputPath('stored');
 	const storage = ManagedRuntime.make(
 		HttpRouter.serve(routes, { disableLogger: true, disableListenLog: true }).pipe(

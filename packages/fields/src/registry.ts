@@ -1,4 +1,4 @@
-import type { Pair, StoredFile } from '#repo/core/internal';
+import type { Pair } from '#repo/core/internal';
 import type { Lines } from './address.ts';
 import { ago } from './ago.ts';
 import { archived } from './archived.ts';
@@ -10,7 +10,7 @@ import { tags } from './tags.ts';
 import { date } from './date.ts';
 import { dateTime } from './date-time.ts';
 import { duration } from './duration.ts';
-import { counted, held, parts } from './held-parts.ts';
+import { counted, file, held, parts } from './held-parts.ts';
 import { id } from './id.ts';
 import { late } from './late.ts';
 import { longText } from './long-text.ts';
@@ -45,7 +45,7 @@ export const fieldTypes = {
 		size: 'short',
 		width: 260
 	}),
-	file: { ...held<StoredFile>(({ value }) => value.name), size: 'short' as const, width: 180 },
+	file,
 	id,
 	badge,
 	person,

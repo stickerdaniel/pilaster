@@ -90,11 +90,17 @@ export const openPlaces = Effect.fn(function* ({ emptyDatabase }: Postgres) {
 			Effect.map((found) => found.map(({ id }) => id)),
 			Effect.orElseSucceed((): readonly string[] => [])
 		);
-	return { sql, database, tables, placesOf, idsIn };
+	const underway = sql<{ readonly place: string }>`
+		SELECT object || ' ' || key AS place FROM ${sql(TABLE)}
+		WHERE key = '~alarm' OR starts_with(key, 'cb:') ORDER BY 1`.pipe(
+		Effect.map((found) => found.map(({ place }) => place)),
+		Effect.orDie
+	);
+	return { sql, database, tables, placesOf, idsIn, underway };
 });
 
 export const openDatabase = Effect.fn(function* (postgres: Postgres) {
-	const { sql, database, tables, placesOf, idsIn } = yield* openPlaces(postgres);
+	const { sql, database, tables, placesOf, idsIn, underway } = yield* openPlaces(postgres);
 	const serve = Effect.fn(function* ({
 		ending,
 		hold,
@@ -116,7 +122,7 @@ export const openDatabase = Effect.fn(function* (postgres: Postgres) {
 		}).pipe(Scope.provide(scope));
 		return { ...shop, stop: Scope.close(scope, Exit.void) };
 	});
-	return { sql, database, tables, placesOf, places: placesOf(SECRET), idsIn, serve };
+	return { sql, database, tables, placesOf, places: placesOf(SECRET), idsIn, underway, serve };
 });
 export type Database = Effect.Success<ReturnType<typeof openDatabase>>;
 
@@ -152,6 +158,15 @@ export const progressOf = (client: Client, id: string) =>
 	Effect.map(client.CustomerDetails({ id }), (found) => found?.deletion?.state);
 export const isFinished = (client: Client, id: string, patience?: `${number} seconds`) =>
 	eventually(progressOf(client, id), (state) => state === 'finished', patience);
+
+export const leaveUnfinished = Effect.fn(function* ({ serve, underway }: Database, id: string) {
+	const withoutPolicy = yield* serve({ erases: false, onRunner: true });
+	yield* keepCustomer(withoutPolicy.ada, id);
+	yield* withoutPolicy.ada.DeleteCustomer({ id });
+	yield* eventually(underway, (places) => places.length === 0);
+	expect(yield* progressOf(withoutPolicy.ada, id)).toBe('running');
+	yield* withoutPolicy.stop;
+});
 
 export const lateLines = Effect.fnUntraced(function* ({ here }: Pick<OpenShop, 'here'>) {
 	const { runs } = yield* here(RecordStore);

@@ -54,17 +54,27 @@ for (const [width, height] of [
 		await expect(page).toHaveURL(/\/parts\?.+/);
 	});
 
-test('a message leaves the buttons of an open form free', async ({ page, start }) => {
-	await page.setViewportSize({ width: 1440, height: 900 });
-	await open(page, await start(full), { path: '/parts/new' });
-	await firstFocus(page);
-	await page.getByRole('checkbox', { name: 'Create another' }).click();
-	await page.getByLabel('Name').fill('Washer');
-	await button(page, 'Create part').click();
-	await expect(message(page)).toHaveText('Washer created');
-	await expect(page.getByLabel('Name')).toBeFocused();
-	expect(await isApart(message(page), button(page, 'Create part'))).toBe(true);
-});
+for (const [width, height] of [
+	[1440, 900],
+	[1440, 720],
+	[1920, 1080],
+	[1280, 800]
+] as const)
+	test(`a message leaves the buttons of an open form free at ${width} x ${height}`, async ({
+		page,
+		start
+	}) => {
+		await page.setViewportSize({ width, height });
+		await open(page, await start(full), { path: '/parts/new' });
+		await firstFocus(page);
+		await page.getByRole('checkbox', { name: 'Create another' }).click();
+		await page.getByLabel('Name').fill('Washer');
+		await button(page, 'Create part').click();
+		await expect(message(page)).toHaveText('Washer created');
+		await expect(page.getByLabel('Name')).toBeFocused();
+		for (const name of ['Cancel', 'Create part'])
+			expect(await isApart(message(page), button(page, name))).toBe(true);
+	});
 
 const few = { ...set, bookings: set.bookings.slice(0, 8) };
 
