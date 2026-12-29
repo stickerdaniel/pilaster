@@ -70,6 +70,17 @@ const openWeeks = Effect.gen(function* () {
 	return { serve, time, storage, placesOf, countIn };
 });
 
+const withinADay = Effect.fnUntraced(function* (
+	{ jump }: Effect.Success<typeof makeTime>,
+	isThere: Effect.Effect<boolean, unknown>
+) {
+	for (let hour = 0; !(yield* isThere); hour += 1) {
+		expect(hour, 'hours until the storage was asked').toBeLessThan(24);
+		yield* jump('1 hour');
+		yield* Effect.sleep('1 second');
+	}
+});
+
 const givesTyped: Partial<Does> = {
 	text: ({ of }, run) =>
 		Effect.gen(function* () {
@@ -118,7 +129,6 @@ test(
 				expect(yield* countIn('run_steps')).toBe(3);
 				expect(yield* countIn('run_lines')).toBe(1);
 				storage.state.fails = 'refused';
-				const aDayLater = Effect.andThen(Effect.sleep('1 second'), time.jump('1 day'));
 				yield* time.jump('7 days');
 				yield* first.settled(placesOf(TYPED), (places) => places.length === 0);
 				yield* first.settled(
@@ -129,22 +139,23 @@ test(
 					_tag: 'PilasterRunMissing'
 				});
 				for (const asked of [2, 3]) {
-					yield* aDayLater;
-					yield* first.settled(
-						Effect.sync(() => storage.state.removals.length),
-						(count) => count >= asked
+					yield* withinADay(
+						time,
+						Effect.sync(() => storage.state.removals.length >= asked)
 					);
 				}
 				expect(new Set(storage.state.removals)).toEqual(new Set([key]));
 				yield* Effect.sleep('1 second');
 				yield* first.stop;
 				yield* time.jump('70 seconds');
-				const second = yield* serve(givesTyped);
+				yield* serve(givesTyped);
 				yield* Effect.sleep('1 second');
 				expect(storage.files.size).toBe(1);
 				storage.state.fails = null;
-				yield* aDayLater;
-				yield* second.settled(countIn('runs'), (count) => count === 0);
+				yield* withinADay(
+					time,
+					Effect.map(countIn('runs'), (count) => count === 0)
+				);
 				expect(storage.files.size).toBe(0);
 			})
 		),
