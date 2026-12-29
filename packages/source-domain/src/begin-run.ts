@@ -1,6 +1,7 @@
 import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
+import * as Struct from 'effect/Struct';
 import type { AnyAction, Viewer } from '#repo/core/internal';
 import type { Actor } from './flat.ts';
 import { listAsked } from './list-asked.ts';
@@ -91,7 +92,11 @@ export const beginRun = Effect.fnUntraced(function* (
 				chosen: asked
 					? yield* Effect.orDie(Schema.encodeEffect(codecOfChosen({ chosen }))(asked))
 					: null,
-				input: yield* Effect.orDie(Schema.encodeEffect(codecOfAsked(action))(start))
+				input: yield* Effect.orDie(
+					Schema.encodeEffect(codecOfAsked(action))(
+						Struct.pick(start as Record<string, unknown>, Object.keys(askedFields(action)))
+					)
+				)
 			})
 		)
 	];
