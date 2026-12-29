@@ -82,10 +82,9 @@ export const filesOf = <const N extends string, Session extends Right, W extends
 		keys: Schema.Array(Schema.String)
 	});
 	const one = withArticle(wordsOf(name).toLowerCase());
-	const pictures = pictureFieldsOf(fields);
 	const small =
-		pictures.length > 0
-			? ` A picture in ${pictures.join(' and ')} needs a small JPEG of up to 320 pixels and 200 kB, with its size as small.`
+		pictureFieldsOf(fields).length > 0
+			? ' A picture needs small, the size of a JPEG copy of up to 200 kB.'
 			: '';
 	const RequestFile = Object.assign(
 		StrictCommand(

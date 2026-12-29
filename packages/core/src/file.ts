@@ -47,31 +47,26 @@ export interface PictureField extends AttachmentField {
 	readonly '~admin/Picture': true;
 }
 
-type Is<Field, Marked> = Field extends Marked
+export type IsAttachment<Field, Marked = AttachmentField> = Field extends Marked
 	? true
 	: Field extends
 				| { readonly schema: infer Inner }
 				| { readonly to: infer Inner }
 				| { readonly members: readonly [infer Inner, Schema.Null] }
-		? Is<Inner, Marked>
+		? IsAttachment<Inner, Marked>
 		: false;
-export type IsAttachment<Field> = Is<Field, AttachmentField>;
 
-export type HoldsIn<Fields, Marked> = {
-	readonly [Field in keyof Fields as string extends Field ? never : Field]: [
-		PartHeldIn<Fields[Field]>
-	] extends [never]
-		? Is<Fields[Field], Marked>
-		: Holds<PartHeldIn<Fields[Field]>, Marked>;
-};
+type HoldsIn<Fields, Marked> = {
+	readonly [Field in keyof Fields]: [PartHeldIn<Fields[Field]>] extends [never]
+		? IsAttachment<Fields[Field], Marked>
+		: HoldsFile<PartHeldIn<Fields[Field]>, Marked>;
+}[keyof Fields];
 
-type Holds<S, Marked> = S extends { readonly fields: infer Fields }
-	? true extends HoldsIn<Fields, Marked>[keyof HoldsIn<Fields, Marked>]
+export type HoldsFile<S, Marked = AttachmentField> = S extends { readonly fields: infer Fields }
+	? true extends HoldsIn<Fields, Marked>
 		? true
 		: false
 	: false;
-export type HoldsFile<S> = Holds<S, AttachmentField>;
-export type HoldsPicture<S> = Holds<S, PictureField>;
 
 const TYPE = /^[a-z]+\/(\*|[a-z0-9][a-z0-9.+-]*)$/;
 

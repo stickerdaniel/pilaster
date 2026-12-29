@@ -30,7 +30,7 @@ const Events = UiSchema.TaggedEnum({ Closed: {}, Settled: {} });
 
 const UNSHOWN = 'The picture could not be shown.';
 const WHOLE =
-	'max-sm:inset-0 max-sm:h-dvh max-sm:max-h-none max-sm:max-w-none max-sm:translate-0 max-sm:rounded-none sm:h-[90dvh] sm:max-w-[78vw]';
+	'max-md:h-dvh max-md:max-h-none max-md:max-w-none! max-md:rounded-none md:h-[90dvh] md:max-w-[78vw]';
 
 export const pictureViewOf = (kit: Whole) =>
 	Html.component({
@@ -106,7 +106,7 @@ export const pictureViewOf = (kit: Whole) =>
 										.children(name),
 									h.p.class('text-xs text-muted-foreground tabular-nums').children(about.join(', '))
 								),
-							save('max-sm:hidden'),
+							save('max-md:hidden'),
 							Button(h, {
 								variant: 'ghost',
 								size: 'icon',
@@ -115,21 +115,23 @@ export const pictureViewOf = (kit: Whole) =>
 								.attr('aria-label', 'Close')
 								.children(Icon(h, XIcon))
 						),
-						h.div.class('grid min-h-0 flex-1 place-items-center overflow-hidden bg-muted').children(
-							isShown
-								? h.img
-										.key(address)
-										.class('size-full object-contain')
-										.attrs({ alt: name, src: address })
-										.onMount(WatchPicture().pipe(Mount.map(Message.Drew)))
-								: failure !== '' && Icon(h, ImageIcon, 'size-6 text-muted-foreground')
-						),
+						h.div
+							.class('flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-muted')
+							.children(
+								isShown
+									? h.img
+											.key(address)
+											.class('size-full object-contain')
+											.attrs({ alt: name, src: address })
+											.onMount(WatchPicture().pipe(Mount.map(Message.Drew)))
+									: failure !== '' && Icon(h, ImageIcon, 'size-6 text-muted-foreground')
+							),
 						failure !== '' &&
 							h.p
 								.class('shrink-0 border-t px-4 py-3 text-destructive-text')
 								.attr('role', 'alert')
 								.children(failure),
-						h.div.class('shrink-0 border-t p-4 sm:hidden').children(save('h-10 w-full'))
+						h.div.class('shrink-0 border-t p-4 md:hidden').children(save('h-10 w-full'))
 					)
 			});
 		}

@@ -273,7 +273,7 @@ export const FileRow = <Msg, R = never>(
 							cn(
 								'row-start-1',
 								at.tile,
-								_tag === 'Removed' && '[&_img]:opacity-55 [&_img]:grayscale'
+								_tag === 'Removed' && '[&_:is(canvas,img)]:opacity-55 [&_:is(canvas,img)]:grayscale'
 							)
 						)
 						.children(tile),

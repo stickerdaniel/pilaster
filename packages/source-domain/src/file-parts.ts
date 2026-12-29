@@ -1,6 +1,6 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Schema from 'effect/Schema';
-import { pictureFieldsOf, refuse, withArticle, type Noun, type Right } from '#repo/core/internal';
+import { refuse, withArticle, type Noun, type Right } from '#repo/core/internal';
 import { FILE_PASTS, type Attaching } from './attaching.ts';
 import { DELETION_PASTS } from './deletion.ts';
 import type { AnyEvent, Origin } from './origin.ts';
@@ -31,7 +31,7 @@ export const filePartsOf = <
 		writes,
 		reads,
 		noun: { one },
-		origin: { aggregate, recordOf, sighted },
+		origin: { aggregate, recordOf },
 		attaching: { FilesReleased },
 		log,
 		listed,
@@ -48,7 +48,6 @@ export const filePartsOf = <
 		readonly rows: Domain.Projection.Any;
 	}
 ) => {
-	const holdsPictures = pictureFieldsOf(sighted.schema.fields).length > 0;
 	const input = { id: Schema.String, key: Schema.String };
 	const guards = <Other extends Right>(other: Other) =>
 		[...new Set<Right>([session, other])] as unknown as readonly [Session, Other];
@@ -74,7 +73,7 @@ export const filePartsOf = <
 			rejects: [FileRefused] as const
 		},
 		{
-			description: `The address for a file that Request${name}File announced, and the headers to send. Send the file there with PUT within 5 minutes. Only the person who announced the file gets it, for 2 minutes.${holdsPictures ? ' small is the same for its small JPEG.' : ''}`
+			description: `The address for a file that Request${name}File announced, and the headers to send. Send the file there with PUT within 5 minutes. Only the person who announced the file gets it, for 2 minutes.`
 		}
 	);
 	const Open = StrictQuery(
@@ -93,7 +92,7 @@ export const filePartsOf = <
 			waitsFor: [log] as const
 		},
 		{
-			description: `The address that opens a file of ${withArticle(one)}, by the key in its field. It ends after 15 to 30 minutes, and whoever has it can open the file. null when the ${one} names no such file. With saves: true a browser saves a picture instead of showing it.`
+			description: `The address that opens a file of ${withArticle(one)}, by the key in its field. It ends after 15 to 30 minutes, and whoever has it can open the file. null when the ${one} names no such file. With saves: true a picture is a download.`
 		}
 	);
 	const Pictures = StrictQuery(
@@ -107,7 +106,7 @@ export const filePartsOf = <
 			waitsFor: [rows, log] as const
 		},
 		{
-			description: `The addresses of the small JPEGs of up to ${MOST_PICTURES} pictures, by the id of ${withArticle(one)} and the key in its field. They end after 15 to 30 minutes. A picture that the person may not see is left out.`
+			description: `The addresses of up to ${MOST_PICTURES} small JPEGs, by the id of the ${one} and the key in its field, for 15 to 30 minutes. A picture that the person may not see is left out.`
 		}
 	);
 	return { Policy, Upload, Open, Pictures };

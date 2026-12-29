@@ -22,7 +22,7 @@ const Photo = Schema.NullOr(Picture({ most: '5 MB' }));
 const View = Schema.Struct({
 	id: Schema.String,
 	photo: Photo,
-	about: Schema.String.check(Schema.isMaxLength(100)).annotate({ title: 'Description' })
+	description: Schema.String.check(Schema.isMaxLength(100))
 });
 
 const Part = Schema.Struct({
@@ -36,7 +36,7 @@ const Part = Schema.Struct({
 		Schema.withDecodingDefaultKey(NOTHING)
 	),
 	sizes: Parts(Size, { title: 'name' }),
-	pictures: Parts(View, { title: 'about' }),
+	pictures: Parts(View, { title: 'description' }),
 	internal: Schema.Boolean.annotate({ admin: { help: 'Only the office sees an internal part.' } })
 });
 

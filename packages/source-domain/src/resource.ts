@@ -25,7 +25,7 @@ import {
 	type FieldOf,
 	type Filtered,
 	type Found,
-	type HoldsPicture,
+	type HoldsFile,
 	type Link,
 	type Listing,
 	type ListOn,
@@ -33,6 +33,7 @@ import {
 	type Note,
 	type Noun,
 	type OwnLensOf,
+	type PictureField,
 	type RecordSchema,
 	type ResourceClass,
 	type Right,
@@ -225,13 +226,21 @@ type FileParts<O extends From, Session extends Right, R extends Right | RightPai
 	Extract<RightsOf<R>, RightPair>['record'],
 	Extract<RightsOf<R>, RightPair>['list']
 >;
+type Pictured<Fields> = HoldsFile<
+	{
+		readonly fields: {
+			readonly [F in keyof Fields as string extends F ? never : F]: Fields[F];
+		};
+	},
+	PictureField
+>;
 type Picturing<O extends From, Session extends Right, R extends Right | RightPair> =
-	HoldsPicture<O['schema']> extends true ? Filing<O, Session, R, 'Pictures'> : readonly [];
+	Pictured<O['schema']['fields']> extends true ? Filing<O, Session, R, 'Pictures'> : readonly [];
 type FileKeys<O extends From> = O extends { readonly FileRequested: unknown }
 	? PolicyKey<`${NameIn<O>}Files`> | QueryKey<`${NameIn<O>}Upload`> | QueryKey<`${NameIn<O>}File`>
 	: never;
 type PictureKeys<O extends From> = O extends { readonly FileRequested: unknown }
-	? HoldsPicture<O['schema']> extends true
+	? Pictured<O['schema']['fields']> extends true
 		? QueryKey<`${NameIn<O>}Pictures`>
 		: never
 	: never;
