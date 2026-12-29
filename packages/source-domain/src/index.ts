@@ -3,7 +3,8 @@ export { connect } from './connect.ts';
 export { snapshotOf } from './flat.ts';
 export { historyOf } from './history.ts';
 export { oneOf } from './one-of.ts';
-export { CursorRefused, pagesIn } from './paging.ts';
+export { pagesIn } from './paging.ts';
+export { CursorRefused } from './refusals.ts';
 export { recordsOf } from './records.ts';
 export {
 	FieldClosed,

@@ -79,7 +79,7 @@ for (const { locale, sign } of [
 		});
 	});
 
-test('the person goes on in the admin while the file is made, and a closed tab asks first', async ({
+test('the person goes on in the admin while the file is made, a closed tab asks first, and Close leaves the keyboard on the page', async ({
 	page,
 	start
 }) => {
@@ -105,6 +105,10 @@ test('the person goes on in the admin while the file is made, and a closed tab a
 	const mayClose = () =>
 		page.evaluate(() => dispatchEvent(new Event('beforeunload', { cancelable: true })));
 	expect(await mayClose()).toBe(true);
+	await opener(page).press('Enter');
+	await button(page, 'Close: Exported repairs').press('Enter');
+	await expect(opener(page)).toHaveCount(0);
+	await expect(page.getByRole('heading', { level: 1, name: 'Rooms' })).toBeFocused();
 });
 
 for (const { width, words } of [

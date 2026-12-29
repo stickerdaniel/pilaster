@@ -70,7 +70,6 @@ import {
 } from '../table/paged-table.ts';
 import {
 	ARCHIVED,
-	ARCHIVED_BY,
 	archivedColumn,
 	archivedTitle,
 	hasSides,
@@ -394,18 +393,6 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			};
 		});
 		return stamped ? columns.toSpliced(1, 0, archivedColumn(kit, seen, person)) : columns;
-	};
-
-	const exportedIn = (props: RowsProps) => {
-		const { person } = props;
-		const shown = shownIn(props);
-		return columnsFor(person, shown, { side: sideIn(props) ?? null }).flatMap(({ id }, index) => {
-			if (!(id in resource.schema.fields)) return [];
-			const isStamp = id === ARCHIVED_AT && index === 1 && sideIn(props) === 'archived';
-			return isStamp && !shown.includes(ARCHIVED_BY) && kit.mayShow(person)(ARCHIVED_BY)
-				? [id, ARCHIVED_BY]
-				: [id];
-		});
 	};
 
 	const narrowableFor = (person: string, through = '') =>
@@ -752,9 +739,14 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				PressedExport: () =>
 					$.emit(
 						PageEvents.Exported({
-							columns: exportedIn($.props),
-							listing: listingIn($.props),
-							total: totalIn($.queries.total) ?? null
+							asked: {
+								person: $.props.person,
+								columns: columnsFor($.props.person, shownIn($.props), {
+									side: sideIn($.props) ?? null
+								}).map(({ id }) => id),
+								listing: listingIn($.props),
+								total: totalIn($.queries.total) ?? null
+							}
 						})
 					),
 				ClickedNew: () => $.emit(PageEvents.OpenedForm({ id: null })),
@@ -899,6 +891,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			const isServed = Option.getOrUndefined(AsyncResult.value(h.queries.served))?.runs !== false;
 			const selection = kept.under === underOf(h.props) ? kept : cleared(kept);
 			const known = Option.getOrUndefined(total);
+			const rows = known?.toLocaleString('en') ?? '';
 			const closed = exportClosed(h.props.exporting, known);
 			const count = countOf(selection, known);
 			const isTicked = new Set(selection.ticked.map(({ id }) => id));
@@ -1016,19 +1009,12 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						.key('export')
 						.attrs({
 							title: closed,
-							'aria-label': [
-								'Export',
-								known?.toLocaleString('en'),
-								known === 1 ? noun.one : noun.other
-							]
-								.filter(Boolean)
-								.join(' ')
+							'aria-label': `Export ${rows} ${known === 1 ? noun.one : noun.other}`
 						})
 						.children(
 							Icon(h, DownloadIcon),
 							h.span.class('max-md:sr-only').children('Export'),
-							known !== undefined &&
-								h.span.class('tabular-nums').children(known.toLocaleString('en'))
+							h.span.class('tabular-nums').children(rows)
 						),
 				...(within
 					? []

@@ -34,8 +34,7 @@ import {
 } from '#repo/core/internal';
 import { FILE_PASTS } from './attaching.ts';
 import { KEPT, kindOf, partOf } from './flat.ts';
-import { CursorRefused } from './paging.ts';
-import { FieldUnseen, LensMissing, RecordHidden } from './refusals.ts';
+import { CursorRefused, FieldUnseen, LensMissing, RecordHidden } from './refusals.ts';
 import { onlyThese, StrictQuery } from './strict.ts';
 import type { AnyEvent, Listed, Origin } from './origin.ts';
 
@@ -169,6 +168,13 @@ const figuresOf = (
 	};
 };
 
+export const sortedBy = <R extends AnyResource>({ shape }: Listed) => ({
+	sort: Schema.Struct({
+		by: Schema.Literals(shape.sorts),
+		descending: Schema.Boolean
+	}) as unknown as Schema.Codec<Listing<R>['sort']>
+});
+
 export const queriesOf = <
 	R extends AnyResource,
 	const N extends string,
@@ -220,14 +226,7 @@ export const queriesOf = <
 			: ''
 	].join('');
 	const filters = filteredBy<R>(listed);
-	const sorted = {
-		...filters,
-		sort: Schema.Struct({
-			by: Schema.Literals(shape.sorts),
-			descending: Schema.Boolean
-		}) as unknown as Schema.Codec<Listing<R>['sort']>,
-		take: PageSize
-	};
+	const sorted = { ...filters, ...sortedBy<R>(listed), take: PageSize };
 	const [listRight, recordRight]: readonly [Rights['list'], Rights['record']] = [
 		rights.list,
 		rights.record

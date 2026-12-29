@@ -1,5 +1,12 @@
-import { MOST_EXPORTED, type Exporting } from './exporting.ts';
+import * as Schema from 'effect/Schema';
+import { MOST_EXPORTED, type Exporting as Shape, type ExportStep as Step } from './exporting.ts';
 import type { Kit } from './kit.ts';
+
+export type Exporting = Shape;
+export const Exporting = Schema.Json as unknown as Schema.Codec<Exporting, unknown>;
+
+export type ExportStep = Step;
+export const ExportStep = Schema.Json as unknown as Schema.Codec<ExportStep, unknown>;
 
 export type ExportKit = Pick<Kit, 'noun' | 'field'>;
 
@@ -29,7 +36,7 @@ const whyStopped = (
 		case 'right':
 			return `you may no longer export ${nounIn(kit)}`;
 		case 'field':
-			return kit && field !== null
+			return kit && field !== undefined
 				? `"${kit.field(field).title}" is closed to you`
 				: 'a column is closed to you';
 		case 'lens':

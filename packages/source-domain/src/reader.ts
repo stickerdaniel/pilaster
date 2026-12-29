@@ -46,7 +46,6 @@ import {
 import type { Setup } from './aggregate.ts';
 import { deletionIn } from './deletion.ts';
 import { changesWith } from './history-changes.ts';
-import { EXPORTED_AT_ONCE } from './export.ts';
 import { entriesOf, type Past } from './history.ts';
 import {
 	offersOf,
@@ -124,6 +123,7 @@ export class RightMissing extends Schema.TaggedError<RightMissing>()('RightMissi
 
 const FIRST_CHOICES = 50;
 const LOOKUPS_AT_ONCE = 10;
+const EXPORTED_AT_ONCE = 1000;
 const DELETED = 'Deleted';
 const BY_ID: Order = { by: 'id', descending: false };
 
@@ -563,10 +563,11 @@ export const readerOf = <N extends string>(
 			const names = yield* namesFor(asker, entries, among);
 			const rows = entries.map((record): ExportPage['rows'][number] => {
 				const withheld = withheldFrom(sighted, asker, record);
+				const seen = seenPartOf(sighted, asker, record);
 				return {
-					record: Struct.pick(names.seen(seenPartOf(sighted, asker, record)), ['id', ...fields]),
+					record: Struct.pick(names.seen(seen), ['id', ...fields]),
 					labels: labelsFor(record, withheld, names).labels,
-					place: positionOf(sortedIn(sighted.schema.fields, record, sort.by), record.id).value
+					place: positionOf(sortedIn(sighted.schema.fields, seen, sort.by), record.id).value
 				};
 			});
 			return { rows, next: next === null ? null : (entries.at(-1)?.id ?? null) };

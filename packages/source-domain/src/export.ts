@@ -1,13 +1,11 @@
 import type * as Domain from '@alchemy.run/domain';
 import * as Schema from 'effect/Schema';
-import type { AnyResource, ExportPage, Listing, Noun, Right, RightPair } from '#repo/core/internal';
+import type { AnyResource, ExportPage, Noun, Right, RightPair } from '#repo/core/internal';
 import { partOf } from './flat.ts';
 import type { Listed } from './origin.ts';
-import { filteredBy, guards } from './reads.ts';
+import { filteredBy, guards, sortedBy } from './reads.ts';
 import { FieldUnseen, LensMissing } from './refusals.ts';
 import { StrictQuery } from './strict.ts';
-
-export const EXPORTED_AT_ONCE = 1000;
 
 export const exportQueryOf = <
 	const N extends string,
@@ -29,8 +27,7 @@ export const exportQueryOf = <
 		readonly waits: () => readonly Domain.Projection.Any[];
 	}
 ) => {
-	const { origin, shape } = listed;
-	const { schema } = origin.sighted;
+	const { schema } = listed.origin.sighted;
 	const [listRight, recordRight]: readonly [Rights['list'], Rights['record']] = [
 		rights.list,
 		rights.record
@@ -41,10 +38,7 @@ export const exportQueryOf = <
 			middleware: guards(session, listRight, recordRight, right),
 			input: {
 				...filteredBy<AnyResource>(listed),
-				sort: Schema.Struct({
-					by: Schema.Literals(shape.sorts),
-					descending: Schema.Boolean
-				}) as unknown as Schema.Codec<Listing<AnyResource>['sort']>,
+				...sortedBy<AnyResource>(listed),
 				fields: Schema.Array(
 					Schema.Literals(Object.keys(schema.fields))
 				) as unknown as Schema.Codec<readonly string[]>,
@@ -55,7 +49,7 @@ export const exportQueryOf = <
 					Schema.Struct({
 						record: partOf(schema),
 						labels: Schema.Record(Schema.String, Schema.String),
-						place: Schema.NullOr(Schema.Union([Schema.String, Schema.Number, Schema.Boolean]))
+						place: Schema.Json
 					})
 				),
 				next: Schema.NullOr(Schema.String)
@@ -66,7 +60,7 @@ export const exportQueryOf = <
 			}
 		},
 		{
-			description: `The ${noun.other} that match the search and the filters, ${EXPORTED_AT_ONCE.toLocaleString('en')} at a time in the order of their ids. fields names what to read. Send null as after for the first ones, and next of an answer for those behind it. place is the value that the list sorts by.`
+			description: `The ${noun.other} of a list for a file, by id. Pass next as after.`
 		}
 	);
 };

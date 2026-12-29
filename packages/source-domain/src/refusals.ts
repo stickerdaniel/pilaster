@@ -3,6 +3,7 @@ import * as Schema from 'effect/Schema';
 import { ChosenReference, type RecordSchema } from '#repo/core/internal';
 import { partOf, type Recorded } from './flat.ts';
 
+export class CursorRefused extends Domain.Rejection('CursorRefused') {}
 export class RecordExists extends Domain.Rejection('RecordExists') {}
 export class RecordIdRefused extends Domain.Rejection('RecordIdRefused', {
 	reason: Schema.String

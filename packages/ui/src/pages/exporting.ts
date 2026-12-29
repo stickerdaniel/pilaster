@@ -1,48 +1,40 @@
 import * as Schema from 'effect/Schema';
 import type { AnyResource, Listing } from '#repo/core/internal';
 
+export interface AskedExport {
+	readonly person: string;
+	readonly columns: readonly string[];
+	readonly listing: Listing<AnyResource>;
+	readonly total: number | null;
+}
+export const AskedExport = Schema.Json as unknown as Schema.Codec<AskedExport, unknown>;
+
+export type ExportStands =
+	| { readonly _tag: 'Working' | 'Saved' | 'Canceled' }
+	| {
+			readonly _tag: 'Stopped';
+			readonly why: 'right' | 'field' | 'lens' | 'most' | 'unanswered' | 'unmade';
+			readonly field?: string | undefined;
+	  };
+
+export interface ExportStep {
+	readonly done: number;
+	readonly stands: ExportStands;
+}
+
+export interface StartedExport extends AskedExport {
+	readonly resource: string;
+	readonly runs: boolean;
+}
+export const StartedExport = Schema.Json as unknown as Schema.Codec<StartedExport | null, unknown>;
+
+export interface Exporting extends StartedExport, ExportStep {}
+
 export const MOST_EXPORTED = 100_000;
 
-const Asked = Schema.Struct({
-	columns: Schema.Array(Schema.String),
-	listing: Schema.Json as unknown as Schema.Codec<Listing<AnyResource>, unknown>,
-	total: Schema.NullOr(Schema.Int)
-});
-
-export const ExportAsk = Asked.fields;
-
-export const ExportStands = Schema.TaggedUnion({
-	Working: {},
-	Saved: {},
-	Canceled: {},
-	Stopped: {
-		why: Schema.Literals(['right', 'field', 'lens', 'most', 'unanswered', 'unmade']),
-		field: Schema.NullOr(Schema.String)
-	}
-});
-export type ExportStands = typeof ExportStands.Type;
-
-export const UNMADE = ExportStands.cases.Stopped.make({ why: 'unmade', field: null });
-
-export const Exporting = Schema.Struct({
-	...ExportAsk,
-	turn: Schema.Int,
-	resource: Schema.String,
-	done: Schema.Int,
-	stands: ExportStands
-});
-export type Exporting = typeof Exporting.Type;
-
-const closedMost = `An export has at most ${MOST_EXPORTED.toLocaleString('en')} rows. Narrow the list with a search or a filter.`;
-
-export const exportClosed = (isRunning: boolean, total: number | undefined) =>
+export const exportClosed = (isRunning: boolean, total = 0) =>
 	isRunning
-		? 'Another export is running. Wait for its end, or cancel it.'
-		: (total ?? 0) > MOST_EXPORTED
-			? closedMost
+		? 'Another export is running.'
+		: total > MOST_EXPORTED
+			? 'An export has at most 100,000 rows.'
 			: undefined;
-
-type Working = Exporting & { readonly stands: { readonly _tag: 'Working' } };
-
-export const isWorking = (exporting: Exporting | null): exporting is Working =>
-	exporting?.stands._tag === 'Working';

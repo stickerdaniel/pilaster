@@ -1,3 +1,4 @@
+import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import { Command, Component, Subscription, UiSchema, type View } from 'effect/ui';
@@ -20,11 +21,20 @@ import {
 	type IconData
 } from '#repo/components/internal';
 import { OwnRun } from '#repo/core/internal';
+import { warnBeforeClosing } from '../action/warn-before-closing.ts';
+import { focusHeading } from '../focus.ts';
 import { RefreshRows } from '../resource/panel-queries.ts';
 import { Side } from './archive.ts';
 import type { Desk } from './desk.ts';
-import { newsOfExport, rowsOf, shareOf, titleOfExport } from './export-texts.ts';
-import { Exporting, isWorking } from './exporting.ts';
+import {
+	Exporting,
+	ExportStep,
+	newsOfExport,
+	rowsOf,
+	shareOf,
+	titleOfExport
+} from './export-texts.ts';
+import { StartedExport } from './exporting.ts';
 import { ShrinkInto } from './fly.ts';
 import type { Kit } from './kit.ts';
 import { PAGE_ITSELF } from './content.ts';
@@ -38,6 +48,10 @@ const PANEL = 'runs-panel';
 const TITLE = 'Your actions';
 const ONE_TURN = 40;
 const JUST = 60_000;
+const UNMADE: ExportStep = { done: 0, stands: { _tag: 'Stopped', why: 'unmade' } };
+const FocusHeading = Command.make('FocusHeading', {}, () =>
+	typeof HTMLElement === 'undefined' ? Effect.void : Effect.forkDetach(focusHeading)
+);
 const CLOSE = { variant: 'ghost', size: 'icon' } as const;
 
 const ToolProps = Schema.Struct({
@@ -48,7 +62,7 @@ const ToolProps = Schema.Struct({
 	stored: Kept,
 	going: Schema.Array(GoingRun),
 	ended: Schema.Array(EndedOnPage),
-	exporting: Schema.NullOr(Exporting),
+	exporting: StartedExport,
 	busy: Schema.Boolean
 });
 type ToolProps = typeof ToolProps.Type;
@@ -61,8 +75,7 @@ const ToolEvents = UiSchema.TaggedEnum({
 		side: Schema.NullOr(Side)
 	},
 	Chose: { key: Schema.String, choice: Schema.NullOr(Choice) },
-	CanceledExport: {},
-	LeftExport: {}
+	SetExport: { exporting: StartedExport }
 });
 
 const ToolMessage = UiSchema.TaggedEnum({
@@ -70,6 +83,7 @@ const ToolMessage = UiSchema.TaggedEnum({
 	Pressed: {},
 	Closed: {},
 	Settled: {},
+	Wrote: { step: ExportStep },
 	CanceledExport: {},
 	ClosedExport: {},
 	Arrived: { count: Schema.Int },
@@ -140,7 +154,11 @@ const readIn = ({ stored }: ToolProps) => {
 	return typeof read === 'object' ? read : {};
 };
 
-const mayLeave = ({ exporting }: ToolProps) =>
+const start = (exporting: ToolProps['exporting']): Exporting | null =>
+	exporting?.runs ? { ...exporting, done: 0, stands: { _tag: 'Working' } } : null;
+
+const isWorking = (exporting: Exporting | null) => exporting?.stands._tag === 'Working';
+const isPast = (exporting: Exporting | null) =>
 	exporting?.stands._tag === 'Saved' || exporting?.stands._tag === 'Canceled';
 
 const unreadIn = (props: ToolProps) =>
@@ -244,6 +262,7 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 			open: Schema.Boolean,
 			byItself: Schema.Boolean,
 			leaves: Schema.Boolean,
+			exporting: Schema.NullOr(Exporting),
 			top: Schema.Array(Schema.String),
 			told: Schema.Array(Schema.String)
 		}),
@@ -254,9 +273,10 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 		init: ($) =>
 			$.set({
 				phone: null,
-				open: isWorking($.props.exporting),
+				open: start($.props.exporting) !== null,
 				byItself: true,
 				leaves: false,
+				exporting: start($.props.exporting),
 				top: [],
 				told: []
 			}).run(
@@ -277,7 +297,7 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 					? overIn(props).filter(({ id }) => !before.has(id) && !overBefore.has(id))
 					: [],
 				moved: props.page !== previous.page,
-				exports: isWorking(props.exporting) && props.exporting.turn !== previous.exporting?.turn,
+				exports: props.exporting?.runs === true && !previous.exporting?.runs,
 				shown: here.some(({ shown }) => shown !== null),
 				leftOut: here.some(({ id, shown }) => {
 					const run = runs.get(id);
@@ -295,13 +315,31 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 				top: [],
 				told: []
 			});
+			const left = (model: typeof $.model) =>
+				$.set({ ...model, exporting: null })
+					.emit(ToolEvents.SetExport({ exporting: null }))
+					.run(FocusHeading.make({}).pipe(Command.asNoop));
+			const wrote = (step: ExportStep) => {
+				const next = $.set({
+					...model,
+					exporting: model.exporting && { ...model.exporting, ...step }
+				});
+				const { exporting } = $.props;
+				return step.stands._tag === 'Working' || !exporting
+					? next
+					: next.emit(ToolEvents.SetExport({ exporting: { ...exporting, runs: false } }));
+			};
 			return ToolMessage.match(message, {
 				ChangedPhone: ({ phone }) => $.set({ ...model, phone }),
 				Pressed: () => $.set(model.open ? { ...model, open: false } : opened(false)),
 				Closed: () => $.set({ ...model, open: false }),
-				Settled: () => (!model.open && mayLeave($.props) ? $.emit(ToolEvents.LeftExport()) : model),
-				CanceledExport: () => $.emit(ToolEvents.CanceledExport()),
-				ClosedExport: () => $.emit(ToolEvents.LeftExport()),
+				Settled: () => (!model.open && isPast(model.exporting) ? left(model) : model),
+				Wrote: ({ step }) => wrote(step),
+				CanceledExport: () =>
+					model.exporting && isWorking(model.exporting)
+						? wrote({ done: model.exporting.done, stands: { _tag: 'Canceled' } })
+						: model,
+				ClosedExport: () => left(model),
 				Arrived: ({ count }) =>
 					$.set(count > ONE_TURN && !model.open && !$.props.busy ? opened(true) : model),
 				Saw: ({ ids }) => {
@@ -323,7 +361,7 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 				},
 				Followed: ({ started, over, moved, shown, leftOut, exports }) => {
 					const next = exports
-						? opened(true)
+						? { ...opened(true), exporting: start($.props.exporting) }
 						: moved
 							? { ...model, open: false, leaves: true, told: [] }
 							: shown
@@ -335,8 +373,8 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 						...started.map(({ count }) => arrive(count)),
 						...reread(over)
 					);
-					return moved && !model.open && mayLeave($.props)
-						? followed.emit(ToolEvents.LeftExport())
+					return moved && !model.open && isPast(model.exporting)
+						? followed.emit(ToolEvents.SetExport({ exporting: null }))
 						: followed;
 				},
 				Repeated: ({ after, ...run }) => {
@@ -361,7 +399,7 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 				}
 			});
 		},
-		subscriptions: ({ model: { open }, props }) => {
+		subscriptions: ({ model: { open, exporting }, props }) => {
 			const seen = unreadIn(props).filter(
 				(run) =>
 					open || (run.stands._tag === 'Ended' && run.stands.how === 'done' && leftOutOf(run) === 0)
@@ -371,12 +409,26 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 				HtmlSubscription.onMediaQuery('(width < 48rem)', (phone) =>
 					ToolMessage.ChangedPhone({ phone })
 				),
+				exporting && isWorking(exporting) && warnBeforeClosing,
+				exporting &&
+					isWorking(exporting) &&
+					Subscription.make('export', 'export', () =>
+						Stream.unwrap(
+							Effect.map(
+								Effect.tryPromise(() => import('./export.ts')),
+								({ exportedFrom }) => exportedFrom(kitOf(exporting.resource), exporting)
+							)
+						).pipe(
+							Stream.catch(() => Stream.succeed(UNMADE)),
+							Stream.map((step) => ToolMessage.Wrote({ step }))
+						)
+					),
 				ids.length > 0 &&
 					Subscription.make('saw', ids.join(' '), () => Stream.succeed(ToolMessage.Saw({ ids })))
 			];
 		},
-		view: (h, { phone, open, byItself, leaves, top, told }) => {
-			const { at, person, page, ended, exporting } = h.props;
+		view: (h, { phone, open, byItself, leaves, exporting, top, told }) => {
+			const { at, person, page, ended } = h.props;
 			const runs = runsNow(h.props);
 			const unread = new Set(unreadIn(h.props).map(({ id }) => id));
 			const label = labelOf(

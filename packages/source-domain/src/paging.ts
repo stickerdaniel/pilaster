@@ -1,9 +1,7 @@
-import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
+import { CursorRefused } from './refusals.ts';
 import { orderOf, type SortPlace, type PlaceValue } from '#repo/core/internal';
 import type { Kind } from './flat.ts';
-
-export class CursorRefused extends Domain.Rejection('CursorRefused') {}
 
 export type Cell = PlaceValue;
 

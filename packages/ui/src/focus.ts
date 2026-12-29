@@ -193,15 +193,11 @@ export const FocusInput = Command.make(
 		)
 );
 
-const focusHeading = Effect.andThen(
+export const focusHeading = Effect.andThen(
 	afterClosing,
 	Effect.sync(() => {
 		if (isLost()) document.querySelector<HTMLElement>('main h1')?.focus({ preventScroll: true });
 	})
-);
-
-export const FocusHeadingIfLost = Command.make('FocusHeadingIfLost', {}, () =>
-	typeof HTMLElement === 'undefined' ? Effect.void : focusHeading
 );
 
 export const focusHeadings = Layer.effectDiscard(

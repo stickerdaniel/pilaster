@@ -9,8 +9,13 @@ import {
 	Icon,
 	Progress
 } from '#repo/components/internal';
-import { Exporting, isWorking } from './exporting.ts';
-import { answerOfExport, shareOf, titleOfExport, type ExportKit } from './export-texts.ts';
+import {
+	answerOfExport,
+	Exporting,
+	shareOf,
+	titleOfExport,
+	type ExportKit
+} from './export-texts.ts';
 import { ring } from './runs.ts';
 
 const RowEvents = UiSchema.TaggedEnum({ Canceled: {}, Closed: {} });
@@ -34,7 +39,7 @@ export const exportRowOf = (kitOf: (resource: string) => ExportKit | undefined) 
 			const { done, total, stands } = exporting;
 			const kit = kitOf(exporting.resource);
 			const title = titleOfExport(exporting, kit);
-			const working = isWorking(exporting);
+			const working = stands._tag === 'Working';
 			const answer = answerOfExport(exporting, kit);
 			const icon = stands._tag === 'Saved' ? CircleCheckIcon : CircleStopIcon;
 			const colors = { Working: '', Saved: 'text-success', Canceled: '', Stopped: 'text-warning' };

@@ -1,6 +1,7 @@
 import type { Html } from 'effect/ui/html';
 import type { AnyResource, WhoIsHere } from '#repo/core/internal';
 import type { DashboardPage } from './dashboard.ts';
+import type { StartedExport } from './exporting.ts';
 import type { Desk } from './desk.ts';
 import { pageFallback, recordFallback } from './fallbacks.ts';
 import type { AnyRow, PageEvents, TypedAhead } from './kit.ts';
@@ -57,11 +58,7 @@ interface Shown<Msg> {
 		}) => Msg;
 		readonly ToggledList: (toggled: { readonly list: string }) => Msg;
 		readonly Chose: (chosen: Omit<Extract<PageEvents, { readonly _tag: 'Chose' }>, '_tag'>) => Msg;
-		readonly StartedExport: (
-			asked: Omit<Extract<PageEvents, { readonly _tag: 'Exported' }>, '_tag'> & {
-				readonly resource: string;
-			}
-		) => Msg;
+		readonly SetExport: (set: { readonly exporting: StartedExport }) => Msg;
 	};
 }
 
@@ -99,8 +96,8 @@ export const contentOf =
 				}),
 			Chose: ({ key, choice }: Extract<PageEvents, { readonly _tag: 'Chose' }>) =>
 				on.Chose({ key, choice }),
-			Exported: ({ columns, listing, total }: Extract<PageEvents, { readonly _tag: 'Exported' }>) =>
-				on.StartedExport({ resource, columns, listing, total })
+			Exported: ({ asked }: Extract<PageEvents, { readonly _tag: 'Exported' }>) =>
+				on.SetExport({ exporting: { ...asked, resource, runs: true } })
 		});
 
 		const listsIn = (id: string) =>
