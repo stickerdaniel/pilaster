@@ -144,6 +144,11 @@ export interface Imports {
 	readonly command: Command;
 }
 
+export interface Exports {
+	readonly right: Right;
+	readonly query: Query;
+}
+
 export interface AnyResource {
 	readonly kind: 'Resource';
 	readonly resourceName: string;
@@ -177,6 +182,7 @@ export interface AnyResource {
 	readonly lenses: readonly AnyLens[];
 	readonly lens?: AnyLens;
 	readonly imports?: Imports | undefined;
+	readonly exports?: Exports | undefined;
 	readonly tellsWhoIsHere?: boolean;
 }
 
@@ -386,6 +392,11 @@ export const mayRead = (
 	read: keyof Reads,
 	holds: (right: Right) => boolean
 ) => NEEDS[read].every((needed) => holds(right[needed]));
+
+export const mayExport = (resource: AnyResource, holds: (right: Right) => boolean) =>
+	resource.exports !== undefined &&
+	mayRead(resource, 'list', holds) &&
+	holds(resource.exports.right);
 
 export const ARCHIVED_AT = 'archivedAt';
 

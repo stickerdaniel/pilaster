@@ -21,6 +21,7 @@ import {
 	linksOf,
 	linksOn,
 	mayCount,
+	mayExport,
 	listsFor,
 	refusalText,
 	mayHide,
@@ -50,6 +51,7 @@ import {
 } from '#repo/core/internal';
 import type { AnyBoundField, bindFields, FieldTypes } from '#repo/fields/internal';
 import { queriesOf } from '../resource/resource-queries.ts';
+import { AskedExport } from './exporting.ts';
 import { Choice } from './person-store.ts';
 import type { RowTrend } from './row-trends.ts';
 import { dashboardTo, pathOf, routeTo, type AnyRoutes } from './routes.ts';
@@ -86,7 +88,8 @@ export const PageEvents = UiSchema.TaggedEnum({
 		many: Schema.optional(Many)
 	},
 	OpenedForm: { id: Schema.NullOr(Schema.String), typed: Schema.optional(TypedAhead) },
-	Chose: { key: Schema.String, choice: Schema.NullOr(Choice) }
+	Chose: { key: Schema.String, choice: Schema.NullOr(Choice) },
+	Exported: { asked: AskedExport }
 });
 export type PageEvents = typeof PageEvents.Type;
 
@@ -479,6 +482,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			Stream.fromEffect(Effect.delay(queries.Follow, '500 millis')).pipe(
 				Stream.flatMap(({ record }) => record(id))
 			),
+		mayExport: (person: string) => opens === undefined && mayExport(whole, holds(person)),
 		trends,
 		trendsFor: (person: string) =>
 			trends.filter(

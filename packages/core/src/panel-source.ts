@@ -2,6 +2,9 @@ import * as Context from 'effect/Context';
 import type * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import type { AnyAction } from './action.ts';
+import type { Listing } from './address.ts';
+import type { PlaceValue } from './place.ts';
+import type { AnyResource, Exports } from './resource.ts';
 import type { Command } from './right.ts';
 
 export const RunEnd = Schema.Struct({
@@ -228,6 +231,22 @@ export interface ImportSource {
 	readonly left: (id: string, after: number | null) => Effect.Effect<ImportLeft, Failure>;
 }
 
+export interface ExportAsked extends Omit<Listing<AnyResource>, 'take'> {
+	readonly fields: readonly string[];
+	readonly after: string | null;
+}
+
+export interface ExportRow {
+	readonly record: { readonly [field in string]?: unknown };
+	readonly labels: { readonly [field in string]?: string };
+	readonly place: PlaceValue;
+}
+
+export interface ExportPage {
+	readonly rows: readonly ExportRow[];
+	readonly next: string | null;
+}
+
 interface SearchSource {
 	readonly resources: readonly string[];
 	readonly find: (asked: {
@@ -240,6 +259,7 @@ export interface PanelSources {
 	readonly runs?: RunSource;
 	readonly imports?: ImportSource;
 	readonly search?: SearchSource;
+	readonly exported?: (exports: Exports, asked: ExportAsked) => Effect.Effect<ExportPage, Failure>;
 	readonly arrange?: (
 		person: string,
 		changes: readonly DeskChange[]

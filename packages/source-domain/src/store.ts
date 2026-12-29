@@ -17,7 +17,8 @@ import {
 } from '#repo/core/internal';
 import type { DeletionRows, OfAggregate, OpenedTable } from './deletion-rows.ts';
 import { kindOf } from './flat.ts';
-import { cellOf, pagesIn, type Cell, type CursorRefused } from './paging.ts';
+import { cellOf, pagesIn, type Cell } from './paging.ts';
+import type { CursorRefused } from './refusals.ts';
 import type { HereRows } from './here-rows.ts';
 import type { RunRows } from './run-rows.ts';
 

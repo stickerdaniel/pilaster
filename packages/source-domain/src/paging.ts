@@ -1,18 +1,14 @@
-import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
+import { CursorRefused } from './refusals.ts';
+import { orderOf, type SortPlace, type PlaceValue } from '#repo/core/internal';
 import type { Kind } from './flat.ts';
 
-export class CursorRefused extends Domain.Rejection('CursorRefused') {}
-
-export type Cell = string | number | boolean | null;
+export type Cell = PlaceValue;
 
 export const cellOf = (row: { readonly id: string }, field: string) =>
 	(row as unknown as { readonly [field in string]?: Cell })[field] ?? null;
 
-export interface Position {
-	readonly value: Cell;
-	readonly id: string;
-}
+export type Position = SortPlace;
 
 const SORTED_LENGTH = 256;
 
@@ -39,13 +35,6 @@ export const parse = (cursor: string, kind: Kind): Position | undefined => {
 	return value === undefined
 		? undefined
 		: { value, id: id.replaceAll('%3A', ':').replaceAll('%25', '%') };
-};
-
-const orderOf = (descending: boolean) => (a: Position, b: Position) => {
-	if (a.value === null || b.value === null) {
-		if (a.value !== b.value) return a.value === null ? 1 : -1;
-	} else if (a.value !== b.value) return a.value < b.value === descending ? 1 : -1;
-	return a.id === b.id ? 0 : a.id < b.id === descending ? 1 : -1;
 };
 
 export const pagesIn = <Row extends { readonly id: string }>(

@@ -400,6 +400,7 @@ const READERS: { readonly [kind in string]?: ReaderFor } = {
 	text: asWritten,
 	longText: asWritten,
 	code: asWritten,
+	markdown: asWritten,
 	url: trimmed,
 	email: trimmed,
 	slug: trimmed,
@@ -417,13 +418,11 @@ const READERS: { readonly [kind in string]?: ReaderFor } = {
 	relation
 };
 
-const LOSES_FORMAT = 'is a formatted text, and an export writes its words alone';
 const WHY_NOT: { readonly [kind in string]?: string } = {
-	address: 'has several lines, and an export writes them as one text',
+	address: 'has several lines, and an export writes a column for each',
 	entries: 'is a list of keys and values, and one cell cannot hold them',
 	file: 'is a file, and an export writes its name alone',
-	markdown: LOSES_FORMAT,
-	markup: LOSES_FORMAT,
+	markup: 'is a formatted text, and an export writes its words alone',
 	parts: 'is a list of parts, and one cell cannot hold them',
 	relations: 'refers to several records, and a comma can stand in the name of one'
 };

@@ -135,5 +135,6 @@ export class Repairs extends Records.Resource('Repairs', {
 	],
 	actions: [Plan],
 	onMany: ['Archive', 'Restore'],
+	exports: MayChangeRooms,
 	lenses: [Overdue, ArchivedByMe]
 }) {}

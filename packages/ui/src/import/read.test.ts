@@ -33,7 +33,7 @@ test.each([',', ';'])('the cells of an export with "%s" come back as they were',
 });
 
 test('20,000 random tables come back as they were', () => {
-	const letters = [..."aü\",;\n='' \t7-+|@", '\r\n'];
+	const letters = [..."aü\",;\n='' \t7-+|@\0", '\r\n'];
 	let seed = 5;
 	const random = (below: number) => (seed = (seed * 48271) % 2147483647) % below;
 	const list = <A>(length: number, make: () => A) => Array.from({ length }, make);

@@ -22,6 +22,7 @@ import { contentOf, PAGE_ITSELF, type ListOnPage } from './content.ts';
 import { AvailableResult, FoundResult } from './current.ts';
 import type { DashboardPage } from './dashboard.ts';
 import type { Desk, Pages } from './desk.ts';
+import { StartedExport } from './exporting.ts';
 import { formFallback } from './fallbacks.ts';
 import {
 	AnyRow,
@@ -145,6 +146,7 @@ export const appOf = (
 		saved: Schema.Array(SavedChange),
 		going: Schema.Array(GoingRun),
 		ended: Schema.Array(EndedOnPage),
+		exporting: StartedExport,
 		folded: Schema.Array(Schema.String),
 		kept: Kept,
 		stored: Kept,
@@ -198,7 +200,8 @@ export const appOf = (
 		ReleasedForm: {},
 		ReadAnswers: {},
 		CameNear: {},
-		ReadWho: { who: Schema.NullOr(Who) }
+		ReadWho: { who: Schema.NullOr(Who) },
+		SetExport: { exporting: StartedExport }
 	});
 
 	type AppMessage = typeof AppMessage.Type;
@@ -507,7 +510,8 @@ export const appOf = (
 						kept,
 						letters: lettersIn(kept),
 						available: null,
-						ended: []
+						ended: [],
+						exporting: false
 					})
 				]
 			: [
@@ -571,6 +575,7 @@ export const appOf = (
 				saved: [],
 				going: [],
 				ended: [],
+				exporting: null,
 				folded,
 				kept,
 				stored: kept,
@@ -735,6 +740,7 @@ export const appOf = (
 			Closed: ($, { turn }) => shut($.model, turn),
 			CameNear: ($) => $.evolve({ isNear: () => true }),
 			ReadWho: ($, { who }) => $.evolve({ who: () => who }),
+			SetExport: ($, { exporting }) => $.evolve({ exporting: () => exporting }),
 			ReadAnswers: ($) => {
 				const over = $.model.going.flatMap((run) => {
 					const answer = Option.getOrUndefined(
@@ -1039,9 +1045,10 @@ export const appOf = (
 
 			const toolOfRuns = () => {
 				const { pulse } = h.queries;
-				const { going, ended, asked, stored } = model;
+				const { going, ended, asked, stored, exporting } = model;
 				const runs = Option.getOrNull(AsyncResult.value(pulse))?.runs ?? null;
-				if (!runs?.length && !going.length && !asked.some(({ many }) => many)) return false;
+				const isAsked = asked.some(({ many }) => many);
+				if (!runs?.length && !going.length && !isAsked && !exporting) return false;
 				return RunsTool(h, {
 					key: 'runs',
 					props: {
@@ -1052,6 +1059,7 @@ export const appOf = (
 						stored,
 						going,
 						ended,
+						exporting,
 						busy: editing || asked.some(({ open }) => open)
 					},
 					onEmit: (event) => event,
@@ -1130,6 +1138,7 @@ export const appOf = (
 								waiting: model.asked.filter(({ open, tries, sends }) => open && tries > 0 && sends),
 								busy: editing || asked !== undefined,
 								letters: lettersIn(model.stored),
+								exporting: model.exporting?.runs === true,
 								who: editing && whoAt(model, page) ? NOBODY : whoAt(model, page),
 								covered:
 									(isFormPlaced && isDocked(edited)) ||

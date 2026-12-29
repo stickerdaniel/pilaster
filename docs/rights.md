@@ -130,6 +130,16 @@ A person with a filter gets no record, also when they saw it before. A person wi
 
 A command of your own that takes such a field needs `FieldClosed` in its `rejects`. The definition says so at the start of the server.
 
+## Who may export
+
+A person who [saves a list as a file](resources.md#export-a-list) needs four rights together: the right of the session, both rights of the resource and the right of `exports`. The server asks for them at each 1,000 rows. Once one of them is gone, the export ends, and the person gets no file.
+
+- A record outside of `sees` is not in the file.
+- A column that is hidden from the person is not in the file. A field that is hidden on one record is an empty cell there.
+- An export by a hidden field, as a filter, a search or a sort, is refused like the list.
+
+The file stays with the person after they lose the right.
+
 ## What a search tells
 
 The [search over all resources](resources.md#search-over-all-resources) follows the rules of each list. A person gets the same empty answer for a record that does not exist and for one that they may not see.

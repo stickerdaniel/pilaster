@@ -20,15 +20,8 @@ import {
 } from '#repo/core/internal';
 import type { DeletionRows } from './deletion-rows.ts';
 import { kindOf } from './flat.ts';
-import {
-	cellOf,
-	CursorRefused,
-	parse,
-	positionOf,
-	print,
-	type Cell,
-	type Position
-} from './paging.ts';
+import { cellOf, parse, positionOf, print, type Cell, type Position } from './paging.ts';
+import { CursorRefused } from './refusals.ts';
 import { DELETIONS_NAME, enterTable, openDeletions } from './postgres-deletions.ts';
 import { CLEARED_EVERY, openHere, type PostgresHere } from './postgres-here.ts';
 import { openRuns } from './postgres-runs.ts';

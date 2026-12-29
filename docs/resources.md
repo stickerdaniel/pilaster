@@ -23,6 +23,7 @@ A resource is one kind of record in the admin, such as the products of the shop.
 | `sorts`            | the columns that sort the list, the first one at the start                                   | the list has the order of the `id`          |
 | `list`             | the columns a list starts with                                                               | every field but the `id`                    |
 | `editInList`       | the columns that a person [changes in the list](#change-a-value-in-the-list)                 | the form alone changes a record             |
+| `exports`          | the right to [save the list as a file](#export-a-list)                                       | the list has no export                      |
 | `detail`           | the rows of the page                                                                         | every field, and the `id` at the end        |
 | `sections`         | groups of fields on the page and in the form                                                 | one group                                   |
 | `widths`           | the width of a column in pixels                                                              | the width of its field type                 |
@@ -322,6 +323,47 @@ export const count = (orders: Table<typeof OrderRecord.schema.Type>, asked: type
 ```
 
 `count` with `{ productId: ['p1', 'p2'], pieces: [{ from: 10 }] }` counts the orders of both products with 10 pieces or more. With the time of now as its second argument, `oneOf(asked, now)` also reads words such as `last 7 days`. For a sum or a trend over a query of your own, see [Dashboards](dashboards.md#a-resource-with-queries-of-your-own).
+
+## Export a list
+
+`exports` takes the right that a person needs to save a list as a CSV file. This is `prices.ts`:
+
+```ts prices.ts
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+import { ProductRecord } from './shop.ts';
+
+export class Prices extends Records.Resource('Prices', {
+	from: ProductRecord,
+	right: SignedIn,
+	title: 'name',
+	sorts: ['name', 'price'],
+	list: ['name', 'price'],
+	exports: SignedIn
+}) {}
+```
+
+The button "Export" stands above the list, above each of its [lenses](lenses.md) and above the list on the page of another record. The file has the rows of the search and the filters, the columns that the person sees and the order of the list. [Rights](rights.md#who-may-export) says who gets which rows.
+
+The browser reads 1,000 rows at a time and writes the file. The person goes on in the admin meanwhile, and the header shows how far it is. The export ends without a file when they close the tab. One export runs at a time in a tab, and it has at most 100,000 rows.
+
+A value stands in the file as a spreadsheet reads it:
+
+| Value                                                            | In the file                                                              |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| a number, an amount or a length                                  | the number alone: `1234.5`, or `1234,5` where the browser writes a comma |
+| a day, a time, a time of day                                     | `2026-12-27`, `2026-12-27 14:02`, `14:02`, by the clock of the browser   |
+| a Markdown text                                                  | the text as it is stored                                                 |
+| an [address](fields.md#addresses-slugs-code-countries-and-money) | five columns, from "Address, Street and number" to "Address, Country"    |
+| a [file](files.md)                                               | its name                                                                 |
+| every other value                                                | the text of the list                                                     |
+
+- A row has the values of the moment that it was read. A record that is added, changed or archived meanwhile moves no other row.
+- A [cell of your own](#change-a-cell-or-a-page) and [seven days of a metric](dashboards.md#show-seven-days-in-each-row) are drawings. The file has the value of the field for the first and leaves the second out.
+- A text that a spreadsheet would run as a formula gets a `'` in front. The [import](import.md) takes it away again.
+- A lens with [rows of your own queries](lenses.md#rows-of-your-own-queries) has no export.
+
+The columns are divided by `;` in a browser that writes 1.5 as `1,5`, and by `,` in every other one. A spreadsheet goes by the language of the computer. When the two differ, each row stands in one column, a number is read as a text, and a text such as `x;=1+1` can become a formula. Open the file with "From Text/CSV" in the menu "Data" of Excel then, and choose the sign there. LibreOffice asks for it each time.
 
 ## Search over all resources
 

@@ -13,7 +13,7 @@ What version 0.1 does not have, and what to do instead.
 | a record that repeats in a [calendar](calendars.md)                        | one record for each time                                                             |
 | an input for a file in the small form of a [calendar](calendars.md)        | "More options", which opens the whole form                                           |
 | "Select all" in a [lens](lenses.md#rows-of-your-own-queries) with own rows | ticks on up to 1,000 records, or a command of your own that finds them               |
-| an export of a list                                                        | a link to an address of your own server                                              |
+| an export of more than 100,000 rows                                        | a link to an address of your own server                                              |
 | words of the admin in another language than English                        | none, only the titles and texts of your fields                                       |
 
 ## In the code

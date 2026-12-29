@@ -8,6 +8,8 @@ test.each([
 	['+49 30 =1+1', `"'+49 30 =1+1"`],
 	['＝1+2', `"'＝1+2"`],
 	['\t=1+1', `"'\t=1+1"`],
+	['\0=1+1', `"'\0=1+1"`],
+	["\0'=1+1", `"'\0'=1+1"`],
 	["'=1+1", `"''=1+1"`],
 	["''-5", `"'''-5"`],
 	[
@@ -32,7 +34,7 @@ test.each([
 	expect(cell(value)).toBe(written);
 });
 
-test.each(['=1', "'=1", "''=1", "'s-Hertogenbosch", "'", ''])(
+test.each(['=1', "'=1", "''=1", '\0=1', "'\0=1", "'s-Hertogenbosch", "'", ''])(
 	'the text %j comes back without the guard',
 	(text) => {
 		expect(unguarded(cell(text).slice(1, -1))).toBe(text);

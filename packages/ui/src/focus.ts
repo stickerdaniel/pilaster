@@ -193,18 +193,19 @@ export const FocusInput = Command.make(
 		)
 );
 
+export const focusHeading = Effect.andThen(
+	afterClosing,
+	Effect.sync(() => {
+		if (isLost()) document.querySelector<HTMLElement>('main h1')?.focus({ preventScroll: true });
+	})
+);
+
 export const focusHeadings = Layer.effectDiscard(
 	Effect.gen(function* () {
 		const router = yield* Router.Router;
 		yield* router.settled.pipe(
 			Stream.filter(({ quiet }) => !quiet),
-			Stream.tap(() => afterClosing),
-			Stream.runForEach(() =>
-				Effect.sync(() => {
-					if (isLost())
-						document.querySelector<HTMLElement>('main h1')?.focus({ preventScroll: true });
-				})
-			),
+			Stream.runForEach(() => focusHeading),
 			Effect.forkScoped
 		);
 	})

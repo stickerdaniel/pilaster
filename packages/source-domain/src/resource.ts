@@ -40,6 +40,7 @@ import {
 import { actionsFor, withTexts, type OnMany, type Written } from './actions.ts';
 import type { Setup } from './aggregate.ts';
 import { erasureOf, type ErasureOf } from './deletion.ts';
+import { exportQueryOf, type ExportQuery } from './export.ts';
 import { filePartsOf, type FilePartsOf } from './file-parts.ts';
 import type { FileStore } from './files/store.ts';
 import type { Actor } from './flat.ts';
@@ -126,7 +127,8 @@ export interface Options<
 	M extends OnMany,
 	I extends Right,
 	K extends CalendarOptions<O['schema']>,
-	Ns extends LensesOver<O['schema']>
+	Ns extends LensesOver<O['schema']>,
+	E extends Right
 > {
 	readonly from: O;
 	readonly right: R;
@@ -157,6 +159,7 @@ export interface Options<
 	readonly imports?: O extends Written
 		? I | { readonly right: I; readonly by?: KeyField<O['schema']> }
 		: never;
+	readonly exports?: E;
 	readonly lenses?: Ns;
 	readonly version?: number;
 }
@@ -225,6 +228,18 @@ type FilesNeeded<O extends From> = O extends { readonly FileRequested: unknown }
 	? FileStore
 	: never;
 
+type Exporting<
+	O extends From,
+	Session extends Right,
+	R extends Right | RightPair,
+	E extends Right
+> = [E] extends [never]
+	? readonly []
+	: readonly [ExportQuery<NameIn<O>, Session, Extract<RightsOf<R>, RightPair>, E>];
+type ExportKeys<O extends From, E extends Right> = [E] extends [never]
+	? never
+	: QueryKey<`${NameIn<O>}Export`>;
+
 type RunsAlone<A, Id> = A extends {
 	readonly actionName: infer Name extends string;
 	readonly command: infer C extends Domain.Command.Any;
@@ -263,10 +278,11 @@ export const resourceWith =
 		const M extends OnMany = never,
 		I extends Right = never,
 		const K extends CalendarOptions<O['schema']> = never,
-		const Ns extends LensesOver<O['schema']> = readonly []
+		const Ns extends LensesOver<O['schema']> = readonly [],
+		E extends Right = never
 	>(
 		resourceName: Name,
-		options: Options<O, R, F, B, C, U, A, L, D, Ls, Name, M, I, K, Ns> & {
+		options: Options<O, R, F, B, C, U, A, L, D, Ls, Name, M, I, K, Ns, E> & {
 			readonly update?: RunsAlone<U, Id>;
 			readonly actions?: { readonly [I in keyof A]: RunsAlone<A[I], Id> };
 		}
@@ -375,6 +391,14 @@ export const resourceWith =
 			rows: views.Rows as unknown as Domain.Projection.Any,
 			waits: [views.Rows, ...(erasure ? [erasure.Deletions] : [])] as never
 		});
+		const references = () => referencesOf(listed).flatMap(({ target }) => target.waits);
+		const exported =
+			options.exports &&
+			exportQueryOf(name, setup.session, rights, options.exports, {
+				listed,
+				noun,
+				waits: () => [...new Set([listed.rows, ...references()])]
+			});
 		const reads = queriesOf<Shown, NameIn<O>, Session, Extract<RightsOf<R>, RightPair>>(
 			name,
 			setup.session,
@@ -384,7 +408,7 @@ export const resourceWith =
 				listed,
 				views,
 				actions: all,
-				references: () => referencesOf(listed).flatMap(({ target }) => target.waits),
+				references,
 				offers: () => [
 					...offersOf(listed).map(({ target }) => target.rows),
 					...(tagsIn(schema).length > 0 ? [listed.rows] : [])
@@ -476,6 +500,7 @@ export const resourceWith =
 			tellsWhoIsHere: resource.update !== undefined,
 			many,
 			imports,
+			exports: exported && { right: options.exports, query: exported },
 			importing: 'start' in importing ? [importing] : [],
 			starts: [
 				...many.map(({ start }) => start),
@@ -516,13 +541,14 @@ export const resourceWith =
 				...((files ? [files.Upload, files.Open] : []) as unknown as readonly [
 					...Filing<O, Session, R, 'Upload'>,
 					...Filing<O, Session, R, 'Open'>
-				])
+				]),
+				...((exported ? [exported] : []) as unknown as Exporting<O, Session, R, E>)
 			] as const,
 			layer: Layer.unwrap(
 				Effect.map(
 					Effect.promise(() => import('./server.ts')),
 					({ erasureLive, filesLive, liveOf }) => {
-						const live = liveOf<NameIn<O>>(setup as never, listed, { ...views, reads });
+						const live = liveOf<NameIn<O>>(setup as never, listed, { ...views, reads, exported });
 						return Layer.mergeAll(
 							live,
 							erasure ? erasureLive(listed, erasure as never, PilasterRun as never) : Layer.empty,
@@ -530,7 +556,7 @@ export const resourceWith =
 								? filesLive(setup as never, listed, files as never, views.Log as never)
 								: Layer.empty
 						) as unknown as Layer.Layer<
-							Layer.Success<typeof live> | ErasureKeys<O> | FileKeys<O>,
+							Layer.Success<typeof live> | ErasureKeys<O> | FileKeys<O> | ExportKeys<O, E>,
 							Layer.Error<typeof live>,
 							Layer.Services<typeof live> | FilesNeeded<O>
 						>;

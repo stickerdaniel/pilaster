@@ -203,6 +203,9 @@ export {
 	SavedView,
 	SearchAnswer,
 	SHOWN_FOR,
+	type ExportAsked,
+	type ExportPage,
+	type ExportRow,
 	type ImportRow,
 	type ImportSource,
 	type ImportStart,
@@ -215,6 +218,7 @@ export {
 export type { ListedIn } from './record.ts';
 export { isDay, isSpan, midnight, narrowingOf } from './filter.ts';
 export { isWhen } from './period.ts';
+export { orderOf, type SortPlace, type PlaceValue } from './place.ts';
 export { PRODUCT_NAME } from './product-name.ts';
 export {
 	actionsOf,
@@ -224,12 +228,14 @@ export {
 	filterableIn,
 	filterValueOf,
 	listsOf,
+	mayExport,
 	mayRead,
 	narrowingIn,
 	ARCHIVED_AT,
 	showsArchived,
 	startOrder,
 	type EachRefers,
+	type Exports,
 	type Imports,
 	type Note,
 	type Reads

@@ -2,6 +2,7 @@ export * from './index.ts';
 export { amountsOf, type Amounts } from './amounts.ts';
 export { besideArchived } from './beside-archived.ts';
 export { bindFields, type DrawsAll } from './bind.ts';
+export { nameOf as countryNamed } from './country.ts';
 export { ChoicesUnread, fitted, followersOf, isRefused } from './choices.ts';
 export { postalOrder } from './postal-order.ts';
 export { valueAt } from './entry-draft.ts';

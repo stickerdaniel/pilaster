@@ -25,6 +25,7 @@ export interface Declarations {
 	readonly Rows: unknown;
 	readonly reads: { readonly [read in keyof AnyResource['reads']]-?: unknown };
 	readonly former: readonly unknown[];
+	readonly exported: unknown;
 }
 
 type Served<N extends string> =
@@ -51,7 +52,7 @@ const DRAINED = Effect.succeed({ write: nothing, rewrite: nothing });
 export const liveOf = <N extends string>(
 	{ person: asking, holds }: Setup<never, never>,
 	listed: Listed,
-	{ Log, Changes, Rows, reads, former }: Declarations
+	{ Log, Changes, Rows, reads, former, exported }: Declarations
 ) => {
 	const { sighted, deletion } = listed.origin;
 	const person = asking as unknown as Effect.Effect<Person>;
@@ -107,6 +108,7 @@ export const liveOf = <N extends string>(
 				Effect.map(person, (asker) => availableAlone(listed.resource(), holds(asker as never)))
 			)
 		),
-		implement(reads.choices, answer('choices'))
+		implement(reads.choices, answer('choices')),
+		exported ? implement(exported, answer('exported')) : Layer.empty
 	) as unknown as Layer.Layer<Served<N>, never, RecordStore | ViewKey<`${N}Log`>>;
 };
