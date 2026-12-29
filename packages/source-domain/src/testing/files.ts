@@ -61,11 +61,17 @@ const Records = recordsOf({ session: SignedIn, person: Asker, holds });
 const sees = ({ lacks }: Someone) => (lacks.includes('secrets') ? { secret: false } : {});
 const secret = Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false)));
 
-const Supplier = Schema.Struct({ id: Schema.String, name: Schema.String, secret });
+const Supplier = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	email: Schema.NullOr(Admin.Email()).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	secret
+});
 class SupplierRecord extends Records.Aggregate('Supplier', {
 	schema: Supplier,
 	right: MayCreate,
-	sees
+	sees,
+	access: { email: { hidden: ({ person }) => person.lacks.includes('email') } }
 }) {}
 class Suppliers extends Records.Resource('Suppliers', {
 	from: SupplierRecord,

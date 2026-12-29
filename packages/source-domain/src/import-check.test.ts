@@ -196,6 +196,37 @@ test('an exported row whose supplier is archived or has a twin changes its price
 		})
 	));
 
+test('a supplier is found by an email address that one supplier has and the person may see', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, check, checkAsBo, lacking, settled } = yield* openChecking();
+			for (const [id, email] of [
+				['m1', 'one@mill.example'],
+				['m2', 'both@mill.example'],
+				['m3', 'both@mill.example']
+			] as const)
+				yield* ada.CreateSupplier({ id, name: `Mill ${id}`, email });
+			yield* ada.CreateSupplier({ id: 'm4', name: 'one@mill.example' });
+			yield* ada.CreateSupplier({ id: 'm5', name: 'Mill', email: 'last@mill.example' });
+			const asked = (name: string) => askedOf(1, mug(9), { names: { supplierId: name } });
+			const reasonOf = (found: readonly ImportChecked[]) => found[0]?.reason;
+			const [last] = yield* settled(
+				Effect.orDie(check(asked('last@mill.example'))),
+				([row]) => row?.reason === null
+			);
+			expect(last?.values).toMatchObject({ supplierId: 'm5' });
+			const [titled] = yield* check(asked('one@mill.example'));
+			expect(titled?.values).toMatchObject({ supplierId: 'm4' });
+			expect(reasonOf(yield* check(asked('both@mill.example')))).toBe(
+				'Supplier: Two suppliers are called both@mill.example. Write the ID.'
+			);
+			lacking('bo', 'email');
+			expect(reasonOf(yield* checkAsBo(asked('last@mill.example')))).toBe(
+				'Supplier: No supplier is called last@mill.example.'
+			);
+		})
+	));
+
 const NAMES = ['Mug', 'Cup', 'Jug', 'Gift', '', 'M'.repeat(41), undefined, 7];
 const PRICES = [0, 4, 5, 6, -1, undefined, 'four'];
 const SUPPLIERS = ['s1', 's2', null, undefined, 's4', 's5', 'nobody'];

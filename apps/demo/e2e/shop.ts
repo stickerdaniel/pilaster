@@ -19,6 +19,7 @@ const FIELDS = [
 	'supplierId',
 	'size',
 	'addedOn',
+	'soldAt',
 	'contact',
 	'reason',
 	'state'
@@ -30,7 +31,7 @@ const SUPPLIERS = [
 	['north-2', 'North Mill', 'two@north-mill.example']
 ] as const;
 
-const handleOn = ({ client, rank, line }: Shop) => {
+const handleOn = ({ client, rank, line, gates }: Shop) => {
 	const products = Effect.gen(function* () {
 		const found: Array<ExportPage['rows'][number]['record']> = [];
 		let after: string | null = null;
@@ -61,6 +62,9 @@ const handleOn = ({ client, rank, line }: Shop) => {
 			),
 		products: () => Effect.runPromise(products),
 		rank: (now: 'office' | 'reception') => Effect.runPromise(rank('office', now)),
+		close: (gate: keyof typeof gates) => Effect.runPromise(Latch.close(gates[gate])),
+		open: (gate: keyof typeof gates) => Effect.runPromise(Latch.open(gates[gate])),
+		archiveSupplier: (id: string) => Effect.runPromise(client.ArchiveSupplier({ id })),
 		cut: () => Effect.runPromise(Latch.close(line)),
 		join: () => Effect.runPromise(Latch.open(line))
 	};

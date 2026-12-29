@@ -249,38 +249,41 @@ const controlOf = <Msg>(
 	const picks = picksFrom(book, column);
 	const shown = unguarded(text);
 	if (picks === 'records' && target)
-		return Picker(h, {
-			key: id,
-			props: {
-				id,
-				resource: kit.whole.resourceName,
-				form: 'import',
-				field,
-				follows: {},
-				title: label,
-				placeholder: shown.trim() || `Choose ${target.title.toLowerCase()}`,
-				optional: false,
-				avatars: false,
-				languages: [],
-				value: picked?.id ?? '',
-				label: picked?.label ?? '',
-				disabled: false,
-				readonly: false,
-				invalid,
-				describedBy,
-				autofocus: false,
-				opens: false
-			},
-			onEmit: {
-				Picked: ({ choice }) =>
-					onEnter({
-						column: at,
-						field,
-						text: choice.label || choice.id,
-						named: { id: choice.id, label: choice.label || choice.id }
-					})
-			}
-		});
+		return h.div.key(id).children(
+			h.label.attr('for', id).class('sr-only').children(label),
+			Picker(h, {
+				key: 'pick',
+				props: {
+					id,
+					resource: kit.whole.resourceName,
+					form: 'import',
+					field,
+					follows: {},
+					title: label,
+					placeholder: shown.trim() || `Choose ${target.title.toLowerCase()}`,
+					optional: false,
+					avatars: false,
+					languages: [],
+					value: picked?.id ?? '',
+					label: picked?.label ?? '',
+					disabled: false,
+					readonly: false,
+					invalid,
+					describedBy,
+					autofocus: false,
+					opens: false
+				},
+				onEmit: {
+					Picked: ({ choice }) =>
+						onEnter({
+							column: at,
+							field,
+							text: choice.label || choice.id,
+							named: { id: choice.id, label: choice.label || choice.id }
+						})
+				}
+			})
+		);
 	if (Array.isArray(picks))
 		return Select(h, {
 			key: id,

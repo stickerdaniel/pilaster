@@ -5,6 +5,7 @@ import * as Layer from 'effect/Layer';
 import * as References from 'effect/References';
 import * as Schema from 'effect/Schema';
 import * as Admin from '#repo/core';
+import { PanelSource, type PanelSources } from '#repo/core/internal';
 import { fieldTypes } from '#repo/fields';
 import {
 	connect,
@@ -100,7 +101,7 @@ class Products extends Records.Resource('Products', {
 	title: 'name',
 	search: ['name', 'sku'],
 	sorts: ['name'],
-	list: ['name', 'sku', 'price', 'supplierId', 'state'],
+	list: ['name', 'sku', 'price', 'supplierId', 'size', 'addedOn', 'soldAt', 'state'],
 	onMany: ['Archive'],
 	exports: MayOpenRooms,
 	imports: { right: MayChangeRooms, by: 'sku' }
@@ -159,15 +160,34 @@ export const openShop = Effect.gen(function* () {
 			inProcess.pipe(Layer.provide(carry(Effect.andThen(Latch.await(line), token))))
 		)
 	);
+	const gates = {
+		check: Latch.makeUnsafe(true),
+		start: Latch.makeUnsafe(true),
+		give: Latch.makeUnsafe(true)
+	};
+	const behind = ({ imports, ...sources }: PanelSources): PanelSources => ({
+		...sources,
+		...(imports && {
+			imports: {
+				...imports,
+				check: (...asked) => Effect.andThen(Latch.await(gates.check), imports.check(...asked)),
+				start: (...asked) => Effect.andThen(Latch.await(gates.start), imports.start(...asked)),
+				give: (...asked) => Effect.andThen(Latch.await(gates.give), imports.give(...asked))
+			}
+		})
+	});
+	const sources = shop
+		.sources(Products, Suppliers, Labels)
+		.pipe(Layer.provide(shop.layer), Layer.provide(asCaller));
 	const views = pagesOf(ShopAdmin, {
 		title: 'Shop',
 		fieldTypes,
-		sources: shop
-			.sources(Products, Suppliers, Labels)
-			.pipe(Layer.provide(shop.layer), Layer.provide(asCaller)),
+		sources: Layer.effect(PanelSource, Effect.map(PanelSource, behind)).pipe(
+			Layer.provideMerge(sources)
+		),
 		person: personWith,
 		holds,
 		account: ({ name }) => ({ name, detail: 'Shop' })
 	});
-	return { client, views, rank, line };
+	return { client, views, rank, line, gates };
 });
