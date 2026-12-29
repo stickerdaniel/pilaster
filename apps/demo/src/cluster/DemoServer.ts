@@ -8,6 +8,7 @@ import * as HttpServerResponse from 'effect/http/HttpServerResponse';
 import * as HttpStaticServer from 'effect/http/HttpStaticServer';
 import * as Layer from 'effect/Layer';
 import * as Scope from 'effect/Scope';
+import { FolderFiles } from '#repo/source-domain/files';
 import { DemoApi, load } from '../demo.ts';
 import { generateSet, SET_NAMES } from '../fixtures.ts';
 import DemoHost, { Database } from './host.ts';
@@ -43,6 +44,7 @@ export default class DemoServer extends Docker.Service<DemoServer>()(
 	}).pipe(Effect.provide(Database)),
 	Effect.gen(function* () {
 		const { fetch } = yield* DemoApi;
+		const { at, answer } = yield* FolderFiles;
 		const pages = yield* Effect.orDie(HttpStaticServer.make({ root: PAGES, spa: true }));
 		const { name, reference } = yield* Chosen;
 		const context = yield* Effect.context<Effect.Services<ReturnType<typeof load>>>();
@@ -57,6 +59,7 @@ export default class DemoServer extends Docker.Service<DemoServer>()(
 			fetch: Effect.gen(function* () {
 				const { method, url } = yield* HttpServerRequest;
 				if (method === 'POST' && url === '/seed') return yield* seeded;
+				if (url.startsWith(`${at}?`)) return yield* answer;
 				return yield* url.startsWith('/api') ? fetch : pages;
 			})
 		};

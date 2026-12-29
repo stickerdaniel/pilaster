@@ -1,29 +1,43 @@
 import { Component } from 'effect/ui';
 import type { AnyAction } from '#repo/core/internal';
+import type { AnyBoundField } from '#repo/fields/internal';
 import { loadCells } from '../cells/late-cells.ts';
 import type { Kit } from './kit.ts';
 import type { AnyRoutes } from './routes.ts';
 
 const load = () => import('./record.ts');
+const loadFiles = (isNeeded: boolean) => (isNeeded ? import('../files/late-files.ts') : undefined);
+
+const holdsFile = (fields: readonly AnyBoundField[]): boolean =>
+	fields.some(({ kind, columns }) => kind === 'file' || holdsFile(columns));
 
 export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 	const { create, update, resource } = kit;
-	const { resourceName, calendar, list, title } = resource;
+	const { resourceName, calendar, list, title, detail } = resource;
 	const RecordPage = Component.lazy(`${resourceName}Record`, () =>
-		load().then(({ recordPageOf }) => recordPageOf(kit))
-	);
-	const Form = Component.lazy(`${resourceName}Form`, () =>
-		load().then(({ recordFormOf }) => recordFormOf(kit))
-	);
-	const FormWithParts = Component.lazy(`${resourceName}FormWithParts`, () =>
-		Promise.all([load(), import('./part-lines.ts')]).then(([{ recordFormOf }, { linesFor }]) =>
-			recordFormOf(kit, linesFor(kit))
+		Promise.all([load(), loadFiles(holdsFile(detail.map(kit.field)))]).then(
+			([{ recordPageOf }, held]) => recordPageOf(kit, held?.recordFileOf(kit))
 		)
 	);
-	const formFor = (...actions: ReadonlyArray<AnyAction | undefined>) =>
-		actions.some((action) => action && Object.values(kit.inputs(action)).some(({ parts }) => parts))
-			? FormWithParts
-			: Form;
+	const formWith = (parts: boolean, files: boolean) =>
+		Component.lazy(
+			`${resourceName}Form${parts ? 'WithParts' : ''}${files ? 'WithFiles' : ''}`,
+			() =>
+				Promise.all([load(), parts ? import('./part-lines.ts') : undefined, loadFiles(files)]).then(
+					([{ recordFormOf }, lines, held]) => {
+						const files = held?.filesFor(kit);
+						return recordFormOf(kit, lines?.linesFor(kit, files), files);
+					}
+				)
+		);
+	const forms: Record<string, ReturnType<typeof formWith>> = {};
+	const formFor = (...actions: ReadonlyArray<AnyAction | undefined>) => {
+		const inputs = actions.flatMap((action) => (action ? Object.values(kit.inputs(action)) : []));
+		const parts = inputs.some((input) => input.parts);
+		const files = holdsFile(inputs);
+		return (forms[`${parts} ${files}`] ??= formWith(parts, files));
+	};
+	const Form = formFor();
 	return {
 		CalendarPage:
 			calendar &&

@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import tailwindcss from '@tailwindcss/vite';
 import * as Effect from 'effect/Effect';
 import * as Scope from 'effect/Scope';
@@ -16,6 +19,10 @@ const demoApi: Plugin = {
 	name: 'demo-api',
 	apply: (_, { command, mode, isPreview }) => command === 'serve' && mode !== 'test' && !isPreview,
 	config: async () => {
+		const folder = mkdtempSync(join(tmpdir(), 'demo-'));
+		process.env['TMPDIR'] = folder;
+		process.once('exit', () => rmSync(folder, { recursive: true, force: true }));
+		process.once('SIGINT', () => process.exit(130));
 		const { url } = await Effect.runPromise(startApi);
 		return { server: { proxy: { '/api': url } } };
 	}

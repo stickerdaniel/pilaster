@@ -8,17 +8,8 @@ import { Avatar as Loaded } from 'effect/ui/kit';
 import { ClippedText } from '../clipped-text.ts';
 import { Button } from './button.ts';
 import { partText, sizeText } from './file-size.ts';
-import {
-	CircleAlertIcon,
-	DownloadIcon,
-	FileTextIcon,
-	Icon,
-	ImageIcon,
-	Trash2Icon,
-	UndoIcon,
-	XIcon,
-	type IconData
-} from './icon.ts';
+import { DownloadIcon, ImageIcon, UndoIcon } from './file-icons.ts';
+import { CircleAlertIcon, FileTextIcon, Icon, Trash2Icon, XIcon, type IconData } from './icon.ts';
 import { Progress } from './progress.ts';
 import { cn } from './utils.ts';
 
@@ -33,7 +24,7 @@ export type FileState<Msg> =
 	  }
 	| { readonly _tag: 'Refused'; readonly reason: string }
 	| { readonly _tag: 'There' }
-	| { readonly _tag: 'Removed'; readonly onUndo: Msg };
+	| { readonly _tag: 'Removed'; readonly onUndo: Msg; readonly text?: string | undefined };
 
 const SHOWN = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif'];
 const PIXELS = 168;
@@ -101,7 +92,8 @@ const LocalPicture = Html.component({
 export type FilePicture = { readonly file: File } | { readonly src: string };
 
 const pictureOf = <Msg>(h: Html.H<Msg>, type: string, picture: FilePicture | undefined) => {
-	if (!picture || !SHOWN.includes(type)) return Icon(h, FileTextIcon, 'size-4');
+	if (!picture || !SHOWN.includes(type))
+		return Icon(h, type.startsWith('image/') ? ImageIcon : FileTextIcon, 'size-4');
 	if ('file' in picture) return LocalPicture(h, { props: { file: picture.file } });
 	return Loaded(h, {
 		props: { src: picture.src },
@@ -134,7 +126,7 @@ const LOOKS = {
 		undo: 'col-start-3 pr-2 @xl:col-start-4 @xl:pr-0'
 	},
 	document: {
-		grid: 'grid-cols-[2.5rem_minmax(0,1fr)_auto] gap-x-3 pr-1 pl-3 @xl:pr-2',
+		grid: 'min-h-16 grid-cols-[2.5rem_minmax(0,1fr)_auto] gap-x-3 pr-1 pl-3 @xl:pr-2',
 		tile: 'col-start-1 size-10',
 		who: 'col-start-2',
 		side: 'col-start-3',
@@ -194,6 +186,7 @@ export const FileRow = <Msg, R = never>(
 		handle,
 		description,
 		actions = [],
+		disabled = false,
 		onDownload,
 		onRemove
 	}: {
@@ -207,6 +200,7 @@ export const FileRow = <Msg, R = never>(
 		readonly handle?: View.Children<Msg, R>[number];
 		readonly description?: View.Children<Msg, R>[number];
 		readonly actions?: View.Children<Msg, R>;
+		readonly disabled?: boolean;
 		readonly onDownload?: NoInfer<Msg> | undefined;
 		readonly onRemove?: NoInfer<Msg> | undefined;
 	}
@@ -215,9 +209,15 @@ export const FileRow = <Msg, R = never>(
 	const { _tag } = state;
 	const isWrong = _tag === 'Failed' || _tag === 'Refused';
 	const percent = 'sent' in state ? percentOf(state.sent, size) : 0;
-	const iconButton = (icon: IconData, verb: string, onPress: Msg) =>
-		Button(h, { variant: 'ghost', size: 'icon-sm', class: FINGER, onPress })
-			.key(verb)
+	const iconButton = (icon: IconData, verb: string, onPress: Msg, key = verb) =>
+		Button(h, {
+			variant: 'ghost',
+			size: 'icon-sm',
+			class: FINGER,
+			props: { type: 'button', disabled, focusableWhenDisabled: true },
+			onPress
+		})
+			.key(key)
 			.attr('aria-label', `${verb} ${name}`)
 			.children(Icon(h, icon));
 
@@ -234,7 +234,7 @@ export const FileRow = <Msg, R = never>(
 		Failed: () => `Failed at ${percent} %`,
 		Refused: () => 'Not added',
 		There: () => [about, sizeText(size)].filter(Boolean).join(', '),
-		Removed: () => 'Removed on save'
+		Removed: () => (_tag === 'Removed' && state.text) || 'Removed on save'
 	}[_tag]();
 
 	const reason =
@@ -245,7 +245,13 @@ export const FileRow = <Msg, R = never>(
 				.attr('role', 'alert')
 				.children(h.span.class('sr-only').children(`${name}: `), state.reason),
 			_tag === 'Failed' &&
-				Button(h, { variant: 'outline', size: 'sm', class: SMALL, onPress: state.onRetry })
+				Button(h, {
+					variant: 'outline',
+					size: 'sm',
+					class: SMALL,
+					props: { type: 'button', disabled, focusableWhenDisabled: true },
+					onPress: state.onRetry
+				})
 					.attr('aria-label', `Try again: ${name}`)
 					.children('Try again')
 		);
@@ -312,7 +318,13 @@ export const FileRow = <Msg, R = never>(
 							.key('undo')
 							.class(cn('row-start-1', at.undo))
 							.children(
-								Button(h, { variant: 'outline', size: 'sm', class: SMALL, onPress: state.onUndo })
+								Button(h, {
+									variant: 'outline',
+									size: 'sm',
+									class: SMALL,
+									props: { type: 'button', disabled, focusableWhenDisabled: true },
+									onPress: state.onUndo
+								})
 									.attr('aria-label', `Undo: ${name}`)
 									.children(Icon(h, UndoIcon), 'Undo')
 							)
@@ -326,8 +338,8 @@ export const FileRow = <Msg, R = never>(
 									iconButton(DownloadIcon, 'Download', onDownload),
 								onRemove !== undefined &&
 									(_tag === 'There'
-										? iconButton(Trash2Icon, 'Remove', onRemove)
-										: iconButton(XIcon, CLOSES[_tag], onRemove))
+										? iconButton(Trash2Icon, 'Remove', onRemove, 'away')
+										: iconButton(XIcon, CLOSES[_tag], onRemove, 'away'))
 							)
 			)
 		);

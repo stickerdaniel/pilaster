@@ -58,6 +58,7 @@ export const Toaster = <Msg>(
 				cn(
 					'fixed inset-auto right-4 bottom-30 m-0 w-[calc(100vw-2rem)] overflow-visible border-0 bg-transparent p-0 outline-hidden md:right-6 md:w-89',
 					'md:[@media(min-height:59rem)]:bottom-4 md:[@media(min-height:59rem)]:[body:has([data-slot=dialog-content][data-open]_[data-slot=footer])_&]:bottom-20',
+					'xl:[body:has([data-slot=footer].sticky)_&]:right-96',
 					'[body:has([data-slot=drawer-content][data-open])_&]:top-24 [body:has([data-slot=drawer-content][data-open])_&]:bottom-auto',
 					'md:[body:has([data-shape=dialog][data-open]):not(:has([data-shape=dialog][data-open]_:is(input,[role=combobox])))_&]:bottom-4'
 				)

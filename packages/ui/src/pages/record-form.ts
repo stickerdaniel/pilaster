@@ -38,6 +38,15 @@ import {
 } from '#repo/core/internal';
 import { fitted, followersOf, ReadChoices, valueAt, type Choices } from '#repo/fields/internal';
 import { Run } from '../action/run.ts';
+import type { FormFiles } from '../files/late-files.ts';
+import {
+	FormUploads,
+	MayStart,
+	NO_UPLOADS,
+	UploadState,
+	type AsksSource,
+	type Started
+} from '../files/uploads.ts';
 import { NO_ANSWER_YET, Surface, UNANSWERED } from '../action/surface.ts';
 import { warnBeforeClosing } from '../action/warn-before-closing.ts';
 import { ArriveAtPlace, FocusFirstInput, FocusInput } from '../focus.ts';
@@ -152,12 +161,15 @@ const FormModel = Schema.Struct({
 	suggested: Names,
 	waiting: Names,
 	submits: Schema.Boolean,
+	stopped: Schema.Boolean,
+	leftOut: Names,
 	named: Schema.Boolean,
 	again: Schema.Boolean,
 	saved: Schema.Boolean,
 	keeps: Schema.Boolean,
 	kept: Schema.Boolean,
 	attempt: Schema.NullOr(Attempt),
+	files: FormUploads,
 	answer: Schema.NullOr(Answered),
 	late: Schema.Boolean,
 	run: Run
@@ -178,6 +190,11 @@ const isSame = (one: AnyRow, other: AnyRow | null) =>
 		[one.record, one.withheld, one.locked, one.seenAt],
 		[other?.record, other?.withheld, other?.locked, other?.seenAt]
 	);
+
+const stillLocked = (row: AnyRow, { newest, leftOut }: Pick<FormModel, 'newest' | 'leftOut'>) =>
+	row.locked || leftOut.length === 0
+		? row
+		: { ...row, locked: newest?.locked?.filter((id) => leftOut.includes(id)) };
 
 const GROUP =
 	'grid grid-cols-1 gap-x-7 gap-y-5 p-4 lg:p-6 xl:grid-cols-[13rem_minmax(0,1fr)] xl:gap-x-10';
@@ -253,22 +270,24 @@ const chosenRecords = <Msg>(
 		);
 };
 
+export type InputNeeds = ReadChoices | AsksSource;
+
 export interface FormInLook<Msg> {
 	readonly model: typeof FormModel.Type;
 	readonly entries: readonly Entry[];
 	readonly isOpen: (id: string) => boolean;
 	readonly busy: boolean;
 	readonly idOf: (id: string) => string;
-	readonly inputOf: (entry: Entry) => View.Content<Msg, ReadChoices>;
+	readonly inputOf: (entry: Entry) => View.Content<Msg, InputNeeds>;
 	readonly onTyped: (typed: Draft, also?: Draft) => Msg;
 }
 
 export interface Look {
 	readonly Frame: typeof Surface;
-	readonly bodyOf: <Msg>(h: Html.H<Msg>, form: FormInLook<Msg>) => View.Children<Msg, ReadChoices>;
+	readonly bodyOf: <Msg>(h: Html.H<Msg>, form: FormInLook<Msg>) => View.Children<Msg, InputNeeds>;
 }
 
-export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
+export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, look?: Look) => {
 	const { resource, queries, noun } = kit;
 	const { resourceName } = resource;
 	const { Answer } = queries;
@@ -278,7 +297,8 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 	const FormMessage = UiSchema.TaggedEnum({
 		ChangedProps: {},
 		LoadedChoices: {},
-		Typed: { ...Draft.fields, also: Schema.optional(Draft) },
+		Typed: { ...Draft.fields, upload: MayStart, also: Schema.optional(Draft) },
+		Moved: { id: Schema.String, state: UploadState },
 		TookTheirs: { inputs: Names, focus: Schema.String },
 		PickedLanguage: { language: Schema.String },
 		WentTo: {
@@ -292,6 +312,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 		AnsweredStart: { answer: StartAnswer },
 		WaitedForAnswer: { late: Schema.Boolean },
 		Placed: {},
+		AskedToLeave: {},
 		Closed: { leaving: Schema.Boolean },
 		Released: {},
 		Settled: {}
@@ -315,7 +336,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 		const states = [model.newest, model.row].flatMap((state) => state ?? []);
 		const { many } = model.seen;
 		const shown = action
-			? entriesOf(kit, action, states[0]?.record, many ? undefined : linesFor)
+			? entriesOf(kit, action, states[0]?.record, many ? undefined : linesFor, !many && !!files)
 			: [];
 		const entries = many ? shown.filter(({ asked }) => asked) : shown;
 		const found = accessIn(kit, entries, model.drafts, model.seen.person, model.row, model.newest);
@@ -384,6 +405,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 	) => {
 		const { id, title, help, follows, textOf } = field;
 		if (lines) return help;
+		if (field.kind === 'file' && [model.drafts[id], before].includes('')) return help;
 		const isEdited = before !== undefined && model.drafts[id] !== before;
 		if (model.row && actionIn(model) === kit.update && isEdited)
 			return `Was ${textOf(before, model.base.labels[id]) || 'empty'}`;
@@ -393,8 +415,13 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 		return count > 1 ? `${count} ${pluralOf(title.toLowerCase())} to choose from` : undefined;
 	};
 
-	const withHelp = (model: FormModel, results: ReadSoFar): FormModel => {
-		const { entries, before } = viewOf(model);
+	const isUploading = (model: FormModel) =>
+		(files?.unfinishedIn(viewOf(model).open, model).running.length ?? 0) > 0;
+
+	const withHelp = (typed: FormModel, results: ReadSoFar): FormModel => {
+		const { entries, before } = viewOf(typed);
+		const drafts = files?.withArrived(entries, typed) ?? typed.drafts;
+		const model = { ...typed, drafts };
 		const help = Object.fromEntries(
 			entries.flatMap((entry) => {
 				const { id } = entry.field;
@@ -409,7 +436,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 				return [id, text === undefined || shown.includes(text) ? shown : [...shown, text]];
 			})
 		);
-		return { ...model, help, notes };
+		return { ...model, help, notes, stopped: model.stopped && isUploading(model) };
 	};
 
 	const runOf = (model: FormModel) => {
@@ -448,7 +475,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 		const action = actionIn({ seen });
 		const base = {
 			drafts: {
-				...draftsOf(action ? entriesOf(kit, action, null, linesFor) : [], row),
+				...draftsOf(action ? entriesOf(kit, action, null, linesFor, !!files) : [], row),
 				...Record.map(given, ({ id }) => id)
 			},
 			labels: { ...(row && knownLabels(labelsOf(row))), ...Record.map(given, ({ label }) => label) }
@@ -473,12 +500,15 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 			suggested: [],
 			waiting: Object.keys(given).filter((id) => kit.field(id).relation),
 			submits: false,
+			stopped: false,
+			leftOut: [],
 			named: false,
 			again: false,
 			saved: false,
 			keeps: false,
 			kept: false,
 			attempt: null,
+			files: NO_UPLOADS,
 			answer: null,
 			late: false,
 			run: Run.Idle()
@@ -523,7 +553,8 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 		return { ...next, ...storedFor(next, settled), base: storedFor(next, compared).base };
 	};
 
-	const follow = (model: FormModel, props: FormProps): FormModel => {
+	const follow = (model: FormModel, given: FormProps): FormModel => {
+		const props = { ...given, row: given.row && stillLocked(given.row, model) };
 		if (!props.open) return { ...model, open: false };
 		if (!model.open || model.seen.turn !== props.turn) return startWith(props);
 		const isResting = !model.saved && ['Idle', 'Lacking'].includes(model.run._tag);
@@ -551,7 +582,11 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 		return withHelp({ ...next, writable: writableIn(next, viewOf(next).lost) }, results);
 	};
 
-	const type = (model: FormModel, results: ReadSoFar, { input, draft, label }: Draft) => {
+	const type = (
+		model: FormModel,
+		results: ReadSoFar,
+		{ input, draft, label, upload }: Draft & { readonly upload?: Started | undefined }
+	) => {
 		const action = actionIn(model);
 		const drafts = { ...model.drafts, [input]: draft };
 		const mine = model.suggested.filter((id) => id !== input);
@@ -573,7 +608,9 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 				stillTold(problem, open, touched, model.drafts, drafts)
 			),
 			submits: false,
+			stopped: model.submits || model.stopped,
 			attempt: null,
+			files: (upload && files?.started(model, upload)) ?? model.files,
 			run: Run.Idle()
 		};
 		return settle({ ...typed, writable: writableIn(typed, viewOf(typed).lost) }, results);
@@ -651,15 +688,24 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 		return look ? step.emit(FormEvents.Typed({ typed: { drafts, labels }, leaves })) : step;
 	};
 
-	const submit = ($: Step, model: FormModel) => {
+	const moved = ($: Step, id: string, state: UploadState) => {
+		const next = { ...$.model, ...files?.moved($.model, id, state) };
+		const model = withHelp(next, $.queries.choices);
+		return model.submits ? submit($, model, true) : model;
+	};
+
+	const submit = ($: Step, model: FormModel, isLate = false) => {
 		if (model.waiting.length > 0) return $.set({ ...model, submits: true });
 		const { action, entries, found, open, missing, typed, changed, lost } = viewOf(model);
 		if (!action) return $.set(model);
 		const problems = problemsIn(action, open, model.drafts, model.base.drafts);
 		if (missing.length > 0) return $.set({ ...model, submits: false, named: true, problems });
 		const isEmpty = action === kit.update && changed.length === 0;
-		const isTold = lost.every((id) => model.told.includes(id));
-		if (!isTold || (isEmpty && lost.length > 0))
+		const goesOn = isLate && action === kit.update;
+		const leftOut = lost.filter((id) => !model.told.includes(id));
+		const isNews = !goesOn && leftOut.some((id) => !model.leftOut.includes(id));
+
+		if (isNews || (isEmpty && lost.length > 0))
 			return $.set({ ...model, submits: false, told: lost });
 		if (problems.length > 0) return $.set({ ...model, submits: false, problems });
 		if (isEmpty) {
@@ -675,7 +721,17 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 			const reasons = misfits.map(({ message }) => message).join(' ');
 			return $.set(refuse({ ...model, submits: false, problems: [] }, reasons, 'Lacking'));
 		}
-		const sent = $.set({ ...model, submits: false, problems, late: false, run: Run.Sending() });
+		const { unsent = [], running = [] } = files?.unfinishedIn(open, model) ?? {};
+		if (unsent.length > 0) return $.set({ ...model, submits: false, problems: unsent });
+		if (running.length > 0) return $.set({ ...model, submits: true, problems });
+		const sent = $.set({
+			...model,
+			submits: false,
+			leftOut,
+			problems,
+			late: false,
+			run: Run.Sending()
+		});
 		const sending = model.seen.tries > 1 ? tell(sent, model, NO_ANSWER_YET, true) : sent;
 		const { many } = model.seen;
 		if (many)
@@ -695,6 +751,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 					model.row && sentFrom(resource, model.row, action === kit.update ? changed : undefined),
 				typed,
 				attempt: model.attempt,
+				newId: model.files.newId,
 				form: formOf(model)
 			}).pipe(Command.map((answer) => FormMessage.Answered({ answer })))
 		);
@@ -782,18 +839,28 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 						},
 						run: Run.Idle()
 					}).emit(FormEvents.Saved({ change, stays: true }));
-				if (model.keeps && reported && current)
+				const { leftOut } = model;
+				if ((model.keeps || leftOut.length > 0) && reported && current) {
+					const row = stillLocked(current, model);
+					const fresh = startWith({ ...idle.seen, row }, idle.language, idle.round + 1);
 					return $.set(
 						withHelp(
 							{
-								...startWith({ ...idle.seen, row: current }, idle.language, idle.round + 1),
+								...fresh,
+								drafts: { ...fresh.drafts, ...Struct.pick(model.drafts, leftOut) },
+								labels: { ...fresh.labels, ...Struct.pick(model.labels, leftOut) },
+								writable: [...fresh.writable, ...leftOut],
+								told: leftOut,
+								leftOut,
 								seen: idle.seen,
+								files: idle.files,
 								notes: idle.notes,
 								kept: true
 							},
 							$.queries.choices
 						)
 					).emit(FormEvents.Saved({ change, stays: true }));
+				}
 				const stays = model.again && action === kit.create;
 				const { tries, turn, person, many } = model.seen;
 				const told = `${title} ${says}`;
@@ -854,6 +921,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 					writable: idle.writable,
 					told: idle.told,
 					suggested: idle.suggested,
+					files: idle.files,
 					drafts: { ...fresh.drafts, ...Object.fromEntries(mine(typed.drafts)) },
 					labels: { ...fresh.labels, ...Object.fromEntries(mine(typed.labels)) },
 					problems: problems.map(({ inputs, keys, message }) => {
@@ -913,13 +981,16 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 			ChangedProps: ($) => {
 				const model = follow($.model, $.props);
 				if (!model.open) return model;
-				return withHelp(model, $.queries.choices);
+				const next = withHelp(model, $.queries.choices);
+				const isOver = next.submits && next.waiting.length === 0 && !isUploading(next);
+				return isOver ? submit($, next, true) : next;
 			},
 			LoadedChoices: ($) => {
 				if (!$.model.open || $.model.saved) return $.model;
 				const model = settle($.model, $.queries.choices);
 				return model.submits && model.waiting.length === 0 ? submit($, model) : told($, model);
 			},
+			Moved: ($, { id, state }) => moved($, id, state),
 			Typed: ($, { also, ...typed }) =>
 				told(
 					$,
@@ -949,6 +1020,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 					: submit($, {
 							...$.model,
 							keeps,
+							stopped: false,
 							went: { turn: $.model.went.turn + 1, key: null }
 						}),
 			Answered: ($, { answer }) => toldAtOnce($, answered($, answer), answer._tag),
@@ -958,6 +1030,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 				return late && $.model.seen.tries > 0 ? tell(step, $.model, NO_ANSWER_YET, true) : step;
 			},
 			Placed: ($) => $.emit(FormEvents.Placed()),
+			AskedToLeave: ($) => $.evolve({ submits: () => false }),
 			Closed: ($, { leaving }) => (leaving ? $.model : $.emit(FormEvents.Closed())),
 			Released: ($) => $.emit(FormEvents.Released()),
 			Settled: ($) => $.evolve({ answer: () => null }).emit(FormEvents.Settled())
@@ -968,6 +1041,12 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 					Stream.succeed(FormMessage.Submitted({ keeps: false }))
 				),
 			model.seen.tries > 0 && model.run._tag === 'Sending' && warnBeforeClosing,
+			...((model.open && !model.saved && files?.running(viewOf(model).open, model)) || []).map(
+				({ id, states }) =>
+					Subscription.make('upload', id, () =>
+						Stream.map(states, (state) => FormMessage.Moved({ id, state }))
+					)
+			),
 			model.run._tag === 'Sending' &&
 				Subscription.make('late', [], () =>
 					Stream.unwrap(Effect.map(Sessions, ({ state }) => SubscriptionRef.changes(state))).pipe(
@@ -1062,6 +1141,12 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 						: []
 				);
 
+			const onMoved = (id: string, state: UploadState) => FormMessage.Moved({ id, state });
+			const typedFrom =
+				(input: string) =>
+				(draft: string, label = '', upload?: Started) =>
+					FormMessage.Typed({ input, draft, label, upload });
+
 			const linesOf = (entry: Entry, isAlone: boolean, isLocked: boolean) => {
 				const { field, lines } = entry;
 				const { id } = field;
@@ -1087,13 +1172,20 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 						autofocus: !paged && entry === first,
 						leads: refusedEntries[0] === entry,
 						problems,
-						went: model.went
+						went: model.went,
+						uploads: model.files.uploads,
+						record: row?.record.id ?? null
 					},
-					(draft, label) => FormMessage.Typed({ input: id, draft, label })
+					typedFrom(id),
+					onMoved
 				);
 			};
 
-			const inputOf = (entry: Entry, section: Section | undefined, isAlone: boolean) => {
+			const inputOf = (
+				entry: Entry,
+				section: Section | undefined,
+				isAlone: boolean
+			): View.Content<FormMessage, ReadChoices | AsksSource> => {
 				const { field, optional } = entry;
 				const { id, language, size } = field;
 				const isLost = lost.includes(id);
@@ -1104,14 +1196,10 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 					? { inputs: [id], message: NO_LONGER }
 					: problems.find(({ inputs, keys }) => !keys && inputs.includes(id));
 				const [noted] = problem?.inputs ?? [];
-				const input = field.input(h, {
+				const about = {
 					id: h.id(id),
 					form: formOf(model),
-					drafts,
-					label: labels[id],
 					optional,
-					missing: lacking.includes(field),
-					readOnly: isLocked,
 					busy,
 					autofocus: !paged && entry === first,
 					help: isLost ? undefined : help[id],
@@ -1125,11 +1213,31 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 									name: `Use their value for ${inLanguage(wholeTitleOf(field).toLowerCase(), language)}`,
 									onPress: FormMessage.TookTheirs({ inputs: problem.inputs, focus: h.id(id) })
 								}
-							: undefined,
-					invalid: problem !== undefined,
-					told: toldIn(id),
-					onChange: (draft, label = '') => FormMessage.Typed({ input: id, draft, label })
-				});
+							: undefined
+				};
+				const input =
+					files && field.kind === 'file' && !isLocked
+						? files.draw(h, {
+								...about,
+								field,
+								at: id,
+								draft: drafts[id],
+								before: model.base.drafts[id],
+								uploads: model.files.uploads,
+								record: row?.record.id ?? null,
+								onChange: typedFrom(id),
+								onMoved
+							})
+						: field.input(h, {
+								...about,
+								drafts,
+								label: labels[id],
+								missing: lacking.includes(field),
+								readOnly: isLocked,
+								invalid: problem !== undefined,
+								told: toldIn(id),
+								onChange: typedFrom(id)
+							});
 				return look || !inGrid
 					? input
 					: h.div
@@ -1169,7 +1277,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 				section.otherwise !== '' &&
 				NotInUse(h, section.otherwise, isInUse(section, found.values));
 
-			const bodyOf = (): View.Children<FormMessage, ReadChoices | Scope.Scope> => [
+			const bodyOf = (): View.Children<FormMessage, ReadChoices | Scope.Scope | AsksSource> => [
 				seen.many && chosenRecords(h, seen.many, noun),
 				inOrder.length > 0 &&
 					(paged
@@ -1249,6 +1357,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 			const amount =
 				listed.reduce((sum, { amount }) => sum + amount, 0) +
 				openEntries.filter(({ field, lines }) => !lines && changed.includes(field.id)).length;
+			const onWay = files?.way(h, openEntries, model);
 			const unsaved =
 				framed &&
 				h.p
@@ -1258,7 +1367,9 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 					.children(
 						amount === 0
 							? model.kept
-								? 'All changes saved'
+								? lost.length > 0
+									? 'Everything else is saved'
+									: 'All changes saved'
 								: 'No unsaved changes'
 							: `${amount} unsaved ${amount === 1 ? 'change' : 'changes'}`,
 						listed
@@ -1308,12 +1419,14 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 					danger: action?.danger ?? false,
 					dirty: isDirty(model),
 					late: model.late,
+					waits: model.submits,
 					anchor: h.props.anchor,
 					who: h.props.who,
 					run
 				},
 				onEmit: {
 					Placed: () => FormMessage.Placed(),
+					Asked: () => FormMessage.AskedToLeave(),
 					Submitted: ({ keeps }) => FormMessage.Submitted({ keeps }),
 					Closed: ({ leaving }) => FormMessage.Closed({ leaving }),
 					Released: () => FormMessage.Released(),
@@ -1348,7 +1461,8 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 										busy,
 										idOf: (id) => h.id(id),
 										inputOf: (entry) => inputOf(entry, undefined, false),
-										onTyped: (typed, also) => FormMessage.Typed({ ...typed, also })
+										onTyped: (typed, also) =>
+											FormMessage.Typed({ ...typed, upload: undefined, also })
 									})
 								: bodyOf(),
 							bar: [
@@ -1375,17 +1489,18 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, look?: Look) => {
 									})
 							],
 							aside:
-								languages.length === 0 && listed.length === 0
+								languages.length === 0 && listed.length === 0 && !onWay
 									? [another || unsaved]
 									: [
 											h.div
 												.class('flex min-w-0 flex-[1_1_20rem] flex-col')
 												.children(
 													another
-														? [another, refusedNote || (languages.length > 0 && missingNote)]
+														? [another, onWay, refusedNote || (languages.length > 0 && missingNote)]
 														: [
 																refusedNote || unsaved,
 																refusedNote && listed.length > 0 && unsaved,
+																onWay,
 																languages.length > 0 && missingNote
 															]
 												)

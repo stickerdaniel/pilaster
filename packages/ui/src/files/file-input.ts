@@ -1,0 +1,354 @@
+import * as ByteSize from 'effect/ByteSize';
+import * as SecureRandom from 'effect/crypto/SecureRandom';
+import * as Effect from 'effect/Effect';
+import { memoize } from 'effect/Function';
+import * as Option from 'effect/Option';
+import * as Schema from 'effect/Schema';
+import * as Stream from 'effect/Stream';
+import { Command, Renderer, Subscription, UiSchema } from 'effect/ui';
+import { Html } from 'effect/ui/html';
+import {
+	Button,
+	Field,
+	FileDrop,
+	FileRow,
+	type FileState,
+	type Remedy
+} from '#repo/components/internal';
+import { fileIn, type StoredFile } from '#repo/core/internal';
+import type { AnyBoundField } from '#repo/fields/internal';
+import { isInPage, isLost } from '../focus.ts';
+import type { Kit } from '../pages/kit.ts';
+import { draftFor, heldIn, pathFor } from './form-uploads.ts';
+import { openFile } from './open-file.ts';
+import { MayStart, UploadState, type Started, type Uploads } from './uploads.ts';
+
+const Shown = Schema.Struct({
+	id: Schema.String,
+	file: Schema.instanceOf(File),
+	instead: Schema.UndefinedOr(Schema.String),
+	state: UploadState
+});
+
+const Props = Schema.Struct({
+	id: Schema.String,
+	form: Schema.String,
+	accept: Schema.Array(Schema.String),
+	most: Schema.Number,
+	path: Schema.String,
+	draft: Schema.String,
+	before: Schema.String,
+	upload: Schema.NullOr(Shown),
+	record: Schema.NullOr(Schema.String),
+	busy: Schema.Boolean,
+	autofocus: Schema.Boolean
+});
+type Props = typeof Props.Type;
+
+const Refused = Schema.Struct({ file: Schema.instanceOf(File), reason: Schema.String });
+const Chosen = Schema.Array(Schema.instanceOf(File));
+
+const Message = UiSchema.TaggedEnum({
+	ChangedProps: { fresh: Schema.Boolean, anew: Schema.Boolean },
+	Chose: { files: Chosen, refused: Schema.Array(Refused) },
+	Made: { id: Schema.String, file: Schema.instanceOf(File) },
+	Left: {},
+	Undid: {},
+	Retried: {},
+	Dismissed: { at: Schema.Int },
+	Opened: {},
+	Answered: { failure: Schema.String }
+});
+
+const Events = UiSchema.TaggedEnum({
+	Changed: { draft: Schema.String, upload: MayStart },
+	Retried: { id: Schema.String }
+});
+
+const Input = Html.ref('FileInput', 'div');
+
+const NewUpload = Command.make('NewUpload', {}, () =>
+	Effect.sync(() => SecureRandom.uuidV4Unsafe())
+);
+
+const FocusFile = Command.make('FocusFile', { args: { ref: Renderer.Ref } }, ({ ref }) =>
+	Renderer.Refs.use((refs) => refs.lookup(ref)).pipe(
+		Effect.map(Option.filter(isInPage)),
+		Effect.map((found) => {
+			if (Option.isNone(found) || !isLost()) return;
+			const [row] = found.value.querySelectorAll('[data-slot=file-row]');
+			const within = [...(row ?? found.value).querySelectorAll<HTMLElement>('button')];
+			(row ? within.at(-1) : within[0])?.focus();
+		})
+	)
+);
+
+const nounOf = (accept: readonly string[]) =>
+	accept.length > 0 && accept.every((type) => type.startsWith('image/')) ? 'picture' : 'file';
+
+const fileInputOf = (kit: Kit) =>
+	Html.component({
+		name: 'FileInput',
+		props: Props,
+		model: Schema.Struct({
+			taken: Schema.String,
+			refused: Schema.Array(Refused),
+			failure: Schema.String,
+			acts: Schema.Boolean,
+			opens: Schema.Int
+		}),
+		message: Message,
+		events: Events,
+		restore: false
+	}).make({
+		init: () => ({ taken: '', refused: [], failure: '', acts: false, opens: 0 }),
+		onPropsChange: (props, previous) =>
+			Message.ChangedProps({
+				fresh: props.form !== previous.form || props.before !== previous.before,
+				anew: props.form !== previous.form
+			}),
+		update: {
+			ChangedProps: ($, { fresh, anew }) => {
+				const { model } = $;
+				const next = $.set({
+					...model,
+					...(fresh && { taken: '', failure: '' }),
+					...(anew && { refused: [] }),
+					acts: false
+				});
+				return model.acts ? next.run(FocusFile.make({ ref: Input }).pipe(Command.asNoop)) : next;
+			},
+			Chose: ($, { files: [file], refused }) => {
+				const next = $.evolve({ refused: () => refused, failure: () => '' });
+				return file
+					? next.run(NewUpload.make().pipe(Command.map((id) => Message.Made({ id, file }))))
+					: next;
+			},
+			Made: ($, { id, file }) => {
+				const { draft, before, upload, path } = $.props;
+				const isThere = upload === null || upload.state._tag === 'There';
+				const instead = draft === before ? undefined : draft;
+				return $.evolve({ acts: () => true, taken: () => '', opens: () => 0 }).emit(
+					Events.Changed({
+						draft: draftFor(id, file),
+						upload: { id, file, path, instead: isThere ? instead : upload.instead }
+					})
+				);
+			},
+			Left: ($) => {
+				const { draft, before, upload } = $.props;
+				const isThere = upload === null || upload.state._tag === 'There';
+				return $.evolve({
+					acts: () => true,
+					failure: () => '',
+					opens: () => 0,
+					taken: (taken) => (isThere ? draft : taken)
+				}).emit(
+					Events.Changed({ draft: isThere ? '' : (upload.instead ?? before), upload: undefined })
+				);
+			},
+			Undid: ($) =>
+				$.evolve({ acts: () => true }).emit(
+					Events.Changed({ draft: $.model.taken || $.props.before, upload: undefined })
+				),
+			Retried: ($) => {
+				const next = $.evolve({ acts: () => true });
+				return $.props.upload ? next.emit(Events.Retried({ id: $.props.upload.id })) : next;
+			},
+			Dismissed: ($, { at }) =>
+				$.evolve({ refused: (refused) => refused.toSpliced(at, 1) }).run(
+					FocusFile.make({ ref: Input }).pipe(Command.asNoop)
+				),
+			Opened: ($) => $.evolve({ failure: () => '', opens: (opens) => opens + 1 }),
+			Answered: ($, { failure }) => $.evolve({ failure: () => failure, opens: () => 0 })
+		},
+		subscriptions: ({ props: { draft, record }, model: { opens } }) => {
+			const file = heldIn(draft);
+			return [
+				opens > 0 &&
+					file &&
+					record !== null &&
+					Subscription.make('open', opens, () =>
+						Stream.map(Stream.fromEffect(openFile(kit, record, file)), (failure) =>
+							Message.Answered({ failure })
+						)
+					)
+			];
+		},
+		view: (h, { taken, refused, failure }) => {
+			const { id, accept, most, draft, before, upload, record, busy, autofocus } = h.props;
+			const file = heldIn(draft);
+			const removed = file ? undefined : heldIn(taken || before);
+			const shown = file ?? removed;
+			const noun = nounOf(accept);
+			type State = FileState<typeof Message.Type>;
+			const stateOf = (): State => {
+				if (!file)
+					return {
+						_tag: 'Removed',
+						onUndo: Message.Undid(),
+						text: before === '' ? 'Removed' : 'Removed on save'
+					};
+				if (!upload) return { _tag: 'There' };
+				return upload.state._tag === 'Failed'
+					? { ...upload.state, onRetry: Message.Retried() }
+					: upload.state;
+			};
+			const state = shown && stateOf();
+			const look = (held: Pick<StoredFile, 'type'>) =>
+				held.type.startsWith('image/') ? 'single' : 'document';
+			const said =
+				!file || !upload
+					? ''
+					: upload.state._tag === 'There'
+						? `${file.name} is uploaded.`
+						: upload.state._tag === 'Failed'
+							? ''
+							: `Uploading ${file.name}.`;
+			return h.div
+				.ref(Input)
+				.class('flex min-w-0 flex-col gap-3')
+				.children(
+					FileDrop(h, {
+						id,
+						noun,
+						invites: file ? 'Drop to replace it' : 'Drop to add it',
+						accept,
+						maxSize: ByteSize.bytes(most),
+						count: shown ? 1 : 0,
+						disabled: busy,
+						autofocus,
+						rows:
+							shown || refused.length > 0
+								? ({ trigger }) => [
+										h.ul.children(
+											shown &&
+												state &&
+												FileRow(h, {
+													look: look(shown),
+													name: shown.name,
+													type: shown.type,
+													size: shown.size,
+													state,
+													picture: file && upload ? { file: upload.file } : undefined,
+													disabled: busy,
+													actions: [
+														trigger(
+															Button(h, {
+																variant: 'outline',
+																size: 'sm',
+																props: { disabled: busy }
+															})
+														)
+															.key('replace')
+															.class('max-md:hidden')
+															.attr('aria-label', `Replace ${shown.name}`)
+															.attr('aria-describedby', `${id}-takes`)
+															.children('Replace')
+													],
+													onDownload:
+														record !== null && draft === before ? Message.Opened() : undefined,
+													onRemove: Message.Left()
+												}).key('file'),
+											refused.map(({ file, reason }, at) =>
+												FileRow(h, {
+													look: 'document',
+													name: file.name,
+													type: file.type,
+													size: file.size,
+													state: { _tag: 'Refused', reason },
+													onRemove: Message.Dismissed({ at })
+												}).key(`refused ${at}`)
+											)
+										)
+									]
+								: undefined,
+						onChoose: ({ files, refused }) => Message.Chose({ files, refused })
+					}),
+					failure !== '' &&
+						h.p.class('text-sm text-destructive-text').attr('role', 'alert').children(failure),
+					h.p.class('sr-only').attr('role', 'status').children(said)
+				);
+		}
+	});
+
+export interface FileAsked<Msg> {
+	readonly id: string;
+	readonly form: string;
+	readonly field: AnyBoundField;
+	readonly at: string;
+	readonly draft: string | undefined;
+	readonly before: string | undefined;
+	readonly uploads: Uploads;
+	readonly record: string | null;
+	readonly optional: boolean;
+	readonly busy: boolean;
+	readonly autofocus?: boolean;
+	readonly help?: string | undefined;
+	readonly reserved?: readonly string[] | undefined;
+	readonly error?: string | undefined;
+	readonly repeats?: boolean;
+	readonly remedy?: Remedy<Msg> | undefined;
+	readonly onChange: (draft: string, label?: string, upload?: Started) => Msg;
+	readonly onMoved: (id: string, state: UploadState) => Msg;
+}
+
+const uploadIn = (uploads: Uploads, draft: string) => {
+	const key = heldIn(draft)?.key;
+	if (key === undefined) return null;
+	const found = Object.entries(uploads).find(
+		([id, { state }]) => id === key || (state._tag === 'There' && state.key === key)
+	);
+	if (!found) return null;
+	const [id, { file, instead, state }] = found;
+	return { id, file, instead, state };
+};
+
+export const drawFileOf = memoize((kit: Kit) => {
+	const FileInput = fileInputOf(kit);
+	return <Msg>(
+		h: Html.H<Msg>,
+		{
+			id,
+			form,
+			field,
+			at,
+			draft = '',
+			before = '',
+			uploads,
+			record,
+			busy,
+			autofocus = false,
+			onChange,
+			onMoved,
+			...notes
+		}: FileAsked<Msg>
+	) => {
+		const { accept = [], most = 0 } = fileIn(field.schema) ?? {};
+		const props: Props = {
+			id,
+			form,
+			accept,
+			most,
+			path: pathFor(kit, at, field),
+			draft,
+			before,
+			upload: uploadIn(uploads, draft),
+			record,
+			busy,
+			autofocus
+		};
+		return Field(
+			h,
+			{ ...notes, id, label: field.title, isGroup: true },
+			FileInput(h, {
+				key: id,
+				props,
+				onEmit: {
+					Changed: ({ draft, upload }) => onChange(draft, '', upload),
+					Retried: ({ id }) => onMoved(id, { _tag: 'Waiting' })
+				}
+			})
+		);
+	};
+});

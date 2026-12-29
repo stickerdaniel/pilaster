@@ -13,6 +13,7 @@ import type {
 	AvailableAlone,
 	Counted,
 	FieldOf,
+	FileFailure,
 	Filtered,
 	Found,
 	LensReads,
@@ -27,6 +28,7 @@ import type {
 	Tally
 } from '#repo/core/internal';
 import type { AnyFailure, Connection, Seen } from './connect.ts';
+import type { FileCalls } from './file-source.ts';
 
 type Reads<R extends AnyResource> = R['reads'];
 type ReadName = keyof AnyResource['reads'];
@@ -89,6 +91,7 @@ interface Mapping<R extends AnyResource> {
 		readonly view: Domain.View.Any;
 		readonly state: { state(known: Found<R>): unknown }['state'];
 	};
+	readonly files?: FileCalls;
 }
 
 interface CursorMapping<R extends AnyResource> {
@@ -155,10 +158,10 @@ export const lensSourceOf = (connection: Connection, reads: LensReads) => {
 
 export const sourceOf = <R extends AnyResource>(
 	connection: Connection,
-	{ reads, schema }: R,
+	{ reads, schema, noun }: R,
 	mapping: MappingOf<R>
 ): Source<R> => {
-	const { list, total, lastPage, record, row, found, watch, ...rest }: Mapping<R> = mapping;
+	const { list, total, lastPage, record, row, found, watch, files, ...rest }: Mapping<R> = mapping;
 	const {
 		refusedCursor,
 		available,
@@ -228,6 +231,15 @@ export const sourceOf = <R extends AnyResource>(
 						(answer) => choices.entries(answer, field, asked)
 					)
 				: Effect.succeed({ entries: [], complete: true }),
+		...(files && {
+			files: Effect.map(
+				Effect.tryPromise({
+					try: () => import('./file-source.ts'),
+					catch: (): FileFailure => ({ _tag: 'Unknown' })
+				}),
+				({ fileSourceOf }) => fileSourceOf(connection, files, noun)
+			)
+		}),
 		run: (action: AnyAction, input: object, { commandId }: { readonly commandId: string }) =>
 			Effect.map(
 				connection.send(action.command as unknown as Domain.Command.Any, input, commandId),

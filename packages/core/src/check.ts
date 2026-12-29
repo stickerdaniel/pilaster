@@ -143,7 +143,11 @@ const problemsIn = (
 };
 
 export const missingText = (name: string, kind?: string) =>
-	kind === 'country' ? 'Choose a country.' : `Enter ${withArticle(name)}.`;
+	kind === 'country'
+		? 'Choose a country.'
+		: kind === 'file'
+			? 'Choose a file.'
+			: `Enter ${withArticle(name)}.`;
 
 const unfitLines = (
 	fields: Schema.Struct.Fields,

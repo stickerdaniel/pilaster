@@ -1,7 +1,8 @@
 import { createReadStream } from 'node:fs';
-import { createServer } from 'node:http';
+import { createServer, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { basename, extname, join } from 'node:path';
+import { Readable } from 'node:stream';
 import { text } from 'node:stream/consumers';
 import { pipeline } from 'node:stream/promises';
 import * as Effect from 'effect/Effect';
@@ -13,6 +14,7 @@ import * as References from 'effect/References';
 import * as SchemaIssue from 'effect/SchemaIssue';
 import * as Tracer from 'effect/Tracer';
 import type { RecordStore } from '#repo/source-domain';
+import { FileStore, FolderFiles } from '#repo/source-domain/files';
 import { actAs } from '../acting.ts';
 import { endSessionsOf } from '../acting-live.ts';
 import { DemoApi, layerDemo } from '../demo.ts';
@@ -28,12 +30,44 @@ const TYPES: Readonly<Record<string, string>> = {
 	'.woff2': 'font/woff2'
 };
 
-const listenOnLoopback = Effect.fn(function* (handle: (request: Request) => Promise<Response>) {
+type Handle = (request: Request) => Promise<Response>;
+
+const listenOnLoopback = Effect.fn(function* (handle: Handle, files: Handle, filesAt: string) {
 	let droppedCommand: string | undefined;
+	let uploadStopsAt = Infinity;
+	const arriving = async function* (chunks: IncomingMessage) {
+		let bytes = 0;
+		for await (const chunk of chunks) {
+			bytes += chunk.length;
+			if (bytes >= uploadStopsAt) {
+				chunks.socket.destroy();
+				throw new Error('The connection of the upload ends here');
+			}
+			yield chunk;
+		}
+	};
 	const traffic: Array<{ readonly asked: string; answered: string }> = [];
 	const server = createServer(async (incoming, outgoing) => {
 		try {
 			const path = incoming.url ?? '/';
+			const headers = Object.fromEntries(
+				Object.entries(incoming.headers).map(([name, value]) => [name, `${value}`])
+			);
+			if (path.startsWith(`${filesAt}?`)) {
+				const answered = await files(
+					new Request(`http://${LOOPBACK}${path}`, {
+						method: incoming.method,
+						headers,
+						...(incoming.method === 'PUT' && {
+							body: Readable.toWeb(Readable.from(arriving(incoming))),
+							duplex: 'half'
+						})
+					} as RequestInit)
+				);
+				outgoing.writeHead(answered.status, Object.fromEntries(answered.headers));
+				await pipeline(answered.body ?? [], outgoing);
+				return;
+			}
 			if (incoming.method === 'GET') {
 				const file = path.startsWith('/assets/') ? join('assets', basename(path)) : 'index.html';
 				outgoing.setHeader('content-type', TYPES[extname(file)] ?? 'application/octet-stream');
@@ -43,11 +77,10 @@ const listenOnLoopback = Effect.fn(function* (handle: (request: Request) => Prom
 			const body = await text(incoming);
 			const exchange = { asked: body, answered: '' };
 			traffic.push(exchange);
-			const headers = Object.entries(incoming.headers).map(([name, value]) => [name, `${value}`]);
 			const response = await handle(
 				new Request(`http://${LOOPBACK}${incoming.url}`, {
 					method: incoming.method,
-					headers: Object.fromEntries(headers),
+					headers,
 					body
 				})
 			);
@@ -85,6 +118,10 @@ const listenOnLoopback = Effect.fn(function* (handle: (request: Request) => Prom
 		cut,
 		traffic,
 		restore: listen(port),
+		stopUploadAt: (bytes: number) =>
+			Effect.sync(() => {
+				uploadStopsAt = bytes;
+			}),
 		dropReplyTo: (command: string) =>
 			Effect.sync(() => {
 				droppedCommand = command;
@@ -137,8 +174,11 @@ export const startDemo = Effect.fn(function* (set: FixtureSet, store?: Layer.Lay
 	);
 	const { fetch } = yield* Effect.provide(DemoApi, services);
 	const { tracer, nextRead } = observeReads();
+	const { at, answer } = yield* Effect.provide(FolderFiles, services);
 	const connection = yield* listenOnLoopback(
-		HttpEffect.toWebHandler(Effect.provideService(fetch, Tracer.Tracer, tracer))
+		HttpEffect.toWebHandler(Effect.provideService(fetch, Tracer.Tracer, tracer)),
+		HttpEffect.toWebHandler(answer),
+		at
 	);
 	const client = yield* DemoApi.clientHttp(connection.url).pipe(
 		Effect.provide([FetchHttpClient.layer, actAs('1')])
@@ -149,6 +189,8 @@ export const startDemo = Effect.fn(function* (set: FixtureSet, store?: Layer.Lay
 	return {
 		...connection,
 		client,
+		stored: (key: string) =>
+			Effect.flatMap(Effect.provide(FileStore, services), ({ head }) => head(key)),
 		clientOf,
 		bookingIndex,
 		nextRead,

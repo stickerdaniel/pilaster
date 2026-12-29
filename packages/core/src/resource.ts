@@ -4,7 +4,7 @@ import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import type { Rule } from './access.ts';
 import { NO_CHECKS, type RecordChecks } from './check.ts';
-import { checkAction, inputOutlinesOf, type AnyAction } from './action.ts';
+import { checkAction, filesAskedIn, inputOutlinesOf, NewId, type AnyAction } from './action.ts';
 import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
 import { acceptsNull } from './ast.ts';
 import {
@@ -17,7 +17,7 @@ import {
 } from './calendar.ts';
 import { checkEdits, type EditableIn } from './edit-in-list.ts';
 import { holdsEntries } from './entries.ts';
-import { fileIn } from './file.ts';
+import { fileFieldFor, fileIn } from './file.ts';
 import { fieldOf, languagesMistake, outlineOf, referencesIn, targetOf } from './field.ts';
 import { narrowingOf, valueOf, type Format } from './filter.ts';
 import type { AnyLens } from './lens.ts';
@@ -455,6 +455,20 @@ const checkGroups = ({ resourceName, schema, filters, filterAs, filterGroups }: 
 	if (twice) refuse(`The filter ${twice} of ${resourceName} is in a group twice`);
 };
 
+const checkFiles = (resourceName: string, schema: RecordSchema, action: AnyAction) => {
+	const { actionName, on, given } = action;
+	for (const [input, setup] of filesAskedIn(action)) {
+		if (!fileFieldFor(schema, input, setup))
+			refuse(
+				`The input ${input} of ${actionName} takes a file for no field of ${resourceName}. Give the input the name of the field, or its schema`
+			);
+		if (!on && !Object.values(given).includes(NewId))
+			refuse(
+				`The input ${input} of ${actionName} takes a file for no record. Name the schema of the record with on, or give the new one its id with NewId`
+			);
+	}
+};
+
 export const checkResource = (resource: AnyResource) => {
 	const { resourceName, schema, reads, right, filters, filterAs } = resource;
 	const chosen = referencesIn(schema).find((field) => filters.includes(field));
@@ -484,6 +498,7 @@ export const checkResource = (resource: AnyResource) => {
 			);
 		checkAction(action);
 		checkSections(action.actionName, action.sections);
+		checkFiles(resourceName, schema, action);
 		const relations = inputOutlinesOf(action, schema).filter(({ relation }) => relation);
 		const suggested = relations.find(({ id }) => id in action.suggests);
 		if (suggested)

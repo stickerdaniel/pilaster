@@ -51,6 +51,7 @@ export type Contents = View.Children<SurfaceMessage, Scope.Scope>;
 const SurfaceEvents = UiSchema.TaggedEnum({
 	Placed: {},
 	Submitted: { keeps: Schema.Boolean },
+	Asked: {},
 	Closed: { leaving: Schema.Boolean },
 	Released: {},
 	Settled: {}
@@ -75,6 +76,7 @@ const SurfaceProps = Schema.Struct({
 	danger: Schema.Boolean,
 	dirty: Schema.Boolean,
 	late: Schema.Boolean,
+	waits: Schema.Boolean,
 	anchor: Schema.optional(Schema.String),
 	who: Schema.NullOr(WhoIsHere),
 	run: Run
@@ -211,7 +213,8 @@ export const surfaceOf = (
 			ChangedWide: ($, { wide }) => $.set({ ...$.model, wide }),
 			RequestedLeave: ($, { attempt }) => {
 				if ($.props.run._tag === 'Sending') return $.model;
-				if ($.props.dirty) return $.set({ ...$.model, leaving: { attempt } });
+				if ($.props.dirty)
+					return $.set({ ...$.model, leaving: { attempt } }).emit(SurfaceEvents.Asked());
 				return leave($, attempt);
 			},
 			ClickedKeep: ($) => $.set({ ...$.model, leaving: null }),
@@ -321,7 +324,7 @@ export const Surface = surfaceOf((h, { placed, phone, wide, leaving }) => {
 			size: 'default',
 			props: { type: 'submit', disabled: sending, focusableWhenDisabled: true }
 		})
-			.attr('aria-busy', sending ? 'true' : undefined)
+			.attr('aria-busy', sending || h.props.waits ? 'true' : undefined)
 			.children(run._tag === 'Unanswered' ? 'Send again' : h.props.submit);
 		const notice = noticeOf(h, run, late, inBar);
 		const head = h.div

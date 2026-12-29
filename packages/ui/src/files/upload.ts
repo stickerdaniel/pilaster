@@ -37,6 +37,7 @@ export interface Sent {
 export const typeOf = ({ type }: File) => type || 'application/octet-stream';
 
 const AT_ONCE = 3;
+const LONGEST_SILENCE = 60;
 const turns = Semaphore.makeUnsafe(AT_ONCE);
 
 const failed = (reason: Reason) => Effect.fail(new UploadFailed({ reason }));
@@ -81,6 +82,25 @@ const put = (
 		return Effect.sync(() => request.abort());
 	});
 
+const putWhileHeard = (
+	file: File,
+	allowed: AllowedUpload,
+	report: (sent: Sent) => void
+): Effect.Effect<void, UploadFailed> =>
+	Effect.suspend(() => {
+		let silent = 0;
+		const whole = put(file, allowed, (sent) => {
+			silent = 0;
+			report(sent);
+		});
+		const silence = Effect.sleep('1 second').pipe(
+			Effect.andThen(Effect.sync(() => (silent += 1))),
+			Effect.repeat({ until: (seconds) => seconds >= LONGEST_SILENCE }),
+			Effect.andThen(failed('Lost'))
+		);
+		return Effect.raceFirst(whole, silence);
+	});
+
 export const sendFile = <E, R>(
 	file: File,
 	allow: Effect.Effect<AllowedUpload, E, R>
@@ -89,7 +109,9 @@ export const sendFile = <E, R>(
 		firstByte(file).pipe(
 			Effect.andThen(allow),
 			Effect.tap(() => Queue.offer(queue, { sent: 0, secondsLeft: undefined })),
-			Effect.flatMap((allowed) => put(file, allowed, (sent) => Queue.offerUnsafe(queue, sent))),
+			Effect.flatMap((allowed) =>
+				putWhileHeard(file, allowed, (sent) => Queue.offerUnsafe(queue, sent))
+			),
 			turns.withPermit,
 			Effect.andThen(Queue.end(queue))
 		)

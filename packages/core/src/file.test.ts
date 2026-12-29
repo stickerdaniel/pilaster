@@ -1,7 +1,7 @@
 import * as Schema from 'effect/Schema';
 import { describe, expect, test } from 'vitest';
 import * as Admin from './internal.ts';
-import { command, MayEnter } from './testing/loans.ts';
+import { command, MayEnter, reads } from './testing/loans.ts';
 
 const manual = { key: 'Tool/drill/a', name: 'Manual.pdf', type: 'application/pdf', size: 4 };
 const picture = { key: 'Tool/drill/b', name: 'Front.png', type: 'image/png', size: 7 };
@@ -71,7 +71,7 @@ test('another file in a part is sent as a whole, and the server takes the change
 	expect(Admin.mergedInto(fields, record, sent)).toEqual({ gallery: [next] });
 });
 
-test('a form leaves a file out, and asks for each other field', () => {
+test('a form asks for a file as for each other field', () => {
 	const action = Admin.Action('EditTool', {
 		title: 'Edit',
 		command: command('EditTool', Admin.partsOf(fields)),
@@ -79,5 +79,63 @@ test('a form leaves a file out, and asks for each other field', () => {
 		on: Tool,
 		given: { id: 'id' }
 	});
-	expect(Admin.inputsOf(action, Tool).map(({ id }) => id)).toEqual(['name', 'gallery']);
+	expect(Admin.inputsOf(action, Tool).map(({ id, kind }) => [id, kind])).toEqual([
+		['name', 'text'],
+		['manual', 'file'],
+		['gallery', 'parts']
+	]);
+});
+
+test('a file input belongs to the field with its name, or to the one with its schema', () => {
+	const fieldFor = (input: string, schema: Schema.Constraint = fields.manual) =>
+		Admin.fileFieldFor(Tool, input, Admin.fileIn(schema));
+	expect(fieldFor('manual')).toBe('manual');
+	expect(fieldFor('paper')).toBe('manual');
+	expect(fieldFor('photo', Picture.fields.file)).toBe('gallery.file');
+	expect(fieldFor('paper', Admin.Attachment({ most: '1 MB' }))).toBeUndefined();
+	const Twice = Schema.Struct({ ...fields, guide: fields.manual });
+	expect(Admin.fileFieldFor(Twice, 'paper', Admin.fileIn(fields.manual))).toBeUndefined();
+});
+
+describe('an own command that takes a file is refused where it is declared', () => {
+	const declaring =
+		(input: Schema.Struct.Fields, options: object = {}) =>
+		() =>
+			Admin.Resource('Tools', {
+				schema: Tool,
+				right: MayEnter,
+				reads,
+				title: 'name',
+				actions: [
+					Admin.Action('Hand', {
+						title: 'Hand over',
+						command: command('HandTool', { id: Schema.String, ...input }),
+						right: MayEnter,
+						on: Tool,
+						given: { id: 'id' },
+						...options
+					} as never)
+				]
+			} as never);
+
+	test('when nothing says for which field the file is', () => {
+		expect(declaring({ paper: Schema.NullOr(Admin.Attachment({ most: '1 MB' })) })).toThrow(
+			'The input paper of Hand takes a file for no field of Tools'
+		);
+		expect(declaring({ paper: fields.manual })).not.toThrow();
+	});
+
+	test('when it names no record that keeps the file', () => {
+		const paper = { paper: fields.manual };
+		expect(declaring(paper, { on: undefined, given: {} })).toThrow('takes a file for no record');
+		expect(declaring(paper, { on: undefined, given: { id: Admin.NewId } })).not.toThrow();
+	});
+
+	test('when it runs on many records and each needs a file', () => {
+		expect(declaring({ paper: fields.manual }, { many: true })).toThrow(
+			'The input paper of HandTool holds parts or a file, and a form for many records does not ask for them'
+		);
+		const optional = { paper: Schema.optionalKey(fields.manual) };
+		expect(declaring(optional, { many: true })).not.toThrow();
+	});
 });

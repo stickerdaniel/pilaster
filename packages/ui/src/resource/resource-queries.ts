@@ -357,6 +357,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 			record,
 			typed: Schema.Record(Schema.String, Schema.Unknown),
 			attempt: Schema.NullOr(Attempt),
+			newId: Schema.optional(Schema.String),
 			form: Schema.String
 		},
 		success: Answer,
@@ -364,6 +365,13 @@ const buildQueries = <R extends Admin.AnyResource>(
 	});
 
 	const Follow = Context.Service<Asks<R, 'Follow'>, Followed>()(`${name}/Follow`);
+	const Holds = Context.Service<
+		Asks<R, 'Holds'>,
+		Effect.Effect<{
+			readonly source: Admin.Source<R>;
+			readonly whileSignedIn: Caller['Service']['whileSignedIn'];
+		}>
+	>()(`${name}/Holds`);
 
 	const relations = relationsOf(resource);
 	const references = Admin.referencesIn(resource.schema);
@@ -429,6 +437,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 			};
 			return Layer.mergeAll(
 				Layer.succeed(Follow, { record: follow }),
+				Layer.succeed(Holds, Effect.succeed({ source, whileSignedIn })),
 				ReadPage.toLayer(({ listing, cursor }) =>
 					whileSignedIn(source.list(listing, cursor)).pipe(
 						Effect.tap(({ entries }) => {
@@ -468,11 +477,19 @@ const buildQueries = <R extends Admin.AnyResource>(
 				),
 				ReadAvailable.toLayer(() => whileSignedIn(source.available)),
 				RunAction.toLayer(
-					Effect.fn(function* ({ action: name, record, typed, attempt: earlier, form }) {
+					Effect.fn(function* ({
+						action: name,
+						record,
+						typed,
+						attempt: earlier,
+						newId: kept,
+						form
+					}) {
 						const action = Admin.actionsOf(resource).find(
 							({ actionName }) => actionName === name
 						) as Admin.ActionOf<R>;
-						const attempt = earlier ?? (yield* newAttempt);
+						const fresh = yield* newAttempt;
+						const attempt = earlier ?? { ...fresh, newId: kept ?? fresh.newId };
 						const input = Admin.inputOf<Admin.AnyAction>(action, {
 							record: record as never,
 							typed,
@@ -535,6 +552,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 		RunAction,
 		Answer,
 		Follow,
+		Holds,
 		layer
 	};
 };
@@ -606,9 +624,14 @@ const servicesFor = Effect.fnUntraced(function* (
 		record: (id) =>
 			Stream.unwrap(Effect.map(services, (all) => Context.get(all, queries.Follow).record(id)))
 	};
-	return [...ASKED.map((name) => [name, ask(name)] as const), ['Follow', follow] as const].map(
-		([name, service]) => [`${resource.resourceName}/${name}`, service] as const
+	const holds: AnyQueries['Holds']['Service'] = Effect.flatMap(services, (all) =>
+		Context.get(all, queries.Holds)
 	);
+	return [
+		...ASKED.map((name) => [name, ask(name)] as const),
+		['Follow', follow] as const,
+		['Holds', holds] as const
+	].map(([name, service]) => [`${resource.resourceName}/${name}`, service] as const);
 });
 
 export const servicesOf = (

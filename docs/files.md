@@ -2,7 +2,7 @@
 
 Files stay in a storage of your own: a bucket that speaks S3, or a folder while you develop. The browser sends a file straight to the storage, and your server signs the address for it. The bytes stay out of your server, the events and the database.
 
-A field takes one file. A script or an agent puts it there, and the file stays as long as the record names it. The form of version 0.1 has no input for a file yet: it leaves the field out and keeps the file that is there.
+A field takes one file. A person chooses, drops or pastes it in the form, and opens it on the page of the record. A script or an agent puts it there [with three calls](#put-a-file-on-a-record). The file stays as long as the record names it.
 
 ## A field for a file
 
@@ -37,7 +37,7 @@ export class Tools extends Records.Resource('Tools', {
 }) {}
 ```
 
-- Write `Schema.NullOr` around the field, because the form makes each record without a file.
+- Write `Schema.NullOr` around the field when a record may go without a file. Without it, the form asks for one.
 - For several files, give the record [parts](fields.md#parts-of-a-record) with one file each.
 - A part holds a file as a field of its own. A file inside another struct is refused.
 - The value is `{ key, name, type, size }`. A list, a page and the history show the name. A search and a filter find it by the name.
@@ -48,6 +48,15 @@ export class Tools extends Records.Resource('Tools', {
 The server of this resource needs a storage, and TypeScript names `FileStore` until you provide one. Give it a [bucket](#a-bucket) or a [folder](#a-folder), with `Layer.provide(FilesLive)` beside the layer of `RecordStore`.
 
 `Records.all` also returns a policy with the ending `Files`. It removes files that nobody names. Keep it in the model, or the server stops at the start.
+
+## In the form
+
+- The upload starts when a person has chosen the file, and "Save" waits for it. A wrong type and a size over the limit are refused before the upload, with the limit.
+- The storage gets the file from the browser. A minute without progress counts as a lost connection, and "Try again" sends the file once more, with a new key.
+- "Cancel" and a form that a person closes end the upload. "Remove" takes the file off with the next save, and "Undo" brings it back before.
+- On a phone, a field that takes pictures has a button for the camera. Write `image/*` or a type such as `image/jpeg` in `accept` for it.
+- The page of the record and the form have a button that asks for a fresh address. PNG, JPEG, WebP, GIF and AVIF open in a new tab, and every other type is a download.
+- When the storage does not give the file, the field says "The file could not be opened. Try again." In Safari, a download whose connection breaks shows nothing, because the browser does not report it.
 
 ## Put a file on a record
 
@@ -146,7 +155,7 @@ export class ToolRecord extends Records.Aggregate('Tool', {
 }) {}
 ```
 
-A form cannot send a file yet, so call such a command from a script or an agent.
+The form of an [action](actions.md) for this command has the same input. The input has the name of the field, as here, or its schema under another name. The form announces the file with `RequestToolFile`, so a person needs the right to change the record and the field. An action on many records asks for no file: make its input with `Schema.optionalKey`.
 
 ## An import
 

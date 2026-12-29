@@ -51,7 +51,8 @@ type AskFailure<Q extends Domain.Query.Any> =
 
 export type AnyFailure =
 	| { readonly _tag: 'Rejected'; readonly rejection: { readonly _tag: string } }
-	| { readonly _tag: 'Denied' | 'Unknown' | 'TimedOut' };
+	| { readonly _tag: 'Denied'; readonly error?: unknown }
+	| { readonly _tag: 'Unknown' | 'TimedOut' };
 
 type Asked<Q extends Domain.Query.Any> = Effect.Effect<Domain.Query.ResultOf<Q>, AskFailure<Q>>;
 

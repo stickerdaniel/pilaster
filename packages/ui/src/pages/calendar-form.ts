@@ -3,13 +3,12 @@ import { Component, Mount, type View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { cn, dressIn, Field, FieldNotes, inColor, Input, noteOf } from '#repo/components/internal';
 import type { Calendar } from '#repo/core/internal';
-import type { ReadChoices } from '#repo/fields/internal';
 import { SmallSurface } from '../action/small-surface.ts';
 import { ownerOf, type Entry } from './entries.ts';
 import { partsOf, withDay, withEnd, withStart, type EnteredTimes } from './entered-times.ts';
 import type { Room } from './calendar-rooms.ts';
 import { NO_ROOM } from './calendar-state.ts';
-import type { FormInLook, Look } from './record-form.ts';
+import type { FormInLook, InputNeeds, Look } from './record-form.ts';
 
 const ROW = 'col-span-full';
 
@@ -158,7 +157,7 @@ export const smallLookOf = ({ start, end, beside, name }: Calendar): Look => {
 			);
 	};
 
-	const bodyOf = <Msg>(h: Html.H<Msg>, form: FormInLook<Msg>): View.Children<Msg, ReadChoices> => {
+	const bodyOf = <Msg>(h: Html.H<Msg>, form: FormInLook<Msg>): View.Children<Msg, InputNeeds> => {
 		const { model, entries, isOpen, inputOf } = form;
 		const isShown = (entry: Entry) => {
 			const { id } = entry.field;

@@ -17,7 +17,7 @@ import {
 	relationOf,
 	type Field
 } from './field.ts';
-import { fileIn } from './file.ts';
+import { fileFieldsOf, fileIn } from './file.ts';
 import { readIssues } from './check.ts';
 import { entriesChange, holdsEntries, pairsOf, type EntriesChange } from './entries.ts';
 import { textsOf, type TextsOf } from './languages.ts';
@@ -525,6 +525,11 @@ export const fileTakenIn = (command: Command) =>
 			holdsWithin(Schema.toType(schema).ast, ({ annotations }) => annotations?.file !== undefined)
 	)?.[0];
 
+export const filesAskedIn = (action: AnyAction) =>
+	askedFields(action).flatMap(([id, schema]) =>
+		fileFieldsOf({ [id]: listChangedBy(schema) ?? schema })
+	);
+
 export const strayReferenceIn = (command: Command, record: RecordSchema) => {
 	const references = referencesIn(record);
 	const [stray] = inputsIn(command).flatMap(([id, schema]) => {
@@ -599,11 +604,13 @@ export const checkAction = memoize((action: AnyAction) => {
 			`The input ${made} of ${command.tag} has a default that is made at each call, and a form would send it empty. Use Effect.succeed for a fixed value, or Schema.optionalKey and make the value in decide`
 		);
 	const [needed] = inputs.flatMap(([id, schema]) =>
-		action.many && partsTakenBy(schema) && !SchemaAST.isOptional(schema.ast) ? [id] : []
+		action.many && (partsTakenBy(schema) || fileIn(schema)) && !SchemaAST.isOptional(schema.ast)
+			? [id]
+			: []
 	);
 	if (needed)
 		refuse(
-			`The input ${needed} of ${command.tag} holds parts, and a form for many records does not ask for them. Make it with Admin.changesOf or Schema.optionalKey, so that the form may leave it out`
+			`The input ${needed} of ${command.tag} holds parts or a file, and a form for many records does not ask for them. Make it with Admin.changesOf or Schema.optionalKey, so that the form may leave it out`
 		);
 	const [whole] = inputs.flatMap(([id, schema]) => {
 		const isStored = textsOf(on?.fields[id]).length > 0;
@@ -678,8 +685,7 @@ const described = new WeakMap<AnyAction, WeakMap<RecordSchema, readonly Input[]>
 
 export const inputsOf = (action: AnyAction, record: RecordSchema): readonly Input[] => {
 	const known = described.get(action) ?? new WeakMap<RecordSchema, readonly Input[]>();
-	const inputs =
-		known.get(record) ?? describeInputs(action, record).filter(({ kind }) => kind !== 'file');
+	const inputs = known.get(record) ?? describeInputs(action, record);
 	described.set(action, known.set(record, inputs));
 	return inputs;
 };

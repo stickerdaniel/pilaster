@@ -11,6 +11,7 @@ import { WorkflowEngine } from 'effect/workflow';
 import * as Admin from '#repo/core/internal';
 import { FileStore, FileStoreFailed, folderOf } from '../files/index.ts';
 import {
+	connect,
 	FileRefused,
 	RecordArchived,
 	RecordMissing,
@@ -227,16 +228,24 @@ export const openTools = Effect.fn(function* ({
 		)
 	);
 	const here = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provide(effect, context);
-	const as = (id: PersonId) =>
-		here(
-			Effect.provide(
-				shed.ShedApi.clientInProcess,
-				RpcMiddleware.layerClient(SignedIn, ({ request, next }) =>
-					next({ ...request, headers: Headers.set(request.headers, 'person', id) })
-				)
+	const carry = (id: PersonId) =>
+		RpcMiddleware.layerClient(SignedIn, ({ request, next }) =>
+			next({ ...request, headers: Headers.set(request.headers, 'person', id) })
+		);
+	const as = (id: PersonId) => here(Effect.provide(shed.ShedApi.clientInProcess, carry(id)));
+	const sourceAs = (id: PersonId) => {
+		const { source, layer } = connect(shed.ShedApi);
+		const connected = layer.pipe(
+			Layer.provide(shed.ShedApi.layerClientInProcess),
+			Layer.provide(carry(id))
+		);
+		return here(
+			Effect.flatMap(Layer.build(connected), (context) =>
+				Effect.provideContext(source(shed.Tools), context)
 			)
 		);
-	return { ...shed, context, here, as, ada: yield* as('ada') };
+	};
+	return { ...shed, context, here, as, sourceAs, ada: yield* as('ada') };
 });
 export type OpenTools = Effect.Success<ReturnType<typeof openTools>>;
 type Client = OpenTools['ada'];
