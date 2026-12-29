@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { OwnRun } from '#repo/core/internal';
-import { answerOfRun, leftOutOf, titleOfRun, type RunKit } from './run-texts.ts';
+import { answerOfRun, leftOutOf, savesOf, titleOfRun, type RunKit } from './run-texts.ts';
 
 const kit = {
 	noun: { one: 'product', other: 'products' },
@@ -37,4 +37,15 @@ test('the rows that stay out are counted beside those that go in', () => {
 	const run = ended('done', { leftOut: 388 });
 	expect(leftOutOf(run)).toBe(388);
 	expect(answerOfRun(run, kit)).toBe('9,612 done, 388 left out.');
+});
+
+test('the file of an import counts each row that stayed out, also those that a stop left', () => {
+	const saves = (leftOut: number, left = 0) => savesOf(ended('done', { leftOut, left }));
+	expect(saves(0)).toBeUndefined();
+	expect(saves(1)).toBe('Save the wrong row');
+	expect(saves(388)).toBe('Save the 388 wrong rows');
+	expect(saves(3, 1917)).toBe('Save the 1,920 rows that stayed out');
+	expect(saves(0, 1)).toBe('Save the row that stayed out');
+	const missing = { _tag: 'FileMissing', came: 1, of: 2 };
+	expect(savesOf(ended('stopped', { leftOut: 0, left: 5 }, missing))).toBeUndefined();
 });

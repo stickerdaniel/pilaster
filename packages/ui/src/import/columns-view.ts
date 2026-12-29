@@ -116,7 +116,9 @@ export const columnsTable = <Msg>(
 	}
 ): View.Content<Msg> => {
 	const { columns, takes, rows, asks } = book;
-	const missing = missingIn(takes, columns).map(({ title }) => title);
+	const [open, closed] = [false, true].map((isClosed) =>
+		missingIn(takes, columns).flatMap((each) => (each.isClosed === isClosed ? each.title : []))
+	) as [string[], string[]];
 	const isOnlyNew = hasIds(columns);
 	const examples = rows.slice(0, EXAMPLES);
 	const items = [
@@ -218,26 +220,34 @@ export const columnsTable = <Msg>(
 			);
 	};
 
-	return h.div.key('table').children(
+	const missingNote = (key: string, missing: readonly string[], [one, several]: [string, string]) =>
 		missing.length > 0 &&
-			h.p
-				.key('missing')
-				.class(cn('flex gap-2.5 border-t bg-warning/5 py-3', SIDES))
-				.children(
-					Icon(h, CircleAlertIcon, 'mt-0.5 size-4 shrink-0 text-warning'),
-					h.span
-						.class('text-pretty')
-						.children(
-							h.span
-								.class('font-medium')
-								.children(`${named(missing)} ${missing.length === 1 ? 'has' : 'have'} no column.`),
-							isOnlyNew
-								? ` Only a new ${kit.noun.one} needs ${missing.length === 1 ? 'one' : 'them'}.`
-								: missing.length === 1
-									? ` Every ${kit.noun.one} needs one. Choose it for the column that holds it.`
-									: ` Every ${kit.noun.one} needs them. Choose each for the column that holds it.`
-						)
-				),
+		h.p
+			.key(key)
+			.class(cn('flex gap-2.5 border-t bg-warning/5 py-3', SIDES))
+			.children(
+				Icon(h, CircleAlertIcon, 'mt-0.5 size-4 shrink-0 text-warning'),
+				h.span
+					.class('text-pretty')
+					.children(
+						h.span
+							.class('font-medium')
+							.children(`${named(missing)} ${missing.length === 1 ? 'has' : 'have'} no column.`),
+						isOnlyNew
+							? ` Only a new ${kit.noun.one} needs ${missing.length === 1 ? 'one' : 'them'}.`
+							: ` Every ${kit.noun.one} needs ${missing.length === 1 ? one : several}`
+					)
+			);
+
+	return h.div.key('table').children(
+		missingNote('missing', open, [
+			'one. Choose it for the column that holds it.',
+			'them. Choose each for the column that holds it.'
+		]),
+		missingNote('closed', closed, [
+			'one, and you may not see or change it. Ask somebody who may.',
+			'them, and you may not see or change them. Ask somebody who may.'
+		]),
 		h.div
 			.key('head')
 			.class(cn('hidden h-10 items-center gap-x-4 border-t bg-muted font-medium xl:flex', SIDES))

@@ -34,6 +34,7 @@ import {
 	leftOutOf,
 	newsOf,
 	progressOf,
+	savesOf,
 	reasonOf,
 	timeLeft,
 	titleOfRun,
@@ -467,7 +468,8 @@ export const runRowOf = (kitOf: KitOf) => {
 				const back = kit?.manyFor(person).find(({ archives }) => archives);
 				const mayBack = back !== undefined && made > 0;
 				const mayImport = kit?.mayImport(person) === true;
-				if (!mayBack && (!mayImport || (leftOut === 0 && !isMissing))) return false;
+				const saves = savesOf(run);
+				if (!mayBack && (!mayImport || (saves === undefined && !isMissing))) return false;
 				return h.div
 					.key('ways')
 					.class('mt-3 flex flex-wrap items-center gap-2')
@@ -480,7 +482,7 @@ export const runRowOf = (kitOf: KitOf) => {
 								.attr('href', `${kit?.listHref}/import`)
 								.children('Choose it again'),
 						mayImport &&
-							leftOut > 0 &&
+							saves !== undefined &&
 							Button(h, {
 								variant: 'outline',
 								size: 'sm',
@@ -489,12 +491,7 @@ export const runRowOf = (kitOf: KitOf) => {
 								onPress: RowMessage.PressedSave()
 							})
 								.key('save')
-								.children(
-									Icon(h, DownloadIcon),
-									leftOut === 1
-										? 'Save the wrong row'
-										: `Save the ${leftOut.toLocaleString('en')} wrong rows`
-								),
+								.children(Icon(h, DownloadIcon), saves),
 						mayBack &&
 							h.div
 								.key('back')

@@ -57,7 +57,7 @@ export const exampleOf = (takes: Takes): Example => {
 	return {
 		heads: columns.map(({ head }) => head),
 		cells: columns.map(({ target }) => cellFor(takes, target)),
-		needed: required.map(({ title }) => title),
+		needed: required.flatMap(({ title, isClosed }) => (isClosed ? [] : title)),
 		choices: columns.flatMap(({ target: { field, title } }) =>
 			field.choices.length > 0
 				? [{ title, words: field.choices.map((value) => labelOf(field, value)) }]

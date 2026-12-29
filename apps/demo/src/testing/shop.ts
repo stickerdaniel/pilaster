@@ -116,12 +116,30 @@ class Labels extends Records.Resource('Labels', {
 	imports: MayChangeRooms
 }) {}
 
-const resources = Records.all(Products, Suppliers, Labels);
+const Pot = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String.check(Schema.isNonEmpty()),
+	address: Schema.NullOr(Admin.Address()).pipe(Schema.withDecodingDefaultKey(NOTHING)),
+	margin: Schema.Number
+});
+class PotRecord extends Records.Aggregate('Pot', {
+	schema: Pot,
+	right: MayCreate,
+	access: { margin: { hidden: ({ person }) => person.id === PEOPLE.office.id } }
+}) {}
+class Pots extends Records.Resource('Pots', {
+	from: PotRecord,
+	right: MayOpenRooms,
+	title: 'name',
+	imports: MayChangeRooms
+}) {}
+
+const resources = Records.all(Products, Suppliers, Labels, Pots);
 class Shop extends Domain.Model('Shop', resources) {}
 class ShopApi extends Domain.Api('ShopApi', { model: Shop }) {}
 class ShopAdmin extends Admin.Panel('ShopAdmin', {
 	serves: ShopApi,
-	resources: [Products, Suppliers, Labels],
+	resources: [Products, Suppliers, Labels, Pots],
 	leftOut: [SupplierRecord.Update]
 }) {}
 
@@ -177,7 +195,7 @@ export const openShop = Effect.gen(function* () {
 		})
 	});
 	const sources = shop
-		.sources(Products, Suppliers, Labels)
+		.sources(Products, Suppliers, Labels, Pots)
 		.pipe(Layer.provide(shop.layer), Layer.provide(asCaller));
 	const views = pagesOf(ShopAdmin, {
 		title: 'Shop',

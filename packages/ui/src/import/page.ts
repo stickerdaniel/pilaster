@@ -114,7 +114,12 @@ const Model = Schema.Struct({
 	sought: Schema.String,
 	changing: Schema.NullOr(Schema.String),
 	starting: Schema.Literals(['no', 'sending', 'unanswered', 'refused']),
-	leaving: Schema.NullOr(Schema.Struct({ attempt: Schema.NullOr(Router.Attempt) })),
+	leaving: Schema.NullOr(
+		Schema.Struct({
+			attempt: Schema.NullOr(Router.Attempt),
+			file: Schema.NullOr(Schema.instanceOf(File))
+		})
+	),
 	free: Schema.Boolean,
 	phone: Schema.Boolean
 });
@@ -309,7 +314,16 @@ export const importPageOf = (kit: Kit, routes: AnyRoutes) => {
 			});
 			const toCheck = (next: Partial<Model> = {}) =>
 				changed({ turn: model.turn + 1, trouble: null, ...next });
-			const leave = (attempt: Router.Attempt | null) => {
+			const opening = (file: File) =>
+				$.set({
+					...START,
+					phone: model.phone,
+					turn: model.turn + 1,
+					stage: 'reading' as const,
+					file
+				});
+			const leave = ({ attempt, file }: NonNullable<Model['leaving']>) => {
+				if (file) return opening(file);
 				const left = $.set({ ...model, leaving: null, free: true });
 				return attempt
 					? left.run(Router.Retry.make({ attempt }).pipe(Command.asNoop))
@@ -318,14 +332,9 @@ export const importPageOf = (kit: Kit, routes: AnyRoutes) => {
 			return Message.match(message, {
 				ChangedPhone: ({ phone }) => ({ ...model, phone }),
 				ChoseFile: ({ file, refused }) => {
-					if (!file) return { ...model, refused };
-					return $.set({
-						...START,
-						phone: model.phone,
-						turn: model.turn + 1,
-						stage: 'reading' as const,
-						file
-					});
+					if (!file) return $.set({ ...model, refused });
+					if (hasCorrections(model)) return $.set({ ...model, leaving: { attempt: null, file } });
+					return opening(file);
 				},
 				PressedExample: () =>
 					$.run(SaveExample.make({ person: $.props.person }).pipe(Command.asNoop)),
@@ -449,9 +458,9 @@ export const importPageOf = (kit: Kit, routes: AnyRoutes) => {
 						)
 						.run(Router.push(routes, parseRoute(routes, kit.listHref)).pipe(Command.asNoop));
 				},
-				StoppedLeaving: ({ attempt }) => ({ ...model, leaving: { attempt } }),
+				StoppedLeaving: ({ attempt }) => ({ ...model, leaving: { attempt, file: null } }),
 				ClickedKeep: () => ({ ...model, leaving: null }),
-				ClickedDiscard: () => leave(model.leaving?.attempt ?? null)
+				ClickedDiscard: () => leave(model.leaving ?? { attempt: null, file: null })
 			});
 		},
 		subscriptions: ({ model, props: { person } }) => {

@@ -324,6 +324,7 @@ test('the same file finds its rows again, and brings them in as new once the fir
 	await button(page, 'Take the import back').click();
 	const question = page.getByRole('dialog', { name: 'Archive 6 products' });
 	await expect(question).toContainText('6 new products');
+	await expect(question).toContainText('Also those that somebody changed since the import.');
 	expect(await products(page)).toHaveLength(6);
 	await question.getByRole('button', { name: 'Archive 6 products' }).click();
 	await expect.poll(() => products(page)).toHaveLength(0);
@@ -510,6 +511,57 @@ test('corrections are asked for before the page lets them go', async ({ page }) 
 	await page.getByRole('link', { name: 'Suppliers' }).click();
 	await question.getByRole('button', { name: 'Discard' }).click();
 	await expect(page).toHaveURL(/\/suppliers$/);
+});
+
+test('another file asks before it takes the place of corrected rows', async ({ page }) => {
+	await openImport(page);
+	await give(page, written([HEADS, mug(1).with(2, 'x'), mug(2)]));
+	await check(page);
+	await page.getByRole('textbox', { name: 'Price, line 2' }).fill('4');
+	await page.getByRole('textbox', { name: 'Price, line 2' }).press('Enter');
+	await expect(page.getByText('All 2 rows are good', { exact: true })).toBeVisible();
+	const other = written([HEADS, ...mugs(5)]);
+	await give(page, other, 'other.csv');
+	const question = page.getByRole('alertdialog', { name: 'Discard your corrections?' });
+	await question.getByRole('button', { name: 'Keep correcting' }).click();
+	await expect(page.getByText('All 2 rows are good', { exact: true })).toBeVisible();
+	await give(page, other, 'other.csv');
+	await question.getByRole('button', { name: 'Discard' }).click();
+	await expect(page.getByText('other.csv', { exact: true })).toBeVisible();
+	await expect(button(page, 'Check 5 rows')).toBeVisible();
+});
+
+test('a product that its SKU finds stays as it is when one cell of its row cannot be read', async ({
+	page
+}) => {
+	await openImport(page);
+	await imported(page, written([HEADS, mug(1)]), 1);
+	await again(page);
+	await give(page, written([[...HEADS, 'Added on'], mug(1, 'Friday').with(2, '7')]));
+	await check(page);
+	await expect(page.getByText('1 row is a product that exists', { exact: true })).toBeVisible();
+	await expect(foot(page)).toHaveText('0 products are new, 0 change, and 1 stays as it is.');
+	await page.getByRole('radio', { name: /Change it/ }).click();
+	await expect(reasons(page)).toContainText('Enter a day, such as 2027-01-31.');
+	await expect(reasons(page)).not.toContainText('SKU');
+	await page.getByRole('checkbox', { name: 'Added on', exact: true }).click();
+	await expect(foot(page)).toHaveText('0 products are new, 1 changes, and 0 stay as they are.');
+	await bring(page);
+	await expect.poll(async () => (await products(page))[0]?.price).toBe(7);
+	expect(await products(page)).toHaveLength(1);
+});
+
+test('a field that has to be filled and is hidden from the person closes the check with its reason', async ({
+	page
+}) => {
+	await openImport(page, '/pots/import');
+	await expect(page.getByText('Name has to be filled.')).toBeVisible();
+	await give(page, 'Name\nBlue pot', 'pots.csv');
+	await expect(foot(page)).toHaveText('1 thing is open. Margin has no column.');
+	await expect(
+		page.getByText('Every pot needs one, and you may not see or change it. Ask somebody who may.')
+	).toBeVisible();
+	await expect(button(page, 'Check 1 row')).toHaveAttribute('aria-disabled', 'true');
 });
 
 test.describe('on a phone', () => {

@@ -33,6 +33,16 @@ export const leftOutOf = ({ count, done, left, leftOut, stands }: OwnRun) => {
 	return isCounted ? (leftOut ?? count - done - left) : 0;
 };
 
+export const savesOf = ({ left, leftOut = 0, stands }: OwnRun) => {
+	if (stands._tag !== 'Ended' || stands.reason?._tag === 'FileMissing') return undefined;
+	const count = leftOut + left;
+	if (count === 0) return undefined;
+	const rows = count === 1 ? 'row' : `${number(count)} rows`;
+	return left > 0
+		? `Save the ${rows} that stayed out`
+		: `Save the ${count === 1 ? 'wrong row' : `${number(count)} wrong rows`}`;
+};
+
 const doneIn = (run: OwnRun) => {
 	const leftOut = leftOutOf(run);
 	return `${number(run.done)} done${leftOut > 0 ? `, ${number(leftOut)} left out` : ''}`;

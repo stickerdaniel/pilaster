@@ -6,12 +6,16 @@ import { columnIn, type Column } from './values.ts';
 
 export const ID = 'id';
 
+export interface Required extends Pick<Field, 'id' | 'title'> {
+	readonly isClosed: boolean;
+}
+
 export interface Takes {
 	readonly types: FieldTypes;
 	readonly by: string | undefined;
 	readonly targets: readonly Target[];
 	readonly closed: ReadonlyArray<Target & { readonly why: string }>;
-	readonly required: ReadonlyArray<Pick<Field, 'id' | 'title'>>;
+	readonly required: readonly Required[];
 	readonly field: (id: string) => AnyBoundField;
 	readonly fits: (id: string, value: unknown) => boolean;
 	readonly titleOf: (id: string) => string;
@@ -32,7 +36,7 @@ export const takesOf = (kit: Kit, person: string): Takes => {
 		({ optional, initial, madeOnSave }) => !optional && initial === undefined && !madeOnSave
 	);
 	const required = [...new Set(needed.map(({ id }) => ownerOf(fields, id)))].filter(
-		(id) => id !== ID && id in fields
+		(id) => id !== ID && id in fields && !kit.field(id).optional
 	);
 	const idField = kit.field(ID);
 	return {
@@ -48,7 +52,11 @@ export const takesOf = (kit: Kit, person: string): Takes => {
 				? 'You may see it, but not set it. The import leaves it out.'
 				: 'Nobody fills it in. The import leaves it out.'
 		})),
-		required: required.map((id) => ({ id, title: kit.field(id).title })),
+		required: required.map((id) => ({
+			id,
+			title: kit.field(id).title,
+			isClosed: !shown.includes(id) || !isOpen(id)
+		})),
 		field: kit.field,
 		fits: kit.fits,
 		titleOf: (id) => (id === ID ? 'ID' : id in fields ? kit.field(id).title : id)
@@ -105,5 +113,7 @@ export const missingIn = ({ required }: Takes, columns: readonly FileColumn[]) =
 
 export const openThings = (takes: Takes, columns: readonly FileColumn[]) => {
 	const count = (tag: Stands['_tag']) => columns.filter(({ stands }) => stands._tag === tag).length;
-	return count('Undecided') + Math.max(count('Unknown'), missingIn(takes, columns).length);
+	const missing = missingIn(takes, columns);
+	const closed = missing.filter(({ isClosed }) => isClosed).length;
+	return count('Undecided') + closed + Math.max(count('Unknown'), missing.length - closed);
 };

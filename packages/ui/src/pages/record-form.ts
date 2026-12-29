@@ -265,10 +265,15 @@ const chosenRecords = <Msg>(
 						.children(
 							`${count.toLocaleString('en')} ${'run' in chosen ? 'new' : 'selected'} ${count === 1 ? one : other}`
 						),
-					names.length > 0 &&
-						h.p
-							.class('text-pretty wrap-anywhere text-muted-foreground')
-							.children(others > 0 ? `${named} and ${others.toLocaleString('en')} more` : named)
+					h.p
+						.class('text-pretty wrap-anywhere text-muted-foreground')
+						.children(
+							'run' in chosen
+								? `Also ${count === 1 ? 'when somebody changed it' : 'those that somebody changed'} since the import.`
+								: others > 0
+									? `${named} and ${others.toLocaleString('en')} more`
+									: named
+						)
 				)
 		);
 };
