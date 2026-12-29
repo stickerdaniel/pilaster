@@ -86,11 +86,6 @@ test('the person goes on in the admin while the file is made, a closed tab asks 
 }) => {
 	await open(page, await start(fixtures), { path: '/repairs' });
 	const { held, release } = await holdBack(page, 'RepairExport');
-	const asked: string[] = [];
-	page.on('dialog', async (dialog) => {
-		asked.push(dialog.type());
-		await dialog.dismiss();
-	});
 	await button(page, 'Export 3 repairs').click();
 	await expect(panel(page)).toContainText('0 of 3 rows');
 	await expect(opener(page)).toHaveText(/Exporting repairs 0%/);
@@ -98,8 +93,11 @@ test('the person goes on in the admin while the file is made, a closed tab asks 
 	await page.getByRole('link', { name: 'Rooms', exact: true }).click();
 	await expect(page.getByRole('heading', { level: 1, name: 'Rooms' })).toBeVisible();
 	await expect(panel(page)).toHaveCount(0);
-	await page.close({ runBeforeUnload: true });
-	await expect.poll(() => asked).toEqual(['beforeunload']);
+	const warning = page.waitForEvent('dialog');
+	const left = page.evaluate(() => location.reload());
+	expect((await warning).type()).toBe('beforeunload');
+	await (await warning).dismiss();
+	await left;
 	const { text } = await fileAfter(page, async () => release());
 	expect(text.split('\r\n')).toHaveLength(5);
 	await expect(opener(page)).toHaveText(/File saved/);
