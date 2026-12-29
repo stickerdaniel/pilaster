@@ -41,11 +41,13 @@ import {
 	type AnyFound,
 	type Kit
 } from './kit.ts';
+import type { numbersOf } from './numbers.ts';
 import { BLOCKED, HEADING, itemOf, linkItemOf, message, noticeOn, PAGE } from './parts.ts';
 import { Place, PlaceLinks } from './places.ts';
 import { whoEdits } from './who-edits.ts';
 import { recordFieldsOf, usedIn, valuesIn, type Group } from './record-fields.ts';
 import { iconOf } from './action-icon.ts';
+import { routeTo } from './routes.ts';
 import { applySaved, SavedChange } from './saved.ts';
 
 const RecordMessage = UiSchema.TaggedEnum({
@@ -148,7 +150,11 @@ const FLOATED = 'flex flex-col gap-8 min-[1100px]:-mb-8 min-[1100px]:flow-root';
 const FLOATED_FIELDS =
 	'min-[1100px]:float-left min-[1100px]:mb-8 min-[1100px]:w-[calc(100%-20rem)]';
 
-export const recordPageOf = (kit: Kit, File?: RecordFile) => {
+export const recordPageOf = (
+	kit: Kit,
+	File?: RecordFile,
+	Numbers?: ReturnType<typeof numbersOf>
+) => {
 	const { resource, queries, noun } = kit;
 	const { resourceName } = resource;
 	const hasLists = resource.lists.length > 0;
@@ -666,6 +672,23 @@ export const recordPageOf = (kit: Kit, File?: RecordFile) => {
 							.attr('inert', covered ? '' : undefined)
 							.children(
 								!removed && actionsOf(h, current, person, waiting),
+								Numbers &&
+									!removed &&
+									kit.numbersFor(person, 'record').length > 0 &&
+									h.div
+										.key('numbers')
+										.class('order-first min-[1100px]:order-none')
+										.children(
+											Numbers(h, {
+												key: 'numbers',
+												props: {
+													person,
+													route: routeTo(resourceName, 'record', { id }),
+													drawer: null
+												},
+												onEmit: { Closed: () => undefined, Left: () => undefined }
+											})
+										),
 								historyOf(h, current, person, now, model)
 							),
 						hasLists &&

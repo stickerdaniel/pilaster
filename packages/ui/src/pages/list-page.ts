@@ -11,6 +11,7 @@ import {
 	anchorLabel,
 	Button,
 	buttonClass,
+	ChartColumnIcon,
 	ClippedText,
 	Columns3Icon,
 	DownloadIcon,
@@ -96,8 +97,8 @@ import {
 import { exportClosed } from './exporting.ts';
 import { popupFallback } from './fallbacks.ts';
 import { emptyLens, listIntro } from './list-intro.ts';
-import { BLOCKED, COLUMNS_POPUP, itemOf, message, noticeOn } from './parts.ts';
-import { Choice, columnsIn, columnsOf, Kept, pageSizeOf } from './person-store.ts';
+import { BLOCKED, COLUMNS_POPUP, itemOf, message, noticeOn, NUMBERS } from './parts.ts';
+import { Choice, columnsIn, columnsOf, Kept, numbersKeyOf, pageSizeOf } from './person-store.ts';
 import { rowTrendColumn, rowTrendQueries, trendResults, type Results } from './row-trends.ts';
 import { partAs, partOf, prefixOf, RouteValue, type AnyRoutes } from './routes.ts';
 import { rowMenuOf } from './row-menu.ts';
@@ -174,12 +175,16 @@ const ListMessage = UiSchema.TaggedEnum({
 	AskedAgain: { resource: Schema.String },
 	Landed: {},
 	Edited: { act: AnyAct },
-	ChangedPhone: { phone: Schema.Boolean }
+	ChangedPhone: { phone: Schema.Boolean },
+	ChangedWide: { wide: Schema.Boolean },
+	ToggledNumbers: { open: Schema.Boolean },
+	LeftNumbers: {}
 });
 
 const Acted = Schema.Struct({ id: Schema.String, row: Schema.Int, landed: Schema.Boolean });
 
 const ONLY = 'only ';
+const BESIDE = '(min-width: 1100px)';
 
 const isAsked = ({ field, values }: typeof Limit.Type, address: object) =>
 	JSON.stringify(valuesOf(address)[field] ?? []) === JSON.stringify(values);
@@ -202,6 +207,12 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		import('./columns.ts').then(({ columnsPopupOf }) => columnsPopupOf(kit))
 	);
 
+	const Numbers = Component.lazy('Numbers', () =>
+		import('./numbers.ts').then(({ numbersOf }) => numbersOf(kit, routes, 'list'))
+	);
+	const hasNumbers = ({ person, within }: RowsProps) =>
+		!within && kit.numbersFor(person, 'list').length > 0;
+
 	const FilterPopup = latePopup(kit);
 
 	type PageResult = Query.Result<typeof queries.ReadPage>;
@@ -217,6 +228,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 	const prefixIn = ({ within }: RowsProps) => (within ? prefixOf(within.list) : '');
 
 	const [columnsKey, pageSizeKey] = [columnsOf(name), pageSizeOf(name)];
+	const numbersKey = numbersKeyOf(name);
 	const usualSize = ({ kept }: RowsProps) =>
 		SIZES.find((size) => size === kept[pageSizeKey]) ?? USUAL_SIZE;
 
@@ -609,10 +621,12 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			selection: Selection,
 			edits: KeptEdits,
 			long: KeptLong,
-			phone: Schema.Boolean
+			phone: Schema.Boolean,
+			wide: Schema.NullOr(Schema.Boolean),
+			numbers: Schema.NullOr(Schema.Boolean)
 		}),
 		reads: { cells: { provider: TypedCells, optional: true } },
-		restore: (model) => ({ ...model, edits: null, long: null }),
+		restore: (model) => ({ ...model, edits: null, long: null, numbers: null }),
 		message: ListMessage,
 		events: PageEvents,
 		queries: {
@@ -673,7 +687,9 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			selection: { ...NOTHING, under: underOf(props) },
 			edits: null,
 			long: null,
-			phone: false
+			phone: false,
+			wide: null,
+			numbers: null
 		}),
 		onPropsChange: ({ landings }, previous) =>
 			landings === previous.landings ? undefined : ListMessage.Landed(),
@@ -803,6 +819,12 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 					);
 				},
 				ChangedPhone: ({ phone }) => $.evolve({ phone: () => phone }),
+				ChangedWide: ({ wide }) => $.evolve({ wide: () => wide, numbers: () => null }),
+				ToggledNumbers: ({ open }) =>
+					$.model.wide === false
+						? $.evolve({ numbers: () => open })
+						: $.emit(PageEvents.Chose({ key: numbersKey, choice: open ? 1 : 0 })),
+				LeftNumbers: () => $.evolve({ numbers: () => null }),
 				Edited: ({ act }) => {
 					const editors = editorsFor($.props.person);
 					if (!editors) return $.model;
@@ -868,6 +890,8 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 					page &&
 					isAsked(limit, addressOf(props)) &&
 					Subscription.make('limited', limit.field, () => Stream.succeed(ListMessage.Landed())),
+				hasNumbers(props) &&
+					HtmlSubscription.onMediaQuery(BESIDE, (wide) => ListMessage.ChangedWide({ wide })),
 				isEditedInList(kit, props.person) &&
 					HtmlSubscription.onMediaQuery(ON_A_PHONE, (phone) => ListMessage.ChangedPhone({ phone }))
 			];
@@ -877,7 +901,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				? []
 				: [Head.title(sideIn(props) === 'archived' ? archivedTitle(kit) : kit.title)],
 		view: (h, model) => {
-			const { typing, columns, selection: kept, edits, phone } = model;
+			const { typing, columns, selection: kept, edits, phone, wide, numbers } = model;
 			const queries = readNow(h.props, model, h.queries);
 			const { long } = queries;
 			const { person, saved, available, within } = h.props;
@@ -1119,6 +1143,19 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						.attr('title', create?.reason)
 						.children(Icon(h, PlusIcon), `New ${noun.one}`)
 			];
+			const isBeside = h.props.kept[numbersKey] !== 0;
+			const isOpen = wide === false ? numbers === true : isBeside;
+			const cards = (drawer: boolean | null) =>
+				Numbers(h, {
+					key: 'numbers',
+					props: { person, route: h.props.route, drawer },
+					onEmit: {
+						Closed: () => ListMessage.ToggledNumbers({ open: false }),
+						Left: () => ListMessage.LeftNumbers()
+					},
+					fallback: ({ _tag }) => popupFallback(h, 'The numbers', _tag === 'Failure')
+				});
+			const intro = listIntro(h, Heading, kit, person);
 			return h.div
 				.class(
 					within
@@ -1137,10 +1174,29 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 									),
 								buttons
 							)
-						: listIntro(h, Heading, kit, person),
+						: hasNumbers(h.props)
+							? h.div.class('flex items-center justify-between gap-3').children(
+									intro,
+									Button(h, {
+										variant: 'outline',
+										size: 'default',
+										class: 'aria-expanded:bg-muted max-md:-my-1 max-md:h-10',
+										onPress: ListMessage.ToggledNumbers({ open: !isOpen })
+									})
+										.attrs({
+											'aria-expanded': `${isOpen}`,
+											'aria-controls': isOpen ? NUMBERS : undefined
+										})
+										.children(Icon(h, ChartColumnIcon), 'Numbers'),
+									wide === false && numbers !== null && cards(numbers)
+								)
+							: intro,
 					sides && (within ? h.div.class('col-span-full').children(sides) : sides),
 					PagedTable(h, {
 						within: within !== undefined,
+						beside: hasNumbers(h.props) && {
+							content: isBeside && h.div.id(NUMBERS).children(wide && cards(null))
+						},
 						noun,
 						columns: columnsFor(person, shown, {
 							side,

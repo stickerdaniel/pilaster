@@ -170,22 +170,38 @@ export const askedBy = (
 export const isFigure = ({ sum, average, trend }: AnyMetric) =>
 	trend || sum !== undefined || average !== undefined;
 
-export const countedBy = <M extends AnyMetric>(
+export const countedAs = <M extends AnyMetric>(
 	metric: M,
-	chosen: Period,
-	now = Date.now()
+	{
+		asked,
+		search = '',
+		lens,
+		trend
+	}: {
+		readonly asked: AnyMetric['filters'];
+		readonly search?: string;
+		readonly lens?: string | undefined;
+		readonly trend: string | undefined;
+	}
 ): Counted<M['of']> => {
-	const { of, by = null, sum, average, trend, period } = metric;
+	const { of, by = null, sum, average } = metric;
 	const { timeZone } = new Intl.DateTimeFormat('en').resolvedOptions();
 	return {
-		search: '',
-		filters: sentAs(of, askedBy(metric, chosen, now)),
+		search,
+		filters: sentAs(of, asked),
+		...(lens !== undefined && { lens }),
 		by,
 		...(sum !== undefined && { sum }),
 		...(average !== undefined && { average }),
-		...(trend && { trend: { by: period, zone: timeZone } })
+		...(trend !== undefined && { trend: { by: trend, zone: timeZone } })
 	} as unknown as Counted<M['of']>;
 };
+
+export const countedBy = <M extends AnyMetric>(metric: M, chosen: Period, now = Date.now()) =>
+	countedAs(metric, {
+		asked: askedBy(metric, chosen, now),
+		trend: metric.trend ? metric.period : undefined
+	});
 
 export const countedForEach = <M extends AnyMetric>(
 	{ of, filters, period, sum }: M,

@@ -66,10 +66,10 @@ export const GoalBar = <Msg>(
 		color: 'bg-chart'
 	});
 
-const niceOver = (amount: number) => {
+const niceOver = (amount: number, parts: number) => {
 	if (amount <= 0) return 0;
 	const power = 10 ** Math.floor(Math.log10(amount));
-	const isFine = (each: number) => power !== 1 || each % 2 === 0;
+	const isFine = (each: number) => power !== 1 || each % parts === 0;
 	return power * (NICE.find((each) => isFine(each) && each * power >= amount) ?? 10);
 };
 
@@ -91,17 +91,20 @@ export const trendOver = (
 	{
 		label,
 		amounts,
-		textOf
+		textOf,
+		narrow = false
 	}: {
 		readonly label: string;
 		readonly amounts: Amounts;
 		readonly textOf: (amount: number | null) => string;
+		readonly narrow?: boolean;
 	}
 ): TrendProps => {
+	const parts = narrow ? 1 : 2;
 	const known = steps.flatMap(({ amount }) => amount ?? []);
-	const bottom = 0 - niceOver(-Math.min(...known, 0));
-	const top = niceOver(Math.max(...known, 0)) || (bottom === 0 ? 2 : 0);
-	const middle = bottom < 0 && top > 0 ? 0 : (bottom + top) / 2;
+	const bottom = 0 - niceOver(-Math.min(...known, 0), parts);
+	const top = niceOver(Math.max(...known, 0), parts) || (bottom === 0 ? parts : 0);
+	const between = bottom < 0 && top > 0 ? [0] : narrow ? [] : [(bottom + top) / 2];
 	const names = daysIn(steps.flatMap(({ from, to }) => [from, to]));
 	return {
 		label: `${label}, per ${stepIn(steps)}`,
@@ -111,13 +114,18 @@ export const trendOver = (
 			const [from, to] = names.slice(2 * index);
 			return { amount, text: `${from === to ? from : `${from} to ${to}`}, ${textOf(amount)}` };
 		}),
-		ticks: [bottom, middle, top].map((value) => ({
+		ticks: [bottom, ...between, top].map((value) => ({
 			at: (value - bottom) / (top - bottom),
 			text: amounts.tick(value)
 		})),
-		days: spreadOver(steps.length).map((index) => ({
-			at: (index + 0.5) / steps.length,
-			text: dayOfYear(steps[index]?.from ?? 0)
-		}))
+		days: narrow
+			? [
+					{ at: 0, text: dayOfYear(steps[0]?.from ?? 0) },
+					{ at: 1, text: dayOfYear(steps.at(-1)?.to ?? 0) }
+				]
+			: spreadOver(steps.length).map((index) => ({
+					at: (index + 0.5) / steps.length,
+					text: dayOfYear(steps[index]?.from ?? 0)
+				}))
 	};
 };

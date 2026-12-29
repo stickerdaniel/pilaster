@@ -98,6 +98,7 @@ export const visit = Effect.fn(function* (
 		readonly signIn?: Component.Mountable<typeof SignIn.props.Type, never, Sessions>;
 		readonly texts?: Partial<SignInTexts>;
 		readonly measured?: boolean;
+		readonly wide?: boolean;
 	} = {}
 ) {
 	const history = Router.memoryHistory(options.url ?? '/bookings');
@@ -177,7 +178,9 @@ export const visit = Effect.fn(function* (
 				)
 			)
 			.pipe(
-				Layer.provideMerge(options.measured ? TestMediaQueries.layer : Layer.empty),
+				Layer.provideMerge(
+					options.measured || options.wide !== undefined ? TestMediaQueries.layer : Layer.empty
+				),
 				Layer.provideMerge(TestHost.layer()),
 				Layer.provideMerge(TestClock.layer())
 			)
@@ -185,6 +188,12 @@ export const visit = Effect.fn(function* (
 	const inApp = Effect.provideContext(context);
 	const router = Context.get(context, Router.Router);
 	yield* inApp(TestClock.setTime(Date.now()));
+	const setWide = (wide: boolean) =>
+		Effect.provideContext(
+			TestMediaQueries.set('(min-width: 1100px)', wide),
+			context as Context.Context<TestMediaQueries.TestMediaQueries>
+		);
+	if (options.wide) yield* setWide(true);
 	const play = yield* inApp(HtmlPlay.make(SessionGate, sessionNow));
 	const settled = inApp(TestHost.settle);
 	yield* settled;
@@ -252,6 +261,7 @@ export const visit = Effect.fn(function* (
 					: Effect.die(new Error('nothing was read yet'))
 			),
 		settled,
+		setWide: (wide: boolean) => Effect.andThen(setWide(wide), settled),
 		delayNext: (tag: string) =>
 			Effect.sync(() => {
 				const [caught, late] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
