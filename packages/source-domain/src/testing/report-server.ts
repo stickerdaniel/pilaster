@@ -15,7 +15,8 @@ const {
 	SCHEMA = '',
 	FOLDER = '',
 	WAITS = '0.1 0.3 0.6',
-	LASTS = '3'
+	LASTS = '3',
+	GOES_ON = '15'
 } = process.env;
 
 const client = PgClient.layer({
@@ -44,7 +45,10 @@ const serve = Effect.gen(function* () {
 		does: { text },
 		storage: { layer: Layer.succeed(FileWriter, writer) },
 		store: layerPostgres(client),
-		host: durableProcessWith({}).pipe(Layer.provide(client), Layer.orDie)
+		host: durableProcessWith({}, `${Number(GOES_ON)} seconds`).pipe(
+			Layer.provide(client),
+			Layer.orDie
+		)
 	});
 	const [command, id = '', of = ''] = process.argv.slice(2);
 	if (command === 'start') {

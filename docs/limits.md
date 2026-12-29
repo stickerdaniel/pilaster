@@ -14,7 +14,7 @@ What version 0.1 does not have, and what to do instead.
 | an input for a file in the small form of a [calendar](calendars.md)        | "More options", which opens the whole form                                                   |
 | "Select all" in a [lens](lenses.md#rows-of-your-own-queries) with own rows | ticks on up to 1,000 records, or a command of your own that finds them                       |
 | more than 10,000 rows [on one page](resources.md#all-rows-on-one-page)     | a search or a filter that makes the list shorter, or an [export](resources.md#export-a-list) |
-| an export of more than 100,000 rows                                        | a link to an address of your own server                                                      |
+| an export of more than 100,000 rows                                        | a [work](actions.md#work-that-takes-minutes) that writes a file                              |
 | words of the admin in another language than English                        | none, only the titles and texts of your fields                                               |
 
 ## In the code

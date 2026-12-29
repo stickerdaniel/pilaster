@@ -87,14 +87,18 @@ export const StockText = Records.Work('StockText', {
 	input: { of: Schema.String }
 });
 
-export class Products extends Records.Resource('Products', {
+const PRODUCTS = {
 	from: ProductRecord,
 	right: { list: MayList, record: MayOpen },
 	title: 'name',
 	filters: ['cost', 'stock', 'name'],
-	onMany: ['Archive'],
+	onMany: ['Archive']
+} as const;
+export class Products extends Records.Resource('Products', {
+	...PRODUCTS,
 	actions: [StockFile, StockText]
 }) {}
+class ProductsAlone extends Records.Resource('Products', PRODUCTS) {}
 export class Suppliers extends Records.Resource('Suppliers', {
 	from: SupplierRecord,
 	right: MayList,
@@ -103,6 +107,8 @@ export class Suppliers extends Records.Resource('Suppliers', {
 
 const resources = Records.all(Products, Suppliers);
 class Reports extends Domain.Model('Reports', resources) {}
+const withoutWorks = Records.all(ProductsAlone, Suppliers);
+class ReportsWithoutWorks extends Domain.Model('Reports', withoutWorks) {}
 export class ReportsApi extends Domain.Api('ReportsApi', { model: Reports }) {}
 
 export type Running = RunningFor<Someone>;
@@ -181,6 +187,7 @@ export const openReports = Effect.fn(function* ({
 	pace = {},
 	clock,
 	does = {},
+	hasWorks = true,
 	storage = makeStorage()
 }: {
 	readonly store?: Layer.Layer<RecordStore, unknown>;
@@ -188,6 +195,7 @@ export const openReports = Effect.fn(function* ({
 	readonly pace?: Partial<typeof RunPace.Service>;
 	readonly clock?: Clock.Clock;
 	readonly does?: Partial<Does>;
+	readonly hasWorks?: boolean;
 	readonly storage?: Pick<ReturnType<typeof makeStorage>, 'layer'>;
 } = {}) {
 	const time = yield* makeTime;
@@ -232,9 +240,14 @@ export const openReports = Effect.fn(function* ({
 		StockText.toLayer(Effect.succeed((asked, run) => doing.text(asked, run))),
 		StockFile.toLayer(Effect.succeed((asked, run) => doing.file(asked, run)))
 	);
+	const model = hasWorks
+		? Layer.provideMerge(resources.guards, Reports.layer(resources.layer))
+		: (Layer.provideMerge(
+				withoutWorks.guards,
+				ReportsWithoutWorks.layer(withoutWorks.layer)
+			) as unknown as never);
 	const context = yield* Layer.build(
-		resources.guards.pipe(
-			Layer.provideMerge(Reports.layer(resources.layer)),
+		model.pipe(
 			Layer.provide(host ? Layer.empty : WorkflowEngine.layerMemory),
 			Layer.provide(host ?? InMemory.make({ now: time.now }).layer),
 			Layer.provide(works),

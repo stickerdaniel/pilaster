@@ -208,7 +208,7 @@ describe.each([
 				expect(yield* rows.erasing('Products')).toBe(0);
 				expect(yield* rows.turn('reads')).toMatchObject({ wait: 0.25 });
 				yield* rows.erased('Products');
-				expect(yield* rows.turn('reads')).toEqual({ ahead: 0, wait: 0 });
+				expect(yield* rows.turn('reads')).toMatchObject({ ahead: 0, wait: 0 });
 				expect(yield* rows.plan('reads', [line])).toBe(true);
 			})
 		));
@@ -425,11 +425,11 @@ describe.each([
 				const { rows, goBack } = yield* open;
 				yield* rows.enter('first', started);
 				yield* rows.enter('second', started);
-				expect(yield* rows.turn('first')).toEqual({ ahead: 0, wait: 0 });
+				expect(yield* rows.turn('first')).toMatchObject({ ahead: 0, wait: 0 });
 				yield* goBack('first', 25);
-				expect(yield* rows.turn('second')).toEqual({ ahead: 1, wait: 0 });
+				expect(yield* rows.turn('second')).toMatchObject({ ahead: 1, wait: 0 });
 				yield* goBack('first', 6);
-				expect(yield* rows.turn('second')).toEqual({ ahead: 0, wait: 0 });
+				expect(yield* rows.turn('second')).toMatchObject({ ahead: 0, wait: 0 });
 			})
 		));
 
@@ -440,9 +440,41 @@ describe.each([
 				yield* rows.enter('first', started);
 				yield* rows.enter('second', started);
 				yield* goBack('first', 10);
-				expect(yield* rows.turn('second')).toEqual({ ahead: 1, wait: 0 });
+				expect(yield* rows.turn('second')).toMatchObject({ ahead: 1, wait: 0 });
 				yield* goBack('first', 6);
-				expect(yield* rows.turn('second')).toEqual({ ahead: 0, wait: 0 });
+				expect(yield* rows.turn('second')).toMatchObject({ ahead: 0, wait: 0 });
+			})
+		));
+
+	test('take a step, a file and a result from the last server that took the turn, and from no other', () =>
+		run(
+			Effect.gen(function* () {
+				const { rows, goBack } = yield* open;
+				yield* rows.enter('report', { ...started, chosen: null, lane: 'works' });
+				yield* rows.reads('report', 'Products');
+				const { taken: lost } = yield* rows.turn('report');
+				yield* goBack('report', 31);
+				const { taken } = yield* rows.turn('report');
+				const writes = (turn: number) =>
+					Effect.all([
+						rows.remember('report', turn, 'sum', `${turn}`),
+						rows.writes('report', turn),
+						rows.finish('report', turn, { text: `${turn}` })
+					]);
+				expect(yield* writes(lost)).toEqual([false, false, false]);
+				yield* rows.erase('Products', at(1));
+				expect(yield* writes(taken)).toEqual([false, false, false]);
+				yield* rows.leave('report');
+				yield* rows.erased('Products');
+				expect(yield* writes(taken)).toEqual([false, false, false]);
+				expect(yield* rows.answer('report', 'sum')).toBeNull();
+				const { taken: next } = yield* rows.turn('report');
+				expect(yield* writes(next)).toEqual([true, true, true]);
+				expect(yield* writes(next)).toEqual([false, false, false]);
+				expect(yield* rows.result('report')).toEqual({
+					result: { text: `${next}` },
+					erased: false
+				});
 			})
 		));
 });
@@ -1183,8 +1215,8 @@ test('a run gets no turn while another server decides on the turn of another run
 			yield* eventually(waiting, (count) => count === 2 || first.pollUnsafe() !== undefined);
 			yield* Deferred.succeed(released, undefined);
 			yield* Fiber.join(holder);
-			expect(yield* Fiber.join(second)).toEqual({ ahead: 0, wait: 0 });
-			expect(yield* Fiber.join(first)).toEqual({ ahead: 1, wait: 0 });
+			expect(yield* Fiber.join(second)).toMatchObject({ ahead: 0, wait: 0 });
+			expect(yield* Fiber.join(first)).toMatchObject({ ahead: 1, wait: 0 });
 		})
 	));
 
@@ -1261,6 +1293,7 @@ const PARTS = [
 	['sagas', 'PilasterRunWork'],
 	['rewrites', 'PilasterForgetRun'],
 	['queries', 'PilasterRunAnswer'],
+	['queries', 'PilasterResult'],
 	['aggregates', 'PilasterImports'],
 	['aggregates', 'PilasterImportPart'],
 	['decisions', 'PilasterImportRows'],

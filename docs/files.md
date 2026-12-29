@@ -157,6 +157,16 @@ export class ToolRecord extends Records.Aggregate('Tool', {
 
 The form of an [action](actions.md) for this command has the same input. The input has the name of the field, as here, or its schema under another name. The form announces the file with `RequestToolFile`, so a person needs the right to change the record and the field. An action on many records asks for no file: make its input with `Schema.optionalKey`.
 
+## Files of a work
+
+A [work](actions.md#work-that-takes-minutes) with `gives: 'file'` writes its file from your server. `layerS3` and `layerFolder` do this too, so the layer of your storage stays as it is, and TypeScript names `FileWriter` when it is missing.
+
+- The file stands under `works/`, with a name made from the hash of the run. The next attempt of the same work replaces it.
+- A file of up to 8 MB goes out in one request, and a larger one in parts of 8 MB. It appears with the last request, so an attempt that was cut leaves no half of a file. The next attempt removes its parts.
+- The server removes the file 7 days after the end of the work, or before a record that it read counts as [deleted for good](storage.md#delete-a-record-for-good).
+- When the storage refuses to remove it, the server asks again after 1, 2, 4, 8 and 16 hours, and then once a day.
+- Keep the storage in your server for 7 days after a release that takes away the last work. Without it the files stay, and the log has the key of each one.
+
 ## An import
 
 A script that imports events puts each file in the folder of its record first, `${folderOf('Tool', id)}/${crypto.randomUUID()}`, and then names the key in the record. `folderOf` comes from `pilaster/domain/files`, and its first word is the name of the aggregate. A file in another folder never opens, and nobody removes it.
@@ -200,19 +210,19 @@ Keep the bucket private, and give your server a key for this bucket alone. On AW
 	"Statement": [
 		{
 			"Effect": "Allow",
-			"Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"],
+			"Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject", "s3:AbortMultipartUpload"],
 			"Resource": "arn:aws:s3:::my-files/*"
 		},
 		{
 			"Effect": "Allow",
-			"Action": "s3:ListBucket",
+			"Action": ["s3:ListBucket", "s3:ListBucketMultipartUploads"],
 			"Resource": "arn:aws:s3:::my-files"
 		}
 	]
 }
 ```
 
-The removal of a folder lists its files. Without `s3:ListBucket` it fails, and `head` fails for a file that is missing.
+The removal of a folder lists its files. Without `s3:ListBucket` it fails, and `head` fails for a file that is missing. The two rights with `Multipart` are for the [files of a work](#files-of-a-work).
 
 ### The rule for the browser
 
@@ -343,4 +353,4 @@ An upload that began in time may arrive after its address has ended, in `layerFo
 
 ## Another storage
 
-A storage with another interface is a `Layer` of `FileStore` with these five functions.
+A storage with another interface is a `Layer` of `FileStore` with these five functions. For the [files of a work](#files-of-a-work) it also needs a `Layer` of `FileWriter` from `pilaster/domain/files`, with `write`, `open` and `remove`. `write` gets a stream of unknown size and answers with the size, and a second `write` to the same key replaces the file. Fail with `StorageAway` when the storage does not answer, so the work tries again, and with `StorageRefused` when it says no.

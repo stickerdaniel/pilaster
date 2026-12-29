@@ -14,7 +14,7 @@ class ShelfRecord extends Records.Aggregate('Shelf', {
 	schema: Shelf,
 	right: MayChangeRooms,
 	access: {
-		stock: { readOnly: ({ values }) => values.stock > 3 },
+		stock: { readOnly: ({ values }) => (values.stock ?? 0) > 3 },
 		cost: { hidden: ({ person }) => person.id === 'gil' }
 	}
 }) {}
@@ -39,7 +39,7 @@ const SOURCES = {
 export const stock = StockText.toLayer(
 	Effect.succeed(({ of }, run) =>
 		Stream.runFold(
-			run.rows(Shelves, { stock: [of] }),
+			run.rows(Shelves, { stock: [{ from: of }] }),
 			() => 0,
 			(sum, { stock, cost }) => sum + stock + (cost ?? 0)
 		).pipe(Effect.map(String))

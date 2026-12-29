@@ -14,7 +14,7 @@ import { startPostgres } from './testing/postgres.ts';
 import { temporary } from './testing/storages.ts';
 
 const SERVER = new URL('./testing/report-server.ts', import.meta.url).pathname;
-const { WAITS = '0.1 0.3 0.6', LASTS = '3', STAYS = '3' } = process.env;
+const { WAITS = '0.1 0.3 0.6', LASTS = '3', GOES_ON = '0.2', STAYS = '3' } = process.env;
 
 const scope = Scope.makeUnsafe();
 let postgres: Effect.Success<typeof startPostgres>;
@@ -32,8 +32,12 @@ const opened = Effect.gen(function* () {
 	const sql = yield* Effect.provide(SqlClient, context);
 	yield* sql`CREATE SCHEMA ${sql(schema)}`;
 	const live = new Set<ReturnType<typeof spawn>>();
+	let isOver = false;
 	yield* Effect.addFinalizer(() =>
-		Effect.sync(() => live.forEach((server) => server.kill('SIGKILL')))
+		Effect.sync(() => {
+			isOver = true;
+			live.forEach((server) => server.kill('SIGKILL'));
+		})
 	);
 	const start = (...args: readonly string[]) => {
 		const words: string[] = [];
@@ -44,7 +48,8 @@ const opened = Effect.gen(function* () {
 				SCHEMA: schema,
 				FOLDER: folder,
 				WAITS,
-				LASTS
+				LASTS,
+				GOES_ON
 			},
 			stdio: ['ignore', 'pipe', 'inherit']
 		});
@@ -74,25 +79,24 @@ const opened = Effect.gen(function* () {
 			),
 			(row) => ({ end: JSON.parse(row?.ended ?? 'null') as unknown, at: Date.now() })
 		);
-	return { start, run, ended };
+	return { start, run, ended, isOver: () => isOver };
 });
 
 const supervised = (
-	{ start }: Pick<Effect.Success<typeof opened>, 'start'>,
+	{ start, isOver }: Pick<Effect.Success<typeof opened>, 'start' | 'isOver'>,
 	...first: readonly string[]
 ) => {
 	const deaths: number[] = [];
-	const begins: number[] = [];
 	let current = start(...first);
 	const watch = () =>
 		void current.ended.then((at) => {
-			if (current.words.includes('begun')) begins.push(at);
+			if (isOver()) return;
 			deaths.push(at);
 			current = start();
 			watch();
 		});
 	watch();
-	return { deaths, begins, now: () => current };
+	return { deaths, now: () => current };
 };
 
 test('a work that ends its own server has failed after four ends, and the server stays up', () =>

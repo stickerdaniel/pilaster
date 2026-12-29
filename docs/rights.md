@@ -170,6 +170,18 @@ An [import](import.md#who-may-import) works for its person in the same way. It a
 
 Let `holds` answer `false` for the right of the session when an account is closed. A run has no token that could end.
 
+### What a work reads
+
+A [work](actions.md#work-that-takes-minutes) runs for the person who started it. The server asks for the right of the session and the right of the work at least every second, and for both rights of a resource before each 1,000 rows.
+
+- `run.rows` gives the records that `sees` leaves to this person. A person without a right of the resource gets no row, and the work is stopped.
+- A field that is hidden from the person is absent from its row. TypeScript knows each field with a rule `hidden` as optional, so a sum over it asks you what a missing value counts.
+- A field with a rule `readOnly` alone is in each row.
+- A filter over a field that is hidden from the person ends the work, and its answer names the field.
+- `run.rows` is the only part that applies these rules. A table that your function reads by itself gives it everything.
+
+The person who started a work opens its result, and only with the right of the session and of the work. A result holds what this person saw when it was written: a record that is hidden from them later stays in it until its 7 days are over. An address of a file that they got before works until it ends.
+
 ## Who edits a record
 
 While a person has the form of a record open, the panel tells the others who open this record that person's name. It tells nobody who only reads a record, and the server keeps nothing about them.

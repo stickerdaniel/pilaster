@@ -126,7 +126,7 @@ describe.each([
 				does: {
 					text: Effect.fnUntraced(function* (_, run) {
 						const ids = yield* Stream.runCollect(
-							Stream.map(run.rows(Products, { stock: [3, 1, 2] }), ({ id }) => id)
+							Stream.map(run.rows(Products, { stock: [{ from: 1, to: 3 }] }), ({ id }) => id)
 						);
 						const all = yield* Stream.runCollect(Stream.map(run.rows(Products), ({ id }) => id));
 						return `${ids.join(' ')} of ${all.join(' ')}`;
@@ -152,7 +152,7 @@ describe.each([
 			{
 				does: {
 					text: (_, run) =>
-						Effect.as(Stream.runDrain(run.rows(Products, { cost: [900_001] })), 'read')
+						Effect.as(Stream.runDrain(run.rows(Products, { cost: [{ from: 900_001 }] })), 'read')
 				}
 			},
 			({ as, ended, stock }) =>
