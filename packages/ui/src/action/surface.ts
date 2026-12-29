@@ -51,6 +51,7 @@ type Contents = View.Children<SurfaceMessage, Scope.Scope>;
 const SurfaceEvents = UiSchema.TaggedEnum({
 	Placed: {},
 	Submitted: { keeps: Schema.Boolean },
+	Asked: {},
 	Closed: { leaving: Schema.Boolean },
 	Released: {},
 	Settled: {}
@@ -167,7 +168,8 @@ export const Surface = Html.component({
 		ChangedWide: ($, { wide }) => $.set({ ...$.model, wide }),
 		RequestedLeave: ($, { attempt }) => {
 			if ($.props.run._tag === 'Sending') return $.model;
-			if ($.props.dirty) return $.set({ ...$.model, leaving: { attempt } });
+			if ($.props.dirty)
+				return $.set({ ...$.model, leaving: { attempt } }).emit(SurfaceEvents.Asked());
 			return leave($, attempt);
 		},
 		ClickedKeep: ($) => $.set({ ...$.model, leaving: null }),

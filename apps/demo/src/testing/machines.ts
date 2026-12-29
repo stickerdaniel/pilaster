@@ -16,7 +16,7 @@ import {
 import { FolderFiles } from '#repo/source-domain/files';
 import { Caller, pagesOf } from '#repo/ui';
 import { ActingPerson, carry, holds, MayChangeRooms, MayOpenRooms } from '../acting.ts';
-import { GuardsLive, PeopleLive, Sessions } from '../acting-live.ts';
+import { endSessionsOf, GuardsLive, PeopleLive, Sessions } from '../acting-live.ts';
 import { personWith } from '../ChoosePerson.ts';
 import { FilesLive } from '../files.ts';
 import { Records } from '../records.ts';
@@ -134,5 +134,6 @@ export const openHall = Effect.gen(function* () {
 			Effect.andThen(session.click(within(button(name))), session.answered);
 		return { ...session, press };
 	});
-	return { client, open, uploads, takeRole };
+	const endSessions = Effect.provide(endSessionsOf(OFFICE), services);
+	return { client, open, uploads, takeRole, endSessions };
 });

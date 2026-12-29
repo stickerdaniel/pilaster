@@ -160,7 +160,11 @@ const leftOf = (running: readonly Unfinished[]) => {
 export const way = <Msg>(
 	h: Html.H<Msg>,
 	entries: readonly Entry[],
-	{ submits, ...form }: FormState & { readonly submits: boolean }
+	{
+		submits,
+		stopped,
+		...form
+	}: FormState & { readonly submits: boolean; readonly stopped: boolean }
 ) => {
 	const { running, unsent } = unfinishedIn(entries, form);
 	const [are, them] =
@@ -169,16 +173,18 @@ export const way = <Msg>(
 			: [`${running.length} files are on their`, 'them'];
 	const [failed, those] =
 		unsent.length === 1 ? ['1 file', 'it'] : [`${unsent.length} files`, 'them'];
+	const then = submits
+		? `Saving starts after ${them}.`
+		: stopped
+			? 'You changed the form, so press Save again.'
+			: `Save waits for ${them}.`;
 	return (
 		running.length + unsent.length > 0 &&
 		h.div.key('files').children(
 			h.p
 				.class('text-muted-foreground tabular-nums empty:hidden')
 				.attr('role', 'status')
-				.children(
-					running.length > 0 &&
-						`${are} way${leftOf(running)}. ${submits ? 'Saving starts after' : 'Save waits for'} ${them}.`
-				),
+				.children(running.length > 0 && `${are} way${leftOf(running)}. ${then}`),
 			unsent.length > 0 &&
 				h.p
 					.class('text-destructive-text')
@@ -195,12 +201,12 @@ const sending = (
 	const ask = filesOf(kit);
 	let sent = 0;
 	let key = '';
+	const about = { id: record, field: path, type: typeOf(file), size: file.size };
 	const allow = Effect.gen(function* () {
 		const commandId = SecureRandom.uuidV4Unsafe();
-		const about = { id: record, field: path, type: typeOf(file), size: file.size };
 		({ key } = yield* ask(({ announce }) => announce(about, { commandId })));
 		return yield* ask(({ upload }) => upload({ id: record, key }));
-	});
+	}).pipe(Effect.retry({ times: 1, while: ({ _tag }) => _tag === 'Refused' && key !== '' }));
 	return sendFile(file, allow).pipe(
 		Stream.map((moved) => {
 			({ sent } = moved);

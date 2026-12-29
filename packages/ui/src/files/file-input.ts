@@ -26,7 +26,7 @@ import { MayStart, UploadState, type Started, type Uploads } from './uploads.ts'
 const Shown = Schema.Struct({
 	id: Schema.String,
 	file: Schema.instanceOf(File),
-	instead: Schema.String,
+	instead: Schema.UndefinedOr(Schema.String),
 	state: UploadState
 });
 
@@ -49,7 +49,7 @@ const Refused = Schema.Struct({ file: Schema.instanceOf(File), reason: Schema.St
 const Chosen = Schema.Array(Schema.instanceOf(File));
 
 const Message = UiSchema.TaggedEnum({
-	ChangedProps: { fresh: Schema.Boolean },
+	ChangedProps: { fresh: Schema.Boolean, anew: Schema.Boolean },
 	Chose: { files: Chosen, refused: Schema.Array(Refused) },
 	Made: { id: Schema.String, file: Schema.instanceOf(File) },
 	Left: {},
@@ -95,23 +95,25 @@ const fileInputOf = (kit: Kit) =>
 			refused: Schema.Array(Refused),
 			failure: Schema.String,
 			acts: Schema.Boolean,
-			opens: Schema.Boolean
+			opens: Schema.Int
 		}),
 		message: Message,
 		events: Events,
 		restore: false
 	}).make({
-		init: () => ({ taken: '', refused: [], failure: '', acts: false, opens: false }),
+		init: () => ({ taken: '', refused: [], failure: '', acts: false, opens: 0 }),
 		onPropsChange: (props, previous) =>
 			Message.ChangedProps({
-				fresh: props.form !== previous.form || props.before !== previous.before
+				fresh: props.form !== previous.form || props.before !== previous.before,
+				anew: props.form !== previous.form
 			}),
 		update: {
-			ChangedProps: ($, { fresh }) => {
+			ChangedProps: ($, { fresh, anew }) => {
 				const { model } = $;
 				const next = $.set({
 					...model,
 					...(fresh && { taken: '', failure: '' }),
+					...(anew && { refused: [] }),
 					acts: false
 				});
 				return model.acts ? next.run(FocusFile.make({ ref: Input }).pipe(Command.asNoop)) : next;
@@ -123,23 +125,27 @@ const fileInputOf = (kit: Kit) =>
 					: next;
 			},
 			Made: ($, { id, file }) => {
-				const { draft, upload, path } = $.props;
+				const { draft, before, upload, path } = $.props;
 				const isThere = upload === null || upload.state._tag === 'There';
-				return $.evolve({ acts: () => true, taken: () => '' }).emit(
+				const instead = draft === before ? undefined : draft;
+				return $.evolve({ acts: () => true, taken: () => '', opens: () => 0 }).emit(
 					Events.Changed({
 						draft: draftFor(id, file),
-						upload: { id, file, path, instead: isThere ? draft : upload.instead }
+						upload: { id, file, path, instead: isThere ? instead : upload.instead }
 					})
 				);
 			},
 			Left: ($) => {
-				const { draft, upload } = $.props;
+				const { draft, before, upload } = $.props;
 				const isThere = upload === null || upload.state._tag === 'There';
 				return $.evolve({
 					acts: () => true,
 					failure: () => '',
+					opens: () => 0,
 					taken: (taken) => (isThere ? draft : taken)
-				}).emit(Events.Changed({ draft: isThere ? '' : upload.instead, upload: undefined }));
+				}).emit(
+					Events.Changed({ draft: isThere ? '' : (upload.instead ?? before), upload: undefined })
+				);
 			},
 			Undid: ($) =>
 				$.evolve({ acts: () => true }).emit(
@@ -153,16 +159,16 @@ const fileInputOf = (kit: Kit) =>
 				$.evolve({ refused: (refused) => refused.toSpliced(at, 1) }).run(
 					FocusFile.make({ ref: Input }).pipe(Command.asNoop)
 				),
-			Opened: ($) => $.evolve({ failure: () => '', opens: () => true }),
-			Answered: ($, { failure }) => $.evolve({ failure: () => failure, opens: () => false })
+			Opened: ($) => $.evolve({ failure: () => '', opens: (opens) => opens + 1 }),
+			Answered: ($, { failure }) => $.evolve({ failure: () => failure, opens: () => 0 })
 		},
 		subscriptions: ({ props: { draft, record }, model: { opens } }) => {
 			const file = heldIn(draft);
 			return [
-				opens &&
+				opens > 0 &&
 					file &&
 					record !== null &&
-					Subscription.make('open', [], () =>
+					Subscription.make('open', opens, () =>
 						Stream.map(Stream.fromEffect(openFile(kit, record, file)), (failure) =>
 							Message.Answered({ failure })
 						)

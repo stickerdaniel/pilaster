@@ -12,6 +12,7 @@ const MOST = 10_000_000;
 const bill = { name: NAME, mimeType: PDF, buffer: Buffer.from(dataSheet) };
 const partCalled = (wanted: string) => set.parts.find(({ name }) => name === wanted)?.id ?? '';
 const HINGE = partCalled('Hinge');
+const VALVE = partCalled('Radiator valve');
 const EDIT = { path: `/parts/${HINGE}/edit` };
 
 const recordOf = async ({ client }: Demo, id: string) =>
@@ -107,6 +108,59 @@ test('the first files of the demo open', async ({ page, few }) => {
 		name: name,
 		bytes: bill.buffer
 	});
+});
+
+test('a download that fails says so, and the next one works', async ({
+	page,
+	few,
+	browserName
+}) => {
+	const answers = [
+		{ status: 503, body: 'down' },
+		{ status: 404, body: 'gone' },
+		...(browserName === 'webkit' ? [] : ['closed' as const])
+	];
+	await open(page, few, { path: `/parts/${VALVE}` });
+	const main = page.getByRole('main');
+	const button = main.getByRole('button', { name: /^Download Radiator valve/ });
+	const alert = main.getByRole('alert').filter({ hasText: /./ });
+	for (const answer of answers) {
+		await page.route(
+			'**/api/files?*',
+			(route) => (answer === 'closed' ? route.abort('connectionclosed') : route.fulfill(answer)),
+			{ times: 1 }
+		);
+		await button.click();
+		await expect(alert).toHaveText('The file could not be opened. Try again.');
+		await downloadBy(page, button);
+		await expect(alert).toHaveCount(0);
+	}
+	await page.waitForTimeout(500);
+	await expect(alert).toHaveCount(0);
+});
+
+test('a file that a person removes and brings back starts no download', async ({ page, few }) => {
+	const gate = Promise.withResolvers<void>();
+	const asks = '"tag":"PartFile"';
+	await page.route('**/api/', async (route) => {
+		if ((route.request().postData() ?? '').includes(asks)) await gate.promise;
+		return route.continue();
+	});
+	const { settled } = await open(page, few, { path: `/parts/${VALVE}/edit` });
+	await settled();
+	let downloads = 0;
+	page.on('download', () => void (downloads += 1));
+	const press = (name: RegExp) => sheetIn(page).getByRole('button', { name }).click();
+	const asked = page.waitForRequest((request) => (request.postData() ?? '').includes(asks));
+	await press(/^Download/);
+	await asked;
+	await press(/^Remove/);
+	gate.resolve();
+	await press(/^Undo/);
+	await expect(rowsIn(page)).toContainText('Radiator valve');
+	await page.waitForTimeout(1500);
+	expect(downloads).toBe(0);
+	await downloadBy(page, sheetIn(page).getByRole('button', { name: /^Download/ }));
 });
 
 test('a person drops and pastes a file, and a save whose answer got lost keeps it', async ({

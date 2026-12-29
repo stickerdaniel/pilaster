@@ -1,8 +1,9 @@
 import * as Schema from 'effect/Schema';
 import type { AnyResource } from '#repo/core/internal';
 import type { Asks } from '../resource/resource-queries.ts';
+import type { Sessions } from '../session/sessions.ts';
 
-export type AsksSource = Asks<AnyResource, 'Holds'>;
+export type AsksSource = Asks<AnyResource, 'Holds'> | Sessions;
 
 export type UploadState =
 	| { readonly _tag: 'Waiting' }
@@ -18,7 +19,7 @@ export interface Started {
 	readonly id: string;
 	readonly file: File;
 	readonly path: string;
-	readonly instead: string;
+	readonly instead: string | undefined;
 }
 
 export interface Upload extends Started {
