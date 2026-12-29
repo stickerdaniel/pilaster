@@ -99,7 +99,7 @@ import { LanguageSwitch, MissingNote, RefusedNote } from './languages.ts';
 import { createdNote } from './created-note.ts';
 import { inLineGroups, LineGroup } from './line-group.ts';
 import { PlaceLinks } from './places.ts';
-import { NO_RIGHT, NOT_ACCEPTED, refusalOn, takenBy } from './refusals.ts';
+import { NO_RIGHT, NOT_ACCEPTED, refusalOn } from './refusals.ts';
 import { applySaved, SavedChange, sentFrom } from './saved.ts';
 import { Many } from './selection.ts';
 
@@ -134,7 +134,7 @@ const FormEvents = UiSchema.TaggedEnum({
 	Saved: { change: Schema.NullOr(SavedChange), stays: Schema.Boolean },
 	Started: { id: Schema.String },
 	Unanswered: {},
-	Taken: { field: Schema.String, id: Schema.String, text: Schema.String },
+	Refused: { rejection: Schema.Unknown, drafts: Schema.Record(Schema.String, Schema.String) },
 	Used: {},
 	Closed: {},
 	Released: {},
@@ -911,14 +911,6 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 				return stays ? next.run(FocusFirstInput.make({ ref: Fields }).pipe(Command.asNoop)) : next;
 			},
 			Refused: ({ rejection, labels }) => {
-				const taken = takenBy(action, rejection, viewOf(model).typed);
-				if (taken && open.some(({ field: { id } }) => id === taken.field)) {
-					const { field, id, message } = taken;
-					const text = model.drafts[field] ?? '';
-					return $.set({ ...idle, problems: [{ inputs: [field], message }] }).emit(
-						FormEvents.Taken({ field, id, text })
-					);
-				}
 				const { refused, current, now, after, told } = refusalOn(
 					kit,
 					action,
@@ -1060,7 +1052,12 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 							stopped: false,
 							went: { turn: $.model.went.turn + 1, key: null }
 						}),
-			Answered: ($, { answer }) => toldAtOnce($, answered($, answer), answer._tag),
+			Answered: ($, { answer }) => {
+				const next = toldAtOnce($, answered($, answer), answer._tag);
+				return answer._tag === 'Refused'
+					? next.emit(FormEvents.Refused({ rejection: answer.rejection, drafts: $.model.drafts }))
+					: next;
+			},
 			AnsweredStart: ($, { answer }) => toldAtOnce($, answeredStart($, answer), answer._tag),
 			WaitedForAnswer: ($, { late }) => {
 				const step = $.evolve({ late: () => late });
@@ -1213,7 +1210,6 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 						leads: refusedEntries[0] === entry,
 						problems,
 						went: model.went,
-						stays: framed ? noun.one : 'form',
 						uploads: model.files.uploads,
 						record: row?.record.id ?? null
 					},
@@ -1238,8 +1234,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 					: problems.find(({ inputs, keys }) => !keys && inputs.includes(id));
 				const [noted] = problem?.inputs ?? [];
 				const exists = problem && nested?.exists?.field === id ? nested.exists.label : undefined;
-				const place = { form: formOf(model), at: h.id(id) };
-				const told = createdNote(h.reads.news, place, drafts[id] ?? '', framed ? noun.one : 'form');
+				const told = createdNote(h.reads.news, formOf(model), h.id(id), drafts[id]);
 				const about = {
 					id: h.id(id),
 					form: formOf(model),

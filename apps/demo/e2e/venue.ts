@@ -28,6 +28,7 @@ const app = Layer.unwrap(
 	Effect.gen(function* () {
 		const venue = yield* openVenue;
 		for (const name of LOCATIONS) yield* venue.addLocation(name.toLowerCase(), name);
+		yield* venue.addEvent('fair', 'Fair');
 		window.venue = handleOn(venue);
 		return mountAdmin(venue.views, {
 			root: document.getElementById('app') ?? document.body,

@@ -5,12 +5,13 @@ export { bindFields, type DrawsAll } from './bind.ts';
 export { nameOf as countryNamed } from './country.ts';
 export { ChoicesUnread, fitted, followersOf, isRefused } from './choices.ts';
 export {
+	isOpen,
+	lastAt,
+	Layer,
 	NewRecords,
 	NewRecordsKept,
 	NewRecordsMessage,
-	RECEIVES,
-	Wanted,
-	type Place
+	RECEIVES
 } from './new-records.ts';
 export { postalOrder } from './postal-order.ts';
 export { Picker } from './picker.ts';

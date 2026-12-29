@@ -2,6 +2,7 @@ import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
 import * as Latch from 'effect/Latch';
 import * as Layer from 'effect/Layer';
+import * as Redacted from 'effect/Redacted';
 import * as References from 'effect/References';
 import * as Schema from 'effect/Schema';
 import * as Admin from '#repo/core';
@@ -14,6 +15,7 @@ import {
 	ReferenceRefused,
 	snapshotOf
 } from '#repo/source-domain';
+import { FileStore, type FileHead } from '#repo/source-domain/files';
 import { Caller, pagesOf, queriesOf } from '#repo/ui';
 import { acting, ActingPerson, carry, holds, MayCreate, MayOpenRooms } from '../acting.ts';
 import { GuardsLive, PeopleLive, Sessions } from '../acting-live.ts';
@@ -154,6 +156,7 @@ const Event = Schema.Struct({
 	start: Schema.Int.annotate(aTime),
 	end: Schema.Int.annotate(aTime),
 	talks: Admin.Parts(Talk, { title: 'title' }),
+	poster: Schema.NullOr(Admin.Attachment({ accept: ['application/pdf'], most: '5 MB' })),
 	note: Schema.String
 });
 
@@ -207,9 +210,25 @@ class VenueAdmin extends Admin.Panel('VenueAdmin', {
 
 const venue = connect(VenueApi);
 
+const files = Layer.sync(FileStore, () => {
+	const heads = new Map<string, FileHead>();
+	return {
+		upload: ({ key, type, size }) =>
+			Effect.sync(() => {
+				heads.set(key, { type, size });
+				return { address: Redacted.make(`/put/${encodeURIComponent(key)}`), headers: {} };
+			}),
+		open: ({ key }) => Effect.succeed(Redacted.make(`/get/${encodeURIComponent(key)}`)),
+		head: (key) => Effect.sync(() => heads.get(key) ?? null),
+		remove: (key) => Effect.sync(() => void heads.delete(key)),
+		removeFolder: () => Effect.void
+	};
+});
+
 const server = resources.guards.pipe(
 	Layer.provideMerge(Venue.layer(resources.layer)),
 	Layer.provide(Domain.InMemory),
+	Layer.provide(files),
 	Layer.provide(PeopleLive),
 	Layer.provideMerge(GuardsLive),
 	Layer.provideMerge(Layer.mergeAll(Tables.layer, Sessions.layer)),
@@ -279,5 +298,13 @@ export const openVenue = Effect.gen(function* () {
 		Effect.andThen(client.AddLocation({ id, name, secret }), ({ commits }) =>
 			client.LocationDetails({ id }, { atLeast: commits })
 		);
-	return { client, views, rank, gates, sent, addLocation, idOf: (role: Role) => PEOPLE[role].id };
+	const addEvent = (id: string, title: string) => {
+		const refers = { locationId: null, roomId: null, rainId: null, sponsorIds: [] };
+		const rest = { start: 0, end: 3_600_000, talks: [], poster: null, note: '' };
+		return Effect.andThen(client.CreateEvent({ id, title, ...refers, ...rest }), ({ commits }) =>
+			client.EventDetails({ id }, { atLeast: commits })
+		);
+	};
+	const idOf = (role: Role) => PEOPLE[role].id;
+	return { client, views, rank, gates, sent, addLocation, addEvent, idOf };
 });

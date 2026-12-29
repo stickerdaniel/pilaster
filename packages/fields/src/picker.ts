@@ -4,11 +4,11 @@ import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { Combobox } from '#repo/components/internal';
+import { Combobox, NEW } from '#repo/components/internal';
 import { languageOf } from '#repo/core/internal';
 import { Choice, Follows, isRefused, ReadChoices } from './choices.ts';
 import { initialsOf } from './initials.ts';
-import { addingIn, newlyChosen, NewRecordsKept, NewRecordsMessage } from './new-records.ts';
+import { asked, lastAt, newRow, NewRecordsKept, offerIn } from './new-records.ts';
 import { Language, NONE } from './parts.ts';
 
 const FEW = 7;
@@ -16,13 +16,13 @@ const FEW = 7;
 const PickerMessage = UiSchema.TaggedEnum({
 	Typed: { text: Schema.String },
 	Picked: { choice: Choice },
-	Added: { text: Schema.String },
+	Added: {},
 	Received: {}
 });
 
 const Taken = Schema.Struct({ form: Schema.String, follows: Follows, choice: Choice });
 
-const PickerEvents = UiSchema.TaggedEnum({ Picked: { choice: Choice }, Asked: {} });
+const PickerEvents = UiSchema.TaggedEnum({ Picked: { choice: Choice } });
 
 export const Picker = Html.component({
 	name: 'Picker',
@@ -54,7 +54,7 @@ export const Picker = Html.component({
 		news: {
 			provider: NewRecordsKept,
 			optional: true,
-			onChange: ({ chosen }) => (chosen ? PickerMessage.Received() : undefined)
+			onChange: () => PickerMessage.Received()
 		}
 	},
 	restore: false,
@@ -85,19 +85,20 @@ export const Picker = Html.component({
 				PickerEvents.Picked({ choice })
 			);
 		},
-		Added: ($, { text }) => {
+		Added: ($) => {
 			const { id, resource, form, field, follows, value, adds = '' } = $.props;
-			const wanted = { form, at: id, resource, field, follows, draft: value, to: adds, text };
-			return $.send(NewRecordsKept, NewRecordsMessage.Asked({ wanted })).emit(PickerEvents.Asked());
+			const text = $.model.term;
+			const now = { form, at: id, resource, field, follows, draft: value, to: adds, text };
+			return $.send(NewRecordsKept, asked($.reads.news, now));
 		},
 		Received: ($) => {
 			const { id, form, follows } = $.props;
-			const choice = newlyChosen($.reads.news, form, id, $.model.taken);
-			return choice
-				? $.evolve({ taken: (taken) => [...taken, { form, follows, choice }] }).emit(
+			const choice = lastAt($.reads.news, form, id, 'choice');
+			return !choice || $.model.taken.some((each) => each.choice === choice)
+				? $.model
+				: $.evolve({ taken: (taken) => [...taken, { form, follows, choice }] }).emit(
 						PickerEvents.Picked({ choice })
-					)
-				: $.model;
+					);
 		}
 	},
 	view: (h, { term, taken }) => {
@@ -107,7 +108,7 @@ export const Picker = Html.component({
 		const asks = term !== '' && first?.complete === false;
 		const answer = asks ? h.queries.found : h.queries.first;
 		const settled = AsyncResult.isSuccess(answer) && !(asks && answer.waiting);
-		const adding = addingIn(h.reads.news, h.props.adds, settled);
+		const { adds, empty = 'No matches.' } = offerIn(h.reads.news, h.props.adds) ?? {};
 		const found = Option.getOrUndefined(AsyncResult.value(answer))?.entries ?? first?.entries ?? [];
 		const own = taken.flatMap((each) =>
 			each.form === form && Equal.equals(each.follows, follows) ? [each.choice] : []
@@ -136,27 +137,31 @@ export const Picker = Html.component({
 					: AsyncResult.isFailure(answer)
 						? 'Failed to load. Trying again.'
 						: settled
-							? 'No matches.'
+							? empty
 							: 'Loading...',
-				items: [...(optional && chosen && !asks ? [NONE] : []), ...choices.map(itemOf)],
+				items: [
+					...(optional && chosen && !asks ? [NONE] : []),
+					...choices.map(itemOf),
+					...newRow(adds, term, settled)
+				],
 				chosen: chosen && itemOf(chosen),
 				filtered: asks && settled,
-				searchable: adding?.adds !== undefined || !first?.complete || first.entries.length > FEW,
+				searchable: adds !== undefined || !first?.complete || first.entries.length > FEW,
 				disabled: control.disabled,
 				readonly: control.readonly,
 				invalid: control.invalid,
 				describedBy: control.describedBy,
 				autofocus: control.autofocus,
-				opens: control.opens,
-				...adding
+				opens: control.opens
 			},
 			onEmit: {
 				Typed: ({ text }) => PickerMessage.Typed({ text }),
-				Added: ({ text }) => PickerMessage.Added({ text }),
 				Picked: ({ value }) =>
-					PickerMessage.Picked({
-						choice: choices.find(({ id }) => id === value) ?? { id: value, label: '' }
-					})
+					value === NEW
+						? PickerMessage.Added()
+						: PickerMessage.Picked({
+								choice: choices.find(({ id }) => id === value) ?? { id: value, label: '' }
+							})
 			}
 		});
 	}

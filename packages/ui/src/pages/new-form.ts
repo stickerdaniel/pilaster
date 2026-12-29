@@ -9,7 +9,7 @@ import {
 	NewRecordsKept,
 	NewRecordsMessage,
 	ReadChoices,
-	Wanted,
+	Layer,
 	type Choices
 } from '#repo/fields/internal';
 import type { Desk } from './desk.ts';
@@ -18,7 +18,7 @@ import type { AnyRow, Kit } from './kit.ts';
 import { SavedChange } from './saved.ts';
 
 const NewFormProps = Schema.Struct({
-	wanted: Wanted,
+	layer: Layer,
 	turn: Schema.Int,
 	person: Schema.String
 });
@@ -42,7 +42,7 @@ const NewFormMessage = UiSchema.TaggedEnum({
 	Arrived: {},
 	Read: {},
 	Saved: { change: Schema.NullOr(SavedChange), stays: Schema.Boolean },
-	Taken: { field: Schema.String, id: Schema.String, text: Schema.String },
+	Refused: { rejection: Schema.Unknown, drafts: Schema.Record(Schema.String, Schema.String) },
 	Used: {},
 	Closed: {},
 	Settled: {}
@@ -66,11 +66,28 @@ const beginningOf = ({ create, resource, inputs }: Kit, text: string) => {
 const hiddenNote = (desk: Desk | undefined) =>
 	`The ${desk?.entry.resource.noun.one} exists, and you cannot choose it here.`;
 
+const createdIn = (desk: Desk | undefined, { form }: Layer) => {
+	const kit = desk?.pages().kit;
+	const [action] = form.split(' ');
+	const isWhole = [kit?.create, kit?.update].some((each) => each?.actionName === action);
+	return `Created. It stays, even if you cancel this ${isWhole ? kit?.noun.one : 'form'}.`;
+};
+
+const takenBy = (rejection: unknown, { id = '' }: Readonly<Record<string, string>>) => {
+	const refused = rejection as {
+		readonly _tag: string;
+		readonly field: string;
+		readonly id: string;
+	};
+	if (refused._tag === 'RecordTaken') return { field: refused.field, id: refused.id };
+	return refused._tag === 'RecordExists' && id !== '' ? { field: 'id', id } : null;
+};
+
 type Sought = typeof Named.Type;
 const soughtIn = ({ made, taken }: NewFormModel): Sought | null => made ?? taken;
 
 const askedFor = (
-	{ wanted: { resource, form, field, follows }, turn }: NewFormProps,
+	{ layer: { resource, form, field, follows }, turn }: NewFormProps,
 	{ id }: Sought,
 	search: string
 ) => ({ resource, form: `${form} new ${turn} ${id}`, field, follows, search });
@@ -131,10 +148,8 @@ export const newFormOf = (desks: ReadonlyMap<string, Desk>) =>
 			Arrived: ($) => $.evolve({ ready: () => true }),
 			Read: ($) => {
 				const { model, queries } = $;
-				const { turn, wanted } = $.props;
-				const { form, at, draft, to } = wanted;
+				const { turn, layer } = $.props;
 				const { made, taken, told } = model;
-				const place = { form, at };
 				const sought = soughtIn(model);
 				if (!sought || told) return model;
 				const found = foundIn([queries.first, queries.second], sought.id);
@@ -144,26 +159,21 @@ export const newFormOf = (desks: ReadonlyMap<string, Desk>) =>
 						...model,
 						other: typeof found === 'string' || !taken ? null : { id: found.id, label: found.label }
 					});
-				const next = $.set({ ...model, told: true, open: model.open && model.stays }).send(
-					NewRecordsKept,
+				const now =
 					found === 'hidden'
-						? NewRecordsMessage.Answered({
-								chosen: null,
-								note: { ...place, held: draft, text: hiddenNote(desks.get(to)) }
-							})
-						: NewRecordsMessage.Answered({
-								chosen: {
-									...place,
-									choice: found === 'unread' ? { id: made.id, label: made.name } : found
-								},
-								note: { ...place, held: made.id, text: null }
-							})
+						? { note: { held: layer.draft, text: hiddenNote(desks.get(layer.to)) } }
+						: {
+								choice: found === 'unread' ? { id: made.id, label: made.name } : found,
+								note: { held: made.id, text: createdIn(desks.get(layer.resource), layer) }
+							};
+				return $.set({ ...model, told: true, open: model.open && model.stays }).send(
+					NewRecordsKept,
+					NewRecordsMessage.Changed({ turn, now: { ...now, left: model.left } })
 				);
-				return model.left ? next.send(NewRecordsKept, NewRecordsMessage.Left({ turn })) : next;
 			},
 			Saved: ($, { change, stays }) => {
 				if (!change) return $.evolve({ open: () => false });
-				const kit = desks.get($.props.wanted.to)?.pages().kit;
+				const kit = desks.get($.props.layer.to)?.pages().kit;
 				const { id, record, labels } = change;
 				const row = { record: { ...record, id }, labels } as unknown as AnyRow;
 				const name = kit?.titleOf(row, $.props.person) ?? id;
@@ -171,15 +181,20 @@ export const newFormOf = (desks: ReadonlyMap<string, Desk>) =>
 					NewFormEvents.Saved({ change })
 				);
 			},
-			Taken: ($, { field, id, text }) =>
-				$.set({ ...$.model, taken: { field, id, name: text }, other: null }),
+			Refused: ($, { rejection, drafts }) => {
+				const taken = takenBy(rejection, drafts);
+				return $.set({
+					...$.model,
+					taken: taken && { ...taken, name: drafts[taken.field] ?? '' },
+					other: null
+				});
+			},
 			Used: ($) => {
 				const { other } = $.model;
-				const { form, at } = $.props.wanted;
 				return other
 					? $.set({ ...$.model, told: true, open: false }).send(
 							NewRecordsKept,
-							NewRecordsMessage.Answered({ chosen: { form, at, choice: other }, note: null })
+							NewRecordsMessage.Changed({ turn: $.props.turn, now: { choice: other } })
 						)
 					: $.model;
 			},
@@ -188,12 +203,15 @@ export const newFormOf = (desks: ReadonlyMap<string, Desk>) =>
 				const { made, told } = $.model;
 				return made && !told
 					? $.evolve({ left: () => true })
-					: $.send(NewRecordsKept, NewRecordsMessage.Left({ turn: $.props.turn }));
+					: $.send(
+							NewRecordsKept,
+							NewRecordsMessage.Changed({ turn: $.props.turn, now: { left: true } })
+						);
 			}
 		},
 		subscriptions: ({
 			props: {
-				wanted: { to }
+				layer: { to }
 			}
 		}) => [
 			Subscription.make('arrive', to, () =>
@@ -210,7 +228,7 @@ export const newFormOf = (desks: ReadonlyMap<string, Desk>) =>
 		],
 		view: (h, { ready, open, taken, other }) => {
 			const { turn, person } = h.props;
-			const { to, text } = h.props.wanted;
+			const { to, text } = h.props.layer;
 			const pages = desks.get(to)?.pages();
 			const create = pages?.kit.create;
 			if (!ready || !pages || !create) return h.el('template');
@@ -238,7 +256,7 @@ export const newFormOf = (desks: ReadonlyMap<string, Desk>) =>
 					Saved: (saved) => NewFormMessage.Saved(saved),
 					Started: () => undefined,
 					Unanswered: () => undefined,
-					Taken: (refused) => NewFormMessage.Taken(refused),
+					Refused: (refused) => NewFormMessage.Refused(refused),
 					Used: () => NewFormMessage.Used(),
 					Closed: () => NewFormMessage.Closed(),
 					Released: () => undefined,

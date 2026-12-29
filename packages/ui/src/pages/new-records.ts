@@ -1,5 +1,6 @@
 import * as Schema from 'effect/Schema';
 import { Component } from 'effect/ui';
+import { withArticle } from '#repo/core/internal';
 import { NewRecords, NewRecordsKept, NewRecordsMessage, RECEIVES } from '#repo/fields/internal';
 import type { Desk } from './desk.ts';
 
@@ -19,41 +20,23 @@ export const newRecordsKeptBy = (desks: ReadonlyMap<string, Desk>) =>
 	}).make({
 		init: ({ props: { person } }): NewRecords => ({
 			offers: Object.fromEntries(
-				[...desks]
-					.filter(([, { entry }]) => entry.resource.create?.saves)
-					.map(([name, { entry }]) => [
-						name,
-						{ one: entry.resource.noun.one, may: entry.mayCreate(person) }
-					])
+				[...desks].flatMap(([name, { entry }]) => {
+					const { create, noun } = entry.resource;
+					if (!create?.saves) return [];
+					const empty = `No matches. You can choose ${withArticle(noun.one)}, but not create one.`;
+					return [[name, entry.mayCreate(person) ? { adds: `New ${noun.one}` } : { empty }]];
+				})
 			),
-			turns: 0,
-			open: [],
-			chosen: null,
-			notes: []
+			layers: []
 		}),
 		onPropsChange: ({ path }, previous) =>
 			path === previous.path ? undefined : NewRecordsMessage.Moved(),
 		update: {
-			Asked: ({ model }, { wanted }) => {
-				const { open, turns } = model;
-				if (open.some(({ form, at }) => form === wanted.form && at === wanted.at)) return model;
-				return {
-					...model,
-					turns: turns + 1,
-					open: [...open, { ...wanted, turn: turns }],
-					chosen: null
-				};
-			},
-			Answered: ({ model }, { chosen, note }) => ({
+			Changed: ({ model }, { turn, now }) => ({
 				...model,
-				chosen,
-				notes: note ? [...model.notes, note] : model.notes
+				layers: Object.assign([...model.layers], { [turn]: { ...model.layers[turn], ...now } })
 			}),
-			Left: ({ model }, { turn }) => ({
-				...model,
-				open: model.open.filter((each) => each.turn !== turn)
-			}),
-			Moved: ({ model }) => ({ ...model, open: [], chosen: null, notes: [] })
+			Moved: ({ model }) => ({ ...model, layers: [] })
 		},
-		parts: (_, { open }) => ({ open })
+		parts: (_, { layers }) => ({ layers })
 	});

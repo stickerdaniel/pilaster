@@ -3,7 +3,7 @@ import * as Schema from 'effect/Schema';
 import { Command, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Combobox as ComboboxPrimitive } from 'effect/ui/kit';
-import { Adding, ComboboxPopup, NEW, newItem } from './combobox.ts';
+import { ComboboxPopup, NEW } from './combobox.ts';
 import { CheckIcon, Icon, XIcon } from './icon.ts';
 import { cn } from './utils.ts';
 
@@ -19,7 +19,6 @@ const MultiComboboxMessage = UiSchema.TaggedEnum({
 const MultiComboboxEvents = UiSchema.TaggedEnum({
 	Typed: { text: Schema.String },
 	Picked: { values: Schema.Array(Schema.String), text: Schema.String },
-	Added: { text: Schema.String },
 	Left: {}
 });
 
@@ -55,8 +54,7 @@ export const MultiCombobox = Html.component({
 		readonly: Schema.Boolean,
 		invalid: Schema.Boolean,
 		describedBy: Schema.UndefinedOr(Schema.String),
-		autofocus: Schema.Boolean,
-		...Adding
+		autofocus: Schema.Boolean
 	}),
 	model: Schema.Struct({ open: Schema.Boolean, text: Schema.String }),
 	message: MultiComboboxMessage,
@@ -73,11 +71,9 @@ export const MultiCombobox = Html.component({
 		Typed: ($, { text }) => $.evolve({ text }).emit(MultiComboboxEvents.Typed({ text })),
 		Cleared: ($) => $.evolve({ text: '' }),
 		Chose: ($, picked) =>
-			picked.values.includes(NEW)
-				? $.set({ open: false, text: '' }).emit(
-						MultiComboboxEvents.Added({ text: $.model.text.trim() })
-					)
-				: $.emit(MultiComboboxEvents.Picked(picked)),
+			(picked.values.includes(NEW) ? $.set({ open: false, text: '' }) : $).emit(
+				MultiComboboxEvents.Picked(picked)
+			),
 		PressedEscape: ($) => $.run(PassEscapeOn.make().pipe(Command.asNoop))
 	},
 	view: (h, { open, text }) => {
@@ -88,14 +84,11 @@ export const MultiCombobox = Html.component({
 				id,
 				open,
 				multiple: true,
-				items: [
-					...items.map(({ value, label, refused }) => ({
-						value,
-						label,
-						disabled: refused !== undefined
-					})),
-					...newItem(h.props, text)
-				],
+				items: items.map(({ value, label, refused }) => ({
+					value,
+					label: value === NEW ? text : label,
+					disabled: refused !== undefined
+				})),
 				value: chosen.map(({ value }) => value),
 				inputValue: text,
 				filter: h.props.filtered ? 'none' : 'contains',
@@ -171,50 +164,43 @@ export const MultiCombobox = Html.component({
 									placeholder: chosen.length === 0 ? h.props.placeholder : undefined
 								})
 						),
-					ComboboxPopup(
-						h,
-						combobox,
-						{ label, empty: h.props.empty, hint: h.props.hint },
-						null,
-						(item) => {
-							const { lang, detail, refused } =
-								items.find(({ value }) => value === item.value) ?? {};
-							const mark = combobox.itemIndicator({ element: h.span, value: item.value });
-							return combobox
-								.item({
-									element: h.div.class(
-										'flex w-full cursor-default items-start gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground'
-									),
-									value: item.value
-								})
-								.attr('data-slot', 'combobox-item')
-								.children(
-									h.span
-										.class(
-											cn(
-												'mt-0.5 grid size-4 shrink-0 place-content-center rounded-[4px] border shadow-xs',
-												mark
-													? 'border-primary bg-primary text-primary-foreground'
-													: 'border-input bg-background dark:bg-input/30',
-												refused !== undefined && 'opacity-50'
-											)
-										)
-										.attr('aria-hidden', 'true')
-										.children(mark?.children(Icon(h, CheckIcon, 'size-3.5'))),
-									h.span.class('grid min-w-0 flex-1').children(
-										h.span
-											.class(cn('truncate', refused !== undefined && 'text-muted-foreground'))
-											.attr('lang', lang)
-											.children(item.label),
-										[detail, refused].map(
-											(line) =>
-												line !== undefined &&
-												h.span.class('text-xs text-pretty text-muted-foreground').children(line)
+					ComboboxPopup(h, combobox, { label, empty: h.props.empty, items }, null, (item) => {
+						const { lang, detail, refused } = items.find(({ value }) => value === item.value) ?? {};
+						const mark = combobox.itemIndicator({ element: h.span, value: item.value });
+						return combobox
+							.item({
+								element: h.div.class(
+									'flex w-full cursor-default items-start gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground'
+								),
+								value: item.value
+							})
+							.attr('data-slot', 'combobox-item')
+							.children(
+								h.span
+									.class(
+										cn(
+											'mt-0.5 grid size-4 shrink-0 place-content-center rounded-[4px] border shadow-xs',
+											mark
+												? 'border-primary bg-primary text-primary-foreground'
+												: 'border-input bg-background dark:bg-input/30',
+											refused !== undefined && 'opacity-50'
 										)
 									)
-								);
-						}
-					)
+									.attr('aria-hidden', 'true')
+									.children(mark?.children(Icon(h, CheckIcon, 'size-3.5'))),
+								h.span.class('grid min-w-0 flex-1').children(
+									h.span
+										.class(cn('truncate', refused !== undefined && 'text-muted-foreground'))
+										.attr('lang', lang)
+										.children(item.label),
+									[detail, refused].map(
+										(line) =>
+											line !== undefined &&
+											h.span.class('text-xs text-pretty text-muted-foreground').children(line)
+									)
+								)
+							);
+					})
 				)
 		});
 	}

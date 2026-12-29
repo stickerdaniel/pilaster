@@ -3,11 +3,11 @@ import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { MultiCombobox } from '#repo/components/internal';
+import { MultiCombobox, NEW } from '#repo/components/internal';
 import { labelOfList, languageOf } from '#repo/core/internal';
 import { Choice, isRefused, ReadChoices } from './choices.ts';
 import { draftOf } from './list.ts';
-import { addingIn, newlyChosen, NewRecordsKept, NewRecordsMessage } from './new-records.ts';
+import { asked, lastAt, newRow, NewRecordsKept, offerIn } from './new-records.ts';
 import { Language } from './parts.ts';
 
 const Ids = Schema.Array(Schema.String);
@@ -16,13 +16,12 @@ const Taken = Schema.Struct({ form: Schema.String, choice: Choice });
 const RelationsMessage = UiSchema.TaggedEnum({
 	Typed: { text: Schema.String },
 	Picked: { ids: Ids, known: Schema.Array(Choice), text: Schema.String },
-	Added: { text: Schema.String },
+	Added: {},
 	Received: {}
 });
 
 const RelationsEvents = UiSchema.TaggedEnum({
-	Picked: { ids: Ids, label: Schema.String },
-	Asked: {}
+	Picked: { ids: Ids, label: Schema.String }
 });
 
 export const RelationsPicker = Html.component({
@@ -49,7 +48,7 @@ export const RelationsPicker = Html.component({
 		news: {
 			provider: NewRecordsKept,
 			optional: true,
-			onChange: ({ chosen }) => (chosen ? RelationsMessage.Received() : undefined)
+			onChange: () => RelationsMessage.Received()
 		}
 	},
 	restore: false,
@@ -86,18 +85,17 @@ export const RelationsPicker = Html.component({
 				RelationsEvents.Picked({ ids: ids.toSorted(), label })
 			);
 		},
-		Added: ($, { text }) => {
+		Added: ($) => {
 			const { id, resource, form, field, chosen, adds = '' } = $.props;
+			const text = $.model.term;
 			const draft = draftOf(chosen.map(({ id }) => id).sort());
-			const wanted = { form, at: id, resource, field, follows: {}, draft, to: adds, text };
-			return $.evolve({ term: '' })
-				.send(NewRecordsKept, NewRecordsMessage.Asked({ wanted }))
-				.emit(RelationsEvents.Asked());
+			const now = { form, at: id, resource, field, follows: {}, draft, to: adds, text };
+			return $.evolve({ term: () => '' }).send(NewRecordsKept, asked($.reads.news, now));
 		},
 		Received: ($) => {
 			const { id, form, chosen } = $.props;
-			const choice = newlyChosen($.reads.news, form, id, $.model.taken);
-			if (!choice) return $.model;
+			const choice = lastAt($.reads.news, form, id, 'choice');
+			if (!choice || $.model.taken.some((each) => each.choice === choice)) return $.model;
 			const all = [...chosen.filter(({ id }) => id !== choice.id), choice];
 			return $.evolve({ taken: (taken) => [...taken, { form, choice }] }).emit(
 				RelationsEvents.Picked({
@@ -126,6 +124,7 @@ export const RelationsPicker = Html.component({
 			lang: languageOf(languages, label)?.code,
 			...(isFull && !isChosen(id) && { refused: `At most ${most}` })
 		});
+		const { adds, empty = 'No matches.' } = offerIn(h.reads.news, h.props.adds) ?? {};
 		return MultiCombobox(h, {
 			key: 'choices',
 			props: {
@@ -137,21 +136,28 @@ export const RelationsPicker = Html.component({
 					: AsyncResult.isFailure(answer)
 						? 'Failed to load. Trying again.'
 						: settled
-							? 'No matches.'
+							? empty
 							: 'Loading...',
-				items: (asks || !first ? found : known).map(itemOf),
+				items: [
+					...(asks || !first ? found : known).map(itemOf),
+					...newRow(isFull ? undefined : adds, term, settled).map(({ disabled, ...row }) => ({
+						...row,
+						...(disabled && { refused: '' })
+					}))
+				],
 				chosen: chosen.map(itemOf),
 				filtered: asks && settled,
 				readonly: control.readonly,
 				invalid: control.invalid,
 				describedBy: control.describedBy,
-				autofocus: control.autofocus,
-				...(!isFull && addingIn(h.reads.news, h.props.adds, settled))
+				autofocus: control.autofocus
 			},
 			onEmit: {
 				Typed: ({ text }) => RelationsMessage.Typed({ text }),
-				Picked: ({ values, text }) => RelationsMessage.Picked({ ids: values, known, text }),
-				Added: ({ text }) => RelationsMessage.Added({ text }),
+				Picked: ({ values, text }) =>
+					values.includes(NEW)
+						? RelationsMessage.Added()
+						: RelationsMessage.Picked({ ids: values, known, text }),
 				Left: () => RelationsMessage.Typed({ text: '' })
 			}
 		});

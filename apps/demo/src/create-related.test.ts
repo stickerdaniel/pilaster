@@ -1,9 +1,11 @@
+import { setTimeout as pause } from 'node:timers/promises';
 import * as Effect from 'effect/Effect';
 import * as Latch from 'effect/Latch';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { expect, test } from 'vitest';
 import { button, visit } from './testing/app.ts';
+import { pdf, placeFor, stubUploads } from './testing/uploads.ts';
 import { openVenue, type Role } from './testing/venue.ts';
 
 const dialog = (name: string) => HtmlLocator.role('dialog', { name });
@@ -199,7 +201,7 @@ test('the server refuses a person who lost the right with the second form open',
 		expect(yield* page.client.LocationCount({ search: '', filters: {} })).toBe(1);
 	}).pipe(Effect.scoped, Effect.runPromise));
 
-test('a reference with create: false, a cell and a filter have no such row', () =>
+test('a reference with create: false has no such row, and its neighbour has one', () =>
 	Effect.gen(function* () {
 		const page = yield* open('/events/new');
 		yield* page.click(field('Location for rain'));
@@ -227,7 +229,7 @@ test('a taken ID leads to the sponsor that has it', () =>
 		yield* page.ask(inside(EVENT, field('Sponsors')), 'sponsor', 'Acme');
 		const made = yield* page.client.CreateSponsor({ id: 'acme', name: 'Acme Ltd', roomId: null });
 		yield* page.client.SponsorDetails({ id: 'acme' }, { atLeast: made.commits });
-		yield* page.type(inside(SPONSOR, label('ID')), 'acme');
+		yield* page.type(inside(SPONSOR, label('ID (optional)')), 'acme');
 		yield* page.press(inside(SPONSOR, button('Create sponsor')));
 		yield* page.press(inside(SPONSOR, button('Use Acme Ltd')));
 		yield* page.expect(dialog(SPONSOR)).toBeAbsent();
@@ -250,10 +252,7 @@ test('a part of a record gets its new location, and its sibling stays empty', ()
 test('an action gets the way to a new location as well', () =>
 	Effect.gen(function* () {
 		const page = yield* open('/rooms');
-		const event = { title: 'Fair', locationId: null, roomId: null, rainId: null, sponsorIds: [] };
-		const rest = { start: 0, end: 3_600_000, talks: [], note: '' };
-		const made = yield* page.client.CreateEvent({ id: 'fair', ...event, ...rest });
-		yield* page.client.EventDetails({ id: 'fair' }, { atLeast: made.commits });
+		yield* page.addEvent('fair', 'Fair');
 		yield* page.follow('/events/fair');
 		yield* page.answered;
 		yield* page.press(button('Move'));
@@ -264,6 +263,36 @@ test('an action gets the way to a new location as well', () =>
 		yield* page.press(inside('Move Fair', button('Move event')));
 		const found = yield* page.client.EventDetails({ id: 'fair' });
 		expect(found?.record.locationId).toEqual(expect.any(String));
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('an upload goes on behind the second form, and the first form saves its file', () =>
+	Effect.gen(function* () {
+		const uploads = yield* stubUploads(() => Promise.resolve(200));
+		const release = yield* uploads.hold;
+		const page = yield* open('/rooms');
+		yield* page.addEvent('fair', 'Fair');
+		yield* page.follow('/events/fair/edit');
+		yield* page.answered;
+		const onItsWay = inside('Edit Fair', HtmlLocator.role('progressbar'));
+		yield* page.drop(placeFor('Poster (optional)'), { files: [pdf('poster.pdf')] });
+		yield* page.ask(inside('Edit Fair', field('Location')), 'location', 'Harbour');
+		yield* page.expect(onItsWay).toExist();
+		yield* page.press(create);
+		yield* page.expect(inside('Edit Fair', field('Location'))).toHaveText('Harbour');
+		yield* page.expect(onItsWay).toExist();
+		expect(uploads.cut).toEqual([]);
+		yield* release;
+		yield* page.until(
+			Effect.promise(async () => {
+				while (page.root.all(onItsWay).length > 0) await pause(2);
+			})
+		);
+		yield* page.press(inside('Edit Fair', button('Save')));
+		const found = yield* page.client.EventDetails({ id: 'fair' });
+		expect(found?.record).toMatchObject({
+			poster: { name: 'poster.pdf' },
+			locationId: expect.any(String)
+		});
 	}).pipe(Effect.scoped, Effect.runPromise));
 
 test('nobody leaves the page before the new location is chosen, and one command goes out', () =>

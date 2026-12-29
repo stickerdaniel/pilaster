@@ -75,10 +75,7 @@ export const relations: FieldType<List> = {
 					autofocus,
 					adds: entered.adds
 				},
-				onEmit: {
-					Picked: ({ ids, label }) => onChange(draftOf(ids), label),
-					Asked: () => onChange(draft, label)
-				}
+				onEmit: { Picked: ({ ids, label }) => onChange(draftOf(ids), label) }
 			})
 		);
 	},

@@ -165,6 +165,24 @@ test('the last row stays in sight while the list scrolls', async ({ page }) => {
 	await expect(last).toBeInViewport({ ratio: 1 });
 });
 
+test('a cell and a filter offer the locations that exist, and no new one', async ({ page }) => {
+	await openAt(page, '/events');
+	await page.locator('[data-cell="locationId"]').focus();
+	await page.keyboard.press('Enter');
+	const cell = page.getByRole('group', { name: 'Location of Fair' }).getByLabel('Search location');
+	await expect(cell).toBeFocused();
+	await expect(row(page, 'Annex')).toBeVisible();
+	await page.keyboard.type('Harbour');
+	await expect(page.getByText('No matches.')).toBeVisible();
+	await expect(page.getByRole('option', { name: /^New / })).toHaveCount(0);
+	await openAt(page, '/events');
+	await page.keyboard.press('f');
+	await page.keyboard.type('Location');
+	await page.keyboard.press('Enter');
+	await expect(row(page, 'Annex')).toBeVisible();
+	await expect(page.getByRole('option', { name: /^New / })).toHaveCount(0);
+});
+
 test('Back asks in the upper form first, and then in the lower one', async ({ page }) => {
 	await openAt(page, '/rooms');
 	await page.getByRole('button', { name: 'New room' }).click();

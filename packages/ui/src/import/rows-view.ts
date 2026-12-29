@@ -275,7 +275,6 @@ const controlOf = <Msg>(
 					opens: false
 				},
 				onEmit: {
-					Asked: () => undefined,
 					Picked: ({ choice }) =>
 						onEnter({
 							column: at,

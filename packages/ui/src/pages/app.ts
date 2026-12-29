@@ -8,7 +8,7 @@ import { Command, Component, Head, Mount, Router, Subscription, UiSchema } from 
 import { Html, HtmlHead, HtmlSubscription } from 'effect/ui/html';
 import { Toaster, ToastProvider } from '#repo/components/internal';
 import { linksOf, NOBODY, type AnyAction } from '#repo/core/internal';
-import { initialsOf } from '#repo/fields/internal';
+import { initialsOf, isOpen } from '#repo/fields/internal';
 import { changesAfter, readAt } from '../action/changes.ts';
 import { MOVED, MOVING } from '../cells/cells.ts';
 import { cellsKeptBy } from '../cells/provider.ts';
@@ -944,7 +944,7 @@ export const appOf = (
 						Saved: (saved) => AppMessage.Saved({ ...saved, turn }),
 						Started: ({ id }) => AppMessage.Started({ turn, id }),
 						Unanswered: () => AppMessage.Unanswered({ turn }),
-						Taken: () => undefined,
+						Refused: () => undefined,
 						Used: () => undefined,
 						Closed: () => AppMessage.Closed({ turn }),
 						Released: () => (turn === EDITING ? AppMessage.ReleasedForm() : undefined),
@@ -1084,7 +1084,7 @@ export const appOf = (
 				});
 			};
 
-			const shell = ({ open }: Component.Headless.Parts<typeof NewRecords>) =>
+			const shell = ({ layers }: Component.Headless.Parts<typeof NewRecords>) =>
 				Shell(h, {
 					props: {
 						title,
@@ -1179,15 +1179,18 @@ export const appOf = (
 							...(model.isNear || editing ? surfaced.map(editOf) : []),
 							...(model.isNear ? surfaced.map(readyOf) : []),
 							...model.asked.map(askedOf),
-							...open.map((wanted) =>
-								NewForm(h, {
-									key: `new ${wanted.turn}`,
-									props: { wanted, turn: wanted.turn, person },
-									onEmit: {
-										Saved: ({ change }) => AppMessage.Saved({ turn: EDITING, change, stays: true })
-									},
-									fallback: ({ _tag }) => formFallback(h, _tag === 'Failure')
-								})
+							...layers.map(
+								(layer, turn) =>
+									isOpen(layer) &&
+									NewForm(h, {
+										key: `new ${turn}`,
+										props: { layer, turn, person },
+										onEmit: {
+											Saved: ({ change }) =>
+												AppMessage.Saved({ turn: EDITING, change, stays: true })
+										},
+										fallback: ({ _tag }) => formFallback(h, _tag === 'Failure')
+									})
 							)
 						]
 					}

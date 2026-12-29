@@ -81,8 +81,7 @@ const LinesProps = Schema.Struct({
 	told: Schema.Array(Told),
 	went: Went,
 	uploads: Uploads,
-	record: Schema.NullOr(Schema.String),
-	stays: Schema.String
+	record: Schema.NullOr(Schema.String)
 });
 type LinesProps = typeof LinesProps.Type;
 
@@ -610,7 +609,7 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 					optional,
 					busy,
 					help:
-						createdNote(h.reads.news, { form, at }, draft ?? '', h.props.stays) ??
+						createdNote(h.reads.news, form, at, draft) ??
 						(was === undefined || isTaken
 							? field.help
 							: `Was ${field.textOf(was, nameIn(label, field.id, was)) || 'empty'}`),

@@ -16,34 +16,20 @@ const ComboboxMessage = UiSchema.TaggedEnum({
 
 const ComboboxEvents = UiSchema.TaggedEnum({
 	Typed: { text: Schema.String },
-	Picked: { value: Schema.String },
-	Added: { text: Schema.String }
+	Picked: { value: Schema.String }
 });
 
 const ComboboxItem = Schema.Struct({
 	value: Schema.String,
 	label: Schema.String,
 	lang: Schema.optional(Schema.String),
-	initials: Schema.optionalKey(Schema.String)
+	initials: Schema.optionalKey(Schema.String),
+	disabled: Schema.optionalKey(Schema.Boolean)
 });
 
 type ComboboxParts = Component.Headless.Parts<typeof ComboboxPrimitive>;
 
-export const Adding = {
-	adds: Schema.optional(Schema.String),
-	waits: Schema.optional(Schema.Boolean),
-	hint: Schema.optional(Schema.String)
-};
-
 export const NEW = '+';
-
-export const newItem = (
-	{ adds, waits = false }: { readonly adds?: string; readonly waits?: boolean },
-	text: string
-) =>
-	adds
-		? [{ value: NEW, label: text.trim() ? `${adds} “${text.trim()}”` : adds, disabled: waits }]
-		: [];
 
 export const ComboboxPopup = <Msg>(
 	h: Html.H<Msg>,
@@ -51,13 +37,17 @@ export const ComboboxPopup = <Msg>(
 	{
 		label,
 		empty,
-		hint
-	}: { readonly label: string; readonly empty: string; readonly hint?: string | undefined },
+		items
+	}: {
+		readonly label: string;
+		readonly empty: string;
+		readonly items: ReadonlyArray<{ readonly value: string; readonly label: string }>;
+	},
 	search: View.Children<Msg, never>[number],
 	drawn: (item: ComboboxParts['items'][number]) => View.Content<Msg>
 ) => {
-	const items = combobox.items.filter(({ value }) => value !== NEW);
-	const added = combobox.items.find(({ value }) => value === NEW);
+	const rows = combobox.items.filter(({ value }) => value !== NEW);
+	const added = items.find(({ value }) => value === NEW);
 	return combobox
 		.positioner(h.div.class('m-0 overflow-visible border-0 bg-transparent p-0'))
 		.children(
@@ -72,13 +62,8 @@ export const ComboboxPopup = <Msg>(
 					search,
 					h.div
 						.class('px-4 py-6 text-center text-sm text-pretty empty:hidden')
-						.attrs({ role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' })
-						.children(
-							items.length === 0 && empty,
-							items.length === 0 &&
-								hint !== undefined &&
-								h.p.class('mt-1 text-muted-foreground').children(hint)
-						),
+						.attr('role', 'status')
+						.children(rows.length === 0 && empty),
 					combobox
 						.list(
 							h.div.class(
@@ -90,7 +75,7 @@ export const ComboboxPopup = <Msg>(
 						)
 						.attr('aria-label', label)
 						.children(
-							items.map(drawn),
+							rows.map(drawn),
 							added &&
 								h.div
 									.key(NEW)
@@ -130,8 +115,7 @@ export const Combobox = Html.component({
 		invalid: Schema.Boolean,
 		describedBy: Schema.UndefinedOr(Schema.String),
 		autofocus: Schema.Boolean,
-		opens: Schema.optionalKey(Schema.Boolean),
-		...Adding
+		opens: Schema.optionalKey(Schema.Boolean)
 	}),
 	model: Schema.Struct({ open: Schema.Boolean, text: Schema.String }),
 	message: ComboboxMessage,
@@ -143,12 +127,7 @@ export const Combobox = Html.component({
 		RequestedOpen: ($) => $.evolve({ open: true }),
 		RequestedClose: ($) => $.evolve({ open: false }),
 		Typed: ($, { text }) => $.evolve({ text }).emit(ComboboxEvents.Typed({ text })),
-		Chose: ($, { value }) =>
-			$.emit(
-				value === NEW
-					? ComboboxEvents.Added({ text: $.model.text.trim() })
-					: ComboboxEvents.Picked({ value })
-			)
+		Chose: ($, { value }) => $.emit(ComboboxEvents.Picked({ value }))
 	},
 	view: (h, { open, text }) => {
 		const { id, label, items, chosen, invalid, describedBy, searchable } = h.props;
@@ -158,7 +137,11 @@ export const Combobox = Html.component({
 			props: {
 				id,
 				open,
-				items: [...items.map(({ value, label }) => ({ value, label })), ...newItem(h.props, text)],
+				items: items.map(({ value, label, disabled }) => ({
+					value,
+					label: value === NEW ? text : label,
+					disabled
+				})),
 				value: chosen?.value ?? null,
 				inputValue: text,
 				inputInPopup: true,
@@ -204,7 +187,7 @@ export const Combobox = Html.component({
 					ComboboxPopup(
 						h,
 						combobox,
-						{ label, empty: h.props.empty, hint: h.props.hint },
+						{ label, empty: h.props.empty, items },
 						h.div
 							.class(
 								searchable

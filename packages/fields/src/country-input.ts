@@ -55,11 +55,7 @@ export const CountryInput = <Msg>(h: Html.H<Msg>, entered: Entered<Msg>) => {
 				describedBy,
 				autofocus
 			},
-			onEmit: {
-				Typed: () => undefined,
-				Added: () => undefined,
-				Picked: ({ value }) => onChange(value)
-			}
+			onEmit: { Typed: () => undefined, Picked: ({ value }) => onChange(value) }
 		})
 	);
 };
