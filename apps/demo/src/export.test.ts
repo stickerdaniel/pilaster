@@ -88,6 +88,15 @@ const openAt = Effect.fn(function* (
 	yield* session.answered;
 	return session;
 });
+const exportIn = Effect.fn(function* (session: Session) {
+	yield* session.click(EXPORT);
+	const passes = Effect.andThen(session.wait('1 second'), session.answered);
+	yield* session.until(
+		Effect.repeat(passes, {
+			until: () => /File saved|Export stopped/.test(label(session) ?? '')
+		}).pipe(Effect.asVoid, Effect.orDie)
+	);
+});
 const between = Effect.fn(function* <A, E>(
 	session: Session,
 	change: Effect.Effect<A, E>,
@@ -117,8 +126,7 @@ test('the file has the rows, the columns and the order of the list', () =>
 				yield* session.click(HtmlLocator.role('checkbox', { name }));
 			yield* session.answered;
 			const shown = titlesIn(session);
-			yield* session.click(EXPORT);
-			yield* session.answered;
+			yield* exportIn(session);
 			const [head, ...lines] = yield* linesOf;
 			expect(head).toEqual(['Title', 'Due on', 'Cost in coins']);
 			expect(lines.map(([title]) => title)).toEqual(shown);
@@ -143,8 +151,7 @@ test('a lens and the archive export their own rows with their own columns', () =
 			const headsAndTitles = Effect.fn(function* (path: string) {
 				saved.length = 0;
 				const session = yield* openAt(url, path);
-				yield* session.click(EXPORT);
-				yield* session.answered;
+				yield* exportIn(session);
 				const [head = [], ...lines] = yield* linesOf;
 				return { name: saved[0]?.name.replace(/-\d.*/, ''), head, lines };
 			});
@@ -170,8 +177,7 @@ test('the list of repairs on the page of a room exports the repairs of this room
 				repairs: repairs.map((repair, at) => ({ ...repair, roomId: at < 4 ? here : there }))
 			});
 			const session = yield* openAt(url, `/rooms/${here}`);
-			yield* session.click(EXPORT);
-			yield* session.answered;
+			yield* exportIn(session);
 			const [head, ...lines] = yield* linesOf;
 			expect(head).not.toContain('Room');
 			expect(lines.map(([title]) => title).toSorted()).toEqual(
@@ -390,9 +396,7 @@ test.each(ENDINGS)('an export without a file says that %s', (reason, answer) =>
 		Effect.gen(function* () {
 			const { url } = yield* startDemo(many(3));
 			const session = yield* openAt(url, '/repairs', { views: sourceWith(answer) });
-			yield* session.click(EXPORT);
-			for (let left = 8; left > 0 && !told(session).includes('Stopped'); left -= 1)
-				yield* session.wait('30 seconds');
+			yield* exportIn(session);
 			expect(told(session)).toContain(`Stopped, because ${reason}. No file was saved.`);
 			expect(saved).toEqual([]);
 			yield* session.click(opener);
@@ -418,8 +422,7 @@ test('an answer that fails once is asked for again', () =>
 					: Effect.succeed({ rows: full, next: null });
 			};
 			const session = yield* openAt(url, '/repairs', { views: sourceWith(answer) });
-			yield* session.click(EXPORT);
-			yield* session.wait('5 seconds');
+			yield* exportIn(session);
 			expect(yield* linesOf).toHaveLength(full.length + 1);
 		})
 	));

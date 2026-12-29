@@ -82,12 +82,8 @@ const readAll = Effect.fn(function* (
 const namesOf = (rows: readonly ExportRow[]) => rows.map(({ record }) => record['name']);
 
 test('an Api serves the export of a resource that declares one, and of no other', () => {
-	expect(BoatsApi.serves.map((each) => ('queryName' in each ? each.queryName : ''))).toContain(
-		'BoatExport'
-	);
-	expect(JSON.stringify(BoatsApi.serves.map((each) => Object.values({ ...each })))).not.toContain(
-		'OwnerExport'
-	);
+	const names = BoatsApi.serves.flatMap((each) => ('queryName' in each ? [each.queryName] : []));
+	expect(names.filter((name) => name.endsWith('Export'))).toEqual(['BoatExport']);
 	expectTypeOf<Office>().toHaveProperty('BoatExport');
 	expectTypeOf<Office>().not.toHaveProperty('OwnerExport');
 });
