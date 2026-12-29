@@ -8,8 +8,10 @@ import { tokenOf } from '../src/acting.ts';
 import { generateFixtures, threeBookings, type FixtureSet } from '../src/fixtures.ts';
 import { startDemo } from '../src/testing/server.ts';
 import { DIST } from '../src/testing/dist.ts';
+import { stall } from './stall.ts';
 
 const ORIGIN = 'http://localhost';
+const LATE = Number(process.env['STALL'] ?? 0);
 
 export const { set, manifest } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
 export const three = threeBookings(set);
@@ -245,6 +247,7 @@ export const test = base.extend<
 	{ full: Demo }
 >({
 	page: async ({ page }, use) => {
+		if (LATE > 0) await stall(page, LATE);
 		await use(page);
 		void page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => undefined);
 	},

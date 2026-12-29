@@ -135,6 +135,7 @@ for (const viewport of [
 				await walk('ArrowUp', 8);
 				await walk('ArrowDown', 16);
 				await tool('Show Markdown').click();
+				await expect(text).toBeFocused();
 				await text.evaluate((node: HTMLTextAreaElement) => {
 					const at = node.value.indexOf('Line 30');
 					node.setSelectionRange(at, at);

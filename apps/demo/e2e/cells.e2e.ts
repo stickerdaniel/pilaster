@@ -174,6 +174,7 @@ test('a value that waits behind another one of its record leaves the change of s
 	await expect.poll(() => saves.held.length).toBe(1);
 	await expect(cell(page, 1, 'cost').locator('input')).toBeFocused();
 	await page.keyboard.press('Escape');
+	await expect(cell(page, 1, 'cost')).toBeFocused();
 	await cell(page, 0, 'roomId').focus();
 	await page.keyboard.press('Enter');
 	await expect(page.getByLabel('Search room')).toBeFocused();
@@ -197,6 +198,7 @@ const typeCost = async (page: Page, value: string) => {
 	await page.keyboard.press('Enter');
 	await expect(cell(page, 1, 'cost').locator('input')).toBeFocused();
 	await page.keyboard.press('Escape');
+	await expect(cell(page, 1, 'cost')).toBeFocused();
 };
 
 test('a value typed back before the answer is saved after it', async ({ page, start }) => {
@@ -442,8 +444,9 @@ test('a key pressed while the editor opens follows the ones before it', async ({
 	const demo = await start(few);
 	await list(page, demo);
 	const id = await idAt(page, 0);
+	const typed = Promise.withResolvers<void>();
 	await page.route('**/*.js', async (route) => {
-		await pause(700);
+		await typed.promise;
 		await route.fallback();
 	});
 	await page.evaluate(() => {
@@ -457,6 +460,7 @@ test('a key pressed while the editor opens follows the ones before it', async ({
 	await cell(page, 0, 'cost').focus();
 	await page.keyboard.press('Enter');
 	await page.keyboard.type('20');
+	typed.resolve();
 	await expect(input(page)).toHaveValue('200');
 	await page.keyboard.press('Enter');
 	await expect.poll(async () => (await storedOf(demo, id))?.cost).toBe(200);
