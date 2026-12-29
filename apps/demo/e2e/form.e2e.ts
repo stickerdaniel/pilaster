@@ -2,7 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { toInput } from '../src/bookings/format.ts';
 import type { Booking } from '../src/booking.ts';
 import type { TeamBooking } from '../src/fixtures.ts';
-import { firstFocus, open, set, tabTo, test, visit, write } from './demo.ts';
+import { firstFocus, holdTasks, open, set, tabTo, test, visit, write } from './demo.ts';
 
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 1024, height: 800 };
@@ -587,6 +587,51 @@ test('Escape right after a form opened gives the focus back to its button, also 
 	await page.keyboard.press('Escape');
 	await expect(form(page)).toHaveCount(0);
 	await expect(button(page, 'New booking')).toBeFocused();
+});
+
+const LONG_FADE = '[role=dialog][data-ending-style] { transition-duration: 60s !important; }';
+const endFade = (page: Page) =>
+	form(page).evaluate((faded) => faded.getAnimations().forEach((fade) => fade.finish()));
+
+test('a person opens a form again while it fades away after they saved it', async ({
+	page,
+	full
+}) => {
+	await open(page, full, { path: `/bookings/${requested.id}/edit` });
+	await firstFocus(page);
+	await write(reason(page), 'Quarterly review');
+	const slow = await page.addStyleTag({ content: LONG_FADE });
+	await button(page, 'Save').click();
+	await expect(form(page)).toHaveAttribute('data-ending-style');
+	await slow.evaluate((style) => style.remove());
+	await button(page, 'Edit').press('Enter');
+	await firstFocus(page);
+	await write(reason(page), 'Monthly review');
+	await button(page, 'Save').click();
+	await expect(form(page)).toHaveCount(0);
+	await expect(page).toHaveURL(new RegExp(`/bookings/${requested.id}$`));
+	await expect(page.getByText('Monthly review')).not.toHaveCount(0);
+});
+
+test('a person who follows a link before the page has left a closed form stays there', async ({
+	page,
+	full
+}) => {
+	const tasks = await holdTasks(page);
+	await open(page, full, { path: `/bookings/${requested.id}/edit` });
+	await firstFocus(page);
+	await write(reason(page), 'Quarterly review');
+	await page.addStyleTag({ content: LONG_FADE });
+	await button(page, 'Save').click();
+	await expect(form(page)).toHaveAttribute('data-ending-style');
+	await tasks.fromNow();
+	await endFade(page);
+	await page.getByRole('link', { name: 'Rooms', exact: true }).press('Enter');
+	await expect(page).toHaveURL(/\/rooms$/);
+	await tasks.release();
+	await expect(heading(page)).toHaveText('Rooms');
+	await expect(form(page)).toHaveCount(0);
+	await expect(page).toHaveURL(/\/rooms$/);
 });
 
 test('a form over the list keeps its filter and both scroll offsets', async ({ page, full }) => {
