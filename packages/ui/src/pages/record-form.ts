@@ -1068,7 +1068,8 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 			},
 			Placed: ($) => $.emit(FormEvents.Placed()),
 			AskedToLeave: ($) => $.evolve({ submits: () => false }),
-			Closed: ($, { leaving }) => (leaving ? $.model : $.emit(FormEvents.Closed())),
+			Closed: ($, { leaving }) =>
+				leaving && !$.props.nested ? $.model : $.emit(FormEvents.Closed()),
 			Released: ($) => $.emit(FormEvents.Released()),
 			Settled: ($) => $.evolve({ answer: () => null }).emit(FormEvents.Settled())
 		},

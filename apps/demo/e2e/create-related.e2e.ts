@@ -143,6 +143,7 @@ test('a mouse that rests on the list leaves the highlighted row to the keyboard'
 
 test('the last row stays in sight while the list scrolls', async ({ page }) => {
 	await openAt(page, '/rooms/new');
+	await expect(room(page)).toBeVisible();
 	await page.evaluate(async () => {
 		for (let nth = 0; nth < 30; nth += 1) await window.venue.add(`more-${nth}`, `Place ${nth}`);
 	});

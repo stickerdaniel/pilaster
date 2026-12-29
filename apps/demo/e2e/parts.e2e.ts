@@ -20,7 +20,7 @@ for (const width of [1440, 390])
 		await tabTo(parts);
 		await expect(chosen).toHaveText(['Hinge', 'Wood screws']);
 		await page.keyboard.type('fus');
-		await expect(page.getByRole('option')).toHaveText(['Fuse']);
+		await expect(page.getByRole('option')).toHaveText(['Fuse', 'New part “fus”']);
 		await page.keyboard.press('ArrowDown');
 		await page.keyboard.press('Enter');
 		await expect(chosen).toHaveText(['Fuse', 'Hinge', 'Wood screws']);

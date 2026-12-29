@@ -507,7 +507,7 @@ class AddFactory extends Domain.Command('AddFactory', {
 	input: Factory.fields,
 	events: [FactoryRecord.Created, NameTaken],
 	rejects: [RecordTaken],
-	reply: { factory: Factory }
+	reply: { factory: Schema.NullOr(Factory) }
 }) {}
 
 export class FactoryAddition extends Domain.Decision(AddFactory, {
@@ -522,7 +522,9 @@ export class FactoryAddition extends Domain.Decision(AddFactory, {
 			name.record(new NameTaken({ id: input.id }))
 		];
 	}),
-	reply: (_, [created]) => ({ factory: created.record })
+	reply: (_, [created]) => ({
+		factory: created && 'record' in created ? created.record : null
+	})
 }) {}
 
 export class CreateFactory extends Admin.Action('Create', {

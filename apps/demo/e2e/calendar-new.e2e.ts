@@ -263,7 +263,7 @@ test('the keyboard alone books, edits and removes', async ({ page, start: serve 
 		await tabTo(form(page).getByRole('combobox', { name: field }));
 		await page.keyboard.press('Enter');
 		await page.keyboard.type(option);
-		await expect(page.getByRole('option', { name: option })).toBeVisible();
+		await expect(page.getByRole('option', { name: option, exact: true })).toBeVisible();
 		await page.keyboard.press('Enter');
 		await expect(page.getByRole('listbox')).toHaveCount(0);
 	}

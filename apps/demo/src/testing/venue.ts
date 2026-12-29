@@ -186,7 +186,7 @@ class Events extends Records.Resource('Events', {
 	filters: ['locationId'],
 	editInList: ['locationId'],
 	actions: [Move],
-	calendar: { title: 'Plan', start: 'start', end: 'end', name: ['title'] }
+	calendar: { title: 'Plan', start: 'start', end: 'end', beside: 'locationId', name: ['title'] }
 }) {}
 
 const resources = Records.all(Events, Rooms, Locations, Sponsors);

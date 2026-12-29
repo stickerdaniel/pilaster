@@ -124,7 +124,10 @@ test('a person types and picks in a list that opens over a message', async ({ pa
 	const room = page.getByRole('combobox', { name: 'Room', exact: true });
 	await room.click();
 	await expect(page.getByRole('combobox', { name: 'Search room' })).toBeFocused();
-	const picked = await pressUnderMessage(page, page.getByRole('option'));
+	const picked = await pressUnderMessage(
+		page,
+		page.getByRole('option').filter({ hasNotText: 'New room' })
+	);
 	await expect(room).toHaveText(picked);
 });
 
