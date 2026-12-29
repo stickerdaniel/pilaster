@@ -228,6 +228,8 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 
 	const [columnsKey, pageSizeKey] = [columnsOf(name), pageSizeOf(name)];
 	const numbersKey = numbersKeyOf(name);
+	const choseNumbers = (open: boolean | null) =>
+		PageEvents.Chose({ key: numbersKey, choice: open ? 1 : 0 });
 	const usualSize = ({ kept }: RowsProps) =>
 		SIZES.find((size) => size === kept[pageSizeKey]) ?? USUAL_SIZE;
 
@@ -818,11 +820,16 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 					);
 				},
 				ChangedPhone: ({ phone }) => $.evolve({ phone: () => phone }),
-				ChangedWide: ({ wide }) => $.evolve({ wide: () => wide, numbers: () => null }),
+				ChangedWide: ({ wide }) => {
+					const isAwaited = $.model.wide === null && $.model.numbers !== null;
+					const next = $.evolve({
+						wide: () => wide,
+						numbers: () => (isAwaited && !wide ? true : null)
+					});
+					return isAwaited && wide ? next.emit(choseNumbers($.model.numbers)) : next;
+				},
 				ToggledNumbers: ({ open }) =>
-					$.model.wide === false
-						? $.evolve({ numbers: () => open })
-						: $.emit(PageEvents.Chose({ key: numbersKey, choice: open ? 1 : 0 })),
+					$.model.wide ? $.emit(choseNumbers(open)) : $.evolve({ numbers: () => open }),
 				Edited: ({ act }) => {
 					const editors = editorsFor($.props.person);
 					if (!editors) return $.model;

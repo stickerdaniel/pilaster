@@ -150,6 +150,32 @@ test('a person taps a card on a phone and sees the rows that it counted', async 
 	await expect(button(page)).toBeFocused();
 });
 
+for (const size of [DESKTOP, PHONE]) {
+	test(`a press on Numbers counts as soon as the button is there at ${size.width} px`, async ({
+		page,
+		start
+	}) => {
+		await page.setViewportSize(size);
+		await page.addInitScript(() => {
+			const watch = new MutationObserver(() => {
+				const found = [...document.querySelectorAll('button')].find(
+					({ textContent }) => textContent === 'Numbers'
+				);
+				if (!found) return;
+				watch.disconnect();
+				found.click();
+			});
+			watch.observe(document, { childList: true, subtree: true });
+		});
+		const { settled } = await open(page, await start(set), { file: FILE });
+		await settled();
+		await expect(drawer(page)).toHaveCount(size === PHONE ? 1 : 0);
+		await page.setViewportSize(DESKTOP);
+		await expect(button(page)).toHaveAttribute('aria-expanded', `${size === PHONE}`);
+		await expect(column(page).getByRole('listitem')).toHaveCount(size === PHONE ? 2 : 0);
+	});
+}
+
 test('a person at a wide page tabs from the button to the cards and their link brings the list to the number', async ({
 	page,
 	start
