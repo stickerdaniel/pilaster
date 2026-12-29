@@ -233,6 +233,26 @@ for (const [when, opens] of AWAY)
 		await expect(page.locator('main h1')).toBeInViewport();
 	});
 
+test('an entry of the calendar that is half in sight stays there when a key opens it', async ({
+	page,
+	start: serve
+}) => {
+	await page.setViewportSize(PHONE);
+	await atNow(page);
+	await start(page, await serve(drawnWeek), CALENDAR);
+	const entry = block(page, /^Client visit, Loft/);
+	await entry.focus();
+	await drawn(page);
+	await entry.evaluate((node) => node.closest('[data-scroll=calendar]')?.scrollTo({ left: 0 }));
+	await expect(entry).toBeInViewport();
+	await expect(entry).not.toBeInViewport({ ratio: 1 });
+	const before = await scrolled(page);
+	await page.keyboard.press('Enter');
+	await expect(dialog(page).locator(':focus')).toHaveCount(1);
+	await drawn(page);
+	expect(await scrolled(page)).toEqual(before);
+});
+
 for (const device of ['phone', 'laptop'])
 	test(`a finger that opens the sidebar on a ${device} moves no focus into its links`, async ({
 		browser,
