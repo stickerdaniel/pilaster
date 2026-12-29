@@ -603,7 +603,7 @@ test('a person opens a form again while it fades away after they saved it', asyn
 	const slow = await page.addStyleTag({ content: LONG_FADE });
 	await button(page, 'Save').click();
 	await expect(form(page)).toHaveAttribute('data-ending-style');
-	await slow.evaluate((style) => style.remove());
+	await slow.evaluate((style) => style.parentNode?.removeChild(style));
 	await button(page, 'Edit').press('Enter');
 	await firstFocus(page);
 	await write(reason(page), 'Monthly review');
