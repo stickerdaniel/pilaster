@@ -6,7 +6,7 @@ import * as Layer from 'effect/Layer';
 import * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import type { RecordSchema } from '#repo/core/internal';
+import type { After, RecordSchema } from '#repo/core/internal';
 import type { Settled, TakenLine } from './run-rows.ts';
 import { RecordStore, type Selection, type TableShape } from './store.ts';
 import { startPostgres } from './testing/postgres.ts';
@@ -240,6 +240,36 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 		}
 	);
 
+	test.each([
+		['price', false],
+		['price', true],
+		['name', false],
+		['name', true]
+	] as const)(
+		'sorted by %s, descending %s: a page starts behind any number of rows, and its first row leads to those above it',
+		async (by, descending) => {
+			const table = await tableWith(PARTS);
+			const read = (after: After, take: number) =>
+				run(table.page(everything, { by, descending }, after, take));
+			const all = idsIn([await read(null, PARTS.length)]);
+			for (const take of [1, 2, 3, 7])
+				for (const at of [0, 1, 2, 5, 6, 7, 9]) {
+					const page = await read(at, take);
+					expect(idsIn([page])).toEqual(all.slice(at, at + take));
+					expect(page.next === null).toBe(at + take >= all.length);
+					expect(page.before === null).toBe(at === 0 || at >= all.length);
+					if (page.previous !== null)
+						expect(idsIn([await read(page.previous, take)])).toEqual(all.slice(at - take, at));
+					if (page.before === null) continue;
+					const above = await read({ before: page.before }, take);
+					expect(idsIn([above])).toEqual(all.slice(Math.max(at - take, 0), at));
+					expect(above.before === null).toBe(at <= take);
+					expect(idsIn([await read(above.next, take)])).toEqual(all.slice(at, at + take));
+				}
+			expect(await read(0, 3)).toEqual(await read(null, 3));
+		}
+	);
+
 	test.each([1, 2, 5, 6, 7])(
 		'the last page of %i rows is the last one that holds a row',
 		async (count) => {
@@ -253,10 +283,12 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 		'the cursor %s is refused by a list of numbers',
 		async (cursor) => {
 			const table = await tableWith(PARTS);
-			const refused = await run(
-				Effect.flip(table.page(everything, { by: 'price', descending: false }, cursor, 2))
-			);
-			expect(refused).toMatchObject({ _tag: 'CursorRefused' });
+			for (const after of [cursor, { before: cursor }]) {
+				const refused = await run(
+					Effect.flip(table.page(everything, { by: 'price', descending: false }, after, 2))
+				);
+				expect(refused).toMatchObject({ _tag: 'CursorRefused' });
+			}
 		}
 	);
 
@@ -271,6 +303,7 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 		expect(await run(table.page(none, order, next, 3))).toEqual({
 			entries: [],
 			previous: null,
+			before: null,
 			next: null
 		});
 		expect(await run(table.lastCursor(none, order, 3))).toBeNull();

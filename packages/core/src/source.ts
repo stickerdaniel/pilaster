@@ -61,6 +61,20 @@ export interface RowsPage<R extends AnyResource> {
 	readonly next: string | null;
 }
 
+export const After = Schema.NullOr(
+	Schema.Union([
+		Schema.String,
+		Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+		Schema.Struct({ before: Schema.String })
+	])
+);
+export type After = typeof After.Type;
+export type ListPlace = Exclude<After, string | null>;
+
+export interface PlacedPage<R extends AnyResource> extends RowsPage<R> {
+	readonly before: string | null;
+}
+
 export interface Offers {
 	readonly entries: ReadonlyArray<{
 		readonly id: string;
@@ -191,6 +205,10 @@ export interface Source<R extends AnyResource> {
 		listing: Listing<R>,
 		cursor: string | null
 	) => Effect.Effect<RowsPage<R>, ListFailure<R>>;
+	readonly listAt?: (
+		listing: Listing<R>,
+		place: ListPlace
+	) => Effect.Effect<PlacedPage<R>, ListFailure<R>>;
 	readonly total: (filtered: Filtered<R>) => Effect.Effect<number, ReadFailure<R, 'total'>>;
 	readonly lastPage: (
 		listing: Listing<R>

@@ -2,6 +2,7 @@ import * as Domain from '@alchemy.run/domain';
 import type { Waitable } from '@alchemy.run/domain/Query';
 import * as Schema from 'effect/Schema';
 import {
+	After,
 	Available,
 	AvailableIn,
 	Deletion,
@@ -26,11 +27,11 @@ import {
 	type Listing,
 	type Noun,
 	type Offers,
+	type PlacedPage,
 	type RecordSchema,
 	type Right,
 	type RightPair,
-	type RightsOf,
-	type RowsPage
+	type RightsOf
 } from '#repo/core/internal';
 import { FILE_PASTS } from './attaching.ts';
 import { KEPT, kindOf, partOf } from './flat.ts';
@@ -252,18 +253,19 @@ export const queriesOf = <
 			define(
 				{
 					middleware: forList,
-					input: { ...sorted, after: Cursor },
+					input: { ...sorted, after: After },
 					success: Schema.Struct({
 						entries: Schema.Array(Schema.Struct(row)),
 						previous: Cursor,
+						before: Cursor,
 						next: Cursor
-					}) as unknown as Schema.Codec<RowsPage<R>, unknown>,
+					}) as unknown as Schema.Codec<PlacedPage<R>, unknown>,
 					rejects: [CursorRefused, FieldUnseen, LensMissing] as const
 				},
 				listWaits
 			),
 			{
-				description: `The ${other} that match the search and the filters, a page at a time.${searched} Send null as after for the first page, and next of a page for the one behind it.`
+				description: `The ${other} that match the search and the filters, a page at a time.${searched} Send null as after for the first page, and next of a page for the one behind it. A number skips that many ${other}, and { before } with before of a page gives the one in front of it.`
 			}
 		),
 		total: StrictQuery(

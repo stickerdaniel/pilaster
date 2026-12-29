@@ -15,12 +15,13 @@ import {
 	pathsOf,
 	searchedPathsOf,
 	referencesIn,
+	type After,
 	type RecordSchema,
 	refuse
 } from '#repo/core/internal';
 import type { DeletionRows } from './deletion-rows.ts';
 import { kindOf } from './flat.ts';
-import { cellOf, parse, positionOf, print, type Cell, type Position } from './paging.ts';
+import { cellOf, cursorIn, parse, positionOf, print, type Cell, type Position } from './paging.ts';
 import { CursorRefused } from './refusals.ts';
 import { DELETIONS_NAME, enterTable, openDeletions } from './postgres-deletions.ts';
 import { CLEARED_EVERY, openHere, type PostgresHere } from './postgres-here.ts';
@@ -289,18 +290,20 @@ const openTable = Effect.fnUntraced(function* (
 		{
 			from,
 			backwards = false,
+			isPast = !backwards,
 			skip = 0,
 			take
 		}: {
 			readonly from?: Position | undefined;
 			readonly backwards?: boolean;
+			readonly isPast?: boolean;
 			readonly skip?: number;
 			readonly take: number;
 		}
 	) => {
 		const falling = descending !== backwards;
 		const direction = raw(falling ? 'DESC' : 'ASC');
-		const beyond = raw(`${falling ? '<' : '>'}${backwards ? '=' : ''}`);
+		const beyond = raw(`${falling ? '<' : '>'}${isPast ? '' : '='}`);
 		const key = named(sortNameOf(schema, by));
 		const type = raw(typeOf(sortKindOf(schema.fields, by)));
 		const part = (isEmpty: boolean, bound: Fragment) =>
@@ -468,19 +471,40 @@ const openTable = Effect.fnUntraced(function* (
 		page: Effect.fnUntraced(function* (
 			selection: Selection<AnyRow>,
 			order: Order,
-			after: string | null,
+			after: After,
 			take: number
 		) {
-			const from = after === null ? undefined : parse(after, sortKindOf(schema.fields, order.by));
-			if (after !== null && !from) return yield* new CursorRefused();
-			const found = yield* walk(selection, order, { from, take: take + 1 });
-			const [before] = from
-				? yield* walk(selection, order, { from, backwards: true, skip: take, take: 1 })
-				: [];
+			const cursor = cursorIn(after);
+			const from =
+				cursor === undefined ? undefined : parse(cursor, sortKindOf(schema.fields, order.by));
+			if (cursor !== undefined && !from) return yield* new CursorRefused();
+			const isUp = cursor !== undefined && cursor !== after;
+			const found = yield* walk(selection, order, {
+				from,
+				backwards: isUp,
+				isPast: true,
+				skip: Number(cursor === undefined && after),
+				take: take + 1
+			});
+			const isMore = found.length > take;
+			const entries = found.slice(0, take);
+			if (isUp) entries.reverse();
+			const [first] = entries;
+			const hasAbove = isUp ? isMore : after !== null && after !== 0;
+			const start = first && {
+				from: positionOf(sortedIn(schema.fields, first, order.by), first.id),
+				skip: take + 1
+			};
+			const above = typeof after === 'string' ? { from, skip: take } : start;
+			const [previous] =
+				hasAbove && above
+					? yield* walk(selection, order, { ...above, backwards: true, take: 1 })
+					: [];
 			return {
-				entries: found.slice(0, take),
-				previous: cursorAt(order, before),
-				next: found.length > take ? cursorAt(order, found[take - 1]) : null
+				entries,
+				previous: cursorAt(order, previous),
+				before: hasAbove ? cursorAt(order, first) : null,
+				next: (isUp ? entries.length > 0 : isMore) ? cursorAt(order, entries.at(-1)) : null
 			};
 		}),
 		lastCursor: Effect.fnUntraced(function* (

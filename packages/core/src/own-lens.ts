@@ -36,7 +36,7 @@ export type OwnLensOf<S extends RecordSchema> = OwnLens & {
 	readonly record: { readonly of: S };
 };
 
-export type LensSource = Pick<Source<AnyResource>, 'list' | 'total' | 'lastPage'>;
+export type LensSource = Pick<Source<AnyResource>, 'list' | 'listAt' | 'total' | 'lastPage'>;
 
 export interface OwnLensClass<Name extends string, Of extends RecordSchema> extends OwnLens {
 	new (_: never): object;
@@ -76,6 +76,7 @@ export const LensPage = <S extends RecordSchema>(schema: S) =>
 			})
 		),
 		previous: Cursor,
+		before: Cursor,
 		next: Cursor
 	});
 

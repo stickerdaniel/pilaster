@@ -7,6 +7,7 @@ import * as Stream from 'effect/Stream';
 import * as Struct from 'effect/Struct';
 import { responseKindOf } from '#repo/core/internal';
 import type {
+	After,
 	AnyAction,
 	AnyResource,
 	Asking,
@@ -21,6 +22,7 @@ import type {
 	Listing,
 	Mistake,
 	Offers,
+	ListPlace,
 	RecordOf,
 	RejectionsOf,
 	Row,
@@ -43,6 +45,10 @@ interface PageOf<Entry> {
 	readonly entries: readonly Entry[];
 	readonly previous: string | null;
 	readonly next: string | null;
+}
+
+interface PlacedPageOf<Entry> extends PageOf<Entry> {
+	readonly before: string | null;
 }
 
 type EntryOf<R extends AnyResource> = Result<R, 'list'> extends PageOf<infer Entry> ? Entry : never;
@@ -94,6 +100,12 @@ interface Mapping<R extends AnyResource> {
 	readonly files?: FileCalls;
 }
 
+interface PlaceMapping<R extends AnyResource> {
+	readonly listAt?: Result<R, 'list'> extends PlacedPageOf<unknown>
+		? (listing: Listing<R>, place: ListPlace) => Input<R, 'list'>
+		: Mistake<`${ReadOf<R, 'list'>['queryName']} does not answer before, the cursor of its first row`>;
+}
+
 interface CursorMapping<R extends AnyResource> {
 	readonly refusedCursor: RejectionsOf<Reads<R>['list']>['_tag'];
 }
@@ -124,6 +136,7 @@ type Has<
 > = Reads<R>[Read] extends Domain.Query.Any ? Needed : unknown;
 
 export type MappingOf<R extends AnyResource> = Mapping<R> &
+	PlaceMapping<R> &
 	([RejectionsOf<Reads<R>['list']>] extends [never] ? unknown : CursorMapping<R>) &
 	Has<R, 'available', AloneMapping<R>> &
 	Has<R, 'choices', ChoicesMapping<R>> &
@@ -136,21 +149,29 @@ const refusedAs = (refusedCursor: string | undefined) => (failed: unknown) => {
 		: refused;
 };
 
+const takesPlaces = (query: LensReads['list']) => {
+	const { after } = (query as Domain.Query.Any).definition.input as Schema.Struct.Fields;
+	const takes = Schema.is(after as Schema.Codec<After>);
+	return takes(0) && takes({ before: '' });
+};
+
 export const lensSourceOf = (connection: Connection, reads: LensReads) => {
 	const ask = (read: keyof LensReads, words: object) => {
 		const query = reads[read] as Domain.Query.Any;
 		const taken = Object.keys(query.definition.input ?? {});
 		return connection.ask(query, Struct.pick(words, taken as never));
 	};
+	const list = (listing: Listing<AnyResource>, after: After) =>
+		ask('list', { ...listing, after }).pipe(
+			Effect.map((page) => {
+				const { entries, ...cursors } = page as PlacedPageOf<Omit<Row<AnyResource>, 'available'>>;
+				return { entries: entries.map((entry) => ({ ...entry, available: {} })), ...cursors };
+			}),
+			Effect.mapError(refusedAs('CursorRefused'))
+		);
 	return {
-		list: (listing, after) =>
-			ask('list', { ...listing, after }).pipe(
-				Effect.map((page) => {
-					const { entries, ...cursors } = page as PageOf<Omit<Row<AnyResource>, 'available'>>;
-					return { entries: entries.map((entry) => ({ ...entry, available: {} })), ...cursors };
-				}),
-				Effect.mapError(refusedAs('CursorRefused'))
-			),
+		list,
+		...(takesPlaces(reads.list) && { listAt: list }),
 		total: (filtered) => ask('total', filtered),
 		lastPage: (listing) => ask('lastPage', listing)
 	} as LensSource;
@@ -162,6 +183,9 @@ export const sourceOf = <R extends AnyResource>(
 	mapping: MappingOf<R>
 ): Source<R> => {
 	const { list, total, lastPage, record, row, found, watch, files, ...rest }: Mapping<R> = mapping;
+	const { listAt } = mapping as {
+		readonly listAt?: (listing: Listing<R>, place: ListPlace) => Input<R, 'list'>;
+	};
 	const {
 		refusedCursor,
 		available,
@@ -188,15 +212,20 @@ export const sourceOf = <R extends AnyResource>(
 				)
 		});
 
+	const read = (input: Input<R, 'list'>) =>
+		ask('list', input).pipe(
+			Effect.map((page) => {
+				const { entries, previous, next, ...above } = page as PageOf<EntryOf<R>>;
+				return { entries: entries.map(row), previous, next, ...above };
+			}),
+			Effect.mapError(refusedAs(refusedCursor))
+		);
+
 	return {
-		list: (listing, cursor) =>
-			ask('list', list(listing, cursor)).pipe(
-				Effect.map((page) => {
-					const { entries, previous, next } = page as PageOf<EntryOf<R>>;
-					return { entries: entries.map(row), previous, next };
-				}),
-				Effect.mapError(refusedAs(refusedCursor))
-			),
+		list: (listing, cursor) => read(list(listing, cursor)),
+		...(listAt && {
+			listAt: (listing: Listing<R>, place: ListPlace) => read(listAt(listing, place))
+		}),
 		total: (filtered) => ask('total', total(filtered)),
 		lastPage: (listing) => ask('lastPage', lastPage(listing)),
 		...(tally && { tally: (counted: Counted<R>) => ask('tally', tally(counted)) }),

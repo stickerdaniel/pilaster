@@ -57,6 +57,7 @@ export type { Section, Sections } from './sections.ts';
 export type { Shape } from './shape.ts';
 export {
 	Deletion,
+	After,
 	ForEach,
 	HistoryEntry,
 	Tally,
@@ -72,6 +73,8 @@ export {
 	type Found,
 	type ListFailure,
 	type Offers,
+	type ListPlace,
+	type PlacedPage,
 	type ReadFailure,
 	type Row,
 	type RowsPage,

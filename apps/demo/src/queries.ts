@@ -2,6 +2,7 @@ import * as Domain from '@alchemy.run/domain';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import {
+	After,
 	Available,
 	filterOf,
 	ForEach,
@@ -52,10 +53,11 @@ export class BookingList extends Domain.Query('BookingList', {
 
 const page = {
 	middleware: [ActingPerson, MayListBookings],
-	input: { ...filter, ...sort, after: Cursor, take: PageSize },
+	input: { ...filter, ...sort, after: After, take: PageSize },
 	success: Schema.Struct({
 		entries: Schema.Array(BookingRow),
 		previous: Cursor,
+		before: Cursor,
 		next: Cursor
 	}),
 	rejects: [CursorRefused]

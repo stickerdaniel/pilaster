@@ -31,7 +31,7 @@ const Cursor = Schema.NullOr(Schema.String);
 
 export class RequestPage extends Domain.Query('RequestPage', {
 	...asked,
-	input: { ...listing, after: Cursor },
+	input: { ...listing, after: Admin.After },
 	success: Admin.LensPage(Request),
 	rejects: [CursorRefused]
 }) {}

@@ -92,6 +92,7 @@ const sources = Layer.merge(
 			Effect.succeed({
 				entries: loans.map((row) => ({ ...row, available: {} })),
 				previous: null,
+				before: null,
 				next: null
 			}),
 		total: () => Effect.succeed(loans.length),

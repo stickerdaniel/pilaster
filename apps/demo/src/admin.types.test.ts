@@ -445,6 +445,29 @@ export const sources = connect(WholeApi).sources(
 );
 `;
 
+const PLACED = `class RowsAt extends Domain.Query('RowsAt', {
+	middleware: [ActingPerson],
+	input: { take: Schema.Int, after: Admin.After },
+	success: Schema.Struct({
+		entries: Schema.Array(Booking),
+		previous: Schema.NullOr(Schema.String),
+		before: Schema.NullOr(Schema.String),
+		next: Schema.NullOr(Schema.String)
+	})
+}) {}
+const { list, ...others } = Bookings.reads;
+const Listed = Admin.Resource('Listed', {
+	schema: Booking,
+	title: 'code',
+	right: ActingPerson,
+	reads: { ...others, list: RowsAt }
+});
+export const listAt: MappingOf<typeof Listed>['listAt'] = (
+	{ take }: Admin.Listing<typeof Listed>,
+	after: Admin.ListPlace
+) => ({ take, after });
+`;
+
 const ANSWERING = `class Rows extends Domain.Query('Rows', {
 	middleware: [ActingPerson],
 	success: Schema.Struct({
@@ -698,6 +721,20 @@ const CASES: readonly Case[] = [
 		change: ['		previous: Schema.NullOr(Schema.String),\n', ''],
 		line: '	Listed,',
 		message: 'Rows does not answer a page with entries, previous and next'
+	},
+	{
+		name: 'a list at a position without the cursor of its first row',
+		valid: PLACED,
+		change: ['		before: Schema.NullOr(Schema.String),\n', ''],
+		line: 'export const listAt',
+		message: 'RowsAt does not answer before, the cursor of its first row'
+	},
+	{
+		name: 'a list at a position whose query takes a cursor alone',
+		valid: PLACED,
+		change: ['after: Admin.After', 'after: Schema.NullOr(Schema.String)'],
+		line: 'export const listAt',
+		message: "Type 'ListPlace' is not assignable to type 'string | null'"
 	},
 	{
 		name: 'a refused command names the error of every middleware',

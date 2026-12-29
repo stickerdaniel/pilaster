@@ -12,6 +12,7 @@ import {
 	spread,
 	languagesOf,
 	searchedPathsOf,
+	type After,
 	type Contains,
 	type RecordSchema
 } from '#repo/core/internal';
@@ -100,12 +101,13 @@ export interface Table<Row> {
 	readonly page: (
 		selection: Selection<Row>,
 		order: Order,
-		after: string | null,
+		after: After,
 		take: number
 	) => Effect.Effect<
 		{
 			readonly entries: readonly Row[];
 			readonly previous: string | null;
+			readonly before: string | null;
 			readonly next: string | null;
 		},
 		CursorRefused

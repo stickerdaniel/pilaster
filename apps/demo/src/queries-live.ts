@@ -2,7 +2,7 @@ import type * as Domain from '@alchemy.run/domain';
 import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import { availableAlone, availableOn, isPeriod, lengthOf } from '#repo/core';
+import { availableAlone, availableOn, isPeriod, lengthOf, type After } from '#repo/core';
 import {
 	eachOf,
 	historyOf,
@@ -127,7 +127,7 @@ const orderOf = ({ sortBy, descending }: Listing) => ({ by: sortBy, descending }
 const readPage = Effect.fn(function* (
 	tables: Tables['Service'],
 	listing: Listing,
-	after: string | null,
+	after: After,
 	take: number
 ) {
 	const asker = yield* CurrentPerson;

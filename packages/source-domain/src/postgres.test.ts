@@ -16,6 +16,7 @@ import {
 	PRODUCT_NAME,
 	refersTo,
 	When,
+	type After,
 	type RecordSchema
 } from '#repo/core/internal';
 import { layerPostgres } from './postgres.ts';
@@ -38,6 +39,7 @@ const shape = {
 	sorts: ['name', 'price']
 };
 const everything = { where: {} };
+const BY_NAME = { by: 'name', descending: false };
 
 const scope = Scope.makeUnsafe();
 const run = <A, E>(effect: Effect.Effect<A, E, Scope.Scope>) =>
@@ -364,6 +366,50 @@ test('a page in the middle of a long list reads its own rows only, by an index',
 	expect(await run(explained(table.count(everything)))).toBe(ROWS);
 	expect(plans[0]?.['Actual Rows']).toBe(1);
 }, 30_000);
+
+test('a page at any row of a long list is the same in memory and in Postgres', async () => {
+	const { sql, store } = await watched();
+	const [postgres, memory] = [await openTable(store), await openTable(RecordStore.layerMemory)];
+	const [ROWS, TAKE] = [6040, 100];
+	const rows = Array.from({ length: ROWS }, (_, index) => {
+		const id = `${(index * 7919) % 100_003}`;
+		const row = { id, name: `Part ${index % 700}`, price: index % 50 ? index % 900 : null };
+		return { id, row, stream: `Part/${id}`, seq: 1 };
+	});
+	await Promise.all([postgres, memory].map((table) => run(table.write(rows))));
+	await run(sql`ANALYZE`);
+	const some = {
+		where: { price: { gt: 100 } },
+		search: { term: '1', fields: ['name'], refers: {} }
+	} as const;
+	for (const selection of [everything, some])
+		for (const by of ['name', 'price'])
+			for (const descending of [false, true]) {
+				const read = async (after: After) => {
+					const [stored, held] = await Promise.all(
+						[postgres, memory].map((table) =>
+							run(table.page(selection, { by, descending }, after, TAKE))
+						)
+					);
+					expect(stored).toEqual(held);
+					return stored!;
+				};
+				const count = await run(memory.count(selection));
+				for (const at of [0, 1, 100, 5000, count - TAKE, count, count + 1000]) {
+					const { entries, before } = await read(at);
+					expect(entries).toHaveLength(Math.min(TAKE, Math.max(count - at, 0)));
+					if (before === null) continue;
+					const above = await read({ before });
+					expect(above.entries).toEqual((await read(Math.max(at - TAKE, 0))).entries.slice(0, at));
+				}
+			}
+	const pages = [await run(postgres.page(everything, BY_NAME, null, TAKE))];
+	while (pages.length < 51)
+		pages.push(await run(postgres.page(everything, BY_NAME, pages.at(-1)!.next, TAKE)));
+	const there = await run(postgres.page(everything, BY_NAME, 5000, TAKE));
+	expect(there.entries).toEqual(pages.at(-1)?.entries);
+	expect(there.next).toBe(pages.at(-1)?.next);
+}, 60_000);
 
 test.each([
 	['a text', Schema.String, (index: number) => `S-${index}`],

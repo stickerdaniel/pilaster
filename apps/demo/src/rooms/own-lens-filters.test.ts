@@ -98,6 +98,7 @@ const openTrips = Effect.fn(function* (url: string) {
 					list: answers('list', {
 						entries: [{ record: trip, labels, available: {} }],
 						previous: null,
+						before: null,
 						next: null
 					}),
 					total: answers('total', 60),
