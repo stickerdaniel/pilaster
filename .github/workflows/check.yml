@@ -44,7 +44,7 @@ jobs:
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: npm install --global "$(node -p "require('./package.json').packageManager")"
       - run: bun install --frozen-lockfile
-      - run: bunx playwright test --project="$PROJECT" --shard="$SHARD" --trace=retain-on-failure
+      - run: bunx playwright test --project="$PROJECT" --shard="$SHARD"
         working-directory: apps/demo
         env:
           PROJECT: ${{ matrix.project }}

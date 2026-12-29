@@ -15,7 +15,12 @@ export default defineConfig({
 	timeout: 180_000,
 	expect: { timeout: LIMIT },
 	reporter: 'list',
-	use: { viewport: { width: 1440, height: 900 }, actionTimeout: LIMIT, navigationTimeout: LIMIT },
+	use: {
+		viewport: { width: 1440, height: 900 },
+		actionTimeout: LIMIT,
+		navigationTimeout: LIMIT,
+		trace: 'retain-on-failure'
+	},
 	projects: [
 		{
 			name: 'chromium',
