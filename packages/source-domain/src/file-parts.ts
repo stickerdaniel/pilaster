@@ -16,7 +16,7 @@ const Sending = {
 	address: Schema.String,
 	headers: Schema.Record(Schema.String, Schema.String)
 };
-export const MOST_PICTURES = 100;
+const MOST_PICTURES = 100;
 
 export const filePartsOf = <
 	const N extends string,

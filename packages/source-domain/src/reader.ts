@@ -619,12 +619,9 @@ export const readerOf = <N extends string>(
 				filesIn(sighted.schema.fields, seenPartOf(sighted, asker, record)).flatMap(
 					({ field, file }) => (pictureFields.has(field) ? [file] : [])
 				);
+			const keys = new Set(asked.map(({ key }) => key));
 			const wanted = (records: readonly AnyRecord[]) =>
-				records.flatMap((record) =>
-					seenIn(record).filter(({ key }) =>
-						asked.some((each) => each.id === record.id && each.key === key)
-					)
-				);
+				records.flatMap((record) => seenIn(record).filter(({ key }) => keys.has(key)));
 			const listed = wanted(
 				yield* inSight(
 					asker,

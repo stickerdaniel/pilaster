@@ -34,6 +34,20 @@ const seal = async (key: Uint8Array<ArrayBuffer>, text: string) => {
 	return new Uint8Array(await crypto.subtle.sign('HMAC', imported, bytes(text)));
 };
 
+const daily = new WeakMap<Bucket, { scope: string; key: Promise<Uint8Array<ArrayBuffer>> }>();
+
+const dailyKeyOf = (bucket: Bucket, steps: readonly string[]) => {
+	const scope = steps.join('/');
+	const held = daily.get(bucket);
+	if (held?.scope === scope) return held.key;
+	const key = steps.reduce(
+		async (last, step) => seal(await last, step),
+		Promise.resolve(bytes(`AWS4${Redacted.value(bucket.secretKey)}`))
+	);
+	daily.set(bucket, { scope, key });
+	return key;
+};
+
 export const signedAddress = async (bucket: Bucket, asked: Asked) => {
 	const { method, key, now, seconds, headers = {}, query = {} } = asked;
 	const path = [bucket.bucket, ...key.split('/')].map(escaped).join('/');
@@ -63,7 +77,6 @@ export const signedAddress = async (bucket: Bucket, asked: Asked) => {
 		'UNSIGNED-PAYLOAD'
 	].join('\n');
 	const text = ['AWS4-HMAC-SHA256', at, scope.join('/'), await digest(request)].join('\n');
-	let sealing = bytes(`AWS4${Redacted.value(bucket.secretKey)}`);
-	for (const step of [...scope, text]) sealing = await seal(sealing, step);
-	return `${url.origin}${url.pathname}?${asks}&X-Amz-Signature=${Hex.encode(sealing)}`;
+	const signature = await seal(await dailyKeyOf(bucket, scope), text);
+	return `${url.origin}${url.pathname}?${asks}&X-Amz-Signature=${Hex.encode(signature)}`;
 };
