@@ -23,7 +23,16 @@ import { changesAfter, readAt } from '../action/changes.ts';
 import { ArriveAtPlace, FocusIfLost } from '../focus.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 import { archivedNote } from './archive.ts';
-import { AnyRow, capital, labelsOf, PageEvents, valuesOf, type AnyFound, type Kit } from './kit.ts';
+import {
+	AnyRow,
+	capital,
+	labelsOf,
+	PageEvents,
+	plainRow,
+	valuesOf,
+	type AnyFound,
+	type Kit
+} from './kit.ts';
 import { BLOCKED, HEADING, itemOf, linkItemOf, message, noticeOn, PAGE } from './parts.ts';
 import { Place, PlaceLinks } from './places.ts';
 import { whoEdits } from './who-edits.ts';
@@ -393,15 +402,11 @@ export const recordPageOf = (kit: Kit) => {
 		person: string,
 		waiting: readonly string[]
 	): Contents[number] => {
-		const { record, withheld, locked, labels, available } = row;
+		const { available } = row;
 		const busy = (action: string) => (waiting.includes(action) ? 'true' : undefined);
 		const stateOf = (action: string, reason: string | undefined) =>
 			reason !== undefined || waiting.includes(action) ? { props: BLOCKED } : {};
-		const click = (action: string) =>
-			RecordMessage.ClickedAction({
-				action,
-				row: { record, withheld, locked, labels, available }
-			});
+		const click = (action: string) => RecordMessage.ClickedAction({ action, row: plainRow(row) });
 		const [main, others] = [kit.mainOffers(available), kit.otherOffers(available)];
 		const links = kit.linksOn(row, person);
 		const hasOthers = links.length + others.length > 0;

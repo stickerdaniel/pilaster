@@ -2,7 +2,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { expect, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import { generateFixtures } from '../src/fixtures.ts';
-import { open, tabTo, test, type Demo } from './demo.ts';
+import { holdBack, open, tabTo, test, type Demo } from './demo.ts';
 
 const HOUR = 3_600_000;
 const { set } = Effect.runSync(generateFixtures(Math.floor(Date.now() / HOUR) * HOUR, 1000));
@@ -154,6 +154,88 @@ test('two people who change two fields of one record keep both', async ({ page, 
 		.poll(async () => storedOf(demo, id))
 		.toMatchObject({ cost: 140, title: 'Hinge is loose' });
 	await expect(page.getByText('while you typed')).toHaveCount(0);
+});
+
+test('a value that waits behind another one of its record leaves the change of somebody else', async ({
+	page,
+	start
+}) => {
+	const demo = await start(few);
+	await list(page, demo);
+	const id = await idAt(page, 0);
+	const before = await storedOf(demo, id);
+	const [theirs, own] = set.rooms.filter((room) => room.id !== before?.roomId);
+	await changeByOther(demo, id, { roomId: theirs?.id });
+	const saves = await holdBack(page, 'UpdateRepair');
+	await cell(page, 0, 'cost').focus();
+	await page.keyboard.press('Enter');
+	await page.keyboard.type('140');
+	await page.keyboard.press('Enter');
+	await expect.poll(() => saves.held.length).toBe(1);
+	await expect(cell(page, 1, 'cost').locator('input')).toBeFocused();
+	await page.keyboard.press('Escape');
+	await cell(page, 0, 'roomId').focus();
+	await page.keyboard.press('Enter');
+	await expect(page.getByLabel('Search room')).toBeFocused();
+	await page.keyboard.type(own?.name ?? '');
+	await page
+		.getByRole('option', { name: own?.name ?? '' })
+		.first()
+		.click();
+	await expect(cell(page, 0, 'roomId')).toContainText(own?.name ?? '');
+	saves.release();
+	await expect(foot(page, '1 value is not saved.')).toBeVisible();
+	expect(await storedOf(demo, id)).toMatchObject({ cost: 140, roomId: theirs?.id });
+});
+
+const typeCost = async (page: Page, value: string) => {
+	await cell(page, 0, 'cost').focus();
+	await page.keyboard.press('Enter');
+	await expect(cell(page, 0, 'cost').locator('input')).toBeFocused();
+	await page.keyboard.press('ControlOrMeta+a');
+	await page.keyboard.type(value);
+	await page.keyboard.press('Enter');
+	await expect(cell(page, 1, 'cost').locator('input')).toBeFocused();
+	await page.keyboard.press('Escape');
+};
+
+test('a value typed back before the answer is saved after it', async ({ page, start }) => {
+	const demo = await start(few);
+	await list(page, demo);
+	const id = await idAt(page, 0);
+	const before = await storedOf(demo, id);
+	const saves = await holdBack(page, 'UpdateRepair');
+	await typeCost(page, '140');
+	await expect.poll(() => saves.held.length).toBe(1);
+	await typeCost(page, String(before?.cost));
+	saves.release();
+	await expect.poll(async () => (await storedOf(demo, id))?.revision).toBe(3);
+	expect(await storedOf(demo, id)).toMatchObject({ cost: before?.cost });
+});
+
+test('a value typed after a saved one leaves the change that no read showed yet', async ({
+	page,
+	start
+}) => {
+	const demo = await start(few);
+	await list(page, demo);
+	const id = await idAt(page, 0);
+	const shown = await cell(page, 0, 'cost').innerText();
+	await changeByOther(demo, id, { cost: 300 });
+	const reads = await holdBack(page, 'RepairPage');
+	await cell(page, 0, 'title').getByRole('link').focus();
+	await page.keyboard.press('F2');
+	await expect(cell(page, 0, 'title').locator('input')).toBeFocused();
+	await page.keyboard.press('ControlOrMeta+a');
+	await page.keyboard.type('Hinge is loose');
+	await page.keyboard.press('Enter');
+	await page.keyboard.press('Escape');
+	await expect.poll(() => reads.held.length).toBeGreaterThan(0);
+	await expect(cell(page, 0, 'title')).toContainText('Hinge is loose');
+	expect(await cell(page, 0, 'cost').innerText()).toBe(shown);
+	await typeCost(page, '140');
+	await expect(foot(page, '1 value is not saved.')).toBeVisible();
+	expect(await storedOf(demo, id)).toMatchObject({ cost: 300, title: 'Hinge is loose' });
 });
 
 test('a refused value says why at its cell, stays there while the person walks on, and Escape brings the old one back', async ({

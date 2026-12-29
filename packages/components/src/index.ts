@@ -1,8 +1,9 @@
 export { daysIn, type CalendarView } from './calendar/days.ts';
-export { CalendarDot, colorAt, type CalendarEntry } from './calendar/entry.ts';
+export { colorAt, type CalendarEntry } from './calendar/entry.ts';
 export { barsIn, blocksOn, weekOfMonth } from './calendar/layout.ts';
 export { linesIn, MonthGrid, type MonthWeek } from './calendar/month-grid.ts';
-export { TimeGrid, type CalendarColumn } from './calendar/time-grid.ts';
+export { CalendarDot } from './calendar/dot.ts';
+export { TimeGrid, type CalendarColumn, type NewEntry } from './calendar/time-grid.ts';
 export { headOn } from './calendar/times.ts';
 export { ClippedText } from './clipped-text.ts';
 export { FilterButton, FilterChip } from './filter-chip.ts';

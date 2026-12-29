@@ -34,9 +34,9 @@ export interface Bar<S extends Span> {
 
 const byId = (one: Span, other: Span) => (one.id < other.id ? -1 : 1);
 
-export const lastDayOf = ({ from, to }: Span) => wallAt(Math.max(from, to - 1)).day;
+export const lastDayOf = ({ from, to }: Omit<Span, 'id'>) => wallAt(Math.max(from, to - 1)).day;
 
-export const coversDay = ({ from, to }: Span) => {
+export const coversDay = ({ from, to }: Omit<Span, 'id'>) => {
 	if (to - from >= HOURS_24) return true;
 	const { day } = wallAt(from);
 	const whole = from <= instantOf(day) ? day : daysAfter(day, 1);

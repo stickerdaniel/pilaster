@@ -1,19 +1,23 @@
 import * as Effect from 'effect/Effect';
+import * as Equal from 'effect/Equal';
+import * as Struct from 'effect/Struct';
 import { Command, type Component } from 'effect/ui';
-import { failedToast, ToastProvider } from '#repo/components/internal';
+import { failedToast, successToast, ToastProvider, undoToast } from '#repo/components/internal';
 import { labelsOf, valuesOf, type AnyRow, type Kit } from '../pages/kit.ts';
 import { NO_RIGHT, NOT_ACCEPTED, refusalOn } from '../pages/refusals.ts';
-import { applySaved, type SavedChange } from '../pages/saved.ts';
+import { applySaved, goesOn, revisionIn, sentFrom, type SavedChange } from '../pages/saved.ts';
 import {
 	CellsEvents,
 	CellsMessage,
+	MOVED,
 	type Answer,
 	type Cell,
 	type Cells,
 	type CellsProps,
-	type Told
+	type Told,
+	type TypedCell
 } from './cells.ts';
-import { filledWith, inputAt, storedDraft, textIn } from './filled.ts';
+import { filledWith, inputAt, isStored, textIn } from './filled.ts';
 import * as Queue from './queue.ts';
 
 type Step = Component.Update<Cells, CellsMessage, CellsEvents, CellsProps>;
@@ -21,13 +25,14 @@ type KitOf = (resource: string) => Kit | undefined;
 
 const Fade = Command.make('Fade', {}, () => Effect.sleep('2 seconds'));
 
-const titleOf = (kit: Kit, { field, name }: Cell) => `${kit.field(field).title} of ${name}`;
+const titleOf = (kit: Kit, { field, name, move }: Cell) =>
+	move ? name : `${kit.field(field).title} of ${name}`;
 
 const send = (kit: Kit, person: string, cell: Cell) => {
 	const { action, typed } = filledWith(kit, person, cell);
 	return kit.queries.RunAction.make({
 		action: action.actionName,
-		record: cell.row.record,
+		record: sentFrom(kit.resource, cell.row, Queue.changedBy(cell)),
 		typed,
 		attempt: cell.attempt,
 		form: `cell ${cell.turn}`
@@ -38,13 +43,13 @@ const send = (kit: Kit, person: string, cell: Cell) => {
 	);
 };
 
-const isStored = (kit: Kit, { row, field, draft }: Cell, now = row) =>
-	storedDraft(kit, now, field) === draft;
-
 const settle = (kitOf: KitOf, $: Step, next: Cells) => {
 	const all = next.all.filter((cell) => {
 		const kit = kitOf(cell.resource);
-		return cell.stands !== 'waiting' || !kit || !isStored(kit, cell);
+		const isBehind = next.all.some(
+			(each) => each.stands === 'sending' && Queue.isInRecord(each, cell)
+		);
+		return cell.stands !== 'waiting' || isBehind || !kit || !isStored(kit, cell);
 	});
 	const { cells, sent } = Queue.sendNext({ ...next, all });
 	return $.set(cells).run(
@@ -62,7 +67,8 @@ const changeOf = (
 	labels: SavedChange['labels']
 ): SavedChange => ({ resource, id, at, record, labels });
 
-const labelOf = ({ field, label }: Cell) => (label === '' ? {} : { [field]: label });
+const labelOf = ({ field, label, move }: Cell) =>
+	move ? move.labels : label === '' ? {} : { [field]: label };
 
 const savedAs = (
 	kit: Kit,
@@ -70,18 +76,38 @@ const savedAs = (
 	{ reply, sent }: Extract<Answer, { readonly _tag: 'Saved' }>
 ) => {
 	const reported = kit.update?.saves?.(reply as never, sent as never);
-	return { ...kit.update?.sets, ...(reported ?? { [cell.field]: sent[cell.field] }) };
+	const asked = cell.move ? Object.keys(cell.move.values) : [cell.field];
+	return { ...kit.update?.sets, ...(reported ?? Struct.pick(sent, asked)) };
 };
+
+const tellsAfter = ({ resource }: Kit, sent: Cell, { record }: AnyRow) => {
+	const own = [...Queue.changedBy(sent), revisionIn(resource, record)];
+	const held = valuesOf(record);
+	return ([id, value]: readonly [string, unknown]) =>
+		own.includes(id) || !(id in resource.schema.fields) || Equal.equals(held[id], value);
+};
+
+const savedOver = (kit: Kit, sent: Cell, change: SavedChange) => (before: AnyRow) => {
+	const told = Object.entries(change.record ?? {}).filter(tellsAfter(kit, sent, before));
+	const record = Object.fromEntries(told);
+	return applySaved(kit.resource, before, [{ ...change, record }]) ?? before;
+};
+
+interface Refusal {
+	readonly told: Told;
+	readonly row: AnyRow;
+	readonly current?: object | null | undefined;
+}
 
 const refusedAs = (
 	kit: Kit,
 	person: string,
 	cell: Cell,
 	refusal: Extract<Answer, { readonly _tag: 'Refused' }>
-): { readonly told: Told; readonly row: AnyRow } => {
-	const { field, row, draft, label } = cell;
-	const { action, open } = filledWith(kit, person, cell);
-	const { refused, now, told } = refusalOn(
+): Refusal => {
+	const { field, row, move } = cell;
+	const { action, open, own: drafts } = filledWith(kit, person, cell);
+	const { refused, current, after, told } = refusalOn(
 		kit,
 		action,
 		{
@@ -89,13 +115,13 @@ const refusedAs = (
 			row,
 			newest: row,
 			open,
-			typed: { drafts: { [field]: draft }, labels: { [field]: label } }
+			typed: { drafts, labels: labelOf(cell) }
 		},
 		refusal
 	);
 	const own = told.find(({ inputs }) => inputs.includes(field));
 	const labels = { ...labelsOf(row), ...refusal.labels } as AnyRow['labels'];
-	const next = now ? { ...row, record: now as AnyRow['record'], labels, locked: undefined } : row;
+	const next = after ? { ...after, labels } : row;
 	const by =
 		(
 			refused as {
@@ -104,10 +130,11 @@ const refusedAs = (
 		).changes?.find((change) => change.field === field)?.by ?? 'Somebody';
 	return {
 		row: next,
+		current,
 		told: {
 			reason: told.map(({ message }) => message).join(' '),
 			elsewhere: told.some(({ inputs }) => inputs.some((id) => id !== field)),
-			theirs: now && own ? { by, text: textIn(kit, next, field) } : null
+			theirs: after && own && !move ? { by, text: textIn(kit, next, field) } : null
 		}
 	};
 };
@@ -119,10 +146,72 @@ const toldBy = (kit: Kit, person: string, cell: Cell, answer: Answer) => {
 	});
 	if (answer._tag === 'Refused') return refusedAs(kit, person, cell, answer);
 	if (answer._tag === 'Invalid') {
-		const own = answer.inputs.find(({ input }) => input === cell.field);
-		return plain(own ? (own.message ?? inputAt(kit, cell.field)?.invalid ?? '') : NOT_ACCEPTED);
+		const { own } = filledWith(kit, person, cell);
+		const refused = answer.inputs.find(({ input }) => input in own);
+		const invalid = refused && inputAt(kit, refused.input)?.invalid;
+		return plain(refused ? (refused.message ?? invalid ?? '') : NOT_ACCEPTED);
 	}
 	return plain(NO_RIGHT);
+};
+
+const refuse = (
+	kitOf: KitOf,
+	$: Step,
+	cell: Cell,
+	{ told, row, current, at }: Refusal & { readonly at: number }
+) => {
+	const { model, props } = $;
+	const kit = kitOf(cell.resource);
+	if (!kit) return $.set(model);
+	const { turn, move } = cell;
+	const title = titleOf(kit, cell);
+	const isAlike = told.theirs !== null && isStored(kit, cell, row);
+	const said = move ? '' : isAlike ? `${title} saved.` : `${title} not saved. ${told.reason}`;
+	const cells = isAlike
+		? Queue.without(
+				Queue.saved(model, cell, row, (before) =>
+					Object.entries(row.record).every(tellsAfter(kit, cell, before)) ? row : before
+				),
+				turn
+			)
+		: Queue.refused(model, cell, told, row);
+	const next = settle(kitOf, $, { ...cells, said });
+	const isNews = told.theirs !== null || (move !== undefined && row !== cell.row);
+	const change = changeOf(cell, at, valuesOf(current ?? {}), labelsOf(row));
+	const seen = isNews ? next.emit(CellsEvents.Saved({ change, undoable: false })) : next;
+	return isAlike || props.path === cell.place.path
+		? seen
+		: seen.send(
+				ToastProvider,
+				failedToast(`cell ${turn}`, `${title} was not ${move ? 'moved' : 'saved'}`, told.reason)
+			);
+};
+
+const NO_ANSWER = {
+	told: {
+		reason: 'No answer from the server. It may or may not be saved.',
+		elsewhere: false,
+		theirs: null
+	}
+};
+
+const undoOf = (cell: Cell, row: AnyRow): TypedCell | undefined => {
+	const { move } = cell;
+	if (!move || move.undone === null) return undefined;
+	const ids = Object.keys(move.values);
+	const before = { values: valuesOf(cell.row.record), labels: labelsOf(cell.row) };
+	const labels = Object.keys(move.labels).map((id) => [id, before.labels[id] ?? '']);
+	return {
+		...Struct.omit(cell, ['turn', 'stands', 'late', 'attempt']),
+		row,
+		told: null,
+		move: {
+			values: Struct.pick(before.values, ids),
+			labels: Object.fromEntries(labels),
+			says: move.undone,
+			undone: null
+		}
+	};
 };
 
 const answered = (
@@ -134,6 +223,16 @@ const answered = (
 	const cell = model.all.find((each) => each.turn === turn);
 	const kit = cell && kitOf(cell.resource);
 	if (!cell || !kit) return $.set(model);
+	const isAwaited = model.all.some(
+		(each) => each.move && each.stands === 'waiting' && Queue.isInRecord(each, cell)
+	);
+	if (answer._tag === 'Unanswered' && cell.move && !isAwaited)
+		return refuse(
+			kitOf,
+			$,
+			{ ...cell, attempt: answer.attempt, late: true },
+			{ ...NO_ANSWER, row: cell.row, at }
+		);
 	if (answer._tag === 'Unanswered') {
 		const { cells, again } = Queue.unanswered(model, cell, answer.attempt);
 		return $.set(cells).run(send(kit, props.person, again));
@@ -141,39 +240,39 @@ const answered = (
 	if (answer._tag === 'Saved') {
 		const change = changeOf(cell, at, savedAs(kit, cell, answer), labelOf(cell));
 		const row = applySaved(kit.resource, cell.row, [change]) ?? cell.row;
-		const said = `${titleOf(kit, cell)} saved.`;
-		return settle(kitOf, $, { ...Queue.saved(model, cell, row), said })
+		const { move } = cell;
+		const after = savedOver(kit, cell, change);
+		const said = move ? '' : `${titleOf(kit, cell)} saved.`;
+		const back = undoOf(cell, after(cell.row)) ?? null;
+		const next = { ...Queue.saved(model, cell, row, after), said, ...(move && { back }) };
+		const step = settle(kitOf, $, next)
 			.run(Fade.make().pipe(Command.as(CellsMessage.Faded({ turn }))))
-			.emit(CellsEvents.Saved({ change }));
+			.emit(CellsEvents.Saved({ change, undoable: back !== null }));
+		if (!move) return step;
+		return back
+			? step.send(ToastProvider, undoToast(String(MOVED), move.says))
+			: step.send(ToastProvider, successToast(String(MOVED), move.says));
 	}
-	const { told, row } = toldBy(kit, props.person, cell, answer);
-	const isAlike = told.theirs !== null && isStored(kit, cell, row);
-	const said = isAlike
-		? `${titleOf(kit, cell)} saved.`
-		: `${titleOf(kit, cell)} not saved. ${told.reason}`;
-	const cells = isAlike
-		? Queue.without(Queue.saved(model, cell, row), turn)
-		: Queue.refused(model, cell, told, row);
-	const next = settle(kitOf, $, { ...cells, said });
-	const seen = told.theirs
-		? next.emit(
-				CellsEvents.Saved({
-					change: changeOf(cell, at, valuesOf(row.record), labelsOf(row))
-				})
-			)
-		: next;
-	return isAlike || props.path === cell.place.path
-		? seen
-		: seen.send(
-				ToastProvider,
-				failedToast(`cell ${turn}`, `${titleOf(kit, cell)} was not saved`, told.reason)
-			);
+	const refusal = toldBy(kit, props.person, cell, answer);
+	if (goesOn(kit.resource, cell.row, refusal.row, Queue.askedIn(model, cell)))
+		return settle(kitOf, $, Queue.again(model, cell, refusal.row));
+	return refuse(kitOf, $, { ...cell, late: false }, { ...refusal, at });
 };
 
 export const save = (kitOf: KitOf, $: Step, message: CellsMessage) =>
 	CellsMessage.match(message, {
+		Lifted: (lifted) => $.set(Queue.lifted($.model, lifted)),
 		Typed: ({ cell }) => settle(kitOf, $, Queue.typed($.model, cell)),
+		Undone: () => {
+			const { back } = $.model;
+			if (!back) return $.set($.model);
+			return settle(kitOf, $, Queue.typed({ ...$.model, back: null }, back)).send(ToastProvider, {
+				_tag: 'RequestedClose',
+				id: String(MOVED)
+			});
+		},
 		Dropped: ({ turn }) => $.set(Queue.without($.model, turn)),
+		Resent: ({ turn }) => settle(kitOf, $, Queue.resent($.model, turn)),
 		Faded: ({ turn }) => $.set(Queue.without($.model, turn)),
 		Wanted: ({ cell }) => $.set({ ...$.model, wanted: cell }),
 		Answered: (answer) => answered(kitOf, $, answer)

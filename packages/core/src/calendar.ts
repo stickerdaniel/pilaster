@@ -1,4 +1,5 @@
 import * as Schema from 'effect/Schema';
+import { askedFields } from './action.ts';
 import type { ListOf } from './address.ts';
 import { acceptsNull } from './ast.ts';
 import { refuse, refuseUnknown, type Mistake } from './declare.ts';
@@ -103,8 +104,9 @@ export const checkCalendar = ({
 	resourceName,
 	schema: { fields },
 	filterAs,
+	update,
 	calendar
-}: Pick<AnyResource, 'resourceName' | 'schema' | 'filterAs' | 'calendar'>) => {
+}: Pick<AnyResource, 'resourceName' | 'schema' | 'filterAs' | 'update' | 'calendar'>) => {
 	if (!calendar) return;
 	const { start, end, beside, name, outlined, where, asks } = calendar;
 	const whose = `The calendar of ${resourceName}`;
@@ -153,4 +155,7 @@ export const checkCalendar = ({
 		refuse(
 			`${whose} asks for the values of ${own}, and filterAs gives this filter values of its own. Take ${own} out of filterAs`
 		);
+	for (const field of [start, end, beside])
+		if (update && field && !askedFields(update).some(([id]) => id === field))
+			refuse(`${whose} moves records, and ${update.actionName} does not ask for ${field}`);
 };

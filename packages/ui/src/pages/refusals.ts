@@ -1,6 +1,7 @@
 import { currentAfter, namesIn, problemsOf, type AnyAction } from '#repo/core/internal';
 import { placeOf, type Entry } from './entries.ts';
 import { labelsOf, valuesOf, type AnyRow, type Kit, type Labels } from './kit.ts';
+import { applySaved } from './saved.ts';
 
 export const NO_RIGHT = 'You do not have the right to do this.';
 export const NOT_ACCEPTED = 'The server does not accept what this form sends.';
@@ -58,5 +59,17 @@ export const refusalOn = (
 			)
 		};
 	});
-	return { refused, current, now, told, shown };
+	const change = { resource: kit.resource.resourceName, id: newest?.record.id ?? '', at: 0 };
+	const after =
+		newest && now && current
+			? {
+					...newest,
+					seenAt: applySaved(kit.resource, newest, [
+						{ ...change, record: valuesOf(current), labels: {} }
+					])?.seenAt,
+					record: now as AnyRow['record'],
+					locked: undefined
+				}
+			: null;
+	return { refused, current, now, after, told, shown };
 };
