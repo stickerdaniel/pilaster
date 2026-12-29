@@ -158,7 +158,7 @@ export interface Answer<C extends Command> {
 
 export type FileFailure =
 	| { readonly _tag: 'Refused'; readonly text: string }
-	| { readonly _tag: 'Denied' }
+	| { readonly _tag: 'Denied'; readonly error?: unknown }
 	| { readonly _tag: 'Unknown' };
 
 interface FileToSend {

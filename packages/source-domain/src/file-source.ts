@@ -34,7 +34,9 @@ export const fileSourceOf = (
 		Effect.mapError(call as Effect.Effect<A, AnyFailure>, (failure): FileFailure => {
 			if (failure._tag === 'Rejected')
 				return { _tag: 'Refused', text: textOf(failure.rejection, noun) };
-			return { _tag: failure._tag === 'Denied' ? 'Denied' : 'Unknown' };
+			return failure._tag === 'Denied'
+				? { _tag: 'Denied', error: failure.error }
+				: { _tag: 'Unknown' };
 		});
 	return {
 		announce: (file, { commandId }) => named(send(request, { ...file }, commandId)),

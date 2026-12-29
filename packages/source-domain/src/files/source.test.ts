@@ -65,7 +65,10 @@ test('a person without the right to change a record sends no file, and another o
 			const max = yield* filesOf('max');
 			const kim = yield* filesOf('kim');
 			const announce = { commandId: 'theirs' };
-			expect(yield* Effect.flip(max.announce(manual, announce))).toEqual({ _tag: 'Denied' });
+			expect(yield* Effect.flip(max.announce(manual, announce))).toEqual({
+				_tag: 'Denied',
+				error: expect.objectContaining({ _tag: 'NotAllowed' })
+			});
 			expect(yield* Effect.flip(kim.announce({ ...manual, field: 'bill' }, announce))).toEqual({
 				_tag: 'Refused',
 				text: 'You do not have the right to put a file here.'
