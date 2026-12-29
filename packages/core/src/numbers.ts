@@ -1,8 +1,65 @@
+import { sentAs } from './address.ts';
 import { isSpan, type Span } from './filter.ts';
-import { askedBy, countedAs, type AnyMetric } from './metric.ts';
-import { isPeriod, type Period } from './period.ts';
-import { filterableIn, narrowingIn, type AnyResource } from './resource.ts';
+import type { AnyMetric } from './metric.ts';
+import { isPeriod, lengthOf, type Period } from './period.ts';
+import { narrowingIn, type AnyResource } from './resource.ts';
 import type { Counted } from './source.ts';
+
+const DAY = 86_400_000;
+const twoDigits = (value: number) => String(value).padStart(2, '0');
+
+const dayBefore = (now: number, days: number) => {
+	const at = new Date(now);
+	at.setDate(at.getDate() - days);
+	return [at.getFullYear(), twoDigits(at.getMonth() + 1), twoDigits(at.getDate())].join('-');
+};
+
+export const askedBy = (
+	{ filters, period, trend }: AnyMetric,
+	chosen: Period,
+	now = Date.now()
+): AnyMetric['filters'] => {
+	if (period === undefined) return filters;
+	const days = Math.round(lengthOf(chosen) / DAY);
+	const span = { from: dayBefore(now, days - 1), to: dayBefore(now, 0) };
+	return { ...filters, [period]: [trend ? span : chosen] };
+};
+
+export const isFigure = ({ sum, average, trend }: AnyMetric) =>
+	trend || sum !== undefined || average !== undefined;
+
+const countedAs = <M extends AnyMetric>(
+	metric: M,
+	{
+		asked,
+		search = '',
+		lens,
+		trend
+	}: {
+		readonly asked: AnyMetric['filters'];
+		readonly search?: string;
+		readonly lens?: string | undefined;
+		readonly trend: string | undefined;
+	}
+): Counted<M['of']> => {
+	const { of, by = null, sum, average } = metric;
+	const { timeZone } = new Intl.DateTimeFormat('en').resolvedOptions();
+	return {
+		search,
+		filters: sentAs(of, asked),
+		...(lens !== undefined && { lens }),
+		by,
+		...(sum !== undefined && { sum }),
+		...(average !== undefined && { average }),
+		...(trend !== undefined && { trend: { by: trend, zone: timeZone } })
+	} as unknown as Counted<M['of']>;
+};
+
+export const countedBy = <M extends AnyMetric>(metric: M, chosen: Period, now = Date.now()) =>
+	countedAs(metric, {
+		asked: askedBy(metric, chosen, now),
+		trend: metric.trend ? metric.period : undefined
+	});
 
 type Asked = AnyMetric['filters'];
 
@@ -14,7 +71,7 @@ export interface CountedHere {
 	readonly during: Period | Span<string> | undefined;
 }
 
-const MOST = 100 * 365 * 86_400_000;
+const MOST = 100 * 365 * DAY;
 
 const sameIn = (values: readonly unknown[] = []) =>
 	values.map((each) => JSON.stringify(each)).sort();
@@ -37,13 +94,6 @@ const takesTrend = ({ reads }: AnyResource) =>
 			?.input ?? {},
 		'trend'
 	);
-
-export const takesHere = ({ filters, period }: AnyMetric, resource: AnyResource) => {
-	const filterable = filterableIn(resource);
-	return [...Object.keys(filters), ...(period === undefined ? [] : [period])].every((field) =>
-		filterable.includes(field)
-	);
-};
 
 export const countedHere = (
 	metric: AnyMetric,

@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import { generateFixtures } from '../src/fixtures.ts';
-import { open, tabTo, test } from './demo.ts';
+import { open, returnToTab, tabTo, test } from './demo.ts';
 
 const HOUR = 3_600_000;
 const FILE = 'e2e/numbers.html';
@@ -99,7 +99,7 @@ for (const size of [DESKTOP, PHONE])
 		expect(await Promise.all(await heights())).toEqual(cardsBefore);
 	});
 
-test('a person reads the days of a trend with the keyboard and leaves the drawer with Escape', async ({
+test('a person reads the days of a trend with the keyboard and closes the drawer with Escape', async ({
 	page,
 	start
 }) => {
@@ -123,6 +123,14 @@ test('a person reads the days of a trend with the keyboard and leaves the drawer
 	await page.keyboard.press('Escape');
 	await expect(drawer(page)).toHaveCount(0);
 	await expect(button(page)).toBeFocused();
+	const rows = page.waitForRequest((request) =>
+		/"tag":"BookingPage"/.test(request.postData() ?? '')
+	);
+	const before = asked.length;
+	await returnToTab(page);
+	await rows;
+	await settled();
+	expect(asked).toHaveLength(before);
 });
 
 test('a person at a wide page tabs from the button to the cards and their link brings the list to the number', async ({

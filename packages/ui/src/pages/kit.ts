@@ -81,8 +81,8 @@ export const AnyRow = Schema.Json as unknown as Schema.Codec<AnyRow, unknown>;
 
 export interface NumberCard {
 	readonly metric: AnyMetric;
-	readonly through: string | undefined;
-	readonly startsWith: Period | undefined;
+	readonly through?: string;
+	readonly startsWith?: Period;
 }
 
 export interface TypedAhead {
@@ -369,19 +369,18 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			: []
 	);
 
-	const numbersAt = (place: 'list' | 'record') =>
-		panel.cards.flatMap((card): readonly NumberCard[] => {
-			if ('inRowsOf' in card) return [];
-			const [on, of] =
-				'besideListOf' in card ? ['list', card.besideListOf] : ['record', card.onRecordsOf];
-			if (on !== place || of.resourceName !== resourceName || opens !== undefined) return [];
-			return card.metrics.map((metric) => ({
-				metric,
-				through: 'through' in card ? card.through : undefined,
-				startsWith: card.startsWith
-			}));
-		});
-	const numbers = { list: numbersAt('list'), record: numbersAt('record') };
+	const numbers: Record<'list' | 'record', readonly NumberCard[]> = {
+		list: panel.cards.flatMap((card) =>
+			'besideListOf' in card && card.besideListOf.resourceName === resourceName
+				? card.metrics.map((metric) => ({ ...card, metric }))
+				: []
+		),
+		record: panel.cards.flatMap((card) =>
+			'onRecordsOf' in card && card.onRecordsOf.resourceName === resourceName
+				? card.metrics.map((metric) => ({ ...card, metric }))
+				: []
+		)
+	};
 
 	const isSeenBy =
 		(person: string) =>
@@ -527,7 +526,9 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		numbersFor: (person: string, place: 'list' | 'record') =>
 			numbers[place]
 				.filter(isSeenBy(person))
-				.filter(({ metric }) => place === 'record' || takesHere(metric, resource)),
+				.filter(
+					({ metric }) => opens === undefined && (place === 'record' || takesHere(metric, resource))
+				),
 		manyFor,
 		manyUnder: (person: string, filters: Values) => {
 			if (opens !== undefined) return manyFor(person);

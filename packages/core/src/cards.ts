@@ -107,45 +107,22 @@ const whyNoRow = ({ average, by, period }: AnyMetric) => {
 	return period === undefined ? 'has no period' : undefined;
 };
 
-const checkInRows = ({ inRowsOf, through, metrics }: CardInRows) => {
-	const { resourceName, schema } = inRowsOf;
-	for (const metric of metrics) {
-		const { metricName, of } = metric;
-		const reason = whyNoRow(metric);
-		if (reason !== undefined)
-			refuse(
-				`${metricName} ${reason}, and a row of ${resourceName} shows seven days and their sum. Use a metric with a period that counts or has a sum.`
-			);
-		const field = of.schema.fields[through];
-		if (field && holdsReferences(field)) refuse(severalMistake(through, of.resourceName));
-		if (targetOf(field) !== schema) refuse(listMistake(through, of.resourceName, resourceName));
-	}
+const checkInRows = (metric: AnyMetric, through: string, resourceName: string) => {
+	const { metricName, of } = metric;
+	const reason = whyNoRow(metric);
+	if (reason !== undefined)
+		refuse(
+			`${metricName} ${reason}, and a row of ${resourceName} shows seven days and their sum. Use a metric with a period that counts or has a sum.`
+		);
+	const field = of.schema.fields[through];
+	if (field && holdsReferences(field)) refuse(severalMistake(through, of.resourceName));
 };
 
-const checkOneNumber = (place: string, metrics: readonly AnyMetric[]) => {
-	for (const { metricName, by } of metrics)
-		if (by !== undefined)
-			refuse(
-				`${metricName} has parts by ${by}, and a card ${place} shows one number. Put it on a dashboard`
-			);
-};
-
-const placeOf = (card: AnyCard) => {
-	if ('inRowsOf' in card)
-		return { of: card.inRowsOf, among: 'the rows', place: 'in the rows', shown: 'The rows' };
-	if ('besideListOf' in card)
-		return {
-			of: card.besideListOf,
-			among: 'the list',
-			place: 'beside the list',
-			shown: 'The cards beside the list'
-		};
-	return {
-		of: card.onRecordsOf,
-		among: 'the records',
-		place: 'on a record',
-		shown: 'The cards on a record'
-	};
+const placeOf = (card: AnyCard): readonly [AnyResource, string] => {
+	if ('inRowsOf' in card) return [card.inRowsOf, 'in the rows'];
+	return 'besideListOf' in card
+		? [card.besideListOf, 'beside the list']
+		: [card.onRecordsOf, 'on a record'];
 };
 
 export const checkCards = ({
@@ -157,32 +134,28 @@ export const checkCards = ({
 	readonly cards: readonly AnyCard[];
 	readonly resources: readonly AnyResource[];
 }) => {
-	for (const card of cards) {
-		const { of, among, place } = placeOf(card);
-		const { resourceName } = of;
-		const { metrics } = card;
-		if (!resources.includes(of))
-			refuse(
-				`The cards of ${panelName} name ${among} of ${resourceName}, which is no resource of the panel`
-			);
-		checkMetrics(`${place} of ${resourceName}`, metrics, resources);
-		if ('inRowsOf' in card) checkInRows(card);
-		else checkOneNumber(`${place} of ${resourceName}`, metrics);
-		if ('besideListOf' in card)
-			for (const { metricName, of: counted } of metrics)
-				if (counted !== of) refuse(strangerMistake(metricName, counted.resourceName, resourceName));
-		if ('onRecordsOf' in card)
-			for (const { of: counted } of metrics)
-				if (targetOf(counted.schema.fields[card.through]) !== of.schema)
-					refuse(listMistake(card.through, counted.resourceName, resourceName));
-	}
-	const twice = repeatedIn(
-		cards.flatMap((card) => {
-			const { of, shown } = placeOf(card);
-			return card.metrics.map(
-				({ metricName }) => `${shown} of ${of.resourceName} show ${metricName}`
-			);
-		})
-	);
+	const shown = cards.flatMap((card) => {
+		const [resource, words] = placeOf(card);
+		const { resourceName, schema } = resource;
+		const place = `${words} of ${resourceName}`;
+		if (!resources.includes(resource))
+			refuse(`A card of ${panelName} stands ${place}, which is no resource of the panel`);
+		checkMetrics(place, card.metrics, resources);
+		return card.metrics.map((metric) => {
+			const { metricName, of, by } = metric;
+			if ('inRowsOf' in card) checkInRows(metric, card.through, resourceName);
+			else if (by !== undefined)
+				refuse(
+					`${metricName} has parts by ${by}, and a card ${place} shows one number. Put it on a dashboard`
+				);
+			if ('through' in card) {
+				if (targetOf(of.schema.fields[card.through]) !== schema)
+					refuse(listMistake(card.through, of.resourceName, resourceName));
+			} else if (of !== resource)
+				refuse(strangerMistake(metricName, of.resourceName, resourceName));
+			return `${metricName} stands ${place}`;
+		});
+	});
+	const twice = repeatedIn(shown);
 	if (twice) refuse(`${twice} twice`);
 };

@@ -194,8 +194,8 @@ export {
 } from './lens.ts';
 export { checkOffered, isOwn, type LensReads, type OwnLensIn, type OwnLensOf } from './own-lens.ts';
 export { hasRecordLinks, linksOf, linksOn, type Target } from './link.ts';
-export { askedBy, countedBy, countedForEach, isFigure, mayCount } from './metric.ts';
-export { countedHere, takesHere, type CountedHere } from './numbers.ts';
+export { countedForEach, mayCount, takesHere } from './metric.ts';
+export { askedBy, countedBy, countedHere, isFigure, type CountedHere } from './numbers.ts';
 export {
 	Chosen,
 	Desk,

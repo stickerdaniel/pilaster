@@ -308,10 +308,7 @@ test('a narrow page asks for the numbers when a person opens them', () =>
 			expect(cardOf(session, EndedPerDay)).toContain('5bookings');
 			yield* session.click(button('Close'));
 			yield* session.answered;
-			tallies(session);
-			yield* session.wait('10 minutes');
-			yield* session.answered;
-			expect(tallies(session)).toEqual([]);
+			expect(attrOf(session, numbers, 'aria-expanded')).toBe('false');
 		})
 	));
 
