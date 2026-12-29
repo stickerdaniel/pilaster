@@ -57,6 +57,78 @@ describe.each(['folder', 'S3'] as const)('a storage of the kind %s', (kind) => {
 			})
 		));
 
+	const uploadPicture = Effect.fn(function* (id: string) {
+		const about = { type: 'image/png', size: BODY.length } as const;
+		const asked = { id, field: 'photo', ...about, small: 5 } as const;
+		const { reply } = yield* tools.ada.RequestToolFile(asked);
+		const { small, ...whole } = yield* tools.ada.ToolUpload({ id, key: reply.key });
+		const put = ({ address, headers }: typeof whole, body: string) =>
+			Effect.promise(async () => {
+				const { status } = await fetch(urlOf(address), { method: 'PUT', headers, body });
+				return status;
+			});
+		return {
+			photo: { key: reply.key, name: 'Bohrer.png', ...about },
+			whole: put(whole, BODY),
+			small: (body: string) => put(small ?? whole, body)
+		};
+	});
+	const found = (address: string) =>
+		Effect.promise(async () => {
+			const answer = await fetch(urlOf(address));
+			const { status, headers } = answer;
+			const disposition = headers.get('content-disposition') ?? '';
+			return { status, body: await answer.text(), type: headers.get('content-type'), disposition };
+		});
+
+	test('a picture and its small copy open, and the copy takes no other size', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada } = tools;
+				const { photo, whole, small } = yield* uploadPicture('lamp');
+				expect(yield* small('large!')).toBe(403);
+				expect(yield* small('small')).toBe(200);
+				expect(yield* small('other')).toBe(412);
+				expect(yield* whole).toBe(200);
+				const { commits: atLeast } = yield* ada.CreateTool({ id: 'lamp', ...EMPTY, photo });
+				const asked = { id: 'lamp', key: photo.key };
+				const [copy] = yield* ada.ToolPictures({ pictures: [asked] }, { atLeast });
+				expect(yield* found(copy?.address ?? '')).toMatchObject({
+					status: 200,
+					body: 'small',
+					type: 'image/jpeg'
+				});
+				const shown = yield* ada.ToolFile(asked);
+				expect(yield* found(shown?.address ?? '')).toMatchObject({
+					body: BODY,
+					disposition: expect.stringMatching(/^inline;/)
+				});
+				const saved = yield* ada.ToolFile({ ...asked, saves: true });
+				expect(yield* found(saved?.address ?? '')).toMatchObject({
+					body: BODY,
+					disposition: expect.stringMatching(/^attachment;.*Bohrer\.png/)
+				});
+				yield* storage.store.remove(photo.key);
+				for (const address of [copy?.address, shown?.address])
+					expect((yield* found(address ?? '')).status).toBe(404);
+			})
+		));
+
+	test('the deletion for good takes a picture and its small copy out of the storage', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada } = tools;
+				const { photo, whole, small } = yield* uploadPicture('bowl');
+				yield* whole;
+				yield* small('small');
+				yield* ada.CreateTool({ id: 'bowl', ...EMPTY, photo });
+				yield* ada.ArchiveTool({ id: 'bowl' });
+				yield* ada.DeleteTool({ id: 'bowl' });
+				for (const key of [photo.key, `${photo.key}.small`])
+					yield* eventually(storage.store.head(key), (head) => head === null);
+			})
+		));
+
 	test('the deletion for good takes the file out of the storage', () =>
 		run(
 			Effect.gen(function* () {
