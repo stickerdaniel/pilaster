@@ -194,6 +194,45 @@ for (const viewport of [DESKTOP, PHONE]) {
 	});
 }
 
+const AWAY: ReadonlyArray<readonly [string, (row: Locator) => Promise<void>]> = [
+	[
+		'before the table has moved to its button',
+		(row) =>
+			row.evaluate((node: HTMLElement) => {
+				node.focus();
+				node.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+			})
+	],
+	[
+		'after the table was scrolled away from its button',
+		async (row) => {
+			await row.focus();
+			await drawn(row.page());
+			await row.evaluate((node) => node.closest('[data-scroll=table]')?.scrollTo({ left: 0 }));
+			await row.page().keyboard.press('Control');
+			await drawn(row.page());
+			await expect(row).not.toBeInViewport();
+			await row.page().keyboard.press('Enter');
+		}
+	]
+];
+
+for (const [when, opens] of AWAY)
+	test(`the menu of a row that a key opens ${when} stands beside the button, and the page stays`, async ({
+		page,
+		start: serve
+	}) => {
+		await page.setViewportSize(PHONE);
+		await start(page, await serve(few), '/bookings');
+		await expect(rowMenu(page)).toBeVisible();
+		await opens(rowMenu(page));
+		await expect(menu(page).locator(':focus')).toHaveCount(1);
+		await drawn(page);
+		await expect(menu(page)).toBeInViewport({ ratio: 1 });
+		await expect(rowMenu(page)).toBeInViewport();
+		await expect(page.locator('main h1')).toBeInViewport();
+	});
+
 for (const device of ['phone', 'laptop'])
 	test(`a finger that opens the sidebar on a ${device} moves no focus into its links`, async ({
 		browser,

@@ -12,6 +12,7 @@ import { rememberScroll } from './scroll-memory.ts';
 import { SessionGate, sessionNow, SignIn, type SignedInApp } from './session/gate.ts';
 import { Sessions, type SessionOptions } from './session/sessions.ts';
 import { openRows } from './table/row-links.ts';
+import { showTriggers } from './trigger-in-view.ts';
 
 const followScheme = Effect.acquireRelease(
 	Effect.sync(() => {
@@ -76,7 +77,8 @@ export const mountAdmin = <PagesNeed, SignInNeeds>(
 				BrowserHost.mount(SessionGate, sessionNow, root),
 				openRows,
 				rememberScroll,
-				focusHeadings
+				focusHeadings,
+				showTriggers
 			)
 		)
 	).pipe(
