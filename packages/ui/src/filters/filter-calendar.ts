@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { Command, UiSchema } from 'effect/ui';
+import { Command, UiSchema, type Component } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Button, ChevronLeftIcon, ChevronRightIcon, cn, Icon } from '#repo/components/internal';
 import { daySpan } from '#repo/fields/internal';
@@ -28,7 +28,7 @@ const monthName = new Intl.DateTimeFormat('en', {
 });
 
 const CalendarMessage = UiSchema.TaggedEnum({
-	Moved: { day: Schema.String },
+	PressedKey: { key: Schema.String, day: Schema.String },
 	Turned: { day: Schema.String },
 	Pressed: { day: Schema.String }
 });
@@ -36,34 +36,53 @@ const CalendarEvents = UiSchema.TaggedEnum({
 	Picked: { from: Schema.String, to: Schema.String }
 });
 
+const CalendarProps = Schema.Struct({
+	from: Schema.NullOr(Schema.String),
+	to: Schema.NullOr(Schema.String),
+	today: Schema.String
+});
+const CalendarModel = Schema.Struct({
+	at: Schema.NullOr(Schema.String),
+	start: Schema.NullOr(Schema.String)
+});
+
+type Update = Component.Update<
+	typeof CalendarModel.Type,
+	typeof CalendarMessage.Type,
+	typeof CalendarEvents.Type,
+	typeof CalendarProps.Type
+>;
+
 const CalendarDay = Html.ref('CalendarDay', 'button');
+
+const pressed = ($: Update, day: string) => {
+	const { start } = $.model;
+	if (start === null) return $.set({ at: day, start: day });
+	const [from, to] = start < day ? [start, day] : [day, start];
+	return $.set({ at: day, start: null }).emit(CalendarEvents.Picked({ from, to }));
+};
 
 export const FilterCalendar = Html.component({
 	name: 'FilterCalendar',
-	props: Schema.Struct({
-		from: Schema.NullOr(Schema.String),
-		to: Schema.NullOr(Schema.String),
-		today: Schema.String
-	}),
-	model: Schema.Struct({
-		at: Schema.NullOr(Schema.String),
-		start: Schema.NullOr(Schema.String)
-	}),
+	props: CalendarProps,
+	model: CalendarModel,
 	message: CalendarMessage,
 	events: CalendarEvents,
 	restore: false
 }).make({
 	init: () => ({ at: null, start: null }),
 	update: {
-		Moved: ($, { day }) =>
-			$.evolve({ at: day }).run(Focus.make({ ref: CalendarDay.at(day) }).pipe(Command.asNoop)),
+		PressedKey: ($, { key, day }) => {
+			const at = $.model.at ?? day;
+			const next = MOVES[key]?.(at);
+			return next === undefined
+				? pressed($, at)
+				: $.evolve({ at: next }).run(
+						Focus.make({ ref: CalendarDay.at(next) }).pipe(Command.asNoop)
+					);
+		},
 		Turned: ($, { day }) => $.evolve({ at: day }),
-		Pressed: ($, { day }) => {
-			const { start } = $.model;
-			if (start === null) return $.set({ at: day, start: day });
-			const [from, to] = start < day ? [start, day] : [day, start];
-			return $.set({ at: day, start: null }).emit(CalendarEvents.Picked({ from, to }));
-		}
+		Pressed: ($, { day }) => pressed($, day)
 	},
 	view: (h, { at, start }) => {
 		const { from, to, today } = h.props;
@@ -108,10 +127,10 @@ export const FilterCalendar = Html.component({
 						.on('click', CalendarMessage.Pressed({ day: each }))
 						.on(
 							'keydown',
-							({ key }) => {
-								const move = MOVES[key];
-								return move && CalendarMessage.Moved({ day: move(each) });
-							},
+							({ key }) =>
+								key === 'Enter' || MOVES[key]
+									? CalendarMessage.PressedKey({ key, day: each })
+									: undefined,
 							{ preventDefault: true }
 						)
 						.children(String(Number(each.slice(8))))

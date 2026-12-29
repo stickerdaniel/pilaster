@@ -203,6 +203,11 @@ export const holdTasks = async (page: Page, from?: string) => {
 	};
 };
 
+export const drawn = (page: Page) =>
+	page.evaluate(
+		() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)))
+	);
+
 export const tabTo = async (target: Locator) => {
 	for (let presses = 0; presses < 75; presses += 1) {
 		const way = await target.evaluate((node) => {
