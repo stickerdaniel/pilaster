@@ -128,6 +128,7 @@ for (const [way, from] of [
 	}) => {
 		await open(page, await start(withQuestions(40)), { path: EDIT });
 		await line(page, `step ${from} done`).click();
+		await expect(line(page, `step ${from} done`)).toBeFocused();
 		await button(page, `Move question ${from} ${way}`).focus();
 		const isSeen = (name: string) =>
 			button(page, name).evaluate((element) => {
@@ -149,6 +150,7 @@ test('the page goes to the question that is refused, in a list of 25', async ({ 
 	await line(page, 'step 24').click();
 	await question(page).fill('Is step 2 done?');
 	await button(page, 'Close question 24').click();
+	await page.getByRole('textbox', { name: 'Title' }).click();
 	await page.getByRole('textbox', { name: 'Title' }).fill('Handover');
 	await page.keyboard.press('Enter');
 	await expect(question(page)).toBeFocused();
