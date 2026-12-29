@@ -10,7 +10,7 @@ import { Toaster, ToastProvider } from '#repo/components/internal';
 import { linksOf, NOBODY, type AnyAction } from '#repo/core/internal';
 import { initialsOf } from '#repo/fields/internal';
 import { changesAfter, readAt } from '../action/changes.ts';
-import { MOVED } from '../cells/cells.ts';
+import { MOVED, MOVING } from '../cells/cells.ts';
 import { cellsKeptBy } from '../cells/provider.ts';
 import { Presence, Who } from '../resource/here.ts';
 import { ReadAnswer, ReadPulse, ReadServed, RefreshRows } from '../resource/panel-queries.ts';
@@ -225,7 +225,7 @@ export const appOf = (
 	const isAsked = ({ asked }: AppModel, turn: number) => asked.some((each) => each.turn === turn);
 
 	const pressed = (model: AppModel, turn: number): AppModel => {
-		if (turn === MOVED) return { ...model, undone: model.undone + 1 };
+		if (turn < EDITING) return { ...model, undone: model.undone + 1 };
 		const undo = model.undos.find((each) => each.turn === turn);
 		if (!undo || isAsked(model, turn))
 			return again(
@@ -251,7 +251,7 @@ export const appOf = (
 		change: SavedChange | null,
 		person: string
 	): AppModel['undos'] => {
-		if (turn === MOVED)
+		if (turn < EDITING)
 			return [{ resource: '', action: '', opener: '', page: '', turn, row: null }];
 		const asked = model.asked.find((each) => each.turn === turn);
 		const kit = asked && desks.get(asked.resource)?.pages().kit;
@@ -1188,7 +1188,11 @@ export const appOf = (
 								props: { person, path: routes.printPath(page), undone: model.undone },
 								onEmit: {
 									Saved: ({ change, undoable }) =>
-										AppMessage.Saved({ turn: undoable ? MOVED : EDITING, change, stays: true })
+										AppMessage.Saved({ turn: undoable ? MOVED : EDITING, change, stays: true }),
+									Moving: ({ is }) =>
+										is
+											? AppMessage.Saved({ turn: MOVING, change: null, stays: true })
+											: AppMessage.ClosedMessage({ turn: MOVING })
 								},
 								view: shell
 							}),

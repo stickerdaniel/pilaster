@@ -2,7 +2,7 @@ import * as Equal from 'effect/Equal';
 import * as Struct from 'effect/Struct';
 import { valuesOf, type AnyRow } from '../pages/kit.ts';
 import type { Attempt } from '../resource/resource-queries.ts';
-import type { Cell, Cells, Told, TypedCell } from './cells.ts';
+import { isOpen, movedBy, type Cell, type Cells, type Told, type TypedCell } from './cells.ts';
 
 type Lifted = NonNullable<Cells['lifted']>;
 
@@ -15,8 +15,6 @@ const isSame = (one: TypedCell, other: TypedCell) =>
 
 const standsAs = (told: Told | null): Cell['stands'] =>
 	told === null ? 'waiting' : told.theirs ? 'taken' : 'refused';
-
-const isOpen = ({ stands }: Cell) => stands === 'waiting' || stands === 'sending';
 
 export const lifted = (cells: Cells, { row, ...lifted }: Lifted): Cells => {
 	const open = cells.all.findLast((cell) => cell.move && isOpen(cell) && isInRecord(cell, lifted));
@@ -42,7 +40,8 @@ export const typed = (cells: Cells, cell: TypedCell): Cells => {
 		turn,
 		stands: standsAs(cell.told),
 		late: false,
-		attempt: null
+		attempt: null,
+		before: open?.move ? movedBy(open.before ?? open.row, open.move) : null
 	};
 	const kept = cells.all.filter((each) => !before.includes(each) || each.stands === 'sending');
 	return { ...cells, turns: turn, all: [...kept, next] };
@@ -104,7 +103,9 @@ export const refused = (cells: Cells, sent: Cell, told: Told, row: AnyRow): Cell
 	const { move } = newer;
 	const isLeftOut = move && changedBy(sent).some((id) => !(id in move.values));
 	const isNews = told.theirs !== null || (move && (isLeftOut || row !== sent.row));
-	const next = isNews ? { ...newer, row, told, stands: standsAs(told) } : { ...newer, row };
+	const next = isNews
+		? { ...newer, row, told, stands: standsAs(told) }
+		: { ...newer, row, before: null };
 	return instead(instead(cells, sent, []), newer, [next]);
 };
 
