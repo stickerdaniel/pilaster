@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { firstFocus, open, set, test } from './demo.ts';
+import { drawn, firstFocus, holdTasks, open, set, test } from './demo.ts';
 
 const LINES = Array.from({ length: 60 }, (_, at) => `Line ${at + 1}`);
 const TEXT = LINES.join('\n\n');
@@ -144,3 +144,26 @@ for (const viewport of [
 				await walk('ArrowUp', 24);
 			});
 		});
+
+test('keys faster than the page go through the toolbar and back to the text', async ({
+	page,
+	start
+}) => {
+	const tasks = await holdTasks(page);
+	await open(page, await start(long), { path: REPAIR.path });
+	const text = page.getByRole('textbox', { name: REPAIR.name, exact: true });
+	const tool = (name: string) => page.getByRole('button', { name, exact: true });
+	await expect(tool('Bold')).toBeVisible();
+	await text.click();
+	await page.keyboard.press('Shift+Tab');
+	await expect(page.getByRole('combobox', { name: 'Paragraph style' })).toBeFocused();
+	await tasks.fromNow();
+	await page.keyboard.press('ArrowRight');
+	await page.keyboard.press('ArrowRight');
+	await expect(tool('Italic')).toBeFocused();
+	await page.keyboard.press('Tab');
+	await expect(text).toBeFocused();
+	await tasks.release();
+	await drawn(page);
+	await expect(text).toBeFocused();
+});

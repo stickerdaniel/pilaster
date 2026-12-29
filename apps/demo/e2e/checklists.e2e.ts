@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { open, set, tabTo, test } from './demo.ts';
+import { drawn, holdTasks, open, set, tabTo, test } from './demo.ts';
 
 const [handover] = set.checklists as [(typeof set.checklists)[number]];
 const [first] = handover.questions as [(typeof handover.questions)[number]];
@@ -97,6 +97,26 @@ for (const width of [1440, 390])
 			/^Is step 6 done\?Number/
 		]);
 	});
+
+test('a person who goes on before a question has closed keeps the focus', async ({
+	page,
+	start
+}) => {
+	const tasks = await holdTasks(page);
+	await open(page, await start(withQuestions(4)), { path: EDIT });
+	await tabTo(line(page, 'step 1'));
+	await page.keyboard.press('Enter');
+	await expect(question(page)).toBeVisible();
+	await tasks.fromNow();
+	await page.keyboard.press('Enter');
+	await page.keyboard.press('Shift+Tab');
+	const active = page.getByRole('checkbox', { name: 'Active' });
+	await expect(active).toBeFocused();
+	await tasks.release();
+	await expect(question(page)).toHaveCount(0);
+	await drawn(page);
+	await expect(active).toBeFocused();
+});
 
 for (const [way, from] of [
 	['up', 40],
