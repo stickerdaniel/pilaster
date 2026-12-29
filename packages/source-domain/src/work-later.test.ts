@@ -178,6 +178,36 @@ test(
 );
 
 test(
+	'an upload that lands after its work was stopped goes with the 7 days',
+	() =>
+		run(
+			Effect.gen(function* () {
+				const { serve, time, storage, countIn } = yield* openWeeks;
+				const { ada, ended, settled, stock } = yield* serve({});
+				yield* stock(SHELF);
+				storage.state.uploading = () => Effect.never;
+				yield* ada.StockFile({ id: 'late', of: 'all' });
+				yield* settled(
+					Effect.sync(() => storage.state.uploads.length),
+					Boolean
+				);
+				yield* ada.PilasterCancelRun({ id: 'late' });
+				expect(yield* ended('late')).toEqual({ how: 'canceled', reason: null });
+				yield* settled(
+					Effect.sync(() => storage.state.removals.length),
+					Boolean
+				);
+				const [key = ''] = storage.state.uploads;
+				storage.files.set(key, { type: 'text/csv', text: String(OLD_COST) });
+				yield* time.jump('7 days');
+				yield* settled(countIn('runs'), (count) => count === 0);
+				expect(storage.files.size).toBe(0);
+			})
+		),
+	LONG
+);
+
+test(
 	'7 days later nothing is left of the works of a release that has none any more',
 	() =>
 		run(

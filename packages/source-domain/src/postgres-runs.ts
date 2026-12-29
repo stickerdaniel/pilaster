@@ -15,6 +15,7 @@ import {
 	type OwnRow,
 	type Repeated,
 	type RunRows,
+	type SpentFile,
 	type StrayLine
 } from './run-rows.ts';
 
@@ -86,7 +87,8 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 				progress int,
 				goal int,
 				result text,
-				has_file boolean NOT NULL DEFAULT false,
+				file text,
+				spent text[] NOT NULL DEFAULT '{}',
 				erased boolean NOT NULL DEFAULT false,
 				forgotten boolean NOT NULL DEFAULT false
 			)`;
@@ -122,7 +124,8 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 			if (yield* lacks(LOCK, 'forgotten'))
 				yield* sql`ALTER TABLE ${runs} ADD COLUMN lane text NOT NULL DEFAULT 'actions',
 					ADD COLUMN taken int NOT NULL DEFAULT 0, ADD COLUMN progress int, ADD COLUMN goal int,
-					ADD COLUMN result text, ADD COLUMN has_file boolean NOT NULL DEFAULT false,
+					ADD COLUMN result text, ADD COLUMN file text,
+					ADD COLUMN spent text[] NOT NULL DEFAULT '{}',
 					ADD COLUMN erased boolean NOT NULL DEFAULT false,
 					ADD COLUMN forgotten boolean NOT NULL DEFAULT false`;
 			if (yield* lacks(LINES, 'cells')) {
@@ -149,6 +152,7 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 	const done = (statement: Effect.Effect<unknown, unknown>) =>
 		Effect.orDie(Effect.asVoid(statement));
 
+	const allSpent = sql`spent = spent || array_remove(ARRAY[file], NULL), file = NULL`;
 	const holding = (run: string) => sql`SELECT 1 FROM ${runs} WHERE id = ${run} FOR UPDATE`;
 	const atWork = (run: string, taken: number) =>
 		sql`id = ${run} AND taken = ${taken} AND NOT stale AND ended IS NULL`;
@@ -214,18 +218,21 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 					})
 				)
 				.pipe(Effect.orDie),
-		hold: (run, waits, progress) =>
+		hold: (run, taken, waits, progress) =>
 			first(
 				sql<{
 					stale: boolean;
 				}>`UPDATE ${runs} SET asked = ${now}, busy = ${now} + ${seconds(LEASE)},
 					progress = COALESCE(${progress && Math.min(progress.done, MOST_COUNTED)}::int, progress),
 					goal = COALESCE(${progress && Math.min(progress.of, MOST_COUNTED)}::int, goal),
-					due = ${waitAfter(waits, begun)} WHERE id = ${run} RETURNING stale`,
-				{ stale: false },
+					due = ${waitAfter(waits, begun)} WHERE id = ${run} AND taken = ${taken} RETURNING stale`,
+				{ stale: true },
 				({ stale }) => ({ stale })
 			),
-		leave: (run) => done(sql`UPDATE ${runs} SET busy = NULL, turn = ${nextTurn} WHERE id = ${run}`),
+		leave: (run, taken) =>
+			done(
+				sql`UPDATE ${runs} SET busy = NULL, turn = ${nextTurn} WHERE id = ${run} AND taken = ${taken}`
+			),
 		rest: (run, wait) =>
 			done(sql`UPDATE ${runs} SET due = ${now} + ${seconds(wait)} WHERE id = ${run}`),
 		age: (run) =>
@@ -434,8 +441,13 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 			isMade(sql`WITH mine AS (SELECT id FROM ${runs} WHERE ${atWork(run, taken)} FOR UPDATE)
 				INSERT INTO ${steps} (run, step, answer) SELECT id, ${step}, ${answer} FROM mine
 				ON CONFLICT (run, step) DO UPDATE SET answer = excluded.answer RETURNING run`),
-		writes: (run, taken) =>
-			isMade(sql`UPDATE ${runs} SET has_file = true WHERE ${atWork(run, taken)} RETURNING id`),
+		writes: (run, taken, file) =>
+			isMade(sql`UPDATE ${runs} SET spent = spent || array_remove(ARRAY[file], NULL), file = ${file}
+				WHERE ${atWork(run, taken)} RETURNING id`),
+		spend: (run, file) =>
+			done(sql`UPDATE ${runs} SET spent = array_append(array_remove(spent, ${file}), ${file}),
+				file = NULLIF(file, ${file})
+				WHERE id = ${run} AND (ended IS NULL OR file IS DISTINCT FROM ${file})`),
 		finish: (run, taken, result) =>
 			isMade(sql`UPDATE ${runs} SET result = ${JSON.stringify(result)}, erased = false, busy = NULL,
 				done = 0, unsent = 0, left_out = 0, ended = ${JSON.stringify({ how: 'done', reason: null })}::json
@@ -447,19 +459,23 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 				{ result: null, erased: false },
 				({ result, erased }) => ({ result: result === null ? null : decodeResult(result), erased })
 			),
-		holdsFile: (run) => isMade(sql`SELECT 1 FROM ${runs} WHERE id = ${run} AND has_file`),
-		erasedFiles: (resource) =>
-			sql<{ id: string }>`SELECT id FROM ${runs}
-				WHERE ${resource} = ANY (reads) AND has_file AND erased ORDER BY id`.pipe(
-				Effect.map((found) => found.map(({ id }) => id)),
-				Effect.orDie
+		spentFiles: (run) =>
+			first(
+				sql<{ spent: readonly string[] }>`SELECT spent FROM ${runs} WHERE id = ${run}`,
+				[],
+				({ spent }) => spent
 			),
-		fileGone: (run) =>
+		erasedFiles: (resource) =>
+			Effect.orDie(
+				sql<SpentFile>`SELECT id AS run, forgotten, unnest(spent) AS file FROM ${runs}
+					WHERE ${resource} = ANY (reads) AND spent <> '{}' ORDER BY id`
+			),
+		fileGone: (run, file) =>
 			sql
 				.withTransaction(
 					Effect.andThen(
-						sql`DELETE FROM ${runs} WHERE id = ${run} AND forgotten`,
-						sql`UPDATE ${runs} SET has_file = false WHERE id = ${run}`
+						sql`UPDATE ${runs} SET spent = array_remove(spent, ${file}) WHERE id = ${run}`,
+						sql`DELETE FROM ${runs} WHERE id = ${run} AND forgotten AND spent = '{}'`
 					)
 				)
 				.pipe(done),
@@ -479,6 +495,9 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 						sql`UPDATE ${runs} AS mine SET ended = COALESCE(mine.ended, ${JSON.stringify(end)}::json),
 							done = COALESCE(mine.done, tally.done), unsent = COALESCE(mine.unsent, tally.unsent),
 							left_out = COALESCE(mine.left_out, tally.settled - tally.done),
+							spent = CASE WHEN mine.ended IS NULL THEN mine.spent || array_remove(ARRAY[mine.file], NULL)
+								ELSE mine.spent END,
+							file = CASE WHEN mine.ended IS NULL THEN NULL ELSE mine.file END,
 							busy = NULL, stale = false
 							FROM (SELECT (count(*) FILTER (WHERE outcome = 'done'))::int AS done,
 								(count(*) - count(outcome))::int AS unsent, count(outcome)::int AS settled
@@ -552,7 +571,8 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 						Effect.andThen(
 							holdingReaders(resource),
 							Effect.andThen(
-								sql`UPDATE ${runs} SET stale = ended IS NULL AND total IS NULL, erased = true, result = NULL
+								sql`UPDATE ${runs} SET stale = ended IS NULL AND total IS NULL, erased = true, result = NULL,
+									${allSpent}
 									WHERE ${resource} = ANY (reads)`,
 								sql`DELETE FROM ${steps} USING ${runs} AS reader
 									WHERE run = reader.id AND ${resource} = ANY (reader.reads)`
@@ -575,7 +595,7 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 					Effect.andThen(
 						holdingReaders(resource),
 						sql`UPDATE ${runs} SET due = ${now}, stale = false, taken = taken + 1
-							WHERE ${resource} = ANY (reads) AND stale AND NOT has_file AND (busy IS NULL OR busy <= ${now})`
+							WHERE ${resource} = ANY (reads) AND stale AND (busy IS NULL OR busy <= ${now})`
 					)
 				)
 				.pipe(done),
@@ -583,8 +603,8 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 			sql
 				.withTransaction(
 					Effect.all([
-						sql`DELETE FROM ${runs} WHERE id = ${run} AND NOT has_file`,
-						sql`UPDATE ${runs} SET person = '', result = NULL, forgotten = true WHERE id = ${run}`,
+						sql`DELETE FROM ${runs} WHERE id = ${run} AND file IS NULL AND spent = '{}'`,
+						sql`UPDATE ${runs} SET person = '', result = NULL, forgotten = true, ${allSpent} WHERE id = ${run}`,
 						sql`DELETE FROM ${lines} WHERE run = ${run}`,
 						sql`DELETE FROM ${steps} WHERE run = ${run}`
 					])

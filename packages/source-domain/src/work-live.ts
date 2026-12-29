@@ -16,7 +16,6 @@ import type { Progress, RunRows } from './run-rows.ts';
 import type { KnownRun, Working } from './run.ts';
 import type { Searched } from './search.ts';
 import { rightsIn } from './standing.ts';
-import { fileOf } from './work-files.ts';
 import type { Gives, Running, Work } from './work.ts';
 
 const MOST_TEXT = 10_000;
@@ -179,14 +178,12 @@ export const worksOf = Effect.fnUntraced(function* (
 				return yield* Effect.die(
 					`${action.actionName} gives a file, and nobody provides the storage for it`
 				);
-			if (!(yield* rows.writes(key, taken))) return { away: true } as const;
-			const size = yield* storage.value
-				.write({
-					key: yield* fileOf(key),
-					type,
-					content: Stream.tap(content, () => heard)
-				})
+			const file = `works/${crypto.randomUUID()}`;
+			if (!(yield* rows.writes(key, taken, file))) return { away: true } as const;
+			const said = yield* storage.value
+				.write({ key: file, type, content: Stream.tap(content, () => heard) })
 				.pipe(
+					Effect.flatMap((size) => finished({ name, type, size, file })),
 					Effect.catch((failure): Effect.Effect<Said, unknown> => {
 						if (failure instanceof StorageAway)
 							return Effect.as(Effect.logWarning(`The run ${key} waits for the storage`, failure), {
@@ -199,9 +196,12 @@ export const worksOf = Effect.fnUntraced(function* (
 									failed({ _tag: 'StorageRefused', said: failure.reason.slice(0, MOST_SAID) })
 								)
 							: Effect.fail(failure);
-					})
+					}),
+					Effect.onError(() => rows.spend(key, file))
 				);
-			return typeof size === 'number' ? yield* finished({ name, type, size }) : size;
+			if ('how' in said && said.how === 'done') return said;
+			yield* rows.spend(key, file);
+			return said;
 		});
 
 		const made = Effect.gen(function* () {
@@ -231,22 +231,26 @@ export const worksOf = Effect.fnUntraced(function* (
 		};
 	});
 
-	const dropped = Effect.fnUntraced(function* (key: string) {
-		const file = yield* fileOf(key);
+	const dropped = Effect.fnUntraced(function* (key: string, isLast: boolean) {
+		const files = yield* rows.spentFiles(key);
+		if (files.length === 0) return true;
 		if (Option.isNone(storage)) {
 			yield* Effect.logWarning(
-				`The file ${file} of a run stays, because nobody provides its storage`
+				`Files of a run stay, because nobody provides their storage: ${files.join(', ')}`
 			);
 			return false;
 		}
-		return yield* storage.value.remove(file).pipe(
-			Effect.timeout('30 seconds'),
-			Effect.andThen(rows.fileGone(key)),
-			Effect.as(true),
-			Effect.catchCause((cause) =>
-				Effect.as(Effect.logWarning(`The storage did not remove the file ${file}`, cause), false)
+		const removed = yield* Effect.forEach(files, (file) =>
+			storage.value.remove(file).pipe(
+				Effect.timeout('30 seconds'),
+				Effect.andThen(isLast ? rows.fileGone(key, file) : Effect.void),
+				Effect.as(true),
+				Effect.catchCause((cause) =>
+					Effect.as(Effect.logWarning(`The storage did not remove the file ${file}`, cause), false)
+				)
 			)
 		);
+		return removed.every(Boolean);
 	});
 
 	return { doings, begun, dropped };
@@ -263,11 +267,9 @@ export const openedFor = (rows: RunRows) =>
 			if ('text' in result) return { _tag: 'Text', text: result.text } as const;
 			if (Option.isNone(storage))
 				return yield* Effect.die('A run has a file, and nobody provides its storage');
-			const { name, type } = result;
-			const address = yield* Effect.orDie(
-				storage.value.open({ key: yield* fileOf(key), name, type })
-			);
-			return { _tag: 'File', ...result, address: Redacted.value(address) } as const;
+			const { name, type, size, file } = result;
+			const address = yield* Effect.orDie(storage.value.open({ key: file, name, type }));
+			return { _tag: 'File', name, type, size, address: Redacted.value(address) } as const;
 		})
 	);
 

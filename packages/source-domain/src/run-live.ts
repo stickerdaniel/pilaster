@@ -365,6 +365,7 @@ const workOf = (
 
 		const watched = <A, B = never>(
 			key: string,
+			taken: number,
 			job: Effect.Effect<A>,
 			beside: Effect.Effect<B> = Effect.never,
 			moved: () => Moved | null = () => null
@@ -378,7 +379,7 @@ const workOf = (
 							eachSecond(
 								Effect.gen(function* () {
 									const said = yield* ending(key);
-									const { stale } = yield* rows.hold(key, waits, moved());
+									const { stale } = yield* rows.hold(key, taken, waits, moved());
 									return said ?? (stale ? AWAY : null);
 								})
 							)
@@ -521,8 +522,8 @@ const workOf = (
 			}).pipe(Effect.onInterrupt(() => rows.giveBack(key)));
 		});
 
-		const readRows = (key: string, may: Allowed<Offered>) =>
-			attempted(key, watched(key, plan(key, may)));
+		const readRows = (key: string, taken: number, may: Allowed<Offered>) =>
+			attempted(key, watched(key, taken, plan(key, may)));
 
 		const makeResult = Effect.fnUntraced(function* (
 			key: string,
@@ -539,7 +540,7 @@ const workOf = (
 					offered,
 					asker: Effect.map(allowed(key), (may) => ('person' in may ? may.person : may))
 				});
-				return yield* watched(key, made, ended, moved);
+				return yield* watched(key, taken, made, ended, moved);
 			});
 			return yield* attempted(key, job);
 		});
@@ -636,7 +637,7 @@ const workOf = (
 			const { total } = yield* rows.stands(key);
 			const { reads } = offered;
 			return yield* total === null && 'many' in reads
-				? readRows(key, { ...may, offered: reads.many })
+				? readRows(key, taken, { ...may, offered: reads.many })
 				: sendTurn(key, { ...may, offered });
 		});
 
@@ -684,7 +685,7 @@ const workOf = (
 					);
 					continue;
 				}
-				const said = yield* Effect.ensuring(work(key, turn), rows.leave(key));
+				const said = yield* Effect.ensuring(work(key, turn), rows.leave(key, turn));
 				if (said && isEnd(said)) return said;
 				if (said) checked = 0;
 			}
@@ -694,8 +695,7 @@ const workOf = (
 		const close = Effect.fnUntraced(function* (key: string, end: RunEnd) {
 			yield* receiving.close(key);
 			yield* rows.end(key, end);
-			const ended = yield* rows.ended(key);
-			if (ended?.how !== 'done' && (yield* rows.holdsFile(key))) yield* dropped(key);
+			yield* dropped(key, false);
 		});
 
 		const forget = Effect.fnUntraced(function* (key: string, commandId: string) {
@@ -731,9 +731,13 @@ const workOf = (
 				Effect.sync(() => crypto.randomUUID())
 			);
 			yield* step('forget', Schema.Void, forget(key, `forgotten/${mark}`));
-			let hasFile = yield* step('left', Schema.Boolean, rows.holdsFile(key));
+			let hasFile = yield* step(
+				'left',
+				Schema.Boolean,
+				Effect.map(rows.spentFiles(key), (files) => files.length > 0)
+			);
 			for (let ask = 1; hasFile; ask += 1) {
-				hasFile = !(yield* step(`file ${ask}`, Schema.Boolean, dropped(key)));
+				hasFile = !(yield* step(`file ${ask}`, Schema.Boolean, dropped(key, true)));
 				if (!hasFile) return;
 				const hours = Math.min(2 ** (ask - 1), LONGEST_AGAIN);
 				yield* DurableClock.sleep({ name: `again ${ask}`, duration: hours * pace.again });

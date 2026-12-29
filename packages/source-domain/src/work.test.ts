@@ -1,5 +1,6 @@
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
+import * as Latch from 'effect/Latch';
 import * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
 import * as Stream from 'effect/Stream';
@@ -258,18 +259,20 @@ describe.each([
 						)
 				}
 			},
-			({ ada, change, ended, rows, settled, stock, storage }) =>
+			({ ada, change, ended, settled, stock, storage }) =>
 				Effect.gen(function* () {
 					yield* stock(SHELF.slice(0, 2));
 					yield* ada.StockFile({ id: 'cut', of: 'all' });
-					yield* settled(rows.holdsFile('cut'), Boolean);
+					yield* settled(
+						Effect.sync(() => storage.state.uploads.length),
+						Boolean
+					);
 					change('ada', { lacks: ['MayReport'] });
 					yield* Effect.sleep('2500 millis');
 					change('ada', { lacks: [] });
 					expect(yield* ended('cut')).toEqual({ how: 'stopped', reason: { _tag: 'RightGone' } });
 					expect(yield* ada.PilasterResult({ id: 'cut' })).toBeNull();
 					expect(storage.files.size).toBe(0);
-					yield* settled(rows.holdsFile('cut'), (holds) => !holds);
 				})
 		));
 
@@ -543,6 +546,84 @@ describe.each([
 		);
 	});
 
+	test('two products are deleted while a report writes, and one removal of the storage takes long: the next deletion finds the new file', () => {
+		const slow = Latch.makeUnsafe(false);
+		const both = Latch.makeUnsafe(false);
+		let attempts = 0;
+		return run(
+			{
+				does: {
+					file: (_, run) => {
+						attempts += 1;
+						const rows = run.rows(Products).pipe(Stream.map(lineOf), Stream.encodeText);
+						const waits = Stream.fromEffect(attempts === 1 ? Effect.never : Effect.void);
+						return Effect.succeed(csvOf(Stream.concat(rows, Stream.drain(waits))));
+					}
+				}
+			},
+			({ ada, ended, isErased, remove, settled, stock, storage }) =>
+				Effect.gen(function* () {
+					yield* stock(SHELF.slice(0, 4));
+					yield* ada.StockFile({ id: 'report', of: 'all' });
+					yield* settled(
+						Effect.sync(() => storage.state.uploads.length),
+						(uploads) => uploads === 1
+					);
+					storage.state.removing = () => {
+						if (storage.state.removals.length === 1) return Latch.await(both);
+						return storage.state.removals.length === 2
+							? Effect.andThen(Latch.open(both), Latch.await(slow))
+							: Effect.void;
+					};
+					yield* Effect.all([remove('p-1000'), remove('p-1001')], { concurrency: 2 });
+					expect(yield* ended('report')).toMatchObject({ how: 'done' });
+					yield* Latch.open(slow);
+					for (const id of ['p-1000', 'p-1001']) yield* isErased(id);
+					expect(storage.texts()).toEqual([
+						'p-1002,Product p-1002,2,900002\np-1003,Product p-1003,3,900003\n'
+					]);
+					expect(yield* ada.PilasterResult({ id: 'report' })).toMatchObject({
+						address: expect.stringContaining([...storage.files.keys()].join())
+					});
+					yield* remove('p-1002');
+					yield* isErased('p-1002');
+					expect(storage.files.size).toBe(0);
+					expect(yield* ada.PilasterResult({ id: 'report' })).toEqual({ _tag: 'Erased' });
+				})
+		);
+	});
+
+	test('a server that lost its turn stops its upload, and the file of the next server stays', () =>
+		run({ pace: AGAIN_AT_ONCE }, ({ ada, ended, rows, settled, stock, storage }) =>
+			Effect.gen(function* () {
+				yield* stock(SHELF.slice(0, 2));
+				let isCut = false;
+				storage.state.uploading = () =>
+					Effect.onInterrupt(Effect.never, () => Effect.sync(() => (isCut = true)));
+				yield* ada.StockFile({ id: 'report', of: 'all' });
+				yield* settled(
+					Effect.sync(() => storage.state.uploads.length),
+					(uploads) => uploads === 1
+				);
+				yield* rows.leave('report', 1);
+				const { taken } = yield* settled(rows.turn('report'), ({ taken }) => taken === 2);
+				yield* rows.writes('report', taken, 'works/next');
+				storage.files.set('works/next', { type: 'text/csv', text: 'next' });
+				const made = { name: 'stock.csv', type: 'text/csv', size: 4, file: 'works/next' };
+				expect(yield* rows.finish('report', taken, made)).toBe(true);
+				yield* settled(
+					Effect.sync(() => isCut),
+					Boolean,
+					'5 seconds'
+				);
+				expect(yield* ended('report')).toEqual({ how: 'done', reason: null });
+				expect(yield* ada.PilasterResult({ id: 'report' })).toMatchObject({
+					address: 'https://files.test/works/next?name=stock.csv'
+				});
+				expect(storage.texts()).toEqual(['next']);
+			})
+		));
+
 	test('an agent starts a work, asks how far it is and gets its result', () =>
 		run({}, ({ stock, tool, settled }) =>
 			Effect.gen(function* () {
@@ -666,7 +747,7 @@ test('a server adds what a work needs to the tables of an older version', () =>
 					SqlClient,
 					(sql) =>
 						sql`ALTER TABLE ${sql(`${PRODUCT_NAME}_runs`)} DROP COLUMN lane, DROP COLUMN taken,
-							DROP COLUMN progress, DROP COLUMN goal, DROP COLUMN result, DROP COLUMN has_file,
+							DROP COLUMN progress, DROP COLUMN goal, DROP COLUMN result, DROP COLUMN file, DROP COLUMN spent,
 							DROP COLUMN erased, DROP COLUMN forgotten`
 				),
 				client

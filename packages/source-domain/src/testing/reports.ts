@@ -150,8 +150,17 @@ const allow = (right: Admin.Right) =>
 
 export const makeStorage = () => {
 	const files = new Map<string, { readonly type: string; readonly text: string }>();
-	const state: { fails: 'away' | 'refused' | null; readonly removals: string[] } = {
+	const state: {
+		fails: 'away' | 'refused' | null;
+		uploading: (key: string) => Effect.Effect<void>;
+		removing: (key: string) => Effect.Effect<void>;
+		readonly uploads: string[];
+		readonly removals: string[];
+	} = {
 		fails: null,
+		uploading: () => Effect.void,
+		removing: () => Effect.void,
+		uploads: [],
 		removals: []
 	};
 	const asked = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -162,18 +171,22 @@ export const makeStorage = () => {
 				: effect;
 		});
 	const writer: FileWriter['Service'] = {
-		write: ({ key, type, content }) =>
-			asked(
-				Effect.map(Stream.mkString(Stream.decodeText(content)), (text) => {
+		write: ({ key, type, content }) => {
+			state.uploads.push(key);
+			return asked(
+				Effect.gen(function* () {
+					const text = yield* Stream.mkString(Stream.decodeText(content));
+					yield* state.uploading(key);
 					files.set(key, { type, text });
 					return new TextEncoder().encode(text).length;
 				})
-			),
+			);
+		},
 		open: ({ key, name }) =>
 			asked(Effect.sync(() => Redacted.make(`https://files.test/${key}?name=${name}`))),
 		remove: (key) => {
 			state.removals.push(key);
-			return asked(Effect.sync(() => void files.delete(key)));
+			return asked(Effect.map(state.removing(key), () => void files.delete(key)));
 		}
 	};
 	const texts = () => [...files.values()].map(({ text }) => text);

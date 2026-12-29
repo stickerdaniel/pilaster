@@ -75,9 +75,20 @@ export interface Progress {
 
 export const Result = Schema.Union([
 	Schema.Struct({ text: Schema.String }),
-	Schema.Struct({ name: Schema.String, type: Schema.String, size: Schema.Int })
+	Schema.Struct({
+		name: Schema.String,
+		type: Schema.String,
+		size: Schema.Int,
+		file: Schema.String
+	})
 ]);
 export type Result = typeof Result.Type;
+
+export interface SpentFile {
+	readonly run: string;
+	readonly file: string;
+	readonly forgotten: boolean;
+}
 
 interface Turn {
 	readonly ahead: number;
@@ -129,10 +140,11 @@ export interface RunRows {
 	readonly turn: (run: string) => Effect.Effect<Turn>;
 	readonly hold: (
 		run: string,
+		taken: number,
 		waits: Waits,
 		progress: Progress | null
 	) => Effect.Effect<{ readonly stale: boolean }>;
-	readonly leave: (run: string) => Effect.Effect<void>;
+	readonly leave: (run: string, taken: number) => Effect.Effect<void>;
 	readonly rest: (run: string, seconds: number) => Effect.Effect<void>;
 	readonly age: (run: string) => Effect.Effect<number>;
 	readonly begin: (run: string, waits: Waits) => Effect.Effect<number>;
@@ -157,14 +169,15 @@ export interface RunRows {
 		step: string,
 		answer: string
 	) => Effect.Effect<boolean>;
-	readonly writes: (run: string, taken: number) => Effect.Effect<boolean>;
+	readonly writes: (run: string, taken: number, file: string) => Effect.Effect<boolean>;
+	readonly spend: (run: string, file: string) => Effect.Effect<void>;
 	readonly finish: (run: string, taken: number, result: Result) => Effect.Effect<boolean>;
 	readonly result: (
 		run: string
 	) => Effect.Effect<{ readonly result: Result | null; readonly erased: boolean }>;
-	readonly holdsFile: (run: string) => Effect.Effect<boolean>;
-	readonly erasedFiles: (resource: string) => Effect.Effect<readonly string[]>;
-	readonly fileGone: (run: string) => Effect.Effect<void>;
+	readonly spentFiles: (run: string) => Effect.Effect<readonly string[]>;
+	readonly erasedFiles: (resource: string) => Effect.Effect<readonly SpentFile[]>;
+	readonly fileGone: (run: string, file: string) => Effect.Effect<void>;
 	readonly end: (run: string, end: RunEnd) => Effect.Effect<void>;
 	readonly ended: (run: string) => Effect.Effect<RunEnd | null>;
 	readonly stands: (run: string) => Effect.Effect<Standing>;
@@ -208,7 +221,8 @@ export interface Held extends Started {
 	progress: Progress | null;
 	readonly steps: Map<string, string>;
 	result: Result | null;
-	hasFile: boolean;
+	file: string | null;
+	spent: readonly string[];
 	erased: boolean;
 	forgotten: boolean;
 }
@@ -216,6 +230,11 @@ export interface Held extends Started {
 const EMPTY = { input: null, key: null, cells: null };
 
 const laneOf = (held: Pick<Held, 'lane'> | undefined): Lane => held?.lane ?? 'actions';
+
+const allSpent = ({ file, spent }: Pick<Held, 'file' | 'spent'>) => ({
+	file: null,
+	spent: file === null ? spent : [...spent, file]
+});
 
 const waitAfter = (waits: Waits, attempts: number) => (waits[attempts - 1] ?? 0) * 1000;
 
@@ -314,7 +333,8 @@ export const memoryRuns = (
 					progress: null,
 					steps: new Map(),
 					result: null,
-					hasFile: false,
+					file: null,
+					spent: [],
 					erased: false,
 					forgotten: false
 				});
@@ -331,8 +351,9 @@ export const memoryRuns = (
 				if (ahead === 0) Object.assign(held, { busy: now + LEASE * 1000, taken: held.taken + 1 });
 				return { ahead, wait: 0, taken: held.taken };
 			}),
-		hold: (run, waits, progress) =>
-			at(run, { stale: false }, (held, now) => {
+		hold: (run, taken, waits, progress) =>
+			at(run, { stale: true }, (held, now) => {
+				if (held.taken !== taken) return { stale: true };
 				Object.assign(held, {
 					asked: now,
 					busy: now + LEASE * 1000,
@@ -341,7 +362,8 @@ export const memoryRuns = (
 				});
 				return { stale: held.stale };
 			}),
-		leave: (run) => change(run, () => ({ busy: 0, turn: (turns += 1) })),
+		leave: (run, taken) =>
+			change(run, (held) => (held.taken === taken ? { busy: 0, turn: (turns += 1) } : {})),
 		rest: (run, seconds) => change(run, (_, now) => ({ due: now + seconds * 1000 })),
 		age: (run) => at(run, 0, ({ began }, now) => (now - began) / 1000),
 		begin: (run, waits) =>
@@ -507,7 +529,17 @@ export const memoryRuns = (
 			at(run, null, ({ stale, steps }) => (stale ? null : (steps.get(step) ?? null))),
 		remember: (run, taken, step, answer) =>
 			atWork(run, taken, ({ steps }) => steps.set(step, answer)),
-		writes: (run, taken) => atWork(run, taken, (held) => (held.hasFile = true)),
+		writes: (run, taken, file) =>
+			atWork(run, taken, (held) => Object.assign(held, allSpent(held), { file })),
+		spend: (run, file) =>
+			change(run, (held) =>
+				held.end && held.file === file
+					? {}
+					: {
+							file: held.file === file ? null : held.file,
+							spent: [...held.spent.filter((each) => each !== file), file]
+						}
+			),
 		finish: (run, taken, result) =>
 			atWork(run, taken, (held) => {
 				const end = { how: 'done' as const, reason: null, ...tallyOf(held) };
@@ -515,22 +547,23 @@ export const memoryRuns = (
 			}),
 		result: (run) =>
 			at(run, { result: null, erased: false }, ({ result, erased }) => ({ result, erased })),
-		holdsFile: (run) => at(run, false, ({ hasFile }) => hasFile),
+		spentFiles: (run) => at(run, [], ({ spent }) => spent),
 		erasedFiles: (resource) =>
 			Effect.sync(() =>
-				[...runs].flatMap(([id, { reads, hasFile, erased }]) =>
-					hasFile && erased && reads.has(resource) ? [id] : []
+				[...runs].flatMap(([run, { reads, spent, forgotten }]) =>
+					reads.has(resource) ? spent.map((file) => ({ run, file, forgotten })) : []
 				)
 			),
-		fileGone: (run) =>
+		fileGone: (run, file) =>
 			at(run, undefined, (held) => {
-				held.hasFile = false;
-				if (held.forgotten) runs.delete(run);
+				held.spent = held.spent.filter((each) => each !== file);
+				if (held.forgotten && held.spent.length === 0) runs.delete(run);
 			}),
 		end: (run, end) =>
 			at(run, undefined, (held) => {
 				if (held.total === null) held.lines = null;
 				for (const line of held.lines ?? []) Object.assign(line, { input: null, key: null });
+				if (!held.end) Object.assign(held, allSpent(held));
 				const ended = held.end ?? { ...end, ...tallyOf(held) };
 				Object.assign(held, { end: ended, busy: 0, stale: false });
 			}),
@@ -574,6 +607,7 @@ export const memoryRuns = (
 					held.stale = held.end === null && held.total === null;
 					held.erased = true;
 					held.result = null;
+					Object.assign(held, allSpent(held));
 					held.steps.clear();
 					emptied(held, [id]);
 				}
@@ -586,12 +620,13 @@ export const memoryRuns = (
 		erased: (resource) =>
 			Effect.map(Clock.currentTimeMillis, (due) => {
 				for (const held of readersOf(resource))
-					if (held.stale && held.busy <= due && !held.hasFile)
+					if (held.stale && held.busy <= due)
 						Object.assign(held, { due, stale: false, taken: held.taken + 1 });
 			}),
 		forget: (run) =>
 			at(run, undefined, (held) => {
-				if (!held.hasFile) return void runs.delete(run);
+				Object.assign(held, allSpent(held));
+				if (held.spent.length === 0) return void runs.delete(run);
 				held.steps.clear();
 				Object.assign(held, { person: '', forgotten: true, lines: null, result: null });
 			})

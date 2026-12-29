@@ -197,14 +197,14 @@ describe.each([
 
 				const line = { id: at(1), input: '{}', settled: null };
 				yield* rows.enter('reads', started);
-				yield* rows.turn('reads');
+				const { taken } = yield* rows.turn('reads');
 				yield* rows.reads('reads', 'Products');
 				yield* rows.erase('Products', at(1));
 				expect(yield* rows.erasing('Products')).toBe(1);
 				yield* rows.erased('Products');
 				expect(yield* rows.erasing('Products')).toBe(1);
 				expect(yield* rows.plan('reads', [line])).toBe(false);
-				yield* rows.leave('reads');
+				yield* rows.leave('reads', taken);
 				expect(yield* rows.erasing('Products')).toBe(0);
 				expect(yield* rows.turn('reads')).toMatchObject({ wait: 0.25 });
 				yield* rows.erased('Products');
@@ -458,13 +458,13 @@ describe.each([
 				const writes = (turn: number) =>
 					Effect.all([
 						rows.remember('report', turn, 'sum', `${turn}`),
-						rows.writes('report', turn),
+						rows.writes('report', turn, `works/${turn}`),
 						rows.finish('report', turn, { text: `${turn}` })
 					]);
 				expect(yield* writes(lost)).toEqual([false, false, false]);
 				yield* rows.erase('Products', at(1));
 				expect(yield* writes(taken)).toEqual([false, false, false]);
-				yield* rows.leave('report');
+				yield* rows.leave('report', taken);
 				yield* rows.erased('Products');
 				expect(yield* writes(taken)).toEqual([false, false, false]);
 				expect(yield* rows.answer('report', 'sum')).toBeNull();
@@ -1156,14 +1156,14 @@ test('two servers on one database give a turn to one run at a time', () =>
 			const work = Effect.fn(function* (name: string, index: number) {
 				const rows = servers[index % 2 === 0 ? 0 : 1];
 				while (turns.length < 200) {
-					const { ahead } = yield* rows.turn(name);
+					const { ahead, taken } = yield* rows.turn(name);
 					if (ahead > 0) continue;
 					atWork += 1;
 					expect(atWork).toBe(1);
 					turns.push(name);
 					yield* Effect.sleep('1 millis');
 					atWork -= 1;
-					yield* rows.leave(name);
+					yield* rows.leave(name, taken);
 				}
 			});
 			yield* Effect.forEach(names, work, { concurrency: 'unbounded', discard: true });
