@@ -5,17 +5,24 @@ import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import { Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { ReadChoices, type Choices } from '#repo/fields/internal';
+import {
+	changed,
+	kept,
+	NewRecordsKept,
+	ReadChoices,
+	type Choices,
+	type Layer
+} from '#repo/fields/internal';
 import type { Desk } from './desk.ts';
 import type { Drafts } from './entries.ts';
 import { formFallback } from './fallbacks.ts';
 import type { AnyRow, Kit } from './kit.ts';
-import { changed, kept, NewRecordsKept, type Layer } from './new-records.ts';
 import { SavedChange } from './saved.ts';
 
 const NewFormProps = Schema.Struct({
 	layer: kept<Layer>(),
 	turn: Schema.Int,
+	path: Schema.String,
 	person: Schema.String
 });
 type NewFormProps = typeof NewFormProps.Type;
@@ -41,6 +48,7 @@ const NewFormMessage = UiSchema.TaggedEnum({
 	Refused: { rejection: Schema.Unknown, drafts: kept<Drafts>() },
 	Used: {},
 	Closed: {},
+	Moved: {},
 	Settled: {}
 });
 type NewFormMessage = typeof NewFormMessage.Type;
@@ -130,6 +138,8 @@ export const newFormOf = (desks: ReadonlyMap<string, Desk>) =>
 			}
 		}
 	}).make({
+		onPropsChange: ({ path }, previous) =>
+			path === previous.path ? undefined : NewFormMessage.Moved(),
 		init: () => ({
 			ready: false,
 			open: true,
@@ -195,6 +205,7 @@ export const newFormOf = (desks: ReadonlyMap<string, Desk>) =>
 					: $.model;
 			},
 			Closed: ($) => $.evolve({ open: () => false }),
+			Moved: ($) => $.send(NewRecordsKept, changed($.props.turn, { left: true })),
 			Settled: ($) => {
 				const { made, told } = $.model;
 				return made && !told

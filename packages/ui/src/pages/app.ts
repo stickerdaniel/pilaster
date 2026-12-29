@@ -8,7 +8,7 @@ import { Command, Component, Head, Mount, Router, Subscription, UiSchema } from 
 import { Html, HtmlHead, HtmlSubscription } from 'effect/ui/html';
 import { Toaster, ToastProvider } from '#repo/components/internal';
 import { linksOf, NOBODY, type AnyAction } from '#repo/core/internal';
-import { initialsOf } from '#repo/fields/internal';
+import { initialsOf, NewRecords } from '#repo/fields/internal';
 import { changesAfter, readAt } from '../action/changes.ts';
 import { MOVED, MOVING } from '../cells/cells.ts';
 import { cellsKeptBy } from '../cells/provider.ts';
@@ -35,7 +35,6 @@ import {
 	type Kit
 } from './kit.ts';
 import { menuOf } from './menu.ts';
-import { isOpen, NewRecords } from './new-records.ts';
 import { navigationOf, opensForm, recordIn, resourceIn } from './navigation.ts';
 import type { OwnPage } from './own-page.ts';
 import { Choice, Keep, Kept, keptAfter, LETTERS, lettersIn, OtherTabs } from './person-store.ts';
@@ -1180,10 +1179,10 @@ export const appOf = (
 							...model.asked.map(askedOf),
 							...layers.map(
 								(layer, turn) =>
-									isOpen(layer) &&
+									!layer.left &&
 									NewForm(h, {
 										key: `new ${turn}`,
-										props: { layer, turn, person },
+										props: { layer, turn, person, path: routes.printPath(place.route) },
 										onEmit: {
 											Saved: ({ change }) =>
 												AppMessage.Saved({ turn: EDITING, change, stays: true })
@@ -1213,12 +1212,7 @@ export const appOf = (
 											? AppMessage.Saved({ turn: MOVING, change: null, stays: true })
 											: AppMessage.ClosedMessage({ turn: MOVING })
 								},
-								view: () =>
-									NewRecords(h, {
-										key: 'new',
-										props: { path: routes.printPath(place.route) },
-										view: shell
-									})
+								view: () => NewRecords(h, { key: 'new', view: shell })
 							}),
 							[...desks].map(([resource, desk]) => read.has(resource) && currentOf(resource, desk)),
 							Previews(h, { props: { person, saved: model.saved } }),

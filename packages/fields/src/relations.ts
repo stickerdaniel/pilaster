@@ -1,11 +1,11 @@
-import { ClippedText, Field } from '#repo/components/internal';
+import { ClippedText } from '#repo/components/internal';
 import { inOrder, languageOf, namesIn } from '#repo/core/internal';
+import { inputWith, preload } from './late.ts';
 import { draftOf, listType, type List } from './list.ts';
-import { Chips, controlOf, LockedInput, TextSkeleton } from './parts.ts';
-import { RelationsPicker } from './relations-picker.ts';
+import { Chips, LockedInput, TextSkeleton } from './parts.ts';
 import type { FieldType, Shown } from './type.ts';
 
-const idsIn = (draft: string): List => {
+export const idsIn = (draft: string): List => {
 	if (draft === '') return [];
 	return draft.startsWith('[') ? JSON.parse(draft) : [draft];
 };
@@ -47,38 +47,14 @@ export const relations: FieldType<List> = {
 			})),
 			shown.target
 		),
-	input: (h, entered) => {
-		if (entered.readOnly) return LockedInput(h, entered);
-		const { field, id, draft, label, languages, resource, form, busy, autofocus, onChange } =
-			entered;
-		const { options, invalid, describedBy } = controlOf(entered);
-		return Field(
+	input: (h, entered) =>
+		inputWith(
 			h,
-			options,
-			RelationsPicker(h, {
-				key: field.id,
-				props: {
-					id,
-					resource,
-					form,
-					field: field.id,
-					title: field.title,
-					languages,
-					chosen: entriesIn({ value: idsIn(draft), label }).map(({ id, name }) => ({
-						id,
-						label: name
-					})),
-					most: field.most,
-					readonly: busy,
-					invalid,
-					describedBy,
-					autofocus,
-					...entered.adds
-				},
-				onEmit: { Picked: ({ ids, label }) => onChange(draftOf(ids), label) }
-			})
-		);
-	},
+			entered,
+			(late) => late.relations(h, entered),
+			(entered) => LockedInput(h, entered)
+		),
+	preload,
 	draft: (value) => draftOf([...value].sort()),
 	parse: (draft, { nullable }) => (draft === '' && nullable ? undefined : idsIn(draft))
 };

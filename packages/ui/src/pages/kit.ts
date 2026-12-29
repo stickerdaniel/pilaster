@@ -53,7 +53,6 @@ import {
 import type { AnyBoundField, bindFields, FieldTypes } from '#repo/fields/internal';
 import { queriesOf } from '../resource/resource-queries.ts';
 import { AskedExport } from './exporting.ts';
-import { Adding } from './late-adding.ts';
 import { Choice } from './person-store.ts';
 import type { RowTrend } from './row-trends.ts';
 import { dashboardTo, pathOf, routeTo, type AnyRoutes } from './routes.ts';
@@ -413,16 +412,12 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 				field,
 				...eachText(field.columns)
 			]);
-			await Promise.all([
-				...fields.map(({ preload }) => preload?.()),
-				fields.some(({ creates }) => creates) && Adding.preload()
-			]);
+			await Promise.all(fields.map(({ preload }) => preload?.()));
 		},
 		badge,
 		cells: setup.cellsOf(resourceName),
+		panel,
 		holds,
-		targetOf: ({ relation }: Pick<AnyBoundField, 'relation'>) =>
-			panel.resources.find(({ schema }) => schema === relation),
 		shapeOf: (action: AnyAction) => shapes.get(action) ?? 'dialog',
 		actionNamed: (name: string) =>
 			[create, update, ...actions].find((action) => action?.actionName === name),

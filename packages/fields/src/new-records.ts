@@ -18,11 +18,10 @@ export interface Layer {
 export const kept = <A>() => Schema.Unknown as unknown as Schema.Codec<A, unknown>;
 
 const Layers = kept<readonly Layer[]>();
-
 const Message = UiSchema.TaggedEnum({
-	Changed: { turn: Schema.Int, now: kept<Partial<Layer>>() },
-	Moved: {}
+	Changed: { turn: Schema.Int, now: kept<Partial<Layer>>() }
 });
+
 const receives = ['Changed'] as const;
 
 export const NewRecordsKept = Component.sharedKey({
@@ -34,22 +33,17 @@ export const NewRecordsKept = Component.sharedKey({
 
 export const changed = (turn: number, now: Partial<Layer>) => Message.Changed({ turn, now });
 
-export const isOpen = ({ left }: Layer) => !left;
-
 export const NewRecords = Component.define({
 	name: 'NewRecords',
-	props: Schema.Struct({ path: Schema.String }),
 	model: Layers,
 	message: Message,
 	shares: { key: NewRecordsKept, value: ({ model }) => model, schema: Layers, receives },
 	restore: false
 }).make({
 	init: () => [],
-	onPropsChange: ({ path }, previous) => (path === previous.path ? undefined : Message.Moved()),
 	update: {
 		Changed: ({ model }, { turn, now }) =>
-			Object.assign([...model], { [turn]: { ...model[turn], ...now } }),
-		Moved: () => []
+			Object.assign([...model], { [turn]: { ...model[turn], ...now } })
 	},
 	parts: (_, layers) => ({ layers })
 });

@@ -1,7 +1,7 @@
 import type * as Schema from 'effect/Schema';
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
-import type { Field, Language, Size, StoredFile } from '#repo/core/internal';
+import type { AnyPanel, Field, Language, Right, Size, StoredFile } from '#repo/core/internal';
 import type { Remedy } from '#repo/components/internal';
 import type { ReadChoices } from './choices.ts';
 
@@ -50,8 +50,8 @@ export interface Told {
 }
 
 export interface Adds {
-	readonly adds?: string;
-	readonly empty?: string;
+	readonly panel: AnyPanel;
+	readonly may: (right: Right) => boolean;
 }
 
 export interface Entered<Msg> extends Note {
@@ -71,6 +71,7 @@ export interface Entered<Msg> extends Note {
 	readonly busy: boolean;
 	readonly autofocus: boolean;
 	readonly adds?: Adds | undefined;
+	readonly offer?: { readonly adds?: string; readonly empty?: string } | undefined;
 	readonly remedy?: Remedy<Msg> | undefined;
 	readonly told?: readonly Told[];
 	readonly read?: string;

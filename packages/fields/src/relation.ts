@@ -1,5 +1,8 @@
+import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { ClippedText, Field } from '#repo/components/internal';
+import type { ReadChoices } from './choices.ts';
+import { addingTo, preload } from './late.ts';
 import { chooseOne, controlOf, LockedInput, TextSkeleton } from './parts.ts';
 import { Picker } from './picker.ts';
 import { previewed } from './previewed.ts';
@@ -21,10 +24,12 @@ export const RelationInput = <Msg>(
 	h: Html.H<Msg>,
 	entered: Entered<Msg>,
 	options: { readonly avatars: boolean }
-) => {
+): View.Content<Msg, ReadChoices> => {
 	const { field, draft, label, waitsFor, resource, form, follows, busy, autofocus, onChange } =
 		entered;
 	if (entered.readOnly) return LockedInput(h, entered);
+	if (entered.adds && field.creates)
+		return addingTo(h, entered, (h, entered) => RelationInput(h, entered, options));
 	const { options: about, invalid, describedBy } = controlOf(entered);
 	return Field(
 		h,
@@ -51,7 +56,7 @@ export const RelationInput = <Msg>(
 				describedBy,
 				autofocus,
 				opens: entered.opens ?? false,
-				...entered.adds
+				...entered.offer
 			},
 			onEmit: { Picked: ({ choice }) => onChange(choice.id, choice.label) }
 		})
@@ -65,6 +70,7 @@ export const relation: FieldType<string> = {
 	display: NameOnPage,
 	text: nameOf,
 	input: (h, entered) => RelationInput(h, entered, { avatars: false }),
+	preload,
 	draft: (value) => value,
 	parse: (draft) => draft || undefined
 };

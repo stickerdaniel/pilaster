@@ -66,7 +66,7 @@ interface OnPage<Value, Msg, R> extends Given<Value> {
 	readonly fileOf?: FileOf<Msg, R> | undefined;
 }
 
-export interface Entry<Msg> extends Note {
+interface Entry<Msg> extends Note {
 	readonly id: string;
 	readonly form?: string;
 	readonly drafts: Drafts;

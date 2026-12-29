@@ -5,7 +5,6 @@ import { Combobox as ComboboxPrimitive } from 'effect/ui/kit';
 import { Avatar } from './avatar.ts';
 import { CheckIcon, ChevronsUpDownIcon, Icon, PlusIcon, SearchIcon } from './icon.ts';
 import { TRIGGER } from './select.ts';
-import { cn } from './utils.ts';
 
 const ComboboxMessage = UiSchema.TaggedEnum({
 	RequestedOpen: {},
@@ -52,61 +51,52 @@ export const ComboboxPopup = <Msg>(
 	}: {
 		readonly label: string;
 		readonly empty: string;
-		readonly items: ReadonlyArray<{ readonly value: string; readonly label: string }>;
+		readonly items: ReadonlyArray<{ readonly label: string }>;
 	},
 	search: View.Children<Msg, never>[number],
 	drawn: (item: ComboboxParts['items'][number]) => View.Content<Msg>
-) => {
-	const rows = combobox.items.filter(({ value }) => value !== NEW);
-	const added = items.find(({ value }) => value === NEW);
-	return combobox
-		.positioner(h.div.class('m-0 overflow-visible border-0 bg-transparent p-0'))
-		.children(
-			combobox
-				.popup(
-					h.div.class(
-						'flex max-h-(--available-height) w-(--anchor-width) flex-col overflow-hidden rounded-md bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden'
+) =>
+	combobox.positioner(h.div.class('m-0 overflow-visible border-0 bg-transparent p-0')).children(
+		combobox
+			.popup(
+				h.div.class(
+					'flex max-h-(--available-height) w-(--anchor-width) flex-col overflow-hidden rounded-md bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden'
+				)
+			)
+			.attrs({ 'data-slot': 'combobox-content', 'aria-label': label })
+			.children(
+				search,
+				h.div
+					.class('px-4 py-6 text-center text-sm text-pretty empty:hidden')
+					.attr('role', 'status')
+					.children((combobox.items[0]?.value ?? NEW) === NEW && empty),
+				combobox
+					.list(
+						h.div.class(
+							'max-h-72 min-h-0 scroll-py-1 overflow-y-auto overscroll-contain p-1 has-[>.sticky]:scroll-pb-13 data-empty:p-0'
+						)
 					)
-				)
-				.attrs({ 'data-slot': 'combobox-content', 'aria-label': label })
-				.children(
-					search,
-					h.div
-						.class('px-4 py-6 text-center text-sm text-pretty empty:hidden')
-						.attr('role', 'status')
-						.children(rows.length === 0 && empty),
-					combobox
-						.list(
-							h.div.class(
-								cn(
-									'max-h-72 min-h-0 scroll-py-1 overflow-y-auto overscroll-contain p-1 data-empty:p-0',
-									added && 'scroll-pb-13'
-								)
-							)
+					.attr('aria-label', label)
+					.children(
+						combobox.items.map((item) =>
+							item.value === NEW
+								? h.div
+										.key(NEW)
+										.class('sticky bottom-0 -mx-1 -mb-1 border-t bg-popover p-1 not-first:mt-1')
+										.children(
+											combobox
+												.item({ element: h.div.class(ROW), value: NEW })
+												.attr('data-slot', 'combobox-item')
+												.children(
+													Icon(h, PlusIcon, 'size-4'),
+													h.span.class('min-w-0 truncate').children(items.at(-1)?.label)
+												)
+										)
+								: drawn(item)
 						)
-						.attr('aria-label', label)
-						.children(
-							rows.map(drawn),
-							added &&
-								h.div
-									.key(NEW)
-									.class('sticky bottom-0 -mx-1 -mb-1 border-t bg-popover p-1 not-first:mt-1')
-									.children(
-										combobox
-											.item({
-												element: h.div.class(ROW),
-												value: NEW
-											})
-											.attr('data-slot', 'combobox-item')
-											.children(
-												Icon(h, PlusIcon, 'size-4'),
-												h.span.class('min-w-0 truncate').children(added.label)
-											)
-									)
-						)
-				)
-		);
-};
+					)
+			)
+	);
 
 export const Combobox = Html.component({
 	name: 'Combobox',

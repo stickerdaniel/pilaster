@@ -36,7 +36,14 @@ import {
 	type AnyAction,
 	type Section
 } from '#repo/core/internal';
-import { fitted, followersOf, ReadChoices, valueAt, type Choices } from '#repo/fields/internal';
+import {
+	fitted,
+	followersOf,
+	kept,
+	ReadChoices,
+	valueAt,
+	type Choices
+} from '#repo/fields/internal';
 import { Run } from '../action/run.ts';
 import type { FormFiles } from '../files/late-files.ts';
 import {
@@ -90,9 +97,7 @@ import {
 	type Labels
 } from './kit.ts';
 import { LanguageSwitch, MissingNote, RefusedNote } from './languages.ts';
-import { drawInput } from './draw-input.ts';
 import { inLineGroups, LineGroup } from './line-group.ts';
-import { kept } from './new-records.ts';
 import { PlaceLinks } from './places.ts';
 import { NO_RIGHT, NOT_ACCEPTED, refusalOn } from './refusals.ts';
 import { applySaved, SavedChange, sentFrom } from './saved.ts';
@@ -101,7 +106,7 @@ import { Many } from './selection.ts';
 const Texts = Schema.Record(Schema.String, Schema.String);
 const Names = Schema.Array(Schema.String);
 
-interface Nested {
+export interface Nested {
 	readonly begins: {
 		readonly input: string;
 		readonly draft: string;
@@ -1273,20 +1278,17 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 								onChange: typedFrom(id),
 								onMoved
 							})
-						: drawInput(
-								h,
-								{ kit, field, person: seen.person },
-								{
-									...about,
-									drafts,
-									label: labels[id],
-									missing: lacking.includes(field),
-									readOnly: isLocked,
-									invalid: problem !== undefined,
-									told: toldIn(id),
-									onChange: typedFrom(id)
-								}
-							);
+						: field.input(h, {
+								...about,
+								drafts,
+								label: labels[id],
+								missing: lacking.includes(field),
+								readOnly: isLocked,
+								invalid: problem !== undefined,
+								told: toldIn(id),
+								onChange: typedFrom(id),
+								adds: { panel: kit.panel, may: kit.holds(seen.person) }
+							});
 				return look || !inGrid
 					? input
 					: h.div

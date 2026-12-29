@@ -30,7 +30,6 @@ import { MayStart, UploadState, Uploads, type AsksSource, type Started } from '.
 import { FocusInput, ShowFocused } from '../focus.ts';
 import { isLine, lackingIn, ownerOf, wholeTitleOf, type Entry, type Problem } from './entries.ts';
 import { capital, valuesOf, type Kit } from './kit.ts';
-import { drawInput } from './draw-input.ts';
 import { inLineGroups, LineGroup } from './line-group.ts';
 import {
 	draftOfRows,
@@ -634,19 +633,16 @@ const partLinesOf = (kit: Kit, own: AnyBoundField, files?: FormFiles) => {
 									onChange: typed,
 									onMoved: (id, state) => LinesMessage.MovedUpload({ id, state })
 								})
-							: drawInput(
-									h,
-									{ kit, field, person: h.props.person },
-									{
-										...about,
-										list: drafts.field.id,
-										drafts: row.drafts,
-										label: nameIn(label, field.id, draft ?? ''),
-										missing: lacking.includes(entry),
-										invalid: error !== undefined,
-										onChange: typed
-									}
-								)
+							: field.input(h, {
+									...about,
+									list: drafts.field.id,
+									drafts: row.drafts,
+									label: nameIn(label, field.id, draft ?? ''),
+									missing: lacking.includes(entry),
+									invalid: error !== undefined,
+									onChange: typed,
+									adds: { panel: kit.panel, may: kit.holds(h.props.person) }
+								})
 					);
 			};
 
