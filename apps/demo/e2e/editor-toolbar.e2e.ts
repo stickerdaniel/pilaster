@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { drawn, firstFocus, holdTasks, open, set, test } from './demo.ts';
+import { drawn, firstFocus, holdTasks, open, set, standsStill, test } from './demo.ts';
 
 const LINES = Array.from({ length: 60 }, (_, at) => `Line ${at + 1}`);
 const TEXT = LINES.join('\n\n');
@@ -72,6 +72,7 @@ for (const viewport of [
 				const field = page.locator('[data-slot=field]').filter({ has: text });
 				await expect(field.getByRole('toolbar')).toBeVisible();
 				await firstFocus(page);
+				await standsStill(page);
 				const tool = (name: string) => field.getByRole('button', { name, exact: true });
 				return { text, tool, save: page.getByRole('button', { name: 'Save', exact: true }) };
 			};

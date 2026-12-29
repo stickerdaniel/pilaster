@@ -149,6 +149,17 @@ export const returnToTab = (page: Page) =>
 export const firstFocus = (page: Page) =>
 	expect(page.locator('[role=dialog] :focus')).toHaveCount(1);
 
+export const standsStill = async (page: Page) => {
+	await expect(page.locator('[role=dialog][data-starting-style]')).toHaveCount(0);
+	await page.evaluate(() =>
+		Promise.all(
+			[...document.querySelectorAll('[role=dialog]')]
+				.flatMap((dialog) => dialog.getAnimations({ subtree: true }))
+				.map(({ finished }) => finished)
+		)
+	);
+};
+
 export const holdTasks = async (page: Page, from?: string) => {
 	await page.addInitScript((from) => {
 		const DIALOGS = ':is([role=dialog], [role=alertdialog])';
