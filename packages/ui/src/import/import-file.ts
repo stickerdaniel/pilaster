@@ -4,11 +4,10 @@ import { cell, REASON_TITLE, unguarded, type ImportLeft } from '#repo/core/inter
 import { writesComma } from '../pages/cell-text.ts';
 import { END, MARK, save } from '../pages/save-file.ts';
 import { FileCalls } from '../resource/panel-queries.ts';
-import { correctedIn, reasonOf, summaryOf, type Book, type Parts, type Row } from './book.ts';
+import { correctedIn, reasonOf, summaryOf, writtenIn, type Book, type Parts } from './book.ts';
 import { ANSWERED_WITHIN, isLost, patiently, troubleOf } from './checking.ts';
 import type { Example } from './example.ts';
 import { paced } from './pace.ts';
-import { ownerIn } from './takes.ts';
 
 interface Left {
 	readonly cells: readonly string[];
@@ -45,13 +44,6 @@ export const saveWrong = (book: Book) => {
 		.map((row) => ({ cells: writtenIn(book, row), reason: reasonOf(faultsOf(row)) }));
 	return save(nameWith(book.opened.name, 'wrong'), leftFile(book.heads, rows));
 };
-
-const writtenIn = ({ columns }: Book, { cells, before, picked = {} }: Row) =>
-	cells.map((text, at) => {
-		const { target } = columns[at] ?? {};
-		const named = target && picked[ownerIn(target)];
-		return named && before?.[at] === text ? named.id : text;
-	});
 
 export const saveCorrected = (book: Book) =>
 	save(

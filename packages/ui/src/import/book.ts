@@ -566,9 +566,16 @@ const summed = (book: Book): Summary => {
 
 export const reasonOf = (faults: readonly Fault[]) => faults.map(({ whole }) => whole).join(' ');
 
+export const writtenIn = ({ columns }: Book, { cells, before, picked = {} }: Row) =>
+	cells.map((text, at) => {
+		const { target } = columns[at] ?? {};
+		const named = target && picked[ownerIn(target)];
+		return named && before?.[at] === text ? named.id : text;
+	});
+
 const rowOf = (book: Book, { faultsOf }: Summary, row: Row): ImportRow => {
 	const faults = faultsOf(row);
-	const cells = row.cells.slice(0, MOST_COLUMNS);
+	const cells = writtenIn(book, row).slice(0, MOST_COLUMNS);
 	const { line, checked } = row;
 	if (!checked || faults.length > 0)
 		return {

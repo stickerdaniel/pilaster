@@ -18,7 +18,7 @@ import {
 	type Book
 } from './book.ts';
 import { targetsOf } from './columns.ts';
-import { saveCorrected } from './import-file.ts';
+import { saveCorrected, saveWrong } from './import-file.ts';
 import type { Takes } from './takes.ts';
 
 const Supplier = Schema.Struct({ id: Schema.String, name: Schema.String });
@@ -89,6 +89,20 @@ const sentIn = (book: Book) => {
 	return Array.from({ length: parts.count }, (_, part) => parts.at(part));
 };
 const mug = (at: number, ...rest: readonly string[]) => [`Mug ${at}`, `M-${at}`, `${at}`, ...rest];
+
+const savedBy = async (saving: Effect.Effect<void>) => {
+	let blob = new Blob();
+	vi.stubGlobal('document', {
+		documentElement: { lang: 'en' },
+		createElement: () => ({ click: () => undefined })
+	});
+	vi.spyOn(URL, 'createObjectURL').mockImplementation((made) => {
+		blob = made as Blob;
+		return 'blob:made';
+	});
+	await Effect.runPromise(saving);
+	return (await blob.text()).split('\r\n');
+};
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -229,22 +243,31 @@ test('one supplier for many rows goes with them, and its file names the ID when 
 	]);
 	expect(summaryOf(book).counts).toMatchObject({ new: 2, wrong: 1 });
 
-	let blob = new Blob();
-	vi.stubGlobal('document', {
-		documentElement: { lang: 'en' },
-		createElement: () => ({ click: () => undefined })
-	});
-	vi.spyOn(URL, 'createObjectURL').mockImplementation((made) => {
-		blob = made as Blob;
-		return 'blob:made';
-	});
-	await Effect.runPromise(saveCorrected(book));
-	expect((await blob.text()).split('\r\n')).toEqual([
+	expect(await savedBy(saveCorrected(book))).toEqual([
 		'"Name","SKU","Price","Supplier"',
 		'"Mug 1","M-1","1","mill-2"',
 		'"Mug 2","M-2","2","mill-2"',
 		''
 	]);
+});
+
+test('a wrong row leaves with the ID of the supplier that a person chose among two of one name', async () => {
+	const book = await bookWith([
+		['Cup', 'M-1', 'x', 'Mill'],
+		['Mug', 'M-2', '2', 'Mill']
+	]);
+	answers(book);
+	const named = { id: 'mill-2', label: 'Mill' };
+	chooseForAll(
+		book,
+		{ key: 'k', rows: book.rows, from: 'Mill' },
+		{ column: 3, field: 'supplierId', text: 'Mill', named }
+	);
+	answers(book);
+	expect(await savedBy(saveWrong(book))).toContain(
+		'"Cup","M-1","x","mill-2","Price: Enter a number, such as 1234.5."'
+	);
+	expect(sentIn(book)[0]?.map(({ cells }) => cells[3])).toEqual(['mill-2', 'mill-2']);
 });
 
 test('another field for a column forgets what was corrected by hand in the old one', async () => {

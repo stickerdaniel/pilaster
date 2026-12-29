@@ -53,7 +53,7 @@ A server does not start when `by` is a field that no person fills in or holds ne
 
 ## Bring a file in
 
-1. **Choose a file.** The page takes a CSV file with up to 50,000 rows, 100 columns and 20 MB, and refuses another one before it sends anything. "Download" beside "Example file" saves one with the columns of the list and a row to replace.
+1. **Choose a file.** The page takes a CSV file with up to 50,000 rows, 100 columns and 20 MB, and refuses another one before it sends anything. "Download" under "Example" saves one with the columns of the list and a row to replace.
 2. **Match the columns.** A column finds its field by the title, by the name in the code or by one of its [other headings](#other-headings). The person chooses a field for each other column or leaves it out. A column that can be read in two ways, such as `01/02/2026`, shows one of its cells both ways and waits for a choice.
 3. **Check.** The page says for each row whether it makes a record, changes one or stays out, and why. Nothing is written yet. The person corrects a cell on the page, chooses one supplier for all rows with the same wrong name, or saves the wrong rows as a file with the reason behind each.
 4. **Import.** The page sends the rows and goes back to the list. The browser asks before it closes the tab until the last row has arrived. "Your actions" shows how far the import is, on another device too, and keeps the file of the wrong rows for 7 days.
