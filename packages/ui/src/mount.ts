@@ -7,23 +7,20 @@ import * as Stream from 'effect/Stream';
 import type { Component, Route } from 'effect/ui';
 import { BrowserHost } from 'effect/ui/html';
 import { browserRouter } from './browser-router.ts';
-import { focusHeadings } from './focus.ts';
+import { focusHeadings, listening } from './focus.ts';
 import { rememberScroll } from './scroll-memory.ts';
 import { SessionGate, sessionNow, SignIn, type SignedInApp } from './session/gate.ts';
 import { Sessions, type SessionOptions } from './session/sessions.ts';
 import { openRows } from './table/row-links.ts';
+import { showTrigger } from './trigger-in-view.ts';
 
-const followScheme = Effect.acquireRelease(
-	Effect.sync(() => {
-		const stop = new AbortController();
-		const dark = matchMedia('(prefers-color-scheme: dark)');
-		const follow = () => document.documentElement.classList.toggle('dark', dark.matches);
-		follow();
-		dark.addEventListener('change', follow, { signal: stop.signal });
-		return stop;
-	}),
-	(stop) => Effect.sync(() => stop.abort())
-);
+const followWindow = Effect.map(listening, ({ signal }) => {
+	const dark = matchMedia('(prefers-color-scheme: dark)');
+	const follow = () => document.documentElement.classList.toggle('dark', dark.matches);
+	follow();
+	dark.addEventListener('change', follow, { signal });
+	document.addEventListener('keydown', showTrigger, { capture: true, signal });
+});
 
 const followTabs = Effect.gen(function* () {
 	const { followStore } = yield* Sessions;
@@ -71,7 +68,7 @@ export const mountAdmin = <PagesNeed, SignInNeeds>(
 ) =>
 	Layer.unwrap(
 		Effect.as(
-			Effect.all([followScheme, followTabs, fontLoaded]),
+			Effect.all([followWindow, followTabs, fontLoaded]),
 			Layer.mergeAll(
 				BrowserHost.mount(SessionGate, sessionNow, root),
 				openRows,

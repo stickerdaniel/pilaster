@@ -1,6 +1,7 @@
 import type { Component } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { Popover } from 'effect/ui/kit';
+import { PopupPortal } from '../popup-portal.ts';
 import { cn } from './utils.ts';
 
 export { Popover };
@@ -10,7 +11,11 @@ type PopoverParts = Component.Headless.Parts<typeof Popover>;
 export const PopoverContent = <Msg>(
 	h: Html.H<Msg>,
 	popover: PopoverParts,
-	options: { readonly class?: string; readonly hidesWithAnchor?: boolean } = {}
+	options: {
+		readonly class?: string;
+		readonly hidesWithAnchor?: boolean;
+		readonly shows?: string | undefined;
+	} = {}
 ) =>
 	popover
 		.popup(
@@ -23,8 +28,11 @@ export const PopoverContent = <Msg>(
 		)
 		.attr('data-slot', 'popover-content')
 		.forward((popup) => {
-			const portal = popover.portal(h.div);
-			if (portal === undefined) return h.el('template');
 			const box = options.hidesWithAnchor ? h.div.class('data-anchor-hidden:invisible') : h.div;
-			return portal.children(popover.positioner(box).children(popup));
+			return PopupPortal(
+				h,
+				popover,
+				() => [popover.positioner(box).children(popup)],
+				options.shows
+			);
 		});

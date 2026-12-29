@@ -20,10 +20,16 @@ export const isLost = () => {
 const isClosing = () =>
 	document.querySelector(':is([role=dialog], [role=alertdialog])[inert]') !== null;
 
-const doneOn = (name: string, run: (element: HTMLElement) => void) =>
+const afterClosing = Effect.andThen(
+	nextFrame,
+	Effect.repeat(nextFrame, { while: () => isLost() && isClosing() })
+);
+
+const doneOn = (name: string, run: (element: HTMLElement) => void, first = Effect.void) =>
 	Command.make(name, { args: { ref: Renderer.Ref } }, ({ ref }) =>
 		Renderer.Refs.use((refs) => refs.lookup(ref)).pipe(
 			Effect.map(Option.filter(isInPage)),
+			Effect.tap((element) => (Option.isSome(element) ? first : Effect.void)),
 			Effect.map((element) => {
 				if (Option.isSome(element)) run(element.value);
 			})
@@ -33,14 +39,18 @@ const doneOn = (name: string, run: (element: HTMLElement) => void) =>
 const focusOn = (
 	name: string,
 	choose: (element: HTMLElement) => HTMLElement | null | undefined | false,
-	options?: FocusOptions
-) => doneOn(name, (element) => (choose(element) || undefined)?.focus(options));
+	options?: FocusOptions,
+	first?: Effect.Effect<void>
+) => doneOn(name, (element) => (choose(element) || undefined)?.focus(options), first);
 
 export const FocusIfLost = focusOn('FocusIfLost', (element) => isLost() && element);
 
-export const FocusInPlaceIfLost = focusOn('FocusInPlaceIfLost', (element) => isLost() && element, {
-	preventScroll: true
-});
+export const FocusInPlaceIfLost = focusOn(
+	'FocusInPlaceIfLost',
+	(element) => isLost() && element,
+	{ preventScroll: true },
+	afterClosing
+);
 
 export const Focus = focusOn('Focus', (element) => element);
 
@@ -50,20 +60,6 @@ const firstInputIn = (element: HTMLElement) =>
 	);
 
 export const FocusFirstInput = focusOn('FocusFirstInput', firstInputIn);
-
-export const FocusOpened = Mount.make(
-	'FocusOpened',
-	{ args: { open: Schema.Boolean, field: Schema.NullOr(Schema.String) } },
-	(element: HTMLElement, _, changes) =>
-		Effect.as(
-			Stream.runForEach(changes, ({ open }) =>
-				Effect.sync(() => {
-					if (open) firstInputIn(element)?.focus();
-				})
-			),
-			Component.noop
-		)
-);
 
 const PLACE = 'place';
 const hashOf = (place: string) => `#${encodeURIComponent(place)}`;
@@ -115,7 +111,7 @@ export const GoTo = Command.make(
 		)
 );
 
-const listening = Effect.acquireRelease(
+export const listening = Effect.acquireRelease(
 	Effect.sync(() => new AbortController()),
 	(controller) => Effect.sync(() => controller.abort())
 );
@@ -202,12 +198,7 @@ export const focusHeadings = Layer.effectDiscard(
 		const router = yield* Router.Router;
 		yield* router.settled.pipe(
 			Stream.filter(({ quiet }) => !quiet),
-			Stream.tap(() =>
-				Effect.andThen(
-					nextFrame,
-					Effect.repeat(nextFrame, { while: () => isLost() && isClosing() })
-				)
-			),
+			Stream.tap(() => afterClosing),
 			Stream.runForEach(() =>
 				Effect.sync(() => {
 					if (isLost())

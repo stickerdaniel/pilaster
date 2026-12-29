@@ -115,9 +115,22 @@ test('the panel that opens by itself leaves the keyboard alone, and the list wor
 }) => {
 	await open(page, await start(fixtures(46, 3)), { path: '/repairs' });
 	const { start: press } = await planOnAll(page, 46);
+	const reached = await page.evaluateHandle(() => {
+		const targets: Node[] = [];
+		document.addEventListener('focusin', ({ target }) => {
+			if (target instanceof Node) targets.push(target);
+		});
+		return targets;
+	});
 	await press.click();
 	await expect(panel(page)).toBeVisible();
 	await expect(panel(page).locator(':focus')).toHaveCount(0);
+	expect(
+		await panel(page).evaluate(
+			(node, targets) => targets.some((target) => node.contains(target)),
+			reached
+		)
+	).toBe(false);
 	await expect(panel(page)).toContainText('43 done, 3 left out. The 3 stay selected in the list.');
 	const before = await ticked(page).count();
 	await boxes(page).first().click();

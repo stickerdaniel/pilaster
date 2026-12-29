@@ -152,6 +152,7 @@ export const Shell = Html.component({
 					)
 				),
 			AccountMenu(h, {
+				key: side,
 				props: { side, links, signOut },
 				slots: {
 					person: [
