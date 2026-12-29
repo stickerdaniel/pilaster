@@ -19,7 +19,6 @@ import { queriesOf, refusalIn } from '../resource/resource-queries.ts';
 import { columnCard } from './dashboard-cards.ts';
 import type { Kit, NumberCard } from './kit.ts';
 import { metricHelp } from './metric-help.ts';
-import { NUMBERS } from './parts.ts';
 import { routeTo, RouteValue, type AnyRoutes } from './routes.ts';
 
 const NumbersProps = Schema.Struct({
@@ -99,6 +98,10 @@ export const numbersOf = (kit: Kit, routes: AnyRoutes, place: 'list' | 'record')
 		restore: false
 	}).make({
 		init: () => ({ help: null }),
+		onPropsChange: ({ route, drawer }, previous) =>
+			drawer && routes.print(route) !== routes.print(previous.route)
+				? NumbersMessage.Closed()
+				: undefined,
 		update: {
 			OpenedHelp: ($, { metric }) => $.evolve({ help: () => metric }),
 			ClosedHelp: ($) => $.evolve({ help: () => null }),
@@ -137,7 +140,7 @@ export const numbersOf = (kit: Kit, routes: AnyRoutes, place: 'list' | 'record')
 			if (drawer === null) return cards();
 			return Drawer(h, {
 				key: 'drawer',
-				props: { open: drawer, id: NUMBERS },
+				props: { open: drawer },
 				onEmit: {
 					RequestedOpen: () => undefined,
 					RequestedClose: () => NumbersMessage.Closed(),

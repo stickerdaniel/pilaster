@@ -357,30 +357,21 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		return measured === undefined ? undefined : bound.field(of, measured);
 	};
 
-	const trends = panel.cards.flatMap((card) =>
-		'inRowsOf' in card && card.inRowsOf.resourceName === resourceName
-			? card.metrics.map((metric): RowTrend => ({
-					id: `card ${metric.metricName}`,
-					title: `${metric.title}, last 7 days`,
-					metric,
-					through: card.through,
-					measured: measuredIn(metric)
-				}))
-			: []
-	);
-
-	const numbers: Record<'list' | 'record', readonly NumberCard[]> = {
-		list: panel.cards.flatMap((card) =>
-			'besideListOf' in card && card.besideListOf.resourceName === resourceName
-				? card.metrics.map((metric) => ({ ...card, metric }))
-				: []
-		),
-		record: panel.cards.flatMap((card) =>
-			'onRecordsOf' in card && card.onRecordsOf.resourceName === resourceName
-				? card.metrics.map((metric) => ({ ...card, metric }))
-				: []
-		)
-	};
+	const cardsOn = (place: 'inRowsOf' | 'besideListOf' | 'onRecordsOf') =>
+		panel.cards.flatMap((card) => {
+			const { [place]: on }: { readonly [Place in typeof place]?: AnyResource } = card;
+			return on?.resourceName === resourceName
+				? card.metrics.map((metric): NumberCard => ({ ...card, metric }))
+				: [];
+		});
+	const trends = cardsOn('inRowsOf').map(({ metric, through = '' }): RowTrend => ({
+		id: `card ${metric.metricName}`,
+		title: `${metric.title}, last 7 days`,
+		metric,
+		through,
+		measured: measuredIn(metric)
+	}));
+	const numbers = { list: cardsOn('besideListOf'), record: cardsOn('onRecordsOf') };
 
 	const isSeenBy =
 		(person: string) =>

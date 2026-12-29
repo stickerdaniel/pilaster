@@ -56,6 +56,9 @@ const SHOWN_PARTS = 5;
 const CARD =
 	'relative grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 rounded-xl bg-card p-4 shadow-xs ring-1 ring-foreground/10 md:p-6';
 const FOCUS = 'outline-hidden focus-visible:ring-3 focus-visible:ring-ring/50';
+const LINK = 'rounded-sm underline-offset-4 outline-hidden';
+const STRETCHED =
+	'after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50';
 
 const failureOf = (result: TallyResult) => {
 	if (!AsyncResult.isFailure(result)) return undefined;
@@ -72,14 +75,7 @@ const heading = <Msg>(h: Html.H<Msg>, { metric, href, help }: Card<Msg>, stretch
 	h.div.class('flex items-center gap-1.5 pb-1 text-muted-foreground max-md:col-span-2').children(
 		h.h2.children(
 			h.a
-				.class(
-					cn(
-						'rounded-sm underline-offset-4 outline-hidden group-hover:underline',
-						stretched
-							? 'after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50'
-							: FOCUS
-					)
-				)
+				.class(cn(LINK, 'group-hover:underline', stretched ? STRETCHED : FOCUS))
 				.attr('href', href)
 				.children(metric.title)
 		),
@@ -426,9 +422,7 @@ export const columnCard = <Msg>(h: Html.H<Msg>, card: ColumnCard<Msg>) => {
 				h.div.class('flex min-w-0 items-center gap-1.5').children(
 					h.h2.children(
 						h.a
-							.class(
-								'rounded-sm underline-offset-4 outline-hidden after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50 [[href]]:group-hover:underline [[href]]:after:absolute [[href]]:after:inset-0'
-							)
+							.class(cn(LINK, href !== undefined && `group-hover:underline ${STRETCHED}`))
 							.attrs({ href, tabindex: href === undefined ? '-1' : undefined })
 							.children(
 								title,

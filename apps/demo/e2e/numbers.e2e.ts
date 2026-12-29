@@ -133,6 +133,23 @@ test('a person reads the days of a trend with the keyboard and closes the drawer
 	expect(asked).toHaveLength(before);
 });
 
+test('a person taps a card on a phone and sees the rows that it counted', async ({
+	page,
+	start
+}) => {
+	await page.setViewportSize(PHONE);
+	await open(page, await start(set), { file: FILE });
+	await button(page).click();
+	const card = drawer(page).getByRole('listitem').first();
+	await expect(card.getByRole('slider')).toBeVisible();
+	const [number = '-'] =
+		(await card.textContent())?.match(/(?<=days)\d+(?=bookings?Previous)/) ?? [];
+	await card.getByRole('link').click();
+	await expect(drawer(page)).toHaveCount(0);
+	await expect(page.getByText(`${number} bookings`, { exact: true })).toBeVisible();
+	await expect(button(page)).toBeFocused();
+});
+
 test('a person at a wide page tabs from the button to the cards and their link brings the list to the number', async ({
 	page,
 	start

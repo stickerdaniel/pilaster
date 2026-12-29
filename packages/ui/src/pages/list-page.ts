@@ -97,7 +97,7 @@ import {
 import { exportClosed } from './exporting.ts';
 import { popupFallback } from './fallbacks.ts';
 import { emptyLens, listIntro } from './list-intro.ts';
-import { BLOCKED, COLUMNS_POPUP, itemOf, message, noticeOn, NUMBERS } from './parts.ts';
+import { BLOCKED, COLUMNS_POPUP, itemOf, message, noticeOn } from './parts.ts';
 import { Choice, columnsIn, columnsOf, Kept, numbersKeyOf, pageSizeOf } from './person-store.ts';
 import { rowTrendColumn, rowTrendQueries, trendResults, type Results } from './row-trends.ts';
 import { partAs, partOf, prefixOf, RouteValue, type AnyRoutes } from './routes.ts';
@@ -177,8 +177,7 @@ const ListMessage = UiSchema.TaggedEnum({
 	Edited: { act: AnyAct },
 	ChangedPhone: { phone: Schema.Boolean },
 	ChangedWide: { wide: Schema.Boolean },
-	ToggledNumbers: { open: Schema.Boolean },
-	LeftNumbers: {}
+	ToggledNumbers: { open: Schema.NullOr(Schema.Boolean) }
 });
 
 const Acted = Schema.Struct({ id: Schema.String, row: Schema.Int, landed: Schema.Boolean });
@@ -824,7 +823,6 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 					$.model.wide === false
 						? $.evolve({ numbers: () => open })
 						: $.emit(PageEvents.Chose({ key: numbersKey, choice: open ? 1 : 0 })),
-				LeftNumbers: () => $.evolve({ numbers: () => null }),
 				Edited: ({ act }) => {
 					const editors = editorsFor($.props.person);
 					if (!editors) return $.model;
@@ -1151,7 +1149,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 					props: { person, route: h.props.route, drawer, asks: true },
 					onEmit: {
 						Closed: () => ListMessage.ToggledNumbers({ open: false }),
-						Left: () => ListMessage.LeftNumbers()
+						Left: () => ListMessage.ToggledNumbers({ open: null })
 					},
 					fallback: ({ _tag }) => popupFallback(h, 'The numbers', _tag === 'Failure')
 				});
@@ -1183,10 +1181,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 										class: 'aria-expanded:bg-muted max-md:-my-1 max-md:h-10',
 										onPress: ListMessage.ToggledNumbers({ open: !isOpen })
 									})
-										.attrs({
-											'aria-expanded': `${isOpen}`,
-											'aria-controls': isOpen ? NUMBERS : undefined
-										})
+										.attr('aria-expanded', `${isOpen}`)
 										.children(Icon(h, ChartColumnIcon), 'Numbers'),
 									wide === false && numbers !== null && cards(numbers)
 								)
@@ -1195,7 +1190,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 					PagedTable(h, {
 						within: within !== undefined,
 						beside: hasNumbers(h.props) && {
-							content: isBeside && h.div.id(NUMBERS).children(wide && cards(null))
+							content: isBeside && h.div.children(wide && cards(null))
 						},
 						noun,
 						columns: columnsFor(person, shown, {
