@@ -2,7 +2,7 @@ import * as Effect from 'effect/Effect';
 import { Command, Mount, Router, type View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { cn } from '#repo/components/internal';
-import { Focus } from '../focus.ts';
+import { FocusInPlace } from '../focus.ts';
 import { plainRow, valuesOf, type Kit } from '../pages/kit.ts';
 import type { AnyRoutes } from '../pages/routes.ts';
 import { applySaved, type SavedChange } from '../pages/saved.ts';
@@ -265,7 +265,7 @@ export const editorsOf = (kit: Kit) => {
 				...(loads
 					? [LoadEditor.make({}).pipe(Command.map((arrived) => on(Act.Loaded({ arrived }))))]
 					: []),
-				...(focus ? [Focus.make({ ref: focus }).pipe(Command.asNoop)] : []),
+				...(focus ? [FocusInPlace.make({ ref: focus }).pipe(Command.asNoop)] : []),
 				...(goes ? [Router.push(routes, goes).pipe(Command.asNoop)] : [])
 			]
 		};
