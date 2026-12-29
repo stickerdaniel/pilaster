@@ -139,7 +139,8 @@ export const PagedTable = <
 	Row extends { readonly id: string; readonly readAt?: number },
 	Field extends string,
 	R = never,
-	Needs = never
+	Needs = never,
+	Beside = never
 >(
 	h: Html.H<Msg>,
 	options: {
@@ -173,7 +174,7 @@ export const PagedTable = <
 		readonly onPageSize: (size: number) => Msg;
 		readonly onMove: (position: Position) => Msg;
 		readonly within: boolean;
-		readonly beside?: false | { readonly content: View.Children<Msg, Needs>[number] };
+		readonly beside?: false | { readonly content: View.Children<Msg, Beside>[number] };
 		readonly editors?: Editors<Msg, R> | undefined;
 		readonly pencils:
 			| false

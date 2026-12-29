@@ -67,9 +67,8 @@ const opens = Effect.fn(function* (
 
 const main = Locator.tag('main');
 const cardAt = ({ title }: Admin.AnyMetric) =>
-	Locator.and(
-		Locator.tag('li'),
-		Locator.has(Locator.and(Locator.tag('h2'), Locator.text(new RegExp(`^${title}`))))
+	Locator.make(`the card ${title}`, (root) =>
+		Locator.all(root, Locator.tag('li')).filter((card) => Locator.textOf(card).startsWith(title))
 	);
 const cardOf = (session: Session, metric: Admin.AnyMetric) =>
 	session.root
@@ -321,13 +320,12 @@ test('the rows and the foot stand while a card waits, and a missing number leave
 			let fails = true;
 			const answered = (body: string, tag: string) =>
 				fails && tag === 'BookingTally' ? body.replace(/"figure":\{.*?\]\},?/, '') : body;
-			const session = yield* visit((yield* startDemo(few)).url, {
-				url: '/bookings',
-				views: numbersPages(CARDS),
-				wide: true,
+			const session = yield* opens(yield* startDemo(few), '/bookings', {
+				wide: false,
 				changed: { answered }
 			});
 			const late = yield* session.delayNext('BookingTally');
+			yield* session.setWide(true);
 			yield* session.until(late.caught);
 			expect(session.rows()).toHaveLength(10);
 			expect(footOf(session)).toBe('10 bookings');

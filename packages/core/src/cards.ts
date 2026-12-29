@@ -86,11 +86,14 @@ type Fits<C extends AnyCard> = C extends CardInRows
 				readonly through: RecordSchema extends C['metrics'][number]['of']['schema']
 					? unknown
 					: Refers<C['through'], C['metrics'][number]['of'], C['onRecordsOf']>;
+				readonly metrics: unknown;
+				readonly startsWith?: unknown;
 			}
 		: C extends CardBesideList
 			? {
 					readonly besideListOf: unknown;
 					readonly metrics: OfTheList<C['metrics'], C['besideListOf']>;
+					readonly startsWith?: unknown;
 				}
 			: unknown;
 
