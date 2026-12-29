@@ -1,4 +1,4 @@
-const SIGNS = /^'*[=+\-@\t\r\n＝＋－＠]/;
+const SIGNS = /^['\0]*[=+\-@\t\r\n＝＋－＠]/;
 const PHONE = /^\+[\d ()]+$/;
 
 export const cell = (value: string | number | boolean | null | undefined) => {
