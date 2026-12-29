@@ -1,0 +1,44 @@
+import * as Effect from 'effect/Effect';
+import { Component, Mount } from 'effect/ui';
+
+const DIALOG = ':has(> [data-slot=dialog-content], > * > [data-slot=drawer-content])';
+
+const showAgain = (popup: HTMLElement) => {
+	const marked = popup.querySelectorAll('[autofocus]');
+	for (const each of marked) each.removeAttribute('autofocus');
+	popup.hidePopover();
+	popup.showPopover();
+	for (const each of marked) each.setAttribute('autofocus', '');
+};
+
+export const PopupsFirst = Mount.make('PopupsFirst', {}, (messages: HTMLElement) =>
+	Effect.as(
+		Effect.acquireRelease(
+			Effect.sync(() => {
+				const controller = new AbortController();
+				let opened: readonly HTMLElement[] = [];
+				const raise = () => {
+					opened = opened.filter((popup) => popup.matches(':popover-open'));
+					const dialog = opened.findLastIndex((popup) => popup.matches(DIALOG));
+					for (const popup of opened.slice(dialog + 1)) showAgain(popup);
+				};
+				document.addEventListener(
+					'beforetoggle',
+					({ target, newState }) => {
+						if (!(target instanceof HTMLElement)) return;
+						if (target === messages) {
+							if (newState === 'open') queueMicrotask(raise);
+							return;
+						}
+						const others = opened.filter((popup) => popup !== target);
+						opened = newState === 'open' ? [...others, target] : others;
+					},
+					{ capture: true, signal: controller.signal }
+				);
+				return controller;
+			}),
+			(controller) => Effect.sync(() => controller.abort())
+		),
+		Component.noop
+	)
+);
