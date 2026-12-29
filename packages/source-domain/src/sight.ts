@@ -3,10 +3,26 @@ import { matches } from '@alchemy.run/domain/Filter';
 import * as DateTime from 'effect/DateTime';
 import { accessOf, hides, type RecordSchema, type Rule } from '#repo/core/internal';
 
+export type RulesOn<F extends PropertyKey, Person, Values> = {
+	readonly [Field in F]?: Rule<Person, Values>;
+};
+
+export type Checked<Ac, F extends PropertyKey, Person, Values> = {
+	readonly [Field in keyof Ac]: Field extends F ? Ac[Field] & Rule<Person, Values> : never;
+};
+
 export interface Rules<S extends RecordSchema, Person> {
 	readonly sees?: ((person: Person) => Domain.Filter<S['Type']>) | undefined;
-	readonly access?: { readonly [F in keyof S['fields']]?: Rule<Person, S['Type']> } | undefined;
+	readonly access?: RulesOn<keyof S['fields'], Person, S['Type']> | undefined;
 }
+
+export type MayHide<O> = O extends { readonly access?: infer Ac }
+	? {
+			[F in keyof NonNullable<Ac>]-?: 'hidden' extends keyof NonNullable<NonNullable<Ac>[F]>
+				? F
+				: never;
+		}[keyof NonNullable<Ac>]
+	: never;
 
 interface Sighted<S extends RecordSchema, Person> extends Rules<S, Person> {
 	readonly schema: S;
