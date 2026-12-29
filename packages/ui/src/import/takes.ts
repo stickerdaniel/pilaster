@@ -6,7 +6,7 @@ import { columnIn, type Column } from './values.ts';
 
 export const ID = 'id';
 
-export interface Required extends Pick<Field, 'id' | 'title'> {
+interface Needed extends Pick<Field, 'id' | 'title'> {
 	readonly isClosed: boolean;
 }
 
@@ -15,7 +15,7 @@ export interface Takes {
 	readonly by: string | undefined;
 	readonly targets: readonly Target[];
 	readonly closed: ReadonlyArray<Target & { readonly why: string }>;
-	readonly required: readonly Required[];
+	readonly required: readonly Needed[];
 	readonly field: (id: string) => AnyBoundField;
 	readonly fits: (id: string, value: unknown) => boolean;
 	readonly titleOf: (id: string) => string;
