@@ -3,7 +3,7 @@ import * as Schema from 'effect/Schema';
 import type { SqlClient } from 'effect/sql/SqlClient';
 import type { Fragment } from 'effect/sql/Statement';
 import { PRODUCT_NAME, type RunEnd } from '#repo/core/internal';
-import { DELETIONS_NAME, TABLES_NAME } from './postgres-deletions.ts';
+import { DELETIONS_NAME, lacksColumn, TABLES_NAME } from './postgres-deletions.ts';
 import {
 	ALIVE,
 	LEASE,
@@ -116,19 +116,14 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 				cells text,
 				PRIMARY KEY (run, at)
 			)`;
-			const lacks = (table: string, column: string) =>
-				Effect.map(
-					sql`SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass(${table}) AND attname = ${column}`,
-					(found) => found.length === 0
-				);
-			if (yield* lacks(LOCK, 'forgotten'))
+			if (yield* lacksColumn(sql, LOCK, 'forgotten'))
 				yield* sql`ALTER TABLE ${runs} ADD COLUMN lane text NOT NULL DEFAULT 'actions',
 					ADD COLUMN taken int NOT NULL DEFAULT 0, ADD COLUMN progress int, ADD COLUMN goal int,
 					ADD COLUMN result text, ADD COLUMN file text,
 					ADD COLUMN spent text[] NOT NULL DEFAULT '{}',
 					ADD COLUMN erased boolean NOT NULL DEFAULT false,
 					ADD COLUMN forgotten boolean NOT NULL DEFAULT false`;
-			if (yield* lacks(LINES, 'cells')) {
+			if (yield* lacksColumn(sql, LINES, 'cells')) {
 				yield* sql`ALTER TABLE ${runs} ADD COLUMN left_out int`;
 				yield* sql`ALTER TABLE ${lines} ADD COLUMN line int, ADD COLUMN revision int,
 					ADD COLUMN key text, ADD COLUMN met text[] NOT NULL DEFAULT '{}', ADD COLUMN cells text`;

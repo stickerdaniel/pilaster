@@ -476,7 +476,7 @@ describe.each([
 				})
 		));
 
-	test('a storage that refuses keeps a deletion open until it takes the file, and a work without a file goes on', () => {
+	test('a storage that refuses keeps a deletion open until it takes the file, and the result of a later work stays', () => {
 		let isHeld = true;
 		return run(
 			{
@@ -510,6 +510,16 @@ describe.each([
 					expect(yield* deletionOf('p-1001')).toBe('running');
 					expect(storage.files.size).toBe(1);
 					expect(yield* ada.PilasterResult({ id: 'file' })).toEqual({ _tag: 'Erased' });
+					const asked = storage.state.removals.length;
+					yield* time.jump('3 hours');
+					yield* settled(
+						Effect.sync(() => storage.state.removals.length),
+						(removals) => removals > asked
+					);
+					expect(yield* ada.PilasterResult({ id: 'text' })).toEqual({
+						_tag: 'Text',
+						text: ' 900000'
+					});
 					storage.state.fails = null;
 					yield* time.jump('3 hours');
 					yield* isErased('p-1001');

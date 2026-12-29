@@ -12,6 +12,12 @@ export const enterTable = (sql: SqlClient, name: string, { aggregate, resource }
 	sql`INSERT INTO ${sql(TABLES_NAME)} (name, aggregate, resource)
 		VALUES (${name}, ${aggregate}, ${resource}) ON CONFLICT DO NOTHING`;
 
+export const lacksColumn = (sql: SqlClient, table: string, column: string) =>
+	Effect.map(
+		sql`SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass(${table}) AND attname = ${column}`,
+		(found) => found.length === 0
+	);
+
 export const openDeletions = Effect.fnUntraced(function* (sql: SqlClient) {
 	const [tables, deletions] = [sql(TABLES_NAME), sql(DELETIONS_NAME)];
 	const at = (millis: number) => sql`to_timestamp(${millis}::float8 / 1000)`;
@@ -27,8 +33,11 @@ export const openDeletions = Effect.fnUntraced(function* (sql: SqlClient) {
 			)`;
 			yield* sql`CREATE TABLE IF NOT EXISTS ${deletions} (
 				aggregate text, id text, person text NOT NULL, due timestamptz,
+				emptied text[] NOT NULL DEFAULT '{}',
 				PRIMARY KEY (aggregate, id)
 			)`;
+			if (yield* lacksColumn(sql, DELETIONS_NAME, 'emptied'))
+				yield* sql`ALTER TABLE ${deletions} ADD COLUMN emptied text[] NOT NULL DEFAULT '{}'`;
 		})
 	);
 
@@ -59,6 +68,15 @@ export const openDeletions = Effect.fnUntraced(function* (sql: SqlClient) {
 				Effect.map((found) => found.map(({ resource }) => resource)),
 				Effect.orDie
 			),
+		emptiedFor: (aggregate, id) =>
+			sql<{ readonly emptied: readonly string[] }>`SELECT emptied FROM ${deletions}
+				WHERE aggregate = ${aggregate} AND id = ${storable(id)}`.pipe(
+				Effect.map(([found]) => found?.emptied ?? []),
+				Effect.orDie
+			),
+		emptied: (aggregate, id, resource) =>
+			done(sql`UPDATE ${deletions} SET emptied = array_append(emptied, ${resource})
+				WHERE aggregate = ${aggregate} AND id = ${storable(id)}`),
 		forget: (aggregate, id) =>
 			Effect.gen(function* () {
 				const opened = yield* sql<{ readonly name: string }>`SELECT DISTINCT name FROM ${tables}
