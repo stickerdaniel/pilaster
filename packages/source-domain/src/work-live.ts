@@ -133,10 +133,7 @@ export const worksOf = Effect.fnUntraced(function* (
 						)
 					)
 				)
-			).pipe(
-				Stream.rechunk(1),
-				Stream.tap(() => heard)
-			);
+			).pipe(Stream.tap(() => heard));
 		};
 
 		const step: Running<never>['step'] = (name, schema, execute) =>
