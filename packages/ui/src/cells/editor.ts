@@ -212,7 +212,13 @@ export const cellEditorOf = (kit: Kit) => {
 					: next;
 			},
 			TypedAhead: ($, { to }) =>
-				to === null ? $.model : commit($, $.model, { ...SAVE, to, bad: isUnfinished($.props.box) }),
+				to === null
+					? $.model
+					: commit($, $.model, {
+							...(to === 'away' ? LEFT : SAVE),
+							to,
+							bad: isUnfinished($.props.box)
+						}),
 			Settled: ($, { cell }) => {
 				const { draft } = $.model;
 				if (cell.stands === 'saved') return { ...$.model, row: cell.row, base: cell.draft };
