@@ -56,6 +56,7 @@ The server of this resource needs a storage, and TypeScript names `FileStore` un
 - "Cancel" and a form that a person closes end the upload. "Remove" takes the file off with the next save, and "Undo" brings it back before.
 - On a phone, a field that takes pictures has a button for the camera. Write `image/*` or a type such as `image/jpeg` in `accept` for it.
 - The page of the record and the form have a button that asks for a fresh address. PNG, JPEG, WebP, GIF and AVIF open in a new tab, and every other type is a download.
+- When the storage does not give the file, the field says "The file could not be opened. Try again." In Safari, a download whose connection breaks shows nothing, because the browser does not report it.
 
 ## Put a file on a record
 

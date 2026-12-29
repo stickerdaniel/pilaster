@@ -26,18 +26,18 @@ export const recordFileOf = (kit: Kit) =>
 	Html.component({
 		name: 'RecordFile',
 		props: Schema.Struct({ record: Schema.String, file: StoredFile, small: Schema.Boolean }),
-		model: Schema.Struct({ opens: Schema.Boolean, failure: Schema.String }),
+		model: Schema.Struct({ opens: Schema.Int, failure: Schema.String }),
 		message: Message,
 		restore: false
 	}).make({
-		init: () => ({ opens: false, failure: '' }),
+		init: () => ({ opens: 0, failure: '' }),
 		update: {
-			Opened: ($) => $.set({ opens: true, failure: '' }),
-			Answered: ($, { failure }) => $.set({ opens: false, failure })
+			Opened: ($) => $.set({ opens: $.model.opens + 1, failure: '' }),
+			Answered: ($, { failure }) => $.set({ opens: 0, failure })
 		},
 		subscriptions: ({ props: { record, file }, model: { opens } }) => [
-			opens &&
-				Subscription.make('open', [], () =>
+			opens > 0 &&
+				Subscription.make('open', opens, () =>
 					Stream.map(Stream.fromEffect(openFile(kit, record, file)), (failure) =>
 						Message.Answered({ failure })
 					)
