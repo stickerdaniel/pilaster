@@ -295,7 +295,11 @@ test('a person closes the sidebar as soon as they see it, and it is closed after
 	await holdTasks(page, '[aria-label="Toggle sidebar"]');
 	await open(page, full);
 	await page.getByRole('button', { name: 'Toggle sidebar' }).click();
-	expect(await page.evaluate(() => localStorage.getItem('admin/sidebar'))).toBe('collapsed');
+	await page.reload();
+	await expect(page.getByRole('button', { name: 'Toggle sidebar' })).toHaveAttribute(
+		'aria-expanded',
+		'false'
+	);
 });
 
 test('the sidebar closes on a wide page and opens as a sheet on a phone', async ({
