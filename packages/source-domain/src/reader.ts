@@ -3,6 +3,7 @@ import type { Host, ViewKey } from '@alchemy.run/domain/View';
 import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
+import * as Struct from 'effect/Struct';
 import {
 	acceptsNull,
 	actionsOf,
@@ -20,8 +21,10 @@ import {
 	labelOfList,
 	lengthOf,
 	lineOf,
+	mayExport,
 	mayHide,
 	mayRead,
+	mayShow,
 	mayUse,
 	narrowedOf,
 	narrowingIn,
@@ -35,12 +38,15 @@ import {
 	type AnyResource,
 	type Contains,
 	type Counted,
+	type ExportAsked,
+	type ExportPage,
 	type ForEach,
 	type Viewer
 } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
 import { deletionIn } from './deletion.ts';
 import { changesWith } from './history-changes.ts';
+import { EXPORTED_AT_ONCE } from './export.ts';
 import { entriesOf, type Past } from './history.ts';
 import {
 	offersOf,
@@ -71,6 +77,7 @@ import {
 	kindIn,
 	openDeletions,
 	openTable,
+	sortedIn,
 	termIn,
 	type Order,
 	type RecordStore,
@@ -519,6 +526,11 @@ export const readerOf = <N extends string>(
 			return yield* own.lastCursor(yield* select(asker, filtered, { sort }), sort, take);
 		});
 
+		const byIdAfter = (selection: Selection<AnyRecord>, id: string | null, take: number) => {
+			const from = id === null ? null : print(positionOf(id, id));
+			return Effect.catchTag(own.page(selection, BY_ID, from, take), 'CursorRefused', Effect.die);
+		};
+
 		const after = Effect.fn(function* (
 			asker: Person,
 			{
@@ -528,18 +540,36 @@ export const readerOf = <N extends string>(
 				...filtered
 			}: Filtered & { readonly id: string | null; readonly take: number; readonly at?: number }
 		) {
-			const from = id === null ? null : print(positionOf(id, id));
-			const { entries } = yield* Effect.catchTag(
-				own.page(
-					yield* select(asker, filtered, { sort: BY_ID, ...(at !== undefined && { at }) }),
-					BY_ID,
-					from,
-					take
-				),
-				'CursorRefused',
-				Effect.die
+			const { entries } = yield* byIdAfter(
+				yield* select(asker, filtered, { sort: BY_ID, ...(at !== undefined && { at }) }),
+				id,
+				take
 			);
 			return yield* rowsOf(asker, entries);
+		});
+
+		const exported = Effect.fn(function* (
+			asker: Person,
+			{ after: id, fields, sort, ...filtered }: ExportAsked
+		) {
+			const closed = fields.find((field) => !mayShow(resource, asker)(field));
+			if (closed !== undefined) return yield* new FieldUnseen({ field: closed });
+			const { entries, next } = yield* byIdAfter(
+				yield* select(asker, filtered, { sort }),
+				id,
+				EXPORTED_AT_ONCE
+			);
+			const among = references.filter(({ input }) => fields.includes(input));
+			const names = yield* namesFor(asker, entries, among);
+			const rows = entries.map((record): ExportPage['rows'][number] => {
+				const withheld = withheldFrom(sighted, asker, record);
+				return {
+					record: Struct.pick(names.seen(seenPartOf(sighted, asker, record)), ['id', ...fields]),
+					labels: labelsFor(record, withheld, names).labels,
+					place: positionOf(sortedIn(sighted.schema.fields, record, sort.by), record.id).value
+				};
+			});
+			return { rows, next: next === null ? null : (entries.at(-1)?.id ?? null) };
 		});
 
 		const latestOf = Effect.fn(function* (id: string) {
@@ -861,6 +891,10 @@ export const readerOf = <N extends string>(
 			page: withRight('list', page),
 			lastPage: withRight('lastPage', lastPage),
 			after: withRight('list', after),
+			exported: (asker: Person, asked: ExportAsked) =>
+				mayExport(resource, holds(asker as never))
+					? exported(asker, asked)
+					: Effect.fail(new RightMissing({ resource: resourceName })),
 			known: withRight('list', known),
 			rowsOf,
 			titles: withRight('list', titles),

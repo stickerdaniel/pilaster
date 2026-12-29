@@ -216,11 +216,14 @@ export type Connection = Effect.Success<ReturnType<typeof open>>;
 
 const checkServed = (
 	{ apiName, serves }: Domain.Api.Any,
-	{ reads }: { readonly reads: AnyResource['reads'] | LensReads }
+	{
+		reads,
+		exports
+	}: { readonly reads: AnyResource['reads'] | LensReads; readonly exports?: AnyResource['exports'] }
 ) => {
 	const served: readonly unknown[] = serves;
-	const unserved = Object.values<Query | undefined>({ ...reads }).flatMap((query) =>
-		query && !served.includes(query) ? [query] : []
+	const unserved = Object.values<Query | undefined>({ ...reads, exports: exports?.query }).flatMap(
+		(query) => (query && !served.includes(query) ? [query] : [])
 	);
 	if (unserved.length > 0)
 		refuse(unserved.map(({ queryName }) => `${apiName} does not serve ${queryName}`).join('\n'));
@@ -234,6 +237,7 @@ const servedIn = ({ serves }: Domain.Api.Any, name: string) =>
 type Importing = NonNullable<PanelSources['imports']>;
 type Pulsing = NonNullable<PanelSources['pulse']>;
 type Searching = NonNullable<PanelSources['search']>;
+type Exporting = NonNullable<PanelSources['exported']>;
 
 const panelSourceOf =
 	(api: Domain.Api.Any, resources: readonly AnyResource[]) =>
@@ -284,6 +288,10 @@ const panelSourceOf =
 					resources: resources.map(({ resourceName }) => resourceName),
 					find: (asked) => ask(search, asked) as ReturnType<Searching['find']>
 				}
+			}),
+			...(resources.some((resource) => resource.exports) && {
+				exported: ({ query }, asked) =>
+					ask(query as unknown as Domain.Query.Any, asked) as ReturnType<Exporting>
 			}),
 			...(pulse && { pulse: (held) => ask(pulse, held) as ReturnType<Pulsing> })
 		};

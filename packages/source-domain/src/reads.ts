@@ -43,7 +43,7 @@ const Cursor = Schema.NullOr(Schema.String);
 
 class RecordTouched extends Domain.Event('RecordTouched') {}
 
-const guards = <Rights extends readonly Right[]>(...rights: Rights) =>
+export const guards = <Rights extends readonly Right[]>(...rights: Rights) =>
 	[...new Set(rights)] as unknown as Rights;
 
 export const viewsOf = <const N extends string, Session extends Right, R extends Right | RightPair>(
