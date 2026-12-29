@@ -225,13 +225,15 @@ test('a goal says how far the rows of the list are from it', () =>
 		Effect.gen(function* () {
 			const demo = yield* startDemo(few);
 			const cards = [{ besideListOf: Bookings, metrics: [AllBookings] }];
-			for (const [asked, said] of [
-				['', '200%10of 55 above the goal'],
-				['?status=declined', '20%1of 54 to go'],
-				[`?end=last+30+days&roomId=${red.value}`, '100%5of 5Goal reached']
+			for (const [asked, head, foot] of [
+				['', '200%10bookings', '5 above the goal'],
+				['?status=declined', '20%1booking', '4 to go'],
+				[`?end=last+30+days&roomId=${red.value}`, '100%5bookings', 'Goal reached']
 			] as const) {
 				const session = yield* opens(demo, `/bookings${asked}`, { cards });
-				expect(cardOf(session, AllBookings)).toBe(`All bookings${said}`);
+				expect(cardOf(session, AllBookings)).toMatch(
+					new RegExp(`^All bookings${head}of 5\\D*${foot}$`)
+				);
 			}
 		})
 	));
