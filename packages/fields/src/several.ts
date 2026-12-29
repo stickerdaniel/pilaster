@@ -81,6 +81,7 @@ export const choices: FieldType<List> = {
 				onEmit: {
 					Typed: () => undefined,
 					Left: () => undefined,
+					Added: () => undefined,
 					Picked: ({ values }) =>
 						onChange(draftOf(field.choices.filter((value) => values.includes(value))))
 				}

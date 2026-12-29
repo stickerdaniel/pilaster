@@ -148,7 +148,8 @@ export const TagPicker = Html.component({
 			onEmit: {
 				Typed: ({ text }) => TagMessage.Typed({ text }),
 				Picked: ({ values, text }) => TagMessage.Picked({ tags: values, text }),
-				Left: () => TagMessage.Left()
+				Left: () => TagMessage.Left(),
+				Added: () => undefined
 			}
 		});
 	}

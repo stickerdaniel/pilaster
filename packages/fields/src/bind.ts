@@ -76,6 +76,7 @@ interface Entry<Msg> extends Note {
 	readonly readOnly?: boolean;
 	readonly busy?: boolean;
 	readonly autofocus?: boolean;
+	readonly adds?: boolean;
 	readonly remedy?: Remedy<Msg> | undefined;
 	readonly told?: readonly Told[];
 	readonly list?: string;
@@ -338,6 +339,7 @@ export const bindField = <Value>(
 				busy = false,
 				autofocus = false,
 				form = '',
+				adds = false,
 				list,
 				...entry
 			}
@@ -353,6 +355,7 @@ export const bindField = <Value>(
 				missing,
 				resource,
 				form,
+				adds: adds && field.creates ? target : undefined,
 				draft,
 				get text() {
 					return textOf(draft, label);

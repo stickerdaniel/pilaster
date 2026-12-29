@@ -24,7 +24,13 @@ import {
 	type IconData
 } from '#repo/components/internal';
 import { inLanguage } from '#repo/core/internal';
-import { followersOf, type AnyBoundField, type ReadChoices } from '#repo/fields/internal';
+import {
+	followersOf,
+	NewRecordsKept,
+	noteOn,
+	type AnyBoundField,
+	type ReadChoices
+} from '#repo/fields/internal';
 import type { FormFiles } from '../files/late-files.ts';
 import { MayStart, UploadState, Uploads, type AsksSource, type Started } from '../files/uploads.ts';
 import { FocusInput, ShowFocused } from '../focus.ts';
@@ -75,7 +81,8 @@ const LinesProps = Schema.Struct({
 	told: Schema.Array(Told),
 	went: Went,
 	uploads: Uploads,
-	record: Schema.NullOr(Schema.String)
+	record: Schema.NullOr(Schema.String),
+	stays: Schema.String
 });
 type LinesProps = typeof LinesProps.Type;
 
@@ -522,6 +529,7 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 		model: LinesModel,
 		message: LinesMessage,
 		events: LinesEvents,
+		reads: { news: { provider: NewRecordsKept, optional: true } },
 		restore: false
 	}).make({
 		init: ({ props }) => startWith(props),
@@ -595,15 +603,17 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 				const was = former === undefined || former === draft ? undefined : former;
 				const error = textsOf(notes);
 				const isTaken = field.kind === 'file' && draft === '';
+				const at = inputId(id, row.id, field.id);
 				const about = {
-					id: inputId(id, row.id, field.id),
+					id: at,
 					form,
 					optional,
 					busy,
 					help:
-						was === undefined || isTaken
+						noteOn(h.reads.news, { form, at }, draft ?? '', h.props.stays) ??
+						(was === undefined || isTaken
 							? field.help
-							: `Was ${field.textOf(was, nameIn(label, field.id, was)) || 'empty'}`,
+							: `Was ${field.textOf(was, nameIn(label, field.id, was)) || 'empty'}`),
 					error,
 					remedy: remedyFor(notes, inLanguage(wholeTitleOf(field).toLowerCase(), own))
 				};
@@ -638,6 +648,7 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 									label: nameIn(label, field.id, draft ?? ''),
 									missing: lacking.includes(entry),
 									invalid: error !== undefined,
+									adds: true,
 									onChange: typed
 								})
 					);

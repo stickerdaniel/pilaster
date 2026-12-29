@@ -1,10 +1,33 @@
-import { currentAfter, namesIn, problemsOf, type AnyAction } from '#repo/core/internal';
+import {
+	currentAfter,
+	namesIn,
+	problemsOf,
+	refusalText,
+	type AnyAction
+} from '#repo/core/internal';
 import { placeOf, type Entry } from './entries.ts';
 import { labelsOf, valuesOf, type AnyRow, type Kit, type Labels } from './kit.ts';
 import { applySaved } from './saved.ts';
 
 export const NO_RIGHT = 'You do not have the right to do this.';
 export const NOT_ACCEPTED = 'The server does not accept what this form sends.';
+
+export const takenBy = (
+	action: AnyAction,
+	rejection: unknown,
+	sent: Readonly<Record<string, unknown>>
+) => {
+	const refused = rejection as {
+		readonly _tag: string;
+		readonly field: string;
+		readonly id: string;
+	};
+	const { _tag, field, id } = refused;
+	if (_tag === 'RecordTaken') return { field, id, message: refusalText(action, refused).text };
+	return _tag === 'RecordExists' && typeof sent['id'] === 'string'
+		? { field: 'id', id: sent['id'], message: 'This ID is taken.' }
+		: undefined;
+};
 
 export const refusalOn = (
 	kit: Kit,

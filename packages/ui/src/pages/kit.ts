@@ -142,10 +142,12 @@ const viewerOf = ({ personOf, holds }: Setup, person: string) => ({
 const listOf = (setup: Setup, whole: AnyResource, lens?: AnyLens) => {
 	const { panel, personOf, holds } = setup;
 	const resource = lens ? lensOn(whole, lens) : whole;
+	const acts = lens && isOwn(lens) ? actingOn(whole, lens) : resource;
 	return {
 		whole,
 		resource,
-		acts: lens && isOwn(lens) ? actingOn(whole, lens) : resource,
+		acts,
+		mayCreate: (person: string) => acts.create !== undefined && holds(person)(acts.create.right),
 		title: lens?.title ?? capital(resource.noun.other),
 		listHref: pathOf(lens?.lensId ?? resource.resourceName),
 		seenBy: (person: string) => seenBy(resource, personOf(person)),
@@ -508,7 +510,6 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			undoOf(action, { row, many }, person) !== undefined,
 		mayChange: (person: string) => update !== undefined && holds(person)(update.right),
 		onRowFor: (person: string) => inOrder.filter(({ right }) => holds(person)(right)),
-		mayCreate: (person: string) => create !== undefined && holds(person)(create.right),
 		aloneFor: (person: string) => alone.filter(({ right }) => holds(person)(right)),
 		mayAct: (person: string) =>
 			hasRecordLinks(acts) || onRows.some(({ right }) => holds(person)(right)),

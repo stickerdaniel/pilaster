@@ -3,7 +3,7 @@ import * as Schema from 'effect/Schema';
 import { Command, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Combobox as ComboboxPrimitive } from 'effect/ui/kit';
-import { ComboboxPopup } from './combobox.ts';
+import { Adding, ComboboxPopup, NEW, newItem } from './combobox.ts';
 import { CheckIcon, Icon, XIcon } from './icon.ts';
 import { cn } from './utils.ts';
 
@@ -19,6 +19,7 @@ const MultiComboboxMessage = UiSchema.TaggedEnum({
 const MultiComboboxEvents = UiSchema.TaggedEnum({
 	Typed: { text: Schema.String },
 	Picked: { values: Schema.Array(Schema.String), text: Schema.String },
+	Added: { text: Schema.String },
 	Left: {}
 });
 
@@ -54,7 +55,8 @@ export const MultiCombobox = Html.component({
 		readonly: Schema.Boolean,
 		invalid: Schema.Boolean,
 		describedBy: Schema.UndefinedOr(Schema.String),
-		autofocus: Schema.Boolean
+		autofocus: Schema.Boolean,
+		...Adding
 	}),
 	model: Schema.Struct({ open: Schema.Boolean, text: Schema.String }),
 	message: MultiComboboxMessage,
@@ -70,7 +72,12 @@ export const MultiCombobox = Html.component({
 			),
 		Typed: ($, { text }) => $.evolve({ text }).emit(MultiComboboxEvents.Typed({ text })),
 		Cleared: ($) => $.evolve({ text: '' }),
-		Chose: ($, picked) => $.emit(MultiComboboxEvents.Picked(picked)),
+		Chose: ($, picked) =>
+			picked.values.includes(NEW)
+				? $.set({ open: false, text: '' }).emit(
+						MultiComboboxEvents.Added({ text: $.model.text.trim() })
+					)
+				: $.emit(MultiComboboxEvents.Picked(picked)),
 		PressedEscape: ($) => $.run(PassEscapeOn.make().pipe(Command.asNoop))
 	},
 	view: (h, { open, text }) => {
@@ -81,11 +88,14 @@ export const MultiCombobox = Html.component({
 				id,
 				open,
 				multiple: true,
-				items: items.map(({ value, label, refused }) => ({
-					value,
-					label,
-					disabled: refused !== undefined
-				})),
+				items: [
+					...items.map(({ value, label, refused }) => ({
+						value,
+						label,
+						disabled: refused !== undefined
+					})),
+					...newItem(h.props.adds, text)
+				],
 				value: chosen.map(({ value }) => value),
 				inputValue: text,
 				filter: h.props.filtered ? 'none' : 'contains',
@@ -164,9 +174,9 @@ export const MultiCombobox = Html.component({
 					ComboboxPopup(
 						h,
 						combobox,
-						{ label, empty: h.props.empty },
+						{ label, empty: h.props.empty, hint: h.props.hint },
 						null,
-						combobox.items.map((item) => {
+						(item) => {
 							const { lang, detail, refused } =
 								items.find(({ value }) => value === item.value) ?? {};
 							const mark = combobox.itemIndicator({ element: h.span, value: item.value });
@@ -203,7 +213,7 @@ export const MultiCombobox = Html.component({
 										)
 									)
 								);
-						})
+						}
 					)
 				)
 		});

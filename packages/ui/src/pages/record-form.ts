@@ -36,7 +36,15 @@ import {
 	type AnyAction,
 	type Section
 } from '#repo/core/internal';
-import { fitted, followersOf, ReadChoices, valueAt, type Choices } from '#repo/fields/internal';
+import {
+	fitted,
+	followersOf,
+	NewRecordsKept,
+	noteOn,
+	ReadChoices,
+	valueAt,
+	type Choices
+} from '#repo/fields/internal';
 import { Run } from '../action/run.ts';
 import type { FormFiles } from '../files/late-files.ts';
 import {
@@ -91,7 +99,7 @@ import {
 import { LanguageSwitch, MissingNote, RefusedNote } from './languages.ts';
 import { inLineGroups, LineGroup } from './line-group.ts';
 import { PlaceLinks } from './places.ts';
-import { NO_RIGHT, NOT_ACCEPTED, refusalOn } from './refusals.ts';
+import { NO_RIGHT, NOT_ACCEPTED, refusalOn, takenBy } from './refusals.ts';
 import { applySaved, SavedChange, sentFrom } from './saved.ts';
 import { Many } from './selection.ts';
 
@@ -110,7 +118,13 @@ const FormProps = Schema.Struct({
 	person: Schema.String,
 	given: Schema.Record(Schema.String, Schema.Struct({ id: Schema.String, label: Schema.String })),
 	typed: Schema.optional(TypedAhead),
-	anchor: Schema.optional(Schema.String)
+	anchor: Schema.optional(Schema.String),
+	nested: Schema.optional(
+		Schema.Struct({
+			begins: Schema.NullOr(Schema.Struct({ input: Schema.String, draft: Schema.String })),
+			exists: Schema.NullOr(Schema.Struct({ field: Schema.String, label: Schema.String }))
+		})
+	)
 });
 type FormProps = typeof FormProps.Type;
 
@@ -120,6 +134,8 @@ const FormEvents = UiSchema.TaggedEnum({
 	Saved: { change: Schema.NullOr(SavedChange), stays: Schema.Boolean },
 	Started: { id: Schema.String },
 	Unanswered: {},
+	Taken: { field: Schema.String, id: Schema.String, text: Schema.String },
+	Used: {},
 	Closed: {},
 	Released: {},
 	Settled: {}
@@ -308,6 +324,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 		Typed: { ...Draft.fields, upload: MayStart, also: Schema.optional(Draft) },
 		Moved: { id: Schema.String, state: UploadState },
 		TookTheirs: { inputs: Names, focus: Schema.String },
+		UsedOther: {},
 		PickedLanguage: { language: Schema.String },
 		WentTo: {
 			language: Schema.UndefinedOr(Schema.String),
@@ -894,6 +911,14 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 				return stays ? next.run(FocusFirstInput.make({ ref: Fields }).pipe(Command.asNoop)) : next;
 			},
 			Refused: ({ rejection, labels }) => {
+				const taken = takenBy(action, rejection, viewOf(model).typed);
+				if (taken && open.some(({ field: { id } }) => id === taken.field)) {
+					const { field, id, message } = taken;
+					const text = model.drafts[field] ?? '';
+					return $.set({ ...idle, problems: [{ inputs: [field], message }] }).emit(
+						FormEvents.Taken({ field, id, text })
+					);
+				}
 				const { refused, current, now, after, told } = refusalOn(
 					kit,
 					action,
@@ -971,6 +996,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 		model: FormModel,
 		message: FormMessage,
 		events: FormEvents,
+		reads: { news: { provider: NewRecordsKept, optional: true } },
 		restore: false,
 		queries: {
 			choices: {
@@ -981,7 +1007,9 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 		}
 	}).make({
 		init: ({ props }) => {
-			const model = startWith(props);
+			const begun = startWith(props);
+			const begins = props.nested?.begins;
+			const model = begins ? type(begun, NOTHING_YET, { ...begins, label: '' }) : begun;
 			return model.open ? withHelp(model, NOTHING_YET) : model;
 		},
 		onPropsChange: () => FormMessage.ChangedProps(),
@@ -1011,6 +1039,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 				$.set(takeTheirs($.model, $.queries.choices, inputs)).run(
 					FocusInput.make({ ref: Fields, id: focus }).pipe(Command.asNoop)
 				),
+			UsedOther: ($) => $.emit(FormEvents.Used()),
 			PickedLanguage: ($, { language }) => $.evolve({ language: () => language }),
 			WentTo: ($, { language, focus, key }) => {
 				const step = $.evolve({
@@ -1075,7 +1104,9 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 			const run = runOf(model);
 			const busy = run._tag !== 'Idle' && run._tag !== 'Lacking';
 			const framed = isForm(action);
-			const shape = action ? kit.shapeOf(action) : 'dialog';
+			const { nested } = h.props;
+			const declared = action ? kit.shapeOf(action) : 'dialog';
+			const shape = nested && declared === 'page' ? 'panel' : declared;
 			const paged = !look && shape === 'page';
 			const isLeftOut = (entry: Entry) =>
 				action === kit.create &&
@@ -1181,6 +1212,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 						leads: refusedEntries[0] === entry,
 						problems,
 						went: model.went,
+						stays: framed ? noun.one : 'form',
 						uploads: model.files.uploads,
 						record: row?.record.id ?? null
 					},
@@ -1204,24 +1236,29 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 					? { inputs: [id], message: NO_LONGER }
 					: problems.find(({ inputs, keys }) => !keys && inputs.includes(id));
 				const [noted] = problem?.inputs ?? [];
+				const exists = problem && nested?.exists?.field === id ? nested.exists.label : undefined;
+				const place = { form: formOf(model), at: h.id(id) };
+				const told = noteOn(h.reads.news, place, drafts[id] ?? '', framed ? noun.one : 'form');
 				const about = {
 					id: h.id(id),
 					form: formOf(model),
 					optional,
 					busy,
 					autofocus: !paged && entry === first,
-					help: isLost ? undefined : help[id],
+					help: isLost ? undefined : (told ?? help[id]),
 					reserved: isLost ? undefined : notes[id],
-					error: problem?.message,
+					error: exists === undefined ? problem?.message : `Someone just created ${exists}.`,
 					repeats: noted !== id,
 					remedy:
-						noted === id && problem?.theirs && !busy
-							? {
-									label: 'Use their value',
-									name: `Use their value for ${inLanguage(wholeTitleOf(field).toLowerCase(), language)}`,
-									onPress: FormMessage.TookTheirs({ inputs: problem.inputs, focus: h.id(id) })
-								}
-							: undefined
+						exists !== undefined && !busy
+							? { label: `Use ${exists}`, name: `Use ${exists}`, onPress: FormMessage.UsedOther() }
+							: noted === id && problem?.theirs && !busy
+								? {
+										label: 'Use their value',
+										name: `Use their value for ${inLanguage(wholeTitleOf(field).toLowerCase(), language)}`,
+										onPress: FormMessage.TookTheirs({ inputs: problem.inputs, focus: h.id(id) })
+									}
+								: undefined
 				};
 				const input =
 					files && field.kind === 'file' && !isLocked
@@ -1244,6 +1281,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 								readOnly: isLocked,
 								invalid: problem !== undefined,
 								told: toldIn(id),
+								adds: true,
 								onChange: typedFrom(id)
 							});
 				return look || !inGrid
@@ -1356,6 +1394,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 			const another =
 				action === kit.create &&
 				framed &&
+				!nested &&
 				Checkbox(h, {
 					label: 'Create another',
 					checked: again,

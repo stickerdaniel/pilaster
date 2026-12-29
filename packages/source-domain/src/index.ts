@@ -14,6 +14,7 @@ export {
 	RecordArchived,
 	RecordMissing,
 	RecordNotArchived,
+	RecordTaken,
 	RecordUnfit,
 	ReferenceRefused
 } from './refusals.ts';

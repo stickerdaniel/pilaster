@@ -6,6 +6,8 @@ import { Html } from 'effect/ui/html';
 import { MultiCombobox } from '#repo/components/internal';
 import { labelOfList, languageOf } from '#repo/core/internal';
 import { Choice, isRefused, ReadChoices } from './choices.ts';
+import { draftOf } from './list.ts';
+import { addingIn, isAt, NewRecordsKept, NewRecordsMessage, offerIn } from './new-records.ts';
 import { Language } from './parts.ts';
 
 const Ids = Schema.Array(Schema.String);
@@ -13,10 +15,15 @@ const Taken = Schema.Struct({ form: Schema.String, choice: Choice });
 
 const RelationsMessage = UiSchema.TaggedEnum({
 	Typed: { text: Schema.String },
-	Picked: { ids: Ids, known: Schema.Array(Choice), text: Schema.String }
+	Picked: { ids: Ids, known: Schema.Array(Choice), text: Schema.String },
+	Added: { text: Schema.String },
+	Received: {}
 });
 
-const RelationsEvents = UiSchema.TaggedEnum({ Picked: { ids: Ids, label: Schema.String } });
+const RelationsEvents = UiSchema.TaggedEnum({
+	Picked: { ids: Ids, label: Schema.String },
+	Asked: {}
+});
 
 export const RelationsPicker = Html.component({
 	name: 'RelationsPicker',
@@ -32,11 +39,19 @@ export const RelationsPicker = Html.component({
 		readonly: Schema.Boolean,
 		invalid: Schema.Boolean,
 		describedBy: Schema.UndefinedOr(Schema.String),
-		autofocus: Schema.Boolean
+		autofocus: Schema.Boolean,
+		adds: Schema.optional(Schema.String)
 	}),
 	model: Schema.Struct({ term: Schema.String, taken: Schema.Array(Taken) }),
 	message: RelationsMessage,
 	events: RelationsEvents,
+	reads: {
+		news: {
+			provider: NewRecordsKept,
+			optional: true,
+			onChange: ({ chosen }) => (chosen ? RelationsMessage.Received() : undefined)
+		}
+	},
 	restore: false,
 	queries: {
 		first: {
@@ -70,6 +85,26 @@ export const RelationsPicker = Html.component({
 			return $.evolve({ term: text.trim(), taken: (taken) => [...taken, ...now] }).emit(
 				RelationsEvents.Picked({ ids: ids.toSorted(), label })
 			);
+		},
+		Added: ($, { text }) => {
+			const { id, resource, form, field, chosen, adds = '' } = $.props;
+			const draft = draftOf(chosen.map(({ id }) => id).sort());
+			const wanted = { form, at: id, resource, field, follows: {}, draft, to: adds, text };
+			return $.evolve({ term: '' })
+				.send(NewRecordsKept, NewRecordsMessage.Asked({ wanted }))
+				.emit(RelationsEvents.Asked());
+		},
+		Received: ($) => {
+			const chosen = $.reads.news?.chosen;
+			if (!chosen || !isAt(chosen, { form: $.props.form, at: $.props.id })) return $.model;
+			const others = $.props.chosen.filter(({ id }) => id !== chosen.choice.id);
+			const all = [...others, chosen.choice];
+			return $.send(NewRecordsKept, NewRecordsMessage.Took()).emit(
+				RelationsEvents.Picked({
+					ids: all.map(({ id }) => id).sort(),
+					label: labelOfList(all.map(({ id, label }) => [id, label]))
+				})
+			);
 		}
 	},
 	view: (h, { term, taken }) => {
@@ -84,6 +119,7 @@ export const RelationsPicker = Html.component({
 			({ id }, index, all) => all.findIndex((each) => each.id === id) === index
 		);
 		const isFull = most !== undefined && chosen.length >= most;
+		const offer = isFull ? undefined : offerIn(h.reads.news, h.props.adds);
 		const isChosen = (id: string) => chosen.some((each) => each.id === id);
 		const itemOf = ({ id, label }: typeof Choice.Type) => ({
 			value: id,
@@ -110,11 +146,13 @@ export const RelationsPicker = Html.component({
 				readonly: control.readonly,
 				invalid: control.invalid,
 				describedBy: control.describedBy,
-				autofocus: control.autofocus
+				autofocus: control.autofocus,
+				...addingIn(offer, settled)
 			},
 			onEmit: {
 				Typed: ({ text }) => RelationsMessage.Typed({ text }),
 				Picked: ({ values, text }) => RelationsMessage.Picked({ ids: values, known, text }),
+				Added: ({ text }) => RelationsMessage.Added({ text }),
 				Left: () => RelationsMessage.Typed({ text: '' })
 			}
 		});

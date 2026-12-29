@@ -35,6 +35,7 @@ import {
 	type Kit
 } from './kit.ts';
 import { menuOf } from './menu.ts';
+import { newRecordsKeptBy } from './new-records.ts';
 import { navigationOf, opensForm, recordIn, resourceIn } from './navigation.ts';
 import type { OwnPage } from './own-page.ts';
 import { Choice, Keep, Kept, keptAfter, LETTERS, lettersIn, OtherTabs } from './person-store.ts';
@@ -109,6 +110,10 @@ export const appOf = (
 	const content = contentOf({ desks, routes, navigation, BoardPage });
 	const Previews = previewsOf(desks);
 	const CellsKept = cellsKeptBy((resource) => desks.get(resource)?.pages().kit);
+	const NewRecords = newRecordsKeptBy(desks);
+	const NewForm = Component.lazy('NewForm', () =>
+		import('./new-form.ts').then(({ newFormOf }) => newFormOf(desks))
+	);
 	const SearchBox = searchBoxOf(desks, routes, navigation);
 	const RunsTool = Component.lazy('RunsTool', () =>
 		import('./runs-tool.ts').then(({ runsToolOf }) => runsToolOf(desks))
@@ -939,6 +944,8 @@ export const appOf = (
 						Saved: (saved) => AppMessage.Saved({ ...saved, turn }),
 						Started: ({ id }) => AppMessage.Started({ turn, id }),
 						Unanswered: () => AppMessage.Unanswered({ turn }),
+						Taken: () => undefined,
+						Used: () => undefined,
 						Closed: () => AppMessage.Closed({ turn }),
 						Released: () => (turn === EDITING ? AppMessage.ReleasedForm() : undefined),
 						Settled: () => AppMessage.Settled({ turn })
@@ -1077,7 +1084,7 @@ export const appOf = (
 				});
 			};
 
-			const shell = () =>
+			const shell = ({ open }: Component.Headless.Parts<typeof NewRecords>) =>
 				Shell(h, {
 					props: {
 						title,
@@ -1171,7 +1178,17 @@ export const appOf = (
 						panel: [
 							...(model.isNear || editing ? surfaced.map(editOf) : []),
 							...(model.isNear ? surfaced.map(readyOf) : []),
-							...model.asked.map(askedOf)
+							...model.asked.map(askedOf),
+							...open.map((wanted) =>
+								NewForm(h, {
+									key: `new ${wanted.turn}`,
+									props: { ...wanted, person },
+									onEmit: {
+										Saved: ({ change }) => AppMessage.Saved({ turn: EDITING, change, stays: true })
+									},
+									fallback: ({ _tag }) => formFallback(h, _tag === 'Failure')
+								})
+							)
 						]
 					}
 				});
@@ -1194,7 +1211,12 @@ export const appOf = (
 											? AppMessage.Saved({ turn: MOVING, change: null, stays: true })
 											: AppMessage.ClosedMessage({ turn: MOVING })
 								},
-								view: shell
+								view: () =>
+									NewRecords(h, {
+										key: 'new',
+										props: { person, path: routes.printPath(place.route) },
+										view: shell
+									})
 							}),
 							[...desks].map(([resource, desk]) => read.has(resource) && currentOf(resource, desk)),
 							Previews(h, { props: { person, saved: model.saved } }),

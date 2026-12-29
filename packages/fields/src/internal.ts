@@ -4,6 +4,15 @@ export { besideArchived } from './beside-archived.ts';
 export { bindFields, type DrawsAll } from './bind.ts';
 export { nameOf as countryNamed } from './country.ts';
 export { ChoicesUnread, fitted, followersOf, isRefused } from './choices.ts';
+export {
+	isAt,
+	NewRecords,
+	NewRecordsKept,
+	NewRecordsMessage,
+	noteOn,
+	RECEIVES,
+	Wanted
+} from './new-records.ts';
 export { postalOrder } from './postal-order.ts';
 export { Picker } from './picker.ts';
 export { valueAt } from './entry-draft.ts';
