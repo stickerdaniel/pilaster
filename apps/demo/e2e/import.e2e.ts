@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, type Page } from '@playwright/test';
-import { open, openBoard, test, visit } from './demo.ts';
+import { holdBack, open, openBoard, signOut, test, visit } from './demo.ts';
 import { catchPickers } from './picker.ts';
 
 test.beforeEach(({ page, browserName }) => catchPickers(page, browserName));
@@ -595,4 +595,57 @@ test('another device shows the import and gives back the same file', async ({
 	const there = await fileAfter(other, () => button(other, 'Save the wrong row').click());
 	expect(there).toEqual(here);
 	expect(cellsIn(there.text)[1]?.slice(0, 2)).toEqual(['Brace', 'perhaps']);
+});
+
+test('a person who signs in after another one gets nothing of their file', async ({
+	page,
+	few
+}) => {
+	await open(page, few, { path: '/parts/import' });
+	const checks = await holdBack(page, 'PilasterImportCheck');
+	await give(
+		page,
+		written([
+			['Name', 'Internal'],
+			['Hidden rail', 'Yes']
+		]),
+		'own-parts.csv'
+	);
+	await check(page);
+	await expect.poll(() => checks.held).toHaveLength(1);
+	await signOut(page);
+	const question = page.getByRole('alertdialog', { name: 'Sign in' });
+	await question.getByRole('combobox', { name: 'Person' }).click();
+	await page.getByRole('option', { name: 'Brisa Ashdown' }).click();
+	await button(page, 'Sign in as Brisa Ashdown').click();
+	await expect(question).toHaveCount(0);
+	checks.release();
+	await page.getByRole('link', { name: 'Parts', exact: true }).first().click();
+	await page.getByRole('link', { name: 'Import parts' }).click();
+	await expect(button(page, 'Choose file')).toBeVisible();
+	await expect(page.getByText('own-parts.csv')).toHaveCount(0);
+	expect(checks.held).toHaveLength(1);
+});
+
+test('10,000 rows are checked with one match changed, and each reason has its number', async ({
+	page,
+	few
+}) => {
+	await open(page, few, { path: '/parts/import' });
+	const rows = Array.from({ length: 10_000 }, (_, at) => [
+		`Rail ${at}`,
+		at < 388 ? (at < 300 ? 'on request' : 'gratis?') : '4.50',
+		'Yes'
+	]);
+	await give(page, written([['Name', 'Cost', 'Internal'], ...rows]), 'parts.csv');
+	await expect(page.getByText('Five rows of the file as an example.')).toBeVisible();
+	await pick(page, 'Cost', 'Price');
+	await check(page);
+	await expect(page.getByText('9,612 rows are good, 388 are not', { exact: true })).toBeVisible();
+	await expect(reasons(page)).toHaveCount(1);
+	await expect(reasons(page)).toContainText('388 rows');
+	await expect(foot(page)).toHaveText(
+		'9,612 parts are new, 0 change, and 0 stay as they are. The 388 wrong rows stay out, and their file waits in Your actions for 7 days.'
+	);
+	await expect(button(page, 'Import 9,612 rows')).toBeEnabled();
 });

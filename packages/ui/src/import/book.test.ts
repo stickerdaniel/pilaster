@@ -260,7 +260,8 @@ test('another field for a column forgets what was corrected by hand in the old o
 			named: { id: 'mill-2', label: 'Mill' }
 		}
 	);
+	const supplier = takes.targets.find(({ field }) => field.id === 'supplierId');
 	matchWith(book, 3, undefined);
-	expect(answers(book)[0]?.names).toEqual({});
-	expect(sentIn(book).flat()[0]?.values).not.toHaveProperty('supplierId');
+	matchWith(book, 0, supplier);
+	expect(answers(book)[0]?.names).toEqual({ supplierId: 'Mug 1' });
 });
