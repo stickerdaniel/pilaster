@@ -10,6 +10,7 @@ import {
 	isFinished,
 	keepCustomer,
 	lateLines,
+	leaveUnfinished,
 	LISTING,
 	openDatabase,
 	progressOf,
@@ -440,7 +441,7 @@ test.concurrent(
 				const newer = yield* database.serve({ clock: time.clock });
 				yield* Effect.sleep('2 seconds');
 				const older = yield* database.serve({
-					before: (step) => (step === 'forgetRows' ? Effect.never : Effect.void)
+					hold: (_, method) => (method === 'rewrite' ? Effect.never : Effect.void)
 				});
 				yield* keepCustomer(older.ada, 'mug');
 				yield* older.ada.DeleteCustomer({ id: 'mug' });
@@ -649,12 +650,7 @@ test.concurrent(
 	() =>
 		run((database) =>
 			Effect.gen(function* () {
-				const broken = yield* database.serve({ erases: false });
-				yield* keepCustomer(broken.ada, 'mug');
-				yield* broken.ada.DeleteCustomer({ id: 'mug' });
-				yield* Effect.sleep('3 seconds');
-				expect(yield* progressOf(broken.ada, 'mug')).toBe('running');
-				yield* broken.stop;
+				yield* leaveUnfinished(database, 'mug');
 				const { clock } = yield* slow;
 				const { ada } = yield* database.serve({ clock });
 				expect(yield* progressOf(ada, 'mug')).toBe('running');
@@ -671,11 +667,8 @@ test.concurrent(
 	() =>
 		run((database) =>
 			Effect.gen(function* () {
-				const broken = yield* database.serve({ erases: false });
-				yield* keepCustomer(broken.ada, 'mug');
-				yield* broken.ada.DeleteCustomer({ id: 'mug' });
-				yield* eventually(database.idsIn(DELETIONS), (ids) => ids.length === 1);
-				yield* broken.stop;
+				yield* leaveUnfinished(database, 'mug');
+				expect(yield* database.idsIn(DELETIONS)).toEqual(['mug']);
 				const runner = yield* database.serve({ onRunner: true });
 				yield* Effect.sleep('4 seconds');
 				expect(yield* progressOf(runner.ada, 'mug')).toBe('running');
