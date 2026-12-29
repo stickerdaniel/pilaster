@@ -1,10 +1,13 @@
+import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
-import { Command, UiSchema } from 'effect/ui';
+import * as Stream from 'effect/Stream';
+import { Command, Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import {
 	Button,
+	buttonClass,
 	ChevronDownIcon,
 	ChevronRightIcon,
 	CircleAlertIcon,
@@ -12,6 +15,7 @@ import {
 	CircleStopIcon,
 	ClockIcon,
 	cn,
+	DownloadIcon,
 	Icon,
 	Progress,
 	Skeleton
@@ -25,16 +29,18 @@ import type { Kit } from './kit.ts';
 import {
 	againText,
 	answerOfRun,
+	isImport,
 	isOver,
 	leftOutOf,
 	newsOf,
 	progressOf,
+	savesOf,
 	reasonOf,
 	timeLeft,
 	titleOfRun,
 	turnsOf
 } from './run-texts.ts';
-import { Named } from './selection.ts';
+import { Many, Named } from './selection.ts';
 
 type KitOf = (resource: string) => Kit | undefined;
 
@@ -50,7 +56,8 @@ export const RunEventFields = {
 		id: Schema.String,
 		resource: Schema.String,
 		records: Schema.Array(Named)
-	}
+	},
+	AskedForMany: { resource: Schema.String, action: Schema.String, many: Many }
 };
 
 const RunEvents = UiSchema.TaggedEnum(RunEventFields);
@@ -62,7 +69,10 @@ const RowMessage = UiSchema.TaggedEnum({
 	Followed: { ended: Schema.Boolean },
 	PressedAgain: { ids: Schema.Array(Schema.String) },
 	AnsweredAgain: { ids: Schema.Array(Schema.String), answer: StartAnswer },
-	PressedShow: {}
+	PressedShow: {},
+	PressedSave: {},
+	AnsweredSave: { answer: Schema.Literals(['saved', 'unanswered', 'right']) },
+	PressedBack: { action: Schema.String, many: Many }
 });
 
 const Pace = Schema.Struct({ at: Schema.Number, settled: Schema.Int });
@@ -74,6 +84,12 @@ const TROUBLES = {
 	refused: 'The server does not start this again.',
 	denied: 'You do not have the right to do this.'
 };
+
+const Input = Schema.Struct({ file: Schema.String });
+const fileIn = (answer: RunAnswer | undefined) =>
+	Option.getOrUndefined(Schema.decodeUnknownOption(Input)(answer?.input))?.file;
+
+const Arrives = Schema.NullOr(Schema.Literals(['here', 'elsewhere']));
 
 const paceIn = ({ stands }: OwnRun, at: number) =>
 	stands._tag === 'Working' && stands.done > 0 ? { at, settled: stands.done } : null;
@@ -141,7 +157,8 @@ export const runRowOf = (kitOf: KitOf) => {
 			at: Schema.Number,
 			person: Schema.String,
 			opens: Schema.Boolean,
-			staysSelected: Schema.Boolean
+			staysSelected: Schema.Boolean,
+			arrives: Arrives
 		}),
 		model: Schema.Struct({
 			open: Schema.Boolean,
@@ -150,6 +167,7 @@ export const runRowOf = (kitOf: KitOf) => {
 			sending: Schema.Boolean,
 			attempt: Schema.NullOr(Attempt),
 			repeated: Schema.Boolean,
+			saving: Schema.Boolean,
 			trouble: Schema.NullOr(Schema.Literals(['unanswered', 'uncanceled', 'refused', 'denied']))
 		}),
 		message: RowMessage,
@@ -159,6 +177,7 @@ export const runRowOf = (kitOf: KitOf) => {
 			answer: {
 				query: ReadAnswer,
 				args: ({ props: { run }, model: { open } }) =>
+					isImport(run) ||
 					(open && leftOutOf(run) > 0) ||
 					(run.stands._tag === 'Ended' && run.stands.how === 'canceled' && run.left > 0)
 						? { id: run.id }
@@ -173,6 +192,7 @@ export const runRowOf = (kitOf: KitOf) => {
 			sending: false,
 			attempt: null,
 			repeated: false,
+			saving: false,
 			trouble: null
 		}),
 		onPropsChange: ({ run }, previous) =>
@@ -244,15 +264,48 @@ export const runRowOf = (kitOf: KitOf) => {
 				const records = answer.again.map((id) => ({ id, title: titles.get(id) ?? id }));
 				const { id, resource } = $.props.run;
 				return $.emit(RunEvents.Shown({ id, resource, records }));
-			}
+			},
+			PressedSave: ($) => $.set({ ...$.model, saving: true, trouble: null }),
+			AnsweredSave: ($, { answer }) => {
+				const trouble = { saved: null, unanswered: 'uncanceled', right: 'denied' } as const;
+				return $.set({ ...$.model, saving: false, trouble: trouble[answer] });
+			},
+			PressedBack: ($, { action, many }) =>
+				$.emit(RunEvents.AskedForMany({ resource: $.props.run.resource, action, many }))
 		},
-		view: (h, { open, canceling, pace, sending, repeated, trouble }) => {
-			const { run, at, person, staysSelected } = h.props;
+		subscriptions: ({ model: { saving }, queries: { answer }, props: { run } }) => [
+			saving &&
+				Subscription.make('save', run.id, () =>
+					Stream.fromEffect(
+						Effect.tryPromise(() => import('../import/import-file.ts')).pipe(
+							Effect.flatMap(({ saveLeft }) =>
+								saveLeft(
+									run.id,
+									fileIn(Option.getOrUndefined(AsyncResult.value(answer))) ?? 'import'
+								)
+							),
+							Effect.catch(() => Effect.succeed('unanswered' as const)),
+							Effect.map((answer) => RowMessage.AnsweredSave({ answer }))
+						)
+					)
+				)
+		],
+		view: (h, { open, canceling, pace, sending, repeated, saving, trouble }) => {
+			const { run, at, person, staysSelected, arrives } = h.props;
 			const { stands } = run;
 			const kit = kitOf(run.resource);
 			const title = titleOfRun(run, kit);
 			const leftOut = leftOutOf(run);
 			const answer = Option.getOrUndefined(AsyncResult.value(h.queries.answer));
+			const file = fileIn(answer);
+			const staysHere =
+				arrives === 'here'
+					? `Keep this page open until ${file ?? 'the file'} has arrived.`
+					: arrives === 'elsewhere'
+						? `${file ?? 'The file'} is still on its way.`
+						: isImport(run)
+							? `${file ?? 'The file'} has arrived. You can close this page.`
+							: 'It goes on when you leave this page.';
 			const mayRepeat =
 				!repeated && kit?.manyFor(person).some(({ actionName }) => actionName === run.action);
 			const again = answer && triedAgain(answer);
@@ -301,7 +354,9 @@ export const runRowOf = (kitOf: KitOf) => {
 								.class('min-w-0 flex-1')
 								.children(
 									heading,
-									h.p.class('text-pretty text-muted-foreground').children(answerOfRun(run, kit))
+									h.p.class('text-pretty text-muted-foreground').children(answerOfRun(run, kit)),
+									arrives === 'here' &&
+										h.p.key('stays').class('mt-1.5 text-pretty').children(staysHere)
 								),
 							cancel('Cancel')
 						),
@@ -324,9 +379,7 @@ export const runRowOf = (kitOf: KitOf) => {
 								.class('text-muted-foreground')
 								.children(canceling ? 'Stopping' : timeLeft(stands, pace, at))
 						),
-					h.p
-						.class('mt-1.5 text-pretty text-muted-foreground')
-						.children('It goes on when you leave this page.'),
+					h.p.class('mt-1.5 text-pretty text-muted-foreground').children(staysHere),
 					notice
 				);
 			}
@@ -359,6 +412,24 @@ export const runRowOf = (kitOf: KitOf) => {
 			};
 			const reasons = () => {
 				if (!answer) return Skeleton(h, { class: 'h-15 w-full' });
+				if (isImport(run))
+					return h.ul.class('overflow-hidden rounded-md border').children(
+						answer.leftOut
+							.filter(({ outcome }) => outcome !== 'left')
+							.map((group, index) => {
+								const { text, counts } = reasonOf(group, run, kit);
+								return h.li
+									.key(String(index))
+									.class('flex gap-3 border-t px-3 py-2 first:border-t-0')
+									.children(
+										h.span.class('min-w-0 flex-1 text-pretty wrap-anywhere').children(text),
+										!counts &&
+											h.span
+												.class('shrink-0 text-muted-foreground tabular-nums')
+												.children(group.count.toLocaleString('en'))
+									);
+							})
+					);
 				return h.div.class('flex flex-col gap-4').children(
 					answer.leftOut
 						.filter(({ outcome }) => outcome !== 'left')
@@ -389,6 +460,60 @@ export const runRowOf = (kitOf: KitOf) => {
 								);
 						})
 				);
+			};
+
+			const importWays = () => {
+				const isMissing = stands.reason?._tag === 'FileMissing';
+				const made = answer?.made ?? 0;
+				const back = kit?.manyFor(person).find(({ archives }) => archives);
+				const mayBack = back !== undefined && made > 0;
+				const mayImport = kit?.mayImport(person) === true;
+				const saves = savesOf(run);
+				if (!mayBack && (!mayImport || (saves === undefined && !isMissing))) return false;
+				return h.div
+					.key('ways')
+					.class('mt-3 flex flex-wrap items-center gap-2')
+					.children(
+						mayImport &&
+							isMissing &&
+							h.a
+								.key('again')
+								.class(cn(buttonClass({ variant: 'outline', size: 'sm' }), BUTTON))
+								.attr('href', `${kit?.listHref}/import`)
+								.children('Choose it again'),
+						mayImport &&
+							saves !== undefined &&
+							Button(h, {
+								variant: 'outline',
+								size: 'sm',
+								class: BUTTON,
+								props: { disabled: saving, focusableWhenDisabled: true },
+								onPress: RowMessage.PressedSave()
+							})
+								.key('save')
+								.children(Icon(h, DownloadIcon), saves),
+						mayBack &&
+							h.div
+								.key('back')
+								.class('flex flex-wrap items-center gap-x-3 gap-y-1')
+								.children(
+									small(
+										'Take the import back',
+										RowMessage.PressedBack({
+											action: back.actionName,
+											many: { count: made, names: [], chosen: { run: run.id } }
+										})
+									).attr('aria-describedby', `back-${run.id}`),
+									h.span
+										.id(`back-${run.id}`)
+										.class('text-muted-foreground')
+										.children(
+											made === 1
+												? `Archives the new ${kit?.noun.one}.`
+												: `Archives the ${made.toLocaleString('en')} new ${kit?.noun.other}.`
+										)
+								)
+					);
 			};
 
 			const isCanceled = stands.how === 'canceled';
@@ -426,7 +551,9 @@ export const runRowOf = (kitOf: KitOf) => {
 					.children(
 						h.p
 							.class('min-w-36 flex-1 text-pretty text-muted-foreground')
-							.children(`${answerOfRun(run, kit)}${stays}`),
+							.children(
+								`${answerOfRun(run, kit)}${stays}${isImport(run) && file ? ` From ${file}.` : ''}`
+							),
 						(act || toggle) && h.div.class('flex flex-wrap justify-end gap-2').children(act, toggle)
 					),
 				open &&
@@ -445,6 +572,7 @@ export const runRowOf = (kitOf: KitOf) => {
 										kit?.mayOpen(person, 'list') && small('Show in list', RowMessage.PressedShow())
 									)
 						),
+				isImport(run) && importWays(),
 				notice
 			);
 		}

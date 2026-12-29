@@ -381,7 +381,9 @@ describe.each([
 				const { as, ada, bring, ended, listed, settled } = yield* open;
 				yield* ada.CreateProduct({ id: 'old', ...mug(50) });
 				const changed = rowOf(4, { price: 9 }, { id: 'old', revision: 1, met: ['old'] });
-				yield* bring('import-spring', [[...mugs(1, 3), changed]], { existing: 'change' });
+				const parts = [[...mugs(1, 3), changed]];
+				const answer = yield* bring('import-spring', parts, { existing: 'change' });
+				expect(answer).toMatchObject({ done: 4, made: 3 });
 				yield* settled(Effect.orDie(listed()), (records) => records.length === 4);
 				const chosen = { run: 'import-spring' };
 				const bo = yield* as('bo');

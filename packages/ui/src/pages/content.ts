@@ -4,8 +4,9 @@ import type { DashboardPage } from './dashboard.ts';
 import type { StartedExport } from './exporting.ts';
 import type { Desk } from './desk.ts';
 import { pageFallback, recordFallback } from './fallbacks.ts';
-import type { AnyRow, PageEvents, TypedAhead } from './kit.ts';
+import { importTitle, type AnyRow, type PageEvents, type TypedAhead } from './kit.ts';
 import type { Navigation } from './navigation.ts';
+import type { GoingRun } from './selection.ts';
 import { listId, listSection } from './record-lists.ts';
 import type { Kept } from './person-store.ts';
 import { routeTo, spotOf, type AnyRoutes, type RouteValue } from './routes.ts';
@@ -59,6 +60,7 @@ interface Shown<Msg> {
 		readonly ToggledList: (toggled: { readonly list: string }) => Msg;
 		readonly Chose: (chosen: Omit<Extract<PageEvents, { readonly _tag: 'Chose' }>, '_tag'>) => Msg;
 		readonly SetExport: (set: { readonly exporting: StartedExport }) => Msg;
+		readonly Repeated: (started: { readonly run: GoingRun }) => Msg;
 	};
 }
 
@@ -163,6 +165,13 @@ export const contentOf =
 				fallback: ({ _tag }) => pageFallback(h, title, _tag === 'Failure')
 			});
 		}
+		if (spot.screen === 'import')
+			return pages.ImportPage?.(h, {
+				key,
+				props: { person },
+				onEmit: { Started: ({ run }) => on.Repeated({ run }) },
+				fallback: ({ _tag }) => pageFallback(h, importTitle(pages.kit), _tag === 'Failure')
+			});
 		if (spot.id === undefined)
 			return pages.ListPage(h, {
 				key,

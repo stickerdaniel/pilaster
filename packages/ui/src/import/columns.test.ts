@@ -36,3 +36,11 @@ test('a text in several languages has a column for each, and its bare title is t
 	expect(found(['Title (German)', 'Title (English)'], fields)).toEqual(['title.de', 'title.en']);
 	expect(found(['Title', 'Title in English'], fields)).toEqual(['title.en', undefined]);
 });
+
+test('a field takes the other headings that its schema names', () => {
+	const headings = ['Art. no.', 'Item code'];
+	const fields = { sku: Schema.String.annotate({ title: 'SKU', admin: { headings } }) };
+	for (const head of ['SKU', 'art no', 'ITEM CODE', 'sku'])
+		expect(found([head], fields)).toEqual(['sku']);
+	expect(found(['Number'], fields)).toEqual([undefined]);
+});

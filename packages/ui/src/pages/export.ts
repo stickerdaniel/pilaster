@@ -15,15 +15,14 @@ import {
 	type SortPlace
 } from '#repo/core/internal';
 import { toInput, type AnyBoundField } from '#repo/fields/internal';
-import { ExportPages } from '../resource/panel-queries.ts';
+import { FileCalls } from '../resource/panel-queries.ts';
 import { ARCHIVED_BY } from './archive.ts';
 import { cellsIn, titlesIn, writesComma } from './cell-text.ts';
 import { MOST_EXPORTED, type Exporting, type ExportStands, type ExportStep } from './exporting.ts';
 import type { Kit } from './kit.ts';
 import { pathOf } from './routes.ts';
+import { END, MARK, save } from './save-file.ts';
 
-const MARK = '\uFEFF';
-const END = '\r\n';
 const ID = 'id';
 
 interface Line extends SortPlace {
@@ -63,23 +62,6 @@ export const writerOf = (
 	};
 };
 
-const KEPT_FOR = '1 minute';
-
-const save = (name: string, parts: readonly string[]) =>
-	Effect.gen(function* () {
-		const url = URL.createObjectURL(new Blob([...parts], { type: 'text/csv;charset=utf-8' }));
-		const link = document.createElement('a');
-		link.href = url;
-		link.download = name;
-		link.click();
-		yield* Effect.forkDetach(
-			Effect.andThen(
-				Effect.sleep(KEPT_FOR),
-				Effect.sync(() => URL.revokeObjectURL(url))
-			)
-		);
-	});
-
 type Stopped = Extract<ExportStands, { readonly _tag: 'Stopped' }>;
 const stopped = (why: Stopped['why'], field?: string): Stopped => ({ _tag: 'Stopped', why, field });
 
@@ -93,7 +75,7 @@ const whyOf = (failure: { readonly _tag: string }) => {
 	return refusal ? stopped('field', refusal.rejection.field) : stopped('lens');
 };
 
-const asking = Effect.map(ExportPages, ({ exported, whileSignedIn }) =>
+const asking = Effect.map(FileCalls, ({ exported, whileSignedIn }) =>
 	Effect.fnUntraced(function* ({ exports }: AnyResource, asked: ExportAsked) {
 		if (!exported || !exports) return yield* Effect.fail(stopped('unanswered'));
 		const page = exported(exports, asked).pipe(
@@ -130,7 +112,7 @@ const columnsIn = (
 export const exportedFrom = (
 	kit: Kit | undefined,
 	{ person, columns: shown, listing }: Exporting
-): Stream.Stream<ExportStep, never, ExportPages> => {
+): Stream.Stream<ExportStep, never, FileCalls> => {
 	if (!kit) return Stream.succeed({ done: 0, stands: stopped('unmade') });
 	const { resource } = kit;
 	const columns = columnsIn(kit, person, shown, listing);
@@ -144,7 +126,10 @@ export const exportedFrom = (
 		catch: () => stopped('unmade')
 	});
 	const pages = Effect.map(Effect.zip(asking, load), ([ask]) => {
-		const writer = writerOf(fields, { descending: listing.sort.descending });
+		const writer = writerOf(fields, {
+			asksForId: resource.imports !== undefined,
+			descending: listing.sort.descending
+		});
 		const from = (after: string | null): Stream.Stream<ExportStep, Stopped> =>
 			Stream.unwrap(
 				Effect.gen(function* () {

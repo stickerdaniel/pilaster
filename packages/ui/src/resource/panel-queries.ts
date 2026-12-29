@@ -107,23 +107,19 @@ export class CancelRun extends Command.Service<CancelRun>()('ui/CancelRun', {
 	invalidates: () => [ReadPulse]
 }) {}
 
-export class ExportPages extends Context.Service<
-	ExportPages,
-	Pick<Caller['Service'], 'whileSignedIn'> & Pick<PanelSources, 'exported'>
->()('ui/ExportPages') {}
+export class FileCalls extends Context.Service<
+	FileCalls,
+	Pick<Caller['Service'], 'whileSignedIn'> & Pick<PanelSources, 'exported' | 'imports'>
+>()('ui/FileCalls') {}
 
 const Refusal = Schema.Struct({ rejection: Schema.Struct({ field: Schema.String }) });
 
 export const panelQueries = (resources: readonly AnyResource[]) =>
 	Layer.unwrap(
 		Effect.gen(function* () {
-			const { runs, pulse, exported } = Option.getOrElse(
+			const { runs, pulse, exported, imports }: Partial<PanelSources> = Option.getOrElse(
 				yield* Effect.serviceOption(PanelSource),
-				() => ({
-					runs: undefined,
-					pulse: undefined,
-					exported: undefined
-				})
+				() => ({})
 			);
 			const { whileSignedIn, isStored } = yield* Caller;
 			const cache = yield* Query.Cache;
@@ -183,7 +179,7 @@ export const panelQueries = (resources: readonly AnyResource[]) =>
 				});
 			});
 			return Layer.mergeAll(
-				Layer.succeed(ExportPages, { exported, whileSignedIn }),
+				Layer.succeed(FileCalls, { exported, imports, whileSignedIn }),
 				ReadServed.toLayer(() =>
 					Effect.succeed({ runs: runs !== undefined && pulse !== undefined })
 				),

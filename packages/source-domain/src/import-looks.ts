@@ -1,7 +1,7 @@
 import type * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Equal from 'effect/Equal';
-import { mayHide } from '#repo/core/internal';
+import { fieldOf, mayHide } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
 import { kindOf } from './flat.ts';
 import type { Importing } from './import.ts';
@@ -24,6 +24,8 @@ export const keyIn = (by: string | undefined, values: Values) => {
 };
 
 const isGiven = (value: unknown) => value !== null && value !== '';
+
+const IDENTIFYING = ['email', 'slug'];
 
 const grouped = <Key, Item>(items: ReadonlyArray<readonly [Key, Item]>) =>
 	new Map(
@@ -149,6 +151,32 @@ export const looksOf = (
 				const isId = byId.some(({ id }) => id === name);
 				found.set(name, isId ? [name] : [...new Set(byTitle.get(name))]);
 			}
+			const { fields: held } = target.origin.sighted.schema;
+			const { imports, title } = target.resource();
+			const isHidden = mayHide(target.resource(), person);
+			const telling = Object.entries(held).flatMap(([id, schema]) =>
+				id !== title &&
+				kindOf(schema as never) === 'string' &&
+				(id === imports?.by || IDENTIFYING.includes(fieldOf(id, schema).kind)) &&
+				!isHidden(id)
+					? [id]
+					: []
+			);
+			const nobody = asked.filter((name) => found.get(name)?.length === 0);
+			if (!mayOpen || telling.length === 0 || nobody.length === 0) return { found, noun };
+			const told = yield* table.all({
+				where: {
+					AND: [
+						offered,
+						{ OR: telling.map((id) => ({ [id]: { in: nobody } })) as readonly Where[] }
+					]
+				}
+			});
+			for (const name of nobody)
+				found.set(
+					name,
+					told.filter((record) => telling.some((id) => record[id] === name)).map(({ id }) => id)
+				);
 			return { found, noun };
 		});
 

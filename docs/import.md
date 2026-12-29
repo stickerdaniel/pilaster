@@ -1,8 +1,8 @@
 # Import a file
 
-A resource with `imports` takes the rows of a file. The server creates or changes one record for each row and goes on after its caller has left, like an [action on many records](actions.md#run-it-on-many-records).
+A resource with `imports` takes the rows of a CSV file. The button "Import" stands above its list and opens a page such as `/products/import`. The server creates or changes one record for each row and goes on after the person has closed the page, like an [action on many records](actions.md#run-it-on-many-records).
 
-Version 0.1 has the import on the server and no page for it yet. A script or an agent sends the rows.
+A [script](#import-from-a-script) or an agent can send the rows too.
 
 ## Declare it
 
@@ -51,6 +51,64 @@ The model needs everything that `Records.all` returned, and the server needs [`R
 
 A server does not start when `by` is a field that no person fills in or holds neither a text nor a whole number, when an action of the resource is called `Import`, or when a field has the title "Why this row stayed out".
 
+## Bring a file in
+
+1. **Choose a file.** The page takes a CSV file with up to 50,000 rows, 100 columns and 20 MB, and refuses another one before it sends anything. "Download" under "Example" saves one with the columns of the list and a row to replace.
+2. **Match the columns.** A column finds its field by the title, by the name in the code or by one of its [other headings](#other-headings). The person chooses a field for each other column or leaves it out. A column that can be read in two ways, such as `01/02/2026`, shows one of its cells both ways and waits for a choice.
+3. **Check.** The page says for each row whether it makes a record, changes one or stays out, and why. Nothing is written yet. The person corrects a cell on the page, chooses one supplier for all rows with the same wrong name, or saves the wrong rows as a file with the reason behind each.
+4. **Import.** The page sends the rows and goes back to the list. The browser asks before it closes the tab until the last row has arrived. "Your actions" shows how far the import is, on another device too, and keeps the file of the wrong rows for 7 days.
+
+A person corrects that file and imports it. The column "Why this row stayed out" is passed over.
+
+A row whose record is there stays out until the person chooses "Change them". The page then lists each field that would change, with a tick. A spreadsheet rewrites cells that nobody touched: `0012` becomes `12`, and `3/4` becomes a day. A person who takes the tick away from such a field keeps its values.
+
+An exported file fits as it is. It has the column "ID", and a cell that still says what the list says changes nothing.
+
+"Your actions" can take an import back. It archives the records that the import made, also those that somebody changed since. The button is there with `onMany: ['Archive']` alone:
+
+```ts shelf.ts
+import { MayImport, ProductRecord } from './goods.ts';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+export class Shelf extends Records.Resource('Shelf', {
+	from: ProductRecord,
+	right: SignedIn,
+	title: 'name',
+	onMany: ['Archive'],
+	exports: SignedIn,
+	imports: { right: MayImport, by: 'sku' }
+}) {}
+```
+
+The page needs `https` or `localhost`. It knows a file again by its hash, and a browser makes one only there.
+
+### Other headings
+
+`headings` names the words that the files of your suppliers use for a field:
+
+```ts headings.ts
+import * as Schema from 'effect/Schema';
+
+export const Sku = Schema.String.annotate({
+	title: 'SKU',
+	admin: { headings: ['Art. no.', 'Item code'] }
+});
+```
+
+Upper case, spaces and signs make no difference. A column that fits two fields is matched to neither.
+
+### What a cell can say
+
+| Field                                                                              | The cell                                                                                                     |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| a reference to another record                                                      | its ID, its title, or its email address, slug or field of `by`. A name that two records have asks for the ID |
+| an address                                                                         | one column for each line, from "Address, Street and number" to "Address, Country"                            |
+| a text in several languages                                                        | one column for each language. A column with the title alone is the first language                            |
+| several references, parts, keys and values, a text with markup, a [file](files.md) | nothing, the column is left out                                                                              |
+| a field type of your own                                                           | what its [`read`](fields.md#a-field-type-of-your-own) takes                                                  |
+| an empty cell                                                                      | nothing: a new record has the value that the form starts with, and a record that is there keeps its value    |
+
 ## Who may import
 
 A person needs these rights together:
@@ -59,6 +117,8 @@ A person needs these rights together:
 - both rights of the resource, for its list and for a record
 - each right of the command that creates a record
 - each right of the command that changes one, for a file that may change records
+
+A person without them sees no button, and the address of the page answers like an unknown one.
 
 The server asks for them at the check, at the start, at each part and at least every second while the import works. Once one of them is gone, the import begins no other row.
 
@@ -146,6 +206,8 @@ An agent gets the same calls as tools. [Expose](agents.md#serve-the-tools) the f
 
 The check answers with what this person may see. A record that is hidden from them leaves no sign, so a row with its SKU reads as new. The import then makes a second record with this SKU. The same happens when the field of `by` is hidden from the person.
 
+`names` takes the ID of the other record or its title. When neither fits, one record with this email address, slug or value of `by` does, if the person may see that field.
+
 A row stays out when two records share its SKU, or when a name fits two records. Its reason asks for the ID.
 
 ## Rows whose record is there
@@ -154,7 +216,7 @@ A row stays out when two records share its SKU, or when a name fits two records.
 
 The server looks for the SKU once more before each row. A record that somebody made meanwhile stays as it is, and the row reads "already there". A SKU that stands twice in one file makes one record, and the later line names the earlier one.
 
-To work on the records of an import, start an [action on many records](actions.md#run-it-on-many-records) with `chosen: { run: id }`. It takes the records that this import made and none that it changed. Another person gets `PilasterRunMissing`.
+To work on the records of an import, start an [action on many records](actions.md#run-it-on-many-records) with `chosen: { run: id }`. It takes the records that this import made and none that it changed. `made` in the answer has their number. Another person gets `PilasterRunMissing`.
 
 ## A policy that hears each row
 

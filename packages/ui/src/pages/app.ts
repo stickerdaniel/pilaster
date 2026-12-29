@@ -26,6 +26,7 @@ import { StartedExport } from './exporting.ts';
 import { formFallback } from './fallbacks.ts';
 import {
 	AnyRow,
+	importTitle,
 	plainRow,
 	surfaceTitle,
 	TypedAhead,
@@ -465,7 +466,9 @@ export const appOf = (
 		if (own) return own.title;
 		const kit = pagesAt(page)?.kit;
 		if (!kit) return 'Page not found';
-		if (spotOf(page)?.screen === 'calendar') return kit.calendarFor(person)?.title ?? kit.title;
+		const { screen } = spotOf(page) ?? {};
+		if (screen === 'calendar') return kit.calendarFor(person)?.title ?? kit.title;
+		if (screen === 'import') return importTitle(kit);
 		if (recordIn(page) === undefined) return kit.title;
 		const found = currentAt(model, page);
 		return found ? kit.titleOf(found, person) : kit.one;
@@ -476,6 +479,7 @@ export const appOf = (
 			(lens) => routeTo(resource, 'list', { lens })._tag
 		),
 		...(entry.resource.calendar ? [routeTo(resource, 'calendar')._tag] : []),
+		...(entry.resource.imports ? [routeTo(resource, 'import')._tag] : []),
 		routeTo(resource, 'record')._tag
 	]);
 	const boardAhead = (person: string) => (route: RouteValue) => [
@@ -490,6 +494,10 @@ export const appOf = (
 		const blank = { saved: [], landings: 0, person };
 		if (!pages || (spot?.lens && !pages.kit.mayOpen(person, 'list'))) return [];
 		const id = spot?.id;
+		if (spot?.screen === 'import')
+			return pages.ImportPage && pages.kit.mayImport(person)
+				? [Router.page(pages.ImportPage, { person })]
+				: [];
 		if (spot?.screen === 'calendar')
 			return pages.CalendarPage && pages.kit.calendarFor(person)
 				? [
@@ -753,7 +761,7 @@ export const appOf = (
 						answer.leftOut.flatMap(({ records }) => records.map(({ id, title }) => [id, title]))
 					);
 					const again = answer.again.map((id) => ({ id, title: titles.get(id) ?? id }));
-					return [{ ...run, again, shown: null }];
+					return [{ ...run, parts: undefined, again, shown: null }];
 				});
 				if (over.length === 0) return $.model;
 				const isOver = new Set(over.map(({ id }) => id));
@@ -866,6 +874,7 @@ export const appOf = (
 			const editing = showsForm(model);
 			const found = currentAt(model, place.route);
 			const docks = spot?.screen === 'record';
+			const imports = spot?.screen === 'import';
 			const here = next ? leaving : pageTitle(model, person);
 			const lang = docks ? pages?.kit.langOf(here) : undefined;
 			const kitOf = (resource = '') => desks.get(resource)?.pages().kit;
@@ -996,7 +1005,8 @@ export const appOf = (
 			const listCrumbs = (): Component.Props<typeof Shell>['parents'] => {
 				if (!pages || !spot) return [];
 				const isArchived = pageSide === 'archived';
-				const list = docks ? listBefore(spot.resource, lists) : page;
+				const isBelow = docks || imports;
+				const list = isBelow ? listBefore(spot.resource, lists) : page;
 				const { kit } = pagesAt(list) ?? pages;
 				const crumb = ({ title, mayOpen }: Pick<Kit, 'title' | 'mayOpen'>, route: RouteValue) => ({
 					label: title,
@@ -1004,15 +1014,15 @@ export const appOf = (
 				});
 				const whole = entries.get(spot.resource);
 				const above =
-					!docks && spot.lens && whole
+					!isBelow && spot.lens && whole
 						? [{ ...crumb(whole, navigation.listOf(spot.resource)), far: isArchived }]
 						: [];
-				if (!docks && !isArchived) return above;
+				if (!isBelow && !isArchived) return above;
 				const plain = parseRoute(routes, kit.listHref);
 				const archive = { ...plain, search: { ...plain.search, [ARCHIVED]: [true] } };
 				const hasArchive = listSide(archive) === 'archived';
 				const listOn = (side: Side, otherwise: RouteValue) =>
-					docks && (listSide(list) ?? side) === side ? list : otherwise;
+					isBelow && (listSide(list) ?? side) === side ? list : otherwise;
 				const isFar = docks && isArchived && hasArchive;
 				return [
 					...above,
@@ -1081,9 +1091,11 @@ export const appOf = (
 							? isNew
 								? 'New'
 								: formPage.title
-							: !docks && pageSide === 'archived'
-								? 'Archived'
-								: here,
+							: imports
+								? 'Import'
+								: !docks && pageSide === 'archived'
+									? 'Archived'
+									: here,
 						lang: formPage ? undefined : lang,
 						slow,
 						covered:

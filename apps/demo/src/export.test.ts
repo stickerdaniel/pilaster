@@ -247,13 +247,36 @@ test('a list whose resource declares no export has no button, and its Api serves
 	run(
 		Effect.gen(function* () {
 			const { url } = yield* startDemo(many(3));
-			for (const path of ['/rooms', '/bookings', '/parts']) {
+			for (const path of ['/rooms', '/bookings']) {
 				const session = yield* openAt(url, path);
 				yield* session.expect(HtmlLocator.role('columnheader', { name: /./ })).toExist();
 				yield* session.expect(named(/^Export/)).toBeAbsent();
 			}
 			const names = DemoApi.serves.flatMap((each) => ('queryName' in each ? [each.queryName] : []));
-			expect(names.filter((name) => name.endsWith('Export'))).toEqual(['RepairExport']);
+			expect(names.filter((name) => name.endsWith('Export'))).toEqual([
+				'RepairExport',
+				'PartExport'
+			]);
+		})
+	));
+
+test('a list that takes files writes the ID first, which finds the record again', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client } = yield* startDemo(many(3));
+			const session = yield* openAt(url, '/parts?search=Hinge');
+			yield* session.click(named(/^Export 1 part$/));
+			yield* session.until(
+				Effect.repeat(Effect.andThen(session.wait('1 second'), session.answered), {
+					until: () => /File saved/.test(label(session) ?? '')
+				}).pipe(Effect.asVoid, Effect.orDie)
+			);
+			const [head, line, ...others] = yield* linesOf;
+			expect(head?.slice(0, 2)).toEqual(['ID', 'Name']);
+			expect(others).toEqual([]);
+			const found = yield* client.PartDetails({ id: line?.[0] ?? '' });
+			expect(found?.record.name).toBe('Hinge');
+			expect(line?.[1]).toBe('Hinge');
 		})
 	));
 

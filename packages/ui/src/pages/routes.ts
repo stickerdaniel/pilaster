@@ -28,7 +28,7 @@ type ListRoutes<Rs extends readonly AnyResource[]> = {
 };
 
 const FORMS = ['new', 'edit'] as const;
-const SCREENS = ['list', 'calendar', 'record', ...FORMS] as const;
+const SCREENS = ['list', 'calendar', 'import', 'record', ...FORMS] as const;
 export type Screen = (typeof SCREENS)[number];
 
 export interface Spot {
@@ -64,7 +64,7 @@ const Texts = Schema.optional(Schema.Array(Schema.String));
 const Text = Schema.optional(Schema.String);
 
 const routesIn = (resource: AnyResource): Readonly<Record<string, Route.Any>> => {
-	const { resourceName, schema, create, update, lenses, calendar } = resource;
+	const { resourceName, schema, create, update, lenses, calendar, imports } = resource;
 	const path = pathOf(resourceName);
 	const params = { id: Schema.String };
 	const parents = referencesIn(schema).map((field) => [field, Text]);
@@ -88,6 +88,7 @@ const routesIn = (resource: AnyResource): Readonly<Record<string, Route.Any>> =>
 				}
 			})
 		}),
+		...(imports && { [tagOf(resourceName, 'import')]: Route.make(`${path}/import`) }),
 		...(create && {
 			[tagOf(resourceName, 'new')]: Route.make(`${path}/new`, {
 				search: Object.fromEntries(parents)
@@ -101,8 +102,9 @@ const routesIn = (resource: AnyResource): Readonly<Record<string, Route.Any>> =>
 	};
 };
 
-const tagsIn = ({ resourceName, create, update, calendar, lenses }: AnyResource) => {
-	const has = { list: true, calendar, record: true, new: create, edit: update };
+const tagsIn = (resource: AnyResource) => {
+	const { resourceName, create, update, calendar, imports, lenses } = resource;
+	const has = { list: true, calendar, import: imports, record: true, new: create, edit: update };
 	return [
 		...SCREENS.filter((screen) => has[screen]).map((screen) => tagOf(resourceName, screen)),
 		...lenses.map(({ lensId }) => tagOf(resourceName, 'list', lensId))

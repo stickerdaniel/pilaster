@@ -1,4 +1,4 @@
-import { titleOfMany, wordsOf, type OwnRun, type RunLeftOut } from '#repo/core/internal';
+import { IMPORT, titleOfMany, wordsOf, type OwnRun, type RunLeftOut } from '#repo/core/internal';
 import type { Kit } from './kit.ts';
 
 export type RunKit = Pick<Kit, 'noun' | 'actionNamed' | 'field'>;
@@ -16,15 +16,31 @@ export const isOver = ({ stands }: Pick<OwnRun, 'stands'>) => stands._tag === 'E
 const nameOf = ({ action }: OwnRun, kit: RunKit | undefined) =>
 	kit?.actionNamed(action)?.title ?? wordsOf(action);
 
+export const isImport = ({ action }: Pick<OwnRun, 'action'>) => action === IMPORT;
+
+const titleOfImport = ({ count }: OwnRun, { one, other }: RunKit['noun']) =>
+	count === null ? `${IMPORT} ${other}` : `${IMPORT} ${number(count)} ${count === 1 ? one : other}`;
+
 export const titleOfRun = (run: OwnRun, kit: RunKit | undefined) => {
+	if (kit && isImport(run)) return titleOfImport(run, kit.noun);
 	const action = kit?.actionNamed(run.action);
 	return kit && action ? titleOfMany(action, kit.noun, run.count) : wordsOf(run.action);
 };
 
-export const leftOutOf = ({ count, done, left, stands }: OwnRun) => {
+export const leftOutOf = ({ count, done, left, leftOut, stands }: OwnRun) => {
 	if (stands._tag !== 'Ended' || count === null) return 0;
 	const isCounted = stands.how === 'done' || (stands.how === 'canceled' && done + left > 0);
-	return isCounted ? count - done - left : 0;
+	return isCounted ? (leftOut ?? count - done - left) : 0;
+};
+
+export const savesOf = ({ left, leftOut = 0, stands }: OwnRun) => {
+	if (stands._tag !== 'Ended' || stands.reason?._tag === 'FileMissing') return undefined;
+	const count = leftOut + left;
+	if (count === 0) return undefined;
+	const rows = count === 1 ? 'row' : `${number(count)} rows`;
+	return left > 0
+		? `Save the ${rows} that stayed out`
+		: `Save the ${count === 1 ? 'wrong row' : `${number(count)} wrong rows`}`;
 };
 
 const doneIn = (run: OwnRun) => {
@@ -72,6 +88,10 @@ export const answerOfRun = (run: OwnRun, kit: RunKit | undefined) => {
 		case 'failed':
 			return 'Failed. The server has the reason in its log.';
 		default: {
+			if (stands.reason?._tag === 'FileMissing') {
+				const { came, of } = stands.reason;
+				return `The file did not arrive. ${number(came)} of ${number(of)} ${of === 1 ? 'part' : 'parts'} came, and nothing was imported.`;
+			}
 			const rest = left === 0 ? '' : ` ${number(left)} ${left === 1 ? 'is' : 'are'} left.`;
 			return `Stopped, because ${whyStopped(run, kit)}.${rest}`;
 		}

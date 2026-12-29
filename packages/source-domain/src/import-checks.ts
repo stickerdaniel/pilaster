@@ -1,10 +1,8 @@
 import * as Schema from 'effect/Schema';
-import { fieldOf, refuse } from '#repo/core/internal';
+import { fieldOf, REASON_TITLE, refuse } from '#repo/core/internal';
 import { kindOf } from './flat.ts';
 import type { Importing } from './import.ts';
 import { IMPORT } from './run.ts';
-
-const REASON_TITLE = 'Why this row stayed out';
 
 export const checkImport = ({ listed, by }: Importing) => {
 	const { resourceName, schema, actions } = listed.resource();

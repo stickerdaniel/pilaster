@@ -194,8 +194,11 @@ const LIT = {
 const hasOwn = ({ text, files }: Html.PastePayload) =>
 	files.length > 0 && (text === '' || files.some(({ name }) => text.includes(name)));
 
+type FileDropLight = keyof typeof LIT;
+
 export interface FileDropParts<Msg> {
 	readonly trigger: <R = never>(button: ButtonElement<Msg, R>) => ButtonElement<Msg, R>;
+	readonly lit: FileDropLight;
 }
 
 export const FileDrop = <Msg, R = never>(
@@ -208,6 +211,7 @@ export const FileDrop = <Msg, R = never>(
 		disabled = false,
 		autofocus = false,
 		rows,
+		look,
 		onChoose,
 		...limits
 	}: FileLimits & {
@@ -218,6 +222,7 @@ export const FileDrop = <Msg, R = never>(
 		readonly disabled?: boolean;
 		readonly autofocus?: boolean;
 		readonly rows?: ((drop: FileDropParts<Msg>) => View.Children<Msg, R>) | undefined;
+		readonly look?: ((drop: FileDropParts<Msg>) => View.Children<Msg, R>) | undefined;
 		readonly onChoose: (chosen: ChosenFiles) => NoInfer<Msg>;
 	}
 ) => {
@@ -321,6 +326,8 @@ export const FileDrop = <Msg, R = never>(
 						.on('paste', (pasted) => (!disabled && hasOwn(pasted) ? choose(pasted) : undefined), {
 							preventDefault: true
 						});
+					const parts = { trigger: drop.trigger, lit } satisfies FileDropParts<Msg>;
+					if (look) return root.class('min-w-0 rounded-md outline-hidden').children(...look(parts));
 					const box = cn('min-w-0 rounded-md border outline-hidden', LIT[lit]);
 
 					if (!rows)
@@ -377,13 +384,10 @@ export const FileDrop = <Msg, R = never>(
 								h.span.class('sr-only').children(hint)
 							);
 					return foot === 'inside'
-						? root.class(box).children(...rows({ trigger: drop.trigger }), adds || replaces)
+						? root.class(box).children(...rows(parts), adds || replaces)
 						: root
 								.class(cn('min-w-0 rounded-md outline-hidden', LIT[lit]))
-								.children(
-									h.div.class('rounded-md border').children(...rows({ trigger: drop.trigger })),
-									adds
-								);
+								.children(h.div.class('rounded-md border').children(...rows(parts)), adds);
 				}
 			})
 	});

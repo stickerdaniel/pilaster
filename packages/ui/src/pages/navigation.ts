@@ -43,6 +43,7 @@ export const opensForm = (route: RouteValue) => isForm(spotOf(route));
 
 const isList = (route: RouteValue) => spotOf(route)?.screen === 'list';
 const isCalendar = (route: RouteValue) => spotOf(route)?.screen === 'calendar';
+const isImport = (route: RouteValue) => spotOf(route)?.screen === 'import';
 const showsMany = (route: RouteValue) => isList(route) || isCalendar(route);
 
 export const navigationOf = (
@@ -103,7 +104,7 @@ export const navigationOf = (
 		if (route._tag === HOME || board?.metricsFor(person).length === 0) return homeOf(person);
 		const spot = spotOf(route);
 		const entry = entries.get(spot?.resource ?? '');
-		if (!entry || isForm(spot) || isCalendar(route)) return route;
+		if (!entry || isForm(spot) || isCalendar(route) || isImport(route)) return route;
 		if (isList(route)) {
 			const listed = lensOf(entry, spot?.lens) ?? entry;
 			if (spot?.lens && !listed.mayOpen(person, 'list')) return route;
@@ -150,7 +151,9 @@ export const navigationOf = (
 		const entry = entries.get(spot.resource);
 		const lens = entry && lensOf(entry, spot.lens);
 		const isClosed =
-			(lens && !lens.mayOpen(person, 'list')) || (isCalendar(route) && !entry?.calendarFor(person));
+			(lens && !lens.mayOpen(person, 'list')) ||
+			(isCalendar(route) && !entry?.calendarFor(person)) ||
+			(isImport(route) && !entry?.mayImport(person));
 		if (isClosed) return parseRoute(routes, NOT_FOUND._tag);
 		if (!isForm(spot)) return route;
 		if (spot.screen === 'new') {

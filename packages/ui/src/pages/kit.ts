@@ -22,6 +22,7 @@ import {
 	linksOn,
 	mayCount,
 	mayExport,
+	mayImport,
 	listsFor,
 	refusalText,
 	mayHide,
@@ -157,6 +158,7 @@ const listOf = (setup: Setup, whole: AnyResource, lens?: AnyLens) => {
 		mayOpen: (person: string, read: 'list' | 'record') =>
 			mayRead(resource, read, holds(person)) &&
 			(!lens || read === 'record' || mayUse(whole, lens, viewerOf(setup, person))),
+		mayImport: (person: string) => !lens && mayImport(whole, holds(person)),
 		lists: (person: string) =>
 			mayRead(resource, 'record', holds(person))
 				? listsFor(resource, personOf(person)).filter(
@@ -385,6 +387,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 
 	return {
 		...entry,
+		types: fieldTypes,
 		narrowedBy: (person: string) =>
 			lens ? fieldsOfWhere(whereOf(lens, viewerOf(setup, person))) : [],
 		noun,
@@ -528,6 +531,8 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 	};
 };
 export type Kit = ReturnType<typeof kitOf>;
+
+export const importTitle = ({ noun }: Pick<Kit, 'noun'>) => `Import ${noun.other}`;
 
 export const alwaysIn = ({ resource: { title } }: Kit, start: readonly string[]) =>
 	start.includes(title) ? title : start[0];

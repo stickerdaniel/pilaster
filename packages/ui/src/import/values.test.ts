@@ -156,10 +156,34 @@ test('a text in two languages and an empty number come back from an export', () 
 	expect(read(stock.head, stock.cells)).toEqual(['Empty']);
 });
 
+test('each line of an address has its own column, as in an export', () => {
+	const cells = ['1 Harbour Lane', '', '20457', 'Hamburg', 'DE'];
+	const [street, line2, postalCode, city, country] = cells;
+	const file = fileOf(
+		[field('depot')],
+		[{ record: { id: '1', depot: { street, line2, postalCode, city, country } } }]
+	);
+	const [heads = [], line = []] = cellsOf(file);
+	const read = heads.map((head, at) => {
+		const target = matched([head], targets)[0];
+		const column = columnOf(head, [line[at] ?? '']);
+		return [
+			target?.field.id,
+			column._tag === 'Decided' ? plain(column.read(line[at] ?? '')) : column._tag
+		];
+	});
+	expect(Object.fromEntries(read)).toEqual({
+		'depot.street': '1 Harbour Lane',
+		'depot.line2': 'Empty',
+		'depot.postalCode': '20457',
+		'depot.city': 'Hamburg',
+		'depot.country': 'DE'
+	});
+});
+
 test.each([
 	['oldText', 'Old text is a formatted text, and an export writes its words alone.'],
 	['sizes', 'Sizes is a list of parts, and one cell cannot hold them.'],
-	['depot', 'Depot has several lines, and an export writes a column for each.'],
 	['labels', 'Labels is a list of keys and values, and one cell cannot hold them.'],
 	['manual', 'Manual is a file, and an export writes its name alone.'],
 	['tagIds', 'Tags refers to several records, and a comma can stand in the name of one.'],

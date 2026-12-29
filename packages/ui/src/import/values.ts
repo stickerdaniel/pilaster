@@ -50,13 +50,15 @@ const valued = (value: unknown, reason: string): Reading =>
 
 const isBlank = (cell: string) => cell.trim() === '';
 
+const REMEMBERED = 2000;
+
 const once = <A>(make: (cell: string) => A) => {
 	const made = new Map<string, A>();
 	return (cell: string) => {
 		const known = made.get(cell);
 		if (known !== undefined) return known;
 		const value = make(cell);
-		made.set(cell, value);
+		if (made.size < REMEMBERED) made.set(cell, value);
 		return value;
 	};
 };
@@ -419,7 +421,6 @@ const READERS: { readonly [kind in string]?: ReaderFor } = {
 };
 
 const WHY_NOT: { readonly [kind in string]?: string } = {
-	address: 'has several lines, and an export writes a column for each',
 	entries: 'is a list of keys and values, and one cell cannot hold them',
 	file: 'is a file, and an export writes its name alone',
 	markup: 'is a formatted text, and an export writes its words alone',

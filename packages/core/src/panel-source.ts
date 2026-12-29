@@ -46,7 +46,8 @@ export const RunAnswer = Schema.Struct({
 	stands: RunStands,
 	done: Schema.Int,
 	leftOut: Schema.Array(RunLeftOut),
-	again: Schema.Array(Schema.String)
+	again: Schema.Array(Schema.String),
+	made: Schema.optionalKey(Schema.Int)
 });
 export type RunAnswer = typeof RunAnswer.Type;
 
@@ -148,6 +149,9 @@ export const Chosen = Schema.Union([
 	Schema.Struct({ run: Schema.String })
 ]);
 export type Chosen = typeof Chosen.Type;
+
+export const IMPORT = 'Import';
+export const REASON_TITLE = 'Why this row stayed out';
 
 const Cells = Schema.Record(Schema.String, Schema.Json);
 

@@ -6,6 +6,7 @@ import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import {
+	IMPORT,
 	refuse,
 	RunAnswer,
 	startTagOf,
@@ -23,7 +24,7 @@ import { FieldUnseen, LensMissing } from './refusals.ts';
 import { rightsIn, type Standings } from './standing.ts';
 import { notOfImport, onlyThese, StrictCommand, StrictQuery } from './strict.ts';
 
-export const IMPORT = 'Import';
+export { IMPORT };
 const MOST_CHOSEN = 1000;
 
 const RunId = Schema.String.check(

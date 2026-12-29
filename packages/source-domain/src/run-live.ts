@@ -808,7 +808,11 @@ const answerOf = (
 				const isTold = importing.some(
 					(each) => each.listed.resourceName === resource && mayImport(holds, person, each)
 				);
-				return { ...answer, leftOut: importGroupsOf(lines, isTold) } satisfies RunAnswer;
+				return {
+					...answer,
+					leftOut: importGroupsOf(lines, isTold),
+					made: (yield* rows.made(id)).length
+				} satisfies RunAnswer;
 			}
 			const offered = offers.get(keyOf(resource, action));
 			return {

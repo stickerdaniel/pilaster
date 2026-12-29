@@ -13,7 +13,7 @@ const holdsFile = (fields: readonly AnyBoundField[]): boolean =>
 
 export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 	const { create, update, resource } = kit;
-	const { resourceName, calendar, list, title, detail } = resource;
+	const { resourceName, calendar, imports, list, title, detail } = resource;
 	const RecordPage = Component.lazy(`${resourceName}Record`, () =>
 		Promise.all([load(), loadFiles(holdsFile(detail.map(kit.field)))]).then(
 			([{ recordPageOf }, held]) => recordPageOf(kit, held?.recordFileOf(kit))
@@ -47,6 +47,14 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 					loadCells(),
 					kit.load([...list, title, ...calendar.name, ...Object.keys(calendar.outlined)])
 				]).then(([{ calendarPageOf }]) => calendarPageOf(kit, calendar, routes))
+			),
+		ImportPage:
+			imports &&
+			Component.lazy(`${resourceName}Import`, () =>
+				Promise.all([
+					import('../import/page.ts'),
+					kit.load(Object.keys(resource.schema.fields))
+				]).then(([{ importPageOf }]) => importPageOf(kit, routes))
 			),
 		RecordPage,
 		formFor,
