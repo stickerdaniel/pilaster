@@ -58,6 +58,14 @@ const planOnAll = async (page: Page) => {
 	await expect(button(page, /^Your actions/)).toBeVisible();
 };
 
+const bookAndLeave = async (page: Page) => {
+	await button(page, 'New booking').click();
+	await expect(dialog(page).locator(':focus')).toHaveCount(1);
+	await drawn(page);
+	await page.keyboard.press('Escape');
+	await expect(dialog(page)).toHaveCount(0);
+};
+
 const PLACES: readonly Place[] = [
 	{
 		what: 'an action',
@@ -125,6 +133,7 @@ const PLACES: readonly Place[] = [
 		on: [DESKTOP, PHONE],
 		path: CALENDAR,
 		booked: drawnWeek,
+		first: bookAndLeave,
 		from: (page) => button(page, 'New booking'),
 		returnsTo: (page) => page.getByRole('region', { name: /^Calendar, / })
 	},
@@ -201,6 +210,23 @@ for (const viewport of [DESKTOP, PHONE]) {
 		await expect(page.getByLabel('Reason')).toHaveValue('The heating is broken.');
 	});
 }
+
+test('a key reaches the sidebar that opens while the page still loads', async ({
+	page,
+	start: serve
+}) => {
+	await page.setViewportSize(PHONE);
+	const tasks = await holdTasks(page, '[aria-label="Open sidebar"]');
+	await open(page, await serve(few), { path: '/rooms' });
+	await button(page, 'Open sidebar').focus();
+	await page.keyboard.press('Enter');
+	await expect(dialog(page)).toBeVisible();
+	expect(await holdsFocus(dialog(page))).toBe(true);
+	await tasks.release();
+	await page.keyboard.press('Escape');
+	await expect(dialog(page)).toHaveCount(0);
+	await expect(button(page, 'Open sidebar')).toBeFocused();
+});
 
 const AWAY: ReadonlyArray<readonly [string, (row: Locator) => Promise<void>]> = [
 	[

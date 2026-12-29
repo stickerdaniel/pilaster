@@ -142,11 +142,12 @@ export const returnToTab = (page: Page) =>
 export const firstFocus = (page: Page) =>
 	expect(page.locator('[role=dialog] :focus')).toHaveCount(1);
 
-export const holdTasks = async (page: Page) => {
-	await page.addInitScript(() => {
+export const holdTasks = async (page: Page, from?: string) => {
+	await page.addInitScript((from) => {
 		const DIALOGS = ':is([role=dialog], [role=alertdialog])';
 		const POPUPS = `:is(${DIALOGS}, [role=menu], [role=listbox])`;
 		let armed = false;
+		let waits = from !== undefined;
 		let held: Array<() => void> | undefined;
 		const orHold = (run: () => void) => (held ? void held.push(run) : run());
 		const opens = (target: EventTarget | null, those: string) => {
@@ -175,6 +176,9 @@ export const holdTasks = async (page: Page) => {
 		);
 		new MutationObserver((changes) => {
 			for (const { addedNodes } of changes) addedNodes.forEach((node) => opens(node, DIALOGS));
+			if (!waits || from === undefined || !document.querySelector(from)) return;
+			waits = false;
+			held = [];
 		}).observe(document, { subtree: true, childList: true });
 		addEventListener('hold', () => (armed = true));
 		addEventListener('release', () => {
@@ -183,7 +187,7 @@ export const holdTasks = async (page: Page) => {
 			held = undefined;
 			for (const run of runs) run();
 		});
-	});
+	}, from);
 	const tell = (name: 'hold' | 'release') =>
 		page.evaluate((name) => void dispatchEvent(new Event(name)), name);
 	return { fromNextPopup: () => tell('hold'), release: () => tell('release') };

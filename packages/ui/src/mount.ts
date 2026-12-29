@@ -12,13 +12,14 @@ import { rememberScroll } from './scroll-memory.ts';
 import { SessionGate, sessionNow, SignIn, type SignedInApp } from './session/gate.ts';
 import { Sessions, type SessionOptions } from './session/sessions.ts';
 import { openRows } from './table/row-links.ts';
-import { showTriggers } from './trigger-in-view.ts';
+import { showTrigger } from './trigger-in-view.ts';
 
-const followScheme = Effect.map(listening, ({ signal }) => {
+const followWindow = Effect.map(listening, ({ signal }) => {
 	const dark = matchMedia('(prefers-color-scheme: dark)');
 	const follow = () => document.documentElement.classList.toggle('dark', dark.matches);
 	follow();
 	dark.addEventListener('change', follow, { signal });
+	document.addEventListener('keydown', showTrigger, { capture: true, signal });
 });
 
 const followTabs = Effect.gen(function* () {
@@ -67,7 +68,7 @@ export const mountAdmin = <PagesNeed, SignInNeeds>(
 ) =>
 	Layer.unwrap(
 		Effect.as(
-			Effect.all([followScheme, followTabs, showTriggers, fontLoaded]),
+			Effect.all([followWindow, followTabs, fontLoaded]),
 			Layer.mergeAll(
 				BrowserHost.mount(SessionGate, sessionNow, root),
 				openRows,
