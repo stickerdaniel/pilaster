@@ -9,6 +9,7 @@ import { pathOf } from './paths.ts';
 export interface FileSetup {
 	readonly accept: readonly string[];
 	readonly most: number;
+	readonly small?: true;
 }
 
 declare module 'effect/Schema' {
@@ -41,26 +42,34 @@ export interface AttachmentField extends Schema.Struct<FileFields> {
 	readonly '~admin/Attachment': true;
 }
 
-export type IsAttachment<Field> = Field extends AttachmentField
+export interface PictureField extends AttachmentField {
+	readonly Rebuild: PictureField;
+	readonly '~admin/Picture': true;
+}
+
+type Is<Field, Marked> = Field extends Marked
 	? true
 	: Field extends
 				| { readonly schema: infer Inner }
 				| { readonly to: infer Inner }
 				| { readonly members: readonly [infer Inner, Schema.Null] }
-		? IsAttachment<Inner>
+		? Is<Inner, Marked>
 		: false;
+export type IsAttachment<Field> = Is<Field, AttachmentField>;
 
-type HoldsIn<Fields> = {
+type HoldsIn<Fields, Marked> = {
 	readonly [Field in keyof Fields]: [PartHeldIn<Fields[Field]>] extends [never]
-		? IsAttachment<Fields[Field]>
-		: HoldsFile<PartHeldIn<Fields[Field]>>;
+		? Is<Fields[Field], Marked>
+		: Holds<PartHeldIn<Fields[Field]>, Marked>;
 }[keyof Fields];
 
-export type HoldsFile<S> = S extends { readonly fields: infer Fields }
-	? true extends HoldsIn<Fields>
+type Holds<S, Marked> = S extends { readonly fields: infer Fields }
+	? true extends HoldsIn<Fields, Marked>
 		? true
 		: false
 	: false;
+export type HoldsFile<S> = Holds<S, AttachmentField>;
+export type HoldsPicture<S> = Holds<S, PictureField>;
 
 const TYPE = /^[a-z]+\/(\*|[a-z0-9][a-z0-9.+-]*)$/;
 
@@ -91,6 +100,20 @@ export const Attachment = ({
 	}) as unknown as AttachmentField;
 };
 
+export const PICTURE_TYPES: readonly string[] = [
+	'image/png',
+	'image/jpeg',
+	'image/webp',
+	'image/gif',
+	'image/avif'
+];
+
+export const Picture = ({ most }: { readonly most: ByteSize.Input }): PictureField =>
+	StoredFile.annotate({
+		admin: { kind: 'file', as: 'picture' },
+		file: { accept: PICTURE_TYPES, most: bytesOf(most), small: true }
+	}) as unknown as PictureField;
+
 export const fileIn = (schema: Schema.Constraint | undefined) =>
 	schema && present(schema.ast).annotations?.file;
 
@@ -117,6 +140,9 @@ export const fileFieldsOf = (
 			? fileFieldsOf(fieldsOfPart(parts)).map(([inner, each]) => [pathOf(field, inner), each])
 			: [];
 	});
+
+export const pictureFieldsOf = (fields: Schema.Struct.Fields) =>
+	fileFieldsOf(fields).flatMap(([field, { small }]) => (small ? [field] : []));
 
 export const fileFieldFor = (
 	{ fields }: { readonly fields: Schema.Struct.Fields },

@@ -123,10 +123,13 @@ export {
 	fileNameIn,
 	filesIn,
 	isAccepted,
+	PICTURE_TYPES,
+	pictureFieldsOf,
 	StoredFile,
 	type FileSetup,
 	type HeldFile,
 	type HoldsFile,
+	type HoldsPicture,
 	type IsAttachment
 } from './file.ts';
 export {

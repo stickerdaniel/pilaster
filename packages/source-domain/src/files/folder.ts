@@ -199,11 +199,17 @@ const openFolder = Effect.fnUntraced(function* ({ folder, at = '/api/files' }: F
 				Effect.flatMap((until) => addressFor({ _tag: 'Upload', key, type, size, until })),
 				Effect.map((address) => ({ address, headers: headersOf({ type }) }))
 			),
-		open: ({ key, type, name }) =>
+		open: ({ key, ...file }) =>
 			Clock.currentTimeMillis.pipe(
 				Effect.map((now) => inSeconds(OPEN_SECONDS, windowOf(now))),
 				Effect.flatMap((until) =>
-					addressFor({ _tag: 'Open', key, type, disposition: dispositionOf({ type, name }), until })
+					addressFor({
+						_tag: 'Open',
+						key,
+						type: file.type,
+						disposition: dispositionOf(file),
+						until
+					})
 				)
 			),
 		head: Effect.fn('FileStore.head')((key: string) => fileAt(key).pipe(failing('head'))),

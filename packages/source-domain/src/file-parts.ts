@@ -1,6 +1,6 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Schema from 'effect/Schema';
-import { refuse, withArticle, type Noun, type Right } from '#repo/core/internal';
+import { pictureFieldsOf, refuse, withArticle, type Noun, type Right } from '#repo/core/internal';
 import { FILE_PASTS, type Attaching } from './attaching.ts';
 import { DELETION_PASTS } from './deletion.ts';
 import type { AnyEvent, Origin } from './origin.ts';
@@ -12,11 +12,18 @@ interface Heard {
 	readonly envelope: { readonly seq: number };
 }
 
+const Sending = {
+	address: Schema.String,
+	headers: Schema.Record(Schema.String, Schema.String)
+};
+export const MOST_PICTURES = 100;
+
 export const filePartsOf = <
 	const N extends string,
 	Session extends Right,
 	W extends Right,
-	R extends Right
+	R extends Right,
+	L extends Right
 >(
 	name: N,
 	{
@@ -24,9 +31,11 @@ export const filePartsOf = <
 		writes,
 		reads,
 		noun: { one },
-		origin: { aggregate, recordOf },
+		origin: { aggregate, recordOf, sighted },
 		attaching: { FilesReleased },
-		log
+		log,
+		listed,
+		rows
 	}: {
 		readonly session: Session;
 		readonly writes: W;
@@ -35,8 +44,11 @@ export const filePartsOf = <
 		readonly origin: Origin;
 		readonly attaching: Attaching;
 		readonly log: Domain.View.Any;
+		readonly listed: L;
+		readonly rows: Domain.Projection.Any;
 	}
 ) => {
+	const holdsPictures = pictureFieldsOf(sighted.schema.fields).length > 0;
 	const input = { id: Schema.String, key: Schema.String };
 	const guards = <Other extends Right>(other: Other) =>
 		[...new Set<Right>([session, other])] as unknown as readonly [Session, Other];
@@ -58,21 +70,18 @@ export const filePartsOf = <
 		{
 			middleware: guards(writes),
 			input,
-			success: Schema.Struct({
-				address: Schema.String,
-				headers: Schema.Record(Schema.String, Schema.String)
-			}),
+			success: Schema.Struct({ ...Sending, small: Schema.optionalKey(Schema.Struct(Sending)) }),
 			rejects: [FileRefused] as const
 		},
 		{
-			description: `The address for a file that Request${name}File announced, and the headers to send. Send the file there with PUT within 5 minutes. Only the person who announced the file gets it, for 2 minutes.`
+			description: `The address for a file that Request${name}File announced, and the headers to send. Send the file there with PUT within 5 minutes. Only the person who announced the file gets it, for 2 minutes.${holdsPictures ? ' small has the same for the small copy of a picture.' : ''}`
 		}
 	);
 	const Open = StrictQuery(
 		`${name}File` as `${N}File`,
 		{
 			middleware: guards(reads),
-			input,
+			input: { ...input, saves: Schema.optionalKey(Schema.Boolean) },
 			success: Schema.NullOr(
 				Schema.Struct({
 					address: Schema.String,
@@ -84,18 +93,33 @@ export const filePartsOf = <
 			waitsFor: [log] as const
 		},
 		{
-			description: `The address that opens a file of ${withArticle(one)}, by the key in its field. It ends after 15 to 30 minutes, and whoever has it can open the file. null when the ${one} names no such file.`
+			description: `The address that opens a file of ${withArticle(one)}, by the key in its field. It ends after 15 to 30 minutes, and whoever has it can open the file. null when the ${one} names no such file. With saves: true a browser saves a picture instead of showing it.`
 		}
 	);
-	return { Policy, Upload, Open };
+	const Pictures = StrictQuery(
+		`${name}Pictures` as `${N}Pictures`,
+		{
+			middleware: guards(listed),
+			input: {
+				pictures: Schema.Array(Schema.Struct(input)).check(Schema.isMaxLength(MOST_PICTURES))
+			},
+			success: Schema.Array(Schema.Struct({ key: Schema.String, address: Schema.String })),
+			waitsFor: [rows, log] as const
+		},
+		{
+			description: `The addresses of the small copies of up to ${MOST_PICTURES} pictures, by the id of ${withArticle(one)} and the key in its field. They end after 15 to 30 minutes, and whoever has one can open the small copy. A picture that the person may not see is left out.`
+		}
+	);
+	return { Policy, Upload, Open, Pictures };
 };
 export type FilePartsOf<
 	N extends string,
 	Session extends Right,
 	W extends Right,
-	R extends Right
-> = ReturnType<typeof filePartsOf<N, Session, W, R>>;
-export type FileParts = FilePartsOf<string, Right, Right, Right>;
+	R extends Right,
+	L extends Right
+> = ReturnType<typeof filePartsOf<N, Session, W, R, L>>;
+export type FileParts = FilePartsOf<string, Right, Right, Right, Right>;
 
 export const checkFileParts = ({ apiName, model }: Domain.Api.Any) => {
 	const { aggregates, policies = [] } = model.definitions;

@@ -8,6 +8,7 @@ import {
 	inputNamesOf,
 	narrowedOf,
 	nounOf,
+	pictureFieldsOf,
 	refuse,
 	Resource,
 	type After,
@@ -24,6 +25,7 @@ import {
 	type FieldOf,
 	type Filtered,
 	type Found,
+	type HoldsPicture,
 	type Link,
 	type Listing,
 	type ListOn,
@@ -220,10 +222,18 @@ type FileParts<O extends From, Session extends Right, R extends Right | RightPai
 	NameIn<O>,
 	Session,
 	O extends { readonly writes: infer W extends Right } ? W : Right,
-	Extract<RightsOf<R>, RightPair>['record']
+	Extract<RightsOf<R>, RightPair>['record'],
+	Extract<RightsOf<R>, RightPair>['list']
 >;
+type Picturing<O extends From, Session extends Right, R extends Right | RightPair> =
+	HoldsPicture<O['schema']> extends true ? Filing<O, Session, R, 'Pictures'> : readonly [];
 type FileKeys<O extends From> = O extends { readonly FileRequested: unknown }
 	? PolicyKey<`${NameIn<O>}Files`> | QueryKey<`${NameIn<O>}Upload`> | QueryKey<`${NameIn<O>}File`>
+	: never;
+type PictureKeys<O extends From> = O extends { readonly FileRequested: unknown }
+	? HoldsPicture<O['schema']> extends true
+		? QueryKey<`${NameIn<O>}Pictures`>
+		: never
 	: never;
 type FilesNeeded<O extends From> = O extends { readonly FileRequested: unknown }
 	? FileStore
@@ -358,8 +368,11 @@ export const resourceWith =
 				noun,
 				origin,
 				attaching: origin.attaching,
-				log: views.Log
+				log: views.Log,
+				listed: rights.list,
+				rows: views.Rows as unknown as Domain.Projection.Any
 			});
+		const pictures = pictureFieldsOf(schema.fields).length > 0 && files;
 		const listed = list({
 			resourceName,
 			origin,
@@ -482,7 +495,8 @@ export const resourceWith =
 					files: {
 						request: origin.attaching.RequestFile,
 						upload: files.Upload,
-						open: files.Open
+						open: files.Open,
+						...(pictures && { pictures: pictures.Pictures })
 					}
 				})
 		} as unknown as MappingOf<typeof resource>;
@@ -545,6 +559,7 @@ export const resourceWith =
 					...Filing<O, Session, R, 'Upload'>,
 					...Filing<O, Session, R, 'Open'>
 				]),
+				...((pictures ? [pictures.Pictures] : []) as unknown as Picturing<O, Session, R>),
 				...((exported ? [exported] : []) as unknown as Exporting<O, Session, R, E>)
 			] as const,
 			layer: Layer.unwrap(
@@ -559,7 +574,11 @@ export const resourceWith =
 								? filesLive(setup as never, listed, files as never, views.Log as never)
 								: Layer.empty
 						) as unknown as Layer.Layer<
-							Layer.Success<typeof live> | ErasureKeys<O> | FileKeys<O> | ExportKeys<O, E>,
+							| Layer.Success<typeof live>
+							| ErasureKeys<O>
+							| FileKeys<O>
+							| PictureKeys<O>
+							| ExportKeys<O, E>,
 							Layer.Error<typeof live>,
 							Layer.Services<typeof live> | FilesNeeded<O>
 						>;

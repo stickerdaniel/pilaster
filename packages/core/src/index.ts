@@ -19,7 +19,13 @@ export { Available, availableAlone, availableOn, type Availability } from './ava
 export { Dashboard, type AnyDashboard, type DashboardClass } from './dashboard.ts';
 export { labelOfList, namesIn, type ChangeOfList, type ListChange } from './reference-list.ts';
 export { changesOf, fieldOf, isDecimal, Markup, refersTo, type Field } from './field.ts';
-export { Attachment, type AttachmentField, type StoredFile } from './file.ts';
+export {
+	Attachment,
+	Picture,
+	type AttachmentField,
+	type PictureField,
+	type StoredFile
+} from './file.ts';
 export { filterOf, type Contains, type NarrowedField, type Span } from './filter.ts';
 export {
 	entriesChange,
