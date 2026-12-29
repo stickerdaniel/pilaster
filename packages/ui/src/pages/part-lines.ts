@@ -141,10 +141,9 @@ const FocusLine = Command.make(
 	'FocusLine',
 	{ args: { ref: Renderer.Ref, part: Schema.String, at: Schema.String } },
 	({ ref, part, at }) =>
-		Effect.map(unlessLeft(ref), (lines) => {
-			const line = lines?.querySelector(`[data-part="${CSS.escape(part)}"]`);
-			const target = line?.querySelector<HTMLElement>(at) ?? lines?.querySelector('button');
-			moveFocus(target);
+		unlessLeft(ref, (lines) => {
+			const line = lines.querySelector(`[data-part="${CSS.escape(part)}"]`);
+			moveFocus(line?.querySelector<HTMLElement>(at) ?? lines.querySelector('button'));
 		})
 );
 

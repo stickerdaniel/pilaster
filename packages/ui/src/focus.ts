@@ -48,26 +48,24 @@ const watchForLeaving = Effect.map(listening, ({ signal }) => {
 	return () => hasActed && hasMoved && !isLost();
 });
 
-export const unlessLeft = (ref: Renderer.Ref<unknown>) =>
+export const unlessLeft = (
+	ref: Renderer.Ref<unknown>,
+	run: (element: HTMLElement) => void,
+	first = Effect.void
+) =>
 	Effect.scoped(
 		Effect.gen(function* () {
 			const hasLeft = yield* watchForLeaving;
 			const found = yield* Renderer.Refs.use((refs) => refs.lookup(ref));
-			return hasLeft() ? undefined : Option.getOrUndefined(Option.filter(found, isInPage));
+			const element = Option.getOrUndefined(Option.filter(found, isInPage));
+			if (!element) return;
+			yield* first;
+			if (!hasLeft()) run(element);
 		})
 	);
 
-const doneOn = (name: string, run: (element: HTMLElement) => void, first = Effect.void) =>
-	Command.make(name, { args: { ref: Renderer.Ref } }, ({ ref }) =>
-		Effect.flatMap(unlessLeft(ref), (element) =>
-			element
-				? Effect.andThen(
-						first,
-						Effect.sync(() => run(element))
-					)
-				: Effect.void
-		)
-	);
+const doneOn = (name: string, run: (element: HTMLElement) => void, first?: Effect.Effect<void>) =>
+	Command.make(name, { args: { ref: Renderer.Ref } }, ({ ref }) => unlessLeft(ref, run, first));
 
 const focusOn = (
 	name: string,
@@ -216,8 +214,8 @@ export const FocusInput = Command.make(
 	'FocusInput',
 	{ args: { ref: Renderer.Ref, id: Schema.String } },
 	({ ref, id }) =>
-		Effect.map(unlessLeft(ref), (element) =>
-			moveFocus(element?.querySelector<HTMLElement>(`#${CSS.escape(id)}`))
+		unlessLeft(ref, (element) =>
+			moveFocus(element.querySelector<HTMLElement>(`#${CSS.escape(id)}`))
 		)
 );
 
