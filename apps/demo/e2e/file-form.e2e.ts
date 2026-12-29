@@ -196,10 +196,11 @@ test('an upload that stops leaves nothing in the storage, and another try arrive
 	page,
 	few
 }) => {
+	const size = 2_000_000;
 	const { settled } = await open(page, few, EDIT);
 	await settled();
-	await Effect.runPromise(few.stopUploadAt(MOST / 2));
-	await drop(page, sheetIn(page), [{ name: NAME, type: PDF, size: MOST }]);
+	await Effect.runPromise(few.stopUploadAt(size / 2));
+	await drop(page, sheetIn(page), [{ name: NAME, type: PDF, size }]);
 	await expect(rowsIn(page).getByRole('alert')).toHaveText(`${NAME}: The connection was lost.`);
 	await Effect.runPromise(few.stopUploadAt(Infinity));
 	await save(page).click();
@@ -214,7 +215,7 @@ test('an upload that stops leaves nothing in the storage, and another try arrive
 		.flatMap(({ answered }) => /"key":"([^"]+)"/.exec(answered)?.[1] ?? []);
 	expect(announced).toEqual([expect.not.stringMatching(key), key]);
 	const kept = announced.map((key) => Effect.runPromise(few.stored(key)));
-	expect(await Promise.all(kept)).toEqual([null, { type: PDF, size: MOST }]);
+	expect(await Promise.all(kept)).toEqual([null, { type: PDF, size }]);
 });
 
 test('a person who leaves the form during an upload is asked, and the request ends', async ({
