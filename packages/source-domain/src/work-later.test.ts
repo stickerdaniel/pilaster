@@ -7,6 +7,7 @@ import * as Stream from 'effect/Stream';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { PRODUCT_NAME } from '#repo/core/internal';
 import { layerPostgres } from './postgres.ts';
+import { RecordStore } from './store.ts';
 import { held, openPlaces } from './testing/erasing.ts';
 import { durableProcessWith, oneProcessWith } from './testing/one-process.ts';
 import { startPostgres } from './testing/postgres.ts';
@@ -35,7 +36,21 @@ const LONG = 90_000;
 const TYPED = 'Hartwell';
 const OLD_COST = 900_001;
 const SHELF = [0, 1, 2].map((index) => ({ id: `p-${index}`, cost: 900_000 + index }));
-const ROWS = /^Reports\.ProductRows\d*Projection\//;
+
+const writingAfter = <R>(turn: Effect.Effect<void>, store: Layer.Layer<RecordStore, never, R>) =>
+	Layer.effect(
+		RecordStore,
+		Effect.map(RecordStore, (rows) =>
+			RecordStore.of({
+				...rows,
+				table: (shape) =>
+					Effect.map(rows.table(shape), (opened) => ({
+						...opened,
+						write: (...given) => Effect.andThen(turn, opened.write(...given))
+					}))
+			})
+		)
+	).pipe(Layer.provide(store));
 
 const counted = (run: Running, more = '') =>
 	run.step(
@@ -197,10 +212,11 @@ test(
 				let isHeld = false;
 				const { ada, ended, isErased, remove, rows, settled, stock } = yield* openReports({
 					storage,
-					store: layerPostgres(database),
-					host: oneProcessWith({
-						hold: (object) => (isHeld && ROWS.test(object) ? table.wait : Effect.void)
-					}).pipe(Layer.provide(database), Layer.orDie),
+					store: writingAfter(
+						Effect.suspend(() => (isHeld ? table.wait : Effect.void)),
+						layerPostgres(database)
+					),
+					host: oneProcessWith({}).pipe(Layer.provide(database), Layer.orDie),
 					does: {
 						text: (_, run) => counted(run),
 						file: ({ of }, run) =>
