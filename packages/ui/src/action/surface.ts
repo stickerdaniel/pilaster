@@ -61,6 +61,8 @@ export const SurfaceForm = Html.ref('SurfaceForm', 'form');
 export const SurfaceTitle = Html.ref('SurfaceTitle', 'h2');
 const PageTitle = Html.ref('PageTitle', 'h1');
 
+const LETS_DRAGS_THROUGH = 'in-[form:has([data-sortable-list][data-dragging])]:pointer-events-none';
+
 const SurfaceProps = Schema.Struct({
 	open: Schema.Boolean,
 	shape: Schema.Literals(['dialog', 'panel', 'page']),
@@ -355,6 +357,7 @@ export const Surface = surfaceOf((h, { placed, phone, wide, leaving }) => {
 				.class(
 					cn(
 						'peer shrink-0 border-b empty:hidden',
+						LETS_DRAGS_THROUGH,
 						paged
 							? 'sticky top-0 z-10 flex flex-wrap items-center justify-between gap-x-8 gap-y-2 bg-background px-4 py-1.5 lg:px-6'
 							: 'bg-muted/50 px-4 py-2.5'
@@ -379,6 +382,7 @@ export const Surface = surfaceOf((h, { placed, phone, wide, leaving }) => {
 				.class(
 					cn(
 						'flex shrink-0 flex-wrap items-center gap-x-6 gap-y-3 p-4',
+						LETS_DRAGS_THROUGH,
 						barred && 'border-t bg-muted/50',
 						paged &&
 							'sticky bottom-0 bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))] lg:px-6',

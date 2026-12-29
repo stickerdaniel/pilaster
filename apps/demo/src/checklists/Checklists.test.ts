@@ -20,7 +20,7 @@ const [KEY, WINDOWS, CHAIRS, BOARD, BROKEN, HEATING] = questions.map(({ text }) 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
 
-const lines = within(Locator.inside(Locator.tag('ol'), Locator.tag('li')));
+const lines = within(Locator.inside(Locator.attr('data-slot', 'sortable-list'), Locator.tag('li')));
 const question = input('Question');
 const status = Locator.and(within(Locator.tag('p')), Locator.attr('role', 'status'));
 

@@ -5,6 +5,7 @@ import * as Schema from 'effect/Schema';
 import * as SecureRandom from 'effect/crypto/SecureRandom';
 import { Command, Renderer, UiSchema, type Component, type View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
+import type { SortableListAnnouncement } from 'effect/ui/kit';
 import {
 	ArrowDownIcon,
 	ArrowUpIcon,
@@ -20,6 +21,12 @@ import {
 	labelOf,
 	noteOf,
 	PlusIcon,
+	SortableList,
+	SortableListContent,
+	SortableListHandle,
+	SortableListItem,
+	SortableListStatus,
+	SortableListSteps,
 	Trash2Icon,
 	type IconData
 } from '#repo/components/internal';
@@ -30,6 +37,7 @@ import { MayStart, UploadState, Uploads, type AsksSource, type Started } from '.
 import { FocusInput, ShowFocused } from '../focus.ts';
 import { isLine, lackingIn, ownerOf, wholeTitleOf, type Entry, type Problem } from './entries.ts';
 import { capital, valuesOf, type Kit } from './kit.ts';
+import { DragByHandle } from './drag-by-handle.ts';
 import { inLineGroups, LineGroup } from './line-group.ts';
 import {
 	draftOfRows,
@@ -90,7 +98,8 @@ const LinesModel = Schema.Struct({
 	open: Schema.NullOr(Schema.String),
 	told: Schema.Array(Schema.String),
 	turn: Schema.Int,
-	said: Schema.String
+	said: Schema.String,
+	mine: Schema.NullOr(Schema.Struct({ order: Schema.Array(Schema.String), before: Schema.String }))
 });
 type LinesModel = typeof LinesModel.Type;
 
@@ -109,6 +118,7 @@ const LinesMessage = UiSchema.TaggedEnum({
 	},
 	MovedUpload: { id: Schema.String, state: UploadState },
 	Moved: { part: Schema.String, step: Step },
+	Sorted: { from: Schema.Int, to: Schema.Int },
 	Asked: { after: Schema.NullOr(Schema.String), like: Schema.NullOr(Schema.String) },
 	Made: {
 		id: Schema.String,
@@ -117,7 +127,8 @@ const LinesMessage = UiSchema.TaggedEnum({
 	},
 	Removed: { part: Schema.String },
 	Restored: { part: Schema.String },
-	TookTheirs: { key: Schema.String }
+	TookTheirs: { key: Schema.String },
+	TookMine: {}
 });
 type LinesMessage = typeof LinesMessage.Type;
 
@@ -136,6 +147,8 @@ const LineMessage = UiSchema.TaggedEnum({
 });
 const LineEvents = UiSchema.TaggedEnum({ Did: { what: Schema.String } });
 
+type SortableListParts = Component.Headless.Parts<typeof SortableList>;
+
 const Lines = Html.ref('PartLines', 'div');
 
 const FocusLine = Command.make(
@@ -148,7 +161,9 @@ const FocusLine = Command.make(
 				const lines = Option.getOrUndefined(found);
 				if (!(lines instanceof HTMLElement)) return;
 				const line = lines.querySelector(`[data-part="${CSS.escape(part)}"]`);
-				const target = line?.querySelector<HTMLElement>(at) ?? lines.querySelector('button');
+				const target =
+					line?.querySelector<HTMLElement>(at) ??
+					lines.querySelector<HTMLElement>('button:not([data-sortable-handle])');
 				target?.focus();
 			})
 		)
@@ -162,6 +177,8 @@ const PLACES = {
 
 const focusLine = (part: string, at: keyof typeof PLACES) =>
 	FocusLine.make({ ref: Lines, part, at: PLACES[at] }).pipe(Command.asNoop);
+
+const STEPS = { up: 'Up', down: 'Down', putBack: 'Put back', placeHere: 'Place here' };
 
 const NewPart = Command.make('NewPart', {}, () => Effect.sync(() => SecureRandom.uuidV4Unsafe()));
 
@@ -243,15 +260,8 @@ const PartLine = Html.component({
 		];
 		const LINE = 'flex min-w-0 flex-1 gap-2 py-2.5 pr-2 text-left md:py-1.5';
 		return h.div
-			.class(
-				cn(
-					'flex px-1 py-0.5 md:py-1.25',
-					open && 'border-b bg-muted/50',
-					removed ? 'items-center pr-4' : 'items-start'
-				)
-			)
+			.class(cn('flex min-w-0 flex-1', removed ? 'items-center' : 'items-start'))
 			.children(
-				h.span.class('size-8 shrink-0').attr('data-at', 'handle'),
 				removed
 					? h.div.class(LINE).children(text)
 					: h.button
@@ -364,6 +374,8 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 		return title === '' ? `${capital(noun.one)} ${number}` : title;
 	};
 
+	const idsOf = (rows: readonly PartRow[]) => rows.map(({ id }) => id);
+	const mineId = (id: string) => `${id}-mine`;
 	const inputId = (id: string, part: string, input: string) =>
 		`${id}-${encodeURIComponent(part)}-${input}`;
 
@@ -383,7 +395,8 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 			open: refused ? partIn(refused.key) : null,
 			told: told.map(({ key }) => key),
 			turn: went.turn,
-			said: ''
+			said: '',
+			mine: null
 		};
 	};
 
@@ -392,7 +405,7 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 	const change = (
 		$: Update,
 		rows: readonly PartRow[],
-		more: Partial<Pick<LinesModel, 'open' | 'said' | 'label'>> = {},
+		more: Partial<Pick<LinesModel, 'open' | 'said' | 'label' | 'mine'>> = {},
 		upload?: Started
 	) => {
 		const next = { ...$.model, said: '', ...more, rows, sent: draftOfRows(rows) };
@@ -429,6 +442,7 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 			sent: draft,
 			told: keys,
 			turn: went.turn,
+			mine: isSent ? model.mine : null,
 			open: thereIn(rows).some(({ id }) => id === open) ? open : null
 		});
 		const [leading] = keys;
@@ -437,17 +451,30 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 		return next.run(focusAt(props, leading));
 	};
 
+	const placed = ($: Update, row: PartRow, next: readonly PartRow[]) => {
+		const number = numberOf(next, row.id);
+		const name = nameOf(row, $.model.label, number);
+		return change($, next, {
+			said: `${name} is now number ${number} of ${thereIn(next).length}.`,
+			mine: null
+		});
+	};
+
 	const moved = ($: Update, part: string, step: Step) => {
-		const { rows, label } = $.model;
+		const { rows } = $.model;
 		const there = thereIn(rows);
 		const at = there.findIndex(({ id }) => id === part);
 		const [row, other] = [there[at], there[at + (step === 'up' ? -1 : 1)]];
 		if (!row || !other) return $.model;
 		const others = rows.filter((each) => each !== row);
 		const next = others.toSpliced(others.indexOf(other) + (step === 'up' ? 0 : 1), 0, row);
-		const number = numberOf(next, part);
-		const said = `${nameOf(row, label, number)} is now number ${number} of ${there.length}.`;
-		return change($, next, { said }).run(ShowFocused.make({ ref: Lines }).pipe(Command.asNoop));
+		return placed($, row, next).run(ShowFocused.make({ ref: Lines }).pipe(Command.asNoop));
+	};
+
+	const sorted = ($: Update, from: number, to: number) => {
+		const { rows } = $.model;
+		const row = rows[from];
+		return row ? placed($, row, rows.toSpliced(from, 1).toSpliced(to, 0, row)) : $.model;
 	};
 
 	const made = (
@@ -489,18 +516,24 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 		);
 	};
 
+	const tookMine = ($: Update) => {
+		const { rows, mine } = $.model;
+		return mine
+			? change($, ordered(rows, mine.order), { said: 'Your order is back.', mine: null }).run(
+					focusLine('', 'line')
+				)
+			: $.model;
+	};
+
 	const tookTheirs = ($: Update, key: string) => {
 		const { rows } = $.model;
-		const before = rowsIn($.props.before);
+		const { before: held, id: list } = $.props;
+		const before = rowsIn(held);
 		if (key === '')
-			return change(
-				$,
-				ordered(
-					rows,
-					before.map(({ id }) => id)
-				),
-				{ said: 'Their order is back.' }
-			);
+			return change($, ordered(rows, idsOf(before)), {
+				said: 'Their order is back.',
+				mine: { order: idsOf(rows), before: held }
+			}).run(FocusInput.make({ ref: Lines, id: mineId(list) }).pipe(Command.asNoop));
 		const [part, input] = [partIn(key), inputIn(key)];
 		const theirs = before.find(({ id }) => id === part);
 		const at = rows.findIndex(({ id }) => id === part);
@@ -535,6 +568,7 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 			Typed: typed,
 			MovedUpload: ($, { id, state }) => $.emit(LinesEvents.MovedUpload({ id, state })),
 			Moved: ($, { part, step }) => moved($, part, step),
+			Sorted: ($, { from, to }) => sorted($, from, to),
 			Asked: ($, { after, like }) =>
 				$.run(NewPart.make().pipe(Command.map((id) => LinesMessage.Made({ id, after, like })))),
 			Made: made,
@@ -559,9 +593,10 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 				const said = row ? `${nameOf(row, label, number)} restored as number ${number}.` : '';
 				return change($, next, { said }).run(focusLine(part, 'line'));
 			},
-			TookTheirs: ($, { key }) => tookTheirs($, key)
+			TookTheirs: ($, { key }) => tookTheirs($, key),
+			TookMine: tookMine
 		},
-		view: (h, { rows, label, open, said }) => {
+		view: (h, { rows, label, open, said, mine }) => {
 			const { id, form, named, help, before, language, busy, autofocus, told } = h.props;
 			const { uploads, record } = h.props;
 			const held = new Map(rowsIn(before).map((row) => [row.id, row]));
@@ -703,53 +738,99 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 				);
 			};
 
-			const lineOf = (row: PartRow) => {
+			const saidOf = ({ _tag, id, position }: SortableListAnnouncement) => {
+				if (_tag === 'Dropped') return 'Placed.';
+				if (_tag === 'Cancelled') return 'Put back.';
+				const row = rows.find((row) => row.id === id);
+				if (!row) return '';
+				const above = rows.filter((other) => other !== row).slice(0, position - 1);
+				const number = thereIn(above).length + 1;
+				const place = `number ${number} of ${there.length}`;
+				const name = nameOf(row, label, number);
+				if (_tag === 'PickedUp')
+					return `${name} lifted from ${place}. The arrows move it, Enter places it, Escape puts it back.`;
+				const next = above.at(-1);
+				const below = next?.removed
+					? `, below ${nameOf(next, label, number)}, which is removed`
+					: '';
+				return `${name} goes to ${place}${below}.`;
+			};
+
+			const lineOf = (list: SortableListParts, row: PartRow) => {
 				const isOpen = row.id === open;
+				const isRemoved = row.removed === true;
 				const number = numberOf(rows, row.id);
 				const { title, summary } = shownOf(row, label);
 				const body = inputId(id, row.id, 'fields');
-				return h.li
-					.key(row.id)
-					.class('border-t first:border-t-0')
+				return SortableListItem(h, list, {
+					id: row.id,
+					class:
+						'border-t first:border-transparent data-dragging:z-20 sm:first:rounded-t-[calc(var(--radius-md)-1px)] sm:last:rounded-b-[calc(var(--radius-md)-1px)]'
+				})
 					.attr('data-part', row.id)
+					.onMount(DragByHandle())
 					.children(
-						PartLine(h, {
-							key: row.id,
-							props: {
-								id: body,
-								noun: noun.one,
-								number,
-								title,
-								summary,
-								problems: told.filter(({ key }) => partIn(key) === row.id).length,
-								open: isOpen,
-								fresh: !held.has(row.id),
-								removed: row.removed === true,
-								last: number === there.length,
-								busy,
-								start: row === top ? id : undefined,
-								autofocus: autofocus && row === top,
-								full
-							},
-							onEmit: { Did: ({ what }) => did(row.id, what) }
-						}),
-						!isOpen && partNotes(row),
-						isOpen &&
-							h.div
-								.key('fields')
-								.id(body)
-								.class('@container')
-								.attrs({ role: 'group', 'aria-label': `${capital(noun.one)} ${number}` })
-								.children(
-									partNotes(row),
-									h.div.class(cn(GRID, 'p-4')).children(inputsOf(row)),
-									h.div
-										.class('flex gap-2 border-t px-4 py-3')
-										.children(
-											footButton(row, 'copy', 'Duplicate', CopyIcon),
-											footButton(row, 'remove', 'Remove', Trash2Icon)
-										)
+						h.div
+							.class(
+								cn(
+									'flex px-1 py-0.5 md:py-1.25',
+									isOpen && 'rounded-t-[inherit] border-b bg-muted/50',
+									isRemoved ? 'items-center pr-4' : 'items-start'
 								)
+							)
+							.children(
+								isRemoved || there.length < 2
+									? h.span.class('size-8 shrink-0')
+									: SortableListHandle(h, list, {
+											id: row.id,
+											label: `Move ${noun.one} ${number}`,
+											class: 'size-8 max-md:h-10 pointer-coarse:after:-inset-1.5'
+										}),
+								PartLine(h, {
+									key: row.id,
+									props: {
+										id: body,
+										noun: noun.one,
+										number,
+										title,
+										summary,
+										problems: told.filter(({ key }) => partIn(key) === row.id).length,
+										open: isOpen,
+										fresh: !held.has(row.id),
+										removed: isRemoved,
+										last: number === there.length,
+										busy,
+										start: row === top ? id : undefined,
+										autofocus: autofocus && row === top,
+										full
+									},
+									onEmit: { Did: ({ what }) => did(row.id, what) }
+								})
+							),
+						SortableListSteps(h, list, {
+							...STEPS,
+							id: row.id,
+							class: 'px-4 pt-1 pb-3 md:pointer-fine:hidden'
+						}),
+						h.div.children(
+							!isOpen && partNotes(row),
+							isOpen &&
+								h.div
+									.key('fields')
+									.id(body)
+									.class('@container')
+									.attrs({ role: 'group', 'aria-label': `${capital(noun.one)} ${number}` })
+									.children(
+										partNotes(row),
+										h.div.class(cn(GRID, 'p-4')).children(inputsOf(row)),
+										h.div
+											.class('flex gap-2 border-t px-4 py-3')
+											.children(
+												footButton(row, 'copy', 'Duplicate', CopyIcon),
+												footButton(row, 'remove', 'Remove', Trash2Icon)
+											)
+									)
+						)
 					);
 			};
 
@@ -776,9 +857,18 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 									.children(` ${there.length}`)
 							),
 					rows.length > 0 &&
-						h.ol
-							.class('-mx-4 border-y sm:mx-0 sm:overflow-clip sm:rounded-md sm:border')
-							.children(rows.map(lineOf)),
+						SortableList(h, {
+							props: { items: idsOf(rows), disabled: busy || there.length < 2 },
+							onEmit: ({ from, to }) => LinesMessage.Sorted({ from, to }),
+							view: (list) =>
+								h.div.children(
+									SortableListContent(h, list, {
+										class:
+											'isolation-auto -mx-4 border-y sm:mx-0 sm:rounded-md sm:border sm:not-has-[>[data-raised]]:overflow-clip'
+									}).children(rows.map((row) => lineOf(list, row))),
+									SortableListStatus(h, list, saidOf)
+								)
+						}),
 					(error ?? help) !== undefined &&
 						h.div.attrs({ 'data-part': '', 'data-at': 'note' }).children(
 							FieldNotes(h, {
@@ -788,6 +878,22 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 								remedy: remedyFor(elsewhere, title.toLowerCase())
 							})
 						),
+					mine?.before === before &&
+						h.div
+							.key('mine')
+							.class('flex flex-wrap items-center gap-x-3 gap-y-2')
+							.children(
+								h.p.class('text-sm text-muted-foreground').children('This is their order.'),
+								Button(h, {
+									variant: 'outline',
+									size: 'sm',
+									class: 'max-md:h-10',
+									props: { type: 'button', disabled: busy, focusableWhenDisabled: true },
+									onPress: LinesMessage.TookMine()
+								})
+									.id(mineId(id))
+									.children('Use your order')
+							),
 					h.div.class('flex flex-wrap items-center gap-x-3 gap-y-2').children(
 						Button(h, {
 							variant: 'outline',

@@ -1,29 +1,7 @@
 import { expect, type Page } from '@playwright/test';
-import { open, set, tabTo, test } from './demo.ts';
+import { open, tabTo, test } from './demo.ts';
+import { button, EDIT, line, lines, question, withQuestions } from './questions.ts';
 
-const [handover] = set.checklists as [(typeof set.checklists)[number]];
-const [first] = handover.questions as [(typeof handover.questions)[number]];
-const withQuestions = (count: number) => ({
-	...set,
-	bookings: set.bookings.slice(0, 8),
-	checklists: [
-		{
-			...handover,
-			questions: Array.from({ length: count }, (_, index) => ({
-				...first,
-				id: `q${index + 1}`,
-				text: `Is step ${index + 1} done?`
-			}))
-		}
-	]
-});
-const EDIT = '/checklists/1/edit';
-
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-const lines = (page: Page) => page.getByRole('list').filter({ hasText: 'step' }).locator('> li');
-const line = (page: Page, text: string) =>
-	page.locator('button[aria-expanded]').filter({ hasText: text });
-const question = (page: Page) => page.getByRole('textbox', { name: 'Question' });
 const said = (page: Page, text: string) =>
 	expect(page.getByRole('status').filter({ hasText: text })).toHaveCount(1);
 
