@@ -3,6 +3,7 @@ import * as Layer from 'effect/Layer';
 import * as Queue from 'effect/Queue';
 import * as Stream from 'effect/Stream';
 import { Router } from 'effect/ui';
+import { listening } from '../focus.ts';
 
 export const ROW_LINK = 'data-row-link';
 export const ROW_ACTIONS = 'data-row-actions';
@@ -23,20 +24,14 @@ const follow = (event: MouseEvent) => {
 };
 
 const pointed = Stream.callback<string | null>((queue) =>
-	Effect.acquireRelease(
-		Effect.sync(() => {
-			const listening = new AbortController();
-			const { signal } = listening;
-			document.addEventListener('click', follow, { signal });
-			document.addEventListener(
-				'mouseover',
-				(event) => Queue.offerUnsafe(queue, linkOf(event)?.getAttribute('href') ?? null),
-				{ signal }
-			);
-			return listening;
-		}),
-		(listening) => Effect.sync(() => listening.abort())
-	)
+	Effect.map(listening, ({ signal }) => {
+		document.addEventListener('click', follow, { signal });
+		document.addEventListener(
+			'mouseover',
+			(event) => Queue.offerUnsafe(queue, linkOf(event)?.getAttribute('href') ?? null),
+			{ signal }
+		);
+	})
 );
 
 export const openRows = Layer.effectDiscard(

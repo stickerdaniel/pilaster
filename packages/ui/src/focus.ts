@@ -101,7 +101,7 @@ export const GoTo = Command.make(
 		)
 );
 
-const listening = Effect.acquireRelease(
+export const listening = Effect.acquireRelease(
 	Effect.sync(() => new AbortController()),
 	(controller) => Effect.sync(() => controller.abort())
 );
