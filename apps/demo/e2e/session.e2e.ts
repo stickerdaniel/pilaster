@@ -3,7 +3,7 @@ import * as Effect from 'effect/Effect';
 import { tokenOf } from '../src/acting.ts';
 import type { Booking } from '../src/booking.ts';
 import { type Demo, open, returnToTab, set, signOut, test, write } from './demo.ts';
-import { giveEachTaskItsFrames } from './slow.ts';
+import { stall } from './stall.ts';
 
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 1024, height: 800 };
@@ -202,12 +202,11 @@ test('a form keeps the input when another person takes the booking as soon as it
 	page,
 	start
 }) => {
-	const slowDown = await giveEachTaskItsFrames(page);
+	await stall(page, 200);
 	const demo = await start(some);
 	await open(page, demo, { path: `/bookings/${own.id}`, person: own.personId });
 	await expect(button(page, 'Edit')).toBeVisible();
 	await giveAway(demo);
-	await slowDown();
 	await button(page, 'Edit').click();
 	await write(reason(page), 'Pitch rehearsal');
 	await returnToTab(page);
