@@ -72,14 +72,17 @@ const RunsPage = Html.component({
 								at: readAt(pulse),
 								person: h.props.person,
 								opens: run.id === 'opens',
-								staysSelected: run.id === 'opens'
+								staysSelected: run.id === 'opens',
+								arrives: null
 							},
 							onEmit: {
 								Repeated: ({ ids }) => PageMessage.Told({ text: `Again: ${ids.length}` }),
 								Shown: ({ records }) =>
 									PageMessage.Told({
 										text: `Shown: ${records.map(({ title }) => title).join(', ')}`
-									})
+									}),
+								AskedForMany: ({ action, many }) =>
+									PageMessage.Told({ text: `Asked: ${action} ${many.count}` })
 							}
 						})
 					)

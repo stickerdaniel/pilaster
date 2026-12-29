@@ -16,7 +16,7 @@ export const textIn = (bytes: Uint8Array) => {
 	}
 };
 
-interface Line {
+export interface Line {
 	readonly line: number;
 	readonly cells: readonly string[];
 }
@@ -41,21 +41,23 @@ const quotedAt = (text: string, start: number) => {
 	}
 };
 
-export const linesIn = (text: string, sign: string, most = Infinity): Lines => {
-	const lines: Line[] = [];
+export function* eachLine(
+	text: string,
+	sign: string
+): Generator<Line & { readonly end: number }, number | undefined> {
 	const endOf = (from: number) => {
 		let at = from;
 		while (at < text.length && text[at] !== sign && text[at] !== '\n' && text[at] !== '\r') at += 1;
 		return at;
 	};
 	let [at, line] = [0, 1];
-	while (at < text.length && lines.length < most) {
+	while (at < text.length) {
 		const first = line;
 		const cells: string[] = [];
 		let isHeld = false;
 		for (;;) {
 			const quoted = text[at] === '"' ? quotedAt(text, at) : { cell: '', end: at };
-			if (!quoted) return { lines, open: line };
+			if (!quoted) return line;
 			const end = endOf(quoted.end);
 			const cell = quoted.cell + text.slice(quoted.end, end);
 			isHeld ||= end > at;
@@ -65,9 +67,20 @@ export const linesIn = (text: string, sign: string, most = Infinity): Lines => {
 			if (at >= text.length || text[at] !== sign) break;
 			at += 1;
 		}
-		if (isHeld) lines.push({ line: first, cells });
+		if (isHeld) yield { line: first, cells, end: at };
 		at += text.startsWith('\r\n', at) ? 2 : 1;
 		line += 1;
+	}
+	return undefined;
+}
+
+export const linesIn = (text: string, sign: string, most = Infinity): Lines => {
+	const lines: Line[] = [];
+	const read = eachLine(text, sign);
+	while (lines.length < most) {
+		const { value, done } = read.next();
+		if (done) return { lines, open: value };
+		lines.push({ line: value.line, cells: value.cells });
 	}
 	return { lines, open: undefined };
 };

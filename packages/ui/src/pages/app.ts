@@ -7,7 +7,7 @@ import * as Stream from 'effect/Stream';
 import { Command, Component, Head, Mount, Router, Subscription, UiSchema } from 'effect/ui';
 import { Html, HtmlHead, HtmlSubscription } from 'effect/ui/html';
 import { Toaster, ToastProvider } from '#repo/components/internal';
-import { linksOf, NOBODY, type AnyAction } from '#repo/core/internal';
+import { IMPORT, linksOf, NOBODY, type AnyAction } from '#repo/core/internal';
 import { initialsOf } from '#repo/fields/internal';
 import { changesAfter, readAt } from '../action/changes.ts';
 import { MOVED } from '../cells/cells.ts';
@@ -24,8 +24,10 @@ import type { DashboardPage } from './dashboard.ts';
 import type { Desk, Pages } from './desk.ts';
 import { StartedExport } from './exporting.ts';
 import { formFallback } from './fallbacks.ts';
+import { Sending } from './importing.ts';
 import {
 	AnyRow,
+	importTitle,
 	plainRow,
 	surfaceTitle,
 	TypedAhead,
@@ -147,6 +149,7 @@ export const appOf = (
 		going: Schema.Array(GoingRun),
 		ended: Schema.Array(EndedOnPage),
 		exporting: StartedExport,
+		sending: Schema.Array(Sending),
 		folded: Schema.Array(Schema.String),
 		kept: Kept,
 		stored: Kept,
@@ -201,7 +204,9 @@ export const appOf = (
 		ReadAnswers: {},
 		CameNear: {},
 		ReadWho: { who: Schema.NullOr(Who) },
-		SetExport: { exporting: StartedExport }
+		SetExport: { exporting: StartedExport },
+		StartedImport: { resource: Schema.String, count: Schema.Int, sending: Sending },
+		Sent: { id: Schema.String }
 	});
 
 	type AppMessage = typeof AppMessage.Type;
@@ -465,7 +470,9 @@ export const appOf = (
 		if (own) return own.title;
 		const kit = pagesAt(page)?.kit;
 		if (!kit) return 'Page not found';
-		if (spotOf(page)?.screen === 'calendar') return kit.calendarFor(person)?.title ?? kit.title;
+		const { screen } = spotOf(page) ?? {};
+		if (screen === 'calendar') return kit.calendarFor(person)?.title ?? kit.title;
+		if (screen === 'import') return importTitle(kit);
 		if (recordIn(page) === undefined) return kit.title;
 		const found = currentAt(model, page);
 		return found ? kit.titleOf(found, person) : kit.one;
@@ -476,6 +483,7 @@ export const appOf = (
 			(lens) => routeTo(resource, 'list', { lens })._tag
 		),
 		...(entry.resource.calendar ? [routeTo(resource, 'calendar')._tag] : []),
+		...(entry.resource.imports ? [routeTo(resource, 'import')._tag] : []),
 		routeTo(resource, 'record')._tag
 	]);
 	const boardAhead = (person: string) => (route: RouteValue) => [
@@ -490,6 +498,10 @@ export const appOf = (
 		const blank = { saved: [], landings: 0, person };
 		if (!pages || (spot?.lens && !pages.kit.mayOpen(person, 'list'))) return [];
 		const id = spot?.id;
+		if (spot?.screen === 'import')
+			return pages.ImportPage && pages.kit.mayImport(person)
+				? [Router.page(pages.ImportPage, { person })]
+				: [];
 		if (spot?.screen === 'calendar')
 			return pages.CalendarPage && pages.kit.calendarFor(person)
 				? [
@@ -576,6 +588,7 @@ export const appOf = (
 				going: [],
 				ended: [],
 				exporting: null,
+				sending: [],
 				folded,
 				kept,
 				stored: kept,
@@ -741,6 +754,25 @@ export const appOf = (
 			CameNear: ($) => $.evolve({ isNear: () => true }),
 			ReadWho: ($, { who }) => $.evolve({ who: () => who }),
 			SetExport: ($, { exporting }) => $.evolve({ exporting: () => exporting }),
+			StartedImport: ($, { resource, count, sending }) => {
+				const list = listBefore(resource, $.model.lists);
+				const run = {
+					id: sending.id,
+					resource,
+					action: IMPORT,
+					opener: PAGE_ITSELF,
+					page: routes.printPath(list),
+					count,
+					ids: null
+				};
+				return $.set({
+					...$.model,
+					going: [...$.model.going, run],
+					sending: [...$.model.sending, sending]
+				}).run(Router.push(routes, list).pipe(Command.asNoop));
+			},
+			Sent: ($, { id }) =>
+				$.evolve({ sending: (sending) => sending.filter((each) => each.id !== id) }),
 			ReadAnswers: ($) => {
 				const over = $.model.going.flatMap((run) => {
 					const answer = Option.getOrUndefined(
@@ -866,6 +898,7 @@ export const appOf = (
 			const editing = showsForm(model);
 			const found = currentAt(model, place.route);
 			const docks = spot?.screen === 'record';
+			const imports = spot?.screen === 'import';
 			const here = next ? leaving : pageTitle(model, person);
 			const lang = docks ? pages?.kit.langOf(here) : undefined;
 			const kitOf = (resource = '') => desks.get(resource)?.pages().kit;
@@ -1002,6 +1035,7 @@ export const appOf = (
 					label: title,
 					href: mayOpen(person, 'list') ? routes.print(route) : null
 				});
+				if (imports) return [crumb(kit, listBefore(spot.resource, lists))];
 				const whole = entries.get(spot.resource);
 				const above =
 					!docks && spot.lens && whole
@@ -1045,7 +1079,7 @@ export const appOf = (
 
 			const toolOfRuns = () => {
 				const { pulse } = h.queries;
-				const { going, ended, asked, stored, exporting } = model;
+				const { going, ended, asked, stored, exporting, sending } = model;
 				const runs = Option.getOrNull(AsyncResult.value(pulse))?.runs ?? null;
 				const isAsked = asked.some(({ many }) => many);
 				if (!runs?.length && !going.length && !isAsked && !exporting) return false;
@@ -1060,9 +1094,13 @@ export const appOf = (
 						going,
 						ended,
 						exporting,
+						sending,
 						busy: editing || asked.some(({ open }) => open)
 					},
-					onEmit: (event) => event,
+					onEmit: (event) =>
+						event._tag === 'AskedForMany'
+							? AppMessage.AskedForAction({ ...event, row: null, opener: PAGE_ITSELF })
+							: event,
 					fallback: () => h.el('template')
 				});
 			};
@@ -1081,9 +1119,11 @@ export const appOf = (
 							? isNew
 								? 'New'
 								: formPage.title
-							: !docks && pageSide === 'archived'
-								? 'Archived'
-								: here,
+							: imports
+								? 'Import'
+								: !docks && pageSide === 'archived'
+									? 'Archived'
+									: here,
 						lang: formPage ? undefined : lang,
 						slow,
 						covered:

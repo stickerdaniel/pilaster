@@ -17,6 +17,7 @@ import {
 	DropdownMenu,
 	Icon,
 	PlusIcon,
+	UploadIcon,
 	XIcon
 } from '#repo/components/internal';
 import {
@@ -85,6 +86,7 @@ import {
 	labelsOf,
 	PageEvents,
 	valuesOf,
+	importTitle,
 	withTrends,
 	type Kit
 } from './kit.ts';
@@ -1016,6 +1018,17 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 							h.span.class('max-md:sr-only').children('Export'),
 							h.span.class('tabular-nums').children(rows)
 						),
+				!within &&
+					kit.mayImport(person) &&
+					h.a
+						.key('import')
+						.class(buttonClass({ variant: 'outline', size: 'default' }))
+						.attrs({
+							href: `${kit.listHref}/import`,
+							'aria-label': importTitle(kit),
+							title: `Add or change ${kit.noun.other} from a file`
+						})
+						.children(Icon(h, UploadIcon), h.span.class('max-md:sr-only').children('Import')),
 				...(within
 					? []
 					: [

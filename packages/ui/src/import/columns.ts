@@ -2,23 +2,31 @@ import { inLanguage, withMark, type Field, type Language } from '#repo/core/inte
 
 export interface Target {
 	readonly field: Field;
+	readonly title: string;
 	readonly names: readonly string[];
 	readonly others: readonly Language[];
 }
 
 export const targetsOf = (fields: readonly Field[]): readonly Target[] =>
 	fields.flatMap((field) => {
-		const { id, title, texts } = field;
+		const { id, title, texts, headings } = field;
 		const [first, ...others] = texts;
-		if (!first?.language) return [{ field, names: [title, id], others: [] }];
+		if (!first) return [{ field, title, names: [title, id, ...headings], others: [] }];
+		if (!first.language)
+			return texts.map((line) => {
+				const name = `${title}, ${line.title}`;
+				return { field: line, title: name, names: [name, line.id, ...line.headings], others: [] };
+			});
 		return [
 			{
 				field: first,
-				names: [title, id],
+				title: inLanguage(title, first.language),
+				names: [title, id, ...headings],
 				others: others.flatMap(({ language }) => language ?? [])
 			},
 			...texts.map((text) => ({
 				field: text,
+				title: inLanguage(title, text.language),
 				names: [
 					inLanguage(title, text.language),
 					withMark(title, `(${text.language?.name})`),

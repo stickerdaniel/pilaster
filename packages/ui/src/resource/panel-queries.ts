@@ -112,17 +112,23 @@ export class ExportPages extends Context.Service<
 	Pick<Caller['Service'], 'whileSignedIn'> & Pick<PanelSources, 'exported'>
 >()('ui/ExportPages') {}
 
+export class ImportCalls extends Context.Service<
+	ImportCalls,
+	Pick<Caller['Service'], 'whileSignedIn'> & Pick<PanelSources, 'imports'>
+>()('ui/ImportCalls') {}
+
 const Refusal = Schema.Struct({ rejection: Schema.Struct({ field: Schema.String }) });
 
 export const panelQueries = (resources: readonly AnyResource[]) =>
 	Layer.unwrap(
 		Effect.gen(function* () {
-			const { runs, pulse, exported } = Option.getOrElse(
+			const { runs, pulse, exported, imports } = Option.getOrElse(
 				yield* Effect.serviceOption(PanelSource),
 				() => ({
 					runs: undefined,
 					pulse: undefined,
-					exported: undefined
+					exported: undefined,
+					imports: undefined
 				})
 			);
 			const { whileSignedIn, isStored } = yield* Caller;
@@ -184,6 +190,7 @@ export const panelQueries = (resources: readonly AnyResource[]) =>
 			});
 			return Layer.mergeAll(
 				Layer.succeed(ExportPages, { exported, whileSignedIn }),
+				Layer.succeed(ImportCalls, { imports, whileSignedIn }),
 				ReadServed.toLayer(() =>
 					Effect.succeed({ runs: runs !== undefined && pulse !== undefined })
 				),

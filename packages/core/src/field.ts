@@ -47,6 +47,7 @@ declare module 'effect/Schema' {
 						readonly relation?: () => RecordSchema;
 						readonly follows?: readonly string[];
 						readonly help?: string;
+						readonly headings?: readonly string[];
 						readonly from?: string;
 						readonly syntax?: string;
 						readonly currency?: string;
@@ -73,6 +74,7 @@ export interface FieldOutline {
 
 export interface Field extends FieldOutline {
 	readonly title: string;
+	readonly headings: readonly string[];
 	readonly help: string | undefined;
 	readonly variants: Readonly<Record<string, Variant>>;
 	readonly optional: boolean;
@@ -480,7 +482,7 @@ export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): F
 	const labels =
 		[...annotations, ...inItemsOf(schema)].find((found) => found?.labels)?.labels ?? {};
 	const decimals = annotations.find((found) => found?.decimals)?.decimals ?? 0;
-	const { variants = {}, unit, whenEmpty } = adminIn(schemas);
+	const { variants = {}, unit, whenEmpty, headings = [] } = adminIn(schemas);
 	const { currency, syntax } = adminIn(withTexts(schemas));
 	const accepts = Schema.is(Schema.toType(schema));
 	const holdsMany = isList(schema);
@@ -506,6 +508,7 @@ export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): F
 	return {
 		...outline,
 		...about,
+		headings,
 		optional:
 			texts.length > 0
 				? accepts(null) || texts.every(({ optional }) => optional)

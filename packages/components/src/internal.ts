@@ -133,6 +133,7 @@ export {
 	type IconData
 } from './shadcn/icon.ts';
 export { DownloadIcon } from './shadcn/download-icon.ts';
+export { UploadIcon } from './shadcn/upload-icon.ts';
 export { CameraIcon, ImageIcon, ImagePlusIcon, UndoIcon } from './shadcn/file-icons.ts';
 export { Input } from './shadcn/input.ts';
 export { Kbd } from './shadcn/kbd.ts';
@@ -141,6 +142,7 @@ export { NativeSelect } from './shadcn/native-select.ts';
 export { Popover, PopoverContent } from './shadcn/popover.ts';
 export { PreviewCard, PreviewCardContent } from './shadcn/preview-card.ts';
 export { Progress } from './shadcn/progress.ts';
+export { RadioGroup, type RadioChoice } from './shadcn/radio-group.ts';
 export { Select, SelectContent } from './shadcn/select.ts';
 export { Sheet, SheetContent } from './shadcn/sheet.ts';
 export { Skeleton } from './shadcn/skeleton.ts';
