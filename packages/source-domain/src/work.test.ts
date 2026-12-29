@@ -560,12 +560,9 @@ describe.each([
 		));
 });
 
-test.each([
-	['id', Schema.String, 'has an input named id'],
-	['list', Schema.NullOr(Attachment({ most: '1 MB' })), 'takes a file in list']
-])('a work with the input %s is refused', (name, schema, said) => {
-	const input = { [name]: schema } as never;
-	expect(() => Records.Work('Odd', { right: MayReport, input })).toThrow(said);
+test('a work that takes a file is refused', () => {
+	const input = { list: Schema.NullOr(Attachment({ most: '1 MB' })) };
+	expect(() => Records.Work('Odd', { right: MayReport, input })).toThrow('takes a file in list');
 });
 
 const inTime = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>

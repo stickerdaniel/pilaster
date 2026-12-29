@@ -10,6 +10,7 @@ import {
 	askedFields,
 	IMPORT,
 	knownRun,
+	PilasterRunCanceled,
 	PilasterRunIdTaken,
 	PilasterRunMissing,
 	PilasterRunNotYours,
@@ -42,6 +43,7 @@ export interface Read {
 }
 
 export interface Start {
+	readonly [input: string]: unknown;
 	readonly id: string;
 	readonly chosen?: Chosen;
 }
@@ -94,10 +96,16 @@ export const beginRun = Effect.fnUntraced(function* (
 					: null,
 				input: yield* Effect.orDie(
 					Schema.encodeEffect(codecOfAsked(action))(
-						Struct.pick(start as Record<string, unknown>, Object.keys(askedFields(action)))
+						Struct.pick(start, Object.keys(askedFields(action)))
 					)
 				)
 			})
 		)
 	];
+});
+
+export const cancelRun = Effect.fnUntraced(function* (held: RunState, id: string, person: Actor) {
+	const run = knownRun(held);
+	if (run?.by.id !== person.id) return yield* new PilasterRunMissing();
+	return run.canceled ? [] : [new PilasterRunCanceled({ id })];
 });

@@ -34,7 +34,7 @@ const RunId = Schema.String.check(
 		(id) => /^[^/\0]{1,200}$/u.test(id) || 'An id of a run has 1 to 200 characters and no slash'
 	)
 );
-export const OwnRunId = RunId.check(notOfImport('An id of a run'));
+const OwnRunId = RunId.check(notOfImport('An id of a run'));
 const ChosenId = Schema.String.check(
 	Schema.makeFilter((id) => /^[^\0]+$/u.test(id) || 'An id of a record is a text that is not empty')
 );
@@ -98,7 +98,7 @@ export class PilasterRunWork extends Domain.Saga('PilasterRunWork', { key: Schem
 
 const begins = late(
 	() => import('./begin-run.ts'),
-	({ beginRun }) => beginRun
+	(module) => module
 );
 
 type ChosenBy<Filters> =
@@ -127,6 +127,32 @@ type AskedFields<A extends AnyAction> = Omit<
 export const askedFields = ({ command, given }: AnyAction) =>
 	Struct.omit(command.fields, ['_tag', ...Object.keys(given)]) as Schema.Struct.Fields;
 
+export const beginsWith = <
+	const Tag extends string,
+	const Guards extends readonly Right[],
+	const Fields extends Schema.Struct.Fields,
+	const Rejects extends readonly Domain.Rejection.Any[]
+>(
+	tag: Tag,
+	guards: Guards,
+	input: Fields,
+	rejects: Rejects,
+	description: string
+) =>
+	Object.assign(
+		StrictCommand(
+			tag,
+			{
+				middleware: [...new Set<Right>(guards)] as unknown as Guards,
+				input: { id: OwnRunId, ...input },
+				events: [PilasterRunStarted],
+				rejects: [PilasterRunIdTaken, PilasterRunNotYours, ...rejects]
+			},
+			{ description }
+		),
+		{ servesPanel: true as const, startsRun: true as const }
+	);
+
 const startCommand = <
 	Session extends Right,
 	Rights extends RightPair,
@@ -140,30 +166,18 @@ const startCommand = <
 	many: string
 ) => {
 	const guards = [session, rights.list, rights.record, ...rightsIn(action.command.middleware)];
-	const Start = StrictCommand(
+	return beginsWith(
 		startTagOf<A['command']>(action.command),
-		{
-			middleware: [...new Set(guards)] as unknown as readonly [
-				Session,
-				Rights['list'],
-				Rights['record'],
-				...Array<Exclude<A['command']['middleware'][number], typeof Standings>>
-			],
-			input: { id: OwnRunId, chosen, ...(askedFields(action) as AskedFields<A>) },
-			events: [PilasterRunStarted],
-			rejects: [
-				PilasterRunIdTaken,
-				PilasterRunNotYours,
-				PilasterRunMissing,
-				FieldUnseen,
-				LensMissing
-			]
-		},
-		{
-			description: `${wordsOf(action.actionName)}, for many ${many} in one run. Choose them by their ids, by a search and filters, or by the id of an import of your own that made them. Give the run an id that is not in use, such as a new UUID, and ask PilasterRunAnswer with it for the result.`
-		}
+		guards as unknown as readonly [
+			Session,
+			Rights['list'],
+			Rights['record'],
+			...Array<Exclude<A['command']['middleware'][number], typeof Standings>>
+		],
+		{ chosen, ...(askedFields(action) as AskedFields<A>) },
+		[PilasterRunMissing, FieldUnseen, LensMissing],
+		`${wordsOf(action.actionName)}, for many ${many} in one run. Choose them by their ids, by a search and filters, or by the id of an import of your own that made them. Give the run an id that is not in use, such as a new UUID, and ask PilasterRunAnswer with it for the result.`
 	);
-	return Object.assign(Start, { servesPanel: true as const, startsRun: true as const });
 };
 
 type StartOf<
@@ -247,11 +261,9 @@ export const runsOf = <Session extends Right, Person extends Actor>({
 		events: [PilasterRunStarted, PilasterPartGiven, PilasterRunClosed, PilasterRunForgotten],
 		keyOf: ({ id }) => id,
 		decide: {
-			PilasterCancelRun: Effect.fn(function* (held: RunState, { id }: { readonly id: string }) {
-				const person = yield* asking;
-				const run = knownRun(held);
-				if (run?.by.id !== person.id) return yield* new PilasterRunMissing();
-				return run.canceled ? [] : [new PilasterRunCanceled({ id })];
+			PilasterCancelRun: Effect.fn(function* (held: RunState, { id }: Start) {
+				const { cancelRun } = yield* begins;
+				return yield* cancelRun(held, id, yield* asking);
 			}) as never
 		},
 		evolve: {
@@ -301,7 +313,7 @@ export const runsOf = <Session extends Right, Person extends Actor>({
 		},
 		{
 			description:
-				'What a run of your own has made: a text, or a file with an address that opens for 15 minutes. It is null while the run is at work or when it ended with nothing, and Erased when a record it read was deleted for good.'
+				'What a run of your own has made: a text, or a file with an address that opens for 15 minutes. It is null while the run is at work or ended with nothing, and Erased when a record it read was deleted for good.'
 		}
 	);
 	const PilasterRunBegins = Domain.Policy('PilasterRunBegins', {
@@ -329,9 +341,9 @@ export const runsOf = <Session extends Right, Person extends Actor>({
 				reads: { run: PilasterRun, ...reads },
 				keyOf,
 				decide: Effect.fn(function* (read: Read, start: Start) {
-					const begin = yield* begins;
+					const { beginRun } = yield* begins;
 					const person = yield* asking;
-					return yield* begin(offer, read, start, { person, holds: holds(person) });
+					return yield* beginRun(offer, read, start, { person, holds: holds(person) });
 				})
 			} as never
 		) as unknown as Domain.Decision.Any;

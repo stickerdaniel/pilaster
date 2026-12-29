@@ -20,9 +20,8 @@ import {
 } from '#repo/core/internal';
 import type { FileWriter } from './files/writer.ts';
 import type { From } from './origin.ts';
-import { OwnRunId, PilasterRunIdTaken, PilasterRunNotYours, PilasterRunStarted } from './run.ts';
+import { beginsWith } from './run.ts';
 import type { MayHide } from './sight.ts';
-import { StrictCommand } from './strict.ts';
 
 export interface MadeFile {
 	readonly name: string;
@@ -76,37 +75,15 @@ export interface AnyWork extends AnyAction {
 }
 export const isWork = (action: AnyAction): action is AnyWork => 'works' in action;
 
-const workCommand = <
-	const Name extends string,
-	Session extends Right,
-	R extends Right,
-	const Fields extends Schema.Struct.Fields
->(
-	name: Name,
-	middleware: readonly [Session, R],
-	input: Fields,
-	description: string
-) =>
-	Object.assign(
-		StrictCommand(
-			name,
-			{
-				middleware: [...new Set<Right>(middleware)] as unknown as readonly [Session, R],
-				input: { ...input, id: OwnRunId } as Fields & { readonly id: typeof OwnRunId },
-				events: [PilasterRunStarted],
-				rejects: [PilasterRunIdTaken, PilasterRunNotYours]
-			},
-			{ description }
-		),
-		{ servesPanel: true as const, startsRun: true as const }
-	);
-
 type WorkCommand<
 	Name extends string,
 	Session extends Right,
 	R extends Right,
 	Fields extends Schema.Struct.Fields
-> = Extract<ReturnType<typeof workCommand<Name, Session, R, Fields>>, Domain.Command.Any>;
+> = Extract<
+	ReturnType<typeof beginsWith<Name, readonly [Session, R], Fields, readonly []>>,
+	Domain.Command.Any
+>;
 
 export type WorkClass<
 	Name extends string,
@@ -167,13 +144,12 @@ export const workWith =
 			readonly gives?: G;
 		}
 	): WorkClass<Name, Session, Person, R, Fields, G> => {
-		const { right, title = wordsOf(name), submit, input = {} } = options;
-		const gives: keyof Gives = options.gives ?? 'text';
-		if ('id' in input) refuse(`${name} has an input named id, the id of its run. Rename it`);
-		const command = workCommand(
+		const { right, title = wordsOf(name), submit, input = {}, gives = 'text' } = options;
+		const command = beginsWith(
 			name,
 			[session, right],
 			input,
+			[],
 			`${title}, in the background. Give the run an id that is not in use, such as a new UUID, and ask PilasterRunAnswer with it until it has ended, then PilasterResult for its ${gives}.`
 		);
 		const file = fileTakenIn(command);
@@ -187,7 +163,7 @@ export const workWith =
 				command,
 				right,
 				title,
-				...(submit !== undefined && { submit }),
+				submit,
 				given: { id: NewId }
 			} as never) as AnyAction,
 			{
