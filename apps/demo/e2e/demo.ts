@@ -184,7 +184,7 @@ export const holdTasks = async (page: Page, from?: string) => {
 			if (!waits || from === undefined || !document.querySelector(from)) return;
 			waits = false;
 			held = [];
-		}).observe(document, { subtree: true, childList: true });
+		}).observe(document, { subtree: true, childList: true, attributes: waits });
 		addEventListener('hold', () => (armed = true));
 		addEventListener('hold now', () => (held ??= []));
 		addEventListener('release', () => {
