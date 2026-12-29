@@ -93,7 +93,7 @@ interface Standing {
 	readonly beside: number;
 }
 
-export type Lane = 'actions' | 'works';
+type Lane = 'actions' | 'works';
 
 interface Started {
 	readonly lane?: Lane;

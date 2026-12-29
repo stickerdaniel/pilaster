@@ -76,12 +76,12 @@ class SupplierRecord extends Records.Aggregate('Supplier', {
 	right: MayWrite
 }) {}
 
-export const StockFile = Records.Work('StockFile', {
+const StockFile = Records.Work('StockFile', {
 	right: MayReport,
 	input: { of: Schema.String },
 	gives: 'file'
 });
-export const StockText = Records.Work('StockText', {
+const StockText = Records.Work('StockText', {
 	right: MayReport,
 	title: 'Count the stock',
 	input: { of: Schema.String }
@@ -131,7 +131,7 @@ export const csvOf = (content: MadeFile['content'], name = 'stock.csv'): MadeFil
 export const lineOf = ({ id, name, stock, cost }: SeenProduct) =>
 	`${id},${name},${stock},${cost ?? 'closed'}\n`;
 
-export const USUAL: Does = {
+const USUAL: Does = {
 	text: (_, run) =>
 		Stream.runFold(
 			run.rows(Products),

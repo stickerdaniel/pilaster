@@ -118,16 +118,8 @@ test(
 				expect(yield* countIn('run_steps')).toBe(3);
 				expect(yield* countIn('run_lines')).toBe(1);
 				storage.state.fails = 'refused';
+				const aDayLater = Effect.andThen(Effect.sleep('1 second'), time.jump('1 day'));
 				yield* time.jump('7 days');
-				yield* Effect.sleep('4 seconds');
-				console.log(
-					yield* placesOf(TYPED),
-					yield* countIn('runs'),
-					yield* countIn('run_steps'),
-					yield* countIn('run_lines'),
-					storage.state.removals,
-					first.heard
-				);
 				yield* first.settled(placesOf(TYPED), (places) => places.length === 0);
 				yield* first.settled(
 					Effect.all([countIn('runs'), countIn('run_steps'), countIn('run_lines')]),
@@ -137,20 +129,21 @@ test(
 					_tag: 'PilasterRunMissing'
 				});
 				for (const asked of [2, 3]) {
-					yield* time.jump('1 day');
+					yield* aDayLater;
 					yield* first.settled(
 						Effect.sync(() => storage.state.removals.length),
 						(count) => count >= asked
 					);
 				}
 				expect(new Set(storage.state.removals)).toEqual(new Set([key]));
+				yield* Effect.sleep('1 second');
 				yield* first.stop;
 				yield* time.jump('70 seconds');
 				const second = yield* serve(givesTyped);
 				yield* Effect.sleep('1 second');
 				expect(storage.files.size).toBe(1);
 				storage.state.fails = null;
-				yield* time.jump('1 day');
+				yield* aDayLater;
 				yield* second.settled(countIn('runs'), (count) => count === 0);
 				expect(storage.files.size).toBe(0);
 			})
