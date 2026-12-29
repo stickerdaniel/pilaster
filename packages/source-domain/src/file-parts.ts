@@ -1,6 +1,13 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Schema from 'effect/Schema';
-import { refuse, withArticle, type Noun, type Right } from '#repo/core/internal';
+import {
+	refuse,
+	withArticle,
+	type HoldsFile,
+	type Noun,
+	type PictureField,
+	type Right
+} from '#repo/core/internal';
 import { FILE_PASTS, type Attaching } from './attaching.ts';
 import { DELETION_PASTS } from './deletion.ts';
 import type { AnyEvent, Origin } from './origin.ts';
@@ -119,6 +126,17 @@ export type FilePartsOf<
 	L extends Right
 > = ReturnType<typeof filePartsOf<N, Session, W, R, L>>;
 export type FileParts = FilePartsOf<string, Right, Right, Right, Right>;
+
+export type Pictured<O> = O extends { readonly schema: { readonly fields: infer Fields } }
+	? HoldsFile<
+			{
+				readonly fields: {
+					readonly [F in keyof Fields as string extends F ? never : F]: Fields[F];
+				};
+			},
+			PictureField
+		>
+	: false;
 
 export const checkFileParts = ({ apiName, model }: Domain.Api.Any) => {
 	const { aggregates, policies = [] } = model.definitions;

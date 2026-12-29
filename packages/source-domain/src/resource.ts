@@ -25,7 +25,6 @@ import {
 	type FieldOf,
 	type Filtered,
 	type Found,
-	type HoldsFile,
 	type Link,
 	type Listing,
 	type ListOn,
@@ -33,7 +32,6 @@ import {
 	type Note,
 	type Noun,
 	type OwnLensOf,
-	type PictureField,
 	type RecordSchema,
 	type ResourceClass,
 	type Right,
@@ -45,7 +43,7 @@ import { actionsFor, withTexts, type OnMany, type Written } from './actions.ts';
 import type { Setup } from './aggregate.ts';
 import { erasureOf, type ErasureOf } from './deletion.ts';
 import { exportQueryOf, type ExportQuery } from './export.ts';
-import { filePartsOf, type FilePartsOf } from './file-parts.ts';
+import { filePartsOf, type FilePartsOf, type Pictured } from './file-parts.ts';
 import type { FileStore } from './files/store.ts';
 import type { Actor } from './flat.ts';
 import { checkLenses } from './lens-checks.ts';
@@ -226,21 +224,13 @@ type FileParts<O extends From, Session extends Right, R extends Right | RightPai
 	Extract<RightsOf<R>, RightPair>['record'],
 	Extract<RightsOf<R>, RightPair>['list']
 >;
-type Pictured<Fields> = HoldsFile<
-	{
-		readonly fields: {
-			readonly [F in keyof Fields as string extends F ? never : F]: Fields[F];
-		};
-	},
-	PictureField
->;
 type Picturing<O extends From, Session extends Right, R extends Right | RightPair> =
-	Pictured<O['schema']['fields']> extends true ? Filing<O, Session, R, 'Pictures'> : readonly [];
+	Pictured<O> extends true ? Filing<O, Session, R, 'Pictures'> : readonly [];
 type FileKeys<O extends From> = O extends { readonly FileRequested: unknown }
 	? PolicyKey<`${NameIn<O>}Files`> | QueryKey<`${NameIn<O>}Upload`> | QueryKey<`${NameIn<O>}File`>
 	: never;
 type PictureKeys<O extends From> = O extends { readonly FileRequested: unknown }
-	? Pictured<O['schema']['fields']> extends true
+	? Pictured<O> extends true
 		? QueryKey<`${NameIn<O>}Pictures`>
 		: never
 	: never;
