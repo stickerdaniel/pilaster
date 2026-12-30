@@ -67,7 +67,7 @@ const counted = (run: Running, more = '') =>
 	);
 
 const openWeeks = Effect.gen(function* () {
-	const { database, sql, placesOf } = yield* openPlaces(postgres);
+	const { database, sql, placesOf, resting } = yield* openPlaces(postgres);
 	const time = yield* makeTime;
 	const storage = makeStorage();
 	const serve = Effect.fnUntraced(function* (
@@ -89,10 +89,6 @@ const openWeeks = Effect.gen(function* () {
 	});
 	const countIn = (table: string) =>
 		Effect.map(sql`SELECT 1 FROM ${sql(`${PRODUCT_NAME}_${table}`)}`, (found) => found.length);
-	const resting = Effect.map(
-		sql`SELECT 1 FROM cluster_messages WHERE payload::json ->> 'name' = 'kept'`,
-		(found) => found.length
-	);
 	return { serve, time, storage, placesOf, countIn, resting };
 });
 
@@ -265,6 +261,33 @@ test(
 				expect(Object.fromEntries(runs.map(({ id, result }) => [id, result]))).toEqual({
 					suppliers: { _tag: 'Closed' },
 					products: { _tag: 'Text' }
+				});
+			})
+		),
+	LONG
+);
+
+test(
+	'a release without a resource stops a work that has read it, and names the list, not a right',
+	() =>
+		run(
+			Effect.gen(function* () {
+				const { serve, time } = yield* openWeeks;
+				const first = yield* serve({
+					text: (_, run) =>
+						Effect.andThen(
+							Stream.runDrain(run.rows(Suppliers)),
+							Effect.forever(Effect.andThen(run.progress(1, 2), Effect.sleep('50 millis')))
+						)
+				});
+				yield* first.ada.StockText({ id: 'under-way', of: 'all' });
+				yield* first.settled(first.rows.readBy('under-way'), (read) => read.includes('Suppliers'));
+				yield* first.stop;
+				yield* time.jump('70 seconds');
+				const second = yield* serve({ text: (_, run) => counted(run) }, 'withoutSuppliers');
+				expect(yield* second.ended('under-way')).toEqual({
+					how: 'stopped',
+					reason: { _tag: 'ListGone' }
 				});
 			})
 		),

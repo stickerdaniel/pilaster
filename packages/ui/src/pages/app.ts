@@ -126,6 +126,22 @@ export const appOf = (
 	const signOut = routes.print({ _tag: SIGN_OUT, params: {}, search: {} });
 	const replaceWith = (route: RouteValue) => Router.replace(routes, route).pipe(Command.asNoop);
 
+	const WantedFields = {
+		AskedForAction: {
+			resource: Schema.String,
+			action: Schema.String,
+			row: Schema.NullOr(AnyRow),
+			many: Schema.NullOr(Many),
+			opener: Schema.String
+		},
+		OpenedForm: {
+			route: RouteValue,
+			opener: Schema.String,
+			typed: Schema.optional(TypedAhead)
+		}
+	};
+	const Wanted = UiSchema.TaggedEnum(WantedFields);
+
 	const AppModel = Schema.Struct({
 		place: Place,
 		page: RouteValue,
@@ -143,6 +159,7 @@ export const appOf = (
 			held: Schema.Boolean,
 			closing: Schema.Boolean
 		}),
+		wanted: Schema.NullOr(Wanted),
 		typed: Schema.optional(TypedAhead),
 		placed: Schema.Array(Schema.String),
 		asked: Schema.Array(Asked),
@@ -170,18 +187,7 @@ export const appOf = (
 		ReadRecord: { read: RecordRead },
 		ReadAvailable: { resource: Schema.String, result: AvailableResult },
 		WaitedForNext: {},
-		AskedForAction: {
-			resource: Schema.String,
-			action: Schema.String,
-			row: Schema.NullOr(AnyRow),
-			many: Schema.NullOr(Many),
-			opener: Schema.String
-		},
-		OpenedForm: {
-			route: RouteValue,
-			opener: Schema.String,
-			typed: Schema.optional(TypedAhead)
-		},
+		...WantedFields,
 		ToggledList: { list: Schema.String },
 		Chose: { key: Schema.String, choice: Schema.NullOr(Choice) },
 		ReadKept: { kept: Kept },
@@ -358,6 +364,7 @@ export const appOf = (
 						closing: false
 					}
 				: { ...model.form, closing: false },
+			wanted: stays && !isForm ? model.wanted : null,
 			typed: opensForm(model.place.route) ? undefined : model.typed,
 			ended: model.ended.filter(
 				({ shown, page }) => shown === null || page === routes.printPath(trail.page)
@@ -592,6 +599,7 @@ export const appOf = (
 				available: [],
 				slow: false,
 				form: { turn: 1, jumps: 0, held: false, closing: false },
+				wanted: null,
 				placed: [],
 				asked: [],
 				turns: 0,
@@ -652,13 +660,17 @@ export const appOf = (
 				return $.set(holding({ ...$.model, available: [...others, read] }));
 			},
 			WaitedForNext: ($) => $.set({ ...$.model, slow: true }),
-			AskedForAction: ($, { resource, action, row, many, opener }) => {
-				const { model } = $;
+			AskedForAction: ($, asks) => {
+				const { resource, action, row, many, opener } = asks;
+				const { closing } = $.model.form;
+				const model = closing ? $.model : { ...$.model, wanted: null };
 				const kit = desks.get(resource)?.pages().kit;
 				const declared = kit?.actionNamed(action);
 				const isWeighed = declared && weighs(declared);
 				const isAtOnce =
 					declared && !isWeighed && kit?.runsAtOnce(declared, { row, many }, $.props.person);
+				if (closing && !isAtOnce)
+					return $.set({ ...model, wanted: AppMessage.AskedForAction(asks) });
 				const same = model.asked.find(
 					(each) =>
 						each.open &&
@@ -695,17 +707,13 @@ export const appOf = (
 					undos: $.model.undos.filter((undo) => undo.turn !== turn),
 					asked: $.model.asked.filter((each) => each.sends || each.turn !== turn)
 				}),
-			OpenedForm: ($, { route, opener, typed }) => {
-				const { form, place } = $.model;
-				const model = { ...$.model, opener, typed };
-				return form.closing && sameRoute(route, place.route)
-					? $.set(
-							holding({
-								...model,
-								form: { ...form, turn: form.turn + 1, held: false, closing: false }
-							})
-						)
-					: $.set(model).run(Router.push(routes, route).pipe(Command.asNoop));
+			OpenedForm: ($, opened) => {
+				const { route, opener, typed } = opened;
+				return $.model.form.closing
+					? $.set({ ...$.model, wanted: AppMessage.OpenedForm(opened) })
+					: $.set({ ...$.model, wanted: null, opener, typed }).run(
+							Router.push(routes, route).pipe(Command.asNoop)
+						);
 			},
 			ToggledList: ($, { list }) => {
 				const { folded, place } = $.model;
@@ -825,7 +833,7 @@ export const appOf = (
 			}
 		},
 		subscriptions: ({ model, props: { person } }) => {
-			const { place, page, next, slow, form } = model;
+			const { place, page, next, slow, form, wanted } = model;
 			const verdict = !next && !form.held && !form.closing && verdictOn(model, place.route);
 			const found = foundAt(model, place.route);
 			const spot = recordIn(place.route);
@@ -876,6 +884,7 @@ export const appOf = (
 					),
 				verdict === 'refused' &&
 					Subscription.make('refused', form.turn, () => Stream.succeed(AppMessage.RefusedForm())),
+				wanted && !form.closing && Subscription.make('wanted', [], () => Stream.succeed(wanted)),
 				model.undos.length > 0 &&
 					HtmlSubscription.shortcuts([
 						{ key: 'z', mod: true, shift: false, message: AppMessage.PressedUndo() }
