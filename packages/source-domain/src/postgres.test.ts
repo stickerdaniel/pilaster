@@ -194,11 +194,13 @@ test('a resource shows, sorts, searches and offers its records from Postgres', a
 		Effect.gen(function* () {
 			const { client } = yield* Effect.flatMap(openWorkshop(store), ({ as }) => as('ada'));
 			const tool = { shelfId: 'wall', supplier: 'Hartwell', note: null, secret: false };
-			yield* client.CreateShelf({ id: 'wall', name: 'Wall', locked: false });
-			yield* client.CreateTool({ id: 'saw', name: 'Saw', price: 60, ...tool });
-			yield* client.CreateTool({ id: 'axe', name: 'Axe', price: null, ...tool });
-			const drill = { id: 'drill', name: 'Drill', price: 40, ...tool };
-			const { commits: atLeast } = yield* client.CreateTool(drill);
+			const saved = [
+				yield* client.CreateShelf({ id: 'wall', name: 'Wall', locked: false }),
+				yield* client.CreateTool({ id: 'saw', name: 'Saw', price: 60, ...tool }),
+				yield* client.CreateTool({ id: 'axe', name: 'Axe', price: null, ...tool }),
+				yield* client.CreateTool({ id: 'drill', name: 'Drill', price: 40, ...tool })
+			];
+			const atLeast = saved.flatMap(({ commits }) => commits);
 			const listing = {
 				search: '',
 				filters: {},

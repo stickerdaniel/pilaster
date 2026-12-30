@@ -24,7 +24,7 @@ export {
 export { Available, availableAlone, availableOn, type Availability } from './availability.ts';
 export { Dashboard, type AnyDashboard, type DashboardClass } from './dashboard.ts';
 export { labelOfList, namesIn, type ChangeOfList, type ListChange } from './reference-list.ts';
-export { changesOf, fieldOf, isDecimal, Markup, refersTo, type Field } from './field.ts';
+export { changesOf, fieldOf, isDecimal, lasting, Markup, refersTo, type Field } from './field.ts';
 export {
 	Attachment,
 	Picture,

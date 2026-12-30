@@ -36,6 +36,10 @@ type Archivable = Written & { readonly Archive: Admin.Command };
 type Restorable = Written & { readonly Restore: Admin.Command };
 type Deletable = Written & { readonly Delete: Admin.Command; readonly deletes: Admin.Right };
 
+interface ChangedFields {
+	readonly changed?: readonly string[];
+}
+
 export interface CreateOf<O extends Written> extends Admin.ActionClass<
 	'Create',
 	O['Create'],
@@ -55,6 +59,7 @@ export interface UpdateOf<O extends Written> extends Admin.ActionClass<
 	never
 > {
 	readonly actionName: 'Edit';
+	readonly changed: (reply: ChangedFields) => readonly string[] | undefined;
 }
 export interface ArchiveOf<O extends Archivable, M> extends Admin.ActionClass<
 	'Archive',
@@ -332,6 +337,8 @@ const saves = (
 	sent: Readonly<Record<string, unknown>>
 ) => record && { ...sent, ...record };
 
+const changed = ({ changed }: ChangedFields) => changed;
+
 const createWith = (command: Admin.Command, right: Admin.Right, noun: Admin.Noun) =>
 	Admin.Action('Create', {
 		command,
@@ -348,17 +355,20 @@ const updateWith = (
 	on: Admin.RecordSchema,
 	noun: Admin.Noun
 ) =>
-	Admin.Action('Edit', {
-		command,
-		right,
-		on,
-		title: 'Edit',
-		submit: 'Save',
-		when: { archived: [false] },
-		given: { id: 'id', revision: 'revision' },
-		saves,
-		refusals: refusalsOf(command, noun, on.fields)
-	} as never);
+	Object.assign(
+		Admin.Action('Edit', {
+			command,
+			right,
+			on,
+			title: 'Edit',
+			submit: 'Save',
+			when: { archived: [false] },
+			given: { id: 'id', revision: 'revision' },
+			saves,
+			refusals: refusalsOf(command, noun, on.fields)
+		} as never),
+		{ changed }
+	);
 
 const archiveWith = (
 	command: Admin.Command,

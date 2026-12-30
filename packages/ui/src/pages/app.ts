@@ -10,7 +10,7 @@ import { Toaster, ToastProvider } from '#repo/components/internal';
 import { linksOf, NOBODY, SAVED_VIEW, type AnyAction } from '#repo/core/internal';
 import { initialsOf } from '#repo/fields/internal';
 import { changesAfter, readAt } from '../action/changes.ts';
-import { MOVED, MOVING, REMOVED } from '../cells/cells.ts';
+import { MOVED, MOVING, REMOVED, SAVED } from '../cells/cells.ts';
 import { AskedForRun, WantedRun } from '../bell.ts';
 import { cellsKeptBy } from '../cells/provider.ts';
 import { Downloads } from '../files/downloads.ts';
@@ -29,6 +29,7 @@ import { StartedExport } from './exporting.ts';
 import { formFallback } from './fallbacks.ts';
 import {
 	AnyRow,
+	Before,
 	importTitle,
 	plainRow,
 	surfaceTitle,
@@ -75,6 +76,7 @@ const Asked = Schema.Struct({
 	sends: Schema.Boolean,
 	open: Schema.Boolean,
 	weighs: Schema.optional(Schema.Boolean),
+	undoes: Schema.optional(Schema.Boolean),
 	action: Schema.String,
 	row: Schema.NullOr(AnyRow),
 	many: Schema.NullOr(Many)
@@ -86,6 +88,8 @@ const Undo = Schema.Struct({
 	action: Schema.String,
 	row: Schema.NullOr(AnyRow)
 });
+
+const Back = Schema.Struct({ turn: Schema.Int, change: SavedChange, before: Before });
 
 const Place = Schema.Struct({ route: RouteValue, index: Schema.Int });
 
@@ -130,6 +134,11 @@ export const appOf = (
 	const SearchBox = searchBoxOf(desks, routes, navigation);
 	const RunsTool = Component.lazy('RunsTool', () =>
 		import('./runs-tool.ts').then(({ runsToolOf }) => runsToolOf(desks))
+	);
+	const Undoes = Component.lazy('Undoes', () =>
+		import('../action/undo.ts').then(({ undoesWith }) =>
+			undoesWith((resource) => desks.get(resource)?.pages().kit)
+		)
 	);
 	const titled = (page: string) => `${page} - ${title}`;
 	const pagesAt = (route: RouteValue) => {
@@ -182,6 +191,9 @@ export const appOf = (
 		undos: Schema.Array(Undo),
 		undone: Schema.Int,
 		restores: Schema.Int,
+		back: Schema.NullOr(Back),
+		backs: Schema.Int,
+		pressed: Schema.Struct({ count: Schema.Int, turn: Schema.Int }),
 		hasViews: Schema.Boolean,
 		saved: Schema.Array(SavedChange),
 		going: Schema.Array(GoingRun),
@@ -211,7 +223,14 @@ export const appOf = (
 		ReadKept: { kept: Kept },
 		AskedForKeys: {},
 		RefusedForm: {},
-		Saved: { turn: Schema.Int, change: Schema.NullOr(SavedChange), stays: Schema.Boolean },
+		Saved: {
+			turn: Schema.Int,
+			change: Schema.NullOr(SavedChange),
+			stays: Schema.Boolean,
+			before: Schema.optional(Before)
+		},
+		UndoIsOver: { turn: Schema.Int },
+		OpenedRecord: { resource: Schema.String, id: Schema.String },
 		Started: { turn: Schema.Int, id: Schema.String },
 		Repeated: { run: GoingRun },
 		Shown: {
@@ -253,7 +272,8 @@ export const appOf = (
 			? model
 			: withAsked(model, asked.turn, { tries: asked.tries + 1, sends: true });
 
-	const isAsked = ({ asked }: AppModel, turn: number) => asked.some((each) => each.turn === turn);
+	const isAsked = ({ asked }: AppModel, turn: number) =>
+		asked.some((each) => each.turn === turn && each.open);
 
 	const pressed = (model: AppModel, turn: number): AppModel => {
 		if (turn === REMOVED)
@@ -262,6 +282,13 @@ export const appOf = (
 				restores: model.restores + 1,
 				undos: model.undos.filter((each) => each.turn !== turn)
 			};
+		if (turn <= SAVED) {
+			const { back, pressed } = model;
+			const pressedOn = turn === SAVED ? back?.turn : SAVED - turn;
+			return pressedOn === undefined
+				? model
+				: { ...model, pressed: { count: pressed.count + 1, turn: pressedOn } };
+		}
 		if (turn < EDITING) return { ...model, undone: model.undone + 1 };
 		const undo = model.undos.find((each) => each.turn === turn);
 		if (!undo || isAsked(model, turn))
@@ -277,10 +304,21 @@ export const appOf = (
 			many: null,
 			tries: kit.isPlain(back) ? 1 : 0,
 			sends: true,
-			open: true
+			open: true,
+			undoes: true
 		};
-		return { ...model, asked: [...model.asked, asked] };
+		const others = model.asked.filter((each) => each.turn !== turn);
+		return { ...model, asked: [...others, asked] };
 	};
+
+	const plainUndo = (turn: number) => ({
+		resource: '',
+		action: '',
+		opener: '',
+		page: '',
+		turn,
+		row: null
+	});
 
 	const undoFor = (
 		model: AppModel,
@@ -288,17 +326,29 @@ export const appOf = (
 		change: SavedChange | null,
 		person: string
 	): AppModel['undos'] => {
-		if (turn < EDITING)
-			return [{ resource: '', action: '', opener: '', page: '', turn, row: null }];
+		if (turn < EDITING) return [plainUndo(turn)];
 		const asked = model.asked.find((each) => each.turn === turn);
 		const kit = asked && desks.get(asked.resource)?.pages().kit;
 		const action = asked && kit?.actionNamed(asked.action);
-		if (!kit || !action || !asked.row || !change || asked.tries === 0) return [];
+		if (!kit || !action || !asked.row || !change || asked.undoes) return [];
+		if (asked.tries === 0 && !action.undoneBy) return [];
 		const back = kit.undoOf(action, asked, person);
 		const row = back && applySaved(kit.resource, asked.row, [change]);
 		if (!row) return [];
 		const { resource, opener, page } = asked;
 		return [{ resource, opener, page, turn, action: back.actionName, row }];
+	};
+
+	const withBack = (model: AppModel, change: SavedChange, before: Before): AppModel => {
+		const undos = model.undos.filter(({ turn }) => turn !== SAVED);
+		if (before.changed.length === 0) return { ...model, undos, back: null };
+		const turn = model.backs + 1;
+		return {
+			...model,
+			undos: [...undos, plainUndo(SAVED)],
+			backs: turn,
+			back: { turn, change, before }
+		};
 	};
 
 	const land = (
@@ -471,8 +521,8 @@ export const appOf = (
 	};
 
 	const formKeyOf = ({ form }: AppModel, resource: string) => `form ${resource} ${form.jumps}`;
-	const askedKeyOf = ({ resource, turn }: Pick<Asked, 'resource' | 'turn'>) =>
-		`${resource} ${turn}`;
+	const askedKeyOf = ({ resource, turn, undoes }: Pick<Asked, 'resource' | 'turn' | 'undoes'>) =>
+		`${resource} ${turn}${undoes ? ' back' : ''}`;
 
 	const showsForm = (model: AppModel) => {
 		const { place, next, form } = model;
@@ -656,6 +706,9 @@ export const appOf = (
 				undos: [],
 				undone: 0,
 				restores: 0,
+				back: null,
+				backs: 0,
+				pressed: { count: 0, turn: 0 },
 				hasViews: false,
 				saved: [],
 				going: [],
@@ -791,8 +844,8 @@ export const appOf = (
 			ReadKept: ($, { kept }) => $.evolve({ stored: (stored) => keptWith(stored, kept) }),
 			AskedForKeys: ($) => $.evolve({ asksForKeys: (count) => count + 1 }),
 			RefusedForm: ($) => $.run(replaceWith($.model.page)),
-			Saved: ($, { turn, change, stays }) => {
-				const model = {
+			Saved: ($, { turn, change, stays, before }) => {
+				const saved = {
 					...$.model,
 					saved: [...$.model.saved, ...(change ? [change] : [])],
 					undos: [
@@ -800,9 +853,16 @@ export const appOf = (
 						...undoFor($.model, turn, change, $.props.person)
 					]
 				};
+				const model = before && change ? withBack(saved, change, before) : saved;
 				const next = $.set(stays ? model : shut(model, turn));
 				return turn === MOVING ? next : next.run(RefreshWaiting.make().pipe(Command.asNoop));
 			},
+			UndoIsOver: ($, { turn }) =>
+				$.model.back?.turn === turn
+					? { ...$.model, undos: $.model.undos.filter((undo) => undo.turn !== SAVED) }
+					: $.model,
+			OpenedRecord: ($, { resource, id }) =>
+				$.run(Router.push(routes, routeTo(resource, 'record', { id })).pipe(Command.asNoop)),
 			Started: ($, { turn, id }) => {
 				const going = $.model.asked.flatMap(
 					({ turn: each, resource, action, opener, page, many }) => {
@@ -961,6 +1021,8 @@ export const appOf = (
 					Subscription.make('refused', form.turn, () => Stream.succeed(AppMessage.RefusedForm())),
 				wanted && !form.closing && Subscription.make('wanted', [], () => Stream.succeed(wanted)),
 				model.undos.length > 0 &&
+					!showsForm(model) &&
+					!model.asked.some(({ open }) => open) &&
 					HtmlSubscription.shortcuts([
 						{ key: 'z', mod: true, shift: false, message: AppMessage.PressedUndo() }
 					]),
@@ -1087,7 +1149,7 @@ export const appOf = (
 				});
 			};
 			const askedOf = (each: Asked) => {
-				const { resource, open, turn, tries, action, row, many } = each;
+				const { resource, open, turn, tries, action, row, many, undoes } = each;
 				const isLive = resource === resourceIn(place.route) && live?.record.id === row?.record.id;
 				return surfaceOf(askedKeyOf(each), resource, turn, {
 					open,
@@ -1097,6 +1159,7 @@ export const appOf = (
 					many,
 					who: null,
 					row: isLive ? live : row,
+					undoes,
 					given: {}
 				});
 			};
@@ -1339,8 +1402,13 @@ export const appOf = (
 								key: 'cells',
 								props: { person, path: routes.printPath(page), undone: model.undone },
 								onEmit: {
-									Saved: ({ change, undoable }) =>
-										AppMessage.Saved({ turn: undoable ? MOVED : EDITING, change, stays: true }),
+									Saved: ({ change, undoable, before }) =>
+										AppMessage.Saved({
+											turn: undoable ? MOVED : EDITING,
+											change,
+											stays: true,
+											before
+										}),
 									Moving: ({ is }) =>
 										is
 											? AppMessage.Saved({ turn: MOVING, change: null, stays: true })
@@ -1366,6 +1434,22 @@ export const appOf = (
 										? event
 										: AppMessage.Saved({ turn: REMOVED, change: null, stays: true })
 							}),
+							model.backs > 0 &&
+								Undoes(h, {
+									key: 'undoes',
+									props: {
+										person,
+										back: model.back,
+										pressed: model.pressed,
+										page: recordIn(page) ?? null
+									},
+									onEmit: {
+										Saved: ({ change }) => AppMessage.Saved({ turn: EDITING, change, stays: true }),
+										Over: ({ turn }) => AppMessage.UndoIsOver({ turn }),
+										Opened: (opened) => AppMessage.OpenedRecord(opened)
+									},
+									fallback: () => h.el('template')
+								}),
 							[...desks].map(([resource, desk]) => read.has(resource) && currentOf(resource, desk)),
 							Previews(h, { props: { person, saved: model.saved } }),
 							Toaster(h, toaster, (id) => AppMessage.PressedAgain({ turn: Number(id) }))
