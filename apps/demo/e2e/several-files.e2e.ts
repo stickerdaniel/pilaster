@@ -211,6 +211,7 @@ test('a person replaces a picture, and "Cancel" brings the old one back', async 
 	await expect(menuOf(page, 1)).toBeFocused();
 	gate.resolve();
 	await replaceFirst(page, 'new.png');
+	await expect(row(page, 1)).toContainText('new.png');
 	await expect(gallery(page).getByRole('progressbar')).toHaveCount(0);
 	await save(page);
 	expect(await viewsOf(few, CLOSER)).toContainEqual(['new.png', 'The door closer from the front']);
