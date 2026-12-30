@@ -127,17 +127,19 @@ The server decides when a person looks, with the rights that they have at this m
 
 A resource made with `Admin.Resource` is unknown to the server. Add `unchecked: true` beside its `resourceName` and `id`, and everybody in `to` reads the notice.
 
-`PilasterPulse` answers the number of unread notices of the person who asks. With `notices: true` it answers the notices too, the newest 1,000 of the last 90 days. The number stops at 100. The page of the admin has no bell for them yet.
+`PilasterPulse` answers the number of unread notices of the person who asks. With `notices: true` it answers the notices too. The number stops at 100. The page of the admin has no bell for them yet.
+
+The server looks at the newest 1,000 to the person alone and at the newest 1,000 to all their rights, of the last 90 days. A notice that this person removed leaves room for an older one. A notice about a record that they do not see takes up a place among the 1,000.
 
 ## How long it stays
 
 The table `pilaster_notices` keeps a notice for 91 to 92 days. Then the server deletes it, also after a restart, and also when your project sends no other.
 
-| Event                                                                             | What goes                                          |
-| --------------------------------------------------------------------------------- | -------------------------------------------------- |
-| a record is [deleted for good](storage.md#delete-a-record-for-good)               | each notice that opens this record                 |
-| a policy sends a notice about this record later                                   | this notice at once. The log has its `id`          |
-| `Records.Desk.forget(id)`, when [a person leaves](rights.md#when-a-person-leaves) | each notice to this person, and what they had read |
+| Event                                                                             | What goes                                                     |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| a record is [deleted for good](storage.md#delete-a-record-for-good)               | each notice that opens this record                            |
+| a policy sends a notice about this record later                                   | this notice at once. The log has its `id`                     |
+| `Records.Desk.forget(id)`, when [a person leaves](rights.md#when-a-person-leaves) | each notice to this person, and what they had read or removed |
 
 **A notice that opens no record keeps its text for up to 92 days,** whatever is deleted meanwhile, because nothing connects the two. The same holds for a notice with a lens, a page or `unchecked: true`, and for a record that is not the one in `opens`.
 

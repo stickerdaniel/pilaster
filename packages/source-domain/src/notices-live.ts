@@ -11,15 +11,14 @@ import { actionsOf, refuse, type Right } from '#repo/core/internal';
 import { deletedIn } from './deletion.ts';
 import type { Reading } from './here-live.ts';
 import { lostMistake } from './lost.ts';
-import type { SentNotice } from './notice-rows.ts';
+import { DAY, SHOWN_DAYS } from './notice-keys.ts';
+import type { Opens, SentNotice } from './notice-rows.ts';
 import { Notices, PilasterOldNotices, type Notice } from './notices.ts';
 import type { Listed } from './origin.ts';
 import { checkServed } from './served.ts';
 import { rightsIn } from './standing.ts';
 import { openNoticeRows, type RecordStore } from './store.ts';
 
-export const SHOWN_DAYS = 90;
-export const DAY = 86_400_000;
 const LONGEST_ID = 500;
 const LONGEST_TEXT = 200;
 const PATIENTLY = Schedule.min([Schedule.exponential('1 second'), Schedule.spaced('1 minute')]);
@@ -76,8 +75,18 @@ const cut = (text: string) => {
 				.trimEnd()}…`;
 };
 
-const checkOpened = ({ id, opens }: Notice, readings: Readings): Listed | undefined => {
-	if (!opens || 'page' in opens) return undefined;
+const opensOf = ({ id, opens }: Notice): Opens | null => {
+	if (!opens) return null;
+	const named = ['id', 'lens', 'page'].filter((name) => name in opens);
+	return named.length === 1
+		? opens
+		: refuse(
+				`The notice ${id} opens ${named.join(' and ') || 'nothing'}. Give opens exactly one of id, lens and page`
+			);
+};
+
+const checkOpened = (id: string, opens: Opens | null, readings: Readings): Listed | undefined => {
+	if (!opens || 'page' in opens || 'run' in opens) return undefined;
 	const { resourceName } = opens;
 	const listed = readings.get(resourceName)?.listed;
 	if (!listed) {
@@ -133,8 +142,9 @@ const sending = (session: Right, readings: Readings) =>
 		);
 		return Effect.fn(function* (notice: Notice) {
 			checkWords(notice);
-			const { id, text, opens = null } = notice;
-			const listed = checkOpened(notice, readings);
+			const { id, text } = notice;
+			const opens = opensOf(notice);
+			const listed = checkOpened(id, opens, readings);
 			const sent = { id, to: audienceOf(notice, rights), text: cut(text.trim()), opens };
 			if (!listed || !opens || !('id' in opens)) return yield* post(sent);
 			const { aggregateName: aggregate } = listed.origin.aggregate;

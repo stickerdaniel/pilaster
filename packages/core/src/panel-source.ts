@@ -69,19 +69,35 @@ export const SavedView = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
 	resource: Schema.String,
+	lens: Schema.optionalKey(Schema.String),
 	search: Schema.String,
 	filters: Schema.Record(Schema.String, Schema.Array(Schema.Json)),
-	sort: Schema.NullOr(Schema.Struct({ by: Schema.String, descending: Schema.Boolean }))
+	sort: Schema.NullOr(Schema.Struct({ by: Schema.String, descending: Schema.Boolean })),
+	columns: Schema.optionalKey(Schema.Array(Schema.String))
 });
 export type SavedView = typeof SavedView.Type;
+
+export const TeamView = Schema.Struct({
+	...SavedView.fields,
+	version: Schema.Int,
+	savedBy: Schema.NullOr(Schema.String),
+	savedAt: Schema.Number,
+	closedFilters: Schema.Array(Schema.String),
+	hasGoneParts: Schema.Boolean,
+	mayChange: Schema.Boolean
+});
+export type TeamView = typeof TeamView.Type;
+
+export type ViewPlace = Pick<SavedView, 'id' | 'resource' | 'lens'>;
+export type TeamChange =
+	| { readonly _tag: 'KeepView'; readonly view: SavedView; readonly replaces: number | null }
+	| { readonly _tag: 'DropView'; readonly view: ViewPlace; readonly replaces: number };
 
 export type DeskChange =
 	| { readonly _tag: 'Pin'; readonly entry: string; readonly before: string | null }
 	| { readonly _tag: 'Unpin'; readonly entry: string }
 	| { readonly _tag: 'KeepView'; readonly view: SavedView }
-	| { readonly _tag: 'DropView'; readonly id: string }
-	| { readonly _tag: 'ReadNotices'; readonly keys: readonly string[] }
-	| { readonly _tag: 'RemoveNotices'; readonly keys: readonly string[] };
+	| { readonly _tag: 'DropView'; readonly id: string };
 
 export const Desk = Schema.Struct({
 	pins: Schema.NullOr(Schema.Array(Schema.String)),
@@ -156,6 +172,9 @@ export type Notices = typeof Notices.Type;
 export const Pulse = Schema.Struct({
 	runs: Schema.Array(OwnRun),
 	desk: Schema.NullOr(Schema.Struct({ revision: Schema.String, ...Desk.fields })),
+	team: Schema.optionalKey(
+		Schema.NullOr(Schema.Struct({ revision: Schema.String, views: Schema.Array(TeamView) }))
+	),
 	here: Schema.optionalKey(WhoIsHere),
 	notices: Schema.optionalKey(Notices)
 });
@@ -311,6 +330,7 @@ export interface PanelSources {
 	) => Effect.Effect<void, Failure>;
 	readonly pulse?: (held: {
 		readonly desk: string | null;
+		readonly team?: string | null;
 		readonly here?: HereWord;
 		readonly notices?: true;
 	}) => Effect.Effect<Pulse, Failure>;

@@ -583,6 +583,9 @@ const server = guards.pipe(
 	Layer.provideMerge(RecordStore.layerMemory)
 );
 
+const LOGO =
+	'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4" fill="teal"/></svg>';
+
 export const OFFICE = '1';
 export const GUEST = '10';
 
@@ -610,6 +613,7 @@ export const buildBoard = Effect.gen(function* () {
 	const sent: string[] = [];
 	const views = pagesOf(BoardAdmin, {
 		title: 'Board',
+		logo: LOGO,
 		fieldTypes,
 		sources: Layer.mergeAll(
 			Layer.effect(

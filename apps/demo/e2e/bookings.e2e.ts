@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
-import { holdTasks, manifest, open, returnToTab, set, test, three } from './demo.ts';
+import { holdTasks, manifest, open, returnToTab, set, tabTo, test, three } from './demo.ts';
 
 const LONG_NAME = 'Theodora Wilhelmina Vandersteen-Okonkwo';
 
@@ -302,18 +302,32 @@ test('a person closes the sidebar as soon as they see it, and it is closed after
 	);
 });
 
-test('the sidebar closes on a wide page and opens as a sheet on a phone', async ({
+test('the sidebar narrows to icons on a wide page and opens as a sheet on a phone', async ({
 	page,
 	full
 }) => {
 	await open(page, full);
+	const sidebar = page.locator('#sidebar');
 	const link = page.getByRole('link', { name: 'Bookings' });
-	await expect(link).toBeInViewport();
+	const width = () => sidebar.evaluate((node) => node.getBoundingClientRect().width);
+	expect(await width()).toBe(288);
 	await page.getByRole('button', { name: 'Toggle sidebar' }).click();
-	await expect(link).not.toBeInViewport();
+	await expect.poll(width).toBe(48);
 	await page.reload();
 	await expect(rows(page)).not.toHaveCount(0);
-	await expect(link).not.toBeInViewport();
+	expect(await width()).toBe(48);
+	await expect(link).toBeInViewport({ ratio: 1 });
+
+	const lists = page.getByRole('navigation', { name: 'Menu' }).getByRole('link');
+	const name = page.locator('[data-slot=tooltip-content]');
+	await lists.filter({ hasText: 'Repairs' }).hover();
+	await expect(name).toHaveText('Repairs');
+	await tabTo(lists.filter({ hasText: 'Rooms' }));
+	await expect(name).toHaveText('Rooms');
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('heading', { level: 1, name: 'Rooms' })).toBeVisible();
+	await page.goto(new URL('/overdue', page.url()).href);
+	await expect(lists.filter({ hasText: 'Repairs' })).toHaveAttribute('aria-current', 'true');
 
 	await page.setViewportSize({ width: 390, height: 844 });
 	const trigger = page.getByRole('button', { name: 'Open sidebar' });

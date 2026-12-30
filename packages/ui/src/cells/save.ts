@@ -107,7 +107,7 @@ const refusedAs = (
 ): Refusal => {
 	const { field, row, move } = cell;
 	const { action, open, own: drafts } = filledWith(kit, person, cell);
-	const { refused, current, after, told } = refusalOn(
+	const { current, after, told } = refusalOn(
 		kit,
 		action,
 		{
@@ -122,19 +122,14 @@ const refusedAs = (
 	const own = told.find(({ inputs }) => inputs.includes(field));
 	const labels = { ...labelsOf(row), ...refusal.labels } as AnyRow['labels'];
 	const next = after ? { ...after, labels } : row;
-	const by =
-		(
-			refused as {
-				readonly changes?: ReadonlyArray<{ readonly field: string; readonly by: string }>;
-			}
-		).changes?.find((change) => change.field === field)?.by ?? 'Somebody';
 	return {
 		row: next,
 		current,
 		told: {
 			reason: told.map(({ message }) => message).join(' '),
 			elsewhere: told.some(({ inputs }) => inputs.some((id) => id !== field)),
-			theirs: after && own && !move ? { by, text: textIn(kit, next, field) } : null
+			theirs:
+				after && own && !move ? { by: own.by ?? 'Somebody', text: textIn(kit, next, field) } : null
 		}
 	};
 };

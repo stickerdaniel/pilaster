@@ -7,8 +7,9 @@ import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import * as Schedule from 'effect/Schedule';
 import * as Scope from 'effect/Scope';
 import { SqlClient } from 'effect/sql/SqlClient';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, expectTypeOf, test } from 'vitest';
 import { PRODUCT_NAME, type NoticeOpens } from '#repo/core/internal';
+import { newKey } from './notice-keys.ts';
 import type { NoticeRows } from './notice-rows.ts';
 import type { Notice } from './notices.ts';
 import { layerPostgres } from './postgres.ts';
@@ -228,13 +229,8 @@ describe.each([
 				for (const id of ['one', 'two', 'three'])
 					yield* sending(reports, { id, to: MayReport, text: id });
 				const [three = '', two = ''] = yield* keysOf(laptop);
-				yield* laptop.PilasterArrange({
-					id: 'ada',
-					changes: [
-						{ _tag: 'ReadNotices', keys: [three] },
-						{ _tag: 'RemoveNotices', keys: [two] }
-					]
-				});
+				yield* laptop.PilasterMarkNotices({ id: 'ada', as: 'read', keys: [three] });
+				yield* laptop.PilasterMarkNotices({ id: 'ada', as: 'removed', keys: [two] });
 				const { notices } = yield* pulseOf(phone);
 				expect(notices).toMatchObject({
 					unread: 1,
@@ -244,13 +240,8 @@ describe.each([
 					]
 				});
 				expect(yield* unreadOf(phone)).toBe(1);
-				yield* phone.PilasterArrange({
-					id: 'ada',
-					changes: [
-						{ _tag: 'RemoveNotices', keys: [three] },
-						{ _tag: 'ReadNotices', keys: [two] }
-					]
-				});
+				yield* phone.PilasterMarkNotices({ id: 'ada', as: 'removed', keys: [three] });
+				yield* phone.PilasterMarkNotices({ id: 'ada', as: 'read', keys: [two] });
 				expect(yield* bellOf(laptop)).toEqual({ unread: 1, texts: ['one'] });
 				expect(yield* bellOf(bo)).toEqual({ unread: 3, texts: ['three', 'two', 'one'] });
 			})
@@ -263,7 +254,7 @@ describe.each([
 				yield* sending(reports, { id: 'one', to: MayReport, text: 'one' });
 				const keys = yield* keysOf(reports.ada);
 				yield* sending(reports, { id: 'two', to: MayReport, text: 'two' });
-				yield* reports.ada.PilasterArrange({ id: 'ada', changes: [{ _tag: 'ReadNotices', keys }] });
+				yield* reports.ada.PilasterMarkNotices({ id: 'ada', as: 'read', keys });
 				expect(yield* pulseOf(reports.ada)).toMatchObject({
 					notices: {
 						unread: 1,
@@ -283,7 +274,7 @@ describe.each([
 				yield* sending(reports, { id: 'one', to: MayReport, text: 'one' });
 				const { desk } = yield* pulseOf(reports.ada);
 				const keys = yield* keysOf(reports.ada);
-				yield* reports.ada.PilasterArrange({ id: 'ada', changes: [{ _tag: 'ReadNotices', keys }] });
+				yield* reports.ada.PilasterMarkNotices({ id: 'ada', as: 'read', keys });
 				const later = yield* reports.ada.PilasterPulse({ desk: desk?.revision ?? null });
 				expect(later).toEqual({ runs: [], desk: null, notices: { unread: 0 } });
 				expect((yield* pulseOf(reports.ada)).desk).toEqual(desk);
@@ -296,6 +287,9 @@ describe.each([
 				const reports = yield* open;
 				yield* sending(reports, { id: 'due', to: { person: 'ada' }, text: HELLO });
 				yield* sending(reports, { id: 'all', to: MayReport, text: 'all' });
+				const keys = yield* keysOf(reports.ada);
+				yield* reports.ada.PilasterMarkNotices({ id: 'ada', as: 'read', keys });
+				expect(yield* unreadOf(reports.ada)).toBe(0);
 				yield* reports.here(Records.Desk.forget('ada'));
 				expect(yield* bellOf(reports.ada)).toEqual({ unread: 1, texts: ['all'] });
 			})
@@ -317,6 +311,44 @@ describe.each([
 				expect((yield* pulseOf(reports.ada)).notices?.list).toHaveLength(150);
 			})
 		)
+	);
+
+	test.each(['hides', 'removed'] as const)(
+		'to one person stays among 1,000 newer ones to a right that this person %s',
+		(why) =>
+			run(
+				Effect.gen(function* () {
+					const reports = yield* open;
+					const cy = yield* reports.as('cy');
+					const isRemoved = why === 'removed';
+					yield* reports.stock([{ id: 'vault', secret: true }]);
+					yield* sending(reports, { id: 'refund', to: { person: 'cy' }, text: HELLO });
+					yield* sending(reports, { id: 'older', to: MayReport, text: 'older' });
+					const { notices } = yield* reports.here(RecordStore);
+					yield* Effect.forEach(
+						some(1000, (index) => index),
+						(index) =>
+							notices.add({
+								id: `${index}`,
+								at: reports.time.now(),
+								to: { right: MayReport.key },
+								text: `${index}`,
+								opens: isRemoved ? null : { resourceName: 'Products', id: 'vault' }
+							}),
+						{ concurrency: 20, discard: true }
+					);
+					if (isRemoved) {
+						const listed = (yield* pulseOf(cy)).notices?.list ?? [];
+						expect(listed).toHaveLength(1001);
+						const keys = listed.flatMap(({ key, text }) => (text === HELLO ? [] : [key]));
+						yield* cy.PilasterMarkNotices({ id: 'cy', as: 'removed', keys });
+					}
+					const texts = isRemoved ? ['older', HELLO] : [HELLO];
+					expect(yield* bellOf(cy)).toEqual({ unread: texts.length, texts });
+					expect(yield* unreadOf(cy)).toBe(texts.length);
+				})
+			),
+		60_000
 	);
 
 	test(
@@ -391,6 +423,11 @@ test('a notice that names something the model lacks fails, and the sentence name
 			expect(
 				yield* refusalOf(reports, { ...notice, opens: { resourceName: 'Products', lens: 'High' } })
 			).toContain('The notice due opens the lens High, and Products has none with this id');
+			const both = { resourceName: 'Products', id: 'mug', lens: 'Low' };
+			expectTypeOf(both).not.toExtend<NonNullable<Notice['opens']>>();
+			expect(yield* refusalOf(reports, { ...notice, opens: both as never })).toContain(
+				'The notice due opens id and lens. Give opens exactly one of id, lens and page'
+			);
 			expect(yield* refusalOf(reports, { ...notice, text: ' ' })).toContain(
 				'The notice due has no text'
 			);
@@ -417,46 +454,67 @@ test('a text of more than 200 letters ends with an ellipsis', () =>
 		})
 	));
 
-test('a pulse answers the runs and the desk while the notices fail', () =>
+test.each([
+	['fail', Effect.die(new Error('no table of notices')), 'no table of notices'],
+	['give no answer', Effect.never, 'TimeoutError']
+] as const)('a pulse answers the runs and the desk while the notices %s', (_, newest, logged) =>
 	run(
 		Effect.gen(function* () {
 			const reports = yield* openReports({
-				store: storeWith(RecordStore.layerMemory, {
-					notices: () => ({ newest: () => Effect.die(new Error('no table of notices')) })
-				})
+				store: storeWith(RecordStore.layerMemory, { notices: () => ({ newest: () => newest }) })
 			});
 			const lines: string[] = [];
-			const pulse = yield* Effect.provide(pulseOf(reports.ada), Logger.layer([writingTo(lines)]));
+			const pulse = yield* Effect.provide(
+				pulseOf(reports.ada),
+				Logger.layer([writingTo(lines)])
+			).pipe(Effect.timeout('10 seconds'));
 			expect(pulse).toMatchObject({ runs: [], desk: { pins: null, views: [] } });
 			expect(pulse).not.toHaveProperty('notices');
-			expect(lines.join('\n')).toContain('The pulse of a tab lacks the notices');
+			expect(lines.join('\n')).toContain(logged);
 		})
-	));
+	)
+);
 
-test('a person marks at most 1,000 notices at once, and the newest 2,000 marks stay', () =>
+test('a person marks at most 1,000 notices at once, and only their own', () =>
 	run(
 		Effect.gen(function* () {
 			const reports = yield* openReports();
-			yield* Effect.forEach(
-				some(3, (index) => index),
-				(index) => sending(reports, { id: `${index}`, to: MayReport, text: `${index}` })
-			);
+			yield* sending(reports, { id: 'one', to: MayReport, text: 'one' });
+			const read = (id: string, keys: readonly string[]) =>
+				Effect.exit(reports.ada.PilasterMarkNotices({ id, as: 'read', keys }));
 			const keys = yield* keysOf(reports.ada);
-			const others = (count: number) => some(count, () => crypto.randomUUID());
-			const read = (marked: readonly string[]) =>
-				reports.ada.PilasterArrange({
-					id: 'ada',
-					changes: [{ _tag: 'ReadNotices', keys: marked }]
-				});
-			expect(Exit.isFailure(yield* Effect.exit(read(others(1001))))).toBe(true);
-			expect(Exit.isFailure(yield* Effect.exit(read(['mug'])))).toBe(true);
-			yield* read(keys);
-			expect(yield* unreadOf(reports.ada)).toBe(0);
-			yield* read(others(1000));
-			yield* read(others(997));
-			expect(yield* unreadOf(reports.ada)).toBe(0);
-			yield* read(others(1));
+			const others = some(1001, () => newKey('right', reports.time.now()));
+			for (const refused of [read('ada', others), read('ada', ['mug']), read('bo', keys)])
+				expect(Exit.isFailure(yield* refused)).toBe(true);
 			expect(yield* unreadOf(reports.ada)).toBe(1);
+			expect(yield* unreadOf(yield* reports.as('bo'))).toBe(1);
+		})
+	));
+
+test('a notice that is older than 2,000 marks goes for good, and one to the person alone stays', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, time, ...reports } = yield* openReports();
+			yield* sending({ ...reports, time }, { id: 'mine', to: { person: 'ada' }, text: 'mine' });
+			for (const id of ['one', 'two', 'three'])
+				yield* sending({ ...reports, time }, { id, to: MayReport, text: id });
+			const [three = '', two = '', one = ''] = yield* keysOf(ada);
+			const mark = (as: 'read' | 'removed', keys: readonly string[]) =>
+				ada.PilasterMarkNotices({ id: 'ada', as, keys });
+			const readOthers = (count: number) =>
+				mark(
+					'read',
+					some(count, () => newKey('right', time.now()))
+				);
+			yield* mark('removed', [one]);
+			yield* mark('read', [two, three]);
+			yield* readOthers(1000);
+			yield* readOthers(998);
+			expect(yield* bellOf(ada)).toEqual({ unread: 1, texts: ['three', 'two', 'mine'] });
+			yield* readOthers(1);
+			expect(yield* bellOf(ada)).toEqual({ unread: 1, texts: ['three', 'mine'] });
+			yield* mark('read', [one, two]);
+			expect(yield* bellOf(ada)).toEqual({ unread: 1, texts: ['three', 'mine'] });
 		})
 	));
 

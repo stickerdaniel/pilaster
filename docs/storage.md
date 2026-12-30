@@ -173,9 +173,17 @@ The table `pilaster_notices` has a row for each [notice](notices.md): its `id`, 
 
 `PilasterOldNotices` runs once for each day with a notice. It waits until 91 days after the end of this day, and then deletes the notices of this day and of the days before.
 
-What a person has read or removed stands in the events of `PilasterDesk`, with a random key for each notice in place of its `id`. The last 2,000 keys stay.
+What a person has read or removed stands in the events of `PilasterNoticeMarks`, one stream for each person. In place of its `id`, a notice has a key there, made of its time and random letters. The last 2,000 keys to the person stay, and the last 2,000 to their rights. A notice older than these leaves the list of this person.
 
-Your model needs `sagas` of `Records.all` for that.
+Your model needs `aggregates`, `sagas`, `compactions` and `rewrites` of `Records.all` for that.
+
+## Where shared views stand
+
+The [views that a team shares](resources.md#views-that-a-team-shares) are events of `PilasterTeam`, one stream for the whole panel. They have no table. A panel has at most 200 of them. Each has the `id` and the name of the person who saved it last, and the time.
+
+The server folds the stream into one event after each change. The earlier search, the earlier filters and the text of a removed view leave the database within seconds. A backup from before still has them.
+
+Your model needs `aggregates`, `decisions`, `policies` and `compactions` of `Records.all` for that. `Records.Desk.forget` takes the `id` and the name of a person off the views, and the views stay.
 
 ## Where the names of those who edit stand
 
@@ -302,6 +310,7 @@ To fill such a table again, give the projection a new name, such as `Arrivals1`,
 | an event in the queue of a policy of your own                                                           | until this policy succeeds                                 | repair a policy that keeps failing                                                                  |
 | the input of a saga of your own, and the answers of its steps                                           | for good                                                   | start it with IDs alone, and let each step answer with IDs                                          |
 | the search and the filters of a saved view                                                              | until its person removes it                                | ask this person to remove the view, it may hold a name                                              |
+| the search and the filters of a [shared view](resources.md#views-that-a-team-shares)                    | until somebody removes it                                  | remove the view, it may hold a name                                                                 |
 | the search, the filters and the typed input of a run                                                    | 7 days after its end                                       | wait, each may hold a value                                                                         |
 | the inputs of a [work](actions.md#work-that-takes-minutes)                                              | 7 days after its end                                       | wait, each may hold a value                                                                         |
 | the text, the file and the answers of steps of a work, over records of another resource                 | 7 days after its end                                       | copy no value of one resource into the report over another                                          |
@@ -357,6 +366,6 @@ On a release without any [file field](files.md#what-happens-to-a-file-that-nobod
 
 A release without [works](actions.md#work-that-takes-minutes) deletes a record for good and leaves the text and the file of a work that read it. After 7 days it forgets the work, and its file under `works/` stays until you remove it by hand. The newer release removes the answers of its steps when it starts.
 
-A release without [notices](notices.md) cannot read what a person kept once they have read or removed a notice, and the page then shows this person no runs, pins or views. It also deletes a record for good and leaves its notices. The newer release removes these when a person opens the page.
+A release without [notices](notices.md) deletes a record for good and leaves its notices. The newer release removes these when a person opens the page. `Records.Desk.forget` on the older release leaves the notices to this person and what they read. Call it again on the newer one.
 
 A newer release that started and went back may leave events in the queue of its table. When the older release then deletes one of these records, the page says that its values are gone, and the queue still holds them until the newer release starts again. That release empties the queue and leaves the record out of its table. When you never go back to it, raise `version` above the number it had, in the release that you keep. The server then empties the queues of all lower numbers.

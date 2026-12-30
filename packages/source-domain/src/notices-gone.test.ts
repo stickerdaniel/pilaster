@@ -182,7 +182,7 @@ describe('the last notice of a project', () => {
 				const all = notices.newest({
 					person: 'ada',
 					rights: [MayReport.key],
-					after: 0,
+					but: { person: { after: '', without: [] }, right: { after: '', without: [] } },
 					take: 9
 				});
 				yield* sending(reports, { id: 'due', text: NAMED });
@@ -214,7 +214,10 @@ describe('the last notice of a project', () => {
 						const reports = yield* openReports({
 							clock: time.clock,
 							store: layerPostgres(database),
-							host: durableProcessWith({}).pipe(Layer.provide(database), Layer.orDie)
+							host: durableProcessWith({ isOff: () => false }).pipe(
+								Layer.provide(database),
+								Layer.orDie
+							)
 						}).pipe(Scope.provide(server));
 						return { ...reports, stop: Scope.close(server, Exit.void) };
 					});

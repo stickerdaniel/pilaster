@@ -14,6 +14,7 @@ export const pulseOf = <Session extends Right, Person extends Actor>({
 			middleware: [session] as readonly [Session],
 			input: {
 				desk: Schema.NullOr(Schema.String),
+				team: Schema.optionalKey(Schema.NullOr(Schema.String)),
 				here: Schema.optionalKey(Here),
 				notices: Schema.optionalKey(Schema.Literal(true))
 			},
@@ -21,7 +22,7 @@ export const pulseOf = <Session extends Right, Person extends Actor>({
 		},
 		{
 			description:
-				'Your own runs on many records, your pins and saved views, and the number of your unread notices, which stops at 100. Send null as desk to read the pins and views, or the revision that you read last to get them only when they changed. Send notices as true to read the notices too. Leave here out, because only the page of a record sends it.'
+				'Your own runs on many records, your pins and saved views, and the number of your unread notices, which stops at 100. Send null as desk to read the pins and views, or the revision that you read last to get them only when they changed. Send team in the same way for the views that others share with you. Send notices as true to read the notices too. Leave here out, because only the page of a record sends it.'
 		}
 	);
 

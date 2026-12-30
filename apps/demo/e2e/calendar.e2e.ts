@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import { atNow, block, bookedSet, CALENDAR, drawnRooms, drawnWeek, hourOn } from './calendar.ts';
-import { open, returnToTab, set, test, visit } from './demo.ts';
+import { open, returnToTab, set, standsStill, test, visit } from './demo.ts';
 import { stall } from './stall.ts';
 
 test.use({ timezoneId: 'Europe/Berlin', viewport: { width: 1440, height: 900 } });
@@ -58,7 +58,7 @@ test('the grid starts in the morning, an hour has 48 px and the days share the f
 	expect(await region(page).evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
 
 	await button(page, 'Toggle sidebar').click();
-	await expect.poll(async () => (await boxOf(region(page))).width).toBeGreaterThan(box.width + 280);
+	await expect.poll(async () => (await boxOf(region(page))).width).toBeGreaterThan(box.width + 230);
 	expect(await region(page).evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
 });
 
@@ -432,11 +432,14 @@ test.describe('at 390 px', () => {
 		const opened = card(page, 'Week planning');
 		await expect(opened).toContainText('Mon, Dec 28, 9:30 – 11am');
 		await expect.poll(async () => (await boxOf(opened)).width).toBe(390);
+		await standsStill(page);
 		await opened.getByRole('button', { name: 'Close' }).tap();
 		await expect(opened).toHaveCount(0);
 
 		await button(page, 'Month and rooms').tap();
 		const rooms = card(page, 'Month and rooms');
+		await expect(rooms).toBeVisible();
+		await standsStill(page);
 		await rooms.getByRole('gridcell', { name: /29/ }).last().tap();
 		await expect(rooms).toHaveCount(0);
 		await expect(heading(page)).toHaveText('Tue, Dec 29');

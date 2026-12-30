@@ -1,9 +1,10 @@
 import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import { mayRead, mayUse, type NoticeOpens, type Notices, type Right } from '#repo/core/internal';
-import type { NoticeMark } from './notice-marks.ts';
+import { afterOf, type MarksOfPerson } from './notice-marks.ts';
+import type { Audience } from './notice-keys.ts';
 import type { HeldNotice, Opens } from './notice-rows.ts';
-import { DAY, rightsOf, SHOWN_DAYS, type Readings } from './notices-live.ts';
+import { rightsOf, type Readings } from './notices-live.ts';
 import { readerOf, type Person } from './reader.ts';
 import { RunPace } from './run-live.ts';
 import { openNoticeRows } from './store.ts';
@@ -18,9 +19,11 @@ const wordOf = (opens: Opens): NoticeOpens =>
 
 export const noticesFor = Effect.fnUntraced(function* (
 	{ session, holds }: { readonly session: Right; readonly holds: Holds },
+	{ Store }: Pick<MarksOfPerson, 'Store'>,
 	readings: Readings
 ) {
 	const rows = yield* openNoticeRows;
+	const marks = yield* Store;
 	const { kept } = yield* RunPace;
 	const rights = [...rightsOf(session, readings).values()];
 	const readers = new Map(
@@ -69,22 +72,25 @@ export const noticesFor = Effect.fnUntraced(function* (
 		};
 	});
 
-	return Effect.fn(function* (person: Person, marks: readonly NoticeMark[], isListed: boolean) {
+	return Effect.fn(function* (person: Person, isListed: boolean) {
 		const now = yield* Clock.currentTimeMillis;
-		const marked = new Map(marks.flatMap(({ as, keys }) => keys.map((key) => [key, as] as const)));
+		const marked = yield* marks.get(person.id);
+		const read = new Set([...marked.person.read, ...marked.right.read]);
+		const butOf = (audience: Audience) => ({
+			after: afterOf(audience, marked[audience], now),
+			without: marked[audience].removed
+		});
 		const newest = yield* rows.newest({
 			person: person.id,
 			rights: rights.filter(holds(person as never)).map(({ key }) => key),
-			after: now - SHOWN_DAYS * DAY,
+			but: { person: butOf('person'), right: butOf('right') },
 			take: NEWEST
 		});
-		const left = newest.filter(({ key }) =>
-			isListed ? marked.get(key) !== 'removed' : !marked.has(key)
-		);
+		const left = isListed ? newest : newest.filter(({ key }) => !read.has(key));
 		const isSeen = yield* inSightOf(person, left, now);
 		const seen = left.filter(isSeen).map(({ key, at, text, opens }) => {
 			const isOpen = opens && !('run' in opens && at + kept <= now);
-			return { key, at, text, ...(isOpen && { opens: wordOf(opens) }), isUnread: !marked.has(key) };
+			return { key, at, text, ...(isOpen && { opens: wordOf(opens) }), isUnread: !read.has(key) };
 		});
 		return {
 			unread: Math.min(seen.filter(({ isUnread }) => isUnread).length, MOST_COUNTED),

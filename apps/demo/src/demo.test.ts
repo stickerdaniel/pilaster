@@ -66,9 +66,12 @@ test('a model whose resources run nothing on many has these names beside its own
 	expect(names.filter((name) => !name.includes('Location'))).toEqual([
 		'PilasterRun',
 		'PilasterDesk',
+		'PilasterNoticeMarks',
 		'PilasterImports',
 		'PilasterImportPart',
+		'PilasterTeam',
 		'PilasterImportRows',
+		'PilasterShareViews',
 		'PilasterRunAnswer',
 		'PilasterResult',
 		'PilasterImportCheck',
@@ -77,12 +80,16 @@ test('a model whose resources run nothing on many has these names beside its own
 		'PilasterSearch',
 		'PilasterRunBegins',
 		'PilasterTidyDesk',
+		'PilasterTidyTeam',
 		'PilasterRunWork',
 		'PilasterOldNotices',
 		'PilasterForgetRun',
 		'PilasterEmptyPart',
 		'PilasterForgetDesk',
-		'PilasterKeepDesk'
+		'PilasterForgetNoticeMarks',
+		'PilasterKeepDesk',
+		'PilasterKeepNoticeMarks',
+		'PilasterKeepTeam'
 	]);
 	expect(names.filter((name) => name.endsWith('OnMany'))).toEqual([]);
 });

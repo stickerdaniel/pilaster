@@ -211,6 +211,7 @@ export {
 	SavedView,
 	SearchAnswer,
 	SHOWN_FOR,
+	TeamView,
 	type ExportAsked,
 	type ExportPage,
 	type ExportRow,
@@ -222,6 +223,8 @@ export {
 	type NoticeOpens,
 	type Notices,
 	type RunSource,
+	type TeamChange,
+	type ViewPlace,
 	OwnRun,
 	WhoIsHere
 } from './panel-source.ts';
@@ -241,6 +244,7 @@ export {
 	mayExport,
 	mayImport,
 	mayRead,
+	mayShareViews,
 	narrowingIn,
 	ARCHIVED_AT,
 	showsArchived,

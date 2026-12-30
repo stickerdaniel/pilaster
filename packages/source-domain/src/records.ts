@@ -15,8 +15,10 @@ import { resourceWith } from './resource.ts';
 import { runsOf } from './run.ts';
 import { searchOf } from './search.ts';
 import { isOfImport } from './strict.ts';
+import { marksOf } from './notice-marks.ts';
 import { Notices } from './notices.ts';
 import { openHereRows, openNoticeRows } from './store.ts';
+import { forgetInTeam, forgetViews, sharingOf } from './team.ts';
 import { workWith } from './work.ts';
 
 export const recordsOf = <Session extends Right, Person extends Actor, Id>(
@@ -25,6 +27,7 @@ export const recordsOf = <Session extends Right, Person extends Actor, Id>(
 	const runs = runsOf<Session, Person>(setup);
 	const imports = importsOf<Session, Person>(setup, runs);
 	const desk = deskOf<Session, Person>(setup);
+	const marks = marksOf<Session, Person>(setup);
 	return {
 		Aggregate: aggregateWith(setup),
 		Rules: rulesWith(setup.person, setup.holds as Holds),
@@ -43,12 +46,19 @@ export const recordsOf = <Session extends Right, Person extends Actor, Id>(
 					const desks = yield* desk.Store;
 					const receipt = yield* Effect.orDie(desks.rewrite(id, new desk.Forget()));
 					yield* Effect.orDie(desks.rewritten(receipt));
+					const marked = yield* marks.Store;
+					const emptied = yield* Effect.orDie(marked.rewrite(id, new marks.Forget()));
+					yield* Effect.orDie(marked.rewritten(emptied));
+					yield* forgetInTeam(id);
 				})
 		},
+		Team: { forget: forgetViews },
 		all: allWith(setup, {
 			runs,
 			imports,
 			desk,
+			marks,
+			sharingFor: sharingOf<Session, Person>(setup),
 			pulse: pulseOf<Session, Person>(setup),
 			search: searchOf<Session, Person>(setup)
 		})

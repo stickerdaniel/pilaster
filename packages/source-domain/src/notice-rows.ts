@@ -1,5 +1,6 @@
 import * as Effect from 'effect/Effect';
 import type { NoticeOpens } from '#repo/core/internal';
+import { newestFirst, newKey, type Audience } from './notice-keys.ts';
 
 export type Opens = NoticeOpens & { readonly unchecked?: true };
 
@@ -16,10 +17,15 @@ export interface HeldNotice extends Pick<SentNotice, 'at' | 'text' | 'opens'> {
 	readonly key: string;
 }
 
+export interface Unasked {
+	readonly after: string;
+	readonly without: readonly string[];
+}
+
 interface Asked {
 	readonly person: string;
 	readonly rights: readonly string[];
-	readonly after: number;
+	readonly but: Readonly<Record<Audience, Unasked>>;
 	readonly take: number;
 }
 
@@ -40,18 +46,25 @@ export const memoryNotices = (): NoticeRows => {
 	return {
 		add: (notice) =>
 			Effect.sync(() => {
-				if (!held.has(notice.id)) held.set(notice.id, { ...notice, key: crypto.randomUUID() });
+				if (!held.has(notice.id)) {
+					const audience = 'person' in notice.to ? 'person' : 'right';
+					held.set(notice.id, { ...notice, key: newKey(audience, notice.at) });
+				}
 			}),
-		newest: ({ person, rights, after, take }) =>
-			Effect.sync(() =>
-				[...held.values()]
-					.filter(
-						({ at, to }) =>
-							at > after && ('person' in to ? to.person === person : rights.includes(to.right))
-					)
-					.sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : -1))
-					.slice(0, take)
-			),
+		newest: ({ person, rights, but, take }) =>
+			Effect.sync(() => {
+				const newestOf = ({ after, without }: Unasked, isTo: (to: SentNotice['to']) => boolean) => {
+					const gone = new Set(without);
+					return [...held.values()]
+						.filter(({ key, to }) => isTo(to) && key > after && !gone.has(key))
+						.sort(newestFirst)
+						.slice(0, take);
+				};
+				return [
+					...newestOf(but.person, (to) => 'person' in to && to.person === person),
+					...newestOf(but.right, (to) => 'right' in to && rights.includes(to.right))
+				].sort(newestFirst);
+			}),
 		dropFor: (aggregate, record) =>
 			dropWhere(({ about }) => about?.aggregate === aggregate && about.record === record),
 		dropBefore: (before) => dropWhere(({ at }) => at < before),
