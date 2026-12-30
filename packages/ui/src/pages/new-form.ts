@@ -4,7 +4,7 @@ import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import { Subscription, UiSchema } from 'effect/ui';
-import { Html } from 'effect/ui/html';
+import { Html, HtmlSubscription } from 'effect/ui/html';
 import { ReadChoices, type Choices } from '#repo/fields/internal';
 import type { Layer, Outcome } from './adding.ts';
 import { formFallback } from './fallbacks.ts';
@@ -26,6 +26,7 @@ const Named = Schema.Struct({ id: Schema.String, label: Schema.String });
 const NewFormModel = Schema.Struct({
 	ready: Schema.Boolean,
 	open: Schema.Boolean,
+	pressed: Schema.Boolean,
 	made: Schema.NullOr(Named),
 	stays: Schema.Boolean,
 	told: Schema.Boolean,
@@ -37,7 +38,9 @@ type NewFormModel = typeof NewFormModel.Type;
 
 const NewFormMessage = UiSchema.TaggedEnum({
 	Arrived: {},
-	Read: {},
+	Repeated: {},
+	LetGo: {},
+	Read: { late: Schema.Boolean },
 	Saved: { change: Schema.NullOr(SavedChange), stays: Schema.Boolean },
 	Told: { news: News },
 	Closed: {},
@@ -84,15 +87,18 @@ const askedFor = ({ layer: { asks } }: NewFormProps, { id }: Sought, search: str
 
 type Reading = AsyncResult.AsyncResult<Choices, unknown>;
 
-const foundIn = (reads: readonly Reading[], id: string) => {
-	for (const read of reads) {
+const foundIn = (first: Reading, second: Reading, id: string) => {
+	let most = 0;
+	for (const read of [first, second]) {
 		if (AsyncResult.isFailure(read)) return 'unread';
 		if (!AsyncResult.isSuccess(read) || read.waiting) return 'reading';
-		const choice = read.value.entries.find((each) => each.id === id);
+		const { entries, complete } = read.value;
+		const choice = entries.find((each) => each.id === id);
 		if (choice) return choice;
-		if (read.value.complete) return 'hidden';
+		if (complete || entries.length < most) return 'hidden';
+		most = entries.length;
 	}
-	return 'hidden';
+	return 'unread';
 };
 
 export const NewForm = Html.component({
@@ -109,7 +115,7 @@ export const NewForm = Html.component({
 				const sought = soughtIn(model);
 				return sought ? askedFor(props, sought, '') : undefined;
 			},
-			onChange: () => NewFormMessage.Read()
+			onChange: () => NewFormMessage.Read({ late: false })
 		},
 		second: {
 			query: ReadChoices,
@@ -119,13 +125,14 @@ export const NewForm = Html.component({
 					? askedFor(props, sought, sought.label)
 					: undefined;
 			},
-			onChange: () => NewFormMessage.Read()
+			onChange: () => NewFormMessage.Read({ late: false })
 		}
 	}
 }).make({
 	init: () => ({
 		ready: false,
 		open: true,
+		pressed: true,
 		made: null,
 		stays: false,
 		told: false,
@@ -135,12 +142,14 @@ export const NewForm = Html.component({
 	}),
 	update: {
 		Arrived: ($) => $.evolve({ ready: () => true }),
-		Read: ($) => {
+		Repeated: ($) => $.model,
+		LetGo: ($) => $.evolve({ pressed: () => false }),
+		Read: ($, { late }) => {
 			const { model, queries } = $;
 			const { made, taken, told } = model;
 			const sought = soughtIn(model);
 			if (!sought || told) return model;
-			const found = foundIn([queries.first, queries.second], sought.id);
+			const found = late ? 'unread' : foundIn(queries.first, queries.second, sought.id);
 			if (found === 'reading') return model;
 			if (!made)
 				return $.set({
@@ -189,14 +198,26 @@ export const NewForm = Html.component({
 				: $.emit(NewFormEvents.Ended({ outcome: { left: true } }));
 		}
 	},
-	subscriptions: ({ props: { layer } }) => [
+	subscriptions: ({ props: { layer }, model: { pressed, made, told } }) => [
 		Subscription.make('arrive', [], () =>
 			Stream.fromEffect(
 				Effect.promise(() => layer.pages.comeNear().catch(() => undefined)).pipe(
 					Effect.as(NewFormMessage.Arrived())
 				)
 			)
-		)
+		),
+		pressed &&
+			HtmlSubscription.onDocument(
+				'keydown',
+				({ key, repeat }) => (key === 'Enter' && repeat ? NewFormMessage.Repeated() : undefined),
+				{ capture: true, preventDefault: true }
+			),
+		pressed && HtmlSubscription.onDocument('keyup', NewFormMessage.LetGo(), { capture: true }),
+		made &&
+			!told &&
+			Subscription.make('late', [], () =>
+				Stream.fromEffect(Effect.as(Effect.sleep('5 seconds'), NewFormMessage.Read({ late: true })))
+			)
 	],
 	view: (h, { ready, open, taken, other }) => {
 		const { layer, depth, person } = h.props;
@@ -219,8 +240,8 @@ export const NewForm = Html.component({
 				nested: {
 					depth,
 					begins: beginningOf(pages.kit, text),
-					about: (field, busy, told) =>
-						taken?.field === field && other
+					about: (field, draft, busy, told) =>
+						taken?.field === field && taken.label === draft && other
 							? {
 									error: `Someone just created ${other.label}.`,
 									remedy: busy

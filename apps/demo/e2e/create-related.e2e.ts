@@ -242,6 +242,32 @@ test('a second form opens again while the one before it closes', async ({ page }
 	await expect(room(page)).toBeVisible();
 });
 
+const hold = async (page: Page, repeats: number) => {
+	for (let nth = 0; nth <= repeats; nth += 1) {
+		await page.keyboard.down('Enter');
+		await page.waitForTimeout(nth === 0 ? 400 : 33);
+	}
+	await page.keyboard.up('Enter');
+};
+
+test('Enter held down opens the second form, and a new press sends it', async ({ page }) => {
+	await openAt(page, '/rooms/new');
+	await field(room(page)).click();
+	await row(page, 'New location').click();
+	await expect(location(page).getByLabel('Name')).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(location(page)).toHaveCount(0);
+	await field(room(page)).click();
+	await page.keyboard.type('Harbour');
+	await expect(row(page, 'New location “Harbour”')).toHaveAttribute('data-highlighted', '');
+	await hold(page, 20);
+	await expect(location(page).getByLabel('Name')).toBeFocused();
+	expect(await page.evaluate(() => window.venue.sent())).toBe(0);
+	await page.keyboard.press('Enter');
+	await expect(field(room(page))).toHaveText('Harbour');
+	expect(await page.evaluate(() => window.venue.sent())).toBe(1);
+});
+
 test('a slow answer takes one command, whatever is pressed', async ({ page }) => {
 	await openAt(page, '/rooms/new');
 	await ask(page, field(room(page)), 'Harbour');

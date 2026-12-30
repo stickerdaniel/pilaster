@@ -1019,7 +1019,12 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 				const { model } = $;
 				const adding = model.adding?.asked(formOf(model), model, typed);
 				return adding
-					? $.set({ ...model, adding })
+					? $.set({
+							...model,
+							adding,
+							submits: false,
+							stopped: model.submits || model.stopped
+						})
 					: told(
 							$,
 							[typed, also].reduce<FormModel>(
@@ -1269,7 +1274,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 									onPress: FormMessage.TookTheirs({ inputs: problem.inputs, focus: h.id(id) })
 								}
 							: undefined,
-					...(problem && nested?.about(id, busy, tell))
+					...(problem && nested?.about(id, drafts[id], busy, tell))
 				};
 				const input =
 					files && field.kind === 'file' && !isLocked
@@ -1476,7 +1481,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 					dismiss: action?.dismiss ?? 'Cancel',
 					danger: action?.danger ?? false,
 					dirty: isDirty(model),
-					late: model.late,
+					late: model.late && !model.saved,
 					waits: model.submits,
 					anchor: h.props.anchor,
 					nested: !!nested,

@@ -31,6 +31,7 @@ export interface Nested {
 	} | null;
 	readonly about: <Msg>(
 		field: string,
+		draft: string | undefined,
 		busy: boolean,
 		told: (news: News) => Msg
 	) => { readonly error?: string; readonly remedy?: Remedy<Msg> | undefined } | null;

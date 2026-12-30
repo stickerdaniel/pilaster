@@ -349,3 +349,81 @@ test('a page that was left takes the second form and its note along', () =>
 		yield* page.expect(dialog(LOCATION)).toBeAbsent();
 		yield* page.expect(Locator.text(hidden)).toBeAbsent();
 	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('a save that waits for an upload stops for the second form, and nothing typed is lost', () =>
+	Effect.gen(function* () {
+		const uploads = yield* stubUploads(() => Promise.resolve(200));
+		const release = yield* uploads.hold;
+		const page = yield* open('/rooms');
+		yield* page.addEvent('fair', 'Fair');
+		yield* page.follow('/events/fair/edit');
+		yield* page.answered;
+		const [fair, onItsWay] = [dialog('Edit Fair'), HtmlLocator.role('progressbar')];
+		yield* page.drop(placeFor('Poster (optional)'), { files: [pdf('poster.pdf')] });
+		yield* page.press(inside('Edit Fair', button('Save')));
+		yield* page.ask(inside('Edit Fair', field('Location')), 'location', 'Harbour');
+		yield* page.type(name, 'Harbour View');
+		yield* release;
+		yield* page.until(
+			Effect.promise(async () => {
+				while (page.root.all(Locator.inside(fair, onItsWay)).length > 0) await pause(2);
+			})
+		);
+		yield* page.answered;
+		yield* page.expect(fair).toExist();
+		yield* page.expect(name).toHaveValue('Harbour View');
+		const found = yield* page.client.EventDetails({ id: 'fair' });
+		expect(found?.record.poster).toBeNull();
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('a list that never answers holds nobody, and the new location is chosen', () =>
+	Effect.gen(function* () {
+		const page = yield* open('/rooms/new');
+		yield* page.ask(inside(ROOM, field('Location')), 'location', 'Harbour');
+		yield* Latch.close(page.gates.choices);
+		yield* page.click(create);
+		yield* page.wait('4 seconds');
+		yield* page.expect(dialog(LOCATION)).toExist();
+		yield* page.expect(Locator.text('Sending it again.')).toBeAbsent();
+		yield* page.wait('1 second');
+		yield* page.expect(dialog(LOCATION)).toBeAbsent();
+		yield* page.expect(inside(ROOM, field('Location'))).toHaveText('Harbour');
+		expect(page.sent).toHaveLength(1);
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('a taken name that was emptied asks for a name', () =>
+	Effect.gen(function* () {
+		const page = yield* open('/rooms/new');
+		yield* page.ask(inside(ROOM, field('Location')), 'location', 'Harbour');
+		yield* page.addLocation('port', 'Harbour');
+		yield* page.press(create);
+		yield* page.expect(inside(LOCATION, button('Use Harbour'))).toExist();
+		yield* page.type(name, '');
+		yield* page.press(create);
+		yield* page.expect(inside(LOCATION, alert)).toHaveText('Enter a name.');
+		yield* page.expect(inside(LOCATION, button('Use Harbour'))).toBeAbsent();
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+const offices = (count: number) =>
+	Array.from({ length: count }, (_, nth) => [`office-${nth}`, `${nth} Office`] as const);
+
+test('a new location is chosen where more names match than the list shows', () =>
+	Effect.gen(function* () {
+		const page = yield* open('/rooms/new', { has: offices(55) });
+		yield* page.ask(inside(ROOM, field('Location')), 'location', 'Office');
+		yield* page.press(create);
+		yield* page.expect(inside(ROOM, field('Location'))).toHaveText('Office');
+		yield* page.expect(Locator.text('It stays')).toExist();
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('a hidden location is told apart in a list longer than one answer', () =>
+	Effect.gen(function* () {
+		const page = yield* open('/rooms/new', { role: 'reception', has: offices(55) });
+		yield* page.ask(inside(ROOM, field('Location')), 'location', 'Vault');
+		yield* page.press(inside(LOCATION, HtmlLocator.role('checkbox', { name: 'Secret' })));
+		yield* page.press(create);
+		yield* page.expect(inside(ROOM, field('Location'))).toHaveText('Choose a location');
+		yield* page
+			.expect(Locator.text('The location exists, and you cannot choose it here.'))
+			.toExist();
+	}).pipe(Effect.scoped, Effect.runPromise));
