@@ -231,6 +231,7 @@ export {
 	askableIn,
 	checkAsked,
 	chosenFrom,
+	DUPLICATE,
 	filterableIn,
 	filterValueOf,
 	listsOf,

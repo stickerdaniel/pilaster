@@ -760,9 +760,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 					$.run(patch({ page, cursor: cursor ?? undefined }, 'replace')),
 				PickedAction: ({ action, row, index }) =>
 					$.evolve({ acted: () => ({ id: row.record.id, row: index, landed: false }) }).emit(
-						action === kit.update?.actionName
-							? PageEvents.OpenedForm({ id: row.record.id })
-							: PageEvents.Asked({ action, row })
+						kit.askedFor(action, row)
 					),
 				PickedAlone: ({ action }) => $.emit(PageEvents.Asked({ action, row: null })),
 				PickedRow: (picked) =>

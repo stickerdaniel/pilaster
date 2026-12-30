@@ -71,7 +71,7 @@ export const rowMenuOf = (kit: Kit) => {
 			? []
 			: [
 					...kit.mainOffers(available).map(itemOf),
-					...kit.otherOffers(available).map(itemOf),
+					...kit.otherOffers(available, person).map(itemOf),
 					...kit.linksOn(row, person).map(linkItemOf)
 				];
 		const [first, ...rest] = others;

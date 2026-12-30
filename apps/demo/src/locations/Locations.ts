@@ -39,6 +39,7 @@ export class Locations extends Records.Resource('Locations', {
 	right: MayOpenRooms,
 	title: 'name',
 	subtitle: 'slug',
+	copies: true,
 	search: ['name'],
 	sorts: ['name', 'floor'],
 	list: ['name', 'floor', 'contact'],

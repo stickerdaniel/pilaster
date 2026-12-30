@@ -428,7 +428,7 @@ export const recordPageOf = (
 		const stateOf = (action: string, reason: string | undefined) =>
 			reason !== undefined || waiting.includes(action) ? { props: BLOCKED } : {};
 		const click = (action: string) => RecordMessage.ClickedAction({ action, row: plainRow(row) });
-		const [main, others] = [kit.mainOffers(available), kit.otherOffers(available)];
+		const [main, others] = [kit.mainOffers(available), kit.otherOffers(available, person)];
 		const links = kit.linksOn(row, person);
 		const hasOthers = links.length + others.length > 0;
 		if (main.length === 0 && !hasOthers) return null;
@@ -586,12 +586,7 @@ export const recordPageOf = (
 		onPropsChange: ({ landings }, previous) =>
 			landings === previous.landings ? undefined : RecordMessage.Landed(),
 		update: {
-			ClickedAction: ($, { action, row }) =>
-				$.emit(
-					action === kit.update?.actionName
-						? PageEvents.OpenedForm({ id: row.record.id })
-						: PageEvents.Asked({ action, row })
-				),
+			ClickedAction: ($, { action, row }) => $.emit(kit.askedFor(action, row)),
 			ToggledEntry: ($, { entry }) =>
 				$.evolve({
 					opened: (opened) =>

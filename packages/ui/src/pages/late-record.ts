@@ -31,12 +31,21 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 		Component.lazy(
 			`${resourceName}Form${parts ? 'WithParts' : ''}${files ? 'WithFiles' : ''}`,
 			() =>
-				Promise.all([load(), parts ? import('./part-lines.ts') : undefined, loadFiles(files)]).then(
-					([{ recordFormOf }, lines, held]) => {
-						const files = held?.filesFor(kit);
-						return recordFormOf(kit, lines?.linesFor(kit, files), files);
-					}
-				)
+				Promise.all([
+					load(),
+					parts ? import('./part-lines.ts') : undefined,
+					loadFiles(files),
+					resource.copies ? import('./copied.ts') : undefined
+				]).then(([{ recordFormOf }, lines, held, copied]) => {
+					const files = held?.filesFor(kit);
+					return recordFormOf(
+						kit,
+						lines?.linesFor(kit, files),
+						files,
+						undefined,
+						copied?.copiedFrom
+					);
+				})
 		);
 	const forms: Record<string, ReturnType<typeof formWith>> = {};
 	const formFor = (...actions: ReadonlyArray<AnyAction | undefined>) => {

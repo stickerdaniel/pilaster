@@ -30,6 +30,7 @@ export class Parts extends Records.Resource('Parts', {
 	from: PartRecord,
 	right: MayOpenRooms,
 	title: 'name',
+	copies: true,
 	search: ['name'],
 	filters: ['internal'],
 	sorts: ['name', 'price', 'internal'],

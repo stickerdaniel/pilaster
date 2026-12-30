@@ -58,13 +58,14 @@ export const partOf = (search: Search, prefix: string): Search =>
 export const partAs = <Value>(prefix: string, part: Readonly<Record<string, Value>>) =>
 	Object.fromEntries(Object.entries(part).map(([key, value]) => [`${prefix}${key}`, value]));
 
+export const COPY_OF = 'copy-of';
 export const prefixOf = (list: string) => `${list}.`;
 
 const Texts = Schema.optional(Schema.Array(Schema.String));
 const Text = Schema.optional(Schema.String);
 
 const routesIn = (resource: AnyResource): Readonly<Record<string, Route.Any>> => {
-	const { resourceName, schema, create, update, lenses, calendar, imports } = resource;
+	const { resourceName, schema, create, copies, update, lenses, calendar, imports } = resource;
 	const path = pathOf(resourceName);
 	const params = { id: Schema.String };
 	const parents = referencesIn(schema).map((field) => [field, Text]);
@@ -91,7 +92,7 @@ const routesIn = (resource: AnyResource): Readonly<Record<string, Route.Any>> =>
 		...(imports && { [tagOf(resourceName, 'import')]: Route.make(`${path}/import`) }),
 		...(create && {
 			[tagOf(resourceName, 'new')]: Route.make(`${path}/new`, {
-				search: Object.fromEntries(parents)
+				search: Object.fromEntries([...parents, ...(copies ? [[COPY_OF, Text] as const] : [])])
 			})
 		}),
 		[tagOf(resourceName, 'record')]: Route.make(`${path}/:id`, {

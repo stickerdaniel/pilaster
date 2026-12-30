@@ -53,6 +53,7 @@ import { ArriveAtPlace, FocusFirstInput, FocusInput } from '../focus.ts';
 import { Sessions } from '../session/sessions.ts';
 import { StartAnswer, StartRun } from '../resource/panel-queries.ts';
 import { Attempt } from '../resource/resource-queries.ts';
+import type { copiedFrom as CopiedFrom } from './copied.ts';
 import {
 	accessIn,
 	carriedOver,
@@ -109,6 +110,7 @@ const FormProps = Schema.Struct({
 	docks: Schema.Boolean,
 	person: Schema.String,
 	given: Schema.Record(Schema.String, Schema.Struct({ id: Schema.String, label: Schema.String })),
+	copied: Schema.optional(AnyRow),
 	typed: Schema.optional(TypedAhead),
 	anchor: Schema.optional(Schema.String)
 });
@@ -295,7 +297,13 @@ export interface Look {
 	readonly bodyOf: <Msg>(h: Html.H<Msg>, form: FormInLook<Msg>) => View.Children<Msg, InputNeeds>;
 }
 
-export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, look?: Look) => {
+export const recordFormOf = (
+	kit: Kit,
+	linesFor?: LinesFor,
+	files?: FormFiles,
+	look?: Look,
+	copiedFrom?: typeof CopiedFrom
+) => {
 	const { resource, queries, noun } = kit;
 	const { resourceName } = resource;
 	const { Answer } = queries;
@@ -477,13 +485,19 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 				});
 	};
 
-	const startWith = (seen: FormProps, language = '', round = 0): FormModel => {
-		const { row, given } = seen;
-		const typed = round === 0 ? seen.typed : undefined;
-		const action = actionIn({ seen });
+	const startWith = (props: FormProps, language = '', round = 0): FormModel => {
+		const { row, copied, person } = props;
+		const typed = round === 0 ? props.typed : undefined;
+		const action = actionIn({ seen: props });
+		const entries = action ? entriesOf(kit, action, null, linesFor, !!files) : [];
+		const given = {
+			...props.given,
+			...(copied && copiedFrom?.(kit, entries, copied, person))
+		};
+		const seen = { ...props, given };
 		const base = {
 			drafts: {
-				...draftsOf(action ? entriesOf(kit, action, null, linesFor, !!files) : [], row),
+				...draftsOf(entries, row),
 				...Record.map(given, ({ id }) => id)
 			},
 			labels: { ...(row && knownLabels(labelsOf(row))), ...Record.map(given, ({ label }) => label) }
@@ -506,7 +520,9 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 			writable: [],
 			told: [],
 			suggested: [],
-			waiting: Object.keys(given).filter((id) => kit.field(id).relation),
+			waiting: entries.flatMap(({ field: { id, kind } }) =>
+				id in given && kind === 'relation' ? [id] : []
+			),
 			submits: false,
 			stopped: false,
 			leftOut: [],
@@ -562,9 +578,14 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 	};
 
 	const follow = (model: FormModel, given: FormProps): FormModel => {
-		const props = { ...given, row: given.row && stillLocked(given.row, model) };
+		const isSameTurn = model.open && model.seen.turn === given.turn;
+		const props = {
+			...given,
+			row: given.row && stillLocked(given.row, model),
+			given: isSameTurn ? model.seen.given : given.given
+		};
 		if (!props.open) return { ...model, open: false };
-		if (!model.open || model.seen.turn !== props.turn) return startWith(props);
+		if (!isSameTurn) return startWith(props);
 		const isResting = !model.saved && ['Idle', 'Lacking'].includes(model.run._tag);
 		if (!isResting || !props.row || isSame(props.row, model.seen.row))
 			return { ...model, seen: { ...props, row: model.seen.row } };
@@ -1404,7 +1425,11 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 				fields: openEntries.map(({ field }) => field),
 				missing: lacking
 			});
-			const text = framed || !action || seen.many ? '' : kit.textOf(action, row, seen.person);
+			const text = seen.copied
+				? `Copy of ${kit.titleOf(seen.copied, seen.person)}`
+				: framed || !action || seen.many
+					? ''
+					: kit.textOf(action, row, seen.person);
 
 			const only = answer?.values.length === 1 ? answer.values[0] : undefined;
 			return (look?.Frame ?? Surface)(h, {

@@ -4,6 +4,7 @@ import { filterableIn } from '#repo/core/internal';
 import { lensOf, type Board, type Entry } from './kit.ts';
 import type { OwnPage } from './own-page.ts';
 import {
+	COPY_OF,
 	HOME,
 	isForm,
 	NOT_FOUND,
@@ -39,6 +40,13 @@ export const recordIn = (route: RouteValue) => {
 	return spot?.id === undefined ? undefined : { resource: spot.resource, id: spot.id };
 };
 
+export const readIn = (route: RouteValue) => {
+	const copied = route.search[COPY_OF];
+	return typeof copied === 'string'
+		? { resource: resourceIn(route) ?? '', id: copied }
+		: recordIn(route);
+};
+
 export const opensForm = (route: RouteValue) => isForm(spotOf(route));
 
 const isList = (route: RouteValue) => spotOf(route)?.screen === 'list';
@@ -57,6 +65,14 @@ export const navigationOf = (
 
 	const listOf = (resource: string) =>
 		parseRoute(routes, entries.get(resource)?.listHref ?? NOT_FOUND._tag);
+
+	const recordRoute = ({
+		resource,
+		id
+	}: {
+		readonly resource: string;
+		readonly id: string | undefined;
+	}) => routes.make(routeTo(resource, 'record', { id }));
 
 	const calendarHref = (resource: string) => routes.print(routeTo(resource, 'calendar'));
 
@@ -158,13 +174,15 @@ export const navigationOf = (
 		if (!isForm(spot)) return route;
 		if (spot.screen === 'new') {
 			const parent = parentOf(route, person);
-			if (!parent)
-				return page && isCalendar(page) && resourceIn(page) === spot.resource
-					? page
-					: (lists[spot.resource] ?? listOf(spot.resource));
-			return page && samePage(page, parent.page) ? page : parent.page;
+			const copied = readIn(route);
+			const from = parent?.page ?? (copied && recordRoute(copied));
+			if (page && from && samePage(page, from)) return page;
+			if (parent) return parent.page;
+			return page && isCalendar(page) && resourceIn(page) === spot.resource
+				? page
+				: (lists[spot.resource] ?? listOf(spot.resource));
 		}
-		const own = routes.make(routeTo(spot.resource, 'record', { id: spot.id }));
+		const own = recordRoute(spot);
 		return page && (showsRowsOf(page, spot.resource, person) || samePage(page, own)) ? page : own;
 	};
 

@@ -153,6 +153,7 @@ export interface Options<
 	readonly links?: ReadonlyArray<Link<O['schema']>>;
 	readonly lists?: Ls & EachRefers<Ls, O['schema'], Name>;
 	readonly create?: C;
+	readonly copies?: boolean;
 	readonly update?: U;
 	readonly actions?: A;
 	readonly onMany?: O extends Written

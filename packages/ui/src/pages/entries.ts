@@ -64,7 +64,9 @@ export const isLine = ({ within, language }: AnyBoundField) =>
 export const wholeTitleOf = ({ title, within, language }: AnyBoundField) =>
 	within && !language ? `${within.title}, ${title.toLowerCase()}` : title;
 
-const valueIn = (record: object, { id, within }: AnyBoundField) => {
+export const STAY_OUT: readonly string[] = ['slug', 'file'];
+
+export const valueIn = (record: object, { id, within }: AnyBoundField) => {
 	const values = valuesOf(record);
 	return within ? valuesOf(values[within.of] ?? {})[within.code] : values[id];
 };
@@ -135,7 +137,7 @@ export const entriesAmong = (fields: readonly AnyBoundField[]): readonly Entry[]
 		}))
 	);
 
-const accepts = ({ field: { schema } }: Entry, value: unknown) =>
+export const accepts = ({ field: { schema } }: Entry, value: unknown) =>
 	Schema.is(Schema.toType(schema))(value);
 
 const startOf = (entry: Entry, { record, withheld = [] }: State) => {

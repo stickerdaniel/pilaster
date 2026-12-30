@@ -13,6 +13,7 @@ import {
 	fieldsOfWhere,
 	filterableIn,
 	hasRecordLinks,
+	DUPLICATE,
 	hides,
 	holdsEntries,
 	isOwn,
@@ -97,7 +98,11 @@ export const PageEvents = UiSchema.TaggedEnum({
 		row: Schema.NullOr(AnyRow),
 		many: Schema.optional(Many)
 	},
-	OpenedForm: { id: Schema.NullOr(Schema.String), typed: Schema.optional(TypedAhead) },
+	OpenedForm: {
+		id: Schema.NullOr(Schema.String),
+		typed: Schema.optional(TypedAhead),
+		copied: Schema.optional(Schema.String)
+	},
 	Chose: { key: Schema.String, choice: Schema.NullOr(Choice) },
 	Exported: { asked: AskedExport }
 });
@@ -213,7 +218,14 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 	const { panel, fieldTypes, bound, routes, personOf, holds } = setup;
 	const { resource, whole, acts } = entry;
 	const { resourceName, noun, schema, lens } = resource;
-	const { create, update, actions } = acts;
+	const { create, update, actions, copies } = acts;
+	const copy =
+		create && copies
+			? (Object.assign(Object.create(create), {
+					actionName: DUPLICATE,
+					title: DUPLICATE
+				}) as AnyAction)
+			: undefined;
 	const opens = lens && isOwn(lens) ? lens.record.by : undefined;
 	const fields: Record<string, AnyBoundField> = {};
 	const shapes = new Map(
@@ -336,12 +348,15 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 	const onRecord = actions.filter(({ on }) => on);
 	const alone = actions.filter(({ on }) => !on);
 	const onMany = actions.filter(({ many }) => many);
-	const onRows = [...(update ? [update] : []), ...onRecord];
-	const inOrder = [
-		...onRecord.filter((action) => !standsLast(action)),
-		...(update ? [update] : []),
-		...onRecord.filter(standsLast)
-	];
+	const onRowFor = (person: string) => {
+		const mayDo = ({ right }: AnyAction) => holds(person)(right);
+		return [
+			...onRecord.filter((action) => !standsLast(action)),
+			...(update ? [update] : []),
+			...(copy && entry.mayOpen(person, 'record') ? [copy] : []),
+			...onRecord.filter(standsLast)
+		].filter(mayDo);
+	};
 	const archive = actions.find(({ archives }) => archives);
 	const records = queriesOf<AnyResource>(whole);
 	const queries = opens === undefined ? records : queriesOf<AnyResource>(resource);
@@ -502,14 +517,23 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 				],
 				available
 			),
-		otherOffers: (available: object) =>
-			offers(
-				[
-					...(update ? [update] : []),
-					...onRecord.filter((action) => standsLast(action) && !action.restores)
-				],
+		otherOffers: (available: object, person?: string) => [
+			...offers(update ? [update] : [], available),
+			...(copy && person !== undefined && onRowFor(person).includes(copy)
+				? [{ action: copy, reason: undefined }]
+				: []),
+			...offers(
+				onRecord.filter((action) => standsLast(action) && !action.restores),
 				available
-			),
+			)
+		],
+		askedFor: (action: string, row: AnyRow): PageEvents => {
+			const { id } = row.record;
+			if (action === copy?.actionName) return PageEvents.OpenedForm({ id: null, copied: id });
+			return action === update?.actionName
+				? PageEvents.OpenedForm({ id })
+				: PageEvents.Asked({ action, row });
+		},
 		restoreOffer: (available: object) =>
 			offers(
 				onRecord.filter(({ restores }) => restores),
@@ -547,11 +571,10 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			(!action.ask && (many?.count ?? 1) <= MOST_AT_ONCE) ||
 			undoOf(action, { row, many }, person) !== undefined,
 		mayChange: (person: string) => update !== undefined && holds(person)(update.right),
-		onRowFor: (person: string) => inOrder.filter(({ right }) => holds(person)(right)),
+		onRowFor,
 		mayCreate: (person: string) => create !== undefined && holds(person)(create.right),
 		aloneFor: (person: string) => alone.filter(({ right }) => holds(person)(right)),
-		mayAct: (person: string) =>
-			hasRecordLinks(acts) || onRows.some(({ right }) => holds(person)(right)),
+		mayAct: (person: string) => hasRecordLinks(acts) || onRowFor(person).length > 0,
 		referencesFor: (person: string) =>
 			references.filter((id) => !mayHide(resource, personOf(person))(id)),
 		links: linksOf(acts),

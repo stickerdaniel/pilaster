@@ -118,6 +118,7 @@ export class Rooms extends Records.Resource('Rooms', {
 	}),
 	right: MayOpenRooms,
 	title: 'name',
+	copies: true,
 	search: ['name', 'title', 'description'],
 	filters: ['type', 'icom', 'status', 'rate'],
 	sorts: ['name', 'capacity', 'rate'],

@@ -1,3 +1,4 @@
+import * as SecureRandom from 'effect/crypto/SecureRandom';
 import { memoize } from 'effect/Function';
 import {
 	fieldsOfPart,
@@ -28,6 +29,7 @@ import {
 	ownerOf,
 	ownProblemsIn,
 	sentOf,
+	STAY_OUT,
 	type Drafts,
 	type Problem
 } from './entries.ts';
@@ -152,6 +154,18 @@ export const partDraftsOf = (field: AnyBoundField) => {
 	);
 	const draftOf = (value: unknown) => draftOfParts(partsHeldIn(value));
 
+	const fresh = (draft: string) => {
+		const left = inner.flatMap(({ field: { id, kind, empty } }) =>
+			STAY_OUT.includes(kind) ? [[id, empty] as const] : []
+		);
+		return draftOfRows(
+			rowsIn(draft).map(({ drafts }) => ({
+				id: SecureRandom.uuidV4Unsafe(),
+				drafts: { ...drafts, ...Object.fromEntries(left) }
+			}))
+		);
+	};
+
 	const changesIn = (draft: string, before: string) => {
 		const [rows, former] = [rowsIn(draft), rowsIn(before)];
 		const held = rowsById(former);
@@ -270,6 +284,7 @@ export const partDraftsOf = (field: AnyBoundField) => {
 		inner,
 		noun,
 		sent,
+		fresh,
 		counts,
 		problems,
 		carried,
