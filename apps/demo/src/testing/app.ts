@@ -10,6 +10,7 @@ import * as KeyValueStore from 'effect/persistence/KeyValueStore';
 import type * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as TestClock from 'effect/testing/TestClock';
 import { Query, Router, type Component, type Route } from 'effect/ui';
+import { HtmlMount } from 'effect/ui/html';
 import { HtmlLocator, HtmlPlay, TestMediaQueries } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
 import {
@@ -324,3 +325,20 @@ export const visit = Effect.fn(function* (
 		) => Effect.andThen(pass(duration), turn)
 	};
 });
+
+const unread = Locator.inside(
+	Locator.attr('data-slot', 'run'),
+	Locator.attr('data-slot', 'skeleton')
+);
+
+export const bringIntoView = (
+	{ play }: Pick<Effect.Success<ReturnType<typeof visit>>, 'play'>,
+	place = 0
+) =>
+	play.mounted(
+		Locator.make(`unread result ${place}`, (root) =>
+			Locator.all(root, unread).slice(place, place + 1)
+		),
+		HtmlMount.OnScreen,
+		true
+	);

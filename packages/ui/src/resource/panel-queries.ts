@@ -112,7 +112,7 @@ export class CancelRun extends Command.Service<CancelRun>()('ui/CancelRun', {
 export class LateCalls extends Context.Service<
 	LateCalls,
 	Pick<Caller['Service'], 'whileSignedIn'> &
-		Pick<PanelSources, 'arrange' | 'exported' | 'imports'> & {
+		Pick<PanelSources, 'arrange' | 'exported' | 'imports' | 'runs'> & {
 			readonly isDeclared: (entry: string) => boolean;
 		}
 >()('ui/LateCalls') {}
@@ -187,7 +187,7 @@ export const panelQueries = (
 				});
 			});
 			return Layer.mergeAll(
-				Layer.succeed(LateCalls, { arrange, exported, imports, isDeclared, whileSignedIn }),
+				Layer.succeed(LateCalls, { arrange, exported, imports, isDeclared, runs, whileSignedIn }),
 				ReadServed.toLayer(() =>
 					Effect.succeed({
 						runs: runs !== undefined && pulse !== undefined,

@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs';
-import { createServer, type IncomingMessage } from 'node:http';
+import { createServer, type IncomingMessage, type RequestListener } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { basename, extname, join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -46,6 +46,7 @@ const listenOnLoopback = Effect.fn(function* (handle: Handle, files: Handle, fil
 			yield chunk;
 		}
 	};
+	const served = new Map<string, RequestListener>();
 	const traffic: Array<{ readonly asked: string; answered: string }> = [];
 	const server = createServer(async (incoming, outgoing) => {
 		try {
@@ -69,6 +70,8 @@ const listenOnLoopback = Effect.fn(function* (handle: Handle, files: Handle, fil
 				return;
 			}
 			if (incoming.method === 'GET') {
+				const own = served.get(path);
+				if (own) return own(incoming, outgoing);
 				const file = path.startsWith('/assets/') ? join('assets', basename(path)) : 'index.html';
 				outgoing.setHeader('content-type', TYPES[extname(file)] ?? 'application/octet-stream');
 				await pipeline(createReadStream(join(DIST, file)), outgoing);
@@ -117,6 +120,7 @@ const listenOnLoopback = Effect.fn(function* (handle: Handle, files: Handle, fil
 		url: `http://${LOOPBACK}:${port}`,
 		cut,
 		traffic,
+		serve: (path: string, answer: RequestListener) => void served.set(path, answer),
 		restore: listen(port),
 		stopUploadAt: (bytes: number) =>
 			Effect.sync(() => {

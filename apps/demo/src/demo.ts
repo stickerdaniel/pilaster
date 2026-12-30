@@ -34,6 +34,7 @@ import { pictureOf } from './parts/pictures.ts';
 import { NewPartsLive } from './parts/new-parts.ts';
 import { PartRecord } from './parts/part.ts';
 import { Parts } from './parts/Parts.ts';
+import { PartsReportLive } from './parts/report-live.ts';
 import { RepairRecord, Repairs } from './repairs/Repairs.ts';
 import { RoomAdded, RoomRecord } from './room.ts';
 import { Rooms } from './rooms/Rooms.ts';
@@ -58,7 +59,7 @@ export const DemoHandlers = Layer.mergeAll(
 	NewPartsLive,
 	RequestsLive,
 	resources.layer
-).pipe(Layer.provide(PeopleLive));
+).pipe(Layer.provide([PeopleLive, PartsReportLive]));
 
 const DAY = 24 * 3_600_000;
 
