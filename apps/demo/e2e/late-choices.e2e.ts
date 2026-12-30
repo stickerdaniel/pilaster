@@ -217,32 +217,22 @@ for (const width of [1440, 390])
 		}) => {
 			await page.setViewportSize({ width, height: 900 });
 			await page.emulateMedia({ colorScheme });
-			const { form, release } = await openGallery(page);
+			const { release } = await openGallery(page);
 			await expect(page.locator('[contenteditable=true]').first()).toBeVisible();
 			await page.waitForLoadState('load');
-			const names = ['Filled', 'Empty', 'With an error'];
+			await page.addStyleTag({ content: '* { scrollbar-width: none !important }' });
 			const places = () =>
-				page
-					.locator('section[aria-label] :is(button, input, [role=toolbar])')
-					.evaluateAll((controls) =>
-						controls.map((control) => {
-							const { x, y, width, height } = control.getBoundingClientRect();
-							return [x + window.scrollX, y + window.scrollY, width, height];
-						})
-					);
-			const shots = async () => {
-				const taken = [];
-				for (const name of names)
-					taken.push(await form(name).screenshot({ animations: 'disabled', caret: 'hide' }));
-				return taken.map((shot) => shot.toString('base64'));
-			};
-			const placesBefore = await places();
-			await page.addStyleTag({ content: 'section:has(table) { display: none }' });
-			const before = await shots();
+				page.locator('section :is(button, input, [role=toolbar])').evaluateAll((controls) =>
+					controls
+						.map((control) => control.getBoundingClientRect())
+						.filter(({ width }) => width > 0)
+						.map(({ x, y, width, height }) => [x, y, width, height])
+				);
+			const shoot = () =>
+				page.screenshot({ fullPage: true, animations: 'disabled', caret: 'hide' });
+			const before = { places: await places(), shot: await shoot() };
 			release();
 			await arrived(page);
-			const after = await shots();
-			expect(after.map((shot, index) => shot === before[index])).toEqual(names.map(() => true));
-			await page.addStyleTag({ content: 'section:has(table) { display: block !important }' });
-			expect(await places()).toEqual(placesBefore);
+			expect(await places()).toEqual(before.places);
+			expect((await shoot()).equals(before.shot)).toBe(true);
 		});
