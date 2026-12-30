@@ -14,6 +14,13 @@ test('a record that a test may not store is refused with its field and the limit
 	await expect(run(startDemo({ ...few, repairs }))).rejects.toThrow(/at most 80.*\["title"\]/s);
 });
 
+test('a record with a key that the demo does not know is refused with that key', async () => {
+	const repairs = set.repairs.slice(0, 2).map((repair) => ({ ...repair, dueOn: '2027-01-04' }));
+	await expect(run(startDemo({ ...few, repairs }))).rejects.toThrow(
+		/^repairs: .*\[0\]\["dueOn"\]/s
+	);
+});
+
 test('a call without a field names it, also in the JSON of its end', () =>
 	run(
 		Effect.gen(function* () {

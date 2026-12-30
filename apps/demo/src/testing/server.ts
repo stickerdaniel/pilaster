@@ -21,6 +21,7 @@ import { DemoApi, layerDemo } from '../demo.ts';
 import type { FixtureSet } from '../fixtures.ts';
 import { BookingIndexGate, Tables } from '../tables.ts';
 import { DIST } from './dist.ts';
+import { checkKeys } from './known-keys.ts';
 import { naming, readable } from './readable.ts';
 
 const LOOPBACK = '127.0.0.1';
@@ -183,6 +184,7 @@ export const startDemo = Effect.fn(function* (
 	store?: Layer.Layer<RecordStore>,
 	now?: number
 ) {
+	yield* checkKeys(set);
 	const real = yield* Clock.Clock;
 	const clock = now === undefined ? real : startingAt(now, real);
 	const services = yield* Layer.build(layerDemo(set, store)).pipe(
