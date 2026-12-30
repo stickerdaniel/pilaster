@@ -17,7 +17,7 @@ const stored = Effect.gen(function* () {
 		id: 'saw',
 		name: 'Saw',
 		manual: { key: one.reply.key, name: 'saw.pdf', ...manual },
-		pictures: [{ id: 'p1', about: 'Front', file }],
+		pictures: [{ id: 'p1', about: 'Front', year: null, file }],
 		drawings: [],
 		defects: []
 	};

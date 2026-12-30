@@ -6,7 +6,7 @@ import { Locator } from 'effect/ui/testing';
 import { expect, test } from 'vitest';
 import { partsChange } from '#repo/core';
 import { button, surface } from './testing/app.ts';
-import { alert, within } from './testing/forms.ts';
+import { alert, input, within } from './testing/forms.ts';
 import { openHall } from './testing/machines.ts';
 import { pdf, placeFor, png } from './testing/uploads.ts';
 
@@ -237,6 +237,30 @@ test('a person chooses the first picture and describes the last one', () =>
 		})
 	));
 
+test('each closed row says how many of its hidden fields are refused', () =>
+	run(
+		Effect.gen(function* () {
+			const { hall, edit } = yield* withPictures(3);
+			const session = yield* edit;
+			for (const number of [2, 3]) {
+				yield* session.press(`Details of picture ${number}`);
+				yield* session.type(input('Year (optional)'), 'abc');
+			}
+			yield* session.press('Details of picture 3');
+			yield* session.press('Save');
+			const [first, second, third] = [1, 2, 3].map((number) =>
+				textsIn(
+					session,
+					Locator.inside(placeFor(`Picture ${number}`), Locator.tag('button'))
+				).join()
+			);
+			expect(first).not.toContain('problem');
+			expect(second).toContain('1 problem');
+			expect(third).toContain('1 problem');
+			expect(yield* storedIn(hall)).toEqual(['1.png', '2.png', '3.png']);
+		})
+	));
+
 test('two people who add pictures at the same time both keep theirs', () =>
 	run(
 		Effect.gen(function* () {
@@ -276,7 +300,10 @@ const withOldOne = Effect.gen(function* () {
 		id,
 		revision,
 		changes: {
-			pictures: partsChange(before, [...before, { id: 'old', about: 'The old one', file: null }])
+			pictures: partsChange(before, [
+				...before,
+				{ id: 'old', about: 'The old one', year: null, file: null }
+			])
 		}
 	});
 	return { hall, id, edit };

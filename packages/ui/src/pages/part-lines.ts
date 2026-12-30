@@ -986,6 +986,11 @@ const partLinesOf = (
 							last: row === there.at(-1),
 							full: isFull,
 							open: isOpen,
+							problems: told.filter(
+								({ key }) =>
+									partIn(key) === row.id &&
+									files.folded.some(({ field }) => field.id === inputIn(key))
+							).length,
 							busy,
 							uploads,
 							record,

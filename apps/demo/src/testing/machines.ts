@@ -30,6 +30,7 @@ const OFFICE = '1';
 const Picture = Schema.Struct({
 	id: Schema.String,
 	about: Schema.String,
+	year: Schema.NullOr(Schema.Int),
 	file: Schema.NullOr(Admin.Attachment({ accept: ['image/*'], most: '5 MB' }))
 });
 

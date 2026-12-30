@@ -7,9 +7,11 @@ import * as Stream from 'effect/Stream';
 import { Command, Renderer, Subscription, UiSchema, type View } from 'effect/ui';
 import { Html, HtmlFiles } from 'effect/ui/html';
 import {
+	Badge,
 	Button,
 	ChevronDownIcon,
 	ChevronUpIcon,
+	cn,
 	DropdownMenu,
 	FileDrop,
 	FileRow,
@@ -417,6 +419,7 @@ export interface FileLineAsked<Msg> {
 	readonly last: boolean;
 	readonly full: boolean;
 	readonly open: boolean;
+	readonly problems: number;
 	readonly busy: boolean;
 	readonly uploads: Uploads;
 	readonly record: string | null;
@@ -482,6 +485,7 @@ export const severalFilesOf = (kit: Kit) => {
 					row,
 					held,
 					open,
+					problems,
 					uploads,
 					handle,
 					inputOf,
@@ -493,6 +497,7 @@ export const severalFilesOf = (kit: Kit) => {
 			) => {
 				const draft = row.drafts[input] ?? '';
 				const what = `${noun.one} ${asked.number}`;
+				const refused = problems > 0 && `${problems} ${problems === 1 ? 'problem' : 'problems'}`;
 				return FileLine(h, {
 					key: row.id,
 					props: {
@@ -522,18 +527,24 @@ export const severalFilesOf = (kit: Kit) => {
 								folded.length > 0 &&
 									Button(h, {
 										variant: 'ghost',
-										size: 'icon',
-										class: 'text-muted-foreground max-md:size-10',
+										size: refused ? 'default' : 'icon',
+										class: cn(
+											'text-muted-foreground max-md:h-10',
+											refused ? 'px-1.5' : 'max-md:w-10'
+										),
 										props: { type: 'button' },
 										onPress: onDid('toggle')
 									})
 										.attrs({
 											'data-at': 'line',
-											'aria-label': `Details of ${what}`,
+											'aria-label': `Details of ${what}${refused ? `, ${refused}` : ''}`,
 											'aria-expanded': open ? 'true' : 'false',
 											'aria-controls': open ? body : undefined
 										})
-										.children(Icon(h, open ? ChevronUpIcon : ChevronDownIcon))
+										.children(
+											refused && Badge(h, { variant: 'destructive' }).children(refused),
+											Icon(h, open ? ChevronUpIcon : ChevronDownIcon)
+										)
 							)
 						]
 					}
