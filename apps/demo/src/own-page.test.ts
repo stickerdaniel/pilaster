@@ -1,3 +1,4 @@
+import { setTimeout as pause } from 'node:timers/promises';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
@@ -198,6 +199,27 @@ test('the code of a page loads when a person points at it, and a failure says so
 			yield* session.follow('/keys');
 			yield* session.answered;
 			expect(pageOf(session)).toEqual(['Keys and locksThis page did not arrive. Load it again']);
+		})
+	));
+
+test('a page that a person points at is answered once its code is there', () =>
+	run(
+		Effect.gen(function* () {
+			const code = { isThere: false };
+			const late = Component.lazy('Late', async () => {
+				await pause(300);
+				code.isThere = true;
+				return Rules;
+			});
+			const session = yield* opens(
+				'/streets',
+				OFFICE,
+				viewsWith({ HouseRules: { page: late }, Keys: { page: KeyList } })
+			);
+			yield* session.point('/house-rules');
+			expect(code.isThere).toBe(false);
+			yield* session.answered;
+			expect(code.isThere).toBe(true);
 		})
 	));
 

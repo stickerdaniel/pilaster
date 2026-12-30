@@ -50,7 +50,8 @@ export const RelationInput = <Msg>(
 				invalid,
 				describedBy,
 				autofocus,
-				opens: entered.opens ?? false
+				opens: entered.opens ?? false,
+				offer: entered.offer
 			},
 			onEmit: { Picked: ({ choice }) => onChange(choice.id, choice.label) }
 		})

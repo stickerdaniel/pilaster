@@ -37,6 +37,7 @@ import { followersOf, type AnyBoundField, type ReadChoices } from '#repo/fields/
 import type { FormFiles } from '../files/late-files.ts';
 import { MayStart, UploadState, Uploads, type AsksSource, type Starts } from '../files/uploads.ts';
 import { FocusInput, isLost, moveFocus, ShowFocused, unlessLeft } from '../focus.ts';
+import type { Adding } from './adding.ts';
 import { isLine, lackingIn, ownerOf, wholeTitleOf, type Entry, type Problem } from './entries.ts';
 import { capital, valuesOf, type Kit } from './kit.ts';
 import { DragByHandle } from './drag-by-handle.ts';
@@ -86,7 +87,8 @@ const LinesProps = Schema.Struct({
 	told: Schema.Array(Told),
 	went: Went,
 	uploads: Uploads,
-	record: Schema.NullOr(Schema.String)
+	record: Schema.NullOr(Schema.String),
+	adding: Schema.Unknown as unknown as Schema.Codec<Adding | null | undefined, unknown>
 });
 type LinesProps = typeof LinesProps.Type;
 
@@ -579,12 +581,10 @@ const partLinesOf = (
 		);
 		const { label } = $.model;
 		const isNamed = name !== '' && byInput[input]?.relation;
-		const next = change(
-			$,
-			rows,
-			{ label: isNamed ? labelWith(label, input, [[draft, name]]) : label },
-			upload
-		);
+		const shown = isNamed ? labelWith(label, input, [[draft, name]]) : label;
+		if ($.props.adding?.asks(byInput[input], draft))
+			return $.emit(LinesEvents.Changed({ draft: draftOfRows(rows), label: shown, upload }));
+		const next = change($, rows, { label: shown }, upload);
 		return input === several?.input && !upload ? next.run(focusLine(part, 'line')) : next;
 	};
 
@@ -847,7 +847,8 @@ const partLinesOf = (
 						label: nameIn(label, field.id, draft ?? ''),
 						missing: lacking.includes(entry),
 						invalid: about.error !== undefined,
-						onChange: typed
+						onChange: typed,
+						...h.props.adding?.at(`${drafts.field.id} ${row.id} ${field.id}`, field, draft)
 					});
 				if (isInRow)
 					return h.div
