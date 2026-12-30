@@ -11,7 +11,10 @@ import {
 import type { Setup } from './aggregate.ts';
 import type { StoreOfPerson } from './desk.ts';
 import type { Actor } from './flat.ts';
-import { whoIsHere, type Reading } from './here-live.ts';
+import { whoIsHere } from './here-live.ts';
+import type { MarksOfPerson } from './notice-marks.ts';
+import type { Readings } from './notices-live.ts';
+import { noticesFor } from './notices-read-live.ts';
 import type { Person } from './reader.ts';
 import { orLeftOut, soonOrLeftOut } from './pulse-part.ts';
 import type { pulseOf } from './pulse.ts';
@@ -34,8 +37,9 @@ const changedSince = Effect.fnUntraced(function* <Kept extends object>(
 
 interface Serves {
 	readonly rights: ListRights;
-	readonly readings: ReadonlyMap<string, Reading>;
+	readonly readings: Readings;
 	readonly works: readonly Working[];
+	readonly marks: Pick<MarksOfPerson, 'Store'>;
 	readonly searched: readonly Searched[];
 }
 
@@ -49,15 +53,16 @@ export const pulseLive = (
 	setup: Setup<Right, Actor>,
 	PilasterPulse: ReturnType<typeof pulseOf<Right, Actor>>,
 	{ Store }: StoreOfPerson,
-	{ rights, readings, works, searched }: Serves
+	{ rights, readings, works, marks, searched }: Serves
 ) => {
-	const { person: asker, holds } = setup;
+	const { session, person: asker, holds } = setup;
 	return PilasterPulse.toLayer(
 		Effect.gen(function* () {
 			const desks = yield* Store;
 			const teams = yield* PilasterTeam;
 			const rows = yield* openRunRows;
 			const hereFor = yield* whoIsHere({ holds: holds as never }, readings);
+			const noticesOf = yield* noticesFor({ session, holds: holds as never }, marks, readings);
 
 			const resultOf = (row: OwnRow, person: Actor) => {
 				const work = workIn(works, row);
@@ -110,12 +115,14 @@ export const pulseLive = (
 				readonly desk: string | null;
 				readonly team?: string | null;
 				readonly here?: HereWord;
+				readonly notices?: true;
 			}) {
 				const person = yield* asker as Context.Key<never, Actor>;
 				const here = held.here && (yield* orLeftOut(hereFor(person as Person, held.here)));
-				const [team, runs, desk] = yield* Effect.all(
+				const [team, notices, runs, desk] = yield* Effect.all(
 					[
 						held.team === undefined ? Effect.undefined : teamSince(held.team, person),
+						soonOrLeftOut(noticesOf(person as Person, held.notices === true)),
 						runsOf(person),
 						Effect.flatMap(deskOf(person), (kept) => changedSince(held.desk, kept))
 					],
@@ -124,6 +131,7 @@ export const pulseLive = (
 				return {
 					...(here && { here }),
 					...(team !== undefined && { team }),
+					...(notices && { notices }),
 					runs,
 					desk
 				} satisfies Pulse;

@@ -388,6 +388,27 @@ export const serveWithout = (...lost: readonly string[]) =>
 			Layer.provide(Layer.succeed(SignedIn, (effect) => effect as never))
 		)
 	);
+class Bare extends Domain.Model('Bare', {
+	aggregates: [ProductRecord],
+	decisions: ProductRecord.decisions,
+	views: Quiet.views,
+	projections: Quiet.projections,
+	queries: Quiet.queries,
+	policies: Quiet.policies,
+	rewrites: Quiet.rewrites
+}) {}
+export const sendWithoutParts = Effect.flatMap(Records.Notices, ({ send }) =>
+	send({ id: 'due', to: SignedIn, text: 'The report is due' })
+).pipe(
+	Effect.provide(
+		quiet.guards.pipe(
+			Layer.provide(Bare.layer(Quiet.layer)),
+			Layer.provide(InMemory.make().layer),
+			Layer.provide(RecordStore.layerMemory),
+			Layer.provide(Layer.succeed(SignedIn, (effect) => effect as never))
+		)
+	)
+);
 export const serveWithoutOffers = () =>
 	Layer.build(
 		(

@@ -149,6 +149,7 @@ export interface LinkHeld {
 }
 
 const LinkEnded = Schema.Struct({ ended: Schema.Literal(true) });
+export const isEndedLink = Schema.is(LinkEnded);
 const HELD = { ids: Schema.Array(Schema.String), closed: Schema.Boolean };
 
 export interface LinkParts {

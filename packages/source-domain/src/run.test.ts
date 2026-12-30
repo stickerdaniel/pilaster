@@ -22,6 +22,7 @@ import {
 	RIGHTS,
 	rule,
 	Sell,
+	sendWithoutParts,
 	serveWithout,
 	task
 } from './testing/market.ts';
@@ -1321,12 +1322,16 @@ const PARTS = [
 	['compactions', 'PilasterKeepDesk'],
 	['policies', 'PilasterTidyDesk'],
 	['rewrites', 'PilasterForgetDesk'],
+	['aggregates', 'PilasterNoticeMarks'],
+	['compactions', 'PilasterKeepNoticeMarks'],
+	['rewrites', 'PilasterForgetNoticeMarks'],
 	['aggregates', 'PilasterTeam'],
 	['decisions', 'PilasterShareViews'],
 	['compactions', 'PilasterKeepTeam'],
 	['policies', 'PilasterTidyTeam'],
 	['queries', 'PilasterPulse'],
-	['queries', 'PilasterSearch']
+	['queries', 'PilasterSearch'],
+	['sagas', 'PilasterOldNotices']
 ] as const;
 const lacking = (part: string, name: string) =>
 	`lacks ${name}. Add what Records.all returned to the model: ${part}: [...resources.${part}]`;
@@ -1361,8 +1366,10 @@ test('a model connects with all parts of Records.all, and with none of them', ()
 test.each([
 	['aggregates', 'PilasterRun', ['PilasterRunBegins', 'PilasterForgetRun', 'PilasterImportRows']],
 	['sagas', 'PilasterRunWork', []],
+	['sagas', 'PilasterOldNotices', []],
 	['aggregates', 'PilasterImportPart', ['PilasterEmptyPart', 'PilasterImportRows']],
 	['aggregates', 'PilasterDesk', ['PilasterTidyDesk', 'PilasterKeepDesk', 'PilasterForgetDesk']],
+	['aggregates', 'PilasterNoticeMarks', ['PilasterKeepNoticeMarks', 'PilasterForgetNoticeMarks']],
 	['aggregates', 'PilasterTeam', ['PilasterTidyTeam', 'PilasterKeepTeam', 'PilasterShareViews']]
 ] as const)(
 	'a server whose model lacks of the %s its %s says at its start what to add',
@@ -1377,3 +1384,13 @@ test.each([
 			})
 		)
 );
+
+test('a server with no part of Records.all starts, and a notice says what to add', () =>
+	run(
+		Effect.gen(function* () {
+			const exit = yield* Effect.exit(sendWithoutParts);
+			expect(Exit.isFailure(exit) && Cause.pretty(exit.cause)).toContain(
+				`The model of this server ${lacking('sagas', 'PilasterOldNotices')}`
+			);
+		})
+	));
