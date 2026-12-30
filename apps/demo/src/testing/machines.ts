@@ -92,6 +92,7 @@ class Machines extends Records.Resource('Machines', {
 	from: MachineRecord,
 	right: MayOpenRooms,
 	title: 'name',
+	copies: true,
 	actions: [Check]
 }) {}
 

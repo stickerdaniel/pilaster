@@ -41,6 +41,7 @@ A resource is one kind of record in the admin, such as the products of the shop.
 | `calendar`         | the two times of a record that place it in a [calendar](calendars.md)                                              | no calendar                                 |
 | `note`             | a short text beside the name, such as "3 seats", in a [calendar](calendars.md#options)                             | no text                                     |
 | `create`, `update` | an [action](actions.md) of your own in place of the form                                                           | the forms made from the schema              |
+| `copies`           | `true` offers a [copy](#copy-a-record) of each record                                                              | no record has a copy                        |
 | `actions`          | [actions](actions.md) of your own                                                                                  | archive alone                               |
 | `version`          | a number to raise after a [change of the schema](storage.md)                                                       | 0                                           |
 
@@ -152,6 +153,53 @@ A person reads the line in the list, on the page, in the preview of a link, in t
 - The field is a short text, a number, a time, a date, a choice, an email address, a slug, a country or an amount. Every other kind stops the admin at the start with a message.
 - In a list, a [cell of your own](#change-a-cell-or-a-page) for the title has no second line.
 - A source of your own sends the value as `detail` beside the `id` and the `label` of a choice. Without it a form and a filter show the title alone.
+
+## Copy a record
+
+With `copies: true` the menu of a row and the page of a record offer "Duplicate". A person who may create a record gets the form for a new one, filled with the values they see. This is `workshops.ts`:
+
+```ts workshops.ts
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const Workshop = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String.check(Schema.isNonEmpty()),
+	seats: Schema.Int,
+	slug: Schema.NullOr(Admin.Slug({ from: 'name' }))
+});
+
+export class WorkshopRecord extends Records.Aggregate('Workshop', {
+	schema: Workshop,
+	right: SignedIn
+}) {}
+
+export class Workshops extends Records.Resource('Workshops', {
+	from: WorkshopRecord,
+	right: SignedIn,
+	title: 'name',
+	copies: true
+}) {}
+```
+
+The form says which record it copies, and nothing is stored before the person saves. The new record has an id and a history of its own.
+
+| What the record has                                                                                      | What the form has                                                          |
+| -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| a value the person sees and may write                                                                    | the same value                                                             |
+| [parts](fields.md#parts-of-a-record)                                                                     | the same parts, each with an id of its own                                 |
+| a relation to a record that is archived                                                                  | an empty box, as in every form for a new record                            |
+| a list of relations or a part with an archived record                                                    | the same values. The person takes the archived record out before they save |
+| a value from a default that `Effect.sync` makes for each record, such as a code or a time, in a part too | what every new record or part starts with                                  |
+| a slug, a file or a picture, in a part too                                                               | an empty field                                                             |
+| parts whose `title` is a file, such as the pictures of a product                                         | no part                                                                    |
+| a field that is [hidden](rights.md) or read only, and a relation that a rule hides on some records       | the value every new record starts with                                     |
+
+A [`create` action of your own](actions.md) gets the values of the inputs that are named like a field of the record, except `id`. An action without such an input stops the admin at the start with a message. The address of the form is `/workshops/new?copy-of=<id>`, so a page of your own can link to it.
+
+A [lens](lenses.md) offers no new record, so its rows and pages have no "Duplicate" either.
 
 ## When a part is a record of its own
 

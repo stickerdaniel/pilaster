@@ -1,3 +1,4 @@
+import * as SecureRandom from 'effect/crypto/SecureRandom';
 import { memoize } from 'effect/Function';
 import {
 	fieldsOfPart,
@@ -28,6 +29,7 @@ import {
 	ownerOf,
 	ownProblemsIn,
 	sentOf,
+	staysOut,
 	type Drafts,
 	type Problem
 } from './entries.ts';
@@ -105,11 +107,12 @@ export const ordered = (rows: Rows, order: readonly string[]): Rows => {
 export type PartDrafts = ReturnType<typeof partDraftsOf>;
 
 export const partDraftsOf = (field: AnyBoundField) => {
-	const { id: list, columns, title } = field;
+	const { id: list, columns, title, parts } = field;
 	const setup = partsIn(field.schema) as PartsSetup;
 	const fields = fieldsOfPart(setup);
 	const noun = nounOfParts(list, setup);
 	const inner = entriesAmong(columns);
+	const areFiles = columns.some(({ id, kind }) => id === parts?.title && kind === 'file');
 	const known = new WeakMap<Part, Drafts>();
 
 	const startOf = (part: Part) => {
@@ -153,6 +156,19 @@ export const partDraftsOf = (field: AnyBoundField) => {
 		draftOfRows(parts.map((part) => ({ id: part.id, drafts: startOf(part) })))
 	);
 	const draftOf = (value: unknown) => draftOfParts(partsHeldIn(value));
+
+	const fresh = (draft: string) => {
+		if (areFiles) return '';
+		const left = inner.flatMap(({ field }) =>
+			staysOut(field) ? [[field.id, field.empty] as const] : []
+		);
+		return draftOfRows(
+			rowsIn(draft).map(({ drafts }) => ({
+				id: SecureRandom.uuidV4Unsafe(),
+				drafts: { ...drafts, ...Object.fromEntries(left) }
+			}))
+		);
+	};
 
 	const changesIn = (draft: string, before: string) => {
 		const [rows, former] = [rowsIn(draft), rowsIn(before)];
@@ -265,6 +281,7 @@ export const partDraftsOf = (field: AnyBoundField) => {
 		inner,
 		noun,
 		sent,
+		fresh,
 		counts,
 		problems,
 		carried,

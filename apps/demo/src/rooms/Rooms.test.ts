@@ -116,7 +116,7 @@ test('a room is created, changed and closed, and page, list and history follow',
 			yield* session.expect(surface).toBeAbsent();
 			yield* session.expect(shown('Attic created')).toExist();
 			expect(rowOf(session, 'Attic')).toBe(
-				`Attic${NOTHING_HELD}2No-Meeting room1 dOpenCalendar linkClose roomEdit${WEBSITE}`
+				`Attic${NOTHING_HELD}2No-Meeting room1 dOpenCalendar linkClose roomEditDuplicate${WEBSITE}`
 			);
 
 			const id = session.root
@@ -145,7 +145,7 @@ test('a room is created, changed and closed, and page, list and history follow',
 			yield* session.follow('/rooms');
 			yield* session.answered;
 			expect(rowOf(session, 'Attic')).toBe(
-				`Attic${NOTHING_HELD}2No7Meeting room1 dClosedCalendar linkEdit${WEBSITE}`
+				`Attic${NOTHING_HELD}2No7Meeting room1 dClosedCalendar linkEditDuplicate${WEBSITE}`
 			);
 		})
 	));
@@ -227,6 +227,7 @@ test('a blocked action stays in menu and page with its reason, and does not open
 				'Calendar link',
 				`Close room${reason}`,
 				'Edit',
+				'Duplicate',
 				WEBSITE,
 				`Only ${locationOf(ringing)}`
 			]);

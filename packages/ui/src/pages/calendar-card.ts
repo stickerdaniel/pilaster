@@ -150,7 +150,7 @@ export const calendarCardOf = (kit: Kit, calendar: Calendar, entries: CalendarEn
 							onPress: onAction(only.action)
 						})
 							.attrs({ 'aria-label': only.action.title, title: only.action.title })
-							.children(Icon(h, iconOf(only.action)))
+							.children(Icon(h, iconOf(kit, only.action)))
 					: (inMenu.length > 0 || links.length > 0) &&
 							h.div.class('-ml-2').children(
 								DropdownMenu(h, {
