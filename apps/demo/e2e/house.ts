@@ -41,6 +41,8 @@ Object.assign(window, { notices: told?.server });
 const sourceFor = (person: string): Required<Pick<PanelSources, 'arrange' | 'pulse'>> =>
 	told?.sourceFor(person, kept) ?? deskIn(person, kept);
 
+const outside = localStorage.getItem('house-outside');
+
 const app = mountAdmin(
 	localStorage.getItem('house-size') === 'small'
 		? houseWith(SMALL)
@@ -64,7 +66,14 @@ const app = mountAdmin(
 							return Effect.andThen(late, sourceFor(personNow()).pulse(held));
 						}).pipe(Effect.tap(freed('answers')))
 				},
-				{ twins: localStorage.getItem('house-twins') !== null }
+				{
+					twins: localStorage.getItem('house-twins') !== null,
+					...(outside !== null && {
+						outOfMenu: [outside],
+						waits: ['Offers', 'Bookings'],
+						totals: { Offers: () => 3 }
+					})
+				}
 			),
 	{
 		root: document.getElementById('app') ?? document.body,

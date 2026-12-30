@@ -1,0 +1,279 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import * as Effect from 'effect/Effect';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { DIST } from '../src/testing/dist.ts';
+import { drawn, open, set, test, type Demo } from './demo.ts';
+import { openHouse } from './house-menu.ts';
+
+const requested = set.bookings.find(({ status }) => status === 'requested')!;
+const confirmed = set.bookings.find(({ status }) => status === 'confirmed')!;
+const fixtures = { ...set, bookings: [requested, confirmed] };
+
+const button = (page: Page, name: string | RegExp) =>
+	page.getByRole('button', { name, exact: true });
+const rowMenu = (page: Page) => button(page, `Actions for BK-${confirmed.id}`);
+const entries = (page: Page) => page.getByRole('menuitem').filter({ visible: true });
+const enabled = (page: Page) =>
+	page.locator('[role=menuitem]:not([aria-disabled=true])').filter({ visible: true });
+
+const holdMenus = async (page: Page, fails = false) => {
+	let gate = Promise.withResolvers<void>();
+	const asked: string[] = [];
+	let isBroken = fails;
+	await page.route('**/assets/*.js', async (route) => {
+		const { pathname } = new URL(route.request().url());
+		if (!(await readFile(join(DIST, pathname), 'utf8')).includes('data-menu-popup'))
+			return route.fallback();
+		asked.push(pathname);
+		if (isBroken) return route.abort();
+		await gate.promise;
+		return route.fallback();
+	});
+	return {
+		asked,
+		release: () => gate.resolve(),
+		holdAgain: () => {
+			asked.length = 0;
+			gate = Promise.withResolvers<void>();
+		},
+		repair: () => {
+			isBroken = false;
+		}
+	};
+};
+
+const keepView = ({ clientOf }: Demo) =>
+	Effect.runPromise(
+		Effect.scoped(
+			Effect.flatMap(clientOf('1'), (client) =>
+				client.PilasterArrange({
+					id: '1',
+					changes: [
+						{
+							_tag: 'KeepView',
+							view: {
+								id: 'public',
+								name: 'Public',
+								resource: 'Repairs',
+								search: '',
+								filters: { internal: [false] },
+								sort: null
+							}
+						}
+					]
+				})
+			)
+		)
+	);
+
+interface Place {
+	readonly what: string;
+	readonly widths: readonly number[];
+	readonly start: (page: Page, demo: Demo) => Promise<unknown>;
+	readonly from: (page: Page) => Locator;
+}
+
+const PLACES: readonly Place[] = [
+	{
+		what: 'the menu of the account',
+		widths: [1440],
+		start: (page, demo) => open(page, demo),
+		from: (page) => page.locator('#sidebar').getByRole('button').last()
+	},
+	{
+		what: 'the menu of a row',
+		widths: [1440, 390],
+		start: (page, demo) => open(page, demo),
+		from: rowMenu
+	},
+	{
+		what: 'the menu of a page',
+		widths: [800, 390],
+		start: (page, demo) => open(page, demo, { path: `/bookings/${requested.id}` }),
+		from: (page) => button(page, 'More actions')
+	},
+	{
+		what: 'the menu of a view',
+		widths: [1440],
+		start: async (page, demo) => {
+			await keepView(demo);
+			await open(page, demo, { path: '/repairs?internal=false&saved_view=public' });
+		},
+		from: (page) => button(page, 'View "Public"')
+	},
+	{
+		what: 'the button "Lenses"',
+		widths: [1440, 390],
+		start: async (page) => {
+			await page.addInitScript(() => localStorage.setItem('house-outside', 'Repairs'));
+			await openHouse(page, '/repairs');
+		},
+		from: (page) => button(page, 'Lenses, 3 waiting')
+	}
+];
+
+const PRESSES = [
+	['a click', undefined, (from: Locator) => from.click()],
+	['Enter', 'first', (from: Locator) => from.press('Enter')],
+	['Space', 'first', (from: Locator) => from.press('Space')],
+	['the arrow down', 'first', (from: Locator) => from.press('ArrowDown')],
+	['the arrow up', 'last', (from: Locator) => from.press('ArrowUp')]
+] as const;
+
+for (const { what, widths, start, from } of PLACES)
+	test(`${what} opens after a click and after each key that came ahead of its code`, async ({
+		page,
+		start: serve
+	}) => {
+		test.slow();
+		await page.setViewportSize({ width: widths[0] ?? 1440, height: 900 });
+		const code = await holdMenus(page);
+		await start(page, await serve(fixtures));
+		for (const [name, marked, press] of PRESSES)
+			await test.step(name, async () => {
+				const trigger = from(page);
+				await expect(trigger).toBeVisible();
+				await drawn(page);
+				expect(code.asked).toEqual([]);
+				await press(trigger);
+				await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+				await expect(entries(page)).toHaveCount(0);
+				code.release();
+				await expect(entries(page).first()).toBeVisible();
+				if (marked) await expect(enabled(page)[marked]()).toBeFocused();
+				else await expect(page.locator('[data-highlighted]')).toHaveCount(0);
+				await page.keyboard.press('Escape');
+				await expect(entries(page)).toHaveCount(0);
+				await expect(trigger).toBeFocused();
+				await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+				code.holdAgain();
+				await page.reload();
+			});
+	});
+
+test('letters and Enter ahead of the code pick the entry they name', async ({
+	page,
+	start: serve
+}) => {
+	const { release } = await holdMenus(page);
+	await open(page, await serve(fixtures));
+	await rowMenu(page).press('Enter');
+	await page.keyboard.type('ed');
+	await page.keyboard.press('Enter');
+	release();
+	await expect(page.getByRole('dialog', { name: /^Edit/ })).toBeVisible();
+	await expect(entries(page)).toHaveCount(0);
+});
+
+test('the arrow keys ahead of the code move the mark in the menu', async ({
+	page,
+	start: serve
+}) => {
+	const { release } = await holdMenus(page);
+	await open(page, await serve(fixtures));
+	await rowMenu(page).press('Enter');
+	await page.keyboard.press('ArrowDown');
+	await page.keyboard.press('ArrowDown');
+	release();
+	await expect(enabled(page).nth(2)).toBeFocused();
+});
+
+test('Enter ahead of the code follows a link in the menu', async ({ page }) => {
+	const { release } = await holdMenus(page);
+	await page.addInitScript(() => localStorage.setItem('house-outside', 'Repairs'));
+	await openHouse(page, '/repairs');
+	await button(page, 'Lenses, 3 waiting').press('Enter');
+	await page.keyboard.press('Enter');
+	release();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Due this week');
+});
+
+test('Enter that a person holds down opens the menu and picks nothing', async ({
+	page,
+	start: serve
+}) => {
+	const { release } = await holdMenus(page);
+	await open(page, await serve(fixtures));
+	await rowMenu(page).focus();
+	for (let times = 0; times < 4; times += 1) await page.keyboard.down('Enter');
+	await page.keyboard.up('Enter');
+	release();
+	await expect(enabled(page).first()).toBeFocused();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('Escape ahead of the code takes the press back', async ({ page, start: serve }) => {
+	const { release } = await holdMenus(page);
+	await open(page, await serve(fixtures));
+	await rowMenu(page).press('Enter');
+	await page.keyboard.press('Escape');
+	await expect(rowMenu(page)).toHaveAttribute('aria-expanded', 'false');
+	release();
+	await expect(rowMenu(page)).toHaveAttribute('data-slot', 'button');
+	await expect(entries(page)).toHaveCount(0);
+	await expect(rowMenu(page)).toBeFocused();
+});
+
+test('a person hears that the menu did not arrive and tries again', async ({
+	page,
+	start: serve,
+	browserName
+}) => {
+	const { release, repair } = await holdMenus(page, true);
+	release();
+	await open(page, await serve(fixtures));
+	const message = page.getByText('The menu did not arrive. Reload the page to try again.');
+	await rowMenu(page).focus();
+	const before = await rowMenu(page).boundingBox();
+	await expect(message).toHaveCount(0);
+	await rowMenu(page).press('Enter');
+	await expect(message).toHaveRole('alert');
+	await expect(message).toBeInViewport({ ratio: 1 });
+	expect(await rowMenu(page).boundingBox()).toEqual(before);
+	repair();
+	if (browserName === 'webkit') await page.reload();
+	await rowMenu(page).press('Enter');
+	await expect(enabled(page).first()).toBeFocused();
+	await expect(message).toHaveCount(0);
+});
+
+for (const { what, widths, start, from } of PLACES)
+	for (const width of widths)
+		for (const colorScheme of ['light', 'dark'] as const)
+			test(`${what} looks the same before and after its code at ${width} px, ${colorScheme}`, async ({
+				page,
+				start: serve
+			}) => {
+				await page.setViewportSize({ width, height: 900 });
+				await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+				const { release } = await holdMenus(page);
+				await start(page, await serve(fixtures));
+				const trigger = from(page);
+				await expect(trigger).toBeVisible();
+				await page.evaluate(() => document.fonts.ready);
+				await page.addStyleTag({ content: '* { scrollbar-width: none !important }' });
+				await page.keyboard.press('Shift');
+				await trigger.focus();
+				await drawn(page);
+				const look = async () => {
+					const place = await trigger.boundingBox();
+					if (!place) throw new Error('the button has no box');
+					const clip = {
+						x: Math.max(0, place.x - 8),
+						y: Math.max(0, place.y - 8),
+						width: place.width + 16,
+						height: place.height + 16
+					};
+					return { place, shot: await page.screenshot({ clip, animations: 'disabled' }) };
+				};
+				const before = await look();
+				await expect(trigger).toHaveAttribute('data-slot', 'menu-trigger');
+				release();
+				await expect(trigger).not.toHaveAttribute('data-slot', 'menu-trigger');
+				await expect(trigger).toBeFocused();
+				await drawn(page);
+				const after = await look();
+				expect(after.place).toEqual(before.place);
+				expect(after.shot.equals(before.shot)).toBe(true);
+			});
