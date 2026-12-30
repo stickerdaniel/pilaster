@@ -410,10 +410,10 @@ test('Undo brings back what the person typed after they took the value of somebo
 	const changes = { description: '- Theirs' };
 	await Effect.runPromise(demo.client.UpdateRepair({ id: target.id, revision: 1, changes }));
 	await button(page, 'Save').click();
-	await expect(page.getByRole('alert')).toHaveText(/ changed it to Theirs\. Save again/);
+	await expect(page.getByRole('alert')).toHaveText(/ changed it to Theirs while you typed\.$/);
 	await expect(editor(page)).toBeFocused();
 	await expect(editor(page)).toHaveText('Bring a ladder. Mine.');
-	await button(page, 'Use their value for description').click();
+	await button(page, 'Use theirs for description').click();
 	await expect(editor(page).getByRole('listitem')).toHaveText('Theirs');
 	await expect(editor(page)).toBeFocused();
 	await expect(page.getByText('No unsaved changes')).toBeVisible();

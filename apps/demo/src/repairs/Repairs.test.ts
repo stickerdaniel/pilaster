@@ -250,23 +250,26 @@ test('a second save of the same fields is refused, keeps the input, and one clic
 			yield* save(a);
 			yield* save(b);
 			const by = nameOf('4');
-			const again = 'Save again to replace it with yours.';
 			expect(b.root.all(alert).map(Locator.textOf)).toEqual([
-				`${by} changed it to Birch Lab. ${again}`,
-				`${by} changed it to 300. ${again}`,
-				`${by} emptied it. ${again}`
+				`${by} changed it to Birch Lab while you typed.`,
+				`${by} changed it to 300 while you typed.`,
+				`${by} emptied it while you typed.`
 			]);
 			yield* b.expect(cost).toHaveValue('400');
 			yield* b.expect(due).toHaveValue('2027-03-01');
 
-			const theirs = (field: string) => button(`Use their value for ${field}`);
 			const room = HtmlLocator.role('combobox', { name: 'Room' });
-			yield* b.click(theirs('room'));
+			yield* b.click(button('Use Birch Lab for room'));
 			yield* b.expect(room).toHaveText('Birch Lab');
-			yield* b.click(theirs('due on'));
+			yield* b.click(button('Use empty for due on'));
 			yield* b.expect(due).toHaveValue('');
-			expect(b.root.all(alert).map(Locator.textOf)).toEqual([`${by} changed it to 300. ${again}`]);
-			yield* b.expect(theirs('due on')).toBeAbsent();
+			expect(b.root.all(alert).map(Locator.textOf)).toEqual([
+				`${by} changed it to 300 while you typed.`
+			]);
+			yield* b.expect(button('Use empty for due on')).toBeAbsent();
+			yield* b.click(button('Keep 400 for cost in coins'));
+			expect(b.root.all(alert)).toEqual([]);
+			yield* b.expect(surface).toExist();
 			yield* b.expect(cost).toHaveValue('400');
 			yield* b.expect(shown('2 unsaved changes')).toExist();
 			yield* save(b);

@@ -99,7 +99,7 @@ export const filePartsOf = <
 			waitsFor: [log] as const
 		},
 		{
-			description: `The address that opens a file of ${withArticle(one)}, by the key in its field. It ends after 15 to 30 minutes, and whoever has it can open the file. null when the ${one} names no such file. With saves: true a picture is a download.`
+			description: `The address that opens a file of ${withArticle(one)}, by the key in its field. It will end after 15 to 30 minutes, and whoever has it can open the file. null when the ${one} names no such file. With saves: true a picture is a download.`
 		}
 	);
 	const Pictures = StrictQuery(

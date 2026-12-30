@@ -288,9 +288,9 @@ export const importPageOf = (kit: Kit, routes: AnyRoutes) => {
 		const names = by === undefined ? ['ID'] : ['ID', kit.field(by).title];
 		const [either, finds] = [names.join(' or its '), names.join(' or the ')];
 		if (!kit.mayChange(person))
-			return `A row with the ${finds} of a ${noun.one} that exists stays out.`;
+			return `A row with the ${finds} of a ${noun.one} that exists will stay out.`;
 		return kit.mayExport(person)
-			? `To change ${noun.other} that exist, export them from the list and import the file again. The ${finds} finds each one.`
+			? `To change ${noun.other} that exist, export them from the list and import the file again. The ${finds} will find each one.`
 			: `To change a ${noun.one} that exists, give its row its ${either}.`;
 	};
 
@@ -626,7 +626,7 @@ export const importPageOf = (kit: Kit, routes: AnyRoutes) => {
 					h.p
 						.class('pt-3 text-pretty text-muted-foreground')
 						.children(
-							'In Excel, Numbers or Google Sheets, save the sheet as CSV first. Nothing is written before you press Import.'
+							'In Excel, Numbers or Google Sheets, save the sheet as CSV first. Nothing will be written before you press Import.'
 						)
 				),
 				h.div.key('example-line').class('border-t'),
@@ -769,7 +769,11 @@ export const importPageOf = (kit: Kit, routes: AnyRoutes) => {
 									),
 								` ${openText(book)}.`
 							]
-						: [isEmpty ? 'Choose a field for at least one column.' : 'The check writes nothing.'],
+						: [
+								isEmpty
+									? 'Choose a field for at least one column.'
+									: 'The check will write nothing.'
+							],
 					cancelLink(),
 					go(`Check ${counted(rows, 'row')}`, Message.PressedCheck(), isClosed)
 				);
@@ -986,20 +990,20 @@ export const importPageOf = (kit: Kit, routes: AnyRoutes) => {
 				const stay = counts.same + counts.there;
 				const isBusy = book.open.size > 0;
 				const isOne = counts.new === 1;
-				const sentence = `${counted(counts.new, noun.one, noun.other)} ${isOne ? 'is' : 'are'} new, ${number(counts.change)} ${counts.change === 1 ? 'changes' : 'change'}, and ${number(stay)} ${stay === 1 ? 'stays as it is' : 'stay as they are'}.`;
+				const sentence = `${counted(counts.new, noun.one, noun.other)} ${isOne ? 'is' : 'are'} new, ${number(counts.change)} will change, and ${number(stay)} will stay as ${stay === 1 ? 'it is' : 'they are'}.`;
 				const out =
 					wrong === 0
 						? ''
 						: going === 0
-							? ` ${wrong === 1 ? 'The wrong row stays' : `The ${number(wrong)} wrong rows stay`} out.`
-							: ` ${wrong === 1 ? 'The wrong row stays' : `The ${number(wrong)} wrong rows stay`} out, and ${wrong === 1 ? 'its' : 'their'} file waits in Your actions for 7 days.`;
+							? ` The ${wrong === 1 ? 'wrong row' : `${number(wrong)} wrong rows`} will stay out.`
+							: ` The ${wrong === 1 ? 'wrong row' : `${number(wrong)} wrong rows`} will stay out, and ${wrong === 1 ? 'its' : 'their'} file will wait in Your actions for 7 days.`;
 				const note = trouble
 					? troubleNote()
 					: starting === 'unanswered'
 						? alert(
 								'start',
 								'The server gives no answer.',
-								'You can press the button again, it counts once.'
+								'You can press the button again, it will count once.'
 							)
 						: starting === 'refused'
 							? alert('start', 'The server did not start the import.', 'You may no longer import.')
@@ -1163,7 +1167,7 @@ export const importPageOf = (kit: Kit, routes: AnyRoutes) => {
 										.children('Discard your corrections?'),
 									question
 										.description(h.p.class('text-pretty text-muted-foreground'))
-										.children('They are on this page alone. Your file stays as it is.')
+										.children('They are on this page alone. Your file will stay as it is.')
 								),
 							h.div.class('flex flex-wrap-reverse justify-end gap-2 max-md:*:flex-1').children(
 								Button(h, {

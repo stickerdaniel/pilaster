@@ -191,7 +191,7 @@ test.each([
 ])('%s stays out of the import, with a sentence that names it', (head, why) => {
 	expect(columnOf(head, ['any'])).toEqual({
 		_tag: 'LeftOut',
-		reason: `${why} The import leaves it out.`
+		reason: `${why} The import will leave it out.`
 	});
 });
 

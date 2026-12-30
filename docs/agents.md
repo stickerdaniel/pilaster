@@ -61,4 +61,4 @@ An [action on many records](actions.md#run-it-on-many-records) adds its own call
 
 A [work](actions.md#work-that-takes-minutes) such as `StockReport` is a call with its own name. Expose `PilasterRunAnswer` and `PilasterResult` with it. The agent then gets the text, or the address of the file, with the values that its person sees.
 
-A command of your own has no description until you write one. It is the last argument of `Domain.Command`, such as `{ description: 'Stop a coupon. Nobody can use it any more.' }`.
+A command of your own has no description until you write one. It is the last argument of `Domain.Command`, such as `{ description: 'Stop a coupon. Nobody will be able to use it any more.' }`.

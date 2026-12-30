@@ -53,6 +53,11 @@ for (const { width, text } of WAYS)
 				}
 				return animation;
 			};
+			addEventListener('transitionrun', ({ target }) => {
+				if (!(target instanceof Element) || !target.matches('[role=dialog][inert]')) return;
+				if ('shrinking' in window) return;
+				for (const closing of target.getAnimations()) closing.pause();
+			});
 		});
 		await open(page, await start(fixtures(8)), { path: '/repairs' });
 		await expect(boxes(page)).toHaveCount(8);

@@ -1,4 +1,4 @@
-import { Checkbox, FieldNotes } from '#repo/components/internal';
+import { Checkbox, CLASHES, cn, FieldNotes } from '#repo/components/internal';
 import { FilterSelect } from './filter-select.ts';
 import { controlOf, SelectInput, TextSkeleton } from './parts.ts';
 import type { FieldType } from './type.ts';
@@ -24,7 +24,7 @@ export const boolean: FieldType<boolean> = {
 		const { options, invalid, describedBy } = controlOf(entered);
 		const checked = entered.draft === 'true';
 		return h.div
-			.class('flex min-w-0 flex-col')
+			.class(cn('flex min-w-0 flex-col', options.clash && CLASHES))
 			.attr('data-slot', 'field')
 			.children(
 				Checkbox(h, {

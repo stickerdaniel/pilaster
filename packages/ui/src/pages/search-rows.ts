@@ -73,8 +73,8 @@ const link = (href: string, opens: Target['opens'] = 'here'): Goal => ({
 	opens
 });
 
-const FORM = { meta: 'Opens the form', verb: 'Open the form' };
-const AT_ONCE = { meta: 'Runs at once', verb: 'Run' };
+const FORM = { meta: 'Will open the form', verb: 'Open the form' };
+const AT_ONCE = { meta: 'Will run at once', verb: 'Run' };
 
 const listed = (names: readonly string[]) =>
 	names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
@@ -159,7 +159,7 @@ export const searchRowsOf = (
 								alias: action.title,
 								...(!isEdit && kit.runsAtOnce(action, { row, many: null }, person)
 									? AT_ONCE
-									: { ...FORM, meta: 'Opens the form here' }),
+									: { ...FORM, meta: 'Will open the form here' }),
 								icon: iconOf(action, isEdit ? PencilIcon : ZapIcon),
 								goal: isEdit
 									? link(
@@ -241,7 +241,7 @@ export const searchRowsOf = (
 				...kit.aloneFor(person).map((action) => ({
 					id: `alone ${resource} ${action.actionName}`,
 					title: action.title,
-					meta: `Opens the list of ${kit.noun.other} first`,
+					meta: `Will open the list of ${kit.noun.other} first`,
 					icon: iconOf(action, ZapIcon),
 					goal: link(entry.listHref)
 				}))
@@ -376,7 +376,7 @@ export const searchRowsOf = (
 						text: 'Check the spelling, or type fewer letters.'
 					}
 				: isShort
-					? { title: 'Type one more letter', text: 'Two letters search the records.' }
+					? { title: 'Type one more letter', text: 'Two letters will search the records.' }
 					: null
 		};
 	};

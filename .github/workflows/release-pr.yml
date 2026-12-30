@@ -1,0 +1,36 @@
+name: Release PR
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - changelog.d/**
+      - CHANGELOG.md
+      - release/package.json
+      - .github/workflows/release-pr.yml
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version that replaces the computed one
+      dry-run:
+        description: Show the release and change nothing
+        type: boolean
+  pull_request:
+    paths:
+      - .github/workflows/release-pr.yml
+
+permissions:
+  contents: read
+
+jobs:
+  release-pr:
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: stickerdaniel/release-captain/.github/workflows/release-pr.yml@6c8dfd411de3a69aeaf6845142b929b73518e3a4 # v1.1.1
+    with:
+      first-version: 0.1.0
+      version: ${{ inputs.version }}
+      dry-run: ${{ github.event_name == 'pull_request' || inputs.dry-run == true }}
+      release-files: release/package.json
+      prepare: cd release && npm version "$VERSION" --no-git-tag-version

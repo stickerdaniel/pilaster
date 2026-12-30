@@ -153,10 +153,10 @@ const happensTo = (book: Book, row: Row) => {
 			const fields = Object.keys(row.checked?.values ?? {}).filter(
 				(field) => !book.unticked.has(field)
 			);
-			return `Changes ${named(fields.map(book.takes.titleOf))}`;
+			return `Will change ${named(fields.map(book.takes.titleOf))}`;
 		}
 		default:
-			return 'Stays as it is';
+			return 'Will stay as it is';
 	}
 };
 
