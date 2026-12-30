@@ -193,6 +193,7 @@ const failuresAt = (endpoint: string) =>
 test.each([
 	[503, 'SlowDown', 'StorageAway'],
 	[429, 'TooManyRequests', 'StorageAway'],
+	[400, 'RequestTimeout', 'StorageAway'],
 	[403, 'AccessDenied', 'StorageRefused'],
 	[501, 'NotImplemented', 'StorageRefused']
 ] as const)('a storage that answers %i %s says so as %s', async (status, code, tag) => {

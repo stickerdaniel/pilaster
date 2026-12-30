@@ -145,6 +145,7 @@ interface Bucket {
 }
 
 const NOT_NOW = [408, 409, 429];
+const AWAY_CODES = ['NoSuchUpload', 'RequestTimeout'];
 const NOT_IMPLEMENTED = 501;
 const NAMESPACE = 'http://s3.amazonaws.com/doc/2006-03-01/';
 
@@ -155,7 +156,7 @@ const refusedBy = (status: number, code: string | undefined) => {
 	const isAway =
 		NOT_NOW.includes(status) ||
 		(status >= 500 && status !== NOT_IMPLEMENTED) ||
-		code === 'NoSuchUpload';
+		(code !== undefined && AWAY_CODES.includes(code));
 	return isAway ? new StorageAway({ reason }) : new StorageRefused({ reason });
 };
 
