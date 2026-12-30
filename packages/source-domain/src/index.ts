@@ -4,7 +4,6 @@ export { snapshotOf } from './flat.ts';
 export { historyOf } from './history.ts';
 export type { Notice } from './notices.ts';
 export { oneOf } from './one-of.ts';
-export { pagesIn } from './paging.ts';
 export { CursorRefused } from './refusals.ts';
 export { recordsOf } from './records.ts';
 export {
@@ -38,3 +37,4 @@ export {
 export { trendOf } from './steps.ts';
 export { eachOf, tallyOf } from './tally.ts';
 export type { MadeFile, Running, SeenRow } from './work.ts';
+export { pagesIn } from './rows-in-order.ts';
