@@ -130,6 +130,23 @@ A person with a filter gets no record, also when they saw it before. A person wi
 
 A command of your own that takes such a field needs `FieldClosed` in its `rejects`. The definition says so at the start of the server.
 
+## What an earlier state tells
+
+Each entry in the history of a `Records.Aggregate` has its `revision`, and `opens` says whether the person can go back to that state. The query of the page answers its values, such as `VoucherDetails({ id, past: 4 })`. A state opens for a person who may change the record now, while the record is active. The rules of today decide over the old values too:
+
+- `values` has the fields that the person may see in both states and may change now.
+- `stays` names each field whose value of then does not come back, with the reason:
+
+| `why`    | The field                                                                                                                                                      |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `closed` | is hidden from the person in one of the two states, named whether its value differs or not. Or it is read-only now, and its value differs                      |
+| `gone`   | held a record that the person can no longer choose, or a file that the server has deleted. `name` and `now` say which one and why, when the person may know it |
+| `action` | is missing in the update command of the project, and its value differs                                                                                         |
+
+`past` is `null` for a state that `sees` hides from the person, for a revision that nobody has, for the state of today, for an archived record and for a state in which it was archived. A record outside of `sees` is `null` as a whole. A list of references leaves out the records that are hidden from the person, as the page does.
+
+Going back is a change like each other one. The update command asks its own right and its checks, and writes one entry.
+
 ## Who may export
 
 A person who [saves a list as a file](resources.md#export-a-list) needs four rights together: the right of the session, both rights of the resource and the right of `exports`. The server asks for them at each 1,000 rows. Once one of them is gone, the export ends, and the person gets no file.

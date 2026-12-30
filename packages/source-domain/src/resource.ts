@@ -478,7 +478,7 @@ export const resourceWith =
 				...measured
 			}),
 			lastPage: listingOf,
-			record: (id: string) => ({ id }),
+			record: (id: string, past?: number) => ({ id, ...(past !== undefined && { past }) }),
 			row: (entry: object) => entry,
 			found: (answer: object) => answer,
 			refusedCursor: 'CursorRefused',
