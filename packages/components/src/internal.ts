@@ -99,6 +99,7 @@ export {
 	CircleStopIcon,
 	ClockIcon,
 	CodeXmlIcon,
+	ChartColumnIcon,
 	Columns3Icon,
 	CopyIcon,
 	DoorOpenIcon,

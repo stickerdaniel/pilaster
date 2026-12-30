@@ -3,9 +3,8 @@ import { mayHide } from './access.ts';
 import { sentAs, type AskedFilters, type PartOf, type PeriodIn } from './address.ts';
 import { declare, refuse, type Mistake } from './declare.ts';
 import { fieldOf } from './field.ts';
-import { lengthOf, type Period } from './period.ts';
 import type { RecordOf } from './record.ts';
-import { filterValueOf, mayRead, narrowingIn, type AnyResource } from './resource.ts';
+import { filterableIn, filterValueOf, mayRead, narrowingIn, type AnyResource } from './resource.ts';
 import type { Query, Right } from './right.ts';
 import type { Counted, TallyWithEach } from './source.ts';
 import { wordsOf } from './words.ts';
@@ -84,8 +83,6 @@ type Drawn<R extends AnyResource> =
 			readonly goal?: never;
 	  };
 
-const DAY = 86_400_000;
-
 const takes = (resource: AnyResource, field: string, values: readonly unknown[]) =>
 	values.every(Schema.is(Schema.toType(filterValueOf(resource, field, 'asked'))));
 
@@ -148,45 +145,6 @@ export const Metric = <const Name extends string, R extends AnyResource>(
 	});
 };
 
-const twoDigits = (value: number) => String(value).padStart(2, '0');
-
-const dayBefore = (now: number, days: number) => {
-	const at = new Date(now);
-	at.setDate(at.getDate() - days);
-	return [at.getFullYear(), twoDigits(at.getMonth() + 1), twoDigits(at.getDate())].join('-');
-};
-
-export const askedBy = (
-	{ filters, period, trend }: AnyMetric,
-	chosen: Period,
-	now = Date.now()
-): AnyMetric['filters'] => {
-	if (period === undefined) return filters;
-	const days = Math.round(lengthOf(chosen) / DAY);
-	const span = { from: dayBefore(now, days - 1), to: dayBefore(now, 0) };
-	return { ...filters, [period]: [trend ? span : chosen] };
-};
-
-export const isFigure = ({ sum, average, trend }: AnyMetric) =>
-	trend || sum !== undefined || average !== undefined;
-
-export const countedBy = <M extends AnyMetric>(
-	metric: M,
-	chosen: Period,
-	now = Date.now()
-): Counted<M['of']> => {
-	const { of, by = null, sum, average, trend, period } = metric;
-	const { timeZone } = new Intl.DateTimeFormat('en').resolvedOptions();
-	return {
-		search: '',
-		filters: sentAs(of, askedBy(metric, chosen, now)),
-		by,
-		...(sum !== undefined && { sum }),
-		...(average !== undefined && { average }),
-		...(trend && { trend: { by: period, zone: timeZone } })
-	} as unknown as Counted<M['of']>;
-};
-
 export const countedForEach = <M extends AnyMetric>(
 	{ of, filters, period, sum }: M,
 	through: string,
@@ -213,6 +171,13 @@ export const mayCount = (
 		(field) => field !== undefined
 	);
 	return mayRead(of, 'tally', holds) && !read.some(isHidden);
+};
+
+export const takesHere = ({ filters, period }: AnyMetric, resource: AnyResource) => {
+	const filterable: readonly unknown[] = filterableIn(resource);
+	return [...Object.keys(filters), ...(period === undefined ? [] : [period])].every((field) =>
+		filterable.includes(field)
+	);
 };
 
 export const checkMetrics = (
