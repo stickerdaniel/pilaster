@@ -22,24 +22,22 @@ export const linkedPastOf =
 	(links: readonly Searched[]) =>
 		StrictQuery(
 			'PilasterLinkPast',
-			Object.defineProperty(
-				{
-					middleware: [session] as readonly [Session],
-					input: {
-						resource: Schema.String,
-						id: Schema.String,
-						after: Schema.NullOr(Schema.String)
-					},
-					success: LinkPage,
-					rejects: [CursorRefused] as const,
-					waitsFor: [] as readonly never[]
+			{
+				middleware: [session] as readonly [Session],
+				input: {
+					resource: Schema.String,
+					id: Schema.String,
+					after: Schema.NullOr(Schema.String)
 				},
-				'waitsFor',
-				{ enumerable: true, get: () => waitsOf(links) }
-			),
+				success: LinkPage,
+				rejects: [CursorRefused] as const,
+				get waitsFor() {
+					return waitsOf(links);
+				}
+			},
 			{
 				description:
-					'What happened to the links of one record, the newest first, a page at a time: who linked, changed or removed one, and who ended one by deleting the record on its other side. resource is the name of the resource that shows the record. Send null as after for the first page, and next of a page for the one behind it.'
+					'What happened to the links of one record, the newest first. resource is the name of the resource that shows the record. Pass next as after.'
 			}
 		);
 
