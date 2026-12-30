@@ -167,6 +167,16 @@ Domain folds the stream into one event after every 50 changes. After each view t
 
 Your model needs `policies`, `compactions` and `rewrites` of `Records.all` for that. [Rights](rights.md#when-a-person-leaves) has the way to delete the stream of one person.
 
+## Where notices stand
+
+The table `pilaster_notices` has a row for each [notice](notices.md): its `id`, its time, its text, what it opens, and the right or the person it goes to. A notice to 80 people is one row. The server makes the table at the first request.
+
+`PilasterOldNotices` runs once for each day with a notice. It waits until 91 days after the end of this day, and then deletes the notices of this day and of the days before.
+
+What a person has read or removed stands in the events of `PilasterDesk`, with a random key for each notice in place of its `id`. The last 2,000 keys stay.
+
+Your model needs `sagas` of `Records.all` for that.
+
 ## Where the names of those who edit stand
 
 The table `pilaster_here` has a row for each tab with the form of a record open: the `id` and the name of the person, the tab, the resource, the record, and the end of the row. A person who only reads has no row. The server makes the table at the first of these requests.
@@ -215,7 +225,7 @@ export class Guests extends Records.Resource('Guests', {
 
 The layer of `MayDelete` and `holds` say who has the right, as in [Rights](rights.md).
 
-`DeleteGuest` answers at once, and from then on the record reads "Deleted". The server then removes the values: it puts `GuestEmptied`, with the ID alone, in the place of each event that held the record, waits for every view and table, deletes the rows from the tables of each `version`, and empties the lines of runs. It also removes the text, the file and the answers of steps of each [work](actions.md#work-that-takes-minutes) that read this resource, and a work that is still reading starts again. A record with [files](files.md#what-happens-to-a-file-that-nobody-names) loses its folder first. `GuestErased` is the last event, and it stands only when nothing is left. A server that stops in between goes on after its start, and once an hour it looks for a deletion that got stuck. The log names each record whose removal failed. A second `DeleteGuest` on such a record starts the removal again.
+`DeleteGuest` answers at once, and from then on the record reads "Deleted". The server then removes the values: it puts `GuestEmptied`, with the ID alone, in the place of each event that held the record, waits for every view and table, deletes the rows from the tables of each `version`, and empties the lines of runs. It also removes the text, the file and the answers of steps of each [work](actions.md#work-that-takes-minutes) that read this resource, and a work that is still reading starts again. A record with [files](files.md#what-happens-to-a-file-that-nobody-names) loses its folder first, and each [notice](notices.md) that opens the record goes before that. A notice that opens a lens, a page or nothing stays for up to 92 days, also when its text names the record. `GuestErased` is the last event, and it stands only when nothing is left. A server that stops in between goes on after its start, and once an hour it looks for a deletion that got stuck. The log names each record whose removal failed. A second `DeleteGuest` on such a record starts the removal again.
 
 The server keeps two small tables for that. `pilaster_tables` has the name of each table that a resource ever had, and `pilaster_deletions` the ID of each deleted record with the ID of the person who deleted it. Give a resource no name that a resource over another aggregate had before, or its runs leave out each record that has the ID of a deleted one.
 
@@ -346,5 +356,7 @@ On a release without `deletes`, the address of a deleted record answers "Interna
 On a release without any [file field](files.md#what-happens-to-a-file-that-nobody-names), the deletion for good of a record with an announced file does not end, and the log says `Unknown event 'ToolFileRequested'`. Go back to a release that has one file field at least, or keep one and hide it with `access`.
 
 A release without [works](actions.md#work-that-takes-minutes) deletes a record for good and leaves the text and the file of a work that read it. After 7 days it forgets the work, and its file under `works/` stays until you remove it by hand. The newer release removes the answers of its steps when it starts.
+
+A release without [notices](notices.md) cannot read what a person kept once they have read or removed a notice, and the page then shows this person no runs, pins or views. It also deletes a record for good and leaves its notices. The newer release removes these when a person opens the page.
 
 A newer release that started and went back may leave events in the queue of its table. When the older release then deletes one of these records, the page says that its values are gone, and the queue still holds them until the newer release starts again. That release empties the queue and leaves the record out of its table. When you never go back to it, raise `version` above the number it had, in the release that you keep. The server then empties the queues of all lower numbers.

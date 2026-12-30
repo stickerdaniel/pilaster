@@ -232,11 +232,11 @@ export const leave = Effect.fn(function* <E, R>(
 });
 ```
 
-`forget` also deletes which records this person edits. It needs the layer of `RecordStore` that your server uses.
+`forget` also deletes the [notices](notices.md) to this person, and which records they edit. It needs the layer of `RecordStore` that your server uses.
 
 Close the account first. A tab that is still signed in can save a view after the deletion.
 
-The database keeps the `id` of the person. A run on many records keeps its filter and the name of the person until 7 days after its end. The history of a record keeps the name of each person who changed it.
+A [notice](notices.md) to a right stays for up to 92 days, also when its text names this person. The database keeps the `id` of the person. A run on many records keeps its filter and the name of the person until 7 days after its end. The history of a record keeps the name of each person who changed it.
 
 `Records.Desk.forget` deletes what a person kept for themselves. It changes no record. When a record is about this person, such as a customer, [delete that record](storage.md#delete-a-record-for-good) as well. That takes its history along, and it leaves the pins and views of everybody as they are.
 
