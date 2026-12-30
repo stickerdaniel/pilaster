@@ -330,7 +330,7 @@ const fileLineOf = (kit: Kit) => {
 				.id(id)
 				.class('outline-hidden')
 				.attrs({ role: 'group', tabindex: '-1', 'aria-label': removed ? undefined : capital(what) })
-				.on('dragstart', () => undefined, { preventDefault: true })
+				.on('dragstart', () => undefined, { preventDefault: 'always' })
 				.children(
 					FileRow(h, {
 						as: 'div',

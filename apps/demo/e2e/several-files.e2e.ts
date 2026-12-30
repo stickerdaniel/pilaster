@@ -49,7 +49,7 @@ test('twelve pictures upload three at a time and keep their order', async ({ pag
 	page.on('request', (request) => {
 		if (isOriginal(request)) most = Math.max(most, running.add(request).size);
 	});
-	page.on('requestfinished', (request) => running.delete(request));
+	page.on('response', (response) => running.delete(response.request()));
 	await page.route('**/api/files?*', async (route) => {
 		await new Promise((done) => setTimeout(done, 100));
 		await route.continue();

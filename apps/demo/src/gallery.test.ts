@@ -6,7 +6,7 @@ import { Locator } from 'effect/ui/testing';
 import { expect, test } from 'vitest';
 import { partsChange } from '#repo/core';
 import { button, surface } from './testing/app.ts';
-import { alert, input, within } from './testing/forms.ts';
+import { alert, within } from './testing/forms.ts';
 import { openHall } from './testing/machines.ts';
 import { pdf, placeFor, png } from './testing/uploads.ts';
 
@@ -105,8 +105,11 @@ test('the thirteenth picture is refused with the number, and the twelve go on', 
 		Effect.gen(function* () {
 			const hall = yield* openHall;
 			const session = yield* hall.open('/machines/new');
-			yield* add(session, pngs(13));
-			expect(textsIn(session, alert)).toEqual(['13.png: Only 12 files fit here.']);
+			yield* add(session, [...pngs(13), pdf('plan.pdf')]);
+			expect(textsIn(session, alert)).toEqual([
+				'13.png: Only 12 files fit here.',
+				'plan.pdf: It is no picture.'
+			]);
 			yield* add(session, pngs(1, 14));
 			expect(textsIn(session, alert)).toEqual(['14.png: Only 12 files fit here.']);
 			yield* session.press('Dismiss 14.png');
@@ -210,9 +213,8 @@ test('a removed picture stays out while others fill its place', () =>
 			yield* pick(session, 'picture 1', 'Remove');
 			yield* add(session, pngs(1, 13));
 			yield* session.expect(within(Locator.text('Removed on save, the list is full'))).toExist();
-			yield* session.press('Undo: 1.png');
 			yield* session.expect(within(Locator.text('12 of 12'))).toExist();
-			yield* session.expect(within(button('Undo: 1.png'))).toExist();
+			yield* session.expect(within(button('Undo: 1.png'))).toHaveAttribute('aria-disabled', 'true');
 		})
 	));
 
@@ -224,7 +226,7 @@ test('a person chooses the first picture and describes the last one', () =>
 			yield* pick(session, 'picture 3', 'Make it first');
 			expect(rowsIn(session)).toEqual(['3.png', '1.png', '2.png']);
 			yield* pick(session, 'picture 2', 'Move down');
-			const last = Locator.inside(placeFor('Picture 3'), input('About'));
+			const last = Locator.inside(placeFor('Picture 3'), HtmlLocator.label('About'));
 			yield* session.type(last, 'From above');
 			yield* save(session);
 			expect((yield* only(hall)).pictures).toMatchObject([
