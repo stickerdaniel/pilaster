@@ -679,7 +679,7 @@ test('a person who signs in after another one gets nothing of their file', async
 	expect(checks.held).toHaveLength(1);
 });
 
-test('a check ends also when its last two answers come before the page draws', async ({
+test('a check ends also when its last two answers come before the page has drawn', async ({
 	page,
 	few
 }) => {
@@ -690,12 +690,20 @@ test('a check ends also when its last two answers come before the page draws', a
 	await give(page, written([['Name', 'Internal'], ...rows]), 'parts.csv');
 	await check(page);
 	await expect.poll(() => checks.held).toHaveLength(2);
-	await tasks.fromNow();
-	let answered = 0;
-	page.on('requestfinished', () => (answered += 1));
+	const rests = await page.evaluateHandle(() => {
+		const later = window.setTimeout;
+		const held: Array<() => void> = [];
+		window.setTimeout = ((run: () => void, ms: number) =>
+			ms > 1 ? later(run, ms) : held.push(run)) as typeof later;
+		return { held, end: () => (window.setTimeout = later) };
+	});
 	checks.release();
-	await expect.poll(() => answered).toBe(2);
-	await page.evaluate(() => new Promise((done) => setTimeout(done, 100)));
+	await expect.poll(() => rests.evaluate(({ held }) => held.length)).toBeGreaterThan(1);
+	await tasks.fromNow();
+	await rests.evaluate(({ held, end }) => {
+		end();
+		for (const run of held) run();
+	});
 	await tasks.release();
 	await expect(page.getByText('All 600 rows are good', { exact: true })).toBeVisible();
 });
