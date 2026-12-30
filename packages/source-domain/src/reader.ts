@@ -82,11 +82,11 @@ import {
 	type Where
 } from './sight.ts';
 import { stampsOf } from './stamps.ts';
+import { sortedIn } from './rows-in-order.ts';
 import {
 	kindIn,
 	openDeletions,
 	openTable,
-	sortedIn,
 	termIn,
 	type Order,
 	type RecordStore,

@@ -39,16 +39,12 @@ import {
 } from './postgres-where.ts';
 import type { NoticeRows } from './notice-rows.ts';
 import type { RunRows } from './run-rows.ts';
+import { bySize, searchedIn, sortKindOf, sortedIn, termsIn } from './rows-in-order.ts';
 import {
-	bySize,
 	exact,
 	kindIn,
 	NOTHING,
 	RecordStore,
-	searchedIn,
-	sortedIn,
-	sortKindOf,
-	termsIn,
 	type Amount,
 	type Group,
 	type InRow,
