@@ -43,6 +43,7 @@ interface SessionState {
 export interface SessionOptions {
 	readonly ended: Schema.Constraint;
 	readonly home: string;
+	readonly logo?: string | undefined;
 	readonly texts?: Partial<SignInTexts>;
 	readonly signOut?: (token: string) => Effect.Effect<unknown, unknown>;
 }
@@ -57,6 +58,7 @@ export class Sessions extends Context.Service<
 		readonly followStore: Effect.Effect<void>;
 		readonly isStored: Effect.Effect<boolean>;
 		readonly texts: SignInTexts;
+		readonly logo: string | undefined;
 	}
 >()('ui/Sessions') {
 	static readonly layer = (options: SessionOptions) =>
@@ -128,6 +130,7 @@ export class Sessions extends Context.Service<
 					state,
 					isEnded,
 					texts: { ...USUAL_TEXTS, ...options.texts },
+					logo: options.logo,
 					signIn: (session) => toTheEnd(enter(session)),
 					signOut: (person) =>
 						toTheEnd(
