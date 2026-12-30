@@ -28,7 +28,8 @@ export class StorageAway extends Schema.TaggedError<StorageAway>()('StorageAway'
 }
 
 export class StorageRefused extends Schema.TaggedError<StorageRefused>()('StorageRefused', {
-	reason: Schema.String
+	reason: Schema.String,
+	cause: Schema.optionalKey(Schema.Defect())
 }) {
 	override get message() {
 		return `The storage for files refused: ${this.reason}`;
@@ -282,10 +283,10 @@ interface Folder {
 	readonly remove: (key: string) => Effect.Effect<void, FileStoreFailed>;
 }
 
-const failedAt = ({ reason, message }: PlatformError) =>
-	reason._tag === 'PermissionDenied'
-		? new StorageRefused({ reason: message })
-		: new StorageAway({ reason: message });
+const failedAt = (cause: PlatformError) =>
+	cause.reason._tag === 'PermissionDenied'
+		? new StorageRefused({ reason: cause.reason._tag, cause })
+		: new StorageAway({ reason: cause.message });
 
 export const folderWriter = (folder: Folder): FileWriter['Service'] => {
 	const { files, paths, arriving, pathsOf, alone, addressFor, remove } = folder;
