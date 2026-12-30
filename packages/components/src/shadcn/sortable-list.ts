@@ -4,7 +4,8 @@ import type { Html } from 'effect/ui/html';
 import { SortableList, type SortableListAnnouncement } from 'effect/ui/kit';
 import { SlideRows } from '../slide-rows.ts';
 import { buttonClass } from './button.ts';
-import { ChevronDownIcon, ChevronUpIcon, GripVerticalIcon, Icon } from './icon.ts';
+import { ChevronDownIcon, Icon } from './icon.ts';
+import { ChevronUpIcon, GripVerticalIcon } from './order-icons.ts';
 import { cn } from './utils.ts';
 
 export { SortableList };
