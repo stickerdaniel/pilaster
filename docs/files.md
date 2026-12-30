@@ -165,7 +165,7 @@ A [work](actions.md#work-that-takes-minutes) with `gives: 'file'` writes its fil
 - A file of up to 8 MB goes out in one request, and a larger one in parts of 8 MB. It appears with the last request, so an attempt that was cut leaves no half of a file. The server removes its parts at the end of the work.
 - The server removes the file 7 days after the end of the work, or before a record that it read counts as [deleted for good](storage.md#delete-a-record-for-good).
 - When the storage refuses to remove it, the server asks again after 1, 2, 4, 8 and 16 hours, and then once a day.
-- Keep the storage in your server for 7 days after a release that takes away the last work. Without it the files stay, and the log has the key of each one.
+- Keep the storage in your server for 7 days after a release that takes away the last work. Without it the files stay, and the log has the key of each one. Such a file can hold a record that was deleted for good later, so remove it by hand.
 
 ## An import
 

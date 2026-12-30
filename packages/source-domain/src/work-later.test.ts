@@ -67,12 +67,16 @@ const openWeeks = Effect.gen(function* () {
 	const { database, sql, placesOf } = yield* openPlaces(postgres);
 	const time = yield* makeTime;
 	const storage = makeStorage();
-	const serve = Effect.fnUntraced(function* (does: Partial<Does>, hasWorks = true) {
+	const serve = Effect.fnUntraced(function* (
+		does: Partial<Does>,
+		hasWorks = true,
+		files: Pick<typeof storage, 'layer'> = storage
+	) {
 		const server = yield* Scope.make();
 		yield* Effect.addFinalizer(() => Scope.close(server, Exit.void));
 		const reports = yield* openReports({
 			clock: time.clock,
-			storage,
+			storage: files,
 			store: layerPostgres(database),
 			host: durableProcessWith({}).pipe(Layer.provide(database), Layer.orDie),
 			does,
@@ -225,6 +229,42 @@ test(
 				yield* second.settled(placesOf(TYPED), (places) => places.length === 0);
 				expect(storage.files.size).toBe(0);
 				expect(yield* countIn('run_steps')).toBe(0);
+			})
+		),
+	LONG
+);
+
+test(
+	'a release without a storage ends a deletion once the 7 days of the file are over, and names the file that stays',
+	() =>
+		run(
+			Effect.gen(function* () {
+				const { serve, time, storage } = yield* openWeeks;
+				const first = yield* serve({});
+				yield* first.stock(SHELF);
+				yield* first.ada.StockFile({ id: 'left', of: 'all' });
+				yield* first.ended('left');
+				yield* first.stop;
+				yield* time.jump('70 seconds');
+				const nowhere = { layer: Layer.empty as unknown as typeof storage.layer };
+				const { deletionOf, heard, isErased, remove, settled } = yield* serve({}, false, nowhere);
+				yield* remove('p-1');
+				yield* settled(
+					Effect.sync(() => heard.join()),
+					(said) => said.includes('still holds values')
+				);
+				expect(yield* deletionOf('p-1')).toBe('running');
+				yield* time.jump('7 days');
+				yield* settled(
+					Effect.sync(() => heard.join()),
+					(said) => said.includes('Files of a run stay')
+				);
+				yield* time.jump('1 hour');
+				yield* isErased('p-1');
+				yield* remove('p-2');
+				yield* isErased('p-2');
+				const [key = 'none'] = storage.files.keys();
+				expect(heard.filter((said) => said.includes('may hold')).join()).toContain(key);
 			})
 		),
 	LONG
