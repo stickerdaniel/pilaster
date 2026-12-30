@@ -11,12 +11,19 @@ import {
 	ZapIcon,
 	type IconData
 } from '#repo/components/internal';
-import { lineOf, valueIn, type Hit, type Target } from '#repo/core/internal';
+import {
+	DUPLICATE,
+	lineOf,
+	valueIn,
+	type AnyAction,
+	type Hit,
+	type Target
+} from '#repo/core/internal';
 import { iconOf } from './action-icon.ts';
 import type { Desk } from './desk.ts';
 import { labelsOf, surfaceTitle, valuesOf, type AnyRow, type Kit } from './kit.ts';
 import type { Navigation } from './navigation.ts';
-import { routeTo, type AnyRoutes } from './routes.ts';
+import { COPY_OF, routeTo, type AnyRoutes } from './routes.ts';
 import type { Here } from './search-here.ts';
 import type { Searching } from './searching.ts';
 
@@ -141,6 +148,13 @@ export const searchRowsOf = (
 		const values = valuesOf(row.record);
 		const { badge, line } = lineOf(kit.resource);
 		const name = kit.titleOf(row, person);
+		const { id } = row.record;
+		const formOf = (action: AnyAction) => {
+			if (action === kit.update) return routeTo(kit.resource.resourceName, 'edit', { id });
+			return action.actionName === DUPLICATE
+				? routeTo(kit.resource.resourceName, 'new', { search: { [COPY_OF]: id } })
+				: undefined;
+		};
 		return {
 			id: 'here',
 			title: `On this ${kit.noun.one}`,
@@ -148,26 +162,20 @@ export const searchRowsOf = (
 				.flatMap((id) => textIn(kit, id, values[id], labelsOf(row)[id]))
 				.join(', '),
 			rows: [
-				...[...kit.mainOffers(available), ...kit.otherOffers(available)].flatMap(
+				...[...kit.mainOffers(available), ...kit.otherOffers(available, person)].flatMap(
 					({ action, reason }): readonly Row[] => {
 						if (reason !== undefined) return [];
-						const isEdit = action === kit.update;
+						const form = formOf(action);
 						return [
 							{
 								id: `act ${action.actionName}`,
 								title: surfaceTitle(action, kit, name),
 								alias: action.title,
-								...(!isEdit && kit.runsAtOnce(action, { row, many: null }, person)
+								...(!form && kit.runsAtOnce(action, { row, many: null }, person)
 									? AT_ONCE
 									: { ...FORM, meta: 'Opens the form here' }),
-								icon: iconOf(action, isEdit ? PencilIcon : ZapIcon),
-								goal: isEdit
-									? link(
-											routes.print(
-												routeTo(kit.resource.resourceName, 'edit', { id: row.record.id })
-											)
-										)
-									: { _tag: 'Act', action: action.actionName }
+								icon: iconOf(action, form ? PencilIcon : ZapIcon),
+								goal: form ? link(routes.print(form)) : { _tag: 'Act', action: action.actionName }
 							}
 						];
 					}
