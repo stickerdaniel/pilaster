@@ -144,9 +144,7 @@ export const Waiting = Html.component({
 			const isArrow = key === 'ArrowDown' || key === 'ArrowUp';
 			if (isArrow && !kept.opens) return WaitingMessage.Opened();
 			const isKept = isButton
-				? isArrow ||
-					(kept.opens && key === 'Enter') ||
-					(isLetter(key) && (kept.opens || key !== ' '))
+				? isArrow || (kept.opens && key === 'Enter') || (isLetter(key) && (asked || key !== ' '))
 				: isArrow ||
 					(kept.text === ''
 						? !readonly && ['Backspace', 'ArrowLeft'].includes(key)

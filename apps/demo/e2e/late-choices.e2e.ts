@@ -1,0 +1,214 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { DIST } from '../src/testing/dist.ts';
+import { firstFocus, open, test } from './demo.ts';
+
+const ORIGIN = 'http://localhost';
+
+const holdChoices = async (page: Page) => {
+	const gate = Promise.withResolvers<void>();
+	const asked: string[] = [];
+	let fails = false;
+	await page.route('**/assets/*.js', async (route) => {
+		const { pathname } = new URL(route.request().url());
+		if (!(await readFile(join(DIST, pathname), 'utf8')).includes('data-combobox-chips'))
+			return route.fallback();
+		asked.push(pathname);
+		if (fails) return route.abort();
+		await gate.promise;
+		return route.fallback();
+	});
+	return {
+		asked,
+		release: gate.resolve,
+		fail: (now: boolean) => {
+			fails = now;
+		}
+	};
+};
+
+const openGallery = async (page: Page) => {
+	await page.route(`${ORIGIN}/**`, (route) =>
+		route.fulfill({ path: join(DIST, new URL(route.request().url()).pathname) })
+	);
+	const code = await holdChoices(page);
+	await page.goto(`${ORIGIN}/e2e/gallery.html`);
+	const form = (name: string) => page.getByRole('region', { name, exact: true });
+	const chooser = (name: string, within = 'Empty') =>
+		form(within).getByRole('combobox', { name, exact: true });
+	await expect(chooser('Shelf')).toBeVisible();
+	return { ...code, form, chooser };
+};
+
+const arrived = (page: Page) =>
+	expect(page.locator('[data-slot=combobox-trigger]:not([data-combobox-trigger])')).toHaveCount(0);
+
+const PRESSES: Readonly<Record<string, (chooser: Locator) => Promise<void>>> = {
+	'a click': (chooser) => chooser.click(),
+	Enter: (chooser) => chooser.press('Enter'),
+	Space: (chooser) => chooser.press('Space'),
+	'the arrow down': (chooser) => chooser.press('ArrowDown')
+};
+
+for (const [name, press] of Object.entries(PRESSES)) {
+	test(`${name} on a field before its code opens the choices once it is there`, async ({
+		page
+	}) => {
+		const { chooser, release } = await openGallery(page);
+		const shelf = chooser('Shelf');
+		await press(shelf);
+		await expect(shelf).toHaveAttribute('aria-expanded', 'true');
+		await expect(page.getByRole('option')).toHaveCount(0);
+		release();
+		await expect(page.getByRole('option')).toHaveCount(3);
+		await page.getByRole('option', { name: 'Reading room' }).click();
+		await expect(shelf).toHaveText('Reading room');
+		await expect(shelf).toBeFocused();
+	});
+
+	test(`${name} on the size of a page before its code opens the sizes once it is there`, async ({
+		page,
+		few
+	}) => {
+		const { asked, release } = await holdChoices(page);
+		await open(page, few);
+		await expect(page.getByRole('row')).toHaveCount(4);
+		expect(asked).toEqual([]);
+		const size = page.getByRole('combobox', { name: 'Rows per page' });
+		await press(size);
+		await expect(size).toHaveAttribute('aria-expanded', 'true');
+		release();
+		await page.getByRole('option', { name: '50' }).click();
+		await expect(size).toHaveText('50');
+	});
+}
+
+test('a mouse that is down while the code arrives still opens the choices', async ({ page }) => {
+	const { chooser, release } = await openGallery(page);
+	await chooser('Cover').hover();
+	await page.mouse.down();
+	release();
+	await arrived(page);
+	await page.mouse.up();
+	await expect(page.getByRole('option')).toHaveCount(2);
+});
+
+test('a person who types ahead of the code finds the record', async ({ page }) => {
+	const { chooser, release } = await openGallery(page);
+	const author = chooser('Author');
+	await author.press('Enter');
+	await page.keyboard.type('hugo fair');
+	release();
+	await expect(page.getByRole('combobox', { name: 'Search author' })).toHaveValue('hugo fair');
+	await expect(page.getByRole('option')).toHaveText(['HFHugo Fairfax']);
+	await page.keyboard.press('Enter');
+	await expect(author).toHaveText('HFHugo Fairfax');
+});
+
+test('a first letter ahead of the code picks a choice of a closed field', async ({ page }) => {
+	const { chooser, release } = await openGallery(page);
+	const cover = chooser('Cover');
+	await cover.focus();
+	await page.keyboard.type('pa');
+	release();
+	await expect(cover).toHaveText('Paperback');
+	await expect(cover).toBeFocused();
+});
+
+test('a tag that a person types ahead of the code is added', async ({ page }) => {
+	const { chooser, form, release } = await openGallery(page);
+	const tags = chooser('Tags');
+	await tags.click();
+	await page.keyboard.type('Night');
+	await page.keyboard.press('Enter');
+	release();
+	await expect(form('Empty').getByRole('button', { name: 'Remove Night' })).toBeVisible();
+	await expect(tags).toHaveValue('');
+	await page.keyboard.type('Quiet');
+	await expect(tags).toHaveValue('Quiet');
+});
+
+test('a person removes a tag ahead of the code', async ({ page }) => {
+	const { form, release } = await openGallery(page);
+	const remove = (name: string) => form('Filled').getByRole('button', { name: `Remove ${name}` });
+	await remove('Slow').click();
+	await expect(remove('Slow')).toHaveCount(0);
+	release();
+	await arrived(page);
+	await expect(remove('Slow')).toHaveCount(0);
+	await expect(remove('Harbour')).toBeVisible();
+});
+
+test('Escape takes a press ahead of the code back', async ({ page }) => {
+	const { chooser, release } = await openGallery(page);
+	const shelf = chooser('Shelf');
+	await shelf.press('Enter');
+	await shelf.press('Escape');
+	await expect(shelf).toHaveAttribute('aria-expanded', 'false');
+	release();
+	await arrived(page);
+	await expect(page.getByRole('option')).toHaveCount(0);
+	await expect(shelf).toBeFocused();
+});
+
+test('the focus stays in a form while the code arrives, and a press there opens the choices', async ({
+	page,
+	few
+}) => {
+	const { release } = await holdChoices(page);
+	await open(page, few, { path: '/bookings/new' });
+	await firstFocus(page);
+	const dialog = page.getByRole('dialog', { name: 'New booking' });
+	const team = dialog.getByRole('combobox', { name: 'Team' });
+	await team.focus();
+	release();
+	await arrived(page);
+	await expect(team).toBeFocused();
+	await team.press('Enter');
+	await expect(page.getByRole('option').first()).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('option')).toHaveCount(0);
+	await expect(dialog).toBeVisible();
+	await expect(team).toBeFocused();
+});
+
+test('a person hears that the choices did not arrive and tries again', async ({ page }) => {
+	const { chooser, fail, release } = await openGallery(page);
+	fail(true);
+	release();
+	await page.reload();
+	const shelf = chooser('Shelf');
+	await expect(shelf).toBeVisible();
+	await expect(page.getByRole('alert')).toHaveCount(0);
+	await shelf.click();
+	await expect(page.getByRole('alert')).toHaveText(
+		'The choices did not arrive. Try again, or reload the page.'
+	);
+});
+
+for (const width of [1440, 390])
+	for (const colorScheme of ['light', 'dark'] as const)
+		test(`a form looks the same before and after its code at ${width} px, ${colorScheme}`, async ({
+			page
+		}) => {
+			await page.setViewportSize({ width, height: 900 });
+			await page.emulateMedia({ colorScheme });
+			const { form, release } = await openGallery(page);
+			await expect(page.locator('[contenteditable=true]').first()).toBeVisible();
+			await page.waitForLoadState('load');
+			const shots = async () => {
+				const taken = [];
+				for (const name of ['Filled', 'Empty', 'With an error'])
+					taken.push(await form(name).screenshot({ animations: 'disabled', caret: 'hide' }));
+				return taken.map((shot) => shot.toString('base64'));
+			};
+			const before = await shots();
+			release();
+			await arrived(page);
+			expect((await shots()).map((shot, index) => shot === before[index])).toEqual([
+				true,
+				true,
+				true
+			]);
+		});
