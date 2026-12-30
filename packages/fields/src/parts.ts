@@ -188,6 +188,7 @@ export const SelectInput = <Msg>(
 				describedBy,
 				size: 'default',
 				side: 'bottom',
+				loads: 'at once',
 				...(opens && { opens })
 			},
 			onEmit: { Picked: ({ value }) => onChange(value) }

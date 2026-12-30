@@ -421,3 +421,53 @@ export const queriesOf = <
 		)
 	};
 };
+
+export interface Asked<
+	R extends AnyResource,
+	N extends string,
+	Session extends Right,
+	Rights extends RightPair,
+	Other extends Schema.Struct.Fields
+> {
+	readonly resource: R;
+	readonly name: N;
+	readonly session: Session;
+	readonly rights: Rights;
+	readonly other: Other;
+}
+type AnyAsked = Asked<AnyResource, string, Right, RightPair, Schema.Struct.Fields>;
+type Queries<A extends AnyAsked> = ReturnType<
+	typeof queriesOf<A['resource'], A['name'], A['session'], A['rights'], A['other']>
+>;
+type QueryOf<A extends AnyAsked, Read extends keyof Queries<A>> = Queries<A>[Read];
+
+export interface PageQuery<A extends AnyAsked> extends QueryOf<A, 'list'> {
+	readonly queryName: `${A['name']}Page`;
+}
+export interface CountQuery<A extends AnyAsked> extends QueryOf<A, 'total'> {
+	readonly queryName: `${A['name']}Count`;
+}
+export interface TallyQuery<A extends AnyAsked> extends QueryOf<A, 'tally'> {
+	readonly queryName: `${A['name']}Tally`;
+}
+export interface LastPageQuery<A extends AnyAsked> extends QueryOf<A, 'lastPage'> {
+	readonly queryName: `${A['name']}LastPage`;
+}
+export interface DetailsQuery<A extends AnyAsked> extends QueryOf<A, 'record'> {
+	readonly queryName: `${A['name']}Details`;
+}
+export interface ActionsQuery<A extends AnyAsked> extends QueryOf<A, 'available'> {
+	readonly queryName: `${A['name']}Actions`;
+}
+export interface ChoicesQuery<A extends AnyAsked> extends QueryOf<A, 'choices'> {
+	readonly queryName: `${A['name']}Choices`;
+}
+export interface QueriesFor<A extends AnyAsked> {
+	readonly list: PageQuery<A>;
+	readonly total: CountQuery<A>;
+	readonly tally: TallyQuery<A>;
+	readonly lastPage: LastPageQuery<A>;
+	readonly record: DetailsQuery<A>;
+	readonly available: ActionsQuery<A>;
+	readonly choices: ChoicesQuery<A>;
+}

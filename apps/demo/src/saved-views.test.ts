@@ -298,7 +298,7 @@ test('the one search finds a view by its name, under the new one after renaming,
 		})
 	));
 
-test('a removed view leaves the list as it is, and Undo brings it back', () =>
+test('a removed view leaves the list as it is, Undo brings it back, and it can go again', () =>
 	run((demo) =>
 		Effect.gen(function* () {
 			yield* keeps(demo, OFFICE, view('one', { name: 'Public' }));
@@ -310,6 +310,30 @@ test('a removed view leaves the list as it is, and Undo brings it back', () =>
 			yield* session.expect(button('Save view')).toExist();
 			yield* press(session, button('Undo'));
 			expect(textsOf(session, viewName)).toEqual(['Public']);
+			expect(yield* viewsOf(demo)).toEqual([view('one', { name: 'Public' })]);
+			yield* pickOf(session, 'Public', 'Remove');
+			expect(yield* viewsOf(demo)).toEqual([]);
+		})
+	));
+
+test('a view that Undo brought back stays when another tab writes what it knew during the removal', () =>
+	run((demo) =>
+		Effect.gen(function* () {
+			const store = yield* freshStore;
+			yield* keeps(demo, OFFICE, view('one', { name: 'Public' }));
+			const session = yield* opens(demo, `${FILTERED}&saved_view=one`, { store });
+			const removal = yield* session.delayNext('PilasterArrange');
+			yield* session.click(button('View "Public"'));
+			yield* session.click(item('Remove'));
+			yield* session.until(removal.caught);
+			const during = JSON.parse((yield* store.get(`signed-in/${OFFICE}/views`)) ?? '{}');
+			yield* removal.release;
+			yield* session.answered;
+			yield* session.expect(inMenu('Public')).toBeAbsent();
+			yield* press(session, button('Undo'));
+			yield* session.play.mounted(OtherTabs, { views: during });
+			yield* session.answered;
+			yield* session.expect(inMenu('Public')).toExist();
 			expect(yield* viewsOf(demo)).toEqual([view('one', { name: 'Public' })]);
 		})
 	));

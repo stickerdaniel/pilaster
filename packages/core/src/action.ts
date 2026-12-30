@@ -142,7 +142,7 @@ interface Refusal<Rejection, Input extends string, S, Typed, Given> {
 	readonly sendAgain?: { sendAgain(rejection: Rejection): Partial<Given> }['sendAgain'];
 }
 
-interface AnyRefusal {
+export interface AnyRefusal {
 	readonly at?: readonly string[] | ((rejection: never) => readonly string[]);
 	readonly text: (rejection: never, about: About) => string;
 	readonly each?: ((rejection: never) => readonly object[]) | undefined;
