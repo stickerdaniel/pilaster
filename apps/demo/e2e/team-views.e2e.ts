@@ -38,6 +38,23 @@ const share = ({ clientOf }: Demo, person: string, filters: object) =>
 			})
 		)
 	);
+const drop = ({ clientOf }: Demo, person: string) =>
+	Effect.runPromise(
+		Effect.scoped(
+			Effect.gen(function* () {
+				const client = yield* clientOf(person);
+				const { team } = yield* client.PilasterPulse({ desk: null, team: null });
+				const held = team?.views.find(({ id }) => id === 'cheap');
+				yield* client.PilasterShareViews({
+					change: {
+						_tag: 'DropView',
+						view: { id: 'cheap', resource: 'Repairs' },
+						replaces: held?.version ?? 0
+					}
+				});
+			})
+		)
+	);
 const saved = ({ clientOf }: Demo) =>
 	Effect.runPromise(
 		Effect.scoped(
@@ -107,7 +124,10 @@ test('the keyboard alone settles a view that two people changed, and Escape chan
 	await expect(button(page, 'View "Cheap"')).toBeFocused();
 });
 
-test('"Save as new" in the question opens the form for a new view', async ({ page, few }) => {
+test('"Save as new" in the question opens the form, for a changed view and for a removed one', async ({
+	page,
+	few
+}) => {
 	await share(few, ADA, { cost: [{ to: 200 }] });
 	await open(page, few, { path: CHEAP });
 	await expect(nameOf(page)).toHaveText('Cheap');
@@ -123,6 +143,18 @@ test('"Save as new" in the question opens the form for a new view', async ({ pag
 	await page.keyboard.press('Enter');
 	await expect(nameOf(page)).toHaveText('Mine');
 	expect(await saved(few)).toEqual([{ cost: [{ to: 300 }] }]);
+
+	await page.goto(`${few.url}/repairs?cost=..300&saved_view=team.cheap`);
+	await expect(nameOf(page)).toHaveText('Cheap');
+	await drop(few, BEN);
+	await page.goto(`${few.url}${MINE}`);
+	await expect(nameOf(page)).toHaveText('Cheap, removed');
+	await button(page, 'Save as new').click();
+	await expect(dialog.getByLabel('Name')).toHaveValue('Cheap');
+	await dialog.getByRole('checkbox', { name: /^For everybody/ }).click();
+	await dialog.getByRole('button', { name: 'Save view' }).click();
+	await expect(nameOf(page)).toHaveText('Cheap');
+	expect(await saved(few)).toEqual([{ cost: [{ to: 500 }] }]);
 });
 
 test.describe('on a phone', () => {

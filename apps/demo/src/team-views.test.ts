@@ -289,7 +289,7 @@ test('a value that both changed is replaced only after the person read it, and w
 			expect(text).toMatch(/The team will lose "up to .*300.*" and keep the rest\./);
 			expect(linesIn(cem)).toHaveLength(2);
 			yield* cem.expect(tick('Cost in coins')).toBeChecked();
-			yield* cem.expect(tick('Internal')).not.toBeChecked();
+			yield* cem.expect(tick('Internal')).toBeChecked(false);
 			expect(yield* teamOf(demo)).toMatchObject([{ savedBy: nameOf(BEN) }]);
 
 			yield* press(cem, inDialog(button('Cancel')));
@@ -329,7 +329,7 @@ test('a third person who saves while the dialog is open is not run over', () =>
 		})
 	));
 
-test('the person keeps the saved value by clearing its box, and can save the own view as a new one', () =>
+test('the person keeps the saved value by clearing its box', () =>
 	run((demo) =>
 		Effect.gen(function* () {
 			yield* shares(demo, ADA, view('one', { name: 'Cheap' }));
@@ -343,17 +343,6 @@ test('the person keeps the saved value by clearing its box, and can save the own
 			expect(yield* teamOf(demo)).toMatchObject([
 				{ filters: { cost: [{ to: 300 }], internal: [false] } }
 			]);
-
-			yield* follow(cem, at('cost=..600&internal=false'));
-			yield* shares(demo, BEN, view('one', { name: 'Cheap', filters: { cost: [{ to: 700 }] } }));
-			yield* press(cem, button('Save'));
-			yield* press(cem, inDialog(button('Save as new')));
-			yield* nameIt(cem, 'Mine');
-			expect(yield* ownOf(demo, CEM)).toMatchObject([
-				{ name: 'Mine', filters: { cost: [{ to: 600 }], internal: [false] } }
-			]);
-			expect(yield* teamOf(demo)).toMatchObject([{ filters: { cost: [{ to: 700 }] } }]);
-			expect(textsOf(cem, viewName)).toEqual(['Mine']);
 		})
 	));
 
@@ -392,7 +381,7 @@ test('a tab that is loaded again still knows which value the other person change
 		})
 	));
 
-test('a view that somebody removed meanwhile can live on as a new one', () =>
+test('a view that somebody removed meanwhile keeps its name on the page, and nothing is replaced', () =>
 	run((demo) =>
 		Effect.gen(function* () {
 			yield* shares(demo, ADA, view('one', { name: 'Cheap' }));
@@ -402,12 +391,11 @@ test('a view that somebody removed meanwhile can live on as a new one', () =>
 			yield* press(cem, button('Save'));
 			expect(textsOf(cem, dialog).join()).toContain('The team no longer has it.');
 			expect(textsOf(cem, viewName)).toEqual(['Cheap, removed']);
-			yield* press(cem, inDialog(button('Save as new')));
-			yield* press(cem, box);
-			yield* press(cem, inDialog(button('Save view')));
-			expect(yield* teamOf(demo)).toMatchObject([
-				{ name: 'Cheap', filters: { cost: [{ to: 500 }] } }
-			]);
+			yield* cem.expect(inDialog(button('Save as new'))).toExist();
+			yield* press(cem, inDialog(button('Cancel')));
+			expect(offersIn(cem)).toEqual(['Save as new']);
+			expect(addressOf(cem).get('cost')).toBe('..500');
+			expect(yield* teamOf(demo)).toEqual([]);
 		})
 	));
 

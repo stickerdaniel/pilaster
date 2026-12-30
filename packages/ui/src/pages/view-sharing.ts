@@ -112,11 +112,17 @@ export class MoveView extends Command.Service<MoveView>()('ui/MoveView', {
 	success: Moved
 }) {}
 
+interface Given<Replaces> {
+	readonly team: readonly TeamView[];
+	readonly view: SavedView;
+	readonly replaces: Replaces;
+}
+
 const inPlace = Effect.context<LateCalls | ReadPulse | Query.Cache>();
 
-const shareAs = ({ team, view, replaces }: typeof ShareView.args.Type) =>
+const shareAs = ({ team, view, replaces }: Given<number | null>) =>
 	sharing(team, view, { _tag: 'KeepView', view, replaces });
-const unshare = ({ team, view, replaces }: typeof UnshareView.args.Type) =>
+const unshare = ({ team, view, replaces }: Given<number>) =>
 	sharing(team, view, { _tag: 'DropView', view: placeOf(view), replaces });
 
 const moving = Effect.fnUntraced(function* ({
@@ -124,7 +130,7 @@ const moving = Effect.fnUntraced(function* ({
 	team,
 	view,
 	replaces
-}: typeof MoveView.args.Type) {
+}: Given<number | null> & { readonly person: string }) {
 	if (replaces === null) {
 		const all = yield* shareAs({ team, view, replaces });
 		if (all._tag !== 'Done') return { own: null, all };

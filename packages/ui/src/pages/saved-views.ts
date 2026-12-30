@@ -221,7 +221,7 @@ export const viewOn = (
 	return {
 		columns,
 		changedTo: (choice: Shown | null): ColumnsOnView | null =>
-			key && choice && { id: key, columns: { ...columns, ...choice } },
+			key !== null && choice && { id: key, columns: { ...columns, ...choice } },
 		back: saved && addressOf(seen, saved),
 		saves: Object.fromEntries(differing.map((field) => [field, saved?.filters[field] ?? []])),
 		bar: (names: Names) => ({

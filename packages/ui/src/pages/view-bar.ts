@@ -165,10 +165,22 @@ type Step = Component.Update<
 	typeof BarProps.Type
 >;
 
+interface Choosable {
+	readonly value: Item;
+	readonly label: string;
+	readonly hint?: string;
+	readonly icon: typeof PencilIcon;
+}
+
 const FocusTheBar = FocusBar.make({ ref: Bar }).pipe(Command.asNoop);
 
 const asking = ($: Step, asked: Omit<typeof Asked.Type, 'open'>) =>
-	$.evolve({ asked: () => ({ ...asked, open: true }), asksNew: () => false });
+	$.evolve({
+		asked: () => ({ ...asked, open: true }),
+		asksNew: () => false,
+		menu: () => false,
+		retries: () => false
+	});
 const askNew = ($: Step) =>
 	asking($, { for: 'new', id: SecureRandom.uuidV4Unsafe(), name: $.props.gone ?? '' });
 
@@ -176,9 +188,11 @@ const versionOf = (view: AnyView | null) => (view && isTeam(view) ? view.version
 
 const saveForAll = ($: Step) => {
 	const { view, merge, team } = $.props;
-	const next = $.evolve({ retries: () => false });
+	const next = $.evolve({ retries: () => false, sends: () => false });
 	if (!view || !merge || !isTeam(view) || merge.isAsked)
-		return asking(next, { for: 'clash', id: view?.id ?? '', name: view?.name ?? '' });
+		return asking($, { for: 'clash', id: view?.id ?? '', name: view?.name ?? '' }).evolve({
+			sends: () => false
+		});
 	const { saved, mine, differences, hasMine, hasTheirs } = merge;
 	const taken = differences.flatMap(({ key, isMine }) => (isMine ? [key] : []));
 	const content = mergedWith(saved, mine, taken);
@@ -205,9 +219,10 @@ const saveForAll = ($: Step) => {
 const move = ($: Step, to: 'share' | 'own') => {
 	const { person, view, shared, team } = $.props;
 	const moving = to === 'share' ? shared : view && savedOf(view);
-	if (!view || !moving || $.model.sends) return $.model;
+	const next = $.evolve({ menu: () => false });
+	if (!view || !moving || $.model.sends) return next;
 	if (to === 'share' && team.some((other) => isTwin(moving, other)))
-		return $.send(
+		return next.send(
 			ToastProvider,
 			failedToast(
 				`view ${view.id}`,
@@ -215,7 +230,7 @@ const move = ($: Step, to: 'share' | 'own') => {
 				'The team has another view of this name.'
 			)
 		);
-	return $.evolve({ sends: () => true }).run(
+	return next.evolve({ sends: () => true }).run(
 		MoveView.make({
 			person,
 			team,
@@ -305,18 +320,17 @@ export const ViewBar = Html.component({
 				$.evolve({ asked: (asked) => asked && { ...asked, open: false }, asksNew: () => true }),
 			Picked: ($, { item }) => {
 				const { view } = $.props;
-				const next = $.evolve({ menu: () => false });
-				if (!view) return next;
-				if (item === 'rename') return asking(next, { for: 'rename', id: view.id, name: view.name });
+				if (!view) return $.evolve({ menu: () => false });
+				if (item === 'rename') return asking($, { for: 'rename', id: view.id, name: view.name });
 				return item === 'remove'
-					? next.emit(
+					? $.evolve({ menu: () => false }).emit(
 							ViewEvents.Arranged({
 								id: null,
 								choice: { removes: { id: view.id, tab: TAB, view } },
 								shows: null
 							})
 						)
-					: move(next, item);
+					: move($, item);
 			},
 			PressedSave: ($) => {
 				const { person, view, now } = $.props;
@@ -365,8 +379,10 @@ export const ViewBar = Html.component({
 				const choice = { team: sent.team, teamAt: sent.at };
 				if (sent._tag === 'Changed') {
 					const isKnown = versionOf(sent.view) === versionOf($.props.view);
-					const told = next.emit(ViewEvents.Arranged({ id: null, choice, shows: null }));
-					return isKnown ? saveForAll(told) : told.evolve({ retries: () => true });
+					const told = ViewEvents.Arranged({ id: null, choice, shows: null });
+					return isKnown
+						? saveForAll($).emit(told)
+						: next.evolve({ retries: () => true }).emit(told);
 				}
 				const kept = next.emit(ViewEvents.Arranged({ id: key, choice, shows: content }));
 				return others === null
@@ -419,24 +435,24 @@ export const ViewBar = Html.component({
 			const isOfAll = view !== null && isTeam(view);
 			const mayChange = !isOfAll || view.mayChange;
 			const foot = isOfAll ? savedText(view) : FOOT;
-			const items = [
-				{ value: 'rename', label: 'Rename', icon: PencilIcon },
+			const items: readonly Choosable[] = [
+				{ value: 'rename' as const, label: 'Rename', icon: PencilIcon },
 				isOfAll && {
-					value: 'own',
+					value: 'own' as const,
 					label: 'Only for me',
 					hint: 'The team will lose it.',
 					icon: UserIcon
 				},
 				!isOfAll &&
 					shared && {
-						value: 'share',
+						value: 'share' as const,
 						label: 'For everybody',
 						hint: `Everybody who can open ${title} will see it.`,
 						icon: UsersIcon
 					},
-				{ value: 'remove', label: 'Remove', icon: Trash2Icon }
+				{ value: 'remove' as const, label: 'Remove', icon: Trash2Icon }
 			].filter((item) => typeof item === 'object' && item !== null);
-			const sheetRow = ({ value, label: name, hint, icon }: (typeof items)[number]) =>
+			const sheetRow = ({ value, label: name, hint, icon }: Choosable) =>
 				h.li
 					.key(value)
 					.class(cn(value === 'remove' && 'mt-2 border-t pt-2'))
@@ -449,7 +465,7 @@ export const ViewBar = Html.component({
 								)
 							)
 							.attr('type', 'button')
-							.on('click', isItem(value) ? ViewMessage.Picked({ item: value }) : undefined)
+							.on('click', ViewMessage.Picked({ item: value }))
 							.children(
 								Icon(h, icon, cn('size-4', value !== 'remove' && 'text-muted-foreground')),
 								h.span
