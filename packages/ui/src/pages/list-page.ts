@@ -104,18 +104,22 @@ import { rowMenuOf } from './row-menu.ts';
 import { SavedChange } from './saved.ts';
 import {
 	allOf,
+	boxFor,
 	cleared,
-	countOf,
 	EndedRun,
+	exceptIn,
 	followed,
+	footOf,
 	isEmptied,
+	isNone,
 	isTickedIn,
 	manyOf,
 	NOTHING,
-	REFUSED,
 	rowPicked,
+	rowsOf,
 	Selection,
 	takenBy,
+	type InSight,
 	type PageOfRows
 } from './selection.ts';
 
@@ -197,11 +201,10 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 	const { resource, queries, noun } = kit;
 	const { resourceName, lens } = resource;
 	const { noun: records } = kit.acts;
+	const nouns = { rows: noun, records, areOwn: !kit.showsRecords };
 	const RowMenu = rowMenuOf(kit);
 	const name = lens?.lensId ?? resourceName;
 	const Heading = Html.ref(`${name}Heading`, 'h1');
-	const selectedRows = (count: number) =>
-		`${count.toLocaleString('en')} selected ${count === 1 ? noun.one : noun.other}`;
 	const ColumnsPopup = Component.lazy('Columns', () =>
 		import('./columns.ts').then(({ columnsPopupOf }) => columnsPopupOf(kit))
 	);
@@ -219,6 +222,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		readonly page: PageResult;
 		readonly neighbours: ReadonlyArray<{ readonly result: PageResult }>;
 		readonly total: Query.Result<typeof queries.CountRecords>;
+		readonly without: Query.Result<typeof queries.CountRecords>;
 		readonly lastPage: Query.Result<typeof queries.FindLastPage>;
 		readonly long?: Long;
 		readonly follows?: string | undefined;
@@ -266,7 +270,8 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		queries: Queried
 	): Queried => {
 		const under = longUnder(props);
-		return (under && lateLong()?.longRows(under, long, queries)) || queries;
+		const rows = under && lateLong()?.longRows(under, long, queries);
+		return rows ? { ...rows, without: queries.without } : queries;
 	};
 
 	const filteredIn = (props: RowsProps) => {
@@ -508,11 +513,18 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		};
 	};
 
-	const followedIn = (
-		selection: Selection,
-		props: RowsProps,
-		queries: Parameters<typeof pageOfRows>[1]
-	) => {
+	const seenIn = (props: RowsProps, queries: Queried): InSight => {
+		const total = totalIn(queries.total);
+		const page = Option.getOrUndefined(AsyncResult.value(pageAfter(queries.page, props.saved)));
+		return {
+			rows: pageOfRows(props, queries).rows,
+			isWhole: page !== undefined && total !== undefined && page.entries.length >= total,
+			total,
+			without: kit.countsWithout ? totalIn(queries.without) : null
+		};
+	};
+
+	const followedIn = (selection: Selection, props: RowsProps, queries: Queried) => {
 		const results = [queries.page, ...queries.neighbours.map(({ result }) => result)];
 		const isRead = results.every((result) => AsyncResult.isSuccess(result) && !result.waiting);
 		return followed(selection, {
@@ -520,7 +532,8 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			ended: props.ended.filter(
 				({ shown }) => shown === null || shown === (sideOf(listingIn(props).filters) ?? 'any')
 			),
-			page: isRead ? pageOfRows(props, queries) : undefined
+			page: isRead ? pageOfRows(props, queries) : undefined,
+			seen: seenIn(props, queries)
 		});
 	};
 
@@ -657,6 +670,15 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				query: queries.CountRecords,
 				args: ({ props }) => filteredIn(props)
 			},
+			without: {
+				query: queries.CountRecords,
+				args: ({ props, model: { selection } }) => {
+					const asked = filteredIn(props);
+					const except = selection.under === underOf(props) ? exceptIn(selection) : [];
+					return asked && kit.countsWithout && except.length > 0 ? { ...asked, except } : undefined;
+				},
+				dropPrevious: true
+			},
 			expectedTotal: {
 				query: queries.CountRecords,
 				args: ({ props }) => filteredIn(props),
@@ -765,18 +787,12 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				PickedAlone: ({ action }) => $.emit(PageEvents.Asked({ action, row: null })),
 				PickedRow: (picked) =>
 					$.evolve({
-						selection: (selection) => {
-							const next = rowPicked(selection, pageOfRows($.props, now()), picked);
-							const total = totalIn($.queries.total);
-							return total !== undefined && countOf(next, total) === 0 ? cleared(next) : next;
-						}
+						selection: (selection) => rowPicked(selection, pageOfRows($.props, now()), picked)
 					}),
 				PickedAll: () =>
 					$.evolve({
 						selection: (selection) =>
-							countOf(selection, totalIn($.queries.total)) === 0
-								? allOf(selection)
-								: cleared(selection)
+							isNone(selection, seenIn($.props, now())) ? allOf(selection) : cleared(selection)
 					}),
 				FollowedRows: () => {
 					const before = $.model.selection;
@@ -787,16 +803,12 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						: next;
 				},
 				PickedForMany: ({ action }) => {
-					const { rows } = pageOfRows($.props, now());
-					const total = totalIn($.queries.total);
-					const { selection } = $.model;
 					const { search, filters, lens = name } = listingIn($.props);
 					const many = manyOf(
-						selection,
+						$.model.selection,
 						{ search, filters, ...(name !== kit.acts.resourceName && { lens }) },
-						total,
-						rows,
-						kit.showsRecords ? undefined : selectedRows(countOf(selection, total))
+						seenIn($.props, now()),
+						nouns
 					);
 					return $.emit(PageEvents.Asked({ action, row: null, many }));
 				},
@@ -975,14 +987,13 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			const known = Option.getOrUndefined(total);
 			const rows = known?.toLocaleString('en') ?? '';
 			const closed = exportClosed(h.props.exporting, known);
-			const count = countOf(selection, known);
-			const taken = takenBy(selection, known, !kit.showsRecords);
+			const inSight = seenIn(h.props, queries);
 			const isTicked = isTickedIn(selection);
-			const selected = `${count.toLocaleString('en')} of ${Math.max(count, known ?? 0).toLocaleString('en')} ${noun.other} selected`;
+			const state = boxFor(selection, inSight);
 			const selecting = offersMany.length > 0 &&
 				isServed && {
-					count,
-					text: selection.refused ? REFUSED : selected,
+					state,
+					text: footOf(selection, inSight, nouns),
 					isTicked: (row: TableRow) => {
 						const id = kit.recordIn(row);
 						return id === undefined ? undefined : isTicked(id);
@@ -1007,7 +1018,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 								.children(anchorLabel(h, link.title, link))
 						)),
 				selecting &&
-					count > 0 &&
+					state !== 'none' &&
 					h.div
 						.key('many')
 						.class('contents')
@@ -1015,13 +1026,13 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 							DropdownMenu(h, {
 								key: 'many',
 								props: {
-									label: `Actions for ${selectedRows(count)}`,
+									label: `Actions for ${rowsOf(selection, inSight, nouns)}`,
 									text: 'Actions',
 									variant: 'outline',
 									size: within ? 'sm' : 'default',
 									items: offersMany.map((action) => ({
 										value: action.actionName,
-										label: titleOfMany(action, records, taken),
+										label: titleOfMany(action, records, takenBy(selection, inSight, nouns)),
 										danger: action.danger
 									}))
 								},

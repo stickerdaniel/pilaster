@@ -264,11 +264,15 @@ const chosenRecords = <Msg>(
 	const others = (count ?? 0) - names.length;
 	const named = names.join(', ');
 	const whose = () => {
-		if (count === null) return `The action will take each ${one} that they name once.`;
+		if (count === null)
+			return rows?.areOwn ? `The action will take each ${one} that they name once.` : '';
 		if ('run' in chosen)
 			return `Also ${count === 1 ? 'when somebody changed it' : 'those that somebody changed'} since the import.`;
-		return others > 0 ? `${named} and ${others.toLocaleString('en')} more` : named;
+		return names.length > 0 && others > 0
+			? `${named} and ${others.toLocaleString('en')} more`
+			: named;
 	};
+	const said = whose();
 	return h.div
 		.key('chosen')
 		.class('not-last:mb-5')
@@ -280,10 +284,10 @@ const chosenRecords = <Msg>(
 						.class('font-medium tabular-nums')
 						.children(
 							count === null
-								? rows
+								? (rows?.said ?? '')
 								: `${count.toLocaleString('en')} ${'run' in chosen ? 'new' : 'selected'} ${count === 1 ? one : other}`
 						),
-					h.p.class('text-pretty wrap-anywhere text-muted-foreground').children(whose())
+					said !== '' && h.p.class('text-pretty wrap-anywhere text-muted-foreground').children(said)
 				)
 		);
 };

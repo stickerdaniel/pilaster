@@ -193,6 +193,37 @@ test('a repair taken out of everything stays out after a new title moved it to a
 		})
 	));
 
+test.each([
+	['ticks', false, '2 of 60', '7 of 60'],
+	['takes out', true, '58 of 60', '53 of 60']
+])('Shift on the next page %s this row alone, says so and starts there', (_, all, two, seven) =>
+	run(
+		Effect.gen(function* () {
+			const demo = yield* startDemo({ ...few, repairs: numbered(60) });
+			const session = yield* openList(demo.url, '/repairs?sort=title.asc');
+			const told = Locator.and(
+				HtmlLocator.role('status'),
+				shown('Took this row alone. The first one is no longer loaded, so Shift starts here.')
+			);
+			const withShift = (name: string) =>
+				Effect.andThen(session.clickWithShift(boxOf(name)), session.answered);
+			if (all) yield* press(session, headBox);
+			yield* tick(session, ['Repair 0020']);
+			yield* press(session, button('Go to next page'));
+			yield* session.expect(told).toBeAbsent();
+			yield* withShift('Repair 0030');
+			yield* session.expect(told).toExist();
+			expect(tickedIn(session)).toEqual(
+				namesIn(session).filter((name) => (name === 'Repair 0030') !== all)
+			);
+			yield* session.expect(button(`Actions for ${two.split(' ')[0]} selected repairs`)).toExist();
+			yield* withShift('Repair 0035');
+			yield* session.expect(told).toBeAbsent();
+			yield* session.expect(shown(`${seven} repairs selected`)).toExist();
+		})
+	)
+);
+
 test('the box in the head and Ctrl A take everything, or nothing once a row is ticked', () =>
 	run(
 		Effect.gen(function* () {

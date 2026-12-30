@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { Chosen } from '#repo/core/internal';
+import { Chosen, type Noun } from '#repo/core/internal';
 import { PartsOfImport } from './importing.ts';
 
 const MOST = 1000;
@@ -8,9 +8,16 @@ const NAMED = 3;
 export const Named = Schema.Struct({ id: Schema.String, title: Schema.String });
 type Named = typeof Named.Type;
 
+const SAID = {
+	refused: `An action takes up to ${MOST.toLocaleString('en')} ticked rows, or all but ${MOST.toLocaleString('en')}.`,
+	alone: 'Took this row alone. The first one is no longer loaded, so Shift starts here.'
+};
+const begun = (words: string) => `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+
 export const Many = Schema.Struct({
 	count: Schema.NullOr(Schema.Int),
-	rows: Schema.optionalKey(Schema.String),
+	upTo: Schema.optionalKey(Schema.Int),
+	rows: Schema.optionalKey(Schema.Struct({ said: Schema.String, areOwn: Schema.Boolean })),
 	names: Schema.Array(Schema.String),
 	chosen: Chosen
 });
@@ -45,7 +52,7 @@ export const Selection = Schema.Struct({
 	everything: Schema.Boolean,
 	marked: Schema.Array(Schema.Struct({ ...Named.fields, row: Schema.String, at: Schema.String })),
 	last: Schema.NullOr(Schema.String),
-	refused: Schema.Boolean,
+	says: Schema.NullOr(Schema.Literals(['refused', 'alone'])),
 	ended: Schema.Array(Schema.String)
 });
 export type Selection = typeof Selection.Type;
@@ -56,12 +63,25 @@ export interface PageOfRows {
 	readonly near: ReadonlySet<string>;
 }
 
+export interface Nouns {
+	readonly rows: Noun;
+	readonly records: Noun;
+	readonly areOwn: boolean;
+}
+
+export interface InSight {
+	readonly rows: readonly Named[];
+	readonly isWhole: boolean;
+	readonly total: number | undefined;
+	readonly without: number | null | undefined;
+}
+
 export const NOTHING: Selection = {
 	under: '',
 	everything: false,
 	marked: [],
 	last: null,
-	refused: false,
+	says: null,
 	ended: []
 };
 
@@ -92,6 +112,7 @@ export const rowPicked = (
 	const [here, last] = [row, selection.last].map((sought) =>
 		rows.findIndex((each) => each.row === sought)
 	) as [number, number];
+	const isAlone = range && selection.last !== null && last < 0;
 	const from = range && last >= 0 ? last : here;
 	const touched = new Set(
 		rows.slice(Math.min(from, here), Math.max(from, here) + 1).map(({ id }) => id)
@@ -102,8 +123,8 @@ export const rowPicked = (
 		...(isMarked ? [] : rows.filter(({ id }) => touched.has(id)).map((each) => ({ ...each, at })))
 	];
 	return recordsIn(marked).length > MOST
-		? { ...selection, refused: true }
-		: { ...selection, marked, last: row, refused: false };
+		? { ...selection, says: 'refused' }
+		: { ...selection, marked, last: row, says: isAlone ? 'alone' : null };
 };
 
 const afterRun = (selection: Selection, { id, ids, again, shown }: EndedRun): Selection => {
@@ -141,56 +162,102 @@ const seenOn = (selection: Selection, { at, rows, near }: PageOfRows): Selection
 	return isSame ? selection : { ...selection, marked: next };
 };
 
+const isEmpty = ({ everything, marked }: Selection) => !everything && marked.length === 0;
+
+export const isNone = (selection: Selection, { rows, isWhole, total, without }: InSight) => {
+	if (!selection.everything) return isEmpty(selection);
+	const counted = selection.marked.length > 0 ? without : total;
+	return (counted === 0 || isWhole) && !rows.some(({ id }) => isTickedIn(selection)(id));
+};
+
+const countOf = ({ everything, marked }: Selection, { total, without }: InSight) => {
+	if (!everything) return marked.length;
+	if (marked.length === 0) return total ?? null;
+	if (without !== undefined) return without;
+	return total === undefined ? null : Math.max(total - marked.length, 0);
+};
+
 export const followed = (
 	selection: Selection,
 	{
 		under,
 		ended,
-		page
+		page,
+		seen
 	}: {
 		readonly under: string;
 		readonly ended: readonly EndedRun[];
 		readonly page: PageOfRows | undefined;
+		readonly seen: InSight;
 	}
 ) => {
 	const settled = ended
 		.filter(({ id }) => !selection.ended.includes(id))
 		.reduce(afterRun, nowUnder(selection, under));
-	return page ? seenOn(settled, page) : settled;
+	if (!page) return settled;
+	const next = seenOn(settled, page);
+	return next.marked.length > 0 && isNone(next, seen) ? cleared(next) : next;
 };
-
-export const countOf = ({ everything, marked }: Selection, total: number | undefined) =>
-	everything ? Math.max((total ?? 0) - marked.length, 0) : marked.length;
-
-export const takenBy = (selection: Selection, total: number | undefined, isOwn: boolean) => {
-	if (!selection.everything) return recordsIn(selection.marked).length;
-	return isOwn ? null : countOf(selection, total);
-};
-
-const isEmpty = ({ everything, marked }: Selection) => !everything && marked.length === 0;
 
 export const isEmptied = (before: Selection, after: Selection) =>
 	before.under === after.under && !isEmpty(before) && isEmpty(after);
 
+export const boxFor = (selection: Selection, seen: InSight): 'none' | 'some' | 'ticked' => {
+	if (isNone(selection, seen)) return 'none';
+	return (countOf(selection, seen) ?? 0) < (seen.total ?? 0) ? 'some' : 'ticked';
+};
+
+export const exceptIn = ({ everything, marked }: Selection) =>
+	everything ? recordsIn(marked).map(({ id }) => id) : [];
+
+const numberOf = (count: number, { one, other }: Noun) =>
+	`${count.toLocaleString('en')} ${count === 1 ? one : other}`;
+
+export const rowsOf = (selection: Selection, seen: InSight, nouns: Nouns) => {
+	const { rows, records, areOwn } = nouns;
+	const count = countOf(selection, seen);
+	if (count !== null)
+		return `${count.toLocaleString('en')} selected ${count === 1 ? rows.one : rows.other}`;
+	const out = exceptIn(selection).length;
+	if (out === 0) return `all ${rows.other}`;
+	return `all ${rows.other} but ${areOwn ? `those of ${numberOf(out, records)}` : out.toLocaleString('en')}`;
+};
+
+export const footOf = (selection: Selection, seen: InSight, nouns: Nouns) => {
+	if (selection.says) return SAID[selection.says];
+	const count = countOf(selection, seen);
+	return count === null
+		? begun(rowsOf(selection, seen, nouns))
+		: `${count.toLocaleString('en')} of ${Math.max(count, seen.total ?? 0).toLocaleString('en')} ${nouns.rows.other} selected`;
+};
+
+export const takenBy = (selection: Selection, seen: InSight, { areOwn }: Nouns) => {
+	if (!selection.everything) return recordsIn(selection.marked).length;
+	return areOwn ? null : countOf(selection, seen);
+};
+
 export const manyOf = (
 	selection: Selection,
 	asked: { readonly search: string; readonly filters: object; readonly lens?: string },
-	total: number | undefined,
-	shown: readonly Named[],
-	rows: string | undefined
+	seen: InSight,
+	nouns: Nouns
 ): Many => {
 	const { everything, marked } = selection;
 	const isTicked = isTickedIn(selection);
-	const ticked = recordsIn(everything ? shown.filter(({ id }) => isTicked(id)) : marked);
-	const count = takenBy(selection, total, rows !== undefined);
+	const ticked = recordsIn(everything ? seen.rows.filter(({ id }) => isTicked(id)) : marked);
+	const except = exceptIn(selection);
+	const isCounting = except.length > 0 && seen.without === undefined;
+	const count = isCounting ? null : takenBy(selection, seen, nouns);
+	const told = isCounting ? { ...seen, without: null } : seen;
 	return {
 		count,
-		...(count === null && rows !== undefined && { rows }),
+		...(isCounting && seen.total !== undefined && { upTo: seen.total }),
+		...(count === null && {
+			rows: { said: begun(rowsOf(selection, told, nouns)), areOwn: nouns.areOwn }
+		}),
 		names: ticked.slice(0, NAMED).map(({ title }) => title),
 		chosen: (everything
-			? { ...asked, ...(marked.length > 0 && { except: recordsIn(marked).map(({ id }) => id) }) }
+			? { ...asked, ...(except.length > 0 && { except }) }
 			: { ids: ticked.map(({ id }) => id) }) as Chosen
 	};
 };
-
-export const REFUSED = `An action takes up to ${MOST.toLocaleString('en')} ticked rows, or all but ${MOST.toLocaleString('en')}.`;

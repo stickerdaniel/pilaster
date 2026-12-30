@@ -326,6 +326,34 @@ test('the box in the head takes every row, and the run names the row that a pers
 	expect(sent.join('')).toContain(`"except":[${JSON.stringify(out)}]`);
 });
 
+for (const [what, all, alone, five] of [
+	['ticks', false, 2, 7],
+	['takes out', true, repairs.length - 2, repairs.length - 7]
+] as const)
+	test(`Shift after a long way ${what} one row, says so and starts there`, async ({
+		page,
+		start
+	}) => {
+		await openAll(page, await start(many), { path: '/repairs' });
+		if (all) await page.getByRole('checkbox', { name: 'Select all rows' }).click();
+		await row(page, 0).getByRole('checkbox').click();
+		await scrollTo(page, 446);
+		await row(page, 450)
+			.getByRole('checkbox')
+			.click({ modifiers: ['Shift'] });
+		const status = page.getByRole('status');
+		const told = 'Took this row alone. The first one is no longer loaded, so Shift starts here.';
+		await expect(status.filter({ hasText: told })).toBeVisible();
+		const actions = page.getByRole('button', { name: /^Actions for [\d,]+ selected/ });
+		await expect(actions).toHaveAccessibleName(`Actions for ${alone} selected repairs`);
+		await row(page, 455)
+			.getByRole('checkbox')
+			.click({ modifiers: ['Shift'] });
+		await expect(status.filter({ hasText: 'selected' })).toHaveText(
+			`${five} of ${repairs.length} repairs selected`
+		);
+	});
+
 test('a list of more than 10,000 rows names the limit instead of All', async ({ page, full }) => {
 	await page.route('**/api/', async (route) => {
 		if (!route.request().postData()?.includes('"tag":"BookingCount"')) return route.fallback();

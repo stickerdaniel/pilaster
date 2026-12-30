@@ -158,13 +158,15 @@ test('the box in the head takes the requests of all pages, and the run closes ea
 			yield* press(session, headBox);
 			yield* session.expect(shown('60 of 60 requests selected')).toExist();
 			yield* press(session, boxOf('Room 3'));
-			yield* session.expect(shown('59 of 60 requests selected')).toExist();
+			const allButOne = 'All requests but those of 1 room';
+			yield* session.expect(shown(allButOne)).toExist();
 			yield* press(session, button('Go to next page'));
 			expect(tickedIn(session)).toHaveLength(24);
-			yield* session.expect(shown('58 of 60 requests selected')).toExist();
-			yield* press(session, button('Actions for 58 selected requests'));
+			yield* session.expect(shown(allButOne)).toExist();
+			yield* session.expect(headBox).toHaveAttribute('aria-checked', 'mixed');
+			yield* press(session, button('Actions for all requests but those of 1 room'));
 			yield* press(session, item('Close rooms'));
-			yield* session.expect(Locator.inside(surface, shown('58 selected requests'))).toExist();
+			yield* session.expect(Locator.inside(surface, shown(allButOne))).toExist();
 			yield* session
 				.expect(
 					Locator.inside(surface, shown('The action will take each room that they name once.'))

@@ -308,7 +308,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 	});
 
 	const CountRecords = Query.Service<Asks<R, 'CountRecords'>>()(`${name}/CountRecords`, {
-		args: { filtered },
+		args: { filtered, except: Schema.optionalKey(Schema.Array(Schema.String)) },
 		success: Schema.Struct({ count: Schema.Int, ...Timed }),
 		error: failureSchema(resource, 'total'),
 		...timed,
@@ -467,9 +467,10 @@ const buildQueries = <R extends Admin.AnyResource>(
 						)
 					)
 				),
-				CountRecords.toLayer(({ filtered }) =>
-					Effect.flatMap(whileSignedIn(source.total(filtered)), (count) =>
-						Effect.map(timeOf([], latestFor(filtered)), (time) => ({ count, ...time }))
+				CountRecords.toLayer(({ filtered, except }) =>
+					Effect.flatMap(
+						whileSignedIn(source.total(except ? { ...filtered, except } : filtered)),
+						(count) => Effect.map(timeOf([], latestFor(filtered)), (time) => ({ count, ...time }))
 					)
 				),
 				FindLastPage.toLayer(({ listing }) => whileSignedIn(source.lastPage(listing))),

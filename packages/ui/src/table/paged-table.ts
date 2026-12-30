@@ -107,7 +107,7 @@ export const widthOf = (
 	);
 
 export interface Selecting<Msg, Row> {
-	readonly count: number;
+	readonly state: 'none' | 'some' | 'ticked';
 	readonly text: string;
 	readonly isTicked: (row: Row) => boolean | undefined;
 	readonly nameOf: (row: Row) => string;
@@ -195,7 +195,6 @@ export const PagedTable = <
 	);
 
 	const listed = Option.getOrElse(total, () => 0);
-	const allState = !selecting?.count ? 'none' : selecting.count < listed ? 'some' : 'ticked';
 	const pressedAll = (pressed: Html.Events['keydown']) => {
 		const isAll = pressed.key.toLowerCase() === 'a' && (pressed.ctrl || pressed.meta);
 		return isAll && !pressed.shift && !pressed.alt && listed > 0 ? selecting?.onAll : undefined;
@@ -434,7 +433,7 @@ export const PagedTable = <
 						TickBox(h, {
 							key: 'all',
 							label: 'Select all rows',
-							state: allState,
+							state: selecting.state,
 							closed: listed === 0,
 							onKey: pressedAll,
 							onPress: () => selecting.onAll
@@ -483,7 +482,7 @@ export const PagedTable = <
 			editors?.inFrame
 		);
 
-	const isSelecting = selecting !== undefined && selecting.count > 0;
+	const isSelecting = selecting !== undefined && selecting.state !== 'none';
 	const counted = h.div
 		.class(
 			cn(
