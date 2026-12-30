@@ -32,7 +32,7 @@ export const linkedPastOf =
 					},
 					success: LinkPage,
 					rejects: [CursorRefused] as const,
-					waitsFor: [] as readonly Waitable[]
+					waitsFor: [] as readonly never[]
 				},
 				'waitsFor',
 				{ enumerable: true, get: () => waitsOf(links) }
