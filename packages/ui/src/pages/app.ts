@@ -17,6 +17,7 @@ import { Downloads } from '../files/downloads.ts';
 import { Presence, Who } from '../resource/here.ts';
 import { ReadAnswer, ReadPulse, ReadServed, RefreshRows } from '../resource/panel-queries.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
+import { ReadOwnWaiting, RefreshWaiting } from '../resource/waiting.ts';
 import { SignedInApp, SignOut } from '../session/gate.ts';
 import { Shell } from '../shell.ts';
 import { ARCHIVED, hasSides, searchOf, Side, sideOf } from './archive.ts';
@@ -38,7 +39,7 @@ import {
 	type Board,
 	type Kit
 } from './kit.ts';
-import { lateViews, loadViews, VIEWS } from './late-views.ts';
+import { lateViews, loadViews, OF_VIEWS } from './late-views.ts';
 import { menuOf } from './menu.ts';
 import { navigationOf, opensForm, readIn, recordIn, resourceIn } from './navigation.ts';
 import type { OwnPage } from './own-page.ts';
@@ -51,7 +52,8 @@ import {
 	keptWith,
 	LETTERS,
 	lettersIn,
-	OtherTabs
+	OtherTabs,
+	viewsOf
 } from './person-store.ts';
 import { previewsOf } from './preview.ts';
 import { KeepFolded } from './record-lists.ts';
@@ -59,6 +61,7 @@ import { parseRoute, routeTo, RouteValue, SIGN_OUT, spotOf, type AnyRoutes } fro
 import { applySaved, SavedChange } from './saved.ts';
 import { searchBoxOf } from './search-box.ts';
 import { EndedOnPage, GoingRun, Many, Named, OnPage } from './selection.ts';
+import { withWaiting } from './waiting.ts';
 
 export interface Account {
 	readonly name: string;
@@ -643,7 +646,7 @@ export const appOf = (
 		const spot = heldBy(model);
 		const here = spot && { ...spot, edits: showsForm(model) };
 		if (awaited || here) return { awaited, here };
-		return serves.notices ? { awaited: null, desk: true } : undefined;
+		return serves.waiting || serves.notices ? { awaited: null, desk: true } : undefined;
 	};
 	const deskFor = (
 		model: AppModel,
@@ -653,12 +656,12 @@ export const appOf = (
 		pulseFor(model, served) &&
 		Option.match(pulse, {
 			onNone: () => null,
-			onSome: ({ desk, asked }) => desk && { views: desk.views, asked }
+			onSome: ({ desk, team, asked }) => desk && { views: desk.views, team: team?.views, asked }
 		});
 
 	const mayUseViews = ({ place, stored }: AppModel, desk: ReturnType<typeof deskFor>) =>
 		desk === undefined ||
-		(desk !== null && desk.views.length > 0) ||
+		(desk !== null && desk.views.length + (desk.team?.length ?? 0) > 0) ||
 		routes.print(place.route).includes('?') ||
 		Object.keys(stored).some((key) => key.startsWith(columnsOf('')));
 
@@ -673,6 +676,7 @@ export const appOf = (
 				query: ReadPulse,
 				args: ({ model, queries: { served } }) => pulseFor(model, AsyncResult.value(served))
 			},
+			ownWaiting: { query: ReadOwnWaiting, args: () => ({}) },
 			answers: {
 				queryMany: ReadAnswer,
 				args: ({ model: { going }, queries: { pulse } }) => {
@@ -850,7 +854,8 @@ export const appOf = (
 					]
 				};
 				const model = before && change ? withBack(saved, change, before) : saved;
-				return stays ? model : shut(model, turn);
+				const next = $.set(stays ? model : shut(model, turn));
+				return turn === MOVING ? next : next.run(RefreshWaiting.make().pipe(Command.asNoop));
 			},
 			UndoIsOver: ($, { turn }) =>
 				$.model.back?.turn === turn
@@ -930,7 +935,8 @@ export const appOf = (
 				}).run(
 					...[...new Set(over.map(({ resource }) => resource))].map((resource) =>
 						RefreshRows.make({ resource }).pipe(Command.asNoop)
-					)
+					),
+					RefreshWaiting.make().pipe(Command.asNoop)
 				);
 			},
 			ReleasedForm: ($) => {
@@ -1005,7 +1011,7 @@ export const appOf = (
 						)
 					),
 				(page.search[SAVED_VIEW] ||
-					model.stored[VIEWS] ||
+					OF_VIEWS.some((key) => model.stored[key]) ||
 					(isAnswered && mayUseViews(model, desk))) &&
 					Option.exists(served, ({ pins }) => pins) &&
 					Subscription.make('views', [], () =>
@@ -1257,15 +1263,20 @@ export const appOf = (
 				});
 			};
 
+			const { served, pulse, ownWaiting } = h.queries;
 			const bellNow = () => {
-				const { served, pulse } = h.queries;
 				if (!Option.exists(AsyncResult.value(served), ({ notices }) => notices)) return null;
 				const answer = Option.getOrUndefined(AsyncResult.value(pulse));
 				return { unread: answer?.notices?.unread ?? 0, asked: answer?.asked ?? 0 };
 			};
 
 			const views = model.hasViews ? lateViews() : undefined;
-			const menuLinks = menu(page, person);
+			const asks = pulseFor(model, AsyncResult.value(served));
+			const numbers = [
+				...(Option.getOrUndefined(AsyncResult.value(pulse))?.waiting ?? []),
+				...(Option.getOrUndefined(AsyncResult.value(ownWaiting))?.waiting ?? [])
+			];
+			const menuLinks = withWaiting(menu(page, person), numbers);
 			const shell = () =>
 				Shell(h, {
 					props: {
@@ -1277,7 +1288,8 @@ export const appOf = (
 								views?.linksWith(entries, routes, menuLinks, { page, person, stored }) ?? menuLinks,
 							person,
 							stored,
-							keepsViews: Option.exists(AsyncResult.value(h.queries.served), ({ pins }) => pins),
+							keepsViews: Option.exists(AsyncResult.value(served), ({ pins }) => pins),
+							asks,
 							account: {
 								name,
 								detail,
@@ -1319,7 +1331,7 @@ export const appOf = (
 									person,
 									here: offersHere(),
 									letters: lettersIn(model.stored),
-									views: model.stored[VIEWS],
+									views: viewsOf(model.stored),
 									asks: model.asksForKeys
 								},
 								onEmit: {
@@ -1345,7 +1357,7 @@ export const appOf = (
 								landings,
 								folded: model.folded,
 								kept: model.kept,
-								views: views && (stored[VIEWS] ?? {}),
+								views: views && viewsOf(stored),
 								listed,
 								waiting: model.asked.filter(
 									({ open, tries, sends, weighs }) => open && (weighs || tries > 0) && sends
@@ -1353,6 +1365,7 @@ export const appOf = (
 								busy: editing || asked !== undefined,
 								letters: lettersIn(model.stored),
 								exporting: model.exporting?.runs === true,
+								numbers,
 								who: editing && whoAt(model, page) ? NOBODY : whoAt(model, page),
 								covered:
 									(isFormPlaced && isBeside(edited)) ||

@@ -11,6 +11,7 @@ import type { Cell } from './paging.ts';
 import type { CursorRefused } from './refusals.ts';
 import type { HereRows } from './here-rows.ts';
 import type { NoticeRows } from './notice-rows.ts';
+import { orLeftOut } from './pulse-part.ts';
 import type { RunRows } from './run-rows.ts';
 
 export interface TableShape<S extends RecordSchema = RecordSchema> {
@@ -35,13 +36,18 @@ export interface Related {
 	readonly search?: Text;
 }
 
+export interface Within {
+	readonly [field: string]: Related;
+}
+
 export interface Sought extends Text {
 	readonly refers: { readonly [field in string]: readonly string[] | Related };
 }
 
 export interface Selection<Row> {
 	readonly where: Domain.Filter<Row>;
-	readonly within?: { readonly [field in string]: Related };
+	readonly within?: Within;
+	readonly either?: ReadonlyArray<Pick<Selection<Row>, 'where' | 'within'>>;
 	readonly search?: Sought;
 	readonly contains?: { readonly [field in string]?: ReadonlyArray<Contains | null> };
 }
@@ -143,6 +149,11 @@ export interface AnyRow {
 	readonly id: string;
 }
 
+export interface CountedRows {
+	readonly table: string;
+	readonly selection: Selection<AnyRow>;
+}
+
 export type Fields = RecordSchema['fields'];
 
 export const languagesIn = (fields: Fields, field: string) => {
@@ -175,6 +186,10 @@ export class RecordStore extends Context.Service<
 		readonly table: <S extends RecordSchema>(
 			shape: TableShape<S>
 		) => Effect.Effect<Table<S['Type']>>;
+		readonly counts: (
+			asked: readonly CountedRows[],
+			most: number
+		) => Effect.Effect<ReadonlyArray<number | undefined>>;
 		readonly runs: RunRows;
 		readonly deletions: DeletionRows;
 		readonly here: HereRows;
@@ -198,6 +213,12 @@ export class RecordStore extends Context.Service<
 					runs: memoryRuns(undefined, deletedFrom),
 					here: memoryHere(),
 					notices: memoryNotices(),
+					counts: (asked, most) =>
+						Effect.forEach(asked, ({ table, selection }) =>
+							orLeftOut(
+								Effect.sync(() => Math.min(tables.get(table)?.rowsIn(selection).length ?? 0, most))
+							)
+						),
 					table: <S extends RecordSchema>({ name, schema, of }: TableShape<S>) =>
 						Effect.sync(() => {
 							const held =
@@ -220,6 +241,7 @@ export class RecordStore extends Context.Service<
 export const openRunRows = Effect.map(RecordStore, ({ runs }) => runs);
 export const openDeletions = Effect.map(RecordStore, ({ deletions }) => deletions);
 export const openHereRows = Effect.map(RecordStore, ({ here }) => here);
+export const openCounts = Effect.map(RecordStore, ({ counts }) => counts);
 export const openNoticeRows = Effect.map(RecordStore, ({ notices }) => notices);
 
 const WRITE_AGAIN = {

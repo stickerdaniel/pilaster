@@ -9,3 +9,6 @@ export const loadViews = async () => {
 };
 
 export const VIEWS = 'views';
+export const TEAM = 'views.team';
+export const OPENED_VIEWS = 'views.opened';
+export const OF_VIEWS = [VIEWS, TEAM, OPENED_VIEWS] as const;

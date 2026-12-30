@@ -9,6 +9,7 @@ import { checkPages, type AnyPage } from './page.ts';
 import { actionsOf, checkLists, checkResource, type AnyResource } from './resource.ts';
 import { startTagOf, type Command } from './right.ts';
 import type { Shape } from './shape.ts';
+import { checkWaits } from './waiting.ts';
 
 export interface AnyPanel {
 	readonly kind: 'Panel';
@@ -81,6 +82,7 @@ const checkPanel = (
 			);
 		checkResource(resource);
 		checkLists(resource, resources);
+		checkWaits(resource);
 		for (const lens of resource.lenses.filter(isOwn)) checkOwnLens(resource, lens);
 	}
 	const twice = repeatedIn(resources.map(({ resourceName }) => resourceName));

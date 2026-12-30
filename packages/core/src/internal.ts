@@ -90,6 +90,7 @@ export { decodedIn, encodedIn, hitOf, lineOf, valueIn, type Hit } from './hit.ts
 export { leavesOut } from './count-input.ts';
 export { hangingFor, namingOf, type Hanging, type Naming } from './hanging.ts';
 export { otherEndOf, type LinkEnd } from './link-end.ts';
+export { LinkEntry, LinkPage } from './link-past.ts';
 export { holdsEntries, mergedEntries, pairsOf } from './entries.ts';
 export { linesOf } from './lines.ts';
 export { declare, refuse, refuseUnknown, repeatedIn, type Mistake } from './declare.ts';
@@ -214,6 +215,7 @@ export { hasRecordLinks, linksOf, linksOn, type Target } from './link.ts';
 export { countedForEach, mayCount, takesHere } from './metric.ts';
 export { askedBy, countedBy, countedHere, isFigure, type CountedHere } from './numbers.ts';
 export { MOST_PINS, pinsAfter } from './pins.ts';
+export { MOST_COUNTED, tellsWaiting, Waiting, waitingText } from './waiting.ts';
 export {
 	Chosen,
 	Desk,

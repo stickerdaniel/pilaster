@@ -7,6 +7,7 @@ import { deskOf } from './desk.ts';
 import type { Actor } from './flat.ts';
 import { lensWith } from './lens.ts';
 import { linkWith } from './link.ts';
+import { linkedPastOf } from './linked-past.ts';
 import { byHandWith, rulesWith } from './origin.ts';
 import { importsOf } from './import.ts';
 import type { Holds } from './named.ts';
@@ -62,7 +63,8 @@ export const recordsOf = <Session extends Right, Person extends Actor, Id>(
 			marks,
 			sharingFor: sharingOf<Session, Person>(setup),
 			pulse: pulseOf<Session, Person>(setup),
-			search: searchOf<Session, Person>(setup)
+			search: searchOf<Session, Person>(setup),
+			pastFor: linkedPastOf<Session, Person>(setup)
 		})
 	};
 };

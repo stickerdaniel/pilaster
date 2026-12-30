@@ -21,6 +21,7 @@ import type { pulseOf } from './pulse.ts';
 import { closedIn, IMPORT, workIn, type Working } from './run.ts';
 import { standsOf, type OwnRow } from './run-rows.ts';
 import type { Searched } from './search.ts';
+import { waitingIn } from './waiting-live.ts';
 import { openRunRows } from './store.ts';
 import { allToldTo } from './team-told.ts';
 import { PANEL, PilasterTeam } from './team.ts';
@@ -63,6 +64,8 @@ export const pulseLive = (
 			const rows = yield* openRunRows;
 			const hereFor = yield* whoIsHere({ holds: holds as never }, readings);
 			const noticesOf = yield* noticesFor({ session, holds: holds as never }, marks, readings);
+
+			const waitingOf = yield* waitingIn({ holds: holds as never }, readings);
 
 			const resultOf = (row: OwnRow, person: Actor) => {
 				const work = workIn(works, row);
@@ -116,13 +119,15 @@ export const pulseLive = (
 				readonly team?: string | null;
 				readonly here?: HereWord;
 				readonly notices?: true;
+				readonly waiting?: true;
 			}) {
 				const person = yield* asker as Context.Key<never, Actor>;
 				const here = held.here && (yield* orLeftOut(hereFor(person as Person, held.here)));
-				const [team, notices, runs, desk] = yield* Effect.all(
+				const [team, notices, waiting, runs, desk] = yield* Effect.all(
 					[
 						held.team === undefined ? Effect.undefined : teamSince(held.team, person),
 						soonOrLeftOut(noticesOf(person as Person, held.notices === true)),
+						held.waiting ? soonOrLeftOut(waitingOf(person as Person)) : Effect.undefined,
 						runsOf(person),
 						Effect.flatMap(deskOf(person), (kept) => changedSince(held.desk, kept))
 					],
@@ -132,6 +137,7 @@ export const pulseLive = (
 					...(here && { here }),
 					...(team !== undefined && { team }),
 					...(notices && { notices }),
+					...(waiting && { waiting }),
 					runs,
 					desk
 				} satisfies Pulse;

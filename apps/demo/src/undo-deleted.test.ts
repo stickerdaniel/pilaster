@@ -10,7 +10,7 @@ test.each(['/trucks/van', '/trucks'])(
 	(url) =>
 		Effect.gen(function* () {
 			const { client, open } = yield* openYard;
-			yield* client.CreateTruck({
+			const { commits: atLeast } = yield* client.CreateTruck({
 				id: 'van',
 				name: 'Van',
 				driverId: null,
@@ -18,6 +18,7 @@ test.each(['/trucks/van', '/trucks'])(
 				spareIds: [],
 				loads: []
 			});
+			yield* client.TruckCount({ search: '', filters: {} }, { atLeast });
 			const session = yield* open(url);
 			if (url === '/trucks') {
 				yield* session.click(button('Actions for Van'));

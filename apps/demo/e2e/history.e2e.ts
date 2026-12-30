@@ -11,7 +11,9 @@ const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 const forms = (page: Page) => page.getByRole('dialog', { name: /^(New|Edit) / });
 const reason = (page: Page) => page.getByLabel('Reason');
 const sidebar = (page: Page, name: string) =>
-	page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name, exact: true });
+	page
+		.getByRole('navigation', { name: 'Menu' })
+		.getByRole('link', { name: new RegExp(`^${name}( \\S+ waiting)?$`) });
 const jump = (page: Page, steps: number) => page.evaluate((by) => history.go(by), steps);
 
 const editFromList = async (page: Page, name: string) => {
@@ -171,7 +173,10 @@ test('a screen reader speaks the title of each page that opens without taking th
 
 	await page.setViewportSize({ width: 390, height: 800 });
 	await button(page, 'Open sidebar').click();
-	await page.getByRole('dialog').getByRole('link', { name: 'Bookings', exact: true }).click();
+	await page
+		.getByRole('dialog')
+		.getByRole('link', { name: /^Bookings( \S+ waiting)?$/ })
+		.click();
 	await expect(heading(page)).toHaveText('Bookings');
 	await expect(button(page, 'Open sidebar')).toBeFocused();
 	expect(await takeSpoken(page)).toEqual(['Bookings']);
@@ -182,9 +187,9 @@ const walk = (page: Page, moves: number) =>
 		const links = [...document.querySelectorAll<HTMLElement>('nav[aria-label=Menu] a')];
 		for (let step = 0; step < moves; step += 1) {
 			const link = links.at((step + 1) % links.length);
+			const title = [...(link?.childNodes ?? [])].find((node) => node.textContent)?.textContent;
 			link?.click();
-			while (!document.title.startsWith(`${link?.textContent} - `))
-				await new Promise(requestAnimationFrame);
+			while (!document.title.startsWith(`${title} - `)) await new Promise(requestAnimationFrame);
 		}
 	}, moves);
 

@@ -50,6 +50,7 @@ import {
 	type Unsent
 } from './own-store.ts';
 import { Kept, type Choice } from './person-store.ts';
+import { waitingIn } from './waiting.ts';
 
 const FIRST_GROUPS = 5;
 const ALL = 'All resources';
@@ -72,7 +73,8 @@ const LongMenuProps = Schema.Struct({
 	shape: MenuShape,
 	links: Schema.Array(MenuLink),
 	person: Schema.String,
-	stored: Kept
+	stored: Kept,
+	asks: Schema.UndefinedOr(ReadPulse.args)
 });
 type LongMenuProps = typeof LongMenuProps.Type;
 
@@ -205,10 +207,12 @@ export const LongMenu = Html.component({
 		served: { query: ReadServed, args: () => ({}) },
 		pulse: {
 			query: ReadPulse,
-			args: ({ model: { phone }, props: { shape, stored }, queries: { served } }) =>
-				keepsIn({ served }) && (!phone || shape === 'sheet' || listIn(stored) === undefined)
-					? { awaited: null, desk: true }
-					: undefined
+			args: ({ model: { phone }, props: { shape, stored, asks }, queries: { served } }) => {
+				if (!keepsIn({ served })) return undefined;
+				if (asks) return asks;
+				const isInSight = !phone || shape === 'sheet' || listIn(stored) === undefined;
+				return isInSight ? { awaited: null, desk: true } : undefined;
+			}
 		}
 	},
 	restore: false
@@ -373,7 +377,9 @@ export const LongMenu = Html.component({
 			names.flatMap((name) => {
 				const link = entries.get(name);
 				if (!link) return [];
-				return [row(isOpen(link) ? link : { ...link, lenses: [], views: [] })];
+				if (isOpen(link)) return [row(link)];
+				const waiting = waitingIn(link);
+				return [row({ ...link, lenses: [], views: [], ...(waiting > 0 && { waiting }) })];
 			});
 		const list = (name: string | undefined, rows: ReturnType<typeof drawn>) =>
 			h.ul

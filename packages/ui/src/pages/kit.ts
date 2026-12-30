@@ -25,6 +25,7 @@ import {
 	marksArchived,
 	mayCount,
 	mayExport,
+	mayShareViews,
 	mayImport,
 	listsFor,
 	refusalText,
@@ -164,7 +165,7 @@ export const capital = (text: string) => text.charAt(0).toUpperCase() + text.sli
 export const valuesOf = (record: object) => record as Values;
 export const labelsOf = ({ labels }: Pick<AnyRow, 'labels'>) => labels as Labels;
 
-const viewerOf = ({ personOf, holds }: Setup, person: string) => ({
+export const viewerOf = ({ personOf, holds }: Setup, person: string) => ({
 	person: personOf(person),
 	holds: holds(person),
 	now: Date.now()
@@ -603,6 +604,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			Stream.fromEffect(Effect.delay(queries.Follow, '500 millis')).pipe(
 				Stream.flatMap(({ record }) => record(id))
 			),
+		mayShare: (person: string) => mayShareViews(whole, holds(person)),
 		mayExport: (person: string) => opens === undefined && mayExport(whole, holds(person)),
 		trends,
 		trendsFor: (person: string) => trends.filter(isSeenBy(person)),

@@ -28,6 +28,7 @@ import {
 	type Found,
 	type Link,
 	type Listing,
+	type ListOf,
 	type ListOn,
 	type Mistake,
 	type Note,
@@ -231,6 +232,7 @@ export interface Options<
 	readonly exports?: E;
 	readonly sharesViews?: Right | false;
 	readonly lenses?: Ns;
+	readonly waits?: Domain.Filter<Omit<O['schema']['Type'], ListOf<O['schema']>>>;
 	readonly open?: Open<O['schema'], NoInfer<F>>;
 	readonly version?: number;
 }
@@ -472,6 +474,10 @@ export const resourceWith =
 				...(declared?.by !== undefined && { by: declared.by })
 			},
 			rows: views.Rows as unknown as Domain.Projection.Any,
+			past: views.Past && {
+				rows: views.Past as unknown as Domain.Projection.Any,
+				table: `${name}Past${version === 0 ? '' : `.${version}`}`
+			},
 			waits: [views.Rows, ...(erasure ? [erasure.Deletions] : [])] as never
 		});
 		const references = () => referencesOf(listed).flatMap(({ target }) => target.waits);
@@ -633,6 +639,7 @@ export const resourceWith =
 			projection: views.Rows,
 			projections: [
 				views.Rows,
+				...(views.Past ? [views.Past] : []),
 				...views.former,
 				...(erasure ? [erasure.Deletions] : [])
 			] as unknown as readonly [typeof views.Rows, ...Erasing<O, 'Deletions'>],
@@ -666,7 +673,9 @@ export const resourceWith =
 						const live = liveOf<NameIn<O>>(setup as never, listed, { ...views, reads, exported });
 						return Layer.mergeAll(
 							live,
-							erasure ? erasureLive(listed, erasure as never, PilasterRun as never) : Layer.empty,
+							erasure
+								? erasureLive(listed, erasure as never, PilasterRun as never, views.Log as never)
+								: Layer.empty,
 							files
 								? filesLive(setup as never, listed, files as never, views.Log as never)
 								: Layer.empty

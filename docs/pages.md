@@ -151,7 +151,7 @@ export const RoutePage = Html.component({
 
 ## Keep a list out of the menu
 
-`inMenu: false` on a [resource](resources.md) takes its list out of the menu. The list keeps its address, and links to its records still work. A pin of the list leaves the menu too, and no longer counts. Use it for records that a person only opens from another record, such as the lines of an order. Its [lenses](lenses.md) stand behind a button beside the title.
+`inMenu: false` on a [resource](resources.md) takes its list out of the menu. The list keeps its address, and links to its records still work. A pin of the list leaves the menu too, and no longer counts. Use it for records that a person only opens from another record, such as the lines of an order. Its [lenses](lenses.md) stand behind a button beside the title, which also says [how many records wait](lenses.md#how-many-records-wait) in them.
 
 ## A logo, and a menu that a person narrows
 

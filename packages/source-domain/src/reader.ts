@@ -36,6 +36,7 @@ import {
 	pictureFieldsOf,
 	readSeen,
 	referredIn,
+	tellsWaiting,
 	textsOf,
 	whereOf,
 	wordsOf,
@@ -65,8 +66,12 @@ import {
 import { oneOf } from './one-of.ts';
 import { listAsked } from './list-asked.ts';
 import { linkIdOf } from './link-ids.ts';
+import type { Holds } from './named.ts';
 import { earlierIn } from './past.ts';
+import { pastReaderOf } from './past-reader.ts';
+import { pastShapeOf } from './past-rows.ts';
 import { positionOf, print } from './paging.ts';
+import { orLeftOut } from './pulse-part.ts';
 import { offeredTo, seesDeletion, shownTo } from './references.ts';
 import { FieldUnseen } from './refusals.ts';
 import {
@@ -168,6 +173,15 @@ const byTitle = (title: string, term: string): Pick<Selection<AnyRecord>, 'searc
 
 export const openRows = ({ shape }: Listed) =>
 	openTable(shape) as unknown as Effect.Effect<Rows, never, RecordStore>;
+
+export const openPast = (listed: Listed) => {
+	const shape = pastShapeOf(listed);
+	return (
+		shape
+			? openTable(shape)
+			: Effect.die(new Error(`${listed.resourceName} shows no links, so it has no past of them`))
+	) as Effect.Effect<Rows, never, RecordStore>;
+};
 
 export type Reader = Effect.Success<ReturnType<typeof readerOf<string>>>;
 
@@ -530,8 +544,14 @@ export const readerOf = <N extends string>(
 			{
 				sort,
 				at,
-				ago = 0
-			}: { readonly sort?: Order; readonly at?: number; readonly ago?: number } = {}
+				ago = 0,
+				waits
+			}: {
+				readonly sort?: Order;
+				readonly at?: number;
+				readonly ago?: number;
+				readonly waits?: object | undefined;
+			} = {}
 		) {
 			const asked = Object.entries(filters).flatMap(([field, values]) =>
 				values ? [[field, values] as const] : []
@@ -543,7 +563,7 @@ export const readerOf = <N extends string>(
 				{ search, filters, lens, ...(sort && { sort }) },
 				viewer
 			);
-			const task = shown.lens && whereOf(shown.lens, viewer);
+			const task = shown.lens ? whereOf(shown.lens, viewer) : waits;
 			const timed: Where[] = [];
 			const held: Array<(typeof asked)[number]> = [];
 			const contains: Record<string, ReadonlyArray<Contains | null>> = {};
@@ -793,6 +813,32 @@ export const readerOf = <N extends string>(
 			return yield* own.count({ ...rest, where: { AND: [where, { id: { notIn: except } }] } });
 		});
 
+		const waiting = Effect.fn(function* (asker: Person, now: number) {
+			const viewer = { person: asker, holds: holds(asker as never), now };
+			const asked = [
+				{ waits: resource.waits, isFor: () => tellsWaiting(resource, viewer) },
+				...narrowedOf(resource)
+					.filter((lens) => lens.waits)
+					.map((lens) => ({ lens: lens.lensId, isFor: () => mayUse(resource, lens, viewer) }))
+			];
+			const found = yield* Effect.forEach(
+				asked,
+				({ isFor, waits, ...lens }: { isFor: () => boolean; lens?: string; waits?: object }) =>
+					orLeftOut(
+						Effect.suspend(() =>
+							isFor()
+								? select(asker, { search: '', filters: {}, ...lens }, { at: now, waits })
+								: Effect.undefined
+						).pipe(
+							Effect.map(
+								(selection) => selection && { ...lens, table: listed.shape.name, selection }
+							)
+						)
+					)
+			);
+			return found.filter((each) => each !== undefined);
+		});
+
 		const tallyForEach = Effect.fn(function* (
 			asker: Person,
 			filtered: Filtered,
@@ -870,6 +916,31 @@ export const readerOf = <N extends string>(
 				const name = names.nameOf(`${list}.${title}`, part[title]);
 				return name ?? ((part[title] ?? null) as Past);
 			};
+
+		const changesFor = (person: Person, names: Names, today: AnyRecord) => {
+			const withheldNow = withheldFrom(sighted, person, today);
+			return changesWith<AnyRecord>(sighted.schema.fields, {
+				valuesOf: (record) => {
+					const seen = names.seen(record);
+					const withheld = [...withheldNow, ...withheldFrom(sighted, person, record)];
+					const shown = compared.flatMap((field) =>
+						withheld.includes(field) ? [] : [[field, seen[field] ?? null] as const]
+					);
+					return Object.fromEntries(shown);
+				},
+				told: (record, field, value): Past => {
+					const reference = references.find((each) => each.field === field);
+					if (reference?.isList)
+						return names
+							.entriesOf(record, reference)
+							.map(([, name]) => name)
+							.sort(inOrder);
+					if (files.has(field)) return fileNameIn(value);
+					return names.nameOf(field, value) ?? ((value ?? null) as Past);
+				},
+				titleOf: titleOfPart(names)
+			});
+		};
 
 		const offeredAmong = (
 			person: Person,
@@ -988,24 +1059,7 @@ export const readerOf = <N extends string>(
 				entries.map(({ event }) => recordOf(event))
 			);
 			const withheldNow = withheldFrom(sighted, asker, record);
-			const valuesOf = (event: AnyEvent) => {
-				const record = names.seen(recordOf(event));
-				const withheld = [...withheldNow, ...withheldFrom(sighted, asker, recordOf(event))];
-				const shown = compared.flatMap((field) =>
-					withheld.includes(field) ? [] : [[field, record[field] ?? null] as const]
-				);
-				return Object.fromEntries(shown);
-			};
-			const told = (event: AnyEvent, field: string, value: unknown): Past => {
-				const reference = references.find((each) => each.field === field);
-				if (reference?.isList)
-					return names
-						.entriesOf(recordOf(event), reference)
-						.map(([, name]) => name)
-						.sort(inOrder);
-				if (files.has(field)) return fileNameIn(value);
-				return names.nameOf(field, value) ?? ((value ?? null) as Past);
-			};
+			const changesOf = changesFor(asker, names, record);
 			const row = rowFor(asker, record, names, yield* Clock.currentTimeMillis);
 			const available: Readonly<Record<string, Availability>> = row.available;
 			const mayGoBack =
@@ -1029,11 +1083,7 @@ export const readerOf = <N extends string>(
 						sees,
 						messageOf: origin.messageOf
 					},
-					changesWith(sighted.schema.fields, {
-						valuesOf,
-						told,
-						titleOf: titleOfPart(names)
-					})
+					(before, after) => changesOf(recordOf(before), recordOf(after))
 				)
 					.filter(({ event }, at) => at <= linkedAt || sees(event))
 					.map(({ event, ...entry }) => ({
@@ -1151,6 +1201,22 @@ export const readerOf = <N extends string>(
 			};
 		});
 
+		const past = listed.past
+			? pastReaderOf<Person>({
+					listed,
+					table: yield* openPast(listed),
+					ruleFor: (asker) => rowsFor(sighted, asker),
+					sighted,
+					holds: holds as Holds,
+					ends,
+					tellerFor: (asker, records) =>
+						Effect.map(namesFor(asker, records), (names) => (today) => ({
+							nameOf: names.nameOf,
+							changesOf: changesFor(asker, names, today)
+						}))
+				})
+			: undefined;
+
 		return {
 			page: withRight('list', page),
 			lastPage: withRight('lastPage', lastPage),
@@ -1169,12 +1235,14 @@ export const readerOf = <N extends string>(
 			titles: withRight('list', titles),
 			find: withRight('list', find),
 			count: withRight('total', count),
+			waiting: withRight('list', waiting),
 			tally: withRight('tally', tally),
 			record: withRight('record', record),
 			inSight: withRight('record', rowsInSight),
 			file: withRight('record', file),
 			pictures: withRight('list', pictures),
-			choices: withRight('choices', choices)
+			choices: withRight('choices', choices),
+			past
 		};
 	});
 };

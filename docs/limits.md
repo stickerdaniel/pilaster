@@ -2,18 +2,21 @@
 
 What version 0.1 does not have, and what to do instead.
 
-| Not in 0.1                                                                          | Instead                                                                                      |
-| ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| a search, a filter or a sort by a field of a part                                   | a [record of its own](resources.md#when-a-part-is-a-record-of-its-own) for each part         |
-| a rule over many [links](resources.md#link-two-records), such as five for a product | an aggregate by hand                                                                         |
-| a button that shares a saved view with the team                                     | a script that [shares it](resources.md#views-that-a-team-shares)                             |
-| a filter of a [lens](lenses.md) by a list of relations                              | a field of the record that says the same, which a command of yours sets                      |
-| a [calendar](calendars.md) over days without a time                                 | two times at midnight, which the calendar shows as a whole day                               |
-| a record that repeats in a [calendar](calendars.md)                                 | one record for each time                                                                     |
-| an input for a file in the small form of a [calendar](calendars.md)                 | "More options", which opens the whole form                                                   |
-| more than 10,000 rows [on one page](resources.md#all-rows-on-one-page)              | a search or a filter that makes the list shorter, or an [export](resources.md#export-a-list) |
-| an export of more than 100,000 rows                                                 | a [work](actions.md#work-that-takes-minutes) that writes a file                              |
-| words of the admin in another language than English                                 | none, only the titles and texts of your fields                                               |
+| Not in 0.1                                                                                       | Instead                                                                                                     |
+| ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| records that survive a restart of `node src/server.ts`                                           | a [deploy with Alchemy](storage.md#in-postgres) to Docker Swarm, with the events and the tables in Postgres |
+| a search, a filter or a sort by a field of a part                                                | a [record of its own](resources.md#when-a-part-is-a-record-of-its-own) for each part                        |
+| a rule over many [links](resources.md#link-two-records), such as five for a product              | an aggregate by hand                                                                                        |
+| a rule over other records in a generated form, such as one bike in two bookings on the same days | the bookings as [parts of the bike](actions.md#a-rule-over-other-records), or an aggregate by hand          |
+| a filter of a [lens](lenses.md) by a list of relations                                           | a field of the record that says the same, which a command of yours sets                                     |
+| a [calendar](calendars.md) over days without a time                                              | two times at midnight, which the calendar shows as a whole day                                              |
+| a record that repeats in a [calendar](calendars.md)                                              | one record for each time                                                                                    |
+| an input for a file in the small form of a [calendar](calendars.md)                              | "More options", which opens the whole form                                                                  |
+| more than 10,000 rows [on one page](resources.md#all-rows-on-one-page)                           | a search or a filter that makes the list shorter, or an [export](resources.md#export-a-list)                |
+| an export of more than 100,000 rows                                                              | a [work](actions.md#work-that-takes-minutes) that writes a file                                             |
+| words of the admin in another language than English                                              | none, only the titles and texts of your fields                                                              |
+| a first value from a chosen record, such as the price of a bike in a new rental                  | a person types it                                                                                           |
+| a field that the server adds up, such as the total of a booking                                  | a [cell of your own](resources.md#change-a-cell-or-a-page) that adds up the parts of the record             |
 
 ## In the code
 
