@@ -336,7 +336,7 @@ export const Surface = surfaceOf((h, { placed, phone, wide, leaving }) => {
 			element:
 				startsAt === 'dismiss' ? parts.initialFocus(parts.close(h.button)) : parts.close(h.button),
 			props: { disabled: sending }
-		}).children(refused || answered ? 'Close' : h.props.dismiss);
+		}).children(refused || (answered && !h.props.offers) ? 'Close' : h.props.dismiss);
 		const keep = Button(h, {
 			variant: 'outline',
 			size: 'default',
