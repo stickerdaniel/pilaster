@@ -282,7 +282,7 @@ test('a resource with queries of its own is asked by its filter, and by nobody w
 				});
 			const { session } = yield* open(OFFICE);
 			expect(linksIn(session, 'Pinned')).toContain('People 5 waiting');
-			expect(asked).toEqual([{ name: ['open'] }]);
+			expect(asked).toEqual([{ state: ['open'] }]);
 			asked.splice(0);
 			const { session: reception } = yield* open(RECEPTION);
 			expect(asked).toEqual([]);

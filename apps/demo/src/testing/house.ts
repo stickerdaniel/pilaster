@@ -68,6 +68,7 @@ const ICONS = {
 };
 
 const Thing = Schema.Struct({ id: Schema.String, name: Schema.String });
+const Task = Schema.Struct({ ...Thing.fields, state: Schema.Literals(['open', 'done']) });
 const Row = Schema.Struct({
 	...Thing.fields,
 	thingId: Schema.String.pipe(Admin.refersTo(() => Thing))
@@ -144,7 +145,8 @@ const FloorPlan = Html.component({
 
 const rows = ['Heating stays cold', 'Lock sticks', 'Window does not close'].map((name, index) => ({
 	id: String(index),
-	name
+	name,
+	state: 'open'
 }));
 
 export const houseWith = (
@@ -172,11 +174,11 @@ export const houseWith = (
 				.replace(/ twin$/, '')
 				.replace(/^[A-Z](?=[a-z])/, (letter) => letter.toLowerCase());
 			return Admin.Resource(nameOf(title), {
-				schema: Thing,
+				schema: waits.includes(title) ? Task : Thing,
 				right,
 				pinned: isWhole && pinned.includes(title),
 				inMenu: !outOfMenu.includes(title),
-				...(waits.includes(title) && { filters: ['name'], waits: { name: 'open' } }),
+				...(waits.includes(title) && { filters: ['state'], waits: { state: 'open' } }),
 				alsoCalled: ALSO_CALLED[title] ?? [],
 				reads: readsWith(right),
 				title: 'name',

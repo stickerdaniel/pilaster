@@ -353,6 +353,8 @@ export const visit = Effect.fn(function* (
 				| '1 second'
 				| '2 seconds'
 				| '5 seconds'
+				| '10 seconds'
+				| '20 seconds'
 				| '30 seconds'
 				| '1 minute'
 				| '10 minutes'
