@@ -1017,14 +1017,9 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 			Moved: ($, { id, state }) => moved($, id, state),
 			Typed: ($, { also, ...typed }) => {
 				const { model } = $;
-				const adding = model.adding?.asked(formOf(model), model, typed);
-				return adding
-					? $.set({
-							...model,
-							adding,
-							submits: false,
-							stopped: model.submits || model.stopped
-						})
+				const asked = model.adding?.asked(formOf(model), model, typed);
+				return asked
+					? $.set({ ...model, ...asked })
 					: told(
 							$,
 							[typed, also].reduce<FormModel>(

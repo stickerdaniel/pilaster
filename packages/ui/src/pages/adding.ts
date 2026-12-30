@@ -99,9 +99,13 @@ export interface Adding {
 	) => { readonly offer: Offer | undefined; readonly help?: string };
 	readonly asked: (
 		form: string,
-		model: Filled & { readonly seen: { readonly action: string | null } },
+		model: Filled & {
+			readonly seen: { readonly action: string | null };
+			readonly submits: boolean;
+			readonly stopped: boolean;
+		},
 		typed: Typed
-	) => Adding | undefined;
+	) => { readonly adding: Adding; readonly submits: false; readonly stopped: boolean } | undefined;
 	readonly drawn: <Msg>(
 		h: Html.H<Msg>,
 		filled: Filled,
@@ -248,7 +252,11 @@ export const addingOf = (
 			if (!pages) return undefined;
 			const draft = heldAt(place, { drafts, labels: {} });
 			const notes = lasting(state.notes);
-			return withState({ turn: state.turn + 1, layer: { ...place, pages, draft }, notes });
+			return {
+				adding: withState({ turn: state.turn + 1, layer: { ...place, pages, draft }, notes }),
+				submits: false,
+				stopped: model.submits || model.stopped
+			};
 		},
 		drawn: (h, filled, typedFrom, tell) => {
 			const { layer, turn, notes } = state;
