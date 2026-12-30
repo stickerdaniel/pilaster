@@ -425,6 +425,17 @@ describe('pages and actions', () => {
 			})
 		));
 
+	test('a person copies the record of the page from the search', () =>
+		run(
+			Effect.gen(function* () {
+				const [location] = set.locations;
+				const { session } = yield* openDemo('office', `/locations/${location?.id}`);
+				yield* session.type(field, 'duplicate');
+				expect(options(session)).toEqual([`Duplicate ${location?.name} Opens the form here`]);
+				expect(hrefs(session, option)).toEqual([`/locations/new?copy-of=${location?.id}`]);
+			})
+		));
+
 	test('the actions of a list stand first, and those of another list lead to it', () =>
 		run(
 			Effect.gen(function* () {

@@ -1,24 +1,12 @@
-import {
-	accepts,
-	accessIn,
-	draftsOf,
-	openIn,
-	ownerOf,
-	STAY_OUT,
-	valueIn,
-	type Entry
-} from './entries.ts';
-import { labelsOf, valuesOf, type AnyRow, type Kit } from './kit.ts';
+import { accepts, accessIn, draftsOf, openIn, STAY_OUT, valueIn, type Entry } from './entries.ts';
+import { labelsOf, type AnyRow, type Kit } from './kit.ts';
 
 export const copiedFrom = (kit: Kit, entries: readonly Entry[], from: AnyRow, person: string) => {
-	const { record, withheld } = from;
-	const isSeen = (entry: Entry) =>
-		!kit.isHidden(ownerOf(entry), person, valuesOf(record), withheld);
+	const { record } = from;
 	const taken = entries.filter(
 		(entry) =>
 			entry.asked &&
 			!STAY_OUT.includes(entry.field.kind) &&
-			isSeen(entry) &&
 			accepts(entry, valueIn(record, entry.field))
 	);
 	const drafts = {
