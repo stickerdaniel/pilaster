@@ -51,6 +51,7 @@ export interface Sought extends Text {
 
 export interface Selection<Row> {
 	readonly where: Domain.Filter<Row>;
+	readonly within?: { readonly [field in string]: Related };
 	readonly search?: Sought;
 	readonly contains?: { readonly [field in string]?: ReadonlyArray<Contains | null> };
 }
@@ -252,7 +253,7 @@ export class RecordStore extends Context.Service<
 									(id) => of !== undefined && isDeleted(of.aggregate, id)
 								);
 							tables.set(name, held);
-							if (of) opened.set(name, { ...of, forget: held.forget });
+							if (of) opened.set(name, { ...of, forget: held.forget, named: held.named });
 							return held.table as unknown as Table<S['Type']>;
 						})
 				};

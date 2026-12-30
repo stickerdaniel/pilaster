@@ -13,6 +13,7 @@ import { placeFor, pdf, png, stubUploads } from './testing/uploads.ts';
 
 type Hall = Effect.Success<typeof openHall>;
 type Session = Effect.Success<ReturnType<Hall['open']>>;
+type Opened = Effect.Success<ReturnType<typeof visit>>;
 
 const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
 
@@ -31,10 +32,10 @@ const recordsOf = ({ client }: Hall) =>
 		}),
 		({ entries }) => entries.map(({ record }) => record)
 	);
-const textsIn = (session: Session, target: Locator.Locator) =>
+const textsIn = (session: Opened, target: Locator.Locator) =>
 	session.root.all(target).map(Locator.textOf);
 const said = (session: Session) => textsIn(session, alert);
-const eventually = (session: Session, isTrue: () => boolean) =>
+const eventually = (session: Opened, isTrue: () => boolean) =>
 	session.until(
 		Effect.asVoid(
 			Effect.repeat(
@@ -52,7 +53,7 @@ const comesBack = (session: Session) =>
 	session
 		.setVisible(false)
 		.pipe(Effect.andThen(session.setVisible(true)), Effect.andThen(session.answered));
-const isOpen = (session: Session) => session.root.all(surface).length > 0;
+const isOpen = (session: Opened) => session.root.all(surface).length > 0;
 const onItsWay = within(HtmlLocator.role('progressbar'));
 const arrives = (session: Session) =>
 	eventually(session, () => session.root.all(onItsWay).length === 0 || said(session).length > 0);
@@ -96,8 +97,7 @@ test('a person makes a record with two files, and the save waits for both', () =
 			const session = yield* hall.open('/machines/new');
 			yield* session.type(input('Name (optional)'), 'Drill');
 			yield* session.drop(manual, { files: [pdf('Rechnung März.pdf')] });
-			yield* session.press('Add picture');
-			yield* session.drop(placeFor('File (optional)'), { files: [png('front.png')] });
+			yield* session.drop(placeFor('Pictures'), { files: [png('front.png')] });
 			yield* session.click(within(button('Create machine')));
 			yield* session.wait('1 second');
 			yield* session.expect(within(Locator.text('Saving will start after them.'))).toExist();
@@ -183,22 +183,36 @@ test('the history says which file came, and which one went', () =>
 		})
 	));
 
-test('each part takes a picture of its own', () =>
+test('a part that may have a photo is added without one', () =>
+	run(
+		Effect.gen(function* () {
+			const { kept, edit } = yield* made;
+			const session = yield* edit;
+			yield* session.press('Add defect');
+			yield* session.type(input('Text (optional)'), 'The guard is loose');
+			yield* saves(session);
+			expect((yield* kept)?.defects).toMatchObject([
+				{ text: 'The guard is loose', minutes: null, photo: null }
+			]);
+		})
+	));
+
+test('a part that needs a title takes a file of its own', () =>
 	run(
 		Effect.gen(function* () {
 			const { kept, edit } = yield* made;
 			const session = yield* edit;
 			const picture = placeFor('File (optional)');
 			for (const name of ['front', 'back']) {
-				yield* session.press('Add picture');
-				yield* session.type(input('About (optional)'), name);
+				yield* session.press('Add drawing');
+				yield* session.type(input('Title'), name);
 				yield* session.drop(picture, { files: [png(`${name}.png`)] });
 				yield* arrives(session);
 			}
 			yield* saves(session);
-			expect((yield* kept)?.pictures).toMatchObject([
-				{ about: 'front', file: { name: 'front.png', type: 'image/png' } },
-				{ about: 'back', file: { name: 'back.png', type: 'image/png' } }
+			expect((yield* kept)?.drawings).toMatchObject([
+				{ title: 'front', file: { name: 'front.png', type: 'image/png' } },
+				{ title: 'back', file: { name: 'back.png', type: 'image/png' } }
 			]);
 		})
 	));
@@ -299,7 +313,6 @@ test('a file that somebody added is named, also when the page heard of it only b
 				revision: (yield* kept)?.revision ?? 0,
 				changes: { dataSheet: { key: reply.key, name: 'theirs.pdf', ...about } }
 			});
-			const sheet = placeFor('Data sheet (optional)');
 			yield* session.type(input('Name'), 'Strap hinge');
 			yield* session.click(within(button('Save and keep editing')));
 			yield* passes(session, () => statuses(session).includes('All changes saved'));
@@ -386,15 +399,15 @@ test('a save without an answer goes through the second time, on one record and w
 const withPicture = Effect.gen(function* () {
 	const machine = yield* made;
 	const session = yield* machine.edit;
-	yield* session.press('Add picture');
-	yield* session.type(input('About (optional)'), 'front');
+	yield* session.press('Add drawing');
+	yield* session.type(input('Title'), 'front');
 	yield* session.drop(placeFor('File (optional)'), { files: [png('front.png')] });
 	yield* arrives(session);
 	const saved = (count: number) =>
 		Effect.andThen(
 			saves(session),
 			Effect.repeat(machine.kept, {
-				until: (found) => Effect.succeed(found?.pictures?.length === count)
+				until: (found) => Effect.succeed(found?.drawings?.length === count)
 			})
 		);
 	const page = Effect.tap(machine.hall.open(`/machines/${machine.record.id}`), (opened) =>
@@ -462,12 +475,12 @@ test('the tab of a picture closes when the picture is gone', () =>
 			yield* page.answered;
 			yield* page.setVisible(false);
 			const { revision = 0 } = (yield* kept) ?? {};
-			const [picture] = (yield* kept)?.pictures ?? [];
+			const [picture] = (yield* kept)?.drawings ?? [];
 			yield* hall.client.UpdateMachine({
 				id: record.id,
 				revision,
 				changes: {
-					pictures: {
+					drawings: {
 						added: [],
 						changed: {},
 						removed: [picture?.id ?? ''],
@@ -477,7 +490,7 @@ test('the tab of a picture closes when the picture is gone', () =>
 				}
 			});
 			yield* Effect.repeat(kept, {
-				until: (machine) => Effect.succeed(machine?.pictures?.length === 0)
+				until: (machine) => Effect.succeed(machine?.drawings?.length === 0)
 			});
 			yield* page.click(button('Download front.png'));
 			const alerts = () => textsIn(page, HtmlLocator.role('alert'));
@@ -528,12 +541,53 @@ test('two parts with one file stand on the page of their record', () =>
 	run(
 		Effect.gen(function* () {
 			const { session, saved, page: opened } = yield* withPicture;
-			yield* session.press('Duplicate picture 1');
+			yield* session.press('Duplicate drawing 1');
 			yield* saved(2);
 			const page = yield* opened;
 			expect(page.root.all(button('Download front.png'))).toHaveLength(2);
 		})
 	));
+
+const sheet = placeFor('Data sheet (optional)');
+const pictures = placeFor('Pictures');
+const PICKERS = {
+	'a single field': (session: Opened) =>
+		session.click(Locator.inside(sheet, button('Choose file'))),
+	'the gallery': (session: Opened) =>
+		session.click(Locator.inside(pictures, HtmlLocator.role('button', { name: /pictures$/ }))),
+	'a row of the gallery': (session: Opened) =>
+		Effect.andThen(
+			session.click(within(button('Actions for picture 1'))),
+			session.click(HtmlLocator.role('menuitem', { name: 'Replace' }))
+		)
+};
+
+test.each(['a single field', 'the gallery', 'a row of the gallery'] as const)(
+	'a form that saves takes no file from a picker that is still open, in %s',
+	(place) =>
+		run(
+			Effect.gen(function* () {
+				const demo = yield* startDemo({ ...set, bookings: set.bookings.slice(0, 8), repairs: [] });
+				const uploads = yield* stubUploads(async () => 200);
+				const closer = set.parts.find(({ name }) => name === 'Door closer');
+				const session = yield* visit(demo.url, { url: `/parts/${closer?.id}/edit` });
+				yield* session.answered;
+				yield* session.type(input('Name'), 'Closer');
+				yield* PICKERS[place](session);
+				const { caught, release } = yield* session.delayNext('UpdatePart');
+				yield* session.click(within(button('Save')));
+				yield* session.until(caught);
+				const files = place === 'a single field' ? [pdf('late.pdf')] : [png('late.png')];
+				yield* session.choose(files);
+				yield* session.drop(place === 'a single field' ? sheet : pictures, { files });
+				expect(textsIn(session, surface).join()).not.toContain('late');
+				yield* release;
+				yield* eventually(session, () => !isOpen(session));
+				expect(uploads.sent).toEqual([]);
+				expect(session.inputs('UpdatePart')).toMatchObject([{ changes: { name: 'Closer' } }]);
+			})
+		)
+);
 
 test('an upload goes on after the sign-in, however long that took', () =>
 	run(
@@ -543,7 +597,6 @@ test('an upload goes on after the sign-in, however long that took', () =>
 			const hinge = set.parts.find(({ name }) => name === 'Hinge')?.id ?? '';
 			const session = yield* visit(demo.url, { url: `/parts/${hinge}/edit` });
 			yield* session.answered;
-			const sheet = placeFor('Data sheet (optional)');
 			yield* session.type(input('Name'), 'Strap hinge');
 			const { caught, release } = yield* session.delayNext('RequestPartFile');
 			yield* session.drop(sheet, { files: [pdf('plan.pdf')] });

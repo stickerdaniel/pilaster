@@ -156,7 +156,7 @@ const percentOf = (sent: number, size: number) =>
 
 export const FileRowsHeader = <Msg>(
 	h: Html.H<Msg>,
-	{ title, beside }: { readonly title: string; readonly beside: string }
+	{ title, beside = '' }: { readonly title: string; readonly beside?: string }
 ) =>
 	h.div
 		.class('@container rounded-t-md border-b bg-muted text-sm font-medium')
@@ -169,7 +169,10 @@ export const FileRowsHeader = <Msg>(
 				.children(
 					h.span
 						.class('@xl:col-span-2 @xl:col-start-2')
-						.children(title, h.span.class('@xl:hidden').children(` and ${beside.toLowerCase()}`)),
+						.children(
+							title,
+							beside !== '' && h.span.class('@xl:hidden').children(` and ${beside.toLowerCase()}`)
+						),
 					h.span.class('hidden @xl:block').children(beside)
 				)
 		);
@@ -177,6 +180,7 @@ export const FileRowsHeader = <Msg>(
 export const FileRow = <Msg, R = never>(
 	h: Html.H<Msg>,
 	{
+		as = 'li',
 		look,
 		name,
 		type,
@@ -192,10 +196,11 @@ export const FileRow = <Msg, R = never>(
 		onDownload,
 		onRemove
 	}: {
+		readonly as?: 'li' | 'div';
 		readonly look: keyof typeof LOOKS;
 		readonly name: string;
 		readonly type: string;
-		readonly size: number;
+		readonly size?: number | undefined;
 		readonly state: FileState<NoInfer<Msg>>;
 		readonly about?: string | undefined;
 		readonly picture?: FilePicture | undefined;
@@ -211,7 +216,8 @@ export const FileRow = <Msg, R = never>(
 	const at = LOOKS[look];
 	const { _tag } = state;
 	const isWrong = _tag === 'Failed' || _tag === 'Refused';
-	const percent = 'sent' in state ? percentOf(state.sent, size) : 0;
+	const percent = 'sent' in state ? percentOf(state.sent, size ?? 0) : 0;
+	const whole = size === undefined ? '' : sizeText(size);
 	const iconButton = (icon: IconData, verb: string, onPress: Msg, key = verb) =>
 		Button(h, {
 			variant: 'ghost',
@@ -225,44 +231,51 @@ export const FileRow = <Msg, R = never>(
 			.children(Icon(h, icon));
 
 	const line = {
-		Waiting: () => `Waiting, ${sizeText(size)}`,
+		Waiting: () => `Waiting, ${whole}`,
 		Sending: () =>
 			[
 				`${percent} %`,
-				percent === 100 ? sizeText(size) : partText('sent' in state ? state.sent : 0, size),
+				percent === 100 ? whole : partText('sent' in state ? state.sent : 0, size ?? 0),
 				_tag === 'Sending' && state.secondsLeft !== undefined && timeText(state.secondsLeft)
 			]
 				.filter(Boolean)
 				.join(', '),
 		Failed: () => `Failed at ${percent} %`,
 		Refused: () => 'Not added',
-		There: () => [about, sizeText(size)].filter(Boolean).join(', '),
+		There: () => [about, whole].filter(Boolean).join(', '),
 		Removed: () => (_tag === 'Removed' && state.text) || 'Removed on save'
 	}[_tag]();
 
 	const reason =
 		(_tag === 'Failed' || _tag === 'Refused') &&
-		h.div.class('flex items-center justify-between gap-3').children(
-			h.p
-				.class('text-sm text-pretty text-destructive-text')
-				.attr('role', 'alert')
-				.children(h.span.class('sr-only').children(`${name}: `), state.reason),
-			_tag === 'Failed' &&
-				Button(h, {
-					variant: 'outline',
-					size: 'sm',
-					class: SMALL,
-					props: { type: 'button', disabled, focusableWhenDisabled: true },
-					onPress: state.onRetry
-				})
-					.attr('aria-label', `Try again: ${name}`)
-					.children('Try again')
-		);
-	const below = reason || (_tag !== 'Removed' && description);
+		h.div
+			.key('reason')
+			.class('flex items-center justify-between gap-3')
+			.children(
+				h.p
+					.class('text-sm text-pretty text-destructive-text')
+					.attr('role', 'alert')
+					.children(h.span.class('sr-only').children(`${name}: `), state.reason),
+				_tag === 'Failed' &&
+					Button(h, {
+						variant: 'outline',
+						size: 'sm',
+						class: SMALL,
+						props: { type: 'button', disabled, focusableWhenDisabled: true },
+						onPress: state.onRetry
+					})
+						.attr('aria-label', `Try again: ${name}`)
+						.children('Try again')
+			);
+	const below = _tag !== 'Removed' && (reason || description);
 
-	return h.li
-		.class('@container not-first:border-t')
-		.attrs({ 'data-slot': 'file-row', 'data-state': _tag.toLowerCase() })
+	return h
+		.el(as)
+		.attrs({
+			class: '@container not-first:border-t',
+			'data-slot': 'file-row',
+			'data-state': _tag.toLowerCase()
+		})
 		.children(
 			h.div.class(cn('grid items-center py-2', at.grid, below && 'pb-3 @xl:pb-2')).children(
 				handle && h.span.key('handle').class('col-start-1 row-start-1').children(handle),
@@ -326,8 +339,10 @@ export const FileRow = <Msg, R = never>(
 				below &&
 					h.div
 						.key('below')
-						.class(cn('min-w-0', _tag === 'Refused' ? 'mt-1' : 'mt-3', at.below))
-						.children(below),
+						.class(
+							cn('flex min-w-0 flex-col gap-2', _tag === 'Refused' ? 'mt-1' : 'mt-3', at.below)
+						)
+						.children(reason, description),
 				_tag === 'Removed'
 					? h.div
 							.key('undo')
@@ -340,7 +355,7 @@ export const FileRow = <Msg, R = never>(
 									props: { type: 'button', disabled, focusableWhenDisabled: true },
 									onPress: state.onUndo
 								})
-									.attr('aria-label', `Undo: ${name}`)
+									.attrs({ 'data-slot': 'file-row-undo', 'aria-label': `Undo: ${name}` })
 									.children(Icon(h, UndoIcon), 'Undo')
 							)
 					: h.div
