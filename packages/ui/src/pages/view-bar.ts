@@ -67,7 +67,7 @@ export const Arranged = {
 
 const ViewMessage = UiSchema.TaggedEnum({
 	ChangedPhone: { phone: Schema.Boolean },
-	ChangedView: { isOther: Schema.Boolean },
+	ChangedView: { isOther: Schema.Boolean, hadView: Schema.Boolean },
 	Remembered: { opened: Columns },
 	ToggledMenu: { open: Schema.Boolean },
 	Picked: { item: Item },
@@ -154,7 +154,8 @@ const BarModel = Schema.Struct({
 	asked: Schema.NullOr(Asked),
 	asksNew: Schema.Boolean,
 	kept: Schema.NullOr(Schema.Struct(Arranged)),
-	settled: Schema.Boolean
+	settled: Schema.Boolean,
+	hadView: Schema.Boolean
 });
 
 type Step = Component.Update<
@@ -299,21 +300,22 @@ export const ViewBar = Html.component({
 			asked: null,
 			asksNew: false,
 			kept: null,
-			settled: false
+			settled: false,
+			hadView: false
 		}),
 		onPropsChange: ({ view }, { view: before }) => {
 			const isOther = (view && keyOf(view)) !== (before && keyOf(before));
 			return isOther || versionOf(view) !== versionOf(before)
-				? ViewMessage.ChangedView({ isOther })
+				? ViewMessage.ChangedView({ isOther, hadView: before !== null })
 				: undefined;
 		},
 		update: {
 			ChangedPhone: ($, { phone }) => $.evolve({ phone: () => phone }),
-			ChangedView: ($, { isOther }) => {
+			ChangedView: ($, { isOther, hadView }) => {
 				if ($.model.retries) return saveForAll($);
-				return $.model.asked?.open || !isOther
-					? $.model
-					: $.evolve({ menu: () => false }).run(FocusTheBar);
+				if ($.model.asked?.open || !isOther) return $.model;
+				const next = $.evolve({ menu: () => false, hadView: () => true });
+				return hadView || $.model.hadView ? next.run(FocusTheBar) : next;
 			},
 			Remembered: ($, { opened }) =>
 				$.emit(ViewEvents.Arranged({ id: null, choices: { [OPENED_VIEWS]: opened }, shows: null })),

@@ -95,6 +95,10 @@ test('the keyboard alone settles a view that two people changed, and Escape chan
 	await expect(nameOf(page)).toHaveText('Cheap, changed');
 	await page.goto(`${few.url}${MINE}`);
 	await expect(nameOf(page)).toHaveText('Cheap, changed');
+	await expect(button(page, 'Save')).toBeVisible();
+	await page.keyboard.press('Enter');
+	await expect(nameOf(page)).toHaveText('Cheap, changed');
+	await expect(button(page, 'Save')).not.toBeFocused();
 	await share(few, BEN, { cost: [{ to: 300 }], internal: [false] });
 	await tabTo(button(page, 'Save'));
 	await page.keyboard.press('Enter');
