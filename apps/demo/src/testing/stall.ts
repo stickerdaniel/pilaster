@@ -1,9 +1,8 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
-import * as Headers from 'effect/http/Headers';
+import * as Latch from 'effect/Latch';
 import * as Layer from 'effect/Layer';
 import * as References from 'effect/References';
-import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import * as Schema from 'effect/Schema';
 import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
@@ -16,7 +15,7 @@ import {
 	snapshotOf
 } from '#repo/source-domain';
 import { Caller, pagesOf } from '#repo/ui';
-import { ActingPerson, carry, holds, MayChangeRooms, MayListBookings, SESSION } from '../acting.ts';
+import { ActingPerson, carry, holds, MayChangeRooms, MayListBookings } from '../acting.ts';
 import { GuardsLive, PeopleLive, Sessions } from '../acting-live.ts';
 import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
@@ -47,15 +46,15 @@ const Good = Schema.Struct({
 	name: Schema.String.check(Schema.isNonEmpty()),
 	price: Schema.Int,
 	amount: Schema.Int,
-	about: Languages.text(Schema.String),
-	makerId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => MakerRecord.schema))),
+	about: Languages.text(Schema.String.check(Schema.isNonEmpty())),
+	makerId: Schema.String.pipe(Admin.refersTo(() => MakerRecord.schema)),
 	besideIds: Schema.Array(Schema.String.pipe(Admin.refersTo(() => MakerRecord.schema))).annotate({
 		title: 'Beside'
 	}),
 	packets: Admin.Parts(Schema.Struct({ id: Schema.String, name: Schema.String }), {
 		title: 'name'
 	}),
-	day: Schema.String.pipe(Admin.lasting(LASTING)),
+	day: Schema.String.check(Schema.isNonEmpty()).pipe(Admin.lasting(LASTING)),
 	margin: Schema.Int,
 	status: Admin.Choice({ off: 'Off sale', on: 'On sale' })
 }).check(
@@ -127,7 +126,10 @@ class Goods extends Records.Resource('Goods', {
 	actions: [PutOn, TakenOff]
 }) {}
 
-const Sign = Schema.Struct({ id: Schema.String, text: Schema.String });
+const Sign = Schema.Struct({
+	id: Schema.String,
+	text: Schema.String.check(Schema.isNonEmpty())
+});
 class SignWritten extends Domain.Event('SignWritten', snapshotOf(Sign)) {}
 class WriteSign extends Domain.Command('WriteSign', {
 	middleware: [ActingPerson, MayListBookings],
@@ -211,28 +213,28 @@ export const openStall = Effect.fn(function* (
 		);
 	const clients = { office: yield* clientFor('office'), reception: yield* clientFor('reception') };
 	const client = clients.office;
-	const sent: Array<{ readonly tag: string; readonly commandId?: string }> = [];
-	const lost = new Map<string, number>();
-	const loseAnswers = (tag: string, times: number) => Effect.sync(() => void lost.set(tag, times));
-	const overTheLine = (token: Effect.Effect<string>) =>
-		RpcMiddleware.layerClient(ActingPerson, ({ request, next }) =>
-			Effect.gen(function* () {
-				const { tag, payload } = request;
-				sent.push({ tag, ...(payload as { readonly commandId?: string }) });
-				const answer = yield* next({
-					...request,
-					headers: Headers.set(request.headers, SESSION, yield* token)
-				});
-				const left = lost.get(tag) ?? 0;
-				lost.set(tag, left - 1);
-				return left > 0 ? yield* Effect.never : answer;
-			})
-		);
+	const line = yield* Latch.make(true);
+	const sent: Array<string | undefined> = [];
+	let lost = 0;
+	const loseAnswers = (times: number) => Effect.sync(() => void (lost = times));
 	const asCaller = Layer.unwrap(
-		Effect.map(Caller, ({ token }) => inProcess.pipe(Layer.provide(overTheLine(token))))
+		Effect.map(Caller, ({ token }) =>
+			Layer.effect(
+				StallApi.Client,
+				Effect.map(StallApi.Client, (all) => ({
+					...all,
+					UpdateGood: (...[input, options]: Parameters<typeof all.UpdateGood>) =>
+						Effect.gen(function* () {
+							sent.push(options?.commandId);
+							yield* Latch.await(line);
+							const answer = yield* all.UpdateGood(input, options);
+							lost -= 1;
+							return lost >= 0 ? yield* Effect.never : answer;
+						})
+				}))
+			).pipe(Layer.provide(inProcess), Layer.provide(carry(token)))
+		)
 	);
-	const commandIds = (tag: string) =>
-		sent.filter((each) => each.tag === tag).map(({ commandId }) => commandId);
 	const views = pagesOf(StallAdmin, {
 		title: 'Stall',
 		fieldTypes,
@@ -270,5 +272,5 @@ export const openStall = Effect.fn(function* (
 			yield* found({ atLeast: commits });
 			return reply;
 		});
-	return { client, clients, views, rank, change, found, loseAnswers, commandIds };
+	return { client, clients, views, rank, change, found, line, loseAnswers, sent };
 });

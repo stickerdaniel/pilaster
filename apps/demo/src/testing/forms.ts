@@ -6,7 +6,7 @@ import { buildBoard, OFFICE } from './board.ts';
 
 export const within = (locator: Parameters<typeof Locator.inside>[1]) =>
 	Locator.inside(surface, locator);
-export const input = (label: string) => within(HtmlLocator.label(label));
+export const input = (label: string | RegExp) => within(HtmlLocator.label(label));
 export const picker = (name: string) => within(HtmlLocator.role('combobox', { name }));
 export const alert = within(HtmlLocator.role('alert'));
 

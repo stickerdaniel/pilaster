@@ -263,7 +263,8 @@ export const appOf = (
 			? model
 			: withAsked(model, asked.turn, { tries: asked.tries + 1, sends: true });
 
-	const isAsked = ({ asked }: AppModel, turn: number) => asked.some((each) => each.turn === turn);
+	const isAsked = ({ asked }: AppModel, turn: number) =>
+		asked.some((each) => each.turn === turn && each.open);
 
 	const pressed = (model: AppModel, turn: number): AppModel => {
 		if (turn === REMOVED)
@@ -297,7 +298,8 @@ export const appOf = (
 			open: true,
 			undoes: true
 		};
-		return { ...model, asked: [...model.asked, asked] };
+		const others = model.asked.filter((each) => each.turn !== turn);
+		return { ...model, asked: [...others, asked] };
 	};
 
 	const plainUndo = (turn: number) => ({
@@ -509,8 +511,8 @@ export const appOf = (
 	};
 
 	const formKeyOf = ({ form }: AppModel, resource: string) => `form ${resource} ${form.jumps}`;
-	const askedKeyOf = ({ resource, turn }: Pick<Asked, 'resource' | 'turn'>) =>
-		`${resource} ${turn}`;
+	const askedKeyOf = ({ resource, turn, undoes }: Pick<Asked, 'resource' | 'turn' | 'undoes'>) =>
+		`${resource} ${turn}${undoes ? ' back' : ''}`;
 
 	const showsForm = (model: AppModel) => {
 		const { place, next, form } = model;

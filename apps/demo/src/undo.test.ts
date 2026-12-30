@@ -1,5 +1,6 @@
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
+import * as Latch from 'effect/Latch';
 import * as Layer from 'effect/Layer';
 import * as Scope from 'effect/Scope';
 import { HtmlLocator } from 'effect/ui/html/testing';
@@ -16,7 +17,10 @@ const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 
 type Stall = Effect.Success<ReturnType<typeof openStall>>;
 
-const toast = Locator.attr('data-slot', 'toast');
+const toast = Locator.and(
+	Locator.attr('data-slot', 'toast'),
+	Locator.not(Locator.attr('data-ending-style'))
+);
 const inToast = (name: string) => Locator.inside(toast, HtmlLocator.role('button', { name }));
 const undo = inToast('Undo');
 
@@ -209,7 +213,7 @@ describe.each(['memory', 'Postgres'] as const)('a person takes back a save in %s
 			Effect.gen(function* () {
 				const stall = yield* start;
 				const session = yield* saved(stall);
-				yield* stall.loseAnswers('UpdateGood', 1);
+				yield* stall.loseAnswers(1);
 				yield* session.click(undo);
 				yield* session.wait('2 seconds');
 				yield* session.expect(toast).toHaveText(/^No answer yet/);
@@ -217,7 +221,7 @@ describe.each(['memory', 'Postgres'] as const)('a person takes back a save in %s
 				yield* session.wait('1 second');
 				yield* session.answered;
 				yield* session.expect(toast).toHaveText('Price is 14 again');
-				const [save, ...undos] = stall.commandIds('UpdateGood');
+				const [save, ...undos] = stall.sent;
 				expect(undos).toHaveLength(2);
 				expect(new Set(undos).size).toBe(1);
 				expect(undos).not.toContain(save);
@@ -230,14 +234,14 @@ describe.each(['memory', 'Postgres'] as const)('a person takes back a save in %s
 			Effect.gen(function* () {
 				const stall = yield* start;
 				const session = yield* saved(stall);
-				yield* stall.loseAnswers('UpdateGood', 4);
+				yield* stall.loseAnswers(4);
 				yield* session.click(undo);
 				yield* session.wait('1 minute');
 				yield* session.answered;
 				yield* session.expect(toast).toHaveText(/^No answer from the server/);
 				yield* session.press(inToast('Try again'));
 				yield* session.expect(toast).toHaveText('Price is 14 again');
-				const [, ...undos] = stall.commandIds('UpdateGood');
+				const [, ...undos] = stall.sent;
 				expect(undos).toHaveLength(5);
 				expect(new Set(undos).size).toBe(1);
 				expect(yield* lengthOf(stall)).toBe(3);
@@ -307,12 +311,15 @@ test('Ctrl Z does what the button does, and two quick presses send one command',
 		Effect.gen(function* () {
 			const stall = yield* openStall();
 			const session = yield* saved(stall);
+			yield* Latch.close(stall.line);
 			yield* session.undoKeys;
 			yield* session.undoKeys;
+			yield* Latch.open(stall.line);
 			yield* session.answered;
 			yield* session.expect(toast).toHaveText('Price is 14 again');
 			yield* session.undoKeys;
-			yield* session.answered;
+			yield* session.play.expectIgnored();
+			expect(stall.sent).toHaveLength(2);
 			expect(yield* lengthOf(stall)).toBe(3);
 			expect(yield* valuesOf(stall)).toMatchObject({ price: 14 });
 		})
@@ -338,7 +345,7 @@ test('one language goes back, and the other keeps the change of somebody else', 
 		Effect.gen(function* () {
 			const stall = yield* openStall();
 			const session = yield* open(stall);
-			yield* session.type(Locator.attr('name', 'about.en'), 'A wrong text');
+			yield* session.type(input(/^About/), 'A wrong text');
 			yield* session.save();
 			yield* stall.change({ about: { de: 'Ein gutes Scharnier' } });
 			yield* session.press(undo);
@@ -360,7 +367,7 @@ test('a field that lasts shows its sentence before the save, and the message has
 			yield* session.expect(toast).toHaveText(`Hinge saved${LASTING}`);
 			yield* session.expect(undo).toBeAbsent();
 			yield* session.undoKeys;
-			yield* session.answered;
+			yield* session.play.expectIgnored();
 			expect(yield* valuesOf(stall)).toMatchObject({ day: '2027-02-01' });
 			yield* session.expect(HtmlLocator.role('button', { name: /^Go back to this/ })).toExist();
 		})
@@ -440,12 +447,12 @@ test('the next person at the same tab finds no message and nothing to take back'
 			const stall = yield* openStall();
 			const session = yield* saved(stall);
 			yield* session.expect(undo).toExist();
-			yield* session.press(button('Arlo Ashdown'));
+			yield* session.press(HtmlLocator.role('button', { name: /Arlo Ashdown/ }));
 			yield* session.press(HtmlLocator.role('menuitem', { name: 'Sign out' }));
 			yield* session.expect(toast).toBeAbsent();
 			yield* session.undoKeys;
-			yield* session.answered;
-			expect(stall.commandIds('UpdateGood')).toHaveLength(1);
+			yield* session.play.expectIgnored();
+			expect(stall.sent).toHaveLength(1);
 			expect(yield* valuesOf(stall)).toMatchObject({ price: 12 });
 		})
 	));
@@ -458,8 +465,8 @@ test('a message that nobody presses goes, and the change stays', () =>
 			yield* session.wait('30 seconds');
 			yield* session.expect(toast).toBeAbsent();
 			yield* session.undoKeys;
-			yield* session.answered;
-			expect(stall.commandIds('UpdateGood')).toHaveLength(1);
+			yield* session.play.expectIgnored();
+			expect(stall.sent).toHaveLength(1);
 			expect(yield* valuesOf(stall)).toMatchObject({ price: 12 });
 		})
 	));
