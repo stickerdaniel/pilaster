@@ -32,10 +32,12 @@ export const fitsInLine = (
 export const checkSubtitle = (resource: AnyResource) => {
 	const { resourceName, title, subtitle } = resource;
 	if (subtitle === undefined) return;
-	if (subtitle === title)
-		refuse(`${resourceName} has ${title} as its title and its subtitle. Use another field`);
-	if (!(subtitle in resource.schema.fields) || !fitsInLine(resource, subtitle))
+	if (
+		subtitle === title ||
+		!(subtitle in resource.schema.fields) ||
+		!fitsInLine(resource, subtitle)
+	)
 		refuse(
-			`The subtitle of ${resourceName} is ${subtitle}, and this field is no short text, number, time or choice. A reference, a badge, a list, a file and a text in several languages cannot stand there`
+			`The subtitle of ${resourceName} is ${subtitle}. Use a short text, a number, a time or a choice that is not the title`
 		);
 };

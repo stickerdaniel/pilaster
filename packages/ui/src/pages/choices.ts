@@ -1,25 +1,11 @@
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import { Query } from 'effect/ui';
-import {
-	actionsOf,
-	decodedIn,
-	inputOutlinesOf,
-	relationsOf,
-	type AnyPanel,
-	type AnyResource,
-	type Offers,
-	type SourceOf
-} from '#repo/core/internal';
-import {
-	ChoicesUnread,
-	ReadChoices,
-	type bindFields,
-	type Choices,
-	type FieldTypes
-} from '#repo/fields/internal';
+import type { Offers, SourceOf } from '#repo/core/internal';
+import { ChoicesUnread, ReadChoices, type Choices } from '#repo/fields/internal';
 import { isFinal, queriesOf } from '../resource/resource-queries.ts';
 import { Caller } from '../session/sessions.ts';
+import type { Setup } from './kit.ts';
 
 const timesLeft = Effect.gen(function* () {
 	const signals = [yield* Query.Visibility, yield* Query.Connectivity];
@@ -37,23 +23,9 @@ const timesLeft = Effect.gen(function* () {
 	return () => count;
 });
 
-const targetOf = (resources: readonly AnyResource[], asker: AnyResource, field: string) => {
-	const { schema } = asker;
-	const own = relationsOf(schema)
-		.find((each) => each.field === field)
-		?.relation();
-	const relation =
-		own ??
-		actionsOf(asker)
-			.flatMap((action) => inputOutlinesOf(action, schema))
-			.find(({ id }) => id === field)?.relation;
-	return resources.find((resource) => resource.schema === relation);
-};
+const unread = (refused: boolean) => new ChoicesUnread({ refused });
 
-export const choicesFrom = (
-	{ resources }: AnyPanel,
-	bound: ReturnType<typeof bindFields<AnyPanel, FieldTypes>>
-) =>
+export const choicesFrom = ({ panel: { resources }, bound }: Pick<Setup, 'panel' | 'bound'>) =>
 	ReadChoices.toLayer(
 		Effect.gen(function* () {
 			const { whileSignedIn } = yield* Caller;
@@ -63,23 +35,21 @@ export const choicesFrom = (
 			let current = '';
 			return ({ resource, form, field, search, follows }) => {
 				const asker = resources.find(({ resourceName }) => resourceName === resource);
-				if (!asker) return Effect.fail(new ChoicesUnread({ refused: true }));
+				if (!asker) return Effect.fail(unread(true));
 				const source = Context.get(sources, queriesOf(asker).Source);
 				if (current !== `${resource} ${form}`) earlier.clear();
 				current = `${resource} ${form}`;
 				const asked = JSON.stringify([field, follows]);
-				const withDetails = ({ entries, complete }: Offers): Choices => {
-					const target = targetOf(resources, asker, field);
-					const subtitle = target?.subtitle;
-					return {
-						entries: entries.map(({ detail, ...entry }) => {
-							if (detail === undefined || !target || subtitle === undefined) return entry;
-							const value = decodedIn(target, subtitle, detail) as never;
-							return { ...entry, detail: bound.field(target, subtitle).text({ value }) };
-						}),
-						complete
-					};
-				};
+				const told = (offers: Offers) =>
+					offers.entries.some(({ detail }) => detail !== undefined)
+						? Effect.tryPromise({
+								try: async () => {
+									const { withDetails } = await import('./choice-details.ts');
+									return withDetails(resources, bound, asker, field, offers);
+								},
+								catch: () => unread(false)
+							})
+						: Effect.succeed(offers as Choices);
 				const stillOffered = (found: Choices) => {
 					if (search !== '' || Object.keys(follows).length === 0) return found;
 					const offered = found.entries.length === 0 ? (earlier.get(asked) ?? found) : found;
@@ -93,8 +63,9 @@ export const choicesFrom = (
 						form: `${resource} ${form} ${left()}`
 					})
 				).pipe(
-					Effect.map((offers) => stillOffered(withDetails(offers))),
-					Effect.mapError((failure) => new ChoicesUnread({ refused: isFinal(failure) }))
+					Effect.mapError((failure) => unread(isFinal(failure))),
+					Effect.flatMap(told),
+					Effect.map(stillOffered)
 				);
 			};
 		})

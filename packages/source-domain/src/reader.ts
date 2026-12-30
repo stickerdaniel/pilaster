@@ -219,7 +219,7 @@ export const readerOf = <N extends string>(
 	const detailFor = (target: Listed, person: Person) => {
 		const resource = target.resource();
 		const { subtitle } = resource;
-		if (subtitle === undefined || !isOpen(target, person)) return () => ({});
+		if (subtitle === undefined) return () => ({});
 		return (record: AnyRecord) => {
 			const value = seenPartOf(sightedOf(target), person, record)[subtitle] ?? '';
 			return value === '' ? {} : { detail: encodedIn(resource, subtitle, value) };
