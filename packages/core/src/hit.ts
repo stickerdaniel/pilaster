@@ -22,15 +22,16 @@ export const lineOf = memoize((resource: AnyResource) => {
 	return { badge, line, searched };
 });
 
+const UNCHECKED = { disableChecks: true };
 const codecOf = memoize((schema: Schema.Constraint) =>
 	Schema.toCodecJson(schema as unknown as Schema.Codec<unknown>)
 );
 
 export const encodedIn = ({ schema }: AnyResource, id: string, value: unknown) =>
-	Schema.encodeUnknownSync(codecOf(schema.fields[id] ?? Schema.Never))(value);
+	Schema.encodeUnknownSync(codecOf(schema.fields[id] ?? Schema.Never), UNCHECKED)(value);
 
 export const decodedIn = ({ schema }: AnyResource, id: string, stored: unknown) =>
-	Schema.decodeUnknownSync(codecOf(schema.fields[id] ?? Schema.Never))(stored);
+	Schema.decodeUnknownSync(codecOf(schema.fields[id] ?? Schema.Never), UNCHECKED)(stored);
 
 export type Hit = SearchAnswer['groups'][number]['hits'][number];
 

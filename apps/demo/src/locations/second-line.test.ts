@@ -33,7 +33,10 @@ const few = {
 	locations,
 	rooms: [{ ...room, type: 'meeting' as const, locationId: '1' }]
 };
+const OFFICE = '1';
 const RECEPTION = '10';
+const nameOf = (id: string) => set.persons.find((person) => person.id === id)?.name ?? '';
+const accountOf = (id: string) => HtmlLocator.role('button', { name: new RegExp(nameOf(id)) });
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
@@ -42,11 +45,11 @@ type Session = Effect.Success<ReturnType<typeof visit>>;
 type Viewed = { readonly person: { readonly role: string }; readonly values: { id?: string } };
 
 const { access } = Locations;
-const { subtitle, filters } = Rooms;
+const { subtitle, filters, list } = Rooms;
 const setAccess = (changes: object) =>
 	Object.assign(Object.getPrototypeOf(Locations), { access: { ...access, ...changes } });
 const setRooms = (changes: object) =>
-	Object.assign(Object.getPrototypeOf(Rooms), { subtitle, filters, ...changes });
+	Object.assign(Object.getPrototypeOf(Rooms), { subtitle, filters, list, ...changes });
 afterEach(() => {
 	setAccess({});
 	setRooms({});
@@ -162,6 +165,51 @@ test('a box has the second line in the words of its field', () =>
 		})
 	));
 
+test('a value that an open tab does not know leaves the name alone, and the form stays', () =>
+	run(
+		Effect.gen(function* () {
+			setRooms({ subtitle: 'type' });
+			const session = yield* open(`/repairs/${repair.id}/edit`, {
+				measured: true,
+				changed: {
+					answered: (body, tag) =>
+						tag === 'RepairChoices'
+							? body.replace('"detail":"meeting"', '"detail":"phoneBooth"')
+							: body
+				}
+			});
+			yield* session.click(HtmlLocator.role('combobox', { name: 'Room' }));
+			yield* session.answered;
+			expect(texts(session, HtmlLocator.role('option'))).toEqual([room.name]);
+			yield* session.expect(button('Save')).toExist();
+		})
+	));
+
+test('a number below the title has the name of its field in a list, a box and the search', () =>
+	run(
+		Effect.gen(function* () {
+			setRooms({ subtitle: 'capacity', list: ['name', 'type'] });
+			const line = `${room.name}Capacity ${room.capacity}`;
+			const session = yield* open('/rooms', { measured: true });
+			expect(texts(session, Locator.inside(Locator.tag('tbody'), Locator.tag('a')))).toContain(
+				line
+			);
+
+			yield* session.click(button('Search everything'));
+			yield* session.answered;
+			yield* session.type(HtmlLocator.role('combobox', { name: 'Search' }), room.name);
+			yield* session.wait('300 millis');
+			yield* session.answered;
+			const found = texts(session, HtmlLocator.role('option')).join();
+			expect(found).toContain(`Capacity ${room.capacity}`);
+
+			const form = yield* open(`/repairs/${repair.id}/edit`, { measured: true });
+			yield* form.click(HtmlLocator.role('combobox', { name: 'Room' }));
+			yield* form.answered;
+			expect(texts(form, HtmlLocator.role('option'))).toEqual([line]);
+		})
+	));
+
 test('a filter by a record has the second line, and a person from whom it is hidden reads names', () =>
 	run(
 		Effect.gen(function* () {
@@ -176,5 +224,49 @@ test('a filter by a record has the second line, and a person from whom it is hid
 				yield* session.answered;
 				expect(optionsIn(session)).toEqual(offered);
 			}
+		})
+	));
+
+test('a filter that opens after the right to the second line has ended shows names at once', () =>
+	run(
+		Effect.gen(function* () {
+			setRooms({ filters: ['locationId'] });
+			const session = yield* open('/rooms', { person: RECEPTION, measured: true });
+			yield* session.click(button('All locations'));
+			yield* session.answered;
+			expect(optionsIn(session)).toEqual([`${NAME}pantry-east`, `${NAME}pantry-west`, NAME]);
+			yield* session.click(button('All locations'));
+			yield* session.answered;
+			hideFromReception(() => true);
+			yield* session.hold(['RoomChoices']);
+			yield* session.click(button('All locations'));
+			expect(optionsIn(session)).toEqual([NAME, NAME, NAME]);
+		})
+	));
+
+test('a second person who signs in in the same tab reads no second line of the first one', () =>
+	run(
+		Effect.gen(function* () {
+			setRooms({ filters: ['locationId'] });
+			hideFromReception(() => true);
+			const session = yield* open('/rooms', { person: OFFICE, measured: true });
+			const offered = Effect.gen(function* () {
+				yield* session.click(button('All locations'));
+				yield* session.answered;
+				return optionsIn(session);
+			});
+			expect(yield* offered).toEqual([`${NAME}pantry-east`, `${NAME}pantry-west`, NAME]);
+
+			yield* session.click(button('All locations'));
+			yield* session.click(accountOf(OFFICE));
+			yield* session.click(HtmlLocator.role('menuitem', { name: 'Sign out' }));
+			yield* session.answered;
+			yield* session.click(HtmlLocator.role('combobox', { name: 'Person' }));
+			yield* session.click(HtmlLocator.role('option', { name: nameOf(RECEPTION) }));
+			yield* session.click(button(`Sign in as ${nameOf(RECEPTION)}`));
+			yield* session.answered;
+			yield* session.follow('/rooms');
+			yield* session.answered;
+			expect(yield* offered).toEqual([NAME, NAME, NAME]);
 		})
 	));
