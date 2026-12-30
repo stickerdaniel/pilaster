@@ -2,26 +2,26 @@
 
 What version 0.1 does not have, and what to do instead.
 
-| Not in 0.1                                                             | Instead                                                                                      |
-| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| a search, a filter or a sort by a field of a part                      | a [record of its own](resources.md#when-a-part-is-a-record-of-its-own) for each part         |
-| a rule that forbids an archive of a `Records.Aggregate`                | a [question](actions.md#what-still-names-a-record) that says what still names the record     |
-| a link that has fields of its own                                      | a record for each pair, with a relation to both sides                                        |
-| saved views of a list                                                  | a link: the address holds the search, the filters, the sort and the page                     |
-| a filter of a [lens](lenses.md) by a list of relations                 | a field of the record that says the same, which a command of yours sets                      |
-| a [calendar](calendars.md) over days without a time                    | two times at midnight, which the calendar shows as a whole day                               |
-| a record that repeats in a [calendar](calendars.md)                    | one record for each time                                                                     |
-| an input for a file in the small form of a [calendar](calendars.md)    | "More options", which opens the whole form                                                   |
-| more than 10,000 rows [on one page](resources.md#all-rows-on-one-page) | a search or a filter that makes the list shorter, or an [export](resources.md#export-a-list) |
-| an export of more than 100,000 rows                                    | a [work](actions.md#work-that-takes-minutes) that writes a file                              |
-| words of the admin in another language than English                    | none, only the titles and texts of your fields                                               |
+| Not in 0.1                                                                          | Instead                                                                                      |
+| ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| a search, a filter or a sort by a field of a part                                   | a [record of its own](resources.md#when-a-part-is-a-record-of-its-own) for each part         |
+| a rule that forbids an archive of a `Records.Aggregate`                             | a [question](actions.md#what-still-names-a-record) that says what still names the record     |
+| a rule over many [links](resources.md#link-two-records), such as five for a product | an aggregate by hand                                                                         |
+| saved views of a list                                                               | a link: the address holds the search, the filters, the sort and the page                     |
+| a filter of a [lens](lenses.md) by a list of relations                              | a field of the record that says the same, which a command of yours sets                      |
+| a [calendar](calendars.md) over days without a time                                 | two times at midnight, which the calendar shows as a whole day                               |
+| a record that repeats in a [calendar](calendars.md)                                 | one record for each time                                                                     |
+| an input for a file in the small form of a [calendar](calendars.md)                 | "More options", which opens the whole form                                                   |
+| more than 10,000 rows [on one page](resources.md#all-rows-on-one-page)              | a search or a filter that makes the list shorter, or an [export](resources.md#export-a-list) |
+| an export of more than 100,000 rows                                                 | a [work](actions.md#work-that-takes-minutes) that writes a file                              |
+| words of the admin in another language than English                                 | none, only the titles and texts of your fields                                               |
 
 ## In the code
 
 - All tabs share one sign-in. A sign-out in one tab closes the page in the others, and what the person typed there without a save is gone.
 - The form for email and password has no link for a forgotten password. Give `mountAdmin` a component of your own for more.
 - The versions of Effect and Domain are fixed while Domain is in beta. An update of the admin names the versions it needs.
-- TypeScript cannot write the type files of a model with nine resources or more, and stops with TS7056. Resources with parts lower this number, by one in a model where each of them has a list of parts. Leave `declaration` off in the project of the admin.
+- TypeScript cannot write the type files of a model with nine resources or more, and stops with TS7056. Resources with parts lower this number, by one in a model where each of them has a list of parts. One [link](resources.md#link-two-records) or more lowers it by one too. Leave `declaration` off in the project of the admin.
 
 ## Files
 
@@ -45,6 +45,13 @@ What version 0.1 does not have, and what to do instead.
 
 - One attempt of a [work](actions.md#work-that-takes-minutes) has an hour. Split a longer one into works over parts of the records.
 - One work runs at a time, so a work without an end holds back the others for that hour.
+
+## Links
+
+- A pair of records has one [link](resources.md#link-two-records). A third record is a field of the link.
+- Both records are saved before their link.
+- `AddSupply` and its like take at most 50 pairs.
+- A link takes no file and no import from a CSV file. A script brings links with `bring`.
 
 ## After a deletion
 

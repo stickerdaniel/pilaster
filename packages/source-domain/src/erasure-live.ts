@@ -1,5 +1,4 @@
 import type * as Domain from '@alchemy.run/domain';
-import type { ImportOutOfOrder, UnexpectedVersion } from '@alchemy.run/domain/Aggregate';
 import type { Receipt } from '@alchemy.run/domain/Rewrite';
 import * as Cause from 'effect/Cause';
 import * as Clock from 'effect/Clock';
@@ -13,17 +12,13 @@ import { deletedIn, type Erasure } from './deletion.ts';
 import { AFTER_THE_VALUES_ARE_GONE, BEFORE_THE_VALUES_GO } from './erasure-steps.ts';
 import { NO_UPLOAD_AFTER } from './files/times.ts';
 import type { Actor } from './flat.ts';
+import { importOnce, type Imports } from './importing.ts';
+import { unlinkingOf } from './link-erasure.ts';
 import { decisionOn, type Listed } from './origin.ts';
 import type { Runs } from './run.ts';
 import { openDeletions, type RecordStore } from './store.ts';
 
-interface Records {
-	readonly get: (id: string) => Effect.Effect<unknown>;
-	readonly import: (
-		id: string,
-		events: readonly unknown[],
-		options: { readonly commandId: string; readonly expectedVersion: number }
-	) => Effect.Effect<unknown, UnexpectedVersion | ImportOutOfOrder>;
+interface Records extends Imports {
 	readonly schedule: (
 		command: object,
 		options: { readonly after: number; readonly commandId: string }
@@ -62,16 +57,6 @@ const PATIENTLY = { timeout: '10 minutes' } as const;
 const HOUR = 3_600_000;
 const LOOK_AGAIN = Schedule.min([Schedule.exponential('1 second'), Schedule.spaced('1 minute')]);
 
-const importOnce = (records: Records, id: string, event: unknown, commandId: string) => {
-	const at = (expectedVersion: number): Effect.Effect<void> =>
-		records.import(id, [event], { commandId, expectedVersion }).pipe(
-			Effect.catchTag('UnexpectedVersion', ({ version }) => at(version)),
-			Effect.orDie,
-			Effect.asVoid
-		);
-	return at(0);
-};
-
 export const erasureLive = (
 	listed: Listed,
 	{ Erase, Policy, Deletions }: Erasure,
@@ -92,18 +77,22 @@ export const erasureLive = (
 	const erase = Effect.gen(function* () {
 		const records = yield* recordsOf;
 		const rows = yield* openDeletions;
+		const unlink = yield* unlinkingOf(listed);
 		const before = yield* stepsOf(BEFORE_THE_VALUES_GO);
 		const after = yield* stepsOf(AFTER_THE_VALUES_ARE_GONE);
-		return ({ event: { id }, envelope }: Heard) =>
+		return ({ event: { id, by }, envelope }: Heard) =>
 			Effect.gen(function* () {
 				const deleted = deletedIn(yield* records.get(id));
 				if (deleted?.deletion !== 'running') return;
 				const at = DateTime.toEpochMillis(envelope.at);
 				yield* rows.begin(aggregateName, { id, by: deleted.by, at });
 				const emptiedAt = yield* Clock.currentTimeMillis;
+				const unlinked = unlink(id, by ?? { id: deleted.by, name: '' });
+				yield* unlinked;
 				yield* before(id);
 				yield* records.rewritten(yield* records.rewrite(id, new Erase(), ONCE), PATIENTLY);
-				yield* rows.forget(aggregateName, id);
+				yield* rows.forget(aggregateName, [id]);
+				yield* unlinked;
 				yield* after(id);
 				const safeAt = (deleted.lastUploadAt ?? 0) + NO_UPLOAD_AFTER;
 				if (attaching && emptiedAt < safeAt)
@@ -111,7 +100,7 @@ export const erasureLive = (
 						after: Math.max(0, safeAt - (yield* Clock.currentTimeMillis)) + 1000,
 						commandId: `last upload ${envelope.seq}`
 					});
-				yield* importOnce(records, id, new Erased({ id }), 'erased');
+				yield* importOnce(records, id, () => new Erased({ id }), 'erased');
 			}).pipe(
 				Effect.tapCause((cause) =>
 					Cause.hasInterruptsOnly(cause)

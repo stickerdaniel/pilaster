@@ -392,7 +392,7 @@ An action of your own with `removes` has this question too, above its inputs. [`
 
 A number that takes longer than 200 ms brings the question, also when it is zero. After a question there is no "Undo".
 
-A selection has one question with the sums, and the sums include ticked records that name each other. "Select all" has the sentence "Other records may name some of them."
+A selection has one question with the sums, and the sums include ticked records that name each other. A selection of every row has the sentence "Other records may name some of them."
 
 The number forbids nothing. A visit can come in between the question and the click. It keeps the hall, and its page shows the mark "Archived" beside the name.
 

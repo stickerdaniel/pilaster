@@ -11,7 +11,7 @@ import type * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as TestClock from 'effect/testing/TestClock';
 import { Query, Router, type Component, type Route } from 'effect/ui';
 import { HtmlMount, type Html } from 'effect/ui/html';
-import { HtmlLocator, HtmlPlay, TestMediaQueries } from 'effect/ui/html/testing';
+import { HtmlLocator, HtmlPlay, TestFiles, TestMediaQueries } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
 import {
 	SessionGate,
@@ -200,6 +200,7 @@ export const visit = Effect.fn(function* (
 					options.measured || options.wide !== undefined ? TestMediaQueries.layer : Layer.empty
 				),
 				Layer.provideMerge(TestHost.layer()),
+				Layer.provideMerge(TestFiles.layer),
 				Layer.provideMerge(TestClock.layer())
 			)
 	);
@@ -340,6 +341,7 @@ export const visit = Effect.fn(function* (
 				.map(({ input }) => input),
 		commandIds: (tag: string) =>
 			sent.filter((request) => request.tag === tag).map(({ commandId }) => commandId),
+		choose: (files: readonly File[]) => Effect.andThen(inApp(TestFiles.choose(files)), settled),
 		setVisible: (visible: boolean) => inApp(TestHost.setVisible(visible)),
 		setOnline: (online: boolean) => inApp(TestHost.setOnline(online)),
 		wait: (

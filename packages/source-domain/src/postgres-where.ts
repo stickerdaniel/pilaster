@@ -34,6 +34,9 @@ export const restored = (text: string) =>
 export const ordered = (text: string) =>
 	storable(text).replace(/[\uE000-\uFFFF]/g, `${LAST_CODE_POINT}$&`);
 
+export const disordered = (text: string) =>
+	restored(text.replace(/\u{10FFFF}([\uE000-\uFFFF])/gu, '$1'));
+
 export const orderedIn = (sql: SqlClient, text: Fragment) =>
 	sql`(CASE WHEN octet_length(${text}) = length(${text}) THEN ${text}
 		ELSE regexp_replace(${text}, ${'([\uE000-\uFFFF])'}, ${`${LAST_CODE_POINT}\\1`}, 'g') END)`;

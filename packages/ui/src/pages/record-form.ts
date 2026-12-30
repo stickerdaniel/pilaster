@@ -48,7 +48,7 @@ import {
 	NO_UPLOADS,
 	UploadState,
 	type AsksSource,
-	type Started
+	type Starts
 } from '../files/uploads.ts';
 import { NO_ANSWER_YET, Surface, UNANSWERED } from '../action/surface.ts';
 import { warnBeforeClosing } from '../action/warn-before-closing.ts';
@@ -630,7 +630,7 @@ export const recordFormOf = (
 	const type = (
 		model: FormModel,
 		results: ReadSoFar,
-		{ input, draft, label, upload }: Draft & { readonly upload?: Started | undefined }
+		{ input, draft, label, upload }: Draft & { readonly upload?: Starts | undefined }
 	) => {
 		const action = actionIn(model);
 		const drafts = { ...model.drafts, [input]: draft };
@@ -1242,7 +1242,7 @@ export const recordFormOf = (
 			const tell = (news: News) => FormMessage.Told({ news });
 			const typedFrom =
 				(input: string) =>
-				(draft: string, label = '', upload?: Started) =>
+				(draft: string, label = '', upload?: Starts) =>
 					FormMessage.Typed({ input, draft, label, upload });
 
 			const keptAt = (input: string) => (keys: readonly string[]) =>

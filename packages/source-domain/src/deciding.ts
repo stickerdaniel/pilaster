@@ -62,9 +62,9 @@ import {
 import { Standing, type Gone, type Lost } from './standing.ts';
 
 export interface Held {
-	readonly record: AnyRecord & { readonly revision: number; readonly archived: boolean };
+	readonly record: AnyRecord & { readonly revision: number; readonly archived?: boolean };
 	readonly touched: readonly Touch[];
-	readonly archivedBy: string | null;
+	readonly archivedBy?: string | null;
 }
 
 export interface Snapshot {
@@ -75,6 +75,7 @@ export interface Snapshot {
 export interface Read {
 	readonly id: string;
 	readonly state: unknown;
+	readonly version: number;
 	readonly record: (event: unknown) => unknown;
 }
 
@@ -85,7 +86,7 @@ export interface Asked extends Relation {
 
 type Values = Readonly<Record<string, unknown>>;
 
-interface Choices {
+export interface Choices {
 	readonly check: (
 		person: Actor,
 		fields: readonly string[],
@@ -112,7 +113,7 @@ export interface Sent {
 
 type EventClass = new (snapshot: Snapshot) => object;
 
-interface Rules {
+export interface Rules {
 	readonly schema: RecordSchema;
 	readonly shown: RecordSchema;
 	readonly guarded: AnySighted;
@@ -260,28 +261,39 @@ export const decidingWith = ({
 		return Result.isFailure(read) ? read.failure.message : undefined;
 	};
 
-	const create = Effect.fn(function* (held: Held | null, input: AnyRecord, choices: Choices) {
-		const refused = refusalOf(input.id);
-		if (refused !== undefined) return yield* new RecordIdRefused({ reason: refused });
-		const person = yield* asking;
+	const begin = Effect.fnUntraced(function* (
+		person: Actor,
+		input: AnyRecord,
+		kept: { readonly revision: number; readonly archived?: boolean }
+	) {
 		const untouched = initialsOf(schema);
 		const sent = editable.filter((field) => input[field] !== undefined);
 		const given = {
 			...untouched,
 			...settled(untouched, Struct.pick(input, sent))
 		};
-		const record = { ...given, id: input.id, revision: 1, archived: false };
+		const record = { ...given, id: input.id, ...kept };
 		const filled = sent.filter(
 			(field) => withDefault.includes(field) || !Equal.equals(given[field], untouched[field])
 		);
 		yield* guard.creates(person, given, filled);
 		yield* checkSight(person, record);
-		yield* choices.check(
-			person,
-			sent.filter((field) => filled.includes(field) || guard.opens(person, given, field))
-		);
-		yield* checkLength(record);
-		yield* checkFit(person, record);
+		return {
+			record,
+			chosen: sent.filter((field) => filled.includes(field) || guard.opens(person, given, field))
+		};
+	});
+
+	const checkValues = (person: Actor, record: AnyRecord) =>
+		Effect.andThen(checkLength(record), checkFit(person, record));
+
+	const create = Effect.fn(function* (held: Held | null, input: AnyRecord, choices: Choices) {
+		const refused = refusalOf(input.id);
+		if (refused !== undefined) return yield* new RecordIdRefused({ reason: refused });
+		const person = yield* asking;
+		const { record, chosen } = yield* begin(person, input, { revision: 1, archived: false });
+		yield* choices.check(person, chosen);
+		yield* checkValues(person, record);
 		if (held) return yield* new RecordExists();
 		yield* checkFiles(choices.files, record);
 		return signed(Created, record, person);
@@ -509,7 +521,7 @@ export const decidingWith = ({
 
 	const steps = { create, update, archive, restore, delete: remove, request, sweep };
 
-	return (
+	const decideStep = (
 		command: Domain.Command.Any,
 		step: Step,
 		{ held, input, relations, reads }: Sent
@@ -525,4 +537,6 @@ export const decidingWith = ({
 			choicesIn(asked, relations, input, reads, heldFilesIn(held))
 		);
 	};
+
+	return { decide: decideStep, begin, checkValues, choicesIn, guarded };
 };

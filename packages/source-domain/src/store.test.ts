@@ -570,7 +570,7 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 		expect(await run(table.all(everything))).toEqual([axle, part('b', 'late', 2)]);
 		await run(table.write([{ ...rowOf(axle, 3), row: null }]));
 		expect(await run(table.all(everything))).toEqual([part('b', 'late', 2)]);
-		await run(deletions.forget('Part', 'a'));
+		await run(deletions.forget('Part', ['a']));
 		await run(table.write([rowOf(axle)]));
 		expect(await run(table.all(everything))).toEqual([part('b', 'late', 2)]);
 
@@ -580,7 +580,7 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 		expect(await inputsIn('after')).toEqual(['of b']);
 		expect(await inputsIn('before')).toEqual(['of a', 'of b']);
 		const [ofAxle] = await run(runs.open('before', 1));
-		await run(runs.erase('Parts', 'a'));
+		await run(runs.erase('Parts', ['a']));
 		expect(await inputsIn('before')).toEqual(['of b']);
 
 		const line = { id: 'a', mark: ofAxle?.mark ?? '' };
@@ -627,7 +627,7 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 		};
 		const remove = async (id: string) => {
 			await run(deletions.begin('Part', { id, by: 'ada', at: 1 }));
-			await run(runs.erase('Parts', id));
+			await run(runs.erase('Parts', [id]));
 		};
 		const kept = async () => (await run(runs.stray('r', -1, 99))).map(({ cells }) => cells);
 		return { runs, take, settle, remove, kept, seal: () => run(runs.seal('r', () => 'again')) };
@@ -764,10 +764,84 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 			)
 		);
 		await run(runs.sending('r', 'sent', [1]));
-		for (const id of ids) await run(runs.erase('Parts', id));
+		for (const id of ids) await run(runs.erase('Parts', [id]));
 		const gone = { id: null, settled: { outcome: 'gone', reason: null } };
 		expect(await run(runs.leftOut('r'))).toEqual(outcome === 'done' ? [gone] : [gone, gone]);
 		expect(await run(runs.stands('r'))).toMatchObject({ settled: 2, total: 2 });
+	});
+
+	const LINKS = ['a:b', 'a%3Ab:c', 'a%:c', 'mug:acme', 'mug:spy', 'mugs:acme'];
+	const linking = async () => {
+		const context = await run(Effect.flatMap(STORES[kind], Layer.build));
+		const store = Context.get(context, RecordStore);
+		const Side = Schema.Struct({ id: Schema.String, secret: Schema.Boolean });
+		const Link = Schema.Struct({ id: Schema.String, left: Schema.String, right: Schema.String });
+		const plain = { search: [], sorts: [] };
+		const sides = await run(
+			store.table({ ...plain, filters: ['secret'], name: 'Sides', schema: Side })
+		);
+		const links = await run(
+			store.table({
+				...plain,
+				filters: ['left', 'right'],
+				name: 'Links',
+				schema: Link,
+				of: { aggregate: 'Link', resource: 'Links' }
+			})
+		);
+		await run(
+			sides.write(
+				['a', 'a:b', 'a%', 'mug', 'mugs', 'acme', 'b', 'c', 'spy'].map((id) =>
+					rowOf({ id, secret: id === 'spy' })
+				)
+			)
+		);
+		const plainOf = (part = '') => part.replaceAll('%3A', ':').replaceAll('%25', '%');
+		await run(
+			links.write(
+				LINKS.map((id) => {
+					const [left, right] = id.split(':').map(plainOf);
+					return rowOf({ id, left: left ?? '', right: right ?? '' });
+				})
+			)
+		);
+		return { store, links };
+	};
+
+	test('links stand among the rows whose two records stand among those of another table', async () => {
+		const { links } = await linking();
+		const seen = { table: 'Sides', where: { secret: false } as object };
+		const within = { left: seen, right: seen };
+		const among = (more: object) => run(links.count({ where: {}, ...more }));
+		expect(await among({})).toBe(6);
+		expect(await among({ within })).toBe(5);
+		expect(await among({ within: { left: seen } })).toBe(6);
+		expect(await among({ within, where: { left: 'mug' } })).toBe(1);
+		const all = await run(links.all({ where: { left: 'mug' }, within }));
+		expect(all.map(({ id }) => id)).toEqual(['mug:acme']);
+	});
+
+	test('a table names the links of a record, also those that were removed', async () => {
+		const { store, links } = await linking();
+		await run(links.write([{ id: 'mug:spy', row: null, stream: 'Link/mug:spy', seq: 2 }]));
+		const named = async (side: 'left' | 'right', id: string, part: string) =>
+			[
+				...(await run(
+					store.deletions.named('Link', {
+						begins: side === 'left' ? `${part}:` : '',
+						ends: side === 'right' ? `:${part}` : '',
+						field: side,
+						id
+					})
+				))
+			].sort();
+		expect(await named('left', 'mug', 'mug')).toEqual(['mug:acme', 'mug:spy']);
+		expect(await named('left', 'a:b', 'a%3Ab')).toEqual(['a%3Ab:c']);
+		expect(await named('right', 'acme', 'acme')).toEqual(['mug:acme', 'mugs:acme']);
+		expect(await named('right', 'c', 'c')).toEqual(['a%3Ab:c', 'a%:c']);
+		await run(store.deletions.forget('Link', ['mug:acme', 'mug:spy']));
+		expect(await named('left', 'mug', 'mug')).toEqual([]);
+		expect(await run(links.count({ where: {} }))).toBe(4);
 	});
 
 	test('hostile names of a table and its fields are only names', async () => {
