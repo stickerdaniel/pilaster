@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, type Locator, type Page, type Request } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import { dataSheet } from '../src/parts/data-sheet.ts';
-import { firstFocus, open, set, tabTo, test, type Demo } from './demo.ts';
+import { firstFocus, holdTasks, open, set, tabTo, test, type Demo } from './demo.ts';
 import { catchPickers } from './picker.ts';
 import { drop, paste } from './transfer.ts';
 
@@ -192,6 +192,19 @@ test('a person drops and pastes a file, and a save whose answer got lost keeps i
 	await expect(formIn(page)).toBeHidden();
 	expect(await recordOf(few, HINGE)).toMatchObject({ dataSheet: { name: NAME, size: 1000 } });
 	expect(states).toEqual(['sent', 'sent']);
+});
+
+test('a person who drops a file and saves at once keeps it', async ({ page, few }) => {
+	const tasks = await holdTasks(page);
+	const { settled } = await open(page, few, EDIT);
+	await settled();
+	await firstFocus(page);
+	await tasks.fromNow();
+	await drop(page, sheetIn(page), [{ name: NAME, type: PDF, size: 1000 }]);
+	await save(page).click();
+	await tasks.release();
+	await expect(formIn(page)).toBeHidden();
+	expect((await recordOf(few, HINGE))?.dataSheet).toMatchObject({ name: NAME, size: 1000 });
 });
 
 test('an upload that stops leaves nothing in the storage, and another try arrives', async ({
