@@ -64,7 +64,13 @@ const Cake = Schema.Struct({
 	)
 );
 
-const Sign = Schema.Struct({ id: Schema.String, text: Schema.String, state: Schema.String });
+const Sign = Schema.Struct({
+	id: Schema.String,
+	text: Schema.String,
+	state: Schema.String,
+	millIds: Schema.Array(toMill),
+	spareIds: Schema.NullOr(Schema.Array(toMill))
+});
 class SignWritten extends Domain.Event('SignWritten', snapshotOf(Sign)) {}
 class WriteSign extends Domain.Command('WriteSign', {
 	middleware: [SignedIn, MayBorrow],

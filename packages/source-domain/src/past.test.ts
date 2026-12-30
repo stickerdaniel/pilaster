@@ -140,10 +140,7 @@ describe('a field that is hidden from the person', () => {
 				yield* change(ada, changes);
 				const found = yield* read(gil, 1);
 				expect(found?.past?.values).not.toHaveProperty('cost');
-				expect(found?.past?.stays).toEqual([
-					{ field: 'cost', why: 'closed' },
-					{ field: 'state', why: 'closed' }
-				]);
+				expect(found?.past?.stays).toEqual([{ field: 'cost', why: 'closed' }]);
 				yield* goBack(gil, 1);
 				const cost = 'cost' in changes ? changes.cost : cake.cost;
 				expect((yield* read(ada))?.record).toMatchObject({ name: 'Nut cake', cost });
@@ -170,10 +167,13 @@ describe('a field that is hidden from the person', () => {
 		));
 });
 
-test('a field that is closed by now, or that an action alone changes, stays', () =>
+test('a field that the person may no longer change stays, and is named when its value differs', () =>
 	run(
 		Effect.gen(function* () {
 			const { ada } = yield* baked();
+			yield* change(ada, { name: 'Bun' });
+			expect((yield* pastOf(ada, 1))?.stays).toEqual([]);
+			expect((yield* pastOf(ada, 1))?.values).not.toHaveProperty('state');
 			yield* ada.PutOnSale({ id: 'cake' });
 			yield* change(ada, { price: 120 });
 			const past = yield* pastOf(ada, 1);
@@ -346,7 +346,7 @@ describe('a reference to a record that can no longer be chosen stays', () => {
 				const { commits } = yield* ada.ArchiveMill({ id: 'acme' });
 				const past = yield* pastOf(ada, 1, commits);
 				expect(past?.values).toMatchObject({ millId: 'acme', price: 14 });
-				expect(past?.stays).toEqual([{ field: 'state', why: 'closed' }]);
+				expect(past?.stays).toEqual([]);
 			})
 		));
 });
@@ -401,8 +401,7 @@ test('a part comes back with its id, and what it refers to stays when it can no 
 			expect(past?.stays).toEqual([
 				{ field: 'layers.a.millId', part: 'A', ...lost },
 				{ field: 'layers.c.spareId', part: 'C', ...lost },
-				{ field: 'layers.d', part: 'D', ...lost },
-				{ field: 'state', why: 'closed' }
+				{ field: 'layers.d', part: 'D', ...lost }
 			]);
 			const { after } = yield* goBack(ada, 1);
 			expect(after?.record.layers).toEqual(past?.values.layers);
@@ -429,11 +428,71 @@ test('a value that a check of today refuses is answered, and the save names its 
 		})
 	));
 
+const sign = { id: 'door', text: 'Open', state: 'new', millIds: [], spareIds: [] };
+
+describe('a list that the update command leaves out', () => {
+	const signed = Effect.fn(function* (millIds: readonly string[]) {
+		const bakery = yield* baked();
+		const { ada } = bakery;
+		yield* ada.UpdateMill({ id: 'acme', revision: 1, changes: { secret: true } });
+		const created = yield* ada.CreateSign({ ...sign, millIds });
+		yield* ada.SignDetails({ id: 'door' }, { atLeast: created.commits });
+		const write = Effect.fn(function* (changes: Parameters<Client['UpdateSign']>[0]['changes']) {
+			const found = yield* ada.SignDetails({ id: 'door' });
+			const revision = Number(found?.record.revision);
+			const { commits } = yield* ada.UpdateSign({ id: 'door', revision, changes });
+			yield* ada.SignDetails({ id: 'door' }, { atLeast: commits });
+		});
+		yield* write({ text: 'Closed' });
+		return { ...bakery, write };
+	});
+	const signOf = (client: Client, past: number) => client.SignDetails({ id: 'door', past });
+	const LEFT_OUT = { field: 'millIds', why: 'action' };
+
+	test.each([[['corn']], [['corn', 'acme']], [['acme']], [[]]])(
+		'tells nothing about a hidden record in %j',
+		(millIds) =>
+			run(
+				Effect.gen(function* () {
+					const { gil } = yield* signed(millIds);
+					const found = yield* signOf(gil, 1);
+					expect(found?.record.millIds).toEqual(millIds.filter((id) => id !== 'acme'));
+					expect(found?.past).toEqual({ values: { text: 'Open' }, labels: {}, stays: [] });
+				})
+			)
+	);
+
+	test('is named to the person who sees what was added, and to nobody else', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, gil, write } = yield* signed(['corn']);
+				yield* write({ millIds: { added: ['acme'], removed: [] } });
+				expect((yield* signOf(ada, 1))?.past?.stays).toEqual([LEFT_OUT]);
+				expect((yield* signOf(gil, 1))?.past?.stays).toEqual([]);
+				yield* write({ millIds: { added: ['brio'], removed: [] } });
+				expect((yield* signOf(gil, 1))?.past?.stays).toEqual([LEFT_OUT]);
+			})
+		));
+
+	test('is not named when a record was taken out and put back', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, write } = yield* signed(['corn', 'brio']);
+				yield* write({ millIds: { added: [], removed: ['corn'] } });
+				expect((yield* signOf(ada, 1))?.past?.stays).toEqual([LEFT_OUT]);
+				yield* write({ millIds: { added: ['corn'], removed: [] } });
+				const found = yield* signOf(ada, 1);
+				expect(found?.record.millIds).toEqual(['brio', 'corn']);
+				expect(found?.past?.stays).toEqual([]);
+			})
+		));
+});
+
 test('an update command of the project brings back the fields that it takes', () =>
 	run(
 		Effect.gen(function* () {
 			const { ada } = yield* openBakery();
-			yield* ada.CreateSign({ id: 'door', text: 'Open', state: 'new' });
+			yield* ada.CreateSign(sign);
 			const { commits } = yield* ada.UpdateSign({
 				id: 'door',
 				revision: 1,

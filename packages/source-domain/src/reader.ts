@@ -826,14 +826,14 @@ export const readerOf = <N extends string>(
 			names: Names
 		) {
 			const then = recordOf(event);
-			const closed = new Set([
+			const hidden = new Set([
 				...withheldFrom(sighted, person, record),
-				...withheldFrom(sighted, person, then),
-				...lockedFor(sighted, person, record)
+				...withheldFrom(sighted, person, then)
 			]);
+			const locked = new Set(lockedFor(sighted, person, record));
 			const offered = new Map(
 				yield* Effect.forEach(
-					references.filter(({ input }) => !closed.has(input)),
+					references.filter(({ input }) => !hidden.has(input) && !locked.has(input)),
 					(reference) =>
 						Effect.map(
 							offeredAmong(person, then, reference),
@@ -857,13 +857,19 @@ export const readerOf = <N extends string>(
 				const now = isArchived ? 'archived' : deleted[path]?.includes(id) ? 'deleted' : undefined;
 				return { ...(name !== undefined && { name }), ...(now && ({ now } as const)) };
 			};
-			const { values, stays } = earlierIn(sighted.schema.fields, names.seen(then), record, {
-				editable,
-				taken: compared,
-				closed,
-				lossOf,
-				titleOf: titleOfPart(names)
-			});
+			const { values, stays } = earlierIn(
+				sighted.schema.fields,
+				names.seen(then),
+				names.seen(record),
+				{
+					editable,
+					taken: compared,
+					hidden,
+					locked,
+					lossOf,
+					titleOf: titleOfPart(names)
+				}
+			);
 			const { labels } = labelsFor({ ...values, id: then.id }, [], names);
 			return { values, labels, stays };
 		});

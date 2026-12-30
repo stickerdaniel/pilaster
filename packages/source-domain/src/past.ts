@@ -2,6 +2,7 @@ import * as Equal from 'effect/Equal';
 import * as Schema from 'effect/Schema';
 import {
 	acceptsNull,
+	changeBetween,
 	fieldsOfPart,
 	holdsReferences,
 	idsIn,
@@ -21,7 +22,8 @@ type Loss = Pick<Stay, 'name' | 'now'>;
 interface Asked {
 	readonly editable: readonly string[];
 	readonly taken: readonly string[];
-	readonly closed: ReadonlySet<string>;
+	readonly hidden: ReadonlySet<string>;
+	readonly locked: ReadonlySet<string>;
 	readonly lossOf: (path: string, value: unknown) => Loss | undefined;
 	readonly titleOf: (list: string, part: Part) => Past;
 }
@@ -47,7 +49,7 @@ export const earlierIn = (
 	fields: Schema.Struct.Fields,
 	then: Values,
 	now: Values,
-	{ editable, taken, closed, lossOf, titleOf }: Asked
+	{ editable, taken, hidden, locked, lossOf, titleOf }: Asked
 ) => {
 	const lossIn = (path: string, former: unknown, current: unknown) =>
 		isBlank(former) || Equal.equals(former, current) ? undefined : lossOf(path, former);
@@ -107,11 +109,20 @@ export const earlierIn = (
 		return loss ? { stays: [gone(field, loss)] } : { value: former, stays: [] };
 	};
 
+	const differs = (field: string) => {
+		const [former, current] = [then[field], now[field]];
+		if (!holdsReferences(fields[field] ?? Schema.Never))
+			return !Equal.equals(former ?? null, current ?? null);
+		const { added, removed } = changeBetween(current, former);
+		return added.length + removed.length > 0;
+	};
+
 	const answered = editable.map((field): Back & { readonly field: string } => {
-		if (closed.has(field)) return { field, stays: [{ field, why: 'closed' }] };
-		if (taken.includes(field)) return { field, ...back(field) };
-		const isSame = Equal.equals(then[field] ?? null, now[field] ?? null);
-		return { field, stays: isSame ? [] : [{ field, why: 'action' }] };
+		if (hidden.has(field)) return { field, stays: [{ field, why: 'closed' }] };
+		const isLocked = locked.has(field);
+		if (!isLocked && taken.includes(field)) return { field, ...back(field) };
+		const why = isLocked ? 'closed' : 'action';
+		return { field, stays: differs(field) ? [{ field, why }] : [] };
 	});
 	return {
 		values: withoutUndefined(
