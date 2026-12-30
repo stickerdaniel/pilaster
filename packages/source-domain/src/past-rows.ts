@@ -18,6 +18,7 @@ export const TOLD = ['added', 'updated', 'removed'] as const;
 export type Told = (typeof TOLD)[number];
 
 const SEQ_DIGITS = 9;
+export const SEQ_LENGTH = SEQ_DIGITS + 1;
 
 export const pastIdOf = (link: string, seq: number) =>
 	`${link}:${String(seq).padStart(SEQ_DIGITS, '0')}`;

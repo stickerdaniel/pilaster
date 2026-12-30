@@ -3,7 +3,7 @@ import * as Schedule from 'effect/Schedule';
 import type { SqlClient } from 'effect/sql/SqlClient';
 import { PRODUCT_NAME } from '#repo/core/internal';
 import type { DeletedRow, DeletionRows, OfAggregate } from './deletion-rows.ts';
-import { ENDED, LINK, WHAT } from './past-rows.ts';
+import { ENDED, LINK, SEQ_LENGTH, WHAT } from './past-rows.ts';
 import { disordered, ordered, quoted, restored, storable } from './postgres-where.ts';
 
 export const TABLES_NAME = `${PRODUCT_NAME}_tables`;
@@ -103,10 +103,12 @@ export const openDeletions = Effect.fnUntraced(function* (sql: SqlClient) {
 				if (ids.length === 0) return;
 				for (const name of yield* standingOf(aggregate)) {
 					const table = sql.literal(quoted(name));
+					const keys = sql`${ids.map(ordered)}::text[]`;
 					const [link, what] = [LINK, WHAT].map((field) => sql.literal(quoted(`value.${field}`)));
 					const ofLink = (yield* lacksColumn(sql, quoted(name), `value.${LINK}`))
 						? sql`FALSE`
-						: sql`${link!} = ANY (${ids.map(storable)}::text[]) AND ${what!} <> ${ENDED}`;
+						: sql`(${link!} = ANY (${ids.map(storable)}::text[]) AND ${what!} <> ${ENDED})
+							OR (row IS NULL AND left(id, ${-SEQ_LENGTH}) = ANY (${keys}))`;
 					yield* sql
 						.withTransaction(
 							Effect.andThen(
@@ -114,7 +116,7 @@ export const openDeletions = Effect.fnUntraced(function* (sql: SqlClient) {
 									sql`SET LOCAL lock_timeout = '500ms'`,
 									sql`LOCK TABLE ${table} IN SHARE ROW EXCLUSIVE MODE`
 								),
-								sql`DELETE FROM ${table} WHERE id = ANY (${ids.map(ordered)}::text[]) OR (${ofLink})`
+								sql`DELETE FROM ${table} WHERE id = ANY (${keys}) OR ${ofLink}`
 							)
 						)
 						.pipe(
@@ -137,8 +139,9 @@ export const openDeletions = Effect.fnUntraced(function* (sql: SqlClient) {
 					const isPast = !(yield* lacksColumn(sql, quoted(name), `value.${LINK}`));
 					const link = isPast ? sql.literal(quoted(`value.${LINK}`)) : sql`NULL::text`;
 					const found = yield* sql<Found>`SELECT id, ${link} AS link FROM ${table}
-						WHERE ${points} OR (starts_with(id, ${ordered(begins)})
-							AND right(id, length(${ordered(ends)}::text)) = ${ordered(ends)}::text)`;
+						WHERE (${points} OR (starts_with(id, ${ordered(begins)})
+							AND right(id, length(${ordered(ends)}::text)) = ${ordered(ends)}::text))
+						AND ${isPast ? sql`${link} IS NOT NULL` : sql`TRUE`}`;
 					for (const { id, link } of found)
 						ids.add(link === null ? disordered(id) : restored(link));
 				}

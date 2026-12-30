@@ -3,7 +3,7 @@ import * as Effect from 'effect/Effect';
 import type { RecordSchema } from '#repo/core/internal';
 import type { NamedLinks } from './deletion-rows.ts';
 import { cellOf, pagesIn } from './paging.ts';
-import { deletedWith, LINK } from './past-rows.ts';
+import { deletedWith, LINK, SEQ_LENGTH } from './past-rows.ts';
 import {
 	bySize,
 	exact,
@@ -177,16 +177,19 @@ export const memoryTable = <Row extends AnyRow>(
 			Effect.sync(() => [...new Set(rowsIn(selection).flatMap((row) => wordsIn(row, field)))]),
 		all: (selection) => Effect.sync(() => rowsIn(selection).sort(byId))
 	};
+	const isPast = LINK in fields;
 	const named = ({ begins, ends, field, id }: NamedLinks) =>
-		[...kept].flatMap(([key, { row }]) =>
-			(key.startsWith(begins) && key.endsWith(ends)) || (row && cellOf(row, field) === id)
-				? [String((row && cellOf(row, LINK)) ?? key)]
-				: []
-		);
+		[...kept].flatMap(([key, { row }]) => {
+			const isMeant =
+				(key.startsWith(begins) && key.endsWith(ends)) || (row && cellOf(row, field) === id);
+			if (!isMeant || (isPast && !row)) return [];
+			return [isPast && row ? String(cellOf(row, LINK)) : key];
+		});
 	const forget = (id: string) => {
+		kept.delete(id);
+		if (!isPast) return;
 		for (const [key, { row }] of kept)
-			if (key === id || (row && cellOf(row, LINK) !== null && deletedWith(row) === id))
-				kept.delete(key);
+			if ((row ? deletedWith(row) : key.slice(0, -SEQ_LENGTH)) === id) kept.delete(key);
 	};
 	return { table, rowsIn, named, forget };
 };

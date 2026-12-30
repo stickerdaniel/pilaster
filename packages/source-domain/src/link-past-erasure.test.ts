@@ -75,6 +75,13 @@ test.concurrent(
 				expect(yield* pastOf(people.kai, 'Products', 'mug')).toEqual([]);
 				expect(yield* pastOf(ada, 'Products', 'cap')).toEqual([]);
 				expect(yield* pastOf(ada, 'Suppliers', 'acme')).toEqual([]);
+				yield* deletesSupplier(ada, 'brio');
+				const both = [['Ada', 'ended', null, null], ended];
+				expect(yield* pastOf(ada, 'Products', 'mug')).toEqual(both);
+				expect(yield* pastOf(people.rob, 'Products', 'mug')).toEqual(both);
+				expect(yield* pastOf(people.lea, 'Products', 'mug')).toEqual([ended]);
+				expect(yield* pastOf(people.mia, 'Products', 'mug')).toEqual([]);
+				expect(yield* pastOf(people.kai, 'Products', 'mug')).toEqual([]);
 			})
 		),
 	LONG

@@ -77,14 +77,16 @@ test('a link that a person makes on the page stands in its history at once', () 
 		})
 	));
 
-test('a long history comes in pages, and each entry stands in the order of time', () =>
+test('a long history of two kinds of links comes in pages, and each entry stands in the order of time', () =>
 	run(
 		Effect.gen(function* () {
 			const { client, open } = yield* openCrews;
 			const ids = Array.from({ length: 30 }, (_, at) => `z${at}`);
 			yield* Effect.forEach(ids, (id) => client.CreateZone({ id, name: id }));
 			for (const [at, id] of ids.entries()) {
-				yield* client.AddShift({ crew: ['ben'], zone: [id], ...TIMES });
+				yield* Effect.sleep('2 millis');
+				if (at % 3 === 0) yield* client.AddTour({ crew: ['ben'], zone: [id] });
+				else yield* client.AddShift({ crew: ['ben'], zone: [id], ...TIMES });
 				if (at === 2 || at === 20)
 					yield* client.UpdateCrew({
 						id: 'ben',
@@ -93,10 +95,9 @@ test('a long history comes in pages, and each entry stands in the order of time'
 					});
 			}
 			const linked = (from: number, to: number) =>
-				ids
-					.slice(to, from + 1)
-					.toReversed()
-					.map((id) => `Linked ${id} (shift)`);
+				Array.from({ length: from - to + 1 }, (_, back) => from - back).map(
+					(at) => `Linked z${at} (${at % 3 === 0 ? 'tour' : 'shift'})`
+				);
 			const shown = (session: Session) => linesIn(session).map((line) => line.split('Start')[0]);
 			const session = yield* open('/crews/ben');
 			expect(shown(session)).toEqual(linked(29, 27));

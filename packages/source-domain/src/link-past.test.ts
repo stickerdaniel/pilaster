@@ -81,6 +81,28 @@ describe.each(['memory', 'Postgres'] as const)('in %s', (kept) => {
 			})
 		));
 
+	test('a link that is made again keeps what happened before, and each person reads the part they may see', () =>
+		run(({ ada, as }) =>
+			Effect.gen(function* () {
+				yield* fill(ada);
+				const lea = yield* as('lea');
+				yield* ada.AddSupply({ product: ['mug'], supplier: ['acme'], cost: 500 });
+				yield* removed(ada, 'mug:acme');
+				const { commits } = yield* ada.AddSupply({
+					product: ['mug'],
+					supplier: ['acme'],
+					cost: 60
+				});
+				const again = ['Ada', 'added', 'ACME', 'cost 60'];
+				expect(yield* pastOf(ada, 'mug', commits)).toEqual([
+					again,
+					['Ada', 'removed', 'ACME'],
+					['Ada', 'added', 'ACME', 'cost 500']
+				]);
+				expect(yield* pastOf(lea, 'mug', commits)).toEqual([again]);
+			})
+		));
+
 	test('a person with a limit on the cost reads what the link holds below it, and nothing of a link above it', () =>
 		run(({ ada, as }) =>
 			Effect.gen(function* () {
