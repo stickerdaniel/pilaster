@@ -9,7 +9,7 @@ const inLine = (page: Page, row: number, name: 'Key' | 'Value') =>
 
 const openFound = async (page: Page, name: string) => {
 	await page.getByRole('searchbox', { name: 'Search active locations' }).fill(name);
-	await page.getByRole('link', { name, exact: true }).click();
+	await page.getByRole('main').getByRole('link', { name }).click();
 };
 
 const fits = async (page: Page) => {

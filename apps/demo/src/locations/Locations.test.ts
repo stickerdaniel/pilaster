@@ -17,9 +17,9 @@ const alert = HtmlLocator.role('alert');
 const shown = (text: string) => Locator.text(text);
 const MAILS = ' (opens your mail app)';
 const contactOf = (contact: string | null | undefined) => (contact ? `${contact}${MAILS}` : '-');
-const rowOf = (id: string | undefined) => {
+const rowOf = (id: string | undefined, moved?: string) => {
 	const found = set.locations.find((location) => location.id === id);
-	return `${found?.name}${found?.floor ?? '-'}${contactOf(found?.contact)}`;
+	return `${found?.name}${found?.slug ?? ''}${moved ?? found?.floor ?? '-'}${contactOf(found?.contact)}`;
 };
 const cells = (session: Session) => session.rows().map((row) => row.replace(/EditArchive$/, ''));
 
@@ -29,12 +29,12 @@ test('a person sorts the locations by floor, creates one and moves it to another
 		const session = yield* visit(url, { url: '/locations' });
 		yield* session.answered;
 		yield* session.expect(shown('30 locations')).toExist();
-		expect(cells(session)).toEqual(L1.locationIds.map(rowOf));
+		expect(cells(session)).toEqual(L1.locationIds.map((id) => rowOf(id)));
 
 		yield* session.click(button('Floor'));
 		yield* session.answered;
 		expect(session.history.current().url).toBe('/locations?sort=floor.asc');
-		expect(cells(session)).toEqual(L2.locationIds.map(rowOf));
+		expect(cells(session)).toEqual(L2.locationIds.map((id) => rowOf(id)));
 
 		yield* session.follow('/locations');
 		yield* session.answered;
@@ -49,7 +49,7 @@ test('a person sorts the locations by floor, creates one and moves it to another
 		yield* session.click(button('Create location'));
 		yield* session.answered;
 		yield* session.expect(surface).toBeAbsent();
-		expect(cells(session)[0]).toBe(`${L4.name}${L4.floor}-`);
+		expect(cells(session)[0]).toBe(`${L4.name}acorn-kitchen${L4.floor}-`);
 
 		yield* session.follow(`/locations/${L5.locationId}/edit`);
 		yield* session.answered;
@@ -58,8 +58,7 @@ test('a person sorts the locations by floor, creates one and moves it to another
 		yield* session.answered;
 		yield* session.follow('/locations');
 		yield* session.answered;
-		const { name: moved, contact } = set.locations.find(({ id }) => id === L5.locationId) ?? {};
-		expect(cells(session)).toContain(`${moved}${L5.floor}${contactOf(contact)}`);
+		expect(cells(session)).toContain(rowOf(L5.locationId, L5.floor));
 	}).pipe(Effect.scoped, Effect.runPromise));
 
 test('a person sees the floor that they saved while the list still waits for its answer', () =>
@@ -68,7 +67,6 @@ test('a person sees the floor that they saved while the list still waits for its
 		const session = yield* visit(url, { url: '/locations' });
 		yield* session.answered;
 		const id = L1.locationIds[0];
-		const { name: moved, contact } = set.locations.find((location) => location.id === id) ?? {};
 		yield* session.follow(`/locations/${id}/edit`);
 		yield* session.answered;
 		yield* session.type(floor, 'Attic');
@@ -76,10 +74,10 @@ test('a person sees the floor that they saved while the list still waits for its
 		yield* session.click(button('Save'));
 		yield* session.until(late.caught);
 		yield* session.expect(surface).toBeAbsent();
-		expect(cells(session)[0]).toBe(`${moved}Attic${contactOf(contact)}`);
+		expect(cells(session)[0]).toBe(rowOf(id, 'Attic'));
 		yield* late.release;
 		yield* session.answered;
-		expect(cells(session)[0]).toBe(`${moved}Attic${contactOf(contact)}`);
+		expect(cells(session)[0]).toBe(rowOf(id, 'Attic'));
 	}).pipe(Effect.scoped, Effect.runPromise));
 
 const few = { ...set, bookings: set.bookings.slice(0, 8) };

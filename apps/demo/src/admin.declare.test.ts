@@ -708,7 +708,7 @@ test.each<[string, () => unknown, string]>([
 	[
 		'a list that changes a field no cell has an editor for',
 		() => Admin.Resource('Bookings', { ...bookings, editInList: ['start'] }),
-		'Bookings changes start in its list, and a cell has no editor for the kind dateTime. It has one for text, number, money, boolean, choice, date, relation. Take start out of editInList'
+		'Bookings changes start in its list, and a cell has no editor for the kind dateTime. It has one for text, number, money, choice, date, boolean, relation. Take start out of editInList'
 	],
 	[
 		'a field in two sections',

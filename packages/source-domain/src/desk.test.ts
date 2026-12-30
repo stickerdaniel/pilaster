@@ -380,7 +380,11 @@ test('a panel arranges the desk and reads it through its source', () =>
 			yield* arrange('ada', [pin('Products'), keep('drafts', 'lamp')], 'own');
 			const { desk } = yield* pulse({ desk: null });
 			expect(desk).toMatchObject({ pins: ['Products'], views: [viewOf('drafts', 'lamp')] });
-			expect(yield* pulse({ desk: desk?.revision ?? null })).toEqual({ runs: [], desk: null });
+			expect(yield* pulse({ desk: desk?.revision ?? null })).toEqual({
+				runs: [],
+				desk: null,
+				notices: { unread: 0 }
+			});
 			expect(yield* told(arrange('bo', [pin('Products')], 'other'))).toMatchObject({
 				_tag: 'Rejected',
 				rejection: { _tag: 'PilasterDeskOfAnother' }

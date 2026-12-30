@@ -521,3 +521,43 @@ test('a list on the page of a room keeps its pages for a person who chose All', 
 	await expect(foot(page, /^Page 1 of \d+$/).first()).toBeVisible();
 	await expect(foot(page, /^Rows \d/)).toHaveCount(0);
 });
+
+for (const width of [1440, PHONE.width])
+	test(`two lines of a title fit a row of All at ${width} px and come with the page`, async ({
+		page,
+		start
+	}) => {
+		await page.setViewportSize({ width, height: 844 });
+		const locations = Array.from({ length: 8 }, (_, copy) =>
+			set.locations.map((each) => ({ ...each, id: `${each.id}-${copy}`, slug: `door-${copy}` }))
+		).flat();
+		const asked: string[] = [];
+		page.on('request', (request) => {
+			const tag = /"tag":"(Location\w+)"/.exec(request.postData() ?? '')?.[1];
+			if (tag) asked.push(tag);
+		});
+		await openAll(page, await start({ ...set, bookings: [], repairs: [], rooms: [], locations }), {
+			path: '/locations'
+		});
+		await expect(row(page, 0)).toContainText('door-');
+		expect(asked.filter((tag) => tag === 'LocationPage')).toHaveLength(1);
+		expect(asked).not.toContain('LocationDetails');
+		expect(asked).not.toContain('LocationChoices');
+		await scrollTo(page, 200);
+		await expect(row(page, 201)).toContainText('door-');
+		const rows = await page.locator('tbody tr[data-index]:not([aria-hidden])').evaluateAll((all) =>
+			all.map((row) => {
+				const { top, bottom, height } = row.getBoundingClientRect();
+				const lines = [...row.querySelectorAll('*')].filter((each) =>
+					/^door-\d$/.test(each.textContent ?? '')
+				);
+				const isOut = [row.querySelector('a') ?? row, ...lines].some((line) => {
+					const { top: from, bottom: to } = line.getBoundingClientRect();
+					return from < top || to > bottom;
+				});
+				return { height, isOut: isOut || lines.length === 0 };
+			})
+		);
+		expect(rows.length).toBeGreaterThan(10);
+		expect(rows.filter(({ height, isOut }) => height !== 49 || isOut)).toEqual([]);
+	});

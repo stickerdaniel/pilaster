@@ -86,10 +86,11 @@ export const RelationsPicker = Html.component({
 		);
 		const isFull = most !== undefined && chosen.length >= most;
 		const isChosen = (id: string) => chosen.some((each) => each.id === id);
-		const itemOf = ({ id, label }: typeof Choice.Type) => ({
+		const itemOf = ({ id, label, detail }: typeof Choice.Type) => ({
 			value: id,
 			label,
 			lang: languageOf(languages, label)?.code,
+			...(detail !== undefined && { detail }),
 			...(isFull && !isChosen(id) && { refused: `At most ${most}` })
 		});
 		return MultiCombobox(h, {

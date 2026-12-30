@@ -21,6 +21,7 @@ import type { RowsOf } from './memory-table.ts';
 import { cellOf, type Cell } from './paging.ts';
 import type { CursorRefused } from './refusals.ts';
 import type { HereRows } from './here-rows.ts';
+import type { NoticeRows } from './notice-rows.ts';
 import type { RunRows } from './run-rows.ts';
 
 export interface TableShape<S extends RecordSchema = RecordSchema> {
@@ -225,13 +226,14 @@ export class RecordStore extends Context.Service<
 		readonly runs: RunRows;
 		readonly deletions: DeletionRows;
 		readonly here: HereRows;
+		readonly notices: NoticeRows;
 	}
 >()('source-domain/RecordStore') {
 	static readonly layerMemory = Layer.effect(
 		RecordStore,
 		Effect.map(
 			Effect.promise(() => import('./server.ts')),
-			({ memoryDeletions, memoryHere, memoryRuns, memoryTable }) => {
+			({ memoryDeletions, memoryHere, memoryNotices, memoryRuns, memoryTable }) => {
 				const tables = new Map<string, ReturnType<typeof memoryTable<AnyRow>>>();
 				const rowsOf: RowsOf = ({ table, where, search }) =>
 					tables
@@ -243,6 +245,7 @@ export class RecordStore extends Context.Service<
 					deletions: rows,
 					runs: memoryRuns(undefined, deletedFrom),
 					here: memoryHere(),
+					notices: memoryNotices(),
 					table: <S extends RecordSchema>({ name, schema, of }: TableShape<S>) =>
 						Effect.sync(() => {
 							const held =
@@ -265,6 +268,7 @@ export class RecordStore extends Context.Service<
 export const openRunRows = Effect.map(RecordStore, ({ runs }) => runs);
 export const openDeletions = Effect.map(RecordStore, ({ deletions }) => deletions);
 export const openHereRows = Effect.map(RecordStore, ({ here }) => here);
+export const openNoticeRows = Effect.map(RecordStore, ({ notices }) => notices);
 
 const WRITE_AGAIN = {
 	schedule: Schedule.min([Schedule.exponential('100 millis'), Schedule.spaced('2 seconds')]).pipe(

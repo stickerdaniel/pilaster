@@ -318,12 +318,16 @@ const MEMBERS = [
 	['compactions', 'compactionName', 'PilasterKeepDesk'],
 	['policies', 'policyName', 'PilasterTidyDesk'],
 	['rewrites', 'rewriteName', 'PilasterForgetDesk'],
+	['aggregates', 'aggregateName', 'PilasterNoticeMarks'],
+	['compactions', 'compactionName', 'PilasterKeepNoticeMarks'],
+	['rewrites', 'rewriteName', 'PilasterForgetNoticeMarks'],
 	['aggregates', 'aggregateName', 'PilasterTeam'],
 	['decisions', 'decisionName', 'PilasterShareViews'],
 	['compactions', 'compactionName', 'PilasterKeepTeam'],
 	['policies', 'policyName', 'PilasterTidyTeam'],
 	['queries', 'queryName', 'PilasterPulse'],
-	['queries', 'queryName', 'PilasterSearch']
+	['queries', 'queryName', 'PilasterSearch'],
+	['sagas', 'sagaName', 'PilasterOldNotices']
 ] as const;
 
 const checkOwnParts = ({ apiName, model }: Domain.Api.Any) => {

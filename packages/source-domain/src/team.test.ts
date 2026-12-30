@@ -505,7 +505,7 @@ test.each([
 	)
 );
 
-const isOfDesk = (line: string) => line.includes('PilasterDesk');
+const isOfOwnStream = (line: string) => /Pilaster(Desk|NoticeMarks)/.test(line);
 
 describe('the database of the team', () => {
 	test('has no text of a view that was removed or saved again', () =>
@@ -537,7 +537,7 @@ describe('the database of the team', () => {
 			})
 		));
 
-	test('has neither the id nor the name of a person who was forgotten outside the key of their empty desk, a refused save included', () =>
+	test('has neither the id nor the name of a person who was forgotten outside the keys of their empty desk and marks, a refused save included', () =>
 		run(
 			Effect.gen(function* () {
 				const { ada, cem, forget, isNowhere, linesOf, team } = yield* openPostgres();
@@ -546,7 +546,7 @@ describe('the database of the team', () => {
 				expect(yield* linesOf('Ada Lovelace')).not.toEqual([]);
 				yield* forget('u-ada-71');
 				yield* isNowhere('Ada Lovelace');
-				yield* isNowhere('u-ada-71', isOfDesk);
+				yield* isNowhere('u-ada-71', isOfOwnStream);
 				expect((yield* team).views).toMatchObject([{ id: 'v1', by: null }]);
 			})
 		));
