@@ -434,8 +434,8 @@ test('two entries with one title both stand in the narrowed menu, in the short o
 			expect(short.root.all(links).map(Locator.textOf)).toEqual([
 				'Rooms',
 				'Desks',
-				'Desks',
-				'Floor plan'
+				'Floor plan',
+				'Desks'
 			]);
 		})
 	));

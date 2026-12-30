@@ -292,7 +292,7 @@ export const LongMenu = Html.component({
 		return [
 			answer?.desk &&
 				answer.asked >= settled &&
-				Subscription.make('pins', answer.asked, () =>
+				Subscription.make('pins', [answer.asked, ...(answer.desk.pins ?? [null])], () =>
 					Stream.make(
 						LongMenuMessage.ReadPins({ list: answer.desk?.pins ?? null, asked: answer.asked })
 					)
