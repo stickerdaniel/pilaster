@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, type Page } from '@playwright/test';
-import { holdBack, open, openBoard, signOut, test, visit } from './demo.ts';
+import { holdBack, holdTasks, open, openBoard, signOut, test, visit } from './demo.ts';
 import { catchPickers } from './picker.ts';
 
 test.beforeEach(({ page, browserName }) => catchPickers(page, browserName));
@@ -677,6 +677,46 @@ test('a person who signs in after another one gets nothing of their file', async
 	await expect(button(page, 'Choose file')).toBeVisible();
 	await expect(page.getByText('own-parts.csv')).toHaveCount(0);
 	expect(checks.held).toHaveLength(1);
+});
+
+test('a check ends also when a person turns the phone as its last answer comes', async ({
+	page,
+	few
+}) => {
+	const tasks = await holdTasks(page);
+	await page.setViewportSize({ width: 844, height: 390 });
+	await open(page, few, { path: '/parts/import' });
+	const answer = await holdBack(page, 'PilasterImportCheck');
+	await give(
+		page,
+		written([
+			['Name', 'Internal'],
+			['Rail', 'Yes']
+		]),
+		'parts.csv'
+	);
+	await check(page);
+	await expect.poll(() => answer.held.length).toBe(1);
+	const rest = await page.evaluateHandle(() => {
+		const later = window.setTimeout;
+		const held: Array<() => void> = [];
+		window.setTimeout = ((run: () => void, ms: number) =>
+			ms > 1 ? later(run, ms) : held.push(run)) as typeof later;
+		const phone = matchMedia('(width < 48rem)');
+		const turned = new Promise((done) => phone.addEventListener('change', done, { once: true }));
+		return { held, phone, turned: turned.then(() => {}), end: () => (window.setTimeout = later) };
+	});
+	answer.release();
+	await expect.poll(() => rest.evaluate(({ held }) => held.length)).toBe(1);
+	await tasks.fromNow();
+	await rest.evaluate(({ held, end }) => {
+		end();
+		for (const run of held) run();
+	});
+	await page.setViewportSize({ width: 390, height: 844 });
+	await rest.evaluate(({ turned }) => turned);
+	await tasks.release();
+	await expect(page.getByText('The row is good', { exact: true })).toBeVisible();
 });
 
 test('10,000 rows are checked with one match changed, and each reason has its number', async ({

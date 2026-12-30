@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { open, openBoard, set, test } from './demo.ts';
+import { drawn, open, openBoard, set, test } from './demo.ts';
 import { catchPickers } from './picker.ts';
 
 const booking = set.bookings.find(({ status }) => status === 'confirmed')!;
@@ -8,10 +8,6 @@ const few = { ...set, bookings: [booking] };
 const entries = (page: Page) =>
 	page.locator('[role=option], [role=menuitem]').filter({ visible: true });
 const marked = (page: Page) => page.locator('[data-highlighted]').filter({ visible: true });
-const drawn = (page: Page) =>
-	page.evaluate(
-		() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)))
-	);
 
 declare global {
 	interface Window {

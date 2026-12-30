@@ -151,12 +151,12 @@ const openBucket = Effect.fnUntraced(function* (options: Config.Wrap<Bucket>) {
 				Effect.map((address) => ({ address: Redacted.make(address), headers }))
 			);
 		},
-		open: ({ key, type, name }) => {
+		open: ({ key, ...file }) => {
 			const query = {
 				'response-cache-control': CACHE_CONTROL,
 				'response-content-encoding': 'identity',
-				'response-content-disposition': dispositionOf({ type, name }),
-				'response-content-type': type
+				'response-content-disposition': dispositionOf(file),
+				'response-content-type': file.type
 			};
 			return sign('open', { method: 'GET', key, seconds: OPEN_SECONDS, query }, windowOf).pipe(
 				Effect.map((address) => Redacted.make(address))

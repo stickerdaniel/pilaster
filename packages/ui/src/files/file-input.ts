@@ -20,7 +20,8 @@ import type { AnyBoundField } from '#repo/fields/internal';
 import { isInPage, isLost } from '../focus.ts';
 import type { Kit } from '../pages/kit.ts';
 import { draftFor, heldIn, pathFor } from './form-uploads.ts';
-import { openFile } from './open-file.ts';
+import { openFile, saveFile } from './open-file.ts';
+import { pictureOf } from './picture.ts';
 import { MayStart, UploadState, type Started, type Uploads } from './uploads.ts';
 
 const Shown = Schema.Struct({
@@ -40,6 +41,7 @@ const Props = Schema.Struct({
 	before: Schema.String,
 	upload: Schema.NullOr(Shown),
 	record: Schema.NullOr(Schema.String),
+	picture: Schema.Boolean,
 	busy: Schema.Boolean,
 	autofocus: Schema.Boolean
 });
@@ -86,8 +88,9 @@ const FocusFile = Command.make('FocusFile', { args: { ref: Renderer.Ref } }, ({ 
 const nounOf = (accept: readonly string[]) =>
 	accept.length > 0 && accept.every((type) => type.startsWith('image/')) ? 'picture' : 'file';
 
-const fileInputOf = (kit: Kit) =>
-	Html.component({
+const fileInputOf = (kit: Kit) => {
+	const Picture = pictureOf(kit);
+	return Html.component({
 		name: 'FileInput',
 		props: Props,
 		model: Schema.Struct({
@@ -162,21 +165,22 @@ const fileInputOf = (kit: Kit) =>
 			Opened: ($) => $.evolve({ failure: () => '', opens: (opens) => opens + 1 }),
 			Answered: ($, { failure }) => $.evolve({ failure: () => failure, opens: () => 0 })
 		},
-		subscriptions: ({ props: { draft, record }, model: { opens } }) => {
+		subscriptions: ({ props: { draft, record, picture }, model: { opens } }) => {
 			const file = heldIn(draft);
 			return [
 				opens > 0 &&
 					file &&
 					record !== null &&
 					Subscription.make('open', opens, () =>
-						Stream.map(Stream.fromEffect(openFile(kit, record, file)), (failure) =>
-							Message.Answered({ failure })
+						Stream.map(
+							Stream.fromEffect((picture ? saveFile : openFile)(kit, record, file)),
+							(failure) => Message.Answered({ failure })
 						)
 					)
 			];
 		},
 		view: (h, { taken, refused, failure }) => {
-			const { id, accept, most, draft, before, upload, record, busy, autofocus } = h.props;
+			const { id, accept, most, draft, before, upload, record, picture, busy, autofocus } = h.props;
 			const file = heldIn(draft);
 			const removed = file ? undefined : heldIn(taken || before);
 			const shown = file ?? removed;
@@ -195,6 +199,8 @@ const fileInputOf = (kit: Kit) =>
 					: upload.state;
 			};
 			const state = shown && stateOf();
+			const isSaved =
+				picture && record !== null && shown?.key === heldIn(before)?.key && shown !== undefined;
 			const look = (held: Pick<StoredFile, 'type'>) =>
 				held.type.startsWith('image/') ? 'single' : 'document';
 			const said =
@@ -231,6 +237,12 @@ const fileInputOf = (kit: Kit) =>
 													size: shown.size,
 													state,
 													picture: file && upload ? { file: upload.file } : undefined,
+													tile:
+														isSaved &&
+														Picture(h, {
+															key: shown.key,
+															props: { record, file: shown, look: 'part' }
+														}),
 													disabled: busy,
 													actions: [
 														trigger(
@@ -271,6 +283,7 @@ const fileInputOf = (kit: Kit) =>
 				);
 		}
 	});
+};
 
 export interface FileAsked<Msg> {
 	readonly id: string;
@@ -335,6 +348,7 @@ export const drawFileOf = memoize((kit: Kit) => {
 			before,
 			upload: uploadIn(uploads, draft),
 			record,
+			picture: field.as === 'picture',
 			busy,
 			autofocus
 		};

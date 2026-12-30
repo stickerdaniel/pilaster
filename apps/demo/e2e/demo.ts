@@ -148,14 +148,19 @@ export const returnToTab = (page: Page) =>
 export const firstFocus = (page: Page) =>
 	expect(page.locator('[role=dialog] :focus')).toHaveCount(1);
 
-export const holdTasks = async (page: Page, from?: string) => {
-	await page.addInitScript((from) => {
+export const holdTasks = async (page: Page, from?: string, { framesRun = false } = {}) => {
+	const given = { from, framesRun };
+	await page.addInitScript(({ from, framesRun }) => {
+		const SLOW_STEP = 10;
 		const DIALOGS = ':is([role=dialog], [role=alertdialog])';
 		const POPUPS = `:is(${DIALOGS}, [role=menu], [role=listbox])`;
 		let armed = false;
 		let waits = from !== undefined;
 		let held: Array<() => void> | undefined;
 		const orHold = (run: () => void) => (held ? void held.push(run) : run());
+		const clock = performance.now.bind(performance);
+		let ahead = 0;
+		performance.now = () => clock() + (held ? (ahead += SLOW_STEP) : ahead);
 		const opens = (target: EventTarget | null, those: string) => {
 			if (!armed || !(target instanceof Element)) return;
 			if (!target.matches(those) && !target.querySelector(those)) return;
@@ -173,7 +178,8 @@ export const holdTasks = async (page: Page, from?: string) => {
 			orHold(() => send.call(this, message));
 		};
 		const frame = window.requestAnimationFrame.bind(window);
-		window.requestAnimationFrame = (run) => frame((time) => orHold(() => run(time)));
+		if (!framesRun)
+			window.requestAnimationFrame = (run) => frame((time) => orHold(() => run(time)));
 		addEventListener(
 			'beforetoggle',
 			(event) =>
@@ -185,7 +191,7 @@ export const holdTasks = async (page: Page, from?: string) => {
 			if (!waits || from === undefined || !document.querySelector(from)) return;
 			waits = false;
 			held = [];
-		}).observe(document, { subtree: true, childList: true });
+		}).observe(document, { subtree: true, childList: true, attributes: waits });
 		addEventListener('hold', () => (armed = true));
 		addEventListener('hold now', () => (held ??= []));
 		addEventListener('release', () => {
@@ -194,7 +200,7 @@ export const holdTasks = async (page: Page, from?: string) => {
 			held = undefined;
 			for (const run of runs) run();
 		});
-	}, from);
+	}, given);
 	const tell = (name: 'hold' | 'hold now' | 'release') =>
 		page.evaluate((name) => void dispatchEvent(new Event(name)), name);
 	return {
@@ -203,6 +209,11 @@ export const holdTasks = async (page: Page, from?: string) => {
 		release: () => tell('release')
 	};
 };
+
+export const drawn = (page: Page) =>
+	page.evaluate(
+		() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)))
+	);
 
 export const tabTo = async (target: Locator) => {
 	for (let presses = 0; presses < 75; presses += 1) {

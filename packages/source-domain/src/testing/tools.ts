@@ -10,6 +10,7 @@ import * as Schema from 'effect/Schema';
 import { WorkflowEngine } from 'effect/workflow';
 import * as Admin from '#repo/core/internal';
 import { FileStore, FileStoreFailed, folderOf } from '../files/index.ts';
+import { checked } from '../files/store.ts';
 import {
 	connect,
 	FileRefused,
@@ -63,13 +64,17 @@ const Picture = Schema.Struct({
 	about: Schema.String,
 	file: Schema.NullOr(Admin.Attachment({ accept: ['image/*'], most: 1000 }))
 });
+const Photo = Schema.NullOr(Admin.Picture({ most: '5 MB' }));
+const View = Schema.Struct({ id: Schema.String, from: Schema.String, photo: Photo });
 const Tool = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
 	isHidden: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	manual: Manual,
 	bill: Schema.NullOr(Admin.Attachment({ most: '1 MB' })),
-	gallery: Admin.Parts(Picture, { title: 'about' })
+	gallery: Admin.Parts(Picture, { title: 'about' }),
+	photo: Photo,
+	views: Admin.Parts(View, { title: 'from' })
 });
 const Renamed = Schema.Struct({
 	id: Schema.String,
@@ -77,9 +82,12 @@ const Renamed = Schema.Struct({
 	isHidden: Tool.fields.isHidden,
 	guide: Manual.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	bill: Tool.fields.bill,
-	gallery: Tool.fields.gallery
+	gallery: Tool.fields.gallery,
+	photo: Tool.fields.photo,
+	views: Tool.fields.views
 });
 
+export const SEALED = 'Sealed';
 const stateOf = <const S extends string>(states: readonly ['new', ...S[]]) =>
 	Schema.Literals(states).pipe(Schema.withDecodingDefaultKey(Effect.succeed('new' as const)));
 const RELEASES = {
@@ -120,7 +128,10 @@ const toolsAt = ({ named = 'first', sweeps = true }: Release) => {
 		right: MayEdit,
 		deletes: MayEdit,
 		sees: ({ isStaff }) => (isStaff ? {} : { isHidden: false }),
-		access: { bill: { hidden: ({ person }) => !person.isStaff } },
+		access: {
+			bill: { hidden: ({ person }) => !person.isStaff },
+			photo: { hidden: ({ person, values }) => !person.isStaff && values.name === SEALED }
+		},
 		commands: [HandTool],
 		decide: { HandTool: (_, { paper }) => ({ [renamed ? 'guide' : 'manual']: paper }) }
 	}) {}
@@ -182,7 +193,7 @@ export const makeBucket = () => {
 			for (const key of files) if (within(key)) files.delete(key);
 			return Effect.void;
 		});
-	const store: FileStore['Service'] = {
+	const store = checked({
 		upload: ({ key, type }) =>
 			Effect.map(address('upload', key), (address) => ({
 				address,
@@ -195,7 +206,7 @@ export const makeBucket = () => {
 			removing((held) => held.startsWith(`${folder}/`)).pipe(
 				Effect.andThen(Effect.suspend(() => state.emptied))
 			)
-	};
+	});
 	return { files, opened, state, store };
 };
 
@@ -255,6 +266,9 @@ export const keyIn = (id: string, name: string) => `${folderOf('Tool', id)}/${na
 export const PDF = { type: 'application/pdf', size: 900 } as const;
 export const PNG = { type: 'image/png', size: 300 } as const;
 
+export const PHOTO = { type: 'image/webp', size: 4_000_000 } as const;
+export const SMALL = 12_000;
+
 type FilePath = 'manual' | 'bill' | 'gallery.file';
 export const requested = Effect.fn(function* (
 	client: Client,
@@ -267,5 +281,21 @@ export const requested = Effect.fn(function* (
 	return { key: reply.key, name, ...about };
 });
 
+export const pictured = Effect.fn(function* (
+	client: Client,
+	id: string,
+	field: 'photo' | 'views.photo' = 'photo'
+) {
+	const { reply } = yield* client.RequestToolFile({ id, field, ...PHOTO, small: SMALL });
+	return { key: reply.key, name: 'Front.webp', ...PHOTO };
+});
+
 export const NOTHING = { added: [], changed: {}, removed: [], order: [], moved: false } as const;
-export const EMPTY = { name: 'Drill', manual: null, bill: null, gallery: [] } as const;
+export const EMPTY = {
+	name: 'Drill',
+	manual: null,
+	bill: null,
+	gallery: [],
+	photo: null,
+	views: []
+} as const;

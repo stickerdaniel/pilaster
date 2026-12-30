@@ -2,13 +2,19 @@ import * as SecureRandom from 'effect/crypto/SecureRandom';
 import * as Effect from 'effect/Effect';
 import * as Stream from 'effect/Stream';
 import type { Html } from 'effect/ui/html';
-import { fileFieldFor, fileIn, type StoredFile } from '#repo/core/internal';
+import {
+	fileFieldFor,
+	fileIn,
+	pictureFieldsOf,
+	type FileFailure,
+	type StoredFile
+} from '#repo/core/internal';
 import type { AnyBoundField } from '#repo/fields/internal';
 import type { Drafts, Entry, Problem } from '../pages/entries.ts';
 import type { AnyRow, Kit } from '../pages/kit.ts';
 import { draftOfRows, keyOfPart, rowsIn } from '../pages/part-drafts.ts';
 import { failureText, filesOf } from './source-files.ts';
-import { sendFile, typeOf, UploadFailed } from './upload.ts';
+import { putWhileHeard, sendFile, typeOf, UploadFailed, type AllowedUpload } from './upload.ts';
 import type { AsksSource, FormUploads, Started, Upload, Uploads, UploadState } from './uploads.ts';
 
 const UNSENT = 'Try this file again, or remove it.';
@@ -202,12 +208,26 @@ const sending = (
 	let sent = 0;
 	let key = '';
 	const about = { id: record, field: path, type: typeOf(file), size: file.size };
-	const allow = Effect.gen(function* () {
-		const commandId = SecureRandom.uuidV4Unsafe();
-		({ key } = yield* ask(({ announce }) => announce(about, { commandId })));
-		return yield* ask(({ upload }) => upload({ id: record, key }));
-	}).pipe(Effect.retry({ times: 1, while: ({ _tag }) => _tag === 'Refused' && key !== '' }));
-	return sendFile(file, allow).pipe(
+	const allowed = (small?: number) =>
+		Effect.gen(function* () {
+			const commandId = SecureRandom.uuidV4Unsafe();
+			const asked = { ...about, ...(small !== undefined && { small }) };
+			({ key } = yield* ask(({ announce }) => announce(asked, { commandId })));
+			return yield* ask(({ upload }) => upload({ id: record, key }));
+		}).pipe(Effect.retry({ times: 1, while: ({ _tag }) => _tag === 'Refused' && key !== '' }));
+	const withSmall: Effect.Effect<AllowedUpload, FileFailure | UploadFailed, AsksSource> =
+		Effect.gen(function* () {
+			const { smallCopyOf } = yield* Effect.tryPromise({
+				try: () => import('./small-copy.ts'),
+				catch: () => new UploadFailed({ reason: 'Lost' })
+			});
+			const copy = yield* smallCopyOf(file);
+			const { small, ...whole } = yield* allowed(copy.size);
+			if (small) yield* putWhileHeard(copy, small, () => undefined);
+			return whole;
+		});
+	const isPicture = pictureFieldsOf(kit.whole.schema.fields).includes(path);
+	return sendFile(file, isPicture ? withSmall : allowed()).pipe(
 		Stream.map((moved) => {
 			({ sent } = moved);
 			return { _tag: 'Sending', ...moved } as const;

@@ -1,29 +1,7 @@
-import { expect, type Page } from '@playwright/test';
-import { open, set, tabTo, test } from './demo.ts';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { drawn, holdTasks, open, tabTo, test } from './demo.ts';
+import { button, EDIT, line, lines, question, withQuestions } from './questions.ts';
 
-const [handover] = set.checklists as [(typeof set.checklists)[number]];
-const [first] = handover.questions as [(typeof handover.questions)[number]];
-const withQuestions = (count: number) => ({
-	...set,
-	bookings: set.bookings.slice(0, 8),
-	checklists: [
-		{
-			...handover,
-			questions: Array.from({ length: count }, (_, index) => ({
-				...first,
-				id: `q${index + 1}`,
-				text: `Is step ${index + 1} done?`
-			}))
-		}
-	]
-});
-const EDIT = '/checklists/1/edit';
-
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-const lines = (page: Page) => page.getByRole('list').filter({ hasText: 'step' }).locator('> li');
-const line = (page: Page, text: string) =>
-	page.locator('button[aria-expanded]').filter({ hasText: text });
-const question = (page: Page) => page.getByRole('textbox', { name: 'Question' });
 const said = (page: Page, text: string) =>
 	expect(page.getByRole('status').filter({ hasText: text })).toHaveCount(1);
 
@@ -98,6 +76,31 @@ for (const width of [1440, 390])
 		]);
 	});
 
+test('a person who goes on before a question has closed keeps the focus', async ({
+	page,
+	start
+}) => {
+	const tasks = await holdTasks(page);
+	await open(page, await start(withQuestions(4)), { path: EDIT });
+	await tabTo(line(page, 'step 1'));
+	await tasks.fromNow();
+	await page.keyboard.press('Enter');
+	await page.keyboard.press('Enter');
+	await page.keyboard.press('Shift+Tab');
+	const handle = button(page, 'Move question 1');
+	await expect(handle).toBeFocused();
+	await tasks.release();
+	await expect(question(page)).toHaveCount(0);
+	await drawn(page);
+	await expect(handle).toBeFocused();
+});
+
+const isSeen = (at: Locator) =>
+	at.evaluate((element) => {
+		const { x, y, width, height } = element.getBoundingClientRect();
+		return element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+	});
+
 for (const [way, from] of [
 	['up', 40],
 	['down', 1]
@@ -109,20 +112,36 @@ for (const [way, from] of [
 		await open(page, await start(withQuestions(40)), { path: EDIT });
 		await line(page, `step ${from} done`).click();
 		await button(page, `Move question ${from} ${way}`).focus();
-		const isSeen = (name: string) =>
-			button(page, name).evaluate((element) => {
-				const { x, y, width, height } = element.getBoundingClientRect();
-				return element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
-			});
 		for (let step = 1; step < 40; step++) {
 			await page.keyboard.press('Enter');
 			const number = way === 'up' ? from - step : from + step;
 			await expect(button(page, `Move question ${number} ${way}`)).toBeFocused();
-			await expect.poll(() => isSeen(`Close question ${number}`)).toBe(true);
+			await expect.poll(() => isSeen(button(page, `Close question ${number}`))).toBe(true);
 		}
 		await expect(lines(page).nth(way === 'up' ? 0 : 39)).toContainText(`step ${from} done`);
 		await expect(question(page)).toHaveValue(`Is step ${from} done?`);
 	});
+
+test('a question stays in sight for a person who moves it on while it glides', async ({
+	page,
+	start
+}) => {
+	await page.addInitScript(() => {
+		const animate = Element.prototype.animate;
+		Element.prototype.animate = function (this: Element, frames, options) {
+			return animate.call(this, frames, Object.assign({}, options, { duration: 60_000 }));
+		};
+	});
+	await open(page, await start(withQuestions(40)), { path: EDIT });
+	await line(page, 'step 1 done').click();
+	await button(page, 'Move question 1 down').focus();
+	for (let number = 2; number <= 24; number++) {
+		await page.keyboard.press('Enter');
+		await expect(button(page, `Move question ${number} down`)).toBeFocused();
+	}
+	await page.evaluate(() => document.getAnimations().forEach((glide) => glide.finish()));
+	await expect.poll(() => isSeen(button(page, 'Close question 24'))).toBe(true);
+});
 
 test('the page goes to the question that is refused, in a list of 25', async ({ page, start }) => {
 	await open(page, await start(withQuestions(25)), { path: EDIT });
