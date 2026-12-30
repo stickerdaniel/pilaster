@@ -184,7 +184,8 @@ test('a record from before stays readable, comes back and can be deleted for goo
 				_tag: 'RecordNotArchived'
 			});
 			const { commits: gone } = yield* client.DeleteMachine({ id: 'older' });
-			expect(yield* client.MachineDetails({ id: 'older' }, { atLeast: gone })).toBeNull();
+			const deleted = yield* client.MachineDetails({ id: 'older' }, { atLeast: gone });
+			expect(deleted).toMatchObject({ removed: true, record: { id: 'older' } });
 		})
 	));
 
@@ -195,7 +196,7 @@ test('a run and the way back from an import take the own action, and name what i
 			expect(Object.keys(client)).not.toContain('ArchiveMachineOnMany');
 			yield* client.CreateMachine(press);
 			yield* client.MachineImport({
-				id: 'spring',
+				id: 'import-spring',
 				file: 'machines.csv',
 				columns: ['Name', 'Runs'],
 				rows: 2,
@@ -203,9 +204,9 @@ test('a run and the way back from an import take the own action, and name what i
 				existing: 'leaveOut'
 			});
 			const rows = [rowOf(1, { name: 'Saw', runs: false }), rowOf(2, { name: 'Fan', runs: true })];
-			yield* client.PilasterImportRows({ id: 'spring', part: 0, rows });
-			expect(yield* ended('spring')).toMatchObject({ made: 2 });
-			yield* client.RetireMachineOnMany({ id: 'back', chosen: { run: 'spring' } });
+			yield* client.PilasterImportRows({ id: 'import-spring', part: 0, rows });
+			expect(yield* ended('import-spring')).toMatchObject({ made: 2 });
+			yield* client.RetireMachineOnMany({ id: 'back', chosen: { run: 'import-spring' } });
 			const answer = yield* ended('back');
 			expect(answer).toMatchObject({ action: 'Retire', done: 1 });
 			expect(answer.leftOut.map(({ text, records }) => [records[0]?.title, text])).toEqual([
