@@ -64,7 +64,7 @@ export const isLine = ({ within, language }: AnyBoundField) =>
 export const wholeTitleOf = ({ title, within, language }: AnyBoundField) =>
 	within && !language ? `${within.title}, ${title.toLowerCase()}` : title;
 
-const valueIn = (record: object, { id, within }: AnyBoundField) => {
+export const valueIn = (record: object, { id, within }: AnyBoundField) => {
 	const values = valuesOf(record);
 	return within ? valuesOf(values[within.of] ?? {})[within.code] : values[id];
 };

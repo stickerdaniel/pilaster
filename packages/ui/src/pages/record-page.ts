@@ -1,7 +1,7 @@
 import * as Option from 'effect/Option';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
-import { Command, Head, UiSchema, type Query, type View } from 'effect/ui';
+import { Command, Component, Head, UiSchema, type Query, type View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import {
 	Anchor,
@@ -29,6 +29,7 @@ import { changesAfter, readAt } from '../action/changes.ts';
 import type { RecordFile } from '../files/record-file.ts';
 import type { AsksSource } from '../files/uploads.ts';
 import { ArriveAtPlace, FocusIfLost } from '../focus.ts';
+import { formFallback } from './fallbacks.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 import { archivedNote } from './archive.ts';
 import {
@@ -55,6 +56,10 @@ const RecordMessage = UiSchema.TaggedEnum({
 	ToggledEntry: { entry: Schema.Int },
 	ToggledHistory: {},
 	ToggledGroup: { group: Schema.String },
+	ClickedBack: { past: Schema.Int, at: Schema.Number },
+	OpenedBack: {},
+	SavedBack: { change: SavedChange },
+	ClosedBack: {},
 	Landed: {}
 });
 type RecordMessage = typeof RecordMessage.Type;
@@ -75,7 +80,12 @@ export const RecordProps = Schema.Struct({
 const RecordModel = Schema.Struct({
 	opened: Schema.Array(Schema.Int),
 	whole: Schema.Boolean,
-	unfolded: Schema.Array(Schema.String)
+	unfolded: Schema.Array(Schema.String),
+	back: Schema.Struct({
+		turn: Schema.Int,
+		to: Schema.NullOr(Schema.Struct({ past: Schema.Int, at: Schema.Number })),
+		waits: Schema.Boolean
+	})
 });
 type RecordModel = typeof RecordModel.Type;
 
@@ -131,6 +141,8 @@ const LINK =
 const RAIL =
 	'order-first -mb-2 flex flex-row-reverse flex-wrap justify-end gap-2 min-[1100px]:order-none min-[1100px]:mb-0 min-[1100px]:flex-nowrap min-[1100px]:justify-start min-[1100px]:flex-col min-[1100px]:rounded-md min-[1100px]:border min-[1100px]:p-3';
 
+const SMALL = 'h-6 px-1.5 text-xs text-muted-foreground max-md:h-8';
+
 const RAIL_ITEM =
 	'w-full gap-2 min-[1100px]:h-8 min-[1100px]:justify-start min-[1100px]:border-transparent min-[1100px]:bg-transparent min-[1100px]:px-1.75 min-[1100px]:font-normal min-[1100px]:shadow-none min-[1100px]:dark:border-transparent min-[1100px]:dark:not-hover:bg-transparent';
 
@@ -161,6 +173,9 @@ export const recordPageOf = (
 	const Heading = Html.ref(`${resourceName}RecordHeading`, 'h1');
 
 	const groupsOf = recordFieldsOf(kit);
+	const GoBack = Component.lazy(`${resourceName}GoBack`, () =>
+		import('./go-back.ts').then(({ goBackOf }) => goBackOf(kit))
+	);
 
 	const placesRow = (h: H, groups: readonly Group[], lists: readonly Place[]) => {
 		const places = [
@@ -310,14 +325,21 @@ export const recordPageOf = (
 
 	const entryOf = (
 		h: H,
-		{ title, person, message, changes, at }: HistoryEntry,
+		{ title, person, message, changes, at, revision, opens }: HistoryEntry,
 		{
 			entry,
 			opened,
-			now
-		}: { readonly entry: number; readonly opened: boolean; readonly now: number }
+			now,
+			back
+		}: {
+			readonly entry: number;
+			readonly opened: boolean;
+			readonly now: number;
+			readonly back: RecordModel['back'];
+		}
 	) => {
 		const made = changes.map(changeIn);
+		const past = opens === true ? revision : undefined;
 		const hasMany = made.length > LINES + 1;
 		const isLong =
 			hasMany ||
@@ -351,20 +373,34 @@ export const recordPageOf = (
 				);
 			}),
 			message !== null && h.p.class(cn(text, 'text-muted-foreground')).children(shown(message)),
-			isLong
-				? h.div.class('mt-0.5 flex items-center gap-1').children(
+			isLong || past !== undefined
+				? h.div.class('mt-0.5 flex flex-wrap items-center gap-x-1').children(
 						time(),
-						Button(h, {
-							variant: 'ghost',
-							size: 'sm',
-							class: 'h-6 px-1.5 text-xs text-muted-foreground max-md:h-8',
-							onPress: RecordMessage.ToggledEntry({ entry })
-						})
-							.attr('aria-expanded', opened ? 'true' : 'false')
-							.children(
-								opened ? 'Show less' : 'Show all',
-								h.span.class('sr-only').children(` of the change by ${person}`)
-							)
+						isLong &&
+							Button(h, {
+								variant: 'ghost',
+								size: 'sm',
+								class: SMALL,
+								onPress: RecordMessage.ToggledEntry({ entry })
+							})
+								.attr('aria-expanded', opened ? 'true' : 'false')
+								.children(
+									opened ? 'Show less' : 'Show all',
+									h.span.class('sr-only').children(` of the change by ${person}`)
+								),
+						past !== undefined &&
+							Button(h, {
+								variant: 'ghost',
+								size: 'sm',
+								class: SMALL,
+								onPress: RecordMessage.ClickedBack({ past, at })
+							})
+								.key('back')
+								.attr('aria-busy', back.waits && back.to?.past === past ? 'true' : undefined)
+								.children(
+									'Go back to this',
+									h.span.class('sr-only').children(`, the state of ${pastTime(at, now)}`)
+								)
 					)
 				: time('mt-0.5')
 		);
@@ -375,7 +411,7 @@ export const recordPageOf = (
 		{ history }: AnyFound,
 		viewer: string,
 		now: number,
-		{ opened, whole }: RecordModel
+		{ opened, whole, back }: RecordModel
 	) => {
 		const mayHide = kit.mayHide(viewer);
 		const isLong = hasLists && history.length > NEWEST + 1;
@@ -406,7 +442,16 @@ export const recordPageOf = (
 							)
 							.children(
 								Avatar(h, { fallback: initialsOf(each.person), class: 'size-6' }),
-								entryOf(h, { ...each, changes }, { entry, opened: opened.includes(entry), now })
+								entryOf(
+									h,
+									{ ...each, changes },
+									{
+										entry,
+										opened: opened.includes(entry),
+										now,
+										back
+									}
+								)
 							);
 					})
 				),
@@ -587,7 +632,12 @@ export const recordPageOf = (
 			}
 		}
 	}).make({
-		init: () => ({ opened: [], whole: false, unfolded: [] }),
+		init: () => ({
+			opened: [],
+			whole: false,
+			unfolded: [],
+			back: { turn: 0, to: null, waits: false }
+		}),
 		onPropsChange: ({ landings }, previous) =>
 			landings === previous.landings ? undefined : RecordMessage.Landed(),
 		update: {
@@ -610,6 +660,16 @@ export const recordPageOf = (
 							? unfolded.filter((each) => each !== group)
 							: [...unfolded, group]
 				}),
+			ClickedBack: ($, { past, at }) =>
+				$.evolve({
+					back: (back) => (back.to ? back : { turn: back.turn + 1, to: { past, at }, waits: true })
+				}),
+			OpenedBack: ($) => $.evolve({ back: (back) => ({ ...back, waits: false }) }),
+			SavedBack: ($, { change }) => $.emit(PageEvents.Saved({ change })),
+			ClosedBack: ($) =>
+				$.evolve({ back: ({ turn }) => ({ turn, to: null, waits: false }) }).run(
+					FocusIfLost.make({ ref: Heading }).pipe(Command.asNoop)
+				),
 			Landed: ($) => $.run(FocusIfLost.make({ ref: Heading }).pipe(Command.asNoop))
 		},
 		head: ({ props: { person }, queries: { found } }) => [
@@ -710,7 +770,24 @@ export const recordPageOf = (
 								.class('contents min-[1100px]:*:mb-8')
 								.attr('inert', covered ? '' : undefined)
 								.children(h.slots.lists)
-					)
+					),
+					model.back.to &&
+						GoBack(h, {
+							key: `back ${model.back.turn}`,
+							props: {
+								...model.back.to,
+								id,
+								turn: model.back.turn,
+								row: plainRow(current),
+								person
+							},
+							onEmit: {
+								Arrived: () => RecordMessage.OpenedBack(),
+								Saved: ({ change }) => RecordMessage.SavedBack({ change }),
+								Closed: () => RecordMessage.ClosedBack()
+							},
+							fallback: ({ _tag }) => formFallback(h, _tag === 'Failure')
+						})
 				);
 		}
 	});

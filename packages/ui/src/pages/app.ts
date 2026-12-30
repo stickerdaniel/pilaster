@@ -19,7 +19,7 @@ import { refusalIn } from '../resource/resource-queries.ts';
 import { SignedInApp, SignOut } from '../session/gate.ts';
 import { Shell } from '../shell.ts';
 import { ARCHIVED, hasSides, searchOf, Side, sideOf } from './archive.ts';
-import { contentOf, PAGE_ITSELF, type ListOnPage } from './content.ts';
+import { contentOf, EDITING, PAGE_ITSELF, type ListOnPage } from './content.ts';
 import { AvailableResult, FoundResult } from './current.ts';
 import type { DashboardPage } from './dashboard.ts';
 import type { Desk, Pages } from './desk.ts';
@@ -79,8 +79,6 @@ const RecordRead = Schema.Struct({
 	id: Schema.String,
 	result: FoundResult
 });
-
-const EDITING = 0;
 
 export const appOf = (
 	{

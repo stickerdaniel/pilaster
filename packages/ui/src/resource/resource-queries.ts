@@ -206,6 +206,15 @@ const schemasOf = <R extends Admin.AnyResource>(resource: R) => {
 				),
 				deletion: Schema.optionalKey(Admin.Deletion),
 				history: Schema.Array(Admin.HistoryEntry),
+				past: Schema.optionalKey(
+					Schema.NullOr(
+						Schema.Struct({
+							values: row.record,
+							labels: row.labels,
+							stays: Schema.Array(Admin.Stay)
+						})
+					)
+				),
 				...Timed
 			})
 		) as unknown as Schema.Codec<(Admin.Found<R> & Timed) | null, unknown>,
@@ -334,6 +343,13 @@ const buildQueries = <R extends Admin.AnyResource>(
 		success: found,
 		error: failureSchema(resource, 'record'),
 		...timed
+	});
+
+	const ReadEarlier = Query.Service<Asks<R, 'ReadEarlier'>>()(`${name}/ReadEarlier`, {
+		args: { id: Schema.String, past: Schema.Int, turn: Schema.Int },
+		success: found,
+		error: failureSchema(resource, 'record'),
+		...fresh
 	});
 
 	const ReadAvailable = Query.Service<Asks<R, 'ReadAvailable'>>()(`${name}/ReadAvailable`, {
@@ -488,6 +504,9 @@ const buildQueries = <R extends Admin.AnyResource>(
 						})
 					)
 				),
+				ReadEarlier.toLayer(({ id, past }) =>
+					Effect.map(whileSignedIn(source.get(id, past)), Option.getOrNull)
+				),
 				ReadAvailable.toLayer(() => whileSignedIn(source.available)),
 				RunAction.toLayer(
 					Effect.fn(function* ({
@@ -561,6 +580,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 		FindLastPage,
 		TallyRecords,
 		ReadRecord,
+		ReadEarlier,
 		ReadAvailable,
 		RunAction,
 		Answer,
@@ -593,6 +613,7 @@ const DRAWS = {
 	FindLastPage: 'nothing',
 	TallyRecords: 'record',
 	ReadRecord: 'record',
+	ReadEarlier: 'record',
 	ReadAvailable: 'nothing',
 	RunAction: 'record'
 } as const satisfies Partial<Record<keyof AnyQueries, 'list' | 'nothing' | 'record'>>;
