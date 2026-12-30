@@ -29,7 +29,25 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
       - run: bun install --frozen-lockfile
-      - run: bun run --parallel --no-exit-on-error format:check lint types knip test
+      - run: bun run --parallel --no-exit-on-error format:check lint types knip
+
+  test:
+    name: Test (${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/2, 2/2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - run: bun install --frozen-lockfile
+      - run: bun run test --shard="$SHARD"
+        env:
+          SHARD: ${{ matrix.shard }}
 
   browser:
     name: Browser (${{ matrix.project }} ${{ matrix.shard }})
@@ -77,12 +95,12 @@ jobs:
   done:
     name: Check
     if: always()
-    needs: [code, browser, workflows]
+    needs: [code, test, browser, workflows]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: stickerdaniel/pr-guardrails@f89a28de67e4fd7c643f3913d2b0e4252336e02b # v1.4.0
         with:
           check: verdict
-          expected-jobs: '["code", "browser", "workflows"]'
+          expected-jobs: '["code", "test", "browser", "workflows"]'
           job-results: ${{ toJSON(needs) }}
