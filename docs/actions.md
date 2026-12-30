@@ -511,7 +511,7 @@ export const StockReportLive = StockReport.toLayer(
 - `right` says who may start the work. The rows need the rights of the resource too, and [Rights](rights.md#what-a-work-reads) has the rules for its fields.
 - `gives: 'text'`, the usual one, keeps a text of up to 10,000 bytes. `gives: 'file'` writes `content` into your storage, and nobody has to know the size before.
 - `Admin.cell` writes one cell of a CSV file. It quotes each value, and a spreadsheet reads a name such as `=1+1` as a text.
-- Give each step of a work a name of its own. The answer of a step stays until 7 days after the end, so let it hold no more than the next steps need.
+- Give each step of a work a name of its own. The answer of a step stays until 7 days after the end, so let it hold no more than the next steps need. Give a step a new name when a release changes what it answers, or a work that is under way goes on with the old answer.
 - A work belongs to no record. For a report about one record, take its ID as an input.
 - `id` is the name of the run, so no input can have this name.
 
