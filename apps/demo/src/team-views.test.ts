@@ -391,7 +391,7 @@ test('a second tab that opens the newer view hides no change from the first tab'
 			yield* follow(cem, at('cost=..500'));
 			yield* shares(demo, BEN, view('one', { name: 'Cheap', filters: { cost: [{ to: 300 }] } }));
 			yield* opens(demo, CEM, at('cost=..300'), store);
-			const written: Record<string, never> = {};
+			const written: Record<string, Record<string, unknown>> = {};
 			for (const key of yield* store.keys)
 				if (key.startsWith(`signed-in/${CEM}/`))
 					written[key.slice(`signed-in/${CEM}/`.length)] = JSON.parse(
