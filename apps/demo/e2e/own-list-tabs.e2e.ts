@@ -127,19 +127,88 @@ test('a pin that a person takes out in a second tab stays out when the first one
 	for (const tab of [page, other]) await expectPins(tab, FIRST);
 });
 
-test('an open tab sends the change of a closed one after a minute', async ({ page, context }) => {
+for (const [stands, what] of [
+	['before the server has it', 'steps'],
+	['after the server has it', 'receipts']
+] as const)
+	test(`an open tab sends the change of a tab that closed ${stands} after a minute`, async ({
+		page,
+		context
+	}) => {
+		await context.clock.install();
+		const other = await twoTabs(page, context);
+		await hold(page, what);
+		await press(page, 'Keys');
+		await expectPins(other, [...FIRST, 'Keys']);
+		if (what === 'receipts') await expectServer(other, [...FIRST, 'Keys']);
+		await page.close();
+		await other.clock.runFor(31_000);
+		await expectPins(other, [...FIRST, 'Keys']);
+		if (what === 'steps') expect(await onServer(other)).toBeNull();
+		await other.clock.runFor(31_000);
+		await expectServer(other, [...FIRST, 'Keys']);
+		await other.clock.runFor(31_000);
+		await expectPins(other, [...FIRST, 'Keys']);
+		await expect(other.locator('#sidebar').getByRole('alert')).toHaveCount(0);
+	});
+
+test('each open tab tells that a change got lost, until the person goes on there or closes it', async ({
+	page,
+	context
+}) => {
+	const lost = 'The server did not confirm a change to your pins. The menu shows what it has.';
+	const told = (tab: Page) => tab.locator('#sidebar').getByRole('alert');
 	await context.clock.install();
 	const other = await twoTabs(page, context);
 	await hold(page, 'steps');
 	await press(page, 'Keys');
 	await expectPins(other, [...FIRST, 'Keys']);
-	await page.close();
-	await other.clock.runFor(31_000);
-	await expectPins(other, [...FIRST, 'Keys']);
-	expect(await onServer(other)).toBeNull();
-	await other.clock.runFor(31_000);
-	await expectServer(other, [...FIRST, 'Keys']);
-	await expectPins(other, [...FIRST, 'Keys']);
+	for (let second = 0; second < 32; second += 1) await context.clock.runFor(1000);
+	for (const tab of [page, other]) {
+		await expectPins(tab, FIRST);
+		await expect(told(tab)).toHaveText(lost);
+	}
+	await press(other, 'Vouchers');
+	await expect(told(other)).toHaveCount(0);
+	await expectServer(other, [...FIRST, 'Vouchers']);
+	await expect(told(page)).toHaveText(lost);
+	const later = await context.newPage();
+	await openHouse(later);
+	await expectPins(later, [...FIRST, 'Vouchers']);
+	await expect(told(later)).toHaveCount(0);
+	await button(page, 'Close').click();
+	await button(page, 'Close the message').click();
+	await expect(told(page)).toHaveCount(0);
+	await expect(button(page, 'All resources')).toBeFocused();
+});
+
+test.describe('on a phone', () => {
+	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+	test('a pin of a closed tab that a person takes out in the drawer stays out', async ({
+		page,
+		context
+	}) => {
+		await context.clock.install();
+		await openHouse(page);
+		await button(page, 'Open sidebar').tap();
+		await expectPins(page, FIRST);
+		const other = await context.newPage();
+		await openHouse(other);
+		await expect.poll(() => other.evaluate(() => Reflect.get(window, 'questions')())).toBe(1);
+		await hold(page, 'steps');
+		await press(page, 'Keys');
+		await button(other, 'Open sidebar').tap();
+		await expectPins(other, [...FIRST, 'Keys']);
+		await page.close();
+		await press(other, 'Keys');
+		await expectServer(other, FIRST);
+		await button(other, 'Back to the menu').tap();
+		await expectPins(other, FIRST);
+		await other.clock.runFor(65_000);
+		await expectPins(other, FIRST);
+		expect(await onServer(other)).toEqual(FIRST);
+	});
 });
 
 test('an answer from before a pin takes it out of no tab', async ({ page, context }) => {

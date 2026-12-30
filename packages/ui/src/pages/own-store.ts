@@ -8,6 +8,7 @@ export const OPENED = 'opened';
 
 const MOST_RECENT = 4;
 const REMEMBERED = 12;
+const REMEMBERED_TABS = 50;
 
 const fieldsIn = (kept: Kept, key: string): Readonly<Record<string, unknown>> => Object(kept[key]);
 
@@ -24,17 +25,23 @@ export const listIn = (kept: Kept) => {
 export const settledIn = (kept: Kept) => timeIn(fieldsIn(kept, PINS)['at']);
 
 export const Refusal = Schema.Struct({
-	tab: Schema.String,
-	why: Schema.Literals(['full', 'lost'])
+	why: Schema.Literals(['full', 'lost']),
+	heard: Schema.Array(Schema.String)
 });
+type Refusal = typeof Refusal.Type;
 const refusalFrom = Schema.decodeUnknownOption(Refusal);
 export const refusalIn = (kept: Kept) =>
 	Option.getOrUndefined(refusalFrom(fieldsIn(kept, PINS)['refusal']));
+export const heardIn = ({ why, heard }: Refusal, tab: string): Refusal => ({
+	why,
+	heard: [tab, ...heard].slice(0, REMEMBERED_TABS)
+});
 
 const Name = Schema.String;
 export const Unsent = Schema.Struct({
 	id: Schema.String,
 	tab: Schema.String,
+	first: Schema.NullOr(Schema.Array(Name)),
 	change: Schema.Union([
 		Schema.TaggedStruct('Pin', { entry: Name, before: Schema.NullOr(Name) }),
 		Schema.TaggedStruct('Unpin', { entry: Name })

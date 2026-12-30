@@ -9,12 +9,19 @@ import '../src/app.css';
 const SERVER = 'house';
 const DELAY = 'house-delay';
 
+const TAKEN = 'house-taken';
+
+const takenIds = (): Readonly<Record<string, string>> =>
+	JSON.parse(localStorage.getItem(TAKEN) ?? '{}');
 const pinsOf = (): Readonly<Record<string, readonly string[]>> =>
 	JSON.parse(localStorage.getItem(SERVER) ?? '{}');
 const kept: Kept = {
 	get: (person) => pinsOf()[person] ?? null,
 	set: (person, pins) =>
-		localStorage.setItem(SERVER, JSON.stringify({ ...pinsOf(), [person]: pins }))
+		localStorage.setItem(SERVER, JSON.stringify({ ...pinsOf(), [person]: pins })),
+	inputOf: (commandId) => takenIds()[commandId],
+	take: (commandId, input) =>
+		localStorage.setItem(TAKEN, JSON.stringify({ ...takenIds(), [commandId]: input }))
 };
 const late = Effect.suspend(() => Effect.sleep(Number(localStorage.getItem(DELAY) ?? 20)));
 const freed = (what: 'steps' | 'receipts' | 'answers') =>
@@ -32,9 +39,9 @@ const app = mountAdmin(
 		: houseWith(
 				WHOLE,
 				{
-					arrange: (id, changes) =>
+					arrange: (id, changes, commandId) =>
 						Effect.andThen(late, freed('steps')).pipe(
-							Effect.andThen(deskIn(id, kept).arrange(id, changes)),
+							Effect.andThen(deskIn(id, kept).arrange(id, changes, commandId)),
 							Effect.tap(freed('receipts'))
 						),
 					pulse: (held) =>

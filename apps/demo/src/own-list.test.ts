@@ -1,4 +1,5 @@
 import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
 import * as KeyValueStore from 'effect/persistence/KeyValueStore';
 import type * as Scope from 'effect/Scope';
 import { HtmlLocator } from 'effect/ui/html/testing';
@@ -18,15 +19,21 @@ const PANEL = HtmlLocator.role('dialog', { name: /^All resources/ });
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope | KeyValueStore.KeyValueStore>) =>
 	Effect.runPromise(Effect.scoped(Effect.provide(scenario, KeyValueStore.layerMemory)));
 
-const serverWith = (
-	pins: Record<string, readonly string[]> = {}
-): Kept & { pins: typeof pins } => ({
-	pins,
-	get: (person) => pins[person] ?? null,
-	set: (person, next) => void (pins[person] = next)
-});
+const serverWith = (pins: Record<string, readonly string[]> = {}): Kept & { pins: typeof pins } => {
+	const inputs = new Map<string, string>();
+	return {
+		pins,
+		get: (person) => pins[person] ?? null,
+		set: (person, next) => void (pins[person] = next),
+		inputOf: (commandId) => inputs.get(commandId),
+		take: (commandId, input) => void inputs.set(commandId, input)
+	};
+};
 
-const freshStore = Effect.provide(KeyValueStore.KeyValueStore, KeyValueStore.layerMemory);
+const freshStore = Effect.provide(
+	KeyValueStore.KeyValueStore,
+	Layer.fresh(KeyValueStore.layerMemory)
+);
 
 const opens = Effect.fn(function* (
 	server: Kept,
@@ -93,12 +100,10 @@ const openAll = Effect.fn(function* (session: Session) {
 	yield* session.click(ALL);
 	yield* session.answered;
 });
+const pinOf = (name: string) =>
+	Locator.inside(HtmlLocator.role('list', { name: 'Pinned' }), HtmlLocator.role('link', { name }));
 const pressAltUp = Effect.fn(function* (session: Session, name: string) {
-	const pin = Locator.inside(
-		HtmlLocator.role('list', { name: 'Pinned' }),
-		HtmlLocator.role('link', { name })
-	);
-	yield* session.keydown(pin, 'ArrowUp', { alt: true });
+	yield* session.keydown(pinOf(name), 'ArrowUp', { alt: true });
 	yield* session.answered;
 });
 
@@ -344,7 +349,7 @@ test('a person keeps the pins of the first day when the server is away for the f
 			const down = Effect.fail({ _tag: 'Unknown' });
 			const session = yield* opens(server, {
 				source: {
-					arrange: (id, changes) => Effect.suspend(() => (isAway ? down : arrange(id, changes))),
+					arrange: (...step) => Effect.suspend(() => (isAway ? down : arrange(...step))),
 					pulse: (held) => Effect.suspend(() => (isAway ? down : pulse(held)))
 				}
 			});
@@ -376,8 +381,7 @@ test('a pin and its removal arrive in the order of the clicks', () =>
 			const slow = [1000, 0];
 			const session = yield* opens(server, {
 				source: {
-					arrange: (id, changes) =>
-						Effect.andThen(Effect.sleep(slow.shift() ?? 0), arrange(id, changes)),
+					arrange: (...step) => Effect.andThen(Effect.sleep(slow.shift() ?? 0), arrange(...step)),
 					pulse
 				}
 			});
@@ -391,6 +395,60 @@ test('a pin and its removal arrive in the order of the clicks', () =>
 			yield* session.answered;
 			expect(server.pins[OFFICE]).toEqual(['Rooms']);
 			expect(pinnedIn(session)).toEqual(['Rooms']);
+		})
+	));
+
+const late = (server: Kept, answer: number) => {
+	const { arrange, pulse } = deskIn(OFFICE, server);
+	return {
+		arrange: (...step: Parameters<typeof arrange>) =>
+			Effect.andThen(Effect.sleep(answer), arrange(...step)),
+		pulse
+	};
+};
+
+test('quick moves end in the order that the person made, however slow the server is', () =>
+	run(
+		Effect.gen(function* () {
+			const server = serverWith();
+			const session = yield* opens(server, { source: late(server, 1000) });
+			for (const name of ['Parcels', 'Parcels', 'People', 'People', 'Parcels'])
+				yield* session.keydown(pinOf(name), 'ArrowUp', { alt: true });
+			yield* session.settled;
+			const moved = ['Rooms', 'Bookings', 'Parcels', 'People', 'Repairs'];
+			expect(pinnedIn(session)).toEqual(moved);
+			for (let second = 0; second < 6; second += 1) yield* session.wait('1 second');
+			yield* session.answered;
+			expect(server.pins[OFFICE]).toEqual(moved);
+			expect(pinnedIn(session)).toEqual(moved);
+		})
+	));
+
+test('a pin whose answer got lost stays out when the person took it out on another device', () =>
+	run(
+		Effect.gen(function* () {
+			const server = serverWith();
+			const { arrange, pulse } = deskIn(OFFICE, server);
+			const store = yield* freshStore;
+			const lost = yield* opens(server, {
+				store,
+				source: { arrange: (...step) => Effect.andThen(arrange(...step), Effect.never), pulse }
+			});
+			yield* lost.click(ALL);
+			yield* lost.settled;
+			yield* lost.click(button('Pin Keys'));
+			yield* lost.settled;
+			expect(server.pins[OFFICE]).toEqual([...FIRST, 'Keys']);
+			const phone = yield* opens(server, { store: yield* freshStore });
+			yield* openAll(phone);
+			yield* press(phone, 'Pin Keys');
+			expect(server.pins[OFFICE]).toEqual(FIRST);
+			const again = yield* opens(server, { store });
+			yield* again.wait('1 second');
+			yield* again.answered;
+			expect(server.pins[OFFICE]).toEqual(FIRST);
+			expect(pinnedIn(again)).toEqual(FIRST);
+			expect(alertsIn(again)).toEqual([]);
 		})
 	));
 
@@ -487,6 +545,61 @@ test('at 30 pins a new one takes the place of a name that no list has, and a hid
 			expect(new Set(alertsIn(session))).toEqual(
 				new Set(['A menu holds at most 30 pins. Remove one first.'])
 			);
+		})
+	));
+
+test('at 30 pins two quick pins take the places of two names that no list has', () =>
+	run(
+		Effect.gen(function* () {
+			const there = [WHOLE.Spaces, WHOLE.Access, WHOLE.Coins].join(', ').split(', ').map(nameOf);
+			const gone = Array.from({ length: 30 - there.length }, (_, index) => `Gone${index}`);
+			const server = serverWith({ [OFFICE]: [...there, ...gone] });
+			const session = yield* opens(server, { source: late(server, 250) });
+			yield* openAll(session);
+			for (const name of ['Pin Drinks', 'Pin Stock']) yield* session.click(button(name));
+			for (let second = 0; second < 4; second += 1) yield* session.wait('1 second');
+			yield* session.answered;
+			expect(server.pins[OFFICE]).toEqual([...there, ...gone.slice(2), 'Drinks', 'Stock']);
+			expect(alertsIn(session)).toEqual([]);
+		})
+	));
+
+test('a list that leaves the menu gives its place to a new pin', () =>
+	run(
+		Effect.gen(function* () {
+			const there = [WHOLE.Spaces, WHOLE.Access, WHOLE.Coins].join(', ').split(', ').map(nameOf);
+			const outOfMenu = WHOLE.Bookings.split(', ').slice(0, 30 - there.length);
+			const pins = [...there, ...outOfMenu.map(nameOf)];
+			expect(pins).toHaveLength(30);
+			const server = serverWith({ [OFFICE]: pins });
+			const session = yield* opens(server, { house: { outOfMenu } });
+			yield* openAll(session);
+			yield* press(session, 'Pin Drinks');
+			expect(pinnedIn(session)).toContain('Drinks');
+			expect(server.pins[OFFICE]).toHaveLength(30);
+			expect(server.pins[OFFICE]).toEqual([...there, ...outOfMenu.slice(1).map(nameOf), 'Drinks']);
+			expect(alertsIn(session)).toEqual([]);
+		})
+	));
+
+test('a person closes the message about a refused pin', () =>
+	run(
+		Effect.gen(function* () {
+			const server = serverWith();
+			const store = yield* freshStore;
+			const source = {
+				...deskIn(OFFICE, server),
+				arrange: () => Effect.fail({ _tag: 'Rejected' })
+			};
+			const session = yield* opens(server, { store, source });
+			yield* pressAltUp(session, 'Repairs');
+			expect(alertsIn(session)).toHaveLength(1);
+			yield* press(session, 'Close the message');
+			expect(alertsIn(session)).toEqual([]);
+			yield* pressAltUp(session, 'Repairs');
+			expect(alertsIn(session)).toHaveLength(1);
+			const reloaded = yield* opens(server, { store });
+			expect(alertsIn(reloaded)).toEqual([]);
 		})
 	));
 

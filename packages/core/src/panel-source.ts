@@ -291,7 +291,8 @@ export interface PanelSources {
 	readonly exported?: (exports: Exports, asked: ExportAsked) => Effect.Effect<ExportPage, Failure>;
 	readonly arrange?: (
 		person: string,
-		changes: readonly DeskChange[]
+		changes: readonly DeskChange[],
+		commandId: string
 	) => Effect.Effect<void, Failure>;
 	readonly pulse?: (held: {
 		readonly desk: string | null;

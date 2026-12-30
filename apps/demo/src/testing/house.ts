@@ -96,17 +96,24 @@ const RIGHTS = new Map(LOCKED.map((title) => [nameOf(title), MayChangeRooms]));
 export interface Kept {
 	readonly get: (person: string) => readonly string[] | null;
 	readonly set: (person: string, pins: readonly string[]) => void;
+	readonly inputOf: (commandId: string) => string | undefined;
+	readonly take: (commandId: string, input: string) => void;
 }
 
-export const deskIn = (person: string, { get, set }: Kept) =>
+export const deskIn = (person: string, { get, set, inputOf, take }: Kept) =>
 	({
-		arrange: (id, changes) =>
+		arrange: (id, changes, commandId) =>
 			Effect.suspend(() => {
+				const input = JSON.stringify([id, changes]);
+				const before = inputOf(commandId);
+				if (before !== undefined)
+					return before === input ? Effect.void : Effect.fail({ _tag: 'CommandIdReused' });
 				const held = get(id);
 				const pins = changes.reduce<readonly string[] | null>(pinsAfter, held) ?? [];
 				if (pins.length > MOST_PINS && pins.length > (held?.length ?? 0))
 					return Effect.fail({ _tag: 'Rejected' });
 				set(id, pins);
+				take(commandId, input);
 				return Effect.void;
 			}),
 		pulse: ({ desk }) =>
@@ -142,8 +149,13 @@ export const houseWith = (
 	desk?: Pick<PanelSources, 'arrange' | 'pulse'>,
 	{
 		pinned = PINNED,
-		twins = false
-	}: { readonly pinned?: readonly string[]; readonly twins?: boolean } = {}
+		twins = false,
+		outOfMenu = []
+	}: {
+		readonly pinned?: readonly string[];
+		readonly twins?: boolean;
+		readonly outOfMenu?: readonly string[];
+	} = {}
 ) => {
 	const isWhole = groups === WHOLE;
 	const resources = Object.entries(groups).flatMap(([group, titles]) =>
@@ -156,6 +168,7 @@ export const houseWith = (
 				schema: Thing,
 				right,
 				pinned: isWhole && pinned.includes(title),
+				inMenu: !outOfMenu.includes(title),
 				alsoCalled: ALSO_CALLED[title] ?? [],
 				reads: readsWith(right),
 				title: 'name',

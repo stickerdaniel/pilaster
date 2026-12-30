@@ -11,7 +11,6 @@ import { layerPostgres } from './postgres.ts';
 import { openMarket, rule } from './testing/market.ts';
 import { layerOneProcess } from './testing/one-process.ts';
 import { startPostgres } from './testing/postgres.ts';
-import { withoutRandomUuid } from './testing/random-uuid.ts';
 
 const scope = Scope.makeUnsafe();
 let postgres: Effect.Success<typeof startPostgres>;
@@ -378,24 +377,27 @@ test('a panel arranges the desk and reads it through its source', () =>
 			const { panelOf } = yield* openMarket();
 			const { arrange, pulse } = yield* panelOf('ada');
 			if (!arrange || !pulse) throw new Error('The source lacks the desk');
-			yield* arrange('ada', [pin('Products'), keep('drafts', 'lamp')]);
+			yield* arrange('ada', [pin('Products'), keep('drafts', 'lamp')], 'own');
 			const { desk } = yield* pulse({ desk: null });
 			expect(desk).toMatchObject({ pins: ['Products'], views: [viewOf('drafts', 'lamp')] });
 			expect(yield* pulse({ desk: desk?.revision ?? null })).toEqual({ runs: [], desk: null });
-			expect(yield* told(arrange('bo', [pin('Products')]))).toMatchObject({
+			expect(yield* told(arrange('bo', [pin('Products')], 'other'))).toMatchObject({
 				_tag: 'Rejected',
 				rejection: { _tag: 'PilasterDeskOfAnother' }
 			});
 		})
 	));
 
-test('a panel that a person opened over http arranges the desk', () =>
+test('a change that arrives twice counts once, and takes back nothing from another device', () =>
 	run(
 		Effect.gen(function* () {
 			const { ada, panelOf } = yield* openMarket();
 			const { arrange } = yield* panelOf('ada');
 			if (!arrange) throw new Error('The source lacks the desk');
-			yield* withoutRandomUuid(() => arrange('ada', [pin('Products')]));
+			const step = [start('Products'), pin('Stalls')];
+			yield* arrange('ada', step, 'step');
+			yield* arrangeAs(ada, 'ada')(unpin('Stalls'));
+			yield* arrange('ada', step, 'step');
 			expect((yield* deskOn(ada))?.pins).toEqual(['Products']);
 		})
 	));

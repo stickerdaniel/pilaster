@@ -133,8 +133,12 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 		return [...shown, ...added.filter(setup.bound.draws(resource))];
 	};
 	const lists = panel.resources.flatMap((resource) => [resource, ...ownListsOf(resource)]);
+	const outOfMenu = new Set(
+		panel.resources.flatMap(({ inMenu, resourceName }) => (inMenu ? [] : [resourceName]))
+	);
 	const isDeclared = (entry: string) =>
-		entry in anyRoutes.routes || routeTo(entry, 'list')._tag in anyRoutes.routes;
+		!outOfMenu.has(entry.split('/')[0] ?? '') &&
+		(entry in anyRoutes.routes || routeTo(entry, 'list')._tag in anyRoutes.routes);
 	const servicesFor = (id: string, kept: Kept) =>
 		Layer.mergeAll(
 			servicesOf(

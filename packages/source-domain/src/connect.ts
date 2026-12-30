@@ -285,7 +285,7 @@ const panelSourceOf =
 			...(runs && { runs }),
 			...(imports && { imports }),
 			...(arrange && {
-				arrange: (id, changes) => send(arrange, { id, changes }, SecureRandom.uuidV4Unsafe())
+				arrange: (id, changes, commandId) => send(arrange, { id, changes }, commandId)
 			}),
 			...(search && {
 				search: {
