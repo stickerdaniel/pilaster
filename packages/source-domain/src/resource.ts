@@ -643,7 +643,9 @@ export const resourceWith =
 						const live = liveOf<NameIn<O>>(setup as never, listed, { ...views, reads, exported });
 						return Layer.mergeAll(
 							live,
-							erasure ? erasureLive(listed, erasure as never, PilasterRun as never) : Layer.empty,
+							erasure
+								? erasureLive(listed, erasure as never, PilasterRun as never, views.Log as never)
+								: Layer.empty,
 							files
 								? filesLive(setup as never, listed, files as never, views.Log as never)
 								: Layer.empty

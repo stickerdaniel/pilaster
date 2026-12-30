@@ -152,3 +152,25 @@ test.concurrent(
 		),
 	LONG
 );
+
+test.concurrent(
+	'the end names the person who deleted, also when a later release ends the deletion',
+	() =>
+		run((database) =>
+			Effect.gen(function* () {
+				const first = yield* database.serve({ erases: false, onRunner: true });
+				yield* fill(first.ada);
+				yield* add(first.ada, 'mug', 'acme');
+				yield* deletes(first.ada, 'mug');
+				yield* database.quiet();
+				yield* first.stop;
+				const { ada } = yield* database.serve();
+				yield* isGone(ada, 'mug', '60 seconds');
+				yield* eventually(
+					pastOf(ada, 'Suppliers', 'acme'),
+					([entry]) => entry?.[0] === 'Ada' && entry[1] === 'ended'
+				);
+			})
+		),
+	LONG
+);
