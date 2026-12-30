@@ -52,8 +52,8 @@ test.each([
 			crateId: 'oak',
 			spareIds: ['pine', 'elm'],
 			loads: [
-				{ id: 'first', name: 'First', crateId: 'box' },
-				{ id: 'second', name: 'Second', crateId: 'elm' }
+				{ id: 'first', name: 'First', seal: 'A1', crateId: 'box' },
+				{ id: 'second', name: 'Second', seal: 'B2', crateId: 'elm' }
 			]
 		});
 		yield* Effect.forEach(['oak', 'pine', 'box'], (id) =>

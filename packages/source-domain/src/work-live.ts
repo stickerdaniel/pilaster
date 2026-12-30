@@ -6,7 +6,7 @@ import * as Option from 'effect/Option';
 import * as Redacted from 'effect/Redacted';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
-import type { AnyResource, Right, RunEnd } from '#repo/core/internal';
+import type { AnyResource, RunEnd } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
 import { codecOfAsked } from './begin-run.ts';
 import { FileWriter, StorageAway, StorageRefused } from './files/writer.ts';
@@ -15,14 +15,12 @@ import { FieldUnseen } from './refusals.ts';
 import { MOST_COUNTED, type Progress, type RunRows } from './run-rows.ts';
 import type { KnownRun, Working } from './run.ts';
 import type { Searched } from './search.ts';
-import { rightsIn } from './standing.ts';
 import type { Gives, Running, Work } from './work.ts';
 
 const MOST_TEXT = 10_000;
 const MOST_SAID = 300;
 
 export interface WorkDoing {
-	readonly rightsFor: (run: KnownRun, read: readonly string[]) => readonly Right[];
 	readonly working: Working;
 	readonly work: Work;
 }
@@ -49,7 +47,7 @@ const tookTooLong: RunEnd = { how: 'stopped', reason: { _tag: 'TookTooLong' } };
 const wholeOf = (count: number) => (count > 0 ? Math.min(Math.floor(count), MOST_COUNTED) : 0);
 
 export const worksOf = Effect.fnUntraced(function* (
-	{ session, holds }: Pick<Setup<never, never>, 'session' | 'holds'>,
+	{ holds }: Pick<Setup<never, never>, 'holds'>,
 	{
 		works,
 		searched
@@ -69,22 +67,10 @@ export const worksOf = Effect.fnUntraced(function* (
 	);
 	const doings = yield* Effect.forEach(works, (working) => {
 		const { listed, action } = working;
-		const own = [session, ...rightsIn(action.command.middleware)];
-		const rightsFor: WorkDoing['rightsFor'] = (_, read) => [
-			...own,
-			...searched.flatMap(({ listed }) => {
-				const { right } = listed.resource();
-				return read.includes(listed.resourceName) ? [right.list, right.record] : [];
-			})
-		];
 		return Effect.map(
 			action.works as Context.Key<never, Work>,
 			(work) =>
-				[
-					listed.resourceName,
-					action.actionName,
-					{ working, work, rightsFor } satisfies WorkDoing
-				] as const
+				[listed.resourceName, action.actionName, { working, work } satisfies WorkDoing] as const
 		);
 	});
 
@@ -271,8 +257,10 @@ export const worksOf = Effect.fnUntraced(function* (
 
 export const openedFor = (rows: RunRows) =>
 	Effect.map(Effect.serviceOption(FileWriter), (storage) =>
-		Effect.fnUntraced(function* (key: string) {
-			const { result, erased } = yield* rows.result(key);
+		Effect.fnUntraced(function* (
+			key: string,
+			{ result, erased }: Effect.Success<ReturnType<RunRows['result']>>
+		) {
 			if (result === null) {
 				const ended = yield* rows.ended(key);
 				return ended?.how === 'done' && erased ? ({ _tag: 'Erased' } as const) : null;

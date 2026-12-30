@@ -26,6 +26,7 @@ import {
 	task
 } from './testing/market.ts';
 import { startPostgres } from './testing/postgres.ts';
+import { withoutRandomUuid } from './testing/random-uuid.ts';
 
 const scope = Scope.makeUnsafe();
 let postgres: Effect.Success<typeof startPostgres>;
@@ -471,7 +472,8 @@ describe.each([
 				expect(yield* writes(next)).toEqual([false, false, false]);
 				expect(yield* rows.result('report')).toEqual({
 					result: { text: `${next}` },
-					erased: false
+					erased: false,
+					reads: ['Products']
 				});
 			})
 		));
@@ -1282,6 +1284,23 @@ test('the panel starts, reads and cancels a run through its source', () =>
 				_tag: 'Rejected',
 				rejection: { _tag: 'PilasterRunMissing' }
 			});
+		})
+	));
+
+test('a panel that a person opened over http cancels a run', () =>
+	run(
+		Effect.gen(function* () {
+			const market = yield* openMarket();
+			yield* blocked(market);
+			const { runs } = yield* market.panelOf('ada');
+			if (!runs) return expect.unreachable('The Api serves runs');
+			yield* runs.start(Sell, {
+				id: 'spring',
+				chosen: { ids: [at(2)] },
+				input: { campaign: 'Spring' }
+			});
+			yield* withoutRandomUuid(() => runs.cancel('spring'));
+			expect((yield* market.ended('spring')).stands).toMatchObject({ how: 'canceled' });
 		})
 	));
 

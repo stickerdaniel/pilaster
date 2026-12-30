@@ -35,7 +35,7 @@ import { importTitle, type Kit } from '../pages/kit.ts';
 import { HEADING, PAGE } from '../pages/parts.ts';
 import { parseRoute, pathOf, type AnyRoutes } from '../pages/routes.ts';
 import { timeLeft } from '../pages/run-texts.ts';
-import { FileCalls } from '../resource/panel-queries.ts';
+import { LateCalls } from '../resource/panel-queries.ts';
 import { alreadySection } from './already-view.ts';
 import {
 	bookOf,
@@ -241,7 +241,7 @@ export const importPageOf = (kit: Kit, routes: AnyRoutes) => {
 
 	const checking = (book: Book) =>
 		Stream.unwrap(
-			Effect.map(FileCalls, ({ imports, whileSignedIn }) =>
+			Effect.map(LateCalls, ({ imports, whileSignedIn }) =>
 				checked(book, (rows) =>
 					imports
 						? whileSignedIn(imports.check(resourceName, rows))
@@ -251,7 +251,7 @@ export const importPageOf = (kit: Kit, routes: AnyRoutes) => {
 		).pipe(Stream.map((step) => Message.Stepped({ step, at: Date.now() })));
 
 	const started = Effect.fnUntraced(function* (book: Book) {
-		const calls = yield* FileCalls;
+		const calls = yield* LateCalls;
 		if (!calls.imports || !imports) return 'refused' as const;
 		const { id, existing, parts } = startOf(book);
 		const sent = yield* Effect.result(

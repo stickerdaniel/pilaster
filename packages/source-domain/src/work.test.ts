@@ -205,8 +205,8 @@ describe.each([
 		}
 	);
 
-	test('the person who started it opens the result with the right of the work alone, and nobody else opens it', () =>
-		run({}, ({ ada, as, change, ended, stock }) =>
+	test('the person who started it opens the result, and nobody else opens it', () =>
+		run({}, ({ ada, as, ended, stock }) =>
 			Effect.gen(function* () {
 				yield* stock(SHELF.slice(0, 2));
 				yield* ada.StockText({ id: 'text', of: 'all' });
@@ -214,21 +214,8 @@ describe.each([
 				const bo = yield* as('bo');
 				for (const id of ['text', 'file']) expect(yield* ended(id)).toMatchObject({ how: 'done' });
 				for (const id of ['text', 'file']) {
-					const found = yield* ada.PilasterResult({ id });
-					expect(found).not.toBeNull();
-					const told = Effect.map(
-						ada.PilasterPulse({ desk: null }),
-						({ runs }) => runs.find((own) => own.id === id)?.result
-					);
+					expect(yield* ada.PilasterResult({ id })).not.toBeNull();
 					expect(yield* Effect.flip(bo.PilasterResult({ id }))).toEqual(new PilasterRunMissing());
-					change('ada', { lacks: ['MayReport'] });
-					expect(yield* Effect.flip(ada.PilasterResult({ id }))).toEqual(
-						new PilasterResultClosed({ right: 'MayReport' })
-					);
-					expect(yield* told).toEqual({ _tag: 'Closed' });
-					change('ada', { lacks: [] });
-					expect(yield* told).toMatchObject({ _tag: id === 'text' ? 'Text' : 'File' });
-					expect(yield* ada.PilasterResult({ id })).toEqual(found);
 				}
 				expect(yield* Effect.flip(ada.PilasterResult({ id: 'nothing' }))).toEqual(
 					new PilasterRunMissing()
@@ -246,6 +233,59 @@ describe.each([
 				);
 			})
 		));
+
+	test.each<{
+		readonly lost: string;
+		readonly right: string | null;
+		readonly open: readonly string[];
+	}>([
+		{ lost: 'MayReport', right: 'MayReport', open: [] },
+		{ lost: 'MayOpen', right: null, open: ['suppliers', 'nothing'] },
+		{ lost: 'MayList', right: null, open: ['nothing'] }
+	])(
+		'without the right $lost a result opens only when nothing that it was read from needs it, and all open with it',
+		({ lost, right, open }) =>
+			run(
+				{
+					does: {
+						text: ({ of }, run) =>
+							Effect.gen(function* () {
+								if (of === 'both') yield* Stream.runDrain(run.rows(Products));
+								if (of !== 'nothing') yield* Stream.runDrain(run.rows(Suppliers));
+								return `The text of ${of}`;
+							})
+					}
+				},
+				({ ada, change, ended, stock }) =>
+					Effect.gen(function* () {
+						yield* stock(SHELF.slice(0, 2));
+						const texts = ['both', 'suppliers', 'nothing'];
+						for (const of of texts) yield* ada.StockText({ id: of, of });
+						yield* ada.StockFile({ id: 'file', of: 'all' });
+						const ids = ['file', ...texts];
+						for (const id of ids) expect(yield* ended(id)).toMatchObject({ how: 'done' });
+						const opened = Effect.forEach(ids, (id) =>
+							ada.PilasterResult({ id }).pipe(Effect.catch(Effect.succeed))
+						);
+						const told = Effect.map(ada.PilasterPulse({ desk: null }), ({ runs }) =>
+							ids.map((id) => runs.find((own) => own.id === id)?.result?._tag)
+						);
+						const before = yield* opened;
+						expect(before.map((found) => found?._tag)).toEqual(['File', 'Text', 'Text', 'Text']);
+						expect(yield* told).toEqual(['File', 'Text', 'Text', 'Text']);
+						change('ada', { lacks: [lost] });
+						expect(yield* opened).toEqual(
+							ids.map((id, index) =>
+								open.includes(id) ? before[index] : new PilasterResultClosed({ right })
+							)
+						);
+						expect(yield* told).toEqual(ids.map((id) => (open.includes(id) ? 'Text' : 'Closed')));
+						change('ada', { lacks: [] });
+						expect(yield* opened).toEqual(before);
+						expect(yield* told).toEqual(['File', 'Text', 'Text', 'Text']);
+					})
+			)
+	);
 
 	test.each(['MayReport', 'MayOpen', 'MayList'])(
 		'the right %s ends after the last row, and the work leaves no file',

@@ -168,6 +168,8 @@ export interface Options<
 	readonly widths?: { readonly [Field in FieldOf<O['schema']>]?: number };
 	readonly group?: string;
 	readonly inMenu?: boolean;
+	readonly pinned?: boolean;
+	readonly alsoCalled?: readonly string[];
 	readonly inSearch?: boolean;
 	readonly links?: ReadonlyArray<Link<O['schema']>>;
 	readonly lists?: Ls & EachRefers<Ls, O['schema'], Name>;

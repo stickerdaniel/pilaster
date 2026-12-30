@@ -15,7 +15,7 @@ test('a deleted record loses its links, and one of another resource with the sam
 			driverId: '7',
 			crateId: '7',
 			spareIds: ['7'],
-			loads: [{ id: 'first', name: 'First', crateId: '7' }]
+			loads: [{ id: 'first', name: 'First', seal: 'A1', crateId: '7' }]
 		});
 		const linksOf = Effect.gen(function* () {
 			const { root } = yield* open('/trucks/van');

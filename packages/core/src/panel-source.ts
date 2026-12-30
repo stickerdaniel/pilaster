@@ -95,6 +95,7 @@ export type TeamChange =
 	| { readonly _tag: 'DropView'; readonly view: ViewPlace; readonly replaces: number };
 
 export type DeskChange =
+	| { readonly _tag: 'StartPins'; readonly pins: readonly string[] }
 	| { readonly _tag: 'Pin'; readonly entry: string; readonly before: string | null }
 	| { readonly _tag: 'Unpin'; readonly entry: string }
 	| { readonly _tag: 'KeepView'; readonly view: SavedView }
@@ -313,7 +314,8 @@ export interface PanelSources {
 	readonly exported?: (exports: Exports, asked: ExportAsked) => Effect.Effect<ExportPage, Failure>;
 	readonly arrange?: (
 		person: string,
-		changes: readonly DeskChange[]
+		changes: readonly DeskChange[],
+		commandId: string
 	) => Effect.Effect<void, Failure>;
 	readonly pulse?: (held: {
 		readonly desk: string | null;

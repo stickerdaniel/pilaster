@@ -33,6 +33,8 @@ A resource is one kind of record in the admin, such as the products of the shop.
 | `noun`             | the words for one record and for many                                                                              | made from the name of the resource          |
 | `group`            | a heading in the menu above the resource                                                                           | no heading                                  |
 | `inMenu`           | `false` takes the list out of the menu                                                                             | in the menu                                 |
+| `pinned`           | `true` pins the list on the [first day](pages.md#a-menu-of-more-than-12-lists)                                     | the first list of a group is pinned         |
+| `alsoCalled`       | other words that [find the list](pages.md#a-menu-of-more-than-12-lists)                                            | its name and its group find it              |
 | `links`            | links on the page, in the menu of a row and above the list                                                         | none                                        |
 | `lists`            | the lists of other resources on the page                                                                           | none                                        |
 | `lenses`           | [second lists](lenses.md), each for one task                                                                       | none                                        |
