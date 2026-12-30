@@ -1,5 +1,6 @@
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
+import type { PanelSources } from '#repo/core/internal';
 import { mountAdmin } from '#repo/ui';
 import { SessionEnded } from '../src/acting.ts';
 import { ChoosePerson } from '../src/ChoosePerson.ts';
@@ -37,7 +38,8 @@ Object.assign(window, { questions: () => questions });
 const list = localStorage.getItem('house-notices');
 const told = list === null ? undefined : noticesIn(JSON.parse(list));
 Object.assign(window, { notices: told?.server });
-const sourceFor = (person: string) => told?.sourceFor(person, kept) ?? deskIn(person, kept);
+const sourceFor = (person: string): Required<Pick<PanelSources, 'arrange' | 'pulse'>> =>
+	told?.sourceFor(person, kept) ?? deskIn(person, kept);
 
 const app = mountAdmin(
 	localStorage.getItem('house-size') === 'small'
