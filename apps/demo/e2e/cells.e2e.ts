@@ -232,6 +232,7 @@ test('a value typed after a saved one leaves the change that no read showed yet'
 	await page.keyboard.type('Hinge is loose');
 	await page.keyboard.press('Enter');
 	await page.keyboard.press('Escape');
+	await expect(cell(page, 1, 'title').getByRole('link')).toBeFocused();
 	await expect.poll(() => reads.held.length).toBeGreaterThan(0);
 	await expect(cell(page, 0, 'title')).toContainText('Hinge is loose');
 	expect(await cell(page, 0, 'cost').innerText()).toBe(shown);
