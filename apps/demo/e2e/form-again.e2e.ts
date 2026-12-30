@@ -141,6 +141,61 @@ test('a person who goes back one page further meanwhile stays there', async ({ p
 	await expect(surface(page, 'New room')).toBeVisible();
 });
 
+const pressInTheGap = (page: Page, href: string) =>
+	page.addInitScript((href) => {
+		const jump = history.go.bind(history);
+		history.go = (delta = 0) => {
+			history.go = jump;
+			jump(delta);
+			document.querySelector<HTMLAnchorElement>(`nav a[href="${href}"]`)?.click();
+		};
+	}, href);
+
+test('a link in the menu that a person presses while the browser still goes back leads to its page', async ({
+	page,
+	full
+}) => {
+	await pressInTheGap(page, '/rooms');
+	await open(page, full, { path: LIST });
+	await openNew(page);
+	await firstFocus(page);
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Rooms');
+	await drawn(page);
+	await expect(page).toHaveURL(/\/rooms$/);
+	await expect(surface(page, /./)).toHaveCount(0);
+	await button(page, 'New room').click();
+	await firstFocus(page);
+	await page.keyboard.press('Escape');
+	await expect(page).toHaveURL(/\/rooms$/);
+	await page.goBack();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bookings');
+	await expect(page).toHaveURL(new RegExp(`${LIST}$`));
+	await expect(surface(page, /./)).toHaveCount(0);
+});
+
+test('a link that a person presses lands on its page also when the browser goes back to the finished form', async ({
+	page,
+	full
+}) => {
+	const jumps = await holdJumps(page);
+	await open(page, full, { path: LIST });
+	await openNew(page);
+	await firstFocus(page);
+	await jumps.hold();
+	await page.keyboard.press('Escape');
+	await jumps.caught();
+	await page.locator('nav').getByRole('link', { name: 'Rooms', exact: true }).click();
+	await jumps.release();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Rooms');
+	await drawn(page);
+	await expect(page).toHaveURL(/\/rooms$/);
+	await expect(surface(page, /./)).toHaveCount(0);
+	await page.goBack();
+	await expect(page).toHaveURL(new RegExp(`${LIST}$`));
+	await expect(surface(page, /./)).toHaveCount(0);
+});
+
 const CLOSING = '[role=dialog][data-ending-style]';
 
 test('a person saves two forms in a row and returns to the list, without a finished form behind it', async ({

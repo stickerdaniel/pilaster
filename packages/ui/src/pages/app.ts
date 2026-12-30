@@ -149,7 +149,8 @@ export const appOf = (
 			route: RouteValue,
 			opener: Schema.String,
 			typed: Schema.optional(TypedAhead)
-		}
+		},
+		FollowedLink: { route: RouteValue }
 	};
 	const Wanted = UiSchema.TaggedEnum(WantedFields);
 
@@ -168,7 +169,8 @@ export const appOf = (
 			turn: Schema.Int,
 			jumps: Schema.Int,
 			held: Schema.Boolean,
-			closing: Schema.Boolean
+			closing: Schema.Boolean,
+			goesBack: Schema.Boolean
 		}),
 		wanted: Schema.NullOr(Wanted),
 		typed: Schema.optional(TypedAhead),
@@ -381,9 +383,10 @@ export const appOf = (
 						turn: model.form.turn + 1,
 						jumps: model.form.jumps + (opensForm(model.place.route) ? 1 : 0),
 						held: false,
-						closing: false
+						closing: false,
+						goesBack: false
 					}
-				: { ...model.form, closing: false },
+				: { ...model.form, closing: false, goesBack: false },
 			wanted: stays && !isForm ? model.wanted : null,
 			typed: opensForm(model.place.route) ? undefined : model.typed,
 			ended: model.ended.filter(
@@ -641,7 +644,7 @@ export const appOf = (
 				records: [],
 				available: [],
 				slow: false,
-				form: { turn: 1, jumps: 0, held: false, closing: false },
+				form: { turn: 1, jumps: 0, held: false, closing: false, goesBack: false },
 				wanted: null,
 				placed: [],
 				asked: [],
@@ -674,6 +677,10 @@ export const appOf = (
 				const { person } = $.props;
 				const { route } = place;
 				if (route._tag === SIGN_OUT) return $.run(SignOut.make({ person }));
+				if (model.form.goesBack && !popped && place.index > model.place.index)
+					return $.set({ ...model, wanted: AppMessage.FollowedLink({ route }) });
+				if (model.form.goesBack && popped && sameRoute(route, model.place.route))
+					return $.run(Router.Back.make({}).pipe(Command.asNoop));
 				const visible = navigation.visible(route, person);
 				if (!sameRoute(visible, route)) return $.set({ ...model, place }).run(replaceWith(visible));
 				if (!popped && navigation.waitsFor(route, model.place.route, person))
@@ -760,6 +767,8 @@ export const appOf = (
 							Router.push(routes, route).pipe(Command.asNoop)
 						);
 			},
+			FollowedLink: ($, { route }) =>
+				$.set({ ...$.model, wanted: null }).run(Router.push(routes, route).pipe(Command.asNoop)),
 			ToggledList: ($, { list }) => {
 				const { folded, place } = $.model;
 				const lists = folded.includes(list)
@@ -875,7 +884,9 @@ export const appOf = (
 				if (isGone($.model, page))
 					return $.run(replaceWith(listBefore(resourceIn(page) ?? '', lists)));
 				return pageIsBefore
-					? $.run(Router.Back.make({}).pipe(Command.asNoop))
+					? $.set({ ...$.model, form: { ...form, goesBack: true } }).run(
+							Router.Back.make({}).pipe(Command.asNoop)
+						)
 					: $.run(replaceWith(page));
 			},
 			Settled: ($, { turn }) => {

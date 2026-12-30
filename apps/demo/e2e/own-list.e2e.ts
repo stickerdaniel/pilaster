@@ -290,6 +290,18 @@ test.describe('on a phone', () => {
 		await expectOrder(page, ['Bookings', 'Rooms', 'Repairs', 'People', 'Parcels']);
 	});
 
+	test('the ring of "All resources" is whole after the menu has scrolled', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 400 });
+		await openDrawer(page);
+		const menu = page.getByRole('dialog', { name: 'Sidebar' }).getByRole('navigation');
+		await menu.evaluate((element) => element.scrollTo(0, 20));
+		const opener = button(page, 'All resources');
+		await opener.focus();
+		const [ring, edge] = [await opener.boundingBox(), await menu.boundingBox()];
+		expect(await menu.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+		expect((ring?.y ?? 0) - (edge?.y ?? 0)).toBeGreaterThanOrEqual(2);
+	});
+
 	test('a tap on a handle and a tap on another place move a pin', async ({ page }) => {
 		await openDrawer(page);
 		await button(page, 'Arrange the pins').tap();

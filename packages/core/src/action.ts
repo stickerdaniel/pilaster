@@ -362,6 +362,9 @@ export const submitOf = ({ submit, title }: Pick<AnyAction, 'submit' | 'title'>)
 export const submitOfMany = (action: AnyAction, noun: Noun, count: number | null) =>
 	numbered(submitOf(action), action, noun, count);
 
+export const dismissOfMany = ({ dismiss }: AnyAction, noun: Noun, count: number | null) =>
+	count === 1 ? dismiss : withNumber(dismiss, noun, count, true);
+
 interface Holding extends Schema.Constraint {
 	readonly fields?: Schema.Struct.Fields;
 	readonly schema?: Schema.Constraint;
