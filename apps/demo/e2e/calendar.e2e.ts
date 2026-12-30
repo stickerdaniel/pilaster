@@ -192,7 +192,7 @@ test('the switch turns the keys with one letter off on each page, also after a r
 	await start(page, demo);
 	const keys = card(page, 'Keys');
 	const openKeys = async () => {
-		await page.locator('#sidebar').getByRole('button').click();
+		await page.locator('#sidebar').getByRole('button').last().click();
 		await page.getByRole('menuitem', { name: 'Keys' }).click();
 		await expect(keys).toBeVisible();
 	};
