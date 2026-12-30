@@ -340,7 +340,7 @@ export const runsOf = <Session extends Right, Person extends Actor>({
 		},
 		{
 			description:
-				'What a run of your own has made: a text, or a file with an address that opens for 15 minutes. It is null while the run is at work or ended with nothing, Erased when a record it read was deleted for good, and closed while you lack a right to what it read.'
+				'What a run of your own has made: a text, or a file with an address that opens for 15 minutes. It is null while the run is at work or ended with nothing, Erased when a record it read was deleted for good, and closed without the rights to what it read.'
 		}
 	);
 	const PilasterRunBegins = Domain.Policy('PilasterRunBegins', {

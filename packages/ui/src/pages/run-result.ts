@@ -16,20 +16,19 @@ export const Result = UiSchema.TaggedEnum({
 });
 export type Result = typeof Result.Type;
 
-export const isClosed = Schema.is(
+const isClosed = Schema.is(
 	Schema.Struct({ rejection: Schema.Struct({ right: Schema.NullOr(Schema.String) }) })
 );
 
 export const askForResult = (id: string) =>
 	Effect.flatMap(FileCalls, ({ runs, whileSignedIn }) =>
 		runs ? whileSignedIn(untilAnswered(runs.result(id))) : Effect.succeed(null)
+	).pipe(
+		Effect.catch((failure) => Effect.succeed(isClosed(failure) ? Result.Closed() : Result.Unread()))
 	);
 
 export const readResult = (id: string) =>
-	askForResult(id).pipe(
-		Effect.map((made) => (!made || made._tag === 'File' ? Result.Nothing() : made)),
-		Effect.catch((failure) => Effect.succeed(isClosed(failure) ? Result.Closed() : Result.Unread()))
-	);
+	Effect.map(askForResult(id), (made) => (!made || made._tag === 'File' ? Result.Nothing() : made));
 
 const SHORT = 200;
 const isLong = (text: string) => text.length > SHORT || text.includes('\n');
