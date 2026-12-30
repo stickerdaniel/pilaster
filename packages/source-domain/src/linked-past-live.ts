@@ -56,9 +56,7 @@ export const linkedPastLive = (
 				const asked = kinds.flatMap(({ listed, past, targets }) => {
 					const at = targets.find(({ resourceName }) => resourceName === resource);
 					const name = listed.resourceName;
-					const isOpen =
-						mayRead(listed.resource(), 'list', holdsRight) &&
-						mayRead(listed.resource(), 'record', holdsRight);
+					const isOpen = mayRead(listed.resource(), 'list', holdsRight);
 					return at && isOpen && (!places || name in places)
 						? [{ name, past, at, from: places?.[name] ?? null }]
 						: [];
