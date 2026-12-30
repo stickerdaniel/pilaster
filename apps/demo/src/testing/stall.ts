@@ -1,0 +1,274 @@
+import * as Domain from '@alchemy.run/domain';
+import * as Effect from 'effect/Effect';
+import * as Headers from 'effect/http/Headers';
+import * as Layer from 'effect/Layer';
+import * as References from 'effect/References';
+import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
+import * as Schema from 'effect/Schema';
+import * as Admin from '#repo/core';
+import { fieldTypes } from '#repo/fields';
+import {
+	connect,
+	RecordArchived,
+	RecordMissing,
+	RecordStore,
+	RecordUnfit,
+	snapshotOf
+} from '#repo/source-domain';
+import { Caller, pagesOf } from '#repo/ui';
+import { ActingPerson, carry, holds, MayChangeRooms, MayListBookings, SESSION } from '../acting.ts';
+import { GuardsLive, PeopleLive, Sessions } from '../acting-live.ts';
+import { personWith } from '../ChoosePerson.ts';
+import { Records } from '../records.ts';
+import { Tables } from '../tables.ts';
+
+export const PEOPLE = {
+	office: { id: '1', name: 'Arlo Ashdown', role: 'office', teamIds: [] },
+	reception: { id: '10', name: 'Bea Birch', role: 'reception', teamIds: [] }
+} as const;
+export type Role = keyof typeof PEOPLE;
+
+const Languages = Admin.Languages({ en: 'English', de: 'German' });
+export const LASTING = 'The buyers got a mail with the new day.';
+
+class MakerRecord extends Records.Aggregate('Maker', {
+	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	right: MayListBookings
+}) {}
+
+class Makers extends Records.Resource('Makers', {
+	from: MakerRecord,
+	right: MayListBookings,
+	title: 'name'
+}) {}
+
+const Good = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String.check(Schema.isNonEmpty()),
+	price: Schema.Int,
+	amount: Schema.Int,
+	about: Languages.text(Schema.String),
+	makerId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => MakerRecord.schema))),
+	besideIds: Schema.Array(Schema.String.pipe(Admin.refersTo(() => MakerRecord.schema))).annotate({
+		title: 'Beside'
+	}),
+	packets: Admin.Parts(Schema.Struct({ id: Schema.String, name: Schema.String }), {
+		title: 'name'
+	}),
+	day: Schema.String.pipe(Admin.lasting(LASTING)),
+	margin: Schema.Int,
+	status: Admin.Choice({ off: 'Off sale', on: 'On sale' })
+}).check(
+	Schema.makeFilter(
+		({ price, amount }) =>
+			amount <= 100 ||
+			price >= 20 || { path: ['price'], issue: 'A large amount costs at least 20.' }
+	)
+);
+
+const own = {
+	middleware: [ActingPerson, MayListBookings],
+	input: { id: Schema.String },
+	rejects: [RecordMissing, RecordArchived, RecordUnfit]
+} as const;
+
+class GoodPutOnSale extends Domain.Event('GoodPutOnSale', snapshotOf(Good)) {}
+class PutOnSale extends Domain.Command('PutOnSale', { ...own, events: [GoodPutOnSale] }) {}
+class GoodTakenOffSale extends Domain.Event('GoodTakenOffSale', snapshotOf(Good)) {}
+class TakeOffSale extends Domain.Command('TakeOffSale', {
+	...own,
+	middleware: [ActingPerson, MayChangeRooms],
+	events: [GoodTakenOffSale]
+}) {}
+
+class GoodRecord extends Records.Aggregate('Good', {
+	schema: Good,
+	right: MayListBookings,
+	access: {
+		margin: { hidden: ({ person }) => person.role === 'reception' },
+		price: { readOnly: ({ values }) => (values.price ?? 0) >= 1000 }
+	},
+	commands: [PutOnSale, TakeOffSale],
+	decide: {
+		PutOnSale: () => ({ status: 'on' as const }),
+		TakeOffSale: () => ({ status: 'off' as const })
+	}
+}) {}
+
+const TakenOff = Admin.Action('TakeOffSale', {
+	command: TakeOffSale,
+	right: MayChangeRooms,
+	on: GoodRecord.schema,
+	title: 'Take off sale',
+	done: 'taken off sale',
+	when: { status: ['on'] },
+	sets: { status: 'off' },
+	given: { id: 'id' },
+	undoneBy: PutOnSale
+});
+
+const PutOn = Admin.Action('PutOnSale', {
+	command: PutOnSale,
+	right: MayListBookings,
+	on: GoodRecord.schema,
+	title: 'Put on sale',
+	done: 'put on sale',
+	when: { status: ['off'] },
+	sets: { status: 'on' },
+	given: { id: 'id' },
+	undoneBy: TakeOffSale
+});
+
+class Goods extends Records.Resource('Goods', {
+	from: GoodRecord,
+	right: MayListBookings,
+	title: 'name',
+	list: ['name', 'price', 'amount', 'day', 'status'],
+	actions: [PutOn, TakenOff]
+}) {}
+
+const Sign = Schema.Struct({ id: Schema.String, text: Schema.String });
+class SignWritten extends Domain.Event('SignWritten', snapshotOf(Sign)) {}
+class WriteSign extends Domain.Command('WriteSign', {
+	middleware: [ActingPerson, MayListBookings],
+	input: { id: Schema.String, text: Schema.String },
+	events: [SignWritten],
+	rejects: [RecordMissing, RecordArchived, RecordUnfit]
+}) {}
+class SignRecord extends Records.Aggregate('Sign', {
+	schema: Sign,
+	right: MayListBookings,
+	commands: [WriteSign],
+	decide: { WriteSign: (_, { text }) => ({ text }) }
+}) {}
+class Signs extends Records.Resource('Signs', {
+	from: SignRecord,
+	right: MayListBookings,
+	title: 'text',
+	update: Admin.Action('WriteSign', {
+		command: WriteSign,
+		right: MayListBookings,
+		on: SignRecord.schema,
+		title: 'Write',
+		given: { id: 'id' }
+	})
+}) {}
+
+const resources = Records.all(Goods, Makers, Signs);
+class Stall extends Domain.Model('Stall', resources) {}
+class StallApi extends Domain.Api('StallApi', { model: Stall }) {}
+class StallAdmin extends Admin.Panel('StallAdmin', {
+	serves: StallApi,
+	resources: [Goods, Makers, Signs],
+	leftOut: [SignRecord.Update]
+}) {}
+const stall = connect(StallApi);
+
+export const HINGE = {
+	id: 'hinge',
+	name: 'Hinge',
+	price: 14,
+	amount: 5,
+	about: { en: 'A plain hinge', de: 'Ein Scharnier' },
+	makerId: 'acme',
+	besideIds: ['acme'],
+	packets: [],
+	day: '2027-01-04',
+	margin: 3,
+	status: 'off'
+} as const;
+
+export const openStall = Effect.fn(function* (
+	store: Layer.Layer<RecordStore> = RecordStore.layerMemory
+) {
+	const services = yield* Layer.build(
+		resources.guards.pipe(
+			Layer.provideMerge(Stall.layer(resources.layer)),
+			Layer.provide(Domain.InMemory),
+			Layer.provide(PeopleLive),
+			Layer.provideMerge(GuardsLive),
+			Layer.provideMerge(Layer.mergeAll(Tables.layer, Sessions.layer)),
+			Layer.provideMerge(store)
+		)
+	).pipe(Effect.provideService(References.MinimumLogLevel, 'Warn'));
+	const { persons } = yield* Effect.provide(Tables, services);
+	let seq = 0;
+	const rank = Effect.fn(function* (role: Role, now: Role | 'caretaker') {
+		const row = { ...PEOPLE[role], role: now };
+		yield* persons.write([{ id: row.id, row, stream: 'script', seq: (seq += 1) }]);
+	});
+	yield* Effect.forEach(Object.keys(PEOPLE) as readonly Role[], (role) => rank(role, role));
+	const inProcess = StallApi.layerClientInProcess.pipe(
+		Layer.provide(Layer.succeedContext(services))
+	);
+	const clientFor = (role: Role) =>
+		Effect.provide(
+			StallApi.clientInProcess,
+			Layer.merge(
+				Layer.succeedContext(services),
+				carry(Effect.succeed(`${PEOPLE[role].id}:script`))
+			)
+		);
+	const clients = { office: yield* clientFor('office'), reception: yield* clientFor('reception') };
+	const client = clients.office;
+	const sent: Array<{ readonly tag: string; readonly commandId?: string }> = [];
+	const lost = new Map<string, number>();
+	const loseAnswers = (tag: string, times: number) => Effect.sync(() => void lost.set(tag, times));
+	const overTheLine = (token: Effect.Effect<string>) =>
+		RpcMiddleware.layerClient(ActingPerson, ({ request, next }) =>
+			Effect.gen(function* () {
+				const { tag, payload } = request;
+				sent.push({ tag, ...(payload as { readonly commandId?: string }) });
+				const answer = yield* next({
+					...request,
+					headers: Headers.set(request.headers, SESSION, yield* token)
+				});
+				const left = lost.get(tag) ?? 0;
+				lost.set(tag, left - 1);
+				return left > 0 ? yield* Effect.never : answer;
+			})
+		);
+	const asCaller = Layer.unwrap(
+		Effect.map(Caller, ({ token }) => inProcess.pipe(Layer.provide(overTheLine(token))))
+	);
+	const commandIds = (tag: string) =>
+		sent.filter((each) => each.tag === tag).map(({ commandId }) => commandId);
+	const views = pagesOf(StallAdmin, {
+		title: 'Stall',
+		fieldTypes,
+		sources: stall
+			.sources(Goods, Makers, Signs)
+			.pipe(Layer.provide(stall.layer), Layer.provide(asCaller)),
+		person: personWith,
+		holds,
+		account: ({ name }) => ({ name, detail: 'Stall' })
+	});
+	for (const [id, name] of [
+		['acme', 'ACME'],
+		['brio', 'Brio']
+	] as const) {
+		const { commits } = yield* client.CreateMaker({ id, name });
+		yield* client.MakerDetails({ id }, { atLeast: commits });
+	}
+	const found = (commits?: Parameters<typeof client.GoodDetails>[1]) =>
+		Effect.flatMap(client.GoodDetails({ id: 'hinge' }, commits), (good) =>
+			good ? Effect.succeed(good) : Effect.die(new Error('no good'))
+		);
+	const { commits } = yield* client.CreateGood(HINGE);
+	yield* found({ atLeast: commits });
+	const signed = yield* client.CreateSign({ id: 'sign', text: 'Open' });
+	yield* client.SignDetails({ id: 'sign' }, { atLeast: signed.commits });
+	type Changes = Parameters<typeof client.UpdateGood>[0]['changes'];
+	const change = (changes: Changes, role: Role = 'reception') =>
+		Effect.gen(function* () {
+			const { record } = yield* found();
+			const { commits, reply } = yield* clients[role].UpdateGood({
+				id: 'hinge',
+				revision: record.revision ?? 0,
+				changes
+			});
+			yield* found({ atLeast: commits });
+			return reply;
+		});
+	return { client, clients, views, rank, change, found, loseAnswers, commandIds };
+});

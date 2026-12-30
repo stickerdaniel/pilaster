@@ -462,13 +462,14 @@ export const recordFormOf = (
 
 	const helpFor = (
 		model: FormModel,
-		{ field, lines }: Entry,
+		entry: Entry,
 		before: string | undefined,
 		results: ReadSoFar
 	) => {
+		const { field, lines } = entry;
 		const { id, title, help, follows, textOf } = field;
 		if (lines) return help;
-		const { lasting } = kit.field(ownerOf({ field }));
+		const { lasting } = kit.field(ownerOf(entry));
 		if (field.kind === 'file' && [model.drafts[id], before].includes('')) return help;
 		const isEdited = before !== undefined && model.drafts[id] !== before;
 		if (model.row && actionIn(model) === kit.update && isEdited)

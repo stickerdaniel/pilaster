@@ -88,10 +88,11 @@ export const undoFrom = (kit: Kit, { change, before }: Pick<Back, 'change' | 'be
 	const lasting = [...new Set(owners.flatMap((id) => kit.field(id).lasting ?? []))].join(' ');
 	if (lasting !== '') return { lasting };
 	const [stored, sent] = [valuesOf(row.record), valuesOf(change.record ?? {})];
+	const withheld: readonly string[] = row.withheld ?? [];
 	const revision = revisionIn(resource, stored);
 	const isKnown = (id: string) =>
 		stored[id] !== undefined &&
-		!row.withheld?.includes(id) &&
+		!withheld.includes(id) &&
 		kit.field(id).parts === undefined &&
 		!['entries', 'file'].includes(kit.field(id).kind);
 	if (!update || revision === undefined || owners.length === 0 || !owners.every(isKnown))
@@ -251,9 +252,9 @@ export const undoesWith = (kitOf: (resource: string) => Kit | undefined) => {
 		});
 		const model = { ...$.model, jobs, pressed: pressed.count };
 		const isPressed = pressed.count > $.model.pressed;
-		const then = (step: ReturnType<Step['set']>, model: Model) =>
-			isPressed ? press(step, model, pressed.turn) : step;
-		if (!back || back.turn <= model.seen) return then($.set(model), model);
+		const then = (model: Model) =>
+			isPressed ? press($.set(model), model, pressed.turn) : $.set(model);
+		if (!back || back.turn <= model.seen) return then(model);
 		const kit = kitOf(back.change.resource);
 		const offer = kit && undoFrom(kit, back);
 		const seen = { ...model, seen: back.turn };
@@ -265,7 +266,7 @@ export const undoesWith = (kitOf: (resource: string) => Kit | undefined) => {
 				.emit(Events.Over({ turn: back.turn }));
 		const job: Job = { ...back, toast: SAVED, stands: 'offered', attempt: null };
 		const next = { ...seen, jobs: [...jobs, job] };
-		return then($.set(next).send(ToastProvider, undoToast(String(SAVED), says)), next);
+		return then(next).send(ToastProvider, undoToast(String(SAVED), says));
 	};
 
 	const answered = ($: Step, turn: number, answer: Answer) => {

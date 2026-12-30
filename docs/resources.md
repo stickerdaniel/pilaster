@@ -512,7 +512,7 @@ A person points at a value and presses the pencil, or goes to it with Tab and th
 
 On a phone the pencil in the head of a column opens the values one after the other, and so does a long touch on a value.
 
-- A save runs the update action of the resource. The rights, the checks and the history are those of the form.
+- A save runs the update action of the resource. The rights, the checks and the history are those of the form, and so is ["Undo"](actions.md#take-back-a-change).
 - A changed row keeps its place, also when it no longer fits the sort or the filter. The foot of the list says so and has a button for the new order.
 - A value that the server refuses stays in its cell with the reason.
 - When two people change one field of a record, the second one sees both values and chooses. An update action of your own needs a refusal with [`current`](actions.md) for this, or the list compares the value with the last one that it read.

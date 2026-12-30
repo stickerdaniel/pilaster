@@ -174,7 +174,7 @@ export interface AnswerShown {
 export const Download = Schema.Struct({ href: Schema.String, name: Schema.String });
 export type Download = typeof Download.Type;
 
-type Undoes<U extends Command> = [Exclude<InputName<U>, 'id'>] extends [never]
+type Undoes<U extends Command> = [InputName<U>] extends [UnionToIntersection<InputName<U>>]
 	? unknown
 	: Mistake<`${U['tag']} takes more than an id, so nobody can undo with it. Name a command that takes only the id of the record`>;
 
