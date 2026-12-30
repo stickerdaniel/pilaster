@@ -187,6 +187,65 @@ export class Sales extends Records.Resource('Sales', {
 
 The rule stands in `decide` too, because the record can change after the menu opened. Here both call `blocksAnnouncing`.
 
+## A rule over other records
+
+The rule in `decide` and the check of a schema read one record. "Nobody else has the bike on these days" compares several bookings, so they stand in one record: the bike has its bookings as [parts](fields.md#parts-of-a-record), and the check of the bike reads them all.
+
+```ts bikes.ts
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const Booking = Schema.Struct({
+	id: Schema.String,
+	customer: Schema.String.check(Schema.isNonEmpty()),
+	from: Schema.String.annotate({ title: 'First day', admin: { kind: 'date' } }),
+	until: Schema.String.annotate({ title: 'Last day', admin: { kind: 'date' } })
+}).check(
+	Schema.makeFilter(({ from, until }) =>
+		from <= until ? undefined : { path: ['until'], issue: 'The last day is before the first.' }
+	)
+);
+
+const Bike = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String.check(Schema.isNonEmpty()),
+	bookings: Admin.Parts(Booking, { title: 'customer', most: 200 })
+}).check(
+	Schema.makeFilter(({ bookings }) =>
+		bookings.flatMap(({ from, until }, at) => {
+			const other = bookings
+				.slice(0, at)
+				.find((earlier) => from <= earlier.until && earlier.from <= until);
+			return other
+				? [
+						{
+							path: ['bookings', at, 'from'],
+							issue: `${other.customer} has the bike on these days.`
+						}
+					]
+				: [];
+		})
+	)
+);
+
+export class BikeRecord extends Records.Aggregate('Bike', { schema: Bike, right: SignedIn }) {}
+
+export class Bikes extends Records.Resource('Bikes', {
+	from: BikeRecord,
+	right: SignedIn,
+	title: 'name',
+	list: ['name', 'bookings']
+}) {}
+```
+
+- The check holds for a new bike and for each change, in the form and from a script.
+- When two people book the same days at the same moment, the server takes the first booking and refuses the second.
+- A bike holds at most 200 bookings, so take the old ones out. Nobody can search or filter the bookings of all bikes in one list.
+
+When a booking has to be a [record of its own](resources.md#when-a-part-is-a-record-of-its-own), the generated commands cannot compare it with the others. Write an aggregate by hand that keeps the days of each bike, as `FactoryName` keeps each name once in [Fields](fields.md#create-a-missing-record).
+
 ## Run it on the click
 
 `ask: false` leaves the dialog out. A click runs the action, and a message says "Blue mug is on sale":
@@ -331,7 +390,7 @@ export class Repairs extends Records.Resource('Repairs', {
 }) {}
 ```
 
-`decide` sees one record. For a rule over other records, such as "one active repair per title", give the command a middleware that counts them.
+`decide` sees one record. For a rule over several records, see [A rule over other records](#a-rule-over-other-records).
 
 `RecordNotArchived` in `rejects` answers for a record that is back already. Without it, the command runs on an active record too.
 
