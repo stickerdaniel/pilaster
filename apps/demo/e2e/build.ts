@@ -6,7 +6,7 @@ import { DIST } from '../src/testing/dist.ts';
 
 const ROOT = join(import.meta.dirname, '..');
 
-const buildPages = (pages: readonly string[], options: { readonly emptyOutDir: boolean }) =>
+export const buildPages = (pages: readonly string[], options: { readonly emptyOutDir: boolean }) =>
 	build({
 		root: ROOT,
 		logLevel: 'warn',

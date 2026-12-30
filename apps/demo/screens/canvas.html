@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta
+			name="viewport"
+			content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+		/>
+		<title>All screens</title>
+		<style>
+			* {
+				box-sizing: border-box;
+			}
+			body {
+				margin: 0;
+				font-family: system-ui, sans-serif;
+				background: #e9e9ec;
+				color: #18181b;
+				--edge: rgb(0 0 0 / 0.12);
+				--bar: #fff;
+			}
+			[data-look='dark'] body {
+				background: #1c1c1f;
+				color: #f4f4f5;
+				--edge: rgb(255 255 255 / 0.16);
+				--bar: #2a2a2e;
+			}
+			#board {
+				position: fixed;
+				inset: 0;
+				overflow: clip;
+				touch-action: none;
+				cursor: grab;
+				user-select: none;
+				-webkit-user-select: none;
+			}
+			#board.moves {
+				cursor: grabbing;
+			}
+			#world {
+				position: absolute;
+				left: 0;
+				top: 0;
+				transform-origin: 0 0;
+			}
+			#world > * {
+				position: absolute;
+				margin: 0;
+				line-height: 1.2;
+				white-space: nowrap;
+			}
+			h2 {
+				font-size: var(--title);
+				font-weight: 600;
+			}
+			p {
+				font-size: var(--name);
+				opacity: 0.7;
+				translate: 0 calc(-100% - 14px);
+			}
+			[data-picture] {
+				padding: 0;
+				border: 0;
+				border-radius: 12px;
+				background: none;
+				box-shadow: 0 0 0 2px var(--edge);
+				cursor: inherit;
+			}
+			[data-picture]:focus-visible {
+				outline: 6px solid #3b82f6;
+				outline-offset: 2px;
+			}
+			img {
+				display: block;
+				width: 100%;
+				height: 100%;
+				border-radius: inherit;
+				pointer-events: none;
+			}
+			nav {
+				position: fixed;
+				z-index: 1;
+				left: 50%;
+				bottom: max(16px, env(safe-area-inset-bottom));
+				translate: -50%;
+				display: flex;
+				gap: 4px;
+				padding: 4px;
+				border-radius: 12px;
+				background: var(--bar);
+				box-shadow: 0 2px 12px rgb(0 0 0 / 0.2);
+			}
+			nav button {
+				min-width: 44px;
+				height: 44px;
+				padding: 0 12px;
+				border: 0;
+				border-radius: 8px;
+				background: none;
+				color: inherit;
+				font:
+					500 15px/20px system-ui,
+					sans-serif;
+				cursor: pointer;
+			}
+			nav button:hover {
+				background: rgb(128 128 128 / 0.16);
+			}
+			nav button:focus-visible {
+				outline: 2px solid #3b82f6;
+			}
+		</style>
+	</head>
+	<body>
+		<nav aria-label="View">
+			<button id="out" aria-label="Zoom out">−</button>
+			<button id="in" aria-label="Zoom in">+</button>
+			<button id="all">All</button>
+			<button id="look">Dark</button>
+		</nav>
+		<main id="board"><div id="world"></div></main>
+	</body>
+</html>

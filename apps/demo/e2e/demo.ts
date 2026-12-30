@@ -35,7 +35,7 @@ const endRoutes = (browser: Browser) =>
 			.map((routed) => routed.unrouteAll({ behavior: 'ignoreErrors' }))
 	);
 
-const serve = async (browser: Browser, use: (start: Start) => Promise<void>) => {
+export const serve = async (browser: Browser, use: (start: Start) => Promise<void>) => {
 	const scope = Scope.makeUnsafe();
 	await use((bookings) =>
 		Effect.runPromise(Effect.provideService(startDemo(bookings), Scope.Scope, scope))
@@ -80,7 +80,7 @@ const RECORD_CODE = /\/assets\/record-[^/]+\.js$/;
 const settles = (page: Page) => {
 	const loading = new Set<Request>();
 	let changed = Date.now();
-	let hasCode = false;
+	const loaded: string[] = [];
 	const ends = (request: Request) => {
 		if (loading.delete(request)) changed = Date.now();
 	};
@@ -90,12 +90,17 @@ const settles = (page: Page) => {
 		changed = Date.now();
 	});
 	page.on('requestfinished', (request) => {
-		hasCode ||= RECORD_CODE.test(request.url());
+		loaded.push(request.url());
 		ends(request);
 	});
 	page.on('requestfailed', ends);
-	return () =>
-		expect.poll(() => hasCode && loading.size === 0 && Date.now() - changed >= 500).toBe(true);
+	return (code = RECORD_CODE) =>
+		expect
+			.poll(
+				() =>
+					loaded.some((url) => code.test(url)) && loading.size === 0 && Date.now() - changed >= 500
+			)
+			.toBe(true);
 };
 
 export const visit = (page: Page, path: string) => page.goto(new URL(path, page.url()).href);
