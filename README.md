@@ -90,13 +90,15 @@ node src/server.ts
 
 Start `bunx vite` in the same folder of a second terminal, open the address that it prints, and sign in as `ada@example.com` with the password `lovelace`. `examples/shop` keeps its products in memory, so the list starts empty. [`examples/sales`](examples/sales) runs the same way with the same account and starts with 402 orders in memory, so the lists start full.
 
+A project of your own takes the package from the clone too. Install it with `bun add <path of the clone>/release/dist/pilaster-0.0.0.tgz` in place of `bun add pilaster`.
+
 If you change Pilaster, `bun run screens` will take a picture of every screen of the demo in `apps/demo` and write one page with all of them.
 
 With version 0.1, you install `pilaster` with [Effect](https://effect.website) 4 and [Alchemy Domain](https://www.npmjs.com/package/@alchemy.run/domain):
 
 ```sh
 bun add pilaster effect@4.2.1 @alchemy.run/domain@2.0.0-beta.88 @effect/platform-node@4.2.1
-bun add --dev vite tailwindcss @tailwindcss/vite typescript @types/node
+bun add --dev vite@8.4.4 tailwindcss@4.3.5 @tailwindcss/vite@4.3.5 typescript@6.0.3 @types/node@26.6.12
 ```
 
 [Getting started](docs/getting-started.md) adds the session, the server and the browser entry.
