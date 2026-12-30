@@ -47,7 +47,7 @@ export const choicesFrom = (resources: readonly AnyResource[]) =>
 					source.choices(field as never, {
 						search,
 						values: follows as never,
-						form: `${resource} ${form} ${left()}`
+						...(form !== undefined && { form: `${resource} ${form} ${left()}` })
 					})
 				).pipe(
 					Effect.map(stillOffered),
