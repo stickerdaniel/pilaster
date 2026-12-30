@@ -595,12 +595,12 @@ export const appOf = (
 		pulseFor(model, served) &&
 		Option.match(pulse, {
 			onNone: () => null,
-			onSome: ({ desk, asked }) => desk && { views: desk.views, asked }
+			onSome: ({ desk, team, asked }) => desk && { views: desk.views, team: team?.views, asked }
 		});
 
 	const mayUseViews = ({ place, stored }: AppModel, desk: ReturnType<typeof deskFor>) =>
 		desk === undefined ||
-		(desk !== null && desk.views.length > 0) ||
+		(desk !== null && desk.views.length + (desk.team?.length ?? 0) > 0) ||
 		routes.print(place.route).includes('?') ||
 		Object.keys(stored).some((key) => key.startsWith(columnsOf('')));
 

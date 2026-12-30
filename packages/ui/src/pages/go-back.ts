@@ -18,7 +18,6 @@ import {
 	noteOf,
 	PencilIcon,
 	successToast,
-	TickBox,
 	ToastProvider
 } from '#repo/components/internal';
 import { mergedInto, Stay } from '#repo/core/internal';
@@ -46,6 +45,7 @@ import {
 	type Trouble
 } from './go-back-lines.ts';
 import { AnyRow, labelsOf, plainRow, valuesOf, type Kit } from './kit.ts';
+import { pairsIn } from './pair-list.ts';
 import { NO_RIGHT, NOT_ACCEPTED, refusalOn } from './refusals.ts';
 import { revisionIn, SavedChange, sentFrom } from './saved.ts';
 
@@ -114,9 +114,8 @@ const START: GoBackModel = {
 	run: Run.Idle()
 };
 
-const ROW =
-	'relative grid grid-cols-[34px_minmax(0,86fr)_minmax(0,94fr)_minmax(0,106fr)_36px] items-start border-t py-2.5 md:grid-cols-[38px_minmax(0,122fr)_minmax(0,128fr)_minmax(0,150fr)_38px]';
-const VALUE = 'min-w-0 pr-2 whitespace-pre-line wrap-anywhere';
+const GRID =
+	'grid-cols-[34px_minmax(0,86fr)_minmax(0,94fr)_minmax(0,106fr)_36px] md:grid-cols-[38px_minmax(0,122fr)_minmax(0,128fr)_minmax(0,150fr)_38px]';
 const LINK =
 	'relative rounded-sm font-medium underline decoration-foreground/25 underline-offset-4 outline-hidden after:absolute after:-inset-x-1.5 after:-inset-y-2.5 hover:decoration-foreground focus-visible:ring-3 focus-visible:ring-ring/50';
 
@@ -320,20 +319,8 @@ export const goBackOf = (kit: Kit) => {
 		});
 	};
 
-	const boxOf = (
-		h: H,
-		options: {
-			readonly key: string;
-			readonly id?: string;
-			readonly label: string;
-			readonly closed: boolean;
-		},
-		state: 'ticked' | 'some' | 'none',
-		message: GoBackMessage
-	) =>
-		h.div
-			.class('flex h-5 items-center pl-2.5')
-			.children(TickBox(h, { ...options, state, onKey: () => undefined, onPress: () => message }));
+	const pairsOn = (h: H, day: string) =>
+		pairsIn(h, { grid: GRID, titles: ['Field', 'Today', day] });
 
 	const toldBeside = (h: H, told: readonly Told[], isWide: boolean) =>
 		h.div
@@ -403,6 +390,7 @@ export const goBackOf = (kit: Kit) => {
 		}
 	) => {
 		const { id, title, today, earlier, isTicked, isClosed, isSame, isFixed, entry } = line;
+		const pairs = pairsOn(h, day);
 		const busy = model.run._tag === 'Sending';
 		const isHeld = isClosed || isSame || busy;
 		const box = h.id(`${id} box`);
@@ -435,20 +423,13 @@ export const goBackOf = (kit: Kit) => {
 					{ preventDefault: true }
 				)
 				.children(input);
-		const toggle = isHeld ? undefined : GoBackMessage.Ticked({ line: id });
 		const isWas = isTyped && isFixed && !isWrong;
-		const shown = (text: string) => text || h.span.class('text-muted-foreground').children('-');
-		const now = h.div
-			.key('now')
-			.class(cn(VALUE, isTicked && 'text-muted-foreground'))
-			.on('click', () => toggle)
-			.children(h.span.class('sr-only').children('Today: '), shown(today));
 		const beside = isBeside
 			? field
 			: isOpened && !entry
 				? partsIn(h, line, busy)
 				: [
-						h.span.class('sr-only').children(`${day}: `),
+						pairs.said(),
 						h.span
 							.class(
 								cn(
@@ -457,30 +438,24 @@ export const goBackOf = (kit: Kit) => {
 										'text-muted-foreground line-through'
 								)
 							)
-							.children(shown(earlier))
+							.children(pairs.shown(earlier))
 					];
-		return h.div
-			.key(id)
-			.class(cn(ROW, 'outline-hidden', isBeside && 'pt-4 pb-3.5'))
-			.attrs({ role: 'group', 'aria-label': title })
-			.attrs(trouble && (trouble.isClash || !isTyped) ? { 'data-clash': '', tabindex: '-1' } : {})
-			.children(
-				boxOf(
-					h,
-					{ key: `box ${id}`, id: box, label: title, closed: isHeld },
-					isTicked ? 'ticked' : 'none',
-					GoBackMessage.Ticked({ line: id })
-				),
-				h.div
-					.key('name')
-					.class('min-w-0 pr-2 text-pretty wrap-anywhere text-muted-foreground')
-					.on('click', () => toggle)
-					.children(title),
-				now,
-				h.div
-					.key('then')
-					.class(cn(VALUE, isOpened && !isBelow && 'col-span-2 pr-2.5 whitespace-normal'))
-					.children(beside),
+		return pairs.row({
+			key: id,
+			title,
+			box: {
+				id: box,
+				state: isTicked ? 'ticked' : 'none',
+				closed: isHeld,
+				press: GoBackMessage.Ticked({ line: id })
+			},
+			class: isBeside && 'pt-4 pb-3.5',
+			...(trouble &&
+				(trouble.isClash || !isTyped) && { attrs: { 'data-clash': '', tabindex: '-1' } }),
+			now: today,
+			next: beside,
+			nextClass: isOpened && !isBelow && 'col-span-2 pr-2.5 whitespace-normal',
+			more: [
 				!isOpened &&
 					mayCorrect(line) &&
 					Button(h, {
@@ -553,7 +528,8 @@ export const goBackOf = (kit: Kit) => {
 						.key('gone')
 						.class('col-[3/-1]')
 						.children(toldBeside(h, told, false))
-			);
+			]
+		});
 	};
 
 	const bodyOf = (
@@ -565,6 +541,7 @@ export const goBackOf = (kit: Kit) => {
 		}: { readonly model: GoBackModel; readonly held: Held; readonly plan: Plan },
 		day: string
 	): Contents => {
+		const pairs = pairsOn(h, day);
 		const { gone, words } = staysIn(kit, held);
 		const { lines } = plan;
 		const ticked = lines.filter(({ isTicked }) => isTicked).length;
@@ -587,41 +564,34 @@ export const goBackOf = (kit: Kit) => {
 							AlertDescription(h).children(above.map(({ message }) => message).join(' '))
 						),
 					lines.length + alone.length > 0 &&
-						h.div.class('overflow-clip rounded-md border').children(
-							h.div
-								.class(cn(ROW, 'items-center border-t-0 bg-muted py-2 font-medium max-md:py-2.5'))
-								.children(
-									lines.length > 1 &&
-										boxOf(
-											h,
-											{ key: 'all', label: 'All values', closed: busy || free === 0 },
-											ticked === 0 ? 'none' : ticked === free ? 'ticked' : 'some',
-											GoBackMessage.TickedAll()
-										),
-									h.span.class('col-start-2').children('Field'),
-									h.span.children('Today'),
-									h.span.children(day)
+						pairs.list(
+							lines.length > 1 && {
+								state: ticked === 0 ? 'none' : ticked === free ? 'ticked' : 'some',
+								closed: busy || free === 0,
+								press: GoBackMessage.TickedAll()
+							},
+							[
+								...lines.map((line) =>
+									rowOf(h, line, {
+										plan,
+										model,
+										day,
+										told: lastOf(line.owner)?.id === line.id ? toldOn(line.owner) : []
+									})
 								),
-							lines.map((line) =>
-								rowOf(h, line, {
-									plan,
-									model,
-									day,
-									told: lastOf(line.owner)?.id === line.id ? toldOn(line.owner) : []
-								})
-							),
-							alone.map(({ owner, title, told }) =>
-								h.div
-									.key(`gone ${owner}`)
-									.class(ROW)
-									.attrs({ role: 'group', 'aria-label': title })
-									.children(
-										h.div
-											.class('col-start-2 min-w-0 pr-2 wrap-anywhere text-muted-foreground')
-											.children(title),
-										toldBeside(h, told, true)
-									)
-							)
+								...alone.map(({ owner, title, told }) =>
+									h.div
+										.key(`gone ${owner}`)
+										.class(pairs.line)
+										.attrs({ role: 'group', 'aria-label': title })
+										.children(
+											h.div
+												.class('col-start-2 min-w-0 pr-2 wrap-anywhere text-muted-foreground')
+												.children(title),
+											toldBeside(h, told, true)
+										)
+								)
+							]
 						),
 					words !== '' && h.p.class('text-pretty').children(words)
 				)

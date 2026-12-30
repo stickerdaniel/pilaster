@@ -24,6 +24,7 @@ import {
 	linksOn,
 	mayCount,
 	mayExport,
+	mayShareViews,
 	mayImport,
 	listsFor,
 	refusalText,
@@ -574,6 +575,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			Stream.fromEffect(Effect.delay(queries.Follow, '500 millis')).pipe(
 				Stream.flatMap(({ record }) => record(id))
 			),
+		mayShare: (person: string) => mayShareViews(whole, holds(person)),
 		mayExport: (person: string) => opens === undefined && mayExport(whole, holds(person)),
 		trends,
 		trendsFor: (person: string) => trends.filter(isSeenBy(person)),

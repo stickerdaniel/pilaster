@@ -32,6 +32,7 @@ import {
 	PageSize,
 	SIZES,
 	SAVED_VIEW,
+	SavedView,
 	startOrder,
 	USUAL_SIZE,
 	type ListAddress as Address,
@@ -161,6 +162,9 @@ export const ListHeading = Html.ref('ListHeading', 'button');
 
 const Limit = Schema.Struct({ field: Schema.String, values: Schema.Array(Schema.Unknown) });
 
+const Shows = Schema.Struct(
+	Struct.pick(SavedView.fields, ['search', 'filters', 'sort', 'columns'])
+);
 const ColumnsOnView = Schema.NullOr(Schema.Struct({ id: Schema.String, columns: Columns }));
 type ColumnsOnView = typeof ColumnsOnView.Type;
 
@@ -177,7 +181,11 @@ const ListMessage = UiSchema.TaggedEnum({
 	PickedPageSize: { size: Schema.Number },
 	OpenedColumns: { open: Schema.Boolean },
 	ChoseColumns: { choice: Schema.NullOr(Columns) },
-	ArrangedView: { id: Schema.NullOr(Schema.String), choice: Choice },
+	ArrangedView: {
+		id: Schema.NullOr(Schema.String),
+		choice: Choice,
+		shows: Schema.NullOr(Shows)
+	},
 	ResetView: {},
 	LeftView: {},
 	MovedLong: { view: Seen },
@@ -353,12 +361,18 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 
 	const filtersIn = (props: RowsProps) => kit.seenBy(props.person).filters.filter(isOpenIn(props));
 
-	const namedIn = (props: RowsProps) =>
-		Object.entries(chosenIn(props)).flatMap(([field, values]) =>
+	const namedIn = (props: RowsProps) => {
+		const chosen = chosenIn(props);
+		const inView = Object.entries(viewing(props, null).viewed?.saves ?? {}).map(
+			([field, values]) =>
+				[field, values.filter((value) => !chosen[field]?.includes(value as never))] as const
+		);
+		return [...Object.entries(chosen), ...inView].flatMap(([field, values]) =>
 			kit.field(field).relation
 				? values.flatMap((value) => (value === null ? [] : [{ field, value }]))
 				: []
 		);
+	};
 
 	const namesIn = (props: RowsProps) => {
 		const [by = 'id'] = kit.seenBy(props.person).sorts;
@@ -839,14 +853,22 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						? $.evolve({ onView: () => viewed.changedTo(choice) })
 						: $.emit(PageEvents.Chose({ key: columnsKey, choice }));
 				},
-				ArrangedView: ({ id, choice }) => {
+				ArrangedView: ({ id, choice, shows }) => {
 					const next = $.emit(PageEvents.Chose({ key: VIEWS, choice }));
 					const { page, cursor } = positionIn($.props);
 					return id === null
 						? next
-						: next
-								.evolve({ onView: () => null })
-								.run(patch({ page, cursor: cursor ?? undefined, [SAVED_VIEW]: id }, 'replace'));
+						: next.evolve({ onView: () => null }).run(
+								patch(
+									shows
+										? {
+												...lateViews()?.addressOf(kit.seenBy($.props.person), shows),
+												[SAVED_VIEW]: id
+											}
+										: { page, cursor: cursor ?? undefined, [SAVED_VIEW]: id },
+									'replace'
+								)
+							);
 				},
 				ResetView: () =>
 					$.evolve({ onView: () => null }).run(
@@ -1348,7 +1370,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 									viewed &&
 										lateViews()?.ViewBar(h, {
 											key: 'views',
-											props: viewed.bar,
+											props: viewed.bar(names),
 											onEmit: { Arranged: (arranged) => ListMessage.ArrangedView(arranged) }
 										})
 								),

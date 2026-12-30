@@ -1,28 +1,51 @@
+import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
+import * as Struct from 'effect/Struct';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import { Command, Component, Subscription, UiSchema } from 'effect/ui';
 import { Html, HtmlSubscription } from 'effect/ui/html';
 import { failedToast, successToast, ToastProvider, undoToast } from '#repo/components/internal';
-import { SavedView } from '#repo/core/internal';
+import { SavedView, TeamView } from '#repo/core/internal';
 import { REMOVED } from '../cells/cells.ts';
 import { ReadPulse } from '../resource/panel-queries.ts';
 import { VIEWS } from './late-views.ts';
 import { Choice, Kept } from './person-store.ts';
-import { TAB, whyNot } from './view-bar.ts';
+import { TAB, whyNot, whyNotShared } from './view-bar.ts';
 import { DropView, KeepView, Sent, viewSends } from './view-sending.ts';
-import { removalIn, settledIn, viewsIn } from './view-store.ts';
+import { Shared, ShareView, UnshareView, viewShares } from './view-sharing.ts';
+import {
+	AnyView,
+	isTeam,
+	keyOf,
+	openedIn,
+	removalIn,
+	savedOf,
+	settledIn,
+	teamIn,
+	viewsIn
+} from './view-store.ts';
 
 const Chose = { key: Schema.String, choice: Choice };
 
 const ReadMessage = UiSchema.TaggedEnum({
 	ChangedPhone: { phone: Schema.Boolean },
-	Read: { list: Schema.Array(SavedView), asked: Schema.Number }
+	Read: {
+		list: Schema.Array(SavedView),
+		team: Schema.UndefinedOr(Schema.Array(TeamView)),
+		asked: Schema.Number
+	}
 });
 
 const Told = Schema.UndefinedOr(
-	Schema.NullOr(Schema.Struct({ views: Schema.Array(SavedView), asked: Schema.Number }))
+	Schema.NullOr(
+		Schema.Struct({
+			views: Schema.Array(SavedView),
+			team: Schema.UndefinedOr(Schema.Array(TeamView)),
+			asked: Schema.Number
+		})
+	)
 );
 
 export const ViewsRead = Html.component({
@@ -45,25 +68,34 @@ export const ViewsRead = Html.component({
 	init: () => ({ phone: null, came: false }),
 	update: {
 		ChangedPhone: ($, { phone }) => $.evolve({ phone: () => phone }),
-		Read: ($, { list, asked }) => {
+		Read: ($, { list, team, asked }) => {
 			const { stored } = $.props;
+			const isNew = (told: unknown, held: unknown, of: 'at' | 'teamAt') =>
+				asked >= settledIn(stored, of) && JSON.stringify(told) !== JSON.stringify(held);
+			const choice = {
+				...(isNew(list, viewsIn(stored), 'at') && { list, at: asked }),
+				...(team && isNew(team, teamIn(stored), 'teamAt') && { team, teamAt: asked })
+			};
 			const next = $.evolve({ came: () => true });
-			const isOld = asked < settledIn(stored);
-			return isOld || JSON.stringify(list) === JSON.stringify(viewsIn(stored))
+			return Object.keys(choice).length === 0
 				? next
-				: next.emit({ _tag: 'Chose', key: VIEWS, choice: { list, at: asked } });
+				: next.emit({ _tag: 'Chose', key: VIEWS, choice });
 		}
 	},
 	subscriptions: ({ props: { told }, queries: { pulse } }) => {
-		const { desk, asked } = Option.getOrUndefined(AsyncResult.value(pulse)) ?? {};
-		const answer = told ?? (desk && asked !== undefined ? { views: desk.views, asked } : null);
+		const { desk, team, asked } = Option.getOrUndefined(AsyncResult.value(pulse)) ?? {};
+		const answer =
+			told ??
+			(desk && asked !== undefined ? { views: desk.views, team: team?.views, asked } : null);
 		return [
 			HtmlSubscription.onMediaQuery('(width < 48rem)', (phone) =>
 				ReadMessage.ChangedPhone({ phone })
 			),
 			answer &&
 				Subscription.make('views', answer.asked, () =>
-					Stream.make(ReadMessage.Read({ list: answer.views, asked: answer.asked }))
+					Stream.make(
+						ReadMessage.Read({ list: answer.views, team: answer.team, asked: answer.asked })
+					)
 				)
 		];
 	},
@@ -72,10 +104,12 @@ export const ViewsRead = Html.component({
 
 const KeeperMessage = UiSchema.TaggedEnum({
 	Chose,
-	Asked: { view: SavedView },
+	Asked: { view: AnyView },
 	Dropped: { view: SavedView, sent: Sent },
+	DroppedForAll: { view: TeamView, sent: Shared },
 	PressedUndo: {},
-	Restored: { view: SavedView, sent: Sent }
+	Restored: { view: SavedView, sent: Sent },
+	RestoredForAll: { view: TeamView, sent: Shared }
 });
 
 export const ViewsKept = Html.component({
@@ -87,7 +121,7 @@ export const ViewsKept = Html.component({
 		told: Told,
 		restores: Schema.Int
 	}),
-	model: Schema.Struct({ removed: Schema.NullOr(SavedView) }),
+	model: Schema.Struct({ removed: Schema.NullOr(AnyView) }),
 	message: KeeperMessage,
 	events: UiSchema.TaggedEnum({ Chose, Removed: {} }),
 	restore: false
@@ -105,10 +139,33 @@ export const ViewsKept = Html.component({
 			Chose: ($, chosen) => $.emit(chosen),
 			Asked: ($, { view }) =>
 				$.run(
-					DropView.make({ person: $.props.person, id: view.id }).pipe(
-						Command.map((sent) => KeeperMessage.Dropped({ view, sent }))
-					)
+					isTeam(view)
+						? UnshareView.make({
+								team: teamIn($.props.stored) ?? [],
+								view: savedOf(view),
+								replaces: view.version
+							}).pipe(Command.map((sent) => KeeperMessage.DroppedForAll({ view, sent })))
+						: DropView.make({ person: $.props.person, id: view.id }).pipe(
+								Command.map((sent) => KeeperMessage.Dropped({ view, sent }))
+							)
 				),
+			DroppedForAll: ($, { view, sent }) => {
+				const isTold = sent._tag === 'Done' || sent._tag === 'Changed';
+				const opened = Struct.omit(openedIn($.props.stored), [keyOf(view)]);
+				const choice = {
+					removes: undefined,
+					...(isTold && { team: sent.team, teamAt: sent.at }),
+					...(sent._tag === 'Done' && { opened })
+				};
+				if (sent._tag !== 'Done')
+					return $.emit({ _tag: 'Chose', key: VIEWS, choice }).send(
+						ToastProvider,
+						failedToast(`view ${view.id}`, `${view.name} was not removed`, whyNotShared(sent))
+					);
+				return $.set({ removed: view })
+					.emit({ _tag: 'Chose', key: VIEWS, choice }, { _tag: 'Removed' })
+					.send(ToastProvider, undoToast(String(REMOVED), `${view.name} removed for everybody`));
+			},
 			Dropped: ($, { view, sent }) => {
 				if (sent._tag !== 'Done')
 					return $.emit({ _tag: 'Chose', key: VIEWS, choice: { removes: undefined } }).send(
@@ -126,6 +183,14 @@ export const ViewsKept = Html.component({
 			PressedUndo: ($) => {
 				const { removed: view } = $.model;
 				if (!view) return $.model;
+				if (isTeam(view))
+					return $.set({ removed: null }).run(
+						ShareView.make({
+							team: teamIn($.props.stored) ?? [],
+							view: savedOf(view),
+							replaces: null
+						}).pipe(Command.map((sent) => KeeperMessage.RestoredForAll({ view, sent })))
+					);
 				const { id, resource, lens, name, ...content } = view;
 				return $.set({ removed: null }).run(
 					KeepView.make({
@@ -138,6 +203,20 @@ export const ViewsKept = Html.component({
 						isNew: true
 					}).pipe(Command.map((sent) => KeeperMessage.Restored({ view, sent })))
 				);
+			},
+			RestoredForAll: ($, { view, sent }) => {
+				if (sent._tag === 'Refused' || sent._tag === 'Unanswered')
+					return $.set({ removed: view })
+						.emit({ _tag: 'Removed' })
+						.send(
+							ToastProvider,
+							undoToast(String(REMOVED), `${view.name} is still removed. ${whyNotShared(sent)}`)
+						);
+				return $.emit({
+					_tag: 'Chose',
+					key: VIEWS,
+					choice: { team: sent.team, teamAt: sent.at }
+				}).send(ToastProvider, successToast(String(REMOVED), `${view.name} is back`));
 			},
 			Restored: ($, { view, sent }) => {
 				if (sent._tag !== 'Done')
@@ -163,4 +242,4 @@ export const ViewsKept = Html.component({
 			});
 		}
 	})
-	.pipe(Component.provide(viewSends));
+	.pipe(Component.provide(Layer.merge(viewSends, viewShares)));

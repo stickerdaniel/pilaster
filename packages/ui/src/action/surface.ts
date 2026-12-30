@@ -87,6 +87,7 @@ const SurfaceProps = Schema.Struct({
 	holds: Schema.optional(Schema.Boolean),
 	startsAt: Schema.optional(Schema.Literals(['submit', 'dismiss'])),
 	roomy: Schema.optional(Schema.Boolean),
+	offers: Schema.optional(Schema.Boolean),
 	anchor: Schema.optional(Schema.String),
 	nested: Schema.Boolean,
 	who: Schema.NullOr(WhoIsHere),
@@ -429,7 +430,9 @@ export const Surface = surfaceOf((h, { placed, phone, wide, leaving }) => {
 						)
 						.children(
 							dismiss,
-							answered ? h.slots.copy : !refused && [h.props.keeps && keep, submit]
+							!refused && h.props.keeps && !answered && keep,
+							(answered || h.props.offers) && h.slots.copy,
+							!answered && !refused && submit
 						)
 				)
 		];
