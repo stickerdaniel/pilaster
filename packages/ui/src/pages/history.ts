@@ -6,7 +6,7 @@ import { initialsOf, pastTime } from '#repo/fields/internal';
 import { capital, type Kit } from './kit.ts';
 
 type Change = HistoryEntry['changes'][number];
-type Drawn<Msg> = View.Children<Msg>[number];
+type Drawn<Msg> = View.Children<Msg, never>[number];
 
 const SHOWN = 60;
 const NEWEST = 3;
