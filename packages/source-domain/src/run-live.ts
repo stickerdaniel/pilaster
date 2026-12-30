@@ -63,7 +63,6 @@ import {
 	closedIn,
 	IMPORT,
 	knownRun,
-	PilasterResultClosed,
 	PilasterRunForgotten,
 	PilasterRunMissing,
 	PilasterRunWork,
@@ -314,11 +313,12 @@ interface Offers {
 }
 
 const workOf = (
-	{ session, person: asking, holds }: Setup<never, never>,
+	setup: Setup<never, never>,
 	{ PilasterRun, PilasterForgetRun }: Runs,
 	{ many, importing, works, searched }: Offers
 ) =>
 	Effect.gen(function* () {
+		const { session, person: asking, holds } = setup;
 		const pace = yield* RunPace;
 		const { waits } = pace;
 		const runs = yield* PilasterRun;
@@ -329,7 +329,7 @@ const workOf = (
 			importerOf({ holds, person: asking }, each)
 		);
 		const { begun, dropped, ...working } = yield* worksOf(
-			{ session, holds },
+			{ holds },
 			{ works, searched },
 			{ rows, pace }
 		);
@@ -395,14 +395,17 @@ const workOf = (
 			if (isEnd(said)) return said;
 			const { run, offered } = said;
 			const read = 'working' in offered ? yield* rows.readBy(key) : [];
-			const rights = offered.rightsFor(run, read);
-			const ofList = 'rightsOfList' in offered ? offered.rightsOfList(run) : [];
+			const lostBy = (person: Person): Plain | null => {
+				if ('working' in offered)
+					return closedIn(setup, searched, offered.working, read, person as never)
+						? 'RightGone'
+						: null;
+				const lacks = (rights: readonly Right[]) => !rights.every(holds(person as never));
+				if (lacks(offered.rightsFor(run))) return 'RightGone';
+				return lacks(offered.rightsOfList(run)) ? 'ListGone' : null;
+			};
 			const found = yield* directory(run.by.id).pipe(
-				Effect.map((person) => {
-					const lacks = (some: readonly Right[]) =>
-						person !== null && !some.every(holds(person as never));
-					return { person, lacksRight: lacks(rights), lacksList: lacks(ofList) };
-				}),
+				Effect.map((person) => ({ person, lost: person && lostBy(person) })),
 				Effect.timeout(pace.directory),
 				Effect.catchCause((cause) =>
 					Effect.as(Effect.logWarning('The directory of people does not answer', cause), AWAY)
@@ -410,10 +413,9 @@ const workOf = (
 				Effect.raceFirst(eachSecond(ending(key)))
 			);
 			if (isEnd(found) || 'away' in found) return found;
-			const { person, lacksRight, lacksList } = found;
+			const { person, lost } = found;
 			if (!person) return ends('stopped', 'PersonGone');
-			if (lacksRight) return ends('stopped', 'RightGone');
-			return lacksList ? ends('stopped', 'ListGone') : { run, offered, person };
+			return lost ? ends('stopped', lost) : { run, offered, person };
 		});
 
 		const refused = (key: string) =>
@@ -991,7 +993,7 @@ const answerOf = (
 		});
 	});
 
-const resultOf = (setup: Setup<never, never>, { PilasterRun }: Runs, works: readonly Working[]) =>
+const resultOf = (setup: Setup<never, never>, { PilasterRun }: Runs, { works, searched }: Offers) =>
 	Effect.gen(function* () {
 		const runs = yield* PilasterRun;
 		const rows = yield* openRunRows;
@@ -1001,9 +1003,9 @@ const resultOf = (setup: Setup<never, never>, { PilasterRun }: Runs, works: read
 			const run = knownRun(yield* runs.get(id));
 			const work = run && workIn(works, run);
 			if (!work || run?.by.id !== person.id) return yield* new PilasterRunMissing();
-			const closed = closedIn(setup, work, person as never);
-			if (closed) return yield* new PilasterResultClosed({ right: closed.key });
-			return yield* opened(id);
+			const kept = yield* rows.result(id);
+			const closed = closedIn(setup, searched, work, kept.reads, person as never);
+			return yield* closed ?? opened(id, kept);
 		});
 	});
 
@@ -1032,5 +1034,5 @@ export const runsLive = (setup: Setup<never, never>, runs: Runs, offers: Offers)
 		),
 		implement(PilasterRunWork, workOf(setup, runs, offers)),
 		implement(runs.PilasterRunAnswer, answerOf(setup, runs, offers)),
-		implement(runs.PilasterResult, resultOf(setup, runs, offers.works))
+		implement(runs.PilasterResult, resultOf(setup, runs, offers))
 	);

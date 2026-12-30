@@ -250,7 +250,8 @@ export const allWith =
 							rights,
 							readings,
 							works,
-							marks: marks as never
+							marks: marks as never,
+							searched
 						}),
 						searchLive(setup as never, search as never, searched)
 					)
