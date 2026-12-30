@@ -358,7 +358,7 @@ test('a list that gets a lens keeps its table and its rows', () =>
 		})
 	));
 
-test('a lens with rows of its own leaves the queries, the sorts and the runs of its resource as they are', () =>
+test('a lens with rows of its own leaves the queries and the sorts of its resource as they are', () =>
 	run(
 		Effect.gen(function* () {
 			const Note = Records.Aggregate('Note', {
@@ -407,7 +407,6 @@ test('a lens with rows of its own leaves the queries, the sorts and the runs of 
 					right: MayBorrow,
 					title: 'text',
 					sorts: ['text'],
-					onMany: ['Archive'],
 					lenses: some
 				});
 				const notes = Records.all(Notes);
@@ -437,8 +436,6 @@ test('a lens with rows of its own leaves the queries, the sorts and the runs of 
 			] as const) {
 				const client = yield* open(some);
 				expect(yield* said(client.NoteCount(visits as typeof everything))).toContain(word);
-				const all = { id: 'all', chosen: visits as typeof everything };
-				expect(yield* said(client.ArchiveNoteOnMany(all))).toContain(word);
 				const byPlace = { by: 'place', descending: false } as never;
 				const page = { ...everything, sort: byPlace, take: 25, after: null } as const;
 				expect(yield* said(client.NotePage(page))).toContain('["input"]["sort"]["by"]');

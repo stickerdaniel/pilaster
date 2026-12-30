@@ -42,10 +42,16 @@ const openImport = async (page: Page, path = '/products/import') => {
 	await openBoard(page, path, 'e2e/shop.html');
 	await expect(button(page, 'Choose file')).toBeVisible();
 };
-const give = async (page: Page, text: string | Buffer, name = 'products-2027.csv') => {
+const give = async (
+	page: Page,
+	text: string | Buffer,
+	name = 'products-2027.csv',
+	{ keysAlone = false } = {}
+) => {
+	const choose = button(page, /^(Choose|Other) file$/);
 	const [chooser] = await Promise.all([
 		page.waitForEvent('filechooser'),
-		button(page, /^(Choose|Other) file$/).click()
+		keysAlone ? choose.press('Enter') : choose.click()
 	]);
 	await chooser.setFiles({ name, mimeType: 'text/csv', buffer: Buffer.from(text) });
 };
@@ -709,9 +715,10 @@ test('a check ends also when a person turns the phone as its last answer comes',
 			['Name', 'Internal'],
 			['Rail', 'Yes']
 		]),
-		'parts.csv'
+		'parts.csv',
+		{ keysAlone: true }
 	);
-	await check(page);
+	await button(page, 'Check 1 row').press('Enter');
 	await expect.poll(() => answer.held.length).toBe(1);
 	const rest = await page.evaluateHandle(() => {
 		const later = window.setTimeout;

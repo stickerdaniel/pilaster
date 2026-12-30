@@ -323,7 +323,6 @@ export const AllResources = Html.component({
 						note !== null &&
 							h.p
 								.class(cn('shrink-0 text-pretty', isSheet ? 'px-2 pb-2' : 'px-4 pt-3'))
-								.attr('role', 'alert')
 								.children(note),
 						h.div
 							.class(

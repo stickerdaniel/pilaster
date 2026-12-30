@@ -99,6 +99,10 @@ export interface Filtered<R extends AnyResource> {
 	readonly lens?: string;
 }
 
+export interface Counting<R extends AnyResource> extends Filtered<R> {
+	readonly except?: readonly string[];
+}
+
 export interface Listing<R extends AnyResource> extends Filtered<R> {
 	readonly sort: {
 		readonly by: SortOf<R> | CalendarOf<R>['end'];

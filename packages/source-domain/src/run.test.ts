@@ -1054,7 +1054,7 @@ test('a run is canceled within 3 seconds while it reads its rows', () =>
 test.each([
 	['an action that is gone', { action: 'Discount' }],
 	['a resource that is gone', { resource: 'Vouchers' }],
-	['records it cannot read', { chosen: { lens: 'Low' } }],
+	['records it cannot read', { chosen: { lens: 'Unsold' } }],
 	['an input it cannot read', { input: { price: 3 } }]
 ])('a release ends a run of an earlier one that has %s', (_, earlier) =>
 	run(

@@ -6,6 +6,8 @@ import type { AnyAction, Viewer } from '#repo/core/internal';
 import type { Actor } from './flat.ts';
 import { listAsked } from './list-asked.ts';
 import type { Listed } from './origin.ts';
+import { ownLensIn, rightsOfOwn } from './own-rows.ts';
+import { LensMissing } from './refusals.ts';
 import {
 	askedFields,
 	IMPORT,
@@ -59,8 +61,11 @@ const checkChosen = Effect.fnUntraced(function* (
 		const isMeant = made?.resource === listed.resourceName && made.action === IMPORT;
 		if (made?.by.id !== person.id || !isMeant) return yield* new PilasterRunMissing();
 	} else if (!('ids' in asked)) {
+		const own = ownLensIn(listed, asked);
+		if (own && !rightsOfOwn(own).every(holds)) return yield* new LensMissing({ lens: own.lensId });
+		if (own) return;
 		const now = yield* Clock.currentTimeMillis;
-		yield* listAsked(listed.resource(), asked, { person, holds, now });
+		yield* listAsked(listed.resource(), Struct.omit(asked, ['except']), { person, holds, now });
 	}
 });
 
