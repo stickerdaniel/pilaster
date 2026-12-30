@@ -119,7 +119,8 @@ export const controlOf = <Msg>(entered: Entered<Msg>) => {
 
 const MADE_ON_SAVE = 'Will be set when you save';
 
-export const placeholderOf = ({ madeOnSave }: Field) => (madeOnSave ? MADE_ON_SAVE : undefined);
+export const placeholderOf = ({ madeOnSave }: Field, otherwise?: string) =>
+	madeOnSave ? MADE_ON_SAVE : otherwise;
 
 export const LOCKED = 'border-transparent bg-muted shadow-none dark:bg-muted/60';
 
@@ -144,7 +145,7 @@ export const LineInput = <Msg>(
 		}).attrs({
 			id,
 			lang,
-			placeholder: placeholderOf(field),
+			placeholder: placeholderOf(field, entered.placeholder),
 			autofocus: autofocus ? '' : undefined,
 			readonly: readOnly || busy ? '' : undefined,
 			'aria-invalid': invalid ? 'true' : undefined,

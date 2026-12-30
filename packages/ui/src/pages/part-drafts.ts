@@ -102,6 +102,8 @@ export const ordered = (rows: Rows, order: readonly string[]): Rows => {
 	).flatMap((id) => held.get(id) ?? []);
 };
 
+export type PartDrafts = ReturnType<typeof partDraftsOf>;
+
 export const partDraftsOf = (field: AnyBoundField) => {
 	const { id: list, columns, title } = field;
 	const setup = partsIn(field.schema) as PartsSetup;
