@@ -252,7 +252,7 @@ test('a picture from before the files came has a place for one', () =>
 	run(
 		Effect.gen(function* () {
 			const { hall, id } = yield* withPictures(1);
-			const { pictures: before, revision } = yield* only(hall);
+			const { pictures: before = [], revision = 1 } = yield* only(hall);
 			yield* hall.client.UpdateMachine({
 				id,
 				revision,

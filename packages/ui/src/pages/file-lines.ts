@@ -3,6 +3,7 @@ import * as SecureRandom from 'effect/crypto/SecureRandom';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
+import type * as Scope from 'effect/Scope';
 import * as Stream from 'effect/Stream';
 import { Command, Component, Renderer, Subscription, UiSchema, type View } from 'effect/ui';
 import { Html, HtmlFiles } from 'effect/ui/html';
@@ -32,7 +33,7 @@ import { capital, type Kit } from './kit.ts';
 import type { PartDrafts, PartRow } from './part-drafts.ts';
 
 type Content<Msg> = View.Content<Msg, ReadChoices | AsksSource>;
-type Input<Msg> = View.Input<Msg, ReadChoices | AsksSource>;
+type Input<Msg, R = never> = View.Input<Msg, ReadChoices | AsksSource | R>;
 
 const Files = Schema.Array(Schema.instanceOf(File));
 const Refused = Schema.Array(
@@ -452,7 +453,7 @@ export const severalFilesOf = (kit: Kit) => {
 			frame: <Msg>(
 				h: Html.H<Msg>,
 				{ count, onAdded, ...asked }: FilesAsked<Msg>,
-				rows: Input<Msg>
+				rows: Input<Msg, Scope.Scope>
 			) =>
 				FileFrame(h, {
 					key: 'files',
