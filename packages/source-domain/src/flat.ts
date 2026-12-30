@@ -54,7 +54,7 @@ const keptMistake = <F extends string>(field: F) =>
 const nestedMistake = <F extends string>(field: F) =>
 	`The field ${field} holds more than Records.Aggregate can keep. It takes texts, numbers, booleans, choices, files, references and lists of texts or references, each also as NullOr. Declare an aggregate with other fields by hand` as const;
 
-const reservedMistake = <F extends string>(field: F) =>
+export const reservedMistake = <F extends string>(field: F) =>
 	`The name ${field} already has a meaning in events, filters or JavaScript, so give the field another name` as const;
 
 const changingMistake = <F extends string>(field: F) =>

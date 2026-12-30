@@ -66,6 +66,14 @@ describe('a link that cannot work is refused where it is declared', () => {
 		).toThrow('leave the field id out of its schema');
 	});
 
+	test('with a field that has the name of an input', () => {
+		const schema = Schema.Struct({ team, person, chosen: Schema.Boolean });
+		expect(() =>
+			// @ts-expect-error The types refuse it too
+			Records.Link('Member', { schema, between: ['team', 'person'], right })
+		).toThrow('The name chosen already has a meaning');
+	});
+
 	test('with a file', () => {
 		const schema = Schema.Struct({
 			team,

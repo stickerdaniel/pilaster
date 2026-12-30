@@ -991,6 +991,9 @@ export const readerOf = <N extends string>(
 			const opens = (event: AnyEvent) =>
 				mayGoBack && event !== latest.event && recordOf(event)['archived'] === false && sees(event);
 			const asked = entries.find(({ event }) => revisionOf(event) === past && opens(event));
+			const linkedAt = origin.link
+				? entries.findIndex(({ event }) => event._tag === origin.link?.Added.tag)
+				: entries.length;
 			return {
 				...row,
 				removed: origin.removedBy.includes(latest.event._tag),
@@ -1006,11 +1009,13 @@ export const readerOf = <N extends string>(
 						told,
 						titleOf: titleOfPart(names)
 					})
-				).map(({ event, ...entry }) => ({
-					...entry,
-					title: titleOf(event),
-					...(origin.archives && { revision: revisionOf(event), opens: opens(event) })
-				})),
+				)
+					.filter(({ event }, at) => at <= linkedAt || sees(event))
+					.map(({ event, ...entry }) => ({
+						...entry,
+						title: titleOf(event),
+						...(origin.archives && { revision: revisionOf(event), opens: opens(event) })
+					})),
 				...(past !== undefined && {
 					past: asked ? yield* pastOf(asker, asked.event, record, names) : null
 				})

@@ -225,7 +225,7 @@ The layer of `MayDelete` and `holds` say who has the right, as in [Rights](right
 
 `DeleteGuest` answers at once, and from then on the record reads "Deleted". The server then removes the values: it puts `GuestEmptied`, with the ID alone, in the place of each event that held the record, waits for every view and table, deletes the rows from the tables of each `version`, and empties the lines of runs. It also removes the text, the file and the answers of steps of each [work](actions.md#work-that-takes-minutes) that read this resource, and a work that is still reading starts again. A record with [files](files.md#what-happens-to-a-file-that-nobody-names) loses its folder first. `GuestErased` is the last event, and it stands only when nothing is left. A server that stops in between goes on after its start, and once an hour it looks for a deletion that got stuck. The log names each record whose removal failed. A second `DeleteGuest` on such a record starts the removal again.
 
-The [links](resources.md#link-two-records) of the record go with it. Each gets `SupplyDeleted`, and `SupplyEmptied` with the ID of the link and of its two records takes the place of its earlier events. The server finds them in a list that every link is written into, and it asks the table of each `version` for links that a script imported. The ID of a link holds the IDs of both records and stays for good.
+The [links](resources.md#link-two-records) of the record go with it. Each gets `SupplyDeleted`, and `SupplyEmptied` with the ID of the link and of its two records takes the place of its earlier events. The server finds them in a list that every link is written into, and it asks the table of each `version` for links that a script wrote with a plain `import`. A link that no table has read yet stays with its values, so write links with [`bring`](resources.md#bring-links-from-another-system). The ID of a link holds the IDs of both records and stays for good.
 
 The server keeps two small tables for that. `pilaster_tables` has the name of each table that a resource ever had, and `pilaster_deletions` the ID of each deleted record with the ID of the person who deleted it. Give a resource no name that a resource over another aggregate had before, or its runs leave out each record that has the ID of a deleted one.
 
@@ -353,6 +353,8 @@ Never lower the number. The same steps apply after a new language in `Admin.Lang
 An older release writes its changes into the older table alone. After the way back, the newer table lacks them. Raise `version` by one more, and the new table fills from all events. The same step helps when a row stays old after a deploy with several runners, because an older one served beside a newer one.
 
 On a release without `deletes`, the address of a deleted record answers "Internal server error". The lists and all other records work. A deletion that had not ended goes on once a release with `deletes` starts again.
+
+A release without a [link](resources.md#link-two-records) does not know that a record has any. When it deletes the record for good, the values of the links stay, and the newer release does not remove them later. Delete no record of the two resources until the newer release runs again.
 
 On a release without any [file field](files.md#what-happens-to-a-file-that-nobody-names), the deletion for good of a record with an announced file does not end, and the log says `Unknown event 'ToolFileRequested'`. Go back to a release that has one file field at least, or keep one and hide it with `access`.
 

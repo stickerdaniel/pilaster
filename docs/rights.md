@@ -122,7 +122,7 @@ A person sees a link when they see both of its records and pass its own `sees`. 
 
 The second answer still tells something. The person chose a record that the choice offers, and it is refused, so they can conclude that a hidden link stands between the two. For an agreement that nobody may guess, hide the record itself with a `sees` rule on the supplier. The supplier is then absent from the choice, and its links with it.
 
-The `revision` of a link counts its whole past. A link that a person makes anew after a hidden one was removed starts above 1, so they can conclude that the pair was linked before.
+The `revision` of a link counts its whole past. A link that a person makes anew after a hidden one was removed starts above 1, so they can conclude that the pair was linked before. The history leaves out who linked it then, and when: an entry from before the last "Added" stands there only for a person who may see that state of the link.
 
 `access` of a link takes its own fields, such as `cost`. The ID of a link names both records, so a rule on a field of `between` would hide nothing, and the declaration refuses it. Hide the whole link with `sees`.
 

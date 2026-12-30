@@ -323,6 +323,54 @@ test('a removed link can be made again, its list names it once, and an old form 
 		})
 	));
 
+test('a person who links a hidden pair anew reads nothing about the people before', () =>
+	run(({ ada, as }) =>
+		Effect.gen(function* () {
+			yield* fill(ada);
+			const pair = { product: ['mug'], supplier: ['acme'] };
+			const id = 'mug:acme';
+			const lea = yield* as('lea');
+			yield* ada.AddSupply({ ...pair, cost: 512 });
+			yield* ada.UpdateSupply({ id, revision: 1, changes: { cost: 60 } });
+			yield* ada.UpdateSupply({ id, revision: 2, changes: { cost: 513 } });
+			yield* ada.RemoveSupply({ id });
+			yield* lea.AddSupply({ ...pair, cost: 7 });
+			const { commits: atLeast } = yield* ada.UpdateSupply({
+				id,
+				revision: 5,
+				changes: { cost: 8 }
+			});
+			const readBy = (client: Client) =>
+				Effect.map(client.SupplyDetails({ id }, { atLeast }), (found) =>
+					found?.history.map(({ title, person, changes }) => [title, person, changes.length])
+				);
+			expect(yield* readBy(lea)).toEqual([
+				[null, 'Ada', 1],
+				['Added', 'Lea', 0],
+				[null, 'Ada', 0]
+			]);
+			expect(yield* readBy(ada)).toHaveLength(6);
+			yield* ada.UpdateSupply({ id, revision: 6, changes: { cost: 600 } });
+			const { commits } = yield* ada.UpdateSupply({ id, revision: 7, changes: { cost: 9 } });
+			const later = yield* lea.SupplyDetails({ id }, { atLeast: commits });
+			expect(later?.history.map(({ person }) => person)).toEqual([
+				'Ada',
+				'Ada',
+				'Ada',
+				'Lea',
+				'Ada'
+			]);
+		})
+	));
+
+test('the removal of a link is no deletion for good', () =>
+	run(({ Products, ProductRecord, Supplies }) =>
+		Effect.sync(() => {
+			expect(Products.erases).toBe(ProductRecord.Delete);
+			expect(Supplies.erases).toBeUndefined();
+		})
+	));
+
 test('ids with a colon or a percent sign give links of their own', () =>
 	run(({ ada }) =>
 		Effect.gen(function* () {

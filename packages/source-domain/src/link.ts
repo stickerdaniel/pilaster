@@ -38,6 +38,7 @@ import {
 	changesOf,
 	inputsOf,
 	linkedOf,
+	reservedMistake,
 	type Changes,
 	type Flat,
 	type Inputs,
@@ -64,6 +65,7 @@ import { goneFor, needsStanding, Standings } from './standing.ts';
 import { onlyThese, StrictCommand, withoutCommitsOf } from './strict.ts';
 
 const MOST_PAIRS = MOST_REFERENCES;
+const SIDE = 'chosen';
 
 type Fields = Schema.Struct.Fields;
 type WithId<F extends Fields> =
@@ -100,7 +102,9 @@ type TwoEnds<B extends Between> = B[0] extends B[1]
 	: unknown;
 type WithoutId<F extends Fields> = 'id' extends keyof F
 	? Mistake<typeof ID_MISTAKE>
-	: Flat<WithId<F>>;
+	: typeof SIDE extends keyof F
+		? Mistake<ReturnType<typeof reservedMistake<typeof SIDE>>>
+		: Flat<WithId<F>>;
 
 type LinkValues<F extends Fields> = Linked<F>['Type'];
 type Ruled<F extends Fields, B extends Between> = Exclude<keyof F, 'id' | B[number]>;
@@ -272,6 +276,7 @@ const buildLink = <
 	const between: B = options.between;
 	const own: Fields = options.schema.fields;
 	if ('id' in own) refuse(ID_MISTAKE);
+	if (SIDE in own) refuse(reservedMistake(SIDE));
 	const schema = Schema.Struct({ id: Schema.String, ...own }) as unknown as WithId<F>;
 	const [file] = fileFieldsOf(schema.fields);
 	if (file) refuse(fileMistake(name, file[0]));
@@ -312,7 +317,7 @@ const buildLink = <
 				middleware,
 				input: {
 					...ends,
-					chosen: Schema.optionalKey(Schema.Literals(between as unknown as readonly [B[0], B[1]])),
+					[SIDE]: Schema.optionalKey(Schema.Literals(between as unknown as readonly [B[0], B[1]])),
 					...inputsOf(editing)
 				},
 				events: [Added, Grew],
@@ -500,7 +505,8 @@ const buildLink = <
 
 	const bringing = late(
 		() => import('./link-bringing.ts'),
-		({ bringTo }) => bringTo(aggregate as never, parts, schema)
+		({ bringTo }) =>
+			bringTo(aggregate as never, parts, schema, (field) => targetOf(field).origin.aggregate)
 	);
 	const made = Object.assign(aggregate, {
 		schema: shown,

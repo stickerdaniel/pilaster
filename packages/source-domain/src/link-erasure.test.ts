@@ -206,6 +206,30 @@ test.concurrent(
 	LONG
 );
 
+test.concurrent(
+	'a link that a script brings for a product that an earlier release deleted is left out',
+	() =>
+		run((database) =>
+			Effect.gen(function* () {
+				const earlier = yield* database.serve({ linked: false });
+				yield* fill(earlier.ada);
+				yield* deletes(earlier.ada, 'mug');
+				yield* isGone(earlier.ada, 'mug');
+				yield* earlier.stop;
+				const { ada, here, SupplyRecord } = yield* database.serve();
+				const links = [
+					{ product: 'mug', supplier: 'acme', cost: 12, note: NOTE },
+					{ product: 'cap', supplier: 'acme', cost: 7 }
+				];
+				yield* here(SupplyRecord.bring(links, { commandId: 'move' }));
+				yield* eventually(linkedIn(ada), (ids) => ids.length > 0);
+				yield* staysEmpty(database);
+				expect(yield* linkedIn(ada)).toEqual(['cap:acme']);
+			})
+		),
+	LONG
+);
+
 test.concurrent.each([
 	['brought while the tables are behind', 'bring'],
 	['imported alone, and it stands in the table', 'import'],

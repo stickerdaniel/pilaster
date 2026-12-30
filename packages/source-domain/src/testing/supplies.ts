@@ -83,9 +83,10 @@ const Supplier = Schema.Struct({
 export interface Release {
 	readonly version?: number;
 	readonly erases?: boolean;
+	readonly linked?: boolean;
 }
 
-const supplyingAt = ({ version = 0, erases = true }: Release = {}) => {
+const supplyingAt = ({ version = 0, erases = true, linked = true }: Release = {}) => {
 	class ProductRecord extends Records.Aggregate('Product', {
 		schema: Product,
 		right: MayEdit,
@@ -117,14 +118,14 @@ const supplyingAt = ({ version = 0, erases = true }: Release = {}) => {
 		from: ProductRecord,
 		right: MaySee,
 		title: 'name',
-		lists: [{ of: () => Supplies, through: 'product' }],
+		lists: linked ? [{ of: () => Supplies, through: 'product' }] : [],
 		version
 	}) {}
 	class Suppliers extends Records.Resource('Suppliers', {
 		from: SupplierRecord,
 		right: { list: MaySee, record: MayRead },
 		title: 'name',
-		lists: [{ of: () => Supplies, through: 'supplier' }],
+		lists: linked ? [{ of: () => Supplies, through: 'supplier' }] : [],
 		version
 	}) {}
 	class Supplies extends Records.Resource('Supplies', {
@@ -135,7 +136,10 @@ const supplyingAt = ({ version = 0, erases = true }: Release = {}) => {
 		exports: MaySee,
 		version
 	}) {}
-	const resources = Records.all(Products, Suppliers, Supplies);
+	const together = [Products, Suppliers, Supplies] as const;
+	const resources = Records.all(
+		...(linked ? together : (together.slice(0, 2) as unknown as typeof together))
+	);
 	class Shop extends Domain.Model('Supplying', {
 		...resources,
 		policies: erases ? resources.policies : ([] as unknown as typeof resources.policies)
