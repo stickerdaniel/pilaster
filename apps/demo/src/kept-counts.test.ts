@@ -22,7 +22,9 @@ const typed = (word: string) =>
 const allButOne = Effect.fn(function* (session: Session) {
 	for (const name of ['Select all rows', /^Select (?!all rows)/]) {
 		const box = Locator.inside(HtmlLocator.role('table'), HtmlLocator.role('checkbox', { name }));
-		yield* session.click(Locator.first(box));
+		yield* session.click(
+			Locator.make('the first box', (root) => Locator.all(root, box).slice(0, 1))
+		);
 		yield* session.answered;
 	}
 });

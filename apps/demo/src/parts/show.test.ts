@@ -353,10 +353,10 @@ test('a list whose own query counts without the parts taken out names no number 
 			yield* allBut(session, 2);
 			yield* session.expect(Locator.text('All parts but 2')).toExist();
 			yield* press(session, button('Actions for all parts but 2'));
-			yield* press(session, item('Show parts to everybody'));
+			yield* press(session, item(SHOW));
 			yield* session.expect(Locator.inside(surface, Locator.text('All parts but 2'))).toExist();
 			expect(session.inputs('ShowPartOnMany')).toEqual([]);
-			yield* press(session, Locator.inside(surface, button('Show parts to everybody')));
+			yield* press(session, Locator.inside(surface, button(SHOW)));
 			expect(session.inputs('ShowPartOnMany')).toMatchObject([
 				{ chosen: { except: ['p0', 'p1'] } }
 			]);

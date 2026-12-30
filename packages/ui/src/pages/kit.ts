@@ -428,7 +428,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		update,
 		queries,
 		showsRecords: opens === undefined,
-		countsWithout: opens === undefined && leavesOut(resource),
+		countsWithout: () => opens === undefined && leavesOut(resource),
 		recordIn: ({ record }: Pick<AnyRow, 'record'>): string | undefined => {
 			const id = opens === undefined ? record.id : valuesOf(record)[opens];
 			return typeof id === 'string' && id !== '' ? id : undefined;

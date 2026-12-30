@@ -520,7 +520,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			rows: pageOfRows(props, queries).rows,
 			isWhole: page !== undefined && total !== undefined && page.entries.length >= total,
 			total,
-			without: kit.countsWithout ? totalIn(queries.without) : null
+			without: kit.countsWithout() ? totalIn(queries.without) : null
 		};
 	};
 
@@ -675,7 +675,9 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				args: ({ props, model: { selection } }) => {
 					const asked = filteredIn(props);
 					const except = selection.under === underOf(props) ? exceptIn(selection) : [];
-					return asked && kit.countsWithout && except.length > 0 ? { ...asked, except } : undefined;
+					return asked && kit.countsWithout() && except.length > 0
+						? { ...asked, except }
+						: undefined;
 				},
 				dropPrevious: true
 			},
