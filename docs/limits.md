@@ -42,6 +42,11 @@ What version 0.1 does not have, and what to do instead.
 - Two people who import files with the same new SKU at the same moment can make two records with it.
 - A file is known again by its bytes. A file that was sorted or saved again is another one, and rows without a SKU or an ID in it go in once more.
 
+## Work that takes minutes
+
+- One attempt of a [work](actions.md#work-that-takes-minutes) has an hour. Split a longer one into works over parts of the records.
+- One work runs at a time, so a work without an end holds back the others for that hour.
+
 ## After a deletion
 
 - A record that was [deleted for good](storage.md#delete-a-record-for-good) cannot come back, and its ID stays taken.

@@ -89,6 +89,7 @@ export const RunPace = Context.Reference('source-domain/RunPace', {
 		kept: 7 * 86_400_000,
 		read: 1000,
 		silent: 600_000,
+		attempt: 3_600_000,
 		away: 30,
 		again: 3_600_000
 	})

@@ -536,12 +536,13 @@ export const nightlyReport = Effect.gen(function* () {
 
 `PilasterResult` answers with the text, or with the name, the type, the size and an address of the file for 15 minutes. It answers the person who started the work alone, and only while they have its right. It is `null` for a work without a result, and `Erased` once a record that the work read was [deleted for good](storage.md#delete-a-record-for-good).
 
-One work runs at a time on all servers together. The others wait, and actions on many records go beside them.
+One work runs at a time on all servers together. The others wait, and actions on many records go beside them. A work without an end holds back the others for up to an hour. Only the person who started it can stop it before.
 
 | What happens                                            | How the work goes on                                                                              |
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | the function fails, dies or ends its server             | it starts again after 1, 5 and 30 seconds. After the fourth time the work is `failed` with `Died` |
 | it gives no sign for 10 minutes                         | `failed` with `StoodStill`. Each row, each step and each `run.progress` is a sign                 |
+| one attempt takes longer than an hour                   | `stopped` with `TookTooLong`, and no other attempt                                                |
 | the storage is down                                     | it starts again every 30 seconds, for up to 7 days                                                |
 | the storage refuses the file, such as for a wrong key   | `failed` with `StorageRefused` and the answer of the storage                                      |
 | the person loses a right or their account               | `stopped` within a few seconds, without a result                                                  |

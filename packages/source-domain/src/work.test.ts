@@ -747,6 +747,42 @@ test('a work that says nothing for ten minutes has failed, and one that says som
 	);
 });
 
+test('a work that never ends is stopped after an hour, and the next work goes on', () => {
+	let attempts = 0;
+	return inTime(
+		Effect.gen(function* () {
+			const { ada, as, ended, settled, time } = yield* openReports({
+				does: {
+					text: ({ of }, run) => {
+						if (of === 'short') return Effect.succeed('short');
+						attempts += 1;
+						return Effect.forever(
+							Effect.andThen(
+								run.progress(1, 2),
+								Effect.promise(() => new Promise((done) => setTimeout(done, 20)))
+							)
+						);
+					}
+				}
+			});
+			yield* ada.StockText({ id: 'endless', of: 'all' });
+			const stands = Effect.map(ada.PilasterRunAnswer({ id: 'endless' }), ({ stands }) => stands);
+			yield* settled(stands, ({ _tag }) => _tag === 'Working');
+			for (let nine = 0; nine < 6; nine += 1) {
+				yield* time.jump('9 minutes');
+				yield* Effect.sleep('300 millis');
+				expect(yield* stands).toMatchObject({ _tag: 'Working' });
+			}
+			yield* time.jump('6 minutes');
+			expect(yield* ended('endless')).toEqual({ how: 'stopped', reason: { _tag: 'TookTooLong' } });
+			const bo = yield* as('bo');
+			yield* bo.StockText({ id: 'short', of: 'short' });
+			expect(yield* ended('short', bo)).toMatchObject({ how: 'done' });
+			expect(attempts).toBe(1);
+		})
+	);
+});
+
 test('a work that waits for the directory of people goes on when it answers again', () =>
 	inTime(
 		Effect.gen(function* () {

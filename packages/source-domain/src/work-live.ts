@@ -37,12 +37,14 @@ export interface Attempt {
 
 export interface Given {
 	readonly rows: RunRows;
-	readonly pace: { readonly read: number; readonly silent: number; readonly away: number };
+	readonly pace: Readonly<Record<'read' | 'silent' | 'attempt' | 'away', number>>;
 }
 
 type Said = RunEnd | { readonly away: true; readonly rest?: number };
 
 const failed = (reason: NonNullable<RunEnd['reason']>): RunEnd => ({ how: 'failed', reason });
+
+const tookTooLong: RunEnd = { how: 'stopped', reason: { _tag: 'TookTooLong' } };
 
 const wholeOf = (count: number) => (count > 0 ? Math.floor(count) : 0);
 
@@ -91,7 +93,8 @@ export const worksOf = Effect.fnUntraced(function* (
 		const stopped = yield* Deferred.make<Said>();
 		const stop = (said: Said) => Effect.andThen(Deferred.succeed(stopped, said), Effect.never);
 		const steps = new Set<string>();
-		let heardAt = yield* Clock.currentTimeMillis;
+		const from = yield* Clock.currentTimeMillis;
+		let heardAt = from;
 		let moved: Progress | null = null;
 		const heard = Effect.map(Clock.currentTimeMillis, (now) => void (heardAt = now));
 
@@ -226,9 +229,12 @@ export const worksOf = Effect.fnUntraced(function* (
 		});
 
 		const stoodStill = Effect.gen(function* () {
-			while ((yield* Clock.currentTimeMillis) - heardAt < pace.silent)
+			while (true) {
+				const now = yield* Clock.currentTimeMillis;
+				if (now - heardAt >= pace.silent) return failed({ _tag: 'StoodStill' });
+				if (now - from >= pace.attempt) return tookTooLong;
 				yield* Effect.sleep('1 second');
-			return failed({ _tag: 'StoodStill' });
+			}
 		});
 
 		return {
