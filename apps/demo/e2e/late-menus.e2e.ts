@@ -239,6 +239,22 @@ test('a person hears that the menu did not arrive and tries again', async ({
 	await expect(message).toHaveCount(0);
 });
 
+test('the sentence about a missing menu leaves the button of the account free on a phone', async ({
+	page,
+	start: serve
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await open(page, await serve(fixtures));
+	await holdMenus(page, true);
+	await button(page, 'Open sidebar').click();
+	const account = page.getByRole('dialog').getByRole('button', { name: /Office$/ });
+	await account.press('Enter');
+	const message = page.getByText('The menu did not arrive. Reload the page to try again.');
+	await expect(message).toBeInViewport({ ratio: 1 });
+	const [sentence, free] = [await message.boundingBox(), await account.boundingBox()];
+	expect((sentence?.y ?? 844) + (sentence?.height ?? 0)).toBeLessThan(free?.y ?? 0);
+});
+
 for (const { what, widths, start, from } of PLACES)
 	for (const width of widths)
 		for (const colorScheme of ['light', 'dark'] as const)

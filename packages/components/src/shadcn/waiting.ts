@@ -88,7 +88,7 @@ const Lost = Mount.make('Lost', {}, () => Effect.void);
 const Input = Html.ref('WaitingInput', 'input');
 
 const NOTE =
-	'fixed right-4 bottom-4 z-50 max-w-[calc(100vw-2rem)] rounded-lg border bg-popover p-4 text-left whitespace-normal text-popover-foreground shadow-lg';
+	'fixed right-4 bottom-4 z-50 max-md:top-4 max-md:bottom-auto max-w-[calc(100vw-2rem)] rounded-lg border bg-popover p-4 text-left whitespace-normal text-popover-foreground shadow-lg';
 
 const isAsked = ({ opens, text, keys }: typeof Kept.Type) =>
 	opens || text !== '' || keys.length > 0;
