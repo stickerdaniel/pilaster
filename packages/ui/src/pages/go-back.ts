@@ -3,7 +3,6 @@ import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import { Command, Subscription, UiSchema, type Component, type View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { FormFocusInvalid } from 'effect/ui/kit';
 import {
 	Alert,
 	AlertDescription,
@@ -26,8 +25,8 @@ import { mergedInto, Stay } from '#repo/core/internal';
 import { clockTime, isSameDay, pastDay, pastTime, type ReadChoices } from '#repo/fields/internal';
 import { lateAnswer } from '../action/late-answer.ts';
 import { Run } from '../action/run.ts';
-import { Surface, SurfaceForm } from '../action/surface.ts';
-import { FocusInput } from '../focus.ts';
+import { Surface } from '../action/surface.ts';
+import { FocusFirstClash, FocusInput } from '../focus.ts';
 import { Attempt, refusalIn } from '../resource/resource-queries.ts';
 import { ARCHIVED } from './archive.ts';
 import {
@@ -207,7 +206,7 @@ export const goBackOf = (kit: Kit) => {
 			out: [...new Set([...model.out, ...wrong])],
 			corrected: [...new Set([...model.corrected, ...wrong])],
 			run: Run.Idle()
-		}).run(FormFocusInvalid.make({ ref: SurfaceForm }).pipe(Command.asNoop));
+		}).run(FocusFirstClash.make({ ref: Lines }).pipe(Command.asNoop));
 	};
 
 	const submit = ($: Step) => {

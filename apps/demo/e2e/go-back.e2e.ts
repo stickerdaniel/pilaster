@@ -38,8 +38,13 @@ test('a person goes back with the keyboard, corrects a refused value and lands o
 	await page.keyboard.press('Space');
 	await expect(boxOfKind).not.toBeChecked();
 	await expect(dialog(page).getByRole('status')).toHaveText('Kind will stay Photo studio.');
-	const topOf = async (name: string) => (await button(page, name).boundingBox())?.y;
-	expect(await topOf('Cancel')).toBe(await topOf('Bring back 2 values'));
+	await expect
+		.poll(async () => {
+			const cancel = await button(page, 'Cancel').boundingBox();
+			const submit = await button(page, 'Bring back 2 values').boundingBox();
+			return cancel && submit && cancel.y - submit.y;
+		})
+		.toBe(0);
 
 	await button(page, 'Correct capacity').focus();
 	await page.keyboard.press('Enter');
