@@ -416,7 +416,7 @@ test('a view that somebody removed meanwhile keeps its name on the page, and not
 			expect(textsOf(cem, dialog).join()).toContain('The team no longer has it.');
 			expect(textsOf(cem, viewName)).toEqual(['Cheap, removed']);
 			yield* cem.expect(inDialog(button('Save as new'))).toExist();
-			yield* press(cem, inDialog(button('Cancel')));
+			yield* press(cem, inDialog(button('Close')));
 			expect(offersIn(cem)).toEqual(['Save as new']);
 			expect(addressOf(cem).get('cost')).toBe('..500');
 			expect(yield* teamOf(demo)).toEqual([]);
