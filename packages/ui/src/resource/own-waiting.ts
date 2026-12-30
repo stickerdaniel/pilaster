@@ -1,4 +1,5 @@
 import * as Effect from 'effect/Effect';
+import * as Record from 'effect/Record';
 import {
 	isOwn,
 	lensOn,
@@ -24,17 +25,15 @@ interface OwnCount {
 	readonly isFor: (viewer: Viewer) => boolean;
 }
 
-const ownIn = (resource: AnyResource, isCounted: boolean): readonly OwnCount[] => {
-	const { resourceName, waits, lenses } = resource;
+export const ownIn = (resource: AnyResource, isCounted: boolean): readonly OwnCount[] => {
+	const { resourceName: name, waits, lenses } = resource;
 	return [
 		...(waits && !isCounted
 			? [
 					{
-						told: { resource: resourceName },
+						told: { resource: name },
 						list: resource,
-						filters: Object.fromEntries(
-							Object.entries(waits).map(([field, value]) => [field, [value]])
-						),
+						filters: Record.map(waits, (value) => [value]),
 						isFor: (viewer: Viewer) => tellsWaiting(resource, viewer)
 					}
 				]
@@ -42,7 +41,7 @@ const ownIn = (resource: AnyResource, isCounted: boolean): readonly OwnCount[] =
 		...lenses
 			.filter((lens) => lens.waits && (isOwn(lens) || !isCounted))
 			.map((lens) => ({
-				told: { resource: resourceName, lens: lens.lensId },
+				told: { resource: name, lens: lens.lensId },
 				list: isOwn(lens) ? lensOn(resource, lens) : resource,
 				filters: {},
 				...(!isOwn(lens) && { lens: lens.lensId }),
@@ -52,16 +51,10 @@ const ownIn = (resource: AnyResource, isCounted: boolean): readonly OwnCount[] =
 	];
 };
 
-export const countOwn = Effect.fnUntraced(function* (
-	resources: readonly AnyResource[],
-	counted: readonly string[],
-	viewer: Viewer
-) {
+export const countOwn = Effect.fnUntraced(function* (own: readonly OwnCount[], viewer: Viewer) {
 	const { whileSignedIn } = yield* Caller;
 	const found = yield* Effect.forEach(
-		resources
-			.flatMap((resource) => ownIn(resource, counted.includes(resource.resourceName)))
-			.filter(({ isFor }) => isFor(viewer)),
+		own.filter(({ isFor }) => isFor(viewer)),
 		({ told, list, filters, lens }) =>
 			Effect.flatMap(sourceServiceOf<AnyResource>(list), (source) =>
 				whileSignedIn(source.total({ search: '', filters, ...(lens !== undefined && { lens }) }))
