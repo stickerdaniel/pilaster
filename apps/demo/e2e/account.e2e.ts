@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { openBoard, set, test } from './demo.ts';
 
 const [first] = set.persons;
@@ -43,6 +43,19 @@ test.describe('at 1440 px', () => {
 		await person(page).click();
 		await item(page, 'Sign out').click();
 		await expect(page.getByRole('alertdialog', { name: 'Sign in' })).toBeVisible();
+	});
+
+	test('a person sees the logo of the project in the menu and at the sign-in', async ({ page }) => {
+		const drawn = (within: Locator) =>
+			within.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth > 0);
+		await openBoard(page, '/places');
+		await expect(heading(page)).toBeVisible();
+		expect(await drawn(page.getByRole('link', { name: 'Board', exact: true }))).toBe(true);
+		await person(page).click();
+		await item(page, 'Sign out').click();
+		const signIn = page.getByRole('alertdialog', { name: 'Sign in' });
+		await expect(signIn).toBeVisible();
+		expect(await drawn(signIn)).toBe(true);
 	});
 });
 

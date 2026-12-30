@@ -20,6 +20,12 @@ export const pageSizeOf = (list: string) => `page-size.${list}`;
 export const LETTERS = 'letters';
 export const lettersIn = (kept: Kept) => kept[LETTERS] !== 0;
 
+export const FOLDED_GROUPS = 'folded-groups';
+export const foldedGroupsIn = (kept: Kept) =>
+	Object.entries(Object(kept[FOLDED_GROUPS])).flatMap(([group, is]) =>
+		is === true ? [group] : []
+	);
+
 export const columnsIn = (kept: Kept, list: string): typeof Columns.Type => {
 	const columns = kept[columnsOf(list)];
 	return typeof columns === 'object' ? columns : {};

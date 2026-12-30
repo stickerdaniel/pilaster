@@ -7,6 +7,7 @@ import { Command, Feature, Head, Query, Router, Subscription, UiSchema } from 'e
 import { Html } from 'effect/ui/html';
 import { AlertDialog, DialogContent } from '#repo/components/internal';
 import { Kept, keptBy } from '../pages/person-store.ts';
+import { Logo } from '../logo.ts';
 import { keptFolded } from '../pages/record-lists.ts';
 import { Presence } from '../resource/here.ts';
 import { keptSidebar } from '../shell.ts';
@@ -36,20 +37,21 @@ const Now = Schema.Struct({
 	sidebar: Schema.Boolean,
 	folded: Schema.Array(Schema.String),
 	kept: Kept,
-	texts: SignInTexts
+	texts: SignInTexts,
+	logo: Schema.UndefinedOr(Schema.String)
 });
 type Now = typeof Now.Type;
 
 export const sessionNow = Effect.gen(function* () {
 	const { location } = yield* Router.Router;
-	const { state, texts } = yield* Sessions;
+	const { state, texts, logo } = yield* Sessions;
 	const { session, ended, turn } = yield* SubscriptionRef.get(state);
 	const { url, index } = location();
 	const sidebar = yield* keptSidebar;
 	const folded = yield* keptFolded;
 	const person = session?.person ?? null;
 	const kept = person === null ? {} : yield* keptBy(person);
-	return { person, ended, turn, url, index, sidebar, folded, kept, texts };
+	return { person, ended, turn, url, index, sidebar, folded, kept, texts, logo };
 });
 
 export class SignOut extends Command.Service<SignOut>()('ui/SignOut', {
@@ -120,7 +122,7 @@ export const SessionGate = Html.component({
 	],
 	head: ({ model: { now } }) => (now.person !== null ? [] : [Head.title(now.texts.first.title)]),
 	view: (h, { now, asked }) => {
-		const { person, url, index, sidebar, folded, kept, texts } = now;
+		const { person, url, index, sidebar, folded, kept, texts, logo } = now;
 		const { title, text } = asked.person === null ? texts.first : texts.ended;
 		return h.div.class('contents').children(
 			person !== null &&
@@ -142,6 +144,7 @@ export const SessionGate = Html.component({
 						h.div
 							.class('flex flex-col gap-2')
 							.children(
+								logo !== undefined && Logo(h, logo, 'mb-2 size-8'),
 								dialog.title(h.h2.class('text-base font-medium')).children(title),
 								dialog.description(h.p.class('text-pretty text-muted-foreground')).children(text)
 							),

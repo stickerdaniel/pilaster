@@ -55,6 +55,7 @@ export const mountAdmin = <PagesNeed, SignInNeeds>(
 	pages: {
 		readonly routes: Route.AnyUnion;
 		readonly home: string;
+		readonly logo?: string | undefined;
 		readonly layer: Layer.Layer<SignedInApp, never, PagesNeed>;
 	},
 	{
@@ -62,7 +63,7 @@ export const mountAdmin = <PagesNeed, SignInNeeds>(
 		signIn,
 		signOut,
 		...session
-	}: Omit<SessionOptions, 'home' | 'signOut'> & {
+	}: Omit<SessionOptions, 'home' | 'logo' | 'signOut'> & {
 		readonly root: Element;
 		readonly signOut?: (token: string) => Effect.Effect<unknown, unknown, HttpClient.HttpClient>;
 		readonly signIn: Component.Mountable<typeof SignIn.props.Type, never, SignInNeeds>;
@@ -84,6 +85,7 @@ export const mountAdmin = <PagesNeed, SignInNeeds>(
 			Sessions.layer({
 				...session,
 				home: pages.home,
+				logo: pages.logo,
 				...(signOut && { signOut: (token) => Effect.provide(signOut(token), outlivesTheTab) })
 			})
 		),
