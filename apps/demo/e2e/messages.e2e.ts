@@ -189,7 +189,7 @@ const planOnAll = async (page: Page) => {
 		if (route.request().postData()?.includes('"tag":"PilasterPulse"')) await answer.promise;
 		await route.fallback();
 	});
-	await page.getByRole('checkbox', { name: 'Select this page' }).click();
+	await page.getByRole('checkbox', { name: 'Select all rows' }).click();
 	await button(page, 'Actions for 8 selected repairs').click();
 	await page.getByRole('menuitem', { name: 'Plan 8 repairs' }).click();
 	const question = page.getByRole('dialog', { name: 'Plan 8 repairs' });

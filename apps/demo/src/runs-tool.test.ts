@@ -77,10 +77,8 @@ const memory = Effect.map(Layer.build(KeyValueStore.layerMemory), (context) =>
 
 const boxNamed = (name: string) => HtmlLocator.role('checkbox', { name });
 const planOnMany = Effect.fn(function* (session: Session, names: readonly string[] | 'all') {
-	if (names === 'all') {
-		yield* press(session, HtmlLocator.role('checkbox', { name: 'Select this page' }));
-		yield* press(session, button('Select all 46'));
-	} else for (const name of names) yield* press(session, boxNamed(`Select ${name}`));
+	const boxes = names === 'all' ? ['Select all rows'] : names.map((name) => `Select ${name}`);
+	for (const name of boxes) yield* press(session, boxNamed(name));
 	const count = names === 'all' ? 46 : names.length;
 	yield* press(session, button(`Actions for ${count} selected repairs`));
 	yield* press(session, HtmlLocator.role('menuitem', { name: `Plan ${count} repairs` }));

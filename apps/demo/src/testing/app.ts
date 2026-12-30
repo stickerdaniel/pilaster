@@ -10,7 +10,7 @@ import * as KeyValueStore from 'effect/persistence/KeyValueStore';
 import type * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as TestClock from 'effect/testing/TestClock';
 import { Query, Router, type Component, type Route } from 'effect/ui';
-import { HtmlMount } from 'effect/ui/html';
+import { HtmlMount, type Html } from 'effect/ui/html';
 import { HtmlLocator, HtmlPlay, TestFiles, TestMediaQueries } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
 import {
@@ -46,6 +46,18 @@ const READS: readonly string[] = [
 const READ_ONLY = Locator.attr('readonly');
 
 const TOAST_TIMER = 'WaitBeforeDismissal';
+
+const WITH_SHIFT: Html.PointerPayload = {
+	button: 0,
+	x: 0,
+	y: 0,
+	shift: true,
+	ctrl: false,
+	alt: false,
+	meta: false,
+	pointerId: 1,
+	pointerType: 'mouse'
+};
 
 const PATIENCE = '50 seconds';
 
@@ -262,6 +274,13 @@ export const visit = Effect.fn(function* (
 					? Effect.die(new Error('Nobody can type into this input, because it is read-only'))
 					: play.type(where, text)
 			),
+		clickWithShift: (where: Locator.Locator) =>
+			Effect.suspend(() => {
+				const [node] = play.root.all(where).flatMap((node) => ('attrs' in node ? [node] : []));
+				if (!node) return Effect.die(new Error(`Nothing matches ${where.description}`));
+				Locator.fire(node, 'click', WITH_SHIFT);
+				return settled;
+			}),
 		history,
 		tabEvents,
 		watched,

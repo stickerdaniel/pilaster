@@ -64,7 +64,7 @@ test('the focus stands on the heading once the keyboard has restored a whole sel
 }) => {
 	const repairs = few.repairs.map((repair) => ({ ...repair, partIds: [] }));
 	await open(page, await start({ ...few, repairs }), { path: ARCHIVED });
-	const box = page.getByRole('checkbox', { name: 'Select this page' });
+	const box = page.getByRole('checkbox', { name: 'Select all rows' });
 	const count = repairs.filter(({ archived }) => archived).length;
 	await expect(titles(page)).toHaveCount(count);
 	await tabTo(box);

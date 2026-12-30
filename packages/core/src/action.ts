@@ -339,28 +339,28 @@ export const Action = <
 	return action;
 };
 
-const withNumber = (title: string, { one, other }: Noun, count: number | null) => {
+const withNumber = (title: string, { one, other }: Noun, count: number | null, named = false) => {
 	const [first = '', ...others] = title.split(' ');
 	const rest = ` ${others.join(' ')} `;
 	const isNamed = rest.toLowerCase().startsWith(` ${one.toLowerCase()} `);
+	if (named && !isNamed) return title;
 	const records =
 		count === null ? other : `${count.toLocaleString('en')} ${count === 1 ? one : other}`;
 	return `${first} ${records} ${rest.slice(isNamed ? one.length + 2 : 1)}`.trim();
 };
 
-export const titleOfMany = (
-	{ title, titleOfMany }: AnyAction,
-	noun: Noun,
-	count: number | null
-) => {
-	if (!titleOfMany) return withNumber(title, noun, count);
-	return count === null ? title : titleOfMany(count);
-};
+const numbered = (title: string, { titleOfMany }: AnyAction, noun: Noun, count: number | null) =>
+	count !== null && titleOfMany
+		? titleOfMany(count)
+		: withNumber(title, noun, count, titleOfMany !== undefined);
+
+export const titleOfMany = (action: AnyAction, noun: Noun, count: number | null) =>
+	numbered(action.title, action, noun, count);
 
 export const submitOf = ({ submit, title }: Pick<AnyAction, 'submit' | 'title'>) => submit ?? title;
 
-export const submitOfMany = (action: AnyAction, noun: Noun, count: number) =>
-	action.titleOfMany?.(count) ?? withNumber(submitOf(action), noun, count);
+export const submitOfMany = (action: AnyAction, noun: Noun, count: number | null) =>
+	numbered(submitOf(action), action, noun, count);
 
 interface Holding extends Schema.Constraint {
 	readonly fields?: Schema.Struct.Fields;

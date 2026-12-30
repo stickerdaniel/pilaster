@@ -464,7 +464,9 @@ test('46 ticked suppliers have one question with the sum, and everything has one
 				state: 'ordered'
 			}));
 			const session = yield* trade.open('/suppliers?page_size=50');
-			yield* tick(session, 'Select this page');
+			yield* tick(session, 'Select S00');
+			yield* session.clickWithShift(HtmlLocator.role('checkbox', { name: 'Select S45' }));
+			yield* session.answered;
 			trade.heard.length = 0;
 			yield* choose(session, 46);
 			expect(linksIn(session)[0]).toBe(`46 products name them, 46 of them open${NEW_TAB}`);
@@ -473,13 +475,48 @@ test('46 ticked suppliers have one question with the sum, and everything has one
 			expect(trade.heard).toHaveLength(5);
 
 			const small = yield* trade.open('/suppliers');
-			yield* tick(small, 'Select this page');
-			yield* press(small, 'Select all 46');
-			trade.heard.length = 0;
-			yield* choose(small, 46);
-			expect(linksIn(small)).toEqual([]);
-			expect(saidIn(small)).toEqual(['Other records may name some of them.']);
-			expect(trade.heard).toEqual([]);
+			yield* tick(small, 'Select all rows');
+			yield* small.answered;
+			for (const count of [46, 45]) {
+				trade.heard.length = 0;
+				yield* choose(small, count);
+				expect(linksIn(small)).toEqual([]);
+				expect(saidIn(small)).toEqual(['Other records may name some of them.']);
+				expect(trade.heard).toEqual([]);
+				yield* press(small, `Keep ${count} suppliers`);
+				yield* tick(small, 'Select S03');
+				yield* small.answered;
+			}
+		})
+	));
+
+test('a question about everything but one record speaks of many before the server has counted them', () =>
+	run(
+		Effect.gen(function* () {
+			const trade = yield* openTrade;
+			yield* supply(trade, ['Acme', 'Brio', 'Core']);
+			yield* Effect.forEach(['acme', 'brio', 'core'], (id) =>
+				kept(trade.client.ArchiveSupplier({ id }), (options) =>
+					trade.client.SupplierDetails({ id }, options)
+				)
+			);
+			const session = yield* trade.open('/suppliers?archived=true');
+			yield* tick(session, 'Select all rows');
+			trade.answers.closeUnsafe();
+			yield* tick(session, 'Select Acme');
+			yield* session.progressed;
+			yield* session.click(button('Actions for 2 selected suppliers'));
+			yield* session.click(HtmlLocator.role('menuitem', { name: 'Delete 2 suppliers' }));
+			yield* session.progressed;
+			yield* session.expect(Locator.inside(surface, Locator.text('All suppliers but 1'))).toExist();
+			yield* session
+				.expect(
+					Locator.inside(surface, Locator.text('Their values, their names and their histories'))
+				)
+				.toExist();
+			yield* session.expect(button('Keep suppliers')).toExist();
+			trade.answers.openUnsafe();
+			yield* session.answered;
 		})
 	));
 

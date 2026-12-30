@@ -85,7 +85,7 @@ export const hangingOf = (kit: Kit, action: AnyAction) => {
 				? chosen.ids
 				: undefined
 			: row && [row.record.id];
-		const isAlone = (many?.count ?? 1) === 1;
+		const isAlone = !many || many.count === 1;
 		const found = hangingFor(ids ? naming : [], { person: personOf(person), holds: holds(person) });
 		const lines = found.counted.map(({ open, ...naming }, index): Line => {
 			const asked: Asked = {
@@ -365,9 +365,9 @@ export const hangingOf = (kit: Kit, action: AnyAction) => {
 			...(action.archives && {
 				text: `They will leave the list.${mayRestore ? ' You can restore them.' : ''}`
 			}),
-			...(count > 1 &&
+			...(count !== 1 &&
 				action.dismiss === `Keep ${noun.one}` && {
-					dismiss: `Keep ${count.toLocaleString('en')} ${noun.other}`
+					dismiss: `Keep ${count === null ? '' : `${count.toLocaleString('en')} `}${noun.other}`
 				})
 		};
 	};

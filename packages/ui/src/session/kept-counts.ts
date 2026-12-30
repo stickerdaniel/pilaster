@@ -15,7 +15,8 @@ const Whole = Schema.Struct({
 	filtered: Schema.Struct({
 		search: Schema.Literal(''),
 		filters: Schema.Record(Schema.String, Schema.Never)
-	})
+	}),
+	except: Schema.optionalKey(Schema.Never)
 });
 const keptIn = Schema.decodeUnknownOption(Kept);
 const isWhole = Schema.is(Whole);

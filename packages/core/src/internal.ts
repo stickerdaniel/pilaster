@@ -86,6 +86,7 @@ export {
 } from './availability.ts';
 export { acceptsNull, hasDefault, isList, itemsOf } from './ast.ts';
 export { decodedIn, encodedIn, hitOf, lineOf, valueIn, type Hit } from './hit.ts';
+export { leavesOut } from './count-input.ts';
 export { hangingFor, namingOf, type Hanging, type Naming } from './hanging.ts';
 export { otherEndOf, type LinkEnd } from './link-end.ts';
 export { holdsEntries, mergedEntries, pairsOf } from './entries.ts';
@@ -112,6 +113,7 @@ export {
 	limitOf,
 	everyValueOf,
 	initialOf,
+	isMadeAtEachCall,
 	outlineOf,
 	referencesIn,
 	relationOf,
@@ -252,6 +254,7 @@ export {
 	askableIn,
 	checkAsked,
 	chosenFrom,
+	DUPLICATE,
 	filterableIn,
 	filterValueOf,
 	listsOf,

@@ -189,8 +189,7 @@ test('an action on all of a lens takes its name, and the rows that leave it leav
 		Effect.gen(function* () {
 			const { url, client } = yield* startDemo(few);
 			const session = yield* openList(url);
-			yield* press(session, HtmlLocator.role('checkbox', { name: 'Select this page' }));
-			yield* press(session, button(`Select all ${LATE}`));
+			yield* press(session, HtmlLocator.role('checkbox', { name: 'Select all rows' }));
 			yield* press(session, button(`Actions for ${LATE} selected repairs`));
 			expect(textsOf(session, HtmlLocator.role('menuitem'))).toEqual([`Plan ${LATE} repairs`]);
 			yield* press(session, HtmlLocator.role('menuitem', { name: `Plan ${LATE} repairs` }));
@@ -265,7 +264,7 @@ test('a lens by person holds the repairs that this person archived, and offers t
 				yield* press(session, button('Archived at'));
 				expect(rows()).toEqual(order);
 			}
-			yield* press(session, HtmlLocator.role('checkbox', { name: 'Select this page' }));
+			yield* press(session, HtmlLocator.role('checkbox', { name: 'Select all rows' }));
 			yield* press(session, button('Actions for 2 selected repairs'));
 			expect(textsOf(session, HtmlLocator.role('menuitem'))).toEqual(['Restore 2 repairs']);
 			const other = yield* openList(url, '/archived-by-me', '4');

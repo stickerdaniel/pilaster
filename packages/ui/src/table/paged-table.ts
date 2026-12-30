@@ -106,19 +106,13 @@ export const widthOf = (
 		EDGES_PX + (actions ? ACTIONS_PX : 0) + (ticks ? TICKS_PX : 0)
 	);
 
-export const PageBox = Html.ref('PageBox', 'button');
-
 export interface Selecting<Msg, Row> {
-	readonly list: string;
-	readonly count: number;
-	readonly text: string;
-	readonly closed: boolean;
-	readonly all: 'none' | 'some' | 'ticked' | 'absent' | undefined;
-	readonly buttons: View.Children<Msg, never>;
+	readonly state: 'none' | 'some' | 'ticked';
+	readonly text: View.Children<Msg, never>[number];
 	readonly isTicked: (row: Row) => boolean | undefined;
 	readonly nameOf: (row: Row) => string;
 	readonly onRow: (row: Row, range: boolean) => Msg;
-	readonly onPage: (ticked: boolean) => Msg;
+	readonly onAll: Msg;
 }
 
 export interface LongList<Msg, Row> {
@@ -200,20 +194,13 @@ export const PagedTable = <
 		Math.max(position.page, Math.ceil(count / pageSize))
 	);
 
+	const listed = Option.getOrElse(total, () => 0);
 	const pressedAll = (pressed: Html.Events['keydown']) => {
 		const isAll = pressed.key.toLowerCase() === 'a' && (pressed.ctrl || pressed.meta);
-		return isAll && !pressed.shift && !pressed.alt && selecting?.all !== 'absent'
-			? selecting?.onPage(true)
-			: undefined;
+		return isAll && !pressed.shift && !pressed.alt && listed > 0 ? selecting?.onAll : undefined;
 	};
 
 	const width = columns.length + (actions ? 1 : 0) + (selecting ? 1 : 0);
-	const boxes = selecting ? (loaded?.entries.map(selecting.isTicked) ?? []) : [];
-	const ticked = boxes.filter((box) => box !== undefined);
-	const pageState =
-		selecting?.all ??
-		(ticked.includes(true) ? (ticked.includes(false) ? 'some' : 'ticked') : 'none');
-
 	const needed = widthOf(start, { actions: !!actions, ticks: !!selecting }) - EDGES_PX;
 	const spread = (px: number) => `max(${px}px, ${((px / needed) * 100).toFixed(3)}cqw)`;
 	const widths = columns.map(({ id, width }) =>
@@ -340,7 +327,6 @@ export const PagedTable = <
 									key: `tick ${row.id}`,
 									label: `Select ${selecting.nameOf(row)}`,
 									state: isTicked ? 'ticked' : 'none',
-									closed: selecting.closed,
 									onKey: pressedAll,
 									onPress: ({ range }) => selecting.onRow(row, range)
 								})
@@ -444,16 +430,14 @@ export const PagedTable = <
 				TableHead(h, { class: 'pl-3' })
 					.style({ width: spread(TICKS_PX), minWidth: `${TICKS_PX}px` })
 					.children(
-						pageState !== 'absent' &&
-							TickBox(h, {
-								key: 'page',
-								label: selecting.all ? 'Select all rows' : 'Select this page',
-								state: pageState,
-								closed: selecting.all ? count === 0 : selecting.closed || ticked.length === 0,
-								ref: PageBox.at(selecting.list),
-								onKey: pressedAll,
-								onPress: () => selecting.onPage(pageState !== 'ticked')
-							})
+						TickBox(h, {
+							key: 'all',
+							label: 'Select all rows',
+							state: selecting.state,
+							closed: listed === 0,
+							onKey: pressedAll,
+							onPress: () => selecting.onAll
+						})
 					),
 			columns.map(header),
 			actions &&
@@ -498,7 +482,7 @@ export const PagedTable = <
 			editors?.inFrame
 		);
 
-	const isSelecting = selecting !== undefined && selecting.count > 0;
+	const isSelecting = selecting !== undefined && selecting.state !== 'none';
 	const counted = h.div
 		.class(
 			cn(
@@ -521,15 +505,14 @@ export const PagedTable = <
 			.class(
 				cn(
 					'flex flex-wrap items-center gap-x-2',
-					isSelecting && 'min-h-8 basis-full lg:min-h-0 lg:flex-1'
+					isSelecting && 'min-h-8 basis-full lg:min-h-0 lg:flex-auto'
 				)
 			)
 			.children(
 				h.p
 					.class('text-sm text-pretty text-muted-foreground tabular-nums')
 					.attr('role', 'status')
-					.children(isSelecting ? selecting.text : ''),
-				isSelecting && selecting.buttons
+					.children(isSelecting && selecting.text)
 			);
 
 	const footer = h.div
@@ -544,7 +527,9 @@ export const PagedTable = <
 			editors?.foot,
 			selected,
 			h.div
-				.class(cn('flex items-center gap-8', (within || isSelecting) && 'w-full lg:w-fit'))
+				.class(
+					cn('flex items-center gap-8', (within || isSelecting) && 'w-full lg:ml-auto lg:w-fit')
+				)
 				.children(
 					h.div.class('hidden items-center gap-2 lg:flex').children(
 						h.span.class('text-sm font-medium').children('Rows per page'),

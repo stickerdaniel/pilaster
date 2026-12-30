@@ -197,6 +197,30 @@ test('a part that may have a photo is added without one', () =>
 		})
 	));
 
+test('a copy takes a defect along without its photo, and starts without pictures', () =>
+	run(
+		Effect.gen(function* () {
+			const { hall, record, edit } = yield* made;
+			const session = yield* edit;
+			yield* session.drop(placeFor('Pictures'), { files: [png('front.png')] });
+			yield* session.press('Add defect');
+			yield* session.type(input('Text (optional)'), 'The guard is loose');
+			yield* session.drop(placeFor('Photo (optional)'), { files: [png('guard.png')] });
+			yield* arrives(session);
+			yield* saves(session);
+			yield* saves(yield* hall.open(`/machines/new?copy-of=${record.id}`), 'Create machine');
+			const machines = yield* recordsOf(hall);
+			expect(machines.find(({ id }) => id === record.id)).toMatchObject({
+				pictures: [{ file: { name: 'front.png' } }],
+				defects: [{ photo: { name: 'guard.png' } }]
+			});
+			expect(machines.find(({ id }) => id !== record.id)).toMatchObject({
+				pictures: [],
+				defects: [{ text: 'The guard is loose', photo: null }]
+			});
+		})
+	));
+
 test('a part that needs a title takes a file of its own', () =>
 	run(
 		Effect.gen(function* () {

@@ -25,7 +25,6 @@ const message = Locator.attr('data-slot', 'toast');
 const badge = Locator.attr('data-slot', 'badge');
 const item = (name: string) => HtmlLocator.role('menuitem', { name });
 const close = Locator.and(button('Close'), shown('Close'));
-const PAGE = 25;
 
 type Session = Effect.Success<ReturnType<typeof visit>>;
 
@@ -86,18 +85,19 @@ test('a selection offers Restore where archived repairs are shown, and it starts
 			const { url } = yield* startDemo(few);
 			const picked = Effect.fn(function* (path: string, count: number) {
 				const session = yield* opened(url, path);
-				yield* press(session, HtmlLocator.role('checkbox', { name: 'Select this page' }));
+				yield* press(session, HtmlLocator.role('checkbox', { name: 'Select all rows' }));
 				yield* session.click(button(`Actions for ${count} selected repairs`));
 				return session;
 			});
-			expect(itemsIn(yield* picked('/repairs', PAGE))).toEqual([
-				`Plan ${PAGE} repairs`,
-				`Archive ${PAGE} repairs`
+			expect(itemsIn(yield* picked('/repairs', active))).toEqual([
+				`Plan ${active} repairs`,
+				`Archive ${active} repairs`
 			]);
-			expect(itemsIn(yield* picked('/repairs?archived=true&archived=false', PAGE))).toEqual([
-				`Plan ${PAGE} repairs`,
-				`Archive ${PAGE} repairs`,
-				`Restore ${PAGE} repairs`
+			const both = few.repairs.length;
+			expect(itemsIn(yield* picked('/repairs?archived=true&archived=false', both))).toEqual([
+				`Plan ${both} repairs`,
+				`Archive ${both} repairs`,
+				`Restore ${both} repairs`
 			]);
 			const session = yield* picked('/repairs?archived=true', gone.length);
 			expect(itemsIn(session)).toEqual([`Restore ${gone.length} repairs`]);

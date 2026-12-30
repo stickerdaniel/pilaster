@@ -1,9 +1,11 @@
 import * as Effect from 'effect/Effect';
 import type * as Scope from 'effect/Scope';
+import * as Struct from 'effect/Struct';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { expect, test } from 'vitest';
 import { generateFixtures } from '../fixtures.ts';
+import { Parts } from './Parts.ts';
 import { button, surface, visit } from '../testing/app.ts';
 import { startDemo } from '../testing/server.ts';
 
@@ -28,6 +30,10 @@ const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 
 type Session = Effect.Success<ReturnType<typeof visit>>;
 type Target = Parameters<Session['click']>[0];
+
+interface Counts {
+	readonly definition: { readonly input: Readonly<Record<string, unknown>> };
+}
 
 const SHOW = 'Show to everybody';
 const item = (name: string) => HtmlLocator.role('menuitem', { name });
@@ -227,11 +233,135 @@ test('a person without the right is not offered the action', () =>
 		})
 	));
 
-const pageBox = HtmlLocator.role('checkbox', { name: 'Select this page' });
+const headBox = HtmlLocator.role('checkbox', { name: 'Select all rows' });
 const act = Effect.fn(function* (session: Session, count: string) {
 	yield* session.click(button(`Actions for ${count} selected parts`));
 	yield* press(session, item(`Show ${count} parts to everybody`));
 });
+
+const nameOf = (part: number) => `Part ${String(part).padStart(4, '0')}`;
+const partBox = (part: number) => HtmlLocator.role('checkbox', { name: `Select ${nameOf(part)}` });
+const INTERNAL = '/parts?internal=true&page_size=100&sort=name.asc';
+const allBut = Effect.fn(function* (session: Session, count: number) {
+	yield* press(session, headBox);
+	yield* session.click(partBox(0));
+	yield* session.clickWithShift(partBox(count - 1));
+	yield* session.answered;
+});
+const shownBySomebodyElse = Effect.fn(function* (
+	session: Session,
+	client: Effect.Success<ReturnType<typeof startDemo>>['client'],
+	count: number
+) {
+	yield* Effect.forEach(
+		Array.from({ length: count }, (_, index) => `p${index}`),
+		(id) => client.ShowPart({ id }),
+		{ concurrency: 10 }
+	);
+	yield* session.setVisible(false);
+	yield* session.setVisible(true);
+	yield* session.answered;
+	for (let left = 40; left > 0 && session.root.all(partBox(0)).length > 0; left -= 1) {
+		yield* Effect.sleep('250 millis');
+		yield* session.wait('2 seconds');
+		yield* session.answered;
+	}
+	yield* session.expect(partBox(0)).toBeAbsent();
+});
+
+test('parts that left the list after a person took them out count once, and 130 others ask', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client } = yield* startDemo(partsOf(230));
+			const session = yield* opened(url, INTERNAL);
+			yield* allBut(session, 100);
+			yield* session.expect(Locator.text('130 of 230 parts selected')).toExist();
+			yield* shownBySomebodyElse(session, client, 100);
+			yield* session.expect(Locator.text('130 of 130 parts selected')).toExist();
+			yield* session.expect(headBox).toHaveAttribute('aria-checked', 'true');
+			yield* act(session, '130');
+			yield* session.expect(Locator.inside(surface, Locator.text('130 selected parts'))).toExist();
+			expect(session.inputs('ShowPartOnMany')).toEqual([]);
+		})
+	));
+
+test('the actions stay while a part is ticked, also when more parts than these were taken out', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client } = yield* startDemo(partsOf(10));
+			const session = yield* opened(url, INTERNAL);
+			yield* allBut(session, 6);
+			yield* shownBySomebodyElse(session, client, 6);
+			yield* session.expect(Locator.text('4 of 4 parts selected')).toExist();
+			yield* act(session, '4');
+			yield* session.expect(surface).toBeAbsent();
+			expect(session.inputs('ShowPartOnMany')).toHaveLength(1);
+		})
+	));
+
+test('until the server has counted, an action asks when the list has more than 100 parts', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(partsOf(130));
+			const session = yield* opened(url, INTERNAL);
+			yield* press(session, headBox);
+			yield* session.click(partBox(0));
+			yield* session.hold(['PartCount']);
+			yield* session.clickWithShift(partBox(39));
+			yield* session.progressed;
+			yield* session.expect(Locator.text('90 of 130 parts selected')).toExist();
+			yield* session.click(button('Actions for 90 selected parts'));
+			yield* session.click(item('Show 90 parts to everybody'));
+			yield* session.progressed;
+			yield* session.expect(Locator.inside(surface, Locator.text('All parts but 40'))).toExist();
+			expect(session.inputs('ShowPartOnMany')).toEqual([]);
+			yield* session.answered;
+			yield* press(session, Locator.inside(surface, button('Cancel')));
+			yield* act(session, '90');
+			yield* session.expect(surface).toBeAbsent();
+			expect(session.inputs('ShowPartOnMany')).toHaveLength(1);
+		})
+	));
+
+test('a page whose parts are all taken out leaves the names out of the question', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(partsOf(230));
+			const session = yield* opened(url, INTERNAL);
+			yield* allBut(session, 100);
+			yield* act(session, '130');
+			yield* session.expect(Locator.inside(surface, Locator.text('130 selected parts'))).toExist();
+			yield* session.expect(Locator.inside(surface, Locator.text('more'))).toBeAbsent();
+			expect(
+				session.root.all(Locator.inside(surface, Locator.tag('p'))).map(Locator.textOf)
+			).toEqual(['130 selected parts']);
+		})
+	));
+
+test('a list whose own query counts without the parts taken out names no number and asks', () =>
+	run(
+		Effect.gen(function* () {
+			const { reads } = Parts;
+			const input = Struct.omit((reads.total as unknown as Counts).definition.input, ['except']);
+			const total = Object.create(reads.total, { definition: { value: { input } } }) as object;
+			Object.assign(Object.getPrototypeOf(Parts), { reads: { ...reads, total } });
+			yield* Effect.addFinalizer(() =>
+				Effect.sync(() => Object.assign(Object.getPrototypeOf(Parts), { reads }))
+			);
+			const { url } = yield* startDemo(partsOf(10));
+			const session = yield* opened(url, INTERNAL);
+			yield* allBut(session, 2);
+			yield* session.expect(Locator.text('All parts but 2')).toExist();
+			yield* press(session, button('Actions for all parts but 2'));
+			yield* press(session, item(SHOW));
+			yield* session.expect(Locator.inside(surface, Locator.text('All parts but 2'))).toExist();
+			expect(session.inputs('ShowPartOnMany')).toEqual([]);
+			yield* press(session, Locator.inside(surface, button(SHOW)));
+			expect(session.inputs('ShowPartOnMany')).toMatchObject([
+				{ chosen: { except: ['p0', 'p1'] } }
+			]);
+		})
+	));
 
 test.each([25, 100])('100 ticked parts run at once and 101 ask, with %i on a page', (size) =>
 	run(
@@ -240,16 +370,16 @@ test.each([25, 100])('100 ticked parts run at once and 101 ask, with %i on a pag
 			const session = yield* opened(url, `/parts?page_size=${size}`);
 			for (let ticked = 0; ticked < 100; ticked += size) {
 				if (ticked > 0) yield* press(session, button('Go to next page'));
-				yield* press(session, pageBox);
+				yield* press(session, partBox(ticked));
+				yield* session.clickWithShift(partBox(ticked + size - 1));
 			}
 			yield* press(session, button('Go to next page'));
-			const next = HtmlLocator.role('checkbox', { name: 'Select Part 0100' });
-			yield* press(session, next);
+			yield* press(session, partBox(100));
 			yield* act(session, '101');
 			yield* session.expect(Locator.inside(surface, Locator.text('101 selected parts'))).toExist();
 			expect(session.inputs('ShowPartOnMany')).toEqual([]);
 			yield* press(session, Locator.inside(surface, button('Cancel')));
-			yield* press(session, next);
+			yield* press(session, partBox(100));
 			yield* act(session, '100');
 			yield* session.expect(surface).toBeAbsent();
 			const [{ chosen } = { chosen: {} }] = session.inputs('ShowPartOnMany');
@@ -266,8 +396,7 @@ test.each([
 		Effect.gen(function* () {
 			const { url } = yield* startDemo(partsOf(parts));
 			const session = yield* opened(url, '/parts');
-			yield* press(session, pageBox);
-			yield* press(session, button(`Select all ${count}`));
+			yield* press(session, headBox);
 			yield* act(session, count);
 			const start = Locator.inside(surface, button(`Show ${count} parts to everybody`));
 			if (asks) {

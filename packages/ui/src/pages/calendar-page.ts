@@ -524,11 +524,7 @@ export const calendarPageOf = (
 							}).run(ShowNew.make({ phone }))
 						: model;
 				const askFor = (row: AnyRow, action: string) => {
-					return $.set({ ...model, opened: null }).emit(
-						action === kit.update?.actionName
-							? PageEvents.OpenedForm({ id: row.record.id })
-							: PageEvents.Asked({ action, row: plainRow(row) })
-					);
+					return $.set({ ...model, opened: null }).emit(kit.askedFor(action, plainRow(row)));
 				};
 				return CalendarMessage.match(asked, {
 					Measured: ({ width }) =>
