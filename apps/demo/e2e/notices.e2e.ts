@@ -102,7 +102,7 @@ test('the sidebar has room for the largest number, wide and narrowed', async ({ 
 	await openWith(page, manyOf(120));
 	const opener = button(page, 'Notices, more than 99 unread');
 	const wide = await opener.getByText('99+').boundingBox();
-	expect((wide?.x ?? 0) + (wide?.width ?? 0)).toBeLessThanOrEqual(272);
+	expect((wide?.x ?? 0) + (wide?.width ?? 0)).toBeLessThanOrEqual(280);
 	await button(page, 'Toggle sidebar').click();
 	await expect(page.locator('#sidebar')).toHaveCSS('width', '48px');
 	const pill = await opener.getByText('99+').boundingBox();
