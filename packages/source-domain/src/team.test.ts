@@ -459,6 +459,21 @@ describe('the database of the team', () => {
 			})
 		));
 
+	test('has no view with the name of a person as soon as they are forgotten', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, forget, isNowhere, linesOf } = yield* openPostgres;
+				yield* keep(ada);
+				yield* isNowhere('Ada Lovelace', (line) => !line.includes('PilasterTeamArranged'));
+				const ofViews = Effect.map(linesOf('Ada Lovelace'), (lines) =>
+					lines.filter((line) => line.includes('PilasterTeam'))
+				);
+				expect(yield* ofViews).not.toEqual([]);
+				yield* forget('u-ada-71');
+				expect(yield* ofViews).toEqual([]);
+			})
+		));
+
 	test('has neither the id nor the name of a person who was forgotten outside the key of their empty desk, a refused save included', () =>
 		run(
 			Effect.gen(function* () {
