@@ -27,29 +27,25 @@ test('a press waits for the code that the page loads for it', () =>
 		})
 	));
 
-test(
-	'a page whose source sleeps on the clock of the test says so before the test runs out',
-	() =>
-		run(
-			Effect.gen(function* () {
-				const { arrange, pulse } = deskIn('1', {
-					get: () => null,
-					set: () => undefined,
-					inputOf: () => undefined,
-					take: () => undefined
-				});
-				const slow: typeof pulse = (held) => Effect.delay(pulse(held), '50 millis');
-				const views = houseWith(SMALL, { arrange, pulse: slow }) as never;
-				const session = yield* visit('', { url: '/rooms', measured: true, views });
-				expect(yield* reasonOf(session.answered)).toContain(
-					'The page waits for the clock of the test. Move it with session.wait'
-				);
-				yield* session.wait('250 millis');
-				yield* session.answered;
-			})
-		),
-	20_000
-);
+test('a page whose source sleeps on the clock of the test says so before the test runs out', () =>
+	run(
+		Effect.gen(function* () {
+			const { arrange, pulse } = deskIn('1', {
+				get: () => null,
+				set: () => undefined,
+				inputOf: () => undefined,
+				take: () => undefined
+			});
+			const slow: typeof pulse = (held) => Effect.delay(pulse(held), '50 millis');
+			const views = houseWith(SMALL, { arrange, pulse: slow }) as never;
+			const session = yield* visit('', { url: '/rooms', measured: true, views });
+			expect(yield* reasonOf(session.answered)).toContain(
+				'The page waits for the clock of the test. Move it with session.wait'
+			);
+			yield* session.wait('250 millis');
+			yield* session.answered;
+		})
+	));
 
 test('a press on a name that is no key says so at once', () =>
 	run(
