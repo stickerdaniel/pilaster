@@ -181,13 +181,14 @@ export class Workshops extends Records.Resource('Workshops', {
 
 The form says which record it copies, and nothing is stored before the person saves. The new record has an id and a history of its own.
 
-| What the record has                              | What the form has                               |
-| ------------------------------------------------ | ----------------------------------------------- |
-| a value the person sees and may write            | the same value                                  |
-| [parts](fields.md#parts-of-a-record)             | the same parts, each with an id of its own      |
-| a relation to a record that is archived          | an empty box, as in every form for a new record |
-| a slug, a file or a picture                      | an empty field                                  |
-| a field that is [hidden](rights.md) or read only | the value every new record starts with          |
+| What the record has                              | What the form has                                                         |
+| ------------------------------------------------ | ------------------------------------------------------------------------- |
+| a value the person sees and may write            | the same value                                                            |
+| [parts](fields.md#parts-of-a-record)             | the same parts, each with an id of its own                                |
+| a relation to a record that is archived          | an empty box, as in every form for a new record                           |
+| a list of relations with an archived record      | the whole list. The person takes the archived record out before they save |
+| a slug, a file or a picture                      | an empty field                                                            |
+| a field that is [hidden](rights.md) or read only | the value every new record starts with                                    |
 
 A [`create` action of your own](actions.md) gets the values of the inputs that are named like a field of the record. An action without such an input stops the admin at the start with a message. The address of the form is `/workshops/new?copy-of=<id>`, so a page of your own can link to it.
 
