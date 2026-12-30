@@ -1,13 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import {
-	expect,
-	test as base,
-	type Browser,
-	type Locator,
-	type Page,
-	type Request
-} from '@playwright/test';
+import { expect, type Browser, type Locator, type Page, type Request } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Scope from 'effect/Scope';
@@ -15,6 +8,7 @@ import { tokenOf } from '../src/acting.ts';
 import { generateFixtures, threeBookings, type FixtureSet } from '../src/fixtures.ts';
 import { startDemo } from '../src/testing/server.ts';
 import { DIST } from '../src/testing/dist.ts';
+import { test as base } from './day.ts';
 import { stall } from './stall.ts';
 
 const ORIGIN = 'http://localhost';
@@ -25,7 +19,7 @@ export const three = threeBookings(set);
 
 export type Demo = Effect.Success<ReturnType<typeof startDemo>>;
 
-export type Start = (bookings: FixtureSet, now?: number) => Promise<Demo>;
+type Start = (bookings: FixtureSet) => Promise<Demo>;
 
 const endRoutes = (browser: Browser) =>
 	Promise.allSettled(
@@ -37,10 +31,8 @@ const endRoutes = (browser: Browser) =>
 
 export const serve = async (browser: Browser, use: (start: Start) => Promise<void>) => {
 	const scope = Scope.makeUnsafe();
-	await use((bookings, now) =>
-		Effect.runPromise(
-			Effect.provideService(startDemo(bookings, undefined, now), Scope.Scope, scope)
-		)
+	await use((bookings) =>
+		Effect.runPromise(Effect.provideService(startDemo(bookings), Scope.Scope, scope))
 	);
 	await endRoutes(browser);
 	await Effect.runPromise(Scope.close(scope, Exit.void));

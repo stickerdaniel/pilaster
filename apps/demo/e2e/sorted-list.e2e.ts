@@ -1,6 +1,7 @@
 import { join } from 'node:path';
-import { expect, test, type BrowserContextOptions, type Page } from '@playwright/test';
+import { expect, type BrowserContextOptions, type Page } from '@playwright/test';
 import { DIST } from '../src/testing/dist.ts';
+import { test } from './day.ts';
 import { fingerOn } from './finger.ts';
 
 const ORIGIN = 'http://localhost';
