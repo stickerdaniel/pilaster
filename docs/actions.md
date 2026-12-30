@@ -262,16 +262,16 @@ After a save, a message says "Hinge saved" with the button "Undo". `Ctrl Z` or `
 
 Undo runs the update action of the resource with the former values of the fields that this save changed. The rights, the checks and the history are those of the form. The history keeps both entries. All fields of the save go back together, or none does:
 
-| What happened after the save                | What the person reads                                               |
-| ------------------------------------------- | ------------------------------------------------------------------- |
-| nothing, or a change of other fields        | "Price is 14.00 € again"                                            |
-| somebody else changed the same field        | "Price stays 13.00 €. Bo Lind changed it meanwhile."                |
-| the record that the field named is archived | "Supplier stays Brio. ACME can no longer be chosen."                |
-| a check refuses the former value            | "The change stays", with the text of the check                      |
-| the field is closed to the person now       | "The change stays. Price is closed to you now."                     |
-| somebody archived the record                | "The change stays. Bo Lind archived it."                            |
-| the person may no longer change the record  | "The change stays. You can no longer change this product."          |
-| no answer comes                             | a message that offers "Send again". The server counts the undo once |
+| What happened after the save                | What the person reads                                              |
+| ------------------------------------------- | ------------------------------------------------------------------ |
+| nothing, or a change of other fields        | "Price is 14.00 € again"                                           |
+| somebody else changed the same field        | "Price stays 13.00 €. Bo Lind changed it meanwhile."               |
+| the record that the field named is archived | "Supplier stays Brio. ACME can no longer be chosen."               |
+| a check refuses the former value            | "The change stays", with the text of the check                     |
+| the field is closed to the person now       | "The change stays. Price is closed to you now."                    |
+| somebody archived the record                | "The change stays. Bo Lind archived it."                           |
+| the person may no longer change the record  | "The change stays. You can no longer change this product."         |
+| no answer comes                             | a message that offers "Try again". The server counts the undo once |
 
 A message about a refusal stays until the person closes it, and "Open" leads to the record. A save has no "Undo" when it creates a record, when it runs an update command of your own, or when it changes a list of parts, a list of keys and values, a file or a link.
 

@@ -235,7 +235,7 @@ describe.each(['memory', 'Postgres'] as const)('a person takes back a save in %s
 				yield* session.wait('1 minute');
 				yield* session.answered;
 				yield* session.expect(toast).toHaveText(/^No answer from the server/);
-				yield* session.press(inToast('Send again'));
+				yield* session.press(inToast('Try again'));
 				yield* session.expect(toast).toHaveText('Price is 14 again');
 				const [, ...undos] = stall.commandIds('UpdateGood');
 				expect(undos).toHaveLength(5);
