@@ -105,31 +105,46 @@ export const openPlaces = Effect.fn(function* ({ emptyDatabase }: Postgres) {
 	return { sql, database, tables, placesOf, idsIn, quiet, resting };
 });
 
-export const openDatabase = Effect.fn(function* (postgres: Postgres) {
-	const { sql, database, tables, placesOf, idsIn, quiet } = yield* openPlaces(postgres);
-	const serve = Effect.fn(function* ({
-		ending,
-		hold,
-		before = () => Effect.void,
-		fillsTables = true,
-		...release
-	}: Serving = {}) {
-		const scope = yield* Scope.make();
-		yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void));
-		const plain = layerPostgres(database);
-		const stepped = Layer.provide(steppedBy(before, fillsTables), plain);
-		const shop = yield* openShop({
-			...release,
-			store: ending ? Layer.provide(ending.layerStore, stepped) : stepped,
-			host: oneProcessWith({ ...ending?.seams, ...(hold && { hold }) }).pipe(
-				Layer.provide(database),
-				Layer.orDie
-			)
-		}).pipe(Scope.provide(scope));
-		return { ...shop, stop: Scope.close(scope, Exit.void) };
+interface Hosting {
+	readonly store: Layer.Layer<RecordStore, unknown>;
+	readonly host: NonNullable<NonNullable<Parameters<typeof openShop>[0]>['host']>;
+}
+
+export const databaseOf = <Options extends object, Shop, E>(
+	open: (options: Options & Hosting) => Effect.Effect<Shop, E, Scope.Scope>
+) =>
+	Effect.fn(function* (postgres: Postgres) {
+		const { sql, database, tables, placesOf, idsIn, quiet } = yield* openPlaces(postgres);
+		const serve = Effect.fn(function* (
+			{
+				ending,
+				hold,
+				before = () => Effect.void,
+				fillsTables = true,
+				...release
+			}: Omit<Serving, keyof Release> & Options = {} as Options
+		) {
+			const scope = yield* Scope.make();
+			yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void));
+			const plain = layerPostgres(database);
+			const stepped = Layer.provide(steppedBy(before, fillsTables), plain);
+			const shop = yield* open({
+				...(release as unknown as Options),
+				store: ending ? Layer.provide(ending.layerStore, stepped) : stepped,
+				host: oneProcessWith({ ...ending?.seams, ...(hold && { hold }) }).pipe(
+					Layer.provide(database),
+					Layer.orDie
+				)
+			}).pipe(Scope.provide(scope));
+			return { ...shop, stop: Scope.close(scope, Exit.void) };
+		});
+		return { sql, database, tables, placesOf, places: placesOf(SECRET), idsIn, quiet, serve };
 	});
-	return { sql, database, tables, placesOf, places: placesOf(SECRET), idsIn, quiet, serve };
-});
+export const openDatabase = databaseOf<
+	Release & Pick<Serving, 'clock' | 'heard' | 'onRunner'>,
+	OpenShop,
+	unknown
+>(openShop as never);
 export type Database = Effect.Success<ReturnType<typeof openDatabase>>;
 
 export const eventually = <A, E, R>(

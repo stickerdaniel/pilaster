@@ -110,8 +110,35 @@ const resources = Records.all(Products, Suppliers);
 class Reports extends Domain.Model('Reports', resources) {}
 const withoutWorks = Records.all(ProductsAlone, Suppliers);
 class ReportsWithoutWorks extends Domain.Model('Reports', withoutWorks) {}
+const withoutSuppliers = Records.all(Products);
+class ReportsWithoutSuppliers extends Domain.Model('Reports', withoutSuppliers) {}
 export class ReportsApi extends Domain.Api('ReportsApi', { model: Reports }) {}
 class ReportsWithoutWorksApi extends Domain.Api('ReportsApi', { model: ReportsWithoutWorks }) {}
+class ReportsWithoutSuppliersApi extends Domain.Api('ReportsApi', {
+	model: ReportsWithoutSuppliers
+}) {}
+
+const RELEASES = {
+	whole: {
+		model: Layer.provideMerge(resources.guards, Reports.layer(resources.layer)),
+		api: ReportsApi
+	},
+	withoutWorks: {
+		model: Layer.provideMerge(
+			withoutWorks.guards,
+			ReportsWithoutWorks.layer(withoutWorks.layer)
+		) as unknown as never,
+		api: ReportsWithoutWorksApi as unknown as typeof ReportsApi
+	},
+	withoutSuppliers: {
+		model: Layer.provideMerge(
+			withoutSuppliers.guards,
+			ReportsWithoutSuppliers.layer(withoutSuppliers.layer)
+		) as unknown as never,
+		api: ReportsWithoutSuppliersApi as unknown as typeof ReportsApi
+	}
+};
+export type Release = keyof typeof RELEASES;
 
 export type Running = RunningFor<Someone>;
 export type SeenProduct = SeenRow<typeof Products>;
@@ -206,7 +233,7 @@ export const openReports = Effect.fn(function* ({
 	pace = {},
 	clock,
 	does = {},
-	hasWorks = true,
+	release = 'whole',
 	storage = makeStorage()
 }: {
 	readonly store?: Layer.Layer<RecordStore, unknown>;
@@ -214,7 +241,7 @@ export const openReports = Effect.fn(function* ({
 	readonly pace?: Partial<typeof RunPace.Service>;
 	readonly clock?: Clock.Clock;
 	readonly does?: Partial<Does>;
-	readonly hasWorks?: boolean;
+	readonly release?: Release;
 	readonly storage?: Pick<ReturnType<typeof makeStorage>, 'layer'>;
 } = {}) {
 	const time = yield* makeTime;
@@ -258,12 +285,7 @@ export const openReports = Effect.fn(function* ({
 		StockText.toLayer(Effect.succeed((asked, run) => doing.text(asked, run))),
 		StockFile.toLayer(Effect.succeed((asked, run) => doing.file(asked, run)))
 	);
-	const model = hasWorks
-		? Layer.provideMerge(resources.guards, Reports.layer(resources.layer))
-		: (Layer.provideMerge(
-				withoutWorks.guards,
-				ReportsWithoutWorks.layer(withoutWorks.layer)
-			) as unknown as never);
+	const { model, api } = RELEASES[release];
 	const context = yield* Layer.build(
 		model.pipe(
 			Layer.provide(host ? Layer.empty : WorkflowEngine.layerMemory),
@@ -280,7 +302,6 @@ export const openReports = Effect.fn(function* ({
 		RpcMiddleware.layerClient(SignedIn, ({ request, next }) =>
 			next({ ...request, headers: Headers.set(request.headers, 'person', id) })
 		);
-	const api = hasWorks ? ReportsApi : (ReportsWithoutWorksApi as unknown as typeof ReportsApi);
 	const as = (id: string) => here(Effect.provide(api.clientInProcess, carry(id)));
 	const ada = yield* as('ada');
 	type Client = typeof ada;

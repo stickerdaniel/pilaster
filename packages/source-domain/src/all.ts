@@ -78,6 +78,10 @@ type DecisionsOf<O> = O extends { readonly decisions: infer D extends readonly u
 	? D
 	: readonly [];
 
+type EndsOf<O> = O extends { readonly between: unknown; readonly End: infer End }
+	? readonly [End]
+	: readonly [];
+
 type Joined<Lists> = Lists extends readonly [infer First extends readonly unknown[], ...infer Rest]
 	? readonly [...First, ...Joined<Rest>]
 	: readonly [];
@@ -131,7 +135,8 @@ export interface All<
 		DeskStore<Session>,
 		typeof PilasterImports,
 		typeof PilasterImportPart,
-		typeof PilasterTeam
+		typeof PilasterTeam,
+		...Joined<{ [I in keyof Rs]: EndsOf<Rs[I]['from']> }>
 	];
 	readonly decisions: readonly [
 		...Joined<{ [I in keyof Rs]: DecisionsOf<Rs[I]['from']> }>,
@@ -214,9 +219,19 @@ export const allWith =
 						pulseLive(setup as never, pulse as never, desk as never, {
 							rights,
 							readings,
-							works
+							works,
+							searched
 						}),
 						searchLive(setup as never, search as never, searched)
+					)
+			)
+		);
+		const linked = Layer.unwrap(
+			Effect.map(
+				Effect.promise(() => import('./server.ts')),
+				({ linksLive }) =>
+					linksLive(
+						resources.flatMap(({ from, reading }) => ('between' in from ? [reading.listed] : []))
 					)
 			)
 		);
@@ -227,7 +242,10 @@ export const allWith =
 				desk.Store,
 				PilasterImports,
 				PilasterImportPart,
-				PilasterTeam
+				PilasterTeam,
+				...resources.flatMap(({ from }) =>
+					'End' in from ? [from.End as Domain.Aggregate.Any] : []
+				)
 			],
 			decisions: [
 				...resources.flatMap(({ from }) => ('decisions' in from ? (from.decisions as []) : [])),
@@ -261,6 +279,8 @@ export const allWith =
 			],
 			compactions: [desk.Keep, PilasterKeepTeam],
 			guards: Layer.merge(guardsWith(setup.person), ServerOnlyLive),
-			layer: resources.reduce<AnyLayer>((merged, { layer }) => Layer.merge(merged, layer), layer)
+			layer: resources
+				.reduce<AnyLayer>((merged, { layer }) => Layer.merge(merged, layer), layer)
+				.pipe(Layer.provide(linked))
 		} as unknown as All<Rs, Session, Person>;
 	};

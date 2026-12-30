@@ -1,6 +1,7 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
+import * as SecureRandom from 'effect/crypto/SecureRandom';
 import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -27,7 +28,7 @@ import {
 	type Right,
 	type SourceOf
 } from '#repo/core/internal';
-import { checkDeletions } from './deleting-parts.ts';
+import { checkDeletions, checkLinks } from './deleting-parts.ts';
 import { checkFileParts } from './file-parts.ts';
 import { lostMistake } from './lost.ts';
 import { lensSourceOf, sourceOf, type Fits, type MappingOf } from './source.ts';
@@ -78,7 +79,7 @@ const newest = (held: readonly Receipt[], receipts: readonly Receipt[]) =>
 					: [...kept.filter(({ stream }) => stream !== receipt.stream), receipt],
 			held
 		)
-		.slice(-HELD_STREAMS);
+		.slice(-Math.max(HELD_STREAMS, receipts.length));
 
 const failureOf = ({ rejects, middleware }: Guards, cause: Cause.Cause<unknown>) => {
 	const error = Cause.hasDies(cause)
@@ -277,14 +278,14 @@ const panelSourceOf =
 						: refuse(`${api.apiName} does not serve ${start}`);
 				},
 				answer: (id) => ask(answer, { id }) as ReturnType<RunSource['answer']>,
-				cancel: (id) => send(cancel, { id }, crypto.randomUUID()),
+				cancel: (id) => send(cancel, { id }, SecureRandom.uuidV4Unsafe()),
 				result: (id) => ask(result, { id }) as ReturnType<RunSource['result']>
 			};
 		return {
 			...(runs && { runs }),
 			...(imports && { imports }),
 			...(arrange && {
-				arrange: (id, changes) => send(arrange, { id, changes }, crypto.randomUUID())
+				arrange: (id, changes, commandId) => send(arrange, { id, changes }, commandId)
 			}),
 			...(search && {
 				search: {
@@ -369,6 +370,7 @@ type MappingFor<R extends AnyResource> = R extends Bound
 export const connect = <A extends Domain.Api.Any>(api: A) => {
 	checkOwnParts(api);
 	checkDeletions(api);
+	checkLinks(api);
 	checkFileParts(api);
 	const Connected = Context.Service<ConnectionTo<A['apiName']>, Connection>()(
 		`source-domain/${api.apiName}`

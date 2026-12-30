@@ -2,6 +2,7 @@ import * as Domain from '@alchemy.run/domain';
 import type * as Rpc from 'effect/rpc/Rpc';
 import * as Schema from 'effect/Schema';
 import * as SchemaIssue from 'effect/SchemaIssue';
+import * as SchemaTransformation from 'effect/SchemaTransformation';
 
 type Fields = Schema.Struct.Fields;
 type Payload = Schema.Struct<{ readonly input: Schema.Struct<Fields> }>;
@@ -63,3 +64,34 @@ export const StrictQuery = ((...given: Parameters<typeof Domain.Query>) =>
 
 export const StrictCommand = ((...given: Parameters<typeof Domain.Command>) =>
 	strict(Domain.Command(...given))) as unknown as typeof Domain.Command;
+
+const Commits = Schema.Array(
+	Schema.Struct({
+		stream: Schema.String,
+		version: Schema.Number,
+		sig: Schema.optional(Schema.String)
+	})
+);
+
+export const withoutCommitsOf = <C>(aggregateName: string, command: C): C => {
+	const Declared = command as unknown as Call;
+	const told = Commits.pipe(
+		Schema.decodeTo(
+			Commits,
+			SchemaTransformation.transform({
+				decode: (commits) => commits,
+				encode: (commits) => commits.filter(({ stream }) => !stream.startsWith(`${aggregateName}/`))
+			})
+		)
+	);
+	let served: Served | undefined;
+	return class extends Declared {
+		static override get rpc() {
+			const { rpc } = Declared;
+			const { fields } = rpc.successSchema as unknown as Schema.Struct<Fields>;
+			return (served ??= rpc.setSuccess(
+				Schema.Struct({ ...fields, commits: told })
+			) as unknown as Served);
+		}
+	} as unknown as C;
+};

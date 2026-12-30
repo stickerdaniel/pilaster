@@ -63,13 +63,14 @@ export const openBoard = async (
 	page: Page,
 	path: string,
 	file = 'e2e/board.html',
-	person?: string
+	person?: string,
+	origin = ORIGIN
 ) => {
 	await signIn(page, person);
-	await page.route(`${ORIGIN}/**`, (route) =>
+	await page.route(`${origin}/**`, (route) =>
 		route.fulfill({ path: fileFor(new URL(route.request().url()).pathname, file) })
 	);
-	await page.goto(`${ORIGIN}${path}`);
+	await page.goto(`${origin}${path}`);
 };
 
 const isStream = (request: Request) => /"tag":"\w+\.watch"/.test(request.postData() ?? '');
@@ -262,7 +263,10 @@ export const tabTo = async (target: Locator) => {
 		if (way === null) return;
 		await target.page().keyboard.press(way);
 	}
-	await expect(target).toBeFocused();
+	const passed = await target.evaluate(({ localName, role, ariaLabel }) =>
+		[localName, role, ariaLabel].filter(Boolean).join(' ')
+	);
+	await expect(target, `The Tab key passes over: ${passed}`).toBeFocused();
 };
 
 export const placesIn = (page: Page, those = 'input, textarea, button, label, [role=textbox]') =>

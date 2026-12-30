@@ -15,12 +15,14 @@ export type UploadState =
 	| { readonly _tag: 'Failed'; readonly sent: number; readonly reason: string }
 	| { readonly _tag: 'There'; readonly key: string };
 
-export interface Started {
+interface Started {
 	readonly id: string;
 	readonly file: File;
 	readonly path: string;
 	readonly instead: string | undefined;
 }
+
+export type Starts = Started | readonly Started[];
 
 export interface Upload extends Started {
 	readonly state: UploadState;
@@ -38,4 +40,4 @@ const asGiven = <A>() =>
 export const UploadState = asGiven<UploadState>();
 export const Uploads = asGiven<Uploads>();
 export const FormUploads = asGiven<FormUploads>();
-export const MayStart = asGiven<Started | undefined>();
+export const MayStart = asGiven<Starts | undefined>();

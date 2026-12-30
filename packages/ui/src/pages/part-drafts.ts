@@ -102,6 +102,8 @@ export const ordered = (rows: Rows, order: readonly string[]): Rows => {
 	).flatMap((id) => held.get(id) ?? []);
 };
 
+export type PartDrafts = ReturnType<typeof partDraftsOf>;
+
 export const partDraftsOf = (field: AnyBoundField) => {
 	const { id: list, columns, title } = field;
 	const setup = partsIn(field.schema) as PartsSetup;
@@ -118,7 +120,7 @@ export const partDraftsOf = (field: AnyBoundField) => {
 	const isSameRow = (one: Drafts, other: Drafts) =>
 		inner.every(({ field: { id } }) => one[id] === other[id]);
 
-	const valueOf = ({ id, drafts }: PartRow, stored: readonly Part[]): Part => {
+	const valueOf = ({ id, drafts }: PartRow, stored: readonly Part[], isNew = false): Part => {
 		const same = stored.find((part) => isSameRow(startOf(part), drafts));
 		if (same) return same;
 		const states = stored.map((record) => ({ record }));
@@ -126,7 +128,9 @@ export const partDraftsOf = (field: AnyBoundField) => {
 			inner.map((entry) => {
 				const { id, empty, schema } = entry.field;
 				const sent = sentOf(entry, drafts, states);
-				return [id, sent ?? (drafts[id] === empty ? initialOf(schema) : undefined)];
+				const isUntouched = drafts[id] === empty;
+				const isMade = isUntouched && (sent === undefined || (isNew && empty === ''));
+				return [id, isMade ? initialOf(schema) : sent];
 			})
 		);
 		const whole = Object.entries(nestedIn(inner, flat)).map(([owner, value]) => {
@@ -139,12 +143,10 @@ export const partDraftsOf = (field: AnyBoundField) => {
 
 	const sent = (draft: string, lists: readonly unknown[]) => {
 		const held = lists.map((parts) => partsById(partsHeldIn(parts)));
-		return thereIn(rowsIn(draft)).map((row) =>
-			valueOf(
-				row,
-				held.flatMap((parts) => parts.get(row.id) ?? [])
-			)
-		);
+		return thereIn(rowsIn(draft)).map((row) => {
+			const stored = held.flatMap((parts) => parts.get(row.id) ?? []);
+			return valueOf(row, stored, stored.length === 0);
+		});
 	};
 
 	const draftOfParts = memoize((parts: readonly Part[]) =>
@@ -258,7 +260,7 @@ export const partDraftsOf = (field: AnyBoundField) => {
 			...field,
 			empty: '',
 			draft: draftOf,
-			parse: (draft: string) => sent(draft, [])
+			parse: (draft: string) => thereIn(rowsIn(draft)).map((row) => valueOf(row, []))
 		} as AnyBoundField,
 		inner,
 		noun,

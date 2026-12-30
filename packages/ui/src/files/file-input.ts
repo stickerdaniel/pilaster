@@ -22,9 +22,9 @@ import type { Kit } from '../pages/kit.ts';
 import { draftFor, heldIn, pathFor } from './form-uploads.ts';
 import { openFile, saveFile } from './open-file.ts';
 import { pictureOf } from './picture.ts';
-import { MayStart, UploadState, type Started, type Uploads } from './uploads.ts';
+import { MayStart, UploadState, type Starts, type Uploads } from './uploads.ts';
 
-const Shown = Schema.Struct({
+export const UploadShown = Schema.Struct({
 	id: Schema.String,
 	file: Schema.instanceOf(File),
 	instead: Schema.UndefinedOr(Schema.String),
@@ -39,7 +39,7 @@ const Props = Schema.Struct({
 	path: Schema.String,
 	draft: Schema.String,
 	before: Schema.String,
-	upload: Schema.NullOr(Shown),
+	upload: Schema.NullOr(UploadShown),
 	record: Schema.NullOr(Schema.String),
 	picture: Schema.Boolean,
 	busy: Schema.Boolean,
@@ -85,7 +85,7 @@ const FocusFile = Command.make('FocusFile', { args: { ref: Renderer.Ref } }, ({ 
 	)
 );
 
-const nounOf = (accept: readonly string[]) =>
+export const nounOf = (accept: readonly string[]) =>
 	accept.length > 0 && accept.every((type) => type.startsWith('image/')) ? 'picture' : 'file';
 
 const fileInputOf = (kit: Kit) => {
@@ -302,11 +302,11 @@ export interface FileAsked<Msg> {
 	readonly error?: string | undefined;
 	readonly repeats?: boolean;
 	readonly clash?: Clash<Msg> | undefined;
-	readonly onChange: (draft: string, label?: string, upload?: Started) => Msg;
+	readonly onChange: (draft: string, label?: string, upload?: Starts) => Msg;
 	readonly onMoved: (id: string, state: UploadState) => Msg;
 }
 
-const uploadIn = (uploads: Uploads, draft: string) => {
+export const uploadIn = (uploads: Uploads, draft: string) => {
 	const key = heldIn(draft)?.key;
 	if (key === undefined) return null;
 	const found = Object.entries(uploads).find(

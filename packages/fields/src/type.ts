@@ -44,6 +44,7 @@ export interface Note {
 	readonly reserved?: readonly string[] | undefined;
 	readonly invalid?: boolean;
 	readonly bare?: boolean | undefined;
+	readonly placeholder?: string | undefined;
 	readonly opens?: boolean | undefined;
 }
 

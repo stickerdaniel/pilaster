@@ -151,7 +151,7 @@ export const RoutePage = Html.component({
 
 ## Keep a list out of the menu
 
-`inMenu: false` on a [resource](resources.md) takes its list out of the menu. The list keeps its address, and links to its records still work. Use it for records that a person only opens from another record, such as the lines of an order. Its [lenses](lenses.md) stand behind a button beside the title.
+`inMenu: false` on a [resource](resources.md) takes its list out of the menu. The list keeps its address, and links to its records still work. A pin of the list leaves the menu too, and no longer counts. Use it for records that a person only opens from another record, such as the lines of an order. Its [lenses](lenses.md) stand behind a button beside the title.
 
 ## A logo, and a menu that a person narrows
 
@@ -167,6 +167,33 @@ export const looks = {
 The picture is 20 pixels wide and high in the menu and 32 at the sign-in, so take a square one. An SVG with a style for `prefers-color-scheme: dark` follows the colors of the panel.
 
 A person folds a group of the menu with a press on its name. The group stays folded for this person in this browser, and the page that is open stays in sight under it. The button at the top left narrows the menu to its icons, so give each resource and each page an `icon` in [`views`](resources.md#change-a-cell-or-a-page).
+
+## A menu of more than 12 lists
+
+Up to 12 entries stand in the menu under their groups. A person who may open more gets a list of their own. Lenses, calendars and your own pages count too.
+
+- "Pinned" holds what the person needs each day. They pin a list in "All resources".
+- "Recent" holds the last four that they opened from somewhere else. Each keeps its place, and the one they opened longest ago leaves. The browser remembers them for this person alone, and the search shows them before the person types.
+- "All resources" opens every list by group, with a field that finds a name, a group or another word for it.
+
+A person sorts the pins behind "Arrange", by dragging a handle or with two taps on two handles. On a pin itself, `Alt` and an arrow move it. The server keeps the pins, so they stand on each device of the person within 30 seconds. A person has at most 30 pins, and a pin is out of sight while the person has no right to open it.
+
+`pinned: true` names what a person finds pinned on the first day, at most the first 30 that they may open. Without any, the first list of each of the first five groups is pinned. `alsoCalled` holds the other words of your team:
+
+```ts products.ts
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+import { ProductRecord } from './shop.ts';
+
+export class Products extends Records.Resource('Products', {
+	from: ProductRecord,
+	right: SignedIn,
+	title: 'name',
+	group: 'Shop',
+	pinned: true,
+	alsoCalled: ['Items', 'Stock']
+}) {}
+```
 
 ## Links under the name, and a line at the foot
 
