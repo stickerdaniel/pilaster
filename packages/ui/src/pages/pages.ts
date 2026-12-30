@@ -27,7 +27,6 @@ import type { Desk, Pages } from './desk.ts';
 import { boardOf, entryOf, kitOf, type Setup } from './kit.ts';
 import { lateRecordOf } from './late-record.ts';
 import { listPageOf } from './list-page.ts';
-import { MoveOn } from './move-on.ts';
 import { ownPageOf } from './own-page.ts';
 import { columnsIn, Keep, type Kept } from './person-store.ts';
 import { KeepFolded } from './record-lists.ts';
@@ -150,7 +149,6 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 			SignOut.layer.pipe(Layer.provideMerge(panelQueries(lists))),
 			KeepSidebar.layer,
 			KeepFolded.layer,
-			MoveOn.layer,
 			Keep.layer
 		).pipe(
 			Layer.provideMerge(sources as unknown as Layer.Layer<SourceOf<string>, never, RIn>),

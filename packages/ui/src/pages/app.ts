@@ -35,7 +35,6 @@ import {
 	type Kit
 } from './kit.ts';
 import { menuOf } from './menu.ts';
-import { moveOn, Place } from './move-on.ts';
 import { navigationOf, opensForm, recordIn, resourceIn } from './navigation.ts';
 import type { OwnPage } from './own-page.ts';
 import { Choice, Keep, Kept, keptAfter, LETTERS, lettersIn, OtherTabs } from './person-store.ts';
@@ -69,6 +68,8 @@ const Undo = Schema.Struct({
 	action: Schema.String,
 	row: Schema.NullOr(AnyRow)
 });
+
+const Place = Schema.Struct({ route: RouteValue, index: Schema.Int });
 
 const RecordRead = Schema.Struct({
 	resource: Schema.String,
@@ -118,6 +119,7 @@ export const appOf = (
 		return desks.get(spot?.resource ?? '')?.pages(spot?.lens);
 	};
 	const signOut = routes.print({ _tag: SIGN_OUT, params: {}, search: {} });
+	const replaceWith = (route: RouteValue) => Router.replace(routes, route).pipe(Command.asNoop);
 
 	const AppModel = Schema.Struct({
 		place: Place,
@@ -284,8 +286,8 @@ export const appOf = (
 				landings: { ...landings, [opener]: (landings[opener] ?? 0) + 1 }
 			});
 		return listAt !== null && place.index === listAt + 1
-			? $.set(model).run(moveOn(place, null))
-			: $.set(model).run(moveOn(place, listBefore(shown.resource, lists)));
+			? $.set(model).run(Router.Back.make({}).pipe(Command.asNoop))
+			: $.set(model).run(replaceWith(listBefore(shown.resource, lists)));
 	};
 
 	const isAt = (
@@ -596,7 +598,7 @@ export const appOf = (
 			};
 			if (route._tag === SIGN_OUT) return $.set(model).run(SignOut.make({ person }));
 			const visible = navigation.visible(route, person);
-			return sameRoute(visible, route) ? model : $.set(model).run(moveOn(model.place, visible));
+			return sameRoute(visible, route) ? model : $.set(model).run(replaceWith(visible));
 		},
 		update: {
 			ChangedRoute: ($, { place, popped }) => {
@@ -605,8 +607,7 @@ export const appOf = (
 				const { route } = place;
 				if (route._tag === SIGN_OUT) return $.run(SignOut.make({ person }));
 				const visible = navigation.visible(route, person);
-				if (!sameRoute(visible, route))
-					return $.set({ ...model, place }).run(moveOn(place, visible));
+				if (!sameRoute(visible, route)) return $.set({ ...model, place }).run(replaceWith(visible));
 				if (!popped && navigation.waitsFor(route, model.place.route, person))
 					return $.set({
 						...model,
@@ -702,7 +703,7 @@ export const appOf = (
 			ReadKept: ($, { kept }) => $.evolve({ stored: () => kept }),
 			AskedForKeys: ($) => $.evolve({ asksForKeys: (count) => count + 1 }),
 			AllowedForm: ($) => $.set({ ...$.model, form: { ...$.model.form, held: true } }),
-			RefusedForm: ($) => $.run(moveOn($.model.place, $.model.page)),
+			RefusedForm: ($) => $.run(replaceWith($.model.page)),
 			Saved: ($, { turn, change, stays }) => {
 				const model = {
 					...$.model,
@@ -782,12 +783,14 @@ export const appOf = (
 				);
 			},
 			ReleasedForm: ($) => {
-				const { form, place, pageIsBefore, page, lists } = $.model;
+				const { form, pageIsBefore, page, lists } = $.model;
 				if (!form.closing) return $.model;
 				const model = { ...$.model, form: { ...form, left: true } };
 				if (isGone(model, page))
-					return $.set(model).run(moveOn(place, listBefore(resourceIn(page) ?? '', lists)));
-				return $.set(model).run(moveOn(place, pageIsBefore ? null : page));
+					return $.set(model).run(replaceWith(listBefore(resourceIn(page) ?? '', lists)));
+				return pageIsBefore
+					? $.set(model).run(Router.Back.make({}).pipe(Command.asNoop))
+					: $.set(model).run(replaceWith(page));
 			},
 			Settled: ($, { turn }) => {
 				const settled = $.model.asked.find((each) => each.turn === turn);
