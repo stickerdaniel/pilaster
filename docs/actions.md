@@ -276,7 +276,7 @@ Undo runs the update action of the resource with the former values of the fields
 
 A message about a refusal stays until the person closes it, and "Open" leads to the record. A save has no "Undo" when it creates a record, when it runs an update command of your own, or when it changes a list of parts, a list of keys and values, a file or a link.
 
-A command of your own has "Undo" when `undoneBy` names the command that takes it back. That one has the `id` of the record as its only input, and an action of the same resource sends it. The start names the action when none does, and when `undoneBy` stands beside `answer` or `removes`, or on an action without `on`. A person without the right of the second action reads the message without the button. These two put a lamp on sale and take it off:
+A command of your own has "Undo" when `undoneBy` names the command that takes it back. That one has the `id` of the record as its only input, and an action of the same resource sends it. The start names the action when none does, and when `undoneBy` stands beside `answer` or `removes`, or on an action without `on`. The message has no button either when the server may refuse the second action: for a person without its right, for one with `during` or `blockedBy`, and for one that asks for another state of the record, such as `restores` after an action that archives nothing. These two put a lamp on sale and take it off:
 
 ```ts lamps.ts
 import * as Domain from '@alchemy.run/domain';

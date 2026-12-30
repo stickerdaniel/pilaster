@@ -437,25 +437,28 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 
 	const isPlain = (action: AnyAction) => Object.keys(inputs(action)).length === 0 && !action.answer;
 
-	const oppositeOf = ({ undoneBy, sets }: AnyAction, person: string) =>
-		onRecord.find(
-			({ command, right, when }) =>
-				command === undoneBy &&
-				holds(person)(right) &&
-				Object.entries(sets).every(([id, value]) => when[id]?.includes(value) ?? true)
+	const isSure = ({ right, blockedBy, during }: AnyAction, person: string) =>
+		!blockedBy && !during && holds(person)(right);
+
+	const oppositeOf = ({ undoneBy, sets }: AnyAction, { record }: AnyRow, person: string) => {
+		const after = Object.entries({ ...Struct.pick(valuesOf(record), ['archived']), ...sets });
+		return onRecord.find(
+			(back) =>
+				back.command === undoneBy &&
+				isSure(back, person) &&
+				after.every(
+					([id, value]) => back.when[id]?.includes(value) ?? !(id === 'archived' && value === true)
+				)
 		);
+	};
 
 	const undoOf = (action: AnyAction, { row, many }: Aim, person: string) => {
-		if (action.undoneBy) return row && !many ? oppositeOf(action, person) : undefined;
+		if (action.undoneBy) return row && !many ? oppositeOf(action, row, person) : undefined;
 		if (!action.archives || !isPlain(action) || !row || many) return undefined;
 		const after = { ...row.record, ...action.sets };
 		return onRecord.find(
 			(back) =>
-				back.restores &&
-				!back.blockedBy &&
-				!back.during &&
-				holds(person)(back.right) &&
-				stateAvailability(back, after)._tag === 'Open'
+				back.restores && isSure(back, person) && stateAvailability(back, after)._tag === 'Open'
 		);
 	};
 

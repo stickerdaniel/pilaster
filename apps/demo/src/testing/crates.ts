@@ -107,6 +107,102 @@ class Ramps extends Records.Resource('Ramps', {
 	title: 'name'
 }) {}
 
+const Barrel = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	full: Schema.Boolean
+});
+const onBarrel = {
+	middleware: [ActingPerson, MayChangeRooms],
+	input: { id: Schema.String }
+} as const;
+
+class BarrelEmpty extends Domain.Rejection('BarrelEmpty') {}
+class BarrelStored extends Domain.Event('BarrelStored', snapshotOf(Barrel)) {}
+class StoreBarrel extends Domain.Command('StoreBarrel', {
+	...onBarrel,
+	events: [BarrelStored],
+	rejects: [RecordMissing, RecordArchived]
+}) {}
+class BarrelFetched extends Domain.Event('BarrelFetched', snapshotOf(Barrel)) {}
+class FetchBarrel extends Domain.Command('FetchBarrel', {
+	...onBarrel,
+	events: [BarrelFetched],
+	rejects: [RecordMissing, RecordNotArchived]
+}) {}
+class BarrelFilled extends Domain.Event('BarrelFilled', snapshotOf(Barrel)) {}
+class FillBarrel extends Domain.Command('FillBarrel', {
+	...onBarrel,
+	events: [BarrelFilled],
+	rejects: [RecordMissing, RecordArchived]
+}) {}
+class BarrelTapped extends Domain.Event('BarrelTapped', snapshotOf(Barrel)) {}
+class TapBarrel extends Domain.Command('TapBarrel', {
+	...onBarrel,
+	events: [BarrelTapped],
+	rejects: [RecordMissing, RecordArchived, BarrelEmpty]
+}) {}
+
+class BarrelRecord extends Records.Aggregate('Barrel', {
+	schema: Barrel,
+	right: MayOpenRooms,
+	archives: false,
+	restores: false,
+	commands: [StoreBarrel, FetchBarrel, FillBarrel, TapBarrel],
+	decide: {
+		StoreBarrel: () => ({ archived: true }),
+		FetchBarrel: () => ({ archived: false }),
+		FillBarrel: () => ({ full: true }),
+		TapBarrel: ({ full }) => (full ? { full: false } : new BarrelEmpty())
+	}
+}) {}
+
+const barrel = {
+	right: MayChangeRooms,
+	on: BarrelRecord.schema,
+	given: { id: 'id' },
+	ask: false
+} as const;
+
+class Barrels extends Records.Resource('Barrels', {
+	from: BarrelRecord,
+	right: MayOpenRooms,
+	title: 'name',
+	actions: [
+		Admin.Action('Store', { ...barrel, command: StoreBarrel, title: 'Roll in', archives: true }),
+		Admin.Action('Discard', {
+			...barrel,
+			command: StoreBarrel,
+			title: 'Discard',
+			done: 'discarded',
+			archives: true,
+			undoneBy: FillBarrel
+		}),
+		Admin.Action('Fetch', {
+			...barrel,
+			command: FetchBarrel,
+			title: 'Roll out',
+			done: 'rolled out',
+			restores: true
+		}),
+		Admin.Action('Fill', {
+			...barrel,
+			command: FillBarrel,
+			title: 'Fill',
+			done: 'filled',
+			undoneBy: TapBarrel
+		}),
+		Admin.Action('Tap', {
+			...barrel,
+			command: TapBarrel,
+			title: 'Tap',
+			done: 'tapped',
+			blockedBy: ({ full }) => (full ? undefined : new BarrelEmpty()),
+			undoneBy: FetchBarrel
+		})
+	]
+}) {}
+
 class DriverRecord extends Records.Aggregate('Driver', {
 	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
 	right: MayOpenRooms
@@ -147,17 +243,17 @@ class Trucks extends Records.Resource('Trucks', {
 	title: 'name'
 }) {}
 
-const resources = Records.all(Crates, Drivers, Trucks, Pallets, Ramps);
+const resources = Records.all(Crates, Drivers, Trucks, Pallets, Ramps, Barrels);
 class Yard extends Domain.Model('Yard', resources) {}
 class YardApi extends Domain.Api('YardApi', { model: Yard }) {}
 class YardAdmin extends Admin.Panel('YardAdmin', {
 	serves: YardApi,
-	resources: [Crates, Drivers, Trucks, Pallets, Ramps]
+	resources: [Crates, Drivers, Trucks, Pallets, Ramps, Barrels]
 }) {}
 
 class CratesAdmin extends Admin.Panel('CratesAdmin', {
 	serves: YardApi,
-	resources: [Crates, Drivers, Pallets, Ramps],
+	resources: [Crates, Drivers, Pallets, Ramps, Barrels],
 	leftOut: [
 		TruckRecord.Create,
 		TruckRecord.Update,
@@ -203,7 +299,7 @@ export const openYard = Effect.gen(function* () {
 		title: 'Yard',
 		fieldTypes,
 		sources: yard
-			.sources(Crates, Drivers, Trucks, Pallets, Ramps)
+			.sources(Crates, Drivers, Trucks, Pallets, Ramps, Barrels)
 			.pipe(Layer.provide(yard.layer), Layer.provide(asCaller)),
 		person: personWith,
 		holds,
