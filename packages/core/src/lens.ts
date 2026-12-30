@@ -20,6 +20,7 @@ export interface LensWords {
 	readonly sort: { readonly by: string; readonly descending?: boolean } | undefined;
 	readonly filters: readonly string[];
 	readonly actions: readonly AnyAction[] | undefined;
+	readonly waits: boolean;
 }
 
 export interface NarrowedLens extends LensWords {
@@ -87,15 +88,20 @@ export const lensOn = (resource: AnyResource, lens: AnyLens) => lensesOn(resourc
 export const ownListsOf = (resource: AnyResource) =>
 	resource.lenses.filter(isOwn).map((lens) => lensOn(resource, lens));
 
-export const mayUse = (resource: AnyResource, lens: AnyLens, viewer: Viewer) => {
-	const rights = [resource.right.record, ...(lens.right ? [lens.right] : [])];
-	if (!rights.every(viewer.holds)) return false;
-	if (isOwn(lens)) return true;
-	const narrowing = fieldsOfWhere(whereOf(lens, viewer));
-	const asked = [...narrowing, ...lens.filters, ...(lens.sort ? [lens.sort.by] : [])];
+export const mayNarrow = (resource: AnyResource, person: unknown, fields: readonly string[]) => {
 	const tellsMore = (field: string) => {
 		const held = resource.schema.fields[field];
 		return held !== undefined && holdsReferences(held);
 	};
-	return !narrowing.some(tellsMore) && !asked.some(mayHide(resource, viewer.person));
+	return !fields.some(tellsMore) && !fields.some(mayHide(resource, person));
+};
+
+export const mayUse = (resource: AnyResource, lens: AnyLens, viewer: Viewer) => {
+	const rights = [resource.right.record, ...(lens.right ? [lens.right] : [])];
+	if (!rights.every(viewer.holds)) return false;
+	if (isOwn(lens)) return true;
+	return (
+		mayNarrow(resource, viewer.person, fieldsOfWhere(whereOf(lens, viewer))) &&
+		![...lens.filters, ...(lens.sort ? [lens.sort.by] : [])].some(mayHide(resource, viewer.person))
+	);
 };

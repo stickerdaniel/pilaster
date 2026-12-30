@@ -36,6 +36,7 @@ import {
 	pictureFieldsOf,
 	readSeen,
 	referredIn,
+	tellsWaiting,
 	textsOf,
 	whereOf,
 	wordsOf,
@@ -530,8 +531,14 @@ export const readerOf = <N extends string>(
 			{
 				sort,
 				at,
-				ago = 0
-			}: { readonly sort?: Order; readonly at?: number; readonly ago?: number } = {}
+				ago = 0,
+				waits
+			}: {
+				readonly sort?: Order;
+				readonly at?: number;
+				readonly ago?: number;
+				readonly waits?: object | undefined;
+			} = {}
 		) {
 			const asked = Object.entries(filters).flatMap(([field, values]) =>
 				values ? [[field, values] as const] : []
@@ -543,7 +550,7 @@ export const readerOf = <N extends string>(
 				{ search, filters, lens, ...(sort && { sort }) },
 				viewer
 			);
-			const task = shown.lens && whereOf(shown.lens, viewer);
+			const task = shown.lens ? whereOf(shown.lens, viewer) : waits;
 			const timed: Where[] = [];
 			const held: Array<(typeof asked)[number]> = [];
 			const contains: Record<string, ReadonlyArray<Contains | null>> = {};
@@ -791,6 +798,23 @@ export const readerOf = <N extends string>(
 		) {
 			const { where, ...rest } = yield* select(asker, filtered);
 			return yield* own.count({ ...rest, where: { AND: [where, { id: { notIn: except } }] } });
+		});
+
+		const waiting = Effect.fn(function* (asker: Person, now: number) {
+			const viewer = { person: asker, holds: holds(asker as never), now };
+			const lenses = narrowedOf(resource).filter(
+				(lens) => lens.waits && mayUse(resource, lens, viewer)
+			);
+			const asked = [
+				...(tellsWaiting(resource, viewer) ? [{ waits: resource.waits }] : []),
+				...lenses.map(({ lensId }) => ({ lens: lensId }))
+			];
+			return yield* Effect.forEach(asked, ({ waits, ...lens }: { lens?: string; waits?: object }) =>
+				Effect.map(
+					select(asker, { search: '', filters: {}, ...lens }, { at: now, waits }),
+					(selection) => ({ ...lens, table: listed.shape.name, selection })
+				)
+			);
 		});
 
 		const tallyForEach = Effect.fn(function* (
@@ -1169,6 +1193,7 @@ export const readerOf = <N extends string>(
 			titles: withRight('list', titles),
 			find: withRight('list', find),
 			count: withRight('total', count),
+			waiting: withRight('list', waiting),
 			tally: withRight('tally', tally),
 			record: withRight('record', record),
 			inSight: withRight('record', rowsInSight),

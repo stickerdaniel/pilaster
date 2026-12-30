@@ -25,13 +25,15 @@ import { untilAnswered } from '../action/run.ts';
 import { Caller } from '../session/sessions.ts';
 import { HereArgs, Presence, presence } from './here.ts';
 import { Attempt, changedBy, newAttempt } from './resource-queries.ts';
+import { hasWaiting, ReadOwnWaiting, RefreshWaiting, withWaiting } from './waiting.ts';
 
 const [SOON, LATER] = ['2 seconds', '30 seconds'] as const;
+const UNTIL_THE_ROWS_ARE_WRITTEN = '1 second';
 
 export class PanelUnread extends Schema.TaggedError<PanelUnread>()('PanelUnread', {}) {}
 
 export class ReadServed extends Query.Service<ReadServed>()('ui/ReadServed', {
-	success: Schema.Struct({ runs: Schema.Boolean, pins: Schema.Boolean }),
+	success: Schema.Struct({ runs: Schema.Boolean, pins: Schema.Boolean, waiting: Schema.Boolean }),
 	staleTime: '365 days'
 }) {}
 
@@ -47,8 +49,8 @@ export class ReadPulse extends Query.Service<ReadPulse>()('ui/ReadPulse', {
 	idleTimeToLive: 0,
 	refetchInterval: (result, { awaited, desk }) => {
 		if (AsyncResult.isFailure(result)) return awaited?.length ? SOON : LATER;
-		if (!awaited) return desk || result.value.here ? LATER : undefined;
-		const { runs } = result.value;
+		const { runs, here, waiting } = result.value;
+		if (!awaited) return desk || here || waiting ? LATER : undefined;
 		const isOver = (id: string) => runs.some((run) => run.id === id && run.stands._tag === 'Ended');
 		return awaited.every(isOver) && runs.every(({ id }) => isOver(id)) ? LATER : SOON;
 	}
@@ -125,10 +127,17 @@ export const panelQueries = (
 ) =>
 	Layer.unwrap(
 		Effect.gen(function* () {
-			const { runs, pulse, arrange, exported, imports }: Partial<PanelSources> = Option.getOrElse(
+			const panel: PanelSources = Option.getOrElse(
 				yield* Effect.serviceOption(PanelSource),
 				() => ({})
 			);
+			const { runs, arrange, exported, imports, counted = [] } = panel;
+			const names = resources.filter(hasWaiting).map(({ resourceName }) => resourceName);
+			const waiting =
+				panel.pulse && names.some((name) => counted.includes(name))
+					? withWaiting(panel.pulse)
+					: undefined;
+			const pulse = waiting?.pulse ?? panel.pulse;
 			const { whileSignedIn, isStored } = yield* Caller;
 			const cache = yield* Query.Cache;
 			const resourceOf = (name: string) =>
@@ -191,7 +200,8 @@ export const panelQueries = (
 				ReadServed.toLayer(() =>
 					Effect.succeed({
 						runs: runs !== undefined && pulse !== undefined,
-						pins: arrange !== undefined && pulse !== undefined
+						pins: arrange !== undefined && pulse !== undefined,
+						waiting: waiting !== undefined
 					})
 				),
 				ReadPulse.toLayer((args) =>
@@ -212,6 +222,15 @@ export const panelQueries = (
 						{ discard: true }
 					).pipe(Effect.provideService(Query.Cache, cache));
 				}),
+				RefreshWaiting.toLayer(({ resource }) =>
+					Effect.gen(function* () {
+						if (!names.includes(resource)) return;
+						yield* Effect.sleep(UNTIL_THE_ROWS_ARE_WRITTEN);
+						waiting?.forget();
+						yield* waiting ? ReadPulse.invalidate() : Effect.void;
+						yield* ReadOwnWaiting.invalidate();
+					}).pipe(Effect.provideService(Query.Cache, cache))
+				),
 				StartRun.toLayer(({ typed, ...run }) => start(run, (action) => inputOfMany(action, typed))),
 				RepeatRun.toLayer(({ ids, input, ...run }) =>
 					start({ ...run, chosen: { ids } }, (action) => inputAgain(action, input))

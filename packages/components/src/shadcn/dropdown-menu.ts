@@ -45,7 +45,8 @@ const MenuItem = Schema.Struct({
 	atFoot: Schema.optionalKey(Schema.Boolean),
 	note: Schema.optionalKey(Schema.String),
 	link: Schema.optionalKey(Destination),
-	keepsIcon: Schema.optionalKey(Schema.Boolean)
+	keepsIcon: Schema.optionalKey(Schema.Boolean),
+	beside: Schema.optionalKey(Schema.String)
 });
 
 export const DropdownMenu = Html.component({
@@ -54,6 +55,7 @@ export const DropdownMenu = Html.component({
 		label: Schema.String,
 		subject: Schema.optionalKey(Schema.String),
 		text: Schema.optional(Schema.String),
+		beside: Schema.optionalKey(Schema.String),
 		variant: Schema.Literals(['ghost', 'outline']),
 		size: Schema.Literals(['default', 'sm', 'icon', 'icon-sm']),
 		align: Schema.optionalKey(Schema.Literals(['start', 'end'])),
@@ -112,7 +114,16 @@ export const DropdownMenu = Html.component({
 						.children(
 							h.props.text === undefined
 								? Icon(h, EllipsisVerticalIcon)
-								: [h.props.text, Icon(h, ChevronDownIcon)]
+								: [
+										h.props.text,
+										h.props.beside !== undefined &&
+											h.span
+												.class(
+													'rounded-full bg-muted px-1.75 text-xs leading-4.5 tabular-nums dark:bg-foreground/10'
+												)
+												.children(h.props.beside),
+										Icon(h, ChevronDownIcon)
+									]
 						),
 					menu.positioner(h.div.class(MENU_POSITIONER)).children(
 						menu
@@ -130,7 +141,8 @@ export const DropdownMenu = Html.component({
 										atFoot,
 										note,
 										link,
-										keepsIcon
+										keepsIcon,
+										beside
 									}) => [
 										...(apart ? [menu.separator(h.div.class(MENU_SEPARATOR))] : []),
 										link
@@ -142,6 +154,12 @@ export const DropdownMenu = Html.component({
 													})
 													.children(
 														anchorLabel(h, label, link),
+														beside !== undefined && [
+															' ',
+															h.span
+																.class('ml-auto pl-6 text-xs font-medium tabular-nums')
+																.children(beside)
+														],
 														keepsIcon && link.opens === 'here' && placeOfIcon(h)
 													)
 											: menu

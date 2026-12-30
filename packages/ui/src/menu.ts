@@ -24,6 +24,8 @@ import {
 } from './menu-rows.ts';
 import { popupFallback } from './pages/fallbacks.ts';
 import { FOLDED_GROUPS, Kept } from './pages/person-store.ts';
+import { IN_ROW, waitingIn, waitingMark } from './pages/waiting.ts';
+import { ReadPulse } from './resource/panel-queries.ts';
 
 const Account = Schema.Struct({
 	name: Schema.String,
@@ -41,6 +43,7 @@ export const MenuProps = Schema.Struct({
 	person: Schema.String,
 	stored: Kept,
 	keepsViews: Schema.Boolean,
+	asks: Schema.UndefinedOr(ReadPulse.args),
 	account: Account,
 	footer: Schema.UndefinedOr(Schema.String)
 });
@@ -86,7 +89,7 @@ export const Menu = Html.component({
 		Unnamed: ($, { name }) => $.evolve({ named: (named) => (named === name ? null : named) })
 	},
 	view: (h, { named }) => {
-		const { title, logo, home, links, person, stored, keepsViews, footer, shape } = h.props;
+		const { title, logo, home, links, person, stored, keepsViews, asks, footer, shape } = h.props;
 		const { name, detail, initials, signOut } = h.props.account;
 		const isNarrow = shape === 'narrow';
 		const isSheet = shape === 'sheet';
@@ -97,6 +100,9 @@ export const Menu = Html.component({
 		const groupOf = ([group, links]: readonly [string, readonly MenuLink[]], index: number) => {
 			const isFolded = typeof folded === 'object' && folded[group] === true;
 			const shown = isNarrow || !isFolded ? links : links.filter(isOpen);
+			const hidden = links
+				.filter((link) => !shown.includes(link))
+				.reduce((sum, link) => sum + waitingIn(link), 0);
 			return h.div
 				.key(group)
 				.class(cn(isNarrow && index > 0 && 'border-t pt-2'))
@@ -118,6 +124,7 @@ export const Menu = Html.component({
 							)
 							.children(
 								h.span.class('min-w-0 flex-1 truncate').children(group),
+								waitingMark(h, hidden, cn(IN_ROW, 'mr-0')),
 								Icon(h, ChevronRightIcon, cn('size-3.5 shrink-0', !isFolded && 'rotate-90'))
 							),
 					shown.length > 0 &&
@@ -154,7 +161,7 @@ export const Menu = Html.component({
 					isLong(links)
 						? LongMenu(h, {
 								key: 'own',
-								props: { shape, links, person, stored },
+								props: { shape, links, person, stored, asks },
 								onEmit: (event) => event,
 								fallback: ({ _tag }) => popupFallback(h, 'The menu', _tag === 'Failure')
 							})

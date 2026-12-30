@@ -28,6 +28,7 @@ import {
 	type Found,
 	type Link,
 	type Listing,
+	type ListOf,
 	type ListOn,
 	type Mistake,
 	type Note,
@@ -231,6 +232,7 @@ export interface Options<
 	readonly exports?: E;
 	readonly sharesViews?: Right | false;
 	readonly lenses?: Ns;
+	readonly waits?: Domain.Filter<Omit<O['schema']['Type'], ListOf<O['schema']>>>;
 	readonly open?: Open<O['schema'], NoInfer<F>>;
 	readonly version?: number;
 }

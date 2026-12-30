@@ -93,11 +93,13 @@ const StockText = Records.Work('StockText', {
 
 class Low extends Records.Lens('Low', {
 	from: ProductRecord,
-	where: () => ({ stock: { lt: 5 } })
+	where: () => ({ stock: { lt: 5 } }),
+	waits: true
 }) {}
 class Costly extends Records.Lens('Costly', {
 	from: ProductRecord,
-	where: () => ({ cost: { gt: 100 } })
+	where: () => ({ cost: { gt: 100 } }),
+	waits: true
 }) {}
 
 const PRODUCTS = {
@@ -106,7 +108,8 @@ const PRODUCTS = {
 	title: 'name',
 	filters: ['cost', 'stock', 'name'],
 	onMany: ['Archive'],
-	lenses: [Low, Costly]
+	lenses: [Low, Costly],
+	waits: { stock: 0 }
 } as const;
 export class Products extends Records.Resource('Products', {
 	...PRODUCTS,

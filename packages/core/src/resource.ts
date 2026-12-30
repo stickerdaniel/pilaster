@@ -188,6 +188,7 @@ export interface AnyResource {
 	readonly checks: RecordChecks;
 	readonly lenses: readonly AnyLens[];
 	readonly lens?: AnyLens;
+	readonly waits?: object | undefined;
 	readonly imports?: Imports | undefined;
 	readonly exports?: Exports | undefined;
 	readonly tellsWhoIsHere?: boolean;
@@ -236,6 +237,10 @@ export interface ResourceClass<
 }
 
 export type Note<S> = { note(record: RecordOf<S>): string }['note'];
+
+type WaitsFor<S extends RecordSchema, F> = {
+	readonly [Field in F & keyof RecordOf<S>]?: RecordOf<S>[Field];
+};
 
 type SortedBy<S, O> = [O] extends [never] ? 'id' & FieldOf<S> : O;
 
@@ -292,6 +297,7 @@ export const Resource = <
 		readonly access?: { readonly [Field in keyof S['fields']]?: Rule<Person, RecordOf<S>> };
 		readonly checks?: RecordChecks;
 		readonly lenses?: Ns;
+		readonly waits?: WaitsFor<S, NoInfer<F>>;
 		readonly open?: Open<S, NoInfer<F>, NoInfer<V>>;
 		readonly narrows?: (person: Person) => boolean;
 	}
@@ -333,6 +339,7 @@ export const Resource = <
 		access: options.access ?? {},
 		checks: options.checks ?? NO_CHECKS,
 		lenses: options.lenses ?? ([] as readonly AnyLens[] as Ns),
+		waits: options.waits,
 		open: options.open,
 		narrows: options.narrows
 	});

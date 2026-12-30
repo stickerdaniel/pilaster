@@ -154,6 +154,11 @@ export interface AnyRow {
 	readonly id: string;
 }
 
+export interface CountedRows {
+	readonly table: string;
+	readonly selection: Selection<AnyRow>;
+}
+
 type Fields = RecordSchema['fields'];
 
 const languagesIn = (fields: Fields, field: string) => {
@@ -223,6 +228,10 @@ export class RecordStore extends Context.Service<
 		readonly table: <S extends RecordSchema>(
 			shape: TableShape<S>
 		) => Effect.Effect<Table<S['Type']>>;
+		readonly counts: (
+			asked: readonly CountedRows[],
+			most: number
+		) => Effect.Effect<readonly number[]>;
 		readonly runs: RunRows;
 		readonly deletions: DeletionRows;
 		readonly here: HereRows;
@@ -246,6 +255,12 @@ export class RecordStore extends Context.Service<
 					runs: memoryRuns(undefined, deletedFrom),
 					here: memoryHere(),
 					notices: memoryNotices(),
+					counts: (asked, most) =>
+						Effect.sync(() =>
+							asked.map(({ table, selection }) =>
+								Math.min(tables.get(table)?.rowsIn(selection).length ?? 0, most)
+							)
+						),
 					table: <S extends RecordSchema>({ name, schema, of }: TableShape<S>) =>
 						Effect.sync(() => {
 							const held =
@@ -268,6 +283,7 @@ export class RecordStore extends Context.Service<
 export const openRunRows = Effect.map(RecordStore, ({ runs }) => runs);
 export const openDeletions = Effect.map(RecordStore, ({ deletions }) => deletions);
 export const openHereRows = Effect.map(RecordStore, ({ here }) => here);
+export const openCounts = Effect.map(RecordStore, ({ counts }) => counts);
 export const openNoticeRows = Effect.map(RecordStore, ({ notices }) => notices);
 
 const WRITE_AGAIN = {

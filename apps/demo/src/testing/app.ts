@@ -45,7 +45,7 @@ const READS: readonly string[] = [
 
 const READ_ONLY = Locator.attr('readonly');
 
-const TOAST_TIMER = 'WaitBeforeDismissal';
+const WAITS_FOR_TIME = ['WaitBeforeDismissal', 'ui/RefreshWaiting'];
 
 const WITH_SHIFT: Html.PointerPayload = {
 	button: 0,
@@ -264,7 +264,7 @@ export const visit = Effect.fn(function* (
 	const isAnswered = () =>
 		running.length === 0 &&
 		ahead === 0 &&
-		play.root.pending().every((task) => 'name' in task && task.name === TOAST_TIMER);
+		play.root.pending().every((task) => 'name' in task && WAITS_FOR_TIME.includes(task.name));
 	return {
 		...play,
 		play,

@@ -16,6 +16,7 @@ import { loadInList } from '../cells/late-list.ts';
 import { once } from '../on-demand.ts';
 import { panelQueries } from '../resource/panel-queries.ts';
 import { servicesOf } from '../resource/resource-queries.ts';
+import { ownWaiting } from '../resource/waiting.ts';
 import { SignedInApp, SignOut } from '../session/gate.ts';
 import { Caller } from '../session/sessions.ts';
 import { KeepSidebar } from '../shell.ts';
@@ -24,7 +25,7 @@ import { choicesFrom } from './choices.ts';
 import { currentOf } from './current.ts';
 import { dashboardOf } from './dashboard.ts';
 import type { Desk, Pages } from './desk.ts';
-import { boardOf, entryOf, kitOf, type Setup } from './kit.ts';
+import { boardOf, entryOf, kitOf, viewerOf, type Setup } from './kit.ts';
 import { lateRecordOf } from './late-record.ts';
 import { listPageOf } from './list-page.ts';
 import { ownPageOf } from './own-page.ts';
@@ -161,6 +162,7 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 				loadTrends
 			),
 			choicesFrom(setup),
+			ownWaiting(panel.resources, () => viewerOf(setup, id)),
 			SignOut.layer.pipe(Layer.provideMerge(panelQueries(lists, isDeclared))),
 			KeepSidebar.layer,
 			KeepFolded.layer,
