@@ -86,7 +86,9 @@ export const viewOn = (
 	const store = { views };
 	const asksFor = route.search[SAVED_VIEW];
 	const view = viewAt(
-		allIn(store).filter((view) => isOn(view, resource)),
+		allIn(store).filter(
+			(view) => isOn(view, resource) && (!isTeam(view) || kit.whole.sharesViews !== undefined)
+		),
 		asksFor
 	);
 	const key = view && keyOf(view);
@@ -140,7 +142,12 @@ export const viewOn = (
 				sort: now.sort ?? (parts?.isSortClosed ? view.sort : null),
 				filters: {
 					...filters,
-					...Object.fromEntries(closed.map((field) => [field, view.filters[field] ?? []]))
+					...Object.fromEntries(
+						closed.flatMap((field) => {
+							const values = view.filters[field];
+							return values ? [[field, values]] : [];
+						})
+					)
 				},
 				columns: [
 					...shown,
@@ -163,7 +170,9 @@ export const viewOn = (
 	};
 	const mergeFor = (saved: TeamView) => {
 		const before = opened[keyOf(saved)] ?? saved;
-		const sides = { opened: wholeOf(before), saved: wholeOf(saved), mine: wholeOf(now) };
+		const seenIn = (view: TeamView) =>
+			wholeOf({ ...partsOf(kit, person, view).content, columns: view.columns ?? start });
+		const sides = { opened: seenIn(before), saved: seenIn(saved), mine: wholeOf(now) };
 		return { ...sides, ...mergeOf(sides) };
 	};
 	const merge = view && isTeam(view) ? mergeFor(view) : null;
@@ -198,6 +207,15 @@ export const viewOn = (
 		closedNames.length > 0 &&
 			`This view also filters by ${listed(closedNames)}, which ${closedNames.length === 1 ? 'is' : 'are'} closed to you.`,
 		parts?.hasGone && 'This view had a filter that the list no longer has.'
+	].filter((notice) => typeof notice === 'string');
+	const isPartClosed = isOfAll && mayShare && !view.mayChange && closedNames.length === 0;
+	const told = [
+		...notices,
+		notices.length > 0 &&
+			(isOfAll && closedNames.length > 0
+				? `You see more ${noun.other} than others.`
+				: `The list shows more ${noun.other} than the view kept.`),
+		isPartClosed && 'A part of this view is closed to you.'
 	].filter((notice) => typeof notice === 'string');
 
 	return {
@@ -271,7 +289,7 @@ export const viewOn = (
 					.children(Icon(h, UndoIcon), 'Reset')
 		],
 		notice: <Msg>(h: Html.H<Msg>): View.Content<Msg> | false =>
-			notices.length > 0 &&
+			told.length > 0 &&
 			h.p
 				.class(
 					'flex shrink-0 gap-2.5 rounded-md border border-[color-mix(in_oklab,var(--warning)_30%,var(--border))] bg-[color-mix(in_oklab,var(--warning)_7%,var(--background))] px-4 py-2.75 text-sm text-pretty'
@@ -279,9 +297,7 @@ export const viewOn = (
 				.attr('role', 'status')
 				.children(
 					Icon(h, CircleAlertIcon, 'mt-0.5 size-4 shrink-0 text-warning-text'),
-					h.span.children(
-						`${notices.join(' ')} The list shows more ${noun.other} than the view kept.`
-					)
+					h.span.children(told.join(' '))
 				)
 	};
 };
