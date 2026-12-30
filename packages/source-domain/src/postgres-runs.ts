@@ -24,6 +24,11 @@ const endIn = (ended: string | null) => (ended === null ? null : (JSON.parse(end
 const LOCK = `${PRODUCT_NAME}_runs`;
 const LINES = `${PRODUCT_NAME}_run_lines`;
 const decodeResult = Schema.decodeSync(Schema.fromJsonString(Result));
+interface OwnEnd {
+	readonly ended: string | null;
+	readonly made: boolean;
+	readonly file: string | null;
+}
 
 export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 	const [runs, lines, turns, steps] = ['runs', 'run_lines', 'run_turns', 'run_steps'].map((name) =>
@@ -536,7 +541,7 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 				(standing) => standing
 			),
 		own: (person) =>
-			sql<Omit<OwnRow, 'end'> & { ended: string | null }>`
+			sql<Omit<OwnRow, 'end' | 'made'> & OwnEnd>`
 				SELECT mine.id, mine.resource, mine.action, mine.ended::text AS ended,
 					${totalSeen} AS total,
 					(extract(epoch FROM mine.began) * 1000)::float8 AS began,
@@ -544,7 +549,8 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 					COALESCE(mine.done, counted.done) AS done,
 					COALESCE(mine.unsent, counted.unsent) AS left,
 					COALESCE(mine.left_out, counted.settled - counted.done) AS "leftOut",
-					COALESCE(mine.total - counted.unsent, mine.progress, 0) AS settled, others.before, others.beside
+					COALESCE(mine.total - counted.unsent, mine.progress, 0) AS settled, others.before, others.beside,
+					mine.erased, mine.result IS NOT NULL AS made, CASE WHEN mine.file IS NOT NULL THEN mine.result END AS file
 				FROM (SELECT * FROM ${runs} WHERE person = ${person} AND NOT forgotten
 					ORDER BY ended IS NOT NULL, began DESC, turn DESC LIMIT ${MOST_OWN}) AS mine
 				CROSS JOIN LATERAL (SELECT count(outcome)::int AS settled,
@@ -553,7 +559,13 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 					WHERE mine.ended IS NULL AND run = mine.id) AS counted
 				CROSS JOIN LATERAL (${othersThan(sql`mine.id`)}) AS others
 				ORDER BY mine.ended IS NOT NULL, mine.began DESC, mine.turn DESC`.pipe(
-				Effect.map((found) => found.map(({ ended, ...row }) => ({ ...row, end: endIn(ended) }))),
+				Effect.map((found) =>
+					found.map(({ ended, made, file, ...row }) => ({
+						...row,
+						end: endIn(ended),
+						made: file === null ? (made ? ('text' as const) : null) : decodeResult(file)
+					}))
+				),
 				Effect.orDie
 			),
 		leftOut: (run) =>
