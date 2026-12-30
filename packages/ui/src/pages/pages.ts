@@ -31,7 +31,7 @@ import { ownPageOf } from './own-page.ts';
 import { columnsIn, Keep, type Kept } from './person-store.ts';
 import { KeepFolded } from './record-lists.ts';
 import { loadTrends } from './row-trends.ts';
-import { routesOf, type AnyRoutes } from './routes.ts';
+import { routesOf, routeTo, type AnyRoutes } from './routes.ts';
 import { shownWhenReady } from './shown-when-ready.ts';
 import type { PageViews, ResourceViews, ViewsOf } from './views.ts';
 
@@ -134,6 +134,12 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 		return [...shown, ...added.filter(setup.bound.draws(resource))];
 	};
 	const lists = panel.resources.flatMap((resource) => [resource, ...ownListsOf(resource)]);
+	const outOfMenu = new Set(
+		panel.resources.flatMap(({ inMenu, resourceName }) => (inMenu ? [] : [resourceName]))
+	);
+	const isDeclared = (entry: string) =>
+		!outOfMenu.has(entry.split('/')[0] ?? '') &&
+		(entry in anyRoutes.routes || routeTo(entry, 'list')._tag in anyRoutes.routes);
 	const servicesFor = (id: string, kept: Kept) =>
 		Layer.mergeAll(
 			servicesOf(
@@ -149,7 +155,7 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 				loadTrends
 			),
 			choicesFrom(panel.resources),
-			SignOut.layer.pipe(Layer.provideMerge(panelQueries(lists))),
+			SignOut.layer.pipe(Layer.provideMerge(panelQueries(lists, isDeclared))),
 			KeepSidebar.layer,
 			KeepFolded.layer,
 			Keep.layer

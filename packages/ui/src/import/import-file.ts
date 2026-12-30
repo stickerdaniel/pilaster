@@ -3,7 +3,7 @@ import * as Schedule from 'effect/Schedule';
 import { cell, REASON_TITLE, unguarded, type ImportLeft } from '#repo/core/internal';
 import { writesComma } from '../pages/cell-text.ts';
 import { END, MARK, save } from '../pages/save-file.ts';
-import { FileCalls } from '../resource/panel-queries.ts';
+import { LateCalls } from '../resource/panel-queries.ts';
 import { correctedIn, reasonOf, summaryOf, writtenIn, type Book, type Parts } from './book.ts';
 import { ANSWERED_WITHIN, isLost, patiently, troubleOf } from './checking.ts';
 import type { Example } from './example.ts';
@@ -56,7 +56,7 @@ export const saveCorrected = (book: Book) =>
 
 export const saveLeft = Effect.fnUntraced(
 	function* (id: string, file: string) {
-		const { imports, whileSignedIn } = yield* FileCalls;
+		const { imports, whileSignedIn } = yield* LateCalls;
 		if (!imports) return 'unanswered' as const;
 		const rows: Left[] = [];
 		const pageAfter = (after: number | null) => whileSignedIn(patiently(imports.left(id, after)));
@@ -80,7 +80,7 @@ const AGAIN = Schedule.min([Schedule.exponential('1 second'), Schedule.spaced('1
 
 export const sent = (id: string, parts: Parts) =>
 	Effect.gen(function* () {
-		const { imports, whileSignedIn } = yield* FileCalls;
+		const { imports, whileSignedIn } = yield* LateCalls;
 		if (!imports) return;
 		const pace = paced();
 		const give = Effect.fnUntraced(function* (part: number) {
