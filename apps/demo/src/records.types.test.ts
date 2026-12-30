@@ -317,6 +317,11 @@ export class Things extends Records.Resource('Things', {
 }) {}
 `;
 
+const joining = (count: number) => `${running('MayOpenRooms, MayChangeRooms', false)}
+export const { views } = Records.all(${Array(count).fill('Things').join(', ')});
+export const [first] = views;
+`;
+
 let mistakes: ReturnType<typeof compile>;
 beforeAll(() => {
 	mistakes = compile({
@@ -347,7 +352,8 @@ beforeAll(() => {
 		'many-person': running('MayOpenRooms, MayChangeRooms', true),
 		'many-tenant': running('MayOpenRooms, MayChangeRooms, InTenant', true),
 		'many-update': running('MayOpenRooms, MayChangeRooms, InTenant', true, 'update: Send'),
-		'one-tenant': running('MayOpenRooms, MayChangeRooms, InTenant', false)
+		'one-tenant': running('MayOpenRooms, MayChangeRooms, InTenant', false),
+		joined: joining(70)
 	});
 }, 0);
 
@@ -635,4 +641,8 @@ test('the rules of a record written by hand take its check apart from its schema
 	expect(() =>
 		Records.ByHand({ schema, aggregate: RoomRecord, record: ({ room }) => room })
 	).toThrow(reason);
+});
+
+test('Records.all takes 70 resources', () => {
+	expect(mistakes.get('joined')).toEqual([]);
 });
