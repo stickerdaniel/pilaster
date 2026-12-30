@@ -181,7 +181,6 @@ export const appOf = (
 		Chose: { key: Schema.String, choice: Schema.NullOr(Choice) },
 		ReadKept: { kept: Kept },
 		AskedForKeys: {},
-		AllowedForm: {},
 		RefusedForm: {},
 		Saved: { turn: Schema.Int, change: Schema.NullOr(SavedChange), stays: Schema.Boolean },
 		Started: { turn: Schema.Int, id: Schema.String },
@@ -419,6 +418,13 @@ export const appOf = (
 		return offer && offer.reason === undefined ? 'allowed' : 'refused';
 	};
 
+	const holding = (model: AppModel): AppModel => {
+		const { form, next, place } = model;
+		return next === null && !form.closing && verdictOn(model, place.route) === 'allowed'
+			? { ...model, form: { ...form, held: true } }
+			: model;
+	};
+
 	const formKeyOf = ({ form }: AppModel, resource: string) => `form ${resource} ${form.jumps}`;
 	const askedKeyOf = ({ resource, turn }: Pick<Asked, 'resource' | 'turn'>) =>
 		`${resource} ${turn}`;
@@ -613,26 +619,26 @@ export const appOf = (
 						slow: false,
 						leaving: model.next ? model.leaving : pageTitle(model, person)
 					});
-				const arrived = arrive(model, place, person);
+				const arrived = holding(arrive(model, place, person));
 				return samePage(arrived.page, model.page) ? arrived : $.set(arrived).viewTransition();
 			},
 			ReadRecord: ($, { read }) => {
 				const { result } = read;
 				const others = $.model.records.filter(({ resource }) => resource !== read.resource);
-				const model = { ...$.model, records: [...others, read] };
+				const model = holding({ ...$.model, records: [...others, read] });
 				if (!model.next || !isAt(read, model.next.route) || AsyncResult.isInitial(result))
 					return model;
 				if (opensForm(model.next.route) && result.waiting) return model;
 				const found = AsyncResult.isSuccess(result) ? result.value : null;
 				const behind = found && !found.removed ? model.page : null;
-				const arrived = arrive(model, model.next, $.props.person, behind);
+				const arrived = holding(arrive(model, model.next, $.props.person, behind));
 				return model.slow || samePage(arrived.page, model.page)
 					? arrived
 					: $.set(arrived).viewTransition();
 			},
 			ReadAvailable: ($, read) => {
 				const others = $.model.available.filter(({ resource }) => resource !== read.resource);
-				return $.set({ ...$.model, available: [...others, read] });
+				return $.set(holding({ ...$.model, available: [...others, read] }));
 			},
 			WaitedForNext: ($) => $.set({ ...$.model, slow: true }),
 			AskedForAction: ($, { resource, action, row, many, opener }) => {
@@ -695,7 +701,6 @@ export const appOf = (
 				}).run(Keep.make({ person: $.props.person, key, choice }).pipe(Command.asNoop)),
 			ReadKept: ($, { kept }) => $.evolve({ stored: () => kept }),
 			AskedForKeys: ($) => $.evolve({ asksForKeys: (count) => count + 1 }),
-			AllowedForm: ($) => $.set({ ...$.model, form: { ...$.model.form, held: true } }),
 			RefusedForm: ($) => $.run(replaceWith($.model.page)),
 			Saved: ($, { turn, change, stays }) => {
 				const model = {
@@ -842,8 +847,6 @@ export const appOf = (
 							)
 						)
 					),
-				verdict === 'allowed' &&
-					Subscription.make('allowed', form.turn, () => Stream.succeed(AppMessage.AllowedForm())),
 				verdict === 'refused' &&
 					Subscription.make('refused', form.turn, () => Stream.succeed(AppMessage.RefusedForm())),
 				model.undos.length > 0 &&
