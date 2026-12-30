@@ -108,6 +108,7 @@ export {
 	limitOf,
 	everyValueOf,
 	initialOf,
+	isMadeAtEachCall,
 	outlineOf,
 	referencesIn,
 	relationOf,

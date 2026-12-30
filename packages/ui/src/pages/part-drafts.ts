@@ -29,7 +29,7 @@ import {
 	ownerOf,
 	ownProblemsIn,
 	sentOf,
-	STAY_OUT,
+	staysOut,
 	type Drafts,
 	type Problem
 } from './entries.ts';
@@ -155,8 +155,8 @@ export const partDraftsOf = (field: AnyBoundField) => {
 	const draftOf = (value: unknown) => draftOfParts(partsHeldIn(value));
 
 	const fresh = (draft: string) => {
-		const left = inner.flatMap(({ field: { id, kind, empty } }) =>
-			STAY_OUT.includes(kind) ? [[id, empty] as const] : []
+		const left = inner.flatMap(({ field }) =>
+			staysOut(field) ? [[field.id, field.empty] as const] : []
 		);
 		return draftOfRows(
 			rowsIn(draft).map(({ drafts }) => ({

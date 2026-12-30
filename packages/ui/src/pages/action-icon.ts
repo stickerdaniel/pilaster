@@ -5,13 +5,15 @@ import {
 	Trash2Icon,
 	type IconData
 } from '#repo/components/internal';
-import { DUPLICATE, type AnyAction } from '#repo/core/internal';
+import type { AnyAction } from '#repo/core/internal';
+import type { Kit } from './kit.ts';
 
 export const iconOf = (
+	{ isCopy }: Pick<Kit, 'isCopy'>,
 	{ actionName, removes, archives }: AnyAction,
 	otherwise: IconData = PencilIcon
 ) => {
 	if (removes) return Trash2Icon;
-	if (actionName === DUPLICATE) return CopyIcon;
+	if (isCopy(actionName)) return CopyIcon;
 	return archives ? ArchiveIcon : otherwise;
 };

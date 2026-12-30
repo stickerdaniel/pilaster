@@ -224,6 +224,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		copies &&
 		create &&
 		Object.assign(Object.create(create), { actionName: DUPLICATE, title: DUPLICATE });
+	const isCopy = (action: string) => Boolean(copy) && action === DUPLICATE;
 	const copyFor = (person: string) =>
 		copy && holds(person)(copy.right) && entry.mayOpen(person, 'record') ? [copy] : [];
 	const opens = lens && isOwn(lens) ? lens.record.by : undefined;
@@ -527,9 +528,10 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 				available
 			)
 		],
+		isCopy,
 		askedFor: (action: string, row: AnyRow): PageEvents => {
 			const { id } = row.record;
-			if (action === DUPLICATE) return PageEvents.OpenedForm({ id: null, copied: id });
+			if (isCopy(action)) return PageEvents.OpenedForm({ id: null, copied: id });
 			return action === update?.actionName
 				? PageEvents.OpenedForm({ id })
 				: PageEvents.Asked({ action, row });

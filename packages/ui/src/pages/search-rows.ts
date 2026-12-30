@@ -11,14 +11,7 @@ import {
 	ZapIcon,
 	type IconData
 } from '#repo/components/internal';
-import {
-	DUPLICATE,
-	lineOf,
-	valueIn,
-	type AnyAction,
-	type Hit,
-	type Target
-} from '#repo/core/internal';
+import { lineOf, valueIn, type AnyAction, type Hit, type Target } from '#repo/core/internal';
 import { iconOf } from './action-icon.ts';
 import type { Desk } from './desk.ts';
 import { labelsOf, surfaceTitle, valuesOf, type AnyRow, type Kit } from './kit.ts';
@@ -133,7 +126,7 @@ export const searchRowsOf = (
 									id: `act ${action.actionName}`,
 									title: action.title,
 									...(kit.runsAtOnce(action, { row: null, many: null }, person) ? AT_ONCE : FORM),
-									icon: iconOf(action, ZapIcon),
+									icon: iconOf(kit, action, ZapIcon),
 									goal: { _tag: 'Act', action: action.actionName }
 								}
 							]
@@ -151,7 +144,7 @@ export const searchRowsOf = (
 		const { id } = row.record;
 		const formOf = (action: AnyAction) => {
 			if (action === kit.update) return routeTo(kit.resource.resourceName, 'edit', { id });
-			return action.actionName === DUPLICATE
+			return kit.isCopy(action.actionName)
 				? routeTo(kit.resource.resourceName, 'new', { search: { [COPY_OF]: id } })
 				: undefined;
 		};
@@ -174,7 +167,7 @@ export const searchRowsOf = (
 								...(!form && kit.runsAtOnce(action, { row, many: null }, person)
 									? AT_ONCE
 									: { ...FORM, meta: 'Opens the form here' }),
-								icon: iconOf(action, form ? PencilIcon : ZapIcon),
+								icon: iconOf(kit, action, form ? PencilIcon : ZapIcon),
 								goal: form ? link(routes.print(form)) : { _tag: 'Act', action: action.actionName }
 							}
 						];
@@ -250,7 +243,7 @@ export const searchRowsOf = (
 					id: `alone ${resource} ${action.actionName}`,
 					title: action.title,
 					meta: `Opens the list of ${kit.noun.other} first`,
-					icon: iconOf(action, ZapIcon),
+					icon: iconOf(kit, action, ZapIcon),
 					goal: link(entry.listHref)
 				}))
 			];

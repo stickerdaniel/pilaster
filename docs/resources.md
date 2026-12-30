@@ -181,16 +181,19 @@ export class Workshops extends Records.Resource('Workshops', {
 
 The form says which record it copies, and nothing is stored before the person saves. The new record has an id and a history of its own.
 
-| What the record has                              | What the form has                                                         |
-| ------------------------------------------------ | ------------------------------------------------------------------------- |
-| a value the person sees and may write            | the same value                                                            |
-| [parts](fields.md#parts-of-a-record)             | the same parts, each with an id of its own                                |
-| a relation to a record that is archived          | an empty box, as in every form for a new record                           |
-| a list of relations with an archived record      | the whole list. The person takes the archived record out before they save |
-| a slug, a file or a picture, in a part too       | an empty field                                                            |
-| a field that is [hidden](rights.md) or read only | the value every new record starts with                                    |
+| What the record has                                                                                      | What the form has                                                          |
+| -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| a value the person sees and may write                                                                    | the same value                                                             |
+| [parts](fields.md#parts-of-a-record)                                                                     | the same parts, each with an id of its own                                 |
+| a relation to a record that is archived                                                                  | an empty box, as in every form for a new record                            |
+| a list of relations or a part with an archived record                                                    | the same values. The person takes the archived record out before they save |
+| a value from a default that `Effect.sync` makes for each record, such as a code or a time, in a part too | a new one, made when the person saves                                      |
+| a slug, a file or a picture, in a part too                                                               | an empty field                                                             |
+| a field that is [hidden](rights.md) or read only, and a relation that a rule hides on some records       | the value every new record starts with                                     |
 
-A [`create` action of your own](actions.md) gets the values of the inputs that are named like a field of the record. An action without such an input stops the admin at the start with a message. The address of the form is `/workshops/new?copy-of=<id>`, so a page of your own can link to it.
+A [`create` action of your own](actions.md) gets the values of the inputs that are named like a field of the record, except `id`. An action without such an input stops the admin at the start with a message. The address of the form is `/workshops/new?copy-of=<id>`, so a page of your own can link to it.
+
+A [lens](lenses.md) offers no new record, so its rows and pages have no "Duplicate" either.
 
 ## When a part is a record of its own
 

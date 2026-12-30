@@ -488,7 +488,7 @@ export const recordPageOf = (
 									.key(action.actionName)
 									.attr('aria-busy', busy(action.actionName))
 									.attr('aria-describedby', describe(action.actionName, reason))
-									.children(Icon(h, iconOf(action)), action.title),
+									.children(Icon(h, iconOf(kit, action)), action.title),
 								reasonOf(action.actionName, reason)
 							]),
 							links.map((link) =>

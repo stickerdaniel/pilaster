@@ -36,7 +36,14 @@ import {
 	type AnyAction,
 	type Section
 } from '#repo/core/internal';
-import { fitted, followersOf, ReadChoices, valueAt, type Choices } from '#repo/fields/internal';
+import {
+	fitted,
+	followersOf,
+	isRefused as isRefusedRead,
+	ReadChoices,
+	valueAt,
+	type Choices
+} from '#repo/fields/internal';
 import { Run } from '../action/run.ts';
 import type { FormFiles } from '../files/late-files.ts';
 import {
@@ -408,9 +415,9 @@ export const recordFormOf = (
 		const { open } = viewOf(model);
 		const asked = choicesAsked(model, open).find(({ field }) => field === id);
 		if (!asked) return { entries: [], complete: true };
-		return Option.getOrUndefined(
-			Option.flatMap(results.get(asked), ({ result }) => AsyncResult.value(result))
-		);
+		const answer = Option.map(results.get(asked), ({ result }) => result);
+		if (Option.exists(answer, isRefusedRead)) return { entries: [], complete: true };
+		return Option.getOrUndefined(Option.flatMap(answer, AsyncResult.value));
 	};
 
 	const helpFor = (
@@ -582,7 +589,8 @@ export const recordFormOf = (
 		const props = {
 			...given,
 			row: given.row && stillLocked(given.row, model),
-			given: isSameTurn ? model.seen.given : given.given
+			given: isSameTurn ? model.seen.given : given.given,
+			copied: isSameTurn ? model.seen.copied : given.copied
 		};
 		if (!props.open) return { ...model, open: false };
 		if (!isSameTurn) return startWith(props);
