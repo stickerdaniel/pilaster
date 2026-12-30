@@ -3,10 +3,10 @@ import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { MultiCombobox } from '#repo/components/internal';
+import { MultiCombobox, NEW } from '#repo/components/internal';
 import { labelOfList, languageOf } from '#repo/core/internal';
 import { Choice, isRefused, ReadChoices } from './choices.ts';
-import { Language } from './parts.ts';
+import { Language, Offered } from './parts.ts';
 
 const Ids = Schema.Array(Schema.String);
 const Taken = Schema.Struct({ form: Schema.String, choice: Choice });
@@ -32,7 +32,8 @@ export const RelationsPicker = Html.component({
 		readonly: Schema.Boolean,
 		invalid: Schema.Boolean,
 		describedBy: Schema.UndefinedOr(Schema.String),
-		autofocus: Schema.Boolean
+		autofocus: Schema.Boolean,
+		offer: Offered
 	}),
 	model: Schema.Struct({ term: Schema.String, taken: Schema.Array(Taken) }),
 	message: RelationsMessage,
@@ -102,9 +103,12 @@ export const RelationsPicker = Html.component({
 					: AsyncResult.isFailure(answer)
 						? 'Failed to load. Trying again.'
 						: settled
-							? 'No matches.'
+							? (control.offer?.empty ?? 'No matches.')
 							: 'Loading...',
-				items: (asks || !first ? found : known).map(itemOf),
+				items: [
+					...(asks || !first ? found : known).map(itemOf),
+					...(control.offer?.row && !isFull ? [control.offer.row(term, settled)] : [])
+				],
 				chosen: chosen.map(itemOf),
 				filtered: asks && settled,
 				readonly: control.readonly,
@@ -114,7 +118,12 @@ export const RelationsPicker = Html.component({
 			},
 			onEmit: {
 				Typed: ({ text }) => RelationsMessage.Typed({ text }),
-				Picked: ({ values, text }) => RelationsMessage.Picked({ ids: values, known, text }),
+				Picked: ({ values, text }) =>
+					RelationsMessage.Picked({
+						ids: values,
+						known: [...known, { id: NEW, label: term }],
+						text
+					}),
 				Left: () => RelationsMessage.Typed({ text: '' })
 			}
 		});
