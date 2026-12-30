@@ -239,6 +239,7 @@ test('a person hears that the menu did not arrive and tries again', async ({
 	await expect(message).toHaveCount(0);
 });
 
+const withoutQuotes = { ...fixtures, quotes: [] };
 const firstRepair = (page: Page) => page.locator('tbody td a[href^="/repairs/"]').first();
 const firstRepairMenu = (page: Page) =>
 	page
@@ -251,7 +252,7 @@ test('the keys take back an archive that a person picked ahead of the code', asy
 	page,
 	start: serve
 }) => {
-	const { settled } = await open(page, await serve(fixtures), { path: '/repairs' });
+	const { settled } = await open(page, await serve(withoutQuotes), { path: '/repairs' });
 	await settled();
 	const name = (await firstRepair(page).textContent()) ?? '';
 	const { release } = await holdMenus(page);
@@ -260,6 +261,7 @@ test('the keys take back an archive that a person picked ahead of the code', asy
 	await page.keyboard.press('Enter');
 	release();
 	await expect(messages(page)).toContainText('archived');
+	await expect(button(page, 'Undo')).toBeVisible();
 	await expect(firstRepair(page)).not.toHaveText(name);
 	await page.keyboard.press('ControlOrMeta+z');
 	await expect(messages(page)).toContainText(`${name} is restored`);
@@ -269,7 +271,7 @@ test('the keys take back an archive that a person picked ahead of the code', asy
 });
 
 test('the keys take back a save from the menu of a row', async ({ page, start: serve }) => {
-	const { settled } = await open(page, await serve(fixtures), { path: '/repairs' });
+	const { settled } = await open(page, await serve(withoutQuotes), { path: '/repairs' });
 	await settled();
 	const name = (await firstRepair(page).textContent()) ?? '';
 	const { release } = await holdMenus(page);
@@ -281,6 +283,7 @@ test('the keys take back a save from the menu of a row', async ({ page, start: s
 	await form.getByLabel('Title').fill('Wrong title');
 	await form.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(messages(page)).toContainText('Wrong title saved');
+	await expect(button(page, 'Undo')).toBeVisible();
 	await expect(form).toHaveCount(0);
 	await expect(firstRepairMenu(page)).toBeFocused();
 	await page.keyboard.press('ControlOrMeta+z');
@@ -293,7 +296,9 @@ test('the keys take a change back while the focus is at a menu that waits for it
 	start: serve
 }) => {
 	const [repair] = set.repairs.filter(({ archived }) => !archived);
-	const { settled } = await open(page, await serve(fixtures), { path: `/repairs/${repair?.id}` });
+	const { settled } = await open(page, await serve(withoutQuotes), {
+		path: `/repairs/${repair?.id}`
+	});
 	await settled();
 	await holdMenus(page);
 	await button(page, 'Archive').click();
