@@ -112,7 +112,10 @@ test('a record that somebody restored before stays readable without the generate
 			);
 			expect(Object.keys(client)).not.toContain('RestoreLamp');
 
-			const found = yield* client.LampDetails({ id: 'floor' });
+			const found = yield* eventually(
+				client.LampDetails({ id: 'floor' }),
+				(found) => found !== null
+			);
 			expect(found?.record).toMatchObject({ name: 'floor', archived: false });
 			expect(found?.history.map(({ title }) => title)).toEqual(['Restored', 'Archived', 'Created']);
 
