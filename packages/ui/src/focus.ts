@@ -89,18 +89,6 @@ export const FocusInPlace = focusOn('FocusInPlace', (element) => element, {
 	preventScroll: true
 });
 
-export const FocusOnceFree = Command.make(
-	'FocusOnceFree',
-	{ args: { ref: Renderer.Ref } },
-	({ ref }) =>
-		Effect.gen(function* () {
-			const element = Option.getOrUndefined(yield* Renderer.Refs.use((refs) => refs.lookup(ref)));
-			if (!isInPage(element)) return;
-			yield* Effect.repeat(nextFrame, { while: () => element.closest('[inert]') !== null });
-			element.focus({ preventScroll: true });
-		})
-);
-
 const firstInputIn = (element: HTMLElement) =>
 	element.querySelector<HTMLElement>(
 		':is(button, input, textarea, [role=textbox]):not([role=toolbar] :not(input), [hidden], [hidden] *)'

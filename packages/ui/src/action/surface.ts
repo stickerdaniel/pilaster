@@ -24,7 +24,7 @@ import {
 	type DialogParts
 } from '#repo/components/internal';
 import { WhoIsHere } from '#repo/core/internal';
-import { Focus, FocusOnceFree, KeepFocusInSight, WatchBarHeight } from '../focus.ts';
+import { Focus, FocusInPlace, KeepFocusInSight, WatchBarHeight } from '../focus.ts';
 import { HEADING, PAGE } from '../pages/parts.ts';
 import { whoEdits } from '../pages/who-edits.ts';
 import { blockLeaving } from './block-leaving.ts';
@@ -226,7 +226,7 @@ export const surfaceOf = (
 				if (!$.model.leaving) return $.model;
 				const { attempt } = $.model.leaving;
 				return $.set({ ...$.model, leaving: null }).run(
-					FocusOnceFree.make({ ref: titleOf($.props) }).pipe(
+					FocusInPlace.make({ ref: titleOf($.props) }).pipe(
 						Command.as(SurfaceMessage.Discarded({ attempt }))
 					)
 				);
