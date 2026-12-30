@@ -245,7 +245,6 @@ export const NewForm = Html.component({
 					about: (field, draft, busy, use) =>
 						taken?.field === field && taken.label === draft && other
 							? {
-									error: `${other.label} exists already.`,
 									clash: {
 										by: '',
 										text: `${other.label} exists already.`,
