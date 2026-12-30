@@ -1,0 +1,122 @@
+import * as Equal from 'effect/Equal';
+import * as Schema from 'effect/Schema';
+import {
+	acceptsNull,
+	fieldsOfPart,
+	holdsReferences,
+	idsIn,
+	partsById,
+	partsHeldIn,
+	partsIn,
+	pathOf,
+	pathOfPart,
+	type Part,
+	type Stay
+} from '#repo/core/internal';
+import type { Past } from './history.ts';
+
+type Values = Readonly<Record<string, unknown>>;
+type Loss = Pick<Stay, 'name' | 'now'>;
+
+interface Asked {
+	readonly editable: readonly string[];
+	readonly taken: readonly string[];
+	readonly closed: ReadonlySet<string>;
+	readonly lossOf: (path: string, value: unknown) => Loss | undefined;
+	readonly titleOf: (list: string, part: Part) => Past;
+}
+
+interface Back {
+	readonly value?: unknown;
+	readonly stays: readonly Stay[];
+}
+
+const isBlank = (value: unknown) => value === undefined || value === null || value === '';
+
+const gone = (field: string, loss: Loss, part?: Past): Stay => ({
+	field,
+	...(part !== undefined && { part }),
+	why: 'gone',
+	...loss
+});
+
+const withoutUndefined = (values: Values) =>
+	Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined));
+
+export const earlierIn = (
+	fields: Schema.Struct.Fields,
+	then: Values,
+	now: Values,
+	{ editable, taken, closed, lossOf, titleOf }: Asked
+) => {
+	const lossIn = (path: string, former: unknown, current: unknown) =>
+		isBlank(former) || Equal.equals(former, current) ? undefined : lossOf(path, former);
+
+	const listBack = (field: string, schema: Schema.Constraint): Back => {
+		const held = idsIn(now[field]);
+		const former = idsIn(then[field]).map((id) => ({
+			id,
+			loss: held.includes(id) ? undefined : lossOf(field, id)
+		}));
+		const kept = former.flatMap(({ id, loss }) => (loss ? [] : [id]));
+		return {
+			value: kept.length === 0 && acceptsNull(schema) ? null : kept,
+			stays: former.flatMap(({ loss }) => (loss ? [gone(field, loss)] : []))
+		};
+	};
+
+	const partBack = (
+		list: string,
+		inner: Schema.Struct.Fields,
+		part: Part,
+		today: Part | undefined
+	): { readonly kept: readonly Values[]; readonly stays: readonly Stay[] } => {
+		const own = pathOfPart(list, part.id);
+		const lost = Object.entries(inner).flatMap(([step, schema]) => {
+			const loss = lossIn(pathOf(list, step), part[step], today?.[step]);
+			return loss ? [{ step, loss, mayLack: today !== undefined || acceptsNull(schema) }] : [];
+		});
+		if (lost.length === 0) return { kept: [part], stays: [] };
+		const title = titleOf(list, part);
+		const needed = lost.find(({ mayLack }) => !mayLack);
+		if (needed) return { kept: [], stays: [gone(own, needed.loss, title)] };
+		const instead = lost.map(({ step }) => [step, today ? today[step] : null] as const);
+		return {
+			kept: [withoutUndefined({ ...part, ...Object.fromEntries(instead) })],
+			stays: lost.map(({ step, loss }) => gone(pathOf(own, step), loss, title))
+		};
+	};
+
+	const back = (field: string): Back => {
+		const schema = fields[field] ?? Schema.Never;
+		const [former, current] = [then[field], now[field]];
+		const parts = partsIn(schema);
+		if (parts) {
+			const inner = fieldsOfPart(parts);
+			const today = partsById(partsHeldIn(current));
+			const found = partsHeldIn(former).map((part) =>
+				partBack(field, inner, part, today.get(part.id))
+			);
+			return {
+				value: found.flatMap(({ kept }) => kept),
+				stays: found.flatMap(({ stays }) => stays)
+			};
+		}
+		if (holdsReferences(schema)) return listBack(field, schema);
+		const loss = lossIn(field, former, current);
+		return loss ? { stays: [gone(field, loss)] } : { value: former, stays: [] };
+	};
+
+	const answered = editable.map((field): Back & { readonly field: string } => {
+		if (closed.has(field)) return { field, stays: [{ field, why: 'closed' }] };
+		if (taken.includes(field)) return { field, ...back(field) };
+		const isSame = Equal.equals(then[field] ?? null, now[field] ?? null);
+		return { field, stays: isSame ? [] : [{ field, why: 'action' }] };
+	});
+	return {
+		values: withoutUndefined(
+			Object.fromEntries(answered.map(({ field, value }) => [field, value]))
+		),
+		stays: answered.flatMap(({ stays }) => stays)
+	};
+};
