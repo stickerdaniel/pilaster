@@ -64,7 +64,7 @@ A row whose record is there stays out until the person chooses "Change them". Th
 
 An exported file fits as it is. It has the column "ID", and a cell that still says what the list says changes nothing.
 
-"Your actions" can take an import back. It archives the records that the import made, also those that somebody changed since. The button is there with `onMany: ['Archive']` alone:
+"Your actions" can take an import back. It archives the records that the import made, also those that somebody changed since. The button is there with `onMany: ['Archive']`, or with `many: true` on [your own action that archives](actions.md#archive-with-a-rule-of-your-own):
 
 ```ts shelf.ts
 import { MayImport, ProductRecord } from './goods.ts';
