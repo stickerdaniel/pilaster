@@ -105,14 +105,16 @@ export const sendFile = <E, R>(
 	file: File,
 	allow: Effect.Effect<AllowedUpload, E, R>
 ): Stream.Stream<Sent, E | UploadFailed, R> =>
-	Stream.callback((queue) =>
-		firstByte(file).pipe(
-			Effect.andThen(allow),
-			Effect.tap(() => Queue.offer(queue, { sent: 0, secondsLeft: undefined })),
-			Effect.flatMap((allowed) =>
-				putWhileHeard(file, allowed, (sent) => Queue.offerUnsafe(queue, sent))
+	Stream.callback(
+		(queue) =>
+			firstByte(file).pipe(
+				Effect.andThen(allow),
+				Effect.tap(() => Queue.offer(queue, { sent: 0, secondsLeft: undefined })),
+				Effect.flatMap((allowed) =>
+					putWhileHeard(file, allowed, (sent) => Queue.offerUnsafe(queue, sent))
+				),
+				turns.withPermit,
+				Effect.andThen(Queue.end(queue))
 			),
-			turns.withPermit,
-			Effect.andThen(Queue.end(queue))
-		)
+		{ bufferSize: 1, strategy: 'sliding' }
 	);
