@@ -136,8 +136,7 @@ export const appOf = (
 			turn: Schema.Int,
 			jumps: Schema.Int,
 			held: Schema.Boolean,
-			closing: Schema.Boolean,
-			left: Schema.Boolean
+			closing: Schema.Boolean
 		}),
 		typed: Schema.optional(TypedAhead),
 		placed: Schema.Array(Schema.String),
@@ -350,10 +349,9 @@ export const appOf = (
 						turn: model.form.turn + 1,
 						jumps: model.form.jumps + (opensForm(model.place.route) ? 1 : 0),
 						held: false,
-						closing: false,
-						left: false
+						closing: false
 					}
-				: { ...model.form, closing: false, left: false },
+				: { ...model.form, closing: false },
 			typed: opensForm(model.place.route) ? undefined : model.typed,
 			ended: model.ended.filter(
 				({ shown, page }) => shown === null || page === routes.printPath(trail.page)
@@ -582,7 +580,7 @@ export const appOf = (
 				records: [],
 				available: [],
 				slow: false,
-				form: { turn: 1, jumps: 0, held: false, closing: false, left: false },
+				form: { turn: 1, jumps: 0, held: false, closing: false },
 				placed: [],
 				asked: [],
 				turns: 0,
@@ -688,8 +686,13 @@ export const appOf = (
 			OpenedForm: ($, { route, opener, typed }) => {
 				const { form, place } = $.model;
 				const model = { ...$.model, opener, typed };
-				return form.closing && !form.left && sameRoute(route, place.route)
-					? $.set({ ...model, form: { ...form, turn: form.turn + 1, held: false, closing: false } })
+				return form.closing && sameRoute(route, place.route)
+					? $.set(
+							holding({
+								...model,
+								form: { ...form, turn: form.turn + 1, held: false, closing: false }
+							})
+						)
 					: $.set(model).run(Router.push(routes, route).pipe(Command.asNoop));
 			},
 			ToggledList: ($, { list }) => {
@@ -790,12 +793,11 @@ export const appOf = (
 			ReleasedForm: ($) => {
 				const { form, pageIsBefore, page, lists } = $.model;
 				if (!form.closing) return $.model;
-				const model = { ...$.model, form: { ...form, left: true } };
-				if (isGone(model, page))
-					return $.set(model).run(replaceWith(listBefore(resourceIn(page) ?? '', lists)));
+				if (isGone($.model, page))
+					return $.run(replaceWith(listBefore(resourceIn(page) ?? '', lists)));
 				return pageIsBefore
-					? $.set(model).run(Router.Back.make({}).pipe(Command.asNoop))
-					: $.set(model).run(replaceWith(page));
+					? $.run(Router.Back.make({}).pipe(Command.asNoop))
+					: $.run(replaceWith(page));
 			},
 			Settled: ($, { turn }) => {
 				const settled = $.model.asked.find((each) => each.turn === turn);
