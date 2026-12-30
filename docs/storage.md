@@ -75,7 +75,7 @@ import * as Layer from 'effect/Layer';
 import * as Scope from 'effect/Scope';
 import ShopLive, { Database } from './host.ts';
 import { ShopApi } from './shop.ts';
-import { OpenSession } from './sign-in.ts';
+import { CloseSession, OpenSession } from './sign-in.ts';
 
 const Api = Layer.unwrap(Effect.map(ShopApi, ({ fetch }) => HttpRouter.add('*', '/api/*', fetch)));
 
@@ -93,7 +93,7 @@ export default class ShopServer extends Docker.Service<ShopServer>()(
 	}).pipe(Effect.provide(Database)),
 	Effect.gen(function* () {
 		const scope = yield* Scope.make();
-		const web = Layer.merge(OpenSession, Api).pipe(Layer.provide(ShopLive));
+		const web = Layer.mergeAll(OpenSession, CloseSession, Api).pipe(Layer.provide(ShopLive));
 		const fetch = yield* HttpRouter.toHttpEffect(web).pipe(Scope.provide(scope));
 		return { fetch };
 	})
@@ -128,14 +128,70 @@ bunx alchemy deploy src/stack.ts
 
 The server answers on port 3000. Serve the folder `dist` of `bunx vite build` with a web server, and pass `/api` on to this port.
 
+The lists and the pages follow a change a moment later, because they are filled from the events. A script that reads right after a change can get the record from before it. The answer to a generated command has the new `revision`, so the script can wait for it.
+
+### Files beside Postgres
+
+A resource with a [file](files.md) needs a [bucket](files.md#a-bucket) here. `layerFolder` writes into the container, and its files are gone after the next deploy or restart. The record still names them then.
+
+The server and the runners both open the bucket. This is `files.ts`:
+
+```ts files.ts
+import * as Config from 'effect/Config';
+import * as Layer from 'effect/Layer';
+import { layerS3 } from 'pilaster/domain/files';
+
+const settings = {
+	endpoint: Config.String('FILES_ENDPOINT'),
+	bucket: Config.String('FILES_BUCKET'),
+	region: Config.String('FILES_REGION'),
+	accessKey: Config.String('FILES_KEY'),
+	secretKey: Config.Redacted('FILES_SECRET')
+};
+
+export const FilesLive = layerS3(settings).pipe(Layer.orDie);
+export const FileSettings = Layer.effectDiscard(Config.all(settings)).pipe(Layer.orDie);
+```
+
+`host.ts` takes both. This is its new content:
+
+```ts host-with-files.ts
+import * as DomainCluster from '@alchemy.run/domain/EffectCluster';
+import * as Cluster from '@alchemy.run/effect-cluster';
+import * as ClusterDocker from '@alchemy.run/effect-cluster/Docker';
+import * as Layer from 'effect/Layer';
+import { FileSettings, FilesLive } from './files.ts';
+import { resources, Shop } from './shop.ts';
+import { SignedInLive } from './sign-in.ts';
+import { StoreLive } from './store.ts';
+
+export const Database = ClusterDocker.Database('Records');
+const Runners = ClusterDocker.SwarmPool('Runners', { replicas: 2 }).pipe(
+	Layer.provide(Database),
+	Layer.merge(FileSettings)
+);
+
+const EventsLive = DomainCluster.layerEntities().pipe(
+	Layer.provide(Cluster.layerObjectHost('Shop', { main: import.meta.url, pool: Runners }))
+);
+
+export default resources.guards.pipe(
+	Layer.provideMerge(Shop.layer(resources.layer)),
+	Layer.provide([EventsLive, StoreLive, FilesLive]),
+	Layer.provideMerge(SignedInLive)
+);
+```
+
+Set the five values in the terminal of the deploy. Alchemy gives the server each value that its layers read, and the runners each value that the layer of their pool reads. `FileSettings` reads the five for the runners. Without it they stop at the start, and their log has a `ConfigError` for `FILES_ENDPOINT`.
+
 ## Where a run stands
 
 An [action on many records](actions.md#run-it-on-many-records) keeps its records in `pilaster_runs` and `pilaster_run_lines`, beside the tables of your resources. The server makes both at the first request. The start and the cancel of a run are events of `PilasterRun`.
 
-A runner that stops works for up to 15 seconds more and then gives its records back. Docker kills it after 10. This gives the runners of the example 20 seconds, and `docker service ls` has their name. Run it once after the first deploy.
+A runner that stops works for up to 15 seconds more and then gives its records back. Docker kills it after 10. This gives the runners of the example 20 seconds. Run it once after the first deploy. Their name has the stack, the stage and the pool, and `docker service ls` shows it. Without `--stage`, the stage is `live_` and your user name, so this is the command for the user `ada`:
 
 ```sh
-docker service update --stop-grace-period 20s shop-local-runners
+docker service update --stop-grace-period 20s shop-live-ada-runners
 ```
 
 A [work](actions.md#work-that-takes-minutes) has a row in `pilaster_runs` too, with its progress, and with its text or the name of its file. `pilaster_run_steps` has the answers of its steps, and the [storage of your files](files.md#files-of-a-work) has the file.
@@ -326,7 +382,7 @@ To fill such a table again, give the projection a new name, such as `Arrivals1`,
 
 A table has a column for each field. After a change of the schema, the old table does not fit, and the server says so in its log with `TableUnfit`. The list fails, and so does each list with a relation to it. Two steps bring them back:
 
-1. Give a new field a first value, because the old events do not have it. Without one, the list stays empty, and the log repeats `backfill run-pass` for this resource.
+1. Give a new field a first value, because the old events do not have it. Without one, the list stays empty, and the log repeats `backfill run-pass` for this resource. A healthy start logs it too, for each table and view once with `discover` and once with `ready`, both with `done=true`.
 2. Raise `version` of the resource by one.
 
 ```ts tools.ts

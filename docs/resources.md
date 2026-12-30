@@ -684,14 +684,14 @@ Beside the title a row shows three short fields, such as a name, a number or a d
 
 The list behind `?` has a switch that turns off `/`, `?`, `F` and every other key with one letter. A person also finds this list as "Keys" in the menu under their name.
 
-The search asks the query `PilasterSearch`, which `Records.all` adds. Your own code can ask it too. This is `find-lamp.ts`:
+The search asks the query `PilasterSearch`, which `Records.all` adds. Your own code can ask it too, and [Run a script](import.md#run-a-script) shows how it connects. This is `find-lamp.ts`:
 
 ```ts find-lamp.ts
 import * as Effect from 'effect/Effect';
 import { ShopApi } from './panel.ts';
 
 export const findLamp = Effect.gen(function* () {
-	const shop = yield* ShopApi.client;
+	const shop = yield* ShopApi.Client;
 	const { groups, unanswered } = yield* shop.PilasterSearch({ term: 'lamp', only: null });
 	return { found: groups.map(({ resource, count }) => `${resource}: ${count}`), unanswered };
 });

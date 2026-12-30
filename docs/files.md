@@ -45,7 +45,7 @@ export class Tools extends Records.Resource('Tools', {
 - [`access`](rights.md) holds for the file, too. A person who may not read the field gets neither the name nor the key nor an address.
 - The aggregate comes from `Records.Aggregate`. `Records.ByHand` refuses a schema with a file.
 
-The server of this resource needs a storage, and TypeScript names `FileStore` until you provide one. Give it a [bucket](#a-bucket) or a [folder](#a-folder), with `Layer.provide(FilesLive)` beside the layer of `RecordStore`.
+The server of this resource needs a storage, and TypeScript names `FileStore` until you provide one. Give it a [bucket](#a-bucket) or a [folder](#a-folder), in the list of `Layer.provide` that has the layer of `RecordStore`. With the [records in Postgres](storage.md#files-beside-postgres), take a bucket.
 
 `Records.all` also returns a policy with the ending `Files`. It removes files that nobody names. Keep it in the model, or the server stops at the start.
 
@@ -129,7 +129,7 @@ export const attachManual = Effect.fn('attachManual')(function* (
 	name: string,
 	body: Uint8Array<ArrayBuffer>
 ) {
-	const client = yield* ShedApi.client;
+	const client = yield* ShedApi.Client;
 	const about = { type: 'application/pdf', size: body.length };
 	const { reply } = yield* client.RequestToolFile({ id, field: 'manual', ...about });
 	const { address, headers } = yield* client.ToolUpload({ id, key: reply.key });
@@ -140,6 +140,7 @@ export const attachManual = Effect.fn('attachManual')(function* (
 });
 ```
 
+- [Run a script](import.md#run-a-script) shows how it connects and signs in.
 - A new record works the same way. Choose its id first, announce the file with it, and take the id for `CreateTool`.
 - A file in a part has the field `pictures.file`.
 - A picture needs its small copy. Give the size of the copy as `small`, up to 200 kB, and send the copy to `small.address` with `small.headers`, which `ToolUpload` answers beside the first address.
@@ -310,7 +311,7 @@ A backup of the bucket keeps a removed file as long as the backup itself.
 
 ## A folder
 
-`layerFolder` keeps the files in a folder of your server. It fits tests and one server on your machine. A restart ends all addresses and drops the uploads that were under way. The files stay.
+`layerFolder` keeps the files in a folder of your server. It fits tests and one server on your machine. In a container, the folder is gone with the container, so take a [bucket](#a-bucket) there. A restart ends all addresses and drops the uploads that were under way. The files stay.
 
 ```ts folder.ts
 import { layerFolder } from 'pilaster/domain/files';

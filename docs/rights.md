@@ -56,7 +56,25 @@ export const MayChangeLive = Layer.succeed(MayChange, (effect) =>
 );
 ```
 
-The server needs `MayChangeLive` beside the layer of `SignedIn`.
+The server needs `MayChangeLive` beside the layer of `SignedIn`. Here `SignedInLive` finds a `CurrentEmployee`, `admin.ts` has the [resources of this shop](#who-edits-a-record), and `PeopleLive` is for [actions that go on without their caller](#who-a-run-works-for):
+
+```ts server-layers.ts
+import * as Domain from '@alchemy.run/domain';
+import * as Layer from 'effect/Layer';
+import { RecordStore } from 'pilaster/domain';
+import { resources, Shop } from './admin.ts';
+import { PeopleLive } from './people.ts';
+import { MayChangeLive } from './rights.ts';
+import { SignedInLive } from './sign-in.ts';
+
+export const ShopLive = resources.guards.pipe(
+	Layer.provideMerge(Shop.layer(resources.layer)),
+	Layer.provide([Domain.InMemory, RecordStore.layerMemory, PeopleLive]),
+	Layer.provideMerge([SignedInLive, MayChangeLive])
+);
+```
+
+In the browser, `person` of [`main.ts`](getting-started.md#open-it-in-the-browser) answers with a role for an id that you no longer know. Take the one with the fewest rights: `?? { id, name: id, role: 'clerk' as const, shopId: '' }`.
 
 `Records.Aggregate` takes the right to change a record. `Records.Resource` takes the right to read it.
 
