@@ -151,28 +151,28 @@ A person reads the line in the list, on the page, in the preview of a link, in t
 
 ## Copy a record
 
-With `copies: true` the menu of a row and the page of a record offer "Duplicate". A person who may create a record gets the form for a new one, filled with the values they see. This is `events.ts`:
+With `copies: true` the menu of a row and the page of a record offer "Duplicate". A person who may create a record gets the form for a new one, filled with the values they see. This is `workshops.ts`:
 
-```ts events.ts
+```ts workshops.ts
 import * as Schema from 'effect/Schema';
 import * as Admin from 'pilaster';
 import { Records } from './records.ts';
 import { SignedIn } from './session.ts';
 
-const Event = Schema.Struct({
+const Workshop = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String.check(Schema.isNonEmpty()),
 	seats: Schema.Int,
 	slug: Schema.NullOr(Admin.Slug({ from: 'name' }))
 });
 
-export class EventRecord extends Records.Aggregate('Event', {
-	schema: Event,
+export class WorkshopRecord extends Records.Aggregate('Workshop', {
+	schema: Workshop,
 	right: SignedIn
 }) {}
 
-export class Events extends Records.Resource('Events', {
-	from: EventRecord,
+export class Workshops extends Records.Resource('Workshops', {
+	from: WorkshopRecord,
 	right: SignedIn,
 	title: 'name',
 	copies: true
@@ -189,7 +189,7 @@ The form says which record it copies, and nothing is stored before the person sa
 | a slug, a file or a picture                      | an empty field                                  |
 | a field that is [hidden](rights.md) or read only | the value every new record starts with          |
 
-A [`create` action of your own](actions.md) gets the values of the inputs that are named like a field of the record. An action without such an input stops the admin at the start with a message. The address of the form is `/events/new?copy-of=<id>`, so a page of your own can link to it.
+A [`create` action of your own](actions.md) gets the values of the inputs that are named like a field of the record. An action without such an input stops the admin at the start with a message. The address of the form is `/workshops/new?copy-of=<id>`, so a page of your own can link to it.
 
 ## When a part is a record of its own
 

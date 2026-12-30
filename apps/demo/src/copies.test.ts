@@ -14,6 +14,7 @@ const few = { ...set, bookings: set.bookings.slice(0, 8) };
 const [kitchen] = set.locations as [(typeof set.locations)[number]];
 const [room] = set.rooms as [(typeof set.rooms)[number]];
 const screws = set.parts.find(({ name }) => name === 'Wood screws') as (typeof set.parts)[number];
+const hall = set.locations.find(({ floor }) => floor) as typeof kitchen;
 const OFFICE = '4';
 const RECEPTION = '10';
 const MEMBER = '3';
@@ -101,22 +102,21 @@ test('a copy leaves out what the person may not change, and what is hidden on th
 		Effect.gen(function* () {
 			setAccess({
 				floor: {
-					hidden: ({ person, values }: Seen) =>
-						person.role === 'reception' && values.id === kitchen.id
+					hidden: ({ person, values }: Seen) => person.role === 'reception' && values.id === hall.id
 				}
 			});
 			const { client, session, traffic } = yield* open(
-				`/locations/new?copy-of=${kitchen.id}`,
+				`/locations/new?copy-of=${hall.id}`,
 				RECEPTION
 			);
-			yield* session.expect(input('Name')).toHaveValue(kitchen.name);
+			yield* session.expect(input('Name')).toHaveValue(hall.name);
 			yield* session.expect(input('Floor (optional)')).toHaveValue('');
-			expect(traffic.map(({ answered }) => answered).join()).not.toContain(kitchen.floor);
+			expect(traffic.map(({ answered }) => answered).join()).not.toContain(hall.floor);
 			yield* session.type(input('Name'), 'Amber Attic');
 			yield* press(session, button('Create location'));
 			const { entries } = yield* client.LocationPage({ ...all, search: 'Amber Attic' });
 			expect(entries.map(({ record }) => record)).toMatchObject([
-				{ floor: null, doorSign: '', oldText: '', contact: kitchen.contact }
+				{ floor: null, doorSign: '', oldText: '', contact: hall.contact }
 			]);
 		})
 	));
@@ -160,7 +160,7 @@ test('a room with an archived location is copied by an action of its own without
 				locations: [{ ...kitchen, archived: true }, ...few.locations.slice(1)]
 			});
 			yield* session.expect(input('Name')).toHaveValue(room.name);
-			yield* session.expect(picker('Location (optional)')).toHaveValue('');
+			yield* session.expect(picker('Location (optional)')).toHaveText('Choose a location');
 			yield* session.type(input('Name'), 'Second studio');
 			yield* press(session, button('Create room'));
 			const { entries } = yield* client.RoomPage({ ...all, search: 'Second studio' });
@@ -178,7 +178,7 @@ test('a person without the right to create finds no copy, also by its address', 
 			yield* session.follow(`/rooms/new?copy-of=${room.id}`);
 			yield* session.answered;
 			yield* session.expect(surface).toBeAbsent();
-			expect(session.history.current().url).not.toContain('copy-of');
+			yield* session.expect(input('Name')).toBeAbsent();
 		})
 	));
 

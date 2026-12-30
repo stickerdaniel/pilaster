@@ -9,8 +9,9 @@ export const copiedFrom = (kit: Kit, entries: readonly Entry[], from: AnyRow, pe
 			!STAY_OUT.includes(entry.field.kind) &&
 			accepts(entry, valueIn(record, entry.field))
 	);
+	const blank = draftsOf(entries, null);
 	const drafts = {
-		...draftsOf(entries, null),
+		...blank,
 		...Object.fromEntries(
 			taken.map(({ field, lines }) => {
 				const draft = field.draft(valueIn(record, field) as never);
@@ -21,9 +22,8 @@ export const copiedFrom = (kit: Kit, entries: readonly Entry[], from: AnyRow, pe
 	const { now } = accessIn(kit, entries, drafts, person, null, null);
 	const labels = labelsOf(from);
 	return Object.fromEntries(
-		openIn(taken, now).map(({ field: { id } }) => [
-			id,
-			{ id: drafts[id] ?? '', label: labels[id] ?? '' }
-		])
+		openIn(taken, now).flatMap(({ field: { id } }) =>
+			drafts[id] === blank[id] ? [] : [[id, { id: drafts[id] ?? '', label: labels[id] ?? '' }]]
+		)
 	);
 };

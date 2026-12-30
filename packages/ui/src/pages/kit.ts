@@ -219,14 +219,12 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 	const { resource, whole, acts } = entry;
 	const { resourceName, noun, schema, lens } = resource;
 	const { create, update, actions, copies } = acts;
-	const copy = Object.assign(Object.create(create ?? null), {
-		actionName: DUPLICATE,
-		title: DUPLICATE
-	}) as AnyAction;
+	const copy: AnyAction | false | undefined =
+		copies &&
+		create &&
+		Object.assign(Object.create(create), { actionName: DUPLICATE, title: DUPLICATE });
 	const copyFor = (person: string) =>
-		copies && create && holds(person)(create.right) && entry.mayOpen(person, 'record')
-			? [copy]
-			: [];
+		copy && holds(person)(copy.right) && entry.mayOpen(person, 'record') ? [copy] : [];
 	const opens = lens && isOwn(lens) ? lens.record.by : undefined;
 	const fields: Record<string, AnyBoundField> = {};
 	const shapes = new Map(
