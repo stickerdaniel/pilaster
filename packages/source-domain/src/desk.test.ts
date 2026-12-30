@@ -38,6 +38,7 @@ const pin = (entry: string, before: string | null = null): DeskChange => ({
 	before
 });
 const unpin = (entry: string): DeskChange => ({ _tag: 'Unpin', entry });
+const start = (...pins: readonly string[]): DeskChange => ({ _tag: 'StartPins', pins });
 const viewOf = (id: string, search = '', resource = 'Products') => ({
 	id,
 	name: `View ${id}`,
@@ -113,6 +114,26 @@ describe.each([
 			})
 		));
 
+	test('takes the first pins once, whichever of two changes of the first day arrives first', () =>
+		run(
+			Effect.gen(function* () {
+				const { as } = yield* open;
+				const [laptop, phone] = [yield* as('ada'), yield* as('ada')];
+				const first = start('Products', 'Stalls', 'overview');
+				yield* Effect.all(
+					[
+						arrangeAs(laptop, 'ada')(first, unpin('Stalls')),
+						arrangeAs(phone, 'ada')(first, pin('Orders'))
+					],
+					{ concurrency: 'unbounded' }
+				);
+				expect((yield* deskOn(laptop))?.pins).toEqual(['Products', 'overview', 'Orders']);
+				yield* arrangeAs(phone, 'ada')(unpin('Products'), unpin('overview'), unpin('Orders'));
+				yield* arrangeAs(phone, 'ada')(first);
+				expect((yield* deskOn(phone))?.pins).toEqual([]);
+			})
+		));
+
 	test('puts a pin before another, takes it away, and tells an empty menu from an untouched one', () =>
 		run(
 			Effect.gen(function* () {
@@ -184,6 +205,8 @@ describe.each([
 				if (!person) throw new Error('ada is missing');
 				yield* arrangeAs(ada, 'ada')(
 					pin('Products'),
+					pin('Products/calendar'),
+					pin('Products/list/Drafts'),
 					pin('overview'),
 					keep('drafts'),
 					keep('places', '', 'Elsewhere')
@@ -329,6 +352,7 @@ test.each([
 	['a word it does not know', { _tag: 'Paint', entry: 'Products' }],
 	['a field it does not know', { ...pin('Products'), color: 'red' }],
 	['a pin without a name', pin('')],
+	['31 first pins', start(...some(31, (at) => `page-${at}`))],
 	['a view longer than 10,000 characters', keep('long', 'a'.repeat(10_000))],
 	['a view with a field it does not know', { ...keep('drafts'), html: '<b>' }],
 	[
@@ -353,7 +377,7 @@ test('a panel arranges the desk and reads it through its source', () =>
 			const { panelOf } = yield* openMarket();
 			const { arrange, pulse } = yield* panelOf('ada');
 			if (!arrange || !pulse) throw new Error('The source lacks the desk');
-			yield* arrange('ada', [pin('Products'), keep('drafts', 'lamp')]);
+			yield* arrange('ada', [pin('Products'), keep('drafts', 'lamp')], 'own');
 			const { desk } = yield* pulse({ desk: null });
 			expect(desk).toMatchObject({ pins: ['Products'], views: [viewOf('drafts', 'lamp')] });
 			expect(yield* pulse({ desk: desk?.revision ?? null })).toEqual({
@@ -361,10 +385,24 @@ test('a panel arranges the desk and reads it through its source', () =>
 				desk: null,
 				notices: { unread: 0 }
 			});
-			expect(yield* told(arrange('bo', [pin('Products')]))).toMatchObject({
+			expect(yield* told(arrange('bo', [pin('Products')], 'other'))).toMatchObject({
 				_tag: 'Rejected',
 				rejection: { _tag: 'PilasterDeskOfAnother' }
 			});
+		})
+	));
+
+test('a change that arrives twice counts once, and takes back nothing from another device', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, panelOf } = yield* openMarket();
+			const { arrange } = yield* panelOf('ada');
+			if (!arrange) throw new Error('The source lacks the desk');
+			const step = [start('Products'), pin('Stalls')];
+			yield* arrange('ada', step, 'step');
+			yield* arrangeAs(ada, 'ada')(unpin('Stalls'));
+			yield* arrange('ada', step, 'step');
+			expect((yield* deskOn(ada))?.pins).toEqual(['Products']);
 		})
 	));
 

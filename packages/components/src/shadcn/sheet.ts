@@ -8,10 +8,10 @@ export { Dialog as Sheet };
 
 export type SheetParts = Component.Headless.Parts<typeof Dialog>;
 
-export const SheetContent = <Msg>(
+export const SheetContent = <Msg, R = never>(
 	h: Html.H<Msg>,
 	sheet: SheetParts,
-	options: { readonly class: string; readonly children: () => View.Children<Msg, never> }
+	options: { readonly class: string; readonly children: () => View.Children<Msg, R> }
 ) =>
 	sheet
 		.popup(

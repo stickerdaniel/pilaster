@@ -1,7 +1,8 @@
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
-import { Command, Component, Mount, Renderer, UiSchema, type View } from 'effect/ui';
+import * as Stream from 'effect/Stream';
+import { Command, Component, Mount, Renderer, Subscription, UiSchema, type View } from 'effect/ui';
 import { Html, HtmlSubscription } from 'effect/ui/html';
 import {
 	Anchor,
@@ -24,8 +25,12 @@ import {
 } from '#repo/components/internal';
 import { SearchAgain, searchQueries } from '../resource/search-queries.ts';
 import type { Desk } from './desk.ts';
+import { entriesOf, isLong } from '../menu-rows.ts';
+import { menuOf } from './menu.ts';
 import type { Navigation } from './navigation.ts';
-import type { AnyRoutes } from './routes.ts';
+import { NOT_FOUND, type AnyRoutes } from './routes.ts';
+import { recentIn } from './own-store.ts';
+import { keptBy } from './person-store.ts';
 import { Here } from './search-here.ts';
 import { modKey, SEARCH_FIELD } from './search-keys.ts';
 import { searchRowsOf, type Group, type Row } from './search-rows.ts';
@@ -33,6 +38,7 @@ import { searchingOf } from './searching.ts';
 
 const SearchMessage = UiSchema.TaggedEnum({
 	ChangedPhone: { phone: Schema.Boolean },
+	ReadRecent: { recent: Schema.Array(Schema.String) },
 	Typed: { text: Schema.String },
 	Picked: { id: Schema.String },
 	PressedNewTab: {},
@@ -193,6 +199,7 @@ export const searchOf = (
 		const kit = desks.get(resource)?.pages().kit;
 		await kit?.load(Object.keys(kit.resource.schema.fields).filter(kit.draws));
 	};
+	const linksFor = menuOf(navigation, desks);
 	const searchableFor = (person: string) =>
 		[...entries.values()]
 			.filter(({ resource, mayOpen }) => resource.inSearch && mayOpen(person, 'list'))
@@ -210,25 +217,36 @@ export const searchOf = (
 	return Html.component({
 		name: 'Search',
 		props: SearchProps,
-		model: Schema.Struct({ term: Schema.String, phone: Schema.NullOr(Schema.Boolean) }),
+		model: Schema.Struct({
+			term: Schema.String,
+			phone: Schema.NullOr(Schema.Boolean),
+			recent: Schema.Array(Schema.String)
+		}),
 		message: SearchMessage,
 		events: SearchEvents,
 		queries,
 		restore: false
 	})
 		.make({
-			init: ({ props: { text } }) => ({ term: text, phone: null }),
+			init: ({ props: { text } }) => ({ term: text, phone: null, recent: [] }),
 			onPropsChange: ({ open, text }, previous) =>
 				open && (text !== previous.text || !previous.open)
 					? SearchMessage.Typed({ text })
 					: undefined,
 			update: {
 				ChangedPhone: ($, { phone }) => $.evolve({ phone: () => phone }),
+				ReadRecent: ($, { recent }) => $.evolve({ recent: () => recent }),
 				Typed: ($, { text }) => $.evolve({ term: () => text }),
 				Picked: ($, { id }) => {
 					const { person, here } = $.props;
 					const searching = shown($.model.term, $.queries);
-					const { groups } = resultsOf({ person, here, typed: $.model.term, searching });
+					const { groups } = resultsOf({
+						person,
+						here,
+						typed: $.model.term,
+						searching,
+						recent: $.model.recent
+					});
 					const goal = groups.flatMap(({ rows }) => rows).find((row) => row.id === id)?.goal;
 					if (goal?._tag === 'Link')
 						return $.run(FollowMarked.make({ ref: Field }).pipe(Command.asNoop));
@@ -248,7 +266,19 @@ export const searchOf = (
 				RequestedClose: ($) => $.emit(SearchEvents.Closed()),
 				SettledClosed: ($) => $.emit(SearchEvents.Settled())
 			},
-			subscriptions: ({ props: { open } }) => [
+			subscriptions: ({ props: { open, person } }) => [
+				open &&
+					isLong(linksFor(NOT_FOUND, person)) &&
+					Subscription.make('recent', person, () =>
+						Stream.fromEffect(
+							Effect.map(keptBy(person), (kept) => {
+								const known = new Set(entriesOf(linksFor(NOT_FOUND, person)));
+								return SearchMessage.ReadRecent({
+									recent: recentIn(kept, (entry) => known.has(entry))
+								});
+							})
+						)
+					),
 				HtmlSubscription.onMediaQuery('(width < 48rem)', (phone) =>
 					SearchMessage.ChangedPhone({ phone })
 				),
@@ -263,14 +293,15 @@ export const searchOf = (
 						}
 					])
 			],
-			view: (h, { term, phone }) => {
+			view: (h, { term, phone, recent }) => {
 				if (phone === null) return h.el('template');
 				const { open, person, here, triggerId } = h.props;
 				const { groups, status, hint } = resultsOf({
 					person,
 					here,
 					typed: term,
-					searching: shown(term, h.queries)
+					searching: shown(term, h.queries),
+					recent
 				});
 				const rows = groups.flatMap(({ rows }) => rows);
 				const items = groups.flatMap((group) =>

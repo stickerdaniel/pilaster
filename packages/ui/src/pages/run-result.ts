@@ -4,7 +4,7 @@ import { Mount, UiSchema, type View } from 'effect/ui';
 import { HtmlMount, type Html } from 'effect/ui/html';
 import { Button, DownloadIcon, Icon, sizeText, Skeleton } from '#repo/components/internal';
 import { untilAnswered } from '../action/run.ts';
-import { FileCalls } from '../resource/panel-queries.ts';
+import { LateCalls } from '../resource/panel-queries.ts';
 
 export const Result = UiSchema.TaggedEnum({
 	Nothing: {},
@@ -21,7 +21,7 @@ const isClosed = Schema.is(
 );
 
 export const askForResult = (id: string) =>
-	Effect.flatMap(FileCalls, ({ runs, whileSignedIn }) =>
+	Effect.flatMap(LateCalls, ({ runs, whileSignedIn }) =>
 		runs ? whileSignedIn(untilAnswered(runs.result(id))) : Effect.succeed(null)
 	).pipe(
 		Effect.catch((failure) => Effect.succeed(isClosed(failure) ? Result.Closed() : Result.Unread()))

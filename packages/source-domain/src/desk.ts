@@ -3,12 +3,18 @@ import type * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Equal from 'effect/Equal';
 import * as Schema from 'effect/Schema';
-import { Desk, SavedView, type DeskChange, type Right } from '#repo/core/internal';
+import {
+	Desk,
+	MOST_PINS,
+	pinsAfter,
+	SavedView,
+	type DeskChange,
+	type Right
+} from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
 import type { Actor } from './flat.ts';
 import { onlyThese, StrictCommand } from './strict.ts';
 
-const MOST_PINS = 30;
 export const MOST_VIEWS = 200;
 const MOST_CHANGES = 200;
 const LONGEST_NAME = 200;
@@ -34,6 +40,15 @@ export const KeptView: Schema.Codec<SavedView, unknown> = onlyThese({
 	)
 );
 const Change: Schema.Codec<DeskChange, unknown> = Schema.Union([
+	onlyThese({
+		_tag: Schema.tag('StartPins'),
+		pins: Schema.Array(Name).check(
+			Schema.makeFilter(
+				({ length }) =>
+					length <= MOST_PINS || `A menu holds at most ${MOST_PINS} pins, not ${length}`
+			)
+		)
+	}),
 	onlyThese({ _tag: Schema.tag('Pin'), entry: Name, before: Schema.NullOr(Name) }),
 	onlyThese({ _tag: Schema.tag('Unpin'), entry: Name }),
 	onlyThese({ _tag: Schema.tag('KeepView'), view: KeptView }),
@@ -49,21 +64,16 @@ const Changes: Schema.Codec<readonly DeskChange[], unknown> = Schema.Array(Chang
 const EMPTY: Desk = { pins: null, views: [] };
 
 const applied = (desk: Desk, change: DeskChange): Desk => {
-	const { pins, views } = desk;
+	const { views } = desk;
 	switch (change._tag) {
-		case 'Pin': {
-			const others = (pins ?? []).filter((entry) => entry !== change.entry);
-			const at = change.before === null ? -1 : others.indexOf(change.before);
-			return { ...desk, pins: others.toSpliced(at < 0 ? others.length : at, 0, change.entry) };
-		}
-		case 'Unpin':
-			return { ...desk, pins: (pins ?? []).filter((entry) => entry !== change.entry) };
 		case 'KeepView': {
 			const at = views.findIndex(({ id }) => id === change.view.id);
 			return { ...desk, views: at < 0 ? [...views, change.view] : views.with(at, change.view) };
 		}
 		case 'DropView':
 			return { ...desk, views: views.filter(({ id }) => id !== change.id) };
+		default:
+			return { ...desk, pins: pinsAfter(desk.pins, change) };
 	}
 };
 
