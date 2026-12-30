@@ -6,6 +6,7 @@ import * as Scope from 'effect/Scope';
 import * as Stream from 'effect/Stream';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { PRODUCT_NAME } from '#repo/core/internal';
+import { PilasterResultClosed } from './index.ts';
 import { layerPostgres } from './postgres.ts';
 import { RecordStore } from './store.ts';
 import { held, openPlaces } from './testing/erasing.ts';
@@ -17,7 +18,9 @@ import {
 	makeStorage,
 	openReports,
 	Products,
+	Suppliers,
 	type Does,
+	type Release,
 	type Running
 } from './testing/reports.ts';
 import { makeTime } from './testing/time.ts';
@@ -69,7 +72,7 @@ const openWeeks = Effect.gen(function* () {
 	const storage = makeStorage();
 	const serve = Effect.fnUntraced(function* (
 		does: Partial<Does>,
-		hasWorks = true,
+		release: Release = 'whole',
 		files: Pick<typeof storage, 'layer'> = storage
 	) {
 		const server = yield* Scope.make();
@@ -80,7 +83,7 @@ const openWeeks = Effect.gen(function* () {
 			store: layerPostgres(database),
 			host: durableProcessWith({ isOff: () => false }).pipe(Layer.provide(database), Layer.orDie),
 			does,
-			hasWorks
+			release
 		}).pipe(Scope.provide(server));
 		return { ...reports, stop: Scope.close(server, Exit.void) };
 	});
@@ -221,7 +224,7 @@ test(
 				yield* threeRuns(first);
 				yield* first.stop;
 				yield* time.jump('70 seconds');
-				const second = yield* serve({}, false);
+				const second = yield* serve({}, 'withoutWorks');
 				yield* Effect.sleep('1 second');
 				expect(storage.files.size).toBe(1);
 				yield* time.jump('7 days');
@@ -229,6 +232,38 @@ test(
 				yield* second.settled(placesOf(TYPED), (places) => places.length === 0);
 				expect(storage.files.size).toBe(0);
 				expect(yield* countIn('run_steps')).toBe(0);
+			})
+		),
+	LONG
+);
+
+test(
+	'a release without a resource closes each result that was read from it, and leaves the others open',
+	() =>
+		run(
+			Effect.gen(function* () {
+				const { serve, time } = yield* openWeeks;
+				const first = yield* serve({
+					text: ({ of }, run) =>
+						of === 'suppliers' ? Effect.as(Stream.runDrain(run.rows(Suppliers)), of) : counted(run)
+				});
+				yield* first.stock(SHELF);
+				for (const of of ['suppliers', 'products']) {
+					yield* first.ada.StockText({ id: of, of });
+					expect(yield* first.ended(of)).toMatchObject({ how: 'done' });
+				}
+				yield* first.stop;
+				yield* time.jump('70 seconds');
+				const { ada } = yield* serve({}, 'withoutSuppliers');
+				expect(yield* Effect.flip(ada.PilasterResult({ id: 'suppliers' }))).toEqual(
+					new PilasterResultClosed({ right: null })
+				);
+				expect(yield* ada.PilasterResult({ id: 'products' })).toMatchObject({ _tag: 'Text' });
+				const { runs } = yield* ada.PilasterPulse({ desk: null });
+				expect(Object.fromEntries(runs.map(({ id, result }) => [id, result]))).toEqual({
+					suppliers: { _tag: 'Closed' },
+					products: { _tag: 'Text' }
+				});
 			})
 		),
 	LONG
@@ -247,7 +282,11 @@ test(
 				yield* first.stop;
 				yield* time.jump('70 seconds');
 				const nowhere = { layer: Layer.empty as unknown as typeof storage.layer };
-				const { deletionOf, heard, isErased, remove, settled } = yield* serve({}, false, nowhere);
+				const { deletionOf, heard, isErased, remove, settled } = yield* serve(
+					{},
+					'withoutWorks',
+					nowhere
+				);
 				yield* remove('p-1');
 				yield* settled(
 					Effect.sync(() => heard.join()),

@@ -40,9 +40,7 @@ test('a text is read when its row comes into view, and "Try again" keeps the key
 }) => {
 	await openBoard(page, '/', 'e2e/runs.html');
 	const unread = page.locator('[data-slot=run] [data-slot=skeleton]');
-	await expect(
-		page.getByText('You may no longer use "Write parts report".').first()
-	).toBeAttached();
+	await expect(page.getByText('You may no longer open this result.').first()).toBeAttached();
 	await page.waitForTimeout(500);
 	await expect(unread).toHaveCount(3);
 	await unread.first().scrollIntoViewIfNeeded();
