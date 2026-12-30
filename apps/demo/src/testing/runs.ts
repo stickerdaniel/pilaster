@@ -98,7 +98,7 @@ export const runsWith = <Needs>(sources: Layer.Layer<PanelSource, never, Needs>)
 	layer: SignedInApp.toLayer(
 		RunsPage.pipe(
 			Component.provide(({ person }: typeof SignedInApp.props.Type) =>
-				panelQueries(DemoAdmin.resources).pipe(
+				panelQueries(DemoAdmin.resources, () => true).pipe(
 					Layer.provide(sources),
 					Layer.provideMerge(Caller.layer(person))
 				)

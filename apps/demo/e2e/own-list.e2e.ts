@@ -4,17 +4,21 @@ import { expect, type Page } from '@playwright/test';
 import { DIST } from '../src/testing/dist.ts';
 import { open, openBoard, tabTo, test } from './demo.ts';
 import { fingerOn } from './finger.ts';
+import {
+	button,
+	expectPins,
+	field,
+	filmPins,
+	FIRST,
+	listOf,
+	openHouse,
+	panel,
+	seenPins
+} from './house-menu.ts';
 
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
-const FIRST = ['Rooms', 'Bookings', 'Repairs', 'People', 'Parcels'];
-
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-const openHouse = (page: Page, path = '/rooms') => openBoard(page, path, 'e2e/house.html');
-const listOf = (page: Page, name: string) => page.getByRole('list', { name, exact: true });
 const pin = (page: Page, name: string) =>
 	listOf(page, 'Pinned').getByRole('link', { name, exact: true });
-const expectPins = (page: Page, names: readonly string[]) =>
-	expect(listOf(page, 'Pinned').getByRole('link')).toHaveText([...names]);
 const handle = (page: Page, name: string) => button(page, `Move ${name}`);
 const expectOrder = (page: Page, names: readonly string[]) =>
 	expect
@@ -34,8 +38,6 @@ const middleOf = async (page: Page, name: string) => {
 	if (!box) throw new Error(`${name} has no handle`);
 	return { x: box.x + box.width / 2, y: box.y + box.height / 2, height: box.height };
 };
-const field = (page: Page) => page.getByRole('textbox', { name: 'Find a resource' });
-const panel = (page: Page) => page.getByRole('dialog', { name: /^All resources/ });
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
 
 const codeOf = (page: Page) => {
@@ -53,19 +55,6 @@ const codeOf = (page: Page) => {
 		};
 	};
 };
-
-const filmPins = (page: Page) =>
-	page.addInitScript(() => {
-		const seen = new Set<string>();
-		const look = () => {
-			const list = document.querySelector('[aria-label=Pinned]');
-			if (list) seen.add([...list.querySelectorAll('a')].map((a) => a.textContent).join());
-			requestAnimationFrame(look);
-		};
-		look();
-		Object.assign(window, { seenPins: () => [...seen] });
-	});
-const seenPins = (page: Page) => page.evaluate(() => Reflect.get(window, 'seenPins')());
 
 test('a mouse drags a pin by its handle alone, and the order stays after a reload', async ({
 	page
@@ -206,24 +195,50 @@ test('a person who opens the panel over http has their own list and keeps a pin'
 	await expectPins(page, [...FIRST, 'Keys']);
 });
 
-test('a second tab holds a pin that the first one is still sending', async ({ page, context }) => {
+test('after "Unpin" the focus goes to the next row, at the end to the row before, and last to "All resources"', async ({
+	page
+}) => {
 	await openHouse(page);
-	await expectPins(page, FIRST);
+	await arrange(page);
+	await tabTo(button(page, 'Unpin People'));
+	for (const next of ['Parcels', 'Repairs', 'Bookings', 'Rooms']) {
+		await page.keyboard.press('Enter');
+		await expect(button(page, `Unpin ${next}`)).toBeFocused();
+	}
+	await expectOrder(page, ['Rooms']);
+	await page.keyboard.press('Enter');
+	await expect(button(page, 'All resources')).toBeFocused();
+	await expect(listOf(page, 'Pinned')).toHaveCount(0);
+});
+
+test('two pins with one title show one name beside the icon under the mouse', async ({ page }) => {
+	const twins = ['Repairs/list/DueThisWeek', 'Cleanings/list/CleaningsDue', 'Rooms'];
+	await page.addInitScript((pins) => {
+		localStorage.setItem('house-twins', '');
+		localStorage.setItem('house', JSON.stringify({ 1: pins }));
+	}, twins);
+	await openHouse(page);
+	await expectPins(page, ['Due this week', 'Due this week', 'Rooms']);
+	await button(page, 'Toggle sidebar').click();
+	await expect.poll(async () => (await page.locator('#sidebar').boundingBox())?.width).toBe(48);
+	await listOf(page, 'Pinned').getByRole('link').nth(1).hover();
+	await expect(page.locator('[data-slot=tooltip-content]')).toHaveText(['Due this week']);
+});
+
+test('Enter that ends a composition opens nothing', async ({ page, browserName }) => {
+	test.skip(browserName !== 'chromium', 'only Chromium lets a test compose');
+	await openHouse(page);
 	await button(page, 'All resources').click();
-	await field(page).fill('keys');
-	await page.evaluate(() => localStorage.setItem('house-delay', '2500'));
-	await button(page, 'Pin Keys').click();
-	const pins = [...FIRST, 'Keys'];
-	await expectPins(page, pins);
-	const other = await context.newPage();
-	await filmPins(other);
-	await openHouse(other);
-	await expect
-		.poll(() => page.evaluate(() => localStorage.getItem('house') ?? ''))
-		.toContain('Keys');
-	await other.waitForTimeout(3000);
-	expect(await seenPins(other)).toEqual([pins.join()]);
-	await expectPins(page, pins);
+	await expect(field(page)).toBeFocused();
+	const keys = await page.context().newCDPSession(page);
+	await keys.send('Input.imeSetComposition', { text: 'vou', selectionStart: 3, selectionEnd: 3 });
+	await expect(panel(page).getByRole('link')).toHaveCount(1);
+	await page.keyboard.press('Enter');
+	await expect(heading(page, 'Rooms')).toBeVisible();
+	await expect(panel(page)).toBeVisible();
+	await field(page).fill('vou');
+	await page.keyboard.press('Enter');
+	await expect(heading(page, 'Vouchers')).toBeVisible();
 });
 
 test('the narrowed sidebar has the icons of the own list, and "All resources" opens beside it', async ({
@@ -281,6 +296,22 @@ test.describe('on a phone', () => {
 		await handle(page, 'Rooms').tap();
 		await handle(page, 'Repairs').tap();
 		await expectOrder(page, ['Bookings', 'Repairs', 'Rooms', 'People', 'Parcels']);
+	});
+
+	test('the pins are asked for while the drawer is open alone', async ({ page }) => {
+		const questions = () => page.evaluate(() => Reflect.get(window, 'questions')());
+		await page.clock.install();
+		await openHouse(page);
+		await expect(heading(page, 'Rooms')).toBeVisible();
+		await page.clock.runFor(5000);
+		const before = await questions();
+		await page.clock.runFor(65_000);
+		expect(await questions()).toBe(before);
+		await button(page, 'Open sidebar').tap();
+		await expectPins(page, FIRST);
+		await expect.poll(questions).toBe(before + 1);
+		await page.clock.runFor(31_000);
+		await expect.poll(questions).toBe(before + 2);
 	});
 
 	test('"All resources" fills the drawer, pins with a tap, and goes back to the menu', async ({

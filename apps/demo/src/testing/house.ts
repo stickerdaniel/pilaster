@@ -13,10 +13,11 @@ import {
 } from '#repo/components';
 import * as Admin from '#repo/core';
 import {
+	MOST_PINS,
 	PanelSource,
+	pinsAfter,
 	type AnyPanel,
 	type AnyResource,
-	type DeskChange,
 	type PanelSources
 } from '#repo/core/internal';
 import { fieldTypes } from '#repo/fields';
@@ -82,9 +83,10 @@ const lens = {
 } as const;
 
 class DueThisWeek extends Admin.Lens('DueThisWeek', lens) {}
+class CleaningsDue extends Admin.Lens('CleaningsDue', { ...lens, title: 'Due this week' }) {}
 class WaitingForAnOffer extends Admin.Lens('WaitingForAnOffer', lens) {}
 
-const nameOf = (title: string) =>
+export const nameOf = (title: string) =>
 	title
 		.split(/[^a-zA-Z]+/)
 		.map((word) => word.slice(0, 1).toUpperCase() + word.slice(1))
@@ -96,20 +98,14 @@ export interface Kept {
 	readonly set: (person: string, pins: readonly string[]) => void;
 }
 
-const after = (pins: readonly string[], change: DeskChange) => {
-	if (change._tag !== 'Pin' && change._tag !== 'Unpin') return pins;
-	const others = pins.filter((entry) => entry !== change.entry);
-	if (change._tag === 'Unpin') return others;
-	const at = change.before === null ? -1 : others.indexOf(change.before);
-	return others.toSpliced(at < 0 ? others.length : at, 0, change.entry);
-};
-
 export const deskIn = (person: string, { get, set }: Kept) =>
 	({
 		arrange: (id, changes) =>
 			Effect.suspend(() => {
-				const pins = changes.reduce(after, get(id) ?? []);
-				if (pins.length > 30) return Effect.fail({ _tag: 'Rejected' });
+				const held = get(id);
+				const pins = changes.reduce<readonly string[] | null>(pinsAfter, held) ?? [];
+				if (pins.length > MOST_PINS && pins.length > (held?.length ?? 0))
+					return Effect.fail({ _tag: 'Rejected' });
 				set(id, pins);
 				return Effect.void;
 			}),
@@ -143,23 +139,32 @@ const rows = ['Heating stays cold', 'Lock sticks', 'Window does not close'].map(
 
 export const houseWith = (
 	groups: Readonly<Record<string, string | readonly string[]>>,
-	desk?: Pick<PanelSources, 'arrange' | 'pulse'>
+	desk?: Pick<PanelSources, 'arrange' | 'pulse'>,
+	{
+		pinned = PINNED,
+		twins = false
+	}: { readonly pinned?: readonly string[]; readonly twins?: boolean } = {}
 ) => {
 	const isWhole = groups === WHOLE;
 	const resources = Object.entries(groups).flatMap(([group, titles]) =>
 		(typeof titles === 'string' ? titles.split(', ') : titles).map((title) => {
 			const right = (isWhole && RIGHTS.get(nameOf(title))) || MayOpenRooms;
-			const noun = title.replace(/^[A-Z](?=[a-z])/, (letter) => letter.toLowerCase());
+			const noun = title
+				.replace(/ twin$/, '')
+				.replace(/^[A-Z](?=[a-z])/, (letter) => letter.toLowerCase());
 			return Admin.Resource(nameOf(title), {
 				schema: Thing,
 				right,
-				pinned: isWhole && PINNED.includes(title),
+				pinned: isWhole && pinned.includes(title),
 				alsoCalled: ALSO_CALLED[title] ?? [],
 				reads: readsWith(right),
 				title: 'name',
 				noun: { one: noun, other: noun },
 				group,
-				lenses: title === 'Repairs' ? [DueThisWeek, WaitingForAnOffer] : []
+				lenses: [
+					...(title === 'Repairs' ? [DueThisWeek, WaitingForAnOffer] : []),
+					...(twins && title === 'Cleanings' ? [CleaningsDue] : [])
+				]
 			}) as unknown as AnyResource;
 		})
 	);
@@ -189,6 +194,7 @@ export const houseWith = (
 		...(desk ? [Layer.succeed(PanelSource, desk)] : []),
 		Layer.succeed(DueThisWeek.Source, lensSource as never),
 		Layer.succeed(WaitingForAnOffer.Source, lensSource as never),
+		...(twins ? [Layer.succeed(CleaningsDue.Source, lensSource as never)] : []),
 		...resources.map((resource) =>
 			Layer.succeed(queriesOf(resource).Source as never, source as never)
 		)

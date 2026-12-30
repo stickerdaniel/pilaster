@@ -17,18 +17,34 @@ const kept: Kept = {
 		localStorage.setItem(SERVER, JSON.stringify({ ...pinsOf(), [person]: pins }))
 };
 const late = Effect.suspend(() => Effect.sleep(Number(localStorage.getItem(DELAY) ?? 20)));
+const freed = (what: 'steps' | 'receipts' | 'answers') =>
+	Effect.repeat(Effect.sleep('20 millis'), {
+		until: () => sessionStorage.getItem('house-holds') !== what
+	});
+const personNow = (): string =>
+	JSON.parse(localStorage.getItem('admin/session') ?? '{}').person ?? '1';
+let questions = 0;
+Object.assign(window, { questions: () => questions });
 
 const app = mountAdmin(
 	localStorage.getItem('house-size') === 'small'
 		? houseWith(SMALL)
-		: houseWith(WHOLE, {
-				arrange: (id, changes) => Effect.andThen(late, deskIn(id, kept).arrange(id, changes)),
-				pulse: (held) =>
-					Effect.andThen(
-						late,
-						Effect.suspend(() => deskIn('1', kept).pulse(held))
-					)
-			}),
+		: houseWith(
+				WHOLE,
+				{
+					arrange: (id, changes) =>
+						Effect.andThen(late, freed('steps')).pipe(
+							Effect.andThen(deskIn(id, kept).arrange(id, changes)),
+							Effect.tap(freed('receipts'))
+						),
+					pulse: (held) =>
+						Effect.suspend(() => {
+							questions += 1;
+							return Effect.andThen(late, deskIn(personNow(), kept).pulse(held));
+						}).pipe(Effect.tap(freed('answers')))
+				},
+				{ twins: localStorage.getItem('house-twins') !== null }
+			),
 	{
 		root: document.getElementById('app') ?? document.body,
 		signIn: ChoosePerson,
