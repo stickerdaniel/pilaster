@@ -17,6 +17,7 @@ import { Downloads } from '../files/downloads.ts';
 import { Presence, Who } from '../resource/here.ts';
 import { ReadAnswer, ReadPulse, ReadServed, RefreshRows } from '../resource/panel-queries.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
+import { ReadOwnWaiting, RefreshWaiting } from '../resource/waiting.ts';
 import { SignedInApp, SignOut } from '../session/gate.ts';
 import { Shell } from '../shell.ts';
 import { ARCHIVED, hasSides, searchOf, Side, sideOf } from './archive.ts';
@@ -60,6 +61,7 @@ import { parseRoute, routeTo, RouteValue, SIGN_OUT, spotOf, type AnyRoutes } fro
 import { applySaved, SavedChange } from './saved.ts';
 import { searchBoxOf } from './search-box.ts';
 import { EndedOnPage, GoingRun, Many, Named, OnPage } from './selection.ts';
+import { withWaiting } from './waiting.ts';
 
 export interface Account {
 	readonly name: string;
@@ -644,7 +646,7 @@ export const appOf = (
 		const spot = heldBy(model);
 		const here = spot && { ...spot, edits: showsForm(model) };
 		if (awaited || here) return { awaited, here };
-		return serves.notices ? { awaited: null, desk: true } : undefined;
+		return serves.waiting || serves.notices ? { awaited: null, desk: true } : undefined;
 	};
 	const deskFor = (
 		model: AppModel,
@@ -674,6 +676,7 @@ export const appOf = (
 				query: ReadPulse,
 				args: ({ model, queries: { served } }) => pulseFor(model, AsyncResult.value(served))
 			},
+			ownWaiting: { query: ReadOwnWaiting, args: () => ({}) },
 			answers: {
 				queryMany: ReadAnswer,
 				args: ({ model: { going }, queries: { pulse } }) => {
@@ -851,7 +854,8 @@ export const appOf = (
 					]
 				};
 				const model = before && change ? withBack(saved, change, before) : saved;
-				return stays ? model : shut(model, turn);
+				const next = $.set(stays ? model : shut(model, turn));
+				return turn === MOVING ? next : next.run(RefreshWaiting.make().pipe(Command.asNoop));
 			},
 			UndoIsOver: ($, { turn }) =>
 				$.model.back?.turn === turn
@@ -931,7 +935,8 @@ export const appOf = (
 				}).run(
 					...[...new Set(over.map(({ resource }) => resource))].map((resource) =>
 						RefreshRows.make({ resource }).pipe(Command.asNoop)
-					)
+					),
+					RefreshWaiting.make().pipe(Command.asNoop)
 				);
 			},
 			ReleasedForm: ($) => {
@@ -1258,15 +1263,20 @@ export const appOf = (
 				});
 			};
 
+			const { served, pulse, ownWaiting } = h.queries;
 			const bellNow = () => {
-				const { served, pulse } = h.queries;
 				if (!Option.exists(AsyncResult.value(served), ({ notices }) => notices)) return null;
 				const answer = Option.getOrUndefined(AsyncResult.value(pulse));
 				return { unread: answer?.notices?.unread ?? 0, asked: answer?.asked ?? 0 };
 			};
 
 			const views = model.hasViews ? lateViews() : undefined;
-			const menuLinks = menu(page, person);
+			const asks = pulseFor(model, AsyncResult.value(served));
+			const numbers = [
+				...(Option.getOrUndefined(AsyncResult.value(pulse))?.waiting ?? []),
+				...(Option.getOrUndefined(AsyncResult.value(ownWaiting))?.waiting ?? [])
+			];
+			const menuLinks = withWaiting(menu(page, person), numbers);
 			const shell = () =>
 				Shell(h, {
 					props: {
@@ -1278,7 +1288,8 @@ export const appOf = (
 								views?.linksWith(entries, routes, menuLinks, { page, person, stored }) ?? menuLinks,
 							person,
 							stored,
-							keepsViews: Option.exists(AsyncResult.value(h.queries.served), ({ pins }) => pins),
+							keepsViews: Option.exists(AsyncResult.value(served), ({ pins }) => pins),
+							asks,
 							account: {
 								name,
 								detail,
@@ -1354,6 +1365,7 @@ export const appOf = (
 								busy: editing || asked !== undefined,
 								letters: lettersIn(model.stored),
 								exporting: model.exporting?.runs === true,
+								numbers,
 								who: editing && whoAt(model, page) ? NOBODY : whoAt(model, page),
 								covered:
 									(isFormPlaced && isBeside(edited)) ||

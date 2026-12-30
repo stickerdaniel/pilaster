@@ -35,6 +35,7 @@ import {
 	SavedView,
 	startOrder,
 	USUAL_SIZE,
+	Waiting,
 	type ListAddress as Address,
 	type AnyResource,
 	type AvailableAlone,
@@ -134,7 +135,8 @@ export const ListProps = Schema.Struct({
 	letters: Schema.Boolean,
 	available: Schema.NullOr(Alone),
 	ended: Schema.Array(EndedRun),
-	exporting: Schema.Boolean
+	exporting: Schema.Boolean,
+	waiting: Schema.optional(Schema.Array(Waiting))
 });
 
 const RowsProps = Schema.Struct({
@@ -1019,7 +1021,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			const { typing, columns, selection: kept, edits, phone, wide, numbers } = model;
 			const queries = readNow(h.props, model, h.queries);
 			const { long } = queries;
-			const { person, saved, available, within } = h.props;
+			const { person, saved, available, within, waiting } = h.props;
 			const peer = within && kit.peerOf(within.through);
 			const { noun } = peer ?? kit;
 			const address = addressOf(h.props);
@@ -1252,7 +1254,11 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 					},
 					fallback: ({ _tag }) => popupFallback(h, 'The numbers', _tag === 'Failure')
 				});
-			const intro = listIntro(h, Heading, kit, person, viewed?.name(h));
+			const intro = listIntro(h, Heading, kit, {
+				person,
+				waiting,
+				beside: viewed?.name(h)
+			});
 			const drawsFilters = filters.length > 0 || Object.keys(chosen).length > 0 || side === null;
 			return h.div
 				.class(
