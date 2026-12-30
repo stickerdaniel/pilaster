@@ -43,12 +43,12 @@ test.each([
 	[
 		'Cancel booking',
 		{ personId: hidden, teamId: hidden },
-		`A person loses ${room} on ${time}. Others can book that time again.`
+		`A person will lose ${room} on ${time}. That time will be free for others again.`
 	],
 	[
 		'Remove',
 		{ personId: hidden, roomId: hidden, code: hidden },
-		`A code leaves the list for good: the booking of a person for a room on ${time}, with its reason. You cannot undo this.`
+		`A code will leave the list for good: the booking of a person for a room on ${time}, with its reason. You cannot undo this.`
 	],
 	['Cancel booking', { start: hidden }, 'Some details of this booking are hidden from you.']
 ])('the dialog of %s names nothing that a rule hides', (action, access, sentence) =>

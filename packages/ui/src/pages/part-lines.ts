@@ -848,7 +848,7 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 				const below = next?.removed
 					? `, below ${nameOf(next, label, number)}, which is removed`
 					: '';
-				return `${name} goes to ${place}${below}.`;
+				return `${name} will go to ${place}${below}.`;
 			};
 
 			const lineOf = (h: HtmlWithUncomparedList, row: PartRow, index: number) => {

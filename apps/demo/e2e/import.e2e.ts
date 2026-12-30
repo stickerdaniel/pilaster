@@ -84,8 +84,8 @@ test('a file goes from the list through its columns and its check into the list'
 	const link = page.getByRole('link', { name: 'Import products' });
 	await expect(link).toHaveAttribute('title', 'Add or change products from a file');
 	await link.click();
-	await expect(page.getByText('Nothing is written before you press Import.')).toBeVisible();
-	await expect(page.getByText('The ID or the SKU finds each one.')).toBeVisible();
+	await expect(page.getByText('Nothing will be written before you press Import.')).toBeVisible();
+	await expect(page.getByText('The ID or the SKU will find each one.')).toBeVisible();
 
 	const rows = [HEADS, ...mugs(30)];
 	await give(page, written(rows));
@@ -93,7 +93,9 @@ test('a file goes from the list through its columns and its check into the list'
 	await expect(page.getByText('Five rows of the file as an example.')).toBeVisible();
 	await check(page);
 	await expect(page.getByText('All 30 rows are good', { exact: true })).toBeVisible();
-	await expect(foot(page)).toHaveText('30 products are new, 0 change, and 0 stay as they are.');
+	await expect(foot(page)).toHaveText(
+		'30 products are new, 0 will change, and 0 will stay as they are.'
+	);
 	expect(await products(page)).toEqual([]);
 
 	await bring(page);
@@ -315,12 +317,14 @@ test('the same file finds its rows again, and brings them in as new once the fir
 	await give(page, file);
 	await check(page);
 	await expect(page.getByText('6 rows of this file went in before', { exact: true })).toBeVisible();
-	await expect(foot(page)).toHaveText('0 products are new, 0 change, and 6 stay as they are.');
+	await expect(foot(page)).toHaveText(
+		'0 products are new, 0 will change, and 6 will stay as they are.'
+	);
 	await expect(button(page, 'Import 0 rows')).toHaveAttribute('aria-disabled', 'true');
 	await expect(page.getByRole('radio', { name: /as new/ })).toHaveCount(0);
 
 	await button(page, /^Your actions/).click();
-	await expect(panel(page)).toContainText('Archives the 6 new products.');
+	await expect(panel(page)).toContainText('Will archive the 6 new products.');
 	await button(page, 'Take the import back').click();
 	const question = page.getByRole('dialog', { name: 'Archive 6 products' });
 	await expect(question).toContainText('6 new products');
@@ -333,7 +337,9 @@ test('the same file finds its rows again, and brings them in as new once the fir
 	await give(page, file);
 	await check(page);
 	await page.getByRole('radio', { name: /as new/ }).click();
-	await expect(foot(page)).toHaveText('6 products are new, 0 change, and 0 stay as they are.');
+	await expect(foot(page)).toHaveText(
+		'6 products are new, 0 will change, and 0 will stay as they are.'
+	);
 	await bring(page);
 	await expect.poll(() => products(page)).toHaveLength(6);
 });
@@ -383,10 +389,12 @@ test.describe('a browser in Berlin', () => {
 		await check(page);
 		await expect(page.getByText('3 rows are products that exist', { exact: true })).toBeVisible();
 		await page.getByRole('radio', { name: /Change them/ }).click();
-		const ticks = page.getByRole('list', { name: 'Fields that change' }).getByRole('listitem');
+		const ticks = page.getByRole('list', { name: 'Fields that will change' }).getByRole('listitem');
 		await expect(ticks).toHaveCount(1);
-		await expect(ticks).toContainText('Pricechanges in 1 row');
-		await expect(foot(page)).toHaveText('0 products are new, 1 changes, and 2 stay as they are.');
+		await expect(ticks).toContainText('Pricewill change in 1 row');
+		await expect(foot(page)).toHaveText(
+			'0 products are new, 1 will change, and 2 will stay as they are.'
+		);
 		await bring(page);
 		await expect(panel(page)).toContainText('1 done.');
 		await expect(panel(page).getByText('Take the import back')).toHaveCount(0);
@@ -417,15 +425,19 @@ test('a tick taken away leaves the fields alone that a spreadsheet rewrote', asy
 	await give(page, written([head, ...rewritten]));
 	await check(page);
 	await page.getByRole('radio', { name: /Change them/ }).click();
-	const ticks = page.getByRole('list', { name: 'Fields that change' }).getByRole('listitem');
-	await expect(ticks).toHaveText([/Added on\s*changes in 4 rows\s*Jan 2, 2026 becomes\s+→ Friday/]);
+	const ticks = page.getByRole('list', { name: 'Fields that will change' }).getByRole('listitem');
+	await expect(ticks).toHaveText([
+		/Added on\s*will change in 4 rows\s*Jan 2, 2026 will become\s+→ Friday/
+	]);
 	const untick = (title: string) =>
 		ticks.getByRole('checkbox', { name: title, exact: true }).click();
 	await untick('Added on');
 	await expect(ticks).toHaveCount(4);
 	await untick('SKU');
 	await untick('Size');
-	await expect(foot(page)).toHaveText('0 products are new, 2 change, and 2 stay as they are.');
+	await expect(foot(page)).toHaveText(
+		'0 products are new, 2 will change, and 2 will stay as they are.'
+	);
 	await bring(page);
 	await expect(panel(page)).toContainText('2 done.');
 	const after = await products(page);
@@ -540,12 +552,16 @@ test('a product that its SKU finds stays as it is when one cell of its row canno
 	await give(page, written([[...HEADS, 'Added on'], mug(1, 'Friday').with(2, '7')]));
 	await check(page);
 	await expect(page.getByText('1 row is a product that exists', { exact: true })).toBeVisible();
-	await expect(foot(page)).toHaveText('0 products are new, 0 change, and 1 stays as it is.');
+	await expect(foot(page)).toHaveText(
+		'0 products are new, 0 will change, and 1 will stay as it is.'
+	);
 	await page.getByRole('radio', { name: /Change it/ }).click();
 	await expect(reasons(page)).toContainText('Enter a day, such as 2027-01-31.');
 	await expect(reasons(page)).not.toContainText('SKU');
 	await page.getByRole('checkbox', { name: 'Added on', exact: true }).click();
-	await expect(foot(page)).toHaveText('0 products are new, 1 changes, and 0 stay as they are.');
+	await expect(foot(page)).toHaveText(
+		'0 products are new, 1 will change, and 0 will stay as they are.'
+	);
 	await bring(page);
 	await expect.poll(async () => (await products(page))[0]?.price).toBe(7);
 	expect(await products(page)).toHaveLength(1);
@@ -737,7 +753,7 @@ test('10,000 rows are checked with one match changed, and each reason has its nu
 	await expect(reasons(page)).toHaveCount(1);
 	await expect(reasons(page)).toContainText('388 rows');
 	await expect(foot(page)).toHaveText(
-		'9,612 parts are new, 0 change, and 0 stay as they are. The 388 wrong rows stay out, and their file waits in Your actions for 7 days.'
+		'9,612 parts are new, 0 will change, and 0 will stay as they are. The 388 wrong rows will stay out, and their file will wait in Your actions for 7 days.'
 	);
 	await expect(button(page, 'Import 9,612 rows')).toBeEnabled();
 });

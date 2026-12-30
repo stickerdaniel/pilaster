@@ -490,7 +490,7 @@ const buildAggregate = <
 			rejects: [RecordMissing, RecordArchived]
 		},
 		{
-			description: `Archive ${one}. It leaves the list, and nobody can change it while it is archived.`
+			description: `Archive ${one}. It will leave the list, and nobody can change it while it is archived.`
 		}
 	);
 	const Restore = needsStanding(

@@ -141,7 +141,7 @@ describe('what a person types', () => {
 					Effect.succeed(found('Rooms', term))
 				);
 				yield* search(session, ' z ');
-				yield* session.expect(Locator.text('Two letters search the records.')).toExist();
+				yield* session.expect(Locator.text('Two letters will search the records.')).toExist();
 				yield* search(session, 'zz');
 				expect(options(session)).toEqual(['zz']);
 				yield* search(session, 'z');
@@ -406,7 +406,7 @@ describe('pages and actions', () => {
 					onPage.toSorted()
 				);
 				yield* session.type(field, `confirm ${name}`);
-				expect(options(session)).toEqual([`Confirm ${name} Opens the form here`]);
+				expect(options(session)).toEqual([`Confirm ${name} Will open the form here`]);
 			})
 		));
 
@@ -419,7 +419,7 @@ describe('pages and actions', () => {
 					expect(inGroup(session, 'On this room').length).toBeGreaterThan(0);
 					yield* session.type(field, 'close room');
 					expect(options(session)).toEqual(
-						rings ? [] : [`Close ${room?.name} Opens the form here`]
+						rings ? [] : [`Close ${room?.name} Will open the form here`]
 					);
 				}
 			})
@@ -430,15 +430,15 @@ describe('pages and actions', () => {
 			Effect.gen(function* () {
 				const { session } = yield* openDemo('office', '/rooms');
 				expect(inGroup(session, 'On this list')).toEqual([
-					'New room Opens the form',
-					'Calendar link Opens the form',
+					'New room Will open the form',
+					'Calendar link Will open the form',
 					'Website (opens in a new tab)'
 				]);
 				yield* session.type(field, 'new repair');
 				expect(hrefs(session, option)).toEqual(['/repairs/new']);
 				const other = yield* openDemo('office', '/repairs');
 				yield* other.session.type(field, 'calendar link');
-				expect(options(other.session)).toEqual(['Calendar link Opens the list of rooms first']);
+				expect(options(other.session)).toEqual(['Calendar link Will open the list of rooms first']);
 				expect(hrefs(other.session, option)).toEqual(['/rooms']);
 			})
 		));

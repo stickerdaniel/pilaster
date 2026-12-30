@@ -79,7 +79,7 @@ const Pace = Schema.Struct({ at: Schema.Number, settled: Schema.Int });
 
 const BUTTON = 'max-md:h-10';
 const TROUBLES = {
-	unanswered: 'The server gives no answer. You can press the button again, it counts once.',
+	unanswered: 'The server gives no answer. You can press the button again, it will count once.',
 	uncanceled: 'The server gives no answer. Press the button again.',
 	refused: 'The server does not start this again.',
 	denied: 'You do not have the right to do this.'
@@ -305,7 +305,7 @@ export const runRowOf = (kitOf: KitOf) => {
 						? `${file ?? 'The file'} is still on its way.`
 						: isImport(run)
 							? `${file ?? 'The file'} has arrived. You can close this page.`
-							: 'It goes on when you leave this page.';
+							: 'It will go on when you leave this page.';
 			const mayRepeat =
 				!repeated && kit?.manyFor(person).some(({ actionName }) => actionName === run.action);
 			const again = answer && triedAgain(answer);
@@ -509,8 +509,8 @@ export const runRowOf = (kitOf: KitOf) => {
 										.class('text-muted-foreground')
 										.children(
 											made === 1
-												? `Archives the new ${kit?.noun.one}.`
-												: `Archives the ${made.toLocaleString('en')} new ${kit?.noun.other}.`
+												? `Will archive the new ${kit?.noun.one}.`
+												: `Will archive the ${made.toLocaleString('en')} new ${kit?.noun.other}.`
 										)
 								)
 					);

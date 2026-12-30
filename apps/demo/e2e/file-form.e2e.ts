@@ -77,7 +77,7 @@ test('a person puts a file on a record and opens it under its name', async ({ pa
 	const height = await heightOf(rowsIn(page));
 	const below = await formIn(page).getByRole('checkbox', { name: 'Internal' }).boundingBox();
 	await save(page).click();
-	await expect(page.getByText('Saving starts after it.')).toBeVisible();
+	await expect(page.getByText('Saving will start after it.')).toBeVisible();
 	release();
 	await expect(formIn(page)).toBeHidden();
 	expect((await recordOf(few, HINGE))?.dataSheet).toMatchObject({

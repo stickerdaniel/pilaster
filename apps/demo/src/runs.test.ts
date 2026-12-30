@@ -93,7 +93,7 @@ describe('an action on many records', () => {
 					...texts.slice(2).map((text, index) => text.replace(times[index] ?? '', ' '))
 				];
 				expect(rows[0]).toBe(
-					'Plan 1,204 repairsStop 612 of 1,204It goes on when you leave this page.'
+					'Plan 1,204 repairsStop 612 of 1,204It will go on when you leave this page.'
 				);
 				expect(rows[1]).toBe('Archive 38 repairsWaiting. 1 action goes first.Cancel');
 				expect(rows.slice(3)).toEqual([
@@ -182,13 +182,13 @@ describe('an action on many records', () => {
 				let runs = [working(572)];
 				const session = yield* openStates(following(() => runs));
 				expect(rowsOf(session)).toEqual([
-					'Plan 1,204 repairsStop 572 of 1,204It goes on when you leave this page.'
+					'Plan 1,204 repairsStop 572 of 1,204It will go on when you leave this page.'
 				]);
 				runs = [working(612)];
 				yield* session.wait('2 seconds');
 				yield* session.answered;
 				expect(rowsOf(session)).toEqual([
-					'Plan 1,204 repairsStop 612 of 1,204About 30 seconds leftIt goes on when you leave this page.'
+					'Plan 1,204 repairsStop 612 of 1,204About 30 seconds leftIt will go on when you leave this page.'
 				]);
 				runs = [working(632, 2)];
 				yield* session.wait('2 seconds');
