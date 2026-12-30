@@ -7,7 +7,7 @@ import type { MenuItems } from './record-menu.ts';
 import type { SavedChange } from './saved.ts';
 
 export const rowMenuOf = (kit: Kit) => {
-	const RecordMenu = kit.selectsAll
+	const RecordMenu = kit.showsRecords
 		? undefined
 		: Component.lazy('RecordMenu', () =>
 				import('./record-menu.ts').then(({ recordMenuOf }) => recordMenuOf(kit))

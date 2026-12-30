@@ -16,6 +16,7 @@ import {
 	hides,
 	holdsEntries,
 	isOwn,
+	leavesOut,
 	lensOn,
 	linesOf,
 	linksOf,
@@ -436,7 +437,8 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		create,
 		update,
 		queries,
-		selectsAll: opens === undefined,
+		showsRecords: opens === undefined,
+		countsWithout: () => opens === undefined && leavesOut(resource),
 		recordIn: ({ record }: Pick<AnyRow, 'record'>): string | undefined => {
 			const id = opens === undefined ? record.id : valuesOf(record)[opens];
 			return typeof id === 'string' && id !== '' ? id : undefined;
@@ -562,7 +564,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		isPlain,
 		undoOf,
 		runsAtOnce: (action: AnyAction, { row, many }: Aim, person: string) =>
-			(!action.ask && (many?.count ?? 1) <= MOST_AT_ONCE) ||
+			(!action.ask && (many ? (many.upTo ?? many.count ?? Infinity) : 1) <= MOST_AT_ONCE) ||
 			undoOf(action, { row, many }, person) !== undefined,
 		mayChange: (person: string) => update !== undefined && holds(person)(update.right),
 		onRowFor: (person: string) => inOrder.filter(({ right }) => holds(person)(right)),

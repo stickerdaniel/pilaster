@@ -159,9 +159,9 @@ test('a row without a record has no box, and its neighbours have one', () =>
 			yield* session.expect(inRow('Ada', box)).toExist();
 			yield* session.expect(inRow('Cy', box)).toExist();
 			yield* session.expect(inRow('Bo', box)).toBeAbsent();
-			yield* session.click(HtmlLocator.role('checkbox', { name: 'Select this page' }));
+			yield* session.click(HtmlLocator.role('checkbox', { name: 'Select all rows' }));
 			yield* session.answered;
-			yield* session.expect(Locator.text('2 shelves selected')).toExist();
+			yield* session.expect(Locator.text('3 of 3 lent selected')).toExist();
 		})
 	));
 
@@ -344,14 +344,19 @@ test('ticked rows offer each action on many records, also the way back from the 
 		Effect.gen(function* () {
 			const moves = [moveOf('m-1', 'oak'), moveOf('m-2', 'elm'), moveOf('m-3', 'oak')];
 			const { session } = yield* openMoves(() => moves);
-			yield* session.click(HtmlLocator.role('checkbox', { name: 'Select this page' }));
+			yield* session.click(HtmlLocator.role('checkbox', { name: 'Select all rows' }));
 			yield* session.answered;
-			yield* session.click(button('Actions for 2 selected boxes'));
+			yield* session.expect(Locator.text('3 of 3 moves selected')).toExist();
+			yield* session.click(button('Actions for 3 selected moves'));
 			yield* session.answered;
 			expect(session.root.all(items).map(Locator.textOf)).toEqual([
-				'Archive 2 boxes',
-				'Restore 2 boxes'
+				'Archive boxes',
+				'Restore boxes'
 			]);
+			yield* session.click(HtmlLocator.role('menuitem', { name: 'Restore boxes' }));
+			yield* session.answered;
+			const question = HtmlLocator.role('dialog', { name: 'Restore boxes' });
+			yield* session.expect(Locator.inside(question, Locator.text('3 selected moves'))).toExist();
 		})
 	));
 

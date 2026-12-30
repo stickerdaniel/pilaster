@@ -26,6 +26,7 @@ const numbered = (count: number) =>
 		internal: false
 	}));
 
+const chosenIn = (input: unknown) => (input as { readonly chosen: unknown }).chosen;
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
 
@@ -36,7 +37,7 @@ const { right } = Repairs;
 afterEach(() => void Object.assign(Object.getPrototypeOf(Repairs), { right }));
 
 const shown = (text: string) => Locator.text(text);
-const pageBox = HtmlLocator.role('checkbox', { name: 'Select this page' });
+const headBox = HtmlLocator.role('checkbox', { name: 'Select all rows' });
 const item = (name: string) => HtmlLocator.role('menuitem', { name });
 const namesIn = (session: Session, options: { readonly checked?: boolean } = {}) =>
 	session.root
@@ -50,6 +51,12 @@ const press = (session: Session, target: Target) =>
 const boxOf = (name: string) => HtmlLocator.role('checkbox', { name: `Select ${name}` });
 const tick = (session: Session, names: readonly string[]) =>
 	Effect.forEach(names, (name) => press(session, boxOf(name)), { discard: true });
+const tickPage = Effect.fn(function* (session: Session) {
+	const names = namesIn(session);
+	yield* press(session, boxOf(names[0] ?? ''));
+	yield* session.clickWithShift(boxOf(names.at(-1) ?? ''));
+	yield* session.answered;
+});
 const idsOf = (names: readonly string[]) =>
 	names.map((name) => few.repairs.find(({ title }) => title === name)?.id);
 const openList = Effect.fn(function* (url: string, path = '/repairs', person?: string) {
@@ -106,11 +113,10 @@ test('an action on everything takes the filter, and the repairs it left out stay
 			const open = active.filter(({ internal }) => !internal);
 			const unpriced = open.filter(({ cost }) => cost === null);
 			const everybody = `${open.length} of ${open.length} repairs selected`;
-			yield* tick(session, namesIn(session).slice(0, 1));
-			yield* press(session, button(`Select all ${open.length}`));
+			yield* press(session, headBox);
 			yield* session.expect(shown(everybody)).toExist();
-			yield* tick(session, namesIn(session).slice(0, 1));
-			yield* session.expect(shown(everybody)).toExist();
+			expect(tickedIn(session)).toEqual(namesIn(session));
+			yield* press(session, button('Go to next page'));
 			expect(tickedIn(session)).toEqual(namesIn(session));
 
 			const title = `Plan ${open.length} repairs`;
@@ -120,9 +126,9 @@ test('an action on everything takes the filter, and the repairs it left out stay
 			yield* session.type(HtmlLocator.label('Due on'), '2027-03-01');
 			yield* start(session, title);
 			yield* session.expect(surface).toBeAbsent();
-			expect(session.inputs('PlanRepairOnMany')).toMatchObject([
-				{ chosen: { search: '', filters: { internal: [false] } }, due: '2027-03-01' }
-			]);
+			const [planned] = session.inputs('PlanRepairOnMany');
+			expect(planned).toMatchObject({ due: '2027-03-01' });
+			expect(chosenIn(planned)).toEqual({ search: '', filters: { internal: [false] } });
 
 			const rest = `${unpriced.length} of ${open.length} repairs selected`;
 			yield* eventually(session, () => session.root.all(shown(rest)).length > 0);
@@ -133,6 +139,139 @@ test('an action on everything takes the filter, and the repairs it left out stay
 			yield* session
 				.expect(Locator.inside(surface, shown(` and ${unpriced.length - 3} more`)))
 				.toExist();
+		})
+	));
+
+test('repairs that a person takes out of everything stay as they are', () =>
+	run(
+		Effect.gen(function* () {
+			const demo = yield* startDemo(few);
+			const session = yield* openList(demo.url, '/repairs?internal=false');
+			const { length } = active.filter(({ internal }) => !internal);
+			yield* press(session, headBox);
+			const two = namesIn(session).slice(0, 2);
+			yield* tick(session, two);
+			expect(tickedIn(session)).toEqual(namesIn(session).slice(2));
+			yield* press(session, button('Go to next page'));
+			const out = [...two, ...namesIn(session).slice(0, 1)];
+			yield* tick(session, out.slice(2));
+			const left = length - 3;
+			yield* session.expect(shown(`${left} of ${length} repairs selected`)).toExist();
+			yield* session.expect(headBox).toHaveAttribute('aria-checked', 'mixed');
+			yield* ask(session, `${left} selected repairs`, `Archive ${left} repairs`);
+			yield* session.expect(Locator.inside(surface, shown(`${left} selected repairs`))).toExist();
+			yield* session.expect(Locator.inside(surface, shown(out[2] ?? ''))).toBeAbsent();
+			yield* start(session, `Archive ${left} repairs`);
+			expect(session.inputs('ArchiveRepairOnMany').map(chosenIn)).toEqual([
+				{ search: '', filters: { internal: [false] }, except: idsOf(out) }
+			]);
+			yield* session.follow('/repairs?internal=false');
+			yield* eventually(session, () => session.rows().length === 3);
+			expect(namesIn(session).toSorted()).toEqual(out.toSorted());
+			expect(tickedIn(session)).toEqual([]);
+		})
+	));
+
+test('a repair taken out of everything stays out after a new title moved it to another page', () =>
+	run(
+		Effect.gen(function* () {
+			const demo = yield* startDemo({ ...few, repairs: numbered(60) });
+			const session = yield* openList(demo.url, '/repairs?sort=title.asc');
+			yield* press(session, headBox);
+			yield* tick(session, ['Repair 0000']);
+			yield* demo.client.UpdateRepair({ id: 'n0', revision: 1, changes: { title: 'Repair 9999' } });
+			yield* session.setVisible(false);
+			yield* session.setVisible(true);
+			yield* eventually(session, () => !namesIn(session).includes('Repair 0000'));
+			expect(tickedIn(session)).toEqual(namesIn(session));
+			yield* session.expect(shown('59 of 60 repairs selected')).toExist();
+			yield* ask(session, '59 selected repairs', 'Archive 59 repairs');
+			yield* start(session, 'Archive 59 repairs');
+			expect(session.inputs('ArchiveRepairOnMany').map(chosenIn)).toEqual([
+				{ search: '', filters: {}, except: ['n0'] }
+			]);
+		})
+	));
+
+test.each([
+	['ticks', false, '2 of 60', '7 of 60'],
+	['takes out', true, '58 of 60', '53 of 60']
+])('Shift on the next page %s this row alone, says so and starts there', (_, all, two, seven) =>
+	run(
+		Effect.gen(function* () {
+			const demo = yield* startDemo({ ...few, repairs: numbered(60) });
+			const session = yield* openList(demo.url, '/repairs?sort=title.asc');
+			const told = Locator.inside(
+				HtmlLocator.role('status'),
+				shown('Took this row alone. The first one is no longer loaded, so Shift starts here.')
+			);
+			const withShift = (name: string) =>
+				Effect.andThen(session.clickWithShift(boxOf(name)), session.answered);
+			if (all) yield* press(session, headBox);
+			yield* tick(session, ['Repair 0020']);
+			yield* press(session, button('Go to next page'));
+			yield* session.expect(told).toBeAbsent();
+			yield* withShift('Repair 0030');
+			yield* session.expect(told).toExist();
+			expect(tickedIn(session)).toEqual(
+				namesIn(session).filter((name) => (name === 'Repair 0030') !== all)
+			);
+			yield* session.expect(button(`Actions for ${two.split(' ')[0]} selected repairs`)).toExist();
+			yield* withShift('Repair 0035');
+			yield* session.expect(told).toBeAbsent();
+			yield* session.expect(shown(`${seven} repairs selected`)).toExist();
+		})
+	)
+);
+
+test('the box in the head and Ctrl A take everything, or nothing once a row is ticked', () =>
+	run(
+		Effect.gen(function* () {
+			const demo = yield* startDemo(few);
+			const session = yield* openList(demo.url);
+			const pressAll = Effect.andThen(
+				session.keydown(headBox, 'a', { ctrl: true }),
+				session.answered
+			);
+			for (const pressed of [press(session, headBox), pressAll]) {
+				yield* tick(session, namesIn(session).slice(3, 4));
+				yield* session.expect(headBox).toHaveAttribute('aria-checked', 'mixed');
+				yield* pressed;
+				yield* session.expect(headBox).toHaveAttribute('aria-checked', 'false');
+				expect(tickedIn(session)).toEqual([]);
+				yield* pressed;
+				yield* session.expect(headBox).toHaveAttribute('aria-checked', 'true');
+				yield* session
+					.expect(shown(`${active.length} of ${active.length} repairs selected`))
+					.toExist();
+				yield* pressed;
+				expect(tickedIn(session)).toEqual([]);
+			}
+		})
+	));
+
+test('a repair that comes in after a person took each row out of everything has an empty box', () =>
+	run(
+		Effect.gen(function* () {
+			const twins = [false, true].map((archived, index) => ({
+				...first,
+				id: `twin${index}`,
+				title: `Twin ${index}`,
+				partIds: [],
+				archived
+			}));
+			const demo = yield* startDemo({ ...few, repairs: [...few.repairs, ...twins] });
+			const session = yield* openList(demo.url, '/repairs?search=Twin');
+			yield* press(session, headBox);
+			yield* tick(session, ['Twin 0']);
+			yield* session.expect(headBox).toHaveAttribute('aria-checked', 'false');
+			yield* session.expect(HtmlLocator.role('button', { name: /selected/ })).toBeAbsent();
+			yield* demo.client.RestoreRepair({ id: 'twin1' });
+			yield* session.setVisible(false);
+			yield* session.setVisible(true);
+			yield* eventually(session, () => namesIn(session).length === 2);
+			expect(tickedIn(session)).toEqual([]);
+			yield* session.expect(headBox).toHaveAttribute('aria-checked', 'false');
 		})
 	));
 
@@ -162,7 +301,7 @@ test('only a person with the rights to list, to open and to act gets boxes', () 
 			const demo = yield* startDemo(few);
 			const boxes = HtmlLocator.role('checkbox');
 			const office = yield* openList(demo.url, '/rooms');
-			yield* office.expect(pageBox).toExist();
+			yield* office.expect(headBox).toExist();
 			const reception = yield* openList(demo.url, '/rooms', RECEPTION);
 			yield* reception.expect(boxes).toBeAbsent();
 			yield* reception.follow('/repairs');
@@ -204,8 +343,10 @@ test('the selection survives another page and order, and a new search or filter 
 			expect(tickedIn(session)).toEqual([]);
 			yield* session.expect(HtmlLocator.role('button', { name: /selected/ })).toBeAbsent();
 
-			yield* press(session, pageBox);
-			yield* press(session, button('Clear the selection'));
+			yield* press(session, headBox);
+			yield* session.follow('/repairs?internal=true');
+			yield* session.answered;
+			expect(namesIn(session)).not.toEqual([]);
 			expect(tickedIn(session)).toEqual([]);
 		})
 	));
@@ -228,26 +369,32 @@ test('a ticked repair that another person archives leaves the selection', () =>
 		})
 	));
 
-test('an action takes a thousand ticked repairs, and the next box says what to do instead', () =>
+test.each([
+	['ticked repairs, and the next box', false, '1,000'],
+	['repairs taken out of everything, and the next box', true, '204']
+])('an action takes a thousand %s says what to do instead', (_, everything, selected) =>
 	run(
 		Effect.gen(function* () {
 			const demo = yield* startDemo({ ...few, repairs: numbered(1204) });
 			const session = yield* openList(demo.url, '/repairs?page_size=100&sort=title.asc');
+			if (everything) yield* press(session, headBox);
 			for (let page = 1; page <= 10; page += 1) {
-				yield* press(session, pageBox);
+				yield* tickPage(session);
 				yield* press(session, button('Go to next page'));
 			}
 			const [next = ''] = namesIn(session);
 			yield* tick(session, [next]);
-			const told = shown('An action takes 1,000 ticked rows.');
+			const told = shown('An action takes up to 1,000 ticked rows, or all but 1,000.');
 			yield* session.expect(told).toExist();
-			expect(tickedIn(session)).toEqual([]);
-			yield* session.expect(button('Actions for 1,000 selected repairs')).toExist();
-			yield* press(session, button('Select all 1,204 instead'));
+			expect(tickedIn(session)).toEqual(everything ? namesIn(session) : []);
+			yield* session.expect(button(`Actions for ${selected} selected repairs`)).toExist();
+			yield* press(session, headBox);
 			yield* session.expect(told).toBeAbsent();
+			yield* press(session, headBox);
 			yield* session.expect(shown('1,204 of 1,204 repairs selected')).toExist();
 		})
-	));
+	)
+);
 
 test('a start whose answer got lost is sent again as the same run', () =>
 	run(
@@ -278,8 +425,7 @@ test('the list on the page of a room selects within this room', () =>
 			for (const { roomId } of active) count.set(roomId, (count.get(roomId) ?? 0) + 1);
 			const [room = '', own = 0] = [...count].find(([, many]) => many > 1) ?? [];
 			const session = yield* openList(demo.url, `/rooms/${room}`);
-			yield* tick(session, namesIn(session).slice(0, 1));
-			yield* press(session, button(`Select all ${own}`));
+			yield* press(session, headBox);
 			yield* ask(session, `${own} selected repairs`, `Archive ${own} repairs`);
 			yield* start(session, `Archive ${own} repairs`);
 			expect(session.inputs('ArchiveRepairOnMany')).toMatchObject([
