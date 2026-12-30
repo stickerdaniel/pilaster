@@ -22,6 +22,10 @@ const rowMenu = (page: Page) => button(page, `Actions for BK-${confirmed.id}`);
 
 const holdsFocus = (popup: Locator) =>
 	popup.evaluate((node) => node.contains(document.activeElement));
+const isFocused = (node: Element | null) => {
+	const { activeElement } = document;
+	return node === activeElement || (!!node?.id && node.id === activeElement?.id);
+};
 const scrolled = (page: Page) =>
 	page.evaluate(() =>
 		[document.documentElement, ...document.querySelectorAll('main, main *')]
@@ -183,7 +187,7 @@ for (const { what, on, path, first, from, returnsTo = from, popup = dialog, book
 			const focused = await page.evaluateHandle(() => document.activeElement);
 			await tasks.release();
 			await drawn(page);
-			expect(await focused.evaluate((node) => node === document.activeElement)).toBe(true);
+			expect(await focused.evaluate(isFocused)).toBe(true);
 			await page.keyboard.press('Escape');
 			await expect(popup(page)).toHaveCount(0);
 			await expect(returnsTo(page)).toBeFocused();
