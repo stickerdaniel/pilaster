@@ -145,7 +145,7 @@ export const Menu = Html.component({
 			h.nav
 				.class(
 					cn(
-						'flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2',
+						'flex min-h-0 flex-1 scroll-p-1 flex-col gap-2 overflow-y-auto p-2',
 						isNarrow && '-mx-2 [scrollbar-width:none]'
 					)
 				)

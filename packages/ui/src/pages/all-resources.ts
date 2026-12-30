@@ -327,7 +327,7 @@ export const AllResources = Html.component({
 						h.div
 							.class(
 								cn(
-									'min-h-0 flex-1 overflow-y-auto overscroll-contain',
+									'min-h-0 flex-1 scroll-p-1 overflow-y-auto overscroll-contain',
 									!isSheet && 'px-4 pt-3 pb-4'
 								)
 							)
