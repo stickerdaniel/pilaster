@@ -64,6 +64,18 @@ test('a second press on the bell and a press beside the panel close it', async (
 	await expect(panel(page)).toHaveCount(0);
 });
 
+test.describe('on a tablet', () => {
+	test.use({ hasTouch: true });
+
+	test('a second tap on the bell closes the panel', async ({ page }) => {
+		await openWith(page);
+		await bell(page, 3).tap();
+		await expect(row(page, 'The lift')).toBeVisible();
+		await bell(page, 3).tap();
+		await expect(panel(page)).toHaveCount(0);
+	});
+});
+
 test('a press on the text of a notice opens what it is about and marks it as read', async ({
 	page
 }) => {
