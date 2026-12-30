@@ -548,6 +548,27 @@ test('two parts with one file stand on the page of their record', () =>
 		})
 	));
 
+test('a form that saves takes no file from a picker that was open before', () =>
+	run(
+		Effect.gen(function* () {
+			const { hall, kept, edit } = yield* made;
+			const session = yield* edit;
+			yield* session.type(input('Name (optional)'), 'Press');
+			yield* session.press('Replace first.pdf');
+			const { caught, release } = yield* session.delayNext('UpdateMachine');
+			yield* session.press('Save');
+			yield* caught;
+			yield* session.choose([pdf('late.pdf')]);
+			yield* session.drop(manual, { files: [pdf('later.pdf')] });
+			expect(chosen(session).join()).toContain('first.pdf');
+			expect(chosen(session).join()).not.toContain('late');
+			yield* release;
+			yield* eventually(session, () => !isOpen(session));
+			expect(hall.uploads.sent).toEqual(['first.pdf']);
+			expect(yield* kept).toMatchObject({ name: 'Press', manual: { name: 'first.pdf' } });
+		})
+	));
+
 test('an upload goes on after the sign-in, however long that took', () =>
 	run(
 		Effect.gen(function* () {

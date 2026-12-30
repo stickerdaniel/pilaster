@@ -234,7 +234,8 @@ const fileLineOf = (kit: Kit) => {
 				return $.emit(LineEvents.Did({ what }));
 			},
 			Chose: ($, { files: chosen }) => {
-				const { accept, size } = $.props;
+				const { accept, size, busy } = $.props;
+				if (busy) return $.model;
 				const { files, refused } = sortedFiles(chosen, { accept, maxSize: ByteSize.bytes(size) });
 				const [file] = files;
 				const [wrong] = refused;

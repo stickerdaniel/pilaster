@@ -172,7 +172,8 @@ const Around = Html.component({
 						})
 					);
 		},
-		Took: ($, { files }) => (files.length === 0 ? $.model : $.emit({ _tag: 'Took', files }))
+		Took: ($, { files }) =>
+			$.props.disabled || files.length === 0 ? $.model : $.emit({ _tag: 'Took', files })
 	},
 	subscriptions: () => [
 		Subscription.make(
