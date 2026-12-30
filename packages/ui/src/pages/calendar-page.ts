@@ -62,7 +62,7 @@ import type { AnyAction, AnyResource, AvailableAlone, Calendar } from '#repo/cor
 import { ReadChoices } from '#repo/fields/internal';
 import { changesAfter } from '../action/changes.ts';
 import { CellsMessage, TypedCells, type Cells } from '../cells/cells.ts';
-import { FocusIfLost, nextFrame } from '../focus.ts';
+import { FocusIfLost, isLost, nextFrame } from '../focus.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 import { weeksOf } from '../resource/week.ts';
 import { calendarCardOf } from './calendar-card.ts';
@@ -223,11 +223,36 @@ const FocusArrived = Command.make('FocusArrived', { args: { id: Schema.String } 
 	})
 );
 
+const dayToFocus = () =>
+	document.querySelector<HTMLElement>(`#${SIDE} [data-slot=calendar] [role=grid] [tabindex="0"]`);
+
+const losesFocusWithItsMonth = (day: HTMLElement) =>
+	Effect.callback<boolean>((resume) => {
+		const seen = new AbortController();
+		const { signal } = seen;
+		const end = (isGone: boolean) => {
+			seen.abort();
+			resume(Effect.succeed(isGone));
+		};
+		const redrawn = new MutationObserver(() => {
+			if (!day.isConnected) end(isLost());
+		});
+		signal.addEventListener('abort', () => redrawn.disconnect());
+		redrawn.observe(document, { subtree: true, childList: true });
+		day.focus();
+		for (const act of ['keydown', 'pointerdown', 'focusin'] as const)
+			addEventListener(act, () => end(false), { capture: true, signal });
+		return Effect.sync(() => seen.abort());
+	});
+
 const FocusSmallMonth = Command.make('FocusSmallMonth', {}, () =>
-	Effect.map(nextFrame, () => {
-		document
-			.querySelector<HTMLElement>(`#${SIDE} [data-slot=calendar] [role=grid] [tabindex="0"]`)
-			?.focus();
+	Effect.gen(function* () {
+		let isLooking = true;
+		while (isLooking) {
+			yield* nextFrame;
+			const day = dayToFocus();
+			isLooking = day !== null && (yield* losesFocusWithItsMonth(day));
+		}
 		return Component.noop;
 	})
 );
