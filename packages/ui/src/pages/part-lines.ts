@@ -1,6 +1,5 @@
 import * as Effect from 'effect/Effect';
 import { memoize } from 'effect/Function';
-import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import * as SecureRandom from 'effect/crypto/SecureRandom';
 import { Command, Renderer, UiSchema, type Component, type View } from 'effect/ui';
@@ -34,7 +33,7 @@ import { inLanguage } from '#repo/core/internal';
 import { followersOf, type AnyBoundField, type ReadChoices } from '#repo/fields/internal';
 import type { FormFiles } from '../files/late-files.ts';
 import { MayStart, UploadState, Uploads, type AsksSource, type Started } from '../files/uploads.ts';
-import { FocusInput, ShowFocused } from '../focus.ts';
+import { FocusInput, moveFocus, ShowFocused, unlessLeft } from '../focus.ts';
 import { isLine, lackingIn, ownerOf, wholeTitleOf, type Entry, type Problem } from './entries.ts';
 import { capital, valuesOf, type Kit } from './kit.ts';
 import { DragByHandle } from './drag-by-handle.ts';
@@ -174,18 +173,13 @@ const FocusLine = Command.make(
 	'FocusLine',
 	{ args: { ref: Renderer.Ref, part: Schema.String, at: Schema.String } },
 	({ ref, part, at }) =>
-		Renderer.Refs.use((refs) => refs.lookup(ref)).pipe(
-			Effect.map((found) => {
-				if (typeof HTMLElement === 'undefined') return;
-				const lines = Option.getOrUndefined(found);
-				if (!(lines instanceof HTMLElement)) return;
-				const line = lines.querySelector(`[data-part="${CSS.escape(part)}"]`);
-				const target =
-					line?.querySelector<HTMLElement>(at) ??
-					lines.querySelector<HTMLElement>('button:not([data-sortable-handle])');
-				target?.focus();
-			})
-		)
+		unlessLeft(ref, (lines) => {
+			const line = lines.querySelector(`[data-part="${CSS.escape(part)}"]`);
+			moveFocus(
+				line?.querySelector<HTMLElement>(at) ??
+					lines.querySelector<HTMLElement>('button:not([data-sortable-handle])')
+			);
+		})
 );
 
 const PLACES = {
