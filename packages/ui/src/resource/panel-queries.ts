@@ -109,7 +109,7 @@ export class CancelRun extends Command.Service<CancelRun>()('ui/CancelRun', {
 
 export class FileCalls extends Context.Service<
 	FileCalls,
-	Pick<Caller['Service'], 'whileSignedIn'> & Pick<PanelSources, 'exported' | 'imports'>
+	Pick<Caller['Service'], 'whileSignedIn'> & Pick<PanelSources, 'exported' | 'imports' | 'runs'>
 >()('ui/FileCalls') {}
 
 const Refusal = Schema.Struct({ rejection: Schema.Struct({ field: Schema.String }) });
@@ -179,7 +179,7 @@ export const panelQueries = (resources: readonly AnyResource[]) =>
 				});
 			});
 			return Layer.mergeAll(
-				Layer.succeed(FileCalls, { exported, imports, whileSignedIn }),
+				Layer.succeed(FileCalls, { exported, imports, runs, whileSignedIn }),
 				ReadServed.toLayer(() =>
 					Effect.succeed({ runs: runs !== undefined && pulse !== undefined })
 				),
