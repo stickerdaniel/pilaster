@@ -23,7 +23,7 @@ export interface Written {
 	readonly writes: Admin.Right;
 	readonly Create: Admin.Command;
 	readonly Update: Admin.Command;
-	readonly Archive: Admin.Command;
+	readonly Archive?: Admin.Command;
 	readonly Restore?: Admin.Command;
 	readonly deletes?: Admin.Right;
 	readonly Delete?: Admin.Command;
@@ -266,8 +266,6 @@ const saves = (
 	sent: Readonly<Record<string, unknown>>
 ) => record && { ...sent, ...record };
 
-const WHILE_KEPT = { archived: [false] };
-
 const createWith = <C extends Admin.Command, W extends Admin.Right>(
 	command: C,
 	right: W,
@@ -297,7 +295,7 @@ const updateWith = <C extends Admin.Command, W extends Admin.Right, S extends Ad
 		on,
 		title: 'Edit',
 		submit: 'Save',
-		when: WHILE_KEPT,
+		when: { archived: [false] },
 		given: { id: 'id', revision: 'revision' },
 		saves,
 		refusals: refusalsOf(command, noun, on.fields)
@@ -324,9 +322,7 @@ const archiveWith = <
 		title: 'Archive',
 		submit: `Archive ${noun.one}`,
 		dismiss: `Keep ${noun.one}`,
-		when: WHILE_KEPT,
 		given: { id: 'id' },
-		sets: { archived: true },
 		archives: true,
 		text: () =>
 			isBack
@@ -397,14 +393,17 @@ export const actionsFor = <const O extends Written, M extends OnMany = never>(
 	return {
 		create: createWith<O['Create'], O['writes']>(Create, writes, noun),
 		update: updateWith<O['Update'], O['writes'], O['schema']>(Update, writes, schema, noun),
-		archive: archiveWith<O['Archive'], O['writes'], O['schema'], Offers<M, 'Archive'>>(
-			Archive,
-			writes,
-			schema,
-			noun,
-			isOnMany('Archive') as Offers<M, 'Archive'>,
-			Restore !== undefined
-		),
+		archive: (Archive &&
+			archiveWith(
+				Archive,
+				writes,
+				schema,
+				noun,
+				isOnMany('Archive') as Offers<M, 'Archive'>,
+				Restore !== undefined
+			)) as O extends { readonly Archive: infer C extends Admin.Command }
+			? ReturnType<typeof archiveWith<C, O['writes'], O['schema'], Offers<M, 'Archive'>>>
+			: undefined,
 		restore: (Restore &&
 			restoreWith(
 				Restore,
