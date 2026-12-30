@@ -87,7 +87,7 @@ export const MultiCombobox = Html.component({
 				multiple: true,
 				items: items.map(({ value, label, refused, disabled }) => ({
 					value,
-					label: value === NEW ? text : label,
+					label,
 					disabled: disabled ?? refused !== undefined
 				})),
 				value: chosen.map(({ value }) => value),

@@ -111,7 +111,7 @@ export const Combobox = Html.component({
 				open,
 				items: items.map(({ value, label, disabled }) => ({
 					value,
-					label: value === NEW ? text : label,
+					label,
 					disabled
 				})),
 				value: chosen?.value ?? null,
