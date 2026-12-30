@@ -48,7 +48,7 @@ const changed = lines(11, 10).map((line) =>
 const leftOut = [rowOf(21, mug(1)), rowOf(22, mug(11))];
 
 const crashedBefore = Effect.fnUntraced(function* (write: number) {
-	const { database } = yield* openPlaces(postgres);
+	const { database, quiet } = yield* openPlaces(postgres);
 	const serve = Effect.fnUntraced(function* (ending?: Ending) {
 		const { clock, jump } = yield* makeTime;
 		if (!ending) yield* jump(LEASE_OVER);
@@ -96,9 +96,14 @@ const crashedBefore = Effect.fnUntraced(function* (write: number) {
 				Effect.sync(() => console.log(`stuck after ${write} ${ending.names.at(-1)}`))
 			)
 		);
-	yield* second.settled(Effect.orDie(second.listed()), (records) => records.length === 20);
-	const events = yield* Effect.forEach([...created, ...changed], (row) =>
-		Effect.map(second.ada.ProductDetails({ id: row.id }), (found) => found?.history.length)
+	yield* quiet('120 seconds');
+	const prices = new Map((yield* second.listed()).map(({ id, price }) => [id, price]));
+	const records = yield* Effect.forEach([...created, ...changed], ({ id }) =>
+		Effect.map(second.ada.ProductDetails({ id }), (found) => ({
+			listed: prices.get(id),
+			price: found?.record.price,
+			events: found?.history.length
+		}))
 	);
 	return {
 		names: ending.names,
@@ -108,7 +113,7 @@ const crashedBefore = Effect.fnUntraced(function* (write: number) {
 			done: answer.done,
 			leftOut: answer.leftOut.map(({ text }) => text)
 		},
-		events
+		records
 	};
 }, Effect.scoped);
 
@@ -122,7 +127,10 @@ test(
 					done: 20,
 					leftOut: ['The SKU stands in an earlier line too.', 'This product is there already.']
 				},
-				events: [...created.map(() => 1), ...changed.map(() => 2)]
+				records: [
+					...lines(1, 10).map((price) => ({ listed: price, price, events: 1 })),
+					...lines(1011, 10).map((price) => ({ listed: price, price, events: 2 }))
+				]
 			};
 			const { names, name, ...whole } = yield* crashedBefore(Number.POSITIVE_INFINITY);
 			expect(whole, name).toEqual(right);
@@ -134,7 +142,7 @@ test(
 				chosen,
 				(write) =>
 					crashedBefore(write).pipe(
-						Effect.map(({ name, told, events }) => ({ name, told, events })),
+						Effect.map(({ name, told, records }) => ({ name, told, records })),
 						Effect.tap(({ name }) =>
 							Effect.sync(() => console.log(`${write} of ${writes}, ${name}`))
 						)
