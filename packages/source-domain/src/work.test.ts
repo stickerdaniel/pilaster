@@ -654,9 +654,12 @@ describe.each([
 					expect(yield* ended('report')).toMatchObject({ how: 'done' });
 					const [late = ''] = storage.state.uploads;
 					storage.files.set(late, { type: 'text/csv', text: 'p-1001' });
-					yield* time.jump('7 days');
 					yield* settled(
-						Effect.sync(() => storage.texts().join()),
+						Effect.gen(function* () {
+							yield* time.jump('7 days');
+							yield* Effect.sleep('200 millis');
+							return storage.texts().join();
+						}),
 						(texts) => !texts.includes('p-1000')
 					);
 					expect(storage.texts()).toEqual([]);
