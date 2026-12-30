@@ -16,7 +16,7 @@ const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 const START = Date.UTC(2027, 0, 6, 10);
 const TIMES = { start: START, end: START + 3_600_000 };
 
-const history = HtmlLocator.role('region', { name: 'History' });
+const history = HtmlLocator.role('region', { name: /^History/ });
 const inHistory = (target: Target) => Locator.inside(history, target);
 const linesIn = ({ root }: Session) =>
 	root.all(inHistory(HtmlLocator.role('listitem'))).map((entry) => {
