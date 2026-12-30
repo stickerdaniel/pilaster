@@ -2,7 +2,14 @@ import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import { Mount, UiSchema, type View } from 'effect/ui';
 import { HtmlMount, type Html } from 'effect/ui/html';
-import { Button, DownloadIcon, Icon, sizeText, Skeleton } from '#repo/components/internal';
+import {
+	Button,
+	DownloadIcon,
+	FileName,
+	Icon,
+	sizeText,
+	Skeleton
+} from '#repo/components/internal';
 import { untilAnswered } from '../action/run.ts';
 import { LateCalls } from '../resource/panel-queries.ts';
 
@@ -97,7 +104,7 @@ export const resultOf = <Msg>(
 				h.p
 					.class('min-w-36 flex-1 wrap-anywhere')
 					.children(
-						name,
+						FileName(h, name),
 						' ',
 						h.span.class('ml-1 whitespace-nowrap text-muted-foreground').children(sizeText(size))
 					),

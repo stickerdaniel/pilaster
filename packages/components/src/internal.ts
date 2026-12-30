@@ -38,6 +38,7 @@ export {
 export { Anchor, anchorLabel, anchorNote, Destination } from './anchor.ts';
 export { ArchivedBadge } from './archived-badge.ts';
 export { ClippedText, RevealClippedText } from './clipped-text.ts';
+export { FileName } from './file-name.ts';
 export { CopyButton } from './copy-button.ts';
 export { dressIn } from './dress.ts';
 export { ChangedDot, FilterButton, FilterChip } from './filter-chip.ts';
