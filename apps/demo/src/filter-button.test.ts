@@ -216,6 +216,29 @@ test('a value that a person takes away stays in the list until they are done', (
 		})
 	));
 
+test('a filter asks again each time it opens, and shows the former choices until the answer', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client } = yield* startDemo(few);
+			const session = yield* opened(url, '/bookings');
+			const offered = HtmlLocator.role('option');
+			yield* press(session, button('All rooms'));
+			const former = textsOf(session, offered);
+			expect(former).toContain(set.rooms[0]?.name);
+			yield* press(session, button('All rooms'));
+			yield* session.expect(offered).toBeAbsent();
+
+			const attic = { roomId: 'attic', name: 'Attic', capacity: 2, icom: false, rate: null };
+			const { commits: atLeast } = yield* client.AddRoom({ ...attic, notes: '' });
+			yield* client.BookingOptions({}, { atLeast });
+			yield* session.hold(['BookingOptions']);
+			yield* session.click(button('All rooms'));
+			expect(textsOf(session, offered)).toEqual(former);
+			yield* session.answered;
+			expect(textsOf(session, offered).toSorted()).toEqual([...former, 'Attic'].toSorted());
+		})
+	));
+
 test('the days that a person picks begin and end in their zone', () =>
 	run(
 		Effect.gen(function* () {
