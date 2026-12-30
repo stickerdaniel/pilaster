@@ -22,6 +22,7 @@ import type { FixtureSet } from '../fixtures.ts';
 import { Records } from '../records.ts';
 import { BookingIndexGate, Tables } from '../tables.ts';
 import { DIST } from './dist.ts';
+import { withRows } from './rows.ts';
 
 const LOOPBACK = '127.0.0.1';
 const TYPES: Readonly<Record<string, string>> = {
@@ -188,15 +189,15 @@ export const startDemo = Effect.fn(function* (set: FixtureSet, store?: Layer.Lay
 		HttpEffect.toWebHandler(answer),
 		at
 	);
-	const client = yield* DemoApi.clientHttp(connection.url).pipe(
-		Effect.provide([FetchHttpClient.layer, actAs('1')])
-	);
 	const bookingIndex = yield* Effect.provide(BookingIndexGate, services);
 	const clientOf = (person: string) =>
-		DemoApi.clientHttp(connection.url).pipe(Effect.provide([FetchHttpClient.layer, actAs(person)]));
+		DemoApi.clientHttp(connection.url).pipe(
+			Effect.provide([FetchHttpClient.layer, actAs(person)]),
+			Effect.map((client) => withRows(client, DemoApi, services))
+		);
 	return {
 		...connection,
-		client,
+		client: yield* clientOf('1'),
 		stored: (key: string) =>
 			Effect.flatMap(Effect.provide(FileStore, services), ({ head }) => head(key)),
 		clientOf,

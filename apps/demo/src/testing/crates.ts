@@ -20,6 +20,7 @@ import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
 import { visit } from './app.ts';
+import { withRows } from './rows.ts';
 
 export const OFFICE = '1';
 export const GUEST = '10';
@@ -237,9 +238,12 @@ export const openYard = Effect.gen(function* () {
 		Layer.provide(Layer.succeedContext(services))
 	);
 	const clientOf = (person: string) =>
-		Effect.provide(
-			YardApi.clientInProcess,
-			Layer.merge(Layer.succeedContext(services), carry(Effect.succeed(`${person}:script`)))
+		Effect.map(
+			Effect.provide(
+				YardApi.clientInProcess,
+				Layer.merge(Layer.succeedContext(services), carry(Effect.succeed(`${person}:script`)))
+			),
+			(client) => withRows(client, YardApi, services)
 		);
 	const client = yield* clientOf(OFFICE);
 	const asCaller = Layer.unwrap(
@@ -274,7 +278,7 @@ export const openYard = Effect.gen(function* () {
 			],
 			{ commandId: id }
 		);
-		yield* client.RampDetails({ id }, { atLeast: [{ stream, version }] });
+		yield* client.RampCount({ search: '', filters: {} }, { atLeast: [{ stream, version }] });
 	});
 	return {
 		client,

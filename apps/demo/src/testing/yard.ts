@@ -13,6 +13,7 @@ import { GuardsLive, Sessions } from '../acting-live.ts';
 import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
+import { withRows } from './rows.ts';
 
 export const PEOPLE = {
 	office: { id: '1', name: 'Arlo Ashdown', role: 'office', teamIds: [] },
@@ -156,9 +157,13 @@ export const openYard = Effect.gen(function* () {
 	);
 	const sources = yard.sources(Shifts, Bays, Clients).pipe(Layer.provide(yard.layer));
 	const as = (role: Role) => carry(Effect.succeed(`${PEOPLE[role].id}:script`));
-	const client = yield* Effect.provide(
-		YardApi.clientInProcess,
-		Layer.merge(Layer.succeedContext(services), as('office'))
+	const client = withRows(
+		yield* Effect.provide(
+			YardApi.clientInProcess,
+			Layer.merge(Layer.succeedContext(services), as('office'))
+		),
+		YardApi,
+		services
 	);
 	const sourcesFor = (role: Role) =>
 		sources.pipe(Layer.provide(inProcess.pipe(Layer.provide(as(role)))));
