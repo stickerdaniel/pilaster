@@ -122,6 +122,7 @@ test('an open question keeps its text, its focus and its caret when a move takes
 }) => {
 	await open(page, await start(withQuestions(4)), { path: EDIT });
 	await line(page, 'step 2').click();
+	await expect(line(page, 'step 2')).toBeFocused();
 	await question(page).fill('Is step 2 done now?');
 	await question(page).evaluate((input: HTMLInputElement) => input.setSelectionRange(3, 3));
 	await button(page, 'Move question 2 down').evaluate((move: HTMLElement) => move.click());
@@ -199,11 +200,12 @@ test('a drag to the end of a long list goes on over the bar with "Save" and past
 	const { x } = await middleOf(page, 2);
 	const move = await liftByMouse(page, 2);
 	await move(880);
-	const isSeen = await handle(page, 2).evaluate(
-		(handle, [x, y]) => handle.contains(document.elementFromPoint(x, y)),
-		[x, 880] as const
-	);
-	expect(isSeen).toBe(true);
+	const isSeen = () =>
+		handle(page, 2).evaluate((handle, [x, y]) => handle.contains(document.elementFromPoint(x, y)), [
+			x,
+			880
+		] as const);
+	await expect.poll(isSeen).toBe(true);
 	await expect.poll(async () => (await placeOf(page, 40)).middle).toBeLessThan(800);
 	await page.mouse.up();
 	const order = [1, ...Array.from({ length: 38 }, (_, at) => at + 3), 2];
