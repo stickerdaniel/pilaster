@@ -27,7 +27,7 @@ export const Agents = toMcp(ShopApi, {
 );
 ```
 
-In `src/server.ts`, the layer stands beside the other routes: `Layer.mergeAll(OpenSession, Api, Agents)`.
+In `src/server.ts`, the layer stands beside the other routes: `Layer.mergeAll(OpenSession, CloseSession, Api, Agents)`.
 
 ## Sign the agent in
 

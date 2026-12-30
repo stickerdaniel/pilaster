@@ -171,8 +171,9 @@ export const numberCard = <Msg>(h: Html.H<Msg>, card: Card<Msg>) => {
 	const isIdle = reading?.now === 0 && period === undefined;
 	const footnote = () => {
 		if (failure !== undefined) return tally ? failed(h, 'Not up to date') : failure;
-		if (!tally) return Skeleton(h, { class: 'h-4 w-20' });
-		if (!reading) return again(h, card);
+		if (tally && !reading) return again(h, card);
+		if (period === undefined && goal === undefined) return false;
+		if (!reading) return Skeleton(h, { class: 'h-4 w-20' });
 		return goal === undefined ? previous(card, reading.before) : `of ${amounts.text(goal)}`;
 	};
 	const badge = () => {
