@@ -40,12 +40,12 @@ class SeaAdmin extends Admin.Panel('SeaAdmin', {
 	resources: [Ships, Harbors]
 }) {}
 
-test('the first filter of a tab has the second line in words, before any list has shown the field', () =>
+const optionsWith = (types: typeof fieldTypes) =>
 	Effect.gen(function* () {
 		const entries = [{ id: 'kiel', label: 'North Harbor', detail: 'DE' }];
 		const views = pagesOf(SeaAdmin, {
 			title: 'Sea',
-			fieldTypes,
+			fieldTypes: types,
 			sources: Layer.mergeAll(
 				Layer.succeed(queriesOf(Ships).Source, {
 					...sourceOf('Ships', [{ id: 'gull', name: 'Gull', harborId: 'kiel' }], []),
@@ -61,7 +61,14 @@ test('the first filter of a tab has the second line in words, before any list ha
 		yield* session.answered;
 		yield* session.click(button('All harbors'));
 		yield* session.answered;
-		expect(session.root.all(HtmlLocator.role('option')).map(Locator.textOf)).toEqual([
-			'North HarborGermany'
-		]);
-	}).pipe(Effect.scoped, Effect.runPromise));
+		return session.root.all(HtmlLocator.role('option')).map(Locator.textOf);
+	}).pipe(Effect.scoped, Effect.runPromise);
+
+test('the first filter of a tab has the second line in words, before any list has shown the field', async () => {
+	expect(await optionsWith(fieldTypes)).toEqual(['North HarborGermany']);
+});
+
+test('a filter shows the names alone when the script with the words is lost', async () => {
+	const country = { ...fieldTypes.country, load: () => Promise.reject(new Error('lost')) };
+	expect(await optionsWith({ ...fieldTypes, country })).toEqual(['North Harbor']);
+});

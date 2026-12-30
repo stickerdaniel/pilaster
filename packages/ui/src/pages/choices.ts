@@ -60,10 +60,12 @@ const readerOf = Effect.fnUntraced(function* ({ panel: { resources }, bound }: S
 	) {
 		const target = targetOf(resources, asker, field);
 		const subtitle = target?.subtitle;
-		if (target && subtitle !== undefined)
-			yield* Effect.promise(() => bound.load(target, [subtitle]));
+		const isReady =
+			target !== undefined &&
+			subtitle !== undefined &&
+			(yield* Effect.isSuccess(Effect.tryPromise(() => bound.load(target, [subtitle]))));
 		const lineOf = (detail: Schema.Json | undefined) => {
-			if (detail === undefined || !target || subtitle === undefined) return '';
+			if (detail === undefined || !isReady) return '';
 			const value = Option.liftThrowable(decodedIn)(target, subtitle, detail);
 			return lineText(bound.field(target, subtitle), Option.getOrUndefined(value));
 		};
