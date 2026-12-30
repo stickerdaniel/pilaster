@@ -70,16 +70,18 @@ const arranging = (
 		Effect.tap(() => ReadPulse.invalidate())
 	);
 
+const Keeping = Schema.Struct({
+	person: Schema.String,
+	id,
+	resource,
+	lens: Schema.UndefinedOr(Schema.String),
+	name: Schema.NullOr(Schema.String),
+	content: Schema.NullOr(Content),
+	isNew: Schema.Boolean
+});
+
 export class KeepView extends Command.Service<KeepView>()('ui/KeepView', {
-	args: {
-		person: Schema.String,
-		id,
-		resource,
-		lens: Schema.UndefinedOr(Schema.String),
-		name: Schema.NullOr(Schema.String),
-		content: Schema.NullOr(Content),
-		isNew: Schema.Boolean
-	},
+	args: Keeping.fields,
 	success: Sent
 }) {}
 
@@ -89,7 +91,7 @@ export class DropView extends Command.Service<DropView>()('ui/DropView', {
 }) {}
 
 const keeping =
-	({ id, resource, lens, name, content, isNew }: typeof KeepView.args.Type): StepOn =>
+	({ id, resource, lens, name, content, isNew }: typeof Keeping.Type): StepOn =>
 	(views, at) => {
 		const before = views.find((view) => view.id === id);
 		if (!before && !isNew) return { over: Sent.Gone({ list: views, at }) };

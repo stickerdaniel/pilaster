@@ -41,12 +41,20 @@ const opens = Effect.fn(function* (
 
 const press = (session: Session, target: Target) =>
 	Effect.andThen(session.click(target), session.answered);
+const goTo = Effect.fn(function* (session: Session, link: Target) {
+	const [node] = session.root.all(link);
+	const href = node && 'attrs' in node ? node.attrs?.['href'] : undefined;
+	expect(href).toBeDefined();
+	yield* session.follow(String(href));
+	yield* session.answered;
+});
 const textsOf = (session: Session, target: Target) => session.root.all(target).map(Locator.textOf);
 const dialog = HtmlLocator.role('dialog', { name: /view$/ });
 const inDialog = (target: Target) => Locator.inside(dialog, target);
 const item = (name: string) => HtmlLocator.role('menuitem', { name });
 const menu = HtmlLocator.role('navigation', { name: 'Menu' });
 const inMenu = (name: string) => Locator.inside(menu, HtmlLocator.role('link', { name }));
+const field = HtmlLocator.role('combobox', { name: 'Search' });
 const viewName = Locator.attr('data-slot', 'view-name');
 const notice = Locator.inside(Locator.tag('main'), HtmlLocator.role('status'));
 const columnsIn = (session: Session) =>
@@ -71,7 +79,7 @@ const pickOf = Effect.fn(function* (session: Session, name: string, action: stri
 });
 const search = Effect.fn(function* (session: Session, text: string) {
 	yield* press(session, button('Search everything'));
-	yield* session.type(HtmlLocator.label('Search'), text);
+	yield* session.type(field, text);
 	yield* session.wait('300 millis');
 	yield* session.answered;
 	return textsOf(
@@ -127,7 +135,7 @@ test('a view opens the same search, filters, order and columns, from the menu, o
 			});
 
 			const other = yield* opens(demo, '/rooms', { store: yield* freshStore });
-			yield* press(other, inMenu('Costly in public'));
+			yield* goTo(other, inMenu('Costly in public'));
 			expect(other.rows()).toEqual(rows);
 			expect(columnsIn(other)).toEqual(columns);
 			expect(textsOf(other, viewName)).toEqual(['Costly in public']);
@@ -158,7 +166,7 @@ test('a changed list offers to save it, to save it as new and to go back to the 
 			expect(addressOf(session).getAll('internal')).toEqual(['false']);
 			expect(textsOf(session, viewName)).toEqual(['Public']);
 
-			yield* press(session, HtmlLocator.role('columnheader', { name: 'Due on' }));
+			yield* press(session, button('Due on'));
 			yield* press(session, button('Columns'));
 			yield* press(session, HtmlLocator.label('Trades'));
 			yield* press(session, button('Columns'));
@@ -221,7 +229,7 @@ test('the one search finds a view by its name, under the new one after renaming,
 			yield* nameIt(session, 'Late in Berlin', 'Rename');
 			expect(textsOf(session, viewName)).toEqual(['Late in Berlin']);
 			expect(yield* search(session, 'overdue')).toEqual([]);
-			yield* session.type(HtmlLocator.label('Search'), 'berlin');
+			yield* session.type(field, 'berlin');
 			yield* session.wait('300 millis');
 			yield* session.answered;
 			yield* session.expect(HtmlLocator.role('option', { name: /Late in Berlin/ })).toExist();
@@ -260,7 +268,7 @@ test('a view with a filter that is closed to the person opens without it, says s
 			});
 			yield* keeps(demo, RECEPTION, kept);
 			const session = yield* opens(demo, '/bookings', { person: RECEPTION });
-			yield* press(session, inMenu('Expensive'));
+			yield* goTo(session, inMenu('Expensive'));
 			expect(addressOf(session).has('rate')).toBe(false);
 			expect(addressOf(session).getAll('status')).toEqual(['open']);
 			expect(textsOf(session, notice).join()).toContain(
@@ -288,7 +296,7 @@ test('a view with a filter that the list no longer has opens without it and says
 				})
 			);
 			const session = yield* opens(demo, '/rooms');
-			yield* press(session, inMenu('View one'));
+			yield* goTo(session, inMenu('View one'));
 			expect(addressOf(session).getAll('internal')).toEqual(['false']);
 			expect(columnsIn(session)).toEqual(['Title']);
 			expect(textsOf(session, notice).join()).toContain(
@@ -308,7 +316,7 @@ test('a view stands with its right alone, in the menu, in the search and at its 
 			expect(textsOf(session, viewName)).toEqual([]);
 			expect(yield* search(session, 'late')).toEqual([]);
 			const office = yield* opens(demo, '/repairs');
-			yield* press(office, inMenu('Late'));
+			yield* goTo(office, inMenu('Late'));
 			expect(textsOf(office, viewName)).toEqual(['Late']);
 			expect(textsOf(office, HtmlLocator.role('heading', { level: 1 }))).toEqual(['Overdue']);
 		})
@@ -372,14 +380,11 @@ test('a name is there, has at most 200 characters, and stands once for a list', 
 			const session = yield* opens(demo, FILTERED);
 			yield* press(session, button('Save view'));
 			yield* press(session, inDialog(button('Save view')));
-			yield* session.expect(inDialog(Locator.text('Enter a name.'))).toExist();
+			expect(alertsIn(session)).toEqual(['Enter a name.']);
 			yield* nameIt(session, 'a'.repeat(201));
-			yield* session.expect(inDialog(Locator.text('A name has at most 200 characters.'))).toExist();
+			expect(alertsIn(session)).toEqual(['A name has at most 200 characters.']);
 			yield* nameIt(session, 'PUBLIC');
-			yield* session
-				.expect(inDialog(Locator.text('Another view of this list has the name.')))
-				.toExist();
-			expect(alertsIn(session)).toEqual([]);
+			expect(alertsIn(session)).toEqual(['Another view of this list has the name.']);
 			yield* nameIt(session, 'Elsewhere');
 			expect(textsOf(session, viewName)).toEqual(['Elsewhere']);
 			expect(yield* viewsOf(demo)).toHaveLength(3);

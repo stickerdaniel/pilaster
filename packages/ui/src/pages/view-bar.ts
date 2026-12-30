@@ -46,6 +46,8 @@ const Asked = Schema.Struct({
 
 const Item = Schema.Literals(['rename', 'remove']);
 
+const Arranged = { id: Schema.NullOr(Schema.String), choice: Choice };
+
 const ViewMessage = UiSchema.TaggedEnum({
 	ChangedPhone: { phone: Schema.Boolean },
 	ChangedView: {},
@@ -54,14 +56,13 @@ const ViewMessage = UiSchema.TaggedEnum({
 	PressedNew: {},
 	PressedSave: {},
 	Answered: { id: Schema.String, name: Schema.String, sent: Sent },
-	Kept: { id: Schema.String, choice: Choice },
+	Kept: Arranged,
 	Closed: {},
+	Released: {},
 	Settled: {}
 });
 
-const ViewEvents = UiSchema.TaggedEnum({
-	Arranged: { id: Schema.NullOr(Schema.String), choice: Choice }
-});
+const ViewEvents = UiSchema.TaggedEnum({ Arranged });
 
 const FOOT = 'Only you will see this view.';
 const TAP = 'max-md:h-10';
@@ -93,14 +94,15 @@ export const ViewBar = Html.component({
 		phone: Schema.Boolean,
 		menu: Schema.Boolean,
 		sends: Schema.Boolean,
-		asked: Schema.NullOr(Asked)
+		asked: Schema.NullOr(Asked),
+		kept: Schema.NullOr(Schema.Struct(Arranged))
 	}),
 	message: ViewMessage,
 	events: ViewEvents,
 	restore: false
 })
 	.make({
-		init: () => ({ phone: false, menu: false, sends: false, asked: null }),
+		init: () => ({ phone: false, menu: false, sends: false, asked: null, kept: null }),
 		onPropsChange: ({ view }, previous) =>
 			view?.id === previous.view?.id ? undefined : ViewMessage.ChangedView(),
 		update: {
@@ -160,9 +162,14 @@ export const ViewBar = Html.component({
 					: told;
 			},
 			Kept: ($, { id, choice }) =>
-				$.evolve({ asked: (asked) => asked && { ...asked, open: false } }).emit(
-					ViewEvents.Arranged({ id, choice })
-				),
+				$.evolve({
+					asked: (asked) => asked && { ...asked, open: false },
+					kept: () => ({ id, choice })
+				}),
+			Released: ($) => {
+				const { kept } = $.model;
+				return kept ? $.evolve({ kept: () => null }).emit(ViewEvents.Arranged(kept)) : $.model;
+			},
 			Closed: ($) => $.evolve({ asked: (asked) => asked && { ...asked, open: false } }),
 			Settled: ($) =>
 				$.evolve({ asked: (asked) => (asked?.open ? asked : null) }).run(
@@ -303,6 +310,7 @@ export const ViewBar = Html.component({
 							onEmit: {
 								Kept: (kept) => ViewMessage.Kept(kept),
 								Closed: () => ViewMessage.Closed(),
+								Released: () => ViewMessage.Released(),
 								Settled: () => ViewMessage.Settled()
 							},
 							fallback: ({ _tag }) => popupFallback(h, 'The form', _tag === 'Failure')

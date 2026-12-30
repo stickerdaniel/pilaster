@@ -18,12 +18,14 @@ const DialogMessage = UiSchema.TaggedEnum({
 	WaitedForAnswer: {},
 	Answered: { sent: Sent },
 	Closed: {},
+	Released: {},
 	Settled: {}
 });
 
 const DialogEvents = UiSchema.TaggedEnum({
 	Kept: { id: Schema.String, choice: Choice },
 	Closed: {},
+	Released: {},
 	Settled: {}
 });
 
@@ -108,6 +110,7 @@ export const ViewDialog = Html.component({
 				});
 			},
 			Closed: () => $.emit(DialogEvents.Closed()),
+			Released: () => $.emit(DialogEvents.Released()),
 			Settled: () => $.emit(DialogEvents.Settled())
 		});
 	},
@@ -128,6 +131,7 @@ export const ViewDialog = Html.component({
 				docks: false,
 				wide: false,
 				framed: false,
+				nested: false,
 				title: content ? 'Save view' : 'Rename view',
 				text: '',
 				answered: false,
@@ -146,7 +150,7 @@ export const ViewDialog = Html.component({
 				Asked: () => undefined,
 				Submitted: () => DialogMessage.Submitted(),
 				Closed: () => DialogMessage.Closed(),
-				Released: () => undefined,
+				Released: () => DialogMessage.Released(),
 				Settled: () => DialogMessage.Settled()
 			},
 			slots: {
