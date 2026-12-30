@@ -1320,6 +1320,10 @@ const PARTS = [
 	['compactions', 'PilasterKeepDesk'],
 	['policies', 'PilasterTidyDesk'],
 	['rewrites', 'PilasterForgetDesk'],
+	['aggregates', 'PilasterTeam'],
+	['decisions', 'PilasterShareViews'],
+	['compactions', 'PilasterKeepTeam'],
+	['policies', 'PilasterTidyTeam'],
 	['queries', 'PilasterPulse'],
 	['queries', 'PilasterSearch']
 ] as const;
@@ -1357,7 +1361,8 @@ test.each([
 	['aggregates', 'PilasterRun', ['PilasterRunBegins', 'PilasterForgetRun', 'PilasterImportRows']],
 	['sagas', 'PilasterRunWork', []],
 	['aggregates', 'PilasterImportPart', ['PilasterEmptyPart', 'PilasterImportRows']],
-	['aggregates', 'PilasterDesk', ['PilasterTidyDesk', 'PilasterKeepDesk', 'PilasterForgetDesk']]
+	['aggregates', 'PilasterDesk', ['PilasterTidyDesk', 'PilasterKeepDesk', 'PilasterForgetDesk']],
+	['aggregates', 'PilasterTeam', ['PilasterTidyTeam', 'PilasterKeepTeam', 'PilasterShareViews']]
 ] as const)(
 	'a server whose model lacks of the %s its %s says at its start what to add',
 	(part, name, others) =>
