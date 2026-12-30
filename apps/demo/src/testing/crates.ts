@@ -147,12 +147,50 @@ class Trucks extends Records.Resource('Trucks', {
 	title: 'name'
 }) {}
 
-const resources = Records.all(Crates, Drivers, Trucks, Pallets, Ramps);
+class PassRecord extends Records.Aggregate('Pass', {
+	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	right: MayChangeRooms
+}) {}
+
+class Passes extends Records.Resource('Passes', {
+	from: PassRecord,
+	right: MayChangeRooms,
+	noun: { one: 'pass', other: 'passes' },
+	title: 'name'
+}) {}
+
+const Stop = Schema.Struct({
+	id: Schema.String,
+	crateId: Schema.String.pipe(Admin.refersTo(() => CrateRecord.schema)),
+	pieces: Schema.Int
+});
+const Check = Schema.Struct({
+	id: Schema.String,
+	passId: Schema.String.pipe(Admin.refersTo(() => PassRecord.schema))
+});
+
+class TourRecord extends Records.Aggregate('Tour', {
+	schema: Schema.Struct({
+		id: Schema.String,
+		name: Schema.String,
+		stops: Admin.Parts(Stop, { title: 'crateId' }),
+		checks: Admin.Parts(Check, { title: 'passId' })
+	}),
+	right: MayOpenRooms
+}) {}
+
+class Tours extends Records.Resource('Tours', {
+	from: TourRecord,
+	right: MayOpenRooms,
+	title: 'name'
+}) {}
+
+const resources = Records.all(Crates, Drivers, Trucks, Pallets, Ramps, Passes, Tours);
 class Yard extends Domain.Model('Yard', resources) {}
 class YardApi extends Domain.Api('YardApi', { model: Yard }) {}
 class YardAdmin extends Admin.Panel('YardAdmin', {
 	serves: YardApi,
-	resources: [Crates, Drivers, Trucks, Pallets, Ramps]
+	resources: [Crates, Drivers, Trucks, Pallets, Ramps, Passes, Tours]
 }) {}
 
 class CratesAdmin extends Admin.Panel('CratesAdmin', {
@@ -163,7 +201,15 @@ class CratesAdmin extends Admin.Panel('CratesAdmin', {
 		TruckRecord.Update,
 		TruckRecord.Archive,
 		TruckRecord.Restore,
-		TruckRecord.Delete
+		TruckRecord.Delete,
+		PassRecord.Create,
+		PassRecord.Update,
+		PassRecord.Archive,
+		PassRecord.Restore,
+		TourRecord.Create,
+		TourRecord.Update,
+		TourRecord.Archive,
+		TourRecord.Restore
 	]
 }) {}
 
@@ -203,7 +249,7 @@ export const openYard = Effect.gen(function* () {
 		title: 'Yard',
 		fieldTypes,
 		sources: yard
-			.sources(Crates, Drivers, Trucks, Pallets, Ramps)
+			.sources(Crates, Drivers, Trucks, Pallets, Ramps, Passes, Tours)
 			.pipe(Layer.provide(yard.layer), Layer.provide(asCaller)),
 		person: personWith,
 		holds,
