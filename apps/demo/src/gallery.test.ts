@@ -269,25 +269,72 @@ test('two people who go over the limit together: the second one reads it and los
 		})
 	));
 
-test('a picture from before the files came has a place for one', () =>
+const withOldOne = Effect.gen(function* () {
+	const { hall, id, edit } = yield* withPictures(1);
+	const { pictures: before = [], revision = 1 } = yield* only(hall);
+	yield* hall.client.UpdateMachine({
+		id,
+		revision,
+		changes: {
+			pictures: partsChange(before, [...before, { id: 'old', about: 'The old one', file: null }])
+		}
+	});
+	return { hall, id, edit };
+});
+
+const ENDINGS = {
+	Cancel: ({ uploads }: Hall) => uploads.hold,
+	Remove: ({ uploads }: Hall) => Effect.as(uploads.fail(), uploads.recover)
+};
+
+test.each(['Cancel', 'Remove'] as const)(
+	'"%s" takes the first picture off a part from before and leaves the part',
+	(ending) =>
+		run(
+			Effect.gen(function* () {
+				const { hall, edit } = yield* withOldOne;
+				const session = yield* edit;
+				yield* session.expect(within(Locator.text('No picture'))).toExist();
+				const goOn = yield* ENDINGS[ending](hall);
+				yield* pick(session, 'picture 2', 'Choose a picture');
+				yield* session.choose([png('new.png')]);
+				yield* eventually(
+					session,
+					() => session.root.all(within(button(`${ending} new.png`))).length > 0
+				);
+				yield* session.press(`${ending} new.png`);
+				yield* session.expect(within(Locator.text('No picture'))).toExist();
+				yield* session.expect(within(Locator.text('No unsaved changes'))).toExist();
+				yield* goOn;
+				yield* add(session, pngs(1, 3));
+				yield* save(session);
+				expect((yield* only(hall)).pictures).toMatchObject([
+					{ file: { name: '1.png' } },
+					{ about: 'The old one', file: null },
+					{ file: { name: '3.png' } }
+				]);
+			})
+		)
+);
+
+test('a picture goes by the name of its file, and by its number without one', () =>
 	run(
 		Effect.gen(function* () {
-			const { hall, id } = yield* withPictures(1);
-			const { pictures: before = [], revision = 1 } = yield* only(hall);
-			yield* hall.client.UpdateMachine({
-				id,
-				revision,
-				changes: {
-					pictures: partsChange(before, [
-						...before,
-						{ id: 'old', about: 'The old one', file: null }
-					])
-				}
-			});
-			const session = yield* hall.open(`/machines/${id}/edit`);
-			yield* session.expect(within(Locator.text('No picture'))).toExist();
-			yield* session.press('Actions for picture 2');
-			yield* session.expect(HtmlLocator.role('menuitem', { name: 'Choose a picture' })).toExist();
+			const { hall, id, edit } = yield* withOldOne;
+			const session = yield* edit;
+			const said = () => textsIn(session, within(HtmlLocator.role('status')));
+			yield* pick(session, 'picture 2', 'Make it first');
+			expect(said()).toContain('Picture 1 is now number 1 of 2.');
+			yield* pick(session, 'picture 2', 'Remove');
+			expect(said()).toContain('1.png removed.');
+			yield* save(session);
+			const page = yield* hall.open(`/machines/${id}`);
+			const told = textsIn(
+				page,
+				Locator.inside(HtmlLocator.role('list'), HtmlLocator.role('listitem'))
+			).join();
+			expect(told).toContain('Picture 1.png removed');
+			expect(told).toContain('Picture added');
 		})
 	));
 

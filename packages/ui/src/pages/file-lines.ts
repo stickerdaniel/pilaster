@@ -27,7 +27,7 @@ import { openFile, saveFile } from '../files/open-file.ts';
 import { FullView, fullViewOf, pictureOf } from '../files/picture.ts';
 import { MayStart, type AsksSource, type Starts, type Uploads } from '../files/uploads.ts';
 import { moveFocus, unlessLeft } from '../focus.ts';
-import { isLine, ownerOf, ownProblemsIn, type Entry } from './entries.ts';
+import { isLine, ownProblemsIn, type Entry } from './entries.ts';
 import { capital, type Kit } from './kit.ts';
 import type { PartDrafts, PartRow } from './part-drafts.ts';
 
@@ -254,10 +254,10 @@ const fileLineOf = (kit: Kit) => {
 				);
 			},
 			Left: ($) => {
-				const { before, upload } = $.props;
+				const { before, held, upload } = $.props;
 				const draft = upload?.instead ?? before;
 				return $.emit(
-					draft === ''
+					draft === '' && !held
 						? LineEvents.Did({ what: 'drop' })
 						: LineEvents.Changed({ draft, upload: undefined })
 				);
@@ -328,7 +328,9 @@ const fileLineOf = (kit: Kit) => {
 			});
 			return h.div
 				.id(id)
-				.class('outline-hidden')
+				.class(
+					'rounded-[inherit] outline-hidden focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset'
+				)
 				.attrs({ role: 'group', tabindex: '-1', 'aria-label': removed ? undefined : capital(what) })
 				.on('dragstart', () => undefined, { preventDefault: 'always' })
 				.children(
@@ -429,22 +431,21 @@ export const severalFilesOf = (kit: Kit) => {
 	const FileLine = fileLineOf(kit);
 	return ({ parts, most = Infinity }: AnyBoundField, { field, inner, noun }: PartDrafts) => {
 		const [file, ...more] = inner.filter(({ field }) => field.kind === 'file');
+		if (!file || file.field.id !== parts?.title || more.length > 0) return undefined;
 		const others = inner.filter((entry) => entry !== file);
 		const empty = Object.fromEntries(inner.map(({ field }) => [field.id, field.empty]));
-		if (!file || more.length > 0 || ownProblemsIn(others, empty).length > 0) return undefined;
+		if (ownProblemsIn(others, empty).length > 0) return undefined;
 		const { id: input, schema, as } = file.field;
 		const { accept = [], most: size = 0 } = fileIn(schema) ?? {};
 		const limits = { accept, size, path: pathFor(kit, `${field.id}.${input}`, file.field) };
 		const fitsInRow = ({ field }: Entry) =>
 			field.kind === 'text' && field.size !== 'wide' && !field.language && !isLine(field);
-		const texts = others.filter(fitsInRow);
-		const description = texts.find((entry) => ownerOf(entry) === parts?.title) ?? texts[0];
+		const description = others.find(fitsInRow);
 		const folded = others.filter((entry) => entry !== description);
 		const readOf = (count: number) => (most === Infinity ? `${count}` : `${count} of ${most}`);
 		return {
 			input,
 			folded,
-			nameOf: ({ drafts }: PartRow) => heldIn(drafts[input])?.name ?? '',
 			readOf,
 			frame: <Msg>(
 				h: Html.H<Msg>,

@@ -38,18 +38,23 @@ const samples = (count: number) =>
 		picture: COLORS[at % COLORS.length] ?? ''
 	}));
 
-const replaceFirst = async (page: Page, name: string, mimeType = 'image/png') => {
+const pixelOf = async (page: Page) => {
 	const pixel = await page.evaluate(() => {
 		const canvas = document.createElement('canvas');
 		return canvas.toDataURL('image/png').split(',')[1] ?? '';
 	});
+	return Buffer.from(pixel, 'base64');
+};
+
+const replaceFirst = async (page: Page, name: string, mimeType = 'image/png') => {
+	const buffer = await pixelOf(page);
 	await menuOf(page, 1).click();
 	const [chooser] = await Promise.all([
 		page.waitForEvent('filechooser'),
 		item(page, 'Replace').click()
 	]);
 	expect(chooser.isMultiple()).toBe(false);
-	await chooser.setFiles({ name, mimeType, buffer: Buffer.from(pixel, 'base64') });
+	await chooser.setFiles({ name, mimeType, buffer });
 };
 
 const isUpload = (request: Request) => request.method() === 'PUT';
@@ -76,6 +81,7 @@ test('twelve pictures upload three at a time and keep their order', async ({ pag
 		page,
 		views.map(({ name }) => name)
 	);
+	await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toBeFocused();
 	await row(page, 1).getByRole('textbox').fill('The hinge from above');
 	await expect(gallery(page).getByRole('progressbar')).toHaveCount(0, { timeout: 20_000 });
 	await expect(page.getByText('12 of 12')).toBeVisible();
@@ -167,6 +173,25 @@ test('a person sorts, describes, removes and restores pictures with the keys alo
 	]);
 });
 
+test('the first choice with the keys leads to the first new picture', async ({ page, few }) => {
+	const { settled } = await open(page, few, { path: `/parts/${HINGE}/edit` });
+	await settled();
+	const buffer = await pixelOf(page);
+	await tabTo(gallery(page).getByRole('button', { name: 'Choose pictures' }));
+	const [chooser] = await Promise.all([
+		page.waitForEvent('filechooser'),
+		page.keyboard.press('Enter')
+	]);
+	await chooser.setFiles(
+		['one.png', 'two.png'].map((name) => ({ name, mimeType: 'image/png', buffer }))
+	);
+	await expect(row(page, 1)).toBeFocused();
+	await expect(gallery(page).getByRole('progressbar')).toHaveCount(0);
+	await expect(row(page, 1)).toBeFocused();
+	await page.keyboard.press('Tab');
+	await expect(button(page, 'Move picture 1')).toBeFocused();
+});
+
 test('a person replaces a picture, and "Cancel" brings the old one back', async ({ page, few }) => {
 	const { settled } = await open(page, few, EDIT);
 	await settled();
@@ -183,6 +208,7 @@ test('a person replaces a picture, and "Cancel" brings the old one back', async 
 	await button(page, 'Cancel new.png').click();
 	await expect(row(page, 1)).toContainText('Door closer, front.jpg');
 	await expect(page.getByText('No unsaved changes')).toBeVisible();
+	await expect(menuOf(page, 1)).toBeFocused();
 	gate.resolve();
 	await replaceFirst(page, 'new.png');
 	await expect(gallery(page).getByRole('progressbar')).toHaveCount(0);

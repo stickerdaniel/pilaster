@@ -39,12 +39,20 @@ const Drawing = Schema.Struct({
 	file: Schema.NullOr(Admin.Attachment({ accept: ['image/*'], most: '5 MB' }))
 });
 
+const Defect = Schema.Struct({
+	id: Schema.String,
+	text: Schema.String,
+	minutes: Schema.NullOr(Schema.Int),
+	photo: Schema.NullOr(Admin.Attachment({ accept: ['image/*'], most: '5 MB' }))
+});
+
 const Machine = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
 	manual: Schema.NullOr(Admin.Attachment({ accept: ['application/pdf'], most: '20 MB' })),
-	pictures: Admin.Parts(Picture, { title: 'about', most: 12 }),
-	drawings: Admin.Parts(Drawing, { title: 'title' })
+	pictures: Admin.Parts(Picture, { title: 'file', most: 12 }),
+	drawings: Admin.Parts(Drawing, { title: 'file' }),
+	defects: Admin.Parts(Defect, { title: 'text' })
 });
 
 class MachineChecked extends Domain.Event('MachineChecked', snapshotOf(Machine)) {}

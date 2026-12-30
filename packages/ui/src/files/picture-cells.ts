@@ -22,7 +22,10 @@ export const pictureCells = (whole: Whole) => {
 		import('./picture.ts').then(({ pictureOf }) => pictureOf(whole))
 	) as unknown as Place;
 	return (field: AnyBoundField): AnyBoundField => {
-		const shown = [field, ...field.columns].find(({ as }) => as === 'picture');
+		const { parts, columns } = field;
+		const shown = [field, ...columns.filter(({ id }) => id === parts?.title)].find(
+			({ as }) => as === 'picture'
+		);
 		if (!shown) return field;
 		const firstIn = (value: unknown) =>
 			(shown === field

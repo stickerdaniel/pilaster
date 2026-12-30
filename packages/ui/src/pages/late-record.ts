@@ -10,6 +10,8 @@ const loadFiles = (isNeeded: boolean) => (isNeeded ? import('../files/late-files
 
 const holdsFile = (fields: readonly AnyBoundField[]): boolean =>
 	fields.some(({ kind, columns }) => kind === 'file' || holdsFile(columns));
+const isFile = ({ parts, columns }: AnyBoundField) =>
+	holdsFile(columns.filter(({ id }) => id === parts?.title));
 
 export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 	const { create, update, resource } = kit;
@@ -46,7 +48,7 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 		const inputs = actions.flatMap((action) => (action ? Object.values(kit.inputs(action)) : []));
 		const parts = inputs.some((input) => input.parts);
 		const files = holdsFile(inputs);
-		const several = inputs.some(({ columns }) => holdsFile(columns));
+		const several = inputs.some(isFile);
 		return (forms[`${parts} ${files} ${several}`] ??= formWith(parts, files, several));
 	};
 	const Form = formFor();

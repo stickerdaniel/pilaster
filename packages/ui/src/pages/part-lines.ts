@@ -36,7 +36,7 @@ import { inLanguage } from '#repo/core/internal';
 import { followersOf, type AnyBoundField, type ReadChoices } from '#repo/fields/internal';
 import type { FormFiles } from '../files/late-files.ts';
 import { MayStart, UploadState, Uploads, type AsksSource, type Starts } from '../files/uploads.ts';
-import { FocusInput, moveFocus, ShowFocused, unlessLeft } from '../focus.ts';
+import { FocusInput, isLost, moveFocus, ShowFocused, unlessLeft } from '../focus.ts';
 import { isLine, lackingIn, ownerOf, wholeTitleOf, type Entry, type Problem } from './entries.ts';
 import { capital, valuesOf, type Kit } from './kit.ts';
 import { DragByHandle } from './drag-by-handle.ts';
@@ -193,6 +193,16 @@ const FocusLine = Command.make(
 				line?.querySelector<HTMLElement>(at) ??
 					lines.querySelector<HTMLElement>('button:not([data-sortable-handle])')
 			);
+		})
+);
+
+const FocusIfReplaced = Command.make(
+	'FocusIfReplaced',
+	{ args: { ref: Renderer.Ref, id: Schema.String } },
+	({ ref, id }) =>
+		unlessLeft(ref, (lines) => {
+			if (isLost() || document.activeElement?.contains(lines))
+				moveFocus(lines.querySelector<HTMLElement>(`#${CSS.escape(id)}`));
 		})
 );
 
@@ -398,9 +408,7 @@ const partLinesOf = (
 		const texts = others.map((column) => textIn(column, values, row, label)).filter(Boolean);
 		const shown = {
 			label,
-			title:
-				lead?.text({ value: valuesOf(values)[lead.id] as never }).trim() ||
-				(several?.nameOf(row) ?? ''),
+			title: lead?.text({ value: valuesOf(values)[lead.id] as never }).trim() ?? '',
 			summary: texts.slice(0, 2).join(', ')
 		};
 		known.set(row, shown);
@@ -541,9 +549,13 @@ const partLinesOf = (
 	const added = ($: Update, given: readonly PartRow[], uploads: Starts | undefined) => {
 		const { rows } = $.model;
 		const taken = given.slice(0, Math.max(0, most - thereIn(rows).length));
-		if (taken.length === 0) return $.model;
+		const [first] = taken;
+		if (!first) return $.model;
 		const said = `${taken.length} ${taken.length === 1 ? noun.one : noun.other} added.`;
-		return change($, [...rows, ...taken], { said }, uploads);
+		const id = inputId($.props.id, first.id, several?.input ?? '');
+		return change($, [...rows, ...taken], { said }, uploads).run(
+			FocusIfReplaced.make({ ref: Lines, id }).pipe(Command.asNoop)
+		);
 	};
 
 	const dropped = ($: Update, part: string) => {
@@ -567,12 +579,13 @@ const partLinesOf = (
 		);
 		const { label } = $.model;
 		const isNamed = name !== '' && byInput[input]?.relation;
-		return change(
+		const next = change(
 			$,
 			rows,
 			{ label: isNamed ? labelWith(label, input, [[draft, name]]) : label },
 			upload
 		);
+		return input === several?.input && !upload ? next.run(focusLine(part, 'line')) : next;
 	};
 
 	const tookMine = ($: Update) => {

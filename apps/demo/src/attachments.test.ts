@@ -18,7 +18,8 @@ const stored = Effect.gen(function* () {
 		name: 'Saw',
 		manual: { key: one.reply.key, name: 'saw.pdf', ...manual },
 		pictures: [{ id: 'p1', about: 'Front', file }],
-		drawings: []
+		drawings: [],
+		defects: []
 	};
 	const { commits: atLeast } = yield* client.CreateMachine(record);
 	yield* client.MachineDetails({ id: 'saw' }, { atLeast });
