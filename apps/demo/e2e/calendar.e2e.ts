@@ -2,6 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import { atNow, block, bookedSet, CALENDAR, drawnRooms, drawnWeek, hourOn } from './calendar.ts';
 import { open, returnToTab, set, test, visit } from './demo.ts';
+import { stall } from './stall.ts';
 
 test.use({ timezoneId: 'Europe/Berlin', viewport: { width: 1440, height: 900 } });
 
@@ -156,6 +157,22 @@ test('single letters move through the time and the views, and a field keeps its 
 	await page.keyboard.type('dj');
 	await page.keyboard.press('Escape');
 	await expect(heading(page)).toHaveText('December 2026');
+});
+
+test('a person who goes to the next month and at once into the small month stays there', async ({
+	page,
+	start: serve
+}) => {
+	await stall(page, 300);
+	await start(page, await serve(drawnWeek));
+	await page.keyboard.press('3');
+	await expect(heading(page)).toHaveText('December 2026');
+	await page.keyboard.press('n');
+	await small(page).getByRole('button', { name: 'January 28, 2027' }).waitFor();
+	await page.keyboard.press('g');
+	await expect(small(page).locator(':focus')).toHaveCount(1);
+	await page.keyboard.press('ArrowRight');
+	await expect(small(page).getByRole('button', { name: 'January 29, 2027' })).toBeFocused();
 });
 
 test('the switch turns the keys with one letter off on each page, also after a reload', async ({
