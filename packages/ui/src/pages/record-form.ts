@@ -7,7 +7,6 @@ import * as Schema from 'effect/Schema';
 import type * as Scope from 'effect/Scope';
 import * as Struct from 'effect/Struct';
 import * as Stream from 'effect/Stream';
-import * as SubscriptionRef from 'effect/SubscriptionRef';
 import { Command, Subscription, UiSchema, type Component, type View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import {
@@ -45,6 +44,7 @@ import {
 	valueAt,
 	type Choices
 } from '#repo/fields/internal';
+import { lateAnswer } from '../action/late-answer.ts';
 import { Run } from '../action/run.ts';
 import { Downloads, DownloadsMessage } from '../files/downloads.ts';
 import type { FormFiles } from '../files/late-files.ts';
@@ -60,7 +60,6 @@ import {
 import { NO_ANSWER_YET, Surface, UNANSWERED } from '../action/surface.ts';
 import { warnBeforeClosing } from '../action/warn-before-closing.ts';
 import { ArriveAtPlace, FocusFirstInput, FocusInput } from '../focus.ts';
-import { Sessions } from '../session/sessions.ts';
 import { StartAnswer, StartRun } from '../resource/panel-queries.ts';
 import { Attempt } from '../resource/resource-queries.ts';
 import type { copiedFrom as CopiedFrom } from './copied.ts';
@@ -1197,16 +1196,7 @@ export const recordFormOf = (
 			),
 			model.run._tag === 'Sending' &&
 				Subscription.make('late', [], () =>
-					Stream.unwrap(Effect.map(Sessions, ({ state }) => SubscriptionRef.changes(state))).pipe(
-						Stream.switchMap(({ ended }) =>
-							Stream.fromEffect(
-								Effect.as(
-									Effect.sleep(ended ? 0 : '2 seconds'),
-									FormMessage.WaitedForAnswer({ late: !ended })
-								)
-							)
-						)
-					)
+					Stream.map(lateAnswer, (late) => FormMessage.WaitedForAnswer({ late }))
 				)
 		],
 		view: (h, model) => {
@@ -1614,7 +1604,7 @@ export const recordFormOf = (
 					nested: !!nested,
 					who: h.props.who,
 					run,
-					startsAtDismiss: hasBox && firstOpen < 0,
+					startsAt: hasBox && firstOpen < 0 ? 'dismiss' : undefined,
 					...(!answer && asked?.props)
 				},
 				onEmit: {

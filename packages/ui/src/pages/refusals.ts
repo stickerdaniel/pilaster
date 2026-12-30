@@ -52,6 +52,7 @@ export const refusalOn = (
 		const place = placeOf(open, at);
 		return {
 			...place,
+			at,
 			by,
 			isLocked: at.length > 0 && place.inputs.length === 0,
 			message: veil.told(

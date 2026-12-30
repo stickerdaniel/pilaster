@@ -232,7 +232,7 @@ Each entry in the history of a `Records.Aggregate` has its `revision`, and `open
 
 `past` is `null` for a state that `sees` hides from the person, for a revision that nobody has, for the state of today, for an archived record, for a state in which it was archived and for each [link](#which-links-a-person-sees). A record outside of `sees` is `null` as a whole. A list of references leaves out the records that are hidden from the person, as the page does.
 
-Going back is a change like each other one. The update command asks its own right and its checks, and writes one entry.
+[Going back](resources.md#go-back-to-an-earlier-state) is a change like each other one. The update command asks its own right and its checks, and writes one entry.
 
 ## Who may export
 

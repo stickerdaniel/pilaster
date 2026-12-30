@@ -85,7 +85,8 @@ const SurfaceProps = Schema.Struct({
 	late: Schema.Boolean,
 	waits: Schema.Boolean,
 	holds: Schema.optional(Schema.Boolean),
-	startsAtDismiss: Schema.optional(Schema.Boolean),
+	startsAt: Schema.optional(Schema.Literals(['submit', 'dismiss'])),
+	roomy: Schema.optional(Schema.Boolean),
 	anchor: Schema.optional(Schema.String),
 	nested: Schema.Boolean,
 	who: Schema.NullOr(WhoIsHere),
@@ -94,6 +95,8 @@ const SurfaceProps = Schema.Struct({
 
 const titleOf = ({ shape }: typeof SurfaceProps.Type) =>
 	shape === 'page' ? PageTitle : SurfaceTitle;
+
+type SurfaceParts = Pick<DialogParts, 'title' | 'description' | 'close' | 'initialFocus'>;
 
 const SurfaceModel = Schema.Struct({
 	placed: Schema.Boolean,
@@ -295,7 +298,7 @@ export const surfaceOf = (
 	});
 
 export const Surface = surfaceOf((h, { placed, phone, wide, leaving }) => {
-	const { shape, docks, framed, title, text, answered, late, holds, run, who } = h.props;
+	const { shape, docks, framed, title, text, answered, late, holds, startsAt, run, who } = h.props;
 	const open = h.props.open && placed;
 	const sending = run._tag === 'Sending';
 	const refused = run._tag === 'Refused';
@@ -312,7 +315,7 @@ export const Surface = surfaceOf((h, { placed, phone, wide, leaving }) => {
 			open ? undefined : SurfaceMessage.SettledClosed()
 	};
 
-	const form = (parts: Pick<DialogParts, 'title' | 'description' | 'close' | 'initialFocus'>) => {
+	const form = (parts: SurfaceParts) => {
 		const heading = parts
 			.title(
 				paged
@@ -329,9 +332,8 @@ export const Surface = surfaceOf((h, { placed, phone, wide, leaving }) => {
 		const dismiss = Button(h, {
 			variant: 'outline',
 			size: 'default',
-			element: h.props.startsAtDismiss
-				? parts.initialFocus(parts.close(h.button))
-				: parts.close(h.button),
+			element:
+				startsAt === 'dismiss' ? parts.initialFocus(parts.close(h.button)) : parts.close(h.button),
 			props: { disabled: sending }
 		}).children(refused || answered ? 'Close' : h.props.dismiss);
 		const keep = Button(h, {
@@ -345,6 +347,7 @@ export const Surface = surfaceOf((h, { placed, phone, wide, leaving }) => {
 		const submit = Button(h, {
 			variant: h.props.danger ? 'destructive' : 'default',
 			size: 'default',
+			...(startsAt === 'submit' && { element: parts.initialFocus(h.button) }),
 			props: { type: 'submit', disabled: sending || holds, focusableWhenDisabled: true }
 		})
 			.attr('aria-busy', sending || h.props.waits ? 'true' : undefined)
@@ -420,7 +423,8 @@ export const Surface = surfaceOf((h, { placed, phone, wide, leaving }) => {
 									? 'justify-end'
 									: paged
 										? 'justify-end max-md:basis-full max-md:*:flex-auto'
-										: 'basis-full *:flex-1'
+										: 'basis-full *:flex-1',
+								h.props.roomy && frame === 'dialog' && 'ml-auto flex-none'
 							)
 						)
 						.children(
@@ -455,9 +459,7 @@ export const Surface = surfaceOf((h, { placed, phone, wide, leaving }) => {
 		});
 	};
 
-	const content = (
-		parts: Pick<DialogParts, 'title' | 'description' | 'close' | 'initialFocus'>
-	): Contents => [
+	const content = (parts: SurfaceParts): Contents => [
 		frame === 'sheet' && DrawerHandle(h),
 		form(parts),
 		frame !== 'sheet' &&
@@ -496,7 +498,8 @@ export const Surface = surfaceOf((h, { placed, phone, wide, leaving }) => {
 							class:
 								'scroll-pt-[calc(var(--bar-height,0px)+3.5rem)] has-[[role=toolbar]_:focus]:scroll-pt-(--bar-height,0px) scroll-pb-32 max-md:scroll-pb-48'
 						}),
-						...(h.props.wide && !paged && { class: 'xl:max-w-4xl' })
+						...(h.props.wide && !paged && { class: 'xl:max-w-4xl' }),
+						...(h.props.roomy && { class: 'sm:max-w-lg' })
 					}).children(content(dialog))
 			});
 });

@@ -14,6 +14,7 @@ import type { SavedChange } from './saved.ts';
 import type { EndedRun, Many } from './selection.ts';
 
 export const PAGE_ITSELF = '';
+export const EDITING = 0;
 
 export interface ListOnPage {
 	readonly name: string;
@@ -62,6 +63,11 @@ interface Shown<Msg> {
 		readonly Chose: (chosen: Omit<Extract<PageEvents, { readonly _tag: 'Chose' }>, '_tag'>) => Msg;
 		readonly SetExport: (set: { readonly exporting: StartedExport }) => Msg;
 		readonly Repeated: (started: { readonly run: GoingRun }) => Msg;
+		readonly Saved: (saved: {
+			readonly turn: number;
+			readonly change: SavedChange;
+			readonly stays: boolean;
+		}) => Msg;
 	};
 }
 
@@ -104,7 +110,9 @@ export const contentOf =
 			Chose: ({ key, choice }: Extract<PageEvents, { readonly _tag: 'Chose' }>) =>
 				on.Chose({ key, choice }),
 			Exported: ({ asked }: Extract<PageEvents, { readonly _tag: 'Exported' }>) =>
-				on.SetExport({ exporting: { ...asked, resource, runs: true } })
+				on.SetExport({ exporting: { ...asked, resource, runs: true } }),
+			Saved: ({ change }: Extract<PageEvents, { readonly _tag: 'Saved' }>) =>
+				on.Saved({ turn: EDITING, change, stays: true })
 		});
 
 		const titleOf = ({ resource, through }: ListOnPage) => {

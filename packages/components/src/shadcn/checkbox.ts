@@ -53,6 +53,7 @@ export const TickBox = <Msg>(
 	h: Html.H<Msg>,
 	options: {
 		readonly key: string;
+		readonly id?: string | undefined;
 		readonly label: string;
 		readonly state: 'ticked' | 'some' | 'none';
 		readonly closed?: boolean;
@@ -78,7 +79,7 @@ export const TickBox = <Msg>(
 						)
 					)
 				)
-				.attrs({ 'data-slot': 'checkbox', 'aria-label': options.label })
+				.attrs({ id: options.id, 'data-slot': 'checkbox', 'aria-label': options.label })
 				.on('keydown', options.onKey, { preventDefault: true })
 				.on('click', ({ shift }) =>
 					options.closed ? undefined : options.onPress({ range: shift })
