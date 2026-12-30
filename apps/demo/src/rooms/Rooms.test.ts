@@ -145,7 +145,7 @@ test('a room is created, changed and closed, and page, list and history follow',
 			yield* session.follow('/rooms');
 			yield* session.answered;
 			expect(rowOf(session, 'Attic')).toBe(
-				`Attic${NOTHING_HELD}2No7Meeting room1 dClosedCalendar linkEdit${WEBSITE}`
+				`Attic${NOTHING_HELD}2No7Meeting room1 dClosedCalendar linkEditDuplicate${WEBSITE}`
 			);
 		})
 	));
