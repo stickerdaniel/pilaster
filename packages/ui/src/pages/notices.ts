@@ -374,7 +374,7 @@ export const NoticesPanel = Html.component({
 								.children(row.text),
 							linkIn(row),
 							h.time
-								.class('mt-0.5 block text-xs text-muted-foreground')
+								.class('mt-0.5 block text-xs text-muted-foreground first-letter:uppercase')
 								.attrs({
 									datetime: new Date(row.at).toISOString(),
 									title: fullTime(row.at)
@@ -395,7 +395,7 @@ export const NoticesPanel = Html.component({
 			) => [
 				h.div
 					.class(
-						cn('flex shrink-0 items-center justify-between pr-2 pl-4', isSheet ? 'py-1.5' : 'py-3')
+						cn('flex shrink-0 items-center justify-between pr-2 pl-4', isSheet ? 'h-13' : 'h-14')
 					)
 					.children(title(headingOf()), all('Mark all as read', 'read', unread)),
 				lost &&

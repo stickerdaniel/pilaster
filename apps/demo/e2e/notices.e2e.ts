@@ -92,10 +92,12 @@ test('the bell goes on counting after the panel closed on a mark under way', asy
 	await expect(bell(page, 3)).toBeVisible();
 });
 
-test('the narrowed sidebar has room for the largest number', async ({ page }) => {
+test('the sidebar has room for the largest number, wide and narrowed', async ({ page }) => {
 	await openWith(page, manyOf(120));
-	await button(page, 'Toggle sidebar').click();
 	const opener = button(page, 'Notices, more than 99 unread');
+	const wide = await opener.getByText('99+').boundingBox();
+	expect((wide?.x ?? 0) + (wide?.width ?? 0)).toBeLessThanOrEqual(272);
+	await button(page, 'Toggle sidebar').click();
 	await expect(page.locator('#sidebar')).toHaveCSS('width', '48px');
 	const pill = await opener.getByText('99+').boundingBox();
 	expect(pill?.x).toBeGreaterThanOrEqual(8);
@@ -103,6 +105,17 @@ test('the narrowed sidebar has room for the largest number', async ({ page }) =>
 	await opener.click();
 	await expect(row(page, 'Notice 0').first()).toBeVisible();
 	expect((await panel(page).boundingBox())?.x).toBe(40);
+});
+
+test('the rows stay where they are after "Mark all as read"', async ({ page }) => {
+	await openWith(page);
+	await bell(page, 3).click();
+	const first = row(page, 'The lift');
+	await expect(first).toBeVisible();
+	const before = await first.boundingBox();
+	await button(page, 'Mark all as read').click();
+	await expect(button(page, 'Mark all as read')).toHaveCount(0);
+	expect(await first.boundingBox()).toEqual(before);
 });
 
 test.describe('on the phone', () => {

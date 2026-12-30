@@ -54,7 +54,6 @@ export const NoticesBell = Html.component({
 	view: (h, { open, told }) => {
 		const { asked, person, shape } = h.props;
 		const isSheet = shape === 'sheet';
-		const isNarrow = shape === 'narrow';
 		const unread = told && (told.at === null || told.at >= asked) ? told.unread : h.props.unread;
 		const isOpen = open === true;
 		const popupId = `notices-${isSheet ? 'sheet' : 'sidebar'}`;
@@ -84,7 +83,7 @@ export const NoticesBell = Html.component({
 							.class(
 								cn(
 									'absolute h-4 min-w-4 rounded-full bg-primary px-1 text-center text-[11px]/4 font-semibold text-primary-foreground tabular-nums ring-2 ring-sidebar',
-									isSheet ? 'top-1.25 left-5.25' : isNarrow ? 'top-px right-px' : 'top-px left-3.75'
+									isSheet ? 'top-1.25 right-0.75' : 'top-px right-px'
 								)
 							)
 							.attr('aria-hidden', 'true')
