@@ -32,6 +32,71 @@ export interface Written {
 export type OnMany = 'Archive' | 'Restore' | 'Delete';
 type Offers<M, Name> = [Name] extends [M] ? true : false;
 
+type Restorable = Written & { readonly Restore: Admin.Command };
+type Deletable = Written & { readonly Delete: Admin.Command; readonly deletes: Admin.Right };
+
+export interface CreateOf<O extends Written> extends Admin.ActionClass<
+	'Create',
+	O['Create'],
+	O['writes'],
+	undefined,
+	{ readonly id: typeof Admin.NewId },
+	never
+> {
+	readonly actionName: 'Create';
+}
+export interface UpdateOf<O extends Written> extends Admin.ActionClass<
+	'Edit',
+	O['Update'],
+	O['writes'],
+	O['schema'],
+	never,
+	never
+> {
+	readonly actionName: 'Edit';
+}
+export interface ArchiveOf<O extends Written, M> extends Admin.ActionClass<
+	'Archive',
+	O['Archive'],
+	O['writes'],
+	O['schema'],
+	never,
+	never,
+	Offers<M, 'Archive'>
+> {
+	readonly actionName: 'Archive';
+}
+export interface RestoreOf<O extends Restorable, M> extends Admin.ActionClass<
+	'Restore',
+	O['Restore'],
+	O['writes'],
+	O['schema'],
+	never,
+	never,
+	Offers<M, 'Restore'>
+> {
+	readonly actionName: 'Restore';
+}
+export interface DeleteOf<O extends Deletable, M> extends Admin.ActionClass<
+	'Delete',
+	O['Delete'],
+	O['deletes'],
+	O['schema'],
+	never,
+	never,
+	Offers<M, 'Delete'>
+> {
+	readonly actionName: 'Delete';
+}
+
+export interface ActionsFor<O extends Written, M> {
+	readonly create: CreateOf<O>;
+	readonly update: UpdateOf<O>;
+	readonly archive: ArchiveOf<O, M>;
+	readonly restore: O extends Restorable ? RestoreOf<O, M> : undefined;
+	readonly remove: O extends Deletable ? DeleteOf<O, M> : undefined;
+}
+
 interface Unfit {
 	readonly problems: ReadonlyArray<{
 		readonly fields: readonly string[];
@@ -268,30 +333,23 @@ const saves = (
 
 const WHILE_KEPT = { archived: [false] };
 
-const createWith = <C extends Admin.Command, W extends Admin.Right>(
-	command: C,
-	right: W,
-	noun: Admin.Noun
-) =>
-	Admin.Action<'Create', C, W, undefined, { readonly id: typeof Admin.NewId } & object, never>(
-		'Create',
-		{
-			command,
-			right,
-			title: `Create ${noun.one}`,
-			given: { id: Admin.NewId },
-			saves,
-			refusals: refusalsOf(command, noun)
-		} as never
-	);
+const createWith = (command: Admin.Command, right: Admin.Right, noun: Admin.Noun) =>
+	Admin.Action('Create', {
+		command,
+		right,
+		title: `Create ${noun.one}`,
+		given: { id: Admin.NewId },
+		saves,
+		refusals: refusalsOf(command, noun)
+	} as never);
 
-const updateWith = <C extends Admin.Command, W extends Admin.Right, S extends Admin.RecordSchema>(
-	command: C,
-	right: W,
-	on: S,
+const updateWith = (
+	command: Admin.Command,
+	right: Admin.Right,
+	on: Admin.RecordSchema,
 	noun: Admin.Noun
 ) =>
-	Admin.Action<'Edit', C, W, S, never, never>('Edit', {
+	Admin.Action('Edit', {
 		command,
 		right,
 		on,
@@ -303,20 +361,15 @@ const updateWith = <C extends Admin.Command, W extends Admin.Right, S extends Ad
 		refusals: refusalsOf(command, noun, on.fields)
 	} as never);
 
-const archiveWith = <
-	C extends Admin.Command,
-	W extends Admin.Right,
-	S extends Admin.RecordSchema,
-	M extends boolean
->(
-	command: C,
-	right: W,
-	on: S,
+const archiveWith = (
+	command: Admin.Command,
+	right: Admin.Right,
+	on: Admin.RecordSchema,
 	noun: Admin.Noun,
-	many: M,
+	many: boolean,
 	isBack: boolean
 ) =>
-	Admin.Action<'Archive', C, W, S, never, never, M>('Archive', {
+	Admin.Action('Archive', {
 		command,
 		right,
 		on,
@@ -335,19 +388,14 @@ const archiveWith = <
 		refusals: refusalsOf(command, noun)
 	} as never);
 
-const restoreWith = <
-	C extends Admin.Command,
-	W extends Admin.Right,
-	S extends Admin.RecordSchema,
-	M extends boolean
->(
-	command: C,
-	right: W,
-	on: S,
+const restoreWith = (
+	command: Admin.Command,
+	right: Admin.Right,
+	on: Admin.RecordSchema,
 	noun: Admin.Noun,
-	many: M
+	many: boolean
 ) =>
-	Admin.Action<'Restore', C, W, S, never, never, M>('Restore', {
+	Admin.Action('Restore', {
 		command,
 		right,
 		on,
@@ -359,19 +407,14 @@ const restoreWith = <
 		refusals: refusalsOf(command, noun, on.fields, refusalsToRestore)
 	} as never);
 
-const deleteWith = <
-	C extends Admin.Command,
-	W extends Admin.Right,
-	S extends Admin.RecordSchema,
-	M extends boolean
->(
-	command: C,
-	right: W,
-	on: S,
+const deleteWith = (
+	command: Admin.Command,
+	right: Admin.Right,
+	on: Admin.RecordSchema,
 	noun: Admin.Noun,
-	many: M
+	many: boolean
 ) =>
-	Admin.Action<'Delete', C, W, S, never, never, M>('Delete', {
+	Admin.Action('Delete', {
 		command,
 		right,
 		on,
@@ -395,41 +438,12 @@ export const actionsFor = <const O extends Written, M extends OnMany = never>(
 ) => {
 	const isOnMany = (name: OnMany) => onMany.some((each) => each === name);
 	return {
-		create: createWith<O['Create'], O['writes']>(Create, writes, noun),
-		update: updateWith<O['Update'], O['writes'], O['schema']>(Update, writes, schema, noun),
-		archive: archiveWith<O['Archive'], O['writes'], O['schema'], Offers<M, 'Archive'>>(
-			Archive,
-			writes,
-			schema,
-			noun,
-			isOnMany('Archive') as Offers<M, 'Archive'>,
-			Restore !== undefined
-		),
-		restore: (Restore &&
-			restoreWith(
-				Restore,
-				writes,
-				schema,
-				noun,
-				isOnMany('Restore') as Offers<M, 'Restore'>
-			)) as O extends { readonly Restore: infer C extends Admin.Command }
-			? ReturnType<typeof restoreWith<C, O['writes'], O['schema'], Offers<M, 'Restore'>>>
-			: undefined,
-		remove: (Delete &&
-			deletes &&
-			deleteWith(
-				Delete,
-				deletes,
-				schema,
-				noun,
-				isOnMany('Delete') as Offers<M, 'Delete'>
-			)) as O extends {
-			readonly Delete: infer C extends Admin.Command;
-			readonly deletes: infer D extends Admin.Right;
-		}
-			? ReturnType<typeof deleteWith<C, D, O['schema'], Offers<M, 'Delete'>>>
-			: undefined
-	};
+		create: createWith(Create, writes, noun),
+		update: updateWith(Update, writes, schema, noun),
+		archive: archiveWith(Archive, writes, schema, noun, isOnMany('Archive'), Restore !== undefined),
+		restore: Restore && restoreWith(Restore, writes, schema, noun, isOnMany('Restore')),
+		remove: Delete && deletes && deleteWith(Delete, deletes, schema, noun, isOnMany('Delete'))
+	} as unknown as ActionsFor<O, M>;
 };
 
 export interface WrittenLink {
@@ -442,13 +456,52 @@ export interface WrittenLink {
 	readonly Remove: Admin.Command;
 }
 
-const addWith = <C extends Admin.Command, W extends Admin.Right>(
-	command: C,
-	right: W,
+export interface AddOf<O extends WrittenLink> extends Admin.ActionClass<
+	'Add',
+	O['Add'],
+	O['writes'],
+	undefined,
+	{ readonly chosen: never },
+	never
+> {
+	readonly actionName: 'Add';
+}
+export interface EditOf<O extends WrittenLink> extends Admin.ActionClass<
+	'Edit',
+	O['Update'],
+	O['writes'],
+	O['schema'],
+	never,
+	never
+> {
+	readonly actionName: 'Edit';
+}
+export interface RemoveOf<O extends WrittenLink> extends Admin.ActionClass<
+	'Remove',
+	O['Remove'],
+	O['writes'],
+	O['schema'],
+	never,
+	never
+> {
+	readonly actionName: 'Remove';
+}
+
+export interface LinkActionsFor<O extends WrittenLink> {
+	readonly create: AddOf<O>;
+	readonly update: EditOf<O>;
+	readonly archive: undefined;
+	readonly restore: undefined;
+	readonly remove: RemoveOf<O>;
+}
+
+const addWith = (
+	command: Admin.Command,
+	right: Admin.Right,
 	noun: Admin.Noun,
 	[first, second]: WrittenLink['between']
 ) =>
-	Admin.Action<'Add', C, W, undefined, { readonly chosen: never } & object, never>('Add', {
+	Admin.Action('Add', {
 		command,
 		right,
 		title: `Add ${noun.other}`,
@@ -462,13 +515,13 @@ const addWith = <C extends Admin.Command, W extends Admin.Right>(
 		refusals: refusalsOf(command, noun)
 	} as never);
 
-const editWith = <C extends Admin.Command, W extends Admin.Right, S extends Admin.RecordSchema>(
-	command: C,
-	right: W,
-	on: S,
+const editWith = (
+	command: Admin.Command,
+	right: Admin.Right,
+	on: Admin.RecordSchema,
 	noun: Admin.Noun
 ) =>
-	Admin.Action<'Edit', C, W, S, never, never>('Edit', {
+	Admin.Action('Edit', {
 		command,
 		right,
 		on,
@@ -479,14 +532,14 @@ const editWith = <C extends Admin.Command, W extends Admin.Right, S extends Admi
 		refusals: refusalsOf(command, noun, on.fields)
 	} as never);
 
-const removeWith = <C extends Admin.Command, W extends Admin.Right, S extends Admin.RecordSchema>(
-	command: C,
-	right: W,
-	on: S,
+const removeWith = (
+	command: Admin.Command,
+	right: Admin.Right,
+	on: Admin.RecordSchema,
 	noun: Admin.Noun,
 	[first, second]: WrittenLink['between']
 ) =>
-	Admin.Action<'Remove', C, W, S, never, never>('Remove', {
+	Admin.Action('Remove', {
 		command,
 		right,
 		on,
@@ -505,12 +558,11 @@ const removeWith = <C extends Admin.Command, W extends Admin.Right, S extends Ad
 export const linkActionsFor = <const O extends WrittenLink>(
 	{ schema, writes, between, editable, Add, Update, Remove }: O,
 	noun: Admin.Noun
-) => ({
-	create: addWith<O['Add'], O['writes']>(Add, writes, noun, between),
-	update: (editable.length > 0
-		? editWith<O['Update'], O['writes'], O['schema']>(Update, writes, schema, noun)
-		: undefined) as ReturnType<typeof editWith<O['Update'], O['writes'], O['schema']>>,
-	archive: undefined,
-	restore: undefined,
-	remove: removeWith<O['Remove'], O['writes'], O['schema']>(Remove, writes, schema, noun, between)
-});
+) =>
+	({
+		create: addWith(Add, writes, noun, between),
+		update: editable.length > 0 ? editWith(Update, writes, schema, noun) : undefined,
+		archive: undefined,
+		restore: undefined,
+		remove: removeWith(Remove, writes, schema, noun, between)
+	}) as unknown as LinkActionsFor<O>;

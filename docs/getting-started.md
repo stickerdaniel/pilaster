@@ -164,6 +164,21 @@ The styles are one import beside Tailwind.
 @import 'pilaster/ui/theme.css';
 ```
 
+Buttons and chosen things are porphyry. For a color of your own, set it below the import, once for light and once for dark, each with the color of the text on it.
+
+```css
+:root {
+	--primary: #1e40af;
+	--primary-foreground: #ffffff;
+}
+.dark {
+	--primary: #2563eb;
+	--primary-foreground: #ffffff;
+}
+```
+
+The line around the focus follows it.
+
 ## Run it
 
 ```sh

@@ -4,9 +4,10 @@ import { appendFile, cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, test as base } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { PRODUCT_NAME } from '#repo/core/internal';
 import { pack, runWithin, typeErrors } from '../../../release/pack.ts';
+import { testOnRealDay } from './day.ts';
 import { signOut } from './demo.ts';
 
 const EXAMPLE = join(import.meta.dirname, '../../../examples/shop');
@@ -35,7 +36,7 @@ const freePort = async () => {
 	return port;
 };
 
-const test = base.extend<{ folder: string }>({
+const test = testOnRealDay.extend<{ folder: string }>({
 	folder: async ({}, use) => {
 		const folder = await mkdtemp(join(tmpdir(), 'shop-'));
 		await use(folder);

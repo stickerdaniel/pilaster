@@ -5,7 +5,6 @@ import { basename, extname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { text } from 'node:stream/consumers';
 import { pipeline } from 'node:stream/promises';
-import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import * as FetchHttpClient from 'effect/http/FetchHttpClient';
 import * as HttpEffect from 'effect/http/HttpEffect';
@@ -28,7 +27,10 @@ const LOOPBACK = '127.0.0.1';
 const TYPES: Readonly<Record<string, string>> = {
 	'.css': 'text/css',
 	'.html': 'text/html',
+	'.ico': 'image/x-icon',
 	'.js': 'text/javascript',
+	'.png': 'image/png',
+	'.svg': 'image/svg+xml',
 	'.woff2': 'font/woff2'
 };
 
@@ -173,29 +175,8 @@ const readable = (defect: unknown) =>
 			})
 		: defect;
 
-const startingAt = (now: number, real: Clock.Clock): Clock.Clock => {
-	const shift = now - real.currentTimeMillisUnsafe();
-	const nanos = BigInt(shift) * 1_000_000n;
-	return {
-		currentTimeMillisUnsafe: () => real.currentTimeMillisUnsafe() + shift,
-		currentTimeMillis: Effect.map(real.currentTimeMillis, (at) => at + shift),
-		currentTimeNanosUnsafe: () => real.currentTimeNanosUnsafe() + nanos,
-		currentTimeNanos: Effect.map(real.currentTimeNanos, (at) => at + nanos),
-		monotonicTimeNanosUnsafe: () => real.monotonicTimeNanosUnsafe(),
-		monotonicTimeNanos: real.monotonicTimeNanos,
-		sleep: (duration) => real.sleep(duration)
-	};
-};
-
-export const startDemo = Effect.fn(function* (
-	set: FixtureSet,
-	store?: Layer.Layer<RecordStore>,
-	now?: number
-) {
-	const real = yield* Clock.Clock;
-	const clock = now === undefined ? real : startingAt(now, real);
+export const startDemo = Effect.fn(function* (set: FixtureSet, store?: Layer.Layer<RecordStore>) {
 	const services = yield* Layer.build(layerDemo(set, store)).pipe(
-		Effect.provideService(Clock.Clock, clock),
 		Effect.catchDefect((defect) => Effect.die(readable(defect))),
 		Effect.provideService(References.MinimumLogLevel, 'Warn')
 	);
@@ -203,13 +184,8 @@ export const startDemo = Effect.fn(function* (
 	const { tracer, nextRead } = observeReads();
 	const { at, answer } = yield* Effect.provide(FolderFiles, services);
 	const connection = yield* listenOnLoopback(
-		HttpEffect.toWebHandler(
-			fetch.pipe(
-				Effect.provideService(Tracer.Tracer, tracer),
-				Effect.provideService(Clock.Clock, clock)
-			)
-		),
-		HttpEffect.toWebHandler(Effect.provideService(answer, Clock.Clock, clock)),
+		HttpEffect.toWebHandler(Effect.provideService(fetch, Tracer.Tracer, tracer)),
+		HttpEffect.toWebHandler(answer),
 		at
 	);
 	const client = yield* DemoApi.clientHttp(connection.url).pipe(
