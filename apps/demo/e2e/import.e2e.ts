@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, type Page } from '@playwright/test';
-import { holdBack, holdTasks, open, openBoard, signOut, test, visit } from './demo.ts';
+import { holdBack, open, openBoard, signOut, test, visit } from './demo.ts';
 import { catchPickers } from './picker.ts';
 
 test.beforeEach(({ page, browserName }) => catchPickers(page, browserName));
@@ -679,17 +679,17 @@ test('a person who signs in after another one gets nothing of their file', async
 	expect(checks.held).toHaveLength(1);
 });
 
-test('a check ends also when its last two answers come before the page has drawn', async ({
+test('a check ends also when its last two answers come while the page is busy', async ({
 	page,
 	few
 }) => {
-	const tasks = await holdTasks(page);
 	await open(page, few, { path: '/parts/import' });
-	const checks = await holdBack(page, 'PilasterImportCheck');
-	const rows = Array.from({ length: 600 }, (_, at) => [`Rail ${at}`, 'Yes']);
+	const most = await holdBack(page, 'PilasterImportCheck', '"Rail 0"');
+	const last = await holdBack(page, 'PilasterImportCheck', '"Rail 500"');
+	const rows = Array.from({ length: 501 }, (_, at) => [`Rail ${at}`, 'Yes']);
 	await give(page, written([['Name', 'Internal'], ...rows]), 'parts.csv');
 	await check(page);
-	await expect.poll(() => checks.held).toHaveLength(2);
+	await expect.poll(() => [most.held.length, last.held.length]).toEqual([1, 1]);
 	const rests = await page.evaluateHandle(() => {
 		const later = window.setTimeout;
 		const held: Array<() => void> = [];
@@ -697,15 +697,20 @@ test('a check ends also when its last two answers come before the page has drawn
 			ms > 1 ? later(run, ms) : held.push(run)) as typeof later;
 		return { held, end: () => (window.setTimeout = later) };
 	});
-	checks.release();
-	await expect.poll(() => rests.evaluate(({ held }) => held.length)).toBeGreaterThan(1);
-	await tasks.fromNow();
+	const resting = () => rests.evaluate(({ held }) => held.length);
+	last.release();
+	await expect.poll(resting).toBe(1);
+	most.release();
+	await expect.poll(resting).toBe(2);
 	await rests.evaluate(({ held, end }) => {
 		end();
-		for (const run of held) run();
+		for (const run of held) {
+			run();
+			const from = performance.now();
+			while (performance.now() - from < 10);
+		}
 	});
-	await tasks.release();
-	await expect(page.getByText('All 600 rows are good', { exact: true })).toBeVisible();
+	await expect(page.getByText('All 501 rows are good', { exact: true })).toBeVisible();
 });
 
 test('10,000 rows are checked with one match changed, and each reason has its number', async ({
