@@ -57,6 +57,20 @@ export const stock = StockText.toLayer(
 	)
 );
 `,
+	sometimesHidden: `${HEAD}
+const [hidden, locked] = [{ hidden: () => true }, { readOnly: () => true }];
+class BoxRecord extends Records.Aggregate('Box', {
+	schema: Shelf,
+	right: MayChangeRooms,
+	access: { cost: Math.random() > 0.5 ? hidden : locked }
+}) {}
+class Boxes extends Records.Resource('Boxes', { from: BoxRecord, right: MayOpenRooms, title: 'id' }) {}
+export const stock = StockText.toLayer(
+	Effect.succeed((_, run) =>
+		Stream.runFold(run.rows(Boxes), () => 0, (sum, { cost }) => sum + cost).pipe(Effect.map(String))
+	)
+);
+`,
 	unknownFilter: `${HEAD}
 export const rows = StockText.toLayer(
 	Effect.succeed((_, run) => Effect.as(Stream.runDrain(run.rows(Shelves, { cost: [1] })), ''))
@@ -90,7 +104,8 @@ test('a work reads its rows with their fields, and the model asks for its layer 
 });
 
 test('a sum over a field that may be hidden is refused', () => {
-	expect(said('hidden')).toContain("'cost' is possibly 'undefined'");
+	for (const name of ['hidden', 'sometimesHidden'] as const)
+		expect(said(name)).toContain("'cost' is possibly 'undefined'");
 });
 
 test('a filter that the list does not offer, a text in place of a file and an input named id are refused', () => {

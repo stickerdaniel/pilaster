@@ -20,8 +20,12 @@ export interface Rules<S extends RecordSchema, Person> {
 
 export type MayHide<O> = O extends { readonly access?: infer Ac }
 	? {
-			[F in keyof NonNullable<Ac>]-?: 'hidden' extends keyof NonNullable<NonNullable<Ac>[F]>
-				? F
+			[F in keyof NonNullable<Ac>]-?: NonNullable<Ac>[F] extends infer One
+				? One extends unknown
+					? 'hidden' extends keyof NonNullable<One>
+						? F
+						: never
+					: never
 				: never;
 		}[keyof NonNullable<Ac>]
 	: never;
