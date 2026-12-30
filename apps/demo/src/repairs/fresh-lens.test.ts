@@ -31,10 +31,20 @@ const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 
 const opens = Effect.gen(function* () {
 	const demo = yield* startDemo(few);
-	const session = yield* visit(demo.url, { url: '/overdue' });
+	const asked: string[] = [];
+	const session = yield* visit(demo.url, {
+		url: '/overdue',
+		changed: {
+			asked: (body) => {
+				if (body.includes('"PilasterPulse"')) asked.push(body);
+				return body;
+			}
+		}
+	});
 	yield* session.answered;
 	const round = Effect.andThen(session.wait('15 seconds'), session.answered);
-	return { demo, session, round };
+	const countsAsked = () => asked.splice(0).filter((body) => body.includes('"waiting":true'));
+	return { demo, session, round, countsAsked };
 });
 type Session = Effect.Success<typeof opens>['session'];
 
@@ -43,6 +53,15 @@ const namesIn = (session: Session) =>
 		.all(Locator.inside(Locator.tag('tbody'), HtmlLocator.role('link')))
 		.map(Locator.textOf)
 		.filter((text) => NAMES.includes(text));
+const inMenu = (session: Session) =>
+	session.root
+		.all(
+			Locator.inside(
+				HtmlLocator.role('navigation', { name: 'Menu' }),
+				HtmlLocator.role('link', { name: /^Overdue/ })
+			)
+		)
+		.map((node) => Locator.textOf(node).replace(/\s+/g, ' ').trim());
 const press = Effect.fn(function* (session: Session, target: Locator.Locator) {
 	yield* session.click(target);
 	yield* session.answered;
@@ -81,15 +100,36 @@ test.each([
 	)
 );
 
-test('the number goes on while a ticked row holds the rows', () =>
+test('the number of the list stands still with its rows, and the number in the menu goes on', () =>
 	run(
 		Effect.gen(function* () {
 			const { demo, session, round } = yield* opens;
 			yield* press(session, boxOf('Sink'));
-			yield* session.expect(Locator.text('1 of 3 repairs selected')).toExist();
 			yield* demo.client.ArchiveRepair({ id: 'lamp' });
 			yield* round;
-			yield* session.expect(Locator.text('1 of 2 repairs selected')).toExist();
+			yield* round;
+			yield* session.expect(Locator.text('1 of 3 repairs selected')).toExist();
+			expect(inMenu(session)).toEqual(['Overdue 2 waiting']);
+			yield* press(session, boxOf('Sink'));
+			yield* round;
+			yield* session.expect(Locator.text('2 repairs')).toExist();
+		})
+	));
+
+test('the number in the menu follows the open lens with one request', () =>
+	run(
+		Effect.gen(function* () {
+			const { demo, session, round, countsAsked } = yield* opens;
+			countsAsked();
+			yield* demo.client.ArchiveRepair({ id: 'lamp' });
+			yield* round;
+			yield* session.wait('1 second');
+			yield* session.answered;
+			yield* session.expect(Locator.text('2 repairs')).toExist();
+			expect(inMenu(session)).toEqual(['Overdue 2 waiting']);
+			expect(countsAsked()).toHaveLength(1);
+			yield* round;
+			expect(countsAsked()).toEqual([]);
 		})
 	));
 
