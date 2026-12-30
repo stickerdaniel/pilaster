@@ -32,7 +32,7 @@ export const fieldTypes = {
 	boolean,
 	choice,
 	choices,
-	tags,
+	tags: { ...late('tags', tags), load: undefined },
 	date,
 	dateTime,
 	time,

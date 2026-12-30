@@ -6,11 +6,13 @@ import * as TestClock from 'effect/testing/TestClock';
 import { Component } from 'effect/ui';
 import { HtmlLocator, HtmlPlay } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
-import { expect, test } from 'vitest';
+import { beforeAll, expect, test } from 'vitest';
 import { fieldOf } from '#repo/core/internal';
 import { bindField } from './bind.ts';
 import { fieldTypes } from './registry.ts';
 import { AUTHORS, bookChoices, BookFilter, BookForm, fields } from './testing/books.ts';
+
+beforeAll(() => fieldTypes.tags.preload?.());
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
