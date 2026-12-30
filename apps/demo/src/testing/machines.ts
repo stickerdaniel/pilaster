@@ -151,9 +151,9 @@ export const openHall = Effect.gen(function* () {
 	const open = Effect.fn(function* (url: string) {
 		const session = yield* visit('', { url, person: OFFICE, views });
 		yield* session.answered;
-		const press = (name: string) =>
+		const pressButton = (name: string) =>
 			Effect.andThen(session.click(within(button(name))), session.answered);
-		return { ...session, press };
+		return { ...session, pressButton };
 	});
 	const endSessions = Effect.provide(endSessionsOf(OFFICE), services);
 	return { client, open, uploads, takeRole, endSessions };

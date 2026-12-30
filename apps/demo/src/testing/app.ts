@@ -45,6 +45,9 @@ const READS: readonly string[] = [
 
 const READ_ONLY = Locator.attr('readonly');
 
+const KEY =
+	/^(.|Enter|Escape|Tab|Backspace|Delete|Insert|Home|End|Page(Up|Down)|Arrow(Up|Down|Left|Right)|F\d+)$/u;
+
 const TOAST_TIMER = 'WaitBeforeDismissal';
 
 const WITH_SHIFT: Html.PointerPayload = {
@@ -273,6 +276,14 @@ export const visit = Effect.fn(function* (
 				play.root.all(Locator.and(where, READ_ONLY)).length > 0
 					? Effect.die(new Error('Nobody can type into this input, because it is read-only'))
 					: play.type(where, text)
+			),
+		press: (...[key, details]: Parameters<typeof play.press>) =>
+			Effect.suspend(() =>
+				KEY.test(key)
+					? play.press(key, details)
+					: Effect.die(
+							new Error(`"${key}" is no key. Click a button, or call pressButton of the helper`)
+						)
 			),
 		clickWithShift: (where: Locator.Locator) =>
 			Effect.suspend(() => {

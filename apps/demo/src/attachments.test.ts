@@ -38,7 +38,7 @@ test('the page of a record names its files, and a changed form keeps them', () =
 		const session = yield* open('/machines/saw/edit');
 		yield* session.type(input('Name (optional)'), 'Band saw');
 		yield* session.type(input('About'), 'From the front');
-		yield* session.press('Save');
+		yield* session.pressButton('Save');
 		expect(yield* kept).toMatchObject({
 			name: 'Band saw',
 			manual: record.manual,
@@ -51,7 +51,7 @@ test('a form makes a record without a file', () =>
 		const { client, open } = yield* openHall;
 		const session = yield* open('/machines/new');
 		yield* session.type(input('Name (optional)'), 'Drill');
-		yield* session.press('Create machine');
+		yield* session.pressButton('Create machine');
 		const { entries } = yield* client.MachinePage({
 			search: '',
 			filters: {},
