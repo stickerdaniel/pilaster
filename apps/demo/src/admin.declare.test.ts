@@ -142,6 +142,8 @@ const inRows = (
 	const cards: readonly Admin.AnyCard[] = [{ inRowsOf: Rooms, through, metrics }];
 	return Admin.Panel('Demo', { serves: DemoApi, resources: everything, cards });
 };
+const withCards = (...cards: readonly Admin.AnyCard[]) =>
+	Admin.Panel('Demo', { serves: DemoApi, resources: everything, cards });
 const servedTags = (...tags: readonly string[]) =>
 	DemoApi.commands.filter(({ tag }) => tags.includes(tag));
 
@@ -391,7 +393,45 @@ test.each<[string, () => unknown, string]>([
 	[
 		'one number twice in the rows of a list',
 		() => inRows(Ended, 'roomId', [Ended, Ended]),
-		'The rows of Rooms show Ended twice'
+		'Ended stands in the rows of Rooms twice'
+	],
+	[
+		'a number beside the list of another resource',
+		() => withCards({ besideListOf: Rooms, metrics: [Ended] }),
+		'Ended counts Bookings, and the search and the filters of Rooms say nothing about them. Put it on a dashboard'
+	],
+	[
+		'a metric in parts beside a list',
+		() =>
+			withCards({
+				besideListOf: Bookings,
+				metrics: [Admin.Metric('PerStatus', { of: Bookings, by: 'status' })]
+			}),
+		'PerStatus has parts by status, and a card beside the list of Bookings shows one number. Put it on a dashboard'
+	],
+	[
+		'one number twice beside a list',
+		() =>
+			withCards(
+				{ besideListOf: Bookings, metrics: [Ended] },
+				{ besideListOf: Bookings, metrics: [Ended] }
+			),
+		'Ended stands beside the list of Bookings twice'
+	],
+	[
+		'a number on a record through a field that refers to nothing',
+		() => withCards({ onRecordsOf: Rooms, through: 'code', metrics: [Ended] }),
+		'The field code of Bookings is no reference to the schema of Rooms. Declare it with Admin.refersTo'
+	],
+	[
+		'numbers on the records of a resource of another panel',
+		() =>
+			Admin.Panel('Demo', {
+				serves: DemoApi,
+				resources: everything.filter((resource) => resource !== Rooms),
+				cards: [{ onRecordsOf: Rooms, through: 'roomId', metrics: [Ended] }]
+			}),
+		'A card of Demo stands on a record of Rooms, which is no resource of the panel'
 	],
 	[
 		'the spread of a dashboard class',
