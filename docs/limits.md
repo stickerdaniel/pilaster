@@ -4,7 +4,6 @@ What version 0.1 does not have, and what to do instead.
 
 | Not in 0.1                                                                 | Instead                                                                                      |
 | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| a picture in a list or on a page                                           | the name of the file, or a cell of your own                                                  |
 | a search, a filter or a sort by a field of a part                          | a [record of its own](resources.md#when-a-part-is-a-record-of-its-own) for each part         |
 | a link that has fields of its own                                          | a record for each pair, with a relation to both sides                                        |
 | saved views of a list                                                      | a link: the address holds the search, the filters, the sort and the page                     |

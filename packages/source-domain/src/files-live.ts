@@ -4,11 +4,11 @@ import type * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Redacted from 'effect/Redacted';
-import { fileFieldsOf } from '#repo/core/internal';
+import { fileFieldsOf, pictureFieldsOf } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
 import { heldFilesIn } from './attaching.ts';
 import type { FileParts } from './file-parts.ts';
-import { FileStore, folderOf } from './files/store.ts';
+import { FileStore, folderOf, SMALL_TYPE, smallOf, type NewFile } from './files/store.ts';
 import { ASKED_WITHIN, SWEEP_AFTER } from './files/times.ts';
 import type { Listed } from './origin.ts';
 import { readerOf, type Log, type Person } from './reader.ts';
@@ -43,7 +43,7 @@ const TOO_LATE = 'This upload can no longer begin. Announce the file again.';
 export const filesLive = <N extends string>(
 	{ person: asking, holds }: Setup<never, never>,
 	listed: Listed,
-	{ Policy, Upload, Open }: FileParts,
+	{ Policy, Upload, Open, Pictures }: FileParts,
 	log: Log<N>
 ) => {
 	const { aggregate, attaching, sighted } = listed.origin;
@@ -77,6 +77,11 @@ export const filesLive = <N extends string>(
 	const upload = Effect.gen(function* () {
 		const records = yield* recordsOf;
 		const store = yield* FileStore;
+		const sending = (file: NewFile) =>
+			Effect.map(Effect.orDie(store.upload(file)), ({ address, headers }) => ({
+				address: Redacted.value(address),
+				headers
+			}));
 		return ({ id, key }: Asked) =>
 			Effect.gen(function* () {
 				const { id: asker } = yield* person;
@@ -85,26 +90,54 @@ export const filesLive = <N extends string>(
 				const isOpen =
 					file?.askedAt != null && file.by === asker && now - file.askedAt <= ASKED_WITHIN;
 				if (!isOpen) return yield* new FileRefused({ field: '', text: TOO_LATE });
-				const { type, size } = file;
-				const { address, headers } = yield* Effect.orDie(store.upload({ key, type, size }));
-				return { address: Redacted.value(address), headers };
+				const { type, size, small } = file;
+				return {
+					...(yield* sending({ key, type, size })),
+					...(small !== undefined && {
+						small: yield* sending({ key: smallOf(key), type: SMALL_TYPE, size: small })
+					})
+				};
 			});
 	});
 
 	const open = Effect.gen(function* () {
 		const store = yield* FileStore;
 		const { file: fileOf } = yield* readerOf({ holds }, listed, log);
-		return ({ id, key }: Asked) =>
+		return ({ id, key, saves }: Asked & { readonly saves?: boolean }) =>
 			Effect.gen(function* () {
 				if (!isIn(id, key)) return null;
 				const file = yield* Effect.orDie(fileOf(yield* person, { id, key }));
 				if (!file) return null;
 				const { name, type, size } = file;
-				const address = yield* Effect.orDie(store.open({ key, type, name }));
+				const address = yield* Effect.orDie(store.open({ key, type, name, saves }));
 				return { address: Redacted.value(address), name, type, size };
 			});
 	});
 
+	const pictures = Effect.gen(function* () {
+		const store = yield* FileStore;
+		const { pictures: picturesOf } = yield* readerOf({ holds }, listed, log);
+		return ({ pictures: asked }: { readonly pictures: readonly Asked[] }) =>
+			Effect.gen(function* () {
+				const own = asked.filter(({ id, key }) => isIn(id, key));
+				const seen = yield* Effect.orDie(picturesOf(yield* person, own));
+				return yield* Effect.forEach(
+					seen,
+					({ key, name }) =>
+						Effect.map(
+							Effect.orDie(store.open({ key: smallOf(key), type: SMALL_TYPE, name })),
+							(address) => ({ key, address: Redacted.value(address) })
+						),
+					{ concurrency: 'unbounded' }
+				);
+			});
+	});
+
 	const live = (declared: unknown, build: unknown) => (declared as Declared).toLayer(build);
-	return Layer.mergeAll(live(Policy, upkeep), live(Upload, upload), live(Open, open));
+	return Layer.mergeAll(
+		live(Policy, upkeep),
+		live(Upload, upload),
+		live(Open, open),
+		pictureFieldsOf(sighted.schema.fields).length > 0 ? live(Pictures, pictures) : Layer.empty
+	);
 };

@@ -159,15 +159,14 @@ describe.each(['folder', 'S3'] as const)('a storage of the kind %s', (kind) => {
 		expect(await head(key)).toBeNull();
 	});
 
-	test('a file goes alone, and its removal can come twice', async () => {
+	test('a file goes with its small copy and without its neighbours, and its removal can come twice', async () => {
 		const at = folder();
-		await Promise.all(['face', 'face.small', 'faces'].map((name) => store(`${at}/${name}`)));
+		const names = ['face', 'face.small', 'face.smaller', 'faces'];
+		await Promise.all(names.map((name) => store(`${at}/${name}`)));
 		await run(storage.store.remove(`${at}/face`));
 		await run(storage.store.remove(`${at}/face`));
-		const left = await Promise.all(
-			['face', 'face.small', 'faces'].map((name) => head(`${at}/${name}`))
-		);
-		expect(left.map((file) => file !== null)).toEqual([false, true, true]);
+		const left = await Promise.all(names.map((name) => head(`${at}/${name}`)));
+		expect(left.map((file) => file !== null)).toEqual([false, false, true, true]);
 	});
 
 	test('a folder with more than one page of keys goes completely, and its neighbour stays', async () => {

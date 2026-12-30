@@ -7,6 +7,7 @@ import * as Stream from 'effect/Stream';
 const SENTENCES = {
 	Lost: 'The connection was lost.',
 	Unreadable: 'The file could not be read. Choose it again.',
+	Undrawn: 'This browser cannot read the picture. Choose another one.',
 	Refused: 'The storage refused the file.',
 	Taken: 'The storage has a file in this place already.',
 	Late: 'The upload took too long.',
@@ -17,14 +18,14 @@ type Reason = keyof typeof SENTENCES;
 const REASONS: Readonly<Record<number, Reason>> = { 403: 'Refused', 408: 'Late', 412: 'Taken' };
 
 export class UploadFailed extends Schema.TaggedError<UploadFailed>()('UploadFailed', {
-	reason: Schema.Literals(['Lost', 'Unreadable', 'Refused', 'Taken', 'Late', 'Broken'])
+	reason: Schema.Literals(['Lost', 'Unreadable', 'Undrawn', 'Refused', 'Taken', 'Late', 'Broken'])
 }) {
 	override get message() {
 		return SENTENCES[this.reason];
 	}
 }
 
-interface AllowedUpload {
+export interface AllowedUpload {
 	readonly address: string;
 	readonly headers: Readonly<Record<string, string>>;
 }
@@ -82,7 +83,7 @@ const put = (
 		return Effect.sync(() => request.abort());
 	});
 
-const putWhileHeard = (
+export const putWhileHeard = (
 	file: File,
 	allowed: AllowedUpload,
 	report: (sent: Sent) => void
@@ -105,14 +106,16 @@ export const sendFile = <E, R>(
 	file: File,
 	allow: Effect.Effect<AllowedUpload, E, R>
 ): Stream.Stream<Sent, E | UploadFailed, R> =>
-	Stream.callback((queue) =>
-		firstByte(file).pipe(
-			Effect.andThen(allow),
-			Effect.tap(() => Queue.offer(queue, { sent: 0, secondsLeft: undefined })),
-			Effect.flatMap((allowed) =>
-				putWhileHeard(file, allowed, (sent) => Queue.offerUnsafe(queue, sent))
+	Stream.callback(
+		(queue) =>
+			firstByte(file).pipe(
+				Effect.andThen(allow),
+				Effect.tap(() => Queue.offer(queue, { sent: 0, secondsLeft: undefined })),
+				Effect.flatMap((allowed) =>
+					putWhileHeard(file, allowed, (sent) => Queue.offerUnsafe(queue, sent))
+				),
+				turns.withPermit,
+				Effect.andThen(Queue.end(queue))
 			),
-			turns.withPermit,
-			Effect.andThen(Queue.end(queue))
-		)
+		{ bufferSize: 1, strategy: 'sliding' }
 	);

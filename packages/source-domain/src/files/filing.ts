@@ -6,16 +6,18 @@ import type { Attaching, HeldFile } from '../attaching.ts';
 import type { Actor } from '../flat.ts';
 import { FileRefused } from '../refusals.ts';
 import type { AnyRecord, AnySighted } from '../sight.ts';
-import { folderOf, isKey, isType } from './store.ts';
+import { folderOf, isKey, isType, smallOf } from './store.ts';
 
 export interface Announced {
 	readonly id: string;
 	readonly field: string;
 	readonly type: string;
 	readonly size: number;
+	readonly small?: number;
 }
 
 const DAY = 24 * 3_600_000;
+const LARGEST_SMALL = 200_000;
 const UNKNOWN = 'Upload this file again. The record does not know it.';
 
 const sizeText = (bytes: number) =>
@@ -42,7 +44,7 @@ export const filingOf = ({
 }) => {
 	const setups = new Map(fileFieldsOf(fields));
 
-	const refusalOf = ({ id, field, type, size }: Announced, key: string) => {
+	const refusalOf = ({ id, field, type, size, small }: Announced, key: string) => {
 		const setup = setups.get(field);
 		if (!setup) return 'This field takes no file.';
 		if (!isType(type) || !isAccepted(setup, type))
@@ -50,17 +52,23 @@ export const filingOf = ({
 				? `This field takes ${setup.accept.join(', ')}.`
 				: 'This file has no type that a storage knows, such as application/pdf.';
 		if (size > setup.most) return `This field takes a file of up to ${sizeText(setup.most)}.`;
-		return isKey(key) ? undefined : `The id ${id.slice(0, 40)}... is too long for a file.`;
+		if (!setup.small && small !== undefined) return 'This field takes no small copy.';
+		if (setup.small && (small === undefined || small > LARGEST_SMALL))
+			return `This field takes a picture with a small copy of up to ${sizeText(LARGEST_SMALL)}.`;
+		return isKey(setup.small ? smallOf(key) : key)
+			? undefined
+			: `The id ${id.slice(0, 40)}... is too long for a file.`;
 	};
 
 	return {
 		request: (person: Actor, asked: Announced) => {
-			const { id, field, type, size } = asked;
+			const { id, field, type, size, small } = asked;
 			const key = `${folderOf(name, id)}/${crypto.randomUUID()}`;
 			const text = refusalOf(asked, key);
 			if (text !== undefined) return Effect.fail(new FileRefused({ field, text }));
 			const by = { id: person.id, name: person.name };
-			return Effect.succeed([new FileRequested({ id, key, field, type, size, by })]);
+			const file = { key, field, type, size, ...(small !== undefined && { small }) };
+			return Effect.succeed([new FileRequested({ id, ...file, by })]);
 		},
 		check: (known: readonly HeldFile[], record: AnyRecord, stored: AnyRecord = { id: '' }) => {
 			const namedIn = (among: AnyRecord): readonly Known[] =>

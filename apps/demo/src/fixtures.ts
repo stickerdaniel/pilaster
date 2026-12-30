@@ -7,6 +7,7 @@ import type { Person, Team } from './directory.ts';
 import type { LocationRecord } from './locations/Locations.ts';
 import { BOOKING_TERM, ONE_TEAM, persons, RARE_PERSON, teams, THREE_TEAMS } from './persons.ts';
 import { dataSheet } from './parts/data-sheet.ts';
+import { pictureOf } from './parts/pictures.ts';
 import type { PartRecord } from './parts/part.ts';
 import type { RepairRecord } from './repairs/Repairs.ts';
 import type { Room } from './room.ts';
@@ -389,11 +390,20 @@ const parts: readonly Part[] = PARTS.map(([name, price, madeIn], index) => {
 	const archived = name === ARCHIVED_PART;
 	const isSized = name === SIZED_PART;
 	const id = String(index + 1);
+	const pictured = pictureOf(name);
 	return {
 		id,
 		name,
 		price,
 		madeIn,
+		photo: pictured
+			? {
+					key: `Part/${id}/photo`,
+					name: `${name}.jpg`,
+					type: 'image/jpeg',
+					size: pictured.whole.length
+				}
+			: null,
 		shopPage: madeIn && `https://parts.example/${name.toLowerCase().replaceAll(' ', '-')}`,
 		dataSheet:
 			name === PART_WITH_FILE
@@ -405,6 +415,7 @@ const parts: readonly Part[] = PARTS.map(([name, price, madeIn], index) => {
 					}
 				: null,
 		sizes: isSized ? [LONG, LARGE, { ...MEDIUM, price: 12 }] : [],
+		pictures: [],
 		internal: name === INTERNAL_PART,
 		revision: archived || isSized ? 2 : 1,
 		archived

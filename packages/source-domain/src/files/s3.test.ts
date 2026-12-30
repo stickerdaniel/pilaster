@@ -295,3 +295,18 @@ test('an address for a download stays the same for 15 minutes', async () => {
 	expect(await open()).not.toBe(first);
 	expect(first).toMatch(/^https:\/\/s3\.example\.com\/shop\/a\/front\?/);
 });
+
+test('a storage that runs since yesterday signs like one that starts today', async () => {
+	const [running, { clock, jump }] = [await started({}), await Effect.runPromise(makeTime)];
+	const addressOf = (store: FileStore['Service']) =>
+		Effect.runPromise(
+			store
+				.open({ key: 'a/front', type: 'image/png', name: 'a.png' })
+				.pipe(Effect.map(Redacted.value), Effect.provideService(Clock.Clock, clock))
+		);
+	const yesterday = await addressOf(running);
+	await Effect.runPromise(jump('1 day'));
+	const today = await addressOf(running);
+	expect(today).not.toBe(yesterday);
+	expect(today).toBe(await addressOf(await started({})));
+});

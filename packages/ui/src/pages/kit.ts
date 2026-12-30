@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import { memoize } from 'effect/Function';
+import { identity, memoize } from 'effect/Function';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import * as Struct from 'effect/Struct';
@@ -54,6 +54,7 @@ import {
 	type Shape
 } from '#repo/core/internal';
 import type { AnyBoundField, bindFields, FieldTypes } from '#repo/fields/internal';
+import { pictureCells } from '../files/picture-cells.ts';
 import { queriesOf } from '../resource/resource-queries.ts';
 import type { Pages } from './desk.ts';
 import { AskedExport } from './exporting.ts';
@@ -224,7 +225,9 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		)
 	);
 
-	const field = (id: string): AnyBoundField => (fields[id] ??= bound.field(resource, id));
+	const withPicture = opens === undefined ? pictureCells({ whole }) : identity;
+	const field = (id: string): AnyBoundField =>
+		(fields[id] ??= withPicture(bound.field(resource, id)));
 
 	const badge = resource.detail
 		.filter((id) => id !== resource.title)

@@ -24,7 +24,7 @@ import {
 	type DialogParts
 } from '#repo/components/internal';
 import { WhoIsHere } from '#repo/core/internal';
-import { Focus, KeepFocusInSight, WatchBarHeight } from '../focus.ts';
+import { Focus, FocusInPlace, KeepFocusInSight, WatchBarHeight } from '../focus.ts';
 import { HEADING, PAGE } from '../pages/parts.ts';
 import { whoEdits } from '../pages/who-edits.ts';
 import { blockLeaving } from './block-leaving.ts';
@@ -38,6 +38,7 @@ export const SurfaceMessage = UiSchema.TaggedEnum({
 	RequestedLeave: { attempt: Schema.NullOr(Router.Attempt) },
 	ClickedKeep: {},
 	ClickedDiscard: {},
+	Discarded: { attempt: Schema.NullOr(Router.Attempt) },
 	ClickedSubmit: { keeps: Schema.Boolean },
 	ReceivedAnswer: {},
 	ShowedAnswer: {},
@@ -82,6 +83,9 @@ const SurfaceProps = Schema.Struct({
 	who: Schema.NullOr(WhoIsHere),
 	run: Run
 });
+
+const titleOf = ({ shape }: typeof SurfaceProps.Type) =>
+	shape === 'page' ? PageTitle : SurfaceTitle;
 
 const SurfaceModel = Schema.Struct({
 	placed: Schema.Boolean,
@@ -219,19 +223,23 @@ export const surfaceOf = (
 				return leave($, attempt);
 			},
 			ClickedKeep: ($) => $.set({ ...$.model, leaving: null }),
-			ClickedDiscard: ($) => leave($, $.model.leaving?.attempt ?? null),
+			ClickedDiscard: ($) => {
+				if (!$.model.leaving) return $.model;
+				const { attempt } = $.model.leaving;
+				return $.set({ ...$.model, leaving: null }).run(
+					FocusInPlace.make({ ref: titleOf($.props) }).pipe(
+						Command.as(SurfaceMessage.Discarded({ attempt }))
+					)
+				);
+			},
+			Discarded: ($, { attempt }) => leave($, attempt),
 			ClickedSubmit: ($, { keeps }) => {
 				const { _tag: run } = $.props.run;
 				if (run === 'Sending' || run === 'Refused' || $.props.answered) return $.model;
 				return $.emit(SurfaceEvents.Submitted({ keeps }));
 			},
 			ReceivedAnswer: ($) => $.run(FormFocusInvalid.make({ ref: SurfaceForm })),
-			ShowedAnswer: ($) =>
-				$.run(
-					Focus.make({ ref: $.props.shape === 'page' ? PageTitle : SurfaceTitle }).pipe(
-						Command.asNoop
-					)
-				),
+			ShowedAnswer: ($) => $.run(Focus.make({ ref: titleOf($.props) }).pipe(Command.asNoop)),
 			StartedToClose: ($) => $.set({ ...$.model, closing: !$.props.nested }),
 			Released: ($) => $.set({ ...$.model, closing: false }).emit(SurfaceEvents.Released()),
 			SettledClosed: ($) => $.emit(SurfaceEvents.Settled())
