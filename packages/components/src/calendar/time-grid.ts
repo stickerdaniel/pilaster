@@ -61,6 +61,26 @@ const StartAtMorning = Mount.make('StartAtMorning', {}, (node: Element) =>
 	})
 );
 
+const HoldUnderPointer = Mount.make('HoldUnderPointer', {}, (head: HTMLElement) =>
+	Effect.as(
+		Effect.acquireRelease(
+			Effect.sync(() => {
+				let height = head.offsetHeight;
+				const resized = new ResizeObserver(() => {
+					const by = head.offsetHeight - height;
+					height += by;
+					const region = head.closest('[role=region]');
+					if (region?.matches(':hover')) region.scrollTop += by;
+				});
+				resized.observe(head);
+				return resized;
+			}),
+			(resized) => Effect.sync(() => resized.disconnect())
+		),
+		Component.noop
+	)
+);
+
 const hourText = (hour: number) => `${hour % 12 || 12} ${hour < 12 ? 'AM' : 'PM'}`;
 
 const CalendarBlock = <Msg>(
@@ -263,6 +283,7 @@ export const TimeGrid = <Msg, R = never>(
 							h.div
 								.class('sticky top-0 z-20')
 								.attr('data-slot', 'calendar-head')
+								.onMount(HoldUnderPointer())
 								.children(
 									h.div
 										.class(cn(HEAD, isAmongRooms ? 'h-13' : 'h-10'))
