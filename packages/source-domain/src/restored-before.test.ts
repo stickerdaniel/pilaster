@@ -18,7 +18,7 @@ const kept = { schema: Lamp, right: MayBorrow, deletes: MayBorrow } as const;
 const shown = { right: MayBorrow, title: 'name' } as const;
 
 class Before extends Records.Aggregate('Lamp', kept) {}
-class Past extends Domain.Model('Past', {
+class Past extends Domain.Model('Room', {
 	aggregates: [Before],
 	decisions: Before.decisions
 }) {}
