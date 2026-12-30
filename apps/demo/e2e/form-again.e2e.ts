@@ -1,18 +1,20 @@
 import { expect, type Page } from '@playwright/test';
 import type { Booking } from '../src/booking.ts';
-import { firstFocus, holdTasks, open, set, test, write } from './demo.ts';
+import { drawn, firstFocus, holdTasks, open, set, test, write } from './demo.ts';
 
 const few = { ...set, bookings: set.bookings.slice(0, 8) };
 const requested = few.bookings.find(({ status }) => status === 'requested') as Booking;
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const surface = (page: Page, name: string | RegExp) => page.getByRole('dialog', { name });
-const reason = (page: Page) => page.getByLabel('Reason');
+const reason = (page: Page, name: string) => surface(page, name).getByLabel('Reason');
+const question = (page: Page) => page.getByRole('alertdialog');
 const lengthOf = (page: Page) => page.evaluate(() => history.length);
 
 const LIST = '/bookings';
 const RECORD = `/bookings/${requested.id}`;
 const NEW = { name: 'New booking', at: `${LIST}/new` };
+const DECLINE = `Decline ${requested.code}`;
 const EDIT = { name: `Edit ${requested.code}`, at: `${RECORD}/edit` };
 
 const holdJumps = async (page: Page) => {
@@ -23,11 +25,11 @@ const holdJumps = async (page: Page) => {
 		Object.assign(window, {
 			holdJumps: () => (held = []),
 			hasJump: () => held !== undefined && held.length > 0,
-			releaseJumps: () => {
+			releaseJumps: (further: number) => {
 				const arrived = new Promise((arrive) =>
 					addEventListener('popstate', arrive, { once: true })
 				);
-				for (const delta of held ?? []) jump(delta);
+				for (const delta of held ?? []) jump(delta + further);
 				held = undefined;
 				return arrived;
 			}
@@ -36,7 +38,11 @@ const holdJumps = async (page: Page) => {
 	return {
 		hold: () => page.evaluate(() => void Reflect.get(window, 'holdJumps')()),
 		caught: () => page.waitForFunction(() => Reflect.get(window, 'hasJump')()),
-		release: () => page.evaluate(async () => void (await Reflect.get(window, 'releaseJumps')()))
+		release: (further = 0) =>
+			page.evaluate(
+				async (further) => void (await Reflect.get(window, 'releaseJumps')(further)),
+				further
+			)
 	};
 };
 
@@ -69,12 +75,12 @@ for (const { way, from, first, press, form } of AGAIN)
 		await press(page);
 		await jumps.release();
 		await expect(page).toHaveURL(new RegExp(`${form.at}$`));
-		await write(reason(page), 'Quarterly review');
+		await write(reason(page, form.name), 'Quarterly review');
 		expect(await lengthOf(page)).toBe(entries);
 
 		await page.goBack();
 		await button(page, 'Keep editing').click();
-		await expect(reason(page)).toHaveValue('Quarterly review');
+		await expect(reason(page, form.name)).toHaveValue('Quarterly review');
 		await expect(page).toHaveURL(new RegExp(`${form.at}$`));
 		await page.goBack();
 		await button(page, 'Discard').click();
@@ -99,17 +105,40 @@ test('an action that a person asks for while the browser still goes back stays o
 	await page.keyboard.press('Escape');
 	await jumps.caught();
 	await button(page, 'Decline').click();
+	await drawn(page);
+	await page.keyboard.press('x');
 	await jumps.release();
 	await expect(page).toHaveURL(new RegExp(`${RECORD}$`));
-	await write(reason(page), 'The heating is broken.');
+	await write(reason(page, DECLINE), 'The heating is broken.');
+	await expect(question(page)).toHaveCount(0);
 	await page.goBack();
 	await button(page, 'Keep editing').click();
-	await expect(reason(page)).toHaveValue('The heating is broken.');
+	await expect(reason(page, DECLINE)).toHaveValue('The heating is broken.');
 	await expect(page).toHaveURL(new RegExp(`${RECORD}$`));
 	await page.goBack();
 	await button(page, 'Discard').click();
 	await expect(surface(page, /./)).toHaveCount(0);
 	await expect(page).toHaveURL(new RegExp(`${LIST}$`));
+});
+
+test('a person who goes back one page further meanwhile stays there', async ({ page, full }) => {
+	const jumps = await holdJumps(page);
+	await open(page, full, { path: '/rooms' });
+	await page.getByRole('link', { name: 'Bookings' }).first().click();
+	await openNew(page);
+	await firstFocus(page);
+	await jumps.hold();
+	await page.keyboard.press('Escape');
+	await jumps.caught();
+	await openNew(page);
+	await jumps.release(-1);
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Rooms');
+	await drawn(page);
+	await expect(surface(page, /./)).toHaveCount(0);
+	await expect(page).toHaveURL(/\/rooms$/);
+	await button(page, 'New room').click();
+	await firstFocus(page);
+	await expect(surface(page, 'New room')).toBeVisible();
 });
 
 const CLOSING = '[role=dialog][data-ending-style]';
@@ -122,7 +151,7 @@ test('a person saves two forms in a row and returns to the list, without a finis
 	await open(page, await start(few), { path: '/rooms' });
 	await page.getByRole('link', { name: 'Bookings' }).first().click();
 	await editInList(page);
-	await write(reason(page), 'Quarterly review');
+	await write(reason(page, EDIT.name), 'Quarterly review');
 	const entries = await lengthOf(page);
 	await button(page, 'Save').click();
 	await expect(page.locator(CLOSING)).toHaveCount(1);
