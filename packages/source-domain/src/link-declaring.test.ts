@@ -28,6 +28,15 @@ class MemberRecord extends Records.Link('Member', {
 }) {}
 class Members extends Records.Resource('Members', { from: MemberRecord, right: SignedIn }) {}
 
+test('a saved link is told with the ID of its record on each side', () => {
+	const create = Members.create as unknown as Admin.AnyAction;
+	expect(create.saves?.({ ids: ['red%3A1:ada', 'red%3A1:ben'] } as never, {} as never)).toEqual({
+		id: 'red%3A1:ada',
+		team: 'red:1',
+		person: 'ada'
+	});
+});
+
 describe('a link that cannot work is refused where it is declared', () => {
 	const right = SignedIn;
 
