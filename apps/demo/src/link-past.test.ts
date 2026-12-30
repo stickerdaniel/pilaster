@@ -58,7 +58,7 @@ test('the history of a record joins its own entries with those of its links and 
 			yield* linkedWith(client, 'ada', client.AddBorder({ zone: ['north'], neighbour: ['west'] }));
 			const session = yield* open('/crews/ada');
 			expect(linesIn(session)).toEqual([
-				'Name Ada → changed to Ada B',
+				'Name Ada →changed to Ada B',
 				'Removed North (tour)',
 				'Linked North (tour)',
 				'Created'
@@ -120,13 +120,13 @@ test('a long history of two kinds of links comes in pages, and each entry stands
 			const session = yield* open('/crews/ben');
 			expect(shown(session)).toEqual(linked(29, 27));
 			yield* press(session, button('Show more entries'));
-			const first = [...linked(29, 21), 'Name Ben 2 → changed to Ben 20', ...linked(20, 5)];
+			const first = [...linked(29, 21), 'Name Ben 2 →changed to Ben 20', ...linked(20, 5)];
 			expect(shown(session)).toEqual(first);
 			yield* press(session, button('Show earlier entries'));
 			expect(shown(session)).toEqual([
 				...first,
 				...linked(4, 3),
-				'Name Ben → changed to Ben 2',
+				'Name Ben →changed to Ben 2',
 				...linked(2, 0),
 				'Created'
 			]);
