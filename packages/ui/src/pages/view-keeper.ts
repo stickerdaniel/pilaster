@@ -9,12 +9,13 @@ import { SavedView } from '#repo/core/internal';
 import { REMOVED } from '../cells/cells.ts';
 import { ReadPulse } from '../resource/panel-queries.ts';
 import { VIEWS } from './late-views.ts';
-import { Choice, Kept } from './person-store.ts';
-import { TAB, whyNot } from './view-bar.ts';
+import { Choice, Kept, REMOVES } from './person-store.ts';
+import { whyNot } from './view-bar.ts';
 import { DropView, KeepView, Sent, viewSends } from './view-sending.ts';
 import { removalIn, settledIn, viewsIn } from './view-store.ts';
 
-const Chose = { key: Schema.String, choice: Choice };
+const Chose = { key: Schema.String, choice: Schema.NullOr(Choice) };
+const ASKED = { _tag: 'Chose', key: REMOVES, choice: null } as const;
 
 const ReadMessage = UiSchema.TaggedEnum({
 	ChangedPhone: { phone: Schema.Boolean },
@@ -96,10 +97,8 @@ export const ViewsKept = Html.component({
 		init: () => ({ removed: null }),
 		onPropsChange: ({ stored, restores }, previous) => {
 			if (restores !== previous.restores) return KeeperMessage.PressedUndo();
-			const [removal, before] = [removalIn(stored), removalIn(previous.stored)];
-			return removal && removal.id !== before?.id && removal.tab === TAB
-				? KeeperMessage.Asked({ view: removal.view })
-				: undefined;
+			const [view, before] = [removalIn(stored), removalIn(previous.stored)];
+			return view && view.id !== before?.id ? KeeperMessage.Asked({ view }) : undefined;
 		},
 		update: {
 			Chose: ($, chosen) => $.emit(chosen),
@@ -111,16 +110,13 @@ export const ViewsKept = Html.component({
 				),
 			Dropped: ($, { view, sent }) => {
 				if (sent._tag !== 'Done')
-					return $.emit({ _tag: 'Chose', key: VIEWS, choice: { removes: undefined } }).send(
+					return $.emit(ASKED).send(
 						ToastProvider,
 						failedToast(`view ${view.id}`, `${view.name} was not removed`, whyNot(sent))
 					);
 				const { list, at } = sent;
 				return $.set({ removed: view })
-					.emit(
-						{ _tag: 'Chose', key: VIEWS, choice: { list, at, removes: undefined } },
-						{ _tag: 'Removed' }
-					)
+					.emit({ _tag: 'Chose', key: VIEWS, choice: { list, at } }, ASKED, { _tag: 'Removed' })
 					.send(ToastProvider, undoToast(String(REMOVED), `${view.name} removed`));
 			},
 			PressedUndo: ($) => {

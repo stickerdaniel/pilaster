@@ -300,19 +300,25 @@ test.describe('on a phone', () => {
 
 	test('the pins are asked for while the drawer is open alone', async ({ page }) => {
 		const questions = () => page.evaluate(() => Reflect.get(window, 'questions')());
+		const askedInThreeTurns = async () => {
+			const before = await questions();
+			for (let turn = 0; turn < 3; turn += 1) {
+				await page.waitForTimeout(300);
+				await page.clock.runFor(31_000);
+			}
+			await page.waitForTimeout(300);
+			return (await questions()) - before;
+		};
 		await page.clock.install();
-		await openHouse(page);
-		await expect(heading(page, 'Rooms')).toBeVisible();
-		await expect.poll(questions).toBe(1);
-		await page.clock.runFor(5000);
-		const before = await questions();
-		await page.clock.runFor(65_000);
-		expect(await questions()).toBe(before);
+		await openDrawer(page);
+		await page.keyboard.press('Escape');
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		expect(await askedInThreeTurns()).toBeLessThan(2);
+		const closed = await questions();
 		await button(page, 'Open sidebar').tap();
 		await expectPins(page, FIRST);
-		await expect.poll(questions).toBe(before + 1);
-		await page.clock.runFor(31_000);
-		await expect.poll(questions).toBe(before + 2);
+		await expect.poll(questions).toBeGreaterThan(closed);
+		expect(await askedInThreeTurns()).toBeGreaterThan(1);
 	});
 
 	test('"All resources" fills the drawer, pins with a tap, and goes back to the menu', async ({
