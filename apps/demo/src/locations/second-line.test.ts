@@ -160,7 +160,10 @@ test('a box has the second line in the words of its field', () =>
 			const session = yield* open(`/repairs/${repair.id}/edit`, { measured: true });
 			yield* session.click(HtmlLocator.role('combobox', { name: 'Room' }));
 			yield* session.answered;
-			expect(texts(session, HtmlLocator.role('option'))).toEqual([`${room.name}Meeting room`]);
+			expect(texts(session, HtmlLocator.role('option'))).toEqual([
+				`${room.name}Meeting room`,
+				'New room'
+			]);
 		})
 	));
 
@@ -179,7 +182,7 @@ test('a value that an open tab does not know leaves the name alone, and the form
 			});
 			yield* session.click(HtmlLocator.role('combobox', { name: 'Room' }));
 			yield* session.answered;
-			expect(texts(session, HtmlLocator.role('option'))).toEqual([room.name]);
+			expect(texts(session, HtmlLocator.role('option'))).toEqual([room.name, 'New room']);
 			yield* session.expect(button('Save')).toExist();
 		})
 	));
@@ -205,7 +208,7 @@ test('a number below the title has the name of its field in a list, a box and th
 			const form = yield* open(`/repairs/${repair.id}/edit`, { measured: true });
 			yield* form.click(HtmlLocator.role('combobox', { name: 'Room' }));
 			yield* form.answered;
-			expect(texts(form, HtmlLocator.role('option'))).toEqual([line]);
+			expect(texts(form, HtmlLocator.role('option'))).toEqual([line, 'New room']);
 		})
 	));
 
