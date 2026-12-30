@@ -9,10 +9,12 @@ export const Named = Schema.Struct({ id: Schema.String, title: Schema.String });
 type Named = typeof Named.Type;
 
 const SAID = {
-	refused: `An action takes up to ${MOST.toLocaleString('en')} ticked rows, or all but ${MOST.toLocaleString('en')}.`,
+	refused: 'An action takes up to 1,000 ticked rows, or all but 1,000.',
 	alone: 'Took this row alone. The first one is no longer loaded, so Shift starts here.'
 };
-const begun = (words: string) => `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+const number = (count: number) => count.toLocaleString('en');
+const numbered = (count: number, { one, other }: Noun, between = ' ') =>
+	`${number(count)}${between}${count === 1 ? one : other}`;
 
 export const Many = Schema.Struct({
 	count: Schema.NullOr(Schema.Int),
@@ -210,25 +212,23 @@ export const boxFor = (selection: Selection, seen: InSight): 'none' | 'some' | '
 export const exceptIn = ({ everything, marked }: Selection) =>
 	everything ? recordsIn(marked).map(({ id }) => id) : [];
 
-const numberOf = (count: number, { one, other }: Noun) =>
-	`${count.toLocaleString('en')} ${count === 1 ? one : other}`;
-
-export const rowsOf = (selection: Selection, seen: InSight, nouns: Nouns) => {
-	const { rows, records, areOwn } = nouns;
+export const rowsOf = (selection: Selection, seen: InSight, { rows, records, areOwn }: Nouns) => {
 	const count = countOf(selection, seen);
-	if (count !== null)
-		return `${count.toLocaleString('en')} selected ${count === 1 ? rows.one : rows.other}`;
+	if (count !== null) return numbered(count, rows, ' selected ');
 	const out = exceptIn(selection).length;
-	if (out === 0) return `all ${rows.other}`;
-	return `all ${rows.other} but ${areOwn ? `those of ${numberOf(out, records)}` : out.toLocaleString('en')}`;
+	const but = areOwn ? `those of ${numbered(out, records)}` : number(out);
+	return `all ${rows.other}${out > 0 ? ` but ${but}` : ''}`;
 };
+
+const saidOf = (selection: Selection, seen: InSight, nouns: Nouns) =>
+	rowsOf(selection, seen, nouns).replace(/^a/, 'A');
 
 export const footOf = (selection: Selection, seen: InSight, nouns: Nouns) => {
 	if (selection.says) return SAID[selection.says];
 	const count = countOf(selection, seen);
 	return count === null
-		? begun(rowsOf(selection, seen, nouns))
-		: `${count.toLocaleString('en')} of ${Math.max(count, seen.total ?? 0).toLocaleString('en')} ${nouns.rows.other} selected`;
+		? saidOf(selection, seen, nouns)
+		: `${number(count)} of ${number(Math.max(count, seen.total ?? 0))} ${nouns.rows.other} selected`;
 };
 
 export const takenBy = (selection: Selection, seen: InSight, { areOwn }: Nouns) => {
@@ -247,13 +247,13 @@ export const manyOf = (
 	const ticked = recordsIn(everything ? seen.rows.filter(({ id }) => isTicked(id)) : marked);
 	const except = exceptIn(selection);
 	const isCounting = except.length > 0 && seen.without === undefined;
-	const count = isCounting ? null : takenBy(selection, seen, nouns);
-	const told = isCounting ? { ...seen, without: null } : seen;
+	const known = isCounting ? { ...seen, without: null } : seen;
+	const count = takenBy(selection, known, nouns);
 	return {
 		count,
 		...(isCounting && seen.total !== undefined && { upTo: seen.total }),
 		...(count === null && {
-			rows: { said: begun(rowsOf(selection, told, nouns)), areOwn: nouns.areOwn }
+			rows: { said: saidOf(selection, known, nouns), areOwn: nouns.areOwn }
 		}),
 		names: ticked.slice(0, NAMED).map(({ title }) => title),
 		chosen: (everything

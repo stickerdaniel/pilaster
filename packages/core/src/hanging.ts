@@ -3,9 +3,10 @@ import type * as Schema from 'effect/Schema';
 import { mayHide } from './access.ts';
 import { present } from './ast.ts';
 import { targetOf } from './field.ts';
+import { countInputOf } from './count-input.ts';
 import { fieldsOfPart, partsIn } from './part-list.ts';
 import { mayRead, type AnyResource } from './resource.ts';
-import type { Query, Right } from './right.ts';
+import type { Right } from './right.ts';
 
 export interface Naming {
 	readonly resource: AnyResource;
@@ -30,15 +31,6 @@ const namesIn = (filters: Schema.Constraint | undefined): readonly PropertyKey[]
 	const ast = filters && present(filters.ast);
 	return ast && SchemaAST.isObjects(ast) ? ast.propertySignatures.map(({ name }) => name) : [];
 };
-
-const countInputOf = ({ reads }: AnyResource) => {
-	const { definition } = reads.total as Query & {
-		readonly definition?: { readonly input?: Readonly<Record<string, Schema.Constraint>> };
-	};
-	return definition?.input ?? {};
-};
-
-export const leavesOut = (resource: AnyResource) => Object.hasOwn(countInputOf(resource), 'except');
 
 const countsBy = (resource: AnyResource, field: string) => {
 	const input = countInputOf(resource);
