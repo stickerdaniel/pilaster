@@ -65,9 +65,13 @@ describe.each(['memory', 'Postgres'] as const)('a list of references in a file o
 		const { ada, as, lacking, settled, ended } = files;
 		const supplier = (id: string, secret = false) =>
 			ada.CreateSupplier({ id, name: `Supplier ${id}`, secret });
-		yield* Effect.forEach(['oak', 'fir', 'tin', 'old'], (id) => supplier(id));
-		yield* Effect.forEach(['hidden', 'veiled'], (id) => supplier(id, true));
-		yield* ada.ArchiveSupplier({ id: 'old' });
+		const saved = [
+			...(yield* Effect.forEach(['oak', 'fir', 'tin', 'old'], (id) => supplier(id))),
+			...(yield* Effect.forEach(['hidden', 'veiled'], (id) => supplier(id, true))),
+			yield* ada.ArchiveSupplier({ id: 'old' })
+		];
+		const atLeast = saved.flatMap(({ commits }) => commits);
+		yield* ada.SupplierCount({ search: '', filters: {} }, { atLeast });
 		lacking('bo', 'secrets');
 		const bo = yield* as('bo');
 		const box = {

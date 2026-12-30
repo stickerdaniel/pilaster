@@ -16,7 +16,7 @@ const { set, manifest } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 1
 
 const OFFICE = '1';
 const RECEPTION = '10';
-const BOOKING_READS = ['BookingPage', 'BookingCount', 'BookingLastPage', 'BookingActions'];
+const ROW_READS = ['BookingPage', 'BookingLastPage', 'BookingActions'];
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
@@ -352,9 +352,12 @@ test('a folded list reads nothing, and the browser keeps it folded for every roo
 			const again = yield* openRoom(url, { url: `/rooms/${other.id}`, store });
 			yield* again.expect(fold('Bookings')).toHaveAttribute('aria-expanded', 'false');
 			expect(rowsIn(again, 'Repairs').length).toBeGreaterThan(0);
-			expect(BOOKING_READS.flatMap((tag) => again.commandIds(tag))).toEqual([]);
+			const ofRoom = expect.objectContaining({ roomId: [other.id] });
+			expect(ROW_READS.flatMap((tag) => again.commandIds(tag))).toEqual([]);
+			expect(again.inputs('BookingCount')).not.toContainEqual(ofRoom);
 
 			yield* press(again, fold('Bookings'));
+			expect(again.inputs('BookingCount')).toContainEqual(ofRoom);
 			expect(idsIn(again, 'Bookings')).toEqual(idsOf(bookingsOf(other.id).slice(0, 5)));
 		})
 	));

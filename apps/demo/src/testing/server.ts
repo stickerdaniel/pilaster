@@ -5,6 +5,7 @@ import { basename, extname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { text } from 'node:stream/consumers';
 import { pipeline } from 'node:stream/promises';
+import { setTimeout as pause } from 'node:timers/promises';
 import * as Effect from 'effect/Effect';
 import * as FetchHttpClient from 'effect/http/FetchHttpClient';
 import * as HttpEffect from 'effect/http/HttpEffect';
@@ -24,6 +25,7 @@ import { BookingIndexGate, Tables } from '../tables.ts';
 import { DIST } from './dist.ts';
 
 const LOOPBACK = '127.0.0.1';
+const MILLIS_UNTIL_LOST = 50;
 const TYPES: Readonly<Record<string, string>> = {
 	'.css': 'text/css',
 	'.html': 'text/html',
@@ -94,6 +96,7 @@ const listenOnLoopback = Effect.fn(function* (handle: Handle, files: Handle, fil
 			if (droppedCommand && body.includes(`"tag":"${droppedCommand}"`)) {
 				droppedCommand = undefined;
 				exchange.answered = await response.text();
+				await pause(MILLIS_UNTIL_LOST);
 				incoming.socket.destroy();
 				return;
 			}
