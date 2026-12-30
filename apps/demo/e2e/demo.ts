@@ -253,7 +253,7 @@ export const drawn = (page: Page) =>
 	);
 
 export const tabTo = async (target: Locator) => {
-	for (let presses = 0; presses < 75; presses += 1) {
+	for (let presses = 0; presses < 100; presses += 1) {
 		const way = await target.evaluate((node) => {
 			const at = document.activeElement ?? document.body;
 			if (at === node) return null;

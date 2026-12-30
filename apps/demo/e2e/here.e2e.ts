@@ -146,6 +146,7 @@ for (const width of [390, 768, 1440])
 		const parts = page.getByRole('main').locator('h1, h2, dt, dd, button');
 		await expect(page.getByRole('heading', { level: 1, name: repair.title })).toBeVisible();
 		await expect(line(page, 'editing')).toHaveCount(0);
+		await expect(page.getByRole('button', { name: /^Actions for/ }).first()).toBeVisible();
 		await page.evaluate(() => document.fonts.ready);
 		const before = await tops(parts);
 		expect(before.length).toBeGreaterThan(5);
