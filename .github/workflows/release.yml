@@ -3,7 +3,7 @@ name: Release
 on:
   push:
     branches: [main]
-    paths: [release/package.json]
+    paths: [release/package.json, CHANGELOG.md]
   workflow_dispatch:
 
 permissions:

@@ -8,8 +8,6 @@ on:
       - CHANGELOG.md
       - release/package.json
       - .github/workflows/release-pr.yml
-  pull_request:
-    paths: [.github/workflows/release-pr.yml]
   workflow_dispatch:
     inputs:
       version:
@@ -30,6 +28,6 @@ jobs:
     with:
       first-version: 0.1.0
       version: ${{ inputs.version }}
-      dry-run: ${{ github.event_name == 'pull_request' || inputs.dry-run == true }}
+      dry-run: ${{ inputs.dry-run == true }}
       release-files: release/package.json
       prepare: cd release && npm version "$VERSION" --no-git-tag-version
