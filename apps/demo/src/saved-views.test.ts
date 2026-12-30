@@ -314,6 +314,28 @@ test('a removed view leaves the list as it is, and Undo brings it back', () =>
 		})
 	));
 
+test('a view that Undo brought back stays when another tab writes what it knew during the removal', () =>
+	run((demo) =>
+		Effect.gen(function* () {
+			const store = yield* freshStore;
+			yield* keeps(demo, OFFICE, view('one', { name: 'Public' }));
+			const session = yield* opens(demo, `${FILTERED}&saved_view=one`, { store });
+			const removal = yield* session.delayNext('PilasterArrange');
+			yield* session.click(button('View "Public"'));
+			yield* session.click(item('Remove'));
+			yield* session.until(removal.caught);
+			const during = JSON.parse((yield* store.get(`signed-in/${OFFICE}/views`)) ?? '{}');
+			yield* removal.release;
+			yield* session.answered;
+			yield* session.expect(inMenu('Public')).toBeAbsent();
+			yield* press(session, button('Undo'));
+			yield* session.play.mounted(OtherTabs, { views: during });
+			yield* session.answered;
+			yield* session.expect(inMenu('Public')).toExist();
+			expect(yield* viewsOf(demo)).toEqual([view('one', { name: 'Public' })]);
+		})
+	));
+
 test('a view with a filter that is closed to the person opens without it, says so, and keeps it when it is saved', () =>
 	run((demo) =>
 		Effect.gen(function* () {
