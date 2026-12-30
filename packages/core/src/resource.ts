@@ -179,6 +179,7 @@ export interface AnyResource {
 	readonly alsoCalled: readonly string[];
 	readonly inSearch: boolean;
 	readonly create: AnyAction | undefined;
+	readonly copies: boolean;
 	readonly update: AnyAction | undefined;
 	readonly actions: readonly AnyAction[];
 	readonly links: ReadonlyArray<Link<never>>;
@@ -281,6 +282,7 @@ export const Resource = <
 		readonly alsoCalled?: readonly string[];
 		readonly inSearch?: boolean;
 		readonly create?: C;
+		readonly copies?: boolean;
 		readonly update?: U & (U extends AnyAction ? Named<U, NameOf<C>> : unknown);
 		readonly actions?: A & NamedOnce<A, NameOf<C> | NameOf<U>>;
 		readonly links?: ReadonlyArray<Link<S>>;
@@ -322,6 +324,7 @@ export const Resource = <
 		alsoCalled: options.alsoCalled ?? [],
 		inSearch: options.inSearch ?? true,
 		create: options.create as C,
+		copies: options.copies ?? false,
 		update: options.update as U,
 		actions: options.actions ?? ([] as readonly AnyAction[] as A),
 		links: options.links ?? [],
@@ -508,6 +511,14 @@ const checkFiles = (resourceName: string, schema: RecordSchema, action: AnyActio
 	}
 };
 
+export const DUPLICATE = 'Duplicate';
+
+const checkCopies = ({ resourceName, schema, create, copies }: AnyResource) => {
+	const inputs = create ? inputOutlinesOf(create, schema) : [];
+	if (copies && !inputs.some(({ id }) => id in schema.fields))
+		refuse(`${resourceName} has copies, so its create action needs an input named like a field`);
+};
+
 export const checkResource = (resource: AnyResource) => {
 	const { resourceName, schema, reads, right, filters, filterAs } = resource;
 	const chosen = referencesIn(schema).find((field) => filters.includes(field));
@@ -550,6 +561,8 @@ export const checkResource = (resource: AnyResource) => {
 	}
 	checkEdits(resource);
 	checkCalendar(resource);
-	const twice = repeatedIn(actions.map(({ actionName }) => actionName));
+	checkCopies(resource);
+	const names = actions.map(({ actionName }) => actionName);
+	const twice = repeatedIn(resource.copies ? [DUPLICATE, ...names] : names);
 	if (twice) refuse(`Two actions are named ${twice}`);
 };

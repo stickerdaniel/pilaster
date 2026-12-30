@@ -38,7 +38,7 @@ import {
 } from './kit.ts';
 import { lateViews, loadViews, VIEWS } from './late-views.ts';
 import { menuOf } from './menu.ts';
-import { navigationOf, opensForm, recordIn, resourceIn } from './navigation.ts';
+import { navigationOf, opensForm, readIn, recordIn, resourceIn } from './navigation.ts';
 import type { OwnPage } from './own-page.ts';
 import {
 	Choice,
@@ -323,7 +323,7 @@ export const appOf = (
 		{ resource, id }: { readonly resource: string; readonly id: string },
 		route: RouteValue
 	) => {
-		const spot = recordIn(route);
+		const spot = readIn(route);
 		return resource === spot?.resource && id === spot.id;
 	};
 
@@ -433,20 +433,25 @@ export const appOf = (
 		const kit = pagesAt(route)?.kit;
 		if (!kit || !opensForm(route)) return undefined;
 		const isNew = recordIn(route) === undefined;
-		const result: AsyncResult.AsyncResult<object | null, { readonly _tag: string }> | undefined = (
-			isNew ? availableOf(model, resourceIn(route)) : recordAt(model, route)
-		)?.result;
-		if (!result || result.waiting) return undefined;
+		const isRead = readIn(route) !== undefined;
+		const results: ReadonlyArray<
+			AsyncResult.AsyncResult<object | null, { readonly _tag: string }> | undefined
+		> = [
+			...(isNew ? [availableOf(model, resourceIn(route))] : []),
+			...(isRead ? [recordAt(model, route)] : [])
+		].map((read) => read?.result);
+		if (results.some((result) => !result || result.waiting)) return undefined;
 		const parent = recordAt(model, model.page);
-		if (isNew && recordIn(model.page) && (!parent || AsyncResult.isInitial(parent.result)))
+		if (!isRead && recordIn(model.page) && (!parent || AsyncResult.isInitial(parent.result)))
 			return undefined;
-		if (refusalIn(result)) return 'refused';
-		if (!AsyncResult.isSuccess(result)) return undefined;
+		if (results.some((result) => result && refusalIn(result))) return 'refused';
+		if (!results.every((result) => result && AsyncResult.isSuccess(result))) return undefined;
 		const found = foundAt(model, route);
+		if (isRead && (!found || found.removed)) return 'refused';
 		const alone = aloneOf(model, resourceIn(route));
 		const offer = isNew
 			? alone && kit.createOffer(alone)
-			: found && !found.removed && kit.updateOffer(found.available);
+			: found && kit.updateOffer(found.available);
 		return offer && offer.reason === undefined ? 'allowed' : 'refused';
 	};
 
@@ -987,7 +992,7 @@ export const appOf = (
 			const target = (next ?? place).route;
 			const alone = aloneIn(model, person);
 			const currentOf = (resource: string, { entry, pages }: Desk) => {
-				const shown = [target, page].map(recordIn).find((spot) => spot?.resource === resource);
+				const shown = [target, page].map(readIn).find((spot) => spot?.resource === resource);
 				const id = shown?.id ?? null;
 				return pages().Current(h, {
 					key: `current ${resource}`,
@@ -1044,7 +1049,8 @@ export const appOf = (
 					turn: form.turn,
 					tries: 0,
 					action: (isHere && formAction?.actionName) || null,
-					row: isHere ? live : null,
+					row: isHere && !isNew ? live : null,
+					copied: isHere && isNew && live ? live : undefined,
 					many: null,
 					who: isHere ? whoAt(model, place.route) : null,
 					given: parent

@@ -4,6 +4,7 @@ import { filterableIn } from '#repo/core/internal';
 import { lensOf, type Board, type Entry } from './kit.ts';
 import type { OwnPage } from './own-page.ts';
 import {
+	COPY_OF,
 	HOME,
 	isForm,
 	NOT_FOUND,
@@ -37,6 +38,13 @@ export const resourceIn = (route: RouteValue) => spotOf(route)?.resource;
 export const recordIn = (route: RouteValue) => {
 	const spot = spotOf(route);
 	return spot?.id === undefined ? undefined : { resource: spot.resource, id: spot.id };
+};
+
+export const readIn = (route: RouteValue) => {
+	const copied = route.search[COPY_OF];
+	return typeof copied === 'string'
+		? { resource: resourceIn(route) ?? '', id: copied }
+		: recordIn(route);
 };
 
 export const opensForm = (route: RouteValue) => isForm(spotOf(route));
@@ -158,11 +166,12 @@ export const navigationOf = (
 		if (!isForm(spot)) return route;
 		if (spot.screen === 'new') {
 			const parent = parentOf(route, person);
-			if (!parent)
-				return page && isCalendar(page) && resourceIn(page) === spot.resource
-					? page
-					: (lists[spot.resource] ?? listOf(spot.resource));
-			return page && samePage(page, parent.page) ? page : parent.page;
+			if (parent) return page && samePage(page, parent.page) ? page : parent.page;
+			const stays =
+				page &&
+				resourceIn(page) === spot.resource &&
+				(isCalendar(page) || (route.search[COPY_OF] ?? '') === recordIn(page)?.id);
+			return stays ? page : (lists[spot.resource] ?? listOf(spot.resource));
 		}
 		const own = routes.make(routeTo(spot.resource, 'record', { id: spot.id }));
 		return page && (showsRowsOf(page, spot.resource, person) || samePage(page, own)) ? page : own;

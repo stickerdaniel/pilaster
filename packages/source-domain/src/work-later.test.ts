@@ -67,7 +67,7 @@ const counted = (run: Running, more = '') =>
 	);
 
 const openWeeks = Effect.gen(function* () {
-	const { database, sql, placesOf } = yield* openPlaces(postgres);
+	const { database, sql, placesOf, resting } = yield* openPlaces(postgres);
 	const time = yield* makeTime;
 	const storage = makeStorage();
 	const serve = Effect.fnUntraced(function* (
@@ -89,10 +89,6 @@ const openWeeks = Effect.gen(function* () {
 	});
 	const countIn = (table: string) =>
 		Effect.map(sql`SELECT 1 FROM ${sql(`${PRODUCT_NAME}_${table}`)}`, (found) => found.length);
-	const resting = Effect.map(
-		sql`SELECT 1 FROM cluster_messages WHERE payload::json ->> 'name' = 'kept'`,
-		(found) => found.length
-	);
 	return { serve, time, storage, placesOf, countIn, resting };
 });
 

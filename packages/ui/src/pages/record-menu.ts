@@ -80,7 +80,7 @@ export const recordMenuOf = (kit: Kit) => {
 			const refusal = refusalIn(result);
 			const isGone = answer === null || found === null || found?.removed;
 			const offers = found
-				? [...kit.mainOffers(found.available), ...kit.otherOffers(found.available)]
+				? [...kit.mainOffers(found.available), ...kit.otherOffers(found.available, person)]
 				: [];
 			const links = found ? kit.linksOn(found, person) : [];
 			const reasons = offers.filter(({ reason }) => reason !== undefined);

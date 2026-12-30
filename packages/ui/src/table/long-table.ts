@@ -148,13 +148,6 @@ export const longMoved = <
 	return next === model.long ? model : { ...model, long: next };
 };
 
-type Ticks = 'absent' | 'ticked' | 'some' | 'none';
-
-export const boxOf = (selectsAll: boolean, everything: boolean, count: number): Ticks => {
-	if (!selectsAll) return 'absent';
-	return everything ? 'ticked' : count > 0 ? 'some' : 'none';
-};
-
 const tableOf = (element: Element) => element.closest(`:has(${TABLE})`)?.querySelector(TABLE);
 
 const viewOf = (box: Element, still: boolean): InView => ({

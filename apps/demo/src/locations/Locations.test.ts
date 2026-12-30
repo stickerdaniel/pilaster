@@ -21,7 +21,8 @@ const rowOf = (id: string | undefined, moved?: string) => {
 	const found = set.locations.find((location) => location.id === id);
 	return `${found?.name}${found?.slug ?? ''}${moved ?? found?.floor ?? '-'}${contactOf(found?.contact)}`;
 };
-const cells = (session: Session) => session.rows().map((row) => row.replace(/EditArchive$/, ''));
+const cells = (session: Session) =>
+	session.rows().map((row) => row.replace(/Edit(Duplicate)?Archive$/, ''));
 
 test('a person sorts the locations by floor, creates one and moves it to another floor', () =>
 	Effect.gen(function* () {

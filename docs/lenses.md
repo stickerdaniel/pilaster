@@ -55,7 +55,7 @@ export class Invoices extends Records.Resource('Invoices', {
 }) {}
 ```
 
-`where` gets the person who asks and the time of the server, in milliseconds. The types check it against the schema. The rows, the count, the numbers and a run on "Select all" use the same `where`.
+`where` gets the person who asks and the time of the server, in milliseconds. The types check it against the schema. The rows, the count, the numbers and a run on everything use the same `where`.
 
 `archivedBy` holds the name of a person, so two people with one name share the lens `ArchivedByMe`.
 
@@ -116,7 +116,7 @@ The server refuses a query for such a lens with `LensMissing`, the same answer a
 
 ## A run on a lens
 
-A run on "Select all" reads the records of the lens once, before it changes the first one. It then goes on with these records, also when one of them leaves the lens or the person loses the right of the lens. The [rights of a run](rights.md#who-a-run-works-for) are asked until its end.
+A run on everything reads the records of the lens once, before it changes the first one. It then goes on with these records, also when one of them leaves the lens or the person loses the right of the lens. The [rights of a run](rights.md#who-a-run-works-for) are asked until its end.
 
 A run stops before its first record when the lens is gone by then, such as after a release that renamed it. The person reads that its list is no longer there for them.
 
@@ -262,5 +262,5 @@ Each of the three queries carries both rights of the resource and the `right` of
 
 - The first column names the record and opens it. A row whose `by` is `null` has no link, no box and no menu.
 - The menu of a row reads the record when it opens, and then offers the actions that fit it.
-- An action on ticked rows runs on their records. Two rows of one record are ticked together and count as one.
-- An action takes up to 1,000 records that a person ticked. The list has no "Select all" for the rows of all pages, because the server reads the records of a run by itself and your rows are unknown to it.
+- An action on ticked rows runs on their records. Two rows of one record are ticked together, and the action takes this record once.
+- The box in the head takes the rows of all pages, as in [every list](actions.md#run-it-on-many-records). The foot of the list counts rows. The question before the action names the rows, because the number of their records is known once the run has read them. Once a person leaves a record out, the foot and the question say so in place of a number, such as "All requests but those of 1 room".

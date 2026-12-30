@@ -15,6 +15,7 @@ import {
 	lineOf,
 	namingOf,
 	valueIn,
+	type AnyAction,
 	type Hit,
 	type SavedView,
 	type Target
@@ -31,7 +32,7 @@ import {
 	type Kit
 } from './kit.ts';
 import type { Navigation } from './navigation.ts';
-import { routeTo, type AnyRoutes } from './routes.ts';
+import { COPY_OF, routeTo, type AnyRoutes } from './routes.ts';
 import type { Here } from './search-here.ts';
 import { listsFor } from './saved-views.ts';
 import type { Searching } from './searching.ts';
@@ -139,7 +140,7 @@ export const searchRowsOf = (
 									id: `act ${action.actionName}`,
 									title: action.title,
 									...(kit.runsAtOnce(action, { row: null, many: null }, person) ? AT_ONCE : FORM),
-									icon: iconOf(action, ZapIcon),
+									icon: iconOf(kit, action, ZapIcon),
 									goal: { _tag: 'Act', action: action.actionName }
 								}
 							]
@@ -154,6 +155,13 @@ export const searchRowsOf = (
 		const values = valuesOf(row.record);
 		const { badge, line } = lineOf(kit.resource);
 		const name = kit.titleOf(row, person);
+		const { id } = row.record;
+		const formOf = (action: AnyAction) => {
+			if (action === kit.update) return routeTo(kit.resource.resourceName, 'edit', { id });
+			return kit.isCopy(action.actionName)
+				? routeTo(kit.resource.resourceName, 'new', { search: { [COPY_OF]: id } })
+				: undefined;
+		};
 		const isNamed = namingOf(kit.resource, kit.setup.panel.resources).length > 0;
 		return {
 			id: 'here',
@@ -162,28 +170,22 @@ export const searchRowsOf = (
 				.flatMap((id) => textIn(kit, id, values[id], labelsOf(row)[id]))
 				.join(', '),
 			rows: [
-				...[...kit.mainOffers(available), ...kit.otherOffers(available)].flatMap(
+				...[...kit.mainOffers(available), ...kit.otherOffers(available, person)].flatMap(
 					({ action, reason }): readonly Row[] => {
 						if (reason !== undefined) return [];
-						const isEdit = action === kit.update;
+						const form = formOf(action);
 						return [
 							{
 								id: `act ${action.actionName}`,
 								title: surfaceTitle(action, kit, name),
 								alias: action.title,
-								...(!isEdit && kit.runsAtOnce(action, { row, many: null }, person)
+								...(!form && kit.runsAtOnce(action, { row, many: null }, person)
 									? isNamed && weighs(action)
 										? ASKS
 										: AT_ONCE
 									: { ...FORM, meta: 'Will open the form here' }),
-								icon: iconOf(action, isEdit ? PencilIcon : ZapIcon),
-								goal: isEdit
-									? link(
-											routes.print(
-												routeTo(kit.resource.resourceName, 'edit', { id: row.record.id })
-											)
-										)
-									: { _tag: 'Act', action: action.actionName }
+								icon: iconOf(kit, action, form ? PencilIcon : ZapIcon),
+								goal: form ? link(routes.print(form)) : { _tag: 'Act', action: action.actionName }
 							}
 						];
 					}
@@ -278,7 +280,7 @@ export const searchRowsOf = (
 					id: `alone ${resource} ${action.actionName}`,
 					title: action.title,
 					meta: `Will open the list of ${kit.noun.other} first`,
-					icon: iconOf(action, ZapIcon),
+					icon: iconOf(kit, action, ZapIcon),
 					goal: link(entry.listHref)
 				}))
 			];
