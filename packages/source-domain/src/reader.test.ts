@@ -91,13 +91,15 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 	const opened = Effect.gen(function* () {
 		const { context, as } = yield* openWorkshop(yield* STORES[kind]);
 		const { client } = yield* as('ada');
-		const shelf = yield* client.CreateShelf({ id: 'open', name: 'Wall', locked: false });
-		yield* client.CreateTool({ id: 'drill', name: 'Drill', ...tool });
-		yield* client.CreateTool({ id: 'saw', name: 'Saw', ...tool, price: 60 });
-		yield* client.CreateTool({ id: 'laser', name: 'Laser', ...tool, secret: true });
-		yield* client.CreateTool({ id: 'axe', name: 'Axe', ...tool });
-		const archived = yield* client.ArchiveTool({ id: 'axe' });
-		const atLeast = [...shelf.commits, ...archived.commits];
+		const saved = [
+			yield* client.CreateShelf({ id: 'open', name: 'Wall', locked: false }),
+			yield* client.CreateTool({ id: 'drill', name: 'Drill', ...tool }),
+			yield* client.CreateTool({ id: 'saw', name: 'Saw', ...tool, price: 60 }),
+			yield* client.CreateTool({ id: 'laser', name: 'Laser', ...tool, secret: true }),
+			yield* client.CreateTool({ id: 'axe', name: 'Axe', ...tool }),
+			yield* client.ArchiveTool({ id: 'axe' })
+		];
+		const atLeast = saved.flatMap(({ commits }) => commits);
 		yield* client.ToolCount(everything, { atLeast });
 		yield* client.ToolDetails({ id: 'axe' }, { atLeast });
 		return { context, as, client };
@@ -184,22 +186,17 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 						complete
 					}));
 				expect(yield* offered(staff)).toEqual({ tags: [], complete: true });
-				yield* staff.CreateBrand({
-					id: 'fair',
-					name: 'Fair',
-					tags: ['Zebra', 'ärger', 'art']
-				});
-				yield* staff.CreateBrand({
-					id: 'heist',
-					name: 'Heist',
-					tags: ['vault', 'art'],
-					secret: true
-				});
-				const { commits: atLeast } = yield* staff.CreateBrand({
-					id: 'old',
-					name: 'Old',
-					tags: ['faded']
-				});
+				const saved = [
+					yield* staff.CreateBrand({ id: 'fair', name: 'Fair', tags: ['Zebra', 'ärger', 'art'] }),
+					yield* staff.CreateBrand({
+						id: 'heist',
+						name: 'Heist',
+						tags: ['vault', 'art'],
+						secret: true
+					}),
+					yield* staff.CreateBrand({ id: 'old', name: 'Old', tags: ['faded'] })
+				];
+				const atLeast = saved.flatMap(({ commits }) => commits);
 				const afterSave = yield* staff.BrandChoices({ field: 'tags', search: '' }, { atLeast });
 				expect(afterSave.entries).toHaveLength(5);
 				expect((yield* offered(staff)).tags).toEqual(['art', 'faded', 'vault', 'Zebra', 'ärger']);

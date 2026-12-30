@@ -83,14 +83,20 @@ describe.each(Object.entries(STORES))('in %s', (_, store) => {
 		run(
 			Effect.gen(function* () {
 				const { ada, gil, shown } = yield* hung;
-				yield* ada.CreatePicture({
-					...sunset,
-					id: 'portrait',
-					name: 'Portrait',
-					moodIds: ['stolen']
-				});
-				const { commits } = yield* ada.CreatePicture({ ...sunset, id: 'study', name: 'Study' });
-				yield* shown(ada, 'study', commits);
+				const saved = [
+					yield* ada.CreatePicture({
+						...sunset,
+						id: 'portrait',
+						name: 'Portrait',
+						moodIds: ['stolen']
+					}),
+					yield* ada.CreatePicture({ ...sunset, id: 'study', name: 'Study' })
+				];
+				yield* shown(
+					ada,
+					'study',
+					saved.flatMap(({ commits }) => commits)
+				);
 				for (const client of [ada, gil]) {
 					const { entries } = yield* client.WallChoices({ field: 'pictureId', search: '' });
 					expect(entries).toEqual([
@@ -371,14 +377,15 @@ describe.each(Object.entries(STORES))('in %s', (_, store) => {
 		run(
 			Effect.gen(function* () {
 				const { ada, gil, lin, shown } = yield* hung;
-				yield* ada.CreatePicture({ ...sunset, id: 'a', name: 'A', tagIds: [], moodIds: ['red'] });
-				const { commits } = yield* ada.CreatePicture({
-					...sunset,
-					id: 'z',
-					name: 'Z',
-					tagIds: ['stolen']
-				});
-				yield* shown(ada, 'z', commits);
+				const saved = [
+					yield* ada.CreatePicture({ ...sunset, id: 'a', name: 'A', tagIds: [], moodIds: ['red'] }),
+					yield* ada.CreatePicture({ ...sunset, id: 'z', name: 'Z', tagIds: ['stolen'] })
+				];
+				yield* shown(
+					ada,
+					'z',
+					saved.flatMap(({ commits }) => commits)
+				);
 				const found = (client: typeof ada, tagIds: ReadonlyArray<string | null>, search = '') =>
 					Effect.map(
 						client.PicturePage({
@@ -411,7 +418,11 @@ test('a list of 20 pictures asks Postgres as often as a list of five', () =>
 			const sent = yield* Effect.forEach(many, (id) =>
 				ada.CreatePicture({ ...sunset, id, name: id })
 			);
-			yield* shown(ada, 'picture-19', sent.at(-1)?.commits);
+			yield* shown(
+				ada,
+				'picture-19',
+				sent.flatMap(({ commits }) => commits)
+			);
 			const asked = Effect.fn(function* (take: 5 | 25) {
 				let spans = 0;
 				const span = (options: ConstructorParameters<typeof Tracer.NativeSpan>[0]) => {
