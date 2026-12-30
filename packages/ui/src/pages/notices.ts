@@ -27,7 +27,7 @@ import type { NoticeOpens, OwnRun } from '#repo/core/internal';
 import { fullTime, isSameDay, pastDay, timeSince } from '#repo/fields/internal';
 import { untilAnswered } from '../action/run.ts';
 import { AskedForRun } from '../bell.ts';
-import { FocusIfLost } from '../focus.ts';
+import { Focus } from '../focus.ts';
 import { MenuShape } from '../menu-rows.ts';
 import { LateCalls, PanelUnread, ReadPulse, type Places } from '../resource/panel-queries.ts';
 import { ownPageTo, routeTo } from './routes.ts';
@@ -277,7 +277,7 @@ export const NoticesPanel = Html.component({
 					const left = as === 'read' ? rows : rows.filter(({ key }) => !marked.has(key));
 					const next = keys.length === 1 ? (left[at] ?? left.at(-1)) : undefined;
 					const ref = next ? Remove.at(next.key) : Heading;
-					return mark(as, keys).run(FocusIfLost.make({ ref }).pipe(Command.asNoop));
+					return mark(as, keys).run(Focus.make({ ref }).pipe(Command.asNoop));
 				},
 				Answered: ({ turn, at, isTaken }) => {
 					const sent = isTaken

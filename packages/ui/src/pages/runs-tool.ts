@@ -415,21 +415,19 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 					);
 				},
 				Followed: ({ started, over, moved, shown, leftOut, exports, wants }) => {
-					if (wants)
-						return $.set(
-							wants.file === null
-								? { ...opened(false), top: [wants.id] }
-								: asksFor({ id: wants.id, name: wants.file })
-						);
-					const next = exports
-						? { ...opened(true), exporting: start($.props.exporting) }
-						: moved
-							? { ...model, open: false, leaves: true, told: [] }
-							: shown
-								? { ...model, open: false }
-								: leftOut && !model.open && !$.props.busy
-									? opened(true)
-									: model;
+					const next = wants
+						? wants.file === null
+							? { ...opened(false), top: [wants.id] }
+							: asksFor({ id: wants.id, name: wants.file })
+						: exports
+							? { ...opened(true), exporting: start($.props.exporting) }
+							: moved
+								? { ...model, open: false, leaves: true, told: [] }
+								: shown
+									? { ...model, open: false }
+									: leftOut && !model.open && !$.props.busy
+										? opened(true)
+										: model;
 					const followed = $.set(next).run(...started.map(arrive), ...reread(over));
 					return moved && !model.open && isPast(model.exporting)
 						? followed.emit(ToolEvents.SetExport({ exporting: null }))

@@ -148,7 +148,7 @@ const PLACES: readonly Place[] = [
 			await page.keyboard.press('Enter');
 			await expect(dialog(page).locator(':focus')).toHaveCount(1);
 		},
-		from: (page) => dialog(page).getByRole('button'),
+		from: (page) => dialog(page).getByRole('button', { name: /Office$/ }),
 		popup: menu
 	}
 ];
