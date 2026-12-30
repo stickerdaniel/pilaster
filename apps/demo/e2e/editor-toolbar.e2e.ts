@@ -168,3 +168,29 @@ test('keys faster than the page go through the toolbar and back to the text', as
 	await drawn(page);
 	await expect(text).toBeFocused();
 });
+
+test('keys faster than the page leave the toolbar after "Bold", and the focus stays there', async ({
+	page,
+	start
+}) => {
+	const tasks = await holdTasks(page);
+	await open(page, await start(long), { path: REPAIR.path });
+	const text = page.getByRole('textbox', { name: REPAIR.name, exact: true });
+	const bold = page.getByRole('button', { name: 'Bold', exact: true });
+	const room = page.getByRole('combobox', { name: 'Room', exact: true });
+	await expect(bold).toBeVisible();
+	await firstFocus(page);
+	await text.click();
+	await tasks.fromNow();
+	await page.keyboard.type('Bring ');
+	await page.keyboard.press('Shift+Tab');
+	await page.keyboard.press('ArrowRight');
+	await expect(bold).toBeFocused();
+	await page.keyboard.press('Space');
+	await expect(bold).toHaveAttribute('aria-pressed', 'true');
+	await page.keyboard.press('Shift+Tab');
+	await expect(room).toBeFocused();
+	await tasks.release();
+	await drawn(page);
+	await expect(room).toBeFocused();
+});
