@@ -354,8 +354,7 @@ const PartLine = Html.component({
 	}
 });
 
-const partLinesOf = (kit: Kit, own: AnyBoundField, files?: FormFiles) => {
-	const { resource } = kit;
+const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) => {
 	const drafts = partDraftsOf(own);
 	const { inner, noun, field } = drafts;
 	const { title, columns } = own;
