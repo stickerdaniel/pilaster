@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { open, tabTo, test } from './demo.ts';
+import { drawn, holdTasks, open, tabTo, test } from './demo.ts';
 import { button, EDIT, line, lines, question, withQuestions } from './questions.ts';
 
 const said = (page: Page, text: string) =>
@@ -75,6 +75,25 @@ for (const width of [1440, 390])
 			/^Is step 6 done\?Number/
 		]);
 	});
+
+test('a person who goes on before a question has closed keeps the focus', async ({
+	page,
+	start
+}) => {
+	const tasks = await holdTasks(page);
+	await open(page, await start(withQuestions(4)), { path: EDIT });
+	await tabTo(line(page, 'step 1'));
+	await tasks.fromNow();
+	await page.keyboard.press('Enter');
+	await page.keyboard.press('Enter');
+	await page.keyboard.press('Shift+Tab');
+	const handle = button(page, 'Move question 1');
+	await expect(handle).toBeFocused();
+	await tasks.release();
+	await expect(question(page)).toHaveCount(0);
+	await drawn(page);
+	await expect(handle).toBeFocused();
+});
 
 const isSeen = (at: Locator) =>
 	at.evaluate((element) => {

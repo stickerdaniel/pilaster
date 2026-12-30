@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { atNow, block, CALENDAR, drawnWeek } from './calendar.ts';
-import { holdTasks, open, set, test, type Demo } from './demo.ts';
+import { drawn, holdTasks, open, set, test, type Demo } from './demo.ts';
 
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
@@ -22,10 +22,6 @@ const rowMenu = (page: Page) => button(page, `Actions for BK-${confirmed.id}`);
 
 const holdsFocus = (popup: Locator) =>
 	popup.evaluate((node) => node.contains(document.activeElement));
-const drawn = (page: Page) =>
-	page.evaluate(
-		() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)))
-	);
 const scrolled = (page: Page) =>
 	page.evaluate(() =>
 		[document.documentElement, ...document.querySelectorAll('main, main *')]

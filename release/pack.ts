@@ -1,6 +1,7 @@
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { cp, glob, readFile, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
+import { promisify } from 'node:util';
 import manifest from './package.json' with { type: 'json' };
 
 export const ROOT = join(import.meta.dirname, '..');
@@ -9,11 +10,32 @@ const RAW = manifest.repository.url.replace(
 	'https://raw.githubusercontent.com/$1/HEAD/'
 );
 const PARTS = ['core', 'components', 'fields', 'ui', 'source-domain'];
+const LONGEST_MINUTES = 3;
+const execute = promisify(execFile);
 
 const run = (cwd: string, ...[command = '', ...args]: readonly string[]) =>
 	execFileSync(command, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
 
-export const compile = (cwd: string, ...options: readonly string[]) =>
+export const runWithin = (cwd: string, ...[command = '', ...args]: readonly string[]) =>
+	execute(command, args, { cwd, timeout: LONGEST_MINUTES * 60_000, maxBuffer: 2 ** 26 }).catch(
+		(failure: { readonly killed: boolean; readonly stdout: string }) => {
+			if (!failure.killed) throw failure;
+			const ran = [command, ...args].join(' ');
+			throw new Error(`${ran} had no end after ${LONGEST_MINUTES} minutes\n${failure.stdout}`);
+		}
+	);
+
+export const typeErrors = (cwd: string, ...options: readonly string[]) =>
+	runWithin(cwd, 'bunx', 'tsc', '--pretty', 'false', ...options).then(
+		() => [],
+		(failure: Error & { readonly stdout?: string }) => {
+			const errors = failure.stdout?.split('\n').filter((line) => /(^|: )error TS\d/.test(line));
+			if (!errors?.length) throw failure;
+			return errors;
+		}
+	);
+
+const compile = (cwd: string, ...options: readonly string[]) =>
 	execFileSync('bunx', ['tsc', ...options], { cwd, stdio: ['ignore', 'inherit', 'inherit'] });
 
 const dependencies = async () => {
