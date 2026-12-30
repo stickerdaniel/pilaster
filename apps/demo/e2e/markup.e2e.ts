@@ -1,8 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { expect, test as base, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import { DIST } from '../src/testing/dist.ts';
+import { test as base } from './day.ts';
 import { firstFocus, open, set, test, visit, write } from './demo.ts';
 
 const ORIGIN = 'http://localhost';
