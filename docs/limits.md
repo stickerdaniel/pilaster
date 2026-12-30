@@ -21,7 +21,7 @@ What version 0.1 does not have, and what to do instead.
 - All tabs share one sign-in. A sign-out in one tab closes the page in the others, and what the person typed there without a save is gone.
 - The form for email and password has no link for a forgotten password. Give `mountAdmin` a component of your own for more.
 - The versions of Effect and Domain are fixed while Domain is in beta. An update of the admin names the versions it needs.
-- TypeScript cannot write the type files of a model with nine resources or more, and stops with TS7056. Resources with parts lower this number, by one in a model where each of them has a list of parts. One [link](resources.md#link-two-records) or more lowers it by one too. Leave `declaration` off in the project of the admin.
+- TypeScript stops with TS7056 when it writes the type files of a large model. With resources as large as `Orders` in `examples/sales`, a model of 10 has its type files, and one of 11 has none. With small resources, 13 fit and 15 are too many. Leave `declaration` and `composite` off in the project of a larger admin.
 
 ## Files
 
