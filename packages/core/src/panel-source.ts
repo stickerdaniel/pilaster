@@ -348,6 +348,7 @@ export interface PanelSources {
 		changes: readonly DeskChange[],
 		commandId: string
 	) => Effect.Effect<void, Failure>;
+	readonly share?: (change: TeamChange, commandId: string) => Effect.Effect<void, Failure>;
 	readonly linkPast?: (asked: {
 		readonly resource: string;
 		readonly id: string;

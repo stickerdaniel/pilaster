@@ -138,6 +138,7 @@ export { ArrowLeftIcon, BellIcon, Grid3x3Icon, PinIcon } from './shadcn/menu-ico
 export { EyeOffIcon } from './shadcn/eye-off-icon.ts';
 export { UploadIcon } from './shadcn/upload-icon.ts';
 export { CameraIcon, ImageIcon, ImagePlusIcon, UndoIcon } from './shadcn/file-icons.ts';
+export { UserIcon, UsersIcon } from './shadcn/people-icons.ts';
 export { Input } from './shadcn/input.ts';
 export { Kbd } from './shadcn/kbd.ts';
 export { MultiCombobox } from './shadcn/multi-combobox.ts';

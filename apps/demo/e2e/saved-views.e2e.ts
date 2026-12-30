@@ -69,6 +69,7 @@ test('the keyboard alone saves a view, renames it and removes it, and the focus 
 	await page.keyboard.press('ControlOrMeta+z');
 	await expect(nameOf(page)).toHaveText('For everybody');
 	await expect(inMenu(page, 'For everybody')).toBeVisible();
+	await expect(button(page, 'View "For everybody"')).toBeFocused();
 });
 
 test('a second tab shows a view that the first one saved, and one that it removed is gone there', async ({
