@@ -3,7 +3,6 @@ import { toInput } from '../src/bookings/format.ts';
 import type { Booking } from '../src/booking.ts';
 import type { TeamBooking } from '../src/fixtures.ts';
 import { firstFocus, holdTasks, open, set, tabTo, test, visit, write } from './demo.ts';
-import { stall } from './stall.ts';
 
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 1024, height: 800 };
@@ -611,14 +610,18 @@ test('a person opens a form again while it closes after they saved it', async ({
 });
 
 test('a person who follows a link while a form closes stays there', async ({ page, full }) => {
-	await stall(page, 300);
+	const tasks = await holdTasks(page, CLOSING);
 	await open(page, full, { path: `/bookings/${requested.id}/edit` });
 	await firstFocus(page);
 	await write(reason(page), 'Quarterly review');
 	await button(page, 'Save').click();
-	await page.locator(CLOSING).waitFor({ state: 'attached' });
+	await expect(page.locator(CLOSING)).toHaveCount(1);
+	await page
+		.locator(CLOSING)
+		.evaluate((form) => Promise.all(form.getAnimations().map(({ finished }) => finished)));
 	await page.getByRole('link', { name: 'Rooms', exact: true }).press('Enter');
 	await expect(page).toHaveURL(/\/rooms$/);
+	await tasks.release();
 	await expect(heading(page)).toHaveText('Rooms');
 	await expect(form(page)).toHaveCount(0);
 	await expect(page).toHaveURL(/\/rooms$/);
