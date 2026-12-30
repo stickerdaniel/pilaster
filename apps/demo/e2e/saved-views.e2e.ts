@@ -66,7 +66,7 @@ test('the keyboard alone saves a view, renames it and removes it, and the focus 
 	await expect(nameOf(page)).toHaveCount(0);
 	await expect(inMenu(page, 'For everybody')).toHaveCount(0);
 	await expect(button(page, 'Save view')).toBeFocused();
-	await page.keyboard.press('ControlOrMeta+Z');
+	await page.keyboard.press('ControlOrMeta+z');
 	await expect(nameOf(page)).toHaveText('For everybody');
 	await expect(inMenu(page, 'For everybody')).toBeVisible();
 });
@@ -89,6 +89,18 @@ test('a second tab shows a view that the first one saved, and one that it remove
 	await expect(inMenu(page, 'Public')).toHaveCount(0);
 	await expect(nameOf(page)).toHaveCount(0);
 	await expect(button(page, 'Save view')).toBeVisible();
+});
+
+test('Enter opens a view that the search found', async ({ page, few }) => {
+	await keep(few, { name: 'Without a tenant' });
+	await open(page, few, { path: '/rooms' });
+	await expect(inMenu(page, 'Without a tenant')).toBeVisible();
+	await button(page, 'Search everything').click();
+	await page.keyboard.type('tenant');
+	await expect(page.getByRole('option', { name: /Without a tenant/ })).toBeVisible();
+	await page.keyboard.press('Enter');
+	await expect(nameOf(page)).toHaveText('Without a tenant');
+	await expect(page).toHaveURL(/internal=false/);
 });
 
 test('the browser goes back from a changed view to the view, and the changed columns are gone', async ({
@@ -123,7 +135,7 @@ test('the line of the filters, the notice and the table keep to the page at 1440
 		)
 	);
 	expect(save?.y).toBe(view?.y);
-	expect((view?.x ?? 0) + (view?.width ?? 0)).toBeGreaterThan((bar?.x ?? 0) + (bar?.width ?? 0));
+	expect(save?.x).toBeGreaterThan((bar?.x ?? 0) + (bar?.width ?? 0));
 	await expect(page.getByText('This view had a filter that the list no longer has.')).toBeVisible();
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
 		true

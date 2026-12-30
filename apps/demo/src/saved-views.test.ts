@@ -221,7 +221,10 @@ test('the one search finds a view by its name, under the new one after renaming,
 			yield* keeps(demo, COLLEAGUE, view('two', { name: 'Overdue in Hamburg' }));
 			const session = yield* opens(demo, '/rooms');
 			expect(yield* search(session, 'overdue')).toEqual(['Overdue in Berlin View of Repairs']);
-			yield* press(session, HtmlLocator.role('option', { name: /Overdue in Berlin/ }));
+			yield* goTo(
+				session,
+				Locator.inside(HtmlLocator.role('group', { name: 'Saved views' }), Locator.tag('a'))
+			);
 			expect(addressOf(session).getAll('internal')).toEqual(['false']);
 			expect(textsOf(session, viewName)).toEqual(['Overdue in Berlin']);
 
@@ -233,7 +236,6 @@ test('the one search finds a view by its name, under the new one after renaming,
 			yield* session.wait('300 millis');
 			yield* session.answered;
 			yield* session.expect(HtmlLocator.role('option', { name: /Late in Berlin/ })).toExist();
-			yield* press(session, button('Close'));
 
 			yield* pickOf(session, 'Late in Berlin', 'Remove');
 			yield* session.expect(inMenu('Late in Berlin')).toBeAbsent();

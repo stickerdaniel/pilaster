@@ -164,9 +164,7 @@ export const filterBar = <Msg>(
 		.class(
 			cn(
 				'flex items-center gap-2',
-				hasButton
-					? '-m-1 w-full overflow-x-auto p-1 [scrollbar-width:none] md:order-last'
-					: 'flex-wrap',
+				hasButton ? '-m-1 w-full overflow-x-auto p-1 [scrollbar-width:none]' : 'flex-wrap',
 				unfolded && 'md:flex-wrap'
 			)
 		)
