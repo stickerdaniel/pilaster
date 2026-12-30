@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 import * as Effect from 'effect/Effect';
 import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
+import { returnToRealDay } from '../../../../test-day.ts';
 
 const IMAGE = 'versity/versitygw:v1.12.0';
 const BUCKET = 'shop';
@@ -25,6 +26,7 @@ const docker = (...args: readonly string[]) =>
 const patiently = { schedule: Schedule.spaced('100 millis'), times: 300 };
 
 export const startS3 = Effect.gen(function* () {
+	yield* Effect.sync(returnToRealDay);
 	yield* docker('image', 'inspect', IMAGE).pipe(
 		Effect.catch(() => docker('pull', '--quiet', IMAGE))
 	);
