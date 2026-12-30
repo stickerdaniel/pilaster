@@ -554,23 +554,21 @@ describe('the database of the team', () => {
 	test('has no text of the views that a developer forgets, also of a list that is gone', () =>
 		run(
 			Effect.gen(function* () {
-				const { ada, dee, forgetViews, keptBefore, linesOf, team } = yield* openPostgres();
+				const { ada, dee, forgetViews, isNowhere, keptBefore, linesOf, team } =
+					yield* openPostgres();
 				const gone = { ...PLAIN, resource: 'Gone', search: 'GoneText' };
 				yield* keptBefore([gone, { ...gone, id: 'v2', lens: 'Old' }]);
 				yield* keep(ada, { search: 'FirstText' });
 				yield* keep(ada, { id: 'v3', search: 'KeptText' });
-				const ofViews = (text: string) =>
-					Effect.map(linesOf(text), (lines) =>
-						lines.filter((line) => line.includes('PilasterTeam'))
-					);
-				expect(yield* ofViews('GoneText')).not.toEqual([]);
+				yield* isNowhere('Text', (line) => !line.includes('PilasterTeamArranged'));
+				expect(yield* linesOf('GoneText')).not.toEqual([]);
 				expect(yield* forgetViews(({ resource }) => resource === 'Gone')).toBe(2);
-				expect(yield* ofViews('GoneText')).toEqual([]);
+				expect(yield* linesOf('GoneText')).toEqual([]);
 				expect((yield* team).views).toHaveLength(2);
 				const isOfAda = ({ savedBy, search }: { savedBy: string | null; search: string }) =>
 					savedBy === 'Ada Lovelace' && search.includes('First');
 				expect(yield* forgetViews(isOfAda)).toBe(1);
-				expect(yield* ofViews('FirstText')).toEqual([]);
+				expect(yield* linesOf('FirstText')).toEqual([]);
 				expect(yield* forgetViews(isOfAda)).toBe(0);
 				expect(yield* viewsFor(dee)).toMatchObject([{ id: 'v3', search: 'KeptText' }]);
 			})

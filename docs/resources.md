@@ -467,9 +467,9 @@ All searches of a server together use seven connections to Postgres at most. The
 
 ## Views that a team shares
 
-A person who may change the records of a list can share a view of it: a name with the search, the filters, the sort and the columns. Everybody who may open the list then gets this view from the server. The pages of the admin have no button for it yet. A script or a component of your own sends `PilasterShareViews` and reads the views with `PilasterPulse`.
+A person who may change the records of a list can share a view of it: a name with the search, the filters, the sort and the columns. Everybody who may open the list then gets this view from the server. The pages of the admin have no button for it yet. A script or a component of your own sends `PilasterShareViews` and reads the views with `PilasterPulse`. When the views take longer than 2 seconds, the answer comes without `team`.
 
-`sharesViews` names another right. `sharesViews: false` closes the list for shared views. A resource whose aggregate you wrote by hand shares views only with a right in `sharesViews`.
+`sharesViews` names another right. `sharesViews: false` closes the list for shared views: the ones that stand reach nobody, and they come back when the word goes. A resource whose aggregate you wrote by hand shares views only with a right in `sharesViews`.
 
 ```ts office.ts
 import * as Domain from '@alchemy.run/domain';
@@ -531,9 +531,17 @@ A view of a [lens](lenses.md) has its name in `lens`. Only people who may use th
 
 **What a person gets whose rights hide a part.** The server leaves the part out. `closedFilters` names the fields of such filters without their values. The view of this person has `mayChange: false`, and the server refuses each change and the removal with `PilasterViewClosed`. Otherwise their save would drop the hidden part for everybody.
 
-**What the project removed.** A view with a filter, a sort or a column that the list no longer has comes without it, and `hasGoneParts` is `true`.
+**What the project removed.** A view with a filter, a sort or a column that the list no longer has comes without it, and `hasGoneParts` is `true`. The views of a list or a lens that is gone reach nobody, and they come back with it. Remove them for good on the server:
 
-A panel holds at most 200 shared views. [Storage](storage.md#where-shared-views-stand) says where they stand, and [Rights](rights.md#when-a-person-leaves) what happens when a person leaves.
+```ts old-views.ts
+import { Records } from './records.ts';
+
+export const forgetOldViews = Records.Team.forget(({ resource }) => resource === 'Offers');
+```
+
+`Records.Team.forget` asks no right. It removes each shared view that passes your test, and answers how many. The test reads the `id`, `name`, `resource`, `lens`, `search` and `filters` of the view, and in `savedBy` the name of the person who saved it last. The text of these views is out of the database when it answers.
+
+A panel holds at most 200 shared views, without those of a list or a lens that is gone or closed. [Storage](storage.md#where-shared-views-stand) says where they stand, and [Rights](rights.md#when-a-person-leaves) what happens when a person leaves.
 
 ## Group the fields
 
