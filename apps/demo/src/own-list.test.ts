@@ -367,9 +367,9 @@ test('a person keeps the pins of the first day when the server is away for the f
 			yield* session.answered;
 			expect(server.pins[OFFICE]).toEqual([...FIRST, 'Vouchers']);
 			expect(pinnedIn(session)).toEqual([...FIRST, 'Vouchers']);
-			expect(new Set(alertsIn(session))).toEqual(
-				new Set(['The server did not confirm a change to your pins. The menu shows what it has.'])
-			);
+			expect(alertsIn(session)).toEqual([
+				'The server did not confirm a change to your pins. The menu shows what it has.'
+			]);
 		})
 	));
 
@@ -542,9 +542,7 @@ test('at 30 pins a new one takes the place of a name that no list has, and a hid
 			yield* session.answered;
 			yield* press(session, 'Pin Drinks');
 			expect(pinnedIn(session)).not.toContain('Drinks');
-			expect(new Set(alertsIn(session))).toEqual(
-				new Set(['A menu holds at most 30 pins. Remove one first.'])
-			);
+			expect(alertsIn(session)).toEqual(['A menu holds at most 30 pins. Remove one first.']);
 		})
 	));
 

@@ -168,6 +168,7 @@ test('each open tab tells that a change got lost, until the person goes on there
 		await expectPins(tab, FIRST);
 		await expect(told(tab)).toHaveText(lost);
 	}
+	await expect(panel(page)).toContainText(lost);
 	await press(other, 'Vouchers');
 	await expect(told(other)).toHaveCount(0);
 	await expectServer(other, [...FIRST, 'Vouchers']);
@@ -195,7 +196,7 @@ test.describe('on a phone', () => {
 		await expectPins(page, FIRST);
 		const other = await context.newPage();
 		await openHouse(other);
-		await expect.poll(() => other.evaluate(() => Reflect.get(window, 'questions')())).toBe(1);
+		await expect(other.locator('[aria-label=Pinned] a')).toHaveText(FIRST);
 		await hold(page, 'steps');
 		await press(page, 'Keys');
 		await button(other, 'Open sidebar').tap();
