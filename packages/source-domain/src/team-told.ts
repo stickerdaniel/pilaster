@@ -1,3 +1,4 @@
+import * as Effect from 'effect/Effect';
 import {
 	filterableIn,
 	lensOn,
@@ -13,6 +14,7 @@ import {
 	type ViewPlace
 } from '#repo/core/internal';
 import type { Reading } from './here-live.ts';
+import { orLeftOut } from './pulse-part.ts';
 import type { SharedView } from './team.ts';
 
 interface OpenList {
@@ -27,22 +29,31 @@ export interface Seen {
 	readonly hasGoneParts: boolean;
 }
 
-export const listsFor = (readings: ReadonlyMap<string, Reading>, viewer: Viewer) => {
-	const opened = new Map<string, OpenList | undefined>();
-	const open = ({ resource: name, lens: lensId }: Omit<ViewPlace, 'id'>): OpenList | undefined => {
-		const resource = readings.get(name)?.listed.resource();
-		if (!resource || !mayRead(resource, 'list', viewer.holds)) return undefined;
-		const mayShare = mayShareViews(resource, viewer.holds);
-		if (lensId === undefined) return { list: resource, mayShare };
-		const lens = resource.lenses.find((each) => each.lensId === lensId);
-		return lens && mayUse(resource, lens, viewer)
-			? { list: lensOn(resource, lens), mayShare }
-			: undefined;
-	};
-	return (place: Omit<ViewPlace, 'id'>) => {
-		const key = JSON.stringify([place.resource, place.lens]);
-		if (!opened.has(key)) opened.set(key, open(place));
-		return opened.get(key);
+type Place = Omit<ViewPlace, 'id'>;
+
+export const sharedList = (
+	readings: ReadonlyMap<string, Reading>,
+	{ resource: name, lens: lensId }: Place
+) => {
+	const resource = readings.get(name)?.listed.resource();
+	if (!resource?.sharesViews) return undefined;
+	const lens = resource.lenses.find((each) => each.lensId === lensId);
+	return lens || lensId === undefined ? { resource, lens } : undefined;
+};
+
+export const openList = (
+	readings: ReadonlyMap<string, Reading>,
+	viewer: Viewer,
+	place: Place
+): OpenList | undefined => {
+	const shared = sharedList(readings, place);
+	if (!shared) return undefined;
+	const { resource, lens } = shared;
+	if (!mayRead(resource, 'list', viewer.holds)) return undefined;
+	if (lens && !mayUse(resource, lens, viewer)) return undefined;
+	return {
+		list: lens ? lensOn(resource, lens) : resource,
+		mayShare: mayShareViews(resource, viewer.holds)
 	};
 };
 
@@ -105,3 +116,21 @@ export const toldTo = (
 		mayChange: mayShare && isWhole
 	};
 };
+
+export const allToldTo = Effect.fnUntraced(function* (
+	readings: ReadonlyMap<string, Reading>,
+	viewer: Viewer,
+	views: readonly SharedView[]
+) {
+	const lists = Map.groupBy(views, ({ resource, lens }) => JSON.stringify([resource, lens]));
+	const told = yield* Effect.forEach(lists.values(), (ofList) =>
+		orLeftOut(
+			Effect.sync(() => {
+				const open = ofList[0] && openList(readings, viewer, ofList[0]);
+				return open ? ofList.map((view) => [view, toldTo(open, viewer.person, view)] as const) : [];
+			})
+		)
+	);
+	const byView = new Map(told.flatMap((ofList) => ofList ?? []));
+	return views.flatMap((view) => byView.get(view) ?? []);
+});

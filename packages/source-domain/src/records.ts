@@ -16,7 +16,7 @@ import { runsOf } from './run.ts';
 import { searchOf } from './search.ts';
 import { isOfImport } from './strict.ts';
 import { openHereRows } from './store.ts';
-import { forgetInTeam, sharingOf } from './team.ts';
+import { forgetInTeam, forgetViews, sharingOf } from './team.ts';
 import { workWith } from './work.ts';
 
 export const recordsOf = <Session extends Right, Person extends Actor, Id>(
@@ -44,6 +44,7 @@ export const recordsOf = <Session extends Right, Person extends Actor, Id>(
 					yield* forgetInTeam(id);
 				})
 		},
+		Team: { forget: forgetViews },
 		all: allWith(setup, {
 			runs,
 			imports,

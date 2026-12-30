@@ -149,18 +149,53 @@ export interface ShareViews<Session extends Right> extends Sharing<Session> {
 	readonly decisionName: 'PilasterShareViews';
 }
 
-export const forgetInTeam = Effect.fnUntraced(function* (person: string) {
+const changeTeam = Effect.fnUntraced(function* (changesOf: (team: Team) => readonly Written[]) {
 	const teams = yield* PilasterTeam;
-	const forgotten = new PilasterTeamArranged({
-		id: PANEL,
-		changes: [{ _tag: 'Forgotten', person }]
-	});
 	const commandId = crypto.randomUUID();
-	const forgetAt = (expectedVersion: number): Effect.Effect<unknown> =>
-		teams.import(PANEL, [forgotten], { commandId, expectedVersion }).pipe(
-			Effect.catchTag('UnexpectedVersion', ({ version }) => forgetAt(version)),
+	const changeAt = (expectedVersion: number): Effect.Effect<number> =>
+		Effect.gen(function* () {
+			const changes = changesOf(yield* teams.get(PANEL));
+			if (changes.length === 0) return 0;
+			const arranged = new PilasterTeamArranged({ id: PANEL, changes });
+			yield* teams.import(PANEL, [arranged], { commandId, expectedVersion });
+			return changes.length;
+		}).pipe(
+			Effect.catchTag('UnexpectedVersion', ({ version }) => changeAt(version)),
 			Effect.orDie
 		);
-	yield* forgetAt(0);
+	const count = yield* changeAt(0);
 	yield* Effect.orDie(teams.compact(PANEL, PilasterKeepTeam));
+	return count;
 });
+
+export const forgetInTeam = (person: string) =>
+	changeTeam(({ views }) =>
+		views.some(({ by }) => by?.id === person) ? [{ _tag: 'Forgotten', person }] : []
+	);
+
+export interface ViewToForget extends Pick<
+	SavedView,
+	'id' | 'name' | 'resource' | 'lens' | 'search' | 'filters'
+> {
+	readonly savedBy: string | null;
+}
+
+export const forgetViews = (isForgotten: (view: ViewToForget) => boolean) =>
+	changeTeam(({ views }) =>
+		views
+			.filter(({ by, id, name, resource, lens, search, filters }) =>
+				isForgotten({
+					id,
+					name,
+					resource,
+					...(lens !== undefined && { lens }),
+					search,
+					filters,
+					savedBy: by && by.name
+				})
+			)
+			.map(({ id, resource, lens }) => ({
+				_tag: 'Dropped',
+				view: { id, resource, ...(lens !== undefined && { lens }) }
+			}))
+	);

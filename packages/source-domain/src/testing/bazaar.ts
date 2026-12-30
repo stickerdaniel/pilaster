@@ -9,7 +9,7 @@ import * as Schema from 'effect/Schema';
 import { WorkflowEngine } from 'effect/workflow';
 import * as Admin from '#repo/core/internal';
 import { recordsOf, RecordStore } from '../index.ts';
-import { PANEL, PilasterTeam } from '../team.ts';
+import { PANEL, PilasterTeam, PilasterTeamArranged, type ViewToForget } from '../team.ts';
 
 const RIGHTS = ['MaySell', 'MayList', 'MayOpen', 'MayCurate', 'MaySeeDrafts'] as const;
 type RightName = (typeof RIGHTS)[number];
@@ -72,6 +72,7 @@ const holds =
 const Records = recordsOf({ session: SignedIn, person: Asker, holds });
 
 export const BREAKS = 'breaks';
+export const LENS_BREAKS = 'lens breaks';
 const hiddenAs = (field: string) => ({
 	hidden: ({ person }: { readonly person: Someone }) => {
 		if (person.hidden.includes(BREAKS)) throw new Error('The rule itself is broken');
@@ -105,7 +106,10 @@ class ProductRecord extends Records.Aggregate('Product', {
 class Drafts extends Records.Lens('Drafts', {
 	from: ProductRecord,
 	right: MaySeeDrafts,
-	where: () => ({ state: 'draft' }),
+	where: ({ person }) => {
+		if (person.hidden.includes(LENS_BREAKS)) throw new Error('The lens itself is broken');
+		return { state: 'draft' };
+	},
 	filters: ['serial']
 }) {}
 const products = {
@@ -231,6 +235,27 @@ export const openBazaar = Effect.fn(function* ({
 		dee,
 		people,
 		team: here(Effect.flatMap(PilasterTeam, (teams) => teams.get(PANEL))),
-		forget: (id: string) => here(Records.Desk.forget(id))
+		forget: (id: string) => here(Records.Desk.forget(id)),
+		forgetViews: (isForgotten: (view: ViewToForget) => boolean) =>
+			here(Records.Team.forget(isForgotten)),
+		keptBefore: (views: readonly Admin.SavedView[]) =>
+			here(
+				Effect.flatMap(PilasterTeam, (teams) =>
+					teams.import(
+						PANEL,
+						[
+							new PilasterTeamArranged({
+								id: PANEL,
+								changes: views.map((view) => ({
+									_tag: 'Kept',
+									view,
+									by: { id: 'u-eve-76', name: 'Eve Online' }
+								}))
+							})
+						],
+						{ commandId: 'an earlier release' }
+					)
+				)
+			)
 	};
 });

@@ -8,8 +8,9 @@ import { MOST_VIEWS } from './desk.ts';
 import type { Actor } from './flat.ts';
 import type { Reading } from './here-live.ts';
 import type { Holds } from './named.ts';
+import { orLeftOut } from './pulse-part.ts';
 import { FieldUnseen } from './refusals.ts';
-import { listsFor, seenIn, toldTo } from './team-told.ts';
+import { openList, seenIn, sharedList, toldTo } from './team-told.ts';
 import {
 	isAt,
 	PANEL,
@@ -45,7 +46,11 @@ export const sharingWith =
 		Effect.gen(function* () {
 			const person = yield* asking;
 			const now = yield* Clock.currentTimeMillis;
-			const open = listsFor(readings, { person, holds: holds(person as never), now })(change.view);
+			const open = yield* orLeftOut(
+				Effect.sync(() =>
+					openList(readings, { person, holds: holds(person as never), now }, change.view)
+				)
+			);
 			if (!open?.mayShare) return yield* new PilasterMayNotShare();
 			const { views } = team.state;
 			const held = views.find(isAt(change.view));
@@ -72,7 +77,8 @@ export const sharingWith =
 			if (unseen !== undefined) return yield* new FieldUnseen({ field: unseen });
 			if (held && Equal.equals(Struct.omit(held, ['by', 'version', 'at']), view)) return [];
 			if (!isReplaced) return yield* changed;
-			if (!held && views.length >= MOST_VIEWS)
+			const isShared = (each: SavedView) => sharedList(readings, each) !== undefined;
+			if (!held && views.filter(isShared).length >= MOST_VIEWS)
 				return yield* new PilasterTeamFull({
 					reason: `A panel holds at most ${MOST_VIEWS} shared views. Remove one first`
 				});

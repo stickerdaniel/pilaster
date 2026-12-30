@@ -7,8 +7,8 @@ import { SqlClient } from 'effect/sql/SqlClient';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import type { SavedView, TeamChange, TeamView } from '#repo/core/internal';
 import { layerPostgres } from './postgres.ts';
-import { BREAKS, openBazaar } from './testing/bazaar.ts';
-import { layerOneProcess } from './testing/one-process.ts';
+import { BREAKS, LENS_BREAKS, openBazaar } from './testing/bazaar.ts';
+import { oneProcessWith, type Seams } from './testing/one-process.ts';
 import { startPostgres } from './testing/postgres.ts';
 
 const scope = Scope.makeUnsafe();
@@ -57,14 +57,14 @@ const versionOf = (client: Client, id = 'v1') =>
 const NOT_SHARED = { _tag: 'PilasterMayNotShare' };
 const CLOSED = { _tag: 'PilasterViewClosed' };
 
-const openPostgres = Effect.gen(function* () {
+const openPostgres = Effect.fn(function* (seams: Partial<Seams> = {}) {
 	const { client } = yield* postgres.emptyDatabase;
 	const context = yield* Layer.build(client);
 	const database: typeof client = Layer.succeedContext(context);
 	const sql = Context.get(context, SqlClient);
 	const bazaar = yield* openBazaar({
 		store: layerPostgres(database),
-		host: layerOneProcess.pipe(Layer.provide(database), Layer.orDie)
+		host: oneProcessWith(seams).pipe(Layer.provide(database), Layer.orDie)
 	});
 	const linesOf = (text: string) =>
 		Effect.gen(function* () {
@@ -91,7 +91,7 @@ const openPostgres = Effect.gen(function* () {
 
 describe.each([
 	['memory', Effect.suspend(() => openBazaar())],
-	['Postgres', Effect.suspend((): Effect.Effect<Bazaar, unknown, Scope.Scope> => openPostgres)]
+	['Postgres', Effect.suspend((): Effect.Effect<Bazaar, unknown, Scope.Scope> => openPostgres())]
 ] as const)('a view of the team in %s', (_, open) => {
 	test('opens for everybody who may open the list as it was saved, with who saved it and when', () =>
 		run(
@@ -424,23 +424,86 @@ test('a field that is hidden in some records closes a filter and keeps its colum
 		})
 	));
 
-test('leaves the rest of the pulse whole when the views of the team fail', () =>
+const GONE: ReadonlyArray<readonly [string, Partial<SavedView>]> = [
+	['a list that the panel no longer has', { resource: 'Gone' }],
+	['a lens that the list no longer has', { lens: 'Gone' }],
+	['a list that no longer shares views', { resource: 'Secrets' }]
+];
+
+test.each(GONE)('a view of %s is told to nobody, and leaves room for 200 others', (_, place) =>
 	run(
 		Effect.gen(function* () {
-			const { ada, ben, people } = yield* openBazaar();
+			const { dee, keptBefore } = yield* openBazaar();
+			const views = Array.from({ length: 200 }, (__, at) => ({ ...PLAIN, ...place, id: `v${at}` }));
+			yield* keptBefore(views);
+			expect(yield* viewsFor(dee)).toEqual([]);
+			expect(yield* told(drop(dee, 1, { ...place, id: 'v0' }))).toEqual(NOT_SHARED);
+			yield* keep(dee);
+			expect(yield* viewsFor(dee)).toMatchObject([{ id: 'v1', resource: 'Products' }]);
+		})
+	)
+);
+
+test.each([
+	['a list', BREAKS, {}],
+	['a lens', LENS_BREAKS, { lens: 'Drafts' }]
+] as const)('%s whose rule throws closes its own views, and the others stay', (_, broken, place) =>
+	run(
+		Effect.gen(function* () {
+			const { dee, people } = yield* openBazaar();
+			yield* keep(dee, { ...place, id: 'broken', filters: {} });
+			const other = { search: '', filters: {}, sort: null, columns: [], resource: 'Suppliers' };
+			yield* keep(dee, { ...other, id: 'other' });
+			const reader = people.get('u-dee-75');
+			if (!reader) throw new Error('Dee is missing');
+			people.set(reader.id, { ...reader, hidden: [broken] });
+			expect(yield* viewsFor(dee)).toMatchObject([{ id: 'other' }]);
+			people.set(reader.id, reader);
+			expect(yield* viewsFor(dee)).toHaveLength(2);
+		})
+	)
+);
+
+test('a lens whose rule throws refuses a change like one that is closed', () =>
+	run(
+		Effect.gen(function* () {
+			const { dee, people } = yield* openBazaar();
+			const lens = { lens: 'Drafts', filters: {} };
+			yield* keep(dee, lens);
+			const version = yield* versionOf(dee);
+			const reader = people.get('u-dee-75');
+			if (!reader) throw new Error('Dee is missing');
+			people.set(reader.id, { ...reader, hidden: [LENS_BREAKS] });
+			expect(yield* told(drop(dee, version, lens))).toEqual(NOT_SHARED);
+		})
+	));
+
+test.each([
+	['give no answer', Effect.never],
+	['fail', Effect.die('The team is away')]
+] as const)('leaves the rest of the pulse whole when the views of the team %s', (_, away) =>
+	run(
+		Effect.gen(function* () {
+			let isAway = false;
+			const { ada, ben } = yield* openPostgres({
+				hold: (object) =>
+					Effect.suspend(() => (isAway && object.includes('PilasterTeam') ? away : Effect.void))
+			});
 			yield* keep(ada);
 			const change = { _tag: 'Pin', entry: 'Products', before: null } as const;
 			yield* ben.PilasterArrange({ id: 'u-ben-72', changes: [change] });
-			const reader = people.get('u-ben-72');
-			if (!reader) throw new Error('Ben is missing');
-			people.set(reader.id, { ...reader, hidden: [BREAKS] });
-			const answer = yield* ben.PilasterPulse({ desk: null, team: null });
+			isAway = true;
+			const answer = yield* Effect.timeout(
+				ben.PilasterPulse({ desk: null, team: null }),
+				'10 seconds'
+			);
 			expect(answer).toMatchObject({ runs: [], desk: { pins: ['Products'] } });
 			expect(answer).not.toHaveProperty('team');
-			people.set(reader.id, reader);
+			isAway = false;
 			expect(yield* viewsFor(ben)).toHaveLength(1);
 		})
-	));
+	)
+);
 
 const isOfDesk = (line: string) => line.includes('PilasterDesk');
 
@@ -448,7 +511,7 @@ describe('the database of the team', () => {
 	test('has no text of a view that was removed or saved again', () =>
 		run(
 			Effect.gen(function* () {
-				const { ada, isNowhere, linesOf } = yield* openPostgres;
+				const { ada, isNowhere, linesOf } = yield* openPostgres();
 				yield* keep(ada, { search: 'EarlierText' });
 				expect(yield* linesOf('EarlierText')).not.toEqual([]);
 				yield* keep(ada, { search: 'LaterText' }, yield* versionOf(ada));
@@ -462,7 +525,7 @@ describe('the database of the team', () => {
 	test('has no view with the name of a person as soon as they are forgotten', () =>
 		run(
 			Effect.gen(function* () {
-				const { ada, forget, isNowhere, linesOf } = yield* openPostgres;
+				const { ada, forget, isNowhere, linesOf } = yield* openPostgres();
 				yield* keep(ada);
 				yield* isNowhere('Ada Lovelace', (line) => !line.includes('PilasterTeamArranged'));
 				const ofViews = Effect.map(linesOf('Ada Lovelace'), (lines) =>
@@ -477,7 +540,7 @@ describe('the database of the team', () => {
 	test('has neither the id nor the name of a person who was forgotten outside the key of their empty desk, a refused save included', () =>
 		run(
 			Effect.gen(function* () {
-				const { ada, cem, forget, isNowhere, linesOf, team } = yield* openPostgres;
+				const { ada, cem, forget, isNowhere, linesOf, team } = yield* openPostgres();
 				yield* keep(ada);
 				yield* told(keep(cem, { name: 'Late' }, 99));
 				expect(yield* linesOf('Ada Lovelace')).not.toEqual([]);
@@ -485,6 +548,31 @@ describe('the database of the team', () => {
 				yield* isNowhere('Ada Lovelace');
 				yield* isNowhere('u-ada-71', isOfDesk);
 				expect((yield* team).views).toMatchObject([{ id: 'v1', by: null }]);
+			})
+		));
+
+	test('has no text of the views that a developer forgets, also of a list that is gone', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, dee, forgetViews, keptBefore, linesOf, team } = yield* openPostgres();
+				const gone = { ...PLAIN, resource: 'Gone', search: 'GoneText' };
+				yield* keptBefore([gone, { ...gone, id: 'v2', lens: 'Old' }]);
+				yield* keep(ada, { search: 'FirstText' });
+				yield* keep(ada, { id: 'v3', search: 'KeptText' });
+				const ofViews = (text: string) =>
+					Effect.map(linesOf(text), (lines) =>
+						lines.filter((line) => line.includes('PilasterTeam'))
+					);
+				expect(yield* ofViews('GoneText')).not.toEqual([]);
+				expect(yield* forgetViews(({ resource }) => resource === 'Gone')).toBe(2);
+				expect(yield* ofViews('GoneText')).toEqual([]);
+				expect((yield* team).views).toHaveLength(2);
+				const isOfAda = ({ savedBy, search }: { savedBy: string | null; search: string }) =>
+					savedBy === 'Ada Lovelace' && search.includes('First');
+				expect(yield* forgetViews(isOfAda)).toBe(1);
+				expect(yield* ofViews('FirstText')).toEqual([]);
+				expect(yield* forgetViews(isOfAda)).toBe(0);
+				expect(yield* viewsFor(dee)).toMatchObject([{ id: 'v3', search: 'KeptText' }]);
 			})
 		));
 });
