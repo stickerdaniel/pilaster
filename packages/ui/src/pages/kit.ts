@@ -442,9 +442,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		},
 		badge,
 		cells: setup.cellsOf(resourceName),
-		panel,
-		holds,
-		pagesOf: setup.pagesOf,
+		setup,
 		shapeOf: (action: AnyAction) => shapes.get(action) ?? 'dialog',
 		actionNamed: (name: string) =>
 			[create, update, ...actions].find((action) => action?.actionName === name),

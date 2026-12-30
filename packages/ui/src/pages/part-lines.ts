@@ -45,7 +45,6 @@ import {
 	thereIn,
 	type PartRow
 } from './part-drafts.ts';
-import { kept } from './saved.ts';
 
 const Row = Schema.Struct({
 	id: Schema.String,
@@ -78,7 +77,7 @@ const LinesProps = Schema.Struct({
 	went: Went,
 	uploads: Uploads,
 	record: Schema.NullOr(Schema.String),
-	adding: kept<Adding | null>()
+	adding: Schema.Unknown as unknown as Schema.Codec<Adding | null | undefined, unknown>
 });
 type LinesProps = typeof LinesProps.Type;
 
@@ -603,10 +602,9 @@ const partLinesOf = (kit: Kit, own: AnyBoundField, files?: FormFiles) => {
 					optional,
 					busy,
 					help:
-						h.props.adding?.help(`${drafts.field.id} ${row.id} ${field.id}`, draft) ??
-						(was === undefined || isTaken
+						was === undefined || isTaken
 							? field.help
-							: `Was ${field.textOf(was, nameIn(label, field.id, was)) || 'empty'}`),
+							: `Was ${field.textOf(was, nameIn(label, field.id, was)) || 'empty'}`,
 					error,
 					remedy: remedyFor(notes, inLanguage(wholeTitleOf(field).toLowerCase(), own))
 				};
@@ -642,7 +640,7 @@ const partLinesOf = (kit: Kit, own: AnyBoundField, files?: FormFiles) => {
 									missing: lacking.includes(entry),
 									invalid: error !== undefined,
 									onChange: typed,
-									offer: h.props.adding?.offer(field)
+									...h.props.adding?.at(`${drafts.field.id} ${row.id} ${field.id}`, field, draft)
 								})
 					);
 			};

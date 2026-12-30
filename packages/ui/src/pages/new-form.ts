@@ -9,7 +9,10 @@ import { ReadChoices, type Choices } from '#repo/fields/internal';
 import type { Layer, Outcome } from './adding.ts';
 import { formFallback } from './fallbacks.ts';
 import type { AnyRow, Kit } from './kit.ts';
-import { kept, News, SavedChange } from './saved.ts';
+import { SavedChange, type News } from './saved.ts';
+
+const kept = <A>() => Schema.Unknown as unknown as Schema.Codec<A, unknown>;
+const News = kept<News>();
 
 const NewFormProps = Schema.Struct({
 	layer: kept<Layer>(),
@@ -160,18 +163,18 @@ export const NewForm = Html.component({
 			const row = { record: { ...record, id }, labels } as unknown as AnyRow;
 			const label = kit.titleOf(row, $.props.person);
 			return $.set({ ...$.model, made: { id, label }, stays }).emit(
-				NewFormEvents.Told({ news: { saved: change } })
+				NewFormEvents.Told({ news: { saved: { change, stays: true } } })
 			);
 		},
 		Told: ($, { news }) => {
-			const { saved, refused, drafts = {}, isUsed } = news;
+			const { saved, answer, drafts = {}, isUsed } = news;
 			const { other } = $.model;
 			if (saved) return $.emit(NewFormEvents.Told({ news }));
 			if (isUsed && other)
 				return $.set({ ...$.model, told: true, open: false }).emit(
 					NewFormEvents.Chose({ choice: other })
 				);
-			const taken = refused ? takenBy(refused, drafts) : null;
+			const taken = answer?.rejection ? takenBy(answer.rejection, drafts) : null;
 			return $.set({
 				...$.model,
 				taken: taken && { ...taken, label: drafts[taken.field] ?? '' },

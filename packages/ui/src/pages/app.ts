@@ -939,8 +939,7 @@ export const appOf = (
 						Saved: (saved) => AppMessage.Saved({ ...saved, turn }),
 						Started: ({ id }) => AppMessage.Started({ turn, id }),
 						Unanswered: () => AppMessage.Unanswered({ turn }),
-						Told: ({ news: { saved: change } }) =>
-							change && AppMessage.Saved({ turn: EDITING, change, stays: true }),
+						Told: ({ news: { saved } }) => saved && AppMessage.Saved({ ...saved, turn }),
 						Closed: () => AppMessage.Closed({ turn }),
 						Released: () => (turn === EDITING ? AppMessage.ReleasedForm() : undefined),
 						Settled: () => AppMessage.Settled({ turn })

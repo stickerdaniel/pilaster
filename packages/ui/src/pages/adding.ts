@@ -14,7 +14,7 @@ import type { Drafts } from './entries.ts';
 import { formFallback } from './fallbacks.ts';
 import type { Kit } from './kit.ts';
 import { labelWith, nameIn, rowsIn } from './part-drafts.ts';
-import { formOf, type InputNeeds } from './record-form.ts';
+import type { InputNeeds } from './record-form.ts';
 import type { News } from './saved.ts';
 
 const MOST_LAYERS = 3;
@@ -69,10 +69,14 @@ interface Filled {
 
 export interface Adding {
 	readonly asks: (field: AnyBoundField | undefined, draft: string) => boolean;
-	readonly offer: (field: AnyBoundField) => Offer | undefined;
-	readonly help: (key: string, draft: string | undefined) => string | undefined;
+	readonly at: (
+		key: string,
+		field: AnyBoundField,
+		draft: string | undefined
+	) => { readonly offer: Offer | undefined; readonly help?: string };
 	readonly asked: (
-		model: Parameters<typeof formOf>[0] & Filled,
+		form: string,
+		model: Filled & { readonly seen: { readonly action: string | null } },
 		typed: Typed
 	) => Adding | undefined;
 	readonly drawn: <Msg>(
@@ -152,13 +156,13 @@ export const addingOf = (
 	const { resourceName } = kit.resource;
 	const depth = nested?.depth ?? 0;
 	const targetOf = ({ relation }: AnyBoundField) =>
-		kit.panel.resources.find(({ schema }) => schema === relation);
+		kit.setup.panel.resources.find(({ schema }) => schema === relation);
 	const asks: Adding['asks'] = (field, draft) =>
 		field?.creates === true && idsIn(draft).includes(NEW);
-	const offer: Adding['offer'] = (field) => {
+	const offerFor = (field: AnyBoundField): Offer | undefined => {
 		const { create, noun } = targetOf(field) ?? {};
 		if (!field.creates || !create?.saves || !noun || depth >= MOST_LAYERS - 1) return undefined;
-		return kit.holds(person)(create.right)
+		return kit.setup.holds(person)(create.right)
 			? { row: (term, isSettled) => newRow(`New ${noun.one}`, term, isSettled) }
 			: { empty: `No matches. You can choose ${withArticle(noun.one)}, but not create one.` };
 	};
@@ -203,23 +207,21 @@ export const addingOf = (
 		return undefined;
 	};
 
-	const at = (state: State): Adding => ({
+	const withState = (state: State): Adding => ({
 		asks,
-		offer,
-		help: (key, draft = '') => {
-			const note = state.notes[key];
-			return note && (draft === note.held || draft.includes(JSON.stringify(note.held)))
-				? note.text
-				: undefined;
+		at: (key, field, draft = '') => {
+			const { held = '', text = '' } = state.notes[key] ?? {};
+			const isNoted = text !== '' && (draft === held || draft.includes(JSON.stringify(held)));
+			return { offer: offerFor(field), ...(isNoted && { help: text }) };
 		},
-		asked: (model, typed) => {
+		asked: (form, model, typed) => {
 			const action = kit.actionNamed(model.seen.action ?? '');
 			const { drafts } = model;
-			const place = action && placeOf(action, formOf(model), typed, drafts);
-			const pages = place && kit.pagesOf(targetOf(place.field)?.resourceName ?? '');
+			const place = action && placeOf(action, form, typed, drafts);
+			const pages = place && kit.setup.pagesOf(targetOf(place.field)?.resourceName ?? '');
 			if (!pages) return undefined;
 			const draft = heldAt(place, { drafts, labels: {} });
-			return at({ ...state, turn: state.turn + 1, layer: { ...place, pages, draft } });
+			return withState({ ...state, turn: state.turn + 1, layer: { ...place, pages, draft } });
 		},
 		drawn: (h, filled, typedFrom, tell) => {
 			const { layer, turn, notes } = state;
@@ -251,7 +253,7 @@ export const addingOf = (
 					Ended: ({ outcome }) => {
 						const note = noteOn(outcome);
 						return tell({
-							adding: at({
+							adding: withState({
 								turn,
 								layer: outcome.left ? null : layer,
 								notes: note ? { ...notes, [key]: note } : notes
@@ -264,5 +266,5 @@ export const addingOf = (
 			});
 		}
 	});
-	return at({ turn: 0, layer: null, notes: {} });
+	return withState({ turn: 0, layer: null, notes: {} });
 };

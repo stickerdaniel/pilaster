@@ -15,17 +15,13 @@ export const SavedChange = Schema.Struct({
 });
 export type SavedChange = typeof SavedChange.Type;
 
-export const kept = <A>() => Schema.Unknown as unknown as Schema.Codec<A, unknown>;
-
 export interface News {
-	readonly adding?: Adding;
-	readonly saved?: SavedChange;
-	readonly refused?: unknown;
+	readonly adding?: Adding | undefined;
+	readonly saved?: { readonly change: SavedChange; readonly stays: true };
+	readonly answer?: { readonly _tag: string; readonly rejection?: unknown };
 	readonly drafts?: Readonly<Record<string, string>>;
 	readonly isUsed?: boolean;
 }
-export const News = kept<News>();
-
 export interface Nested {
 	readonly depth: number;
 	readonly begins: {
@@ -39,8 +35,6 @@ export interface Nested {
 		told: (news: News) => Msg
 	) => { readonly error?: string; readonly remedy?: Remedy<Msg> | undefined } | null;
 }
-export const Nested = kept<Nested>();
-
 const valuesOf = (record: object) => record as Values;
 type Seen = NonNullable<AnyRow['seenAt']>;
 interface Stored {

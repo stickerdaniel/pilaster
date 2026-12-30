@@ -90,10 +90,11 @@ import {
 	type Labels
 } from './kit.ts';
 import { LanguageSwitch, MissingNote, RefusedNote } from './languages.ts';
+import { loadAdding } from './late-record.ts';
 import { inLineGroups, LineGroup } from './line-group.ts';
 import { PlaceLinks } from './places.ts';
 import { NO_RIGHT, NOT_ACCEPTED, refusalOn } from './refusals.ts';
-import { applySaved, kept, Nested, News, SavedChange, sentFrom } from './saved.ts';
+import { applySaved, SavedChange, sentFrom, type Nested, type News } from './saved.ts';
 import { Many } from './selection.ts';
 
 const Texts = Schema.Record(Schema.String, Schema.String);
@@ -112,9 +113,11 @@ const FormProps = Schema.Struct({
 	given: Schema.Record(Schema.String, Schema.Struct({ id: Schema.String, label: Schema.String })),
 	typed: Schema.optional(TypedAhead),
 	anchor: Schema.optional(Schema.String),
-	nested: Schema.optional(Nested)
+	nested: Schema.optional(Schema.Unknown as unknown as Schema.Codec<Nested, unknown>)
 });
 type FormProps = typeof FormProps.Type;
+
+const Heard = { news: Schema.Unknown as unknown as Schema.Codec<News, unknown> };
 
 const FormEvents = UiSchema.TaggedEnum({
 	Placed: {},
@@ -122,7 +125,7 @@ const FormEvents = UiSchema.TaggedEnum({
 	Saved: { change: Schema.NullOr(SavedChange), stays: Schema.Boolean },
 	Started: { id: Schema.String },
 	Unanswered: {},
-	Told: { news: News },
+	Told: Heard,
 	Closed: {},
 	Released: {},
 	Settled: {}
@@ -175,12 +178,12 @@ const FormModel = Schema.Struct({
 	files: FormUploads,
 	answer: Schema.NullOr(Answered),
 	late: Schema.Boolean,
-	adding: kept<Adding | null>(),
+	adding: Schema.Unknown as unknown as Schema.Codec<Adding | null | undefined, unknown>,
 	run: Run
 });
 type FormModel = typeof FormModel.Type;
 
-export const formOf = ({ seen, round }: FormModel) => `${seen.action} ${seen.turn} ${round}`;
+const formOf = ({ seen, round }: FormModel) => `${seen.action} ${seen.turn} ${round}`;
 
 const knownLabels = (labels: Labels) =>
 	Object.fromEntries(
@@ -312,7 +315,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 		Typed: { ...Draft.fields, upload: MayStart, also: Schema.optional(Draft) },
 		Moved: { id: Schema.String, state: UploadState },
 		TookTheirs: { inputs: Names, focus: Schema.String },
-		Told: { news: News },
+		Told: Heard,
 		PickedLanguage: { language: Schema.String },
 		WentTo: {
 			language: Schema.UndefinedOr(Schema.String),
@@ -1014,7 +1017,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 			Moved: ($, { id, state }) => moved($, id, state),
 			Typed: ($, { also, ...typed }) => {
 				const { model } = $;
-				const adding = model.adding?.asked(model, typed);
+				const adding = model.adding?.asked(formOf(model), model, typed);
 				return adding
 					? $.set({ ...model, adding })
 					: told(
@@ -1056,10 +1059,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 			Answered: ($, { answer }) =>
 				toldAtOnce($, answered($, answer), answer._tag).emit(
 					FormEvents.Told({
-						news: {
-							refused: answer._tag === 'Refused' && answer.rejection,
-							drafts: $.model.drafts
-						}
+						news: { answer, drafts: $.model.drafts }
 					})
 				),
 			AnsweredStart: ($, { answer }) => toldAtOnce($, answeredStart($, answer), answer._tag),
@@ -1080,9 +1080,8 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 				Subscription.make('adding', [], () =>
 					Stream.fromEffect(
 						Effect.promise(() =>
-							import('./adding.ts').then(
-								({ addingOf }) => FormMessage.Told({ news: { adding: addingOf(kit, props) } }),
-								() => FormMessage.Told({ news: {} })
+							loadAdding().then((late) =>
+								FormMessage.Told({ news: { adding: late?.addingOf(kit, props) } })
 							)
 						)
 					)
@@ -1120,8 +1119,8 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 			const framed = isForm(action);
 			const { nested } = h.props;
 			const { adding } = model;
-			const declared = action ? kit.shapeOf(action) : 'dialog';
-			const shape = nested && declared === 'page' ? 'panel' : declared;
+			const own = action ? kit.shapeOf(action) : 'dialog';
+			const shape = nested && own === 'page' ? 'panel' : own;
 			const paged = !look && shape === 'page';
 			const isLeftOut = (entry: Entry) =>
 				action === kit.create &&
@@ -1258,7 +1257,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 					optional,
 					busy,
 					autofocus: !paged && entry === first,
-					help: isLost ? undefined : (adding?.help(id, drafts[id]) ?? help[id]),
+					help: isLost ? undefined : help[id],
 					reserved: isLost ? undefined : notes[id],
 					error: problem?.message,
 					repeats: noted !== id,
@@ -1294,7 +1293,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 								invalid: problem !== undefined,
 								told: toldIn(id),
 								onChange: typedFrom(id),
-								offer: adding?.offer(field)
+								...adding?.at(id, field, drafts[id])
 							});
 				return look || !inGrid
 					? input
@@ -1480,7 +1479,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 					late: model.late,
 					waits: model.submits,
 					anchor: h.props.anchor,
-					nested: nested !== undefined,
+					nested: !!nested,
 					who: h.props.who,
 					run
 				},
