@@ -139,7 +139,8 @@ export const PagedTable = <
 	Row extends { readonly id: string; readonly readAt?: number },
 	Field extends string,
 	R = never,
-	Needs = never
+	Needs = never,
+	Beside = never
 >(
 	h: Html.H<Msg>,
 	options: {
@@ -173,6 +174,7 @@ export const PagedTable = <
 		readonly onPageSize: (size: number) => Msg;
 		readonly onMove: (position: Position) => Msg;
 		readonly within: boolean;
+		readonly beside?: false | { readonly content: View.Children<Msg, Beside>[number] };
 		readonly editors?: Editors<Msg, R> | undefined;
 		readonly pencils:
 			| false
@@ -500,8 +502,9 @@ export const PagedTable = <
 	const counted = h.div
 		.class(
 			cn(
-				'hidden flex-1 text-sm text-muted-foreground tabular-nums lg:block',
-				isSelecting && 'lg:hidden',
+				'flex-1 text-sm text-muted-foreground tabular-nums',
+				within && 'hidden lg:block',
+				isSelecting && 'hidden',
 				editors?.foot && 'lg:flex-none'
 			)
 		)
@@ -540,48 +543,69 @@ export const PagedTable = <
 			counted,
 			editors?.foot,
 			selected,
-			h.div.class('flex w-full items-center gap-8 lg:w-fit').children(
-				h.div.class('hidden items-center gap-2 lg:flex').children(
-					h.span.class('text-sm font-medium').children('Rows per page'),
-					h.div.class('w-20').children(
-						Select(h, {
-							key: 'page-size',
-							props: {
-								label: 'Rows per page',
-								items: sizeItems(options.pageSizes, options.long?.offered),
-								value: String(options.long?.size ?? pageSize),
-								size: 'sm',
-								side: 'top'
-							},
-							onEmit: { Picked: ({ value }) => options.onPageSize(Number(value)) }
-						})
-					)
-				),
-				h.div.class('text-sm font-medium tabular-nums lg:min-w-32').children(
-					long?.foot ??
-						Option.match(pageCount, {
-							onNone: () => `Page ${position.page}`,
-							onSome: (count) => `Page ${position.page} of ${count}`
-						})
-				),
-				!long &&
-					h.div
-						.class('ml-auto flex items-center gap-2 lg:ml-0')
-						.children(
-							move(
-								'Go to first page',
-								ChevronsLeftIcon,
-								position.page > 1 ? FIRST_PAGE : undefined,
-								'hidden lg:flex'
-							),
-							move('Go to previous page', ChevronLeftIcon, previous),
-							move('Go to next page', ChevronRightIcon, next),
-							move('Go to last page', ChevronsRightIcon, last, 'hidden lg:flex')
+			h.div
+				.class(cn('flex items-center gap-8', (within || isSelecting) && 'w-full lg:w-fit'))
+				.children(
+					h.div.class('hidden items-center gap-2 lg:flex').children(
+						h.span.class('text-sm font-medium').children('Rows per page'),
+						h.div.class('w-20').children(
+							Select(h, {
+								key: 'page-size',
+								props: {
+									label: 'Rows per page',
+									items: sizeItems(options.pageSizes, options.long?.offered),
+									value: String(options.long?.size ?? pageSize),
+									size: 'sm',
+									side: 'top'
+								},
+								onEmit: { Picked: ({ value }) => options.onPageSize(Number(value)) }
+							})
 						)
-			)
+					),
+					h.div.class('min-w-28 text-sm font-medium tabular-nums lg:min-w-32').children(
+						long?.foot ??
+							Option.match(pageCount, {
+								onNone: () => `Page ${position.page}`,
+								onSome: (count) => `Page ${position.page} of ${count}`
+							})
+					),
+					!long &&
+						h.div
+							.class('ml-auto flex items-center gap-2 lg:ml-0')
+							.children(
+								move(
+									'Go to first page',
+									ChevronsLeftIcon,
+									position.page > 1 ? FIRST_PAGE : undefined,
+									'hidden lg:flex'
+								),
+								move('Go to previous page', ChevronLeftIcon, previous),
+								move('Go to next page', ChevronRightIcon, next),
+								move('Go to last page', ChevronsRightIcon, last, 'hidden lg:flex')
+							)
+				)
 		);
 
 	return h.div
 		.class(`flex min-h-0 min-w-0 flex-col ${within ? '@container col-span-full gap-3' : 'gap-6'}`)
-		.children(toolbar, framed, footer);
+		.children(
+			toolbar,
+			...(options.beside
+				? [
+						h.div
+							.class('flex min-h-0 gap-6')
+							.children(
+								h.div.class('flex min-h-0 min-w-0 flex-1 flex-col gap-6').children(framed, footer),
+								options.beside.content &&
+									h.aside
+										.key('beside')
+										.class('relative w-72 shrink-0 max-[1099px]:hidden')
+										.attr('aria-label', 'Numbers')
+										.children(
+											h.div.class('absolute inset-x-0 top-0').children(options.beside.content)
+										)
+							)
+					]
+				: [framed, footer])
+		);
 };

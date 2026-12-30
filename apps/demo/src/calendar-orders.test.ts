@@ -10,6 +10,7 @@ import {
 	isRefused,
 	kitOf,
 	NO_CELLS,
+	openMove,
 	saveCells,
 	type Cell,
 	type Cells
@@ -68,6 +69,7 @@ interface Told {
 	readonly asked: readonly Asked[];
 	readonly changes: readonly Change[];
 	readonly toasts: readonly string[];
+	readonly isMoving: boolean;
 }
 
 const stepOf = (told: Told): object => ({
@@ -77,14 +79,19 @@ const stepOf = (told: Told): object => ({
 	set: (model: Cells) => stepOf({ ...told, model }),
 	run: (...commands: ReadonlyArray<{ readonly asked?: Asked }>) =>
 		stepOf({ ...told, asked: [...told.asked, ...commands.flatMap(({ asked }) => asked ?? [])] }),
-	emit: ({ change }: { readonly change: Change }) =>
-		stepOf({ ...told, changes: [...told.changes, change] }),
+	emit: ({ change, is }: { readonly change?: Change; readonly is?: boolean }) =>
+		stepOf({
+			...told,
+			changes: [...told.changes, ...(change ? [change] : [])],
+			isMoving: is ?? told.isMoving
+		}),
 	send: (_: unknown, toast: object) =>
 		stepOf({ ...told, toasts: [...told.toasts, JSON.stringify(toast)] })
 });
 
 const stepped = (model: Cells, message: CellsMessage) => {
-	const step = stepOf({ model, asked: [], changes: [], toasts: [] });
+	const isMoving = openMove(model) !== undefined;
+	const step = stepOf({ model, asked: [], changes: [], toasts: [], isMoving });
 	const next = saveCells(
 		(resource) => (resource === 'Shifts' ? kit : undefined),
 		step as never,
@@ -159,6 +166,8 @@ const play = (seed: number) => {
 	const begun = new Map<number, Seen>();
 	let seen: Seen = { task: [], bayId: [], start: [], end: [] };
 	let held: { readonly drawn: Row; readonly seen: Seen } | undefined;
+	let wentBack = false;
+	let last: { readonly turn: number; readonly from: Gesture['values'] } | undefined;
 	let [others, losses] = [0, 0];
 
 	const onPage = () =>
@@ -181,6 +190,8 @@ const play = (seed: number) => {
 		const before = cells.all.filter(isRefused).map(({ turn }) => turn);
 		const told = stepped(cells, message);
 		cells = told.model;
+		if (told.isMoving !== (openMove(cells) !== undefined))
+			faults.push(`nobody hears that a move is ${told.isMoving ? 'saved' : 'on its way'}`);
 		changes = [...changes, ...told.changes];
 		sent = [
 			...sent,
@@ -243,12 +254,17 @@ const play = (seed: number) => {
 	const isMine = (id: string) => authors[id as Field]?.by !== 'her';
 	const isUnsure = (id: string) => unanswered.has(authors[id as Field]?.command ?? '');
 
+	const goesBack = () => {
+		wentBack = true;
+		last = undefined;
+	};
 	const arrive = (each: Sent) => {
 		each.isAnswered = true;
 		const answer = decide(each);
 		unanswered.delete(each.command);
 		story.push(`the answer to ${each.command} arrives`);
 		const waiting = cells.all.filter(({ stands }) => stands === 'waiting');
+		if (answer._tag === 'Refused') goesBack();
 		const isTold = send(CellsMessage.Answered({ turn: each.turn, answer, at: clock }));
 		if (!isTold || answer._tag !== 'Refused') return;
 		const { _tag } = answer.rejection as { readonly _tag: string };
@@ -268,6 +284,7 @@ const play = (seed: number) => {
 
 	const lift = () => {
 		held = { drawn: drawn(), seen };
+		wentBack = false;
 		story.push(`lifts ${JSON.stringify(valuesOf(held.drawn))}`);
 		send(CellsMessage.Lifted(moves.liftedFrom(onPage())));
 	};
@@ -299,6 +316,9 @@ const play = (seed: number) => {
 			Object.entries(wanted).filter(([id, value]) => valuesOf(lifted.drawn)[id as Field] !== value)
 		);
 		enter(CellsMessage.Typed({ cell }), values, lifted.seen);
+		const seenAt = valuesOf(lifted.drawn);
+		const places = Object.keys(cell.move?.values ?? {}).map((id) => [id, seenAt[id as Field]]);
+		last = wentBack ? undefined : { turn: cells.turns, from: Object.fromEntries(places) };
 	};
 	const type = () => {
 		const row = onPage();
@@ -319,11 +339,21 @@ const play = (seed: number) => {
 		enter(CellsMessage.Typed({ cell }), { task }, { ...seen, task: inList });
 	};
 	const undo = () => {
-		const before = Object.entries(cells.back?.move?.values ?? {});
+		const before = valuesOf(drawn());
+		const open = openMove(cells);
+		const place = (open ?? cells.back)?.turn === last?.turn ? last?.from : undefined;
+		begun.set(cells.turns + 1, seen);
+		send(CellsMessage.Undone());
 		const now = valuesOf(drawn());
-		const changed = before.filter(([id, value]) => now[id as Field] !== value);
-		story.push(`undoes to ${JSON.stringify(Object.fromEntries(before))}`);
-		enter(CellsMessage.Undone(), Object.fromEntries(changed), seen);
+		const ids = FIELDS.filter((id) => id in (cells.all.at(-1)?.move?.values ?? {}));
+		const values = Object.fromEntries(
+			ids.flatMap((id) => (now[id] === before[id] ? [] : [[id, now[id]]]))
+		);
+		story.push(`undoes to ${JSON.stringify(values)}`);
+		gestures.push({ values, isTold: false });
+		for (const [id, value] of Object.entries(place ?? {}))
+			if (now[id as Field] !== value)
+				faults.push(`Undo brings ${id} to ${now[id as Field]}, and it was ${value}`);
 	};
 	const changeByHer = () => {
 		others += 1;
@@ -353,13 +383,14 @@ const play = (seed: number) => {
 		if (!cells.all.some(({ stands, move }) => stands === 'waiting' && move))
 			unanswered.add(each.command);
 		const attempt = { commandId: each.command, newId: 'n', key: 'k' } as never;
-		send(
+		const isTold = send(
 			CellsMessage.Answered({
 				turn: each.turn,
 				answer: { _tag: 'Unanswered', attempt } as Answer,
 				at: clock
 			})
 		);
+		if (isTold) goesBack();
 	};
 	const again = () => {
 		const cell = moves.refusedIn(cells);
@@ -384,7 +415,7 @@ const play = (seed: number) => {
 		[() => held !== undefined, drop],
 		[() => !held, quick],
 		[() => !held, type],
-		[() => !held && cells.back !== null, undo],
+		[() => !held && (cells.back !== null || openMove(cells) !== undefined), undo],
 		[() => others < 2, changeByHer],
 		[() => true, readAgain],
 		[() => undecided().length > 0, () => void decide(pick(undecided()))],

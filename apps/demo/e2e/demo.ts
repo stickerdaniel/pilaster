@@ -88,11 +88,13 @@ export const open = async (
 		readonly person?: string;
 		readonly editor?: () => Promise<'loads' | 'fails'>;
 		readonly shape?: 'dialog' | 'panel' | undefined;
+		readonly file?: string;
 	} = {}
 ) => {
 	await signIn(page, options.person);
 	const gate = Promise.withResolvers<void>();
 	const { held = false, shape, editor, path = '/bookings' } = options;
+	const file = shape ? 'e2e/shaped.html' : options.file;
 	if (held)
 		await page.route(`${url}/api/`, async (route) => {
 			const body = route.request().postData() ?? '';
@@ -105,13 +107,12 @@ export const open = async (
 			const isEditor = (await readFile(file, 'utf8')).includes('ProseMirror');
 			return isEditor && (await editor()) === 'fails' ? route.abort() : route.continue();
 		});
-	if (shape) {
-		await page.addInitScript((shape) => sessionStorage.setItem('shape', shape), shape);
+	if (shape) await page.addInitScript((shape) => sessionStorage.setItem('shape', shape), shape);
+	if (file)
 		await page.route(
 			(address) => address.origin === url && !/^\/(api|assets)\//.test(address.pathname),
-			(route) => route.fulfill({ path: join(DIST, 'e2e/shaped.html') })
+			(route) => route.fulfill({ path: join(DIST, file) })
 		);
-	}
 	const settled = settles(page);
 	await page.goto(`${url}${path}`);
 	return { answer: () => gate.resolve(), settled };
@@ -122,12 +123,12 @@ export const signOut = async (page: Page) => {
 	await page.getByRole('menuitem', { name: 'Sign out' }).click();
 };
 
-export const holdBack = async (page: Page, tag: string) => {
+export const holdBack = async (page: Page, tag: string, only = '') => {
 	const gate = Promise.withResolvers<void>();
 	const held: string[] = [];
 	await page.route('**/api/', async (route) => {
 		const asked = route.request().postData() ?? '';
-		if (asked.includes(`"tag":"${tag}"`)) {
+		if (asked.includes(`"tag":"${tag}"`) && asked.includes(only)) {
 			held.push(asked);
 			await gate.promise;
 		}
@@ -186,6 +187,7 @@ export const holdTasks = async (page: Page, from?: string) => {
 			held = [];
 		}).observe(document, { subtree: true, childList: true });
 		addEventListener('hold', () => (armed = true));
+		addEventListener('hold now', () => (held ??= []));
 		addEventListener('release', () => {
 			armed = false;
 			const runs = held ?? [];
@@ -193,9 +195,13 @@ export const holdTasks = async (page: Page, from?: string) => {
 			for (const run of runs) run();
 		});
 	}, from);
-	const tell = (name: 'hold' | 'release') =>
+	const tell = (name: 'hold' | 'hold now' | 'release') =>
 		page.evaluate((name) => void dispatchEvent(new Event(name)), name);
-	return { fromNextPopup: () => tell('hold'), release: () => tell('release') };
+	return {
+		fromNow: () => tell('hold now'),
+		fromNextPopup: () => tell('hold'),
+		release: () => tell('release')
+	};
 };
 
 export const tabTo = async (target: Locator) => {

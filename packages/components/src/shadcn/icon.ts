@@ -206,6 +206,13 @@ export const CodeXmlIcon: IconData = [
 	['path', { d: 'm6 8-4 4 4 4' }],
 	['path', { d: 'm14.5 4-5 16' }]
 ];
+export const ChartColumnIcon: IconData = [
+	['path', { d: 'M3 3v16a2 2 0 0 0 2 2h16' }],
+	['path', { d: 'M18 17V9' }],
+	['path', { d: 'M13 17V5' }],
+	['path', { d: 'M8 17v-3' }]
+];
+
 export const Columns3Icon: IconData = [
 	['rect', { width: '18', height: '18', x: '3', y: '3', rx: '2' }],
 	['path', { d: 'M9 3v18' }],

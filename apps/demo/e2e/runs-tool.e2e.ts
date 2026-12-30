@@ -181,9 +181,9 @@ test('a person without an action loads neither the button nor the bar of a selec
 	const loaded: string[] = [];
 	page.on('request', (request) => loaded.push(new URL(request.url()).pathname));
 	const code = (name: string) => loaded.filter((path) => path.startsWith(`/assets/${name}`));
-	await open(page, await start(fixtures(8)));
+	const { settled } = await open(page, await start(fixtures(8)));
 	await expect(page.getByRole('row')).toHaveCount(9);
-	await page.waitForLoadState('networkidle');
+	await settled();
 	expect(code('runs-tool')).toEqual([]);
 	expect(code('popover')).toEqual([]);
 	await visit(page, '/repairs');

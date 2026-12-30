@@ -130,7 +130,7 @@ A move runs the action to edit with `start`, `end` and `beside`. So this action 
 
 The length of a record stays the same over a change of the clock. A record above the hours moves by whole days. A time that the clock skips becomes the next one that exists.
 
-After a move, a message has "Undo" for 10 seconds. `Ctrl Z` does the same. A move counts from what the person saw when they began it. So a change that somebody else made to the same fields meanwhile stays, and the person reads who made it. When the server refuses the move, the block goes back, and the person reads the reason of the [refusal](actions.md) beside it. When no answer arrives, the block goes back too, and "Try again" sends the same move once more. It counts once.
+After a move, a message has "Undo" for 10 seconds. `Ctrl Z` does the same, also while the move is still being saved. A move counts from what the person saw when they began it. So a change that somebody else made to the same fields meanwhile stays, and the person reads who made it. When the server refuses the move, the block goes back, and the person reads the reason of the [refusal](actions.md) beside it. When no answer arrives, the block goes back too, and "Try again" sends the same move once more. It counts once.
 
 ## The address
 
