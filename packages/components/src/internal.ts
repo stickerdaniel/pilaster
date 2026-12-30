@@ -172,6 +172,8 @@ export {
 	Toaster,
 	ToastProvider,
 	undoToast,
+	lastingToast,
+	stayedToast,
 	waitingToast
 } from './shadcn/toaster.ts';
 export { cn } from './shadcn/utils.ts';

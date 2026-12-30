@@ -150,7 +150,7 @@ test('each conflict names the part, and the values of the first person stay', ()
 			]);
 			expect(yield* refused([m, s, l])).toEqual([{ field: 'sizes', ...by }]);
 			const same = yield* send(bo, 1, [s, { ...m, price: 11 }, l]);
-			expect(same.reply).toEqual({ record: null });
+			expect(same.reply).toEqual({ record: null, changed: [] });
 			expect(sizesOf(yield* readOf(bo, same.commits))).toEqual([
 				l,
 				{ ...m, price: 11, note: { en: '', de: 'Mittel' } }
@@ -167,7 +167,7 @@ test('a removed part that somebody brought back and changed goes back to the sen
 			yield* sending([s, l])(bo, 2, [s, m, l]);
 			const back = (revision: number) => sending([s, l])(ada, revision, [s, m, l]);
 			const { reply } = yield* back(2);
-			expect(reply).toEqual({ record: null });
+			expect(reply).toEqual({ record: null, changed: [] });
 			const { commits } = yield* send(bo, 3, [s, { ...m, price: 12 }, l]);
 			expect(yield* Effect.flip(back(2))).toMatchObject({
 				_tag: 'ChangedMeanwhile',

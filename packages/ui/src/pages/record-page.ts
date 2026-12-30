@@ -27,6 +27,7 @@ import { refusalIn } from '../resource/resource-queries.ts';
 import { archivedNote } from './archive.ts';
 import {
 	AnyRow,
+	Before,
 	labelsOf,
 	PageEvents,
 	plainRow,
@@ -52,7 +53,7 @@ const RecordMessage = UiSchema.TaggedEnum({
 	ToggledGroup: { group: Schema.String },
 	ClickedBack: { past: Schema.Int, at: Schema.Number },
 	OpenedBack: {},
-	SavedBack: { change: SavedChange },
+	SavedBack: { change: SavedChange, before: Before },
 	ClosedBack: {},
 	Landed: {}
 });
@@ -520,7 +521,7 @@ export const recordPageOf = (
 					back: (back) => (back.to ? back : { turn: back.turn + 1, to: { past, at }, waits: true })
 				}),
 			OpenedBack: ($) => $.evolve({ back: (back) => ({ ...back, waits: false }) }),
-			SavedBack: ($, { change }) => $.emit(PageEvents.Saved({ change })),
+			SavedBack: ($, saved) => $.emit(PageEvents.Saved(saved)),
 			ClosedBack: ($) =>
 				$.evolve({ back: ({ turn }) => ({ turn, to: null, waits: false }) }).run(
 					FocusIfLost.make({ ref: Heading }).pipe(Command.asNoop)
@@ -638,7 +639,7 @@ export const recordPageOf = (
 							},
 							onEmit: {
 								Arrived: () => RecordMessage.OpenedBack(),
-								Saved: ({ change }) => RecordMessage.SavedBack({ change }),
+								Saved: (saved) => RecordMessage.SavedBack(saved),
 								Closed: () => RecordMessage.ClosedBack()
 							},
 							fallback: ({ _tag }) => formFallback(h, _tag === 'Failure')

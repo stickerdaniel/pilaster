@@ -36,6 +36,18 @@ export const undoToast = (id: string, title: string) => ({
 	toast: { id, title, type: UNDO, timeout: UNDO_TIME }
 });
 
+export const lastingToast = (id: string, title: string, description: string) => ({
+	_tag: 'RequestedAdd' as const,
+	toast: { id, title, description, type: 'success', timeout: UNDO_TIME }
+});
+
+const OPENS = 'opens';
+
+export const stayedToast = (id: string, title: string, description: string, opens: boolean) => ({
+	_tag: 'RequestedAdd' as const,
+	toast: { id, title, description, type: opens ? OPENS : 'failed', timeout: 0 }
+});
+
 const isDone = (type: string | undefined) => type === 'success' || type === UNDO;
 
 const TOAST = cn(
@@ -124,7 +136,16 @@ export const Toaster = <Msg>(
 									})
 										.key('again')
 										.children('Try again'),
-								(toast.type === 'unanswered' || toast.type === 'failed') &&
+								toast.type === OPENS &&
+									Button(h, {
+										variant: 'outline',
+										size: 'sm',
+										element: toaster.action({ element: h.button, toast }),
+										onPress: onPress(toast.id)
+									})
+										.key('open')
+										.children('Open'),
+								['unanswered', 'failed', OPENS].includes(toast.type ?? '') &&
 									Button(h, {
 										variant: 'ghost',
 										size: 'icon-sm',

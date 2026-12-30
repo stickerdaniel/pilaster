@@ -4,7 +4,14 @@ import type { DashboardPage } from './dashboard.ts';
 import type { StartedExport } from './exporting.ts';
 import type { Desk } from './desk.ts';
 import { pageFallback, recordFallback } from './fallbacks.ts';
-import { capital, importTitle, type AnyRow, type PageEvents, type TypedAhead } from './kit.ts';
+import {
+	capital,
+	importTitle,
+	type AnyRow,
+	type Before,
+	type PageEvents,
+	type TypedAhead
+} from './kit.ts';
 import type { Navigation } from './navigation.ts';
 import type { GoingRun } from './selection.ts';
 import { listId, listSection } from './record-lists.ts';
@@ -69,6 +76,7 @@ interface Shown<Msg> {
 			readonly turn: number;
 			readonly change: SavedChange;
 			readonly stays: boolean;
+			readonly before: Before | undefined;
 		}) => Msg;
 	};
 }
@@ -113,8 +121,8 @@ export const contentOf =
 				on.Chose({ key, choice }),
 			Exported: ({ asked }: Extract<PageEvents, { readonly _tag: 'Exported' }>) =>
 				on.SetExport({ exporting: { ...asked, resource, runs: true } }),
-			Saved: ({ change }: Extract<PageEvents, { readonly _tag: 'Saved' }>) =>
-				on.Saved({ turn: EDITING, change, stays: true })
+			Saved: ({ change, before }: Extract<PageEvents, { readonly _tag: 'Saved' }>) =>
+				on.Saved({ turn: EDITING, change, stays: true, before })
 		});
 
 		const titleOf = ({ resource, through }: ListOnPage) => {

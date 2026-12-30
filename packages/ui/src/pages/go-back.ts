@@ -25,6 +25,7 @@ import { clockTime, isSameDay, pastDay, pastTime, type ReadChoices } from '#repo
 import { lateAnswer } from '../action/late-answer.ts';
 import { Run } from '../action/run.ts';
 import { Surface } from '../action/surface.ts';
+import { SAVED } from '../cells/cells.ts';
 import { FocusFirstClash, FocusInput } from '../focus.ts';
 import { Attempt, refusalIn } from '../resource/resource-queries.ts';
 import { ARCHIVED } from './archive.ts';
@@ -44,9 +45,10 @@ import {
 	type Told,
 	type Trouble
 } from './go-back-lines.ts';
-import { AnyRow, labelsOf, plainRow, valuesOf, type Kit } from './kit.ts';
+import { AnyRow, Before, labelsOf, plainRow, valuesOf, type Kit } from './kit.ts';
 import { pairsIn } from './pair-list.ts';
 import { NO_RIGHT, NOT_ACCEPTED, refusalOn } from './refusals.ts';
+import { knownIn, readSince } from './known.ts';
 import { revisionIn, SavedChange, sentFrom } from './saved.ts';
 
 const Texts = Schema.Record(Schema.String, Schema.String);
@@ -63,7 +65,7 @@ const GoBackProps = Schema.Struct({
 
 const GoBackEvents = UiSchema.TaggedEnum({
 	Arrived: {},
-	Saved: { change: SavedChange },
+	Saved: { change: SavedChange, before: Before },
 	Closed: {}
 });
 
@@ -76,7 +78,13 @@ const Earlier = Schema.Struct({
 const GoBackModel = Schema.Struct({
 	open: Schema.Boolean,
 	opened: Schema.NullOr(
-		Schema.Struct({ first: AnyRow, row: AnyRow, newest: AnyRow, past: Earlier })
+		Schema.Struct({
+			first: AnyRow,
+			row: AnyRow,
+			newest: AnyRow,
+			former: AnyRow,
+			past: Earlier
+		})
 	),
 	isLost: Schema.Boolean,
 	out: Names,
@@ -175,7 +183,8 @@ export const goBackOf = (kit: Kit) => {
 		const { opened } = model;
 		if (!opened || revisionOf(row) < revisionOf(opened.newest)) return model;
 		const typed = typedAfter(planIn(person, opened, model), model, opened, row);
-		return { ...model, ...typed, opened: { ...opened, newest: row } };
+		const former = readSince(resource, opened.former, row);
+		return { ...model, ...typed, opened: { ...opened, newest: row, former } };
 	};
 
 	const touched = ($: Step, line: string): GoBackModel => {
@@ -229,8 +238,8 @@ export const goBackOf = (kit: Kit) => {
 
 	const saved = (
 		$: Step,
-		{ newest }: Held,
-		{ action, labels }: Plan,
+		{ former, newest }: Held & { readonly former: AnyRow },
+		{ action, labels, stored }: Plan,
 		{ reply, at, sent }: Extract<typeof Answer.Type, { readonly _tag: 'Saved' }>
 	) => {
 		const { id, person } = $.props;
@@ -249,9 +258,18 @@ export const goBackOf = (kit: Kit) => {
 		return $.set({ ...$.model, saved: true, open: false, run: Run.Idle() })
 			.send(
 				ToastProvider,
-				successToast(`${resourceName} ${id}`, `${title} saved`, action.tells?.(reply as never))
+				successToast(String(SAVED), `${title} saved`, action.tells?.(reply as never))
 			)
-			.emit(GoBackEvents.Saved({ change: { resource: resourceName, id, at, record, labels } }));
+			.emit(
+				GoBackEvents.Saved({
+					change: { resource: resourceName, id, at, record, labels },
+					before: {
+						row: knownIn({ ...former, record: { ...former.record, ...stored } }, former),
+						changed: action.changed?.(reply as never) ?? [],
+						says: `${title} saved`
+					}
+				})
+			);
 	};
 
 	const answered = ($: Step, answer: typeof Answer.Type) => {
@@ -301,7 +319,8 @@ export const goBackOf = (kit: Kit) => {
 				};
 				if (!merged) return refused($, { ...model, attempt: null }, troubles);
 				const typed = typedAfter(plan, model, opened, merged);
-				const next = { ...opened, row: merged, newest: merged };
+				const former = readSince(resource, knownIn(merged, { record: current ?? {} }), newest);
+				const next = { ...opened, row: merged, newest: merged, former };
 				return refused($, { ...model, ...typed, opened: next, attempt: null }, troubles);
 			},
 			Invalid: ({ inputs }) => {
@@ -627,7 +646,7 @@ export const goBackOf = (kit: Kit) => {
 				const next = {
 					...model,
 					open: true,
-					opened: row && past ? { first: row, row, newest: row, past } : null,
+					opened: row && past ? { first: row, row, newest: row, former: row, past } : null,
 					isLost: answer !== undefined && past === null
 				};
 				return model.open ? $.set(next) : $.set(next).emit(GoBackEvents.Arrived());

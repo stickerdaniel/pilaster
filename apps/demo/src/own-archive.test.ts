@@ -32,6 +32,34 @@ test('an action of the project archives in the place of Archive, and Undo brings
 		yield* office.expect(badge).toBeAbsent();
 	}).pipe(Effect.scoped, Effect.runPromise));
 
+test('Undo after an own way to archive takes the own way back, and an opposite that the server may refuse has no Undo', () =>
+	Effect.gen(function* () {
+		const { client, open } = yield* openYard;
+		const barrel = { id: 'oak', name: 'Oak barrel', full: false };
+		const { commits } = yield* client.CreateBarrel(barrel);
+		yield* client.BarrelDetails({ id: 'oak' }, { atLeast: commits });
+		const page = yield* open('/barrels/oak');
+		const press = (name: string) => Effect.andThen(page.click(button(name)), page.answered);
+
+		yield* press('Fill');
+		yield* page.expect(shown('Oak barrel is filled')).toExist();
+		yield* page.expect(button('Undo')).toBeAbsent();
+		yield* press('Tap');
+		yield* page.expect(shown('Oak barrel is tapped')).toExist();
+		yield* page.expect(button('Undo')).toBeAbsent();
+
+		yield* press('Discard');
+		yield* page.expect(shown('Oak barrel is discarded')).toExist();
+		yield* page.expect(button('Undo')).toBeAbsent();
+		yield* press('Roll out');
+
+		yield* press('Roll in');
+		yield* page.expect(badge).toHaveText('Archived');
+		yield* press('Undo');
+		yield* page.expect(shown('Oak barrel is rolled out')).toExist();
+		yield* page.expect(badge).toBeAbsent();
+	}).pipe(Effect.scoped, Effect.runPromise));
+
 test('a record from before stays in the list "Archived", also when nothing archives any more', () =>
 	Effect.gen(function* () {
 		const { client, archivedBefore, open } = yield* openYard;
