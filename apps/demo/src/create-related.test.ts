@@ -158,7 +158,7 @@ test('the second person reads who was faster and takes that location with one pr
 		yield* page.ask(inside(ROOM, field('Location')), 'location', 'Harbour');
 		yield* page.addLocation('port', 'Harbour');
 		yield* page.press(create);
-		yield* page.expect(inside(LOCATION, alert)).toHaveText(/Someone just created Harbour\./);
+		yield* page.expect(inside(LOCATION, alert)).toHaveText(/Harbour exists already\./);
 		yield* page.expect(inside(ROOM, alert)).toBeAbsent();
 		yield* page.press(inside(LOCATION, button('Use Harbour')));
 		yield* page.expect(dialog(LOCATION)).toBeAbsent();
@@ -240,7 +240,12 @@ test('a taken ID leads to the sponsor that has it', () =>
 	Effect.gen(function* () {
 		const page = yield* open('/events/new');
 		yield* page.ask(inside(EVENT, field('Sponsors')), 'sponsor', 'Acme');
-		const made = yield* page.client.CreateSponsor({ id: 'acme', name: 'Acme Ltd', roomId: null });
+		const made = yield* page.client.CreateSponsor({
+			id: 'acme',
+			name: 'Acme Ltd',
+			roomId: null,
+			partnerId: null
+		});
 		yield* page.client.SponsorDetails({ id: 'acme' }, { atLeast: made.commits });
 		yield* page.type(inside(SPONSOR, label('ID (optional)')), 'acme');
 		yield* page.press(inside(SPONSOR, button('Create sponsor')));
@@ -382,7 +387,8 @@ test('a list that never answers holds nobody, and the new location is chosen', (
 		yield* page.ask(inside(ROOM, field('Location')), 'location', 'Harbour');
 		yield* Latch.close(page.gates.choices);
 		yield* page.click(create);
-		yield* page.wait('4 seconds');
+		yield* page.wait('2 seconds');
+		yield* page.wait('2 seconds');
 		yield* page.expect(dialog(LOCATION)).toExist();
 		yield* page.expect(Locator.text('Sending it again.')).toBeAbsent();
 		yield* page.wait('1 second');
@@ -426,4 +432,32 @@ test('a hidden location is told apart in a list longer than one answer', () =>
 		yield* page
 			.expect(Locator.text('The location exists, and you cannot choose it here.'))
 			.toExist();
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('a name that is read late leaves the choice of a person alone', () =>
+	Effect.gen(function* () {
+		const page = yield* open('/rooms');
+		const old = { id: 'old', name: 'Old Mill', roomId: null, partnerId: null };
+		const { commits } = yield* page.client.CreateSponsor(old);
+		yield* page.client.SponsorDetails({ id: 'old' }, { atLeast: commits });
+		yield* page.follow('/sponsors/new');
+		yield* page.answered;
+		const partner = inside(SPONSOR, field('Partner'));
+		const upper = (locator: Locator.Locator) => Locator.and(locator, Locator.attr('id', /NewForm/));
+		yield* page.click(partner);
+		yield* page.press(option('New sponsor'));
+		yield* page.type(upper(label('ID (optional)')), 'acme');
+		yield* page.type(upper(label('Name')), 'Acme Ltd');
+		yield* Latch.close(page.gates.choices);
+		yield* page.submit(upper(label('Name')));
+		yield* page.wait('1 second');
+		const cross = Locator.attr('aria-label', 'Close');
+		yield* page.click(inside('Sponsor made', Locator.and(button('Close'), Locator.not(cross))));
+		yield* page.wait('1 second');
+		yield* page.click(partner);
+		yield* page.click(option('Old Mill'));
+		yield* Latch.open(page.gates.choices);
+		yield* page.wait('5 seconds');
+		yield* page.answered;
+		yield* page.expect(partner).toHaveText('Old Mill');
 	}).pipe(Effect.scoped, Effect.runPromise));

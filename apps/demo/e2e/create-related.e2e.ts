@@ -242,6 +242,40 @@ test('a second form opens again while the one before it closes', async ({ page }
 	await expect(room(page)).toBeVisible();
 });
 
+test('a field says that its second form is loading, and the form opens', async ({ page }) => {
+	await openAt(page, '/rooms/new');
+	const code = Promise.withResolvers<void>();
+	await page.route(/\/assets\/new-form-.*\.js/, async (route) => {
+		await code.promise;
+		await route.fallback();
+	});
+	const loading = room(page).getByText('Loading the form...');
+	await field(room(page)).click();
+	await row(page, 'New location').click();
+	await expect(loading).toBeVisible();
+	code.resolve();
+	await expect(location(page).getByLabel('Name')).toBeFocused();
+	await expect(loading).toHaveCount(0);
+});
+
+test('a second form that does not arrive says so in its field, and opens on the next try', async ({
+	page
+}) => {
+	await openAt(page, '/rooms/new');
+	const code = /\/assets\/new-form-.*\.js/;
+	await page.route(code, (route) => route.abort());
+	const picker = field(room(page));
+	const lost = room(page).getByText('The form did not arrive. Choose “New location” again.');
+	await room(page).getByLabel('Name').fill('Studio');
+	await picker.click();
+	await row(page, 'New location').click();
+	await expect(lost).toBeVisible();
+	await page.unroute(code);
+	await ask(page, picker, 'Harbour');
+	await expect(lost).toHaveCount(0);
+	await expect(room(page).getByLabel('Name')).toHaveValue('Studio');
+});
+
 const hold = async (page: Page, repeats: number) => {
 	for (let nth = 0; nth <= repeats; nth += 1) {
 		await page.keyboard.down('Enter');

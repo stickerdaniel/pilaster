@@ -6,8 +6,7 @@ import * as Stream from 'effect/Stream';
 import { Subscription, UiSchema } from 'effect/ui';
 import { Html, HtmlSubscription } from 'effect/ui/html';
 import { ReadChoices, type Choices } from '#repo/fields/internal';
-import type { Layer, Outcome } from './adding.ts';
-import { formFallback } from './fallbacks.ts';
+import { waiting, type Layer, type Outcome } from './adding.ts';
 import type { AnyRow, Kit } from './kit.ts';
 import { SavedChange, type News } from './saved.ts';
 
@@ -44,12 +43,13 @@ const NewFormMessage = UiSchema.TaggedEnum({
 	Saved: { change: Schema.NullOr(SavedChange), stays: Schema.Boolean },
 	Told: { news: News },
 	Closed: {},
+	Waited: { outcome: kept<Outcome>() },
 	Settled: {}
 });
 type NewFormMessage = typeof NewFormMessage.Type;
 
 const NewFormEvents = UiSchema.TaggedEnum({
-	Chose: { choice: Named },
+	Chose: { choice: Named, closed: Schema.Boolean },
 	Ended: { outcome: kept<Outcome>() },
 	Told: { news: News }
 });
@@ -162,7 +162,7 @@ export const NewForm = Html.component({
 				return next.emit(NewFormEvents.Ended({ outcome: { isHidden: true, left } }));
 			const { id, label } = found === 'unread' ? made : found;
 			return next
-				.emit(NewFormEvents.Chose({ choice: { id, label } }))
+				.emit(NewFormEvents.Chose({ choice: { id, label }, closed: !model.open }))
 				.emit(NewFormEvents.Ended({ outcome: { made: id, left } }));
 		},
 		Saved: ($, { change, stays }) => {
@@ -181,7 +181,7 @@ export const NewForm = Html.component({
 			if (saved) return $.emit(NewFormEvents.Told({ news }));
 			if (isUsed && other)
 				return $.set({ ...$.model, told: true, open: false }).emit(
-					NewFormEvents.Chose({ choice: other })
+					NewFormEvents.Chose({ choice: other, closed: false })
 				);
 			const taken = answer?.rejection ? takenBy(answer.rejection, drafts) : null;
 			return $.set({
@@ -191,6 +191,7 @@ export const NewForm = Html.component({
 			});
 		},
 		Closed: ($) => $.evolve({ open: () => false }),
+		Waited: ($, { outcome }) => $.emit(NewFormEvents.Ended({ outcome })),
 		Settled: ($) => {
 			const { made, told } = $.model;
 			return made && !told
@@ -223,7 +224,8 @@ export const NewForm = Html.component({
 		const { layer, depth, person } = h.props;
 		const { pages, text } = layer;
 		const { create } = pages.kit;
-		if (!ready || !create) return h.el('template');
+		const told = (outcome: Outcome) => NewFormMessage.Waited({ outcome });
+		if (!ready || !create) return waiting(h, false, told);
 		return pages.formFor(create)(h, {
 			key: 'form',
 			props: {
@@ -240,23 +242,23 @@ export const NewForm = Html.component({
 				nested: {
 					depth,
 					begins: beginningOf(pages.kit, text),
-					about: (field, draft, busy, told) =>
+					about: (field, draft, busy, use) =>
 						taken?.field === field && taken.label === draft && other
 							? {
-									error: `Someone just created ${other.label}.`,
+									error: `${other.label} exists already.`,
 									remedy: busy
 										? undefined
 										: {
 												label: `Use ${other.label}`,
 												name: `Use ${other.label}`,
-												onPress: told({ isUsed: true })
+												onPress: use({ isUsed: true })
 											}
 								}
 							: null
 				}
 			},
 			onEmit: {
-				Placed: () => undefined,
+				Placed: () => told({}),
 				Typed: () => undefined,
 				Saved: (saved) => NewFormMessage.Saved(saved),
 				Started: () => undefined,
@@ -266,7 +268,7 @@ export const NewForm = Html.component({
 				Released: () => undefined,
 				Settled: () => NewFormMessage.Settled()
 			},
-			fallback: ({ _tag }) => formFallback(h, _tag === 'Failure')
+			fallback: ({ _tag }) => waiting(h, _tag === 'Failure', told)
 		});
 	}
 });

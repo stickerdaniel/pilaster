@@ -1,4 +1,5 @@
-import { Component, type View } from 'effect/ui';
+import * as Effect from 'effect/Effect';
+import { Component, Mount, type View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { NEW, newRow } from '#repo/components/internal';
 import { labelOfList, namesIn, pathOf, withArticle, type AnyAction } from '#repo/core/internal';
@@ -11,13 +12,25 @@ import {
 } from '#repo/fields/internal';
 import type { Pages } from './desk.ts';
 import type { Drafts } from './entries.ts';
-import { formFallback } from './fallbacks.ts';
 import type { Kit } from './kit.ts';
 import { labelWith, nameIn, rowsIn } from './part-drafts.ts';
 import type { InputNeeds } from './record-form.ts';
 import type { News } from './saved.ts';
 
 const MOST_LAYERS = 3;
+
+const Late = Mount.make('Late', {}, () => Effect.sleep('300 millis'));
+const Lost = Mount.make('Lost', {}, () => Effect.void);
+
+export const waiting = <Msg>(h: Html.H<Msg>, hasFailed: boolean, told: (outcome: Outcome) => Msg) =>
+	h.span
+		.key(`${hasFailed}`)
+		.attr('hidden', '')
+		.onMount(
+			hasFailed
+				? Lost().pipe(Mount.map(() => told({ waits: 'lost', left: true })))
+				: Late().pipe(Mount.map(() => told({ waits: 'late' })))
+		);
 
 interface Typed {
 	readonly input: string;
@@ -54,13 +67,23 @@ export interface Outcome {
 	readonly made?: string;
 	readonly isHidden?: boolean;
 	readonly left?: boolean;
+	readonly waits?: 'late' | 'lost';
+}
+
+interface Note {
+	readonly held: string;
+	readonly text: string;
+	readonly waits?: boolean;
 }
 
 interface State {
 	readonly turn: number;
 	readonly layer: Layer | null;
-	readonly notes: Readonly<Record<string, { readonly held: string; readonly text: string }>>;
+	readonly notes: Readonly<Record<string, Note>>;
 }
+
+const lasting = (notes: State['notes']) =>
+	Object.fromEntries(Object.entries(notes).filter(([, { waits }]) => !waits));
 
 interface Filled {
 	readonly drafts: Drafts;
@@ -93,7 +116,10 @@ type PlaceForm = <Msg>(
 		readonly key: string;
 		readonly props: { readonly layer: Layer; readonly depth: number; readonly person: string };
 		readonly onEmit: {
-			readonly Chose: (chosen: { readonly choice: Chosen }) => Msg;
+			readonly Chose: (chosen: {
+				readonly choice: Chosen;
+				readonly closed: boolean;
+			}) => Msg | undefined;
 			readonly Ended: (ended: { readonly outcome: Outcome }) => Msg;
 			readonly Told: (told: { readonly news: News }) => Msg;
 		};
@@ -221,7 +247,8 @@ export const addingOf = (
 			const pages = place && kit.setup.pagesOf(targetOf(place.field)?.resourceName ?? '');
 			if (!pages) return undefined;
 			const draft = heldAt(place, { drafts, labels: {} });
-			return withState({ ...state, turn: state.turn + 1, layer: { ...place, pages, draft } });
+			const notes = lasting(state.notes);
+			return withState({ turn: state.turn + 1, layer: { ...place, pages, draft }, notes });
 		},
 		drawn: (h, filled, typedFrom, tell) => {
 			const { layer, turn, notes } = state;
@@ -229,11 +256,21 @@ export const addingOf = (
 			const { key, pages, draft, asks: asked } = layer;
 			const [action] = asked.form.split(' ');
 			const isWhole = [kit.create, kit.update].some((each) => each?.actionName === action);
-			const noteOn = ({ made, isHidden }: Outcome) => {
+			const { one } = pages.kit.noun;
+			const noteOn = ({ made, isHidden, waits }: Outcome): Note | undefined => {
+				if (waits)
+					return {
+						held: draft,
+						text:
+							waits === 'late'
+								? 'Loading the form...'
+								: `The form did not arrive. Choose “New ${one}” again.`,
+						waits: true
+					};
 				if (isHidden)
 					return {
 						held: draft,
-						text: `The ${pages.kit.noun.one} exists, and you cannot choose it here.`
+						text: `The ${one} exists, and you cannot choose it here.`
 					};
 				return made === undefined
 					? undefined
@@ -242,27 +279,30 @@ export const addingOf = (
 							text: `Created. It stays, even if you cancel this ${isWhole ? kit.noun.one : 'form'}.`
 						};
 			};
+			const ended = (outcome: Outcome) => {
+				const note = noteOn(outcome);
+				return tell({
+					adding: withState({
+						turn,
+						layer: outcome.left ? null : layer,
+						notes: { ...lasting(notes), ...(note && { [key]: note }) }
+					})
+				});
+			};
 			return NewForm(h, {
 				key: `new ${turn}`,
 				props: { layer, depth: depth + 1, person },
 				onEmit: {
-					Chose: ({ choice }) => {
-						const { input, draft, label } = withChoice(layer, filled, choice);
-						return typedFrom(input)(draft, label);
+					Chose: ({ choice, closed }) => {
+						const isFree = layer.field.kind === 'relations' || heldAt(layer, filled) === draft;
+						if (closed && !isFree) return undefined;
+						const next = withChoice(layer, filled, choice);
+						return typedFrom(next.input)(next.draft, next.label);
 					},
-					Ended: ({ outcome }) => {
-						const note = noteOn(outcome);
-						return tell({
-							adding: withState({
-								turn,
-								layer: outcome.left ? null : layer,
-								notes: note ? { ...notes, [key]: note } : notes
-							})
-						});
-					},
+					Ended: ({ outcome }) => ended(outcome),
 					Told: ({ news }) => tell(news)
 				},
-				fallback: ({ _tag }) => formFallback(h, _tag === 'Failure')
+				fallback: ({ _tag }) => waiting(h, _tag === 'Failure', ended)
 			});
 		}
 	});

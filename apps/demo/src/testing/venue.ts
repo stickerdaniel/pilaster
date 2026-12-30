@@ -118,7 +118,10 @@ const Sponsor = Schema.Struct({
 		admin: { as: 'id' }
 	}),
 	name: Filled,
-	roomId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => RoomRecord.schema)))
+	roomId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => RoomRecord.schema))),
+	partnerId: Schema.NullOr(
+		Schema.String.pipe(Admin.refersTo((): Admin.RecordSchema => SponsorRecord.schema))
+	)
 });
 
 class SponsorRecord extends Records.Aggregate('Sponsor', { schema: Sponsor, right: MayCreate }) {}
@@ -128,7 +131,8 @@ class CreateSponsor extends Admin.Action('Create', {
 	right: MayCreate,
 	title: 'New sponsor',
 	submit: 'Create sponsor',
-	saves: ({ record }) => record
+	saves: ({ record }) => record,
+	answer: ({ record }) => ({ title: 'Sponsor made', values: { ID: record?.id ?? 'none' } })
 }) {}
 
 class Sponsors extends Records.Resource('Sponsors', {
@@ -260,7 +264,8 @@ export const openVenue = Effect.gen(function* () {
 	const sent: Array<{ readonly name: string; readonly input: unknown }> = [];
 	const { Source } = queriesOf(Locations);
 	const { Source: RoomSource } = queriesOf(Rooms);
-	const gated = Layer.merge(
+	const { Source: SponsorSource } = queriesOf(Sponsors);
+	const gated = Layer.mergeAll(
 		Layer.effect(
 			Source,
 			Effect.map(Source, (source) => ({
@@ -274,6 +279,17 @@ export const openVenue = Effect.gen(function* () {
 		Layer.effect(
 			RoomSource,
 			Effect.map(RoomSource, (source) => ({
+				...source,
+				choices: ((...asked) =>
+					Effect.andThen(
+						Latch.await(gates.choices),
+						source.choices(...asked)
+					)) as typeof source.choices
+			}))
+		),
+		Layer.effect(
+			SponsorSource,
+			Effect.map(SponsorSource, (source) => ({
 				...source,
 				choices: ((...asked) =>
 					Effect.andThen(
