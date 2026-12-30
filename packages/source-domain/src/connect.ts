@@ -317,6 +317,10 @@ const MEMBERS = [
 	['compactions', 'compactionName', 'PilasterKeepDesk'],
 	['policies', 'policyName', 'PilasterTidyDesk'],
 	['rewrites', 'rewriteName', 'PilasterForgetDesk'],
+	['aggregates', 'aggregateName', 'PilasterTeam'],
+	['decisions', 'decisionName', 'PilasterShareViews'],
+	['compactions', 'compactionName', 'PilasterKeepTeam'],
+	['policies', 'policyName', 'PilasterTidyTeam'],
 	['queries', 'queryName', 'PilasterPulse'],
 	['queries', 'queryName', 'PilasterSearch']
 ] as const;

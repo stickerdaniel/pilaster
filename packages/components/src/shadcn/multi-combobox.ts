@@ -3,7 +3,7 @@ import * as Schema from 'effect/Schema';
 import { Command, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Combobox as ComboboxPrimitive } from 'effect/ui/kit';
-import { ComboboxPopup, ItemDetail } from './combobox.ts';
+import { ComboboxPopup, Drawn, ItemDetail, NEW } from './combobox.ts';
 import { CheckIcon, Icon, XIcon } from './icon.ts';
 import { cn } from './utils.ts';
 
@@ -27,7 +27,8 @@ const Item = Schema.Struct({
 	label: Schema.String,
 	lang: Schema.optionalKey(Schema.UndefinedOr(Schema.String)),
 	detail: Schema.optionalKey(Schema.String),
-	refused: Schema.optionalKey(Schema.String)
+	refused: Schema.optionalKey(Schema.String),
+	...Drawn
 });
 
 const PassEscapeOn = Command.make('PassEscapeOn', {}, () =>
@@ -70,7 +71,10 @@ export const MultiCombobox = Html.component({
 			),
 		Typed: ($, { text }) => $.evolve({ text }).emit(MultiComboboxEvents.Typed({ text })),
 		Cleared: ($) => $.evolve({ text: '' }),
-		Chose: ($, picked) => $.emit(MultiComboboxEvents.Picked(picked)),
+		Chose: ($, picked) =>
+			(picked.values.includes(NEW) ? $.set({ open: false, text: '' }) : $).emit(
+				MultiComboboxEvents.Picked(picked)
+			),
 		PressedEscape: ($) => $.run(PassEscapeOn.make().pipe(Command.asNoop))
 	},
 	view: (h, { open, text }) => {
@@ -81,10 +85,10 @@ export const MultiCombobox = Html.component({
 				id,
 				open,
 				multiple: true,
-				items: items.map(({ value, label, refused }) => ({
+				items: items.map(({ value, label, refused, disabled }) => ({
 					value,
 					label,
-					disabled: refused !== undefined
+					disabled: disabled ?? refused !== undefined
 				})),
 				value: chosen.map(({ value }) => value),
 				inputValue: text,
@@ -167,8 +171,9 @@ export const MultiCombobox = Html.component({
 						{ label, empty: h.props.empty },
 						null,
 						combobox.items.map((item) => {
-							const { lang, detail, refused } =
+							const { lang, detail, refused, draw } =
 								items.find(({ value }) => value === item.value) ?? {};
+							if (draw) return draw(h, combobox);
 							const mark = combobox.itemIndicator({ element: h.span, value: item.value });
 							return combobox
 								.item({

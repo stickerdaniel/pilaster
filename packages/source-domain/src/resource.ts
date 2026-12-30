@@ -165,6 +165,7 @@ export interface Options<
 		? I | { readonly right: I; readonly by?: KeyField<O['schema']> }
 		: never;
 	readonly exports?: E;
+	readonly sharesViews?: Right | false;
 	readonly lenses?: Ns;
 	readonly open?: Open<O['schema'], NoInfer<F>>;
 	readonly version?: number;
@@ -521,6 +522,7 @@ export const resourceWith =
 			from,
 			reading: { listed, log: views.Log as never } as Reading,
 			tellsWhoIsHere: resource.update !== undefined,
+			sharesViews: (options.sharesViews ?? (made && update?.right)) || undefined,
 			erases: (made?.remove as AnyAction | undefined)?.command,
 			many,
 			works,

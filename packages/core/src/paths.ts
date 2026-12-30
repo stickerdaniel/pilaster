@@ -117,7 +117,8 @@ const blankOf = (texts: Texts): Values => Object.fromEntries(texts.map(({ code }
 
 export const gathered = (schema: Schema.Constraint | undefined, values: Values): Values | null => {
 	if (!schema || !linesOf(schema)) return values;
-	const whole = { ...blankOf(textsOf(schema)), ...values };
+	const written = Object.entries(values).filter(([, text]) => text !== undefined);
+	const whole = { ...blankOf(textsOf(schema)), ...Object.fromEntries(written) };
 	const isBlank = Object.values(whole).every((text) => text === '');
 	return isBlank && acceptsNull(schema) ? null : whole;
 };

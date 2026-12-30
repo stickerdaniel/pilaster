@@ -4,11 +4,11 @@ import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { Combobox } from '#repo/components/internal';
+import { Combobox, NEW } from '#repo/components/internal';
 import { languageOf } from '#repo/core/internal';
 import { Choice, Follows, isRefused, ReadChoices } from './choices.ts';
 import { initialsOf } from './initials.ts';
-import { Language, NONE } from './parts.ts';
+import { Language, NONE, Offered } from './parts.ts';
 
 const FEW = 7;
 
@@ -41,7 +41,8 @@ export const Picker = Html.component({
 		invalid: Schema.Boolean,
 		describedBy: Schema.UndefinedOr(Schema.String),
 		autofocus: Schema.Boolean,
-		opens: Schema.Boolean
+		opens: Schema.Boolean,
+		offer: Offered
 	}),
 	model: Schema.Struct({ term: Schema.String, taken: Schema.Array(Taken) }),
 	message: PickerMessage,
@@ -76,7 +77,7 @@ export const Picker = Html.component({
 		}
 	},
 	view: (h, { term, taken }) => {
-		const { title, optional, avatars, languages, form, follows, value, label, ...control } =
+		const { title, optional, avatars, languages, form, follows, value, label, offer, ...control } =
 			h.props;
 		const first = Option.getOrUndefined(AsyncResult.value(h.queries.first));
 		const asks = term !== '' && first?.complete === false;
@@ -89,7 +90,10 @@ export const Picker = Html.component({
 		const known = [...found, ...own, { id: value, label }];
 		const offered = known.filter(
 			({ id, label }, index) =>
-				id !== '' && label !== '' && known.findIndex((each) => each.id === id) === index
+				id !== NEW &&
+				id !== '' &&
+				label !== '' &&
+				known.findIndex((each) => each.id === id) === index
 		);
 		const choices = asks || !first ? found : offered;
 		const itemOf = ({ id, label, detail }: typeof Choice.Type) => ({
@@ -111,12 +115,16 @@ export const Picker = Html.component({
 					: AsyncResult.isFailure(answer)
 						? 'Failed to load. Trying again.'
 						: settled
-							? 'No matches.'
+							? (offer?.empty ?? 'No matches.')
 							: 'Loading...',
-				items: [...(optional && chosen && !asks ? [NONE] : []), ...choices.map(itemOf)],
+				items: [
+					...(optional && chosen && !asks ? [NONE] : []),
+					...choices.map(itemOf),
+					...(offer?.row ? [offer.row(term, settled)] : [])
+				],
 				chosen: chosen && itemOf(chosen),
 				filtered: asks && settled,
-				searchable: !first?.complete || first.entries.length > FEW,
+				searchable: !!offer?.row || !first?.complete || first.entries.length > FEW,
 				disabled: control.disabled,
 				readonly: control.readonly,
 				invalid: control.invalid,
@@ -128,7 +136,7 @@ export const Picker = Html.component({
 				Typed: ({ text }) => PickerMessage.Typed({ text }),
 				Picked: ({ value }) =>
 					PickerMessage.Picked({
-						choice: choices.find(({ id }) => id === value) ?? { id: value, label: '' }
+						choice: choices.find(({ id }) => id === value) ?? { id: value, label: value && term }
 					})
 			}
 		});

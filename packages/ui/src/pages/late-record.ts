@@ -6,6 +6,7 @@ import { weighs, type Kit } from './kit.ts';
 import type { AnyRoutes } from './routes.ts';
 
 const load = () => import('./record.ts');
+export const loadAdding = () => import('./adding.ts').catch(() => undefined);
 const loadFiles = (isNeeded: boolean) => (isNeeded ? import('../files/late-files.ts') : undefined);
 
 const holdsFile = (fields: readonly AnyBoundField[]): boolean =>

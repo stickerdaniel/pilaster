@@ -187,6 +187,7 @@ export interface AnyResource {
 	readonly imports?: Imports | undefined;
 	readonly exports?: Exports | undefined;
 	readonly tellsWhoIsHere?: boolean;
+	readonly sharesViews?: Right | undefined;
 	readonly open?: { readonly [field in string]?: readonly unknown[] } | undefined;
 	readonly narrows?: ((person: never) => boolean | object | undefined) | undefined;
 	readonly erases?: Command | undefined;
@@ -409,6 +410,11 @@ export const mayExport = (resource: AnyResource, holds: (right: Right) => boolea
 	resource.exports !== undefined &&
 	mayRead(resource, 'list', holds) &&
 	holds(resource.exports.right);
+
+export const mayShareViews = (
+	{ sharesViews }: Pick<AnyResource, 'sharesViews'>,
+	holds: (right: Right) => boolean
+) => sharesViews !== undefined && holds(sharesViews);
 
 export const mayImport = ({ imports }: AnyResource, holds: (right: Right) => boolean) =>
 	imports !== undefined && imports.command.middleware.every(holds);
