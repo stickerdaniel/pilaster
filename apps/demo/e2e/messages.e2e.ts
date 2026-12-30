@@ -87,7 +87,13 @@ const removeWithMessage = async (page: Page) => {
 	await expect(page.getByRole('dialog', { name: 'Remove BK-3' })).toHaveCount(0);
 };
 
-const pressInPlaceOf = async (page: Page, cover: Locator, targets: Locator) => {
+const isOnTop = (target: Locator, x: number, y: number) =>
+	target.evaluate((element, [x, y]) => element.contains(document.elementFromPoint(x, y)), [
+		x,
+		y
+	] as const);
+
+const reachedInPlaceOf = async (cover: Locator, targets: Locator) => {
 	const covered = await boxOf(cover);
 	const [left, top] = [covered.x, covered.y];
 	const [right, bottom] = [left + covered.width, top + covered.height];
@@ -96,11 +102,19 @@ const pressInPlaceOf = async (page: Page, cover: Locator, targets: Locator) => {
 		const [from, to] = [Math.max(left, x), Math.min(right, x + width)];
 		const [above, below] = [Math.max(top, y), Math.min(bottom, y + height)];
 		if (to - from < 8 || below - above < 8) continue;
-		const text = await target.innerText();
-		await page.mouse.click((from + to) / 2, (above + below) / 2);
-		return text;
+		const [middle, center] = [(from + to) / 2, (above + below) / 2];
+		if (await isOnTop(target, middle, center))
+			return { x: middle, y: center, text: await target.innerText() };
 	}
-	throw new Error('nothing lies in the same place');
+	return null;
+};
+
+const pressInPlaceOf = async (page: Page, cover: Locator, targets: Locator) => {
+	await expect.poll(() => reachedInPlaceOf(cover, targets)).not.toBeNull();
+	const reached = await reachedInPlaceOf(cover, targets);
+	if (reached === null) throw new Error('nothing lies in the same place');
+	await page.mouse.click(reached.x, reached.y);
+	return reached.text;
 };
 
 const pressUnderMessage = (page: Page, targets: Locator) =>

@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { manifest, open, set, test, visit } from './demo.ts';
+import { manifest, open, set, standsStill, test, visit } from './demo.ts';
 
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 1024, height: 800 };
@@ -74,6 +74,7 @@ test('going back returns the filter, the page and both scroll offsets', async ({
 	await page.getByRole('button', { name: 'Go to next page' }).click();
 	await expect(page).toHaveURL(/status=confirmed&page=2&/);
 	await expect(firstCode(page)).not.toHaveText(`BK-${manifest.B8.bookingIds[0]}`);
+	await expect(firstCode(page)).toHaveText(/^BK-/);
 	const first = await firstCode(page).textContent();
 	const url = page.url();
 	await scrollTo(boxes(page).first(), 600);
@@ -128,7 +129,7 @@ test('a booking removed from its page returns to the list and leaves no entry be
 }) => {
 	await open(page, await start({ ...set, bookings: set.bookings.slice(0, 26) }));
 	const remove = async () => {
-		await page.getByRole('button', { name: 'Remove' }).click();
+		await page.getByRole('button', { name: 'Remove', exact: true }).click();
 		await page.getByRole('button', { name: 'Remove booking' }).click();
 	};
 	await expect(firstCode(page)).toHaveText('BK-1');
@@ -359,6 +360,7 @@ test('the docked panel leaves the fields in place and usable', async ({ page, fu
 	const before = await fields.boundingBox();
 	await openDecline(page, 'The heating');
 	expect(await fields.boundingBox()).toEqual(before);
+	await standsStill(page);
 	await page.getByText(requested?.reason ?? '', { exact: true }).click({ clickCount: 3 });
 	const selected = await page.evaluate(() => String(getSelection()?.getRangeAt(0)));
 	expect(selected.trim()).toBe(requested?.reason);

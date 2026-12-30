@@ -291,16 +291,16 @@ test('the bar moves with the bytes and is full with the answer', async ({
 	page,
 	storage
 }, info) => {
-	const half = Promise.withResolvers<void>();
+	const some = Promise.withResolvers<void>();
 	const rest = Promise.withResolvers<void>();
 	const answered = Promise.withResolvers<void>();
 	storage.answers.set('long.pdf', (request, response) => {
 		let bytes = 0;
 		request.on('data', (part: Buffer) => {
 			bytes += part.length;
-			if (bytes < 20 * MB || bytes - part.length >= 20 * MB) return;
+			if (bytes < 10 * MB || bytes - part.length >= 10 * MB) return;
 			request.pause();
-			half.resolve();
+			some.resolve();
 			void rest.promise.then(() => request.resume());
 		});
 		request.on('end', () => void answered.promise.then(() => response.writeHead(200).end()));
@@ -312,8 +312,8 @@ test('the bar moves with the bytes and is full with the answer', async ({
 	]);
 	await chooser.setFiles(await sparse(info.outputPath('long.pdf'), 40 * MB));
 	const row = rowOf(page, 'long.pdf');
-	await half.promise;
-	await expect.poll(() => percentOf(row)).toBeGreaterThanOrEqual(50);
+	await some.promise;
+	await expect.poll(() => percentOf(row)).toBeGreaterThanOrEqual(25);
 	const paused = await percentOf(row);
 	expect(paused).toBeLessThan(90);
 	await expect(row).toContainText(/\d+ %, [\d.]+ of 40 MB/);
