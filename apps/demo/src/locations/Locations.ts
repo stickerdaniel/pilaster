@@ -1,7 +1,7 @@
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import { Address, Code, Email, Entries, Markup, Slug } from '#repo/core';
-import { MayOpenRooms } from '../acting.ts';
+import { MayChangeRooms, MayOpenRooms } from '../acting.ts';
 import { Records } from '../records.ts';
 
 const Location = Schema.Struct({
@@ -28,6 +28,7 @@ const Location = Schema.Struct({
 export class LocationRecord extends Records.Aggregate('Location', {
 	schema: Location,
 	right: MayOpenRooms,
+	deletes: MayChangeRooms,
 	access: {
 		doorSign: { readOnly: ({ person }) => person.role !== 'office' },
 		oldText: { readOnly: ({ person }) => person.role !== 'office' }
@@ -42,5 +43,6 @@ export class Locations extends Records.Resource('Locations', {
 	search: ['name'],
 	sorts: ['name', 'floor'],
 	list: ['name', 'floor', 'contact'],
-	detail: ['name', 'floor', 'contact', 'address', 'oldText', 'details', 'doorSign', 'id']
+	detail: ['name', 'floor', 'contact', 'address', 'oldText', 'details', 'doorSign', 'id'],
+	onMany: ['Archive', 'Restore', 'Delete']
 }) {}
