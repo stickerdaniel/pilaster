@@ -194,7 +194,14 @@ export {
 	type NarrowedLens,
 	type Viewer
 } from './lens.ts';
-export { checkOffered, isOwn, type LensReads, type OwnLensIn, type OwnLensOf } from './own-lens.ts';
+export {
+	checkOffered,
+	isOwn,
+	type LensReads,
+	type OwnLens,
+	type OwnLensIn,
+	type OwnLensOf
+} from './own-lens.ts';
 export { hasRecordLinks, linksOf, linksOn, type Target } from './link.ts';
 export { countedForEach, mayCount, takesHere } from './metric.ts';
 export { askedBy, countedBy, countedHere, isFigure, type CountedHere } from './numbers.ts';

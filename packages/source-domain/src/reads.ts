@@ -11,6 +11,7 @@ import {
 	ForEach,
 	HistoryEntry,
 	holdsReferences,
+	isOwn,
 	PageSize,
 	narrowingOf,
 	referencesIn,
@@ -19,6 +20,7 @@ import {
 	type Trend,
 	withArticle,
 	type AnyAction,
+	type AnyLens,
 	type AnyResource,
 	type AvailableAlone,
 	type Counted,
@@ -27,6 +29,7 @@ import {
 	type Listing,
 	type Noun,
 	type Offers,
+	type OwnLens,
 	type PlacedPage,
 	type RecordSchema,
 	type Right,
@@ -141,6 +144,29 @@ export const filteredBy = <R extends AnyResource>({ origin, shape, takesLens }: 
 			filterableIn({ schema, filters: shape.filters })
 		) as unknown as Schema.Codec<Filtered<R>['filters']>
 	};
+};
+
+const filteredByOwn = ({ lensId, schema, search, filters }: OwnLens) => ({
+	lens: Schema.Literal(lensId),
+	search: search ? Schema.String : Schema.Literal(''),
+	filters: filtersOf(schema, filters) as unknown as Schema.Codec<Filtered<AnyResource>['filters']>
+});
+
+export const askedOf = (listed: Listed, lenses: readonly AnyLens[]) => {
+	const own = lenses.filter(isOwn);
+	const { lens, ...others } = filteredBy(listed);
+	const names = own.map(({ lensId }) => lensId);
+	const ofRecords = Schema.String.check(
+		Schema.makeFilter(
+			(name) =>
+				!names.includes(name) ||
+				`${name} has rows of its own, and takes the search and the filters that it offers`
+		)
+	);
+	return [
+		...own.map(filteredByOwn),
+		{ ...others, ...(lens && { lens: Schema.optionalKey(ofRecords) }) }
+	];
 };
 
 const figuresOf = (

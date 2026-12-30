@@ -24,6 +24,7 @@ import {
 } from './import.ts';
 import type { Reading } from './here-live.ts';
 import type { From } from './origin.ts';
+import type { PagesRead } from './own-rows.ts';
 import type { PeopleOf } from './people.ts';
 import type { PulseQuery, pulseOf } from './pulse.ts';
 import {
@@ -55,6 +56,7 @@ export interface Registered {
 	readonly actions: readonly unknown[];
 	readonly importing: readonly Importing[];
 	readonly starts: readonly unknown[];
+	readonly lenses: readonly unknown[];
 	readonly views: readonly Domain.View.Any[];
 	readonly projections: readonly Domain.Projection.Any[];
 	readonly policies: readonly Domain.Policy.Any[];
@@ -105,6 +107,7 @@ type OwnLayer<Rs extends readonly Registered[], Person> = Layer.Layer<
 	| WorkflowEngine
 	| (Rs[number]['starts'][number] extends never ? never : PeopleOf<Person>)
 	| NeededBy<Rs[number]['actions']>
+	| PagesRead<Rs[number]>
 >;
 
 export interface All<
