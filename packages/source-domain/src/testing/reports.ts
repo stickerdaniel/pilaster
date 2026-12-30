@@ -183,8 +183,12 @@ export const makeStorage = () => {
 				})
 			);
 		},
-		open: ({ key, name }) =>
-			asked(Effect.sync(() => Redacted.make(`https://files.test/${key}?name=${name}`))),
+		open: ({ key, name, saves }) =>
+			asked(
+				Effect.sync(() =>
+					Redacted.make(`https://files.test/${key}?name=${name}${saves ? '&saves' : ''}`)
+				)
+			),
 		remove: (key) => {
 			state.removals.push(key);
 			return asked(Effect.map(state.removing(key), () => void files.delete(key)));

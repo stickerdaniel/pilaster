@@ -747,7 +747,7 @@ describe.each([
 				);
 				expect(yield* ended('report')).toEqual({ how: 'done', reason: null });
 				expect(yield* ada.PilasterResult({ id: 'report' })).toMatchObject({
-					address: 'https://files.test/works/next?name=stock.csv'
+					address: 'https://files.test/works/next?name=stock.csv&saves'
 				});
 				expect(storage.texts()).toEqual(['next']);
 			})

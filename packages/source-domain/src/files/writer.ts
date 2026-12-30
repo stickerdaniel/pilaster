@@ -11,7 +11,7 @@ import * as Stream from 'effect/Stream';
 import { refuse } from '#repo/core/internal';
 import {
 	CACHE_CONTROL,
-	escaped,
+	dispositionOf,
 	isKey,
 	isType,
 	type FileStoreFailed,
@@ -55,8 +55,6 @@ export class FileWriter extends Context.Service<
 
 const PART = 8 * 1024 * 1024;
 const LINK_SECONDS = 15 * 60;
-
-const attached = (name: string) => `attachment; filename*=UTF-8''${escaped(name.toWellFormed())}`;
 
 const check = ({ key, type }: { readonly key: string; readonly type?: string }) => {
 	if (!isKey(key)) refuse(`${JSON.stringify(key)} is no key for a file`);
@@ -245,7 +243,7 @@ export const bucketWriter = ({ ask, sign }: Bucket): FileWriter['Service'] => {
 				yield* asking('upload', { method: 'PUT', key, type, body });
 				return body.length;
 			}).pipe(Effect.scoped),
-		open: ({ key, type, name }) =>
+		open: ({ key, ...file }) =>
 			sign('open', {
 				method: 'GET',
 				key,
@@ -253,8 +251,8 @@ export const bucketWriter = ({ ask, sign }: Bucket): FileWriter['Service'] => {
 				query: {
 					'response-cache-control': CACHE_CONTROL,
 					'response-content-encoding': 'identity',
-					'response-content-disposition': attached(name),
-					'response-content-type': type
+					'response-content-disposition': dispositionOf(file),
+					'response-content-type': file.type
 				}
 			}).pipe(
 				Effect.map((address) => Redacted.make(address)),
@@ -313,13 +311,13 @@ export const folderWriter = (folder: Folder): FileWriter['Service'] => {
 				yield* Effect.mapError(publish(key, type, arrived), failedAt);
 				return size;
 			}).pipe(Effect.scoped),
-		open: ({ key, type, name }) =>
+		open: ({ key, ...file }) =>
 			Effect.flatMap(Clock.currentTimeMillis, (now) =>
 				addressFor({
 					_tag: 'Open',
 					key,
-					type,
-					disposition: attached(name),
+					type: file.type,
+					disposition: dispositionOf(file),
 					until: now + LINK_SECONDS * 1000
 				})
 			),

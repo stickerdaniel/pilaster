@@ -80,6 +80,12 @@ describe.each(['folder', 'S3'] as const)(
 						"attachment; filename*=UTF-8''Lager%20f%C3%BCr%20Berlin.csv"
 					);
 					expect(yield* Effect.promise(() => answer.text())).toBe('first');
+					const plan = { key: file.key, type: 'image/png', name: 'plan.png', saves: true };
+					const address = yield* writer.open(plan);
+					const picture = yield* Effect.promise(() => fetch(storage.urlOf(address)));
+					expect(picture.headers.get('content-disposition')).toBe(
+						"attachment; filename*=UTF-8''plan.png"
+					);
 					expect(yield* writer.write({ ...file, content: megabytes(20, 7) })).toBe(20 * MEGABYTE);
 					const large = yield* opened(file.key);
 					expect(yield* Effect.promise(() => signsOf(large))).toEqual([20 * MEGABYTE, 7, 7]);

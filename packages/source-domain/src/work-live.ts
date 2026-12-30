@@ -281,7 +281,9 @@ export const openedFor = (rows: RunRows) =>
 			if (Option.isNone(storage))
 				return yield* Effect.die('A run has a file, and nobody provides its storage');
 			const { name, type, size, file } = result;
-			const address = yield* Effect.orDie(storage.value.open({ key: file, name, type }));
+			const address = yield* Effect.orDie(
+				storage.value.open({ key: file, name, type, saves: true })
+			);
 			return { _tag: 'File', name, type, size, address: Redacted.value(address) } as const;
 		})
 	);
