@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { firstFocus, manifest, open, set, test, visit } from './demo.ts';
+import { manifest, open, set, test, visit } from './demo.ts';
 
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 1024, height: 800 };
@@ -64,9 +64,7 @@ const openDecline = async (page: Page, text = '') => {
 	await expect(heading(page)).toHaveText(CODE);
 	await decline(page).click();
 	await expect(surface(page)).toBeVisible();
-	if (!text) return;
-	await firstFocus(page);
-	await reason(page).fill(text);
+	if (text) await reason(page).fill(text);
 };
 
 test('going back returns the filter, the page and both scroll offsets', async ({ page, full }) => {
