@@ -1,44 +1,37 @@
 import { memoize } from 'effect/Function';
 import * as Schema from 'effect/Schema';
 import { outlineOf } from './field.ts';
-import type { Kind } from './kind.ts';
-import { textsOf } from './languages.ts';
 import type { SearchAnswer } from './panel-source.ts';
 import type { AnyResource } from './resource.ts';
+import { fitsInLine } from './subtitle.ts';
 
 const IN_LINE = 3;
-const SHORT: readonly Kind[] = [
-	'text',
-	'number',
-	'date',
-	'dateTime',
-	'time',
-	'duration',
-	'choice',
-	'relation',
-	'email',
-	'slug',
-	'country',
-	'money'
-];
-
 export const lineOf = memoize((resource: AnyResource) => {
-	const { title, list, detail, search, schema } = resource;
-	const outline = (id: string) => outlineOf(id, schema.fields[id] ?? Schema.Never);
-	const others = (ids: readonly string[]) => ids.filter((id) => id !== title && id !== 'id');
-	const badge = others(detail).find((id) => outline(id).as === 'badge');
-	const isShort = (id: string) => {
-		const { kind, as } = outline(id);
-		return SHORT.includes(kind) && as !== 'badge' && textsOf(schema.fields[id]).length === 0;
-	};
-	const line = others(list).filter(isShort).slice(0, IN_LINE);
+	const { title, subtitle, list, detail, search, schema } = resource;
+	const others = (ids: readonly string[]) =>
+		ids.filter((id) => ![title, subtitle, 'id'].includes(id));
+	const badge = others(detail).find(
+		(id) => outlineOf(id, schema.fields[id] ?? Schema.Never).as === 'badge'
+	);
+	const isShort = (id: string) => fitsInLine(resource, id, ['relation']);
+	const line = [
+		...(subtitle === undefined ? [] : [subtitle]),
+		...others(list).filter(isShort)
+	].slice(0, IN_LINE);
 	const searched = others(search).filter((id) => isShort(id) && !line.includes(id));
 	return { badge, line, searched };
 });
 
+const UNCHECKED = { disableChecks: true };
 const codecOf = memoize((schema: Schema.Constraint) =>
 	Schema.toCodecJson(schema as unknown as Schema.Codec<unknown>)
 );
+
+export const encodedIn = ({ schema }: AnyResource, id: string, value: unknown) =>
+	Schema.encodeUnknownSync(codecOf(schema.fields[id] ?? Schema.Never), UNCHECKED)(value);
+
+export const decodedIn = ({ schema }: AnyResource, id: string, stored: unknown) =>
+	Schema.decodeUnknownSync(codecOf(schema.fields[id] ?? Schema.Never), UNCHECKED)(stored);
 
 export type Hit = SearchAnswer['groups'][number]['hits'][number];
 
@@ -54,12 +47,10 @@ export const hitOf = (
 	const ids = [...line, ...searched, ...(badge === undefined ? [] : [badge])].filter(
 		(id) => values[id] !== undefined && values[id] !== null
 	);
-	const encoded = (id: string) =>
-		Schema.encodeUnknownSync(codecOf(resource.schema.fields[id] ?? Schema.Never))(values[id]);
 	return {
 		id: row.record.id,
 		title,
-		record: Object.fromEntries(ids.map((id) => [id, encoded(id)])),
+		record: Object.fromEntries(ids.map((id) => [id, encodedIn(resource, id, values[id])])),
 		labels: Object.fromEntries(
 			ids.flatMap((id) => {
 				const label = labels[id];
@@ -69,7 +60,5 @@ export const hitOf = (
 	};
 };
 
-export const valueIn = ({ schema }: AnyResource, { record }: Hit, id: string) =>
-	id in record
-		? Schema.decodeUnknownSync(codecOf(schema.fields[id] ?? Schema.Never))(record[id])
-		: undefined;
+export const valueIn = (resource: AnyResource, { record }: Hit, id: string) =>
+	id in record ? decodedIn(resource, id, record[id]) : undefined;

@@ -74,6 +74,7 @@ import {
 	type Working
 } from './run.ts';
 import type { Searched } from './search.ts';
+import { tellingEnds } from './run-notices-live.ts';
 import { rightsIn, withStanding } from './standing.ts';
 import { openRunRows } from './store.ts';
 import { openedFor, worksOf, type WorkDoing } from './work-live.ts';
@@ -344,6 +345,31 @@ const workOf = (
 			)
 		]);
 
+		const offers = new Map(
+			[...many, ...works].map(({ listed, action }) => [
+				keyOf(listed.resourceName, action.actionName),
+				action
+			])
+		);
+		const nouns = new Map(
+			[...many, ...importing].map(({ listed }) => [listed.resourceName, listed.resource().noun])
+		);
+		const tell = yield* tellingEnds;
+		const tellEnd = Effect.fnUntraced(function* (key: string, end: RunEnd) {
+			const run = knownRun(yield* runs.get(key));
+			if (!run) return;
+			const { by, resource, action } = run;
+			yield* tell({
+				key,
+				end,
+				person: by.id,
+				name: action,
+				count: countIn(run),
+				action: offers.get(keyOf(resource, action)),
+				noun: nouns.get(resource)
+			});
+		});
+
 		const told = Effect.fnUntraced(function* (key: string) {
 			const run = knownRun(yield* runs.get(key));
 			if (!run || run.canceled) return ends('canceled');
@@ -369,11 +395,15 @@ const workOf = (
 			if (isEnd(said)) return said;
 			const { run, offered } = said;
 			const read = 'working' in offered ? yield* rows.readBy(key) : [];
+			const stillThere = read.filter((name) =>
+				searched.some(({ listed }) => listed.resourceName === name)
+			);
 			const lostBy = (person: Person): Plain | null => {
-				if ('working' in offered)
-					return closedIn(setup, searched, offered.working, read, person as never)
-						? 'RightGone'
-						: null;
+				if ('working' in offered) {
+					if (closedIn(setup, searched, offered.working, stillThere, person as never))
+						return 'RightGone';
+					return stillThere.length < read.length ? 'ListGone' : null;
+				}
 				const lacks = (rights: readonly Right[]) => !rights.every(holds(person as never));
 				if (lacks(offered.rightsFor(run))) return 'RightGone';
 				return lacks(offered.rightsOfList(run)) ? 'ListGone' : null;
@@ -756,6 +786,7 @@ const workOf = (
 		const close = Effect.fnUntraced(function* (key: string, end: RunEnd) {
 			yield* receiving.close(key);
 			yield* rows.end(key, end);
+			yield* tellEnd(key, end);
 			yield* dropped(key, false);
 		});
 

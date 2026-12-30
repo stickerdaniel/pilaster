@@ -214,6 +214,16 @@ export type Board = ReturnType<typeof boardOf>;
 export const eachText = (fields: readonly AnyBoundField[]) =>
 	fields.flatMap((field) => (field.texts.length > 0 ? field.texts : [field]));
 
+export const lineText = (
+	{ kind, title, text }: AnyBoundField,
+	value: unknown,
+	label?: string | undefined
+) => {
+	if (value === undefined || value === null) return '';
+	const shown = text({ value: value as never, label });
+	return shown !== '' && kind === 'number' ? `${title} ${shown}` : shown;
+};
+
 export const kitOf = (setup: Setup, entry: Entry) => {
 	const { panel, fieldTypes, bound, routes, personOf, holds } = setup;
 	const { resource, whole, acts } = entry;
@@ -471,6 +481,19 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			const [value, label] = [valuesOf(record)[title], labelsOf({ labels })[title]];
 			return field(title).text({ value: value as never, label }) || record.id;
 		},
+		subtitleOf: (
+			{ record, withheld }: State,
+			person: string,
+			beside: readonly string[]
+		): string => {
+			const { subtitle } = resource;
+			const values = valuesOf(record);
+			return subtitle === undefined ||
+				beside.includes(subtitle) ||
+				isHidden(subtitle, person, values, withheld)
+				? ''
+				: lineText(field(subtitle), values[subtitle]);
+		},
 		langOf: field(resource.title).langOf,
 		veilOf,
 		textOf: (action: AnyAction, row: AnyRow | null, person: string) => {
@@ -553,6 +576,15 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		linksOn: ({ record, withheld }: State, person: string) =>
 			linksOn(acts, record, (id) => hiddenOn(acts)(id, person, valuesOf(record), withheld)),
 		relatedBy,
+		showsDetail: (id: string, person: string) => {
+			const target = relatedBy(field(id).relation);
+			const subtitle = target?.subtitle;
+			return (
+				target !== undefined &&
+				subtitle !== undefined &&
+				mayShow(target, personOf(person))(subtitle)
+			);
+		},
 		recordHref: (id: string) => routes.print(routeTo(whole.resourceName, 'record', { id })),
 		hrefOf: (relation: unknown, id: unknown, person: string) => {
 			const target = relatedBy(relation);

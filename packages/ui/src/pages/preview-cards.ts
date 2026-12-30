@@ -14,7 +14,7 @@ import { refusalIn } from '../resource/resource-queries.ts';
 import type { Desk } from './desk.ts';
 import { labelsOf, valuesOf, type Kit } from './kit.ts';
 import { PreviewProps } from './preview.ts';
-import { recordFieldsOf, usedIn, valuesIn } from './record-fields.ts';
+import { recordFieldsOf, shownIn, valuesIn } from './record-fields.ts';
 import { applySaved } from './saved.ts';
 
 const FIRST = 5;
@@ -169,9 +169,9 @@ const cardOf = (kit: Kit) => {
 
 			const values = found ? valuesIn(found) : {};
 			const mayHide = kit.mayHide(person);
-			const fields = groupsOf(person, values, found?.withheld)
-				.flatMap((group) => usedIn(group, values))
-				.slice(0, FIRST);
+			const fields = shownIn(groupsOf(person, values, found?.withheld), values).slice(0, FIRST);
+			const beside = fields.map(({ id }) => id);
+			const second = found ? kit.subtitleOf(found, person, beside) : '';
 			const title = found ? kit.titleOf(found, person) : related.name;
 			const shapeOf = (field: AnyBoundField) => {
 				const value = values[field.id] as never;
@@ -218,10 +218,12 @@ const cardOf = (kit: Kit) => {
 								h.div
 									.class('flex items-start justify-between gap-3')
 									.children(
-										h.p
-											.class('min-w-0 font-semibold wrap-anywhere')
-											.attr('lang', kit.langOf(title))
-											.children(title),
+										h.div
+											.class('min-w-0 wrap-anywhere')
+											.children(
+												h.p.class('font-semibold').attr('lang', kit.langOf(title)).children(title),
+												second !== '' && h.p.class('text-xs text-muted-foreground').children(second)
+											),
 										found && kit.badgeOf(h, found, person)
 									),
 								h.dl.class('flex flex-col gap-1.5 [&_button]:hidden').children(

@@ -51,7 +51,7 @@ For an aggregate `Product` with a resource, these calls exist:
 | `ProductPage`                                                        | the list with its search, filters and sort                                                                            |
 | `ProductCount`, `ProductTally`                                       | the number of products, a sum, an average, a trend or seven days for each id                                          |
 | `ProductDetails`                                                     | one product with its history, and with `past` the [values of an earlier state](rights.md#what-an-earlier-state-tells) |
-| `ProductChoices`                                                     | the records that a field can point at, or tags in use                                                                 |
+| `ProductChoices`                                                     | the records that a field can point at, each with its name and its second line, or tags in use                         |
 | `CreateProduct`, `UpdateProduct`, `ArchiveProduct`, `RestoreProduct` | the same commands as in the admin, with the same rules                                                                |
 | `RequestProductFile`, `ProductUpload`, `ProductFile`                 | announce a [file](files.md#put-a-file-on-a-record), get the address to send it, and open one                          |
 | `ProductPictures`                                                    | the addresses of the small copies of up to 100 [pictures](files.md#a-field-for-a-picture)                             |

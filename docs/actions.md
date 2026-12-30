@@ -610,6 +610,7 @@ One work runs at a time on all servers together. The others wait, and actions on
 | the storage is down                                     | it starts again every 30 seconds, for up to 7 days                                                |
 | the storage refuses the file, such as for a wrong key   | `failed` with `StorageRefused` and the answer of the storage                                      |
 | the person loses a right or their account               | `stopped` within a few seconds, without a result                                                  |
+| a resource that it has read is gone in a new release    | `stopped` with `ListGone`, without a result                                                       |
 | the person stops it                                     | `canceled` within three seconds                                                                   |
 | a filter reads a field that is hidden from the person   | `refused` with `FieldUnseen` and the name of the field                                            |
 | a record that it has read is deleted for good meanwhile | it starts again from the top, without this record                                                 |

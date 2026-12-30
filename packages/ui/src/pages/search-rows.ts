@@ -14,7 +14,15 @@ import {
 import { lineOf, namingOf, valueIn, type Hit, type Target } from '#repo/core/internal';
 import { iconOf } from './action-icon.ts';
 import type { Desk } from './desk.ts';
-import { labelsOf, surfaceTitle, valuesOf, weighs, type AnyRow, type Kit } from './kit.ts';
+import {
+	labelsOf,
+	lineText,
+	surfaceTitle,
+	valuesOf,
+	weighs,
+	type AnyRow,
+	type Kit
+} from './kit.ts';
 import type { Navigation } from './navigation.ts';
 import { routeTo, type AnyRoutes } from './routes.ts';
 import type { Here } from './search-here.ts';
@@ -81,11 +89,8 @@ const listed = (names: readonly string[]) =>
 	names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 
 const textIn = (kit: Kit, id: string, value: unknown, label: string | undefined) => {
-	if (value === undefined || value === null) return [];
-	const { kind, title, text } = kit.field(id);
-	const shown = text({ value: value as never, label });
-	if (shown === '') return [];
-	return [kind === 'number' ? `${title} ${shown}` : shown];
+	const shown = lineText(kit.field(id), value, label);
+	return shown === '' ? [] : [shown];
 };
 
 export const searchRowsOf = (
