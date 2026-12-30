@@ -153,9 +153,9 @@ export const FilesLive = layerS3(settings).pipe(Layer.orDie);
 export const FileSettings = Layer.effectDiscard(Config.all(settings)).pipe(Layer.orDie);
 ```
 
-`host.ts` takes both:
+`host.ts` takes both. This is its new content:
 
-```ts host.ts
+```ts host-with-files.ts
 import * as DomainCluster from '@alchemy.run/domain/EffectCluster';
 import * as Cluster from '@alchemy.run/effect-cluster';
 import * as ClusterDocker from '@alchemy.run/effect-cluster/Docker';
