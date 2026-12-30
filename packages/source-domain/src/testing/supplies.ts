@@ -18,6 +18,7 @@ const Someone = Schema.Struct({
 	name: Schema.String,
 	seesSecrets: Schema.Boolean,
 	seesBelow: Schema.Number,
+	seesOnly: Schema.NullOr(Schema.String),
 	readsNotes: Schema.Boolean,
 	lacks: Schema.Array(Schema.String)
 });
@@ -30,6 +31,7 @@ const person = (name: string, rules: Partial<Someone> = {}): Someone => ({
 	name,
 	seesSecrets: true,
 	seesBelow: WHOLE,
+	seesOnly: null,
 	readsNotes: true,
 	lacks: [],
 	...rules
@@ -41,7 +43,9 @@ const PEOPLE = {
 	mia: person('Mia', { seesSecrets: false }),
 	kai: person('Kai', { lacks: ['MayRead'] }),
 	zoe: person('Zoe', { readsNotes: false }),
-	tom: person('Tom', { lacks: ['MayLink'] })
+	tom: person('Tom', { lacks: ['MayLink'] }),
+	ned: person('Ned', { lacks: ['MayCompare'] }),
+	ida: person('Ida', { seesOnly: 'mug:acme' })
 };
 export type PersonId = keyof typeof PEOPLE;
 
@@ -62,6 +66,10 @@ class MayLink extends RpcMiddleware.Service<MayLink, { requires: Asker }>()('Sup
 }) {}
 class MayDelete extends RpcMiddleware.Service<MayDelete, { requires: Asker }>()(
 	'Supplies/MayDelete',
+	{ error: NotAllowed }
+) {}
+class MayCompare extends RpcMiddleware.Service<MayCompare, { requires: Asker }>()(
+	'Supplies/MayCompare',
 	{ error: NotAllowed }
 ) {}
 class MaySee extends RpcMiddleware.Service<MaySee, { requires: Asker }>()('Supplies/MaySee', {
@@ -111,7 +119,10 @@ const supplyingAt = ({ version = 0, erases = true, linked = true }: Release = {}
 		}),
 		between: ['product', 'supplier'],
 		right: MayLink,
-		sees: ({ seesBelow }) => (seesBelow === WHOLE ? {} : { cost: { lt: seesBelow } }),
+		sees: ({ seesBelow, seesOnly }) => ({
+			...(seesBelow !== WHOLE && { cost: { lt: seesBelow } }),
+			...(seesOnly !== null && { id: seesOnly })
+		}),
 		access: {
 			note: { hidden: ({ person }) => !person.readsNotes }
 		}
@@ -132,7 +143,7 @@ const supplyingAt = ({ version = 0, erases = true, linked = true }: Release = {}
 	}) {}
 	class Supplies extends Records.Resource('Supplies', {
 		from: SupplyRecord,
-		right: MaySee,
+		right: { list: MaySee, record: MayCompare },
 		search: ['supplier', 'note'],
 		sorts: ['cost', 'id'],
 		exports: MaySee,
@@ -169,6 +180,7 @@ const guardsLive = Layer.mergeAll(
 	),
 	Layer.succeed(MayRead, allow(MayRead)),
 	Layer.succeed(MaySee, allow(MaySee)),
+	Layer.succeed(MayCompare, allow(MayCompare)),
 	Layer.succeed(MayEdit, allow(MayEdit)),
 	Layer.succeed(MayLink, allow(MayLink)),
 	Layer.succeed(MayDelete, allow(MayDelete)),

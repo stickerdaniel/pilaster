@@ -168,7 +168,7 @@ describe.each(['memory', 'Postgres'] as const)('in %s', (kept) => {
 		run(({ ada, as }) =>
 			Effect.gen(function* () {
 				yield* fill(ada);
-				const [kai, zoe] = [yield* as('kai'), yield* as('zoe')];
+				const [kai, zoe, ned] = [yield* as('kai'), yield* as('zoe'), yield* as('ned')];
 				const { commits } = yield* ada.AddSupply({
 					product: ['mug'],
 					supplier: ['acme'],
@@ -177,7 +177,23 @@ describe.each(['memory', 'Postgres'] as const)('in %s', (kept) => {
 				});
 				expect(yield* pastOf(kai, 'mug', commits)).toEqual([]);
 				expect(yield* pastOf(kai, 'acme', commits)).toEqual([]);
+				expect(yield* pastOf(ned, 'mug', commits)).toEqual([]);
 				expect(yield* pastOf(zoe, 'mug', commits)).toEqual([['Ada', 'added', 'ACME', 'cost 4']]);
+			})
+		));
+
+	test('a person who sees one link by its ID reads the entries of this one alone', () =>
+		run(({ ada, as }) =>
+			Effect.gen(function* () {
+				yield* fill(ada);
+				const ida = yield* as('ida');
+				const { commits } = yield* ada.AddSupply({
+					product: ['mug'],
+					supplier: ['acme', 'brio'],
+					cost: 4
+				});
+				expect(yield* pastOf(ida, 'mug', commits)).toEqual([['Ada', 'added', 'ACME', 'cost 4']]);
+				expect(yield* pastOf(ida, 'brio', commits)).toEqual([]);
 			})
 		));
 
