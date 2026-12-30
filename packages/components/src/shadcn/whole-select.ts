@@ -1,14 +1,15 @@
 import * as Schema from 'effect/Schema';
-import { UiSchema, type Component } from 'effect/ui';
+import { Command, UiSchema, type Component } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Select as SelectPrimitive, type SelectItem } from 'effect/ui/kit';
 import { SELECT_TEXT, TRIGGER } from './choosing-classes.ts';
 import { CheckIcon, ChevronDownIcon, Icon } from './icon.ts';
 import { SelectEvents, SelectProps } from './select.ts';
-import { TakeOver } from './take-over.ts';
+import { PressAgain, TakeOver } from './take-over.ts';
 import { Kept } from './waiting.ts';
 
 const SelectMessage = UiSchema.TaggedEnum({
+	Pressed: { isPressed: Schema.Boolean },
 	RequestedOpen: {},
 	RequestedClose: {},
 	Chose: { value: Schema.String }
@@ -56,6 +57,8 @@ export const SelectContent = <Msg>(
 			)
 	);
 
+const Box = Html.ref('WholeSelectBox', 'div');
+
 export const WholeSelect = Html.component({
 	name: 'WholeSelect',
 	props: Schema.Struct({ ...SelectProps.fields, id: Schema.String, kept: Kept }),
@@ -64,8 +67,18 @@ export const WholeSelect = Html.component({
 	events: SelectEvents,
 	restore: false
 }).make({
-	init: ({ props }) => ({ open: props.kept.opens }),
+	init: ($) => {
+		const { id, kept } = $.props;
+		const { opens, pressedBy } = kept;
+		if (!opens || pressedBy === null) return $.set({ open: opens });
+		return $.set({ open: false }).run(
+			PressAgain.make({ ref: Box, id, by: pressedBy }).pipe(
+				Command.map((isPressed) => SelectMessage.Pressed({ isPressed }))
+			)
+		);
+	},
 	update: {
+		Pressed: ($, { isPressed }) => (isPressed ? $.model : $.evolve({ open: true })),
 		RequestedOpen: ($) => $.evolve({ open: true }),
 		RequestedClose: ($) => $.evolve({ open: false }),
 		Chose: ($, { value }) => $.emit(SelectEvents.Picked({ value }))
@@ -95,6 +108,7 @@ export const WholeSelect = Html.component({
 			view: (select) =>
 				h.div
 					.class('contents')
+					.ref(Box)
 					.onMount(TakeOver({ id: h.props.id, kept: h.props.kept }))
 					.children(
 						select

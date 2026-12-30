@@ -1,5 +1,6 @@
+import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
-import { UiSchema, type Component } from 'effect/ui';
+import { Mount, UiSchema, type Component } from 'effect/ui';
 import { Html, HtmlCommand } from 'effect/ui/html';
 import { BOX, MULTI_INPUT, TRIGGER } from './choosing-classes.ts';
 import { LateArrival } from './late-choosing.ts';
@@ -8,22 +9,30 @@ import { cn } from './utils.ts';
 export const Kept = Schema.Struct({
 	focused: Schema.Boolean,
 	opens: Schema.Boolean,
+	pressedBy: Schema.NullOr(Schema.String),
 	text: Schema.String,
 	keys: Schema.Array(Schema.String)
 });
 
-export const UNTOUCHED: typeof Kept.Type = { focused: false, opens: false, text: '', keys: [] };
+export const UNTOUCHED: typeof Kept.Type = {
+	focused: false,
+	opens: false,
+	pressedBy: null,
+	text: '',
+	keys: []
+};
 
 export const isLetter = (key: string) => [...key].length === 1;
 
 const WaitingMessage = UiSchema.TaggedEnum({
 	CameNear: {},
 	Came: {},
+	Missed: {},
 	Held: {},
 	LetGo: {},
-	Clicked: {},
-	PressedInput: {},
-	Opened: {},
+	Clicked: { pointerType: Schema.String },
+	PressedInput: { pointerType: Schema.String },
+	Opened: { key: Schema.String },
 	PressedKey: { key: Schema.String },
 	Typed: { text: Schema.String, composing: Schema.Boolean },
 	Dropped: {},
@@ -42,7 +51,8 @@ const WaitingModel = Schema.Struct({
 	near: Schema.Boolean,
 	here: Schema.Boolean,
 	held: Schema.Boolean,
-	asks: Schema.Int
+	missed: Schema.Literals(['no', 'unseen', 'seen']),
+	tries: Schema.Int
 });
 type WaitingModel = typeof WaitingModel.Type;
 
@@ -68,6 +78,8 @@ type Step = Component.Update<
 	typeof WaitingProps.Type
 >;
 
+const Lost = Mount.make('Lost', {}, () => Effect.void);
+
 const Input = Html.ref('WaitingInput', 'input');
 
 const isAsked = ({ opens, text, keys }: typeof Kept.Type) =>
@@ -78,6 +90,9 @@ const withKept = (
 	kept: Partial<typeof Kept.Type>,
 	rest: Partial<WaitingModel> = {}
 ): WaitingModel => ({ ...model, ...rest, kept: { ...model.kept, ...kept } });
+
+const again = ({ model: { missed, tries } }: Step): Partial<WaitingModel> =>
+	missed === 'no' ? { near: true } : { near: true, missed: 'no', tries: tries + 1 };
 
 const step = ($: Step, next: WaitingModel) =>
 	next.here && !next.held ? $.set(next).emit(WaitingEvents.Took({ kept: next.kept })) : $.set(next);
@@ -96,33 +111,39 @@ export const Waiting = Html.component({
 		near: loads || opens,
 		here: false,
 		held: false,
-		asks: 0
+		missed: 'no',
+		tries: 0
 	}),
 	update: {
 		CameNear: ($) => $.evolve({ near: true }),
 		Came: ($) => step($, { ...$.model, here: true }),
+		Missed: ($) =>
+			isAsked($.model.kept)
+				? $.set(withKept($, { opens: false, keys: [] }, { missed: 'seen' }))
+				: $.evolve({ missed: $.model.missed === 'seen' ? 'seen' : 'unseen' }),
 		Held: ($) => $.evolve({ near: true, held: true }),
 		LetGo: ($) => step($, { ...$.model, held: false }),
-		Clicked: ($) =>
+		Clicked: ($, { pointerType }) =>
 			step(
 				$,
 				withKept(
 					$,
-					{ opens: !$.model.kept.opens, keys: [] },
-					{ near: true, held: false, asks: $.model.asks + 1 }
+					{ opens: !$.model.kept.opens, pressedBy: pointerType, keys: [] },
+					{ ...again($), held: false }
 				)
 			),
-		PressedInput: ($) =>
-			$.set(withKept($, { opens: true }, { near: true, held: true, asks: $.model.asks + 1 })).run(
+		PressedInput: ($, { pointerType }) =>
+			$.set(withKept($, { opens: true, pressedBy: pointerType }, { ...again($), held: true })).run(
 				HtmlCommand.focus(Input, () => WaitingMessage.CameNear())
 			),
-		Opened: ($) => step($, withKept($, { opens: true }, { near: true, asks: $.model.asks + 1 })),
+		Opened: ($, { key }) => step($, withKept($, { opens: true, pressedBy: key }, again($))),
 		PressedKey: ($, { key }) =>
-			step($, withKept($, { keys: [...$.model.kept.keys, key] }, { near: true })),
+			step($, withKept($, { keys: [...$.model.kept.keys, key] }, again($))),
 		Typed: ($, { text, composing }) =>
-			step($, withKept($, { text, opens: text !== '' }, { near: true, held: composing })).emit(
-				WaitingEvents.Typed({ text })
-			),
+			step(
+				$,
+				withKept($, { text, opens: text !== '', pressedBy: null }, { ...again($), held: composing })
+			).emit(WaitingEvents.Typed({ text })),
 		Dropped: ($) => {
 			const next = $.set(withKept($, { opens: false, text: '', keys: [] }));
 			return $.model.kept.text === '' ? next : next.emit(WaitingEvents.Typed({ text: '' }));
@@ -133,16 +154,17 @@ export const Waiting = Html.component({
 			return $.props.look === 'chips' ? next.emit(WaitingEvents.Left()) : next;
 		}
 	},
-	view: (h, { kept, near, asks }) => {
+	view: (h, { kept, near, missed, tries }) => {
 		const { id, look, label, disabled, readonly, invalid, describedBy, autofocus } = h.props;
 		const asked = isAsked(kept);
+		const waits = asked && missed !== 'seen';
 		const isButton = look !== 'chips';
 		const flag = (on: boolean) => (on ? '' : undefined);
 		const keyOf = ({ key, alt, ctrl, meta, composing }: Html.KeyPayload) => {
 			if (alt || ctrl || meta || composing) return undefined;
 			if (key === 'Escape') return asked ? WaitingMessage.Dropped() : undefined;
 			const isArrow = key === 'ArrowDown' || key === 'ArrowUp';
-			if (isArrow && !kept.opens) return WaitingMessage.Opened();
+			if (isArrow && !kept.opens) return WaitingMessage.Opened({ key });
 			const isKept = isButton
 				? isArrow || (kept.opens && key === 'Enter') || (isLetter(key) && (asked || key !== ' '))
 				: isArrow ||
@@ -155,7 +177,7 @@ export const Waiting = Html.component({
 			id,
 			role: 'combobox',
 			'aria-expanded': `${kept.opens}`,
-			'aria-busy': asked ? 'true' : undefined,
+			'aria-busy': waits ? 'true' : undefined,
 			'aria-readonly': readonly ? 'true' : undefined,
 			'aria-invalid': invalid ? 'true' : undefined,
 			'aria-describedby': describedBy,
@@ -165,7 +187,7 @@ export const Waiting = Html.component({
 			button === 0 ? WaitingMessage.Held() : undefined;
 		const control = isButton
 			? h.button
-					.class(cn(TRIGGER, asked && 'cursor-progress'))
+					.class(cn(TRIGGER, waits && 'cursor-progress'))
 					.attrs({
 						...shared,
 						type: 'button',
@@ -183,7 +205,7 @@ export const Waiting = Html.component({
 					.on('pointerleave', ({ pointerType }) =>
 						pointerType === 'touch' ? undefined : WaitingMessage.LetGo()
 					)
-					.on('click', WaitingMessage.Clicked())
+					.on('click', ({ pointerType }) => WaitingMessage.Clicked({ pointerType }))
 					.on('focus', WaitingMessage.Focused())
 					.on('blur', WaitingMessage.Left())
 					.on('keydown', keyOf, { preventDefault: true })
@@ -215,8 +237,8 @@ export const Waiting = Html.component({
 								placeholder: h.props.placeholder
 							})
 							.value(kept.text)
-							.on('pointerdown', ({ button }) =>
-								button === 0 ? WaitingMessage.PressedInput() : undefined
+							.on('pointerdown', ({ button, pointerType }) =>
+								button === 0 ? WaitingMessage.PressedInput({ pointerType }) : undefined
 							)
 							.on('pointercancel', WaitingMessage.LetGo())
 							.on('click', WaitingMessage.LetGo())
@@ -234,14 +256,20 @@ export const Waiting = Html.component({
 			control,
 			near &&
 				LateArrival(h, {
-					key: `load ${asks}`,
+					key: `load ${tries}`,
 					onEmit: { Came: () => WaitingMessage.Came() },
 					fallback: ({ _tag }) =>
-						_tag === 'Failure' && asked
-							? h.p
-									.class('text-sm')
-									.attr('role', 'alert')
-									.children('The choices did not arrive. Try again, or reload the page.')
+						_tag === 'Failure'
+							? h.div
+									.class('contents')
+									.onMount(Lost().pipe(Mount.map(() => WaitingMessage.Missed())))
+									.children(
+										missed === 'seen' &&
+											h.p
+												.class('text-sm')
+												.attr('role', 'alert')
+												.children('The choices did not arrive. Try again, or reload the page.')
+									)
 							: h.el('template')
 				})
 		);

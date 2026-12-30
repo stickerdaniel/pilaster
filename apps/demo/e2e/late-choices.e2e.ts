@@ -84,6 +84,22 @@ for (const [name, press] of Object.entries(PRESSES)) {
 	});
 }
 
+test('the choices that a key opened ahead of their code start at the chosen one', async ({
+	page,
+	few
+}) => {
+	const { release } = await holdChoices(page);
+	await open(page, few);
+	const size = page.getByRole('combobox', { name: 'Rows per page' });
+	await size.press('Enter');
+	await page.keyboard.press('ArrowDown');
+	release();
+	await expect(page.getByRole('option', { name: '50' })).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(size).toHaveText('50');
+	await expect(size).toBeFocused();
+});
+
 test('a mouse that is down while the code arrives still opens the choices', async ({ page }) => {
 	const { chooser, release } = await openGallery(page);
 	await chooser('Cover').hover();
@@ -185,6 +201,10 @@ test('a person hears that the choices did not arrive and tries again', async ({ 
 	await expect(page.getByRole('alert')).toHaveText(
 		'The choices did not arrive. Try again, or reload the page.'
 	);
+	fail(false);
+	await shelf.press('Enter');
+	await expect(page.getByRole('option')).toHaveCount(3);
+	await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
 for (const width of [1440, 390])

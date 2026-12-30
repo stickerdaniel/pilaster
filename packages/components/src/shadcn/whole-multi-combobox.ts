@@ -7,12 +7,13 @@ import { BOX, CHIP, CHIP_REMOVE, MULTI_INPUT } from './choosing-classes.ts';
 import { ItemDetail, NEW } from './combobox.ts';
 import { CheckIcon, Icon, XIcon } from './icon.ts';
 import { MultiComboboxEvents, MultiComboboxProps } from './multi-combobox.ts';
-import { TakeOver } from './take-over.ts';
+import { PressAgain, TakeOver } from './take-over.ts';
 import { cn } from './utils.ts';
 import { Kept } from './waiting.ts';
 import { ComboboxPopup } from './whole-combobox.ts';
 
 const MultiComboboxMessage = UiSchema.TaggedEnum({
+	Pressed: { isPressed: Schema.Boolean },
 	RequestedOpen: {},
 	RequestedClose: { dropsText: Schema.Boolean },
 	Typed: { text: Schema.String },
@@ -27,6 +28,8 @@ const PassEscapeOn = Command.make('PassEscapeOn', {}, () =>
 	})
 );
 
+const Box = Html.ref('WholeMultiComboboxBox', 'div');
+
 export const WholeMultiCombobox = Html.component({
 	name: 'WholeMultiCombobox',
 	props: Schema.Struct({ ...MultiComboboxProps.fields, kept: Kept }),
@@ -35,8 +38,18 @@ export const WholeMultiCombobox = Html.component({
 	events: MultiComboboxEvents,
 	restore: false
 }).make({
-	init: ({ props }) => ({ open: props.kept.opens, text: '' }),
+	init: ($) => {
+		const { id, kept } = $.props;
+		const { opens, pressedBy } = kept;
+		if (!opens || pressedBy === null) return $.set({ open: opens, text: '' });
+		return $.set({ open: false, text: '' }).run(
+			PressAgain.make({ ref: Box, id, by: pressedBy }).pipe(
+				Command.map((isPressed) => MultiComboboxMessage.Pressed({ isPressed }))
+			)
+		);
+	},
 	update: {
+		Pressed: ($, { isPressed }) => (isPressed ? $.model : $.evolve({ open: true })),
 		RequestedOpen: ($) => $.evolve({ open: true }),
 		RequestedClose: ($, { dropsText }) =>
 			$.evolve({ open: false }).emit(
@@ -93,6 +106,7 @@ export const WholeMultiCombobox = Html.component({
 			view: (combobox) =>
 				h.div
 					.class('contents')
+					.ref(Box)
 					.onMount(TakeOver({ id, kept: h.props.kept }))
 					.children(
 						combobox

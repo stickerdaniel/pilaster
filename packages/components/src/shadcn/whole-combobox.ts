@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { UiSchema, type View } from 'effect/ui';
+import { Command, UiSchema, type View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Combobox as ComboboxPrimitive } from 'effect/ui/kit';
 import { Avatar } from './avatar.ts';
@@ -14,10 +14,11 @@ import {
 	type ComboboxParts
 } from './combobox.ts';
 import { CheckIcon, Icon, SearchIcon } from './icon.ts';
-import { TakeOver } from './take-over.ts';
+import { PressAgain, TakeOver } from './take-over.ts';
 import { Kept } from './waiting.ts';
 
 const ComboboxMessage = UiSchema.TaggedEnum({
+	Pressed: { isPressed: Schema.Boolean },
 	RequestedOpen: {},
 	RequestedClose: {},
 	Typed: { text: Schema.String },
@@ -56,6 +57,8 @@ export const ComboboxPopup = <Msg>(
 			)
 	);
 
+const Box = Html.ref('WholeComboboxBox', 'div');
+
 export const WholeCombobox = Html.component({
 	name: 'WholeCombobox',
 	props: Schema.Struct({ ...ComboboxProps.fields, kept: Kept }),
@@ -64,8 +67,18 @@ export const WholeCombobox = Html.component({
 	events: ComboboxEvents,
 	restore: false
 }).make({
-	init: ({ props }) => ({ open: props.kept.opens, text: '' }),
+	init: ($) => {
+		const { id, kept } = $.props;
+		const { opens, pressedBy } = kept;
+		if (!opens || pressedBy === null) return $.set({ open: opens, text: '' });
+		return $.set({ open: false, text: '' }).run(
+			PressAgain.make({ ref: Box, id, by: pressedBy }).pipe(
+				Command.map((isPressed) => ComboboxMessage.Pressed({ isPressed }))
+			)
+		);
+	},
 	update: {
+		Pressed: ($, { isPressed }) => (isPressed ? $.model : $.evolve({ open: true })),
 		RequestedOpen: ($) => $.evolve({ open: true }),
 		RequestedClose: ($) => $.evolve({ open: false }),
 		Typed: ($, { text }) => $.evolve({ text }).emit(ComboboxEvents.Typed({ text })),
@@ -108,6 +121,7 @@ export const WholeCombobox = Html.component({
 			view: (combobox) =>
 				h.div
 					.class('contents')
+					.ref(Box)
 					.onMount(TakeOver({ id, kept: h.props.kept }))
 					.children(
 						combobox
