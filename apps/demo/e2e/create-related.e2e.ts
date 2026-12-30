@@ -198,10 +198,12 @@ test('Back asks in the upper form first, and then in the lower one', async ({ pa
 
 const closing = (within: Locator) => within.and(within.page().locator('[data-ending-style]'));
 
-const closeSlowly = (page: Page) =>
-	page.addStyleTag({
+const closeSlowly = async (page: Page) => {
+	await expect(location(page)).toHaveCSS('opacity', '1');
+	await page.addStyleTag({
 		content: '[data-ending-style] { transition-duration: 4s !important; }'
 	});
+};
 
 test('the first form opens again while both forms close, and starts empty', async ({ page }) => {
 	await openAt(page, '/rooms');
