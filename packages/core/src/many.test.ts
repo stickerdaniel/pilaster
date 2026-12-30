@@ -42,6 +42,16 @@ test('the title of an action on many names the number and the records', () => {
 		titleOfMany: (count) => `Print ${count} labels`
 	});
 	expect(Admin.titleOfMany(Print, Items.noun, 46)).toBe('Print 46 labels');
+	const Count = Admin.Action('Count', {
+		...reserve,
+		on: Item,
+		title: 'Count item',
+		many: true,
+		titleOfMany: (count) => `Count ${count} times`
+	});
+	expect(
+		[Many, Repair, Print, Count].map((action) => Admin.titleOfMany(action, Items.noun, null))
+	).toEqual(['Reserve items for a club', 'Repair items', 'Print label', 'Count items']);
 });
 
 test('an action that needs a question of its own cannot leave the question out', () => {

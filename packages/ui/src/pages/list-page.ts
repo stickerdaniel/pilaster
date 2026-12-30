@@ -62,7 +62,6 @@ import { refusalIn } from '../resource/resource-queries.ts';
 import { KeptLong, lateLong, loadLong, Seen, type Long } from '../table/late-long.ts';
 import {
 	FIRST_PAGE,
-	PageBox,
 	pageBefore,
 	PagedTable,
 	Position,
@@ -110,12 +109,13 @@ import {
 	EndedRun,
 	followed,
 	isEmptied,
+	isTickedIn,
 	manyOf,
 	NOTHING,
-	pagePicked,
 	REFUSED,
 	rowPicked,
 	Selection,
+	takenBy,
 	type PageOfRows
 } from './selection.ts';
 
@@ -165,9 +165,7 @@ const ListMessage = UiSchema.TaggedEnum({
 	PickedAction: { action: Schema.String, row: AnyRow, index: Schema.Int },
 	PickedAlone: { action: Schema.String },
 	PickedRow: { row: Schema.String, range: Schema.Boolean },
-	PickedPage: { ticked: Schema.Boolean },
-	PickedEverything: {},
-	ClearedSelection: {},
+	PickedAll: {},
 	FollowedRows: {},
 	PickedForMany: { action: Schema.String },
 	ClickedNew: {},
@@ -202,6 +200,8 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 	const RowMenu = rowMenuOf(kit);
 	const name = lens?.lensId ?? resourceName;
 	const Heading = Html.ref(`${name}Heading`, 'h1');
+	const selectedRows = (count: number) =>
+		`${count.toLocaleString('en')} selected ${count === 1 ? noun.one : noun.other}`;
 	const ColumnsPopup = Component.lazy('Columns', () =>
 		import('./columns.ts').then(({ columnsPopupOf }) => columnsPopupOf(kit))
 	);
@@ -504,7 +504,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				title: kit.titleOf(row, props.person),
 				row: row.id
 			})),
-			near: new Set(neighbours.flatMap(({ result }) => recordsIn(result).map(({ id }) => id)))
+			near: new Set(neighbours.flatMap(({ result }) => recordsIn(result).map(({ row }) => row.id)))
 		};
 	};
 
@@ -720,7 +720,6 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				{ field, values }: typeof Limit.Type,
 				history: 'push' | 'replace' = 'push'
 			) => patch({ [field]: values.length > 0 ? values : undefined }, history);
-			const focusBox = FocusIfLost.make({ ref: PageBox.at(listOf($.props)) }).pipe(Command.asNoop);
 			return ListMessage.match(message, {
 				ReadFirst: () => $.evolve({ isRead: () => true }),
 				Typed: ({ text }) => $.evolve({ typing: () => text }),
@@ -766,20 +765,19 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				PickedAlone: ({ action }) => $.emit(PageEvents.Asked({ action, row: null })),
 				PickedRow: (picked) =>
 					$.evolve({
-						selection: (selection) => rowPicked(selection, pageOfRows($.props, now()), picked)
-					}),
-				PickedPage: ({ ticked }) =>
-					$.evolve({
 						selection: (selection) => {
-							const rows = now();
-							if (rows.long) return (ticked ? allOf : cleared)(selection);
-							return selection.everything
-								? selection
-								: pagePicked(selection, pageOfRows($.props, rows), ticked);
+							const next = rowPicked(selection, pageOfRows($.props, now()), picked);
+							const total = totalIn($.queries.total);
+							return total !== undefined && countOf(next, total) === 0 ? cleared(next) : next;
 						}
 					}),
-				PickedEverything: () => $.evolve({ selection: allOf }).run(focusBox),
-				ClearedSelection: () => $.evolve({ selection: cleared }).run(focusBox),
+				PickedAll: () =>
+					$.evolve({
+						selection: (selection) =>
+							countOf(selection, totalIn($.queries.total)) === 0
+								? allOf(selection)
+								: cleared(selection)
+					}),
 				FollowedRows: () => {
 					const before = $.model.selection;
 					const selection = followedIn(before, $.props, now());
@@ -791,7 +789,15 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				PickedForMany: ({ action }) => {
 					const { rows } = pageOfRows($.props, now());
 					const total = totalIn($.queries.total);
-					const many = manyOf($.model.selection, listingIn($.props), total, rows);
+					const { selection } = $.model;
+					const { search, filters, lens = name } = listingIn($.props);
+					const many = manyOf(
+						selection,
+						{ search, filters, ...(name !== kit.acts.resourceName && { lens }) },
+						total,
+						rows,
+						kit.showsRecords ? undefined : selectedRows(countOf(selection, total))
+					);
 					return $.emit(PageEvents.Asked({ action, row: null, many }));
 				},
 				PressedExport: () =>
@@ -970,50 +976,20 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			const rows = known?.toLocaleString('en') ?? '';
 			const closed = exportClosed(h.props.exporting, known);
 			const count = countOf(selection, known);
-			const isTicked = new Set(selection.ticked.map(({ id }) => id));
-			const { everything, refused } = selection;
-			const all = `Select all ${(known ?? 0).toLocaleString('en')}`;
-			const chosenNoun = count === 1 ? records.one : records.other;
-			const selected = kit.selectsAll
-				? `${count.toLocaleString('en')} of ${Math.max(count, known ?? 0).toLocaleString('en')} ${noun.other} selected`
-				: `${count.toLocaleString('en')} ${chosenNoun} selected`;
+			const taken = takenBy(selection, known, !kit.showsRecords);
+			const isTicked = isTickedIn(selection);
+			const selected = `${count.toLocaleString('en')} of ${Math.max(count, known ?? 0).toLocaleString('en')} ${noun.other} selected`;
 			const selecting = offersMany.length > 0 &&
 				isServed && {
-					list: listOf(h.props),
 					count,
-					text: refused ? REFUSED : selected,
-					closed: everything,
-					all: long && lateLong()?.boxOf(kit.selectsAll, everything, count),
+					text: selection.refused ? REFUSED : selected,
 					isTicked: (row: TableRow) => {
 						const id = kit.recordIn(row);
-						return id === undefined ? undefined : everything || isTicked.has(id);
+						return id === undefined ? undefined : isTicked(id);
 					},
 					nameOf: (row: TableRow) => kit.titleOf(row, person),
 					onRow: (row: TableRow, range: boolean) => ListMessage.PickedRow({ row: row.id, range }),
-					onPage: (ticked: boolean) => ListMessage.PickedPage({ ticked }),
-					buttons: [
-						kit.selectsAll &&
-							!everything &&
-							known !== undefined &&
-							known > count &&
-							Button(h, {
-								variant: 'ghost',
-								size: 'sm',
-								class: 'px-2',
-								onPress: ListMessage.PickedEverything()
-							})
-								.key('everything')
-								.children(refused ? `${all} instead` : all),
-						Button(h, {
-							variant: 'ghost',
-							size: 'sm',
-							class: 'px-2',
-							onPress: ListMessage.ClearedSelection()
-						})
-							.key('clear')
-							.attr('aria-label', 'Clear the selection')
-							.children('Clear')
-					]
+					onAll: ListMessage.PickedAll()
 				};
 			const listed = listedIn(h.props, queries);
 			const editors = editorsFor(person)?.view(h, edits, listed, h.reads.cells, edited);
@@ -1039,13 +1015,13 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 							DropdownMenu(h, {
 								key: 'many',
 								props: {
-									label: `Actions for ${count.toLocaleString('en')} selected ${chosenNoun}`,
+									label: `Actions for ${selectedRows(count)}`,
 									text: 'Actions',
 									variant: 'outline',
 									size: within ? 'sm' : 'default',
 									items: offersMany.map((action) => ({
 										value: action.actionName,
-										label: titleOfMany(action, records, count),
+										label: titleOfMany(action, records, taken),
 										danger: action.danger
 									}))
 								},

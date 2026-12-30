@@ -440,7 +440,7 @@ test('a ticked row stays ticked when the columns change', () =>
 	run(
 		Effect.gen(function* () {
 			const session = yield* openList();
-			yield* press(session, HtmlLocator.role('checkbox', { name: 'Select this page' }));
+			yield* press(session, HtmlLocator.role('checkbox', { name: 'Select all rows' }));
 			yield* openColumns(session);
 			yield* toggle(session, 'Room');
 			const ticked = Locator.inside(

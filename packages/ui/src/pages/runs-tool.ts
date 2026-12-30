@@ -111,7 +111,7 @@ const begunHere = ({ id, resource, action, count }: GoingRun, began: number): Ow
 	began,
 	count,
 	done: 0,
-	left: count,
+	left: count ?? 0,
 	stands: { _tag: 'Waiting', before: 0 }
 });
 
@@ -260,7 +260,9 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 
 	const arrive = (run: GoingRun) =>
 		ShrinkInto.make({ ref: Trigger }).pipe(
-			Command.map(() => ToolMessage.Arrived({ opens: isImport(run) || run.count > ONE_TURN }))
+			Command.map(() =>
+				ToolMessage.Arrived({ opens: isImport(run) || (run.count ?? Infinity) > ONE_TURN })
+			)
 		);
 
 	const reread = (runs: readonly OwnRun[]) =>

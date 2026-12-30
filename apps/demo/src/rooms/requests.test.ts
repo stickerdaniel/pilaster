@@ -58,7 +58,7 @@ type Target = Parameters<typeof Locator.inside>[1];
 const shown = (text: string) => Locator.text(text);
 const item = (name: string) => HtmlLocator.role('menuitem', { name });
 const boxOf = (name: string) => HtmlLocator.role('checkbox', { name: `Select ${name}` });
-const pageBox = HtmlLocator.role('checkbox', { name: 'Select this page' });
+const headBox = HtmlLocator.role('checkbox', { name: 'Select all rows' });
 const press = (session: Session, target: Target) =>
 	Effect.andThen(session.click(target), session.answered);
 const all = (session: Session, target: Locator.Locator) =>
@@ -134,12 +134,12 @@ test('two requests for one room are ticked together, and the run takes the room 
 			const session = yield* open(url);
 			yield* press(session, firstOf(boxOf(oak.name)));
 			expect(tickedIn(session)).toEqual([`Select ${oak.name}`, `Select ${oak.name}`]);
-			yield* session.expect(shown('1 room selected')).toExist();
+			yield* session.expect(shown('2 of 3 requests selected')).toExist();
 			yield* press(session, boxOf(elm.name));
-			yield* session.expect(shown('2 rooms selected')).toExist();
-			yield* session.expect(HtmlLocator.role('button', { name: /^Select all/ })).toBeAbsent();
-			yield* press(session, button('Actions for 2 selected rooms'));
+			yield* session.expect(shown('3 of 3 requests selected')).toExist();
+			yield* press(session, button('Actions for 3 selected requests'));
 			yield* press(session, item('Close 2 rooms for bookings'));
+			yield* session.expect(Locator.inside(surface, shown('2 selected rooms'))).toExist();
 			yield* session.expect(Locator.inside(surface, shown(`${oak.name}, ${elm.name}`))).toExist();
 			yield* press(session, Locator.inside(surface, button('Close 2 rooms for bookings')));
 			expect(session.inputs('CloseRoomOnMany')).toMatchObject([
@@ -148,37 +148,61 @@ test('two requests for one room are ticked together, and the run takes the room 
 		})
 	));
 
-test('60 requests offer no way to all of them, and a run takes the 25 rooms of the page', () =>
+test('the box in the head takes the requests of all pages, and the run closes each room once', () =>
 	run(
 		Effect.gen(function* () {
-			const { url } = yield* startDemo(eachWithItsRoom(60));
+			const rooms = eachWithItsRoom(60);
+			const twice = requestsOf(60, (index) => `room-${index % 30}`);
+			const { url, client } = yield* startDemo({ ...rooms, bookings: twice });
 			const session = yield* open(url);
-			yield* session.expect(shown('60 requests')).toExist();
-			yield* press(session, pageBox);
-			yield* session.expect(shown('25 rooms selected')).toExist();
-			yield* session.expect(HtmlLocator.role('button', { name: /^Select all/ })).toBeAbsent();
-			yield* press(session, button('Actions for 25 selected rooms'));
-			yield* press(session, item('Close 25 rooms for bookings'));
-			yield* press(session, Locator.inside(surface, button('Close 25 rooms for bookings')));
-			const ids = Array.from({ length: 25 }, (_, index) => `room-${index}`);
-			expect(session.inputs('CloseRoomOnMany')).toMatchObject([{ chosen: { ids } }]);
+			yield* press(session, headBox);
+			yield* session.expect(shown('60 of 60 requests selected')).toExist();
+			yield* press(session, boxOf('Room 3'));
+			yield* session.expect(shown('59 of 60 requests selected')).toExist();
+			yield* press(session, button('Go to next page'));
+			expect(tickedIn(session)).toHaveLength(24);
+			yield* session.expect(shown('58 of 60 requests selected')).toExist();
+			yield* press(session, button('Actions for 58 selected requests'));
+			yield* press(session, item('Close rooms'));
+			yield* session.expect(Locator.inside(surface, shown('58 selected requests'))).toExist();
+			yield* session
+				.expect(
+					Locator.inside(surface, shown('The action will take each room that they name once.'))
+				)
+				.toExist();
+			yield* press(session, Locator.inside(surface, button('Close rooms')));
+			const [started] = session.inputs('CloseRoomOnMany') as [{ readonly id: string }];
+			expect(started).toMatchObject({
+				chosen: { search: '', filters: {}, lens: 'Requests', except: ['room-3'] }
+			});
+			const answer = yield* client
+				.PilasterRunAnswer({ id: started.id })
+				.pipe(
+					Effect.delay('100 millis'),
+					Effect.repeat({ until: ({ stands }) => stands._tag === 'Ended', times: 100 })
+				);
+			expect(answer).toMatchObject({ stands: { how: 'done' }, done: 29, leftOut: [] });
+			expect((yield* client.RoomDetails({ id: 'room-3' }))?.record.status).toBe('open');
 		})
 	));
 
-test('the box after a thousand rooms stays empty, and the list names the limit alone', () =>
+test('the box after a thousand rooms stays empty, and the list names the limit', () =>
 	run(
 		Effect.gen(function* () {
 			const { url } = yield* startDemo(eachWithItsRoom(1010));
 			const session = yield* open(url, '/requests?page_size=100');
 			for (let page = 1; page <= 10; page += 1) {
-				yield* press(session, pageBox);
+				yield* press(session, boxOf(`Room ${page * 100 - 100}`));
+				yield* session.clickWithShift(boxOf(`Room ${page * 100 - 1}`));
+				yield* session.answered;
 				yield* press(session, button('Go to next page'));
 			}
 			yield* press(session, boxOf('Room 1000'));
-			yield* session.expect(shown('An action takes 1,000 ticked rows.')).toExist();
+			yield* session
+				.expect(shown('An action takes up to 1,000 ticked rows, or all but 1,000.'))
+				.toExist();
 			expect(tickedIn(session)).toEqual([]);
-			yield* session.expect(button('Actions for 1,000 selected rooms')).toExist();
-			yield* session.expect(HtmlLocator.role('button', { name: /^Select all/ })).toBeAbsent();
+			yield* session.expect(button('Actions for 1,000 selected requests')).toExist();
 		})
 	));
 

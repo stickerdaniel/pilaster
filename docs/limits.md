@@ -2,19 +2,18 @@
 
 What version 0.1 does not have, and what to do instead.
 
-| Not in 0.1                                                                 | Instead                                                                                      |
-| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| a search, a filter or a sort by a field of a part                          | a [record of its own](resources.md#when-a-part-is-a-record-of-its-own) for each part         |
-| a link that has fields of its own                                          | a record for each pair, with a relation to both sides                                        |
-| saved views of a list                                                      | a link: the address holds the search, the filters, the sort and the page                     |
-| a filter of a [lens](lenses.md) by a list of relations                     | a field of the record that says the same, which a command of yours sets                      |
-| a [calendar](calendars.md) over days without a time                        | two times at midnight, which the calendar shows as a whole day                               |
-| a record that repeats in a [calendar](calendars.md)                        | one record for each time                                                                     |
-| an input for a file in the small form of a [calendar](calendars.md)        | "More options", which opens the whole form                                                   |
-| "Select all" in a [lens](lenses.md#rows-of-your-own-queries) with own rows | ticks on up to 1,000 records, or a command of your own that finds them                       |
-| more than 10,000 rows [on one page](resources.md#all-rows-on-one-page)     | a search or a filter that makes the list shorter, or an [export](resources.md#export-a-list) |
-| an export of more than 100,000 rows                                        | a [work](actions.md#work-that-takes-minutes) that writes a file                              |
-| words of the admin in another language than English                        | none, only the titles and texts of your fields                                               |
+| Not in 0.1                                                             | Instead                                                                                      |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| a search, a filter or a sort by a field of a part                      | a [record of its own](resources.md#when-a-part-is-a-record-of-its-own) for each part         |
+| a link that has fields of its own                                      | a record for each pair, with a relation to both sides                                        |
+| saved views of a list                                                  | a link: the address holds the search, the filters, the sort and the page                     |
+| a filter of a [lens](lenses.md) by a list of relations                 | a field of the record that says the same, which a command of yours sets                      |
+| a [calendar](calendars.md) over days without a time                    | two times at midnight, which the calendar shows as a whole day                               |
+| a record that repeats in a [calendar](calendars.md)                    | one record for each time                                                                     |
+| an input for a file in the small form of a [calendar](calendars.md)    | "More options", which opens the whole form                                                   |
+| more than 10,000 rows [on one page](resources.md#all-rows-on-one-page) | a search or a filter that makes the list shorter, or an [export](resources.md#export-a-list) |
+| an export of more than 100,000 rows                                    | a [work](actions.md#work-that-takes-minutes) that writes a file                              |
+| words of the admin in another language than English                    | none, only the titles and texts of your fields                                               |
 
 ## In the code
 

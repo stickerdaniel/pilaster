@@ -646,15 +646,18 @@ test('a page asks who edits twice a minute while a run works, and names them the
 			yield* open(url, BEN, `/repairs/${far.id}/edit`);
 			const session = yield* visit(url, {
 				person: ADA,
-				url: list,
+				url: `${list}?internal=${!far.internal}`,
 				changed: elsewhere
 			});
 			yield* session.answered;
 			const choose = (where: Locator.Locator) =>
 				Effect.andThen(session.click(where), session.answered);
-			yield* choose(HtmlLocator.role('checkbox', { name: 'Select this page' }));
-			yield* choose(button('Actions for 25 selected repairs'));
-			const archive = 'Archive 25 repairs';
+			yield* choose(HtmlLocator.role('checkbox', { name: 'Select all rows' }));
+			const { length } = set.repairs.filter(
+				({ archived, internal }) => !archived && internal !== far.internal
+			);
+			yield* choose(button(`Actions for ${length} selected repairs`));
+			const archive = `Archive ${length} repairs`;
 			yield* choose(HtmlLocator.role('menuitem', { name: archive }));
 			yield* choose(Locator.inside(surface, button(archive)));
 			yield* go(session, `/repairs/${far.id}`);

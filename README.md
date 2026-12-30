@@ -60,7 +60,7 @@ The pictures here show [`examples/sales`](examples/sales), a larger shop made wi
 
 <picture>
 	<source media="(prefers-color-scheme: dark)" srcset=".github/pictures/list-dark.png">
-	<img alt="A list of orders with a search, two filters, three chosen orders, and badges for the payment and the shipping" src=".github/pictures/list-light.png">
+	<img alt="A list of orders with a search, two filters, all orders but three chosen, and badges for the payment and the shipping" src=".github/pictures/list-light.png">
 </picture>
 
 `Admin.Metric` and `Admin.Dashboard` put counts, sums, averages and trends of your lists on a dashboard. Each card links to the list with those records. An open page gets new counts within about five seconds.

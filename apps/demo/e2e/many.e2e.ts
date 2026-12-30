@@ -11,7 +11,7 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const boxes = (page: Page) => page.locator('tbody').getByRole('checkbox');
 const ticked = (page: Page) => page.locator('tbody').getByRole('checkbox', { checked: true });
 const status = (page: Page) => page.getByRole('status').filter({ hasText: 'selected' });
-const pageBox = (page: Page) => page.getByRole('checkbox', { name: 'Select this page' });
+const headBox = (page: Page) => page.getByRole('checkbox', { name: 'Select all rows' });
 
 for (const width of [1440, 390])
 	test(`a person selects with Shift, Space and Ctrl A at ${width} px`, async ({ page, start }) => {
@@ -29,23 +29,29 @@ for (const width of [1440, 390])
 
 		await page.keyboard.press('Space');
 		await expect(ticked(page)).toHaveCount(3);
-		await expect(pageBox(page)).toHaveAttribute('aria-checked', 'mixed');
+		await expect(headBox(page)).toHaveAttribute('aria-checked', 'mixed');
+		await page.keyboard.press('Control+a');
+		await expect(ticked(page)).toHaveCount(0);
 		await page.keyboard.press('Control+a');
 		await expect(ticked(page)).toHaveCount(8);
-		await expect(pageBox(page)).toBeChecked();
+		await expect(headBox(page)).toBeChecked();
 		expect(await page.evaluate(() => String(getSelection()))).toBe('');
-		await expect(status(page)).toBeVisible();
 
 		await tabTo(boxes(page).first());
 		await page.keyboard.press('Space');
-		await tabTo(button(page, 'Select all 8'));
-		await page.keyboard.press('Enter');
-		await expect(status(page)).toHaveText('8 of 8 repairs selected');
-		await expect(pageBox(page)).toBeFocused();
-		await tabTo(button(page, 'Clear the selection'));
-		await page.keyboard.press('Enter');
+		await expect(status(page)).toHaveText('7 of 8 repairs selected');
+		await boxes(page)
+			.nth(2)
+			.click({ modifiers: ['Shift'] });
+		await expect(status(page)).toHaveText('5 of 8 repairs selected');
+		await expect(boxes(page).nth(2)).not.toBeChecked();
+		await tabTo(headBox(page));
+		await page.keyboard.press('Space');
 		await expect(ticked(page)).toHaveCount(0);
-		await expect(pageBox(page)).toBeFocused();
+		await expect(headBox(page)).toBeFocused();
+		await expect(status(page)).toHaveCount(0);
+		await page.keyboard.press('Space');
+		await expect(status(page)).toHaveText('8 of 8 repairs selected');
 	});
 
 test('a click beside a box ticks it, and the focus returns from the question to Actions', async ({

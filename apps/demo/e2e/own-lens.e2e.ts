@@ -89,12 +89,13 @@ test('a range with Shift follows the rows, and the rows of one room stay ticked 
 	await expect(boxes).toHaveCount(4);
 	await boxes.nth(3).click();
 	await boxes.nth(2).click({ modifiers: ['Shift'] });
-	await expect(page.getByText('2 rooms selected')).toBeVisible();
+	await expect(page.getByText('3 of 4 requests selected')).toBeVisible();
 	expect(await ticks()).toEqual([true, false, true, true]);
-	await page.getByRole('button', { name: 'Clear the selection' }).click();
+	await page.getByRole('checkbox', { name: 'Select all rows' }).click();
+	expect(await ticks()).toEqual([false, false, false, false]);
 	await boxes.nth(1).click();
 	await boxes.nth(3).click({ modifiers: ['Shift'] });
-	await expect(page.getByText('3 rooms selected')).toBeVisible();
+	await expect(page.getByText('4 of 4 requests selected')).toBeVisible();
 	expect(await ticks()).toEqual([true, true, true, true]);
 });
 
@@ -140,7 +141,7 @@ for (const viewport of [
 	{ width: 1440, height: 900 },
 	{ width: 390, height: 844 }
 ]) {
-	test(`a page of requests opens their rooms, and 25 ticks offer no way to all at ${viewport.width} px`, async ({
+	test(`the box in the head takes the requests of all pages, and a row opens its room at ${viewport.width} px`, async ({
 		page,
 		start
 	}) => {
@@ -148,9 +149,9 @@ for (const viewport of [
 		await open(page, await start(requests), { path: '/requests' });
 		await expect(names(page)).toHaveCount(25);
 		expect(await across(page)).toBe(0);
-		await page.getByRole('checkbox', { name: 'Select this page' }).click();
-		await expect(page.getByText('25 rooms selected')).toBeVisible();
-		await expect(page.getByRole('button', { name: /^Select all/ })).toHaveCount(0);
+		await page.getByRole('checkbox', { name: 'Select all rows' }).click();
+		const count = requests.bookings.length;
+		await expect(page.getByText(`${count} of ${count} requests selected`)).toBeVisible();
 		expect(await across(page)).toBe(0);
 		await names(page).first().click();
 		await expect(page).toHaveURL(/\/rooms\/room-0$/);
