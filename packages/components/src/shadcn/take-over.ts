@@ -10,8 +10,11 @@ const nextFrame = Effect.callback<void>((resume) => {
 	requestAnimationFrame(() => resume(Effect.void));
 });
 
-const press = (target: Element, key: string) =>
-	target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+const press = (target: Element, key: string) => {
+	if (key === 'Enter' && target instanceof HTMLAnchorElement) return target.click();
+	for (const type of ['keydown', 'keyup'])
+		target.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true }));
+};
 
 const typeInto = (input: HTMLInputElement, text: string) => {
 	input.value += text;
@@ -58,13 +61,12 @@ export const TakeOver = Mount.make(
 			if (text === '' && keys.length === 0) return Component.noop;
 			yield* nextFrame;
 			const { ownerDocument } = control;
-			let target: Element = control;
-			for (let frame = 0; opens && !isInput && frame < MOST_FRAMES; frame += 1) {
+			const target = () => {
 				const active = ownerDocument.activeElement;
-				if (active && active !== control && box.contains(active)) {
-					target = active;
-					break;
-				}
+				return active && box.contains(active) ? active : control;
+			};
+			for (let frame = 0; opens && !isInput && frame < MOST_FRAMES; frame += 1) {
+				if (target() !== control) break;
 				yield* nextFrame;
 			}
 			if (isInput && text !== '') {
@@ -72,8 +74,10 @@ export const TakeOver = Mount.make(
 				yield* nextFrame;
 			}
 			for (const key of keys) {
-				if (isLetter(key) && target instanceof HTMLInputElement) typeInto(target, key);
-				else press(target, key);
+				const at = target();
+				if (opens && !isInput && at === control) break;
+				if (isLetter(key) && at instanceof HTMLInputElement) typeInto(at, key);
+				else press(at, key);
 				yield* nextFrame;
 			}
 			return Component.noop;

@@ -3,7 +3,8 @@ import * as Schema from 'effect/Schema';
 import { Mount, UiSchema, type Component } from 'effect/ui';
 import { Html, HtmlCommand } from 'effect/ui/html';
 import { BOX, MULTI_INPUT, TRIGGER } from './choosing-classes.ts';
-import { LateArrival } from './late-choosing.ts';
+import { LateChoosing } from './late-choosing.ts';
+import { LateMenus } from './late-menus.ts';
 import { cn } from './utils.ts';
 
 export const Kept = Schema.Struct({
@@ -58,7 +59,9 @@ type WaitingModel = typeof WaitingModel.Type;
 
 const WaitingProps = Schema.Struct({
 	id: Schema.String,
-	look: Schema.Literals(['select', 'combobox', 'chips']),
+	look: Schema.Literals(['select', 'combobox', 'chips', 'menu']),
+	class: Schema.optionalKey(Schema.String),
+	subject: Schema.optionalKey(Schema.String),
 	size: Schema.optionalKey(Schema.Literals(['default', 'sm'])),
 	label: Schema.optionalKey(Schema.UndefinedOr(Schema.String)),
 	placeholder: Schema.optionalKey(Schema.UndefinedOr(Schema.String)),
@@ -78,9 +81,14 @@ type Step = Component.Update<
 	typeof WaitingProps.Type
 >;
 
+const POPUPS = { select: 'listbox', combobox: 'dialog', chips: 'listbox', menu: 'menu' } as const;
+
 const Lost = Mount.make('Lost', {}, () => Effect.void);
 
 const Input = Html.ref('WaitingInput', 'input');
+
+const NOTE =
+	'fixed right-4 bottom-4 z-50 max-w-[calc(100vw-2rem)] rounded-lg border bg-popover p-4 text-left whitespace-normal text-popover-foreground shadow-lg';
 
 const isAsked = ({ opens, text, keys }: typeof Kept.Type) =>
 	opens || text !== '' || keys.length > 0;
@@ -114,6 +122,8 @@ export const Waiting = Html.component({
 		missed: 'no',
 		tries: 0
 	}),
+	onPropsChange: ({ subject }, previous) =>
+		subject === previous.subject ? undefined : WaitingMessage.Dropped(),
 	update: {
 		CameNear: ($) => $.evolve({ near: true }),
 		Came: ($) => step($, { ...$.model, here: true }),
@@ -150,8 +160,10 @@ export const Waiting = Html.component({
 		},
 		Focused: ($) => $.set(withKept($, { focused: true }, { near: true })),
 		Left: ($) => {
-			const next = step($, withKept($, UNTOUCHED, { held: false }));
-			return $.props.look === 'chips' ? next.emit(WaitingEvents.Left()) : next;
+			const { look } = $.props;
+			const missed = look === 'menu' && $.model.missed === 'seen' ? 'unseen' : $.model.missed;
+			const next = step($, withKept($, UNTOUCHED, { held: false, missed }));
+			return look === 'chips' ? next.emit(WaitingEvents.Left()) : next;
 		}
 	},
 	view: (h, { kept, near, missed, tries }) => {
@@ -159,23 +171,27 @@ export const Waiting = Html.component({
 		const asked = isAsked(kept);
 		const waits = asked && missed !== 'seen';
 		const isButton = look !== 'chips';
+		const isMenu = look === 'menu';
 		const flag = (on: boolean) => (on ? '' : undefined);
-		const keyOf = ({ key, alt, ctrl, meta, composing }: Html.KeyPayload) => {
+		const keyOf = ({ key, alt, ctrl, meta, composing, repeat }: Html.KeyPayload) => {
 			if (alt || ctrl || meta || composing) return undefined;
 			if (key === 'Escape') return asked ? WaitingMessage.Dropped() : undefined;
 			const isArrow = key === 'ArrowDown' || key === 'ArrowUp';
 			if (isArrow && !kept.opens) return WaitingMessage.Opened({ key });
-			const isKept = isButton
-				? isArrow || (kept.opens && key === 'Enter') || (isLetter(key) && (asked || key !== ' '))
-				: isArrow ||
-					(kept.text === ''
-						? !readonly && ['Backspace', 'ArrowLeft'].includes(key)
-						: key === 'Enter');
+			if (isButton && kept.opens && key === 'Enter' && repeat) return WaitingMessage.CameNear();
+			const isKept = isMenu
+				? kept.opens && (isArrow || key === 'Enter' || isLetter(key))
+				: isButton
+					? isArrow || (kept.opens && key === 'Enter') || (isLetter(key) && (asked || key !== ' '))
+					: isArrow ||
+						(kept.text === ''
+							? !readonly && ['Backspace', 'ArrowLeft'].includes(key)
+							: key === 'Enter');
 			return isKept ? WaitingMessage.PressedKey({ key }) : undefined;
 		};
 		const shared = {
 			id,
-			role: 'combobox',
+			role: isMenu ? undefined : 'combobox',
 			'aria-expanded': `${kept.opens}`,
 			'aria-busy': waits ? 'true' : undefined,
 			'aria-readonly': readonly ? 'true' : undefined,
@@ -187,14 +203,14 @@ export const Waiting = Html.component({
 			button === 0 ? WaitingMessage.Held() : undefined;
 		const control = isButton
 			? h.button
-					.class(cn(TRIGGER, waits && 'cursor-progress'))
+					.class(cn(h.props.class ?? TRIGGER, waits && 'cursor-progress'))
 					.attrs({
 						...shared,
 						type: 'button',
-						'aria-haspopup': look === 'select' ? 'listbox' : 'dialog',
-						'aria-label': look === 'select' ? label : undefined,
+						'aria-haspopup': POPUPS[look],
+						'aria-label': look === 'combobox' ? undefined : label,
 						'data-slot': `${look}-trigger`,
-						'data-size': h.props.size ?? 'default',
+						'data-size': isMenu ? undefined : (h.props.size ?? 'default'),
 						'data-disabled': flag(disabled),
 						'data-readonly': flag(readonly)
 					})
@@ -227,7 +243,7 @@ export const Waiting = Html.component({
 							.attrs({
 								...shared,
 								form: 'none',
-								'aria-haspopup': 'listbox',
+								'aria-haspopup': POPUPS[look],
 								'aria-autocomplete': readonly ? 'none' : 'list',
 								autocomplete: 'off',
 								spellcheck: 'false',
@@ -255,7 +271,7 @@ export const Waiting = Html.component({
 		return h.div.class('contents').children(
 			control,
 			near &&
-				LateArrival(h, {
+				(isMenu ? LateMenus : LateChoosing)(h, {
 					key: `load ${tries}`,
 					onEmit: { Came: () => WaitingMessage.Came() },
 					fallback: ({ _tag }) =>
@@ -266,9 +282,11 @@ export const Waiting = Html.component({
 									.children(
 										missed === 'seen' &&
 											h.p
-												.class('text-sm')
+												.class(cn('text-sm', isMenu && NOTE))
 												.attr('role', 'alert')
-												.children('The choices did not arrive. Reload the page to try again.')
+												.children(
+													`The ${isMenu ? 'menu' : 'choices'} did not arrive. Reload the page to try again.`
+												)
 									)
 							: h.el('template')
 				})

@@ -1,4 +1,5 @@
 import { Component } from 'effect/ui';
+import { Arrival } from './arrival.ts';
 
 const choosing = () => import('./choosing.ts');
 
@@ -17,7 +18,6 @@ let isHere = false;
 export const hasChoosing = () => isHere;
 
 const loaded = async () => {
-	const { Arrival } = await choosing();
 	await Promise.all(
 		[WholeSelect, WholeCombobox, WholeMultiCombobox].map((whole) => whole.preload())
 	);
@@ -25,6 +25,6 @@ const loaded = async () => {
 	return Arrival;
 };
 
-export const LateArrival = Component.lazy('Arrival', loaded);
+export const LateChoosing = Component.lazy('LateChoosing', loaded);
 
-export const loadChoosing = () => LateArrival.preload();
+export const loadChoosing = () => LateChoosing.preload();
