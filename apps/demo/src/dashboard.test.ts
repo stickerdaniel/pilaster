@@ -283,12 +283,14 @@ test('each card and each part leads to a list with as many records as it counts'
 				count: Number.parseInt(cardOf(session, metric)?.replaceAll(',', '') ?? '', 10),
 				noun: metric.of.noun.other
 			}));
-			const [part] = session.root.all(parts);
-			leads.push({
-				href: part && 'attrs' in part ? String(part.attrs?.['href']) : '',
-				count: Number(/\d+$/.exec(textsIn(session, parts)[0] ?? '')?.[0]),
-				noun: 'bookings'
-			});
+			const part = session.root
+				.all(parts)
+				.map((node) => ({
+					href: 'attrs' in node ? String(node.attrs?.['href']) : '',
+					count: Number(/\d+$/.exec(Locator.textOf(node))?.[0])
+				}))
+				.find(({ href }) => href.startsWith('/bookings?'));
+			leads.push({ href: part?.href ?? '', count: part?.count ?? 0, noun: 'bookings' });
 			for (const { href, count, noun } of leads) {
 				expect(count, href).toBeGreaterThan(0);
 				const list = yield* opens(url, { url: href });
