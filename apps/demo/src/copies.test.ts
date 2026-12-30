@@ -152,7 +152,11 @@ test('a copy leaves out each picture with its small copy, and the old part keeps
 		Effect.gen(function* () {
 			const { photo } = screws;
 			expect(photo).not.toBeNull();
-			const view = { id: 'front', photo, description: 'From the front' };
+			const view = {
+				id: 'front',
+				photo: photo && { ...photo, key: `Part/${screws.id}/front` },
+				description: 'From the front'
+			};
 			const parts = few.parts.map((part) =>
 				part.id === screws.id ? { ...part, pictures: [view] } : part
 			);

@@ -27,15 +27,15 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 			)
 		)
 	);
-	const formWith = (parts: boolean, files: boolean) =>
+	const formWith = (parts: boolean, files: boolean, copies: boolean) =>
 		Component.lazy(
-			`${resourceName}Form${parts ? 'WithParts' : ''}${files ? 'WithFiles' : ''}`,
+			`${resourceName}Form${parts ? 'WithParts' : ''}${files ? 'WithFiles' : ''}${copies ? 'WithCopies' : ''}`,
 			() =>
 				Promise.all([
 					load(),
 					parts ? import('./part-lines.ts') : undefined,
 					loadFiles(files),
-					resource.copies ? import('./copied.ts') : undefined
+					copies ? import('./copied.ts') : undefined
 				]).then(([{ recordFormOf }, lines, held, copied]) => {
 					const files = held?.filesFor(kit);
 					return recordFormOf(
@@ -52,7 +52,8 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 		const inputs = actions.flatMap((action) => (action ? Object.values(kit.inputs(action)) : []));
 		const parts = inputs.some((input) => input.parts);
 		const files = holdsFile(inputs);
-		return (forms[`${parts} ${files}`] ??= formWith(parts, files));
+		const copies = resource.copies && actions.includes(create);
+		return (forms[`${parts} ${files} ${copies}`] ??= formWith(parts, files, copies));
 	};
 	const Form = formFor();
 	return {
