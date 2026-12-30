@@ -449,13 +449,34 @@ describe.each([
 			Effect.gen(function* () {
 				yield* ada.StockText({ id: 'broken', of: 'all' });
 				expect(yield* ended('broken')).toEqual({ how: 'failed', reason: { _tag: 'Died' } });
-				expect(heard.join('\n') + (yield* ada.PilasterRunAnswer({ id: 'broken' })).action).toMatch(
-					/run broken|StockText/u
-				);
-				expect(heard.some((line) => line.includes('attempt') || line.includes(said))).toBe(true);
+				expect(heard.join('\n')).toContain(said);
 			})
 		)
 	);
+
+	test('a clerk whose work dies over its rows leaves these rows in the log, without a value that is hidden from them', () =>
+		run(
+			{
+				pace: AGAIN_AT_ONCE,
+				does: {
+					text: (_, run) =>
+						Effect.flatMap(Stream.runCollect(run.rows(Products)), (rows) =>
+							Effect.die(new Error(rows.map(lineOf).join('')))
+						)
+				}
+			},
+			({ as, ended, heard, stock }) =>
+				Effect.gen(function* () {
+					yield* stock([...SHELF.slice(0, 3), { id: 'kept-back', secret: true }]);
+					const cy = yield* as('cy');
+					yield* cy.StockText({ id: 'broken', of: 'all' });
+					expect(yield* ended('broken', cy)).toMatchObject({ how: 'failed' });
+					const log = heard.join('\n');
+					expect(log).toContain('p-1002,Product p-1002,2,closed');
+					expect(COSTS.filter((cost) => log.includes(String(cost)))).toEqual([]);
+					expect(log).not.toContain('kept-back');
+				})
+		));
 
 	test('a storage that is away leaves the work open and counts no attempt, and Stop ends it', () =>
 		run({ pace: { ...AGAIN_AT_ONCE, away: 0.05 } }, ({ ada, ended, heard, settled, storage }) =>

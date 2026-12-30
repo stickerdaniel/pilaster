@@ -7,6 +7,7 @@ import * as Deferred from 'effect/Deferred';
 import * as Fiber from 'effect/Fiber';
 import * as Layer from 'effect/Layer';
 import * as Logger from 'effect/Logger';
+import { writingTo } from './testing/log.ts';
 import * as Schedule from 'effect/Schedule';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
@@ -246,9 +247,6 @@ describe.each([
 
 	test('a record whose own value does not fit the command is left out alone, and the log names its field', () => {
 		const said: string[] = [];
-		const logger = Logger.make(({ message, cause }) =>
-			said.push(`${message} ${Cause.pretty(cause)}`)
-		);
 		return run(
 			Effect.gen(function* () {
 				const { ada, stock, ended } = yield* openMarket({ store: yield* database });
@@ -262,7 +260,7 @@ describe.each([
 				const about = said.filter((line) => line.includes('spring/b'));
 				expect(about).toEqual([expect.stringContaining('does not fit LabelProduct in text')]);
 				expect(said.join('\n')).not.toContain('Quagga');
-			}).pipe(Effect.provide(Logger.layer([logger])))
+			}).pipe(Effect.provide(Logger.layer([writingTo(said)])))
 		);
 	});
 

@@ -23,6 +23,7 @@ import {
 	type SeenRow
 } from '../index.ts';
 import { RunPace } from '../run-live.ts';
+import { writingTo } from './log.ts';
 import { makeTime } from './time.ts';
 
 const Someone = Schema.Struct({
@@ -226,7 +227,6 @@ export const openReports = Effect.fn(function* ({
 	};
 	const directory = { isAway: false };
 	const heard: string[] = [];
-	const listener = Logger.make(({ message }) => void heard.push(String(message)));
 	const guards = Layer.mergeAll(
 		Layer.succeed(SignedIn, (effect, { headers }) => {
 			const asker = people.get(headers['person'] ?? '');
@@ -268,7 +268,7 @@ export const openReports = Effect.fn(function* ({
 			Layer.provideMerge(store),
 			Layer.provideMerge(guards),
 			Layer.provide(storage.layer),
-			Layer.provide(Logger.layer([listener]))
+			Layer.provide(Logger.layer([writingTo(heard)]))
 		)
 	).pipe(Effect.provideService(References.MinimumLogLevel, 'Warn'));
 	const here = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provide(effect, context);
