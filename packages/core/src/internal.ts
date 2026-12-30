@@ -232,6 +232,8 @@ export {
 	type ImportStart,
 	type PanelSources,
 	type HereWord,
+	type NoticeOpens,
+	type Notices,
 	type RunSource,
 	type TeamChange,
 	type ViewPlace,

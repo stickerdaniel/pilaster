@@ -106,6 +106,7 @@ bun add --dev vite tailwindcss @tailwindcss/vite typescript @types/node
 - [Import a file](docs/import.md): the rows of a CSV file, checked and corrected on a page
 - [Dashboards](docs/dashboards.md): counts, sums, trends, goals and splits over your lists
 - [Pages of your own](docs/pages.md): a page beside your lists, drawn by you
+- [Notices](docs/notices.md): one sentence to a person, or to everybody with a right
 - [Rights](docs/rights.md): roles, record filters and hidden or read-only fields
 - [Storage](docs/storage.md): Postgres in place of memory and schema changes
 - [Files](docs/files.md): a field for a file, with a bucket or a folder of your own
