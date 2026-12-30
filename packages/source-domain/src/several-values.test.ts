@@ -82,12 +82,15 @@ describe.each(Object.entries(STORES))('several values in one field in %s', (_, s
 		run(
 			Effect.gen(function* () {
 				const { ada } = yield* openDepots(yield* store);
-				yield* ada.client.CreateDepot(north);
 				const south = { ...north, id: 'south', name: 'South', labels: [] };
-				const { commits: atLeast } = yield* ada.client.CreateDepot({
-					...south,
-					address: { ...HOME, street: 'Quay 1', city: 'Ulm' }
-				});
+				const saved = [
+					yield* ada.client.CreateDepot(north),
+					yield* ada.client.CreateDepot({
+						...south,
+						address: { ...HOME, street: 'Quay 1', city: 'Ulm' }
+					})
+				];
+				const atLeast = saved.flatMap(({ commits }) => commits);
 				const found = (search: string, filters = {}) =>
 					Effect.map(
 						ada.client.DepotPage(

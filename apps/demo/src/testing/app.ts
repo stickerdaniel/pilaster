@@ -257,6 +257,7 @@ export const visit = Effect.fn(function* (
 				}
 			})
 		);
+	const progressed = quiet(() => running.length === 0);
 	const release = Effect.sync(() => {
 		held = undefined;
 		gate.resolve();
@@ -303,7 +304,7 @@ export const visit = Effect.fn(function* (
 			}),
 		rows,
 		until,
-		progressed: quiet(() => running.length === 0),
+		progressed,
 		release,
 		answered: Effect.andThen(release, quiet(isAnswered)),
 		streamed: Effect.gen(function* () {
@@ -359,7 +360,7 @@ export const visit = Effect.fn(function* (
 				| '1 minute'
 				| '10 minutes'
 				| '1 hour'
-		) => Effect.andThen(pass(duration), turn)
+		) => progressed.pipe(Effect.andThen(pass(duration)), Effect.andThen(turn))
 	};
 });
 
