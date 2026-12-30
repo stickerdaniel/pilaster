@@ -4,7 +4,7 @@ import type * as Scope from 'effect/Scope';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { expect, test } from 'vitest';
 import { generateFixtures } from '../fixtures.ts';
-import { button, visit } from './app.ts';
+import { visit } from './app.ts';
 import { deskIn, houseWith, SMALL } from './house.ts';
 import { startDemo } from './server.ts';
 
@@ -19,11 +19,16 @@ test('a press waits for the code that the page loads for it', () =>
 	run(
 		Effect.gen(function* () {
 			const { url } = yield* startDemo(few);
-			const session = yield* visit(url, { url: '/repairs?internal=false', measured: true });
+			const asked: string[] = [];
+			const answered = (body: string, tag: string) => {
+				asked.push(tag);
+				return body;
+			};
+			const session = yield* visit(url, { url: '/repairs', measured: true, changed: { answered } });
 			yield* session.answered;
-			yield* session.click(button('Save view'));
+			yield* session.click(HtmlLocator.role('button', { name: /^Export/ }));
 			yield* session.answered;
-			yield* session.expect(HtmlLocator.role('dialog', { name: /view$/ })).toExist();
+			expect(asked).toContain('RepairExport');
 		})
 	));
 
