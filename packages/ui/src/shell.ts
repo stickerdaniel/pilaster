@@ -12,6 +12,7 @@ import {
 	Sheet,
 	SheetContent
 } from '#repo/components/internal';
+import { Changed, type MenuShape } from './menu-rows.ts';
 import { Menu, MenuProps } from './menu.ts';
 
 const Crumb = Schema.Struct({
@@ -26,12 +27,12 @@ const ShellMessage = UiSchema.TaggedEnum({
 	RequestedOpenSheet: {},
 	RequestedCloseSheet: {},
 	AskedForKeys: {},
-	ToggledGroup: { group: Schema.String, folded: Schema.Boolean }
+	...Changed
 });
 
 const ShellEvents = UiSchema.TaggedEnum({
 	AskedForKeys: {},
-	ToggledGroup: { group: Schema.String, folded: Schema.Boolean }
+	...Changed
 });
 
 const WIDE_TAP = 'relative pointer-coarse:after:absolute pointer-coarse:after:-inset-1.75';
@@ -81,19 +82,15 @@ export const Shell = Html.component({
 		},
 		RequestedOpenSheet: ($) => $.evolve({ sheet: true }),
 		RequestedCloseSheet: ($) => $.evolve({ sheet: false }),
-		AskedForKeys: ($) => $.emit(ShellEvents.AskedForKeys()),
-		ToggledGroup: ($, { group, folded }) => $.emit(ShellEvents.ToggledGroup({ group, folded }))
+		AskedForKeys: ($, asked) => $.emit(asked),
+		Chose: ($, chosen) => $.emit(chosen)
 	},
 	view: (h, { sidebar, sheet }) => {
-		const menu = (shape: 'wide' | 'narrow' | 'sheet') =>
+		const menu = (shape: MenuShape) =>
 			Menu(h, {
 				key: shape === 'sheet' ? 'sheet' : 'sidebar',
 				props: { ...h.props.menu, shape },
-				onEmit: {
-					Left: () => ShellMessage.RequestedCloseSheet(),
-					AskedForKeys: () => ShellMessage.AskedForKeys(),
-					ToggledGroup: ({ group, folded }) => ShellMessage.ToggledGroup({ group, folded })
-				}
+				onEmit: (event) => (event._tag === 'Left' ? ShellMessage.RequestedCloseSheet() : event)
 			});
 		return Sheet(h, {
 			props: { open: sheet },

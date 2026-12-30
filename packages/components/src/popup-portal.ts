@@ -17,10 +17,10 @@ const TakeFocus = Mount.make('TakeFocus', { beforeCommit: true }, (marker: HTMLE
 	})
 );
 
-export const PopupPortal = <Msg>(
+export const PopupPortal = <Msg, R = never>(
 	h: Html.H<Msg>,
 	parts: Pick<DialogParts, 'open' | 'openMethod' | 'initialFocus' | 'portal'>,
-	contents: () => View.Children<Msg, never>,
+	contents: () => View.Children<Msg, R>,
 	shows?: string
 ) => {
 	const by = () =>

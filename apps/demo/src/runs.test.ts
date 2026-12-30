@@ -361,7 +361,7 @@ describe('a work', () => {
 					expect.stringMatching(/^Shelf 1: 0 pieces\nShelf 2: 7 pieces\n[^]*Shelf 40: 273 pieces$/),
 					'Done.',
 					'Removed, because a record was deleted for good.',
-					'You may no longer use "Write parts report".',
+					'You may no longer open this result.',
 					'The server gives no answer.Try again',
 					'You stopped it.',
 					'Stopped, because the filter "Price" is closed to you.',

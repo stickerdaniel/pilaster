@@ -3,7 +3,7 @@ import * as Fiber from 'effect/Fiber';
 import * as TestClock from 'effect/testing/TestClock';
 import { expect, test } from 'vitest';
 import type { ImportSource } from '#repo/core/internal';
-import { FileCalls } from '../resource/panel-queries.ts';
+import { LateCalls } from '../resource/panel-queries.ts';
 import { patiently, troubleOf } from './checking.ts';
 import { sent } from './import-file.ts';
 
@@ -56,8 +56,9 @@ const given = (answers: (part: number, turn: number) => Effect.Effect<void, unkn
 					);
 				});
 			const fiber = yield* Effect.forkChild(
-				Effect.provideService(sent(sending.id, sending.parts), FileCalls, {
+				Effect.provideService(sent(sending.id, sending.parts), LateCalls, {
 					imports: { give } as unknown as ImportSource,
+					isDeclared: () => true,
 					whileSignedIn: (call) => call
 				})
 			);

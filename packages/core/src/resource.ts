@@ -174,6 +174,8 @@ export interface AnyResource {
 	readonly sections: AnySections;
 	readonly group: string | undefined;
 	readonly inMenu: boolean;
+	readonly pinned: boolean;
+	readonly alsoCalled: readonly string[];
 	readonly inSearch: boolean;
 	readonly create: AnyAction | undefined;
 	readonly copies: boolean;
@@ -275,6 +277,8 @@ export const Resource = <
 		readonly sections?: Sections<S>;
 		readonly group?: string;
 		readonly inMenu?: boolean;
+		readonly pinned?: boolean;
+		readonly alsoCalled?: readonly string[];
 		readonly inSearch?: boolean;
 		readonly create?: C;
 		readonly copies?: boolean;
@@ -315,6 +319,8 @@ export const Resource = <
 		sections: (options.sections ?? {}) as AnySections,
 		group: options.group,
 		inMenu: options.inMenu ?? true,
+		pinned: options.pinned ?? false,
+		alsoCalled: options.alsoCalled ?? [],
 		inSearch: options.inSearch ?? true,
 		create: options.create as C,
 		copies: options.copies ?? false,
