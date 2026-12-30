@@ -173,12 +173,12 @@ A person folds a group of the menu with a press on its name. The group stays fol
 Up to 12 entries stand in the menu under their groups. A person who may open more gets a list of their own. Lenses, calendars and your own pages count too.
 
 - "Pinned" holds what the person needs each day. They pin a list in "All resources".
-- "Recent" holds the last four that they opened from somewhere else. The browser remembers them for this person alone, and the search shows them before the person types.
+- "Recent" holds the last four that they opened from somewhere else. Each keeps its place, and the one they opened longest ago leaves. The browser remembers them for this person alone, and the search shows them before the person types.
 - "All resources" opens every list by group, with a field that finds a name, a group or another word for it.
 
 A person sorts the pins behind "Arrange", by dragging a handle or with two taps on two handles. On a pin itself, `Alt` and an arrow move it. The server keeps the pins, so they stand on each device of the person within 30 seconds. A person has at most 30 pins, and a pin is out of sight while the person has no right to open it.
 
-`pinned: true` names what a person finds pinned on the first day. Without any, the first list of each of the first five groups is pinned. `alsoCalled` holds the other words of your team:
+`pinned: true` names what a person finds pinned on the first day, at most the first 30 that they may open. Without any, the first list of each of the first five groups is pinned. `alsoCalled` holds the other words of your team:
 
 ```ts products.ts
 import { Records } from './records.ts';
