@@ -373,6 +373,9 @@ export const filterValueOf = (
 	return acceptsNull(held) ? Schema.NullOr(own) : own;
 };
 
+export const takes = (resource: FilterSetup, field: string, values: readonly unknown[]) =>
+	values.every(Schema.is(Schema.toType(filterValueOf(resource, field, 'asked'))));
+
 export const filterableIn = ({
 	schema,
 	filters,

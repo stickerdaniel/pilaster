@@ -656,7 +656,7 @@ Archived records are left out. A number for a rule with a time or with the perso
 
 The number counts the records that a person sees. A person has no number when they may not read the list, or when `access` may hide a field of `waits` from them.
 
-An `Admin.Resource` with queries of its own takes the values of fields in `filters`, such as `waits: { status: 'requested' }`. The page then asks the query `total` with this filter every 30 seconds.
+An `Admin.Resource` with queries of its own takes the values of fields in `filters`, such as `waits: { status: 'requested' }`. The page then asks the query `total` with this filter every 30 seconds. A field whose filter takes a span or a part of a text, such as a time or a note, stops the start. Count its records with a [lens](lenses.md#rows-of-your-own-queries).
 
 ## Export a list
 

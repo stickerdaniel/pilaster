@@ -3,9 +3,10 @@ import type * as Scope from 'effect/Scope';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { expect, test } from 'vitest';
-import type { PanelSources, Waiting } from '#repo/core/internal';
+import type { OwnRun, PanelSources, Waiting } from '#repo/core/internal';
 import { button, visit } from './testing/app.ts';
 import { deskIn, houseWith, SMALL, WHOLE, type Kept } from './testing/house.ts';
+import { STATES } from './testing/run-states.ts';
 
 const OFFICE = '1';
 const RECEPTION = '10';
@@ -28,7 +29,8 @@ const opens = Effect.fn(function* (
 		groups = WHOLE,
 		pins = null,
 		house = {},
-		counted = ['Bookings']
+		counted = ['Bookings'],
+		runs
 	}: {
 		readonly person?: string;
 		readonly url?: string;
@@ -36,10 +38,11 @@ const opens = Effect.fn(function* (
 		readonly pins?: readonly string[] | null;
 		readonly house?: Parameters<typeof houseWith>[2];
 		readonly counted?: readonly string[];
+		readonly runs?: readonly OwnRun[];
 	} = {}
 ) {
 	const asked: Array<Parameters<NonNullable<PanelSources['pulse']>>[0]> = [];
-	const server = { numbers };
+	const server = { numbers, runs: runs ?? [] };
 	const { arrange, pulse } = deskIn(person, pinsWith(pins));
 	const session = yield* visit('', {
 		person,
@@ -49,10 +52,12 @@ const opens = Effect.fn(function* (
 			{
 				arrange,
 				counted,
+				...(runs && { runs: {} as NonNullable<PanelSources['runs']> }),
 				pulse: (held) => {
 					asked.push(held);
 					return Effect.map(pulse(held), (answer) => ({
 						...answer,
+						runs: server.runs,
 						...(held.waiting && { waiting: server.numbers })
 					}));
 				}
@@ -103,7 +108,8 @@ test('a closed entry carries the sum of its lenses, an open one leaves each numb
 	run(
 		Effect.gen(function* () {
 			const house = { waits: ['Offers', 'Bookings'], totals: { Offers: () => 4 } };
-			const { session } = yield* opens([], { house });
+			const none = [{ resource: 'Repairs', count: 0 }];
+			const { session } = yield* opens(none, { house });
 			expect(linksIn(session, 'Pinned')).toContain('Repairs 4 waiting');
 			yield* session.follow('/repairs');
 			yield* session.answered;
@@ -213,6 +219,25 @@ test('a round of the page is one request, and a number falls within 30 seconds w
 			yield* session.wait('30 seconds');
 			yield* session.answered;
 			expect(linksIn(session, 'Pinned')).toContain('Bookings');
+		})
+	));
+
+test('a run that asks every 2 seconds counts once in 30 seconds, also when it ends between two rounds', () =>
+	run(
+		Effect.gen(function* () {
+			const works = STATES.filter(({ id }) => id === 'works');
+			const { session, asked, server } = yield* opens(seven, { runs: works });
+			asked.splice(0);
+			server.numbers = [{ resource: 'Bookings', count: 6 }];
+			yield* session.wait('20 seconds');
+			yield* session.answered;
+			expect(asked.length).toBeGreaterThan(8);
+			expect(asked.filter(({ waiting }) => waiting)).toEqual([]);
+			server.runs = STATES.filter(({ id }) => id === 'opens');
+			yield* session.wait('10 seconds');
+			yield* session.answered;
+			expect(asked.filter(({ waiting }) => waiting)).toHaveLength(1);
+			expect(linksIn(session, 'Pinned')).toContain('Bookings 6 waiting');
 		})
 	));
 

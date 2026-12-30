@@ -73,6 +73,25 @@ test('a repair that another person closes leaves the number within 30 seconds', 
 		})
 	));
 
+test.each([
+	['after they open a record', (session: Session) => session.follow('/repairs/door')],
+	[
+		'after they come back to the tab',
+		(session: Session) => Effect.andThen(session.setVisible(false), session.setVisible(true))
+	]
+])('a number is new %s', (_, act) =>
+	run(
+		Effect.gen(function* () {
+			const { demo, session } = yield* opens(OFFICE, '/repairs');
+			yield* session.wait('20 seconds');
+			yield* demo.client.ArchiveRepair({ id: 'lamp' });
+			yield* act(session);
+			yield* session.answered;
+			expect(lensIn(session)).toEqual(['Overdue 2 waiting']);
+		})
+	)
+);
+
 test('a repair of their own leaves the number after a second', () =>
 	run(
 		Effect.gen(function* () {

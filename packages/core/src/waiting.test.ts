@@ -6,7 +6,9 @@ import { MayEnter, reads } from './testing/loans.ts';
 const Crate = Schema.Struct({
 	id: Schema.String,
 	state: Schema.Literals(['draft', 'open']),
-	price: Schema.Finite
+	price: Schema.Finite,
+	note: Schema.String,
+	paid: Schema.NullOr(Schema.Boolean)
 });
 
 const cratesWith = (options: object) => {
@@ -15,7 +17,7 @@ const cratesWith = (options: object) => {
 		right: MayEnter,
 		reads,
 		title: 'id',
-		filters: ['state'],
+		filters: ['state', 'note', 'paid'],
 		...options
 	} as never) as unknown as Admin.AnyResource;
 	Admin.Panel('CrateAdmin', { serves: { commands: [] }, resources: [Crates] } as never);
@@ -24,6 +26,9 @@ const cratesWith = (options: object) => {
 
 test.each([
 	[{ state: 'draft' }, undefined],
+	[{ paid: false }, undefined],
+	[{ paid: null }, undefined],
+	[{ note: 'late' }, 'Crates waits by note, whose filter takes no single value such as "late"'],
 	[{}, 'Crates names no field in waits, so every record would wait. Name at least one'],
 	[{ weight: 3 }, 'Crates waits by weight, which the schema does not have'],
 	[

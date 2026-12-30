@@ -1,7 +1,7 @@
 import * as Schema from 'effect/Schema';
 import { refuse } from './declare.ts';
 import { fieldsOfWhere, mayNarrow, type Viewer } from './lens.ts';
-import { mayRead, type AnyResource } from './resource.ts';
+import { mayRead, takes, type AnyResource } from './resource.ts';
 
 export const MOST_COUNTED = 1000;
 
@@ -31,9 +31,15 @@ export const checkWaits = (resource: AnyResource) => {
 		refuse(
 			`${resourceName} names no field in waits, so every record would wait. Name at least one`
 		);
-	const stray = 'from' in resource ? undefined : fields.find((field) => !filters.includes(field));
+	if ('from' in resource) return;
+	const stray = fields.find((field) => !filters.includes(field));
 	if (stray !== undefined)
 		refuse(
 			`${resourceName} waits by ${stray}, and its query total takes the filters alone, so add ${stray} to filters`
+		);
+	const unread = Object.entries(waits).find(([field, value]) => !takes(resource, field, [value]));
+	if (unread)
+		refuse(
+			`${resourceName} waits by ${unread[0]}, whose filter takes no single value such as ${JSON.stringify(unread[1])}. Count these records with a lens`
 		);
 };

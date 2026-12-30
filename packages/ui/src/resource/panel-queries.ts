@@ -25,7 +25,13 @@ import { untilAnswered } from '../action/run.ts';
 import { Caller } from '../session/sessions.ts';
 import { HereArgs, Presence, presence } from './here.ts';
 import { Attempt, changedBy, newAttempt } from './resource-queries.ts';
-import { hasWaiting, ReadOwnWaiting, RefreshWaiting, withWaiting } from './waiting.ts';
+import {
+	hasWaiting,
+	ReadOwnWaiting,
+	RefreshWaiting,
+	untilNextRound,
+	withWaiting
+} from './waiting.ts';
 
 const [SOON, LATER] = ['2 seconds', '30 seconds'] as const;
 const UNTIL_THE_ROWS_ARE_WRITTEN = '1 second';
@@ -37,22 +43,31 @@ export class ReadServed extends Query.Service<ReadServed>()('ui/ReadServed', {
 	staleTime: '365 days'
 }) {}
 
+const isRunning = (awaited: readonly string[] | null, runs: Pulse['runs']) => {
+	if (!awaited) return false;
+	const isOver = (id: string) => runs.some((run) => run.id === id && run.stands._tag === 'Ended');
+	return !awaited.every(isOver) || !runs.every(({ id }) => isOver(id));
+};
+
 export class ReadPulse extends Query.Service<ReadPulse>()('ui/ReadPulse', {
 	args: {
 		awaited: Schema.NullOr(Schema.Array(Schema.String)),
 		here: Schema.optional(HereArgs),
 		desk: Schema.optionalKey(Schema.Boolean)
 	},
-	success: Schema.Struct({ ...Pulse.fields, asked: Schema.Number }),
+	success: Schema.Struct({
+		...Pulse.fields,
+		asked: Schema.Number,
+		counted: Schema.optionalKey(Schema.Number)
+	}),
 	error: PanelUnread,
 	staleTime: 0,
 	idleTimeToLive: 0,
 	refetchInterval: (result, { awaited, desk }) => {
 		if (AsyncResult.isFailure(result)) return awaited?.length ? SOON : LATER;
-		const { runs, here, waiting } = result.value;
-		if (!awaited) return desk || here || waiting ? LATER : undefined;
-		const isOver = (id: string) => runs.some((run) => run.id === id && run.stands._tag === 'Ended');
-		return awaited.every(isOver) && runs.every(({ id }) => isOver(id)) ? LATER : SOON;
+		const { runs, here, waiting, asked, counted } = result.value;
+		if (isRunning(awaited, runs)) return SOON;
+		return awaited || desk || here || waiting ? untilNextRound(asked, counted) : undefined;
 	}
 }) {}
 
@@ -208,7 +223,10 @@ export const panelQueries = (
 					Effect.flatMap(Clock.currentTimeMillis, (asked) =>
 						Effect.map(
 							read(pulse || args.here ? (args.here ? told.open(args.here) : ask()) : undefined),
-							(answer) => ({ ...answer, asked })
+							(answer) => {
+								const counted = waiting?.follows(isRunning(args.awaited, answer.runs));
+								return { ...answer, asked, ...(counted !== undefined && { counted }) };
+							}
 						)
 					)
 				),

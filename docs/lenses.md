@@ -99,7 +99,7 @@ A lens without `sort` shows its records in the first order of `sorts` that the p
 
 ## How many records wait
 
-With `waits: true` the menu says how many records the lens has, such as "Late invoices 3". A resource says it with [`waits`](resources.md#how-many-records-wait) and a filter. The page asks every 30 seconds, and a second after a save of its own. A tab in the background asks for no number, and asks once when the person comes back.
+With `waits: true` the menu says how many records the lens has, such as "Late invoices 3". A resource says it with [`waits`](resources.md#how-many-records-wait) and a filter. The page asks every 30 seconds, when a person opens a record, and a second after a save of its own. A tab in the background asks for no number, and asks once when the person comes back.
 
 - From 1,000 records on the menu says "999+". The list itself has the whole number.
 - A lens without a waiting record has no number.

@@ -22,7 +22,8 @@ import {
 } from '#repo/core/internal';
 import { Caller } from '../session/sessions.ts';
 
-const EACH_ROUND = '30 seconds';
+const EACH_ROUND = 30_000;
+const SHORTEST_PAUSE = 2000;
 const LONGEST_WAIT = '5 seconds';
 const KEPT_FOR = 25_000;
 
@@ -34,7 +35,12 @@ export const hasWaiting = ({ waits, lenses }: AnyResource) =>
 export const withWaiting = (pulse: Pulsing) => {
 	let last: { readonly at: number; readonly waiting: Pulse['waiting'] } | null = null;
 	let turn = 0;
+	let isRunning = false;
 	return {
+		follows: (runs: boolean) => {
+			isRunning = runs;
+			return last?.at;
+		},
 		forget: () => {
 			last = null;
 			turn += 1;
@@ -43,7 +49,7 @@ export const withWaiting = (pulse: Pulsing) => {
 			Effect.gen(function* () {
 				const at = yield* Clock.currentTimeMillis;
 				const isHidden = held.here?._tag === 'Edits' && held.here.hidden;
-				if (isHidden || (last && at - last.at < KEPT_FOR)) {
+				if (isHidden || (isRunning && last && at - last.at < KEPT_FOR)) {
 					const waiting = last?.waiting;
 					return { ...(yield* pulse(held)), ...(waiting && { waiting }) };
 				}
@@ -54,6 +60,9 @@ export const withWaiting = (pulse: Pulsing) => {
 			})
 	};
 };
+
+export const untilNextRound = (asked: number, counted = asked) =>
+	Math.max(SHORTEST_PAUSE, Math.min(asked, counted) + EACH_ROUND - asked);
 
 export class ReadOwnWaiting extends Query.Service<ReadOwnWaiting>()('ui/ReadOwnWaiting', {
 	success: Schema.Struct({ asks: Schema.Boolean, waiting: Schema.Array(Waiting) }),
