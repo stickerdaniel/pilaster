@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { UiSchema } from 'effect/ui';
+import { UiSchema, type View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Destination } from '../anchor.ts';
 import { buttonClass } from './button.ts';
@@ -35,9 +35,12 @@ export const MenuProps = Schema.Struct({
 	items: Schema.Array(MenuItem)
 });
 
-export const menuFace = <Msg>(h: Html.H<Msg>, { text, beside }: typeof MenuProps.Type) =>
+export const menuFace = <Msg>(
+	h: Html.H<Msg>,
+	{ text, beside }: typeof MenuProps.Type
+): View.Children<Msg, never> =>
 	text === undefined
-		? Icon(h, EllipsisVerticalIcon)
+		? [Icon(h, EllipsisVerticalIcon)]
 		: [
 				text,
 				beside !== undefined &&
@@ -89,7 +92,7 @@ export const DropdownMenu = Html.component({
 				look: 'menu',
 				class: buttonClass({ variant, size }),
 				label,
-				...(subject !== undefined && { subject }),
+				subject,
 				loads: false,
 				opens: false,
 				disabled: false,

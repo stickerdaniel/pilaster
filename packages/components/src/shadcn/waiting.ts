@@ -61,7 +61,7 @@ const WaitingProps = Schema.Struct({
 	id: Schema.String,
 	look: Schema.Literals(['select', 'combobox', 'chips', 'menu']),
 	class: Schema.optionalKey(Schema.String),
-	subject: Schema.optionalKey(Schema.String),
+	subject: Schema.optionalKey(Schema.UndefinedOr(Schema.String)),
 	size: Schema.optionalKey(Schema.Literals(['default', 'sm'])),
 	label: Schema.optionalKey(Schema.UndefinedOr(Schema.String)),
 	placeholder: Schema.optionalKey(Schema.UndefinedOr(Schema.String)),

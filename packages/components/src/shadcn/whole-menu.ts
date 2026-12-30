@@ -96,7 +96,7 @@ export const WholeMenu = Html.component({
 							element: menu.trigger({ element: h.button.ref(Trigger).attr('id', h.props.id) })
 						})
 							.attr('aria-label', h.props.label)
-							.children(menuFace(h, h.props)),
+							.children(...menuFace(h, h.props)),
 						menu.positioner(h.div.class(MENU_POSITIONER)).children(
 							menu
 								.popup(h.div.class(cn(MENU_POPUP, 'flex flex-col text-left')))
