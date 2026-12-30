@@ -17,26 +17,29 @@ const entries = (page: Page) => page.getByRole('menuitem').filter({ visible: tru
 const enabled = (page: Page) =>
 	page.locator('[role=menuitem]:not([aria-disabled=true])').filter({ visible: true });
 
+const holdsMenus = async (url: string) => {
+	const { pathname } = new URL(url);
+	if (!/^\/assets\/.*\.js$/.test(pathname)) return false;
+	return (await readFile(join(DIST, pathname), 'utf8')).includes('data-menu-popup');
+};
+
+const scriptsOf = (page: Page) => {
+	const urls: string[] = [];
+	page.on('request', (request) => urls.push(request.url()));
+	return async () => (await Promise.all(urls.map(holdsMenus))).filter(Boolean).length;
+};
+
 const holdMenus = async (page: Page, fails = false) => {
-	let gate = Promise.withResolvers<void>();
-	const asked: string[] = [];
+	const gate = Promise.withResolvers<void>();
 	let isBroken = fails;
 	await page.route('**/assets/*.js', async (route) => {
-		const { pathname } = new URL(route.request().url());
-		if (!(await readFile(join(DIST, pathname), 'utf8')).includes('data-menu-popup'))
-			return route.fallback();
-		asked.push(pathname);
+		if (!(await holdsMenus(route.request().url()))) return route.fallback();
 		if (isBroken) return route.abort();
 		await gate.promise;
 		return route.fallback();
 	});
 	return {
-		asked,
 		release: () => gate.resolve(),
-		holdAgain: () => {
-			asked.length = 0;
-			gate = Promise.withResolvers<void>();
-		},
 		repair: () => {
 			isBroken = false;
 		}
@@ -122,35 +125,32 @@ const PRESSES = [
 ] as const;
 
 for (const { what, widths, start, from } of PLACES)
-	test(`${what} opens after a click and after each key that came ahead of its code`, async ({
-		page,
-		start: serve
-	}) => {
-		test.slow();
-		await page.setViewportSize({ width: widths[0] ?? 1440, height: 900 });
-		const code = await holdMenus(page);
-		await start(page, await serve(fixtures));
-		for (const [name, marked, press] of PRESSES)
-			await test.step(name, async () => {
-				const trigger = from(page);
-				await expect(trigger).toBeVisible();
-				await drawn(page);
-				expect(code.asked).toEqual([]);
-				await press(trigger);
-				await expect(trigger).toHaveAttribute('aria-expanded', 'true');
-				await expect(entries(page)).toHaveCount(0);
-				code.release();
-				await expect(entries(page).first()).toBeVisible();
-				if (marked) await expect(enabled(page)[marked]()).toBeFocused();
-				else await expect(page.locator('[data-highlighted]')).toHaveCount(0);
-				await page.keyboard.press('Escape');
-				await expect(entries(page)).toHaveCount(0);
-				await expect(trigger).toBeFocused();
-				await expect(trigger).toHaveAttribute('aria-expanded', 'false');
-				code.holdAgain();
-				await page.reload();
-			});
-	});
+	for (const [name, marked, press] of PRESSES)
+		test(`${name} ahead of its code opens ${what} once the code is there`, async ({
+			page,
+			start: serve
+		}) => {
+			await page.setViewportSize({ width: widths[0] ?? 1440, height: 900 });
+			const loadedMenus = scriptsOf(page);
+			await start(page, await serve(fixtures));
+			const trigger = from(page);
+			await expect(trigger).toBeVisible();
+			await drawn(page);
+			expect(await loadedMenus()).toBe(0);
+			const { release } = await holdMenus(page);
+			await press(trigger);
+			await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+			await expect(trigger).toHaveAttribute('aria-busy', 'true');
+			await expect(entries(page)).toHaveCount(0);
+			release();
+			await expect(entries(page).first()).toBeVisible();
+			if (marked) await expect(enabled(page)[marked]()).toBeFocused();
+			else await expect(page.locator('[data-highlighted]')).toHaveCount(0);
+			await page.keyboard.press('Escape');
+			await expect(entries(page)).toHaveCount(0);
+			await expect(trigger).toBeFocused();
+			await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+		});
 
 test('letters and Enter ahead of the code pick the entry they name', async ({
 	page,
@@ -181,9 +181,9 @@ test('the arrow keys ahead of the code move the mark, and Space picks the entry 
 });
 
 test('Enter ahead of the code follows a link in the menu', async ({ page }) => {
-	const { release } = await holdMenus(page);
 	await page.addInitScript(() => localStorage.setItem('house-outside', 'Repairs'));
 	await openHouse(page, '/repairs');
+	const { release } = await holdMenus(page);
 	await button(page, 'Lenses, 3 waiting').press('Enter');
 	await page.keyboard.press('Enter');
 	release();
@@ -248,8 +248,8 @@ for (const { what, widths, start, from } of PLACES)
 			}) => {
 				await page.setViewportSize({ width, height: 900 });
 				await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
-				const { release } = await holdMenus(page);
 				await start(page, await serve(fixtures));
+				const { release } = await holdMenus(page);
 				const trigger = from(page);
 				await expect(trigger).toBeVisible();
 				await page.evaluate(() => document.fonts.ready);

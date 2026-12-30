@@ -18,6 +18,7 @@ let isHere = false;
 export const hasChoosing = () => isHere;
 
 const loaded = async () => {
+	await choosing();
 	await Promise.all(
 		[WholeSelect, WholeCombobox, WholeMultiCombobox].map((whole) => whole.preload())
 	);
