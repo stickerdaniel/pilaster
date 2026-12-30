@@ -11,6 +11,7 @@ import {
 	differencesIn,
 	fileFieldsOf,
 	fileTakenIn,
+	holdsReferences,
 	inputNamesOf,
 	inputValuesOf,
 	MOST_PARTS,
@@ -18,6 +19,8 @@ import {
 	heldTakenIn,
 	type HoldsFile,
 	type Command,
+	type ListedIn,
+	type ReferenceOf,
 	referredIn,
 	refuse,
 	refuseUnknown,
@@ -27,6 +30,8 @@ import {
 	strayReferenceIn,
 	strayTextIn,
 	takesUnread,
+	withArticle,
+	wordsOf,
 	type Mistake,
 	type RecordSchema,
 	type Relation,
@@ -52,14 +57,15 @@ import {
 	type Deletion,
 	type DeletionOf
 } from './deletion.ts';
-import { commandsOf, holdsLists } from './commands.ts';
 import {
 	changesOf,
+	inputsOf,
 	type Changed,
 	type Changes,
 	isSnapshotOf,
 	type PartOf,
 	recordOf,
+	snapshotOf,
 	stampedOf,
 	type Actor,
 	type Flat,
@@ -70,17 +76,25 @@ import { late } from './late.ts';
 import { chosenFrom, mayOpenWith } from './origin.ts';
 import { checkWhole, namedIn, type Holds } from './named.ts';
 import {
+	changedMeanwhileOf,
 	FieldClosed,
 	FileRefused,
+	RecordArchived,
+	RecordExists,
+	RecordIdRefused,
 	RecordMissing,
+	RecordNotArchived,
+	RecordOutOfSight,
 	RecordUnfit,
 	ReferenceRefused,
 	Touch,
-	unfitMistake
+	unfitMistake,
+	type ChangedMeanwhile
 } from './refusals.ts';
 
 import type { Checked, RulesOn } from './sight.ts';
-import { goneFor, needsStanding, standingFor } from './standing.ts';
+import { goneFor, needsStanding, standingFor, Standings } from './standing.ts';
+import { onlyThese, StrictCommand } from './strict.ts';
 
 export interface Setup<Session extends Right, Person extends Actor> {
 	readonly session: Session;
@@ -235,6 +249,9 @@ type WithDecide<S extends RecordSchema, Cs extends readonly OwnCommand[]> = Cs e
 	? unknown
 	: { readonly decide: Decide<S, Cs> };
 
+type Refusing<S extends RecordSchema> =
+	HoldsFile<S> extends true ? readonly [typeof FileRefused] : readonly [];
+
 type Known<C> = Extract<C, Domain.Command.Any>;
 
 export type DecisionFor<N extends string, C> = DecisionClass<
@@ -245,6 +262,10 @@ export type DecisionFor<N extends string, C> = DecisionClass<
 type DecisionsOf<N extends string, Cs extends readonly unknown[]> = {
 	readonly [I in keyof Cs]: DecisionFor<N, Cs[I]>;
 };
+
+type Listing<S extends RecordSchema> = [ListedIn<S, ReferenceOf<S>>] extends [never]
+	? readonly []
+	: readonly [typeof Standings];
 
 export const readFor = (relation: Relation, value: unknown) =>
 	relation.inner === undefined
@@ -379,31 +400,112 @@ const buildAggregate = <
 	const schema: S = options.schema;
 	const record = recordOf<S>(options.schema);
 	const shown = stampedOf<S>(record);
+	const snapshot = snapshotOf<S>(options.schema);
 	const middleware = [...new Set<Right>([session, right])] as unknown as readonly [Session, W];
 	const checks = checksOf(schema);
-	const editable = Object.keys(changesOf(schema));
+	const changes = changesOf(schema);
+	const editable = Object.keys(changes);
 	const edits = Struct.pick(schema.fields, editable);
+	const reply = {
+		record: Schema.NullOr(Schema.Struct({ id: Schema.String, revision: Schema.Int }))
+	};
 	const guarded = { schema: record, sees, access: access ?? {} } as never;
 	for (const command of commands as readonly unknown[])
 		checkOwn(command as OwnCommand & Command, name, options, session);
 	const ruled = Object.keys(access ?? {}).find((field) => !editable.includes(field));
 	if (ruled !== undefined) refuse(ruleMistake(ruled));
 
+	const ChangedMeanwhile: ChangedMeanwhile<S> = changedMeanwhileOf(record);
+	const Created = Domain.Event(`${name}Created` as `${N}Created`, snapshot);
+	const Updated = Domain.Event(`${name}Updated` as `${N}Updated`, snapshot);
+	const Archived = Domain.Event(`${name}Archived` as `${N}Archived`, snapshot);
+	const Restored = Domain.Event(`${name}Restored` as `${N}Restored`, snapshot);
+
+	const one = withArticle(wordsOf(name).toLowerCase());
 	const deletion = (deletes && deletionOf(name, session, deletes)) as unknown as
 		Deletion | undefined;
 	const holdsFiles = fileFieldsOf(schema.fields).length > 0;
 	const files = (holdsFiles && filesOf(name, schema, middleware, deletion)) as Attaching | false;
+	const refusesFiles = (holdsFiles ? [FileRefused] : []) as unknown as Refusing<S>;
 	const asked = {
 		aggregate: () => aggregate as unknown as Domain.Aggregate.Any,
 		schema,
 		holds: holds as Holds
 	};
-	const generated = commandsOf(name, schema, record, { session, writes: right });
-	const { ChangedMeanwhile, Created, Updated, Archived, Restored, Create, Archive } = generated;
-	const Update = holdsLists(schema)
-		? needsStanding(generated.Update, goneFor(asked))
-		: generated.Update;
-	const Restore = needsStanding(generated.Restore, standingFor(asked));
+	const Create = StrictCommand(
+		`Create${name}` as `Create${N}`,
+		{
+			middleware,
+			input: { id: Schema.String, ...inputsOf(schema) },
+			events: [Created],
+			rejects: [
+				RecordIdRefused,
+				RecordExists,
+				FieldClosed,
+				RecordOutOfSight,
+				ReferenceRefused,
+				RecordUnfit,
+				...refusesFiles
+			],
+			reply
+		},
+		{ description: `Create ${one}. Give it an id that is not in use, such as a new UUID.` }
+	);
+	const listing = Object.values(schema.fields).some(holdsReferences)
+		? [...middleware, Standings]
+		: middleware;
+	const Updating = StrictCommand(
+		`Update${name}` as `Update${N}`,
+		{
+			middleware: listing as unknown as readonly [Session, W, ...Listing<S>],
+			input: {
+				id: Schema.String,
+				revision: Schema.Int,
+				changes: onlyThese(changes)
+			},
+			events: [Updated],
+			rejects: [
+				RecordMissing,
+				RecordArchived,
+				ChangedMeanwhile,
+				FieldClosed,
+				RecordOutOfSight,
+				ReferenceRefused,
+				RecordUnfit,
+				...refusesFiles
+			],
+			reply
+		},
+		{
+			description: `Change ${one}. Send only the fields that change, and the revision that you read last.`
+		}
+	);
+	const Update = listing === middleware ? Updating : needsStanding(Updating, goneFor(asked));
+	const Archive = StrictCommand(
+		`Archive${name}` as `Archive${N}`,
+		{
+			middleware,
+			input: { id: Schema.String },
+			events: [Archived],
+			rejects: [RecordMissing, RecordArchived]
+		},
+		{
+			description: `Archive ${one}. It will leave the list, and nobody can change it while it is archived.`
+		}
+	);
+	const Restore = needsStanding(
+		StrictCommand(
+			`Restore${name}` as `Restore${N}`,
+			{
+				middleware: [...middleware, Standings] as const,
+				input: { id: Schema.String },
+				events: [Restored],
+				rejects: [RecordMissing, RecordNotArchived, ReferenceRefused, RecordUnfit]
+			},
+			{ description: `Bring back ${one} from the archive, with each value that it had.` }
+		),
+		standingFor(asked)
+	);
 
 	const mayOpen = mayOpenWith(holds as Holds, shown);
 	const replyTo = (

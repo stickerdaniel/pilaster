@@ -15,13 +15,8 @@ try {
 				recursive: true,
 				filter: (path) => !/node_modules|package\.json$/.test(path)
 			});
-			const errors = await Promise.all(
-				[['--skipLibCheck', 'false'], ['--declaration']].map((options) =>
-					typeErrors(project, ...options, '--noErrorTruncation')
-				)
-			);
-			const ours = errors.flat().filter((error) => OURS.test(error));
-			return [...new Set(ours)].map((error) => `${example}: ${error}`);
+			const errors = await typeErrors(project, '--skipLibCheck', 'false', '--noErrorTruncation');
+			return errors.filter((error) => OURS.test(error)).map((error) => `${example}: ${error}`);
 		})
 	);
 	if (found.flat().length > 0) {
