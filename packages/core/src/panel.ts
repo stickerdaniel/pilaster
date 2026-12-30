@@ -1,5 +1,5 @@
 import { inputOutlinesOf, type AnyAction } from './action.ts';
-import { checkCards, type AnyCard, type EachForRows } from './cards.ts';
+import { checkCards, type AnyCard, type EachFits } from './cards.ts';
 import { checkDashboards, type AnyDashboard } from './dashboard.ts';
 import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
 import { languagesOf, type Language } from './languages.ts';
@@ -126,7 +126,7 @@ export const Panel = <
 		readonly serves: Api;
 		readonly resources: Rs & NamesAll<Forgotten<Api, Rs, L>>;
 		readonly dashboards?: readonly AnyDashboard[];
-		readonly cards?: Cs & EachForRows<Cs>;
+		readonly cards?: Cs & EachFits<Cs>;
 		readonly pages?: Ps;
 		readonly leftOut?: readonly L[];
 		readonly shape?: Shape | 'auto';

@@ -41,11 +41,13 @@ import {
 	type AnyFound,
 	type Kit
 } from './kit.ts';
+import type { numbersOf } from './numbers.ts';
 import { BLOCKED, HEADING, itemOf, linkItemOf, message, noticeOn, PAGE } from './parts.ts';
 import { Place, PlaceLinks } from './places.ts';
 import { whoEdits } from './who-edits.ts';
 import { recordFieldsOf, usedIn, valuesIn, type Group } from './record-fields.ts';
 import { iconOf } from './action-icon.ts';
+import { routeTo } from './routes.ts';
 import { applySaved, SavedChange } from './saved.ts';
 
 const RecordMessage = UiSchema.TaggedEnum({
@@ -148,7 +150,11 @@ const FLOATED = 'flex flex-col gap-8 min-[1100px]:-mb-8 min-[1100px]:flow-root';
 const FLOATED_FIELDS =
 	'min-[1100px]:float-left min-[1100px]:mb-8 min-[1100px]:w-[calc(100%-20rem)]';
 
-export const recordPageOf = (kit: Kit, File?: RecordFile) => {
+export const recordPageOf = (
+	kit: Kit,
+	File?: RecordFile,
+	buildNumbers?: () => ReturnType<typeof numbersOf>
+) => {
 	const { resource, queries, noun } = kit;
 	const { resourceName } = resource;
 	const hasLists = resource.lists.length > 0;
@@ -504,22 +510,43 @@ export const recordPageOf = (kit: Kit, File?: RecordFile) => {
 			);
 	};
 
-	const loading = (h: H, person: string, lists: readonly Place[], names: boolean) => {
+	let Numbers: ReturnType<typeof numbersOf> | undefined;
+	const numbersOn = (h: H, { id, person }: typeof RecordProps.Type, asks: boolean) => {
+		if (!buildNumbers || kit.numbersFor(person, 'record').length === 0) return null;
+		Numbers ??= buildNumbers();
+		return h.div
+			.key('numbers')
+			.class(cn('order-first', asks ? 'min-[1100px]:order-none' : 'min-[1100px]:hidden'))
+			.attr('inert', asks ? undefined : '')
+			.children(
+				Numbers(h, {
+					key: 'numbers',
+					props: { person, route: routeTo(resourceName, 'record', { id }), drawer: null, asks },
+					onEmit: { Closed: () => undefined, Left: () => undefined }
+				})
+			);
+	};
+
+	const loading = (h: H, props: typeof RecordProps.Type) => {
+		const { person, lists, who } = props;
 		const bar = Skeleton(h, { class: 'my-0.5 h-4 w-3/5' });
 		const groups = groupsOf(person, {});
 		return h.div.class(PAGE).children(
 			h.div.class('sr-only').attr('role', 'status').children(`Loading ${noun.one}...`),
 			h.div
-				.class(cn('flex h-8 items-center', names && 'mb-3.5'))
+				.class(cn('flex h-8 items-center', who !== null && 'mb-3.5'))
 				.children(Skeleton(h, { class: 'h-6 w-28' })),
 			placesRow(h, groups, lists),
-			h.div
-				.class(SPLIT)
-				.attr('aria-hidden', 'true')
-				.children(
-					kit.mayAct(person) &&
-						Skeleton(h, { class: 'order-first -mb-2 h-9 md:w-52 min-[1100px]:hidden' }),
-					h.div.class(STACK).children(
+			h.div.class(SPLIT).children(
+				kit.mayAct(person) &&
+					Skeleton(h, {
+						class: 'order-first -mb-2 h-9 md:w-52 min-[1100px]:hidden'
+					}).attr('aria-hidden', 'true'),
+				numbersOn(h, props, false),
+				h.div
+					.class(STACK)
+					.attr('aria-hidden', 'true')
+					.children(
 						groups.map((group) => {
 							const wide = wideAmong(group.items);
 							const rows = group.items.map((field) =>
@@ -528,10 +555,11 @@ export const recordPageOf = (kit: Kit, File?: RecordFile) => {
 							return groupOf(h, group, h.dl.class(FIELDS).children(rows));
 						})
 					),
-					h.div
-						.class('flex flex-col gap-3 max-[1099px]:hidden')
-						.children([1, 2, 3].map((row) => Skeleton(h, { class: 'h-9' }).key(String(row))))
-				)
+				h.div
+					.class('flex flex-col gap-3 max-[1099px]:hidden')
+					.attr('aria-hidden', 'true')
+					.children([1, 2, 3].map((row) => Skeleton(h, { class: 'h-9' }).key(String(row))))
+			)
 		);
 	};
 
@@ -595,7 +623,7 @@ export const recordPageOf = (kit: Kit, File?: RecordFile) => {
 				return message(h, Heading, kit.one, `You do not have the right to see this ${noun.one}.`);
 			if (refusal)
 				return message(h, Heading, kit.one, `The server refuses to show this ${noun.one}.`);
-			if (AsyncResult.isInitial(result)) return loading(h, person, lists, who !== null);
+			if (AsyncResult.isInitial(result)) return loading(h, h.props);
 			const answer = AsyncResult.value(result);
 			if (Option.isNone(answer))
 				return message(h, Heading, kit.one, `Failed to load this ${noun.one}. Trying again.`);
@@ -666,6 +694,7 @@ export const recordPageOf = (kit: Kit, File?: RecordFile) => {
 							.attr('inert', covered ? '' : undefined)
 							.children(
 								!removed && actionsOf(h, current, person, waiting),
+								!removed && numbersOn(h, h.props, true),
 								historyOf(h, current, person, now, model)
 							),
 						hasLists &&
