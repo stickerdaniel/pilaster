@@ -26,6 +26,8 @@ test('the 30 locations have one order by name and one by floor', () => {
 	expect(manifest.L2.locationIds).not.toEqual(manifest.L1.locationIds);
 });
 
+const nextDay = (day: string) => new Date(Date.parse(day) + DAY).toISOString().slice(0, 10);
+
 test('a later reference instant moves the times and keeps ids, order and relations', () => {
 	const now = generate(REFERENCE, 1000).set;
 	const later = generate(REFERENCE + DAY, 1000).set;
@@ -39,8 +41,9 @@ test('a later reference instant moves the times and keeps ids, order and relatio
 		})),
 		repairs: now.repairs.map(({ due, ...repair }) => ({
 			...repair,
-			due: due && new Date(Date.parse(due) + DAY).toISOString().slice(0, 10)
-		}))
+			due: due && nextDay(due)
+		})),
+		quotes: now.quotes.map((quote) => ({ ...quote, day: nextDay(quote.day) }))
 	});
 });
 

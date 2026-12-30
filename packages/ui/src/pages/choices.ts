@@ -30,7 +30,7 @@ export const choicesFrom = (resources: readonly AnyResource[]) =>
 			const sources = yield* Effect.context<SourceOf<string>>();
 			const earlier = new Map<string, Choices>();
 			let current = '';
-			return ({ resource, form, field, search, follows }) => {
+			return ({ resource, form, field, search, follows, other }) => {
 				const asker = resources.find(({ resourceName }) => resourceName === resource);
 				if (!asker) return Effect.fail(new ChoicesUnread({ refused: true }));
 				const source = Context.get(sources, queriesOf(asker).Source);
@@ -47,7 +47,8 @@ export const choicesFrom = (resources: readonly AnyResource[]) =>
 					source.choices(field as never, {
 						search,
 						values: follows as never,
-						...(form !== undefined && { form: `${resource} ${form} ${left()}` })
+						...(form !== undefined && { form: `${resource} ${form} ${left()}` }),
+						...(other !== undefined && { other })
 					})
 				).pipe(
 					Effect.map(stillOffered),

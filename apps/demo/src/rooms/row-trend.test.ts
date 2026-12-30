@@ -9,6 +9,8 @@ import { pagesOf } from '#repo/ui';
 import { holds, MayOpenRooms } from '../acting.ts';
 import { Bookings } from '../bookings/Bookings.ts';
 import { Checklists } from '../checklists/Checklists.ts';
+import { Firms } from '../firms/Firms.ts';
+import { Quotes } from '../firms/Quotes.ts';
 import { personWith } from '../ChoosePerson.ts';
 import { DemoApi } from '../demo.ts';
 import { generateFixtures } from '../fixtures.ts';
@@ -192,7 +194,7 @@ class Places extends Records.Resource('Locations', {
 }) {}
 class PlacesAdmin extends Admin.Panel('PlacesAdmin', {
 	serves: DemoApi,
-	resources: [Bookings, Rooms, Repairs, Parts, Checklists, Places],
+	resources: [Bookings, Rooms, Repairs, Parts, Checklists, Firms, Quotes, Places],
 	cards: [{ inRowsOf: Rooms, through: 'roomId', metrics: [Held] }]
 }) {}
 const placesPages = pagesOf(PlacesAdmin, {

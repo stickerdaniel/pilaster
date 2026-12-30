@@ -2,6 +2,8 @@ import * as Admin from '#repo/core';
 import { Bookings } from './bookings/Bookings.ts';
 import { DemoApi } from './api.ts';
 import { Checklists } from './checklists/Checklists.ts';
+import { Firms } from './firms/Firms.ts';
+import { Quotes } from './firms/Quotes.ts';
 import { HouseRules } from './house-rules.ts';
 import { Locations } from './locations/Locations.ts';
 import { Held, HeldPerDay, Overview, PartPrice, RepairCost } from './overview.ts';
@@ -11,7 +13,7 @@ import { Rooms } from './rooms/Rooms.ts';
 
 export class DemoAdmin extends Admin.Panel('DemoAdmin', {
 	serves: DemoApi,
-	resources: [Bookings, Rooms, Repairs, Parts, Locations, Checklists],
+	resources: [Bookings, Rooms, Repairs, Parts, Locations, Checklists, Firms, Quotes],
 	dashboards: [Overview],
 	cards: [
 		{ inRowsOf: Rooms, through: 'roomId', metrics: [Held] },

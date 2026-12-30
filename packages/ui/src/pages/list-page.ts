@@ -372,8 +372,11 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			: (entries?.[acted.row] ?? entries?.at(-1));
 	};
 
-	const fieldsFor = (person: string, through = '') =>
-		kit.seenBy(person).list.filter((id) => id !== through);
+	const fieldsFor = (person: string, through = '') => {
+		const { end } = kit.peerOf(through) ?? {};
+		const others = kit.seenBy(person).list.filter((id) => id !== through && id !== end);
+		return end === undefined ? others : [end, ...others];
+	};
 
 	const startFor = (person: string, through?: string) =>
 		withTrends(fieldsFor(person, through), kit.trendsFor(person));
@@ -442,7 +445,9 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 	};
 
 	const narrowableFor = (person: string, through = '') =>
-		kit.referencesFor(person).filter((field) => field !== through);
+		kit
+			.referencesFor(person)
+			.filter((field) => field !== through && field !== kit.peerOf(through)?.end);
 
 	const offersMenu = (person: string, through?: string) =>
 		kit.mayAct(person) || narrowableFor(person, through).length > 0;
@@ -816,7 +821,9 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						acted: (acted) => (next ? null : acted && { ...acted, landed: true })
 					}).run(
 						FocusIfLost.make({
-							ref: next ? RowLink.at(rowLink(noun, next)) : heading
+							ref: next
+								? RowLink.at(rowLink(kit.peerOf(within?.through ?? '')?.noun ?? noun, next))
+								: heading
 						}).pipe(Command.asNoop)
 					);
 				},
@@ -911,6 +918,8 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			const queries = readNow(h.props, model, h.queries);
 			const { long } = queries;
 			const { person, saved, available, within } = h.props;
+			const peer = within && kit.peerOf(within.through);
+			const { noun } = peer ?? kit;
 			const address = addressOf(h.props);
 			const refusal = refusalIn(h.queries.page);
 			const denial = `You do not have the right to see ${noun.other}.`;
@@ -1147,7 +1156,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						onPress: ListMessage.ClickedNew()
 					})
 						.attr('title', create?.reason)
-						.children(Icon(h, PlusIcon), `New ${noun.one}`)
+						.children(Icon(h, PlusIcon), resource.between ? `Add ${noun.other}` : `New ${noun.one}`)
 			];
 			const isBeside = h.props.kept[numbersKey] !== 0;
 			const isOpen = wide === false ? numbers === true : isBeside;
@@ -1271,6 +1280,12 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 										}).children('Try again')
 									)),
 						href: (row) => {
+							if (peer)
+								return kit.hrefOf(
+									kit.field(peer.end).relation,
+									valuesOf(row.record)[peer.end],
+									person
+								);
 							const id = kit.recordIn(row);
 							return id === undefined ? undefined : kit.recordHref(id);
 						},

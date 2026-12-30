@@ -195,6 +195,56 @@ class Tickets extends Records.Resource('Tickets', {
 	open: { resolverId: [null] }
 }) {}
 
+class CourierRecord extends Records.Aggregate('Courier', {
+	schema: Schema.Struct(Named),
+	right: ActingPerson,
+	deletes: MayChangeRooms
+}) {}
+class Couriers extends Records.Resource('Couriers', {
+	from: CourierRecord,
+	right: ActingPerson,
+	title: 'name',
+	onMany: ['Archive', 'Restore', 'Delete']
+}) {}
+
+class ZoneRecord extends Records.Aggregate('Zone', {
+	schema: Schema.Struct({ ...Named, secret: Schema.Boolean }),
+	right: ActingPerson,
+	sees: ({ role }) => (role === 'reception' ? { secret: false } : {})
+}) {}
+class Zones extends Records.Resource('Zones', {
+	from: ZoneRecord,
+	right: { list: ActingPerson, record: MayOpenRooms },
+	title: 'name'
+}) {}
+
+const toZone = Schema.String.pipe(Admin.refersTo(() => ZoneRecord.schema));
+class TourRecord extends Records.Link('Tour', {
+	schema: Schema.Struct({
+		courier: Schema.String.pipe(Admin.refersTo(() => CourierRecord.schema)),
+		zone: toZone,
+		state: Admin.Choice({ running: 'Running', ended: 'Ended' })
+	}),
+	between: ['courier', 'zone'],
+	right: ActingPerson
+}) {}
+class Tours extends Records.Resource('Tours', {
+	from: TourRecord,
+	right: ActingPerson,
+	filters: ['state'],
+	open: { state: ['running'] }
+}) {}
+
+class BorderRecord extends Records.Link('Border', {
+	schema: Schema.Struct({ zone: toZone, neighbour: toZone }),
+	between: ['zone', 'neighbour'],
+	right: ActingPerson
+}) {}
+class Borders extends Records.Resource('Borders', {
+	from: BorderRecord,
+	right: ActingPerson
+}) {}
+
 const Shipment = Schema.Struct({
 	...Named,
 	depotId: Schema.String.pipe(Admin.refersTo(() => DepotRecord.schema)),
@@ -262,7 +312,11 @@ const made = [
 	Products,
 	Bundles,
 	Clerks,
-	Tickets
+	Tickets,
+	Couriers,
+	Zones,
+	Tours,
+	Borders
 ] as const;
 const resources = Records.all(...made);
 class Trade extends Domain.Model('Trade', resources) {}

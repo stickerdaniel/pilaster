@@ -58,7 +58,7 @@ import { pagesOf } from '#repo/ui';
 import { holds, MayOpenRooms } from './acting.ts';
 import { personWith } from './ChoosePerson.ts';
 import { Records } from './records.ts';
-import { RepairRecord } from './repairs/Repairs.ts';
+import { RepairRecord } from './repairs/repair.ts';
 import { Rooms } from './rooms/Rooms.ts';
 import type { SourceOf } from '#repo/core/internal';
 `;

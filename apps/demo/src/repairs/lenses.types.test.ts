@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { compile } from '../testing/compile.ts';
 
 const declaring = (options: string) => `import { Records } from './records.ts';
-import { RepairRecord } from './repairs/Repairs.ts';
+import { RepairRecord } from './repairs/repair.ts';
 export const Declared = Records.Lens('Declared', {
 	from: RepairRecord,
 	${options}

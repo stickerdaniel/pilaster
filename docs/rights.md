@@ -146,6 +146,7 @@ A person who archives or deletes a record reads [what still names it](actions.md
 - The person may not list the resource.
 - `sees` answers this person with a filter.
 - A rule for `hidden` can close the field that names the record. The admin then asks no number for this field.
+- The resource holds [links](#which-links-a-person-sees), and the person may not open the records on the other side, or their `sees` answers this person with a filter.
 
 The declaration alone decides, and the question reads the same whether such a record exists or not. So the sentence tells nothing about the hidden ones.
 

@@ -43,11 +43,12 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 				parts ? import('./part-lines.ts') : undefined,
 				loadFiles(files),
 				several ? import('./file-lines.ts') : undefined,
-				leaving && import('./hanging.ts').then(({ hangingOf }) => hangingOf(kit, leaving))
-			]).then(([{ recordFormOf }, lines, held, rows, hangs]) => {
+				leaving && import('./hanging.ts').then(({ hangingOf }) => hangingOf(kit, leaving)),
+				resource.between ? import('./link-panel.ts') : undefined
+			]).then(([{ recordFormOf }, lines, held, rows, hangs, links]) => {
 				const files = held?.filesFor(kit);
 				const linesView = lines?.linesFor(kit, files, rows?.severalFilesOf(kit));
-				return recordFormOf(kit, linesView, files, undefined, hangs);
+				return recordFormOf(kit, linesView, files, undefined, hangs, links?.linkPanelOf(kit));
 			})
 		);
 	const forms: Record<string, ReturnType<typeof formWith>> = {};

@@ -572,6 +572,7 @@ export const resourceWith =
 			tellsWhoIsHere: resource.update !== undefined,
 			sharesViews: (options.sharesViews ?? (made && update?.right)) || undefined,
 			erases: (written?.remove as AnyAction | undefined)?.command,
+			between: link?.between,
 			many,
 			works,
 			imports,

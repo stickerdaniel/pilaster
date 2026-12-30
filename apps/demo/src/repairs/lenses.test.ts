@@ -12,7 +12,8 @@ import { pagesWith } from '../pages.ts';
 import { Records } from '../records.ts';
 import { button, surface, visit } from '../testing/app.ts';
 import { startDemo } from '../testing/server.ts';
-import { RepairRecord, Repairs } from './Repairs.ts';
+import { RepairRecord } from './repair.ts';
+import { Repairs } from './Repairs.ts';
 
 const DAY = 24 * 3_600_000;
 const RECEPTION = '10';

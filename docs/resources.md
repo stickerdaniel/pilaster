@@ -216,6 +216,8 @@ export class Supplies extends Records.Resource('Supplies', {
 
 `lists: [{ of: () => Supplies, through: 'productId' }]` puts the links on the page of a product, and `through: 'supplierId'` on the page of a supplier. Put `Supplies` into `Records.all` and into the panel, like every resource.
 
+On the page of a product, the list has the title "Suppliers", and each name in it leads to the supplier. "Add suppliers" opens a panel beside the page. The person chooses up to 50 suppliers there and gives the other values once, for all of them. A supplier that is linked already stands in the choice with the words "Linked already". The menu of a row changes or removes the link.
+
 | Option           | What it sets                                                                         |
 | ---------------- | ------------------------------------------------------------------------------------ |
 | `schema`         | the fields of the link, without an `id`                                              |
@@ -233,7 +235,7 @@ export class Supplies extends Records.Resource('Supplies', {
 
 "At most five suppliers for a product" is a rule over many links, and no stream of one link can check it. Write an aggregate by hand for such a rule.
 
-A link goes with its records: once one of them is [deleted for good](storage.md#delete-a-record-for-good), the values of its links are removed as well.
+A link goes with its records: once one of them is [deleted for good](storage.md#delete-a-record-for-good), the values of its links are removed as well. The [question before it](actions.md#what-still-names-a-record) has the number of these links.
 
 ### Bring links from another system
 

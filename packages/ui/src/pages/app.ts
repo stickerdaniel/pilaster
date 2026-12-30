@@ -915,6 +915,10 @@ export const appOf = (
 			const { name, detail, links = [] } = account(person);
 			const listed = listsOn(page, person);
 			const isDocked = (resource: string) => docks && resource === spot.resource;
+			const isBeside = (name: string) =>
+				isDocked(name) ||
+				(docks &&
+					listed.some(({ resource }) => resource.between && resource.resourceName === name));
 
 			const askedHere =
 				asked && isDocked(asked.resource) ? pages?.kit.actionNamed(asked.action) : undefined;
@@ -957,7 +961,7 @@ export const appOf = (
 						: pages.formFor(actionNamed(props.action ?? ''));
 				return Form(h, {
 					key,
-					props: { ...props, docks: isDocked(resource), person },
+					props: { ...props, docks: isBeside(resource), person },
 					onEmit: {
 						Placed: () => AppMessage.PlacedForm({ key }),
 						Typed: () => undefined,
@@ -1187,7 +1191,7 @@ export const appOf = (
 								exporting: model.exporting?.runs === true,
 								who: editing && whoAt(model, page) ? NOBODY : whoAt(model, page),
 								covered:
-									(isFormPlaced && isDocked(edited)) ||
+									(isFormPlaced && isBeside(edited)) ||
 									(isAskedPlaced &&
 										askedHere !== undefined &&
 										pages?.kit.shapeOf(askedHere) !== 'dialog'),

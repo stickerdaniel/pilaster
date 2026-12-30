@@ -97,6 +97,7 @@ import {
 import { LanguageSwitch, MissingNote, RefusedNote } from './languages.ts';
 import { loadAdding } from './late-record.ts';
 import { inLineGroups, LineGroup } from './line-group.ts';
+import type { LinkPanel } from './link-panel.ts';
 import { PlaceLinks } from './places.ts';
 import { NO_RIGHT, NOT_ACCEPTED, refusalOn } from './refusals.ts';
 import { applySaved, SavedChange, sentFrom, type Nested, type News } from './saved.ts';
@@ -317,7 +318,8 @@ export const recordFormOf = (
 	linesFor?: LinesFor,
 	files?: FormFiles,
 	look?: Look,
-	hangs?: Hangs
+	hangs?: Hangs,
+	links?: LinkPanel
 ) => {
 	const { resource, queries, noun } = kit;
 	const { resourceName } = resource;
@@ -363,6 +365,13 @@ export const recordFormOf = (
 	const actionIn = ({ seen }: Pick<FormModel, 'seen'>): AnyAction | undefined =>
 		(seen.action === null ? undefined : kit.actionNamed(seen.action)) ?? fallback;
 	const isForm = (action: AnyAction | undefined) => action === kit.create || action === kit.update;
+	const linking = (model: Pick<FormModel, 'seen'>) =>
+		links?.adds(actionIn(model)) ? links : undefined;
+	const ownEnd = (model: Pick<FormModel, 'seen'>) => linking(model)?.ownEnd(model.seen);
+	const otherAt = (model: FormModel, id: string) => {
+		const other = linking(model)?.otherAt(id, model);
+		return other === undefined ? {} : { other };
+	};
 
 	const viewOf = (model: FormModel) => {
 		const action = actionIn(model);
@@ -414,8 +423,8 @@ export const recordFormOf = (
 			const { follows, waitsFor } = followed(model.drafts);
 			const form = formOf(model);
 			const search = model.waiting.includes(id) ? (model.seen.given[id]?.label ?? '') : '';
-			return relation && waitsFor === undefined
-				? [{ resource: resourceName, form, field: id, follows, search }]
+			return relation && waitsFor === undefined && id !== ownEnd(model)
+				? [{ resource: resourceName, form, field: id, follows, search, ...otherAt(model, id) }]
 				: [];
 		});
 
@@ -444,6 +453,8 @@ export const recordFormOf = (
 		if (model.row && actionIn(model) === kit.update && isEdited)
 			return `Was ${textOf(before, model.base.labels[id]) || 'empty'}`;
 		if (help !== undefined) return help;
+		const linked = linking(model)?.helpAt(id, model.seen);
+		if (linked !== undefined) return linked;
 		const choices = follows.length > 0 ? choicesIn(model, results, id) : undefined;
 		const count = choices?.complete ? choices.entries.length : 0;
 		return count > 1 ? `${count} ${pluralOf(title.toLowerCase())} to choose from` : undefined;
@@ -507,12 +518,18 @@ export const recordFormOf = (
 		const { row, given } = seen;
 		const typed = round === 0 ? seen.typed : undefined;
 		const action = actionIn({ seen });
+		const own = linking({ seen })?.startsWith(seen);
 		const base = {
 			drafts: {
 				...draftsOf(action ? entriesOf(kit, action, null, linesFor, !!files) : [], row),
-				...Record.map(given, ({ id }) => id)
+				...Record.map(given, ({ id }) => id),
+				...own?.drafts
 			},
-			labels: { ...(row && knownLabels(labelsOf(row))), ...Record.map(given, ({ label }) => label) }
+			labels: {
+				...(row && knownLabels(labelsOf(row))),
+				...Record.map(given, ({ label }) => label),
+				...own?.labels
+			}
 		};
 		const started: FormModel = {
 			open: seen.open,
@@ -532,7 +549,7 @@ export const recordFormOf = (
 			writable: [],
 			told: [],
 			suggested: [],
-			waiting: Object.keys(given).filter((id) => kit.field(id).relation),
+			waiting: Object.keys(given).filter((id) => kit.field(id).relation && id !== ownEnd({ seen })),
 			submits: false,
 			stopped: false,
 			leftOut: [],
@@ -677,6 +694,8 @@ export const recordFormOf = (
 		const { row, seen } = model;
 		if (!action) return '';
 		if (seen.many) return titleOfMany(action, noun, seen.many.count);
+		const linked = linking(model);
+		if (linked) return linked.titleOf(action, seen);
 		return action === kit.create
 			? `New ${noun.one}`
 			: surfaceTitle(action, kit, row ? kit.titleOf(row, seen.person) : '');
@@ -800,6 +819,7 @@ export const recordFormOf = (
 				action: action.actionName,
 				record:
 					model.row && sentFrom(resource, model.row, action === kit.update ? changed : undefined),
+				picked: linking(model)?.pickedFrom(model.seen),
 				typed,
 				attempt: model.attempt,
 				newId: model.files.newId,
@@ -907,7 +927,7 @@ export const recordFormOf = (
 				}
 				const stays = model.again && action === kit.create;
 				const { tries, turn, person, many } = model.seen;
-				const told = `${title} ${says}`;
+				const told = linking(model)?.toldOf(model) ?? `${title} ${says}`;
 				const isLive = tries > 0 || action.restores;
 				const toast =
 					tries > 0 && kit.undoOf(action, { row, many }, person)
@@ -933,7 +953,13 @@ export const recordFormOf = (
 				const { refused, current, now, after, told } = refusalOn(
 					kit,
 					action,
-					{ person: model.seen.person, row, newest, open, typed: model },
+					{
+						person: model.seen.person,
+						row,
+						newest,
+						open: open.filter(({ field: { id } }) => id !== ownEnd(model)),
+						typed: model
+					},
 					{ rejection, labels }
 				);
 				const locked = told.filter(({ isLocked }) => now && newest && isLocked);
@@ -1164,10 +1190,13 @@ export const recordFormOf = (
 				action === kit.create &&
 				!(entry.field.id in seen.given) &&
 				kit.staysClosed(ownerOf(entry), seen.person);
+			const linked = linking(model);
+			const hidden = ownEnd(model);
 			const visible = entries.filter(
 				(entry) =>
-					lost.includes(entry.field.id) ||
-					(access.get(entry.field.id) !== 'hidden' && !isLeftOut(entry))
+					entry.field.id !== hidden &&
+					(lost.includes(entry.field.id) ||
+						(access.get(entry.field.id) !== 'hidden' && !isLeftOut(entry)))
 			);
 			const sections = action ? sectionsOn(resource, action) : [];
 			const shown = paged ? sections : sections.filter(hasCondition);
@@ -1355,6 +1384,7 @@ export const recordFormOf = (
 								invalid: problem !== undefined && !clash,
 								told: toldIn(id),
 								onKept: keptAt(id),
+								...otherAt(model, id),
 								onChange: typedFrom(id),
 								...adding?.at(id, field, drafts[id])
 							});
@@ -1535,7 +1565,7 @@ export const recordFormOf = (
 						? ''
 						: seen.many
 							? submitOfMany(action, noun, seen.many.count)
-							: submitOf(action),
+							: (linked?.submitOf(action, model) ?? submitOf(action)),
 					keeps: paged && action === kit.update && action?.saves !== undefined,
 					dismiss: action?.dismiss ?? 'Cancel',
 					danger: action?.danger ?? false,
@@ -1613,8 +1643,9 @@ export const recordFormOf = (
 										onPick: (language) => FormMessage.PickedLanguage({ language })
 									})
 							],
-							aside:
-								languages.length === 0 && listed.length === 0 && !onWay
+							aside: linked
+								? [refusedNote]
+								: languages.length === 0 && listed.length === 0 && !onWay
 									? [another || unsaved]
 									: [
 											h.div

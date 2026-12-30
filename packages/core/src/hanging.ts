@@ -3,6 +3,7 @@ import type * as Schema from 'effect/Schema';
 import { mayHide } from './access.ts';
 import { present } from './ast.ts';
 import { targetOf } from './field.ts';
+import { otherEndOf, type LinkEnd } from './link-end.ts';
 import { fieldsOfPart, partsIn } from './part-list.ts';
 import { mayRead, type AnyResource } from './resource.ts';
 import type { Query, Right } from './right.ts';
@@ -11,6 +12,7 @@ export interface Naming {
 	readonly resource: AnyResource;
 	readonly field: string;
 	readonly inParts: boolean;
+	readonly other?: LinkEnd | undefined;
 }
 
 export const namingOf = (
@@ -22,7 +24,10 @@ export const namingOf = (
 			const parts = partsIn(held);
 			const inParts = parts !== undefined;
 			const own = parts ? Object.values(fieldsOfPart(parts)) : [held];
-			return own.some((each) => targetOf(each) === schema) ? [{ resource, field, inParts }] : [];
+			const other = otherEndOf(resource, field, among);
+			return own.some((each) => targetOf(each) === schema)
+				? [{ resource, field, inParts, other }]
+				: [];
 		})
 	);
 
@@ -55,7 +60,12 @@ export const hangingFor = (
 ): Hanging => {
 	const isShown = ({ resource, field }: Naming) =>
 		mayRead(resource, 'list', holds) && !mayHide(resource, person)(field);
-	const isNarrowed = ({ resource }: Naming) => !isEverything(resource.narrows?.(person as never));
+	const isWhole = (resource: AnyResource | undefined) =>
+		isEverything(resource?.narrows?.(person as never));
+	const showsAll = ({ target }: LinkEnd) =>
+		target !== undefined && mayRead(target, 'record', holds) && isWhole(target);
+	const isNarrowed = ({ resource, other }: Naming) =>
+		!isWhole(resource) || (other !== undefined && !showsAll(other));
 	const shown = naming.filter(isShown);
 	const direct = shown.filter(({ inParts }) => !inParts);
 	const counted = direct.filter(({ resource, field }) => countsBy(resource, field));

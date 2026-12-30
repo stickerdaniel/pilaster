@@ -191,6 +191,7 @@ export interface AnyResource {
 	readonly open?: { readonly [field in string]?: readonly unknown[] } | undefined;
 	readonly narrows?: ((person: never) => boolean | object | undefined) | undefined;
 	readonly erases?: Command | undefined;
+	readonly between?: readonly [string, string] | undefined;
 }
 
 export interface ResourceClass<

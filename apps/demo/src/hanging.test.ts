@@ -499,3 +499,208 @@ test('the browser keeps nothing of what the question says', () =>
 			expect(kept.join(' ')).not.toMatch(/supplierId/);
 		})
 	));
+
+const ZONES = ['North', 'South', 'West'];
+const send = Effect.fn(function* ({ client }: Trade, couriers: readonly string[]) {
+	yield* Effect.forEach(couriers, (name) => {
+		const id = name.toLowerCase();
+		return kept(client.CreateCourier({ id, name }), (options) =>
+			client.CourierDetails({ id }, options)
+		);
+	});
+	yield* Effect.forEach(ZONES, (name) => {
+		const id = name.toLowerCase();
+		return kept(client.CreateZone({ id, name, secret: id === 'west' }), (options) =>
+			client.ZoneDetails({ id }, options)
+		);
+	});
+});
+const tour = (
+	{ client }: Trade,
+	courier: string,
+	zone: readonly string[],
+	state: 'running' | 'ended' = 'running'
+) =>
+	kept(client.AddTour({ courier: [courier], zone, state }), (options) =>
+		client.TourDetails({ id: `${courier}:${zone[0]}` }, options)
+	);
+const UNSEEN_LINK = 'Records that you cannot see may name this courier too.';
+
+test('the question before an archive counts the other side of the links, and its line lists them', () =>
+	run(
+		Effect.gen(function* () {
+			const trade = yield* openTrade;
+			yield* send(trade, ['Ada', 'Ben']);
+			yield* tour(trade, 'ada', ['north', 'south']);
+			yield* tour(trade, 'ada', ['west'], 'ended');
+			yield* tour(trade, 'ben', ['north']);
+			const session = yield* trade.open('/couriers/ada');
+			yield* press(session, 'Archive');
+			expect(linksIn(session)).toEqual([
+				`3 zones are linked with this courier, 2 of these links open${NEW_TAB}`
+			]);
+			expect(saidIn(session)).toEqual([]);
+			const list = yield* trade.open(String(firstLinkIn(session)?.['href']));
+			expect(list.rows()).toHaveLength(3);
+
+			const other = yield* trade.open('/couriers/ben');
+			yield* press(other, 'Archive');
+			expect(linksIn(other)).toEqual([
+				`1 zone is linked with this courier, and this link is open${NEW_TAB}`
+			]);
+		})
+	));
+
+test('a courier without a link is archived by one click', () =>
+	run(
+		Effect.gen(function* () {
+			const trade = yield* openTrade;
+			yield* send(trade, ['Ada']);
+			const session = yield* trade.open('/couriers/ada');
+			yield* press(session, 'Archive');
+			yield* session.expect(surface).toBeAbsent();
+			yield* session.expect(Locator.text('Ada archived')).toExist();
+		})
+	));
+
+test('a link of two zones has a line for each side, with the name of the other side', () =>
+	run(
+		Effect.gen(function* () {
+			const trade = yield* openTrade;
+			const { client } = trade;
+			yield* send(trade, ['Ada']);
+			yield* tour(trade, 'ada', ['north']);
+			yield* kept(client.AddBorder({ zone: ['north'], neighbour: ['south', 'west'] }), (options) =>
+				client.BorderDetails({ id: 'north:south' }, options)
+			);
+			const session = yield* trade.open('/zones/north');
+			yield* press(session, 'Archive');
+			expect(linksIn(session)).toEqual([
+				`1 courier is linked with this zone, and this link is open${NEW_TAB}`,
+				`2 neighbours are linked with it${NEW_TAB}`,
+				`No zone is linked with it${NEW_TAB}`
+			]);
+		})
+	));
+
+test('the question for two ticked couriers counts their links', () =>
+	run(
+		Effect.gen(function* () {
+			const trade = yield* openTrade;
+			yield* send(trade, ['Ada', 'Ben', 'Cem', 'Dan']);
+			yield* tour(trade, 'ada', ['north', 'south']);
+			yield* tour(trade, 'ben', ['north']);
+			const questionFor = Effect.fn(function* (first: string, second: string) {
+				const session = yield* trade.open('/couriers');
+				yield* tick(session, `Select ${first}`);
+				yield* tick(session, `Select ${second}`);
+				yield* press(session, 'Actions for 2 selected couriers');
+				yield* session.click(HtmlLocator.role('menuitem', { name: 'Archive 2 couriers' }));
+				yield* session.answered;
+				return linksIn(session);
+			});
+			expect(yield* questionFor('Ada', 'Ben')).toEqual([
+				`3 tours link them with zones, 3 of these links open${NEW_TAB}`
+			]);
+			expect(yield* questionFor('Ben', 'Cem')).toEqual([
+				`1 tour links one of them with a zone, and this link is open${NEW_TAB}`
+			]);
+			expect(yield* questionFor('Cem', 'Dan')).toEqual([
+				`No tour links them with a zone${NEW_TAB}`
+			]);
+		})
+	));
+
+test('the question before a deletion says that the links will go too, and the deletion takes them', () =>
+	run(
+		Effect.gen(function* () {
+			const trade = yield* openTrade;
+			yield* send(trade, ['Ada', 'Ben', 'Cem']);
+			yield* tour(trade, 'ada', ['north', 'south'], 'ended');
+			yield* tour(trade, 'ben', ['north']);
+			const questionFor = Effect.fn(function* (name: string) {
+				const id = name.toLowerCase();
+				yield* kept(trade.client.ArchiveCourier({ id }), (options) =>
+					trade.client.CourierDetails({ id }, options)
+				);
+				const session = yield* trade.open(`/couriers/${id}`);
+				yield* press(session, 'Delete');
+				return session;
+			});
+			const session = yield* questionFor('Ada');
+			expect(linksIn(session)).toEqual([
+				`2 zones are linked with this courier, none of these links open. These links will be deleted too.${NEW_TAB}`
+			]);
+			expect(linksIn(yield* questionFor('Ben'))).toEqual([
+				`1 zone is linked with this courier, and this link is open. This link will be deleted too.${NEW_TAB}`
+			]);
+			expect(linksIn(yield* questionFor('Cem'))).toEqual([
+				`No zone is linked with this courier${NEW_TAB}`
+			]);
+			yield* confirm(session, 'Delete courier');
+			yield* session.expect(surface).toBeAbsent();
+			const list = yield* trade.open('/tours');
+			expect(list.rows()).toHaveLength(1);
+		})
+	));
+
+test('the question before a link is removed is its own, without a word about a name or a history', () =>
+	run(
+		Effect.gen(function* () {
+			const trade = yield* openTrade;
+			yield* send(trade, ['Ada']);
+			yield* tour(trade, 'ada', ['north']);
+			const session = yield* trade.open('/tours/ada:north');
+			yield* press(session, 'Remove tour');
+			yield* session.expect(surface).toExist();
+			expect(questionIn(session)).not.toMatch(/Goes|Stays|history/);
+		})
+	));
+
+test.each([
+	['sees no secret zone', 'reception'],
+	['may open no zone', 'member']
+] as const)(
+	'a person who %s reads the same question, with and without a link to a secret zone',
+	(_, role) =>
+		run(
+			Effect.gen(function* () {
+				const questionWith = Effect.fn(function* (isLinked: boolean) {
+					const trade = yield* openTrade;
+					yield* send(trade, ['Ada']);
+					if (isLinked) yield* tour(trade, 'ada', ['west']);
+					const session = yield* trade.open('/couriers/ada', role);
+					yield* press(session, 'Archive');
+					expect(linksIn(session)).toEqual([`No zone is linked with this courier${NEW_TAB}`]);
+					expect(saidIn(session)).toEqual([UNSEEN_LINK]);
+					return questionIn(session);
+				});
+				expect(yield* questionWith(true)).toEqual(yield* questionWith(false));
+			})
+		)
+);
+
+test('links without an answer after a second have a line without a number', () =>
+	run(
+		Effect.gen(function* () {
+			const trade = yield* openTrade;
+			yield* send(trade, ['Ada']);
+			yield* tour(trade, 'ada', ['north']);
+			yield* kept(trade.client.ArchiveCourier({ id: 'ada' }), (options) =>
+				trade.client.CourierDetails({ id: 'ada' }, options)
+			);
+			const session = yield* trade.open('/couriers/ada');
+			trade.answers.closeUnsafe();
+			yield* session.click(button('Delete'));
+			yield* session.wait('250 millis');
+			yield* asks(session);
+			expect(linksIn(session)).toEqual([
+				` zones are linked with this courier,  of these links open. These links will be deleted too.${NEW_TAB}`
+			]);
+			yield* session.wait('1 second');
+			expect(linksIn(session)).toEqual([
+				`The number of zones that are linked with this courier is unknown right now. These links will be deleted too.${NEW_TAB}`
+			]);
+			trade.answers.openUnsafe();
+		})
+	));

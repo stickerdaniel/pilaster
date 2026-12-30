@@ -18,6 +18,28 @@ const RelationsMessage = UiSchema.TaggedEnum({
 
 const RelationsEvents = UiSchema.TaggedEnum({ Picked: { ids: Ids, label: Schema.String } });
 
+const askedWith = (
+	{
+		resource,
+		form,
+		field,
+		other
+	}: {
+		readonly resource: string;
+		readonly form: string;
+		readonly field: string;
+		readonly other: string | undefined;
+	},
+	search: string
+) => ({
+	resource,
+	form,
+	field,
+	follows: {},
+	search,
+	...(other !== undefined && { other })
+});
+
 export const RelationsPicker = Html.component({
 	name: 'RelationsPicker',
 	props: Schema.Struct({
@@ -26,6 +48,7 @@ export const RelationsPicker = Html.component({
 		form: Schema.String,
 		field: Schema.String,
 		title: Schema.String,
+		other: Schema.UndefinedOr(Schema.String),
 		languages: Schema.Array(Language),
 		chosen: Schema.Array(Choice),
 		most: Schema.UndefinedOr(Schema.Int),
@@ -42,20 +65,14 @@ export const RelationsPicker = Html.component({
 	queries: {
 		first: {
 			query: ReadChoices,
-			args: ({ props: { resource, form, field } }) => ({
-				resource,
-				form,
-				field,
-				follows: {},
-				search: ''
-			})
+			args: ({ props }) => askedWith(props, '')
 		},
 		found: {
 			query: ReadChoices,
 			debounce: '300 millis',
-			args: ({ props: { resource, form, field }, model: { term }, queries: { first } }) =>
+			args: ({ props, model: { term }, queries: { first } }) =>
 				term !== '' && Option.exists(AsyncResult.value(first), ({ complete }) => !complete)
-					? { resource, form, field, follows: {}, search: term }
+					? askedWith(props, term)
 					: undefined
 		}
 	}
@@ -86,12 +103,20 @@ export const RelationsPicker = Html.component({
 		);
 		const isFull = most !== undefined && chosen.length >= most;
 		const isChosen = (id: string) => chosen.some((each) => each.id === id);
-		const itemOf = ({ id, label }: typeof Choice.Type) => ({
-			value: id,
-			label,
-			lang: languageOf(languages, label)?.code,
-			...(isFull && !isChosen(id) && { refused: `At most ${most}` })
-		});
+		const refusalOf = ({ id, taken }: typeof Choice.Type) => {
+			if (isChosen(id)) return undefined;
+			return taken ? 'Linked already' : isFull ? `At most ${most}` : undefined;
+		};
+		const itemOf = (choice: typeof Choice.Type) => {
+			const { id, label } = choice;
+			const refused = refusalOf(choice);
+			return {
+				value: id,
+				label,
+				lang: languageOf(languages, label)?.code,
+				...(refused !== undefined && { refused })
+			};
+		};
 		return MultiCombobox(h, {
 			key: 'choices',
 			props: {

@@ -72,6 +72,7 @@ export interface Entered<Msg> extends Note {
 	readonly label: string;
 	readonly follows: Readonly<Record<string, Schema.Json>>;
 	readonly waitsFor: string | undefined;
+	readonly other?: string | undefined;
 	readonly readOnly: boolean;
 	readonly busy: boolean;
 	readonly autofocus: boolean;

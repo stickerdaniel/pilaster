@@ -4,7 +4,7 @@ import type { DashboardPage } from './dashboard.ts';
 import type { StartedExport } from './exporting.ts';
 import type { Desk } from './desk.ts';
 import { pageFallback, recordFallback } from './fallbacks.ts';
-import { importTitle, type AnyRow, type PageEvents, type TypedAhead } from './kit.ts';
+import { capital, importTitle, type AnyRow, type PageEvents, type TypedAhead } from './kit.ts';
 import type { Navigation } from './navigation.ts';
 import type { GoingRun } from './selection.ts';
 import { listId, listSection } from './record-lists.ts';
@@ -102,17 +102,29 @@ export const contentOf =
 				on.SetExport({ exporting: { ...asked, resource, runs: true } })
 		});
 
+		const titleOf = ({ resource, through }: ListOnPage) => {
+			const kit = desks.get(resource.resourceName)?.pages().kit;
+			const peer = kit?.peerOf(through);
+			return peer ? capital(peer.noun.other) : kit?.title;
+		};
+		const titles = listed.map(titleOf);
+
 		const listsIn = (id: string) =>
-			listed.flatMap(({ name, resource, through, kept }) => {
+			listed.flatMap(({ name, resource, through, kept }, index) => {
 				const { resourceName } = resource;
 				const other = desks.get(resourceName)?.pages();
 				if (!other) return [];
 				const { kit, RecordList, widthFor } = other;
 				const isAlone = listed.filter((list) => list.resource === resource).length === 1;
+				const title = titles[index] ?? kit.title;
+				const isShared = titles.indexOf(title) !== titles.lastIndexOf(title);
+				const whole = isAlone
+					? kit.title
+					: `${kit.title} (${kit.field(through).title.toLowerCase()})`;
 				return [
 					{
 						name,
-						title: isAlone ? kit.title : `${kit.title} (${kit.field(through).title.toLowerCase()})`,
+						title: isShared ? whole : title,
 						needs: widthFor(person, through),
 						onToggle: on.ToggledList({ list: kept }),
 						rows: folded.includes(kept)

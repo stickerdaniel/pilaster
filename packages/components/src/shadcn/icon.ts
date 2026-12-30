@@ -28,6 +28,10 @@ export const ArrowUpDownIcon: IconData = [
 export const BoldIcon: IconData = [
 	['path', { d: 'M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8' }]
 ];
+export const BriefcaseIcon: IconData = [
+	['path', { d: 'M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16' }],
+	['rect', { x: '2', y: '6', width: '20', height: '14', rx: '2' }]
+];
 export const CalendarClockIcon: IconData = [
 	['path', { d: 'M16 14v2.2l1.6 1' }],
 	['path', { d: 'M16 2v4' }],

@@ -15,6 +15,8 @@ import { personWith } from '../ChoosePerson.ts';
 import { ApiUrl } from '../connection.ts';
 import type { FixtureSet } from '../fixtures.ts';
 import { Checklists } from '../checklists/Checklists.ts';
+import { Firms } from '../firms/Firms.ts';
+import { Quotes } from '../firms/Quotes.ts';
 import { Locations } from '../locations/Locations.ts';
 import { DemoSources } from '../pages.ts';
 import { Parts } from '../parts/Parts.ts';
@@ -145,6 +147,15 @@ const set: FixtureSet = {
 			archived: false
 		}
 	],
+	firms: ['Halden Heating', 'Copper Lane'].map((name, index) => ({
+		id: String(index + 1),
+		name,
+		city: 'Hamburg',
+		contact: null,
+		revision: 1,
+		archived: false
+	})),
+	quotes: [{ repair: '1', firm: '1', price: 120, day: '2027-01-04' }],
 	teams: ['1', '2', '3', '4', '6'].map((id) => ({ id, name: `Team ${id}` })),
 	persons: [office, manager, member, reception, porter],
 	bookings: [
@@ -198,7 +209,9 @@ const sourcesOver = Effect.fn(function* (
 		Repairs: Context.get(context, queriesOf(Repairs).Source),
 		Parts: Context.get(context, queriesOf(Parts).Source),
 		Locations: Context.get(context, queriesOf(Locations).Source),
-		Checklists: Context.get(context, queriesOf(Checklists).Source)
+		Checklists: Context.get(context, queriesOf(Checklists).Source),
+		Firms: Context.get(context, queriesOf(Firms).Source),
+		Quotes: Context.get(context, queriesOf(Quotes).Source)
 	} satisfies SourcesOf<typeof DemoAdmin>;
 });
 
@@ -313,6 +326,24 @@ export const demoCases = ({
 						Create: { sent: sent({ title: 'Stand handover', active: true, questions: [] }) },
 						Edit: { sent: sent({ active: false }) },
 						Archive: { sent: sent({}) }
+					}
+				},
+				Firms: {
+					states: { 'with a quote': '1', 'without a quote': '2' },
+					inputs: {
+						Create: { sent: sent({ name: 'Keystone Locks', city: 'Bremen', contact: null }) },
+						Edit: { sent: sent({ city: 'London' }) },
+						Archive: { sent: sent({}) }
+					}
+				},
+				Quotes: {
+					states: { linked: '1:1' },
+					inputs: {
+						Add: {
+							sent: sent({ repair: ['1'], firm: ['2'], price: 95, day: '2027-01-05' })
+						},
+						Edit: { sent: sent({ price: 110 }) },
+						Remove: { sent: sent({}) }
 					}
 				}
 			}
