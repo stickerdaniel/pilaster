@@ -23,7 +23,7 @@ export interface Written {
 	readonly writes: Admin.Right;
 	readonly Create: Admin.Command;
 	readonly Update: Admin.Command;
-	readonly Archive: Admin.Command;
+	readonly Archive?: Admin.Command;
 	readonly Restore?: Admin.Command;
 	readonly deletes?: Admin.Right;
 	readonly Delete?: Admin.Command;
@@ -32,6 +32,7 @@ export interface Written {
 export type OnMany = 'Archive' | 'Restore' | 'Delete';
 type Offers<M, Name> = [Name] extends [M] ? true : false;
 
+type Archivable = Written & { readonly Archive: Admin.Command };
 type Restorable = Written & { readonly Restore: Admin.Command };
 type Deletable = Written & { readonly Delete: Admin.Command; readonly deletes: Admin.Right };
 
@@ -60,7 +61,7 @@ export interface UpdateOf<O extends Written> extends Admin.ActionClass<
 	readonly actionName: 'Edit';
 	readonly changed: (reply: ChangedFields) => readonly string[] | undefined;
 }
-export interface ArchiveOf<O extends Written, M> extends Admin.ActionClass<
+export interface ArchiveOf<O extends Archivable, M> extends Admin.ActionClass<
 	'Archive',
 	O['Archive'],
 	O['writes'],
@@ -97,7 +98,7 @@ export interface DeleteOf<O extends Deletable, M> extends Admin.ActionClass<
 export interface ActionsFor<O extends Written, M> {
 	readonly create: CreateOf<O>;
 	readonly update: UpdateOf<O>;
-	readonly archive: ArchiveOf<O, M>;
+	readonly archive: O extends Archivable ? ArchiveOf<O, M> : undefined;
 	readonly restore: O extends Restorable ? RestoreOf<O, M> : undefined;
 	readonly remove: O extends Deletable ? DeleteOf<O, M> : undefined;
 }
@@ -338,8 +339,6 @@ const saves = (
 
 const changed = ({ changed }: ChangedFields) => changed;
 
-const WHILE_KEPT = { archived: [false] };
-
 const createWith = (command: Admin.Command, right: Admin.Right, noun: Admin.Noun) =>
 	Admin.Action('Create', {
 		command,
@@ -363,7 +362,7 @@ const updateWith = (
 			on,
 			title: 'Edit',
 			submit: 'Save',
-			when: WHILE_KEPT,
+			when: { archived: [false] },
 			given: { id: 'id', revision: 'revision' },
 			saves,
 			refusals: refusalsOf(command, noun, on.fields)
@@ -387,9 +386,7 @@ const archiveWith = (
 		title: 'Archive',
 		submit: `Archive ${noun.one}`,
 		dismiss: `Keep ${noun.one}`,
-		when: WHILE_KEPT,
 		given: { id: 'id' },
-		sets: { archived: true },
 		archives: true,
 		text: () =>
 			isBack
@@ -450,7 +447,9 @@ export const actionsFor = <const O extends Written, M extends OnMany = never>(
 	return {
 		create: createWith(Create, writes, noun),
 		update: updateWith(Update, writes, schema, noun),
-		archive: archiveWith(Archive, writes, schema, noun, isOnMany('Archive'), Restore !== undefined),
+		archive:
+			Archive &&
+			archiveWith(Archive, writes, schema, noun, isOnMany('Archive'), Restore !== undefined),
 		restore: Restore && restoreWith(Restore, writes, schema, noun, isOnMany('Restore')),
 		remove: Delete && deletes && deleteWith(Delete, deletes, schema, noun, isOnMany('Delete'))
 	} as unknown as ActionsFor<O, M>;

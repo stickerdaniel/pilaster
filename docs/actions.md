@@ -115,6 +115,7 @@ export class Coupons extends Records.Resource('Coupons', {
 | `many`              | `true` gives the action a second command that [runs it on many records](#run-it-on-many-records)                      |
 | `titleOfMany`       | the title for a number of records, a function of the number. Without it, "Stop coupon" becomes "Stop 46 coupons"      |
 | `removes`           | `true` when the record is gone after the command                                                                      |
+| `archives`          | `true` when the command [archives the record](#archive-with-a-rule-of-your-own)                                       |
 | `restores`          | `true` when the command [brings an archived record back](#restore-an-archived-record)                                 |
 | `undoneBy`          | the command that [takes this one back](#take-back-a-change)                                                           |
 | `shape`             | `dialog`, `panel` or `page`. Without it, the inputs and their sections decide                                         |
@@ -275,7 +276,7 @@ Undo runs the update action of the resource with the former values of the fields
 
 A message about a refusal stays until the person closes it, and "Open" leads to the record. A part or a file that the save took out comes back at its place, and so does a [link](resources.md#link-two-records) that a person removed, with its own fields. A save has no "Undo" when it creates a record, adds or edits a link, or runs an update command of your own. It has none either when somebody else had made a part of the same change to a list before, such as removing one of the two parts that the save took out.
 
-A command of your own has "Undo" when `undoneBy` names the command that takes it back. That one has the `id` of the record as its only input, and an action of the same resource sends it. The start names the action when none does, and when `undoneBy` stands beside `answer` or `removes`, or on an action without `on`. A person without the right of the second action reads the message without the button. These two put a lamp on sale and take it off:
+A command of your own has "Undo" when `undoneBy` names the command that takes it back. That one has the `id` of the record as its only input, and an action of the same resource sends it. The start names the action when none does, and when `undoneBy` stands beside `answer` or `removes`, or on an action without `on`. The message has no button either when the server may refuse the second action: for a person without its right, for one with `during` or `blockedBy`, and for one that asks for another state of the record, such as `restores` after an action that archives nothing. These two put a lamp on sale and take it off:
 
 ```ts lamps.ts
 import * as Domain from '@alchemy.run/domain';
@@ -422,6 +423,74 @@ export class Repairs extends Records.Resource('Repairs', {
 `decide` sees one record. For a rule over other records, such as "one active repair per title", give the command a middleware that counts them.
 
 `RecordNotArchived` in `rejects` answers for a record that is back already. Without it, the command runs on an active record too.
+
+## Archive with a rule of your own
+
+`archives: false` on the aggregate leaves `ArchiveLoan` out of the Api and its button out of the admin, for a record that nobody may archive with a plain click. `archives: true` on your action puts it where Archive stands. It is offered on an active record and on no other. In this library, a loan is closed once the book is back:
+
+```ts loans.ts
+import * as Domain from '@alchemy.run/domain';
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { RecordArchived, RecordMissing, snapshotOf } from 'pilaster/domain';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const Loan = Schema.Struct({
+	id: Schema.String,
+	book: Schema.String,
+	returned: Schema.Boolean
+});
+
+class LoanClosed extends Domain.Event('LoanClosed', snapshotOf(Loan)) {}
+class BookIsOut extends Domain.Rejection('BookIsOut') {}
+
+class CloseLoan extends Domain.Command('CloseLoan', {
+	middleware: [SignedIn],
+	input: { id: Schema.String },
+	events: [LoanClosed],
+	rejects: [RecordMissing, RecordArchived, BookIsOut]
+}) {}
+
+class LoanRecord extends Records.Aggregate('Loan', {
+	schema: Loan,
+	right: SignedIn,
+	archives: false,
+	commands: [CloseLoan],
+	decide: {
+		CloseLoan: ({ returned }) => (returned ? { archived: true } : new BookIsOut())
+	}
+}) {}
+
+class Close extends Admin.Action('Close', {
+	command: CloseLoan,
+	right: SignedIn,
+	on: LoanRecord.schema,
+	title: 'Close',
+	many: true,
+	archives: true,
+	given: { id: 'id' },
+	refusals: { BookIsOut: { text: () => 'The book is still out.' } }
+}) {}
+
+export class Loans extends Records.Resource('Loans', {
+	from: LoanRecord,
+	right: SignedIn,
+	title: 'book',
+	actions: [Close]
+}) {}
+```
+
+What the rest of the admin does with such an aggregate:
+
+| Part                                                   | With your action                                                                                     | Without one                                  |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| "Undo" and Restore                                     | bring the record back, as after Archive. "Undo" needs an action without an input                     | Restore brings back what is archived already |
+| a [run on many records](#run-it-on-many-records)       | needs `many: true` on your action. A record that your rule refuses is left out with its reason       | has no way to archive                        |
+| an [import](import.md)                                 | makes and changes records as before. "Take the import back" runs your action, and needs `many: true` | has no "Take the import back"                |
+| [Delete](storage.md#delete-a-record-for-good) for good | is offered on a record that your action archived                                                     | is offered on what is archived already       |
+
+A record that was archived before you set `archives: false` stays in the list "Archived" with its day, its person and its history.
 
 ## What still names a record
 
