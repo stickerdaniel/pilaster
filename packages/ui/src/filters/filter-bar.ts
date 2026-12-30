@@ -89,6 +89,7 @@ export const filterBar = <Msg>(
 	options: {
 		readonly kit: Kit;
 		readonly list: string;
+		readonly person: string;
 		readonly fields: readonly string[];
 		readonly chosen: Chosen;
 		readonly names: Names;
@@ -204,6 +205,7 @@ export const filterBar = <Msg>(
 					props: {
 						id: popup,
 						list,
+						person: options.person,
 						state,
 						fields,
 						folded,

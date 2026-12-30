@@ -41,7 +41,10 @@ class SignedIn extends RpcMiddleware.Service<SignedIn, { provides: Asker }>()('S
 	requiredForClient: true
 }) {}
 const needs = { error: NotAllowed };
-class MayList extends RpcMiddleware.Service<MayList, { requires: Asker }>()('MayList', needs) {}
+export class MayList extends RpcMiddleware.Service<MayList, { requires: Asker }>()(
+	'MayList',
+	needs
+) {}
 class MayOpen extends RpcMiddleware.Service<MayOpen, { requires: Asker }>()('MayOpen', needs) {}
 class MayWrite extends RpcMiddleware.Service<MayWrite, { requires: Asker }>()('MayWrite', needs) {}
 export class MayReport extends RpcMiddleware.Service<MayReport, { requires: Asker }>()(
@@ -88,12 +91,22 @@ const StockText = Records.Work('StockText', {
 	input: { of: Schema.String }
 });
 
+class Low extends Records.Lens('Low', {
+	from: ProductRecord,
+	where: () => ({ stock: { lt: 5 } })
+}) {}
+class Costly extends Records.Lens('Costly', {
+	from: ProductRecord,
+	where: () => ({ cost: { gt: 100 } })
+}) {}
+
 const PRODUCTS = {
 	from: ProductRecord,
 	right: { list: MayList, record: MayOpen },
 	title: 'name',
 	filters: ['cost', 'stock', 'name'],
-	onMany: ['Archive']
+	onMany: ['Archive'],
+	lenses: [Low, Costly]
 } as const;
 export class Products extends Records.Resource('Products', {
 	...PRODUCTS,

@@ -167,6 +167,16 @@ Domain folds the stream into one event after every 50 changes. After each view t
 
 Your model needs `policies`, `compactions` and `rewrites` of `Records.all` for that. [Rights](rights.md#when-a-person-leaves) has the way to delete the stream of one person.
 
+## Where notices stand
+
+The table `pilaster_notices` has a row for each [notice](notices.md): its `id`, its time, its text, what it opens, and the right or the person it goes to. A notice to 80 people is one row. The server makes the table at the first request.
+
+`PilasterOldNotices` runs once for each day with a notice. It waits until 91 days after the end of this day, and then deletes the notices of this day and of the days before.
+
+What a person has read or removed stands in the events of `PilasterNoticeMarks`, one stream for each person. In place of its `id`, a notice has a key there, made of its time and random letters. The last 2,000 keys to the person stay, and the last 2,000 to their rights. A notice older than these leaves the list of this person.
+
+Your model needs `aggregates`, `sagas`, `compactions` and `rewrites` of `Records.all` for that.
+
 ## Where shared views stand
 
 The [views that a team shares](resources.md#views-that-a-team-shares) are events of `PilasterTeam`, one stream for the whole panel. They have no table. A panel has at most 200 of them. Each has the `id` and the name of the person who saved it last, and the time.
@@ -223,7 +233,7 @@ export class Guests extends Records.Resource('Guests', {
 
 The layer of `MayDelete` and `holds` say who has the right, as in [Rights](rights.md).
 
-`DeleteGuest` answers at once, and from then on the record reads "Deleted". The server then removes the values: it puts `GuestEmptied`, with the ID alone, in the place of each event that held the record, waits for every view and table, deletes the rows from the tables of each `version`, and empties the lines of runs. It also removes the text, the file and the answers of steps of each [work](actions.md#work-that-takes-minutes) that read this resource, and a work that is still reading starts again. A record with [files](files.md#what-happens-to-a-file-that-nobody-names) loses its folder first. `GuestErased` is the last event, and it stands only when nothing is left. A server that stops in between goes on after its start, and once an hour it looks for a deletion that got stuck. The log names each record whose removal failed. A second `DeleteGuest` on such a record starts the removal again.
+`DeleteGuest` answers at once, and from then on the record reads "Deleted". The server then removes the values: it puts `GuestEmptied`, with the ID alone, in the place of each event that held the record, waits for every view and table, deletes the rows from the tables of each `version`, and empties the lines of runs. It also removes the text, the file and the answers of steps of each [work](actions.md#work-that-takes-minutes) that read this resource, and a work that is still reading starts again. A record with [files](files.md#what-happens-to-a-file-that-nobody-names) loses its folder first, and each [notice](notices.md) that opens the record goes before that. A notice that opens a lens, a page or nothing stays for up to 92 days, also when its text names the record. `GuestErased` is the last event, and it stands only when nothing is left. A server that stops in between goes on after its start, and once an hour it looks for a deletion that got stuck. The log names each record whose removal failed. A second `DeleteGuest` on such a record starts the removal again.
 
 The [links](resources.md#link-two-records) of the record go with it. Each gets `SupplyDeleted`, and `SupplyEmptied` with the ID of the link and of its two records takes the place of its earlier events. The server finds them in a list that every link is written into, and it asks the table of each `version` for links that a script wrote with a plain `import`. A link that no table has read yet stays with its values, so write links with [`bring`](resources.md#bring-links-from-another-system). The ID of a link holds the IDs of both records and stays for good.
 
@@ -361,6 +371,8 @@ On a release without any [file field](files.md#what-happens-to-a-file-that-nobod
 A release without [works](actions.md#work-that-takes-minutes) deletes a record for good and leaves the text and the file of a work that read it. After 7 days it forgets the work, and its file under `works/` stays until you remove it by hand. The newer release removes the answers of its steps when it starts.
 
 A release from before the pages could [save a view](resources.md#views-that-a-person-saves) does not know the columns and the lens of a view. It drops both from the views of a person as soon as this person changes a pin there.
+
+A release without [notices](notices.md) deletes a record for good and leaves its notices. The newer release removes these when a person opens the page. `Records.Desk.forget` on the older release leaves the notices to this person and what they read. Call it again on the newer one.
 
 A release without [shared views](#where-shared-views-stand) leaves the name of a person on them when you call `Records.Desk.forget`. Once the newer release runs again, call it again for each person who left in between.
 

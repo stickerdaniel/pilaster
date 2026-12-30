@@ -159,13 +159,38 @@ export type WhoIsHere = typeof WhoIsHere.Type;
 
 export const NOBODY: WhoIsHere = { others: [], count: 0, editsElsewhere: false };
 
+export const NoticeOpens = Schema.Union([
+	Schema.Struct({ resourceName: Schema.String, id: Schema.String }),
+	Schema.Struct({ resourceName: Schema.String, lens: Schema.String }),
+	Schema.Struct({ page: Schema.String }),
+	Schema.Struct({ run: Schema.String })
+]);
+export type NoticeOpens = typeof NoticeOpens.Type;
+
+export const Notices = Schema.Struct({
+	unread: Schema.Int,
+	list: Schema.optionalKey(
+		Schema.Array(
+			Schema.Struct({
+				key: Schema.String,
+				at: Schema.Number,
+				text: Schema.String,
+				opens: Schema.optionalKey(NoticeOpens),
+				isUnread: Schema.Boolean
+			})
+		)
+	)
+});
+export type Notices = typeof Notices.Type;
+
 export const Pulse = Schema.Struct({
 	runs: Schema.Array(OwnRun),
 	desk: Schema.NullOr(Schema.Struct({ revision: Schema.String, ...Desk.fields })),
 	team: Schema.optionalKey(
 		Schema.NullOr(Schema.Struct({ revision: Schema.String, views: Schema.Array(TeamView) }))
 	),
-	here: Schema.optionalKey(WhoIsHere)
+	here: Schema.optionalKey(WhoIsHere),
+	notices: Schema.optionalKey(Notices)
 });
 export type Pulse = typeof Pulse.Type;
 
@@ -324,6 +349,7 @@ export interface PanelSources {
 		readonly desk: string | null;
 		readonly team?: string | null;
 		readonly here?: HereWord;
+		readonly notices?: true;
 	}) => Effect.Effect<Pulse, Failure>;
 }
 

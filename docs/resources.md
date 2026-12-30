@@ -16,6 +16,7 @@ A resource is one kind of record in the admin, such as the products of the shop.
 | `from`             | the aggregate with the schema                                                                                      |                                             |
 | `right`            | the right to read the list and the page                                                                            |                                             |
 | `title`            | the field that names a record in links, headings and choices                                                       |                                             |
+| `subtitle`         | the field in a [second line below the title](#tell-two-records-of-one-name-apart)                                  | the title stands alone                      |
 | `search`           | the fields that the search reads                                                                                   | the list has no search                      |
 | `inSearch`         | `false` keeps the records out of the [search over all resources](#search-over-all-resources)                       | they are in it                              |
 | `filters`          | the fields with a [filter](#filter-a-list), of any kind but a list and parts                                       | the list has the links for archived records |
@@ -110,6 +111,47 @@ export class ShopAdmin extends Admin.Panel('ShopAdmin', {
 	resources: [Products, Orders]
 }) {}
 ```
+
+## Tell two records of one name apart
+
+`subtitle` names a field that stands in small letters below the title. Two customers with the name Kim Lee then have their email addresses to tell them apart. This is `customers.ts`:
+
+```ts customers.ts
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const Customer = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String.check(Schema.isNonEmpty()),
+	email: Admin.Email(),
+	city: Schema.String
+});
+
+export class CustomerRecord extends Records.Aggregate('Customer', {
+	schema: Customer,
+	right: SignedIn
+}) {}
+
+export class Customers extends Records.Resource('Customers', {
+	from: CustomerRecord,
+	right: SignedIn,
+	title: 'name',
+	subtitle: 'email',
+	search: ['name', 'email'],
+	list: ['name', 'city'],
+	detail: ['name', 'city']
+}) {}
+```
+
+A person reads the line in the list, on the page, in the preview of a link, in the search over all resources, and where they choose a customer in a form or a filter. A number stands there with the name of its field, such as `Seats 10`.
+
+- The line is left out where the field already has a column or a row. Take the field out of `list` and `detail` to see the line there.
+- A person from whom the field is [hidden](rights.md) sees the title alone, and so do they for a record without a value.
+- The field is a short text, a number, a time, a date, a choice, an email address, a slug, a country or an amount. Every other kind stops the admin at the start with a message.
+- In a list, a [cell of your own](#change-a-cell-or-a-page) for the title has no second line.
+- A source of your own sends the value as `detail` beside the `id` and the `label` of a choice. Without it a form and a filter show the title alone.
 
 ## When a part is a record of its own
 
@@ -568,7 +610,7 @@ The columns are divided by `;` in a browser that writes 1.5 as `1,5`, and by `,`
 
 The header of every page has a search over the whole admin. A person finds pages, actions and the records of every resource that has `search`, and only what their rights allow. Up to three records of each resource are shown, with a link to the list of all matches. A record whose title begins with the text stands first.
 
-Beside the title a row shows the first three short columns of `list`, such as a name, a number or a date, and the first field of `detail` that is a badge. A text that matches in another field of `search` is shown too.
+Beside the title a row shows three short fields, such as a name, a number or a date, and the first field of `detail` that is a badge. The [`subtitle`](#tell-two-records-of-one-name-apart) stands first, and the columns of `list` follow. A text that matches in another field of `search` is shown too.
 
 | Key                        | What it does                                             |
 | -------------------------- | -------------------------------------------------------- |

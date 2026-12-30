@@ -212,10 +212,13 @@ test('a changed list offers to save it, to save it as new and to go back to the 
 			expect(addressOf(session).getAll('internal')).toEqual(['false']);
 			expect(textsOf(session, viewName)).toEqual(['Public']);
 
-			yield* press(session, button('Due on'));
-			expect(offers()).toEqual([true, true, true, false]);
-			yield* press(session, button('Reset'));
-			expect(offers()).toEqual([false, false, false, false]);
+			for (const order of ['dueOn.desc', 'cost.asc']) {
+				yield* session.follow(`${FILTERED}&sort=${order}&saved_view=one`);
+				yield* session.answered;
+				expect(offers()).toEqual([true, true, true, false]);
+				yield* press(session, button('Reset'));
+				expect(offers()).toEqual([false, false, false, false]);
+			}
 
 			yield* press(session, button('Columns'));
 			yield* press(session, HtmlLocator.label('Trades'));

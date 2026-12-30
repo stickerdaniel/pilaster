@@ -75,6 +75,7 @@ export const filterPopupOf = (kit: Kit) => {
 		props: Schema.Struct({
 			id: Schema.String,
 			list: Schema.String,
+			person: Schema.String,
 			state: FilterState,
 			fields: Schema.Array(Schema.String),
 			folded: Schema.Array(Schema.String),
@@ -123,7 +124,7 @@ export const filterPopupOf = (kit: Kit) => {
 		],
 		view: (h, { phone, text, picked }) => {
 			if (phone === null) return h.el('template');
-			const { id, list, state, fields, folded, chosen, names, total } = h.props;
+			const { id, list, person, state, fields, folded, chosen, names, total } = h.props;
 			const { open, field, from } = state;
 			const values = field === null ? [] : (chosen[field] ?? []);
 			const entries = entriesOf(kit, fields);
@@ -183,6 +184,7 @@ export const filterPopupOf = (kit: Kit) => {
 					key: field,
 					props: {
 						field,
+						person,
 						asks,
 						none: none === null ? null : { value: 'null', label: none, apart: true },
 						items,

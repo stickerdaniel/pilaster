@@ -154,6 +154,7 @@ export interface Options<
 	readonly from: O;
 	readonly right: R;
 	readonly noun?: Noun;
+	readonly subtitle?: FieldOf<O['schema']>;
 	readonly search?: ReadonlyArray<FieldOf<O['schema']>>;
 	readonly filters?: readonly F[];
 	readonly filterGroups?: { readonly [title: string]: ReadonlyArray<NoInfer<F>> };

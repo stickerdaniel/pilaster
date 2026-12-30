@@ -99,7 +99,7 @@ import { exportClosed } from './exporting.ts';
 import { popupFallback } from './fallbacks.ts';
 import { lateViews, VIEWS } from './late-views.ts';
 import { emptyLens, listIntro } from './list-intro.ts';
-import { BLOCKED, COLUMNS_POPUP, itemOf, message, noticeOn } from './parts.ts';
+import { BLOCKED, COLUMNS_POPUP, itemOf, message, noticeOn, twoLines } from './parts.ts';
 import {
 	Choice,
 	Columns,
@@ -462,15 +462,16 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 					if (kit.isHidden(id, person, values, withheld))
 						return ClippedText(h, index === 0 ? record.id : '');
 					const [value, label] = [values[id], labelsOf({ labels })[id]];
-					return own
-						? own(h, { value, label, record: values, now })
-						: cell(h, {
-								value: value as never,
-								label,
-								now,
-								record: record.id,
-								linked: index === 0
-							});
+					if (own) return own(h, { value, label, record: values, now });
+					const content = cell(h, {
+						value: value as never,
+						label,
+						now,
+						record: record.id,
+						linked: index === 0
+					});
+					const second = id === resource.title ? kit.subtitleOf(row, person, shown) : '';
+					return second === '' ? content : twoLines(h, content, second);
 				}
 			};
 		});
@@ -1308,6 +1309,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 										filterBar(h, {
 											kit,
 											list: listOf(h.props),
+											person,
 											fields: filters,
 											chosen,
 											names,

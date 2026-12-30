@@ -3,7 +3,7 @@ import * as Schema from 'effect/Schema';
 import { Command, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Combobox as ComboboxPrimitive } from 'effect/ui/kit';
-import { ComboboxPopup, Drawn, NEW } from './combobox.ts';
+import { ComboboxPopup, Drawn, ItemDetail, NEW } from './combobox.ts';
 import { CheckIcon, Icon, XIcon } from './icon.ts';
 import { cn } from './utils.ts';
 
@@ -201,11 +201,7 @@ export const MultiCombobox = Html.component({
 											.class(cn('truncate', refused !== undefined && 'text-muted-foreground'))
 											.attr('lang', lang)
 											.children(item.label),
-										[detail, refused].map(
-											(line) =>
-												line !== undefined &&
-												h.span.class('text-xs text-pretty text-muted-foreground').children(line)
-										)
+										[detail, refused].map((line) => line !== undefined && ItemDetail(h, line))
 									)
 								);
 						})

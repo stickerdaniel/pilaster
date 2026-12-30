@@ -1170,6 +1170,7 @@ export const appOf = (
 								views?.linksWith(entries, routes, menuLinks, { page, person, stored }) ?? menuLinks,
 							person,
 							stored,
+							keepsViews: Option.exists(AsyncResult.value(h.queries.served), ({ pins }) => pins),
 							account: {
 								name,
 								detail,

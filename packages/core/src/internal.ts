@@ -85,7 +85,7 @@ export {
 	type AvailableOn
 } from './availability.ts';
 export { acceptsNull, hasDefault, isList, itemsOf } from './ast.ts';
-export { hitOf, lineOf, valueIn, type Hit } from './hit.ts';
+export { decodedIn, encodedIn, hitOf, lineOf, valueIn, type Hit } from './hit.ts';
 export { hangingFor, namingOf, type Hanging, type Naming } from './hanging.ts';
 export { holdsEntries, mergedEntries, pairsOf } from './entries.ts';
 export { linesOf } from './lines.ts';
@@ -234,6 +234,8 @@ export {
 	type ImportStart,
 	type PanelSources,
 	type HereWord,
+	type NoticeOpens,
+	type Notices,
 	type RunSource,
 	type TeamChange,
 	type ViewPlace,
