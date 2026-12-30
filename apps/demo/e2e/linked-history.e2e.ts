@@ -40,6 +40,7 @@ for (const viewport of [
 		await open(page, demo, { path: `/repairs/${repair.id}` });
 		await expect(entries(page)).toHaveCount(3);
 		await expect(entries(page).first()).toContainText(`Changed the link to ${firm.name}`);
+		await expect(entries(page).first()).toContainText('€127.00 →changed to €128.00');
 		await button(page, 'Show more entries').press('Enter');
 		await expect(entries(page)).toHaveCount(25);
 		await button(page, 'Show earlier entries').press('Enter');
