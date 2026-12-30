@@ -2,7 +2,7 @@ import { Component } from 'effect/ui';
 import type { AnyAction } from '#repo/core/internal';
 import type { AnyBoundField } from '#repo/fields/internal';
 import { loadCells } from '../cells/late-cells.ts';
-import type { Kit } from './kit.ts';
+import { weighs, type Kit } from './kit.ts';
 import type { AnyRoutes } from './routes.ts';
 
 const load = () => import('./record.ts');
@@ -27,23 +27,27 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 			)
 		)
 	);
-	const formWith = (parts: boolean, files: boolean) =>
-		Component.lazy(
-			`${resourceName}Form${parts ? 'WithParts' : ''}${files ? 'WithFiles' : ''}`,
-			() =>
-				Promise.all([load(), parts ? import('./part-lines.ts') : undefined, loadFiles(files)]).then(
-					([{ recordFormOf }, lines, held]) => {
-						const files = held?.filesFor(kit);
-						return recordFormOf(kit, lines?.linesFor(kit, files), files);
-					}
-				)
+	const formWith = (kind: string, parts: boolean, files: boolean, leaving?: AnyAction) =>
+		Component.lazy(`${resourceName}Form${kind}`, () =>
+			Promise.all([
+				load(),
+				parts ? import('./part-lines.ts') : undefined,
+				loadFiles(files),
+				leaving && import('./hanging.ts').then(({ hangingOf }) => hangingOf(kit, leaving))
+			]).then(([{ recordFormOf }, lines, held, hangs]) => {
+				const files = held?.filesFor(kit);
+				return recordFormOf(kit, lines?.linesFor(kit, files), files, undefined, hangs);
+			})
 		);
 	const forms: Record<string, ReturnType<typeof formWith>> = {};
 	const formFor = (...actions: ReadonlyArray<AnyAction | undefined>) => {
 		const inputs = actions.flatMap((action) => (action ? Object.values(kit.inputs(action)) : []));
 		const parts = inputs.some((input) => input.parts);
 		const files = holdsFile(inputs);
-		return (forms[`${parts} ${files}`] ??= formWith(parts, files));
+		const leaving =
+			actions.length === 1 ? actions.find((action) => action && weighs(action)) : undefined;
+		const kind = `${parts ? 'WithParts' : ''}${files ? 'WithFiles' : ''}${leaving?.actionName ?? ''}`;
+		return (forms[kind] ??= formWith(kind, parts, files, leaving));
 	};
 	const Form = formFor();
 	return {

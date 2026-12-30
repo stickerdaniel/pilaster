@@ -90,7 +90,7 @@ interface Mapping<R extends AnyResource> {
 	readonly list: (listing: Listing<R>, cursor: string | null) => Input<R, 'list'>;
 	readonly total: (filtered: Filtered<R>) => Input<R, 'total'>;
 	readonly lastPage: (listing: Listing<R>) => Input<R, 'lastPage'>;
-	readonly record: (id: RecordOf<R['schema']>['id']) => Input<R, 'record'>;
+	readonly record: (id: RecordOf<R['schema']>['id'], past?: number) => Input<R, 'record'>;
 	readonly row: (entry: EntryOf<R>) => Row<R>;
 	readonly found: (answer: NonNullable<Result<R, 'record'>>) => Found<R>;
 	readonly watch?: {
@@ -202,11 +202,11 @@ export const sourceOf = <R extends AnyResource>(
 		Schema.toType(schema.fields['id'] as Schema.Codec<RecordOf<R['schema']>['id']>)
 	);
 
-	const find = (address: string, atLeast?: Parameters<Connection['ask']>[2]) =>
+	const find = (address: string, atLeast?: Parameters<Connection['ask']>[2], past?: number) =>
 		Option.match(idOf(address), {
 			onNone: () => Effect.succeedNone,
 			onSome: (id) =>
-				Effect.map(ask('record', record(id), atLeast), (answer) =>
+				Effect.map(ask('record', record(id, past), atLeast), (answer) =>
 					Option.map(Option.fromNullishOr(answer), found)
 				)
 		});
@@ -228,7 +228,7 @@ export const sourceOf = <R extends AnyResource>(
 		total: (filtered) => ask('total', total(filtered)),
 		lastPage: (listing) => ask('lastPage', lastPage(listing)),
 		...(tally && { tally: (counted: Counted<R>) => ask('tally', tally(counted)) }),
-		get: (id) => find(id),
+		get: (id, past) => find(id, undefined, past),
 		...(watch && {
 			watch: (id: string, known?: Found<R>) =>
 				connection.watch(watch.view, id).pipe(
