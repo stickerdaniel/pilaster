@@ -470,13 +470,13 @@ The fields are texts, numbers, amounts of money, yes or no, one choice, days and
 
 ## Go back to an earlier state
 
-Each entry in the history of a `Records.Aggregate` has the button "Go back to this", without a line of your own. A person who may change the record gets the values from right after that entry, beside the values of today. The newest entry has no button, and neither has an archived record.
+Each entry in the history of a `Records.Aggregate` has the button "Go back to this", without a line of your own. A person who may change the record gets the values from right after that entry, beside the values of today. The newest entry has no button, and neither has an archived record. An `update` action of your own that needs an input the record does not hold, such as a reason, leaves all entries without the button.
 
 - Every value that differs has a tick. A person clears the tick of a value that will stay as it is today.
 - The pencil opens the input of a value. A person corrects the old value there. A list of parts opens as one list of both days, and a file comes back as it was.
 - One press on "Bring back 4 values" runs the update action of the resource. The rights, the checks and the history are those of the form.
 - When a check of today refuses an old value, nothing changes. The person reads the reason at the value, and corrects it or goes on without it.
-- When somebody else changes another field meanwhile, both changes stay. When it is a field with a tick, the person sees the new value and chooses.
+- When somebody else changes another field meanwhile, both changes stay. When it is a field with a tick, the person sees the new value and chooses. An update action of your own needs a refusal with [`current`](actions.md) for this, or the press replaces the other change without a question.
 - A record that is archived or deleted by now stays out, and so does each value that the person may not read or change. [The rights](rights.md#what-an-earlier-state-tells) say what the person reads about them.
 
 ## Filter a list

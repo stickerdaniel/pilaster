@@ -176,6 +176,12 @@ export const recordPageOf = (
 	const GoBack = Component.lazy(`${resourceName}GoBack`, () =>
 		import('./go-back.ts').then(({ goBackOf }) => goBackOf(kit))
 	);
+	const asksForMore =
+		kit.update !== undefined &&
+		Object.entries(kit.inputs(kit.update)).some(
+			([id, { optional }]) =>
+				!optional && !(ownerOf(resource.schema.fields, id) in resource.schema.fields)
+		);
 
 	const placesRow = (h: H, groups: readonly Group[], lists: readonly Place[]) => {
 		const places = [
@@ -339,7 +345,7 @@ export const recordPageOf = (
 		}
 	) => {
 		const made = changes.map(changeIn);
-		const past = opens === true ? revision : undefined;
+		const past = opens === true && !asksForMore ? revision : undefined;
 		const hasMany = made.length > LINES + 1;
 		const isLong =
 			hasMany ||

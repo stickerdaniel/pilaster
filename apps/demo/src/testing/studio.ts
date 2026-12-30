@@ -6,9 +6,23 @@ import * as References from 'effect/References';
 import * as Schema from 'effect/Schema';
 import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
-import { connect, RecordStore } from '#repo/source-domain';
+import {
+	connect,
+	RecordArchived,
+	RecordMissing,
+	RecordStore,
+	RecordUnfit,
+	snapshotOf
+} from '#repo/source-domain';
 import { Caller, pagesOf } from '#repo/ui';
-import { carry, holds, MayChangeRooms, MayListBookings, MayOpenRooms } from '../acting.ts';
+import {
+	ActingPerson,
+	carry,
+	holds,
+	MayChangeRooms,
+	MayListBookings,
+	MayOpenRooms
+} from '../acting.ts';
 import { GuardsLive, PeopleLive, Sessions } from '../acting-live.ts';
 import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
@@ -74,6 +88,11 @@ const Studio = Schema.Struct({
 				path: ['capacity'],
 				issue: 'A photo studio holds at most 10 people.'
 			}
+	),
+	Schema.makeFilter(
+		({ kind, extras }) =>
+			kind !== 'photo' ||
+			extras.length <= 3 || { path: ['extras'], issue: 'A photo studio has at most 3 extras.' }
 	)
 );
 
@@ -90,12 +109,47 @@ class Studios extends Records.Resource('Studios', {
 	list: ['name', 'capacity', 'kind']
 }) {}
 
-const resources = Records.all(Studios, Corridors);
+const Plate = Schema.Struct({ id: Schema.String, name: Schema.String, text: Schema.String });
+
+class PlateWritten extends Domain.Event('PlateWritten', snapshotOf(Plate)) {}
+class WritePlate extends Domain.Command('WritePlate', {
+	middleware: [ActingPerson, MayListBookings],
+	input: {
+		id: Schema.String,
+		text: Schema.String,
+		because: Schema.String.check(Schema.isNonEmpty())
+	},
+	events: [PlateWritten],
+	rejects: [RecordMissing, RecordArchived, RecordUnfit]
+}) {}
+
+class PlateRecord extends Records.Aggregate('Plate', {
+	schema: Plate,
+	right: MayListBookings,
+	commands: [WritePlate],
+	decide: { WritePlate: (_, { text }) => ({ text }) }
+}) {}
+
+class Plates extends Records.Resource('Plates', {
+	from: PlateRecord,
+	right: MayListBookings,
+	title: 'name',
+	update: Admin.Action('WritePlate', {
+		command: WritePlate,
+		right: MayListBookings,
+		on: PlateRecord.schema,
+		title: 'Write',
+		given: { id: 'id' }
+	})
+}) {}
+
+const resources = Records.all(Studios, Corridors, Plates);
 class House extends Domain.Model('House', resources) {}
 class HouseApi extends Domain.Api('HouseApi', { model: House }) {}
 class HouseAdmin extends Admin.Panel('HouseAdmin', {
 	serves: HouseApi,
-	resources: [Studios, Corridors]
+	resources: [Studios, Corridors, Plates],
+	leftOut: [PlateRecord.Update]
 }) {}
 
 const house = connect(HouseApi);
@@ -141,8 +195,8 @@ export const openHouse = Effect.gen(function* () {
 	);
 	const { persons } = yield* Effect.provide(Tables, services);
 	let seq = 0;
-	const rank = Effect.fn(function* (role: Role, now: Role) {
-		const row = { ...PEOPLE[role], role: PEOPLE[now].role };
+	const rank = Effect.fn(function* (role: Role, now: Role | 'caretaker') {
+		const row = { ...PEOPLE[role], role: now };
 		yield* persons.write([{ id: row.id, row, stream: 'script', seq: (seq += 1) }]);
 	});
 	yield* Effect.forEach(Object.keys(PEOPLE) as readonly Role[], (role) => rank(role, role));
@@ -169,7 +223,7 @@ export const openHouse = Effect.gen(function* () {
 		title: 'House',
 		fieldTypes,
 		sources: house
-			.sources(Studios, Corridors)
+			.sources(Studios, Corridors, Plates)
 			.pipe(Layer.provide(house.layer), Layer.provide(asCaller)),
 		person: personWith,
 		holds,
