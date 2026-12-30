@@ -250,6 +250,25 @@ test('two people who add pictures at the same time both keep theirs', () =>
 		})
 	));
 
+test('two people who go over the limit together: the second one reads it and loses nothing', () =>
+	run(
+		Effect.gen(function* () {
+			const { hall, edit } = yield* withPictures(10);
+			const [one, other] = [yield* edit, yield* edit];
+			yield* add(one, pngs(2, 11));
+			yield* add(other, pngs(2, 13));
+			yield* save(one);
+			yield* other.press('Save');
+			yield* other.expect(within(Locator.text('This list holds at most 12 entries.'))).toExist();
+			expect(rowsIn(other)).toEqual(expect.arrayContaining(['13.png', '14.png']));
+			expect(yield* storedIn(hall)).toEqual(namesOf(pngs(12)));
+			yield* pick(other, 'picture 1', 'Remove');
+			yield* pick(other, 'picture 1', 'Remove');
+			yield* save(other);
+			expect(yield* storedIn(hall)).toEqual(namesOf(pngs(12, 3)));
+		})
+	));
+
 test('a picture from before the files came has a place for one', () =>
 	run(
 		Effect.gen(function* () {
