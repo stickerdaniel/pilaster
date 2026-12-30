@@ -233,6 +233,7 @@ export interface RunSource {
 	) => Effect.Effect<void, Failure>;
 	readonly answer: (id: string) => Effect.Effect<RunAnswer, Failure>;
 	readonly cancel: (id: string) => Effect.Effect<void, Failure>;
+	readonly result: (id: string) => Effect.Effect<RunResult | null, Failure>;
 }
 
 export interface ImportSource {

@@ -32,7 +32,7 @@ export const GoingRun = Schema.Struct({
 	...OnPage,
 	id: Schema.String,
 	action: Schema.String,
-	count: Schema.Int,
+	count: Schema.NullOr(Schema.Int),
 	ids: Schema.NullOr(Schema.Array(Schema.String)),
 	parts: Schema.optionalKey(PartsOfImport)
 });

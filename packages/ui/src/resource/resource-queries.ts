@@ -347,7 +347,8 @@ const buildQueries = <R extends Admin.AnyResource>(
 			reply,
 			key: Schema.String,
 			at: Schema.Number,
-			sent: Schema.Record(Schema.String, Schema.Unknown)
+			sent: Schema.Record(Schema.String, Schema.Unknown),
+			newId: Schema.String
 		},
 		Refused: { rejection, labels: Schema.Record(Schema.String, Schema.UndefinedOr(Schema.String)) },
 		Invalid: {
@@ -530,7 +531,8 @@ const buildQueries = <R extends Admin.AnyResource>(
 								reply: sent.success.reply as never,
 								key: attempt.key,
 								at,
-								sent: typed
+								sent: typed,
+								newId: attempt.newId
 							});
 						}
 						if (sent.failure._tag === 'Rejected') {

@@ -17,6 +17,7 @@ export {
 } from './access.ts';
 export {
 	currentAfter,
+	Download,
 	foreseenIn,
 	givenFrom,
 	inputNamesOf,

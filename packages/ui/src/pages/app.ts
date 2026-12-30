@@ -12,6 +12,7 @@ import { initialsOf } from '#repo/fields/internal';
 import { changesAfter, readAt } from '../action/changes.ts';
 import { MOVED, MOVING } from '../cells/cells.ts';
 import { cellsKeptBy } from '../cells/provider.ts';
+import { Downloads } from '../files/downloads.ts';
 import { Presence, Who } from '../resource/here.ts';
 import { ReadAnswer, ReadPulse, ReadServed, RefreshRows } from '../resource/panel-queries.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
@@ -726,8 +727,8 @@ export const appOf = (
 			Started: ($, { turn, id }) => {
 				const going = $.model.asked.flatMap(
 					({ turn: each, resource, action, opener, page, many }) => {
-						if (each !== turn || !many) return [];
-						const { count, chosen } = many;
+						if (each !== turn) return [];
+						const { count, chosen } = many ?? { count: null, chosen: { ids: [] } };
 						const ids = 'ids' in chosen ? chosen.ids : null;
 						return [{ id, resource, action, opener, page, count, ids }];
 					}
@@ -1207,7 +1208,7 @@ export const appOf = (
 											? AppMessage.Saved({ turn: MOVING, change: null, stays: true })
 											: AppMessage.ClosedMessage({ turn: MOVING })
 								},
-								view: shell
+								view: () => Downloads(h, { key: 'downloads', view: shell })
 							}),
 							[...desks].map(([resource, desk]) => read.has(resource) && currentOf(resource, desk)),
 							Previews(h, { props: { person, saved: model.saved } }),

@@ -9,7 +9,7 @@ import { RecordStore } from '#repo/source-domain';
 import { DemoSources } from './pages.ts';
 import { generateFixtures } from './fixtures.ts';
 import { button, visit } from './testing/app.ts';
-import { STATES, statesLayer } from './testing/run-states.ts';
+import { STATES, statesLayer, WORKS } from './testing/run-states.ts';
 import { runsWith } from './testing/runs.ts';
 import { startDemo } from './testing/server.ts';
 
@@ -59,6 +59,7 @@ const following = (
 		runs: {
 			start: () => Effect.void,
 			cancel: () => Effect.fail({ _tag: 'Unknown' }),
+			result: () => Effect.succeed(null),
 			answer: (id) =>
 				Effect.sync(() => ({
 					resource: 'Repairs',
@@ -329,3 +330,38 @@ test('a run that waits is canceled without a change, and a stopped one continues
 			yield* eventually(session, () => rowOf(`Plan ${left} repairs`).includes(`${left} done.`));
 		})
 	));
+
+describe('a work', () => {
+	test('each state, each end and each result has its own sentence', () =>
+		run(
+			Effect.gen(function* () {
+				const session = yield* openStates(statesLayer({ states: WORKS }));
+				const times = session.root
+					.all(Locator.inside(row, Locator.tag('time')))
+					.map(Locator.textOf);
+				const texts = rowsOf(session).map((text) => text.replace('Write parts report', ''));
+				expect(texts.slice(0, 3)).toEqual([
+					'Stop 612 of 1,204It goes on when you leave this page.',
+					'Stop At workIt goes on when you leave this page.',
+					'Waiting. 2 actions go first.Cancel'
+				]);
+				expect(texts.slice(3).map((text, index) => text.slice(times[index]?.length ?? 0))).toEqual([
+					'parts.csv 312 kBDownload',
+					'12 invoices sent.',
+					expect.stringMatching(/^Shelf 1: 0 pieces\nShelf 2: 7 pieces\n[^]*Shelf 40: 273 pieces$/),
+					'Done.',
+					'Removed, because a record was deleted for good.',
+					'You may no longer use "Write parts report".',
+					'The server gives no answer.Try again',
+					'You stopped it.',
+					'Stopped, because the filter "Price" is closed to you.',
+					'Stopped, because the filter "Stock value" is closed to you.',
+					'Stopped, because you may no longer use "Write parts report".',
+					'Stopped, because it took too long.',
+					'Failed. It gave no sign for 10 minutes.',
+					'Failed. The storage refused the file: 403 AccessDenied',
+					'Failed. The server has the reason in its log.'
+				]);
+			})
+		));
+});

@@ -36,10 +36,9 @@ import {
 } from './export-texts.ts';
 import { StartedExport } from './exporting.ts';
 import { ShrinkInto } from './fly.ts';
-import type { Kit } from './kit.ts';
 import { PAGE_ITSELF } from './content.ts';
 import { Choice, Kept } from './person-store.ts';
-import { isImport, isOver, leftOutOf, progressOf } from './run-texts.ts';
+import { givenBy, isImport, isOver, leftOutOf, progressOf, type RunKit } from './run-texts.ts';
 import { ring, RunEventFields, runNewsOf, runRowOf } from './runs.ts';
 import { EndedOnPage, GoingRun } from './selection.ts';
 
@@ -111,7 +110,7 @@ const begunHere = ({ id, resource, action, count }: GoingRun, began: number): Ow
 	began,
 	count,
 	done: 0,
-	left: count,
+	left: count ?? 0,
 	stands: { _tag: 'Waiting', before: 0 }
 });
 
@@ -188,7 +187,7 @@ const labelOf = (
 	exporting: Exporting | null,
 	runs: readonly OwnRun[],
 	isNew: (run: OwnRun) => boolean,
-	kitOf: (resource: string) => Pick<Kit, 'noun' | 'field'> | undefined
+	kitOf: (resource: string) => RunKit | undefined
 ): Label => {
 	const waiting = runs.filter(({ stands }) => stands._tag === 'Waiting').length;
 	if (exporting && isWorking(exporting)) {
@@ -197,11 +196,15 @@ const labelOf = (
 		const long = `${titleOfExport(exporting, kitOf(exporting.resource))} ${short}`;
 		return { icon: { share: share ?? 0 }, long, short, waiting };
 	}
-	for (const { stands } of runs)
-		if (stands._tag === 'Working') {
-			const share = Math.floor((stands.done / Math.max(stands.total, 1)) * 100);
-			return { icon: { share }, long: progressOf(stands), short: `${share}%`, waiting };
-		}
+	for (const run of runs) {
+		const { stands } = run;
+		if (stands._tag !== 'Working') continue;
+		const gives = givenBy(run, kitOf(run.resource));
+		const share = Math.floor((stands.done / Math.max(stands.total, 1)) * 100);
+		const long = progressOf(stands, gives);
+		const short = gives && stands.total === 0 ? long : `${share}%`;
+		return { icon: { share }, long, short, waiting };
+	}
 	if (waiting > 0) {
 		const text = `${number(waiting)} waiting`;
 		return { icon: ClockIcon, long: text, short: text, waiting: 0 };
@@ -237,7 +240,13 @@ const labelOf = (
 	}
 	const [done] = ended;
 	if (!done) return { icon: ListChecksIcon, long: '', short: '', waiting: 0 };
-	const noun = kitOf(done.resource)?.noun;
+	const kit = kitOf(done.resource);
+	const gives = givenBy(done, kit);
+	if (gives) {
+		const text = gives === 'file' ? 'File ready' : 'Done';
+		return { icon: CircleCheckIcon, color: 'text-success', long: text, short: text, waiting: 0 };
+	}
+	const noun = kit?.noun;
 	return {
 		icon: CircleCheckIcon,
 		color: 'text-success',
@@ -260,7 +269,11 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 
 	const arrive = (run: GoingRun) =>
 		ShrinkInto.make({ ref: Trigger }).pipe(
-			Command.map(() => ToolMessage.Arrived({ opens: isImport(run) || run.count > ONE_TURN }))
+			Command.map(() =>
+				ToolMessage.Arrived({
+					opens: isImport(run) || run.count === null || run.count > ONE_TURN
+				})
+			)
 		);
 
 	const reread = (runs: readonly OwnRun[]) =>
@@ -418,7 +431,11 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 			const sending = sendingIn(props, given);
 			const seen = unreadIn(props).filter(
 				(run) =>
-					open || (run.stands._tag === 'Ended' && run.stands.how === 'done' && leftOutOf(run) === 0)
+					open ||
+					(run.stands._tag === 'Ended' &&
+						run.stands.how === 'done' &&
+						leftOutOf(run) === 0 &&
+						!givenBy(run, kitOf(run.resource)))
 			);
 			const ids = seen.map(({ id }) => id);
 			return [

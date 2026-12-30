@@ -26,9 +26,11 @@ import { FocusIfLost } from '../focus.ts';
 import { CancelRun, ReadAnswer, RepeatRun, StartAnswer } from '../resource/panel-queries.ts';
 import { Attempt } from '../resource/resource-queries.ts';
 import type { Kit } from './kit.ts';
+import { openResult, readResult, Result, resultOf } from './run-result.ts';
 import {
 	againText,
 	answerOfRun,
+	givenBy,
 	isImport,
 	isOver,
 	leftOutOf,
@@ -72,7 +74,11 @@ const RowMessage = UiSchema.TaggedEnum({
 	PressedShow: {},
 	PressedSave: {},
 	AnsweredSave: { answer: Schema.Literals(['saved', 'unanswered', 'right']) },
-	PressedBack: { action: Schema.String, many: Many }
+	PressedBack: { action: Schema.String, many: Many },
+	AskedAgain: {},
+	ReadResult: { result: Result },
+	PressedOpen: {},
+	AnsweredOpen: { result: Result, isOpen: Schema.Boolean }
 });
 
 const Pace = Schema.Struct({ at: Schema.Number, settled: Schema.Int });
@@ -82,6 +88,7 @@ const TROUBLES = {
 	unanswered: 'The server gives no answer. You can press the button again, it will count once.',
 	uncanceled: 'The server gives no answer. Press the button again.',
 	refused: 'The server does not start this again.',
+	unopened: 'The file could not be opened. Press the button again.',
 	denied: 'You do not have the right to do this.'
 };
 
@@ -103,6 +110,8 @@ const triedAgain = ({ leftOut, again }: RunAnswer) => {
 		others: { ids: again.slice(left), of: countOf(['refused', 'notNow', 'failed']) }
 	};
 };
+
+const hasResult = ({ stands }: OwnRun) => stands._tag === 'Ended' && stands.how === 'done';
 
 export const ring = <Msg>(h: Html.H<Msg>, share: number, className: string) =>
 	h.svg
@@ -168,7 +177,11 @@ export const runRowOf = (kitOf: KitOf) => {
 			attempt: Schema.NullOr(Attempt),
 			repeated: Schema.Boolean,
 			saving: Schema.Boolean,
-			trouble: Schema.NullOr(Schema.Literals(['unanswered', 'uncanceled', 'refused', 'denied']))
+			result: Schema.NullOr(Result),
+			opens: Schema.Int,
+			trouble: Schema.NullOr(
+				Schema.Literals(['unanswered', 'uncanceled', 'unopened', 'refused', 'denied'])
+			)
 		}),
 		message: RowMessage,
 		events: RunEvents,
@@ -193,6 +206,8 @@ export const runRowOf = (kitOf: KitOf) => {
 			attempt: null,
 			repeated: false,
 			saving: false,
+			result: null,
+			opens: 0,
 			trouble: null
 		}),
 		onPropsChange: ({ run }, previous) =>
@@ -271,9 +286,31 @@ export const runRowOf = (kitOf: KitOf) => {
 				return $.set({ ...$.model, saving: false, trouble: trouble[answer] });
 			},
 			PressedBack: ($, { action, many }) =>
-				$.emit(RunEvents.AskedForMany({ resource: $.props.run.resource, action, many }))
+				$.emit(RunEvents.AskedForMany({ resource: $.props.run.resource, action, many })),
+			AskedAgain: ($) => $.set({ ...$.model, result: null }),
+			ReadResult: ($, { result }) => $.set({ ...$.model, result }),
+			PressedOpen: ($) => $.set({ ...$.model, opens: $.model.opens + 1, trouble: null }),
+			AnsweredOpen: ($, { result, isOpen }) => {
+				const next = { ...$.model, opens: 0 };
+				if (result._tag === 'Unread') return $.set({ ...next, trouble: 'uncanceled' as const });
+				return $.set({ ...next, result, trouble: isOpen ? null : ('unopened' as const) });
+			}
 		},
-		subscriptions: ({ model: { saving }, queries: { answer }, props: { run } }) => [
+		subscriptions: ({ model: { saving, result, opens }, queries: { answer }, props: { run } }) => [
+			result === null &&
+				hasResult(run) &&
+				givenBy(run, kitOf(run.resource)) !== undefined &&
+				Subscription.make('result', run.id, () =>
+					Stream.map(Stream.fromEffect(readResult(run.id)), (result) =>
+						RowMessage.ReadResult({ result })
+					)
+				),
+			opens > 0 &&
+				Subscription.make('open', opens, () =>
+					Stream.map(Stream.fromEffect(openResult(run.id)), (opened) =>
+						RowMessage.AnsweredOpen(opened)
+					)
+				),
 			saving &&
 				Subscription.make('save', run.id, () =>
 					Stream.fromEffect(
@@ -290,11 +327,13 @@ export const runRowOf = (kitOf: KitOf) => {
 					)
 				)
 		],
-		view: (h, { open, canceling, pace, sending, repeated, saving, trouble }) => {
+		view: (h, model) => {
+			const { open, canceling, pace, sending, repeated, saving, trouble } = model;
 			const { run, at, person, staysSelected, arrives } = h.props;
 			const { stands } = run;
 			const kit = kitOf(run.resource);
 			const title = titleOfRun(run, kit);
+			const gives = givenBy(run, kit);
 			const leftOut = leftOutOf(run);
 			const answer = Option.getOrUndefined(AsyncResult.value(h.queries.answer));
 			const file = fileIn(answer);
@@ -364,7 +403,7 @@ export const runRowOf = (kitOf: KitOf) => {
 				);
 
 			if (stands._tag === 'Working') {
-				const text = progressOf(stands);
+				const text = progressOf(stands, gives);
 				return row.children(
 					markOf(h, run),
 					h.div
@@ -546,16 +585,25 @@ export const runRowOf = (kitOf: KitOf) => {
 							.attr('datetime', new Date(run.began).toISOString())
 							.children(timeOrDay(run.began, at))
 					),
-				h.div
-					.class('mt-0.5 flex flex-wrap items-start justify-end gap-x-3 gap-y-2')
-					.children(
-						h.p
-							.class('min-w-36 flex-1 text-pretty text-muted-foreground')
-							.children(
-								`${answerOfRun(run, kit)}${stays}${isImport(run) && file ? ` From ${file}.` : ''}`
-							),
-						(act || toggle) && h.div.class('flex flex-wrap justify-end gap-2').children(act, toggle)
-					),
+				gives &&
+					hasResult(run) &&
+					resultOf(h, model.result, {
+						title,
+						onOpen: RowMessage.PressedOpen(),
+						onRead: RowMessage.AskedAgain()
+					}),
+				!(gives && hasResult(run)) &&
+					h.div
+						.class('mt-0.5 flex flex-wrap items-start justify-end gap-x-3 gap-y-2')
+						.children(
+							h.p
+								.class('min-w-36 flex-1 text-pretty text-muted-foreground')
+								.children(
+									`${answerOfRun(run, kit)}${stays}${isImport(run) && file ? ` From ${file}.` : ''}`
+								),
+							(act || toggle) &&
+								h.div.class('flex flex-wrap justify-end gap-2').children(act, toggle)
+						),
 				open &&
 					leftOut > 0 &&
 					h.div

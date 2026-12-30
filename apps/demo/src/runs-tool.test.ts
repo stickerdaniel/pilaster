@@ -5,11 +5,11 @@ import type * as Scope from 'effect/Scope';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { describe, expect, test } from 'vitest';
-import { PanelSource, type OwnRun, type RunSource } from '#repo/core/internal';
+import { PanelSource, type OwnRun, type RunResult, type RunSource } from '#repo/core/internal';
 import { generateFixtures } from './fixtures.ts';
 import { DemoSources, pagesFrom } from './pages.ts';
 import { button, visit } from './testing/app.ts';
-import { STATES } from './testing/run-states.ts';
+import { STATES, WORKS } from './testing/run-states.ts';
 import { startDemo } from './testing/server.ts';
 
 const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
@@ -88,7 +88,7 @@ const planOnMany = Effect.fn(function* (session: Session, names: readonly string
 	yield* press(session, Locator.inside(question, button(`Plan ${count} repairs`)));
 });
 
-const stateOf = (id: string) => STATES.find((each) => each.id === id) as OwnRun;
+const stateOf = (id: string) => [...STATES, ...WORKS].find((each) => each.id === id) as OwnRun;
 const working = (done: number): OwnRun => ({
 	...stateOf('works'),
 	done,
@@ -100,10 +100,12 @@ const following = Effect.fn(function* (
 	{
 		path = '/repairs',
 		start = () => Effect.void,
+		result = () => Effect.succeed(null),
 		...options
 	}: Parameters<typeof visit>[1] & {
 		readonly path?: string;
 		readonly start?: RunSource['start'];
+		readonly result?: RunSource['result'];
 	} = {}
 ) {
 	const { url } = yield* startDemo(with46(3));
@@ -112,7 +114,8 @@ const following = Effect.fn(function* (
 		runs: {
 			start,
 			cancel: () => Effect.void,
-			answer: () => Effect.fail({ _tag: 'Unknown' })
+			answer: () => Effect.fail({ _tag: 'Unknown' }),
+			result
 		}
 	});
 	const views = pagesFrom(Layer.merge(DemoSources, panelSource) as typeof DemoSources);
@@ -165,6 +168,55 @@ describe('the button of the own actions', () => {
 				expect(label(reloaded)).toBe('Your actions');
 				const other = yield* following(() => runs, { store, person: '10' });
 				expect(label(other)).toBe('Your actions, 3 left out');
+			})
+		));
+});
+
+describe('a work of the project', () => {
+	test('the button names a work, and its file stays new until the panel is open', () =>
+		run(
+			Effect.gen(function* () {
+				const file = { _tag: 'File', name: 'parts.csv', type: 'text/csv', size: 9, address: '' };
+				let runs: readonly OwnRun[] = [];
+				const session = yield* following(() => runs, {
+					result: () => Effect.succeed(file as RunResult)
+				});
+				for (const [next, name] of [
+					['silent', 'Your actions, At work'],
+					['counts', 'Your actions, 612 of 1,204 done'],
+					['file', 'Your actions, File ready']
+				] as const) {
+					runs = [stateOf(next)];
+					yield* session.wait('10 minutes');
+					yield* session.answered;
+					expect(label(session)).toBe(name);
+				}
+				yield* session.follow('/rooms');
+				yield* session.answered;
+				expect(label(session)).toBe('Your actions, File ready');
+				yield* press(session, opener);
+				yield* session.expect(Locator.inside(panel, button('Download parts.csv'))).toExist();
+				yield* press(session, Locator.inside(panel, button('Close')));
+				expect(label(session)).toBe('Your actions');
+			})
+		));
+
+	test('"Try again" reads a result that did not arrive', () =>
+		run(
+			Effect.gen(function* () {
+				let asked = 0;
+				const session = yield* following(() => [stateOf('text')], {
+					result: () =>
+						Effect.suspend(() =>
+							(asked += 1) === 1
+								? Effect.fail({ _tag: 'Unknown' as const })
+								: Effect.succeed({ _tag: 'Text' as const, text: '12 invoices sent.' })
+						)
+				});
+				yield* press(session, opener);
+				expect(rows(session)[0]).toMatch(/The server gives no answer\.Try again$/);
+				yield* press(session, Locator.inside(row, button('Try again')));
+				expect(rows(session)[0]).toMatch(/12 invoices sent\.$/);
 			})
 		));
 });
