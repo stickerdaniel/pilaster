@@ -30,6 +30,11 @@ const WHOLE_KIT = {
 	message:
 		'Name what you need: import { Popover } from "effect/ui/kit". A whole import brings every part of the kit to the browser.'
 };
+const NEEDS_HTTPS = {
+	property: 'randomUUID',
+	message:
+		'A browser has it over https alone. Take uuidV4Unsafe from "effect/crypto/SecureRandom", which works over http too.'
+};
 const guarded = (files, ...patterns) => ({
 	files: files.map((file) => `packages/source-domain/src/${file}.ts`),
 	rules: { '@typescript-eslint/no-restricted-imports': ['error', { patterns }] }
@@ -75,6 +80,10 @@ export default defineConfig(
 				{ files: ['packages/core/src/**'], allow: ['**/*.test.ts'] }
 			]
 		}
+	},
+	{
+		files: ['packages/{components,core,fields,ui}/src/**', 'packages/source-domain/src/connect.ts'],
+		rules: { 'no-restricted-properties': ['error', NEEDS_HTTPS] }
 	},
 	{
 		...guarded(['**/*'], TABLES, RULES, SERVER),

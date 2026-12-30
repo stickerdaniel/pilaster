@@ -123,7 +123,9 @@ test('the file leaves the panel when the person loses the right to the report', 
 			yield* session.expect(Locator.inside(row, button('Download parts.csv'))).toExist();
 			yield* demo.makeMember(RECEPTION);
 			yield* Effect.andThen(session.wait('30 seconds'), session.answered);
-			expect(rowsOf(session)).toEqual([expect.stringMatching(/You may no longer use "[^"]+"\.$/)]);
+			expect(rowsOf(session)).toEqual([
+				expect.stringMatching(/You may no longer open this result\.$/)
+			]);
 		})
 	));
 

@@ -248,7 +248,7 @@ describe('a work of the project', () => {
 		run(
 			Effect.gen(function* () {
 				for (const [_tag, answer] of [
-					['Closed', /You may no longer use "Write parts report"\.$/],
+					['Closed', /You may no longer open this result\.$/],
 					['Erased', /Removed, because a record was deleted for good\.$/]
 				] as const) {
 					let result: OwnRun['result'] = { _tag: 'Text' };
@@ -262,6 +262,51 @@ describe('a work of the project', () => {
 					yield* Effect.andThen(session.wait('30 seconds'), session.answered);
 					expect(rows(session)[0]).toMatch(answer);
 				}
+			})
+		));
+
+	test('a text comes back into the open panel with the right to it', () =>
+		run(
+			Effect.gen(function* () {
+				let result: OwnRun['result'] = { _tag: 'Text' };
+				const session = yield* following(() => [{ ...stateOf('text'), result }], {
+					result: () => Effect.succeed({ _tag: 'Text', text: 'The salary is 4711.' })
+				});
+				const readsText = Effect.gen(function* () {
+					yield* Effect.andThen(bringIntoView(session), session.answered);
+					expect(rows(session)[0]).toMatch(/The salary is 4711\.$/);
+				});
+				yield* press(session, opener);
+				yield* readsText;
+				result = { _tag: 'Closed' };
+				yield* Effect.andThen(session.wait('30 seconds'), session.answered);
+				expect(rows(session)[0]).toMatch(/You may no longer open this result\.$/);
+				result = { _tag: 'Text' };
+				yield* Effect.andThen(session.wait('30 seconds'), session.answered);
+				yield* readsText;
+			})
+		));
+
+	test('a result that closes before the panel knows says so, as a text and as a file', () =>
+		run(
+			Effect.gen(function* () {
+				const session = yield* following(() => [stateOf('text'), stateOf('file')], {
+					result: () =>
+						Effect.fail({ _tag: 'Rejected', rejection: { _tag: 'Closed', right: null } })
+				});
+				yield* press(session, opener);
+				yield* Effect.andThen(bringIntoView(session), session.answered);
+				expect(rows(session).join('\n')).toContain('You may no longer open this result.');
+				yield* press(session, Locator.inside(panel, button('Download parts.csv')));
+				const toasts = () =>
+					session.root.all(Locator.attr('data-slot', 'toast')).map(Locator.textOf);
+				for (let left = 200; left > 0 && toasts().length === 0; left -= 1)
+					yield* Effect.andThen(Effect.sleep('50 millis'), session.answered);
+				expect(toasts()).toEqual([
+					expect.stringContaining(
+						'parts.csv could not be openedYou may no longer open this result.'
+					)
+				]);
 			})
 		));
 

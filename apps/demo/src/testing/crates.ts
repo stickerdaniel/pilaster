@@ -74,6 +74,7 @@ class Drivers extends Records.Resource('Drivers', {
 const Load = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
+	seal: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.sync(() => crypto.randomUUID()))),
 	crateId: Schema.String.pipe(Admin.refersTo(() => CrateRecord.schema))
 });
 
