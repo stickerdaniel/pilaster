@@ -239,6 +239,7 @@ test.describe('on a phone', () => {
 	}) => {
 		await open(page, await start(withQuestions(4)), { path: EDIT });
 		await line(page, 'step 3').tap();
+		await question(page).tap();
 		await question(page).fill('Is step 3 done now?');
 		const { x, y } = await middleOf(page, 3);
 		const way = (await placeOf(page, 1)).middle - 4 - y;
