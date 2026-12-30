@@ -10,7 +10,7 @@ import { tags } from './tags.ts';
 import { date } from './date.ts';
 import { dateTime } from './date-time.ts';
 import { duration } from './duration.ts';
-import { counted, file, held, parts } from './held-parts.ts';
+import { counted, file, held, parts, picture } from './held-parts.ts';
 import { id } from './id.ts';
 import { late } from './late.ts';
 import { longText } from './long-text.ts';
@@ -46,6 +46,7 @@ export const fieldTypes = {
 		width: 260
 	}),
 	file,
+	picture,
 	id,
 	badge,
 	person,

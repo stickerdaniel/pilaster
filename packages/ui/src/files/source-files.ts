@@ -12,7 +12,9 @@ export const failureText = (failure: FileFailure) => {
 	return failure._tag === 'Denied' ? NO_RIGHT : LOST;
 };
 
-export const filesOf = ({ whole }: Pick<Kit, 'whole'>) => {
+export type Whole = Pick<Kit, 'whole'>;
+
+export const filesOf = ({ whole }: Whole) => {
 	const { Holds } = queriesOf(whole);
 	const ask = <A>(call: (files: FileSource) => Effect.Effect<A, FileFailure>) =>
 		Effect.flatMap(Effect.flatten(Holds), ({ source: { files }, whileSignedIn }) =>

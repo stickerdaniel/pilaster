@@ -241,10 +241,15 @@ export const recordPageOf = (
 										isArchived,
 										fileOf:
 											File &&
-											((file: StoredFile, part = '') =>
+											((file: StoredFile, part = '', as?: string) =>
 												File(h, {
 													key: `${id} ${part} ${file.key}`,
-													props: { record: record.id, file, small: part !== '' }
+													props: {
+														record: record.id,
+														file,
+														small: part !== '',
+														picture: as === 'picture'
+													}
 												}))
 									});
 							const href = relation && hrefOf(value);

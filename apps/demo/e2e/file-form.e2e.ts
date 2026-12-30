@@ -124,6 +124,8 @@ test('a download that fails says so, and the next one works', async ({
 	const main = page.getByRole('main');
 	const button = main.getByRole('button', { name: /^Download Radiator valve/ });
 	const alert = main.getByRole('alert').filter({ hasText: /./ });
+	const photo = main.getByRole('button', { name: 'Open Radiator valve.jpg' }).locator('img');
+	await expect(photo).toHaveJSProperty('naturalWidth', 320);
 	for (const answer of answers) {
 		await page.route(
 			'**/api/files?*',

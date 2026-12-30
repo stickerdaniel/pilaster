@@ -31,6 +31,7 @@ import {
 	narrowingIn,
 	ownerOf,
 	partsIn,
+	pictureFieldsOf,
 	readSeen,
 	referredIn,
 	textsOf,
@@ -200,6 +201,7 @@ export const readerOf = <N extends string>(
 	const sighted = sightedOf(listed);
 	const tagged = tagsIn(sighted.schema);
 	const files = new Set(fileFieldsOf(sighted.schema.fields).map(([field]) => field));
+	const pictureFields = new Set(pictureFieldsOf(sighted.schema.fields));
 	const isOpen = ({ resource }: Listed, person: Person) =>
 		holds(person as never)(resource().right.record);
 	const isNamed = (target: Listed, person: Person) =>
@@ -619,6 +621,32 @@ export const readerOf = <N extends string>(
 			return seen.find(({ file }) => file.key === key)?.file;
 		});
 
+		const pictures = Effect.fn(function* (
+			asker: Person,
+			asked: ReadonlyArray<{ readonly id: string; readonly key: string }>
+		) {
+			const seenIn = (record: AnyRecord) =>
+				filesIn(sighted.schema.fields, seenPartOf(sighted, asker, record)).flatMap(
+					({ field, file }) => (pictureFields.has(field) ? [file] : [])
+				);
+			const keys = new Set(asked.map(({ key }) => key));
+			const wanted = (records: readonly AnyRecord[]) =>
+				records.flatMap((record) => seenIn(record).filter(({ key }) => keys.has(key)));
+			const listed = wanted(
+				yield* inSight(
+					asker,
+					asked.map(({ id }) => id)
+				)
+			);
+			const found = new Set(listed.map(({ key }) => key));
+			const later = new Set(asked.flatMap(({ id, key }) => (found.has(key) ? [] : [id])));
+			const latest = yield* Effect.forEach(later, latestOf, { concurrency: LOOKUPS_AT_ONCE });
+			const inTime = latest.flatMap((record) =>
+				record && isInSight(sighted, asker, record) ? [record] : []
+			);
+			return [...listed, ...wanted(inTime).filter(({ key }) => !found.has(key))];
+		});
+
 		const known = Effect.fn(function* (
 			asker: Person,
 			{ ids }: { readonly ids: readonly string[] }
@@ -917,6 +945,7 @@ export const readerOf = <N extends string>(
 			tally: withRight('tally', tally),
 			record: withRight('record', record),
 			file: withRight('record', file),
+			pictures: withRight('list', pictures),
 			choices: withRight('choices', choices)
 		};
 	});
