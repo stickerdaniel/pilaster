@@ -495,9 +495,7 @@ export const DUPLICATE = 'Duplicate';
 const checkCopies = ({ resourceName, schema, create, copies }: AnyResource) => {
 	const inputs = create ? inputOutlinesOf(create, schema) : [];
 	if (copies && !inputs.some(({ id }) => id in schema.fields))
-		refuse(
-			`${resourceName} has copies, so name an input of its create action like a field, or leave copies out`
-		);
+		refuse(`${resourceName} has copies, so its create action needs an input named like a field`);
 };
 
 export const checkResource = (resource: AnyResource) => {

@@ -66,14 +66,6 @@ export const navigationOf = (
 	const listOf = (resource: string) =>
 		parseRoute(routes, entries.get(resource)?.listHref ?? NOT_FOUND._tag);
 
-	const recordRoute = ({
-		resource,
-		id
-	}: {
-		readonly resource: string;
-		readonly id: string | undefined;
-	}) => routes.make(routeTo(resource, 'record', { id }));
-
 	const calendarHref = (resource: string) => routes.print(routeTo(resource, 'calendar'));
 
 	const boardAt = ({ _tag }: RouteValue) => boards.find(({ tag }) => tag === _tag);
@@ -174,15 +166,14 @@ export const navigationOf = (
 		if (!isForm(spot)) return route;
 		if (spot.screen === 'new') {
 			const parent = parentOf(route, person);
-			const copied = readIn(route);
-			const from = parent?.page ?? (copied && recordRoute(copied));
-			if (page && from && samePage(page, from)) return page;
-			if (parent) return parent.page;
-			return page && isCalendar(page) && resourceIn(page) === spot.resource
-				? page
-				: (lists[spot.resource] ?? listOf(spot.resource));
+			if (parent) return page && samePage(page, parent.page) ? page : parent.page;
+			const stays =
+				page &&
+				resourceIn(page) === spot.resource &&
+				(isCalendar(page) || (route.search[COPY_OF] ?? '') === recordIn(page)?.id);
+			return stays ? page : (lists[spot.resource] ?? listOf(spot.resource));
 		}
-		const own = recordRoute(spot);
+		const own = routes.make(routeTo(spot.resource, 'record', { id: spot.id }));
 		return page && (showsRowsOf(page, spot.resource, person) || samePage(page, own)) ? page : own;
 	};
 
