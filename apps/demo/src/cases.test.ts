@@ -127,7 +127,7 @@ test('every person has every screen of each resource in every state', () => {
 	expect(count('Bookings')).toBe(1 + 4 + 5 * (2 + 8 * 2));
 	expect(count('Rooms')).toBe(1 + 2 * 2 + 3 * (2 + 3 * 2));
 	expect(count('Repairs')).toBe(1 + 2 + 2 * (2 + 4 * 2));
-	expect(count('Locations')).toBe(1 + 2 + 2 * (2 + 3 * 2));
+	expect(count('Locations')).toBe(1 + 2 + 2 * (2 + 4 * 2));
 	expect(count('Checklists')).toBe(1 + 2 + 2 + 3 * 2);
 	expect(count('Overview')).toBe(1);
 	const { clean, counts } = compare({ old: asJson(cases), new: asJson(cases.toReversed()) });

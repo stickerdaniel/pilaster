@@ -143,6 +143,8 @@ const MOST_AT_ONCE = 100;
 
 const standsLast = ({ removes, archives, restores }: AnyAction) => removes || archives || restores;
 
+export const weighs = ({ ask, archives, removes }: AnyAction) => ask && (archives || removes);
+
 export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export const valuesOf = (record: object) => record as Values;
@@ -466,6 +468,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		},
 		badge,
 		cells: setup.cellsOf(resourceName),
+		setup,
 		shapeOf: (action: AnyAction) => shapes.get(action) ?? 'dialog',
 		actionNamed: (name: string) =>
 			[create, update, ...actions].find((action) => action?.actionName === name),

@@ -2,7 +2,7 @@ import { Component } from 'effect/ui';
 import type { AnyAction } from '#repo/core/internal';
 import type { AnyBoundField } from '#repo/fields/internal';
 import { loadCells } from '../cells/late-cells.ts';
-import type { Kit } from './kit.ts';
+import { weighs, type Kit } from './kit.ts';
 import type { AnyRoutes } from './routes.ts';
 
 const load = () => import('./record.ts');
@@ -27,25 +27,25 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 			)
 		)
 	);
-	const formWith = (parts: boolean, files: boolean, copies: boolean) =>
-		Component.lazy(
-			`${resourceName}Form${parts ? 'WithParts' : ''}${files ? 'WithFiles' : ''}${copies ? 'WithCopies' : ''}`,
-			() =>
-				Promise.all([
-					load(),
-					parts ? import('./part-lines.ts') : undefined,
-					loadFiles(files),
-					copies ? import('./copied.ts') : undefined
-				]).then(([{ recordFormOf }, lines, held, copied]) => {
-					const files = held?.filesFor(kit);
-					return recordFormOf(
-						kit,
-						lines?.linesFor(kit, files),
-						files,
-						undefined,
-						copied?.copiedFrom
-					);
-				})
+	const formWith = (
+		kind: string,
+		parts: boolean,
+		files: boolean,
+		copies: boolean,
+		leaving?: AnyAction
+	) =>
+		Component.lazy(`${resourceName}Form${kind}`, () =>
+			Promise.all([
+				load(),
+				parts ? import('./part-lines.ts') : undefined,
+				loadFiles(files),
+				leaving && import('./hanging.ts').then(({ hangingOf }) => hangingOf(kit, leaving)),
+				copies ? import('./copied.ts') : undefined
+			]).then(([{ recordFormOf }, lines, held, hangs, copied]) => {
+				const files = held?.filesFor(kit);
+				const linesFor = lines?.linesFor(kit, files);
+				return recordFormOf(kit, linesFor, files, undefined, hangs, copied?.copiedFrom);
+			})
 		);
 	const forms: Record<string, ReturnType<typeof formWith>> = {};
 	const formFor = (...actions: ReadonlyArray<AnyAction | undefined>) => {
@@ -53,7 +53,10 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 		const parts = inputs.some((input) => input.parts);
 		const files = holdsFile(inputs);
 		const copies = resource.copies && actions.includes(create);
-		return (forms[`${parts} ${files} ${copies}`] ??= formWith(parts, files, copies));
+		const leaving =
+			actions.length === 1 ? actions.find((action) => action && weighs(action)) : undefined;
+		const kind = `${parts ? 'WithParts' : ''}${files ? 'WithFiles' : ''}${copies ? 'WithCopies' : ''}${leaving?.actionName ?? ''}`;
+		return (forms[kind] ??= formWith(kind, parts, files, copies, leaving));
 	};
 	const Form = formFor();
 	return {

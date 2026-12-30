@@ -121,6 +121,74 @@ An empty filter lets a person see every record.
 
 A person with a filter gets no record, also when they saw it before. A person with the right to delete who reads "Deleted" also learns whether the values are still being removed, or since when they are gone.
 
+## What the question before an archive says
+
+A person who archives or deletes a record reads [what still names it](actions.md#what-still-names-a-record). The numbers count the records that this person sees in the list. The sentence "Records that you cannot see may name this voucher too." stands there when one of these holds for a resource that can name the record:
+
+- The person may not list the resource.
+- `sees` answers this person with a filter.
+- A rule for `hidden` can close the field that names the record. The admin then asks no number for this field.
+
+The declaration alone decides, and the question reads the same whether such a record exists or not. So the sentence tells nothing about the hidden ones.
+
+The admin cannot read which rows your own queries leave out. An `Admin.Resource` therefore counts as narrowed for everybody, and an archive of a record that it can name asks each time. When some people get every row, say so with `narrows`:
+
+```ts pickups.ts
+import * as Domain from '@alchemy.run/domain';
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { CurrentEmployee, SignedIn } from './rights.ts';
+import { VoucherRecord } from './vouchers.ts';
+
+const Pickup = Schema.Struct({
+	id: Schema.String,
+	at: Schema.Int.annotate({ admin: { kind: 'dateTime' } }),
+	voucherId: Schema.String.pipe(Admin.refersTo(() => VoucherRecord.schema))
+});
+
+const middleware = [SignedIn] as const;
+const filters = Schema.Struct({ voucherId: Admin.filterOf(Pickup.fields.voucherId) });
+
+class PickupPage extends Domain.Query('PickupPage', {
+	middleware,
+	input: { filters, take: Admin.PageSize, after: Admin.After },
+	success: Admin.LensPage(Pickup)
+}) {}
+class PickupCount extends Domain.Query('PickupCount', {
+	middleware,
+	input: { filters },
+	success: Schema.Int
+}) {}
+class PickupLastPage extends Domain.Query('PickupLastPage', {
+	middleware,
+	input: { filters, take: Admin.PageSize },
+	success: Schema.NullOr(Schema.String)
+}) {}
+class PickupDetails extends Domain.Query('PickupDetails', {
+	middleware,
+	input: { id: Schema.String },
+	success: Schema.NullOr(Pickup)
+}) {}
+
+export class Pickups extends Admin.Resource('Pickups', {
+	schema: Pickup,
+	right: SignedIn,
+	reads: {
+		list: PickupPage,
+		total: PickupCount,
+		lastPage: PickupLastPage,
+		record: PickupDetails
+	},
+	title: 'id',
+	person: CurrentEmployee,
+	narrows: ({ role }) => role !== 'office'
+}) {}
+```
+
+`PickupCount` takes a filter by `voucherId`, so the question has the number of pickups. The office reads it without the sentence.
+
+`Records.Resource` takes the answer from `sees`, so it needs no `narrows`.
+
 ## Which fields a person sees
 
 `access` has a rule for a field, asked with the person and the values of the record.
