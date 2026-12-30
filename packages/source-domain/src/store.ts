@@ -4,14 +4,12 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Schedule from 'effect/Schedule';
 import { languagesOf, type After, type Contains, type RecordSchema } from '#repo/core/internal';
-import type { DeletionRows, OfAggregate, OpenedTable } from './deletion-rows.ts';
+import type { DeletionRows, OfAggregate } from './deletion-rows.ts';
 import { kindOf } from './flat.ts';
-import type { RowsOf } from './memory-table.ts';
 import type { Cell } from './paging.ts';
 import type { CursorRefused } from './refusals.ts';
 import type { HereRows } from './here-rows.ts';
 import type { NoticeRows } from './notice-rows.ts';
-import { orLeftOut } from './pulse-part.ts';
 import type { RunRows } from './run-rows.ts';
 
 export interface TableShape<S extends RecordSchema = RecordSchema> {
@@ -200,40 +198,7 @@ export class RecordStore extends Context.Service<
 		RecordStore,
 		Effect.map(
 			Effect.promise(() => import('./server.ts')),
-			({ memoryDeletions, memoryHere, memoryNotices, memoryRuns, memoryTable }) => {
-				const tables = new Map<string, ReturnType<typeof memoryTable<AnyRow>>>();
-				const rowsOf: RowsOf = ({ table, where, search }) =>
-					tables
-						.get(table)
-						?.rowsIn({ where, ...(search && { search: { ...search, refers: {} } }) }) ?? [];
-				const opened = new Map<string, OpenedTable>();
-				const { rows, deletedFrom, isDeleted } = memoryDeletions(opened);
-				return {
-					deletions: rows,
-					runs: memoryRuns(undefined, deletedFrom),
-					here: memoryHere(),
-					notices: memoryNotices(),
-					counts: (asked, most) =>
-						Effect.forEach(asked, ({ table, selection }) =>
-							orLeftOut(
-								Effect.sync(() => Math.min(tables.get(table)?.rowsIn(selection).length ?? 0, most))
-							)
-						),
-					table: <S extends RecordSchema>({ name, schema, of }: TableShape<S>) =>
-						Effect.sync(() => {
-							const held =
-								tables.get(name) ??
-								memoryTable<AnyRow>(
-									schema,
-									rowsOf,
-									(id) => of !== undefined && isDeleted(of.aggregate, id)
-								);
-							tables.set(name, held);
-							if (of) opened.set(name, { ...of, forget: held.forget, named: held.named });
-							return held.table as unknown as Table<S['Type']>;
-						})
-				};
-			}
+			({ memoryStore }) => memoryStore()
 		)
 	);
 }
