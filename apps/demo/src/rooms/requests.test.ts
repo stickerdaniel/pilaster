@@ -148,6 +148,20 @@ test('two requests for one room are ticked together, and the run takes the room 
 		})
 	));
 
+test('a second request for a ticked room is ticked and counts when its page opens', () =>
+	run(
+		Effect.gen(function* () {
+			const twice = requestsOf(60, (index) => `room-${index % 30}`);
+			const { url } = yield* startDemo({ ...eachWithItsRoom(60), bookings: twice });
+			const session = yield* open(url);
+			yield* press(session, boxOf('Room 3'));
+			yield* session.expect(shown('1 of 60 requests selected')).toExist();
+			yield* press(session, button('Go to next page'));
+			expect(tickedIn(session)).toEqual(['Select Room 3']);
+			yield* session.expect(shown('2 of 60 requests selected')).toExist();
+		})
+	));
+
 test('the box in the head takes the requests of all pages, and the run closes each room once', () =>
 	run(
 		Effect.gen(function* () {
