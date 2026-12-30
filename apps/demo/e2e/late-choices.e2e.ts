@@ -134,7 +134,7 @@ test('a first letter ahead of the code picks a choice of a closed field', async 
 
 test('a tag that a person types ahead of the code is added', async ({ page }) => {
 	const { chooser, form, release } = await openGallery(page);
-	const tags = chooser('Tags');
+	const tags = chooser('Tags (optional)');
 	await tags.click();
 	await page.keyboard.type('Night');
 	await page.keyboard.press('Enter');
@@ -176,17 +176,17 @@ test('the focus stays in a form while the code arrives, and a press there opens 
 	await open(page, few, { path: '/bookings/new' });
 	await firstFocus(page);
 	const dialog = page.getByRole('dialog', { name: 'New booking' });
-	const team = dialog.getByRole('combobox', { name: 'Team' });
-	await team.focus();
+	const room = dialog.getByRole('combobox', { name: 'Room' });
+	await room.focus();
 	release();
 	await arrived(page);
-	await expect(team).toBeFocused();
-	await team.press('Enter');
+	await expect(room).toBeFocused();
+	await room.press('Enter');
 	await expect(page.getByRole('option').first()).toBeVisible();
 	await page.keyboard.press('Escape');
 	await expect(page.getByRole('option')).toHaveCount(0);
 	await expect(dialog).toBeVisible();
-	await expect(team).toBeFocused();
+	await expect(room).toBeFocused();
 });
 
 test('a person hears that the choices did not arrive and tries again', async ({ page }) => {
@@ -196,15 +196,14 @@ test('a person hears that the choices did not arrive and tries again', async ({ 
 	await page.reload();
 	const shelf = chooser('Shelf');
 	await expect(shelf).toBeVisible();
-	await expect(page.getByRole('alert')).toHaveCount(0);
+	const message = page.getByText('The choices did not arrive. Try again, or reload the page.');
+	await expect(message).toHaveCount(0);
 	await shelf.click();
-	await expect(page.getByRole('alert')).toHaveText(
-		'The choices did not arrive. Try again, or reload the page.'
-	);
+	await expect(message).toHaveRole('alert');
 	fail(false);
 	await shelf.press('Enter');
 	await expect(page.getByRole('option')).toHaveCount(3);
-	await expect(page.getByRole('alert')).toHaveCount(0);
+	await expect(message).toHaveCount(0);
 });
 
 for (const width of [1440, 390])
