@@ -15,6 +15,7 @@ export const RunEnd = Schema.Struct({
 			Schema.TaggedStruct('PersonGone', {}),
 			Schema.TaggedStruct('ActionGone', {}),
 			Schema.TaggedStruct('ListGone', {}),
+			Schema.TaggedStruct('ListRefused', {}),
 			Schema.TaggedStruct('TookTooLong', {}),
 			Schema.TaggedStruct('Died', {}),
 			Schema.TaggedStruct('StoodStill', {}),
@@ -188,7 +189,8 @@ export const Chosen = Schema.Union([
 	Schema.Struct({
 		search: Schema.String,
 		filters: Schema.Record(Schema.String, Schema.UndefinedOr(Schema.Array(Schema.Unknown))),
-		lens: Schema.optionalKey(Schema.String)
+		lens: Schema.optionalKey(Schema.String),
+		except: Schema.optionalKey(Schema.Array(Schema.String))
 	}),
 	Schema.Struct({ run: Schema.String })
 ]);
