@@ -1,11 +1,13 @@
+import { setTimeout as pause } from 'node:timers/promises';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as KeyValueStore from 'effect/persistence/KeyValueStore';
 import type * as Scope from 'effect/Scope';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
-import { expect, test } from 'vitest';
+import { beforeAll, expect, test } from 'vitest';
 import type { SavedView } from '#repo/core/internal';
+import { OtherTabs } from '#repo/ui/internal';
 import { generateFixtures } from './fixtures.ts';
 import { button, visit } from './testing/app.ts';
 import { startDemo } from './testing/server.ts';
@@ -113,6 +115,23 @@ const viewsOf = Effect.fn(function* ({ clientOf }: Demo, person = OFFICE) {
 	return (yield* client.PilasterPulse({ desk: null })).desk?.views ?? [];
 });
 
+beforeAll(() =>
+	run((demo) =>
+		Effect.gen(function* () {
+			const session = yield* opens(demo, FILTERED);
+			const comes = Effect.fn(function* (target: Target) {
+				while (session.root.all(target).length === 0) {
+					yield* Effect.promise(() => pause(20));
+					yield* session.settled;
+				}
+			});
+			yield* comes(button('Save view'));
+			yield* session.click(button('Save view'));
+			yield* comes(dialog);
+		})
+	)
+);
+
 test('a view opens the same search, filters, order and columns, from the menu, on another device and by its address', () =>
 	run((demo) =>
 		Effect.gen(function* () {
@@ -194,9 +213,14 @@ test('a changed list offers to save it, to save it as new and to go back to the 
 			expect(textsOf(session, viewName)).toEqual(['Public']);
 
 			yield* press(session, button('Due on'));
+			expect(offers()).toEqual([true, true, true, false]);
+			yield* press(session, button('Reset'));
+			expect(offers()).toEqual([false, false, false, false]);
+
 			yield* press(session, button('Columns'));
 			yield* press(session, HtmlLocator.label('Trades'));
 			yield* press(session, button('Columns'));
+			expect(columnsIn(session)).not.toContain('Trades');
 			expect(offers()).toEqual([true, true, true, false]);
 			yield* press(session, button('Reset'));
 			expect(columnsIn(session)).toContain('Trades');
@@ -394,6 +418,28 @@ test('a save whose answer got lost counts once when the person sends it again', 
 				yield* press(session, inDialog(button('Send again')));
 			expect((yield* viewsOf(demo)).map(({ name }) => name)).toEqual(['Public']);
 			expect(textsOf(session, viewName)).toEqual(['Public']);
+		})
+	));
+
+test('a tab whose answer is older than the save in another tab keeps the saved view', () =>
+	run((demo) =>
+		Effect.gen(function* () {
+			const store = yield* freshStore;
+			const [one, other] = [
+				yield* opens(demo, FILTERED, { store }),
+				yield* opens(demo, '/rooms', { store })
+			];
+			const slow = yield* other.delayNext('PilasterPulse');
+			yield* other.wait('30 seconds');
+			yield* other.until(slow.caught);
+			yield* one.wait('1 minute');
+			yield* saveView(one, 'Public');
+			const kept = yield* store.get(`signed-in/${OFFICE}/views`);
+			yield* other.play.mounted(OtherTabs, { views: JSON.parse(kept ?? '{}') });
+			yield* other.expect(inMenu('Public')).toExist();
+			yield* slow.release;
+			yield* other.answered;
+			yield* other.expect(inMenu('Public')).toExist();
 		})
 	));
 
