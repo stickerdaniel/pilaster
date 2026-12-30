@@ -48,6 +48,7 @@ const MoveAmongHits = Mount.make('MoveAmongHits', {}, (panel: HTMLElement) =>
 			'keydown',
 			(event) => {
 				const { key, target } = event;
+				if (event.isComposing) return;
 				const field = panel.querySelector('input');
 				const hits = [...panel.querySelectorAll<HTMLElement>(`[${HIT}]`)];
 				const isInField = target === field;

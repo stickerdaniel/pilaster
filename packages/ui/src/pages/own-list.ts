@@ -1,15 +1,23 @@
 import * as Clock from 'effect/Clock';
 import * as SecureRandom from 'effect/crypto/SecureRandom';
 import * as Effect from 'effect/Effect';
-import * as Equal from 'effect/Equal';
 import * as Option from 'effect/Option';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
-import { Component, Subscription, UiSchema } from 'effect/ui';
-import { Html } from 'effect/ui/html';
-import { Button, ChevronRightIcon, cn, Grid3x3Icon, Icon } from '#repo/components/internal';
+import { Command, Component, Subscription, UiSchema } from 'effect/ui';
+import { Html, HtmlSubscription } from 'effect/ui/html';
+import {
+	Button,
+	ChevronRightIcon,
+	CircleAlertIcon,
+	cn,
+	Grid3x3Icon,
+	Icon
+} from '#repo/components/internal';
+import { MOST_PINS, pinsAfter, type DeskChange } from '#repo/core/internal';
+import { Focus } from '../focus.ts';
 import {
 	Changed,
 	gapIn,
@@ -20,15 +28,14 @@ import {
 	ROW,
 	rowsOf
 } from '../menu-rows.ts';
-import { readAt } from '../action/changes.ts';
 import { untilAnswered } from '../action/run.ts';
 import { LateCalls, ReadPulse, ReadServed } from '../resource/panel-queries.ts';
 import { popupFallback } from './fallbacks.ts';
 import {
+	listIn,
 	OPENED,
 	openedIn,
 	PINS,
-	pinsIn,
 	RECENT,
 	recentAfter,
 	recentIn,
@@ -38,14 +45,16 @@ import {
 	unsentIn,
 	type Unsent
 } from './own-store.ts';
-import { Kept } from './person-store.ts';
+import { Kept, type Choice } from './person-store.ts';
 
 const FIRST_GROUPS = 5;
 const ALL = 'All resources';
+const UNTIL_ITS_TAB_IS_GONE = '1 minute';
+const Opener = Html.ref('AllResourcesOpener', 'button');
 
 const REFUSED = {
-	full: 'A menu holds at most 30 pins. Remove one first.',
-	lost: 'The server did not confirm your last change to the pins. The menu shows what it has.'
+	full: `A menu holds at most ${MOST_PINS} pins. Remove one first.`,
+	lost: 'The server did not confirm a change to your pins. The menu shows what it has.'
 };
 
 const AllResources = Component.lazy('AllResources', () =>
@@ -71,15 +80,17 @@ const LongMenuMessage = UiSchema.TaggedEnum({
 	ClosedAll: {},
 	SettledAll: {},
 	ToggledSorting: {},
+	ChangedPhone: { phone: Schema.Boolean },
 	Came: { at: Schema.Number },
-	ReadPins: { list: Schema.NullOr(Schema.Array(Schema.String)) },
+	ReadPins: { list: Schema.NullOr(Schema.Array(Schema.String)), asked: Schema.Number },
 	Sent: {
 		id: Schema.String,
 		at: Schema.Number,
 		refusal: Schema.NullOr(Refusal)
 	},
 	Moved: { entry: Schema.String, to: Schema.Int },
-	Pinned: { entry: Schema.String, is: Schema.Boolean }
+	Pinned: { entry: Schema.String, is: Schema.Boolean },
+	Unpinned: { entry: Schema.String }
 });
 
 const LongMenuEvents = UiSchema.TaggedEnum({ Left: {}, ...Changed });
@@ -88,19 +99,33 @@ const dayOf = (at: number) => new Date(at).toDateString();
 
 const TAB = SecureRandom.uuidV4Unsafe();
 
-const sending = (person: string, { id, first, change }: Unsent) =>
+const isMine = ({ id, tab }: Unsent, left: readonly string[]) => tab === TAB || left.includes(id);
+const nextOf = (unsent: readonly Unsent[], left: readonly string[]) =>
+	unsent.find((step) => isMine(step, left)) ?? unsent[0];
+
+const sending = (
+	person: string,
+	{ id, change }: Unsent,
+	list: readonly string[] | null | undefined,
+	first: readonly string[]
+) =>
 	Effect.gen(function* () {
-		const { arrange, pulse, whileSignedIn } = yield* LateCalls;
-		const send = Effect.gen(function* () {
-			if (!arrange || !pulse) return;
-			const isFirst =
-				first.length > 0 && (yield* untilAnswered(pulse({ desk: null }))).desk?.pins === null;
-			const before = isFirst
-				? first.map((entry) => ({ _tag: 'Pin' as const, entry, before: null }))
-				: [];
-			yield* untilAnswered(arrange(person, [...before, change]));
-		});
-		const sent = yield* Effect.result(whileSignedIn(send));
+		const { arrange, isDeclared, whileSignedIn } = yield* LateCalls;
+		const start: readonly DeskChange[] = list ? [] : [{ _tag: 'StartPins', pins: first }];
+		const send = (...before: readonly DeskChange[]) =>
+			arrange ? untilAnswered(arrange(person, [...start, ...before, change])) : Effect.void;
+		const gone = list?.find((entry) => !isDeclared(entry));
+		const sent = yield* Effect.result(
+			whileSignedIn(
+				gone === undefined
+					? send()
+					: Effect.catchIf(
+							send(),
+							({ _tag }) => _tag === 'Rejected',
+							() => send({ _tag: 'Unpin', entry: gone })
+						)
+			)
+		);
 		const at = yield* Clock.currentTimeMillis;
 		yield* ReadPulse.invalidate();
 		const refusal = Result.isSuccess(sent)
@@ -125,20 +150,25 @@ const firstPins = (links: readonly MenuLink[]) => {
 	const firsts = [...Map.groupBy(lists, ({ group }) => group).values()].flatMap(([first]) =>
 		first ? [first] : []
 	);
-	return (named.length > 0 ? named : firsts.slice(0, FIRST_GROUPS)).map(({ entry }) => entry);
+	return (named.length > 0 ? named.slice(0, MOST_PINS) : firsts.slice(0, FIRST_GROUPS)).map(
+		({ entry }) => entry
+	);
 };
 
 const ownOf = ({ links, stored }: LongMenuProps, keeps: boolean | undefined) => {
 	const entries = entriesIn(links);
-	const held = pinsIn(stored);
-	const known = held === undefined && keeps === false ? null : held;
-	const first = known === null ? firstPins(links) : [];
+	const first = firstPins(links);
+	const list = listIn(stored);
+	const kept = list === null || (list === undefined && keeps === false) ? first : list;
 	const pins =
-		known === undefined ? undefined : (known ?? first).filter((name) => entries.has(name));
+		kept &&
+		unsentIn(stored)
+			.reduce<readonly string[]>((pins, { change }) => pinsAfter(pins, change), kept)
+			.filter((name) => entries.has(name));
 	const recent = recentIn(stored, (name) => entries.has(name) && pins?.includes(name) === false);
 	const open = links.find((link) => link.entry !== '' && isOpen(link));
 	const lens = open?.lenses?.find(({ active }) => active);
-	return { entries, first, pins, recent, open, lens };
+	return { entries, first, kept, pins, recent, open, lens };
 };
 
 const keepsIn = ({
@@ -155,6 +185,7 @@ export const LongMenu = Html.component({
 		all: Schema.NullOr(Schema.Struct({ open: Schema.Boolean })),
 		sorts: Schema.Boolean,
 		said: Schema.String,
+		phone: Schema.Boolean,
 		left: Schema.Array(Schema.String)
 	}),
 	message: LongMenuMessage,
@@ -163,8 +194,10 @@ export const LongMenu = Html.component({
 		served: { query: ReadServed, args: () => ({}) },
 		pulse: {
 			query: ReadPulse,
-			args: ({ queries: { served } }) =>
-				keepsIn({ served }) ? { awaited: null, desk: true } : undefined
+			args: ({ model: { phone }, props: { shape, stored }, queries: { served } }) =>
+				keepsIn({ served }) && (!phone || shape === 'sheet' || listIn(stored) === undefined)
+					? { awaited: null, desk: true }
+					: undefined
 		}
 	},
 	restore: false
@@ -174,29 +207,28 @@ export const LongMenu = Html.component({
 		all: null,
 		sorts: false,
 		said: '',
+		phone: false,
 		left: unsentIn(stored).map(({ id }) => id)
 	}),
 	update: ($, message) => {
-		const { stored } = $.props;
+		const { shape, stored } = $.props;
 		const keeps = keepsIn($.queries);
-		const { entries, first, pins = [], recent, open, lens } = ownOf($.props, keeps);
-		const arrange = (change: Unsent['change'], list: readonly string[]) => {
-			const step = { id: SecureRandom.uuidV4Unsafe(), tab: TAB, first, change };
-			return $.emit(
-				LongMenuEvents.Chose({
-					key: PINS,
-					choice: {
-						list,
-						refusal: null,
-						...(keeps !== false && { unsent: [...unsentIn(stored), step] })
-					}
+		const { entries, kept, pins = [], recent, open, lens } = ownOf($.props, keeps);
+		const unsent = unsentIn(stored);
+		const choose = (choice: Choice) => LongMenuEvents.Chose({ key: PINS, choice });
+		const arrange = (change: Unsent['change'], said = '') => {
+			const going = nextOf(unsent, $.model.left);
+			const isGoing = ({ id }: Unsent) => going?.id === id && isMine(going, $.model.left);
+			const others = unsent.filter((step) => step.change.entry !== change.entry || isGoing(step));
+			const step = { id: SecureRandom.uuidV4Unsafe(), tab: TAB, change };
+			return $.evolve({ said: () => said }).emit(
+				choose({
+					refusal: null,
+					...(keeps === false && kept
+						? { list: pinsAfter(kept, change) }
+						: { unsent: [...others, step] })
 				})
 			);
-		};
-		const pin = (entry: string, before: string | null) => {
-			const others = pins.filter((each) => each !== entry);
-			const at = before === null ? others.length : others.indexOf(before);
-			return arrange({ _tag: 'Pin', entry, before }, others.toSpliced(at, 0, entry));
 		};
 		return LongMenuMessage.match(message, {
 			Left: () =>
@@ -207,73 +239,85 @@ export const LongMenu = Html.component({
 			ClosedAll: () => $.evolve({ all: () => ({ open: false }) }),
 			SettledAll: () => $.evolve({ all: (all) => (all?.open ? all : null) }),
 			ToggledSorting: () => $.evolve({ sorts: (sorts) => !sorts }),
+			ChangedPhone: ({ phone }) => $.evolve({ phone: () => phone }),
 			Came: ({ at }) => {
 				if (!open) return $.model;
 				const { entry } = open;
-				const isKnown =
-					recent.includes(entry) || pins.includes(entry) || (lens && pins.includes(lens.entry));
+				const isPinned = pins.includes(entry) || (lens && pins.includes(lens.entry));
 				return $.emit(
 					...(dayOf(openedIn(stored, entry) ?? 0) === dayOf(at)
 						? []
 						: [LongMenuEvents.Chose({ key: OPENED, choice: { [entry]: at } })]),
-					...(isKnown
+					...(isPinned
 						? []
-						: [LongMenuEvents.Chose({ key: RECENT, choice: recentAfter(stored, entry) })])
+						: [LongMenuEvents.Chose({ key: RECENT, choice: recentAfter(stored, entry, recent) })])
 				);
 			},
-			ReadPins: ({ list }) =>
-				Equal.equals(list, pinsIn(stored))
-					? $.model
-					: $.emit(LongMenuEvents.Chose({ key: PINS, choice: { list } })),
-			Sent: ({ id, at, refusal }) =>
-				$.emit(
-					LongMenuEvents.Chose({
-						key: PINS,
-						choice: {
-							unsent: unsentIn(stored).filter((step) => step.id !== id),
-							...(refusal ? { refusal } : { at })
-						}
+			ReadPins: ({ list, asked }) => $.emit(choose({ list, at: asked })),
+			Sent: ({ id, at, refusal }) => {
+				const sent = unsent.find((step) => step.id === id);
+				if (!sent) return $.model;
+				return $.emit(
+					choose({
+						unsent: unsent.filter((step) => step !== sent),
+						...(refusal ? { refusal } : { at, ...(kept && { list: pinsAfter(kept, sent.change) }) })
 					})
-				),
+				);
+			},
 			Moved: ({ entry, to }) => {
 				const at = pins.indexOf(entry);
 				if (at < 0 || to < 0 || to >= pins.length || at === to) return $.model;
 				const before = pins.toSpliced(at, 1)[to] ?? null;
-				const said = `${entries.get(entry)?.label}, number ${to + 1} of ${pins.length}`;
-				return pin(entry, before).evolve({ said: () => said });
+				return arrange(
+					{ _tag: 'Pin', entry, before },
+					`${entries.get(entry)?.label}, number ${to + 1} of ${pins.length}`
+				);
 			},
 			Pinned: ({ entry, is }) =>
-				is
-					? pin(entry, null)
-					: arrange(
-							{ _tag: 'Unpin', entry },
-							pins.filter((each) => each !== entry)
-						)
+				arrange(is ? { _tag: 'Pin', entry, before: null } : { _tag: 'Unpin', entry }),
+			Unpinned: ({ entry }) => {
+				const next = arrange({ _tag: 'Unpin', entry });
+				return pins.length > 1
+					? next
+					: next.run(Focus.make({ ref: Opener.at(shape) }).pipe(Command.asNoop));
+			}
 		});
 	},
 	subscriptions: ({ model: { left }, props, queries }) => {
-		if (props.shape === 'sheet') return [];
-		const { person, stored } = props;
-		const { pulse } = queries;
-		const { open, pins } = ownOf(props, keepsIn(queries));
-		const list = Option.getOrUndefined(AsyncResult.value(pulse))?.desk?.pins;
-		const [settled, at, unsent] = [settledIn(stored), readAt(pulse), unsentIn(stored)];
-		const next = unsent.find(({ id, tab }) => tab === TAB || left.includes(id));
+		const { person, shape, stored } = props;
+		const { first, open, pins } = ownOf(props, keepsIn(queries));
+		const answer = Option.getOrUndefined(AsyncResult.value(queries.pulse));
+		const [list, settled] = [listIn(stored), settledIn(stored)];
+		const next = nextOf(unsentIn(stored), left);
 		return [
-			open &&
-				pins &&
-				Subscription.make('came', open.entry, () =>
-					Stream.fromEffect(
-						Effect.map(Clock.currentTimeMillis, (at) => LongMenuMessage.Came({ at }))
+			answer?.desk &&
+				answer.asked >= settled &&
+				Subscription.make('pins', answer.asked, () =>
+					Stream.make(
+						LongMenuMessage.ReadPins({ list: answer.desk?.pins ?? null, asked: answer.asked })
 					)
 				),
-			next && Subscription.make('send', next.id, () => Stream.fromEffect(sending(person, next))),
-			list !== undefined &&
-				unsent.length === 0 &&
-				at > settled &&
-				Subscription.make('pins', [at, settled], () =>
-					Stream.succeed(LongMenuMessage.ReadPins({ list }))
-				)
+			HtmlSubscription.onMediaQuery('(width < 48rem)', (phone) =>
+				LongMenuMessage.ChangedPhone({ phone })
+			),
+			...(shape === 'sheet'
+				? []
+				: [
+						open &&
+							pins &&
+							Subscription.make('came', open.entry, () =>
+								Stream.fromEffect(
+									Effect.map(Clock.currentTimeMillis, (at) => LongMenuMessage.Came({ at }))
+								)
+							),
+						next &&
+							Subscription.make('send', next.id, () => {
+								const send = sending(person, next, list, first);
+								return Stream.fromEffect(
+									isMine(next, left) ? send : Effect.delay(send, UNTIL_ITS_TAB_IS_GONE)
+								);
+							})
+					])
 		];
 	},
 	view: (h, { named, all, sorts, said }) => {
@@ -319,6 +363,7 @@ export const LongMenu = Html.component({
 		const text = 'px-2 py-1 text-sm text-pretty text-muted-foreground';
 
 		const opener = h.button
+			.ref(Opener.at(shape))
 			.class(cn(ROW, 'w-full text-left aria-expanded:bg-sidebar-accent', heightIn(shape)))
 			.attrs({
 				type: 'button',
@@ -339,7 +384,7 @@ export const LongMenu = Html.component({
 		return h.div.class('flex flex-1 flex-col gap-2').children(
 			list(undefined, [
 				...links.filter(({ entry }) => entry === '').map(row),
-				isNarrow ? tipped(ALL, (trigger) => trigger(opener)) : h.li.key(ALL).children(opener)
+				isNarrow ? tipped(ALL, ALL, (trigger) => trigger(opener)) : h.li.key(ALL).children(opener)
 			]),
 			!pins &&
 				AsyncResult.isFailure(h.queries.pulse) &&
@@ -367,7 +412,16 @@ export const LongMenu = Html.component({
 							})
 								.attr('aria-label', sorts ? 'Done with the pins' : 'Arrange the pins')
 								.children(sorts ? 'Done' : 'Arrange'),
-						refused && !isNarrow && h.p.class(text).attr('role', 'alert').children(refused),
+						refused &&
+							(isNarrow
+								? h.div
+										.class('flex h-8 items-center justify-center text-destructive')
+										.attrs({ role: 'alert', title: refused })
+										.children(
+											Icon(h, CircleAlertIcon, 'size-4'),
+											h.span.class('sr-only').children(refused)
+										)
+								: h.p.class(text).attr('role', 'alert').children(refused)),
 						pinned.length === 0
 							? !isNarrow && h.p.class(text).children('Pin what you need daily in "All resources".')
 							: sorts && !isNarrow
@@ -379,7 +433,7 @@ export const LongMenu = Html.component({
 										},
 										onEmit: {
 											Moved: (moved) => LongMenuMessage.Moved(moved),
-											Unpinned: ({ entry }) => LongMenuMessage.Pinned({ entry, is: false })
+											Unpinned: (unpinned) => LongMenuMessage.Unpinned(unpinned)
 										},
 										fallback: plainPins
 									})
@@ -395,7 +449,10 @@ export const LongMenu = Html.component({
 							: !isNarrow && h.p.class(text).children('What you open will appear here.')
 					)
 			],
-			h.div.class('sr-only').attr('role', 'status').children(said),
+			h.div
+				.class('sr-only')
+				.attr('role', 'status')
+				.children(refused ? '' : said),
 			all &&
 				AllResources(h, {
 					key: 'all',

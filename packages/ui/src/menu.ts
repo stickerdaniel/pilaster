@@ -15,6 +15,7 @@ import {
 	Changed,
 	gapIn,
 	heightIn,
+	isLong,
 	isOpen,
 	MenuLink,
 	MenuShape,
@@ -55,8 +56,6 @@ const MenuEvents = UiSchema.TaggedEnum({
 	AskedForKeys: {},
 	...Changed
 });
-
-const MOST_IN_ONE_LIST = 12;
 
 const LongMenu = Component.lazy('LongMenu', () =>
 	import('./pages/own-list.ts').then(({ LongMenu }) => LongMenu)
@@ -147,8 +146,7 @@ export const Menu = Html.component({
 				)
 				.attr('aria-label', 'Menu')
 				.children(
-					links.flatMap(({ entry, lenses = [] }) => (entry ? [entry, ...lenses] : [])).length >
-						MOST_IN_ONE_LIST
+					isLong(links)
 						? LongMenu(h, {
 								key: 'own',
 								props: { shape, links, person, stored },

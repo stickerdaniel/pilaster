@@ -25,8 +25,10 @@ import {
 } from '#repo/components/internal';
 import { SearchAgain, searchQueries } from '../resource/search-queries.ts';
 import type { Desk } from './desk.ts';
+import { entriesOf, isLong } from '../menu-rows.ts';
+import { menuOf } from './menu.ts';
 import type { Navigation } from './navigation.ts';
-import type { AnyRoutes } from './routes.ts';
+import { NOT_FOUND, type AnyRoutes } from './routes.ts';
 import { recentIn } from './own-store.ts';
 import { keptBy } from './person-store.ts';
 import { Here } from './search-here.ts';
@@ -197,6 +199,7 @@ export const searchOf = (
 		const kit = desks.get(resource)?.pages().kit;
 		await kit?.load(Object.keys(kit.resource.schema.fields).filter(kit.draws));
 	};
+	const linksFor = menuOf(navigation, desks);
 	const searchableFor = (person: string) =>
 		[...entries.values()]
 			.filter(({ resource, mayOpen }) => resource.inSearch && mayOpen(person, 'list'))
@@ -265,11 +268,15 @@ export const searchOf = (
 			},
 			subscriptions: ({ props: { open, person } }) => [
 				open &&
+					isLong(linksFor(NOT_FOUND, person)) &&
 					Subscription.make('recent', person, () =>
 						Stream.fromEffect(
-							Effect.map(keptBy(person), (kept) =>
-								SearchMessage.ReadRecent({ recent: recentIn(kept, () => true) })
-							)
+							Effect.map(keptBy(person), (kept) => {
+								const known = new Set(entriesOf(linksFor(NOT_FOUND, person)));
+								return SearchMessage.ReadRecent({
+									recent: recentIn(kept, (entry) => known.has(entry))
+								});
+							})
 						)
 					),
 				HtmlSubscription.onMediaQuery('(width < 48rem)', (phone) =>

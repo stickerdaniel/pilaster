@@ -32,6 +32,13 @@ export const Changed = {
 	Chose: { key: Schema.String, choice: Schema.NullOr(Choice) }
 };
 
+const MOST_IN_ONE_LIST = 12;
+export const entriesOf = (links: readonly MenuLink[]) =>
+	links.flatMap(({ entry, lenses = [] }) =>
+		entry === '' ? [] : [entry, ...lenses.map((lens) => lens.entry)]
+	);
+export const isLong = (links: readonly MenuLink[]) => entriesOf(links).length > MOST_IN_ONE_LIST;
+
 type Trigger = Component.Headless.Parts<typeof Tooltip>['trigger'];
 
 export const RING =
@@ -64,18 +71,18 @@ export const rowsOf = <Msg>(
 ) => {
 	const isNarrow = shape === 'narrow';
 
-	const tipped = (name: string, drawn: (trigger: Trigger) => View.Content<Msg>) =>
+	const tipped = (key: string, name: string, drawn: (trigger: Trigger) => View.Content<Msg>) =>
 		Tooltip(h, {
-			key: name,
-			props: { open: named === name, side: 'right', sideOffset: 8, delay: 200 },
+			key,
+			props: { open: named === key, side: 'right', sideOffset: 8, delay: 200 },
 			onEmit: {
-				RequestedOpen: () => to.Named({ name }),
-				RequestedClose: () => to.Unnamed({ name })
+				RequestedOpen: () => to.Named({ name: key }),
+				RequestedClose: () => to.Unnamed({ name: key })
 			},
 			view: (tooltip) =>
 				h.li.children(
 					drawn(tooltip.trigger),
-					named === name && TooltipContent(h, tooltip).attr('aria-hidden', 'true').children(name)
+					named === key && TooltipContent(h, tooltip).attr('aria-hidden', 'true').children(name)
 				)
 		});
 
@@ -99,7 +106,7 @@ export const rowsOf = <Msg>(
 
 	const row = (link: MenuLink) => {
 		const { label, href, lenses = [] } = link;
-		if (isNarrow) return tipped(label, (trigger) => trigger(way(link)));
+		if (isNarrow) return tipped(href, label, (trigger) => trigger(way(link)));
 		return h.li.key(href).children(
 			way(link),
 			lenses.length > 0 &&

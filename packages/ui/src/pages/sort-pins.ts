@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { UiSchema } from 'effect/ui';
+import { Command, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import {
 	Button,
@@ -12,6 +12,7 @@ import {
 	SortableListSteps,
 	XIcon
 } from '#repo/components/internal';
+import { Focus } from '../focus.ts';
 import { MenuLink } from '../menu-rows.ts';
 import { DragByHandle } from './drag-by-handle.ts';
 
@@ -19,6 +20,8 @@ const Message = UiSchema.TaggedEnum({
 	Moved: { entry: Schema.String, to: Schema.Int },
 	Unpinned: { entry: Schema.String }
 });
+
+const Unpin = Html.ref('Unpin', 'button');
 
 export const SortPins = Html.component({
 	name: 'SortPins',
@@ -29,7 +32,18 @@ export const SortPins = Html.component({
 	restore: false
 }).make({
 	init: () => null,
-	update: ($, message) => $.emit(message),
+	update: {
+		Moved: ($, moved) => $.emit(moved),
+		Unpinned: ($, unpinned) => {
+			const { pins } = $.props;
+			const at = pins.findIndex(({ entry }) => entry === unpinned.entry);
+			const next = pins[at + 1] ?? pins[at - 1];
+			const after = $.emit(unpinned);
+			return next
+				? after.run(Focus.make({ ref: Unpin.at(next.entry) }).pipe(Command.asNoop))
+				: after;
+		}
+	},
 	view: (h) => {
 		const { pins, isSheet } = h.props;
 		const labelOf = (entry: string) => pins.find((pin) => pin.entry === entry)?.label ?? '';
@@ -62,6 +76,7 @@ export const SortPins = Html.component({
 												class: `${target} text-muted-foreground`,
 												onPress: Message.Unpinned({ entry })
 											})
+												.ref(Unpin.at(entry))
 												.attr('aria-label', `Unpin ${label}`)
 												.children(Icon(h, XIcon))
 										),

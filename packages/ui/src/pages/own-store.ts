@@ -14,10 +14,14 @@ const fieldsIn = (kept: Kept, key: string): Readonly<Record<string, unknown>> =>
 const namesIn = (value: unknown) =>
 	Array.isArray(value) ? value.filter((name) => typeof name === 'string') : undefined;
 
-export const pinsIn = (kept: Kept) => {
+const timeIn = (value: unknown) => (Number.isFinite(value) ? Number(value) : 0);
+
+export const listIn = (kept: Kept) => {
 	const { list } = fieldsIn(kept, PINS);
 	return list === null ? null : namesIn(list);
 };
+
+export const settledIn = (kept: Kept) => timeIn(fieldsIn(kept, PINS)['at']);
 
 export const Refusal = Schema.Struct({
 	tab: Schema.String,
@@ -27,13 +31,10 @@ const refusalFrom = Schema.decodeUnknownOption(Refusal);
 export const refusalIn = (kept: Kept) =>
 	Option.getOrUndefined(refusalFrom(fieldsIn(kept, PINS)['refusal']));
 
-export const settledIn = (kept: Kept) => Number(fieldsIn(kept, PINS)['at'] ?? 0);
-
 const Name = Schema.String;
 export const Unsent = Schema.Struct({
 	id: Schema.String,
 	tab: Schema.String,
-	first: Schema.Array(Name),
 	change: Schema.Union([
 		Schema.TaggedStruct('Pin', { entry: Name, before: Schema.NullOr(Name) }),
 		Schema.TaggedStruct('Unpin', { entry: Name })
@@ -45,17 +46,21 @@ const unsentFrom = Schema.decodeUnknownOption(Schema.Array(Unsent));
 export const unsentIn = (kept: Kept) =>
 	Option.getOrElse(unsentFrom(fieldsIn(kept, PINS)['unsent']), (): readonly Unsent[] => []);
 
-export const recentIn = (kept: Kept, isShown: (entry: string) => boolean) =>
-	(namesIn(fieldsIn(kept, RECENT)['list']) ?? []).filter(isShown).slice(0, MOST_RECENT);
+const placesIn = (kept: Kept) => namesIn(fieldsIn(kept, RECENT)['list']) ?? [];
+const lastOpenedIn = (kept: Kept) => namesIn(fieldsIn(kept, RECENT)['last']) ?? placesIn(kept);
 
-export const recentAfter = (kept: Kept, entry: string) => ({
-	list: [
-		entry,
-		...(namesIn(fieldsIn(kept, RECENT)['list']) ?? []).filter((each) => each !== entry)
-	].slice(0, REMEMBERED)
-});
-
-export const openedIn = (kept: Kept, entry: string) => {
-	const at = fieldsIn(kept, OPENED)[entry];
-	return typeof at === 'number' ? at : undefined;
+export const recentIn = (kept: Kept, isShown: (entry: string) => boolean) => {
+	const shown = lastOpenedIn(kept).filter(isShown).slice(0, MOST_RECENT);
+	return placesIn(kept).filter((entry) => shown.includes(entry));
 };
+
+export const recentAfter = (kept: Kept, entry: string, recent: readonly string[]) => {
+	const others = (names: readonly string[]) => names.filter((name) => name !== entry);
+	const last = [entry, ...others(lastOpenedIn(kept))].slice(0, REMEMBERED);
+	const places = placesIn(kept);
+	const list = recent.includes(entry) ? places : [entry, ...others(places)];
+	return { last, list: list.filter((name) => last.includes(name)) };
+};
+
+export const openedIn = (kept: Kept, entry: string) =>
+	timeIn(fieldsIn(kept, OPENED)[entry]) || undefined;

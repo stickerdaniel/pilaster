@@ -1,3 +1,4 @@
+import * as Clock from 'effect/Clock';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -40,7 +41,7 @@ export class ReadPulse extends Query.Service<ReadPulse>()('ui/ReadPulse', {
 		here: Schema.optional(HereArgs),
 		desk: Schema.optionalKey(Schema.Boolean)
 	},
-	success: Pulse,
+	success: Schema.Struct({ ...Pulse.fields, asked: Schema.Number }),
 	error: PanelUnread,
 	staleTime: 0,
 	idleTimeToLive: 0,
@@ -111,12 +112,17 @@ export class CancelRun extends Command.Service<CancelRun>()('ui/CancelRun', {
 export class LateCalls extends Context.Service<
 	LateCalls,
 	Pick<Caller['Service'], 'whileSignedIn'> &
-		Pick<PanelSources, 'arrange' | 'exported' | 'imports' | 'pulse'>
+		Pick<PanelSources, 'arrange' | 'exported' | 'imports'> & {
+			readonly isDeclared: (entry: string) => boolean;
+		}
 >()('ui/LateCalls') {}
 
 const Refusal = Schema.Struct({ rejection: Schema.Struct({ field: Schema.String }) });
 
-export const panelQueries = (resources: readonly AnyResource[]) =>
+export const panelQueries = (
+	resources: readonly AnyResource[],
+	isDeclared: (entry: string) => boolean
+) =>
 	Layer.unwrap(
 		Effect.gen(function* () {
 			const { runs, pulse, arrange, exported, imports }: Partial<PanelSources> = Option.getOrElse(
@@ -181,7 +187,7 @@ export const panelQueries = (resources: readonly AnyResource[]) =>
 				});
 			});
 			return Layer.mergeAll(
-				Layer.succeed(LateCalls, { arrange, exported, imports, pulse, whileSignedIn }),
+				Layer.succeed(LateCalls, { arrange, exported, imports, isDeclared, whileSignedIn }),
 				ReadServed.toLayer(() =>
 					Effect.succeed({
 						runs: runs !== undefined && pulse !== undefined,
@@ -189,7 +195,12 @@ export const panelQueries = (resources: readonly AnyResource[]) =>
 					})
 				),
 				ReadPulse.toLayer((args) =>
-					read(pulse || args.here ? (args.here ? told.open(args.here) : ask()) : undefined)
+					Effect.flatMap(Clock.currentTimeMillis, (asked) =>
+						Effect.map(
+							read(pulse || args.here ? (args.here ? told.open(args.here) : ask()) : undefined),
+							(answer) => ({ ...answer, asked })
+						)
+					)
 				),
 				Layer.succeed(Presence, told),
 				ReadAnswer.toLayer(({ id }) => read(runs?.answer(id))),

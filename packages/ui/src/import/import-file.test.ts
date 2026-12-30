@@ -58,6 +58,7 @@ const given = (answers: (part: number, turn: number) => Effect.Effect<void, unkn
 			const fiber = yield* Effect.forkChild(
 				Effect.provideService(sent(sending.id, sending.parts), LateCalls, {
 					imports: { give } as unknown as ImportSource,
+					isDeclared: () => true,
 					whileSignedIn: (call) => call
 				})
 			);
