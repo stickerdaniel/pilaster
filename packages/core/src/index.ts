@@ -10,7 +10,7 @@ export {
 	type InputOf,
 	type RejectionOf
 } from './action.ts';
-export type { AnyCard, CardInRows } from './cards.ts';
+export type { AnyCard, CardBesideList, CardInRows, CardOnRecord } from './cards.ts';
 export { Choice, Choices, Tags } from './choice.ts';
 export { cell } from './cell.ts';
 export { checksOf } from './check.ts';

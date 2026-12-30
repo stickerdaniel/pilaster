@@ -29,7 +29,10 @@ export const rememberScroll = Layer.effectDiscard(
 		const entries = new Map<number, Offsets>();
 		let entry = router.location().index;
 		let shown = page();
-		const remember = () => entries.set(entry, offsetsNow());
+		const remember = () => {
+			shown ??= page();
+			entries.set(entry, offsetsNow());
+		};
 		yield* Effect.acquireRelease(
 			Effect.sync(() => document.addEventListener('scroll', remember, true)),
 			() => Effect.sync(() => document.removeEventListener('scroll', remember, true))

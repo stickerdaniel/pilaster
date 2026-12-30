@@ -15,8 +15,16 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 	const { create, update, resource } = kit;
 	const { resourceName, calendar, imports, list, title, detail } = resource;
 	const RecordPage = Component.lazy(`${resourceName}Record`, () =>
-		Promise.all([load(), loadFiles(holdsFile(detail.map(kit.field)))]).then(
-			([{ recordPageOf }, held]) => recordPageOf(kit, held?.recordFileOf(kit))
+		Promise.all([
+			load(),
+			loadFiles(holdsFile(detail.map(kit.field))),
+			kit.numbers.record.length > 0 ? import('./numbers.ts') : undefined
+		]).then(([{ recordPageOf }, held, numbers]) =>
+			recordPageOf(
+				kit,
+				held?.recordFileOf(kit),
+				numbers && (() => numbers.numbersOf(kit, routes, 'record'))
+			)
 		)
 	);
 	const formWith = (parts: boolean, files: boolean) =>
