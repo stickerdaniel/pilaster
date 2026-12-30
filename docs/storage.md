@@ -182,7 +182,7 @@ export default resources.guards.pipe(
 );
 ```
 
-Set the five values in the terminal of the deploy. Alchemy gives the server each value that its layers read, and the runners each value that the layer of their pool reads. `FileSettings` reads the five for the runners.
+Set the five values in the terminal of the deploy. Alchemy gives the server each value that its layers read, and the runners each value that the layer of their pool reads. `FileSettings` reads the five for the runners. Without it they stop at the start, and their log has a `ConfigError` for `FILES_ENDPOINT`.
 
 ## Where a run stands
 
