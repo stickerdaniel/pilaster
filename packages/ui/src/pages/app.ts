@@ -40,7 +40,16 @@ import { lateViews, loadViews, VIEWS } from './late-views.ts';
 import { menuOf } from './menu.ts';
 import { navigationOf, opensForm, recordIn, resourceIn } from './navigation.ts';
 import type { OwnPage } from './own-page.ts';
-import { Choice, Keep, Kept, keptAfter, LETTERS, lettersIn, OtherTabs } from './person-store.ts';
+import {
+	Choice,
+	columnsOf,
+	Keep,
+	Kept,
+	keptAfter,
+	LETTERS,
+	lettersIn,
+	OtherTabs
+} from './person-store.ts';
 import { previewsOf } from './preview.ts';
 import { KeepFolded } from './record-lists.ts';
 import { parseRoute, routeTo, RouteValue, SIGN_OUT, spotOf, type AnyRoutes } from './routes.ts';
@@ -579,6 +588,12 @@ export const appOf = (
 			onSome: ({ desk, asked }) => desk && { views: desk.views, asked }
 		});
 
+	const mayUseViews = ({ place, stored }: AppModel, desk: ReturnType<typeof deskFor>) =>
+		desk === undefined ||
+		(desk !== null && desk.views.length > 0) ||
+		Object.values(place.route.search).some((value) => value !== undefined) ||
+		Object.keys(stored).some((key) => key.startsWith(columnsOf('')));
+
 	return Html.component({
 		name: 'App',
 		props: SignedInApp.props,
@@ -847,7 +862,9 @@ export const appOf = (
 					: land($, model, settled?.opener ?? model.opener);
 			}
 		},
-		subscriptions: ({ model, props: { person }, queries: { served } }) => {
+		subscriptions: ({ model, props: { person }, queries }) => {
+			const served = AsyncResult.value(queries.served);
+			const desk = deskFor(model, served, AsyncResult.value(queries.pulse));
 			const { place, page, next, slow, form } = model;
 			const verdict = !next && !form.held && !form.closing && verdictOn(model, place.route);
 			const found = foundAt(model, place.route);
@@ -897,8 +914,10 @@ export const appOf = (
 							)
 						)
 					),
-				(isAnswered || page.search[SAVED_VIEW] || model.stored[VIEWS]) &&
-					Option.exists(AsyncResult.value(served), ({ pins }) => pins) &&
+				(page.search[SAVED_VIEW] ||
+					model.stored[VIEWS] ||
+					(isAnswered && mayUseViews(model, desk))) &&
+					Option.exists(served, ({ pins }) => pins) &&
 					Subscription.make('views', [], () =>
 						Stream.fromEffect(Effect.as(Effect.promise(loadViews), AppMessage.CameViews()))
 					),

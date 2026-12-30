@@ -506,6 +506,21 @@ test('a sign-out leaves no view in the browser, and the next sign-in brings it b
 		})
 	));
 
+test('a person who changed the columns of a list alone may save it', () =>
+	run((demo) =>
+		Effect.gen(function* () {
+			const session = yield* opens(demo, '/repairs');
+			yield* session.expect(button('Save view')).toBeAbsent();
+			yield* press(session, button('Columns'));
+			yield* press(session, HtmlLocator.label('Trades'));
+			yield* press(session, button('Columns'));
+			yield* saveView(session, 'Short');
+			expect((yield* viewsOf(demo)).map(({ name, columns }) => [name, columns])).toEqual([
+				['Short', expect.not.arrayContaining(['trades'])]
+			]);
+		})
+	));
+
 test('the menu and a list without a saved view stand as before', () =>
 	run((demo) =>
 		Effect.gen(function* () {

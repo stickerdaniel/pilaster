@@ -65,7 +65,7 @@ const ViewMessage = UiSchema.TaggedEnum({
 const ViewEvents = UiSchema.TaggedEnum({ Arranged });
 
 const FOOT = 'Only you will see this view.';
-const TAP = 'max-md:h-10';
+const TAP = 'max-md:-my-0.5 max-md:h-10';
 
 const isItem = Schema.is(Item);
 
