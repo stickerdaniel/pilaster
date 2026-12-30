@@ -39,20 +39,22 @@ test.each([
 	{ later: [] },
 	{ later: [{ name: 'Big hinge' }] },
 	{ later: [{ name: 'Big hinge' }, { price: 15 }, { amount: 6 }] }
-])('a list that somebody else saved, and then $later, goes through with the second Save', (row) =>
-	run(
-		Effect.gen(function* () {
-			const { change, session, save, pick, conflicts, beside } = yield* opens();
-			yield* pick('Brio');
-			yield* change(added('zeta'));
-			for (const each of row.later) yield* change(each);
-			yield* save;
-			yield* conflicts;
-			yield* save;
-			yield* session.expect(surface).toBeAbsent();
-			expect(yield* beside).toEqual(['acme', 'zeta', 'brio']);
-		})
-	)
+])(
+	'a list goes through with the second Save after $later.length more saves of somebody else',
+	(row) =>
+		run(
+			Effect.gen(function* () {
+				const { change, session, save, pick, conflicts, beside } = yield* opens();
+				yield* pick('Brio');
+				yield* change(added('zeta'));
+				for (const each of row.later) yield* change(each);
+				yield* save;
+				yield* conflicts;
+				yield* save;
+				yield* session.expect(surface).toBeAbsent();
+				expect(yield* beside).toEqual(['acme', 'zeta', 'brio']);
+			})
+		)
 );
 
 test('a list that somebody else saves again after the conflict is in conflict again', () =>
