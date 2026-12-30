@@ -9,3 +9,4 @@ export {
 	type NewFile,
 	type Upload
 } from './store.ts';
+export { FileWriter, StorageAway, StorageRefused, type WrittenFile } from './writer.ts';

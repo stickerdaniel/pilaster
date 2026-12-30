@@ -87,7 +87,14 @@ export {
 	type RunFailure,
 	type Source
 } from './source.ts';
-export { Pulse, RunAnswer, RunEnd, RunLeftOut, type DeskChange } from './panel-source.ts';
+export {
+	Pulse,
+	RunAnswer,
+	RunEnd,
+	RunLeftOut,
+	RunResult,
+	type DeskChange
+} from './panel-source.ts';
 export { Address, type AddressField, type AddressLine } from './postal-address.ts';
 export { Code, Country, type CountryField, Email, Money, Slug, Url } from './texts.ts';
 export { wordsOf, type Noun } from './words.ts';

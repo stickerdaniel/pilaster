@@ -7,6 +7,7 @@ import * as Deferred from 'effect/Deferred';
 import * as Fiber from 'effect/Fiber';
 import * as Layer from 'effect/Layer';
 import * as Logger from 'effect/Logger';
+import { writingTo } from './testing/log.ts';
 import * as Schedule from 'effect/Schedule';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
@@ -197,18 +198,18 @@ describe.each([
 
 				const line = { id: at(1), input: '{}', settled: null };
 				yield* rows.enter('reads', started);
-				yield* rows.turn('reads');
+				const { taken } = yield* rows.turn('reads');
 				yield* rows.reads('reads', 'Products');
 				yield* rows.erase('Products', at(1));
 				expect(yield* rows.erasing('Products')).toBe(1);
 				yield* rows.erased('Products');
 				expect(yield* rows.erasing('Products')).toBe(1);
 				expect(yield* rows.plan('reads', [line])).toBe(false);
-				yield* rows.leave('reads');
+				yield* rows.leave('reads', taken);
 				expect(yield* rows.erasing('Products')).toBe(0);
 				expect(yield* rows.turn('reads')).toMatchObject({ wait: 0.25 });
 				yield* rows.erased('Products');
-				expect(yield* rows.turn('reads')).toEqual({ ahead: 0, wait: 0 });
+				expect(yield* rows.turn('reads')).toMatchObject({ ahead: 0, wait: 0 });
 				expect(yield* rows.plan('reads', [line])).toBe(true);
 			})
 		));
@@ -246,9 +247,6 @@ describe.each([
 
 	test('a record whose own value does not fit the command is left out alone, and the log names its field', () => {
 		const said: string[] = [];
-		const logger = Logger.make(({ message, cause }) =>
-			said.push(`${message} ${Cause.pretty(cause)}`)
-		);
 		return run(
 			Effect.gen(function* () {
 				const { ada, stock, ended } = yield* openMarket({ store: yield* database });
@@ -262,7 +260,7 @@ describe.each([
 				const about = said.filter((line) => line.includes('spring/b'));
 				expect(about).toEqual([expect.stringContaining('does not fit LabelProduct in text')]);
 				expect(said.join('\n')).not.toContain('Quagga');
-			}).pipe(Effect.provide(Logger.layer([logger])))
+			}).pipe(Effect.provide(Logger.layer([writingTo(said)])))
 		);
 	});
 
@@ -425,11 +423,11 @@ describe.each([
 				const { rows, goBack } = yield* open;
 				yield* rows.enter('first', started);
 				yield* rows.enter('second', started);
-				expect(yield* rows.turn('first')).toEqual({ ahead: 0, wait: 0 });
+				expect(yield* rows.turn('first')).toMatchObject({ ahead: 0, wait: 0 });
 				yield* goBack('first', 25);
-				expect(yield* rows.turn('second')).toEqual({ ahead: 1, wait: 0 });
+				expect(yield* rows.turn('second')).toMatchObject({ ahead: 1, wait: 0 });
 				yield* goBack('first', 6);
-				expect(yield* rows.turn('second')).toEqual({ ahead: 0, wait: 0 });
+				expect(yield* rows.turn('second')).toMatchObject({ ahead: 0, wait: 0 });
 			})
 		));
 
@@ -440,9 +438,41 @@ describe.each([
 				yield* rows.enter('first', started);
 				yield* rows.enter('second', started);
 				yield* goBack('first', 10);
-				expect(yield* rows.turn('second')).toEqual({ ahead: 1, wait: 0 });
+				expect(yield* rows.turn('second')).toMatchObject({ ahead: 1, wait: 0 });
 				yield* goBack('first', 6);
-				expect(yield* rows.turn('second')).toEqual({ ahead: 0, wait: 0 });
+				expect(yield* rows.turn('second')).toMatchObject({ ahead: 0, wait: 0 });
+			})
+		));
+
+	test('take a step, a file and a result from the last server that took the turn, and from no other', () =>
+		run(
+			Effect.gen(function* () {
+				const { rows, goBack } = yield* open;
+				yield* rows.enter('report', { ...started, chosen: null, lane: 'works' });
+				yield* rows.reads('report', 'Products');
+				const { taken: lost } = yield* rows.turn('report');
+				yield* goBack('report', 31);
+				const { taken } = yield* rows.turn('report');
+				const writes = (turn: number) =>
+					Effect.all([
+						rows.remember('report', turn, 'sum', `${turn}`),
+						rows.writes('report', turn, `works/${turn}`),
+						rows.finish('report', turn, { text: `${turn}` })
+					]);
+				expect(yield* writes(lost)).toEqual([false, false, false]);
+				yield* rows.erase('Products', at(1));
+				expect(yield* writes(taken)).toEqual([false, false, false]);
+				yield* rows.leave('report', taken);
+				yield* rows.erased('Products');
+				expect(yield* writes(taken)).toEqual([false, false, false]);
+				expect(yield* rows.answer('report', 'sum')).toBeNull();
+				const { taken: next } = yield* rows.turn('report');
+				expect(yield* writes(next)).toEqual([true, true, true]);
+				expect(yield* writes(next)).toEqual([false, false, false]);
+				expect(yield* rows.result('report')).toEqual({
+					result: { text: `${next}` },
+					erased: false
+				});
 			})
 		));
 });
@@ -1124,14 +1154,14 @@ test('two servers on one database give a turn to one run at a time', () =>
 			const work = Effect.fn(function* (name: string, index: number) {
 				const rows = servers[index % 2 === 0 ? 0 : 1];
 				while (turns.length < 200) {
-					const { ahead } = yield* rows.turn(name);
+					const { ahead, taken } = yield* rows.turn(name);
 					if (ahead > 0) continue;
 					atWork += 1;
 					expect(atWork).toBe(1);
 					turns.push(name);
 					yield* Effect.sleep('1 millis');
 					atWork -= 1;
-					yield* rows.leave(name);
+					yield* rows.leave(name, taken);
 				}
 			});
 			yield* Effect.forEach(names, work, { concurrency: 'unbounded', discard: true });
@@ -1183,8 +1213,8 @@ test('a run gets no turn while another server decides on the turn of another run
 			yield* eventually(waiting, (count) => count === 2 || first.pollUnsafe() !== undefined);
 			yield* Deferred.succeed(released, undefined);
 			yield* Fiber.join(holder);
-			expect(yield* Fiber.join(second)).toEqual({ ahead: 0, wait: 0 });
-			expect(yield* Fiber.join(first)).toEqual({ ahead: 1, wait: 0 });
+			expect(yield* Fiber.join(second)).toMatchObject({ ahead: 0, wait: 0 });
+			expect(yield* Fiber.join(first)).toMatchObject({ ahead: 1, wait: 0 });
 		})
 	));
 
@@ -1261,6 +1291,7 @@ const PARTS = [
 	['sagas', 'PilasterRunWork'],
 	['rewrites', 'PilasterForgetRun'],
 	['queries', 'PilasterRunAnswer'],
+	['queries', 'PilasterResult'],
 	['aggregates', 'PilasterImports'],
 	['aggregates', 'PilasterImportPart'],
 	['decisions', 'PilasterImportRows'],

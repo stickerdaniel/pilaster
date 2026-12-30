@@ -12,6 +12,7 @@ import * as Schema from 'effect/Schema';
 import { WorkflowEngine } from 'effect/workflow';
 import * as Admin from '#repo/core/internal';
 import { connect, recordsOf, RecordStore } from '../index.ts';
+import { writingTo } from './log.ts';
 
 export const SECRET = 'Zanzibar';
 
@@ -206,14 +207,13 @@ export const openShop = Effect.fn(function* ({
 } = {}) {
 	const shop = shopAt(release);
 	const { ShopApi, Customers } = shop;
-	const listener = Logger.make(({ message }) => void heard.push(String(message)));
 	const context = yield* Layer.build(
 		shop.live.pipe(
 			Layer.provide(host ? Layer.empty : WorkflowEngine.layerMemory),
 			Layer.provide(host ?? InMemory.make().layer),
 			Layer.provideMerge(store),
 			Layer.provideMerge(guardsLive),
-			Layer.provide(Logger.layer([listener])),
+			Layer.provide(Logger.layer([writingTo(heard)])),
 			Layer.provide(clock ? Layer.succeed(Clock.Clock, clock) : Layer.empty),
 			Layer.provide(onRunner ? layerRunner : Layer.empty)
 		)

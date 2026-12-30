@@ -15,7 +15,7 @@ import * as HttpServerResponse from 'effect/http/HttpServerResponse';
 import * as Layer from 'effect/Layer';
 import * as Redacted from 'effect/Redacted';
 import type * as Scope from 'effect/Scope';
-import { FileStore, folderRoute, layerFolder, layerS3 } from '../files/index.ts';
+import { FileStore, FileWriter, folderRoute, layerFolder, layerS3 } from '../files/index.ts';
 import { startS3 } from './s3.ts';
 import { makeTime } from './time.ts';
 
@@ -30,6 +30,8 @@ export const bucketOf = (bucket: Effect.Success<typeof startS3>) =>
 
 interface Opened {
 	readonly store: FileStore['Service'];
+	readonly writer: FileWriter['Service'];
+	readonly bucket?: Effect.Success<typeof startS3>;
 	readonly origin?: string;
 	readonly folder?: string;
 }
@@ -61,21 +63,29 @@ export const openFolder = Effect.fnUntraced(function* (
 	);
 	const { address } = Context.get(context, HttpServer.HttpServer);
 	const port = address._tag === 'UnixPathAddress' ? 0 : address.port;
-	return { store: Context.get(context, FileStore), origin: `http://127.0.0.1:${port}`, folder };
+	return {
+		store: Context.get(context, FileStore),
+		writer: Context.get(context, FileWriter),
+		origin: `http://127.0.0.1:${port}`,
+		folder
+	};
 });
 
 const openS3: Effect.Effect<Opened, unknown, Scope.Scope> = Effect.gen(function* () {
-	const context = yield* Layer.build(bucketOf(yield* startS3));
-	return { store: Context.get(context, FileStore) };
+	const bucket = yield* startS3;
+	const context = yield* Layer.build(bucketOf(bucket));
+	return {
+		store: Context.get(context, FileStore),
+		writer: Context.get(context, FileWriter),
+		bucket
+	};
 });
 
 export const openStorage = Effect.fnUntraced(function* (kind: 'folder' | 'S3') {
 	const { clock, jump } = yield* makeTime;
-	const { store, origin, folder } = yield* Effect.provideService(
-		kind === 'folder' ? Effect.flatMap(temporary, openFolder) : openS3,
-		Clock.Clock,
-		clock
-	);
+	const opening: typeof openS3 =
+		kind === 'folder' ? Effect.flatMap(temporary, (folder) => openFolder(folder)) : openS3;
+	const { origin, ...opened } = yield* Effect.provideService(opening, Clock.Clock, clock);
 	const timed = <A, E>(effect: Effect.Effect<A, E>) =>
 		Effect.provideService(effect, Clock.Clock, clock);
 	const ago = <A, E>(minutes: number, effect: Effect.Effect<A, E>) =>
@@ -86,5 +96,5 @@ export const openStorage = Effect.fnUntraced(function* (kind: 'folder' | 'S3') {
 		);
 	const urlOf = (address: Redacted.Redacted<string>) =>
 		new URL(Redacted.value(address), origin).href;
-	return { store, folder, ago, urlOf };
+	return { ...opened, ago, urlOf };
 });

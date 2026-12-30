@@ -1,6 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { expect, test as base, type Locator, type Page, type Request } from '@playwright/test';
+import {
+	expect,
+	test as base,
+	type Browser,
+	type Locator,
+	type Page,
+	type Request
+} from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Scope from 'effect/Scope';
@@ -16,11 +23,22 @@ export const three = threeBookings(set);
 
 export type Demo = Effect.Success<ReturnType<typeof startDemo>>;
 
-const serve = async (bookings: FixtureSet, use: (demo: Demo) => Promise<void>) => {
-	const scope = Scope.makeUnsafe();
-	await use(
-		await Effect.runPromise(Effect.provideService(startDemo(bookings), Scope.Scope, scope))
+type Start = (bookings: FixtureSet) => Promise<Demo>;
+
+const endRoutes = (browser: Browser) =>
+	Promise.allSettled(
+		browser
+			.contexts()
+			.flatMap((context) => [context, ...context.pages()])
+			.map((routed) => routed.unrouteAll({ behavior: 'ignoreErrors' }))
 	);
+
+const serve = async (browser: Browser, use: (start: Start) => Promise<void>) => {
+	const scope = Scope.makeUnsafe();
+	await use((bookings) =>
+		Effect.runPromise(Effect.provideService(startDemo(bookings), Scope.Scope, scope))
+	);
+	await endRoutes(browser);
 	await Effect.runPromise(Scope.close(scope, Exit.void));
 };
 
@@ -252,21 +270,15 @@ export const write = async (field: Locator, text: string) => {
 	await field.fill(text);
 };
 
-export const test = base.extend<
-	{ few: Demo; start: (bookings: FixtureSet) => Promise<Demo> },
-	{ full: Demo }
->({
+export const test = base.extend<{ few: Demo; start: Start }, { full: Demo }>({
 	page: async ({ page }, use) => {
 		await use(page);
 		void page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => undefined);
 	},
-	full: [({}, use) => serve(set, use), { scope: 'worker', timeout: 60_000 }],
-	few: ({}, use) => serve(three, use),
-	start: async ({}, use) => {
-		const scope = Scope.makeUnsafe();
-		await use((bookings) =>
-			Effect.runPromise(Effect.provideService(startDemo(bookings), Scope.Scope, scope))
-		);
-		await Effect.runPromise(Scope.close(scope, Exit.void));
-	}
+	full: [
+		({ browser }, use) => serve(browser, async (start) => use(await start(set))),
+		{ scope: 'worker', timeout: 60_000 }
+	],
+	few: ({ browser }, use) => serve(browser, async (start) => use(await start(three))),
+	start: ({ browser }, use) => serve(browser, use)
 });

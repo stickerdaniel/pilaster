@@ -24,6 +24,7 @@ import * as Clock from 'effect/Clock';
 import type * as Context from 'effect/Context';
 import * as Digest from 'effect/crypto/Digest';
 import * as SecureRandom from 'effect/crypto/SecureRandom';
+import type * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
 import * as Layer from 'effect/Layer';
@@ -177,14 +178,19 @@ const silentOnceOff = (isOff: () => boolean) =>
 		)
 	);
 
-const layerDurable = (isOff: () => boolean) =>
+const layerDurable = (isOff: () => boolean, goesOnFor: Duration.Input) =>
 	ClusterWorkflowEngine.layer.pipe(
 		Layer.provide(Sharding.layer),
 		Layer.provide(Runners.layerNoop),
 		Layer.provide(silentOnceOff(isOff)),
 		Layer.provide(SqlMessageStorage.layer),
 		Layer.provide([RunnerStorage.layerMemory, RunnerHealth.layerNoop]),
-		Layer.provide(ShardingConfig.layer({ entityMessagePollInterval: '200 millis' })),
+		Layer.provide(
+			ShardingConfig.layer({
+				entityMessagePollInterval: '200 millis',
+				entityTerminationTimeout: goesOnFor
+			})
+		),
 		Layer.provide(Digest.layerWebCrypto),
 		Layer.orDie
 	);
@@ -203,7 +209,9 @@ const processWith = <R>(
 
 export const oneProcessWith = (seams: Partial<Seams>) =>
 	processWith(seams, WorkflowEngine.layerMemory);
-export const durableProcessWith = (seams: Partial<Seams>) =>
-	processWith(seams, layerDurable(seams.isOff ?? UNTOUCHED.isOff));
+export const durableProcessWith = (
+	seams: Partial<Seams>,
+	goesOnFor: Duration.Input = '15 seconds'
+) => processWith(seams, layerDurable(seams.isOff ?? UNTOUCHED.isOff, goesOnFor));
 
 export const layerOneProcess = oneProcessWith({});
