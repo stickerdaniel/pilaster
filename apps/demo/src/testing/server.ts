@@ -12,7 +12,6 @@ import * as HttpEffect from 'effect/http/HttpEffect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as References from 'effect/References';
-import * as SchemaIssue from 'effect/SchemaIssue';
 import * as Tracer from 'effect/Tracer';
 import type { RecordStore } from '#repo/source-domain';
 import { FileStore, FolderFiles } from '#repo/source-domain/files';
@@ -22,6 +21,7 @@ import { DemoApi, layerDemo } from '../demo.ts';
 import type { FixtureSet } from '../fixtures.ts';
 import { BookingIndexGate, Tables } from '../tables.ts';
 import { DIST } from './dist.ts';
+import { naming, readable } from './readable.ts';
 
 const LOOPBACK = '127.0.0.1';
 const TYPES: Readonly<Record<string, string>> = {
@@ -164,14 +164,6 @@ const observeReads = () => {
 	};
 };
 
-const readable = (defect: unknown) =>
-	defect instanceof Error && SchemaIssue.isIssue(defect.cause)
-		? Object.assign(defect, {
-				message: SchemaIssue.makeFormatterDefault()(defect.cause),
-				cause: undefined
-			})
-		: defect;
-
 const startingAt = (now: number, real: Clock.Clock): Clock.Clock => {
 	const shift = now - real.currentTimeMillisUnsafe();
 	const nanos = BigInt(shift) * 1_000_000n;
@@ -212,11 +204,15 @@ export const startDemo = Effect.fn(function* (
 		at
 	);
 	const client = yield* DemoApi.clientHttp(connection.url).pipe(
-		Effect.provide([FetchHttpClient.layer, actAs('1')])
+		Effect.provide([FetchHttpClient.layer, actAs('1')]),
+		Effect.map(naming)
 	);
 	const bookingIndex = yield* Effect.provide(BookingIndexGate, services);
 	const clientOf = (person: string) =>
-		DemoApi.clientHttp(connection.url).pipe(Effect.provide([FetchHttpClient.layer, actAs(person)]));
+		DemoApi.clientHttp(connection.url).pipe(
+			Effect.provide([FetchHttpClient.layer, actAs(person)]),
+			Effect.map(naming)
+		);
 	return {
 		...connection,
 		client,
