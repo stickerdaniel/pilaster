@@ -16,7 +16,7 @@ test('an agent reads what the calls of a resource do', () => {
 	}).toolkit;
 	expect(Object.values(tools).map(({ description }) => description)).toEqual([
 		'Create a tool. Give it an id that is not in use, such as a new UUID.',
-		'Change a tool. Send only the fields that change, and the revision that you read last.',
+		'Change a tool. Send only the fields that change, and the revision that you read last. The answer names the fields that this command changed, and a list of keys and values once for each changed key.',
 		'Bring back a tool from the archive, with each value that it had.',
 		'Ask the ToolPage query. The tools that match the search and the filters, a page at a time. The search reads name, shelfId, supplier. Send null as after for the first page, and next of a page for the one behind it. A number skips that many tools, and { before } with before of a page gives the one in front of it.',
 		'Ask the ToolDetails query. One tool with its history, or null if there is none with this id. Send the revision of an entry that opens as past, and past of the answer has the values of that day that this person can bring back, and in stays what keeps its value of today.',

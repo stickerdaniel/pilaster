@@ -138,7 +138,7 @@ export class CancelRun extends Command.Service<CancelRun>()('ui/CancelRun', {
 export class LateCalls extends Context.Service<
 	LateCalls,
 	Pick<Caller['Service'], 'whileSignedIn'> &
-		Pick<PanelSources, 'arrange' | 'exported' | 'imports' | 'linkPast' | 'runs'> & {
+		Pick<PanelSources, 'arrange' | 'exported' | 'imports' | 'linkPast' | 'runs' | 'share'> & {
 			readonly isDeclared: (entry: string) => boolean;
 			readonly notices?:
 				| {
@@ -169,7 +169,7 @@ export const panelQueries = (
 				yield* Effect.serviceOption(PanelSource),
 				() => ({})
 			);
-			const { runs, arrange, exported, imports, linkPast, mark, counted = [] } = panel;
+			const { runs, arrange, share, exported, imports, linkPast, mark, counted = [] } = panel;
 			const names = resources.filter(hasWaiting).map(({ resourceName }) => resourceName);
 			const waiting =
 				panel.pulse && names.some((name) => counted.includes(name))
@@ -184,21 +184,23 @@ export const panelQueries = (
 				call
 					? Effect.mapError(whileSignedIn(call), () => new PanelUnread())
 					: Effect.fail(new PanelUnread());
-			let desk: Pulse['desk'] = null;
+			let [desk, team]: [Pulse['desk'], NonNullable<Pulse['team']> | null] = [null, null];
 			const ask = (here?: HereWord, notices?: true) =>
 				pulse
 					? Effect.map(
 							pulse({
 								desk: desk?.revision ?? null,
+								team: team?.revision ?? null,
 								...(here && { here }),
 								...(notices && { notices })
 							}),
 							(answer) => {
 								desk = answer.desk ?? desk;
-								return { ...answer, desk };
+								team = answer.team ?? team;
+								return { ...answer, desk, team };
 							}
 						)
-					: Effect.succeed({ runs: [], desk: null });
+					: Effect.succeed({ runs: [], desk: null, team: null });
 			const told = yield* presence(
 				ask,
 				Effect.when(Effect.provideService(ReadPulse.invalidate(), Query.Cache, cache), isStored)
@@ -249,6 +251,7 @@ export const panelQueries = (
 					linkPast,
 					notices: mark && { read: whileSignedIn(ask(undefined, true)), mark, places },
 					runs,
+					share,
 					whileSignedIn
 				}),
 				ReadServed.toLayer(() =>

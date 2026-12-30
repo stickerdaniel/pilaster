@@ -6,7 +6,7 @@ import * as Stream from 'effect/Stream';
 import * as Struct from 'effect/Struct';
 import { Command, Mount } from 'effect/ui';
 import { keptUntilSignOut } from '../session/sessions.ts';
-import { VIEWS } from './late-views.ts';
+import { OF_VIEWS, OPENED_VIEWS } from './late-views.ts';
 
 export const Columns = Schema.Record(Schema.String, Schema.Unknown);
 
@@ -37,12 +37,16 @@ export const columnsIn = (kept: Kept, list: string): typeof Columns.Type => {
 
 const choiceIn = Schema.decodeUnknownOption(Schema.fromJsonString(Choice));
 
+const isOfViews = (key: string) => OF_VIEWS.some((each) => each === key);
+export const viewsOf = (kept: Kept): Kept =>
+	Object.fromEntries(Object.entries(kept).filter(([key]) => isOfViews(key)));
+
 const storeOf = (person: string) => (all: KeyValueStore.KeyValueStore) => {
 	const store = KeyValueStore.prefix(all, `${encodeURIComponent(person)}/`);
 	const passing = KeyValueStore.prefix(all, keptUntilSignOut(person));
-	const at = (key: string) => (key === VIEWS ? passing : store);
+	const at = (key: string) => (isOfViews(key) ? passing : store);
 	return {
-		keys: Effect.map(store.keys, (keys) => [...keys, VIEWS]),
+		keys: Effect.map(store.keys, (keys) => [...keys, ...OF_VIEWS]),
 		get: (key: string) => at(key).get(key),
 		set: (key: string, value: string) => at(key).set(key, value),
 		remove: (key: string) => at(key).remove(key)
@@ -73,7 +77,7 @@ const askedAt = (choice: Choice | undefined) => {
 };
 
 export const keptWith = (mine: Kept, stored: Kept): Kept => ({
-	...stored,
+	...keptAfter(stored, OPENED_VIEWS, mine[OPENED_VIEWS] ?? {}),
 	...Object.fromEntries(
 		Object.entries(mine).filter(
 			([key, choice]) => isInTab(key) || (key in stored && askedAt(choice) > askedAt(stored[key]))

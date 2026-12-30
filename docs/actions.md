@@ -117,6 +117,7 @@ export class Coupons extends Records.Resource('Coupons', {
 | `removes`           | `true` when the record is gone after the command                                                                      |
 | `archives`          | `true` when the command [archives the record](#archive-with-a-rule-of-your-own)                                       |
 | `restores`          | `true` when the command [brings an archived record back](#restore-an-archived-record)                                 |
+| `undoneBy`          | the command that [takes this one back](#take-back-a-change)                                                           |
 | `shape`             | `dialog`, `panel` or `page`. Without it, the inputs and their sections decide                                         |
 
 TypeScript refuses a name in `given`, `when` or `refusals` that the command or the record does not have.
@@ -314,6 +315,93 @@ export class Mugs extends Records.Resource('Mugs', {
 | no answer comes                   | a message that offers "Try again". It sends the same command again, and the server counts it once |
 | a selection has up to 100 records | the run starts on the click                                                                       |
 | a selection has more              | a dialog asks once, with the number of records                                                    |
+
+## Take back a change
+
+After a save, a message says "Hinge saved" with the button "Undo". `Ctrl Z` or `Cmd Z` outside a field does the same while no form is open. The message stays for 10 seconds, and longer while it has the pointer or the focus. It stands over a change of page, and the next save takes its place. This holds for the form, for a value in the list, for a move in the calendar and for "Go back to this".
+
+Undo runs the update action of the resource with the former values of the fields that this save changed. The rights, the checks and the history are those of the form. The history keeps both entries. All fields of the save go back together, or none does:
+
+| What happened after the save                | What the person reads                                              |
+| ------------------------------------------- | ------------------------------------------------------------------ |
+| nothing, or a change of other fields        | "Price is 14.00 € again"                                           |
+| somebody else changed the same field        | "Price stays 13.00 €. Bo Lind changed it meanwhile."               |
+| the record that the field named is archived | "Supplier stays Brio. ACME can no longer be chosen."               |
+| a check refuses the former value            | "The change stays", with the text of the check                     |
+| the field is closed to the person now       | "The change stays. Price is closed to you now."                    |
+| somebody archived the record                | "The change stays. Bo Lind archived it."                           |
+| the person may no longer change the record  | "The change stays. You can no longer change this product."         |
+| no answer comes                             | a message that offers "Try again". The server counts the undo once |
+
+A message about a refusal stays until the person closes it, and "Open" leads to the record. A save has no "Undo" when it creates a record, when it runs an update command of your own, or when it changes a list of parts, a list of keys and values, a file or a link.
+
+A command of your own has "Undo" when `undoneBy` names the command that takes it back. That one has the `id` of the record as its only input, and an action of the same resource sends it. The start names the action when none does, and when `undoneBy` stands beside `answer` or `removes`, or on an action without `on`. The message has no button either when the server may refuse the second action: for a person without its right, for one with `during` or `blockedBy`, and for one that asks for another state of the record, such as `restores` after an action that archives nothing. These two put a lamp on sale and take it off:
+
+```ts lamps.ts
+import * as Domain from '@alchemy.run/domain';
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { RecordArchived, RecordMissing, RecordUnfit, snapshotOf } from 'pilaster/domain';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const Lamp = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	onSale: Schema.Boolean
+});
+
+const shared = {
+	middleware: [SignedIn],
+	input: { id: Schema.String },
+	rejects: [RecordMissing, RecordArchived, RecordUnfit]
+} as const;
+
+class LampPutOnSale extends Domain.Event('LampPutOnSale', snapshotOf(Lamp)) {}
+class LampTakenOffSale extends Domain.Event('LampTakenOffSale', snapshotOf(Lamp)) {}
+class PutOnSale extends Domain.Command('PutOnSale', { ...shared, events: [LampPutOnSale] }) {}
+class TakeOffSale extends Domain.Command('TakeOffSale', {
+	...shared,
+	events: [LampTakenOffSale]
+}) {}
+
+export class LampRecord extends Records.Aggregate('Lamp', {
+	schema: Lamp,
+	right: SignedIn,
+	commands: [PutOnSale, TakeOffSale],
+	decide: { PutOnSale: () => ({ onSale: true }), TakeOffSale: () => ({ onSale: false }) }
+}) {}
+
+class PutOn extends Admin.Action('PutOnSale', {
+	command: PutOnSale,
+	right: SignedIn,
+	on: LampRecord.schema,
+	title: 'Put on sale',
+	when: { onSale: [false] },
+	given: { id: 'id' },
+	done: 'put on sale',
+	undoneBy: TakeOffSale
+}) {}
+
+class TakeOff extends Admin.Action('TakeOffSale', {
+	command: TakeOffSale,
+	right: SignedIn,
+	on: LampRecord.schema,
+	title: 'Take off sale',
+	when: { onSale: [true] },
+	given: { id: 'id' },
+	done: 'taken off sale'
+}) {}
+
+export class Lamps extends Records.Resource('Lamps', {
+	from: LampRecord,
+	right: SignedIn,
+	title: 'name',
+	actions: [PutOn, TakeOff]
+}) {}
+```
+
+A change that already had an effect outside of the panel, such as a mail, takes [`Admin.lasting`](fields.md#from-an-annotation) at its field. The message of that save has your sentence and no button.
 
 ## Restore an archived record
 

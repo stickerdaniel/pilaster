@@ -30,12 +30,12 @@ import { menuOf } from './menu.ts';
 import type { Navigation } from './navigation.ts';
 import { NOT_FOUND, type AnyRoutes } from './routes.ts';
 import { recentIn } from './own-store.ts';
-import { Choice, keptBy } from './person-store.ts';
+import { Kept, keptBy } from './person-store.ts';
 import { Here } from './search-here.ts';
 import { modKey, SEARCH_FIELD } from './search-keys.ts';
 import { searchRowsOf, type Group, type Row } from './search-rows.ts';
 import { searchingOf } from './searching.ts';
-import { viewsIn } from './view-store.ts';
+import { allIn } from './view-store.ts';
 
 const SearchMessage = UiSchema.TaggedEnum({
 	ChangedPhone: { phone: Schema.Boolean },
@@ -212,7 +212,7 @@ export const searchOf = (
 		text: Schema.String,
 		person: Schema.String,
 		here: Schema.NullOr(Here),
-		views: Schema.optional(Choice),
+		views: Kept,
 		triggerId: Schema.NullOr(Schema.String)
 	});
 
@@ -248,7 +248,7 @@ export const searchOf = (
 						typed: $.model.term,
 						searching,
 						recent: $.model.recent,
-						views: viewsIn({ views })
+						views: allIn(views)
 					});
 					const goal = groups.flatMap(({ rows }) => rows).find((row) => row.id === id)?.goal;
 					if (goal?._tag === 'Link')
@@ -305,7 +305,7 @@ export const searchOf = (
 					typed: term,
 					searching: shown(term, h.queries),
 					recent,
-					views: viewsIn({ views })
+					views: allIn(views)
 				});
 				const rows = groups.flatMap(({ rows }) => rows);
 				const items = groups.flatMap((group) =>

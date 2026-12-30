@@ -113,7 +113,7 @@ test('a person who may not read a record gets none of its languages back', () =>
 				revision: 1,
 				changes: { title: { fr: 'Scie' } }
 			});
-			expect(reply).toEqual({ record: { id: 'saw', revision: 2 } });
+			expect(reply).toEqual({ record: { id: 'saw', revision: 2 }, changed: ['title.fr'] });
 		})
 	));
 

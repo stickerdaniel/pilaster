@@ -1,7 +1,7 @@
 import * as Schema from 'effect/Schema';
 import { Component, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { AnyRow, labelsOf, type Kit } from '../pages/kit.ts';
+import { AnyRow, Before, labelsOf, type Kit } from '../pages/kit.ts';
 import { RouteValue } from '../pages/routes.ts';
 import { SavedChange } from '../pages/saved.ts';
 import { Attempt } from '../resource/resource-queries.ts';
@@ -95,6 +95,7 @@ export type CellsProps = typeof CellsProps.Type;
 export const MOVED = -1;
 export const MOVING = -2;
 export const REMOVED = -3;
+export const SAVED = -4;
 
 export const NO_CELLS: Cells = {
 	all: [],
@@ -122,7 +123,7 @@ export type CellsMessage = typeof CellsMessage.Type;
 export type CellsAsked = Extract<CellsMessage, { readonly _tag: (typeof RECEIVES)[number] }>;
 
 export const CellsEvents = UiSchema.TaggedEnum({
-	Saved: { change: SavedChange, undoable: Schema.Boolean },
+	Saved: { change: SavedChange, undoable: Schema.Boolean, before: Schema.optional(Before) },
 	Moving: { is: Schema.Boolean }
 });
 export type CellsEvents = typeof CellsEvents.Type;
