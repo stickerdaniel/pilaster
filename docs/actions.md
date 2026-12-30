@@ -374,7 +374,7 @@ export class Visits extends Records.Resource('Visits', {
 }) {}
 ```
 
-The question before a hall is archived says "31 visits name this hall, 14 of them open". The line opens the list of these visits in a new tab. `open` names the values of a filter that count as open. Without it, the line has the first number alone. An `Admin.Resource` has the second number when its query `total` takes these filters too.
+The question before a hall is archived says "31 visits name this hall, 14 of them open". The line opens the list of these visits in a new tab. `open` names the values of a filter that count as open, and an archived visit is never open. Without `open`, or when `open` holds the field that names the hall, the line has the first number alone. An `Admin.Resource` has the second number when its query `total` takes these filters too.
 
 | The records that name it                                                                                                             | What the person reads                                                     |
 | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
@@ -387,7 +387,11 @@ The question before a hall is archived says "31 visits name this hall, 14 of the
 | belong to an [`Admin.Resource`](dashboards.md#a-resource-with-queries-of-your-own) whose query `total` takes no filter for the field | "Records that the panel cannot count may name this hall too."             |
 | have no answer after a second                                                                                                        | "The number of visits is unknown right now." The person can still archive |
 
-A selection has one question with the sums. "Select all" has the sentence "Other records may name some of them."
+An action of your own with `removes` has this question too, above its inputs. [`ask: false`](#run-it-on-the-click) leaves it out.
+
+A number that takes longer than 200 ms brings the question, also when it is zero. After a question there is no "Undo".
+
+A selection has one question with the sums, and the sums include ticked records that name each other. "Select all" has the sentence "Other records may name some of them."
 
 The number forbids nothing. A visit can come in between the question and the click. It keeps the hall, and its page shows the mark "Archived" beside the name.
 

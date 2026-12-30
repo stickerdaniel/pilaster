@@ -91,7 +91,16 @@ export const hangingOf = (kit: Kit, action: AnyAction) => {
 				[naming.field]: ids ?? [],
 				...(archivesIn(naming) && { [ARCHIVED]: action.removes ? [false, true] : [false] })
 			};
-			return { key: String(index), naming, asked, open: open && { ...asked, ...(open as Asked) } };
+			return {
+				key: String(index),
+				naming,
+				asked,
+				open: open && {
+					...asked,
+					...(open as Asked),
+					...(archivesIn(naming) && { [ARCHIVED]: [false] })
+				}
+			};
 		});
 		const them = isAlone ? `this ${noun.one}` : 'them';
 		const unseen = `Records that you cannot see may name ${them} too.`;
@@ -304,9 +313,10 @@ export const hangingOf = (kit: Kit, action: AnyAction) => {
 			({ restores, right }) => restores && holds(person)(right)
 		);
 		return {
-			text: action.removes
-				? 'Nobody will be able to restore them.'
-				: `They will leave the list.${mayRestore ? ' You can restore them.' : ''}`,
+			...(action.command === resource.erases && { text: 'Nobody will be able to restore them.' }),
+			...(action.archives && {
+				text: `They will leave the list.${mayRestore ? ' You can restore them.' : ''}`
+			}),
 			...(count > 1 &&
 				action.dismiss === `Keep ${noun.one}` && {
 					dismiss: `Keep ${count.toLocaleString('en')} ${noun.other}`

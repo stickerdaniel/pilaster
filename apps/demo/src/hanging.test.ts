@@ -34,6 +34,8 @@ const choose = (session: Session, count: number, title = 'Archive') =>
 		yield* session.click(HtmlLocator.role('menuitem', { name: `${title} ${count} suppliers` }));
 		yield* session.answered;
 	});
+const tick = (session: Session, name: string) =>
+	session.click(HtmlLocator.role('checkbox', { name }));
 const confirm = (session: Session, name: string) =>
 	Effect.gen(function* () {
 		yield* session.wait('1 second');
@@ -144,6 +146,129 @@ test('archived products count before a deletion, and not before an archive', () 
 		})
 	));
 
+test('products that are archived themselves are none of the open ones before a deletion', () =>
+	run(
+		Effect.gen(function* () {
+			const trade = yield* openTrade;
+			yield* supply(trade, ['Acme']);
+			yield* produce(trade, 3, () => ({ state: 'stocked' }));
+			yield* Effect.forEach(['product-0', 'product-1'], (id) =>
+				kept(trade.client.ArchiveProduct({ id }), (options) =>
+					trade.client.ProductDetails({ id }, options)
+				)
+			);
+			const session = yield* trade.open('/suppliers/acme');
+			yield* press(session, 'Archive');
+			yield* confirm(session, 'Archive supplier');
+			yield* press(session, 'Delete');
+			expect(linksIn(session)[0]).toBe(`3 products name this supplier, 1 of them open${NEW_TAB}`);
+		})
+	));
+
+const hire = Effect.fn(function* ({ client }: Trade, names: readonly string[]) {
+	yield* Effect.forEach(names, (name) => {
+		const id = name.toLowerCase();
+		return kept(client.CreateClerk({ id, name }), (options) =>
+			client.ClerkDetails({ id }, options)
+		);
+	});
+});
+const report = Effect.fn(function* (
+	{ client }: Trade,
+	count: number,
+	of: (index: number) => { readonly reporterId: string; readonly resolverId: string | null }
+) {
+	const ids = Array.from({ length: count }, (_, index) => `ticket-${index}`);
+	yield* Effect.forEach(ids, (id, index) =>
+		kept(client.CreateTicket({ id, name: id, ...of(index) }), (options) =>
+			client.TicketDetails({ id }, options)
+		)
+	);
+});
+const questionIn = ({ root }: Session) => root.all(surface).map(Locator.textOf).join(' ');
+
+test('a line has no open ones when the field that names the record says what is open', () =>
+	run(
+		Effect.gen(function* () {
+			const trade = yield* openTrade;
+			yield* hire(trade, ['Ada', 'Ben']);
+			yield* report(trade, 6, (index) => ({
+				reporterId: index < 3 ? 'ada' : 'ben',
+				resolverId: index < 2 ? 'ada' : null
+			}));
+			const session = yield* trade.open('/clerks/ada');
+			yield* press(session, 'Archive');
+			expect(linksIn(session)).toEqual([
+				`3 tickets name this clerk as their reporter, 1 of them open${NEW_TAB}`,
+				`2 tickets name it as their resolver${NEW_TAB}`
+			]);
+		})
+	));
+
+test('an action with ask: false runs on the click for a record that others name', () =>
+	run(
+		Effect.gen(function* () {
+			const trade = yield* openTrade;
+			yield* hire(trade, ['Ada']);
+			yield* report(trade, 1, () => ({ reporterId: 'ada', resolverId: null }));
+			const session = yield* trade.open('/clerks/ada');
+			yield* press(session, 'Retire');
+			yield* session.expect(surface).toBeAbsent();
+			yield* session.expect(Locator.text('Ada is retired')).toExist();
+			expect(askedAbout(trade)).not.toContain('Tickets');
+		})
+	));
+
+test('a form with an input starts at the input, and a question without one at the way out', () =>
+	run(
+		Effect.gen(function* () {
+			const trade = yield* openTrade;
+			yield* hire(trade, ['Ada']);
+			yield* report(trade, 1, () => ({ reporterId: 'ada', resolverId: null }));
+			const first = Locator.inside(surface, Locator.attr('autofocus', ''));
+			const session = yield* trade.open('/clerks/ada');
+			yield* press(session, 'Dismiss');
+			expect(linksIn(session)[0]).toBe(
+				`1 ticket names this clerk as its reporter, and it is open${NEW_TAB}`
+			);
+			yield* session.expect(Locator.and(first, HtmlLocator.role('textbox'))).toExist();
+			expect(session.root.all(first)).toHaveLength(1);
+			yield* press(session, 'Cancel');
+			yield* press(session, 'Archive');
+			yield* session.expect(Locator.and(first, button('Keep clerk'))).toExist();
+			expect(session.root.all(first)).toHaveLength(1);
+		})
+	));
+
+test('only a deletion says that nobody will be able to restore the ticked ones', () =>
+	run(
+		Effect.gen(function* () {
+			const trade = yield* openTrade;
+			const FOR_GOOD = 'Nobody will be able to restore them.';
+			yield* hire(trade, ['Ada', 'Ben']);
+			const clerks = yield* trade.open('/clerks');
+			yield* tick(clerks, 'Select Ada');
+			yield* tick(clerks, 'Select Ben');
+			yield* press(clerks, 'Actions for 2 selected clerks');
+			yield* clerks.click(HtmlLocator.role('menuitem', { name: 'Dismiss 2 clerks' }));
+			yield* clerks.answered;
+			yield* asks(clerks);
+			expect(questionIn(clerks)).not.toContain(FOR_GOOD);
+
+			yield* supply(trade, ['Acme', 'Brio']);
+			yield* Effect.forEach(['acme', 'brio'], (id) =>
+				kept(trade.client.ArchiveSupplier({ id }), (options) =>
+					trade.client.SupplierDetails({ id }, options)
+				)
+			);
+			const suppliers = yield* trade.open('/suppliers?archived=true');
+			yield* tick(suppliers, 'Select Acme');
+			yield* tick(suppliers, 'Select Brio');
+			yield* choose(suppliers, 2, 'Delete');
+			expect(questionIn(suppliers)).toContain(FOR_GOOD);
+		})
+	));
+
 test('a person who may not list products reads the same question, with and without a product', () =>
 	run(
 		Effect.gen(function* () {
@@ -246,9 +371,6 @@ test('a second press right after the question opens archives nothing', () =>
 			yield* session.expect(Locator.and(button('Archive supplier'), Locator.not(isOff))).toExist();
 		})
 	));
-
-const tick = (session: Session, name: string) =>
-	session.click(HtmlLocator.role('checkbox', { name }));
 
 test('one question has the sums for two ticked suppliers, and a bundle of both counts once', () =>
 	run(

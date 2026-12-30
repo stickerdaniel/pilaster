@@ -8,7 +8,13 @@ import * as References from 'effect/References';
 import * as Schema from 'effect/Schema';
 import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
-import { connect, RecordStore } from '#repo/source-domain';
+import {
+	connect,
+	RecordArchived,
+	RecordMissing,
+	RecordStore,
+	snapshotOf
+} from '#repo/source-domain';
 import { Caller, pagesOf, queriesOf } from '#repo/ui';
 import { ActingPerson, carry, holds, MayChangeRooms, MayOpenRooms } from '../acting.ts';
 import { GuardsLive, Sessions } from '../acting-live.ts';
@@ -120,6 +126,75 @@ class Bundles extends Records.Resource('Bundles', {
 	title: 'name'
 }) {}
 
+const Clerk = Schema.Struct(Named);
+class ClerkRetired extends Domain.Event('ClerkRetired', snapshotOf(Clerk)) {}
+class ClerkDismissed extends Domain.Event('ClerkDismissed', snapshotOf(Clerk)) {}
+class RetireClerk extends Domain.Command('RetireClerk', {
+	middleware: [ActingPerson],
+	input: { id: Schema.String },
+	events: [ClerkRetired],
+	rejects: [RecordMissing, RecordArchived]
+}) {}
+class DismissClerk extends Domain.Command('DismissClerk', {
+	middleware: [ActingPerson],
+	input: { id: Schema.String, reason: Schema.String },
+	events: [ClerkDismissed],
+	rejects: [RecordMissing, RecordArchived]
+}) {}
+class ClerkRecord extends Records.Aggregate('Clerk', {
+	schema: Clerk,
+	right: ActingPerson,
+	commands: [RetireClerk, DismissClerk],
+	decide: {
+		RetireClerk: () => ({ archived: true }),
+		DismissClerk: () => ({ archived: true })
+	}
+}) {}
+class Retire extends Admin.Action('Retire', {
+	command: RetireClerk,
+	right: ActingPerson,
+	on: ClerkRecord.schema,
+	title: 'Retire',
+	ask: false,
+	done: 'retired',
+	given: { id: 'id' },
+	when: { archived: [false] },
+	removes: true
+}) {}
+class Dismiss extends Admin.Action('Dismiss', {
+	command: DismissClerk,
+	right: ActingPerson,
+	on: ClerkRecord.schema,
+	title: 'Dismiss',
+	many: true,
+	given: { id: 'id' },
+	when: { archived: [false] },
+	removes: true
+}) {}
+class Clerks extends Records.Resource('Clerks', {
+	from: ClerkRecord,
+	right: ActingPerson,
+	title: 'name',
+	actions: [Retire, Dismiss]
+}) {}
+
+const toClerk = Schema.String.pipe(Admin.refersTo(() => ClerkRecord.schema));
+class TicketRecord extends Records.Aggregate('Ticket', {
+	schema: Schema.Struct({
+		...Named,
+		reporterId: toClerk.annotate({ title: 'Reporter' }),
+		resolverId: Schema.NullOr(toClerk.annotate({ title: 'Resolver' }))
+	}),
+	right: ActingPerson
+}) {}
+class Tickets extends Records.Resource('Tickets', {
+	from: TicketRecord,
+	right: ActingPerson,
+	title: 'name',
+	filters: ['resolverId'],
+	open: { resolverId: [null] }
+}) {}
+
 const Shipment = Schema.Struct({
 	...Named,
 	depotId: Schema.String.pipe(Admin.refersTo(() => DepotRecord.schema)),
@@ -178,7 +253,17 @@ class Crossings extends Admin.Resource('Crossings', {
 	title: 'name'
 }) {}
 
-const made = [Suppliers, Makers, Depots, Carriers, Harbours, Products, Bundles] as const;
+const made = [
+	Suppliers,
+	Makers,
+	Depots,
+	Carriers,
+	Harbours,
+	Products,
+	Bundles,
+	Clerks,
+	Tickets
+] as const;
 const resources = Records.all(...made);
 class Trade extends Domain.Model('Trade', resources) {}
 class TradeApi extends Domain.Api('TradeApi', { model: Trade }) {}

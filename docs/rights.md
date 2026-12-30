@@ -185,7 +185,7 @@ export class Pickups extends Admin.Resource('Pickups', {
 }) {}
 ```
 
-`PickupCount` takes a filter by `voucherId`, so the question has the number of pickups. The office reads it without the sentence, and a clerk with it.
+`PickupCount` takes a filter by `voucherId`, so the question has the number of pickups. The office reads it without the sentence.
 
 `Records.Resource` takes the answer from `sees`, so it needs no `narrows`.
 

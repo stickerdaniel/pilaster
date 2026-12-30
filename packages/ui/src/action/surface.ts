@@ -85,6 +85,7 @@ const SurfaceProps = Schema.Struct({
 	late: Schema.Boolean,
 	waits: Schema.Boolean,
 	holds: Schema.optional(Schema.Boolean),
+	startsAtDismiss: Schema.optional(Schema.Boolean),
 	anchor: Schema.optional(Schema.String),
 	who: Schema.NullOr(WhoIsHere),
 	run: Run
@@ -327,8 +328,9 @@ export const Surface = surfaceOf((h, { placed, phone, wide, leaving }) => {
 		const dismiss = Button(h, {
 			variant: 'outline',
 			size: 'default',
-			element:
-				holds === undefined ? parts.close(h.button) : parts.initialFocus(parts.close(h.button)),
+			element: h.props.startsAtDismiss
+				? parts.initialFocus(parts.close(h.button))
+				: parts.close(h.button),
 			props: { disabled: sending }
 		}).children(refused || answered ? 'Close' : h.props.dismiss);
 		const keep = Button(h, {

@@ -64,7 +64,7 @@ export const hangingFor = (
 			const { resource } = each;
 			const isHidden = mayHide(resource, person);
 			const mayAsk = Object.keys(resource.open ?? {}).every(
-				(field) => countsBy(resource, field) && !isHidden(field)
+				(field) => field !== each.field && countsBy(resource, field) && !isHidden(field)
 			);
 			return { ...each, open: mayAsk ? resource.open : undefined };
 		}),

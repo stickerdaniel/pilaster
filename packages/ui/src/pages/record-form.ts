@@ -1153,7 +1153,8 @@ export const recordFormOf = (
 			const refusedEntries = inOrder.filter(isRefused);
 			const refused = refusedEntries.map(({ field }) => field);
 			const hasLinks = paged && groups.length > (listed.length > 0 ? 1 : 2);
-			const startsBelow = firstOpen > 0 || (paged && (hasLinks || isSwitched));
+			const hasBox = !answer && asked?.box !== undefined;
+			const startsBelow = firstOpen > 0 || (paged ? hasLinks || isSwitched : hasBox);
 			const first = startsBelow ? inOrder[firstOpen] : undefined;
 
 			const problemsAt = (items: readonly Entry[]) =>
@@ -1489,6 +1490,7 @@ export const recordFormOf = (
 					anchor: h.props.anchor,
 					who: h.props.who,
 					run,
+					startsAtDismiss: hasBox && firstOpen < 0,
 					...(!answer && asked?.props)
 				},
 				onEmit: {

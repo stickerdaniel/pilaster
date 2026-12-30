@@ -138,7 +138,7 @@ const MOST_AT_ONCE = 100;
 
 const standsLast = ({ removes, archives, restores }: AnyAction) => removes || archives || restores;
 
-export const weighs = ({ archives, removes }: AnyAction) => archives || removes;
+export const weighs = ({ ask, archives, removes }: AnyAction) => ask && (archives || removes);
 
 export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
