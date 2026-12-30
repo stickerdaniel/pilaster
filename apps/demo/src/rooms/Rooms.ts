@@ -44,7 +44,8 @@ class Close extends Admin.Action('Close', {
 	on: Room,
 	many: true,
 	title: 'Close room',
-	titleOfMany: (count) => `Close ${count} rooms for bookings`,
+	titleOfMany: (count) =>
+		`Close ${count.toLocaleString('en')} ${count === 1 ? 'room' : 'rooms'} for bookings`,
 	dismiss: 'Keep open',
 	when: { status: ['open'] },
 	blockedBy: blocksClosing,

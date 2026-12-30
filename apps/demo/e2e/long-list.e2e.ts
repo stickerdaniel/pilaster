@@ -358,17 +358,17 @@ test('a list of more than 10,000 rows names the limit instead of All', async ({ 
 	await page.route('**/api/', async (route) => {
 		if (!route.request().postData()?.includes('"tag":"BookingCount"')) return route.fallback();
 		const answer = await route.fetch();
-		const body = (await answer.text()).replace('"value":1000', '"value":10001');
+		const body = (await answer.text()).replace('"value":1000', '"value":100001');
 		return route.fulfill({ response: answer, body });
 	});
 	await open(page, full, { path: `/bookings?${ALL}` });
-	await expect(foot(page, '10,001 bookings')).toBeVisible();
-	await expect(foot(page, 'Page 1 of 101')).toBeVisible();
+	await expect(foot(page, '100,001 bookings')).toBeVisible();
+	await expect(foot(page, 'Page 1 of 1,001')).toBeVisible();
 	await sizes(page).click();
 	const limit = page.getByRole('option', { name: 'All, up to 10,000' });
 	await expect(limit).toHaveAttribute('aria-disabled', 'true');
 	await limit.click({ force: true });
-	await expect(foot(page, 'Page 1 of 101')).toBeVisible();
+	await expect(foot(page, 'Page 1 of 1,001')).toBeVisible();
 });
 
 test('a source without places has no All', async ({ page }) => {
