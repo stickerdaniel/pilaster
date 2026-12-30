@@ -259,7 +259,7 @@ export class Mugs extends Records.Resource('Mugs', {
 
 Archive takes a record out of the list, and nobody can change it. Above each list stand two links, "Active" and "Archived", each with the number of its records. Both follow the search and the filters. "Archived" shows the last archived record first, with the day and the person. A link has no number for a person whom the server refuses the count.
 
-Archive runs on the click for one record, and a message says "Hinge archived" with the button "Undo". `Ctrl Z` or `Cmd Z` outside a field does the same. The message stays for 10 seconds, and longer while it has the pointer or the focus. A selection asks before it archives.
+Archive runs on the click for one record that no other record names, and a message says "Hinge archived" with the button "Undo". `Ctrl Z` or `Cmd Z` outside a field does the same. The message stays for 10 seconds, and longer while it has the pointer or the focus. A record that others name [asks first](#what-still-names-a-record), and so does a selection.
 
 Later, a person with the `right` of the aggregate restores the record on its page, in the menu of its row, or for a selection of archived records. Restore [runs on the click](#run-it-on-the-click). Each value is back, and the history says "Restored" with the name. A record that refers to an archived one shows the mark "Archived" beside its name.
 
@@ -334,6 +334,67 @@ export class Repairs extends Records.Resource('Repairs', {
 `decide` sees one record. For a rule over other records, such as "one active repair per title", give the command a middleware that counts them.
 
 `RecordNotArchived` in `rejects` answers for a record that is back already. Without it, the command runs on an active record too.
+
+## What still names a record
+
+A person who archives or deletes a record reads first what names it. Each field with `Admin.refersTo` counts by itself, so a new resource is in the question from its first day:
+
+```ts visits.ts
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+class HallRecord extends Records.Aggregate('Hall', {
+	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	right: SignedIn
+}) {}
+
+export class Halls extends Records.Resource('Halls', {
+	from: HallRecord,
+	right: SignedIn,
+	title: 'name'
+}) {}
+
+class VisitRecord extends Records.Aggregate('Visit', {
+	schema: Schema.Struct({
+		id: Schema.String,
+		guest: Schema.String,
+		hallId: Schema.String.pipe(Admin.refersTo(() => HallRecord.schema)),
+		state: Admin.Choice({ requested: 'Requested', confirmed: 'Confirmed', over: 'Over' })
+	}),
+	right: SignedIn
+}) {}
+
+export class Visits extends Records.Resource('Visits', {
+	from: VisitRecord,
+	right: SignedIn,
+	title: 'guest',
+	filters: ['state'],
+	open: { state: ['requested', 'confirmed'] }
+}) {}
+```
+
+The question before a hall is archived says "31 visits name this hall, 14 of them open". The line opens the list of these visits in a new tab. `open` names the values of a filter that count as open, and an archived visit is never open. Without `open`, or when `open` holds the field that names the hall, the line has the first number alone. An `Admin.Resource` has the second number when its query `total` takes these filters too.
+
+| The records that name it                                                                                                             | What the person reads                                                     |
+| ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| none, and the person sees every resource that could name it                                                                          | nothing before an archive, which runs on the click                        |
+| are active                                                                                                                           | their number, a line for each field                                       |
+| are archived                                                                                                                         | their number before Delete, and nothing before Archive                    |
+| name it in a list of references                                                                                                      | their number. A visit of two selected halls counts once                   |
+| name it in a [part](fields.md#parts-of-a-record)                                                                                     | "Visits may name this hall in their stops."                               |
+| are out of sight for this person, or [could be](rights.md#what-the-question-before-an-archive-says)                                  | "Records that you cannot see may name this hall too."                     |
+| belong to an [`Admin.Resource`](dashboards.md#a-resource-with-queries-of-your-own) whose query `total` takes no filter for the field | "Records that the panel cannot count may name this hall too."             |
+| have no answer after a second                                                                                                        | "The number of visits is unknown right now." The person can still archive |
+
+An action of your own with `removes` has this question too, above its inputs. [`ask: false`](#run-it-on-the-click) leaves it out.
+
+A number that takes longer than 200 ms brings the question, also when it is zero. After a question there is no "Undo".
+
+A selection has one question with the sums, and the sums include ticked records that name each other. "Select all" has the sentence "Other records may name some of them."
+
+The number forbids nothing. A visit can come in between the question and the click. It keeps the hall, and its page shows the mark "Archived" beside the name.
 
 ## Run it on many records
 
@@ -428,7 +489,7 @@ export const sendAllPacked = Effect.gen(function* () {
 });
 ```
 
-- `chosen` takes `{ search, filters }` for everything that matches when the run begins, or `{ ids }` for at most 1,000 records.
+- `chosen` takes `{ search, filters }` for everything that matches when the run begins, or `{ ids }` for at most 1,000 records. `except` beside `search` and `filters` takes the ids of up to 1,000 records that will stay as they are, and the query for the number of records, such as `PartCount`, takes it too. `lens` takes the name of a [lens](lenses.md#a-run-on-a-lens) and limits the run to its records.
 - `id` is the name of the run, and each is good for one run. A script that runs each week puts the week into it, such as `weekly-2027-01-04`. A second start with the same `id` answers `PilasterRunIdTaken`, so a script that starts twice sends nothing twice. `PilasterRunNotYours` says that somebody else took the `id`, or that nobody knows after 7 days whose run it was. Nothing was sent then. Look at the records before you take another `id`: when the first run was yours, a second one does its work twice.
 - The other inputs are those that the action asks a person for. `given` fills the rest from each record.
 

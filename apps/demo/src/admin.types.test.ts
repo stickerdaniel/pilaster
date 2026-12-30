@@ -82,6 +82,11 @@ const RESOURCE = `export const resource = Admin.Resource('Bookings', {
 });
 `;
 
+const OPENING = RESOURCE.replace(
+	"	filters: ['status'],",
+	"	filters: ['status'],\n	open: { status: ['confirmed'] },"
+);
+
 const DATED = RESOURCE.replace(
 	'	create: Create,',
 	`	calendar: {
@@ -1343,6 +1348,18 @@ const CASES: readonly Case[] = [
 		),
 		change: ['filterAs: { end:', 'filterAs: { start:'],
 		message: 'The field start has values to filter by and is no filter, so add it to filters'
+	},
+	{
+		name: 'an open value that the field does not have',
+		valid: OPENING,
+		change: ["open: { status: ['confirmed'] }", "open: { status: ['vanished'] }"],
+		message: `Type '"vanished"' is not assignable`
+	},
+	{
+		name: 'an open value of a field without a filter',
+		valid: OPENING,
+		change: ["open: { status: ['confirmed'] }", "open: { code: ['A'] }"],
+		message: "'code' does not exist"
 	},
 	{
 		name: 'a text in a language that the admin does not have',

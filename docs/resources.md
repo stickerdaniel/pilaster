@@ -11,33 +11,35 @@ A resource is one kind of record in the admin, such as the products of the shop.
 
 `from`, `right` and `title` are required.
 
-| Option             | What it sets                                                                                 | Without it                                  |
-| ------------------ | -------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| `from`             | the aggregate with the schema                                                                |                                             |
-| `right`            | the right to read the list and the page                                                      |                                             |
-| `title`            | the field that names a record in links, headings and choices                                 |                                             |
-| `search`           | the fields that the search reads                                                             | the list has no search                      |
-| `inSearch`         | `false` keeps the records out of the [search over all resources](#search-over-all-resources) | they are in it                              |
-| `filters`          | the fields with a [filter](#filter-a-list), of any kind but a list and parts                 | the list has the links for archived records |
-| `filterGroups`     | filters by yes or no that [stand together](#filter-a-list)                                   | each filter stands alone                    |
-| `sorts`            | the columns that sort the list, the first one at the start                                   | the list has the order of the `id`          |
-| `list`             | the columns a list starts with                                                               | every field but the `id`                    |
-| `editInList`       | the columns that a person [changes in the list](#change-a-value-in-the-list)                 | the form alone changes a record             |
-| `exports`          | the right to [save the list as a file](#export-a-list)                                       | the list has no export                      |
-| `detail`           | the rows of the page                                                                         | every field, and the `id` at the end        |
-| `sections`         | groups of fields on the page and in the form                                                 | one group                                   |
-| `widths`           | the width of a column in pixels                                                              | the width of its field type                 |
-| `noun`             | the words for one record and for many                                                        | made from the name of the resource          |
-| `group`            | a heading in the menu above the resource                                                     | no heading                                  |
-| `inMenu`           | `false` takes the list out of the menu                                                       | in the menu                                 |
-| `links`            | links on the page, in the menu of a row and above the list                                   | none                                        |
-| `lists`            | the lists of other resources on the page                                                     | none                                        |
-| `lenses`           | [second lists](lenses.md), each for one task                                                 | none                                        |
-| `calendar`         | the two times of a record that place it in a [calendar](calendars.md)                        | no calendar                                 |
-| `note`             | a short text beside the name, such as "3 seats", in a [calendar](calendars.md#options)       | no text                                     |
-| `create`, `update` | an [action](actions.md) of your own in place of the form                                     | the forms made from the schema              |
-| `actions`          | [actions](actions.md) of your own                                                            | archive alone                               |
-| `version`          | a number to raise after a [change of the schema](storage.md)                                 | 0                                           |
+| Option             | What it sets                                                                                                       | Without it                                  |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------- |
+| `from`             | the aggregate with the schema                                                                                      |                                             |
+| `right`            | the right to read the list and the page                                                                            |                                             |
+| `title`            | the field that names a record in links, headings and choices                                                       |                                             |
+| `search`           | the fields that the search reads                                                                                   | the list has no search                      |
+| `inSearch`         | `false` keeps the records out of the [search over all resources](#search-over-all-resources)                       | they are in it                              |
+| `filters`          | the fields with a [filter](#filter-a-list), of any kind but a list and parts                                       | the list has the links for archived records |
+| `open`             | the values of filters that count as open in the [question before an archive](actions.md#what-still-names-a-record) | the question has one number                 |
+| `filterGroups`     | filters by yes or no that [stand together](#filter-a-list)                                                         | each filter stands alone                    |
+| `sorts`            | the columns that sort the list, the first one at the start                                                         | the list has the order of the `id`          |
+| `list`             | the columns a list starts with                                                                                     | every field but the `id`                    |
+| `editInList`       | the columns that a person [changes in the list](#change-a-value-in-the-list)                                       | the form alone changes a record             |
+| `exports`          | the right to [save the list as a file](#export-a-list)                                                             | the list has no export                      |
+| `sharesViews`      | the right to [share a view of the list](#views-that-a-team-shares), or `false`                                     | the right to change the records             |
+| `detail`           | the rows of the page                                                                                               | every field, and the `id` at the end        |
+| `sections`         | groups of fields on the page and in the form                                                                       | one group                                   |
+| `widths`           | the width of a column in pixels                                                                                    | the width of its field type                 |
+| `noun`             | the words for one record and for many                                                                              | made from the name of the resource          |
+| `group`            | a heading in the menu above the resource                                                                           | no heading                                  |
+| `inMenu`           | `false` takes the list out of the menu                                                                             | in the menu                                 |
+| `links`            | links on the page, in the menu of a row and above the list                                                         | none                                        |
+| `lists`            | the lists of other resources on the page                                                                           | none                                        |
+| `lenses`           | [second lists](lenses.md), each for one task                                                                       | none                                        |
+| `calendar`         | the two times of a record that place it in a [calendar](calendars.md)                                              | no calendar                                 |
+| `note`             | a short text beside the name, such as "3 seats", in a [calendar](calendars.md#options)                             | no text                                     |
+| `create`, `update` | an [action](actions.md) of your own in place of the form                                                           | the forms made from the schema              |
+| `actions`          | [actions](actions.md) of your own                                                                                  | archive alone                               |
+| `version`          | a number to raise after a [change of the schema](storage.md)                                                       | 0                                           |
 
 Each record also has `archived`, yes or no, `revision`, a number that grows with each change, and `archivedAt` and `archivedBy`, which say [when it was archived and by whom](actions.md#restore-an-archived-record). A field of your own needs another name.
 
@@ -463,6 +465,84 @@ A resource gets one second. One that needs longer or fails is named in `unanswer
 All searches of a server together use seven connections to Postgres at most. The pool of `@effect/sql-pg` has ten, so give it more than seven when you set `maxConnections`.
 
 `inSearch: false` keeps a resource out, such as a log that nobody looks through. Its own list keeps its search.
+
+## Views that a team shares
+
+A person who may change the records of a list can share a view of it: a name with the search, the filters, the sort and the columns. Everybody who may open the list then gets this view from the server. The pages of the admin have no button for it yet. A script or a component of your own sends `PilasterShareViews` and reads the views with `PilasterPulse`. When the views take longer than 2 seconds, the answer comes without `team`.
+
+`sharesViews` names another right. `sharesViews: false` closes the list for shared views: the ones that stand reach nobody, and they come back when the word goes. A resource whose aggregate you wrote by hand shares views only with a right in `sharesViews`.
+
+```ts office.ts
+import * as Domain from '@alchemy.run/domain';
+import * as Effect from 'effect/Effect';
+import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
+import * as Schema from 'effect/Schema';
+import { Records } from './records.ts';
+import { SignedIn, type CurrentPerson } from './session.ts';
+
+export class NotAllowed extends Schema.TaggedError<NotAllowed>()('NotAllowed', {}) {}
+
+export class MayCurate extends RpcMiddleware.Service<MayCurate, { requires: CurrentPerson }>()(
+	'MayCurate',
+	{ error: NotAllowed }
+) {}
+
+export class OrderRecord extends Records.Aggregate('Order', {
+	schema: Schema.Struct({ id: Schema.String, number: Schema.String, city: Schema.String }),
+	right: SignedIn
+}) {}
+
+export class Orders extends Records.Resource('Orders', {
+	from: OrderRecord,
+	right: SignedIn,
+	title: 'number',
+	filters: ['city'],
+	sharesViews: MayCurate
+}) {}
+
+export const resources = Records.all(Orders);
+export class Office extends Domain.Model('Office', resources) {}
+export class OfficeApi extends Domain.Api('OfficeApi', { model: Office }) {}
+
+export const shareBerlin = Effect.gen(function* () {
+	const client = yield* OfficeApi.Client;
+	yield* client.PilasterShareViews({
+		change: {
+			_tag: 'KeepView',
+			view: {
+				id: crypto.randomUUID(),
+				name: 'Berlin',
+				resource: 'Orders',
+				search: '',
+				filters: { city: [{ contains: 'Berlin' }] },
+				sort: { by: 'id', descending: true },
+				columns: ['number', 'city']
+			},
+			replaces: null
+		}
+	});
+	const { team } = yield* client.PilasterPulse({ desk: null, team: null });
+	return team?.views ?? [];
+});
+```
+
+A view of a [lens](lenses.md) has its name in `lens`. Only people who may use the lens get this view.
+
+**Changing one.** `replaces` is the `version` of the view that the person read last, and `null` for a new view. `DropView` removes a view for everybody. When somebody else saved it meanwhile, the server refuses with `PilasterViewChanged`, which has the view as it stands now, the name of this person and the time.
+
+**What a person gets whose rights hide a part.** The server leaves the part out. `closedFilters` names the fields of such filters without their values. The view of this person has `mayChange: false`, and the server refuses each change and the removal with `PilasterViewClosed`. Otherwise their save would drop the hidden part for everybody.
+
+**What the project removed.** A view with a filter, a sort or a column that the list no longer has comes without it, and `hasGoneParts` is `true`. The views of a list or a lens that is gone reach nobody, and they come back with it. Remove them for good on the server:
+
+```ts old-views.ts
+import { Records } from './records.ts';
+
+export const forgetOldViews = Records.Team.forget(({ resource }) => resource === 'Offers');
+```
+
+`Records.Team.forget` asks no right. It removes each shared view that passes your test, and answers how many. The test reads the `id`, `name`, `resource`, `lens`, `search` and `filters` of the view, and in `savedBy` the name of the person who saved it last. The text of these views is out of the database when it answers.
+
+A panel holds at most 200 shared views, without those of a list or a lens that is gone or closed. [Storage](storage.md#where-shared-views-stand) says where they stand, and [Rights](rights.md#when-a-person-leaves) what happens when a person leaves.
 
 ## Group the fields
 

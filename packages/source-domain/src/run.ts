@@ -17,6 +17,7 @@ import {
 } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
 import type { beginRun, Read, Start } from './begin-run.ts';
+import { ChosenIds, except } from './chosen-ids.ts';
 import { Actor } from './flat.ts';
 import { late } from './late.ts';
 import { decisionOn, type Listed, type Origin } from './origin.ts';
@@ -27,24 +28,12 @@ import { notOfImport, onlyThese, StrictCommand, StrictQuery } from './strict.ts'
 import type { AnyWork, WorkStart } from './work.ts';
 
 export { IMPORT };
-const MOST_CHOSEN = 1000;
-
 const RunId = Schema.String.check(
 	Schema.makeFilter(
 		(id) => /^[^/\0]{1,200}$/u.test(id) || 'An id of a run has 1 to 200 characters and no slash'
 	)
 );
 const OwnRunId = RunId.check(notOfImport('An id of a run'));
-const ChosenId = Schema.String.check(
-	Schema.makeFilter((id) => /^[^\0]+$/u.test(id) || 'An id of a record is a text that is not empty')
-);
-const ChosenIds = Schema.Array(ChosenId).check(
-	Schema.makeFilter(
-		(ids) =>
-			ids.length <= MOST_CHOSEN ||
-			`An action takes at most ${MOST_CHOSEN.toLocaleString('en')} chosen records, and these are ${ids.length.toLocaleString('en')}. Choose fewer, or send search and filters`
-	)
-);
 
 export class PilasterRunStarted extends Domain.Event('PilasterRunStarted', {
 	id: Schema.String,
@@ -104,17 +93,24 @@ const begins = late(
 type ChosenBy<Filters> =
 	| { readonly ids: readonly string[] }
 	| { readonly run: string }
-	| { readonly search: string; readonly filters: Filters; readonly lens?: string };
+	| {
+			readonly search: string;
+			readonly filters: Filters;
+			readonly lens?: string;
+			readonly except?: readonly string[];
+	  };
 
-const chosenOf = <Filters>(filtered: {
-	readonly search: typeof Schema.String;
+interface AskedBy<Filters> {
+	readonly search: Schema.Codec<string>;
 	readonly filters: Schema.Codec<Filters, unknown>;
-	readonly lens: Schema.optionalKey<typeof Schema.String>;
-}) =>
+	readonly lens?: Schema.Constraint;
+}
+
+const chosenOf = <Filters>(asked: ReadonlyArray<AskedBy<Filters>>) =>
 	Schema.Union([
 		onlyThese({ ids: ChosenIds }),
 		onlyThese({ run: RunId }),
-		onlyThese(filtered)
+		...asked.map((filtered) => onlyThese({ ...filtered, except } as Schema.Struct.Fields))
 	]) as unknown as Schema.Codec<ChosenBy<Filters>>;
 
 export type Chosen = ReturnType<typeof chosenOf<Filtered['filters']>>['Type'];
@@ -176,7 +172,7 @@ const startCommand = <
 		],
 		{ chosen, ...(askedFields(action) as AskedFields<A>) },
 		[PilasterRunMissing, FieldUnseen, LensMissing],
-		`${wordsOf(action.actionName)}, for many ${many} in one run. Choose them by their ids, by a search and filters, or by the id of an import of your own that made them. Give the run an id that is not in use, such as a new UUID, and ask PilasterRunAnswer with it for the result.`
+		`${wordsOf(action.actionName)}, for many ${many} in one run. Choose them by their ids, by a search and filters, or by the id of an import of your own that made them. With a search and filters, except takes the ids of up to 1,000 records that will stay as they are. Give the run an id that is not in use, such as a new UUID, and ask PilasterRunAnswer with it for the result.`
 	);
 };
 
@@ -378,7 +374,7 @@ export const runsOf = <Session extends Right, Person extends Actor>({
 	const startOf = (
 		{ listed, log }: Pick<ManyAction, 'listed' | 'log'>,
 		action: AnyAction,
-		filtered: Parameters<typeof chosenOf<Filtered['filters']>>[0]
+		asked: ReadonlyArray<AskedBy<Filtered['filters']>>
 	): ManyAction => {
 		const { actionName } = action;
 		const taken = ['id', 'chosen'].find((name) => name in askedFields(action));
@@ -386,7 +382,7 @@ export const runsOf = <Session extends Right, Person extends Actor>({
 			refuse(
 				`${actionName} runs on many records and asks the person for ${taken}, which is the name of a part of its start. Fill ${taken} with given, or give the input another name`
 			);
-		const chosen = chosenOf(filtered);
+		const chosen = chosenOf(asked);
 		const { right, noun } = listed.resource();
 		const command = startCommand(session, right, action, chosen as never, noun.other);
 		const start = beginning(

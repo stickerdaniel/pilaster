@@ -4,7 +4,7 @@ import type * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import type * as Stream from 'effect/Stream';
 import type { AnyAction, InputOf, RejectionOf } from './action.ts';
-import { PageSize, type Filtered, type Listing, type PartOf } from './address.ts';
+import { PageSize, type Counting, type Filtered, type Listing, type PartOf } from './address.ts';
 import type { ActionOf, AvailableAlone, AvailableOn } from './availability.ts';
 import type { Response } from './description.ts';
 import { TimeZone } from './period.ts';
@@ -38,9 +38,26 @@ export const HistoryEntry = Schema.Struct({
 			after: Past
 		})
 	),
-	at: Schema.Number
+	at: Schema.Number,
+	revision: Schema.optionalKey(Schema.Int),
+	opens: Schema.optionalKey(Schema.Boolean)
 });
 export type HistoryEntry = typeof HistoryEntry.Type;
+
+export const Stay = Schema.Struct({
+	field: Schema.String,
+	part: Schema.optionalKey(Past),
+	why: Schema.Literals(['closed', 'gone', 'action']),
+	name: Schema.optionalKey(Schema.String),
+	now: Schema.optionalKey(Schema.Literals(['archived', 'deleted']))
+});
+export type Stay = typeof Stay.Type;
+
+export interface EarlierState<R extends AnyResource> {
+	readonly values: Partial<RecordOf<R['schema']>>;
+	readonly labels: Row<R>['labels'];
+	readonly stays: readonly Stay[];
+}
 
 export const Deletion = Schema.Struct({
 	state: Schema.Literals(['running', 'finished']),
@@ -53,6 +70,7 @@ export interface Found<R extends AnyResource> extends Row<R> {
 	readonly archivedReferences?: { readonly [field in string]?: readonly string[] };
 	readonly deletion?: Deletion;
 	readonly history: readonly HistoryEntry[];
+	readonly past?: EarlierState<R> | null;
 }
 
 export interface RowsPage<R extends AnyResource> {
@@ -221,11 +239,14 @@ export interface Source<R extends AnyResource> {
 		listing: Listing<R>,
 		place: ListPlace
 	) => Effect.Effect<PlacedPage<R>, ListFailure<R>>;
-	readonly total: (filtered: Filtered<R>) => Effect.Effect<number, ReadFailure<R, 'total'>>;
+	readonly total: (counting: Counting<R>) => Effect.Effect<number, ReadFailure<R, 'total'>>;
 	readonly lastPage: (
 		listing: Listing<R>
 	) => Effect.Effect<string | null, ReadFailure<R, 'lastPage'>>;
-	readonly get: (id: string) => Effect.Effect<Option.Option<Found<R>>, ReadFailure<R, 'record'>>;
+	readonly get: (
+		id: string,
+		past?: number
+	) => Effect.Effect<Option.Option<Found<R>>, ReadFailure<R, 'record'>>;
 	readonly watch?: (
 		id: string,
 		known?: Found<R>

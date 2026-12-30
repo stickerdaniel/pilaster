@@ -121,6 +121,74 @@ An empty filter lets a person see every record.
 
 A person with a filter gets no record, also when they saw it before. A person with the right to delete who reads "Deleted" also learns whether the values are still being removed, or since when they are gone.
 
+## What the question before an archive says
+
+A person who archives or deletes a record reads [what still names it](actions.md#what-still-names-a-record). The numbers count the records that this person sees in the list. The sentence "Records that you cannot see may name this voucher too." stands there when one of these holds for a resource that can name the record:
+
+- The person may not list the resource.
+- `sees` answers this person with a filter.
+- A rule for `hidden` can close the field that names the record. The admin then asks no number for this field.
+
+The declaration alone decides, and the question reads the same whether such a record exists or not. So the sentence tells nothing about the hidden ones.
+
+The admin cannot read which rows your own queries leave out. An `Admin.Resource` therefore counts as narrowed for everybody, and an archive of a record that it can name asks each time. When some people get every row, say so with `narrows`:
+
+```ts pickups.ts
+import * as Domain from '@alchemy.run/domain';
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { CurrentEmployee, SignedIn } from './rights.ts';
+import { VoucherRecord } from './vouchers.ts';
+
+const Pickup = Schema.Struct({
+	id: Schema.String,
+	at: Schema.Int.annotate({ admin: { kind: 'dateTime' } }),
+	voucherId: Schema.String.pipe(Admin.refersTo(() => VoucherRecord.schema))
+});
+
+const middleware = [SignedIn] as const;
+const filters = Schema.Struct({ voucherId: Admin.filterOf(Pickup.fields.voucherId) });
+
+class PickupPage extends Domain.Query('PickupPage', {
+	middleware,
+	input: { filters, take: Admin.PageSize, after: Admin.After },
+	success: Admin.LensPage(Pickup)
+}) {}
+class PickupCount extends Domain.Query('PickupCount', {
+	middleware,
+	input: { filters },
+	success: Schema.Int
+}) {}
+class PickupLastPage extends Domain.Query('PickupLastPage', {
+	middleware,
+	input: { filters, take: Admin.PageSize },
+	success: Schema.NullOr(Schema.String)
+}) {}
+class PickupDetails extends Domain.Query('PickupDetails', {
+	middleware,
+	input: { id: Schema.String },
+	success: Schema.NullOr(Pickup)
+}) {}
+
+export class Pickups extends Admin.Resource('Pickups', {
+	schema: Pickup,
+	right: SignedIn,
+	reads: {
+		list: PickupPage,
+		total: PickupCount,
+		lastPage: PickupLastPage,
+		record: PickupDetails
+	},
+	title: 'id',
+	person: CurrentEmployee,
+	narrows: ({ role }) => role !== 'office'
+}) {}
+```
+
+`PickupCount` takes a filter by `voucherId`, so the question has the number of pickups. The office reads it without the sentence.
+
+`Records.Resource` takes the answer from `sees`, so it needs no `narrows`.
+
 ## Which fields a person sees
 
 `access` has a rule for a field, asked with the person and the values of the record.
@@ -129,6 +197,23 @@ A person with a filter gets no record, also when they saw it before. A person wi
 - `readOnly` shows the value without an input. A command that changes it anyway is refused with `FieldClosed`.
 
 A command of your own that takes such a field needs `FieldClosed` in its `rejects`. The definition says so at the start of the server.
+
+## What an earlier state tells
+
+Each entry in the history of a `Records.Aggregate` has its `revision`, and `opens` says whether the person can go back to that state. The query of the page answers its values, such as `VoucherDetails({ id, past: 4 })`. A state opens for a person who may change the record now, while the record is active. The rules of today decide over the old values too:
+
+- `values` has the fields that the person may see in both states and may change now.
+- `stays` names each field whose value of then does not come back, with the reason:
+
+| `why`    | The field                                                                                                                                                      |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `closed` | is hidden from the person in one of the two states, named whether its value differs or not. Or it is read-only now, and its value differs                      |
+| `gone`   | held a record that the person can no longer choose, or a file that the server has deleted. `name` and `now` say which one and why, when the person may know it |
+| `action` | is missing in the update command of the project, and its value differs                                                                                         |
+
+`past` is `null` for a state that `sees` hides from the person, for a revision that nobody has, for the state of today, for an archived record and for a state in which it was archived. A record outside of `sees` is `null` as a whole. A list of references leaves out the records that are hidden from the person, as the page does.
+
+Going back is a change like each other one. The update command asks its own right and its checks, and writes one entry.
 
 ## Who may export
 
@@ -234,6 +319,8 @@ export const leave = Effect.fn(function* <E, R>(
 });
 ```
 
+`forget` also takes the name of the person off the [views that they shared](resources.md#views-that-a-team-shares). The views stay, because the team uses them. A search or a filter of such a view can hold a name, and it stays until somebody removes the view. [`Records.Team.forget`](resources.md#views-that-a-team-shares) removes each view that passes a test of yours, such as one whose search has the name.
+
 `forget` also deletes which records this person edits. It needs the layer of `RecordStore` that your server uses.
 
 Close the account first. A tab that is still signed in can save a view after the deletion.
@@ -253,6 +340,9 @@ The browser keeps the token of a session in its local storage until the person s
 - Write no check that compares a hidden field with one that the person may edit. The refusal tells whether their value is above or below the hidden one, so a few tries find it.
 - A `readOnly` rule that reads a hidden field tells something about its value, because the page shows the lock.
 - A person can send the command of an action that they are not offered, and its refusal tells the reason. Give the command a right that they lack.
+- A shared view has the search text that its author typed, and everybody who may open the list reads it. The server removes the filters of hidden fields, and it cannot know that a search text came from a hidden field.
+- A shared view that filters by a record keeps the ID of this record. A person who may not see the record reads the ID and gets an empty list.
+- The `version` of a shared view counts the changes of all shared views. A person reads from it how many changes came in between, also on lists that are closed to them.
 - A check that reads a list of references reads the hidden ones too. Write its text so that it names none of them, and make no check that only a hidden one can fail.
 - A command that you write by hand answers with what you put into `reply`. No rule removes hidden fields from it.
 - `holds` in the browser decides only what the page shows. The middleware on the server is the protection.

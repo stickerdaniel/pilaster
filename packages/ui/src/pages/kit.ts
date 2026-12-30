@@ -56,6 +56,7 @@ import {
 import type { AnyBoundField, bindFields, FieldTypes } from '#repo/fields/internal';
 import { pictureCells } from '../files/picture-cells.ts';
 import { queriesOf } from '../resource/resource-queries.ts';
+import type { Pages } from './desk.ts';
 import { AskedExport } from './exporting.ts';
 import { Choice } from './person-store.ts';
 import type { RowTrend } from './row-trends.ts';
@@ -122,6 +123,7 @@ export interface Setup {
 	readonly personOf: (id: string) => unknown;
 	readonly holds: (person: string) => (right: Right) => boolean;
 	readonly cellsOf: (resourceName: string) => { readonly [field in string]?: Cell };
+	readonly pagesOf: (resourceName: string) => Pages | undefined;
 }
 
 export interface Offer {
@@ -137,6 +139,8 @@ export interface Aim {
 const MOST_AT_ONCE = 100;
 
 const standsLast = ({ removes, archives, restores }: AnyAction) => removes || archives || restores;
+
+export const weighs = ({ ask, archives, removes }: AnyAction) => ask && (archives || removes);
 
 export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -443,6 +447,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		},
 		badge,
 		cells: setup.cellsOf(resourceName),
+		setup,
 		shapeOf: (action: AnyAction) => shapes.get(action) ?? 'dialog',
 		actionNamed: (name: string) =>
 			[create, update, ...actions].find((action) => action?.actionName === name),

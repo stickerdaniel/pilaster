@@ -5,6 +5,7 @@ What version 0.1 does not have, and what to do instead.
 | Not in 0.1                                                                 | Instead                                                                                      |
 | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | a search, a filter or a sort by a field of a part                          | a [record of its own](resources.md#when-a-part-is-a-record-of-its-own) for each part         |
+| a rule that forbids an archive of a `Records.Aggregate`                    | a [question](actions.md#what-still-names-a-record) that says what still names the record     |
 | a link that has fields of its own                                          | a record for each pair, with a relation to both sides                                        |
 | saved views of a list                                                      | a link: the address holds the search, the filters, the sort and the page                     |
 | a filter of a [lens](lenses.md) by a list of relations                     | a field of the record that says the same, which a command of yours sets                      |
@@ -52,4 +53,5 @@ What version 0.1 does not have, and what to do instead.
 - No page lists the deletions that have not ended. The log names each one whose removal failed.
 - After a [rollback](storage.md#after-a-rollback), the queue of a newer table may keep values of a record that the older release deletes, until the newer release or one with a higher `version` starts. The page already says that they are gone.
 - After a [rollback](storage.md#after-a-rollback) to a release without works, the text and the file of a work can keep a record that the older release deletes.
+- After a [rollback](storage.md#after-a-rollback) to a release without shared views, the views that a person shared keep their name until the newer release forgets this person again.
 - A script that imports values of a record during its deletion or after it brings them back.

@@ -32,6 +32,7 @@ import {
 	surfaceTitle,
 	TypedAhead,
 	valuesOf,
+	weighs,
 	type Board,
 	type Kit
 } from './kit.ts';
@@ -68,6 +69,7 @@ const Asked = Schema.Struct({
 	tries: Schema.Int,
 	sends: Schema.Boolean,
 	open: Schema.Boolean,
+	weighs: Schema.optional(Schema.Boolean),
 	action: Schema.String,
 	row: Schema.NullOr(AnyRow),
 	many: Schema.NullOr(Many)
@@ -204,6 +206,7 @@ export const appOf = (
 			side: Schema.NullOr(Side)
 		},
 		Unanswered: { turn: Schema.Int },
+		Weighed: { turn: Schema.Int, stands: Schema.String },
 		PlacedForm: { key: Schema.String },
 		Closed: { turn: Schema.Int },
 		Settled: { turn: Schema.Int },
@@ -370,7 +373,7 @@ export const appOf = (
 				({ shown, page }) => shown === null || page === routes.printPath(trail.page)
 			),
 			asked: model.asked.map((each) =>
-				each.tries > 0 || (stays && !isForm) ? each : { ...each, open: false }
+				each.tries > 0 || each.weighs || (stays && !isForm) ? each : { ...each, open: false }
 			)
 		};
 		return withReads(arrived, place.route, person);
@@ -658,9 +661,9 @@ export const appOf = (
 				const { model } = $;
 				const kit = desks.get(resource)?.pages().kit;
 				const declared = kit?.actionNamed(action);
+				const isWeighed = declared && weighs(declared);
 				const isAtOnce =
-					declared !== undefined &&
-					kit?.runsAtOnce(declared, { row, many }, $.props.person) === true;
+					declared && !isWeighed && kit?.runsAtOnce(declared, { row, many }, $.props.person);
 				const same = model.asked.find(
 					(each) =>
 						each.open &&
@@ -681,7 +684,8 @@ export const appOf = (
 					page: routes.printPath(model.page),
 					tries: isAtOnce ? 1 : 0,
 					sends: true,
-					open: true
+					open: true,
+					weighs: isWeighed
 				};
 				return $.set({ ...model, turns: turn, asked: [...model.asked, asked] });
 			},
@@ -772,6 +776,11 @@ export const appOf = (
 				return route === page ? next : next.run(Router.push(routes, route).pipe(Command.asNoop));
 			},
 			Unanswered: ($, { turn }) => withAsked($.model, turn, { sends: false }),
+			Weighed: ($, { turn, stands }) =>
+				withAsked($.model, turn, {
+					weighs: stands === 'weighs',
+					...(stands === 'free' && { tries: 1 })
+				}),
 			PlacedForm: ($, { key }) => $.evolve({ placed: (placed) => [...placed, key] }),
 			Closed: ($, { turn }) => shut($.model, turn),
 			CameNear: ($) => $.evolve({ isNear: () => true }),
@@ -965,6 +974,8 @@ export const appOf = (
 						Saved: (saved) => AppMessage.Saved({ ...saved, turn }),
 						Started: ({ id }) => AppMessage.Started({ turn, id }),
 						Unanswered: () => AppMessage.Unanswered({ turn }),
+						Told: ({ news: { saved } }) => saved && AppMessage.Saved({ ...saved, turn }),
+						Weighed: ({ stands }) => AppMessage.Weighed({ turn, stands }),
 						Closed: () => AppMessage.Closed({ turn }),
 						Released: () => (turn === EDITING ? AppMessage.ReleasedForm() : undefined),
 						Settled: () => AppMessage.Settled({ turn })
@@ -1181,7 +1192,9 @@ export const appOf = (
 								folded: model.folded,
 								kept: model.kept,
 								listed,
-								waiting: model.asked.filter(({ open, tries, sends }) => open && tries > 0 && sends),
+								waiting: model.asked.filter(
+									({ open, tries, sends, weighs }) => open && (weighs || tries > 0) && sends
+								),
 								busy: editing || asked !== undefined,
 								letters: lettersIn(model.stored),
 								exporting: model.exporting?.runs === true,

@@ -16,6 +16,7 @@ import { runsOf } from './run.ts';
 import { searchOf } from './search.ts';
 import { isOfImport } from './strict.ts';
 import { openHereRows } from './store.ts';
+import { forgetInTeam, forgetViews, sharingOf } from './team.ts';
 import { workWith } from './work.ts';
 
 export const recordsOf = <Session extends Right, Person extends Actor, Id>(
@@ -40,12 +41,15 @@ export const recordsOf = <Session extends Right, Person extends Actor, Id>(
 					const desks = yield* desk.Store;
 					const receipt = yield* Effect.orDie(desks.rewrite(id, new desk.Forget()));
 					yield* Effect.orDie(desks.rewritten(receipt));
+					yield* forgetInTeam(id);
 				})
 		},
+		Team: { forget: forgetViews },
 		all: allWith(setup, {
 			runs,
 			imports,
 			desk,
+			sharingFor: sharingOf<Session, Person>(setup),
 			pulse: pulseOf<Session, Person>(setup),
 			search: searchOf<Session, Person>(setup)
 		})

@@ -67,6 +67,7 @@ export {
 	listingOf,
 	MOST_AT_A_TIME,
 	PAGE_SIZES,
+	sentAs,
 	SIZES,
 	USUAL_SIZE,
 	type Address as ListAddress,
@@ -85,6 +86,7 @@ export {
 } from './availability.ts';
 export { acceptsNull, hasDefault, isList, itemsOf } from './ast.ts';
 export { hitOf, lineOf, valueIn, type Hit } from './hit.ts';
+export { hangingFor, namingOf, type Hanging, type Naming } from './hanging.ts';
 export { holdsEntries, mergedEntries, pairsOf } from './entries.ts';
 export { linesOf } from './lines.ts';
 export { declare, refuse, refuseUnknown, repeatedIn, type Mistake } from './declare.ts';
@@ -195,7 +197,15 @@ export {
 	type NarrowedLens,
 	type Viewer
 } from './lens.ts';
-export { checkOffered, isOwn, type LensReads, type OwnLensIn, type OwnLensOf } from './own-lens.ts';
+export type { Open } from './open.ts';
+export {
+	checkOffered,
+	isOwn,
+	type LensReads,
+	type OwnLens,
+	type OwnLensIn,
+	type OwnLensOf
+} from './own-lens.ts';
 export { hasRecordLinks, linksOf, linksOn, type Target } from './link.ts';
 export { countedForEach, mayCount, takesHere } from './metric.ts';
 export { askedBy, countedBy, countedHere, isFigure, type CountedHere } from './numbers.ts';
@@ -212,6 +222,7 @@ export {
 	SavedView,
 	SearchAnswer,
 	SHOWN_FOR,
+	TeamView,
 	type ExportAsked,
 	type ExportPage,
 	type ExportRow,
@@ -221,6 +232,8 @@ export {
 	type PanelSources,
 	type HereWord,
 	type RunSource,
+	type TeamChange,
+	type ViewPlace,
 	GivenResult,
 	OwnRun,
 	WhoIsHere
@@ -241,6 +254,7 @@ export {
 	mayExport,
 	mayImport,
 	mayRead,
+	mayShareViews,
 	narrowingIn,
 	ARCHIVED_AT,
 	showsArchived,

@@ -21,6 +21,7 @@ import { fileFieldFor, fileIn } from './file.ts';
 import { fieldOf, languagesMistake, outlineOf, referencesIn, targetOf } from './field.ts';
 import { narrowingOf, valueOf, type Format } from './filter.ts';
 import type { AnyLens } from './lens.ts';
+import type { Open } from './open.ts';
 import type { OwnLensOf } from './own-lens.ts';
 import { checkLinks, type Link } from './link.ts';
 import { When } from './period.ts';
@@ -184,6 +185,10 @@ export interface AnyResource {
 	readonly imports?: Imports | undefined;
 	readonly exports?: Exports | undefined;
 	readonly tellsWhoIsHere?: boolean;
+	readonly sharesViews?: Right | undefined;
+	readonly open?: { readonly [field in string]?: readonly unknown[] } | undefined;
+	readonly narrows?: ((person: never) => boolean | object | undefined) | undefined;
+	readonly erases?: Command | undefined;
 }
 
 export interface ResourceClass<
@@ -276,6 +281,8 @@ export const Resource = <
 		readonly access?: { readonly [Field in keyof S['fields']]?: Rule<Person, RecordOf<S>> };
 		readonly checks?: RecordChecks;
 		readonly lenses?: Ns;
+		readonly open?: Open<S, NoInfer<F>, NoInfer<V>>;
+		readonly narrows?: (person: Person) => boolean;
 	}
 ): ResourceClass<Name, S, R, Q, F, SortedBy<S, O>, C, U, A, Person, L, D, V, CalendarIn<K>, Ns> => {
 	const fields: readonly string[] = Object.keys(options.schema.fields);
@@ -310,7 +317,9 @@ export const Resource = <
 		lists: options.lists ?? [],
 		access: options.access ?? {},
 		checks: options.checks ?? NO_CHECKS,
-		lenses: options.lenses ?? ([] as readonly AnyLens[] as Ns)
+		lenses: options.lenses ?? ([] as readonly AnyLens[] as Ns),
+		open: options.open,
+		narrows: options.narrows
 	});
 	checkResource(resource);
 	return resource;
@@ -397,6 +406,11 @@ export const mayExport = (resource: AnyResource, holds: (right: Right) => boolea
 	resource.exports !== undefined &&
 	mayRead(resource, 'list', holds) &&
 	holds(resource.exports.right);
+
+export const mayShareViews = (
+	{ sharesViews }: Pick<AnyResource, 'sharesViews'>,
+	holds: (right: Right) => boolean
+) => sharesViews !== undefined && holds(sharesViews);
 
 export const mayImport = ({ imports }: AnyResource, holds: (right: Right) => boolean) =>
 	imports !== undefined && imports.command.middleware.every(holds);
