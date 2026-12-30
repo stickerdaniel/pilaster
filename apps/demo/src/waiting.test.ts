@@ -30,6 +30,7 @@ const opens = Effect.fn(function* (
 		pins = null,
 		house = {},
 		counted = ['Bookings'],
+		bell = false,
 		runs
 	}: {
 		readonly person?: string;
@@ -38,6 +39,7 @@ const opens = Effect.fn(function* (
 		readonly pins?: readonly string[] | null;
 		readonly house?: Parameters<typeof houseWith>[2];
 		readonly counted?: readonly string[];
+		readonly bell?: boolean;
 		readonly runs?: readonly OwnRun[];
 	} = {}
 ) {
@@ -47,17 +49,20 @@ const opens = Effect.fn(function* (
 	const session = yield* visit('', {
 		person,
 		url,
+		measured: bell,
 		views: houseWith(
 			groups,
 			{
 				arrange,
 				counted,
+				...(bell && { mark: () => Effect.void }),
 				...(runs && { runs: {} as NonNullable<PanelSources['runs']> }),
 				pulse: (held) => {
 					asked.push(held);
 					return Effect.map(pulse(held), (answer) => ({
 						...answer,
 						runs: server.runs,
+						...(bell && { notices: { unread: 0, ...(held.notices && { list: [] }) } }),
 						...(held.waiting && { waiting: server.numbers })
 					}));
 				}
@@ -244,6 +249,18 @@ test.each([
 		})
 	)
 );
+
+test('the list of the bell opens without a count, and the numbers stay', () =>
+	run(
+		Effect.gen(function* () {
+			const { session, asked } = yield* opens(seven, { bell: true });
+			asked.splice(0);
+			yield* press(session, button('Notices'));
+			expect(asked.filter(({ notices }) => notices)).toHaveLength(1);
+			expect(asked.filter(({ waiting }) => waiting)).toEqual([]);
+			expect(linksIn(session, 'Pinned')).toContain('Bookings 7 waiting');
+		})
+	));
 
 test('a hidden tab asks for no number, and asks once when it comes back', () =>
 	run(

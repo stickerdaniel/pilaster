@@ -10,6 +10,7 @@ import {
 	Icon,
 	ServerCogIcon
 } from '#repo/components/internal';
+import { AskedForRun, Bell, NoticesBell } from './bell.ts';
 import { Logo } from './logo.ts';
 import {
 	Changed,
@@ -45,12 +46,14 @@ export const MenuProps = Schema.Struct({
 	keepsViews: Schema.Boolean,
 	asks: Schema.UndefinedOr(ReadPulse.args),
 	account: Account,
+	bell: Schema.NullOr(Bell),
 	footer: Schema.UndefinedOr(Schema.String)
 });
 
 const MenuMessage = UiSchema.TaggedEnum({
 	Left: {},
 	AskedForKeys: {},
+	AskedForRun,
 	...Changed,
 	Named: { name: Schema.String },
 	Unnamed: { name: Schema.String }
@@ -58,6 +61,7 @@ const MenuMessage = UiSchema.TaggedEnum({
 const MenuEvents = UiSchema.TaggedEnum({
 	Left: {},
 	AskedForKeys: {},
+	AskedForRun,
 	...Changed
 });
 
@@ -84,12 +88,14 @@ export const Menu = Html.component({
 	update: {
 		Left: ($, left) => $.emit(left),
 		AskedForKeys: ($, asked) => $.emit(asked),
+		AskedForRun: ($, asked) => $.emit(asked),
 		Chose: ($, chosen) => $.emit(chosen),
 		Named: ($, { name }) => $.evolve({ named: () => name }),
 		Unnamed: ($, { name }) => $.evolve({ named: (named) => (named === name ? null : named) })
 	},
 	view: (h, { named }) => {
-		const { title, logo, home, links, person, stored, keepsViews, asks, footer, shape } = h.props;
+		const { title, logo, home, links, person, stored, keepsViews, asks, bell, footer, shape } =
+			h.props;
 		const { name, detail, initials, signOut } = h.props.account;
 		const isNarrow = shape === 'narrow';
 		const isSheet = shape === 'sheet';
@@ -136,19 +142,27 @@ export const Menu = Html.component({
 		};
 
 		return h.div.class(cn('flex min-h-0 flex-1 flex-col', isNarrow ? 'w-8' : 'w-68')).children(
-			h.a
-				.class(
-					cn(
-						'flex h-9 items-center gap-2 text-base font-semibold',
-						RING,
-						isNarrow ? 'my-2 justify-center' : 'm-2 px-1.75'
+			h.div.class(cn('flex', isNarrow ? 'my-2 flex-col gap-1' : 'm-2 items-center')).children(
+				h.a
+					.class(
+						cn(
+							'flex h-9 min-w-0 items-center gap-2 text-base font-semibold',
+							RING,
+							isNarrow ? 'justify-center' : 'flex-1 px-1.75'
+						)
 					)
-				)
-				.attr('href', home)
-				.children(
-					logo === undefined ? Icon(h, ServerCogIcon, 'size-5') : Logo(h, logo, 'size-5'),
-					isNarrow ? h.span.class('sr-only').children(title) : title
-				),
+					.attr('href', home)
+					.children(
+						logo === undefined ? Icon(h, ServerCogIcon, 'size-5') : Logo(h, logo, 'size-5'),
+						isNarrow ? h.span.class('sr-only').children(title) : title
+					),
+				bell &&
+					NoticesBell(h, {
+						key: 'bell',
+						props: { ...bell, person, shape },
+						onEmit: (event) => event
+					})
+			),
 			h.nav
 				.class(
 					cn(

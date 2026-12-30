@@ -127,9 +127,30 @@ The server decides when a person looks, with the rights that they have at this m
 
 A resource made with `Admin.Resource` is unknown to the server. Add `unchecked: true` beside its `resourceName` and `id`, and everybody in `to` reads the notice.
 
-`PilasterPulse` answers the number of unread notices of the person who asks. With `notices: true` it answers the notices too. The number stops at 100. The page of the admin has no bell for them yet.
+`PilasterPulse` answers the number of unread notices of the person who asks. With `notices: true` it answers the notices too. The number stops at 100.
 
 The server looks at the newest 1,000 to the person alone and at the newest 1,000 to all their rights, of the last 90 days. A notice that this person removed leaves room for an older one. A notice about a record that they do not see takes up a place among the 1,000.
+
+## Where a person reads it
+
+The menu has a bell at its top as soon as your API serves `Records.all`. The bell shows the number of unread notices, and "99+" from 100 on. On a phone, the button of the menu has a dot while something is unread. A new notice arrives within 30 seconds.
+
+A press on the bell opens the list, newest first. A person can:
+
+- press a notice, which will open what it is about and mark it as read
+- mark one notice or all of them as read
+- remove one notice, or all that are read
+
+| `opens`                    | The link under the text                                                                 |
+| -------------------------- | --------------------------------------------------------------------------------------- |
+| a record                   | "Open the repair", with the `noun` of the resource                                      |
+| a lens or a page           | "Open Due this week", with its title                                                    |
+| a run                      | "Download the file", or "Show it in Your actions"                                       |
+| nothing that they may open | no link. The page of the admin decides this with the `holds` and the pages of its panel |
+
+"Mark all as read" marks the notices in the open list. One that arrives meanwhile stays unread. The other devices of this person follow within 30 seconds.
+
+When the server does not confirm a step after four tries, the list shows the old state again and says so.
 
 ## How long it stays
 

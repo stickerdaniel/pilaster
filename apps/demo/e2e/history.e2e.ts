@@ -242,7 +242,7 @@ for (const reloaded of [false, true])
 		await expect(page.locator('tbody a').first()).toBeVisible();
 		expect(await left()).toContain(leaver?.name);
 
-		await page.locator('#sidebar').getByRole('button').click();
+		await page.locator('#sidebar').getByRole('button').last().click();
 		await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeVisible();
 		await Promise.all([
 			reloaded && page.waitForEvent('load'),

@@ -41,9 +41,9 @@ export const withWaiting = (pulse: Pulsing) => {
 		pulse: (held: Parameters<Pulsing>[0]) =>
 			Effect.gen(function* () {
 				const at = yield* Clock.currentTimeMillis;
-				const { here } = held;
+				const { here, notices } = held;
 				const isAway = here?._tag === 'Left' || (here?._tag === 'Edits' && here.hidden);
-				if (isAway || (isRunning && last && at - last.at < KEPT_FOR)) {
+				if (notices || isAway || (isRunning && last && at - last.at < KEPT_FOR)) {
 					const waiting = last?.waiting;
 					return { ...(yield* pulse(held)), ...(waiting && { waiting }) };
 				}

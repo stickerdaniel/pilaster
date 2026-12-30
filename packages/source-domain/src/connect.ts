@@ -251,9 +251,10 @@ const panelSourceOf =
 			'PilasterImportCheck',
 			'PilasterImportLeft'
 		].map((name) => servedIn(api, name) as Domain.Query.Any | undefined);
-		const [cancel, arrange, give] = [
+		const [cancel, arrange, mark, give] = [
 			'PilasterCancelRun',
 			'PilasterArrange',
+			'PilasterMarkNotices',
 			'PilasterImportRows'
 		].map((name) => servedIn(api, name) as Domain.Command.Any | undefined);
 		const imports: Importing | undefined = check &&
@@ -286,6 +287,9 @@ const panelSourceOf =
 			...(imports && { imports }),
 			...(arrange && {
 				arrange: (id, changes, commandId) => send(arrange, { id, changes }, commandId)
+			}),
+			...(mark && {
+				mark: (id, as, keys, commandId) => send(mark, { id, as, keys }, commandId)
 			}),
 			...(search && {
 				search: {
