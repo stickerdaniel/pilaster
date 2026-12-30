@@ -5,9 +5,11 @@ import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { expect, test } from 'vitest';
 import { partsChange } from '#repo/core';
+import { generateFixtures } from './fixtures.ts';
 import { button, surface, visit } from './testing/app.ts';
 import { picker, within } from './testing/forms.ts';
 import { openHall } from './testing/machines.ts';
+import { startDemo } from './testing/server.ts';
 import {
 	BACKDROP,
 	FIRST,
@@ -412,6 +414,122 @@ test('the button waits for the values, and a second press opens no second dialog
 			yield* session.expect(surface).toHaveCount(1);
 			yield* session.expect(line('Capacity')).toExist();
 			yield* session.expect(backAt(1)).toHaveAttribute('aria-busy', false);
+		})
+	));
+
+test('a person reads that the values take long, and then gets them', () =>
+	run(
+		Effect.gen(function* () {
+			const house = yield* changed;
+			const session = yield* open(house);
+			yield* Latch.close(house.line);
+			yield* session.click(backAt(1));
+			yield* session.wait('2 seconds');
+			yield* session.expect(surface).toHaveText(/The values of that day have not arrived yet\./);
+			yield* session.expect(backAt(1)).toHaveAttribute('aria-busy', false);
+			yield* Latch.open(house.line);
+			yield* session.answered;
+			expect(session.label()).toBe('Bring back 5 values');
+		})
+	));
+
+test('an entry that a person opens again after a while has the values of now', () =>
+	run(
+		Effect.gen(function* () {
+			const house = yield* openHouse;
+			yield* house.add();
+			yield* house.change({ capacity: 4 });
+			const session = yield* open(house);
+			yield* session.goBack();
+			yield* session.expect(line('Capacity')).toHaveText(/Today: 4/);
+			yield* session.press(within(button('Cancel')));
+			yield* session.follow('/studios');
+			yield* session.answered;
+			yield* house.change({ capacity: 7, notes: 'Mind the step.' }, 'reception');
+			yield* session.follow('/studios/s');
+			yield* session.answered;
+			yield* session.goBack(1);
+			yield* session.expect(line('Capacity')).toHaveText(/Today: 7/);
+			yield* session.expect(line('Notes')).toHaveText(/Today: Mind the step\./);
+			expect(session.label()).toBe('Bring back 2 values');
+		})
+	));
+
+const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
+
+const openLocation = Effect.gen(function* () {
+	const demo = yield* startDemo({ ...set, bookings: set.bookings.slice(0, 8) });
+	const stored = Effect.map(demo.client.LocationDetails({ id: '2' }), (found) => found?.record);
+	const before = yield* stored;
+	const { commits } = yield* demo.client.UpdateLocation({
+		id: '2',
+		revision: before?.revision ?? 0,
+		changes: { name: 'Harbor Depot', floor: 'Attic' }
+	});
+	yield* demo.client.LocationDetails({ id: '2' }, { atLeast: commits });
+	const session = yield* visit(demo.url, { url: '/locations/2' });
+	yield* session.answered;
+	yield* session.click(backAt(0));
+	yield* session.answered;
+	yield* session.expect(line('Floor')).toHaveText(/Today: Attic/);
+	return { ...demo, session, stored, before };
+});
+
+const heading = HtmlLocator.role('heading', { level: 1 });
+
+test('the page shows the values that came back before it is read again', () =>
+	run(
+		Effect.gen(function* () {
+			const { session, before } = yield* openLocation;
+			yield* session.expect(heading).toHaveText('Harbor Depot');
+			yield* session.hold(['LocationDetails']);
+			yield* session.click(send);
+			yield* session.progressed;
+			yield* session.expect(heading).toHaveText(before?.name ?? '');
+			yield* session.answered;
+			yield* session.expect(surface).toBeAbsent();
+		})
+	));
+
+const saveWithoutAnswer = Effect.gen(function* () {
+	const location = yield* openLocation;
+	const { session, before, cut, restore, dropReplyTo } = location;
+	yield* dropReplyTo('UpdateLocation');
+	yield* session.click(send);
+	yield* session.progressed;
+	yield* cut;
+	yield* Effect.andThen(session.progressed, session.wait('2 seconds')).pipe(
+		Effect.repeat({ times: 4 })
+	);
+	yield* session.progressed;
+	yield* session.expect(Locator.text('No answer from the server')).toExist();
+	yield* restore;
+	yield* session.wait('2 seconds');
+	yield* session.streamed;
+	yield* session.expect(heading).toHaveText(before?.name ?? '');
+	return location;
+});
+
+test('a save without an answer goes out again as it was, once the page has the new values', () =>
+	run(
+		Effect.gen(function* () {
+			const { session, stored, before } = yield* saveWithoutAnswer;
+			yield* session.click(within(button('Send again')));
+			yield* session.answered;
+			yield* session.expect(surface).toBeAbsent();
+			yield* session.expect(Locator.text(`${before?.name} saved`)).toExist();
+			expect(new Set(session.commandIds('UpdateLocation')).size).toBe(1);
+			expect(yield* stored).toMatchObject({ name: before?.name, floor: before?.floor });
+		})
+	));
+
+test('a person who goes on after a save without an answer reads what was stored', () =>
+	run(
+		Effect.gen(function* () {
+			const { session, before } = yield* saveWithoutAnswer;
+			yield* session.click(box('Name'));
+			yield* session.expect(line('Floor')).toHaveText(new RegExp(`Today: ${before?.floor}`));
+			yield* session.expect(send).toHaveText('Bring back 0 values');
 		})
 	));
 

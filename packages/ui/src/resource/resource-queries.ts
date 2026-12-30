@@ -349,7 +349,8 @@ const buildQueries = <R extends Admin.AnyResource>(
 		args: { id: Schema.String, past: Schema.Int, turn: Schema.Int },
 		success: found,
 		error: failureSchema(resource, 'record'),
-		...fresh
+		...fresh,
+		idleTimeToLive: 0
 	});
 
 	const ReadAvailable = Query.Service<Asks<R, 'ReadAvailable'>>()(`${name}/ReadAvailable`, {

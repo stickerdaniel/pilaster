@@ -47,7 +47,7 @@ import {
 } from './go-back-lines.ts';
 import { AnyRow, labelsOf, plainRow, valuesOf, type Kit } from './kit.ts';
 import { NO_RIGHT, NOT_ACCEPTED, refusalOn } from './refusals.ts';
-import { SavedChange, sentFrom } from './saved.ts';
+import { revisionIn, SavedChange, sentFrom } from './saved.ts';
 
 const Texts = Schema.Record(Schema.String, Schema.String);
 const Names = Schema.Array(Schema.String);
@@ -151,6 +151,7 @@ export const goBackOf = (kit: Kit) => {
 		Submitted: {},
 		Answered: { answer: Answer },
 		WaitedForAnswer: { late: Schema.Boolean },
+		WaitedForValues: {},
 		Closed: { leaving: Schema.Boolean },
 		Settled: {}
 	});
@@ -168,13 +169,25 @@ export const goBackOf = (kit: Kit) => {
 	const planIn = (person: string, held: Held, model: GoBackModel) =>
 		planOf(kit, person, linesIn(kit, held), held, model);
 
-	const touched = (model: GoBackModel, line: string): GoBackModel => ({
-		...model,
-		out: without(model.out, line),
-		troubles: model.troubles.filter((trouble) => trouble.line !== null && trouble.line !== line),
-		attempt: null,
-		run: Run.Idle()
-	});
+	const revisionOf = ({ record }: AnyRow) =>
+		Number(valuesOf(record)[revisionIn(resource, record) ?? '']);
+
+	const withNewest = ({ model, props: { row } }: Step): GoBackModel => {
+		const { opened } = model;
+		if (!opened || revisionOf(row) < revisionOf(opened.newest)) return model;
+		return { ...model, opened: { ...opened, newest: row } };
+	};
+
+	const touched = ($: Step, line: string): GoBackModel => {
+		const model = withNewest($);
+		return {
+			...model,
+			out: without(model.out, line),
+			troubles: model.troubles.filter((trouble) => trouble.line !== null && trouble.line !== line),
+			attempt: null,
+			run: Run.Idle()
+		};
+	};
 
 	const saidNo = (model: GoBackModel, person: string, reason: string): GoBackModel => ({
 		...model,
@@ -641,24 +654,24 @@ export const goBackOf = (kit: Kit) => {
 				return model.open ? $.set(next) : $.set(next).emit(GoBackEvents.Arrived());
 			},
 			FollowedRow: ($) => {
-				const { opened, run, saved } = $.model;
-				if (!opened || saved || run._tag === 'Sending') return $.model;
-				return { ...$.model, opened: { ...opened, newest: $.props.row } };
+				const { run, saved } = $.model;
+				return saved || run._tag !== 'Idle' ? $.model : withNewest($);
 			},
 			Ticked: ($, { line }) => {
 				const { out } = $.model;
-				const next = touched($.model, line);
+				const next = touched($, line);
 				return out.includes(line) ? next : { ...next, out: [...out, line] };
 			},
 			TickedAll: ($) => {
-				const { opened, out } = $.model;
-				if (!opened) return $.model;
+				const model = withNewest($);
+				const { opened, out } = model;
+				if (!opened) return model;
 				const ids = linesIn(kit, opened).map(({ id }) => id);
-				const next = { ...$.model, troubles: [], attempt: null, run: Run.Idle() };
+				const next = { ...model, troubles: [], attempt: null, run: Run.Idle() };
 				return { ...next, out: out.length === 0 ? ids : [] };
 			},
 			PickedPart: ($, { line, part }) => {
-				const next = touched($.model, line);
+				const next = touched($, line);
 				const turned = next.turned[line] ?? [];
 				const parts = turned.includes(part) ? without(turned, part) : [...turned, part];
 				return { ...next, turned: { ...next.turned, [line]: parts } };
@@ -668,7 +681,7 @@ export const goBackOf = (kit: Kit) => {
 					FocusInput.make({ ref: Lines, id: input }).pipe(Command.asNoop)
 				),
 			Typed: ($, { line, draft, label }) => {
-				const next = touched($.model, line);
+				const next = touched($, line);
 				return {
 					...next,
 					drafts: { ...next.drafts, [line]: draft },
@@ -678,23 +691,30 @@ export const goBackOf = (kit: Kit) => {
 			TookBack: ($, { line, input }) => {
 				const drafts = textsWithout($.model.drafts, line);
 				const labels = textsWithout($.model.labels, line);
-				return $.set({ ...touched($.model, line), drafts, labels }).run(
+				return $.set({ ...touched($, line), drafts, labels }).run(
 					FocusInput.make({ ref: Lines, id: input }).pipe(Command.asNoop)
 				);
 			},
-			KeptMine: ($, { line }) => touched($.model, line),
+			KeptMine: ($, { line }) => touched($, line),
 			TookTheirs: ($, { line }) => {
-				const next = touched($.model, line);
+				const next = touched($, line);
 				return { ...next, out: [...next.out, line] };
 			},
 			HeldBack: ($) => $.model,
 			Submitted: ($) => submit($),
 			Answered: ($, { answer }) => answered($, answer),
 			WaitedForAnswer: ($, { late }) => $.evolve({ late: () => late }),
+			WaitedForValues: ($) =>
+				$.model.open ? $.model : $.set({ ...$.model, open: true }).emit(GoBackEvents.Arrived()),
 			Closed: ($, { leaving }) => (leaving ? $.model : { ...$.model, open: false }),
 			Settled: ($) => $.emit(GoBackEvents.Closed())
 		},
 		subscriptions: ({ model }) => [
+			!model.open &&
+				!model.opened &&
+				Subscription.make('slow', [], () =>
+					Stream.map(Stream.filter(lateAnswer, Boolean), () => GoBackMessage.WaitedForValues())
+				),
 			model.run._tag === 'Sending' &&
 				Subscription.make('late', [], () =>
 					Stream.map(lateAnswer, (late) => GoBackMessage.WaitedForAnswer({ late }))
@@ -711,7 +731,7 @@ export const goBackOf = (kit: Kit) => {
 			const text = isLost
 				? 'Nobody can bring this state back any more.'
 				: !plan
-					? 'The values of that day did not arrive. Trying again.'
+					? 'The values of that day have not arrived yet. They will appear here.'
 					: isEmpty
 						? `${name} will stay as it is. No value of that day can come back.`
 						: `${name} will get the ticked values back.`;
