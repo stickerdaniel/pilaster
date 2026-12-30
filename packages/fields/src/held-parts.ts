@@ -1,6 +1,7 @@
 import type { Html } from 'effect/ui/html';
 import {
 	ClippedText,
+	Skeleton,
 	Table,
 	TableBody,
 	TableCell,
@@ -50,6 +51,12 @@ export const file: FieldType<StoredFile> = {
 	parse: (draft) => (draft === '' ? undefined : JSON.parse(draft))
 };
 
+export const picture: FieldType<StoredFile> = {
+	...file,
+	width: 110,
+	skeleton: (h) => Skeleton(h, { class: 'size-8 rounded-sm' })
+};
+
 const LINK =
 	'block w-fit rounded-sm underline decoration-foreground/25 underline-offset-4 outline-hidden hover:decoration-foreground focus-visible:ring-3 focus-visible:ring-ring/50';
 
@@ -78,7 +85,7 @@ export const PartsTable = <Msg, R = never>(
 			value: held,
 			label: name,
 			now,
-			fileOf: fileOf && ((file) => fileOf(file, `${part.id} ${column.id}`))
+			fileOf: fileOf && ((file) => fileOf(file, `${part.id} ${column.id}`, column.as))
 		});
 		const at = `${id}.${column.id}`;
 		const href = relation && typeof held === 'string' ? hrefOf?.(held, relation, at) : undefined;

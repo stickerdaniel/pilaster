@@ -38,7 +38,10 @@ const withRoom = (store: FileStore['Service'], { answer }: FolderFiles['Service'
 				roomFor(file.size),
 				Effect.tap(store.upload(file), () => Effect.sync(() => held.set(file.key, file.size)))
 			),
-		remove: (key) => Effect.tap(store.remove(key), () => Effect.sync(() => held.delete(key)))
+		remove: (key) =>
+			Effect.tap(store.remove(key), () =>
+				Effect.sync(() => [key, `${key}.small`].forEach((each) => held.delete(each)))
+			)
 	};
 	const put: FirstFiles['Service']['put'] = ({ key, type }, bytes) =>
 		Effect.gen(function* () {

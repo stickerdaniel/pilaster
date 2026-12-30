@@ -1,20 +1,18 @@
-import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { appendFile, cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
 import { expect, test as base } from '@playwright/test';
 import { PRODUCT_NAME } from '#repo/core/internal';
-import { pack } from '../../../release/pack.ts';
+import { pack, runWithin, typeErrors } from '../../../release/pack.ts';
 import { signOut } from './demo.ts';
 
 const EXAMPLE = join(import.meta.dirname, '../../../examples/shop');
 const DOCS = join(import.meta.dirname, '../../../docs');
 const ABOUT = "	about: Schema.String.annotate({ admin: { kind: 'markdown' } }),\n";
 const RAW = `https://raw.githubusercontent.com/stickerdaniel/${PRODUCT_NAME}/HEAD/.github/pictures/`;
-const run = promisify(execFile);
 
 const copyDocs = async (src: string) => {
 	const example = ['session.ts', 'sign-in.ts', 'records.ts', 'shop.ts'];
@@ -70,20 +68,16 @@ test('a project of its own installs the package, checks its types and those of t
 		const records = join(shop, 'src/shop.ts');
 		const code = await readFile(records, 'utf8');
 		await writeFile(records, code.replace('	state: ', `${ABOUT}	state: `));
-		await run('bun', ['install'], { cwd: shop });
-		const mistakes = (...options: readonly string[]) =>
-			run('bunx', ['tsc', '--pretty', 'false', ...options], { cwd: shop }).then(
-				() => [],
-				({ stdout }: { readonly stdout: string }) =>
-					stdout
-						.split('\n')
-						.filter((line) => line.startsWith('src/') || line.includes(`/${PRODUCT_NAME}/dist/`))
+		await runWithin(shop, 'bun', 'install');
+		const mistakes = async (...options: readonly string[]) =>
+			(await typeErrors(shop, ...options)).filter(
+				(line) => line.startsWith('src/') || line.includes(`/${PRODUCT_NAME}/dist/`)
 			);
 		const checks = [
 			mistakes('--skipLibCheck', 'false'),
 			mistakes('--declaration'),
-			run('bunx', ['vite', 'build'], { cwd: shop }),
-			run('bash', ['-c', `${deploy} --help`], { cwd: shop })
+			runWithin(shop, 'bunx', 'vite', 'build'),
+			runWithin(shop, 'bash', '-c', `${deploy} --help`)
 		];
 		await Promise.allSettled(checks);
 		const found = await Promise.all(checks);

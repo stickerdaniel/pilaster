@@ -7,6 +7,7 @@ export interface FileCalls {
 	readonly request: Domain.Command.Any;
 	readonly upload: Domain.Query.Any;
 	readonly open: Domain.Query.Any;
+	readonly pictures?: Domain.Query.Any;
 }
 
 interface Refusal {
@@ -27,7 +28,7 @@ const textOf = ({ _tag, text, by, reason }: Refusal, { one }: Noun) => {
 
 export const fileSourceOf = (
 	{ ask, send }: Connection,
-	{ request, upload, open }: FileCalls,
+	{ request, upload, open, pictures }: FileCalls,
 	noun: Noun
 ): FileSource => {
 	const named = <A>(call: Effect.Effect<unknown, unknown>) =>
@@ -41,6 +42,7 @@ export const fileSourceOf = (
 	return {
 		announce: (file, { commandId }) => named(send(request, { ...file }, commandId)),
 		upload: (file) => named(ask(upload, file)),
-		open: (file) => named(ask(open, file))
+		open: (file) => named(ask(open, file)),
+		...(pictures && { pictures: (asked) => named(ask(pictures, { pictures: asked })) })
 	};
 };

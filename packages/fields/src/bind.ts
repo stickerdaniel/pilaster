@@ -324,7 +324,7 @@ export const bindField = <Value>(
 		cell: draw('cell'),
 		display: (h, given) =>
 			field.kind === 'file' && given.fileOf && !isEmpty(given.value)
-				? given.fileOf(given.value as StoredFile)
+				? given.fileOf(given.value as StoredFile, '', field.as)
 				: draw('display')(h, given),
 		textOf,
 		input: (

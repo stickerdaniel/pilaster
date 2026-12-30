@@ -181,6 +181,17 @@ interface FileToSend {
 	readonly field: string;
 	readonly type: string;
 	readonly size: number;
+	readonly small?: number;
+}
+
+interface KeptFile {
+	readonly id: string;
+	readonly key: string;
+}
+
+interface Sending {
+	readonly address: string;
+	readonly headers: Readonly<Record<string, string>>;
 }
 
 export interface FileSource {
@@ -188,17 +199,18 @@ export interface FileSource {
 		file: FileToSend,
 		options: { readonly commandId: string }
 	) => Effect.Effect<{ readonly key: string }, FileFailure>;
-	readonly upload: (file: {
-		readonly id: string;
-		readonly key: string;
-	}) => Effect.Effect<
-		{ readonly address: string; readonly headers: Readonly<Record<string, string>> },
+	readonly upload: (
+		file: KeptFile
+	) => Effect.Effect<Sending & { readonly small?: Sending }, FileFailure>;
+	readonly open: (
+		file: KeptFile & { readonly saves?: boolean }
+	) => Effect.Effect<{ readonly address: string } | null, FileFailure>;
+	readonly pictures?: (
+		files: readonly KeptFile[]
+	) => Effect.Effect<
+		ReadonlyArray<{ readonly key: string; readonly address: string }>,
 		FileFailure
 	>;
-	readonly open: (file: {
-		readonly id: string;
-		readonly key: string;
-	}) => Effect.Effect<{ readonly address: string } | null, FileFailure>;
 }
 
 export interface Source<R extends AnyResource> {
