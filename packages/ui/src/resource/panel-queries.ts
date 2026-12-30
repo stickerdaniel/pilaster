@@ -30,22 +30,23 @@ const [SOON, LATER] = ['2 seconds', '30 seconds'] as const;
 export class PanelUnread extends Schema.TaggedError<PanelUnread>()('PanelUnread', {}) {}
 
 export class ReadServed extends Query.Service<ReadServed>()('ui/ReadServed', {
-	success: Schema.Struct({ runs: Schema.Boolean }),
+	success: Schema.Struct({ runs: Schema.Boolean, pins: Schema.Boolean }),
 	staleTime: '365 days'
 }) {}
 
 export class ReadPulse extends Query.Service<ReadPulse>()('ui/ReadPulse', {
 	args: {
 		awaited: Schema.NullOr(Schema.Array(Schema.String)),
-		here: Schema.optional(HereArgs)
+		here: Schema.optional(HereArgs),
+		desk: Schema.optionalKey(Schema.Boolean)
 	},
 	success: Pulse,
 	error: PanelUnread,
 	staleTime: 0,
 	idleTimeToLive: 0,
-	refetchInterval: (result, { awaited }) => {
+	refetchInterval: (result, { awaited, desk }) => {
 		if (AsyncResult.isFailure(result)) return awaited?.length ? SOON : LATER;
-		if (!awaited) return result.value.here ? LATER : undefined;
+		if (!awaited) return desk || result.value.here ? LATER : undefined;
 		const { runs } = result.value;
 		const isOver = (id: string) => runs.some((run) => run.id === id && run.stands._tag === 'Ended');
 		return awaited.every(isOver) && runs.every(({ id }) => isOver(id)) ? LATER : SOON;
@@ -107,17 +108,18 @@ export class CancelRun extends Command.Service<CancelRun>()('ui/CancelRun', {
 	invalidates: () => [ReadPulse]
 }) {}
 
-export class FileCalls extends Context.Service<
-	FileCalls,
-	Pick<Caller['Service'], 'whileSignedIn'> & Pick<PanelSources, 'exported' | 'imports'>
->()('ui/FileCalls') {}
+export class LateCalls extends Context.Service<
+	LateCalls,
+	Pick<Caller['Service'], 'whileSignedIn'> &
+		Pick<PanelSources, 'arrange' | 'exported' | 'imports' | 'pulse'>
+>()('ui/LateCalls') {}
 
 const Refusal = Schema.Struct({ rejection: Schema.Struct({ field: Schema.String }) });
 
 export const panelQueries = (resources: readonly AnyResource[]) =>
 	Layer.unwrap(
 		Effect.gen(function* () {
-			const { runs, pulse, exported, imports }: Partial<PanelSources> = Option.getOrElse(
+			const { runs, pulse, arrange, exported, imports }: Partial<PanelSources> = Option.getOrElse(
 				yield* Effect.serviceOption(PanelSource),
 				() => ({})
 			);
@@ -179,9 +181,12 @@ export const panelQueries = (resources: readonly AnyResource[]) =>
 				});
 			});
 			return Layer.mergeAll(
-				Layer.succeed(FileCalls, { exported, imports, whileSignedIn }),
+				Layer.succeed(LateCalls, { arrange, exported, imports, pulse, whileSignedIn }),
 				ReadServed.toLayer(() =>
-					Effect.succeed({ runs: runs !== undefined && pulse !== undefined })
+					Effect.succeed({
+						runs: runs !== undefined && pulse !== undefined,
+						pins: arrange !== undefined && pulse !== undefined
+					})
 				),
 				ReadPulse.toLayer((args) =>
 					read(pulse || args.here ? (args.here ? told.open(args.here) : ask()) : undefined)
