@@ -161,7 +161,7 @@ test('a picture that uploads arrives in its part while the line moves', () =>
 				session.until(
 					Effect.promise(() => pause(2)).pipe(Effect.repeat({ until: isTrue }), Effect.asVoid)
 				);
-			yield* session.click(within(HtmlLocator.role('button', { name: /^1\s*Front/ })));
+			yield* session.click(within(HtmlLocator.role('button', { name: /^1\s*Untitled drawing/ })));
 			const release = yield* hall.uploads.hold;
 			yield* session.drop(placeFor('File (optional)'), { files: [png('front.png')] });
 			yield* eventually(() => count(onItsWay) === 1);
