@@ -340,6 +340,33 @@ test('values of two people merge, and a value that both changed asks', () =>
 		})
 	));
 
+test('a record that somebody added to a list stays after two questions in a row', () =>
+	run(
+		Effect.gen(function* () {
+			const house = yield* openHouse;
+			yield* house.add({ nearIds: ['corridor'] });
+			yield* house.change({
+				capacity: 4,
+				nearIds: { added: ['terrace'], removed: ['corridor'] }
+			});
+			const session = yield* open(house);
+			yield* session.goBack();
+			const hall = { added: ['hall'], removed: [] };
+			yield* house.change({ capacity: 7, nearIds: hall }, 'reception');
+			yield* session.submit();
+			yield* session.click(HtmlLocator.role('button', { name: 'Keep yours for nearby' }));
+			yield* session.click(HtmlLocator.role('button', { name: 'Keep 12 for capacity' }));
+			yield* house.change({ capacity: 8 }, 'reception');
+			yield* session.submit();
+			yield* session.click(HtmlLocator.role('button', { name: 'Keep 12 for capacity' }));
+			yield* session.submit();
+			yield* session.expect(surface).toBeAbsent();
+			const { capacity, nearIds } = yield* valuesOf(house);
+			expect(capacity).toBe(12);
+			expect(nearIds?.toSorted()).toEqual(['corridor', 'hall']);
+		})
+	));
+
 test('a list whose records went out and came back is no change', () =>
 	run(
 		Effect.gen(function* () {
