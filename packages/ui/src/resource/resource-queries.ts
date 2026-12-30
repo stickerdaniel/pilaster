@@ -466,6 +466,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 					Stream.orDie
 				);
 			};
+			const opened = { cache, since: yield* Clock.currentTimeMillis };
 			return Layer.mergeAll(
 				Layer.succeed(Follow, { record: follow }),
 				Layer.succeed(Holds, Effect.succeed({ source, whileSignedIn })),
@@ -494,14 +495,17 @@ const buildQueries = <R extends Admin.AnyResource>(
 						Query.Cache,
 						cache
 					);
-					return isLens(listing) ? heldStill(shown, read, cache) : read;
+					return isLens(listing) ? heldStill(shown, read, opened) : read;
 				}),
-				CountRecords.toLayer(({ filtered, except }) =>
-					Effect.flatMap(
+				CountRecords.toLayer((asked) => {
+					const { filtered, except } = asked;
+					const read = Effect.flatMap(
 						whileSignedIn(source.total(except ? { ...filtered, except } : filtered)),
 						(count) => Effect.map(timeOf([], latestFor(filtered)), (time) => ({ count, ...time }))
-					)
-				),
+					);
+					const shown = Effect.provideService(CountRecords.peek(asked), Query.Cache, cache);
+					return isLens(filtered) ? heldStill(shown, read, opened) : read;
+				}),
 				FindLastPage.toLayer(({ listing }) => whileSignedIn(source.lastPage(listing))),
 				TallyRecords.toLayer(({ counted }) =>
 					source.tally

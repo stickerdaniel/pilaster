@@ -21,12 +21,15 @@ export const changedHere = (cache: Query.Cache['Service']) =>
 export const heldStill = Effect.fnUntraced(function* <A, E, R, E2, R2>(
 	shown: Effect.Effect<AsyncResult.AsyncResult<A, E2>, never, R2>,
 	read: Effect.Effect<A, E, R>,
-	cache: Query.Cache['Service']
+	{ cache, since }: { readonly cache: Query.Cache['Service']; readonly since: number }
 ) {
 	const isAtWork = yield* AtWork;
 	const before = yield* shown;
 	const answer = yield* read;
 	const isKept =
-		AsyncResult.isSuccess(before) && before.timestamp > (ownChanges.get(cache) ?? 0) && isAtWork();
+		AsyncResult.isSuccess(before) &&
+		before.timestamp >= since &&
+		before.timestamp > (ownChanges.get(cache) ?? 0) &&
+		isAtWork();
 	return isKept ? before.value : answer;
 });

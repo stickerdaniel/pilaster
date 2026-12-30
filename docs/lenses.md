@@ -120,9 +120,9 @@ A record in two lenses counts in both, so a sum can be higher than the number of
 
 ## A lens stays fresh
 
-An open lens asks for its rows and its number every 15 seconds. A record that somebody else finished leaves the list, and a new one appears. A tab in the background asks for nothing, and asks once when the person comes back.
+An open lens asks for its rows and its number every 15 seconds. A record that somebody else finished leaves the list, and a new one appears. The number in the menu follows a second later. A tab in the background asks for nothing, and asks once when the person comes back.
 
-The rows stand still while a person works: while a row is ticked, while they type in the search or in a cell, and while a dialog or a menu is open. The number goes on. The next round after that brings the new rows. What the person saves themselves shows at once.
+The rows and their number stand still while a person works: while a row is ticked, while they type in the search or in a cell, and while a dialog or a menu is open. The number in the menu goes on. The next round after that brings the new rows. What the person saves themselves shows at once.
 
 A lens of several pages asks for the page before and the page after too, so that the next page opens at once.
 

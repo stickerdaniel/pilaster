@@ -60,6 +60,7 @@ import { nameKey } from '../filters/filter-words.ts';
 import { Focus, FocusIfLost, FocusInPlaceIfLost } from '../focus.ts';
 import { ReadServed, RefreshRows } from '../resource/panel-queries.ts';
 import { AT_WORK } from '../resource/still.ts';
+import { RefreshWaiting } from '../resource/waiting.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 import { KeptLong, lateLong, loadLong, Seen, type Long } from '../table/late-long.ts';
 import {
@@ -188,6 +189,7 @@ const ListMessage = UiSchema.TaggedEnum({
 	MovedLong: { view: Seen },
 	MovedPage: { page: Schema.Int, cursor: Schema.NullOr(Schema.String) },
 	RefusedCursor: {},
+	Counted: { count: Schema.Int },
 	EmptiedPage: { position: Position },
 	PickedAction: { action: Schema.String, row: AnyRow, index: Schema.Int },
 	PickedAlone: { action: Schema.String },
@@ -686,6 +688,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		props: RowsProps,
 		model: Schema.Struct({
 			isRead: Schema.Boolean,
+			counted: Schema.NullOr(Schema.Struct({ under: Schema.String, count: Schema.Int })),
 			typing: Schema.NullOr(Schema.String),
 			acted: Schema.NullOr(Acted),
 			limit: Schema.NullOr(Limit),
@@ -727,7 +730,11 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			},
 			total: {
 				query: queries.CountRecords,
-				args: ({ props }) => filteredIn(props)
+				args: ({ props }) => filteredIn(props),
+				onChange: (result) => {
+					const count = lens?.waits ? totalIn(result) : undefined;
+					return count === undefined ? undefined : ListMessage.Counted({ count });
+				}
 			},
 			without: {
 				query: queries.CountRecords,
@@ -764,6 +771,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 	}).make({
 		init: ({ props }) => ({
 			isRead: false,
+			counted: null,
 			typing: null,
 			acted: null,
 			limit: null,
@@ -862,6 +870,13 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				MovedPage: ({ page, cursor }) => $.run(patch({ page, cursor: cursor ?? undefined })),
 				MovedLong: ({ view }) => $.set(lateLong()?.longMoved($.model, now(), view) ?? $.model),
 				RefusedCursor: () => $.run(patch({}, 'replace')),
+				Counted: ({ count }) => {
+					const [was, under] = [$.model.counted, underOf($.props)];
+					const next = $.evolve({ counted: () => ({ under, count }) });
+					return was?.under === under && was.count !== count
+						? next.run(RefreshWaiting.make().pipe(Command.asNoop))
+						: next;
+				},
 				EmptiedPage: ({ position: { page, cursor } }) =>
 					$.run(patch({ page, cursor: cursor ?? undefined }, 'replace')),
 				PickedAction: ({ action, row, index }) =>
