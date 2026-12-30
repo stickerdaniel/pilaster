@@ -106,8 +106,14 @@ export const storeOf = <
 		readonly decide?: unknown;
 	} = {}
 ) => {
-	const Store = Domain.Aggregate(`Pilaster${name}`, {
-		...(deciding as { readonly commands: Commands; readonly keyOf: never; readonly decide: never }),
+	const Store = Domain.Aggregate<
+		`Pilaster${Name}`,
+		typeof Schema.String,
+		Schema.Codec<State, unknown>,
+		Commands,
+		readonly [typeof Arranged, typeof Kept]
+	>(`Pilaster${name}`, {
+		...deciding,
 		id: Schema.String,
 		state,
 		initial,
@@ -119,8 +125,8 @@ export const storeOf = <
 				envelope: Domain.Aggregate.Envelope
 			) => changes.reduce((each, change) => applied(each, change, envelope), held),
 			[`Pilaster${name}Kept`]: (_: State, { desk }: { readonly desk: State }) => desk
-		} as never
-	});
+		}
+	} as never);
 	const Keep = Domain.Compaction(`PilasterKeep${name}`, {
 		of: Store,
 		rollup: (desk, { id }) => [new Kept({ id, desk } as never)] as never

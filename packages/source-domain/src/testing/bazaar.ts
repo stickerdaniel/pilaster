@@ -28,7 +28,7 @@ const person = (
 	{ hidden = [], lacks = [] }: Partial<Pick<Someone, 'hidden' | 'lacks'>> = {}
 ): Someone => ({ id, name, hidden, lacks });
 
-export const PEOPLE = [
+const PEOPLE = [
 	person('u-ada-71', 'Ada Lovelace', { lacks: ['MayCurate'] }),
 	person('u-ben-72', 'Ben Bitdiddle', { hidden: ['cost'], lacks: ['MaySell'] }),
 	person('u-cem-73', 'Cem Aydin', { hidden: ['cost'] }),

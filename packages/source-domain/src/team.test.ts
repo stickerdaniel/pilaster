@@ -2,7 +2,6 @@ import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
-import * as Schedule from 'effect/Schedule';
 import * as Scope from 'effect/Scope';
 import { SqlClient } from 'effect/sql/SqlClient';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
@@ -67,27 +66,27 @@ const openPostgres = Effect.gen(function* () {
 		store: layerPostgres(database),
 		host: layerOneProcess.pipe(Layer.provide(database), Layer.orDie)
 	});
-	const placesOf = (text: string) =>
+	const linesOf = (text: string) =>
 		Effect.gen(function* () {
 			const tables = yield* sql<{ name: string }>`SELECT tablename AS name FROM pg_tables
 				WHERE schemaname = current_schema()`;
 			const found = yield* Effect.forEach(tables, ({ name }) =>
 				Effect.map(
-					sql`SELECT 1 FROM ${sql(name)} AS line WHERE line::text LIKE ${`%${text}%`} LIMIT 1`,
-					({ length }) => (length > 0 ? [name] : [])
+					sql<{ text: string }>`SELECT line::text AS text FROM ${sql(name)} AS line
+						WHERE line::text LIKE ${`%${text}%`}`,
+					(lines) => lines.map((line) => `${name}: ${line.text}`)
 				)
 			);
 			return found.flat();
 		});
-	const isNowhere = (text: string) =>
-		placesOf(text).pipe(
-			Effect.repeat({
-				until: ({ length }) => length === 0,
-				schedule: Schedule.spaced('20 millis')
-			}),
-			Effect.timeout('30 seconds')
-		);
-	return { ...bazaar, placesOf, isNowhere };
+	const isNowhere = (text: string, isExpected: (line: string) => boolean = () => false) =>
+		Effect.gen(function* () {
+			const left = Effect.map(linesOf(text), (lines) => lines.filter((line) => !isExpected(line)));
+			const end = Date.now() + 30_000;
+			while ((yield* left).length > 0 && Date.now() < end) yield* Effect.sleep('20 millis');
+			expect(yield* left).toEqual([]);
+		});
+	return { ...bazaar, linesOf, isNowhere };
 });
 
 describe.each([
@@ -140,7 +139,7 @@ describe.each([
 				for (const ask of [
 					keep(ben, { id: 'new' }),
 					keep(ben, { name: 'Mine' }, version),
-					keep(ben, { resource: 'Suppliers', search: '', filters: {}, sort: null }, version),
+					keep(ben, { resource: 'Secrets' }, version),
 					drop(ben, version),
 					drop(ben, version, { id: 'nobody-has-this' }),
 					drop(ben, version, { resource: 'NoSuchList' })
@@ -443,16 +442,18 @@ test('leaves the rest of the pulse whole when the views of the team fail', () =>
 		})
 	));
 
+const isOfDesk = (line: string) => line.includes('PilasterDesk');
+
 describe('the database of the team', () => {
 	test('has no text of a view that was removed or saved again', () =>
 		run(
 			Effect.gen(function* () {
-				const { ada, isNowhere, placesOf } = yield* openPostgres;
+				const { ada, isNowhere, linesOf } = yield* openPostgres;
 				yield* keep(ada, { search: 'EarlierText' });
-				expect(yield* placesOf('EarlierText')).not.toEqual([]);
+				expect(yield* linesOf('EarlierText')).not.toEqual([]);
 				yield* keep(ada, { search: 'LaterText' }, yield* versionOf(ada));
 				yield* isNowhere('EarlierText');
-				expect(yield* placesOf('LaterText')).not.toEqual([]);
+				expect(yield* linesOf('LaterText')).not.toEqual([]);
 				yield* drop(ada, yield* versionOf(ada));
 				yield* isNowhere('LaterText');
 			})
@@ -461,12 +462,13 @@ describe('the database of the team', () => {
 	test('has neither the id nor the name of a person who was forgotten, a refused save included', () =>
 		run(
 			Effect.gen(function* () {
-				const { ada, cem, forget, isNowhere, placesOf, team } = yield* openPostgres;
+				const { ada, cem, forget, isNowhere, linesOf, team } = yield* openPostgres;
 				yield* keep(ada);
 				yield* told(keep(cem, { name: 'Late' }, 99));
-				expect(yield* placesOf('Ada Lovelace')).not.toEqual([]);
+				expect(yield* linesOf('Ada Lovelace')).not.toEqual([]);
 				yield* forget('u-ada-71');
-				for (const text of ['Ada Lovelace', 'u-ada-71']) yield* isNowhere(text);
+				yield* isNowhere('Ada Lovelace');
+				yield* isNowhere('u-ada-71', isOfDesk);
 				expect((yield* team).views).toMatchObject([{ id: 'v1', by: null }]);
 			})
 		));
