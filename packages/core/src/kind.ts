@@ -27,6 +27,8 @@ export type Kind =
 	| 'file'
 	| (string & {});
 
+export const PLAIN: readonly Kind[] = ['text', 'number', 'money', 'choice', 'date'];
+
 export type Look = 'id' | 'badge' | 'person' | 'ago' | (string & {});
 
 export const UNITS = ['seconds', 'minutes', 'hours', 'days'] as const;

@@ -1,18 +1,10 @@
 import { inputOutlinesOf } from './action.ts';
 import { refuse } from './declare.ts';
-import type { Kind } from './kind.ts';
+import { PLAIN, type Kind } from './kind.ts';
 import type { FieldOf, RecordSchema } from './record.ts';
 import type { AnyResource } from './resource.ts';
 
-const IN_A_CELL: readonly Kind[] = [
-	'text',
-	'number',
-	'money',
-	'boolean',
-	'choice',
-	'date',
-	'relation'
-];
+const IN_A_CELL: readonly Kind[] = [...PLAIN, 'boolean', 'relation'];
 
 type OneValue = string | number | boolean | null | undefined;
 
