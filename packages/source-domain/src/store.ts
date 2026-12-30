@@ -3,22 +3,11 @@ import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Schedule from 'effect/Schedule';
-import {
-	fileIn,
-	fileNameIn,
-	refuse,
-	shownIn,
-	spread,
-	languagesOf,
-	searchedPathsOf,
-	type After,
-	type Contains,
-	type RecordSchema
-} from '#repo/core/internal';
+import { languagesOf, type After, type Contains, type RecordSchema } from '#repo/core/internal';
 import type { DeletionRows, OfAggregate, OpenedTable } from './deletion-rows.ts';
 import { kindOf } from './flat.ts';
 import type { RowsOf } from './memory-table.ts';
-import { cellOf, type Cell } from './paging.ts';
+import type { Cell } from './paging.ts';
 import type { CursorRefused } from './refusals.ts';
 import type { HereRows } from './here-rows.ts';
 import type { NoticeRows } from './notice-rows.ts';
@@ -159,47 +148,19 @@ export interface AnyRow {
 	readonly id: string;
 }
 
-type Fields = RecordSchema['fields'];
+export type Fields = RecordSchema['fields'];
 
-const languagesIn = (fields: Fields, field: string) => {
+export const languagesIn = (fields: Fields, field: string) => {
 	const schema = fields[field];
 	return (schema && languagesOf(schema)) ?? [];
 };
 
-export const sortedIn = (fields: Fields, row: AnyRow, field: string): Cell => {
-	const languages = languagesIn(fields, field);
-	const value = cellOf(row, field);
-	return languages.length === 0 ? value : (shownIn(languages, value)?.text ?? null);
-};
-
-const textIn = (value: unknown): string => {
-	if (Array.isArray(value)) return value.map(textIn).join('\n');
-	return value instanceof Object ? textIn(Object.values(value)) : String(value ?? '');
-};
-
-export const searchedIn = (fields: Fields, row: AnyRow, field: string) => {
-	const cell = cellOf(row, field);
-	const read = fileIn(fields[field]) ? fileNameIn(cell) : cell;
-	const texts = spread(fields, { [field]: read });
-	return Object.fromEntries(
-		searchedPathsOf(field, fields[field]).map((path) => [path, textIn(texts[path]).toLowerCase()])
-	);
-};
-
 export const termIn = (text: string) => text.trim().toLowerCase();
-
-export const termsIn = ({ contains = {} }: Pick<Selection<never>, 'contains'>) =>
-	Object.entries(contains).flatMap(([field, values]) =>
-		values ? [{ field, terms: values.map((value) => value && termIn(value.contains)) }] : []
-	);
 
 export const kindIn = (fields: Fields, field: string) => {
 	const schema = fields[field];
 	return languagesIn(fields, field).length > 0 ? 'string' : schema && kindOf(schema);
 };
-
-export const sortKindOf = (fields: Fields, by: string) =>
-	kindIn(fields, by) ?? refuse(`A list cannot be sorted by ${by}, because it holds no plain value`);
 
 export const NOTHING: Amount = { count: 0, held: 0, sum: 0 };
 
@@ -212,15 +173,6 @@ export const amountIn = ({ count, held, sum }: Amount, measure?: Measure) => {
 const EXACT_DIGITS = 15;
 
 export const exact = (sum: number) => Number(sum.toPrecision(EXACT_DIGITS));
-
-const sizeOf = (group: Group, measure?: Measure) => amountIn(group, measure) ?? -Infinity;
-
-export const bySize = (measure?: Measure) => (a: Group, b: Group) => {
-	const [first, second] = [sizeOf(a, measure), sizeOf(b, measure)];
-	if (first !== second) return second - first;
-	if (a.value === null || b.value === null) return a.value === null ? 1 : -1;
-	return a.value < b.value ? -1 : 1;
-};
 
 export class RecordStore extends Context.Service<
 	RecordStore,

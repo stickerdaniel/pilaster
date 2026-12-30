@@ -1,4 +1,5 @@
 import { Component } from 'effect/ui';
+import { loadChoosing } from '#repo/components/internal';
 import type { AnyAction } from '#repo/core/internal';
 import type { AnyBoundField } from '#repo/fields/internal';
 import { loadCells } from '../cells/late-cells.ts';
@@ -90,6 +91,7 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 			Component.lazy(`${resourceName}Import`, () =>
 				Promise.all([
 					import('../import/page.ts'),
+					loadChoosing(),
 					kit.load(Object.keys(resource.schema.fields))
 				]).then(([{ importPageOf }]) => importPageOf(kit, routes))
 			),
