@@ -1,3 +1,8 @@
+<picture>
+	<source media="(prefers-color-scheme: dark)" srcset=".github/pictures/sign-dark.svg">
+	<img alt="" width="64" height="64" src=".github/pictures/sign-light.svg">
+</picture>
+
 # Pilaster
 
 The admin panel for Effect. Describe a resource once, get tables, forms, actions and metrics.
