@@ -106,6 +106,7 @@ export const visit = Effect.fn(function* (
 	} = {}
 ) {
 	const history = Router.memoryHistory(options.url ?? '/bookings');
+	const routes = options.views?.routes ?? AppRoute;
 	const tabEvents = new EventTarget();
 	const sent: Sent[] = [];
 	const watched: string[] = [];
@@ -165,7 +166,7 @@ export const visit = Effect.fn(function* (
 				),
 				Layer.provideMerge(
 					Layer.mergeAll(
-						Router.memory({ routes: options.views?.routes ?? AppRoute, history, restore: false }),
+						Router.memory({ routes, history, restore: false }),
 						Layer.succeed(ApiUrl, api),
 						Layer.succeed(TabEvents, tabEvents),
 						observedHttpClient((used) => {
@@ -191,6 +192,8 @@ export const visit = Effect.fn(function* (
 	);
 	const inApp = Effect.provideContext(context);
 	const router = Context.get(context, Router.Router);
+	const scope = yield* Effect.scope;
+	let ahead = 0;
 	yield* inApp(TestClock.setTime(Date.now()));
 	const setWide = (wide: boolean) =>
 		Effect.provideContext(
@@ -211,6 +214,7 @@ export const visit = Effect.fn(function* (
 		[
 			`the address is ${history.entries()[history.index()]}`,
 			`without an answer: ${running.join(', ') || 'nothing'}`,
+			`pages ahead: ${ahead}`,
 			`held: ${held?.join(', ') ?? 'nothing'}`,
 			`delayNext waits for: ${delayed?.tag ?? 'nothing'}`,
 			`tasks: ${
@@ -245,6 +249,7 @@ export const visit = Effect.fn(function* (
 	});
 	const isAnswered = () =>
 		running.length === 0 &&
+		ahead === 0 &&
 		play.root.pending().every((task) => 'name' in task && task.name === TOAST_TIMER);
 	return {
 		...play,
@@ -292,7 +297,16 @@ export const visit = Effect.fn(function* (
 			}),
 		codes: () => rows().map((text) => /^BK-(\d+?)(?=\D)/.exec(text)?.[1] ?? text),
 		rowOf: (id: string) => rows().find((text) => text.startsWith(`BK-${id}`)),
-		point: (href: string) => Effect.andThen(router.intent(href), settled),
+		point: (href: string) =>
+			Effect.gen(function* () {
+				yield* router.intent(href);
+				const route = Option.getOrThrow(routes.parse(href));
+				ahead += 1;
+				yield* router
+					.awaitPrefetch(route)
+					.pipe(Effect.ensuring(Effect.sync(() => void (ahead -= 1))), Effect.forkIn(scope));
+				yield* settled;
+			}),
 		follow: (href: string) => Effect.andThen(router.navigate(href), settled),
 		pick: (id: string, action: string) =>
 			Effect.gen(function* () {
