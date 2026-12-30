@@ -1,7 +1,6 @@
-import { TagPicker } from './tag-picker.ts';
-import { ClippedText, Field } from '#repo/components/internal';
-import { draftOf, listIn, listType, type List } from './list.ts';
-import { Chips, controlOf, LockedInput, TextSkeleton } from './parts.ts';
+import { ClippedText } from '#repo/components/internal';
+import { draftOf, listType, type List } from './list.ts';
+import { Chips, LockedInput, TextSkeleton } from './parts.ts';
 import type { FieldType } from './type.ts';
 
 export const tags: FieldType<List> = {
@@ -13,32 +12,6 @@ export const tags: FieldType<List> = {
 			h,
 			value.map((tag) => ({ id: tag, name: tag }))
 		),
-	input: (h, entered) => {
-		if (entered.readOnly) return LockedInput(h, entered);
-		const { field, id, draft, resource, form, follows, busy, autofocus, onChange } = entered;
-		const { options, invalid, describedBy } = controlOf(entered);
-		return Field(
-			h,
-			options,
-			TagPicker(h, {
-				key: field.id,
-				props: {
-					id,
-					resource,
-					form,
-					field: field.id,
-					follows,
-					title: field.title,
-					tags: listIn(draft),
-					most: field.most,
-					readonly: busy,
-					invalid,
-					describedBy,
-					autofocus
-				},
-				onEmit: { Picked: ({ tags }) => onChange(draftOf(tags)) }
-			})
-		);
-	},
+	input: LockedInput,
 	draft: draftOf
 };
