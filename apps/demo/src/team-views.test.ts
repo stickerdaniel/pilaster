@@ -139,7 +139,7 @@ beforeAll(() =>
 		Effect.gen(function* () {
 			const session = yield* opens(demo, ADA, '/repairs?internal=false');
 			const comes = Effect.fn(function* (target: Target) {
-				while (!isThere(session, target)) {
+				for (let tries = 0; tries < 1000 && !isThere(session, target); tries += 1) {
 					yield* Effect.promise(() => pause(20));
 					yield* session.settled;
 				}
@@ -153,6 +153,7 @@ beforeAll(() =>
 			yield* halfAMinute(session);
 			yield* follow(session, at('cost=..500'));
 			yield* shares(demo, BEN, view('one', { filters: { cost: [{ to: 300 }] } }));
+			yield* comes(button('Save'));
 			yield* session.click(button('Save'));
 			yield* comes(HtmlLocator.role('dialog', { name: /changed this view/ }));
 		})
@@ -500,10 +501,12 @@ test('a view moves to everybody and back to one person', () =>
 			]);
 			expect(yield* ownOf(demo, ADA)).toEqual([]);
 			expect(textsOf(ada, viewName)).toEqual(['Cheap']);
+			expect(textsOf(ada, inMenu('Cheap'))).toEqual(['Cheap']);
 			yield* pickOf(ada, 'Cheap', /^Only for me/);
 			expect(yield* teamOf(demo)).toEqual([]);
 			expect(yield* ownOf(demo, ADA)).toMatchObject([{ name: 'Cheap' }]);
 			expect(textsOf(ada, viewName)).toEqual(['Cheap']);
+			expect(textsOf(ada, inMenu('Cheap'))).toEqual(['Cheap']);
 			expect(offersIn(ada)).toEqual([]);
 		})
 	));
