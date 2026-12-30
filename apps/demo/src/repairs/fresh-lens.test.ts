@@ -4,7 +4,8 @@ import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { expect, test } from 'vitest';
 import { generateFixtures } from '../fixtures.ts';
-import { button, visit } from '../testing/app.ts';
+import { button, surface, visit } from '../testing/app.ts';
+import { input, within } from '../testing/forms.ts';
 import { startDemo } from '../testing/server.ts';
 
 const DAY = 24 * 3_600_000;
@@ -153,6 +154,36 @@ test('a change of their own arrives at once, also beside a ticked row', () =>
 			expect(namesIn(session)).toEqual(['Door', 'Sink']);
 		})
 	));
+
+const savesALaterDay = Effect.fn(function* (session: Session) {
+	yield* press(session, button('Actions for Lamp'));
+	yield* press(session, HtmlLocator.role('menuitem', { name: 'Edit' }));
+	yield* session.type(input('Due on (optional)'), '2099-01-04');
+	yield* press(session, within(button('Save')));
+	yield* session.expect(surface).toBeAbsent();
+});
+test.each([
+	['Undo', (session: Session) => session.click(button('Undo'))],
+	['Ctrl Z', (session: Session) => session.press('z', { code: 'KeyZ', ctrl: true })]
+])('beside a ticked row, a person takes back a save with %s and sees it at once', (_, takeBack) =>
+	run(
+		Effect.gen(function* () {
+			const { session } = yield* opens;
+			yield* press(session, boxOf('Sink'));
+			yield* savesALaterDay(session);
+			yield* session.wait('1 second');
+			yield* session.answered;
+			expect(namesIn(session)).toEqual(['Door', 'Sink']);
+			yield* session.expect(Locator.text('1 of 2 repairs selected')).toExist();
+			yield* takeBack(session);
+			yield* session.answered;
+			yield* session.wait('1 second');
+			yield* session.answered;
+			expect(namesIn(session)).toEqual(NAMES);
+			yield* session.expect(Locator.text('1 of 3 repairs selected')).toExist();
+		})
+	)
+);
 
 test('a hidden tab asks for no row, and asks once when it comes back', () =>
 	run(
