@@ -56,5 +56,5 @@ export const noticesIn = (list: Sent[], runs: readonly OwnRun[] = []) => {
 			})
 		} satisfies Partial<PanelSources>;
 	};
-	return { ...{ sourceFor }, server };
+	return { sourceFor, server };
 };
