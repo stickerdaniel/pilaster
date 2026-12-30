@@ -256,6 +256,34 @@ test('two people who changed different settings lose none, and the second one re
 		})
 	));
 
+test('columns that only the other person changed are named in the message and in the question', () =>
+	run((demo) =>
+		Effect.gen(function* () {
+			const start = view('one', { name: 'Cheap', columns: ['title', 'cost'] });
+			yield* shares(demo, ADA, start);
+			const cem = yield* opens(demo, CEM, OPEN);
+			yield* follow(cem, at('cost=..500'));
+			yield* shares(demo, BEN, { ...start, columns: ['title', 'cost', 'due'] });
+			yield* press(cem, button('Save'));
+			expect(textsOf(cem, toast).join()).toContain(
+				`Saved. The change of ${nameOf(BEN)} is in it too.`
+			);
+			yield* follow(cem, at('cost=..400'));
+			yield* shares(demo, BEN, {
+				...start,
+				filters: { cost: [{ to: 300 }] },
+				columns: ['title', 'cost']
+			});
+			yield* press(cem, button('Save'));
+			expect(textsOf(cem, dialog).join()).toContain(`Only ${nameOf(BEN)} changed the rest.`);
+			expect(textsOf(cem, dialog).join()).toContain('without Due on');
+			yield* press(cem, inDialog(button('Replace 1 value')));
+			expect(yield* teamOf(demo)).toMatchObject([
+				{ filters: { cost: [{ to: 400 }] }, columns: ['title', 'cost'] }
+			]);
+		})
+	));
+
 test('two people who chose the same value are asked nothing', () =>
 	run((demo) =>
 		Effect.gen(function* () {

@@ -171,7 +171,10 @@ export const viewOn = (
 		const before = opened[keyOf(saved)] ?? saved;
 		const seenIn = (view: TeamView) =>
 			wholeOf({ ...partsOf(kit, person, view).content, columns: view.columns ?? start });
-		const sides = { opened: seenIn(before), saved: seenIn(saved), mine: wholeOf(now) };
+		const atStart = seenIn(before);
+		const hasOwnColumns = changed?.id === key;
+		const mine = hasOwnColumns ? wholeOf(now) : { ...wholeOf(now), columns: atStart.columns };
+		const sides = { opened: atStart, saved: seenIn(saved), mine };
 		return { ...sides, ...mergeOf(sides) };
 	};
 	const merge = view && isTeam(view) ? mergeFor(view) : null;

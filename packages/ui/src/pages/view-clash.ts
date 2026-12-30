@@ -3,7 +3,7 @@ import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import { Command, Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { Button } from '#repo/components/internal';
+import { Button, cn } from '#repo/components/internal';
 import { TeamView } from '#repo/core/internal';
 import { Run } from '../action/run.ts';
 import { Surface } from '../action/surface.ts';
@@ -224,7 +224,12 @@ export const ViewClash = Html.component({
 					: [],
 				aside: [
 					h.p
-						.class('min-w-0 basis-full text-pretty text-muted-foreground')
+						.class(
+							cn(
+								'min-w-0 text-pretty text-muted-foreground',
+								view ? 'basis-full' : 'max-md:basis-full'
+							)
+						)
 						.attr('role', 'status')
 						.children(
 							again && h.span.class('font-medium text-foreground').children(`${AGAIN} `),
