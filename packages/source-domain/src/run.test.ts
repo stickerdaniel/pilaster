@@ -1331,6 +1331,7 @@ const PARTS = [
 	['policies', 'PilasterTidyTeam'],
 	['queries', 'PilasterPulse'],
 	['queries', 'PilasterSearch'],
+	['queries', 'PilasterLinkPast'],
 	['sagas', 'PilasterOldNotices']
 ] as const;
 const lacking = (part: string, name: string) =>

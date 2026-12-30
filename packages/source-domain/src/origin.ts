@@ -222,6 +222,7 @@ export interface Listed {
 	readonly shape: TableShape;
 	readonly takesLens: boolean;
 	readonly rows: Domain.Projection.Any;
+	readonly past?: { readonly rows: Domain.Projection.Any; readonly table: string } | undefined;
 	readonly waits: readonly Domain.Projection.Any[];
 }
 

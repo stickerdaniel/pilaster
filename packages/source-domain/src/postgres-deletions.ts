@@ -3,6 +3,7 @@ import * as Schedule from 'effect/Schedule';
 import type { SqlClient } from 'effect/sql/SqlClient';
 import { PRODUCT_NAME } from '#repo/core/internal';
 import type { DeletedRow, DeletionRows, OfAggregate } from './deletion-rows.ts';
+import { ENDED, LINK, SEQ_LENGTH, WHAT } from './past-rows.ts';
 import { disordered, ordered, quoted, restored, storable } from './postgres-where.ts';
 
 export const TABLES_NAME = `${PRODUCT_NAME}_tables`;
@@ -17,6 +18,11 @@ export const lacksColumn = (sql: SqlClient, table: string, column: string) =>
 		sql`SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass(${table}) AND attname = ${column}`,
 		(found) => found.length === 0
 	);
+
+interface Found {
+	readonly id: string;
+	readonly link: string | null;
+}
 
 export const openDeletions = Effect.fnUntraced(function* (sql: SqlClient) {
 	const [tables, deletions] = [sql(TABLES_NAME), sql(DELETIONS_NAME)];
@@ -97,6 +103,12 @@ export const openDeletions = Effect.fnUntraced(function* (sql: SqlClient) {
 				if (ids.length === 0) return;
 				for (const name of yield* standingOf(aggregate)) {
 					const table = sql.literal(quoted(name));
+					const keys = sql`${ids.map(ordered)}::text[]`;
+					const [link, what] = [LINK, WHAT].map((field) => sql.literal(quoted(`value.${field}`)));
+					const ofLink = (yield* lacksColumn(sql, quoted(name), `value.${LINK}`))
+						? sql`FALSE`
+						: sql`(${link!} = ANY (${ids.map(storable)}::text[]) AND ${what!} <> ${ENDED})
+							OR (row IS NULL AND left(id, ${-SEQ_LENGTH}) = ANY (${keys}))`;
 					yield* sql
 						.withTransaction(
 							Effect.andThen(
@@ -104,7 +116,7 @@ export const openDeletions = Effect.fnUntraced(function* (sql: SqlClient) {
 									sql`SET LOCAL lock_timeout = '500ms'`,
 									sql`LOCK TABLE ${table} IN SHARE ROW EXCLUSIVE MODE`
 								),
-								sql`DELETE FROM ${table} WHERE id = ANY (${ids.map(ordered)}::text[])`
+								sql`DELETE FROM ${table} WHERE id = ANY (${keys}) OR ${ofLink}`
 							)
 						)
 						.pipe(
@@ -124,10 +136,14 @@ export const openDeletions = Effect.fnUntraced(function* (sql: SqlClient) {
 					const points = (yield* lacksColumn(sql, quoted(name), column))
 						? sql`FALSE`
 						: sql`${sql.literal(quoted(column))} = ${storable(id)}`;
-					const found = yield* sql<{ readonly id: string }>`SELECT id FROM ${table}
-						WHERE ${points} OR (starts_with(id, ${ordered(begins)})
-							AND right(id, length(${ordered(ends)}::text)) = ${ordered(ends)}::text)`;
-					for (const { id } of found) ids.add(disordered(id));
+					const isPast = !(yield* lacksColumn(sql, quoted(name), `value.${LINK}`));
+					const link = isPast ? sql.literal(quoted(`value.${LINK}`)) : sql`NULL::text`;
+					const found = yield* sql<Found>`SELECT id, ${link} AS link FROM ${table}
+						WHERE (${points} OR (starts_with(id, ${ordered(begins)})
+							AND right(id, length(${ordered(ends)}::text)) = ${ordered(ends)}::text))
+						AND ${isPast ? sql`${link} IS NOT NULL` : sql`TRUE`}`;
+					for (const { id, link } of found)
+						ids.add(link === null ? disordered(id) : restored(link));
 				}
 				return [...ids];
 			}).pipe(Effect.orDie)
