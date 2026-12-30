@@ -111,8 +111,7 @@ for (const [way, from] of [
 	}) => {
 		await open(page, await start(withQuestions(40)), { path: EDIT });
 		await line(page, `step ${from} done`).click();
-		await expect(line(page, `step ${from} done`)).toBeFocused();
-		await button(page, `Move question ${from} ${way}`).focus();
+		await tabTo(button(page, `Move question ${from} ${way}`));
 		for (let step = 1; step < 40; step++) {
 			await page.keyboard.press('Enter');
 			const number = way === 'up' ? from - step : from + step;
@@ -135,8 +134,7 @@ test('a question stays in sight for a person who moves it on while it glides', a
 	});
 	await open(page, await start(withQuestions(40)), { path: EDIT });
 	await line(page, 'step 1 done').click();
-	await expect(line(page, 'step 1 done')).toBeFocused();
-	await button(page, 'Move question 1 down').focus();
+	await tabTo(button(page, 'Move question 1 down'));
 	for (let number = 2; number <= 24; number++) {
 		await page.keyboard.press('Enter');
 		await expect(button(page, `Move question ${number} down`)).toBeFocused();

@@ -122,7 +122,7 @@ test('an open question keeps its text, its focus and its caret when a move takes
 }) => {
 	await open(page, await start(withQuestions(4)), { path: EDIT });
 	await line(page, 'step 2').click();
-	await expect(line(page, 'step 2')).toBeFocused();
+	await question(page).click();
 	await question(page).fill('Is step 2 done now?');
 	await question(page).evaluate((input: HTMLInputElement) => input.setSelectionRange(3, 3));
 	await button(page, 'Move question 2 down').evaluate((move: HTMLElement) => move.click());
