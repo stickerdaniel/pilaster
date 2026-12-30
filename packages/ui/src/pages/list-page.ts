@@ -1230,6 +1230,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 							filterBar(h, {
 								kit,
 								list: listOf(h.props),
+								person,
 								fields: filters,
 								chosen,
 								names,

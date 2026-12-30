@@ -215,6 +215,16 @@ export type Board = ReturnType<typeof boardOf>;
 export const eachText = (fields: readonly AnyBoundField[]) =>
 	fields.flatMap((field) => (field.texts.length > 0 ? field.texts : [field]));
 
+export const lineText = (
+	{ kind, title, text }: AnyBoundField,
+	value: unknown,
+	label?: string | undefined
+) => {
+	if (value === undefined || value === null) return '';
+	const shown = text({ value: value as never, label });
+	return shown !== '' && kind === 'number' ? `${title} ${shown}` : shown;
+};
+
 export const kitOf = (setup: Setup, entry: Entry) => {
 	const { panel, fieldTypes, bound, routes, personOf, holds } = setup;
 	const { resource, whole, acts } = entry;
@@ -490,7 +500,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 				beside.includes(subtitle) ||
 				isHidden(subtitle, person, values, withheld)
 				? ''
-				: field(subtitle).text({ value: values[subtitle] as never });
+				: lineText(field(subtitle), values[subtitle]);
 		},
 		langOf: field(resource.title).langOf,
 		veilOf,
@@ -583,6 +593,15 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		linksOn: ({ record, withheld }: State, person: string) =>
 			linksOn(acts, record, (id) => hiddenOn(acts)(id, person, valuesOf(record), withheld)),
 		relatedBy,
+		showsDetail: (id: string, person: string) => {
+			const target = relatedBy(field(id).relation);
+			const subtitle = target?.subtitle;
+			return (
+				target !== undefined &&
+				subtitle !== undefined &&
+				mayShow(target, personOf(person))(subtitle)
+			);
+		},
 		recordHref: (id: string) => routes.print(routeTo(whole.resourceName, 'record', { id })),
 		hrefOf: (relation: unknown, id: unknown, person: string) => {
 			const target = relatedBy(relation);

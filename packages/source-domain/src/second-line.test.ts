@@ -15,10 +15,13 @@ import {
 	type PersonId
 } from './testing/workshop.ts';
 
+const rules = { since: '' };
 const Guest = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
-	born: Schema.NullOr(Schema.String).annotate({ admin: { kind: 'date' } }),
+	born: Schema.NullOr(
+		Schema.String.check(Schema.makeFilter((born: string) => born >= rules.since))
+	).annotate({ admin: { kind: 'date' } }),
 	shy: Schema.Boolean
 });
 class GuestRecord extends Records.Aggregate('Guest', {
@@ -121,5 +124,21 @@ test('a hit of the search tells the second line first, and leaves out a hidden o
 			expect(yield* told('gil')).toEqual([{ born: '1990-05-01' }, {}, {}]);
 			expect(yield* told('pia')).toEqual([]);
 			expect(Admin.lineOf(Guests).line).toEqual(['born']);
+		})
+	));
+
+test('a value from before a stricter rule stays in the choices and in the search', () =>
+	run(
+		Effect.gen(function* () {
+			const client = yield* (yield* open)('ada');
+			yield* Effect.acquireRelease(
+				Effect.sync(() => void (rules.since = '2000-01-01')),
+				() => Effect.sync(() => void (rules.since = ''))
+			);
+			const { entries } = yield* client.VisitChoices({ field: 'guestId', search: '' });
+			expect(entries).toContainEqual({ id: 'g1', label: 'Kim Lee', detail: '1990-05-01' });
+			const { groups, unanswered } = yield* client.PilasterSearch({ term: 'kim', only: null });
+			expect(unanswered).toEqual([]);
+			expect(groups.flatMap(({ hits }) => hits.map(({ id }) => id))).toEqual(['g1', 'g2', 'g3']);
 		})
 	));
