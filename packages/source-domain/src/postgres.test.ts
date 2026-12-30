@@ -224,6 +224,37 @@ test('a resource shows, sorts, searches and offers its records from Postgres', a
 });
 
 test.each(['memory', 'Postgres'])(
+	'a count leaves records out, and an id that the person cannot see changes no answer, from %s',
+	async (kind) => {
+		const { store } = await run(postgres.emptyDatabase);
+		const tool = { shelfId: 'wall', price: 40, supplier: 'Hartwell', note: null };
+		await run(
+			Effect.gen(function* () {
+				const { as } = yield* openWorkshop(kind === 'memory' ? undefined : store);
+				const [ada, gil] = yield* Effect.all([as('ada'), as('gil')]);
+				yield* ada.client.CreateShelf({ id: 'wall', name: 'Wall', locked: false });
+				const made = yield* Effect.forEach(['drill', 'saw', 'laser'], (id) =>
+					ada.client.CreateTool({ id, ...tool, name: `The ${id}`, secret: id === 'laser' })
+				);
+				const atLeast = made.flatMap(({ commits }) => commits);
+				yield* ada.client.ToolCount({ search: '', filters: {} }, { atLeast });
+				const count = ({ tools }: typeof ada, search: string, ...except: readonly string[]) =>
+					tools.total({ search, filters: {}, except });
+				expect(yield* count(ada, '')).toBe(3);
+				expect(yield* count(ada, '', 'drill', 'laser')).toBe(1);
+				expect(yield* count(ada, 'saw', 'drill', 'laser')).toBe(1);
+				expect(yield* count(ada, 'saw', 'saw')).toBe(0);
+				for (const left of ['laser', 'nobody has it']) {
+					expect(yield* count(gil, '', left)).toBe(2);
+					expect(yield* count(gil, 'laser', left)).toBe(0);
+					expect(yield* count(gil, '', left, 'saw')).toBe(1);
+				}
+			})
+		);
+	}
+);
+
+test.each(['memory', 'Postgres'])(
 	'a filter by a time gives the records of those days, and a tally the days before, from %s',
 	async (kind) => {
 		const { store } = await run(postgres.emptyDatabase);

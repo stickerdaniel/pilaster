@@ -13,9 +13,9 @@ import type {
 	Asking,
 	AvailableAlone,
 	Counted,
+	Counting,
 	FieldOf,
 	FileFailure,
-	Filtered,
 	Found,
 	LensReads,
 	LensSource,
@@ -88,7 +88,7 @@ export type Fits<A extends Domain.Api.Any, R extends AnyResource> = ([Unserved<A
 
 interface Mapping<R extends AnyResource> {
 	readonly list: (listing: Listing<R>, cursor: string | null) => Input<R, 'list'>;
-	readonly total: (filtered: Filtered<R>) => Input<R, 'total'>;
+	readonly total: (counting: Counting<R>) => Input<R, 'total'>;
 	readonly lastPage: (listing: Listing<R>) => Input<R, 'lastPage'>;
 	readonly record: (id: RecordOf<R['schema']>['id'], past?: number) => Input<R, 'record'>;
 	readonly row: (entry: EntryOf<R>) => Row<R>;
@@ -171,7 +171,7 @@ export const lensSourceOf = (connection: Connection, reads: LensReads) => {
 	return {
 		list,
 		...(takesPlaces(reads.list) && { listAt: list }),
-		total: (filtered) => ask('total', filtered),
+		total: (counting) => ask('total', counting),
 		lastPage: (listing) => ask('lastPage', listing)
 	} as LensSource;
 };
@@ -225,7 +225,7 @@ export const sourceOf = <R extends AnyResource>(
 		...(listAt && {
 			listAt: (listing: Listing<R>, place: ListPlace) => read(listAt(listing, place))
 		}),
-		total: (filtered) => ask('total', total(filtered)),
+		total: (counting) => ask('total', total(counting)),
 		lastPage: (listing) => ask('lastPage', lastPage(listing)),
 		...(tally && { tally: (counted: Counted<R>) => ask('tally', tally(counted)) }),
 		get: (id, past) => find(id, undefined, past),

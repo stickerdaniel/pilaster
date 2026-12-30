@@ -10,6 +10,7 @@ import {
 	RecordMissing,
 	RecordNotArchived,
 	RecordOutOfSight,
+	RecordTaken,
 	RecordUnfit,
 	ReferenceRefused
 } from './refusals.ts';
@@ -94,7 +95,13 @@ const changedText = (
 
 const refusalsFor = ({ one }: Admin.Noun, fields: Schema.Struct.Fields): Refusals => ({
 	RecordExists: {
+		at: ['id'],
 		text: () => `Another ${one} has this ID already. Close this form and create the ${one} again.`
+	},
+	RecordTaken: {
+		at: ({ field }: { readonly field: string }) => [field],
+		text: ({ field }: { readonly field: string }) =>
+			`This ${Admin.wordsOf(field).toLowerCase()} is taken.`
 	},
 	RecordIdRefused: {
 		at: ['id'],
@@ -232,6 +239,7 @@ const OURS: readonly unknown[] = [
 	RecordMissing,
 	RecordNotArchived,
 	RecordOutOfSight,
+	RecordTaken,
 	RecordUnfit,
 	ReferenceRefused
 ];

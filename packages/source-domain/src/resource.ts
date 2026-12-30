@@ -20,6 +20,7 @@ import {
 	type CalendarOptions,
 	type Command,
 	type Counted,
+	type Counting,
 	type EachRefers,
 	type EditableIn,
 	type FieldOf,
@@ -58,6 +59,7 @@ import { checkLenses } from './lens-checks.ts';
 import type { LensOver } from './lens.ts';
 import { emptierOf, type EmptierOf } from './link.ts';
 import type { Reading } from './here-live.ts';
+import type { KeyOf, ReadAlone } from './own-rows.ts';
 import {
 	list,
 	offersOf,
@@ -67,7 +69,7 @@ import {
 	type From,
 	type Origin
 } from './origin.ts';
-import { filteredBy, queriesOf, viewsOf, type OtherSide } from './reads.ts';
+import { askedOf, queriesOf, viewsOf, type OtherSide } from './reads.ts';
 import { checkWhole } from './named.ts';
 import { RecordUnfit, unfitMistake } from './refusals.ts';
 import type { DeclaredImport, ImportOf, ImportParts } from './import.ts';
@@ -280,9 +282,8 @@ type RunsAlone<A, Id> = A extends {
 		? unknown
 		: Mistake<`${Name} runs on many records, and a run knows the person alone. The middleware of its command also provides ${KeyOf<Exclude<Domain.Command.ContextOf<C>, Id>>}: use one that provides the person alone, or leave many out`>
 	: unknown;
-type KeyOf<Provided> = Provided extends { readonly key: infer Key extends string }
-	? Key
-	: 'another context';
+
+type MadeOnMany<M> = [M] extends [never] ? never : { readonly many: true };
 
 export const resourceWith =
 	<Session extends Right, Asker extends Actor, Id>(
@@ -318,6 +319,9 @@ export const resourceWith =
 			Titled<O> & {
 				readonly update?: RunsAlone<U, Id>;
 				readonly actions?: { readonly [I in keyof A]: RunsAlone<A[I], Id> };
+				readonly lenses?: {
+					readonly [I in keyof Ns]: ReadAlone<Ns[I], U | A[number] | MadeOnMany<M>, Id>;
+				};
 			}
 	) => {
 		type S = O['schema'];
@@ -510,7 +514,10 @@ export const resourceWith =
 		const mapping = {
 			list: pageOf,
 			listAt: pageOf,
-			total: filteredOf,
+			total: ({ except, ...filtered }: Counting<AnyResource>) => ({
+				...filteredOf(filtered),
+				...(except !== undefined && { except })
+			}),
 			tally: ({ search, filters, lens, ...measured }: Counted<AnyResource>) => ({
 				...filteredOf({ search, filters, ...(lens !== undefined && { lens }) }),
 				...measured
@@ -543,9 +550,10 @@ export const resourceWith =
 				})
 		} as unknown as MappingOf<typeof resource>;
 
+		const asked = askedOf(listed, options.lenses ?? []);
 		const many = all
 			.filter((action) => action.many)
-			.map((action) => startOf({ listed, log: views.Log as never }, action, filteredBy(listed)));
+			.map((action) => startOf({ listed, log: views.Log as never }, action, asked));
 		const works = all.filter(isWork).map((action) => workOf(listed, action));
 		if (declared && !written)
 			refuse(

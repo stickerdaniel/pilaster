@@ -111,6 +111,10 @@ export interface Filtered {
 	readonly lens?: string;
 }
 
+export interface Leaving {
+	readonly except?: readonly string[];
+}
+
 interface States {
 	readonly get: (id: string) => Effect.Effect<unknown>;
 }
@@ -764,8 +768,12 @@ export const readerOf = <N extends string>(
 			return { count, hits: yield* hitsIn(asker, entries) };
 		});
 
-		const count = Effect.fn(function* (asker: Person, filtered: Filtered) {
-			return yield* own.count(yield* select(asker, filtered));
+		const count = Effect.fn(function* (
+			asker: Person,
+			{ except = [], ...filtered }: Filtered & Leaving
+		) {
+			const { where, ...rest } = yield* select(asker, filtered);
+			return yield* own.count({ ...rest, where: { AND: [where, { id: { notIn: except } }] } });
 		});
 
 		const tallyForEach = Effect.fn(function* (

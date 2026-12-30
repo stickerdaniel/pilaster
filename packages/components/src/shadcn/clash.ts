@@ -72,7 +72,7 @@ export const ClashNote = <Msg>(
 				Button(h, {
 					variant: 'outline',
 					size: 'sm',
-					class: 'max-w-full min-w-0 max-md:h-10',
+					class: 'max-w-full min-w-0 text-foreground max-md:h-10',
 					props: { type: 'button' },
 					onPress
 				})
