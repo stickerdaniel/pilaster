@@ -5,6 +5,7 @@ import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { expect, test } from 'vitest';
 import { partsChange } from '#repo/core';
+import { entriesChange } from '#repo/core/internal';
 import { generateFixtures } from './fixtures.ts';
 import { button, surface, visit } from './testing/app.ts';
 import { picker, within } from './testing/forms.ts';
@@ -35,9 +36,9 @@ const field = (title: string) => Locator.inside(line(title), Locator.tag('input'
 const send = within(HtmlLocator.role('button', { name: /^Bring back/ }));
 const words = within(HtmlLocator.role('status'));
 
-const open = Effect.fn(function* ({ views }: House, role: Role = 'office') {
+const open = Effect.fn(function* ({ views }: House, role: Role = 'office', url = '/studios/s') {
 	const session = yield* visit('', {
-		url: '/studios/s',
+		url,
 		person: PEOPLE[role].id,
 		views,
 		measured: true
@@ -326,7 +327,7 @@ test('values of two people merge, and a value that both changed asks', () =>
 			yield* session.expect(line('Nearby')).toHaveText(/Bea Birch changed it\./);
 			yield* session.click(HtmlLocator.role('button', { name: 'Keep yours for nearby' }));
 			yield* session.click(HtmlLocator.role('button', { name: 'Use 7 for capacity' }));
-			expect(session.says()).toBe('Capacity will stay 7. Tripod will stay too.');
+			expect(session.says()).toBe('Capacity will stay 7. 2 extras will differ from that day.');
 			yield* session.submit();
 			yield* session.expect(surface).toBeAbsent();
 			const { nearIds, extras, ...record } = yield* valuesOf(house);
@@ -364,6 +365,148 @@ test('a record that somebody added to a list stays after two questions in a row'
 			const { capacity, nearIds } = yield* valuesOf(house);
 			expect(capacity).toBe(12);
 			expect(nearIds?.toSorted()).toEqual(['corridor', 'hall']);
+		})
+	));
+
+const ticked = (title: string) => Locator.and(box(title), Locator.attr('aria-checked', 'true'));
+const THEIRS = partsChange([LAMP, RING], [{ ...LAMP, coins: 9 }, RING, STAND]);
+
+test('a person sees the lists that a press will save when somebody adds to them meanwhile', () =>
+	run(
+		Effect.gen(function* () {
+			const house = yield* openHouse;
+			yield* house.add({ nearIds: ['corridor'] });
+			yield* house.change({
+				nearIds: { added: ['terrace'], removed: ['corridor'] },
+				extras: partsChange(FIRST.extras, [LAMP, RING])
+			});
+			const session = yield* open(house);
+			yield* session.goBack();
+			const hall = { added: ['hall'], removed: [] };
+			yield* house.change({ nearIds: hall, extras: THEIRS }, 'reception');
+			yield* session.wait('1 second');
+			yield* session.streamed;
+			yield* session.expect(line('Nearby')).toHaveText(/Today: .*: Amber Corridor\s+Slate Hall$/s);
+			yield* session
+				.expect(line('Extras'))
+				.toHaveText(/Coins 9.*Tripod.*: (?=.*Softbox lamp, Coins 9)(?=.*Tripod).*White backdrop/s);
+			expect(session.says()).toBe('2 extras will differ from that day.');
+			yield* session.submit();
+			if (session.root.all(surface).length > 0) {
+				yield* session.click(HtmlLocator.role('button', { name: 'Keep yours for nearby' }));
+				yield* session.submit();
+			}
+			yield* session.expect(surface).toBeAbsent();
+			const { nearIds, extras } = yield* valuesOf(house);
+			expect(nearIds?.toSorted()).toEqual(['corridor', 'hall']);
+			expect(Object.fromEntries((extras ?? []).map(({ name, coins }) => [name, coins]))).toEqual({
+				'Softbox lamp': 9,
+				'White backdrop': 3,
+				Tripod: 5
+			});
+		})
+	));
+
+test('a part that a person leaves out stays out after a question', () =>
+	run(
+		Effect.gen(function* () {
+			const house = yield* openHouse;
+			yield* house.add();
+			yield* house.change({ capacity: 4, extras: partsChange(FIRST.extras, [LAMP, RING]) });
+			const session = yield* open(house);
+			yield* session.goBack();
+			yield* session.press(button('Correct extras'));
+			yield* session.click(box('Softbox lamp'));
+			yield* session.expect(ticked('Softbox lamp')).toBeAbsent();
+			const without = partsChange([LAMP, RING], [RING]);
+			yield* house.change({ capacity: 7, extras: without }, 'reception');
+			yield* session.submit();
+			yield* session.click(HtmlLocator.role('button', { name: 'Use 7 for capacity' }));
+			yield* session.expect(ticked('Softbox lamp')).toBeAbsent();
+			yield* session.submit();
+			expect((yield* valuesOf(house)).extras).toEqual([BACKDROP]);
+		})
+	));
+
+test('a question about a record names both records', () =>
+	run(
+		Effect.gen(function* () {
+			const house = yield* openHouse;
+			yield* house.add();
+			yield* house.change({ locationId: 'terrace' });
+			const session = yield* open(house);
+			yield* session.goBack();
+			yield* house.change({ locationId: 'hall' }, 'reception');
+			yield* session.submit();
+			yield* session
+				.expect(HtmlLocator.role('button', { name: 'Use Slate Hall for location' }))
+				.toExist();
+			yield* session.click(
+				HtmlLocator.role('button', { name: 'Keep Amber Corridor for location' })
+			);
+			yield* session.submit();
+			expect(yield* valuesOf(house)).toMatchObject({ locationId: 'corridor' });
+		})
+	));
+
+test('an entry has no button when the update asks for more than the record holds', () =>
+	run(
+		Effect.gen(function* () {
+			const house = yield* openHouse;
+			const { client } = house;
+			yield* client.CreatePlate({ id: 'a', name: 'Door', text: 'First' });
+			const { commits } = yield* client.WritePlate({ id: 'a', text: 'Second', because: 'New' });
+			yield* client.PlateDetails({ id: 'a' }, { atLeast: commits });
+			const session = yield* open(house, 'office', '/plates/a');
+			yield* session.expect(Locator.text('History')).toExist();
+			yield* session.expect(back).toBeAbsent();
+		})
+	));
+
+test('a person who has lost the right reads so in the dialog', () =>
+	run(
+		Effect.gen(function* () {
+			const house = yield* changed;
+			const session = yield* open(house);
+			yield* house.rank('office', 'caretaker');
+			yield* session.click(backAt(1));
+			yield* session.wait('2 seconds');
+			yield* session.expect(surface).toHaveText(/You do not have the right to do this\./);
+		})
+	));
+
+test('a value that a person may no longer see is not called empty', () =>
+	run(
+		Effect.gen(function* () {
+			const house = yield* openHouse;
+			yield* house.add();
+			yield* house.change({ capacity: 4, coins: 99 });
+			const session = yield* open(house);
+			yield* session.goBack();
+			yield* house.rank('office', 'reception');
+			yield* session.submit();
+			expect(session.says()).toBe('Nothing changed yet. Coins per hour will stay as it is today.');
+		})
+	));
+
+test('a person reads that somebody else has brought the values back already', () =>
+	run(
+		Effect.gen(function* () {
+			const house = yield* openHouse;
+			yield* house.add();
+			yield* house.change({ capacity: 4 });
+			const session = yield* open(house);
+			yield* session.goBack();
+			yield* session.expect(ticked('Capacity')).toExist();
+			yield* house.change({ capacity: 12 }, 'reception');
+			yield* session.wait('1 second');
+			yield* session.streamed;
+			yield* session.expect(surface).toHaveText(/Amber Studio has these values already\./);
+			yield* session.expect(ticked('Capacity')).toBeAbsent();
+			yield* session.press(button('Correct capacity'));
+			yield* session.type(field('Capacity'), '9');
+			yield* session.expect(ticked('Capacity')).toExist();
+			expect(session.label()).toBe('Bring back 1 value');
 		})
 	));
 
@@ -418,7 +561,9 @@ test('a state that is gone by the time of the press says so', () =>
 			const session = yield* open(house);
 			yield* house.client.ArchiveStudio({ id: 's' });
 			yield* session.goBack(1);
-			yield* session.expect(surface).toHaveText(/Nobody can bring this state back any more\./);
+			yield* session
+				.expect(surface)
+				.toHaveText(/Amber Studio is archived\. No value can come back\./);
 			yield* session.press(
 				within(Locator.and(button('Close'), Locator.text('Close', { exact: true })))
 			);
@@ -501,6 +646,70 @@ const openLocation = Effect.gen(function* () {
 	yield* session.expect(line('Floor')).toHaveText(/Today: Attic/);
 	return { ...demo, session, stored, before };
 });
+
+const DESK = { key: 'Desk', value: '12' };
+
+const openDetails = Effect.gen(function* () {
+	const { url, client } = yield* startDemo({ ...set, bookings: set.bookings.slice(0, 8) });
+	const stored = Effect.map(client.LocationDetails({ id: '1' }), (found) => found?.record);
+	const old = (yield* stored)?.details ?? [];
+	const change = Effect.fn(function* (after: typeof old) {
+		const record = yield* stored;
+		const { commits } = yield* client.UpdateLocation({
+			id: '1',
+			revision: record?.revision ?? 0,
+			changes: { details: entriesChange(record?.details ?? [], after) }
+		});
+		yield* client.LocationDetails({ id: '1' }, { atLeast: commits });
+	});
+	yield* change(old.slice(1));
+	const session = yield* visit(url, { url: '/locations/1' });
+	yield* session.answered;
+	yield* session.click(backAt(0));
+	yield* session.answered;
+	const addDesk = Effect.gen(function* () {
+		yield* change([...old.slice(1), DESK]);
+		yield* session.wait('1 second');
+		yield* session.streamed;
+	});
+	const press = Effect.gen(function* () {
+		yield* session.click(send);
+		yield* session.answered;
+		yield* session.expect(surface).toBeAbsent();
+		return Object.fromEntries(
+			((yield* stored)?.details ?? []).map(({ key, value }) => [key, value])
+		);
+	});
+	const stands = Object.fromEntries([...old, DESK].map(({ key, value }) => [key, value]));
+	return { session, old, addDesk, press, stands };
+});
+
+test('a person sees the lines that a press will save when somebody adds one meanwhile', () =>
+	run(
+		Effect.gen(function* () {
+			const { session, old, addDesk, press, stands } = yield* openDetails;
+			yield* addDesk;
+			const named = new RegExp(`Today: .*Desk.*: (?=.*${old[0]?.key}).*Desk`, 's');
+			yield* session.expect(line('Details')).toHaveText(named);
+			expect(yield* press).toEqual(stands);
+		})
+	));
+
+test('a line that somebody adds stays when a person corrects the list', () =>
+	run(
+		Effect.gen(function* () {
+			const { session, old, addDesk, press, stands } = yield* openDetails;
+			yield* session.click(button('Correct details'));
+			yield* session.answered;
+			const value = Locator.inside(
+				HtmlLocator.role('group', { name: 'Line 1' }),
+				HtmlLocator.label('Value')
+			);
+			yield* session.type(within(value), 'Quay');
+			yield* addDesk;
+			expect(yield* press).toEqual({ ...stands, [old[0]?.key ?? '']: 'Quay' });
+		})
+	));
 
 const heading = HtmlLocator.role('heading', { level: 1 });
 

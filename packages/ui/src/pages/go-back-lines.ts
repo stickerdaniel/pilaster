@@ -2,6 +2,7 @@ import * as Equal from 'effect/Equal';
 import { partsChange } from '#repo/core';
 import {
 	changeBetween,
+	idsIn,
 	mergedInto,
 	namesIn,
 	partAt,
@@ -43,11 +44,13 @@ export interface Held {
 	readonly past: Past;
 }
 
+type Picks = Readonly<Record<string, boolean>>;
+
 export interface Chosen {
 	readonly out: readonly string[];
 	readonly drafts: Drafts;
 	readonly labels: Drafts;
-	readonly turned: Readonly<Record<string, readonly string[]>>;
+	readonly picks: Readonly<Record<string, Picks>>;
 }
 
 export interface HeldPart {
@@ -57,6 +60,7 @@ export interface HeldPart {
 	readonly comes: boolean;
 	readonly isToday: boolean;
 	readonly isThen: boolean;
+	readonly isChanged: boolean;
 }
 
 export interface Line {
@@ -142,74 +146,93 @@ const partText = ({ parts, columns }: AnyBoundField, title: unknown, label?: str
 	);
 };
 
-const nameOfPart = (field: AnyBoundField, part: Part, labels: Labels) => {
-	const title = part[field.parts?.title ?? ''];
-	const names = namesIn(namesIn(labels[field.id]).get(field.parts?.title ?? ''));
-	return partText(field, title, names.get(String(title)));
-};
-
 const partsOf = (kit: Kit, { id, field }: Line, held: Held): readonly HeldPart[] => {
-	const { first, row, past } = held;
-	const [before, then, today] = [first, thenOf(held), row].map(({ record }) =>
+	const { first, newest } = held;
+	const [before, then, today] = [first, thenOf(held), newest].map(({ record }) =>
 		partsHeldIn(valuesOf(record)[id])
 	) as [readonly Part[], readonly Part[], readonly Part[]];
-	const merged = () =>
-		mergedInto(kit.resource.schema.fields, valuesOf(row.record), {
-			[id]: partsChange(before, then)
-		})[id];
-	const coming = first === row ? then : partsHeldIn(merged());
+	const merged = mergedInto(kit.resource.schema.fields, valuesOf(newest.record), {
+		[id]: partsChange(before, then)
+	});
+	const coming = partsHeldIn(merged[id]);
 	const isIn = (parts: readonly Part[], { id }: Part) => parts.some((each) => each.id === id);
 	const others = [...partsById([...today, ...then]).values()];
 	return [...coming, ...others.filter((part) => !isIn(coming, part))].map((part) => ({
 		id: part.id,
-		name: nameOfPart(field, part, labelsOf(isIn(then, part) ? past : row)),
+		name: partText(
+			field,
+			part[field.parts?.title ?? ''],
+			namesOfParts(id, held, field.parts?.title ?? '').get(String(part[field.parts?.title ?? '']))
+		),
 		part,
 		comes: isIn(coming, part),
 		isThen: isIn(then, part),
-		isToday: isIn(today, part)
+		isToday: isIn(today, part),
+		isChanged: then.some((each) => each.id === part.id && differs(each, part))
 	}));
 };
 
-const isPicked = ({ id, comes }: HeldPart, turned: readonly string[] = []) =>
-	comes !== turned.includes(id);
+const namesOfParts = (id: string, { newest, past }: Held, column: string) =>
+	new Map(
+		[past, newest].flatMap((state) => [
+			...namesIn(namesIn(labelsOf(state)[id]).get(column)).entries()
+		])
+	);
 
-const partTexts = ({ id, field }: Line, state: AnyRow, other: AnyRow) => {
-	const others = partsById(partsHeldIn(valuesOf(other.record)[id]));
-	const names = namesIn(labelsOf(state)[id]);
-	return partsHeldIn(valuesOf(state.record)[id]).map((part) => {
-		const twin = others.get(part.id);
-		const details = field.columns.flatMap((column) => {
-			const value = part[column.id];
-			if (!twin || column.id === field.parts?.title || !differs(value, twin[column.id])) return [];
-			const label = namesIn(names.get(column.id)).get(String(value));
-			return [`${column.title} ${column.text({ value, label }) || 'empty'}`];
-		});
-		return [nameOfPart(field, part, labelsOf(state)), ...details].join(', ');
-	});
+const isPicked = ({ id, comes }: HeldPart, picks: Picks = {}) => picks[id] ?? comes;
+
+const textOfParts = (
+	{ id, field }: Line,
+	held: Held,
+	parts: readonly Part[],
+	states: ReadonlyArray<readonly Part[]>
+) => {
+	const title = field.parts?.title ?? '';
+	const textIn = (column: string, value: unknown) =>
+		namesOfParts(id, held, column).get(String(value));
+	return parts
+		.map((part) => {
+			const twins = states.flatMap((state) => state.filter((each) => each.id === part.id));
+			const details = field.columns.flatMap((column) => {
+				const value = part[column.id];
+				const isApart = twins.some((twin) => differs(value, twin[column.id]));
+				if (column.id === title || !isApart) return [];
+				const label = textIn(column.id, value);
+				return [`${column.title} ${column.text({ value, label }) || 'empty'}`];
+			});
+			return [partText(field, part[title], textIn(title, part[title])), ...details].join(', ');
+		})
+		.join('\n');
 };
 
-const textOn = (line: Line, state: AnyRow, other: AnyRow) => {
-	const { field, owner, entry } = line;
-	if (!entry) return partTexts(line, state, other).join('\n');
+const textOn = ({ field, owner }: Line, state: AnyRow) => {
 	const label = labelsOf(state)[owner];
-	const value = valueIn(state.record, field);
 	if (field.kind === 'relations') return [...namesIn(label).values()].join('\n');
-	return field.text({ value: value as never, label });
+	return field.text({ value: valueIn(state.record, field) as never, label });
 };
 
-const isFixed = ({ id, entry }: Line, { drafts, turned }: Chosen, coming: Drafts) =>
-	entry ? id in drafts && drafts[id] !== coming[id] : (turned[id] ?? []).length > 0;
+const isList = ({ field, entry }: Line) =>
+	!entry || field.kind === 'relations' || field.kind === 'entries';
+
+const textOfDraft = ({ field }: Line, draft: string, label: string | undefined) => {
+	const value = field.parse(draft);
+	if (field.kind !== 'relations') return field.text({ value: value as never, label });
+	const names = namesIn(label);
+	return idsIn(value)
+		.flatMap((id) => names.get(id) ?? [])
+		.join('\n');
+};
 
 export const typedAfter = (
 	{ entries }: Pick<Plan, 'entries'>,
 	{ drafts, labels }: Pick<Chosen, 'drafts' | 'labels'>,
-	{ row }: Held,
+	{ newest }: Held,
 	after: AnyRow
 ) =>
 	carriedOver(
 		entries.filter(({ field }) => field.id in drafts),
 		{ drafts, labels },
-		row,
+		newest,
 		after
 	);
 
@@ -226,7 +249,7 @@ export const planOf = (
 	const entries = entriesFor(kit, row);
 	const before = draftsOf(entries, newest);
 	const old = { drafts: draftsOf(entries, then), labels: labelsOf(then) as Drafts };
-	const coming = first === row ? old : carriedOver(entries, old, first, row);
+	const coming = first === newest ? old : carriedOver(entries, old, first, newest);
 	const ticked = lines.filter(({ id }) => !chosen.out.includes(id));
 	const draftOf = (id: string) => chosen.drafts[id] ?? coming.drafts[id] ?? '';
 	const mine = Object.fromEntries(
@@ -238,7 +261,7 @@ export const planOf = (
 	const isOpen = ({ id, entry }: Line) => !entry || open.some(({ field }) => field.id === id);
 	const pickedParts = (line: Line) =>
 		partsOf(kit, line, held).flatMap((each) =>
-			isPicked(each, chosen.turned[line.id]) ? [each.part] : []
+			isPicked(each, chosen.picks[line.id]) ? [each.part] : []
 		);
 	const isNews = (line: Line) => {
 		const { id, field, entry } = line;
@@ -287,21 +310,33 @@ export const planOf = (
 
 	const shown = lines.map((line) => {
 		const { id, field, entry } = line;
-		const isTicked = !chosen.out.includes(id) && isOpen(line);
 		const draft = draftOf(id);
 		const parts = entry ? [] : partsOf(kit, line, held);
+		const isFixed = entry
+			? id in chosen.drafts && draft !== coming.drafts[id]
+			: parts.some((each) => isPicked(each, chosen.picks[id]) !== each.comes);
+		const isSame = isOpen(line) && !isFixed && !isNews(line);
+		const states = [then, newest].map(({ record }) => partsHeldIn(valuesOf(record)[id]));
+		const picked = entry ? [] : pickedParts(line);
+		const textOf = (shown: readonly Part[]) => textOfParts(line, held, shown, [...states, picked]);
 		return {
 			...line,
-			isTicked,
-			isClosed: !chosen.out.includes(id) && !isOpen(line),
-			isFixed: isFixed(line, chosen, coming.drafts),
+			isTicked: !chosen.out.includes(id) && isOpen(line) && !isSame,
+			isClosed: !isOpen(line),
+			isSame,
+			isSeen: !entry || valueIn(newest.record, field) !== undefined,
+			isFixed,
 			draft,
 			label: chosen.labels[id] ?? coming.labels[line.owner] ?? '',
-			today: textOn(line, newest, then),
-			earlier: textOn(line, then, newest),
-			typed: entry ? field.textOf(draft, chosen.labels[id]) : '',
+			today: entry ? textOn(line, newest) : textOf(states[1] ?? []),
+			earlier: !entry
+				? textOf(picked)
+				: isList(line)
+					? textOfDraft(line, coming.drafts[id] ?? '', coming.labels[id])
+					: textOn(line, then),
+			typed: entry ? field.textOf(draft, chosen.labels[id] ?? coming.labels[line.owner]) : '',
 			parts,
-			picked: parts.flatMap((each) => (isPicked(each, chosen.turned[id]) ? [each.id] : []))
+			picked: picked.map((part) => part.id)
 		};
 	});
 
@@ -311,6 +346,11 @@ export const planOf = (
 		open,
 		drafts: { ...drafts, ...chosen.drafts },
 		back: backIds,
+		stored: Object.fromEntries(
+			back.flatMap((line) =>
+				isList(line) ? [[line.owner, valuesOf(newest.record)[line.owner]]] : []
+			)
+		),
 		lines: shown,
 		labels: {
 			...Object.fromEntries(
@@ -332,10 +372,10 @@ export type ShownLine = Plan['lines'][number];
 
 const isShort = (text: string) => text.length <= LONGEST && !text.includes('\n');
 
-const stays = ({ title, today }: ShownLine) =>
-	today === ''
+const stays = ({ title, today, isSeen }: ShownLine) =>
+	today === '' && isSeen
 		? `${title} will stay empty`
-		: isShort(today)
+		: today !== '' && isShort(today)
 			? `${title} will stay ${today}`
 			: `${title} will stay as it is today`;
 
@@ -347,16 +387,20 @@ const becomes = ({ title, typed }: ShownLine) =>
 			: `${title} will become what you typed.`;
 
 const partsTold = ({ field, parts, picked }: ShownLine) => {
-	const apart = parts.filter(({ id, isThen }) => picked.includes(id) !== isThen);
+	const apart = parts.filter(({ id, isThen, isChanged }) =>
+		picked.includes(id) ? !isThen || isChanged : isThen
+	);
 	const [only] = apart;
 	if (!only) return [];
 	if (apart.length > 1)
 		return [`${apart.length} ${field.parts?.noun.other ?? 'entries'} will differ from that day.`];
-	if (picked.includes(only.id)) return [`${only.name} will stay too.`];
+	if (picked.includes(only.id))
+		return [`${only.name} will stay ${only.isChanged ? 'as it is today' : 'too'}.`];
 	return [`${only.name} will ${only.isToday ? 'be removed' : 'not come back'}.`];
 };
 
 export const wordsOn = ({ lines }: Plan, refused: readonly string[]) => {
+	if (lines.every(({ isSame }) => isSame)) return '';
 	const out = lines.filter(({ isTicked }) => !isTicked);
 	const isRefused = ({ id }: ShownLine) => refused.includes(id);
 	const [wrong, left] = [out.filter(isRefused), out.filter((line) => !isRefused(line))];
@@ -367,7 +411,7 @@ export const wordsOn = ({ lines }: Plan, refused: readonly string[]) => {
 		...(firstWrong
 			? [
 					wrong.length === 1
-						? `${stays(firstWrong)} unless you correct it.`
+						? `${stays(firstWrong)}${firstWrong.isClosed ? '' : ' unless you correct it'}.`
 						: `${wrong.length} values will stay as they are today unless you correct them.`
 				]
 			: []),

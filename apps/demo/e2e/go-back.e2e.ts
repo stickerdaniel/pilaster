@@ -1,4 +1,6 @@
 import { expect, type Page } from '@playwright/test';
+import { partsChange } from '#repo/core';
+import { BACKDROP, FIRST, LAMP, RING, STAND } from '../src/testing/studio.ts';
 import { openBoard, test } from './demo.ts';
 
 const button = (page: Page, name: string | RegExp) =>
@@ -105,6 +107,47 @@ test('a second Enter after a conflict saves nothing', async ({ page }) => {
 	await button(page, 'Use 7 for capacity').click();
 	await expect(button(page, 'Bring back 2 values')).toBeEnabled();
 	expect(await stored(page)).toMatchObject({ capacity: 7, priceFactor: 1.5 });
+});
+
+test('the keyboard stays at the line after a person has chosen a value', async ({ page }) => {
+	await openStudio(page);
+	await back(page).click();
+	await expect(button(page, 'Bring back 3 values')).toBeFocused();
+	const box = dialog(page).getByRole('checkbox', { name: 'Capacity' });
+	for (const [capacity, choice] of [
+		[7, 'Keep 12 for capacity'],
+		[8, 'Use 8 for capacity']
+	] as const) {
+		await page.evaluate((capacity) => window.house.change({ capacity }), capacity);
+		await button(page, /^Bring back/).press('Enter');
+		await button(page, choice).press('Enter');
+		await expect(box).toBeFocused();
+	}
+	await expect(box).not.toBeChecked();
+});
+
+test('a second Enter after a refused list of parts saves nothing', async ({ page }) => {
+	await openStudio(page);
+	await page.evaluate(
+		([more, fewer]) =>
+			window.house
+				.change({ kind: 'meeting', extras: more })
+				.then(() => window.house.change({ kind: 'photo', priceFactor: 2, extras: fewer })),
+		[
+			partsChange(FIRST.extras, [LAMP, BACKDROP, RING, STAND]),
+			partsChange([LAMP, BACKDROP, RING, STAND], [RING])
+		] as const
+	);
+	await expect(back(page)).toHaveCount(3);
+	await back(page).first().click();
+	await dialog(page).getByRole('checkbox', { name: 'Kind' }).click();
+	await button(page, 'Bring back 2 values').press('Enter');
+	const extras = dialog(page).getByRole('group', { name: 'Extras' });
+	await expect(extras).toContainText('A photo studio has at most 3 extras.');
+	await expect(extras).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(button(page, 'Bring back 1 value')).toBeEnabled();
+	expect(await stored(page)).toMatchObject({ priceFactor: 2 });
 });
 
 test('a person lands on the page when somebody archives the record meanwhile', async ({ page }) => {

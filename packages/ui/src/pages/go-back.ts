@@ -28,7 +28,8 @@ import { lateAnswer } from '../action/late-answer.ts';
 import { Run } from '../action/run.ts';
 import { Surface, SurfaceForm } from '../action/surface.ts';
 import { FocusInput } from '../focus.ts';
-import { Attempt } from '../resource/resource-queries.ts';
+import { Attempt, refusalIn } from '../resource/resource-queries.ts';
+import { ARCHIVED } from './archive.ts';
 import {
 	isInline,
 	lineAt,
@@ -82,7 +83,7 @@ const GoBackModel = Schema.Struct({
 	out: Names,
 	drafts: Texts,
 	labels: Texts,
-	turned: Schema.Record(Schema.String, Names),
+	picks: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Boolean)),
 	corrected: Names,
 	troubles: Schema.Array(
 		Schema.Struct({
@@ -105,7 +106,7 @@ const START: GoBackModel = {
 	out: [],
 	drafts: {},
 	labels: {},
-	turned: {},
+	picks: {},
 	corrected: [],
 	troubles: [],
 	attempt: null,
@@ -145,8 +146,8 @@ export const goBackOf = (kit: Kit) => {
 		Corrected: { line: Schema.String, input: Schema.String },
 		Typed: { line: Schema.String, draft: Schema.String, label: Schema.String },
 		TookBack: { line: Schema.String, input: Schema.String },
-		KeptMine: { line: Schema.String },
-		TookTheirs: { line: Schema.String },
+		KeptMine: { line: Schema.String, box: Schema.String },
+		TookTheirs: { line: Schema.String, box: Schema.String },
 		HeldBack: {},
 		Submitted: {},
 		Answered: { answer: Answer },
@@ -172,10 +173,11 @@ export const goBackOf = (kit: Kit) => {
 	const revisionOf = ({ record }: AnyRow) =>
 		Number(valuesOf(record)[revisionIn(resource, record) ?? '']);
 
-	const withNewest = ({ model, props: { row } }: Step): GoBackModel => {
+	const withNewest = ({ model, props: { person, row } }: Step): GoBackModel => {
 		const { opened } = model;
 		if (!opened || revisionOf(row) < revisionOf(opened.newest)) return model;
-		return { ...model, opened: { ...opened, newest: row } };
+		const typed = typedAfter(planIn(person, opened, model), model, opened, row);
+		return { ...model, ...typed, opened: { ...opened, newest: row } };
 	};
 
 	const touched = ($: Step, line: string): GoBackModel => {
@@ -219,7 +221,7 @@ export const goBackOf = (kit: Kit) => {
 		return $.set({ ...model, troubles: [], late: false, run: Run.Sending() }).run(
 			queries.RunAction.make({
 				action: plan.action.actionName,
-				record: sentFrom(resource, opened.row, plan.back),
+				record: { ...sentFrom(resource, opened.row, plan.back), ...plan.stored },
 				typed: plan.typed(),
 				attempt: model.attempt,
 				form: `go back ${props.id}`
@@ -321,7 +323,12 @@ export const goBackOf = (kit: Kit) => {
 
 	const boxOf = (
 		h: H,
-		options: { readonly key: string; readonly label: string; readonly closed: boolean },
+		options: {
+			readonly key: string;
+			readonly id?: string;
+			readonly label: string;
+			readonly closed: boolean;
+		},
 		state: 'ticked' | 'some' | 'none',
 		message: GoBackMessage
 	) =>
@@ -396,8 +403,10 @@ export const goBackOf = (kit: Kit) => {
 			readonly told: readonly Told[];
 		}
 	) => {
-		const { id, title, today, earlier, isTicked, isClosed, isFixed, entry } = line;
+		const { id, title, today, earlier, isTicked, isClosed, isSame, isFixed, entry } = line;
 		const busy = model.run._tag === 'Sending';
+		const isHeld = isClosed || isSame || busy;
+		const box = h.id(`${id} box`);
 		const trouble = model.troubles.find((each) => each.line === id);
 		const isWrong = trouble !== undefined && !trouble.isClash;
 		const isOpened = model.corrected.includes(id) && mayCorrect(line);
@@ -427,7 +436,7 @@ export const goBackOf = (kit: Kit) => {
 					{ preventDefault: true }
 				)
 				.children(input);
-		const toggle = isClosed || busy ? undefined : GoBackMessage.Ticked({ line: id });
+		const toggle = isHeld ? undefined : GoBackMessage.Ticked({ line: id });
 		const isWas = isTyped && isFixed && !isWrong;
 		const shown = (text: string) => text || h.span.class('text-muted-foreground').children('-');
 		const now = h.div
@@ -455,11 +464,11 @@ export const goBackOf = (kit: Kit) => {
 			.key(id)
 			.class(cn(ROW, 'outline-hidden', isBeside && 'pt-4 pb-3.5'))
 			.attrs({ role: 'group', 'aria-label': title })
-			.attrs(trouble?.isClash ? { 'data-clash': '', tabindex: '-1' } : {})
+			.attrs(trouble && (trouble.isClash || !isTyped) ? { 'data-clash': '', tabindex: '-1' } : {})
 			.children(
 				boxOf(
 					h,
-					{ key: `box ${id}`, label: title, closed: isClosed || busy },
+					{ key: `box ${id}`, id: box, label: title, closed: isHeld },
 					isTicked ? 'ticked' : 'none',
 					GoBackMessage.Ticked({ line: id })
 				),
@@ -525,8 +534,8 @@ export const goBackOf = (kit: Kit) => {
 														{ theirs: today, mine: entry ? line.typed || earlier : undefined },
 														'Keep',
 														{
-															theirs: GoBackMessage.TookTheirs({ line: id }),
-															mine: GoBackMessage.KeptMine({ line: id })
+															theirs: GoBackMessage.TookTheirs({ line: id, box }),
+															mine: GoBackMessage.KeptMine({ line: id, box })
 														},
 														title.toLowerCase()
 													)
@@ -560,6 +569,7 @@ export const goBackOf = (kit: Kit) => {
 		const { gone, words } = staysIn(kit, held);
 		const { lines } = plan;
 		const ticked = lines.filter(({ isTicked }) => isTicked).length;
+		const free = lines.filter(({ isSame }) => !isSame).length;
 		const busy = model.run._tag === 'Sending';
 		const above = model.troubles.filter(({ line }) => line === null);
 		const toldOn = (owner: string) => gone.find((each) => each.owner === owner)?.told ?? [];
@@ -585,8 +595,8 @@ export const goBackOf = (kit: Kit) => {
 									lines.length > 1 &&
 										boxOf(
 											h,
-											{ key: 'all', label: 'All values', closed: busy },
-											ticked === 0 ? 'none' : ticked === lines.length ? 'ticked' : 'some',
+											{ key: 'all', label: 'All values', closed: busy || free === 0 },
+											ticked === 0 ? 'none' : ticked === free ? 'ticked' : 'some',
 											GoBackMessage.TickedAll()
 										),
 									h.span.class('col-start-2').children('Field'),
@@ -671,10 +681,12 @@ export const goBackOf = (kit: Kit) => {
 				return { ...next, out: out.length === 0 ? ids : [] };
 			},
 			PickedPart: ($, { line, part }) => {
+				const { model, props } = $;
+				const plan = model.opened && planIn(props.person, model.opened, model);
+				const shown = plan?.lines.find(({ id }) => id === line);
 				const next = touched($, line);
-				const turned = next.turned[line] ?? [];
-				const parts = turned.includes(part) ? without(turned, part) : [...turned, part];
-				return { ...next, turned: { ...next.turned, [line]: parts } };
+				const picks = { ...next.picks[line], [part]: !shown?.picked.includes(part) };
+				return { ...next, picks: { ...next.picks, [line]: picks } };
 			},
 			Corrected: ($, { line, input }) =>
 				$.evolve({ corrected: (corrected) => [...corrected, line] }).run(
@@ -695,10 +707,13 @@ export const goBackOf = (kit: Kit) => {
 					FocusInput.make({ ref: Lines, id: input }).pipe(Command.asNoop)
 				);
 			},
-			KeptMine: ($, { line }) => touched($, line),
-			TookTheirs: ($, { line }) => {
+			KeptMine: ($, { line, box }) =>
+				$.set(touched($, line)).run(FocusInput.make({ ref: Lines, id: box }).pipe(Command.asNoop)),
+			TookTheirs: ($, { line, box }) => {
 				const next = touched($, line);
-				return { ...next, out: [...next.out, line] };
+				return $.set({ ...next, out: [...next.out, line] }).run(
+					FocusInput.make({ ref: Lines, id: box }).pipe(Command.asNoop)
+				);
 			},
 			HeldBack: ($) => $.model,
 			Submitted: ($) => submit($),
@@ -727,14 +742,28 @@ export const goBackOf = (kit: Kit) => {
 			const day = isSameDay(at, now) ? clockTime(at) : pastDay(at, now);
 			const plan = opened && planIn(person, opened, model);
 			const isEmpty = plan !== null && plan.lines.length === 0;
+			const isSame = plan !== null && plan.lines.every((line) => line.isSame);
+			const { found } = h.queries;
+			const refusal = refusalIn(found);
+			const isArchived =
+				AsyncResult.isSuccess(found) &&
+				found.value !== null &&
+				valuesOf(found.value.record)[ARCHIVED] === true;
 			const name = kit.titleOf(opened?.newest ?? row, person);
-			const text = isLost
-				? 'Nobody can bring this state back any more.'
-				: !plan
-					? 'The values of that day have not arrived yet. They will appear here.'
-					: isEmpty
-						? `${name} will stay as it is. No value of that day can come back.`
-						: `${name} will get the ticked values back.`;
+			const text = () => {
+				if (isLost)
+					return isArchived
+						? `${name} is archived. No value can come back.`
+						: 'Nobody can bring this state back any more.';
+				if (!plan && refusal)
+					return refusal === 'Denied'
+						? NO_RIGHT
+						: `The server refuses to show this ${kit.noun.one}.`;
+				if (!plan) return 'The values of that day have not arrived yet. They will appear here.';
+				if (isEmpty) return `${name} will stay as it is. No value of that day can come back.`;
+				if (isSame) return `${name} has these values already.`;
+				return `${name} will get the ticked values back.`;
+			};
 			const count = plan?.back.length ?? 0;
 			const refused = refusedIn(model).filter((id) => model.out.includes(id));
 			const words = plan && !isEmpty ? wordsOn(plan, refused) : '';
@@ -747,7 +776,7 @@ export const goBackOf = (kit: Kit) => {
 					wide: false,
 					framed: false,
 					title: `Go back to ${pastTime(at, now)}?`,
-					text,
+					text: text(),
 					answered: !plan || isEmpty,
 					submit: `Bring back ${count} ${count === 1 ? 'value' : 'values'}`,
 					keeps: false,
