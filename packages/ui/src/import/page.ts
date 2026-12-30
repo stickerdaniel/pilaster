@@ -469,7 +469,7 @@ export const importPageOf = (kit: Kit, routes: AnyRoutes) => {
 				(stage === 'checking' || stage === 'checked') &&
 				trouble === null &&
 				book !== null &&
-				book.open.size > 0;
+				(stage === 'checking' || book.open.size > 0);
 			const isKept = !free && hasCorrections(model);
 			return [
 				HtmlSubscription.onMediaQuery('(width < 48rem)', (phone) =>

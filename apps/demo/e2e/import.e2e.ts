@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, type Page } from '@playwright/test';
-import { holdBack, open, openBoard, signOut, test, visit } from './demo.ts';
+import { holdBack, holdTasks, open, openBoard, signOut, test, visit } from './demo.ts';
 import { catchPickers } from './picker.ts';
 
 test.beforeEach(({ page, browserName }) => catchPickers(page, browserName));
@@ -677,6 +677,27 @@ test('a person who signs in after another one gets nothing of their file', async
 	await expect(button(page, 'Choose file')).toBeVisible();
 	await expect(page.getByText('own-parts.csv')).toHaveCount(0);
 	expect(checks.held).toHaveLength(1);
+});
+
+test('a check ends also when its last two answers come before the page draws', async ({
+	page,
+	few
+}) => {
+	const tasks = await holdTasks(page);
+	await open(page, few, { path: '/parts/import' });
+	const checks = await holdBack(page, 'PilasterImportCheck');
+	const rows = Array.from({ length: 600 }, (_, at) => [`Rail ${at}`, 'Yes']);
+	await give(page, written([['Name', 'Internal'], ...rows]), 'parts.csv');
+	await check(page);
+	await expect.poll(() => checks.held).toHaveLength(2);
+	await tasks.fromNow();
+	let answered = 0;
+	page.on('requestfinished', () => (answered += 1));
+	checks.release();
+	await expect.poll(() => answered).toBe(2);
+	await page.evaluate(() => new Promise((done) => setTimeout(done, 100)));
+	await tasks.release();
+	await expect(page.getByText('All 600 rows are good', { exact: true })).toBeVisible();
 });
 
 test('10,000 rows are checked with one match changed, and each reason has its number', async ({
