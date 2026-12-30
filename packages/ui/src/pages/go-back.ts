@@ -759,6 +759,7 @@ export const goBackOf = (kit: Kit) => {
 					holds: count === 0,
 					startsAt: 'submit',
 					roomy: true,
+					nested: false,
 					who: null,
 					run
 				},
