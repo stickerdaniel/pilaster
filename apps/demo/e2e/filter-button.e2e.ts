@@ -181,6 +181,23 @@ test('two presses in the calendar choose the days from the first to the second',
 	await expect(page).toHaveURL(/due=2027-02-22\.\.2027-03-01$/);
 });
 
+test('keys in the calendar faster than the page choose the days they reached', async ({
+	page,
+	start
+}) => {
+	const tasks = await holdTasks(page);
+	await open(page, await start(few), { path: '/repairs?due=2027-01-04..2027-01-04' });
+	await page.getByRole('button', { name: /^Due on: / }).click();
+	await expect(page.getByLabel('From')).toHaveValue('2027-01-04');
+	await button(page, '4 Jan 2027').focus();
+	await tasks.fromNow();
+	for (const key of ['ArrowDown', 'ArrowRight', 'Enter', 'ArrowDown', 'ArrowDown', 'Enter'])
+		await page.keyboard.press(key);
+	await tasks.release();
+	await expect(page).toHaveURL(/due=2027-01-12\.\.2027-01-26$/);
+	await expect(button(page, '26 Jan 2027')).toBeFocused();
+});
+
 test('from six filters on, four stand in the line and a press shows the others', async ({
 	page,
 	start

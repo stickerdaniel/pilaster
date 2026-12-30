@@ -2,7 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { toInput } from '../src/bookings/format.ts';
 import type { Booking } from '../src/booking.ts';
 import type { TeamBooking } from '../src/fixtures.ts';
-import { firstFocus, open, set, tabTo, test, visit, write } from './demo.ts';
+import { firstFocus, holdTasks, open, set, tabTo, test, visit, write } from './demo.ts';
 
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 1024, height: 800 };
@@ -587,6 +587,26 @@ test('Escape right after a form opened gives the focus back to its button, also 
 	await page.keyboard.press('Escape');
 	await expect(form(page)).toHaveCount(0);
 	await expect(button(page, 'New booking')).toBeFocused();
+});
+
+const CLOSING = '[role=dialog][data-ending-style]';
+
+test('a person opens a form again while it closes after they saved it', async ({ page, full }) => {
+	const tasks = await holdTasks(page, CLOSING);
+	await open(page, full, { path: `/bookings/${requested.id}/edit` });
+	await firstFocus(page);
+	await write(reason(page), 'Quarterly review');
+	await button(page, 'Save').click();
+	await expect(page.locator(CLOSING)).toHaveCount(1);
+	await button(page, 'Edit').press('Enter');
+	await tasks.release();
+	await expect(page.locator(CLOSING)).toHaveCount(0);
+	await firstFocus(page);
+	await write(reason(page), 'Monthly review');
+	await button(page, 'Save').click();
+	await expect(form(page)).toHaveCount(0);
+	await expect(page).toHaveURL(new RegExp(`/bookings/${requested.id}$`));
+	await expect(page.getByText('Monthly review')).not.toHaveCount(0);
 });
 
 test('a form over the list keeps its filter and both scroll offsets', async ({ page, full }) => {
