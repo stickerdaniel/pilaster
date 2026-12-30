@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { openBoard, set, test } from './demo.ts';
+import { open, openBoard, set, test } from './demo.ts';
 
 const [first] = set.persons;
 if (!first) throw new Error('no person');
@@ -43,6 +43,26 @@ test.describe('at 1440 px', () => {
 		await person(page).click();
 		await item(page, 'Sign out').click();
 		await expect(page.getByRole('alertdialog', { name: 'Sign in' })).toBeVisible();
+	});
+
+	test('a person finds the demo by its sign in the tab and in the menu', async ({ page, few }) => {
+		await open(page, few);
+		const widths = (images: Locator) =>
+			images.evaluateAll((all) =>
+				Promise.all(
+					all.map(async (each) => {
+						const image = new Image();
+						image.src =
+							each instanceof HTMLLinkElement ? each.href : (each as HTMLImageElement).src;
+						await image.decode();
+						return image.naturalWidth;
+					})
+				)
+			);
+		const home = page.getByRole('link', { name: 'Admin Panel', exact: true });
+		await expect(home.locator('img')).toBeVisible();
+		expect(await widths(home.locator('img'))).toEqual([expect.any(Number)]);
+		expect(await widths(page.locator('link[rel$=icon]'))).toHaveLength(3);
 	});
 
 	test('a person sees the logo of the project in the menu and at the sign-in', async ({ page }) => {

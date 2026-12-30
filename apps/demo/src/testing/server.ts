@@ -26,7 +26,10 @@ const LOOPBACK = '127.0.0.1';
 const TYPES: Readonly<Record<string, string>> = {
 	'.css': 'text/css',
 	'.html': 'text/html',
+	'.ico': 'image/x-icon',
 	'.js': 'text/javascript',
+	'.png': 'image/png',
+	'.svg': 'image/svg+xml',
 	'.woff2': 'font/woff2'
 };
 

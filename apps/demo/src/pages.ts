@@ -39,6 +39,7 @@ export const pagesWith = (
 ) =>
 	pagesOf(DemoAdmin, {
 		title: 'Admin Panel',
+		logo: new URL('./brand/sign.svg', import.meta.url).href,
 		fieldTypes,
 		sources,
 		person: personWith,
