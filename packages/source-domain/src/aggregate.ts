@@ -480,7 +480,7 @@ const buildAggregate = <
 			reply: { ...reply, changed }
 		},
 		{
-			description: `Change ${one}. Send only the fields that change, and the revision that you read last. The answer names the fields that this command changed.`
+			description: `Change ${one}. Send only the fields that change, and the revision that you read last. The answer names the fields that this command changed, and a list of keys and values once for each changed key.`
 		}
 	);
 	const Update = listing === middleware ? Updating : needsStanding(Updating, goneFor(asked));
@@ -519,13 +519,12 @@ const buildAggregate = <
 	});
 	const changedNow = (held: Held | null, events: readonly unknown[]) => {
 		const now = events.length > 0 ? held?.record.revision : undefined;
-		const paths = (held?.touched ?? [])
+		return (held?.touched ?? [])
 			.filter(({ revision }) => revision === now)
 			.map(({ field }) => {
 				const owner = ownerOf(edits, field);
 				return holdsEntries(edits[owner] ?? Schema.Never) ? owner : field;
 			});
-		return [...new Set(paths)];
 	};
 
 	const evolve = files ? withFiles(schema, evolveWith(edits)) : evolveWith(edits);

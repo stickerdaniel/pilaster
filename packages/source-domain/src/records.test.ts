@@ -613,7 +613,7 @@ test('the answer to a create or a change holds none of the values', () =>
 			expect(created.reply).toEqual({ record: { id: 'new', revision: 1 } });
 			const changes = { note: 'sharp' };
 			const changed = yield* ada.client.UpdateTool({ id: 'new', revision: 1, changes });
-			expect(changed.reply).toEqual({ record: { id: 'new', revision: 2 } });
+			expect(changed.reply).toEqual({ record: { id: 'new', revision: 2 }, changed: ['note'] });
 		})
 	));
 
@@ -787,7 +787,7 @@ test('of two changes of one field the second is refused with the first, other fi
 			});
 			yield* change(bo, 1, { price: 50 });
 			const { reply } = yield* change(bo, 3, { price: 30 });
-			expect(reply).toEqual({ record: { id: 'drill', revision: 4 } });
+			expect(reply).toEqual({ record: { id: 'drill', revision: 4 }, changed: ['price'] });
 			const { record, history } = Option.getOrThrow(yield* ada.tools.get('drill'));
 			expect(record).toMatchObject({ price: 30, note: 'sharp', name: 'Drill', revision: 4 });
 			expect(history.map(({ title, person, changes }) => [title, person, changes])).toEqual([

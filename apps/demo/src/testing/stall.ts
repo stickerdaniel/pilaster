@@ -51,9 +51,15 @@ const Good = Schema.Struct({
 	besideIds: Schema.Array(Schema.String.pipe(Admin.refersTo(() => MakerRecord.schema))).annotate({
 		title: 'Beside'
 	}),
-	packets: Admin.Parts(Schema.Struct({ id: Schema.String, name: Schema.String }), {
-		title: 'name'
-	}),
+	packets: Admin.Parts(
+		Schema.Struct({
+			id: Schema.String,
+			name: Schema.String.check(Schema.isNonEmpty()),
+			price: Schema.Int
+		}),
+		{ title: 'name' }
+	),
+	facts: Admin.Entries({ most: 10 }),
 	day: Schema.String.check(Schema.isNonEmpty()).pipe(Admin.lasting(LASTING)),
 	margin: Schema.Int,
 	status: Admin.Choice({ off: 'Off sale', on: 'On sale' })
@@ -174,7 +180,15 @@ export const HINGE = {
 	about: { en: 'A plain hinge', de: 'Ein Scharnier' },
 	makerId: 'acme',
 	besideIds: ['acme'],
-	packets: [],
+	packets: [
+		{ id: 'box', name: 'Box', price: 2 },
+		{ id: 'bag', name: 'Bag', price: 3 },
+		{ id: 'tin', name: 'Tin', price: 4 }
+	],
+	facts: [
+		{ key: 'Colour', value: 'Red' },
+		{ key: 'Weight', value: '20 g' }
+	],
 	day: '2027-01-04',
 	margin: 3,
 	status: 'off'

@@ -332,7 +332,7 @@ export const appOf = (
 
 	const withBack = (model: AppModel, change: SavedChange, before: Before): AppModel => {
 		const undos = model.undos.filter(({ turn }) => turn !== SAVED);
-		if (before.changed.length === 0) return { ...model, undos, back: null };
+		if (before.changed.length === 0 && !before.isUnlinked) return { ...model, undos, back: null };
 		const turn = model.backs + 1;
 		return {
 			...model,

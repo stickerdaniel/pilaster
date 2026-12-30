@@ -469,14 +469,16 @@ export const recordFormOf = (
 		const { field, lines } = entry;
 		const { id, title, help, follows, textOf } = field;
 		if (lines) return help;
-		const { lasting } = kit.field(ownerOf(entry));
 		if (field.kind === 'file' && [model.drafts[id], before].includes('')) return help;
 		const isEdited = before !== undefined && model.drafts[id] !== before;
-		if (model.row && actionIn(model) === kit.update && isEdited)
+		if (model.row && actionIn(model) === kit.update && isEdited) {
+			const owner = ownerOf(entry);
+			const lasting = owner in resource.schema.fields ? kit.field(owner).lasting : undefined;
 			return [
 				`Was ${textOf(before, model.base.labels[id]) || 'empty'}`,
 				...(lasting === undefined ? [] : [lasting])
 			].join('. ');
+		}
 		if (help !== undefined) return help;
 		const linked = linking(model)?.helpAt(id, model.seen);
 		if (linked !== undefined) return linked;
@@ -948,11 +950,16 @@ export const recordFormOf = (
 					}).emit(FormEvents.Saved({ change, stays: true }));
 				const { leftOut } = model;
 				const told = linking(model)?.toldOf(model) ?? `${title} ${says}`;
-				const before = action === kit.update &&
+				const isUnlinked =
+					action.removes === true &&
+					resource.between !== undefined &&
+					kit.mayCreate(model.seen.person);
+				const before = (action === kit.update || isUnlinked) &&
 					model.row && {
 						row: model.row,
 						changed: action.changed?.(reply as never) ?? [],
-						says: told
+						says: told,
+						...(isUnlinked && { isUnlinked })
 					};
 				const event = { change, ...(before && { before }) };
 				if ((model.keeps || leftOut.length > 0) && reported && current) {
