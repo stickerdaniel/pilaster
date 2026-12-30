@@ -36,7 +36,6 @@ const few = {
 const OFFICE = '1';
 const RECEPTION = '10';
 const nameOf = (id: string) => set.persons.find((person) => person.id === id)?.name ?? '';
-const accountOf = (id: string) => HtmlLocator.role('button', { name: new RegExp(nameOf(id)) });
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
@@ -257,10 +256,9 @@ test('a second person who signs in in the same tab reads no second line of the f
 			});
 			expect(yield* offered).toEqual([`${NAME}pantry-east`, `${NAME}pantry-west`, NAME]);
 
-			yield* session.click(button('All locations'));
-			yield* session.click(accountOf(OFFICE));
-			yield* session.click(HtmlLocator.role('menuitem', { name: 'Sign out' }));
-			yield* session.answered;
+			yield* session.follow('/sign-out');
+			yield* session.settled;
+			const before = session.root.frames().length;
 			yield* session.click(HtmlLocator.role('combobox', { name: 'Person' }));
 			yield* session.click(HtmlLocator.role('option', { name: nameOf(RECEPTION) }));
 			yield* session.click(button(`Sign in as ${nameOf(RECEPTION)}`));
@@ -268,5 +266,6 @@ test('a second person who signs in in the same tab reads no second line of the f
 			yield* session.follow('/rooms');
 			yield* session.answered;
 			expect(yield* offered).toEqual([NAME, NAME, NAME]);
+			expect(session.root.frames().slice(before).join()).not.toContain('pantry-east');
 		})
 	));
