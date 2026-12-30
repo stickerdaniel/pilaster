@@ -187,7 +187,7 @@ The form says which record it copies, and nothing is stored before the person sa
 | [parts](fields.md#parts-of-a-record)                                                                     | the same parts, each with an id of its own                                 |
 | a relation to a record that is archived                                                                  | an empty box, as in every form for a new record                            |
 | a list of relations or a part with an archived record                                                    | the same values. The person takes the archived record out before they save |
-| a value from a default that `Effect.sync` makes for each record, such as a code or a time, in a part too | a new one, made when the person saves                                      |
+| a value from a default that `Effect.sync` makes for each record, such as a code or a time, in a part too | what every new record or part starts with                                  |
 | a slug, a file or a picture, in a part too                                                               | an empty field                                                             |
 | a field that is [hidden](rights.md) or read only, and a relation that a rule hides on some records       | the value every new record starts with                                     |
 

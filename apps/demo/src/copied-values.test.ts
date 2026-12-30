@@ -14,6 +14,7 @@ type Session = Effect.Success<ReturnType<typeof visit>>;
 const press = (session: Session, target: Locator.Locator) =>
 	Effect.andThen(session.click(target), session.answered);
 
+const PACKED = Date.UTC(2020, 0, 2);
 const OLD = {
 	id: 'old',
 	name: 'Old pallet',
@@ -21,7 +22,7 @@ const OLD = {
 	depotId: 'north',
 	nextId: 'south',
 	stopIds: ['south'],
-	loads: [{ id: 'bolts', name: 'Bolts', code: 'CODE-OF-BOLTS' }]
+	loads: [{ id: 'bolts', name: 'Bolts', packedAt: PACKED }]
 };
 const COPY = '/pallets/new?copy-of=old';
 
@@ -45,7 +46,7 @@ const stocked = Effect.gen(function* () {
 	return { ...dock, made };
 });
 
-test('a code that each new record gets for itself is new in a copy, in its parts too', () =>
+test('a copy gets a code and a time of its own where each new record does, in its parts too', () =>
 	run(
 		Effect.gen(function* () {
 			const { open, made } = yield* stocked;
@@ -54,8 +55,8 @@ test('a code that each new record gets for itself is new in a copy, in its parts
 			yield* press(session, button('Create pallet'));
 			const [copy] = yield* made;
 			expect(copy).toMatchObject({ name: OLD.name, loads: [{ name: 'Bolts' }] });
-			const codes = [copy?.code, copy?.loads[0]?.code];
-			expect(codes).toEqual([expect.stringMatching(/^.{36}$/), expect.stringMatching(/^.{36}$/)]);
+			expect(copy?.code).toMatch(/^.{36}$/);
+			expect(copy?.loads[0]?.packedAt).toBeGreaterThan(PACKED);
 		})
 	));
 

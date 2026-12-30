@@ -29,6 +29,9 @@ class Depots extends Records.Resource('Depots', {
 const code = Schema.String.pipe(
 	Schema.withDecodingDefaultKey(Effect.sync(() => crypto.randomUUID()))
 );
+const packedAt = Schema.Int.annotate({ admin: { kind: 'dateTime' } }).pipe(
+	Schema.withDecodingDefaultKey(Effect.sync(() => Date.now()))
+);
 const depot = Schema.String.pipe(Admin.refersTo(() => DepotRecord.schema));
 
 const Pallet = Schema.Struct({
@@ -40,7 +43,7 @@ const Pallet = Schema.Struct({
 		Schema.String.annotate({ admin: { relation: () => DepotRecord.schema, follows: ['depotId'] } })
 	),
 	stopIds: Schema.Array(depot),
-	loads: Admin.Parts(Schema.Struct({ id: Schema.String, name: Schema.String, code }), {
+	loads: Admin.Parts(Schema.Struct({ id: Schema.String, name: Schema.String, packedAt }), {
 		title: 'name'
 	})
 });

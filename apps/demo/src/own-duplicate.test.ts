@@ -55,6 +55,12 @@ class LabelAdmin extends Admin.Panel('LabelAdmin', {
 	resources: [Labels, Tags, Prints, Shelves]
 }) {}
 
+interface Asked {
+	readonly filters: {
+		readonly start?: readonly [{ readonly to: number }];
+		readonly end?: readonly [{ readonly from: number }];
+	};
+}
 const Open = { _tag: 'Open' } as const;
 
 const open = Effect.fn(function* (url: string) {
@@ -64,15 +70,28 @@ const open = Effect.fn(function* (url: string) {
 			ran.push(actionName);
 			return { reply: null, commits: [] };
 		});
-	const label = [{ id: 'oak', name: 'Oak', start: at(9), end: at(10) }];
-	const onRow = { Duplicate: Open, Print: Open };
+	const label = { id: 'oak', name: 'Oak', start: at(9), end: at(10) };
+	const labelsOf = (name: string) => {
+		const among = (labels: ReadonlyArray<typeof label>) =>
+			sourceOf(name, labels, [], { Duplicate: Open, Print: Open });
+		return {
+			...among([label]),
+			list: ({ filters: { start, end } }: Asked) =>
+				among(
+					label.start <= (start?.[0].to ?? Infinity) && label.end >= (end?.[0].from ?? 0)
+						? [label]
+						: []
+				).list(),
+			run
+		} as never;
+	};
 	const views = pagesOf(LabelAdmin, {
 		title: 'Labels',
 		fieldTypes,
 		sources: Layer.mergeAll(
-			Layer.succeed(queriesOf(Labels).Source, { ...sourceOf('Labels', label, [], onRow), run }),
-			Layer.succeed(queriesOf(Tags).Source, { ...sourceOf('Tags', label, [], onRow), run }),
-			Layer.succeed(queriesOf(Prints).Source, { ...sourceOf('Prints', label, [], onRow), run }),
+			Layer.succeed(queriesOf(Labels).Source, labelsOf('Labels')),
+			Layer.succeed(queriesOf(Tags).Source, labelsOf('Tags')),
+			Layer.succeed(queriesOf(Prints).Source, labelsOf('Prints')),
 			Layer.succeed(queriesOf(Shelves).Source, {
 				...sourceOf('Shelves', [{ id: 'oak', name: 'Oak' }], []),
 				available: Effect.succeed({ Create: Open }),
@@ -147,6 +166,6 @@ test('an own form for a new record that asks for the id gets none from the old r
 	Effect.gen(function* () {
 		const { session } = yield* open('/shelves/new?copy-of=oak');
 		yield* session.expect(input('Name (optional)')).toHaveValue('Oak');
-		yield* session.expect(input('ID (optional)')).toHaveValue('');
+		yield* session.expect(input('Id (optional)')).toHaveValue('');
 		yield* session.expect(surface).toExist();
 	}).pipe(Effect.scoped, Effect.runPromise));
