@@ -1,0 +1,122 @@
+import type * as Domain from '@alchemy.run/domain';
+import type { AggregateClass, AnyDefinition as AnyAggregate } from '@alchemy.run/domain/Aggregate';
+import type { CommandClass } from '@alchemy.run/domain/Command';
+import type { DecisionClass } from '@alchemy.run/domain/Decision';
+import type { AnyDefinition as AnyQuery, QueryClass } from '@alchemy.run/domain/Query';
+import type { ViewClass } from '@alchemy.run/domain/View';
+
+export interface Parted {
+	readonly from: object;
+	readonly starts: readonly unknown[];
+	readonly views: readonly Domain.View.Any[];
+	readonly queries: readonly Domain.Query.Any[];
+}
+
+type Name<T> = Extract<T, string>;
+type At<List, I> = I extends keyof List ? List[I] : never;
+
+export type AggregateOf<O> = O extends { readonly aggregate: infer A } ? A : O;
+type DefinitionOf<A> = A extends { readonly definition: infer D extends AnyAggregate } ? D : never;
+type NameOf<A> = A extends { readonly aggregateName: infer N } ? Name<N> : never;
+export interface AggregateIn<R extends Parted> extends AggregateClass<
+	NameOf<AggregateOf<R['from']>>,
+	DefinitionOf<AggregateOf<R['from']>>
+> {
+	readonly kind: 'Aggregate';
+}
+
+type EndOf<O> = O extends { readonly between: unknown; readonly End: infer End } ? End : never;
+export interface EndIn<R extends Parted> extends AggregateClass<
+	NameOf<EndOf<R['from']>>,
+	DefinitionOf<EndOf<R['from']>>
+> {
+	readonly kind: 'Aggregate';
+}
+export type EndsIn<R extends Parted> = [EndOf<R['from']>] extends [never]
+	? readonly []
+	: readonly [EndIn<R>];
+
+type Decided<R extends Parted> = R['from'] extends {
+	readonly decisions: infer Own extends readonly unknown[];
+}
+	? readonly [...Own, ...R['starts']]
+	: R['starts'];
+type DecisionAt<R extends Parted, I> = Extract<At<Decided<R>, I>, Domain.Decision.Any>;
+type CommandAt<R extends Parted, I> = DecisionAt<R, I>['command'];
+type FieldsOf<C> = C extends { readonly fields: infer Fields } ? Omit<Fields, '_tag'> : never;
+export interface CommandIn<R extends Parted, I> extends CommandClass<
+	CommandAt<R, I>['tag'],
+	FieldsOf<CommandAt<R, I>>,
+	CommandAt<R, I>['events'],
+	CommandAt<R, I>['rejects'],
+	CommandAt<R, I>['reply'],
+	CommandAt<R, I>['middleware'],
+	CommandAt<R, I>['rpc']
+> {
+	readonly kind: 'Command';
+}
+export interface PanelCommandIn<R extends Parted, I> extends CommandIn<R, I> {
+	readonly servesPanel: true;
+}
+export interface DecisionIn<R extends Parted, I> extends DecisionClass<
+	CommandAt<R, I> extends { readonly servesPanel: true } ? PanelCommandIn<R, I> : CommandIn<R, I>,
+	DecisionAt<R, I>['reads']
+> {
+	readonly kind: 'Decision';
+}
+export type DecisionsIn<R extends Parted, Ds = Decided<R>> = {
+	readonly [I in keyof Ds]: DecisionIn<R, I>;
+};
+
+type QueryAt<R extends Parted, I> = Extract<At<R['queries'], I>, Domain.Query.Any>;
+type Refused<D extends AnyQuery> = Domain.Aggregate.InstanceOf<NonNullable<D['rejects']>[number]>;
+export interface QueryIn<R extends Parted, I> extends QueryClass<
+	QueryAt<R, I>['queryName'],
+	QueryAt<R, I>['definition'],
+	QueryAt<R, I>['~input'],
+	QueryAt<R, I>['~result'],
+	undefined,
+	Refused<QueryAt<R, I>['definition']>,
+	QueryAt<R, I>['middleware']
+> {
+	readonly kind: 'Query';
+}
+export type QueriesIn<R extends Parted, Qs = R['queries']> = {
+	readonly [I in keyof Qs]: QueryIn<R, I>;
+};
+
+type PartsOfView<V> =
+	V extends ViewClass<
+		infer N,
+		infer Definition,
+		infer S,
+		infer State,
+		infer Key,
+		infer Computed,
+		infer Out
+	>
+		? {
+				readonly name: N;
+				readonly definition: Definition;
+				readonly schema: S;
+				readonly state: State;
+				readonly key: Key;
+				readonly computed: Computed;
+				readonly out: Out;
+			}
+		: never;
+type ViewAt<R extends Parted, I> = PartsOfView<At<R['views'], I>>;
+export interface ViewIn<R extends Parted, I> extends ViewClass<
+	ViewAt<R, I>['name'],
+	ViewAt<R, I>['definition'],
+	ViewAt<R, I>['schema'],
+	ViewAt<R, I>['state'],
+	ViewAt<R, I>['key'],
+	ViewAt<R, I>['computed'],
+	ViewAt<R, I>['out']
+> {
+	readonly kind: 'View';
+}
+export type ViewsIn<R extends Parted, Vs = R['views']> = {
+	readonly [I in keyof Vs]: ViewIn<R, I>;
+};
