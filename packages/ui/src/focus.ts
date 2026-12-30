@@ -96,6 +96,21 @@ const firstInputIn = (element: HTMLElement) =>
 
 export const FocusFirstInput = focusOn('FocusFirstInput', firstInputIn);
 
+const clashIn = (element: HTMLElement) => {
+	const first = element.querySelector<HTMLElement>(
+		':is([aria-invalid="true"], [data-clash]):not([hidden] *)'
+	);
+	if (!first?.matches('[data-clash]')) return null;
+	const field = first.closest<HTMLElement>('[data-slot=field]');
+	return first.matches('input') || !field ? first : firstInputIn(field);
+};
+
+export const FocusFirstClash = doneOn('FocusFirstClash', (element) => {
+	const input = clashIn(element);
+	moveFocus(input);
+	if (input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement) input.select();
+});
+
 const PLACE = 'place';
 const hashOf = (place: string) => `#${encodeURIComponent(place)}`;
 

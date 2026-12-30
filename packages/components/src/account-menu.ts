@@ -20,6 +20,7 @@ export const AccountMenu = Html.component({
 	name: 'AccountMenu',
 	props: Schema.Struct({
 		side: Schema.Literals(['right', 'top']),
+		narrow: Schema.Boolean,
 		links: Schema.Array(Schema.Struct({ title: Schema.String, ...Destination.fields })),
 		signOut: Schema.String
 	}),
@@ -39,7 +40,7 @@ export const AccountMenu = Html.component({
 				: $.emit(AccountEvents.Left())
 	},
 	view: (h, { open }) => {
-		const { side, links, signOut } = h.props;
+		const { side, narrow, links, signOut } = h.props;
 		const item = cn(MENU_ITEM, side === 'top' && 'min-h-10');
 		return Menu(h, {
 			props: {
@@ -66,11 +67,14 @@ export const AccountMenu = Html.component({
 					menu
 						.trigger({ element: h.button })
 						.class(
-							'flex h-12 w-full items-center gap-2 rounded-md p-2 text-left outline-hidden hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring aria-expanded:bg-sidebar-accent'
+							cn(
+								'flex h-12 w-full items-center gap-2 rounded-md text-left outline-hidden hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring aria-expanded:bg-sidebar-accent',
+								!narrow && 'p-2'
+							)
 						)
 						.children(
 							h.slots.person,
-							Icon(h, ChevronsUpDownIcon, 'size-4 shrink-0 text-muted-foreground')
+							!narrow && Icon(h, ChevronsUpDownIcon, 'size-4 shrink-0 text-muted-foreground')
 						),
 					menu.positioner(h.div.class(MENU_POSITIONER)).children(
 						menu

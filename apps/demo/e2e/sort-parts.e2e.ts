@@ -3,9 +3,10 @@ import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import { DIST } from '../src/testing/dist.ts';
-import { open, tabTo, test, three, type Demo } from './demo.ts';
+import { open, standsStill, tabTo, test, three, type Demo } from './demo.ts';
 import { fingerOn } from './finger.ts';
 import { button, EDIT, line, lines, question, withQuestions } from './questions.ts';
+import { holdShortTimers } from './stall.ts';
 
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 
@@ -34,13 +35,24 @@ const placeOf = async (page: Page, step: number) => {
 };
 const topOf = async (page: Page, step: number) => (await placeOf(page, step)).top;
 
-const saved = async (page: Page, { client }: Demo) => {
-	await button(page, 'Save').click();
-	await expect(button(page, 'Add question')).toHaveCount(0);
+const storedOrder = async ({ client }: Demo) => {
 	const found = await Effect.runPromise(client.ChecklistDetails({ id: '1' }));
 	return found?.record.questions?.map(({ id }) => Number(id.slice(1)));
 };
+const saved = async (page: Page, demo: Demo) => {
+	await button(page, 'Save').click();
+	await expect(button(page, 'Add question')).toHaveCount(0);
+	return storedOrder(demo);
+};
 
+const clicksFromNow = async (page: Page) => {
+	const clicks = await page.evaluateHandle(() => {
+		const seen: Event[] = [];
+		document.addEventListener('click', (click) => seen.push(click));
+		return seen;
+	});
+	return () => clicks.evaluate((seen) => seen.length);
+};
 const liftByMouse = async (page: Page, number: number) => {
 	const { x, y } = await middleOf(page, number);
 	await page.mouse.move(x, y);
@@ -73,8 +85,10 @@ for (const width of [1440, 390])
 				Math.abs((await topOf(page, step)) - top);
 			await expect.poll(() => awayFrom(2, first)).toBeLessThanOrEqual(1);
 			await expect.poll(() => awayFrom(1, first + to - y)).toBeLessThanOrEqual(1);
+			const clicked = await clicksFromNow(page);
 			await page.mouse.up();
 			await expectSteps(page, [2, 3, 1, 4]);
+			expect(await clicked()).toBe(0);
 			await said(page, 'Is step 1 done? is now number 3 of 4.');
 			await expect(page.getByText('Questions: order changed')).toBeVisible();
 			expect(await saved(page, demo)).toEqual([2, 3, 1, 4]);
@@ -89,9 +103,9 @@ for (const width of [1440, 390])
 				'Is step 2 done? lifted from number 2 of 4. The arrows move it, Enter places it, Escape puts it back.'
 			);
 			await page.keyboard.press('ArrowDown');
-			await expect(status(page)).toHaveText('Is step 2 done? goes to number 3 of 4.');
+			await expect(status(page)).toHaveText('Is step 2 done? will go to number 3 of 4.');
 			await page.keyboard.press('Home');
-			await expect(status(page)).toHaveText('Is step 2 done? goes to number 1 of 4.');
+			await expect(status(page)).toHaveText('Is step 2 done? will go to number 1 of 4.');
 			await page.keyboard.press('Escape');
 			await expect(status(page)).toHaveText('Put back.');
 			await expect(handle(page, 2)).toBeFocused();
@@ -122,6 +136,7 @@ test('an open question keeps its text, its focus and its caret when a move takes
 }) => {
 	await open(page, await start(withQuestions(4)), { path: EDIT });
 	await line(page, 'step 2').click();
+	await question(page).click();
 	await question(page).fill('Is step 2 done now?');
 	await question(page).evaluate((input: HTMLInputElement) => input.setSelectionRange(3, 3));
 	await button(page, 'Move question 2 down').evaluate((move: HTMLElement) => move.click());
@@ -129,6 +144,7 @@ test('an open question keeps its text, its focus and its caret when a move takes
 	await expect(question(page)).toBeFocused();
 	await page.keyboard.type('really ');
 	await expect(question(page)).toHaveValue('Is really step 2 done now?');
+	await standsStill(page);
 	await dragBelow(page, 3, 4);
 	await expectSteps(page, [1, 3, 4, 2]);
 	await expect(question(page)).toHaveValue('Is really step 2 done now?');
@@ -198,11 +214,12 @@ test('a drag to the end of a long list goes on over the bar with "Save" and past
 	const { x } = await middleOf(page, 2);
 	const move = await liftByMouse(page, 2);
 	await move(880);
-	const isSeen = await handle(page, 2).evaluate(
-		(handle, [x, y]) => handle.contains(document.elementFromPoint(x, y)),
-		[x, 880] as const
-	);
-	expect(isSeen).toBe(true);
+	const isSeen = () =>
+		handle(page, 2).evaluate((handle, [x, y]) => handle.contains(document.elementFromPoint(x, y)), [
+			x,
+			880
+		] as const);
+	await expect.poll(isSeen).toBe(true);
 	await expect.poll(async () => (await placeOf(page, 40)).middle).toBeLessThan(800);
 	await page.mouse.up();
 	const order = [1, ...Array.from({ length: 38 }, (_, at) => at + 3), 2];
@@ -236,6 +253,7 @@ test.describe('on a phone', () => {
 	}) => {
 		await open(page, await start(withQuestions(4)), { path: EDIT });
 		await line(page, 'step 3').tap();
+		await question(page).tap();
 		await question(page).fill('Is step 3 done now?');
 		const { x, y } = await middleOf(page, 3);
 		const way = (await placeOf(page, 1)).middle - 4 - y;
@@ -272,13 +290,34 @@ test.describe('on a phone', () => {
 		expect(await saved(page, demo)).toEqual(order);
 	});
 
+	for (const by of ['a tap', 'Enter'])
+		test(`"Save" right after a drag by a finger saves with ${by}, also when the page is slow`, async ({
+			page,
+			start,
+			browserName
+		}) => {
+			const demo = await start(withQuestions(4));
+			await open(page, demo, { path: EDIT });
+			const { x, y } = await middleOf(page, 1);
+			const to = (await placeOf(page, 3)).middle + 4;
+			const finger = await fingerOn(page, browserName, x, y);
+			await holdShortTimers(page);
+			const swing = [y + 20, (y + to) / 2, to].map((at) => finger.move(at));
+			await Promise.all([...swing, finger.end()]);
+			await expectSteps(page, [2, 3, 1, 4]);
+			if (by === 'a tap') await button(page, 'Save').tap();
+			else await button(page, 'Save').press('Enter');
+			await expect(button(page, 'Add question')).toHaveCount(0);
+			expect(await storedOrder(demo)).toEqual([2, 3, 1, 4]);
+		});
+
 	test('a lifted question has steps for a thumb, and two taps sort', async ({ page, start }) => {
 		await open(page, await start(withQuestions(4)), { path: EDIT });
 		await handle(page, 3).tap();
 		for (const name of ['Up', 'Down', 'Put back', 'Place here'])
 			await expect(button(page, name)).toBeVisible();
 		await button(page, 'Up').tap();
-		await expect(status(page)).toHaveText('Is step 3 done? goes to number 2 of 4.');
+		await expect(status(page)).toHaveText('Is step 3 done? will go to number 2 of 4.');
 		await button(page, 'Place here').tap();
 		await expectSteps(page, [1, 3, 2, 4]);
 		await expect(button(page, 'Up')).toHaveCount(0);

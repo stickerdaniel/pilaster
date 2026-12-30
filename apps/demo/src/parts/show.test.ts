@@ -131,7 +131,7 @@ test('without a connection the message offers to try again, and so does the acti
 			yield* pick(session, 'Part 0000');
 			yield* waited;
 			const lost =
-				'No answer from the serverShow to everybody Part 0000. It may or may not be saved. You can safely send it again, it counts once.Try again';
+				'No answer from the serverShow to everybody Part 0000. It may or may not be saved. You can safely send it again, it will count once.Try again';
 			expect(messagesIn(session)).toEqual([lost]);
 			yield* session.expect(surface).toBeAbsent();
 			yield* session.click(button('Try again'));

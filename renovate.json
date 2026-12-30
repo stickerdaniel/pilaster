@@ -2,9 +2,9 @@
 	"$schema": "https://docs.renovatebot.com/renovate-schema.json",
 	"extends": [
 		"config:best-practices",
-		"github>stickerdaniel/pr-guardrails#f89a28de67e4fd7c643f3913d2b0e4252336e02b"
+		"github>stickerdaniel/pr-guardrails#2e1667f81c9b32c5dfd78e2f81bb8a973822143e"
 	],
-	"description": "pr-guardrails v1.4.0",
+	"description": "pr-guardrails v2.0.0",
 	"schedule": ["before 6am on Monday"],
 	"updateNotScheduled": false,
 	"lockFileMaintenance": {
@@ -35,6 +35,7 @@
 			"groupSlug": "all-minor-patch",
 			"matchPackageNames": [
 				"!stickerdaniel/pr-guardrails",
+				"!stickerdaniel/release-captain",
 				"!effect",
 				"!/^@effect//",
 				"!eslint",
@@ -55,6 +56,7 @@
 			"groupSlug": "all-major",
 			"matchPackageNames": [
 				"!stickerdaniel/pr-guardrails",
+				"!stickerdaniel/release-captain",
 				"!effect",
 				"!/^@effect//",
 				"!typescript",

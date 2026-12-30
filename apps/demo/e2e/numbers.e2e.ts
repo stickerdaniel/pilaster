@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import { generateFixtures } from '../src/fixtures.ts';
-import { open, returnToTab, tabTo, test } from './demo.ts';
+import { open, returnToTab, standsStill, tabTo, test } from './demo.ts';
 
 const HOUR = 3_600_000;
 const FILE = 'e2e/numbers.html';
@@ -83,6 +83,7 @@ for (const size of [DESKTOP, PHONE])
 					return Math.round(y + height);
 				})
 				.toBe(size.height);
+		await standsStill(page);
 		const places = () =>
 			page.locator('thead th, tbody tr, [aria-busy], main h2').evaluateAll((parts) =>
 				parts.map((part) => {

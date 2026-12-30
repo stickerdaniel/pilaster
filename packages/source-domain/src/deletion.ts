@@ -45,7 +45,7 @@ export const deletionOf = <const N extends string, Session extends Right, D exte
 			rejects: [RecordMissing, RecordNotArchived]
 		},
 		{
-			description: `Delete ${one} for good, with its history. Archive it first. Nobody can bring it back.`
+			description: `Delete ${one} for good, with its history. Archive it first. Nobody will be able to bring it back.`
 		}
 	);
 	return { deletes, Delete, Deleted, ErasureDue, Emptied, Erased };

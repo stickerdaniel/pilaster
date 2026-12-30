@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
-import { open, set, test, type Demo } from './demo.ts';
+import { open, set, standsStill, test, type Demo } from './demo.ts';
 
 const few = { ...set, bookings: set.bookings.slice(0, 8) };
 const [repair] = set.repairs.filter(({ archived }) => !archived) as [(typeof set.repairs)[number]];
@@ -195,10 +195,7 @@ for (const [width, shape] of [
 		const parts = dialog.locator('label, input, textarea');
 		await expect(parts.first()).toBeVisible();
 		await expect(line(page, 'editing')).toHaveCount(0);
-		await expect(dialog.and(page.locator('[data-starting-style]'))).toHaveCount(0);
-		await dialog.evaluate((node) =>
-			Promise.all(node.getAnimations({ subtree: true }).map(({ finished }) => finished))
-		);
+		await standsStill(page);
 		const before = await tops(parts);
 		answer();
 		const told = line(dialog, `${LONG} is editing`);

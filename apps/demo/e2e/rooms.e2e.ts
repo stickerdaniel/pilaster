@@ -72,6 +72,7 @@ for (const width of [1440, 390])
 		await press(button(page, 'Save'));
 		await expect(surface('Edit Attic')).toHaveCount(0);
 
+		await expect(close).not.toHaveAccessibleDescription(/The intercom rings/);
 		await press(close);
 		await expect(surface('Close Attic')).toBeInViewport({ ratio: 1 });
 		await press(surface('Close Attic').getByRole('button', { name: 'Close room', exact: true }));

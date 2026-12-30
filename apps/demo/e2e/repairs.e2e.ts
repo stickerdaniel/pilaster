@@ -24,13 +24,11 @@ for (const width of [1440, 390])
 		const changes = { cost: 300 };
 		await Effect.runPromise(demo.client.UpdateRepair({ id: target.id, revision: 1, changes }));
 		await button(page, 'Save').click();
-		await expect(page.getByRole('alert')).toHaveText(
-			/ changed it to 300\. Save again to replace it with yours\.$/
-		);
+		await expect(page.getByRole('alert')).toHaveText(/ changed it to 300 while you typed\.$/);
 		await expect(cost(page)).toHaveValue('400');
 		await expect(cost(page)).toBeFocused();
 		await page.keyboard.press('Tab');
-		await expect(button(page, 'Use their value for cost in coins')).toBeFocused();
+		await expect(button(page, 'Use 300 for cost in coins')).toBeFocused();
 		await page.keyboard.press('Enter');
 		await expect(cost(page)).toHaveValue('300');
 		await expect(cost(page)).toBeFocused();
@@ -38,6 +36,46 @@ for (const width of [1440, 390])
 		await button(page, 'Save').click();
 		await expect(form(page)).toHaveCount(0);
 	});
+
+test('one click keeps the own value, and the form stays open until Save', async ({
+	page,
+	start
+}) => {
+	const demo = await start(few);
+	await open(page, demo, { path: FORM });
+	await write(cost(page), '400');
+	const changes = { cost: 300 };
+	await Effect.runPromise(demo.client.UpdateRepair({ id: target.id, revision: 1, changes }));
+	await button(page, 'Save').click();
+	await expect(cost(page)).toBeFocused();
+	await page.keyboard.press('Tab');
+	await page.keyboard.press('Tab');
+	await expect(button(page, 'Keep 400 for cost in coins')).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('alert')).toHaveCount(0);
+	await expect(cost(page)).toBeFocused();
+	await expect(cost(page)).toHaveValue('400');
+	await expect(page.getByText('1 unsaved change')).toBeVisible();
+	await button(page, 'Save').click();
+	await expect(form(page)).toHaveCount(0);
+});
+
+test('a person types over their own value at once when somebody else changed it too', async ({
+	page,
+	start
+}) => {
+	const demo = await start(few);
+	await open(page, demo, { path: FORM });
+	await write(cost(page), '400');
+	const changes = { cost: 300 };
+	await Effect.runPromise(demo.client.UpdateRepair({ id: target.id, revision: 1, changes }));
+	await button(page, 'Save').click();
+	await expect(page.getByRole('alert')).toHaveCount(1);
+	await expect(cost(page)).toBeFocused();
+	await page.keyboard.type('350');
+	await expect(cost(page)).toHaveValue('350');
+	await expect(page.getByRole('alert')).toHaveCount(0);
+});
 
 test('a form that stays open after a save names the change that no read showed yet', async ({
 	page,
@@ -57,7 +95,7 @@ test('a form that stays open after a save names the change that no read showed y
 	await expect(cost(page)).toHaveValue('20');
 	await write(cost(page), '140');
 	await button(page, 'Save').click();
-	await expect(page.getByRole('alert')).toHaveText(/ changed it to 300\. Save again/);
+	await expect(page.getByRole('alert')).toHaveText(/ changed it to 300 while you typed\.$/);
 	const found = await Effect.runPromise(demo.client.RepairDetails({ id }));
 	expect(found?.record).toMatchObject({ cost: 300, title: 'Hinge is loose' });
 });

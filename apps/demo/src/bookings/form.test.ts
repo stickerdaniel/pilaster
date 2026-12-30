@@ -345,7 +345,7 @@ test('a moved Start and a longer End of two people are a conflict that keeps the
 			yield* b
 				.expect(alerts)
 				.toHaveText(
-					`${recordOf(set.persons, '4').name} changed the time to ${times(movedStart, target.end)}. Save again to replace it with yours.`
+					`${recordOf(set.persons, '4').name} changed the time to ${times(movedStart, target.end)} while you typed.`
 				);
 			yield* b.expect(input('Start')).toHaveValue(toInput(target.start));
 			yield* b.expect(input('End')).toHaveValue(toInput(target.end + HOUR));
@@ -383,7 +383,7 @@ test('a new person and a new team of two people are a conflict', () =>
 			yield* b
 				.expect(alerts)
 				.toHaveText(
-					`${recordOf(set.persons, '4').name} changed the person to ${recordOf(set.persons, '1').name}, ${teamNameOf('1')}. Save again to replace it with yours.`
+					`${recordOf(set.persons, '4').name} changed the person to ${recordOf(set.persons, '1').name}, ${teamNameOf('1')} while you typed.`
 				);
 			yield* b.expect(HtmlLocator.role('combobox', { name: 'Team' })).toHaveText(otherTeam.name);
 		})

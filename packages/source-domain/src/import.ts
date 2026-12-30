@@ -206,7 +206,7 @@ export const importsOf = <Session extends Right, Person extends Actor>(
 			rejects: [PilasterImportRefused]
 		},
 		{
-			description: `What an import would do with up to ${MOST_ROWS} rows. Nothing is written.`
+			description: `What an import would do with up to ${MOST_ROWS} rows. Nothing will be written.`
 		}
 	);
 	const PilasterImportLeft = StrictQuery(

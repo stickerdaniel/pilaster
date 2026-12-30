@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { set, open, test } from './demo.ts';
+import { set, open, standsStill, test } from './demo.ts';
 
 const few = { ...set, bookings: set.bookings.slice(0, 40) };
 const [room, other] = set.rooms.filter(({ status }) => status === 'open') as [
@@ -201,9 +201,7 @@ test('nothing moves when the answer comes: the box keeps its size and the mark i
 	await expect(page.getByRole('option').nth(1)).toBeVisible();
 	await page.keyboard.press('ArrowDown');
 	const mark = await marked(page).textContent();
-	await dialog(page).evaluate((opened) =>
-		Promise.all(opened.getAnimations().map(({ finished }) => finished))
-	);
+	await standsStill(page);
 	const box = await dialog(page).boundingBox();
 	const place = await marked(page).boundingBox();
 	await expect(dialog(page).getByRole('status')).toHaveText('Searching...');
@@ -258,6 +256,8 @@ test('a finger opens the search on a phone, with the field under the results', a
 	await expect(dialog(page)).toHaveCount(0);
 
 	await opener(page).tap();
+	await expect(dialog(page)).toBeVisible();
+	await standsStill(page);
 	await dialog(page).getByRole('button', { name: 'Close' }).tap();
 	await expect(dialog(page)).toHaveCount(0);
 	await context.close();

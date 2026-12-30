@@ -55,6 +55,8 @@ const shownAs = (id: string) => {
 	return element instanceof HTMLTextAreaElement ? element : editorOf(id)?.view;
 };
 
+const isInToolbar = () => Boolean(document.activeElement?.closest('[role=toolbar]'));
+
 const attach = (node: HTMLElement, first: typeof Given.Type) => {
 	const report = (event: keyof typeof FormattedText.events, detail?: typeof Edit.Type) =>
 		node.dispatchEvent(new CustomEvent(event, { detail }));
@@ -163,11 +165,12 @@ const Act = Command.make(
 		const view = editorOf(id)?.view;
 		const before = step ? undefined : shownAs(id);
 		const place = before && placeIn(before);
+		const keepsFocus = stays && (isInToolbar() || (step !== null && view?.hasFocus()));
 		if (step && view) commandOf(step)(view.state, view.dispatch, view);
 		yield* Renderer.Refs.use((refs) => refs.lookup(ref));
 		const shown = shownAs(id);
 		if (!shown) return;
-		if (!stays || !document.activeElement?.closest('[role=toolbar]')) {
+		if (!keepsFocus) {
 			if (shown instanceof HTMLTextAreaElement) shown.focus({ preventScroll: true });
 			else if (!shown.hasFocus()) shown.focus();
 		}
@@ -387,6 +390,7 @@ export const FormattedEditor = Html.component({
 						busy && 'opacity-50'
 					)
 				)
+				.attr('data-slot', 'text-frame')
 				.style({ minHeight: still ? `${still.height}px` : undefined })
 				.children(
 					Toolbar(h, {

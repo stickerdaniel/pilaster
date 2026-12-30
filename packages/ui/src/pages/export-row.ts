@@ -82,7 +82,7 @@ export const exportRowOf = (kitOf: (resource: string) => ExportKit | undefined) 
 					working &&
 						h.p
 							.class('mt-1.5 text-pretty text-muted-foreground')
-							.children('You can leave this page. The file is saved when it is ready.')
+							.children('You can leave this page. The file will be saved when it is ready.')
 				);
 		}
 	});

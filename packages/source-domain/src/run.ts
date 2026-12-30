@@ -249,7 +249,7 @@ export const runsOf = <Session extends Right, Person extends Actor>({
 				events: [PilasterRunCanceled],
 				rejects: [PilasterRunMissing]
 			},
-			{ description: 'Stop a run of your own. The records that are done stay changed.' }
+			{ description: 'Stop a run of your own. The records that are done will stay changed.' }
 		),
 		{ servesPanel: true as const }
 	);
