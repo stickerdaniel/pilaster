@@ -33,6 +33,7 @@ export {
 	refusedInputs,
 	changeIn,
 	filesAskedIn,
+	dismissOfMany,
 	fileTakenIn,
 	heldTakenIn,
 	relationsIn,

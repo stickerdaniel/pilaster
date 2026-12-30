@@ -351,6 +351,12 @@ export interface PanelSources {
 		readonly id: string;
 		readonly after: string | null;
 	}) => Effect.Effect<LinkPage, Failure>;
+	readonly mark?: (
+		person: string,
+		as: 'read' | 'removed',
+		keys: readonly string[],
+		commandId: string
+	) => Effect.Effect<void, Failure>;
 	readonly pulse?: (held: {
 		readonly desk: string | null;
 		readonly team?: string | null;
