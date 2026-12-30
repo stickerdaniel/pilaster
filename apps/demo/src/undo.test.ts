@@ -345,7 +345,7 @@ test('one language goes back, and the other keeps the change of somebody else', 
 		Effect.gen(function* () {
 			const stall = yield* openStall();
 			const session = yield* open(stall);
-			yield* session.type(input(/^About/), 'A wrong text');
+			yield* session.type(within(HtmlLocator.label('About', { exact: false })), 'A wrong text');
 			yield* session.save();
 			yield* stall.change({ about: { de: 'Ein gutes Scharnier' } });
 			yield* session.press(undo);
