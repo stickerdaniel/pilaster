@@ -798,7 +798,6 @@ export const appOf = (
 			ClosedMessage: ($, { turn }) =>
 				$.set({
 					...$.model,
-					back: turn === SAVED ? null : $.model.back,
 					undos: $.model.undos.filter((undo) => undo.turn !== turn),
 					asked: $.model.asked.filter((each) => each.sends || each.turn !== turn)
 				}),
