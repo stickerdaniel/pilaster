@@ -134,7 +134,7 @@ export {
 	ZapIcon
 } from './shadcn/page-icons.ts';
 export { DownloadIcon } from './shadcn/download-icon.ts';
-export { ArrowLeftIcon, Grid3x3Icon, PinIcon } from './shadcn/menu-icons.ts';
+export { ArrowLeftIcon, BellIcon, Grid3x3Icon, PinIcon } from './shadcn/menu-icons.ts';
 export { EyeOffIcon } from './shadcn/eye-off-icon.ts';
 export { UploadIcon } from './shadcn/upload-icon.ts';
 export { CameraIcon, ImageIcon, ImagePlusIcon, UndoIcon } from './shadcn/file-icons.ts';

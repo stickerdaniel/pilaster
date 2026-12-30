@@ -11,6 +11,7 @@ import { linksOf, NOBODY, SAVED_VIEW, type AnyAction } from '#repo/core/internal
 import { initialsOf } from '#repo/fields/internal';
 import { changesAfter, readAt } from '../action/changes.ts';
 import { MOVED, MOVING, REMOVED } from '../cells/cells.ts';
+import { AskedForRun, WantedRun } from '../bell.ts';
 import { cellsKeptBy } from '../cells/provider.ts';
 import { Downloads } from '../files/downloads.ts';
 import { Presence, Who } from '../resource/here.ts';
@@ -183,6 +184,7 @@ export const appOf = (
 		going: Schema.Array(GoingRun),
 		ended: Schema.Array(EndedOnPage),
 		exporting: StartedExport,
+		wantedRun: Schema.NullOr(WantedRun),
 		folded: Schema.Array(Schema.String),
 		kept: Kept,
 		stored: Kept,
@@ -227,7 +229,8 @@ export const appOf = (
 		CameNear: {},
 		CameViews: {},
 		ReadWho: { who: Schema.NullOr(Who) },
-		SetExport: { exporting: StartedExport }
+		SetExport: { exporting: StartedExport },
+		AskedForRun
 	});
 
 	type AppMessage = typeof AppMessage.Type;
@@ -589,7 +592,8 @@ export const appOf = (
 		const awaited = serves.runs ? own.map(({ id }) => id).toSorted() : null;
 		const spot = heldBy(model);
 		const here = spot && { ...spot, edits: showsForm(model) };
-		return awaited || here ? { awaited, here } : undefined;
+		if (awaited || here) return { awaited, here };
+		return serves.notices ? { awaited: null, desk: true } : undefined;
 	};
 	const deskFor = (
 		model: AppModel,
@@ -653,6 +657,7 @@ export const appOf = (
 				going: [],
 				ended: [],
 				exporting: null,
+				wantedRun: null,
 				folded,
 				kept,
 				stored: kept,
@@ -840,6 +845,8 @@ export const appOf = (
 			CameViews: ($) => $.evolve({ hasViews: () => true }),
 			ReadWho: ($, { who }) => $.evolve({ who: () => who }),
 			SetExport: ($, { exporting }) => $.evolve({ exporting: () => exporting }),
+			AskedForRun: ($, { id, file }) =>
+				$.evolve({ wantedRun: (before) => ({ id, file, turn: (before?.turn ?? 0) + 1 }) }),
 			ReadAnswers: ($) => {
 				const over = $.model.going.flatMap((run) => {
 					const answer = Option.getOrUndefined(
@@ -1179,11 +1186,19 @@ export const appOf = (
 						going,
 						ended,
 						exporting,
-						busy: editing || asked.some(({ open }) => open)
+						busy: editing || asked.some(({ open }) => open),
+						wanted: model.wantedRun
 					},
 					onEmit: (event) => event,
 					fallback: () => h.el('template')
 				});
+			};
+
+			const bellNow = () => {
+				const { served, pulse } = h.queries;
+				if (!Option.exists(AsyncResult.value(served), ({ notices }) => notices)) return null;
+				const answer = Option.getOrUndefined(AsyncResult.value(pulse));
+				return { unread: answer?.notices?.unread ?? 0, asked: answer?.asked ?? 0 };
 			};
 
 			const views = model.hasViews ? lateViews() : undefined;
@@ -1207,6 +1222,7 @@ export const appOf = (
 								signOut,
 								links: linksOf({ links })
 							},
+							bell: bellNow(),
 							footer
 						},
 						root: 'Admin',
