@@ -25,6 +25,7 @@ import { cellOf, cursorIn, parse, positionOf, print, type Cell, type Position } 
 import { deletedWith } from './past-rows.ts';
 import { CursorRefused } from './refusals.ts';
 import { DELETIONS_NAME, enterTable, openDeletions } from './postgres-deletions.ts';
+import { orLeftOut } from './pulse-part.ts';
 import { CLEARED_EVERY, openHere, type PostgresHere } from './postgres-here.ts';
 import { openNotices } from './postgres-notices.ts';
 import { openRuns } from './postgres-runs.ts';
@@ -352,6 +353,11 @@ const openTable = Effect.fnUntraced(function* (
 			([found]) => found?.count ?? 0
 		);
 
+	const atMost = (selection: Selection<AnyRow>, most: number) =>
+		sql`SELECT count(*)::int AS "count" FROM (
+			SELECT 1 FROM ${table} WHERE ${chosen(selection)} LIMIT ${most}
+		) AS few`;
+
 	const find = (selection: Selection<AnyRow>, by: string, take: number, beginning?: Sought) => {
 		const key = named(sortNameOf(schema, by));
 		const isFirst = beginning ? sought(beginning) : sql`FALSE`;
@@ -536,6 +542,7 @@ const openTable = Effect.fnUntraced(function* (
 			return cursorAt(order, before);
 		}),
 		count,
+		atMost,
 		find,
 		tally,
 		amounts,
@@ -598,6 +605,17 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 				const related = ready.get(table) ?? refuse(`The table ${table} was not opened in time`);
 				return related.chosen({ where, ...(search && { search: { ...search, refers: {} } }) });
 			};
+			const openFor = (
+				{ within, either = [], search }: Partial<Selection<AnyRow>>,
+				beginning?: Sought
+			) =>
+				Effect.forEach(
+					[within, ...either.map((each) => each.within), search?.refers, beginning?.refers].flatMap(
+						(each) => Object.values(each ?? {})
+					),
+					(each) => ('table' in each ? openingOf(each.table) : Effect.void),
+					{ discard: true }
+				);
 			const here = yield* rowsIn<PostgresHere>(
 				Effect.flatMap(connected, (sql) => openHere(sql, scope))
 			);
@@ -611,6 +629,28 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 				notices: yield* rowsIn<NoticeRows>(
 					Effect.flatMap(withDeletions, ({ sql }) => openNotices(sql))
 				),
+				counts: Effect.fnUntraced(function* (asked, most) {
+					if (asked.length === 0) return [];
+					const { sql } = yield* withDeletions;
+					const parts = yield* Effect.forEach(asked, ({ table, selection }, at) =>
+						orLeftOut(
+							Effect.andThen(
+								openFor(selection),
+								Effect.map(
+									openingOf(table),
+									({ atMost }) =>
+										sql`SELECT ${at}::int AS "at", few.* FROM (${atMost(selection, most)}) AS few`
+								)
+							)
+						)
+					);
+					const open = parts.filter((part) => part !== undefined);
+					if (open.length === 0) return [];
+					const found = yield* sql<{ readonly at: number; readonly count: number }>`
+						${sql.join(' UNION ALL ', false)(open)}`;
+					const counts = new Map(found.map(({ at, count }) => [at, count]));
+					return asked.map((_, at) => counts.get(at));
+				}, Effect.orDie),
 				table: <S extends RecordSchema>(shape: TableShape<S>) =>
 					Effect.gen(function* () {
 						const opened = yield* onceDone(
@@ -621,24 +661,14 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 						openings.set(shape.name, opened);
 						const use = <A, Failure>(
 							ask: (table: Opened) => Effect.Effect<A, Failure>,
-							{ within, either = [], search }: Partial<Selection<AnyRow>> = {},
+							selection: Partial<Selection<AnyRow>> = {},
 							beginning?: Sought
-						) => {
-							const refers = [
-								within,
-								...either.map((each) => each.within),
-								search?.refers,
-								beginning?.refers
-							].flatMap((each) => Object.values(each ?? {}));
-							const related = Effect.forEach(refers, (each) =>
-								'table' in each ? openingOf(each.table) : Effect.void
-							);
-							return Effect.catch(
-								Effect.andThen(related, Effect.flatMap(opened, ask)),
+						) =>
+							Effect.catch(
+								Effect.andThen(openFor(selection, beginning), Effect.flatMap(opened, ask)),
 								(failure) =>
 									failure instanceof CursorRefused ? Effect.fail(failure) : Effect.die(failure)
 							) as Effect.Effect<A, Extract<Failure, CursorRefused>>;
-						};
 						const table: Table<AnyRow> = {
 							write: (writes) => use((table) => table.write(writes)),
 							page: (chosen, ...asked) => use((table) => table.page(chosen, ...asked), chosen),

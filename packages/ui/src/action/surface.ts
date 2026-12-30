@@ -87,6 +87,7 @@ const SurfaceProps = Schema.Struct({
 	holds: Schema.optional(Schema.Boolean),
 	startsAt: Schema.optional(Schema.Literals(['submit', 'dismiss'])),
 	roomy: Schema.optional(Schema.Boolean),
+	offers: Schema.optional(Schema.Boolean),
 	anchor: Schema.optional(Schema.String),
 	nested: Schema.Boolean,
 	who: Schema.NullOr(WhoIsHere),
@@ -335,7 +336,7 @@ export const Surface = surfaceOf((h, { placed, phone, wide, leaving }) => {
 			element:
 				startsAt === 'dismiss' ? parts.initialFocus(parts.close(h.button)) : parts.close(h.button),
 			props: { disabled: sending }
-		}).children(refused || answered ? 'Close' : h.props.dismiss);
+		}).children(refused || (answered && !h.props.offers) ? 'Close' : h.props.dismiss);
 		const keep = Button(h, {
 			variant: 'outline',
 			size: 'default',
@@ -429,7 +430,9 @@ export const Surface = surfaceOf((h, { placed, phone, wide, leaving }) => {
 						)
 						.children(
 							dismiss,
-							answered ? h.slots.copy : !refused && [h.props.keeps && keep, submit]
+							!refused && h.props.keeps && !answered && keep,
+							(answered || h.props.offers) && h.slots.copy,
+							!answered && !refused && submit
 						)
 				)
 		];

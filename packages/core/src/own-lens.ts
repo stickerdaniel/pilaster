@@ -170,6 +170,7 @@ export const Lens = <
 		readonly filters?: readonly F[];
 		readonly filterGroups?: { readonly [title: string]: ReadonlyArray<NoInfer<F>> };
 		readonly actions?: ReadonlyArray<AnyAction & { readonly on: NoInfer<Of> | undefined }>;
+		readonly waits?: boolean;
 	}
 ): OwnLensClass<Name, Of, Q['list']> => {
 	const { by } = options.record;
@@ -183,6 +184,7 @@ export const Lens = <
 		filters: [],
 		filterGroups: {},
 		actions: undefined,
+		waits: false,
 		...options,
 		list: [by, ...options.list.filter((field) => field !== by)],
 		kind: 'OwnLens' as const,

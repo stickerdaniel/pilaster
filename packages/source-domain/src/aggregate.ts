@@ -11,12 +11,14 @@ import {
 	differencesIn,
 	fileFieldsOf,
 	fileTakenIn,
+	holdsEntries,
 	holdsReferences,
 	inputNamesOf,
 	inputValuesOf,
 	MOST_PARTS,
 	MOST_REFERENCES,
 	heldTakenIn,
+	ownerOf,
 	type HoldsFile,
 	type Command,
 	type ListedIn,
@@ -443,6 +445,7 @@ const buildAggregate = <
 	const reply = {
 		record: Schema.NullOr(Schema.Struct({ id: Schema.String, revision: Schema.Int }))
 	};
+	const changed = Schema.optionalKey(Schema.Array(Schema.String));
 	const guarded = { schema: record, sees, access: access ?? {} } as never;
 	for (const command of commands as readonly unknown[])
 		checkOwn(command as OwnCommand & Command, name, options, session);
@@ -508,10 +511,10 @@ const buildAggregate = <
 				RecordUnfit,
 				...refusesFiles
 			],
-			reply
+			reply: { ...reply, changed }
 		},
 		{
-			description: `Change ${one}. Send only the fields that change, and the revision that you read last.`
+			description: `Change ${one}. Send only the fields that change, and the revision that you read last. The answer names the fields that this command changed, and a list of keys and values once for each changed key.`
 		}
 	);
 	const Update = listing === middleware ? Updating : needsStanding(Updating, goneFor(asked));
@@ -548,6 +551,15 @@ const buildAggregate = <
 	): { readonly record: object | null } => ({
 		record: held && events.length > 0 ? Struct.pick(held.record, ['id', 'revision']) : null
 	});
+	const changedNow = (held: Held | null, events: readonly unknown[]) => {
+		const now = events.length > 0 ? held?.record.revision : undefined;
+		return (held?.touched ?? [])
+			.filter(({ revision }) => revision === now)
+			.map(({ field }) => {
+				const owner = ownerOf(edits, field);
+				return holdsEntries(edits[owner] ?? Schema.Never) ? owner : field;
+			});
+	};
 
 	const evolve = files ? withFiles(schema, evolveWith(edits)) : evolveWith(edits);
 	const events = commands.flatMap(({ events }) => events);
@@ -698,7 +710,13 @@ const buildAggregate = <
 					reply: (
 						{ record }: { readonly record: Held | null },
 						events: ReadonlyArray<{ readonly key?: string }>
-					) => (step === 'request' ? { key: events[0]?.key } : replyTo(record, events))
+					) =>
+						step === 'request'
+							? { key: events[0]?.key }
+							: {
+									...replyTo(record, events),
+									...(step === 'update' && { changed: changedNow(record, events) })
+								}
 				})
 			} as never;
 		});

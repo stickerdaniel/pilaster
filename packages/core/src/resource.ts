@@ -206,6 +206,7 @@ export interface AnyResource {
 	readonly checks: RecordChecks;
 	readonly lenses: readonly AnyLens[];
 	readonly lens?: AnyLens;
+	readonly waits?: object | undefined;
 	readonly imports?: Imports | undefined;
 	readonly exports?: Exports | undefined;
 	readonly tellsWhoIsHere?: boolean;
@@ -255,6 +256,10 @@ export interface ResourceClass<
 }
 
 export type Note<S> = { note(record: RecordOf<S>): string }['note'];
+
+type WaitsFor<S extends RecordSchema, F> = {
+	readonly [Field in F & keyof RecordOf<S>]?: RecordOf<S>[Field];
+};
 
 type SortedBy<S, O> = [O] extends [never] ? 'id' & FieldOf<S> : O;
 
@@ -311,6 +316,7 @@ export const Resource = <
 		readonly access?: { readonly [Field in keyof S['fields']]?: Rule<Person, RecordOf<S>> };
 		readonly checks?: RecordChecks;
 		readonly lenses?: Ns;
+		readonly waits?: WaitsFor<S, NoInfer<F>>;
 		readonly open?: Open<S, NoInfer<F>, NoInfer<V>>;
 		readonly narrows?: (person: Person) => boolean;
 	}
@@ -352,6 +358,7 @@ export const Resource = <
 		access: options.access ?? {},
 		checks: options.checks ?? NO_CHECKS,
 		lenses: options.lenses ?? ([] as readonly AnyLens[] as Ns),
+		waits: options.waits,
 		open: options.open,
 		narrows: options.narrows
 	});
@@ -384,6 +391,9 @@ export const filterValueOf = (
 	if (!own) return valueOf(held, format);
 	return acceptsNull(held) ? Schema.NullOr(own) : own;
 };
+
+export const takes = (resource: FilterSetup, field: string, values: readonly unknown[]) =>
+	values.every(Schema.is(Schema.toType(filterValueOf(resource, field, 'asked'))));
 
 export const filterableIn = ({
 	schema,
@@ -583,6 +593,20 @@ export const checkResource = (resource: AnyResource) => {
 			);
 		const [picked] = reads.choices ? [] : relations;
 		if (picked) refuse(needsChoices(`input ${picked.id}`, action.actionName, resourceName));
+	}
+	for (const { actionName, undoneBy, on, answer, removes } of actions) {
+		if (!undoneBy) continue;
+		const why = !on
+			? 'it runs on no record. Leave undoneBy out or give it on'
+			: answer
+				? 'its answer takes the place of the message with "Undo". Leave one of the two out'
+				: removes && 'it removes the record from the page. Leave one of the two out';
+		if (why) refuse(`${actionName} names ${undoneBy.tag} in undoneBy, but ${why}`);
+		const back = actions.find(({ command }) => command === undoneBy);
+		if (!back?.on)
+			refuse(
+				`${actionName} is undone by ${undoneBy.tag}, and no action of ${resourceName} on a record sends it. Declare one`
+			);
 	}
 	checkEdits(resource);
 	checkCalendar(resource);

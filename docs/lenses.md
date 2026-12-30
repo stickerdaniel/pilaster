@@ -33,7 +33,8 @@ class Late extends Records.Lens('Late', {
 	where: ({ now }) => ({ paid: false, due: { lt: now } }),
 	list: ['number', 'due', 'total'],
 	sort: { by: 'due' },
-	filters: ['total']
+	filters: ['total'],
+	waits: true
 }) {}
 
 class ArchivedByMe extends Records.Lens('ArchivedByMe', {
@@ -73,17 +74,18 @@ The lens then says `where: ({ now }) => ({ dueOn: { lt: dayOf(now) } })`.
 
 `from` and `where` are required.
 
-| Option    | What it sets                                           | Without it                     |
-| --------- | ------------------------------------------------------ | ------------------------------ |
-| `from`    | the aggregate of the resource                          |                                |
-| `where`   | the records of the lens                                |                                |
-| `title`   | the heading and the entry in the menu                  | made from the name of the lens |
-| `help`    | a line under the heading                               | the link to all records alone  |
-| `right`   | a [right](rights.md) beside the one of the resource    | the right of the resource      |
-| `list`    | the columns                                            | the columns of the resource    |
-| `sort`    | the order at the start, and after the third click      | the first of `sorts`           |
-| `filters` | the fields with a [filter](resources.md#filter-a-list) | no filter                      |
-| `actions` | some of the [actions](actions.md) of the resource      | every action on a record       |
+| Option    | What it sets                                                 | Without it                     |
+| --------- | ------------------------------------------------------------ | ------------------------------ |
+| `from`    | the aggregate of the resource                                |                                |
+| `where`   | the records of the lens                                      |                                |
+| `title`   | the heading and the entry in the menu                        | made from the name of the lens |
+| `help`    | a line under the heading                                     | the link to all records alone  |
+| `right`   | a [right](rights.md) beside the one of the resource          | the right of the resource      |
+| `list`    | the columns                                                  | the columns of the resource    |
+| `sort`    | the order at the start, and after the third click            | the first of `sorts`           |
+| `filters` | the fields with a [filter](resources.md#filter-a-list)       | no filter                      |
+| `actions` | some of the [actions](actions.md) of the resource            | every action on a record       |
+| `waits`   | `true` shows [how many records wait](#how-many-records-wait) | no number                      |
 
 A column with [seven days of a metric](dashboards.md#show-seven-days-in-each-row) stands in the lenses of a resource too. A person hides it in each list with the button "Columns".
 
@@ -94,6 +96,27 @@ Archived records are left out until `where` names `archived`. With `archived` in
 `sort` and `filters` may name a field that the resource has neither in `sorts` nor in `filters`. The table stays as it is, and `version` too. A caller of the Api may then sort the whole list by the field of `sort` as well. This holds for each person who may see the field, also when the lens is absent for them.
 
 A lens without `sort` shows its records in the first order of `sorts` that the person may see. When `access` may hide each of them, the start stops and asks for a sort that everybody may see.
+
+## How many records wait
+
+With `waits: true` the menu says how many records the lens has, such as "Late invoices 3". A resource says it with [`waits`](resources.md#how-many-records-wait) and a filter. The page asks every 30 seconds, when a person opens a record, and a second after a save of its own. When the server needs longer than that second to write the change into the list, the menu shows the new number up to 30 seconds later. A tab in the background asks for no number, and asks once when the person comes back.
+
+- From 1,000 records on the menu says "999+". The list itself has the whole number.
+- A lens without a waiting record has no number.
+- The number counts the records that this person sees in the lens. A lens that is [absent for a person](#who-sees-a-lens) is absent from the answer of the server, with its name and its number.
+- Someone without a number at a lens can still open it. When the server counts for longer than 2 seconds, the answer comes without the numbers. A lens whose `where` fails for a person, or whose table the database refuses, has no number, and the others keep theirs.
+
+The number stands here:
+
+| Place                                                                                  | What it counts                                                               |
+| -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| an entry of the menu                                                                   | its own number, or the sum of the lenses it hides                            |
+| the menu as narrow icons                                                               | the same, at the corner of the icon                                          |
+| a folded group                                                                         | the sum of the entries it hides                                              |
+| the panel "All resources"                                                              | the number of each entry, and none in search results                         |
+| the button "Lenses" of a list [outside the menu](pages.md#keep-a-list-out-of-the-menu) | the sum of its lenses, such as "3 waiting", and each number in the open list |
+
+A record in two lenses counts in both, so a sum can be higher than the number of records.
 
 ## The address
 
@@ -213,7 +236,7 @@ The queries take the words `search`, `filters`, `sort`, `take` and `after`, and 
 | `filterGroups` | filters by yes or no that [stand together](resources.md#filter-a-list) | each filter stands alone       |
 | `noun`         | the words for one row and for several                                  | made from the name of the lens |
 
-`title`, `help`, `right` and `actions` work as in the other lenses.
+`title`, `help`, `right`, `actions` and `waits` work as in the other lenses. The number is the answer of your query `total`, and the page asks it every 30 seconds.
 
 The filters stand above the list as in [a list of records](resources.md#filter-a-list). A filter by a relation stands in the menu of a row, such as "Only Ada", and limits the list to the rows with this record.
 

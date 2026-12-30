@@ -29,7 +29,9 @@ export const Content = Schema.Struct(
 const Rejected = Schema.Struct({ rejection: Schema.Struct({ reason: Schema.String }) });
 const rejectedFrom = Schema.decodeUnknownOption(Rejected);
 
-const isTwin = (a: SavedView, b: SavedView) =>
+export const TOO_LONG = 'The view holds more than the server keeps. Take out a filter first.';
+
+export const isTwin = (a: SavedView, b: SavedView) =>
 	a.id !== b.id &&
 	a.resource === b.resource &&
 	a.lens === b.lens &&
@@ -40,7 +42,7 @@ type Step =
 
 type StepOn = (views: readonly SavedView[], at: number) => Step;
 
-const arranging = (
+export const arranging = (
 	person: string,
 	stepOn: StepOn
 ): Effect.Effect<Sent, never, ReadPulse | LateCalls | Query.Cache> =>
@@ -90,7 +92,7 @@ export class DropView extends Command.Service<DropView>()('ui/DropView', {
 	success: Sent
 }) {}
 
-const keeping =
+export const keeping =
 	({ id, resource, lens, name, content, isNew }: typeof Keeping.Type): StepOn =>
 	(views, at) => {
 		const before = views.find((view) => view.id === id);
@@ -110,9 +112,7 @@ const keeping =
 			return { over: Sent.Taken() };
 		if (JSON.stringify(view).length > LONGEST_VIEW)
 			return {
-				over: Sent.Refused({
-					reason: 'The view holds more than the server keeps. Take out a filter first.'
-				})
+				over: Sent.Refused({ reason: TOO_LONG })
 			};
 		return {
 			change: { _tag: 'KeepView', view },
