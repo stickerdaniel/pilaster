@@ -1,14 +1,17 @@
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
-import type { Kept } from './person-store.ts';
+import { inTab, type Kept } from './person-store.ts';
 
 export const PINS = 'pins';
 export const RECENT = 'recent';
 export const OPENED = 'opened';
+export const REFUSAL = 'refusal';
+export const HEARD = inTab('heard');
+const UNSENT = 'unsent.';
+export const unsentKeyOf = (id: string) => `${UNSENT}${id}`;
 
 const MOST_RECENT = 4;
 const REMEMBERED = 12;
-const REMEMBERED_TABS = 50;
 
 const fieldsIn = (kept: Kept, key: string): Readonly<Record<string, unknown>> => Object(kept[key]);
 
@@ -24,23 +27,18 @@ export const listIn = (kept: Kept) => {
 
 export const settledIn = (kept: Kept) => timeIn(fieldsIn(kept, PINS)['at']);
 
-export const Refusal = Schema.Struct({
-	why: Schema.Literals(['full', 'lost']),
-	heard: Schema.Array(Schema.String)
-});
-type Refusal = typeof Refusal.Type;
-const refusalFrom = Schema.decodeUnknownOption(Refusal);
-export const refusalIn = (kept: Kept) =>
-	Option.getOrUndefined(refusalFrom(fieldsIn(kept, PINS)['refusal']));
-export const heardIn = ({ why, heard }: Refusal, tab: string): Refusal => ({
-	why,
-	heard: [tab, ...heard].slice(0, REMEMBERED_TABS)
-});
+export const Why = Schema.Literals(['full', 'lost']);
+const refusalFrom = Schema.decodeUnknownOption(Schema.Struct({ id: Schema.String, why: Why }));
+export const unheardIn = (kept: Kept) => {
+	const refusal = Option.getOrUndefined(refusalFrom(kept[REFUSAL]));
+	return refusal?.id === fieldsIn(kept, HEARD)['id'] ? undefined : refusal;
+};
 
 const Name = Schema.String;
 export const Unsent = Schema.Struct({
 	id: Schema.String,
 	tab: Schema.String,
+	made: Schema.Number,
 	first: Schema.NullOr(Schema.Array(Name)),
 	change: Schema.Union([
 		Schema.TaggedStruct('Pin', { entry: Name, before: Schema.NullOr(Name) }),
@@ -48,10 +46,12 @@ export const Unsent = Schema.Struct({
 	])
 });
 export type Unsent = typeof Unsent.Type;
-const unsentFrom = Schema.decodeUnknownOption(Schema.Array(Unsent));
+const unsentFrom = Schema.decodeUnknownOption(Unsent);
 
-export const unsentIn = (kept: Kept) =>
-	Option.getOrElse(unsentFrom(fieldsIn(kept, PINS)['unsent']), (): readonly Unsent[] => []);
+export const unsentIn = (kept: Kept): readonly Unsent[] =>
+	Object.entries(kept)
+		.flatMap(([key, step]) => (key.startsWith(UNSENT) ? Option.toArray(unsentFrom(step)) : []))
+		.toSorted((a, b) => a.made - b.made);
 
 const placesIn = (kept: Kept) => namesIn(fieldsIn(kept, RECENT)['list']) ?? [];
 const lastOpenedIn = (kept: Kept) => namesIn(fieldsIn(kept, RECENT)['last']) ?? placesIn(kept);
