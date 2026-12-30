@@ -622,24 +622,30 @@ test('on a phone the pencil in the head opens a drawer that goes from row to row
 }) => {
 	await page.setViewportSize(PHONE);
 	const demo = await start(few);
+	await page.route('**/api/', async (route) => {
+		if (!route.request().postData()?.includes('"tag":"RepairCount"')) return route.fallback();
+		const answer = await route.fetch();
+		const body = (await answer.text()).replace(/"value":\d+/, '"value":1480');
+		return route.fulfill({ response: answer, body });
+	});
 	await list(page, demo);
 	const [first, second, third] = await Promise.all([0, 1, 2].map((row) => idAt(page, row)));
 	const wide = await across(page);
 	const cost = page.getByRole('dialog').getByLabel('Cost in coins', { exact: true });
 	await button(page, 'Change "Cost in coins" row by row').click();
 	const drawer = page.getByRole('dialog');
-	await expect(drawer).toContainText(/, 1 of \d+/);
+	await expect(drawer).toContainText(', 1 of 1,480');
 	await expect(drawer).toContainText('Now ');
 	await expect(cost).toBeFocused();
 	await cost.fill('61');
 	await button(page, 'Save and next').click();
-	await expect(drawer).toContainText(/, 2 of \d+/);
+	await expect(drawer).toContainText(', 2 of 1,480');
 	await cost.fill('200000');
 	await button(page, 'Save and next').click();
 	await expect(drawer).toContainText('Not saved. Enter a whole number from 0 to 100,000.');
 	await cost.fill('62');
 	await button(page, 'Next repair').click();
-	await expect(drawer).toContainText(/, 3 of \d+/);
+	await expect(drawer).toContainText(', 3 of 1,480');
 	await button(page, 'Previous repair').click();
 	await expect(cost).toHaveValue('62');
 	await button(page, 'Close').click();

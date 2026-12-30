@@ -6,7 +6,6 @@ What version 0.1 does not have, and what to do instead.
 | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
 | records that survive a restart of `node src/server.ts`                                           | a [deploy with Alchemy](storage.md#in-postgres) to Docker Swarm, with the events and the tables in Postgres |
 | a search, a filter or a sort by a field of a part                                                | a [record of its own](resources.md#when-a-part-is-a-record-of-its-own) for each part                        |
-| a rule that forbids an archive of a `Records.Aggregate`                                          | a [question](actions.md#what-still-names-a-record) that says what still names the record                    |
 | a rule over many [links](resources.md#link-two-records), such as five for a product              | an aggregate by hand                                                                                        |
 | a rule over other records in a generated form, such as one bike in two bookings on the same days | the bookings as [parts of the bike](actions.md#a-rule-over-other-records), or an aggregate by hand          |
 | a button that shares a saved view with the team                                                  | a script that [shares it](resources.md#views-that-a-team-shares)                                            |

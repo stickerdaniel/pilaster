@@ -302,6 +302,7 @@ export const Action = <
 	actionName: Name,
 	options: ActionOptions<C, R, S, G, B, M> & Asking<C, G>
 ): ActionClass<Name, C, R, S, G, B, M> => {
+	const putsAway = options.archives && options.on && 'archived' in options.on.fields;
 	const action = declare({
 		kind: 'Action' as const,
 		actionName,
@@ -320,10 +321,18 @@ export const Action = <
 		sections: options.sections ?? {},
 		shape: options.shape,
 		suggests: (options.suggests ?? {}) as AnyAction['suggests'],
-		when: { ...options.when, ...(options.restores && { archived: [true] }) },
+		when: {
+			...(putsAway && { archived: [false] }),
+			...options.when,
+			...(options.restores && { archived: [true] })
+		},
 		during: options.during,
 		blockedBy: options.blockedBy,
-		sets: { ...options.sets, ...(options.restores && { archived: false }) } as ChangeOf<S>,
+		sets: {
+			...(putsAway && { archived: true }),
+			...options.sets,
+			...(options.restores && { archived: false })
+		} as ChangeOf<S>,
 		removes: options.removes ?? false,
 		archives: options.archives ?? false,
 		restores: options.restores ?? false,
@@ -361,6 +370,9 @@ export const submitOf = ({ submit, title }: Pick<AnyAction, 'submit' | 'title'>)
 
 export const submitOfMany = (action: AnyAction, noun: Noun, count: number | null) =>
 	numbered(submitOf(action), action, noun, count);
+
+export const dismissOfMany = ({ dismiss }: AnyAction, noun: Noun, count: number | null) =>
+	count === 1 ? dismiss : withNumber(dismiss, noun, count, true);
 
 interface Holding extends Schema.Constraint {
 	readonly fields?: Schema.Struct.Fields;

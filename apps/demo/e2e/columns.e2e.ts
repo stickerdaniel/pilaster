@@ -201,6 +201,17 @@ for (const [person, path, width, hides, adds] of [
 		await expectWidths(page, before);
 	});
 
+for (const path of ['/parts', '/repairs'])
+	test(`the menu of a row in ${path} is in sight at 1440 px`, async ({ page, few }) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await open(page, few, { path });
+		const menu = page.getByRole('button', { name: /^Actions for / }).first();
+		await expect(menu).toBeInViewport({ ratio: 1 });
+		const numbers = page.getByRole('complementary', { name: 'Numbers' });
+		await expect(numbers).toHaveCount(path === '/parts' ? 1 : 0);
+		expect(await scrollsOf(page)).toBe(0);
+	});
+
 const EVERY = {
 	'/rooms': [
 		'craft locationId priceFactor title description equipment notes bookable shortestBooking slot',
@@ -208,7 +219,7 @@ const EVERY = {
 	],
 	'/repairs': ['description affects tags internal id revision archived archivedAt archivedBy'],
 	'/locations': ['slug doorSign oldText id revision archived archivedAt archivedBy'],
-	'/parts': ['shopPage id revision archived archivedAt archivedBy']
+	'/parts': ['madeIn shopPage id revision archived archivedAt archivedBy']
 };
 
 for (const viewport of VIEWPORTS)

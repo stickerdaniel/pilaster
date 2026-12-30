@@ -139,7 +139,7 @@ export const open = async (
 };
 
 export const signOut = async (page: Page) => {
-	await page.locator('#sidebar').getByRole('button').click();
+	await page.locator('#sidebar').getByRole('button').last().click();
 	await page.getByRole('menuitem', { name: 'Sign out' }).click();
 };
 
@@ -266,7 +266,10 @@ export const tabTo = async (target: Locator) => {
 export const placesIn = (page: Page, those = 'input, textarea, button, label, [role=textbox]') =>
 	page.getByRole('dialog').evaluate((dialog, those) => {
 		dialog.scrollTo(0, 0);
-		return [...dialog.querySelectorAll<HTMLElement>(those)].map((element) => {
+		const seen = [...dialog.querySelectorAll<HTMLElement>(those)].filter((element) =>
+			element.checkVisibility()
+		);
+		return seen.map((element) => {
 			let [x, y] = [0, 0];
 			for (
 				let at: Element | null = element;

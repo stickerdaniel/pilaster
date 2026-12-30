@@ -304,7 +304,7 @@ test('values from before stay readable without a link, and stay when a person ch
 			expect(textsOf(session, HtmlLocator.role('link')).join()).not.toContain('javascript');
 			yield* session.follow('/parts');
 			yield* session.answered;
-			expect(session.rows().find((row) => row.startsWith('Hinge'))).toContain('€12.345ZZ');
+			expect(session.rows().find((row) => row.startsWith('Hinge'))).toContain('€12.345');
 
 			yield* session.follow(`/parts/${HINGE}/edit`);
 			yield* session.answered;

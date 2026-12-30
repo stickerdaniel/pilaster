@@ -15,6 +15,7 @@ import {
 	fieldOf,
 	hangingFor,
 	holdsReferences,
+	marksArchived,
 	namingOf,
 	sentAs,
 	withArticle,
@@ -71,7 +72,8 @@ const weighedIn = ({ seen, weighed }: Asking) =>
 const LINE = '-mt-px flex items-start gap-3 border-t px-3 py-3';
 
 const archivesIn = ({ resource }: Naming) =>
-	resource.filters.includes(ARCHIVED) && resource.actions.some(({ archives }) => archives);
+	resource.filters.includes(ARCHIVED) &&
+	(marksArchived(resource) || resource.actions.some(({ archives }) => archives));
 
 export const hangingOf = (kit: Kit, action: AnyAction) => {
 	const { resource, noun, setup } = kit;
@@ -356,7 +358,7 @@ export const hangingOf = (kit: Kit, action: AnyAction) => {
 			);
 	};
 
-	const wordsFor = ({ person }: Seen, { count }: Many) => {
+	const wordsFor = ({ person }: Seen) => {
 		const mayRestore = resource.actions.some(
 			({ restores, right }) => restores && holds(person)(right)
 		);
@@ -364,11 +366,7 @@ export const hangingOf = (kit: Kit, action: AnyAction) => {
 			...(action.command === resource.erases && { text: 'Nobody will be able to restore them.' }),
 			...(action.archives && {
 				text: `They will leave the list.${mayRestore ? ' You can restore them.' : ''}`
-			}),
-			...(count !== 1 &&
-				action.dismiss === `Keep ${noun.one}` && {
-					dismiss: `Keep ${count === null ? '' : `${count.toLocaleString('en')} `}${noun.other}`
-				})
+			})
 		};
 	};
 
@@ -391,7 +389,7 @@ export const hangingOf = (kit: Kit, action: AnyAction) => {
 			return {
 				box: draw(h, seen, weighed),
 				props: {
-					...(seen.many && wordsFor(seen, seen.many)),
+					...(seen.many && wordsFor(seen)),
 					...(!isSilent && { holds: !weighed.rested || !isSettled(lines, weighed) })
 				}
 			};

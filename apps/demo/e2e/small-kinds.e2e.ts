@@ -91,7 +91,8 @@ for (const width of [1440, 390]) {
 		await expect(country).toHaveCount(0);
 		const row = page.getByRole('row').filter({ hasText: 'Latch' });
 		await expect(row).toContainText('€1,234.56');
-		await expect(row).toContainText('Germany');
+		await row.getByText('Latch', { exact: true }).click();
+		await expect(page.getByRole('definition').filter({ hasText: 'Germany' })).toBeVisible();
 	});
 }
 

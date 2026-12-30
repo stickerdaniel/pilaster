@@ -302,6 +302,47 @@ test('a form without such a part leaves the code of the gallery out', async ({ p
 test.describe('on a phone', () => {
 	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
+	test('the page of a part keeps each word and each ending of a file name whole', async ({
+		page,
+		start
+	}) => {
+		const parts = set.parts.map((part) => ({
+			...part,
+			pictures: part.pictures.map((view) => ({
+				...view,
+				photo: view.photo && {
+					...view.photo,
+					name: view.photo.name.replace('arm.jpg', 'installation.jpg')
+				}
+			}))
+		}));
+		await open(page, await start({ ...set, bookings: set.bookings.slice(0, 1), parts }), {
+			path: `/parts/${CLOSER}`
+		});
+		const table = page.getByRole('region', { name: 'Pictures' });
+		const linesOf = (name: string, word: string) =>
+			table.getByText(name, { exact: true }).evaluate((line, word) => {
+				const letters = [...line.childNodes].flatMap((node) => {
+					const text = node.firstChild ?? node;
+					return Array.from(text.textContent ?? '', (_, at) => ({ text, at }));
+				});
+				const start = (line.textContent ?? '').lastIndexOf(word);
+				const tops = letters.slice(start, start + word.length).map(({ text, at }) => {
+					const range = document.createRange();
+					range.setStart(text, at);
+					range.setEnd(text, at + 1);
+					return Math.round(range.getBoundingClientRect().top);
+				});
+				return new Set(tops).size;
+			}, word);
+		await expect(table).toBeVisible();
+		expect(await linesOf('Door closer, front.jpg', 'front.jpg')).toBe(1);
+		expect(await linesOf('Door closer, installation.jpg', '.jpg')).toBe(1);
+		expect(await table.evaluate(({ scrollWidth, clientWidth }) => scrollWidth - clientWidth)).toBe(
+			0
+		);
+	});
+
 	test('the rows fit the screen, and each button has room for a finger', async ({ page, few }) => {
 		const { settled } = await open(page, few, EDIT);
 		await settled();
