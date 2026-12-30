@@ -1,6 +1,5 @@
 import * as ByteSize from 'effect/ByteSize';
 import * as SecureRandom from 'effect/crypto/SecureRandom';
-import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import type * as Scope from 'effect/Scope';
 import * as Stream from 'effect/Stream';
@@ -45,15 +44,9 @@ const Limits = {
 	path: Schema.String
 };
 
-const newId = Effect.sync(() => SecureRandom.uuidV4Unsafe());
-const NewIds = Command.make('NewIds', { args: { count: Schema.Int } }, ({ count }) =>
-	Effect.replicateEffect(newId, count)
-);
-
 const FrameMessage = UiSchema.TaggedEnum({
 	ChangedForm: {},
-	Chose: { files: Files, refused: Refused },
-	Made: { ids: Schema.Array(Schema.String), files: Files },
+	Chose: { uploads: MayStart, refused: Refused },
 	Dismissed: { at: Schema.Int }
 });
 const FrameEvents = UiSchema.TaggedEnum({ Added: { uploads: MayStart } });
@@ -99,23 +92,9 @@ const FileFrame = Html.component({
 		form === previous.form ? undefined : FrameMessage.ChangedForm(),
 	update: {
 		ChangedForm: ($) => $.set({ refused: [] }),
-		Chose: ($, { files, refused }) => {
+		Chose: ($, { uploads, refused }) => {
 			const next = $.set({ refused });
-			return files.length === 0
-				? next
-				: next.run(
-						NewIds.make({ count: files.length }).pipe(
-							Command.map((ids) => FrameMessage.Made({ ids, files }))
-						)
-					);
-		},
-		Made: ($, { ids, files }) => {
-			const { path } = $.props;
-			const uploads = files.flatMap((file, at) => {
-				const id = ids[at];
-				return id === undefined ? [] : [{ id, file, path, instead: undefined }];
-			});
-			return $.emit(FrameEvents.Added({ uploads }));
+			return uploads === undefined ? next : next.emit(FrameEvents.Added({ uploads }));
 		},
 		Dismissed: ($, { at }) =>
 			$.evolve({ refused: (refused) => refused.toSpliced(at, 1) }).run(
@@ -124,7 +103,13 @@ const FileFrame = Html.component({
 	},
 	view: (h, { refused }) => {
 		const { id, title, named, read, one, other, beside, accept, size, most } = h.props;
-		const { count, rows, busy, autofocus } = h.props;
+		const { count, rows, busy, autofocus, path } = h.props;
+		const started = (file: File) => ({
+			id: SecureRandom.uuidV4Unsafe(),
+			file,
+			path,
+			instead: undefined
+		});
 		return h.div
 			.ref(Frame)
 			.class('flex min-w-0 flex-col gap-3')
@@ -166,7 +151,11 @@ const FileFrame = Html.component({
 										)
 								]
 							: undefined,
-					onChoose: ({ files, refused }) => FrameMessage.Chose({ files, refused })
+					onChoose: ({ files, refused }) =>
+						FrameMessage.Chose({
+							uploads: files.length > 0 ? files.map(started) : undefined,
+							refused
+						})
 				})
 			);
 	}
@@ -174,8 +163,7 @@ const FileFrame = Html.component({
 
 const LineMessage = UiSchema.TaggedEnum({
 	Picked: { what: Schema.String },
-	Chose: { files: Files },
-	Made: { id: Schema.String, file: Schema.instanceOf(File) },
+	Chose: { id: Schema.String, files: Files },
 	Left: {},
 	Retried: {},
 	Answered: { failure: Schema.String },
@@ -228,25 +216,25 @@ const fileLineOf = (kit: Kit) => {
 				if (what === 'view') return $.evolve({ view: () => 'Open' });
 				if (what === 'save') return $.evolve({ failure: () => '', saves: (saves) => saves + 1 });
 				if (what === 'replace')
-					return $.run(HtmlFiles.pick(({ files }) => LineMessage.Chose({ files }), { accept }));
+					return $.run(
+						HtmlFiles.pick(
+							({ files }) => LineMessage.Chose({ id: SecureRandom.uuidV4Unsafe(), files }),
+							{ accept }
+						)
+					);
 				return $.emit(LineEvents.Did({ what }));
 			},
-			Chose: ($, { files: chosen }) => {
-				const { accept, size } = $.props;
+			Chose: ($, { id, files: chosen }) => {
+				const { accept, size, draft, before, path } = $.props;
 				const { files, refused } = sortedFiles(chosen, { accept, maxSize: ByteSize.bytes(size) });
 				const [file] = files;
 				const [wrong] = refused;
 				const next = $.evolve({
 					failure: () => (wrong ? `${wrong.file.name}: ${wrong.reason}` : '')
 				});
-				return file
-					? next.run(newIdFor.pipe(Command.map((id) => LineMessage.Made({ id, file }))))
-					: next;
-			},
-			Made: ($, { id, file }) => {
-				const { draft, before, path } = $.props;
+				if (!file) return next;
 				const instead = draft === before ? undefined : draft;
-				return $.emit(
+				return next.emit(
 					LineEvents.Changed({
 						draft: draftFor(id, file),
 						upload: { id, file, path, instead }
@@ -391,8 +379,6 @@ const fileLineOf = (kit: Kit) => {
 		}
 	});
 };
-
-const newIdFor = Command.make('NewId', {}, () => newId).make();
 
 export interface FilesAsked<Msg> {
 	readonly id: string;

@@ -1,6 +1,6 @@
 import { expect, type Page, type Request } from '@playwright/test';
 import * as Effect from 'effect/Effect';
-import { open, set, tabTo, test, type Demo } from './demo.ts';
+import { firstFocus, holdTasks, open, set, tabTo, test, type Demo } from './demo.ts';
 import { catchPickers } from './picker.ts';
 import { drag, drop } from './transfer.ts';
 
@@ -38,6 +38,14 @@ const samples = (count: number) =>
 		picture: COLORS[at % COLORS.length] ?? ''
 	}));
 
+const pixelOf = async (page: Page) => {
+	const text = await page.evaluate(() => {
+		const canvas = document.createElement('canvas');
+		return canvas.toDataURL('image/png').split(',')[1] ?? '';
+	});
+	return { name: 'new.png', mimeType: 'image/png', buffer: Buffer.from(text, 'base64') };
+};
+
 const isUpload = (request: Request) => request.method() === 'PUT';
 
 test.beforeEach(({ page, browserName }) => catchPickers(page, browserName));
@@ -70,6 +78,45 @@ test('twelve pictures upload three at a time and keep their order', async ({ pag
 	expect(await viewsOf(few, HINGE)).toEqual(
 		views.map(({ name }, at) => [name, at === 0 ? 'The hinge from above' : ''])
 	);
+});
+
+test('a person who drops several pictures and saves at once keeps them all', async ({
+	page,
+	few
+}) => {
+	const tasks = await holdTasks(page);
+	const { settled } = await open(page, few, { path: `/parts/${HINGE}/edit` });
+	await settled();
+	await firstFocus(page);
+	await tasks.fromNow();
+	const views = samples(4);
+	await drop(page, gallery(page), views);
+	await button(page, 'Save').click();
+	await tasks.release();
+	await expect(button(page, 'Save')).toBeHidden();
+	expect(await viewsOf(few, HINGE)).toEqual(views.map(({ name }) => [name, '']));
+});
+
+test('a person who replaces a picture and saves at once keeps the new one', async ({
+	page,
+	few
+}) => {
+	const tasks = await holdTasks(page);
+	const { settled } = await open(page, few, EDIT);
+	await settled();
+	await menuOf(page, 1).click();
+	const [chooser] = await Promise.all([
+		page.waitForEvent('filechooser'),
+		item(page, 'Replace').click()
+	]);
+	await expect(item(page, 'Replace')).toBeHidden();
+	const pixel = await pixelOf(page);
+	await tasks.fromNow();
+	await chooser.setFiles(pixel);
+	await button(page, 'Save').click();
+	await tasks.release();
+	await expect(button(page, 'Save')).toBeHidden();
+	expect(await viewsOf(few, CLOSER)).toContainEqual(['new.png', 'The door closer from the front']);
 });
 
 test('each field that takes the dragged file lights up, and a picture of the form does not', async ({
@@ -144,29 +191,26 @@ test('a person replaces a picture, and "Cancel" brings the old one back', async 
 		if (route.request().method() === 'PUT') await gate.promise;
 		await route.continue();
 	});
-	const replace = async (name: string, mimeType: string, buffer: Buffer) => {
+	const replace = async (file: Awaited<ReturnType<typeof pixelOf>>) => {
 		await menuOf(page, 1).click();
 		const [chooser] = await Promise.all([
 			page.waitForEvent('filechooser'),
 			item(page, 'Replace').click()
 		]);
 		expect(chooser.isMultiple()).toBe(false);
-		await chooser.setFiles({ name, mimeType, buffer });
+		await chooser.setFiles(file);
 	};
-	await replace('plan.pdf', 'application/pdf', Buffer.alloc(10));
+	await replace({ name: 'plan.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(10) });
 	await expect(row(page, 1).getByRole('alert')).toContainText('plan.pdf: It is no');
-	const pixel = await page.evaluate(() => {
-		const canvas = document.createElement('canvas');
-		return canvas.toDataURL('image/png').split(',')[1] ?? '';
-	});
-	await replace('new.png', 'image/png', Buffer.from(pixel, 'base64'));
+	const pixel = await pixelOf(page);
+	await replace(pixel);
 	await expect(row(page, 1)).toContainText('new.png');
 	await expect(row(page, 1).getByRole('alert')).toHaveCount(0);
 	await button(page, 'Cancel new.png').click();
 	await expect(row(page, 1)).toContainText('Door closer, front.jpg');
 	await expect(page.getByText('No unsaved changes')).toBeVisible();
 	gate.resolve();
-	await replace('new.png', 'image/png', Buffer.from(pixel, 'base64'));
+	await replace(pixel);
 	await expect(gallery(page).getByRole('progressbar')).toHaveCount(0);
 	await save(page);
 	expect(await viewsOf(few, CLOSER)).toContainEqual(['new.png', 'The door closer from the front']);
