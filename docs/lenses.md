@@ -263,4 +263,4 @@ Each of the three queries carries both rights of the resource and the `right` of
 - The first column names the record and opens it. A row whose `by` is `null` has no link, no box and no menu.
 - The menu of a row reads the record when it opens, and then offers the actions that fit it.
 - An action on ticked rows runs on their records. Two rows of one record are ticked together, and the action takes this record once.
-- The box in the head takes the rows of all pages, as in [every list](actions.md#run-it-on-many-records). The foot of the list counts rows. The question before the action names the rows, because the number of their records is known once the run has read them.
+- The box in the head takes the rows of all pages, as in [every list](actions.md#run-it-on-many-records). The foot of the list counts rows. The question before the action names the rows, because the number of their records is known once the run has read them. Once a person leaves a record out, the foot and the question say so in place of a number, such as "All requests but those of 1 room".
