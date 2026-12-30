@@ -163,6 +163,14 @@ test('the last row stays in sight while the list scrolls', async ({ page }) => {
 	const [item, foot] = [await boxOf(highlighted), await boxOf(last)];
 	expect(item.y + item.height).toBeLessThanOrEqual(foot.y);
 	await expect(last).toBeInViewport({ ratio: 1 });
+	const lowest = await page
+		.getByRole('listbox')
+		.filter({ visible: true })
+		.evaluate((list) => {
+			const { left, width, bottom } = list.getBoundingClientRect();
+			return document.elementFromPoint(left + width / 2, bottom - 1)?.textContent;
+		});
+	expect(lowest).toBe('New location');
 });
 
 test('a cell and a filter offer the locations that exist, and no new one', async ({ page }) => {
