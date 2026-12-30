@@ -9,22 +9,23 @@ import type { Actor } from './flat.ts';
 import { onlyThese, StrictCommand } from './strict.ts';
 
 const MOST_PINS = 30;
-const MOST_VIEWS = 200;
+export const MOST_VIEWS = 200;
 const MOST_CHANGES = 200;
 const LONGEST_NAME = 200;
 const LONGEST_VIEW = 10_000;
 
-const Name = Schema.String.check(
+export const Name = Schema.String.check(
 	Schema.makeFilter(
 		(name) =>
 			(name !== '' && name.length <= LONGEST_NAME) || `A name has 1 to ${LONGEST_NAME} characters`
 	)
 );
-const KeptView: Schema.Codec<SavedView, unknown> = onlyThese({
+export const KeptView: Schema.Codec<SavedView, unknown> = onlyThese({
 	...SavedView.fields,
 	id: Name,
 	name: Name,
-	resource: Name
+	resource: Name,
+	lens: Schema.optionalKey(Name)
 }).check(
 	Schema.makeFilter(
 		(view) =>
@@ -75,94 +76,110 @@ const overfull = (held: Desk, next: Desk) => {
 	return undefined;
 };
 
-const storeOf = <
-	Session extends Right,
-	Person extends Actor,
+type Folds<State, Change> = {
+	readonly state: Schema.Codec<State, unknown>;
+	readonly initial: State;
+	readonly changes: Schema.Codec<readonly Change[], unknown>;
+	readonly applied: (held: State, change: Change, envelope: Domain.Aggregate.Envelope) => State;
+};
+
+export const eventsOf = <const Name extends string, State, Change>(
+	name: Name,
+	{ state, changes }: Pick<Folds<State, Change>, 'state' | 'changes'>
+) => ({
+	Arranged: Domain.Event(`Pilaster${name}Arranged`, { id: Schema.String, changes }),
+	Kept: Domain.Event(`Pilaster${name}Kept`, { id: Schema.String, desk: state })
+});
+
+export const storeOf = <
 	const Name extends string,
-	const Tag extends string
+	State,
+	Change,
+	const Commands extends readonly Domain.Command.Any[] = readonly []
 >(
-	{ session, person: asker }: Setup<Session, Person>,
-	{
-		name,
-		command,
-		description,
-		mayArrange
-	}: {
-		readonly name: Name;
-		readonly command: Tag;
-		readonly description: string;
-		readonly mayArrange: (person: Person, id: string) => boolean;
-	}
+	name: Name,
+	{ Arranged, Kept }: ReturnType<typeof eventsOf<Name, State, Change>>,
+	{ state, initial, applied }: Omit<Folds<State, Change>, 'changes'>,
+	deciding: {
+		readonly commands?: Commands;
+		readonly keyOf?: unknown;
+		readonly decide?: unknown;
+	} = {}
 ) => {
-	const asking = asker as Context.Key<never, Person>;
-
-	const Arranged = Domain.Event(`Pilaster${name}Arranged`, {
-		id: Schema.String,
-		changes: Changes
-	});
-	const Kept = Domain.Event(`Pilaster${name}Kept`, { id: Schema.String, desk: Desk });
-	const OfAnother = Domain.Rejection(`Pilaster${name}OfAnother`);
-	const Full = Domain.Rejection(`Pilaster${name}Full`, { reason: Schema.String });
-
-	const Arrange = Object.assign(
-		StrictCommand(
-			command,
-			{
-				middleware: [session] as readonly [Session],
-				input: { id: Schema.String, changes: Changes },
-				events: [Arranged],
-				rejects: [OfAnother, Full]
-			},
-			{ description }
-		),
-		{ servesPanel: true as const }
-	);
 	const Store = Domain.Aggregate(`Pilaster${name}`, {
+		...(deciding as { readonly commands: Commands; readonly keyOf: never; readonly decide: never }),
 		id: Schema.String,
-		state: Desk,
-		initial: EMPTY,
-		commands: [Arrange],
-		events: [Kept],
-		keyOf: ({ id }) => id,
-		decide: {
-			[command]: Effect.fn(function* (
-				held: Desk,
-				{ id, changes }: { readonly id: string; readonly changes: readonly DeskChange[] }
-			) {
-				if (!mayArrange(yield* asking, id)) return yield* new OfAnother();
-				const next = changes.reduce(applied, held);
-				const reason = overfull(held, next);
-				if (reason !== undefined) return yield* new Full({ reason });
-				return Equal.equals(next, held) ? [] : [new Arranged({ id, changes })];
-			})
-		} as never,
+		state,
+		initial,
+		events: [Arranged, Kept],
 		evolve: {
 			[`Pilaster${name}Arranged`]: (
-				held: Desk,
-				{ changes }: { readonly changes: readonly DeskChange[] }
-			) => changes.reduce(applied, held),
-			[`Pilaster${name}Kept`]: (_: Desk, { desk }: { readonly desk: Desk }) => desk
+				held: State,
+				{ changes }: { readonly changes: readonly Change[] },
+				envelope: Domain.Aggregate.Envelope
+			) => changes.reduce((each, change) => applied(each, change, envelope), held),
+			[`Pilaster${name}Kept`]: (_: State, { desk }: { readonly desk: State }) => desk
 		} as never
 	});
 	const Keep = Domain.Compaction(`PilasterKeep${name}`, {
 		of: Store,
-		rollup: (desk, { id }) => [new Kept({ id, desk })] as never
+		rollup: (desk, { id }) => [new Kept({ id, desk } as never)] as never
 	});
 	const Tidy = Domain.Policy(`PilasterTidy${name}`, { from: Store, on: [Arranged] });
-	const Forget = Domain.Rewrite(`PilasterForget${name}`, { of: Store, delete: true });
 
-	return { Store, Arrange, Keep, Tidy, Forget };
+	return { Store, Keep, Tidy };
 };
 
-export const deskOf = <Session extends Right, Person extends Actor>(
-	setup: Setup<Session, Person>
-) =>
-	storeOf(setup, {
-		name: 'Desk',
-		command: 'PilasterArrange',
-		description: 'Change your own pins and saved views. The id is your own id as a person.',
-		mayArrange: (person, id) => person.id === id
-	});
+export const deskOf = <Session extends Right, Person extends Actor>({
+	session,
+	person: asker
+}: Setup<Session, Person>) => {
+	const asking = asker as Context.Key<never, Person>;
+
+	const events = eventsOf('Desk', { state: Desk, changes: Changes });
+	const OfAnother = Domain.Rejection('PilasterDeskOfAnother');
+	const Full = Domain.Rejection('PilasterDeskFull', { reason: Schema.String });
+
+	const Arrange = Object.assign(
+		StrictCommand(
+			'PilasterArrange',
+			{
+				middleware: [session] as readonly [Session],
+				input: { id: Schema.String, changes: Changes },
+				events: [events.Arranged],
+				rejects: [OfAnother, Full]
+			},
+			{ description: 'Change your own pins and saved views. The id is your own id as a person.' }
+		),
+		{ servesPanel: true as const }
+	);
+	const parts = storeOf(
+		'Desk',
+		events,
+		{ state: Desk, initial: EMPTY, applied },
+		{
+			commands: [Arrange],
+			keyOf: ({ id }: { readonly id: string }) => id,
+			decide: {
+				PilasterArrange: Effect.fn(function* (
+					held: Desk,
+					{ id, changes }: { readonly id: string; readonly changes: readonly DeskChange[] }
+				) {
+					const person = yield* asking;
+					if (person.id !== id) return yield* new OfAnother();
+					const next = changes.reduce(applied, held);
+					const reason = overfull(held, next);
+					if (reason !== undefined) return yield* new Full({ reason });
+					return Equal.equals(next, held) ? [] : [new events.Arranged({ id, changes })];
+				})
+			}
+		}
+	);
+	return {
+		...parts,
+		Forget: Domain.Rewrite('PilasterForgetDesk', { of: parts.Store, delete: true })
+	};
+};
 
 type Parts<Session extends Right> = ReturnType<typeof deskOf<Session, Actor>>;
 type Part<Session extends Right, P extends keyof Parts<Session>> = Parts<Session>[P];

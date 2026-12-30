@@ -40,6 +40,13 @@ import {
 import type { Searched, SearchQuery, searchOf } from './search.ts';
 import { guardsWith, type Standings } from './standing.ts';
 import type { RecordStore } from './store.ts';
+import {
+	PilasterKeepTeam,
+	PilasterTeam,
+	PilasterTidyTeam,
+	type ShareViews,
+	type sharingOf
+} from './team.ts';
 import type { NeededBy } from './work.ts';
 
 type AnyLayer = Layer.Layer<never, unknown, unknown>;
@@ -85,6 +92,7 @@ interface Own<Session extends Right, Person extends Actor> {
 	readonly runs: RunsFor<Session, Person>;
 	readonly imports: ReturnType<typeof importsOf<Session, Person>>;
 	readonly desk: DeskFor<Session, Person>;
+	readonly sharingFor: ReturnType<typeof sharingOf<Session, Person>>;
 	readonly pulse: ReturnType<typeof pulseOf<Session, Person>>;
 	readonly search: ReturnType<typeof searchOf<Session, Person>>;
 }
@@ -98,6 +106,8 @@ type OwnLayer<Rs extends readonly Registered[], Person> = Layer.Layer<
 	| QueryKey<'PilasterImportLeft'>
 	| PolicyKey<'PilasterTidyDesk'>
 	| CompactionKey<'PilasterKeepDesk'>
+	| PolicyKey<'PilasterTidyTeam'>
+	| CompactionKey<'PilasterKeepTeam'>
 	| QueryKey<'PilasterPulse'>
 	| QueryKey<'PilasterSearch'>,
 	never,
@@ -117,12 +127,14 @@ export interface All<
 		RunStore<Session>,
 		DeskStore<Session>,
 		typeof PilasterImports,
-		typeof PilasterImportPart
+		typeof PilasterImportPart,
+		typeof PilasterTeam
 	];
 	readonly decisions: readonly [
 		...Joined<{ [I in keyof Rs]: DecisionsOf<Rs[I]['from']> }>,
 		...Joined<{ [I in keyof Rs]: Rs[I]['starts'] }>,
-		ImportRows<Session>
+		ImportRows<Session>,
+		ShareViews<Session>
 	];
 	readonly views: Joined<{ [I in keyof Rs]: Rs[I]['views'] }>;
 	readonly projections: Joined<{ [I in keyof Rs]: Rs[I]['projections'] }>;
@@ -138,6 +150,7 @@ export interface All<
 	readonly policies: readonly [
 		RunBegins<Session>,
 		DeskTidy<Session>,
+		typeof PilasterTidyTeam,
 		...Joined<{ [I in keyof Rs]: Rs[I]['policies'] }>
 	];
 	readonly sagas: readonly [typeof PilasterRunWork];
@@ -147,7 +160,7 @@ export interface All<
 		DeskForget<Session>,
 		...Joined<{ [I in keyof Rs]: Rs[I]['rewrites'] }>
 	];
-	readonly compactions: readonly [DeskKeep<Session>];
+	readonly compactions: readonly [DeskKeep<Session>, typeof PilasterKeepTeam];
 	readonly layer: Layer.Layer<
 		Layer.Success<Rs[number]['layer'] | OwnLayer<Rs, Person>>,
 		Layer.Error<Rs[number]['layer']>,
@@ -163,7 +176,7 @@ export interface All<
 export const allWith =
 	<Session extends Right, Person extends Actor>(
 		setup: Setup<Session, Person>,
-		{ runs, imports, desk, pulse, search }: Own<Session, Person>
+		{ runs, imports, desk, sharingFor, pulse, search }: Own<Session, Person>
 	) =>
 	<const Rs extends readonly Registered[]>(...resources: Rs) => {
 		const many = resources.flatMap(({ many }) => many);
@@ -185,11 +198,16 @@ export const allWith =
 		const layer = Layer.unwrap(
 			Effect.map(
 				Effect.promise(() => import('./server.ts')),
-				({ deskLive, importsLive, pulseLive, runsLive, searchLive }) =>
+				({ deskLive, importsLive, pulseLive, runsLive, searchLive, teamLive }) =>
 					Layer.mergeAll(
 						runsLive(setup as never, runs as never, { many, importing, works, searched }),
 						importsLive(setup as never, runs as never, imports as never, importing),
 						deskLive(desk as never),
+						teamLive({
+							Store: PilasterTeam,
+							Keep: PilasterKeepTeam,
+							Tidy: PilasterTidyTeam
+						}),
 						pulseLive(setup as never, pulse as never, desk as never, rights, readings),
 						searchLive(setup as never, search as never, searched)
 					)
@@ -201,12 +219,14 @@ export const allWith =
 				runs.PilasterRun,
 				desk.Store,
 				PilasterImports,
-				PilasterImportPart
+				PilasterImportPart,
+				PilasterTeam
 			],
 			decisions: [
 				...resources.flatMap(({ from }) => ('decisions' in from ? (from.decisions as []) : [])),
 				...resources.flatMap(({ starts }) => starts),
-				imports.givingFor(importing)
+				imports.givingFor(importing),
+				sharingFor(readings)
 			],
 			views: resources.flatMap(({ views }) => views),
 			projections: resources.flatMap(({ projections }) => projections),
@@ -222,6 +242,7 @@ export const allWith =
 			policies: [
 				runs.PilasterRunBegins,
 				desk.Tidy,
+				PilasterTidyTeam,
 				...resources.flatMap(({ policies }) => policies)
 			],
 			sagas: [PilasterRunWork],
@@ -231,7 +252,7 @@ export const allWith =
 				desk.Forget,
 				...resources.flatMap(({ rewrites }) => rewrites)
 			],
-			compactions: [desk.Keep],
+			compactions: [desk.Keep, PilasterKeepTeam],
 			guards: Layer.merge(guardsWith(setup.person), ServerOnlyLive),
 			layer: resources.reduce<AnyLayer>((merged, { layer }) => Layer.merge(merged, layer), layer)
 		} as unknown as All<Rs, Session, Person>;

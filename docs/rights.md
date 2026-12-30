@@ -232,6 +232,8 @@ export const leave = Effect.fn(function* <E, R>(
 });
 ```
 
+`forget` also takes the name of the person off the [views that they shared](resources.md#views-that-a-team-shares). The views stay, because the team uses them. A search or a filter of such a view can hold a name, and it stays until somebody removes the view.
+
 `forget` also deletes which records this person edits. It needs the layer of `RecordStore` that your server uses.
 
 Close the account first. A tab that is still signed in can save a view after the deletion.
@@ -251,6 +253,8 @@ The browser keeps the token of a session in its local storage until the person s
 - Write no check that compares a hidden field with one that the person may edit. The refusal tells whether their value is above or below the hidden one, so a few tries find it.
 - A `readOnly` rule that reads a hidden field tells something about its value, because the page shows the lock.
 - A person can send the command of an action that they are not offered, and its refusal tells the reason. Give the command a right that they lack.
+- A shared view has the search text that its author typed, and everybody who may open the list reads it. The server removes the filters of hidden fields, and it cannot know that a search text came from a hidden field.
+- A shared view that filters by a record keeps the ID of this record. A person who may not see the record reads the ID and gets an empty list.
 - A check that reads a list of references reads the hidden ones too. Write its text so that it names none of them, and make no check that only a hidden one can fail.
 - A command that you write by hand answers with what you put into `reply`. No rule removes hidden fields from it.
 - `holds` in the browser decides only what the page shows. The middleware on the server is the protection.

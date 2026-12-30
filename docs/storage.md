@@ -167,6 +167,14 @@ Domain folds the stream into one event after every 50 changes. After each view t
 
 Your model needs `policies`, `compactions` and `rewrites` of `Records.all` for that. [Rights](rights.md#when-a-person-leaves) has the way to delete the stream of one person.
 
+## Where shared views stand
+
+The [views that a team shares](resources.md#views-that-a-team-shares) are events of `PilasterTeam`, one stream for the whole panel. They have no table. A panel has at most 200 of them. Each has the `id` and the name of the person who saved it last, and the time.
+
+The server folds the stream into one event after each change. The earlier search, the earlier filters and the text of a removed view leave the database within seconds. A backup from before still has them.
+
+Your model needs `aggregates`, `decisions`, `policies` and `compactions` of `Records.all` for that. `Records.Desk.forget` takes the `id` and the name of a person off the views, and the views stay.
+
 ## Where the names of those who edit stand
 
 The table `pilaster_here` has a row for each tab with the form of a record open: the `id` and the name of the person, the tab, the resource, the record, and the end of the row. A person who only reads has no row. The server makes the table at the first of these requests.
@@ -292,6 +300,7 @@ To fill such a table again, give the projection a new name, such as `Arrivals1`,
 | an event in the queue of a policy of your own                                                           | until this policy succeeds                                 | repair a policy that keeps failing                                                                  |
 | the input of a saga of your own, and the answers of its steps                                           | for good                                                   | start it with IDs alone, and let each step answer with IDs                                          |
 | the search and the filters of a saved view                                                              | until its person removes it                                | ask this person to remove the view, it may hold a name                                              |
+| the search and the filters of a [shared view](resources.md#views-that-a-team-shares)                    | until somebody removes it                                  | remove the view, it may hold a name                                                                 |
 | the search, the filters and the typed input of a run                                                    | 7 days after its end                                       | wait, each may hold a value                                                                         |
 | the inputs of a [work](actions.md#work-that-takes-minutes)                                              | 7 days after its end                                       | wait, each may hold a value                                                                         |
 | the text, the file and the answers of steps of a work, over records of another resource                 | 7 days after its end                                       | copy no value of one resource into the report over another                                          |
