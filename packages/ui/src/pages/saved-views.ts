@@ -85,9 +85,7 @@ export const viewOn = (
 	const isHidden = kit.mayHide(person);
 	const asksFor = route.search[SAVED_VIEW];
 	const view = viewAt(
-		allIn(views).filter(
-			(view) => isOn(view, resource) && (!isTeam(view) || kit.whole.sharesViews !== undefined)
-		),
+		allIn(views).filter((view) => isOn(view, resource)),
 		asksFor
 	);
 	const key = view && keyOf(view);
@@ -314,11 +312,7 @@ export const listsFor = (
 			view.lens === undefined
 				? whole
 				: whole?.lenses.find(({ resource }) => resource.lens?.lensId === view.lens);
-		return whole &&
-			list?.mayOpen(person, 'list') &&
-			(!isTeam(view) || whole.resource.sharesViews !== undefined)
-			? [{ view, whole, list }]
-			: [];
+		return whole && list?.mayOpen(person, 'list') ? [{ view, whole, list }] : [];
 	});
 
 export const linksWith = (
