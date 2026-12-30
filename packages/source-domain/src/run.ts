@@ -219,6 +219,20 @@ export interface Working extends Pick<ManyAction, 'listed' | 'start'> {
 	readonly action: AnyWork;
 }
 
+export const workIn = (
+	works: readonly Working[],
+	{ resource, action: name }: { readonly resource: string; readonly action: string }
+) =>
+	works.find(
+		({ listed, action }) => listed.resourceName === resource && action.actionName === name
+	);
+
+export const closedIn = <Session extends Right, Person extends Actor>(
+	{ session, holds }: Pick<Setup<Session, Person>, 'session' | 'holds'>,
+	{ action }: Working,
+	person: Person
+) => [session, ...rightsIn(action.command.middleware)].find((right) => !holds(person)(right));
+
 const senderOf = (
 	{ aggregate }: Origin,
 	{ actionName, command }: AnyAction
