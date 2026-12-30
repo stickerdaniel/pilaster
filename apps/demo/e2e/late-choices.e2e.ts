@@ -6,33 +6,33 @@ import { firstFocus, open, test } from './demo.ts';
 
 const ORIGIN = 'http://localhost';
 
-const holdChoices = async (page: Page) => {
+const holdChoices = async (page: Page, fails = false) => {
 	const gate = Promise.withResolvers<void>();
 	const asked: string[] = [];
-	let fails = false;
+	let isBroken = fails;
 	await page.route('**/assets/*.js', async (route) => {
 		const { pathname } = new URL(route.request().url());
 		if (!(await readFile(join(DIST, pathname), 'utf8')).includes('data-combobox-chips'))
 			return route.fallback();
 		asked.push(pathname);
-		if (fails) return route.abort();
+		if (isBroken) return route.abort();
 		await gate.promise;
 		return route.fallback();
 	});
 	return {
 		asked,
 		release: gate.resolve,
-		fail: (now: boolean) => {
-			fails = now;
+		repair: () => {
+			isBroken = false;
 		}
 	};
 };
 
-const openGallery = async (page: Page) => {
+const openGallery = async (page: Page, fails = false) => {
 	await page.route(`${ORIGIN}/**`, (route) =>
 		route.fulfill({ path: join(DIST, new URL(route.request().url()).pathname) })
 	);
-	const code = await holdChoices(page);
+	const code = await holdChoices(page, fails);
 	await page.goto(`${ORIGIN}/e2e/gallery.html`);
 	const form = (name: string) => page.getByRole('region', { name, exact: true });
 	const chooser = (name: string, within = 'Empty') =>
@@ -193,17 +193,14 @@ test('a person hears that the choices did not arrive and tries again', async ({
 	page,
 	browserName
 }) => {
-	const { chooser, fail, release } = await openGallery(page);
-	fail(true);
+	const { chooser, repair, release } = await openGallery(page, true);
 	release();
-	await page.reload();
 	const shelf = chooser('Shelf');
-	await expect(shelf).toBeVisible();
 	const message = page.getByText('The choices did not arrive. Reload the page to try again.');
 	await expect(message).toHaveCount(0);
 	await shelf.click();
 	await expect(message).toHaveRole('alert');
-	fail(false);
+	repair();
 	if (browserName === 'webkit') await page.reload();
 	await shelf.press('Enter');
 	await expect(page.getByRole('option')).toHaveCount(3);
