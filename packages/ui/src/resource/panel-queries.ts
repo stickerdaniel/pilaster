@@ -112,7 +112,7 @@ export class CancelRun extends Command.Service<CancelRun>()('ui/CancelRun', {
 export class LateCalls extends Context.Service<
 	LateCalls,
 	Pick<Caller['Service'], 'whileSignedIn'> &
-		Pick<PanelSources, 'arrange' | 'exported' | 'imports' | 'runs'> & {
+		Pick<PanelSources, 'arrange' | 'exported' | 'imports' | 'linkPast' | 'runs'> & {
 			readonly isDeclared: (entry: string) => boolean;
 		}
 >()('ui/LateCalls') {}
@@ -125,10 +125,8 @@ export const panelQueries = (
 ) =>
 	Layer.unwrap(
 		Effect.gen(function* () {
-			const { runs, pulse, arrange, exported, imports }: Partial<PanelSources> = Option.getOrElse(
-				yield* Effect.serviceOption(PanelSource),
-				() => ({})
-			);
+			const { runs, pulse, arrange, exported, imports, linkPast }: Partial<PanelSources> =
+				Option.getOrElse(yield* Effect.serviceOption(PanelSource), () => ({}));
 			const { whileSignedIn, isStored } = yield* Caller;
 			const cache = yield* Query.Cache;
 			const resourceOf = (name: string) =>
@@ -187,7 +185,15 @@ export const panelQueries = (
 				});
 			});
 			return Layer.mergeAll(
-				Layer.succeed(LateCalls, { arrange, exported, imports, isDeclared, runs, whileSignedIn }),
+				Layer.succeed(LateCalls, {
+					arrange,
+					exported,
+					imports,
+					isDeclared,
+					linkPast,
+					runs,
+					whileSignedIn
+				}),
 				ReadServed.toLayer(() =>
 					Effect.succeed({
 						runs: runs !== undefined && pulse !== undefined,

@@ -3,6 +3,7 @@ import type { AnyAction } from '#repo/core/internal';
 import type { AnyBoundField } from '#repo/fields/internal';
 import { loadCells } from '../cells/late-cells.ts';
 import { weighs, type Kit } from './kit.ts';
+import { linkKindsAt } from './link-kinds.ts';
 import type { AnyRoutes } from './routes.ts';
 
 const load = () => import('./record.ts');
@@ -23,12 +24,14 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 		Promise.all([
 			load(),
 			loadFiles(holdsFile(detail.map(kit.field))),
-			kit.numbers.record.length > 0 ? import('./numbers.ts') : undefined
-		]).then(([{ recordPageOf }, held, numbers]) =>
+			kit.numbers.record.length > 0 ? import('./numbers.ts') : undefined,
+			linkKindsAt(kit).length > 0 ? import('./linked-history.ts') : undefined
+		]).then(([{ recordPageOf }, held, numbers, linked]) =>
 			recordPageOf(
 				kit,
 				held?.recordFileOf(kit),
-				numbers && (() => numbers.numbersOf(kit, routes, 'record'))
+				numbers && (() => numbers.numbersOf(kit, routes, 'record')),
+				linked?.linkedHistoryOf(kit)
 			)
 		)
 	);
