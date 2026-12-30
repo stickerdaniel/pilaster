@@ -268,7 +268,7 @@ export const Waiting = Html.component({
 											h.p
 												.class('text-sm')
 												.attr('role', 'alert')
-												.children('The choices did not arrive. Try again, or reload the page.')
+												.children('The choices did not arrive. Reload the page to try again.')
 									)
 							: h.el('template')
 				})

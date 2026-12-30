@@ -189,18 +189,22 @@ test('the focus stays in a form while the code arrives, and a press there opens 
 	await expect(room).toBeFocused();
 });
 
-test('a person hears that the choices did not arrive and tries again', async ({ page }) => {
+test('a person hears that the choices did not arrive and tries again', async ({
+	page,
+	browserName
+}) => {
 	const { chooser, fail, release } = await openGallery(page);
 	fail(true);
 	release();
 	await page.reload();
 	const shelf = chooser('Shelf');
 	await expect(shelf).toBeVisible();
-	const message = page.getByText('The choices did not arrive. Try again, or reload the page.');
+	const message = page.getByText('The choices did not arrive. Reload the page to try again.');
 	await expect(message).toHaveCount(0);
 	await shelf.click();
 	await expect(message).toHaveRole('alert');
 	fail(false);
+	if (browserName === 'webkit') await page.reload();
 	await shelf.press('Enter');
 	await expect(page.getByRole('option')).toHaveCount(3);
 	await expect(message).toHaveCount(0);
@@ -216,18 +220,29 @@ for (const width of [1440, 390])
 			const { form, release } = await openGallery(page);
 			await expect(page.locator('[contenteditable=true]').first()).toBeVisible();
 			await page.waitForLoadState('load');
+			const names = ['Filled', 'Empty', 'With an error'];
+			const places = () =>
+				page
+					.locator('section[aria-label] :is(button, input, [role=toolbar])')
+					.evaluateAll((controls) =>
+						controls.map((control) => {
+							const { x, y, width, height } = control.getBoundingClientRect();
+							return [x + window.scrollX, y + window.scrollY, width, height];
+						})
+					);
 			const shots = async () => {
 				const taken = [];
-				for (const name of ['Filled', 'Empty', 'With an error'])
+				for (const name of names)
 					taken.push(await form(name).screenshot({ animations: 'disabled', caret: 'hide' }));
 				return taken.map((shot) => shot.toString('base64'));
 			};
+			const placesBefore = await places();
+			await page.addStyleTag({ content: 'section:has(table) { display: none }' });
 			const before = await shots();
 			release();
 			await arrived(page);
-			expect((await shots()).map((shot, index) => shot === before[index])).toEqual([
-				true,
-				true,
-				true
-			]);
+			const after = await shots();
+			expect(after.map((shot, index) => shot === before[index])).toEqual(names.map(() => true));
+			await page.addStyleTag({ content: 'section:has(table) { display: block !important }' });
+			expect(await places()).toEqual(placesBefore);
 		});
