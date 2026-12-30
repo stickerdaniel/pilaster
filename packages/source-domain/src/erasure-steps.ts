@@ -2,6 +2,7 @@ import * as Effect from 'effect/Effect';
 import * as Schedule from 'effect/Schedule';
 import { FileStore, folderOf } from './files/store.ts';
 import { partsLeftIn } from './import-receiving.ts';
+import { linkedIdsOf } from './link-erasure.ts';
 import type { Listed } from './origin.ts';
 import type { Runs } from './run.ts';
 import { openDeletions, openRunRows, type RecordStore } from './store.ts';
@@ -12,21 +13,23 @@ export type ErasureStep = (
 	PilasterRun: Runs['PilasterRun']
 ) => Effect.Effect<(id: string) => Effect.Effect<void>, never, RecordStore>;
 
-const emptyLines: ErasureStep = ({ resourceName, origin }, PilasterRun) =>
+const emptyLines: ErasureStep = (listed, PilasterRun) =>
 	Effect.gen(function* () {
+		const { resourceName, origin } = listed;
 		const rows = yield* openRunRows;
 		const removeFiles = yield* removeErased(rows);
 		const { resourcesOf, emptiedFor, emptied } = yield* openDeletions;
 		const { aggregateName } = origin.aggregate;
 		const partsLeft = yield* partsLeftIn(PilasterRun);
+		const linkedIds = yield* linkedIdsOf(listed);
 		const emptyIn = (id: string, done: readonly string[]) =>
-			Effect.fn(function* (resource: string) {
+			Effect.fn(function* ([resource, ids]: readonly [string, readonly string[]]) {
 				if (!done.includes(resource)) {
 					yield* Effect.repeat(partsLeft(resource), {
 						until: (left) => left === 0,
 						schedule: Schedule.spaced('250 millis')
 					});
-					yield* rows.erase(resource, id);
+					yield* rows.erase(resource, ids);
 					yield* emptied(aggregateName, id, resource);
 				}
 				yield* Effect.repeat(rows.erasing(resource), {
@@ -37,11 +40,19 @@ const emptyLines: ErasureStep = ({ resourceName, origin }, PilasterRun) =>
 				yield* removeFiles(resource);
 			});
 		return Effect.fn(function* (id: string) {
-			const named = yield* resourcesOf(aggregateName);
 			const done = yield* emptiedFor(aggregateName, id);
-			yield* Effect.forEach(new Set([...named, resourceName]), emptyIn(id, done), {
-				discard: true
-			});
+			const named = [
+				{ resourceName, aggregate: aggregateName, ids: [id] },
+				...(yield* linkedIds(id)).flatMap(({ resource: { resourceName, origin }, ids }) =>
+					ids.length > 0 ? [{ resourceName, aggregate: origin.aggregate.aggregateName, ids }] : []
+				)
+			];
+			for (const { resourceName, aggregate, ids } of named)
+				yield* Effect.forEach(
+					new Set([...(yield* resourcesOf(aggregate)), resourceName]),
+					(resource) => emptyIn(id, done)([resource, ids]),
+					{ discard: true }
+				);
 		});
 	});
 

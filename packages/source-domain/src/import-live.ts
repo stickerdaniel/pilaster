@@ -201,6 +201,7 @@ export const importerOf = (
 				Effect.map(stateOf(reads[name], id), (state): Read => ({
 					id,
 					state,
+					version: 0,
 					record: (event) => event
 				}));
 			const keys = keyOf(command);

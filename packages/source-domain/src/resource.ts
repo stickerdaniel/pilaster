@@ -41,7 +41,14 @@ import {
 	type RightsOf,
 	type Sections
 } from '#repo/core/internal';
-import { actionsFor, withTexts, type OnMany, type Written } from './actions.ts';
+import {
+	actionsFor,
+	linkActionsFor,
+	withTexts,
+	type OnMany,
+	type Written,
+	type WrittenLink
+} from './actions.ts';
 import type { Setup } from './aggregate.ts';
 import { erasureOf, type ErasureOf } from './deletion.ts';
 import { exportQueryOf, type ExportQuery } from './export.ts';
@@ -50,6 +57,7 @@ import type { FileStore } from './files/store.ts';
 import type { Actor } from './flat.ts';
 import { checkLenses } from './lens-checks.ts';
 import type { LensOver } from './lens.ts';
+import { emptierOf, type EmptierOf } from './link.ts';
 import type { Reading } from './here-live.ts';
 import type { KeyOf, ReadAlone } from './own-rows.ts';
 import {
@@ -61,7 +69,7 @@ import {
 	type From,
 	type Origin
 } from './origin.ts';
-import { askedOf, queriesOf, viewsOf } from './reads.ts';
+import { askedOf, queriesOf, viewsOf, type OtherSide } from './reads.ts';
 import { checkWhole } from './named.ts';
 import { RecordUnfit, unfitMistake } from './refusals.ts';
 import type { DeclaredImport, ImportOf, ImportParts } from './import.ts';
@@ -90,7 +98,9 @@ const listingOf = ({ sort, take, ...filtered }: Listing<AnyResource>) => ({
 export type { OnMany } from './actions.ts';
 type MadeOf<O, M extends OnMany = never> = O extends Written
 	? ReturnType<typeof actionsFor<O, M>>
-	: undefined;
+	: O extends WrittenLink
+		? ReturnType<typeof linkActionsFor<O>>
+		: undefined;
 export type Made<O, Part extends 'create' | 'update'> =
 	MadeOf<O> extends { readonly [P in Part]: infer A } ? Extract<A, AnyAction> : undefined;
 export type ActionsIn<O, A extends readonly AnyAction[], M extends OnMany = never> =
@@ -99,13 +109,15 @@ export type ActionsIn<O, A extends readonly AnyAction[], M extends OnMany = neve
 		readonly restore: infer Restore;
 		readonly remove: infer Remove;
 	}
-		? readonly [...A, Extract<Archive, AnyAction>, ...Kept<Restore>, ...Kept<Remove>]
+		? readonly [...A, ...Kept<Archive>, ...Kept<Restore>, ...Kept<Remove>]
 		: A;
 type Kept<Part> = Part extends AnyAction ? readonly [Part] : readonly [];
 type Lacks<O, Part extends OnMany> = O extends { readonly [P in Part]: Command } ? never : Part;
 export type FiltersIn<O extends From, F extends string> = O extends Written
 	? F | ('archived' & FieldOf<O['schema']>)
-	: F;
+	: O extends WrittenLink
+		? F | (O['between'][number] & FieldOf<O['schema']>)
+		: F;
 export type SortsIn<O extends From, B extends string> = O extends Written
 	? B | ('archivedAt' & FieldOf<O['schema']>)
 	: B;
@@ -118,6 +130,9 @@ type KeyField<S extends RecordSchema> = {
 }[FieldOf<S>];
 
 type LensesOver<S extends RecordSchema> = ReadonlyArray<LensOver<S> | OwnLensOf<S>>;
+type Titled<O extends From> = O extends WrittenLink
+	? { readonly title?: FieldOf<O['schema']> }
+	: { readonly title: FieldOf<O['schema']> };
 export interface Options<
 	O extends From,
 	R extends Right | RightPair,
@@ -139,7 +154,6 @@ export interface Options<
 	readonly from: O;
 	readonly right: R;
 	readonly noun?: Noun;
-	readonly title: FieldOf<O['schema']>;
 	readonly search?: ReadonlyArray<FieldOf<O['schema']>>;
 	readonly filters?: readonly F[];
 	readonly filterGroups?: { readonly [title: string]: ReadonlyArray<NoInfer<F>> };
@@ -210,6 +224,9 @@ type Erasing<O extends From, Part extends keyof ErasureOf<NameIn<O>>> = O extend
 	readonly Emptied: unknown;
 }
 	? readonly [ErasureOf<NameIn<O>>[Part]]
+	: readonly [];
+type Emptying<O extends From> = O extends { readonly link: unknown }
+	? readonly [EmptierOf<NameIn<O>>]
 	: readonly [];
 type ErasureKeys<O extends From> = O extends { readonly Emptied: unknown }
 	? PolicyKey<`${NameIn<O>}Erasure`> | ProjectionKey<`${NameIn<O>}Deletions`>
@@ -298,13 +315,14 @@ export const resourceWith =
 		E extends Right = never
 	>(
 		resourceName: Name,
-		options: Options<O, R, F, B, C, U, A, L, D, Ls, Name, M, I, K, Ns, E> & {
-			readonly update?: RunsAlone<U, Id>;
-			readonly actions?: { readonly [I in keyof A]: RunsAlone<A[I], Id> };
-			readonly lenses?: {
-				readonly [I in keyof Ns]: ReadAlone<Ns[I], U | A[number] | MadeOnMany<M>, Id>;
-			};
-		}
+		options: Options<O, R, F, B, C, U, A, L, D, Ls, Name, M, I, K, Ns, E> &
+			Titled<O> & {
+				readonly update?: RunsAlone<U, Id>;
+				readonly actions?: { readonly [I in keyof A]: RunsAlone<A[I], Id> };
+				readonly lenses?: {
+					readonly [I in keyof Ns]: ReadAlone<Ns[I], U | A[number] | MadeOnMany<M>, Id>;
+				};
+			}
 	) => {
 		type S = O['schema'];
 		type Shown = Pick<
@@ -326,31 +344,43 @@ export const resourceWith =
 			>,
 			keyof AnyResource
 		>;
-		const { from, right, title, search = [], version = 0 } = options;
+		const { from, right, search = [], version = 0 } = options;
 		const lenses = narrowedOf({ lenses: options.lenses ?? [] });
 		const calendar: AnyCalendarOptions | undefined = options.calendar;
 		const { schema } = from;
 		const noun = options.noun ?? nounOf(resourceName);
 		const origin = originOf(from);
 		const onMany: readonly OnMany[] = options.onMany ?? [];
-		const made = origin.archives ? actionsFor(from as unknown as Written, noun, onMany) : undefined;
+		const { link } = origin;
+		const title =
+			(options as unknown as { readonly title?: FieldOf<S> }).title ?? link?.between[1] ?? 'id';
+		const written = origin.archives
+			? actionsFor(from as unknown as Written, noun, onMany)
+			: undefined;
+		const made = link ? linkActionsFor(from as unknown as WrittenLink, noun) : written;
 		const create = withTexts(options.create, noun) ?? made?.create;
 		const update = withTexts(options.update, noun) ?? made?.update;
 		const own = (options.actions ?? []).map((action) => withTexts(action, noun));
 		if (made?.restore) checkOneWayBack(resourceName, origin, own);
 		const actions = [
 			...own,
-			...(made ? [made.archive, made.restore ?? [], made.remove ?? []].flat() : [])
+			...(made ? [made.archive ?? [], made.restore ?? [], made.remove ?? []].flat() : [])
 		];
 		const all = [create, update, ...actions].filter((action) => action !== undefined);
 		if (!made) checkUnfit(origin, all);
 		for (const action of [update, ...own.filter(({ on }) => on)])
 			if (action) checkWhole(action.command, schema);
-		const filters = [...new Set([...(options.filters ?? []), ...(made ? ['archived'] : [])])];
+		const filters = [
+			...new Set([
+				...(options.filters ?? []),
+				...(written ? ['archived'] : []),
+				...(link?.between ?? [])
+			])
+		];
 		const sorts = [
 			...new Set([
 				...(options.sorts?.length ? options.sorts : ['id']),
-				...(made ? ['archivedAt'] : [])
+				...(written ? ['archivedAt'] : [])
 			])
 		];
 		const name = origin.aggregate.aggregateName as NameIn<O>;
@@ -366,6 +396,7 @@ export const resourceWith =
 			...origin,
 			version
 		});
+		const emptier = link && emptierOf(name, origin.aggregate);
 		const erasure = origin.deletion && erasureOf(name, origin.aggregate, origin.deletion);
 		const files =
 			origin.attaching &&
@@ -421,24 +452,27 @@ export const resourceWith =
 				noun,
 				waits: () => [...new Set([listed.rows, ...references()])]
 			});
-		const reads = queriesOf<Shown, NameIn<O>, Session, Extract<RightsOf<R>, RightPair>>(
-			name,
-			setup.session,
-			rights,
-			{
-				noun,
-				listed,
-				views,
-				actions: all,
-				references,
-				offers: () => [
-					...offersOf(listed).map(({ target }) => target.rows),
-					...(tagsIn(schema).length > 0 ? [listed.rows] : [])
-				]
-			}
-		);
+		const reads = queriesOf<
+			Shown,
+			NameIn<O>,
+			Session,
+			Extract<RightsOf<R>, RightPair>,
+			O extends { readonly link: unknown } ? OtherSide : Record<never, never>
+		>(name, setup.session, rights, {
+			noun,
+			listed,
+			views,
+			actions: all,
+			references,
+			offers: () => [
+				...offersOf(listed).map(({ target }) => target.rows),
+				...(link || tagsIn(schema).length > 0 ? [listed.rows] : [])
+			]
+		});
 		const resource = Resource(resourceName, {
 			...options,
+			inMenu: options.inMenu ?? (!link || options.group !== undefined),
+			title,
 			noun,
 			schema,
 			reads,
@@ -499,7 +533,10 @@ export const resourceWith =
 			},
 			available: (available: object) => available,
 			choices: {
-				input: (field: string, { search }: { readonly search: string }) => ({ field, search }),
+				input: (
+					field: string,
+					{ search, other }: { readonly search: string; readonly other?: string }
+				) => ({ field, search, ...(link && other !== undefined && { other }) }),
 				entries: (choices: object) => choices
 			},
 			...(origin.attaching &&
@@ -518,19 +555,21 @@ export const resourceWith =
 			.filter((action) => action.many)
 			.map((action) => startOf({ listed, log: views.Log as never }, action, asked));
 		const works = all.filter(isWork).map((action) => workOf(listed, action));
-		if (declared && !made)
+		if (declared && !written)
 			refuse(
 				`${resourceName} imports records that Records.Aggregate does not write. Make its aggregate with Records.Aggregate, or leave imports out`
 			);
 		const { imports, ...importing } =
-			declared && made ? importOf({ listed, log: views.Log as never }, declared, made) : NOTHING;
+			declared && written
+				? importOf({ listed, log: views.Log as never }, declared, written)
+				: NOTHING;
 
 		return Object.assign(resource, {
 			from,
 			reading: { listed, log: views.Log as never } as Reading,
 			tellsWhoIsHere: resource.update !== undefined,
 			sharesViews: (options.sharesViews ?? (made && update?.right)) || undefined,
-			erases: (made?.remove as AnyAction | undefined)?.command,
+			erases: (written?.remove as AnyAction | undefined)?.command,
 			many,
 			works,
 			imports,
@@ -564,7 +603,10 @@ export const resourceWith =
 				...(erasure ? [erasure.Policy] : []),
 				...(files ? [files.Policy] : [])
 			] as unknown as readonly [...Erasing<O, 'Policy'>, ...Filing<O, Session, R, 'Policy'>],
-			rewrites: (erasure ? [erasure.Erase] : []) as unknown as Erasing<O, 'Erase'>,
+			rewrites: [...(erasure ? [erasure.Erase] : []), ...(emptier ? [emptier] : [])] as unknown as [
+				...Erasing<O, 'Erase'>,
+				...Emptying<O>
+			],
 			queries: [
 				reads.list,
 				reads.total,
