@@ -49,7 +49,8 @@ export const pulseLive = (
 				const { pins, views } = yield* desks.get(person.id);
 				const holdsRight = holds(person);
 				const mayList = (name: string) => {
-					const right = rights.get(name);
+					const [resource = name] = name.split('/');
+					const right = rights.get(resource);
 					return !right || holdsRight(right);
 				};
 				return {

@@ -184,6 +184,8 @@ describe.each([
 				if (!person) throw new Error('ada is missing');
 				yield* arrangeAs(ada, 'ada')(
 					pin('Products'),
+					pin('Products/calendar'),
+					pin('Products/list/Drafts'),
 					pin('overview'),
 					keep('drafts'),
 					keep('places', '', 'Elsewhere')
