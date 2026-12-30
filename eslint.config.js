@@ -35,6 +35,12 @@ const NEEDS_HTTPS = {
 	message:
 		'A browser has it over https alone. Take uuidV4Unsafe from "effect/crypto/SecureRandom", which works over http too.'
 };
+const REAL_DAY = {
+	name: '@playwright/test',
+	importNames: ['test'],
+	message:
+		'Take test from demo.ts or day.ts, so that the test, its server and its page begin on the same day. A test that needs the day of the machine takes testOnRealDay.'
+};
 const guarded = (files, ...patterns) => ({
 	files: files.map((file) => `packages/source-domain/src/${file}.ts`),
 	rules: { '@typescript-eslint/no-restricted-imports': ['error', { patterns }] }
@@ -92,5 +98,10 @@ export default defineConfig(
 	guarded(['index', 'postgres'], RULES, SERVER),
 	guarded(['references'], TABLES, SERVER),
 	guarded(['import-looks'], TABLES),
-	guarded(['live', '*-live', 'server'], TABLES, RULES)
+	guarded(['live', '*-live', 'server'], TABLES, RULES),
+	{
+		files: ['apps/demo/e2e/**'],
+		ignores: ['apps/demo/e2e/day.ts'],
+		rules: { '@typescript-eslint/no-restricted-imports': ['error', { paths: [REAL_DAY] }] }
+	}
 );

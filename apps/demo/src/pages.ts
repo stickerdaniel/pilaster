@@ -38,7 +38,8 @@ export const pagesWith = (
 	sources: typeof DemoSources = DemoSources
 ) =>
 	pagesOf(DemoAdmin, {
-		title: 'Admin Panel',
+		title: 'Pilaster admin',
+		logo: new URL('./brand/sign.svg', import.meta.url).href,
 		fieldTypes,
 		sources,
 		person: personWith,

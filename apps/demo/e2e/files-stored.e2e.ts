@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { extname, join } from 'node:path';
 import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
 import * as NodeHttpServer from '@effect/platform-node/NodeHttpServer';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import * as HttpRouter from 'effect/http/HttpRouter';
 import * as HttpServer from 'effect/http/HttpServer';
@@ -15,6 +15,7 @@ import * as Redacted from 'effect/Redacted';
 import * as Schema from 'effect/Schema';
 import { FileStore, folderRoute, layerFolder } from '#repo/source-domain/files';
 import { DIST } from '../src/testing/dist.ts';
+import { test } from './day.ts';
 import { catchPickers } from './picker.ts';
 
 const TYPES: Readonly<Record<string, string>> = {
