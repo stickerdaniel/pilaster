@@ -22,8 +22,6 @@ import { popupFallback } from './fallbacks.ts';
 import { Choice } from './person-store.ts';
 import { Content, KeepView, Sent, viewSends } from './view-sending.ts';
 
-export const TAB = SecureRandom.uuidV4Unsafe();
-
 const ViewDialog = Component.lazy('ViewDialog', () =>
 	import('./view-dialog.ts').then(({ ViewDialog }) => ViewDialog)
 );
@@ -62,7 +60,7 @@ const ViewMessage = UiSchema.TaggedEnum({
 	Settled: {}
 });
 
-const ViewEvents = UiSchema.TaggedEnum({ Arranged });
+const ViewEvents = UiSchema.TaggedEnum({ Arranged, Removes: { view: SavedView } });
 
 const FOOT = 'Only you will see this view.';
 const TAP = 'max-md:-my-0.5 max-md:h-10';
@@ -132,12 +130,7 @@ export const ViewBar = Html.component({
 					? next.evolve({
 							asked: () => ({ open: true, renames: true, id: view.id, name: view.name })
 						})
-					: next.emit(
-							ViewEvents.Arranged({
-								id: null,
-								choice: { removes: { id: view.id, tab: TAB, view } }
-							})
-						);
+					: next.emit(ViewEvents.Removes({ view }));
 			},
 			PressedSave: ($) => {
 				const { person, view, now } = $.props;

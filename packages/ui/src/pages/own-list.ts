@@ -33,7 +33,7 @@ import { untilAnswered } from '../action/run.ts';
 import { LateCalls, ReadPulse, ReadServed } from '../resource/panel-queries.ts';
 import { popupFallback } from './fallbacks.ts';
 import {
-	heardIn,
+	HEARD,
 	listIn,
 	OPENED,
 	openedIn,
@@ -41,10 +41,12 @@ import {
 	RECENT,
 	recentAfter,
 	recentIn,
-	Refusal,
-	refusalIn,
+	REFUSAL,
 	settledIn,
+	unheardIn,
 	unsentIn,
+	unsentKeyOf,
+	Why,
 	type Unsent
 } from './own-store.ts';
 import { Kept, type Choice } from './person-store.ts';
@@ -91,7 +93,7 @@ const LongMenuMessage = UiSchema.TaggedEnum({
 		id: Schema.String,
 		at: Schema.Number,
 		gone: Schema.NullOr(Schema.String),
-		refusal: Schema.NullOr(Refusal)
+		why: Schema.NullOr(Why)
 	},
 	Moved: { entry: Schema.String, to: Schema.Int },
 	Pinned: { entry: Schema.String, is: Schema.Boolean },
@@ -134,17 +136,11 @@ const sending = (
 		);
 		const at = yield* Clock.currentTimeMillis;
 		yield* ReadPulse.invalidate();
-		const refusal = Result.isSuccess(sent)
-			? null
-			: {
-					why: sent.failure._tag === 'Rejected' ? ('full' as const) : ('lost' as const),
-					heard: []
-				};
 		return LongMenuMessage.Sent({
 			id,
 			at,
 			gone: Result.isSuccess(sent) ? sent.success : null,
-			refusal
+			why: Result.isSuccess(sent) ? null : sent.failure._tag === 'Rejected' ? 'full' : 'lost'
 		});
 	});
 
@@ -223,7 +219,7 @@ export const LongMenu = Html.component({
 		sorts: false,
 		said: '',
 		phone: false,
-		old: shape !== 'sheet' && refusalIn(stored) !== undefined,
+		old: shape !== 'sheet' && unheardIn(stored) !== undefined,
 		left: shape === 'sheet' ? [] : unsentIn(stored).map(({ id }) => id)
 	}),
 	update: ($, message) => {
@@ -231,28 +227,29 @@ export const LongMenu = Html.component({
 		const keeps = keepsIn($.queries);
 		const { entries, first, kept, pins = [], recent, open, lens } = ownOf($.props, keeps);
 		const unsent = unsentIn(stored);
-		const refusal = refusalIn(stored);
-		const heard = refusal && { refusal: heardIn(refusal, TAB) };
+		const refusal = unheardIn(stored);
+		const heard = refusal ? [LongMenuEvents.Chose({ key: HEARD, choice: { id: refusal.id } })] : [];
 		const choose = (choice: Choice) => LongMenuEvents.Chose({ key: PINS, choice });
+		const drop = ({ id }: Unsent) => LongMenuEvents.Chose({ key: unsentKeyOf(id), choice: null });
 		const arrange = (change: Unsent['change'], said = '') => {
 			const going = nextOf(unsent, $.model.left);
 			const isGoing = ({ id }: Unsent) => going?.id === id && isMine(going, $.model.left);
-			const others = unsent.filter(
-				(step) => step.change.entry !== change.entry || step.tab === TAB || isGoing(step)
+			const overtaken = unsent.filter(
+				(step) => step.change.entry === change.entry && step.tab !== TAB && !isGoing(step)
 			);
-			const step = {
-				id: SecureRandom.uuidV4Unsafe(),
+			const id = SecureRandom.uuidV4Unsafe();
+			const step: Unsent = {
+				id,
 				tab: TAB,
+				made: Math.max(Date.now(), (unsent.at(-1)?.made ?? 0) + 1),
 				first: listIn(stored) ? null : first,
 				change
 			};
 			return $.evolve({ said: () => said }).emit(
-				choose({
-					...heard,
-					...(keeps === false && kept
-						? { list: pinsAfter(kept, change) }
-						: { unsent: [...others, step] })
-				})
+				...heard,
+				...(keeps === false && kept
+					? [choose({ list: pinsAfter(kept, change) })]
+					: [...overtaken.map(drop), LongMenuEvents.Chose({ key: unsentKeyOf(id), choice: step })])
 			);
 		};
 		return LongMenuMessage.match(message, {
@@ -264,11 +261,9 @@ export const LongMenu = Html.component({
 			ClosedAll: () => $.evolve({ all: () => ({ open: false }) }),
 			SettledAll: () => $.evolve({ all: (all) => (all?.open ? all : null) }),
 			ToggledSorting: () => $.evolve({ sorts: (sorts) => !sorts }),
-			Heard: () => $.set({ ...$.model, old: false }).emit(...(heard ? [choose(heard)] : [])),
+			Heard: () => $.set({ ...$.model, old: false }).emit(...heard),
 			Closed: () =>
-				$.emit(...(heard ? [choose(heard)] : [])).run(
-					Focus.make({ ref: Opener.at(shape) }).pipe(Command.asNoop)
-				),
+				$.emit(...heard).run(Focus.make({ ref: Opener.at(shape) }).pipe(Command.asNoop)),
 			ChangedPhone: ({ phone }) => $.evolve({ phone: () => phone }),
 			Came: ({ at }) => {
 				if (!open) return $.model;
@@ -284,21 +279,19 @@ export const LongMenu = Html.component({
 				);
 			},
 			ReadPins: ({ list, asked }) => $.emit(choose({ list, at: asked })),
-			Sent: ({ id, at, gone, refusal }) => {
+			Sent: ({ id, at, gone, why }) => {
 				const sent = unsent.find((step) => step.id === id);
 				if (!sent) return $.model;
 				return $.emit(
-					choose({
-						unsent: unsent.filter((step) => step !== sent),
-						...(refusal
-							? { refusal }
-							: {
-									at,
-									...(kept && {
-										list: pinsAfter(kept, sent.change).filter((name) => name !== gone)
-									})
+					why
+						? LongMenuEvents.Chose({ key: REFUSAL, choice: { id, why } })
+						: choose({
+								at,
+								...(kept && {
+									list: pinsAfter(kept, sent.change).filter((name) => name !== gone)
 								})
-					})
+							}),
+					drop(sent)
 				);
 			},
 			Moved: ({ entry, to }) => {
@@ -361,8 +354,8 @@ export const LongMenu = Html.component({
 	view: (h, { named, all, sorts, said, old }) => {
 		const { shape, links, stored } = h.props;
 		const { entries, pins, recent } = ownOf(h.props, keepsIn(h.queries));
-		const refusal = refusalIn(stored);
-		const refused = refusal && !old && !refusal.heard.includes(TAB) ? REFUSED[refusal.why] : null;
+		const refusal = unheardIn(stored);
+		const refused = refusal && !old ? REFUSED[refusal.why] : null;
 		const isNarrow = shape === 'narrow';
 		const popupId = `all-resources-${shape}`;
 		const isAllOpen = all?.open === true;
