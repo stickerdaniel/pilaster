@@ -33,7 +33,7 @@ for (const width of [1440, 390])
 		if (width === 390) await press(button(page, 'Open sidebar'));
 		await press(page.getByRole('link', { name: 'Rooms', exact: true }));
 		await expect(heading(page)).toHaveText('Rooms');
-		await expect(page).toHaveTitle('Rooms - Admin Panel');
+		await expect(page).toHaveTitle('Rooms - Pilaster admin');
 
 		await press(button(page, 'New room'));
 		await expect(surface('New room')).toBeInViewport({ ratio: 1 });
@@ -52,7 +52,7 @@ for (const width of [1440, 390])
 		await expect(page.locator('tbody tr')).toHaveCount(1);
 		await press(page.getByRole('link', { name: 'Attic', exact: true }));
 		await expect(heading(page)).toHaveText('Attic');
-		await expect(page).toHaveTitle('Attic - Admin Panel');
+		await expect(page).toHaveTitle('Attic - Pilaster admin');
 		await expect(page.getByText('Mind your head.')).toBeVisible();
 
 		const close = button(page, 'Close room');

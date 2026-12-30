@@ -59,7 +59,7 @@ test.describe('at 1440 px', () => {
 					})
 				)
 			);
-		const home = page.getByRole('link', { name: 'Admin Panel', exact: true });
+		const home = page.getByRole('link', { name: 'Pilaster admin', exact: true });
 		await expect(home.locator('img')).toBeVisible();
 		expect(await widths(home.locator('img'))).toEqual([expect.any(Number)]);
 		expect(await widths(page.locator('link[rel$=icon]'))).toHaveLength(3);

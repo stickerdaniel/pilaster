@@ -465,7 +465,7 @@ test('a link to the form opens it over its booking, and Back asks before input i
 	await visit(page, `/bookings/${confirmed.id}/edit`);
 	await expect(heading(page)).toHaveText(confirmed.code);
 	await expect(form(page)).toBeVisible();
-	await expect(page).toHaveTitle(`Edit ${confirmed.code} - Admin Panel`);
+	await expect(page).toHaveTitle(`Edit ${confirmed.code} - Pilaster admin`);
 	await expect(picker(page, 'Room')).toBeFocused();
 	await button(page, 'Cancel').click();
 	await expect(form(page)).toHaveCount(0);
