@@ -193,3 +193,18 @@ test('a person who leaves the page while the action runs is asked first, and not
 	await expect(heading(page)).toHaveText('Anchor');
 	expect(asked).toHaveLength(1);
 });
+
+test('an action without inputs runs while the scripts of the other forms do not arrive', async ({
+	page,
+	start
+}) => {
+	const lost: string[] = [];
+	await page.route(/\/assets\/(copied|part-lines)-/, (route) => {
+		lost.push(route.request().url());
+		return route.abort();
+	});
+	await open(page, await start(four), { path: '/parts/anchor' });
+	await expect.poll(() => lost.length).toBeGreaterThan(1);
+	await button(page, SHOW).click();
+	await expect(messages(page)).toHaveText('Anchor is shown to everybody');
+});

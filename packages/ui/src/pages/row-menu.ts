@@ -7,7 +7,7 @@ import type { MenuItems } from './record-menu.ts';
 import type { SavedChange } from './saved.ts';
 
 export const rowMenuOf = (kit: Kit) => {
-	const RecordMenu = kit.selectsAll
+	const RecordMenu = kit.showsRecords
 		? undefined
 		: Component.lazy('RecordMenu', () =>
 				import('./record-menu.ts').then(({ recordMenuOf }) => recordMenuOf(kit))
@@ -71,7 +71,7 @@ export const rowMenuOf = (kit: Kit) => {
 			? []
 			: [
 					...kit.mainOffers(available).map(itemOf),
-					...kit.otherOffers(available).map(itemOf),
+					...kit.otherOffers(available, person).map(itemOf),
 					...kit.linksOn(row, person).map(linkItemOf)
 				];
 		const [first, ...rest] = others;

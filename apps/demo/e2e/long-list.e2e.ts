@@ -286,7 +286,7 @@ test('the way to a value that is not saved leads back over hundreds of rows', as
 	await expect(value).toHaveValue('140');
 });
 
-test('the box in the head takes every row, and the run names no record', async ({
+test('the box in the head takes every row, and the run names the row that a person took out', async ({
 	page,
 	start
 }) => {
@@ -295,28 +295,64 @@ test('the box in the head takes every row, and the run names no record', async (
 	const sent: string[] = [];
 	page.on('request', (request) => {
 		const body = request.postData() ?? '';
-		if (/"tag":"\w*Run\w*"/.test(body)) sent.push(body);
+		if (/"tag":"\w+OnMany"/.test(body)) sent.push(body);
 	});
 	const all = page.getByRole('checkbox', { name: 'Select all rows' });
 	await row(page, 1).getByRole('checkbox').click();
 	await expect(all).toHaveAttribute('aria-checked', 'mixed');
 	await all.click();
+	await expect(all).not.toBeChecked();
+	await all.click();
 	await expect(all).toBeChecked();
-	const text = `${repairs.length} of ${repairs.length} repairs selected`;
-	await expect(page.getByRole('status').filter({ hasText: 'selected' })).toHaveText(text);
+	const status = page.getByRole('status').filter({ hasText: 'selected' });
+	await expect(status).toHaveText(`${repairs.length} of ${repairs.length} repairs selected`);
 	await scrollTo(page, 300);
-	await expect(row(page, 303).getByRole('checkbox')).toBeChecked();
+	await row(page, 303).getByRole('checkbox').click();
+	await expect(row(page, 303).getByRole('checkbox')).not.toBeChecked();
+	await expect(status).toHaveText(`${repairs.length - 1} of ${repairs.length} repairs selected`);
+	const href = await row(page, 303).getByRole('link').first().getAttribute('href');
+	const out = href?.split('/').at(-1);
+	await scrollTo(page, 0);
+	await expect(all).toHaveAttribute('aria-checked', 'mixed');
 	await page
 		.getByRole('button', { name: /^Actions for/ })
 		.first()
 		.click();
 	await page.getByRole('menuitem', { name: /^Archive/ }).click();
 	const question = page.getByRole('dialog');
-	await expect(question).toContainText(`${repairs.length}`);
+	await expect(question).toContainText(`${repairs.length - 1} selected repairs`);
 	await question.getByRole('button', { name: /^Archive/ }).click();
 	await expect.poll(() => sent.length).toBeGreaterThan(0);
-	expect(sent.join('')).not.toContain(JSON.stringify(repairs[0]?.id));
+	expect(sent.join('')).toContain(`"except":[${JSON.stringify(out)}]`);
 });
+
+for (const [what, all, alone, five] of [
+	['ticks', false, 2, 7],
+	['takes out', true, repairs.length - 2, repairs.length - 7]
+] as const)
+	test(`Shift after a long way ${what} one row, says so and starts there`, async ({
+		page,
+		start
+	}) => {
+		await openAll(page, await start(many), { path: '/repairs' });
+		if (all) await page.getByRole('checkbox', { name: 'Select all rows' }).click();
+		await row(page, 0).getByRole('checkbox').click();
+		await scrollTo(page, 446);
+		await row(page, 450)
+			.getByRole('checkbox')
+			.click({ modifiers: ['Shift'] });
+		const status = page.getByRole('status');
+		const told = 'Took this row alone. The first one is no longer loaded, so Shift starts here.';
+		await expect(status.filter({ hasText: told })).toBeVisible();
+		const actions = page.getByRole('button', { name: /^Actions for [\d,]+ selected/ });
+		await expect(actions).toHaveAccessibleName(`Actions for ${alone} selected repairs`);
+		await row(page, 455)
+			.getByRole('checkbox')
+			.click({ modifiers: ['Shift'] });
+		await expect(status.filter({ hasText: 'selected' })).toHaveText(
+			`${five} of ${repairs.length} repairs selected`
+		);
+	});
 
 test('a list of more than 10,000 rows names the limit instead of All', async ({ page, full }) => {
 	await page.route('**/api/', async (route) => {
@@ -393,7 +429,7 @@ test('archived repairs come back at once up to a hundred, and one more asks firs
 	await pick(100);
 	await expect(dialog).toContainText('101');
 	await page.keyboard.press('Escape');
-	await page.getByRole('button', { name: 'Clear the selection' }).click();
+	await page.getByRole('checkbox', { name: 'Select all rows' }).click();
 	await scrollTo(page, 0);
 	await pick(99);
 	await expect(foot(page, /^Rows [\d,]+ to \d+ of 160$/)).toBeVisible();
@@ -418,7 +454,7 @@ test('a person who opens All asks for one page, also while the code for all rows
 	expect(asked).toEqual(['null']);
 });
 
-test('a room with several requests keeps its ticks together, and no box takes them all', async ({
+test('a room with several requests keeps its ticks together, and the box takes them all', async ({
 	page,
 	start
 }) => {
@@ -433,14 +469,19 @@ test('a room with several requests keeps its ticks together, and no box takes th
 		end: asked.start + index * 3_600_000 + 1_800_000
 	}));
 	await openAll(page, await start({ ...set, bookings }), { path: '/requests' });
-	await expect(page.getByRole('checkbox', { name: 'Select all rows' })).toHaveCount(0);
 	await row(page, 0).getByRole('checkbox').click();
 	const again = places.length * Math.ceil(200 / places.length);
 	await scrollTo(page, again - 2);
 	await expect(row(page, again).getByRole('checkbox')).toBeChecked();
 	await expect(row(page, again + 1).getByRole('checkbox')).not.toBeChecked();
+	const all = page.getByRole('checkbox', { name: 'Select all rows' });
+	await all.click();
+	await expect(row(page, again).getByRole('checkbox')).not.toBeChecked();
+	await all.click();
+	await scrollTo(page, again - 2);
+	await expect(row(page, again + 1).getByRole('checkbox')).toBeChecked();
 	await expect(page.getByRole('status').filter({ hasText: 'selected' })).toHaveText(
-		'1 room selected'
+		'300 of 300 requests selected'
 	);
 });
 

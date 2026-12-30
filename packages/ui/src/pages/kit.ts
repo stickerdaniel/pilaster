@@ -13,9 +13,11 @@ import {
 	fieldsOfWhere,
 	filterableIn,
 	hasRecordLinks,
+	DUPLICATE,
 	hides,
 	holdsEntries,
 	isOwn,
+	leavesOut,
 	lensOn,
 	linesOf,
 	linksOf,
@@ -99,7 +101,11 @@ export const PageEvents = UiSchema.TaggedEnum({
 		row: Schema.NullOr(AnyRow),
 		many: Schema.optional(Many)
 	},
-	OpenedForm: { id: Schema.NullOr(Schema.String), typed: Schema.optional(TypedAhead) },
+	OpenedForm: {
+		id: Schema.NullOr(Schema.String),
+		typed: Schema.optional(TypedAhead),
+		copied: Schema.optional(Schema.String)
+	},
 	Chose: { key: Schema.String, choice: Schema.NullOr(Choice) },
 	Exported: { asked: AskedExport },
 	Saved: { change: SavedChange }
@@ -229,7 +235,14 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 	const { panel, fieldTypes, bound, routes, personOf, holds } = setup;
 	const { resource, whole, acts } = entry;
 	const { resourceName, noun, schema, lens } = resource;
-	const { create, update, actions } = acts;
+	const { create, update, actions, copies } = acts;
+	const copy: AnyAction | false | undefined =
+		copies &&
+		create &&
+		Object.assign(Object.create(create), { actionName: DUPLICATE, title: DUPLICATE });
+	const isCopy = (action: string) => Boolean(copy) && action === DUPLICATE;
+	const copyFor = (person: string) =>
+		copy && holds(person)(copy.right) && entry.mayOpen(person, 'record') ? [copy] : [];
 	const opens = lens && isOwn(lens) ? lens.record.by : undefined;
 	const fields: Record<string, AnyBoundField> = {};
 	const shapes = new Map(
@@ -354,12 +367,13 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 	const onRecord = actions.filter(({ on }) => on);
 	const alone = actions.filter(({ on }) => !on);
 	const onMany = actions.filter(({ many }) => many);
-	const onRows = [...(update ? [update] : []), ...onRecord];
-	const inOrder = [
-		...onRecord.filter((action) => !standsLast(action)),
-		...(update ? [update] : []),
-		...onRecord.filter(standsLast)
-	];
+	const onRowFor = (person: string) =>
+		[
+			...onRecord.filter((action) => !standsLast(action)),
+			...(update ? [update] : []),
+			...copyFor(person),
+			...onRecord.filter(standsLast)
+		].filter(({ right }) => holds(person)(right));
 	const archive = actions.find(({ archives }) => archives);
 	const records = queriesOf<AnyResource>(whole);
 	const queries = opens === undefined ? records : queriesOf<AnyResource>(resource);
@@ -437,7 +451,8 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		create,
 		update,
 		queries,
-		selectsAll: opens === undefined,
+		showsRecords: opens === undefined,
+		countsWithout: () => opens === undefined && leavesOut(resource),
 		recordIn: ({ record }: Pick<AnyRow, 'record'>): string | undefined => {
 			const id = opens === undefined ? record.id : valuesOf(record)[opens];
 			return typeof id === 'string' && id !== '' ? id : undefined;
@@ -521,14 +536,24 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 				],
 				available
 			),
-		otherOffers: (available: object) =>
-			offers(
-				[
-					...(update ? [update] : []),
-					...onRecord.filter((action) => standsLast(action) && !action.restores)
-				],
+		otherOffers: (available: object, person?: string) => [
+			...offers(update ? [update] : [], available),
+			...(person === undefined
+				? []
+				: copyFor(person).map((action) => ({ action, reason: undefined }))),
+			...offers(
+				onRecord.filter((action) => standsLast(action) && !action.restores),
 				available
-			),
+			)
+		],
+		isCopy,
+		askedFor: (action: string, row: AnyRow): PageEvents => {
+			const { id } = row.record;
+			if (isCopy(action)) return PageEvents.OpenedForm({ id: null, copied: id });
+			return action === update?.actionName
+				? PageEvents.OpenedForm({ id })
+				: PageEvents.Asked({ action, row });
+		},
 		restoreOffer: (available: object) =>
 			offers(
 				onRecord.filter(({ restores }) => restores),
@@ -563,14 +588,13 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		isPlain,
 		undoOf,
 		runsAtOnce: (action: AnyAction, { row, many }: Aim, person: string) =>
-			(!action.ask && (many?.count ?? 1) <= MOST_AT_ONCE) ||
+			(!action.ask && (many ? (many.upTo ?? many.count ?? Infinity) : 1) <= MOST_AT_ONCE) ||
 			undoOf(action, { row, many }, person) !== undefined,
 		mayChange: (person: string) => update !== undefined && holds(person)(update.right),
-		onRowFor: (person: string) => inOrder.filter(({ right }) => holds(person)(right)),
+		onRowFor,
 		mayCreate: (person: string) => create !== undefined && holds(person)(create.right),
 		aloneFor: (person: string) => alone.filter(({ right }) => holds(person)(right)),
-		mayAct: (person: string) =>
-			hasRecordLinks(acts) || onRows.some(({ right }) => holds(person)(right)),
+		mayAct: (person: string) => hasRecordLinks(acts) || onRowFor(person).length > 0,
 		referencesFor: (person: string) =>
 			references.filter((id) => !mayHide(resource, personOf(person))(id)),
 		links: linksOf(acts),

@@ -22,9 +22,7 @@ const PAGE = 25;
 const planOnAll = async (page: Page, count: number) => {
 	const title = `Plan ${count} repairs`;
 	await expect(boxes(page)).toHaveCount(Math.min(count, PAGE));
-	await page.getByRole('checkbox', { name: 'Select this page' }).click();
-	const all = button(page, `Select all ${count}`);
-	if (count > PAGE) await all.click();
+	await page.getByRole('checkbox', { name: 'Select all rows' }).click();
 	await button(page, `Actions for ${count} selected repairs`).click();
 	await page.getByRole('menuitem', { name: title }).click();
 	const question = page.getByRole('dialog', { name: title });

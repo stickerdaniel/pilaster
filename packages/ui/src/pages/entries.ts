@@ -11,6 +11,7 @@ import {
 	idsIn,
 	initialOf,
 	inLanguage,
+	isMadeAtEachCall,
 	labelOfList,
 	mergedEntries,
 	missingText,
@@ -63,6 +64,10 @@ export const isLine = ({ within, language }: AnyBoundField) =>
 
 export const wholeTitleOf = ({ title, within, language }: AnyBoundField) =>
 	within && !language ? `${within.title}, ${title.toLowerCase()}` : title;
+
+const STAY_OUT: readonly string[] = ['slug', 'file'];
+export const staysOut = ({ id, kind, madeOnSave, schema }: AnyBoundField) =>
+	id === 'id' || STAY_OUT.includes(kind) || madeOnSave || isMadeAtEachCall(schema);
 
 export const valueIn = (record: object, { id, within }: AnyBoundField) => {
 	const values = valuesOf(record);
@@ -135,7 +140,7 @@ export const entriesAmong = (fields: readonly AnyBoundField[]): readonly Entry[]
 		}))
 	);
 
-const accepts = ({ field: { schema } }: Entry, value: unknown) =>
+export const accepts = ({ field: { schema } }: Entry, value: unknown) =>
 	Schema.is(Schema.toType(schema))(value);
 
 const startOf = (entry: Entry, { record, withheld = [] }: State) => {

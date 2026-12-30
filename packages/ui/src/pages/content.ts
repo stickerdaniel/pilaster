@@ -9,7 +9,7 @@ import type { Navigation } from './navigation.ts';
 import type { GoingRun } from './selection.ts';
 import { listId, listSection } from './record-lists.ts';
 import type { Kept } from './person-store.ts';
-import { routeTo, spotOf, type AnyRoutes, type RouteValue } from './routes.ts';
+import { COPY_OF, routeTo, spotOf, type AnyRoutes, type RouteValue } from './routes.ts';
 import type { SavedChange } from './saved.ts';
 import type { EndedRun, Many } from './selection.ts';
 
@@ -95,10 +95,14 @@ export const contentOf =
 		const onEmit = (resource: string, opener = PAGE_ITSELF, search: RouteValue['search'] = {}) => ({
 			Asked: ({ action, row, many }: Extract<PageEvents, { readonly _tag: 'Asked' }>) =>
 				on.AskedForAction({ resource, action, row, many: many ?? null, opener }),
-			OpenedForm: ({ id, typed }: Extract<PageEvents, { readonly _tag: 'OpenedForm' }>) =>
+			OpenedForm: ({ id, typed, copied }: Extract<PageEvents, { readonly _tag: 'OpenedForm' }>) =>
 				on.OpenedForm({
 					route:
-						id === null ? routeTo(resource, 'new', { search }) : routeTo(resource, 'edit', { id }),
+						id === null
+							? routeTo(resource, 'new', {
+									search: { ...search, ...(copied !== undefined && { [COPY_OF]: copied }) }
+								})
+							: routeTo(resource, 'edit', { id }),
 					opener,
 					typed
 				}),

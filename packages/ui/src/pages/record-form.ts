@@ -36,7 +36,14 @@ import {
 	type AnyAction,
 	type Section
 } from '#repo/core/internal';
-import { fitted, followersOf, ReadChoices, valueAt, type Choices } from '#repo/fields/internal';
+import {
+	fitted,
+	followersOf,
+	isRefused as isRefusedRead,
+	ReadChoices,
+	valueAt,
+	type Choices
+} from '#repo/fields/internal';
 import { lateAnswer } from '../action/late-answer.ts';
 import { Run } from '../action/run.ts';
 import { Downloads, DownloadsMessage } from '../files/downloads.ts';
@@ -55,6 +62,7 @@ import { warnBeforeClosing } from '../action/warn-before-closing.ts';
 import { ArriveAtPlace, FocusFirstInput, FocusInput } from '../focus.ts';
 import { StartAnswer, StartRun } from '../resource/panel-queries.ts';
 import { Attempt } from '../resource/resource-queries.ts';
+import type { copiedFrom as CopiedFrom } from './copied.ts';
 import {
 	accessIn,
 	carriedOver,
@@ -116,6 +124,7 @@ const FormProps = Schema.Struct({
 	docks: Schema.Boolean,
 	person: Schema.String,
 	given: Schema.Record(Schema.String, Schema.Struct({ id: Schema.String, label: Schema.String })),
+	copied: Schema.optional(AnyRow),
 	typed: Schema.optional(TypedAhead),
 	anchor: Schema.optional(Schema.String),
 	nested: Schema.optional(Schema.Unknown as unknown as Schema.Codec<Nested, unknown>)
@@ -264,11 +273,21 @@ const NO_LONGER = 'You can no longer change this. It will not be saved.';
 
 const chosenRecords = <Msg>(
 	h: Html.H<Msg>,
-	{ count, names, chosen }: Many,
+	{ count, rows, names, chosen }: Many,
 	{ one, other }: Kit['noun']
 ) => {
-	const others = count - names.length;
+	const others = (count ?? 0) - names.length;
 	const named = names.join(', ');
+	const whose = () => {
+		if (count === null)
+			return rows?.areOwn ? `The action will take each ${one} that they name once.` : '';
+		if ('run' in chosen)
+			return `Also ${count === 1 ? 'when somebody changed it' : 'those that somebody changed'} since the import.`;
+		return names.length > 0 && others > 0
+			? `${named} and ${others.toLocaleString('en')} more`
+			: named;
+	};
+	const said = whose();
 	return h.div
 		.key('chosen')
 		.class('not-last:mb-5')
@@ -279,17 +298,11 @@ const chosenRecords = <Msg>(
 					h.p
 						.class('font-medium tabular-nums')
 						.children(
-							`${count.toLocaleString('en')} ${'run' in chosen ? 'new' : 'selected'} ${count === 1 ? one : other}`
+							count === null
+								? (rows?.said ?? '')
+								: `${count.toLocaleString('en')} ${'run' in chosen ? 'new' : 'selected'} ${count === 1 ? one : other}`
 						),
-					h.p
-						.class('text-pretty wrap-anywhere text-muted-foreground')
-						.children(
-							'run' in chosen
-								? `Also ${count === 1 ? 'when somebody changed it' : 'those that somebody changed'} since the import.`
-								: others > 0
-									? `${named} and ${others.toLocaleString('en')} more`
-									: named
-						)
+					said !== '' && h.p.class('text-pretty wrap-anywhere text-muted-foreground').children(said)
 				)
 		);
 };
@@ -316,7 +329,8 @@ export const recordFormOf = (
 	linesFor?: LinesFor,
 	files?: FormFiles,
 	look?: Look,
-	hangs?: Hangs
+	hangs?: Hangs,
+	copiedFrom?: typeof CopiedFrom
 ) => {
 	const { resource, queries, noun } = kit;
 	const { resourceName } = resource;
@@ -425,9 +439,9 @@ export const recordFormOf = (
 		const { open } = viewOf(model);
 		const asked = choicesAsked(model, open).find(({ field }) => field === id);
 		if (!asked) return { entries: [], complete: true };
-		return Option.getOrUndefined(
-			Option.flatMap(results.get(asked), ({ result }) => AsyncResult.value(result))
-		);
+		const answer = Option.map(results.get(asked), ({ result }) => result);
+		if (Option.exists(answer, isRefusedRead)) return { entries: [], complete: true };
+		return Option.getOrUndefined(Option.flatMap(answer, AsyncResult.value));
 	};
 
 	const helpFor = (
@@ -502,13 +516,19 @@ export const recordFormOf = (
 				});
 	};
 
-	const startWith = (seen: FormProps, language = '', round = 0): FormModel => {
-		const { row, given } = seen;
-		const typed = round === 0 ? seen.typed : undefined;
-		const action = actionIn({ seen });
+	const startWith = (props: FormProps, language = '', round = 0): FormModel => {
+		const { row, copied, person } = props;
+		const typed = round === 0 ? props.typed : undefined;
+		const action = actionIn({ seen: props });
+		const entries = action ? entriesOf(kit, action, null, linesFor, !!files) : [];
+		const given = {
+			...props.given,
+			...(copied && copiedFrom?.(kit, entries, copied, person))
+		};
+		const seen = { ...props, given };
 		const base = {
 			drafts: {
-				...draftsOf(action ? entriesOf(kit, action, null, linesFor, !!files) : [], row),
+				...draftsOf(entries, row),
 				...Record.map(given, ({ id }) => id)
 			},
 			labels: { ...(row && knownLabels(labelsOf(row))), ...Record.map(given, ({ label }) => label) }
@@ -531,7 +551,9 @@ export const recordFormOf = (
 			writable: [],
 			told: [],
 			suggested: [],
-			waiting: Object.keys(given).filter((id) => kit.field(id).relation),
+			waiting: entries.flatMap(({ field: { id, kind } }) =>
+				id in given && kind === 'relation' ? [id] : []
+			),
 			submits: false,
 			stopped: false,
 			leftOut: [],
@@ -589,9 +611,15 @@ export const recordFormOf = (
 	};
 
 	const follow = (model: FormModel, given: FormProps): FormModel => {
-		const props = { ...given, row: given.row && stillLocked(given.row, model) };
+		const isSameTurn = model.open && model.seen.turn === given.turn;
+		const props = {
+			...given,
+			row: given.row && stillLocked(given.row, model),
+			given: isSameTurn ? model.seen.given : given.given,
+			copied: isSameTurn ? model.seen.copied : given.copied
+		};
 		if (!props.open) return { ...model, open: false };
-		if (!model.open || model.seen.turn !== props.turn) return startWith(props);
+		if (!isSameTurn) return startWith(props);
 		const isResting = !model.saved && ['Idle', 'Lacking'].includes(model.run._tag);
 		if (!isResting || !props.row || isSame(props.row, model.seen.row))
 			return { ...model, seen: { ...props, row: model.seen.row } };
@@ -1508,7 +1536,11 @@ export const recordFormOf = (
 				fields: openEntries.map(({ field }) => field),
 				missing: lacking
 			});
-			const text = framed || !action || seen.many ? '' : kit.textOf(action, row, seen.person);
+			const text = seen.copied
+				? `Copy of ${kit.titleOf(seen.copied, seen.person)}`
+				: framed || !action || seen.many
+					? ''
+					: kit.textOf(action, row, seen.person);
 
 			const only = answer?.values.length === 1 ? answer.values[0] : undefined;
 			const surface = (look?.Frame ?? Surface)(h, {

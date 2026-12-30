@@ -1,4 +1,3 @@
-import type { Renderer } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { Checkbox as CheckboxPrimitive } from 'effect/ui/kit';
 import { CheckIcon, Icon, MinusIcon } from './icon.ts';
@@ -57,8 +56,7 @@ export const TickBox = <Msg>(
 		readonly id?: string | undefined;
 		readonly label: string;
 		readonly state: 'ticked' | 'some' | 'none';
-		readonly closed: boolean;
-		readonly ref?: Renderer.Ref<HTMLButtonElement>;
+		readonly closed?: boolean;
 		readonly onKey: (pressed: Html.Events['keydown']) => NoInfer<Msg> | undefined;
 		readonly onPress: (event: { readonly range: boolean }) => NoInfer<Msg>;
 	}
@@ -68,13 +66,13 @@ export const TickBox = <Msg>(
 		props: {
 			checked: options.state === 'ticked',
 			indeterminate: options.state === 'some',
-			readOnly: options.closed
+			readOnly: options.closed ?? false
 		},
 		onEmit: { Toggled: () => undefined },
 		view: (checkbox) =>
 			checkbox
 				.root(
-					(options.ref ? h.button.ref(options.ref) : h.button).class(
+					h.button.class(
 						cn(
 							BOX,
 							'after:-inset-y-4 data-indeterminate:border-primary data-indeterminate:bg-primary data-indeterminate:text-primary-foreground dark:data-indeterminate:bg-primary'

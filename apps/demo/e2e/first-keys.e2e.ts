@@ -43,7 +43,7 @@ interface Place {
 
 const planOnAll = async (page: Page) => {
 	await expect(page.locator('tbody').getByRole('checkbox').first()).toBeVisible();
-	await page.getByRole('checkbox', { name: 'Select this page' }).click();
+	await page.getByRole('checkbox', { name: 'Select all rows' }).click();
 	await button(page, /^Actions for \d+ selected repairs$/).click();
 	await page.getByRole('menuitem', { name: /^Plan / }).click();
 	await dialog(page).getByLabel('Due on').fill('2027-03-01');
