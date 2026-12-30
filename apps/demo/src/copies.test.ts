@@ -147,6 +147,39 @@ test('the sizes of a part come along with ids of their own, and its data sheet s
 		})
 	));
 
+test('a copy leaves out each picture with its small copy, and the old part keeps them', () =>
+	run(
+		Effect.gen(function* () {
+			const { photo } = screws;
+			expect(photo).not.toBeNull();
+			const view = { id: 'front', photo, description: 'From the front' };
+			const parts = few.parts.map((part) =>
+				part.id === screws.id ? { ...part, pictures: [view] } : part
+			);
+			const { client, session } = yield* open(`/parts/new?copy-of=${screws.id}`, OFFICE, {
+				...few,
+				parts
+			});
+			yield* session.type(input('Name'), 'Brass screws');
+			yield* press(session, button('Create part'));
+			const { entries } = yield* client.PartPage({ ...all, search: 'Brass screws' });
+			const [copy] = entries.map(({ record }) => record);
+			expect(copy).toMatchObject({
+				photo: null,
+				pictures: [{ photo: null, description: 'From the front' }]
+			});
+			expect(copy?.pictures?.[0]?.id).not.toBe(view.id);
+			expect((yield* client.PartDetails({ id: screws.id }))?.record).toMatchObject({
+				photo,
+				pictures: [view]
+			});
+			const key = photo?.key ?? '';
+			const smallOf = (id = '') => client.PartPictures({ pictures: [{ id, key }] });
+			expect(yield* smallOf(screws.id)).toHaveLength(1);
+			expect(yield* smallOf(copy?.id)).toEqual([]);
+		})
+	));
+
 test('"Create another" fills the form with the same copy, and its sizes get ids of their own', () =>
 	run(
 		Effect.gen(function* () {
@@ -161,9 +194,7 @@ test('"Create another" fills the form with the same copy, and its sizes get ids 
 				yield* press(session, button('Create part'));
 			}
 			const { entries } = yield* client.PartPage({ ...all, search: 'screws' });
-			const made = entries
-				.map(({ record }) => record)
-				.filter(({ name }) => /Brass|Steel/.test(name));
+			const made = entries.map(({ record }) => record).filter(({ id }) => id !== screws.id);
 			expect(made.map(({ sizes }) => sizes?.length)).toEqual([
 				screws.sizes.length,
 				screws.sizes.length

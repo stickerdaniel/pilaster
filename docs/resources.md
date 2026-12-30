@@ -187,7 +187,7 @@ The form says which record it copies, and nothing is stored before the person sa
 | [parts](fields.md#parts-of-a-record)             | the same parts, each with an id of its own                                |
 | a relation to a record that is archived          | an empty box, as in every form for a new record                           |
 | a list of relations with an archived record      | the whole list. The person takes the archived record out before they save |
-| a slug, a file or a picture                      | an empty field                                                            |
+| a slug, a file or a picture, in a part too       | an empty field                                                            |
 | a field that is [hidden](rights.md) or read only | the value every new record starts with                                    |
 
 A [`create` action of your own](actions.md) gets the values of the inputs that are named like a field of the record. An action without such an input stops the admin at the start with a message. The address of the form is `/workshops/new?copy-of=<id>`, so a page of your own can link to it.
