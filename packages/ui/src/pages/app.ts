@@ -37,17 +37,7 @@ import {
 import { menuOf } from './menu.ts';
 import { navigationOf, opensForm, recordIn, resourceIn } from './navigation.ts';
 import type { OwnPage } from './own-page.ts';
-import {
-	Choice,
-	FOLDED_GROUPS,
-	foldedGroupsIn,
-	Keep,
-	Kept,
-	keptAfter,
-	LETTERS,
-	lettersIn,
-	OtherTabs
-} from './person-store.ts';
+import { Choice, Keep, Kept, keptAfter, LETTERS, lettersIn, OtherTabs } from './person-store.ts';
 import { previewsOf } from './preview.ts';
 import { KeepFolded } from './record-lists.ts';
 import { parseRoute, routeTo, RouteValue, SIGN_OUT, spotOf, type AnyRoutes } from './routes.ts';
@@ -1110,7 +1100,8 @@ export const appOf = (
 							logo,
 							home: navigation.homeHref(person),
 							links: menu(page, person),
-							folded: foldedGroupsIn(model.stored),
+							person,
+							stored: model.stored,
 							account: {
 								name,
 								detail,
@@ -1141,11 +1132,7 @@ export const appOf = (
 							(isAskedPlaced && actionPage !== undefined),
 						sidebar
 					},
-					onEmit: {
-						AskedForKeys: () => AppMessage.AskedForKeys(),
-						ToggledGroup: ({ group, folded }) =>
-							AppMessage.Chose({ key: FOLDED_GROUPS, choice: { [group]: folded } })
-					},
+					onEmit: (event) => event,
 					slots: {
 						tools: [
 							toolOfRuns(),

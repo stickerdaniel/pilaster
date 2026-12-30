@@ -183,11 +183,12 @@ export const searchRowsOf = (
 		return here.row ? onRecord(kit, here.row, here.available, person) : onList(kit, here, person);
 	};
 
-	const pagesFor = (person: string): readonly Row[] => {
+	const pagesFor = (person: string): ReadonlyArray<Row & { readonly entry: string }> => {
 		const boards = navigation.boardsFor(person);
 		return [
 			...boards.map(({ title, href }) => ({
 				title: boards.length === 1 ? navigation.dashboardTitle(person) : title,
+				entry: '',
 				href,
 				icon: LayoutDashboardIcon,
 				group: ''
@@ -195,24 +196,33 @@ export const searchRowsOf = (
 			...[...desks.values()]
 				.filter(({ entry }) => entry.mayOpen(person, 'list'))
 				.flatMap(({ entry, icon = Table2Icon }) => [
-					{ title: entry.title, href: entry.listHref, icon, group: entry.resource.group ?? '' },
+					{
+						title: entry.title,
+						entry: entry.resource.resourceName,
+						href: entry.listHref,
+						icon,
+						group: entry.resource.group ?? ''
+					},
 					...[entry.calendarFor(person) ?? []].flat().map(({ title }) => ({
 						title,
+						entry: routeTo(entry.resource.resourceName, 'calendar')._tag,
 						href: navigation.calendarHref(entry.resource.resourceName),
 						icon: CalendarClockIcon,
 						group: entry.title
 					})),
 					...entry.lenses
 						.filter(({ mayOpen }) => mayOpen(person, 'list'))
-						.map(({ title, listHref }) => ({
+						.map(({ title, listHref, resource: { resourceName, lens } }) => ({
 							title,
+							entry: routeTo(resourceName, 'list', { lens: lens?.lensId })._tag,
 							href: listHref,
 							icon,
 							group: `Lens of ${entry.title}`
 						}))
 				]),
-			...navigation.ownPagesFor(person)
-		].map(({ title, href, icon, group }) => ({
+			...navigation.ownPagesFor(person).map((own) => ({ ...own, entry: own.tag }))
+		].map(({ title, entry, href, icon, group }) => ({
+			entry,
 			id: `page ${href}`,
 			title,
 			meta: group,
@@ -344,21 +354,30 @@ export const searchRowsOf = (
 		readonly here: Here | null;
 		readonly typed: string;
 		readonly searching: Searching;
+		readonly recent: readonly string[];
 	}): Results => {
 		const { person, here, searching } = given;
 		const typed = given.typed.trim();
 		const isFit = fits(typed);
 		const own = hereOf(here, person);
 		const pages = pagesFor(person);
+		const opened = given.recent.flatMap(
+			(recent) => pages.find(({ entry }) => entry === recent) ?? []
+		);
 		const known = [
 			...(own ? [{ ...own, rows: own.rows.filter(isFit) }] : []),
-			typed === ''
-				? { id: 'pages', title: 'Pages', rows: pages }
-				: {
-						id: 'pages',
-						title: 'Pages and actions',
-						rows: [...pages, ...actionsFor(person, here)].filter(isFit)
-					}
+			...(typed === ''
+				? [
+						{ id: 'recent', title: 'Recently opened', rows: opened },
+						{ id: 'pages', title: 'Pages', rows: pages.filter((row) => !opened.includes(row)) }
+					]
+				: [
+						{
+							id: 'pages',
+							title: 'Pages and actions',
+							rows: [...pages, ...actionsFor(person, here)].filter(isFit)
+						}
+					])
 		].filter(({ rows }) => rows.length > 0);
 		const groups = [...known, ...recordsIn(searching), ...lateIn(searching)];
 		const { stands, unanswered } = searching;

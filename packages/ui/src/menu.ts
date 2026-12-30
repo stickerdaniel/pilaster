@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { UiSchema } from 'effect/ui';
+import { Component, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import {
 	AccountMenu,
@@ -8,24 +8,21 @@ import {
 	cn,
 	Destination,
 	Icon,
-	ServerCogIcon,
-	Tooltip,
-	TooltipContent
+	ServerCogIcon
 } from '#repo/components/internal';
 import { Logo } from './logo.ts';
-
-const IconShapes = Schema.Array(
-	Schema.Tuple([Schema.String, Schema.Record(Schema.String, Schema.String)])
-);
-const Way = Schema.Struct({ label: Schema.String, href: Schema.String, active: Schema.Boolean });
-type Way = typeof Way.Type;
-const Link = Schema.Struct({
-	...Way.fields,
-	icon: IconShapes,
-	group: Schema.String,
-	lenses: Schema.optionalKey(Schema.Array(Way))
-});
-type Link = typeof Link.Type;
+import {
+	Changed,
+	gapIn,
+	heightIn,
+	isOpen,
+	MenuLink,
+	MenuShape,
+	RING,
+	rowsOf
+} from './menu-rows.ts';
+import { popupFallback } from './pages/fallbacks.ts';
+import { FOLDED_GROUPS, Kept } from './pages/person-store.ts';
 
 const Account = Schema.Struct({
 	name: Schema.String,
@@ -39,8 +36,9 @@ export const MenuProps = Schema.Struct({
 	title: Schema.String,
 	logo: Schema.UndefinedOr(Schema.String),
 	home: Schema.String,
-	links: Schema.Array(Link),
-	folded: Schema.Array(Schema.String),
+	links: Schema.Array(MenuLink),
+	person: Schema.String,
+	stored: Kept,
 	account: Account,
 	footer: Schema.UndefinedOr(Schema.String)
 });
@@ -48,25 +46,27 @@ export const MenuProps = Schema.Struct({
 const MenuMessage = UiSchema.TaggedEnum({
 	Left: {},
 	AskedForKeys: {},
-	ToggledGroup: { group: Schema.String, folded: Schema.Boolean },
-	Named: { href: Schema.String },
-	Unnamed: { href: Schema.String }
+	...Changed,
+	Named: { name: Schema.String },
+	Unnamed: { name: Schema.String }
 });
 const MenuEvents = UiSchema.TaggedEnum({
 	Left: {},
 	AskedForKeys: {},
-	ToggledGroup: { group: Schema.String, folded: Schema.Boolean }
+	...Changed
 });
 
-const RING = 'rounded-md outline-hidden focus-visible:ring-2 focus-visible:ring-sidebar-ring';
+const MOST_IN_ONE_LIST = 12;
 
-const isOpen = ({ active, lenses = [] }: Link) => active || lenses.some((lens) => lens.active);
+const LongMenu = Component.lazy('LongMenu', () =>
+	import('./pages/own-list.ts').then(({ LongMenu }) => LongMenu)
+);
 
 export const Menu = Html.component({
 	name: 'Menu',
 	props: Schema.Struct({
 		...MenuProps.fields,
-		shape: Schema.Literals(['wide', 'narrow', 'sheet'])
+		shape: MenuShape
 	}),
 	model: Schema.Struct({ named: Schema.NullOr(Schema.String) }),
 	message: MenuMessage,
@@ -75,65 +75,23 @@ export const Menu = Html.component({
 }).make({
 	init: () => ({ named: null }),
 	update: {
-		Left: ($) => $.emit(MenuEvents.Left()),
-		AskedForKeys: ($) => $.emit(MenuEvents.AskedForKeys()),
-		ToggledGroup: ($, { group, folded }) => $.emit(MenuEvents.ToggledGroup({ group, folded })),
-		Named: ($, { href }) => $.evolve({ named: () => href }),
-		Unnamed: ($, { href }) => $.evolve({ named: (named) => (named === href ? null : named) })
+		Left: ($, left) => $.emit(left),
+		AskedForKeys: ($, asked) => $.emit(asked),
+		Chose: ($, chosen) => $.emit(chosen),
+		Named: ($, { name }) => $.evolve({ named: () => name }),
+		Unnamed: ($, { name }) => $.evolve({ named: (named) => (named === name ? null : named) })
 	},
 	view: (h, { named }) => {
-		const { title, logo, home, folded, footer, shape } = h.props;
-		const { name, detail, initials, signOut, links } = h.props.account;
+		const { title, logo, home, links, person, stored, footer, shape } = h.props;
+		const { name, detail, initials, signOut } = h.props.account;
 		const isNarrow = shape === 'narrow';
 		const isSheet = shape === 'sheet';
-		const [height, gap] = isSheet ? ['h-10', ''] : ['h-8', 'gap-1'];
-		const text = isNarrow ? 'sr-only' : 'min-w-0 truncate';
+		const { row } = rowsOf(h, { shape, named, to: MenuMessage });
 
-		const way = ({ label, href }: Way, current: 'page' | 'true' | undefined, icon?: Link['icon']) =>
-			h.a
-				.class(
-					cn(
-						'flex items-center gap-2 p-2 text-sm hover:bg-sidebar-accent/65 aria-[current]:bg-sidebar-accent aria-[current]:font-medium aria-[current]:text-sidebar-accent-foreground',
-						RING,
-						height
-					)
-				)
-				.attrs({ href, 'aria-current': current })
-				.children(icon && Icon(h, icon, 'size-4 shrink-0'), h.span.class(text).children(label));
-		const wayOut = (link: Way, icon?: Link['icon']) =>
-			way(link, link.active ? 'page' : undefined, icon).on('click', MenuMessage.Left());
-
-		const entry = (link: Link) => {
-			const { label, href, icon, lenses = [] } = link;
-			return h.li.key(href).children(
-				wayOut(link, icon),
-				lenses.length > 0 &&
-					h.ul
-						.class(cn('mt-1 mr-3.5 ml-3.75 flex flex-col border-l px-2.5 py-0.5', gap))
-						.attr('aria-label', `Lenses of ${label}`)
-						.children(lenses.map((lens) => h.li.key(lens.href).children(wayOut(lens))))
-			);
-		};
-		const iconEntry = (link: Link) => {
-			const { label, href, icon, active } = link;
-			return Tooltip(h, {
-				key: href,
-				props: { open: named === href, side: 'right', sideOffset: 8, delay: 200 },
-				onEmit: {
-					RequestedOpen: () => MenuMessage.Named({ href }),
-					RequestedClose: () => MenuMessage.Unnamed({ href })
-				},
-				view: (tooltip) =>
-					h.li.children(
-						tooltip.trigger(way(link, active ? 'page' : isOpen(link) ? 'true' : undefined, icon)),
-						named === href && TooltipContent(h, tooltip).attr('aria-hidden', 'true').children(label)
-					)
-			});
-		};
-
-		const groups = Map.groupBy(h.props.links, ({ group }) => group);
-		const groupOf = ([group, links]: readonly [string, readonly Link[]], index: number) => {
-			const isFolded = folded.includes(group);
+		const folded = stored[FOLDED_GROUPS];
+		const groups = Map.groupBy(links, ({ group }) => group);
+		const groupOf = ([group, links]: readonly [string, readonly MenuLink[]], index: number) => {
+			const isFolded = typeof folded === 'object' && folded[group] === true;
 			const shown = isNarrow || !isFolded ? links : links.filter(isOpen);
 			return h.div
 				.key(group)
@@ -146,20 +104,23 @@ export const Menu = Html.component({
 								cn(
 									'flex w-full items-center gap-2 px-2 text-left text-xs font-medium text-sidebar-foreground/70 hover:text-sidebar-foreground',
 									RING,
-									height
+									heightIn(shape)
 								)
 							)
 							.attrs({ type: 'button', 'aria-expanded': isFolded ? 'false' : 'true' })
-							.on('click', MenuMessage.ToggledGroup({ group, folded: !isFolded }))
+							.on(
+								'click',
+								MenuMessage.Chose({ key: FOLDED_GROUPS, choice: { [group]: !isFolded } })
+							)
 							.children(
 								h.span.class('min-w-0 flex-1 truncate').children(group),
 								Icon(h, ChevronRightIcon, cn('size-3.5 shrink-0', !isFolded && 'rotate-90'))
 							),
 					shown.length > 0 &&
 						h.ul
-							.class(cn('flex flex-col', gap))
-							.attr('aria-label', group === '' ? undefined : group)
-							.children(shown.map((link) => (isNarrow ? iconEntry(link) : entry(link))))
+							.class(cn('flex flex-col', gapIn(shape)))
+							.attr('aria-label', group || undefined)
+							.children(shown.map(row))
 				);
 		};
 
@@ -185,10 +146,25 @@ export const Menu = Html.component({
 					)
 				)
 				.attr('aria-label', 'Menu')
-				.children([...groups].map(groupOf)),
+				.children(
+					links.flatMap(({ entry, lenses = [] }) => (entry ? [entry, ...lenses] : [])).length >
+						MOST_IN_ONE_LIST
+						? LongMenu(h, {
+								key: 'own',
+								props: { shape, links, person, stored },
+								onEmit: (event) => event,
+								fallback: ({ _tag }) => popupFallback(h, 'The menu', _tag === 'Failure')
+							})
+						: [...groups].map(groupOf)
+				),
 			AccountMenu(h, {
 				key: 'account',
-				props: { side: isSheet ? 'top' : 'right', narrow: isNarrow, links, signOut },
+				props: {
+					side: isSheet ? 'top' : 'right',
+					narrow: isNarrow,
+					links: h.props.account.links,
+					signOut
+				},
 				slots: {
 					person: [
 						h.span
@@ -203,10 +179,7 @@ export const Menu = Html.component({
 							)
 					]
 				},
-				onEmit: {
-					Left: () => MenuMessage.Left(),
-					AskedForKeys: () => MenuMessage.AskedForKeys()
-				}
+				onEmit: (event) => event
 			}),
 			footer &&
 				!isNarrow &&
