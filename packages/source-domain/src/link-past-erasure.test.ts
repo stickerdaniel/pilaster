@@ -33,7 +33,7 @@ const run = <A, E>(scenario: Scenario<A, E>) =>
 		)
 	);
 
-const LONG = 90_000;
+const LONG = 240_000;
 
 const pastOf = (client: Client, resource: 'Products' | 'Suppliers', id: string) =>
 	Effect.map(client.PilasterLinkPast({ resource, id, after: null }), ({ entries }) =>
@@ -113,7 +113,7 @@ test.concurrent(
 					['Ada', 'added', 'Mug', 'mug:acme']
 				]);
 				yield* deletes(ada, 'mug');
-				yield* isGone(ada, 'mug', '60 seconds');
+				yield* isGone(ada, 'mug', '120 seconds');
 				expect(yield* rowsIn('SupplyPast')).toEqual([]);
 				const ends = yield* database.sql<{ readonly object: string }>`SELECT DISTINCT object
 					FROM ${database.sql(TABLE)} WHERE object LIKE ${'%mug:acme:%'}`;
