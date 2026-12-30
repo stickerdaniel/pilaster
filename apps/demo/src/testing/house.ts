@@ -178,7 +178,7 @@ export const houseWith = (
 				right,
 				pinned: isWhole && pinned.includes(title),
 				inMenu: !outOfMenu.includes(title),
-				...(waits.includes(title) && { filters: ['state'], waits: { state: 'open' } }),
+				...(waits.includes(title) && ({ filters: ['state'], waits: { state: 'open' } } as object)),
 				alsoCalled: ALSO_CALLED[title] ?? [],
 				reads: readsWith(right),
 				title: 'name',

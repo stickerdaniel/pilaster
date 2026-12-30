@@ -3,6 +3,7 @@ import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
 import * as Scope from 'effect/Scope';
 import * as Tracer from 'effect/Tracer';
+import { SqlClient } from 'effect/sql/SqlClient';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { RecordStore } from './store.ts';
 import { startPostgres } from './testing/postgres.ts';
@@ -59,17 +60,27 @@ describe.each([
 		run(
 			Effect.gen(function* () {
 				const reports = yield* open;
-				expect(yield* waitingFor(reports.ada)).toEqual({ Products: 0, Low: 0, Costly: 0 });
+				expect(yield* waitingFor(reports.ada)).toEqual({
+					Products: 0,
+					Low: 0,
+					Costly: 0,
+					Suppliers: 0
+				});
 				yield* reports.stock([
 					{ id: 'out', stock: 0 },
 					{ id: 'low', stock: 4 },
 					{ id: 'full', stock: 90, cost: 900 }
 				]);
-				expect(yield* waitingFor(reports.ada)).toEqual({ Products: 1, Low: 2, Costly: 1 });
+				expect(yield* waitingFor(reports.ada)).toEqual({
+					Products: 1,
+					Low: 2,
+					Costly: 1,
+					Suppliers: 0
+				});
 				yield* reports.ada.ArchiveProduct({ id: 'out' });
 				expect(
 					yield* reports.settled(waitingFor(reports.ada), ({ Products }) => Products === 0)
-				).toEqual({ Products: 0, Low: 1, Costly: 1 });
+				).toEqual({ Products: 0, Low: 1, Costly: 1, Suppliers: 0 });
 			})
 		));
 
@@ -92,9 +103,21 @@ describe.each([
 			Effect.gen(function* () {
 				const reports = yield* open;
 				yield* reports.stock([{ id: 'ring', cost: 900, stock: 7 }]);
-				const answer = yield* pulseOf(yield* reports.as('cy'));
-				expect(answer.waiting?.map(({ lens }) => lens)).toEqual([undefined, 'Low']);
-				expect(JSON.stringify(answer)).not.toContain('Costly');
+				const cy = yield* reports.as('cy');
+				expect(yield* waitingFor(cy)).toEqual({ Products: 0, Low: 0, Suppliers: 0 });
+				expect(JSON.stringify(yield* pulseOf(cy))).not.toContain('Costly');
+			})
+		));
+
+	test('leave out the lens alone whose condition fails for a person', () =>
+		run(
+			Effect.gen(function* () {
+				const reports = yield* open;
+				yield* reports.stock([{ id: 'ring', cost: 900, stock: 0 }]);
+				const bo = yield* reports.as('bo');
+				reports.change('bo', { lacks: ['limit'] });
+				expect(yield* waitingFor(bo)).toEqual({ Products: 1, Low: 1, Suppliers: 0 });
+				expect(yield* waitingFor(reports.ada)).toMatchObject({ Products: 1, Low: 1, Costly: 1 });
 			})
 		));
 
@@ -104,13 +127,11 @@ describe.each([
 				const reports = yield* open;
 				yield* reports.stock([{ id: 'mug', stock: 0 }]);
 				const bo = yield* reports.as('bo');
-				expect(yield* waitingFor(bo)).toEqual({ Products: 1, Low: 1, Costly: 0 });
+				expect(yield* waitingFor(bo)).toEqual({ Products: 1, Low: 1, Costly: 0, Suppliers: 0 });
 				reports.change('bo', { lacks: [right] });
-				const answer = yield* pulseOf(bo);
-				expect(answer.waiting).toEqual([]);
-				expect(JSON.stringify(answer)).not.toMatch(/Products|Low|Costly/);
+				expect(JSON.stringify(yield* pulseOf(bo))).not.toMatch(/Products|Low|Costly/);
 				reports.change('bo', { lacks: [] });
-				expect(yield* waitingFor(bo)).toEqual({ Products: 1, Low: 1, Costly: 0 });
+				expect(yield* waitingFor(bo)).toEqual({ Products: 1, Low: 1, Costly: 0, Suppliers: 0 });
 			})
 		)
 	);
@@ -120,7 +141,12 @@ describe.each([
 			Effect.gen(function* () {
 				const reports = yield* open;
 				yield* reports.stock([...some(1004, 0), ...some(3, 2)]);
-				expect(yield* waitingFor(reports.ada)).toEqual({ Products: 1000, Low: 1000, Costly: 0 });
+				expect(yield* waitingFor(reports.ada)).toEqual({
+					Products: 1000,
+					Low: 1000,
+					Costly: 0,
+					Suppliers: 0
+				});
 			})
 		));
 
@@ -144,8 +170,30 @@ test('one statement reads all numbers from Postgres', () =>
 			expect(readingOf('Products')).not.toEqual([]);
 			yield* reports.ada.PilasterPulse({ desk: null });
 			expect(readingOf('Products')).toEqual([]);
-			expect(yield* waitingFor(reports.ada)).toEqual({ Products: 1, Low: 1, Costly: 0 });
+			expect(yield* waitingFor(reports.ada)).toEqual({
+				Products: 1,
+				Low: 1,
+				Costly: 0,
+				Suppliers: 0
+			});
 			expect(readingOf('Products')).toHaveLength(1);
+		})
+	));
+
+test('a table that the database refuses leaves out its own number alone', () =>
+	run(
+		Effect.gen(function* () {
+			const { client, store } = yield* postgres.emptyDatabase;
+			yield* Effect.provide(
+				Effect.flatMap(
+					SqlClient,
+					(sql) => sql`CREATE TABLE "Suppliers" (id text PRIMARY KEY, other integer)`
+				),
+				client
+			);
+			const reports = yield* openReports({ store });
+			yield* reports.stock([{ id: 'mug', stock: 0 }]);
+			expect(yield* waitingFor(reports.ada)).toEqual({ Products: 1, Low: 1, Costly: 0 });
 		})
 	));
 

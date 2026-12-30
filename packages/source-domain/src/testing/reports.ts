@@ -91,6 +91,10 @@ const StockText = Records.Work('StockText', {
 	input: { of: Schema.String }
 });
 
+const limitOf = ({ lacks }: Someone) => {
+	if (lacks.includes('limit')) throw new Error('This person has no limit');
+	return 100;
+};
 class Low extends Records.Lens('Low', {
 	from: ProductRecord,
 	where: () => ({ stock: { lt: 5 } }),
@@ -98,7 +102,7 @@ class Low extends Records.Lens('Low', {
 }) {}
 class Costly extends Records.Lens('Costly', {
 	from: ProductRecord,
-	where: () => ({ cost: { gt: 100 } }),
+	where: ({ person }) => ({ cost: { gt: limitOf(person) } }),
 	waits: true
 }) {}
 
@@ -119,7 +123,8 @@ class ProductsAlone extends Records.Resource('Products', PRODUCTS) {}
 export class Suppliers extends Records.Resource('Suppliers', {
 	from: SupplierRecord,
 	right: MayList,
-	title: 'name'
+	title: 'name',
+	waits: { name: 'Mill' }
 }) {}
 
 const resources = Records.all(Products, Suppliers);

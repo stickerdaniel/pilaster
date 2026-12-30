@@ -11,6 +11,7 @@ import type { Cell } from './paging.ts';
 import type { CursorRefused } from './refusals.ts';
 import type { HereRows } from './here-rows.ts';
 import type { NoticeRows } from './notice-rows.ts';
+import { orLeftOut } from './pulse-part.ts';
 import type { RunRows } from './run-rows.ts';
 
 export interface TableShape<S extends RecordSchema = RecordSchema> {
@@ -183,7 +184,7 @@ export class RecordStore extends Context.Service<
 		readonly counts: (
 			asked: readonly CountedRows[],
 			most: number
-		) => Effect.Effect<readonly number[]>;
+		) => Effect.Effect<ReadonlyArray<number | undefined>>;
 		readonly runs: RunRows;
 		readonly deletions: DeletionRows;
 		readonly here: HereRows;
@@ -208,9 +209,9 @@ export class RecordStore extends Context.Service<
 					here: memoryHere(),
 					notices: memoryNotices(),
 					counts: (asked, most) =>
-						Effect.sync(() =>
-							asked.map(({ table, selection }) =>
-								Math.min(tables.get(table)?.rowsIn(selection).length ?? 0, most)
+						Effect.forEach(asked, ({ table, selection }) =>
+							orLeftOut(
+								Effect.sync(() => Math.min(tables.get(table)?.rowsIn(selection).length ?? 0, most))
 							)
 						),
 					table: <S extends RecordSchema>({ name, schema, of }: TableShape<S>) =>

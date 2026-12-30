@@ -68,6 +68,7 @@ import { listAsked } from './list-asked.ts';
 import { linkIdOf } from './link-ids.ts';
 import { earlierIn } from './past.ts';
 import { positionOf, print } from './paging.ts';
+import { orLeftOut } from './pulse-part.ts';
 import { offeredTo, seesDeletion, shownTo } from './references.ts';
 import { FieldUnseen } from './refusals.ts';
 import {
@@ -802,19 +803,28 @@ export const readerOf = <N extends string>(
 
 		const waiting = Effect.fn(function* (asker: Person, now: number) {
 			const viewer = { person: asker, holds: holds(asker as never), now };
-			const lenses = narrowedOf(resource).filter(
-				(lens) => lens.waits && mayUse(resource, lens, viewer)
-			);
 			const asked = [
-				...(tellsWaiting(resource, viewer) ? [{ waits: resource.waits }] : []),
-				...lenses.map(({ lensId }) => ({ lens: lensId }))
+				{ waits: resource.waits, isFor: () => tellsWaiting(resource, viewer) },
+				...narrowedOf(resource)
+					.filter((lens) => lens.waits)
+					.map((lens) => ({ lens: lens.lensId, isFor: () => mayUse(resource, lens, viewer) }))
 			];
-			return yield* Effect.forEach(asked, ({ waits, ...lens }: { lens?: string; waits?: object }) =>
-				Effect.map(
-					select(asker, { search: '', filters: {}, ...lens }, { at: now, waits }),
-					(selection) => ({ ...lens, table: listed.shape.name, selection })
-				)
+			const found = yield* Effect.forEach(
+				asked,
+				({ isFor, waits, ...lens }: { isFor: () => boolean; lens?: string; waits?: object }) =>
+					orLeftOut(
+						Effect.suspend(() =>
+							isFor()
+								? select(asker, { search: '', filters: {}, ...lens }, { at: now, waits })
+								: Effect.undefined
+						).pipe(
+							Effect.map(
+								(selection) => selection && { ...lens, table: listed.shape.name, selection }
+							)
+						)
+					)
 			);
+			return found.filter((each) => each !== undefined);
 		});
 
 		const tallyForEach = Effect.fn(function* (

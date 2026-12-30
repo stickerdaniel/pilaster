@@ -240,9 +240,8 @@ export const panelQueries = (
 						{ discard: true }
 					).pipe(Effect.provideService(Query.Cache, cache));
 				}),
-				RefreshWaiting.toLayer(({ resource }) =>
+				RefreshWaiting.toLayer(() =>
 					Effect.gen(function* () {
-						if (!names.includes(resource)) return;
 						yield* Effect.sleep(UNTIL_THE_ROWS_ARE_WRITTEN);
 						waiting?.forget();
 						yield* waiting ? ReadPulse.invalidate() : Effect.void;

@@ -795,14 +795,8 @@ export const appOf = (
 						...undoFor($.model, turn, change, $.props.person)
 					]
 				};
-				const resource =
-					change?.resource ??
-					$.model.asked.find((asked) => asked.turn === turn)?.resource ??
-					resourceIn($.model.page);
 				const next = $.set(stays ? model : shut(model, turn));
-				return resource === undefined || turn === MOVING
-					? next
-					: next.run(RefreshWaiting.make({ resource }).pipe(Command.asNoop));
+				return turn === MOVING ? next : next.run(RefreshWaiting.make().pipe(Command.asNoop));
 			},
 			Started: ($, { turn, id }) => {
 				const going = $.model.asked.flatMap(
@@ -872,10 +866,10 @@ export const appOf = (
 					going: $.model.going.filter(({ id }) => !isOver.has(id)),
 					ended: [...$.model.ended, ...over]
 				}).run(
-					...[...new Set(over.map(({ resource }) => resource))].flatMap((resource) => [
-						RefreshRows.make({ resource }).pipe(Command.asNoop),
-						RefreshWaiting.make({ resource }).pipe(Command.asNoop)
-					])
+					...[...new Set(over.map(({ resource }) => resource))].map((resource) =>
+						RefreshRows.make({ resource }).pipe(Command.asNoop)
+					),
+					RefreshWaiting.make().pipe(Command.asNoop)
 				);
 			},
 			ReleasedForm: ($) => {

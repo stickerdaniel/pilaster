@@ -222,7 +222,10 @@ test('a round of the page is one request, and a number falls within 30 seconds w
 		})
 	));
 
-test('a run that asks every 2 seconds counts once in 30 seconds, also when it ends between two rounds', () =>
+test.each([
+	['ends between two rounds', 'opens'],
+	['goes on', 'works']
+])('a run that asks every 2 seconds and %s counts once in 30 seconds', (_, then) =>
 	run(
 		Effect.gen(function* () {
 			const works = STATES.filter(({ id }) => id === 'works');
@@ -233,13 +236,14 @@ test('a run that asks every 2 seconds counts once in 30 seconds, also when it en
 			yield* session.answered;
 			expect(asked.length).toBeGreaterThan(8);
 			expect(asked.filter(({ waiting }) => waiting)).toEqual([]);
-			server.runs = STATES.filter(({ id }) => id === 'opens');
+			server.runs = STATES.filter(({ id }) => id === then);
 			yield* session.wait('10 seconds');
 			yield* session.answered;
 			expect(asked.filter(({ waiting }) => waiting)).toHaveLength(1);
 			expect(linksIn(session, 'Pinned')).toContain('Bookings 6 waiting');
 		})
-	));
+	)
+);
 
 test('a hidden tab asks for no number, and asks once when it comes back', () =>
 	run(

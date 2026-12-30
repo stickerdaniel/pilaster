@@ -32,10 +32,15 @@ const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 const opens = Effect.fn(function* (person: string, url: string) {
 	const demo = yield* startDemo(few);
 	const pulses: string[] = [];
+	const asked: string[] = [];
 	const session = yield* visit(demo.url, {
 		person,
 		url,
 		changed: {
+			asked: (body) => {
+				if (body.includes('"PilasterPulse"')) asked.push(body);
+				return body;
+			},
 			answered: (body, tag) => {
 				if (tag === 'PilasterPulse') pulses.push(body);
 				return body;
@@ -43,7 +48,8 @@ const opens = Effect.fn(function* (person: string, url: string) {
 		}
 	});
 	yield* session.answered;
-	return { demo, session, pulses };
+	const countsAsked = () => asked.splice(0).filter((body) => body.includes('"waiting":true'));
+	return { demo, session, pulses, countsAsked };
 });
 type Session = Effect.Success<ReturnType<typeof opens>>['session'];
 
@@ -101,6 +107,37 @@ test('a repair of their own leaves the number after a second', () =>
 			yield* session.wait('1 second');
 			yield* session.answered;
 			expect(lensIn(session)).toEqual(['Overdue 2 waiting']);
+		})
+	));
+
+test('a save in a list without a number asks for the numbers once', () =>
+	run(
+		Effect.gen(function* () {
+			const { demo, session, countsAsked } = yield* opens(OFFICE, '/parts');
+			const [part] = session.root
+				.all(HtmlLocator.role('button', { name: /^Actions for / }))
+				.map((node) => ('attrs' in node ? String(node.attrs?.['aria-label']) : ''));
+			yield* demo.client.ArchiveRepair({ id: 'lamp' });
+			countsAsked();
+			yield* press(session, button(part ?? ''));
+			yield* press(session, HtmlLocator.role('menuitem', { name: 'Archive' }));
+			yield* session.wait('1 second');
+			yield* session.answered;
+			expect(countsAsked()).toHaveLength(1);
+			expect(lensIn(session)).toEqual(['Overdue 2 waiting']);
+		})
+	));
+
+test('a person who leaves a form asks for the numbers once', () =>
+	run(
+		Effect.gen(function* () {
+			const { session, countsAsked } = yield* opens(OFFICE, '/repairs/door/edit');
+			yield* session.wait('20 seconds');
+			yield* session.answered;
+			countsAsked();
+			yield* session.follow('/rooms');
+			yield* session.answered;
+			expect(countsAsked()).toHaveLength(1);
 		})
 	));
 

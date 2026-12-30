@@ -48,4 +48,4 @@ export const waitingMark = <Msg>(h: Html.H<Msg>, count: number, own: string) =>
 
 export const IN_ROW = '-mr-1 ml-auto min-w-5 px-1 text-xs';
 export const AT_ICON =
-	'absolute -top-1 right-0.5 h-4 min-w-4 rounded-full bg-background px-1 text-[0.6875rem] leading-4 text-foreground ring-1 ring-border';
+	'absolute -top-2 right-0.5 h-4 min-w-4 rounded-full bg-background px-1 text-[0.6875rem] leading-4 text-foreground ring-1 ring-border';

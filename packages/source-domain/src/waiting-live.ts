@@ -28,10 +28,9 @@ export const waitingIn = Effect.fnUntraced(function* (
 		);
 		const rows = asked.flat();
 		const found = yield* counts(rows, MOST_COUNTED);
-		return rows.map(({ resource, lens }, at): Waiting => ({
-			resource,
-			...(lens !== undefined && { lens }),
-			count: found[at] ?? 0
-		}));
+		return rows.flatMap(({ resource, lens }, at): readonly Waiting[] => {
+			const count = found[at];
+			return count === undefined ? [] : [{ resource, ...(lens !== undefined && { lens }), count }];
+		});
 	});
 });

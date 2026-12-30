@@ -6,30 +6,23 @@ import * as Schema from 'effect/Schema';
 import { Command, Query } from 'effect/ui';
 import {
 	isOwn,
-	lensOn,
-	mayRead,
-	mayUse,
-	MOST_COUNTED,
 	PanelSource,
-	sourceServiceOf,
-	tellsWaiting,
 	Waiting,
 	type AnyResource,
-	type Counting,
 	type PanelSources,
 	type Pulse,
+	type SourceOf,
 	type Viewer
 } from '#repo/core/internal';
-import { Caller } from '../session/sessions.ts';
+import type { Caller } from '../session/sessions.ts';
 
 const EACH_ROUND = 30_000;
 const SHORTEST_PAUSE = 2000;
-const LONGEST_WAIT = '5 seconds';
 const KEPT_FOR = 25_000;
 
 type Pulsing = NonNullable<PanelSources['pulse']>;
 
-export const hasWaiting = ({ waits, lenses }: AnyResource) =>
+export const hasWaiting = ({ waits, lenses }: Pick<AnyResource, 'waits' | 'lenses'>) =>
 	waits !== undefined || lenses.some((lens) => lens.waits);
 
 export const withWaiting = (pulse: Pulsing) => {
@@ -48,8 +41,9 @@ export const withWaiting = (pulse: Pulsing) => {
 		pulse: (held: Parameters<Pulsing>[0]) =>
 			Effect.gen(function* () {
 				const at = yield* Clock.currentTimeMillis;
-				const isHidden = held.here?._tag === 'Edits' && held.here.hidden;
-				if (isHidden || (isRunning && last && at - last.at < KEPT_FOR)) {
+				const { here } = held;
+				const isAway = here?._tag === 'Left' || (here?._tag === 'Edits' && here.hidden);
+				if (isAway || (isRunning && last && at - last.at < KEPT_FOR)) {
 					const waiting = last?.waiting;
 					return { ...(yield* pulse(held)), ...(waiting && { waiting }) };
 				}
@@ -71,45 +65,12 @@ export class ReadOwnWaiting extends Query.Service<ReadOwnWaiting>()('ui/ReadOwnW
 		AsyncResult.isSuccess(result) && !result.value.asks ? undefined : EACH_ROUND
 }) {}
 
-export class RefreshWaiting extends Command.Service<RefreshWaiting>()('ui/RefreshWaiting', {
-	args: { resource: Schema.String }
-}) {}
+export class RefreshWaiting extends Command.Service<RefreshWaiting>()('ui/RefreshWaiting', {}) {}
 
-interface OwnCount {
-	readonly told: Omit<Waiting, 'count'>;
-	readonly list: AnyResource;
-	readonly filters: Counting<AnyResource>['filters'];
-	readonly lens?: string;
-	readonly isFor: (viewer: Viewer) => boolean;
-}
-
-const ownIn = (resource: AnyResource, isCounted: boolean): readonly OwnCount[] => {
-	const { resourceName, waits, lenses } = resource;
-	return [
-		...(waits && !isCounted
-			? [
-					{
-						told: { resource: resourceName },
-						list: resource,
-						filters: Object.fromEntries(
-							Object.entries(waits).map(([field, value]) => [field, [value]])
-						),
-						isFor: (viewer: Viewer) => tellsWaiting(resource, viewer)
-					}
-				]
-			: []),
-		...lenses
-			.filter((lens) => lens.waits && (isOwn(lens) || !isCounted))
-			.map((lens) => ({
-				told: { resource: resourceName, lens: lens.lensId },
-				list: isOwn(lens) ? lensOn(resource, lens) : resource,
-				filters: {},
-				...(!isOwn(lens) && { lens: lens.lensId }),
-				isFor: (viewer: Viewer) =>
-					mayRead(resource, 'list', viewer.holds) && mayUse(resource, lens, viewer)
-			}))
-	];
-};
+const isCountedHere = ({ resourceName, waits, lenses }: AnyResource, counted: readonly string[]) =>
+	counted.includes(resourceName)
+		? lenses.some((lens) => lens.waits && isOwn(lens))
+		: hasWaiting({ waits, lenses });
 
 export const ownWaiting = (resources: readonly AnyResource[], viewer: () => Viewer) =>
 	ReadOwnWaiting.toLayer(
@@ -118,27 +79,15 @@ export const ownWaiting = (resources: readonly AnyResource[], viewer: () => View
 				yield* Effect.serviceOption(PanelSource),
 				(): PanelSources => ({})
 			);
-			const { whileSignedIn } = yield* Caller;
-			const asked = yield* Effect.forEach(
-				resources.flatMap((resource) => ownIn(resource, counted.includes(resource.resourceName))),
-				({ list, ...each }) =>
-					Effect.map(sourceServiceOf<AnyResource>(list), (source) => ({ ...each, source }))
-			);
+			const context = yield* Effect.context<Caller | SourceOf<string>>();
+			const asked = resources.filter((resource) => isCountedHere(resource, counted));
+			if (asked.length === 0) return () => Effect.succeed({ asks: false, waiting: [] });
 			return () =>
-				Effect.map(
-					Effect.forEach(
-						asked.filter(({ isFor }) => isFor(viewer())),
-						({ told, source, filters, lens }) =>
-							whileSignedIn(
-								source.total({ search: '', filters, ...(lens !== undefined && { lens }) })
-							).pipe(
-								Effect.timeout(LONGEST_WAIT),
-								Effect.map((count) => [{ ...told, count: Math.min(count, MOST_COUNTED) }]),
-								Effect.orElseSucceed(() => [])
-							),
-						{ concurrency: 'unbounded' }
-					),
-					(found) => ({ asks: asked.length > 0, waiting: found.flat() })
+				Effect.tryPromise(() => import('./own-waiting.ts')).pipe(
+					Effect.flatMap(({ countOwn }) => countOwn(asked, counted, viewer())),
+					Effect.provideContext(context),
+					Effect.orElseSucceed(() => []),
+					Effect.map((waiting) => ({ asks: true, waiting }))
 				);
 		})
 	);

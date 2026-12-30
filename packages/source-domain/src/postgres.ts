@@ -24,6 +24,7 @@ import { kindOf } from './flat.ts';
 import { cellOf, cursorIn, parse, positionOf, print, type Cell, type Position } from './paging.ts';
 import { CursorRefused } from './refusals.ts';
 import { DELETIONS_NAME, enterTable, openDeletions } from './postgres-deletions.ts';
+import { orLeftOut } from './pulse-part.ts';
 import { CLEARED_EVERY, openHere, type PostgresHere } from './postgres-here.ts';
 import { openNotices } from './postgres-notices.ts';
 import { openRuns } from './postgres-runs.ts';
@@ -618,19 +619,23 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 					if (asked.length === 0) return [];
 					const { sql } = yield* withDeletions;
 					const parts = yield* Effect.forEach(asked, ({ table, selection }, at) =>
-						Effect.andThen(
-							openFor(selection),
-							Effect.map(
-								openingOf(table),
-								({ atMost }) =>
-									sql`SELECT ${at}::int AS "at", few.* FROM (${atMost(selection, most)}) AS few`
+						orLeftOut(
+							Effect.andThen(
+								openFor(selection),
+								Effect.map(
+									openingOf(table),
+									({ atMost }) =>
+										sql`SELECT ${at}::int AS "at", few.* FROM (${atMost(selection, most)}) AS few`
+								)
 							)
 						)
 					);
+					const open = parts.filter((part) => part !== undefined);
+					if (open.length === 0) return [];
 					const found = yield* sql<{ readonly at: number; readonly count: number }>`
-						${sql.join(' UNION ALL ', false)(parts)}`;
+						${sql.join(' UNION ALL ', false)(open)}`;
 					const counts = new Map(found.map(({ at, count }) => [at, count]));
-					return asked.map((_, at) => counts.get(at) ?? 0);
+					return asked.map((_, at) => counts.get(at));
 				}, Effect.orDie),
 				table: <S extends RecordSchema>(shape: TableShape<S>) =>
 					Effect.gen(function* () {
