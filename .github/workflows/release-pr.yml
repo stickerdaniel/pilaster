@@ -15,6 +15,9 @@ on:
       dry-run:
         description: Show the release and change nothing
         type: boolean
+  pull_request:
+    paths:
+      - .github/workflows/release-pr.yml
 
 permissions:
   contents: read
@@ -24,10 +27,10 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-    uses: stickerdaniel/release-captain/.github/workflows/release-pr.yml@d4332e6d5fb7ca3fa7e703ac4e4f4ad5a33d007d # v1.1.0
+    uses: stickerdaniel/release-captain/.github/workflows/release-pr.yml@6c8dfd411de3a69aeaf6845142b929b73518e3a4 # v1.1.1
     with:
       first-version: 0.1.0
       version: ${{ inputs.version }}
-      dry-run: ${{ inputs.dry-run == true }}
+      dry-run: ${{ github.event_name == 'pull_request' || inputs.dry-run == true }}
       release-files: release/package.json
       prepare: cd release && npm version "$VERSION" --no-git-tag-version

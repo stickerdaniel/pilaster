@@ -1,7 +1,7 @@
 import * as Schema from 'effect/Schema';
 import * as Equal from 'effect/Equal';
 import * as Struct from 'effect/Struct';
-import type { Remedy } from '#repo/components/internal';
+import type { Clash } from '#repo/components/internal';
 import { availableAfter, mergedInto, type AnyResource } from '#repo/core/internal';
 import type { Adding } from './adding.ts';
 import type { AnyRow, Values } from './kit.ts';
@@ -34,7 +34,7 @@ export interface Nested {
 		draft: string | undefined,
 		busy: boolean,
 		told: (news: News) => Msg
-	) => { readonly error?: string; readonly remedy?: Remedy<Msg> | undefined } | null;
+	) => { readonly clash: Clash<Msg> } | null;
 }
 const valuesOf = (record: object) => record as Values;
 type Seen = NonNullable<AnyRow['seenAt']>;

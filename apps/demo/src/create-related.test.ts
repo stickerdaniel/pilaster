@@ -159,6 +159,10 @@ test('the second person reads who was faster and takes that location with one pr
 		yield* page.addLocation('port', 'Harbour');
 		yield* page.press(create);
 		yield* page.expect(inside(LOCATION, alert)).toHaveText(/Harbour exists already\./);
+		yield* page.expect(name).toHaveAttribute('aria-invalid', 'true');
+		yield* page
+			.expect(inside(LOCATION, HtmlLocator.role('button', { name: /^Keep / })))
+			.toBeAbsent();
 		yield* page.expect(inside(ROOM, alert)).toBeAbsent();
 		yield* page.press(inside(LOCATION, button('Use Harbour')));
 		yield* page.expect(dialog(LOCATION)).toBeAbsent();

@@ -37,6 +37,7 @@ import type { PageViews, ResourceViews, ViewsOf } from './views.ts';
 
 interface PagesOptions<P extends AnyPanel, T extends FieldTypes, Person, RIn> {
 	readonly title: string;
+	readonly logo?: string;
 	readonly fieldTypes: T & DrawsAll<P, T>;
 	readonly sources: Layer.Layer<
 		SourceOf<P['resources'][number]['resourceName'] | OwnLensIn<P['resources'][number]>>,
@@ -59,6 +60,7 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 	panel: P,
 	{
 		title,
+		logo,
 		fieldTypes,
 		sources,
 		person,
@@ -164,7 +166,13 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 	});
 	const App = shownWhenReady(
 		appOf(
-			{ title, account: (id) => account(person(id)), footer, showsWhoIsHere: panel.showsWhoIsHere },
+			{
+				title,
+				logo,
+				account: (id) => account(person(id)),
+				footer,
+				showsWhoIsHere: panel.showsWhoIsHere
+			},
 			anyRoutes,
 			desks,
 			{ boards, Page: dashboardOf(setup, boards) },
@@ -178,6 +186,7 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 	return {
 		routes,
 		home: '/',
+		logo,
 		layer: SignedInApp.toLayer(App),
 		printShapes: printShapeLines(panel, fieldTypes)
 	};

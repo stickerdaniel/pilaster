@@ -74,7 +74,7 @@ class Stop extends Admin.Action('Stop', {
 	when: { state: ['active'], archived: [false] },
 	given: { id: 'id' },
 	sets: { state: 'stopped' },
-	text: ({ code }) => `Nobody can use ${code} any more.`,
+	text: ({ code }) => `Nobody will be able to use ${code} any more.`,
 	refusals: {
 		IsStopped: {
 			current: () => ({ state: 'stopped' as const }),

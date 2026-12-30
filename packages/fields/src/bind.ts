@@ -34,7 +34,7 @@ import {
 	type Size,
 	type StoredFile
 } from '#repo/core/internal';
-import type { Remedy } from '#repo/components/internal';
+import type { Clash } from '#repo/components/internal';
 import type { ReadChoices } from './choices.ts';
 import { Columns } from './parts.ts';
 import { PartsTable } from './held-parts.ts';
@@ -77,10 +77,11 @@ interface Entry<Msg> extends Note {
 	readonly busy?: boolean;
 	readonly autofocus?: boolean;
 	readonly offer?: Offer | undefined;
-	readonly remedy?: Remedy<Msg> | undefined;
+	readonly clash?: Clash<Msg> | undefined;
 	readonly told?: readonly Told[];
 	readonly list?: string;
 	readonly onChange: (draft: string, label?: string) => Msg;
+	readonly onKept?: (keys: readonly string[]) => Msg;
 }
 
 type Drafts = Readonly<Record<string, string>>;

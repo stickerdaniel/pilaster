@@ -2,7 +2,7 @@ import type * as Schema from 'effect/Schema';
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import type { Field, Language, Size, StoredFile } from '#repo/core/internal';
-import type { newRow, Remedy } from '#repo/components/internal';
+import type { Clash, newRow } from '#repo/components/internal';
 import type { ReadChoices } from './choices.ts';
 
 export type HrefOf = (
@@ -50,7 +50,7 @@ export interface Note {
 export interface Told {
 	readonly key: string;
 	readonly text: string;
-	readonly theirs: { readonly value: string | null } | undefined;
+	readonly clash: { readonly by: string; readonly value: string | null } | undefined;
 }
 
 export interface Offer {
@@ -75,10 +75,11 @@ export interface Entered<Msg> extends Note {
 	readonly busy: boolean;
 	readonly autofocus: boolean;
 	readonly offer?: Offer | undefined;
-	readonly remedy?: Remedy<Msg> | undefined;
+	readonly clash?: Clash<Msg> | undefined;
 	readonly told?: readonly Told[];
 	readonly read?: string;
 	readonly onChange: (draft: string, label?: string) => Msg;
+	readonly onKept?: (keys: readonly string[]) => Msg;
 }
 
 export interface Filtered<Msg, Value> {

@@ -246,13 +246,13 @@ export const NewForm = Html.component({
 						taken?.field === field && taken.label === draft && other
 							? {
 									error: `${other.label} exists already.`,
-									remedy: busy
-										? undefined
-										: {
-												label: `Use ${other.label}`,
-												name: `Use ${other.label}`,
-												onPress: use({ isUsed: true })
-											}
+									clash: {
+										by: '',
+										text: `${other.label} exists already.`,
+										choices: busy
+											? []
+											: [{ label: `Use ${other.label}`, onPress: use({ isUsed: true }) }]
+									}
 								}
 							: null
 				}

@@ -1,7 +1,7 @@
 import * as Schema from 'effect/Schema';
 import { Command, Mount, Router, UiSchema, type Component } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { CircleAlertIcon, cn, Icon, noteOf, UserPenIcon } from '#repo/components/internal';
+import { CircleAlertIcon, CLASHES, cn, Icon, noteOf, UserPenIcon } from '#repo/components/internal';
 import { blockLeaving } from '../action/block-leaving.ts';
 import { warnBeforeClosing } from '../action/warn-before-closing.ts';
 import { draftsOf, entriesOf } from '../pages/entries.ts';
@@ -74,7 +74,6 @@ const TICKS =
 	'[&_label:has([data-slot=checkbox])]:h-9 [&_label:has([data-slot=checkbox])]:w-full [&_label:has([data-slot=checkbox])]:rounded-md [&_label:has([data-slot=checkbox])]:border [&_label:has([data-slot=checkbox])]:border-ring [&_label:has([data-slot=checkbox])]:bg-background [&_label:has([data-slot=checkbox])]:px-[7px] [&_label:has([data-slot=checkbox])]:font-normal [&_label:has([data-slot=checkbox])]:ring-3 [&_label:has([data-slot=checkbox])]:ring-ring/50 [&_[data-slot=checkbox]]:ring-0!';
 const PICKS =
 	'[&_[data-slot$=trigger][data-popup-open]]:border-ring [&_[data-slot$=trigger][data-popup-open]]:ring-3 [&_[data-slot$=trigger][data-popup-open]]:ring-ring/50';
-const WARNS = '[&_[data-slot=input]]:border-warning [&_[data-slot$=trigger]]:border-warning';
 
 const valueOf = (
 	kit: Kit,
@@ -104,7 +103,7 @@ const valueOf = (
 				PICKS,
 				inputAt(kit, field)?.kind === 'boolean' && TICKS,
 				told && '[&_[data-slot$=trigger]]:pr-8 [&_[data-slot=input]]:pr-8',
-				told?.theirs && WARNS
+				told?.theirs && CLASHES
 			)
 		)
 		.attr('data-cell-value', '')

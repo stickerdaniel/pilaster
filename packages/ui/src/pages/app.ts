@@ -37,7 +37,17 @@ import {
 import { menuOf } from './menu.ts';
 import { navigationOf, opensForm, recordIn, resourceIn } from './navigation.ts';
 import type { OwnPage } from './own-page.ts';
-import { Choice, Keep, Kept, keptAfter, LETTERS, lettersIn, OtherTabs } from './person-store.ts';
+import {
+	Choice,
+	FOLDED_GROUPS,
+	foldedGroupsIn,
+	Keep,
+	Kept,
+	keptAfter,
+	LETTERS,
+	lettersIn,
+	OtherTabs
+} from './person-store.ts';
 import { previewsOf } from './preview.ts';
 import { KeepFolded } from './record-lists.ts';
 import { parseRoute, routeTo, RouteValue, SIGN_OUT, spotOf, type AnyRoutes } from './routes.ts';
@@ -82,11 +92,13 @@ const EDITING = 0;
 export const appOf = (
 	{
 		title,
+		logo,
 		account,
 		footer,
 		showsWhoIsHere
 	}: {
 		readonly title: string;
+		readonly logo: string | undefined;
 		readonly account: (person: string) => Account;
 		readonly footer: string | undefined;
 		readonly showsWhoIsHere: boolean;
@@ -1094,8 +1106,21 @@ export const appOf = (
 			const shell = () =>
 				Shell(h, {
 					props: {
-						title,
-						home: navigation.homeHref(person),
+						menu: {
+							title,
+							logo,
+							home: navigation.homeHref(person),
+							links: menu(page, person),
+							folded: foldedGroupsIn(model.stored),
+							account: {
+								name,
+								detail,
+								initials: initialsOf(name),
+								signOut,
+								links: linksOf({ links })
+							},
+							footer
+						},
 						root: 'Admin',
 						parents: [
 							...listCrumbs(),
@@ -1115,18 +1140,13 @@ export const appOf = (
 						covered:
 							(isFormPlaced && formPage !== undefined) ||
 							(isAskedPlaced && actionPage !== undefined),
-						sidebar,
-						links: menu(page, person),
-						account: {
-							name,
-							detail,
-							initials: initialsOf(name),
-							signOut,
-							links: linksOf({ links })
-						},
-						footer
+						sidebar
 					},
-					onEmit: { AskedForKeys: () => AppMessage.AskedForKeys() },
+					onEmit: {
+						AskedForKeys: () => AppMessage.AskedForKeys(),
+						ToggledGroup: ({ group, folded }) =>
+							AppMessage.Chose({ key: FOLDED_GROUPS, choice: { [group]: folded } })
+					},
 					slots: {
 						tools: [
 							toolOfRuns(),

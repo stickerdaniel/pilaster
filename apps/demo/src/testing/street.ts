@@ -103,7 +103,8 @@ export const openStreet = (
 	person: string,
 	streetOfOak: string | null = 'long',
 	account: AccountOf = ({ name }) => ({ name, detail: '' }),
-	footer?: string
+	footer?: string,
+	options: Pick<NonNullable<Parameters<typeof visit>[1]>, 'store' | 'url'> = {}
 ) =>
 	Effect.gen(function* () {
 		const asked: string[] = [];
@@ -127,5 +128,8 @@ export const openStreet = (
 			account,
 			...(footer !== undefined && { footer })
 		});
-		return { asked, session: yield* visit('', { url: '/streets/long', person, views }) };
+		return {
+			asked,
+			session: yield* visit('', { url: '/streets/long', ...options, person, views })
+		};
 	});

@@ -40,7 +40,7 @@ const opened = Effect.gen(function* () {
 	return { client, visit, order, stocked, all };
 });
 
-const SET_LATER = 'Set when you save';
+const SET_LATER = 'Will be set when you save';
 const LOST = 'You can no longer change this. It will not be saved.';
 
 test('a yes or no that may be empty offers yes, no and nothing, and each is stored as chosen', () =>

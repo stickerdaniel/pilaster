@@ -24,7 +24,13 @@ import {
 	type DialogParts
 } from '#repo/components/internal';
 import { WhoIsHere } from '#repo/core/internal';
-import { Focus, FocusInPlace, KeepFocusInSight, WatchBarHeight } from '../focus.ts';
+import {
+	Focus,
+	FocusFirstClash,
+	FocusInPlace,
+	KeepFocusInSight,
+	WatchBarHeight
+} from '../focus.ts';
 import { HEADING, PAGE } from '../pages/parts.ts';
 import { whoEdits } from '../pages/who-edits.ts';
 import { blockLeaving } from './block-leaving.ts';
@@ -114,7 +120,7 @@ const leave = (
 export const NO_ANSWER_YET = ['No answer yet', 'Sending it again.'] as const;
 export const UNANSWERED = [
 	'No answer from the server',
-	'It may or may not be saved. You can safely send it again, it counts once.'
+	'It may or may not be saved. You can safely send it again, it will count once.'
 ] as const;
 
 export const noticeOf = (
@@ -171,8 +177,8 @@ export const discardOf = Definition.fragment((h, isAsking: boolean) =>
 							.description(h.p.class('text-pretty text-muted-foreground'))
 							.children(
 								h.props.run._tag === 'Unanswered'
-									? 'It may or may not be saved, and it cannot be restored here.'
-									: 'It is not saved and cannot be restored.'
+									? 'It may or may not be saved, and it will be lost here.'
+									: 'It is not saved and will be lost.'
 							)
 					),
 				h.div.class('flex flex-wrap-reverse justify-end gap-2 max-md:*:flex-1').children(
@@ -238,7 +244,10 @@ export const surfaceOf = (
 				if (run === 'Sending' || run === 'Refused' || $.props.answered) return $.model;
 				return $.emit(SurfaceEvents.Submitted({ keeps }));
 			},
-			ReceivedAnswer: ($) => $.run(FormFocusInvalid.make({ ref: SurfaceForm })),
+			ReceivedAnswer: ($) =>
+				$.run(FormFocusInvalid.make({ ref: SurfaceForm })).run(
+					FocusFirstClash.make({ ref: SurfaceForm }).pipe(Command.asNoop)
+				),
 			ShowedAnswer: ($) => $.run(Focus.make({ ref: titleOf($.props) }).pipe(Command.asNoop)),
 			StartedToClose: ($) => $.set({ ...$.model, closing: !$.props.nested }),
 			Released: ($) => $.set({ ...$.model, closing: false }).emit(SurfaceEvents.Released()),

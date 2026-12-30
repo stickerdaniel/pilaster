@@ -82,7 +82,7 @@ export const foldedText = ({ columns, takes }: Pick<Book, 'columns' | 'takes'>) 
 	const texts = [
 		...(renamed.length > 0 ? [`${named(renamed)}.`] : []),
 		...(read.length > 0 ? [`${named(read)}.`] : []),
-		...(left.length > 0 ? [`${named(left)} ${left.length === 1 ? 'stays' : 'stay'} out.`] : [])
+		...(left.length > 0 ? [`${named(left)} will stay out.`] : [])
 	];
 	return texts.length > 0 ? texts.join(' ') : 'Every column has its field.';
 };
@@ -91,8 +91,8 @@ export const goingText = (book: Pick<Book, 'columns'>) => {
 	const shown = shownColumns(book);
 	const going = shown.filter(isIn).length;
 	if (going < shown.length)
-		return `${number(going)} of ${counted(shown.length, 'column')} ${going === 1 ? 'goes' : 'go'} in`;
-	return going === 1 ? 'The column goes in' : `All ${number(going)} columns go in`;
+		return `${number(going)} of ${counted(shown.length, 'column')} will go in`;
+	return going === 1 ? 'The column will go in' : `All ${number(going)} columns will go in`;
 };
 
 const HEAD = 'min-w-0 shrink-0 font-medium wrap-anywhere lg:w-56';
