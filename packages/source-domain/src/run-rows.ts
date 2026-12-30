@@ -162,6 +162,7 @@ export interface RunRows {
 	readonly later: (run: string, ids: readonly string[], waits: Waits) => Effect.Effect<void>;
 	readonly unsent: (run: string, ids: readonly string[]) => Effect.Effect<void>;
 	readonly reads: (run: string, resource: string) => Effect.Effect<void>;
+	readonly readBy: (run: string) => Effect.Effect<readonly string[]>;
 	readonly answer: (run: string, step: string) => Effect.Effect<string | null>;
 	readonly remember: (
 		run: string,
@@ -527,6 +528,7 @@ export const memoryRuns = (
 			})),
 		reads: (run, resource) =>
 			change(run, ({ reads }) => ({ reads: new Set([...reads, resource]) })),
+		readBy: (run) => at(run, [], ({ reads }) => [...reads]),
 		answer: (run, step) =>
 			at(run, null, ({ stale, steps }) => (stale ? null : (steps.get(step) ?? null))),
 		remember: (run, taken, step, answer) =>

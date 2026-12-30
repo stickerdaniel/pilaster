@@ -428,6 +428,12 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 		reads: (run, resource) =>
 			done(sql`UPDATE ${runs} SET reads = array_append(reads, ${resource})
 				WHERE id = ${run} AND NOT ${resource} = ANY (reads)`),
+		readBy: (run) =>
+			first(
+				sql<{ reads: readonly string[] }>`SELECT reads FROM ${runs} WHERE id = ${run}`,
+				[],
+				({ reads }) => reads
+			),
 		answer: (run, step) =>
 			first(
 				sql<{ answer: string }>`SELECT kept.answer FROM ${steps} AS kept

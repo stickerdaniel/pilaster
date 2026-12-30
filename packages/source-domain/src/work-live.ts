@@ -22,7 +22,7 @@ const MOST_TEXT = 10_000;
 const MOST_SAID = 300;
 
 export interface WorkDoing {
-	readonly rightsFor: () => readonly Right[];
+	readonly rightsFor: (run: KnownRun, read: readonly string[]) => readonly Right[];
 	readonly working: Working;
 	readonly work: Work;
 }
@@ -67,14 +67,21 @@ export const worksOf = Effect.fnUntraced(function* (
 	);
 	const doings = yield* Effect.forEach(works, (working) => {
 		const { listed, action } = working;
-		const rights = [session, ...rightsIn(action.command.middleware)];
+		const own = [session, ...rightsIn(action.command.middleware)];
+		const rightsFor: WorkDoing['rightsFor'] = (_, read) => [
+			...own,
+			...searched.flatMap(({ listed }) => {
+				const { right } = listed.resource();
+				return read.includes(listed.resourceName) ? [right.list, right.record] : [];
+			})
+		];
 		return Effect.map(
 			action.works as Context.Key<never, Work>,
 			(work) =>
 				[
 					listed.resourceName,
 					action.actionName,
-					{ working, work, rightsFor: () => rights } satisfies WorkDoing
+					{ working, work, rightsFor } satisfies WorkDoing
 				] as const
 		);
 	});

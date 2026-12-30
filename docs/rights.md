@@ -172,7 +172,7 @@ Let `holds` answer `false` for the right of the session when an account is close
 
 ### What a work reads
 
-A [work](actions.md#work-that-takes-minutes) runs for the person who started it. The server asks for the right of the session and the right of the work at least every second, and for both rights of a resource before each 1,000 rows.
+A [work](actions.md#work-that-takes-minutes) runs for the person who started it. At least every second the server asks for the right of the session, the right of the work and both rights of each resource that it has read. Once one of them is gone, the work is stopped.
 
 - `run.rows` gives the records that `sees` leaves to this person. A person without a right of the resource gets no row, and the work is stopped.
 - A field that is hidden from the person is absent from its row. TypeScript knows each field with a rule `hidden` as optional, so a sum over it asks you what a missing value counts.

@@ -241,40 +241,43 @@ describe.each([
 			})
 		));
 
-	test('the right of the work ends in the middle, and the work leaves no file', () =>
-		run(
-			{
-				does: {
-					file: (_, run) =>
-						Effect.succeed(
-							csvOf(
-								run
-									.rows(Products)
-									.pipe(
-										Stream.map(lineOf),
-										Stream.encodeText,
-										Stream.concat(Stream.fromEffect(Effect.never))
-									)
+	test.each(['MayReport', 'MayOpen', 'MayList'])(
+		'the right %s ends after the last row, and the work leaves no file',
+		(right) =>
+			run(
+				{
+					does: {
+						file: (_, run) =>
+							Effect.succeed(
+								csvOf(
+									run
+										.rows(Products)
+										.pipe(
+											Stream.map(lineOf),
+											Stream.encodeText,
+											Stream.concat(Stream.fromEffect(Effect.never))
+										)
+								)
 							)
-						)
-				}
-			},
-			({ ada, change, ended, settled, stock, storage }) =>
-				Effect.gen(function* () {
-					yield* stock(SHELF.slice(0, 2));
-					yield* ada.StockFile({ id: 'cut', of: 'all' });
-					yield* settled(
-						Effect.sync(() => storage.state.uploads.length),
-						Boolean
-					);
-					change('ada', { lacks: ['MayReport'] });
-					yield* Effect.sleep('2500 millis');
-					change('ada', { lacks: [] });
-					expect(yield* ended('cut')).toEqual({ how: 'stopped', reason: { _tag: 'RightGone' } });
-					expect(yield* ada.PilasterResult({ id: 'cut' })).toBeNull();
-					expect(storage.files.size).toBe(0);
-				})
-		));
+					}
+				},
+				({ ada, change, ended, settled, stock, storage }) =>
+					Effect.gen(function* () {
+						yield* stock(SHELF.slice(0, 2));
+						yield* ada.StockFile({ id: 'cut', of: 'all' });
+						yield* settled(
+							Effect.sync(() => storage.state.uploads.length),
+							Boolean
+						);
+						change('ada', { lacks: [right] });
+						yield* Effect.sleep('2500 millis');
+						change('ada', { lacks: [] });
+						expect(yield* ended('cut')).toEqual({ how: 'stopped', reason: { _tag: 'RightGone' } });
+						expect(yield* ada.PilasterResult({ id: 'cut' })).toBeNull();
+						expect(storage.files.size).toBe(0);
+					})
+			)
+	);
 
 	test('it says how far it is, and a person stops it within three seconds', () =>
 		run(

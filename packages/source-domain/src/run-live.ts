@@ -342,7 +342,8 @@ const workOf = (
 			const said = yield* told(key);
 			if (isEnd(said)) return said;
 			const { run, offered } = said;
-			const rights = offered.rightsFor(run);
+			const read = 'working' in offered ? yield* rows.readBy(key) : [];
+			const rights = offered.rightsFor(run, read);
 			const found = yield* directory(run.by.id).pipe(
 				Effect.map((person) => ({
 					person,
